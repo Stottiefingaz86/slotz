@@ -18,6 +18,8 @@ export class SymbolView extends Container {
   cell = '';
   /** formats a coin's x-bet value for its live label (set by the game) */
   static fmt: (x: number) => string = (x) => `${x}×`;
+  /** share of the cell a symbol fills: lows sit smaller so the premium symbols lead */
+  static fit: (cell: string) => number = () => 0.94;
   private valueText?: Text;
   private base = 1;
   private sx = 1;
@@ -42,7 +44,7 @@ export class SymbolView extends Container {
   setCell(cell: string) {
     this.cell = cell;
     this.art.texture = this.assets.get(cell);
-    this.base = (this.size * 0.94) / (this.art.texture.width || SYMBOL_SIZE);
+    this.base = (this.size * SymbolView.fit(cell)) / (this.art.texture.width || SYMBOL_SIZE);
     this.glow.tint = symbolColor(cell);
     this.updateLabel();
     this.applyScale();
@@ -185,7 +187,7 @@ export class Board extends Container {
   onEnergyArrive?: () => void;
   private colLights: Graphics[] = [];
   /** reel frame colours: metal rim, back panel and reel wells (top, bottom) */
-  static frame = { rim: [0xffe9a8, 0x9a5e0c] as [number, number], panel: [0x101a33, 0x05080f] as [number, number], well: [0x1a2747, 0x0b1124] as [number, number] };
+  static frame = { rim: [0xffe9a8, 0x9a5e0c] as [number, number], panel: [0x101a33, 0x05080f] as [number, number], well: [0x1a2747, 0x0b1124] as [number, number], glass: 1 };
   timeScale = 1;
 
   constructor(
@@ -214,15 +216,17 @@ export class Board extends Container {
       .roundRect(-16, -16, w + 32, h + 32, 34)
       .fill({ color: 0x000000, alpha: 0.6 })
       .roundRect(-14, -14, w + 28, h + 28, 32)
-      .fill(lg(fr.panel[0], fr.panel[1]));
+      .fill({ fill: lg(fr.panel[0], fr.panel[1]), alpha: fr.glass } as never);
+    frame.alpha = 1;
     for (let c = 0; c < cols; c++) {
-      frame.roundRect(c * cellSize + 6, 6, cellSize - 12, h - 12, 24).fill(lg(fr.well[0], fr.well[1]));
+      frame.roundRect(c * cellSize + 6, 6, cellSize - 12, h - 12, 24).fill(lg(fr.well[0], fr.well[1])); // wells
     }
     // studs on the rim
     for (const [sx, sy] of [[-23, -23], [w + 23, -23], [-23, h + 23], [w + 23, h + 23], [w / 2, -23], [w / 2, h + 23]] as [number, number][]) {
       frame.circle(sx, sy, 7).fill(lg(0xffffff, fr.rim[1])).circle(sx, sy, 7).stroke({ color: 0x000000, width: 1.5, alpha: 0.4 });
     }
     this.addChild(frame);
+    this.frameGfx = frame;
     for (let c = 0; c < cols; c++) {
       const light = new Graphics();
       light.rect(c * cellSize + 4, -16, cellSize - 8, h + 32).fill({ color: 0xffffff });
@@ -238,6 +242,39 @@ export class Board extends Container {
     this.addChild(mask, this.highlight, this.symbols, this.beams, fx);
     this.symbols.mask = mask;
     ticker.add((t) => this.update(Math.min(0.033, t.deltaMS / 1000) * this.timeScale));
+  }
+
+  private frameGfx!: Graphics;
+  private frameArt?: Sprite;
+  private reelArt?: Sprite;
+
+  /**
+   * Painted reel frame drawn over the board edge. `inset` is how far the art's
+   * opening sits inside the image (fraction of width/height) so the opening lines up with the reels.
+   */
+  setFrameArt(tex: Texture, inset = { x: 0.06, y: 0.075 }) {
+    this.frameArt = new Sprite(tex);
+    const w = this.pixelWidth;
+    const h = this.pixelHeight;
+    this.frameArt.width = w / (1 - inset.x * 2);
+    this.frameArt.height = h / (1 - inset.y * 2);
+    this.frameArt.position.set(-this.frameArt.width * inset.x, -this.frameArt.height * inset.y);
+    this.addChildAt(this.frameArt, this.getChildIndex(this.symbols) + 1);
+    this.frameArt.eventMode = 'none';
+    // the drawn metal rim is replaced by the painted one
+    this.frameGfx.visible = false;
+  }
+
+  /** Painted backing behind the symbols (stretched over the reel area). */
+  setReelArt(tex: Texture) {
+    this.reelArt = new Sprite(tex);
+    this.reelArt.width = this.pixelWidth + 20;
+    this.reelArt.height = this.pixelHeight + 20;
+    this.reelArt.position.set(-10, -10);
+    this.addChildAt(this.reelArt, 0);
+    const wells = new Graphics();
+    for (let c = 1; c < this.cols; c++) wells.rect(c * this.cellSize - 1.5, 0, 3, this.pixelHeight).fill({ color: 0x000000, alpha: 0.35 });
+    this.addChildAt(wells, 1);
   }
 
   get pixelWidth() { return this.cols * this.cellSize; }

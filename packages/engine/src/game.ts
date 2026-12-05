@@ -46,7 +46,7 @@ export interface GameOptions {
   /** animated storm scene instead of the flat gradient */
   backdrop?: BackdropPalette;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { symbols?: Record<string, string>; logo?: string; background?: string };
+  art?: { symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string };
   /** how coin and jackpot values read: multiples of the bet (Booming style) or money */
   coinValues?: 'multiplier' | 'money';
 }
@@ -83,6 +83,7 @@ export class Game {
 
   private bg = new Graphics();
   private backdrop?: StormBackdrop;
+  private paintedBg = false;
   private bgFs = new Graphics();
   private root = new Container();
   private player!: BookPlayer;
@@ -139,10 +140,15 @@ export class Game {
     const load = async (url?: string) => (url ? ((await Assets.load(url).catch(() => undefined)) as Texture | undefined) : undefined);
     if (art?.symbols) for (const [id, url] of Object.entries(art.symbols)) { const t = await load(url); if (t) assets.override(id, t); }
     const bgTex = await load(art?.background);
-    if (bgTex && this.backdrop) this.backdrop.setPainted(bgTex);
+    const bgTall = await load(art?.backgroundPortrait);
+    // a painted scene replaces the soft bokeh and shows through the reel glass
+    this.paintedBg = !!bgTex;
+    if (bgTex) Board.frame.glass = 0.8;
+    SymbolView.fit = (c) => (/^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 1 : 0.94);
+    if (bgTex && this.backdrop) this.backdrop.setPainted(bgTex, bgTall);
     const logoTex = await load(art?.logo);
     setInterval(() => {
-      if (!this.reducedMotion) ambient.drift(this.app.screen.width, this.app.screen.height, assets.glow(), this.bgFs.alpha > 0.5 ? (this.opts.palette ?? DEFAULT_PALETTE).ambient[1] : (this.opts.palette ?? DEFAULT_PALETTE).ambient[0]);
+      if (!this.reducedMotion && !this.paintedBg) ambient.drift(this.app.screen.width, this.app.screen.height, assets.glow(), this.bgFs.alpha > 0.5 ? (this.opts.palette ?? DEFAULT_PALETTE).ambient[1] : (this.opts.palette ?? DEFAULT_PALETTE).ambient[0]);
     }, 220);
 
     const camera = new Camera(ticker, LAYOUTS.portrait.w, LAYOUTS.portrait.h);
@@ -156,6 +162,10 @@ export class Game {
     SymbolView.fmt = this.opts.coinValues === 'money' ? (x) => compactMoney(x * this.bet) : (x) => `${compactMoney(x)}×`;
     const paying = this.data.info?.symbols.filter((s) => s.role === 'low' || s.role === 'high').map((s) => s.id);
     if (paying?.length) board.streamIds = paying;
+    const reelTex = await load(art?.reels);
+    if (reelTex) board.setReelArt(reelTex);
+    const frameTex = await load(art?.frame);
+    if (frameTex) board.setFrameArt(frameTex, art?.frameInset);
     world.addChild(board);
 
     const title = new Text({ text: this.opts.title, style: style(76, this.opts.palette?.title ?? 0xffd36e, 0x2a0a00, { letterSpacing: 2 }) });
@@ -304,11 +314,12 @@ export class Game {
     }
     if (logo) {
       logo.position.copyFrom(title.position);
+      if (mode === 'portrait' && jackpots) logo.y = 180;
       const maxW = mode === 'portrait' ? 760 : (L.w - board.pixelWidth * board.scale.x) / 2 - 60;
-      logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? 200 : 260) / logo.texture.height));
+      logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? (jackpots ? 210 : 220) : 300) / logo.texture.height));
     }
     // fit the content band into the space between the shell's bars
-    const L2 = jackpots && mode === 'portrait' ? { ...L, contentTop: 160, contentBottom: board.y + board.pixelHeight + 172 } : L;
+    const L2 = jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight + 172 } : L;
     const availH = Math.max(100, sh - this.insets.top - this.insets.bottom);
     const contentH = L2.contentBottom - L2.contentTop;
     const s = Math.min(sw / L.w, availH / contentH);

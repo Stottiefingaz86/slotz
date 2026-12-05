@@ -55,8 +55,13 @@ export class StormBackdrop extends Container {
     ticker.add((t) => this.tick(t.deltaMS / 1000));
   }
 
-  /** Swap the procedural sky for a painted background (cover-fit). */
-  setPainted(tex: Texture) {
+  private paintedTall?: Texture;
+  private paintedWide?: Texture;
+
+  /** Swap the procedural sky for a painted background (cover-fit); optional tall version for portrait screens. */
+  setPainted(tex: Texture, tall?: Texture) {
+    this.paintedWide = tex;
+    this.paintedTall = tall;
     this.painted = new Sprite(tex);
     this.painted.anchor.set(0.5);
     this.addChildAt(this.painted, 2);
@@ -80,6 +85,7 @@ export class StormBackdrop extends Container {
     // soft horizon glow
     this.glowBand.clear().ellipse(w / 2, h * 0.7, w * 0.7, h * 0.16).fill({ color: this.pal.bolt, alpha: 0.07 });
     if (this.painted) {
+      this.painted.texture = h > w * 1.1 && this.paintedTall ? this.paintedTall : this.paintedWide!;
       const s = Math.max(w / this.painted.texture.width, h / this.painted.texture.height);
       this.painted.scale.set(s);
       this.painted.position.set(w / 2, h / 2);

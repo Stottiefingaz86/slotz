@@ -220,6 +220,7 @@ export const css = /* css */ `
 .sm-intro .brand { font-size: clamp(38px, 9vw, 76px); font-weight: 800; letter-spacing: .02em; line-height: 1; text-transform: uppercase;
   background: linear-gradient(180deg, #fff6d0, var(--sm-accent-2) 45%, var(--sm-accent)); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 4px 18px color-mix(in srgb, var(--sm-accent) 45%, transparent)); }
+.sm-intro .logo { width: min(560px, 86vw); max-height: 30vh; object-fit: contain; filter: drop-shadow(0 10px 30px rgba(0,0,0,.5)); }
 .sm-intro .tag { margin-top: 12px; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--sm-muted); font-weight: 600; }
 .sm-intro .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 30px 0 26px; width: 100%; }
 .sm-intro .card { padding: 22px 18px 20px; border-radius: 24px; background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.02)); border: 1px solid var(--sm-stroke);

@@ -21,11 +21,11 @@ async function start() {
     },
     coinValues: 'multiplier',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
-    art: { symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png', K: './art/K.png', 'C:mini': './art/C_mini.png', 'C:minor': './art/C_minor.png', 'C:major': './art/C_major.png' } },
+    art: { symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png', K: './art/K.png', 'C:mini': './art/C_mini.png', 'C:minor': './art/C_minor.png', 'C:major': './art/C_major.png', C: './art/C.png', L5: './art/L5.png' }, logo: './art/logo.png', background: './art/bg.jpg', backgroundPortrait: './art/bg_tall.jpg' },
   });
   await game.init();
   document.getElementById('boot')?.remove();
-  const shell = new Shell(game, { review: location.hash === '#review', theme: { '--sm-accent': '#f59e0b', '--sm-accent-2': '#ffd166', '--sm-accent-ink': '#1a0f00' } });
+  const shell = new Shell(game, { logo: './art/logo.png', review: location.hash === '#review', theme: { '--sm-accent': '#f59e0b', '--sm-accent-2': '#ffd166', '--sm-accent-ink': '#1a0f00' } });
   shell.mount();
   (window as unknown as { game: Game }).game = game;
 }

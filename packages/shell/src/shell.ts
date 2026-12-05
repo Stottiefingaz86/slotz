@@ -12,6 +12,8 @@ export interface ShellOptions {
   review?: boolean;
   /** feature intro screen before the first spin (default on) */
   intro?: boolean;
+  /** game logo image for the intro screen (falls back to the name as text) */
+  logo?: string;
 }
 
 type Round = { time: number; mode: 'base' | 'bonusBuy'; bet: number; cost: number; payoutX: number; win: number; nonce: number; forced: boolean };
@@ -184,7 +186,7 @@ export class Shell {
     const el = document.createElement('div');
     el.className = 'sm-intro';
     el.innerHTML = `<div class="in">
-        <div class="brand">${esc(this.game.data.game.name)}</div>
+        ${this.opts.logo ? `<img class="logo" src="${esc(this.opts.logo)}" alt="${esc(this.game.data.game.name)}">` : `<div class="brand">${esc(this.game.data.game.name)}</div>`}
         <div class="tag">Win up to ${info.maxWin.toLocaleString('en')}× your bet</div>
         <div class="cards">${cards.map((c) => `<div class="card"><div class="art">${c.art}</div><div><b>${c.title}</b><p>${c.text}</p></div></div>`).join('')}</div>
         <button class="sm-cta play" data-a="introPlay">Play</button>
