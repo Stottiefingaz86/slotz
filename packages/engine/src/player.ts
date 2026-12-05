@@ -133,6 +133,7 @@ export class BookPlayer {
           break;
         }
         case 'wildExpand':
+          bus.emit('wildExpand', { cols: e.cols.length });
           this.ctx.strike?.();
           camera.shake(0.15);
           await board.expandWilds(e.cols, e.grid, speed);
@@ -158,7 +159,9 @@ export class BookPlayer {
           if (!e.landed.length) this.ctx.setSpinsLeft(e.respinsLeft, 'RESPINS');
           await board.respin(e.landed, speed, (cell) => {
             camera.shake(0.08);
+            bus.emit('coinLand', { cell });
             const jp = cell.slice(2);
+            if (jp === 'mini' || jp === 'minor' || jp === 'major') bus.emit('jackpot', { tier: jp });
             if (jp === 'mini' || jp === 'minor' || jp === 'major') this.ctx.onJackpot?.(jp);
             if (jp === 'minor' || jp === 'major') void banner.show(jp.toUpperCase(), '', 0.35, false);
           });
@@ -170,11 +173,13 @@ export class BookPlayer {
           break;
         }
         case 'holdWinCollect':
+          bus.emit('collect', {});
           camera.shake(0.25);
           await board.collect(e.pos, e.value, speed);
           hwTotal += e.value;
           break;
         case 'holdWinGrand':
+          bus.emit('jackpot', { tier: 'grand' });
           this.ctx.onJackpot?.('grand');
           this.ctx.strike?.();
           camera.shake(0.8);
@@ -193,6 +198,7 @@ export class BookPlayer {
             run += v;
             const target = run;
             board.pulse([pos]);
+            bus.emit('coinCount', {});
             board.fx.energy(board.cellX(pos.col), board.cellY(pos.row), symbolColor(cell), 2, board.energyTarget!, () => {
               counter.countTo(target, 0.2, 'TOTAL WIN');
               counter.pulse(0.6);

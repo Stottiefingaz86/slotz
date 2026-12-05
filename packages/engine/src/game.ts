@@ -1,6 +1,7 @@
 import { gsap } from 'gsap';
 import { Application, Assets, Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import { StormBackdrop, type BackdropPalette } from './backdrop.js';
+import { SoundKit, type SoundTheme } from './audio.js';
+import { Rain, StormBackdrop, type BackdropPalette } from './backdrop.js';
 import { Board, SymbolView } from './board.js';
 import { JackpotBar, type JackpotTier } from './jackpots.js';
 import { EventBus, type GameEvents } from './bus.js';
@@ -45,6 +46,8 @@ export interface GameOptions {
   palette?: { bg: [number, number]; bgFeature: [number, number]; ambient: [number, number]; title?: number };
   /** animated storm scene instead of the flat gradient */
   backdrop?: BackdropPalette;
+  /** procedural sound; false to switch off */
+  sound?: Partial<SoundTheme> | false;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
   art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
@@ -80,13 +83,21 @@ export class Game {
   set reducedMotion(v: boolean) {
     this._calm = v;
     if (this.scene) this.scene.camera.calm = v;
-    if (this.backdrop) this.backdrop.calm = v;
+    if (this.backdrop) {
+      this.backdrop.calm = v;
+      this.backdrop.rain.visible = !v;
+    }
+    if (this.frontRain) this.frontRain.visible = !v;
   }
 
   private bg = new Graphics();
   private backdrop?: StormBackdrop;
   private paintedBg = false;
   private halo?: Sprite;
+  /** synthesised sound effects and soundtrack */
+  sound?: SoundKit;
+  private haloFlash?: Sprite;
+  private frontRain?: Rain;
   private bgFs = new Graphics();
   private root = new Container();
   private player!: BookPlayer;
@@ -131,6 +142,7 @@ export class Game {
     const fxTex = new FxTextures(this.app.renderer);
 
     this.bgFs.alpha = 0;
+    if (this.opts.sound !== false) this.sound = new SoundKit(this.bus, this.opts.sound || {});
     const ambient = new Particles(ticker);
     this.app.stage.addChild(this.bg, this.bgFs);
     if (this.opts.backdrop) {
@@ -138,6 +150,11 @@ export class Game {
       this.app.stage.addChild(this.backdrop);
     }
     this.app.stage.addChild(ambient, this.root);
+    if (this.opts.backdrop) {
+      // a few big close drops in front of everything
+      this.frontRain = new Rain(ticker, 60, [0.9, 1.3], 0.45);
+      this.app.stage.addChild(this.frontRain);
+    }
     // painted art overrides (AI art drops in here)
     const art = this.opts.art;
     const load = async (url?: string) => {
@@ -194,6 +211,20 @@ export class Game {
       world.addChild(halo);
       gsap.to(halo, { alpha: 0.35, duration: 2.4, yoyo: true, repeat: -1, ease: 'sine.inOut' });
       this.halo = halo;
+      // lightning lights up the reels: a cold flash behind the board on every strike
+      const flash = new Sprite(fxTex.glow);
+      flash.anchor.set(0.5);
+      flash.blendMode = 'add';
+      flash.tint = 0xdff4ff;
+      flash.alpha = 0;
+      world.addChild(flash);
+      this.haloFlash = flash;
+      if (this.backdrop)
+        this.backdrop.onStrike = (_x, power) => {
+          gsap.killTweensOf(flash);
+          gsap.timeline().set(flash, { alpha: 0.95 * power }).to(flash, { alpha: 0.3 * power, duration: 0.06 }).to(flash, { alpha: 0.75 * power, duration: 0.05 }).to(flash, { alpha: 0, duration: 0.9, ease: 'power2.out' });
+          this.bus.emit('strike', { power });
+        };
     }
     world.addChild(board);
     {
@@ -311,6 +342,7 @@ export class Game {
     const L = LAYOUTS[mode];
     const { camera, board, title, counter, banner, bigWin, jackpots, logo } = this.scene;
     this.backdrop?.resize(sw, sh);
+    this.frontRain?.resize(sw, sh);
     if (mode !== this.laidOut) {
       this.laidOut = mode;
       this.mode = mode;
@@ -362,6 +394,11 @@ export class Game {
       this.halo.position.set(board.x + (board.pixelWidth * board.scale.x) / 2, board.y + (board.pixelHeight * board.scale.y) / 2);
       this.halo.width = board.pixelWidth * board.scale.x * 1.9;
       this.halo.height = board.pixelHeight * board.scale.y * 1.7;
+      if (this.haloFlash) {
+        this.haloFlash.position.copyFrom(this.halo.position);
+        this.haloFlash.width = this.halo.width * 1.1;
+        this.haloFlash.height = this.halo.height * 1.1;
+      }
     }
     if (logo) {
       logo.position.copyFrom(title.position);
@@ -399,6 +436,12 @@ export class Game {
     this.balance -= price;
     this.bus.emit('balance', { balance: this.balance });
     this.bus.emit('roundStart', { bet, mode });
+    // the storm answers the spin
+    if (this.backdrop && !this._calm && Math.random() < 0.8) {
+      this.backdrop.strike();
+      if (Math.random() < 0.35) gsap.delayedCall(0.2 + Math.random() * 0.3, () => this.backdrop?.strike(undefined, 0.7));
+      this.backdrop.holdOff(1.6);
+    }
     try {
       const { book, record } = await this.rgs.play(mode, this.force);
       const payoutX = await this.player.play(book);

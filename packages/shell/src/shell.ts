@@ -215,6 +215,7 @@ export class Shell {
     this.root.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-tab],[data-bet],[data-ap]');
       if (!el) return;
+      if (el.dataset.a !== 'spin') this.game.sound?.click();
       if (el.dataset.tab) return this.setTab(el.dataset.tab as Tab);
       if (el.dataset.bet) {
         this.game.betIndex = Number(el.dataset.bet);
@@ -572,6 +573,10 @@ export class Shell {
     this.q('[data-a=sound]').setAttribute('aria-pressed', String(this.settings.sound));
     this.root.classList.toggle('left', this.settings.leftHanded);
     this.game.reducedMotion = this.settings.reducedMotion;
+    if (this.game.sound) {
+      this.game.sound.sfx = this.settings.sound;
+      this.game.sound.music = this.settings.music;
+    }
   }
 
   private shownBalance: number | null = null;

@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { Container, FillGradient, Graphics, Sprite, type Texture, type Ticker } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite, Texture, type Ticker } from 'pixi.js';
 
 /**
  * Procedural storm scene behind the game, in screen space: layered sky,
@@ -21,6 +21,85 @@ const grad = (a: number, b: number) =>
 /** Deterministic pseudo-random so the skyline is stable across resizes. */
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
+/** A soft rain streak: transparent at the top, bright at the leading end. */
+let dropTex: Texture | undefined;
+const rainDrop = () => {
+  if (dropTex) return dropTex;
+  const c = document.createElement('canvas');
+  c.width = 6;
+  c.height = 96;
+  const x = c.getContext('2d')!;
+  const g = x.createLinearGradient(0, 0, 0, 96);
+  g.addColorStop(0, 'rgba(200,230,255,0)');
+  g.addColorStop(0.7, 'rgba(210,235,255,0.55)');
+  g.addColorStop(1, 'rgba(240,250,255,1)');
+  x.fillStyle = g;
+  x.fillRect(2, 0, 2, 96);
+  return (dropTex = Texture.from(c));
+};
+
+type Drop = Sprite & { z: number; v: number };
+
+/**
+ * Wind-driven rain: a pool of streaks in screen space, nearer drops longer,
+ * faster and brighter. Used twice: a dense layer behind the game and a sparse
+ * one in front of it.
+ */
+export class Rain extends Container {
+  private drops: Drop[] = [];
+  private w = 1;
+  private h = 1;
+  /** 0..1, how heavy the rain is */
+  intensity = 1;
+  slant = 0.2;
+
+  constructor(ticker: Ticker, private count: number, private near: [number, number] = [0.35, 1], private bright = 1) {
+    super();
+    const tex = rainDrop();
+    for (let i = 0; i < count; i++) {
+      const d = new Sprite(tex) as Drop;
+      d.anchor.set(0.5, 1);
+      this.reset(d, true);
+      this.addChild(d);
+      this.drops.push(d);
+    }
+    ticker.add((t) => this.tick(Math.min(0.05, t.deltaMS / 1000)));
+  }
+
+  resize(w: number, h: number) {
+    this.w = w;
+    this.h = h;
+    this.drops.forEach((d) => this.reset(d, true));
+  }
+
+  private reset(d: Drop, anywhere = false) {
+    const [a, b] = this.near;
+    d.z = a + Math.random() * (b - a);
+    const len = this.h * (0.035 + 0.06 * d.z);
+    d.height = len;
+    d.width = 3 * (0.5 + d.z);
+    d.alpha = (0.1 + 0.32 * d.z) * this.bright;
+    d.rotation = this.slant;
+    d.v = this.h * (1.4 + 1.6 * d.z);
+    d.x = Math.random() * (this.w + this.h * 0.4);
+    d.y = anywhere ? Math.random() * this.h : -Math.random() * this.h * 0.2;
+  }
+
+  private tick(dt: number) {
+    const visible = Math.round(this.count * Math.max(0, Math.min(1, this.intensity)));
+    const sx = Math.sin(this.slant);
+    const sy = Math.cos(this.slant);
+    for (let i = 0; i < this.drops.length; i++) {
+      const d = this.drops[i]!;
+      d.visible = i < visible;
+      if (!d.visible) continue;
+      d.x -= d.v * sx * dt;
+      d.y += d.v * sy * dt;
+      if (d.y - d.height > this.h || d.x < -40) this.reset(d);
+    }
+  }
+}
+
 export class StormBackdrop extends Container {
   private sky = new Graphics();
   private skyFeature = new Graphics();
@@ -29,7 +108,10 @@ export class StormBackdrop extends Container {
   private hills = new Graphics();
   private glowBand = new Graphics();
   private flash = new Graphics();
-  private bolts = new Graphics();
+  private bolts = new Container();
+  readonly rain: Rain;
+  /** called on every strike with its x (screen space) */
+  onStrike?: (x: number, power: number) => void;
   private w = 1;
   private h = 1;
   private nextBolt = 2;
@@ -43,7 +125,8 @@ export class StormBackdrop extends Container {
     this.flash.blendMode = 'add';
     this.bolts.blendMode = 'add';
     this.glowBand.blendMode = 'add';
-    this.addChild(this.sky, this.skyFeature, this.flash, this.clouds, this.glowBand, this.bolts, this.hills);
+    this.rain = new Rain(ticker, 300, [0.2, 0.75], 0.9);
+    this.addChild(this.sky, this.skyFeature, this.flash, this.clouds, this.glowBand, this.bolts, this.hills, this.rain);
     for (let i = 0; i < 9; i++) {
       const c = new Sprite(glowTex);
       c.anchor.set(0.5);
@@ -74,6 +157,7 @@ export class StormBackdrop extends Container {
     this.feature = on;
     gsap.to(this.skyFeature, { alpha: on ? 1 : 0, duration: 0.8 });
     if (on) this.nextBolt = 0.3;
+    gsap.to(this.rain, { intensity: on ? 1 : 0.75, duration: 1.2 });
   }
 
   resize(w: number, h: number) {
@@ -98,6 +182,7 @@ export class StormBackdrop extends Container {
       s.height = h * (0.12 + r() * 0.12);
     });
     this.drawHills();
+    this.rain.resize(w, h);
   }
 
   private drawHills() {
@@ -140,37 +225,66 @@ export class StormBackdrop extends Container {
     this.nextBolt -= dt;
     if (this.nextBolt <= 0) {
       this.strike();
-      this.nextBolt = this.feature ? 1.2 + Math.random() * 2.5 : 4 + Math.random() * 6;
+      this.nextBolt = this.feature ? 0.9 + Math.random() * 1.8 : 2.2 + Math.random() * 3.5;
+      // now and then a second bolt right behind the first
+      if (Math.random() < 0.3) gsap.delayedCall(0.18 + Math.random() * 0.25, () => this.strike(undefined, 0.7));
     }
   }
 
-  /** One lightning strike: forked bolt plus a sky flash. */
-  strike(x = this.w * (0.1 + Math.random() * 0.8)) {
-    const g = this.bolts.clear();
-    const bottom = this.h * (0.45 + Math.random() * 0.25);
+  /** Push the next ambient strike back so strikes don't bunch up. */
+  holdOff(sec: number) {
+    this.nextBolt = Math.max(this.nextBolt, sec);
+  }
+
+  /** One lightning strike: forked bolt plus a sky flash. power 0..1 scales the flash. */
+  strike(x = this.w * (0.06 + Math.random() * 0.88), power = 1) {
+    const g = new Graphics();
+    g.blendMode = 'add';
+    this.bolts.addChild(g);
+    const bottom = this.h * (0.42 + Math.random() * 0.3);
     const draw = (x0: number, y0: number, y1: number, width: number, depth: number) => {
-      let x = x0;
+      let px = x0;
       let y = y0;
-      const pts: number[] = [x, y];
-      const steps = 10;
+      const pts: number[] = [px, y];
+      const steps = 12;
       for (let i = 1; i <= steps; i++) {
         y = y0 + ((y1 - y0) * i) / steps;
-        x += (Math.random() - 0.5) * this.w * 0.05;
-        pts.push(x, y);
-        if (depth > 0 && Math.random() < 0.18) draw(x, y, y + (y1 - y) * (0.3 + Math.random() * 0.4), width * 0.5, depth - 1);
+        px += (Math.random() - 0.5) * this.w * 0.05;
+        pts.push(px, y);
+        if (depth > 0 && Math.random() < 0.22) draw(px, y, y + (y1 - y) * (0.3 + Math.random() * 0.45), width * 0.5, depth - 1);
       }
-      g.poly(pts, false).stroke({ color: this.pal.bolt, width: width * 4, alpha: 0.25, join: 'round', cap: 'round' });
-      g.poly(pts, false).stroke({ color: 0xffffff, width, alpha: 0.95, join: 'round', cap: 'round' });
+      g.poly(pts, false).stroke({ color: this.pal.bolt, width: width * 6, alpha: 0.18, join: 'round', cap: 'round' });
+      g.poly(pts, false).stroke({ color: this.pal.bolt, width: width * 2.6, alpha: 0.45, join: 'round', cap: 'round' });
+      g.poly(pts, false).stroke({ color: 0xffffff, width, alpha: 1, join: 'round', cap: 'round' });
     };
-    draw(x, -10, bottom, Math.max(2, this.w / 500), 2);
-    gsap.killTweensOf([this.bolts, this.flash]);
+    draw(x, -10, bottom, Math.max(2.5, this.w / 360) * (0.7 + 0.3 * power), 3);
+    // the cloud lights up where the bolt leaves it
+    const glow = new Sprite(this.glowTex);
+    glow.anchor.set(0.5);
+    glow.blendMode = 'add';
+    glow.tint = 0xcfeeff;
+    glow.position.set(x, this.h * 0.04);
+    glow.width = this.w * 0.55;
+    glow.height = this.h * 0.4;
+    this.bolts.addChild(glow);
+    gsap.timeline({ onComplete: () => glow.destroy() })
+      .set(glow, { alpha: 0.9 * power })
+      .to(glow, { alpha: 0.3, duration: 0.06 })
+      .to(glow, { alpha: 0.8 * power, duration: 0.05 })
+      .to(glow, { alpha: 0, duration: 0.8, ease: 'power2.out' });
+    gsap.timeline({ onComplete: () => g.destroy() })
+      .set(g, { alpha: 1 })
+      .to(g, { alpha: 0.15, duration: 0.05 })
+      .to(g, { alpha: 1, duration: 0.04 })
+      .to(g, { alpha: 0.3, duration: 0.07 })
+      .to(g, { alpha: 0.9, duration: 0.04 })
+      .to(g, { alpha: 0, duration: 0.55 });
+    gsap.killTweensOf(this.flash);
     gsap.timeline()
-      .set(this.bolts, { alpha: 1 })
-      .set(this.flash, { alpha: 0.32 })
-      .to(this.bolts, { alpha: 0.2, duration: 0.06 })
-      .to(this.bolts, { alpha: 1, duration: 0.04 })
-      .to(this.flash, { alpha: 0.18, duration: 0.05 }, '<')
-      .to(this.bolts, { alpha: 0, duration: 0.35 })
-      .to(this.flash, { alpha: 0, duration: 0.6 }, '<');
+      .set(this.flash, { alpha: 0.6 * power })
+      .to(this.flash, { alpha: 0.15 * power, duration: 0.05 })
+      .to(this.flash, { alpha: 0.45 * power, duration: 0.05 })
+      .to(this.flash, { alpha: 0, duration: 0.7 });
+    this.onStrike?.(x, power);
   }
 }

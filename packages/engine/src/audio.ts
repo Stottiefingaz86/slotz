@@ -1,0 +1,436 @@
+import type { EventBus, GameEvents } from './bus.js';
+
+/**
+ * Procedural sound: every effect and the soundtrack are synthesised with Web Audio,
+ * so a game ships with no audio files. Listens to the game bus only.
+ * Starts on the first user gesture (browser autoplay rules).
+ */
+export interface SoundTheme {
+  /** soundtrack tempo */
+  bpm: number;
+  /** chord roots (MIDI) for the pad, one per two bars */
+  chords: number[][];
+  /** rain ambience under everything */
+  rain: boolean;
+}
+
+const STORM: SoundTheme = {
+  bpm: 84,
+  // A minor, F, C, G, voiced low
+  chords: [
+    [45, 52, 57, 60],
+    [41, 48, 53, 57],
+    [48, 52, 55, 60],
+    [43, 50, 55, 59],
+  ],
+  rain: true,
+};
+
+const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+
+export class SoundKit {
+  private ctx?: AudioContext;
+  private out!: GainNode;
+  private sfxBus!: GainNode;
+  private ambBus!: GainNode;
+  private musicBus!: GainNode;
+  private verb!: ConvolverNode;
+  private verbSend!: GainNode;
+  private noise!: AudioBuffer;
+  private _sfx = true;
+  private _music = true;
+  private feature = false;
+  private landedCols = new Set<number>();
+  private coins = 0;
+  private step = 0;
+  private nextNote = 0;
+  private timer?: number;
+  private theme: SoundTheme;
+
+  constructor(bus: EventBus<GameEvents>, theme: Partial<SoundTheme> = {}) {
+    this.theme = { ...STORM, ...theme };
+    const unlock = () => this.start();
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) void this.ctx.suspend();
+      else void this.ctx.resume();
+    });
+
+    bus.on('roundStart', () => this.spinStart());
+    bus.on('reveal', () => {
+      this.landedCols.clear();
+      this.coins = 0;
+    });
+    bus.on('symbolLanded', ({ col, symbol }) => {
+      if (!this.landedCols.has(col)) {
+        this.landedCols.add(col);
+        this.reelStop(col);
+      }
+      if (/^[CK]/.test(symbol)) this.coinLand(this.coins++);
+    });
+    bus.on('winShow', ({ amountX }) => this.win(amountX));
+    bus.on('winTier', ({ tier }) => this.bigWin(tier));
+    bus.on('featureTrigger', () => {
+      this.feature = true;
+      this.trigger();
+    });
+    bus.on('featureEnd', () => {
+      this.feature = false;
+      this.fanfare(0.8);
+    });
+    bus.on('strike', ({ power }) => this.thunder(power));
+    bus.on('wildExpand', () => this.zap());
+    bus.on('coinLand', () => this.coinLand(this.coins++, 1.2));
+    bus.on('coinCount', () => this.tick());
+    bus.on('jackpot', ({ tier }) => this.jackpot(tier));
+    bus.on('collect', () => this.collect());
+  }
+
+  /** sound effects + ambience on/off */
+  set sfx(v: boolean) {
+    this._sfx = v;
+    this.apply();
+  }
+  /** soundtrack on/off */
+  set music(v: boolean) {
+    this._music = v;
+    this.apply();
+  }
+
+  /** a soft UI click (shell buttons) */
+  click() {
+    if (!this.ready()) return;
+    this.tone(1800, 0.04, { type: 'sine', gain: 0.08, glide: 900 });
+  }
+
+  // ---------------------------------------------------------------- engine
+
+  private start() {
+    if (this.ctx) {
+      if (this.ctx.state !== 'running') void this.ctx.resume();
+      return;
+    }
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = (this.ctx = new Ctx());
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.2;
+    this.out = ctx.createGain();
+    this.out.gain.value = 0.9;
+    this.out.connect(comp).connect(ctx.destination);
+    this.sfxBus = this.bus(0.9);
+    this.ambBus = this.bus(0.55);
+    this.musicBus = this.bus(0.42);
+    // shared reverb: a big wet space (prairie under a storm)
+    this.verb = ctx.createConvolver();
+    this.verb.buffer = this.impulse(2.8, 2.2);
+    this.verbSend = ctx.createGain();
+    this.verbSend.gain.value = 0.5;
+    this.verbSend.connect(this.verb).connect(this.out);
+    // 3 s of white noise reused by every noisy sound
+    this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    if (this.theme.rain) this.rainBed();
+    this.apply();
+    this.nextNote = ctx.currentTime + 0.2;
+    this.timer = window.setInterval(() => this.schedule(), 60);
+  }
+
+  private bus(gain: number) {
+    const g = this.ctx!.createGain();
+    g.gain.value = gain;
+    g.connect(this.out);
+    return g;
+  }
+
+  private apply() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.sfxBus.gain.setTargetAtTime(this._sfx ? 0.9 : 0, t, 0.05);
+    this.ambBus.gain.setTargetAtTime(this._sfx ? 0.55 : 0, t, 0.2);
+    this.verbSend.gain.setTargetAtTime(this._sfx || this._music ? 0.5 : 0, t, 0.1);
+    this.musicBus.gain.setTargetAtTime(this._music ? 0.42 : 0, t, 0.3);
+  }
+
+  private ready() {
+    return !!this.ctx && this.ctx.state === 'running' && this._sfx;
+  }
+
+  private impulse(sec: number, decay: number) {
+    const ctx = this.ctx!;
+    const len = Math.floor(ctx.sampleRate * sec);
+    const b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return b;
+  }
+
+  /** an enveloped oscillator */
+  private tone(
+    freq: number,
+    dur: number,
+    o: { type?: OscillatorType; gain?: number; attack?: number; glide?: number; at?: number; wet?: number; dest?: AudioNode; detune?: number; filter?: number } = {},
+  ) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + (o.at ?? 0);
+    const osc = ctx.createOscillator();
+    osc.type = o.type ?? 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    if (o.detune) osc.detune.value = o.detune;
+    if (o.glide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.glide), t + dur);
+    const g = ctx.createGain();
+    const a = o.attack ?? 0.004;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(o.gain ?? 0.2, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + dur);
+    let node: AudioNode = osc;
+    if (o.filter) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = o.filter;
+      node = node.connect(f);
+    }
+    node.connect(g).connect(o.dest ?? this.sfxBus);
+    if (o.wet) {
+      const s = ctx.createGain();
+      s.gain.value = o.wet;
+      g.connect(s).connect(this.verbSend);
+    }
+    osc.start(t);
+    osc.stop(t + a + dur + 0.05);
+  }
+
+  /** an enveloped, filtered noise burst */
+  private hiss(
+    dur: number,
+    o: { type?: BiquadFilterType; freq?: number; to?: number; q?: number; gain?: number; attack?: number; at?: number; wet?: number; dest?: AudioNode } = {},
+  ) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + (o.at ?? 0);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = o.type ?? 'lowpass';
+    f.frequency.setValueAtTime(o.freq ?? 1000, t);
+    if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + dur);
+    f.Q.value = o.q ?? 0.7;
+    const g = ctx.createGain();
+    const a = o.attack ?? 0.005;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(o.gain ?? 0.2, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + dur);
+    src.connect(f).connect(g).connect(o.dest ?? this.sfxBus);
+    if (o.wet) {
+      const s = ctx.createGain();
+      s.gain.value = o.wet;
+      g.connect(s).connect(this.verbSend);
+    }
+    src.start(t, Math.random() * 2);
+    src.stop(t + a + dur + 0.05);
+  }
+
+  // ---------------------------------------------------------------- ambience
+
+  private rainBed() {
+    const ctx = this.ctx!;
+    const layer = (lo: number, hi: number, gain: number, lfo: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = lo;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = hi;
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      // slow gusts
+      const mod = ctx.createOscillator();
+      mod.frequency.value = lfo;
+      const depth = ctx.createGain();
+      depth.gain.value = gain * 0.35;
+      mod.connect(depth).connect(g.gain);
+      mod.start();
+      src.connect(hp).connect(lp).connect(g).connect(this.ambBus);
+      src.start(0, Math.random() * 2);
+    };
+    layer(500, 7000, 0.09, 0.07); // the hiss of rain
+    layer(150, 900, 0.07, 0.045); // body / distant downpour
+    layer(2500, 11000, 0.025, 0.11); // close drops
+  }
+
+  private thunder(power: number) {
+    if (!this.ready()) return;
+    const near = power > 0.85 && Math.random() < 0.6;
+    const delay = near ? 0.02 : 0.15 + Math.random() * 0.5 + (1 - power) * 0.5;
+    if (near) {
+      // the crack of a close strike
+      this.hiss(0.18, { type: 'highpass', freq: 1800, gain: 0.35 * power, at: delay, wet: 0.6 });
+      this.hiss(0.5, { type: 'bandpass', freq: 900, to: 200, q: 0.6, gain: 0.3 * power, at: delay + 0.01, wet: 0.5 });
+    }
+    // the rolling rumble: a few overlapping low bursts
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const at = delay + 0.05 + i * (0.25 + Math.random() * 0.35);
+      this.hiss(1.4 + Math.random() * 1.6, {
+        freq: 260 + Math.random() * 200,
+        to: 50,
+        gain: (0.55 - i * 0.07) * power,
+        attack: 0.04 + Math.random() * 0.1,
+        at,
+        wet: 0.7,
+      });
+    }
+    this.tone(48, 1.8, { gain: 0.32 * power, attack: 0.06, glide: 30, at: delay + 0.05 });
+  }
+
+  // ---------------------------------------------------------------- reels
+
+  private spinStart() {
+    if (!this.ready()) return;
+    this.hiss(0.32, { type: 'bandpass', freq: 400, to: 2400, q: 1.2, gain: 0.22, attack: 0.08, wet: 0.2 });
+    this.tone(110, 0.16, { type: 'triangle', gain: 0.22, glide: 60 });
+  }
+
+  private reelStop(col: number) {
+    if (!this.ready()) return;
+    // a heavy wooden thud, a touch higher per reel
+    this.tone(92 + col * 4, 0.16, { gain: 0.42, glide: 48 });
+    this.tone(210 + col * 10, 0.07, { type: 'triangle', gain: 0.13, glide: 120 });
+    this.hiss(0.04, { type: 'bandpass', freq: 2600, q: 1.5, gain: 0.08 });
+  }
+
+  /** a gold coin landing; pitch climbs with each one this spin (tension) */
+  private coinLand(n: number, boost = 1) {
+    if (!this.ready()) return;
+    const base = 1250 * Math.pow(2, Math.min(n, 12) / 12);
+    for (const [r, g] of [[1, 0.2], [2.76, 0.09], [5.4, 0.05], [8.93, 0.025]] as const) {
+      this.tone(base * r, 0.5 - r * 0.03, { gain: g * boost, wet: 0.35 });
+    }
+    this.tone(150, 0.12, { gain: 0.3, glide: 70 });
+  }
+
+  private tick() {
+    if (!this.ready()) return;
+    this.tone(2400 + Math.random() * 300, 0.08, { gain: 0.07, type: 'triangle', wet: 0.1 });
+  }
+
+  private collect() {
+    if (!this.ready()) return;
+    this.hiss(0.45, { type: 'bandpass', freq: 600, to: 3200, q: 2, gain: 0.18, attack: 0.15, wet: 0.4 });
+    for (let i = 0; i < 4; i++) this.tone(mtof(76 + PENTA[i * 2]!), 0.35, { type: 'triangle', gain: 0.1, at: 0.2 + i * 0.05, wet: 0.4 });
+  }
+
+  private zap() {
+    if (!this.ready()) return;
+    this.tone(70, 0.5, { type: 'sawtooth', gain: 0.18, glide: 40, filter: 900, wet: 0.4 });
+    this.hiss(0.4, { type: 'bandpass', freq: 4000, to: 600, q: 2, gain: 0.2, wet: 0.5 });
+  }
+
+  // ---------------------------------------------------------------- wins
+
+  private win(x: number) {
+    if (!this.ready()) return;
+    const notes = Math.max(3, Math.min(8, Math.round(3 + Math.log10(1 + x) * 3)));
+    const root = 72;
+    for (let i = 0; i < notes; i++) {
+      const m = root + PENTA[i]!;
+      this.tone(mtof(m), 0.55, { type: 'triangle', gain: 0.12, at: i * 0.065, wet: 0.45 });
+      this.tone(mtof(m + 12), 0.4, { gain: 0.05, at: i * 0.065, wet: 0.45 });
+    }
+  }
+
+  private bigWin(tier: string) {
+    if (!this.ready()) return;
+    const k = tier === 'epic' || tier === 'max' ? 1.4 : tier === 'mega' ? 1.2 : 1;
+    this.fanfare(k);
+    this.hiss(2.5, { type: 'highpass', freq: 5000, gain: 0.12, attack: 0.6, wet: 0.6 }); // cymbal swell
+  }
+
+  /** brass-ish chord + timpani */
+  private fanfare(k = 1) {
+    if (!this.ready()) return;
+    const chord = [57, 64, 69, 73, 76];
+    chord.forEach((m, i) => {
+      this.tone(mtof(m), 1.6, { type: 'sawtooth', gain: 0.05 * k, attack: 0.05, filter: 2200, at: i * 0.02, wet: 0.5, detune: (i % 2 ? 6 : -6) });
+    });
+    for (let i = 0; i < 3; i++) this.tone(82, 0.6, { gain: 0.35 * k, glide: 55, at: i * 0.14, wet: 0.3 });
+  }
+
+  private trigger() {
+    if (!this.ready()) return;
+    // riser, then a big hit
+    this.hiss(1.1, { type: 'bandpass', freq: 300, to: 5000, q: 3, gain: 0.25, attack: 0.9, wet: 0.5 });
+    this.tone(55, 1.4, { gain: 0.5, glide: 32, at: 1.0, wet: 0.4 });
+    this.hiss(1.2, { freq: 600, to: 80, gain: 0.4, at: 1.0, wet: 0.7 });
+    [69, 72, 76, 81].forEach((m, i) => this.tone(mtof(m), 1.2, { type: 'triangle', gain: 0.1, at: 1.0 + i * 0.05, wet: 0.6 }));
+  }
+
+  private jackpot(tier: string) {
+    if (!this.ready()) return;
+    const steps = tier === 'grand' ? 8 : tier === 'major' ? 6 : tier === 'minor' ? 5 : 4;
+    for (let i = 0; i < steps; i++) {
+      const m = 76 + PENTA[i]!;
+      this.tone(mtof(m), 0.9, { gain: 0.14, at: i * 0.09, wet: 0.6 });
+      this.tone(mtof(m) * 2.76, 0.6, { gain: 0.04, at: i * 0.09, wet: 0.6 });
+    }
+    if (tier === 'grand' || tier === 'major') this.fanfare(1.2);
+  }
+
+  // ---------------------------------------------------------------- soundtrack
+
+  /** look-ahead scheduler: tribal drums + a low string pad */
+  private schedule() {
+    const ctx = this.ctx!;
+    if (ctx.state !== 'running') return;
+    const bpm = this.feature ? this.theme.bpm * 1.18 : this.theme.bpm;
+    const sixteenth = 60 / bpm / 4;
+    while (this.nextNote < ctx.currentTime + 0.25) {
+      if (this._music) this.musicStep(this.step, this.nextNote - ctx.currentTime, sixteenth);
+      this.nextNote += sixteenth;
+      this.step = (this.step + 1) % 128;
+    }
+  }
+
+  private musicStep(step: number, at: number, len: number) {
+    const s = step % 16;
+    const bar = Math.floor(step / 16);
+    const dest = this.musicBus;
+    // drums
+    const low = [0, 3, 8, 10];
+    const mid = [6, 12, 14];
+    if (low.includes(s)) this.drum(66, 0.5, at, dest, s === 0 ? 1 : 0.75);
+    if (mid.includes(s)) this.drum(110, 0.32, at, dest, 0.6);
+    if (this.feature && (s === 15 || s === 7)) this.drum(150, 0.2, at, dest, 0.5);
+    if (s % 2 === 0) this.shaker(at, dest, s % 4 === 0 ? 0.035 : 0.022);
+    // pad: change chord every 2 bars
+    if (s === 0 && bar % 2 === 0) {
+      const chord = this.theme.chords[(bar / 2) % this.theme.chords.length]!;
+      const hold = len * 32;
+      for (const m of chord) {
+        for (const det of [-7, 7]) this.tone(mtof(m), hold, { type: 'sawtooth', gain: 0.022, attack: 1.2, filter: this.feature ? 1500 : 850, at, dest, detune: det, wet: 0.8 });
+      }
+      this.tone(mtof(chord[0]! - 12), hold, { gain: 0.09, attack: 0.4, at, dest });
+    }
+  }
+
+  private drum(freq: number, dur: number, at: number, dest: AudioNode, k: number) {
+    this.tone(freq, dur, { gain: 0.5 * k, glide: freq * 0.55, at, dest, wet: 0.35 });
+    this.hiss(0.05, { freq: 1800, gain: 0.06 * k, at, dest });
+  }
+
+  private shaker(at: number, dest: AudioNode, g: number) {
+    this.hiss(0.06, { type: 'highpass', freq: 6000, gain: g, attack: 0.012, at, dest });
+  }
+}
