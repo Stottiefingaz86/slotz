@@ -18,8 +18,22 @@ export interface DemoMode {
   weights: number[];
 }
 
+/** Player-facing game facts, generated from the maths build (paytable, rules). */
+export interface GameInfo {
+  symbols: { id: string; role: string; pays?: Record<string, number> }[];
+  minCount: number;
+  scatter: { symbolId: string; triggerCount: number; awardSpins: number; retriggerCount: number; retriggerSpins: number; pays: Record<string, number> };
+  multipliers: { min: number; max: number };
+  maxWin: number;
+  rtp: { base: number; bonusBuy?: number };
+  volatility: string;
+  hitRate: number;
+  featureOdds: number;
+}
+
 export interface DemoData {
   game: { id: string; name: string; cols: number; rows: number; maxWin: number; bonusBuyCost?: number };
+  info?: GameInfo;
   note: string;
   modes: { base: DemoMode; bonusBuy?: DemoMode };
 }

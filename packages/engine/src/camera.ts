@@ -15,6 +15,8 @@ export class Camera extends Container {
   private view = { zoom: 1, x: 0, y: 0 };
   private kick = { z: 0 };
   private pushTween?: gsap.core.Tween;
+  /** reduced motion: no shake or punches */
+  calm = false;
 
   constructor(ticker: Ticker, private w: number, private h: number) {
     super();
@@ -25,13 +27,24 @@ export class Camera extends Container {
     this.update(0);
   }
 
+  setSize(w: number, h: number) {
+    this.w = w;
+    this.h = h;
+    this.pushTween?.kill();
+    this.view.zoom = 1;
+    this.view.x = w / 2;
+    this.view.y = h / 2;
+  }
+
   /** Add shake trauma (0–1). Shake ∝ trauma², decays ~0.6s from full. */
   shake(amount: number) {
+    if (this.calm) return;
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
   /** Additive zoom kick that always returns to zero. */
   punch(amount = 0.04, duration = 0.4) {
+    if (this.calm) return;
     gsap.killTweensOf(this.kick);
     gsap.timeline()
       .to(this.kick, { z: amount, duration: duration * 0.22, ease: 'power2.out' })

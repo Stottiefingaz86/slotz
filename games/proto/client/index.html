@@ -6,99 +6,14 @@
     <meta name="theme-color" content="#07021a" />
     <title>Slot maker prototype</title>
     <style>
-      :root { --gold: #ffd54f; --glass: rgba(18, 6, 44, .72); --line: rgba(255, 213, 79, .22); }
-      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-      html, body { margin: 0; height: 100%; background: #07021a; color: #fff; font-family: Inter, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; overflow: hidden; touch-action: manipulation; user-select: none; }
-      #stage { position: fixed; inset: env(safe-area-inset-top) 0 0 0; }
-      #hud { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: min(560px, 100vw);
-        padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 10px;
-        background: linear-gradient(180deg, transparent, rgba(7,2,26,.7) 28%, rgba(7,2,26,.94)); }
-      .info { display: flex; justify-content: space-between; padding: 0 6px; }
-      .stat { display: flex; flex-direction: column; }
-      .stat.r { align-items: flex-end; }
-      .label { font-size: 10.5px; letter-spacing: .14em; color: #b9a6ff; text-transform: uppercase; font-weight: 700; }
-      .value { font-size: clamp(15px, 4.2vw, 19px); font-weight: 900; font-variant-numeric: tabular-nums; }
-      .main { display: grid; grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: 10px; }
-      button { font: inherit; color: #fff; border: 1px solid rgba(255,255,255,.16); background: var(--glass); backdrop-filter: blur(10px);
-        border-radius: 16px; font-weight: 900; cursor: pointer; transition: transform .09s ease, background .2s, opacity .2s; }
-      button:active { transform: scale(.92); }
-      button:disabled { opacity: .35; }
-      .round { width: 52px; height: 52px; border-radius: 50%; font-size: 26px; line-height: 1; }
-      #spin { width: 108px; height: 108px; border-radius: 50%; border: 4px solid #ffe9a8; padding: 0;
-        background: radial-gradient(circle at 34% 28%, #fff1b8 0%, #ffb300 38%, #e65100 78%, #8a2a00 100%);
-        box-shadow: 0 0 0 6px rgba(255,180,0,.14), 0 10px 30px rgba(255,120,0,.45), inset 0 -6px 14px rgba(0,0,0,.25); }
-      #spin svg { width: 54px; height: 54px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); transition: transform .5s cubic-bezier(.2,.8,.2,1); }
-      #spin.busy svg { animation: spinning .7s linear infinite; }
-      @keyframes spinning { to { transform: rotate(360deg); } }
-      .side { display: flex; justify-content: center; }
-      .pill { height: 52px; padding: 0 14px; font-size: 12.5px; letter-spacing: .05em; }
-      #buy { background: linear-gradient(180deg, #ff4f9a, #8e0038); border-color: #ff9ec7; line-height: 1.05; }
-      #buy small { display: block; font-size: 10.5px; opacity: .85; font-weight: 800; }
-      #speed.on1 { border-color: var(--gold); color: var(--gold); }
-      #speed.on2 { border-color: #ff6e40; color: #ff9e80; }
-      .sub { display: flex; justify-content: center; gap: 10px; }
-      .sub button, .sub select { height: 34px; font-size: 11.5px; letter-spacing: .06em; padding: 0 12px; border-radius: 12px; }
-      select { font: inherit; font-weight: 800; color: #fff; background: var(--glass); border: 1px solid rgba(255,255,255,.16); }
-      #fairPanel { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(220px + env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 24px));
-        background: rgba(12,4,34,.97); border: 1px solid var(--line); border-radius: 18px; padding: 16px; font-size: 13px; display: none; box-shadow: 0 16px 50px rgba(0,0,0,.6); }
-      #fairPanel.open { display: block; }
-      #fairPanel h3 { margin: 0 0 10px; font-size: 16px; color: var(--gold); }
-      #fairPanel code { display: block; word-break: break-all; background: rgba(255,255,255,.06); padding: 6px 8px; border-radius: 8px; margin: 4px 0 10px; font-size: 11px; user-select: text; }
-      #fairPanel input { width: 100%; font: inherit; color: #fff; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 7px 9px; margin: 4px 0 10px; }
-      #fairPanel button { padding: 10px 14px; }
-      #fairResult { margin-top: 10px; font-weight: 700; }
-      .ok { color: #69f0ae; } .bad { color: #ff5252; }
-      #modal { position: fixed; inset: 0; display: none; place-items: center; background: rgba(4,1,14,.72); backdrop-filter: blur(6px); z-index: 10; }
-      #modal.open { display: grid; }
-      #modal .card { width: min(360px, calc(100vw - 32px)); background: linear-gradient(180deg, #2a0b5c, #12052e); border: 1px solid var(--line); border-radius: 22px; padding: 22px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
-      #modal h3 { margin: 0 0 6px; color: var(--gold); font-size: 22px; }
-      #modal p { margin: 0 0 18px; color: #d6ccff; }
-      #modal .row { display: flex; gap: 10px; } #modal .row button { flex: 1; height: 48px; }
-      #modal #ok { background: linear-gradient(180deg, #ff4f9a, #8e0038); border-color: #ff9ec7; }
+      html, body { margin: 0; height: 100%; background: #07021a; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+      #stage { position: fixed; inset: 0; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #b9a6ff; font: 600 14px Inter, system-ui, sans-serif; letter-spacing: .08em; }
     </style>
   </head>
   <body>
     <div id="stage"></div>
-    <div id="hud">
-      <div class="info">
-        <div class="stat"><span class="label">Balance</span><span class="value" id="balance">—</span></div>
-        <div class="stat r"><span class="label">Bet</span><span class="value" id="bet">—</span></div>
-      </div>
-      <div class="main">
-        <div class="side"><button id="speed" class="pill" title="Speed">⚡ NORMAL</button></div>
-        <button id="betDown" class="round" aria-label="Lower bet">−</button>
-        <button id="spin" aria-label="Spin">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
-        </button>
-        <button id="betUp" class="round" aria-label="Raise bet">+</button>
-        <div class="side"><button id="buy" class="pill">BUY<small id="buyPrice">—</small></button></div>
-      </div>
-      <div class="sub">
-        <button id="fair">PROVABLY FAIR</button>
-        <select id="force" title="Review mode (for design reviews; not a fair draw)">
-          <option value="none">REVIEW: OFF</option>
-          <option value="win">REVIEW: ANY WIN</option>
-          <option value="bigWin">REVIEW: BIG WIN</option>
-          <option value="freeSpins">REVIEW: FREE SPINS</option>
-          <option value="best">REVIEW: BEST</option>
-        </select>
-      </div>
-    </div>
-    <div id="fairPanel">
-      <h3>Provably fair</h3>
-      <div class="label">Server seed hash (committed before you play)</div>
-      <code id="hash">—</code>
-      <div class="label">Your client seed</div>
-      <input id="clientSeed" spellcheck="false" />
-      <div class="label">Rounds on this seed</div>
-      <code id="rounds">0</code>
-      <button id="reveal">Reveal seed &amp; verify my rounds</button>
-      <div id="fairResult"></div>
-    </div>
-    <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
-      <div class="card"><h3 id="mTitle">Buy free spins</h3><p id="mText"></p>
-        <div class="row"><button id="cancel">Cancel</button><button id="ok">Buy</button></div></div>
-    </div>
+    <div id="boot">LOADING…</div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

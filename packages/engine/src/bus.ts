@@ -30,4 +30,6 @@ export interface GameEvents extends Record<string, unknown> {
   winTier: { tier: string; amountX: number };
   roundEnd: { payoutX: number; bookId: number };
   balance: { balance: number };
+  layout: { mode: 'portrait' | 'landscape' };
+  roundResult: { time: number; mode: 'base' | 'bonusBuy'; bet: number; cost: number; payoutX: number; win: number; bookId: number; nonce: number; forced: boolean };
 }

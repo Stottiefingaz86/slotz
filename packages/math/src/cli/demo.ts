@@ -22,6 +22,8 @@ const { spec, targets } = (await import(pathToFileURL(join(gameDir, 'spec.ts')).
 let seed = 12345;
 const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
 
+let baseStats: ReturnType<typeof computeStats> | undefined;
+
 function pack(mode: GameMode, strata: { min: number; max: number; keep: number }[], cost: number) {
   const books = readBooks(join(gameDir, `build/books_${mode}.jsonl.gz`));
   const lookup = new Map(readLookup(join(gameDir, `build/lookup_${mode}.csv`)).map((r) => [r.id, r]));
@@ -39,6 +41,7 @@ function pack(mode: GameMode, strata: { min: number; max: number; keep: number }
   const rows = chosen.map((c, i) => ({ ...c.row, id: i + 1 }));
   const opt = optimise(rows, { targetRtp: targets[mode].rtp, cost, fromWeights: true, maxTotalWeight: 2 ** 40 });
   const stats = computeStats(opt.lookup, { cost, maxWin: spec.maxWin });
+  if (mode === 'base') baseStats = computeStats(readLookup(join(gameDir, `build/lookup_${mode}.csv`)), { cost, maxWin: spec.maxWin });
   console.log(`${mode}: ${rows.length} books, RTP ${(stats.rtp * 100).toFixed(3)}%, hit ${(stats.hitRate * 100).toFixed(1)}%`);
   return {
     cost,
@@ -72,7 +75,21 @@ const bonusBuy = spec.bonusBuyCost
     )
   : undefined;
 
+const mults = Object.keys(spec.multipliers.values).map(Number);
+const info = {
+  symbols: spec.symbols.map((s) => ({ id: s.id, role: s.role, pays: s.pays })),
+  minCount: spec.minCount,
+  scatter: spec.scatter,
+  multipliers: { min: Math.min(...mults), max: Math.max(...mults) },
+  maxWin: spec.maxWin,
+  rtp: { base: targets.base.rtp, ...(spec.bonusBuyCost ? { bonusBuy: targets.bonusBuy.rtp } : {}) },
+  volatility: baseStats!.volatilityLabel,
+  hitRate: baseStats!.hitRate,
+  featureOdds: Math.round(baseStats!.featureOdds['freeSpins'] ?? 0),
+};
+
 const data = {
+  info,
   game: { id: spec.id, name: spec.name, cols: spec.grid.cols, rows: spec.grid.rows, maxWin: spec.maxWin, bonusBuyCost: spec.bonusBuyCost },
   note: 'Preview pack: a stratified sample of the full books, re-weighted to the exact target RTP.',
   modes: { base, ...(bonusBuy ? { bonusBuy } : {}) },

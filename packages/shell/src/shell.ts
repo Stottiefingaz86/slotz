@@ -1,0 +1,475 @@
+import type { Game } from '../../engine/src/game.js';
+import { SPEEDS } from '../../engine/src/presets.js';
+import { icons } from './icons.js';
+import { css } from './styles.js';
+
+export interface ShellOptions {
+  /** where the home button goes (operator lobby) */
+  lobbyUrl?: string;
+  /** CSS token overrides, e.g. { '--sm-accent': '#ff6a1a' } */
+  theme?: Record<string, string>;
+  /** show the review-mode picker (design gates only, never for players) */
+  review?: boolean;
+}
+
+type Round = { time: number; mode: 'base' | 'bonusBuy'; bet: number; cost: number; payoutX: number; win: number; nonce: number; forced: boolean };
+type Sheet = 'menu' | 'bet' | 'auto' | 'buy';
+type Tab = 'paytable' | 'rules' | 'settings' | 'history' | 'fair';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const store = {
+  get<T>(k: string, d: T): T {
+    try { const v = localStorage.getItem(`sm.${k}`); return v === null ? d : (JSON.parse(v) as T); } catch { return d; }
+  },
+  set(k: string, v: unknown) {
+    try { localStorage.setItem(`sm.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ }
+  },
+};
+
+/**
+ * The standard GUI shell: identical in every game. Top bar (home, menu, sound,
+ * balance), bottom bar (buy bonus, bet, turbo, spin, autoplay) and one menu
+ * with paytable, rules, settings, history and provably fair.
+ */
+export class Shell {
+  private root = document.createElement('div');
+  private q = <T extends HTMLElement = HTMLElement>(sel: string) => this.root.querySelector(sel) as T;
+  private history: Round[] = [];
+  private tab: Tab = 'paytable';
+  private openSheet: Sheet | null = null;
+  private symbolImgs = new Map<string, string>();
+  private renderId = 0;
+  private settings = {
+    sound: store.get('sound', true),
+    music: store.get('music', true),
+    reducedMotion: store.get('reducedMotion', false),
+    leftHanded: store.get('leftHanded', false),
+    spaceToSpin: store.get('spaceToSpin', true),
+  };
+  private auto = { left: 0, total: 0, stopOnFeature: true, winStopX: 0, lossLimit: 0, startBalance: 0, featureHit: false };
+  private autoChoice = { rounds: 25, stopOnFeature: true, winStopX: 0, lossLimit: 0 };
+
+  constructor(private game: Game, private opts: ShellOptions = {}) {}
+
+  mount() {
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    if (this.opts.theme) for (const [k, v] of Object.entries(this.opts.theme)) document.documentElement.style.setProperty(k, v);
+    this.root.className = 'sm';
+    this.root.innerHTML = this.template();
+    document.body.appendChild(this.root);
+    this.bind();
+    this.applySettings();
+    this.refresh();
+    // tell the engine how much screen the bars use, so the game fits between them
+    const measure = () => {
+      const top = this.q('.sm-top').getBoundingClientRect().height;
+      const bar = this.q('.sm-bar').getBoundingClientRect();
+      this.game.setInsets(top, Math.max(0, window.innerHeight - bar.top - 10));
+    };
+    new ResizeObserver(measure).observe(this.q('.sm-bar'));
+    window.addEventListener('resize', measure);
+    measure();
+    // bake paytable images in the background so the menu opens instantly
+    const info = this.game.data.info;
+    if (info) void Promise.all([...info.symbols.map((x) => this.img(x.id)), this.img('M:25')]);
+    const g = this.game;
+    g.bus.on('balance', () => this.refresh());
+    g.bus.on('roundStart', () => this.refresh());
+    g.bus.on('featureTrigger', () => (this.auto.featureHit = true));
+    g.bus.on('roundResult', (r) => {
+      this.history.unshift(r);
+      if (this.history.length > 200) this.history.pop();
+      if (this.openSheet === 'menu' && this.tab === 'history') this.renderTab();
+    });
+  }
+
+  // ------------------------------------------------------------------ template
+
+  private template() {
+    const buyCost = this.game.data.modes.bonusBuy?.cost;
+    return `
+      <div class="sm-top">
+        <div class="sm-icons">
+          <button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button>
+          <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button>
+          <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
+        </div>
+        <div class="sm-balance"><span class="sm-label">Balance</span><b class="sm-num" data-v="balance">—</b></div>
+      </div>
+      ${this.opts.review ? `<select class="sm-review" data-a="review" aria-label="Review mode">
+          <option value="none">Review: off (fair)</option><option value="win">Review: any win</option>
+          <option value="bigWin">Review: big win</option><option value="freeSpins">Review: free spins</option><option value="best">Review: best</option>
+        </select>` : ''}
+      <div class="sm-bar"><div class="sm-bar-in">
+        <div class="sm-pills">
+          ${buyCost ? `<button class="sm-pill buy" data-a="buy"><span class="t"><span class="sm-label">Buy bonus</span><b class="sm-num" data-v="buy">—</b></span><span class="ic">${icons.gift}</span></button>` : '<span></span>'}
+          <button class="sm-pill" data-a="bet"><span class="t"><span class="sm-label">Bet</span><b class="sm-num" data-v="bet">—</b></span><span class="ic">${icons.coins}</span></button>
+        </div>
+        <div class="sm-ctrls">
+          <button class="sm-round" data-a="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
+          <button class="sm-spin" data-a="spin" aria-label="Spin">${icons.spin}</button>
+          <button class="sm-round" data-a="auto" aria-label="Autoplay">${icons.auto}</button>
+        </div>
+        <span></span>
+      </div></div>
+      <div class="sm-scrim" data-a="close"></div>
+      <section class="sm-sheet" data-sheet="menu" role="dialog" aria-label="Menu">
+        <div class="grab"></div>
+        <header><h2>${esc(this.game.data.game.name)}</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <nav class="sm-tabs">
+          ${(['paytable', 'rules', 'settings', 'history', 'fair'] as Tab[]).map((t) => `<button class="sm-tab" data-tab="${t}">${{ paytable: 'Paytable', rules: 'Rules', settings: 'Settings', history: 'History', fair: 'Provably fair' }[t]}</button>`).join('')}
+        </nav>
+        <div class="sm-body" data-v="tab"></div>
+      </section>
+      <section class="sm-sheet small" data-sheet="bet" role="dialog" aria-label="Bet">
+        <div class="grab"></div>
+        <header><h2>Bet</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <div class="sm-body"><div class="sm-chips" data-v="bets"></div></div>
+      </section>
+      <section class="sm-sheet small" data-sheet="auto" role="dialog" aria-label="Autoplay">
+        <div class="grab"></div>
+        <header><h2>Autoplay</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <div class="sm-body" data-v="autoBody"></div>
+      </section>
+      <section class="sm-sheet small" data-sheet="buy" role="dialog" aria-label="Buy bonus">
+        <div class="grab"></div>
+        <header><h2>Buy free spins</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <div class="sm-body"><p data-v="buyText"></p><button class="sm-cta" data-a="buyConfirm">Buy</button><button class="sm-ghost" data-a="close">Cancel</button></div>
+      </section>
+      <div class="sm-toast" role="status" aria-live="polite"></div>`;
+  }
+
+  // ------------------------------------------------------------------ behaviour
+
+  private bind() {
+    this.root.addEventListener('click', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-tab],[data-bet],[data-ap]');
+      if (!el) return;
+      if (el.dataset.tab) return this.setTab(el.dataset.tab as Tab);
+      if (el.dataset.bet) {
+        this.game.betIndex = Number(el.dataset.bet);
+        this.refresh();
+        return this.close();
+      }
+      if (el.dataset.ap) return this.setAutoChoice(el.dataset.ap, el.dataset.val!);
+      switch (el.dataset.a) {
+        case 'home':
+          if (this.opts.lobbyUrl) location.href = this.opts.lobbyUrl;
+          else this.toast('Lobby link is set by the operator');
+          break;
+        case 'menu': this.open('menu'); break;
+        case 'sound': this.setSetting('sound', !this.settings.sound); break;
+        case 'bet': if (!this.game.busy) this.open('bet'); break;
+        case 'buy': if (!this.game.busy && !this.auto.left) this.open('buy'); break;
+        case 'buyConfirm': this.close(); void this.play('bonusBuy'); break;
+        case 'turbo': this.cycleSpeed(); break;
+        case 'spin': this.onSpin(); break;
+        case 'auto': this.auto.left ? this.stopAuto() : this.open('auto'); break;
+        case 'autoStart': this.close(); void this.startAuto(); break;
+        case 'close': this.close(); break;
+        case 'reveal': void this.revealSeed(); break;
+        default:
+          if (el.dataset.a?.startsWith('set:')) {
+            const k = el.dataset.a.slice(4) as keyof typeof this.settings;
+            this.setSetting(k, !this.settings[k]);
+          }
+      }
+    });
+    this.root.addEventListener('change', (e) => {
+      const t = e.target as HTMLInputElement | HTMLSelectElement;
+      if (t.dataset.a === 'review') this.game.force = t.value as never;
+      if (t.dataset.a === 'clientSeed') this.game.rgs.clientSeed = t.value.trim() || 'seed';
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') return this.close();
+      const tag = (e.target as HTMLElement).tagName;
+      if (e.code === 'Space' && this.settings.spaceToSpin && !this.openSheet && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'BUTTON') {
+        e.preventDefault();
+        this.onSpin();
+      }
+    });
+  }
+
+  private open(s: Sheet) {
+    this.close();
+    this.openSheet = s;
+    if (s === 'menu') this.renderTab();
+    if (s === 'bet') this.renderBets();
+    if (s === 'auto') this.renderAuto();
+    if (s === 'buy') this.q('[data-v=buyText]').textContent = `10 free spins with multipliers, for ${this.game.money((this.game.data.modes.bonusBuy?.cost ?? 100) * this.game.bet)}.`;
+    this.q(`[data-sheet=${s}]`).classList.add('open');
+    this.q('.sm-scrim').classList.add('open');
+  }
+
+  private close() {
+    this.openSheet = null;
+    this.root.querySelectorAll('.sm-sheet.open').forEach((el) => el.classList.remove('open'));
+    this.q('.sm-scrim').classList.remove('open');
+  }
+
+  private toast(msg: string) {
+    const t = this.q('.sm-toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout((t as unknown as { _h: number })._h);
+    (t as unknown as { _h: number })._h = window.setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  private onSpin() {
+    if (this.auto.left) return this.stopAuto();
+    void this.play('base');
+  }
+
+  private async play(mode: 'base' | 'bonusBuy') {
+    if (this.game.busy) return null;
+    const cost = mode === 'bonusBuy' ? (this.game.data.modes.bonusBuy?.cost ?? 100) : 1;
+    if (cost * this.game.bet > this.game.balance + 1e-9) {
+      this.toast('Not enough balance for this bet');
+      return null;
+    }
+    const p = this.game.spin(mode);
+    this.refresh();
+    const r = await p;
+    this.refresh();
+    return r;
+  }
+
+  private cycleSpeed() {
+    const order = ['normal', 'turbo', 'superTurbo'] as const;
+    const next = order[(order.indexOf(this.game.speed.id) + 1) % order.length]!;
+    this.game.speed = SPEEDS[next];
+    this.toast({ normal: 'Normal speed', turbo: 'Turbo', superTurbo: 'Super turbo' }[next]);
+    this.refresh();
+  }
+
+  // ------------------------------------------------------------------ autoplay
+
+  private async startAuto() {
+    const c = this.autoChoice;
+    Object.assign(this.auto, { left: c.rounds, total: c.rounds, stopOnFeature: c.stopOnFeature, winStopX: c.winStopX, lossLimit: c.lossLimit, startBalance: this.game.balance });
+    this.refresh();
+    while (this.auto.left > 0) {
+      this.auto.featureHit = false;
+      const win = await this.play('base');
+      if (win === null) break;
+      if (this.auto.left !== Infinity) this.auto.left--;
+      if (this.auto.stopOnFeature && this.auto.featureHit) { this.toast('Autoplay stopped: free spins'); break; }
+      if (this.auto.winStopX && win >= this.auto.winStopX * this.game.bet) { this.toast(`Autoplay stopped: win over ${this.auto.winStopX}x`); break; }
+      if (this.auto.lossLimit && this.auto.startBalance - this.game.balance >= this.auto.lossLimit * this.game.bet) { this.toast('Autoplay stopped: loss limit'); break; }
+      this.refresh();
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    this.auto.left = 0;
+    this.refresh();
+  }
+
+  private stopAuto() {
+    this.auto.left = 0;
+    this.toast('Autoplay stops after this round');
+    this.refresh();
+  }
+
+  private setAutoChoice(k: string, v: string) {
+    const c = this.autoChoice;
+    if (k === 'rounds') c.rounds = v === 'inf' ? Infinity : Number(v);
+    if (k === 'feature') c.stopOnFeature = !c.stopOnFeature;
+    if (k === 'win') c.winStopX = Number(v);
+    if (k === 'loss') c.lossLimit = Number(v);
+    this.renderAuto();
+  }
+
+  private renderAuto() {
+    const c = this.autoChoice;
+    const chip = (k: string, v: string | number, label: string, on: boolean) => `<button class="sm-chip ${on ? 'on' : ''}" data-ap="${k}" data-val="${v}">${label}</button>`;
+    this.q('[data-v=autoBody]').innerHTML = `
+      <h3>Number of spins</h3>
+      <div class="sm-chips">${[10, 25, 50, 100, 500].map((n) => chip('rounds', n, String(n), c.rounds === n)).join('')}${chip('rounds', 'inf', '∞', c.rounds === Infinity)}</div>
+      <h3>Stop if a single win is at least</h3>
+      <div class="sm-chips">${[0, 50, 100, 500].map((n) => chip('win', n, n ? `${n}×` : 'Off', c.winStopX === n)).join('')}</div>
+      <h3>Stop if losses reach</h3>
+      <div class="sm-chips">${[0, 20, 50, 100].map((n) => chip('loss', n, n ? `${n}× bet` : 'Off', c.lossLimit === n)).join('')}</div>
+      <div class="sm-row"><span>Stop when free spins trigger</span><button class="sm-sw" role="switch" aria-checked="${c.stopOnFeature}" data-ap="feature" data-val="1" aria-label="Stop when free spins trigger"></button></div>
+      <button class="sm-cta" data-a="autoStart">Start autoplay</button>`;
+  }
+
+  // ------------------------------------------------------------------ bet
+
+  private renderBets() {
+    this.q('[data-v=bets]').innerHTML = this.game.betLevels
+      .map((b, i) => `<button class="sm-chip ${i === this.game.betIndex ? 'on' : ''}" data-bet="${i}">${b.toFixed(2)}</button>`)
+      .join('');
+  }
+
+  // ------------------------------------------------------------------ menu tabs
+
+  private setTab(t: Tab) {
+    this.tab = t;
+    this.renderTab();
+  }
+
+  private async renderTab() {
+    this.root.querySelectorAll('.sm-tab').forEach((el) => el.classList.toggle('on', (el as HTMLElement).dataset.tab === this.tab));
+    const body = this.q('[data-v=tab]');
+    body.scrollTop = 0;
+    const id = ++this.renderId;
+    switch (this.tab) {
+      case 'paytable': {
+        const html = await this.paytableHtml();
+        if (id === this.renderId) body.innerHTML = html;
+        break;
+      }
+      case 'rules': body.innerHTML = this.rulesHtml(); break;
+      case 'settings': body.innerHTML = this.settingsHtml(); break;
+      case 'history': body.innerHTML = this.historyHtml(); break;
+      case 'fair': body.innerHTML = this.fairHtml(); break;
+    }
+  }
+
+  private async img(cell: string) {
+    let u = this.symbolImgs.get(cell);
+    if (!u) this.symbolImgs.set(cell, (u = await this.game.symbolImage(cell)));
+    return u;
+  }
+
+  private async paytableHtml() {
+    const info = this.game.data.info;
+    if (!info) return '<p>Paytable not available.</p>';
+    const bet = this.game.bet;
+    const m = (x: number) => (x * bet).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const paying = info.symbols.filter((s) => s.pays);
+    const cards = await Promise.all(
+      paying.map(async (s) => {
+        const keys = Object.keys(s.pays!).map(Number).sort((a, b) => b - a);
+        const rows = keys
+          .map((k, i) => {
+            const label = i === 0 ? `${k}+` : `${k}–${keys[i - 1]! - 1}`;
+            return `<tr><td>${label}</td><td>${m(s.pays![String(k)]!)}</td></tr>`;
+          })
+          .join('');
+        return `<div class="sm-sym"><img src="${await this.img(s.id)}" alt="${s.id}"><table>${rows}</table></div>`;
+      }),
+    );
+    const sc = info.scatter;
+    const scPays = Object.entries(sc.pays).map(([k, v]) => `${k}× pays ${m(v)}`).join(', ');
+    return `
+      <p>Wins in ${this.game.currency} for your current bet of ${this.game.money(bet)}. Symbols pay anywhere when ${info.minCount} or more land.</p>
+      <h3>Features</h3>
+      <div class="sm-feature"><img src="${await this.img(sc.symbolId)}" alt="Scatter"><p><b>Bonus scatter.</b> ${sc.triggerCount} or more trigger ${sc.awardSpins} free spins. ${sc.retriggerCount}+ during free spins add ${sc.retriggerSpins} more. ${scPays}.</p></div>
+      <div class="sm-feature"><img src="${await this.img('M:25')}" alt="Multiplier"><p><b>Multipliers.</b> During free spins, multiplier symbols from ${info.multipliers.min}× to ${info.multipliers.max}× can land. After all tumbles, they add together and multiply that spin's win.</p></div>
+      <h3>Symbols</h3>
+      <div class="sm-pay">${cards.join('')}</div>`;
+  }
+
+  private rulesHtml() {
+    const info = this.game.data.info;
+    const g = this.game.data.game;
+    if (!info) return '<p>Rules not available.</p>';
+    const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
+    return `
+      <div class="sm-facts">
+        <div class="sm-fact"><span class="sm-label">RTP</span><b>${pct(info.rtp.base)}</b></div>
+        <div class="sm-fact"><span class="sm-label">Max win</span><b>${info.maxWin.toLocaleString('en')}×</b></div>
+        <div class="sm-fact"><span class="sm-label">Volatility</span><b style="text-transform:capitalize">${esc(info.volatility)}</b></div>
+        <div class="sm-fact"><span class="sm-label">Free spins</span><b>1 in ${info.featureOdds.toLocaleString('en')}</b></div>
+      </div>
+      <h3>How to play</h3>
+      <p>The game is played on a ${g.cols}×${g.rows} grid. Any ${info.minCount} or more matching symbols anywhere on the grid win, as shown in the paytable.</p>
+      <p><b>Tumble.</b> Winning symbols are removed and the symbols above fall into place, with new symbols dropping in from the top. This repeats while new wins form.</p>
+      <p><b>Free spins.</b> ${info.scatter.triggerCount} or more bonus scatters award ${info.scatter.awardSpins} free spins; ${info.scatter.retriggerCount} or more during the feature add ${info.scatter.retriggerSpins}. Multiplier symbols (${info.multipliers.min}×–${info.multipliers.max}×) land only in free spins; their total multiplies the spin's tumble win.</p>
+      ${info.rtp.bonusBuy !== undefined ? `<p><b>Buy bonus.</b> Free spins can be bought for ${g.bonusBuyCost}× the bet. RTP when buying: ${pct(info.rtp.bonusBuy)}.</p>` : ''}
+      <p><b>Max win.</b> A round's total win is capped at ${info.maxWin.toLocaleString('en')}× the bet; the round ends when it is reached.</p>
+      <h3>Fairness and maths</h3>
+      <p>Every round is chosen from pre-simulated outcomes using a provably fair draw you can verify (see Provably fair). The theoretical RTP is ${pct(info.rtp.base)}; about ${(info.hitRate * 100).toFixed(0)}% of spins return a win.</p>
+      <p>Malfunction voids all pays and plays. Wins are shown in the currency of your account.</p>`;
+  }
+
+  private settingsHtml() {
+    const row = (k: keyof typeof this.settings, title: string, sub: string) =>
+      `<div class="sm-row"><span>${title}<small>${sub}</small></span><button class="sm-sw" role="switch" aria-checked="${this.settings[k]}" data-a="set:${k}" aria-label="${title}"></button></div>`;
+    return [
+      row('sound', 'Sound effects', 'Reels, wins and features'),
+      row('music', 'Music', 'Background soundtrack'),
+      row('reducedMotion', 'Reduced motion', 'Calmer effects, no camera shake'),
+      row('leftHanded', 'Left-handed mode', 'Mirror the spin controls'),
+      row('spaceToSpin', 'Space bar to spin', 'Desktop keyboards'),
+    ].join('');
+  }
+
+  private historyHtml() {
+    if (!this.history.length) return '<div class="sm-empty">No rounds yet this session.</div>';
+    const t = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `<div class="sm-hist">${this.history
+      .map(
+        (r) => `<div class="sm-h"><span>${t(r.time)}${r.mode === 'bonusBuy' ? '<span class="sm-tag buy">BUY</span>' : ''}${r.forced ? '<span class="sm-tag">REVIEW</span>' : ''}</span>
+        <span class="w ${r.win > 0 ? 'pos' : ''} sm-num">${r.win > 0 ? '+' : ''}${this.game.money(r.win)}</span>
+        <span class="meta">Bet ${this.game.money(r.bet * r.cost)} · round #${r.nonce}</span><span class="meta sm-num">${r.payoutX.toFixed(2)}×</span></div>`,
+      )
+      .join('')}</div>`;
+  }
+
+  private fairHtml() {
+    const rgs = this.game.rgs;
+    return `
+      <p>Before you play, the server commits to a secret seed by showing its hash. Each round's outcome comes from that seed, your client seed and the round number. Reveal the seed at any time to check every round.</p>
+      <span class="sm-label">Server seed hash</span><code>${rgs.serverSeedHash}</code>
+      <span class="sm-label">Your client seed</span><input type="text" data-a="clientSeed" value="${esc(rgs.clientSeed)}" spellcheck="false" autocomplete="off">
+      <span class="sm-label">Rounds on this seed</span><code>${rgs.history.length}</code>
+      <button class="sm-cta" data-a="reveal">Reveal seed and verify my rounds</button>
+      <div data-v="fairResult" style="margin-top:12px"></div>`;
+  }
+
+  private async revealSeed() {
+    const rgs = this.game.rgs;
+    const { revealed, revealedHash, rounds } = await rgs.rotate();
+    const res = await rgs.verify(revealed, revealedHash, rounds);
+    const skipped = rounds.filter((r) => r.forced).length;
+    this.renderTab();
+    const out = this.q('[data-v=fairResult]');
+    out.className = res.ok ? 'ok' : 'bad';
+    out.innerHTML = res.ok
+      ? `<b>✓ ${res.checked} round${res.checked === 1 ? '' : 's'} verified.</b><span class="sm-label">Revealed seed</span><code>${revealed}</code>${skipped ? `<p>${skipped} review-mode round(s) skipped.</p>` : ''}<p>A new seed is now committed.</p>`
+      : `<b>✗ ${esc(res.reason ?? 'Verification failed')}</b>`;
+  }
+
+  // ------------------------------------------------------------------ settings + refresh
+
+  private setSetting(k: keyof typeof this.settings, v: boolean) {
+    this.settings[k] = v;
+    store.set(k, v);
+    this.applySettings();
+    if (this.openSheet === 'menu' && this.tab === 'settings') this.renderTab();
+  }
+
+  private applySettings() {
+    this.q('[data-a=sound]').innerHTML = this.settings.sound ? icons.soundOn : icons.soundOff;
+    this.q('[data-a=sound]').setAttribute('aria-pressed', String(this.settings.sound));
+    this.root.classList.toggle('left', this.settings.leftHanded);
+    this.game.reducedMotion = this.settings.reducedMotion;
+  }
+
+  private refresh() {
+    const g = this.game;
+    const busy = g.busy;
+    const amt = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>${esc(g.currency)}</small>`;
+    this.q('[data-v=balance]').innerHTML = amt(g.balance);
+    this.q('[data-v=bet]').innerHTML = amt(g.bet);
+    const buy = this.root.querySelector('[data-v=buy]');
+    if (buy) buy.innerHTML = amt((g.data.modes.bonusBuy?.cost ?? 100) * g.bet);
+    const spin = this.q<HTMLButtonElement>('[data-a=spin]');
+    spin.classList.toggle('busy', busy && !this.auto.left);
+    spin.classList.toggle('auto', this.auto.left > 0);
+    spin.innerHTML = this.auto.left > 0 ? `${icons.stop}<span class="count">${this.auto.left === Infinity ? '∞' : this.auto.left}</span>` : icons.spin;
+    spin.setAttribute('aria-label', this.auto.left ? 'Stop autoplay' : 'Spin');
+    const lvl = ['normal', 'turbo', 'superTurbo'].indexOf(g.speed.id);
+    const turbo = this.q('[data-a=turbo]');
+    turbo.classList.toggle('on', lvl > 0);
+    turbo.querySelectorAll('.lvl i').forEach((el, i) => el.classList.toggle('f', i < lvl));
+    this.q('[data-a=auto]').classList.toggle('on', this.auto.left > 0);
+    for (const sel of ['[data-a=bet]', '[data-a=buy]']) {
+      const b = this.root.querySelector<HTMLButtonElement>(sel);
+      if (b) b.disabled = busy || this.auto.left > 0;
+    }
+  }
+}

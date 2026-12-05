@@ -79,6 +79,14 @@ export class Banner extends Container {
     this.visible = false;
   }
 
+  resize(w: number, h: number) {
+    this.w = w;
+    this.h = h;
+    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x000000, alpha: 0.55 });
+    this.title.position.set(w / 2, h / 2 - 30);
+    this.sub.position.set(w / 2, h / 2 + 70);
+  }
+
   async show(title: string, sub = '', hold = 1.4, dim = true) {
     this.title.text = title;
     this.sub.text = sub;
@@ -121,6 +129,15 @@ export class BigWin extends Container {
     this.visible = false;
     this.eventMode = 'static';
     this.on('pointertap', () => this.skip?.());
+  }
+
+  resize(w: number, h: number) {
+    this.w = w;
+    this.h = h;
+    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x05010f, alpha: 0.78 });
+    this.rays.position.set(w / 2, h / 2 - 40);
+    this.title.position.set(w / 2, h / 2 - 110);
+    this.amount.position.set(w / 2, h / 2 + 60);
   }
 
   async play(tiers: WinTier[], amountX: number, speed: SpeedPreset, onTier: (t: WinTier) => void) {
