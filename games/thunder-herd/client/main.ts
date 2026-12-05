@@ -1,11 +1,12 @@
 import '@fontsource-variable/outfit';
+import '@fontsource/alfa-slab-one';
 import { Game, type DemoData } from '../../../packages/engine/src/index.js';
 import { Shell } from '../../../packages/shell/src/index.js';
 
 async function start() {
   const res = await fetch('./demo.json');
   const data = (await res.json()) as DemoData;
-  await Promise.all([document.fonts.load('800 40px "Outfit Variable"'), document.fonts.load('600 16px "Outfit Variable"')]).catch(() => {});
+  await Promise.all([document.fonts.load('800 40px "Outfit Variable"'), document.fonts.load('600 16px "Outfit Variable"'), document.fonts.load('400 40px "Alfa Slab One"')]).catch(() => {});
   const game = new Game({
     host: document.getElementById('stage')!,
     data,
@@ -20,8 +21,10 @@ async function start() {
       bolt: 0x8fdcff,
     },
     coinValues: 'multiplier',
+    displayFont: '"Alfa Slab One"',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
-    art: { tiles: ['H1', 'H2', 'H3', 'H4', 'L1', 'L2', 'L3', 'L4'], symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png', K: './art/K.png', 'C:mini': './art/C_mini.png', 'C:minor': './art/C_minor.png', 'C:major': './art/C_major.png', C: './art/C.png', L5: './art/L5.png' }, logo: './art/logo.png', frameBeam: './art/beam.png', frameCorner: './art/corner.png', frameCrest: './art/crest.png', reels: './art/reels.jpg', background: './art/bg.jpg', backgroundPortrait: './art/bg_tall.jpg' },
+    art: { tiles: ['H1', 'H2', 'H3', 'H4', 'L1', 'L2', 'L3', 'L4', 'L5'],
+      colors: { H1: 0x4cc9ff, H2: 0xb388ff, H3: 0x4fd1c5, H4: 0xffb347, L1: 0x6fa8ff, L2: 0xb07cff, L3: 0x5fd38d, L4: 0xff6b6b, L5: 0xffa24c, W: 0x4cc9ff }, symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png', K: './art/K.png', 'C:mini': './art/C_mini.png', 'C:minor': './art/C_minor.png', 'C:major': './art/C_major.png', C: './art/C.png', L5: './art/L5.png' }, logo: './art/logo.png', frameBeam: './art/beam.png', frameCorner: './art/corner.png', background: './art/bg.jpg', backgroundPortrait: './art/bg_tall.jpg' },
   });
   await game.init();
   document.getElementById('boot')?.remove();

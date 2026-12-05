@@ -254,6 +254,11 @@ const COLORS: Record<string, number> = {
   H1: 0xffc107, H2: 0xff5c8a, H3: 0xffe066, H4: 0x64b5f6, S: 0xffb300, W: 0x4cc9ff,
 };
 
+/** Replace signature colours to match a game's painted art (glows, win plates, energy). */
+export function setSymbolColors(map: Record<string, number>) {
+  Object.assign(COLORS, map);
+}
+
 /** Signature colour per symbol (bursts, outlines, glows). Games override via config. */
 export function symbolColor(cell: string): number {
   if (cell.startsWith('M:')) return 0xff80ff;

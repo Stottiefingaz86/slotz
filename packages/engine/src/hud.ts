@@ -4,10 +4,12 @@ import { lighten, type Fx } from './fx.js';
 import type { SpeedPreset, WinTier } from './presets.js';
 
 export const FONT = '"Outfit Variable", Outfit, Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+/** Display face for coin values, jackpots and big headlines; a game can set its own (e.g. a slab serif). */
+export const fonts = { display: FONT };
 
 /** Display text: heavy weight, thin outline, soft shadow (no cartoon strokes). */
 export const style = (size: number, fill: number | string = 0xffffff, strokeColor = 0x14062b, extra: Partial<TextStyleOptions> = {}): TextStyleOptions => ({
-  fontFamily: FONT,
+  fontFamily: fonts.display,
   fontWeight: '800',
   fontSize: size,
   fill,

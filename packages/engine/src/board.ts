@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { Container, FillGradient, Graphics, Sprite, Text, TilingSprite, type Texture, type Ticker } from 'pixi.js';
-import { FONT } from './hud.js';
+import { fonts } from './hud.js';
 import type { Fx } from './fx.js';
 import type { SpeedPreset } from './presets.js';
 import { SYMBOL_SIZE, symbolColor, type SymbolArt } from './symbolArt.js';
@@ -58,9 +58,18 @@ export class SymbolView extends Container {
       return;
     }
     if (!this.valueText) {
+      // chunky embossed gold numerals, like the premium buffalo games
       this.valueText = new Text({
         text: '',
-        style: { fontFamily: FONT, fontWeight: '800', fontSize: 40, fill: 0xffffff, align: 'center', stroke: { color: 0x3a2200, width: 5, join: 'round' } },
+        style: {
+          fontFamily: fonts.display,
+          fontWeight: '400',
+          fontSize: 46,
+          fill: new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xfffbe0 }, { offset: 0.45, color: 0xffd23f }, { offset: 1, color: 0xd98200 }], textureSpace: 'local' }),
+          stroke: { color: 0x3a1a00, width: 7, join: 'round' },
+          dropShadow: { color: 0x000000, alpha: 0.55, blur: 3, distance: 3, angle: Math.PI / 2 },
+          align: 'center',
+        },
       });
       this.valueText.anchor.set(0.5);
       this.addChild(this.valueText);
@@ -70,12 +79,12 @@ export class SymbolView extends Container {
     l.visible = true;
     if (coll && v === 0) {
       l.text = 'STAMPEDE';
-      l.style.fontSize = 22;
-      l.style.stroke = { color: 0x062a66, width: 4, join: 'round' };
+      l.style.fontSize = 24;
+      l.style.stroke = { color: 0x062a66, width: 5, join: 'round' };
     } else {
       l.text = SymbolView.fmt(v);
-      l.style.fontSize = l.text.length > 6 ? 30 : l.text.length > 4 ? 36 : 42;
-      l.style.stroke = { color: coll ? 0x062a66 : 0x5a3500, width: 5, join: 'round' };
+      l.style.fontSize = l.text.length > 6 ? 34 : l.text.length > 4 ? 40 : 50;
+      l.style.stroke = { color: coll ? 0x062a66 : 0x3a1a00, width: 7, join: 'round' };
     }
     l.y = 4;
   }
@@ -271,51 +280,51 @@ export class Board extends Container {
    * Built in code so it always fits the reels exactly.
    */
   setBeamFrame(beam: Texture, opts: { corner?: Texture; crest?: Texture; thickness?: number } = {}) {
-    const T = opts.thickness ?? Math.round(this.cellSize * 0.24);
+    const T = opts.thickness ?? Math.round(this.cellSize * 0.3);
     const w = this.pixelWidth;
     const h = this.pixelHeight;
     const layer = new Container();
     layer.eventMode = 'none';
-    const s = T / beam.height;
-    const run = (len: number, x: number, y: number, rot: number) => {
-      const t = new TilingSprite({ texture: beam, width: len / s, height: beam.height });
-      t.scale.set(s);
-      t.rotation = rot;
-      t.position.set(x, y);
-      layer.addChild(t);
+    // soft shadow the frame casts outward, and an inner shadow over the reel edge for depth
+    const shade = new Graphics()
+      .roundRect(-T - 14, -T - 6, w + T * 2 + 28, h + T * 2 + 26, 24)
+      .fill({ color: 0x000000, alpha: 0.35 });
+    layer.addChild(shade);
+    const inner = new Graphics();
+    for (let i = 0; i < 8; i++) inner.rect(-i, -i, w + i * 2, h + i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.09 * (8 - i) });
+    // one stretched beam per side (no tiling seams); posts are the same beam turned upright
+    const side = (len: number, x: number, y: number, rot: number) => {
+      const s = new Sprite(beam);
+      s.width = len;
+      s.height = T;
+      s.rotation = rot;
+      s.position.set(x, y);
+      layer.addChild(s);
     };
-    // posts first, beams over them
-    run(h + T * 2, 0, -T, Math.PI / 2);
-    run(h + T * 2, w + T, -T, Math.PI / 2);
-    run(w + T * 2, -T, -T, 0);
-    run(w + T * 2, -T, h, 0);
-    const cs = T * 2.1;
+    side(h + T * 2, 0, -T, Math.PI / 2);
+    side(h + T * 2, w + T, -T, Math.PI / 2);
+    side(w + T * 2, -T, -T, 0);
+    side(w + T * 2, -T, h, 0);
+    // thin gold inner trim where wood meets reels
+    layer.addChild(new Graphics().rect(-3, -3, w + 6, h + 6).stroke({ color: 0xd9b25a, width: 3, alpha: 0.9 }));
+    const cs = T * 1.05;
     for (const [cx, cy] of [[-T / 2, -T / 2], [w + T / 2, -T / 2], [-T / 2, h + T / 2], [w + T / 2, h + T / 2]] as [number, number][]) {
-      if (opts.corner) {
-        const c = new Sprite(opts.corner);
-        c.anchor.set(0.5);
-        c.width = c.height = cs;
-        c.position.set(cx, cy);
-        layer.addChild(c);
-      } else {
-        const g = new Graphics()
-          .roundRect(cx - T * 0.75, cy - T * 0.75, T * 1.5, T * 1.5, 8)
-          .fill({ color: 0x000000, alpha: 0.35 })
-          .roundRect(cx - T * 0.7, cy - T * 0.72, T * 1.4, T * 1.4, 7)
-          .fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xd9b25a }, { offset: 1, color: 0x7a5418 }], textureSpace: 'local' }));
-        for (const [dx, dy] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]] as [number, number][]) g.circle(cx + dx * T, cy + dy * T, T * 0.09).fill(0xfff0c0);
-        layer.addChild(g);
-      }
+      if (!opts.corner) continue;
+      const c = new Sprite(opts.corner);
+      c.anchor.set(0.5);
+      c.width = c.height = cs;
+      c.position.set(cx, cy);
+      layer.addChild(c);
     }
     if (opts.crest) {
       const c = new Sprite(opts.crest);
-      c.anchor.set(0.5, 0.8);
-      const cw = w * 0.2;
-      c.scale.set(cw / opts.crest.width);
-      c.position.set(w / 2, -T / 2);
+      c.anchor.set(0.5, 0.86);
+      c.scale.set((w * 0.24) / opts.crest.width);
+      c.position.set(w / 2, -T * 0.15);
       layer.addChild(c);
     }
     this.addChildAt(layer, this.getChildIndex(this.symbols) + 1);
+    this.addChildAt(inner, this.getChildIndex(this.symbols) + 1);
   }
 
   /** Painted backing behind the symbols (stretched over the reel area). */
@@ -523,7 +532,7 @@ export class Board extends Container {
       const color = symbolColor(this.viewAt(p)?.cell ?? '');
       this.highlight
         .roundRect(p.col * this.cellSize + pad, p.row * this.cellSize + pad, this.cellSize - pad * 2, this.cellSize - pad * 2, 28)
-        .fill({ color, alpha: 0.16 });
+        .fill({ color, alpha: 0.1 });
     }
     this.highlight.alpha = 0;
     gsap.to(this.highlight, { alpha: 1, duration: 0.2 });
@@ -537,8 +546,8 @@ export class Board extends Container {
           v.sweep(band, d + 0.05, 0.45);
           gsap.delayedCall(d + 0.1, () => this.fx.sparkle(v.x, v.y, symbolColor(v.cell), 2, this.cellSize * 0.42, 0.7));
         } else {
-          gsap.to(v, { alpha: 0.38, duration: 0.2 });
-          v.art.tint = 0x8f86b4;
+          gsap.to(v, { alpha: 0.55, duration: 0.2 });
+          v.art.tint = 0xa4aab8;
         }
       }),
     );

@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import { FONT } from './hud.js';
+import { FONT, fonts } from './hud.js';
 
 export type JackpotTier = 'mini' | 'minor' | 'major' | 'grand';
 
@@ -30,7 +30,7 @@ class Plaque extends Container {
     this.glow.tint = tier.top;
     this.glow.alpha = 0;
     this.name_ = new Text({ text: tier.label, style: { fontFamily: FONT, fontWeight: '800', fontSize: 24, fill: 0xffffff, letterSpacing: 4, dropShadow: { color: 0x000000, alpha: 0.4, blur: 4, distance: 2, angle: Math.PI / 2 } } });
-    this.value = new Text({ text, style: { fontFamily: FONT, fontWeight: '800', fontSize: 40, fill: 0xffffff, stroke: { color: tier.bottom, width: 4, join: 'round' }, dropShadow: { color: 0x000000, alpha: 0.45, blur: 6, distance: 3, angle: Math.PI / 2 } } });
+    this.value = new Text({ text, style: { fontFamily: fonts.display, fontWeight: fonts.display === FONT ? '800' : '400', fontSize: 40, fill: 0xffffff, stroke: { color: tier.bottom, width: 4, join: 'round' }, dropShadow: { color: 0x000000, alpha: 0.45, blur: 6, distance: 3, angle: Math.PI / 2 } } });
     this.name_.anchor.set(0.5);
     this.value.anchor.set(0.5);
     this.addChild(this.glow, this.bg, this.name_, this.value);

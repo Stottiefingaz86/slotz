@@ -75,17 +75,27 @@ export const css = /* css */ `
 .sm-round .lvl { position: absolute; bottom: 7px; display: flex; gap: 3px; }
 .sm-round .lvl i { width: 4px; height: 4px; border-radius: 50%; background: rgba(255,255,255,.25); }
 .sm-round .lvl i.f { background: var(--sm-accent-2); }
-.sm-spin { position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; color: var(--sm-accent-ink);
-  background: radial-gradient(circle at 50% 30%, var(--sm-accent-2), var(--sm-accent) 70%);
-  box-shadow: inset 0 2px 0 rgba(255,255,255,.3), inset 0 -4px 10px rgba(0,0,0,.18), 0 0 0 5px color-mix(in srgb, var(--sm-accent) 16%, transparent), 0 12px 34px color-mix(in srgb, var(--sm-accent) 42%, transparent);
-  transition: transform .12s, filter .2s; }
-.sm-spin svg { width: 42px; height: 42px; transition: transform .45s cubic-bezier(.2,.9,.3,1); }
-.sm-spin:hover svg { transform: rotate(90deg); }
+.sm-spin { position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; isolation: isolate;
+  color: var(--sm-accent-2); background: radial-gradient(circle at 50% 28%, #2a3f6b 0%, #111d36 55%, #070c18 100%);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--sm-accent) 40%, transparent), 0 10px 26px rgba(0,0,0,.55), inset 0 2px 10px rgba(255,255,255,.08);
+  transition: transform .12s, box-shadow .25s, filter .2s; }
+/* polished metal ring */
+.sm-spin::before { content: ''; position: absolute; inset: 0; border-radius: 50%; padding: 5px; z-index: -1;
+  background: conic-gradient(from 210deg, #fff4c4, var(--sm-accent-2) 18%, var(--sm-accent) 38%, #7a4300 52%, var(--sm-accent) 66%, var(--sm-accent-2) 84%, #fff4c4);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+/* inner glass highlight */
+.sm-spin::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,.18), rgba(255,255,255,0) 55%); }
+.sm-spin svg { width: 44px; height: 44px; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--sm-accent) 70%, transparent)); transition: transform .45s cubic-bezier(.2,.9,.3,1); }
+.sm-spin:hover { box-shadow: 0 0 42px color-mix(in srgb, var(--sm-accent) 60%, transparent), 0 10px 26px rgba(0,0,0,.55), inset 0 2px 10px rgba(255,255,255,.1); }
+.sm-spin:hover svg { transform: rotate(120deg); }
 .sm-spin:active { transform: scale(.94); }
-.sm-spin.busy svg { animation: sm-rot .7s linear infinite; }
-.sm-spin.auto { background: radial-gradient(circle at 50% 30%, #ff8080, #d93636 70%); }
-.sm-spin .count { position: absolute; bottom: 14px; font-size: 12px; font-weight: 700; }
-.sm-spin.auto svg { width: 30px; height: 30px; margin-top: -8px; }
+.sm-spin.busy::before { animation: sm-rot 1.1s linear infinite; }
+.sm-spin.busy svg { animation: sm-rot .8s linear infinite; }
+.sm-spin.auto { color: #ff8a8a; }
+.sm-spin.auto::before { background: conic-gradient(from 210deg, #ffd0d0, #ff6b6b 30%, #a11d1d 55%, #ff6b6b 80%, #ffd0d0); }
+.sm-spin .count { position: absolute; bottom: 15px; font-size: 12px; font-weight: 700; color: #fff; }
+.sm-spin.auto svg { width: 28px; height: 28px; margin-top: -8px; }
 .sm button:disabled { opacity: .4; pointer-events: none; }
 @keyframes sm-rot { to { transform: rotate(360deg); } }
 
@@ -107,7 +117,7 @@ export const css = /* css */ `
   :root { --sm-h: 46px; }
   .sm-bar { padding: 8px 16px calc(8px + var(--sm-bottom)); }
   .sm-top { padding: calc(8px + var(--sm-top)) 16px 6px; }
-  .sm-spin { width: 68px; height: 68px; } .sm-spin svg { width: 32px; height: 32px; }
+  .sm-spin { width: 70px; height: 70px; } .sm-spin svg { width: 32px; height: 32px; }
   .sm-round { width: 46px; height: 46px; } .sm-buy .ic, .sm-step { width: 36px; height: 36px; }
   .sm-ib { width: 40px; height: 40px; } .sm-pill b { font-size: 15.5px; }
   .sm-balance .coin, .sm-balance .coin svg { width: 24px; height: 24px; } .sm-balance b { font-size: 17px; }
