@@ -31,7 +31,7 @@ export function compactMoney(x: number) {
 export const LAYOUTS = {
   /** contentTop/Bottom: the vertical band holding logo, win counter and board */
   portrait: { w: 1080, h: 1920, contentTop: 190, contentBottom: 1340 },
-  landscape: { w: 1920, h: 1080, contentTop: 110, contentBottom: 950 },
+  landscape: { w: 1920, h: 1080, contentTop: 110, contentBottom: 985 },
 } as const;
 
 export interface GameOptions {
@@ -46,7 +46,7 @@ export interface GameOptions {
   /** animated storm scene instead of the flat gradient */
   backdrop?: BackdropPalette;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string };
   /** how coin and jackpot values read: multiples of the bet (Booming style) or money */
   coinValues?: 'multiplier' | 'money';
 }
@@ -154,7 +154,8 @@ export class Game {
     // a painted scene replaces the soft bokeh and shows through the reel glass
     this.paintedBg = !!bgTex;
     if (bgTex) Board.frame.glass = 0.8;
-    SymbolView.fit = (c) => (/^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 0.97 : 0.94);
+    const tiles = new Set(art?.tiles ?? []);
+    SymbolView.fit = (c) => (tiles.has(c) ? 0.97 : /^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 0.97 : 0.94);
     if (bgTex && this.backdrop) this.backdrop.setPainted(bgTex, bgTall);
     const logoTex = await load(art?.logo);
     setInterval(() => {
@@ -176,6 +177,8 @@ export class Game {
     if (reelTex) board.setReelArt(reelTex);
     const frameTex = await load(art?.frame);
     if (frameTex) board.setFrameArt(frameTex, art?.frameInset);
+    const beamTex = await load(art?.frameBeam);
+    if (beamTex) board.setBeamFrame(beamTex, { corner: await load(art?.frameCorner), crest: await load(art?.frameCrest) });
     world.addChild(board);
 
     const title = new Text({ text: this.opts.title, style: style(76, this.opts.palette?.title ?? 0xffd36e, 0x2a0a00, { letterSpacing: 2 }) });
@@ -286,14 +289,16 @@ export class Game {
       bigWin.resize(L.w, L.h);
       if (mode === 'portrait' && jackpots) {
         // logo, jackpot plaques, reels, then the win plate under the reels
-        board.scale.set(1);
-        board.position.set((L.w - board.pixelWidth) / 2, 452);
+        // a painted frame adds posts on both sides, so the reels shrink a little to keep it on screen
+        const bs = this.opts.art?.frameBeam ? 0.9 : 1;
+        board.scale.set(bs);
+        board.position.set((L.w - board.pixelWidth * bs) / 2, this.opts.art?.frameCrest ? 545 : 452);
         title.position.set(L.w / 2, 222);
         title.style.fontSize = 74;
         if (title.width / title.scale.x > L.w - 120) title.style.fontSize = Math.floor(74 * ((L.w - 120) / (title.width / title.scale.x)));
         jackpots.position.set(L.w / 2, 348);
         jackpots.layout('row', board.pixelWidth + 20);
-        counter.position.set(L.w / 2, board.y + board.pixelHeight + 100);
+        counter.position.set(L.w / 2, board.y + board.pixelHeight * bs + (this.opts.art?.frameBeam ? 130 : 100));
         counter.configure('row', 560);
       } else if (mode === 'portrait') {
         board.scale.set(1);
@@ -304,10 +309,11 @@ export class Game {
         counter.position.set(L.w / 2, 368);
         counter.configure('row', 560);
       } else {
-        const bh = 790;
+        const crest = !!this.opts.art?.frameCrest;
+        const bh = crest ? 720 : 790;
         const sc = bh / board.pixelHeight;
         board.scale.set(sc);
-        board.position.set((L.w - board.pixelWidth * sc) / 2, 140);
+        board.position.set((L.w - board.pixelWidth * sc) / 2, crest ? 215 : 140);
         const side = (L.w - board.pixelWidth * sc) / 2;
         title.position.set(side / 2, jackpots ? 250 : 520);
         title.style.fontSize = 64;
@@ -329,7 +335,7 @@ export class Game {
       logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? (jackpots ? 210 : 220) : 300) / logo.texture.height));
     }
     // fit the content band into the space between the shell's bars
-    const L2 = jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight + 172 } : L;
+    const L2 = jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 205 : 172) } : L;
     const availH = Math.max(100, sh - this.insets.top - this.insets.bottom);
     const contentH = L2.contentBottom - L2.contentTop;
     const s = Math.min(sw / L.w, availH / contentH);

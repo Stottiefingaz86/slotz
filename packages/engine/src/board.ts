@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { Container, FillGradient, Graphics, Sprite, Text, type Texture, type Ticker } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite, Text, TilingSprite, type Texture, type Ticker } from 'pixi.js';
 import { FONT } from './hud.js';
 import type { Fx } from './fx.js';
 import type { SpeedPreset } from './presets.js';
@@ -265,6 +265,59 @@ export class Board extends Container {
     this.frameGfx.visible = false;
   }
 
+  /**
+   * Frame built from painted parts: a beam repeated along each side (rotated
+   * for the posts), corner pieces and an optional crest centred on the top.
+   * Built in code so it always fits the reels exactly.
+   */
+  setBeamFrame(beam: Texture, opts: { corner?: Texture; crest?: Texture; thickness?: number } = {}) {
+    const T = opts.thickness ?? Math.round(this.cellSize * 0.24);
+    const w = this.pixelWidth;
+    const h = this.pixelHeight;
+    const layer = new Container();
+    layer.eventMode = 'none';
+    const s = T / beam.height;
+    const run = (len: number, x: number, y: number, rot: number) => {
+      const t = new TilingSprite({ texture: beam, width: len / s, height: beam.height });
+      t.scale.set(s);
+      t.rotation = rot;
+      t.position.set(x, y);
+      layer.addChild(t);
+    };
+    // posts first, beams over them
+    run(h + T * 2, 0, -T, Math.PI / 2);
+    run(h + T * 2, w + T, -T, Math.PI / 2);
+    run(w + T * 2, -T, -T, 0);
+    run(w + T * 2, -T, h, 0);
+    const cs = T * 2.1;
+    for (const [cx, cy] of [[-T / 2, -T / 2], [w + T / 2, -T / 2], [-T / 2, h + T / 2], [w + T / 2, h + T / 2]] as [number, number][]) {
+      if (opts.corner) {
+        const c = new Sprite(opts.corner);
+        c.anchor.set(0.5);
+        c.width = c.height = cs;
+        c.position.set(cx, cy);
+        layer.addChild(c);
+      } else {
+        const g = new Graphics()
+          .roundRect(cx - T * 0.75, cy - T * 0.75, T * 1.5, T * 1.5, 8)
+          .fill({ color: 0x000000, alpha: 0.35 })
+          .roundRect(cx - T * 0.7, cy - T * 0.72, T * 1.4, T * 1.4, 7)
+          .fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xd9b25a }, { offset: 1, color: 0x7a5418 }], textureSpace: 'local' }));
+        for (const [dx, dy] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]] as [number, number][]) g.circle(cx + dx * T, cy + dy * T, T * 0.09).fill(0xfff0c0);
+        layer.addChild(g);
+      }
+    }
+    if (opts.crest) {
+      const c = new Sprite(opts.crest);
+      c.anchor.set(0.5, 0.8);
+      const cw = w * 0.2;
+      c.scale.set(cw / opts.crest.width);
+      c.position.set(w / 2, -T / 2);
+      layer.addChild(c);
+    }
+    this.addChildAt(layer, this.getChildIndex(this.symbols) + 1);
+  }
+
   /** Painted backing behind the symbols (stretched over the reel area). */
   setReelArt(tex: Texture) {
     this.reelArt = new Sprite(tex);
@@ -272,9 +325,8 @@ export class Board extends Container {
     this.reelArt.height = this.pixelHeight + 20;
     this.reelArt.position.set(-10, -10);
     this.addChildAt(this.reelArt, 0);
-    const wells = new Graphics();
-    for (let c = 1; c < this.cols; c++) wells.rect(c * this.cellSize - 1.5, 0, 3, this.pixelHeight).fill({ color: 0x000000, alpha: 0.35 });
-    this.addChildAt(wells, 1);
+    // the painted backing replaces the drawn panel and wells
+    this.frameGfx.visible = false;
   }
 
   get pixelWidth() { return this.cols * this.cellSize; }

@@ -21,7 +21,7 @@ async function start() {
     },
     coinValues: 'multiplier',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
-    art: { symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png', K: './art/K.png', 'C:mini': './art/C_mini.png', 'C:minor': './art/C_minor.png', 'C:major': './art/C_major.png', C: './art/C.png', L5: './art/L5.png' }, logo: './art/logo.png', background: './art/bg.jpg', backgroundPortrait: './art/bg_tall.jpg' },
+    art: { tiles: ['H1', 'H2', 'H3', 'H4', 'L1', 'L2', 'L3', 'L4'], symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png', K: './art/K.png', 'C:mini': './art/C_mini.png', 'C:minor': './art/C_minor.png', 'C:major': './art/C_major.png', C: './art/C.png', L5: './art/L5.png' }, logo: './art/logo.png', frameBeam: './art/beam.png', frameCorner: './art/corner.png', frameCrest: './art/crest.png', reels: './art/reels.jpg', background: './art/bg.jpg', backgroundPortrait: './art/bg_tall.jpg' },
   });
   await game.init();
   document.getElementById('boot')?.remove();
