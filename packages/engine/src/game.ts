@@ -137,7 +137,17 @@ export class Game {
     this.app.stage.addChild(ambient, this.root);
     // painted art overrides (AI art drops in here)
     const art = this.opts.art;
-    const load = async (url?: string) => (url ? ((await Assets.load(url).catch(() => undefined)) as Texture | undefined) : undefined);
+    const load = async (url?: string) => {
+      if (!url) return undefined;
+      const t = (await Assets.load(url).catch(() => undefined)) as Texture | undefined;
+      // painted art is drawn well below its source size: mipmaps keep edges smooth instead of shimmering
+      if (t) {
+        t.source.autoGenerateMipmaps = true;
+        t.source.style.mipmapFilter = 'linear';
+        t.source.updateMipmaps();
+      }
+      return t;
+    };
     if (art?.symbols) for (const [id, url] of Object.entries(art.symbols)) { const t = await load(url); if (t) assets.override(id, t); }
     const bgTex = await load(art?.background);
     const bgTall = await load(art?.backgroundPortrait);
