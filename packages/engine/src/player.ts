@@ -3,6 +3,7 @@ import { wait, type Board, type Pos } from './board.js';
 import type { EventBus, GameEvents } from './bus.js';
 import type { Camera } from './camera.js';
 import type { BigWin, Banner, MoneyFormat, WinCounter } from './hud.js';
+import { symbolColor } from './symbolArt.js';
 import { WIN_TIERS, tierFor, type SpeedPreset } from './presets.js';
 
 export interface PlayerContext {
@@ -19,8 +20,8 @@ export interface PlayerContext {
   retriggerCount: number;
   setMode: (mode: 'base' | 'freeSpins') => void;
   setSpinsLeft: (n: number | null) => void;
-  /** fly a win amount from a board-local point into the counter */
-  flyWin: (from: { x: number; y: number }, amountX: number) => Promise<void>;
+  /** pin an amount tag to a board-local point; returns a dismiss function */
+  winTag: (from: { x: number; y: number }, amountX: number, color: number) => () => void;
   /** board centre in camera space (for anticipation pushes) */
   boardFocus: () => { x: number; y: number };
 }
@@ -64,7 +65,8 @@ export class BookPlayer {
                 if (cell === this.ctx.scatterId) {
                   landedScatters.push({ col, row });
                   board.pulse([{ col, row }]);
-                  board.fx.burst(board.cellX(col), board.cellY(row), 0xffb300, 0.35 + landedScatters.length * 0.12);
+                  board.fx.bloom(board.cellX(col), board.cellY(row), 0xffb300, 0.7 + landedScatters.length * 0.12, 0.9);
+                  board.fx.sparkle(board.cellX(col), board.cellY(row), 0xffd36e, 3 + landedScatters.length, board.cellSize * 0.5);
                   camera.shake(0.12 + landedScatters.length * 0.06);
                   if (landedScatters.length >= 2) board.linkScatters(landedScatters);
                 } else if (impact > 7000 && row === board.rows - 1) camera.shake(0.04);
@@ -90,26 +92,42 @@ export class BookPlayer {
           spinWin += step;
           bus.emit('winShow', { amountX: step, tumble: e.tumble });
           const show = board.showWin(positions, speed);
-          // each winning symbol group flies its amount to the counter
-          for (const w of e.wins) {
-            void this.ctx.flyWin(board.centroid(w.positions), w.payout).then(() => {});
-          }
+          this.tags = e.wins.map((w) => {
+            const cell = board.viewAt(w.positions[0]!)?.cell ?? '';
+            return this.ctx.winTag(board.centroid(w.positions), w.payout, symbolColor(cell));
+          });
           await show;
-          counter.countTo(total + spinWin, 0.3, inFS ? 'TOTAL WIN' : 'WIN');
+          this.pending = { value: total + spinWin, label: inFS ? 'TOTAL WIN' : 'WIN' };
           this.lastStep = step;
           break;
         }
         case 'tumble': {
           bus.emit('tumble', { removed: e.removed.length });
           const intensity = Math.min(1.2, 0.3 + Math.log10(1 + this.lastStep) * 0.5);
-          if (intensity > 0.7) camera.shake(0.18);
+          if (intensity > 0.8) camera.shake(0.12);
+          const pend = this.pending;
+          this.pending = null;
+          let counted = false;
+          const count = () => {
+            if (counted || !pend) return;
+            counted = true;
+            counter.countTo(pend.value, 0.4 * Math.max(0.5, speed.celebrationScale), pend.label);
+            counter.pulse(Math.min(1.4, 0.6 + intensity * 0.5));
+          };
+          board.onEnergyArrive = count;
+          for (const d of this.tags) d();
+          this.tags = [];
           await board.tumble(e.removed, e.fill, speed, intensity);
+          setTimeout(count, 200);
           break;
         }
         case 'multipliers':
           board.pulse(e.values.map((v) => v.pos));
-          for (const v of e.values) board.fx.burst(board.cellX(v.pos.col), board.cellY(v.pos.row), 0xff80ff, 0.6);
-          camera.shake(0.2);
+          for (const v of e.values) {
+            board.fx.bloom(board.cellX(v.pos.col), board.cellY(v.pos.row), 0xff7ad9, 0.9, 0.9);
+            board.fx.sparkle(board.cellX(v.pos.col), board.cellY(v.pos.row), 0xffb8f0, 4, board.cellSize * 0.5);
+          }
+          camera.shake(0.12);
           await wait(0.6 * Math.max(0.4, speed.celebrationScale));
           break;
         case 'applyMultiplier':
@@ -131,7 +149,7 @@ export class BookPlayer {
           board.linkScatters(e.positions);
           board.pulse(e.positions);
           for (const p of e.positions) board.fx.burst(board.cellX(p.col), board.cellY(p.row), 0xffc400, 1.1);
-          camera.shake(0.6);
+          camera.shake(0.45);
           camera.punch(0.07);
           await wait(1.1);
           inFS = true;
@@ -168,6 +186,8 @@ export class BookPlayer {
           break;
         case 'finalWin': {
           total = e.amount;
+          for (const d of this.tags) d();
+          this.tags = [];
           board.clearHighlight();
           const tier = tierFor(total);
           if (tier.label) {
@@ -188,6 +208,8 @@ export class BookPlayer {
   }
 
   private lastStep = 0;
+  private pending: { value: number; label: string } | null = null;
+  private tags: (() => void)[] = [];
 
   /** First column to slow down when the feature is one scatter away. */
   private anticipationColumn(grid: string[][], need: number): number {

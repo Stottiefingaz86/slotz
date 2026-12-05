@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { Container, Graphics, Sprite, type Ticker } from 'pixi.js';
+import { Container, Graphics, Sprite, type Texture, type Ticker } from 'pixi.js';
 import type { Fx } from './fx.js';
 import type { SpeedPreset } from './presets.js';
 import { SYMBOL_SIZE, symbolColor, type SymbolArt } from './symbolArt.js';
@@ -72,8 +72,40 @@ export class SymbolView extends Container {
     this.art.y = (1 - this.sy) * this.size * 0.46;
   }
 
+  private shine?: Sprite;
+  private shineMask?: Sprite;
+
+  /** Diagonal light band sweeping across the symbol, clipped to its art. */
+  sweep(band: Texture, delay = 0, duration = 0.5) {
+    if (!this.shine) {
+      this.shineMask = new Sprite();
+      this.shineMask.anchor.set(0.5);
+      this.shine = new Sprite(band);
+      this.shine.anchor.set(0.5);
+      this.shine.blendMode = 'add';
+      this.shine.rotation = 0.42;
+      this.shine.mask = this.shineMask;
+      this.addChild(this.shineMask, this.shine);
+    }
+    const m = this.shineMask!;
+    const sh = this.shine!;
+    m.texture = this.art.texture;
+    m.scale.copyFrom(this.art.scale);
+    m.position.copyFrom(this.art.position);
+    sh.height = this.size * 1.6;
+    sh.width = this.size * 0.55;
+    sh.visible = true;
+    sh.alpha = 0.9;
+    gsap.killTweensOf(sh);
+    gsap.fromTo(sh, { x: -this.size * 0.85 }, { x: this.size * 0.85, delay, duration, ease: 'power2.inOut', onComplete: () => { sh.visible = false; } });
+  }
+
   reset() {
     gsap.killTweensOf([this, this.scale, this.glow, this.art]);
+    if (this.shine) {
+      gsap.killTweensOf(this.shine);
+      this.shine.visible = false;
+    }
     this.alpha = 1;
     this.scale.set(1);
     this.sx = this.sy = 1;
@@ -109,6 +141,10 @@ export class Board extends Container {
   private grid: SymbolView[][] = [];
   private bodies: Body[] = [];
   private pool: SymbolView[] = [];
+  /** where win energy flies to, in board space (set by the game) */
+  energyTarget?: () => { x: number; y: number };
+  /** called when the first energy from a pop reaches the target */
+  onEnergyArrive?: () => void;
   private colLights: Graphics[] = [];
   timeScale = 1;
 
@@ -316,7 +352,7 @@ export class Board extends Container {
       gsap.to(light, { alpha: 0.3, duration: 0.2 });
       gsap.to(light, { alpha: 0.18, duration: 0.2, yoyo: true, repeat: -1, ease: 'sine.inOut', delay: 0.2 });
       for (let i = 0; i < 5; i++) {
-        gsap.delayedCall(i * 0.16, () => this.fx.burst(this.cellX(c) + (i % 2 ? -1 : 1) * this.cellSize * 0.46, this.pixelHeight * (0.15 + 0.7 * Math.random()), 0xffc400, 0.12));
+        gsap.delayedCall(i * 0.16, () => this.fx.sparkle(this.cellX(c) + (i % 2 ? -1 : 1) * this.cellSize * 0.46, this.pixelHeight * (0.15 + 0.7 * Math.random()), 0xffc400, 1, 20, 0.8));
       }
     });
     gsap.delayedCall(land + 0.25, () => {
@@ -332,29 +368,31 @@ export class Board extends Container {
     this.beams.clear();
   }
 
-  /** Outline winners, dim the rest, pulse the cluster. */
+  /** Lift winners with a glow and a light sweep; dim and desaturate the rest. */
   async showWin(positions: Pos[], speed: SpeedPreset) {
     const win = new Set(positions.map((p) => p.col * 100 + p.row));
     this.highlight.clear();
-    const pad = 6;
+    const pad = 8;
     for (const p of positions) {
       const color = symbolColor(this.viewAt(p)?.cell ?? '');
       this.highlight
-        .roundRect(p.col * this.cellSize + pad, p.row * this.cellSize + pad, this.cellSize - pad * 2, this.cellSize - pad * 2, 26)
-        .fill({ color, alpha: 0.22 })
-        .stroke({ color, width: 5, alpha: 0.85 });
+        .roundRect(p.col * this.cellSize + pad, p.row * this.cellSize + pad, this.cellSize - pad * 2, this.cellSize - pad * 2, 28)
+        .fill({ color, alpha: 0.16 });
     }
     this.highlight.alpha = 0;
-    gsap.to(this.highlight, { alpha: 1, duration: 0.15 });
-    gsap.to(this.highlight, { alpha: 0.55, duration: 0.25, yoyo: true, repeat: 3, delay: 0.15 });
+    gsap.to(this.highlight, { alpha: 1, duration: 0.2 });
+    const band = this.fx.tex.band;
     this.grid.forEach((col, c) =>
       col.forEach((v, r) => {
         if (win.has(c * 100 + r)) {
-          gsap.to(v.glow, { alpha: 0.9, duration: 0.15 });
-          gsap.fromTo(v.scale, { x: 1, y: 1 }, { x: 1.1, y: 1.1, duration: 0.18, yoyo: true, repeat: 1, ease: 'sine.inOut' });
+          const d = c * 0.035 + r * 0.02;
+          gsap.to(v.glow, { alpha: 0.7, duration: 0.25, delay: d });
+          gsap.fromTo(v.scale, { x: 1, y: 1 }, { x: 1.1, y: 1.1, duration: 0.35, delay: d, ease: 'back.out(3)' });
+          v.sweep(band, d + 0.05, 0.45);
+          gsap.delayedCall(d + 0.1, () => this.fx.sparkle(v.x, v.y, symbolColor(v.cell), 2, this.cellSize * 0.42, 0.7));
         } else {
-          gsap.to(v, { alpha: 0.32, duration: 0.18 });
-          v.art.tint = 0x9a90c0;
+          gsap.to(v, { alpha: 0.38, duration: 0.2 });
+          v.art.tint = 0x8f86b4;
         }
       }),
     );
@@ -363,29 +401,41 @@ export class Board extends Container {
 
   undim() {
     this.grid.flat().forEach((v) => {
-      gsap.to(v, { alpha: 1, duration: 0.15 });
+      gsap.to(v, { alpha: 1, duration: 0.2 });
       v.art.tint = 0xffffff;
     });
   }
 
-  /** Charge → pop with layered bursts → survivors fall under gravity → fresh symbols stack in. */
+  /** Inhale → pop into light and energy → survivors fall under gravity → fresh symbols stack in. */
   async tumble(removed: Pos[], fill: string[][], speed: SpeedPreset, intensity = 0.5) {
     const rm = new Set(removed.map((p) => p.col * 100 + p.row));
     const popping = removed.map((p) => this.viewAt(p)).filter((v): v is SymbolView => !!v);
-    // charge-up
+    const inhale = speed.removeDuration * 0.55;
+    // inhale: symbols draw in and brighten
     await new Promise<void>((res) => {
-      gsap.to(popping, { charge: 1, duration: speed.removeDuration * 0.9, ease: 'power2.in', onComplete: res });
-      gsap.to(popping.map((v) => v.glow), { alpha: 1, duration: speed.removeDuration * 0.9 });
+      gsap.to(popping.map((v) => v.scale), { x: 0.9, y: 0.9, duration: inhale, ease: 'power2.in', onComplete: res });
+      gsap.to(popping.map((v) => v.glow), { alpha: 1, duration: inhale });
     });
-    // pop
-    popping.forEach((v, i) => {
-      this.fx.burst(v.x, v.y, symbolColor(v.cell), intensity);
-      gsap.to(v.scale, { x: 1.5, y: 1.5, duration: 0.08, ease: 'power2.out' });
-      gsap.to(v, { alpha: 0, duration: 0.1, delay: 0.04 + i * 0.004 });
+    // pop: light, motes and energy that flies into the win plate
+    const target = this.energyTarget;
+    let arrived = false;
+    const arrive = () => {
+      if (arrived) return;
+      arrived = true;
+      this.onEnergyArrive?.();
+    };
+    const perSymbol = popping.length > 14 ? 1 : 2;
+    popping.forEach((v) => {
+      const color = symbolColor(v.cell);
+      this.fx.bloom(v.x, v.y, color, 0.55 + intensity * 0.25, 0.85);
+      this.fx.motes(v.x, v.y, color, 4, 360 + intensity * 260, 0.8);
+      if (target) this.fx.energy(v.x, v.y, color, perSymbol, target, arrive, 0.55 + Math.random() * 0.15);
+      gsap.to(v.scale, { x: 1.28, y: 1.28, duration: 0.16, ease: 'power2.out' });
+      gsap.to(v, { alpha: 0, duration: 0.14, delay: 0.03 });
     });
     this.highlight.clear();
     this.undim();
-    await wait(0.12);
+    await wait(0.14);
     const done: Promise<void>[] = [];
     this.grid = this.grid.map((col, c) => {
       const kept = col.filter((_, r) => !rm.has(c * 100 + r));

@@ -16,6 +16,13 @@ type Round = { time: number; mode: 'base' | 'bonusBuy'; bet: number; cost: numbe
 type Sheet = 'menu' | 'bet' | 'auto' | 'buy';
 type Tab = 'paytable' | 'rules' | 'settings' | 'history' | 'fair';
 
+const TABS: [Tab, string, 'book' | 'info' | 'gear' | 'clock' | 'shield'][] = [
+  ['paytable', 'Paytable', 'book'],
+  ['rules', 'Rules', 'info'],
+  ['settings', 'Settings', 'gear'],
+  ['history', 'History', 'clock'],
+  ['fair', 'Fairness', 'shield'],
+];
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const store = {
   get<T>(k: string, d: T): T {
@@ -91,54 +98,65 @@ export class Shell {
     const buyCost = this.game.data.modes.bonusBuy?.cost;
     return `
       <div class="sm-top">
-        <div class="sm-icons">
-          <button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button>
-          <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button>
+        <div class="sm-group sm-glass">
+          <button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button><span class="sep"></span>
+          <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button><span class="sep"></span>
           <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
         </div>
-        <div class="sm-balance"><span class="sm-label">Balance</span><b class="sm-num" data-v="balance">—</b></div>
+        <div class="sm-balance sm-glass"><span class="sm-label">Balance</span><b class="sm-num" data-v="balance">—</b></div>
       </div>
       ${this.opts.review ? `<select class="sm-review" data-a="review" aria-label="Review mode">
           <option value="none">Review: off (fair)</option><option value="win">Review: any win</option>
           <option value="bigWin">Review: big win</option><option value="freeSpins">Review: free spins</option><option value="best">Review: best</option>
         </select>` : ''}
-      <div class="sm-bar"><div class="sm-bar-in">
-        <div class="sm-pills">
-          ${buyCost ? `<button class="sm-pill buy" data-a="buy"><span class="t"><span class="sm-label">Buy bonus</span><b class="sm-num" data-v="buy">—</b></span><span class="ic">${icons.gift}</span></button>` : '<span></span>'}
-          <button class="sm-pill" data-a="bet"><span class="t"><span class="sm-label">Bet</span><b class="sm-num" data-v="bet">—</b></span><span class="ic">${icons.coins}</span></button>
+      <div class="sm-bar"><div class="sm-bar-in ${buyCost ? '' : 'nobuy'}">
+        ${buyCost ? `<button class="sm-pill sm-buy sm-glass buy" data-a="buy"><span class="ic">${icons.gift}</span><span class="t"><span class="sm-label">Buy bonus</span><b class="sm-num" data-v="buy">—</b></span></button>` : ''}
+        <div class="sm-pill sm-bet sm-glass bet">
+          <button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button>
+          <button class="t" data-a="bet" aria-label="Choose bet"><span class="sm-label">Bet</span><b class="sm-num" data-v="bet">—</b></button>
+          <button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button>
         </div>
         <div class="sm-ctrls">
-          <button class="sm-round" data-a="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
+          <button class="sm-round sm-glass" data-a="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
           <button class="sm-spin" data-a="spin" aria-label="Spin">${icons.spin}</button>
-          <button class="sm-round" data-a="auto" aria-label="Autoplay">${icons.auto}</button>
+          <button class="sm-round sm-glass" data-a="auto" aria-label="Autoplay">${icons.auto}</button>
         </div>
-        <span></span>
       </div></div>
       <div class="sm-scrim" data-a="close"></div>
       <section class="sm-sheet" data-sheet="menu" role="dialog" aria-label="Menu">
         <div class="grab"></div>
-        <header><h2>${esc(this.game.data.game.name)}</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
-        <nav class="sm-tabs">
-          ${(['paytable', 'rules', 'settings', 'history', 'fair'] as Tab[]).map((t) => `<button class="sm-tab" data-tab="${t}">${{ paytable: 'Paytable', rules: 'Rules', settings: 'Settings', history: 'History', fair: 'Provably fair' }[t]}</button>`).join('')}
+        <header><div><h2>${esc(this.game.data.game.name)}</h2>${this.subtitle()}</div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <nav class="sm-seg" role="tablist">
+          ${TABS.map(([t, label, icon]) => `<button class="sm-tab" role="tab" data-tab="${t}">${icons[icon]}<span>${label}</span></button>`).join('')}
         </nav>
         <div class="sm-body" data-v="tab"></div>
       </section>
       <section class="sm-sheet small" data-sheet="bet" role="dialog" aria-label="Bet">
         <div class="grab"></div>
-        <header><h2>Bet</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
-        <div class="sm-body"><div class="sm-chips" data-v="bets"></div></div>
+        <header><div><h2>Bet</h2><div class="sub">Per spin, in ${esc(this.game.currency)}</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <div class="sm-body">
+          <div class="sm-betnow"><button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button><div class="v"><span class="sm-label">Current bet</span><b class="sm-num" data-v="betNow"></b></div><button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button></div>
+          <div class="sm-chips" data-v="bets"></div>
+          <button class="sm-cta" data-a="close">Done</button>
+        </div>
       </section>
       <section class="sm-sheet small" data-sheet="auto" role="dialog" aria-label="Autoplay">
         <div class="grab"></div>
-        <header><h2>Autoplay</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <header><div><h2>Autoplay</h2><div class="sub">Stops early on any limit you set</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
         <div class="sm-body" data-v="autoBody"></div>
       </section>
       <section class="sm-sheet small" data-sheet="buy" role="dialog" aria-label="Buy bonus">
         <div class="grab"></div>
-        <header><h2>Buy free spins</h2><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
-        <div class="sm-body"><p data-v="buyText"></p><button class="sm-cta" data-a="buyConfirm">Buy</button><button class="sm-ghost" data-a="close">Cancel</button></div>
+        <header><div><h2>Buy free spins</h2><div class="sub">Go straight to the bonus</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <div class="sm-body"><div class="sm-buycard" data-v="buyText"></div><button class="sm-cta" data-a="buyConfirm">Buy bonus</button><button class="sm-ghost" data-a="close">Cancel</button></div>
       </section>
-      <div class="sm-toast" role="status" aria-live="polite"></div>`;
+      <div class="sm-toast sm-glass" role="status" aria-live="polite"></div>`;
+  }
+
+  private subtitle() {
+    const info = this.game.data.info;
+    if (!info) return '';
+    return `<div class="sub">RTP ${(info.rtp.base * 100).toFixed(2)}% · Max win ${info.maxWin.toLocaleString('en')}× · ${esc(info.volatility[0]!.toUpperCase() + info.volatility.slice(1))} volatility</div>`;
   }
 
   // ------------------------------------------------------------------ behaviour
@@ -151,7 +169,7 @@ export class Shell {
       if (el.dataset.bet) {
         this.game.betIndex = Number(el.dataset.bet);
         this.refresh();
-        return this.close();
+        return this.renderBets();
       }
       if (el.dataset.ap) return this.setAutoChoice(el.dataset.ap, el.dataset.val!);
       switch (el.dataset.a) {
@@ -162,6 +180,14 @@ export class Shell {
         case 'menu': this.open('menu'); break;
         case 'sound': this.setSetting('sound', !this.settings.sound); break;
         case 'bet': if (!this.game.busy) this.open('bet'); break;
+        case 'betUp': case 'betDown': {
+          if (this.game.busy || this.auto.left) break;
+          const n = this.game.betIndex + (el.dataset.a === 'betUp' ? 1 : -1);
+          this.game.betIndex = Math.max(0, Math.min(this.game.betLevels.length - 1, n));
+          this.refresh();
+          if (this.openSheet === 'bet') this.renderBets();
+          break;
+        }
         case 'buy': if (!this.game.busy && !this.auto.left) this.open('buy'); break;
         case 'buyConfirm': this.close(); void this.play('bonusBuy'); break;
         case 'turbo': this.cycleSpeed(); break;
@@ -198,7 +224,7 @@ export class Shell {
     if (s === 'menu') this.renderTab();
     if (s === 'bet') this.renderBets();
     if (s === 'auto') this.renderAuto();
-    if (s === 'buy') this.q('[data-v=buyText]').textContent = `10 free spins with multipliers, for ${this.game.money((this.game.data.modes.bonusBuy?.cost ?? 100) * this.game.bet)}.`;
+    if (s === 'buy') void this.renderBuy();
     this.q(`[data-sheet=${s}]`).classList.add('open');
     this.q('.sm-scrim').classList.add('open');
   }
@@ -290,13 +316,21 @@ export class Shell {
       <div class="sm-chips">${[0, 50, 100, 500].map((n) => chip('win', n, n ? `${n}×` : 'Off', c.winStopX === n)).join('')}</div>
       <h3>Stop if losses reach</h3>
       <div class="sm-chips">${[0, 20, 50, 100].map((n) => chip('loss', n, n ? `${n}× bet` : 'Off', c.lossLimit === n)).join('')}</div>
-      <div class="sm-row"><span>Stop when free spins trigger</span><button class="sm-sw" role="switch" aria-checked="${c.stopOnFeature}" data-ap="feature" data-val="1" aria-label="Stop when free spins trigger"></button></div>
+      <h3>Free spins</h3><div class="sm-list"><div class="sm-row"><span class="txt">Stop when free spins trigger</span><button class="sm-sw" role="switch" aria-checked="${c.stopOnFeature}" data-ap="feature" data-val="1" aria-label="Stop when free spins trigger"></button></div></div>
       <button class="sm-cta" data-a="autoStart">Start autoplay</button>`;
   }
 
   // ------------------------------------------------------------------ bet
 
+  private async renderBuy() {
+    const info = this.game.data.info;
+    const price = this.game.money((this.game.data.modes.bonusBuy?.cost ?? 100) * this.game.bet);
+    const img = info ? `<img src="${await this.img(info.scatter.symbolId)}" alt="">` : '';
+    this.q('[data-v=buyText]').innerHTML = `${img}<div><span class="sm-label">${info?.scatter.awardSpins ?? 10} free spins with multipliers</span><b class="sm-num">${esc(price)}</b></div>`;
+  }
+
   private renderBets() {
+    this.q('[data-v=betNow]').innerHTML = `${this.game.bet.toFixed(2)}<small>${esc(this.game.currency)}</small>`;
     this.q('[data-v=bets]').innerHTML = this.game.betLevels
       .map((b, i) => `<button class="sm-chip ${i === this.game.betIndex ? 'on' : ''}" data-bet="${i}">${b.toFixed(2)}</button>`)
       .join('');
@@ -345,20 +379,20 @@ export class Shell {
         const rows = keys
           .map((k, i) => {
             const label = i === 0 ? `${k}+` : `${k}–${keys[i - 1]! - 1}`;
-            return `<tr><td>${label}</td><td>${m(s.pays![String(k)]!)}</td></tr>`;
+            return `<li><span>${label}</span>${m(s.pays![String(k)]!)}</li>`;
           })
           .join('');
-        return `<div class="sm-sym"><img src="${await this.img(s.id)}" alt="${s.id}"><table>${rows}</table></div>`;
+        return `<div class="sm-sym"><img src="${await this.img(s.id)}" alt="${s.id}"><ul>${rows}</ul></div>`;
       }),
     );
     const sc = info.scatter;
     const scPays = Object.entries(sc.pays).map(([k, v]) => `${k}× pays ${m(v)}`).join(', ');
     return `
-      <p>Wins in ${this.game.currency} for your current bet of ${this.game.money(bet)}. Symbols pay anywhere when ${info.minCount} or more land.</p>
       <h3>Features</h3>
-      <div class="sm-feature"><img src="${await this.img(sc.symbolId)}" alt="Scatter"><p><b>Bonus scatter.</b> ${sc.triggerCount} or more trigger ${sc.awardSpins} free spins. ${sc.retriggerCount}+ during free spins add ${sc.retriggerSpins} more. ${scPays}.</p></div>
-      <div class="sm-feature"><img src="${await this.img('M:25')}" alt="Multiplier"><p><b>Multipliers.</b> During free spins, multiplier symbols from ${info.multipliers.min}× to ${info.multipliers.max}× can land. After all tumbles, they add together and multiply that spin's win.</p></div>
+      <div class="sm-feature"><img src="${await this.img(sc.symbolId)}" alt="Scatter"><p><b>Bonus scatter</b>${sc.triggerCount} or more trigger ${sc.awardSpins} free spins. ${sc.retriggerCount}+ during free spins add ${sc.retriggerSpins} more. ${scPays}.</p></div>
+      <div class="sm-feature"><img src="${await this.img('M:25')}" alt="Multiplier"><p><b>Multipliers</b>During free spins, multiplier symbols from ${info.multipliers.min}× to ${info.multipliers.max}× can land. After all tumbles, they add together and multiply that spin's win.</p></div>
       <h3>Symbols</h3>
+      <p class="lead">Pays for your bet of ${this.game.money(bet)}. Symbols pay anywhere when ${info.minCount} or more land.</p>
       <div class="sm-pay">${cards.join('')}</div>`;
   }
 
@@ -386,15 +420,10 @@ export class Shell {
   }
 
   private settingsHtml() {
-    const row = (k: keyof typeof this.settings, title: string, sub: string) =>
-      `<div class="sm-row"><span>${title}<small>${sub}</small></span><button class="sm-sw" role="switch" aria-checked="${this.settings[k]}" data-a="set:${k}" aria-label="${title}"></button></div>`;
-    return [
-      row('sound', 'Sound effects', 'Reels, wins and features'),
-      row('music', 'Music', 'Background soundtrack'),
-      row('reducedMotion', 'Reduced motion', 'Calmer effects, no camera shake'),
-      row('leftHanded', 'Left-handed mode', 'Mirror the spin controls'),
-      row('spaceToSpin', 'Space bar to spin', 'Desktop keyboards'),
-    ].join('');
+    const row = (k: keyof typeof this.settings, icon: keyof typeof icons, title: string, sub: string) =>
+      `<div class="sm-row"><span class="ico">${icons[icon]}</span><span class="txt">${title}<small>${sub}</small></span><button class="sm-sw" role="switch" aria-checked="${this.settings[k]}" data-a="set:${k}" aria-label="${title}"></button></div>`;
+    return `<h3>Audio</h3><div class="sm-list">${row('sound', 'soundOn', 'Sound effects', 'Reels, wins and features')}${row('music', 'music', 'Music', 'Background soundtrack')}</div>
+      <h3>Play</h3><div class="sm-list">${row('reducedMotion', 'motion', 'Reduced motion', 'Calmer effects, no camera shake')}${row('leftHanded', 'hand', 'Left-handed mode', 'Mirror the spin controls')}${row('spaceToSpin', 'keyboard', 'Space bar to spin', 'Desktop keyboards')}</div>`;
   }
 
   private historyHtml() {
@@ -467,9 +496,10 @@ export class Shell {
     turbo.classList.toggle('on', lvl > 0);
     turbo.querySelectorAll('.lvl i').forEach((el, i) => el.classList.toggle('f', i < lvl));
     this.q('[data-a=auto]').classList.toggle('on', this.auto.left > 0);
-    for (const sel of ['[data-a=bet]', '[data-a=buy]']) {
-      const b = this.root.querySelector<HTMLButtonElement>(sel);
-      if (b) b.disabled = busy || this.auto.left > 0;
-    }
+    this.root.querySelectorAll<HTMLButtonElement>('.sm-bar [data-a=bet], .sm-bar [data-a=buy], .sm-bar [data-a=betUp], .sm-bar [data-a=betDown]').forEach((b) => (b.disabled = busy || this.auto.left > 0));
+    const bd = this.q<HTMLButtonElement>('.sm-bar [data-a=betDown]');
+    const bu = this.q<HTMLButtonElement>('.sm-bar [data-a=betUp]');
+    if (!bd.disabled) bd.disabled = g.betIndex === 0;
+    if (!bu.disabled) bu.disabled = g.betIndex === g.betLevels.length - 1;
   }
 }

@@ -1,17 +1,20 @@
 import { Container, Graphics, Sprite, Texture, Ticker, type Renderer } from 'pixi.js';
 
 /**
- * Layered burst effects driven by one ticker, fully pooled:
- *  - flash: additive glow pop
- *  - ring: expanding shockwave
- *  - shards: coloured debris with gravity, spin and floor bounce
- *  - sparks: additive streaks that stretch along their velocity
- *  - coins: physics coins that bounce on a floor line
+ * Light-based effects, one ticker, fully pooled. No debris: everything is
+ * soft light, so wins read as clean energy instead of explosions.
+ *  - bloom:   soft additive glow that swells and fades
+ *  - twinkle: 4-point star glints that sparkle in place
+ *  - mote:    small glowing dots that drift with drag
+ *  - energy:  glowing orbs that curve into a target (the win plate)
+ *  - coin:    physics coins for big-win celebrations
  */
+
+type Kind = 'bloom' | 'twinkle' | 'mote' | 'energy' | 'coin' | 'streak';
 
 interface Item {
   s: Sprite;
-  kind: 'flash' | 'ring' | 'shard' | 'spark' | 'coin' | 'mote';
+  kind: Kind;
   t: number;
   life: number;
   vx: number;
@@ -21,33 +24,92 @@ interface Item {
   drag: number;
   s0: number;
   s1: number;
+  a0: number;
   floor?: number;
-  bounces?: number;
+  // energy path
+  p0?: { x: number; y: number };
+  p1?: { x: number; y: number };
+  to?: () => { x: number; y: number };
+  done?: () => void;
+  px?: number;
+  py?: number;
 }
 
+const canvasTex = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  return Texture.from(c);
+};
+
+const radial = (size: number, stops: [number, number][]) =>
+  canvasTex(size, size, (c) => {
+    const g = c.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    for (const [o, a] of stops) g.addColorStop(o, `rgba(255,255,255,${a})`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, size, size);
+  });
+
 export class FxTextures {
+  /** wide soft glow (also used by ambient particles) */
   glow: Texture;
-  ring: Texture;
-  shard: Texture;
-  spark: Texture;
+  /** tight bright dot with halo */
+  core: Texture;
+  /** 4-point glint */
+  star: Texture;
+  /** diagonal light band for shine sweeps */
+  band: Texture;
   coin: Texture;
+
   constructor(r: Renderer) {
-    const bake = (g: Graphics) => {
-      const t = r.generateTexture({ target: g, resolution: 1, antialias: true });
-      g.destroy();
-      return t;
-    };
-    const glow = new Graphics();
-    for (let i = 16; i > 0; i--) glow.circle(64, 64, i * 4).fill({ color: 0xffffff, alpha: 0.045 });
-    this.glow = bake(glow);
-    this.ring = bake(new Graphics().circle(64, 64, 56).stroke({ color: 0xffffff, width: 10 }).circle(64, 64, 50).stroke({ color: 0xffffff, width: 4, alpha: 0.5 }));
-    this.shard = bake(new Graphics().poly([0, 0, 22, 6, 8, 26]).fill(0xffffff).poly([0, 0, 22, 6, 12, 10]).fill({ color: 0x000000, alpha: 0.18 }));
-    this.spark = bake(new Graphics().ellipse(32, 6, 32, 5).fill(0xffffff).ellipse(32, 6, 14, 3).fill(0xffffff));
+    this.glow = radial(128, [[0, 1], [0.18, 0.75], [0.45, 0.22], [0.75, 0.05], [1, 0]]);
+    this.core = radial(64, [[0, 1], [0.16, 1], [0.32, 0.45], [0.6, 0.1], [1, 0]]);
+    this.star = canvasTex(128, 128, (c) => {
+      const ray = (horiz: boolean) => {
+        const g = horiz ? c.createLinearGradient(0, 64, 128, 64) : c.createLinearGradient(64, 0, 64, 128);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.5, 'rgba(255,255,255,1)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = g;
+        c.beginPath();
+        if (horiz) c.ellipse(64, 64, 64, 4, 0, 0, Math.PI * 2);
+        else c.ellipse(64, 64, 4, 64, 0, 0, Math.PI * 2);
+        c.fill();
+      };
+      ray(true);
+      ray(false);
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 22);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+    });
+    this.band = canvasTex(96, 256, (c) => {
+      const g = c.createLinearGradient(0, 0, 96, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.42, 'rgba(255,255,255,0.35)');
+      g.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+      g.addColorStop(0.58, 'rgba(255,255,255,0.35)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 96, 256);
+    });
     const coin = new Graphics();
     coin.circle(28, 28, 26).fill(0xd99a00).circle(28, 26, 24).fill(0xffd54f).circle(28, 26, 15).stroke({ color: 0xfff6c2, width: 4 }).ellipse(20, 16, 8, 4).fill({ color: 0xffffff, alpha: 0.7 });
-    this.coin = bake(coin);
+    this.coin = r.generateTexture({ target: coin, resolution: 1, antialias: true });
+    coin.destroy();
   }
 }
+
+/** Blend a colour toward white (0 = colour, 1 = white). */
+export const lighten = (c: number, k: number) => {
+  const ch = (s: number) => {
+    const v = (c >> s) & 0xff;
+    return Math.round(v + (255 - v) * k) << s;
+  };
+  return ch(16) | ch(8) | ch(0);
+};
 
 export class Fx extends Container {
   private items: Item[] = [];
@@ -56,16 +118,17 @@ export class Fx extends Container {
 
   constructor(ticker: Ticker, readonly tex: FxTextures) {
     super();
-    ticker.add((t) => this.update((t.deltaMS / 1000) * this.timeScale));
+    ticker.add((t) => this.update(Math.min(0.05, t.deltaMS / 1000) * this.timeScale));
   }
 
-  private take(tex: Texture, add: boolean, tint = 0xffffff): Sprite {
+  private take(tex: Texture, add = true, tint = 0xffffff): Sprite {
     const s = this.pool.pop() ?? new Sprite();
     s.texture = tex;
     s.anchor.set(0.5);
     s.tint = tint;
-    s.alpha = 1;
+    s.alpha = 0;
     s.rotation = 0;
+    s.scale.set(0);
     s.visible = true;
     s.blendMode = add ? 'add' : 'normal';
     this.addChild(s);
@@ -73,45 +136,92 @@ export class Fx extends Container {
   }
 
   private push(i: Partial<Item> & Pick<Item, 's' | 'kind' | 'life'>) {
-    this.items.push({ t: 0, vx: 0, vy: 0, vr: 0, g: 0, drag: 0, s0: 1, s1: 1, ...i });
+    this.items.push({ t: 0, vx: 0, vy: 0, vr: 0, g: 0, drag: 0, s0: 1, s1: 1, a0: 1, ...i });
   }
 
-  /** Symbol pop: flash + shockwave + shards + sparks, scaled by intensity (0–1+). */
+  /** Soft swelling glow with a bright white core. */
+  bloom(x: number, y: number, color: number, size = 1, alpha = 1) {
+    const a = this.take(this.tex.glow, true, color);
+    a.position.set(x, y);
+    this.push({ s: a, kind: 'bloom', life: 0.45, s0: 0.8 * size, s1: 3.4 * size, a0: 0.9 * alpha });
+    const b = this.take(this.tex.glow, true, 0xffffff);
+    b.position.set(x, y);
+    this.push({ s: b, kind: 'bloom', life: 0.22, s0: 0.5 * size, s1: 1.5 * size, a0: 0.8 * alpha });
+  }
+
+  /** Star glints that sparkle within `radius` of a point. */
+  sparkle(x: number, y: number, color: number, count: number, radius: number, size = 1) {
+    for (let i = 0; i < count; i++) {
+      const s = this.take(this.tex.star, true, i % 3 === 0 ? color : lighten(color, 0.7));
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * radius;
+      s.position.set(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      const sc = (0.35 + Math.random() * 0.45) * size;
+      this.push({ s, kind: 'twinkle', life: 0.5 + Math.random() * 0.4, t: -Math.random() * 0.25, vy: -30 - Math.random() * 40, vr: (Math.random() - 0.5) * 2, s0: sc, s1: sc });
+    }
+  }
+
+  /** Glowing dots thrown outward that slow down and fade. */
+  motes(x: number, y: number, color: number, count: number, speed = 520, size = 1) {
+    for (let i = 0; i < count; i++) {
+      const s = this.take(this.tex.core, true, i % 2 ? color : lighten(color, 0.6));
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.45 + Math.random() * 0.75);
+      s.position.set(x, y);
+      const sc = (0.25 + Math.random() * 0.35) * size;
+      this.push({ s, kind: 'mote', life: 0.45 + Math.random() * 0.35, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 5, g: -40, s0: sc, s1: sc * 0.3 });
+    }
+  }
+
+  /**
+   * Energy orbs that leave a point, arc outward and curve into `to()` (read
+   * every frame, so the target can move). `onArrive` fires once, on the first.
+   */
+  energy(x: number, y: number, color: number, count: number, to: () => { x: number; y: number }, onArrive?: () => void, dur = 0.6) {
+    let fired = false;
+    const once = () => {
+      if (fired) return;
+      fired = true;
+      onArrive?.();
+    };
+    for (let i = 0; i < count; i++) {
+      const s = this.take(this.tex.core, true, i % 3 === 0 ? 0xffffff : lighten(color, 0.35));
+      const a = Math.random() * Math.PI * 2;
+      const r = 90 + Math.random() * 150;
+      s.position.set(x, y);
+      const sc = 0.5 + Math.random() * 0.35;
+      this.push({
+        s,
+        kind: 'energy',
+        life: dur * (0.85 + Math.random() * 0.35),
+        t: -i * 0.018,
+        p0: { x, y },
+        p1: { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r - 80 },
+        to,
+        done: once,
+        px: x,
+        py: y,
+        s0: sc,
+        s1: sc * 0.6,
+      });
+    }
+  }
+
+  /** General purpose soft burst: bloom + glints + motes. Intensity 0–2. */
   burst(x: number, y: number, color: number, intensity = 0.5) {
-    const k = Math.max(0.2, intensity);
-    const flash = this.take(this.tex.glow, true, color);
-    flash.position.set(x, y);
-    this.push({ s: flash, kind: 'flash', life: 0.32, s0: 1.2, s1: 3.2 + k * 1.5 });
-    const ring = this.take(this.tex.ring, true, color);
-    ring.position.set(x, y);
-    this.push({ s: ring, kind: 'ring', life: 0.42, s0: 0.3, s1: 2 + k * 1.6 });
-    const shards = Math.round(6 + 10 * k);
-    for (let i = 0; i < shards; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = (380 + Math.random() * 520) * (0.8 + k * 0.5);
-      const s = this.take(this.tex.shard, false, i % 3 === 0 ? 0xffffff : color);
-      s.position.set(x, y);
-      s.rotation = Math.random() * 6;
-      const sc = 0.7 + Math.random() * 0.9;
-      this.push({ s, kind: 'shard', life: 0.7 + Math.random() * 0.4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 260, vr: (Math.random() - 0.5) * 18, g: 2600, drag: 1.4, s0: sc, s1: sc * 0.4 });
-    }
-    const sparks = Math.round(8 + 14 * k);
-    for (let i = 0; i < sparks; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 700 + Math.random() * 900 * (0.7 + k);
-      const s = this.take(this.tex.spark, true, i % 2 ? 0xffffff : color);
-      s.position.set(x, y);
-      this.push({ s, kind: 'spark', life: 0.28 + Math.random() * 0.25, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 900, drag: 4, s0: 0.9, s1: 0.2 });
-    }
+    const k = Math.max(0.15, intensity);
+    this.bloom(x, y, color, 0.55 + k * 0.45, Math.min(1, 0.5 + k * 0.5));
+    this.sparkle(x, y, color, Math.round(3 + k * 6), 60 + k * 70, 0.8 + k * 0.4);
+    this.motes(x, y, color, Math.round(4 + k * 10), 380 + k * 420, 0.8 + k * 0.3);
   }
 
   /** Small dust puff on hard landings. */
   dust(x: number, y: number, power: number) {
-    const n = Math.round(2 + power * 4);
+    const n = Math.round(2 + power * 3);
     for (let i = 0; i < n; i++) {
-      const s = this.take(this.tex.glow, true, 0xd9c8ff);
+      const s = this.take(this.tex.glow, true, 0xc9b8ff);
       s.position.set(x + (Math.random() - 0.5) * 90, y);
-      this.push({ s, kind: 'mote', life: 0.35, vx: (Math.random() - 0.5) * 260, vy: -60 - Math.random() * 120, drag: 3, s0: 0.35 * (0.6 + power), s1: 0.8 * (0.6 + power) });
+      this.push({ s, kind: 'mote', life: 0.35, vx: (Math.random() - 0.5) * 260, vy: -60 - Math.random() * 120, drag: 3, s0: 0.3 * (0.6 + power), s1: 0.7 * (0.6 + power), a0: 0.35 });
     }
   }
 
@@ -121,7 +231,7 @@ export class Fx extends Container {
       const s = this.take(this.tex.coin, false);
       s.position.set(x + (Math.random() - 0.5) * 120, y);
       const sc = 0.9 + Math.random() * 0.9;
-      this.push({ s, kind: 'coin', life: 2.6 + Math.random(), t: -Math.random() * 0.9, vx: (Math.random() - 0.5) * spread, vy: -(1500 + Math.random() * 1100), vr: (Math.random() - 0.5) * 8, g: 3200, drag: 0.15, s0: sc, s1: sc, floor, bounces: 0 });
+      this.push({ s, kind: 'coin', life: 2.6 + Math.random(), t: -Math.random() * 0.9, vx: (Math.random() - 0.5) * spread, vy: -(1500 + Math.random() * 1100), vr: (Math.random() - 0.5) * 8, g: 3200, drag: 0.15, s0: sc, s1: sc, floor });
     }
   }
 
@@ -129,9 +239,15 @@ export class Fx extends Container {
   streak(x: number, y: number, tex: Texture, vy: number, height: number, alpha = 0.55) {
     const s = this.take(tex, true);
     s.position.set(x, y);
-    s.alpha = alpha;
-    this.push({ s, kind: 'mote', life: height / vy, vy, s0: 0.8, s1: 0.8 });
-    s.scale.set(0.8, 2.2);
+    this.push({ s, kind: 'streak', life: height / vy, vy, s0: 0.8, s1: 0.8, a0: alpha });
+  }
+
+  clear() {
+    for (const it of this.items) {
+      this.removeChild(it.s);
+      this.pool.push(it.s);
+    }
+    this.items.length = 0;
   }
 
   private update(dt: number) {
@@ -145,52 +261,64 @@ export class Fx extends Container {
       it.s.visible = true;
       const k = it.t / it.life;
       if (k >= 1) {
+        it.done?.();
         this.removeChild(it.s);
         this.pool.push(it.s);
         this.items.splice(i, 1);
         continue;
       }
+      if (it.kind === 'energy') {
+        const e = k * k * (3 - 2 * k) * 0.35 + k * k * 0.65; // slow out, fast in
+        const p2 = it.to!();
+        const u = 1 - e;
+        const x = u * u * it.p0!.x + 2 * u * e * it.p1!.x + e * e * p2.x;
+        const y = u * u * it.p0!.y + 2 * u * e * it.p1!.y + e * e * p2.y;
+        const dx = x - it.px!;
+        const dy = y - it.py!;
+        const v = Math.hypot(dx, dy) / Math.max(dt, 1e-3);
+        it.s.position.set(x, y);
+        it.s.rotation = Math.atan2(dy, dx);
+        const sc = it.s0 + (it.s1 - it.s0) * k;
+        it.s.scale.set(sc * (1 + Math.min(3.5, v / 900)), sc);
+        it.s.alpha = Math.min(1, it.t * 12);
+        it.px = x;
+        it.py = y;
+        continue;
+      }
       it.vy += it.g * dt;
-      it.vx *= 1 - it.drag * dt;
-      it.vy *= 1 - it.drag * dt * 0.5;
+      it.vx *= Math.max(0, 1 - it.drag * dt);
+      it.vy *= Math.max(0, 1 - it.drag * dt * 0.8);
       it.s.x += it.vx * dt;
       it.s.y += it.vy * dt;
       it.s.rotation += it.vr * dt;
-      const sc = it.s0 + (it.s1 - it.s0) * k;
       switch (it.kind) {
-        case 'flash':
+        case 'bloom':
           it.s.scale.set(it.s0 + (it.s1 - it.s0) * easeOut(k));
-          it.s.alpha = 1 - k;
+          it.s.alpha = it.a0 * (1 - k) * (1 - k);
           break;
-        case 'ring':
-          it.s.scale.set(it.s0 + (it.s1 - it.s0) * easeOut(k));
-          it.s.alpha = (1 - k) * 0.9;
-          break;
-        case 'spark': {
-          const sp = Math.hypot(it.vx, it.vy);
-          it.s.rotation = Math.atan2(it.vy, it.vx);
-          it.s.scale.set(Math.min(2.4, sp / 900) * sc, sc * 0.8);
-          it.s.alpha = 1 - k;
+        case 'twinkle': {
+          const tw = Math.sin(Math.PI * k);
+          it.s.scale.set(it.s0 * (0.2 + tw));
+          it.s.alpha = tw;
           break;
         }
+        case 'mote':
+          it.s.scale.set(it.s0 + (it.s1 - it.s0) * k);
+          it.s.alpha = it.a0 * (1 - k);
+          break;
+        case 'streak':
+          it.s.scale.set(0.8, 2.2);
+          it.s.alpha = it.a0;
+          break;
         case 'coin':
           if (it.floor !== undefined && it.s.y > it.floor && it.vy > 0) {
             it.s.y = it.floor;
             it.vy *= -0.42;
             it.vx *= 0.7;
-            it.bounces = (it.bounces ?? 0) + 1;
           }
           it.s.scale.set(it.s0 * Math.abs(Math.cos(it.t * 10 + it.s0 * 7)), it.s0);
           it.s.alpha = k > 0.8 ? (1 - k) / 0.2 : 1;
           break;
-        case 'mote':
-          if (it.s.scale.y === 2.2) break; // streaks keep their shape
-          it.s.scale.set(sc);
-          it.s.alpha = (1 - k) * 0.6;
-          break;
-        default:
-          it.s.scale.set(sc);
-          it.s.alpha = k > 0.6 ? (1 - k) / 0.4 : 1;
       }
     }
   }

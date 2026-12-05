@@ -1,88 +1,206 @@
 import { gsap } from 'gsap';
-import { Container, Graphics, Text, type TextStyleOptions } from 'pixi.js';
-import type { Fx } from './fx.js';
+import { Container, Graphics, Sprite, Text, type Texture, type TextStyleOptions } from 'pixi.js';
+import { lighten, type Fx } from './fx.js';
 import type { SpeedPreset, WinTier } from './presets.js';
 
-const FONT = 'Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+export const FONT = '"Outfit Variable", Outfit, Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
 
-export const style = (size: number, fill: number | string = 0xffffff, strokeColor = 0x1a0633, extra: Partial<TextStyleOptions> = {}): TextStyleOptions => ({
+/** Display text: heavy weight, thin outline, soft shadow (no cartoon strokes). */
+export const style = (size: number, fill: number | string = 0xffffff, strokeColor = 0x14062b, extra: Partial<TextStyleOptions> = {}): TextStyleOptions => ({
   fontFamily: FONT,
-  fontWeight: '900',
+  fontWeight: '800',
   fontSize: size,
   fill,
-  stroke: { color: strokeColor, width: Math.max(2, Math.round(size / 7)), join: 'round' },
-  dropShadow: { color: 0x000000, alpha: 0.55, blur: 6, distance: 4, angle: Math.PI / 2 },
+  stroke: { color: strokeColor, width: Math.max(1, Math.round(size / 14)), join: 'round' },
+  dropShadow: { color: 0x000000, alpha: 0.45, blur: Math.round(size / 5), distance: Math.round(size / 18), angle: Math.PI / 2 },
   align: 'center',
   ...extra,
 });
 
+/** UI text: clean, no outline. */
+const ui = (size: number, fill: number, weight: TextStyleOptions['fontWeight'] = '800', spacing = 0): TextStyleOptions => ({
+  fontFamily: FONT,
+  fontWeight: weight,
+  fontSize: size,
+  fill,
+  letterSpacing: spacing,
+  align: 'center',
+});
+
 export type MoneyFormat = (betMultiple: number) => string;
 
-/** Running win display above the board. */
-export class WinCounter extends Container {
-  private caption = new Text({ text: '', style: style(30, 0xffe9a8) });
-  private value = new Text({ text: '', style: style(64, 0xffffff) });
-  private shown = 0;
-  private tween?: gsap.core.Tween;
+const MUTED = 0xbfb3dd;
 
-  constructor(private fmt: MoneyFormat) {
+/**
+ * Status plate above the board: one glass capsule that shows the win and,
+ * during free spins, a spins segment. `row` lays segments side by side,
+ * `stack` puts spins above the win (narrow side columns in landscape).
+ */
+export class WinCounter extends Container {
+  private bg = new Graphics();
+  private glow: Sprite;
+  private caption = new Text({ text: 'WIN', style: ui(22, MUTED, '700', 4) });
+  private value = new Text({ text: '', style: ui(58, 0xffffff) });
+  private spinsCaption = new Text({ text: 'FREE SPINS', style: ui(22, MUTED, '700', 4) });
+  private spinsValue = new Text({ text: '', style: ui(58, 0xffd36e) });
+  private shown = 0;
+  private heading = 'WIN';
+  private spins: number | null = null;
+  private tween?: gsap.core.Tween;
+  private mode: 'row' | 'stack' = 'row';
+  private w = 600;
+
+  constructor(private fmt: MoneyFormat, glowTex: Texture, private idle = '') {
     super();
-    this.caption.anchor.set(0.5, 1);
-    this.value.anchor.set(0.5, 0);
-    this.caption.y = -2;
-    this.addChild(this.caption, this.value);
-    this.set(0);
+    this.glow = new Sprite(glowTex);
+    this.glow.anchor.set(0.5);
+    this.glow.blendMode = 'add';
+    this.glow.tint = 0xffc46b;
+    this.glow.alpha = 0;
+    for (const t of [this.caption, this.value, this.spinsCaption, this.spinsValue]) t.anchor.set(0.5);
+    this.addChild(this.glow, this.bg, this.spinsCaption, this.spinsValue, this.caption, this.value);
+    this.render();
+  }
+
+  configure(mode: 'row' | 'stack', width: number) {
+    this.mode = mode;
+    this.w = width;
+    this.render();
+  }
+
+  setSpins(n: number | null) {
+    const changed = (n === null) !== (this.spins === null);
+    this.spins = n;
+    this.render();
+    if (n !== null && !changed) gsap.fromTo(this.spinsValue.scale, { x: 1.35, y: 1.35 }, { x: 1, y: 1, duration: 0.45, ease: 'back.out(3)' });
   }
 
   set(x: number, label = 'WIN') {
     this.tween?.kill();
     this.shown = x;
-    this.render(label);
+    this.heading = label;
+    this.render();
   }
 
   countTo(x: number, seconds: number, label = 'WIN') {
     this.tween?.kill();
+    this.heading = label;
     const o = { v: this.shown };
     this.tween = gsap.to(o, {
       v: x,
       duration: Math.max(0.05, seconds),
-      ease: 'power1.out',
+      ease: 'power2.out',
       onUpdate: () => {
         this.shown = o.v;
-        this.render(label);
+        this.render();
       },
     });
-    gsap.fromTo(this.value.scale, { x: 1.18, y: 1.18 }, { x: 1, y: 1, duration: 0.35, ease: 'back.out(3)' });
     return this.tween;
   }
 
-  private render(label: string) {
-    this.caption.text = this.shown > 0 ? label : '';
-    this.value.text = this.shown > 0 ? this.fmt(this.shown) : '';
+  /** Light hit when win energy arrives. */
+  pulse(strength = 1) {
+    gsap.killTweensOf(this.glow);
+    gsap.fromTo(this.glow, { alpha: 0.55 * strength }, { alpha: 0, duration: 0.6, ease: 'power2.out' });
+    gsap.fromTo(this.value.scale, { x: 1 + 0.12 * strength, y: 1 + 0.12 * strength }, { x: 1, y: 1, duration: 0.45, ease: 'back.out(3)' });
+  }
+
+  private render() {
+    const fs = this.spins !== null;
+    const idle = this.shown <= 0 && !fs && !!this.idle;
+    this.caption.text = idle ? '' : this.heading;
+    this.value.text = idle ? this.idle : this.fmt(Math.max(0, this.shown));
+    this.value.style.fontSize = idle ? 34 : 58;
+    this.value.style.fill = idle ? MUTED : 0xffffff;
+    this.spinsCaption.visible = this.spinsValue.visible = fs;
+    this.spinsValue.text = fs ? String(this.spins) : '';
+
+    const r = 30;
+    this.bg.clear();
+    if (this.mode === 'row') {
+      const h = 132;
+      const sw = fs ? 230 : 0;
+      const w = this.w + sw;
+      const x0 = -w / 2;
+      this.bg.roundRect(x0, -h / 2, w, h, r).fill({ color: 0x0a0418, alpha: 0.62 }).stroke({ color: 0xffffff, width: 2, alpha: 0.12 });
+      const cx = x0 + sw + this.w / 2;
+      if (fs) {
+        this.bg.rect(x0 + sw, -h / 2 + 22, 2, h - 44).fill({ color: 0xffffff, alpha: 0.14 });
+        this.spinsCaption.position.set(x0 + sw / 2, -26);
+        this.spinsValue.position.set(x0 + sw / 2, 18);
+      }
+      const centred = !this.caption.text;
+      this.caption.position.set(cx, -26);
+      this.value.position.set(cx, centred ? 0 : 18);
+      this.glow.position.set(cx, 0);
+      this.glow.width = this.w * 1.4;
+      this.glow.height = h * 2.2;
+    } else {
+      const segH = 132;
+      const h = fs ? segH * 2 : segH;
+      const y0 = -h / 2;
+      this.bg.roundRect(-this.w / 2, y0, this.w, h, r).fill({ color: 0x0a0418, alpha: 0.62 }).stroke({ color: 0xffffff, width: 2, alpha: 0.12 });
+      let wy = 0;
+      if (fs) {
+        this.bg.rect(-this.w / 2 + 24, 0, this.w - 48, 2).fill({ color: 0xffffff, alpha: 0.14 });
+        this.spinsCaption.position.set(0, -segH / 2 - 26);
+        this.spinsValue.position.set(0, -segH / 2 + 18);
+        wy = segH / 2;
+      }
+      const centred = !this.caption.text;
+      this.caption.position.set(0, wy - 26);
+      this.value.position.set(0, wy + (centred ? 0 : 18));
+      this.glow.position.set(0, wy);
+      this.glow.width = this.w * 1.5;
+      this.glow.height = segH * 2.2;
+    }
+    // keep long amounts inside the plate
+    const max = this.w - 48;
+    const natural = this.value.width / (this.value.scale.x || 1);
+    if (natural > max) this.value.style.fontSize = Math.floor((this.value.style.fontSize as number) * (max / natural));
+  }
+
+  /** Point (in this container's parent space) where win energy should land. */
+  get target() {
+    return { x: this.x + this.value.x, y: this.y + this.value.y };
+  }
+}
+
+/** Amount tag pinned to a winning cluster. */
+export class WinTag extends Container {
+  constructor(text: string, color: number) {
+    super();
+    const t = new Text({ text, style: ui(40, 0xffffff) });
+    t.anchor.set(0.5);
+    const w = t.width + 52;
+    const h = 72;
+    const bg = new Graphics()
+      .roundRect(-w / 2, -h / 2, w, h, h / 2)
+      .fill({ color: 0x0a0418, alpha: 0.86 })
+      .stroke({ color: lighten(color, 0.25), width: 3, alpha: 0.95 });
+    this.addChild(bg, t);
   }
 }
 
 /** Centered pop-in message ("FREE SPINS", "+5", "x25", …). */
 export class Banner extends Container {
   private bg = new Graphics();
-  private title = new Text({ text: '', style: style(110, 0xffd54f, 0x3a0a00) });
-  private sub = new Text({ text: '', style: style(46, 0xffffff) });
+  private title = new Text({ text: '', style: style(118, 0xffd36e, 0x2a0a00) });
+  private sub = new Text({ text: '', style: ui(44, 0xffffff, '700', 6) });
 
   constructor(private w: number, private h: number) {
     super();
-    this.bg.rect(0, 0, w, h).fill({ color: 0x000000, alpha: 0.55 });
     this.title.anchor.set(0.5);
     this.sub.anchor.set(0.5);
-    this.title.position.set(w / 2, h / 2 - 30);
-    this.sub.position.set(w / 2, h / 2 + 70);
     this.addChild(this.bg, this.title, this.sub);
+    this.resize(w, h);
     this.visible = false;
   }
 
   resize(w: number, h: number) {
     this.w = w;
     this.h = h;
-    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x000000, alpha: 0.55 });
+    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x05010f, alpha: 0.6 });
     this.title.position.set(w / 2, h / 2 - 30);
     this.sub.position.set(w / 2, h / 2 + 70);
   }
@@ -96,8 +214,9 @@ export class Banner extends Container {
     await gsap
       .timeline()
       .to(this, { alpha: 1, duration: 0.18 })
-      .fromTo(this.title.scale, { x: 0.2, y: 0.2 }, { x: 1, y: 1, duration: 0.55, ease: 'back.out(2.4)' }, 0)
-      .fromTo(this.sub, { alpha: 0 }, { alpha: 1, duration: 0.3 }, 0.3)
+      .fromTo(this.title.scale, { x: 0.6, y: 0.6 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(2.2)' }, 0)
+      .fromTo(this.title, { y: this.h / 2 - 10 }, { y: this.h / 2 - 30, duration: 0.5, ease: 'power3.out' }, 0)
+      .fromTo(this.sub, { alpha: 0, y: this.h / 2 + 90 }, { alpha: 1, y: this.h / 2 + 70, duration: 0.35, ease: 'power2.out' }, 0.2)
       .to(this, { alpha: 0, duration: 0.25 }, `+=${hold}`)
       .then();
     this.visible = false;
@@ -107,25 +226,29 @@ export class Banner extends Container {
 /** Full-screen tiered big-win celebration with skip-on-tap. */
 export class BigWin extends Container {
   private bg = new Graphics();
+  private halo: Sprite;
   private rays = new Graphics();
-  private title = new Text({ text: '', style: style(120, 0xffd54f, 0x3a0a00) });
-  private amount = new Text({ text: '', style: style(96, 0xffffff) });
+  private title = new Text({ text: '', style: style(124, 0xffd36e, 0x2a0a00) });
+  private amount = new Text({ text: '', style: ui(96, 0xffffff) });
   private skip?: () => void;
 
   constructor(private w: number, private h: number, private fx: Fx, private fmt: MoneyFormat) {
     super();
-    this.bg.rect(0, 0, w, h).fill({ color: 0x05010f, alpha: 0.78 });
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      this.rays.poly([0, 0, Math.cos(a - 0.09) * 1400, Math.sin(a - 0.09) * 1400, Math.cos(a + 0.09) * 1400, Math.sin(a + 0.09) * 1400]);
+    this.halo = new Sprite(fx.tex.glow);
+    this.halo.anchor.set(0.5);
+    this.halo.blendMode = 'add';
+    this.halo.tint = 0xffb43a;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const wdt = i % 2 ? 0.035 : 0.07;
+      this.rays.poly([0, 0, Math.cos(a - wdt) * 1500, Math.sin(a - wdt) * 1500, Math.cos(a + wdt) * 1500, Math.sin(a + wdt) * 1500]);
     }
-    this.rays.fill({ color: 0xffd54f, alpha: 0.12 });
-    this.rays.position.set(w / 2, h / 2 - 40);
+    this.rays.fill({ color: 0xffd36e, alpha: 0.07 });
+    this.rays.blendMode = 'add';
     this.title.anchor.set(0.5);
     this.amount.anchor.set(0.5);
-    this.title.position.set(w / 2, h / 2 - 110);
-    this.amount.position.set(w / 2, h / 2 + 60);
-    this.addChild(this.bg, this.rays, this.title, this.amount);
+    this.addChild(this.bg, this.halo, this.rays, this.title, this.amount);
+    this.resize(w, h);
     this.visible = false;
     this.eventMode = 'static';
     this.on('pointertap', () => this.skip?.());
@@ -134,8 +257,10 @@ export class BigWin extends Container {
   resize(w: number, h: number) {
     this.w = w;
     this.h = h;
-    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x05010f, alpha: 0.78 });
+    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x05010f, alpha: 0.8 });
     this.rays.position.set(w / 2, h / 2 - 40);
+    this.halo.position.set(w / 2, h / 2 - 40);
+    this.halo.width = this.halo.height = Math.min(w, h) * 1.6;
     this.title.position.set(w / 2, h / 2 - 110);
     this.amount.position.set(w / 2, h / 2 + 60);
   }
@@ -144,32 +269,39 @@ export class BigWin extends Container {
     this.visible = true;
     this.alpha = 0;
     gsap.to(this, { alpha: 1, duration: 0.25 });
-    const spin = gsap.to(this.rays, { rotation: Math.PI * 2, duration: 18, repeat: -1, ease: 'none' });
+    const spin = gsap.to(this.rays, { rotation: Math.PI * 2, duration: 24, repeat: -1, ease: 'none' });
+    const breathe = gsap.fromTo(this.halo, { alpha: 0.35 }, { alpha: 0.6, duration: 0.9, yoyo: true, repeat: -1, ease: 'sine.inOut' });
     let skipped = false;
     const skipP = new Promise<void>((r) => (this.skip = () => { skipped = true; r(); }));
-    // count through each tier in turn, escalating the headline
     let from = 0;
+    const cx = this.w / 2;
+    const cy = this.h / 2 - 110;
     for (let i = 0; i < tiers.length && !skipped; i++) {
       const t = tiers[i]!;
       const to = i === tiers.length - 1 ? amountX : Math.min(amountX, tiers[i + 1]!.minX);
       this.title.text = t.label;
       onTier(t);
-      gsap.fromTo(this.title.scale, { x: 0.3, y: 0.3 }, { x: 1, y: 1, duration: 0.6, ease: 'elastic.out(1, 0.5)' });
-      this.fx.coins(this.w / 2, this.h * 0.72, Math.round(26 + 54 * t.intensity), this.h * 0.86, 1300);
-      this.fx.burst(this.w / 2, this.h / 2 - 110, 0xffd54f, 0.8 + t.intensity);
+      gsap.fromTo(this.title.scale, { x: 0.55, y: 0.55 }, { x: 1, y: 1, duration: 0.6, ease: 'back.out(2.5)' });
+      this.fx.bloom(cx, cy, 0xffc46b, 1.6 + t.intensity, 1);
+      this.fx.sparkle(cx, cy, 0xffd36e, Math.round(10 + 14 * t.intensity), 360, 1.3);
+      this.fx.coins(this.w / 2, this.h * 0.72, Math.round(20 + 40 * t.intensity), this.h * 0.86, 1300);
       const o = { v: from };
       const dur = (t.countup * speed.celebrationScale) / tiers.length + 0.4;
+      const glints = setInterval(() => this.fx.sparkle(cx, this.amount.y, 0xffe7a8, 2, 320, 0.9), 140);
       await Promise.race([
         gsap.to(o, { v: to, duration: dur, ease: 'power1.inOut', onUpdate: () => (this.amount.text = this.fmt(o.v)) }).then(),
         skipP,
       ]);
+      clearInterval(glints);
       from = to;
     }
     this.amount.text = this.fmt(amountX);
-    gsap.fromTo(this.amount.scale, { x: 1.3, y: 1.3 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(3)' });
+    gsap.fromTo(this.amount.scale, { x: 1.18, y: 1.18 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(3)' });
+    this.fx.bloom(cx, this.amount.y, 0xffffff, 1.4, 0.6);
     await Promise.race([new Promise((r) => setTimeout(r, 1300 * speed.celebrationScale + 300)), skipP]);
     await gsap.to(this, { alpha: 0, duration: 0.3 }).then();
     spin.kill();
+    breathe.kill();
     this.visible = false;
     this.skip = undefined;
   }
