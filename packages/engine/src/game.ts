@@ -46,7 +46,7 @@ export interface GameOptions {
   /** animated storm scene instead of the flat gradient */
   backdrop?: BackdropPalette;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
   /** how coin and jackpot values read: multiples of the bet (Booming style) or money */
@@ -159,7 +159,7 @@ export class Game {
     if (bgTex) Board.frame.glass = art?.frameBeam ? 0.45 : 0.8;
     const tiles = new Set(art?.tiles ?? []);
     if (art?.colors) setSymbolColors(art.colors);
-    SymbolView.fit = (c) => (tiles.has(c) ? 0.97 : /^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 0.97 : 0.94);
+    SymbolView.fit = (c) => (art?.fit?.[c] ?? (tiles.has(c) ? 0.97 : /^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 0.97 : 0.94));
     if (bgTex && this.backdrop) this.backdrop.setPainted(bgTex, bgTall);
     const logoTex = await load(art?.logo);
     setInterval(() => {
