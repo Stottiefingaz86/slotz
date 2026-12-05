@@ -154,7 +154,7 @@ export class Game {
     // a painted scene replaces the soft bokeh and shows through the reel glass
     this.paintedBg = !!bgTex;
     if (bgTex) Board.frame.glass = 0.8;
-    SymbolView.fit = (c) => (/^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 1 : 0.94);
+    SymbolView.fit = (c) => (/^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 0.97 : 0.94);
     if (bgTex && this.backdrop) this.backdrop.setPainted(bgTex, bgTall);
     const logoTex = await load(art?.logo);
     setInterval(() => {
