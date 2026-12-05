@@ -289,7 +289,8 @@ export class Board extends Container {
     const shade = new Graphics()
       .roundRect(-T - 14, -T - 6, w + T * 2 + 28, h + T * 2 + 26, 24)
       .fill({ color: 0x000000, alpha: 0.35 });
-    layer.addChild(shade);
+    // the shadow goes under everything, never over the symbols
+    this.addChildAt(shade, 0);
     const inner = new Graphics();
     for (let i = 0; i < 8; i++) inner.rect(-i, -i, w + i * 2, h + i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.09 * (8 - i) });
     // one stretched beam per side (no tiling seams); posts are the same beam turned upright
@@ -546,8 +547,8 @@ export class Board extends Container {
           v.sweep(band, d + 0.05, 0.45);
           gsap.delayedCall(d + 0.1, () => this.fx.sparkle(v.x, v.y, symbolColor(v.cell), 2, this.cellSize * 0.42, 0.7));
         } else {
-          gsap.to(v, { alpha: 0.85, duration: 0.2 });
-          v.art.tint = 0x9aa0ae;
+          gsap.to(v, { alpha: 0.92, duration: 0.2 });
+          v.art.tint = 0xbcc0ca;
         }
       }),
     );
