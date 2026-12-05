@@ -21,7 +21,7 @@ async function start() {
     },
     coinValues: 'multiplier',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
-    art: { symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png' } },
+    art: { symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', H4: './art/H4.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', L4: './art/L4.png', W: './art/W.png', K: './art/K.png' } },
   });
   await game.init();
   document.getElementById('boot')?.remove();
