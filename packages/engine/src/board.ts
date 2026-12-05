@@ -196,7 +196,7 @@ export class Board extends Container {
   onEnergyArrive?: () => void;
   private colLights: Graphics[] = [];
   /** reel frame colours: metal rim, back panel and reel wells (top, bottom) */
-  static frame = { rim: [0xffe9a8, 0x9a5e0c] as [number, number], panel: [0x101a33, 0x05080f] as [number, number], well: [0x1a2747, 0x0b1124] as [number, number], glass: 1 };
+  static frame = { rim: [0xffe9a8, 0x9a5e0c] as [number, number], panel: [0x1a2a4c, 0x0c1528] as [number, number], well: [0x22355e, 0x14203d] as [number, number], glass: 1 };
   timeScale = 1;
 
   constructor(
@@ -546,18 +546,21 @@ export class Board extends Container {
           v.sweep(band, d + 0.05, 0.45);
           gsap.delayedCall(d + 0.1, () => this.fx.sparkle(v.x, v.y, symbolColor(v.cell), 2, this.cellSize * 0.42, 0.7));
         } else {
-          gsap.to(v, { alpha: 0.55, duration: 0.2 });
-          v.art.tint = 0xa4aab8;
+          gsap.to(v, { alpha: 0.85, duration: 0.2 });
+          v.art.tint = 0x9aa0ae;
         }
       }),
     );
     await wait(speed.winHold);
   }
 
+  /** Back to normal after a win: full brightness, winners settle back to size. */
   undim() {
     this.grid.flat().forEach((v) => {
       gsap.to(v, { alpha: 1, duration: 0.2 });
       v.art.tint = 0xffffff;
+      if (v.scale.x !== 1) gsap.to(v.scale, { x: 1, y: 1, duration: 0.25, ease: 'power2.out' });
+      if (!this.lockSet.has(this.grid.findIndex((col) => col.includes(v)) * 100 + this.grid.find((col) => col.includes(v))!.indexOf(v))) gsap.to(v.glow, { alpha: 0, duration: 0.25 });
     });
   }
 

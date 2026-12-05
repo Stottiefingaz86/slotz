@@ -156,7 +156,7 @@ export class Game {
     const bgTall = await load(art?.backgroundPortrait);
     // a painted scene replaces the soft bokeh and shows through the reel glass
     this.paintedBg = !!bgTex;
-    if (bgTex) Board.frame.glass = art?.frameBeam ? 0.6 : 0.8;
+    if (bgTex) Board.frame.glass = art?.frameBeam ? 0.45 : 0.8;
     const tiles = new Set(art?.tiles ?? []);
     if (art?.colors) setSymbolColors(art.colors);
     SymbolView.fit = (c) => (tiles.has(c) ? 0.97 : /^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 0.97 : 0.94);
