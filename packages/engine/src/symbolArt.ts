@@ -260,7 +260,7 @@ export function symbolColor(cell: string): number {
   if (cell.startsWith('K:')) return 0x4cc9ff;
   if (cell === 'C:mini') return 0x5be37a;
   if (cell === 'C:minor') return 0x5fb8ff;
-  if (cell === 'C:major') return 0xff5c9a;
+  if (cell === 'C:major') return 0xff4d5e;
   if (cell.startsWith('C:')) return 0xffc23d;
   return COLORS[cell] ?? 0xfff1a8;
 }

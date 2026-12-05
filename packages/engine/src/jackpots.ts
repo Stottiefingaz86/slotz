@@ -7,7 +7,7 @@ export type JackpotTier = 'mini' | 'minor' | 'major' | 'grand';
 const TIERS: { id: JackpotTier; label: string; top: number; bottom: number; rim: number }[] = [
   { id: 'mini', label: 'MINI', top: 0x5fe08a, bottom: 0x137a39, rim: 0xb9ffd0 },
   { id: 'minor', label: 'MINOR', top: 0x6fb6ff, bottom: 0x1546a8, rim: 0xcfe6ff },
-  { id: 'major', label: 'MAJOR', top: 0xff7ab3, bottom: 0x9c0f4b, rim: 0xffd0e4 },
+  { id: 'major', label: 'MAJOR', top: 0xff6b6b, bottom: 0x8e0f1f, rim: 0xffd2cf },
   { id: 'grand', label: 'GRAND', top: 0xffe27a, bottom: 0xc46a00, rim: 0xfff4c2 },
 ];
 
