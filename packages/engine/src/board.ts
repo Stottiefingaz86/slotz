@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
-import { Container, Graphics, Sprite, type Texture, type Ticker } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, type Texture, type Ticker } from 'pixi.js';
+import { FONT } from './hud.js';
 import type { Fx } from './fx.js';
 import type { SpeedPreset } from './presets.js';
 import { SYMBOL_SIZE, symbolColor, type SymbolArt } from './symbolArt.js';
@@ -15,6 +16,9 @@ export class SymbolView extends Container {
   readonly glow: Sprite;
   readonly art: Sprite;
   cell = '';
+  /** formats a coin's x-bet value for its live label (set by the game) */
+  static fmt: (x: number) => string = (x) => `${x}×`;
+  private valueText?: Text;
   private base = 1;
   private sx = 1;
   private sy = 1;
@@ -40,7 +44,38 @@ export class SymbolView extends Container {
     this.art.texture = this.assets.get(cell);
     this.base = (this.size * 0.94) / (this.art.texture.width || SYMBOL_SIZE);
     this.glow.tint = symbolColor(cell);
+    this.updateLabel();
     this.applyScale();
+  }
+
+  private updateLabel() {
+    const cash = /^C:\d/.test(this.cell);
+    const coll = this.cell.startsWith('K:');
+    if (!cash && !coll) {
+      if (this.valueText) this.valueText.visible = false;
+      return;
+    }
+    if (!this.valueText) {
+      this.valueText = new Text({
+        text: '',
+        style: { fontFamily: FONT, fontWeight: '800', fontSize: 40, fill: 0xffffff, align: 'center', stroke: { color: 0x3a2200, width: 5, join: 'round' } },
+      });
+      this.valueText.anchor.set(0.5);
+      this.addChild(this.valueText);
+    }
+    const v = Number(this.cell.slice(2));
+    const l = this.valueText;
+    l.visible = true;
+    if (coll && v === 0) {
+      l.text = 'STAMPEDE';
+      l.style.fontSize = 22;
+      l.style.stroke = { color: 0x062a66, width: 4, join: 'round' };
+    } else {
+      l.text = SymbolView.fmt(v);
+      l.style.fontSize = l.text.length > 6 ? 30 : l.text.length > 4 ? 36 : 42;
+      l.style.stroke = { color: coll ? 0x062a66 : 0x5a3500, width: 5, join: 'round' };
+    }
+    l.y = 4;
   }
 
   /** Landing impact: squash proportional to impact speed. */
@@ -68,6 +103,7 @@ export class SymbolView extends Container {
   private applyScale() {
     const c = 1 + this.charge * 0.14;
     this.art.scale.set(this.base * this.sx * c, this.base * this.sy * c);
+    if (this.valueText) this.valueText.scale.set((this.size / 200) * this.sx, (this.size / 200) * this.sy);
     // squash anchored at the bottom edge
     this.art.y = (1 - this.sy) * this.size * 0.46;
   }
@@ -141,6 +177,8 @@ export class Board extends Container {
   private grid: SymbolView[][] = [];
   private bodies: Body[] = [];
   private pool: SymbolView[] = [];
+  /** symbols shown blurring past in anticipation streams */
+  streamIds = ['L1', 'L2', 'L3', 'L4', 'L5', 'H1', 'H2', 'H3', 'H4'];
   /** where win energy flies to, in board space (set by the game) */
   energyTarget?: () => { x: number; y: number };
   /** called when the first energy from a pop reaches the target */
@@ -170,7 +208,8 @@ export class Board extends Container {
     this.addChild(frame);
     for (let c = 0; c < cols; c++) {
       const light = new Graphics();
-      light.rect(c * cellSize + 4, -16, cellSize - 8, h + 32).fill({ color: 0xffc400 });
+      light.rect(c * cellSize + 4, -16, cellSize - 8, h + 32).fill({ color: 0xffffff });
+      light.tint = 0xffc400;
       light.blendMode = 'add';
       light.alpha = 0;
       this.colLights.push(light);
@@ -331,7 +370,8 @@ export class Board extends Container {
    */
   private anticipate(c: number, start: number, land: number, speed: SpeedPreset, onStart?: (col: number) => void) {
     const light = this.colLights[c]!;
-    const ids = ['L1', 'L2', 'L3', 'L4', 'L5', 'H1', 'H2', 'H3', 'H4', 'S'];
+    light.tint = 0xffc400;
+    const ids = this.streamIds;
     const t0 = performance.now();
     gsap.delayedCall(start, () => {
       onStart?.(c);
@@ -483,6 +523,153 @@ export class Board extends Container {
     this.beams.alpha = 0;
     gsap.to(this.beams, { alpha: 1, duration: 0.2 });
     gsap.to(this.beams, { alpha: 0.4, duration: 0.18, yoyo: true, repeat: 5, delay: 0.2 });
+  }
+
+  // ------------------------------------------------------------ ways collect / wilds
+
+  /** Fly win energy from winning cells into the target without removing them. */
+  sendEnergy(positions: Pos[]) {
+    const target = this.energyTarget;
+    if (!target) return;
+    let arrived = false;
+    const arrive = () => {
+      if (arrived) return;
+      arrived = true;
+      this.onEnergyArrive?.();
+    };
+    const step = Math.max(1, Math.ceil(positions.length / 18));
+    positions.forEach((p, i) => {
+      if (i % step) return;
+      const v = this.viewAt(p);
+      this.fx.energy(this.cellX(p.col), this.cellY(p.row), symbolColor(v?.cell ?? ''), 1, target, arrive, 0.5 + Math.random() * 0.15);
+    });
+  }
+
+  /** Expanding wilds: lightning runs down each reel turning it wild (coins stay). */
+  async expandWilds(cols: number[], grid: string[][], speed: SpeedPreset) {
+    const k = Math.max(0.45, speed.celebrationScale);
+    for (const c of cols) {
+      const light = this.colLights[c]!;
+      light.tint = 0x4cc9ff;
+      gsap.fromTo(light, { alpha: 0.55 }, { alpha: 0, duration: 0.7 * k });
+      this.fx.streak(this.cellX(c), -this.cellSize * 0.5, this.fx.tex.glow, 5200, this.pixelHeight + this.cellSize, 0.9);
+      grid[c]!.forEach((cell, r) => {
+        const v = this.grid[c]?.[r];
+        if (!v || v.cell === cell) return;
+        gsap.delayedCall(r * 0.07 * k, () => {
+          v.setCell(cell);
+          this.fx.bloom(v.x, v.y, 0x4cc9ff, 0.7, 0.8);
+          this.fx.sparkle(v.x, v.y, 0x9be7ff, 2, this.cellSize * 0.4);
+          gsap.fromTo(v.scale, { x: 1.25, y: 1.25 }, { x: 1, y: 1, duration: 0.4, ease: 'back.out(3)' });
+        });
+      });
+    }
+    await wait((0.3 + this.rows * 0.07) * k + 0.15);
+  }
+
+  // ------------------------------------------------------------ hold & win
+
+  readonly locks = new Graphics();
+  private lockSet = new Set<number>();
+
+  private drawLocks() {
+    const pad = 8;
+    this.locks.clear();
+    for (let c = 0; c < this.cols; c++)
+      for (let r = 0; r < this.rows; r++) {
+        const x = c * this.cellSize + pad;
+        const y = r * this.cellSize + pad;
+        const s = this.cellSize - pad * 2;
+        if (this.lockSet.has(c * 100 + r)) this.locks.roundRect(x, y, s, s, 26).fill({ color: 0xffc23d, alpha: 0.14 }).stroke({ color: 0xffd36e, width: 3, alpha: 0.8 });
+        else this.locks.roundRect(x, y, s, s, 26).fill({ color: 0x000000, alpha: 0.28 }).stroke({ color: 0x4cc9ff, width: 2, alpha: 0.22 });
+      }
+  }
+
+  /** Clear everything but the coins and lock them in place. */
+  async enterHold(coins: Pos[]) {
+    if (!this.locks.parent) this.addChildAt(this.locks, this.getChildIndex(this.symbols));
+    this.lockSet = new Set(coins.map((p) => p.col * 100 + p.row));
+    this.clearHighlight();
+    this.undim();
+    this.locks.alpha = 0;
+    this.drawLocks();
+    gsap.to(this.locks, { alpha: 1, duration: 0.4 });
+    this.grid.forEach((col, c) =>
+      col.forEach((v, r) => {
+        if (this.lockSet.has(c * 100 + r)) {
+          gsap.to(v.glow, { alpha: 0.5, duration: 0.3 });
+          return;
+        }
+        gsap.to(v, { alpha: 0, duration: 0.3, delay: (c + r) * 0.02, onComplete: () => { v.setCell('_'); v.alpha = 1; } });
+      }),
+    );
+    await wait(0.5);
+  }
+
+  /** A respin: empty cells shimmer, then new coins slam into place. */
+  async respin(landed: { pos: Pos; cell: string }[], speed: SpeedPreset, onCoin?: (cell: string) => void) {
+    const k = Math.max(0.4, speed.celebrationScale);
+    // shimmer across the empty cells
+    for (let c = 0; c < this.cols; c++)
+      for (let r = 0; r < this.rows; r++) {
+        if (this.lockSet.has(c * 100 + r)) continue;
+        if (Math.random() < 0.35) gsap.delayedCall(Math.random() * 0.25 * k, () => this.fx.sparkle(this.cellX(c), this.cellY(r), 0x4cc9ff, 1, this.cellSize * 0.3, 0.6));
+      }
+    await wait(0.42 * k);
+    landed.forEach((l, i) => {
+      const v = this.viewAt(l.pos);
+      if (!v) return;
+      gsap.delayedCall(i * 0.09 * k, () => {
+        v.setCell(l.cell);
+        v.alpha = 0;
+        const ty = this.cellY(l.pos.row);
+        gsap.fromTo(v, { y: ty - this.cellSize * 0.7, alpha: 0 }, { y: ty, alpha: 1, duration: 0.22, ease: 'power3.in', onComplete: () => {
+          v.impact(5200);
+          this.fx.bloom(v.x, v.y, symbolColor(l.cell), 0.8, 0.9);
+          this.fx.sparkle(v.x, v.y, symbolColor(l.cell), 3, this.cellSize * 0.45);
+          gsap.to(v.glow, { alpha: 0.5, duration: 0.3 });
+          onCoin?.(l.cell);
+        } });
+        this.lockSet.add(l.pos.col * 100 + l.pos.row);
+      });
+    });
+    await wait((landed.length ? landed.length * 0.09 * k + 0.35 : 0.1) + 0.1);
+    this.drawLocks();
+  }
+
+  /** Stampede collector: energy from every other coin streams into it. */
+  async collect(pos: Pos, value: number, speed: SpeedPreset) {
+    const target = { x: this.cellX(pos.col), y: this.cellY(pos.row) };
+    const v = this.viewAt(pos);
+    let n = 0;
+    for (const key of this.lockSet) {
+      const c = Math.floor(key / 100);
+      const r = key % 100;
+      if (c === pos.col && r === pos.row) continue;
+      this.fx.energy(this.cellX(c), this.cellY(r), symbolColor(this.grid[c]![r]!.cell), 1, () => target, undefined, 0.5 + n++ * 0.03);
+    }
+    await wait(0.6 + Math.min(0.6, n * 0.03));
+    if (v) {
+      v.setCell(`K:${value}`);
+      this.fx.bloom(v.x, v.y, 0x4cc9ff, 1.3, 1);
+      this.fx.sparkle(v.x, v.y, 0x9be7ff, 6, this.cellSize * 0.6, 1.1);
+      gsap.fromTo(v.scale, { x: 1.35, y: 1.35 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(3)' });
+    }
+    await wait(0.45 * Math.max(0.5, speed.celebrationScale));
+  }
+
+  /** Coins on the board in reading order (top-left first). */
+  heldCoins(): { pos: Pos; view: SymbolView }[] {
+    const out: { pos: Pos; view: SymbolView }[] = [];
+    for (let r = 0; r < this.rows; r++)
+      for (let c = 0; c < this.cols; c++) if (this.lockSet.has(c * 100 + r)) out.push({ pos: { col: c, row: r }, view: this.grid[c]![r]! });
+    return out;
+  }
+
+  exitHold() {
+    this.lockSet.clear();
+    gsap.to(this.locks, { alpha: 0, duration: 0.3, onComplete: () => this.locks.clear() });
+    this.grid.flat().forEach((v) => gsap.to(v.glow, { alpha: 0, duration: 0.3 }));
   }
 
   centroid(positions: Pos[]) {

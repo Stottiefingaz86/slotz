@@ -80,7 +80,10 @@ export class Shell {
     measure();
     // bake paytable images in the background so the menu opens instantly
     const info = this.game.data.info;
-    if (info) void Promise.all([...info.symbols.map((x) => this.img(x.id)), this.img('M:25')]);
+    if (info) {
+      const extra = info.mechanic === 'waysHoldWin' ? ['C:5', 'K:0', 'C:mini', 'C:minor', 'C:major'] : ['M:25'];
+      void Promise.all([...info.symbols.filter((x) => x.role !== 'coin').map((x) => this.img(x.id)), ...extra.map((x) => this.img(x))]);
+    }
     const g = this.game;
     g.bus.on('balance', () => this.refresh());
     g.bus.on('roundStart', () => this.refresh());
@@ -325,8 +328,10 @@ export class Shell {
   private async renderBuy() {
     const info = this.game.data.info;
     const price = this.game.money((this.game.data.modes.bonusBuy?.cost ?? 100) * this.game.bet);
-    const img = info ? `<img src="${await this.img(info.scatter.symbolId)}" alt="">` : '';
-    this.q('[data-v=buyText]').innerHTML = `${img}<div><span class="sm-label">${info?.scatter.awardSpins ?? 10} free spins with multipliers</span><b class="sm-num">${esc(price)}</b></div>`;
+    const hw = info?.mechanic === 'waysHoldWin';
+    const img = info ? `<img src="${await this.img(hw ? 'C:5' : info.scatter!.symbolId)}" alt="">` : '';
+    const what = hw ? `Hold &amp; Win with ${info!.holdWin!.buyStartCoins} coins` : `${info?.scatter?.awardSpins ?? 10} free spins with multipliers`;
+    this.q('[data-v=buyText]').innerHTML = `${img}<div><span class="sm-label">${what}</span><b class="sm-num">${esc(price)}</b></div>`;
   }
 
   private renderBets() {
@@ -385,12 +390,33 @@ export class Shell {
         return `<div class="sm-sym"><img src="${await this.img(s.id)}" alt="${s.id}"><ul>${rows}</ul></div>`;
       }),
     );
-    const sc = info.scatter;
+    if (info.mechanic === 'waysHoldWin') {
+      const jp = info.jackpots!;
+      const hw = info.holdWin!;
+      const ways = this.game.data.game.rows ** this.game.data.game.cols;
+      return `
+      <h3>Features</h3>
+      <div class="sm-feature"><img src="${await this.img(info.wild!.symbolId)}" alt="Wild"><p><b>Thunder Buffalo wild</b>Lands on reels 2, 3 and 4 and expands to fill the whole reel. Substitutes for every symbol except coins.</p></div>
+      <div class="sm-feature"><img src="${await this.img('C:5')}" alt="Coin"><p><b>Hold &amp; Win</b>${hw.triggerCount} or more coins trigger ${hw.respins} respins. Coins lock in place and every new coin resets the respins to ${hw.respins}. When the respins run out, every coin pays its value.</p></div>
+      <div class="sm-feature"><img src="${await this.img('K:0')}" alt="Stampede coin"><p><b>Stampede coin</b>Lands only in Hold &amp; Win. It collects the value of every other coin on the board and keeps it.</p></div>
+      <h3>Jackpots</h3>
+      <div class="sm-pay">
+        ${(await Promise.all((['mini', 'minor', 'major'] as const).map(async (k) => `<div class="sm-sym"><img src="${await this.img(`C:${k}`)}" alt="${k}"><ul><li><span>${k.toUpperCase()}</span>${m(jp[k])}</li></ul></div>`))).join('')}
+        <div class="sm-sym"><img src="${await this.img('C:5')}" alt="Grand"><ul><li><span>GRAND</span>${m(jp.grand)}</li><li><span>fill all ${this.game.data.game.cols * this.game.data.game.rows}</span></li></ul></div>
+      </div>
+      <h3>Symbols</h3>
+      <p class="lead">Pays per way for your bet of ${this.game.money(bet)}. ${ways.toLocaleString('en')} ways: matching symbols on adjacent reels from the left, in any row.</p>
+      <div class="sm-pay">${(await Promise.all(paying.map(async (s) => {
+        const keys = Object.keys(s.pays!).map(Number).sort((a, b) => b - a);
+        return `<div class="sm-sym"><img src="${await this.img(s.id)}" alt="${s.id}"><ul>${keys.map((k) => `<li><span>${k} reels</span>${m(s.pays![String(k)]!)}</li>`).join('')}</ul></div>`;
+      }))).join('')}</div>`;
+    }
+    const sc = info.scatter!;
     const scPays = Object.entries(sc.pays).map(([k, v]) => `${k}× pays ${m(v)}`).join(', ');
     return `
       <h3>Features</h3>
       <div class="sm-feature"><img src="${await this.img(sc.symbolId)}" alt="Scatter"><p><b>Bonus scatter</b>${sc.triggerCount} or more trigger ${sc.awardSpins} free spins. ${sc.retriggerCount}+ during free spins add ${sc.retriggerSpins} more. ${scPays}.</p></div>
-      <div class="sm-feature"><img src="${await this.img('M:25')}" alt="Multiplier"><p><b>Multipliers</b>During free spins, multiplier symbols from ${info.multipliers.min}× to ${info.multipliers.max}× can land. After all tumbles, they add together and multiply that spin's win.</p></div>
+      <div class="sm-feature"><img src="${await this.img('M:25')}" alt="Multiplier"><p><b>Multipliers</b>During free spins, multiplier symbols from ${info.multipliers!.min}× to ${info.multipliers!.max}× can land. After all tumbles, they add together and multiply that spin's win.</p></div>
       <h3>Symbols</h3>
       <p class="lead">Pays for your bet of ${this.game.money(bet)}. Symbols pay anywhere when ${info.minCount} or more land.</p>
       <div class="sm-pay">${cards.join('')}</div>`;
@@ -401,6 +427,29 @@ export class Shell {
     const g = this.game.data.game;
     if (!info) return '<p>Rules not available.</p>';
     const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
+    const facts = (feature: string) => `
+      <div class="sm-facts">
+        <div class="sm-fact"><span class="sm-label">RTP</span><b>${pct(info.rtp.base)}</b></div>
+        <div class="sm-fact"><span class="sm-label">Max win</span><b>${info.maxWin.toLocaleString('en')}×</b></div>
+        <div class="sm-fact"><span class="sm-label">Volatility</span><b style="text-transform:capitalize">${esc(info.volatility)}</b></div>
+        <div class="sm-fact"><span class="sm-label">${feature}</span><b>1 in ${info.featureOdds.toLocaleString('en')}</b></div>
+      </div>`;
+    const tail = `
+      <p><b>Max win.</b> A round's total win is capped at ${info.maxWin.toLocaleString('en')}× the bet; the round ends when it is reached.</p>
+      <h3>Fairness and maths</h3>
+      <p>Every round is chosen from pre-simulated outcomes using a provably fair draw you can verify (see Provably fair). The theoretical RTP is ${pct(info.rtp.base)}; about ${(info.hitRate * 100).toFixed(0)}% of spins return a win.</p>
+      <p>Malfunction voids all pays and plays. Wins are shown in the currency of your account.</p>`;
+    if (info.mechanic === 'waysHoldWin') {
+      const hw = info.holdWin!;
+      const jp = info.jackpots!;
+      return `${facts('Hold & Win')}
+      <h3>How to play</h3>
+      <p>The game is played on ${g.cols} reels and ${g.rows} rows with ${(g.rows ** g.cols).toLocaleString('en')} ways. A win needs matching symbols on adjacent reels starting from the leftmost, in any row. The pay is the symbol's value per way times the number of ways it forms; wins on different symbols add up.</p>
+      <p><b>Wild.</b> The Thunder Buffalo wild lands on reels 2–4, expands to fill its reel and substitutes for every symbol except coins.</p>
+      <p><b>Hold &amp; Win.</b> ${hw.triggerCount} or more coins anywhere trigger ${hw.respins} respins. Coins stay locked; any new coin resets the respins to ${hw.respins}. Cash coins show their prize at your bet. Jackpot coins pay Mini ${jp.mini}×, Minor ${jp.minor}× or Major ${jp.major}× the bet. The Stampede coin collects the value of every other coin on the board. Filling all ${g.cols * g.rows} positions also awards the Grand jackpot of ${jp.grand.toLocaleString('en')}× the bet. Jackpots are fixed multiples of the bet.</p>
+      ${info.rtp.bonusBuy !== undefined ? `<p><b>Buy bonus.</b> Hold &amp; Win starting with ${hw.buyStartCoins} coins can be bought for ${g.bonusBuyCost}× the bet. RTP when buying: ${pct(info.rtp.bonusBuy)}.</p>` : ''}
+      ${tail}`;
+    }
     return `
       <div class="sm-facts">
         <div class="sm-fact"><span class="sm-label">RTP</span><b>${pct(info.rtp.base)}</b></div>
@@ -411,7 +460,7 @@ export class Shell {
       <h3>How to play</h3>
       <p>The game is played on a ${g.cols}×${g.rows} grid. Any ${info.minCount} or more matching symbols anywhere on the grid win, as shown in the paytable.</p>
       <p><b>Tumble.</b> Winning symbols are removed and the symbols above fall into place, with new symbols dropping in from the top. This repeats while new wins form.</p>
-      <p><b>Free spins.</b> ${info.scatter.triggerCount} or more bonus scatters award ${info.scatter.awardSpins} free spins; ${info.scatter.retriggerCount} or more during the feature add ${info.scatter.retriggerSpins}. Multiplier symbols (${info.multipliers.min}×–${info.multipliers.max}×) land only in free spins; their total multiplies the spin's tumble win.</p>
+      <p><b>Free spins.</b> ${info.scatter!.triggerCount} or more bonus scatters award ${info.scatter!.awardSpins} free spins; ${info.scatter!.retriggerCount} or more during the feature add ${info.scatter!.retriggerSpins}. Multiplier symbols (${info.multipliers!.min}×–${info.multipliers!.max}×) land only in free spins; their total multiplies the spin's tumble win.</p>
       ${info.rtp.bonusBuy !== undefined ? `<p><b>Buy bonus.</b> Free spins can be bought for ${g.bonusBuyCost}× the bet. RTP when buying: ${pct(info.rtp.bonusBuy)}.</p>` : ''}
       <p><b>Max win.</b> A round's total win is capped at ${info.maxWin.toLocaleString('en')}× the bet; the round ends when it is reached.</p>
       <h3>Fairness and maths</h3>

@@ -119,18 +119,66 @@ function multiplierOrb(c: Container, value: number) {
   c.addChild(t);
 }
 
+/** Gold coin face (value is drawn live by the symbol view, so it follows the bet). */
+function coinFace(c: Container, rim: number, top: number, bottom: number, label?: string, labelFill = 0xffffff) {
+  const g = new Graphics();
+  g.circle(100, 104, 82).fill({ color: 0x000000, alpha: 0.35 });
+  g.circle(100, 100, 82).fill(lin(lighten(rim, 0.35), rim));
+  g.circle(100, 100, 70).fill(lin(top, bottom));
+  g.circle(100, 100, 60).stroke({ color: lighten(top, 0.45), width: 3, alpha: 0.7 });
+  g.ellipse(76, 62, 30, 13).fill({ color: 0xffffff, alpha: 0.35 });
+  c.addChild(g);
+  if (label) {
+    const t = new Text({ text: label, style: textStyle(label.length > 5 ? 30 : 36, labelFill, 0x2a1400) });
+    t.anchor.set(0.5);
+    t.position.set(100, 102);
+    c.addChild(t);
+  }
+}
+
+const lighten = (c: number, k: number) => {
+  const ch = (s: number) => Math.round(((c >> s) & 0xff) + (255 - ((c >> s) & 0xff)) * k) << s;
+  return ch(16) | ch(8) | ch(0);
+};
+
+function wild(c: Container) {
+  const g = new Graphics();
+  g.roundRect(14, 14, 172, 172, 36).fill(lin(0x9be7ff, 0x1b6fd1));
+  g.roundRect(24, 24, 152, 152, 30).fill(lin(0x0d2c66, 0x061433));
+  poly(g, [[116, 30], [62, 110], [96, 110], [82, 170], [142, 84], [106, 84], [124, 30]]);
+  g.fill(lin(0xffffff, 0x7fdcff)).stroke({ color: 0x0b3a75, width: 4 });
+  c.addChild(g);
+  const t = new Text({ text: 'WILD', style: textStyle(40, 0xffffff, 0x062a66) });
+  t.anchor.set(0.5);
+  t.position.set(100, 150);
+  c.addChild(t);
+}
+
 export class SymbolArt {
   private cache = new Map<string, Texture>();
   constructor(private renderer: Renderer) {}
 
   /** Texture for a cell id ("H1", "S", "M:25", …). */
   get(cell: string): Texture {
+    // every cash coin / collector shares one face; the value is a live label
+    if (/^C:\d/.test(cell)) cell = 'C';
+    else if (cell.startsWith('K:')) cell = 'K';
     let tex = this.cache.get(cell);
     if (tex) return tex;
     const c = new Container();
     // invisible frame so every texture is exactly SYMBOL_SIZE square
     c.addChild(new Graphics().rect(0, 0, SYMBOL_SIZE, SYMBOL_SIZE).fill({ color: 0, alpha: 0.001 }));
-    if (cell.startsWith('M:')) multiplierOrb(c, Number(cell.slice(2)));
+    if (cell === '_') {
+      // empty cell (Hold & Win)
+    } else if (cell.startsWith('M:')) multiplierOrb(c, Number(cell.slice(2)));
+    else if (cell.startsWith('C:') || cell === 'C') {
+      const v = cell.slice(2);
+      if (v === 'mini') coinFace(c, 0x2e7d32, 0x9cf59f, 0x1b8a3a, 'MINI');
+      else if (v === 'minor') coinFace(c, 0x1565c0, 0x9fd8ff, 0x1d5fc4, 'MINOR');
+      else if (v === 'major') coinFace(c, 0xad1457, 0xff9fc6, 0xc2185b, 'MAJOR');
+      else coinFace(c, 0xb07a00, 0xfff0a0, 0xe5a800);
+    } else if (cell.startsWith('K:') || cell === 'K') coinFace(c, 0x0b5fa8, 0x8fe3ff, 0x1677d6);
+    else if (cell === 'W') wild(c);
     else {
       const g = new Graphics();
       if (LOWS[cell]) LOWS[cell]!(g);
@@ -193,11 +241,16 @@ export class SymbolArt {
 
 const COLORS: Record<string, number> = {
   L1: 0xb366ff, L2: 0x33d17a, L3: 0x42a5f5, L4: 0xff9800, L5: 0xff4f9a,
-  H1: 0xffc107, H2: 0xff5c8a, H3: 0xffe066, H4: 0x64b5f6, S: 0xffb300,
+  H1: 0xffc107, H2: 0xff5c8a, H3: 0xffe066, H4: 0x64b5f6, S: 0xffb300, W: 0x4cc9ff,
 };
 
 /** Signature colour per symbol (bursts, outlines, glows). Games override via config. */
 export function symbolColor(cell: string): number {
   if (cell.startsWith('M:')) return 0xff80ff;
+  if (cell.startsWith('K:')) return 0x4cc9ff;
+  if (cell === 'C:mini') return 0x5be37a;
+  if (cell === 'C:minor') return 0x5fb8ff;
+  if (cell === 'C:major') return 0xff5c9a;
+  if (cell.startsWith('C:')) return 0xffc23d;
   return COLORS[cell] ?? 0xfff1a8;
 }

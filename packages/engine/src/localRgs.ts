@@ -20,10 +20,17 @@ export interface DemoMode {
 
 /** Player-facing game facts, generated from the maths build (paytable, rules). */
 export interface GameInfo {
+  mechanic?: 'scatterPaysTumble' | 'waysHoldWin';
   symbols: { id: string; role: string; pays?: Record<string, number> }[];
-  minCount: number;
-  scatter: { symbolId: string; triggerCount: number; awardSpins: number; retriggerCount: number; retriggerSpins: number; pays: Record<string, number> };
-  multipliers: { min: number; max: number };
+  /** scatter-pays games */
+  minCount?: number;
+  scatter?: { symbolId: string; triggerCount: number; awardSpins: number; retriggerCount: number; retriggerSpins: number; pays: Record<string, number> };
+  multipliers?: { min: number; max: number };
+  /** ways + Hold & Win games */
+  wild?: { symbolId: string; expand: boolean };
+  coin?: { symbolId: string; values: string[] };
+  holdWin?: { triggerCount: number; respins: number; buyStartCoins: number };
+  jackpots?: { mini: number; minor: number; major: number; grand: number };
   maxWin: number;
   rtp: { base: number; bonusBuy?: number };
   volatility: string;
@@ -32,7 +39,7 @@ export interface GameInfo {
 }
 
 export interface DemoData {
-  game: { id: string; name: string; cols: number; rows: number; maxWin: number; bonusBuyCost?: number };
+  game: { id: string; name: string; mechanic?: string; cols: number; rows: number; maxWin: number; bonusBuyCost?: number };
   info?: GameInfo;
   note: string;
   modes: { base: DemoMode; bonusBuy?: DemoMode };
@@ -133,7 +140,7 @@ export class LocalRgs {
         force === 'best'
           ? [...books].sort((a, b) => b.payout - a.payout).slice(0, 3)
           : books.filter((b) =>
-              force === 'freeSpins' ? b.tags.includes('freeSpins') : force === 'bigWin' ? b.payout >= 15 * table.mode.cost : b.payout > 0,
+              force === 'freeSpins' ? b.tags.includes('freeSpins') || b.tags.includes('holdWin') : force === 'bigWin' ? b.payout >= 15 * table.mode.cost : b.payout > 0,
             );
       book = pool[Math.floor(Math.random() * pool.length)] ?? books[0]!;
     }

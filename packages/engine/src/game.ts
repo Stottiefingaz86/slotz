@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { Application, Container, FillGradient, Graphics, Sprite, Text } from 'pixi.js';
-import { Board } from './board.js';
+import { Board, SymbolView } from './board.js';
 import { EventBus, type GameEvents } from './bus.js';
 import { Camera } from './camera.js';
 import { Fx, FxTextures } from './fx.js';
@@ -18,6 +18,14 @@ export type LayoutMode = 'portrait' | 'landscape';
  * whenever the screen is wider than it is tall (desktop, phone on its side).
  * `safe` is the design-space area kept clear for the GUI shell's bars.
  */
+/** Short money label for coins: 2.5 → "2.50", 1234 → "1.2K". */
+export function compactMoney(x: number) {
+  if (x >= 1e6) return `${+(x / 1e6).toFixed(x >= 1e7 ? 0 : 1)}M`;
+  if (x >= 1e4) return `${+(x / 1e3).toFixed(x >= 1e5 ? 0 : 1)}K`;
+  if (x >= 1000) return x.toLocaleString('en', { maximumFractionDigits: 0 });
+  return x.toLocaleString('en', { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 });
+}
+
 export const LAYOUTS = {
   /** contentTop/Bottom: the vertical band holding logo, win counter and board */
   portrait: { w: 1080, h: 1920, contentTop: 190, contentBottom: 1340 },
@@ -31,7 +39,11 @@ export interface GameOptions {
   currency?: string;
   betLevels?: number[];
   startBalance?: number;
+  /** scene colours: base and feature background gradients (top, bottom), ambient particle tints */
+  palette?: { bg: [number, number]; bgFeature: [number, number]; ambient: [number, number]; title?: number };
 }
+
+const DEFAULT_PALETTE = { bg: [0x2a0b5c, 0x07021a], bgFeature: [0x6b0f3a, 0x12021a], ambient: [0x9f7bff, 0xff7ab8] } as const;
 
 export class Game {
   readonly bus = new EventBus<GameEvents>();
@@ -106,7 +118,7 @@ export class Game {
     const ambient = new Particles(ticker);
     this.app.stage.addChild(this.bg, this.bgFs, ambient, this.root);
     setInterval(() => {
-      if (!this.reducedMotion) ambient.drift(this.app.screen.width, this.app.screen.height, assets.glow(), this.bgFs.alpha > 0.5 ? 0xff7ab8 : 0x9f7bff);
+      if (!this.reducedMotion) ambient.drift(this.app.screen.width, this.app.screen.height, assets.glow(), this.bgFs.alpha > 0.5 ? (this.opts.palette ?? DEFAULT_PALETTE).ambient[1] : (this.opts.palette ?? DEFAULT_PALETTE).ambient[0]);
     }, 220);
 
     const camera = new Camera(ticker, LAYOUTS.portrait.w, LAYOUTS.portrait.h);
@@ -114,10 +126,15 @@ export class Game {
     const world = camera.content;
 
     const boardFx = new Fx(ticker, fxTex);
-    const board = new Board(ticker, assets, boardFx, this.data.game.cols, this.data.game.rows, 172);
+    const ways = this.data.info?.mechanic === 'waysHoldWin';
+    const cell = this.data.game.cols <= 5 ? 200 : 172;
+    const board = new Board(ticker, assets, boardFx, this.data.game.cols, this.data.game.rows, cell);
+    SymbolView.fmt = (x) => compactMoney(x * this.bet);
+    const paying = this.data.info?.symbols.filter((s) => s.role === 'low' || s.role === 'high').map((s) => s.id);
+    if (paying?.length) board.streamIds = paying;
     world.addChild(board);
 
-    const title = new Text({ text: this.opts.title, style: style(76, 0xffd36e, 0x2a0a00, { letterSpacing: 2 }) });
+    const title = new Text({ text: this.opts.title, style: style(76, this.opts.palette?.title ?? 0xffd36e, 0x2a0a00, { letterSpacing: 2 }) });
     title.anchor.set(0.5);
     gsap.to(title.scale, { x: 1.03, y: 1.03, duration: 1.6, yoyo: true, repeat: -1, ease: 'sine.inOut' });
     world.addChild(title);
@@ -169,11 +186,13 @@ export class Game {
       bus: this.bus,
       speed: () => this.speed,
       fmt: this.fmtX,
-      scatterId: info?.scatter.symbolId ?? 'S',
-      triggerCount: info?.scatter.triggerCount ?? 4,
-      retriggerCount: info?.scatter.retriggerCount ?? 3,
+      isTrigger: ways ? (c) => c.startsWith('C:') : (c) => c === (info?.scatter?.symbolId ?? 'S'),
+      linkTriggers: !ways,
+      triggerCount: ways ? info?.holdWin?.triggerCount ?? 6 : info?.scatter?.triggerCount ?? 4,
+      retriggerCount: info?.scatter?.retriggerCount ?? 3,
+      jackpot: (n) => (info?.jackpots as Record<string, number> | undefined)?.[n] ?? 0,
       setMode: (m) => gsap.to(this.bgFs, { alpha: m === 'freeSpins' ? 1 : 0, duration: 0.8 }),
-      setSpinsLeft: (n) => counter.setSpins(n),
+      setSpinsLeft: (n, caption) => counter.setSpins(n, caption),
       winTag,
       boardFocus: () => ({ x: board.x + (board.pixelWidth * board.scale.x) / 2, y: board.y + (board.pixelHeight * board.scale.y) / 2 }),
     });
@@ -192,8 +211,9 @@ export class Game {
     const sh = this.app.screen.height;
     const grad = (a: number, b: number) =>
       new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: a }, { offset: 1, color: b }], textureSpace: 'local' });
-    this.bg.clear().rect(0, 0, sw, sh).fill(grad(0x2a0b5c, 0x07021a));
-    this.bgFs.clear().rect(0, 0, sw, sh).fill(grad(0x6b0f3a, 0x12021a));
+    const pal = this.opts.palette ?? DEFAULT_PALETTE;
+    this.bg.clear().rect(0, 0, sw, sh).fill(grad(pal.bg[0], pal.bg[1]));
+    this.bgFs.clear().rect(0, 0, sw, sh).fill(grad(pal.bgFeature[0], pal.bgFeature[1]));
 
     const mode: LayoutMode = sw / sh > 1.1 ? 'landscape' : 'portrait';
     const L = LAYOUTS[mode];
@@ -209,6 +229,7 @@ export class Game {
         board.position.set((L.w - board.pixelWidth) / 2, 460);
         title.position.set(L.w / 2, 250);
         title.style.fontSize = 76;
+        if (title.width / title.scale.x > L.w - 120) title.style.fontSize = Math.floor(76 * ((L.w - 120) / (title.width / title.scale.x)));
         counter.position.set(L.w / 2, 368);
         counter.configure('row', 560);
       } else {
@@ -219,6 +240,8 @@ export class Game {
         const side = (L.w - board.pixelWidth * sc) / 2;
         title.position.set(side / 2, 520);
         title.style.fontSize = 64;
+        // long names shrink to fit the side column
+        if (title.width / title.scale.x > side - 60) title.style.fontSize = Math.floor(64 * ((side - 60) / (title.width / title.scale.x)));
         counter.position.set(L.w - side / 2, 520);
         counter.configure('stack', Math.min(420, side - 48));
       }

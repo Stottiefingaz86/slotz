@@ -75,22 +75,38 @@ const bonusBuy = spec.bonusBuyCost
     )
   : undefined;
 
-const mults = Object.keys(spec.multipliers.values).map(Number);
-const info = {
+const common = {
+  mechanic: spec.mechanic,
   symbols: spec.symbols.map((s) => ({ id: s.id, role: s.role, pays: s.pays })),
-  minCount: spec.minCount,
-  scatter: spec.scatter,
-  multipliers: { min: Math.min(...mults), max: Math.max(...mults) },
   maxWin: spec.maxWin,
   rtp: { base: targets.base.rtp, ...(spec.bonusBuyCost ? { bonusBuy: targets.bonusBuy.rtp } : {}) },
   volatility: baseStats!.volatilityLabel,
   hitRate: baseStats!.hitRate,
-  featureOdds: Math.round(baseStats!.featureOdds['freeSpins'] ?? 0),
 };
+const info =
+  spec.mechanic === 'scatterPaysTumble'
+    ? (() => {
+        const mults = Object.keys(spec.multipliers.values).map(Number);
+        return {
+          ...common,
+          minCount: spec.minCount,
+          scatter: spec.scatter,
+          multipliers: { min: Math.min(...mults), max: Math.max(...mults) },
+          featureOdds: Math.round(baseStats!.featureOdds['freeSpins'] ?? 0),
+        };
+      })()
+    : {
+        ...common,
+        wild: spec.wild,
+        coin: { symbolId: spec.coin.symbolId, values: Object.keys(spec.coin.values) },
+        holdWin: { triggerCount: spec.holdWin.triggerCount, respins: spec.holdWin.respins, buyStartCoins: spec.holdWin.buyStartCoins },
+        jackpots: spec.jackpots,
+        featureOdds: Math.round(baseStats!.featureOdds['holdWin'] ?? 0),
+      };
 
 const data = {
   info,
-  game: { id: spec.id, name: spec.name, cols: spec.grid.cols, rows: spec.grid.rows, maxWin: spec.maxWin, bonusBuyCost: spec.bonusBuyCost },
+  game: { id: spec.id, name: spec.name, mechanic: spec.mechanic, cols: spec.grid.cols, rows: spec.grid.rows, maxWin: spec.maxWin, bonusBuyCost: spec.bonusBuyCost },
   note: 'Preview pack: a stratified sample of the full books, re-weighted to the exact target RTP.',
   modes: { base, ...(bonusBuy ? { bonusBuy } : {}) },
 };

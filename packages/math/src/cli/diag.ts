@@ -15,13 +15,16 @@ const { spec } = (await import(pathToFileURL(join(gameDir, 'spec.ts')).href)) as
 const cost = mode === 'bonusBuy' ? spec.bonusBuyCost ?? 100 : 1;
 const sim = simulate(spec, mode, count, 777);
 const s = computeStats(sim.lookup, { cost, maxWin: spec.maxWin });
-const fsRows = sim.lookup.filter((r) => r.tags.includes('freeSpins'));
+const feature = spec.mechanic === 'waysHoldWin' ? 'holdWin' : 'freeSpins';
+const fsRows = sim.lookup.filter((r) => r.tags.includes(feature));
 const fsAvg = fsRows.reduce((a, r) => a + r.payout, 0) / Math.max(1, fsRows.length);
 const fsRtp = fsRows.reduce((a, r) => a + r.payout, 0) / sim.lookup.length / cost;
 console.log(
   JSON.stringify(
     {
       mode,
+      feature,
+      grandOdds: Math.round(count / Math.max(1, sim.lookup.filter((r) => r.tags.includes('grand')).length)),
       naturalRtp: +(s.rtp * 100).toFixed(2),
       baseOnlyRtp: +((s.rtp - fsRtp) * 100).toFixed(2),
       featureRtp: +(fsRtp * 100).toFixed(2),

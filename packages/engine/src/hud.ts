@@ -68,9 +68,10 @@ export class WinCounter extends Container {
     this.render();
   }
 
-  setSpins(n: number | null) {
+  setSpins(n: number | null, caption = 'FREE SPINS') {
     const changed = (n === null) !== (this.spins === null);
     this.spins = n;
+    this.spinsCaption.text = caption;
     this.render();
     if (n !== null && !changed) gsap.fromTo(this.spinsValue.scale, { x: 1.35, y: 1.35 }, { x: 1, y: 1, duration: 0.45, ease: 'back.out(3)' });
   }
@@ -107,7 +108,7 @@ export class WinCounter extends Container {
 
   private render() {
     const fs = this.spins !== null;
-    const idle = this.shown <= 0 && !fs && !!this.idle;
+    const idle = this.shown <= 0 && !fs && !!this.idle && this.heading === 'WIN';
     this.caption.text = idle ? '' : this.heading;
     this.value.text = idle ? this.idle : this.fmt(Math.max(0, this.shown));
     this.value.style.fontSize = idle ? 34 : 58;

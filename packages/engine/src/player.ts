@@ -15,11 +15,16 @@ export interface PlayerContext {
   bus: EventBus<GameEvents>;
   speed: () => SpeedPreset;
   fmt: MoneyFormat;
-  scatterId: string;
+  /** symbol that counts toward the feature trigger (scatter, coin…) */
+  isTrigger: (cell: string) => boolean;
+  /** draw energy beams between trigger symbols as they land */
+  linkTriggers: boolean;
   triggerCount: number;
   retriggerCount: number;
   setMode: (mode: 'base' | 'freeSpins') => void;
-  setSpinsLeft: (n: number | null) => void;
+  setSpinsLeft: (n: number | null, caption?: string) => void;
+  /** x-bet value of a jackpot name (mini, minor, major) */
+  jackpot: (name: string) => number;
   /** pin an amount tag to a board-local point; returns a dismiss function */
   winTag: (from: { x: number; y: number }, amountX: number, color: number) => () => void;
   /** board centre in camera space (for anticipation pushes) */
@@ -41,8 +46,10 @@ export class BookPlayer {
     let inFS = false;
     counter.set(0);
 
-    for (const raw of book.events) {
-      const e = raw as BookEvent;
+    const events = book.events as BookEvent[];
+    let hwTotal = 0;
+    for (let ei = 0; ei < events.length; ei++) {
+      const e = events[ei]!;
       const speed = this.ctx.speed();
       switch (e.type) {
         case 'reveal': {
@@ -62,13 +69,13 @@ export class BookPlayer {
             {
               onLand: (col, row, cell, impact) => {
                 bus.emit('symbolLanded', { col, row, symbol: cell });
-                if (cell === this.ctx.scatterId) {
+                if (this.ctx.isTrigger(cell)) {
                   landedScatters.push({ col, row });
                   board.pulse([{ col, row }]);
                   board.fx.bloom(board.cellX(col), board.cellY(row), 0xffb300, 0.7 + landedScatters.length * 0.12, 0.9);
                   board.fx.sparkle(board.cellX(col), board.cellY(row), 0xffd36e, 3 + landedScatters.length, board.cellSize * 0.5);
                   camera.shake(0.12 + landedScatters.length * 0.06);
-                  if (landedScatters.length >= 2) board.linkScatters(landedScatters);
+                  if (this.ctx.linkTriggers && landedScatters.length >= 2) board.linkScatters(landedScatters);
                 } else if (impact > 7000 && row === board.rows - 1) camera.shake(0.04);
               },
               onAnticipate: () => {
@@ -99,6 +106,98 @@ export class BookPlayer {
           await show;
           this.pending = { value: total + spinWin, label: inFS ? 'TOTAL WIN' : 'WIN' };
           this.lastStep = step;
+          if (events[ei + 1]?.type !== 'tumble') {
+            // ways games: wins stay on the reels and their energy flies to the plate
+            const pend = this.pending;
+            this.pending = null;
+            let counted = false;
+            const count = () => {
+              if (counted || !pend) return;
+              counted = true;
+              counter.countTo(pend.value, 0.4 * Math.max(0.5, speed.celebrationScale), pend.label);
+              counter.pulse(Math.min(1.4, 0.6 + Math.log10(1 + step) * 0.5));
+            };
+            board.onEnergyArrive = count;
+            board.sendEnergy(positions);
+            for (const d of this.tags) d();
+            this.tags = [];
+            await wait(0.55 * Math.max(0.6, speed.celebrationScale));
+            count();
+            board.clearHighlight();
+            board.undim();
+          }
+          break;
+        }
+        case 'wildExpand':
+          camera.shake(0.15);
+          await board.expandWilds(e.cols, e.grid, speed);
+          break;
+        case 'holdWinTrigger': {
+          const pos = e.coins.map((c) => c.pos);
+          board.pulse(pos);
+          for (const p of pos) board.fx.burst(board.cellX(p.col), board.cellY(p.row), 0xffc23d, 0.9);
+          camera.shake(0.4);
+          camera.punch(0.06);
+          await wait(0.9);
+          bus.emit('featureTrigger', { spins: e.respins });
+          this.ctx.setMode('freeSpins');
+          await banner.show('HOLD & WIN', `${e.respins} RESPINS`, 1.0);
+          await board.enterHold(pos);
+          hwTotal = e.coins.reduce((a, c) => a + c.value, 0);
+          this.ctx.setSpinsLeft(e.respins, 'RESPINS');
+          counter.set(total, 'TOTAL WIN');
+          break;
+        }
+        case 'holdWinRespin': {
+          if (!e.landed.length) this.ctx.setSpinsLeft(e.respinsLeft, 'RESPINS');
+          await board.respin(e.landed, speed, (cell) => {
+            camera.shake(0.08);
+            const jp = cell.slice(2);
+            if (jp === 'minor' || jp === 'major') void banner.show(jp.toUpperCase(), '', 0.35, false);
+          });
+          hwTotal += e.landed.reduce((a, l) => a + l.value, 0);
+          if (e.landed.length) {
+            this.ctx.setSpinsLeft(e.respinsLeft, 'RESPINS');
+            counter.pulse(0.5);
+          }
+          break;
+        }
+        case 'holdWinCollect':
+          camera.shake(0.25);
+          await board.collect(e.pos, e.value, speed);
+          hwTotal += e.value;
+          break;
+        case 'holdWinGrand':
+          camera.shake(0.8);
+          camera.punch(0.08);
+          await banner.show('GRAND', this.ctx.fmt(e.amount), 1.4);
+          break;
+        case 'holdWinEnd': {
+          // count every coin into the plate, top-left first
+          this.ctx.setSpinsLeft(null);
+          const coins = board.heldCoins();
+          const per = Math.min(0.16, 2.4 / Math.max(1, coins.length)) * Math.max(0.5, speed.celebrationScale);
+          let run = total;
+          for (const { pos, view } of coins) {
+            const cell = view.cell;
+            const v = cell.startsWith('K:') ? Number(cell.slice(2)) : cell === 'C:mini' || cell === 'C:minor' || cell === 'C:major' ? this.ctx.jackpot(cell.slice(2)) : Number(cell.slice(2));
+            run += v;
+            const target = run;
+            board.pulse([pos]);
+            board.fx.energy(board.cellX(pos.col), board.cellY(pos.row), symbolColor(cell), 2, board.energyTarget!, () => {
+              counter.countTo(target, 0.2, 'TOTAL WIN');
+              counter.pulse(0.6);
+            }, 0.45);
+            await wait(per);
+          }
+          await wait(0.6);
+          total += e.total;
+          counter.set(total, 'TOTAL WIN');
+          board.exitHold();
+          bus.emit('featureEnd', { totalX: e.total });
+          await banner.show('HOLD & WIN', this.ctx.fmt(e.total), 1.0);
+          this.ctx.setMode('base');
+          void hwTotal;
           break;
         }
         case 'tumble': {
@@ -215,7 +314,7 @@ export class BookPlayer {
   private anticipationColumn(grid: string[][], need: number): number {
     let seen = 0;
     for (let c = 0; c < grid.length - 1; c++) {
-      seen += grid[c]!.filter((x) => x === this.ctx.scatterId).length;
+      seen += grid[c]!.filter((x) => this.ctx.isTrigger(x)).length;
       if (seen >= need - 1) return c + 1;
     }
     return -1;
