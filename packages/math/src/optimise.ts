@@ -8,6 +8,8 @@ export interface OptimiseOptions {
   /** max total integer weight; must stay <= 2^48 for provably fair picks */
   maxTotalWeight?: number;
   tolerance?: number;
+  /** start from each row's existing weight instead of uniform (e.g. importance-sampled subsets) */
+  fromWeights?: boolean;
 }
 
 export interface OptimiseResult {
@@ -29,15 +31,16 @@ export function optimise(rows: LookupRow[], opts: OptimiseOptions): OptimiseResu
   const tol = opts.tolerance ?? 1e-5;
   const maxTotal = opts.maxTotalWeight ?? 2 ** 46;
   const logs = rows.map((r) => Math.log1p(r.payout));
+  const baseLog = rows.map((r) => (opts.fromWeights ? Math.log(r.weight) : 0));
 
   const rtpAt = (lambda: number) => {
     // use log-sum-exp style scaling for stability
     let maxE = -Infinity;
-    for (const l of logs) maxE = Math.max(maxE, lambda * l);
+    for (let i = 0; i < logs.length; i++) maxE = Math.max(maxE, lambda * logs[i]! + baseLog[i]!);
     let sw = 0;
     let swp = 0;
     for (let i = 0; i < rows.length; i++) {
-      const w = Math.exp(lambda * logs[i]! - maxE);
+      const w = Math.exp(lambda * logs[i]! + baseLog[i]! - maxE);
       sw += w;
       swp += w * rows[i]!.payout;
     }
@@ -62,7 +65,8 @@ export function optimise(rows: LookupRow[], opts: OptimiseOptions): OptimiseResu
   const lambda = (lo + hi) / 2;
 
   // integer weights: scale so the total sits just under maxTotal
-  const raw = logs.map((l) => Math.exp(lambda * l));
+  const rawMax = logs.reduce((m, l, i) => Math.max(m, lambda * l + baseLog[i]!), -Infinity);
+  const raw = logs.map((l, i) => Math.exp(lambda * l + baseLog[i]! - rawMax));
   const rawSum = raw.reduce((a, b) => a + b, 0);
   const scale = maxTotal / rawSum;
   const lookup = rows.map((r, i) => ({ ...r, weight: Math.max(1, Math.floor(raw[i]! * scale)) }));

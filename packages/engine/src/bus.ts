@@ -1,0 +1,33 @@
+/** Typed event bus: the only channel between game logic, views, audio and UI. */
+type Handler<T> = (payload: T) => void;
+
+export class EventBus<Events extends Record<string, unknown>> {
+  private handlers = new Map<keyof Events, Set<Handler<never>>>();
+
+  on<K extends keyof Events>(type: K, fn: Handler<Events[K]>): () => void {
+    let set = this.handlers.get(type);
+    if (!set) this.handlers.set(type, (set = new Set()));
+    set.add(fn as Handler<never>);
+    return () => set!.delete(fn as Handler<never>);
+  }
+
+  emit<K extends keyof Events>(type: K, payload: Events[K]): void {
+    this.handlers.get(type)?.forEach((fn) => (fn as Handler<Events[K]>)(payload));
+  }
+}
+
+/** Events every game emits. Audio, analytics and UI subscribe to these. */
+export interface GameEvents extends Record<string, unknown> {
+  roundStart: { bet: number; mode: 'base' | 'bonusBuy' };
+  reveal: { mode: 'base' | 'freeSpins'; spin: number };
+  symbolLanded: { col: number; row: number; symbol: string };
+  winShow: { amountX: number; tumble: number };
+  tumble: { removed: number };
+  multiplierApply: { multiplier: number; totalX: number };
+  featureTrigger: { spins: number };
+  featureRetrigger: { added: number };
+  featureEnd: { totalX: number };
+  winTier: { tier: string; amountX: number };
+  roundEnd: { payoutX: number; bookId: number };
+  balance: { balance: number };
+}

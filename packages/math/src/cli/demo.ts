@@ -1,0 +1,81 @@
+/**
+ * Build a compact, RTP-exact demo pack for preview links.
+ * Stratified sample of books (every big win kept, small wins sampled), with
+ * importance weights so the distribution shape survives, then re-optimised
+ * to the exact target RTP.
+ *   tsx packages/math/src/cli/demo.ts games/proto out.json
+ */
+import { writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { computeStats, optimise, readBooks, readLookup } from '../index.js';
+import type { Book, GameMode, GameSpec, LookupRow } from '../types.js';
+
+const gameDir = resolve(process.argv[2] ?? 'games/proto');
+const outPath = resolve(process.argv[3] ?? join(gameDir, 'build/demo.json'));
+const { spec, targets } = (await import(pathToFileURL(join(gameDir, 'spec.ts')).href)) as {
+  spec: GameSpec;
+  targets: Record<GameMode, { rtp: number }>;
+};
+
+// deterministic sampler
+let seed = 12345;
+const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+
+function pack(mode: GameMode, strata: { min: number; max: number; keep: number }[], cost: number) {
+  const books = readBooks(join(gameDir, `build/books_${mode}.jsonl.gz`));
+  const lookup = new Map(readLookup(join(gameDir, `build/lookup_${mode}.csv`)).map((r) => [r.id, r]));
+  const chosen: { book: Book; row: LookupRow }[] = [];
+  for (const s of strata) {
+    const pool = books.filter((b) => b.payout >= s.min && b.payout < s.max);
+    if (!pool.length) continue;
+    const rate = Math.min(1, s.keep / pool.length);
+    for (const b of pool) {
+      if (rate < 1 && rand() >= rate) continue;
+      const row = lookup.get(b.id)!;
+      chosen.push({ book: b, row: { ...row, weight: row.weight / rate } });
+    }
+  }
+  const rows = chosen.map((c, i) => ({ ...c.row, id: i + 1 }));
+  const opt = optimise(rows, { targetRtp: targets[mode].rtp, cost, fromWeights: true, maxTotalWeight: 2 ** 40 });
+  const stats = computeStats(opt.lookup, { cost, maxWin: spec.maxWin });
+  console.log(`${mode}: ${rows.length} books, RTP ${(stats.rtp * 100).toFixed(3)}%, hit ${(stats.hitRate * 100).toFixed(1)}%`);
+  return {
+    cost,
+    rtp: opt.rtp,
+    books: chosen.map((c, i) => ({ id: i + 1, payout: c.book.payout, tags: c.book.tags, events: c.book.events })),
+    weights: opt.lookup.map((r) => r.weight),
+  };
+}
+
+const base = pack(
+  'base',
+  [
+    { min: 0, max: 1e-9, keep: 700 },
+    { min: 1e-9, max: 2, keep: 700 },
+    { min: 2, max: 10, keep: 500 },
+    { min: 10, max: 50, keep: 250 },
+    { min: 50, max: Infinity, keep: 160 },
+  ],
+  1,
+);
+const bonusBuy = spec.bonusBuyCost
+  ? pack(
+      'bonusBuy',
+      [
+        { min: 0, max: 50, keep: 60 },
+        { min: 50, max: 150, keep: 50 },
+        { min: 150, max: 500, keep: 40 },
+        { min: 500, max: Infinity, keep: 30 },
+      ],
+      spec.bonusBuyCost,
+    )
+  : undefined;
+
+const data = {
+  game: { id: spec.id, name: spec.name, cols: spec.grid.cols, rows: spec.grid.rows, maxWin: spec.maxWin, bonusBuyCost: spec.bonusBuyCost },
+  note: 'Preview pack: a stratified sample of the full books, re-weighted to the exact target RTP.',
+  modes: { base, ...(bonusBuy ? { bonusBuy } : {}) },
+};
+writeFileSync(outPath, JSON.stringify(data));
+console.log(`wrote ${outPath} (${(JSON.stringify(data).length / 1e6).toFixed(2)} MB)`);
