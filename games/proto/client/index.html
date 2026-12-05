@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#07021a" />
-    <title>Slot maker — engine prototype</title>
+    <title>Slot maker prototype</title>
     <style>
       :root { --gold: #ffd54f; --glass: rgba(18, 6, 44, .72); --line: rgba(255, 213, 79, .22); }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       html, body { margin: 0; height: 100%; background: #07021a; color: #fff; font-family: Inter, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; overflow: hidden; touch-action: manipulation; user-select: none; }
-      #stage { position: fixed; inset: 0; }
+      #stage { position: fixed; inset: env(safe-area-inset-top) 0 0 0; }
       #hud { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: min(560px, 100vw);
         padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 10px;
         background: linear-gradient(180deg, transparent, rgba(7,2,26,.7) 28%, rgba(7,2,26,.94)); }
@@ -48,6 +48,13 @@
       #fairPanel button { padding: 10px 14px; }
       #fairResult { margin-top: 10px; font-weight: 700; }
       .ok { color: #69f0ae; } .bad { color: #ff5252; }
+      #modal { position: fixed; inset: 0; display: none; place-items: center; background: rgba(4,1,14,.72); backdrop-filter: blur(6px); z-index: 10; }
+      #modal.open { display: grid; }
+      #modal .card { width: min(360px, calc(100vw - 32px)); background: linear-gradient(180deg, #2a0b5c, #12052e); border: 1px solid var(--line); border-radius: 22px; padding: 22px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+      #modal h3 { margin: 0 0 6px; color: var(--gold); font-size: 22px; }
+      #modal p { margin: 0 0 18px; color: #d6ccff; }
+      #modal .row { display: flex; gap: 10px; } #modal .row button { flex: 1; height: 48px; }
+      #modal #ok { background: linear-gradient(180deg, #ff4f9a, #8e0038); border-color: #ff9ec7; }
     </style>
   </head>
   <body>
@@ -87,6 +94,10 @@
       <code id="rounds">0</code>
       <button id="reveal">Reveal seed &amp; verify my rounds</button>
       <div id="fairResult"></div>
+    </div>
+    <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <div class="card"><h3 id="mTitle">Buy free spins</h3><p id="mText"></p>
+        <div class="row"><button id="cancel">Cancel</button><button id="ok">Buy</button></div></div>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

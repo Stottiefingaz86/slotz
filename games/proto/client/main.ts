@@ -31,9 +31,13 @@ async function start() {
     refresh();
   };
   spinBtn.onclick = () => run('base');
+  const modal = $('modal');
   buyBtn.onclick = () => {
-    if (confirm(`Buy free spins for ${game.money((data.modes.bonusBuy?.cost ?? 100) * game.bet)}?`)) run('bonusBuy');
+    $('mText').textContent = `10 free spins with multipliers for ${game.money((data.modes.bonusBuy?.cost ?? 100) * game.bet)}`;
+    modal.classList.add('open');
   };
+  $('cancel').onclick = () => modal.classList.remove('open');
+  $('ok').onclick = () => { modal.classList.remove('open'); run('bonusBuy'); };
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && (e.target as HTMLElement).tagName !== 'INPUT') {
       e.preventDefault();
