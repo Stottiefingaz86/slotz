@@ -12,6 +12,14 @@ async function start() {
     title: 'THUNDER HERD',
     // storm-lit prairie at night; Hold & Win charges the sky electric
     palette: { bg: [0x14305e, 0x03060f], bgFeature: [0x0b4f8a, 0x020a1c], ambient: [0x4cc9ff, 0xffc23d], title: 0xffd166 },
+    backdrop: {
+      sky: [0x17407a, 0x050b1c],
+      skyFeature: [0x1d6bbd, 0x061229],
+      cloud: 0x030814,
+      hills: [0x0f2547, 0x0a1832, 0x050c1a],
+      bolt: 0x8fdcff,
+    },
+    coinValues: 'multiplier',
   });
   await game.init();
   document.getElementById('boot')?.remove();

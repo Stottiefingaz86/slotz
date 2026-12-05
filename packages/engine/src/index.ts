@@ -9,3 +9,5 @@ export * from './hud.js';
 export * from './localRgs.js';
 export * from './player.js';
 export * from './game.js';
+export * from './backdrop.js';
+export * from './jackpots.js';

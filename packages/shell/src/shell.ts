@@ -10,6 +10,8 @@ export interface ShellOptions {
   theme?: Record<string, string>;
   /** show the review-mode picker (design gates only, never for players) */
   review?: boolean;
+  /** feature intro screen before the first spin (default on) */
+  intro?: boolean;
 }
 
 type Round = { time: number; mode: 'base' | 'bonusBuy'; bet: number; cost: number; payoutX: number; win: number; nonce: number; forced: boolean };
@@ -78,6 +80,7 @@ export class Shell {
     new ResizeObserver(measure).observe(this.q('.sm-bar'));
     window.addEventListener('resize', measure);
     measure();
+    if (this.opts.intro !== false && !store.get(`introSkip.${this.game.data.game.id}`, false)) this.showIntro();
     // bake paytable images in the background so the menu opens instantly
     const info = this.game.data.info;
     if (info) {
@@ -154,6 +157,48 @@ export class Shell {
         <div class="sm-body"><div class="sm-buycard" data-v="buyText"></div><button class="sm-cta" data-a="buyConfirm">Buy bonus</button><button class="sm-ghost" data-a="close">Cancel</button></div>
       </section>
       <div class="sm-toast sm-glass" role="status" aria-live="polite"></div>`;
+  }
+
+  /** Splash that sells the features before the first spin; built from the game's maths info. */
+  private showIntro() {
+    const info = this.game.data.info;
+    if (!info) return;
+    // images fill in as they bake, so the splash appears instantly
+    const pics = (ids: string[]) => ids.map((id) => `<img data-cell="${esc(id)}" alt="">`).join('');
+    let cards: { art: string; title: string; text: string }[];
+    if (info.mechanic === 'waysHoldWin') {
+      const jp = info.jackpots!;
+      const hw = info.holdWin!;
+      cards = [
+        { art: pics(['C:5', 'C:5', 'C:5']), title: 'Hold &amp; Win', text: `${hw.triggerCount}+ coins lock in place for ${hw.respins} respins. Every new coin resets them.` },
+        { art: pics(['C:mini', 'C:minor', 'C:major']), title: `Grand ${jp.grand.toLocaleString('en')}×`, text: `Land Mini, Minor and Major coins. Fill all ${this.game.data.game.cols * this.game.data.game.rows} spots for the Grand.` },
+        { art: pics([info.wild!.symbolId, 'K:0']), title: 'Wilds &amp; Stampede', text: 'The wild charges its whole reel. The Stampede coin collects every coin on the board.' },
+      ];
+    } else {
+      cards = [
+        { art: pics(['H1', 'H2', 'H3']), title: 'Tumbles', text: `${info.minCount}+ matching symbols anywhere win, then fall away for new ones.` },
+        { art: pics([info.scatter!.symbolId]), title: 'Free spins', text: `${info.scatter!.triggerCount}+ scatters award ${info.scatter!.awardSpins} free spins.` },
+        { art: pics(['M:25']), title: `Up to ${info.multipliers!.max}×`, text: 'Multipliers in free spins add up and multiply the win.' },
+      ];
+    }
+    const el = document.createElement('div');
+    el.className = 'sm-intro';
+    el.innerHTML = `<div class="in">
+        <div class="brand">${esc(this.game.data.game.name)}</div>
+        <div class="tag">Win up to ${info.maxWin.toLocaleString('en')}× your bet</div>
+        <div class="cards">${cards.map((c) => `<div class="card"><div class="art">${c.art}</div><div><b>${c.title}</b><p>${c.text}</p></div></div>`).join('')}</div>
+        <button class="sm-cta play" data-a="introPlay">Play</button>
+        <label class="skip"><input type="checkbox" data-v="introSkip"> Don't show this again</label>
+      </div>`;
+    this.root.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    el.querySelectorAll<HTMLImageElement>('img[data-cell]').forEach((im) => void this.img(im.dataset.cell!).then((u) => (im.src = u)));
+    el.querySelector('[data-a=introPlay]')!.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if ((el.querySelector('[data-v=introSkip]') as HTMLInputElement).checked) store.set(`introSkip.${this.game.data.game.id}`, true);
+      el.classList.remove('show');
+      setTimeout(() => el.remove(), 400);
+    });
   }
 
   private subtitle() {

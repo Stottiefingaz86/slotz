@@ -158,11 +158,21 @@ export class SymbolArt {
   private cache = new Map<string, Texture>();
   constructor(private renderer: Renderer) {}
 
+  private overrides = new Map<string, Texture>();
+
+  /** Use painted art for a symbol id ("H1", "W", "C", "C:mini", "K"…); coin values stay live labels. */
+  override(id: string, tex: Texture) {
+    this.overrides.set(id, tex);
+    this.cache.delete(id);
+  }
+
   /** Texture for a cell id ("H1", "S", "M:25", …). */
   get(cell: string): Texture {
     // every cash coin / collector shares one face; the value is a live label
     if (/^C:\d/.test(cell)) cell = 'C';
     else if (cell.startsWith('K:')) cell = 'K';
+    const painted = this.overrides.get(cell);
+    if (painted) return painted;
     let tex = this.cache.get(cell);
     if (tex) return tex;
     const c = new Container();

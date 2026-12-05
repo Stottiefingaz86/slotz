@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { Container, Graphics, Sprite, Text, type Texture, type Ticker } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite, Text, type Texture, type Ticker } from 'pixi.js';
 import { FONT } from './hud.js';
 import type { Fx } from './fx.js';
 import type { SpeedPreset } from './presets.js';
@@ -184,6 +184,8 @@ export class Board extends Container {
   /** called when the first energy from a pop reaches the target */
   onEnergyArrive?: () => void;
   private colLights: Graphics[] = [];
+  /** reel frame colours: metal rim, back panel and reel wells (top, bottom) */
+  static frame = { rim: [0xffe9a8, 0x9a5e0c] as [number, number], panel: [0x101a33, 0x05080f] as [number, number], well: [0x1a2747, 0x0b1124] as [number, number] };
   timeScale = 1;
 
   constructor(
@@ -197,13 +199,28 @@ export class Board extends Container {
     super();
     const w = this.pixelWidth;
     const h = this.pixelHeight;
+    const fr = Board.frame;
+    const lg = (a: number, c: number) =>
+      new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: a }, { offset: 1, color: c }], textureSpace: 'local' });
     const frame = new Graphics()
-      .roundRect(-22, -22, w + 44, h + 44, 40)
-      .fill({ color: 0xffd36e, alpha: 0.9 })
+      // drop shadow
+      .roundRect(-30, -20, w + 60, h + 64, 46)
+      .fill({ color: 0x000000, alpha: 0.4 })
+      // metal rim with a bevel
+      .roundRect(-26, -26, w + 52, h + 52, 44)
+      .fill(lg(fr.rim[0], fr.rim[1]))
+      .roundRect(-20, -20, w + 40, h + 40, 38)
+      .fill(lg(fr.rim[1], fr.rim[0]))
       .roundRect(-16, -16, w + 32, h + 32, 34)
-      .fill({ color: 0x0b0620, alpha: 0.88 });
+      .fill({ color: 0x000000, alpha: 0.6 })
+      .roundRect(-14, -14, w + 28, h + 28, 32)
+      .fill(lg(fr.panel[0], fr.panel[1]));
     for (let c = 0; c < cols; c++) {
-      frame.roundRect(c * cellSize + 5, 5, cellSize - 10, h - 10, 22).fill({ color: 0xffffff, alpha: c % 2 ? 0.025 : 0.045 });
+      frame.roundRect(c * cellSize + 6, 6, cellSize - 12, h - 12, 24).fill(lg(fr.well[0], fr.well[1]));
+    }
+    // studs on the rim
+    for (const [sx, sy] of [[-23, -23], [w + 23, -23], [-23, h + 23], [w + 23, h + 23], [w / 2, -23], [w / 2, h + 23]] as [number, number][]) {
+      frame.circle(sx, sy, 7).fill(lg(0xffffff, fr.rim[1])).circle(sx, sy, 7).stroke({ color: 0x000000, width: 1.5, alpha: 0.4 });
     }
     this.addChild(frame);
     for (let c = 0; c < cols; c++) {

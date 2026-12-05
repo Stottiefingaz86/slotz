@@ -210,6 +210,41 @@ export const css = /* css */ `
 .sm input[type=text] { width: 100%; height: 46px; border-radius: 12px; border: 1px solid var(--sm-stroke); background: rgba(0,0,0,.32); color: #fff; padding: 0 12px; font: inherit; font-size: 16px; margin: 8px 0 14px; }
 .sm .ok { color: var(--sm-good); } .sm .bad { color: var(--sm-bad); }
 
+/* intro splash */
+.sm-intro { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: calc(20px + var(--sm-top)) 18px calc(20px + var(--sm-bottom));
+  background: radial-gradient(120% 80% at 50% 20%, rgba(10,20,45,.55), rgba(2,4,10,.92)); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  opacity: 0; transition: opacity .4s; overflow-y: auto; }
+.sm-intro.show { opacity: 1; }
+.sm-intro .in { width: min(980px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; transform: translateY(14px); transition: transform .5s cubic-bezier(.2,.9,.25,1); }
+.sm-intro.show .in { transform: none; }
+.sm-intro .brand { font-size: clamp(38px, 9vw, 76px); font-weight: 800; letter-spacing: .02em; line-height: 1; text-transform: uppercase;
+  background: linear-gradient(180deg, #fff6d0, var(--sm-accent-2) 45%, var(--sm-accent)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 4px 18px color-mix(in srgb, var(--sm-accent) 45%, transparent)); }
+.sm-intro .tag { margin-top: 12px; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--sm-muted); font-weight: 600; }
+.sm-intro .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 30px 0 26px; width: 100%; }
+.sm-intro .card { padding: 22px 18px 20px; border-radius: 24px; background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.02)); border: 1px solid var(--sm-stroke);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.sm-intro .card .art { display: flex; justify-content: center; height: 96px; align-items: center; }
+.sm-intro .card .art img:not([src]) { visibility: hidden; }
+.sm-intro .card .art img { width: 92px; height: 92px; margin: 0 -14px; filter: drop-shadow(0 8px 16px rgba(0,0,0,.45)); }
+.sm-intro .card .art img:nth-child(2) { transform: translateY(-8px) scale(1.08); z-index: 1; }
+.sm-intro .card b { display: block; font-size: 19px; font-weight: 700; }
+.sm-intro .card p { margin: 6px 0 0; font-size: 14px; color: rgba(255,255,255,.75); line-height: 1.45; }
+.sm-intro .play { width: min(320px, 100%); height: 60px; font-size: 18px; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+.sm-intro .skip { margin-top: 16px; font-size: 13px; color: var(--sm-muted); display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.sm-intro .skip input { accent-color: var(--sm-accent); width: 16px; height: 16px; }
+@media (max-width: 640px) {
+  .sm-intro .cards { grid-template-columns: 1fr; gap: 10px; margin: 22px 0 20px; }
+  .sm-intro .card { flex-direction: row; text-align: left; padding: 14px 16px; gap: 14px; }
+  .sm-intro .card .art { height: 64px; width: 104px; flex: none; }
+  .sm-intro .card .art img { width: 62px; height: 62px; margin: 0 -12px; }
+  .sm-intro .card b { font-size: 17px; } .sm-intro .card p { font-size: 13.5px; margin-top: 3px; }
+}
+@media (min-aspect-ratio: 11/10) and (max-height: 520px) {
+  .sm-intro .cards { margin: 16px 0 14px; } .sm-intro .card { padding: 12px; gap: 8px; } .sm-intro .card .art { height: 60px; } .sm-intro .card .art img { width: 58px; height: 58px; }
+  .sm-intro .card p { font-size: 12.5px; } .sm-intro .brand { font-size: 40px; } .sm-intro .play { height: 50px; }
+}
+
 /* toast + review pill */
 .sm-toast { position: fixed; left: 50%; top: calc(80px + var(--sm-top)); transform: translate(-50%, -16px); opacity: 0; z-index: 30; padding: 11px 18px; border-radius: 999px;
   font-weight: 600; font-size: 14px; transition: all .25s; pointer-events: none; white-space: nowrap; }

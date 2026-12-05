@@ -25,6 +25,10 @@ export interface PlayerContext {
   setSpinsLeft: (n: number | null, caption?: string) => void;
   /** x-bet value of a jackpot name (mini, minor, major) */
   jackpot: (name: string) => number;
+  /** light up a jackpot plaque */
+  onJackpot?: (tier: string) => void;
+  /** a lightning strike in the sky */
+  strike?: () => void;
   /** pin an amount tag to a board-local point; returns a dismiss function */
   winTag: (from: { x: number; y: number }, amountX: number, color: number) => () => void;
   /** board centre in camera space (for anticipation pushes) */
@@ -129,6 +133,7 @@ export class BookPlayer {
           break;
         }
         case 'wildExpand':
+          this.ctx.strike?.();
           camera.shake(0.15);
           await board.expandWilds(e.cols, e.grid, speed);
           break;
@@ -141,6 +146,7 @@ export class BookPlayer {
           await wait(0.9);
           bus.emit('featureTrigger', { spins: e.respins });
           this.ctx.setMode('freeSpins');
+          this.ctx.strike?.();
           await banner.show('HOLD & WIN', `${e.respins} RESPINS`, 1.0);
           await board.enterHold(pos);
           hwTotal = e.coins.reduce((a, c) => a + c.value, 0);
@@ -153,6 +159,7 @@ export class BookPlayer {
           await board.respin(e.landed, speed, (cell) => {
             camera.shake(0.08);
             const jp = cell.slice(2);
+            if (jp === 'mini' || jp === 'minor' || jp === 'major') this.ctx.onJackpot?.(jp);
             if (jp === 'minor' || jp === 'major') void banner.show(jp.toUpperCase(), '', 0.35, false);
           });
           hwTotal += e.landed.reduce((a, l) => a + l.value, 0);
@@ -168,6 +175,8 @@ export class BookPlayer {
           hwTotal += e.value;
           break;
         case 'holdWinGrand':
+          this.ctx.onJackpot?.('grand');
+          this.ctx.strike?.();
           camera.shake(0.8);
           camera.punch(0.08);
           await banner.show('GRAND', this.ctx.fmt(e.amount), 1.4);

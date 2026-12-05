@@ -1,6 +1,8 @@
 import { gsap } from 'gsap';
-import { Application, Container, FillGradient, Graphics, Sprite, Text } from 'pixi.js';
+import { Application, Assets, Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { StormBackdrop, type BackdropPalette } from './backdrop.js';
 import { Board, SymbolView } from './board.js';
+import { JackpotBar, type JackpotTier } from './jackpots.js';
 import { EventBus, type GameEvents } from './bus.js';
 import { Camera } from './camera.js';
 import { Fx, FxTextures } from './fx.js';
@@ -41,6 +43,12 @@ export interface GameOptions {
   startBalance?: number;
   /** scene colours: base and feature background gradients (top, bottom), ambient particle tints */
   palette?: { bg: [number, number]; bgFeature: [number, number]; ambient: [number, number]; title?: number };
+  /** animated storm scene instead of the flat gradient */
+  backdrop?: BackdropPalette;
+  /** painted art (URLs); anything missing falls back to the procedural placeholders */
+  art?: { symbols?: Record<string, string>; logo?: string; background?: string };
+  /** how coin and jackpot values read: multiples of the bet (Booming style) or money */
+  coinValues?: 'multiplier' | 'money';
 }
 
 const DEFAULT_PALETTE = { bg: [0x2a0b5c, 0x07021a], bgFeature: [0x6b0f3a, 0x12021a], ambient: [0x9f7bff, 0xff7ab8] } as const;
@@ -70,9 +78,11 @@ export class Game {
   set reducedMotion(v: boolean) {
     this._calm = v;
     if (this.scene) this.scene.camera.calm = v;
+    if (this.backdrop) this.backdrop.calm = v;
   }
 
   private bg = new Graphics();
+  private backdrop?: StormBackdrop;
   private bgFs = new Graphics();
   private root = new Container();
   private player!: BookPlayer;
@@ -82,6 +92,8 @@ export class Game {
     board: Board;
     title: Text;
     counter: WinCounter;
+    jackpots?: JackpotBar;
+    logo?: Sprite;
     banner: Banner;
     bigWin: BigWin;
   };
@@ -116,7 +128,19 @@ export class Game {
 
     this.bgFs.alpha = 0;
     const ambient = new Particles(ticker);
-    this.app.stage.addChild(this.bg, this.bgFs, ambient, this.root);
+    this.app.stage.addChild(this.bg, this.bgFs);
+    if (this.opts.backdrop) {
+      this.backdrop = new StormBackdrop(ticker, assets.glow(), this.opts.backdrop);
+      this.app.stage.addChild(this.backdrop);
+    }
+    this.app.stage.addChild(ambient, this.root);
+    // painted art overrides (AI art drops in here)
+    const art = this.opts.art;
+    const load = async (url?: string) => (url ? ((await Assets.load(url).catch(() => undefined)) as Texture | undefined) : undefined);
+    if (art?.symbols) for (const [id, url] of Object.entries(art.symbols)) { const t = await load(url); if (t) assets.override(id, t); }
+    const bgTex = await load(art?.background);
+    if (bgTex && this.backdrop) this.backdrop.setPainted(bgTex);
+    const logoTex = await load(art?.logo);
     setInterval(() => {
       if (!this.reducedMotion) ambient.drift(this.app.screen.width, this.app.screen.height, assets.glow(), this.bgFs.alpha > 0.5 ? (this.opts.palette ?? DEFAULT_PALETTE).ambient[1] : (this.opts.palette ?? DEFAULT_PALETTE).ambient[0]);
     }, 220);
@@ -129,16 +153,26 @@ export class Game {
     const ways = this.data.info?.mechanic === 'waysHoldWin';
     const cell = this.data.game.cols <= 5 ? 200 : 172;
     const board = new Board(ticker, assets, boardFx, this.data.game.cols, this.data.game.rows, cell);
-    SymbolView.fmt = (x) => compactMoney(x * this.bet);
+    SymbolView.fmt = this.opts.coinValues === 'money' ? (x) => compactMoney(x * this.bet) : (x) => `${compactMoney(x)}×`;
     const paying = this.data.info?.symbols.filter((s) => s.role === 'low' || s.role === 'high').map((s) => s.id);
     if (paying?.length) board.streamIds = paying;
     world.addChild(board);
 
     const title = new Text({ text: this.opts.title, style: style(76, this.opts.palette?.title ?? 0xffd36e, 0x2a0a00, { letterSpacing: 2 }) });
     title.anchor.set(0.5);
+    let logo: Sprite | undefined;
+    if (logoTex) {
+      logo = new Sprite(logoTex);
+      logo.anchor.set(0.5);
+      title.visible = false;
+      world.addChild(logo);
+    }
     gsap.to(title.scale, { x: 1.03, y: 1.03, duration: 1.6, yoyo: true, repeat: -1, ease: 'sine.inOut' });
     world.addChild(title);
 
+    const jp = this.data.info?.jackpots;
+    const jackpots = jp ? new JackpotBar(jp, fxTex.glow, (x) => `${x.toLocaleString('en')}×`) : undefined;
+    if (jackpots) world.addChild(jackpots);
     const maxWin = this.data.info?.maxWin;
     const counter = new WinCounter(this.fmtX, fxTex.glow, maxWin ? `WIN UP TO ${maxWin.toLocaleString('en')}×` : '');
     world.addChild(counter);
@@ -154,7 +188,7 @@ export class Game {
     const overlayFx = new Fx(ticker, fxTex);
     const bigWin = new BigWin(LAYOUTS.portrait.w, LAYOUTS.portrait.h, overlayFx, this.fmtX);
     this.root.addChild(banner, bigWin, overlayFx);
-    this.scene = { camera, board, title, counter, banner, bigWin };
+    this.scene = { camera, board, title, counter, banner, bigWin, jackpots, logo };
 
     this.rgs = new LocalRgs(this.data);
     await this.rgs.init();
@@ -191,7 +225,12 @@ export class Game {
       triggerCount: ways ? info?.holdWin?.triggerCount ?? 6 : info?.scatter?.triggerCount ?? 4,
       retriggerCount: info?.scatter?.retriggerCount ?? 3,
       jackpot: (n) => (info?.jackpots as Record<string, number> | undefined)?.[n] ?? 0,
-      setMode: (m) => gsap.to(this.bgFs, { alpha: m === 'freeSpins' ? 1 : 0, duration: 0.8 }),
+      setMode: (m) => {
+        gsap.to(this.bgFs, { alpha: m === 'freeSpins' ? 1 : 0, duration: 0.8 });
+        this.backdrop?.setFeature(m === 'freeSpins');
+      },
+      onJackpot: (t) => jackpots?.hit(t as JackpotTier),
+      strike: () => this.backdrop?.strike(),
       setSpinsLeft: (n, caption) => counter.setSpins(n, caption),
       winTag,
       boardFocus: () => ({ x: board.x + (board.pixelWidth * board.scale.x) / 2, y: board.y + (board.pixelHeight * board.scale.y) / 2 }),
@@ -217,14 +256,26 @@ export class Game {
 
     const mode: LayoutMode = sw / sh > 1.1 ? 'landscape' : 'portrait';
     const L = LAYOUTS[mode];
-    const { camera, board, title, counter, banner, bigWin } = this.scene;
+    const { camera, board, title, counter, banner, bigWin, jackpots, logo } = this.scene;
+    this.backdrop?.resize(sw, sh);
     if (mode !== this.laidOut) {
       this.laidOut = mode;
       this.mode = mode;
       camera.setSize(L.w, L.h);
       banner.resize(L.w, L.h);
       bigWin.resize(L.w, L.h);
-      if (mode === 'portrait') {
+      if (mode === 'portrait' && jackpots) {
+        // logo, jackpot plaques, reels, then the win plate under the reels
+        board.scale.set(1);
+        board.position.set((L.w - board.pixelWidth) / 2, 452);
+        title.position.set(L.w / 2, 222);
+        title.style.fontSize = 74;
+        if (title.width / title.scale.x > L.w - 120) title.style.fontSize = Math.floor(74 * ((L.w - 120) / (title.width / title.scale.x)));
+        jackpots.position.set(L.w / 2, 348);
+        jackpots.layout('row', board.pixelWidth + 20);
+        counter.position.set(L.w / 2, board.y + board.pixelHeight + 100);
+        counter.configure('row', 560);
+      } else if (mode === 'portrait') {
         board.scale.set(1);
         board.position.set((L.w - board.pixelWidth) / 2, 460);
         title.position.set(L.w / 2, 250);
@@ -238,8 +289,12 @@ export class Game {
         board.scale.set(sc);
         board.position.set((L.w - board.pixelWidth * sc) / 2, 140);
         const side = (L.w - board.pixelWidth * sc) / 2;
-        title.position.set(side / 2, 520);
+        title.position.set(side / 2, jackpots ? 250 : 520);
         title.style.fontSize = 64;
+        if (jackpots) {
+          jackpots.position.set(side / 2, 620);
+          jackpots.layout('stack', Math.min(400, side - 70));
+        }
         // long names shrink to fit the side column
         if (title.width / title.scale.x > side - 60) title.style.fontSize = Math.floor(64 * ((side - 60) / (title.width / title.scale.x)));
         counter.position.set(L.w - side / 2, 520);
@@ -247,12 +302,18 @@ export class Game {
       }
       this.bus.emit('layout', { mode });
     }
+    if (logo) {
+      logo.position.copyFrom(title.position);
+      const maxW = mode === 'portrait' ? 760 : (L.w - board.pixelWidth * board.scale.x) / 2 - 60;
+      logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? 200 : 260) / logo.texture.height));
+    }
     // fit the content band into the space between the shell's bars
+    const L2 = jackpots && mode === 'portrait' ? { ...L, contentTop: 160, contentBottom: board.y + board.pixelHeight + 172 } : L;
     const availH = Math.max(100, sh - this.insets.top - this.insets.bottom);
-    const contentH = L.contentBottom - L.contentTop;
+    const contentH = L2.contentBottom - L2.contentTop;
     const s = Math.min(sw / L.w, availH / contentH);
     this.root.scale.set(s);
-    this.root.position.set((sw - L.w * s) / 2, this.insets.top + (availH - contentH * s) / 2 - L.contentTop * s);
+    this.root.position.set((sw - L.w * s) / 2, this.insets.top + (availH - contentH * s) / 2 - L2.contentTop * s);
   }
 
   /** PNG data URL of a symbol (paytable, history). */
