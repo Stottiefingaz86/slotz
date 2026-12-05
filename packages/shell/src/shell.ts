@@ -1,6 +1,6 @@
 import type { Game } from '../../engine/src/game.js';
 import { SPEEDS } from '../../engine/src/presets.js';
-import { icons } from './icons.js';
+import { coin, icons } from './icons.js';
 import { css } from './styles.js';
 
 export interface ShellOptions {
@@ -103,7 +103,7 @@ export class Shell {
           <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button><span class="sep"></span>
           <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
         </div>
-        <div class="sm-balance sm-glass"><span class="sm-label">Balance</span><b class="sm-num" data-v="balance">—</b></div>
+        <div class="sm-balance sm-glass" role="status" aria-label="Balance"><span class="coin" title="${esc(this.game.currency)}">${coin(this.game.currency)}</span><b class="sm-num" data-v="balance">—</b></div>
       </div>
       ${this.opts.review ? `<select class="sm-review" data-a="review" aria-label="Review mode">
           <option value="none">Review: off (fair)</option><option value="win">Review: any win</option>
@@ -478,11 +478,39 @@ export class Shell {
     this.game.reducedMotion = this.settings.reducedMotion;
   }
 
+  private shownBalance: number | null = null;
+  private balanceAnim = 0;
+
+  /** Plain number next to the coin; wins count up with a green flash, stakes snap down. */
+  private showBalance(to: number) {
+    const el = this.q('[data-v=balance]');
+    const fmt = (x: number) => x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const from = this.shownBalance;
+    this.shownBalance = to;
+    cancelAnimationFrame(this.balanceAnim);
+    if (from === null || to <= from || this.settings.reducedMotion) {
+      el.textContent = fmt(to);
+      return;
+    }
+    const box = this.q('.sm-balance');
+    box.classList.remove('up');
+    void box.offsetWidth;
+    box.classList.add('up');
+    const t0 = performance.now();
+    const dur = 600;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur);
+      el.textContent = fmt(from + (to - from) * (1 - (1 - k) ** 3));
+      if (k < 1) this.balanceAnim = requestAnimationFrame(step);
+    };
+    this.balanceAnim = requestAnimationFrame(step);
+  }
+
   private refresh() {
     const g = this.game;
     const busy = g.busy;
     const amt = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>${esc(g.currency)}</small>`;
-    this.q('[data-v=balance]').innerHTML = amt(g.balance);
+    this.showBalance(g.balance);
     this.q('[data-v=bet]').innerHTML = amt(g.bet);
     const buy = this.root.querySelector('[data-v=buy]');
     if (buy) buy.innerHTML = amt((g.data.modes.bonusBuy?.cost ?? 100) * g.bet);

@@ -34,8 +34,14 @@ export const css = /* css */ `
 .sm-ib svg { width: 21px; height: 21px; }
 .sm-ib:hover { background: rgba(255,255,255,.08); color: #fff; }
 .sm-ib:active { transform: scale(.9); }
-.sm-balance { height: var(--sm-h); display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 4px; padding: 0 20px; border-radius: 999px; }
-.sm-balance b { font-size: 18px; font-weight: 700; line-height: 1; }
+.sm-balance { height: var(--sm-h); display: flex; align-items: center; gap: 10px; padding: 0 20px 0 11px; border-radius: 999px; transition: border-color .3s, box-shadow .3s; }
+.sm-balance .coin { width: 28px; height: 28px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+.sm-balance .coin svg { width: 28px; height: 28px; }
+.sm-balance b { font-size: 19px; font-weight: 700; line-height: 1; letter-spacing: -.01em; transition: color .3s; }
+.sm-balance.up { animation: sm-up 1.1s ease-out; }
+.sm-balance.up b { animation: sm-up-t 1.1s ease-out; }
+@keyframes sm-up { 0%, 40% { border-color: rgba(74,222,128,.7); box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 0 18px rgba(74,222,128,.35); } }
+@keyframes sm-up-t { 0%, 40% { color: #7dffae; } }
 
 /* ---------- bottom bar */
 .sm-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; padding: 22px 14px calc(14px + var(--sm-bottom));
@@ -104,6 +110,7 @@ export const css = /* css */ `
   .sm-spin { width: 68px; height: 68px; } .sm-spin svg { width: 32px; height: 32px; }
   .sm-round { width: 46px; height: 46px; } .sm-buy .ic, .sm-step { width: 36px; height: 36px; }
   .sm-ib { width: 40px; height: 40px; } .sm-pill b { font-size: 15.5px; }
+  .sm-balance .coin, .sm-balance .coin svg { width: 24px; height: 24px; } .sm-balance b { font-size: 17px; }
 }
 .sm.left .sm-ctrls { flex-direction: row-reverse; }
 

@@ -27,3 +27,26 @@ export const icons = {
   minus: svg('<path d="M5 12h14"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
 };
+
+/** Currency coin badge (24×24). Known crypto get their brand colour; anything else a neutral letter coin. */
+export function coin(currency: string) {
+  const c = currency.toUpperCase();
+  const wrap = (bg: string, inner: string) =>
+    `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="${bg}"/>${inner}</svg>`;
+  const glyph = (t: string, size = 13) =>
+    `<text x="12" y="12.5" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-weight="800" font-size="${size}" fill="#fff">${t}</text>`;
+  switch (c) {
+    case 'USDT':
+      return wrap('#26a17b', '<path d="M6.5 6.8h11v2.6h-4.1v1.3c2.6.15 4.5.7 4.5 1.35s-1.9 1.2-4.5 1.35V18h-2.8v-4.6c-2.6-.15-4.5-.7-4.5-1.35s1.9-1.2 4.5-1.35V9.4H6.5Zm4.1 4.6c-1.9.1-3.2.4-3.2.65 0 .3 2 .7 4.6.7s4.6-.4 4.6-.7c0-.25-1.3-.55-3.2-.65v1.1c-.45.03-.92.04-1.4.04s-.95-.01-1.4-.04Z" fill="#fff"/>');
+    case 'USDC':
+      return wrap('#2775ca', glyph('$', 14));
+    case 'BTC':
+      return wrap('#f7931a', glyph('₿', 14));
+    case 'ETH':
+      return wrap('#627eea', '<path d="M12 4.5 7.5 12 12 14.7 16.5 12Z" fill="#fff"/><path d="M12 15.6 7.5 12.9 12 19.5l4.5-6.6Z" fill="#fff" opacity=".75"/>');
+    case 'SOL':
+      return wrap('#111', '<path d="M7.5 8h8.5l-1.5 1.6H6ZM6 11.2h8.5l1.5 1.6H7.5ZM7.5 14.4h8.5l-1.5 1.6H6Z" fill="#14f195"/>');
+    default:
+      return wrap('#4b4466', glyph(c.slice(0, 1) || '¤', 12));
+  }
+}
