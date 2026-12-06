@@ -172,39 +172,30 @@ export class WinCounter extends Container {
     if (natural > max) this.value.style.fontSize = Math.floor((this.value.style.fontSize as number) * (max / natural));
   }
 
+  /** no plate at all: just the amount in display type, only while there is a win */
   private drawRibbon(idle: boolean) {
-    const w = this.w;
-    const h = 96;
-    const tail = 70;
     const g = this.bg;
-    // folded tails behind the band
-    for (const sd of [-1, 1]) {
-      const x = sd * (w / 2 - 10);
-      const xo = sd * (w / 2 + tail);
-      g.poly([x, -h / 2 + 18, xo, -h / 2 + 18, xo - sd * 26, 18, xo, h / 2 + 18, x, h / 2 + 18]).fill({ color: 0x0a1630 }).stroke({ color: 0xc9902a, width: 3, join: 'round' });
-      g.poly([x, h / 2, x, h / 2 + 18, x - sd * 22, h / 2]).fill({ color: 0x050a18 });
-    }
-    // the band
-    g.rect(-w / 2, -h / 2 + 6, w, h).fill({ color: 0x000000, alpha: 0.35 });
-    g.rect(-w / 2, -h / 2, w, h).fill({ color: 0x13234a });
-    g.rect(-w / 2, -h / 2, w, h * 0.45).fill({ color: 0xffffff, alpha: 0.05 });
-    for (const y of [-h / 2, h / 2]) {
-      g.rect(-w / 2, y - 5, w, 10).fill({ color: 0xd9a032 }).stroke({ color: 0x4a2a00, width: 2 });
-      g.rect(-w / 2, y - 4, w, 3).fill({ color: 0xfff1b8, alpha: 0.6 });
+    g.clear();
+    if (idle) {
+      this.caption.text = '';
+      this.value.text = '';
+      return;
     }
     this.caption.style.fill = 0xffd36e;
     this.caption.style.fontSize = 24;
-    this.caption.style.letterSpacing = 3;
-    this.value.style.fontSize = idle ? 44 : 50;
-    this.value.style.fill = idle ? 0xffd36e : 0xffffff;
-    this.value.style.stroke = { color: 0x1a0a00, width: 6, join: 'round' };
+    this.caption.style.letterSpacing = 4;
+    this.caption.style.stroke = { color: 0x1a0a00, width: 5, join: 'round' };
+    this.value.style.fontSize = 58;
+    this.value.style.fill = 0xffffff;
+    this.value.style.stroke = { color: 0x1a0a00, width: 8, join: 'round' };
+    this.value.style.dropShadow = { color: 0x000000, alpha: 0.6, blur: 4, distance: 4, angle: Math.PI / 2 };
     const centred = !this.caption.text;
-    this.caption.position.set(0, -22);
-    this.value.position.set(0, centred ? 2 : 14);
+    this.caption.position.set(0, -30);
+    this.value.position.set(0, centred ? 0 : 10);
     this.glow.position.set(0, 0);
-    this.glow.width = w * 1.3;
-    this.glow.height = h * 2.2;
-    const max = w - 40;
+    this.glow.width = this.w * 1.1;
+    this.glow.height = 160;
+    const max = this.w;
     const natural = this.value.width / (this.value.scale.x || 1);
     if (natural > max) this.value.style.fontSize = Math.floor((this.value.style.fontSize as number) * (max / natural));
   }

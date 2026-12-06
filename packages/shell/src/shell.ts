@@ -110,33 +110,31 @@ export class Shell {
   // ------------------------------------------------------------------ template
 
   private template() {
-    const buyCost = this.game.data.modes.bonusBuy?.cost;
+    const buyCost = this.game.data.modes.bonusBuy?.cost ?? (this.buys().length ? 1 : undefined);
     return `
       <div class="sm-top">
         <div class="sm-group sm-glass">
           <button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button><span class="sep"></span>
+          <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button><span class="sep"></span>
           <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
         </div>
+        <div class="sm-balance sm-glass" role="status" aria-label="Balance"><span class="coin" title="${esc(this.game.currency)}">${coin(this.game.currency)}</span><b class="sm-num" data-v="balance">—</b></div>
       </div>
       ${this.opts.review ? `<select class="sm-review" data-a="review" aria-label="Review mode">
           <option value="none">Review: off (fair)</option><option value="win">Review: any win</option>
           <option value="bigWin">Review: big win</option><option value="freeSpins">Review: free spins</option><option value="best">Review: best</option>
         </select>` : ''}
-      <div class="sm-bar"><div class="sm-bar-in ${buyCost || this.buys().length ? '' : 'nobuy'}">
-        <div class="sm-cell bal">
-          <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button>
-          <div class="sm-balance" role="status" aria-label="Balance"><span class="sm-label">Balance</span><b class="sm-num" data-v="balance">—</b></div>
+      <div class="sm-bar"><div class="sm-bar-in ${buyCost ? '' : 'nobuy'}">
+        ${buyCost ? `<button class="sm-pill sm-buy sm-glass buy" data-a="buy"><span class="ic">${icons.gift}</span><span class="t"><span class="sm-label">${this.buys().length > 1 ? 'Buy features' : 'Buy bonus'}</span><b class="sm-num" data-v="buy">—</b></span></button>` : ''}
+        <div class="sm-pill sm-bet sm-glass bet">
+          <button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button>
+          <button class="t" data-a="bet" aria-label="Choose bet"><span class="sm-label">Bet</span><b class="sm-num" data-v="bet">—</b></button>
+          <button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button>
         </div>
-        <div class="sm-cell bet sm-bet">
-          <button class="t" data-a="bet" aria-label="Choose bet"><span class="sm-label">Total bet</span><b class="sm-num" data-v="bet">—</b></button>
-          <div class="sm-arrows"><button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button><button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button></div>
-        </div>
-        <div class="sm-cell win" aria-live="polite"><span class="sm-label">Last win</span><b class="sm-num" data-v="lastWin">—</b></div>
-        ${buyCost || this.buys().length ? `<button class="sm-buybig buy" data-a="buy"><span class="w">Buy</span><span class="p sm-num" data-v="buy">—</span></button>` : ''}
         <div class="sm-ctrls">
-          <button class="sm-round" data-a="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
-          <button class="sm-round" data-a="auto" aria-label="Autoplay">${icons.auto}</button>
+          <button class="sm-round sm-glass" data-a="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
           <button class="sm-spin" data-a="spin" aria-label="Spin">${icons.spin}</button>
+          <button class="sm-round sm-glass" data-a="auto" aria-label="Autoplay">${icons.auto}</button>
         </div>
       </div></div>
       <div class="sm-scrim" data-a="close"></div>
@@ -724,8 +722,7 @@ export class Shell {
     const amt = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>${esc(g.currency)}</small>`;
     this.showBalance(g.balance);
     this.q('[data-v=bet]').innerHTML = amt(g.bet);
-    const lw = this.root.querySelector('[data-v=lastWin]');
-    if (lw) lw.innerHTML = this.lastWin > 0 ? amt(this.lastWin) : '—';
+
     const buy = this.root.querySelector('[data-v=buy]');
     if (buy) {
       const costs = this.buys().map((b) => b.cost);

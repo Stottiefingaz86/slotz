@@ -422,7 +422,7 @@ export class Game {
           title.position.set(265, 400);
           title.style.fontSize = 56;
           if (title.width / title.scale.x > 380) title.style.fontSize = Math.floor(56 * (380 / (title.width / title.scale.x)));
-          counter.position.set(560 + (board.pixelWidth * sc) / 2, 112 + bh + 56);
+          counter.position.set(560 + (board.pixelWidth * sc) / 2, 112 + bh + 84);
           counter.configure('row', 600, { ribbon: true });
           (logo ?? title).renderable = true;
         } else {
@@ -432,7 +432,7 @@ export class Game {
           const sc = bw / board.pixelWidth;
           board.scale.set(sc);
           board.position.set((L.w - bw) / 2, 560);
-          counter.position.set(L.w / 2, 560 - 64);
+          counter.position.set(L.w / 2, 560 - 84);
           counter.configure('row', 640, { ribbon: true });
           (logo ?? title).renderable = false;
         }

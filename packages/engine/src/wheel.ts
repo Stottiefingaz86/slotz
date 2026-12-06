@@ -93,7 +93,7 @@ export class PrizeWheel extends Container {
     const head = (this.t * speed) % TAU;
     for (let k = 0; k < 2; k++) {
       const a0 = head + k * Math.PI;
-      g.arc(0, 0, r, a0, a0 + 0.5).stroke({ color: 0xfff6cc, width: this.radius * 0.012, alpha: this.lightMode === 'win' ? 0.9 : 0.45, cap: 'round' });
+      g.moveTo(Math.cos(a0) * r, Math.sin(a0) * r).arc(0, 0, r, a0, a0 + 0.5).stroke({ color: 0xfff6cc, width: this.radius * 0.012, alpha: this.lightMode === 'win' ? 0.9 : 0.45, cap: 'round' });
     }
   }
 
@@ -258,8 +258,8 @@ export class PrizeWheel extends Container {
       });
       this.rim.poly(poly).fill(stone).stroke({ color: 0x2c2418, width: 2, alpha: 0.85, join: 'round' });
       // bevel: bright outer lip, dark inner lip
-      this.rim.arc(0, 0, ro - r * 0.012, a0 + 0.01, a1 - 0.01).stroke({ color: 0xfff6e0, width: r * 0.012, alpha: 0.45 });
-      this.rim.arc(0, 0, ri + r * 0.012, a0 + 0.01, a1 - 0.01).stroke({ color: 0x000000, width: r * 0.014, alpha: 0.25 });
+      this.rim.moveTo(Math.cos(a0 + 0.01) * (ro - r * 0.012), Math.sin(a0 + 0.01) * (ro - r * 0.012)).arc(0, 0, ro - r * 0.012, a0 + 0.01, a1 - 0.01).stroke({ color: 0xfff6e0, width: r * 0.012, alpha: 0.45 });
+      this.rim.moveTo(Math.cos(a0 + 0.01) * (ri + r * 0.012), Math.sin(a0 + 0.01) * (ri + r * 0.012)).arc(0, 0, ri + r * 0.012, a0 + 0.01, a1 - 0.01).stroke({ color: 0x000000, width: r * 0.014, alpha: 0.25 });
       // cracks and chips
       const cracks = 1 + Math.floor(rnd() * 2);
       for (let c = 0; c < cracks; c++) {
