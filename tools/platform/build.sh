@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Builds the platform site: lobby + back office + every game, in apps/web/dist.
+# Serve it statically (browser demo RGS) or with apps/server (real RGS).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+npx tsx tools/platform/catalogue.ts
+npx tsx tools/platform/seed.ts
+npx vite build --config apps/web/vite.config.ts --logLevel warn
+for meta in games/*/meta.json; do
+  id=$(basename "$(dirname "$meta")")
+  (cd "games/$id/client" && npx vite build --logLevel warn)
+  rm -rf "apps/web/dist/games/$id" && mkdir -p "apps/web/dist/games/$id"
+  cp -r "games/$id/client/dist/." "apps/web/dist/games/$id/"
+done
+echo "platform built: $(du -sh apps/web/dist | cut -f1)"

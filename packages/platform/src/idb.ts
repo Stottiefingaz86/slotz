@@ -1,0 +1,90 @@
+import { matches, sortPage, SORT_KEY, type ListQuery, type Store } from './store.js';
+import type { Coll, Collections } from './types.js';
+
+const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings'];
+
+/**
+ * IndexedDB store for the in-browser platform demo. Every page of the demo
+ * (lobby, game, back office) shares it, so a spin in the game shows up in the
+ * back office. Falls back to memory if IndexedDB is unavailable.
+ */
+export class IdbStore implements Store {
+  private db!: IDBDatabase;
+  constructor(private name = 'slotmaker-platform') {}
+
+  static async open(name?: string) {
+    const s = new IdbStore(name);
+    s.db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(s.name, 1);
+      r.onupgradeneeded = () => {
+        for (const c of COLLS) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('IndexedDB blocked'));
+    });
+    return s;
+  }
+
+  private req<T>(c: Coll, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T>) {
+    return new Promise<T>((res, rej) => {
+      const t = this.db.transaction(c, mode);
+      const r = fn(t.objectStore(c));
+      t.oncomplete = () => res(r.result);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
+    });
+  }
+
+  async get<C extends Coll>(c: C, id: string) {
+    return (await this.req(c, 'readonly', (os) => os.get(id))) as Collections[C] | undefined;
+  }
+  async put<C extends Coll>(c: C, v: Collections[C]) {
+    await this.req(c, 'readwrite', (os) => os.put(v));
+  }
+  async del(c: Coll, id: string) {
+    await this.req(c, 'readwrite', (os) => os.delete(id));
+  }
+  async list<C extends Coll>(c: C, q?: ListQuery<Collections[C]>) {
+    const all = (await this.req(c, 'readonly', (os) => os.getAll())) as Collections[C][];
+    const key = SORT_KEY[c];
+    return sortPage(
+      all.filter((v) => matches(v, q, key)),
+      q,
+      key,
+    );
+  }
+  async count(c: Coll, q?: ListQuery<unknown>) {
+    if (!q) return this.req(c, 'readonly', (os) => os.count());
+    return (await this.list(c, q as never)).length;
+  }
+
+  /** bulk load (seeding) in one transaction per collection */
+  async load(data: Partial<{ [C in Coll]: Collections[C][] }>) {
+    for (const [c, rows] of Object.entries(data) as [Coll, unknown[]][]) {
+      if (!Array.isArray(rows) || !COLLS.includes(c)) continue;
+      await new Promise<void>((res, rej) => {
+        const t = this.db.transaction(c, 'readwrite');
+        const os = t.objectStore(c);
+        for (const r of rows) os.put(r);
+        t.oncomplete = () => res();
+        t.onerror = () => rej(t.error);
+      });
+    }
+  }
+
+  async clear() {
+    for (const c of COLLS) await this.req(c, 'readwrite', (os) => os.clear());
+  }
+
+  /** keep the demo database small: drop the oldest rounds and txs */
+  async prune(maxRounds = 20_000) {
+    const n = await this.count('rounds');
+    if (n <= maxRounds) return;
+    const old = await this.list('rounds', { desc: false, limit: n - maxRounds });
+    for (const r of old) {
+      await this.del('rounds', r.id);
+      for (const s of ['bet', 'win', 'rb']) await this.del('txs', `${r.id}:${s}`);
+    }
+  }
+}

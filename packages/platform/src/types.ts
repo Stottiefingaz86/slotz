@@ -1,0 +1,269 @@
+/**
+ * Slot maker platform (RGS) domain types.
+ *
+ * Money is held as integer micro-units: 1_000_000 = 1.00 of the currency
+ * (the Stake Engine convention; fine-grained enough for crypto).
+ */
+
+export type Micros = number;
+export const MICRO = 1_000_000;
+export const toMicros = (x: number): Micros => Math.round(x * MICRO);
+export const fromMicros = (m: Micros) => m / MICRO;
+
+export type Mode = 'base' | 'bonusBuy';
+export type WalletMode = 'internal' | 'seamless';
+export type PlayMode = 'real' | 'fun' | 'replay';
+
+export interface Limits {
+  /** smallest bet per round, USD-equivalent micros */
+  minBet: Micros;
+  /** largest bet per round, USD-equivalent micros */
+  maxBet: Micros;
+  /** cap on a single round's payout, as a multiple of the stake (0 = game's own max win) */
+  maxWinX: number;
+}
+
+export interface GameEntry {
+  id: string;
+  name: string;
+  studio: string;
+  mechanic: string;
+  /** lobby categories */
+  tags: string[];
+  grid: string;
+  volatility: string;
+  maxWinX: number;
+  /** RTP per variant id, e.g. { '96': 0.9601 } */
+  rtpVariants: Record<string, number>;
+  bonusBuyCost?: number;
+  hitRate?: number;
+  featureOdds?: number;
+  /** relative URL of the game client */
+  url: string;
+  thumb?: string;
+  hero?: string;
+  releasedAt: string;
+  status: 'live' | 'disabled' | 'development';
+  description: string;
+}
+
+export interface OperatorGameConfig {
+  enabled: boolean;
+  rtpVariant: string;
+  bonusBuy: boolean;
+}
+
+export interface Operator {
+  id: string;
+  name: string;
+  status: 'active' | 'suspended';
+  walletMode: WalletMode;
+  /** seamless wallet base URL (operator side) */
+  walletUrl?: string;
+  apiKey: string;
+  /** HMAC-SHA256 secret for both directions */
+  secret: string;
+  ipAllow: string[];
+  currencies: string[];
+  limits: Limits;
+  games: Record<string, OperatorGameConfig>;
+  /** players start with this much in fun mode / internal demo wallets */
+  funBalance: Micros;
+  createdAt: number;
+}
+
+export interface Player {
+  /** `${operatorId}:${externalId}` */
+  id: string;
+  operatorId: string;
+  externalId: string;
+  currency: string;
+  country?: string;
+  createdAt: number;
+  lastSeenAt: number;
+  blocked?: boolean;
+}
+
+export interface Session {
+  /** opaque token handed to the game client */
+  id: string;
+  operatorId: string;
+  playerId: string;
+  gameId: string;
+  currency: string;
+  mode: PlayMode;
+  rtpVariant: string;
+  createdAt: number;
+  expiresAt: number;
+  lobbyUrl?: string;
+  /** fun-mode balance lives on the session */
+  funBalance?: Micros;
+}
+
+/** Provably fair seed pair per player and game */
+export interface SeedPair {
+  /** `${playerId}|${gameId}` */
+  id: string;
+  serverSeed: string;
+  serverSeedHash: string;
+  clientSeed: string;
+  nonce: number;
+  /** previously revealed seeds, newest first (kept short) */
+  revealed: { serverSeed: string; serverSeedHash: string; clientSeed: string; lastNonce: number; at: number }[];
+}
+
+export type RoundStatus = 'open' | 'debited' | 'closed' | 'rolledBack' | 'failed';
+
+export interface Round {
+  id: string;
+  operatorId: string;
+  playerId: string;
+  sessionId: string;
+  gameId: string;
+  mode: Mode;
+  playMode: PlayMode;
+  currency: string;
+  bet: Micros;
+  /** price paid: bet × mode cost */
+  stake: Micros;
+  win: Micros;
+  payoutX: number;
+  bookId: number;
+  rtpVariant: string;
+  serverSeedHash: string;
+  clientSeed: string;
+  nonce: number;
+  ticket: number;
+  status: RoundStatus;
+  error?: string;
+  /** feature tags from the book (freeSpins, holdWin, ...) */
+  tags: string[];
+  createdAt: number;
+  closedAt?: number;
+}
+
+export type TxType = 'bet' | 'win' | 'rollback' | 'deposit' | 'adjust';
+
+export interface Tx {
+  /** stable across retries */
+  id: string;
+  roundId?: string;
+  operatorId: string;
+  playerId: string;
+  type: TxType;
+  amount: Micros;
+  currency: string;
+  balanceAfter?: Micros;
+  status: 'ok' | 'failed' | 'pending';
+  error?: string;
+  createdAt: number;
+}
+
+/** Internal wallet account (operators on internal wallet, and our own demo casino) */
+export interface Account {
+  /** `${playerId}|${currency}` */
+  id: string;
+  playerId: string;
+  operatorId: string;
+  currency: string;
+  balance: Micros;
+}
+
+/** Daily rollup: one row per day × operator × game × currency */
+export interface DailyStat {
+  /** `${day}|${operatorId}|${gameId}|${currency}` */
+  id: string;
+  day: string;
+  operatorId: string;
+  gameId: string;
+  currency: string;
+  rounds: number;
+  /** total stakes (turnover) */
+  stake: Micros;
+  win: Micros;
+  /** expected win at theoretical RTP, for realised-vs-theoretical */
+  expected: Micros;
+  features: number;
+  bonusBuys: number;
+  /** players seen that day (approximate: distinct ids kept up to 5000) */
+  players: string[];
+  bigWins: number;
+}
+
+export type Role = 'owner' | 'admin' | 'finance' | 'support' | 'viewer';
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  passwordHash: string;
+  salt: string;
+  createdAt: number;
+  lastLoginAt?: number;
+  disabled?: boolean;
+}
+
+export interface AdminSession {
+  id: string;
+  userId: string;
+  expiresAt: number;
+}
+
+export interface AuditEntry {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail?: unknown;
+}
+
+/** Platform-wide settings (one record, id 'global') */
+export interface Settings {
+  id: 'global';
+  /** reporting rates to USD, per currency */
+  fxToUsd: Record<string, number>;
+  /** payout multiple that counts as a big win (feeds, alerts) */
+  bigWinX: number;
+  /** studio name shown in the lobby and catalogue */
+  studioName: string;
+}
+
+export interface Collections {
+  operators: Operator;
+  games: GameEntry;
+  players: Player;
+  sessions: Session;
+  seeds: SeedPair;
+  rounds: Round;
+  txs: Tx;
+  accounts: Account;
+  stats: DailyStat;
+  admins: AdminUser;
+  adminSessions: AdminSession;
+  audit: AuditEntry;
+  settings: Settings;
+}
+export type Coll = keyof Collections;
+
+export class PlatformError extends Error {
+  constructor(
+    readonly code:
+      | 'INVALID_SESSION'
+      | 'INSUFFICIENT_FUNDS'
+      | 'LIMIT_EXCEEDED'
+      | 'GAME_DISABLED'
+      | 'PLAYER_BLOCKED'
+      | 'OPERATOR_SUSPENDED'
+      | 'BAD_REQUEST'
+      | 'UNAUTHORIZED'
+      | 'FORBIDDEN'
+      | 'NOT_FOUND'
+      | 'WALLET_ERROR'
+      | 'BAD_SIGNATURE',
+    message?: string,
+  ) {
+    super(message ?? code);
+  }
+}

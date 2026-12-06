@@ -1,0 +1,813 @@
+import { rowAt, type BookSource } from './books.js';
+import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
+import type { ListQuery, Store } from './store.js';
+import {
+  MICRO,
+  PlatformError,
+  type AdminUser,
+  type AuditEntry,
+  type DailyStat,
+  type GameEntry,
+  type Micros,
+  type Mode,
+  type Operator,
+  type OperatorGameConfig,
+  type PlayMode,
+  type Player,
+  type Role,
+  type Round,
+  type SeedPair,
+  type Session,
+  type Settings,
+  type Tx,
+} from './types.js';
+import { InternalWallet, type Wallet, type WalletCall } from './wallet.js';
+
+export interface PlatformDeps {
+  store: Store;
+  books: BookSource;
+  /** seamless wallet transport; the internal ledger is built in */
+  seamless?: Wallet;
+  now?: () => number;
+  /** base URL games are launched from (default: relative) */
+  launchBase?: string;
+}
+
+export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write';
+
+const ROLE_PERMS: Record<Role, Permission[]> = {
+  owner: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write'],
+  admin: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write'],
+  finance: ['read', 'wallet:adjust'],
+  support: ['read', 'players:write'],
+  viewer: ['read'],
+};
+
+export const can = (role: Role, p: Permission) => ROLE_PERMS[role].includes(p);
+
+const DAY = 86_400_000;
+export const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+export interface LaunchInput {
+  operatorId: string;
+  playerId: string;
+  gameId: string;
+  currency: string;
+  mode?: PlayMode;
+  country?: string;
+  lobbyUrl?: string;
+}
+
+export interface Summary {
+  from: string;
+  to: string;
+  totals: Agg;
+  byDay: (Agg & { day: string })[];
+  byGame: (Agg & { gameId: string })[];
+  byOperator: (Agg & { operatorId: string })[];
+  byCurrency: (Agg & { currency: string })[];
+}
+
+/** Aggregates in USD-equivalent micros (via settings.fxToUsd) */
+export interface Agg {
+  rounds: number;
+  stake: Micros;
+  win: Micros;
+  ggr: Micros;
+  expected: Micros;
+  features: number;
+  bonusBuys: number;
+  bigWins: number;
+  players: number;
+}
+
+const emptyAgg = (): Agg => ({ rounds: 0, stake: 0, win: 0, ggr: 0, expected: 0, features: 0, bonusBuys: 0, bigWins: 0, players: 0 });
+
+const DEFAULT_SETTINGS: Settings = {
+  id: 'global',
+  fxToUsd: { USD: 1, USDT: 1, USDC: 1, EUR: 1.08, BTC: 95000, ETH: 3400, SOL: 180, LTC: 90 },
+  bigWinX: 50,
+  studioName: 'Slotmaker',
+};
+
+/**
+ * The RGS: operators launch sessions, game clients play rounds, money moves
+ * through the operator's wallet (seamless) or our ledger (internal), outcomes
+ * are provably fair picks from pre-simulated books, and every round rolls up
+ * into daily stats for reporting.
+ */
+export class Platform {
+  readonly store: Store;
+  readonly books: BookSource;
+  readonly internal: InternalWallet;
+  private seamless?: Wallet;
+  private now: () => number;
+  private launchBase: string;
+  /** listeners for live events (big wins, rounds) */
+  private listeners = new Set<(e: { type: 'round'; round: Round }) => void>();
+
+  constructor(deps: PlatformDeps) {
+    this.store = deps.store;
+    this.books = deps.books;
+    this.internal = new InternalWallet(deps.store);
+    this.seamless = deps.seamless;
+    this.now = deps.now ?? Date.now;
+    this.launchBase = deps.launchBase ?? '';
+  }
+
+  onEvent(fn: (e: { type: 'round'; round: Round }) => void) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  // ------------------------------------------------------------------ settings
+
+  async settings(): Promise<Settings> {
+    return (await this.store.get('settings', 'global')) ?? DEFAULT_SETTINGS;
+  }
+
+  async updateSettings(patch: Partial<Omit<Settings, 'id'>>, actor: string) {
+    const next = { ...(await this.settings()), ...patch, id: 'global' as const };
+    await this.store.put('settings', next);
+    await this.audit(actor, 'settings.update', 'global', patch);
+    return next;
+  }
+
+  // ------------------------------------------------------------------ audit
+
+  async audit(actor: string, action: string, target: string, detail?: unknown) {
+    const e: AuditEntry = { id: randomId('au_'), at: this.now(), actor, action, target, detail };
+    await this.store.put('audit', e);
+  }
+
+  // ------------------------------------------------------------------ games
+
+  async upsertGame(g: GameEntry, actor = 'system') {
+    const prev = await this.store.get('games', g.id);
+    await this.store.put('games', g);
+    if (actor !== 'system') await this.audit(actor, prev ? 'game.update' : 'game.create', g.id, prev ? diff(prev, g) : undefined);
+  }
+
+  async updateGame(id: string, patch: Partial<Pick<GameEntry, 'status' | 'tags' | 'description' | 'name'>>, actor: string) {
+    const g = await this.store.get('games', id);
+    if (!g) throw new PlatformError('NOT_FOUND', 'game');
+    const next = { ...g, ...patch };
+    await this.store.put('games', next);
+    await this.audit(actor, 'game.update', id, patch);
+    return next;
+  }
+
+  async games(): Promise<GameEntry[]> {
+    return this.store.list('games', { desc: true });
+  }
+
+  /** Catalogue as an operator sees it: only games enabled for them */
+  async catalogue(operatorId: string) {
+    const op = await this.operator(operatorId);
+    const games = await this.games();
+    return games
+      .filter((g) => g.status === 'live' && (op.games[g.id]?.enabled ?? true))
+      .map((g) => ({ ...g, rtp: g.rtpVariants[this.gameCfg(op, g).rtpVariant] ?? Object.values(g.rtpVariants)[0], bonusBuy: this.gameCfg(op, g).bonusBuy && !!g.bonusBuyCost }));
+  }
+
+  gameCfg(op: Operator, g: GameEntry): OperatorGameConfig {
+    return op.games[g.id] ?? { enabled: true, rtpVariant: Object.keys(g.rtpVariants).sort().reverse()[0] ?? '96', bonusBuy: true };
+  }
+
+  // ------------------------------------------------------------------ operators
+
+  async operators() {
+    return this.store.list('operators', { desc: false });
+  }
+
+  async operator(id: string) {
+    const op = await this.store.get('operators', id);
+    if (!op) throw new PlatformError('NOT_FOUND', `operator ${id}`);
+    return op;
+  }
+
+  async createOperator(input: Partial<Operator> & { id: string; name: string }, actor: string) {
+    if (await this.store.get('operators', input.id)) throw new PlatformError('BAD_REQUEST', 'operator id taken');
+    const op: Operator = {
+      status: 'active',
+      walletMode: 'internal',
+      ipAllow: [],
+      currencies: ['USDT'],
+      limits: { minBet: 0.1 * MICRO, maxBet: 100 * MICRO, maxWinX: 0 },
+      games: {},
+      funBalance: 1000 * MICRO,
+      createdAt: this.now(),
+      ...input,
+      apiKey: input.apiKey ?? 'pk_' + randomHex(12),
+      secret: input.secret ?? 'sk_' + randomHex(24),
+    };
+    await this.store.put('operators', op);
+    await this.audit(actor, 'operator.create', op.id, { name: op.name, walletMode: op.walletMode });
+    return op;
+  }
+
+  async updateOperator(id: string, patch: Partial<Omit<Operator, 'id' | 'apiKey' | 'secret' | 'createdAt'>>, actor: string) {
+    const op = await this.operator(id);
+    const next: Operator = { ...op, ...patch, id: op.id, apiKey: op.apiKey, secret: op.secret, createdAt: op.createdAt };
+    await this.store.put('operators', next);
+    await this.audit(actor, 'operator.update', id, diff(op, next));
+    return next;
+  }
+
+  async setOperatorGame(id: string, gameId: string, cfg: Partial<OperatorGameConfig>, actor: string) {
+    const op = await this.operator(id);
+    const g = await this.store.get('games', gameId);
+    if (!g) throw new PlatformError('NOT_FOUND', 'game');
+    const cur = this.gameCfg(op, g);
+    if (cfg.rtpVariant && !(cfg.rtpVariant in g.rtpVariants)) throw new PlatformError('BAD_REQUEST', 'unknown RTP variant');
+    op.games[gameId] = { ...cur, ...cfg };
+    await this.store.put('operators', op);
+    await this.audit(actor, 'operator.game', `${id}/${gameId}`, cfg);
+    return op;
+  }
+
+  async rotateSecret(id: string, actor: string) {
+    const op = await this.operator(id);
+    op.secret = 'sk_' + randomHex(24);
+    await this.store.put('operators', op);
+    await this.audit(actor, 'operator.rotateSecret', id);
+    return op;
+  }
+
+  /**
+   * Operator API auth: X-Operator-Id, X-Timestamp, X-Signature = HMAC_SHA256(secret, `${ts}.${body}`).
+   * Rejects stale timestamps (replay protection) and non-allow-listed IPs.
+   */
+  async verifyOperator(opId: string, ts: string, sig: string, body: string, ip?: string) {
+    const op = await this.store.get('operators', opId);
+    if (!op) throw new PlatformError('UNAUTHORIZED', 'unknown operator');
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    if (Math.abs(this.now() - Number(ts)) > 5 * 60_000) throw new PlatformError('BAD_SIGNATURE', 'stale timestamp');
+    if (!safeEqual(await hmacHex(op.secret, `${ts}.${body}`), sig ?? '')) throw new PlatformError('BAD_SIGNATURE');
+    if (ip && op.ipAllow.length && !op.ipAllow.includes(ip)) throw new PlatformError('FORBIDDEN', 'IP not allowed');
+    return op;
+  }
+
+  // ------------------------------------------------------------------ players
+
+  async player(id: string) {
+    const p = await this.store.get('players', id);
+    if (!p) throw new PlatformError('NOT_FOUND', 'player');
+    return p;
+  }
+
+  private async ensurePlayer(op: Operator, externalId: string, currency: string, country?: string) {
+    const id = `${op.id}:${externalId}`;
+    const p = (await this.store.get('players', id)) ?? { id, operatorId: op.id, externalId, currency, country, createdAt: this.now(), lastSeenAt: this.now() };
+    p.lastSeenAt = this.now();
+    if (country) p.country = country;
+    await this.store.put('players', p);
+    return p;
+  }
+
+  async setPlayerBlocked(id: string, blocked: boolean, actor: string) {
+    const p = await this.player(id);
+    p.blocked = blocked;
+    await this.store.put('players', p);
+    await this.audit(actor, blocked ? 'player.block' : 'player.unblock', id);
+    return p;
+  }
+
+  async adjustBalance(playerId: string, currency: string, amount: Micros, reason: string, actor: string) {
+    const p = await this.player(playerId);
+    const op = await this.operator(p.operatorId);
+    if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'balance is held by the operator (seamless wallet)');
+    const balanceAfter = await this.internal.adjust(op, p, currency, amount);
+    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'adjust', amount, currency, balanceAfter, status: 'ok', createdAt: this.now() });
+    await this.audit(actor, 'wallet.adjust', playerId, { currency, amount, reason });
+    return balanceAfter;
+  }
+
+  async playerBalance(playerId: string, currency?: string) {
+    const p = await this.player(playerId);
+    const op = await this.operator(p.operatorId);
+    return this.wallet(op).balance(op, p, currency ?? p.currency);
+  }
+
+  private wallet(op: Operator): Wallet {
+    if (op.walletMode === 'seamless') {
+      if (!this.seamless) throw new PlatformError('WALLET_ERROR', 'seamless wallet not available here');
+      return this.seamless;
+    }
+    return this.internal;
+  }
+
+  // ------------------------------------------------------------------ launch
+
+  async createSession(input: LaunchInput) {
+    const op = await this.operator(input.operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const game = await this.store.get('games', input.gameId);
+    if (!game) throw new PlatformError('NOT_FOUND', 'game');
+    const cfg = this.gameCfg(op, game);
+    if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
+    if (!op.currencies.includes(input.currency)) throw new PlatformError('BAD_REQUEST', `currency ${input.currency} not enabled`);
+    const mode = input.mode ?? 'real';
+    const player = await this.ensurePlayer(op, input.playerId, input.currency, input.country);
+    if (player.blocked && mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    const s: Session = {
+      id: 'ses_' + randomHex(16),
+      operatorId: op.id,
+      playerId: player.id,
+      gameId: game.id,
+      currency: input.currency,
+      mode,
+      rtpVariant: cfg.rtpVariant,
+      createdAt: this.now(),
+      expiresAt: this.now() + 12 * 3600_000,
+      lobbyUrl: input.lobbyUrl,
+      funBalance: mode === 'fun' ? op.funBalance : undefined,
+    };
+    await this.store.put('sessions', s);
+    const sep = game.url.includes('?') ? '&' : '?';
+    return { sessionId: s.id, launchUrl: `${this.launchBase}${game.url}${sep}session=${s.id}`, expiresAt: s.expiresAt };
+  }
+
+  private async session(token: string) {
+    const s = await this.store.get('sessions', token);
+    if (!s || s.expiresAt < this.now()) throw new PlatformError('INVALID_SESSION');
+    return s;
+  }
+
+  private async seeds(s: Session): Promise<SeedPair> {
+    const id = `${s.playerId}|${s.gameId}`;
+    const got = await this.store.get('seeds', id);
+    if (got) return got;
+    const serverSeed = randomHex(32);
+    const seeds: SeedPair = { id, serverSeed, serverSeedHash: await sha256Hex(serverSeed), clientSeed: randomHex(8), nonce: 0, revealed: [] };
+    await this.store.put('seeds', seeds);
+    return seeds;
+  }
+
+  /** Game client start: balance, limits, fairness commitment. */
+  async authenticate(token: string) {
+    const s = await this.session(token);
+    const op = await this.operator(s.operatorId);
+    const game = (await this.store.get('games', s.gameId))!;
+    const p = await this.player(s.playerId);
+    const seeds = await this.seeds(s);
+    const balance = s.mode === 'fun' ? s.funBalance! : await this.wallet(op).balance(op, p, s.currency);
+    const cfg = this.gameCfg(op, game);
+    const [tb, tbb] = await Promise.all([this.books.table(game.id, 'base', s.rtpVariant), this.books.table(game.id, 'bonusBuy', s.rtpVariant)]);
+    return {
+      session: { id: s.id, mode: s.mode, currency: s.currency, lobbyUrl: s.lobbyUrl },
+      betLevels: await this.betLevels(op, s.currency),
+      /** total weights, so the client can recompute every ticket after a seed reveal */
+      tables: { base: tb?.total, bonusBuy: tbb?.total },
+      balance,
+      game: { id: game.id, name: game.name, rtp: game.rtpVariants[s.rtpVariant], bonusBuy: cfg.bonusBuy && !!game.bonusBuyCost, maxWinX: game.maxWinX },
+      limits: op.limits,
+      fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce },
+    };
+  }
+
+  /** Bet ladder in the session currency: a USD ladder converted and rounded, inside the operator's limits. */
+  async betLevels(op: Operator, currency: string) {
+    const fx = (await this.settings()).fxToUsd[currency] ?? 1;
+    const ladder = [0.1, 0.2, 0.4, 0.6, 1, 2, 3, 5, 10, 20, 50, 100, 200];
+    const nice = (x: number) => {
+      const p = Math.pow(10, Math.floor(Math.log10(x)) - 1);
+      return Math.round(x / p) * p;
+    };
+    const out = ladder
+      .filter((usd) => usd * MICRO >= op.limits.minBet && usd * MICRO <= op.limits.maxBet)
+      .map((usd) => (fx === 1 ? usd : Number(nice(usd / fx).toPrecision(2))));
+    return [...new Set(out)];
+  }
+
+  async setClientSeed(token: string, clientSeed: string) {
+    const s = await this.session(token);
+    const seeds = await this.seeds(s);
+    seeds.clientSeed = clientSeed.slice(0, 64) || 'seed';
+    await this.store.put('seeds', seeds);
+    return { clientSeed: seeds.clientSeed };
+  }
+
+  /** Reveal the active server seed (so every round on it can be checked) and commit to a new one. */
+  async rotateSeed(token: string) {
+    const s = await this.session(token);
+    const seeds = await this.seeds(s);
+    const revealed = { serverSeed: seeds.serverSeed, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, lastNonce: seeds.nonce, at: this.now() };
+    seeds.revealed = [revealed, ...seeds.revealed].slice(0, 20);
+    seeds.serverSeed = randomHex(32);
+    seeds.serverSeedHash = await sha256Hex(seeds.serverSeed);
+    seeds.nonce = 0;
+    await this.store.put('seeds', seeds);
+    return { revealed, next: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed } };
+  }
+
+  /**
+   * One round: validate → provably fair pick → debit stake → credit win → close.
+   * A failed debit is rolled back; a failed credit leaves the round open with a
+   * pending win tx that `retryPending()` keeps paying until the wallet acknowledges.
+   */
+  async play(token: string, req: { mode: Mode; bet: Micros }) {
+    const s = await this.session(token);
+    if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
+    const op = await this.operator(s.operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const game = await this.store.get('games', s.gameId);
+    if (!game) throw new PlatformError('NOT_FOUND', 'game');
+    const cfg = this.gameCfg(op, game);
+    if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
+    if (req.mode === 'bonusBuy' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
+    const p = await this.player(s.playerId);
+    if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    const bet = Math.round(req.bet);
+    const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
+    const betUsd = bet * fx;
+    // limits are set in USD-equivalent so one setting covers every currency (small tolerance for rounding)
+    if (!(bet > 0) || betUsd < op.limits.minBet * 0.98 || betUsd > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+
+    const table = await this.books.table(game.id, req.mode, s.rtpVariant);
+    if (!table) throw new PlatformError('BAD_REQUEST', 'mode not available');
+    const seeds = await this.seeds(s);
+    seeds.nonce += 1;
+    await this.store.put('seeds', seeds);
+    const ticket = await fairInt(table.total, seeds.serverSeed, seeds.clientSeed, seeds.nonce);
+    const row = rowAt(table, ticket);
+    const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
+    const payoutX = Math.min(row.payout, cap);
+    const stake = Math.round(bet * table.cost);
+    const win = Math.round(bet * payoutX);
+
+    const round: Round = {
+      id: 'rnd_' + randomHex(12),
+      operatorId: op.id,
+      playerId: p.id,
+      sessionId: s.id,
+      gameId: game.id,
+      mode: req.mode,
+      playMode: s.mode,
+      currency: s.currency,
+      bet,
+      stake,
+      win,
+      payoutX,
+      bookId: row.id,
+      rtpVariant: s.rtpVariant,
+      serverSeedHash: seeds.serverSeedHash,
+      clientSeed: seeds.clientSeed,
+      nonce: seeds.nonce,
+      ticket,
+      status: 'open',
+      tags: row.tags,
+      createdAt: this.now(),
+    };
+    await this.store.put('rounds', round);
+
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      if (s.funBalance! < stake) {
+        round.status = 'failed';
+        round.error = 'INSUFFICIENT_FUNDS';
+        await this.store.put('rounds', round);
+        throw new PlatformError('INSUFFICIENT_FUNDS');
+      }
+      s.funBalance = s.funBalance! - stake + win;
+      await this.store.put('sessions', s);
+      balance = s.funBalance;
+      round.status = 'closed';
+      round.closedAt = this.now();
+      await this.store.put('rounds', round);
+    } else {
+      const w = this.wallet(op);
+      const call = (type: WalletCall['type'], amount: Micros, suffix: string, refTxId?: string): WalletCall => ({
+        txId: `${round.id}:${suffix}`,
+        roundId: round.id,
+        gameId: game.id,
+        sessionId: s.id,
+        currency: s.currency,
+        amount,
+        type,
+        refTxId,
+      });
+      const betCall = call('bet', stake, 'bet');
+      try {
+        balance = await w.debit(op, p, betCall);
+        await this.tx(betCall, op, p, 'ok', balance);
+      } catch (e) {
+        const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
+        await this.tx(betCall, op, p, 'failed', undefined, code);
+        if (code === 'WALLET_ERROR') {
+          // unknown outcome of the debit: reverse it to be safe
+          const rb = call('rollback', stake, 'rb', betCall.txId);
+          try {
+            const b = await w.rollback(op, p, rb);
+            await this.tx(rb, op, p, 'ok', b);
+          } catch {
+            await this.tx(rb, op, p, 'pending');
+          }
+          round.status = 'rolledBack';
+        } else round.status = 'failed';
+        round.error = code;
+        await this.store.put('rounds', round);
+        throw e;
+      }
+      round.status = 'debited';
+      await this.store.put('rounds', round);
+      if (win > 0) {
+        const winCall = call('win', win, 'win');
+        try {
+          balance = await w.credit(op, p, winCall);
+          await this.tx(winCall, op, p, 'ok', balance);
+        } catch (e) {
+          await this.tx(winCall, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+          round.error = 'WIN_PENDING';
+          await this.store.put('rounds', round);
+          await this.rollup(round, table.rtp);
+          throw new PlatformError('WALLET_ERROR', 'win pending: it will be paid when the wallet answers');
+        }
+      }
+      round.status = 'closed';
+      round.closedAt = this.now();
+      await this.store.put('rounds', round);
+      await this.rollup(round, table.rtp);
+    }
+    for (const l of this.listeners) l({ type: 'round', round });
+    const book = await this.books.book(game.id, req.mode, s.rtpVariant, row.id);
+    return { round: publicRound(round), book, balance, fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce } };
+  }
+
+  private async tx(c: WalletCall, op: Operator, p: Player, status: Tx['status'], balanceAfter?: Micros, error?: string) {
+    await this.store.put('txs', { id: c.txId, roundId: c.roundId, operatorId: op.id, playerId: p.id, type: c.type, amount: c.amount, currency: c.currency, balanceAfter, status, error, createdAt: this.now() });
+  }
+
+  /** Pay out pending wins / rollbacks (run on a timer by the server). */
+  async retryPending() {
+    const pending = await this.store.list('txs', { where: { status: 'pending' } as Partial<Tx>, limit: 200 });
+    let paid = 0;
+    for (const t of pending) {
+      const op = await this.operator(t.operatorId);
+      const p = await this.player(t.playerId);
+      const w = this.wallet(op);
+      const call: WalletCall = { txId: t.id, roundId: t.roundId!, gameId: '', sessionId: '', currency: t.currency, amount: t.amount, type: t.type as WalletCall['type'] };
+      try {
+        const b = t.type === 'rollback' ? await w.rollback(op, p, call) : await w.credit(op, p, call);
+        await this.store.put('txs', { ...t, status: 'ok', balanceAfter: b, error: undefined });
+        const r = t.roundId ? await this.store.get('rounds', t.roundId) : undefined;
+        if (r && t.type === 'win') await this.store.put('rounds', { ...r, status: 'closed', error: undefined, closedAt: this.now() });
+        paid++;
+      } catch {
+        /* next pass */
+      }
+    }
+    return { pending: pending.length, paid };
+  }
+
+  async history(token: string, limit = 50) {
+    const s = await this.session(token);
+    const rounds = await this.store.list('rounds', { where: { playerId: s.playerId, gameId: s.gameId } as Partial<Round>, limit });
+    return rounds.map(publicRound);
+  }
+
+  // ------------------------------------------------------------------ rounds, replay, verify
+
+  async round(id: string) {
+    const r = await this.store.get('rounds', id);
+    if (!r) throw new PlatformError('NOT_FOUND', 'round');
+    return r;
+  }
+
+  async rounds(q: ListQuery<Round>) {
+    return this.store.list('rounds', q);
+  }
+
+  async roundTxs(roundId: string) {
+    const out: Tx[] = [];
+    for (const suf of ['bet', 'win', 'rb']) {
+      const t = await this.store.get('txs', `${roundId}:${suf}`);
+      if (t) out.push(t);
+    }
+    return out;
+  }
+
+  async replay(roundId: string) {
+    const r = await this.round(roundId);
+    const book = await this.books.book(r.gameId, r.mode, r.rtpVariant, r.bookId);
+    return { round: publicRound(r), book };
+  }
+
+  /** A replay-only session for a round (support, disputes, streamers). */
+  async replaySession(roundId: string) {
+    const r = await this.round(roundId);
+    const game = (await this.store.get('games', r.gameId))!;
+    const sep = game.url.includes('?') ? '&' : '?';
+    return { launchUrl: `${this.launchBase}${game.url}${sep}replay=${r.id}` };
+  }
+
+  /**
+   * Recompute a round's pick. Uses the revealed seed if the player rotated it,
+   * otherwise (back office only) the active server seed, without revealing it.
+   */
+  async verify(roundId: string) {
+    const r = await this.round(roundId);
+    const seeds = await this.store.get('seeds', `${r.playerId}|${r.gameId}`);
+    if (!seeds) return { ok: false, reason: 'no seed record', revealed: false };
+    const rev = seeds.revealed.find((x) => x.serverSeedHash === r.serverSeedHash);
+    const serverSeed = rev?.serverSeed ?? (seeds.serverSeedHash === r.serverSeedHash ? seeds.serverSeed : undefined);
+    if (!serverSeed) return { ok: false, reason: 'seed no longer held', revealed: false };
+    if ((await sha256Hex(serverSeed)) !== r.serverSeedHash) return { ok: false, reason: 'seed does not match its hash', revealed: !!rev };
+    const table = await this.books.table(r.gameId, r.mode, r.rtpVariant);
+    if (!table) return { ok: false, reason: 'maths not loaded', revealed: !!rev };
+    const ticket = await fairInt(table.total, serverSeed, r.clientSeed, r.nonce);
+    const row = rowAt(table, ticket);
+    return { ok: row.id === r.bookId && ticket === r.ticket, ticket, bookId: row.id, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+  }
+
+  // ------------------------------------------------------------------ reporting
+
+  private async rollup(r: Round, rtp: number) {
+    if (r.playMode !== 'real') return;
+    const day = dayOf(r.createdAt);
+    const id = `${day}|${r.operatorId}|${r.gameId}|${r.currency}`;
+    const st: DailyStat = (await this.store.get('stats', id)) ?? {
+      id,
+      day,
+      operatorId: r.operatorId,
+      gameId: r.gameId,
+      currency: r.currency,
+      rounds: 0,
+      stake: 0,
+      win: 0,
+      expected: 0,
+      features: 0,
+      bonusBuys: 0,
+      players: [],
+      bigWins: 0,
+    };
+    const set = await this.settings();
+    st.rounds++;
+    st.stake += r.stake;
+    st.win += r.win;
+    st.expected += Math.round(r.stake * rtp);
+    if (r.tags.some((t) => t !== 'win' && t !== 'base')) st.features++;
+    if (r.mode === 'bonusBuy') st.bonusBuys++;
+    if (r.payoutX >= set.bigWinX) st.bigWins++;
+    if (!st.players.includes(r.playerId) && st.players.length < 5000) st.players.push(r.playerId);
+    await this.store.put('stats', st);
+  }
+
+  /** GGR / turnover / RTP for a day range, in USD-equivalent micros. */
+  async summary(q: { from: string; to: string; operatorId?: string; gameId?: string; currency?: string }): Promise<Summary> {
+    const set = await this.settings();
+    const where: Partial<DailyStat> = {};
+    if (q.operatorId) where.operatorId = q.operatorId;
+    if (q.gameId) where.gameId = q.gameId;
+    if (q.currency) where.currency = q.currency;
+    const rows = await this.store.list('stats', { where, from: q.from, to: q.to, desc: false });
+    const totals = emptyAgg();
+    const days = new Map<string, Agg>();
+    const games = new Map<string, Agg>();
+    const ops = new Map<string, Agg>();
+    const curs = new Map<string, Agg>();
+    const allPlayers = new Set<string>();
+    const sets = new Map<Agg, Set<string>>();
+    const add = (m: Map<string, Agg>, k: string, st: DailyStat, fx: number) => {
+      let a = m.get(k);
+      if (!a) m.set(k, (a = emptyAgg()));
+      addTo(a, st, fx);
+      let ps = sets.get(a);
+      if (!ps) sets.set(a, (ps = new Set()));
+      st.players.forEach((p) => ps!.add(p));
+    };
+    for (const st of rows) {
+      const fx = set.fxToUsd[st.currency] ?? 1;
+      addTo(totals, st, fx);
+      st.players.forEach((p) => allPlayers.add(p));
+      add(days, st.day, st, fx);
+      add(games, st.gameId, st, fx);
+      add(ops, st.operatorId, st, fx);
+      add(curs, st.currency, st, 1);
+    }
+    totals.players = allPlayers.size;
+    for (const [a, ps] of sets) a.players = ps.size;
+    // fill empty days so charts are continuous
+    const byDay: (Agg & { day: string })[] = [];
+    for (let t = Date.parse(q.from); t <= Date.parse(q.to); t += DAY) {
+      const d = dayOf(t);
+      byDay.push({ day: d, ...(days.get(d) ?? emptyAgg()) });
+    }
+    return {
+      from: q.from,
+      to: q.to,
+      totals,
+      byDay,
+      byGame: [...games].map(([gameId, a]) => ({ gameId, ...a })).sort((x, y) => y.stake - x.stake),
+      byOperator: [...ops].map(([operatorId, a]) => ({ operatorId, ...a })).sort((x, y) => y.stake - x.stake),
+      byCurrency: [...curs].map(([currency, a]) => ({ currency, ...a })).sort((x, y) => y.rounds - x.rounds),
+    };
+  }
+
+  /** Raw daily rows (for CSV exports and reconciliation). */
+  async dailyRows(q: { from: string; to: string; operatorId?: string; gameId?: string }) {
+    const where: Partial<DailyStat> = {};
+    if (q.operatorId) where.operatorId = q.operatorId;
+    if (q.gameId) where.gameId = q.gameId;
+    return this.store.list('stats', { where, from: q.from, to: q.to, desc: false });
+  }
+
+  // ------------------------------------------------------------------ admin users
+
+  async createAdmin(input: { email: string; name: string; role: Role; password: string }, actor: string) {
+    const email = input.email.trim().toLowerCase();
+    const exists = await this.store.list('admins', { where: { email } as Partial<AdminUser> });
+    if (exists.length) throw new PlatformError('BAD_REQUEST', 'email already used');
+    const { hash, salt } = await hashPassword(input.password);
+    const u: AdminUser = { id: randomId('adm_'), email, name: input.name, role: input.role, passwordHash: hash, salt, createdAt: this.now() };
+    await this.store.put('admins', u);
+    await this.audit(actor, 'admin.create', email, { role: input.role });
+    return safeUser(u);
+  }
+
+  async updateAdmin(id: string, patch: { role?: Role; disabled?: boolean; name?: string }, actor: string) {
+    const u = await this.store.get('admins', id);
+    if (!u) throw new PlatformError('NOT_FOUND', 'admin');
+    Object.assign(u, patch);
+    await this.store.put('admins', u);
+    await this.audit(actor, 'admin.update', u.email, patch);
+    return safeUser(u);
+  }
+
+  async admins() {
+    return (await this.store.list('admins', { desc: false })).map(safeUser);
+  }
+
+  async login(email: string, password: string) {
+    const [u] = await this.store.list('admins', { where: { email: email.trim().toLowerCase() } as Partial<AdminUser> });
+    if (!u || u.disabled) throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    const { hash } = await hashPassword(password, u.salt);
+    if (!safeEqual(hash, u.passwordHash)) throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    const token = 'adm_' + randomHex(24);
+    await this.store.put('adminSessions', { id: token, userId: u.id, expiresAt: this.now() + 12 * 3600_000 });
+    u.lastLoginAt = this.now();
+    await this.store.put('admins', u);
+    await this.audit(u.email, 'admin.login', u.email);
+    return { token, user: safeUser(u) };
+  }
+
+  async adminFromToken(token: string | undefined) {
+    if (!token) throw new PlatformError('UNAUTHORIZED');
+    const s = await this.store.get('adminSessions', token);
+    if (!s || s.expiresAt < this.now()) throw new PlatformError('UNAUTHORIZED');
+    const u = await this.store.get('admins', s.userId);
+    if (!u || u.disabled) throw new PlatformError('UNAUTHORIZED');
+    return safeUser(u);
+  }
+
+  async logout(token: string) {
+    await this.store.del('adminSessions', token);
+  }
+}
+
+export type SafeUser = Omit<AdminUser, 'passwordHash' | 'salt'>;
+const safeUser = (u: AdminUser): SafeUser => {
+  const { passwordHash: _h, salt: _s, ...rest } = u;
+  return rest;
+};
+
+/** What the game client and operator see of a round (no server seed). */
+export const publicRound = (r: Round) => ({
+  id: r.id,
+  gameId: r.gameId,
+  mode: r.mode,
+  playMode: r.playMode,
+  currency: r.currency,
+  bet: r.bet,
+  stake: r.stake,
+  win: r.win,
+  payoutX: r.payoutX,
+  bookId: r.bookId,
+  serverSeedHash: r.serverSeedHash,
+  clientSeed: r.clientSeed,
+  nonce: r.nonce,
+  ticket: r.ticket,
+  status: r.status,
+  createdAt: r.createdAt,
+});
+
+function addTo(a: Agg, st: DailyStat, fx: number) {
+  a.rounds += st.rounds;
+  a.stake += st.stake * fx;
+  a.win += st.win * fx;
+  a.ggr += (st.stake - st.win) * fx;
+  a.expected += st.expected * fx;
+  a.features += st.features;
+  a.bonusBuys += st.bonusBuys;
+  a.bigWins += st.bigWins;
+}
+
+function diff(a: object, b: object) {
+  const out: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = (a as Record<string, unknown>)[k];
+    const y = (b as Record<string, unknown>)[k];
+    if (JSON.stringify(x) !== JSON.stringify(y)) out[k] = y;
+  }
+  return out;
+}

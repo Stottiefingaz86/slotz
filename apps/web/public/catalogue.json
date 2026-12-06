@@ -1,0 +1,55 @@
+[
+  {
+    "id": "proto",
+    "name": "Prototype",
+    "studio": "Slotmaker",
+    "mechanic": "scatterPaysTumble",
+    "tags": [
+      "tumble",
+      "scatter-pays",
+      "bonus-buy",
+      "multipliers"
+    ],
+    "grid": "6×5",
+    "volatility": "high",
+    "maxWinX": 10000,
+    "rtpVariants": {
+      "96": 0.96
+    },
+    "bonusBuyCost": 100,
+    "hitRate": 0.4304146389051786,
+    "featureOdds": 325,
+    "url": "games/proto/",
+    "releasedAt": "2026-12-03",
+    "status": "development",
+    "description": "Engine test game: 6×5 scatter pays with tumbles, free spins and multiplier symbols that add up. Placeholder art; the theme comes later."
+  },
+  {
+    "id": "thunder-herd",
+    "name": "Thunder Herd",
+    "studio": "Slotmaker",
+    "mechanic": "waysHoldWin",
+    "tags": [
+      "new",
+      "hold-and-win",
+      "jackpots",
+      "bonus-buy",
+      "buffalo"
+    ],
+    "grid": "5×4",
+    "volatility": "high",
+    "maxWinX": 10000,
+    "rtpVariants": {
+      "96": 0.96
+    },
+    "bonusBuyCost": 75,
+    "hitRate": 0.48281938082149073,
+    "featureOdds": 242,
+    "url": "games/thunder-herd/",
+    "thumb": "art/thunder-herd/thumb.jpg",
+    "hero": "art/thunder-herd/hero.jpg",
+    "releasedAt": "2026-12-05",
+    "status": "live",
+    "description": "A storm-driven buffalo stampede on 5×4, 1024 ways. Expanding wilds on reels 2–4, and six gold coins trigger Hold & Win with Mini, Minor, Major and Grand jackpots and the Stampede collector."
+  }
+]

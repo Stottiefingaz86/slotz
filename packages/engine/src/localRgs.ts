@@ -94,7 +94,22 @@ class ModeTable {
   }
 }
 
-export class LocalRgs {
+/**
+ * What the game needs from a round server. LocalRgs (in-browser demo maths) and
+ * the platform client both implement it; a platform session also returns the
+ * wallet balance after each round.
+ */
+export interface RgsLike {
+  serverSeedHash: string;
+  clientSeed: string;
+  history: RoundRecord[];
+  init(): Promise<void | { balance?: number; currency?: string; betLevels?: number[]; replay?: { bet: number; mode: 'base' | 'bonusBuy' } }>;
+  play(mode: 'base' | 'bonusBuy', force: ForceOption, bet: number): Promise<{ book: DemoBook; record: RoundRecord; balance?: number }>;
+  rotate(): Promise<{ revealed: string; revealedHash: string; rounds: RoundRecord[] }>;
+  verify(serverSeed: string, expectedHash: string, rounds: RoundRecord[]): Promise<{ ok: boolean; checked: number; reason?: string }>;
+}
+
+export class LocalRgs implements RgsLike {
   serverSeed = '';
   serverSeedHash = '';
   clientSeed = 'my-lucky-seed';
@@ -124,7 +139,7 @@ export class LocalRgs {
     return { revealed, revealedHash, rounds };
   }
 
-  async play(mode: 'base' | 'bonusBuy', force: ForceOption = 'none'): Promise<{ book: DemoBook; record: RoundRecord }> {
+  async play(mode: 'base' | 'bonusBuy', force: ForceOption = 'none', _bet = 1): Promise<{ book: DemoBook; record: RoundRecord }> {
     const table = this.tables[mode];
     if (!table) throw new Error(`mode ${mode} not available`);
     const nonce = ++this.nonce;

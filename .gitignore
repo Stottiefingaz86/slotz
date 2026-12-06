@@ -1,3 +1,4 @@
-node_modules
+apps/server/data
 dist
 games/*/build
+node_modules

@@ -1,0 +1,184 @@
+import { can, dayOf, type Permission, type Platform, type SafeUser } from './platform.js';
+import type { ListQuery } from './store.js';
+import { PlatformError, type GameEntry, type Operator, type Player, type Round, type AuditEntry, type Role } from './types.js';
+
+/**
+ * RPC surface for our own web apps (game client, lobby, back office).
+ * The server mounts it at POST /api/{scope}/{method}; the browser demo calls it
+ * in-process. Operator integrations use the signed REST API instead.
+ */
+export type Scope = 'game' | 'lobby' | 'admin';
+
+/** the house operator our own lobby launches games for */
+export const HOUSE = 'house';
+
+type Args = Record<string, any>;
+type Handler = (p: Platform, a: Args, ctx: { user?: SafeUser; token?: string }) => Promise<unknown>;
+
+const maskOp = (op: Operator) => ({ ...op, secret: op.secret.slice(0, 6) + '…' + op.secret.slice(-4) });
+const maskPlayer = (id: string) => {
+  const ext = id.split(':')[1] ?? id;
+  return ext.length <= 4 ? ext[0] + '***' : ext.slice(0, 2) + '***' + ext.slice(-2);
+};
+
+const game: Record<string, Handler> = {
+  authenticate: (p, a) => p.authenticate(a.session),
+  play: (p, a) => p.play(a.session, { mode: a.mode, bet: a.bet }),
+  setClientSeed: (p, a) => p.setClientSeed(a.session, String(a.clientSeed ?? '')),
+  rotateSeed: (p, a) => p.rotateSeed(a.session),
+  history: (p, a) => p.history(a.session, Math.min(100, a.limit ?? 50)),
+  replay: (p, a) => p.replay(a.roundId),
+};
+
+const lobby: Record<string, Handler> = {
+  async games(p) {
+    const set = await p.settings();
+    const all = await p.games();
+    const op = await p.operator(HOUSE);
+    // the house lobby also shows games still in development, flagged
+    return {
+      studio: set.studioName,
+      currencies: op.currencies,
+      games: all.filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true)).map((g) => ({ ...g, rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
+    };
+  },
+  launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
+  async balance(p, a) {
+    try {
+      return { balance: await p.playerBalance(`${HOUSE}:${a.playerId}`, a.currency) };
+    } catch (e) {
+      if (e instanceof PlatformError && e.code === 'NOT_FOUND') {
+        const op = await p.operator(HOUSE);
+        return { balance: op.funBalance };
+      }
+      throw e;
+    }
+  },
+  async wins(p) {
+    const set = await p.settings();
+    const games = new Map((await p.games()).map((g) => [g.id, g.name]));
+    const rounds = await p.rounds({ where: { status: 'closed', playMode: 'real' } as Partial<Round>, limit: 300 });
+    return rounds
+      .filter((r) => r.payoutX >= Math.min(10, set.bigWinX))
+      .slice(0, 20)
+      .map((r) => ({ id: r.id, game: games.get(r.gameId) ?? r.gameId, gameId: r.gameId, player: maskPlayer(r.playerId), payoutX: r.payoutX, win: r.win, currency: r.currency, at: r.createdAt }));
+  },
+};
+
+const A = (perm: Permission, fn: Handler): Handler & { perm: Permission } => Object.assign(fn, { perm });
+
+const admin: Record<string, Handler & { perm?: Permission }> = {
+  me: async (_p, _a, ctx) => ctx.user,
+  logout: async (p, _a, ctx) => p.logout(ctx.token!),
+
+  dashboard: A('read', async (p, a) => {
+    const to = a.to ?? dayOf(Date.now());
+    const from = a.from ?? dayOf(Date.now() - 29 * 86_400_000);
+    const prevSpan = Date.parse(to) - Date.parse(from) + 86_400_000;
+    const [summary, prev, games, operators, recent, settings] = await Promise.all([
+      p.summary({ from, to, operatorId: a.operatorId, gameId: a.gameId }),
+      p.summary({ from: dayOf(Date.parse(from) - prevSpan), to: dayOf(Date.parse(from) - 86_400_000), operatorId: a.operatorId, gameId: a.gameId }),
+      p.games(),
+      p.operators(),
+      p.rounds({ where: { playMode: 'real' } as Partial<Round>, limit: 400 }),
+      p.settings(),
+    ]);
+    const bigWins = recent.filter((r) => r.payoutX >= settings.bigWinX).slice(0, 12);
+    const issues = recent.filter((r) => r.status !== 'closed' && r.status !== 'failed').slice(0, 12);
+    return { summary, previous: prev.totals, games, operators: operators.map(maskOp), recent: recent.slice(0, 25), bigWins, issues, settings };
+  }),
+  summary: A('read', (p, a) => p.summary(a as never)),
+  dailyRows: A('read', (p, a) => p.dailyRows(a as never)),
+
+  games: A('read', (p) => p.games()),
+  updateGame: A('games:write', (p, a, c) => p.updateGame(a.id, a.patch, c.user!.email)),
+
+  operators: A('read', async (p) => (await p.operators()).map(maskOp)),
+  operator: A('read', async (p, a, c) => {
+    const op = await p.operator(a.id);
+    return can(c.user!.role, 'operators:write') ? op : maskOp(op);
+  }),
+  createOperator: A('operators:write', (p, a, c) => p.createOperator(a.input, c.user!.email)),
+  updateOperator: A('operators:write', async (p, a, c) => maskOp(await p.updateOperator(a.id, a.patch, c.user!.email))),
+  setOperatorGame: A('operators:write', async (p, a, c) => maskOp(await p.setOperatorGame(a.id, a.gameId, a.cfg, c.user!.email))),
+  rotateSecret: A('operators:write', (p, a, c) => p.rotateSecret(a.id, c.user!.email)),
+
+  players: A('read', async (p, a) => {
+    const where: Partial<Player> = {};
+    if (a.operatorId) where.operatorId = a.operatorId;
+    let rows = await p.store.list('players', { where, desc: true });
+    if (a.q) {
+      const q = String(a.q).toLowerCase();
+      rows = rows.filter((x) => x.id.toLowerCase().includes(q));
+    }
+    return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)) };
+  }),
+  player: A('read', async (p, a) => {
+    const player = await p.player(a.id);
+    const rounds = await p.rounds({ where: { playerId: a.id } as Partial<Round>, limit: 500 });
+    const real = rounds.filter((r) => r.playMode === 'real' && r.status === 'closed');
+    let balance: number | null = null;
+    try {
+      balance = await p.playerBalance(a.id);
+    } catch {
+      balance = null;
+    }
+    const stake = real.reduce((s, r) => s + r.stake, 0);
+    const win = real.reduce((s, r) => s + r.win, 0);
+    const op = await p.operator(player.operatorId);
+    return { player, walletMode: op.walletMode, balance, stats: { rounds: real.length, stake, win, net: win - stake, best: real.reduce((m, r) => Math.max(m, r.payoutX), 0) }, rounds: rounds.slice(0, 100) };
+  }),
+  setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email)),
+  adjustBalance: A('wallet:adjust', (p, a, c) => p.adjustBalance(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
+
+  rounds: A('read', async (p, a) => {
+    if (a.id) {
+      try {
+        return { total: 1, rows: [await p.round(a.id)] };
+      } catch {
+        return { total: 0, rows: [] };
+      }
+    }
+    const where: Partial<Round> = {};
+    for (const k of ['operatorId', 'gameId', 'playerId', 'status', 'playMode', 'mode'] as const) if (a[k]) (where as Args)[k] = a[k];
+    const q: ListQuery<Round> = { where, from: a.fromTs, to: a.toTs };
+    let rows = await p.rounds(q);
+    if (a.minX) rows = rows.filter((r) => r.payoutX >= a.minX);
+    return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)) };
+  }),
+  round: A('read', async (p, a) => ({ round: await p.round(a.id), txs: await p.roundTxs(a.id) })),
+  verifyRound: A('read', (p, a) => p.verify(a.id)),
+  replayUrl: A('read', (p, a) => p.replaySession(a.id)),
+  retryPending: A('wallet:adjust', (p) => p.retryPending()),
+
+  audit: A('read', async (p, a) => {
+    const where: Partial<AuditEntry> = {};
+    if (a.actor) where.actor = a.actor;
+    const rows = await p.store.list('audit', { where, limit: a.limit ?? 200 });
+    return rows;
+  }),
+
+  admins: A('read', (p) => p.admins()),
+  createAdmin: A('admins:write', (p, a, c) => p.createAdmin(a.input as { email: string; name: string; role: Role; password: string }, c.user!.email)),
+  updateAdmin: A('admins:write', (p, a, c) => p.updateAdmin(a.id, a.patch, c.user!.email)),
+
+  settings: A('read', (p) => p.settings()),
+  updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),
+};
+
+const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = { game, lobby, admin };
+
+/** Run one RPC. Admin calls need a token (except login); permissions by role. */
+export async function dispatch(p: Platform, scope: Scope, method: string, args: Args = {}, token?: string): Promise<unknown> {
+  if (scope === 'admin' && method === 'login') return p.login(String(args.email ?? ''), String(args.password ?? ''));
+  const h = SCOPES[scope]?.[method];
+  if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
+  const ctx: { user?: SafeUser; token?: string } = { token };
+  if (scope === 'admin') {
+    ctx.user = await p.adminFromToken(token);
+    if (h.perm && !can(ctx.user.role, h.perm)) throw new PlatformError('FORBIDDEN', `${ctx.user.role} cannot ${method}`);
+  }
+  return h(p, args, ctx);
+}
+
+export type { GameEntry };

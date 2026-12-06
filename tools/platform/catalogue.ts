@@ -1,0 +1,42 @@
+/**
+ * Builds the games catalogue (apps/web/public/catalogue.json) from each game's
+ * maths output (client/public/demo.json) and its meta.json.
+ *   npx tsx tools/platform/catalogue.ts
+ */
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { GameEntry } from '../../packages/platform/src/types.js';
+
+const root = join(import.meta.dirname, '../..');
+const out: GameEntry[] = [];
+for (const id of readdirSync(join(root, 'games'))) {
+  const demo = join(root, 'games', id, 'client/public/demo.json');
+  const metaPath = join(root, 'games', id, 'meta.json');
+  if (!existsSync(demo) || !existsSync(metaPath)) continue;
+  const d = JSON.parse(readFileSync(demo, 'utf8'));
+  const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+  const info = d.info ?? {};
+  const base = d.modes.base.rtp as number;
+  out.push({
+    id,
+    name: meta.name ?? d.game.name,
+    studio: meta.studio ?? 'Slotmaker',
+    mechanic: d.game.mechanic ?? info.mechanic ?? 'scatterPaysTumble',
+    tags: meta.tags ?? [],
+    grid: `${d.game.cols}×${d.game.rows}`,
+    volatility: info.volatility ?? 'high',
+    maxWinX: d.game.maxWin,
+    rtpVariants: { '96': Math.round(base * 10000) / 10000 },
+    bonusBuyCost: d.game.bonusBuyCost,
+    hitRate: info.hitRate,
+    featureOdds: info.featureOdds,
+    url: `games/${id}/`,
+    thumb: existsSync(join(root, 'apps/web/public/art', id, 'thumb.jpg')) ? `art/${id}/thumb.jpg` : undefined,
+    hero: existsSync(join(root, 'apps/web/public/art', id, 'hero.jpg')) ? `art/${id}/hero.jpg` : undefined,
+    releasedAt: meta.releasedAt,
+    status: meta.status ?? 'live',
+    description: meta.description ?? '',
+  });
+}
+writeFileSync(join(root, 'apps/web/public/catalogue.json'), JSON.stringify(out, null, 2));
+console.log(`catalogue: ${out.map((g) => g.id).join(', ')}`);

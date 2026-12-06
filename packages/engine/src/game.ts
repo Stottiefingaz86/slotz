@@ -8,7 +8,7 @@ import { EventBus, type GameEvents } from './bus.js';
 import { Camera } from './camera.js';
 import { Fx, FxTextures } from './fx.js';
 import { Banner, BigWin, FONT, WinCounter, WinTag, fonts, style } from './hud.js';
-import { LocalRgs, type DemoData, type ForceOption } from './localRgs.js';
+import { LocalRgs, type DemoData, type ForceOption, type RgsLike } from './localRgs.js';
 import { Particles } from './particles.js';
 import { BookPlayer } from './player.js';
 import { SPEEDS, type SpeedPreset } from './presets.js';
@@ -52,6 +52,8 @@ export interface GameOptions {
   art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
+  /** round server: defaults to the in-browser demo maths; pass the platform client for real sessions */
+  rgs?: RgsLike;
   /** how coin and jackpot values read: multiples of the bet (Booming style) or money */
   coinValues?: 'multiplier' | 'money';
 }
@@ -61,11 +63,13 @@ const DEFAULT_PALETTE = { bg: [0x2a0b5c, 0x07021a], bgFeature: [0x6b0f3a, 0x1202
 export class Game {
   readonly bus = new EventBus<GameEvents>();
   readonly app = new Application();
-  rgs!: LocalRgs;
+  rgs!: RgsLike;
+  /** set when the game is replaying a recorded round */
+  replay?: { bet: number; mode: 'base' | 'bonusBuy' };
   balance: number;
   betIndex: number;
   readonly betLevels: number[];
-  readonly currency: string;
+  currency: string;
   speed: SpeedPreset = SPEEDS.normal;
   busy = false;
   force: ForceOption = 'none';
@@ -121,8 +125,21 @@ export class Game {
   }
 
   get bet() { return this.betLevels[this.betIndex]!; }
+
+  /** select an exact bet (adds it to the levels if missing), e.g. for replays */
+  forceBet(x: number) {
+    let i = this.betLevels.findIndex((b) => Math.abs(b - x) < 1e-9);
+    if (i < 0) {
+      this.betLevels.push(x);
+      this.betLevels.sort((a, b) => a - b);
+      i = this.betLevels.indexOf(x);
+    }
+    this.betIndex = i;
+  }
   get data() { return this.opts.data; }
-  money = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${this.currency}`;
+  /** decimals for money (more for BTC/ETH ladders) */
+  moneyDp = 2;
+  money = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: this.moneyDp, maximumFractionDigits: this.moneyDp })} ${this.currency}`;
   private fmtX = (betMultiple: number) => this.money(betMultiple * this.bet);
 
   async init() {
@@ -274,8 +291,24 @@ export class Game {
     this.root.addChild(banner, bigWin, overlayFx);
     this.scene = { camera, board, title, counter, banner, bigWin, jackpots, logo };
 
-    this.rgs = new LocalRgs(this.data);
-    await this.rgs.init();
+    this.rgs = this.opts.rgs ?? new LocalRgs(this.data);
+    const start = await this.rgs.init();
+    if (start) {
+      if (start.balance !== undefined) this.balance = start.balance;
+      if (start.currency) this.currency = start.currency;
+      if (start.betLevels?.length) {
+        this.betLevels.splice(0, this.betLevels.length, ...start.betLevels);
+        // the platform ladder runs 0.1, 0.2, 0.4, 0.6, 1 … (USD-equivalent): start at about 1
+        this.betIndex = Math.min(this.betLevels.length - 1, 4);
+        const min = Math.min(...this.betLevels);
+        this.moneyDp = Math.max(2, Math.min(8, Math.ceil(-Math.log10(min)) + 1));
+      }
+      if (start.replay) {
+        this.replay = start.replay;
+        this.forceBet(start.replay.bet);
+        this.balance = Math.max(this.balance, start.replay.bet * (this.data.modes.bonusBuy?.cost ?? 100));
+      }
+    }
 
     const toWorld = (p: { x: number; y: number }) => ({ x: board.x + p.x * board.scale.x, y: board.y + p.y * board.scale.y });
     const winTag = (from: { x: number; y: number }, amountX: number, color: number) => {
@@ -442,11 +475,22 @@ export class Game {
       if (Math.random() < 0.35) gsap.delayedCall(0.2 + Math.random() * 0.3, () => this.backdrop?.strike(undefined, 0.7));
       this.backdrop.holdOff(1.6);
     }
+    let res: Awaited<ReturnType<RgsLike['play']>>;
     try {
-      const { book, record } = await this.rgs.play(mode, this.force);
+      res = await this.rgs.play(mode, this.force, bet);
+    } catch (e) {
+      // the round never started: give the stake back on screen and say why
+      this.balance += price;
+      this.bus.emit('balance', { balance: this.balance });
+      this.bus.emit('notice', { message: friendlyError(e) });
+      this.busy = false;
+      return null;
+    }
+    try {
+      const { book, record } = res;
       const payoutX = await this.player.play(book);
       const win = payoutX * bet;
-      this.balance += win;
+      this.balance = res.balance ?? this.balance + win;
       this.bus.emit('balance', { balance: this.balance });
       this.bus.emit('roundResult', { time: Date.now(), mode, bet, cost, payoutX, win, bookId: book.id, nonce: record.nonce, forced: record.forced });
       return win;
@@ -454,4 +498,18 @@ export class Game {
       this.busy = false;
     }
   }
+}
+
+function friendlyError(e: unknown) {
+  const code = (e as { code?: string })?.code ?? '';
+  const map: Record<string, string> = {
+    INSUFFICIENT_FUNDS: 'Not enough balance for this bet',
+    LIMIT_EXCEEDED: 'Bet is outside the allowed limits',
+    INVALID_SESSION: 'Your session has ended. Reopen the game from the lobby',
+    GAME_DISABLED: 'This game is unavailable right now',
+    PLAYER_BLOCKED: 'Your account cannot play right now',
+    OPERATOR_SUSPENDED: 'Play is paused by the casino',
+    WALLET_ERROR: 'Connection problem with the wallet. Your balance is safe',
+  };
+  return map[code] ?? (e instanceof Error ? e.message : 'Something went wrong');
 }

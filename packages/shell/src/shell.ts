@@ -6,6 +6,10 @@ import { css } from './styles.js';
 export interface ShellOptions {
   /** where the home button goes (operator lobby) */
   lobbyUrl?: string;
+  /** home button handler (takes priority over lobbyUrl), e.g. close the lobby overlay */
+  onHome?: () => void;
+  /** skip the intro splash (replays) */
+  noIntro?: boolean;
   /** CSS token overrides, e.g. { '--sm-accent': '#ff6a1a' } */
   theme?: Record<string, string>;
   /** show the review-mode picker (design gates only, never for players) */
@@ -82,7 +86,7 @@ export class Shell {
     new ResizeObserver(measure).observe(this.q('.sm-bar'));
     window.addEventListener('resize', measure);
     measure();
-    if (this.opts.intro !== false && !store.get(`introSkip.${this.game.data.game.id}`, false)) this.showIntro();
+    if (this.opts.intro !== false && !this.opts.noIntro && !store.get(`introSkip.${this.game.data.game.id}`, false)) this.showIntro();
     // bake paytable images in the background so the menu opens instantly
     const info = this.game.data.info;
     if (info) {
@@ -91,6 +95,7 @@ export class Shell {
     }
     const g = this.game;
     g.bus.on('balance', () => this.refresh());
+    g.bus.on('notice', ({ message }) => this.toast(message));
     g.bus.on('roundStart', () => this.refresh());
     g.bus.on('featureTrigger', () => (this.auto.featureHit = true));
     g.bus.on('roundResult', (r) => {
@@ -225,7 +230,8 @@ export class Shell {
       if (el.dataset.ap) return this.setAutoChoice(el.dataset.ap, el.dataset.val!);
       switch (el.dataset.a) {
         case 'home':
-          if (this.opts.lobbyUrl) location.href = this.opts.lobbyUrl;
+          if (this.opts.onHome) this.opts.onHome();
+          else if (this.opts.lobbyUrl) location.href = this.opts.lobbyUrl;
           else this.toast('Lobby link is set by the operator');
           break;
         case 'menu': this.open('menu'); break;

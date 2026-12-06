@@ -1,0 +1,155 @@
+import { DemoBookSource, type BookSource, type DemoModeData } from './books.js';
+import { dispatch, type Scope } from './dispatch.js';
+import { IdbStore } from './idb.js';
+import { Platform } from './platform.js';
+import { MemoryStore, type Store } from './store.js';
+import { PlatformError, type Coll, type Collections, type Mode } from './types.js';
+
+/** How our web apps talk to the platform: the real server, or the in-browser demo. */
+export interface PlatformClient {
+  readonly kind: 'server' | 'browser';
+  call<T = any>(scope: Scope, method: string, args?: Record<string, unknown>): Promise<T>;
+  token?: string;
+}
+
+export class HttpClient implements PlatformClient {
+  readonly kind = 'server' as const;
+  token?: string;
+  constructor(private base: string) {}
+  async call<T>(scope: Scope, method: string, args: Record<string, unknown> = {}) {
+    const res = await fetch(`${this.base}api/${scope}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
+      body: JSON.stringify(args),
+    });
+    const out = await res.json().catch(() => ({ error: 'BAD_RESPONSE' }));
+    if (!res.ok || out.error) throw new PlatformError(out.error ?? 'WALLET_ERROR', out.message ?? out.error);
+    return out.data as T;
+  }
+}
+
+export class LocalClient implements PlatformClient {
+  readonly kind = 'browser' as const;
+  token?: string;
+  constructor(readonly platform: Platform) {}
+  async call<T>(scope: Scope, method: string, args: Record<string, unknown> = {}) {
+    // structuredClone keeps the in-process demo honest (no shared object references)
+    return structuredClone(await dispatch(this.platform, scope, method, args, this.token)) as T;
+  }
+}
+
+/**
+ * Loads a game's maths on demand from its client folder (games/<id>/demo.json).
+ * Used by the browser demo; the server reads the full books from the build.
+ */
+export class FetchBookSource implements BookSource {
+  private inner = new DemoBookSource();
+  private loading = new Map<string, Promise<void>>();
+  constructor(private base: string, private store: Store) {}
+
+  private async ensure(gameId: string) {
+    if (this.inner.has(gameId)) return;
+    let p = this.loading.get(gameId);
+    if (!p) {
+      p = (async () => {
+        const g = await this.store.get('games', gameId);
+        const dir = (g?.url ?? `games/${gameId}/`).replace(/index\.html.*$/, '').replace(/\?.*$/, '');
+        const res = await fetch(`${this.base}${dir.replace(/\/?$/, '/')}demo.json`);
+        if (!res.ok) throw new PlatformError('NOT_FOUND', `maths for ${gameId}`);
+        const d = (await res.json()) as { modes: Partial<Record<Mode, DemoModeData>> };
+        const variant = Object.keys(g?.rtpVariants ?? { '96': 0.96 })[0]!;
+        this.inner.add(gameId, variant, d.modes);
+      })();
+      this.loading.set(gameId, p);
+    }
+    await p;
+  }
+
+  /** register maths already in memory (the game page has its own demo.json) */
+  add(gameId: string, variant: string, modes: Partial<Record<Mode, DemoModeData>>) {
+    this.inner.add(gameId, variant, modes);
+  }
+
+  async table(gameId: string, mode: Mode, variant: string) {
+    await this.ensure(gameId);
+    return this.inner.table(gameId, mode, variant);
+  }
+  async book(gameId: string, mode: Mode, variant: string, id: number) {
+    await this.ensure(gameId);
+    return this.inner.book(gameId, mode, variant, id);
+  }
+}
+
+export type SeedData = Partial<{ [C in Coll]: Collections[C][] }> & { version: number };
+
+let shared: Promise<PlatformClient> | undefined;
+
+/**
+ * Connect to the platform. `base` is the site root relative to the page
+ * ('' for the lobby, '../' for the back office, '../../' for a game).
+ * Uses the server when one answers /api/health, otherwise runs the platform in
+ * this browser on IndexedDB, seeded once from seed.json.
+ */
+export function connect(base: string, opts: { maths?: { gameId: string; variant: string; modes: Partial<Record<Mode, DemoModeData>> } } = {}): Promise<PlatformClient> {
+  shared ??= (async () => {
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 1500);
+      const res = await fetch(`${base}api/health`, { signal: ctl.signal });
+      clearTimeout(t);
+      if (res.ok && (await res.json()).ok) return new HttpClient(base);
+    } catch {
+      /* no server: browser demo */
+    }
+    let store: Store;
+    let idb: IdbStore | undefined;
+    try {
+      idb = await IdbStore.open();
+      store = idb;
+    } catch {
+      store = new MemoryStore();
+    }
+    const seedRes = await fetch(`${base}seed.json`).catch(() => undefined);
+    const seed = seedRes?.ok ? ((await seedRes.json()) as SeedData) : undefined;
+    const have = await store.get('settings', 'global');
+    const stamp = (have as unknown as { seedVersion?: number } | undefined)?.seedVersion;
+    if (seed && stamp !== seed.version) {
+      rebase(seed);
+      if (idb) {
+        await idb.clear();
+        await idb.load(seed);
+      } else for (const [c, rows] of Object.entries(seed)) if (Array.isArray(rows)) for (const r of rows) await store.put(c as Coll, r as never);
+    }
+    const books = new FetchBookSource(base, store);
+    if (opts.maths) books.add(opts.maths.gameId, opts.maths.variant, opts.maths.modes);
+    const platform = new Platform({ store, books, launchBase: base });
+    if (idb) void idb.prune();
+    return new LocalClient(platform);
+  })();
+  return shared;
+}
+
+/** Move seeded demo activity so its last day is today. */
+function rebase(seed: SeedData) {
+  const DAY = 86_400_000;
+  const settings = (seed.settings?.[0] ?? {}) as { seededAt?: number };
+  if (!settings.seededAt) return;
+  const days = Math.floor(Date.now() / DAY) - Math.floor(settings.seededAt / DAY);
+  if (days <= 0) return;
+  const dt = days * DAY;
+  const shiftDay = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') + dt).toISOString().slice(0, 10);
+  for (const rows of Object.values(seed)) {
+    if (!Array.isArray(rows)) continue;
+    for (const r of rows as unknown as Record<string, unknown>[]) {
+      for (const k of ['createdAt', 'closedAt', 'at', 'lastSeenAt', 'lastLoginAt', 'seededAt']) if (typeof r[k] === 'number') r[k] = (r[k] as number) + dt;
+      if (typeof r.day === 'string') {
+        const old = r.day;
+        r.day = shiftDay(old);
+        if (typeof r.id === 'string' && r.id.startsWith(old)) r.id = (r.day as string) + r.id.slice(old.length);
+      }
+    }
+  }
+}
+
+export const fmtMoney = (micros: number, currency = 'USDT', dp = 2) =>
+  `${(micros / 1_000_000).toLocaleString('en', { minimumFractionDigits: dp, maximumFractionDigits: dp })} ${currency}`;
