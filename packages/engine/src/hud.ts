@@ -214,10 +214,13 @@ export class Banner extends Container {
     this.bg.visible = dim;
     this.visible = true;
     this.alpha = 0;
+    // long titles shrink to fit the screen width
+    this.title.scale.set(1);
+    const fit = Math.min(1, (this.w * 0.9) / Math.max(1, this.title.width));
     await gsap
       .timeline()
       .to(this, { alpha: 1, duration: 0.18 })
-      .fromTo(this.title.scale, { x: 0.6, y: 0.6 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(2.2)' }, 0)
+      .fromTo(this.title.scale, { x: 0.6 * fit, y: 0.6 * fit }, { x: fit, y: fit, duration: 0.5, ease: 'back.out(2.2)' }, 0)
       .fromTo(this.title, { y: this.h / 2 - 10 }, { y: this.h / 2 - 30, duration: 0.5, ease: 'power3.out' }, 0)
       .fromTo(this.sub, { alpha: 0, y: this.h / 2 + 90 }, { alpha: 1, y: this.h / 2 + 70, duration: 0.35, ease: 'power2.out' }, 0.2)
       .to(this, { alpha: 0, duration: 0.25 }, `+=${hold}`)

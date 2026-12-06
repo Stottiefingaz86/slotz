@@ -42,6 +42,8 @@ export interface GameEntry {
   url: string;
   thumb?: string;
   hero?: string;
+  /** transparent cut-out for promo cards */
+  banner?: string;
   releasedAt: string;
   status: 'live' | 'disabled' | 'development';
   description: string;

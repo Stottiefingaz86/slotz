@@ -33,6 +33,7 @@ for (const id of readdirSync(join(root, 'games'))) {
     url: `games/${id}/`,
     thumb: existsSync(join(root, 'apps/web/public/art', id, 'thumb.jpg')) ? `art/${id}/thumb.jpg` : undefined,
     hero: existsSync(join(root, 'apps/web/public/art', id, 'hero.jpg')) ? `art/${id}/hero.jpg` : undefined,
+    banner: existsSync(join(root, 'apps/web/public/art', id, 'banner.png')) ? `art/${id}/banner.png` : undefined,
     releasedAt: meta.releasedAt,
     status: meta.status ?? 'live',
     description: meta.description ?? '',

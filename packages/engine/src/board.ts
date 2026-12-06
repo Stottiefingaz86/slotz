@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { Container, FillGradient, Graphics, Sprite, Text, TilingSprite, type Texture, type Ticker } from 'pixi.js';
+import { BlurFilter, Container, FillGradient, Graphics, Sprite, Text, TilingSprite, type Texture, type Ticker } from 'pixi.js';
 import { fonts } from './hud.js';
 import type { Fx } from './fx.js';
 import type { SpeedPreset } from './presets.js';
@@ -758,6 +758,7 @@ export class Board extends Container {
 
   /** Misses on a bolt respin: a faint ✕ per cell, cleared when the respin ends. */
   private crosses = new Graphics();
+  private reelBlur = new BlurFilter({ strengthX: 0, strengthY: 16, quality: 3 });
 
   /**
    * Bolt respin: every open cell runs its own mini reel, cells stop one at a
@@ -782,14 +783,16 @@ export class Board extends Container {
       const v = this.viewAt(p)!;
       v.alpha = 1;
       let t = 0;
+      // a mini reel: symbols stream down under a vertical motion blur
+      v.filters = [this.reelBlur];
       const tick = () => {
         t++;
         if (t % 3 === 0) v.setCell(pool[Math.floor(Math.random() * pool.length)]!);
-        v.y = this.cellY(p.row) + ((t * 37) % 24) - 12;
-        v.alpha = 0.55;
+        v.y = this.cellY(p.row) + ((t * 23) % 30) - 15;
+        v.alpha = 0.7;
       };
       gsap.ticker.add(tick);
-      return { p, v, stop: () => gsap.ticker.remove(tick) };
+      return { p, v, stop: () => { gsap.ticker.remove(tick); v.filters = []; } };
     });
     await wait(0.45 * k);
     for (let i = 0; i < order.length; i++) {
@@ -819,8 +822,14 @@ export class Board extends Container {
         sp.v.setCell('_');
         const x = this.cellX(p.col);
         const y = this.cellY(p.row);
-        const r = this.cellSize * 0.16;
-        this.crosses.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x + r, y - r).lineTo(x - r, y + r).stroke({ color: 0x9fb0d0, width: 10, alpha: 0.5, cap: 'round' });
+        const r = this.cellSize * 0.17;
+        // a carved stone ✕: dark bevel, grey face, light edge
+        const X = (dx: number, dy: number, w: number, color: number, alpha: number) =>
+          this.crosses.moveTo(x - r + dx, y - r + dy).lineTo(x + r + dx, y + r + dy).moveTo(x + r + dx, y - r + dy).lineTo(x - r + dx, y + r + dy).stroke({ color, width: w, alpha, cap: 'round' });
+        X(0, 5, 26, 0x000000, 0.45);
+        X(0, 0, 24, 0x2c2a36, 1);
+        X(0, 0, 16, 0x6e6a7c, 1);
+        X(-2, -3, 5, 0xb8b4c8, 0.7);
       }
       opts.onStop?.(p, hit);
       await wait((hit ? 0.28 : 0.16) * k);

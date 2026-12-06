@@ -20,6 +20,7 @@
     "hitRate": 0.4304146389051786,
     "featureOdds": 325,
     "url": "games/proto/",
+    "thumb": "art/proto/thumb.jpg",
     "releasedAt": "2026-12-03",
     "status": "development",
     "description": "Engine test game: 6×5 scatter pays with tumbles, free spins and multiplier symbols that add up. Placeholder art; the theme comes later."
@@ -48,6 +49,7 @@
     "url": "games/thunder-herd/",
     "thumb": "art/thunder-herd/thumb.jpg",
     "hero": "art/thunder-herd/hero.jpg",
+    "banner": "art/thunder-herd/banner.png",
     "releasedAt": "2026-12-05",
     "status": "live",
     "description": "A storm-driven buffalo stampede on 5×4, 1024 ways. Expanding wilds on reels 2–4, and six gold coins trigger Hold & Win with Mini, Minor, Major and Grand jackpots and the Stampede collector."
@@ -76,8 +78,9 @@
     "url": "games/thunder-wheel/",
     "thumb": "art/thunder-wheel/thumb.jpg",
     "hero": "art/thunder-wheel/hero.jpg",
+    "banner": "art/thunder-wheel/banner.png",
     "releasedAt": "2026-12-06",
     "status": "live",
-    "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Thunder or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
+    "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
   }
 ]

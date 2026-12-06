@@ -193,7 +193,7 @@ export class Game {
     const bgTall = await load(art?.backgroundPortrait);
     // a painted scene replaces the soft bokeh and shows through the reel glass
     this.paintedBg = !!bgTex;
-    if (bgTex) Board.frame.glass = art?.frameBeam ? 0.45 : 0.8;
+    if (bgTex) Board.frame.glass = this.data.game.mechanic === 'wheelRespin' ? 0.97 : art?.frameBeam ? 0.45 : 0.8;
     const tiles = new Set(art?.tiles ?? []);
     if (art?.colors) setSymbolColors(art.colors);
     SymbolView.fit = (c) => (art?.fit?.[c] ?? (tiles.has(c) ? 0.97 : /^L\d/.test(c) ? 0.8 : /^H\d/.test(c) ? 0.97 : 0.94));
@@ -351,6 +351,8 @@ export class Game {
           fmt: this.fmtX,
           setMode,
           strike: () => this.backdrop?.strike(),
+          title: logo ?? title,
+          symbolTex: (id) => this.assets.get(id),
           pool: (info?.symbols ?? []).filter((x) => x.role === 'high' || x.role === 'low').map((x) => x.id),
         })
       : undefined;
@@ -410,22 +412,29 @@ export class Game {
       if (this.wheel) {
         // reels left of centre, the prize wheel half off the right edge, meter beside the reels
         if (mode === 'landscape') {
-          const sc = 700 / board.pixelHeight;
+          // reels a little left of centre, half the wheel showing past their right edge,
+          // the title column on the left (the meter takes its place in the feature),
+          // the win ribbon across the bottom of the frame
+          const bh = 760;
+          const sc = bh / board.pixelHeight;
           board.scale.set(sc);
-          board.position.set(470, 200);
-          title.position.set(190, 330);
+          board.position.set(560, 112);
+          title.position.set(265, 400);
           title.style.fontSize = 56;
-          if (title.width / title.scale.x > 300) title.style.fontSize = Math.floor(56 * (300 / (title.width / title.scale.x)));
-          counter.position.set(190, 700);
-          counter.configure('stack', 290);
+          if (title.width / title.scale.x > 380) title.style.fontSize = Math.floor(56 * (380 / (title.width / title.scale.x)));
+          counter.position.set(560 + (board.pixelWidth * sc) / 2, 112 + bh + 34);
+          counter.configure('row', 640);
+          (logo ?? title).renderable = true;
         } else {
-          const sc = 540 / board.pixelWidth;
+          // the top half of the wheel rises over the reels, the win ribbon across its hub,
+          // the meter as a bar under the reels; no title (as on phones in the genre)
+          const bw = 900;
+          const sc = bw / board.pixelWidth;
           board.scale.set(sc);
-          board.position.set(96, 560);
-          title.position.set(L.w / 2, 260);
-          title.style.fontSize = 72;
-          counter.position.set(L.w / 2, 560 + board.pixelHeight * sc + 130);
-          counter.configure('row', 560);
+          board.position.set((L.w - bw) / 2, 560);
+          counter.position.set(L.w / 2, 560 - 30);
+          counter.configure('row', 700);
+          (logo ?? title).renderable = false;
         }
         this.wheel.layout(mode);
       } else if (mode === 'portrait' && jackpots) {
@@ -486,7 +495,7 @@ export class Game {
       logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? (jackpots ? 210 : 220) : 300) / logo.texture.height));
     }
     // fit the content band into the space between the shell's bars
-    const L2 = this.wheel && mode === 'portrait' ? { ...L, contentTop: 120, contentBottom: board.y + board.pixelHeight * board.scale.y + 230 } : jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
+    const L2 = this.wheel && mode === 'portrait' ? { ...L, contentTop: 110, contentBottom: board.y + board.pixelHeight * board.scale.y + 270 } : jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
     const availH = Math.max(100, sh - this.insets.top - this.insets.bottom);
     const contentH = L2.contentBottom - L2.contentTop;
     const s = Math.min(sw / L.w, availH / contentH);

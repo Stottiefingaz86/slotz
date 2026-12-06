@@ -78,7 +78,7 @@ export async function fairInt(total: number, serverSeed: string, clientSeed: str
 
 export interface RoundRecord { nonce: number; clientSeed: string; mode: 'base' | 'bonusBuy'; bookId: number; ticket: number; forced: boolean }
 
-export type ForceOption = 'none' | 'win' | 'bigWin' | 'freeSpins' | 'best';
+export type ForceOption = 'none' | 'win' | 'bigWin' | 'freeSpins' | 'best' | 'surge';
 
 class ModeTable {
   readonly cum: number[];
@@ -161,7 +161,7 @@ export class LocalRgs implements RgsLike {
         force === 'best'
           ? [...books].sort((a, b) => b.payout - a.payout).slice(0, 3)
           : books.filter((b) =>
-              force === 'freeSpins' ? b.tags.some((t) => t === 'freeSpins' || t === 'holdWin' || t === 'mega' || t === 'ultra') : force === 'bigWin' ? b.payout >= 15 * table.mode.cost : b.payout > 0,
+              force === 'surge' ? b.tags.includes('maxWheel') : force === 'freeSpins' ? b.tags.some((t) => t === 'freeSpins' || t === 'holdWin' || t === 'mega' || t === 'ultra') : force === 'bigWin' ? b.payout >= 15 * table.mode.cost : b.payout > 0,
             );
       book = pool[Math.floor(Math.random() * pool.length)] ?? books[0]!;
     }

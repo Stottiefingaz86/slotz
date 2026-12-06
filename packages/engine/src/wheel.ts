@@ -4,10 +4,10 @@ import { fonts } from './hud.js';
 
 export type WheelSkin = 'super' | 'mega' | 'ultra' | 'max';
 
-/** display names and colours per tier (ours: Storm, Thunder, Tempest, Surge) */
+/** display names and colours per tier (ours: Storm, Lightning, Tempest, Surge) */
 export const WHEEL_SKINS: Record<WheelSkin, { name: string; a: number; b: number; rim: number; glow: number; text: [number, number] }> = {
   super: { name: 'STORM', a: 0x0f6f8f, b: 0x0b4f6e, rim: 0x5fe3ff, glow: 0x4cc9ff, text: [0xfffbe0, 0xffcf4a] },
-  mega: { name: 'THUNDER', a: 0x5a2aa8, b: 0x3d1b7d, rim: 0xc49bff, glow: 0xb388ff, text: [0xfffbe0, 0xffcf4a] },
+  mega: { name: 'LIGHTNING', a: 0x5a2aa8, b: 0x3d1b7d, rim: 0xc49bff, glow: 0xb388ff, text: [0xfffbe0, 0xffcf4a] },
   ultra: { name: 'TEMPEST', a: 0xa8172f, b: 0x74101f, rim: 0xff9a8a, glow: 0xff5d6c, text: [0xfffbe0, 0xffd76a] },
   max: { name: 'SURGE', a: 0x1a1a24, b: 0x0c0c12, rim: 0xffd166, glow: 0xffc23d, text: [0xfff6d0, 0xffb800] },
 };
@@ -33,6 +33,17 @@ export class PrizeWheel extends Container {
   private values: number[] = [];
   skin: WheelSkin = 'super';
   private lastTick = 0;
+  private bulbs = new Graphics();
+  private tickFlash = new Graphics();
+  private spinning = false;
+  private holdIdle = false;
+  private lightMode: 'idle' | 'spin' | 'win' = 'idle';
+  private sideBolts: Graphics[] = [];
+  private flick!: Graphics;
+  private lastRot = 0;
+  private t = 0;
+  /** idle drift speed, radians per second */
+  idleSpeed = 0.12;
 
   constructor(
     readonly radius: number,
@@ -47,10 +58,65 @@ export class PrizeWheel extends Container {
     this.outerGlow.width = this.outerGlow.height = radius * 3;
     this.outerGlow.alpha = 0.35;
     this.disc.addChild(this.slices, this.hiGlow, this.labels, this.studs);
-    this.addChild(this.outerGlow, this.disc, this.rim, this.hub, this.pointer);
+    this.tickFlash.blendMode = 'add';
+    this.addChild(this.outerGlow, this.disc, this.rim, this.bulbs, this.hub, this.pointer, this.tickFlash);
     this.drawRim();
     this.drawHub();
     this.drawPointer();
+    gsap.ticker.add(this.tick);
+  }
+
+  /** slow idle turn + chasing rim lights */
+  private tick = (_time: number, dtMs: number) => {
+    const dt = Math.min(0.05, dtMs / 1000);
+    this.t += dt;
+    if (!this.spinning && !this.holdIdle) this.disc.rotation += this.idleSpeed * dt;
+    this.drawBulbs();
+    // side bolts crackle
+    this.sideBolts.forEach((b, i) => (b.alpha = 0.75 + 0.25 * Math.sin(this.t * (9 + i * 4)) * Math.sin(this.t * 23 + i)));
+    // fast turns smear the numbers
+    const w = dt > 0 ? Math.abs(this.disc.rotation - this.lastRot) / dt : 0;
+    this.lastRot = this.disc.rotation;
+    this.labels.alpha = Math.max(0.3, Math.min(1, 1.25 - w / 14));
+  };
+
+  private drawBulbs() {
+    const n = 28;
+    const r = this.radius * 0.955;
+    const g = this.bulbs;
+    g.clear();
+    const speed = this.lightMode === 'spin' ? 22 : this.lightMode === 'win' ? 0 : 3;
+    const head = this.t * speed;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      let on: number;
+      if (this.lightMode === 'win') on = (Math.floor(this.t * 8) + i) % 2 ? 1 : 0.15;
+      else {
+        // two bright heads chasing round the rim with soft tails
+        const d = (((head - i) % (n / 2)) + n / 2) % (n / 2);
+        on = Math.max(0.18, 1 - d / 4);
+      }
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      g.circle(x, y, this.radius * 0.03).fill({ color: 0x3a2200, alpha: 0.9 });
+      g.circle(x, y, this.radius * 0.022).fill({ color: on > 0.5 ? 0xfff6cc : 0xffc23d, alpha: 0.35 + on * 0.65 });
+      if (on > 0.6) g.circle(x, y, this.radius * 0.045).fill({ color: 0xffe08a, alpha: (on - 0.6) * 0.5 });
+    }
+  }
+
+  /** move the pointer (radians, 0 = 3 o'clock, π/2 = 6 o'clock, π = 9 o'clock) */
+  setPointerAngle(a: number) {
+    if (a === this.pointerAngle) return;
+    this.pointerAngle = a;
+    this.pointer.removeChildren().forEach((c) => c.destroy());
+    this.drawPointer();
+  }
+
+  /** let the wheel drift again after a win */
+  resumeIdle() {
+    this.holdIdle = false;
+    this.lightMode = 'idle';
+    this.hiGlow.clear();
   }
 
   /** Re-skin for a tier and show its values. */
@@ -64,15 +130,17 @@ export class PrizeWheel extends Container {
     };
     if (!animate) return apply();
     // flash white, swap, settle
-    const flash = new Graphics().circle(0, 0, this.radius * 1.02).fill({ color: 0xffffff });
+    // the wheel blows out to a white silhouette, pops, then cools into the new skin
+    const flash = new Graphics().circle(0, 0, this.radius * 1.04).fill({ color: 0xffffff });
     flash.alpha = 0;
-    flash.blendMode = 'add';
     this.addChild(flash);
+    const s = this.scale.x;
     gsap
       .timeline({ onComplete: () => flash.destroy() })
-      .to(flash, { alpha: 0.85, duration: 0.12, onComplete: apply })
-      .to(flash, { alpha: 0, duration: 0.5, ease: 'power2.out' });
-    gsap.fromTo(this.scale, { x: 1.06, y: 1.06 }, { x: 1, y: 1, duration: 0.6, ease: 'back.out(2.5)', delay: 0.1 });
+      .to(flash, { alpha: 1, duration: 0.14, ease: 'power2.in', onComplete: apply })
+      .to(this.scale, { x: s * 1.1, y: s * 1.1, duration: 0.16, ease: 'power2.out' }, 0.1)
+      .to(this.scale, { x: s, y: s, duration: 0.5, ease: 'back.out(2.5)' }, 0.28)
+      .to(flash, { alpha: 0, duration: 0.65, ease: 'power2.out' }, 0.32);
   }
 
   private sliceAngle(i: number) {
@@ -171,20 +239,86 @@ export class PrizeWheel extends Container {
 
   private drawPointer() {
     const r = this.radius;
-    const g = new Graphics();
-    // a gold arrowhead sitting on the rim, pointing at the wheel centre
-    const L = r * 0.24;
-    const W = r * 0.1;
-    const gold = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xfff1b8 }, { offset: 0.5, color: 0xf2b731 }, { offset: 1, color: 0x8a5000 }], textureSpace: 'local' });
-    g.poly([L * 0.15, 0, -L, -W, -L * 0.82, 0, -L, W]).fill({ color: 0x000000, alpha: 0.35 });
-    g.poly([0, 0, -L, -W, -L * 0.8, 0, -L, W]).fill(gold).stroke({ color: 0x3a1d00, width: 3, join: 'round' });
-    g.circle(-L * 0.78, 0, W * 0.45).fill({ color: 0xffe9a8 }).stroke({ color: 0x5a3000, width: 2 });
-    // place at the rim, pointing inward
     const a = this.pointerAngle;
+    const gold = () => new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xfff1b8 }, { offset: 0.5, color: 0xf2b731 }, { offset: 1, color: 0x8a5000 }], textureSpace: 'local' });
+    // flanking lightning bolts on the rim either side of the pointer (static, they flicker)
+    this.sideBolts = [];
+    for (const side of [-1, 1]) {
+      const b = new Graphics();
+      const s = r * 0.0125;
+      b.poly([3, -10, -6, 2, 0, 2, -3, 12, 7, -2, 1, -2].map((v) => v * s)).fill(gold()).stroke({ color: 0x5a3000, width: 2, join: 'round' });
+      const ang = a + side * 0.42;
+      b.position.set(Math.cos(ang) * r * 1.03, Math.sin(ang) * r * 1.03);
+      b.rotation = ang + Math.PI / 2 + side * 0.5;
+      this.pointer.addChild(b);
+      this.sideBolts.push(b);
+    }
+    // arrowhead biting into the slices, under a winged gold crest that sits on the rim
+    const g = new Graphics();
+    const L = r * 0.3;
+    const W = r * 0.085;
+    g.poly([0, 0, -L, -W, -L * 0.75, 0, -L, W]).fill({ color: 0x000000, alpha: 0.35 });
+    g.poly([0, 0, -L, -W, -L * 0.78, 0, -L, W]).fill(gold()).stroke({ color: 0x3a1d00, width: 3, join: 'round' });
+    // crest: wings + medallion
+    const cx = -L * 1.02;
+    for (const side of [-1, 1]) {
+      const wing: number[] = [];
+      for (let i = 0; i <= 5; i++) {
+        const t = i / 5;
+        wing.push(cx - r * 0.02 - t * r * 0.1, side * (r * 0.05 + t * r * 0.17));
+      }
+      wing.push(cx - r * 0.18, side * r * 0.1, cx - r * 0.02, side * r * 0.02);
+      g.poly(wing).fill(gold()).stroke({ color: 0x3a1d00, width: 2, join: 'round' });
+      for (let f = 0; f < 3; f++) g.moveTo(cx - r * 0.04 - f * r * 0.035, side * (r * 0.06 + f * r * 0.04)).lineTo(cx - r * 0.1 - f * r * 0.03, side * (r * 0.05 + f * r * 0.035)).stroke({ color: 0x7a4300, width: 2 });
+    }
+    g.circle(cx, 0, r * 0.085).fill(gold()).stroke({ color: 0x3a1d00, width: 3 });
+    g.circle(cx, 0, r * 0.05).fill({ color: 0x0b1a33 }).stroke({ color: 0xffe08a, width: 2 });
+    const bs = r * 0.0055;
+    // the bolt emblem sits at the medallion; shift it there
+    const emblem = new Graphics().poly([2, -9, -5, 1, 0, 1, -2, 9, 5, -1, 0, -1].map((v) => v * bs)).fill({ color: 0xffd23f }).stroke({ color: 0xfff6c8, width: 1.5 });
+    emblem.position.set(cx, 0);
+    emblem.rotation = -(a + Math.PI);
+    g.addChild(emblem);
+    // place at the rim, pointing inward
     g.position.set(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86);
     g.rotation = a + Math.PI;
-    g.pivot.set(0, 0);
     this.pointer.addChild(g);
+    this.flick = g;
+  }
+
+  /** tip of the pointer, in the wheel's parent space */
+  pointerTip(out = 0.86) {
+    const a = this.pointerAngle;
+    return { x: this.x + Math.cos(a) * this.radius * out * this.scale.x, y: this.y + Math.sin(a) * this.radius * out * this.scale.y };
+  }
+
+  /** burst of light at the pointer (arcs arriving, wins) */
+  flarePointer(strength = 1) {
+    const a = this.pointerAngle;
+    const x = Math.cos(a) * this.radius * 0.95;
+    const y = Math.sin(a) * this.radius * 0.95;
+    const f = new Graphics();
+    f.blendMode = 'add';
+    f.circle(x, y, this.radius * 0.12 * strength).fill({ color: 0xffffff, alpha: 0.9 }).circle(x, y, this.radius * 0.28 * strength).fill({ color: 0x9fe3ff, alpha: 0.35 });
+    this.addChild(f);
+    gsap.fromTo(f.scale, { x: 0.5, y: 0.5 }, { x: 1.2, y: 1.2, duration: 0.35, ease: 'power2.out' });
+    gsap.to(f, { alpha: 0, duration: 0.45, delay: 0.1, onComplete: () => f.destroy() });
+    gsap.fromTo(this.flick.scale, { x: 1.25, y: 1.25 }, { x: 1, y: 1, duration: 0.45, ease: 'back.out(3)' });
+  }
+
+  /**
+   * The winning value lifts off the wheel: a copy of its label, placed in the
+   * wheel's parent space at the pointer, for the caller to fly away.
+   */
+  liftValue(index: number) {
+    const src = this.labels.children[index] as Text | undefined;
+    const t = new Text({ text: src?.text ?? '', style: src?.style.clone() });
+    t.anchor.set(0.5);
+    const p = this.pointerTip(0.62);
+    t.position.set(p.x, p.y);
+    t.scale.set(this.scale.x);
+    if (src) src.alpha = 0.25;
+    return t;
   }
 
   /** current slice under the pointer */
@@ -210,7 +344,12 @@ export class PrizeWheel extends Container {
     while (end > start - TAU * turns) end -= TAU;
     this.hiGlow.clear();
     this.lastTick = this.sliceUnderPointer();
-    const flick = this.pointer.children[0]!;
+    const flick = this.flick;
+    this.spinning = true;
+    this.holdIdle = true;
+    this.lightMode = 'spin';
+    const tipX = Math.cos(this.pointerAngle) * this.radius * 0.84;
+    const tipY = Math.sin(this.pointerAngle) * this.radius * 0.84;
     return new Promise<void>((resolve) => {
       gsap.to(this.disc, {
         rotation: end,
@@ -222,11 +361,17 @@ export class PrizeWheel extends Container {
             this.lastTick = s;
             gsap.killTweensOf(flick);
             gsap.fromTo(flick, { rotation: this.pointerAngle + Math.PI - 0.22 }, { rotation: this.pointerAngle + Math.PI, duration: 0.18, ease: 'back.out(3)' });
+            // spark where the pointer hits the pins
+            this.tickFlash.clear().circle(tipX, tipY, this.radius * 0.07).fill({ color: 0xffe9a8, alpha: 0.9 }).circle(tipX, tipY, this.radius * 0.14).fill({ color: 0xffc23d, alpha: 0.25 });
+            gsap.killTweensOf(this.tickFlash);
+            gsap.fromTo(this.tickFlash, { alpha: 1 }, { alpha: 0, duration: 0.2 });
             this.onTick?.();
           }
         },
         onComplete: () => {
           this.disc.rotation = ((this.disc.rotation % TAU) + TAU) % TAU;
+          this.spinning = false;
+          this.lightMode = 'win';
           resolve();
         },
       });
@@ -248,10 +393,29 @@ export class PrizeWheel extends Container {
     const label = this.labels.children[index];
     if (label) gsap.fromTo(label.scale, { x: 1, y: 1 }, { x: 1.35, y: 1.35, duration: 0.35, yoyo: true, repeat: 3, ease: 'sine.inOut' });
     gsap.fromTo(this.outerGlow, { alpha: 1 }, { alpha: 0.4, duration: 1.4 });
+    // light rays bursting out of the winning slice, past the rim
+    const rays = new Graphics();
+    rays.blendMode = 'add';
+    const mid = this.disc.rotation + a0 + step / 2;
+    for (let i = 0; i < 9; i++) {
+      const a = mid + (i - 4) * step * 0.12;
+      const len = this.radius * (1.25 + (i % 3) * 0.12);
+      rays.moveTo(Math.cos(a) * this.radius * 0.3, Math.sin(a) * this.radius * 0.3).lineTo(Math.cos(a) * len, Math.sin(a) * len).stroke({ color: 0xfff1b8, width: this.radius * 0.025, alpha: 0.5, cap: 'round' });
+    }
+    this.addChild(rays);
+    gsap.fromTo(rays.scale, { x: 0.6, y: 0.6 }, { x: 1.15, y: 1.15, duration: 0.9, ease: 'power2.out' });
+    gsap.fromTo(rays, { alpha: 1 }, { alpha: 0, duration: 1.1, ease: 'power2.in', onComplete: () => rays.destroy() });
   }
 
   clearHighlight() {
     this.hiGlow.clear();
+    for (const c of this.labels.children) c.alpha = 1;
+    this.resumeIdle();
+  }
+
+  override destroy(o?: Parameters<Container['destroy']>[0]) {
+    gsap.ticker.remove(this.tick);
+    super.destroy(o);
   }
 
   /** where energy from the board should fly to (wheel-local centre) */

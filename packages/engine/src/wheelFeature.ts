@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
-import type { Container, Texture } from 'pixi.js';
+import { type Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Arcs, type P } from './arcs.js';
 import { wait, type Board, type Pos } from './board.js';
 import type { EventBus, GameEvents } from './bus.js';
 import type { Camera } from './camera.js';
@@ -17,10 +18,14 @@ export interface WheelInfo {
 }
 
 /**
- * Presentation for wheel games: bolts lock and respin with a level meter at
- * the side, the prize wheel re-skins as tiers are reached, bolts charge the
- * wheel, the camera turns to it and it spins. Also the coin rush and the
- * all-or-nothing surge wheel.
+ * Presentation for wheel games, choreographed after the genre leader:
+ *  - the wheel never leaves its slot: half of it hides behind the reels' frame
+ *    (right edge in landscape, top edge in portrait) and it idles slowly;
+ *  - bolts crackle into the pointer, the level meter materialises beside the
+ *    reels, the frame trim and wheel re-skin per tier (white silhouette pop);
+ *  - for the spin the camera creeps in on reels + wheel together while the
+ *    reels dim, the wheel teases to a stop, the value lifts off and flies to
+ *    the win plate, then everything eases back.
  */
 export function createWheelFeature(d: {
   world: Container;
@@ -36,17 +41,44 @@ export function createWheelFeature(d: {
   setMode: (m: 'base' | 'freeSpins') => void;
   strike: () => void;
   pool: string[];
+  /** the game title: it gives way to the meter during the feature */
+  title?: Container;
+  /** symbol art, for the surge cover */
+  symbolTex?: (id: string) => Texture;
 }) {
   const { board, camera, counter, banner, bus, info } = d;
   const tiers = info.tiers;
-  const radius = board.pixelHeight * 0.62;
-  const wheel = new PrizeWheel(radius, Math.PI, d.glowTex, () => bus.emit('wheelTick', {}));
+  const radius = board.pixelHeight * 0.52;
+  const wheel = new PrizeWheel(radius, 0, d.glowTex, () => bus.emit('wheelTick', {}));
   wheel.setTier(tiers[0]!.id, tiers[0]!.values);
-  const meter = new LevelMeter(board.pixelHeight * 0.96, tiers);
-  meter.alpha = 0;
-  // the wheel sits behind the reels' frame edge; the meter beside the reels
   d.world.addChildAt(wheel, Math.max(0, d.world.getChildIndex(board)));
+
+  // trim around the reels that takes the tier's colour, and a dimmer for the spin
+  const trim = new Graphics();
+  const dim = new Graphics().rect(-8, -8, board.pixelWidth + 16, board.pixelHeight + 16).fill({ color: 0x05030a });
+  dim.alpha = 0;
+  board.addChild(trim, dim);
+  const drawTrim = (skin: WheelSkin | 'base') => {
+    const c = skin === 'base' ? 0x3fa7d8 : WHEEL_SKINS[skin].glow;
+    const w = board.pixelWidth;
+    const h = board.pixelHeight;
+    trim.clear()
+      .rect(-10, -10, w + 20, h + 20).stroke({ color: c, width: 22, alpha: 0.18 })
+      .rect(-6, -6, w + 12, h + 12).stroke({ color: c, width: 9, alpha: 0.95 })
+      .rect(-3, -3, w + 6, h + 6).stroke({ color: 0xffffff, width: 2, alpha: 0.45 });
+    // faint cell gridlines in the tier colour
+    for (let c2 = 1; c2 < board.cols; c2++) trim.moveTo(c2 * board.cellSize, 0).lineTo(c2 * board.cellSize, h).stroke({ color: c, width: 3, alpha: skin === 'base' ? 0 : 0.55 });
+    for (let r = 1; r < board.rows; r++) trim.moveTo(0, r * board.cellSize).lineTo(w, r * board.cellSize).stroke({ color: c, width: 3, alpha: skin === 'base' ? 0 : 0.55 });
+  };
+  drawTrim('base');
+
+  const arcs = new Arcs();
+  d.world.addChild(arcs);
+
+  let meter = new LevelMeter(board.pixelHeight * 0.96, tiers, 'vertical');
+  meter.alpha = 0;
   d.world.addChild(meter);
+
   let count = 0;
   const tierFor = (n: number) => {
     let t: (typeof tiers)[number] | undefined;
@@ -55,22 +87,73 @@ export function createWheelFeature(d: {
   };
   const k = () => Math.max(0.5, d.speed().celebrationScale);
 
-  /** wheel centre in board-local coordinates (for energy trails) */
-  const wheelInBoard = () => ({ x: (wheel.x - board.x) / board.scale.x, y: (wheel.y - board.y) / board.scale.y });
+  // ------------------------------------------------------------- geometry
+  let mode: 'portrait' | 'landscape' = 'landscape';
+  const bs = () => board.scale.x;
+  const cellW = (p: Pos): P => ({ x: board.x + board.cellX(p.col) * bs(), y: board.y + board.cellY(p.row) * bs() });
+  const boardRect = () => ({ x: board.x, y: board.y, w: board.pixelWidth * bs(), h: board.pixelHeight * bs() });
+  const tip = () => wheel.pointerTip(0.97);
+  /** the point the camera leans toward for the spin: between reels and wheel */
+  const focus = () => {
+    const r = boardRect();
+    return mode === 'landscape' ? { x: (r.x + wheel.x + wheel.radius * wheel.scale.x) / 2, y: r.y + r.h / 2 } : { x: r.x + r.w / 2, y: (wheel.y - wheel.radius * wheel.scale.y + r.y + r.h) / 2 - r.h * 0.12 };
+  };
 
-  const showMeter = (on: boolean) => {
-    gsap.to(meter, { alpha: on ? 1 : 0, duration: 0.4 });
-    gsap.fromTo(meter.scale, { x: on ? 0.6 : meter.scale.x }, { x: board.scale.x, duration: 0.45, ease: on ? 'back.out(2)' : 'power2.in' });
+  const placeMeter = () => {
+    const r = boardRect();
+    const s = bs();
+    meter.scale.set(s);
+    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness / 2 + 22) * s, r.y + r.h * 0.02);
+    else meter.position.set(r.x + r.w * 0.02, r.y + r.h + 26);
+  };
+
+  const titleFade = (on: boolean) => d.title && gsap.to(d.title, { alpha: on ? 1 : 0, duration: 0.35 });
+
+  // ------------------------------------------------------------- effects
+  /** crackle along the outside of the frame (top and bottom edges) */
+  const frameCrackle = (color = 0x9fe3ff) => {
+    const r = boardRect();
+    const edge = Math.random() < 0.5 ? r.y - 6 : r.y + r.h + 6;
+    const a = r.x + r.w * (0.05 + Math.random() * 0.3);
+    const b = r.x + r.w * (0.6 + Math.random() * 0.35);
+    arcs.crawl([{ x: a, y: edge }, { x: (a + b) / 2, y: edge }, { x: b, y: edge }], { color, life: 0.45, width: 3.5, jag: 0.04 });
+  };
+  /** gold bars along the grid lines between a bolt and its locked neighbours */
+  const linkBolt = (p: Pos, held: Pos[]) => {
+    for (const q of held) {
+      if (Math.abs(q.col - p.col) + Math.abs(q.row - p.row) !== 1) continue;
+      arcs.beam(cellW(p), cellW(q), { color: 0xffc23d, width: 5 * bs(), life: 0.7, grow: 0.15 });
+    }
+  };
+  /** every locked bolt bridges to its neighbours: the whole grid lights as a lattice */
+  const lattice = (held: Pos[]) => {
+    held.forEach((p, i) => gsap.delayedCall(i * 0.05, () => linkBolt(p, held)));
+  };
+  const dimBoard = (on: boolean, dur = 0.8) => gsap.to(dim, { alpha: on ? 0.5 : 0, duration: dur, ease: 'power2.inOut' });
+  const zoomIn = (dur: number) => {
+    const f = focus();
+    const z = mode === 'landscape' ? 1.15 : 1.24;
+    camera.push(f.x, f.y, z, 1.1);
+    // keep creeping in through the spin
+    return gsap.delayedCall(1.1, () => camera.push(f.x, f.y, z + 0.06, Math.max(1, dur - 1.1)));
+  };
+
+  const skin = (id: WheelSkin) => {
+    drawTrim(id);
+    gsap.fromTo(trim, { alpha: 0.2 }, { alpha: 1, duration: 0.5 });
   };
 
   const finish = async () => {
     board.clearCrosses();
     board.exitHold();
-    showMeter(false);
-    camera.release(0.6);
+    meter.hide();
+    titleFade(true);
     d.setMode('base');
+    drawTrim('base');
     count = 0;
-    await wait(0.2);
+    dimBoard(false, 0.6);
+    camera.release(0.9);
+    await wait(0.5);
   };
 
   const feature: WheelFeature = {
@@ -80,40 +163,68 @@ export function createWheelFeature(d: {
       count = bolts.length;
       board.pulse(bolts);
       for (const p of bolts) board.fx.burst(board.cellX(p.col), board.cellY(p.row), 0xffd23f, 0.9);
-      d.strike();
-      camera.shake(0.35);
-      camera.punch(0.05);
+      camera.shake(0.3);
       if (random) {
         // a strike charges a lone bolt
         await wait(0.3);
         d.strike();
         await banner.show('CHARGED', 'BOLT RESPIN', 0.8);
       }
+      // each bolt crackles into the pointer; the pointer flares as they arrive
+      bolts.forEach((p, i) =>
+        gsap.delayedCall(i * 0.12, () => {
+          arcs.zap(cellW(p), tip, { life: 0.55, width: 5, branches: 2, grow: 0.14 });
+          gsap.delayedCall(0.14, () => wheel.flarePointer(0.8));
+        }),
+      );
+      await wait(0.45 + bolts.length * 0.12);
+      wheel.flarePointer(1.4);
+      d.strike();
+      camera.punch(0.04);
+      // one more arc out to where the meter forms, which materialises from white
       bus.emit('featureTrigger', { spins: 0 });
+      titleFade(false);
       d.setMode('freeSpins');
+      placeMeter();
       meter.set(count, false);
-      showMeter(true);
+      arcs.zap(cellW(bolts[0]!), () => meter.centre, { life: 0.5, width: 5, branches: 2, grow: 0.12 });
+      await wait(0.2);
+      meter.materialise();
       const t = tierFor(count) ?? tiers[0]!;
-      wheel.setTier(t.id, t.values, true);
+      if (wheel.skin !== t.id) wheel.setTier(t.id, t.values, true);
+      skin(t.id);
+      // the machine leans in a touch for the feature
+      const f = focus();
+      if (mode === 'landscape') camera.push(f.x, f.y, 1.03, 0.8);
       await board.enterRespin(bolts);
+      lattice(bolts);
       counter.setSpins(null);
     },
 
     async respin(landed, missed, total, _tier, tense) {
+      if (Math.random() < 0.6) frameCrackle();
       await board.respinCells(landed, missed, info.bolt.symbolId, d.pool, d.speed(), {
         tense,
-        onBolt: () => {
+        onBolt: (p?: Pos) => {
           count++;
           meter.set(count);
-          camera.shake(0.14);
+          camera.shake(0.12);
           bus.emit('coinLand', { cell: info.bolt.symbolId });
+          if (p) {
+            linkBolt(p, board.heldCoins().map((h) => h.pos));
+            arcs.zap(cellW(p), tip, { life: 0.4, width: 3.5, branches: 1, grow: 0.1 });
+            gsap.delayedCall(0.1, () => wheel.flarePointer(0.6));
+          }
+          frameCrackle(0xffd23f);
           const before = tierFor(count - 1);
           const now = tierFor(count);
           if (now && now.id !== before?.id) {
-            // tier up: the wheel transforms
+            // tier up: a strike in the sky, the wheel blows out white and comes back re-skinned
             d.strike();
-            camera.punch(0.04);
+            camera.punch(0.05);
+            camera.shake(0.25);
             wheel.setTier(now.id, now.values, true);
+            skin(now.id);
             void banner.show(WHEEL_SKINS[now.id].name, 'WHEEL UNLOCKED', 0.5, false);
           }
         },
@@ -128,27 +239,40 @@ export function createWheelFeature(d: {
         await finish();
         return;
       }
-      // every bolt charges the wheel
-      const held = board.heldCoins();
-      held.forEach(({ pos }, i) =>
-        gsap.delayedCall(i * 0.07, () => board.fx.energy(board.cellX(pos.col), board.cellY(pos.row), 0xffd23f, 2, wheelInBoard, undefined, 0.55)),
-      );
-      await wait(0.7 + held.length * 0.07);
-      d.strike();
-      camera.push(wheel.x - radius * 0.35, wheel.y, 1.1, 0.7);
+      // the lattice lights, every bolt fires into the pointer
+      const held = board.heldCoins().map((h) => h.pos);
+      lattice(held);
       await wait(0.5);
+      held.forEach((p, i) =>
+        gsap.delayedCall(i * 0.06, () => arcs.zap(cellW(p), tip, { life: 0.5, width: 4, branches: 1, grow: 0.12, color: 0xffe08a })),
+      );
+      await wait(0.3 + held.length * 0.06);
+      wheel.flarePointer(1.6);
+      d.strike();
+      camera.shake(0.3);
+      await wait(0.3);
     },
 
     async spin(tier, segments, index, value, before) {
       wheel.setTier(tier as WheelSkin, segments);
-      await wheel.spinTo(index, { duration: 6.2 * Math.min(1, k() + 0.2) });
+      const dur = 7.2 * Math.min(1, k() + 0.2);
+      dimBoard(true);
+      const creep = zoomIn(dur + 1);
+      wheel.idleSpeed = 0.6;
+      await wait(0.9);
+      await wheel.spinTo(index, { duration: dur });
+      creep.kill();
       wheel.highlight(index);
+      wheel.flarePointer(1.5);
       camera.shake(0.3);
+      camera.punch(0.05);
       bus.emit('winShow', { amountX: value, tumble: 0 });
+      await flyValue(index);
       counter.countTo(before + value, 0.9, 'TOTAL WIN');
       counter.pulse(1.2);
-      await banner.show(`${WHEEL_SKINS[tier as WheelSkin].name} WHEEL`, d.fmt(value), 1.2);
+      wheel.idleSpeed = 0.12;
       await finish();
+      await banner.show(`${WHEEL_SKINS[tier as WheelSkin].name} WHEEL`, d.fmt(value), 1.0);
     },
 
     async coins(coins, total, before) {
@@ -192,45 +316,118 @@ export function createWheelFeature(d: {
       for (let i = 0; i < 3; i++) {
         d.strike();
         camera.shake(0.3);
-        await wait(0.25);
+        frameCrackle();
+        await wait(0.22);
       }
-      await banner.show('STORM SURGE', 'ALL OR NOTHING', 1.0);
+      // a giant bolt covers the reels
+      const cover = surgeCover();
+      await wait(0.5);
+      await banner.show('STORM SURGE', 'ALL OR NOTHING', 0.9, false);
       d.setMode('freeSpins');
+      titleFade(false);
       wheel.setTier('max', segments, true);
-      camera.push(wheel.x - radius * 0.35, wheel.y, 1.1, 0.7);
-      await wait(0.6);
-      await wheel.spinTo(index, { duration: 7.5 });
+      skin('max');
+      arcs.zap({ x: board.x + boardRect().w / 2, y: board.y + boardRect().h / 2 }, tip, { life: 0.6, width: 6, branches: 3, color: 0xffd23f });
+      await wait(0.7);
+      const dur = 8;
+      dimBoard(true);
+      const creep = zoomIn(dur + 1);
+      await wait(0.9);
+      await wheel.spinTo(index, { duration: dur });
+      creep.kill();
       if (value > 0) {
         wheel.highlight(index);
+        wheel.flarePointer(2);
         d.strike();
         camera.shake(0.8);
+        await flyValue(index);
         counter.countTo(before + value, 1.2, 'TOTAL WIN');
-        await banner.show('SURGE', d.fmt(value), 1.6);
-      } else await banner.show('SO CLOSE', 'THE STORM PASSES', 0.9);
+      } else {
+        camera.shake(0.2);
+        await banner.show('SO CLOSE', 'THE STORM PASSES', 0.9);
+      }
+      gsap.to(cover, { alpha: 0, duration: 0.5, onComplete: () => cover.destroy({ children: true }) });
       await finish();
-      const first = tiers[0]!;
-      wheel.setTier(first.id, first.values, true);
+      if (value > 0) await banner.show('SURGE', d.fmt(value), 1.4);
     },
   };
 
-  /** place wheel and meter around the board for the current layout */
-  const layout = (mode: 'portrait' | 'landscape') => {
-    const s = board.scale.x;
-    const bw = board.pixelWidth * s;
-    const bh = board.pixelHeight * s;
-    meter.scale.set(s);
-    meter.position.set(board.x - 44 * s, board.y + bh * 0.02);
-    wheel.scale.set(s);
-    // clear of the frame so the pointer shows, the far side runs off screen
-    wheel.position.set(board.x + bw + radius * s * 1.04 + 8, board.y + bh / 2);
-    void mode;
+  /** the winning number lifts off the wheel, swells and flies to the win plate */
+  const flyValue = async (index: number) => {
+    const t = wheel.liftValue(index);
+    d.world.addChild(t);
+    const s = t.scale.x;
+    const to = { x: counter.x, y: counter.y };
+    await new Promise<void>((res) =>
+      gsap.timeline({ onComplete: res })
+        .to(t.scale, { x: s * 2.4, y: s * 2.4, duration: 0.45, ease: 'back.out(2)' })
+        .to(t, { rotation: 0, duration: 0.45 }, 0)
+        .to(t, { x: (t.x + to.x) / 2, y: Math.min(t.y, to.y) - 40, duration: 0.45, ease: 'power2.out' }, 0)
+        .to(t, { x: to.x, y: to.y, duration: 0.5, ease: 'power2.in' }, 0.6)
+        .to(t.scale, { x: s * 1.2, y: s * 1.2, duration: 0.5, ease: 'power2.in' }, 0.6)
+        .call(() => {
+          board.fx.bloom((to.x - board.x) / bs(), (to.y - board.y) / bs(), 0xffd76a, 1.4, 1);
+          counter.pulse(1.4);
+        })
+        .to(t, { alpha: 0, duration: 0.2 }),
+    );
+    t.destroy();
+  };
+
+  /** the surge: one giant bolt over the whole grid (until the spin is done) */
+  const surgeCover = () => {
+    const c = new Graphics().rect(0, 0, board.pixelWidth, board.pixelHeight).fill({ color: 0x14080a, alpha: 0.92 });
+    const tex = d.symbolTex?.(info.bolt.symbolId);
+    if (tex) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.position.set(board.pixelWidth / 2, board.pixelHeight / 2);
+      const fit = (Math.min(board.pixelWidth, board.pixelHeight) * 0.94) / Math.max(tex.width, tex.height);
+      sp.scale.set(fit);
+      c.addChild(sp);
+      gsap.fromTo(sp.scale, { x: fit * 0.3, y: fit * 0.3 }, { x: fit, y: fit, duration: 0.6, ease: 'back.out(2)' });
+    }
+    board.addChildAt(c, board.getChildIndex(trim));
+    gsap.fromTo(c, { alpha: 0 }, { alpha: 1, duration: 0.25 });
+    board.fx.bloom(board.pixelWidth / 2, board.pixelHeight / 2, 0xffd23f, 2, 1.2);
+    return c;
+  };
+
+  /** the game has placed the reels: tuck the wheel behind them, meter beside them */
+  const layout = (m: 'portrait' | 'landscape') => {
+    mode = m;
+    const r = boardRect();
+    const s = bs();
+    if (m === 'landscape') {
+      wheel.scale.set(s);
+      wheel.setPointerAngle(0);
+      // about a third of the wheel shows past the frame's right edge, the size of the reels
+      wheel.position.set(r.x + r.w - radius * s * 0.3, r.y + r.h / 2);
+    } else {
+      wheel.scale.set(s * 0.78);
+      wheel.setPointerAngle(-Math.PI / 2);
+      // the top half of the wheel rises over the frame, its hub behind the ribbon
+      wheel.position.set(r.x + r.w / 2, r.y - 30);
+    }
+    const want = m === 'landscape' ? 'vertical' : 'horizontal';
+    if (meter.orientation !== want) {
+      const a = meter.alpha;
+      const n = meter.count;
+      meter.destroy({ children: true });
+      meter = new LevelMeter(want === 'vertical' ? board.pixelHeight * 0.96 : board.pixelWidth * 0.96, tiers, want);
+      meter.alpha = a;
+      meter.set(n, false);
+      d.world.addChild(meter);
+    }
+    placeMeter();
   };
 
   /** new round: back to the first tier */
   const reset = () => {
     if (wheel.skin !== tiers[0]!.id) wheel.setTier(tiers[0]!.id, tiers[0]!.values, true);
     wheel.clearHighlight();
+    arcs.clear();
   };
 
-  return { feature, layout, reset, wheel, meter };
+  return { feature, layout, reset, wheel, get meter() { return meter; } };
 }

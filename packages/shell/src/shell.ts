@@ -456,7 +456,7 @@ export class Shell {
     );
     if (info.mechanic === 'wheelRespin') {
       const t = info.tiers!;
-      const names: Record<string, string> = { super: 'Storm', mega: 'Thunder', ultra: 'Tempest' };
+      const names: Record<string, string> = { super: 'Storm', mega: 'Lightning', ultra: 'Tempest' };
       const tierRows = t
         .map((x, i) => {
           const to = (t[i + 1]?.minBolts ?? 10) - 1;
@@ -526,7 +526,7 @@ export class Shell {
       <p>Malfunction voids all pays and plays. Wins are shown in the currency of your account.</p>`;
     if (info.mechanic === 'wheelRespin') {
       const t = info.tiers!;
-      const name: Record<string, string> = { super: 'Storm', mega: 'Thunder', ultra: 'Tempest' };
+      const name: Record<string, string> = { super: 'Storm', mega: 'Lightning', ultra: 'Tempest' };
       const tiersTxt = t
         .map((x, i) => {
           const to = (t[i + 1]?.minBolts ?? 10) - 1;
