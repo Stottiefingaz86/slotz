@@ -263,4 +263,7 @@ export const css = /* css */ `
 .sm-review { position: fixed; top: calc(74px + var(--sm-top)); left: 50%; transform: translateX(-50%); z-index: 6; height: 32px; padding: 0 10px; border-radius: 999px;
   background: rgba(255,80,80,.18); border: 1px dashed rgba(255,120,120,.6); color: #ffd0d0; font: 600 12px var(--sm-font); }
 @media (prefers-reduced-motion: reduce) { .sm *, .sm *::before, .sm *::after { transition: none !important; animation: none !important; } }
+  .sm-tiers { list-style: none; padding: 0; margin: 4px 0 14px; display: grid; gap: 6px; }
+  .sm-tiers li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); font-weight: 600; }
+  .sm-tiers small { display: block; opacity: .6; font-weight: 500; }
 `;

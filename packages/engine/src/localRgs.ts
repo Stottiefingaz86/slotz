@@ -20,7 +20,7 @@ export interface DemoMode {
 
 /** Player-facing game facts, generated from the maths build (paytable, rules). */
 export interface GameInfo {
-  mechanic?: 'scatterPaysTumble' | 'waysHoldWin';
+  mechanic?: 'scatterPaysTumble' | 'waysHoldWin' | 'wheelRespin';
   symbols: { id: string; role: string; pays?: Record<string, number> }[];
   /** scatter-pays games */
   minCount?: number;
@@ -31,6 +31,12 @@ export interface GameInfo {
   coin?: { symbolId: string; values: string[] };
   holdWin?: { triggerCount: number; respins: number; buyStartCoins: number };
   jackpots?: { mini: number; minor: number; major: number; grand: number };
+  /** wheel games */
+  lines?: number[][];
+  bolt?: { symbolId: string; buyStartBolts: number };
+  tiers?: { id: 'super' | 'mega' | 'ultra'; minBolts: number; values: number[] }[];
+  coins?: { symbols: string[]; values: number[] };
+  maxWheel?: { prize: number };
   maxWin: number;
   rtp: { base: number; bonusBuy?: number };
   volatility: string;
@@ -155,7 +161,7 @@ export class LocalRgs implements RgsLike {
         force === 'best'
           ? [...books].sort((a, b) => b.payout - a.payout).slice(0, 3)
           : books.filter((b) =>
-              force === 'freeSpins' ? b.tags.includes('freeSpins') || b.tags.includes('holdWin') : force === 'bigWin' ? b.payout >= 15 * table.mode.cost : b.payout > 0,
+              force === 'freeSpins' ? b.tags.some((t) => t === 'freeSpins' || t === 'holdWin' || t === 'mega' || t === 'ultra') : force === 'bigWin' ? b.payout >= 15 * table.mode.cost : b.payout > 0,
             );
       book = pool[Math.floor(Math.random() * pool.length)] ?? books[0]!;
     }

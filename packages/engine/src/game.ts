@@ -1,6 +1,7 @@
 import { gsap } from 'gsap';
 import { Application, Assets, Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { SoundKit, type SoundTheme } from './audio.js';
+import { createWheelFeature, type WheelInfo } from './wheelFeature.js';
 import { Rain, StormBackdrop, type BackdropPalette } from './backdrop.js';
 import { Board, SymbolView } from './board.js';
 import { JackpotBar, type JackpotTier } from './jackpots.js';
@@ -98,6 +99,8 @@ export class Game {
   private backdrop?: StormBackdrop;
   private paintedBg = false;
   private halo?: Sprite;
+  /** wheel games: prize wheel, meter and feature controller */
+  private wheel?: ReturnType<typeof createWheelFeature>;
   /** synthesised sound effects and soundtrack */
   sound?: SoundKit;
   private haloFlash?: Sprite;
@@ -328,6 +331,30 @@ export class Game {
     };
 
     const info = this.data.info;
+    const wheelGame = this.data.game.mechanic === 'wheelRespin';
+    const winfo = info as unknown as WheelInfo | undefined;
+    const setMode = (m: 'base' | 'freeSpins') => {
+      gsap.to(this.bgFs, { alpha: m === 'freeSpins' ? 1 : 0, duration: 0.8 });
+      this.backdrop?.setFeature(m === 'freeSpins');
+    };
+    this.wheel = wheelGame && winfo
+      ? createWheelFeature({
+          world,
+          board,
+          camera,
+          counter,
+          banner,
+          bus: this.bus,
+          glowTex: fxTex.glow,
+          info: winfo,
+          speed: () => this.speed,
+          fmt: this.fmtX,
+          setMode,
+          strike: () => this.backdrop?.strike(),
+          pool: (info?.symbols ?? []).filter((x) => x.role === 'high' || x.role === 'low').map((x) => x.id),
+        })
+      : undefined;
+    if (this.wheel) this.bus.on('roundStart', () => this.wheel!.reset());
     this.player = new BookPlayer({
       board,
       camera,
@@ -337,15 +364,13 @@ export class Game {
       bus: this.bus,
       speed: () => this.speed,
       fmt: this.fmtX,
-      isTrigger: ways ? (c) => c.startsWith('C:') : (c) => c === (info?.scatter?.symbolId ?? 'S'),
+      isTrigger: wheelGame ? (c) => c === (winfo?.bolt.symbolId ?? 'B') : ways ? (c) => c.startsWith('C:') : (c) => c === (info?.scatter?.symbolId ?? 'S'),
       linkTriggers: !ways,
-      triggerCount: ways ? info?.holdWin?.triggerCount ?? 6 : info?.scatter?.triggerCount ?? 4,
+      triggerCount: wheelGame ? 3 : ways ? info?.holdWin?.triggerCount ?? 6 : info?.scatter?.triggerCount ?? 4,
+      wheel: this.wheel?.feature,
       retriggerCount: info?.scatter?.retriggerCount ?? 3,
       jackpot: (n) => (info?.jackpots as Record<string, number> | undefined)?.[n] ?? 0,
-      setMode: (m) => {
-        gsap.to(this.bgFs, { alpha: m === 'freeSpins' ? 1 : 0, duration: 0.8 });
-        this.backdrop?.setFeature(m === 'freeSpins');
-      },
+      setMode,
       onJackpot: (t) => jackpots?.hit(t as JackpotTier),
       strike: () => this.backdrop?.strike(),
       setSpinsLeft: (n, caption) => counter.setSpins(n, caption),
@@ -382,7 +407,28 @@ export class Game {
       camera.setSize(L.w, L.h);
       banner.resize(L.w, L.h);
       bigWin.resize(L.w, L.h);
-      if (mode === 'portrait' && jackpots) {
+      if (this.wheel) {
+        // reels left of centre, the prize wheel half off the right edge, meter beside the reels
+        if (mode === 'landscape') {
+          const sc = 700 / board.pixelHeight;
+          board.scale.set(sc);
+          board.position.set(470, 200);
+          title.position.set(190, 330);
+          title.style.fontSize = 56;
+          if (title.width / title.scale.x > 300) title.style.fontSize = Math.floor(56 * (300 / (title.width / title.scale.x)));
+          counter.position.set(190, 700);
+          counter.configure('stack', 290);
+        } else {
+          const sc = 540 / board.pixelWidth;
+          board.scale.set(sc);
+          board.position.set(96, 560);
+          title.position.set(L.w / 2, 260);
+          title.style.fontSize = 72;
+          counter.position.set(L.w / 2, 560 + board.pixelHeight * sc + 130);
+          counter.configure('row', 560);
+        }
+        this.wheel.layout(mode);
+      } else if (mode === 'portrait' && jackpots) {
         // logo, jackpot plaques, reels, then the win plate under the reels
         // a painted frame adds posts on both sides, so the reels shrink a little to keep it on screen
         const bs = this.opts.art?.frameBeam ? 0.9 : 1;
@@ -436,11 +482,11 @@ export class Game {
     if (logo) {
       logo.position.copyFrom(title.position);
       if (mode === 'portrait' && jackpots) logo.y = 180;
-      const maxW = mode === 'portrait' ? 760 : (L.w - board.pixelWidth * board.scale.x) / 2 - 60;
+      const maxW = this.wheel ? (mode === 'portrait' ? 640 : 400) : mode === 'portrait' ? 760 : (L.w - board.pixelWidth * board.scale.x) / 2 - 60;
       logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? (jackpots ? 210 : 220) : 300) / logo.texture.height));
     }
     // fit the content band into the space between the shell's bars
-    const L2 = jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
+    const L2 = this.wheel && mode === 'portrait' ? { ...L, contentTop: 120, contentBottom: board.y + board.pixelHeight * board.scale.y + 230 } : jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
     const availH = Math.max(100, sh - this.insets.top - this.insets.bottom);
     const contentH = L2.contentBottom - L2.contentTop;
     const s = Math.min(sw / L.w, availH / contentH);

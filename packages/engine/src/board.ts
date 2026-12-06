@@ -756,6 +756,106 @@ export class Board extends Container {
     this.drawLocks();
   }
 
+  /** Misses on a bolt respin: a faint ✕ per cell, cleared when the respin ends. */
+  private crosses = new Graphics();
+
+  /**
+   * Bolt respin: every open cell runs its own mini reel, cells stop one at a
+   * time (reading order), a landed bolt slams in, a miss leaves an ✕. The last
+   * open cell spins longer when `tense` (it could lift the wheel tier).
+   */
+  async respinCells(
+    landed: Pos[],
+    missed: Pos[],
+    bolt: string,
+    pool: string[],
+    speed: SpeedPreset,
+    opts: { tense?: boolean; onBolt?: (p: Pos) => void; onStop?: (p: Pos, hit: boolean) => void } = {},
+  ) {
+    if (!this.crosses.parent) this.addChild(this.crosses);
+    const k = Math.max(0.45, speed.celebrationScale);
+    const open = [...landed.map((p) => ({ p, hit: true })), ...missed.map((p) => ({ p, hit: false }))].sort((a, b) => a.p.row - b.p.row || a.p.col - b.p.col);
+    // shuffle stop order a little so hits are not always last
+    const order = open.sort(() => Math.random() - 0.5);
+    this.crosses.clear();
+    const spinners = order.map(({ p }) => {
+      const v = this.viewAt(p)!;
+      v.alpha = 1;
+      let t = 0;
+      const tick = () => {
+        t++;
+        if (t % 3 === 0) v.setCell(pool[Math.floor(Math.random() * pool.length)]!);
+        v.y = this.cellY(p.row) + ((t * 37) % 24) - 12;
+        v.alpha = 0.55;
+      };
+      gsap.ticker.add(tick);
+      return { p, v, stop: () => gsap.ticker.remove(tick) };
+    });
+    await wait(0.45 * k);
+    for (let i = 0; i < order.length; i++) {
+      const { p, hit } = order[i]!;
+      const sp = spinners[i]!;
+      const last = i === order.length - 1;
+      if (last && opts.tense) {
+        // hold the last cell: glow, slow down, then decide
+        this.fx.bloom(this.cellX(p.col), this.cellY(p.row), 0xffd23f, 1.2, 1.4);
+        gsap.fromTo(sp.v.scale, { x: 1, y: 1 }, { x: 1.08, y: 1.08, duration: 0.25, yoyo: true, repeat: 5 });
+        await wait(1.5 * k);
+      }
+      sp.stop();
+      sp.v.y = this.cellY(p.row);
+      sp.v.alpha = 1;
+      if (hit) {
+        sp.v.setCell(bolt);
+        gsap.fromTo(sp.v, { y: this.cellY(p.row) - this.cellSize * 0.5 }, { y: this.cellY(p.row), duration: 0.18, ease: 'power3.in', onComplete: () => {
+          sp.v.impact(5600);
+          this.fx.bloom(sp.v.x, sp.v.y, 0xffd23f, 1.1, 1.0);
+          this.fx.sparkle(sp.v.x, sp.v.y, 0xfff1a8, 5, this.cellSize * 0.5);
+          gsap.to(sp.v.glow, { alpha: 0.6, duration: 0.3 });
+          opts.onBolt?.(p);
+        } });
+        this.lockSet.add(p.col * 100 + p.row);
+      } else {
+        sp.v.setCell('_');
+        const x = this.cellX(p.col);
+        const y = this.cellY(p.row);
+        const r = this.cellSize * 0.16;
+        this.crosses.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x + r, y - r).lineTo(x - r, y + r).stroke({ color: 0x9fb0d0, width: 10, alpha: 0.5, cap: 'round' });
+      }
+      opts.onStop?.(p, hit);
+      await wait((hit ? 0.28 : 0.16) * k);
+    }
+    this.drawLocks();
+    await wait(0.25 * k);
+  }
+
+  clearCrosses() {
+    gsap.to(this.crosses, { alpha: 0, duration: 0.2, onComplete: () => { this.crosses.clear(); this.crosses.alpha = 1; } });
+  }
+
+  /** Lock bolts in place for a respin (like enterHold, without the coin glow). */
+  async enterRespin(bolts: Pos[]) {
+    await this.enterHold(bolts);
+  }
+
+  /** Draw a payline through cell centres. */
+  drawLine(positions: Pos[], color: number) {
+    if (positions.length < 2) return;
+    const pts = positions.map((p) => [this.cellX(p.col), this.cellY(p.row)] as const);
+    const ext = this.cellSize * 0.42;
+    const [x0, y0] = pts[0]!;
+    const [x1, y1] = pts[1]!;
+    const [xa, ya] = pts[pts.length - 2]!;
+    const [xb, yb] = pts[pts.length - 1]!;
+    const n0 = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const n1 = Math.hypot(xb - xa, yb - ya) || 1;
+    const path = [[x0 - ((x1 - x0) / n0) * ext, y0 - ((y1 - y0) / n0) * ext], ...pts, [xb + ((xb - xa) / n1) * ext, yb + ((yb - ya) / n1) * ext]];
+    const flat = path.flat();
+    this.beams.poly(flat, false).stroke({ color, width: 26, alpha: 0.22, join: 'round', cap: 'round' });
+    this.beams.poly(flat, false).stroke({ color, width: 10, alpha: 0.9, join: 'round', cap: 'round' });
+    this.beams.poly(flat, false).stroke({ color: 0xffffff, width: 3, alpha: 0.9, join: 'round', cap: 'round' });
+  }
+
   /** Stampede collector: energy from every other coin streams into it. */
   async collect(pos: Pos, value: number, speed: SpeedPreset) {
     const target = { x: this.cellX(pos.col), y: this.cellY(pos.row) };

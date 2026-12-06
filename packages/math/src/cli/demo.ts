@@ -95,6 +95,16 @@ const info =
           featureOdds: Math.round(baseStats!.featureOdds['freeSpins'] ?? 0),
         };
       })()
+    : spec.mechanic === 'wheelRespin'
+    ? {
+        ...common,
+        lines: spec.lines,
+        bolt: { symbolId: spec.bolt.symbolId, buyStartBolts: spec.bolt.buyStartBolts },
+        tiers: spec.tiers.map((t) => ({ id: t.id, minBolts: t.minBolts, values: t.segments.map((x) => x.value) })),
+        coins: { symbols: spec.coins.symbols, values: Object.keys(spec.coins.values).map(Number) },
+        maxWheel: { prize: Math.max(...spec.maxWheel.segments) },
+        featureOdds: Math.round(baseStats!.featureOdds['respin'] ?? 0),
+      }
     : {
         ...common,
         wild: spec.wild,

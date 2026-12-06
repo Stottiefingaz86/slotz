@@ -54,7 +54,7 @@ const settings: Settings & { seedVersion: number; seededAt: number } = {
   fxToUsd: { USD: 1, USDT: 1, USDC: 1, EUR: 1.08, BTC: 95000, ETH: 3400, SOL: 180, LTC: 90 },
   bigWinX: 50,
   studioName: 'Slotmaker',
-  seedVersion: 5,
+  seedVersion: 6,
   seededAt: NOW,
 };
 // typical stakes per currency, in that currency

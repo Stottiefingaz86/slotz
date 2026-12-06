@@ -7,3 +7,4 @@ export * from './provablyFair.js';
 export * from './io.js';
 export { ScatterPaysTumble, bracketPay, isMultiplierCell, multiplierValue } from './mechanics/scatterPaysTumble.js';
 export { WaysHoldWin, coinValue, isCoinCell } from './mechanics/waysHoldWin.js';
+export { WheelRespin } from './mechanics/wheelRespin.js';

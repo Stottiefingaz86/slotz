@@ -90,7 +90,7 @@ export class Shell {
     // bake paytable images in the background so the menu opens instantly
     const info = this.game.data.info;
     if (info) {
-      const extra = info.mechanic === 'waysHoldWin' ? ['C:5', 'K:0', 'C:mini', 'C:minor', 'C:major'] : ['M:25'];
+      const extra = info.mechanic === 'waysHoldWin' ? ['C:5', 'K:0', 'C:mini', 'C:minor', 'C:major'] : info.mechanic === 'wheelRespin' ? ['C:25'] : ['M:25'];
       void Promise.all([...info.symbols.filter((x) => x.role !== 'coin').map((x) => this.img(x.id)), ...extra.map((x) => this.img(x))]);
     }
     const g = this.game;
@@ -173,7 +173,16 @@ export class Shell {
     // images fill in as they bake, so the splash appears instantly
     const pics = (ids: string[]) => ids.map((id) => `<img data-cell="${esc(id)}" alt="">`).join('');
     let cards: { art: string; title: string; text: string }[];
-    if (info.mechanic === 'waysHoldWin') {
+    if (info.mechanic === 'wheelRespin') {
+      const t = info.tiers!;
+      const top = (id: string) => Math.max(...(t.find((x) => x.id === id)?.values ?? [0])).toLocaleString('en');
+      const b = info.bolt!.symbolId;
+      cards = [
+        { art: pics([b, b, b]), title: 'Bolt respin', text: '3 or more bolts lock in place and respin. Every new bolt keeps it going.' },
+        { art: pics([b]), title: 'Storm · Thunder · Tempest', text: `More bolts unlock a bigger wheel: up to ${top('super')}×, ${top('mega')}× and ${top('ultra')}×.` },
+        { art: pics(['C:25', 'H1', 'C:25']), title: 'Gold Rush', text: 'Fill all 9 spots with animals and every one turns into a gold coin.' },
+      ];
+    } else if (info.mechanic === 'waysHoldWin') {
       const jp = info.jackpots!;
       const hw = info.holdWin!;
       cards = [
@@ -383,8 +392,9 @@ export class Shell {
     const info = this.game.data.info;
     const price = this.game.money((this.game.data.modes.bonusBuy?.cost ?? 100) * this.game.bet);
     const hw = info?.mechanic === 'waysHoldWin';
-    const img = info ? `<img src="${await this.img(hw ? 'C:5' : info.scatter!.symbolId)}" alt="">` : '';
-    const what = hw ? `Hold &amp; Win with ${info!.holdWin!.buyStartCoins} coins` : `${info?.scatter?.awardSpins ?? 10} free spins with multipliers`;
+    const wh = info?.mechanic === 'wheelRespin';
+    const img = info ? `<img src="${await this.img(wh ? info.bolt!.symbolId : hw ? 'C:5' : info.scatter!.symbolId)}" alt="">` : '';
+    const what = wh ? `Bolt respin with ${info!.bolt!.buyStartBolts} bolts` : hw ? `Hold &amp; Win with ${info!.holdWin!.buyStartCoins} coins` : `${info?.scatter?.awardSpins ?? 10} free spins with multipliers`;
     this.q('[data-v=buyText]').innerHTML = `${img}<div><span class="sm-label">${what}</span><b class="sm-num">${esc(price)}</b></div>`;
   }
 
@@ -444,6 +454,27 @@ export class Shell {
         return `<div class="sm-sym"><img src="${await this.img(s.id)}" alt="${s.id}"><ul>${rows}</ul></div>`;
       }),
     );
+    if (info.mechanic === 'wheelRespin') {
+      const t = info.tiers!;
+      const names: Record<string, string> = { super: 'Storm', mega: 'Thunder', ultra: 'Tempest' };
+      const tierRows = t
+        .map((x, i) => {
+          const to = (t[i + 1]?.minBolts ?? 10) - 1;
+          const vals = [...new Set(x.values)].sort((a, b) => a - b).map((v) => `${v.toLocaleString('en')}×`).join(' · ');
+          return `<li><span>${names[x.id]} wheel <small>${x.minBolts}${to > x.minBolts ? `–${to}` : ''} bolts</small></span>${vals}</li>`;
+        })
+        .join('');
+      return `
+      <h3>Features</h3>
+      <div class="sm-feature"><img src="${await this.img(info.bolt!.symbolId)}" alt="Bolt"><p><b>Bolt respin</b>3 or more bolts start a respin; 1 or 2 can start it at random. Bolts lock in place and the other spots respin. A respin that lands at least one new bolt goes again; the first one that lands none ends it.</p></div>
+      <div class="sm-feature"><img src="${await this.img(info.bolt!.symbolId)}" alt="Wheel"><p><b>The wheel</b>At the end of the respin, the number of bolts picks the wheel, which spins once and pays its multiplier.</p></div>
+      <ul class="sm-tiers">${tierRows}</ul>
+      <div class="sm-feature"><img src="${await this.img('C:25')}" alt="Gold coin"><p><b>Gold Rush</b>When all 9 spots show animals, each turns into a gold coin worth ${Math.min(...info.coins!.values)}× to ${Math.max(...info.coins!.values).toLocaleString('en')}×. All coins are added up; line wins on that spin still pay.</p></div>
+      <div class="sm-feature"><img src="${await this.img(info.bolt!.symbolId)}" alt="Surge"><p><b>Storm Surge</b>Very rarely the storm breaks on any spin and spins the Surge wheel: ${info.maxWheel!.prize.toLocaleString('en')}× or nothing.</p></div>
+      <h3>Symbols</h3>
+      <p class="lead">3 of a kind on a line, for your bet of ${this.game.money(bet)}. ${info.lines!.length} lines, all active; wins on different lines add up.</p>
+      <div class="sm-pay">${(await Promise.all(paying.map(async (s) => `<div class="sm-sym"><img src="${await this.img(s.id)}" alt="${s.id}"><ul><li><span>3×</span>${m(s.pays!['3']!)}</li></ul></div>`))).join('')}</div>`;
+    }
     if (info.mechanic === 'waysHoldWin') {
       const jp = info.jackpots!;
       const hw = info.holdWin!;
@@ -493,6 +524,25 @@ export class Shell {
       <h3>Fairness and maths</h3>
       <p>Every round is chosen from pre-simulated outcomes using a provably fair draw you can verify (see Provably fair). The theoretical RTP is ${pct(info.rtp.base)}; about ${(info.hitRate * 100).toFixed(0)}% of spins return a win.</p>
       <p>Malfunction voids all pays and plays. Wins are shown in the currency of your account.</p>`;
+    if (info.mechanic === 'wheelRespin') {
+      const t = info.tiers!;
+      const name: Record<string, string> = { super: 'Storm', mega: 'Thunder', ultra: 'Tempest' };
+      const tiersTxt = t
+        .map((x, i) => {
+          const to = (t[i + 1]?.minBolts ?? 10) - 1;
+          return `${x.minBolts}${to > x.minBolts ? `–${to}` : ''} bolts spin the ${name[x.id]} wheel (${Math.min(...x.values).toLocaleString('en')}×–${Math.max(...x.values).toLocaleString('en')}×)`;
+        })
+        .join('; ');
+      return `${facts('Bolt respin')}
+      <h3>How to play</h3>
+      <p>The game is played on a ${g.cols}×${g.rows} grid with ${info.lines!.length} fixed lines. Three matching symbols on a line, from left to right, win the amount in the paytable. Wins on different lines add up. Bolts do not pay on lines.</p>
+      <p><b>Bolt respin.</b> Landing 3 or more bolts starts the respin; landing 1 or 2 can start it at random. Bolts lock in place and every other spot respins. Each respin that lands at least one new bolt is followed by another; the respin ends after one that lands none. If fewer than 3 bolts are locked at the end, no wheel is spun.</p>
+      <p><b>The wheel.</b> ${tiersTxt}. The wheel spins once; the multiplier it stops on is paid on your bet.</p>
+      <p><b>Gold Rush.</b> When every spot shows an animal symbol, each one becomes a gold coin worth ${Math.min(...info.coins!.values)}× to ${Math.max(...info.coins!.values).toLocaleString('en')}× the bet, and all coins are paid together. Line wins on that spin are paid as well.</p>
+      <p><b>Storm Surge.</b> On any base spin, a rare surge can spin the all-or-nothing Surge wheel, which pays ${info.maxWheel!.prize.toLocaleString('en')}× the bet or nothing.</p>
+      ${info.rtp.bonusBuy !== undefined ? `<p><b>Buy bonus.</b> A bolt respin starting with ${info.bolt!.buyStartBolts} bolts can be bought for ${g.bonusBuyCost}× the bet. RTP when buying: ${pct(info.rtp.bonusBuy)}.</p>` : ''}
+      ${tail}`;
+    }
     if (info.mechanic === 'waysHoldWin') {
       const hw = info.holdWin!;
       const jp = info.jackpots!;

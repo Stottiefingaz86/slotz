@@ -33,6 +33,19 @@ export interface PlayerContext {
   winTag: (from: { x: number; y: number }, amountX: number, color: number) => () => void;
   /** board centre in camera space (for anticipation pushes) */
   boardFocus: () => { x: number; y: number };
+  /** wheel games: bolt respin, meter and prize wheel */
+  wheel?: WheelFeature;
+}
+
+export interface WheelFeature {
+  start(bolts: Pos[], random: boolean): Promise<void>;
+  respin(landed: Pos[], missed: Pos[], count: number, tier: string | null, tense: boolean): Promise<void>;
+  end(count: number, tier: string | null): Promise<void>;
+  spin(tier: string, segments: number[], index: number, value: number, totalBefore: number): Promise<void>;
+  coins(coins: { pos: Pos; value: number }[], total: number, totalBefore: number): Promise<void>;
+  max(segments: number[], index: number, value: number, totalBefore: number): Promise<void>;
+  /** bolt-count thresholds of the tiers, for tension on the last respin cell */
+  thresholds: number[];
 }
 
 /**
@@ -281,6 +294,36 @@ export class BookPlayer {
           camera.shake(0.4);
           await banner.show(`+${e.added}`, 'EXTRA SPINS', 0.8);
           this.ctx.setSpinsLeft(spinsLeft);
+          break;
+        case 'boltTrigger':
+          await this.ctx.wheel?.start(e.bolts, e.random);
+          break;
+        case 'boltRespin': {
+          const w = this.ctx.wheel;
+          if (!w) break;
+          const open = e.landed.length + e.missed.length;
+          const before = e.count - e.landed.length;
+          const tense = w.thresholds.some((t) => t > before && t <= before + open);
+          await w.respin(e.landed, e.missed, e.count, e.tier, tense);
+          break;
+        }
+        case 'boltEnd':
+          await this.ctx.wheel?.end(e.count, e.tier);
+          break;
+        case 'wheelSpin':
+          await this.ctx.wheel?.spin(e.tier, e.segments, e.index, e.value, total);
+          total += e.value;
+          counter.set(total, 'TOTAL WIN');
+          break;
+        case 'coinsTrigger':
+          await this.ctx.wheel?.coins(e.coins, e.total, total);
+          total += e.total;
+          counter.set(total, 'TOTAL WIN');
+          break;
+        case 'maxWheel':
+          await this.ctx.wheel?.max(e.segments, e.index, e.value, total);
+          total += e.value;
+          counter.set(total, 'TOTAL WIN');
           break;
         case 'setTotalWin':
           total = e.amount;

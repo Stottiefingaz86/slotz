@@ -1,5 +1,6 @@
 import { ScatterPaysTumble } from './mechanics/scatterPaysTumble.js';
 import { WaysHoldWin } from './mechanics/waysHoldWin.js';
+import { WheelRespin } from './mechanics/wheelRespin.js';
 import { Xoshiro128 } from './rng.js';
 import type { Book, GameMode, GameSpec, LookupRow } from './types.js';
 
@@ -16,6 +17,8 @@ export function createMechanic(spec: GameSpec) {
       return new ScatterPaysTumble(spec);
     case 'waysHoldWin':
       return new WaysHoldWin(spec);
+    case 'wheelRespin':
+      return new WheelRespin(spec);
   }
 }
 

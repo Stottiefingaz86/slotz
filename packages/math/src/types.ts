@@ -95,7 +95,44 @@ export interface WaysHoldWinSpec {
   bonusBuyCost?: number;
 }
 
-export type GameSpec = ScatterPaysTumbleSpec | WaysHoldWinSpec;
+/**
+ * 3×3 lines game built around a side prize wheel: bolts lock and respin, the
+ * number collected sets the wheel tier (super / mega / ultra), the wheel pays
+ * a multiplier. A full grid of high symbols turns into coins; a rare storm
+ * surge spins an all-or-nothing wheel.
+ */
+export interface WheelRespinSpec {
+  mechanic: 'wheelRespin';
+  id: string;
+  name: string;
+  grid: { cols: number; rows: number };
+  symbols: SymbolDef[];
+  /** row index per column for each payline */
+  lines: number[][];
+  /** per-reel draw weights (index = column) */
+  reels: WeightTable[];
+  bolt: {
+    symbolId: string;
+    /** chance that 1 or 2 bolts start the respin anyway */
+    randomTrigger: { 1: number; 2: number };
+    /** chance each empty cell lands a bolt on a respin */
+    landChance: number;
+    /** landing chance shrinks as the grid fills: chance × (1 − fillDamping × locked / cells) */
+    fillDamping: number;
+    /** bolts placed when the wheel feature is bought */
+    buyStartBolts: number;
+  };
+  /** bolts needed for each tier, and the wheel segments (x bet, weight) */
+  tiers: { id: 'super' | 'mega' | 'ultra'; minBolts: number; segments: { value: number; weight: number }[] }[];
+  /** full grid of these symbols turns into coins */
+  coins: { symbols: string[]; values: Record<string, number> };
+  /** rare all-or-nothing wheel */
+  maxWheel: { chance: number; segments: number[] };
+  maxWin: number;
+  bonusBuyCost?: number;
+}
+
+export type GameSpec = ScatterPaysTumbleSpec | WaysHoldWinSpec | WheelRespinSpec;
 
 export type GameMode = 'base' | 'bonusBuy';
 
@@ -107,7 +144,13 @@ export interface Position { col: number; row: number }
 
 export type BookEvent =
   | { type: 'reveal'; grid: Grid; mode: 'base' | 'freeSpins'; spin: number }
-  | { type: 'winInfo'; wins: { symbol: string; count: number; payout: number; positions: Position[]; ways?: number }[]; tumble: number }
+  | { type: 'winInfo'; wins: { symbol: string; count: number; payout: number; positions: Position[]; ways?: number; line?: number }[]; tumble: number }
+  | { type: 'boltTrigger'; bolts: Position[]; random: boolean }
+  | { type: 'boltRespin'; landed: Position[]; missed: Position[]; count: number; tier: string | null }
+  | { type: 'boltEnd'; count: number; tier: string | null }
+  | { type: 'wheelSpin'; tier: string; segments: number[]; index: number; value: number }
+  | { type: 'coinsTrigger'; coins: { pos: Position; value: number }[]; total: number }
+  | { type: 'maxWheel'; segments: number[]; index: number; value: number }
   | { type: 'wildExpand'; cols: number[]; grid: Grid }
   | { type: 'holdWinTrigger'; respins: number; coins: { pos: Position; cell: Cell; value: number }[] }
   | { type: 'holdWinRespin'; landed: { pos: Position; cell: Cell; value: number }[]; respinsLeft: number }

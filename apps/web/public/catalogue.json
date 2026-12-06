@@ -51,5 +51,33 @@
     "releasedAt": "2026-12-05",
     "status": "live",
     "description": "A storm-driven buffalo stampede on 5×4, 1024 ways. Expanding wilds on reels 2–4, and six gold coins trigger Hold & Win with Mini, Minor, Major and Grand jackpots and the Stampede collector."
+  },
+  {
+    "id": "thunder-wheel",
+    "name": "Thunder Wheel",
+    "studio": "Slotmaker",
+    "mechanic": "wheelRespin",
+    "tags": [
+      "new",
+      "wheel",
+      "bonus-buy",
+      "respin",
+      "buffalo"
+    ],
+    "grid": "3×3",
+    "volatility": "high",
+    "maxWinX": 5000,
+    "rtpVariants": {
+      "96": 0.96
+    },
+    "bonusBuyCost": 30,
+    "hitRate": 0.35122213697729926,
+    "featureOdds": 82,
+    "url": "games/thunder-wheel/",
+    "thumb": "art/thunder-wheel/thumb.jpg",
+    "hero": "art/thunder-wheel/hero.jpg",
+    "releasedAt": "2026-12-06",
+    "status": "live",
+    "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Thunder or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
   }
 ]

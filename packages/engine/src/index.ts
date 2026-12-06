@@ -11,3 +11,6 @@ export * from './player.js';
 export * from './game.js';
 export * from './backdrop.js';
 export * from './jackpots.js';
+export * from './wheel.js';
+export * from './meter.js';
+export * from './wheelFeature.js';

@@ -32,6 +32,7 @@ export interface GameEvents extends Record<string, unknown> {
   balance: { balance: number };
   strike: { power: number };
   notice: { message: string };
+  wheelTick: Record<string, never>;
   wildExpand: { cols: number };
   coinLand: { cell: string };
   coinCount: Record<string, never>;
