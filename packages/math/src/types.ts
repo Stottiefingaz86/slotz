@@ -130,11 +130,25 @@ export interface WheelRespinSpec {
   maxWheel: { chance: number; segments: number[] };
   maxWin: number;
   bonusBuyCost?: number;
+  /** several buys, each its own mode (replaces bonusBuyCost when present) */
+  buys?: BuyDef[];
 }
 
 export type GameSpec = ScatterPaysTumbleSpec | WaysHoldWinSpec | WheelRespinSpec;
 
-export type GameMode = 'base' | 'bonusBuy';
+/** 'base', 'bonusBuy' (the classic single buy) or the id of one of a spec's `buys` */
+export type GameMode = 'base' | 'bonusBuy' | (string & {});
+
+/** one purchasable feature; each has its own books and lookup table */
+export interface BuyDef {
+  id: string;
+  name: string;
+  desc: string;
+  cost: number;
+  /** wheel games: start a bolt respin with `bolts`, a Gold Rush, or a surge wheel */
+  kind: 'bolts' | 'coins' | 'surge';
+  bolts?: number;
+}
 
 /** symbol id; multiplier "M:<value>"; coin "C:<value|mini|minor|major>"; collector "K:<value>" */
 export type Cell = string;

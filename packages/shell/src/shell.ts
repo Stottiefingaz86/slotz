@@ -20,7 +20,7 @@ export interface ShellOptions {
   logo?: string;
 }
 
-type Round = { time: number; mode: 'base' | 'bonusBuy'; bet: number; cost: number; payoutX: number; win: number; nonce: number; forced: boolean };
+type Round = { time: number; mode: string; bet: number; cost: number; payoutX: number; win: number; nonce: number; forced: boolean };
 type Sheet = 'menu' | 'bet' | 'auto' | 'buy';
 type Tab = 'paytable' | 'rules' | 'settings' | 'history' | 'fair';
 
@@ -99,6 +99,8 @@ export class Shell {
     g.bus.on('roundStart', () => this.refresh());
     g.bus.on('featureTrigger', () => (this.auto.featureHit = true));
     g.bus.on('roundResult', (r) => {
+      this.lastWin = r.win;
+      queueMicrotask(() => this.refresh());
       this.history.unshift(r);
       if (this.history.length > 200) this.history.pop();
       if (this.openSheet === 'menu' && this.tab === 'history') this.renderTab();
@@ -113,26 +115,28 @@ export class Shell {
       <div class="sm-top">
         <div class="sm-group sm-glass">
           <button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button><span class="sep"></span>
-          <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button><span class="sep"></span>
           <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
         </div>
-        <div class="sm-balance sm-glass" role="status" aria-label="Balance"><span class="coin" title="${esc(this.game.currency)}">${coin(this.game.currency)}</span><b class="sm-num" data-v="balance">—</b></div>
       </div>
       ${this.opts.review ? `<select class="sm-review" data-a="review" aria-label="Review mode">
           <option value="none">Review: off (fair)</option><option value="win">Review: any win</option>
           <option value="bigWin">Review: big win</option><option value="freeSpins">Review: free spins</option><option value="best">Review: best</option>
         </select>` : ''}
-      <div class="sm-bar"><div class="sm-bar-in ${buyCost ? '' : 'nobuy'}">
-        ${buyCost ? `<button class="sm-pill sm-buy sm-glass buy" data-a="buy"><span class="ic">${icons.gift}</span><span class="t"><span class="sm-label">Buy bonus</span><b class="sm-num" data-v="buy">—</b></span></button>` : ''}
-        <div class="sm-pill sm-bet sm-glass bet">
-          <button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button>
-          <button class="t" data-a="bet" aria-label="Choose bet"><span class="sm-label">Bet</span><b class="sm-num" data-v="bet">—</b></button>
-          <button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button>
+      <div class="sm-bar"><div class="sm-bar-in ${buyCost || this.buys().length ? '' : 'nobuy'}">
+        <div class="sm-cell bal">
+          <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button>
+          <div class="sm-balance" role="status" aria-label="Balance"><span class="sm-label">Balance</span><b class="sm-num" data-v="balance">—</b></div>
         </div>
+        <div class="sm-cell bet sm-bet">
+          <button class="t" data-a="bet" aria-label="Choose bet"><span class="sm-label">Total bet</span><b class="sm-num" data-v="bet">—</b></button>
+          <div class="sm-arrows"><button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button><button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button></div>
+        </div>
+        <div class="sm-cell win" aria-live="polite"><span class="sm-label">Last win</span><b class="sm-num" data-v="lastWin">—</b></div>
+        ${buyCost || this.buys().length ? `<button class="sm-buybig buy" data-a="buy"><span class="w">Buy</span><span class="p sm-num" data-v="buy">—</span></button>` : ''}
         <div class="sm-ctrls">
-          <button class="sm-round sm-glass" data-a="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
+          <button class="sm-round" data-a="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
+          <button class="sm-round" data-a="auto" aria-label="Autoplay">${icons.auto}</button>
           <button class="sm-spin" data-a="spin" aria-label="Spin">${icons.spin}</button>
-          <button class="sm-round sm-glass" data-a="auto" aria-label="Autoplay">${icons.auto}</button>
         </div>
       </div></div>
       <div class="sm-scrim" data-a="close"></div>
@@ -256,6 +260,21 @@ export class Shell {
         }
         case 'buy': if (!this.game.busy && !this.auto.left) this.open('buy'); break;
         case 'buyConfirm': this.close(); void this.play('bonusBuy'); break;
+        case 'buyPick': {
+          const id = el.dataset.buy!;
+          const b = this.buys().find((x) => x.id === id);
+          if (!b) break;
+          // big buys ask twice
+          if (b.cost >= 200 && this.pendingBuy !== id) {
+            this.pendingBuy = id;
+            void this.renderBuy();
+            break;
+          }
+          this.pendingBuy = '';
+          this.close();
+          void this.play(id);
+          break;
+        }
         case 'turbo': this.cycleSpeed(); break;
         case 'spin': this.onSpin(); break;
         case 'auto': this.auto.left ? this.stopAuto() : this.open('auto'); break;
@@ -297,6 +316,7 @@ export class Shell {
 
   private close() {
     this.openSheet = null;
+    this.pendingBuy = '';
     this.root.querySelectorAll('.sm-sheet.open').forEach((el) => el.classList.remove('open'));
     this.q('.sm-scrim').classList.remove('open');
   }
@@ -314,9 +334,9 @@ export class Shell {
     void this.play('base');
   }
 
-  private async play(mode: 'base' | 'bonusBuy') {
+  private async play(mode: string) {
     if (this.game.busy) return null;
-    const cost = mode === 'bonusBuy' ? (this.game.data.modes.bonusBuy?.cost ?? 100) : 1;
+    const cost = mode === 'base' ? 1 : (this.game.data.modes[mode]?.cost ?? this.game.data.modes.bonusBuy?.cost ?? 100);
     if (cost * this.game.bet > this.game.balance + 1e-9) {
       this.toast('Not enough balance for this bet');
       return null;
@@ -388,8 +408,43 @@ export class Shell {
 
   // ------------------------------------------------------------------ bet
 
+  private pendingBuy = '';
+  private lastWin = 0;
+
+  /** the game's buys: several for wheel games, otherwise the one bonus buy */
+  private buys() {
+    const list = this.game.data.info?.buys;
+    if (list?.length) return list.filter((b) => this.game.data.modes[b.id]);
+    const c = this.game.data.modes.bonusBuy?.cost;
+    return c ? [{ id: 'bonusBuy', name: 'Bonus buy', desc: '', cost: c, kind: undefined as string | undefined }] : [];
+  }
+
   private async renderBuy() {
     const info = this.game.data.info;
+    const list = this.buys();
+    if (list.length > 1) {
+      const art = async (kind?: string) => {
+        if (kind === 'coins') return `<img src="${await this.img('C:25')}" alt="">`;
+        if (kind === 'surge') return `<span class="sm-buyart surge">${icons.bolt}</span>`;
+        return `<img src="${await this.img(info!.bolt!.symbolId)}" alt="">`;
+      };
+      const cards = await Promise.all(
+        list.map(async (b, i) => {
+          const pending = this.pendingBuy === b.id;
+          return `<div class="sm-buyopt k${i}${pending ? ' pending' : ''}">
+            <div class="art">${await art(b.kind)}${b.kind === 'bolts' && i > 0 ? '<span class="plus">+</span>' : ''}</div>
+            <b class="name">${esc(b.name)}</b>
+            <p>${esc(b.desc)}</p>
+            <div class="price sm-num">${esc(this.game.money(b.cost * this.game.bet))}</div>
+            <button class="sm-buybtn" data-a="buyPick" data-buy="${esc(b.id)}">${pending ? 'Confirm' : 'Buy'}</button>
+          </div>`;
+        }),
+      );
+      this.q('[data-sheet=buy] h2').textContent = 'Buy features';
+      this.q('[data-sheet=buy] .sub').textContent = `Bet ${this.game.money(this.game.bet)} · prices scale with your bet`;
+      this.q('[data-sheet=buy] .sm-body').innerHTML = `<div class="sm-buys">${cards.join('')}</div><button class="sm-ghost" data-a="close">Close</button>`;
+      return;
+    }
     const price = this.game.money((this.game.data.modes.bonusBuy?.cost ?? 100) * this.game.bet);
     const hw = info?.mechanic === 'waysHoldWin';
     const wh = info?.mechanic === 'wheelRespin';
@@ -540,7 +595,7 @@ export class Shell {
       <p><b>The wheel.</b> ${tiersTxt}. The wheel spins once; the multiplier it stops on is paid on your bet.</p>
       <p><b>Gold Rush.</b> When every spot shows an animal symbol, each one becomes a gold coin worth ${Math.min(...info.coins!.values)}× to ${Math.max(...info.coins!.values).toLocaleString('en')}× the bet, and all coins are paid together. Line wins on that spin are paid as well.</p>
       <p><b>Storm Surge.</b> On any base spin, a rare surge can spin the all-or-nothing Surge wheel, which pays ${info.maxWheel!.prize.toLocaleString('en')}× the bet or nothing.</p>
-      ${info.rtp.bonusBuy !== undefined ? `<p><b>Buy bonus.</b> A bolt respin starting with ${info.bolt!.buyStartBolts} bolts can be bought for ${g.bonusBuyCost}× the bet. RTP when buying: ${pct(info.rtp.bonusBuy)}.</p>` : ''}
+      ${(this.buys().length > 1 ? `<p><b>Buy features.</b> ${this.buys().map((b) => `${esc(b.name)} (${b.cost}× the bet): ${esc(b.desc)} RTP ${pct(info.rtp[b.id] ?? info.rtp.base)}.`).join(' ')}</p>` : info.rtp.bonusBuy !== undefined ? `<p><b>Buy bonus.</b> A bolt respin starting with ${info.bolt!.buyStartBolts} bolts can be bought for ${g.bonusBuyCost}× the bet. RTP when buying: ${pct(info.rtp.bonusBuy)}.</p>` : '')}
       ${tail}`;
     }
     if (info.mechanic === 'waysHoldWin') {
@@ -584,7 +639,7 @@ export class Shell {
     const t = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     return `<div class="sm-hist">${this.history
       .map(
-        (r) => `<div class="sm-h"><span>${t(r.time)}${r.mode === 'bonusBuy' ? '<span class="sm-tag buy">BUY</span>' : ''}${r.forced ? '<span class="sm-tag">REVIEW</span>' : ''}</span>
+        (r) => `<div class="sm-h"><span>${t(r.time)}${r.mode !== 'base' ? '<span class="sm-tag buy">BUY</span>' : ''}${r.forced ? '<span class="sm-tag">REVIEW</span>' : ''}</span>
         <span class="w ${r.win > 0 ? 'pos' : ''} sm-num">${r.win > 0 ? '+' : ''}${this.game.money(r.win)}</span>
         <span class="meta">Bet ${this.game.money(r.bet * r.cost)} · round #${r.nonce}</span><span class="meta sm-num">${r.payoutX.toFixed(2)}×</span></div>`,
       )
@@ -669,8 +724,13 @@ export class Shell {
     const amt = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>${esc(g.currency)}</small>`;
     this.showBalance(g.balance);
     this.q('[data-v=bet]').innerHTML = amt(g.bet);
+    const lw = this.root.querySelector('[data-v=lastWin]');
+    if (lw) lw.innerHTML = this.lastWin > 0 ? amt(this.lastWin) : '—';
     const buy = this.root.querySelector('[data-v=buy]');
-    if (buy) buy.innerHTML = amt((g.data.modes.bonusBuy?.cost ?? 100) * g.bet);
+    if (buy) {
+      const costs = this.buys().map((b) => b.cost);
+      buy.innerHTML = (costs.length > 1 ? '<small class="from">from</small>' : '') + amt((costs.length ? Math.min(...costs) : 100) * g.bet);
+    }
     const spin = this.q<HTMLButtonElement>('[data-a=spin]');
     spin.classList.toggle('busy', busy && !this.auto.left);
     spin.classList.toggle('auto', this.auto.left > 0);

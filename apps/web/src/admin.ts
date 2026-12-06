@@ -273,7 +273,7 @@ function roundsTable(rows: Round[], compact = false) {
     ${rows
       .map(
         (r) => `<tr data-round="${esc(r.id)}"><td class="muted nowrap">${compact ? ago(r.createdAt) : dateTime(r.createdAt)}</td>${compact ? '' : `<td class="mono">${esc(r.id.slice(0, 14))}…</td><td>${esc(opName(r.operatorId))}</td>`}
-        <td>${esc(gameName(r.gameId))}${r.mode === 'bonusBuy' ? ' <span class="pill buy">buy</span>' : ''}</td><td class="mono small">${esc(r.playerId.split(':')[1] ?? r.playerId)}</td>
+        <td>${esc(gameName(r.gameId))}${r.mode !== 'base' ? ' <span class="pill buy">buy</span>' : ''}</td><td class="mono small">${esc(r.playerId.split(':')[1] ?? r.playerId)}</td>
         <td class="r num">${money(r.stake, r.currency)}</td><td class="r num ${r.win > r.stake ? 'pos' : ''}">${money(r.win, r.currency)}</td><td class="r num">${mult(r.payoutX)}</td>${compact ? '' : `<td>${statusPill(r.status)}</td>`}</tr>`,
       )
       .join('')}</tbody></table>`;
@@ -294,7 +294,7 @@ async function roundModal(id: string) {
     `<span class="kicker">Round</span><h2 class="mono">${esc(r.id)}</h2>
     <dl class="dl">
       ${[
-        ['Game', `${esc(gameName(r.gameId))} · ${r.mode === 'bonusBuy' ? 'Bonus buy' : 'Base'}`],
+        ['Game', `${esc(gameName(r.gameId))} · ${r.mode === 'base' ? 'Base' : r.mode === 'bonusBuy' ? 'Bonus buy' : `Buy · ${r.mode}`}`],
         ['Operator', esc(opName(r.operatorId))],
         ['Player', `<a class="lnk" href="#/players/${encodeURIComponent(r.playerId)}">${esc(r.playerId)}</a>`],
         ['Status', statusPill(r.status) + (r.error ? ` <span class="muted small">${esc(r.error)}</span>` : '')],

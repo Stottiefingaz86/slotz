@@ -52,17 +52,28 @@ export class WheelRespin {
 
     // ---------------------------------------------------------------- reveal
     let grid: Grid;
-    if (mode === 'bonusBuy') {
-      tags.push('bonusBuy');
-      grid = Array.from({ length: cols }, (_, c) => Array.from({ length: rows }, () => this.reelNoBolt[c]!.pick(rng)));
+    const buy = mode === 'base' ? undefined : spec.buys?.find((b) => b.id === mode) ?? { id: 'bonusBuy', kind: 'bolts' as const, bolts: spec.bolt.buyStartBolts };
+    const noBolts = () => Array.from({ length: cols }, (_, c) => Array.from({ length: rows }, () => this.reelNoBolt[c]!.pick(rng)));
+    if (buy) tags.push('bonusBuy', `buy:${buy.id}`);
+    if (buy?.kind === 'bolts') {
+      grid = noBolts();
       const cells: Position[] = [];
       for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) cells.push({ col: c, row: r });
-      for (let i = 0; i < spec.bolt.buyStartBolts; i++) {
+      for (let i = 0; i < (buy.bolts ?? spec.bolt.buyStartBolts); i++) {
         const k = Math.floor(rng.next() * cells.length);
         const p = cells.splice(k, 1)[0]!;
         grid[p.col]![p.row] = B;
       }
+    } else if (buy?.kind === 'coins') {
+      // every cell an animal: Gold Rush is certain
+      const highs = spec.coins.symbols;
+      grid = Array.from({ length: cols }, () => Array.from({ length: rows }, () => highs[Math.floor(rng.next() * highs.length)]!));
+    } else if (buy?.kind === 'surge') {
+      // no bolts and not a full house of animals: the surge wheel is the whole round
+      do grid = noBolts();
+      while (grid.every((col) => col.every((c) => spec.coins.symbols.includes(c))));
     } else grid = Array.from({ length: cols }, (_, c) => Array.from({ length: rows }, () => this.reelPickers[c]!.pick(rng)));
+    const forceSurge = buy?.kind === 'surge';
     events.push({ type: 'reveal', grid: grid.map((c) => [...c]), mode: 'base', spin: 0 });
 
     // ---------------------------------------------------------------- lines
@@ -90,7 +101,7 @@ export class WheelRespin {
     }
 
     // ---------------------------------------------------------------- rare storm surge: all or nothing
-    if (!capped && mode === 'base' && !allHigh && rng.next() < spec.maxWheel.chance) {
+    if (!capped && !allHigh && (forceSurge || (mode === 'base' && rng.next() < spec.maxWheel.chance))) {
       tags.push('maxWheel');
       const segs = spec.maxWheel.segments;
       const index = Math.floor(rng.next() * segs.length);

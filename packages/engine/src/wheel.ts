@@ -13,6 +13,10 @@ export const WHEEL_SKINS: Record<WheelSkin, { name: string; a: number; b: number
 };
 
 const TAU = Math.PI * 2;
+const GOLD = 0xe0a32c;
+const GOLD_MID = 0xc88a1c;
+const GOLD_DARK = 0x8a5208;
+const GOLD_LIGHT = 0xffe39a;
 
 /**
  * A prize wheel drawn in code. Segments are equal slices; the outcome is fixed
@@ -80,27 +84,16 @@ export class PrizeWheel extends Container {
     this.labels.alpha = Math.max(0.3, Math.min(1, 1.25 - w / 14));
   };
 
+  /** gentle shimmer on the gold ring (replaces rim bulbs) */
   private drawBulbs() {
-    const n = 28;
-    const r = this.radius * 0.955;
     const g = this.bulbs;
     g.clear();
-    const speed = this.lightMode === 'spin' ? 22 : this.lightMode === 'win' ? 0 : 3;
-    const head = this.t * speed;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU;
-      let on: number;
-      if (this.lightMode === 'win') on = (Math.floor(this.t * 8) + i) % 2 ? 1 : 0.15;
-      else {
-        // two bright heads chasing round the rim with soft tails
-        const d = (((head - i) % (n / 2)) + n / 2) % (n / 2);
-        on = Math.max(0.18, 1 - d / 4);
-      }
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      g.circle(x, y, this.radius * 0.03).fill({ color: 0x3a2200, alpha: 0.9 });
-      g.circle(x, y, this.radius * 0.022).fill({ color: on > 0.5 ? 0xfff6cc : 0xffc23d, alpha: 0.35 + on * 0.65 });
-      if (on > 0.6) g.circle(x, y, this.radius * 0.045).fill({ color: 0xffe08a, alpha: (on - 0.6) * 0.5 });
+    const r = this.radius * 0.825;
+    const speed = this.lightMode === 'spin' ? 3.2 : this.lightMode === 'win' ? 6 : 0.6;
+    const head = (this.t * speed) % TAU;
+    for (let k = 0; k < 2; k++) {
+      const a0 = head + k * Math.PI;
+      g.arc(0, 0, r, a0, a0 + 0.5).stroke({ color: 0xfff6cc, width: this.radius * 0.012, alpha: this.lightMode === 'win' ? 0.9 : 0.45, cap: 'round' });
     }
   }
 
@@ -149,7 +142,7 @@ export class PrizeWheel extends Container {
 
   private drawSlices() {
     const n = this.values.length;
-    const R = this.radius * 0.9;
+    const R = this.radius * 0.8;
     const sk = WHEEL_SKINS[this.skin];
     const step = TAU / n;
     this.slices.clear();
@@ -167,121 +160,231 @@ export class PrizeWheel extends Container {
         outerCenter: { x: 0.5, y: 0.5 },
         outerRadius: 0.5,
         colorStops: [
-          { offset: 0, color: shade(base, 0.55) },
-          { offset: 0.6, color: base },
-          { offset: 1, color: shade(base, 1.25) },
+          { offset: 0, color: shade(base, 0.45) },
+          { offset: 0.45, color: shade(base, 0.85) },
+          { offset: 0.9, color: shade(base, 1.18) },
+          { offset: 1, color: shade(base, 0.8) },
         ],
         textureSpace: 'local',
       });
       this.slices.moveTo(0, 0).arc(0, 0, R, a0, a1).lineTo(0, 0).fill(g);
-      // separator
-      this.slices.moveTo(0, 0).lineTo(Math.cos(a0) * R, Math.sin(a0) * R).stroke({ color: 0xffe3a0, width: 3, alpha: 0.75 });
-      // gold stud on the rim at each separator
-      this.studs.circle(Math.cos(a0) * R * 0.985, Math.sin(a0) * R * 0.985, this.radius * 0.028).fill({ color: 0xffe08a }).stroke({ color: 0x7a4a00, width: 2 });
+      // a soft light band near the rim of every slice
+      this.slices.moveTo(Math.cos(a0 + 0.02) * R * 0.93, Math.sin(a0 + 0.02) * R * 0.93).arc(0, 0, R * 0.93, a0 + 0.02, a1 - 0.02).stroke({ color: 0xffffff, width: R * 0.05, alpha: 0.06 });
       // value, reading outward along the slice
       const mid = (a0 + a1) / 2;
       const v = this.values[i]!;
+      const long = String(v).length > 3;
       const t = new Text({
         text: zero ? '✕' : `${v.toLocaleString('en')}×`,
         style: {
           fontFamily: fonts.display,
-          fontSize: Math.round(this.radius * (String(v).length > 3 ? 0.13 : 0.16)),
+          fontSize: Math.round(this.radius * (long ? 0.14 : String(v).length > 2 ? 0.165 : 0.19)),
           fill: zero
-            ? 0x8a8aa0
-            : new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: sk.text[0] }, { offset: 1, color: sk.text[1] }], textureSpace: 'local' }),
-          stroke: { color: 0x200c00, width: 6, join: 'round' },
-          dropShadow: { color: 0x000000, alpha: 0.6, blur: 3, distance: 3, angle: Math.PI / 2 },
+            ? 0x9a9ab0
+            : new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xfff6b0 }, { offset: 0.55, color: 0xffd23a }, { offset: 1, color: 0xf09a00 }], textureSpace: 'local' }),
+          stroke: { color: 0x2a1000, width: Math.round(this.radius * 0.03), join: 'round' },
+          dropShadow: { color: 0x000000, alpha: 0.55, blur: 2, distance: Math.round(this.radius * 0.015), angle: Math.PI / 2 },
+          letterSpacing: -1,
         },
       });
       t.anchor.set(0.5);
-      t.position.set(Math.cos(mid) * R * 0.66, Math.sin(mid) * R * 0.66);
+      t.position.set(Math.cos(mid) * R * 0.6, Math.sin(mid) * R * 0.6);
       t.rotation = mid;
       this.labels.addChild(t);
     }
+    // thick gold dividers with rivets, drawn over the slices
+    const bar = R * 0.035;
+    for (let i = 0; i < n; i++) {
+      const a = i * step;
+      const c = Math.cos(a);
+      const s2 = Math.sin(a);
+      const px = -s2 * bar;
+      const py = c * bar;
+      const r0 = this.radius * 0.2;
+      const pts = [c * r0 + px, s2 * r0 + py, c * R + px, s2 * R + py, c * R - px, s2 * R - py, c * r0 - px, s2 * r0 - py];
+      this.studs.poly(pts.map((v, k) => v + (k % 2 ? 4 : 2))).fill({ color: 0x000000, alpha: 0.35 });
+      this.studs.poly(pts).fill({ color: GOLD }).stroke({ color: 0x4a2a00, width: 2.5, join: 'round' });
+      // bevel: light along one side, shade along the other
+      this.studs.moveTo(c * r0 + px * 0.5, s2 * r0 + py * 0.5).lineTo(c * R + px * 0.5, s2 * R + py * 0.5).stroke({ color: GOLD_LIGHT, width: bar * 0.6, alpha: 0.9 });
+      this.studs.moveTo(c * r0 - px * 0.55, s2 * r0 - py * 0.55).lineTo(c * R - px * 0.55, s2 * R - py * 0.55).stroke({ color: GOLD_DARK, width: bar * 0.5, alpha: 0.9 });
+      for (const rr of [R * 0.5, R * 0.86]) {
+        this.studs.circle(c * rr, s2 * rr, bar * 1.3).fill({ color: GOLD_DARK }).stroke({ color: 0x4a2a00, width: 2 });
+        this.studs.circle(c * rr - bar * 0.15, s2 * rr - bar * 0.15, bar * 0.95).fill({ color: GOLD });
+        this.studs.circle(c * rr - bar * 0.4, s2 * rr - bar * 0.4, bar * 0.35).fill({ color: 0xffffff, alpha: 0.75 });
+      }
+    }
     // inner shadow ring for depth
-    this.slices.circle(0, 0, R).stroke({ color: 0x000000, width: R * 0.08, alpha: 0.25 });
+    this.slices.circle(0, 0, R).stroke({ color: 0x000000, width: R * 0.07, alpha: 0.3 });
   }
 
+  /** stone outer ring, then a gold band, like a carved temple wheel */
   private drawRim() {
     const r = this.radius;
-    const sk = WHEEL_SKINS[this.skin];
-    const gold = new FillGradient({
-      type: 'linear',
-      start: { x: 0, y: 0 },
-      end: { x: 1, y: 1 },
-      colorStops: [
-        { offset: 0, color: 0xfff1b8 },
-        { offset: 0.35, color: 0xf2b731 },
-        { offset: 0.6, color: 0x9a5c08 },
-        { offset: 1, color: 0xffd76a },
-      ],
-      textureSpace: 'local',
-    });
+    const rIn = r * 0.835;
     this.rim.clear();
-    this.rim.circle(0, 0, r).stroke({ width: r * 0.12, color: 0x000000, alpha: 0.35 });
-    this.rim.circle(0, 0, r * 0.955).stroke({ width: r * 0.1, fill: gold });
-    this.rim.circle(0, 0, r * 0.9).stroke({ width: 4, color: sk.rim, alpha: 0.9 });
-    this.rim.circle(0, 0, r * 1.005).stroke({ width: 3, color: 0x2a1600, alpha: 0.9 });
+    // drop shadow and mortar
+    // drop shadow and mortar, as rings (the slices show through the middle)
+    this.rim.circle(4, 8, (r + rIn) / 2).stroke({ width: r - rIn + r * 0.04, color: 0x000000, alpha: 0.35 });
+    this.rim.circle(0, 0, (r + rIn) / 2).stroke({ width: r - rIn, color: 0x3a3024 });
+    const blocks = 22;
+    const gap = 0.018;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < blocks; i++) {
+      const a0 = (i / blocks) * TAU + gap;
+      const a1 = ((i + 1) / blocks) * TAU - gap;
+      const ro = r * (0.975 - rnd() * 0.02);
+      const ri = rIn + r * 0.012;
+      const tone = [0xb8a47e, 0xa99671, 0xc2ae88, 0xa18d68][i % 4]!;
+      const poly: number[] = [];
+      const steps = 6;
+      for (let k = 0; k <= steps; k++) {
+        const a = a0 + ((a1 - a0) * k) / steps;
+        poly.push(Math.cos(a) * ro, Math.sin(a) * ro);
+      }
+      for (let k = steps; k >= 0; k--) {
+        const a = a0 + ((a1 - a0) * k) / steps;
+        poly.push(Math.cos(a) * ri, Math.sin(a) * ri);
+      }
+      // light from the top-left: blocks facing it are brighter
+      const mid = (a0 + a1) / 2;
+      const lit = 0.82 + 0.28 * Math.max(0, -Math.cos(mid - Math.PI * 0.25 - Math.PI));
+      const stone = new FillGradient({
+        type: 'linear',
+        start: { x: 0, y: 0 },
+        end: { x: 1, y: 1 },
+        colorStops: [{ offset: 0, color: shade(tone, lit * 1.08) }, { offset: 1, color: shade(tone, lit * 0.78) }],
+        textureSpace: 'local',
+      });
+      this.rim.poly(poly).fill(stone).stroke({ color: 0x2c2418, width: 2, alpha: 0.85, join: 'round' });
+      // bevel: bright outer lip, dark inner lip
+      this.rim.arc(0, 0, ro - r * 0.012, a0 + 0.01, a1 - 0.01).stroke({ color: 0xfff6e0, width: r * 0.012, alpha: 0.45 });
+      this.rim.arc(0, 0, ri + r * 0.012, a0 + 0.01, a1 - 0.01).stroke({ color: 0x000000, width: r * 0.014, alpha: 0.25 });
+      // cracks and chips
+      const cracks = 1 + Math.floor(rnd() * 2);
+      for (let c = 0; c < cracks; c++) {
+        const ca = a0 + (a1 - a0) * (0.2 + rnd() * 0.6);
+        let cr = ri + (ro - ri) * (0.2 + rnd() * 0.3);
+        let x = Math.cos(ca) * cr;
+        let y = Math.sin(ca) * cr;
+        this.rim.moveTo(x, y);
+        for (let k = 0; k < 3; k++) {
+          cr += r * 0.03;
+          const aa = ca + (rnd() - 0.5) * 0.06;
+          x = Math.cos(aa) * cr;
+          y = Math.sin(aa) * cr;
+          this.rim.lineTo(x, y);
+        }
+        this.rim.stroke({ color: 0x5a4a36, width: 1.6, alpha: 0.7 });
+      }
+    }
+    // gold band between stone and slices
+    this.rim.circle(0, 0, rIn).stroke({ width: r * 0.05, color: GOLD });
+    this.rim.circle(0, 0, rIn - r * 0.012).stroke({ width: r * 0.014, color: GOLD_DARK, alpha: 0.8 });
+    this.rim.circle(0, 0, rIn + r * 0.025).stroke({ width: 2, color: 0x4a2a00 });
+    this.rim.circle(0, 0, rIn - r * 0.025).stroke({ width: 2, color: 0x4a2a00 });
+    this.rim.circle(0, 0, rIn + r * 0.01).stroke({ width: 1.5, color: 0xfff1b8, alpha: 0.8 });
+    this.outerGlow.alpha = 0.25;
   }
 
   private drawHub() {
     const r = this.radius;
     const g = new Graphics();
-    const gold = new FillGradient({ type: 'radial', center: { x: 0.4, y: 0.35 }, innerRadius: 0, outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5, colorStops: [{ offset: 0, color: 0xfff3c4 }, { offset: 0.55, color: 0xf0b02a }, { offset: 1, color: 0x7a4300 }], textureSpace: 'local' });
-    g.circle(0, 0, r * 0.2).fill({ color: 0x000000, alpha: 0.4 });
-    g.circle(0, 0, r * 0.18).fill(gold).stroke({ color: 0x3a1d00, width: 4 });
-    g.circle(0, 0, r * 0.13).fill({ color: 0x0b1a33 }).stroke({ color: 0xffe08a, width: 3 });
-    // lightning bolt emblem
-    const s = r * 0.0105;
+    const R = r * 0.22;
+    g.circle(0, 0, R * 1.08).fill({ color: 0x000000, alpha: 0.45 });
+    g.circle(0, 0, R).fill(goldGrad(0.3)).stroke({ color: 0x3a1d00, width: 4 });
+    // meander (greek key) band
+    const ro = R * 0.92;
+    const ri = R * 0.66;
+    g.circle(0, 0, (ro + ri) / 2).stroke({ width: ro - ri, color: 0x8a5208 });
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const w = TAU / n;
+      const p = (rr: number, aa: number) => [Math.cos(aa) * rr, Math.sin(aa) * rr] as const;
+      const r1 = ri + (ro - ri) * 0.18;
+      const r2 = ri + (ro - ri) * 0.82;
+      const rm = (r1 + r2) / 2;
+      const pts = [p(r1, a + w * 0.1), p(r2, a + w * 0.1), p(r2, a + w * 0.75), p(rm, a + w * 0.75), p(rm, a + w * 0.4)];
+      g.moveTo(pts[0]![0], pts[0]![1]);
+      for (const q of pts.slice(1)) g.lineTo(q[0], q[1]);
+      g.stroke({ color: 0xffe9a0, width: r * 0.012, join: 'miter' });
+    }
+    g.circle(0, 0, ro).stroke({ color: 0x3a1d00, width: 2 });
+    g.circle(0, 0, ri).stroke({ color: 0x3a1d00, width: 2 });
+    // dome
+    g.circle(0, 0, ri * 0.92).fill(goldGrad(1.2)).stroke({ color: 0x3a1d00, width: 3 });
+    g.circle(0, 0, ri * 0.7).fill({ color: 0x0b1a33 }).stroke({ color: 0xffe08a, width: 3 });
+    const s = r * 0.0095;
     g.poly([2, -9, -5, 1, 0, 1, -2, 9, 5, -1, 0, -1].map((v) => v * s)).fill({ color: 0xffd23f }).stroke({ color: 0xfff6c8, width: 2 });
+    g.ellipse(-ri * 0.3, -ri * 0.45, ri * 0.35, ri * 0.15).fill({ color: 0xffffff, alpha: 0.18 });
     this.hub.addChild(g);
   }
 
   private drawPointer() {
     const r = this.radius;
     const a = this.pointerAngle;
-    const gold = () => new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xfff1b8 }, { offset: 0.5, color: 0xf2b731 }, { offset: 1, color: 0x8a5000 }], textureSpace: 'local' });
-    // flanking lightning bolts on the rim either side of the pointer (static, they flicker)
+    // flanking lightning bolts on the stone ring, either side of the pointer (static, they flicker)
     this.sideBolts = [];
     for (const side of [-1, 1]) {
       const b = new Graphics();
-      const s = r * 0.0125;
-      b.poly([3, -10, -6, 2, 0, 2, -3, 12, 7, -2, 1, -2].map((v) => v * s)).fill(gold()).stroke({ color: 0x5a3000, width: 2, join: 'round' });
-      const ang = a + side * 0.42;
-      b.position.set(Math.cos(ang) * r * 1.03, Math.sin(ang) * r * 1.03);
-      b.rotation = ang + Math.PI / 2 + side * 0.5;
+      const s = r * 0.017;
+      const shape = [4, -11, -6, 1, -0.5, 1, -4, 12, 8, -2, 2, -2].map((v) => v * s);
+      b.poly(shape.map((v, k) => v + (k % 2 ? 3 : 2))).fill({ color: 0x000000, alpha: 0.4 });
+      b.poly(shape).fill({ color: GOLD }).stroke({ color: 0x4a2a00, width: 2.5, join: 'round' });
+      const ang = a + side * 0.4;
+      b.position.set(Math.cos(ang) * r * 1.02, Math.sin(ang) * r * 1.02);
+      b.rotation = ang + Math.PI / 2 + side * 0.35;
       this.pointer.addChild(b);
       this.sideBolts.push(b);
     }
-    // arrowhead biting into the slices, under a winged gold crest that sits on the rim
+    // the ticker: a gold shield pointing into the wheel, with wings spread along the rim
+    // (local +x points at the wheel centre; the tip sits at the origin)
     const g = new Graphics();
     const L = r * 0.3;
-    const W = r * 0.085;
-    g.poly([0, 0, -L, -W, -L * 0.75, 0, -L, W]).fill({ color: 0x000000, alpha: 0.35 });
-    g.poly([0, 0, -L, -W, -L * 0.78, 0, -L, W]).fill(gold()).stroke({ color: 0x3a1d00, width: 3, join: 'round' });
-    // crest: wings + medallion
-    const cx = -L * 1.02;
+    const W = r * 0.12;
+    const shield = (k: number) => [
+      0, 0,
+      -L * 0.42 * k, -W * k,
+      -L * 0.9 * k, -W * 0.92 * k,
+      -L * 1.02 * k, -W * 0.55 * k,
+      -L * 1.06 * k, 0,
+      -L * 1.02 * k, W * 0.55 * k,
+      -L * 0.9 * k, W * 0.92 * k,
+      -L * 0.42 * k, W * k,
+    ];
+    // wings first, so the shield sits on top
     for (const side of [-1, 1]) {
-      const wing: number[] = [];
-      for (let i = 0; i <= 5; i++) {
-        const t = i / 5;
-        wing.push(cx - r * 0.02 - t * r * 0.1, side * (r * 0.05 + t * r * 0.17));
+      for (let i = 3; i >= 0; i--) {
+        const bx = -L * (0.62 + i * 0.07);
+        const by = side * W * 0.7;
+        const ex = -L * (0.78 + i * 0.12);
+        const ey = side * (W + r * (0.07 + i * 0.045));
+        const nx = (ey - by) * 0.22;
+        const ny = -(ex - bx) * 0.22;
+        const feather = [bx, by, (bx + ex) / 2 + nx, (by + ey) / 2 + ny, ex, ey, (bx + ex) / 2 - nx * 0.6, (by + ey) / 2 - ny * 0.6];
+        g.poly(feather.map((v, k) => v + (k % 2 ? 3 : 2))).fill({ color: 0x000000, alpha: 0.3 });
+        g.poly(feather).fill({ color: i % 2 ? GOLD : GOLD_MID }).stroke({ color: 0x4a2a00, width: 2, join: 'round' });
+        g.moveTo(bx, by).lineTo((bx + ex * 2) / 3, (by + ey * 2) / 3).stroke({ color: 0x9a6010, width: 1.4 });
       }
-      wing.push(cx - r * 0.18, side * r * 0.1, cx - r * 0.02, side * r * 0.02);
-      g.poly(wing).fill(gold()).stroke({ color: 0x3a1d00, width: 2, join: 'round' });
-      for (let f = 0; f < 3; f++) g.moveTo(cx - r * 0.04 - f * r * 0.035, side * (r * 0.06 + f * r * 0.04)).lineTo(cx - r * 0.1 - f * r * 0.03, side * (r * 0.05 + f * r * 0.035)).stroke({ color: 0x7a4300, width: 2 });
     }
-    g.circle(cx, 0, r * 0.085).fill(gold()).stroke({ color: 0x3a1d00, width: 3 });
-    g.circle(cx, 0, r * 0.05).fill({ color: 0x0b1a33 }).stroke({ color: 0xffe08a, width: 2 });
-    const bs = r * 0.0055;
-    // the bolt emblem sits at the medallion; shift it there
-    const emblem = new Graphics().poly([2, -9, -5, 1, 0, 1, -2, 9, 5, -1, 0, -1].map((v) => v * bs)).fill({ color: 0xffd23f }).stroke({ color: 0xfff6c8, width: 1.5 });
-    emblem.position.set(cx, 0);
+    g.poly(shield(1).map((v, k) => v + (k % 2 ? 4 : 3))).fill({ color: 0x000000, alpha: 0.4 });
+    g.poly(shield(1)).fill({ color: GOLD }).stroke({ color: 0x3a1d00, width: 3, join: 'round' });
+    g.poly([0, 0, -L * 0.42, W, -L * 0.9, W * 0.92, -L * 1.02, W * 0.55, -L * 1.06, 0]).fill({ color: GOLD_DARK, alpha: 0.55 });
+    g.poly(shield(0.82).map((v, k) => v + (k % 2 ? 0 : -L * 0.06))).stroke({ color: 0xfff1b8, width: 2, alpha: 0.75, join: 'round' });
+    // jewel with the bolt emblem
+    const jx = -L * 0.66;
+    g.ellipse(jx, 0, W * 0.5, W * 0.5).fill({ color: 0x3a1d00 });
+    g.ellipse(jx, 0, W * 0.42, W * 0.42).fill(new FillGradient({ type: 'radial', center: { x: 0.4, y: 0.35 }, innerRadius: 0, outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5, colorStops: [{ offset: 0, color: 0x9fe8ff }, { offset: 0.5, color: 0x1f7ad6 }, { offset: 1, color: 0x0a2a5a }], textureSpace: 'local' }));
+    const bs = r * 0.0045;
+    const emblem = new Graphics().poly([2, -9, -5, 1, 0, 1, -2, 9, 5, -1, 0, -1].map((v) => v * bs)).fill({ color: 0xffd23f }).stroke({ color: 0x5a3000, width: 1.2 });
+    emblem.position.set(jx, 0);
     emblem.rotation = -(a + Math.PI);
     g.addChild(emblem);
-    // place at the rim, pointing inward
-    g.position.set(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86);
+    g.ellipse(jx - W * 0.15, -W * 0.18, W * 0.14, W * 0.08).fill({ color: 0xffffff, alpha: 0.7 });
+    g.position.set(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
     g.rotation = a + Math.PI;
+    g.scale.set(1.15);
     this.pointer.addChild(g);
     this.flick = g;
   }
@@ -303,7 +406,7 @@ export class PrizeWheel extends Container {
     this.addChild(f);
     gsap.fromTo(f.scale, { x: 0.5, y: 0.5 }, { x: 1.2, y: 1.2, duration: 0.35, ease: 'power2.out' });
     gsap.to(f, { alpha: 0, duration: 0.45, delay: 0.1, onComplete: () => f.destroy() });
-    gsap.fromTo(this.flick.scale, { x: 1.25, y: 1.25 }, { x: 1, y: 1, duration: 0.45, ease: 'back.out(3)' });
+    gsap.fromTo(this.flick.scale, { x: 1.4, y: 1.4 }, { x: 1.15, y: 1.15, duration: 0.45, ease: 'back.out(3)' });
   }
 
   /**
@@ -382,7 +485,7 @@ export class PrizeWheel extends Container {
   /** Light the winning slice and pop its value. */
   highlight(index: number) {
     const n = this.values.length;
-    const R = this.radius * 0.9;
+    const R = this.radius * 0.8;
     const step = TAU / n;
     const a0 = index * step;
     this.hiGlow.clear();
@@ -422,6 +525,23 @@ export class PrizeWheel extends Container {
   get hubPoint() {
     return { x: this.x, y: this.y };
   }
+}
+
+/** gold gradient whose highlight angle varies with `k`, so neighbouring parts don't look stamped */
+function goldGrad(k = 0) {
+  const t = 0.5 + 0.5 * Math.sin(k * 1.7);
+  return new FillGradient({
+    type: 'linear',
+    start: { x: t * 0.3, y: 0 },
+    end: { x: 1 - t * 0.3, y: 1 },
+    colorStops: [
+      { offset: 0, color: 0xfff3c0 },
+      { offset: 0.3, color: 0xf6c544 },
+      { offset: 0.62, color: 0xb0700c },
+      { offset: 1, color: 0xf2c04a },
+    ],
+    textureSpace: 'local',
+  });
 }
 
 function shade(c: number, k: number) {

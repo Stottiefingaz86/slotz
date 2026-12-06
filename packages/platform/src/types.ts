@@ -10,7 +10,8 @@ export const MICRO = 1_000_000;
 export const toMicros = (x: number): Micros => Math.round(x * MICRO);
 export const fromMicros = (m: Micros) => m / MICRO;
 
-export type Mode = 'base' | 'bonusBuy';
+/** 'base', 'bonusBuy', or the id of one of a game's buys */
+export type Mode = 'base' | 'bonusBuy' | (string & {});
 export type WalletMode = 'internal' | 'seamless';
 export type PlayMode = 'real' | 'fun' | 'replay';
 
@@ -36,6 +37,8 @@ export interface GameEntry {
   /** RTP per variant id, e.g. { '96': 0.9601 } */
   rtpVariants: Record<string, number>;
   bonusBuyCost?: number;
+  /** every mode the game's maths has (base + buys) */
+  modes?: string[];
   hitRate?: number;
   featureOdds?: number;
   /** relative URL of the game client */

@@ -8,7 +8,7 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { computeStats, optimise, readBooks, readLookup } from '../index.js';
+import { buyModes, computeStats, optimise, readBooks, readLookup } from '../index.js';
 import type { Book, GameMode, GameSpec, LookupRow } from '../types.js';
 
 const gameDir = resolve(process.argv[2] ?? 'games/proto');
@@ -39,7 +39,7 @@ function pack(mode: GameMode, strata: { min: number; max: number; keep: number }
     }
   }
   const rows = chosen.map((c, i) => ({ ...c.row, id: i + 1 }));
-  const opt = optimise(rows, { targetRtp: targets[mode].rtp, cost, fromWeights: true, maxTotalWeight: 2 ** 40 });
+  const opt = optimise(rows, { targetRtp: (targets[mode] ?? targets.bonusBuy ?? { rtp: 0.96 }).rtp, cost, fromWeights: true, maxTotalWeight: 2 ** 40 });
   const stats = computeStats(opt.lookup, { cost, maxWin: spec.maxWin });
   if (mode === 'base') baseStats = computeStats(readLookup(join(gameDir, `build/lookup_${mode}.csv`)), { cost, maxWin: spec.maxWin });
   console.log(`${mode}: ${rows.length} books, RTP ${(stats.rtp * 100).toFixed(3)}%, hit ${(stats.hitRate * 100).toFixed(1)}%`);
@@ -62,24 +62,29 @@ const base = pack(
   ],
   1,
 );
-const bonusBuy = spec.bonusBuyCost
-  ? pack(
-      'bonusBuy',
+const buys = buyModes(spec);
+const buyPacks = Object.fromEntries(
+  buys.map((b) => [
+    b.id,
+    pack(
+      b.id,
       [
-        { min: 0, max: 50, keep: 60 },
-        { min: 50, max: 150, keep: 50 },
-        { min: 150, max: 500, keep: 40 },
-        { min: 500, max: Infinity, keep: 30 },
+        { min: 0, max: b.cost * 1.5, keep: 60 },
+        { min: b.cost * 1.5, max: b.cost * 5, keep: 50 },
+        { min: b.cost * 5, max: b.cost * 15, keep: 40 },
+        { min: b.cost * 15, max: Infinity, keep: 30 },
       ],
-      spec.bonusBuyCost,
-    )
-  : undefined;
+      b.cost,
+    ),
+  ]),
+);
 
 const common = {
   mechanic: spec.mechanic,
   symbols: spec.symbols.map((s) => ({ id: s.id, role: s.role, pays: s.pays })),
   maxWin: spec.maxWin,
-  rtp: { base: targets.base.rtp, ...(spec.bonusBuyCost ? { bonusBuy: targets.bonusBuy.rtp } : {}) },
+  rtp: { base: targets.base.rtp, ...Object.fromEntries(buys.map((b) => [b.id, (targets[b.id] ?? targets.bonusBuy)!.rtp])) },
+  buys: buys.map((b) => ({ id: b.id, name: b.name, desc: b.desc, cost: b.cost, kind: b.kind })),
   volatility: baseStats!.volatilityLabel,
   hitRate: baseStats!.hitRate,
 };
@@ -118,7 +123,7 @@ const data = {
   info,
   game: { id: spec.id, name: spec.name, mechanic: spec.mechanic, cols: spec.grid.cols, rows: spec.grid.rows, maxWin: spec.maxWin, bonusBuyCost: spec.bonusBuyCost },
   note: 'Preview pack: a stratified sample of the full books, re-weighted to the exact target RTP.',
-  modes: { base, ...(bonusBuy ? { bonusBuy } : {}) },
+  modes: { base, ...buyPacks },
 };
 writeFileSync(outPath, JSON.stringify(data));
 console.log(`wrote ${outPath} (${(JSON.stringify(data).length / 1e6).toFixed(2)} MB)`);

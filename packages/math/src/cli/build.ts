@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { computeStats, formatStats, optimise, simulate, writeBooks, writeLookup } from '../index.js';
+import { buyModes, computeStats, formatStats, optimise, simulate, writeBooks, writeLookup } from '../index.js';
 import type { GameMode, GameSpec } from '../types.js';
 
 const gameDir = resolve(process.argv[2] ?? 'games/proto');
@@ -24,13 +24,13 @@ const report: string[] = [`# Maths report: ${spec.name} (${spec.id})`, '', `Gene
 const index: Record<string, unknown> = { game: spec.id, modes: {} };
 
 const modes: [GameMode, number, number][] = [['base', baseCount, 1]];
-if (spec.bonusBuyCost) modes.push(['bonusBuy', buyCount, spec.bonusBuyCost]);
+for (const b of buyModes(spec)) modes.push([b.id, buyCount, b.cost]);
 
 for (const [mode, count, cost] of modes) {
   const t0 = Date.now();
-  const sim = simulate(spec, mode, count, mode === 'base' ? 1001 : 2002);
+  const sim = simulate(spec, mode, count, mode === 'base' ? 1001 : 2002 + modes.findIndex((m) => m[0] === mode));
   const natural = computeStats(sim.lookup, { cost, maxWin: spec.maxWin });
-  const opt = optimise(sim.lookup, { targetRtp: targets[mode].rtp, cost });
+  const opt = optimise(sim.lookup, { targetRtp: (targets[mode] ?? targets.bonusBuy ?? { rtp: 0.96 }).rtp, cost });
   const stats = computeStats(opt.lookup, { cost, maxWin: spec.maxWin });
   await writeBooks(join(out, `books_${mode}.jsonl.gz`), sim.books);
   const lookupHash = writeLookup(join(out, `lookup_${mode}.csv`), opt.lookup);

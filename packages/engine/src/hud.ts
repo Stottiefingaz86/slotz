@@ -64,9 +64,14 @@ export class WinCounter extends Container {
     this.render();
   }
 
-  configure(mode: 'row' | 'stack', width: number) {
+  /** ribbon: a banner with folded ends and display type (wheel games) */
+  private ribbon = false;
+
+  configure(mode: 'row' | 'stack', width: number, opts: { ribbon?: boolean } = {}) {
     this.mode = mode;
     this.w = width;
+    this.ribbon = !!opts.ribbon;
+    for (const t of [this.caption, this.value]) t.style.fontFamily = this.ribbon ? fonts.display : t.style.fontFamily;
     this.render();
   }
 
@@ -120,6 +125,10 @@ export class WinCounter extends Container {
 
     const r = 30;
     this.bg.clear();
+    if (this.ribbon) {
+      this.drawRibbon(idle);
+      return;
+    }
     if (this.mode === 'row') {
       const h = 132;
       const sw = fs ? 230 : 0;
@@ -159,6 +168,43 @@ export class WinCounter extends Container {
     }
     // keep long amounts inside the plate
     const max = this.w - 48;
+    const natural = this.value.width / (this.value.scale.x || 1);
+    if (natural > max) this.value.style.fontSize = Math.floor((this.value.style.fontSize as number) * (max / natural));
+  }
+
+  private drawRibbon(idle: boolean) {
+    const w = this.w;
+    const h = 96;
+    const tail = 70;
+    const g = this.bg;
+    // folded tails behind the band
+    for (const sd of [-1, 1]) {
+      const x = sd * (w / 2 - 10);
+      const xo = sd * (w / 2 + tail);
+      g.poly([x, -h / 2 + 18, xo, -h / 2 + 18, xo - sd * 26, 18, xo, h / 2 + 18, x, h / 2 + 18]).fill({ color: 0x0a1630 }).stroke({ color: 0xc9902a, width: 3, join: 'round' });
+      g.poly([x, h / 2, x, h / 2 + 18, x - sd * 22, h / 2]).fill({ color: 0x050a18 });
+    }
+    // the band
+    g.rect(-w / 2, -h / 2 + 6, w, h).fill({ color: 0x000000, alpha: 0.35 });
+    g.rect(-w / 2, -h / 2, w, h).fill({ color: 0x13234a });
+    g.rect(-w / 2, -h / 2, w, h * 0.45).fill({ color: 0xffffff, alpha: 0.05 });
+    for (const y of [-h / 2, h / 2]) {
+      g.rect(-w / 2, y - 5, w, 10).fill({ color: 0xd9a032 }).stroke({ color: 0x4a2a00, width: 2 });
+      g.rect(-w / 2, y - 4, w, 3).fill({ color: 0xfff1b8, alpha: 0.6 });
+    }
+    this.caption.style.fill = 0xffd36e;
+    this.caption.style.fontSize = 24;
+    this.caption.style.letterSpacing = 3;
+    this.value.style.fontSize = idle ? 44 : 50;
+    this.value.style.fill = idle ? 0xffd36e : 0xffffff;
+    this.value.style.stroke = { color: 0x1a0a00, width: 6, join: 'round' };
+    const centred = !this.caption.text;
+    this.caption.position.set(0, -22);
+    this.value.position.set(0, centred ? 2 : 14);
+    this.glow.position.set(0, 0);
+    this.glow.width = w * 1.3;
+    this.glow.height = h * 2.2;
+    const max = w - 40;
     const natural = this.value.width / (this.value.scale.x || 1);
     if (natural > max) this.value.style.fontSize = Math.floor((this.value.style.fontSize as number) * (max / natural));
   }

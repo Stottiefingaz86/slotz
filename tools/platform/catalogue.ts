@@ -28,6 +28,7 @@ for (const id of readdirSync(join(root, 'games'))) {
     maxWinX: d.game.maxWin,
     rtpVariants: { '96': Math.round(base * 10000) / 10000 },
     bonusBuyCost: d.game.bonusBuyCost,
+    modes: Object.keys(d.modes ?? {}),
     hitRate: info.hitRate,
     featureOdds: info.featureOdds,
     url: `games/${id}/`,

@@ -353,12 +353,13 @@ export class Platform {
     const seeds = await this.seeds(s);
     const balance = s.mode === 'fun' ? s.funBalance! : await this.wallet(op).balance(op, p, s.currency);
     const cfg = this.gameCfg(op, game);
-    const [tb, tbb] = await Promise.all([this.books.table(game.id, 'base', s.rtpVariant), this.books.table(game.id, 'bonusBuy', s.rtpVariant)]);
+    const modeIds = game.modes?.length ? game.modes : ['base', 'bonusBuy'];
+    const totals = Object.fromEntries(await Promise.all(modeIds.map(async (m) => [m, (await this.books.table(game.id, m, s.rtpVariant))?.total] as const)));
     return {
       session: { id: s.id, mode: s.mode, currency: s.currency, lobbyUrl: s.lobbyUrl },
       betLevels: await this.betLevels(op, s.currency),
       /** total weights, so the client can recompute every ticket after a seed reveal */
-      tables: { base: tb?.total, bonusBuy: tbb?.total },
+      tables: totals,
       balance,
       game: { id: game.id, name: game.name, rtp: game.rtpVariants[s.rtpVariant], bonusBuy: cfg.bonusBuy && !!game.bonusBuyCost, maxWinX: game.maxWinX },
       limits: op.limits,
@@ -415,7 +416,7 @@ export class Platform {
     if (!game) throw new PlatformError('NOT_FOUND', 'game');
     const cfg = this.gameCfg(op, game);
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
-    if (req.mode === 'bonusBuy' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
+    if (req.mode !== 'base' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
     const bet = Math.round(req.bet);
@@ -647,7 +648,7 @@ export class Platform {
     st.win += r.win;
     st.expected += Math.round(r.stake * rtp);
     if (r.tags.some((t) => t !== 'win' && t !== 'base')) st.features++;
-    if (r.mode === 'bonusBuy') st.bonusBuys++;
+    if (r.mode !== 'base') st.bonusBuys++;
     if (r.payoutX >= set.bigWinX) st.bigWins++;
     if (!st.players.includes(r.playerId) && st.players.length < 5000) st.players.push(r.playerId);
     await this.store.put('stats', st);

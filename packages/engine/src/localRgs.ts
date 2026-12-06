@@ -38,7 +38,9 @@ export interface GameInfo {
   coins?: { symbols: string[]; values: number[] };
   maxWheel?: { prize: number };
   maxWin: number;
-  rtp: { base: number; bonusBuy?: number };
+  rtp: { base: number; bonusBuy?: number; [mode: string]: number | undefined };
+  /** purchasable features (wheel games list several) */
+  buys?: { id: string; name: string; desc: string; cost: number; kind?: string }[];
   volatility: string;
   hitRate: number;
   featureOdds: number;
@@ -48,7 +50,7 @@ export interface DemoData {
   game: { id: string; name: string; mechanic?: string; cols: number; rows: number; maxWin: number; bonusBuyCost?: number };
   info?: GameInfo;
   note: string;
-  modes: { base: DemoMode; bonusBuy?: DemoMode };
+  modes: { base: DemoMode; bonusBuy?: DemoMode; [mode: string]: DemoMode | undefined };
 }
 
 const MAX = 2 ** 48;
@@ -76,7 +78,7 @@ export async function fairInt(total: number, serverSeed: string, clientSeed: str
   throw new Error('fairInt exhausted');
 }
 
-export interface RoundRecord { nonce: number; clientSeed: string; mode: 'base' | 'bonusBuy'; bookId: number; ticket: number; forced: boolean }
+export interface RoundRecord { nonce: number; clientSeed: string; mode: string; bookId: number; ticket: number; forced: boolean }
 
 export type ForceOption = 'none' | 'win' | 'bigWin' | 'freeSpins' | 'best' | 'surge';
 
@@ -109,8 +111,8 @@ export interface RgsLike {
   serverSeedHash: string;
   clientSeed: string;
   history: RoundRecord[];
-  init(): Promise<void | { balance?: number; currency?: string; betLevels?: number[]; replay?: { bet: number; mode: 'base' | 'bonusBuy' } }>;
-  play(mode: 'base' | 'bonusBuy', force: ForceOption, bet: number): Promise<{ book: DemoBook; record: RoundRecord; balance?: number }>;
+  init(): Promise<void | { balance?: number; currency?: string; betLevels?: number[]; replay?: { bet: number; mode: string } }>;
+  play(mode: string, force: ForceOption, bet: number): Promise<{ book: DemoBook; record: RoundRecord; balance?: number }>;
   rotate(): Promise<{ revealed: string; revealedHash: string; rounds: RoundRecord[] }>;
   verify(serverSeed: string, expectedHash: string, rounds: RoundRecord[]): Promise<{ ok: boolean; checked: number; reason?: string }>;
 }
@@ -121,11 +123,11 @@ export class LocalRgs implements RgsLike {
   clientSeed = 'my-lucky-seed';
   nonce = 0;
   history: RoundRecord[] = [];
-  private tables: Partial<Record<'base' | 'bonusBuy', ModeTable>> = {};
+  private tables: Record<string, ModeTable> = {};
 
   constructor(readonly data: DemoData) {
     this.tables.base = new ModeTable(data.modes.base);
-    if (data.modes.bonusBuy) this.tables.bonusBuy = new ModeTable(data.modes.bonusBuy);
+    for (const [m, d] of Object.entries(data.modes)) if (m !== 'base' && d) this.tables[m] = new ModeTable(d);
   }
 
   async init() {
@@ -145,7 +147,7 @@ export class LocalRgs implements RgsLike {
     return { revealed, revealedHash, rounds };
   }
 
-  async play(mode: 'base' | 'bonusBuy', force: ForceOption = 'none', _bet = 1): Promise<{ book: DemoBook; record: RoundRecord }> {
+  async play(mode: string, force: ForceOption = 'none', _bet = 1): Promise<{ book: DemoBook; record: RoundRecord }> {
     const table = this.tables[mode];
     if (!table) throw new Error(`mode ${mode} not available`);
     const nonce = ++this.nonce;

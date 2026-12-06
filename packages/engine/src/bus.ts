@@ -18,7 +18,7 @@ export class EventBus<Events extends Record<string, unknown>> {
 
 /** Events every game emits. Audio, analytics and UI subscribe to these. */
 export interface GameEvents extends Record<string, unknown> {
-  roundStart: { bet: number; mode: 'base' | 'bonusBuy' };
+  roundStart: { bet: number; mode: string };
   reveal: { mode: 'base' | 'freeSpins'; spin: number };
   symbolLanded: { col: number; row: number; symbol: string };
   winShow: { amountX: number; tumble: number };
@@ -39,5 +39,5 @@ export interface GameEvents extends Record<string, unknown> {
   collect: Record<string, never>;
   jackpot: { tier: string };
   layout: { mode: 'portrait' | 'landscape' };
-  roundResult: { time: number; mode: 'base' | 'bonusBuy'; bet: number; cost: number; payoutX: number; win: number; bookId: number; nonce: number; forced: boolean };
+  roundResult: { time: number; mode: string; bet: number; cost: number; payoutX: number; win: number; bookId: number; nonce: number; forced: boolean };
 }

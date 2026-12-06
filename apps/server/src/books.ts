@@ -110,6 +110,9 @@ export class BuildBookSource implements BookSource {
 
   /** unpack every game up front (server start), so the first replay is instant */
   async warm(gameIds: string[]) {
-    for (const g of gameIds) for (const m of ['base', 'bonusBuy'] as Mode[]) await this.unpack(g, m, this.defaultVariant).catch(() => undefined);
+    for (const g of gameIds) {
+      const idx = (() => { try { return this.index(g, this.defaultVariant); } catch { return undefined; } })();
+      for (const m of Object.keys(idx?.modes ?? { base: 1, bonusBuy: 1 }) as Mode[]) await this.unpack(g, m, this.defaultVariant).catch(() => undefined);
+    }
   }
 }

@@ -89,6 +89,8 @@ export function createWheelFeature(d: {
 
   // ------------------------------------------------------------- geometry
   let mode: 'portrait' | 'landscape' = 'landscape';
+  let home = { board: { x: 0, y: 0 }, wheel: { x: 0, y: 0, s: 1 }, counter: { x: 0, y: 0 } };
+  let isOut = false;
   const bs = () => board.scale.x;
   const cellW = (p: Pos): P => ({ x: board.x + board.cellX(p.col) * bs(), y: board.y + board.cellY(p.row) * bs() });
   const boardRect = () => ({ x: board.x, y: board.y, w: board.pixelWidth * bs(), h: board.pixelHeight * bs() });
@@ -103,8 +105,8 @@ export function createWheelFeature(d: {
     const r = boardRect();
     const s = bs();
     meter.scale.set(s);
-    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness / 2 + 22) * s, r.y + r.h * 0.02);
-    else meter.position.set(r.x + r.w * 0.02, r.y + r.h + 26);
+    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness / 2 + 34) * s, r.y + r.h * 0.02);
+    else meter.position.set(r.x + r.w * 0.02, r.y + r.h + 34);
   };
 
   const titleFade = (on: boolean) => d.title && gsap.to(d.title, { alpha: on ? 1 : 0, duration: 0.35 });
@@ -131,16 +133,48 @@ export function createWheelFeature(d: {
   };
   const dimBoard = (on: boolean, dur = 0.8) => gsap.to(dim, { alpha: on ? 0.5 : 0, duration: dur, ease: 'power2.inOut' });
   const zoomIn = (dur: number) => {
-    const f = focus();
-    const z = mode === 'landscape' ? 1.15 : 1.24;
-    camera.push(f.x, f.y, z, 1.1);
-    // keep creeping in through the spin
-    return gsap.delayedCall(1.1, () => camera.push(f.x, f.y, z + 0.06, Math.max(1, dur - 1.1)));
+    // the wheel is out; the camera leans toward it and keeps creeping in
+    const r = boardRect();
+    const f = mode === 'landscape' ? { x: (r.x + r.w / 2 + wheel.x) / 2, y: wheel.y } : { x: wheel.x, y: (wheel.y + r.y + r.h / 2) / 2 };
+    camera.push(f.x, f.y, 1.02, 1.1);
+    return gsap.delayedCall(1.1, () => camera.push(f.x, f.y, 1.05, Math.max(1, dur - 1.1)));
   };
 
   const skin = (id: WheelSkin) => {
     drawTrim(id);
     gsap.fromTo(trim, { alpha: 0.2 }, { alpha: 1, duration: 0.5 });
+  };
+
+  /**
+   * The wheel comes out for its spin: the reels step aside (left in landscape,
+   * down in portrait) and the wheel slides clear of the frame and grows.
+   */
+  const comeOut = (on: boolean, dur = 0.9) => {
+    if (on === isOut) return Promise.resolve();
+    isOut = on;
+    const R = radius * home.wheel.s;
+    let b = home.board;
+    let w = { x: home.wheel.x, y: home.wheel.y, s: home.wheel.s };
+    let c = home.counter;
+    if (on && mode === 'landscape') {
+      const k = 1.08;
+      const shift = 250;
+      b = { x: home.board.x - shift, y: home.board.y };
+      c = { x: home.counter.x - shift, y: home.counter.y };
+      w = { x: 1920 - R * k - 80, y: home.wheel.y, s: home.wheel.s * k };
+    } else if (on) {
+      const k = 1.1;
+      const drop = 150;
+      b = { x: home.board.x, y: home.board.y + drop };
+      c = { x: home.counter.x, y: home.counter.y + drop };
+      w = { x: home.wheel.x, y: b.y - R * k * 0.12, s: home.wheel.s * k };
+    }
+    gsap.killTweensOf([board, wheel, wheel.scale, counter]);
+    const ease = on ? 'power3.inOut' : 'power2.inOut';
+    gsap.to(board, { x: b.x, y: b.y, duration: dur, ease, onUpdate: placeMeter });
+    gsap.to(counter, { x: c.x, y: c.y, duration: dur, ease });
+    gsap.to(wheel.scale, { x: w.s, y: w.s, duration: dur, ease: on ? 'back.out(1.4)' : ease });
+    return new Promise<void>((res) => gsap.to(wheel, { x: w.x, y: w.y, duration: dur, ease: on ? 'back.out(1.2)' : ease, onComplete: res }));
   };
 
   const finish = async () => {
@@ -153,7 +187,7 @@ export function createWheelFeature(d: {
     count = 0;
     dimBoard(false, 0.6);
     camera.release(0.9);
-    await wait(0.5);
+    await comeOut(false, 0.8);
   };
 
   const feature: WheelFeature = {
@@ -194,8 +228,6 @@ export function createWheelFeature(d: {
       if (wheel.skin !== t.id) wheel.setTier(t.id, t.values, true);
       skin(t.id);
       // the machine leans in a touch for the feature
-      const f = focus();
-      if (mode === 'landscape') camera.push(f.x, f.y, 1.03, 0.8);
       await board.enterRespin(bolts);
       lattice(bolts);
       counter.setSpins(null);
@@ -257,9 +289,11 @@ export function createWheelFeature(d: {
       wheel.setTier(tier as WheelSkin, segments);
       const dur = 7.2 * Math.min(1, k() + 0.2);
       dimBoard(true);
-      const creep = zoomIn(dur + 1);
       wheel.idleSpeed = 0.6;
-      await wait(0.9);
+      d.strike();
+      await comeOut(true);
+      const creep = zoomIn(dur + 1);
+      await wait(0.2);
       await wheel.spinTo(index, { duration: dur });
       creep.kill();
       wheel.highlight(index);
@@ -331,8 +365,9 @@ export function createWheelFeature(d: {
       await wait(0.7);
       const dur = 8;
       dimBoard(true);
+      await comeOut(true);
       const creep = zoomIn(dur + 1);
-      await wait(0.9);
+      await wait(0.2);
       await wheel.spinTo(index, { duration: dur });
       creep.kill();
       if (value > 0) {
@@ -402,13 +437,14 @@ export function createWheelFeature(d: {
       wheel.scale.set(s);
       wheel.setPointerAngle(0);
       // about a third of the wheel shows past the frame's right edge, the size of the reels
-      wheel.position.set(r.x + r.w - radius * s * 0.3, r.y + r.h / 2);
+      wheel.position.set(r.x + r.w - radius * s * 0.2, r.y + r.h / 2);
     } else {
       wheel.scale.set(s * 0.78);
       wheel.setPointerAngle(-Math.PI / 2);
       // the top half of the wheel rises over the frame, its hub behind the ribbon
       wheel.position.set(r.x + r.w / 2, r.y - 30);
     }
+    home = { board: { x: board.x, y: board.y }, wheel: { x: wheel.x, y: wheel.y, s: wheel.scale.x }, counter: { x: counter.x, y: counter.y } };
     const want = m === 'landscape' ? 'vertical' : 'horizontal';
     if (meter.orientation !== want) {
       const a = meter.alpha;

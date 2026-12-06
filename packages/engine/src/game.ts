@@ -66,7 +66,7 @@ export class Game {
   readonly app = new Application();
   rgs!: RgsLike;
   /** set when the game is replaying a recorded round */
-  replay?: { bet: number; mode: 'base' | 'bonusBuy' };
+  replay?: { bet: number; mode: string };
   balance: number;
   betIndex: number;
   readonly betLevels: number[];
@@ -309,7 +309,7 @@ export class Game {
       if (start.replay) {
         this.replay = start.replay;
         this.forceBet(start.replay.bet);
-        this.balance = Math.max(this.balance, start.replay.bet * (this.data.modes.bonusBuy?.cost ?? 100));
+        this.balance = Math.max(this.balance, start.replay.bet * (this.data.modes[start.replay.mode]?.cost ?? this.data.modes.bonusBuy?.cost ?? 100));
       }
     }
 
@@ -422,8 +422,8 @@ export class Game {
           title.position.set(265, 400);
           title.style.fontSize = 56;
           if (title.width / title.scale.x > 380) title.style.fontSize = Math.floor(56 * (380 / (title.width / title.scale.x)));
-          counter.position.set(560 + (board.pixelWidth * sc) / 2, 112 + bh + 34);
-          counter.configure('row', 640);
+          counter.position.set(560 + (board.pixelWidth * sc) / 2, 112 + bh + 56);
+          counter.configure('row', 600, { ribbon: true });
           (logo ?? title).renderable = true;
         } else {
           // the top half of the wheel rises over the reels, the win ribbon across its hub,
@@ -432,8 +432,8 @@ export class Game {
           const sc = bw / board.pixelWidth;
           board.scale.set(sc);
           board.position.set((L.w - bw) / 2, 560);
-          counter.position.set(L.w / 2, 560 - 30);
-          counter.configure('row', 700);
+          counter.position.set(L.w / 2, 560 - 64);
+          counter.configure('row', 640, { ribbon: true });
           (logo ?? title).renderable = false;
         }
         this.wheel.layout(mode);
@@ -495,7 +495,7 @@ export class Game {
       logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? (jackpots ? 210 : 220) : 300) / logo.texture.height));
     }
     // fit the content band into the space between the shell's bars
-    const L2 = this.wheel && mode === 'portrait' ? { ...L, contentTop: 110, contentBottom: board.y + board.pixelHeight * board.scale.y + 270 } : jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
+    const L2 = this.wheel && mode === 'portrait' ? { ...L, contentTop: 100, contentBottom: board.y + board.pixelHeight * board.scale.y + 270 } : jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
     const availH = Math.max(100, sh - this.insets.top - this.insets.bottom);
     const contentH = L2.contentBottom - L2.contentTop;
     const s = Math.min(sw / L.w, availH / contentH);
@@ -511,9 +511,9 @@ export class Game {
     return url;
   }
 
-  async spin(mode: 'base' | 'bonusBuy' = 'base'): Promise<number | null> {
+  async spin(mode: string = 'base'): Promise<number | null> {
     if (this.busy) return null;
-    const cost = mode === 'bonusBuy' ? (this.data.modes.bonusBuy?.cost ?? 100) : 1;
+    const cost = mode === 'base' ? 1 : (this.data.modes[mode]?.cost ?? this.data.modes.bonusBuy?.cost ?? 100);
     const bet = this.bet;
     const price = cost * bet;
     if (price > this.balance + 1e-9) {

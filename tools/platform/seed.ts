@@ -82,7 +82,7 @@ function addStat(r: Pick<Round, 'operatorId' | 'gameId' | 'currency' | 'stake' |
   st.win += r.win;
   st.expected += Math.round(r.stake * rtp);
   if (r.tags.some((t) => t !== 'win' && t !== 'base')) st.features++;
-  if (r.mode === 'bonusBuy') st.bonusBuys++;
+  if (r.mode !== 'base') st.bonusBuys++;
   if (r.payoutX >= set.bigWinX) st.bigWins++;
   if (!st.players.includes(r.playerId) && st.players.length < 5000) st.players.push(r.playerId);
   stats.set(id, st);

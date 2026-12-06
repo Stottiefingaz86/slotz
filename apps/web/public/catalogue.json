@@ -17,6 +17,10 @@
       "96": 0.96
     },
     "bonusBuyCost": 100,
+    "modes": [
+      "base",
+      "bonusBuy"
+    ],
     "hitRate": 0.4304146389051786,
     "featureOdds": 325,
     "url": "games/proto/",
@@ -44,6 +48,10 @@
       "96": 0.96
     },
     "bonusBuyCost": 75,
+    "modes": [
+      "base",
+      "bonusBuy"
+    ],
     "hitRate": 0.48281938082149073,
     "featureOdds": 242,
     "url": "games/thunder-herd/",
@@ -73,6 +81,13 @@
       "96": 0.96
     },
     "bonusBuyCost": 30,
+    "modes": [
+      "base",
+      "bonusBuy",
+      "buyCharged",
+      "buyCoins",
+      "buySurge"
+    ],
     "hitRate": 0.35122213697729926,
     "featureOdds": 82,
     "url": "games/thunder-wheel/",

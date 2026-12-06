@@ -44,9 +44,19 @@ export const spec: GameSpec = {
   maxWheel: { chance: 0.00001, segments: [5000, 0, 0, 0, 0, 5000, 0, 0, 0, 0] },
   maxWin: 5000,
   bonusBuyCost: 30,
+  // four ways in, as the genre does: each is its own mode with its own books
+  buys: [
+    { id: 'bonusBuy', name: 'Bolt Respin', desc: 'Start a bolt respin with 3 bolts locked.', cost: 30, kind: 'bolts', bolts: 3 },
+    { id: 'buyCharged', name: 'Charged Respin', desc: 'Start with 6 bolts: the Lightning wheel or better.', cost: 90, kind: 'bolts', bolts: 6 },
+    { id: 'buyCoins', name: 'Gold Rush', desc: 'Every animal turns to gold: 9 coins worth up to 5,000× each.', cost: 68, kind: 'coins' },
+    { id: 'buySurge', name: 'Storm Surge', desc: 'One spin of the surge wheel: 5,000× or nothing.', cost: 1000, kind: 'surge' },
+  ],
 };
 
 export const targets = {
   base: { rtp: 0.96 },
   bonusBuy: { rtp: 0.962 },
+  buyCharged: { rtp: 0.962 },
+  buyCoins: { rtp: 0.962 },
+  buySurge: { rtp: 0.962 },
 };
