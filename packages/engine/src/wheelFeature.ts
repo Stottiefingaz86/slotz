@@ -62,13 +62,15 @@ export function createWheelFeature(d: {
     const c = skin === 'base' ? 0x3fa7d8 : WHEEL_SKINS[skin].glow;
     const w = board.pixelWidth;
     const h = board.pixelHeight;
-    trim.clear()
-      .rect(-10, -10, w + 20, h + 20).stroke({ color: c, width: 22, alpha: 0.18 })
-      .rect(-6, -6, w + 12, h + 12).stroke({ color: c, width: 9, alpha: 0.95 })
-      .rect(-3, -3, w + 6, h + 6).stroke({ color: 0xffffff, width: 2, alpha: 0.45 });
+    trim.clear();
+    // base game: no trim, the painted frame is the border; bonus: a soft glow in the tier colour
+    if (skin === 'base') return;
+    trim
+      .rect(-8, -8, w + 16, h + 16).stroke({ color: c, width: 24, alpha: 0.14 })
+      .rect(-4, -4, w + 8, h + 8).stroke({ color: c, width: 8, alpha: 0.3 });
     // faint cell gridlines in the tier colour
-    for (let c2 = 1; c2 < board.cols; c2++) trim.moveTo(c2 * board.cellSize, 0).lineTo(c2 * board.cellSize, h).stroke({ color: c, width: 3, alpha: skin === 'base' ? 0 : 0.55 });
-    for (let r = 1; r < board.rows; r++) trim.moveTo(0, r * board.cellSize).lineTo(w, r * board.cellSize).stroke({ color: c, width: 3, alpha: skin === 'base' ? 0 : 0.55 });
+    for (let c2 = 1; c2 < board.cols; c2++) trim.moveTo(c2 * board.cellSize, 0).lineTo(c2 * board.cellSize, h).stroke({ color: c, width: 3, alpha: 0.55 });
+    for (let r = 1; r < board.rows; r++) trim.moveTo(0, r * board.cellSize).lineTo(w, r * board.cellSize).stroke({ color: c, width: 3, alpha: 0.55 });
   };
   drawTrim('base');
 
