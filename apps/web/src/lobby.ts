@@ -1,3 +1,4 @@
+import fireConfetti from 'canvas-confetti';
 import '@fontsource-variable/montserrat';
 import './lobby.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
@@ -343,22 +344,17 @@ async function claim(id: string, btn: HTMLElement) {
     btn.textContent = errMsg(e);
   }
 }
+/** Claim celebration: canvas-confetti (MIT) fired from the button, in the brand colours,
+ *  with a few heavier gold "coins" mixed in. Skipped for people who prefer reduced motion. */
 function confetti(from: HTMLElement) {
   const r = from.getBoundingClientRect();
-  const colors = ['#ffd23a', '#43e07f', '#4f9cff', '#ff5d8f', '#b98cff'];
-  for (let i = 0; i < 26; i++) {
-    const c = document.createElement('i');
-    c.className = 'confetti';
-    c.style.left = `${r.left + r.width / 2}px`;
-    c.style.top = `${r.top + r.height / 2}px`;
-    c.style.background = colors[i % colors.length]!;
-    const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 90;
-    c.style.setProperty('--dx', `${Math.cos(a) * d}px`);
-    c.style.setProperty('--dy', `${Math.sin(a) * d - 40}px`);
-    c.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
-    document.body.appendChild(c);
-    setTimeout(() => c.remove(), 900);
-  }
+  const origin = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
+  const base = { origin, zIndex: 3000, disableForReducedMotion: true, ticks: 240 };
+  const colors = ['#7b5cff', '#b7a6ff', '#ffd23a', '#43e07f', '#ffffff'];
+  void fireConfetti({ ...base, particleCount: 80, spread: 70, startVelocity: 42, angle: 90, colors, scalar: 0.95 });
+  void fireConfetti({ ...base, particleCount: 35, spread: 50, startVelocity: 34, angle: 60, colors, scalar: 0.8 });
+  void fireConfetti({ ...base, particleCount: 35, spread: 50, startVelocity: 34, angle: 120, colors, scalar: 0.8 });
+  void fireConfetti({ ...base, particleCount: 14, spread: 80, startVelocity: 30, angle: 90, colors: ['#ffd23a', '#f2b630'], shapes: ['circle'], scalar: 1.5, gravity: 1.3, flat: true });
 }
 
 function renderContent() {
