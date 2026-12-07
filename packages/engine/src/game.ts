@@ -311,6 +311,7 @@ export class Game {
     const bigWin = new BigWin(LAYOUTS.portrait.w, LAYOUTS.portrait.h, overlayFx, this.fmtX);
     const heroTex = await load(art?.bigWinHero);
     if (heroTex) bigWin.setHero(heroTex);
+    bigWin.backdrop = camera;
     this.root.addChild(banner, bigWin, overlayFx);
     this.scene = { camera, board, title, counter, banner, bigWin, jackpots, logo };
 

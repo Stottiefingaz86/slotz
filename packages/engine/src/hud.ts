@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { Container, FillGradient, Graphics, Sprite, Text, type Texture, type TextStyleOptions } from 'pixi.js';
+import { BlurFilter, Container, FillGradient, Graphics, Sprite, Text, type Texture, type TextStyleOptions } from 'pixi.js';
 import { lighten, type Fx } from './fx.js';
 import type { SpeedPreset, WinTier } from './presets.js';
 
@@ -349,6 +349,8 @@ export class BigWin extends Container {
   /** bottom edge of the visible screen, in layout units (below h when the screen is taller) */
   private viewBottom = 0;
   private fists: { x: number; y: number }[] | null = null;
+  /** the game scene behind; blurred while the celebration plays so the hero stands out */
+  backdrop?: Container;
 
   /** the visible screen extends past the layout box: the hero stands on the real bottom edge */
   setView(bottom: number) {
@@ -378,7 +380,7 @@ export class BigWin extends Container {
       const wdt = i % 2 ? 0.035 : 0.07;
       this.rays.poly([0, 0, Math.cos(a - wdt) * 1500, Math.sin(a - wdt) * 1500, Math.cos(a + wdt) * 1500, Math.sin(a + wdt) * 1500]);
     }
-    this.rays.fill({ color: 0xffd36e, alpha: 0.07 });
+    this.rays.fill({ color: 0xffd36e, alpha: 0.035 });
     this.rays.blendMode = 'add';
     this.title.anchor.set(0.5);
     this.amount.anchor.set(0.5);
@@ -396,7 +398,7 @@ export class BigWin extends Container {
   resize(w: number, h: number) {
     this.w = w;
     this.h = h;
-    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x05010f, alpha: 0.8 });
+    this.bg.clear().rect(-w * 2, -h * 2, w * 5, h * 5).fill({ color: 0x03010a, alpha: 0.9 });
     this.rays.position.set(w / 2, h / 2 - 40);
     this.halo.position.set(w / 2, h / 2 - 40);
     this.halo.width = this.halo.height = Math.min(w, h) * 1.6;
@@ -440,13 +442,20 @@ export class BigWin extends Container {
     if (this.hero) {
       this.resize(this.w, this.h);
       const y = this.hero.y;
-      this.hero.tint = 0x98a4d4;
+      this.hero.tint = 0xe2e6ff;
       gsap.fromTo(this.hero, { alpha: 0, y: y + 60 }, { alpha: 1, y, duration: 0.7, ease: 'power3.out' });
       gsap.fromTo(this.floor, { alpha: 0 }, { alpha: 1, duration: 0.4 });
     }
     gsap.to(this, { alpha: 1, duration: 0.25 });
     const spin = gsap.to(this.rays, { rotation: Math.PI * 2, duration: 24, repeat: -1, ease: 'none' });
-    const breathe = gsap.fromTo(this.halo, { alpha: 0.35 }, { alpha: 0.6, duration: 0.9, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+    const breathe = gsap.fromTo(this.halo, { alpha: 0.12 }, { alpha: 0.22, duration: 1.2, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+    // the scene behind goes soft
+    const blur = new BlurFilter({ strength: 0, quality: 3 });
+    const back = this.backdrop;
+    if (back) {
+      back.filters = [...(back.filters ?? []), blur];
+      gsap.to(blur, { strength: 14, duration: 0.5, ease: 'power2.out' });
+    }
     let skipped = false;
     const skipP = new Promise<void>((r) => (this.skip = () => { skipped = true; r(); }));
     let from = 0;
@@ -464,11 +473,11 @@ export class BigWin extends Container {
         const base = hero.scale.x;
         gsap.fromTo(hero.scale, { x: base * 1.04, y: base * 1.04 }, { x: base, y: base, duration: 0.6, ease: 'power2.out' });
         const c = { k: 1 };
-        gsap.fromTo(c, { k: 1 }, { k: 0, duration: 0.7, ease: 'power2.out', onUpdate: () => (hero.tint = lerpColor(0x98a4d4, 0xffffff, c.k * 0.8)) });
+        gsap.fromTo(c, { k: 1 }, { k: 0, duration: 0.7, ease: 'power2.out', onUpdate: () => (hero.tint = lerpColor(0xe2e6ff, 0xffffff, c.k * 0.8)) });
       }
       gsap.fromTo(this.title.scale, { x: 0.55, y: 0.55 }, { x: 1, y: 1, duration: 0.6, ease: 'back.out(2.5)' });
-      this.fx.bloom(cx, cy, 0xffc46b, 1.6 + t.intensity, 1);
-      this.fx.sparkle(cx, cy, 0xffd36e, Math.round(10 + 14 * t.intensity), 360, 1.3);
+      this.fx.bloom(cx, cy, 0xffc46b, 1 + t.intensity * 0.5, 0.55);
+      this.fx.sparkle(cx, cy, 0xffd36e, Math.round(6 + 8 * t.intensity), 300, 1.1);
       const n = Math.round(20 + 40 * t.intensity);
       if (this.fists) {
         // coins burst out of his fists and away from his face
@@ -493,6 +502,7 @@ export class BigWin extends Container {
     await gsap.to(this, { alpha: 0, duration: 0.3 }).then();
     spin.kill();
     breathe.kill();
+    if (back) back.filters = (back.filters ?? []).filter((f) => f !== blur);
     this.visible = false;
     this.skip = undefined;
   }

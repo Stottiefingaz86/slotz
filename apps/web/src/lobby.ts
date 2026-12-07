@@ -2,10 +2,9 @@ import '@fontsource-variable/montserrat';
 import './lobby.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
-import { $, $$, ago, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
+import { $, $$, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
-type Win = { id: string; game: string; gameId: string; player: string; payoutX: number; win: number; currency: string; at: number };
 
 /** views reachable from the sidebar, the tabs and "View all" */
 const VIEWS = [
@@ -74,7 +73,8 @@ const state = {
   currency: store.get('currency', 'USDT'),
   mode: store.get('mode', 'real') as 'real' | 'fun',
   balance: 0,
-  wins: [] as Win[],
+  nav: 'root' as 'root' | 'casino',
+  rail: store.get('rail', '0') === '1',
   favs: new Set<string>(JSON.parse(store.get('favs', '[]')) as string[]),
   recent: JSON.parse(store.get('recent', '[]')) as string[],
 };
@@ -105,30 +105,24 @@ const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ?
 // ------------------------------------------------------------------ pieces
 
 function tile(g: LobbyGame) {
-  const tag = g.status === 'development' ? '<span class="tag dev">IN DEV</span>' : isNew(g) ? '<span class="tag new">NEW</span>' : '';
-  const art = g.thumb
-    ? `<img src="${esc(g.thumb)}" alt="" loading="lazy" decoding="async">`
-    : `<div class="gen"><b>${esc(g.name)}</b></div>`;
+  const art = g.card
+    ? `<img class="card" src="${esc(g.card)}" alt="" loading="lazy" decoding="async">`
+    : g.thumb
+      ? `<img class="flat" src="${esc(g.thumb)}" alt="" loading="lazy" decoding="async">`
+      : `<div class="flat gen"><b>${esc(g.name)}</b></div>`;
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-    <div class="tile-art">${art}</div>${tag}
-    <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
-    <div class="tile-hover">
-      <button class="tile-play" data-play="${esc(g.id)}" aria-label="Play ${esc(g.name)}">${svg('play')}</button>
-      <button class="tile-fun" data-fun="${esc(g.id)}">Fun play</button>
-      <button class="tile-info" data-info="${esc(g.id)}">${svg('info')}<span>Details</span></button>
+    ${art}
+    <div class="tile-acts">
+      <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
+      <button class="tile-info" data-info="${esc(g.id)}" aria-label="About ${esc(g.name)}">${svg('info')}</button>
     </div>
   </article>`;
 }
 
-/** honest placeholders: titles in production show as locked tiles */
-const soon = (i: number) =>
-  `<div class="tile soon" aria-hidden="true"><div class="tile-art"><div class="soon-art s${i % 4}"></div></div><div class="soon-lock">${svg('lock')}<span>In production</span></div></div>`;
-
-function row(id: string, title: string, icon: string, list: string, viewAll?: string) {
+function row(id: string, title: string, icon: string, list: string) {
   return `<section class="row" data-row="${id}">
     <div class="row-h">
       <h2>${svg(icon, 'ic row-ic')}${esc(title)}</h2>
-      ${viewAll ? `<button class="view-all" data-view="${viewAll}">View All</button>` : ''}
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
     </div>
     <div class="track">${list}</div>
@@ -148,29 +142,18 @@ function shell() {
     </div>
   </header>
   <aside class="side" data-sidebar>
-    <div class="side-promos" data-side-promo></div>
-    <nav class="side-nav">
-      <button data-view="home">${svg('home')}<span>Home</span></button>
-      <button data-view="favourites">${svg('heart')}<span>Favourites</span></button>
-      <button data-view="recent">${svg('clock')}<span>Recently Played</span></button>
-      <button data-view="new">${svg('spark')}<span>New Releases</span></button>
-    </nav>
-    <div class="grp open">
-      <button class="grp-h" data-grp>${svg('seven')}<span>Casino</span>${svg('down', 'ic grp-chev')}</button>
-      <div class="grp-b">${VIEWS.filter((v) => v.id !== 'home' && v.id !== 'new').map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</div>
+    <div class="sn-top">
+      <button class="sn-btn sn-toggle" data-nav-toggle aria-label="Collapse menu" data-tip="Collapse">${svg('menu')}</button>
+      <div class="sn-cluster">
+        <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}</button>
+        <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('seven')}</button>
+      </div>
     </div>
-    <div class="grp open">
-      <button class="grp-h" data-grp>${svg('shield')}<span>Platform</span>${svg('down', 'ic grp-chev')}</button>
-      <div class="grp-b"><button data-fair>${svg('shield')}<span>Provably Fair</span></button><a href="admin/">${svg('office')}<span>Back Office</span></a></div>
-    </div>
+    <div class="sn-panel" data-nav-panel></div>
   </aside>
   <div class="scrim" data-side></div>
   <main class="main">
     <section class="promos" data-promos></section>
-    <section class="live">
-      <div class="live-tag"><i></i>Live Wins</div>
-      <div class="live-track" data-wins></div>
-    </section>
     <div class="filter">
       <label class="search">${svg('search')}<input type="search" placeholder="Search your game" data-q aria-label="Search games"></label>
     </div>
@@ -191,6 +174,81 @@ function shell() {
     <button data-search>${svg('search')}<span>Search</span></button>
     <button data-wallet>${svg('wallet')}<span>Wallet</span></button>
   </nav>`;
+}
+
+type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean } | { section: string };
+const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
+  root: {
+    title: 'Home',
+    rows: [
+      { label: 'Casino', icon: 'seven', act: 'nav-casino', chev: true },
+      { section: 'My Casino' },
+      { label: 'Favourites', icon: 'heart', view: 'favourites' },
+      { label: 'Continue Playing', icon: 'clock', view: 'recent' },
+      { section: 'Inside Slotmaker' },
+      { label: 'Provably Fair', icon: 'shield', act: 'fair' },
+      { label: 'Back Office', icon: 'office', href: 'admin/' },
+    ],
+  },
+  casino: {
+    title: 'Casino',
+    rows: [
+      { section: 'My Casino' },
+      { label: 'Casino Home', icon: 'home', view: 'home' },
+      { label: 'Favourites', icon: 'heart', view: 'favourites' },
+      { label: 'Continue Playing', icon: 'clock', view: 'recent' },
+      { section: 'Games' },
+      ...VIEWS.filter((v) => v.id !== 'home').map((v) => ({ label: v.label, icon: v.icon, view: v.id })),
+    ],
+  },
+};
+
+function renderNav() {
+  const n = NAV[state.nav];
+  const rows = n.rows
+    .map((r) => {
+      if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
+      const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.chev ? svg('chev', 'ic sn-chev') : ''}`;
+      const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
+      if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
+      const act = r.view ? `data-view="${r.view}"` : r.act === 'fair' ? 'data-fair' : `data-${r.act}`;
+      return `<button ${attrs} ${act}>${inner}</button>`;
+    })
+    .join('');
+  $('[data-nav-panel]').innerHTML = `<button class="sn-head" data-nav-back data-tip="${state.nav === 'root' ? 'Collapse' : 'Back'}">${svg('chevl')}<span class="sn-t">${n.title}</span></button><div class="sn-list">${rows}</div>`;
+  $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
+  $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
+  document.body.classList.toggle('rail', state.rail);
+  const t = $('[data-nav-toggle]');
+  t.dataset.tip = state.rail ? 'Expand' : 'Collapse';
+  t.setAttribute('aria-label', state.rail ? 'Expand menu' : 'Collapse menu');
+  $$('.sn-row[data-view]').forEach((b) => b.classList.toggle('on', !state.q && b.dataset.view === state.view));
+}
+
+/** hover labels for the collapsed rail (one floating tip, never clipped by the pills) */
+function navTips() {
+  const tip = document.createElement('div');
+  tip.className = 'sn-tip';
+  document.body.appendChild(tip);
+  document.addEventListener('mouseover', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.side [data-tip]');
+    const show = !!el && (state.rail || !!el.closest('.sn-top')) && matchMedia('(min-width: 1001px)').matches;
+    tip.classList.toggle('on', show);
+    if (!show || !el) return;
+    tip.textContent = el.dataset.tip ?? '';
+    const r = el.getBoundingClientRect();
+    const below = !state.rail && !!el.closest('.sn-top');
+    tip.classList.toggle('below', below);
+    tip.style.left = `${below ? r.left + r.width / 2 : r.right + 10}px`;
+    tip.style.top = `${below ? r.bottom + 8 : r.top + r.height / 2}px`;
+  });
+}
+
+function setRail(on: boolean) {
+  state.rail = on;
+  store.set('rail', on ? '1' : '0');
+  renderNav();
+  setTimeout(updateArrows, 220);
 }
 
 function renderPromos() {
@@ -216,26 +274,18 @@ function renderPromos() {
       <div class="promo-shield">${svg('shield', 'ic big')}</div>
     </article>`);
   $('[data-promos]').innerHTML = cards.join('');
-  const g = feat[0];
-  $('[data-side-promo]').innerHTML = g
-    ? `<button class="sp" data-play="${esc(g.id)}"><img src="${esc(g.thumb ?? '')}" alt=""><span><small>${isNew(g) ? 'NEW RELEASE' : 'FEATURED'}</small><b>${esc(g.name)}</b></span></button>
-       <div class="sp-stats"><div><small>GAMES</small><b>${state.games.filter((x) => x.status === 'live').length}</b></div><div><small>MAX WIN</small><b>${mult(Math.max(...state.games.map((x) => x.maxWinX)))}</b></div><div><small>RTP</small><b>${pct(0.96, 0)}</b></div></div>`
-    : '';
 }
 
 function renderContent() {
   const q = state.q.trim().toLowerCase();
   $$('[data-view]').forEach((b) => b.classList.toggle('on', !q && b.dataset.view === state.view));
+  if ($('[data-nav-panel]').childElementCount) renderNav();
   const live = state.games.filter((g) => g.status !== 'development');
   if (!q && state.view === 'home') {
-    const recent = state.recent.map(byId).filter(Boolean) as LobbyGame[];
+    const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
     $('[data-content]').innerHTML = [
-      row('originals', `${state.studio} Originals`, 'bolt', live.map(tile).join(''), 'all'),
-      recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join(''), 'recent') : '',
-      row('new', 'New Releases', 'spark', [...live].sort((a, b) => b.releasedAt.localeCompare(a.releasedAt)).map(tile).join(''), 'new'),
-      row('buy', 'Bonus Buy', 'bolt', live.filter((g) => g.bonusBuyCost).map(tile).join(''), 'bonus-buy'),
-      row('soon', 'Coming Soon', 'lock', [0, 1, 2, 3, 4].map(soon).join('')),
-      row('lab', 'In the Lab', 'stack', state.games.filter((g) => g.status === 'development').map(tile).join('')),
+      row('originals', `${state.studio} Originals`, 'bolt', live.map(tile).join('')),
+      recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : '',
     ].join('');
     updateArrows();
     return;
@@ -255,35 +305,6 @@ function updateArrows() {
     const over = t.scrollWidth > t.clientWidth + 4;
     r.classList.toggle('scrolls', over);
   });
-}
-
-/** compact amount: up to 5 significant digits, no trailing zeros */
-function short(micros: number) {
-  const v = micros / 1_000_000;
-  if (v >= 1000) return v.toLocaleString('en', { maximumFractionDigits: 0 });
-  if (v >= 1) return v.toLocaleString('en', { maximumFractionDigits: 2 });
-  return String(Number(v.toPrecision(3)));
-}
-
-function mask(p: string) {
-  const s = p.replace(/^guest-/, '');
-  return s.length <= 3 ? s : s.slice(0, 3) + '***';
-}
-
-function renderWins() {
-  const el = $('[data-wins]');
-  el.innerHTML = state.wins.length
-    ? state.wins
-        .slice(0, 24)
-        .map((w) => {
-          const g = byId(w.gameId);
-          return `<button class="lw" data-play="${esc(w.gameId)}" title="${esc(w.game)} · ${mult(w.payoutX)} · ${ago(w.at)}">
-            <span class="lw-art">${g?.thumb ? `<img src="${esc(g.thumb)}" alt="">` : `<span class="gen"><b>${esc(w.game)}</b></span>`}</span>
-            <span class="lw-u">${svg('crown', 'ic lw-ic')}${esc(mask(w.player))}</span>
-            <span class="lw-amt">${short(w.win)} <small>${esc(w.currency)}</small></span></button>`;
-        })
-        .join('')
-    : '<span class="lw-empty">Big wins appear here as they land.</span>';
 }
 
 const COIN: Record<string, string> = { USDT: '#26a17b', USDC: '#2775ca', BTC: '#f7931a', ETH: '#627eea', SOL: '#14f195', LTC: '#345d9d', TRX: '#ef0027' };
@@ -308,15 +329,6 @@ async function refreshBalance() {
     /* keep last */
   }
   renderTop();
-}
-
-async function refreshWins() {
-  try {
-    state.wins = await state.api.call<Win[]>('lobby', 'wins');
-    renderWins();
-  } catch {
-    /* ignore */
-  }
 }
 
 // ------------------------------------------------------------------ game overlay
@@ -352,7 +364,6 @@ async function launch(gameId: string, mode: 'real' | 'fun') {
     setTimeout(() => ov.remove(), 250);
     window.removeEventListener('message', onMsg);
     void refreshBalance();
-    void refreshWins();
     renderContent();
   };
   const onMsg = (e: MessageEvent) => {
@@ -436,9 +447,9 @@ async function boot() {
   renderPromos();
   renderContent();
   renderTop();
+  renderNav();
+  navTips();
   void refreshBalance();
-  void refreshWins();
-  setInterval(() => void refreshWins(), 20_000);
   window.addEventListener('resize', updateArrows);
 
   document.addEventListener('click', (e) => {
@@ -452,6 +463,26 @@ async function boot() {
       $$(`[data-fav="${id}"]`).forEach((b) => b.classList.toggle('on', state.favs.has(id)));
       if (state.view === 'favourites') renderContent();
       return;
+    }
+    if (t.closest('[data-nav-toggle]')) return setRail(!state.rail);
+    if (t.closest('[data-nav-casino]')) {
+      state.nav = 'casino';
+      if (state.rail && !t.closest('.sn-top')) setRail(false);
+      return renderNav();
+    }
+    if (t.closest('[data-nav-root]')) {
+      state.nav = 'root';
+      state.view = 'home';
+      state.q = '';
+      renderContent();
+      return renderNav();
+    }
+    if (t.closest('[data-nav-back]')) {
+      if (state.nav === 'casino') {
+        state.nav = 'root';
+        return renderNav();
+      }
+      return setRail(true);
     }
     const play = t.closest<HTMLElement>('[data-play]');
     if (play) return void launch(play.dataset.play!, state.mode);
@@ -476,8 +507,6 @@ async function boot() {
       if (view.closest('.side, .bnav, .foot')) $('.filter').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
-    const grp = t.closest<HTMLElement>('[data-grp]');
-    if (grp) return void grp.parentElement!.classList.toggle('open');
     const mode = t.closest<HTMLElement>('[data-mode]');
     if (mode) {
       state.mode = mode.dataset.mode as 'real' | 'fun';
@@ -491,9 +520,8 @@ async function boot() {
     }
     if (t.closest('[data-wallet]')) return currencyPicker();
     if (t.closest('[data-fair]')) return fairInfo();
-    // on touch the whole tile opens the game
     const c = t.closest<HTMLElement>('.tile[data-game]');
-    if (c && matchMedia('(hover: none)').matches) return void launch(c.dataset.game!, state.mode);
+    if (c) return void launch(c.dataset.game!, state.mode);
   });
   document.addEventListener('keydown', (e) => {
     const c = (e.target as HTMLElement).closest?.('.tile[data-game]') as HTMLElement | null;

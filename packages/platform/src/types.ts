@@ -44,6 +44,8 @@ export interface GameEntry {
   /** relative URL of the game client */
   url: string;
   thumb?: string;
+  /** lobby card: transparent PNG, the character breaking out over the card's top edge */
+  card?: string;
   hero?: string;
   /** transparent cut-out for promo cards */
   banner?: string;
