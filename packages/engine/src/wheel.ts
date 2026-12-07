@@ -178,7 +178,9 @@ export class PrizeWheel extends Container {
       const a0 = i * step;
       const a1 = a0 + step;
       const zero = this.values[i] === 0;
-      const base = zero ? 0x2a2a36 : i % 2 ? sk.a : sk.b;
+      // the top prize sits on charcoal, as in the genre; zeros are dark too
+      const top = !zero && this.values[i] === Math.max(...this.values) && new Set(this.values).size > 1;
+      const base = zero ? 0x2a2a36 : top ? 0x33373f : i % 2 ? sk.a : sk.b;
       const g = new FillGradient({
         type: 'radial',
         center: { x: 0.5, y: 0.5 },
@@ -186,16 +188,29 @@ export class PrizeWheel extends Container {
         outerCenter: { x: 0.5, y: 0.5 },
         outerRadius: 0.5,
         colorStops: [
-          { offset: 0, color: shade(base, 0.45) },
-          { offset: 0.45, color: shade(base, 0.85) },
-          { offset: 0.9, color: shade(base, 1.18) },
-          { offset: 1, color: shade(base, 0.8) },
+          { offset: 0, color: shade(base, 0.7) },
+          { offset: 0.5, color: shade(base, 0.95) },
+          { offset: 0.92, color: shade(base, 1.08) },
+          { offset: 1, color: shade(base, 0.85) },
         ],
         textureSpace: 'local',
       });
       this.slices.moveTo(0, 0).arc(0, 0, R, a0, a1).lineTo(0, 0).fill(g);
-      // a soft light band near the rim of every slice
-      this.slices.moveTo(Math.cos(a0 + 0.02) * R * 0.93, Math.sin(a0 + 0.02) * R * 0.93).arc(0, 0, R * 0.93, a0 + 0.02, a1 - 0.02).stroke({ color: 0xffffff, width: R * 0.05, alpha: 0.06 });
+      // an inset panel edge in each slice: a lighter line just inside its borders
+      {
+        const pad = R * 0.05;
+        const da = pad / (R * 0.6);
+        const ri = R * 0.26;
+        const ro = R * 0.94;
+        const ea = a0 + da;
+        const eb = a1 - da;
+        this.slices
+          .moveTo(Math.cos(ea) * ri, Math.sin(ea) * ri)
+          .lineTo(Math.cos(ea) * ro, Math.sin(ea) * ro)
+          .arc(0, 0, ro, ea, eb)
+          .lineTo(Math.cos(eb) * ri, Math.sin(eb) * ri)
+          .stroke({ color: top || zero ? 0x9aa3b3 : shade(base, 1.7), width: R * 0.012, alpha: 0.45, join: 'round' });
+      }
       // value, reading outward along the slice
       const mid = (a0 + a1) / 2;
       const v = this.values[i]!;
@@ -221,25 +236,25 @@ export class PrizeWheel extends Container {
       t.rotation = mid;
       this.labels.addChild(t);
     }
-    // slim gold blades between the slices: tapered (fine at the hub, fuller at the rim),
-    // lit on one face and shaded on the other like a raised ridge; no rivets
+    // flat gold bars between the slices, each with one round stud
     for (let i = 0; i < n; i++) {
       const a = i * step;
       const c = Math.cos(a);
       const s2 = Math.sin(a);
-      const nx = -s2;
-      const ny = c;
+      const nx = -s2 * R * 0.026;
+      const ny = c * R * 0.026;
       const r0 = this.radius * 0.17;
-      const w0 = R * 0.008;
-      const w1 = R * 0.024;
-      const P = (r: number, w: number) => [c * r + nx * w, s2 * r + ny * w];
-      const spine = (r: number) => [c * r, s2 * r];
-      // a soft groove the blade sits in
-      this.studs.poly([...P(r0, w0 * 2.2), ...P(R, w1 * 1.9), ...P(R, -w1 * 1.9), ...P(r0, -w0 * 2.2)]).fill({ color: 0x000000, alpha: 0.28 });
-      // lit face and shaded face
-      this.studs.poly([...spine(r0), ...spine(R), ...P(R, w1), ...P(r0, w0)]).fill({ color: GOLD_LIGHT });
-      this.studs.poly([...spine(r0), ...spine(R), ...P(R, -w1), ...P(r0, -w0)]).fill({ color: GOLD_MID });
-      this.studs.poly([...P(r0, w0), ...P(R, w1), ...P(R, -w1), ...P(r0, -w0)]).stroke({ color: 0x3a2000, width: 1.5, alpha: 0.85, join: 'round' });
+      const bar = [c * r0 + nx, s2 * r0 + ny, c * R + nx, s2 * R + ny, c * R - nx, s2 * R - ny, c * r0 - nx, s2 * r0 - ny];
+      this.studs.poly(bar.map((v, k) => v + (k % 2 ? 3 : 1.5))).fill({ color: 0x000000, alpha: 0.35 });
+      this.studs.poly(bar).fill({ color: GOLD_MID }).stroke({ color: 0x3a2000, width: 1.6, join: 'miter' });
+      // a lit strip along one edge
+      this.studs.poly([c * r0 + nx, s2 * r0 + ny, c * R + nx, s2 * R + ny, c * R + nx * 0.2, s2 * R + ny * 0.2, c * r0 + nx * 0.2, s2 * r0 + ny * 0.2]).fill({ color: GOLD_LIGHT, alpha: 0.75 });
+      const sr = R * 0.045;
+      const sx = c * R * 0.62;
+      const sy = s2 * R * 0.62;
+      this.studs.circle(sx + 1, sy + 2, sr).fill({ color: 0x000000, alpha: 0.35 });
+      this.studs.circle(sx, sy, sr).fill({ color: GOLD }).stroke({ color: 0x3a2000, width: 1.5 });
+      this.studs.circle(sx - sr * 0.3, sy - sr * 0.3, sr * 0.4).fill({ color: 0xfff1c0, alpha: 0.85 });
     }
     // inner shadow ring for depth
     this.slices.circle(0, 0, R).stroke({ color: 0x000000, width: R * 0.07, alpha: 0.3 });
@@ -315,10 +330,19 @@ export class PrizeWheel extends Container {
     this.outerGlow.alpha = 0.25;
   }
 
+  private hubEmblem?: Texture;
+
+  /** Put painted art (e.g. the game's emblem) in the hub, inside the gold key ring. */
+  setHubEmblem(tex: Texture) {
+    this.hubEmblem = tex;
+    this.hub.removeChildren().forEach((c) => c.destroy());
+    this.drawHub();
+  }
+
   private drawHub() {
     const r = this.radius;
     const g = new Graphics();
-    const R = r * 0.22;
+    const R = r * (this.hubEmblem ? 0.33 : 0.22);
     g.circle(0, 0, R * 1.08).fill({ color: 0x000000, alpha: 0.45 });
     g.circle(0, 0, R).fill(goldGrad(0.3)).stroke({ color: 0x3a1d00, width: 4 });
     // meander (greek key) band
@@ -340,6 +364,16 @@ export class PrizeWheel extends Container {
     }
     g.circle(0, 0, ro).stroke({ color: 0x3a1d00, width: 2 });
     g.circle(0, 0, ri).stroke({ color: 0x3a1d00, width: 2 });
+    if (this.hubEmblem) {
+      // a dark well inside the key ring, the emblem set into it
+      g.circle(0, 0, ri * 0.98).fill({ color: 0x120a1e }).stroke({ color: 0x3a1d00, width: 3 });
+      this.hub.addChild(g);
+      const e = new Sprite(this.hubEmblem);
+      e.anchor.set(0.5);
+      e.width = e.height = ri * 2.7;
+      this.hub.addChild(e);
+      return;
+    }
     // dome
     g.circle(0, 0, ri * 0.92).fill(goldGrad(1.2)).stroke({ color: 0x3a1d00, width: 3 });
     g.circle(0, 0, ri * 0.7).fill({ color: 0x0b1a33 }).stroke({ color: 0xffe08a, width: 3 });
@@ -460,19 +494,31 @@ export class PrizeWheel extends Container {
   }
 
   /**
-   * Spin and land slice `index` under the pointer. Full turns, a long ease-out,
-   * and a pointer flick at every slice boundary.
+   * Spin and land slice `index` under the pointer, like a heavy wheel: a short
+   * wind-up against the spin, a push up to speed, then a steady friction slow-down
+   * (velocity falls linearly, so the last slices crawl past the pointer), a touch
+   * of overshoot and a rock back onto the slice. The pointer flicks on every peg.
    */
   spinTo(index: number, opts: { turns?: number; duration?: number } = {}) {
     const n = this.values.length;
-    const turns = opts.turns ?? 5;
+    const step = TAU / n;
+    const turns = opts.turns ?? 3;
     const duration = opts.duration ?? 6.2;
-    // land slightly off-centre so it reads as physical
-    const jitter = (Math.random() - 0.5) * (TAU / n) * 0.5;
+    // land a little off-centre so it reads as physical
+    const jitter = (Math.random() - 0.5) * step * 0.45;
     const target = this.pointerAngle - this.sliceAngle(index) + jitter;
     const start = this.disc.rotation;
     let end = target - TAU * turns;
     while (end > start - TAU * turns) end -= TAU;
+    const total = start - end; // radians to travel (the wheel turns negative)
+    const windUp = Math.min(0.22, step * 0.35);
+    const accel = 0.6;
+    const decel = Math.max(2.4, duration - 1.7);
+    const overshoot = Math.min(step * 0.12, 0.08);
+    // peak speed so the push and the slow-down cover the distance with matched velocity
+    const travel = total + overshoot;
+    const omega = (2 * travel) / (decel + accel);
+    const pushDist = (omega * accel) / 2;
     this.hiGlow.clear();
     this.lastTick = this.sliceUnderPointer();
     const flick = this.flick;
@@ -481,32 +527,44 @@ export class PrizeWheel extends Container {
     this.lightMode = 'spin';
     const tipX = Math.cos(this.pointerAngle) * this.radius * 0.84;
     const tipY = Math.sin(this.pointerAngle) * this.radius * 0.84;
+    let last = start;
+    let lastT = performance.now();
+    const onUpdate = () => {
+      const now = performance.now();
+      const speed = Math.abs(this.disc.rotation - last) / Math.max(0.001, (now - lastT) / 1000);
+      last = this.disc.rotation;
+      lastT = now;
+      const sl = this.sliceUnderPointer();
+      if (sl !== this.lastTick) {
+        this.lastTick = sl;
+        // the slower the wheel, the harder the peg kicks the pointer
+        const kick = Math.min(0.42, 0.14 + 1.6 / Math.max(2, speed));
+        gsap.killTweensOf(flick);
+        gsap.fromTo(flick, { rotation: this.pointerAngle + Math.PI - kick }, { rotation: this.pointerAngle + Math.PI, duration: 0.12 + kick * 0.5, ease: 'back.out(3)' });
+        this.tickFlash.clear().circle(tipX, tipY, this.radius * 0.07).fill({ color: 0xffe9a8, alpha: 0.9 }).circle(tipX, tipY, this.radius * 0.14).fill({ color: 0xffc23d, alpha: 0.25 });
+        gsap.killTweensOf(this.tickFlash);
+        gsap.fromTo(this.tickFlash, { alpha: 1 }, { alpha: 0, duration: 0.2 });
+        this.onTick?.();
+      }
+    };
     return new Promise<void>((resolve) => {
-      gsap.to(this.disc, {
-        rotation: end,
-        duration,
-        ease: 'power4.out',
-        onUpdate: () => {
-          const s = this.sliceUnderPointer();
-          if (s !== this.lastTick) {
-            this.lastTick = s;
-            gsap.killTweensOf(flick);
-            gsap.fromTo(flick, { rotation: this.pointerAngle + Math.PI - 0.22 }, { rotation: this.pointerAngle + Math.PI, duration: 0.18, ease: 'back.out(3)' });
-            // spark where the pointer hits the pins
-            this.tickFlash.clear().circle(tipX, tipY, this.radius * 0.07).fill({ color: 0xffe9a8, alpha: 0.9 }).circle(tipX, tipY, this.radius * 0.14).fill({ color: 0xffc23d, alpha: 0.25 });
-            gsap.killTweensOf(this.tickFlash);
-            gsap.fromTo(this.tickFlash, { alpha: 1 }, { alpha: 0, duration: 0.2 });
-            this.onTick?.();
-          }
-        },
-        onComplete: () => {
-          this.disc.rotation = ((this.disc.rotation % TAU) + TAU) % TAU;
-          this.spinning = false;
-          this.lightMode = 'win';
-          resolve();
-        },
-      });
-      gsap.fromTo(this.outerGlow, { alpha: 0.9 }, { alpha: 0.35, duration, ease: 'power2.in' });
+      gsap
+        .timeline({
+          onComplete: () => {
+            this.disc.rotation = ((this.disc.rotation % TAU) + TAU) % TAU;
+            this.spinning = false;
+            this.lightMode = 'win';
+            resolve();
+          },
+        })
+        // wind-up: pulled back against the spin, a beat of stillness
+        .to(this.disc, { rotation: start + windUp, duration: 0.32, ease: 'power2.out', onUpdate })
+        .to(this.disc, { rotation: start - pushDist, duration: accel + 0.08, ease: 'power2.in', onUpdate }, '+=0.06')
+        // friction: constant deceleration (quad out) down to just past the slice
+        .to(this.disc, { rotation: end - overshoot, duration: decel, ease: 'power2.out', onUpdate })
+        // the peg pushes it back onto the slice
+        .to(this.disc, { rotation: end, duration: 0.55, ease: 'sine.inOut', onUpdate });
+      gsap.fromTo(this.outerGlow, { alpha: 0.9 }, { alpha: 0.35, duration: duration, ease: 'power2.in' });
     });
   }
 
