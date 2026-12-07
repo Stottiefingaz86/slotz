@@ -3,7 +3,7 @@ import type { GameSpec } from '../../packages/math/src/index.js';
 /**
  * Power Monger: 3×3, 14 lines, storm prize wheel at the side.
  * Bolts lock and respin; 3–5 bolts spin the Storm wheel, 6–8 the Thunder
- * wheel, all 9 the Tempest wheel (up to 5,000×). A full grid of animals turns
+ * wheel, all 9 the Tempest wheel (up to 5,000×). A full grid of heroes turns
  * into gold coins. A rare storm surge spins an all-or-nothing wheel.
  */
 // Wheel of Power's balance: three premiums at 6× / 4× / 3×, three gems at a flat 0.5×;
@@ -50,7 +50,7 @@ export const spec: GameSpec = {
   buys: [
     { id: 'bonusBuy', name: 'Bolt Respin', desc: 'Start a bolt respin with 3 bolts locked.', cost: 30, kind: 'bolts', bolts: 3 },
     { id: 'buyCharged', name: 'Charged Respin', desc: 'Start with 6 bolts: the Lightning wheel or better.', cost: 90, kind: 'bolts', bolts: 6 },
-    { id: 'buyCoins', name: 'Gold Rush', desc: 'Every animal turns to gold: 9 coins worth up to 5,000× each.', cost: 68, kind: 'coins' },
+    { id: 'buyCoins', name: 'Gold Rush', desc: 'Every hero turns to gold: 9 coins worth up to 5,000× each.', cost: 68, kind: 'coins' },
     { id: 'buySurge', name: 'Storm Surge', desc: 'One spin of the surge wheel: 5,000× or nothing.', cost: 1000, kind: 'surge' },
   ],
 };

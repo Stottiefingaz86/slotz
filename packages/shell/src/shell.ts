@@ -31,6 +31,8 @@ const TABS: [Tab, string, 'book' | 'info' | 'gear' | 'clock' | 'shield'][] = [
   ['history', 'History', 'clock'],
   ['fair', 'Fairness', 'shield'],
 ];
+/** 'BOLT RESPIN' / 'Bolt Respin' → 'Bolt respin' */
+const sentence = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const store = {
   get<T>(k: string, d: T): T {
@@ -434,17 +436,17 @@ export class Shell {
         list.map(async (b, i) => {
           const pending = this.pendingBuy === b.id;
           return `<div class="sm-buyopt k${i}${pending ? ' pending' : ''}">
-            <div class="art">${await art(b.kind)}${b.kind === 'bolts' && i > 0 ? '<span class="plus">+</span>' : ''}</div>
-            <b class="name">${esc(b.name)}</b>
+            <div class="art">${await art(b.kind)}${b.kind === 'bolts' && i > 0 ? '<span class="plus">×2</span>' : ''}</div>
+            <b class="name">${esc(sentence(b.name))}</b>
             <p>${esc(b.desc)}</p>
-            <div class="price sm-num">${esc(this.game.money(b.cost * this.game.bet))}</div>
-            <button class="sm-buybtn" data-a="buyPick" data-buy="${esc(b.id)}">${pending ? 'Confirm' : 'Buy'}</button>
+            <div class="foot"><span class="price sm-num">${esc(this.game.money(b.cost * this.game.bet))}</span>
+            <button class="sm-buybtn" data-a="buyPick" data-buy="${esc(b.id)}">${pending ? 'Confirm' : 'Buy'}</button></div>
           </div>`;
         }),
       );
       this.q('[data-sheet=buy] h2').textContent = 'Buy features';
-      this.q('[data-sheet=buy] .sub').textContent = `Bet ${this.game.money(this.game.bet)} · prices scale with your bet`;
-      this.q('[data-sheet=buy] .sm-body').innerHTML = `<div class="sm-buys">${cards.join('')}</div><button class="sm-ghost" data-a="close">Close</button>`;
+      this.q('[data-sheet=buy] .sub').textContent = `Prices at your ${this.game.money(this.game.bet)} bet`;
+      this.q('[data-sheet=buy] .sm-body').innerHTML = `<div class="sm-buys">${cards.join('')}</div>`;
       return;
     }
     const price = this.game.money((this.game.data.modes.bonusBuy?.cost ?? 100) * this.game.bet);
