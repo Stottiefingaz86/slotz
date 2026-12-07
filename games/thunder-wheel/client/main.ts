@@ -46,6 +46,8 @@ async function start() {
       wheelRimInner: 0.66,
       wheelRimMark: -0.52,
       wheelHub: './art/B.png',
+      wheelPointer: './art/ticker.png',
+      wheelPointerTip: [0.504, 0.96],
       background: './art/bg.jpg',
       backgroundPortrait: './art/bg_tall.jpg',
     },

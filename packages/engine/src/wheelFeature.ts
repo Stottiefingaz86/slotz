@@ -49,6 +49,7 @@ export function createWheelFeature(d: {
   rimArt?: { tex: Texture; inner: number; mark?: number };
   /** painted emblem for the hub */
   hubArt?: Texture;
+  pointerArt?: { tex: Texture; tip: [number, number] };
 }) {
   const { board, camera, counter, banner, bus, info } = d;
   const tiers = info.tiers;
@@ -56,6 +57,7 @@ export function createWheelFeature(d: {
   const wheel = new PrizeWheel(radius, 0, d.glowTex, () => bus.emit('wheelTick', {}));
   if (d.rimArt) wheel.setRimArt(d.rimArt.tex, d.rimArt.inner, d.rimArt.mark);
   if (d.hubArt) wheel.setHubEmblem(d.hubArt);
+  if (d.pointerArt) wheel.setPointerArt(d.pointerArt.tex, d.pointerArt.tip);
   wheel.setTier(tiers[0]!.id, tiers[0]!.values);
   d.world.addChildAt(wheel, Math.max(0, d.world.getChildIndex(board)));
 

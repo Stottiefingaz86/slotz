@@ -50,7 +50,7 @@ export interface GameOptions {
   /** procedural sound; false to switch off */
   sound?: Partial<SoundTheme> | false;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted corner bracket for the gilded frame (drawn for the top-left; mirrored), its inside corner as fractions of the image, and its arm thickness in image pixels */ frameOrnament?: string; frameOrnamentAnchor?: [number, number]; frameOrnamentArm?: number; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** premium symbols whose frames catch a light sweep while idle */ shine?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted corner bracket for the gilded frame (drawn for the top-left; mirrored), its inside corner as fractions of the image, and its arm thickness in image pixels */ frameOrnament?: string; frameOrnamentAnchor?: [number, number]; frameOrnamentArm?: number; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** premium symbols whose frames catch a light sweep while idle */ shine?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string; /** painted ticker (drawn pointing down) and its tip as fractions of the image */ wheelPointer?: string; wheelPointerTip?: [number, number] };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
   /** round server: defaults to the in-browser demo maths; pass the platform client for real sessions */
@@ -349,6 +349,7 @@ export class Game {
     };
     const rimTex = wheelGame ? await load(art?.wheelRim) : undefined;
     const hubTex = wheelGame ? await load(art?.wheelHub) : undefined;
+    const pointerTex = wheelGame ? await load(art?.wheelPointer) : undefined;
     this.wheel = wheelGame && winfo
       ? createWheelFeature({
           world,
@@ -367,6 +368,7 @@ export class Game {
           symbolTex: (id) => this.assets.get(id),
           rimArt: rimTex ? { tex: rimTex, inner: art?.wheelRimInner ?? 0.66, mark: art?.wheelRimMark } : undefined,
           hubArt: hubTex,
+          pointerArt: pointerTex ? { tex: pointerTex, tip: art?.wheelPointerTip ?? [0.5, 1] } : undefined,
           pool: (info?.symbols ?? []).filter((x) => x.role === 'high' || x.role === 'low').map((x) => x.id),
         })
       : undefined;

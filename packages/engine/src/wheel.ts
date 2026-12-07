@@ -43,7 +43,7 @@ export class PrizeWheel extends Container {
   private holdIdle = false;
   private lightMode: 'idle' | 'spin' | 'win' = 'idle';
   private sideBolts: Graphics[] = [];
-  private flick!: Graphics;
+  private flick!: Container;
   private lastRot = 0;
   private t = 0;
   private rimArt?: Sprite;
@@ -383,6 +383,17 @@ export class PrizeWheel extends Container {
     this.hub.addChild(g);
   }
 
+  private pointerTex?: Texture;
+  private pointerArtTip: [number, number] = [0.5, 1];
+
+  /** painted ticker, drawn pointing down; `tip` is its point as fractions of the image */
+  setPointerArt(tex: Texture, tip: [number, number] = [0.5, 1]) {
+    this.pointerTex = tex;
+    this.pointerArtTip = tip;
+    this.pointer.removeChildren().forEach((c) => c.destroy());
+    this.drawPointer();
+  }
+
   private drawPointer() {
     const r = this.radius;
     const a = this.pointerAngle;
@@ -399,6 +410,29 @@ export class PrizeWheel extends Container {
       b.rotation = ang + Math.PI / 2 + side * 0.35;
       this.pointer.addChild(b);
       this.sideBolts.push(b);
+    }
+    // painted ticker: drawn pointing down with its tip at pointerArtTip; turned so the tip faces the centre
+    if (this.pointerTex) {
+      const c = new Container();
+      const sp = new Sprite(this.pointerTex);
+      sp.anchor.set(this.pointerArtTip[0], this.pointerArtTip[1]);
+      sp.rotation = -Math.PI / 2;
+      const span = r * 0.6;
+      sp.scale.set(span / this.pointerTex.width);
+      // soft drop shadow so it sits on the rim
+      const sh = new Sprite(this.pointerTex);
+      sh.anchor.copyFrom(sp.anchor);
+      sh.rotation = sp.rotation;
+      sh.scale.copyFrom(sp.scale);
+      sh.tint = 0x000000;
+      sh.alpha = 0.45;
+      sh.position.set(-r * 0.012, r * 0.018);
+      c.addChild(sh, sp);
+      c.position.set(Math.cos(a) * r * 0.74, Math.sin(a) * r * 0.74);
+      c.rotation = a + Math.PI;
+      this.pointer.addChild(c);
+      this.flick = c;
+      return;
     }
     // the ticker: a gold shield pointing into the wheel, with wings spread along the rim
     // (local +x points at the wheel centre; the tip sits at the origin)
