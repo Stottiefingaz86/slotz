@@ -269,16 +269,18 @@ function setRail(on: boolean) {
 
 function renderPromos() {
   const feat = state.games.filter((g) => g.status === 'live').slice(0, 1);
-  const card = (o: { attrs: string; art: string; badge: string; kind: string; title: string; line: string }) =>
-    `<article class="promo" ${o.attrs}><div class="promo-art">${o.art}</div><div class="promo-copy"><span class="badge ${o.kind}">${o.badge}</span><h3>${o.title}</h3><p>${o.line}</p></div></article>`;
+  const card = (o: { attrs: string; art: string; badge: string; kind: string; title: string; line: string; cls?: string; cta?: string }) =>
+    `<article class="promo${o.cls ? ' ' + o.cls : ''}" ${o.attrs}><div class="promo-art">${o.art}</div><div class="promo-copy"><span class="badge ${o.kind}">${o.badge}</span><h3>${o.title}</h3><p>${o.line}</p>${o.cta ? `<span class="promo-cta">${o.cta}</span>` : ''}</div></article>`;
   const cards = feat.map((g) =>
     card({
       attrs: `data-game="${esc(g.id)}"`,
-      art: g.tile ? `<img src="${esc(g.tile)}" alt="">` : '',
+      cls: g.promo ? 'feature' : undefined,
+      cta: g.promo ? 'Play now' : undefined,
+      art: g.promo ? `<img src="${esc(g.promo)}" alt="">` : g.tile ? `<img src="${esc(g.tile)}" alt="">` : '',
       badge: isNew(g) ? 'New Release' : 'Featured',
       kind: 'new',
       title: esc(g.name),
-      line: g.mechanic === 'wheelRespin' ? `Charge the wheel for up to ${mult(g.maxWinX)}` : `Up to ${mult(g.maxWinX)}`,
+      line: `Win up to ${mult(g.maxWinX)}`,
     }),
   );
   cards.push(card({ attrs: 'data-rewards', art: `<div class="promo-ic rw">${svg('gift')}</div>`, badge: 'Promotion', kind: 'promo', title: 'Daily Rewards', line: 'Rakeback on every bet plus daily, weekly and monthly bonuses' }));

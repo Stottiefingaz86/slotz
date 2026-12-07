@@ -127,13 +127,17 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
       for (const g of shipped) {
         const cur = (await store.get('games', g.id)) as GameEntry | undefined;
         if (!cur) {
-          await store.put('games', { ...g, shippedStatus: g.status } as GameEntry);
+          await store.put('games', { ...g, shippedStatus: g.status, shippedName: g.name, shippedDescription: g.description } as GameEntry);
           continue;
         }
         // back-office edits stay, unless the studio itself changed that game's status since
         const shippedBefore = (cur as GameEntry & { shippedStatus?: string }).shippedStatus;
         const status = shippedBefore !== undefined && shippedBefore === g.status ? cur.status : g.status;
-        const keep = { status, tags: cur.tags, description: cur.description, name: cur.name, shippedStatus: g.status };
+        // name/description: keep only what an operator actually edited (differs from what we shipped last time)
+        const c = cur as GameEntry & { shippedName?: string; shippedDescription?: string };
+        const name = c.shippedName !== undefined && cur.name !== c.shippedName ? cur.name : g.name;
+        const description = c.shippedDescription !== undefined && cur.description !== c.shippedDescription ? cur.description : g.description;
+        const keep = { status, tags: cur.tags, description, name, shippedStatus: g.status, shippedName: g.name, shippedDescription: g.description };
         const next = { ...cur, ...g, ...keep };
         if (JSON.stringify(next) !== JSON.stringify(cur)) await store.put('games', next);
       }

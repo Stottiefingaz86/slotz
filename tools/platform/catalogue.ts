@@ -45,6 +45,7 @@ for (const id of readdirSync(join(root, 'games'))) {
     tile: artUrl(id, 'tile.png'),
     hero: artUrl(id, 'hero.jpg'),
     banner: artUrl(id, 'banner.png'),
+    promo: artUrl(id, 'promo.jpg'),
     releasedAt: meta.releasedAt,
     status: meta.status ?? 'live',
     description: meta.description ?? '',

@@ -48,6 +48,7 @@ export interface GameEntry {
   card?: string;
   /** lobby tile: flat portrait art, title baked in */
   tile?: string;
+  promo?: string;
   hero?: string;
   /** transparent cut-out for promo cards */
   banner?: string;
