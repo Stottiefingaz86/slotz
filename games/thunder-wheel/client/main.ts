@@ -30,9 +30,9 @@ async function start() {
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
     sound: false,
     art: {
-      tiles: ['H1', 'H2', 'H3', 'L1', 'L3'],
-      fit: { L1: 0.9, L2: 0.94, L3: 0.9, B: 0.92 },
-      colors: { H1: 0x4cc9ff, H2: 0xb388ff, H3: 0x4fd1c5, L1: 0x6fa8ff, L2: 0xff4d5e, L3: 0x5fd38d, B: 0xffd23f },
+      tiles: ['H1', 'H2', 'H3', 'L3'],
+      fit: { L1: 0.94, L2: 0.94, L3: 0.9, B: 0.92 },
+      colors: { H1: 0x4cc9ff, H2: 0xb388ff, H3: 0x4fd1c5, L1: 0xdff4ff, L2: 0xff4d5e, L3: 0x5fd38d, B: 0xffd23f },
       symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', B: './art/B.png', C: './art/C.png' },
       frameBeam: './art/beam.png',
       frameCorner: './art/corner.png',
