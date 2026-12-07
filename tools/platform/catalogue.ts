@@ -3,9 +3,17 @@
  * maths output (client/public/demo.json) and its meta.json.
  *   npx tsx tools/platform/catalogue.ts
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GameEntry } from '../../packages/platform/src/types.js';
+
+/** art URL stamped with a hash of the file, so an updated picture is never served stale from cache */
+function artUrl(id: string, file: string) {
+  const p = join(root, 'apps/web/public/art', id, file);
+  if (!existsSync(p)) return undefined;
+  return `art/${id}/${file}?v=${createHash('md5').update(readFileSync(p)).digest('hex').slice(0, 8)}`;
+}
 
 const root = join(import.meta.dirname, '../..');
 const out: GameEntry[] = [];
@@ -32,10 +40,10 @@ for (const id of readdirSync(join(root, 'games'))) {
     hitRate: info.hitRate,
     featureOdds: info.featureOdds,
     url: `games/${id}/`,
-    thumb: existsSync(join(root, 'apps/web/public/art', id, 'thumb.jpg')) ? `art/${id}/thumb.jpg` : undefined,
-    card: existsSync(join(root, 'apps/web/public/art', id, 'card.png')) ? `art/${id}/card.png` : undefined,
-    hero: existsSync(join(root, 'apps/web/public/art', id, 'hero.jpg')) ? `art/${id}/hero.jpg` : undefined,
-    banner: existsSync(join(root, 'apps/web/public/art', id, 'banner.png')) ? `art/${id}/banner.png` : undefined,
+    thumb: artUrl(id, 'thumb.jpg'),
+    card: artUrl(id, 'card.png'),
+    hero: artUrl(id, 'hero.jpg'),
+    banner: artUrl(id, 'banner.png'),
     releasedAt: meta.releasedAt,
     status: meta.status ?? 'live',
     description: meta.description ?? '',
