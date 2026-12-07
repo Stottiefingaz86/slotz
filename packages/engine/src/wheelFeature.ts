@@ -118,7 +118,7 @@ export function createWheelFeature(d: {
     const s = bs();
     meter.scale.set(s);
     // clear of the board's gold corner brackets: the wings are the widest part
-    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness * 0.75 + 110) * s, r.y + r.h * 0.05);
+    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness * 0.75 + 72) * s, r.y + r.h * 0.05);
     else {
       // phones: the meter tucks under the frame and the win sits under the meter
       meter.position.set(r.x + r.w * 0.08, r.y + r.h + 110 * s);
@@ -193,6 +193,13 @@ export function createWheelFeature(d: {
     // the wheel is out; the camera leans toward it and keeps creeping in
     const r = boardRect();
     const f = mode === 'landscape' ? { x: (r.x + r.w / 2 + wheel.x) / 2, y: wheel.y } : { x: wheel.x, y: (wheel.y + r.y + r.h / 2) / 2 };
+    if (mode === 'landscape') {
+      // lean no further than keeps the power bar's wings on screen at the deepest zoom
+      // (the camera moves content by (x - W/2)*0.35 and scales by z about the point)
+      const W = 1920, z = 1.05, margin = 24;
+      const left = meter.x - meter.thickness * 0.78 * meter.scale.x;
+      f.x = Math.min(f.x, (0.65 * (W / 2) + z * left - margin) / (z - 0.35));
+    }
     camera.push(f.x, f.y, 1.02, 1.1);
     return gsap.delayedCall(1.1, () => camera.push(f.x, f.y, 1.05, Math.max(1, dur - 1.1)));
   };
