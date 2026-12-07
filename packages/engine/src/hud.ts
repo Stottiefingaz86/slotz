@@ -7,32 +7,30 @@ export const FONT = '"Outfit Variable", Outfit, Inter, system-ui, -apple-system,
 /** Display face for coin values, jackpots and big headlines; a game can set its own (e.g. a slab serif). */
 export const fonts = { display: FONT, /** face for win amounts and big-win headlines (defaults to display) */ numbers: '' };
 
-/** Metallic gold fill for win text: bright crown, hard mid-line, deep bronze foot. */
+/** Clean gold fill for win text: white crown easing into warm gold (no hard bevel line). */
 export const goldFill = () =>
   new FillGradient({
     type: 'linear',
     start: { x: 0, y: 0 },
     end: { x: 0, y: 1 },
     colorStops: [
-      { offset: 0, color: 0xfffbe2 },
-      { offset: 0.38, color: 0xffe07a },
-      { offset: 0.52, color: 0xf6b52c },
-      { offset: 0.56, color: 0xe39a18 },
-      { offset: 1, color: 0x9c5a06 },
+      { offset: 0, color: 0xffffff },
+      { offset: 0.45, color: 0xffeab0 },
+      { offset: 1, color: 0xffbe3d },
     ],
     textureSpace: 'local',
   });
 
-/** Gold win type in the number face: dark bronze outline, warm drop shadow. */
+/** Win type in the number face: flat-ish gold, a hairline dark edge and a soft lift shadow. */
 export const winStyle = (size: number, extra: Partial<TextStyleOptions> = {}): TextStyleOptions => ({
   fontFamily: fonts.numbers || fonts.display,
-  fontWeight: '900',
+  fontWeight: '800',
   fontSize: size,
   fill: goldFill(),
-  stroke: { color: 0x2a1200, width: Math.max(2, Math.round(size / 9)), join: 'round' },
-  dropShadow: { color: 0x000000, alpha: 0.65, blur: Math.round(size / 10), distance: Math.round(size / 16), angle: Math.PI / 2 },
+  stroke: { color: 0x1c0d02, width: Math.max(2, Math.round(size / 18)), join: 'round' },
+  dropShadow: { color: 0x000000, alpha: 0.5, blur: Math.round(size / 6), distance: Math.round(size / 22), angle: Math.PI / 2 },
   align: 'center',
-  letterSpacing: Math.round(size / 40),
+  letterSpacing: 0,
   ...extra,
 });
 
@@ -214,10 +212,10 @@ export class WinCounter extends Container {
     if (fonts.numbers) {
       if (!this.goldSet) {
         this.goldSet = true;
-        this.caption.style = winStyle(26, { fill: 0xffe7a0, letterSpacing: 6, fontWeight: '700', stroke: { color: 0x2a1200, width: 5, join: 'round' } });
-        this.value.style = winStyle(62);
+        this.caption.style = winStyle(20, { fill: 0xffe7a0, letterSpacing: 5, fontWeight: '600', stroke: { color: 0x1c0d02, width: 4, join: 'round' } });
+        this.value.style = winStyle(54);
       }
-      this.value.style.fontSize = 62;
+      this.value.style.fontSize = 54;
     } else {
       this.caption.style.fill = 0xffd36e;
       this.caption.style.fontSize = 24;
@@ -330,8 +328,8 @@ export class BigWin extends Container {
     this.title.anchor.set(0.5);
     this.amount.anchor.set(0.5);
     if (fonts.numbers) {
-      this.title.style = winStyle(132, { stroke: { color: 0x2a1000, width: 14, join: 'round' }, dropShadow: { color: 0xff8a00, alpha: 0.55, blur: 26, distance: 0, angle: 0 } });
-      this.amount.style = winStyle(92, { stroke: { color: 0x2a1000, width: 10, join: 'round' } });
+      this.title.style = winStyle(112, { fontWeight: '900', dropShadow: { color: 0xff9a1a, alpha: 0.45, blur: 30, distance: 0, angle: 0 } });
+      this.amount.style = winStyle(76, { fill: 0xffffff });
     }
     this.addChild(this.bg, this.halo, this.rays, this.title, this.amount);
     this.resize(w, h);

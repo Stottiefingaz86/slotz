@@ -1,7 +1,8 @@
 import '@fontsource-variable/outfit';
 import '@fontsource/luckiest-guy';
-import '@fontsource/cinzel/700.css';
-import '@fontsource/cinzel/900.css';
+import '@fontsource/unbounded/600.css';
+import '@fontsource/unbounded/800.css';
+import '@fontsource/unbounded/900.css';
 import { Game, type DemoData } from '../../../packages/engine/src/index.js';
 import { Shell } from '../../../packages/shell/src/index.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
@@ -11,7 +12,7 @@ async function start() {
   const data = (await res.json()) as DemoData;
   // launched from a lobby/operator: play through the platform wallet
   const pf = await platformFromUrl('thunder-wheel', data);
-  await Promise.all([document.fonts.load('800 40px "Outfit Variable"'), document.fonts.load('600 16px "Outfit Variable"'), document.fonts.load('400 40px "Luckiest Guy"'), document.fonts.load('900 40px Cinzel'), document.fonts.load('700 40px Cinzel')]).catch(() => {});
+  await Promise.all([document.fonts.load('800 40px "Outfit Variable"'), document.fonts.load('600 16px "Outfit Variable"'), document.fonts.load('400 40px "Luckiest Guy"'), document.fonts.load('800 40px Unbounded'), document.fonts.load('900 40px Unbounded'), document.fonts.load('600 40px Unbounded')]).catch(() => {});
   const game = new Game({
     host: document.getElementById('stage')!,
     data,
@@ -30,14 +31,13 @@ async function start() {
     spinStyle: 'reels',
     winFlight: 'coins',
     displayFont: '"Luckiest Guy"',
-    numberFont: 'Cinzel',
+    numberFont: 'Unbounded',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
     sound: false,
     art: {
       tiles: ['H1', 'H2', 'H3'],
       sparkle: ['L1', 'L2', 'L3'],
       shine: ['H1'],
-      aura: ['B'],
       fit: { L1: 0.96, L2: 0.94, L3: 0.92, B: 1.06 },
       colors: { H1: 0x4cc9ff, H2: 0xb388ff, H3: 0x4fd1c5, L1: 0xdff4ff, L2: 0xff4d5e, L3: 0x4d8bff, B: 0xffd23f },
       symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', B: './art/B.png', C: './art/C.png' },
@@ -58,7 +58,7 @@ async function start() {
   });
   await game.init();
   document.getElementById('boot')?.remove();
-  const shell = new Shell(game, { onHome: pf.onHome, noIntro: pf.replay, review: location.hash === '#review', theme: { '--sm-accent': '#f59e0b', '--sm-accent-2': '#ffd166', '--sm-accent-ink': '#1a0f00' } });
+  const shell = new Shell(game, { onHome: pf.onHome, noIntro: pf.replay, review: location.hash === '#review', theme: { '--sm-accent': '#7c3aed', '--sm-accent-2': '#e11d8f', '--sm-accent-ink': '#ffffff' } });
   shell.mount();
   if (pf.notify) game.bus.on('balance', ({ balance }) => pf.notify!(balance));
   // replays start straight away; spin again to watch it again
