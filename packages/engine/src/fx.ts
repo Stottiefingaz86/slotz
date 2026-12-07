@@ -10,7 +10,7 @@ import { Container, Graphics, Sprite, Texture, Ticker, type Renderer } from 'pix
  *  - coin:    physics coins for big-win celebrations
  */
 
-type Kind = 'bloom' | 'twinkle' | 'mote' | 'energy' | 'coin' | 'streak';
+type Kind = 'bloom' | 'twinkle' | 'mote' | 'energy' | 'coin' | 'streak' | 'coinFly';
 
 interface Item {
   s: Sprite;
@@ -207,6 +207,40 @@ export class Fx extends Container {
     }
   }
 
+  /** Gold coins pop up off a symbol, flip, and drop into a target (the win plate). */
+  coinFly(x: number, y: number, count: number, to: () => { x: number; y: number }, onArrive?: () => void, onEach?: () => void, dur = 0.85, size = 1) {
+    let fired = false;
+    for (let i = 0; i < count; i++) {
+      const s = this.take(this.tex.coin, false);
+      const sc = (0.75 + Math.random() * 0.4) * size;
+      const sx = x + (Math.random() - 0.5) * 70 * size;
+      const sy = y + (Math.random() - 0.5) * 40 * size;
+      s.position.set(sx, sy);
+      this.push({
+        s,
+        kind: 'coinFly',
+        life: dur * (0.9 + Math.random() * 0.25),
+        t: -i * 0.07 - Math.random() * 0.04,
+        p0: { x: sx, y: sy },
+        // pops up and a little outward before falling in
+        p1: { x: sx + (Math.random() - 0.5) * 260 * size, y: sy - (220 + Math.random() * 160) * size },
+        to,
+        done: () => {
+          const p = to();
+          this.bloom(p.x, p.y, 0xffd23f, 0.35 * size, 0.6);
+          onEach?.();
+          if (!fired) {
+            fired = true;
+            onArrive?.();
+          }
+        },
+        s0: sc,
+        s1: sc * 0.7,
+        vr: 9 + Math.random() * 6,
+      });
+    }
+  }
+
   /** General purpose soft burst: bloom + glints + motes. Intensity 0–2. */
   burst(x: number, y: number, color: number, intensity = 0.5) {
     const k = Math.max(0.15, intensity);
@@ -283,6 +317,20 @@ export class Fx extends Container {
         it.s.alpha = Math.min(1, it.t * 12);
         it.px = x;
         it.py = y;
+        continue;
+      }
+      if (it.kind === 'coinFly') {
+        // up and over, accelerating down into the plate (gravity-like ease in)
+        const e = k * k;
+        const p2 = it.to!();
+        const u = 1 - e;
+        const x = u * u * it.p0!.x + 2 * u * e * it.p1!.x + e * e * p2.x;
+        const y = u * u * it.p0!.y + 2 * u * e * it.p1!.y + e * e * p2.y;
+        it.s.position.set(x, y);
+        const sc = it.s0 + (it.s1 - it.s0) * k;
+        it.s.scale.set(sc * Math.abs(Math.cos(it.t * it.vr)), sc);
+        it.s.rotation = Math.sin(it.t * 3) * 0.2;
+        it.s.alpha = Math.min(1, it.t * 14) * (k > 0.92 ? (1 - k) / 0.08 : 1);
         continue;
       }
       it.vy += it.g * dt;

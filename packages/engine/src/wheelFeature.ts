@@ -224,7 +224,19 @@ export function createWheelFeature(d: {
     arcs.crawl(pts, { color: 0x7fd4ff, life: 1.4, width: 9, jag: 0.08 });
     arcs.crawl(pts, { color: 0xbfeaff, life: 1.2, width: 4, jag: 0.16 });
     arcs.crawl(pts, { color: 0xffffff, life: 0.9, width: 2.5, jag: 0.2 });
-    for (const p of positions) board.fx.bloom(board.cellX(p.col), board.cellY(p.row), 0x9fe3ff, 0.8, 0.7);
+    // each winning symbol crackles as the line reaches it
+    const rr = board.cellSize * bs() * 0.4;
+    positions.forEach((p, i) =>
+      gsap.delayedCall(i * 0.07, () => {
+        board.fx.bloom(board.cellX(p.col), board.cellY(p.row), 0x9fe3ff, 0.8, 0.7);
+        const c = cellW(p);
+        for (let j = 0; j < 3; j++) {
+          const a = Math.random() * Math.PI * 2;
+          const b = a + 1.2 + Math.random() * 1.6;
+          arcs.zap({ x: c.x + Math.cos(a) * rr, y: c.y + Math.sin(a) * rr }, { x: c.x + Math.cos(b) * rr, y: c.y + Math.sin(b) * rr }, { life: 0.5 + Math.random() * 0.3, width: 2.5, branches: 1, grow: 0.05 });
+        }
+      }),
+    );
     arcs.zap(pts[pts.length - 1]!, tip, { life: 0.7, width: 3.5, branches: 1, grow: 0.15 });
     gsap.delayedCall(0.15, () => wheel.flarePointer(0.6));
   };

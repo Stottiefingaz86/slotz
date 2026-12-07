@@ -116,11 +116,24 @@ export class BookPlayer {
           spinWin += step;
           bus.emit('winShow', { amountX: step, tumble: e.tumble });
           const show = board.showWin(positions, speed);
+          // line games: lightning runs along each winning line, one after another
+          const lines = board.lineFx
+            ? (async () => {
+                await wait(0.12);
+                for (const w of e.wins) {
+                  const path = [...w.positions].sort((a, b) => a.col - b.col);
+                  board.drawLine(path, symbolColor(board.viewAt(path[0]!)?.cell ?? ''));
+                  await wait(0.4);
+                }
+                await wait(0.3);
+              })()
+            : null;
           this.tags = e.wins.map((w) => {
             const cell = board.viewAt(w.positions[0]!)?.cell ?? '';
             return this.ctx.winTag(board.centroid(w.positions), w.payout, symbolColor(cell));
           });
           await show;
+          if (lines) await lines;
           this.pending = { value: total + spinWin, label: inFS ? 'TOTAL WIN' : 'WIN' };
           this.lastStep = step;
           if (events[ei + 1]?.type !== 'tumble') {
@@ -131,14 +144,16 @@ export class BookPlayer {
             const count = () => {
               if (counted || !pend) return;
               counted = true;
-              counter.countTo(pend.value, 0.4 * Math.max(0.5, speed.celebrationScale), pend.label);
+              const coins = board.winFlight === 'coins';
+              counter.countTo(pend.value, (coins ? 0.9 : 0.4) * Math.max(0.5, speed.celebrationScale), pend.label);
               counter.pulse(Math.min(1.4, 0.6 + Math.log10(1 + step) * 0.5));
             };
             board.onEnergyArrive = count;
+            board.onCoinLand = () => counter.pulse(0.35);
             board.sendEnergy(positions);
             for (const d of this.tags) d();
             this.tags = [];
-            await wait(0.55 * Math.max(0.6, speed.celebrationScale));
+            await wait((board.winFlight === 'coins' ? 1.25 : 0.55) * Math.max(0.6, speed.celebrationScale));
             count();
             board.clearHighlight();
             board.undim();

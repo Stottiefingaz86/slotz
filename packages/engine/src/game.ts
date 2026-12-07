@@ -59,6 +59,8 @@ export interface GameOptions {
   coinValues?: 'multiplier' | 'money';
   /** how the base reels spin: falling stacks (default) or classic reel strips */
   spinStyle?: 'drop' | 'reels';
+  /** how wins travel to the win plate */
+  winFlight?: 'energy' | 'coins';
 }
 
 const DEFAULT_PALETTE = { bg: [0x2a0b5c, 0x07021a], bgFeature: [0x6b0f3a, 0x12021a], ambient: [0x9f7bff, 0xff7ab8] } as const;
@@ -218,6 +220,7 @@ export class Game {
     const paying = this.data.info?.symbols.filter((s) => s.role === 'low' || s.role === 'high').map((s) => s.id);
     if (paying?.length) board.streamIds = paying;
     board.spinStyle = this.opts.spinStyle ?? 'drop';
+    board.winFlight = this.opts.winFlight ?? 'energy';
     board.sparkleIds = new Set(art?.sparkle ?? []);
     const reelTex = await load(art?.reels);
     if (reelTex) board.setReelArt(reelTex);

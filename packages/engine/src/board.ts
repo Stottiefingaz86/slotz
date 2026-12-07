@@ -1073,7 +1073,35 @@ export class Board extends Container {
   // ------------------------------------------------------------ ways collect / wilds
 
   /** Fly win energy from winning cells into the target without removing them. */
+  /** how a won amount travels to the win plate: glowing energy, or gold coins */
+  winFlight: 'energy' | 'coins' = 'energy';
+  /** called as each coin lands in the plate */
+  onCoinLand?: () => void;
+
+  /** Coins hop off each winning symbol and drop into the win plate. */
+  sendCoins(positions: Pos[], perSymbol = 3) {
+    const target = this.energyTarget;
+    if (!target) return;
+    let arrived = false;
+    const arrive = () => {
+      if (arrived) return;
+      arrived = true;
+      this.onEnergyArrive?.();
+    };
+    const per = positions.length > 9 ? 2 : perSymbol;
+    const k = this.cellSize / 200;
+    positions.forEach((p, i) => {
+      gsap.delayedCall(i * 0.06, () => {
+        const x = this.cellX(p.col);
+        const y = this.cellY(p.row);
+        this.fx.bloom(x, y, 0xffd23f, 0.6, 0.6);
+        this.fx.coinFly(x, y, per, target, arrive, this.onCoinLand, 0.8, k);
+      });
+    });
+  }
+
   sendEnergy(positions: Pos[]) {
+    if (this.winFlight === 'coins') return this.sendCoins(positions);
     const target = this.energyTarget;
     if (!target) return;
     let arrived = false;

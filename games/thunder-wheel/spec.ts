@@ -18,8 +18,8 @@ export const spec: GameSpec = {
   name: 'Power Monger',
   grid: { cols: 3, rows: 3 },
   symbols: [
-    { id: 'H1', role: 'high', pays: { 3: 6 } }, // Thunder Buffalo
-    { id: 'H2', role: 'high', pays: { 3: 4 } }, // Storm Eagle
+    { id: 'H1', role: 'high', pays: { 3: 6 } }, // Bone King
+    { id: 'H2', role: 'high', pays: { 3: 4 } }, // One-Eyed Warlord
     { id: 'H3', role: 'high', pays: { 3: 3 } }, // Prairie Wolf
     { id: 'L1', role: 'low', pays: { 3: 0.5 } }, // diamond
     { id: 'L2', role: 'low', pays: { 3: 0.5 } }, // ruby

@@ -26,6 +26,7 @@ async function start() {
     },
     coinValues: 'multiplier',
     spinStyle: 'reels',
+    winFlight: 'coins',
     displayFont: '"Luckiest Guy"',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
     sound: false,
