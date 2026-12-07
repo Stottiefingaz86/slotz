@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 W, H = 576, 774
 CARD_TOP = int(H * 0.15)
 R = 24
+FLAT = False
 FONT = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'
 
 
@@ -47,7 +48,11 @@ def main():
     ap.add_argument('--pop-w', type=float, default=0.62, help='width of the window above the card where the character may break out')
     ap.add_argument('--art')
     ap.add_argument('--studio', default='SLOTMAKER')
+    ap.add_argument('--flat', action='store_true', help='full-bleed tile: no pop-out, the character stays inside the card')
     a = ap.parse_args()
+    global CARD_TOP, R
+    if a.flat:
+        CARD_TOP, R = 0, 0
 
     top, bottom = hexrgb(a.top), hexrgb(a.bottom)
     ch = H - CARD_TOP
@@ -91,7 +96,8 @@ def main():
         top_fade = Image.new('L', (W, H), 255)
         top_fade.paste(ramp, (0, 0))
         pop = Image.composite(pop, Image.new('L', (W, H), 0), top_fade)
-        clip = Image.fromarray(np.maximum(np.array(clip), np.array(pop)))
+        if not a.flat:
+            clip = Image.fromarray(np.maximum(np.array(clip), np.array(pop)))
         la = layer.getchannel('A')
         layer.putalpha(Image.composite(la, Image.new('L', (W, H), 0), clip))
         # soft drop shadow on the card under the pop-out

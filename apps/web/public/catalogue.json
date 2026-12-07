@@ -57,10 +57,11 @@
     "url": "games/thunder-herd/",
     "thumb": "art/thunder-herd/thumb.jpg?v=69d37aaf",
     "card": "art/thunder-herd/card.png?v=e37cdaf9",
+    "tile": "art/thunder-herd/tile.png?v=c3ef2171",
     "hero": "art/thunder-herd/hero.jpg?v=8c686cc1",
     "banner": "art/thunder-herd/banner.png?v=58b0e1d3",
     "releasedAt": "2026-12-05",
-    "status": "live",
+    "status": "disabled",
     "description": "A storm-driven buffalo stampede on 5×4, 1024 ways. Expanding wilds on reels 2–4, and six gold coins trigger Hold & Win with Mini, Minor, Major and Grand jackpots and the Stampede collector."
   },
   {
@@ -94,6 +95,7 @@
     "url": "games/thunder-wheel/",
     "thumb": "art/thunder-wheel/thumb.jpg?v=36f141e7",
     "card": "art/thunder-wheel/card.png?v=b92932bf",
+    "tile": "art/thunder-wheel/tile.png?v=872e5e19",
     "hero": "art/thunder-wheel/hero.jpg?v=dbd3123b",
     "banner": "art/thunder-wheel/banner.png?v=64c1c6d6",
     "releasedAt": "2026-12-06",

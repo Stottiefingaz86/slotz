@@ -127,10 +127,13 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
       for (const g of shipped) {
         const cur = (await store.get('games', g.id)) as GameEntry | undefined;
         if (!cur) {
-          await store.put('games', g);
+          await store.put('games', { ...g, shippedStatus: g.status } as GameEntry);
           continue;
         }
-        const keep = { status: cur.status, tags: cur.tags, description: cur.description, name: cur.name };
+        // back-office edits stay, unless the studio itself changed that game's status since
+        const shippedBefore = (cur as GameEntry & { shippedStatus?: string }).shippedStatus;
+        const status = shippedBefore !== undefined && shippedBefore === g.status ? cur.status : g.status;
+        const keep = { status, tags: cur.tags, description: cur.description, name: cur.name, shippedStatus: g.status };
         const next = { ...cur, ...g, ...keep };
         if (JSON.stringify(next) !== JSON.stringify(cur)) await store.put('games', next);
       }

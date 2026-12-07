@@ -42,6 +42,8 @@ const lobby: Record<string, Handler> = {
       games: all.filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true)).map((g) => ({ ...g, rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
     };
   },
+  rewards: (p, a) => p.rewards(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
+  claim: (p, a) => p.claimReward(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.rewardId)),
   launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
   async balance(p, a) {
     try {

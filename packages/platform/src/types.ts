@@ -46,6 +46,8 @@ export interface GameEntry {
   thumb?: string;
   /** lobby card: transparent PNG, the character breaking out over the card's top edge */
   card?: string;
+  /** lobby tile: flat portrait art, title baked in */
+  tile?: string;
   hero?: string;
   /** transparent cut-out for promo cards */
   banner?: string;
@@ -89,6 +91,8 @@ export interface Player {
   createdAt: number;
   lastSeenAt: number;
   blocked?: boolean;
+  /** reward id → when it was last claimed */
+  claims?: Record<string, number>;
 }
 
 export interface Session {

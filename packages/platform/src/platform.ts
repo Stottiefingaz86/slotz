@@ -283,6 +283,51 @@ export class Platform {
     return balanceAfter;
   }
 
+  // ------------------------------------------------------------------ rewards
+  /** what each reward pays (in the player's coin) and how often; rakeback pays back a share of real bets */
+  static REWARDS = [
+    { id: 'rakeback', name: 'Rakeback', every: 0, rate: 0.005 },
+    { id: 'daily-bonus', name: 'Daily Bonus', every: 86_400_000, amount: 5 },
+    { id: 'daily-reload', name: 'Daily Reload', every: 86_400_000, amount: 10 },
+    { id: 'weekly-bonus', name: 'Weekly Bonus', every: 7 * 86_400_000, amount: 25 },
+    { id: 'monthly-bonus', name: 'Monthly Bonus', every: 30 * 86_400_000, amount: 100 },
+  ] as const;
+
+  /** each reward with what it would pay now and when it is next claimable */
+  async rewards(operatorId: string, externalId: string, currency: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const now = this.now();
+    const out = [];
+    for (const r of Platform.REWARDS) {
+      const last = p.claims?.[r.id] ?? 0;
+      if ('rate' in r) {
+        const bets = await this.store.list('txs', { where: { playerId: p.id, type: 'bet', currency }, from: last + 1, desc: false });
+        const wagered = bets.reduce((a, t) => a + (t.status === 'ok' ? t.amount : 0), 0);
+        const amount = Math.floor(wagered * r.rate);
+        out.push({ id: r.id, name: r.name, amount, readyAt: amount > 0 ? now : 0, note: 'Back on every bet' });
+      } else {
+        const readyAt = last ? last + r.every : now;
+        out.push({ id: r.id, name: r.name, amount: Math.round(r.amount * 1_000_000), readyAt: Math.max(now, readyAt), note: '' });
+      }
+    }
+    return out;
+  }
+
+  /** claim one reward: credits the player's balance if it is ready */
+  async claimReward(operatorId: string, externalId: string, currency: string, rewardId: string) {
+    const list = await this.rewards(operatorId, externalId, currency);
+    const r = list.find((x) => x.id === rewardId);
+    if (!r) throw new PlatformError('NOT_FOUND', 'reward');
+    if (!r.amount || r.readyAt > this.now()) throw new PlatformError('BAD_REQUEST', 'not ready yet');
+    const id = `${operatorId}:${externalId}`;
+    const balance = await this.adjustBalance(id, currency, r.amount as Micros, `reward:${rewardId}`, 'rewards');
+    const p = await this.player(id);
+    p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
+    await this.store.put('players', p);
+    return { amount: r.amount, balance };
+  }
+
   async playerBalance(playerId: string, currency?: string) {
     const p = await this.player(playerId);
     const op = await this.operator(p.operatorId);

@@ -2,20 +2,21 @@ import '@fontsource-variable/montserrat';
 import './lobby.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
+import { PH, PH_VIEWBOX } from './icons.gen';
 import { $, $$, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
 /** views reachable from the sidebar, the tabs and "View all" */
 const VIEWS = [
-  { id: 'home', label: 'Lobby', icon: 'home' },
-  { id: 'all', label: 'All Slots', icon: 'seven' },
-  { id: 'new', label: 'New Releases', icon: 'spark' },
-  { id: 'bonus-buy', label: 'Bonus Buy', icon: 'bolt' },
-  { id: 'hold-and-win', label: 'Hold & Win', icon: 'coin' },
-  { id: 'jackpots', label: 'Jackpots', icon: 'crown' },
+  { id: 'home', label: 'Casino Home', icon: 'casino' },
+  { id: 'all', label: 'Slots', icon: 'slots' },
+  { id: 'new', label: 'New Releases', icon: 'new' },
+  { id: 'bonus-buy', label: 'Bonus Buy', icon: 'buy' },
+  { id: 'hold-and-win', label: 'Hold & Win', icon: 'holdwin' },
+  { id: 'jackpots', label: 'Jackpots', icon: 'jackpot' },
   { id: 'wheel', label: 'Wheel Games', icon: 'wheel' },
-  { id: 'tumble', label: 'Tumbles', icon: 'stack' },
+  { id: 'tumble', label: 'Tumbles', icon: 'tumble' },
 ] as const;
 
 const ICON: Record<string, string> = {
@@ -43,7 +44,12 @@ const ICON: Record<string, string> = {
   wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 7l11-3v3M16 13.5h.5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
 };
-const svg = (k: string, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
+const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'holdwin', crown: 'jackpot', stack: 'tumble', clock: 'recent', shield: 'fair' };
+/** filled library icons (Phosphor) first, the old line icons only as a fallback */
+const svg = (k: string, cls = 'ic') => {
+  const ph = PH[ALIAS[k] ?? k];
+  return ph ? `<svg class="${cls} ph" viewBox="${PH_VIEWBOX}" aria-hidden="true">${ph}</svg>` : `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
+};
 
 const store = {
   get: (k: string, d: string) => {
@@ -71,7 +77,7 @@ const state = {
   q: '',
   player: store.get('player', ''),
   currency: store.get('currency', 'USDT'),
-  mode: store.get('mode', 'real') as 'real' | 'fun',
+  mode: 'real' as 'real' | 'fun', // Casino/Fun toggle removed from the header; demo play still available per game
   balance: 0,
   nav: 'root' as 'root' | 'casino',
   rail: store.get('rail', '0') === '1',
@@ -105,11 +111,8 @@ const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ?
 // ------------------------------------------------------------------ pieces
 
 function tile(g: LobbyGame) {
-  const art = g.card
-    ? `<img class="card" src="${esc(g.card)}" alt="" loading="lazy" decoding="async">`
-    : g.thumb
-      ? `<img class="flat" src="${esc(g.thumb)}" alt="" loading="lazy" decoding="async">`
-      : `<div class="flat gen"><b>${esc(g.name)}</b></div>`;
+  const src = g.tile ?? g.thumb;
+  const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
     ${art}
     <div class="tile-acts">
@@ -122,7 +125,7 @@ function tile(g: LobbyGame) {
 function row(id: string, title: string, icon: string, list: string) {
   return `<section class="row" data-row="${id}">
     <div class="row-h">
-      <h2>${svg(icon, 'ic row-ic')}${esc(title)}</h2>
+      <h2>${svg(icon, 'ic row-ic')}${esc(title)}${svg('chev', 'ic row-chev')}</h2>
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
     </div>
     <div class="track">${list}</div>
@@ -133,20 +136,22 @@ function shell() {
   const initials = state.player.replace(/^guest-/, '').slice(0, 2).toUpperCase();
   $('#app').innerHTML = `
   <header class="hdr">
-    <button class="burger" data-side aria-label="Menu">${svg('menu')}</button>
-    <div class="seg" role="radiogroup" aria-label="Play mode"><button data-mode="real" role="radio">Casino</button><button data-mode="fun" role="radio">Fun Play</button></div>
     <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><span class="mark">${svg('bolt', 'ic mk')}</span><span class="word">${esc(state.studio.toLowerCase())}</span></a>
     <div class="hdr-r">
+      <button class="hbtn" data-search aria-label="Search">${svg('search')}</button>
+      <button class="hbtn gift" data-rewards aria-label="Rewards">${svg('gift')}<i class="dot" data-rw-dot hidden></i></button>
       <button class="wallet" data-wallet aria-label="Wallet"><span class="coin" data-coin></span><b data-balance>—</b><span class="cur" data-cur></span><span class="wbtn">${svg('wallet')}<span>Wallet</span></span></button>
       <span class="avatar" title="${esc(state.player)}">${esc(initials)}</span>
     </div>
+    <div class="rw-pop" data-rw-pop hidden></div>
   </header>
   <aside class="side" data-sidebar>
     <div class="sn-top">
       <button class="sn-btn sn-toggle" data-nav-toggle aria-label="Collapse menu" data-tip="Collapse">${svg('menu')}</button>
+      <button class="sn-btn sn-close" data-side aria-label="Close menu">${svg('close')}</button>
       <div class="sn-cluster">
         <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}</button>
-        <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('seven')}</button>
+        <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}</button>
       </div>
     </div>
     <div class="sn-panel" data-nav-panel></div>
@@ -155,7 +160,7 @@ function shell() {
   <main class="main">
     <section class="promos" data-promos></section>
     <div class="filter">
-      <label class="search">${svg('search')}<input type="search" placeholder="Search your game" data-q aria-label="Search games"></label>
+      <label class="search">${svg('search')}<input type="search" placeholder="Search ${esc(state.studio)}" data-q aria-label="Search games"><kbd>Cmd + K</kbd></label>
     </div>
     <nav class="tabs" aria-label="Categories">${VIEWS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
     <div data-content></div>
@@ -168,11 +173,9 @@ function shell() {
       <p class="foot-note"><span class="age">18+</span> Play responsibly. Every round can be checked from its seeds. Demo platform: balances are play money. ${state.api.kind === 'browser' ? 'Running in your browser.' : 'Connected to the RGS server.'}</p>
     </footer>
   </main>
-  <nav class="bnav">
-    <button data-side>${svg('menu')}<span>Menu</span></button>
-    <button data-view="home">${svg('seven')}<span>Casino</span></button>
-    <button data-search>${svg('search')}<span>Search</span></button>
-    <button data-wallet>${svg('wallet')}<span>Wallet</span></button>
+  <nav class="mnav" aria-label="Quick menu">
+    <div class="mpill"><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button></div>
+    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
 
@@ -181,7 +184,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
   root: {
     title: 'Home',
     rows: [
-      { label: 'Casino', icon: 'seven', act: 'nav-casino', chev: true },
+      { label: 'Casino', icon: 'casino', act: 'nav-casino', chev: true },
       { section: 'My Casino' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
@@ -194,7 +197,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
     title: 'Casino',
     rows: [
       { section: 'My Casino' },
-      { label: 'Casino Home', icon: 'home', view: 'home' },
+      { label: 'Casino Home', icon: 'casino', view: 'home' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
       { section: 'Games' },
@@ -221,6 +224,7 @@ function renderNav() {
   document.body.classList.toggle('rail', state.rail);
   const t = $('[data-nav-toggle]');
   t.dataset.tip = state.rail ? 'Expand' : 'Collapse';
+  t.innerHTML = svg(state.rail ? 'menu-open' : 'menu');
   t.setAttribute('aria-label', state.rail ? 'Expand menu' : 'Collapse menu');
   $$('.sn-row[data-view]').forEach((b) => b.classList.toggle('on', !state.q && b.dataset.view === state.view));
 }
@@ -252,35 +256,99 @@ function setRail(on: boolean) {
 }
 
 function renderPromos() {
-  const feat = state.games.filter((g) => g.status === 'live' && g.banner).slice(0, 2);
-  const cards = feat.map(
-    (g, i) => `<article class="promo p${i}" data-game="${esc(g.id)}">
-      <div class="promo-copy">
-        <span class="promo-k">${isNew(g) ? 'New Release' : 'Featured'}</span>
-        <h3>${esc(g.name)}</h3>
-        <p>${g.mechanic === 'wheelRespin' ? `Charge the wheel for up to ${mult(g.maxWinX)}` : g.tags.includes('jackpots') ? `Hold & Win with four jackpots` : `Up to ${mult(g.maxWinX)}`}</p>
-        <button class="btn-p" data-play="${esc(g.id)}">Play Now</button>
-      </div>
-      <img class="promo-art" src="${esc(g.banner!)}" alt="">
-    </article>`,
+  const feat = state.games.filter((g) => g.status === 'live').slice(0, 1);
+  const card = (o: { attrs: string; art: string; badge: string; kind: string; title: string; line: string }) =>
+    `<article class="promo" ${o.attrs}><div class="promo-art">${o.art}</div><div class="promo-copy"><span class="badge ${o.kind}">${o.badge}</span><h3>${o.title}</h3><p>${o.line}</p></div></article>`;
+  const cards = feat.map((g) =>
+    card({
+      attrs: `data-game="${esc(g.id)}"`,
+      art: g.tile ? `<img src="${esc(g.tile)}" alt="">` : '',
+      badge: isNew(g) ? 'New Release' : 'Featured',
+      kind: 'new',
+      title: esc(g.name),
+      line: g.mechanic === 'wheelRespin' ? `Charge the wheel for up to ${mult(g.maxWinX)}` : `Up to ${mult(g.maxWinX)}`,
+    }),
   );
-  cards.push(`<article class="promo p2">
-      <div class="promo-copy">
-        <span class="promo-k">Verify Every Spin</span>
-        <h3>Provably Fair Slots</h3>
-        <p>Seed hashes up front, results you can check after</p>
-        <button class="btn-p" data-fair>How It Works</button>
-      </div>
-      <div class="promo-shield">${svg('shield', 'ic big')}</div>
-    </article>`);
+  cards.push(card({ attrs: 'data-rewards', art: `<div class="promo-ic rw">${svg('gift')}</div>`, badge: 'Promotion', kind: 'promo', title: 'Daily Rewards', line: 'Rakeback on every bet plus daily, weekly and monthly bonuses' }));
+  cards.push(card({ attrs: 'data-fair', art: `<div class="promo-ic pf">${svg('fair')}</div>`, badge: 'Promotion', kind: 'promo', title: 'Provably Fair', line: 'Check every spin from its seeds' }));
   $('[data-promos]').innerHTML = cards.join('');
+}
+
+// ------------------------------------------------------------------ rewards (header gift)
+type Reward = { id: string; name: string; amount: number; readyAt: number; note: string };
+const RW_ICON: Record<string, string> = { rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
+let rewardsCache: Reward[] = [];
+const until = (t: number) => {
+  const s = Math.max(0, Math.round((t - Date.now()) / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+};
+async function loadRewards() {
+  try {
+    rewardsCache = await state.api.call<Reward[]>('lobby', 'rewards', { playerId: state.player, currency: state.currency });
+  } catch {
+    rewardsCache = [];
+  }
+  const ready = rewardsCache.some((r) => r.amount > 0 && r.readyAt <= Date.now());
+  $$('[data-rw-dot]').forEach((d) => (d.hidden = !ready));
+}
+function renderRewards() {
+  const pop = $('[data-rw-pop]');
+  const fun = state.mode === 'fun';
+  pop.innerHTML = `<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>0.5% Rakeback</b><small>Back on every bet, claim any time</small></div></div>
+    <div class="rw-list">${rewardsCache
+      .map((r) => {
+        const ready = r.amount > 0 && r.readyAt <= Date.now();
+        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : until(r.readyAt);
+        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? esc(state.currency) : r.id === 'rakeback' ? 'Nothing yet' : 'Next claim in'}</small></div><button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button></div>`;
+      })
+      .join('')}</div>
+    ${fun ? '<p class="rw-note">Switch to Casino to claim rewards</p>' : ''}`;
+}
+async function openRewards(open = $('[data-rw-pop]').hidden) {
+  const pop = $('[data-rw-pop]');
+  if (!open) return void (pop.hidden = true);
+  await loadRewards();
+  renderRewards();
+  pop.hidden = false;
+}
+async function claim(id: string, btn: HTMLElement) {
+  btn.setAttribute('disabled', '');
+  try {
+    const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: id });
+    state.balance = r.balance;
+    renderTop();
+    confetti(btn);
+    await loadRewards();
+    renderRewards();
+  } catch (e) {
+    btn.removeAttribute('disabled');
+    btn.textContent = errMsg(e);
+  }
+}
+function confetti(from: HTMLElement) {
+  const r = from.getBoundingClientRect();
+  const colors = ['#ffd23a', '#43e07f', '#4f9cff', '#ff5d8f', '#b98cff'];
+  for (let i = 0; i < 26; i++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    c.style.left = `${r.left + r.width / 2}px`;
+    c.style.top = `${r.top + r.height / 2}px`;
+    c.style.background = colors[i % colors.length]!;
+    const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 90;
+    c.style.setProperty('--dx', `${Math.cos(a) * d}px`);
+    c.style.setProperty('--dy', `${Math.sin(a) * d - 40}px`);
+    c.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 900);
+  }
 }
 
 function renderContent() {
   const q = state.q.trim().toLowerCase();
   $$('[data-view]').forEach((b) => b.classList.toggle('on', !q && b.dataset.view === state.view));
   if ($('[data-nav-panel]').childElementCount) renderNav();
-  const live = state.games.filter((g) => g.status !== 'development');
+  const live = state.games.filter((g) => g.status === 'live');
   if (!q && state.view === 'home') {
     const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
     $('[data-content]').innerHTML = [
@@ -450,10 +518,15 @@ async function boot() {
   renderNav();
   navTips();
   void refreshBalance();
+  void loadRewards();
   window.addEventListener('resize', updateArrows);
 
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    const cl = t.closest<HTMLElement>('[data-claim]');
+    if (cl) return void claim(cl.dataset.claim!, cl);
+    if (t.closest('[data-rewards]')) return void openRewards();
+    if (!t.closest('[data-rw-pop]')) $('[data-rw-pop]').hidden = true;
     const fav = t.closest<HTMLElement>('[data-fav]');
     if (fav) {
       const id = fav.dataset.fav!;
@@ -467,11 +540,13 @@ async function boot() {
     if (t.closest('[data-nav-toggle]')) return setRail(!state.rail);
     if (t.closest('[data-nav-casino]')) {
       state.nav = 'casino';
+      if (t.closest('.mnav')) setSide(true);
       if (state.rail && !t.closest('.sn-top')) setRail(false);
       return renderNav();
     }
     if (t.closest('[data-nav-root]')) {
       state.nav = 'root';
+      setSide(false);
       state.view = 'home';
       state.q = '';
       renderContent();
@@ -504,7 +579,7 @@ async function boot() {
       qi.value = '';
       setSide(false);
       renderContent();
-      if (view.closest('.side, .bnav, .foot')) $('.filter').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (view.closest('.side, .mnav, .foot')) $('.filter').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     const mode = t.closest<HTMLElement>('[data-mode]');
@@ -524,6 +599,11 @@ async function boot() {
     if (c) return void launch(c.dataset.game!, state.mode);
   });
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      return $<HTMLInputElement>('[data-q]').focus();
+    }
+    if (e.key === 'Escape') $('[data-rw-pop]').hidden = true;
     const c = (e.target as HTMLElement).closest?.('.tile[data-game]') as HTMLElement | null;
     if (c && e.key === 'Enter') void launch(c.dataset.game!, state.mode);
   });
