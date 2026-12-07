@@ -159,7 +159,36 @@ export function createWheelFeature(d: {
    * The wheel comes out for its spin: the reels step aside (left in landscape,
    * down in portrait) and the wheel slides clear of the frame and grows.
    */
+  /**
+   * Bolts strain the wheel: each one shoves it a little further out from behind the
+   * reels, it trembles under the load, and sinks back if the power runs out.
+   */
+  let strain = 0;
+  let strainTl: gsap.core.Timeline | null = null;
+  const strainOut = () => {
+    if (isOut) return;
+    strain = Math.min(strain + 1, 4);
+    const R = radius * home.wheel.s;
+    const push = R * (0.035 + 0.03 * strain);
+    const out = mode === 'landscape' ? { x: home.wheel.x + push, y: home.wheel.y } : { x: home.wheel.x, y: home.wheel.y - push };
+    const ax = mode === 'landscape' ? 'x' : 'y';
+    const amp = R * 0.008 * (1 + strain * 0.5);
+    strainTl?.kill();
+    const tl = gsap.timeline();
+    strainTl = tl;
+    // shove, then shudder against the frame
+    tl.to(wheel, { x: out.x, y: out.y, duration: 0.22, ease: 'power3.out' });
+    tl.to(wheel.scale, { x: home.wheel.s * 1.03, y: home.wheel.s * 1.03, duration: 0.12, ease: 'power2.out', yoyo: true, repeat: 1 }, 0);
+    for (let i = 0; i < 6; i++) tl.to(wheel, { [ax]: (ax === 'x' ? out.x : out.y) + (i % 2 ? -amp : amp) * (1 - i / 7), duration: 0.045, ease: 'sine.inOut' });
+    tl.to(wheel, { x: out.x, y: out.y, duration: 0.05 });
+    // not enough power yet: it slowly sinks back home
+    tl.to(wheel, { x: home.wheel.x, y: home.wheel.y, duration: 0.9, ease: 'power2.inOut', delay: 0.9, onComplete: () => { strain = 0; } });
+  };
+
   const comeOut = (on: boolean, dur = 0.9) => {
+    strainTl?.kill();
+    strainTl = null;
+    strain = 0;
     if (on === isOut) return Promise.resolve();
     isOut = on;
     const R = radius * home.wheel.s;
@@ -217,7 +246,10 @@ export function createWheelFeature(d: {
     }
     board.fx.bloom(board.cellX(col), board.cellY(row), 0x9fe3ff, 0.9, 0.6);
     arcs.zap(c, tip, { life: 0.5, width: 4.5, branches: 2, grow: 0.12 });
-    gsap.delayedCall(0.12, () => wheel.flarePointer(0.8));
+    gsap.delayedCall(0.12, () => {
+      wheel.flarePointer(0.8);
+      strainOut();
+    });
   });
 
   /** winning lines are joined by electricity, cell to cell (only skulls feed the wheel) */
@@ -481,6 +513,9 @@ export function createWheelFeature(d: {
 
   /** the game has placed the reels: tuck the wheel behind them, meter beside them */
   const layout = (m: 'portrait' | 'landscape') => {
+    strainTl?.kill();
+    strainTl = null;
+    strain = 0;
     mode = m;
     const r = boardRect();
     const s = bs();
