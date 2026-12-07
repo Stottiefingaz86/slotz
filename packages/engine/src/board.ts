@@ -338,16 +338,19 @@ export class Board extends Container {
 
   /**
    * Frame of carved stone blocks round the reels (the look of the wheel's stone rim):
-   * blocks of varied length with chamfered edges, light from the top left, mortar
-   * joints and the odd crack; one solid gold band on the inside edge.
+   * one row of big blocks of varied length with chamfered edges, light from the top
+   * left, mortar joints and the odd crack. Inside it runs a gold band: a painted strip
+   * repeated at its own proportions (`band`), or a shaded gold bar if none is given.
    */
-  setStoneFrame(opts: { thickness?: number } = {}) {
-    const T = opts.thickness ?? Math.round(this.cellSize * 0.34);
+  setStoneFrame(opts: { thickness?: number; band?: Texture; bandFrac?: number } = {}) {
+    const T = opts.thickness ?? Math.round(this.cellSize * 0.44);
+    const b = Math.round(T * (opts.bandFrac ?? 0.34));
+    const S = T - b;
     const w = this.pixelWidth;
     const h = this.pixelHeight;
     const layer = new Container();
     layer.eventMode = 'none';
-    const shadow = new Graphics().roundRect(-T - 14, -T - 6, w + T * 2 + 28, h + T * 2 + 26, 24).fill({ color: 0x000000, alpha: 0.4 });
+    const shadow = new Graphics().roundRect(-T - 14, -T - 6, w + T * 2 + 28, h + T * 2 + 26, 24).fill({ color: 0x000000, alpha: 0.42 });
     this.addChildAt(shadow, 0);
     const g = new Graphics();
     layer.addChild(g);
@@ -358,60 +361,173 @@ export class Board extends Container {
       const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
       return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
     };
-    // mortar bed under the blocks
-    g.rect(-T, -T, w + T * 2, T).rect(-T, h, w + T * 2, T).rect(-T, 0, T, h).rect(w, 0, T, h).fill(0x3a3024);
+    // mortar bed under the stone ring
+    g.rect(-T, -T, w + T * 2, S).rect(-T, h + b, w + T * 2, S).rect(-T, -b, S, h + b * 2).rect(w + b, -b, S, h + b * 2).fill(0x3a3024);
     const block = (x: number, y: number, bw: number, bh: number, lit: number) => {
       const gap = 2.5;
       x += gap; y += gap; bw -= gap * 2; bh -= gap * 2;
       const tone = tones[Math.floor(rnd() * tones.length)]!;
-      const fill = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, colorStops: [{ offset: 0, color: tint(tone, lit * 1.1) }, { offset: 1, color: tint(tone, lit * 0.76) }], textureSpace: 'local' });
-      const ch = Math.min(bw, bh) * 0.09;
-      g.poly([x + ch, y, x + bw - ch, y, x + bw, y + ch, x + bw, y + bh - ch, x + bw - ch, y + bh, x + ch, y + bh, x, y + bh - ch, x, y + ch]).fill(fill).stroke({ color: 0x2c2418, width: 2, alpha: 0.85, join: 'round' });
+      const fill = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, colorStops: [{ offset: 0, color: tint(tone, lit * 1.1) }, { offset: 1, color: tint(tone, lit * 0.74) }], textureSpace: 'local' });
+      const ch = Math.min(bw, bh) * 0.1;
+      g.poly([x + ch, y, x + bw - ch, y, x + bw, y + ch, x + bw, y + bh - ch, x + bw - ch, y + bh, x + ch, y + bh, x, y + bh - ch, x, y + ch]).fill(fill).stroke({ color: 0x2c2418, width: 2.5, alpha: 0.85, join: 'round' });
       // bevel: light top and left lips, dark bottom and right
-      g.moveTo(x + ch, y + 2.5).lineTo(x + bw - ch, y + 2.5).stroke({ color: 0xfff6e0, width: 3, alpha: 0.45 });
-      g.moveTo(x + 2.5, y + ch).lineTo(x + 2.5, y + bh - ch).stroke({ color: 0xfff6e0, width: 2.5, alpha: 0.3 });
-      g.moveTo(x + ch, y + bh - 2.5).lineTo(x + bw - ch, y + bh - 2.5).stroke({ color: 0x000000, width: 3, alpha: 0.28 });
-      g.moveTo(x + bw - 2.5, y + ch).lineTo(x + bw - 2.5, y + bh - ch).stroke({ color: 0x000000, width: 2.5, alpha: 0.22 });
-      // a crack now and then
-      if (rnd() < 0.6) {
-        let cx = x + bw * (0.2 + rnd() * 0.6);
-        let cy = y + bh * (0.12 + rnd() * 0.25);
+      g.moveTo(x + ch, y + 3).lineTo(x + bw - ch, y + 3).stroke({ color: 0xfff6e0, width: 3.5, alpha: 0.42 });
+      g.moveTo(x + 3, y + ch).lineTo(x + 3, y + bh - ch).stroke({ color: 0xfff6e0, width: 3, alpha: 0.28 });
+      g.moveTo(x + ch, y + bh - 3).lineTo(x + bw - ch, y + bh - 3).stroke({ color: 0x000000, width: 3.5, alpha: 0.28 });
+      g.moveTo(x + bw - 3, y + ch).lineTo(x + bw - 3, y + bh - ch).stroke({ color: 0x000000, width: 3, alpha: 0.22 });
+      // a crack or two, and a chip off a corner now and then
+      const cracks = rnd() < 0.55 ? 1 : rnd() < 0.5 ? 2 : 0;
+      for (let k2 = 0; k2 < cracks; k2++) {
+        let cx = x + bw * (0.15 + rnd() * 0.7);
+        let cy = y + bh * (0.1 + rnd() * 0.3);
         g.moveTo(cx, cy);
         for (let k = 0; k < 3; k++) {
-          cx += (rnd() - 0.5) * Math.min(bw, bh) * 0.3;
-          cy += bh * 0.16;
+          cx += (rnd() - 0.5) * Math.min(bw, bh) * 0.35;
+          cy += bh * 0.15;
           g.lineTo(cx, cy);
         }
-        g.stroke({ color: 0x5a4a36, width: 1.6, alpha: 0.7 });
+        g.stroke({ color: 0x5a4a36, width: 1.8, alpha: 0.7 });
       }
+      if (rnd() < 0.3) g.poly([x + bw - ch, y, x + bw - ch - bh * 0.18, y, x + bw - ch, y + bh * 0.16]).fill({ color: 0x3a3024, alpha: 0.8 });
     };
-    // runs of blocks of varied length along each side
+    // runs of big blocks, each one to two times as long as the ring is thick
     const run = (len: number, place: (o: number, l: number) => void) => {
       let o = 0;
       while (o < len - 1) {
-        let l = T * (0.8 + rnd() * 0.7);
-        if (len - o < l * 1.45) l = len - o;
+        let l = S * (1.15 + rnd() * 0.9);
+        if (len - o < l * 1.5) l = len - o;
         place(o, l);
         o += l;
       }
     };
-    run(w, (o, l) => block(o, -T, l, T, 1.08));
-    run(w, (o, l) => block(o, h, l, T, 0.8));
-    run(h, (o, l) => block(-T, o, T, l, 0.98));
-    run(h, (o, l) => block(w, o, T, l, 0.86));
-    for (const [x, y, lit] of [[-T, -T, 1.12], [w, -T, 1.0], [-T, h, 0.9], [w, h, 0.8]] as [number, number, number][]) block(x, y, T, T, lit);
-    // one solid gold band on the inner edge, shaded light (outer) to dark (inner)
-    const b = Math.max(8, Math.round(T * 0.17));
-    const band = new Graphics();
-    const grad = (x0: number, y0: number, x1: number, y1: number) =>
-      new FillGradient({ type: 'linear', start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, colorStops: [{ offset: 0, color: 0xffe39a }, { offset: 0.45, color: 0xe0a32c }, { offset: 1, color: 0x8a5208 }], textureSpace: 'local' });
-    band.poly([-b, -b, w + b, -b, w, 0, 0, 0]).fill(grad(0, 0, 0, 1));
-    band.poly([-b, h + b, w + b, h + b, w, h, 0, h]).fill(grad(0, 1, 0, 0));
-    band.poly([-b, -b, 0, 0, 0, h, -b, h + b]).fill(grad(0, 0, 1, 0));
-    band.poly([w + b, -b, w, 0, w, h, w + b, h + b]).fill(grad(1, 0, 0, 0));
-    band.rect(-b, -b, w + b * 2, h + b * 2).stroke({ color: 0x3a2000, width: 2, alpha: 0.9 });
-    band.rect(0, 0, w, h).stroke({ color: 0x3a2000, width: 2, alpha: 0.9 });
+    run(w + b * 2, (o, l) => block(-b + o, -T, l, S, 1.08));
+    run(w + b * 2, (o, l) => block(-b + o, h + b, l, S, 0.8));
+    run(h + b * 2, (o, l) => block(-T, -b + o, S, l, 0.98));
+    run(h + b * 2, (o, l) => block(w + b, -b + o, S, l, 0.86));
+    for (const [x, y, lit] of [[-T, -T, 1.12], [w + b, -T, 1.0], [-T, h + b, 0.9], [w + b, h + b, 0.8]] as [number, number, number][]) block(x, y, S, S, lit);
+    // the gold band round the inside edge
+    const band = new Container();
+    if (opts.band) {
+      const tex = opts.band;
+      const k = b / tex.height;
+      const strip = (len: number, x: number, y: number, rot: number) => {
+        const t = new TilingSprite({ texture: tex, width: len, height: b });
+        t.tileScale.set(k);
+        t.tilePosition.x = (len - tex.width * k * Math.max(1, Math.round(len / (tex.width * k)))) / 2;
+        t.rotation = rot;
+        t.position.set(x, y);
+        band.addChild(t);
+      };
+      strip(w + b * 2, -b, -b, 0);
+      strip(w + b * 2, -b, h, 0);
+      strip(h, 0, 0, Math.PI / 2);
+      strip(h, w + b, 0, Math.PI / 2);
+    } else {
+      const bar = new Graphics();
+      const grad = (x0: number, y0: number, x1: number, y1: number) =>
+        new FillGradient({ type: 'linear', start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, colorStops: [{ offset: 0, color: 0xffe39a }, { offset: 0.45, color: 0xe0a32c }, { offset: 1, color: 0x8a5208 }], textureSpace: 'local' });
+      bar.poly([-b, -b, w + b, -b, w, 0, 0, 0]).fill(grad(0, 0, 0, 1));
+      bar.poly([-b, h + b, w + b, h + b, w, h, 0, h]).fill(grad(0, 1, 0, 0));
+      bar.poly([-b, -b, 0, 0, 0, h, -b, h + b]).fill(grad(0, 0, 1, 0));
+      bar.poly([w + b, -b, w, 0, w, h, w + b, h + b]).fill(grad(1, 0, 0, 0));
+      band.addChild(bar);
+    }
+    // dark seams either side of the band so it sits into the stone
+    band.addChild(new Graphics().rect(-b, -b, w + b * 2, h + b * 2).stroke({ color: 0x2a1a08, width: 2.5, alpha: 0.9 }).rect(0, 0, w, h).stroke({ color: 0x2a1a08, width: 2, alpha: 0.9 }));
     layer.addChild(band);
+    const inner = new Graphics();
+    for (let i = 0; i < 8; i++) inner.rect(-i, -i, w + i * 2, h + i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.09 * (8 - i) });
+    this.addChildAt(layer, this.getChildIndex(this.symbols) + 1);
+    this.addChildAt(inner, this.getChildIndex(this.symbols) + 1);
+  }
+
+  /**
+   * Slim gilded frame in the Wheel of Power manner: a polished gold outer bar, a
+   * blue-steel channel, a fine gold inner edge, and stepped gold brackets on the
+   * corners (optionally a painted ornament on each top corner).
+   */
+  setGildedFrame(opts: { scale?: number; cornerArt?: Texture } = {}) {
+    const k = opts.scale ?? this.cellSize / 200;
+    const w = this.pixelWidth;
+    const h = this.pixelHeight;
+    const gOut = 11 * k;
+    const ch = 15 * k;
+    const gIn = 5 * k;
+    const F = gOut + ch + gIn;
+    const layer = new Container();
+    layer.eventMode = 'none';
+    this.addChildAt(new Graphics().roundRect(-F - 12, -F - 4, w + F * 2 + 24, h + F * 2 + 22, 18).fill({ color: 0x000000, alpha: 0.4 }), 0);
+    const g = new Graphics();
+    layer.addChild(g);
+    // one mitred ring from inset a (outer) to inset b (inner), shaded across its width
+    const ring = (a: number, b: number, stops: { offset: number; color: number }[]) => {
+      const x0 = -a, y0 = -a, x1 = w + a, y1 = h + a;
+      const i0 = -b, j0 = -b, i1 = w + b, j1 = h + b;
+      const grad = (sx: number, sy: number, ex: number, ey: number) => new FillGradient({ type: 'linear', start: { x: sx, y: sy }, end: { x: ex, y: ey }, colorStops: stops, textureSpace: 'local' });
+      g.poly([x0, y0, x1, y0, i1, j0, i0, j0]).fill(grad(0, 0, 0, 1));
+      g.poly([x0, y1, x1, y1, i1, j1, i0, j1]).fill(grad(0, 1, 0, 0));
+      g.poly([x0, y0, i0, j0, i0, j1, x0, y1]).fill(grad(0, 0, 1, 0));
+      g.poly([x1, y0, i1, j0, i1, j1, x1, y1]).fill(grad(1, 0, 0, 0));
+    };
+    const GOLD_STOPS = [
+      { offset: 0, color: 0x7a4606 },
+      { offset: 0.18, color: 0xfff0b8 },
+      { offset: 0.45, color: 0xf2c04a },
+      { offset: 0.8, color: 0xc0801a },
+      { offset: 1, color: 0x6a3a04 },
+    ];
+    ring(F, F - gOut, GOLD_STOPS);
+    ring(F - gOut, gIn, [
+      { offset: 0, color: 0x0b2236 },
+      { offset: 0.35, color: 0x2b7aa3 },
+      { offset: 0.55, color: 0x3f9cc6 },
+      { offset: 1, color: 0x0f3350 },
+    ]);
+    ring(gIn, 0, [
+      { offset: 0, color: 0x6a3a04 },
+      { offset: 0.4, color: 0xffd76a },
+      { offset: 1, color: 0x8a5208 },
+    ]);
+    // dark seams between the strips
+    for (const r of [F, F - gOut, gIn, 0]) g.rect(-r, -r, w + r * 2, h + r * 2).stroke({ color: 0x241400, width: 1.6 * k, alpha: 0.9 });
+    // stepped gold brackets on the corners
+    const bracket = (sx: number, sy: number, big: boolean) => {
+      const c = new Graphics();
+      const A = (big ? 124 : 92) * k;
+      const t = (big ? 24 : 19) * k;
+      const o = -F - 7 * k;
+      const fill = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, colorStops: [{ offset: 0, color: 0xfff0b8 }, { offset: 0.35, color: 0xf2c04a }, { offset: 1, color: 0x8a5208 }], textureSpace: 'local' });
+      // outer L with a stepped notch, then a smaller nested L
+      const L = (x: number, y: number, a: number, th: number, step: number) => [
+        x, y, x + a, y, x + a, y + th - step, x + a - step, y + th, x + th, y + th, x + th, y + a - step, x + th - step, y + a, x, y + a,
+      ];
+      c.poly(L(o + 3 * k, o + 4 * k, A, t, 4 * k)).fill({ color: 0x000000, alpha: 0.35 });
+      c.poly(L(o, o, A, t, 4 * k)).fill(fill).stroke({ color: 0x241400, width: 1.8 * k, join: 'miter' });
+      c.moveTo(o + 3 * k, o + 3 * k).lineTo(o + A - 3 * k, o + 3 * k).moveTo(o + 3 * k, o + 3 * k).lineTo(o + 3 * k, o + A - 3 * k).stroke({ color: 0xfff6d0, width: 2 * k, alpha: 0.85 });
+      const o2 = o + t + 3 * k;
+      c.poly(L(o2, o2, A * 0.58, t * 0.55, 2.5 * k)).fill(fill).stroke({ color: 0x241400, width: 1.5 * k, join: 'miter' });
+      // a small cut gem where the arms meet
+      const gx = o + t * 0.5;
+      const gy = o + t * 0.5;
+      const r = t * 0.32;
+      c.poly([gx, gy - r, gx + r, gy, gx, gy + r, gx - r, gy]).fill({ color: 0x3f9cc6 }).stroke({ color: 0x241400, width: 1.2 * k });
+      c.poly([gx, gy - r, gx + r * 0.45, gy - r * 0.1, gx - r * 0.45, gy - r * 0.1]).fill({ color: 0xbfeaff, alpha: 0.8 });
+      c.scale.set(sx, sy);
+      c.position.set(sx < 0 ? w : 0, sy < 0 ? h : 0);
+      layer.addChild(c);
+      if (big && opts.cornerArt) {
+        const s = new Sprite(opts.cornerArt);
+        s.anchor.set(0.12, 0.12);
+        s.width = s.height = A * 1.9;
+        s.scale.x *= sx;
+        s.position.set((sx < 0 ? w : 0) + sx * (o - 2 * k), (sy < 0 ? h : 0) + sy * (o - 2 * k));
+        layer.addChild(s);
+      }
+    };
+    bracket(1, 1, true);
+    bracket(-1, 1, true);
+    bracket(1, -1, false);
+    bracket(-1, -1, false);
     const inner = new Graphics();
     for (let i = 0; i < 8; i++) inner.rect(-i, -i, w + i * 2, h + i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.09 * (8 - i) });
     this.addChildAt(layer, this.getChildIndex(this.symbols) + 1);
