@@ -3,7 +3,7 @@ import { dispatch, type Scope } from './dispatch.js';
 import { IdbStore } from './idb.js';
 import { Platform } from './platform.js';
 import { MemoryStore, type Store } from './store.js';
-import { PlatformError, type Coll, type Collections, type Mode } from './types.js';
+import { PlatformError, type Coll, type Collections, type GameEntry, type Mode } from './types.js';
 
 /** How our web apps talk to the platform: the real server, or the in-browser demo. */
 export interface PlatformClient {
@@ -120,6 +120,20 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
         await idb.load(seed);
       } else for (const [c, rows] of Object.entries(seed)) if (Array.isArray(rows)) for (const r of rows) await store.put(c as Coll, r as never);
     }
+    // the shipped catalogue always wins for what a game is (art, maths, url); status and
+    // other back-office edits stay as the operator left them
+    const shipped = (seed as unknown as { games?: GameEntry[] } | undefined)?.games;
+    if (shipped)
+      for (const g of shipped) {
+        const cur = (await store.get('games', g.id)) as GameEntry | undefined;
+        if (!cur) {
+          await store.put('games', g);
+          continue;
+        }
+        const keep = { status: cur.status, tags: cur.tags, description: cur.description, name: cur.name };
+        const next = { ...cur, ...g, ...keep };
+        if (JSON.stringify(next) !== JSON.stringify(cur)) await store.put('games', next);
+      }
     const books = new FetchBookSource(base, store);
     if (opts.maths) books.add(opts.maths.gameId, opts.maths.variant, opts.maths.modes);
     const platform = new Platform({ store, books, launchBase: base });
