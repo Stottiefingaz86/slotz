@@ -53,7 +53,6 @@ async function start() {
       wheelHub: './art/B.png',
       wheelPointer: './art/ticker.png',
       bigWinHero: './art/bigwin.png',
-      meterCap: './art/meter_wings.png',
       meterBand: './art/key_band.png',
       wheelPointerTip: [0.504, 0.96],
       background: './art/bg.jpg',

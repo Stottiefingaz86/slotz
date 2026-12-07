@@ -362,6 +362,7 @@ export class Game {
     const pointerTex = wheelGame ? await load(art?.wheelPointer) : undefined;
     const meterCapTex = wheelGame ? await load(art?.meterCap) : undefined;
     const meterBandTex = wheelGame ? await load(art?.meterBand) : undefined;
+    const meterCornerTex = wheelGame && art?.frameGilded ? await load(art?.frameOrnament) : undefined;
     this.wheel = wheelGame && winfo
       ? createWheelFeature({
           world,
@@ -381,7 +382,7 @@ export class Game {
           rimArt: rimTex ? { tex: rimTex, inner: art?.wheelRimInner ?? 0.66, mark: art?.wheelRimMark } : undefined,
           hubArt: hubTex,
           pointerArt: pointerTex ? { tex: pointerTex, tip: art?.wheelPointerTip ?? [0.5, 1] } : undefined,
-          meterArt: { cap: meterCapTex, band: meterBandTex },
+          meterArt: { cap: meterCapTex, band: meterBandTex, corner: meterCornerTex ? { tex: meterCornerTex, anchor: art?.frameOrnamentAnchor ?? [0.41, 0.374], arm: art?.frameOrnamentArm } : undefined },
           pool: (info?.symbols ?? []).filter((x) => x.role === 'high' || x.role === 'low').map((x) => x.id),
         })
       : undefined;

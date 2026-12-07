@@ -51,7 +51,7 @@ export function createWheelFeature(d: {
   hubArt?: Texture;
   pointerArt?: { tex: Texture; tip: [number, number] };
   /** power bar art: winged crest for its ends, Greek-key strip for its rails */
-  meterArt?: { cap?: Texture; band?: Texture };
+  meterArt?: { cap?: Texture; band?: Texture; corner?: { tex: Texture; anchor: [number, number]; arm?: number } };
 }) {
   const { board, camera, counter, banner, bus, info } = d;
   const tiers = info.tiers;
@@ -87,7 +87,7 @@ export function createWheelFeature(d: {
   const arcs = new Arcs();
   d.world.addChild(arcs);
 
-  let meter = new LevelMeter(board.pixelHeight * 0.94, tiers, 'vertical', 9, d.meterArt?.cap, d.meterArt?.band);
+  let meter = new LevelMeter(board.pixelHeight * 0.94, tiers, 'vertical', 9, d.meterArt?.cap, d.meterArt?.band, d.meterArt?.corner);
   meter.alpha = 0;
   d.world.addChildAt(meter, Math.max(0, d.world.children.indexOf(board)));
 
@@ -601,7 +601,7 @@ export function createWheelFeature(d: {
       const a = meter.alpha;
       const n = meter.count;
       meter.destroy({ children: true });
-      meter = new LevelMeter(want === 'vertical' ? board.pixelHeight * 0.94 : board.pixelWidth * 0.9, tiers, want, 9, d.meterArt?.cap, d.meterArt?.band);
+      meter = new LevelMeter(want === 'vertical' ? board.pixelHeight * 0.94 : board.pixelWidth * 0.9, tiers, want, 9, d.meterArt?.cap, d.meterArt?.band, d.meterArt?.corner);
       meter.alpha = a;
       meter.set(n, false);
       d.world.addChildAt(meter, Math.max(0, d.world.children.indexOf(board)));

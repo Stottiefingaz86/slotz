@@ -21,7 +21,7 @@ export class LevelMeter extends Container {
   readonly length: number;
   readonly thickness: number;
   /** how far the ornaments reach past the case on the outer side (thickness units) */
-  readonly reach = 0.6;
+  readonly reach = 0.25;
 
   constructor(
     len: number,
@@ -30,6 +30,8 @@ export class LevelMeter extends Container {
     private cells = 9,
     cap?: Texture,
     keyBand?: Texture,
+    /** the reel frame's painted corner bracket (drawn for the top-left), its inside corner and arm thickness in image pixels */
+    corner?: { tex: Texture; anchor: [number, number]; arm?: number },
   ) {
     super();
     const vert = orientation === 'vertical';
@@ -37,86 +39,77 @@ export class LevelMeter extends Container {
     this.length = len;
     this.thickness = th;
     // the case is drawn lying flat (u along, v across) and stood up for the vertical
-    // meter; the outer side (away from the reels) is v = 0 when vertical, v = th when horizontal
-    const outV = vert ? 0 : th;
+    // meter: gold key rails on all four sides round a dark well; the outer corners
+    // (away from the reels) wear the reel frame's own painted brackets
+    void cap;
     const outDir = vert ? -1 : 1;
-    const P = th * 0.2; // scroll cap height
-    const K = th * 0.13; // rail width
+    const K = th * 0.16; // rail width
+    const P = K;
     const flat = new Container();
-    // crests first so the scroll caps cover their cut edge; tilted and pushed outward
-    if (cap) {
-      const sc = (th * 1.3) / cap.width;
-      const vc = th / 2 + outDir * th * 0.22;
-      const tilt = 0.28 * (vert ? 1 : -1);
-      for (const end of [0, 1]) {
-        const e = new Sprite(cap);
-        e.anchor.set(0.5, 1);
-        e.scale.set(sc);
-        e.rotation = end ? Math.PI / 2 - tilt : -Math.PI / 2 + tilt;
-        e.position.set(end ? len - P * 0.45 : P * 0.45, vc);
-        flat.addChild(e);
-      }
-    }
-    const GOLD = [
-      { offset: 0, color: 0x6a3a04 },
-      { offset: 0.22, color: 0xfff0b8 },
-      { offset: 0.5, color: 0xf2c04a },
-      { offset: 0.8, color: 0xb87414 },
-      { offset: 1, color: 0x5a3002 },
-    ];
     const g = new Graphics();
-    g.rect(P * 0.5 + 4, outDir < 0 ? 8 : -2, len - P + 2, th).fill({ color: 0x000000, alpha: 0.45 });
-    g.rect(P, K, len - P * 2, th - K * 2).fill({ color: 0x080b18 });
+    g.rect(4, outDir < 0 ? 8 : -2, len, th).fill({ color: 0x000000, alpha: 0.45 });
+    g.rect(K, K, len - K * 2, th - K * 2).fill({ color: 0x080b18 });
     flat.addChild(g);
-    // rails: the gold key strip, or plain gilding
     if (keyBand) {
       const ts = K / keyBand.height;
       for (const [y, flip] of [[0, false], [th - K, true]] as const) {
-        const t = new TilingSprite({ texture: keyBand, width: len - P * 2, height: K });
+        const t = new TilingSprite({ texture: keyBand, width: len, height: K });
         t.tileScale.set(ts);
-        t.position.set(P, flip ? y + K : y);
+        t.position.set(0, flip ? y + K : y);
         if (flip) t.scale.y = -1;
         flat.addChild(t);
       }
+      for (const u of [K, len]) {
+        const t = new TilingSprite({ texture: keyBand, width: th - K * 2, height: K });
+        t.tileScale.set(ts);
+        t.rotation = Math.PI / 2;
+        t.position.set(u, K);
+        flat.addChild(t);
+      }
     } else {
-      g.rect(P, 0, len - P * 2, K).fill({ color: 0xd9a645 });
-      g.rect(P, th - K, len - P * 2, K).fill({ color: 0xd9a645 });
+      g.rect(0, 0, len, th).fill({ color: 0xd9a645 });
+      g.rect(K, K, len - K * 2, th - K * 2).fill({ color: 0x080b18 });
     }
     const edge = new Graphics();
-    edge.rect(P, 0, len - P * 2, th).stroke({ color: 0x241400, width: 2.5 });
-    edge.rect(P, K, len - P * 2, th - K * 2).stroke({ color: 0x241400, width: 2.5 });
-    for (let i = 0; i < 7; i++) edge.rect(P + i, K + i, len - P * 2 - i * 2, th - K * 2 - i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.1 * (7 - i) });
-    // scroll caps: a gilded roll across each end with a volute curling at either side
-    for (const u of [0, len - P]) {
-      const ov = th * 0.06;
-      const roll = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, colorStops: GOLD, textureSpace: 'local' });
-      edge.roundRect(u, -ov, P, th + ov * 2, P * 0.3).fill(roll).stroke({ color: 0x241400, width: 2.5 });
-      for (const k of [0.3, 0.7]) edge.moveTo(u + P * k, -ov + P * 0.25).lineTo(u + P * k, th + ov - P * 0.25).stroke({ color: 0x6a3a04, width: 1.4, alpha: 0.7 });
-      for (const v of [-ov, th + ov]) {
-        const r = P * 0.62;
-        const cx = u + P / 2;
-        const disc = new FillGradient({ type: 'radial', center: { x: 0.38, y: 0.35 }, innerRadius: 0, outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5, colorStops: [{ offset: 0, color: 0xfff0b8 }, { offset: 0.5, color: 0xe2a838 }, { offset: 1, color: 0x7a4606 }], textureSpace: 'local' });
-        edge.circle(cx, v, r).fill(disc).stroke({ color: 0x241400, width: 2.5 });
-        // the curl
-        edge.arc(cx, v, r * 0.62, 0.3, Math.PI * 1.6).stroke({ color: 0x5a3002, width: 2 });
-        edge.arc(cx, v, r * 0.3, Math.PI * 0.8, Math.PI * 2.3).stroke({ color: 0x5a3002, width: 1.6 });
-        edge.circle(cx, v, r * 0.12).fill({ color: 0x5a3002 });
-      }
+    // gold blocks where the rails meet (under the brackets on the outer side)
+    for (const [x, y] of [[0, 0], [len - K, 0], [0, th - K], [len - K, th - K]] as const) {
+      const blk = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, colorStops: [{ offset: 0, color: 0xfff0b8 }, { offset: 0.45, color: 0xe2a838 }, { offset: 1, color: 0x7a4606 }], textureSpace: 'local' });
+      edge.rect(x, y, K, K).fill(blk);
     }
+    edge.rect(0, 0, len, th).stroke({ color: 0x241400, width: 2.5 });
+    edge.rect(K, K, len - K * 2, th - K * 2).stroke({ color: 0x241400, width: 2.5 });
+    for (let i = 0; i < 7; i++) edge.rect(K + i, K + i, len - K * 2 - i * 2, th - K * 2 - i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.1 * (7 - i) });
     flat.addChild(edge);
-    void outV;
     if (vert) {
       flat.rotation = -Math.PI / 2;
       flat.position.set(-th / 2, len);
     }
     this.addChild(flat);
+    const corners = () => {
+      if (!corner) return;
+      const [ax, ay] = corner.anchor;
+      const arm = corner.arm ?? corner.tex.width * 0.12;
+      const sc = (K * 1.05) / arm;
+      // the case's outer rectangle in this container's space
+      const [x0, y0, x1, y1] = vert ? [-th / 2, 0, th / 2, len] : [0, 0, len, th];
+      const spots: [number, number, number, number][] = vert
+        ? [[x0 + K, y0 + K, 1, 1], [x0 + K, y1 - K, 1, -1]]
+        : [[x0 + K, y1 - K, 1, -1], [x1 - K, y1 - K, -1, -1]];
+      for (const [x, y, sx, sy] of spots) {
+        const sp = new Sprite(corner.tex);
+        sp.anchor.set(ax, ay);
+        sp.scale.set(sc * sx, sc * sy);
+        sp.position.set(x, y);
+        this.addChild(sp);
+      }
+    };
     this.silhouette.rect(...(vert ? ([-th / 2 - 6, -6, th + 12, len + 12] as const) : ([-6, -6, len + 12, th + 12] as const))).fill({ color: 0xffffff });
     this.silhouette.alpha = 0;
     this.silhouette.blendMode = 'add';
 
     // layout along the case, bottom (or left) tier first
     const spans = tiers.map((t, i) => ({ ...t, to: (tiers[i + 1]?.minBolts ?? cells + 1) - 1, from: i ? t.minBolts : 1 }));
-    const inset = P + th * 0.1;
+    const inset = P + th * 0.12;
     const usable = len - inset * 2;
     const well = th - K * 2;
     const gap = th * 0.035;
@@ -205,6 +198,7 @@ export class LevelMeter extends Container {
         if (si < spans.length - 1) u += tierGap;
       });
     }
+    corners();
     this.addChild(this.silhouette);
     this.set(0, false);
   }
@@ -227,7 +221,6 @@ export class LevelMeter extends Container {
       if (on) {
         // lit glass: bright in the tier colour, a glow spilling past the frame
         const body = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xffffff }, { offset: 0.2, color: sk.rim }, { offset: 0.7, color: sk.glow }, { offset: 1, color: sk.a }], textureSpace: 'local' });
-        p.rect(-w / 2 - 6, -h / 2 - 6, w + 12, h + 12).fill({ color: sk.glow, alpha: 0.28 });
         p.rect(-w / 2, -h / 2, w, h).fill(body).stroke({ color: 0x1a0a00, width: 2 });
         p.rect(-w / 2 + 3, -h / 2 + 3, w - 6, Math.max(2, h * 0.14)).fill({ color: 0xffffff, alpha: 0.55 });
       } else {
