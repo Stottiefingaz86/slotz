@@ -3,13 +3,13 @@
 import json, os, re
 D = 'node_modules/@material-symbols/svg-400/rounded'
 USE = {
-    'home': 'home', 'casino': 'playing_cards', 'menu': 'menu_open', 'menu-open': 'menu', 'burger': 'menu',
+    'home': 'home', 'casino': 'style', 'menu': 'menu_open', 'menu-open': 'menu', 'burger': 'menu',
     'search': 'search', 'heart': 'favorite', 'recent': 'history', 'new': 'kid_star',
     'originals': 'stars', 'slots': 'casino', 'buy': 'bolt', 'holdwin': 'paid', 'jackpot': 'crown',
     'wheel': 'motion_photos_on', 'tumble': 'stacks', 'fair': 'verified_user', 'office': 'apartment',
     'wallet': 'account_balance_wallet', 'info': 'info', 'chev': 'chevron_right', 'chevl': 'chevron_left',
     'bolt': 'bolt', 'gift': 'featured_seasonal_and_gifts', 'user': 'person', 'fire': 'local_fire_department', 'close': 'close',
-    'trophy': 'trophy', 'reload': 'autorenew', 'calendar': 'calendar_month', 'expand': 'fullscreen', 'play': 'play_arrow',
+    'trophy': 'trophy', 'ext': 'open_in_new', 'reload': 'autorenew', 'calendar': 'calendar_month', 'expand': 'fullscreen', 'play': 'play_arrow',
 }
 out = {}
 for k, n in USE.items():

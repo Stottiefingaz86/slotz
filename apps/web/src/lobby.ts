@@ -179,7 +179,7 @@ function shell() {
   </nav>`;
 }
 
-type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean } | { section: string };
+type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean } | { section: string };
 const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
   root: {
     title: 'Home',
@@ -188,9 +188,12 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { section: 'My Casino' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
+      { section: 'Rewards' },
+      { label: 'Daily Rewards', icon: 'gift', act: 'rewards' },
+      { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
       { section: 'Inside Slotmaker' },
       { label: 'Provably Fair', icon: 'shield', act: 'fair' },
-      { label: 'Back Office', icon: 'office', href: 'admin/' },
+      { label: 'Back Office', icon: 'office', href: 'admin/', ext: true },
     ],
   },
   casino: {
@@ -211,14 +214,15 @@ function renderNav() {
   const rows = n.rows
     .map((r) => {
       if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
-      const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.chev ? svg('chev', 'ic sn-chev') : ''}`;
+      const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
       const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
       if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
       const act = r.view ? `data-view="${r.view}"` : r.act === 'fair' ? 'data-fair' : `data-${r.act}`;
       return `<button ${attrs} ${act}>${inner}</button>`;
     })
     .join('');
-  $('[data-nav-panel]').innerHTML = `<button class="sn-head" data-nav-back data-tip="${state.nav === 'root' ? 'Collapse' : 'Back'}">${svg('chevl')}<span class="sn-t">${n.title}</span></button><div class="sn-list">${rows}</div>`;
+  const head = state.nav === 'root' ? '' : `<button class="sn-head" data-nav-back data-tip="Back">${svg('chevl')}<span class="sn-t">${n.title}</span></button>`;
+  $('[data-nav-panel]').innerHTML = `${head}<div class="sn-list${head ? '' : ' root'}">${rows}</div>`;
   $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
   document.body.classList.toggle('rail', state.rail);
