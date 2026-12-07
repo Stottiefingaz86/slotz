@@ -24,6 +24,8 @@ alpha=np.minimum(alpha,1-lime)
 g2=np.where(alpha<0.999,np.minimum(g,np.maximum(r,b)*1.02),g)
 o=Image.fromarray(np.dstack([r,g2,b,alpha*255]).clip(0,255).astype(np.uint8),'RGBA')
 R,G,B,A=o.split(); A=A.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.6)); o=Image.merge('RGBA',(R,G,B,A))
+if len(sys.argv)>4 and sys.argv[4]=='full':
+    o.save(dst); print('full', o.size); sys.exit(0)
 o=o.crop(o.getbbox()); s=max(o.size); sq=Image.new('RGBA',(s,s)); sq.paste(o,((s-o.width)//2,(s-o.height)//2))
 sq=sq.resize((768,768),Image.LANCZOS); sq.save(dst,optimize=True)
 pv=Image.new('RGBA',sq.size,(18,26,58,255)); pv.alpha_composite(sq); pv.convert('RGB').save(prev)

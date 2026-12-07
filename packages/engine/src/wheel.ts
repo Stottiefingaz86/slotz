@@ -46,6 +46,10 @@ export class PrizeWheel extends Container {
   private flick!: Graphics;
   private lastRot = 0;
   private t = 0;
+  private rimArt?: Sprite;
+  private rimArtOffset = 0;
+  /** outer radius of the rim as drawn (the painted rim reaches further than the drawn one) */
+  rimOuter = 0;
   /** idle drift speed, radians per second */
   idleSpeed = 0.12;
 
@@ -101,8 +105,30 @@ export class PrizeWheel extends Container {
   setPointerAngle(a: number) {
     if (a === this.pointerAngle) return;
     this.pointerAngle = a;
+    if (this.rimArt) this.rimArt.rotation = a + this.rimArtOffset;
     this.pointer.removeChildren().forEach((c) => c.destroy());
     this.drawPointer();
+  }
+
+  /**
+   * Swap the drawn stone rim for a painted one (transparent centre).
+   * `inner` is the opening's radius as a fraction of the ring's outer radius;
+   * the opening is laid just inside the slice edge, so the ring reaches past
+   * the drawn rim. `markAngle` is where the art's fixed ornaments sit (radians):
+   * the ring is turned so they face away from the pointer.
+   */
+  setRimArt(tex: Texture, inner: number, markAngle = 0) {
+    const ri = this.radius * 0.79;
+    const ro = ri / inner;
+    this.rimArt = new Sprite(tex);
+    this.rimArt.anchor.set(0.5);
+    this.rimArt.width = this.rimArt.height = ro * 2;
+    this.rimArtOffset = Math.PI - markAngle;
+    this.rimArt.rotation = this.pointerAngle + this.rimArtOffset;
+    this.addChildAt(this.rimArt, this.getChildIndex(this.rim));
+    this.rim.visible = false;
+    this.bulbs.visible = false;
+    this.rimOuter = ro;
   }
 
   /** let the wheel drift again after a win */
@@ -124,7 +150,7 @@ export class PrizeWheel extends Container {
     if (!animate) return apply();
     // flash white, swap, settle
     // the wheel blows out to a white silhouette, pops, then cools into the new skin
-    const flash = new Graphics().circle(0, 0, this.radius * 1.04).fill({ color: 0xffffff });
+    const flash = new Graphics().circle(0, 0, Math.max(this.radius * 1.04, this.rimOuter)).fill({ color: 0xffffff });
     flash.alpha = 0;
     this.addChild(flash);
     const s = this.scale.x;

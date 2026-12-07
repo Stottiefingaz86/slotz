@@ -279,7 +279,7 @@ export class Board extends Container {
    * for the posts), corner pieces and an optional crest centred on the top.
    * Built in code so it always fits the reels exactly.
    */
-  setBeamFrame(beam: Texture, opts: { corner?: Texture; crest?: Texture; thickness?: number } = {}) {
+  setBeamFrame(beam: Texture, opts: { corner?: Texture; crest?: Texture; thickness?: number; tile?: boolean } = {}) {
     const T = opts.thickness ?? Math.round(this.cellSize * 0.3);
     const w = this.pixelWidth;
     const h = this.pixelHeight;
@@ -295,9 +295,17 @@ export class Board extends Container {
     for (let i = 0; i < 8; i++) inner.rect(-i, -i, w + i * 2, h + i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.09 * (8 - i) });
     // one stretched beam per side (no tiling seams); posts are the same beam turned upright
     const side = (len: number, x: number, y: number, rot: number) => {
-      const s = new Sprite(beam);
-      s.width = len;
-      s.height = T;
+      // tile: repeat the beam at its own proportions (block patterns); else stretch one beam (wood grain)
+      const k = T / beam.height;
+      const s = opts.tile ? new TilingSprite({ texture: beam, width: len, height: T }) : new Sprite(beam);
+      if (s instanceof TilingSprite) {
+        s.tileScale.set(k);
+        const tw = beam.width * k;
+        s.tilePosition.x = (len - tw * Math.max(1, Math.round(len / tw))) / 2;
+      } else {
+        s.width = len;
+        s.height = T;
+      }
       s.rotation = rot;
       s.position.set(x, y);
       layer.addChild(s);

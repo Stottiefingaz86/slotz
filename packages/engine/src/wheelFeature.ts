@@ -45,11 +45,14 @@ export function createWheelFeature(d: {
   title?: Container;
   /** symbol art, for the surge cover */
   symbolTex?: (id: string) => Texture;
+  /** painted rim: texture, opening radius as a fraction of the outer radius, angle of its fixed ornaments */
+  rimArt?: { tex: Texture; inner: number; mark?: number };
 }) {
   const { board, camera, counter, banner, bus, info } = d;
   const tiers = info.tiers;
-  const radius = board.pixelHeight * 0.52;
+  const radius = board.pixelHeight * 0.48;
   const wheel = new PrizeWheel(radius, 0, d.glowTex, () => bus.emit('wheelTick', {}));
+  if (d.rimArt) wheel.setRimArt(d.rimArt.tex, d.rimArt.inner, d.rimArt.mark);
   wheel.setTier(tiers[0]!.id, tiers[0]!.values);
   d.world.addChildAt(wheel, Math.max(0, d.world.getChildIndex(board)));
 
