@@ -137,13 +137,20 @@ function shell() {
   $('#app').innerHTML = `
   <header class="hdr">
     <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><span class="mark">${svg('bolt', 'ic mk')}</span><span class="word">${esc(state.studio.toLowerCase())}</span></a>
+    <div class="hdr-c">
+      <button class="bal" data-wallet aria-label="Balance and currency"><span class="coin" data-coin></span><b data-balance>—</b><span class="cur" data-cur></span>${svg('chev', 'ic bal-chev')}</button>
+      <button class="wal" data-wallet aria-label="Wallet">${svg('wallet')}</button>
+    </div>
     <div class="hdr-r">
       <button class="hbtn" data-search aria-label="Search">${svg('search')}</button>
-      <button class="hbtn gift" data-rewards aria-label="Rewards">${svg('gift')}<i class="dot" data-rw-dot hidden></i></button>
-      <button class="wallet" data-wallet aria-label="Wallet"><span class="coin" data-coin></span><b data-balance>—</b><span class="cur" data-cur></span><span class="wbtn">${svg('wallet')}<span>Wallet</span></span></button>
-      <span class="avatar" title="${esc(state.player)}">${esc(initials)}</span>
+      <div class="hgroup">
+        <button class="hg-btn gift" data-rewards aria-label="Rewards">${svg('gift')}<i class="cnt" data-rw-dot hidden></i></button>
+        <button class="hg-btn" data-notes aria-label="Notifications">${svg('bell')}</button>
+        <button class="hg-acct" data-account aria-label="Account"><span class="avatar">${esc(initials)}</span>${svg('chev', 'ic hg-chev')}</button>
+      </div>
     </div>
     <div class="rw-pop" data-rw-pop hidden></div>
+    <div class="hpop" data-hpop hidden></div>
   </header>
   <aside class="side" data-sidebar>
     <div class="sn-top">
@@ -293,8 +300,11 @@ async function loadRewards() {
   } catch {
     rewardsCache = [];
   }
-  const ready = rewardsCache.some((r) => r.amount > 0 && r.readyAt <= Date.now());
-  $$('[data-rw-dot]').forEach((d) => (d.hidden = !ready));
+  const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length;
+  $$('[data-rw-dot]').forEach((d) => {
+    d.hidden = !ready;
+    d.textContent = String(ready);
+  });
 }
 function renderRewards() {
   const pop = $('[data-rw-pop]');
@@ -479,6 +489,25 @@ function info(gameId: string) {
   });
 }
 
+function headerPop(kind: 'notes' | 'account') {
+  const pop = $('[data-hpop]');
+  if (!pop.hidden && pop.dataset.kind === kind) return void (pop.hidden = true);
+  $('[data-rw-pop]').hidden = true;
+  pop.dataset.kind = kind;
+  pop.classList.toggle('acct', kind === 'account');
+  pop.innerHTML =
+    kind === 'notes'
+      ? `<div class="hp-head"><b>Notifications</b></div><div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Wins, claims and new releases show up here.</small></div>`
+      : `<div class="hp-head"><span class="avatar">${esc(state.player.replace(/^guest-/, '').slice(0, 2).toUpperCase())}</span><div><b>${esc(state.player)}</b><small>Demo player</small></div></div>
+        <button class="hp-row" data-wallet>${svg('wallet')}<span>Wallet</span></button>
+        <button class="hp-row" data-rewards>${svg('gift')}<span>Rewards</span></button>
+        <button class="hp-row" data-view="favourites">${svg('heart')}<span>Favourites</span></button>
+        <button class="hp-row" data-view="recent">${svg('recent')}<span>Continue Playing</span></button>
+        <button class="hp-row" data-fair>${svg('fair')}<span>Provably Fair</span></button>
+        <a class="hp-row" href="admin/">${svg('office')}<span>Back Office</span></a>`;
+  pop.hidden = false;
+}
+
 function fairInfo() {
   const { panel } = modal(`<span class="kicker">How it works</span><h2>Provably fair slots</h2>
     <p>Every outcome is decided before you spin and can be checked after. The server commits to a secret seed by showing you its hash. Each round uses that seed, your own client seed and the round number to pick a result from the game's published outcome table.</p>
@@ -529,6 +558,10 @@ async function boot() {
     const t = e.target as HTMLElement;
     const cl = t.closest<HTMLElement>('[data-claim]');
     if (cl) return void claim(cl.dataset.claim!, cl);
+    const hp = $('[data-hpop]');
+    if (t.closest('[data-notes]')) return headerPop('notes');
+    if (t.closest('[data-account]')) return headerPop('account');
+    if (!t.closest('[data-hpop]') || t.closest('.hp-row')) hp.hidden = true;
     if (t.closest('[data-rewards]')) return void openRewards();
     if (!t.closest('[data-rw-pop]')) $('[data-rw-pop]').hidden = true;
     const fav = t.closest<HTMLElement>('[data-fav]');
@@ -607,7 +640,10 @@ async function boot() {
       e.preventDefault();
       return $<HTMLInputElement>('[data-q]').focus();
     }
-    if (e.key === 'Escape') $('[data-rw-pop]').hidden = true;
+    if (e.key === 'Escape') {
+      $('[data-rw-pop]').hidden = true;
+      $('[data-hpop]').hidden = true;
+    }
     const c = (e.target as HTMLElement).closest?.('.tile[data-game]') as HTMLElement | null;
     if (c && e.key === 'Enter') void launch(c.dataset.game!, state.mode);
   });
