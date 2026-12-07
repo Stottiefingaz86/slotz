@@ -148,7 +148,7 @@ body.rail .sn-label span { display: none; }
 .row.scrolls .row-nav { display: flex; }
 .row-nav button { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--s1); color: var(--text-2); border: 1px solid var(--line); }
 .row-nav button:hover { background: var(--s2); color: var(--text); }
-.track { display: grid; grid-auto-flow: column; grid-auto-columns: 170px; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 6px 2px 10px; margin: -6px -2px 0; }
+.track { display: grid; grid-auto-flow: column; grid-auto-columns: 170px; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 14px 2px 12px; margin: -14px -2px 0; }
 .track::-webkit-scrollbar { display: none; }
 .track > * { scroll-snap-align: start; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px; }

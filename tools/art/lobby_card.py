@@ -8,6 +8,7 @@ usage: lobby_card.py out.png --top '#6a35c9' --bottom '#1e0b45' --logo logo.png
 Writes a 576x774 PNG (2x of 288x387) with a transparent band above the card.
 """
 import argparse
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 576, 774
@@ -43,6 +44,7 @@ def main():
     ap.add_argument('--char-w', type=float, default=1.1, help='character width as a fraction of the card width')
     ap.add_argument('--char-top', type=float, default=0.0, help='top of the character as a fraction of the card height')
     ap.add_argument('--char-x', type=float, default=0.5)
+    ap.add_argument('--pop-w', type=float, default=0.62, help='width of the window above the card where the character may break out')
     ap.add_argument('--art')
     ap.add_argument('--studio', default='SLOTMAKER')
     a = ap.parse_args()
@@ -79,7 +81,17 @@ def main():
         layer.paste(c, (round(W * a.char_x - cw / 2), round(H * a.char_top)), c)
         clip = Image.new('L', (W, H), 0)
         clip.paste(card_mask, (0, CARD_TOP))
-        ImageDraw.Draw(clip).rectangle((0, 0, W, CARD_TOP + R), fill=255)
+        # above the card only the head breaks out: a soft rounded window, fading out at the very top
+        pop = Image.new('L', (W, H), 0)
+        pw = W * a.pop_w
+        cx = W * a.char_x
+        ImageDraw.Draw(pop).rounded_rectangle((cx - pw / 2, -40, cx + pw / 2, CARD_TOP + R * 2), radius=pw * 0.45, fill=255)
+        pop = pop.filter(ImageFilter.GaussianBlur(14))
+        ramp = Image.linear_gradient('L').resize((W, 36))
+        top_fade = Image.new('L', (W, H), 255)
+        top_fade.paste(ramp, (0, 0))
+        pop = Image.composite(pop, Image.new('L', (W, H), 0), top_fade)
+        clip = Image.fromarray(np.maximum(np.array(clip), np.array(pop)))
         la = layer.getchannel('A')
         layer.putalpha(Image.composite(la, Image.new('L', (W, H), 0), clip))
         # soft drop shadow on the card under the pop-out
