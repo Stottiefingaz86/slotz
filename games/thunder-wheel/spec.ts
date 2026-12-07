@@ -20,7 +20,7 @@ export const spec: GameSpec = {
   symbols: [
     { id: 'H1', role: 'high', pays: { 3: 6 } }, // Bone King
     { id: 'H2', role: 'high', pays: { 3: 4 } }, // One-Eyed Warlord
-    { id: 'H3', role: 'high', pays: { 3: 3 } }, // Prairie Wolf
+    { id: 'H3', role: 'high', pays: { 3: 3 } }, // Iron Knight
     { id: 'L1', role: 'low', pays: { 3: 0.5 } }, // diamond
     { id: 'L2', role: 'low', pays: { 3: 0.5 } }, // ruby
     { id: 'L3', role: 'low', pays: { 3: 0.5 } }, // sapphire
