@@ -50,7 +50,7 @@ export interface GameOptions {
   /** procedural sound; false to switch off */
   sound?: Partial<SoundTheme> | false;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted corner bracket for the gilded frame (drawn for the top-left; mirrored), its inside corner as fractions of the image, and its arm thickness in image pixels */ frameOrnament?: string; frameOrnamentAnchor?: [number, number]; frameOrnamentArm?: number; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** premium symbols whose frames catch a light sweep while idle */ shine?: string[]; /** symbols wrapped in a fire orb */ aura?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string; /** painted ticker (drawn pointing down) and its tip as fractions of the image */ wheelPointer?: string; wheelPointerTip?: [number, number] };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted corner bracket for the gilded frame (drawn for the top-left; mirrored), its inside corner as fractions of the image, and its arm thickness in image pixels */ frameOrnament?: string; frameOrnamentAnchor?: [number, number]; frameOrnamentArm?: number; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** premium symbols whose frames catch a light sweep while idle */ shine?: string[]; /** symbols wrapped in a fire orb */ aura?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string; /** hero art behind the big-win screen */ bigWinHero?: string; /** power bar: crest for its ends and a gold strip for its rails */ meterCap?: string; meterBand?: string; /** painted ticker (drawn pointing down) and its tip as fractions of the image */ wheelPointer?: string; wheelPointerTip?: [number, number] };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
   /** face for win amounts and big-win headlines */
@@ -309,6 +309,8 @@ export class Game {
     const banner = new Banner(LAYOUTS.portrait.w, LAYOUTS.portrait.h);
     const overlayFx = new Fx(ticker, fxTex);
     const bigWin = new BigWin(LAYOUTS.portrait.w, LAYOUTS.portrait.h, overlayFx, this.fmtX);
+    const heroTex = await load(art?.bigWinHero);
+    if (heroTex) bigWin.setHero(heroTex);
     this.root.addChild(banner, bigWin, overlayFx);
     this.scene = { camera, board, title, counter, banner, bigWin, jackpots, logo };
 
@@ -358,6 +360,8 @@ export class Game {
     const rimTex = wheelGame ? await load(art?.wheelRim) : undefined;
     const hubTex = wheelGame ? await load(art?.wheelHub) : undefined;
     const pointerTex = wheelGame ? await load(art?.wheelPointer) : undefined;
+    const meterCapTex = wheelGame ? await load(art?.meterCap) : undefined;
+    const meterBandTex = wheelGame ? await load(art?.meterBand) : undefined;
     this.wheel = wheelGame && winfo
       ? createWheelFeature({
           world,
@@ -377,6 +381,7 @@ export class Game {
           rimArt: rimTex ? { tex: rimTex, inner: art?.wheelRimInner ?? 0.66, mark: art?.wheelRimMark } : undefined,
           hubArt: hubTex,
           pointerArt: pointerTex ? { tex: pointerTex, tip: art?.wheelPointerTip ?? [0.5, 1] } : undefined,
+          meterArt: { cap: meterCapTex, band: meterBandTex },
           pool: (info?.symbols ?? []).filter((x) => x.role === 'high' || x.role === 'low').map((x) => x.id),
         })
       : undefined;
@@ -520,7 +525,7 @@ export class Game {
       logo.scale.set(Math.min(maxW / logo.texture.width, (mode === 'portrait' ? (jackpots ? 210 : 220) : 300) / logo.texture.height));
     }
     // fit the content band into the space between the shell's bars
-    const L2 = this.wheel && mode === 'portrait' ? { ...L, contentTop: 100, contentBottom: board.y + board.pixelHeight * board.scale.y + 270 } : jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
+    const L2 = this.wheel && mode === 'portrait' ? { ...L, contentTop: 100, contentBottom: board.y + board.pixelHeight * board.scale.y + 330 } : jackpots && mode === 'portrait' ? { ...L, contentTop: logo ? 70 : 160, contentBottom: board.y + board.pixelHeight * board.scale.y + (this.opts.art?.frameBeam ? 220 : 172) } : L;
     const availH = Math.max(100, sh - this.insets.top - this.insets.bottom);
     const contentH = L2.contentBottom - L2.contentTop;
     const s = Math.min(sw / L.w, availH / contentH);

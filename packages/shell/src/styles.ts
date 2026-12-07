@@ -96,6 +96,10 @@ export const css = /* css */ `
 .sm-bar .sm-bar-in .sm-round.sm-glass:hover { background: rgba(255,255,255,.08); }
 .sm-bar .sm-bar-in .sm-round.on { background: transparent; }
 .sm-bar-in .sm-bet { height: 48px; }
+/* the bet gets its own surface inside the dock so it reads as a control */
+.sm-bar .sm-bar-in .sm-glass.sm-bet { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; }
+.sm-bar-in .sm-bet .sm-step { background: rgba(255,255,255,.08); }
+.sm-bar-in .sm-bet b { font-size: 18px; }
 .sm-spin { position: relative; width: 80px; height: 80px; border-radius: 50%; display: grid; place-items: center; isolation: isolate; color: #1d0b33;
   background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.35); transition: transform .12s; }
 /* two flat arcs, purple and pink, chasing round the button */

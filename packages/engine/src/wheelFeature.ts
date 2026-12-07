@@ -50,6 +50,8 @@ export function createWheelFeature(d: {
   /** painted emblem for the hub */
   hubArt?: Texture;
   pointerArt?: { tex: Texture; tip: [number, number] };
+  /** power bar art: winged crest for its ends, Greek-key strip for its rails */
+  meterArt?: { cap?: Texture; band?: Texture };
 }) {
   const { board, camera, counter, banner, bus, info } = d;
   const tiers = info.tiers;
@@ -85,7 +87,7 @@ export function createWheelFeature(d: {
   const arcs = new Arcs();
   d.world.addChild(arcs);
 
-  let meter = new LevelMeter(board.pixelHeight * 0.96, tiers, 'vertical');
+  let meter = new LevelMeter(board.pixelHeight * 0.9, tiers, 'vertical', 9, d.meterArt?.cap, d.meterArt?.band);
   meter.alpha = 0;
   d.world.addChild(meter);
 
@@ -99,7 +101,7 @@ export function createWheelFeature(d: {
 
   // ------------------------------------------------------------- geometry
   let mode: 'portrait' | 'landscape' = 'landscape';
-  let home = { board: { x: 0, y: 0 }, wheel: { x: 0, y: 0, s: 1 }, counter: { x: 0, y: 0 } };
+  let home = { board: { x: 0, y: 0, s: 1 }, wheel: { x: 0, y: 0, s: 1 }, counter: { x: 0, y: 0 } };
   let isOut = false;
   const bs = () => board.scale.x;
   const cellW = (p: Pos): P => ({ x: board.x + board.cellX(p.col) * bs(), y: board.y + board.cellY(p.row) * bs() });
@@ -115,8 +117,12 @@ export function createWheelFeature(d: {
     const r = boardRect();
     const s = bs();
     meter.scale.set(s);
-    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness / 2 + 34) * s, r.y + r.h * 0.02);
-    else meter.position.set(r.x + r.w * 0.02, r.y + r.h + 150);
+    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness / 2 + 40) * s, r.y + r.h * 0.05);
+    else {
+      // phones: the meter tucks under the frame and the win sits under the meter
+      meter.position.set(r.x + r.w * 0.08, r.y + r.h + 64);
+      if (count > 0) counter.y = meter.y + meter.thickness * meter.scale.y + 74;
+    }
   };
 
   /** the meter flies in from outside and bangs into the frame: the reels jolt, sparks fly along the seam */
@@ -238,18 +244,23 @@ export function createWheelFeature(d: {
     if (on && mode === 'landscape') {
       const k = 1.08;
       const shift = 250;
-      b = { x: home.board.x - shift, y: home.board.y };
+      b = { x: home.board.x - shift, y: home.board.y, s: home.board.s };
       c = { x: home.counter.x - shift, y: home.counter.y };
       w = { x: 1920 - R * k - 80, y: home.wheel.y, s: home.wheel.s * k };
     } else if (on) {
+      // phones: the reels shrink in place (bottom edge fixed) so the wheel can rise above them
       const k = 1.1;
-      const drop = 150;
-      b = { x: home.board.x, y: home.board.y + drop };
-      c = { x: home.counter.x, y: home.counter.y + drop };
-      w = { x: home.wheel.x, y: b.y - R * k * 0.12, s: home.wheel.s * k };
+      const shrink = 0.8;
+      const W = board.pixelWidth * home.board.s;
+      const H = board.pixelHeight * home.board.s;
+      b = { x: home.board.x + (W * (1 - shrink)) / 2, y: home.board.y + H * (1 - shrink), s: home.board.s };
+      c = { x: counter.x, y: counter.y };
+      w = { x: home.wheel.x, y: b.y - R * k * 0.05, s: home.wheel.s * k };
     }
-    gsap.killTweensOf([board, wheel, wheel.scale, counter]);
+    const bScale = on && mode === 'portrait' ? home.board.s * 0.8 : home.board.s;
+    gsap.killTweensOf([board, board.scale, wheel, wheel.scale, counter]);
     const ease = on ? 'power3.inOut' : 'power2.inOut';
+    gsap.to(board.scale, { x: bScale, y: bScale, duration: dur, ease });
     gsap.to(board, { x: b.x, y: b.y, duration: dur, ease, onUpdate: placeMeter });
     gsap.to(counter, { x: c.x, y: c.y, duration: dur, ease });
     gsap.to(wheel.scale, { x: w.s, y: w.s, duration: dur, ease: on ? 'back.out(1.4)' : ease });
@@ -571,13 +582,13 @@ export function createWheelFeature(d: {
       // the top half of the wheel rises over the frame, its hub behind the ribbon
       wheel.position.set(r.x + r.w / 2, r.y - 30);
     }
-    home = { board: { x: board.x, y: board.y }, wheel: { x: wheel.x, y: wheel.y, s: wheel.scale.x }, counter: { x: counter.x, y: counter.y } };
+    home = { board: { x: board.x, y: board.y, s: board.scale.x }, wheel: { x: wheel.x, y: wheel.y, s: wheel.scale.x }, counter: { x: counter.x, y: counter.y } };
     const want = m === 'landscape' ? 'vertical' : 'horizontal';
     if (meter.orientation !== want) {
       const a = meter.alpha;
       const n = meter.count;
       meter.destroy({ children: true });
-      meter = new LevelMeter(want === 'vertical' ? board.pixelHeight * 0.96 : board.pixelWidth * 0.96, tiers, want);
+      meter = new LevelMeter(want === 'vertical' ? board.pixelHeight * 0.9 : board.pixelWidth * 0.84, tiers, want, 9, d.meterArt?.cap, d.meterArt?.band);
       meter.alpha = a;
       meter.set(n, false);
       d.world.addChild(meter);

@@ -56,6 +56,12 @@ const ui = (size: number, fill: number, weight: TextStyleOptions['fontWeight'] =
   align: 'center',
 });
 
+/** blend two 0xRRGGBB colours */
+const lerpColor = (a: number, b: number, t: number) => {
+  const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t) << sh;
+  return ch(16) | ch(8) | ch(0);
+};
+
 export type MoneyFormat = (betMultiple: number) => string;
 
 const MUTED = 0xbfb3dd;
@@ -336,6 +342,17 @@ export class BigWin extends Container {
   private title = new Text({ text: '', style: style(124, 0xffd36e, 0x2a0a00) });
   private amount = new Text({ text: '', style: ui(96, 0xffffff) });
   private skip?: () => void;
+  /** painted hero standing behind the win text */
+  private hero?: Sprite;
+
+  setHero(tex: Texture) {
+    this.hero?.destroy();
+    const h = new Sprite(tex);
+    h.anchor.set(0.5, 1);
+    this.hero = h;
+    this.addChildAt(h, this.children.indexOf(this.rays) + 1);
+    this.resize(this.w, this.h);
+  }
 
   constructor(private w: number, private h: number, private fx: Fx, private fmt: MoneyFormat) {
     super();
@@ -372,11 +389,23 @@ export class BigWin extends Container {
     this.halo.width = this.halo.height = Math.min(w, h) * 1.6;
     this.title.position.set(w / 2, h / 2 - 110);
     this.amount.position.set(w / 2, h / 2 + 60);
+    if (this.hero) {
+      const land = w > h;
+      const sc = (land ? h * 0.92 : h * 0.52) / this.hero.texture.height;
+      this.hero.scale.set(sc);
+      this.hero.position.set(w / 2, land ? h + 10 : h * 0.74);
+    }
   }
 
   async play(tiers: WinTier[], amountX: number, speed: SpeedPreset, onTier: (t: WinTier) => void) {
     this.visible = true;
     this.alpha = 0;
+    if (this.hero) {
+      this.resize(this.w, this.h);
+      const y = this.hero.y;
+      this.hero.tint = 0x7484c0;
+      gsap.fromTo(this.hero, { alpha: 0, y: y + 60 }, { alpha: 1, y, duration: 0.7, ease: 'power3.out' });
+    }
     gsap.to(this, { alpha: 1, duration: 0.25 });
     const spin = gsap.to(this.rays, { rotation: Math.PI * 2, duration: 24, repeat: -1, ease: 'none' });
     const breathe = gsap.fromTo(this.halo, { alpha: 0.35 }, { alpha: 0.6, duration: 0.9, yoyo: true, repeat: -1, ease: 'sine.inOut' });
@@ -390,6 +419,15 @@ export class BigWin extends Container {
       const to = i === tiers.length - 1 ? amountX : Math.min(amountX, tiers[i + 1]!.minX);
       this.title.text = t.label;
       onTier(t);
+      if (this.hero) {
+        // the hero surges with each tier: a bright flash that cools back to his moody tint
+        const hero = this.hero;
+        gsap.killTweensOf(hero.scale);
+        const base = hero.scale.x;
+        gsap.fromTo(hero.scale, { x: base * 1.04, y: base * 1.04 }, { x: base, y: base, duration: 0.6, ease: 'power2.out' });
+        const c = { k: 1 };
+        gsap.fromTo(c, { k: 1 }, { k: 0, duration: 0.7, ease: 'power2.out', onUpdate: () => (hero.tint = lerpColor(0x7484c0, 0xffffff, c.k * 0.8)) });
+      }
       gsap.fromTo(this.title.scale, { x: 0.55, y: 0.55 }, { x: 1, y: 1, duration: 0.6, ease: 'back.out(2.5)' });
       this.fx.bloom(cx, cy, 0xffc46b, 1.6 + t.intensity, 1);
       this.fx.sparkle(cx, cy, 0xffd36e, Math.round(10 + 14 * t.intensity), 360, 1.3);
