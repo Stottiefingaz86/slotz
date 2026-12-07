@@ -1,5 +1,5 @@
 import '@fontsource-variable/outfit';
-import '@fontsource/alfa-slab-one';
+import '@fontsource/luckiest-guy';
 import { Game, type DemoData } from '../../../packages/engine/src/index.js';
 import { Shell } from '../../../packages/shell/src/index.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
@@ -9,12 +9,12 @@ async function start() {
   const data = (await res.json()) as DemoData;
   // launched from a lobby/operator: play through the platform wallet
   const pf = await platformFromUrl('thunder-wheel', data);
-  await Promise.all([document.fonts.load('800 40px "Outfit Variable"'), document.fonts.load('600 16px "Outfit Variable"'), document.fonts.load('400 40px "Alfa Slab One"')]).catch(() => {});
+  await Promise.all([document.fonts.load('800 40px "Outfit Variable"'), document.fonts.load('600 16px "Outfit Variable"'), document.fonts.load('400 40px "Luckiest Guy"')]).catch(() => {});
   const game = new Game({
     host: document.getElementById('stage')!,
     data,
     rgs: pf.rgs,
-    title: 'THUNDER WHEEL',
+    title: 'POWER MONGER',
     // storm-lit prairie at night; Hold & Win charges the sky electric
     palette: { bg: [0x14305e, 0x03060f], bgFeature: [0x0b4f8a, 0x020a1c], ambient: [0x4cc9ff, 0xffc23d], title: 0xffd166 },
     backdrop: {
@@ -25,7 +25,8 @@ async function start() {
       bolt: 0x8fdcff,
     },
     coinValues: 'multiplier',
-    displayFont: '"Alfa Slab One"',
+    spinStyle: 'reels',
+    displayFont: '"Luckiest Guy"',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
     sound: false,
     art: {
@@ -35,6 +36,7 @@ async function start() {
       symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', B: './art/B.png', C: './art/C.png' },
       frameBeam: './art/beam.png',
       frameCorner: './art/corner.png',
+      logo: './art/logo.png',
       background: './art/bg.jpg',
       backgroundPortrait: './art/bg_tall.jpg',
     },

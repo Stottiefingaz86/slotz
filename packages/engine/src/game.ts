@@ -57,6 +57,8 @@ export interface GameOptions {
   rgs?: RgsLike;
   /** how coin and jackpot values read: multiples of the bet (Booming style) or money */
   coinValues?: 'multiplier' | 'money';
+  /** how the base reels spin: falling stacks (default) or classic reel strips */
+  spinStyle?: 'drop' | 'reels';
 }
 
 const DEFAULT_PALETTE = { bg: [0x2a0b5c, 0x07021a], bgFeature: [0x6b0f3a, 0x12021a], ambient: [0x9f7bff, 0xff7ab8] } as const;
@@ -215,6 +217,7 @@ export class Game {
     SymbolView.fmt = this.opts.coinValues === 'money' ? (x) => compactMoney(x * this.bet) : (x) => `${compactMoney(x)}×`;
     const paying = this.data.info?.symbols.filter((s) => s.role === 'low' || s.role === 'high').map((s) => s.id);
     if (paying?.length) board.streamIds = paying;
+    board.spinStyle = this.opts.spinStyle ?? 'drop';
     const reelTex = await load(art?.reels);
     if (reelTex) board.setReelArt(reelTex);
     const frameTex = await load(art?.frame);

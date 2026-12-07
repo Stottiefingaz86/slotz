@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
-import { Container, FillGradient, Graphics, Sprite, Texture, type Ticker } from 'pixi.js';
+import { BlurFilter, Container, FillGradient, Graphics, Sprite, Texture, type Ticker } from 'pixi.js';
+import { jagged, type P } from './arcs';
 
 /**
  * Procedural storm scene behind the game, in screen space: layered sky,
@@ -150,6 +151,7 @@ export class StormBackdrop extends Container {
     this.addChildAt(this.painted, 2);
     this.clouds.visible = false;
     this.hills.visible = false;
+    this.glowBand.visible = false;
     this.resize(this.w, this.h);
   }
 
@@ -165,7 +167,8 @@ export class StormBackdrop extends Container {
     this.h = h;
     this.sky.clear().rect(0, 0, w, h).fill(grad(this.pal.sky[0], this.pal.sky[1]));
     this.skyFeature.clear().rect(0, 0, w, h).fill(grad(this.pal.skyFeature[0], this.pal.skyFeature[1]));
-    this.flash.clear().rect(0, 0, w, h * 0.75).fill(grad(0xbfe9ff, 0x0b2a55));
+    // fades to black: additive, so there is no hard lower edge
+    this.flash.clear().rect(0, 0, w, h).fill(grad(0x9fd8ff, 0x000000));
     // soft horizon glow
     this.glowBand.clear().ellipse(w / 2, h * 0.7, w * 0.7, h * 0.16).fill({ color: this.pal.bolt, alpha: 0.07 });
     if (this.painted) {
@@ -236,28 +239,47 @@ export class StormBackdrop extends Container {
     this.nextBolt = Math.max(this.nextBolt, sec);
   }
 
-  /** One lightning strike: forked bolt plus a sky flash. power 0..1 scales the flash. */
+  /**
+   * One lightning strike: a fractal bolt (midpoint displacement, ~130 kinks)
+   * that tapers as it falls, forks into thinner fading branches, and glows
+   * through a blur; plus a sky flash. power 0..1 scales it.
+   */
   strike(x = this.w * (0.06 + Math.random() * 0.88), power = 1) {
-    const g = new Graphics();
-    g.blendMode = 'add';
-    this.bolts.addChild(g);
-    const bottom = this.h * (0.42 + Math.random() * 0.3);
-    const draw = (x0: number, y0: number, y1: number, width: number, depth: number) => {
-      let px = x0;
-      let y = y0;
-      const pts: number[] = [px, y];
-      const steps = 12;
-      for (let i = 1; i <= steps; i++) {
-        y = y0 + ((y1 - y0) * i) / steps;
-        px += (Math.random() - 0.5) * this.w * 0.05;
-        pts.push(px, y);
-        if (depth > 0 && Math.random() < 0.22) draw(px, y, y + (y1 - y) * (0.3 + Math.random() * 0.45), width * 0.5, depth - 1);
+    const c = new Container();
+    c.blendMode = 'add';
+    const glowG = new Graphics();
+    glowG.filters = [new BlurFilter({ strength: Math.max(6, this.w / 220), quality: 2 })];
+    const core = new Graphics();
+    c.addChild(glowG, core);
+    this.bolts.addChild(c);
+    const g = c;
+    const W = Math.max(1.4, this.w / 760) * (0.7 + 0.3 * power);
+    const bolt = (a: P, angle: number, length: number, width: number, alpha: number, depth: number) => {
+      const b = { x: a.x + Math.cos(angle) * length, y: a.y + Math.sin(angle) * length };
+      const pts = jagged(a, b, 0.13, 7);
+      const n = pts.length;
+      const chunks = 5;
+      for (let k = 0; k < chunks; k++) {
+        const seg = pts.slice(Math.floor((k * (n - 1)) / chunks), Math.floor(((k + 1) * (n - 1)) / chunks) + 1);
+        const flat = seg.flatMap((p) => [p.x, p.y]);
+        const t = 1 - k / chunks;
+        const w = width * (0.35 + 0.65 * t);
+        const al = alpha * (0.45 + 0.55 * t);
+        glowG.poly(flat, false).stroke({ color: this.pal.bolt, width: w * 9, alpha: 0.32 * al, join: 'round', cap: 'round' });
+        core.poly(flat, false).stroke({ color: this.pal.bolt, width: w * 2.4, alpha: 0.55 * al, join: 'round', cap: 'round' });
+        core.poly(flat, false).stroke({ color: 0xffffff, width: w, alpha: al, join: 'round', cap: 'round' });
       }
-      g.poly(pts, false).stroke({ color: this.pal.bolt, width: width * 6, alpha: 0.18, join: 'round', cap: 'round' });
-      g.poly(pts, false).stroke({ color: this.pal.bolt, width: width * 2.6, alpha: 0.45, join: 'round', cap: 'round' });
-      g.poly(pts, false).stroke({ color: 0xffffff, width, alpha: 1, join: 'round', cap: 'round' });
+      if (depth <= 0) return;
+      const forks = 1 + Math.floor(Math.random() * (depth > 1 ? 3 : 2));
+      for (let i = 0; i < forks; i++) {
+        const at = 0.12 + Math.random() * 0.6;
+        const p = pts[Math.floor(at * (n - 1))]!;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        bolt(p, angle + side * (0.3 + Math.random() * 0.55), length * (0.2 + Math.random() * 0.3) * (1 - at * 0.5), width * 0.5, alpha * 0.65, depth - 1);
+      }
     };
-    draw(x, -10, bottom, Math.max(2.5, this.w / 360) * (0.7 + 0.3 * power), 3);
+    const angle = Math.PI / 2 + (Math.random() - 0.5) * 0.45;
+    bolt({ x, y: -this.h * 0.02 }, angle, this.h * (0.38 + Math.random() * 0.3), W, 1, 2);
     // the cloud lights up where the bolt leaves it
     const glow = new Sprite(this.glowTex);
     glow.anchor.set(0.5);
@@ -272,7 +294,7 @@ export class StormBackdrop extends Container {
       .to(glow, { alpha: 0.3, duration: 0.06 })
       .to(glow, { alpha: 0.8 * power, duration: 0.05 })
       .to(glow, { alpha: 0, duration: 0.8, ease: 'power2.out' });
-    gsap.timeline({ onComplete: () => g.destroy() })
+    gsap.timeline({ onComplete: () => g.destroy({ children: true }) })
       .set(g, { alpha: 1 })
       .to(g, { alpha: 0.15, duration: 0.05 })
       .to(g, { alpha: 1, duration: 0.04 })

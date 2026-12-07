@@ -111,7 +111,7 @@ export class Arcs extends Container {
     // build the full route, then cut it at `reach`
     const route: P[] = [];
     for (let s = 0; s < src.length - 1; s++) {
-      const seg = jagged(src[s]!, src[s + 1]!, it.jag, 5);
+      const seg = jagged(src[s]!, src[s + 1]!, it.jag, 6);
       route.push(...(s ? seg.slice(1) : seg));
     }
     const n = Math.max(2, Math.ceil(route.length * reach));
@@ -132,7 +132,7 @@ export class Arcs extends Container {
       const p0 = pts[i0]!;
       const dir = Math.atan2(pts[i0 + 1]!.y - p0.y, pts[i0 + 1]!.x - p0.x) + (Math.random() - 0.5) * 1.6;
       const len = dist(src[0]!, src[src.length - 1]!) * (0.12 + Math.random() * 0.18);
-      const fork = jagged(p0, { x: p0.x + Math.cos(dir) * len, y: p0.y + Math.sin(dir) * len }, 0.25, 3);
+      const fork = jagged(p0, { x: p0.x + Math.cos(dir) * len, y: p0.y + Math.sin(dir) * len }, 0.2, 5);
       g.moveTo(fork[0]!.x, fork[0]!.y);
       for (let i = 1; i < fork.length; i++) g.lineTo(fork[i]!.x, fork[i]!.y);
       g.stroke({ color: it.color, width: it.width * 0.9, alpha: 0.7, cap: 'round' });
@@ -155,7 +155,7 @@ function dist(a: P, b: P) {
 }
 
 /** midpoint displacement: a lightning-like zig-zag from a to b */
-function jagged(a: P, b: P, jag: number, depth: number): P[] {
+export function jagged(a: P, b: P, jag: number, depth: number): P[] {
   let pts = [a, b];
   let amp = dist(a, b) * jag;
   for (let d = 0; d < depth; d++) {

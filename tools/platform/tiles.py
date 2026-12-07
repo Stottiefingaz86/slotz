@@ -173,7 +173,10 @@ def thunder_wheel():
     b = buffalo(0.9)
     im.alpha_composite(b, ((W - b.width) // 2, 175))
     im = vignette(im, 0.8, 0.92)
-    title(im, ['THUNDER', 'WHEEL'], H - 74, W - 70, 104)
+    logo = Image.open(os.path.join(GAMES, 'thunder-wheel/client/public/art/logo.png')).convert('RGBA')
+    lw = W - 120
+    logo = logo.resize((lw, int(logo.height * lw / logo.width)), Image.LANCZOS)
+    im.alpha_composite(logo, ((W - lw) // 2, H - 60 - logo.height))
     caption(im, 'SLOTMAKER', H - 50)
     return im.convert('RGB')
 

@@ -1,7 +1,7 @@
 import type { GameSpec } from '../../packages/math/src/index.js';
 
 /**
- * Thunder Wheel: 3×3, 14 lines, storm prize wheel at the side.
+ * Power Monger: 3×3, 14 lines, storm prize wheel at the side.
  * Bolts lock and respin; 3–5 bolts spin the Storm wheel, 6–8 the Thunder
  * wheel, all 9 the Tempest wheel (up to 5,000×). A full grid of animals turns
  * into gold coins. A rare storm surge spins an all-or-nothing wheel.
@@ -13,7 +13,7 @@ const BOLT = 4;
 export const spec: GameSpec = {
   mechanic: 'wheelRespin',
   id: 'thunder-wheel',
-  name: 'Thunder Wheel',
+  name: 'Power Monger',
   grid: { cols: 3, rows: 3 },
   symbols: [
     { id: 'H1', role: 'high', pays: { 3: 8 } }, // Thunder Buffalo

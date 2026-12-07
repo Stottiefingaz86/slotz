@@ -443,6 +443,7 @@ export class Board extends Container {
     hooks: { onLand?: (c: number, r: number, cell: string, impact: number) => void; onAnticipate?: (col: number) => void } = {},
     anticipationFrom = -1,
   ) {
+    if (this.spinStyle === 'reels') return this.spinReels(cells, speed, hooks, anticipationFrom);
     const H = this.pixelHeight;
     const g = speed.gravity;
     for (const v of this.grid.flat()) {
@@ -478,6 +479,132 @@ export class Board extends Container {
     });
     await Promise.all(done);
     this.colLights.forEach((l) => gsap.to(l, { alpha: 0, duration: 0.3 }));
+  }
+
+  /** 'drop' = falling stacks (Hacksaw style); 'reels' = classic spinning reel strips (BGaming style) */
+  spinStyle: 'drop' | 'reels' = 'drop';
+  private stripBlur = new BlurFilter({ strengthX: 0, strengthY: 22, quality: 2 });
+
+  /**
+   * Classic reel spin: every column kicks up, spins as a blurred strip, then
+   * stops left to right; the result rides in on the strip and settles with a
+   * bounce. Columns >= anticipationFrom spin on, lit, before they stop.
+   */
+  private async spinReels(
+    cells: string[][],
+    speed: SpeedPreset,
+    hooks: { onLand?: (c: number, r: number, cell: string, impact: number) => void; onAnticipate?: (col: number) => void },
+    anticipationFrom: number,
+  ) {
+    const S = this.cellSize;
+    const H = this.pixelHeight;
+    const ids = this.streamIds.filter((id) => this.assets.get(id)) as string[];
+    const filler = () => ids[Math.floor(Math.random() * ids.length)] ?? cells[0]![0]!;
+    const V = S * 19; // strip speed, px/s
+    const kick = 0.13;
+    const firstStop = 0.22 + speed.dropDuration * 0.8;
+    const stagger = speed.columnStagger * 2.1;
+    this.clearHighlight();
+
+    type Item = { v: SymbolView; base: number };
+    let antDelay = 0;
+    const done = cells.map(async (col, c) => {
+      // the strip: what is on screen now plus two fillers above
+      const strip: Item[] = (this.grid[c] ?? []).map((v, r) => ({ v, base: this.cellY(r) }));
+      if (!strip.length) for (let r = 0; r < this.rows; r++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(r) }); }
+      for (let i = 1; i <= 2; i++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(0) - i * S }); }
+      const n = strip.length;
+      const st = { off: 0 };
+      const place = () => { for (const it of strip) it.v.y = it.base + st.off; };
+      const wrap = () => {
+        for (const it of strip) {
+          if (it.base + st.off > H + S * 0.5 + 16) { it.base -= n * S; it.v.setCell(filler()); }
+        }
+      };
+      const anticipating = anticipationFrom >= 0 && c >= anticipationFrom && speed.anticipation > 0;
+      if (anticipating) antDelay += speed.anticipation;
+      const stopAt = firstStop + c * stagger + antDelay;
+      const delay = c * speed.columnStagger * 0.6;
+
+      // 1. kick: a short pull up before the strip lets go
+      await wait(delay);
+      await new Promise<void>((res) => gsap.to(st, { off: -S * kick, duration: 0.11, ease: 'power2.out', onUpdate: place, onComplete: res }));
+      for (const it of strip) it.v.filters = [this.stripBlur];
+
+      // 2. spin until this column's stop time
+      let spinning = true;
+      let vel = 0;
+      const t0 = performance.now();
+      const tick = () => {
+        if (!spinning) return;
+        const dt = Math.min(0.05, gsap.ticker.deltaRatio() / 60);
+        vel = Math.min(V, vel + V * dt * 9); // spin up over ~0.1s
+        st.off += vel * dt;
+        wrap();
+        place();
+      };
+      gsap.ticker.add(tick);
+      if (anticipating) {
+        const light = this.colLights[c]!;
+        light.tint = 0xffc400;
+        const hot = Math.max(0, stopAt - speed.anticipation - delay - 0.11);
+        gsap.delayedCall(hot, () => {
+          hooks.onAnticipate?.(c);
+          gsap.to(light, { alpha: 0.3, duration: 0.2 });
+          gsap.to(light, { alpha: 0.18, duration: 0.2, yoyo: true, repeat: -1, ease: 'sine.inOut', delay: 0.2 });
+          for (let i = 0; i < 6; i++) gsap.delayedCall(i * 0.16, () => this.fx.sparkle(this.cellX(c) + (i % 2 ? -1 : 1) * S * 0.46, H * (0.15 + 0.7 * Math.random()), 0xffc400, 1, 20, 0.8));
+        });
+      }
+      const elapsed = (performance.now() - t0) / 1000 + delay + 0.11;
+      await wait(Math.max(0.05, stopAt - elapsed));
+      spinning = false;
+      gsap.ticker.remove(tick);
+
+      // 3. stop: stack the result right above the strip and ride everything down
+      const top = Math.min(...strip.map((it) => it.base + st.off));
+      const D = this.cellY(this.rows - 1) - (top - S);
+      const finals: Item[] = col.map((cell, r) => {
+        const v = this.make(cell);
+        v.x = this.cellX(c);
+        v.filters = [this.stripBlur];
+        return { v, base: this.cellY(r) - D };
+      });
+      this.grid[c] = finals.map((it) => it.v); // landing hooks see the new views
+      const all = [...strip, ...finals];
+      const from = st.off;
+      for (const it of all) it.base += from; // re-base everything to offset 0
+      st.off = 0;
+      const placeAll = () => { for (const it of all) it.v.y = it.base + st.off; };
+      placeAll();
+      let landed = false;
+      let sharp = false;
+      await new Promise<void>((res) =>
+        gsap.to(st, {
+          off: D,
+          duration: Math.max(0.3, (D / V) * 1.55),
+          ease: 'back.out(1.35)',
+          onUpdate: () => {
+            placeAll();
+            if (!sharp && st.off > D * 0.7) { sharp = true; for (const it of finals) it.v.filters = []; }
+            if (!landed && st.off >= D) {
+              landed = true;
+              col.forEach((cell, r) => hooks.onLand?.(c, r, cell, 4200));
+            }
+          },
+          onComplete: res,
+        }),
+      );
+      if (!landed) col.forEach((cell, r) => hooks.onLand?.(c, r, cell, 4200));
+      for (const it of strip) { it.v.filters = []; this.recycle(it.v); }
+      finals.forEach((it, r) => { it.v.y = this.cellY(r); it.v.filters = []; });
+      if (anticipating) {
+        const light = this.colLights[c]!;
+        gsap.killTweensOf(light);
+        gsap.to(light, { alpha: 0, duration: 0.3 });
+      }
+      return finals.map((it) => it.v);
+    });
+    this.grid = await Promise.all(done);
   }
 
   /**
@@ -847,9 +974,16 @@ export class Board extends Container {
     await this.enterHold(bolts);
   }
 
+  /** optional: a game draws its own payline (wheel games crackle it with electricity) */
+  lineFx?: (positions: Pos[], color: number) => void;
+
   /** Draw a payline through cell centres. */
   drawLine(positions: Pos[], color: number) {
     if (positions.length < 2) return;
+    if (this.lineFx) {
+      this.lineFx(positions, color);
+      return;
+    }
     const pts = positions.map((p) => [this.cellX(p.col), this.cellY(p.row)] as const);
     const ext = this.cellSize * 0.42;
     const [x0, y0] = pts[0]!;

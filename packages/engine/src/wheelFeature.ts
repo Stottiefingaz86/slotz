@@ -190,6 +190,37 @@ export function createWheelFeature(d: {
     await comeOut(false, 0.8);
   };
 
+  // ------------------------------------------------------------- base-game life
+  /** a bolt lands with weight: it slams, the reels jolt, and it crackles into the pointer */
+  bus.on('symbolLanded', ({ col, row, symbol }) => {
+    if (symbol !== info.bolt.symbolId || count > 0) return;
+    const p = { col, row };
+    const v = board.viewAt(p);
+    if (v) gsap.fromTo(v.scale, { x: 1.38, y: 1.38 }, { x: 1, y: 1, duration: 0.5, ease: 'bounce.out' });
+    camera.shake(0.22);
+    if (!isOut) gsap.fromTo(board, { y: home.board.y + 12 }, { y: home.board.y, duration: 0.5, ease: 'elastic.out(1.1, 0.35)' });
+    const c = cellW(p);
+    const rr = board.cellSize * bs() * 0.55;
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2;
+      arcs.zap(c, { x: c.x + Math.cos(a) * rr, y: c.y + Math.sin(a) * rr }, { life: 0.3, width: 3, branches: 1, grow: 0.06 });
+    }
+    board.fx.bloom(board.cellX(col), board.cellY(row), 0x9fe3ff, 0.9, 0.6);
+    arcs.zap(c, tip, { life: 0.5, width: 4.5, branches: 2, grow: 0.12 });
+    gsap.delayedCall(0.12, () => wheel.flarePointer(0.8));
+  });
+
+  /** winning lines are joined by electricity, cell to cell, then into the pointer */
+  board.lineFx = (positions) => {
+    const pts = positions.map(cellW);
+    arcs.crawl(pts, { color: 0x7fd4ff, life: 1.4, width: 9, jag: 0.08 });
+    arcs.crawl(pts, { color: 0xbfeaff, life: 1.2, width: 4, jag: 0.16 });
+    arcs.crawl(pts, { color: 0xffffff, life: 0.9, width: 2.5, jag: 0.2 });
+    for (const p of positions) board.fx.bloom(board.cellX(p.col), board.cellY(p.row), 0x9fe3ff, 0.8, 0.7);
+    arcs.zap(pts[pts.length - 1]!, tip, { life: 0.7, width: 3.5, branches: 1, grow: 0.15 });
+    gsap.delayedCall(0.15, () => wheel.flarePointer(0.6));
+  };
+
   const feature: WheelFeature = {
     thresholds: tiers.map((t) => t.minBolts),
 
@@ -437,7 +468,8 @@ export function createWheelFeature(d: {
       wheel.scale.set(s);
       wheel.setPointerAngle(0);
       // about a third of the wheel shows past the frame's right edge, the size of the reels
-      wheel.position.set(r.x + r.w - radius * s * 0.2, r.y + r.h / 2);
+      // the hub sits right at the frame edge: half the wheel and all its numbers show
+      wheel.position.set(r.x + r.w + radius * s * 0.06, r.y + r.h / 2);
     } else {
       wheel.scale.set(s * 0.78);
       wheel.setPointerAngle(-Math.PI / 2);

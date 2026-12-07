@@ -178,7 +178,7 @@ export class PrizeWheel extends Container {
         text: zero ? '✕' : `${v.toLocaleString('en')}×`,
         style: {
           fontFamily: fonts.display,
-          fontSize: Math.round(this.radius * (long ? 0.14 : String(v).length > 2 ? 0.165 : 0.19)),
+          fontSize: Math.round(this.radius * (long ? 0.15 : String(v).length > 2 ? 0.18 : 0.21)),
           fill: zero
             ? 0x9a9ab0
             : new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 0xfff6b0 }, { offset: 0.55, color: 0xffd23a }, { offset: 1, color: 0xf09a00 }], textureSpace: 'local' }),
@@ -188,7 +188,10 @@ export class PrizeWheel extends Container {
         },
       });
       t.anchor.set(0.5);
-      t.position.set(Math.cos(mid) * R * 0.6, Math.sin(mid) * R * 0.6);
+      // big, and out toward the rim, so they read even with the wheel half tucked away
+      const maxW = R * 0.44;
+      if (t.width > maxW) t.scale.set(maxW / t.width);
+      t.position.set(Math.cos(mid) * R * 0.7, Math.sin(mid) * R * 0.7);
       t.rotation = mid;
       this.labels.addChild(t);
     }
