@@ -306,12 +306,14 @@ export class Fx extends Container {
   }
 
   /** Physics coin shower that bounces on `floor`. */
-  coins(x: number, y: number, count: number, floor: number, spread = 1100) {
+  coins(x: number, y: number, count: number, floor: number, spread = 1100, opts: { bias?: number; lift?: number } = {}) {
+    const bias = opts.bias ?? 0;
+    const lift = opts.lift ?? 1;
     for (let i = 0; i < count; i++) {
       const s = this.take(this.tex.coin, false);
       s.position.set(x + (Math.random() - 0.5) * 120, y);
       const sc = 0.9 + Math.random() * 0.9;
-      this.push({ s, kind: 'coin', life: 2.6 + Math.random(), t: -Math.random() * 0.9, vx: (Math.random() - 0.5) * spread, vy: -(1500 + Math.random() * 1100), vr: (Math.random() - 0.5) * 8, g: 3200, drag: 0.15, s0: sc, s1: sc, floor });
+      this.push({ s, kind: 'coin', life: 2.6 + Math.random(), t: -Math.random() * 0.9, vx: bias + (Math.random() - 0.5) * spread, vy: -(1500 + Math.random() * 1100) * lift, vr: (Math.random() - 0.5) * 8, g: 3200, drag: 0.15, s0: sc, s1: sc, floor });
     }
   }
 

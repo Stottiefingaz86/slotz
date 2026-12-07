@@ -19,6 +19,9 @@ export class LevelMeter extends Container {
   /** size along the long axis, for layout */
   readonly length: number;
   readonly thickness: number;
+  /** end cap length and rail width, for layout */
+  endPlate = 0;
+  rail = 0;
 
   constructor(
     len: number,
@@ -30,46 +33,72 @@ export class LevelMeter extends Container {
   ) {
     super();
     const vert = orientation === 'vertical';
-    const th = vert ? len * 0.14 : len * 0.15;
+    const th = vert ? len * 0.16 : len * 0.15;
     this.length = len;
     this.thickness = th;
-    // the case is drawn lying flat (u along, v across) and stood up for the vertical meter
-    const F = th * 0.15;
+    // the case is drawn lying flat (u along, v across) and stood up for the vertical meter:
+    // polished gold caps at both ends, Greek-key rails running between them, a dark well
+    const P = th * 0.17;
+    const K = th * 0.19;
+    const ov = th * 0.05;
+    this.endPlate = P;
+    this.rail = K;
+    // winged crests first, so their cut edge tucks under the end caps
+    if (cap) {
+      const sc = (th * 1.5) / cap.width;
+      for (const end of [0, 1]) {
+        const e = new Sprite(cap);
+        e.anchor.set(0.5, 1);
+        if (vert) {
+          e.scale.set(sc, end ? -sc : sc);
+          e.position.set(0, end ? len - P * 0.55 : P * 0.55);
+        } else {
+          e.scale.set(sc);
+          e.rotation = end ? Math.PI / 2 : -Math.PI / 2;
+          e.position.set(end ? len - P * 0.55 : P * 0.55, th / 2);
+        }
+        this.addChild(e);
+      }
+    }
     const flat = new Container();
+    const GOLD = [
+      { offset: 0, color: 0x7a4606 },
+      { offset: 0.2, color: 0xfff0b8 },
+      { offset: 0.5, color: 0xf2c04a },
+      { offset: 0.82, color: 0xc0801a },
+      { offset: 1, color: 0x6a3a04 },
+    ];
     const g = new Graphics();
-    g.rect(-3, 6, len + 6, th).fill({ color: 0x000000, alpha: 0.4 });
-    g.rect(F, F, len - F * 2, th - F * 2).fill({ color: 0x0a0f1e });
+    g.rect(-ov + 3, -ov + 6, len + ov * 2, th + ov * 2).fill({ color: 0x000000, alpha: 0.4 });
+    // the well
+    g.rect(P, K, len - P * 2, th - K * 2).fill({ color: 0x0a0f1e });
     flat.addChild(g);
+    // rails
     if (keyBand) {
-      // gilded Greek-key rails (the wheel's border), the long sides mirrored
-      const ts = F / keyBand.height;
-      const long = (y: number, flip: boolean) => {
-        const t = new TilingSprite({ texture: keyBand, width: len, height: F });
+      const ts = K / keyBand.height;
+      for (const [y, flip] of [[0, false], [th - K, true]] as const) {
+        const t = new TilingSprite({ texture: keyBand, width: len - P * 2, height: K });
         t.tileScale.set(ts);
-        t.position.set(0, flip ? y + F : y);
+        t.position.set(P, flip ? y + K : y);
         if (flip) t.scale.y = -1;
-        flat.addChild(t);
-      };
-      long(0, false);
-      long(th - F, true);
-      for (const x of [F, len]) {
-        const t = new TilingSprite({ texture: keyBand, width: th, height: F });
-        t.tileScale.set(ts);
-        t.rotation = Math.PI / 2;
-        t.position.set(x, 0);
         flat.addChild(t);
       }
     } else {
-      g.rect(0, 0, len, th).fill({ color: 0xd9a645 });
-      g.rect(F, F, len - F * 2, th - F * 2).fill({ color: 0x0a0f1e });
+      g.rect(P, 0, len - P * 2, K).fill({ color: 0xd9a645 });
+      g.rect(P, th - K, len - P * 2, K).fill({ color: 0xd9a645 });
     }
-    // dark edges and corner blocks so the strips meet cleanly
     const edge = new Graphics();
-    edge.rect(0, 0, len, th).stroke({ color: 0x2a1600, width: 3 });
-    edge.rect(F, F, len - F * 2, th - F * 2).stroke({ color: 0x2a1600, width: 3 });
-    for (const [x, y] of [[0, 0], [len - F, 0], [0, th - F], [len - F, th - F]] as const) {
-      edge.rect(x, y, F, F).fill({ color: 0xd9a645 }).stroke({ color: 0x2a1600, width: 2 });
-      edge.rect(x + F * 0.3, y + F * 0.3, F * 0.4, F * 0.4).fill({ color: 0x8a5a10 });
+    edge.rect(P, 0, len - P * 2, th).stroke({ color: 0x241400, width: 2.5 });
+    edge.rect(P, K, len - P * 2, th - K * 2).stroke({ color: 0x241400, width: 2.5 });
+    // inner shade so the well reads as recessed
+    for (let i = 0; i < 6; i++) edge.rect(P + i, K + i, len - P * 2 - i * 2, th - K * 2 - i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.12 * (6 - i) });
+    // end caps: slightly wider than the case, like a column capital
+    for (const u of [0, len - P]) {
+      const grad = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: GOLD, textureSpace: 'local' });
+      edge.rect(u, -ov, P, th + ov * 2).fill(grad).stroke({ color: 0x241400, width: 2.5 });
+      const ui = u + P * 0.28;
+      edge.rect(ui, -ov + P * 0.28, P * 0.44, th + ov * 2 - P * 0.56).stroke({ color: 0x5a3204, width: 1.5, alpha: 0.8 });
+      edge.moveTo(u + 2, -ov + 2).lineTo(u + P - 2, -ov + 2).stroke({ color: 0xfff6d0, width: 1.5, alpha: 0.8 });
     }
     flat.addChild(edge);
     if (vert) {
@@ -83,7 +112,8 @@ export class LevelMeter extends Container {
 
     // layout along the case, bottom (or left) tier first
     const spans = tiers.map((t, i) => ({ ...t, to: (tiers[i + 1]?.minBolts ?? cells + 1) - 1, from: i ? t.minBolts : 1 }));
-    const inset = F + th * 0.06;
+    const inset = P + th * 0.07;
+    const well = th - K * 2;
     const usable = len - inset * 2;
     const gap = th * 0.05;
     const bandText = (sk: (typeof WHEEL_SKINS)[WheelSkin], size: number) =>
@@ -99,8 +129,7 @@ export class LevelMeter extends Container {
       });
     const slotFrame = (fw: number, fh: number, x: number, y: number) => {
       const frame = new Graphics();
-      frame.rect(-fw / 2, -fh / 2, fw, fh).fill({ color: 0xd9a645 }).stroke({ color: 0x3a1d00, width: 2 });
-      frame.rect(-fw / 2 + 2, -fh / 2 + 2, fw - 4, 2).fill({ color: 0xfff1c0, alpha: 0.7 });
+      frame.rect(-fw / 2, -fh / 2, fw, fh).fill({ color: 0x05070f }).stroke({ color: 0xc8963a, width: 1.5, alpha: 0.9 });
       frame.position.set(x, y);
       this.addChild(frame);
     };
@@ -115,15 +144,15 @@ export class LevelMeter extends Container {
       // one column: each tier is its band, then its slots below it
       const bandL = th * 0.55;
       const slotL = (usable - bandL * spans.length - gap * (cells + spans.length - 1)) / cells;
-      const slotW = th - F * 2 - th * 0.1;
-      const bandW = th - F * 2;
+      const slotW = well - th * 0.12;
+      const bandW = well;
       this.pipSize = { w: slotW, h: slotL };
       let u = inset;
       for (const t of spans) {
         const sk = WHEEL_SKINS[t.id];
         for (let b = t.from; b <= t.to; b++) {
           const y = len - (u + slotL / 2);
-          slotFrame(slotW + th * 0.07, slotL + th * 0.07, 0, y);
+          slotFrame(slotW + th * 0.05, slotL + th * 0.05, 0, y);
           this.addPip(0, y);
           u += slotL + gap;
         }
@@ -139,20 +168,20 @@ export class LevelMeter extends Container {
       }
     } else {
       // a bar: tier bands along the top, each spanning its slots, the glass row below
-      const bandH = (th - F * 2) * 0.42;
-      const slotH = (th - F * 2) - bandH - th * 0.1;
+      const bandH = well * 0.42;
+      const slotH = well - bandH - th * 0.1;
       const tierGap = th * 0.14;
       const slotL = (usable - gap * (cells - spans.length) - tierGap * (spans.length - 1)) / cells;
       this.pipSize = { w: slotL, h: slotH };
-      const bandY = F + bandH / 2;
-      const slotY = F + bandH + th * 0.05 + slotH / 2 + th * 0.02;
+      const bandY = K + bandH / 2;
+      const slotY = K + bandH + th * 0.05 + slotH / 2 + th * 0.02;
       let u = inset;
       spans.forEach((t, si) => {
         const sk = WHEEL_SKINS[t.id];
         const start = u;
         for (let b = t.from; b <= t.to; b++) {
           const x = u + slotL / 2;
-          slotFrame(slotL + th * 0.05, slotH + th * 0.05, x, slotY);
+          slotFrame(slotL + th * 0.04, slotH + th * 0.04, x, slotY);
           this.addPip(x, slotY);
           u += slotL + (b < t.to ? gap : 0);
         }
@@ -168,22 +197,6 @@ export class LevelMeter extends Container {
       });
     }
 
-    // winged crests capping both ends
-    if (cap) {
-      for (const end of [0, 1]) {
-        const e = new Sprite(cap);
-        e.anchor.set(0.5, 0.82);
-        const sc = (th * 1.75) / cap.width;
-        e.scale.set(sc, end ? -sc : sc);
-        if (vert) e.position.set(0, end ? len + F * 0.4 : -F * 0.4);
-        else {
-          e.rotation = end ? Math.PI / 2 : -Math.PI / 2;
-          e.scale.set(sc, sc);
-          e.position.set(end ? len + F * 0.4 : -F * 0.4, th / 2);
-        }
-        this.addChild(e);
-      }
-    }
     this.addChild(this.silhouette);
     this.set(0, false);
   }

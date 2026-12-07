@@ -117,11 +117,12 @@ export function createWheelFeature(d: {
     const r = boardRect();
     const s = bs();
     meter.scale.set(s);
-    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness / 2 + 40) * s, r.y + r.h * 0.05);
+    // clear of the board's gold corner brackets: the wings are the widest part
+    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness * 0.75 + 110) * s, r.y + r.h * 0.05);
     else {
       // phones: the meter tucks under the frame and the win sits under the meter
-      meter.position.set(r.x + r.w * 0.08, r.y + r.h + 64);
-      if (count > 0) counter.y = meter.y + meter.thickness * meter.scale.y + 74;
+      meter.position.set(r.x + r.w * 0.08, r.y + r.h + 110 * s);
+      if (count > 0) counter.y = meter.y + meter.thickness * meter.scale.y + 70;
     }
   };
 

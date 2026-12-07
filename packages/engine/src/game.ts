@@ -531,6 +531,7 @@ export class Game {
     const s = Math.min(sw / L.w, availH / contentH);
     this.root.scale.set(s);
     this.root.position.set((sw - L.w * s) / 2, this.insets.top + (availH - contentH * s) / 2 - L2.contentTop * s);
+    bigWin.setView((sh - this.root.y) / s);
   }
 
   /** PNG data URL of a symbol (paytable, history). */

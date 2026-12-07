@@ -344,6 +344,18 @@ export class BigWin extends Container {
   private skip?: () => void;
   /** painted hero standing behind the win text */
   private hero?: Sprite;
+  /** darkness rising over the hero's lower body so the art never shows a hard edge */
+  private floor = new Graphics();
+  /** bottom edge of the visible screen, in layout units (below h when the screen is taller) */
+  private viewBottom = 0;
+  private fists: { x: number; y: number }[] | null = null;
+
+  /** the visible screen extends past the layout box: the hero stands on the real bottom edge */
+  setView(bottom: number) {
+    if (Math.abs(bottom - this.viewBottom) < 1) return;
+    this.viewBottom = bottom;
+    if (this.hero) this.resize(this.w, this.h);
+  }
 
   setHero(tex: Texture) {
     this.hero?.destroy();
@@ -351,6 +363,7 @@ export class BigWin extends Container {
     h.anchor.set(0.5, 1);
     this.hero = h;
     this.addChildAt(h, this.children.indexOf(this.rays) + 1);
+    this.addChildAt(this.floor, this.children.indexOf(h) + 1);
     this.resize(this.w, this.h);
   }
 
@@ -389,11 +402,35 @@ export class BigWin extends Container {
     this.halo.width = this.halo.height = Math.min(w, h) * 1.6;
     this.title.position.set(w / 2, h / 2 - 110);
     this.amount.position.set(w / 2, h / 2 + 60);
+    this.fists = null;
     if (this.hero) {
       const land = w > h;
-      const sc = (land ? h * 0.92 : h * 0.52) / this.hero.texture.height;
+      const bottom = Math.max(h, this.viewBottom) + 4;
+      // the king fills the screen, his face in the upper half and clear of the text;
+      // the win sits lower, over his beard and chest
+      const top = land ? h * 0.03 : h * 0.05;
+      const base = land ? bottom : h * 0.72;
+      const tex = this.hero.texture;
+      const sc = Math.max((base - top) / tex.height, land ? (w * 1.02) / tex.width : 0);
       this.hero.scale.set(sc);
-      this.hero.position.set(w / 2, land ? h + 10 : h * 0.74);
+      this.hero.position.set(w / 2, base);
+      const hh = tex.height * sc;
+      const hw = tex.width * sc;
+      const heroTop = base - hh;
+      this.title.position.set(w / 2, land ? h * 0.67 : h * 0.55);
+      this.amount.position.set(w / 2, this.title.y + (land ? 150 : 140));
+      this.rays.position.set(w / 2, heroTop + hh * 0.32);
+      this.halo.position.set(w / 2, this.title.y + 40);
+      // his fists, where the coins burst from (fractions of the painting)
+      this.fists = [
+        { x: w / 2 - hw * 0.4, y: heroTop + hh * 0.56 },
+        { x: w / 2 + hw * 0.4, y: heroTop + hh * 0.56 },
+      ];
+      // the lower part of the art fades into the dark so its cut never shows
+      const fadeTop = base - hh * (land ? 0.45 : 0.42);
+      const grad = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, colorStops: [{ offset: 0, color: 'rgba(5,1,15,0)' }, { offset: 0.5, color: 'rgba(5,1,15,0.72)' }, { offset: 0.85, color: 'rgba(5,1,15,1)' }, { offset: 1, color: 'rgba(5,1,15,1)' }], textureSpace: 'local' });
+      this.floor.clear().rect(-w, fadeTop, w * 3, base - fadeTop + 2).fill(grad);
+      if (!land) this.floor.rect(-w, base + 1, w * 3, h * 2).fill({ color: 0x05010f, alpha: 1 });
     }
   }
 
@@ -403,8 +440,9 @@ export class BigWin extends Container {
     if (this.hero) {
       this.resize(this.w, this.h);
       const y = this.hero.y;
-      this.hero.tint = 0x7484c0;
+      this.hero.tint = 0x98a4d4;
       gsap.fromTo(this.hero, { alpha: 0, y: y + 60 }, { alpha: 1, y, duration: 0.7, ease: 'power3.out' });
+      gsap.fromTo(this.floor, { alpha: 0 }, { alpha: 1, duration: 0.4 });
     }
     gsap.to(this, { alpha: 1, duration: 0.25 });
     const spin = gsap.to(this.rays, { rotation: Math.PI * 2, duration: 24, repeat: -1, ease: 'none' });
@@ -413,7 +451,7 @@ export class BigWin extends Container {
     const skipP = new Promise<void>((r) => (this.skip = () => { skipped = true; r(); }));
     let from = 0;
     const cx = this.w / 2;
-    const cy = this.h / 2 - 110;
+    const cy = this.title.y;
     for (let i = 0; i < tiers.length && !skipped; i++) {
       const t = tiers[i]!;
       const to = i === tiers.length - 1 ? amountX : Math.min(amountX, tiers[i + 1]!.minX);
@@ -426,12 +464,18 @@ export class BigWin extends Container {
         const base = hero.scale.x;
         gsap.fromTo(hero.scale, { x: base * 1.04, y: base * 1.04 }, { x: base, y: base, duration: 0.6, ease: 'power2.out' });
         const c = { k: 1 };
-        gsap.fromTo(c, { k: 1 }, { k: 0, duration: 0.7, ease: 'power2.out', onUpdate: () => (hero.tint = lerpColor(0x7484c0, 0xffffff, c.k * 0.8)) });
+        gsap.fromTo(c, { k: 1 }, { k: 0, duration: 0.7, ease: 'power2.out', onUpdate: () => (hero.tint = lerpColor(0x98a4d4, 0xffffff, c.k * 0.8)) });
       }
       gsap.fromTo(this.title.scale, { x: 0.55, y: 0.55 }, { x: 1, y: 1, duration: 0.6, ease: 'back.out(2.5)' });
       this.fx.bloom(cx, cy, 0xffc46b, 1.6 + t.intensity, 1);
       this.fx.sparkle(cx, cy, 0xffd36e, Math.round(10 + 14 * t.intensity), 360, 1.3);
-      this.fx.coins(this.w / 2, this.h * 0.72, Math.round(20 + 40 * t.intensity), this.h * 0.86, 1300);
+      const n = Math.round(20 + 40 * t.intensity);
+      if (this.fists) {
+        // coins burst out of his fists and away from his face
+        const [l, r] = this.fists as [{ x: number; y: number }, { x: number; y: number }];
+        this.fx.coins(l.x, l.y, Math.ceil(n / 2), this.h * 1.1, 500, { bias: -350, lift: 0.75 });
+        this.fx.coins(r.x, r.y, Math.ceil(n / 2), this.h * 1.1, 500, { bias: 350, lift: 0.75 });
+      } else this.fx.coins(this.w / 2, this.h * 0.72, n, this.h * 0.86, 1300);
       const o = { v: from };
       const dur = (t.countup * speed.celebrationScale) / tiers.length + 0.4;
       const glints = setInterval(() => this.fx.sparkle(cx, this.amount.y, 0xffe7a8, 2, 320, 0.9), 140);
