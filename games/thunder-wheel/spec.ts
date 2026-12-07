@@ -6,8 +6,10 @@ import type { GameSpec } from '../../packages/math/src/index.js';
  * wheel, all 9 the Tempest wheel (up to 5,000×). A full grid of animals turns
  * into gold coins. A rare storm surge spins an all-or-nothing wheel.
  */
-const highs = { H1: 9, H2: 11, H3: 13 };
-const lows = { L1: 22, L2: 25, L3: 28 };
+// Wheel of Power's balance: three premiums at 6× / 4× / 3×, three gems at a flat 0.5×;
+// premiums land often enough that a full grid of them (Gold Rush) is a real event
+const highs = { H1: 12, H2: 14, H3: 16 };
+const lows = { L1: 20, L2: 20, L3: 20 };
 const BOLT = 4;
 
 export const spec: GameSpec = {
@@ -16,12 +18,12 @@ export const spec: GameSpec = {
   name: 'Power Monger',
   grid: { cols: 3, rows: 3 },
   symbols: [
-    { id: 'H1', role: 'high', pays: { 3: 8 } }, // Thunder Buffalo
-    { id: 'H2', role: 'high', pays: { 3: 5 } }, // Storm Eagle
+    { id: 'H1', role: 'high', pays: { 3: 6 } }, // Thunder Buffalo
+    { id: 'H2', role: 'high', pays: { 3: 4 } }, // Storm Eagle
     { id: 'H3', role: 'high', pays: { 3: 3 } }, // Prairie Wolf
-    { id: 'L1', role: 'low', pays: { 3: 1.6 } },
-    { id: 'L2', role: 'low', pays: { 3: 1 } },
-    { id: 'L3', role: 'low', pays: { 3: 0.6 } },
+    { id: 'L1', role: 'low', pays: { 3: 0.5 } }, // diamond
+    { id: 'L2', role: 'low', pays: { 3: 0.5 } }, // ruby
+    { id: 'L3', role: 'low', pays: { 3: 0.5 } }, // sapphire
     { id: 'B', role: 'scatter' }, // bolt
   ],
   // row per column

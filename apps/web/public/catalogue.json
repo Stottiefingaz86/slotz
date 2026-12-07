@@ -75,7 +75,7 @@
       "buffalo"
     ],
     "grid": "3×3",
-    "volatility": "high",
+    "volatility": "very high",
     "maxWinX": 5000,
     "rtpVariants": {
       "96": 0.96
@@ -88,8 +88,8 @@
       "buyCoins",
       "buySurge"
     ],
-    "hitRate": 0.35122213697729926,
-    "featureOdds": 82,
+    "hitRate": 0.2886051574002648,
+    "featureOdds": 74,
     "url": "games/thunder-wheel/",
     "thumb": "art/thunder-wheel/thumb.jpg",
     "hero": "art/thunder-wheel/hero.jpg",
