@@ -455,6 +455,7 @@ export class Board extends Container {
     const ch = 15 * k;
     const gIn = 5 * k;
     const F = gOut + ch + gIn;
+    this.frameOuter = F;
     const layer = new Container();
     layer.eventMode = 'none';
     this.addChildAt(new Graphics().roundRect(-F - 12, -F - 4, w + F * 2 + 24, h + F * 2 + 22, 18).fill({ color: 0x000000, alpha: 0.4 }), 0);
@@ -590,6 +591,9 @@ export class Board extends Container {
     // the painted backing replaces the drawn panel and wells
     this.frameGfx.visible = false;
   }
+
+  /** thickness of the drawn frame outside the reels (0 when none) */
+  frameOuter = 0;
 
   get pixelWidth() { return this.cols * this.cellSize; }
   get pixelHeight() { return this.rows * this.cellSize; }

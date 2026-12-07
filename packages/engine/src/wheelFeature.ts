@@ -87,9 +87,9 @@ export function createWheelFeature(d: {
   const arcs = new Arcs();
   d.world.addChild(arcs);
 
-  let meter = new LevelMeter(board.pixelHeight * 0.9, tiers, 'vertical', 9, d.meterArt?.cap, d.meterArt?.band);
+  let meter = new LevelMeter(board.pixelHeight * 0.94, tiers, 'vertical', 9, d.meterArt?.cap, d.meterArt?.band);
   meter.alpha = 0;
-  d.world.addChild(meter);
+  d.world.addChildAt(meter, Math.max(0, d.world.children.indexOf(board)));
 
   let count = 0;
   const tierFor = (n: number) => {
@@ -118,11 +118,14 @@ export function createWheelFeature(d: {
     const s = bs();
     meter.scale.set(s);
     // clear of the board's gold corner brackets: the wings are the widest part
-    if (mode === 'landscape') meter.position.set(r.x - (meter.thickness * 0.75 + 72) * s, r.y + r.h * 0.05);
+    // the case tucks a few pixels under the reel frame, like a cabinet piece
+    const tuck = 8;
+    const fo = board.frameOuter;
+    if (mode === 'landscape') meter.position.set(r.x - (fo - tuck + meter.thickness / 2) * s, r.y + (r.h - meter.length * s) / 2);
     else {
-      // phones: the meter tucks under the frame and the win sits under the meter
-      meter.position.set(r.x + r.w * 0.08, r.y + r.h + 110 * s);
-      if (count > 0) counter.y = meter.y + meter.thickness * meter.scale.y + 70;
+      // phones: the bar sits under the frame and the win under the bar
+      meter.position.set(r.x + (r.w - meter.length * s) / 2, r.y + r.h + (fo - tuck) * s);
+      if (count > 0) counter.y = meter.y + meter.thickness * (1 + meter.reach) * meter.scale.y + 50;
     }
   };
 
@@ -136,7 +139,8 @@ export function createWheelFeature(d: {
     meter.materialise();
     gsap.killTweensOf(meter);
     meter.position.set(start.x, start.y);
-    const sc = meter.scale.x;
+    // its resting size (materialise starts it small; the squash below brings it home)
+    const sc = s;
     const tl = gsap.timeline();
     // accelerate into the frame
     tl.to(meter, { x: end.x + (land ? 6 * s : 0), y: end.y - (land ? 0 : 6 * s), duration: 0.2, ease: 'power4.in' });
@@ -148,6 +152,7 @@ export function createWheelFeature(d: {
       const by = home.board.y;
       gsap.fromTo(board, land ? { x: bx + 16 * s } : { y: by - 16 * s }, land ? { x: bx, duration: 0.6, ease: 'elastic.out(1.2, 0.3)' } : { y: by, duration: 0.6, ease: 'elastic.out(1.2, 0.3)' });
       // squash against the frame
+      gsap.killTweensOf(meter.scale);
       gsap.fromTo(meter.scale, land ? { x: sc * 0.86, y: sc * 1.04 } : { x: sc * 1.04, y: sc * 0.86 }, { x: sc, y: sc, duration: 0.5, ease: 'elastic.out(1.3, 0.35)' });
       // sparks and dust along the seam
       const r = boardRect();
@@ -197,7 +202,7 @@ export function createWheelFeature(d: {
       // lean no further than keeps the power bar's wings on screen at the deepest zoom
       // (the camera moves content by (x - W/2)*0.35 and scales by z about the point)
       const W = 1920, z = 1.05, margin = 24;
-      const left = meter.x - meter.thickness * 0.78 * meter.scale.x;
+      const left = meter.x - meter.thickness * (0.5 + meter.reach) * meter.scale.x;
       f.x = Math.min(f.x, (0.65 * (W / 2) + z * left - margin) / (z - 0.35));
     }
     camera.push(f.x, f.y, 1.02, 1.1);
@@ -596,10 +601,10 @@ export function createWheelFeature(d: {
       const a = meter.alpha;
       const n = meter.count;
       meter.destroy({ children: true });
-      meter = new LevelMeter(want === 'vertical' ? board.pixelHeight * 0.9 : board.pixelWidth * 0.84, tiers, want, 9, d.meterArt?.cap, d.meterArt?.band);
+      meter = new LevelMeter(want === 'vertical' ? board.pixelHeight * 0.94 : board.pixelWidth * 0.9, tiers, want, 9, d.meterArt?.cap, d.meterArt?.band);
       meter.alpha = a;
       meter.set(n, false);
-      d.world.addChild(meter);
+      d.world.addChildAt(meter, Math.max(0, d.world.children.indexOf(board)));
     }
     placeMeter();
   };
