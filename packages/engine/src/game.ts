@@ -50,7 +50,7 @@ export interface GameOptions {
   /** procedural sound; false to switch off */
   sound?: Partial<SoundTheme> | false;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** symbol ids that glint while idle (gems) */ sparkle?: string[] };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
   /** round server: defaults to the in-browser demo maths; pass the platform client for real sessions */
@@ -218,6 +218,7 @@ export class Game {
     const paying = this.data.info?.symbols.filter((s) => s.role === 'low' || s.role === 'high').map((s) => s.id);
     if (paying?.length) board.streamIds = paying;
     board.spinStyle = this.opts.spinStyle ?? 'drop';
+    board.sparkleIds = new Set(art?.sparkle ?? []);
     const reelTex = await load(art?.reels);
     if (reelTex) board.setReelArt(reelTex);
     const frameTex = await load(art?.frame);

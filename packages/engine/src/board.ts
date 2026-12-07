@@ -361,9 +361,37 @@ export class Board extends Container {
 
   // ------------------------------------------------------------ physics
 
+  /** symbols that glint while idle (gems): a star now and then, and a slow light sweep */
+  sparkleIds = new Set<string>();
+  private glintT = 0.6;
+  private sweepT = 2;
+
+  private idleGlints(dt: number) {
+    if (!this.sparkleIds.size) return;
+    this.glintT -= dt;
+    this.sweepT -= dt;
+    if (this.glintT > 0 && this.sweepT > 0) return;
+    // only settled, full-alpha gems in their cells (not while reels spin or wins dim them)
+    const gems: SymbolView[] = [];
+    this.grid.forEach((col, c) => col.forEach((v, r) => {
+      if (this.sparkleIds.has(v.cell) && v.alpha > 0.97 && !v.filters?.length && Math.abs(v.y - this.cellY(r)) < 1 && Math.abs(v.x - this.cellX(c)) < 1) gems.push(v);
+    }));
+    if (this.glintT <= 0) {
+      this.glintT = 0.22 + Math.random() * 0.35;
+      const v = gems[Math.floor(Math.random() * gems.length)];
+      if (v) this.fx.sparkle(v.x, v.y - this.cellSize * 0.04, symbolColor(v.cell), 1, this.cellSize * 0.24, 0.78);
+    }
+    if (this.sweepT <= 0) {
+      this.sweepT = 1.6 + Math.random() * 1.8;
+      const v = gems[Math.floor(Math.random() * gems.length)];
+      if (v) v.sweep(this.fx.tex.band, 0, 0.9);
+    }
+  }
+
   private update(dt: number) {
     if (dt <= 0) return;
     for (const v of this.symbols.children as SymbolView[]) v.tick(dt);
+    this.idleGlints(dt);
     // bottom-most first per column so stacked bodies rest on the one below
     const byCol = new Map<number, Body[]>();
     for (const b of this.bodies) {
