@@ -37,7 +37,7 @@ async function start() {
       symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', B: './art/B.png', C: './art/C.png' },
       frameGilded: true,
       frameOrnament: './art/bracket.png',
-      frameOrnamentAnchor: [0.41, 0.374],
+      frameOrnamentAnchor: [0.4612, 0.4206],
       frameOrnamentArm: 90,
       logo: './art/logo.png',
       wheelRim: './art/wheel_rim.png',

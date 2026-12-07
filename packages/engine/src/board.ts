@@ -490,6 +490,43 @@ export class Board extends Container {
     ]);
     // dark seams between the strips
     for (const r of [F, F - gOut, gIn, 0]) g.rect(-r, -r, w + r * 2, h + r * 2).stroke({ color: 0x241400, width: 1.6 * k, alpha: 0.9 });
+    // soft light sweeps gliding along the blue channel (masked to it, under the brackets)
+    {
+      const mid = gIn + ch / 2;
+      const x0 = -mid, y0 = -mid, x1 = w + mid, y1 = h + mid;
+      const per = 2 * (x1 - x0) + 2 * (y1 - y0);
+      const at = (u: number) => {
+        let d = (((u % 1) + 1) % 1) * per;
+        if (d < x1 - x0) return { x: x0 + d, y: y0, rot: 0 };
+        if ((d -= x1 - x0) < y1 - y0) return { x: x1, y: y0 + d, rot: Math.PI / 2 };
+        if ((d -= y1 - y0) < x1 - x0) return { x: x1 - d, y: y1, rot: Math.PI };
+        d -= x1 - x0;
+        return { x: x0, y: y1 - d, rot: -Math.PI / 2 };
+      };
+      const mask = new Graphics();
+      const o = F - gOut, i = gIn;
+      mask.rect(-o, -o, w + o * 2, h + o * 2).fill(0xffffff).rect(-i, -i, w + i * 2, h + i * 2).cut();
+      const sweeps = new Container();
+      sweeps.blendMode = 'add';
+      sweeps.mask = mask;
+      const wash = new Graphics().rect(-o, -o, w + o * 2, h + o * 2).fill({ color: 0x5fc8ff }).rect(-i, -i, w + i * 2, h + i * 2).cut();
+      sweeps.addChild(wash);
+      this.frameWash = wash;
+      for (let n = 0; n < 2; n++) {
+        const glow = new Sprite(this.fx.tex.glow);
+        glow.anchor.set(0.5);
+        glow.width = ch * 16;
+        glow.height = ch * 1.5;
+        glow.tint = 0x8fdcff;
+        const core = new Sprite(this.fx.tex.glow);
+        core.anchor.set(0.5);
+        core.width = ch * 6;
+        core.height = ch * 0.8;
+        sweeps.addChild(glow, core);
+        this.frameSweeps.push({ glow, core, u: n / 2, at });
+      }
+      layer.addChild(mask, sweeps);
+    }
     // stepped gold brackets on the corners
     const bracket = (sx: number, sy: number, big: boolean) => {
       const c = new Graphics();
@@ -602,8 +639,28 @@ export class Board extends Container {
     }
   }
 
+  /** light sweeps around the gilded frame's blue channel */
+  private frameSweeps: { glow: Sprite; core: Sprite; u: number; at: (u: number) => { x: number; y: number; rot: number } }[] = [];
+  private frameWash?: Graphics;
+  private lampT = 0;
+  /** sweep speed multiplier (raised while the reels spin) */
+  lampSpeed = 1;
+
+  private tickLamps(dt: number) {
+    if (!this.frameSweeps.length) return;
+    this.lampT += dt * this.lampSpeed;
+    if (this.frameWash) this.frameWash.alpha = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(this.lampT * 1.6));
+    for (const sw of this.frameSweeps) {
+      const p = sw.at(sw.u + this.lampT * 0.07);
+      for (const sp of [sw.glow, sw.core]) { sp.position.set(p.x, p.y); sp.rotation = p.rot; }
+      sw.glow.alpha = 1;
+      sw.core.alpha = 0.85;
+    }
+  }
+
   private update(dt: number) {
     if (dt <= 0) return;
+    this.tickLamps(dt);
     for (const v of this.symbols.children as SymbolView[]) v.tick(dt);
     this.idleGlints(dt);
     // bottom-most first per column so stacked bodies rest on the one below
@@ -747,6 +804,7 @@ export class Board extends Container {
     const firstStop = 0.1 + speed.dropDuration * 2;
     const stagger = speed.columnStagger * 2.6;
     this.clearHighlight();
+    gsap.to(this, { lampSpeed: 3.5, duration: 0.25, overwrite: 'auto' });
 
     type Item = { v: SymbolView; base: number };
     let antDelay = 0;
@@ -845,6 +903,7 @@ export class Board extends Container {
       return finals.map((it) => it.v);
     });
     this.grid = await Promise.all(done);
+    gsap.to(this, { lampSpeed: 1, duration: 0.8, overwrite: 'auto' });
   }
 
   /**
