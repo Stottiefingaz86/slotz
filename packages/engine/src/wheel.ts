@@ -236,25 +236,56 @@ export class PrizeWheel extends Container {
       t.rotation = mid;
       this.labels.addChild(t);
     }
-    // flat gold bars between the slices, each with one round stud
+    // bevelled gold bars between the slices (lit edge, groove, face, shaded edge) with a domed stud
+    const w = R * 0.04;
+    const r0 = this.radius * 0.17;
+    const stud = new FillGradient({
+      type: 'radial',
+      center: { x: 0.36, y: 0.32 },
+      innerRadius: 0,
+      outerCenter: { x: 0.5, y: 0.5 },
+      outerRadius: 0.5,
+      colorStops: [
+        { offset: 0, color: 0xfff3c4 },
+        { offset: 0.35, color: 0xf2c04a },
+        { offset: 0.8, color: 0xb87a14 },
+        { offset: 1, color: 0x7a4a06 },
+      ],
+      textureSpace: 'local',
+    });
     for (let i = 0; i < n; i++) {
       const a = i * step;
       const c = Math.cos(a);
       const s2 = Math.sin(a);
-      const nx = -s2 * R * 0.026;
-      const ny = c * R * 0.026;
-      const r0 = this.radius * 0.17;
-      const bar = [c * r0 + nx, s2 * r0 + ny, c * R + nx, s2 * R + ny, c * R - nx, s2 * R - ny, c * r0 - nx, s2 * r0 - ny];
-      this.studs.poly(bar.map((v, k) => v + (k % 2 ? 3 : 1.5))).fill({ color: 0x000000, alpha: 0.35 });
-      this.studs.poly(bar).fill({ color: GOLD_MID }).stroke({ color: 0x3a2000, width: 1.6, join: 'miter' });
-      // a lit strip along one edge
-      this.studs.poly([c * r0 + nx, s2 * r0 + ny, c * R + nx, s2 * R + ny, c * R + nx * 0.2, s2 * R + ny * 0.2, c * r0 + nx * 0.2, s2 * r0 + ny * 0.2]).fill({ color: GOLD_LIGHT, alpha: 0.75 });
-      const sr = R * 0.045;
-      const sx = c * R * 0.62;
-      const sy = s2 * R * 0.62;
-      this.studs.circle(sx + 1, sy + 2, sr).fill({ color: 0x000000, alpha: 0.35 });
-      this.studs.circle(sx, sy, sr).fill({ color: GOLD }).stroke({ color: 0x3a2000, width: 1.5 });
-      this.studs.circle(sx - sr * 0.3, sy - sr * 0.3, sr * 0.4).fill({ color: 0xfff1c0, alpha: 0.85 });
+      const nx = -s2;
+      const ny = c;
+      // a strip across the bar's width, from offset f0 to f1 (in units of w, +1 = lit edge)
+      const strip = (f0: number, f1: number, ra = r0, rb = R) => [
+        c * ra + nx * w * f0, s2 * ra + ny * w * f0,
+        c * rb + nx * w * f0, s2 * rb + ny * w * f0,
+        c * rb + nx * w * f1, s2 * rb + ny * w * f1,
+        c * ra + nx * w * f1, s2 * ra + ny * w * f1,
+      ];
+      // soft shadow cast onto the slices
+      this.studs.poly(strip(-1.9, 1.2)).fill({ color: 0x000000, alpha: 0.18 });
+      this.studs.poly(strip(-1.45, 1.05)).fill({ color: 0x000000, alpha: 0.22 });
+      // outline, then the bevel bands
+      this.studs.poly(strip(-1.12, 1.12)).fill({ color: 0x3a2000 });
+      this.studs.poly(strip(-1, 1)).fill({ color: GOLD_DARK });
+      this.studs.poly(strip(-0.55, 0.62)).fill({ color: GOLD });
+      this.studs.poly(strip(-0.1, 0.4)).fill({ color: 0xf0b83c, alpha: 0.8 });
+      this.studs.poly(strip(0.5, 0.62)).fill({ color: 0x7a4a06, alpha: 0.85 });
+      this.studs.poly(strip(0.62, 1)).fill({ color: GOLD_LIGHT });
+      this.studs.poly(strip(0.8, 0.92)).fill({ color: 0xfff6d8, alpha: 0.7 });
+      // domed stud: shadow, dark collar, gold dome, glint
+      const sr = w * 1.45;
+      const sx = c * R * 0.6;
+      const sy = s2 * R * 0.6;
+      this.studs.circle(sx + sr * 0.12, sy + sr * 0.22, sr * 1.08).fill({ color: 0x000000, alpha: 0.4 });
+      this.studs.circle(sx, sy, sr).fill({ color: 0x3a2000 });
+      this.studs.circle(sx, sy, sr * 0.88).fill({ color: GOLD_DARK });
+      this.studs.circle(sx, sy, sr * 0.72).fill(stud).stroke({ color: 0x5a3500, width: Math.max(1, sr * 0.08) });
+      this.studs.ellipse(sx - sr * 0.22, sy - sr * 0.26, sr * 0.24, sr * 0.15).fill({ color: 0xffffff, alpha: 0.75 });
     }
     // inner shadow ring for depth
     this.slices.circle(0, 0, R).stroke({ color: 0x000000, width: R * 0.07, alpha: 0.3 });

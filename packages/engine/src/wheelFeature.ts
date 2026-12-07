@@ -220,7 +220,7 @@ export function createWheelFeature(d: {
     gsap.delayedCall(0.12, () => wheel.flarePointer(0.8));
   });
 
-  /** winning lines are joined by electricity, cell to cell, then into the pointer */
+  /** winning lines are joined by electricity, cell to cell (only skulls feed the wheel) */
   board.lineFx = (positions) => {
     const pts = positions.map(cellW);
     arcs.crawl(pts, { color: 0x7fd4ff, life: 1.4, width: 9, jag: 0.08 });
@@ -239,8 +239,6 @@ export function createWheelFeature(d: {
         }
       }),
     );
-    arcs.zap(pts[pts.length - 1]!, tip, { life: 0.7, width: 3.5, branches: 1, grow: 0.15 });
-    gsap.delayedCall(0.15, () => wheel.flarePointer(0.6));
   };
 
   const feature: WheelFeature = {
