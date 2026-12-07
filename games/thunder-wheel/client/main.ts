@@ -54,10 +54,10 @@ async function start() {
       wheelPointer: './art/ticker.png',
       bigWinHero: './art/bigwin.png',
       meterBand: './art/key_band.png',
-      // just the ornamental corner of the frame bracket (its long arms cut off)
+      // just the stepped gold corner block of the frame bracket (no flourishes, no arms)
       meterCorner: './art/meter_corner.png',
-      meterCornerAnchor: [0.875, 0.817],
-      meterCornerArm: 82,
+      meterCornerAnchor: [0.763, 0.646],
+      meterCornerArm: 145,
       wheelPointerTip: [0.504, 0.96],
       background: './art/bg.jpg',
       backgroundPortrait: './art/bg_tall.jpg',
