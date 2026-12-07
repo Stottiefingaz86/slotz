@@ -154,7 +154,7 @@ export class Shell {
       </section>
       <section class="sm-sheet small" data-sheet="bet" role="dialog" aria-label="Bet">
         <div class="grab"></div>
-        <header><div><h2>Bet</h2><div class="sub">Per spin, in ${esc(this.game.currency)}</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+        <header><div><h2>Bet</h2><div class="sub">Per spin</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
         <div class="sm-body">
           <div class="sm-betnow"><button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button><div class="v"><span class="sm-label">Current bet</span><b class="sm-num" data-v="betNow"></b></div><button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button></div>
           <div class="sm-chips" data-v="bets"></div>
@@ -400,13 +400,13 @@ export class Shell {
     const c = this.autoChoice;
     const chip = (k: string, v: string | number, label: string, on: boolean) => `<button class="sm-chip ${on ? 'on' : ''}" data-ap="${k}" data-val="${v}">${label}</button>`;
     this.q('[data-v=autoBody]').innerHTML = `
-      <h3>Number of spins</h3>
-      <div class="sm-chips">${[10, 25, 50, 100, 500].map((n) => chip('rounds', n, String(n), c.rounds === n)).join('')}${chip('rounds', 'inf', '∞', c.rounds === Infinity)}</div>
+      <h3>Spins</h3>
+      <div class="sm-chips seg">${[10, 25, 50, 100, 500].map((n) => chip('rounds', n, String(n), c.rounds === n)).join('')}${chip('rounds', 'inf', '∞', c.rounds === Infinity)}</div>
       <h3>Stop if a single win is at least</h3>
-      <div class="sm-chips">${[0, 50, 100, 500].map((n) => chip('win', n, n ? `${n}×` : 'Off', c.winStopX === n)).join('')}</div>
-      <h3>Stop if losses reach</h3>
-      <div class="sm-chips">${[0, 20, 50, 100].map((n) => chip('loss', n, n ? `${n}× bet` : 'Off', c.lossLimit === n)).join('')}</div>
-      <h3>Free spins</h3><div class="sm-list"><div class="sm-row"><span class="txt">Stop when free spins trigger</span><button class="sm-sw" role="switch" aria-checked="${c.stopOnFeature}" data-ap="feature" data-val="1" aria-label="Stop when free spins trigger"></button></div></div>
+      <div class="sm-chips seg">${[0, 50, 100, 500].map((n) => chip('win', n, n ? `${n}×` : 'Off', c.winStopX === n)).join('')}</div>
+      <h3>Stop if losses reach (× bet)</h3>
+      <div class="sm-chips seg">${[0, 20, 50, 100].map((n) => chip('loss', n, n ? `${n}×` : 'Off', c.lossLimit === n)).join('')}</div>
+      <h3>Features</h3><div class="sm-list"><div class="sm-row"><span class="txt">Stop when a feature triggers</span><button class="sm-sw" role="switch" aria-checked="${c.stopOnFeature}" data-ap="feature" data-val="1" aria-label="Stop when a feature triggers"></button></div></div>
       <button class="sm-cta" data-a="autoStart">Start autoplay</button>`;
   }
 
@@ -458,9 +458,9 @@ export class Shell {
   }
 
   private renderBets() {
-    this.q('[data-v=betNow]').innerHTML = `${this.game.bet.toFixed(2)}<small>${esc(this.game.currency)}</small>`;
+    this.q('[data-v=betNow]').innerHTML = this.cash(this.game.bet);
     this.q('[data-v=bets]').innerHTML = this.game.betLevels
-      .map((b, i) => `<button class="sm-chip ${i === this.game.betIndex ? 'on' : ''}" data-bet="${i}">${b.toFixed(2)}</button>`)
+      .map((b, i) => `<button class="sm-chip ${i === this.game.betIndex ? 'on' : ''}" data-bet="${i}">${this.pegged() ? '$' : ''}${b.toFixed(2)}</button>`)
       .join('');
   }
 
