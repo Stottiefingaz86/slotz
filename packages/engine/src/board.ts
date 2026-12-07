@@ -336,6 +336,88 @@ export class Board extends Container {
     this.addChildAt(inner, this.getChildIndex(this.symbols) + 1);
   }
 
+  /**
+   * Frame of carved stone blocks round the reels (the look of the wheel's stone rim):
+   * blocks of varied length with chamfered edges, light from the top left, mortar
+   * joints and the odd crack; one solid gold band on the inside edge.
+   */
+  setStoneFrame(opts: { thickness?: number } = {}) {
+    const T = opts.thickness ?? Math.round(this.cellSize * 0.34);
+    const w = this.pixelWidth;
+    const h = this.pixelHeight;
+    const layer = new Container();
+    layer.eventMode = 'none';
+    const shadow = new Graphics().roundRect(-T - 14, -T - 6, w + T * 2 + 28, h + T * 2 + 26, 24).fill({ color: 0x000000, alpha: 0.4 });
+    this.addChildAt(shadow, 0);
+    const g = new Graphics();
+    layer.addChild(g);
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const tones = [0xb8a47e, 0xa99671, 0xc2ae88, 0xa18d68];
+    const tint = (c: number, k: number) => {
+      const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+      return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
+    };
+    // mortar bed under the blocks
+    g.rect(-T, -T, w + T * 2, T).rect(-T, h, w + T * 2, T).rect(-T, 0, T, h).rect(w, 0, T, h).fill(0x3a3024);
+    const block = (x: number, y: number, bw: number, bh: number, lit: number) => {
+      const gap = 2.5;
+      x += gap; y += gap; bw -= gap * 2; bh -= gap * 2;
+      const tone = tones[Math.floor(rnd() * tones.length)]!;
+      const fill = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, colorStops: [{ offset: 0, color: tint(tone, lit * 1.1) }, { offset: 1, color: tint(tone, lit * 0.76) }], textureSpace: 'local' });
+      const ch = Math.min(bw, bh) * 0.09;
+      g.poly([x + ch, y, x + bw - ch, y, x + bw, y + ch, x + bw, y + bh - ch, x + bw - ch, y + bh, x + ch, y + bh, x, y + bh - ch, x, y + ch]).fill(fill).stroke({ color: 0x2c2418, width: 2, alpha: 0.85, join: 'round' });
+      // bevel: light top and left lips, dark bottom and right
+      g.moveTo(x + ch, y + 2.5).lineTo(x + bw - ch, y + 2.5).stroke({ color: 0xfff6e0, width: 3, alpha: 0.45 });
+      g.moveTo(x + 2.5, y + ch).lineTo(x + 2.5, y + bh - ch).stroke({ color: 0xfff6e0, width: 2.5, alpha: 0.3 });
+      g.moveTo(x + ch, y + bh - 2.5).lineTo(x + bw - ch, y + bh - 2.5).stroke({ color: 0x000000, width: 3, alpha: 0.28 });
+      g.moveTo(x + bw - 2.5, y + ch).lineTo(x + bw - 2.5, y + bh - ch).stroke({ color: 0x000000, width: 2.5, alpha: 0.22 });
+      // a crack now and then
+      if (rnd() < 0.6) {
+        let cx = x + bw * (0.2 + rnd() * 0.6);
+        let cy = y + bh * (0.12 + rnd() * 0.25);
+        g.moveTo(cx, cy);
+        for (let k = 0; k < 3; k++) {
+          cx += (rnd() - 0.5) * Math.min(bw, bh) * 0.3;
+          cy += bh * 0.16;
+          g.lineTo(cx, cy);
+        }
+        g.stroke({ color: 0x5a4a36, width: 1.6, alpha: 0.7 });
+      }
+    };
+    // runs of blocks of varied length along each side
+    const run = (len: number, place: (o: number, l: number) => void) => {
+      let o = 0;
+      while (o < len - 1) {
+        let l = T * (0.8 + rnd() * 0.7);
+        if (len - o < l * 1.45) l = len - o;
+        place(o, l);
+        o += l;
+      }
+    };
+    run(w, (o, l) => block(o, -T, l, T, 1.08));
+    run(w, (o, l) => block(o, h, l, T, 0.8));
+    run(h, (o, l) => block(-T, o, T, l, 0.98));
+    run(h, (o, l) => block(w, o, T, l, 0.86));
+    for (const [x, y, lit] of [[-T, -T, 1.12], [w, -T, 1.0], [-T, h, 0.9], [w, h, 0.8]] as [number, number, number][]) block(x, y, T, T, lit);
+    // one solid gold band on the inner edge, shaded light (outer) to dark (inner)
+    const b = Math.max(8, Math.round(T * 0.17));
+    const band = new Graphics();
+    const grad = (x0: number, y0: number, x1: number, y1: number) =>
+      new FillGradient({ type: 'linear', start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, colorStops: [{ offset: 0, color: 0xffe39a }, { offset: 0.45, color: 0xe0a32c }, { offset: 1, color: 0x8a5208 }], textureSpace: 'local' });
+    band.poly([-b, -b, w + b, -b, w, 0, 0, 0]).fill(grad(0, 0, 0, 1));
+    band.poly([-b, h + b, w + b, h + b, w, h, 0, h]).fill(grad(0, 1, 0, 0));
+    band.poly([-b, -b, 0, 0, 0, h, -b, h + b]).fill(grad(0, 0, 1, 0));
+    band.poly([w + b, -b, w, 0, w, h, w + b, h + b]).fill(grad(1, 0, 0, 0));
+    band.rect(-b, -b, w + b * 2, h + b * 2).stroke({ color: 0x3a2000, width: 2, alpha: 0.9 });
+    band.rect(0, 0, w, h).stroke({ color: 0x3a2000, width: 2, alpha: 0.9 });
+    layer.addChild(band);
+    const inner = new Graphics();
+    for (let i = 0; i < 8; i++) inner.rect(-i, -i, w + i * 2, h + i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.09 * (8 - i) });
+    this.addChildAt(layer, this.getChildIndex(this.symbols) + 1);
+    this.addChildAt(inner, this.getChildIndex(this.symbols) + 1);
+  }
+
   /** Painted backing behind the symbols (stretched over the reel area). */
   setReelArt(tex: Texture) {
     this.reelArt = new Sprite(tex);

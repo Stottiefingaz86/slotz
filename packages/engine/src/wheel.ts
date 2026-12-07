@@ -221,26 +221,25 @@ export class PrizeWheel extends Container {
       t.rotation = mid;
       this.labels.addChild(t);
     }
-    // thick gold dividers with rivets, drawn over the slices
-    const bar = R * 0.035;
+    // slim gold blades between the slices: tapered (fine at the hub, fuller at the rim),
+    // lit on one face and shaded on the other like a raised ridge; no rivets
     for (let i = 0; i < n; i++) {
       const a = i * step;
       const c = Math.cos(a);
       const s2 = Math.sin(a);
-      const px = -s2 * bar;
-      const py = c * bar;
-      const r0 = this.radius * 0.2;
-      const pts = [c * r0 + px, s2 * r0 + py, c * R + px, s2 * R + py, c * R - px, s2 * R - py, c * r0 - px, s2 * r0 - py];
-      this.studs.poly(pts.map((v, k) => v + (k % 2 ? 4 : 2))).fill({ color: 0x000000, alpha: 0.35 });
-      this.studs.poly(pts).fill({ color: GOLD }).stroke({ color: 0x4a2a00, width: 2.5, join: 'round' });
-      // bevel: light along one side, shade along the other
-      this.studs.moveTo(c * r0 + px * 0.5, s2 * r0 + py * 0.5).lineTo(c * R + px * 0.5, s2 * R + py * 0.5).stroke({ color: GOLD_LIGHT, width: bar * 0.6, alpha: 0.9 });
-      this.studs.moveTo(c * r0 - px * 0.55, s2 * r0 - py * 0.55).lineTo(c * R - px * 0.55, s2 * R - py * 0.55).stroke({ color: GOLD_DARK, width: bar * 0.5, alpha: 0.9 });
-      for (const rr of [R * 0.5, R * 0.86]) {
-        this.studs.circle(c * rr, s2 * rr, bar * 1.3).fill({ color: GOLD_DARK }).stroke({ color: 0x4a2a00, width: 2 });
-        this.studs.circle(c * rr - bar * 0.15, s2 * rr - bar * 0.15, bar * 0.95).fill({ color: GOLD });
-        this.studs.circle(c * rr - bar * 0.4, s2 * rr - bar * 0.4, bar * 0.35).fill({ color: 0xffffff, alpha: 0.75 });
-      }
+      const nx = -s2;
+      const ny = c;
+      const r0 = this.radius * 0.17;
+      const w0 = R * 0.008;
+      const w1 = R * 0.024;
+      const P = (r: number, w: number) => [c * r + nx * w, s2 * r + ny * w];
+      const spine = (r: number) => [c * r, s2 * r];
+      // a soft groove the blade sits in
+      this.studs.poly([...P(r0, w0 * 2.2), ...P(R, w1 * 1.9), ...P(R, -w1 * 1.9), ...P(r0, -w0 * 2.2)]).fill({ color: 0x000000, alpha: 0.28 });
+      // lit face and shaded face
+      this.studs.poly([...spine(r0), ...spine(R), ...P(R, w1), ...P(r0, w0)]).fill({ color: GOLD_LIGHT });
+      this.studs.poly([...spine(r0), ...spine(R), ...P(R, -w1), ...P(r0, -w0)]).fill({ color: GOLD_MID });
+      this.studs.poly([...P(r0, w0), ...P(R, w1), ...P(R, -w1), ...P(r0, -w0)]).stroke({ color: 0x3a2000, width: 1.5, alpha: 0.85, join: 'round' });
     }
     // inner shadow ring for depth
     this.slices.circle(0, 0, R).stroke({ color: 0x000000, width: R * 0.07, alpha: 0.3 });

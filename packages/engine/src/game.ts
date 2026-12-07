@@ -50,7 +50,7 @@ export interface GameOptions {
   /** procedural sound; false to switch off */
   sound?: Partial<SoundTheme> | false;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
   /** round server: defaults to the in-browser demo maths; pass the platform client for real sessions */
@@ -224,7 +224,8 @@ export class Game {
     const frameTex = await load(art?.frame);
     if (frameTex) board.setFrameArt(frameTex, art?.frameInset);
     const beamTex = await load(art?.frameBeam);
-    if (beamTex) board.setBeamFrame(beamTex, { corner: await load(art?.frameCorner), crest: await load(art?.frameCrest), tile: art?.frameTile, thickness: art?.frameTile ? Math.round(cell * 0.4) : undefined });
+    if (art?.frameStone) board.setStoneFrame();
+    else if (beamTex) board.setBeamFrame(beamTex, { corner: await load(art?.frameCorner), crest: await load(art?.frameCrest), tile: art?.frameTile, thickness: art?.frameTile ? Math.round(cell * 0.4) : undefined });
     // stage lighting: a cool glow behind the reels and a slow light sweep across them
     if (this.opts.backdrop) {
       const halo = new Sprite(fxTex.glow);
