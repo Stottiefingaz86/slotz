@@ -61,6 +61,8 @@ export class FxTextures {
   /** diagonal light band for shine sweeps */
   band: Texture;
   coin: Texture;
+  /** ring of flame tongues licking outward (fire orb corona) */
+  flameRing: Texture;
 
   constructor(r: Renderer) {
     this.glow = radial(128, [[0, 1], [0.18, 0.75], [0.45, 0.22], [0.75, 0.05], [1, 0]]);
@@ -98,6 +100,41 @@ export class FxTextures {
     const coin = new Graphics();
     coin.circle(28, 28, 26).fill(0xd99a00).circle(28, 26, 24).fill(0xffd54f).circle(28, 26, 15).stroke({ color: 0xfff6c2, width: 4 }).ellipse(20, 16, 8, 4).fill({ color: 0xffffff, alpha: 0.7 });
     this.coin = r.generateTexture({ target: coin, resolution: 1, antialias: true });
+    // a corona of flame tongues: teardrops licking outward from a ring, hot inside, fading out
+    this.flameRing = canvasTex(512, 512, (c) => {
+      const C = 256;
+      c.globalCompositeOperation = 'lighter';
+      const tongues = 26;
+      for (let i = 0; i < tongues; i++) {
+        const a = (i / tongues) * Math.PI * 2 + (Math.random() - 0.5) * 0.12;
+        const r0 = 150;
+        const len = 55 + Math.random() * 60;
+        const wd = 20 + Math.random() * 16;
+        c.save();
+        c.translate(C, C);
+        c.rotate(a);
+        const g = c.createLinearGradient(r0 - 20, 0, r0 + len, 0);
+        g.addColorStop(0, 'rgba(255,220,140,0.0)');
+        g.addColorStop(0.15, 'rgba(255,200,90,0.55)');
+        g.addColorStop(0.5, 'rgba(255,120,30,0.45)');
+        g.addColorStop(1, 'rgba(200,40,0,0)');
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(r0 - 20, -wd);
+        c.quadraticCurveTo(r0 + len * 0.55, -wd * 0.9, r0 + len, (Math.random() - 0.5) * 8);
+        c.quadraticCurveTo(r0 + len * 0.55, wd * 0.9, r0 - 20, wd);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+      // hot inner band the tongues grow from
+      const rg = c.createRadialGradient(C, C, 120, C, C, 190);
+      rg.addColorStop(0, 'rgba(255,170,60,0)');
+      rg.addColorStop(0.45, 'rgba(255,190,80,0.35)');
+      rg.addColorStop(1, 'rgba(255,90,10,0)');
+      c.fillStyle = rg;
+      c.fillRect(0, 0, 512, 512);
+    });
     coin.destroy();
   }
 }
@@ -159,6 +196,14 @@ export class Fx extends Container {
       const sc = (0.35 + Math.random() * 0.45) * size;
       this.push({ s, kind: 'twinkle', life: 0.5 + Math.random() * 0.4, t: -Math.random() * 0.25, vy: -30 - Math.random() * 40, vr: (Math.random() - 0.5) * 2, s0: sc, s1: sc });
     }
+  }
+
+  /** A rising ember: drifts up, wavers, fades. */
+  ember(x: number, y: number, color: number, size = 1) {
+    const s = this.take(this.tex.core, true, color);
+    s.position.set(x, y);
+    const sc = (0.12 + Math.random() * 0.16) * size;
+    this.push({ s, kind: 'mote', life: 0.6 + Math.random() * 0.5, vx: (Math.random() - 0.5) * 40 * size, vy: -(40 + Math.random() * 60) * size, drag: 0.6, g: -90 * size, vr: 0, s0: sc, s1: sc * 0.2 });
   }
 
   /** Glowing dots thrown outward that slow down and fade. */

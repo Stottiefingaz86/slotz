@@ -50,9 +50,11 @@ export interface GameOptions {
   /** procedural sound; false to switch off */
   sound?: Partial<SoundTheme> | false;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted corner bracket for the gilded frame (drawn for the top-left; mirrored), its inside corner as fractions of the image, and its arm thickness in image pixels */ frameOrnament?: string; frameOrnamentAnchor?: [number, number]; frameOrnamentArm?: number; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** premium symbols whose frames catch a light sweep while idle */ shine?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string; /** painted ticker (drawn pointing down) and its tip as fractions of the image */ wheelPointer?: string; wheelPointerTip?: [number, number] };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted corner bracket for the gilded frame (drawn for the top-left; mirrored), its inside corner as fractions of the image, and its arm thickness in image pixels */ frameOrnament?: string; frameOrnamentAnchor?: [number, number]; frameOrnamentArm?: number; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** premium symbols whose frames catch a light sweep while idle */ shine?: string[]; /** symbols wrapped in a fire orb */ aura?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string; /** painted ticker (drawn pointing down) and its tip as fractions of the image */ wheelPointer?: string; wheelPointerTip?: [number, number] };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
+  /** face for win amounts and big-win headlines */
+  numberFont?: string;
   /** round server: defaults to the in-browser demo maths; pass the platform client for real sessions */
   rgs?: RgsLike;
   /** how coin and jackpot values read: multiples of the bet (Booming style) or money */
@@ -213,6 +215,7 @@ export class Game {
 
     const boardFx = new Fx(ticker, fxTex);
     if (this.opts.displayFont) fonts.display = `${this.opts.displayFont}, ${FONT}`;
+    if (this.opts.numberFont) fonts.numbers = `${this.opts.numberFont}, ${fonts.display}`;
     const ways = this.data.info?.mechanic === 'waysHoldWin';
     const cell = this.data.game.cols <= 5 ? 200 : 172;
     const board = new Board(ticker, assets, boardFx, this.data.game.cols, this.data.game.rows, cell);
@@ -223,6 +226,7 @@ export class Game {
     board.winFlight = this.opts.winFlight ?? 'energy';
     board.sparkleIds = new Set(art?.sparkle ?? []);
     board.shineIds = new Set(art?.shine ?? []);
+    board.auraIds = new Set(art?.aura ?? []);
     const reelTex = await load(art?.reels);
     if (reelTex) board.setReelArt(reelTex);
     const frameTex = await load(art?.frame);

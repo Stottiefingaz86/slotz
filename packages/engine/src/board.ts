@@ -636,7 +636,75 @@ export class Board extends Container {
     }));
   }
 
+  /** symbols wrapped in a fire orb (the bolt skull) */
+  auraIds = new Set<string>();
+  private auraT = 0;
+  private emberT = 0;
+
+  private tickAura(dt: number) {
+    if (!this.auraIds.size) return;
+    this.auraT += dt;
+    this.emberT -= dt;
+    const spawn = this.emberT <= 0;
+    if (spawn) this.emberT = 0.035;
+    const S = this.cellSize;
+    this.grid.forEach((col) => col.forEach((v) => {
+      const on = this.auraIds.has(v.cell);
+      let a = (v as SymbolView & { aura?: Container }).aura;
+      if (!on) {
+        if (a) a.visible = false;
+        return;
+      }
+      if (!a) {
+        a = new Container();
+        const orb = new Sprite(this.fx.tex.glow);
+        orb.anchor.set(0.5);
+        orb.tint = 0xff4a10;
+        orb.width = orb.height = S * 1.7;
+        const hot = new Sprite(this.fx.tex.glow);
+        hot.anchor.set(0.5);
+        hot.tint = 0xffb040;
+        hot.width = hot.height = S * 0.95;
+        const r1 = new Sprite(this.fx.tex.flameRing);
+        r1.anchor.set(0.5);
+        r1.width = r1.height = S * 1.38;
+        const r2 = new Sprite(this.fx.tex.flameRing);
+        r2.anchor.set(0.5);
+        r2.width = r2.height = S * 1.22;
+        r2.rotation = 0.6;
+        r2.tint = 0xffd080;
+        a.addChild(orb, hot, r1, r2);
+        a.blendMode = 'add';
+        a.alpha = 0;
+        v.addChildAt(a, 0);
+        (v as SymbolView & { aura?: Container }).aura = a;
+      }
+      a.visible = true;
+      // only fully lit once the skull has settled in its cell
+      const settled = v.alpha > 0.97;
+      a.alpha += ((settled ? 1 : 0.55) - a.alpha) * Math.min(1, dt * 6);
+      const t = this.auraT + v.x * 0.01;
+      const [orb, hot, r1, r2] = a.children as Sprite[];
+      const fl = 0.85 + 0.1 * Math.sin(t * 7.3) + 0.05 * Math.sin(t * 17.1);
+      orb!.alpha = 0.8 * fl;
+      hot!.alpha = 0.35 + 0.15 * Math.sin(t * 5.1);
+      r1!.rotation = t * 0.9;
+      r2!.rotation = 0.6 - t * 1.3;
+      const sc1 = (S * 1.38 / this.fx.tex.flameRing.width) * (1 + 0.04 * Math.sin(t * 9));
+      r1!.scale.set(sc1);
+      r2!.scale.set((S * 1.22 / this.fx.tex.flameRing.width) * (1 + 0.05 * Math.sin(t * 11 + 1)));
+      r1!.alpha = 1 * fl;
+      r2!.alpha = 0.85;
+      if (spawn && settled && a.alpha > 0.6) {
+        const ang = Math.random() * Math.PI * 2;
+        const rr = S * (0.36 + Math.random() * 0.1);
+        this.fx.ember(v.x + Math.cos(ang) * rr, v.y + Math.sin(ang) * rr * 0.9, Math.random() < 0.5 ? 0xffa030 : 0xff6a10, S / 200);
+      }
+    }));
+  }
+
   private idleGlints(dt: number) {
+    this.tickAura(dt);
     this.idleShine(dt);
     if (!this.sparkleIds.size) return;
     this.glintT -= dt;

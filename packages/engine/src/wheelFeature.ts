@@ -119,6 +119,46 @@ export function createWheelFeature(d: {
     else meter.position.set(r.x + r.w * 0.02, r.y + r.h + 34);
   };
 
+  /** the meter flies in from outside and bangs into the frame: the reels jolt, sparks fly along the seam */
+  const slamMeter = () => {
+    const s = bs();
+    const end = { x: meter.x, y: meter.y };
+    const land = mode === 'landscape';
+    const far = 170 * s;
+    const start = land ? { x: end.x - far, y: end.y } : { x: end.x, y: end.y + far };
+    meter.materialise();
+    gsap.killTweensOf(meter);
+    meter.position.set(start.x, start.y);
+    const sc = meter.scale.x;
+    const tl = gsap.timeline();
+    // accelerate into the frame
+    tl.to(meter, { x: end.x + (land ? 6 * s : 0), y: end.y - (land ? 0 : 6 * s), duration: 0.2, ease: 'power4.in' });
+    tl.call(() => {
+      camera.shake(0.45);
+      camera.punch(0.03);
+      // the reels take the hit
+      const bx = home.board.x;
+      const by = home.board.y;
+      gsap.fromTo(board, land ? { x: bx + 16 * s } : { y: by - 16 * s }, land ? { x: bx, duration: 0.6, ease: 'elastic.out(1.2, 0.3)' } : { y: by, duration: 0.6, ease: 'elastic.out(1.2, 0.3)' });
+      // squash against the frame
+      gsap.fromTo(meter.scale, land ? { x: sc * 0.86, y: sc * 1.04 } : { x: sc * 1.04, y: sc * 0.86 }, { x: sc, y: sc, duration: 0.5, ease: 'elastic.out(1.3, 0.35)' });
+      // sparks and dust along the seam
+      const r = boardRect();
+      for (let i = 0; i < 6; i++) {
+        const f = (i + 0.5) / 6;
+        const wpt = land ? { x: r.x - 6 * s, y: r.y + r.h * f } : { x: r.x + r.w * f, y: r.y + r.h + 6 * s };
+        const lp = board.toLocal(wpt, d.world);
+        board.fx.sparkle(lp.x, lp.y, 0xffd27a, 2, board.cellSize * 0.12, 0.7);
+        board.fx.motes(lp.x, lp.y, 0xffc060, 3, 420, 0.8);
+        if (i % 2 === 0) board.fx.dust(lp.x, lp.y, 0.6);
+      }
+      board.fx.bloom(...(() => { const lp = board.toLocal(land ? { x: r.x, y: r.y + r.h / 2 } : { x: r.x + r.w / 2, y: r.y + r.h }, d.world); return [lp.x, lp.y] as const; })(), 0xffe0a0, 1.6, 0.8);
+    });
+    // rebound off the frame and settle
+    tl.to(meter, { x: end.x - (land ? 14 * s : 0), y: end.y + (land ? 0 : 14 * s), duration: 0.12, ease: 'power2.out' });
+    tl.to(meter, { x: end.x, y: end.y, duration: 0.45, ease: 'bounce.out' });
+  };
+
   const titleFade = (on: boolean) => d.title && gsap.to(d.title, { alpha: on ? 1 : 0, duration: 0.35 });
 
   // ------------------------------------------------------------- effects
@@ -306,7 +346,7 @@ export function createWheelFeature(d: {
       meter.set(count, false);
       arcs.zap(cellW(bolts[0]!), () => meter.centre, { life: 0.5, width: 5, branches: 2, grow: 0.12 });
       await wait(0.2);
-      meter.materialise();
+      slamMeter();
       const t = tierFor(count) ?? tiers[0]!;
       if (wheel.skin !== t.id) wheel.setTier(t.id, t.values, true);
       skin(t.id);

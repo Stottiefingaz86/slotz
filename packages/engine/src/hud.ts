@@ -1,11 +1,40 @@
 import { gsap } from 'gsap';
-import { Container, Graphics, Sprite, Text, type Texture, type TextStyleOptions } from 'pixi.js';
+import { Container, FillGradient, Graphics, Sprite, Text, type Texture, type TextStyleOptions } from 'pixi.js';
 import { lighten, type Fx } from './fx.js';
 import type { SpeedPreset, WinTier } from './presets.js';
 
 export const FONT = '"Outfit Variable", Outfit, Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
 /** Display face for coin values, jackpots and big headlines; a game can set its own (e.g. a slab serif). */
-export const fonts = { display: FONT };
+export const fonts = { display: FONT, /** face for win amounts and big-win headlines (defaults to display) */ numbers: '' };
+
+/** Metallic gold fill for win text: bright crown, hard mid-line, deep bronze foot. */
+export const goldFill = () =>
+  new FillGradient({
+    type: 'linear',
+    start: { x: 0, y: 0 },
+    end: { x: 0, y: 1 },
+    colorStops: [
+      { offset: 0, color: 0xfffbe2 },
+      { offset: 0.38, color: 0xffe07a },
+      { offset: 0.52, color: 0xf6b52c },
+      { offset: 0.56, color: 0xe39a18 },
+      { offset: 1, color: 0x9c5a06 },
+    ],
+    textureSpace: 'local',
+  });
+
+/** Gold win type in the number face: dark bronze outline, warm drop shadow. */
+export const winStyle = (size: number, extra: Partial<TextStyleOptions> = {}): TextStyleOptions => ({
+  fontFamily: fonts.numbers || fonts.display,
+  fontWeight: '900',
+  fontSize: size,
+  fill: goldFill(),
+  stroke: { color: 0x2a1200, width: Math.max(2, Math.round(size / 9)), join: 'round' },
+  dropShadow: { color: 0x000000, alpha: 0.65, blur: Math.round(size / 10), distance: Math.round(size / 16), angle: Math.PI / 2 },
+  align: 'center',
+  letterSpacing: Math.round(size / 40),
+  ...extra,
+});
 
 /** Display text: heavy weight, thin outline, soft shadow (no cartoon strokes). */
 export const style = (size: number, fill: number | string = 0xffffff, strokeColor = 0x14062b, extra: Partial<TextStyleOptions> = {}): TextStyleOptions => ({
@@ -66,6 +95,7 @@ export class WinCounter extends Container {
 
   /** ribbon: a banner with folded ends and display type (wheel games) */
   private ribbon = false;
+  private goldSet = false;
 
   configure(mode: 'row' | 'stack', width: number, opts: { ribbon?: boolean } = {}) {
     this.mode = mode;
@@ -181,14 +211,23 @@ export class WinCounter extends Container {
       this.value.text = '';
       return;
     }
-    this.caption.style.fill = 0xffd36e;
-    this.caption.style.fontSize = 24;
-    this.caption.style.letterSpacing = 4;
-    this.caption.style.stroke = { color: 0x1a0a00, width: 5, join: 'round' };
-    this.value.style.fontSize = 58;
-    this.value.style.fill = 0xffffff;
-    this.value.style.stroke = { color: 0x1a0a00, width: 8, join: 'round' };
-    this.value.style.dropShadow = { color: 0x000000, alpha: 0.6, blur: 4, distance: 4, angle: Math.PI / 2 };
+    if (fonts.numbers) {
+      if (!this.goldSet) {
+        this.goldSet = true;
+        this.caption.style = winStyle(26, { fill: 0xffe7a0, letterSpacing: 6, fontWeight: '700', stroke: { color: 0x2a1200, width: 5, join: 'round' } });
+        this.value.style = winStyle(62);
+      }
+      this.value.style.fontSize = 62;
+    } else {
+      this.caption.style.fill = 0xffd36e;
+      this.caption.style.fontSize = 24;
+      this.caption.style.letterSpacing = 4;
+      this.caption.style.stroke = { color: 0x1a0a00, width: 5, join: 'round' };
+      this.value.style.fontSize = 58;
+      this.value.style.fill = 0xffffff;
+      this.value.style.stroke = { color: 0x1a0a00, width: 8, join: 'round' };
+      this.value.style.dropShadow = { color: 0x000000, alpha: 0.6, blur: 4, distance: 4, angle: Math.PI / 2 };
+    }
     const centred = !this.caption.text;
     this.caption.position.set(0, -30);
     this.value.position.set(0, centred ? 0 : 10);
@@ -290,6 +329,10 @@ export class BigWin extends Container {
     this.rays.blendMode = 'add';
     this.title.anchor.set(0.5);
     this.amount.anchor.set(0.5);
+    if (fonts.numbers) {
+      this.title.style = winStyle(132, { stroke: { color: 0x2a1000, width: 14, join: 'round' }, dropShadow: { color: 0xff8a00, alpha: 0.55, blur: 26, distance: 0, angle: 0 } });
+      this.amount.style = winStyle(92, { stroke: { color: 0x2a1000, width: 10, join: 'round' } });
+    }
     this.addChild(this.bg, this.halo, this.rays, this.title, this.amount);
     this.resize(w, h);
     this.visible = false;

@@ -246,10 +246,9 @@ export class PrizeWheel extends Container {
       outerCenter: { x: 0.5, y: 0.5 },
       outerRadius: 0.5,
       colorStops: [
-        { offset: 0, color: 0xfff3c4 },
-        { offset: 0.35, color: 0xf2c04a },
-        { offset: 0.8, color: 0xb87a14 },
-        { offset: 1, color: 0x7a4a06 },
+        { offset: 0, color: 0xfff0b0 },
+        { offset: 0.45, color: 0xf0b83c },
+        { offset: 1, color: 0xa86c10 },
       ],
       textureSpace: 'local',
     });
@@ -277,15 +276,13 @@ export class PrizeWheel extends Container {
       this.studs.poly(strip(0.5, 0.62)).fill({ color: 0x7a4a06, alpha: 0.85 });
       this.studs.poly(strip(0.62, 1)).fill({ color: GOLD_LIGHT });
       this.studs.poly(strip(0.8, 0.92)).fill({ color: 0xfff6d8, alpha: 0.7 });
-      // domed stud: shadow, dark collar, gold dome, glint
-      const sr = w * 1.45;
+      // small gold ball riveted on the bar
+      const sr = w * 1.2;
       const sx = c * R * 0.6;
       const sy = s2 * R * 0.6;
-      this.studs.circle(sx + sr * 0.12, sy + sr * 0.22, sr * 1.08).fill({ color: 0x000000, alpha: 0.4 });
-      this.studs.circle(sx, sy, sr).fill({ color: 0x3a2000 });
-      this.studs.circle(sx, sy, sr * 0.88).fill({ color: GOLD_DARK });
-      this.studs.circle(sx, sy, sr * 0.72).fill(stud).stroke({ color: 0x5a3500, width: Math.max(1, sr * 0.08) });
-      this.studs.ellipse(sx - sr * 0.22, sy - sr * 0.26, sr * 0.24, sr * 0.15).fill({ color: 0xffffff, alpha: 0.75 });
+      this.studs.circle(sx + sr * 0.1, sy + sr * 0.18, sr * 1.02).fill({ color: 0x000000, alpha: 0.3 });
+      this.studs.circle(sx, sy, sr).fill(stud).stroke({ color: 0x4a2a00, width: Math.max(1, sr * 0.14) });
+      this.studs.ellipse(sx - sr * 0.28, sy - sr * 0.32, sr * 0.3, sr * 0.2).fill({ color: 0xffffff, alpha: 0.7 });
     }
     // inner shadow ring for depth
     this.slices.circle(0, 0, R).stroke({ color: 0x000000, width: R * 0.07, alpha: 0.3 });
