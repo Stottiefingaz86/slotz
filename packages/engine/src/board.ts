@@ -123,7 +123,7 @@ export class SymbolView extends Container {
   private shineMask?: Sprite;
 
   /** Diagonal light band sweeping across the symbol, clipped to its art. */
-  sweep(band: Texture, delay = 0, duration = 0.5) {
+  sweep(band: Texture, delay = 0, duration = 0.5, tint = 0xffffff) {
     if (!this.shine) {
       this.shineMask = new Sprite();
       this.shineMask.anchor.set(0.5);
@@ -143,6 +143,7 @@ export class SymbolView extends Container {
     sh.width = this.size * 0.55;
     sh.visible = true;
     sh.alpha = 0.9;
+    sh.tint = tint;
     gsap.killTweensOf(sh);
     gsap.fromTo(sh, { x: -this.size * 0.85 }, { x: this.size * 0.85, delay, duration, ease: 'power2.inOut', onComplete: () => { sh.visible = false; } });
   }
@@ -617,7 +618,26 @@ export class Board extends Container {
   private glintT = 0.6;
   private sweepT = 2;
 
+  /** premium symbols whose gold frames catch a light sweep while idle */
+  shineIds = new Set<string>();
+  private shineT = 1.2;
+
+  private idleShine(dt: number) {
+    if (!this.shineIds.size) return;
+    this.shineT -= dt;
+    if (this.shineT > 0) return;
+    this.shineT = 2.2 + Math.random() * 0.9;
+    let i = 0;
+    this.grid.forEach((col, c) => col.forEach((v, r) => {
+      if (!this.shineIds.has(v.cell) || v.alpha < 0.97 || v.filters?.length || Math.abs(v.y - this.cellY(r)) > 1 || Math.abs(v.x - this.cellX(c)) > 1) return;
+      const d = i++ * 0.08;
+      v.sweep(this.fx.tex.band, d, 0.75, 0xfff0c0);
+      gsap.delayedCall(d + 0.55, () => this.fx.sparkle(v.x + this.cellSize * 0.36, v.y + this.cellSize * 0.36, 0xffe08a, 1, this.cellSize * 0.05, 0.9));
+    }));
+  }
+
   private idleGlints(dt: number) {
+    this.idleShine(dt);
     if (!this.sparkleIds.size) return;
     this.glintT -= dt;
     this.sweepT -= dt;

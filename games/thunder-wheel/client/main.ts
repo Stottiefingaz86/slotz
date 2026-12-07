@@ -33,6 +33,7 @@ async function start() {
     art: {
       tiles: ['H1', 'H2', 'H3'],
       sparkle: ['L1', 'L2', 'L3'],
+      shine: ['H1'],
       fit: { L1: 0.96, L2: 0.94, L3: 0.92, B: 1.06 },
       colors: { H1: 0x4cc9ff, H2: 0xb388ff, H3: 0x4fd1c5, L1: 0xdff4ff, L2: 0xff4d5e, L3: 0x4d8bff, B: 0xffd23f },
       symbols: { H1: './art/H1.png', H2: './art/H2.png', H3: './art/H3.png', L1: './art/L1.png', L2: './art/L2.png', L3: './art/L3.png', B: './art/B.png', C: './art/C.png' },
