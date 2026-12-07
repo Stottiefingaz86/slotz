@@ -9,7 +9,7 @@ USE = {
     'wheel': 'motion_photos_on', 'tumble': 'stacks', 'fair': 'verified_user', 'office': 'apartment',
     'wallet': 'account_balance_wallet', 'info': 'info', 'chev': 'chevron_right', 'chevl': 'chevron_left',
     'bolt': 'bolt', 'gift': 'featured_seasonal_and_gifts', 'user': 'person', 'fire': 'local_fire_department', 'close': 'close',
-    'trophy': 'trophy', 'ext': 'open_in_new', 'bell': 'notifications', 'reload': 'autorenew', 'calendar': 'calendar_month', 'expand': 'fullscreen', 'play': 'play_arrow',
+    'trophy': 'trophy', 'ext': 'open_in_new', 'bell': 'notifications', 'pip': 'pip_exit', 'full': 'open_in_full', 'reload': 'autorenew', 'calendar': 'calendar_month', 'expand': 'fullscreen', 'play': 'play_arrow',
 }
 out = {}
 for k, n in USE.items():

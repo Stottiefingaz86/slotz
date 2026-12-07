@@ -119,6 +119,7 @@ function tile(g: LobbyGame) {
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
       <button class="tile-info" data-info="${esc(g.id)}" aria-label="About ${esc(g.name)}">${svg('info')}</button>
     </div>
+    <button class="tile-mini" data-mini="${esc(g.id)}" aria-label="Play ${esc(g.name)} in mini player" title="Mini player">${svg('ext')}</button>
   </article>`;
 }
 
@@ -146,7 +147,7 @@ function shell() {
       <div class="hgroup">
         <button class="hg-btn gift" data-rewards aria-label="Rewards">${svg('gift')}<i class="cnt" data-rw-dot hidden></i></button>
         <button class="hg-btn" data-notes aria-label="Notifications">${svg('bell')}</button>
-        <button class="hg-acct" data-account aria-label="Account"><span class="avatar">${esc(initials)}</span>${svg('chev', 'ic hg-chev')}</button>
+        <button class="hg-acct" data-account aria-label="Account"><span class="avatar">${svg('user')}</span>${svg('chev', 'ic hg-chev')}</button>
       </div>
     </div>
     <div class="rw-pop" data-rw-pop hidden></div>
@@ -415,9 +416,16 @@ async function refreshBalance() {
 
 // ------------------------------------------------------------------ game overlay
 
-async function launch(gameId: string, mode: 'real' | 'fun') {
+let current: { el: HTMLElement; close: () => void; gameId: string } | null = null;
+
+/** Opens a game. Full screen by default; `mini` floats it in a small draggable window over the lobby.
+ *  Both are the same element, so switching between them never reloads the game. */
+async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   const g = byId(gameId);
   if (!g) return;
+  if (mini && innerWidth < 768) mini = false; // phones always get the full player
+  if (current?.gameId === gameId) return setMini(current.el, mini);
+  current?.close();
   let url: string;
   try {
     const s = await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href });
@@ -430,21 +438,27 @@ async function launch(gameId: string, mode: 'real' | 'fun') {
   store.set('recent', JSON.stringify(state.recent));
   const ov = document.createElement('div');
   ov.className = 'player';
-  ov.innerHTML = `<div class="player-bar">
-      <button class="pb" data-x aria-label="Back to lobby">${svg('close')}</button>
-      <b>${esc(g.name)}</b><span class="muted">${mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${pct(g.rtp ?? 0.96)}</span>
+  const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
+  ov.innerHTML = `<div class="player-bar" data-drag>
+      <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
+      ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${pct(g.rtp ?? 0.96)}</span>
       <span class="grow"></span>
-      <button class="pb" data-fs aria-label="Full screen">${svg('expand')}</button>
+      <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
+      <button class="pb full-only" data-fs aria-label="Full screen">${svg('expand')}</button>
+      <button class="pb mini-only" data-to-full aria-label="Expand" title="Expand">${svg('full')}</button>
+      <button class="pb mini-only" data-collapse aria-label="Minimise" title="Minimise">${svg('chev', 'ic pb-chev')}</button>
+      <button class="pb mini-only" data-x aria-label="Close">${svg('close')}</button>
     </div>
-    <iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+    <div class="player-body"><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
   document.body.appendChild(ov);
-  document.body.classList.add('playing');
+  setMini(ov, mini);
   requestAnimationFrame(() => ov.classList.add('open'));
   const close = () => {
     ov.classList.remove('open');
     document.body.classList.remove('playing');
     setTimeout(() => ov.remove(), 250);
     window.removeEventListener('message', onMsg);
+    if (current?.el === ov) current = null;
     void refreshBalance();
     renderContent();
   };
@@ -456,8 +470,46 @@ async function launch(gameId: string, mode: 'real' | 'fun') {
     }
   };
   window.addEventListener('message', onMsg);
-  ov.querySelector('[data-x]')!.addEventListener('click', close);
-  ov.querySelector('[data-fs]')!.addEventListener('click', () => void ov.requestFullscreen?.().catch(() => undefined));
+  current = { el: ov, close, gameId };
+  ov.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-x]')) return close();
+    if (t.closest('[data-fs]')) return void ov.requestFullscreen?.().catch(() => undefined);
+    if (t.closest('[data-to-mini]')) return setMini(ov, true);
+    if (t.closest('[data-to-full]')) return setMini(ov, false);
+    if (t.closest('[data-collapse]')) return void ov.classList.toggle('collapsed');
+  });
+  dragMini(ov);
+}
+
+function setMini(ov: HTMLElement, mini: boolean) {
+  ov.classList.toggle('mini', mini);
+  ov.classList.remove('collapsed');
+  if (!mini) ov.style.left = ov.style.top = '';
+  document.body.classList.toggle('playing', !mini);
+}
+
+/** Drag the mini player by its title bar; it stays inside the window. */
+function dragMini(ov: HTMLElement) {
+  const bar = $('[data-drag]', ov);
+  bar.addEventListener('pointerdown', (e) => {
+    if (!ov.classList.contains('mini') || (e.target as HTMLElement).closest('button')) return;
+    const r = ov.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    bar.setPointerCapture(e.pointerId);
+    ov.classList.add('dragging');
+    const move = (m: PointerEvent) => {
+      ov.style.left = `${Math.min(innerWidth - r.width - 8, Math.max(8, m.clientX - dx))}px`;
+      ov.style.top = `${Math.min(innerHeight - 56, Math.max(8, m.clientY - dy))}px`;
+    };
+    const up = () => {
+      ov.classList.remove('dragging');
+      bar.removeEventListener('pointermove', move);
+      bar.removeEventListener('pointerup', up);
+    };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', up);
+  });
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -491,21 +543,31 @@ function info(gameId: string) {
 
 function headerPop(kind: 'notes' | 'account') {
   const pop = $('[data-hpop]');
-  if (!pop.hidden && pop.dataset.kind === kind) return void (pop.hidden = true);
+  if (!pop.hidden && pop.dataset.kind === kind) {
+    pop.hidden = true;
+    return syncHeaderPop();
+  }
   $('[data-rw-pop]').hidden = true;
   pop.dataset.kind = kind;
   pop.classList.toggle('acct', kind === 'account');
   pop.innerHTML =
     kind === 'notes'
       ? `<div class="hp-head"><b>Notifications</b></div><div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Wins, claims and new releases show up here.</small></div>`
-      : `<div class="hp-head"><span class="avatar">${esc(state.player.replace(/^guest-/, '').slice(0, 2).toUpperCase())}</span><div><b>${esc(state.player)}</b><small>Demo player</small></div></div>
-        <button class="hp-row" data-wallet>${svg('wallet')}<span>Wallet</span></button>
+      : `<button class="hp-row" data-wallet>${svg('wallet')}<span>Wallet</span></button>
         <button class="hp-row" data-rewards>${svg('gift')}<span>Rewards</span></button>
         <button class="hp-row" data-view="favourites">${svg('heart')}<span>Favourites</span></button>
-        <button class="hp-row" data-view="recent">${svg('recent')}<span>Continue Playing</span></button>
+        <button class="hp-row" data-view="recent">${svg('recent')}<span>Recently Played</span></button>
         <button class="hp-row" data-fair>${svg('fair')}<span>Provably Fair</span></button>
-        <a class="hp-row" href="admin/">${svg('office')}<span>Back Office</span></a>`;
+        <a class="hp-row" href="admin/">${svg('office')}<span>Back Office</span></a>
+        <div class="hp-foot">${esc(state.player)} · demo</div>`;
   pop.hidden = false;
+  syncHeaderPop();
+}
+/** Mark the header button whose dropdown is open (Rainbet: lighter button, chevron flips up). */
+function syncHeaderPop() {
+  const pop = $('[data-hpop]');
+  $('[data-account]').classList.toggle('on', !pop.hidden && pop.dataset.kind === 'account');
+  $('[data-notes]').classList.toggle('on', !pop.hidden && pop.dataset.kind === 'notes');
 }
 
 function fairInfo() {
@@ -561,7 +623,10 @@ async function boot() {
     const hp = $('[data-hpop]');
     if (t.closest('[data-notes]')) return headerPop('notes');
     if (t.closest('[data-account]')) return headerPop('account');
-    if (!t.closest('[data-hpop]') || t.closest('.hp-row')) hp.hidden = true;
+    if (!t.closest('[data-hpop]') || t.closest('.hp-row')) {
+      hp.hidden = true;
+      syncHeaderPop();
+    }
     if (t.closest('[data-rewards]')) return void openRewards();
     if (!t.closest('[data-rw-pop]')) $('[data-rw-pop]').hidden = true;
     const fav = t.closest<HTMLElement>('[data-fav]');
@@ -632,6 +697,8 @@ async function boot() {
     }
     if (t.closest('[data-wallet]')) return currencyPicker();
     if (t.closest('[data-fair]')) return fairInfo();
+    const mini = t.closest<HTMLElement>('[data-mini]');
+    if (mini) return void launch(mini.dataset.mini!, state.mode, true);
     const c = t.closest<HTMLElement>('.tile[data-game]');
     if (c) return void launch(c.dataset.game!, state.mode);
   });
@@ -643,6 +710,7 @@ async function boot() {
     if (e.key === 'Escape') {
       $('[data-rw-pop]').hidden = true;
       $('[data-hpop]').hidden = true;
+      syncHeaderPop();
     }
     const c = (e.target as HTMLElement).closest?.('.tile[data-game]') as HTMLElement | null;
     if (c && e.key === 'Enter') void launch(c.dataset.game!, state.mode);

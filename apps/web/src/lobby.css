@@ -519,3 +519,50 @@ body.rail .sn-list > .sn-label:first-child { display: none; }
   .wal { width: 46px; height: 42px; }
   .hpop { position: fixed; top: auto; bottom: 86px; left: 12px; right: 12px; width: auto; }
 }
+
+/* tile: mini-player button on hover (Stake style) */
+.tile-mini { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; background: rgba(36, 42, 47, 0.92); color: #fff; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s, background 0.15s; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+.tile-mini .ic { width: 22px; height: 22px; }
+.tile:hover .tile-mini, .tile:focus-within .tile-mini { opacity: 1; transform: none; }
+.tile-mini:hover { background: var(--s3); }
+@media (hover: none), (max-width: 767px) { .tile-mini { display: none; } }
+
+/* player: full screen, or floating mini window */
+.player-body { flex: 1; min-height: 0; display: flex; }
+.player-body iframe { flex: 1; }
+.player .mini-only { display: none; }
+.pb-ico { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; }
+.player.mini { inset: auto 24px 24px auto; width: 480px; height: auto; border-radius: 12px; background: var(--s1); overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06); transform-origin: 100% 100%; }
+.player.mini[style*="left"] { right: auto; bottom: auto; }
+.player.mini .full-only { display: none; }
+.player.mini .mini-only { display: grid; }
+.player.mini .player-bar { display: flex; height: 52px; padding: 0 8px 0 14px; gap: 10px; background: var(--s1); border-bottom: 0; cursor: grab; user-select: none; font-size: 15px; }
+.player.mini.dragging .player-bar { cursor: grabbing; }
+.player.mini.dragging iframe { pointer-events: none; }
+.player.mini .pb { width: 36px; height: 36px; background: none; color: var(--text-2); }
+.player.mini .pb:hover { background: var(--s2); color: var(--text); }
+.player.mini .pb .ic { width: 20px; height: 20px; }
+.player.mini .pb-chev { transform: rotate(90deg); transition: transform 0.15s; }
+.player.mini.collapsed .pb-chev { transform: rotate(-90deg); }
+.player.mini .player-body { flex: none; height: 300px; background: #000; }
+.player.mini.collapsed .player-body { display: none; }
+.player.mini:not(.open) { transform: translateY(12px) scale(0.98); }
+body.rail .sn-toggle { box-shadow: none; }
+.sn-btn:focus:not(:focus-visible), .hbtn:focus:not(:focus-visible), .hg-btn:focus:not(:focus-visible) { outline: none; }
+
+/* avatar: person icon in a dark circle (Rainbet), lighter button + flipped chevron while open */
+.hg-acct { padding: 0 8px 0 6px; gap: 6px; }
+.hg-acct .avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--well); box-shadow: none; color: var(--text); }
+.hg-acct .avatar .ic { width: 18px; height: 18px; }
+.hg-acct.on, .hg-btn.on { background: var(--s3); color: var(--text); }
+.hg-acct .hg-chev { transition: transform 0.15s; }
+.hg-acct.on .hg-chev { transform: rotate(-90deg); }
+.hpop.acct { width: 240px; padding: 6px 0; }
+.hpop.acct .hp-row { height: 44px; font-size: 15px; }
+.hpop.acct .hp-row .ic { color: var(--text); }
+.hp-foot { margin: 6px 6px 0; padding: 10px 12px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+/* a little more room in the mini player so the game's start screen fits */
+.player.mini { width: 560px; }
+.player.mini .player-body { height: 350px; }
+.player.mini .player-body { position: relative; overflow: hidden; height: 350px; }
+.player.mini .player-body iframe { position: absolute; left: 0; top: 0; width: 960px; height: 600px; flex: none; transform: scale(0.58334); transform-origin: 0 0; }
