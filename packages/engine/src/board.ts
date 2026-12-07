@@ -483,7 +483,7 @@ export class Board extends Container {
 
   /** 'drop' = falling stacks (Hacksaw style); 'reels' = classic spinning reel strips (BGaming style) */
   spinStyle: 'drop' | 'reels' = 'drop';
-  private stripBlur = new BlurFilter({ strengthX: 0, strengthY: 22, quality: 2 });
+  private stripBlur = new BlurFilter({ strengthX: 0, strengthY: 9, quality: 2 });
 
   /**
    * Classic reel spin: every column kicks up, spins as a blurred strip, then
@@ -500,17 +500,17 @@ export class Board extends Container {
     const H = this.pixelHeight;
     const ids = this.streamIds.filter((id) => this.assets.get(id)) as string[];
     const filler = () => ids[Math.floor(Math.random() * ids.length)] ?? cells[0]![0]!;
-    const V = S * 19; // strip speed, px/s
-    const kick = 0.13;
-    const firstStop = 0.22 + speed.dropDuration * 0.8;
-    const stagger = speed.columnStagger * 2.1;
+    const V = S * 11; // strip speed, px/s: fast, but symbols still read as they stream
+    const kick = 0.22; // wind-up, in cells
+    const firstStop = 0.1 + speed.dropDuration * 2;
+    const stagger = speed.columnStagger * 2.6;
     this.clearHighlight();
 
     type Item = { v: SymbolView; base: number };
     let antDelay = 0;
     const done = cells.map(async (col, c) => {
       // the strip: what is on screen now plus two fillers above
-      const strip: Item[] = (this.grid[c] ?? []).map((v, r) => ({ v, base: this.cellY(r) }));
+      const strip: Item[] = (this.grid[c] ?? []).map((v, r) => { v.reset(); return { v, base: this.cellY(r) }; });
       if (!strip.length) for (let r = 0; r < this.rows; r++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(r) }); }
       for (let i = 1; i <= 2; i++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(0) - i * S }); }
       const n = strip.length;
@@ -526,19 +526,20 @@ export class Board extends Container {
       const stopAt = firstStop + c * stagger + antDelay;
       const delay = c * speed.columnStagger * 0.6;
 
-      // 1. kick: a short pull up before the strip lets go
+      // 1. wind-up: the strip pulls back up before it lets go
       await wait(delay);
-      await new Promise<void>((res) => gsap.to(st, { off: -S * kick, duration: 0.11, ease: 'power2.out', onUpdate: place, onComplete: res }));
-      for (const it of strip) it.v.filters = [this.stripBlur];
+      await new Promise<void>((res) => gsap.to(st, { off: -S * kick, duration: 0.16, ease: 'power2.out', onUpdate: place, onComplete: res }));
 
-      // 2. spin until this column's stop time
+      // 2. accelerate down to full speed (~0.2s), then spin until this column's stop time
       let spinning = true;
       let vel = 0;
+      let blurred = false;
       const t0 = performance.now();
       const tick = () => {
         if (!spinning) return;
         const dt = Math.min(0.05, gsap.ticker.deltaRatio() / 60);
-        vel = Math.min(V, vel + V * dt * 9); // spin up over ~0.1s
+        vel = Math.min(V, vel + V * dt * 5);
+        if (!blurred && vel > V * 0.45) { blurred = true; for (const it of strip) it.v.filters = [this.stripBlur]; }
         st.off += vel * dt;
         wrap();
         place();
@@ -547,7 +548,7 @@ export class Board extends Container {
       if (anticipating) {
         const light = this.colLights[c]!;
         light.tint = 0xffc400;
-        const hot = Math.max(0, stopAt - speed.anticipation - delay - 0.11);
+        const hot = Math.max(0, stopAt - speed.anticipation - delay - 0.16);
         gsap.delayedCall(hot, () => {
           hooks.onAnticipate?.(c);
           gsap.to(light, { alpha: 0.3, duration: 0.2 });
@@ -555,13 +556,15 @@ export class Board extends Container {
           for (let i = 0; i < 6; i++) gsap.delayedCall(i * 0.16, () => this.fx.sparkle(this.cellX(c) + (i % 2 ? -1 : 1) * S * 0.46, H * (0.15 + 0.7 * Math.random()), 0xffc400, 1, 20, 0.8));
         });
       }
-      const elapsed = (performance.now() - t0) / 1000 + delay + 0.11;
+      const elapsed = (performance.now() - t0) / 1000 + delay + 0.16;
       await wait(Math.max(0.05, stopAt - elapsed));
       spinning = false;
       gsap.ticker.remove(tick);
 
-      // 3. stop: stack the result right above the strip and ride everything down
-      const top = Math.min(...strip.map((it) => it.base + st.off));
+      // 3. stop: re-base the strip to offset 0, stack the result right above it, ride everything down
+      for (const it of strip) it.base += st.off;
+      st.off = 0;
+      const top = Math.min(...strip.map((it) => it.base));
       const D = this.cellY(this.rows - 1) - (top - S);
       const finals: Item[] = col.map((cell, r) => {
         const v = this.make(cell);
@@ -570,31 +573,26 @@ export class Board extends Container {
         return { v, base: this.cellY(r) - D };
       });
       this.grid[c] = finals.map((it) => it.v); // landing hooks see the new views
+      // one filler rides above the result so the slam past the stop shows no gap
+      const cap = this.make(filler());
+      cap.x = this.cellX(c);
+      cap.filters = [this.stripBlur];
+      strip.push({ v: cap, base: this.cellY(0) - S - D });
       const all = [...strip, ...finals];
-      const from = st.off;
-      for (const it of all) it.base += from; // re-base everything to offset 0
-      st.off = 0;
       const placeAll = () => { for (const it of all) it.v.y = it.base + st.off; };
       placeAll();
-      let landed = false;
-      let sharp = false;
-      await new Promise<void>((res) =>
-        gsap.to(st, {
-          off: D,
-          duration: Math.max(0.3, (D / V) * 1.55),
-          ease: 'back.out(1.35)',
-          onUpdate: () => {
-            placeAll();
-            if (!sharp && st.off > D * 0.7) { sharp = true; for (const it of finals) it.v.filters = []; }
-            if (!landed && st.off >= D) {
-              landed = true;
-              col.forEach((cell, r) => hooks.onLand?.(c, r, cell, 4200));
-            }
-          },
-          onComplete: res,
-        }),
-      );
-      if (!landed) col.forEach((cell, r) => hooks.onLand?.(c, r, cell, 4200));
+      const tween = (vars: gsap.TweenVars) => new Promise<void>((res) => gsap.to(st, { ...vars, onUpdate: placeAll, onComplete: res }));
+      // a. the result rides in at full speed
+      const slam = S * 0.2;
+      const coast = D - S * 0.35;
+      await tween({ off: coast, duration: coast / V, ease: 'none' });
+      // b. brakes hard and slams past its stop (velocity matched: quad-out starts at 2·dist/dur)
+      for (const it of all) it.v.filters = [];
+      await tween({ off: D + slam, duration: (2 * (D + slam - coast)) / V, ease: 'power1.out' });
+      // c. lands: squash, hooks (bottom row hits hard enough to shake the camera), rebound and settle
+      finals.forEach((it) => it.v.impact(6800));
+      col.forEach((cell, r) => hooks.onLand?.(c, r, cell, r === this.rows - 1 ? 7600 : 4800));
+      await tween({ off: D, duration: 0.34, ease: 'back.out(2.4)' });
       for (const it of strip) { it.v.filters = []; this.recycle(it.v); }
       finals.forEach((it, r) => { it.v.y = this.cellY(r); it.v.filters = []; });
       if (anticipating) {
