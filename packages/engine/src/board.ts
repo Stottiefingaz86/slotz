@@ -446,7 +446,7 @@ export class Board extends Container {
    * blue-steel channel, a fine gold inner edge, and stepped gold brackets on the
    * corners (optionally a painted ornament on each top corner).
    */
-  setGildedFrame(opts: { scale?: number; cornerArt?: Texture } = {}) {
+  setGildedFrame(opts: { scale?: number; cornerArt?: Texture; cornerAnchor?: [number, number]; cornerArm?: number } = {}) {
     const k = opts.scale ?? this.cellSize / 200;
     const w = this.pixelWidth;
     const h = this.pixelHeight;
@@ -515,19 +515,27 @@ export class Board extends Container {
       c.scale.set(sx, sy);
       c.position.set(sx < 0 ? w : 0, sy < 0 ? h : 0);
       layer.addChild(c);
-      if (big && opts.cornerArt) {
-        const s = new Sprite(opts.cornerArt);
-        s.anchor.set(0.12, 0.12);
-        s.width = s.height = A * 1.9;
-        s.scale.x *= sx;
-        s.position.set((sx < 0 ? w : 0) + sx * (o - 2 * k), (sy < 0 ? h : 0) + sy * (o - 2 * k));
-        layer.addChild(s);
-      }
     };
-    bracket(1, 1, true);
-    bracket(-1, 1, true);
-    bracket(1, -1, false);
-    bracket(-1, -1, false);
+    if (opts.cornerArt) {
+      // painted bracket (drawn for the top-left): its inside corner pinned to the reel
+      // corner, arms a little wider than the frame bars; mirrored for the other corners
+      const tex = opts.cornerArt;
+      const [ax, ay] = opts.cornerAnchor ?? [0.41, 0.374];
+      const arm = opts.cornerArm ?? tex.width * 0.12;
+      const sc = (F * 0.98) / arm;
+      for (const [sx, sy, big] of [[1, 1, 1], [-1, 1, 1], [1, -1, 0.8], [-1, -1, 0.8]] as [number, number, number][]) {
+        const sp = new Sprite(tex);
+        sp.anchor.set(ax, ay);
+        sp.scale.set(sc * big * sx, sc * big * sy);
+        sp.position.set(sx < 0 ? w : 0, sy < 0 ? h : 0);
+        layer.addChild(sp);
+      }
+    } else {
+      bracket(1, 1, true);
+      bracket(-1, 1, true);
+      bracket(1, -1, false);
+      bracket(-1, -1, false);
+    }
     const inner = new Graphics();
     for (let i = 0; i < 8; i++) inner.rect(-i, -i, w + i * 2, h + i * 2).stroke({ color: 0x000000, width: 1, alpha: 0.09 * (8 - i) });
     this.addChildAt(layer, this.getChildIndex(this.symbols) + 1);

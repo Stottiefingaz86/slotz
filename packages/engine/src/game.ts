@@ -50,7 +50,7 @@ export interface GameOptions {
   /** procedural sound; false to switch off */
   sound?: Partial<SoundTheme> | false;
   /** painted art (URLs); anything missing falls back to the procedural placeholders */
-  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted ornament for the gilded frame's top corners (drawn for the top-left; mirrored) */ frameOrnament?: string; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string };
+  art?: { /** symbol ids painted as full tiles (drawn edge to edge) */ tiles?: string[]; /** per-symbol scale inside the cell (overrides the defaults) */ fit?: Record<string, number>; /** glow colours matching the painted art */ colors?: Record<string, number>; symbols?: Record<string, string>; logo?: string; background?: string; backgroundPortrait?: string; frame?: string; frameInset?: { x: number; y: number }; reels?: string; frameBeam?: string; frameCorner?: string; frameCrest?: string; /** repeat the beam at its own proportions instead of stretching it */ frameTile?: boolean; /** carved stone frame drawn in code (matches the wheel's stone rim) */ frameStone?: boolean; /** painted strip run round the inside of the stone frame */ frameBand?: string; /** slim gilded frame (gold bar, blue channel, stepped corner brackets) */ frameGilded?: boolean; /** painted corner bracket for the gilded frame (drawn for the top-left; mirrored), its inside corner as fractions of the image, and its arm thickness in image pixels */ frameOrnament?: string; frameOrnamentAnchor?: [number, number]; frameOrnamentArm?: number; /** symbol ids that glint while idle (gems) */ sparkle?: string[]; /** painted prize-wheel rim (transparent centre), its opening as a fraction of the outer radius, and where its fixed ornaments sit (radians) */ wheelRim?: string; wheelRimInner?: number; wheelRimMark?: number; /** painted emblem for the wheel hub */ wheelHub?: string };
   /** display font family for coin values, jackpots and headlines (must be loaded by the page) */
   displayFont?: string;
   /** round server: defaults to the in-browser demo maths; pass the platform client for real sessions */
@@ -224,7 +224,7 @@ export class Game {
     const frameTex = await load(art?.frame);
     if (frameTex) board.setFrameArt(frameTex, art?.frameInset);
     const beamTex = await load(art?.frameBeam);
-    if (art?.frameGilded) board.setGildedFrame({ cornerArt: await load(art?.frameOrnament) });
+    if (art?.frameGilded) board.setGildedFrame({ cornerArt: await load(art?.frameOrnament), cornerAnchor: art?.frameOrnamentAnchor, cornerArm: art?.frameOrnamentArm });
     else if (art?.frameStone) board.setStoneFrame({ band: await load(art?.frameBand) });
     else if (beamTex) board.setBeamFrame(beamTex, { corner: await load(art?.frameCorner), crest: await load(art?.frameCrest), tile: art?.frameTile, thickness: art?.frameTile ? Math.round(cell * 0.4) : undefined });
     // stage lighting: a cool glow behind the reels and a slow light sweep across them
@@ -425,20 +425,20 @@ export class Game {
           // reels a little left of centre, half the wheel showing past their right edge,
           // the title column on the left (the meter takes its place in the feature),
           // the win ribbon across the bottom of the frame
-          const bh = 760;
+          const bh = 740;
           const sc = bh / board.pixelHeight;
           board.scale.set(sc);
-          board.position.set(560, 106);
+          board.position.set(570, 128);
           title.position.set(265, 400);
           title.style.fontSize = 56;
           if (title.width / title.scale.x > 380) title.style.fontSize = Math.floor(56 * (380 / (title.width / title.scale.x)));
-          counter.position.set(560 + (board.pixelWidth * sc) / 2, 106 + bh + 84);
+          counter.position.set(570 + (board.pixelWidth * sc) / 2, 128 + bh + 84);
           counter.configure('row', 600, { ribbon: true });
           (logo ?? title).renderable = true;
         } else {
           // the top half of the wheel rises over the reels, the win ribbon across its hub,
           // the meter as a bar under the reels; no title (as on phones in the genre)
-          const bw = 900;
+          const bw = 860;
           const sc = bw / board.pixelWidth;
           board.scale.set(sc);
           board.position.set((L.w - bw) / 2, 560);
