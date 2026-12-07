@@ -90,6 +90,13 @@ export class Shell {
     window.addEventListener('resize', measure);
     measure();
     if (this.opts.intro !== false && !this.opts.noIntro && !store.get(`introSkip.${this.game.data.game.id}`, false)) this.showIntro();
+    else void this.game.reveal();
+    // the loading screen fades away over the intro (or the opening drop)
+    const boot = document.getElementById('boot');
+    if (boot) {
+      boot.classList.add('done');
+      setTimeout(() => boot.remove(), 450);
+    }
     // bake paytable images in the background so the menu opens instantly
     const info = this.game.data.info;
     if (info) {
@@ -222,6 +229,8 @@ export class Shell {
       if ((el.querySelector('[data-v=introSkip]') as HTMLInputElement).checked) store.set(`introSkip.${this.game.data.game.id}`, true);
       el.classList.remove('show');
       setTimeout(() => el.remove(), 400);
+      // the reels drop in as the intro clears
+      setTimeout(() => void this.game.reveal(), 180);
     });
   }
 

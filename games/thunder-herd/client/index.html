@@ -8,12 +8,20 @@
     <style>
       html, body { margin: 0; height: 100%; background: #040a1a; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
       #stage { position: fixed; inset: 0; }
-      #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #b9a6ff; font: 600 14px "Outfit Variable", Inter, system-ui, sans-serif; letter-spacing: .08em; }
+      #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; justify-items: center; gap: 30px; background: radial-gradient(80% 60% at 50% 42%, #0b2440, #040a1a 72%); color: #b9a6ff; font: 600 14px "Outfit Variable", Inter, system-ui, sans-serif; letter-spacing: .08em; text-align: center; padding: 24px; transition: opacity .4s ease; }
+      #boot .logo { width: min(62vw, 380px); height: auto; filter: drop-shadow(0 12px 30px rgba(0,0,0,.5)); animation: boot-in .7s cubic-bezier(.2,.8,.2,1) both; }
+      #boot .name { font-size: 22px; font-weight: 800; color: #fff; }
+      #boot .bar { width: min(48vw, 220px); height: 4px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+      #boot .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: #4cc9ff; box-shadow: 0 0 12px #4cc9ff; transition: width .35s ease-out; }
+      #boot.done { opacity: 0; pointer-events: none; }
+      #boot.done .bar i { width: 100% !important; }
+      @keyframes boot-in { from { opacity: 0; transform: scale(.94); } }
     </style>
   </head>
   <body>
     <div id="stage"></div>
-    <div id="boot">THUNDER HERD</div>
+    <div id="boot"><img class="logo" src="./art/logo.png" alt="Thunder Herd"><div class="bar"><i></i></div></div>
+    <script>(function () { var n = 0, i = document.querySelector('#boot .bar i'); function set(p) { if (i) i.style.width = (p * 100).toFixed(1) + '%'; } set(0.06); document.addEventListener('sm:load', function () { n++; set(Math.min(0.92, 1 - Math.pow(0.84, n + 1))); }); })();</script>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

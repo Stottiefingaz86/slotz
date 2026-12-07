@@ -11,7 +11,6 @@ async function start() {
   await Promise.all([document.fonts.load('800 40px "Outfit Variable"'), document.fonts.load('600 16px "Outfit Variable"')]).catch(() => {});
   const game = new Game({ host: document.getElementById('stage')!, data, title: 'PROTOTYPE', rgs: pf.rgs });
   await game.init();
-  document.getElementById('boot')?.remove();
   // review mode (forced outcomes for design gates) only via #review
   const shell = new Shell(game, { onHome: pf.onHome, noIntro: pf.replay, review: location.hash === '#review', theme: { '--sm-accent': '#ff6a1a', '--sm-accent-2': '#ff9248' } });
   shell.mount();

@@ -190,6 +190,7 @@ export class Game {
     const load = async (url?: string) => {
       if (!url) return undefined;
       const t = (await Assets.load(url).catch(() => undefined)) as Texture | undefined;
+      document.dispatchEvent(new CustomEvent('sm:load'));
       // painted art is drawn well below its source size: mipmaps keep edges smooth instead of shimmering
       if (t) {
         t.source.autoGenerateMipmaps = true;
@@ -415,9 +416,17 @@ export class Game {
     window.addEventListener('resize', () => this.layout());
     new ResizeObserver(() => this.layout()).observe(this.opts.host);
 
-    const intro = this.data.modes.base.books.find((b) => b.payout === 0) ?? this.data.modes.base.books[0]!;
-    const first = (intro.events as { type: string; grid?: string[][] }[]).find((e) => e.type === 'reveal');
-    if (first?.grid) await board.drop(first.grid, this.speed);
+  }
+
+  private revealing?: Promise<void>;
+  /** the opening drop of symbols; the shell calls it once its intro screen is dismissed (spin waits for it) */
+  reveal() {
+    if (!this.revealing) {
+      const intro = this.data.modes.base.books.find((b) => b.payout === 0) ?? this.data.modes.base.books[0]!;
+      const first = (intro.events as { type: string; grid?: string[][] }[]).find((e) => e.type === 'reveal');
+      this.revealing = first?.grid ? this.scene.board.drop(first.grid, this.speed) : Promise.resolve();
+    }
+    return this.revealing;
   }
 
   private layout() {
@@ -554,6 +563,7 @@ export class Game {
       return null;
     }
     this.busy = true;
+    await this.reveal();
     this.balance -= price;
     this.bus.emit('balance', { balance: this.balance });
     this.bus.emit('roundStart', { bet, mode });

@@ -64,7 +64,6 @@ async function start() {
     },
   });
   await game.init();
-  document.getElementById('boot')?.remove();
   const shell = new Shell(game, { onHome: pf.onHome, noIntro: pf.replay, logo: './art/logo.png', review: location.hash === '#review', theme: { '--sm-accent': '#f2b630', '--sm-accent-2': '#ffd36e', '--sm-accent-ink': '#1d1100', '--sm-spin-a': '#7c3aed', '--sm-spin-b': '#e11d8f' } });
   shell.mount();
   if (pf.notify) game.bus.on('balance', ({ balance }) => pf.notify!(balance));
