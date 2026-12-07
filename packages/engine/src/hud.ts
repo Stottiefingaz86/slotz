@@ -113,6 +113,24 @@ export class WinCounter extends Container {
 
   set(x: number, label = 'WIN') {
     this.tween?.kill();
+    // ribbon wins leave with a pop instead of vanishing
+    if (this.ribbon && x <= 0 && this.shown > 0 && this.spins === null) {
+      this.shown = 0;
+      this.heading = label;
+      gsap.killTweensOf([this.value.scale, this.caption, this.value]);
+      gsap.to(this.value.scale, { x: 1.15, y: 1.15, duration: 0.18, ease: 'power2.out' });
+      gsap.to([this.value, this.caption], {
+        alpha: 0,
+        duration: 0.2,
+        ease: 'power2.in',
+        onComplete: () => {
+          this.value.alpha = this.caption.alpha = 1;
+          this.value.scale.set(1);
+          this.render();
+        },
+      });
+      return;
+    }
     this.shown = x;
     this.heading = label;
     this.render();
@@ -121,6 +139,13 @@ export class WinCounter extends Container {
   countTo(x: number, seconds: number, label = 'WIN') {
     this.tween?.kill();
     this.heading = label;
+    if (this.ribbon && this.shown <= 0 && x > 0) {
+      // pop in: the plate punches up from small, the caption drops in behind it
+      gsap.killTweensOf([this.value.scale, this.caption, this.value]);
+      this.value.alpha = this.caption.alpha = 1;
+      gsap.fromTo(this.value.scale, { x: 0.4, y: 0.4 }, { x: 1, y: 1, duration: 0.45, ease: 'back.out(2.6)' });
+      gsap.fromTo(this.caption, { alpha: 0, y: this.caption.y + 14 }, { alpha: 1, y: this.caption.y, duration: 0.3, ease: 'power2.out' });
+    }
     const o = { v: this.shown };
     this.tween = gsap.to(o, {
       v: x,
@@ -381,7 +406,7 @@ export class BigWin extends Container {
     }
     this.amount.text = this.fmt(amountX);
     gsap.fromTo(this.amount.scale, { x: 1.18, y: 1.18 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(3)' });
-    this.fx.bloom(cx, this.amount.y, 0xffffff, 1.4, 0.6);
+    this.fx.bloom(cx, this.amount.y, 0xffc46b, 1.4, 0.5);
     await Promise.race([new Promise((r) => setTimeout(r, 1300 * speed.celebrationScale + 300)), skipP]);
     await gsap.to(this, { alpha: 0, duration: 0.3 }).then();
     spin.kill();

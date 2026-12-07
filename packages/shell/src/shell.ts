@@ -77,6 +77,7 @@ export class Shell {
     this.bind();
     this.applySettings();
     this.refresh();
+    this.startClock();
     // tell the engine how much screen the bars use, so the game fits between them
     const measure = () => {
       const top = this.q('.sm-top').getBoundingClientRect().height;
@@ -118,14 +119,17 @@ export class Shell {
           <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button><span class="sep"></span>
           <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
         </div>
-        <div class="sm-balance sm-glass" role="status" aria-label="Balance"><span class="coin" title="${esc(this.game.currency)}">${coin(this.game.currency)}</span><b class="sm-num" data-v="balance">—</b></div>
+        <div class="sm-right">
+          <span class="sm-clock sm-num" data-v="clock" aria-label="Time"></span>
+          <div class="sm-balance sm-glass" role="status" aria-label="Balance">${this.pegged() ? '' : `<span class="coin" title="${esc(this.game.currency)}">${coin(this.game.currency)}</span>`}<b class="sm-num" data-v="balance">—</b></div>
+        </div>
       </div>
       ${this.opts.review ? `<select class="sm-review" data-a="review" aria-label="Review mode">
           <option value="none">Review: off (fair)</option><option value="win">Review: any win</option>
           <option value="bigWin">Review: big win</option><option value="freeSpins">Review: free spins</option><option value="best">Review: best</option>
         </select>` : ''}
       <div class="sm-bar"><div class="sm-bar-in ${buyCost ? '' : 'nobuy'}">
-        ${buyCost ? `<button class="sm-pill sm-buy sm-glass buy" data-a="buy"><span class="ic">${icons.gift}</span><span class="t"><span class="sm-label">${this.buys().length > 1 ? 'Buy features' : 'Buy bonus'}</span><b class="sm-num" data-v="buy">—</b></span></button>` : ''}
+        ${buyCost ? `<button class="sm-pill sm-buy sm-glass buy" data-a="buy"><span class="ic">${icons.gift}</span><span class="t"><span class="sm-label">Buy</span><b class="sm-num" data-v="buy">—</b></span></button>` : ''}
         <div class="sm-pill sm-bet sm-glass bet">
           <button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button>
           <button class="t" data-a="bet" aria-label="Choose bet"><span class="sm-label">Bet</span><b class="sm-num" data-v="bet">—</b></button>
@@ -182,7 +186,7 @@ export class Shell {
       cards = [
         { art: pics([b, b, b]), title: 'Bolt respin', text: '3 or more bolts lock in place and respin. Every new bolt keeps it going.' },
         { art: pics([b]), title: 'Storm · Thunder · Tempest', text: `More bolts unlock a bigger wheel: up to ${top('super')}×, ${top('mega')}× and ${top('ultra')}×.` },
-        { art: pics(['C:25', 'H1', 'C:25']), title: 'Gold Rush', text: 'Fill all 9 spots with animals and every one turns into a gold coin.' },
+        { art: pics(['C:25', 'H1', 'C:25']), title: 'Gold Rush', text: 'Fill all 9 spots with heroes and every one turns into a gold coin.' },
       ];
     } else if (info.mechanic === 'waysHoldWin') {
       const jp = info.jackpots!;
@@ -522,7 +526,7 @@ export class Shell {
       <div class="sm-feature"><img src="${await this.img(info.bolt!.symbolId)}" alt="Bolt"><p><b>Bolt respin</b>3 or more bolts start a respin; 1 or 2 can start it at random. Bolts lock in place and the other spots respin. A respin that lands at least one new bolt goes again; the first one that lands none ends it.</p></div>
       <div class="sm-feature"><img src="${await this.img(info.bolt!.symbolId)}" alt="Wheel"><p><b>The wheel</b>At the end of the respin, the number of bolts picks the wheel, which spins once and pays its multiplier.</p></div>
       <ul class="sm-tiers">${tierRows}</ul>
-      <div class="sm-feature"><img src="${await this.img('C:25')}" alt="Gold coin"><p><b>Gold Rush</b>When all 9 spots show animals, each turns into a gold coin worth ${Math.min(...info.coins!.values)}× to ${Math.max(...info.coins!.values).toLocaleString('en')}×. All coins are added up; line wins on that spin still pay.</p></div>
+      <div class="sm-feature"><img src="${await this.img('C:25')}" alt="Gold coin"><p><b>Gold Rush</b>When all 9 spots show heroes, each turns into a gold coin worth ${Math.min(...info.coins!.values)}× to ${Math.max(...info.coins!.values).toLocaleString('en')}×. All coins are added up; line wins on that spin still pay.</p></div>
       <div class="sm-feature"><img src="${await this.img(info.bolt!.symbolId)}" alt="Surge"><p><b>Storm Surge</b>Very rarely the storm breaks on any spin and spins the Surge wheel: ${info.maxWheel!.prize.toLocaleString('en')}× or nothing.</p></div>
       <h3>Symbols</h3>
       <p class="lead">3 of a kind on a line, for your bet of ${this.game.money(bet)}. ${info.lines!.length} lines, all active; wins on different lines add up.</p>
@@ -692,9 +696,57 @@ export class Shell {
   private balanceAnim = 0;
 
   /** Plain number next to the coin; wins count up with a green flash, stakes snap down. */
+  /** dollar-pegged currencies show as plain $ */
+  private pegged() {
+    return /^(USD|USDT|USDC)$/i.test(this.game.currency);
+  }
+
+  /** short money: $ for dollar-pegged currencies, else the code after the number */
+  private cash(x: number) {
+    const n = x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return this.pegged() ? `$${n}` : `${n}<small>${esc(this.game.currency)}</small>`;
+  }
+
+  /** local time in the top bar (a responsible-gaming staple), ticking each minute */
+  private startClock() {
+    const el = this.root.querySelector<HTMLElement>('[data-v=clock]');
+    if (!el) return;
+    const tick = () => {
+      el.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
+    };
+    tick();
+  }
+
+  private rolls: Record<string, { v: number; raf: number }> = {};
+
+  /** numbers roll to their new value instead of jumping */
+  private roll(el: HTMLElement, key: string, to: number) {
+    const r = (this.rolls[key] ??= { v: NaN, raf: 0 });
+    if (r.v === to) return;
+    const from = r.v;
+    r.v = to;
+    cancelAnimationFrame(r.raf);
+    if (Number.isNaN(from) || this.settings.reducedMotion) {
+      el.innerHTML = this.cash(to);
+      return;
+    }
+    const t0 = performance.now();
+    const dur = 320;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur);
+      el.innerHTML = this.cash(from + (to - from) * (1 - (1 - k) ** 3));
+      if (k < 1) r.raf = requestAnimationFrame(step);
+    };
+    r.raf = requestAnimationFrame(step);
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
+  }
+
   private showBalance(to: number) {
     const el = this.q('[data-v=balance]');
-    const fmt = (x: number) => x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmt = (x: number) => (this.pegged() ? '$' : '') + x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const from = this.shownBalance;
     this.shownBalance = to;
     cancelAnimationFrame(this.balanceAnim);
@@ -719,14 +771,13 @@ export class Shell {
   private refresh() {
     const g = this.game;
     const busy = g.busy;
-    const amt = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>${esc(g.currency)}</small>`;
     this.showBalance(g.balance);
-    this.q('[data-v=bet]').innerHTML = amt(g.bet);
+    this.roll(this.q('[data-v=bet]'), 'bet', g.bet);
 
-    const buy = this.root.querySelector('[data-v=buy]');
+    const buy = this.root.querySelector<HTMLElement>('[data-v=buy]');
     if (buy) {
       const costs = this.buys().map((b) => b.cost);
-      buy.innerHTML = (costs.length > 1 ? '<small class="from">from</small>' : '') + amt((costs.length ? Math.min(...costs) : 100) * g.bet);
+      this.roll(buy, 'buy', (costs.length ? Math.min(...costs) : 100) * g.bet);
     }
     const spin = this.q<HTMLButtonElement>('[data-a=spin]');
     spin.classList.toggle('busy', busy && !this.auto.left);

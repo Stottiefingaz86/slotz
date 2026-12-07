@@ -148,15 +148,15 @@ export class PrizeWheel extends Container {
       this.outerGlow.tint = WHEEL_SKINS[skin].glow;
     };
     if (!animate) return apply();
-    // flash white, swap, settle
-    // the wheel blows out to a white silhouette, pops, then cools into the new skin
-    const flash = new Graphics().circle(0, 0, Math.max(this.radius * 1.04, this.rimOuter)).fill({ color: 0xffffff });
+    // a soft gold swell (not a white-out), swap, settle
+    const flash = new Graphics().circle(0, 0, Math.max(this.radius * 1.04, this.rimOuter)).fill({ color: 0xffc94a });
     flash.alpha = 0;
+    flash.blendMode = 'add';
     this.addChild(flash);
     const s = this.scale.x;
     gsap
       .timeline({ onComplete: () => flash.destroy() })
-      .to(flash, { alpha: 1, duration: 0.14, ease: 'power2.in', onComplete: apply })
+      .to(flash, { alpha: 0.28, duration: 0.14, ease: 'power2.in', onComplete: apply })
       .to(this.scale, { x: s * 1.1, y: s * 1.1, duration: 0.16, ease: 'power2.out' }, 0.1)
       .to(this.scale, { x: s, y: s, duration: 0.5, ease: 'back.out(2.5)' }, 0.28)
       .to(flash, { alpha: 0, duration: 0.65, ease: 'power2.out' }, 0.32);
@@ -427,7 +427,8 @@ export class PrizeWheel extends Container {
     const a = this.pointerAngle;
     // flanking lightning bolts on the stone ring, either side of the pointer (static, they flicker)
     this.sideBolts = [];
-    for (const side of [-1, 1]) {
+    // a painted ticker stands alone (no flanking bolts)
+    for (const side of this.pointerTex ? [] : [-1, 1]) {
       const b = new Graphics();
       const s = r * 0.017;
       const shape = [4, -11, -6, 1, -0.5, 1, -4, 12, 8, -2, 2, -2].map((v) => v * s);
@@ -526,7 +527,7 @@ export class PrizeWheel extends Container {
     const y = Math.sin(a) * this.radius * 0.95;
     const f = new Graphics();
     f.blendMode = 'add';
-    f.circle(x, y, this.radius * 0.12 * strength).fill({ color: 0xffffff, alpha: 0.9 }).circle(x, y, this.radius * 0.28 * strength).fill({ color: 0x9fe3ff, alpha: 0.35 });
+    f.circle(x, y, this.radius * 0.1 * strength).fill({ color: 0xbfeaff, alpha: 0.45 }).circle(x, y, this.radius * 0.24 * strength).fill({ color: 0x9fe3ff, alpha: 0.18 });
     this.addChild(f);
     gsap.fromTo(f.scale, { x: 0.5, y: 0.5 }, { x: 1.2, y: 1.2, duration: 0.35, ease: 'power2.out' });
     gsap.to(f, { alpha: 0, duration: 0.45, delay: 0.1, onComplete: () => f.destroy() });
@@ -637,7 +638,7 @@ export class PrizeWheel extends Container {
     const step = TAU / n;
     const a0 = index * step;
     this.hiGlow.clear();
-    this.hiGlow.moveTo(0, 0).arc(0, 0, R, a0, a0 + step).lineTo(0, 0).fill({ color: 0xffffff, alpha: 0.28 });
+    this.hiGlow.moveTo(0, 0).arc(0, 0, R, a0, a0 + step).lineTo(0, 0).fill({ color: 0xffe08a, alpha: 0.22 });
     this.hiGlow.moveTo(0, 0).arc(0, 0, R, a0, a0 + step).lineTo(0, 0).stroke({ color: 0xfff1b8, width: 6 });
     this.hiGlow.blendMode = 'add';
     gsap.fromTo(this.hiGlow, { alpha: 0 }, { alpha: 1, duration: 0.25, repeat: 5, yoyo: true });

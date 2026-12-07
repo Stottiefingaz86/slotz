@@ -180,10 +180,11 @@ export class Fx extends Container {
   bloom(x: number, y: number, color: number, size = 1, alpha = 1) {
     const a = this.take(this.tex.glow, true, color);
     a.position.set(x, y);
-    this.push({ s: a, kind: 'bloom', life: 0.45, s0: 0.8 * size, s1: 3.4 * size, a0: 0.9 * alpha });
-    const b = this.take(this.tex.glow, true, 0xffffff);
+    this.push({ s: a, kind: 'bloom', life: 0.45, s0: 0.8 * size, s1: 3.2 * size, a0: 0.6 * alpha });
+    // a warm core in the hit's own colour (no white flash)
+    const b = this.take(this.tex.glow, true, lighten(color, 0.35));
     b.position.set(x, y);
-    this.push({ s: b, kind: 'bloom', life: 0.22, s0: 0.5 * size, s1: 1.5 * size, a0: 0.8 * alpha });
+    this.push({ s: b, kind: 'bloom', life: 0.22, s0: 0.5 * size, s1: 1.4 * size, a0: 0.35 * alpha });
   }
 
   /** Star glints that sparkle within `radius` of a point. */

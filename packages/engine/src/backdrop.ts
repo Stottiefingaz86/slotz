@@ -303,9 +303,9 @@ export class StormBackdrop extends Container {
       .to(g, { alpha: 0, duration: 0.55 });
     gsap.killTweensOf(this.flash);
     gsap.timeline()
-      .set(this.flash, { alpha: 0.6 * power })
-      .to(this.flash, { alpha: 0.15 * power, duration: 0.05 })
-      .to(this.flash, { alpha: 0.45 * power, duration: 0.05 })
+      .set(this.flash, { alpha: 0.22 * power })
+      .to(this.flash, { alpha: 0.06 * power, duration: 0.05 })
+      .to(this.flash, { alpha: 0.16 * power, duration: 0.05 })
       .to(this.flash, { alpha: 0, duration: 0.7 });
     this.onStrike?.(x, power);
   }

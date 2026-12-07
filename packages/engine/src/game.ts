@@ -148,7 +148,11 @@ export class Game {
   get data() { return this.opts.data; }
   /** decimals for money (more for BTC/ETH ladders) */
   moneyDp = 2;
-  money = (x: number) => `${x.toLocaleString('en', { minimumFractionDigits: this.moneyDp, maximumFractionDigits: this.moneyDp })} ${this.currency}`;
+  money = (x: number) => {
+    const n = x.toLocaleString('en', { minimumFractionDigits: this.moneyDp, maximumFractionDigits: this.moneyDp });
+    // dollar-pegged currencies read as plain dollars
+    return /^(USD|USDT|USDC)$/i.test(this.currency) ? `$${n}` : `${n} ${this.currency}`;
+  };
   private fmtX = (betMultiple: number) => this.money(betMultiple * this.bet);
 
   async init() {
@@ -435,14 +439,14 @@ export class Game {
           // reels a little left of centre, half the wheel showing past their right edge,
           // the title column on the left (the meter takes its place in the feature),
           // the win ribbon across the bottom of the frame
-          const bh = 740;
+          const bh = 690;
           const sc = bh / board.pixelHeight;
           board.scale.set(sc);
-          board.position.set(570, 128);
+          board.position.set(595, 118);
           title.position.set(265, 400);
           title.style.fontSize = 56;
           if (title.width / title.scale.x > 380) title.style.fontSize = Math.floor(56 * (380 / (title.width / title.scale.x)));
-          counter.position.set(570 + (board.pixelWidth * sc) / 2, 128 + bh + 84);
+          counter.position.set(595 + (board.pixelWidth * sc) / 2, 118 + bh + 104);
           counter.configure('row', 600, { ribbon: true });
           (logo ?? title).renderable = true;
         } else {
@@ -452,7 +456,8 @@ export class Game {
           const sc = bw / board.pixelWidth;
           board.scale.set(sc);
           board.position.set((L.w - bw) / 2, 560);
-          counter.position.set(L.w / 2, 560 - 84);
+          // the win sits under the reels, just above the controls
+          counter.position.set(L.w / 2, 560 + board.pixelHeight * sc + 112);
           counter.configure('row', 640, { ribbon: true });
           (logo ?? title).renderable = false;
         }

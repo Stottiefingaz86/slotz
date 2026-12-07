@@ -145,7 +145,7 @@ export class BookPlayer {
               if (counted || !pend) return;
               counted = true;
               const coins = board.winFlight === 'coins';
-              counter.countTo(pend.value, (coins ? 0.9 : 0.4) * Math.max(0.5, speed.celebrationScale), pend.label);
+              counter.countTo(pend.value, (coins ? 0.45 : 0.4) * Math.max(0.5, speed.celebrationScale), pend.label);
               counter.pulse(Math.min(1.4, 0.6 + Math.log10(1 + step) * 0.5));
             };
             board.onEnergyArrive = count;

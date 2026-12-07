@@ -214,9 +214,9 @@ export class LevelMeter extends Container {
     this.visible = true;
     const s = this.scale.x;
     gsap.timeline()
-      .set(this.silhouette, { alpha: 1 })
+      .set(this.silhouette, { alpha: 0.35 })
       .fromTo(this.scale, { x: s * 0.85, y: s * 0.85 }, { x: s, y: s, duration: 0.45, ease: 'back.out(2.5)' }, 0)
-      .to(this.silhouette, { alpha: 0, duration: 0.7, ease: 'power2.out' }, 0.18);
+      .to(this.silhouette, { alpha: 0, duration: 0.35, ease: 'power2.out' }, 0.05);
   }
 
   hide() {

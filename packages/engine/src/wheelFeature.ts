@@ -116,7 +116,7 @@ export function createWheelFeature(d: {
     const s = bs();
     meter.scale.set(s);
     if (mode === 'landscape') meter.position.set(r.x - (meter.thickness / 2 + 34) * s, r.y + r.h * 0.02);
-    else meter.position.set(r.x + r.w * 0.02, r.y + r.h + 34);
+    else meter.position.set(r.x + r.w * 0.02, r.y + r.h + 150);
   };
 
   /** the meter flies in from outside and bangs into the frame: the reels jolt, sparks fly along the seam */

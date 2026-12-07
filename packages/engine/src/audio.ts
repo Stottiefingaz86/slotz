@@ -12,7 +12,30 @@ export interface SoundTheme {
   chords: number[][];
   /** rain ambience under everything */
   rain: boolean;
+  /** the feature symbol (its landing gets its own cue) */
+  boltSymbol?: string;
+  /** recorded sounds by cue name (see SoundCue); a cue with a file plays it instead of the synth */
+  samples?: Partial<Record<SoundCue, string>>;
+  /** false: play recorded sounds only (no synthesised effects, soundtrack or rain) */
+  synth?: boolean;
 }
+
+/** every moment the game can make a sound for */
+export type SoundCue =
+  | 'click'
+  | 'spinStart'
+  | 'reelStop'
+  | 'boltLand'
+  | 'coinLand'
+  | 'lineWin'
+  | 'bigWin'
+  | 'featureTrigger'
+  | 'featureEnd'
+  | 'thunder'
+  | 'zap'
+  | 'countTick'
+  | 'jackpot'
+  | 'collect';
 
 const STORM: SoundTheme = {
   bpm: 84,
@@ -59,7 +82,13 @@ export class SoundKit {
       else void this.ctx.resume();
     });
 
-    bus.on('roundStart', () => this.spinStart());
+    if (this.theme.samples) this.loadSamples(this.theme.samples);
+    const cue = (name: SoundCue, synth: () => void, o?: { gain?: number; rate?: number }) => {
+      if (!this.ready()) return;
+      if (this.play(name, o)) return;
+      if (this.theme.synth !== false) synth();
+    };
+    bus.on('roundStart', () => cue('spinStart', () => this.spinStart()));
     bus.on('reveal', () => {
       this.landedCols.clear();
       this.coins = 0;
@@ -67,26 +96,69 @@ export class SoundKit {
     bus.on('symbolLanded', ({ col, symbol }) => {
       if (!this.landedCols.has(col)) {
         this.landedCols.add(col);
-        this.reelStop(col);
+        // each reel a hair different, so a run of stops never sounds like a loop
+        cue('reelStop', () => this.reelStop(col), { rate: 0.97 + Math.random() * 0.06, gain: 0.9 + Math.random() * 0.1 });
       }
-      if (/^[CK]/.test(symbol)) this.coinLand(this.coins++);
+      if (symbol === this.theme.boltSymbol) cue('boltLand', () => this.zap());
+      else if (/^[CK]/.test(symbol)) cue('coinLand', () => this.coinLand(this.coins++));
     });
-    bus.on('winShow', ({ amountX }) => this.win(amountX));
-    bus.on('winTier', ({ tier }) => this.bigWin(tier));
+    bus.on('winShow', ({ amountX }) => cue('lineWin', () => this.win(amountX)));
+    bus.on('winTier', ({ tier }) => cue('bigWin', () => this.bigWin(tier)));
     bus.on('featureTrigger', () => {
       this.feature = true;
-      this.trigger();
+      cue('featureTrigger', () => this.trigger());
     });
     bus.on('featureEnd', () => {
       this.feature = false;
-      this.fanfare(0.8);
+      cue('featureEnd', () => this.fanfare(0.8));
     });
-    bus.on('strike', ({ power }) => this.thunder(power));
-    bus.on('wildExpand', () => this.zap());
-    bus.on('coinLand', () => this.coinLand(this.coins++, 1.2));
-    bus.on('coinCount', () => this.tick());
-    bus.on('jackpot', ({ tier }) => this.jackpot(tier));
-    bus.on('collect', () => this.collect());
+    bus.on('strike', ({ power }) => cue('thunder', () => this.thunder(power), { gain: Math.min(1, 0.5 + power * 0.5) }));
+    bus.on('wildExpand', () => cue('zap', () => this.zap()));
+    bus.on('coinLand', () => cue('coinLand', () => this.coinLand(this.coins++, 1.2)));
+    bus.on('coinCount', () => cue('countTick', () => this.tick()));
+    bus.on('jackpot', ({ tier }) => cue('jackpot', () => this.jackpot(tier)));
+    bus.on('collect', () => cue('collect', () => this.collect()));
+  }
+
+  // ---------------------------------------------------------------- recorded sounds
+
+  private urls: Partial<Record<SoundCue, string>> = {};
+  private buffers: Partial<Record<SoundCue, AudioBuffer>> = {};
+  private raw: Partial<Record<SoundCue, Promise<ArrayBuffer | null>>> = {};
+
+  /** fetch now (so the first play is instant), decode once audio is unlocked */
+  private loadSamples(map: Partial<Record<SoundCue, string>>) {
+    this.urls = map;
+    for (const [k, url] of Object.entries(map) as [SoundCue, string][]) {
+      this.raw[k] = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    }
+  }
+
+  private decodeSamples() {
+    for (const k of Object.keys(this.raw) as SoundCue[]) {
+      void this.raw[k]!.then(async (ab) => {
+        if (!ab || !this.ctx) return;
+        try {
+          this.buffers[k] = await this.ctx.decodeAudioData(ab.slice(0));
+        } catch {
+          /* unsupported file: the cue falls back to the synth */
+        }
+      });
+    }
+  }
+
+  /** play a recorded cue if there is one; true when it played */
+  private play(name: SoundCue, o: { gain?: number; rate?: number } = {}) {
+    const buf = this.buffers[name];
+    if (!buf || !this.ctx) return !!this.urls[name] && this.theme.synth === false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = o.rate ?? 1;
+    const g = this.ctx.createGain();
+    g.gain.value = o.gain ?? 1;
+    src.connect(g).connect(this.sfxBus);
+    src.start();
+    return true;
   }
 
   /** sound effects + ambience on/off */
@@ -103,6 +175,8 @@ export class SoundKit {
   /** a soft UI click (shell buttons) */
   click() {
     if (!this.ready()) return;
+    if (this.play('click', { gain: 0.7 })) return;
+    if (this.theme.synth === false) return;
     this.tone(1800, 0.04, { type: 'sine', gain: 0.08, glide: 900 });
   }
 
@@ -137,10 +211,12 @@ export class SoundKit {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    if (this.theme.rain) this.rainBed();
+    this.decodeSamples();
+    const synth = this.theme.synth !== false;
+    if (this.theme.rain && synth) this.rainBed();
     this.apply();
     this.nextNote = ctx.currentTime + 0.2;
-    this.timer = window.setInterval(() => this.schedule(), 60);
+    if (synth) this.timer = window.setInterval(() => this.schedule(), 60);
   }
 
   private bus(gain: number) {

@@ -33,7 +33,8 @@ async function start() {
     displayFont: '"Luckiest Guy"',
     numberFont: 'Unbounded',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
-    sound: false,
+    // recorded sounds only; cues without a file stay silent until one is supplied
+    sound: { synth: false, boltSymbol: 'B', samples: { reelStop: './sfx/reel_stop.mp3' } },
     art: {
       tiles: ['H1', 'H2', 'H3'],
       sparkle: ['L1', 'L2', 'L3'],
@@ -58,7 +59,7 @@ async function start() {
   });
   await game.init();
   document.getElementById('boot')?.remove();
-  const shell = new Shell(game, { onHome: pf.onHome, noIntro: pf.replay, review: location.hash === '#review', theme: { '--sm-accent': '#7c3aed', '--sm-accent-2': '#e11d8f', '--sm-accent-ink': '#ffffff' } });
+  const shell = new Shell(game, { onHome: pf.onHome, noIntro: pf.replay, logo: './art/logo.png', review: location.hash === '#review', theme: { '--sm-accent': '#f2b630', '--sm-accent-2': '#ffd36e', '--sm-accent-ink': '#1d1100', '--sm-spin-a': '#7c3aed', '--sm-spin-b': '#e11d8f' } });
   shell.mount();
   if (pf.notify) game.bus.on('balance', ({ balance }) => pf.notify!(balance));
   // replays start straight away; spin again to watch it again
