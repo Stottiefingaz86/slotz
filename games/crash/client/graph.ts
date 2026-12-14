@@ -1142,10 +1142,20 @@ export class Graph {
     c.fillStyle = crashed ? RED : '#ffffff';
     c.fillText(`${f.m.toFixed(2)}×`, this.w / 2, cy);
     c.shadowBlur = 0;
+    if (crashed) {
+      // dark outline so the red reads over the fireball
+      c.lineJoin = 'round';
+      c.lineWidth = Math.max(4, size * 0.09);
+      c.strokeStyle = 'rgba(20,6,30,0.85)';
+      c.strokeText(`${f.m.toFixed(2)}×`, this.w / 2, cy);
+    }
     c.fillText(`${f.m.toFixed(2)}×`, this.w / 2, cy);
     if (crashed) {
       c.font = `800 ${Math.round(size * 0.22)}px "Outfit Variable", system-ui, sans-serif`;
-      c.fillStyle = 'rgba(255,255,255,0.9)';
+      c.lineWidth = Math.max(3, size * 0.05);
+      c.strokeStyle = 'rgba(20,6,30,0.85)';
+      c.strokeText('FLEW AWAY', this.w / 2, cy + size * 0.66);
+      c.fillStyle = 'rgba(255,255,255,0.95)';
       c.fillText('FLEW AWAY', this.w / 2, cy + size * 0.66);
     }
     c.restore();
