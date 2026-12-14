@@ -20,7 +20,7 @@ export const rgb = (c: number[], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const mix = (a: number[], b: number[], u: number) => a.map((v, i) => Math.round(v + (b[i]! - v) * u));
 export const fmtX = (x: number) => (x >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '') + '×';
 
-type Spin = { from: number; to: number; t0: number; dur: number; seg: number; x: number; label: string; done: (seg: number) => void };
+type Spin = { from: number; to: number; t0: number; dur: number; seg: number; x: number; label: string; done: (seg: number) => void; p: number };
 type Coin = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; spin: number; glow: boolean };
 
 const TAU = Math.PI * 2;
@@ -158,19 +158,15 @@ export class WheelView {
     while (to > this.angle - turns * TAU) to -= TAU;
     while (to < this.angle - (turns + 1) * TAU) to += TAU;
     this.result = null;
-    this.spin = { from: this.angle, to, t0: performance.now(), dur: fast ? 1500 : 3400, seg, x, label, done };
+    this.spin = { from: this.angle, to, t0: performance.now(), dur: fast ? 1900 : 5200, seg, x, label, done, p: fast ? 2.4 : 2.8 };
   }
 
-  /** ease: fast start, long smooth slow-down, a hair of overshoot, roll back to rest */
-  private ease(u: number) {
-    if (u >= 1) return 1;
-    const k = 0.92;
-    if (u < k) {
-      const v = u / k;
-      return 1.012 * (1 - Math.pow(1 - v, 3.4));
-    }
-    const v = (u - k) / (1 - k);
-    return 1.012 - 0.012 * (1 - Math.pow(1 - v, 2));
+  /**
+   * ease-out with a long crawl and no overshoot: 1 − (1 − u)^p. With p ≈ 2.8 over ~5 s the wheel
+   * covers its last two segments or so in the final second, ticking ever slower, then stops dead.
+   */
+  private ease(u: number, p: number) {
+    return u >= 1 ? 1 : 1 - Math.pow(1 - u, p);
   }
 
   private burst(cx: number, cy: number, R: number, big: boolean) {
@@ -196,7 +192,7 @@ export class WheelView {
     if (this.spin) {
       const s = this.spin;
       const u = Math.min(1, (now - s.t0) / s.dur);
-      this.angle = s.from + (s.to - s.from) * this.ease(u);
+      this.angle = s.from + (s.to - s.from) * this.ease(u, s.p);
       if (u >= 1) {
         this.angle = s.to;
         this.spin = null;
