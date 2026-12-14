@@ -1,0 +1,9 @@
+{
+  "name": "Plinko",
+  "studio": "Slotmaker Originals",
+  "tags": ["new", "originals"],
+  "status": "live",
+  "releasedAt": "2026-12-14",
+  "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×. Provably fair: every bounce comes from your own seeds.",
+  "original": { "mechanic": "plinko", "rtp": 0.99, "maxWinX": 1000, "volatility": "you choose" }
+}

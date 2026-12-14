@@ -33,6 +33,7 @@ const game: Record<string, Handler> = {
   crashCancel: (p, a) => p.crashCancel(a.session),
   crashCashout: (p, a) => p.crashCashout(a.session),
   crashResult: (p, a) => p.crashResult(a.session),
+  plinkoBet: (p, a) => p.plinkoBet(a.session, { bet: Number(a.bet), risk: a.risk as never, rows: Number(a.rows) }),
 };
 
 const lobby: Record<string, Handler> = {

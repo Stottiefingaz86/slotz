@@ -24,6 +24,30 @@
     "description": "Ride the rocket and cash out before it crashes. 99% RTP, up to 1,000,000×, provably fair: every crash point comes from your own seeds and can be checked after you reveal them."
   },
   {
+    "id": "plinko",
+    "name": "Plinko",
+    "studio": "Slotmaker Originals",
+    "mechanic": "plinko",
+    "tags": [
+      "new",
+      "originals"
+    ],
+    "grid": "—",
+    "volatility": "you choose",
+    "maxWinX": 1000,
+    "rtpVariants": {
+      "96": 0.99
+    },
+    "modes": [],
+    "url": "games/plinko/",
+    "thumb": "art/plinko/thumb.jpg?v=df305d85",
+    "tile": "art/plinko/tile.png?v=e77fa96a",
+    "promo": "art/plinko/promo.jpg?v=c70dacab",
+    "releasedAt": "2026-12-14",
+    "status": "live",
+    "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×. Provably fair: every bounce comes from your own seeds."
+  },
+  {
     "id": "proto",
     "name": "Prototype",
     "studio": "Slotmaker",

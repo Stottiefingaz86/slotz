@@ -72,7 +72,8 @@ input { font: inherit; color: var(--sm-text); }
 .field.adj > button { min-width: 0; padding: 0 12px; background: transparent; color: rgba(255,255,255,.78); font-weight: 500; font-size: 13.5px; height: 40px; border-radius: 10px; }
 .field.adj > button.on { background: #fff; color: #111; font-weight: 600; }
 .field.adj input { text-align: right; font-size: 16px; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.two > div { min-width: 0; }
 .panel .auto-only { display: none; }
 .panel.is-auto .auto-only { display: block; }
 .panel.is-auto .manual-only { display: none; }
