@@ -101,7 +101,7 @@ function render() {
         <button class="gb" data-rules aria-label="Rules">${ic('info')}</button>
         <button class="gb fair" data-fair-open>${ic('fair')}<span>Fairness</span></button>
       </div>
-      <div class="graph"><canvas data-canvas></canvas><div class="toast" data-toast hidden></div></div>
+      <div class="graph"><canvas data-canvas></canvas><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small>CASHED OUT</small><b data-cc-amt></b><span data-cc-x></span></div></div>
       <div class="foot">
         <span class="net"><i></i>Provably fair · 99% RTP · Max 1,000,000×</span>
         <span class="grow"></span>
@@ -200,7 +200,7 @@ async function cashOut() {
     st.my.cashedX = r.bet!.cashedX;
     st.my.win = r.bet!.win;
     setBalance(r.balance!);
-    toast(`You won ${money(st.my.win!)} ${st.currency} at ${xfmt(st.my.cashedX!)}`, 'win');
+    cashMoment(st.my.cashedX!, st.my.win!, st.my.bet);
   } catch (e) {
     toast(msg(e), 'err');
   } finally {
@@ -381,6 +381,37 @@ function renderBets() {
     : `<tr class="empty"><td colspan="4">Your bets this session show here.</td></tr>`;
 }
 
+let cardT = 0;
+let graphRef: Graph | null = null;
+/** the cash-out moment: card springs up and counts the win up; coins and rings burst on the curve */
+function cashMoment(x: number, win: number, bet: number) {
+  graphRef?.celebrate(x);
+  const el = $('[data-cashcard]');
+  el.hidden = false;
+  el.classList.remove('in');
+  void el.offsetWidth;
+  el.classList.add('in');
+  $('[data-cc-x]').textContent = `at ${xfmt(x)} · profit +${money(win - bet)}`;
+  const amt = $('[data-cc-amt]');
+  const t0 = performance.now();
+  const tick = () => {
+    const u = Math.min(1, (performance.now() - t0) / 700);
+    const e = 1 - Math.pow(1 - u, 3);
+    amt.textContent = `+${money(Math.round(win * e))} ${st.currency}`;
+    if (u < 1) requestAnimationFrame(tick);
+  };
+  tick();
+  clearTimeout(cardT);
+  cardT = window.setTimeout(() => {
+    el.classList.remove('in');
+    el.classList.add('out');
+    setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove('out');
+    }, 350);
+  }, 2200);
+}
+
 let toastT = 0;
 function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
   const el = $('[data-toast]');
@@ -522,7 +553,8 @@ function frame(graph: Graph) {
       if (st.my?.placed && !st.my.cashedX && st.my.auto && m >= st.my.auto) {
         st.my.cashedX = st.my.auto;
         st.my.win = Math.round(st.my.bet * st.my.auto);
-        toast(`You won ${money(st.my.win)} ${st.currency} at ${xfmt(st.my.auto)}`, 'win');
+        cashMoment(st.my.auto, st.my.win, st.my.bet);
+        sync();
       }
       void poll();
       if (st.my?.placed && !st.my.cashedX) sync();
@@ -565,6 +597,32 @@ async function start() {
   setBalance(a.balance);
   await document.fonts.load('800 40px "Montserrat Variable"').catch(() => undefined);
   const graph = new Graph($<HTMLCanvasElement>('[data-canvas]'));
+  graphRef = graph;
+  const bg = new Image();
+  bg.src = './art/bg.jpg';
+  await bg.decode().catch(() => undefined);
+  graph.setBackdrop(bg);
+  const mid = new Image();
+  mid.src = './art/canyon_mid.png';
+  await mid.decode().catch(() => undefined);
+  graph.setMidground(mid);
+  const near = new Image();
+  near.src = './art/rocks_near.png';
+  await near.decode().catch(() => undefined);
+  graph.setForeground(near);
+  const rocket = new Image();
+  rocket.src = './art/rocket.png';
+  await rocket.decode().catch(() => undefined);
+  graph.setHero(rocket, 0.12);
+  const load = async (src: string) => {
+    const im = new Image();
+    im.src = src;
+    await im.decode().catch(() => undefined);
+    return im;
+  };
+  const [space, boom] = await Promise.all([load('./art/space.jpg'), load('./art/boom.png')]);
+  graph.setSpace(space);
+  graph.setExplosion(boom);
   await nextRound();
   sync();
   requestAnimationFrame(() => frame(graph));

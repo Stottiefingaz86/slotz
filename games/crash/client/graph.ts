@@ -15,6 +15,8 @@ export interface Frame {
   marks: { x: number; label: string }[];
   /** artwork renders (lobby tile): no axes, no numbers */
   bare?: boolean;
+  /** artwork renders: make the hero bigger */
+  heroScale?: number;
 }
 
 type Cloud = { x: number; y: number; s: number; layer: number; img: number; drift: number };
@@ -175,7 +177,15 @@ function jetSprite() {
   c.beginPath();
   c.moveTo(56, -5); c.bezierCurveTo(40, -9.5, 20, -9.5, -40, -6.5);
   c.stroke();
-  return { cv, S, ax: 66, ay: 36 };
+  const pad = 24;
+  const out = document.createElement('canvas');
+  out.width = cv.width + pad * 2 * S;
+  out.height = cv.height + pad * 2 * S;
+  const o = out.getContext('2d')!;
+  o.shadowColor = 'rgba(123,92,255,0.85)';
+  o.shadowBlur = 20 * S;
+  o.drawImage(cv, pad * S, pad * S);
+  return { cv: out, S, ax: 66 + pad, ay: 36 + pad };
 }
 
 export class Graph {
@@ -189,7 +199,100 @@ export class Graph {
   private jet = jetSprite();
   private stars: { x: number; y: number; z: number; p: number }[] = [];
   private puffs: Puff[] = [];
-  private trail: { x: number; y: number }[] = [];
+  private angS = -0.3;
+  /** painted backdrop (canyon + moon); when set it replaces the code-drawn sky, sun and skyline */
+  private bg?: HTMLImageElement;
+  setBackdrop(img: HTMLImageElement) {
+    this.bg = img;
+  }
+  /** nearer painted layer (canyon spires, transparent sky): moves faster than the backdrop */
+  private mid?: HTMLImageElement;
+  setMidground(img: HTMLImageElement) {
+    this.mid = img;
+  }
+
+  /** painted deep space behind everything; the backdrop's top fades into it */
+  private space?: HTMLImageElement;
+  private bgFaded?: HTMLCanvasElement;
+  setSpace(img: HTMLImageElement) {
+    this.space = img;
+  }
+  /** painted explosion burst for the crash */
+  private boom?: HTMLImageElement;
+  private boomAt = -1;
+  private boomPos = { x: 0, y: 0 };
+  setExplosion(img: HTMLImageElement) {
+    this.boom = img;
+  }
+  /** fire particles: soft additive sprites in five temperatures (white-hot → violet smoke) */
+  private fire: { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; spin: number }[] = [];
+  private fireSprites = ['255,252,235', '255,214,110', '255,138,60', '255,72,140', '140,80,255'].map((rgb) => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const c = cv.getContext('2d')!;
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, `rgba(${rgb},1)`);
+    g.addColorStop(0.35, `rgba(${rgb},0.55)`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    return cv;
+  });
+
+  /** cash-out moment: shockwave rings + coin burst at the cash-out point on the curve */
+  private cash: { x: number; at: number } | null = null;
+  private coins: { x: number; y: number; vx: number; vy: number; r: number; spin: number; life: number; max: number; glint: boolean }[] = [];
+  private pulse = 0;
+  private lastMilestone = 0;
+  celebrate(x: number) {
+    this.cash = { x, at: performance.now() };
+  }
+
+  /** painted hero (rocket), nose pointing right; nozzle = fraction of its width from the left */
+  private hero?: { img: HTMLImageElement; nozzle: number };
+  setHero(img: HTMLImageElement, nozzle = 0.14) {
+    this.hero = { img, nozzle };
+  }
+  /** hero width on screen */
+  private heroBoost = 1;
+  private heroW() {
+    return Math.max(84, Math.min(176, this.w * 0.13)) * this.heroBoost;
+  }
+  /** distance from the hero's centre back to its nozzle */
+  private tailDist() {
+    const k = Math.max(0.55, Math.min(1, this.w / 900));
+    return this.hero ? (0.5 - this.hero.nozzle) * this.heroW() : 62 * k;
+  }
+
+  /** closest painted layer (soft-focus boulders): fastest of all */
+  private near?: HTMLImageElement;
+  setForeground(img: HTMLImageElement) {
+    this.near = img;
+  }
+
+  private foreground(now: number) {
+    const img = this.near;
+    if (!img?.complete || !img.naturalWidth) return;
+    const c = this.ctx;
+    const sc = Math.max(this.w / img.naturalWidth, (this.h * 0.8) / img.naturalHeight) * 1.12;
+    const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+    const y = this.h - dh * 0.95 + this.alt * this.h * 4.2;
+    if (y > this.h) return;
+    const sway = this.reduced ? 0 : Math.sin(now / 5000) * this.w * 0.04;
+    c.drawImage(img, (this.w - dw) / 2 - sway, y, dw, dh);
+  }
+
+  private midground(now: number) {
+    const img = this.mid;
+    if (!img?.complete || !img.naturalWidth) return;
+    const c = this.ctx;
+    const sc = Math.max(this.w / img.naturalWidth, (this.h * 0.75) / img.naturalHeight) * 1.08;
+    const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+    const y = this.h - dh * 0.92 + this.alt * this.h * 2.6;
+    if (y > this.h) return;
+    const sway = this.reduced ? 0 : Math.sin(now / 6000) * this.w * 0.025;
+    c.drawImage(img, (this.w - dw) / 2 + sway, y, dw, dh);
+  }
   private shake = 0;
   private flash = 0;
   private last = performance.now();
@@ -255,6 +358,7 @@ export class Graph {
     this.last = now;
     const c = this.ctx;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.heroBoost = f.heroScale ?? 1;
     const A = this.area();
 
     // altitude follows the multiplier (eased), speed follows its growth
@@ -271,6 +375,8 @@ export class Graph {
     }
     this.sky(now);
     this.skyline();
+    this.midground(now);
+    this.foreground(now);
     this.cloudLayers(dt, speed, [0, 1]);
 
     // view keeps the tip near 80% of the plot
@@ -284,18 +390,23 @@ export class Graph {
 
     if (f.phase === 'betting') {
       this.crashedAt = -1;
-      this.trail = [];
+      this.angS = -0.3;
+      this.cash = null;
+      this.coins = [];
+      this.lastMilestone = 0;
       const bob = Math.sin(now / 420) * 2;
-      this.drawJet(X(0) + 34, Y(1) - 16 + bob, -0.08, 0.9, now, false);
+      this.drawJet(X(0) + (this.hero ? this.heroW() * 0.45 : 34), Y(1) - (this.hero ? this.heroW() * 0.22 : 16) + bob, -0.12, 0.9, now, false);
       this.cloudLayers(dt, speed, [2]);
       this.countdown(f);
     } else {
       const crashed = f.phase === 'crashed';
+      // draw from the continuous curve (the number shown is floored to 0.01, the jet must not step)
+      const mc = crashed ? f.m : Math.exp(K * f.t);
       const pts: [number, number][] = [];
       const n = 100;
       for (let i = 0; i <= n; i++) {
         const t = (f.t * i) / n;
-        pts.push([X(t), Y(i === n ? f.m : Math.exp(K * t))]);
+        pts.push([X(t), Y(i === n ? mc : Math.exp(K * t))]);
       }
       const [tx, ty] = pts[n]!;
       // area under the curve
@@ -308,7 +419,7 @@ export class Graph {
       c.lineTo(tx, A.y + A.h);
       c.closePath();
       c.fillStyle = fill;
-      c.fill();
+      if (!this.bg) c.fill();
       // the line: wide soft bloom, then the core
       const stroke = c.createLinearGradient(A.x, 0, tx, 0);
       stroke.addColorStop(0, crashed ? RED : VIOLET);
@@ -317,14 +428,16 @@ export class Graph {
       c.lineJoin = 'round';
       c.lineCap = 'round';
       c.strokeStyle = stroke;
-      c.globalAlpha = 0.28;
-      c.lineWidth = 16 * Math.max(0.7, A.s);
-      c.shadowColor = crashed ? RED : VIOLET;
-      c.shadowBlur = 30;
+      c.globalAlpha = 0.1;
+      c.lineWidth = 26 * Math.max(0.7, A.s);
       this.path(pts);
       c.stroke();
+      c.globalAlpha = 0.22;
+      c.lineWidth = 12 * Math.max(0.7, A.s);
+      c.stroke();
       c.globalAlpha = 1;
-      c.shadowBlur = 12;
+      c.shadowColor = crashed ? RED : VIOLET;
+      c.shadowBlur = 8;
       c.lineWidth = Math.max(3, 5 * A.s);
       this.path(pts);
       c.stroke();
@@ -334,16 +447,28 @@ export class Graph {
         const t = Math.log(mk.x) / K;
         if (t <= f.t) this.marker(X(t), Y(mk.x), mk.label);
       }
+      if (this.cash) this.cashFx(X(Math.log(this.cash.x) / K), Y(this.cash.x), now, dt);
+      // milestone pulse on the multiplier (2×, 5×, 10×, 25×, 50×, 100×…)
+      const ms = [2, 5, 10, 25, 50, 100, 250, 500, 1000].filter((v) => f.m >= v).pop() ?? 0;
+      if (!crashed && ms > this.lastMilestone) this.pulse = 1;
+      this.lastMilestone = Math.max(this.lastMilestone, ms);
 
-      const ahead = Math.exp(K * (f.t + 150));
-      const ang = Math.max(-0.7, Math.min(0.05, Math.atan2(Y(ahead) - ty, X(f.t + 150) - tx)));
+      const dxdt = A.w / this.view.xMax;
+      const dydt = (A.h / (this.view.yMax - 1)) * K * mc;
+      const raw = Math.max(-0.75, Math.min(0.05, -Math.atan2(dydt, dxdt)));
+      this.angS += (raw - this.angS) * Math.min(1, dt * 8);
+      const ang = this.angS;
       if (!crashed) {
-        this.contrail(tx, ty, ang);
-        this.engine(tx, ty, ang, f.m);
+        this.contrail(f.t, X, Y, ang);
+        this.engine(tx, ty, ang, f.m, dt);
         this.drawJet(tx, ty, ang, 1, now, true);
+        (window as unknown as { __jet?: number[] }).__jet = [tx, ty, ang, this.view.xMax, this.view.yMax];
       } else {
         if (this.crashedAt < 0) {
           this.crashedAt = now;
+          this.boomAt = now;
+          this.boomPos = { x: tx, y: ty };
+          this.fire = [];
           this.explode(tx, ty, ang);
           this.fall = { x: tx, y: ty, vx: Math.cos(ang) * 90, vy: Math.sin(ang) * 90 - 40, rot: ang, vr: 2.6 };
           this.shake = this.reduced ? 0 : 16;
@@ -359,9 +484,9 @@ export class Graph {
           if (!this.reduced && Math.random() < 0.8) this.puffs.push({ x: F.x, y: F.y, vx: (Math.random() - 0.5) * 20, vy: -20, r: 6, grow: 26, life: 0, max: 1.4, kind: 'smoke' });
           this.drawJet(F.x, F.y, F.rot, 1, now, false, true);
         }
-        this.trail = [];
       }
       this.updatePuffs(dt);
+      if (crashed) this.explosion(now);
       this.cloudLayers(dt, speed, [2]);
       if (!f.bare) this.multiplier(f, crashed);
     }
@@ -388,6 +513,7 @@ export class Graph {
 
   // ---------------------------------------------------------------- background
   private sky(now: number) {
+    if (this.bg?.complete && this.bg.naturalWidth) return this.paintedSky(now);
     const c = this.ctx;
     const [top, mid, hor] = skyAt(this.alt);
     const g = c.createLinearGradient(0, 0, 0, this.h);
@@ -406,7 +532,7 @@ export class Graph {
       sg.addColorStop(0.18, `rgba(255,140,110,${0.55 * sunA})`);
       sg.addColorStop(1, 'rgba(255,95,162,0)');
       c.fillStyle = sg;
-      c.fillRect(0, 0, this.w, this.h);
+      c.fillRect(sx - r * 3.2, sy - r * 3.2, r * 6.4, r * 6.4);
       c.fillStyle = `rgba(255,232,200,${0.95 * sunA})`;
       c.beginPath();
       c.arc(sx, sy, r * 0.42, 0, Math.PI * 2);
@@ -437,8 +563,97 @@ export class Graph {
     }
   }
 
+  /**
+   * The painted scene, with the camera climbing: the canyon slides down out of view and the
+   * sky above the painting continues as deep space (stars and nebula drawn in code).
+   */
+  private paintedSky(now: number) {
+    const c = this.ctx;
+    const img = this.bg!;
+    const portrait = this.h > this.w;
+    const sc = Math.max(this.w / img.naturalWidth, this.h / img.naturalHeight) * 1.12;
+    const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+    // phones: keep the moon in frame
+    const fx = portrait ? 0.36 : 0.5;
+    const sway = this.reduced ? 0 : Math.sin(now / 9000) * this.w * 0.012;
+    const x = Math.min(0, Math.max(this.w - dw, this.w * 0.5 - dw * fx)) + sway;
+    const climb = this.alt * this.h * 1.35;
+    const y = this.h - dh + climb;
+    if (this.space?.complete && this.space.naturalWidth) {
+      // deep space: cover, drifting slowly as we climb, always behind the backdrop
+      const sp = this.space;
+      const ss = Math.max(this.w / sp.naturalWidth, this.h / sp.naturalHeight) * 1.2;
+      const sw = sp.naturalWidth * ss, sh2 = sp.naturalHeight * ss;
+      const drift = this.reduced ? 0 : Math.sin(now / 14000) * this.w * 0.015;
+      c.drawImage(sp, (this.w - sw) / 2 + drift, this.h - sh2 + this.alt * (sh2 - this.h), sw, sh2);
+      // the backdrop, with its top 30% faded out (built once) so the sky melts into space
+      if (!this.bgFaded) {
+        const f = document.createElement('canvas');
+        f.width = img.naturalWidth;
+        f.height = img.naturalHeight;
+        const fc = f.getContext('2d')!;
+        fc.drawImage(img, 0, 0);
+        fc.globalCompositeOperation = 'destination-out';
+        const fg = fc.createLinearGradient(0, 0, 0, f.height * 0.32);
+        fg.addColorStop(0, 'rgba(0,0,0,1)');
+        fg.addColorStop(1, 'rgba(0,0,0,0)');
+        fc.fillStyle = fg;
+        fc.fillRect(0, 0, f.width, f.height * 0.32);
+        this.bgFaded = f;
+      }
+      // at take-off the full painting shows: blend from the original to the faded copy as we climb
+      const lift = Math.min(1, this.alt * 6);
+      if (lift < 1) {
+        c.globalAlpha = 1 - lift;
+        c.drawImage(img, x, y, dw, dh);
+        c.globalAlpha = 1;
+      }
+      if (lift > 0) {
+        c.globalAlpha = lift;
+        c.drawImage(this.bgFaded, x, y, dw, dh);
+        c.globalAlpha = 1;
+      }
+    } else {
+      if (y > -2) {
+        const g = c.createLinearGradient(0, 0, 0, y + 2);
+        g.addColorStop(0, '#05030f');
+        g.addColorStop(1, 'rgb(25,13,58)');
+        c.fillStyle = g;
+        c.fillRect(-20, -20, this.w + 40, y + 24);
+      }
+      c.drawImage(img, x, y, dw, dh);
+    }
+    // stars twinkle over the painted sky and fill the space above it
+    c.fillStyle = '#fff';
+    for (const st of this.stars) {
+      const sx = ((st.x - this.scroll * 0.03 * st.z) % 1 + 1) % 1;
+      const sy = st.y * this.h * 0.9;
+      if (sy > y + dh * 0.45) continue; // not over the canyon
+      c.globalAlpha = (0.2 + 0.55 * st.z) * (0.6 + 0.4 * Math.sin(now / 450 + st.p));
+      const sz = 0.6 + st.z * 1.2;
+      c.fillRect(sx * this.w, sy, sz, sz);
+    }
+    c.globalAlpha = 1;
+    // nebula fades in high up (code fallback when there is no space art)
+    const na = this.space ? 0 : Math.max(0, (this.alt - 0.6) / 0.4);
+    if (na > 0) {
+      c.globalAlpha = na * 0.85;
+      c.globalCompositeOperation = 'screen';
+      c.drawImage(this.nebula, -40 + Math.sin(now / 9000) * 30, -20, this.w + 80, this.h * 0.9);
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 1;
+    }
+    // a soft shade over the top third so the multiplier always reads
+    const sh = c.createLinearGradient(0, 0, 0, this.h * 0.55);
+    sh.addColorStop(0, 'rgba(8,5,24,0.35)');
+    sh.addColorStop(1, 'rgba(8,5,24,0)');
+    c.fillStyle = sh;
+    c.fillRect(0, 0, this.w, this.h * 0.55);
+  }
+
   /** city skyline on the horizon; drops away as we climb */
   private skyline() {
+    if (this.bg) return;
     const c = this.ctx;
     const off = this.alt * this.h * 0.75;
     if (off > this.h * 0.4) return;
@@ -496,7 +711,7 @@ export class Graph {
       if (vis <= 0) continue;
       const img = this.cloudImgs[cl.layer]![cl.img]!;
       const scale = cl.s * (this.w / 900) * [0.55, 0.85, 1.4][cl.layer]!;
-      const a = vis * [0.45, 0.5, 0.26][cl.layer]!;
+      const a = vis * (this.bg ? [0.12, 0.16, 0.14] : [0.45, 0.5, 0.26])[cl.layer]!;
       c.globalAlpha = a;
       c.drawImage(img, cl.x * this.w, cl.y * this.h - (img.height * scale) / 2, img.width * scale, img.height * scale);
     }
@@ -506,65 +721,195 @@ export class Graph {
   // ---------------------------------------------------------------- jet and effects
   private drawJet(x: number, y: number, ang: number, scale: number, now: number, flying: boolean, falling = false) {
     const c = this.ctx;
+    if (this.hero?.img.complete && this.hero.img.naturalWidth) {
+      const img = this.hero.img;
+      const hw = this.heroW() * scale, hh = (hw * img.naturalHeight) / img.naturalWidth;
+      c.save();
+      c.translate(x, y);
+      c.rotate(ang + (flying && !this.reduced ? Math.sin(now / 700) * 0.012 : 0));
+      if (falling) c.globalAlpha = 0.8;
+      c.drawImage(img, -hw / 2, -hh / 2, hw, hh);
+      c.restore();
+      return;
+    }
     const k = Math.max(0.55, Math.min(1, this.w / 900)) * scale;
     const J = this.jet;
     c.save();
     c.translate(x, y);
     c.rotate(ang);
     // banking wobble while flying
-    if (flying && !this.reduced) c.rotate(Math.sin(now / 260) * 0.025);
+    if (flying && !this.reduced) c.rotate(Math.sin(now / 700) * 0.012);
     c.scale(k, k);
-    if (falling) c.filter = 'brightness(0.5) saturate(0.6)';
-    c.shadowColor = 'rgba(123,92,255,0.8)';
-    c.shadowBlur = flying ? 22 : 10;
+    if (falling) c.globalAlpha = 0.75;
     c.drawImage(J.cv, -J.ax - 44, -J.ay, J.cv.width / J.S, J.cv.height / J.S);
     c.restore();
   }
 
-  private engine(x: number, y: number, ang: number, m: number) {
+  /**
+   * Rocket fire: a particle emitter at the nozzle. Particles shoot backwards with spread and
+   * turbulence, shrink and cool from white-hot to violet, drawn additively, so the flame flickers
+   * and streams on its own. Faster climbs throw a longer, denser flame.
+   */
+  private engine(x: number, y: number, ang: number, m: number, dt: number) {
     const c = this.ctx;
-    const k = Math.max(0.55, Math.min(1, this.w / 900));
-    const ex = x + Math.cos(ang) * -62 * k - Math.sin(ang) * 13 * k, ey = y + Math.sin(ang) * -62 * k + Math.cos(ang) * 13 * k;
-    const len = (26 + Math.min(40, m * 3) + Math.random() * 8) * k;
+    const td = this.tailDist();
+    const ex = x - Math.cos(ang) * td, ey = y - Math.sin(ang) * td;
+    const big = this.hero ? this.heroW() / 140 : Math.max(0.55, Math.min(1, this.w / 900));
+    const power = Math.min(1.6, 0.8 + Math.log(m) * 0.35);
+    if (!this.reduced) {
+      const n = Math.round(9 * power);
+      for (let i = 0; i < n; i++) {
+        const a = ang + Math.PI + (Math.random() - 0.5) * 0.5;
+        const v = (260 + Math.random() * 220) * big * power;
+        // spawn spread across the nozzle mouth
+        const off = (Math.random() - 0.5) * 16 * big;
+        this.fire.push({ x: ex - Math.sin(ang) * off, y: ey + Math.cos(ang) * off, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.3 + Math.random() * 0.34, size: (13 + Math.random() * 9) * big, spin: (Math.random() - 0.5) * 6 });
+      }
+    }
+    // inherit a little of the rocket's screen drift is unnecessary: the curve barely moves on screen
+    this.fire = this.fire.filter((p) => (p.life += dt) < p.max);
     c.save();
-    c.translate(ex, ey);
-    c.rotate(ang);
+    // cool particles first with normal blending (keeps orange / pink / violet saturated), hot ones on top additively
+    for (const pass of [0, 1]) {
+      c.globalCompositeOperation = pass === 0 ? 'source-over' : 'lighter';
+      for (const p of this.fire) {
+        const u = p.life / p.max;
+        const stage = u < 0.1 ? 0 : u < 0.28 ? 1 : u < 0.52 ? 2 : u < 0.76 ? 3 : 4;
+        if ((stage <= 1) !== (pass === 1)) continue;
+        if (pass === 0) {
+          // move once per frame (in the first pass)
+          const wob = Math.sin(p.life * 40 + p.spin) * 30 * u * big;
+          p.x += (p.vx - Math.sin(ang) * wob) * dt;
+          p.y += (p.vy + Math.cos(ang) * wob) * dt;
+          p.vx *= 0.93;
+          p.vy = p.vy * 0.93 - 20 * dt;
+        }
+        const sz = p.size * (0.7 + 0.9 * Math.sin(Math.min(1, u * 1.4) * Math.PI * 0.5)) * (1 - u * 0.35);
+        c.globalAlpha = (1 - u) * (pass === 1 ? 0.5 : 0.55);
+        c.drawImage(this.fireSprites[stage]!, p.x - sz, p.y - sz, sz * 2, sz * 2);
+      }
+    }
+    // hot particles were not moved in pass 0: move them now
+    for (const p of this.fire) {
+      const u = p.life / p.max;
+      if (u < 0.28) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.93;
+        p.vy *= 0.93;
+      }
+    }
     c.globalCompositeOperation = 'lighter';
-    const g = c.createLinearGradient(0, 0, -len, 0);
-    g.addColorStop(0, 'rgba(255,250,220,0.95)');
-    g.addColorStop(0.3, 'rgba(255,190,90,0.8)');
-    g.addColorStop(1, 'rgba(255,95,162,0)');
-    c.fillStyle = g;
-    c.beginPath();
-    c.ellipse(-len / 2, 0, len / 2, 4.5 * k, 0, 0, Math.PI * 2);
-    c.fill();
+    // white-hot glow right at the nozzle
+    c.globalAlpha = 0.65 + Math.random() * 0.2;
+    const r = 12 * big * power;
+    c.drawImage(this.fireSprites[0]!, ex - r, ey - r, r * 2, r * 2);
     c.restore();
   }
 
-  /** a ribbon of vapour that fades behind the jet */
-  private contrail(x: number, y: number, ang: number) {
+  /** a ribbon of vapour behind the jet: the last stretch of the curve itself, offset to the tail */
+  private contrail(t: number, X: (t: number) => number, Y: (m: number) => number, ang: number) {
     const c = this.ctx;
     const k = Math.max(0.55, Math.min(1, this.w / 900));
-    this.trail.push({ x: x - Math.cos(ang) * 66 * k, y: y - Math.sin(ang) * 66 * k });
-    if (this.trail.length > 46) this.trail.shift();
-    // trail points live in screen space while the view rescales: drift them left/down slightly
-    for (const p of this.trail) {
-      p.x -= 0.9;
-      p.y += 0.25;
-    }
-    if (this.trail.length < 3) return;
+    const td = this.tailDist() + 10 * k;
+    const ox = -Math.cos(ang) * td, oy = -Math.sin(ang) * td;
+    const span = Math.min(t, 2600);
+    const n = 28;
     c.save();
     c.lineCap = 'round';
-    c.lineJoin = 'round';
-    for (let i = 1; i < this.trail.length; i++) {
-      const a = i / this.trail.length;
-      c.strokeStyle = `rgba(255,255,255,${0.32 * a})`;
-      c.lineWidth = (2 + 9 * (1 - a)) * k;
+    for (let i = 1; i <= n; i++) {
+      const t0 = t - span * (1 - (i - 1) / n), t1 = t - span * (1 - i / n);
+      const a = i / n;
+      c.strokeStyle = `rgba(255,255,255,${0.3 * a})`;
+      c.lineWidth = (2 + 8 * (1 - a)) * k;
       c.beginPath();
-      c.moveTo(this.trail[i - 1]!.x, this.trail[i - 1]!.y);
-      c.lineTo(this.trail[i]!.x, this.trail[i]!.y);
+      c.moveTo(X(t0) + ox * a, Y(Math.exp(K * t0)) + oy * a);
+      c.lineTo(X(t1) + ox * a, Y(Math.exp(K * t1)) + oy * a);
       c.stroke();
     }
+    c.restore();
+  }
+
+  private cashFx(x: number, y: number, now: number, dt: number) {
+    const c = this.ctx;
+    const t = (now - this.cash!.at) / 1000;
+    if (t < dt * 1.5 && !this.reduced) {
+      // burst of coins and glints
+      for (let i = 0; i < 26; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+        const v = 160 + Math.random() * 260;
+        this.coins.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 5 + Math.random() * 4, spin: Math.random() * 6.28, life: 0, max: 1.1 + Math.random() * 0.5, glint: i % 3 === 0 });
+      }
+    }
+    // shockwave rings
+    if (t < 0.9) {
+      c.save();
+      for (const [d, w] of [[0, 4], [0.12, 2]] as const) {
+        const u = Math.max(0, (t - d) / 0.75);
+        if (u <= 0 || u >= 1) continue;
+        const r = 10 + (1 - Math.pow(1 - u, 3)) * 90;
+        c.strokeStyle = `rgba(62,224,143,${(1 - u) * 0.9})`;
+        c.lineWidth = w * (1 - u) + 1;
+        c.shadowColor = GREEN;
+        c.shadowBlur = 16;
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.restore();
+    }
+    // coins: spin (squash on x), fall with gravity, fade at the end
+    this.coins = this.coins.filter((p) => (p.life += dt) < p.max);
+    c.save();
+    for (const p of this.coins) {
+      p.vy += 520 * dt;
+      p.vx *= 0.99;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.spin += dt * 10;
+      const u = p.life / p.max;
+      c.globalAlpha = u > 0.7 ? (1 - u) / 0.3 : 1;
+      if (p.glint) {
+        c.fillStyle = '#fff6c2';
+        c.beginPath();
+        const g = p.r * 0.9;
+        c.moveTo(p.x, p.y - g); c.lineTo(p.x + g * 0.25, p.y - g * 0.25); c.lineTo(p.x + g, p.y); c.lineTo(p.x + g * 0.25, p.y + g * 0.25);
+        c.lineTo(p.x, p.y + g); c.lineTo(p.x - g * 0.25, p.y + g * 0.25); c.lineTo(p.x - g, p.y); c.lineTo(p.x - g * 0.25, p.y - g * 0.25);
+        c.closePath();
+        c.fill();
+        continue;
+      }
+      const sx = Math.abs(Math.cos(p.spin));
+      const gr = c.createLinearGradient(p.x - p.r, p.y - p.r, p.x + p.r, p.y + p.r);
+      gr.addColorStop(0, '#fff1a8');
+      gr.addColorStop(0.5, '#ffc93a');
+      gr.addColorStop(1, '#d9861a');
+      c.fillStyle = gr;
+      c.beginPath();
+      c.ellipse(p.x, p.y, p.r * Math.max(0.18, sx), p.r, 0, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = 'rgba(160,90,10,0.8)';
+      c.lineWidth = 1;
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /** the painted burst: pops open fast, keeps swelling, then fades */
+  private explosion(now: number) {
+    const img = this.boom;
+    if (!img?.complete || !img.naturalWidth || this.boomAt < 0) return;
+    const t = (now - this.boomAt) / 1000;
+    if (t > 1.1) return;
+    const c = this.ctx;
+    const pop = t < 0.18 ? 0.25 + 0.95 * (1 - Math.pow(1 - t / 0.18, 3)) : 1.2 + (t - 0.18) * 0.25;
+    const a = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.55);
+    const w = this.heroW() * 1.9 * pop, h = (w * img.naturalHeight) / img.naturalWidth;
+    c.save();
+    c.globalAlpha = a;
+    c.translate(this.boomPos.x, this.boomPos.y);
+    c.rotate(Math.sin(this.boomAt) * 0.3 + t * 0.15);
+    c.drawImage(img, -w / 2, -h / 2, w, h);
     c.restore();
   }
 
@@ -686,13 +1031,18 @@ export class Graph {
     const c = this.ctx;
     const size = Math.round(Math.min(this.w * 0.15, this.h * 0.22, 104));
     const cy = this.h * 0.36;
+    this.pulse = Math.max(0, this.pulse - 0.04);
+    const ps = 1 + 0.16 * Math.sin(this.pulse * Math.PI) * this.pulse;
     c.save();
+    c.translate(this.w / 2, cy);
+    c.scale(ps, ps);
+    c.translate(-this.w / 2, -cy);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.font = `800 ${size}px "Montserrat Variable", system-ui, sans-serif`;
     // soft glow pass, then the crisp text
     c.shadowColor = crashed ? 'rgba(255,77,109,0.7)' : f.m >= 10 ? 'rgba(255,210,58,0.7)' : 'rgba(123,92,255,0.8)';
-    c.shadowBlur = 36;
+    c.shadowBlur = 22;
     c.fillStyle = crashed ? RED : '#ffffff';
     c.fillText(`${f.m.toFixed(2)}×`, this.w / 2, cy);
     c.shadowBlur = 0;
