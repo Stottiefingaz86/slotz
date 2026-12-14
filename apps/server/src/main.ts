@@ -1,5 +1,5 @@
 /**
- * Slotmaker RGS server.
+ * Slotzi RGS server.
  *
  *   Operator API (signed):   /v1/*            HMAC-SHA256, see docs/operator-api.md
  *   Our web apps (RPC):      /api/{game|lobby|admin}/{method}
@@ -44,7 +44,7 @@ async function bootstrap() {
     await platform.upsertGame(prev ? { ...g, status: prev.status, tags: prev.tags, description: prev.description } : g);
   }
   if (!(await store.get('operators', HOUSE)))
-    await platform.createOperator({ id: HOUSE, name: 'Slotmaker Lobby', currencies: ['USDT', 'USDC'], funBalance: 1000 * MICRO }, 'system');
+    await platform.createOperator({ id: HOUSE, name: 'Slotzi Lobby', currencies: ['USDT', 'USDC'], funBalance: 1000 * MICRO }, 'system');
   if (!(await store.get('operators', 'mock')))
     await platform.createOperator({ id: 'mock', name: 'Mock Operator (wallet test)', walletMode: 'seamless', walletUrl: `${PUBLIC_URL}mock-operator/wallet`, currencies: ['USDT'] }, 'system');
   if ((await store.count('admins')) === 0) {

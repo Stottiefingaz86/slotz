@@ -26,10 +26,10 @@ for (const id of readdirSync(join(root, 'games'))) {
     const m = JSON.parse(readFileSync(metaPath, 'utf8'));
     if (!m.original) continue;
     out.push({
-      id, name: m.name, studio: m.studio ?? 'Slotmaker', mechanic: m.original.mechanic, tags: m.tags ?? [], grid: '—',
+      id, name: m.name, studio: m.studio ?? 'Slotzi', mechanic: m.original.mechanic, tags: m.tags ?? [], grid: '—',
       volatility: m.original.volatility ?? 'variable', maxWinX: m.original.maxWinX, rtpVariants: { '96': m.original.rtp }, modes: [],
       url: `games/${id}/`, thumb: artUrl(id, 'thumb.jpg'), tile: artUrl(id, 'tile.png'), promo: artUrl(id, 'promo.jpg'),
-      releasedAt: m.releasedAt, status: m.status ?? 'live', description: m.description ?? '',
+      releasedAt: m.releasedAt, status: m.status ?? 'live', description: m.description ?? '', spotlight: m.spotlight,
     });
     continue;
   }
@@ -40,7 +40,7 @@ for (const id of readdirSync(join(root, 'games'))) {
   out.push({
     id,
     name: meta.name ?? d.game.name,
-    studio: meta.studio ?? 'Slotmaker',
+    studio: meta.studio ?? 'Slotzi',
     mechanic: d.game.mechanic ?? info.mechanic ?? 'scatterPaysTumble',
     tags: meta.tags ?? [],
     grid: `${d.game.cols}×${d.game.rows}`,
@@ -59,6 +59,7 @@ for (const id of readdirSync(join(root, 'games'))) {
     banner: artUrl(id, 'banner.png'),
     promo: artUrl(id, 'promo.jpg'),
     releasedAt: meta.releasedAt,
+    spotlight: meta.spotlight,
     status: meta.status ?? 'live',
     description: meta.description ?? '',
   });

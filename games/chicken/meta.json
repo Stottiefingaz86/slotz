@@ -1,0 +1,18 @@
+{
+  "name": "Chicken",
+  "studio": "Slotzi Originals",
+  "tags": [
+    "new",
+    "originals"
+  ],
+  "status": "live",
+  "releasedAt": "2026-12-14",
+  "description": "Help the chicken cross the road one lane at a time. Every lane raises the multiplier, cash out whenever you like, or reach the golden egg. Four difficulties, 99% RTP, provably fair: the cars are fixed by your own seeds before you start.",
+  "original": {
+    "mechanic": "chicken",
+    "rtp": 0.99,
+    "maxWinX": 3236072,
+    "volatility": "you choose"
+  },
+  "spotlight": "hot"
+}

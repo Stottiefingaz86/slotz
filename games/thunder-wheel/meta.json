@@ -1,6 +1,6 @@
 {
   "name": "Power Monger",
-  "studio": "Slotmaker",
+  "studio": "Slotzi",
   "tags": [
     "new",
     "wheel",
@@ -10,5 +10,6 @@
   ],
   "status": "live",
   "releasedAt": "2026-12-06",
-  "description": "A 3\u00d73 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000\u00d7. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
+  "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge.",
+  "spotlight": "game-of-the-week"
 }

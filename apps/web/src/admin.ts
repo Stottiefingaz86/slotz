@@ -91,13 +91,13 @@ function loginView(err = '') {
   const demo = api.kind === 'browser';
   $('#app').innerHTML = `<div class="login">
     <form class="login-card" data-login>
-      <div class="brand"><span class="mark">${ic('bolt')}</span><b>slotmaker</b><span class="muted">back office</span></div>
+      <div class="brand"><img class="logo" src="../brand/slotzi-120.png" alt="Slotzi"><span class="muted">back office</span></div>
       <h1>Sign in</h1>
-      <label>Email<input name="email" type="email" autocomplete="username" required value="${demo ? 'owner@slotmaker.dev' : ''}"></label>
+      <label>Email<input name="email" type="email" autocomplete="username" required value="${demo ? 'owner@slotzi.dev' : ''}"></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required value="${demo ? 'demo' : ''}"></label>
       ${err ? `<div class="err">${esc(err)}</div>` : ''}
       <button class="btn gold" type="submit">Sign in</button>
-      ${demo ? `<p class="muted small">Demo accounts (password <b>demo</b>): owner@, finance@, support@, viewer@slotmaker.dev. Each role sees what it's allowed to change.</p>` : ''}
+      ${demo ? `<p class="muted small">Demo accounts (password <b>demo</b>): owner@, finance@, support@, viewer@slotzi.dev. Each role sees what it's allowed to change.</p>` : ''}
     </form></div>`;
   $('[data-login]').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -119,7 +119,7 @@ function loginView(err = '') {
 function layout() {
   $('#app').innerHTML = `
   <aside class="nav">
-    <div class="brand"><span class="mark">${ic('bolt')}</span><b>slotmaker</b></div>
+    <div class="brand"><img class="logo" src="../brand/slotzi-120.png" alt="Slotzi"></div>
     <nav>${NAV.map(([id, label, i]) => `<a href="#/${id}" data-nav="${id}">${ic(i)}<span>${label}</span></a>`).join('')}</nav>
     <div class="nav-foot">
       <a href="../" class="navlink">${ic('lobby')}<span>Open lobby</span></a>
@@ -406,7 +406,7 @@ function newOperator() {
       <label>Name<input name="name" required placeholder="Northstar Casino"></label>
       <label>Operator id<input name="id" required pattern="[a-z0-9-]{2,32}" placeholder="northstar"><small>Lowercase, used in API calls</small></label>
       <label>Wallet<select name="walletMode"><option value="seamless">Seamless (operator holds funds)</option><option value="internal">Internal ledger (we hold balances)</option></select></label>
-      <label>Wallet URL<input name="walletUrl" placeholder="https://wallet.casino.example/slotmaker"></label>
+      <label>Wallet URL<input name="walletUrl" placeholder="https://wallet.casino.example/slotzi"></label>
       <label>Currencies<input name="currencies" value="USDT, BTC"></label>
       <button class="btn gold" type="submit">Create</button>
     </form>`);

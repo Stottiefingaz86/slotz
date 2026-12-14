@@ -229,3 +229,10 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 
 /* the bets table keeps its height, so the first result never squeezes and resizes the game */
 @media (min-width: 768px) { .mybets { height: 172px; } }
+
+/* Slotzi branding: quiet, never in the way */
+.brandmark { margin-top: auto; padding: 18px 0 4px; display: flex; justify-content: center; opacity: .28; transition: opacity .2s; pointer-events: none; }
+.brandmark img { height: 26px; width: auto; display: block; }
+#boot .boot-logo { height: 34px; width: auto; margin-top: 6px; opacity: .9; }
+#boot span { margin-top: -4px; }
+@media (max-width: 767px) { .brandmark { display: none; } }

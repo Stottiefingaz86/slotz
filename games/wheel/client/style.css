@@ -283,3 +283,10 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .seg button.on { color: #0b1420; }
 #boot .bar i { background: var(--sm-accent); box-shadow: 0 0 12px var(--sm-accent); }
 .lg { background: rgba(255,255,255,.05); }
+
+/* Slotzi branding: quiet, never in the way */
+.brandmark { margin-top: auto; padding: 18px 0 4px; display: flex; justify-content: center; opacity: .28; transition: opacity .2s; pointer-events: none; }
+.brandmark img { height: 26px; width: auto; display: block; }
+#boot .boot-logo { height: 34px; width: auto; margin-top: 6px; opacity: .9; }
+#boot span { margin-top: -4px; }
+@media (max-width: 767px) { .brandmark { display: none; } }

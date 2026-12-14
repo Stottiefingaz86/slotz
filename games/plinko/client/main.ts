@@ -86,6 +86,7 @@ function render() {
       </div>
       <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
       <p class="hint" data-hint></p>
+      <div class="brandmark" aria-hidden="true"><img src="./art/slotzi.png" alt=""></div>
     </aside>
     <main class="stage">
       <div class="gbar">

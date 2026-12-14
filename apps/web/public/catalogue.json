@@ -1,8 +1,33 @@
 [
   {
+    "id": "chicken",
+    "name": "Chicken",
+    "studio": "Slotzi Originals",
+    "mechanic": "chicken",
+    "tags": [
+      "new",
+      "originals"
+    ],
+    "grid": "—",
+    "volatility": "you choose",
+    "maxWinX": 3236072,
+    "rtpVariants": {
+      "96": 0.99
+    },
+    "modes": [],
+    "url": "games/chicken/",
+    "thumb": "art/chicken/thumb.jpg?v=88bd47e1",
+    "tile": "art/chicken/tile.png?v=00f7dde7",
+    "promo": "art/chicken/promo.jpg?v=d987c544",
+    "releasedAt": "2026-12-14",
+    "status": "live",
+    "description": "Help the chicken cross the road one lane at a time. Every lane raises the multiplier, cash out whenever you like, or reach the golden egg. Four difficulties, 99% RTP, provably fair: the cars are fixed by your own seeds before you start.",
+    "spotlight": "hot"
+  },
+  {
     "id": "crash",
     "name": "Crash",
-    "studio": "Slotmaker Originals",
+    "studio": "Slotzi Originals",
     "mechanic": "crash",
     "tags": [
       "new",
@@ -16,17 +41,18 @@
     },
     "modes": [],
     "url": "games/crash/",
-    "thumb": "art/crash/thumb.jpg?v=5629838e",
-    "tile": "art/crash/tile.png?v=07d3653c",
+    "thumb": "art/crash/thumb.jpg?v=d6ddf096",
+    "tile": "art/crash/tile.png?v=8e36dafb",
     "promo": "art/crash/promo.jpg?v=4dad730d",
     "releasedAt": "2026-12-14",
     "status": "live",
-    "description": "Ride the rocket and cash out before it crashes. 99% RTP, up to 1,000,000×, provably fair: every crash point comes from your own seeds and can be checked after you reveal them."
+    "description": "Ride the rocket and cash out before it crashes. 99% RTP, up to 1,000,000×, provably fair: every crash point comes from your own seeds and can be checked after you reveal them.",
+    "spotlight": "popular"
   },
   {
     "id": "plinko",
     "name": "Plinko",
-    "studio": "Slotmaker Originals",
+    "studio": "Slotzi Originals",
     "mechanic": "plinko",
     "tags": [
       "new",
@@ -40,17 +66,18 @@
     },
     "modes": [],
     "url": "games/plinko/",
-    "thumb": "art/plinko/thumb.jpg?v=3af2060a",
-    "tile": "art/plinko/tile.png?v=370a717e",
+    "thumb": "art/plinko/thumb.jpg?v=a20defa5",
+    "tile": "art/plinko/tile.png?v=7154d3fc",
     "promo": "art/plinko/promo.jpg?v=cdd8ceee",
     "releasedAt": "2026-12-14",
     "status": "live",
-    "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×. Provably fair: every bounce comes from your own seeds."
+    "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×. Provably fair: every bounce comes from your own seeds.",
+    "spotlight": "popular"
   },
   {
     "id": "proto",
     "name": "Prototype",
-    "studio": "Slotmaker",
+    "studio": "Slotzi",
     "mechanic": "scatterPaysTumble",
     "tags": [
       "tumble",
@@ -80,7 +107,7 @@
   {
     "id": "thunder-herd",
     "name": "Thunder Herd",
-    "studio": "Slotmaker",
+    "studio": "Slotzi",
     "mechanic": "waysHoldWin",
     "tags": [
       "new",
@@ -103,9 +130,9 @@
     "hitRate": 0.48281938082149073,
     "featureOdds": 242,
     "url": "games/thunder-herd/",
-    "thumb": "art/thunder-herd/thumb.jpg?v=69d37aaf",
+    "thumb": "art/thunder-herd/thumb.jpg?v=2138f105",
     "card": "art/thunder-herd/card.png?v=e37cdaf9",
-    "tile": "art/thunder-herd/tile.png?v=c3ef2171",
+    "tile": "art/thunder-herd/tile.png?v=8981e945",
     "hero": "art/thunder-herd/hero.jpg?v=8c686cc1",
     "banner": "art/thunder-herd/banner.png?v=58b0e1d3",
     "releasedAt": "2026-12-05",
@@ -115,7 +142,7 @@
   {
     "id": "thunder-wheel",
     "name": "Power Monger",
-    "studio": "Slotmaker",
+    "studio": "Slotzi",
     "mechanic": "wheelRespin",
     "tags": [
       "new",
@@ -141,20 +168,21 @@
     "hitRate": 0.2886051574002648,
     "featureOdds": 74,
     "url": "games/thunder-wheel/",
-    "thumb": "art/thunder-wheel/thumb.jpg?v=36f141e7",
+    "thumb": "art/thunder-wheel/thumb.jpg?v=a117016b",
     "card": "art/thunder-wheel/card.png?v=b92932bf",
-    "tile": "art/thunder-wheel/tile.png?v=872e5e19",
+    "tile": "art/thunder-wheel/tile.png?v=9771f4a2",
     "hero": "art/thunder-wheel/hero.jpg?v=dbd3123b",
     "banner": "art/thunder-wheel/banner.png?v=64c1c6d6",
     "promo": "art/thunder-wheel/promo.jpg?v=6ee550d0",
     "releasedAt": "2026-12-06",
+    "spotlight": "game-of-the-week",
     "status": "live",
     "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
   },
   {
     "id": "wheel",
     "name": "Wheel",
-    "studio": "Slotmaker Originals",
+    "studio": "Slotzi Originals",
     "mechanic": "wheel",
     "tags": [
       "new",
@@ -168,11 +196,12 @@
     },
     "modes": [],
     "url": "games/wheel/",
-    "thumb": "art/wheel/thumb.jpg?v=6d265fce",
-    "tile": "art/wheel/tile.png?v=5f2cbd65",
-    "promo": "art/wheel/promo.jpg?v=f37a3a72",
+    "thumb": "art/wheel/thumb.jpg?v=dc6ade2a",
+    "tile": "art/wheel/tile.png?v=2195f5c6",
+    "promo": "art/wheel/promo.jpg?v=7d0d6e5b",
     "releasedAt": "2026-12-14",
     "status": "live",
-    "description": "Spin the wheel and win the multiplier under the pointer. Pick low, medium or high risk and 10 to 50 segments, up to 49.5×. 99% RTP and provably fair: every spin comes from your own seeds."
+    "description": "Spin the wheel and win the multiplier under the pointer. Pick low, medium or high risk and 10 to 50 segments, up to 49.5×. 99% RTP and provably fair: every spin comes from your own seeds.",
+    "spotlight": "hot"
   }
 ]

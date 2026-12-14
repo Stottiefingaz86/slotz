@@ -33,6 +33,10 @@ const game: Record<string, Handler> = {
   crashCancel: (p, a) => p.crashCancel(a.session),
   crashCashout: (p, a) => p.crashCashout(a.session),
   crashResult: (p, a) => p.crashResult(a.session),
+  chickenState: (p, a) => p.chickenState(a.session),
+  chickenStart: (p, a) => p.chickenStart(a.session, { bet: Number(a.bet), difficulty: a.difficulty as never }),
+  chickenStep: (p, a) => p.chickenStep(a.session),
+  chickenCashout: (p, a) => p.chickenCashout(a.session),
   wheelBet: (p, a) => p.wheelBet(a.session, { bet: Number(a.bet), risk: a.risk as never, segments: Number(a.segments) }),
   plinkoBet: (p, a) => p.plinkoBet(a.session, { bet: Number(a.bet), risk: a.risk as never, rows: Number(a.rows) }),
 };

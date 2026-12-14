@@ -1,0 +1,527 @@
+import '@fontsource-variable/outfit';
+import './style.css';
+import { CHICKEN_CARS, CHICKEN_DIFFICULTIES, carLanes, chickenCars, chickenLadder, chickenLanes, chickenSurvival, type ChickenDifficulty } from '../../../packages/platform/src/chicken.js';
+import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { sha256Hex } from '../../../packages/platform/src/crypto.js';
+import { MICRO } from '../../../packages/platform/src/types.js';
+import { coin, icons } from '../../../packages/shell/src/icons.js';
+import { Road, fmtX } from './road.js';
+
+// ------------------------------------------------------------------ types and state
+type Pub = { roundId: string; nonce: number; serverSeedHash: string; clientSeed: string; difficulty: ChickenDifficulty; bet: number; lane: number; lanes: number; status: 'open' | 'cashed' | 'hit' | 'crossed' | 'none'; x: number; win?: number; cars?: number[]; balance?: number; hitLane?: number };
+type Done = { nonce: number; bet: number; difficulty: ChickenDifficulty; lane: number; x: number; win: number; status: string; serverSeedHash: string; clientSeed: string; cars: number[] };
+
+const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document) => root.querySelector<T>(s)!;
+const ICON: Record<string, keyof typeof icons> = { fair: 'shield', close: 'close', info: 'info' };
+const ic = (k: string, cls = 'ic') => `<span class="${cls}">${icons[ICON[k] ?? (k as keyof typeof icons)] ?? ''}</span>`;
+const embedded = window.parent !== window;
+const store = {
+  get: (k: string, d: string) => {
+    try { return localStorage.getItem('sm.chicken.' + k) ?? d; } catch { return d; }
+  },
+  set: (k: string, v: string) => {
+    try { localStorage.setItem('sm.chicken.' + k, v); } catch { /* private mode */ }
+  },
+};
+const LABEL: Record<ChickenDifficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard', daredevil: 'Daredevil' };
+
+const st = {
+  client: null as unknown as PlatformClient,
+  session: '',
+  currency: 'USDT',
+  fun: true,
+  balance: 0,
+  difficulty: (CHICKEN_DIFFICULTIES.includes(store.get('difficulty', 'medium') as ChickenDifficulty) ? store.get('difficulty', 'medium') : 'medium') as ChickenDifficulty,
+  tab: 'manual' as 'manual' | 'auto',
+  round: null as Pub | null,
+  busy: false,
+  done: [] as Done[],
+  serverSeedHash: '',
+  clientSeed: '',
+  nonce: 0,
+  auto: { running: false, remaining: 0, infinite: false, lanes: 3, profit: 0 },
+};
+let road: Road;
+const money = (micros: number) => (micros / MICRO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const call = <T>(method: string, args: Record<string, unknown> = {}) => st.client.call<T>('game', method, { session: st.session, ...args });
+const ladder = () => chickenLadder(st.round?.difficulty ?? st.difficulty);
+const open = () => st.round?.status === 'open';
+
+// ------------------------------------------------------------------ markup
+function render() {
+  $('#app').innerHTML = `
+  <div class="ck">
+    <div class="game">
+      <header class="hd">
+        <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
+        <button class="hd-i" data-rules aria-label="How to play">${ic('info')}</button>
+        <span class="hd-t"><img src="./art/chicken_idle.png" alt="">Chicken</span><span class="hd-by" aria-hidden="true"><img src="./art/slotzi.png" alt=""></span>
+        <span class="grow"></span>
+        <span class="bal"><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
+        <button class="hd-fair" data-fair-open>${ic('fair')}<span>Provably fair</span></button>
+      </header>
+      <main class="stage">
+        <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div><div class="wincard" data-wincard hidden><small data-wc-t>CASHED OUT</small><b data-wc-amt></b><span data-wc-x></span></div></div>
+      </main>
+      <section class="ctl">
+        <div class="col c">
+          <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
+          <div class="cashrow manual-only">
+            <div class="field ro next" title="What the next lane pays"><span class="cur" data-cur></span><output data-next-win>0.00</output><span class="suffix" data-next-x></span></div>
+            <button class="act cashout" data-cash><b>Cash out</b><small data-cash-s></small></button>
+          </div>
+        </div>
+        <div class="col l">
+          <label class="fl"><span>Bet Amount</span><span class="muted" data-next-chance></span></label>
+          <div class="field bet">
+            <span class="cur" data-cur></span>
+            <input data-bet inputmode="decimal" value="${store.get('bet', '1.00')}" aria-label="Bet amount">
+            <button data-half aria-label="Halve bet">½</button><button data-double aria-label="Double bet">2×</button>
+          </div>
+          <div class="auto-only">
+            <label class="fl"><span>Number of Bets</span><span class="muted">0 = until stopped</span></label>
+            <div class="field"><input data-count inputmode="numeric" value="${store.get('count', '10')}" aria-label="Number of bets"><span class="suffix">∞</span></div>
+          </div>
+        </div>
+        <div class="col r">
+          <label class="fl"><span>Difficulty</span><span class="muted" data-diff-info></span></label>
+          <div class="field sel"><select data-diff aria-label="Difficulty">${CHICKEN_DIFFICULTIES.map((d) => `<option value="${d}"${d === st.difficulty ? ' selected' : ''}>${LABEL[d]}</option>`).join('')}</select><span class="chev">⌄</span></div>
+          <div class="auto-only">
+            <label class="fl"><span>Cash out after</span><span class="muted">lanes</span></label>
+            <div class="field"><input data-auto-lanes inputmode="numeric" value="${store.get('autoLanes', '3')}" aria-label="Lanes before cashing out"><span class="suffix">lanes</span></div>
+          </div>
+          <div class="seg mode" role="tablist">
+            <button class="on" data-tab="manual" role="tab">Manual</button>
+            <button data-tab="auto" role="tab">Auto</button>
+          </div>
+        </div>
+        <p class="hint" data-hint></p>
+      </section>
+    </div>
+    <section class="mybets">
+      <h3>Your bets</h3>
+      <table><thead><tr><th>Round</th><th>Bet</th><th>Difficulty</th><th>Lanes</th><th>Multiplier</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="6">Your bets this session show here.</td></tr></tbody></table>
+    </section>
+  </div>
+  <div class="modal" data-modal hidden><div class="sheet" role="dialog" aria-modal="true"><button class="x" data-modal-x aria-label="Close">${ic('close')}</button><div data-modal-body></div></div></div>`;
+}
+
+// ------------------------------------------------------------------ inputs
+const betMicros = () => Math.round(Math.max(0, parseFloat($<HTMLInputElement>('[data-bet]').value) || 0) * MICRO);
+function setBet(micros: number) {
+  $<HTMLInputElement>('[data-bet]').value = (micros / MICRO).toFixed(2);
+  store.set('bet', (micros / MICRO).toFixed(2));
+  sync();
+}
+function setDifficulty(d: ChickenDifficulty) {
+  if (open() || st.busy || st.auto.running) return;
+  st.difficulty = d;
+  store.set('difficulty', d);
+  $<HTMLSelectElement>('[data-diff]').value = d;
+  road.reset(chickenLadder(d));
+  sync();
+}
+
+// ------------------------------------------------------------------ round
+async function start(bet: number) {
+  if (st.busy || open()) return false;
+  if (!(bet > 0)) {
+    toast('Enter a bet amount', 'err');
+    return false;
+  }
+  if (bet > st.balance) {
+    stopAuto('Not enough balance');
+    toast('Not enough balance', 'err');
+    return false;
+  }
+  st.busy = true;
+  sync();
+  try {
+    const r = await call<Pub>('chickenStart', { bet, difficulty: st.difficulty });
+    st.round = r;
+    st.nonce = r.nonce;
+    st.serverSeedHash = r.serverSeedHash;
+    setBalance(r.balance!);
+    road.reset(chickenLadder(r.difficulty));
+    return true;
+  } catch (e) {
+    toast(msg(e), 'err');
+    stopAuto();
+    return false;
+  } finally {
+    st.busy = false;
+    sync();
+  }
+}
+
+/** one lane: ask the platform, then play the hop (and the car, if there was one) */
+async function go() {
+  if (st.busy || !open() || road.busy) return;
+  st.busy = true;
+  sync();
+  try {
+    const r = await call<Pub>('chickenStep');
+    const outcome = r.status === 'hit' ? 'hit' : r.status === 'crossed' ? 'cross' : 'safe';
+    await road.step(outcome);
+    st.round = r;
+    if (r.status !== 'open') end(r);
+  } catch (e) {
+    toast(msg(e), 'err');
+  } finally {
+    st.busy = false;
+    sync();
+  }
+}
+
+async function cashOut() {
+  if (st.busy || !open() || road.busy || (st.round?.lane ?? 0) < 1) return;
+  st.busy = true;
+  sync();
+  try {
+    const r = await call<Pub>('chickenCashout');
+    st.round = r;
+    road.finish('cashed');
+    end(r);
+  } catch (e) {
+    toast(msg(e), 'err');
+  } finally {
+    st.busy = false;
+    sync();
+  }
+}
+
+function end(r: Pub) {
+  if (r.balance !== undefined) setBalance(r.balance);
+  road.reveal(r.cars ?? []);
+  st.done.unshift({ nonce: r.nonce, bet: r.bet, difficulty: r.difficulty, lane: r.lane, x: r.x, win: r.win ?? 0, status: r.status, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed, cars: r.cars ?? [] });
+  st.done.length = Math.min(st.done.length, 200);
+  renderHistory();
+  renderBets();
+  if (r.status === 'cashed' || r.status === 'crossed') winCard(r.status === 'crossed' ? 'GOLDEN EGG!' : 'CASHED OUT', r.x, r.win ?? 0);
+  if (st.auto.running) afterAuto(r);
+}
+
+// ------------------------------------------------------------------ autobet: cross N lanes, cash out, repeat
+function startAuto() {
+  const bet = betMicros();
+  if (!(bet > 0)) return toast('Enter a bet amount', 'err');
+  const count = Math.max(0, Math.floor(parseFloat($<HTMLInputElement>('[data-count]').value) || 0));
+  const lanes = Math.max(1, Math.min(chickenLanes(st.difficulty), Math.floor(parseFloat($<HTMLInputElement>('[data-auto-lanes]').value) || 1)));
+  store.set('count', String(count));
+  store.set('autoLanes', String(lanes));
+  Object.assign(st.auto, { running: true, infinite: count === 0, remaining: count, lanes, profit: 0 });
+  void autoRound();
+  sync();
+}
+async function autoRound() {
+  if (!st.auto.running) return;
+  if (!(await start(betMicros()))) return;
+  await new Promise((r) => setTimeout(r, 250));
+  while (st.auto.running && open() && (st.round?.lane ?? 0) < st.auto.lanes) await go();
+  if (open() && st.auto.running) await cashOut();
+  else if (open()) return; // stopped mid-crossing: the player finishes it by hand
+}
+function afterAuto(r: Pub) {
+  const a = st.auto;
+  a.profit += (r.win ?? 0) - r.bet;
+  if (!a.infinite && --a.remaining <= 0) return stopAuto('Autobet finished');
+  setTimeout(() => {
+    if (st.auto.running) void autoRound();
+  }, 900);
+}
+function stopAuto(reason?: string) {
+  if (!st.auto.running) return;
+  st.auto.running = false;
+  if (reason) toast(reason, 'info');
+  sync();
+}
+
+// ------------------------------------------------------------------ main buttons
+function mainAction() {
+  if (st.tab === 'auto') return st.auto.running ? stopAuto() : startAuto();
+  if (open()) return void go();
+  const bet = betMicros();
+  store.set('bet', (bet / MICRO).toFixed(2));
+  void start(bet);
+}
+
+function sync() {
+  const btn = $<HTMLButtonElement>('[data-act]'), cash = $<HTMLButtonElement>('[data-cash]');
+  const t = $('[data-act-t]'), sub = $('[data-act-s]');
+  const r = st.round;
+  const live = open();
+  const d = r?.difficulty ?? st.difficulty;
+  const lad = chickenLadder(d);
+  const lane = live ? r!.lane : 0;
+  let label = 'Bet', small = 'Start a crossing', cls = '';
+  if (st.tab === 'auto') {
+    label = st.auto.running ? 'Stop Autobet' : 'Start Autobet';
+    cls = st.auto.running ? 'stop' : '';
+    small = st.auto.running ? `${st.auto.infinite ? '∞' : st.auto.remaining} left · ${st.auto.profit >= 0 ? '+' : ''}${money(st.auto.profit)}` : '';
+  } else if (live) {
+    label = 'Cross';
+    small = `Next lane ${fmtX(lad[lane] ?? lad[lad.length - 1]!)}`;
+    cls = 'go';
+  }
+  if (t.textContent !== label) t.textContent = label;
+  if (sub.textContent !== small) sub.textContent = small;
+  btn.className = `act ${cls}`;
+  btn.disabled = st.busy || road?.busy || false;
+  // cash out appears once a lane is crossed
+  const canCash = live && lane >= 1 && st.tab === 'manual';
+  cash.disabled = !canCash || st.busy || (road?.busy ?? false);
+  $('[data-cash-s]').textContent = canCash ? `${money(Math.round(r!.bet * lad[lane - 1]!))} ${st.currency} · ${fmtX(lad[lane - 1]!)}` : live ? 'Cross a lane first' : 'Start a crossing';
+  const locked = st.auto.running || live || st.busy;
+  $<HTMLSelectElement>('[data-diff]').disabled = locked;
+  document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('.ctl input, .ctl .field button, [data-tab]').forEach((el) => (el.disabled = st.auto.running || live));
+  $('.ctl').classList.toggle('board-locked', locked);
+  // next lane preview: what the next hop pays and how likely it is
+  const bet = live ? r!.bet : betMicros();
+  const nx = lad[lane] ?? lad[lad.length - 1]!;
+  const chance = lane < lad.length ? chickenSurvival(d, lane + 1) / chickenSurvival(d, lane) : 1;
+  $('[data-next-win]').textContent = money(Math.round(bet * nx));
+  $('[data-next-x]').textContent = fmtX(nx);
+  $('[data-next-chance]').textContent = `Next lane safe ${(chance * 100).toFixed(chance > 0.99 ? 1 : 0)}%`;
+  $('[data-diff-info]').textContent = `${CHICKEN_CARS[st.difficulty]} car${CHICKEN_CARS[st.difficulty] > 1 ? 's' : ''} · ${chickenLanes(st.difficulty)} lanes`;
+  $('[data-hint]').textContent = live && st.tab === 'manual' ? 'Space or tap the road to cross · C to cash out' : '';
+}
+
+function setBalance(b: number) {
+  st.balance = b;
+  $('[data-balance]').textContent = money(b);
+  if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
+}
+
+// ------------------------------------------------------------------ lists
+function renderHistory() {
+  $('[data-hist]').innerHTML = st.done.slice(0, 6).map((d, i) => `<span class="chip ${d.win > 0 ? 'won' : 'lost'}${i === 0 ? ' new' : ''}" title="Round ${d.nonce}">${d.win > 0 ? fmtX(d.x) : '0×'}</span>`).join('');
+}
+function renderBets() {
+  $('[data-bets]').innerHTML = st.done.length
+    ? st.done.slice(0, 50).map((b) => `<tr><td>${b.nonce}</td><td>${money(b.bet)}</td><td class="r">${LABEL[b.difficulty]}</td><td>${b.lane}</td><td class="${b.win > 0 ? 'g' : 'r'}">${b.win > 0 ? fmtX(b.x) : '0×'}</td><td class="${b.win > b.bet ? 'g' : 'r'}">${b.win > b.bet ? '+' : ''}${money(b.win - b.bet)}</td></tr>`).join('')
+    : `<tr class="empty"><td colspan="6">Your bets this session show here.</td></tr>`;
+}
+
+let cardT = 0;
+function winCard(title: string, x: number, win: number) {
+  const el = $('[data-wincard]');
+  el.hidden = false;
+  el.classList.remove('in', 'out');
+  void el.offsetWidth;
+  el.classList.add('in');
+  $('[data-wc-t]').textContent = title;
+  $('[data-wc-x]').textContent = `${fmtX(x)} multiplier`;
+  const amt = $('[data-wc-amt]');
+  const t0 = performance.now();
+  const tick = () => {
+    const u = Math.min(1, (performance.now() - t0) / 700);
+    amt.textContent = `+${money(Math.round(win * (1 - Math.pow(1 - u, 3))))} ${st.currency}`;
+    if (u < 1) requestAnimationFrame(tick);
+  };
+  tick();
+  clearTimeout(cardT);
+  cardT = window.setTimeout(() => {
+    el.classList.remove('in');
+    el.classList.add('out');
+    setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove('out');
+    }, 350);
+  }, 2200);
+}
+
+let toastT = 0;
+function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
+  const el = $('[data-toast]');
+  el.textContent = text;
+  el.className = `toast ${kind}`;
+  el.hidden = false;
+  clearTimeout(toastT);
+  toastT = window.setTimeout(() => (el.hidden = true), 2600);
+}
+const msg = (e: unknown) => {
+  const m = (e as { message?: string })?.message ?? String(e);
+  return /INSUFFICIENT/.test(m) ? 'Not enough balance' : /LIMIT/.test(m) ? 'Bet is outside the table limits' : m.replace(/^[A-Z_]+:\s*/, '');
+};
+
+// ------------------------------------------------------------------ fairness and rules
+function openModal(html: string) {
+  $('[data-modal-body]').innerHTML = html;
+  $('[data-modal]').hidden = false;
+}
+function fairness(extra = '') {
+  openModal(`<h2>${ic('fair')} Fairness</h2>
+    <p class="lead">The road has 25 slots and your difficulty hides that many cars among them, fixed before you start: <code>HMAC-SHA256(server seed, client seed:nonce:cursor)</code> gives 48-bit numbers; each car takes a slot <code>n mod remaining</code> (with rejection so every slot is equally likely). Lane <i>i</i> has a car if slot <i>i</i> does. You see the hashed server seed now and the seed itself when you rotate.</p>
+    <label class="fl"><span>Active client seed</span></label>
+    <div class="field"><input data-cs value="${st.clientSeed}" aria-label="Client seed"><button class="txt" data-cs-save>Change</button></div>
+    <label class="fl"><span>Active server seed (hashed)</span></label>
+    <div class="field ro mono"><output>${st.serverSeedHash}</output></div>
+    <label class="fl"><span>Next round nonce</span></label>
+    <div class="field ro"><output>${st.nonce + 1}</output></div>
+    <button class="act ghost wide" data-rotate><b>Rotate seed pair</b><small>Reveals this server seed so you can check every crossing made with it</small></button>
+    <div data-verify-out>${extra}</div>
+    <h3>Check any round</h3>
+    <div class="two"><input data-v-ss placeholder="Server seed"><input data-v-cs placeholder="Client seed"></div>
+    <div class="two"><input data-v-n placeholder="Nonce" inputmode="numeric"><select data-v-d>${CHICKEN_DIFFICULTIES.map((d) => `<option value="${d}"${d === st.difficulty ? ' selected' : ''}>${LABEL[d]}</option>`).join('')}</select></div>
+    <button class="act wide" data-v-go><b>Calculate</b></button>
+    <p class="calc" data-v-res></p>`);
+}
+async function rotate() {
+  if (open()) return toast('Finish the crossing first', 'err');
+  try {
+    const r = await st.client.call<{ revealed: { serverSeed: string; serverSeedHash: string }; next: { serverSeedHash: string; clientSeed: string } }>('game', 'rotateSeed', { session: st.session });
+    st.serverSeedHash = r.next.serverSeedHash;
+    st.clientSeed = r.next.clientSeed;
+    st.nonce = 0;
+    const seed = r.revealed.serverSeed;
+    const hashOk = (await sha256Hex(seed)) === r.revealed.serverSeedHash;
+    const mine = st.done.filter((d) => d.serverSeedHash === r.revealed.serverSeedHash);
+    const rows = await Promise.all(mine.map(async (d) => {
+      const lanes = carLanes(await chickenCars(seed, d.clientSeed, d.nonce, d.difficulty)).filter((l) => l < chickenLanes(d.difficulty));
+      return { d, lanes, ok: lanes.join() === d.cars.join() };
+    }));
+    const ok = hashOk && rows.every((q) => q.ok);
+    fairness(`<div class="verified ${ok ? 'ok' : 'bad'}">
+      <b>${ok ? 'Verified' : 'Mismatch'}: ${hashOk ? 'the revealed seed matches its hash' : 'the seed does not match its hash'}${rows.length ? ` and the cars of all ${rows.length} crossings re-computed here match` : ''}.</b>
+      <div class="field ro mono"><output>${seed}</output></div>
+      ${rows.length ? `<table><thead><tr><th>Nonce</th><th>Cars in lanes</th><th></th></tr></thead><tbody>${rows.slice(0, 12).map((q) => `<tr><td>${q.d.nonce}</td><td>${q.lanes.map((l) => l + 1).join(', ') || '—'}</td><td class="${q.ok ? 'g' : 'r'}">${q.ok ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
+    </div>`);
+    ($('[data-v-ss]') as HTMLInputElement).value = seed;
+  } catch (e) {
+    toast(msg(e), 'err');
+  }
+}
+function rules() {
+  const d = st.difficulty;
+  const lad = chickenLadder(d);
+  const show = [1, 2, 3, 5, 8, 10, 15, 20, lad.length].filter((k, i, a) => k <= lad.length && a.indexOf(k) === i);
+  const rows = show.map((k) => `<tr><td>${k}</td><td>${fmtX(lad[k - 1]!)}</td><td>${(chickenSurvival(d, k) * 100).toFixed(chickenSurvival(d, k) < 0.001 ? 5 : 2)}%</td></tr>`).join('');
+  openModal(`<h2>${ic('info')} How to play</h2>
+    <ol class="steps"><li>Pick a <b>difficulty</b> and hit <b>Bet</b>. The cars are fixed before you start.</li><li>Hit <b>Go</b> (or tap the next lane) to hop one lane. Each safe lane raises the multiplier.</li><li><b>Cash out</b> any time after the first lane, or reach the <b>golden egg</b> for the top prize. A car ends the round.</li></ol>
+    <div class="facts"><span><b>99%</b>RTP</span><span><b>${CHICKEN_CARS[d]}</b>Cars</span><span><b>${lad.length}</b>Lanes</span><span><b>${fmtX(lad[lad.length - 1]!)}</b>Golden egg</span></div>
+    <table><thead><tr><th>Lanes crossed</th><th>Pays</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted small">Easy hides 1 car in 25 slots, Medium 3, Hard 5, Daredevil 10. Every cash-out point returns 99%. Shortcuts: Space hops, C cashes out, A halves and S doubles the bet.</p>`);
+}
+
+// ------------------------------------------------------------------ events
+function wire() {
+  document.addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    const tab = t.closest<HTMLElement>('[data-tab]');
+    if (tab && !st.auto.running && !open()) {
+      st.tab = tab.dataset.tab as 'manual' | 'auto';
+      document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b === tab));
+      $('.ctl').classList.toggle('is-auto', st.tab === 'auto');
+      return sync();
+    }
+    if (t.closest('[data-act]')) return mainAction();
+    if (t.closest('[data-cash]')) return void cashOut();
+    if (t.closest('[data-half]')) return setBet(Math.round(betMicros() / 2));
+    if (t.closest('[data-double]')) return setBet(Math.min(st.balance, betMicros() * 2));
+    if (t.closest('[data-canvas]') && open() && st.tab === 'manual') return void go();
+    if (t.closest('[data-fair-open]')) return fairness();
+    if (t.closest('[data-rules]')) return rules();
+    if (t.closest('[data-modal-x]') || t.matches('[data-modal]')) return void ($('[data-modal]').hidden = true);
+    if (t.closest('[data-rotate]')) return void rotate();
+    if (t.closest('[data-cs-save]')) {
+      const v = $<HTMLInputElement>('[data-cs]').value.trim();
+      if (!v) return;
+      const r = await st.client.call<{ clientSeed: string }>('game', 'setClientSeed', { session: st.session, clientSeed: v });
+      st.clientSeed = r.clientSeed;
+      return toast('Client seed changed: it applies from the next round', 'info');
+    }
+    if (t.closest('[data-v-go]')) {
+      const ss = $<HTMLInputElement>('[data-v-ss]').value.trim(), cs = $<HTMLInputElement>('[data-v-cs]').value.trim(), n = parseInt($<HTMLInputElement>('[data-v-n]').value, 10);
+      const d = $<HTMLSelectElement>('[data-v-d]').value as ChickenDifficulty;
+      if (!(ss && cs && n >= 0)) {
+        $('[data-v-res]').textContent = 'Fill in seeds and nonce';
+        return;
+      }
+      const lanes = carLanes(await chickenCars(ss, cs, n, d)).filter((l) => l < chickenLanes(d));
+      $('[data-v-res]').textContent = `Cars in lanes: ${lanes.map((l) => l + 1).join(', ') || 'none — a clear road to the golden egg'}`;
+      return;
+    }
+    if (t.closest('[data-home]')) {
+      if (embedded) window.parent.postMessage({ type: 'slotmaker:close' }, '*');
+      else history.back();
+    }
+  });
+  $<HTMLSelectElement>('[data-diff]').addEventListener('change', (e) => setDifficulty((e.target as HTMLSelectElement).value as ChickenDifficulty));
+  document.addEventListener('input', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.matches('[data-bet]')) store.set('bet', (e.target as HTMLInputElement).value);
+    sync();
+  });
+  $('[data-bet]').addEventListener('blur', () => setBet(betMicros()));
+  document.addEventListener('keydown', (e) => {
+    if ((e.target as HTMLElement).matches('input, select')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) mainAction();
+    }
+    if (e.key === 'c' && open()) void cashOut();
+    if (e.key === 'a' && !st.auto.running && !open()) setBet(Math.round(betMicros() / 2));
+    if (e.key === 's' && !st.auto.running && !open()) setBet(Math.min(st.balance, betMicros() * 2));
+    if (e.key === 'Escape') $('[data-modal]').hidden = true;
+  });
+}
+
+// ------------------------------------------------------------------ start
+async function boot() {
+  render();
+  wire();
+  const q = new URLSearchParams(location.search);
+  st.client = await connect('../../');
+  let session = q.get('session');
+  if (!session) {
+    let guest = store.get('guest', '');
+    if (!guest) store.set('guest', (guest = 'guest-' + Math.random().toString(36).slice(2, 8)));
+    const l = await st.client.call<{ sessionId: string }>('lobby', 'launch', { gameId: 'chicken', playerId: guest, mode: 'fun' });
+    session = l.sessionId;
+  }
+  st.session = session;
+  const a = await call<{ balance: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  st.currency = a.session.currency;
+  st.fun = a.session.mode === 'fun';
+  st.serverSeedHash = a.fairness.serverSeedHash;
+  st.clientSeed = a.fairness.clientSeed;
+  st.nonce = a.fairness.nonce;
+  document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = st.currency === 'USDT' || st.currency === 'USD' || st.currency === 'USDC' ? '$' : st.currency));
+  $('[data-fun-tag]').hidden = !st.fun;
+  $('[data-coin]').innerHTML = coin(st.currency);
+  setBalance(a.balance);
+  await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
+  road = new Road($<HTMLCanvasElement>('[data-canvas]'));
+  const fit = () => road.setInsets(8, 8);
+  fit();
+  addEventListener('resize', fit);
+  const load = async (src: string) => {
+    const im = new Image();
+    im.src = src;
+    await im.decode().catch(() => undefined);
+    return im;
+  };
+  const [idle, hop, ko, egg, mark, brand, ...cars] = await Promise.all(['idle', 'hop', 'ko'].map((k) => load(`./art/chicken_${k}.png`)).concat([load('./art/egg.png'), load('./art/coin_s.png'), load('./art/slotzi.png'), ...['red', 'taxi', 'teal', 'van'].map((k) => load(`./art/car_${k}.png`))]));
+  road.setSprites({ idle, hop, ko, egg, mark, brand, cars: cars.filter((c) => c.naturalWidth > 0) });
+  // resume a crossing left open (reload, lost connection)
+  const s = await call<Pub>('chickenState');
+  road.reset(chickenLadder(s.status === 'open' ? s.difficulty : st.difficulty));
+  if (s.status === 'open') {
+    st.round = s;
+    st.difficulty = s.difficulty;
+    $<HTMLSelectElement>('[data-diff]').value = s.difficulty;
+    for (let i = 0; i < s.lane; i++) await road.step('safe');
+    toast('Your crossing is still on: Go or cash out', 'info');
+  }
+  sync();
+  setInterval(sync, 250);
+  (window as unknown as { __chicken: unknown }).__chicken = { st, road };
+  const bootEl = $('#boot');
+  bootEl.classList.add('done');
+  setTimeout(() => bootEl.remove(), 450);
+}
+
+void boot().catch((e) => {
+  console.error(e);
+  $('#boot span').textContent = 'Could not start the game. Please reload.';
+});

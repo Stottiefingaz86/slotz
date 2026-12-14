@@ -5,6 +5,7 @@ export * from './books.js';
 export * from './crash.js';
 export * from './plinko.js';
 export * from './wheel.js';
+export * from './chicken.js';
 export * from './wallet.js';
 export * from './platform.js';
 export * from './dispatch.js';

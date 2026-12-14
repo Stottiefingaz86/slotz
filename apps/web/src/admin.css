@@ -193,3 +193,5 @@ legend { color: var(--text-2); font-size: 13px; padding: 0 6px; }
   .trio, .fx { grid-template-columns: 1fr 1fr; }
   .demo-flag { display: none; }
 }
+
+.brand .logo { height: 30px; width: auto; display: block; }

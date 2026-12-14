@@ -3,6 +3,9 @@ import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from '.
 import type { PlinkoRisk } from './plinko.js';
 import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
 import type { WheelRisk } from './wheel.js';
+import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
+import type { ChickenDifficulty } from './chicken.js';
+import type { ChickenState } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
 import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
 import type { ListQuery, Store } from './store.js';
@@ -93,7 +96,7 @@ const DEFAULT_SETTINGS: Settings = {
   id: 'global',
   fxToUsd: { USD: 1, USDT: 1, USDC: 1, EUR: 1.08, BTC: 95000, ETH: 3400, SOL: 180, LTC: 90 },
   bigWinX: 50,
-  studioName: 'Slotmaker',
+  studioName: 'Slotzi',
 };
 
 /**
@@ -404,7 +407,7 @@ export class Platform {
     const seeds = await this.seeds(s);
     const balance = s.mode === 'fun' ? s.funBalance! : await this.wallet(op).balance(op, p, s.currency);
     const cfg = this.gameCfg(op, game);
-    const modeIds = ['crash', 'plinko', 'wheel'].includes(game.mechanic) ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
+    const modeIds = ['crash', 'plinko', 'wheel', 'chicken'].includes(game.mechanic) ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
     const totals = Object.fromEntries(await Promise.all(modeIds.map(async (m) => [m, (await this.books.table(game.id, m, s.rtpVariant))?.total] as const)));
     return {
       session: { id: s.id, mode: s.mode, currency: s.currency, lobbyUrl: s.lobbyUrl },
@@ -445,6 +448,8 @@ export class Platform {
     const s = await this.session(token);
     // revealing the seed before a crash round lands would give its crash point away
     if (s.crash && !s.crash.settled && this.now() < s.crash.crashAt) throw new PlatformError('BAD_REQUEST', 'wait for the round to end');
+    // revealing the seed mid-crossing would give the car slots away
+    if (s.chicken?.status === 'open') throw new PlatformError('BAD_REQUEST', 'finish the crossing first');
     const seeds = await this.seeds(s);
     const revealed = { serverSeed: seeds.serverSeed, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, lastNonce: seeds.nonce, at: this.now() };
     seeds.revealed = [revealed, ...seeds.revealed].slice(0, 20);
@@ -960,6 +965,165 @@ export class Platform {
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, segment: r.bookId, x: r.x, win: r.win, balance: r.balance };
   }
 
+  // ------------------------------------------------------------------ chicken (originals)
+  /**
+   * A crossing: chickenStart (debit; car slots fixed from the seeds) → chickenStep… → chickenCashout,
+   * or a car ends it. Reaching the far side pays the top multiplier automatically. The car slots
+   * leave the server only when the crossing is over.
+   */
+  private chickenPublic(c: ChickenState, extra: object = {}) {
+    const over = c.status !== 'open';
+    return {
+      roundId: c.roundId, nonce: c.nonce, serverSeedHash: c.serverSeedHash, clientSeed: c.clientSeed, difficulty: c.difficulty, bet: c.bet,
+      lane: c.lane, lanes: chickenLanes(c.difficulty), status: c.status, x: c.x ?? chickenMultiplier(c.difficulty, c.lane), win: c.win,
+      cars: over ? carLanes(c.cars).filter((l) => l < chickenLanes(c.difficulty)) : undefined,
+      ...extra,
+    };
+  }
+
+  private async chickenSession(token: string) {
+    const s = await this.session(token);
+    if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
+    const game = await this.store.get('games', s.gameId);
+    if (!game || game.mechanic !== 'chicken') throw new PlatformError('BAD_REQUEST', 'not a chicken game');
+    return { s, game };
+  }
+
+  /** The crossing in progress, if any (to resume after a reload). */
+  async chickenState(token: string) {
+    const { s } = await this.chickenSession(token);
+    return s.chicken ? this.chickenPublic(s.chicken, { balance: await this.crashBalance(s) }) : { status: 'none', balance: await this.crashBalance(s) };
+  }
+
+  async chickenStart(token: string, req: { bet: Micros; difficulty: ChickenDifficulty }) {
+    const { s, game } = await this.chickenSession(token);
+    if (!chickenValid(req.difficulty)) throw new PlatformError('BAD_REQUEST', 'difficulty not offered');
+    if (s.chicken?.status === 'open') throw new PlatformError('BAD_REQUEST', 'a crossing is already in progress');
+    const op = await this.operator(s.operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const cfg = this.gameCfg(op, game);
+    if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
+    const p = await this.player(s.playerId);
+    if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    const bet = Math.round(req.bet);
+    const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
+    if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+
+    const seeds = await this.seeds(s);
+    seeds.nonce += 1;
+    await this.store.put('seeds', seeds);
+    const cars = await chickenCars(seeds.serverSeed, seeds.clientSeed, seeds.nonce, req.difficulty);
+    const round: Round = {
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
+      currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
+      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: cars, status: 'open', tags: ['chicken', `difficulty:${req.difficulty}`], createdAt: this.now(),
+    };
+    await this.store.put('rounds', round);
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      if (s.funBalance! < bet) {
+        await this.store.put('rounds', { ...round, status: 'failed', error: 'INSUFFICIENT_FUNDS' });
+        throw new PlatformError('INSUFFICIENT_FUNDS');
+      }
+      s.funBalance = s.funBalance! - bet;
+      balance = s.funBalance;
+    } else {
+      const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
+      try {
+        balance = await this.wallet(op).debit(op, p, call);
+        await this.tx(call, op, p, 'ok', balance);
+      } catch (e) {
+        const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
+        await this.tx(call, op, p, 'failed', undefined, code);
+        await this.store.put('rounds', { ...round, status: 'failed', error: code });
+        throw e;
+      }
+    }
+    round.status = 'debited';
+    await this.store.put('rounds', round);
+    s.chicken = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, difficulty: req.difficulty, bet, cars, lane: 0, status: 'open' };
+    await this.store.put('sessions', s);
+    return this.chickenPublic(s.chicken, { balance });
+  }
+
+  /** Cross the next lane. A car there ends the round; the last lane pays the top multiplier. */
+  async chickenStep(token: string) {
+    const { s } = await this.chickenSession(token);
+    const c = s.chicken;
+    if (!c || c.status !== 'open') throw new PlatformError('BAD_REQUEST', 'no crossing in progress');
+    if (carIn(c.cars, c.lane)) {
+      c.status = 'hit';
+      c.x = 0;
+      c.win = 0;
+      const round = await this.round(c.roundId);
+      round.bookId = c.lane;
+      const closed = { ...round, status: 'closed' as const, closedAt: this.now() };
+      await this.store.put('rounds', closed);
+      await this.store.put('sessions', s);
+      await this.rollup(closed, CHICKEN_RTP);
+      for (const l of this.listeners) l({ type: 'round', round: closed });
+      return this.chickenPublic(c, { balance: await this.crashBalance(s), hitLane: c.lane });
+    }
+    c.lane += 1;
+    await this.store.put('sessions', s);
+    if (c.lane >= chickenLanes(c.difficulty)) {
+      const balance = await this.chickenPay(s, 'crossed');
+      return this.chickenPublic(c, { balance });
+    }
+    return this.chickenPublic(c);
+  }
+
+  /** Take the multiplier for the lanes crossed so far. */
+  async chickenCashout(token: string) {
+    const { s } = await this.chickenSession(token);
+    const c = s.chicken;
+    if (!c || c.status !== 'open') throw new PlatformError('BAD_REQUEST', 'no crossing in progress');
+    if (c.lane < 1) throw new PlatformError('BAD_REQUEST', 'cross at least one lane first');
+    const balance = await this.chickenPay(s, 'cashed');
+    return this.chickenPublic(c, { balance });
+  }
+
+  private async chickenPay(s: Session, status: 'cashed' | 'crossed') {
+    const c = s.chicken!;
+    const op = await this.operator(s.operatorId);
+    const game = (await this.store.get('games', s.gameId))!;
+    const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
+    const x = Math.min(chickenMultiplier(c.difficulty, c.lane), cap);
+    const win = Math.round(c.bet * x);
+    c.status = status;
+    c.x = x;
+    c.win = win;
+    const round = await this.round(c.roundId);
+    round.win = win;
+    round.payoutX = x;
+    round.bookId = c.lane;
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      s.funBalance = s.funBalance! + win;
+      balance = s.funBalance;
+    } else {
+      const p = await this.player(s.playerId);
+      const call: WalletCall = { txId: `${round.id}:win`, roundId: round.id, gameId: s.gameId, sessionId: s.id, currency: s.currency, amount: win, type: 'win' };
+      try {
+        balance = await this.wallet(op).credit(op, p, call);
+        await this.tx(call, op, p, 'ok', balance);
+      } catch (e) {
+        await this.tx(call, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+        round.error = 'WIN_PENDING';
+        await this.store.put('rounds', round);
+        await this.store.put('sessions', s);
+        throw new PlatformError('WALLET_ERROR', 'win pending: it will be paid when the wallet answers');
+      }
+    }
+    round.status = 'closed';
+    round.closedAt = this.now();
+    await this.store.put('rounds', round);
+    await this.store.put('sessions', s);
+    await this.rollup(round, CHICKEN_RTP);
+    for (const l of this.listeners) l({ type: 'round', round });
+    return balance;
+  }
+
   /** A replay-only session for a round (support, disputes, streamers). */
   async replaySession(roundId: string) {
     const r = await this.round(roundId);
@@ -980,6 +1144,11 @@ export class Platform {
     const serverSeed = rev?.serverSeed ?? (seeds.serverSeedHash === r.serverSeedHash ? seeds.serverSeed : undefined);
     if (!serverSeed) return { ok: false, reason: 'seed no longer held', revealed: false };
     if ((await sha256Hex(serverSeed)) !== r.serverSeedHash) return { ok: false, reason: 'seed does not match its hash', revealed: !!rev };
+    if (r.tags.includes('chicken')) {
+      const d = r.tags.find((t) => t.startsWith('difficulty:'))?.slice(11) as ChickenDifficulty;
+      const cars = await chickenCars(serverSeed, r.clientSeed, r.nonce, d);
+      return { ok: cars === r.ticket, ticket: cars, bookId: r.bookId, cars: carLanes(cars).filter((l) => l < chickenLanes(d)), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
     if (r.tags.includes('wheel')) {
       const segments = Number(r.tags.find((t) => t.startsWith('segments:'))?.slice(9));
       const risk = r.tags.find((t) => t.startsWith('risk:'))?.slice(5) as WheelRisk;

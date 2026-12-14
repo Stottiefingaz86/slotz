@@ -52,6 +52,8 @@ export interface GameEntry {
   hero?: string;
   /** transparent cut-out for promo cards */
   banner?: string;
+  /** lobby banner label: 'game-of-the-week' | 'hot' | 'popular' */
+  spotlight?: 'game-of-the-week' | 'hot' | 'popular';
   releasedAt: string;
   status: 'live' | 'disabled' | 'development';
   description: string;
@@ -112,6 +114,24 @@ export interface Session {
   funBalance?: Micros;
   /** Crash: the round in progress for this session (crash point stays on the server until it happens) */
   crash?: CrashState;
+  /** Chicken: the crossing in progress (car slots stay on the server until it ends) */
+  chicken?: ChickenState;
+}
+
+export interface ChickenState {
+  roundId: string;
+  nonce: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  difficulty: 'easy' | 'medium' | 'hard' | 'daredevil';
+  bet: Micros;
+  /** 25-bit mask of the car slots */
+  cars: number;
+  /** lanes crossed so far */
+  lane: number;
+  status: 'open' | 'cashed' | 'hit' | 'crossed';
+  x?: number;
+  win?: Micros;
 }
 
 export interface CrashState {

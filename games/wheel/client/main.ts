@@ -85,6 +85,7 @@ function render() {
       </div>
       <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
       <p class="hint" data-hint></p>
+      <div class="brandmark" aria-hidden="true"><img src="./art/slotzi.png" alt=""></div>
     </aside>
     <main class="stage">
       <div class="gbar">
@@ -471,6 +472,11 @@ async function start() {
   showBalance();
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   view = new WheelView($<HTMLCanvasElement>('[data-canvas]'));
+  {
+    const logo = new Image();
+    logo.onload = () => view.setLogo(logo);
+    logo.src = './art/slotzi.png';
+  }
   view.setTable(table());
   const fit = () => view.setInsets(innerWidth < 768 ? 100 : 14, innerWidth < 768 ? 72 : 84);
   fit();

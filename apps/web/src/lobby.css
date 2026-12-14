@@ -583,3 +583,54 @@ body.rail .sn-toggle { box-shadow: none; }
 .promo.feature h3 { margin: 0; line-height: 1.15; }
 .promo .badge { line-height: 18px; }
 @media (max-width: 767px) { .promo.feature { height: 150px; } .promo.feature .promo-copy { max-width: 62%; } }
+
+/* Slotzi wordmark */
+.brand .logo { height: 34px; width: auto; display: block; }
+.foot-brand .logo { height: 30px; width: auto; display: block; opacity: .9; }
+@media (max-width: 767px) { .brand .logo { height: 28px; } }
+
+/* ---------------------------------------------------------------- game banners (top of the lobby) */
+.gbn { position: relative; margin-bottom: 20px; }
+.gbn-track { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 32px) / 3); gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.gbn-track::-webkit-scrollbar { display: none; }
+.gbn-card { position: relative; height: 200px; border-radius: 14px; overflow: hidden; scroll-snap-align: start; cursor: pointer; background: var(--s1); isolation: isolate; outline: none; }
+.gbn-card:focus-visible { box-shadow: 0 0 0 2px #fff; }
+.gbn-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 78% 50%; z-index: -2; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+.gbn-card::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(14,16,22,.92) 0%, rgba(14,16,22,.7) 38%, rgba(14,16,22,0) 72%), linear-gradient(0deg, rgba(14,16,22,.45), rgba(14,16,22,0) 45%); }
+.gbn-card:hover .gbn-art { transform: scale(1.04); }
+.gbn-copy { position: relative; height: 100%; max-width: 62%; padding: 18px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.gbn-badge { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border-radius: 7px; font-size: 12px; font-weight: 700; letter-spacing: .01em; }
+.gbn-badge .ic { width: 15px; height: 15px; }
+.gbn-badge.k-game-of-the-week { background: linear-gradient(180deg, #ffe08a, #f5b52a); color: #3a2400; }
+.gbn-badge.k-hot { background: linear-gradient(180deg, #ff6b4a, #f2333f); color: #fff; }
+.gbn-badge.k-popular { background: rgba(255,255,255,.92); color: #141821; }
+.gbn-badge.k-new { background: rgba(255,255,255,.14); color: #fff; backdrop-filter: blur(8px); }
+.gbn-copy h3 { margin: 8px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-shadow: 0 2px 12px rgba(0,0,0,.4); }
+.gbn-copy p { margin: 2px 0 0; font-size: 13px; color: rgba(255,255,255,.72); }
+.gbn-cta { margin-top: auto; display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 10px; background: #fff; color: #10141b; font-weight: 700; font-size: 13.5px; transition: transform .15s; }
+.gbn-card:hover .gbn-cta { transform: translateY(-1px); }
+.gbn-arrow { position: absolute; top: 50%; translate: 0 -50%; z-index: 2; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(20,24,32,.78); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(10px); color: #fff; opacity: 0; transition: opacity .2s; }
+.gbn-arrow .ic { width: 20px; height: 20px; }
+.gbn-arrow.prev { left: -12px; }
+.gbn-arrow.next { right: -12px; }
+.gbn:hover .gbn-arrow:not([hidden]) { opacity: 1; }
+.gbn-arrow[hidden] { display: grid; opacity: 0 !important; pointer-events: none; }
+@media (max-width: 1100px) { .gbn-track { grid-auto-columns: calc((100% - 16px) / 2); } }
+@media (max-width: 767px) {
+  .gbn { margin: 0 -14px 16px; }
+  .gbn-track { grid-auto-columns: 86%; gap: 10px; padding: 0 14px; scroll-padding: 0 14px; }
+  .gbn-card { height: 170px; }
+  .gbn-copy h3 { font-size: 22px; }
+  .gbn-arrow { display: none; }
+}
+.gbn-copy p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.gbn-copy .gbn-win { margin: 0; color: rgba(255,255,255,.85); }
+.gbn-copy .gbn-win b { color: #fff; }
+.gbn-badge { white-space: nowrap; flex: none; }
+@media (max-width: 767px) {
+  .gbn-copy { max-width: 64%; padding: 14px 16px; gap: 2px; }
+  .gbn-copy h3 { font-size: 21px; margin-top: 6px; }
+  .gbn-copy p:not(.gbn-win) { display: none; }
+  .gbn-cta { height: 32px; padding: 0 14px; font-size: 13px; }
+  .gbn-badge { font-size: 11px; height: 22px; }
+}

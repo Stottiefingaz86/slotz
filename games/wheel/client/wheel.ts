@@ -73,6 +73,14 @@ export class WheelView {
   /** painted pieces (optional): each falls back to code when missing */
   private art: { rim?: HTMLImageElement; rimIn?: number; hub?: HTMLImageElement; pointer?: HTMLImageElement; backdrop?: HTMLImageElement } = {};
 
+  /** the studio logo shown in the hub while the wheel turns */
+  private logo?: HTMLImageElement;
+  private logoA = 0;
+  private logoT = 0;
+  setLogo(im: HTMLImageElement) {
+    if (im.naturalWidth > 0) this.logo = im;
+  }
+
   setArt(a: { rim?: HTMLImageElement; hub?: HTMLImageElement; pointer?: HTMLImageElement; backdrop?: HTMLImageElement }) {
     const ok = (im?: HTMLImageElement) => (im && im.naturalWidth ? im : undefined);
     this.art = { rim: ok(a.rim), hub: ok(a.hub), pointer: ok(a.pointer), backdrop: ok(a.backdrop) };
@@ -737,10 +745,26 @@ export class WheelView {
         c.globalAlpha = 1;
       }
       c.restore();
-    } else if (!spinning) {
+    } else if (!spinning && this.logoA < 0.02) {
       c.font = font(500, hub * 0.1);
       c.fillStyle = 'rgba(220,232,255,0.4)';
       c.fillText('PLACE A BET', cx, cy);
+    }
+    // logo: eases in as the spin starts, out as the result lands
+    const dt = this.logoT ? Math.min(0.05, (now - this.logoT) / 1000) : 0;
+    this.logoT = now;
+    this.logoA += ((spinning ? 1 : 0) - this.logoA) * Math.min(1, dt * (spinning ? 5 : 16));
+    if (this.logo && this.logoA > 0.01) {
+      const e = this.logoA;
+      const w = hub * 1.05 * (0.86 + 0.14 * e);
+      const h = (w * this.logo.naturalHeight) / this.logo.naturalWidth;
+      const breathe = spinning ? 0.9 + 0.1 * Math.sin(now / 380) : 1;
+      c.save();
+      c.globalAlpha = e * 0.92 * breathe;
+      c.shadowColor = 'rgba(140,180,255,0.35)';
+      c.shadowBlur = hub * 0.18;
+      c.drawImage(this.logo, cx - w / 2, cy - h / 2 + (1 - e) * hub * 0.06, w, h);
+      c.restore();
     }
   }
 

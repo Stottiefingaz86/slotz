@@ -71,7 +71,7 @@ const store = {
 
 const state = {
   api: undefined as unknown as PlatformClient,
-  studio: 'Slotmaker',
+  studio: 'Slotzi',
   games: [] as LobbyGame[],
   currencies: ['USDT'],
   view: 'home' as string,
@@ -137,7 +137,7 @@ function shell() {
   const initials = state.player.replace(/^guest-/, '').slice(0, 2).toUpperCase();
   $('#app').innerHTML = `
   <header class="hdr">
-    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><span class="mark">${svg('bolt', 'ic mk')}</span><span class="word">${esc(state.studio.toLowerCase())}</span></a>
+    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" src="./brand/slotzi-120.png" alt="${esc(state.studio)}"></a>
     <div class="hdr-c">
       <button class="bal" data-wallet aria-label="Balance and currency"><span class="coin" data-coin></span><b data-balance>—</b><span class="cur" data-cur></span>${svg('chev', 'ic bal-chev')}</button>
       <button class="wal" data-wallet aria-label="Wallet">${svg('wallet')}</button>
@@ -166,14 +166,14 @@ function shell() {
   </aside>
   <div class="scrim" data-side></div>
   <main class="main">
-    <section class="promos" data-promos></section>
+    <section class="gbn" data-promos></section>
     <div class="filter">
       <label class="search">${svg('search')}<input type="search" placeholder="Search ${esc(state.studio)}" data-q aria-label="Search games"><kbd>Cmd + K</kbd></label>
     </div>
     <nav class="tabs" aria-label="Categories">${VIEWS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
     <div data-content></div>
     <footer class="foot">
-      <div class="foot-brand"><span class="mark">${svg('bolt', 'ic mk')}</span><b>${esc(state.studio.toLowerCase())}</b></div>
+      <div class="foot-brand"><img class="logo" src="./brand/slotzi-120.png" alt="${esc(state.studio)}"></div>
       <div class="foot-cols">
         <div><h4>Casino</h4><button data-view="all">All Slots</button><button data-view="new">New Releases</button><button data-view="bonus-buy">Bonus Buy</button></div>
         <div><h4>Platform</h4><button data-fair>Provably Fair</button><a href="admin/">Back Office</a></div>
@@ -199,7 +199,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { section: 'Rewards' },
       { label: 'Daily Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
-      { section: 'Inside Slotmaker' },
+      { section: 'Inside Slotzi' },
       { label: 'Provably Fair', icon: 'shield', act: 'fair' },
       { label: 'Back Office', icon: 'office', href: 'admin/', ext: true },
     ],
@@ -267,25 +267,58 @@ function setRail(on: boolean) {
   setTimeout(updateArrows, 220);
 }
 
+/** Top of the lobby: every live game as a banner, labelled Game of the Week / Hot / Popular. */
+const SPOT = {
+  'game-of-the-week': { label: 'Game of the Week', icon: 'trophy', rank: 0 },
+  hot: { label: 'Hot', icon: 'fire', rank: 1 },
+  popular: { label: 'Popular', icon: 'heart', rank: 2 },
+} as const;
+let bannerTimer = 0;
 function renderPromos() {
-  const feat = state.games.filter((g) => g.status === 'live').slice(0, 1);
-  const card = (o: { attrs: string; art: string; badge: string; kind: string; title: string; line: string; cls?: string; cta?: string }) =>
-    `<article class="promo${o.cls ? ' ' + o.cls : ''}" ${o.attrs}><div class="promo-art">${o.art}</div><div class="promo-copy"><span class="badge ${o.kind}">${o.badge}</span><h3>${o.title}</h3><p>${o.line}</p>${o.cta ? `<span class="promo-cta">${o.cta}</span>` : ''}</div></article>`;
-  const cards = feat.map((g) =>
-    card({
-      attrs: `data-game="${esc(g.id)}"`,
-      cls: g.promo ? 'feature' : undefined,
-      cta: g.promo ? 'Play now' : undefined,
-      art: g.promo ? `<img src="${esc(g.promo)}" alt="">` : g.tile ? `<img src="${esc(g.tile)}" alt="">` : '',
-      badge: isNew(g) ? 'New Release' : 'Featured',
-      kind: 'new',
-      title: esc(g.name),
-      line: `Win up to ${mult(g.maxWinX)}`,
-    }),
-  );
-  cards.push(card({ attrs: 'data-rewards', art: `<div class="promo-ic rw">${svg('gift')}</div>`, badge: 'Promotion', kind: 'promo', title: 'Daily Rewards', line: 'Rakeback on every bet plus daily, weekly and monthly bonuses' }));
-  cards.push(card({ attrs: 'data-fair', art: `<div class="promo-ic pf">${svg('fair')}</div>`, badge: 'Promotion', kind: 'promo', title: 'Provably Fair', line: 'Check every spin from its seeds' }));
-  $('[data-promos]').innerHTML = cards.join('');
+  const live = state.games.filter((g) => g.status === 'live' && g.promo);
+  const rank = (g: LobbyGame) => (g.spotlight ? SPOT[g.spotlight].rank : 3);
+  const list = [...live].sort((a, b) => rank(a) - rank(b) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt));
+  const card = (g: LobbyGame) => {
+    const sp = g.spotlight ? SPOT[g.spotlight] : isNew(g) ? { label: 'New Release', icon: 'new' } : null;
+    const kind = g.spotlight ?? 'new';
+    return `<article class="gbn-card" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
+      <img class="gbn-art" src="${esc(g.promo!)}" alt="" loading="lazy">
+      <div class="gbn-copy">
+        ${sp ? `<span class="gbn-badge k-${kind}">${svg(sp.icon)}${sp.label}</span>` : ''}
+        <h3>${esc(g.name)}</h3>
+        <p>${esc(g.studio)}</p><p class="gbn-win">Win up to <b>${mult(g.maxWinX)}</b></p>
+        <span class="gbn-cta">Play now</span>
+      </div></article>`;
+  };
+  $('[data-promos]').innerHTML = `<div class="gbn-track" data-gbn-track>${list.map(card).join('')}</div>
+    <button class="gbn-arrow prev" data-gbn="-1" aria-label="Previous">${svg('chevl')}</button>
+    <button class="gbn-arrow next" data-gbn="1" aria-label="Next">${svg('chev')}</button>`;
+  const track = $('[data-gbn-track]');
+  const arrows = () => {
+    const end = track.scrollWidth - track.clientWidth - 4;
+    $('.gbn-arrow.prev').toggleAttribute('hidden', track.scrollLeft <= 4);
+    $('.gbn-arrow.next').toggleAttribute('hidden', track.scrollLeft >= end);
+  };
+  track.addEventListener('scroll', arrows, { passive: true });
+  arrows();
+  // gentle auto-advance, paused while the pointer is over the banners
+  let hover = false;
+  const box = $('[data-promos]');
+  box.addEventListener('pointerenter', () => (hover = true));
+  box.addEventListener('pointerleave', () => (hover = false));
+  clearInterval(bannerTimer);
+  bannerTimer = window.setInterval(() => {
+    if (hover || document.hidden || track.scrollWidth <= track.clientWidth + 4) return;
+    const atEnd = track.scrollLeft >= track.scrollWidth - track.clientWidth - 4;
+    bannerStep(atEnd ? -99 : 1);
+  }, 6000);
+}
+function bannerStep(dir: number) {
+  const track = $('[data-gbn-track]');
+  const card = track.querySelector<HTMLElement>('.gbn-card');
+  if (!card) return;
+  const step = card.offsetWidth + parseFloat(getComputedStyle(track).columnGap || '16');
+  track.scrollBy({ left: dir * step, behavior: 'smooth' });
 }
 
 // ------------------------------------------------------------------ rewards (header gift)
@@ -696,7 +729,9 @@ async function boot() {
     if (t.closest('[data-fair]')) return fairInfo();
     const mini = t.closest<HTMLElement>('[data-mini]');
     if (mini) return void launch(mini.dataset.mini!, state.mode, true);
-    const c = t.closest<HTMLElement>('.tile[data-game]');
+    const gb = t.closest<HTMLElement>('[data-gbn]');
+    if (gb) return bannerStep(+gb.dataset.gbn!);
+    const c = t.closest<HTMLElement>('.tile[data-game], .gbn-card[data-game]');
     if (c) return void launch(c.dataset.game!, state.mode);
   });
   document.addEventListener('keydown', (e) => {
@@ -709,7 +744,7 @@ async function boot() {
       $('[data-hpop]').hidden = true;
       syncHeaderPop();
     }
-    const c = (e.target as HTMLElement).closest?.('.tile[data-game]') as HTMLElement | null;
+    const c = (e.target as HTMLElement).closest?.('.tile[data-game], .gbn-card[data-game]') as HTMLElement | null;
     if (c && e.key === 'Enter') void launch(c.dataset.game!, state.mode);
   });
   $('[data-q]').addEventListener('input', (e) => {

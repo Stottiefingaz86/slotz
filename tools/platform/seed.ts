@@ -32,7 +32,7 @@ const logn = (median: number, spread: number) => median * Math.exp((rnd() + rnd(
 
 const tables = new Map<string, { base: ModeTable; bonusBuy?: ModeTable }>();
 for (const g of catalogue) {
-  if (['crash', 'plinko', 'wheel'].includes(g.mechanic)) continue; // originals have no books (demo history below covers slots only)
+  if (['crash', 'plinko', 'wheel', 'chicken'].includes(g.mechanic)) continue; // originals have no books (demo history below covers slots only)
   const d = JSON.parse(readFileSync(join(root, 'games', g.id, 'client/public/demo.json'), 'utf8'));
   const t = (m: { cost: number; rtp: number; books: { id: number; payout: number; tags: string[] }[]; weights: number[] }) =>
     makeTable(m.cost, m.rtp, m.books.map((b, i) => ({ id: b.id, weight: m.weights[i]!, payout: b.payout, tags: b.tags })));
@@ -42,8 +42,8 @@ for (const g of catalogue) {
 const sample = (t: ModeTable) => rowAt(t, Math.min(t.total - 1, Math.floor((rnd() + rnd() / 2 ** 32) * t.total)));
 
 const ops: Operator[] = [
-  { id: 'house', name: 'Slotmaker Lobby', status: 'active', walletMode: 'internal', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: [], currencies: ['USDT', 'USDC'], limits: { minBet: 0.1 * MICRO, maxBet: 100 * MICRO, maxWinX: 0 }, games: {}, funBalance: 1000 * MICRO, createdAt: NOW - 40 * DAY },
-  { id: 'northstar', name: 'Northstar Casino', status: 'active', walletMode: 'seamless', walletUrl: 'https://wallet.northstar.example/slotmaker', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: ['203.0.113.10', '203.0.113.11'], currencies: ['USDT', 'BTC'], limits: { minBet: 0.1 * MICRO, maxBet: 200 * MICRO, maxWinX: 0 }, games: { proto: { enabled: false, rtpVariant: '96', bonusBuy: true } }, funBalance: 1000 * MICRO, createdAt: NOW - 34 * DAY },
+  { id: 'house', name: 'Slotzi Lobby', status: 'active', walletMode: 'internal', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: [], currencies: ['USDT', 'USDC'], limits: { minBet: 0.1 * MICRO, maxBet: 100 * MICRO, maxWinX: 0 }, games: {}, funBalance: 1000 * MICRO, createdAt: NOW - 40 * DAY },
+  { id: 'northstar', name: 'Northstar Casino', status: 'active', walletMode: 'seamless', walletUrl: 'https://wallet.northstar.example/slotzi', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: ['203.0.113.10', '203.0.113.11'], currencies: ['USDT', 'BTC'], limits: { minBet: 0.1 * MICRO, maxBet: 200 * MICRO, maxWinX: 0 }, games: { proto: { enabled: false, rtpVariant: '96', bonusBuy: true } }, funBalance: 1000 * MICRO, createdAt: NOW - 34 * DAY },
   { id: 'lunar', name: 'Lunar Bets', status: 'active', walletMode: 'seamless', walletUrl: 'https://api.lunarbets.example/rgs/wallet', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: ['198.51.100.24'], currencies: ['USDT', 'ETH', 'SOL'], limits: { minBet: 0.2 * MICRO, maxBet: 100 * MICRO, maxWinX: 5000 }, games: { proto: { enabled: false, rtpVariant: '96', bonusBuy: true }, 'thunder-herd': { enabled: true, rtpVariant: '96', bonusBuy: false } }, funBalance: 1000 * MICRO, createdAt: NOW - 21 * DAY },
 ];
 const opVolume: Record<string, number> = { house: 900, northstar: 5200, lunar: 2600 };
@@ -54,7 +54,7 @@ const settings: Settings & { seedVersion: number; seededAt: number } = {
   id: 'global',
   fxToUsd: { USD: 1, USDT: 1, USDC: 1, EUR: 1.08, BTC: 95000, ETH: 3400, SOL: 180, LTC: 90 },
   bigWinX: 50,
-  studioName: 'Slotmaker',
+  studioName: 'Slotzi',
   seedVersion: 6,
   seededAt: NOW,
 };
@@ -191,19 +191,19 @@ async function admin(email: string, name: string, role: AdminUser['role'], passw
   return { id: 'adm_' + randomHex(6), email, name, role, passwordHash: hash, salt, createdAt: NOW - ago * DAY, lastLoginAt: NOW - Math.floor(rnd() * 3 * DAY) };
 }
 const admins = [
-  await admin('owner@slotmaker.dev', 'Chris', 'owner', 'demo', 40),
-  await admin('finance@slotmaker.dev', 'Finance', 'finance', 'demo', 30),
-  await admin('support@slotmaker.dev', 'Support', 'support', 'demo', 25),
-  await admin('viewer@slotmaker.dev', 'Viewer', 'viewer', 'demo', 10),
+  await admin('owner@slotzi.dev', 'Chris', 'owner', 'demo', 40),
+  await admin('finance@slotzi.dev', 'Finance', 'finance', 'demo', 30),
+  await admin('support@slotzi.dev', 'Support', 'support', 'demo', 25),
+  await admin('viewer@slotzi.dev', 'Viewer', 'viewer', 'demo', 10),
 ];
 
 const audit: AuditEntry[] = [
-  { id: 'au_1', at: NOW - 34 * DAY, actor: 'owner@slotmaker.dev', action: 'operator.create', target: 'northstar', detail: { name: 'Northstar Casino', walletMode: 'seamless' } },
-  { id: 'au_2', at: NOW - 21 * DAY, actor: 'owner@slotmaker.dev', action: 'operator.create', target: 'lunar', detail: { name: 'Lunar Bets', walletMode: 'seamless' } },
-  { id: 'au_3', at: NOW - 21 * DAY + 3600_000, actor: 'owner@slotmaker.dev', action: 'operator.game', target: 'lunar/thunder-herd', detail: { bonusBuy: false } },
-  { id: 'au_4', at: NOW - 12 * DAY, actor: 'owner@slotmaker.dev', action: 'operator.update', target: 'lunar', detail: { limits: { minBet: 200000, maxBet: 100000000, maxWinX: 5000 } } },
-  { id: 'au_5', at: NOW - 3 * DAY, actor: 'support@slotmaker.dev', action: 'player.block', target: byOp.get('northstar')![3]!.id },
-  { id: 'au_6', at: NOW - 1 * DAY, actor: 'owner@slotmaker.dev', action: 'game.update', target: 'thunder-herd', detail: { status: 'live' } },
+  { id: 'au_1', at: NOW - 34 * DAY, actor: 'owner@slotzi.dev', action: 'operator.create', target: 'northstar', detail: { name: 'Northstar Casino', walletMode: 'seamless' } },
+  { id: 'au_2', at: NOW - 21 * DAY, actor: 'owner@slotzi.dev', action: 'operator.create', target: 'lunar', detail: { name: 'Lunar Bets', walletMode: 'seamless' } },
+  { id: 'au_3', at: NOW - 21 * DAY + 3600_000, actor: 'owner@slotzi.dev', action: 'operator.game', target: 'lunar/thunder-herd', detail: { bonusBuy: false } },
+  { id: 'au_4', at: NOW - 12 * DAY, actor: 'owner@slotzi.dev', action: 'operator.update', target: 'lunar', detail: { limits: { minBet: 200000, maxBet: 100000000, maxWinX: 5000 } } },
+  { id: 'au_5', at: NOW - 3 * DAY, actor: 'support@slotzi.dev', action: 'player.block', target: byOp.get('northstar')![3]!.id },
+  { id: 'au_6', at: NOW - 1 * DAY, actor: 'owner@slotzi.dev', action: 'game.update', target: 'thunder-herd', detail: { status: 'live' } },
 ];
 byOp.get('northstar')![3]!.blocked = true;
 
