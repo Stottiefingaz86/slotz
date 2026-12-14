@@ -1,28 +1,51 @@
-import '@fontsource-variable/montserrat';
+import '@fontsource-variable/outfit';
 import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { AFTER_MS, BETTING_MS, MIN_CASHOUT, crashPoint, multAt } from '../../../packages/platform/src/crash.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
-import { PH, PH_VIEWBOX } from '../../../apps/web/src/icons.gen.js';
+import { css as shellCss } from '../../../packages/shell/src/styles.js';
+import { coin, icons } from '../../../packages/shell/src/icons.js';
 import { Graph, type Phase } from './graph.js';
+
+/**
+ * Crash on the standard Slotmaker game GUI: the same stylesheet, icons, top bar, dock, sheets
+ * and intro as every slot, so it reads as one studio. Only the dock's contents differ:
+ * cash-out target | fairness · BET / CASH OUT · autobet | bet.
+ */
 
 // ------------------------------------------------------------------ types and state
 type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean };
 type MyBet = { bet: number; auto: number; placed: boolean; cashedX?: number; win?: number; lost?: boolean };
 type Past = { nonce: number; crashX: number; serverSeedHash: string; clientSeed: string };
-type BetRow = { nonce: number; bet: number; x: number; win: number };
-type Adjust = { mode: 'reset' | 'inc'; pct: number };
+type BetRow = { nonce: number; bet: number; x: number; win: number; at: number };
+type Tab = 'rules' | 'settings' | 'history' | 'fair';
+
+const TARGETS = [1.1, 1.2, 1.5, 2, 3, 5, 10, 25, 50, 100];
+const TABS: [Tab, string, keyof typeof icons][] = [
+  ['rules', 'How to play', 'book'],
+  ['settings', 'Settings', 'gear'],
+  ['history', 'History', 'clock'],
+  ['fair', 'Fairness', 'shield'],
+];
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document) => root.querySelector<T>(s)!;
-const ic = (k: string, cls = 'ic') => `<svg class="${cls}" viewBox="${PH_VIEWBOX}" aria-hidden="true">${PH[k] ?? ''}</svg>`;
 const embedded = window.parent !== window;
 const store = {
-  get: (k: string, d: string) => {
-    try { return localStorage.getItem('sm.crash.' + k) ?? d; } catch { return d; }
+  get: <T>(k: string, d: T): T => {
+    try {
+      const v = localStorage.getItem('sm.crash.' + k);
+      return v === null ? d : (JSON.parse(v) as T);
+    } catch {
+      return d;
+    }
   },
-  set: (k: string, v: string) => {
-    try { localStorage.setItem('sm.crash.' + k, v); } catch { /* private mode */ }
+  set: (k: string, v: unknown) => {
+    try {
+      localStorage.setItem('sm.crash.' + k, JSON.stringify(v));
+    } catch {
+      /* private mode */
+    }
   },
 };
 
@@ -32,6 +55,9 @@ const st = {
   currency: 'USDT',
   fun: true,
   balance: 0,
+  levels: [] as number[],
+  bet: 0,
+  target: store.get('target', 2) as number,
   offset: 0,
   round: null as RoundInfo | null,
   phase: 'betting' as Phase,
@@ -41,107 +67,137 @@ const st = {
   queued: null as { bet: number; auto: number } | null,
   history: [] as Past[],
   bets: [] as BetRow[],
-  tab: 'manual' as 'manual' | 'auto',
   busy: false,
   polling: false,
   advancing: false,
   serverSeedHash: '',
   clientSeed: '',
-  auto: { running: false, remaining: 0, infinite: false, base: 0, current: 0, profit: 0, onWin: { mode: 'reset', pct: 0 } as Adjust, onLoss: { mode: 'reset', pct: 0 } as Adjust, stopProfit: 0, stopLoss: 0 },
+  sheet: '' as '' | 'menu' | 'bet' | 'target' | 'auto',
+  tab: 'rules' as Tab,
+  settings: { sound: store.get('sound', true), reduced: store.get('reduced', false), space: store.get('space', true) },
+  autoChoice: store.get('autoChoice', { rounds: 25, onWin: 0, onLoss: 0, stopProfit: 0, stopLoss: 0 }),
+  auto: { running: false, remaining: 0, infinite: false, base: 0, profit: 0 },
+  verified: '' as string,
 };
 const now = () => Date.now() + st.offset;
 const money = (micros: number) => (micros / MICRO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const xfmt = (x: number) => `${x.toFixed(2)}×`;
 const call = <T>(method: string, args: Record<string, unknown> = {}) => st.client.call<T>('game', method, { session: st.session, ...args });
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+let graphRef: Graph | null = null;
 
-// ------------------------------------------------------------------ markup
+// ------------------------------------------------------------------ markup (shell classes)
 function render() {
-  $('#app').innerHTML = `
-  <div class="cr">
-    <aside class="panel">
-      <div class="seg" role="tablist">
-        <button class="on" data-tab="manual" role="tab">Manual</button>
-        <button data-tab="auto" role="tab">Auto</button>
+  const root = document.createElement('div');
+  root.className = 'sm';
+  root.id = 'sm';
+  root.innerHTML = `
+    <div class="sm-top">
+      <div class="sm-group sm-glass">
+        <button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button><span class="sep"></span>
+        <button class="sm-ib" data-a="menu" aria-label="Menu, rules and fairness">${icons.menu}</button><span class="sep"></span>
+        <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
       </div>
-      <label class="fl"><span>Bet Amount</span><span class="muted" data-bet-usd></span></label>
-      <div class="field bet">
-        <span class="cur" data-cur></span>
-        <input data-bet inputmode="decimal" value="${store.get('bet', '1.00')}" aria-label="Bet amount">
-        <button data-half aria-label="Halve bet">½</button><button data-double aria-label="Double bet">2×</button>
+      <div class="sm-right">
+        <span class="sm-clock sm-num" data-v="clock"></span>
+        <div class="sm-balance sm-glass" role="status" aria-label="Balance"><span class="coin" data-v="coin"></span><b class="sm-num" data-v="balance">—</b></div>
       </div>
-      <label class="fl"><span>Cashout At</span></label>
-      <div class="field">
-        <input data-cash inputmode="decimal" value="${store.get('cash', '2.00')}" aria-label="Cash out at">
-        <span class="suffix">×</span>
-        <button data-cash-dn aria-label="Lower target">${ic('chevl')}</button><button data-cash-up aria-label="Raise target">${ic('chev')}</button>
+    </div>
+    <div class="cr-hist" data-v="hist" aria-label="Recent results"></div>
+    <div class="cr-card" data-v="card" hidden><span class="sm-label">Cashed out</span><b class="sm-num" data-v="cardAmt"></b><small data-v="cardSub"></small></div>
+    <div class="sm-bar"><div class="sm-bar-in">
+      <div class="sm-pill sm-bet sm-glass buy cr-target">
+        <button class="sm-step" data-a="tDown" aria-label="Lower cash-out target">${icons.minus}</button>
+        <button class="t" data-a="target" aria-label="Choose cash-out target"><span class="sm-label">Cash out</span><b class="sm-num" data-v="target">—</b></button>
+        <button class="sm-step" data-a="tUp" aria-label="Raise cash-out target">${icons.plus}</button>
       </div>
-      <div class="manual-only">
-        <label class="fl"><span>Profit on Win</span><span class="muted" data-chance></span></label>
-        <div class="field ro"><span class="cur" data-cur></span><output data-profit>0.00</output></div>
+      <div class="sm-pill sm-bet sm-glass bet">
+        <button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button>
+        <button class="t" data-a="bet" aria-label="Choose bet"><span class="sm-label">Bet</span><b class="sm-num" data-v="bet">—</b></button>
+        <button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button>
       </div>
-      <div class="auto-only">
-        <label class="fl"><span>Number of Bets</span><span class="muted">0 = until stopped</span></label>
-        <div class="field"><input data-count inputmode="numeric" value="${store.get('count', '0')}" aria-label="Number of bets"><span class="suffix">∞</span></div>
-        ${adjustField('win', 'On Win')}
-        ${adjustField('loss', 'On Loss')}
-        <div class="two">
-          <div><label class="fl"><span>Stop on Profit</span></label><div class="field"><span class="cur" data-cur></span><input data-stop-profit inputmode="decimal" value="0.00"></div></div>
-          <div><label class="fl"><span>Stop on Loss</span></label><div class="field"><span class="cur" data-cur></span><input data-stop-loss inputmode="decimal" value="0.00"></div></div>
-        </div>
+      <div class="sm-ctrls">
+        <button class="sm-round sm-glass" data-a="fairQuick" aria-label="Fairness">${icons.shield}</button>
+        <button class="sm-spin cr-act" data-a="act" aria-label="Bet"><span class="cr-act-t" data-v="actT">BET</span><span class="cr-act-s sm-num" data-v="actS"></span></button>
+        <button class="sm-round sm-glass" data-a="auto" aria-label="Autobet">${icons.auto}</button>
       </div>
-      <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
-      <p class="hint" data-hint></p>
-    </aside>
-    <main class="stage">
-      <div class="gbar">
-        <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
-        <div class="hist" data-hist></div>
-        <span class="grow"></span>
-        <span class="bal" data-balance-pill><span class="cur" data-cur></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
-        <button class="gb" data-rules aria-label="Rules">${ic('info')}</button>
-        <button class="gb fair" data-fair-open>${ic('fair')}<span>Fairness</span></button>
-      </div>
-      <div class="graph"><canvas data-canvas></canvas><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small>CASHED OUT</small><b data-cc-amt></b><span data-cc-x></span></div></div>
-      <div class="foot">
-        <span class="net"><i></i>Provably fair · 99% RTP · Max 1,000,000×</span>
-        <span class="grow"></span>
-        <span class="muted" data-nonce></span>
-      </div>
-    </main>
-    <section class="mybets">
-      <h3>Your bets</h3>
-      <table><thead><tr><th>Round</th><th>Bet</th><th>Cash out</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="4">Your bets this session show here.</td></tr></tbody></table>
+    </div></div>
+    <div class="sm-scrim" data-a="close"></div>
+    <section class="sm-sheet" data-sheet="menu" role="dialog" aria-label="Menu">
+      <div class="grab"></div>
+      <header><div><h2>Crash</h2><div class="sub">RTP 99.00% · Max win 1,000,000× · Provably fair</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+      <nav class="sm-seg cr-seg" role="tablist">${TABS.map(([t, label, icon]) => `<button class="sm-tab" role="tab" data-tab="${t}">${icons[icon]}<span>${label}</span></button>`).join('')}</nav>
+      <div class="sm-body" data-v="tab"></div>
     </section>
-  </div>
-  <div class="modal" data-modal hidden><div class="sheet" role="dialog" aria-modal="true"><button class="x" data-modal-x aria-label="Close">${ic('close')}</button><div data-modal-body></div></div></div>`;
+    <section class="sm-sheet small" data-sheet="bet" role="dialog" aria-label="Bet">
+      <div class="grab"></div>
+      <header><div><h2>Bet</h2><div class="sub">Per round</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+      <div class="sm-body">
+        <div class="sm-betnow"><button class="sm-step" data-a="betDown" aria-label="Lower bet">${icons.minus}</button><div class="v"><span class="sm-label">Current bet</span><b class="sm-num" data-v="betNow"></b></div><button class="sm-step" data-a="betUp" aria-label="Raise bet">${icons.plus}</button></div>
+        <div class="sm-chips" data-v="bets"></div>
+        <button class="sm-cta" data-a="close">Done</button>
+      </div>
+    </section>
+    <section class="sm-sheet small" data-sheet="target" role="dialog" aria-label="Cash-out target">
+      <div class="grab"></div>
+      <header><div><h2>Cash out at</h2><div class="sub">Cashes out for you when the rocket gets there</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+      <div class="sm-body">
+        <div class="sm-betnow"><button class="sm-step" data-a="tDown" aria-label="Lower target">${icons.minus}</button><div class="v"><span class="sm-label">Target · <span data-v="chance"></span></span><b class="sm-num" data-v="targetNow"></b></div><button class="sm-step" data-a="tUp" aria-label="Raise target">${icons.plus}</button></div>
+        <div class="sm-chips" data-v="targets"></div>
+        <h3>Your own target</h3>
+        <input type="text" inputmode="decimal" data-v="targetIn" placeholder="e.g. 3.75" aria-label="Custom cash-out target">
+        <button class="sm-cta" data-a="targetSet">Set target</button>
+      </div>
+    </section>
+    <section class="sm-sheet small" data-sheet="auto" role="dialog" aria-label="Autobet">
+      <div class="grab"></div>
+      <header><div><h2>Autobet</h2><div class="sub">Bets every round at your cash-out target</div></div><button class="sm-ib" data-a="close" aria-label="Close">${icons.close}</button></header>
+      <div class="sm-body" data-v="autoBody"></div>
+    </section>
+    <div class="sm-toast sm-glass" role="status" aria-live="polite"></div>`;
+  document.body.appendChild(root);
+  const style = document.createElement('style');
+  style.textContent = shellCss;
+  document.head.prepend(style);
+  // studio theme for originals: violet and pink, same tokens the slots use
+  for (const [k, v] of Object.entries({ '--sm-accent': '#7b5cff', '--sm-accent-2': '#b7a6ff', '--sm-accent-ink': '#fff', '--sm-spin-a': '#7b5cff', '--sm-spin-b': '#ff5fa2' })) document.documentElement.style.setProperty(k, v);
 }
+const q = <T extends HTMLElement = HTMLElement>(v: string) => $<T>(`[data-v="${v}"]`);
 
-function adjustField(k: 'win' | 'loss', label: string) {
-  return `<label class="fl"><span>${label}</span></label>
-  <div class="field adj" data-adj="${k}">
-    <button class="on" data-mode="reset">Reset</button><button data-mode="inc">Increase by</button>
-    <input data-pct inputmode="decimal" value="0" aria-label="${label} percent" disabled><span class="suffix">%</span>
-  </div>`;
-}
-
-// ------------------------------------------------------------------ inputs
-const betMicros = () => Math.round(Math.max(0, parseFloat($<HTMLInputElement>('[data-bet]').value) || 0) * MICRO);
-const cashTarget = () => {
-  const v = parseFloat($<HTMLInputElement>('[data-cash]').value);
-  return Number.isFinite(v) ? Math.max(MIN_CASHOUT, Math.round(v * 100) / 100) : 2;
-};
-function setBet(micros: number) {
-  $<HTMLInputElement>('[data-bet]').value = (micros / MICRO).toFixed(2);
-  store.set('bet', (micros / MICRO).toFixed(2));
+// ------------------------------------------------------------------ bet and target
+function stepBet(dir: 1 | -1) {
+  if (st.auto.running) return;
+  const L = st.levels;
+  let i = L.findIndex((v) => v >= st.bet - 1);
+  if (i < 0) i = L.length - 1;
+  if (L[i]! > st.bet + 1 && dir > 0) i--;
+  st.bet = L[Math.max(0, Math.min(L.length - 1, i + dir))]!;
+  store.set('bet', st.bet);
+  bump('bet');
   sync();
 }
-function setCash(x: number) {
-  $<HTMLInputElement>('[data-cash]').value = Math.max(MIN_CASHOUT, Math.round(x * 100) / 100).toFixed(2);
-  store.set('cash', $<HTMLInputElement>('[data-cash]').value);
+function setTarget(x: number) {
+  if (st.auto.running) return;
+  st.target = Math.max(MIN_CASHOUT, Math.min(1_000_000, Math.round(x * 100) / 100));
+  store.set('target', st.target);
+  bump('target');
   sync();
 }
+function stepTarget(dir: 1 | -1) {
+  const i = TARGETS.findIndex((v) => v >= st.target - 1e-9);
+  const cur = i < 0 ? TARGETS.length : i;
+  const exact = TARGETS[cur] !== undefined && Math.abs(TARGETS[cur]! - st.target) < 1e-9;
+  const next = dir > 0 ? (exact ? cur + 1 : cur) : cur - 1;
+  setTarget(TARGETS[Math.max(0, Math.min(TARGETS.length - 1, next))]!);
+}
+function bump(v: string) {
+  const el = q(v);
+  el.classList.remove('bump');
+  void el.offsetWidth;
+  el.classList.add('bump');
+}
 
-// ------------------------------------------------------------------ round loop
+// ------------------------------------------------------------------ round loop (unchanged rules)
 async function nextRound() {
   if (st.advancing) return;
   st.advancing = true;
@@ -156,13 +212,13 @@ async function nextRound() {
     st.my = r.bet ? { bet: r.bet.bet, auto: r.bet.auto, placed: true, cashedX: r.bet.cashedX, win: r.bet.win } : null;
     if (st.phase === 'betting' && !st.my) {
       if (st.queued) {
-        const q = st.queued;
+        const qd = st.queued;
         st.queued = null;
-        await place(q.bet, q.auto);
-      } else if (st.auto.running) await place(st.auto.current, cashTarget());
+        await place(qd.bet, qd.auto);
+      } else if (st.auto.running) await place(st.bet, st.target);
     }
   } catch (e) {
-    toast(msg(e), 'err');
+    toast(msg(e));
     setTimeout(() => void nextRound(), 2000);
   } finally {
     st.advancing = false;
@@ -171,10 +227,9 @@ async function nextRound() {
 }
 
 async function place(bet: number, auto: number) {
-  if (!(bet > 0)) return toast('Enter a bet amount', 'err');
   if (bet > st.balance) {
     stopAuto('Not enough balance');
-    return toast('Not enough balance', 'err');
+    return toast('Not enough balance');
   }
   st.busy = true;
   sync();
@@ -183,7 +238,7 @@ async function place(bet: number, auto: number) {
     st.my = { bet, auto: r.bet?.auto ?? auto, placed: true };
     setBalance(r.balance!);
   } catch (e) {
-    toast(msg(e), 'err');
+    toast(msg(e));
     if (st.auto.running) stopAuto();
   } finally {
     st.busy = false;
@@ -202,7 +257,7 @@ async function cashOut() {
     setBalance(r.balance!);
     cashMoment(st.my.cashedX!, st.my.win!, st.my.bet);
   } catch (e) {
-    toast(msg(e), 'err');
+    toast(msg(e));
   } finally {
     st.busy = false;
     sync();
@@ -221,20 +276,18 @@ async function cancel() {
     st.my = null;
     setBalance(r.balance!);
   } catch (e) {
-    toast(msg(e), 'err');
+    toast(msg(e));
   } finally {
     st.busy = false;
     sync();
   }
 }
 
-/** while flying, ask the platform whether the round has crashed (it answers only once it has) */
 async function poll() {
   if (st.polling || st.phase !== 'running') return;
   st.polling = true;
   try {
-    const r = await call<RoundInfo>('crashResult');
-    onCrash(r);
+    onCrash(await call<RoundInfo>('crashResult'));
   } catch {
     /* still flying */
   } finally {
@@ -253,200 +306,220 @@ function onCrash(r: RoundInfo) {
   const my = st.my;
   if (my?.placed) {
     if (!my.cashedX && r.bet?.cashedX) {
-      // auto cash-out paid by the platform at its target
       my.cashedX = r.bet.cashedX;
       my.win = r.bet.win;
     }
     if (!my.cashedX) my.lost = true;
     const win = my.win ?? 0;
-    st.bets.unshift({ nonce: r.nonce, bet: my.bet, x: my.cashedX ?? 0, win });
-    st.bets.length = Math.min(st.bets.length, 50);
+    st.bets.unshift({ nonce: r.nonce, bet: my.bet, x: my.cashedX ?? 0, win, at: Date.now() });
+    st.bets.length = Math.min(st.bets.length, 100);
     if (st.auto.running) afterAutoRound(my.bet, win);
   }
   renderHistory();
-  renderBets();
+  if (st.sheet === 'menu' && st.tab === 'history') renderTab();
   sync();
 }
 
 // ------------------------------------------------------------------ autobet
-function readAdjust(k: 'win' | 'loss'): Adjust {
-  const el = $(`[data-adj="${k}"]`);
-  const mode = $('button.on', el).dataset.mode as Adjust['mode'];
-  return { mode, pct: Math.max(0, parseFloat($<HTMLInputElement>('[data-pct]', el).value) || 0) };
-}
 function startAuto() {
-  const bet = betMicros();
-  if (!(bet > 0)) return toast('Enter a bet amount', 'err');
-  const count = Math.max(0, Math.floor(parseFloat($<HTMLInputElement>('[data-count]').value) || 0));
-  store.set('count', String(count));
-  Object.assign(st.auto, {
-    running: true, infinite: count === 0, remaining: count, base: bet, current: bet, profit: 0,
-    onWin: readAdjust('win'), onLoss: readAdjust('loss'),
-    stopProfit: Math.round((parseFloat($<HTMLInputElement>('[data-stop-profit]').value) || 0) * MICRO),
-    stopLoss: Math.round((parseFloat($<HTMLInputElement>('[data-stop-loss]').value) || 0) * MICRO),
-  });
-  if (st.phase === 'betting' && !st.my) void place(st.auto.current, cashTarget());
+  const c = st.autoChoice;
+  Object.assign(st.auto, { running: true, infinite: c.rounds === 0, remaining: c.rounds, base: st.bet, profit: 0 });
+  closeSheet();
+  if (st.phase === 'betting' && !st.my) void place(st.bet, st.target);
   sync();
 }
 function stopAuto(reason?: string) {
   if (!st.auto.running) return;
   st.auto.running = false;
-  if (reason) toast(reason, 'info');
+  if (reason) toast(reason);
   sync();
 }
 function afterAutoRound(bet: number, win: number) {
-  const a = st.auto;
+  const a = st.auto, c = st.autoChoice;
   a.profit += win - bet;
-  const adj = win > 0 ? a.onWin : a.onLoss;
-  a.current = adj.mode === 'reset' ? a.base : Math.max(1, Math.round(bet * (1 + adj.pct / 100)));
-  setBet(a.current);
+  const pct = win > 0 ? c.onWin : c.onLoss;
+  st.bet = pct ? Math.max(1, Math.round(bet * (1 + pct / 100))) : a.base;
   if (!a.infinite && --a.remaining <= 0) return stopAuto('Autobet finished');
-  if (a.stopProfit > 0 && a.profit >= a.stopProfit) return stopAuto(`Stopped on profit: +${money(a.profit)} ${st.currency}`);
-  if (a.stopLoss > 0 && -a.profit >= a.stopLoss) return stopAuto(`Stopped on loss: ${money(a.profit)} ${st.currency}`);
+  if (c.stopProfit > 0 && a.profit >= c.stopProfit * a.base) return stopAuto(`Stopped on profit: +${money(a.profit)} ${st.currency}`);
+  if (c.stopLoss > 0 && -a.profit >= c.stopLoss * a.base) return stopAuto(`Stopped on loss: ${money(a.profit)} ${st.currency}`);
 }
 
-// ------------------------------------------------------------------ main button
+// ------------------------------------------------------------------ the action button
 function mainAction() {
   if (st.busy) return;
-  if (st.tab === 'auto') return st.auto.running ? stopAuto() : startAuto();
+  if (st.auto.running) return stopAuto();
   if (st.queued) return void cancel();
   if (st.my?.placed && !st.my.cashedX && st.phase === 'running') return void cashOut();
   if (st.my?.placed && st.phase === 'betting') return void cancel();
-  const bet = betMicros();
-  store.set('bet', (bet / MICRO).toFixed(2));
-  if (st.phase === 'betting' && !st.my) return void place(bet, cashTarget());
-  // round in progress: queue for the next one
-  if (!(bet > 0)) return toast('Enter a bet amount', 'err');
-  st.queued = { bet, auto: cashTarget() };
+  if (st.phase === 'betting' && !st.my) return void place(st.bet, st.target);
+  st.queued = { bet: st.bet, auto: st.target };
   sync();
 }
 
 function sync() {
-  const btn = $<HTMLButtonElement>('[data-act]');
-  const t = $('[data-act-t]'), sub = $('[data-act-s]');
-  let label = 'Bet', small = '', cls = '';
+  const act = $<HTMLButtonElement>('[data-a="act"]');
   const m = st.phase === 'running' ? multAt(now() - (st.round?.startAt ?? 0)) : 1;
-  if (st.tab === 'auto') {
-    label = st.auto.running ? 'Stop Autobet' : 'Start Autobet';
-    cls = st.auto.running ? 'stop' : '';
-    small = st.auto.running ? `${st.auto.infinite ? '∞' : st.auto.remaining} left · ${st.auto.profit >= 0 ? '+' : ''}${money(st.auto.profit)}` : '';
+  let t = 'BET', s = '', cls = '';
+  if (st.auto.running) {
+    t = 'STOP';
+    s = st.auto.infinite ? '∞' : String(st.auto.remaining);
+    cls = 'auto';
   } else if (st.queued) {
-    label = 'Cancel';
-    small = 'Bet placed for the next round';
-    cls = 'ghost';
+    t = 'CANCEL';
+    s = 'next round';
+    cls = 'wait';
   } else if (st.my?.placed && st.phase === 'running' && !st.my.cashedX) {
-    label = `Cash Out`;
-    small = `${money(Math.round(st.my.bet * m))} ${st.currency}`;
+    t = 'CASH OUT';
+    s = money(Math.round(st.my.bet * m));
     cls = 'cash';
   } else if (st.my?.placed && st.phase === 'betting') {
-    label = 'Cancel';
-    small = 'Waiting for take-off';
-    cls = 'ghost';
+    t = 'CANCEL';
+    s = 'waiting';
+    cls = 'wait';
   } else if (st.phase !== 'betting') {
-    label = 'Bet';
-    small = 'Next round';
+    t = 'BET';
+    s = 'next round';
   }
-  if (t.textContent !== label) t.textContent = label;
-  if (sub.textContent !== small) sub.textContent = small;
-  btn.className = `act ${cls}`;
-  btn.disabled = st.busy;
+  if (q('actT').textContent !== t) q('actT').textContent = t;
+  if (q('actS').textContent !== s) q('actS').textContent = s;
+  act.className = `sm-spin cr-act ${cls}`;
+  act.disabled = st.busy;
+  act.setAttribute('aria-label', t === 'CASH OUT' ? `Cash out ${s}` : t.toLowerCase());
+  q('bet').innerHTML = `${money(st.bet)}<small>${esc(st.currency)}</small>`;
+  q('target').textContent = xfmt(st.target);
   const locked = st.auto.running;
-  document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('.panel input, .panel .field button, .seg button').forEach((el) => {
-    if (el.closest('.adj') && el.matches('[data-pct]')) el.disabled = locked || $('button.on', el.closest('.adj')!).dataset.mode === 'reset';
-    else el.disabled = locked;
-  });
-  const bet = betMicros(), x = cashTarget();
-  $('[data-profit]').textContent = money(Math.round(bet * (x - 1)));
-  $('[data-chance]').textContent = `Win chance ${((99 / x)).toFixed(2)}%`;
-  $('[data-hint]').textContent = st.tab === 'manual' && st.phase !== 'crashed' && st.my?.placed && st.my.auto && !st.my.cashedX ? `Auto cash out at ${xfmt(st.my.auto)}` : '';
-  $('[data-nonce]').textContent = st.round ? `Round ${st.round.nonce}` : '';
+  document.querySelectorAll<HTMLButtonElement>('[data-a="betDown"],[data-a="betUp"],[data-a="bet"],[data-a="tDown"],[data-a="tUp"],[data-a="target"]').forEach((b) => (b.disabled = locked));
+  $('[data-a="auto"]').classList.toggle('on', st.auto.running);
+  if (st.sheet === 'bet') q('betNow').innerHTML = `${money(st.bet)}<small>${esc(st.currency)}</small>`;
+  if (st.sheet === 'target') {
+    q('targetNow').textContent = xfmt(st.target);
+    q('chance').textContent = `${(99 / st.target).toFixed(2)}% chance`;
+  }
 }
 
 function setBalance(b: number) {
+  const up = b > st.balance && st.balance > 0;
   st.balance = b;
-  $('[data-balance]').textContent = money(b);
+  q('balance').textContent = money(b);
+  if (up) {
+    const el = $('.sm-balance');
+    el.classList.remove('up');
+    void el.offsetWidth;
+    el.classList.add('up');
+  }
   if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
 
-// ------------------------------------------------------------------ lists
-function pillCls(x: number) {
-  return x >= 10 ? 'gold' : x >= 2 ? 'green' : '';
-}
-function renderHistory() {
-  $('[data-hist]').innerHTML = st.history.slice(0, 14).map((h, i) => `<span class="pill ${pillCls(h.crashX)}${i === 0 ? ' new' : ''}" title="Round ${h.nonce}">${xfmt(h.crashX)}</span>`).join('');
-}
-function renderBets() {
-  $('[data-bets]').innerHTML = st.bets.length
-    ? st.bets.map((b) => `<tr><td>${b.nonce}</td><td>${money(b.bet)}</td><td class="${b.x ? 'g' : 'r'}">${b.x ? xfmt(b.x) : '—'}</td><td class="${b.win > 0 ? 'g' : 'r'}">${b.win > 0 ? '+' : ''}${money(b.win - b.bet)}</td></tr>`).join('')
-    : `<tr class="empty"><td colspan="4">Your bets this session show here.</td></tr>`;
-}
-
+// ------------------------------------------------------------------ cash-out moment
 let cardT = 0;
-let graphRef: Graph | null = null;
-/** the cash-out moment: card springs up and counts the win up; coins and rings burst on the curve */
 function cashMoment(x: number, win: number, bet: number) {
   graphRef?.celebrate(x);
-  const el = $('[data-cashcard]');
+  const el = q('card');
   el.hidden = false;
-  el.classList.remove('in');
+  el.classList.remove('in', 'out');
   void el.offsetWidth;
   el.classList.add('in');
-  $('[data-cc-x]').textContent = `at ${xfmt(x)} · profit +${money(win - bet)}`;
-  const amt = $('[data-cc-amt]');
+  q('cardSub').textContent = `at ${xfmt(x)} · profit +${money(win - bet)}`;
+  const amt = q('cardAmt');
   const t0 = performance.now();
   const tick = () => {
     const u = Math.min(1, (performance.now() - t0) / 700);
-    const e = 1 - Math.pow(1 - u, 3);
-    amt.textContent = `+${money(Math.round(win * e))} ${st.currency}`;
+    amt.innerHTML = `+${money(Math.round(win * (1 - Math.pow(1 - u, 3))))}<small>${esc(st.currency)}</small>`;
     if (u < 1) requestAnimationFrame(tick);
   };
   tick();
   clearTimeout(cardT);
   cardT = window.setTimeout(() => {
-    el.classList.remove('in');
     el.classList.add('out');
-    setTimeout(() => {
-      el.hidden = true;
-      el.classList.remove('out');
-    }, 350);
+    setTimeout(() => (el.hidden = true), 350);
   }, 2200);
 }
 
+// ------------------------------------------------------------------ results strip, toast
+function pillCls(x: number) {
+  return x >= 10 ? 'gold' : x >= 2 ? 'green' : '';
+}
+function renderHistory() {
+  q('hist').innerHTML = st.history.slice(0, 10).map((h, i) => `<span class="cr-pill sm-num ${pillCls(h.crashX)}${i === 0 ? ' new' : ''}">${xfmt(h.crashX)}</span>`).join('');
+}
 let toastT = 0;
-function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
-  const el = $('[data-toast]');
+function toast(text: string) {
+  const el = $('.sm-toast');
   el.textContent = text;
-  el.className = `toast ${kind}`;
-  el.hidden = false;
+  el.classList.add('show');
   clearTimeout(toastT);
-  toastT = window.setTimeout(() => (el.hidden = true), 2600);
+  toastT = window.setTimeout(() => el.classList.remove('show'), 2400);
 }
 const msg = (e: unknown) => {
   const m = (e as { message?: string })?.message ?? String(e);
   return /INSUFFICIENT/.test(m) ? 'Not enough balance' : /LIMIT/.test(m) ? 'Bet is outside the table limits' : m.replace(/^[A-Z_]+:\s*/, '');
 };
 
-// ------------------------------------------------------------------ fairness and rules
-function openModal(html: string) {
-  $('[data-modal-body]').innerHTML = html;
-  $('[data-modal]').hidden = false;
+// ------------------------------------------------------------------ sheets
+function openSheet(name: typeof st.sheet) {
+  closeSheet(true);
+  st.sheet = name;
+  if (name === 'bet') q('bets').innerHTML = st.levels.map((v) => `<button class="sm-chip ${v === st.bet ? 'on' : ''}" data-bet="${v}">${money(v)}</button>`).join('');
+  if (name === 'target') q('targets').innerHTML = TARGETS.map((v) => `<button class="sm-chip ${v === st.target ? 'on' : ''}" data-target="${v}">${xfmt(v)}</button>`).join('');
+  if (name === 'auto') renderAuto();
+  if (name === 'menu') renderTab();
+  $(`[data-sheet="${name}"]`).classList.add('open');
+  $('.sm-scrim').classList.add('open');
+  sync();
 }
-function fairness(extra = '') {
-  openModal(`<h2>${ic('fair')} Fairness</h2>
-    <p class="lead">Every crash point comes from your seeds: <code>HMAC-SHA256(server seed, client seed:nonce)</code>, first 32 bits → <code>max(1, ⌊99 × 2³² ÷ (n + 1)⌋ ÷ 100)</code>. The server seed is fixed before you bet; you see its hash now and the seed itself when you rotate.</p>
-    <label class="fl"><span>Active client seed</span></label>
-    <div class="field"><input data-cs value="${st.clientSeed}" aria-label="Client seed"><button class="txt" data-cs-save>Change</button></div>
-    <label class="fl"><span>Active server seed (hashed)</span></label>
-    <div class="field ro mono"><output>${st.serverSeedHash}</output></div>
-    <label class="fl"><span>Next round nonce</span></label>
-    <div class="field ro"><output>${(st.round?.nonce ?? 0) + 1}</output></div>
-    <button class="act ghost wide" data-rotate><b>Rotate seed pair</b><small>Reveals this server seed so you can check every round played with it</small></button>
-    <div data-verify-out>${extra}</div>
-    <h3>Check any round</h3>
-    <div class="two"><input data-v-ss placeholder="Server seed"><input data-v-cs placeholder="Client seed"></div>
-    <div class="two"><input data-v-n placeholder="Nonce" inputmode="numeric"><button class="act wide" data-v-go><b>Calculate</b></button></div>
-    <p class="calc" data-v-res></p>`);
+function closeSheet(quiet = false) {
+  document.querySelectorAll('.sm-sheet.open').forEach((s) => s.classList.remove('open'));
+  $('.sm-scrim').classList.remove('open');
+  st.sheet = '';
+  if (!quiet) sync();
 }
+
+function renderAuto() {
+  const c = st.autoChoice;
+  const chip = (k: string, v: number, label: string) => `<button class="sm-chip ${(c as Record<string, number>)[k] === v ? 'on' : ''}" data-ap="${k}" data-val="${v}">${label}</button>`;
+  q('autoBody').innerHTML = `
+    <h3>Number of bets</h3><div class="sm-chips seg">${[10, 25, 50, 100].map((n) => chip('rounds', n, String(n))).join('')}${chip('rounds', 0, '∞')}</div>
+    <h3>On win</h3><div class="sm-chips seg">${chip('onWin', 0, 'Reset')}${[25, 50, 100].map((n) => chip('onWin', n, `+${n}%`)).join('')}</div>
+    <h3>On loss</h3><div class="sm-chips seg">${chip('onLoss', 0, 'Reset')}${[25, 50, 100].map((n) => chip('onLoss', n, `+${n}%`)).join('')}</div>
+    <h3>Stop on profit</h3><div class="sm-chips seg">${[0, 10, 50, 100].map((n) => chip('stopProfit', n, n ? `${n}× bet` : 'Off')).join('')}</div>
+    <h3>Stop on loss</h3><div class="sm-chips seg">${[0, 10, 20, 50].map((n) => chip('stopLoss', n, n ? `${n}× bet` : 'Off')).join('')}</div>
+    <p class="lead" style="margin-top:16px">Cashes out at <b>${xfmt(st.target)}</b> with a <b>${money(st.bet)} ${esc(st.currency)}</b> bet. Change either in the dock first.</p>
+    <button class="sm-cta" data-a="autoStart">Start autobet</button>`;
+}
+
+function renderTab() {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === st.tab));
+  const body = q('tab');
+  if (st.tab === 'rules') {
+    const rows = [1.5, 2, 3, 5, 10, 100, 1000].map((x) => `<li><span>${xfmt(x)}<small>pays ${(x - 1).toFixed(2)}× profit</small></span><span>${(99 / x).toFixed(x >= 100 ? 3 : 2)}%</span></li>`).join('');
+    body.innerHTML = `
+      <div class="sm-facts"><div class="sm-fact"><span class="sm-label">RTP</span><b>99.00%</b></div><div class="sm-fact"><span class="sm-label">Max win</span><b>1,000,000×</b></div><div class="sm-fact"><span class="sm-label">Min cash out</span><b>1.01×</b></div><div class="sm-fact"><span class="sm-label">Betting window</span><b>5 s</b></div></div>
+      <h3>How a round works</h3>
+      <p>Place a bet in the <b>5 seconds before take-off</b>. The rocket climbs and the multiplier rises from 1.00×. Press <b>Cash out</b> any time to win your bet × the multiplier, or let your <b>Cash out at</b> target do it for you.</p>
+      <p>If the rocket crashes before you cash out, the bet is lost. About 1 round in 100 crashes at 1.00×.</p>
+      <h3>Chance of reaching a target</h3>
+      <ul class="sm-tiers">${rows}</ul>
+      <p class="lead">The return is 99% whatever target you choose: higher targets pay more and are reached less often. Space bets or cashes out.</p>`;
+  } else if (st.tab === 'settings') {
+    const row = (k: keyof typeof st.settings, icon: keyof typeof icons, label: string, sub: string) =>
+      `<div class="sm-row"><span class="ico">${icons[icon]}</span><span class="txt">${label}<small>${sub}</small></span><button class="sm-sw" role="switch" aria-checked="${st.settings[k]}" data-set="${k}" aria-label="${label}"></button></div>`;
+    body.innerHTML = `<div class="sm-list">${row('sound', 'soundOn', 'Sound', 'Game sounds')}${row('reduced', 'motion', 'Reduce motion', 'Calmer camera, fewer particles')}${row('space', 'keyboard', 'Space to bet', 'Space bets and cashes out')}</div>`;
+  } else if (st.tab === 'history') {
+    body.innerHTML = st.bets.length
+      ? `<div class="sm-hist">${st.bets.map((b) => `<div class="sm-h"><span>Round ${b.nonce}<span class="sm-tag">${b.x ? xfmt(b.x) : 'CRASHED'}</span></span><span class="w ${b.win > 0 ? 'pos' : ''}">${b.win > 0 ? '+' : ''}${money(b.win - b.bet)}</span><span class="meta">Bet ${money(b.bet)} ${esc(st.currency)} · ${new Date(b.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('')}</div>`
+      : `<div class="sm-empty">Your bets this session show here.</div>`;
+  } else {
+    body.innerHTML = `
+      <p class="lead">Every crash point comes from your seeds: <b>HMAC-SHA256(server seed, client seed:nonce)</b>, first 32 bits n → max(1, ⌊99 × 2³² ÷ (n + 1)⌋ ÷ 100). The server seed is fixed before you bet; you see its hash now and the seed itself when you rotate.</p>
+      <h3>Server seed (hashed)</h3><code>${st.serverSeedHash}</code>
+      <h3>Client seed</h3><input type="text" data-v="cs" value="${esc(st.clientSeed)}" aria-label="Client seed">
+      <h3>Next nonce</h3><code>${(st.round?.nonce ?? 0) + 1}</code>
+      <button class="sm-ghost" data-a="csSave">Change client seed</button>
+      <button class="sm-cta" data-a="rotate">Rotate and verify</button>
+      ${st.verified}`;
+  }
+}
+
 async function rotate() {
   try {
     const r = await st.client.call<{ revealed: { serverSeed: string; serverSeedHash: string }; next: { serverSeedHash: string; clientSeed: string } }>('game', 'rotateSeed', { session: st.session });
@@ -455,86 +528,137 @@ async function rotate() {
     const seed = r.revealed.serverSeed;
     const hashOk = (await sha256Hex(seed)) === r.revealed.serverSeedHash;
     const rows = await Promise.all(st.history.filter((h) => h.serverSeedHash === r.revealed.serverSeedHash).map(async (h) => ({ h, x: await crashPoint(seed, h.clientSeed, h.nonce) })));
-    const ok = hashOk && rows.every((r2) => r2.x === r2.h.crashX);
-    fairness(`<div class="verified ${ok ? 'ok' : 'bad'}">
-      <b>${ok ? 'Verified' : 'Mismatch'}: ${hashOk ? 'the revealed seed matches its hash' : 'the seed does not match its hash'}${rows.length ? ` and all ${rows.length} rounds re-computed here match` : ''}.</b>
-      <div class="field ro mono"><output>${seed}</output></div>
-      ${rows.length ? `<table><thead><tr><th>Nonce</th><th>Shown</th><th>Re-computed</th></tr></thead><tbody>${rows.slice(0, 12).map((r2) => `<tr><td>${r2.h.nonce}</td><td>${xfmt(r2.h.crashX)}</td><td class="${r2.x === r2.h.crashX ? 'g' : 'r'}">${xfmt(r2.x)} ${r2.x === r2.h.crashX ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
-    </div>`);
-    ($('[data-v-ss]') as HTMLInputElement).value = seed;
+    const ok = hashOk && rows.every((x) => x.x === x.h.crashX);
+    st.verified = `<h3>Revealed seed</h3><code>${seed}</code>
+      <p class="${ok ? 'ok' : 'bad'}"><b>${ok ? 'Verified' : 'Mismatch'}:</b> ${hashOk ? 'the seed matches its hash' : 'the seed does not match its hash'}${rows.length ? `, and all ${rows.length} rounds re-computed here match` : ''}.</p>
+      ${rows.length ? `<div class="sm-hist">${rows.slice(0, 12).map((x) => `<div class="sm-h"><span>Nonce ${x.h.nonce}</span><span class="w ${x.x === x.h.crashX ? 'pos' : ''}">${xfmt(x.x)} ${x.x === x.h.crashX ? '✓' : '✗'}</span></div>`).join('')}</div>` : ''}`;
+    renderTab();
   } catch (e) {
-    toast(/wait/.test(msg(e)) ? 'Rotate between rounds, after this one crashes' : msg(e), 'err');
+    toast(/wait/.test(msg(e)) ? 'Rotate between rounds, after this one crashes' : msg(e));
   }
 }
-function rules() {
-  const rows = [1.5, 2, 3, 5, 10, 100, 1000].map((x) => `<tr><td>${xfmt(x)}</td><td>${(99 / x).toFixed(x >= 100 ? 3 : 2)}%</td><td>${(x - 1).toFixed(2)}× profit</td></tr>`).join('');
-  openModal(`<h2>${ic('info')} How to play</h2>
-    <ol class="steps"><li>Place a bet in the 5-second window before take-off. Set <b>Cashout At</b> to cash out automatically.</li><li>The multiplier climbs from 1.00×. Hit <b>Cash Out</b> any time to win your bet × the multiplier.</li><li>If the rocket crashes before you cash out, the bet is lost.</li></ol>
-    <div class="facts"><span><b>99%</b>RTP</span><span><b>1%</b>House edge</span><span><b>1,000,000×</b>Max</span><span><b>1.01×</b>Min cash out</span></div>
-    <table><thead><tr><th>Cash out at</th><th>Chance</th><th>Pays</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">The return is 99% whatever target you pick: a higher target pays more but is reached less often. About 1 round in 100 crashes at 1.00×. Shortcuts: Space bets or cashes out, A halves and S doubles the bet.</p>`);
+
+// ------------------------------------------------------------------ intro splash (shell's)
+function intro(rocket: string) {
+  if (store.get('introSkip', false)) return;
+  const el = document.createElement('div');
+  el.className = 'sm-intro';
+  el.innerHTML = `<div class="in">
+      <div class="brand">Crash</div>
+      <div class="tag">Win up to 1,000,000× your bet</div>
+      <div class="cards">
+        <div class="card"><div class="art"><img src="${rocket}" alt="" style="width:120px;height:auto"></div><div><b>Bet before take-off</b><p>Five seconds to place a bet, then the rocket launches.</p></div></div>
+        <div class="card"><div class="art cr-ico">${icons.coins}</div><div><b>Cash out in time</b><p>Your win is the bet × the multiplier when you cash out.</p></div></div>
+        <div class="card"><div class="art cr-ico">${icons.shield}</div><div><b>99% RTP, provably fair</b><p>Every crash point comes from your own seeds.</p></div></div>
+      </div>
+      <button class="sm-cta play" data-a="introPlay">Play</button>
+      <label class="skip"><input type="checkbox" data-v="introSkip"> Don't show this again</label>
+    </div>`;
+  $('#sm').appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
 }
 
 // ------------------------------------------------------------------ events
 function wire() {
   document.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
-    const tab = t.closest<HTMLElement>('[data-tab]');
-    if (tab && !st.auto.running) {
-      st.tab = tab.dataset.tab as 'manual' | 'auto';
-      document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b === tab));
-      $('.panel').classList.toggle('is-auto', st.tab === 'auto');
+    const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
+    const chipBet = t.closest<HTMLElement>('[data-bet]');
+    if (chipBet && !st.auto.running) {
+      st.bet = Number(chipBet.dataset.bet);
+      store.set('bet', st.bet);
+      document.querySelectorAll('[data-bet]').forEach((c) => c.classList.toggle('on', c === chipBet));
       return sync();
     }
-    if (t.closest('[data-act]')) return mainAction();
-    if (t.closest('[data-half]')) return setBet(Math.round(betMicros() / 2));
-    if (t.closest('[data-double]')) return setBet(Math.min(st.balance, betMicros() * 2));
-    if (t.closest('[data-cash-up]')) return setCash(cashTarget() < 2 ? cashTarget() + 0.1 : cashTarget() + 1);
-    if (t.closest('[data-cash-dn]')) return setCash(cashTarget() <= 2 ? cashTarget() - 0.1 : cashTarget() - 1);
-    const mode = t.closest<HTMLElement>('.adj [data-mode]');
-    if (mode) {
-      mode.parentElement!.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b === mode));
-      return sync();
-    }
-    if (t.closest('[data-fair-open]')) return fairness();
-    if (t.closest('[data-rules]')) return rules();
-    if (t.closest('[data-modal-x]') || t.matches('[data-modal]')) return void ($('[data-modal]').hidden = true);
-    if (t.closest('[data-rotate]')) return void rotate();
-    if (t.closest('[data-cs-save]')) {
-      const v = $<HTMLInputElement>('[data-cs]').value.trim();
-      if (!v) return;
-      const r = await st.client.call<{ clientSeed: string }>('game', 'setClientSeed', { session: st.session, clientSeed: v });
-      st.clientSeed = r.clientSeed;
-      return toast('Client seed changed: it applies from the next round', 'info');
-    }
-    if (t.closest('[data-v-go]')) {
-      const ss = $<HTMLInputElement>('[data-v-ss]').value.trim(), cs = $<HTMLInputElement>('[data-v-cs]').value.trim(), n = parseInt($<HTMLInputElement>('[data-v-n]').value, 10);
-      $('[data-v-res]').textContent = ss && cs && n >= 0 ? `Crash point: ${xfmt(await crashPoint(ss, cs, n))}` : 'Fill in all three';
+    const chipT = t.closest<HTMLElement>('[data-target]');
+    if (chipT) {
+      setTarget(Number(chipT.dataset.target));
+      document.querySelectorAll('[data-target]').forEach((c) => c.classList.toggle('on', c === chipT));
       return;
     }
-    if (t.closest('[data-home]')) {
-      if (embedded) window.parent.postMessage({ type: 'slotmaker:close' }, '*');
-      else history.back();
+    const ap = t.closest<HTMLElement>('[data-ap]');
+    if (ap) {
+      (st.autoChoice as Record<string, number>)[ap.dataset.ap!] = Number(ap.dataset.val);
+      store.set('autoChoice', st.autoChoice);
+      return renderAuto();
+    }
+    const tab = t.closest<HTMLElement>('[data-tab]');
+    if (tab) {
+      st.tab = tab.dataset.tab as Tab;
+      return renderTab();
+    }
+    const sw = t.closest<HTMLElement>('[data-set]');
+    if (sw) {
+      const k = sw.dataset.set as keyof typeof st.settings;
+      st.settings[k] = !st.settings[k];
+      store.set(k, st.settings[k]);
+      applySettings();
+      return renderTab();
+    }
+    switch (a) {
+      case 'act': return mainAction();
+      case 'betDown': return stepBet(-1);
+      case 'betUp': return stepBet(1);
+      case 'tDown': return stepTarget(-1);
+      case 'tUp': return stepTarget(1);
+      case 'bet': return openSheet('bet');
+      case 'target': return openSheet('target');
+      case 'auto': return st.auto.running ? stopAuto() : openSheet('auto');
+      case 'autoStart': return startAuto();
+      case 'menu': return openSheet('menu');
+      case 'fairQuick':
+        st.tab = 'fair';
+        return openSheet('menu');
+      case 'close': return closeSheet();
+      case 'targetSet': {
+        const v = parseFloat(q<HTMLInputElement>('targetIn').value);
+        if (Number.isFinite(v) && v >= MIN_CASHOUT) setTarget(v);
+        else toast(`Targets start at ${xfmt(MIN_CASHOUT)}`);
+        return;
+      }
+      case 'sound':
+        st.settings.sound = !st.settings.sound;
+        store.set('sound', st.settings.sound);
+        return applySettings();
+      case 'rotate': return void rotate();
+      case 'csSave': {
+        const v = q<HTMLInputElement>('cs').value.trim();
+        if (!v) return;
+        const r = await st.client.call<{ clientSeed: string }>('game', 'setClientSeed', { session: st.session, clientSeed: v });
+        st.clientSeed = r.clientSeed;
+        return toast('Client seed changed: it applies from the next round');
+      }
+      case 'introPlay': {
+        const el = $('.sm-intro');
+        if (q<HTMLInputElement>('introSkip').checked) store.set('introSkip', true);
+        el.classList.remove('show');
+        return void setTimeout(() => el.remove(), 400);
+      }
+      case 'home':
+        if (embedded) window.parent.postMessage({ type: 'slotmaker:close' }, '*');
+        else history.back();
+        return;
     }
   });
-  document.addEventListener('input', (e) => {
-    const t = e.target as HTMLElement;
-    if (t.matches('[data-bet]')) store.set('bet', (e.target as HTMLInputElement).value);
-    if (t.matches('[data-cash]')) store.set('cash', (e.target as HTMLInputElement).value);
-    sync();
-  });
-  $('[data-cash]').addEventListener('blur', () => setCash(cashTarget()));
-  $('[data-bet]').addEventListener('blur', () => setBet(betMicros()));
   document.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).matches('input')) return;
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && st.settings.space && !st.sheet) {
       e.preventDefault();
       mainAction();
     }
-    if (e.key === 'a' && !st.auto.running) setBet(Math.round(betMicros() / 2));
-    if (e.key === 's' && !st.auto.running) setBet(Math.min(st.balance, betMicros() * 2));
-    if (e.key === 'Escape') $('[data-modal]').hidden = true;
+    if (e.key === 'Escape') closeSheet();
   });
+}
+
+function applySettings() {
+  $('[data-a="sound"]').innerHTML = st.settings.sound ? icons.soundOn : icons.soundOff;
+  if (graphRef) graphRef.reduced = st.settings.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function clock() {
+  const tick = () => (q('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  tick();
+  setInterval(tick, 15_000);
 }
 
 // ------------------------------------------------------------------ frame loop
@@ -549,7 +673,6 @@ function frame(graph: Graph) {
     if (st.phase === 'running') {
       const t = n - r.startAt;
       const m = multAt(t);
-      // auto target passed: the platform pays it at the target; show it now
       if (st.my?.placed && !st.my.cashedX && st.my.auto && m >= st.my.auto) {
         st.my.cashedX = st.my.auto;
         st.my.win = Math.round(st.my.bet * st.my.auto);
@@ -560,8 +683,7 @@ function frame(graph: Graph) {
       if (st.my?.placed && !st.my.cashedX) sync();
       graph.draw({ phase: 'running', t, m, countdown: 0, secondsLeft: 0, marks: marks() });
     } else if (st.phase === 'crashed') {
-      const t = Math.log(st.crashX) / 0.00007;
-      graph.draw({ phase: 'crashed', t, m: st.crashX, countdown: 0, secondsLeft: 0, marks: marks() });
+      graph.draw({ phase: 'crashed', t: Math.log(st.crashX) / 0.00007, m: st.crashX, countdown: 0, secondsLeft: 0, marks: marks() });
       if (performance.now() - st.crashSeenAt > AFTER_MS && !st.advancing) void nextRound();
     } else {
       const left = Math.max(0, r.startAt - n);
@@ -576,56 +698,60 @@ const marks = () => (st.my?.cashedX ? [{ x: st.my.cashedX, label: `+${money(st.m
 async function start() {
   render();
   wire();
-  const q = new URLSearchParams(location.search);
+  clock();
+  const qs = new URLSearchParams(location.search);
   st.client = await connect('../../');
-  let session = q.get('session');
+  let session = qs.get('session');
   if (!session) {
-    // opened on its own: play for fun as a local guest
     let guest = store.get('guest', '');
     if (!guest) store.set('guest', (guest = 'guest-' + Math.random().toString(36).slice(2, 8)));
     const l = await st.client.call<{ sessionId: string }>('lobby', 'launch', { gameId: 'crash', playerId: guest, mode: 'fun' });
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
+  const a = await call<{ balance: number; betLevels: number[]; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;
   st.clientSeed = a.fairness.clientSeed;
-  document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = st.currency === 'USDT' || st.currency === 'USD' || st.currency === 'USDC' ? '$' : st.currency));
-  $('[data-fun-tag]').hidden = !st.fun;
+  st.levels = a.betLevels.map((v) => Math.round(v * MICRO));
+  const saved = store.get('bet', 0);
+  st.bet = st.levels.includes(saved) ? saved : (st.levels.find((v) => v >= MICRO) ?? st.levels[0]!);
+  q('coin').innerHTML = coin(st.currency);
   setBalance(a.balance);
-  await document.fonts.load('800 40px "Montserrat Variable"').catch(() => undefined);
+  await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
+
   const graph = new Graph($<HTMLCanvasElement>('[data-canvas]'));
   graphRef = graph;
-  const bg = new Image();
-  bg.src = './art/bg.jpg';
-  await bg.decode().catch(() => undefined);
-  graph.setBackdrop(bg);
-  const mid = new Image();
-  mid.src = './art/canyon_mid.png';
-  await mid.decode().catch(() => undefined);
-  graph.setMidground(mid);
-  const near = new Image();
-  near.src = './art/rocks_near.png';
-  await near.decode().catch(() => undefined);
-  graph.setForeground(near);
-  const rocket = new Image();
-  rocket.src = './art/rocket.png';
-  await rocket.decode().catch(() => undefined);
-  graph.setHero(rocket, 0.12);
   const load = async (src: string) => {
     const im = new Image();
     im.src = src;
     await im.decode().catch(() => undefined);
     return im;
   };
-  const [space, boom] = await Promise.all([load('./art/space.jpg'), load('./art/boom.png')]);
-  graph.setSpace(space);
-  graph.setExplosion(boom);
+  const [bg, mid, near, rocket, space, boom] = await Promise.all(['bg.jpg', 'canyon_mid.png', 'rocks_near.png', 'rocket.png', 'space.jpg', 'boom.png'].map((f) => load(`./art/${f}`)));
+  graph.setBackdrop(bg!);
+  graph.setMidground(mid!);
+  graph.setForeground(near!);
+  graph.setHero(rocket!, 0.12);
+  graph.setSpace(space!);
+  graph.setExplosion(boom!);
+  applySettings();
+  // keep the graph clear of the bars, like the slots fit between them
+  const measure = () => {
+    const top = $('.sm-top').getBoundingClientRect().bottom + $('.cr-hist').getBoundingClientRect().height + 6;
+    const bar = $('.sm-bar-in').getBoundingClientRect();
+    graph.setInsets(top, Math.max(0, innerHeight - bar.top + 8));
+    document.documentElement.style.setProperty('--cr-dock', `${Math.round(innerHeight - bar.top)}px`);
+  };
+  new ResizeObserver(measure).observe($('.sm-bar'));
+  addEventListener('resize', measure);
+  measure();
+
   await nextRound();
   sync();
   requestAnimationFrame(() => frame(graph));
+  intro('./art/rocket.png');
   const boot = $('#boot');
   boot.classList.add('done');
   setTimeout(() => boot.remove(), 450);

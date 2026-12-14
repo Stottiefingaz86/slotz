@@ -220,6 +220,8 @@ export class Graph {
   /** painted explosion burst for the crash */
   private boom?: HTMLImageElement;
   private boomAt = -1;
+  private punch = 0;
+  private debris: { x: number; y: number; vx: number; vy: number; rot: number; vr: number; s: number; life: number; col: string }[] = [];
   private boomPos = { x: 0, y: 0 };
   setExplosion(img: HTMLImageElement) {
     this.boom = img;
@@ -346,10 +348,20 @@ export class Graph {
     this.canvas.height = Math.round(this.h * this.dpr);
   }
 
+  /** screen space taken by the GUI bars (top bar, results strip, dock) */
+  private ins = { top: 0, bottom: 0 };
+  setInsets(top: number, bottom: number) {
+    this.ins = { top, bottom };
+  }
   private area() {
     const s = Math.min(1, this.w / 640);
-    const left = 52 * s + 6, bottom = 30 * s + 8, top = 22, right = 22;
-    return { x: left, y: top, w: this.w - left - right, h: this.h - top - bottom, s };
+    const left = 52 * s + 10, bottom = 30 * s + 8 + this.ins.bottom, top = 22 + this.ins.top, right = 26;
+    return { x: left, y: top, w: this.w - left - right, h: Math.max(60, this.h - top - bottom), s };
+  }
+  /** vertical centre of the free play area, for the big numbers */
+  private midY(f = 0.36) {
+    const free = this.h - this.ins.top - this.ins.bottom;
+    return this.ins.top + free * f;
   }
 
   draw(f: Frame) {
@@ -368,6 +380,13 @@ export class Graph {
     if (!this.reduced) this.scroll += speed * dt;
 
     c.save();
+    if (this.punch > 0.001) {
+      const k = 1 + 0.06 * this.punch * this.punch;
+      c.translate(this.boomPos.x, this.boomPos.y);
+      c.scale(k, k);
+      c.translate(-this.boomPos.x, -this.boomPos.y);
+      this.punch *= Math.pow(0.02, dt);
+    }
     if (this.shake > 0 && !this.reduced) {
       c.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
       this.shake *= 0.9;
@@ -469,10 +488,12 @@ export class Graph {
           this.boomAt = now;
           this.boomPos = { x: tx, y: ty };
           this.fire = [];
+          this.debris = [];
           this.explode(tx, ty, ang);
           this.fall = { x: tx, y: ty, vx: Math.cos(ang) * 90, vy: Math.sin(ang) * 90 - 40, rot: ang, vr: 2.6 };
-          this.shake = this.reduced ? 0 : 16;
-          this.flash = this.reduced ? 0 : 0.55;
+          this.shake = this.reduced ? 0 : 26;
+          this.flash = this.reduced ? 0 : 0.42;
+          this.punch = this.reduced ? 0 : 1;
         }
         // the jet tumbles out of the sky trailing smoke
         const F = this.fall;
@@ -480,7 +501,7 @@ export class Graph {
         F.x += F.vx * dt;
         F.y += F.vy * dt;
         F.rot += F.vr * dt;
-        if (F.y < this.h + 80) {
+        if (!this.hero && F.y < this.h + 80) {
           if (!this.reduced && Math.random() < 0.8) this.puffs.push({ x: F.x, y: F.y, vx: (Math.random() - 0.5) * 20, vy: -20, r: 6, grow: 26, life: 0, max: 1.4, kind: 'smoke' });
           this.drawJet(F.x, F.y, F.rot, 1, now, false, true);
         }
@@ -895,33 +916,108 @@ export class Graph {
     c.restore();
   }
 
-  /** the painted burst: pops open fast, keeps swelling, then fades */
+  /** the crash: glow + shockwave, the painted burst punching in, two secondary blasts, burning debris */
   private explosion(now: number) {
-    const img = this.boom;
-    if (!img?.complete || !img.naturalWidth || this.boomAt < 0) return;
-    const t = (now - this.boomAt) / 1000;
-    if (t > 1.1) return;
     const c = this.ctx;
-    const pop = t < 0.18 ? 0.25 + 0.95 * (1 - Math.pow(1 - t / 0.18, 3)) : 1.2 + (t - 0.18) * 0.25;
-    const a = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.55);
-    const w = this.heroW() * 1.9 * pop, h = (w * img.naturalHeight) / img.naturalWidth;
-    c.save();
-    c.globalAlpha = a;
-    c.translate(this.boomPos.x, this.boomPos.y);
-    c.rotate(Math.sin(this.boomAt) * 0.3 + t * 0.15);
-    c.drawImage(img, -w / 2, -h / 2, w, h);
-    c.restore();
+    const t = (now - this.boomAt) / 1000;
+    if (this.boomAt < 0 || t > 3) return;
+    const { x, y } = this.boomPos;
+    const dt = Math.min(0.05, 1 / 60);
+    const R = this.heroW();
+    // hot glow that floods the area for a moment
+    if (t < 0.6) {
+      const u = t / 0.6;
+      const g = c.createRadialGradient(x, y, 0, x, y, R * (2.2 + 3 * u));
+      g.addColorStop(0, `rgba(255,245,210,${0.9 * (1 - u)})`);
+      g.addColorStop(0.3, `rgba(255,150,60,${0.55 * (1 - u)})`);
+      g.addColorStop(1, 'rgba(255,60,120,0)');
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = g;
+      c.fillRect(x - R * 6, y - R * 6, R * 12, R * 12);
+      c.restore();
+    }
+    // shockwave ring
+    if (t < 0.7) {
+      const u = t / 0.7;
+      c.save();
+      c.strokeStyle = `rgba(255,190,110,${0.85 * (1 - u)})`;
+      c.lineWidth = 3 + 10 * (1 - u);
+      c.shadowColor = 'rgba(255,140,60,0.9)';
+      c.shadowBlur = 20;
+      c.beginPath();
+      c.arc(x, y, R * 0.4 + (1 - Math.pow(1 - u, 3)) * Math.min(this.w, this.h) * 0.42, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
+    // burning debris with smoke trails
+    this.debris = this.debris.filter((d) => (d.life += dt) < 2.2);
+    for (const d of this.debris) {
+      d.vy += 420 * dt;
+      d.vx *= 0.985;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.rot += d.vr * dt;
+      if (!this.reduced && Math.random() < 0.5) this.puffs.push({ x: d.x, y: d.y, vx: 0, vy: -10, r: 3, grow: 18, life: 0, max: 0.7, kind: 'smoke' });
+      c.save();
+      c.translate(d.x, d.y);
+      c.rotate(d.rot);
+      c.globalAlpha = Math.max(0, 1 - Math.max(0, d.life - 1.6) / 0.6);
+      c.fillStyle = d.col;
+      c.beginPath();
+      c.moveTo(-d.s, -d.s * 0.4); c.lineTo(d.s * 0.7, -d.s * 0.6); c.lineTo(d.s, d.s * 0.3); c.lineTo(-d.s * 0.4, d.s * 0.6);
+      c.closePath();
+      c.fill();
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = 'rgba(255,200,90,0.6)';
+      c.beginPath();
+      c.arc(0, 0, d.s * 0.5, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+    // painted bursts: the main one with an overshoot, then two smaller ones beside it
+    const img = this.boom;
+    if (!img?.complete || !img.naturalWidth) return;
+    // keep the painted burst on screen when the rocket dies near an edge
+    const bx = Math.max(R * 1.6, Math.min(this.w - R * 1.6, x));
+    const by = Math.max(this.ins.top + R * 1.25, Math.min(this.h - this.ins.bottom - R * 0.8, y));
+    const burst = (delay: number, ox: number, oy: number, size: number, rot: number) => {
+      const u = t - delay;
+      if (u < 0 || u > 1.3) return;
+      const pop = u < 0.16 ? 0.2 + 1.15 * (1 - Math.pow(1 - u / 0.16, 3)) : u < 0.3 ? 1.35 - (u - 0.16) * 1.1 : 1.2 + (u - 0.3) * 0.22;
+      const a = u < 0.6 ? 1 : Math.max(0, 1 - (u - 0.6) / 0.7);
+      const w = R * size * pop, h = (w * img.naturalHeight) / img.naturalWidth;
+      c.save();
+      c.globalAlpha = a;
+      c.translate(bx + ox * R, by + oy * R);
+      c.rotate(rot + u * 0.2);
+      c.drawImage(img, -w / 2, -h / 2, w, h);
+      c.restore();
+    };
+    burst(0.12, 0.9, 0.5, 1.4, 1.2);
+    burst(0.22, -0.8, 0.3, 1.1, -0.8);
+    burst(0, 0, 0, 3.1, Math.sin(this.boomAt) * 0.3);
   }
 
   private explode(x: number, y: number, ang: number) {
     if (this.reduced) return;
+    // burning hull fragments
+    const cols = ['#ff8a2a', '#e0541e', '#ffb347', '#c0392b', '#ffd23a'];
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * Math.PI * 2, v = 180 + Math.random() * 320;
+      this.debris.push({ x, y, vx: Math.cos(a) * v + Math.cos(ang) * 80, vy: Math.sin(a) * v - 120, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 14, s: 5 + Math.random() * 9, life: 0, col: cols[i % cols.length]! });
+    }
+    for (let i = 0; i < 40; i++) {
+      const a = Math.random() * Math.PI * 2, v = 200 + Math.random() * 520;
+      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 1.5 + Math.random() * 2.5, grow: 0, life: 0, max: 0.7 + Math.random() * 0.9, kind: 'spark' });
+    }
     for (let i = 0; i < 18; i++) {
       const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 120;
       this.puffs.push({ x, y, vx: Math.cos(a) * v + Math.cos(ang) * 60, vy: Math.sin(a) * v, r: 8 + Math.random() * 10, grow: 60 + Math.random() * 60, life: 0, max: 0.5 + Math.random() * 0.5, kind: 'fire' });
     }
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 60;
-      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, r: 10, grow: 50 + Math.random() * 40, life: 0, max: 1.4 + Math.random() * 0.8, kind: 'smoke' });
+      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, r: 14, grow: 90 + Math.random() * 70, life: 0, max: 1.8 + Math.random() * 1.0, kind: 'smoke' });
     }
     for (let i = 0; i < 60; i++) {
       const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 320;
@@ -974,7 +1070,7 @@ export class Graph {
   // ---------------------------------------------------------------- overlays
   private axes(A: ReturnType<Graph['area']>, X: (t: number) => number, Y: (m: number) => number) {
     const c = this.ctx;
-    c.font = `600 ${Math.round(12 * Math.max(0.85, A.s))}px "Montserrat Variable", system-ui, sans-serif`;
+    c.font = `600 ${Math.round(12 * Math.max(0.85, A.s))}px "Outfit Variable", system-ui, sans-serif`;
     c.fillStyle = 'rgba(240,242,244,0.6)';
     c.strokeStyle = 'rgba(255,255,255,0.06)';
     c.lineWidth = 1;
@@ -1011,7 +1107,7 @@ export class Graph {
     c.arc(x, y, 5.5, 0, Math.PI * 2);
     c.fill();
     c.shadowBlur = 0;
-    c.font = '700 12px "Montserrat Variable", system-ui, sans-serif';
+    c.font = '700 12px "Outfit Variable", system-ui, sans-serif';
     const w = c.measureText(label).width + 16;
     const bx = Math.max(8, Math.min(x - w / 2, this.w - w - 8)), by = y - 34;
     c.fillStyle = 'rgba(13,16,19,0.82)';
@@ -1029,8 +1125,8 @@ export class Graph {
 
   private multiplier(f: Frame, crashed: boolean) {
     const c = this.ctx;
-    const size = Math.round(Math.min(this.w * 0.15, this.h * 0.22, 104));
-    const cy = this.h * 0.36;
+    const size = Math.round(Math.min(this.w * 0.15, (this.h - this.ins.top - this.ins.bottom) * 0.24, 104));
+    const cy = this.midY(0.32);
     this.pulse = Math.max(0, this.pulse - 0.04);
     const ps = 1 + 0.16 * Math.sin(this.pulse * Math.PI) * this.pulse;
     c.save();
@@ -1039,7 +1135,7 @@ export class Graph {
     c.translate(-this.w / 2, -cy);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.font = `800 ${size}px "Montserrat Variable", system-ui, sans-serif`;
+    c.font = `800 ${size}px "Outfit Variable", system-ui, sans-serif`;
     // soft glow pass, then the crisp text
     c.shadowColor = crashed ? 'rgba(255,77,109,0.7)' : f.m >= 10 ? 'rgba(255,210,58,0.7)' : 'rgba(123,92,255,0.8)';
     c.shadowBlur = 22;
@@ -1048,7 +1144,7 @@ export class Graph {
     c.shadowBlur = 0;
     c.fillText(`${f.m.toFixed(2)}×`, this.w / 2, cy);
     if (crashed) {
-      c.font = `800 ${Math.round(size * 0.22)}px "Montserrat Variable", system-ui, sans-serif`;
+      c.font = `800 ${Math.round(size * 0.22)}px "Outfit Variable", system-ui, sans-serif`;
       c.fillStyle = 'rgba(255,255,255,0.9)';
       c.fillText('FLEW AWAY', this.w / 2, cy + size * 0.66);
     }
@@ -1058,14 +1154,14 @@ export class Graph {
   private countdown(f: Frame) {
     const c = this.ctx;
     const size = Math.round(Math.min(this.w * 0.055, 28));
-    const cy = this.h * 0.36;
+    const cy = this.midY(0.34);
     c.save();
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.font = `800 ${Math.round(size * 0.55)}px "Montserrat Variable", system-ui, sans-serif`;
+    c.font = `800 ${Math.round(size * 0.55)}px "Outfit Variable", system-ui, sans-serif`;
     c.fillStyle = 'rgba(240,242,244,0.7)';
     c.fillText('NEXT ROUND IN', this.w / 2, cy - size * 0.9);
-    c.font = `800 ${size * 1.6}px "Montserrat Variable", system-ui, sans-serif`;
+    c.font = `800 ${size * 1.6}px "Outfit Variable", system-ui, sans-serif`;
     c.fillStyle = '#fff';
     c.shadowColor = 'rgba(123,92,255,0.8)';
     c.shadowBlur = 24;
