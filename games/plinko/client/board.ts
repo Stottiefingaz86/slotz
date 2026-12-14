@@ -8,7 +8,36 @@
  * by the platform) plays out like real physics.
  */
 
-import { BALL_R, PEG_R, sample, simulate, type Flight } from './physics.js';
+import { sample, simulate, type Flight } from './physics.js';
+import { BALL_R, PEG_R, run } from './sim.js';
+import STARTS from './starts.json';
+
+/**
+ * A real, unsteered drop that lands in `bucket`: try fresh random starts (≈40 µs each; even a
+ * 16-row edge bucket needs only a few hundred), else one of the precomputed real starts.
+ */
+function realFlight(rows: number, bucket: number): Flight | null {
+  const pick = (x: number, vx: number): Flight | null => {
+    const r = run(rows, { x, vx, tilt: 0 }, true);
+    if (!r.ok || r.bucket !== bucket || !r.xs) return null;
+    return { xs: r.xs, ys: r.ys!, hits: r.hits!, duration: r.t, bucket, settle: 0 };
+  };
+  const t0 = performance.now();
+  for (let i = 0; i < 20000 && performance.now() - t0 < 60; i++) {
+    const x = (Math.random() - 0.5) * 0.3, vx = (Math.random() - 0.5) * 0.6;
+    if (run(rows, { x, vx, tilt: 0 }).bucket === bucket) {
+      const f = pick(x, vx);
+      if (f) return f;
+    }
+  }
+  const known = (STARTS as unknown as Record<string, [number, number][][]>)[rows]?.[bucket] ?? [];
+  const order = known.map((_, i) => i).sort(() => Math.random() - 0.5);
+  for (const i of order) {
+    const f = pick(known[i]![0], known[i]![1]);
+    if (f) return f;
+  }
+  return null;
+}
 
 export type Ball = {
   id: number;
@@ -63,7 +92,6 @@ export class Board {
   private insetTop = 0;
   private insetBottom = 0;
   private nextId = 1;
-  private stars: { x: number; y: number; r: number; p: number }[] = [];
   private backdrop: HTMLImageElement | null = null;
   private mascot: { idle: HTMLImageElement; cheer: HTMLImageElement } | null = null;
   private launcher: HTMLImageElement | null = null;
@@ -122,9 +150,6 @@ export class Board {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.c = canvas.getContext('2d')!;
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 140; i++) this.stars.push({ x: rnd(), y: rnd(), r: 0.4 + rnd() * 1.3, p: rnd() * 6.28 });
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     const loop = () => {
@@ -196,7 +221,9 @@ export class Board {
 
   /** add a ball for a settled path; onLand fires as it drops into its bucket */
   drop(dirs: number[], onLand: (bucket: number) => void) {
-    const flight = simulate(dirs);
+    const target = dirs.reduce((a, b) => a + b, 0);
+    // a free ball if one lands there (always, in practice); the guided flight only as a last resort
+    const flight = realFlight(dirs.length, target) ?? simulate(dirs);
     const ball: Ball = { id: this.nextId++, dirs, flight, t0: performance.now(), trail: [], done: false, bucket: flight.bucket, hue: 0, onLand, hit: 0 };
     this.balls.push(ball);
     this.launchAt = performance.now();
@@ -256,33 +283,43 @@ export class Board {
       c.fillRect(0, 0, w, h);
       return;
     }
+    // deep violet base, two slow soft colour fields, a light behind the board and a vignette (no stars)
     const bg = c.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#1a0f3a');
-    bg.addColorStop(0.55, '#120a28');
-    bg.addColorStop(1, '#0b0618');
+    bg.addColorStop(0, '#1b1040');
+    bg.addColorStop(0.5, '#130b2c');
+    bg.addColorStop(1, '#0a0619');
     c.fillStyle = bg;
     c.fillRect(0, 0, w, h);
-    // drifting aurora blobs
     const t = now / 1000;
-    const blob = (x: number, y: number, r: number, col: string) => {
-      const gr = c.createRadialGradient(x, y, 0, x, y, r);
+    const field = (x: number, y: number, rx: number, ry: number, col: string) => {
+      c.save();
+      c.translate(x, y);
+      c.scale(1, ry / rx);
+      const gr = c.createRadialGradient(0, 0, 0, 0, 0, rx);
       gr.addColorStop(0, col);
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = gr;
-      c.fillRect(x - r, y - r, r * 2, r * 2);
+      c.fillRect(-rx, -rx, rx * 2, rx * 2);
+      c.restore();
     };
+    const m = Math.max(w, h);
     c.globalCompositeOperation = 'lighter';
-    blob(w * (0.2 + 0.05 * Math.sin(t * 0.21)), h * (0.25 + 0.04 * Math.cos(t * 0.17)), Math.max(w, h) * 0.5, 'rgba(120,60,255,0.16)');
-    blob(w * (0.82 + 0.04 * Math.cos(t * 0.19)), h * (0.35 + 0.05 * Math.sin(t * 0.23)), Math.max(w, h) * 0.45, 'rgba(255,60,170,0.12)');
-    blob(w * 0.5, h * 1.05, Math.max(w, h) * 0.6, 'rgba(255,140,60,0.08)');
-    for (const s of this.stars) {
-      const a = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(t * 1.3 + s.p));
-      c.fillStyle = `rgba(255,255,255,${a})`;
-      c.beginPath();
-      c.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-      c.fill();
-    }
+    field(w * (0.18 + 0.03 * Math.sin(t * 0.13)), h * 0.12, m * 0.55, m * 0.38, 'rgba(110,70,255,0.20)');
+    field(w * (0.86 + 0.03 * Math.cos(t * 0.11)), h * 0.38, m * 0.45, m * 0.42, 'rgba(255,70,170,0.13)');
+    field(w * 0.5, h * 1.02, m * 0.6, m * 0.22, 'rgba(255,130,70,0.10)');
     c.globalCompositeOperation = 'source-over';
+    // fine diagonal sheen so large flat areas don't band
+    const sheen = c.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.025)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0.02)');
+    c.fillStyle = sheen;
+    c.fillRect(0, 0, w, h);
+    const vig = c.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.35, w / 2, h * 0.5, m * 0.8);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(4,2,12,0.55)');
+    c.fillStyle = vig;
+    c.fillRect(0, 0, w, h);
   }
 
   /** no outline: a soft light behind the pegs and a warm glow along the bucket row anchor the board */

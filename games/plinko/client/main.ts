@@ -354,6 +354,7 @@ const riskOpts = (sel: PlinkoRisk) => RISKS.map((r) => `<option value="${r.id}"$
 function fairness(extra = '') {
   openModal(`<h2>${ic('fair')} Fairness</h2>
     <p class="lead">Every bounce comes from your seeds: <code>HMAC-SHA256(server seed, client seed:nonce)</code> gives 32 bytes; at row <i>i</i> the ball goes right when byte <i>i</i> is 128 or more. The bucket is the number of rights. The server seed is fixed before you bet; you see its hash now and the seed itself when you rotate.</p>
+    <p class="lead">The ball you see is real physics: a free drop, chosen from real drops that land in the bucket your seeds decided. Its bounces are for show; the payout is set by the seeds.</p>
     <label class="fl"><span>Active client seed</span></label>
     <div class="field"><input data-cs value="${st.clientSeed}" aria-label="Client seed"><button class="txt" data-cs-save>Change</button></div>
     <label class="fl"><span>Active server seed (hashed)</span></label>
