@@ -2,3 +2,6 @@ apps/server/data
 dist
 games/*/build
 node_modules
+
+# PAR run outputs (regenerate with npx tsx tools/maths/par.ts)
+build/par/cache/
