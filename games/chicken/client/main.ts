@@ -253,10 +253,10 @@ function sync() {
   const d = r?.difficulty ?? st.difficulty;
   const lad = chickenLadder(d);
   const lane = live ? r!.lane : 0;
-  let label = 'Bet', small = 'Start a crossing', cls = '';
+  let label = 'Bet', small = 'Start a crossing', cls = 'bet';
   if (st.tab === 'auto') {
     label = st.auto.running ? 'Stop Autobet' : 'Start Autobet';
-    cls = st.auto.running ? 'stop' : '';
+    cls = st.auto.running ? 'stop' : 'bet';
     small = st.auto.running ? `${st.auto.infinite ? '∞' : st.auto.remaining} left · ${st.auto.profit >= 0 ? '+' : ''}${money(st.auto.profit)}` : '';
   } else if (live) {
     label = 'Cross';
