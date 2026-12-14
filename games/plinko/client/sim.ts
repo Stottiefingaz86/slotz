@@ -12,10 +12,10 @@
 export const BALL_R = 0.22;
 export const PEG_R = 0.12;
 const CONTACT = BALL_R + PEG_R;
-export const G = 115;
-const REST = 0.48; // restitution along the contact normal
-const SURF = 0.86; // tangential speed kept on a strike (surface friction)
-const AIR = 0.35; // linear drag per second
+export const G = 105;
+const REST = 0.3; // restitution along the contact normal
+const SURF = 0.66; // tangential speed kept on a strike (surface friction)
+const AIR = 0.9; // linear drag per second
 const STEP = 1 / 480;
 const MAX_STEPS = 480 * 9;
 export const SPAWN_Y = -0.85;
