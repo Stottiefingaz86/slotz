@@ -222,9 +222,6 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
   .cashcard b { font-size: 24px; }
   .cashcard span { font-size: 12px; }
 }
-@media (max-width: 767px) {
-  .hist { position: absolute; top: 66px; left: 12px; right: 12px; }
-}
 
 /* ---------------------------------------------------------------- plinko controls */
 .seg.risk { margin-bottom: 0; }
@@ -238,8 +235,17 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .field.rows input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(123,92,255,.35); }
 .field.rows input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(123,92,255,.35); }
 .field.rows input[type=range]:disabled { cursor: default; }
-/* result chips take the bucket's colour */
-.pill.chip { color: var(--c); border-color: color-mix(in srgb, var(--c) 45%, transparent); box-shadow: 0 0 12px var(--cg); }
+/* last results: a short column beside the board, each chip in its bucket's colour */
+.recent { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.recent .chip { width: 64px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: rgba(40,8,20,.92); font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #fff), var(--c)); box-shadow: 0 3px 0 var(--d); }
+.recent .chip.new { animation: chip-in .35s cubic-bezier(.2,1.4,.4,1); }
+@keyframes chip-in { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
+@media (max-width: 767px) {
+  .recent { top: 66px; right: 12px; left: auto; transform: none; flex-direction: row; gap: 5px; }
+  .recent .chip { width: 46px; height: 30px; font-size: 12px; border-radius: 8px; }
+  .recent .chip:nth-child(n+6) { display: none; }
+}
 .cashcard { border-color: rgba(255,210,58,.55); box-shadow: 0 20px 60px rgba(0,0,0,.45), 0 0 50px rgba(255,210,58,.3); }
 .cashcard b { color: var(--gold); text-shadow: 0 0 24px rgba(255,210,58,.5); }
 .cashcard small { color: rgba(255,240,200,.8); }

@@ -90,12 +90,11 @@ function render() {
     <main class="stage">
       <div class="gbar">
         <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
-        <div class="hist" data-hist></div>
         <span class="grow"></span>
         <span class="bal" data-balance-pill><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
         <button class="gb" data-rules aria-label="Rules">${ic('info')}</button>
       </div>
-      <div class="graph"><canvas data-canvas></canvas><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small data-cc-t>BIG WIN</small><b data-cc-amt></b><span data-cc-x></span></div></div>
+      <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small data-cc-t>BIG WIN</small><b data-cc-amt></b><span data-cc-x></span></div></div>
       <div class="foot">
         <button class="net" data-fair-open><i></i>Provably fair · 99% RTP · Max 1,000×</button>
         <span class="grow"></span>
@@ -291,9 +290,10 @@ function showBalance() {
 
 // ------------------------------------------------------------------ lists
 function renderHistory() {
-  $('[data-hist]').innerHTML = st.drops.slice(0, 14).map((d, i) => {
+  // newest first, like the bucket it landed in; a short list (no fade-out strip)
+  $('[data-hist]').innerHTML = st.drops.slice(0, 6).map((d, i) => {
     const col = bucketRgb(d.bucket, d.rows);
-    return `<span class="pill chip${i === 0 ? ' new' : ''}" style="--c:${rgb(col)};--cg:${rgb(col, 0.35)}" title="Ball ${d.nonce}">${xfmt(d.x)}</span>`;
+    return `<span class="chip${i === 0 ? ' new' : ''}" style="--c:${rgb(col)};--d:${rgb(col.map((v) => Math.round(v * 0.55)))}" title="Ball ${d.nonce}">${fmtX(d.x)}×</span>`;
   }).join('');
 }
 function renderBets() {

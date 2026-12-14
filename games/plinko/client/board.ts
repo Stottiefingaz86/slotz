@@ -8,11 +8,13 @@
  * by the platform) plays out like real physics.
  */
 
+import { BALL_R, PEG_R, sample, simulate, type Flight } from './physics.js';
+
 export type Ball = {
   id: number;
   dirs: number[];
-  /** precomputed flight: contact points in board units (x in pegs from centre, y in rows) */
-  segs: Seg[];
+  /** the whole flight, simulated at drop time (board units: x in pegs from centre, y in rows) */
+  flight: Flight;
   t0: number;
   trail: { x: number; y: number }[];
   done: boolean;
@@ -22,13 +24,9 @@ export type Ball = {
   /** pegs already flashed */
   hit: number;
 };
-type Seg = { x0: number; y0: number; x1: number; y1: number; vy: number; dur: number; peg?: [number, number] };
 type Burst = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; kind: 0 | 1; spin: number };
 type Pop = { k: number; x: number; text: string; t0: number; big: boolean };
 
-/** gravity and bounce in board units (1 = peg spacing) per second */
-const G = 82;
-const BOUNCE: [number, number] = [2.4, 4.4];
 
 const COLD = [255, 207, 58];
 const WARM = [255, 122, 61];
@@ -182,14 +180,15 @@ export class Board {
     const bottom = this.insetBottom + 8;
     const availH = Math.max(50, this.h - top - bottom);
     const availW = this.w * (this.w < 600 ? 0.97 : 0.9);
-    // n rows + launcher (≈1.6) + buckets (≈1.3)
-    const s = Math.min(availW / (n + 2), availH / (n + 1.9));
-    const totalH = s * (n + 1.9);
-    const y0 = top + (availH - totalH) / 2 + s * 1.35;
+    // n rows + room for the ball to appear above them (≈0.9, more if a painted dropper is set) + buckets (≈1.3)
+    const head = this.launcher ? 1.35 : 0.85;
+    const s = Math.min(availW / (n + 2), availH / (n + head + 0.55));
+    const totalH = s * (n + head + 0.55);
+    const y0 = top + (availH - totalH) / 2 + s * head;
     return {
       s, n, cx: this.w / 2, y0,
-      pegR: Math.max(2, s * 0.115),
-      ballR: Math.max(3.2, s * 0.24),
+      pegR: Math.max(2.2, s * PEG_R),
+      ballR: Math.max(3.2, s * BALL_R),
       bucketY: y0 + (n - 1) * s + s * 0.62,
       bucketH: s * 0.78,
     };
@@ -197,60 +196,11 @@ export class Board {
 
   /** add a ball for a settled path; onLand fires as it drops into its bucket */
   drop(dirs: number[], onLand: (bucket: number) => void) {
-    const n = dirs.length;
-    const segs: Seg[] = [];
-    const rnd = (a: number, b: number) => a + Math.random() * (b - a);
-    // spawn a little above row 0, centre, with a tiny wobble so stacked balls don't overlap
-    let x = rnd(-0.05, 0.05);
-    let y = -1.05;
-    let r = 0;
-    const contact = (row: number, rights: number) => ({ x: rights + 1 - (row + 2) / 2 + rnd(-0.07, 0.07), y: row - 0.36 });
-    let p = contact(0, 0);
-    segs.push(this.arc(x, y, p.x, p.y, 0, [0, 1]));
-    x = p.x;
-    y = p.y;
-    for (let i = 0; i < n; i++) {
-      r += dirs[i]!;
-      if (i + 1 < n) {
-        p = contact(i + 1, r);
-        segs.push(this.arc(x, y, p.x, p.y, rnd(...BOUNCE), [i + 1, r + 1]));
-      } else {
-        // into the bucket mouth
-        const bx = r - n / 2 + rnd(-0.12, 0.12);
-        segs.push(this.arc(x, y, bx, n - 1 + 0.6, rnd(...BOUNCE)));
-      }
-      x = p.x;
-      y = p.y;
-    }
-    const ball: Ball = { id: this.nextId++, dirs, segs, t0: performance.now(), trail: [], done: false, bucket: r, hue: 0, onLand, hit: 0 };
+    const flight = simulate(dirs);
+    const ball: Ball = { id: this.nextId++, dirs, flight, t0: performance.now(), trail: [], done: false, bucket: flight.bucket, hue: 0, onLand, hit: 0 };
     this.balls.push(ball);
     this.launchAt = performance.now();
     return ball;
-  }
-
-  private arc(x0: number, y0: number, x1: number, y1: number, bounce: number, peg?: [number, number]): Seg {
-    const dy = y1 - y0;
-    const vy = -bounce;
-    const dur = (-vy + Math.sqrt(vy * vy + 2 * G * dy)) / G;
-    return { x0, y0, x1, y1, vy, dur, peg };
-  }
-
-  /** where a ball is t seconds into its flight (board units), and which segment */
-  private pos(b: Ball, t: number) {
-    let acc = 0;
-    for (let i = 0; i < b.segs.length; i++) {
-      const s = b.segs[i]!;
-      if (t <= acc + s.dur) {
-        const u = t - acc;
-        // a peg kicks the ball sideways at once, so the sideways move is front-loaded (it clears the peg it hit)
-        const k = u / s.dur;
-        const side = s.peg || i > 0 ? 1 - Math.pow(1 - k, 2.2) : k;
-        return { x: s.x0 + (s.x1 - s.x0) * side, y: s.y0 + s.vy * u + 0.5 * G * u * u, seg: i, done: false };
-      }
-      acc += s.dur;
-    }
-    const last = b.segs[b.segs.length - 1]!;
-    return { x: last.x1, y: last.y1, seg: b.segs.length, done: true };
   }
 
   /** a ball landed: flash the bucket, float the multiplier, burst coins on big hits */
@@ -335,86 +285,43 @@ export class Board {
     c.globalCompositeOperation = 'source-over';
   }
 
-  /** the board's glass triangle with a glowing violet → pink edge */
+  /** no outline: a soft light behind the pegs and a warm glow along the bucket row anchor the board */
   private frame(g: ReturnType<Board['geo']>, now: number) {
     const c = this.c;
-    const pad = g.s * 0.9;
-    const topY = g.y0 - g.s * 0.9;
-    const botY = g.bucketY + g.bucketH + g.s * 0.35;
-    const topHalf = g.s * 1.5 + pad * 0.4;
-    const botHalf = (g.n / 2 + 0.5) * g.s + pad * 0.55;
+    const midY = g.y0 + (g.n - 1) * g.s * 0.55;
+    const span = (g.n / 2 + 1) * g.s;
     c.save();
-    c.beginPath();
-    const r = g.s * 0.6;
-    c.moveTo(g.cx - topHalf + r, topY);
-    c.lineTo(g.cx + topHalf - r, topY);
-    c.quadraticCurveTo(g.cx + topHalf, topY, g.cx + topHalf + r * 0.4, topY + r);
-    c.lineTo(g.cx + botHalf, botY - r);
-    c.quadraticCurveTo(g.cx + botHalf + r * 0.2, botY, g.cx + botHalf - r, botY);
-    c.lineTo(g.cx - botHalf + r, botY);
-    c.quadraticCurveTo(g.cx - botHalf - r * 0.2, botY, g.cx - botHalf, botY - r);
-    c.lineTo(g.cx - topHalf - r * 0.4, topY + r);
-    c.quadraticCurveTo(g.cx - topHalf, topY, g.cx - topHalf + r, topY);
-    c.closePath();
-    const fill = c.createLinearGradient(0, topY, 0, botY);
-    fill.addColorStop(0, 'rgba(40,24,90,0.35)');
-    fill.addColorStop(1, 'rgba(20,10,46,0.55)');
-    c.fillStyle = fill;
-    c.fill();
-    const edge = c.createLinearGradient(g.cx - botHalf, 0, g.cx + botHalf, 0);
-    const pulse = 0.75 + 0.25 * Math.sin(now / 900);
-    edge.addColorStop(0, `rgba(123,92,255,${0.9 * pulse})`);
-    edge.addColorStop(0.5, `rgba(255,95,162,${0.95 * pulse})`);
-    edge.addColorStop(1, `rgba(123,92,255,${0.9 * pulse})`);
-    c.strokeStyle = edge;
-    c.lineWidth = Math.max(1.5, g.s * 0.06);
-    c.shadowColor = 'rgba(200,90,255,0.8)';
-    c.shadowBlur = g.s * 0.7;
-    c.stroke();
-    c.shadowBlur = 0;
-    c.lineWidth = 1;
-    c.strokeStyle = 'rgba(255,255,255,0.22)';
-    c.stroke();
+    c.globalCompositeOperation = 'lighter';
+    const halo = c.createRadialGradient(g.cx, midY, 0, g.cx, midY, span * 1.15);
+    const pulse = 0.85 + 0.15 * Math.sin(now / 1400);
+    halo.addColorStop(0, `rgba(110,70,255,${0.13 * pulse})`);
+    halo.addColorStop(0.6, `rgba(90,50,200,${0.05 * pulse})`);
+    halo.addColorStop(1, 'rgba(60,30,160,0)');
+    c.fillStyle = halo;
+    c.fillRect(g.cx - span * 1.2, midY - span * 1.2, span * 2.4, span * 2.4);
+    // warm floor light under the buckets
+    const fy = g.bucketY + g.bucketH;
+    c.translate(g.cx, fy);
+    c.scale(1, 0.18);
+    const floor = c.createRadialGradient(0, 0, 0, 0, 0, span);
+    floor.addColorStop(0, 'rgba(255,120,90,0.22)');
+    floor.addColorStop(0.5, 'rgba(255,60,140,0.08)');
+    floor.addColorStop(1, 'rgba(255,60,140,0)');
+    c.fillStyle = floor;
+    c.fillRect(-span, -span, span * 2, span * 2);
     c.restore();
   }
 
   private launcherDraw(g: ReturnType<Board['geo']>, now: number) {
     const c = this.c;
-    const k = Math.max(0, 1 - (now - this.launchAt) / 260);
-    const y = g.y0 - g.s * 1.25;
+    const k = Math.max(0, 1 - (now - this.launchAt) / 320);
+    const y = g.y0 - g.s * 1.05;
     if (this.launcher) {
       const size = g.s * 2.2;
-      c.drawImage(this.launcher, g.cx - size / 2, y - size * 0.72 + k * g.s * 0.12, size, size);
+      c.drawImage(this.launcher, g.cx - size / 2, y - size * 0.8 + k * g.s * 0.12, size, size);
       return;
     }
-    const wTop = g.s * 1.25, wBot = g.s * 0.55, hgt = g.s * 0.7;
-    const yt = y - hgt * 0.6 + k * g.s * 0.1;
-    c.save();
-    c.beginPath();
-    c.moveTo(g.cx - wTop / 2, yt);
-    c.lineTo(g.cx + wTop / 2, yt);
-    c.lineTo(g.cx + wBot / 2, yt + hgt);
-    c.lineTo(g.cx - wBot / 2, yt + hgt);
-    c.closePath();
-    const f = c.createLinearGradient(0, yt, 0, yt + hgt);
-    f.addColorStop(0, '#8a6bff');
-    f.addColorStop(1, '#4a2bb0');
-    c.fillStyle = f;
-    c.shadowColor = `rgba(255,95,162,${0.5 + k * 0.5})`;
-    c.shadowBlur = g.s * (0.5 + k);
-    c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = 'rgba(255,255,255,0.35)';
-    c.lineWidth = 1;
-    c.stroke();
-    // glowing mouth
-    c.globalCompositeOperation = 'lighter';
-    const m = g.s * (0.5 + k * 0.6);
-    c.globalAlpha = 0.6 + k * 0.4;
-    c.drawImage(this.glowSpr, g.cx - m, yt + hgt - m, m * 2, m * 2);
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-over';
-    c.restore();
+    // no dropper by default (like the reference games): the ball simply appears above the top pegs
   }
 
   private mascotDraw(g: ReturnType<Board['geo']>, now: number) {
@@ -459,6 +366,11 @@ export class Board {
           c.globalAlpha = 1;
           c.globalCompositeOperation = 'source-over';
         }
+        c.globalAlpha = a * 0.5;
+        c.fillStyle = 'rgba(6,2,18,0.9)';
+        c.beginPath();
+        c.arc(x + r * 0.25, y + r * 0.45, r * 1.05, 0, Math.PI * 2);
+        c.fill();
         c.globalAlpha = a;
         c.drawImage(this.pegSpr, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5);
         c.globalAlpha = 1;
@@ -471,16 +383,17 @@ export class Board {
     const toPx = (x: number, y: number) => ({ x: g.cx + x * g.s, y: g.y0 + y * g.s });
     for (const b of this.balls) {
       const t = (now - b.t0) / 1000;
-      const p = this.pos(b, t);
-      // flash every peg reached since last frame
-      while (b.hit < Math.min(p.seg, b.segs.length)) {
-        const peg = b.segs[b.hit]!.peg;
-        if (peg) this.pegHit.set(`${peg[0]}:${peg[1]}`, now);
+      const p = sample(b.flight, t);
+      // flash every peg touched by now
+      const hits = b.flight.hits;
+      while (b.hit < hits.length && hits[b.hit]!.t <= t) {
+        const h = hits[b.hit]!;
+        this.pegHit.set(`${h.row}:${h.peg}`, now);
         b.hit++;
       }
       const px = toPx(p.x, p.y);
       b.trail.push(px);
-      if (b.trail.length > 9) b.trail.shift();
+      if (b.trail.length > 7) b.trail.shift();
       if (p.done && !b.done) {
         b.done = true;
         this.land(b, now);
@@ -508,7 +421,9 @@ export class Board {
       c.globalAlpha = 1;
       c.globalCompositeOperation = 'source-over';
       const r = g.ballR;
+      c.globalAlpha = Math.min(1, (now - b.t0) / 90);
       c.drawImage(this.ballSpr, q.x - r, q.y - r, r * 2, r * 2);
+      c.globalAlpha = 1;
     }
   }
 
