@@ -8,14 +8,14 @@
  */
 
 export const segColor = (x: number): [number, number, number] =>
-  x <= 0 ? [74, 38, 130]
-  : x < 1.25 ? [124, 140, 255]
-  : x < 1.4 ? [74, 214, 255]
-  : x < 1.6 ? [74, 222, 128]
-  : x < 1.8 ? [56, 189, 248]
-  : x < 2.5 ? [255, 210, 58]
-  : x < 9 ? [255, 138, 61]
-  : [255, 45, 120];
+  x <= 0 ? [36, 50, 70]
+  : x < 1.25 ? [91, 140, 255]
+  : x < 1.4 ? [34, 211, 238]
+  : x < 1.6 ? [52, 211, 153]
+  : x < 1.8 ? [163, 230, 53]
+  : x < 2.5 ? [250, 204, 21]
+  : x < 9 ? [251, 146, 60]
+  : [244, 63, 94];
 export const rgb = (c: number[], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const mix = (a: number[], b: number[], u: number) => a.map((v, i) => Math.round(v + (b[i]! - v) * u));
 export const fmtX = (x: number) => (x >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '') + '×';
@@ -83,9 +83,9 @@ export class WheelView {
   private glowSpr = sprite(128, (c, r) => {
     const g = c.createRadialGradient(r, r, 0, r, r, r);
     g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.2, 'rgba(255,200,240,0.85)');
-    g.addColorStop(0.55, 'rgba(200,110,255,0.25)');
-    g.addColorStop(1, 'rgba(120,60,255,0)');
+    g.addColorStop(0.2, 'rgba(255,244,214,0.85)');
+    g.addColorStop(0.55, 'rgba(255,210,120,0.22)');
+    g.addColorStop(1, 'rgba(255,190,80,0)');
     c.fillStyle = g;
     c.fillRect(0, 0, r * 2, r * 2);
   });
@@ -138,10 +138,10 @@ export class WheelView {
   }
 
   private geo() {
-    const top = this.insetTop + 10, bottom = this.insetBottom + 10;
-    const avail = Math.min(this.w * 0.9, this.h - top - bottom);
-    const R = Math.max(40, avail / 2 - 6);
-    return { cx: this.w / 2, cy: top + (this.h - top - bottom) / 2 + R * 0.04, R };
+    const top = this.insetTop + 8, bottom = this.insetBottom + 8;
+    const avail = Math.min(this.w * 0.94, this.h - top - bottom);
+    const R = Math.max(40, avail / 2 - 4);
+    return { cx: this.w / 2, cy: top + (this.h - top - bottom) / 2 + R * 0.03, R };
   }
 
   /** spin to segment `seg` (already settled); `fast` for autobet */
@@ -179,7 +179,7 @@ export class WheelView {
     for (let i = 0; i < n; i++) {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
       const v = R * (big ? 3.6 : 2.6) * (0.5 + Math.random());
-      this.coins.push({ x: cx, y: cy + R * 0.12, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 1.1 + Math.random() * 0.8, size: R * (0.035 + Math.random() * 0.035), spin: Math.random() * 6, glow: Math.random() < 0.3 });
+      this.coins.push({ x: cx, y: cy - R * 0.05, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 1.1 + Math.random() * 0.8, size: R * (0.035 + Math.random() * 0.035), spin: Math.random() * 6, glow: Math.random() < 0.3 });
     }
   }
 
@@ -217,8 +217,8 @@ export class WheelView {
     this.flap = Math.max(-0.5, Math.min(0.5, this.flap + this.flapV / 60));
 
     this.backdrop(g, now);
-    this.wheel(g, n, segA, now);
-    this.pointer(g);
+    this.modernWheel(g, n, segA, now);
+    this.modernPointer(g);
     this.coinsDraw();
   }
 
@@ -236,9 +236,9 @@ export class WheelView {
       return;
     }
     const bg = c.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#1b1040');
-    bg.addColorStop(0.5, '#130b2c');
-    bg.addColorStop(1, '#0a0619');
+    bg.addColorStop(0, '#0d1726');
+    bg.addColorStop(0.55, '#0a121e');
+    bg.addColorStop(1, '#070c15');
     c.fillStyle = bg;
     c.fillRect(0, 0, w, h);
     const t = now / 1000;
@@ -254,32 +254,15 @@ export class WheelView {
       c.restore();
     };
     c.globalCompositeOperation = 'lighter';
-    field(w * (0.18 + 0.03 * Math.sin(t * 0.13)), h * 0.12, m * 0.55, m * 0.38, 'rgba(110,70,255,0.18)');
-    field(w * (0.86 + 0.03 * Math.cos(t * 0.11)), h * 0.4, m * 0.45, m * 0.42, 'rgba(255,70,170,0.12)');
-    // light pooling behind the wheel; it brightens in the winning colour after a stop
+    // soft colour washes drifting slowly behind the wheel
+    field(w * (0.2 + 0.04 * Math.sin(t * 0.12)), h * (0.18 + 0.03 * Math.cos(t * 0.1)), m * 0.5, m * 0.36, 'rgba(32,212,138,0.10)');
+    field(w * (0.84 + 0.03 * Math.cos(t * 0.09)), h * (0.3 + 0.04 * Math.sin(t * 0.13)), m * 0.46, m * 0.4, 'rgba(56,140,255,0.11)');
+    field(w * (0.6 + 0.05 * Math.sin(t * 0.07)), h * 1.02, m * 0.55, m * 0.25, 'rgba(244,63,94,0.06)');
+    // the win colour pools behind the wheel after a stop
     const res = this.result;
-    const k = res ? Math.max(0, 1 - (now - res.at) / 1600) : 0;
-    const col = res ? segColor(res.x) : [123, 92, 255];
-    field(g.cx, g.cy, g.R * 1.55, g.R * 1.55, rgb(col, 0.1 + 0.22 * k));
-    // two slow stage spotlights crossing behind the wheel
-    for (const [ox, sp, ph] of [[0.25, 0.37, 0], [0.75, 0.31, 2]] as const) {
-      const sway = Math.sin(t * sp + ph) * 0.18;
-      c.save();
-      c.translate(w * ox, -h * 0.05);
-      c.rotate((ox < 0.5 ? -0.35 : 0.35) + sway);
-      const beam = c.createLinearGradient(0, 0, 0, h * 1.2);
-      beam.addColorStop(0, 'rgba(255,220,255,0.10)');
-      beam.addColorStop(1, 'rgba(255,220,255,0)');
-      c.fillStyle = beam;
-      c.beginPath();
-      c.moveTo(-w * 0.015, 0);
-      c.lineTo(w * 0.015, 0);
-      c.lineTo(w * 0.16, h * 1.2);
-      c.lineTo(-w * 0.16, h * 1.2);
-      c.closePath();
-      c.fill();
-      c.restore();
-    }
+    const k = res ? Math.max(0, 1 - (now - res.at) / 1800) : 0;
+    const col = res && res.x > 0 ? segColor(res.x) : [56, 140, 255];
+    field(g.cx, g.cy, g.R * 1.5, g.R * 1.5, rgb(col, 0.07 + (res && res.x > 0 ? 0.22 * k : 0)));
     c.globalCompositeOperation = 'source-over';
     const vig = c.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.35, w / 2, h * 0.5, m * 0.8);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
@@ -595,6 +578,212 @@ export class WheelView {
     c.fillStyle = gg;
     c.beginPath();
     c.arc(0, -wid * 0.18, gr, 0, TAU);
+    c.fill();
+    c.restore();
+  }
+
+  /**
+   * Refined wheel: a thick ring of crisp segments with fine gaps and a bevel, a dark glass centre
+   * with the result, a thin outer track. The win colour lights the ring and the room.
+   */
+  private modernWheel(g: ReturnType<WheelView['geo']>, n: number, segA: number, now: number) {
+    const c = this.c;
+    const { cx, cy, R } = g;
+    const outer = R * 0.965, inner = R * 0.7, track = R;
+    this.bandOut = outer;
+    const appear = Math.min(1, (now - this.layoutAt) / 450);
+    const res = this.result;
+    const since = res ? (now - res.at) / 1000 : 9;
+    const spinning = !!this.spin;
+    const font = (wt: number, px: number) => `${wt} ${px}px "Outfit Variable", Outfit, system-ui, sans-serif`;
+    const winCol = res && !spinning && res.x > 0 ? segColor(res.x) : null;
+    const glow = winCol ? Math.max(0, 1 - since / 2.2) : 0;
+
+    // outer track: a dark band with a hairline highlight, lit in the win colour
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.5)';
+    c.shadowBlur = R * 0.12;
+    c.shadowOffsetY = R * 0.03;
+    c.fillStyle = '#0e1724';
+    c.beginPath();
+    c.arc(cx, cy, track, 0, TAU);
+    c.fill();
+    c.restore();
+    if (winCol && glow > 0) {
+      c.save();
+      c.shadowColor = rgb(winCol, 0.9 * glow);
+      c.shadowBlur = R * 0.22 * glow;
+      c.strokeStyle = rgb(winCol, 0.85 * glow);
+      c.lineWidth = Math.max(2, R * 0.012);
+      c.beginPath();
+      c.arc(cx, cy, track - R * 0.006, 0, TAU);
+      c.stroke();
+      c.restore();
+    }
+    const tr = c.createLinearGradient(cx, cy - track, cx, cy + track);
+    tr.addColorStop(0, 'rgba(255,255,255,0.22)');
+    tr.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+    tr.addColorStop(1, 'rgba(255,255,255,0.12)');
+    c.strokeStyle = tr;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(cx, cy, track - 0.5, 0, TAU);
+    c.stroke();
+
+    // segments
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(this.angle);
+    const gap = Math.max(1.5, R * 0.006);
+    for (let k = 0; k < n; k++) {
+      const x = this.table[k] ?? 0;
+      const a0 = k * segA - Math.PI / 2, a1 = a0 + segA;
+      const col = segColor(x);
+      const win = res && res.seg === k && !spinning;
+      const pulse = win ? 0.5 + 0.5 * Math.cos(Math.min(since, 3) * 6) : 0;
+      const dim = res && !spinning && !win && since < 2.2 ? 0.35 * Math.max(0, 1 - since / 2.2) : 0;
+      const go = gap / outer, gi = gap / inner;
+      const path = () => {
+        c.beginPath();
+        c.arc(0, 0, outer, a0 + go, a1 - go);
+        c.arc(0, 0, inner, a1 - gi, a0 + gi, true);
+        c.closePath();
+      };
+      const base = mix(col, [8, 12, 22], dim);
+      c.globalAlpha = appear;
+      c.fillStyle = rgb(mix(base, [255, 255, 255], 0.28 * pulse));
+      // soft glow in the segment's own colour (paying segments only)
+      if (x > 0) {
+        c.shadowColor = rgb(col, 0.6 + 0.35 * pulse);
+        c.shadowBlur = R * (0.06 + 0.08 * pulse);
+      }
+      path();
+      c.fill();
+      c.shadowBlur = 0;
+      if (win) {
+        c.save();
+        c.shadowColor = rgb(col, 0.95);
+        c.shadowBlur = R * 0.1;
+        c.strokeStyle = rgb(mix(col, [255, 255, 255], 0.55));
+        c.lineWidth = Math.max(2, R * 0.008);
+        path();
+        c.stroke();
+        c.restore();
+      }
+    }
+    c.globalAlpha = 1;
+    c.restore();
+    // centre: dark glass with a soft inner shadow and a fine ring
+    const hub = inner - R * 0.03;
+    c.fillStyle = '#0b1320';
+    c.beginPath();
+    c.arc(cx, cy, hub, 0, TAU);
+    c.fill();
+    // a soft glow ring just inside the segments (win colour after a stop)
+    const ringCol = winCol && glow > 0 ? winCol : [56, 189, 248];
+    const ringA = winCol && glow > 0 ? 0.25 + 0.5 * glow : 0.14;
+    const rg = c.createRadialGradient(cx, cy, hub * 0.72, cx, cy, hub);
+    rg.addColorStop(0, rgb(ringCol, 0));
+    rg.addColorStop(1, rgb(ringCol, ringA));
+    c.fillStyle = rg;
+    c.beginPath();
+    c.arc(cx, cy, hub, 0, TAU);
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.08)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(cx, cy, hub - 0.5, 0, TAU);
+    c.stroke();
+    if (winCol && glow > 0) {
+      const wg = c.createRadialGradient(cx, cy, 0, cx, cy, hub);
+      wg.addColorStop(0, rgb(winCol, 0.22 * glow));
+      wg.addColorStop(1, rgb(winCol, 0));
+      c.fillStyle = wg;
+      c.beginPath();
+      c.arc(cx, cy, hub, 0, TAU);
+      c.fill();
+    }
+    // fine ticks just inside the ring, turning with the wheel
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(this.angle);
+    c.strokeStyle = 'rgba(255,255,255,0.14)';
+    c.lineWidth = 1;
+    for (let k = 0; k < n; k++) {
+      const a = k * segA - Math.PI / 2 + segA / 2;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * (hub - R * 0.035), Math.sin(a) * (hub - R * 0.035));
+      c.lineTo(Math.cos(a) * (hub - R * 0.012), Math.sin(a) * (hub - R * 0.012));
+      c.stroke();
+    }
+    c.restore();
+
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    if (res && !spinning) {
+      const pop = since < 0.35 ? 0.7 + 0.3 * Math.sin((since / 0.35) * Math.PI * 0.5) * 1.06 : 1;
+      const col = segColor(res.x);
+      c.save();
+      c.translate(cx, cy);
+      c.scale(pop, pop);
+      c.font = font(800, hub * 0.42);
+      c.shadowColor = rgb(col, 0.8);
+      c.shadowBlur = res.x > 0 ? hub * 0.22 : 0;
+      c.fillStyle = res.x > 0 ? rgb(mix(col, [255, 255, 255], 0.15)) : 'rgba(255,255,255,0.5)';
+      c.fillText(fmtX(res.x), 0, res.label ? -hub * 0.1 : 0);
+      if (res.label) {
+        const u = Math.min(1, Math.max(0, (since - 0.15) / 0.5));
+        c.globalAlpha = u;
+        c.shadowBlur = 0;
+        c.font = font(600, hub * 0.13);
+        c.fillStyle = 'rgba(255,255,255,0.85)';
+        c.fillText(res.label, 0, hub * 0.28 + (1 - u) * hub * 0.05);
+        c.globalAlpha = 1;
+      }
+      c.restore();
+    } else if (!spinning) {
+      c.font = font(500, hub * 0.1);
+      c.fillStyle = 'rgba(220,232,255,0.4)';
+      c.fillText('PLACE A BET', cx, cy);
+    }
+  }
+
+  /**
+   * The marker: a small rounded triangle above the ring, its tip just into the segments. It glows in
+   * the colour of the segment under it, and tips over as each edge passes.
+   */
+  private modernPointer(g: ReturnType<WheelView['geo']>) {
+    const c = this.c;
+    const { cx, cy, R } = g;
+    const n = this.table.length || 10;
+    const segA = TAU / n;
+    const under = Math.floor((((-this.angle) % TAU) + TAU) % TAU / segA) % n;
+    const col = segColor(this.table[under] ?? 0);
+    const w = R * 0.14, h = R * 0.12, r = w * 0.16;
+    const tipY = cy - this.bandOut + R * 0.035;
+    c.save();
+    c.translate(cx, tipY - h);
+    c.rotate(this.flap * 0.6);
+    // rounded triangle pointing down
+    const pts: [number, number][] = [[-w / 2, 0], [w / 2, 0], [0, h]];
+    c.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const [x0, y0] = pts[i]!, [x1, y1] = pts[(i + 1) % 3]!, [x2, y2] = pts[(i + 2) % 3]!;
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+      if (i === 0) c.moveTo(mx, my);
+      c.arcTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2, r);
+    }
+    c.closePath();
+    c.shadowColor = rgb(col, 0.9);
+    c.shadowBlur = R * 0.06;
+    c.fillStyle = '#ffffff';
+    c.fill();
+    c.shadowBlur = 0;
+    // a tint of the segment colour at the tip
+    const tint = c.createLinearGradient(0, 0, 0, h);
+    tint.addColorStop(0.35, rgb(col, 0));
+    tint.addColorStop(1, rgb(col, 0.55));
+    c.fillStyle = tint;
     c.fill();
     c.restore();
   }

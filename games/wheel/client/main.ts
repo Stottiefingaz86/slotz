@@ -472,20 +472,13 @@ async function start() {
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   view = new WheelView($<HTMLCanvasElement>('[data-canvas]'));
   view.setTable(table());
-  const fit = () => view.setInsets(innerWidth < 768 ? 104 : 66, innerWidth < 768 ? 76 : 88);
+  const fit = () => view.setInsets(innerWidth < 768 ? 100 : 14, innerWidth < 768 ? 72 : 84);
   fit();
   addEventListener('resize', fit);
   renderLegend();
   sync();
   setInterval(sync, 300);
-  // painted game-show pieces, when present
-  const load = async (src: string) => {
-    const im = new Image();
-    im.src = src;
-    await im.decode().catch(() => undefined);
-    return im;
-  };
-  void Promise.all([load('./art/rim.png'), load('./art/hub.png'), load('./art/pointer.png'), load('./art/bg.jpg')]).then(([rim, hub, pointer, backdrop]) => view.setArt({ rim, hub, pointer, backdrop }));
+
   (window as unknown as { __wheel: unknown }).__wheel = { st, view };
   const boot = $('#boot');
   boot.classList.add('done');
