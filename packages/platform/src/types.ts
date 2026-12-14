@@ -110,6 +110,21 @@ export interface Session {
   lobbyUrl?: string;
   /** fun-mode balance lives on the session */
   funBalance?: Micros;
+  /** Crash: the round in progress for this session (crash point stays on the server until it happens) */
+  crash?: CrashState;
+}
+
+export interface CrashState {
+  nonce: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  /** take-off time (end of the betting window), ms epoch on the platform clock */
+  startAt: number;
+  crashX: number;
+  crashAt: number;
+  ticket: number;
+  settled: boolean;
+  bet?: { roundId: string; bet: Micros; auto: number; cashedX?: number; win?: Micros };
 }
 
 /** Provably fair seed pair per player and game */

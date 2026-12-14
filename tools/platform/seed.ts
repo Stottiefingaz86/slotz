@@ -32,6 +32,7 @@ const logn = (median: number, spread: number) => median * Math.exp((rnd() + rnd(
 
 const tables = new Map<string, { base: ModeTable; bonusBuy?: ModeTable }>();
 for (const g of catalogue) {
+  if (g.mechanic === 'crash') continue; // originals have no books (demo history below covers slots only)
   const d = JSON.parse(readFileSync(join(root, 'games', g.id, 'client/public/demo.json'), 'utf8'));
   const t = (m: { cost: number; rtp: number; books: { id: number; payout: number; tags: string[] }[]; weights: number[] }) =>
     makeTable(m.cost, m.rtp, m.books.map((b, i) => ({ id: b.id, weight: m.weights[i]!, payout: b.payout, tags: b.tags })));
@@ -88,7 +89,7 @@ function addStat(r: Pick<Round, 'operatorId' | 'gameId' | 'currency' | 'stake' |
   stats.set(id, st);
 }
 
-const gamesFor = (op: Operator) => catalogue.filter((g) => (op.games[g.id]?.enabled ?? true) && (g.status === 'live' || op.id === 'house'));
+const gamesFor = (op: Operator) => catalogue.filter((g) => tables.has(g.id) && (op.games[g.id]?.enabled ?? true) && (g.status === 'live' || op.id === 'house'));
 
 // ------------------------------------------------------------------ 30 days of aggregate activity
 for (let d = 29; d >= 2; d--) {

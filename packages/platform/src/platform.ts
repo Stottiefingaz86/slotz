@@ -1,4 +1,5 @@
 import { rowAt, type BookSource } from './books.js';
+import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
 import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
 import type { ListQuery, Store } from './store.js';
 import {
@@ -22,6 +23,7 @@ import {
   type Tx,
 } from './types.js';
 import { InternalWallet, type Wallet, type WalletCall } from './wallet.js';
+import type { CrashState } from './types.js';
 
 export interface PlatformDeps {
   store: Store;
@@ -398,7 +400,7 @@ export class Platform {
     const seeds = await this.seeds(s);
     const balance = s.mode === 'fun' ? s.funBalance! : await this.wallet(op).balance(op, p, s.currency);
     const cfg = this.gameCfg(op, game);
-    const modeIds = game.modes?.length ? game.modes : ['base', 'bonusBuy'];
+    const modeIds = game.mechanic === 'crash' ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
     const totals = Object.fromEntries(await Promise.all(modeIds.map(async (m) => [m, (await this.books.table(game.id, m, s.rtpVariant))?.total] as const)));
     return {
       session: { id: s.id, mode: s.mode, currency: s.currency, lobbyUrl: s.lobbyUrl },
@@ -437,6 +439,8 @@ export class Platform {
   /** Reveal the active server seed (so every round on it can be checked) and commit to a new one. */
   async rotateSeed(token: string) {
     const s = await this.session(token);
+    // revealing the seed before a crash round lands would give its crash point away
+    if (s.crash && !s.crash.settled && this.now() < s.crash.crashAt) throw new PlatformError('BAD_REQUEST', 'wait for the round to end');
     const seeds = await this.seeds(s);
     const revealed = { serverSeed: seeds.serverSeed, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, lastNonce: seeds.nonce, at: this.now() };
     seeds.revealed = [revealed, ...seeds.revealed].slice(0, 20);
@@ -580,6 +584,211 @@ export class Platform {
     return { round: publicRound(round), book, balance, fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce } };
   }
 
+  // ------------------------------------------------------------------ crash (originals)
+  // A crash round: crashNext → (crashBet → crashCashout?) → crashResult. The crash point is drawn
+  // from the player's seed pair when the round is announced and only leaves the platform once
+  // the round has crashed; cash-outs are checked against the platform clock.
+
+  private crashPublic(c: CrashState, extra: object = {}) {
+    const done = this.now() >= c.crashAt;
+    return {
+      nonce: c.nonce,
+      serverSeedHash: c.serverSeedHash,
+      clientSeed: c.clientSeed,
+      startAt: c.startAt,
+      now: this.now(),
+      crashX: done ? c.crashX : undefined,
+      bet: c.bet ? { bet: c.bet.bet, auto: c.bet.auto, cashedX: c.bet.cashedX, win: c.bet.win } : undefined,
+      ...extra,
+    };
+  }
+
+  private async crashSession(token: string) {
+    const s = await this.session(token);
+    if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
+    const game = await this.store.get('games', s.gameId);
+    if (!game || game.mechanic !== 'crash') throw new PlatformError('BAD_REQUEST', 'not a crash game');
+    return { s, game };
+  }
+
+  /** Announce the next round (idempotent while one is still running). */
+  async crashNext(token: string) {
+    const { s } = await this.crashSession(token);
+    const now = this.now();
+    if (s.crash && now < s.crash.crashAt + AFTER_MS * 0.5) return this.crashPublic(s.crash);
+    if (s.crash && !s.crash.settled) await this.crashSettle(s);
+    const seeds = await this.seeds(s);
+    seeds.nonce += 1;
+    await this.store.put('seeds', seeds);
+    const ticket = await crashInt(seeds.serverSeed, seeds.clientSeed, seeds.nonce);
+    const crashX = crashFromInt(ticket);
+    const startAt = now + BETTING_MS;
+    s.crash = { nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, startAt, crashX, crashAt: startAt + timeTo(crashX), ticket, settled: false };
+    await this.store.put('sessions', s);
+    return this.crashPublic(s.crash);
+  }
+
+  /** Bet on the announced round; only before take-off. `auto` 0 = manual cash-out only. */
+  async crashBet(token: string, req: { bet: Micros; auto?: number }) {
+    const { s, game } = await this.crashSession(token);
+    const c = s.crash;
+    if (!c || this.now() >= c.startAt) throw new PlatformError('BAD_REQUEST', 'betting is closed for this round');
+    if (c.bet) throw new PlatformError('BAD_REQUEST', 'already in this round');
+    const op = await this.operator(s.operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const cfg = this.gameCfg(op, game);
+    if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
+    const p = await this.player(s.playerId);
+    if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    const bet = Math.round(req.bet);
+    const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
+    if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    const auto = req.auto && req.auto > 0 ? Math.max(MIN_CASHOUT, Math.round(req.auto * 100) / 100) : 0;
+    const round: Round = {
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
+      currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: c.serverSeedHash,
+      clientSeed: c.clientSeed, nonce: c.nonce, ticket: c.ticket, status: 'open', tags: ['crash'], createdAt: this.now(),
+    };
+    await this.store.put('rounds', round);
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      if (s.funBalance! < bet) {
+        await this.store.put('rounds', { ...round, status: 'failed', error: 'INSUFFICIENT_FUNDS' });
+        throw new PlatformError('INSUFFICIENT_FUNDS');
+      }
+      s.funBalance = s.funBalance! - bet;
+      balance = s.funBalance;
+    } else {
+      const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
+      try {
+        balance = await this.wallet(op).debit(op, p, call);
+        await this.tx(call, op, p, 'ok', balance);
+      } catch (e) {
+        const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
+        await this.tx(call, op, p, 'failed', undefined, code);
+        await this.store.put('rounds', { ...round, status: 'failed', error: code });
+        throw e;
+      }
+    }
+    round.status = 'debited';
+    await this.store.put('rounds', round);
+    c.bet = { roundId: round.id, bet, auto };
+    await this.store.put('sessions', s);
+    return this.crashPublic(c, { balance });
+  }
+
+  /** Take a bet back before take-off. */
+  async crashCancel(token: string) {
+    const { s } = await this.crashSession(token);
+    const c = s.crash;
+    if (!c?.bet || this.now() >= c.startAt) throw new PlatformError('BAD_REQUEST', 'nothing to cancel');
+    const round = await this.round(c.bet.roundId);
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      s.funBalance = s.funBalance! + c.bet.bet;
+      balance = s.funBalance;
+    } else {
+      const op = await this.operator(s.operatorId);
+      const p = await this.player(s.playerId);
+      const call: WalletCall = { txId: `${round.id}:rb`, roundId: round.id, gameId: s.gameId, sessionId: s.id, currency: s.currency, amount: c.bet.bet, type: 'rollback', refTxId: `${round.id}:bet` };
+      balance = await this.wallet(op).rollback(op, p, call);
+      await this.tx(call, op, p, 'ok', balance);
+    }
+    await this.store.put('rounds', { ...round, status: 'rolledBack', closedAt: this.now() });
+    c.bet = undefined;
+    await this.store.put('sessions', s);
+    return this.crashPublic(c, { balance });
+  }
+
+  /** Cash out now, at the multiplier on the platform clock; too late once the round has crashed. */
+  async crashCashout(token: string) {
+    const { s } = await this.crashSession(token);
+    const c = s.crash;
+    if (!c?.bet || c.bet.cashedX) throw new PlatformError('BAD_REQUEST', 'no bet to cash out');
+    const now = this.now();
+    if (now < c.startAt) throw new PlatformError('BAD_REQUEST', 'round has not started');
+    let x = multAt(now - c.startAt);
+    if (c.bet.auto && x >= c.bet.auto) x = c.bet.auto; // the auto target already fired
+    if (now >= c.crashAt || x >= c.crashX) return this.crashPublic(c, { lost: true, balance: await this.crashBalance(s) });
+    if (x < MIN_CASHOUT) throw new PlatformError('BAD_REQUEST', `cash out from ${MIN_CASHOUT}×`);
+    const balance = await this.crashPay(s, x);
+    return this.crashPublic(c, { balance });
+  }
+
+  /** After the crash: reveal the crash point and settle what is still open (auto cash-outs, losses). */
+  async crashResult(token: string) {
+    const { s } = await this.crashSession(token);
+    const c = s.crash;
+    if (!c) throw new PlatformError('BAD_REQUEST', 'no round');
+    if (this.now() < c.crashAt) throw new PlatformError('BAD_REQUEST', 'round still running');
+    if (!c.settled) await this.crashSettle(s);
+    return this.crashPublic(c, { balance: await this.crashBalance(s) });
+  }
+
+  private async crashBalance(s: Session) {
+    if (s.mode === 'fun') return s.funBalance!;
+    const op = await this.operator(s.operatorId);
+    return this.wallet(op).balance(op, await this.player(s.playerId), s.currency);
+  }
+
+  private async crashSettle(s: Session) {
+    const c = s.crash!;
+    const b = c.bet;
+    if (b && !b.cashedX) {
+      if (b.auto && b.auto <= c.crashX) await this.crashPay(s, b.auto);
+      else {
+        const round = await this.round(b.roundId);
+        const closed = { ...round, status: 'closed' as const, closedAt: this.now() };
+        await this.store.put('rounds', closed);
+        await this.rollup(closed, 1 - HOUSE_EDGE);
+        for (const l of this.listeners) l({ type: 'round', round: closed });
+      }
+    }
+    c.settled = true;
+    await this.store.put('sessions', s);
+  }
+
+  /** Pay a cash-out at x and close the round. */
+  private async crashPay(s: Session, x: number) {
+    const c = s.crash!;
+    const b = c.bet!;
+    const op = await this.operator(s.operatorId);
+    const game = (await this.store.get('games', s.gameId))!;
+    const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
+    const payX = Math.min(x, cap);
+    const win = Math.round(b.bet * payX);
+    b.cashedX = x;
+    b.win = win;
+    const round = await this.round(b.roundId);
+    round.win = win;
+    round.payoutX = payX;
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      s.funBalance = s.funBalance! + win;
+      balance = s.funBalance;
+    } else {
+      const p = await this.player(s.playerId);
+      const call: WalletCall = { txId: `${round.id}:win`, roundId: round.id, gameId: s.gameId, sessionId: s.id, currency: s.currency, amount: win, type: 'win' };
+      try {
+        balance = await this.wallet(op).credit(op, p, call);
+        await this.tx(call, op, p, 'ok', balance);
+      } catch (e) {
+        await this.tx(call, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+        round.error = 'WIN_PENDING';
+        await this.store.put('rounds', round);
+        await this.store.put('sessions', s);
+        throw new PlatformError('WALLET_ERROR', 'win pending: it will be paid when the wallet answers');
+      }
+    }
+    round.status = 'closed';
+    round.closedAt = this.now();
+    await this.store.put('rounds', round);
+    await this.store.put('sessions', s);
+    await this.rollup(round, 1 - HOUSE_EDGE);
+    for (const l of this.listeners) l({ type: 'round', round });
+    return balance;
+  }
+
   private async tx(c: WalletCall, op: Operator, p: Player, status: Tx['status'], balanceAfter?: Micros, error?: string) {
     await this.store.put('txs', { id: c.txId, roundId: c.roundId, operatorId: op.id, playerId: p.id, type: c.type, amount: c.amount, currency: c.currency, balanceAfter, status, error, createdAt: this.now() });
   }
@@ -659,6 +868,10 @@ export class Platform {
     const serverSeed = rev?.serverSeed ?? (seeds.serverSeedHash === r.serverSeedHash ? seeds.serverSeed : undefined);
     if (!serverSeed) return { ok: false, reason: 'seed no longer held', revealed: false };
     if ((await sha256Hex(serverSeed)) !== r.serverSeedHash) return { ok: false, reason: 'seed does not match its hash', revealed: !!rev };
+    if (r.tags.includes('crash')) {
+      const n = await crashInt(serverSeed, r.clientSeed, r.nonce);
+      return { ok: n === r.ticket, ticket: n, bookId: 0, crashX: crashFromInt(n), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
     const table = await this.books.table(r.gameId, r.mode, r.rtpVariant);
     if (!table) return { ok: false, reason: 'maths not loaded', revealed: !!rev };
     const ticket = await fairInt(table.total, serverSeed, r.clientSeed, r.nonce);

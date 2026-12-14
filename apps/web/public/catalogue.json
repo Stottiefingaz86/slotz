@@ -1,5 +1,29 @@
 [
   {
+    "id": "crash",
+    "name": "Crash",
+    "studio": "Slotmaker Originals",
+    "mechanic": "crash",
+    "tags": [
+      "new",
+      "originals"
+    ],
+    "grid": "—",
+    "volatility": "you choose",
+    "maxWinX": 1000000,
+    "rtpVariants": {
+      "96": 0.99
+    },
+    "modes": [],
+    "url": "games/crash/",
+    "thumb": "art/crash/thumb.jpg?v=0778e814",
+    "tile": "art/crash/tile.png?v=dbcd2fc7",
+    "promo": "art/crash/promo.jpg?v=aa76a31e",
+    "releasedAt": "2026-12-14",
+    "status": "live",
+    "description": "Ride the rocket and cash out before it crashes. 99% RTP, up to 1,000,000×, provably fair: every crash point comes from your own seeds and can be checked after you reveal them."
+  },
+  {
     "id": "proto",
     "name": "Prototype",
     "studio": "Slotmaker",

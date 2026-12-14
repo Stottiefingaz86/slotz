@@ -28,6 +28,11 @@ const game: Record<string, Handler> = {
   rotateSeed: (p, a) => p.rotateSeed(a.session),
   history: (p, a) => p.history(a.session, Math.min(100, a.limit ?? 50)),
   replay: (p, a) => p.replay(a.roundId),
+  crashNext: (p, a) => p.crashNext(a.session),
+  crashBet: (p, a) => p.crashBet(a.session, { bet: Number(a.bet), auto: Number(a.auto ?? 0) }),
+  crashCancel: (p, a) => p.crashCancel(a.session),
+  crashCashout: (p, a) => p.crashCashout(a.session),
+  crashResult: (p, a) => p.crashResult(a.session),
 };
 
 const lobby: Record<string, Handler> = {

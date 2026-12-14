@@ -20,7 +20,19 @@ const out: GameEntry[] = [];
 for (const id of readdirSync(join(root, 'games'))) {
   const demo = join(root, 'games', id, 'client/public/demo.json');
   const metaPath = join(root, 'games', id, 'meta.json');
-  if (!existsSync(demo) || !existsSync(metaPath)) continue;
+  if (!existsSync(metaPath)) continue;
+  if (!existsSync(demo)) {
+    // originals (crash, dice…): no books; the meta carries the maths summary
+    const m = JSON.parse(readFileSync(metaPath, 'utf8'));
+    if (!m.original) continue;
+    out.push({
+      id, name: m.name, studio: m.studio ?? 'Slotmaker', mechanic: m.original.mechanic, tags: m.tags ?? [], grid: '—',
+      volatility: m.original.volatility ?? 'variable', maxWinX: m.original.maxWinX, rtpVariants: { '96': m.original.rtp }, modes: [],
+      url: `games/${id}/`, thumb: artUrl(id, 'thumb.jpg'), tile: artUrl(id, 'tile.png'), promo: artUrl(id, 'promo.jpg'),
+      releasedAt: m.releasedAt, status: m.status ?? 'live', description: m.description ?? '',
+    });
+    continue;
+  }
   const d = JSON.parse(readFileSync(demo, 'utf8'));
   const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
   const info = d.info ?? {};
