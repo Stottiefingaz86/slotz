@@ -97,7 +97,7 @@ function render() {
       </div>
       <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small data-cc-t>BIG WIN</small><b data-cc-amt></b><span data-cc-x></span></div></div>
       <div class="foot">
-        <button class="net" data-fair-open><i></i>Provably fair · 99% RTP · Max 1,000×</button>
+        <button class="net" data-fair-open><i></i>Provably fair · RTP 98.5–99% · Max 1,000×</button>
         <span class="grow"></span>
         <span class="muted" data-nonce></span>
       </div>
@@ -413,7 +413,7 @@ function rules() {
     <ol class="steps"><li>Pick your <b>risk</b> and how many <b>rows</b> of pegs (8 to 16).</li><li>Hit <b>Bet</b> to drop a ball. It bounces left or right at every peg and lands in a bucket.</li><li>You win your bet × the bucket's multiplier. Drop as many balls as you like at once.</li></ol>
     <div class="facts"><span><b>${(plinkoRtp(st.risk, st.rows) * 100).toFixed(2)}%</b>RTP</span><span><b>${xfmt(t[0]!)}</b>Max</span><span><b>${st.rows}</b>Rows</span><span><b>${st.risk[0]!.toUpperCase() + st.risk.slice(1)}</b>Risk</span></div>
     <table><thead><tr><th>Bucket (either side)</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">More rows and higher risk mean bigger edge multipliers and smaller centre ones. Every board returns about 99%. Shortcuts: Space drops a ball, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
+    <p class="muted small">More rows and higher risk mean bigger edge multipliers and smaller centre ones. Every board returns between 98.5% and 99%; the exact figure for the board you pick shows next to Risk. Shortcuts: Space drops a ball, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events

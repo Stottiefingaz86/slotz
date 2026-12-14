@@ -151,6 +151,18 @@ function lgamma(x: number): number {
   return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
 }
 
+/**
+ * A 99.9% test fails by chance about once in 1,000 runs, so with ~140 tests a run sees a false alarm
+ * now and then. A failure is re-tested on fresh seeds with 4× the rounds; both results are kept.
+ */
+type McResult = ReturnType<MC['result']>;
+function confirm(draw: (n: number) => McResult, n: number): McResult & { first?: McResult } {
+  const first = draw(n);
+  if (first.pass) return first;
+  log(`  retesting on fresh seeds (${(n * 4).toLocaleString()} rounds): first run z=${first.z.toFixed(2)} χ² p=${first.pChi.toFixed(4)}`);
+  return { ...draw(n * 4), first };
+}
+
 // ------------------------------------------------------------------ fast RNG replicas (checked against the real ones)
 const hmac = (seed: string, msg: string) => createHmac('sha256', seed).update(msg).digest();
 const MAX48 = 2 ** 48;
@@ -253,11 +265,13 @@ async function slotGame(id: string, name: string, maxWinX: number) {
     log(`${name} ${mode}: exact RTP ${(ex.rtp * 100).toFixed(4)}% (declared ${(m.rtp * 100).toFixed(4)}%) · checking ${t.rows.length.toLocaleString()} books`);
     const integrity = await checkBooks(dir, m.books, t, maxWinX);
     // Monte Carlo through fairInt → rowAt, exactly as the RGS picks a book
-    const mc = new MC(ex);
     const rounds = N(mode === 'base' ? 4_000_000 : 1_000_000);
-    const seed = randomBytes(32).toString('hex');
-    for (let i = 0; i < rounds; i++) mc.add(Math.min(rowAt(t, fairIntFast(t.total, seed, 'par-mc', i)).payout, maxWinX));
-    const r = mc.result();
+    const r = confirm((n) => {
+      const mc = new MC(ex);
+      const seed = randomBytes(32).toString('hex');
+      for (let i = 0; i < n; i++) mc.add(Math.min(rowAt(t, fairIntFast(t.total, seed, 'par-mc', i)).payout, maxWinX));
+      return mc.result();
+    }, rounds);
     log(`  MC ${rounds.toLocaleString()} rounds: ${(r.rtp * 100).toFixed(3)}% z=${r.z.toFixed(2)} χ² p=${r.pChi.toFixed(3)} ${r.pass ? 'PASS' : 'FAIL'}`);
     modes.push({ mode, declaredRtp: m.rtp, exact: ex, volatility: volLabel(ex.sd), features: feats, integrity, mc: r, books: t.rows.length });
   }
@@ -272,11 +286,13 @@ function plinko() {
       const tab = PLINKO_TABLES[risk][rows]!;
       const d: Dist = tab.map((x, k) => ({ p: plinkoChance(rows, k), x }));
       const ex = stats(d);
-      const mc = new MC(ex);
-      const seed = randomBytes(32).toString('hex');
-      const n = N(400_000);
-      for (let i = 0; i < n; i++) mc.add(tab[plinkoFast(seed, 'par-mc', i, rows)]!);
-      configs.push({ config: `${risk} · ${rows} rows`, risk, rows, table: tab, exact: ex, mc: mc.result() });
+      const draw = (n: number) => {
+        const mc = new MC(ex);
+        const seed = randomBytes(32).toString('hex');
+        for (let i = 0; i < n; i++) mc.add(tab[plinkoFast(seed, 'par-mc', i, rows)]!);
+        return mc.result();
+      };
+      configs.push({ config: `${risk} · ${rows} rows`, risk, rows, table: tab, exact: ex, mc: confirm(draw, N(400_000)) });
     }
   log(`Plinko: ${configs.length} boards, RTP ${(Math.min(...configs.map((c) => c.exact.rtp)) * 100).toFixed(2)}–${(Math.max(...configs.map((c) => c.exact.rtp)) * 100).toFixed(2)}%, MC fails ${configs.filter((c) => !c.mc.pass).length}`);
   return { id: 'plinko', name: 'Plinko', kind: 'original', configs };
@@ -291,12 +307,15 @@ function wheel() {
       // exact: how many 32-bit values land on each segment under floor(n·S / 2^32)
       const d: Dist = tab.map((x, k) => ({ p: (Math.ceil(((k + 1) * SPACE) / segs) - Math.ceil((k * SPACE) / segs)) / SPACE, x }));
       const ex = stats(d);
-      const mc = new MC(ex);
-      const seed = randomBytes(32).toString('hex');
-      const n = N(400_000);
-      for (let i = 0; i < n; i++) mc.add(tab[wheelSegment(u32Fast(seed, 'par-mc', i), segs)]!);
+      const draw = (n: number) => {
+        const mc = new MC(ex);
+        const seed = randomBytes(32).toString('hex');
+        for (let i = 0; i < n; i++) mc.add(tab[wheelSegment(u32Fast(seed, 'par-mc', i), segs)]!);
+        return mc.result();
+      };
+      const mcr = confirm(draw, N(400_000));
       const naive = tab.reduce((a, b) => a + b, 0) / segs;
-      configs.push({ config: `${risk} · ${segs} segments`, risk, segments: segs, table: tab, exact: ex, mappingBias: ex.rtp - naive, mc: mc.result() });
+      configs.push({ config: `${risk} · ${segs} segments`, risk, segments: segs, table: tab, exact: ex, mappingBias: ex.rtp - naive, mc: mcr });
     }
   log(`Wheel: ${configs.length} layouts, MC fails ${configs.filter((c) => !c.mc.pass).length}, worst mapping bias ${Math.max(...configs.map((c) => Math.abs(c.mappingBias))).toExponential(2)}`);
   return { id: 'wheel', name: 'Wheel', kind: 'original', configs };

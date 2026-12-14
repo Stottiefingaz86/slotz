@@ -404,9 +404,9 @@ function rules() {
   const rows = show.map((k) => `<tr><td>${k}</td><td>${fmtX(lad[k - 1]!)}</td><td>${(chickenSurvival(d, k) * 100).toFixed(chickenSurvival(d, k) < 0.001 ? 5 : 2)}%</td></tr>`).join('');
   openModal(`<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Pick a <b>difficulty</b> and hit <b>Bet</b>. The cars are fixed before you start.</li><li>Hit <b>Go</b> (or tap the next lane) to hop one lane. Each safe lane raises the multiplier.</li><li><b>Cash out</b> any time after the first lane, or reach the <b>golden egg</b> for the top prize. A car ends the round.</li></ol>
-    <div class="facts"><span><b>99%</b>RTP</span><span><b>${CHICKEN_CARS[d]}</b>Cars</span><span><b>${lad.length}</b>Lanes</span><span><b>${fmtX(lad[lad.length - 1]!)}</b>Golden egg</span></div>
+    <div class="facts"><span><b>98.3–99%</b>RTP</span><span><b>${CHICKEN_CARS[d]}</b>Cars</span><span><b>${lad.length}</b>Lanes</span><span><b>${fmtX(lad[lad.length - 1]!)}</b>Golden egg</span></div>
     <table><thead><tr><th>Lanes crossed</th><th>Pays</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">Easy hides 1 car in 25 slots, Medium 3, Hard 5, Daredevil 10. Every cash-out point returns 99%. Shortcuts: Space hops, C cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
+    <p class="muted small">Easy hides 1 car in 25 slots, Medium 3, Hard 5, Daredevil 10. Every cash-out point returns between 98.3% and 99% (multipliers are rounded down to two decimals). Shortcuts: Space hops, C cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events

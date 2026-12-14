@@ -21,7 +21,7 @@ async function setup() {
 }
 
 describe('plinko maths', () => {
-  it('every board returns between 98.5% and 99.05%, symmetric, peaking at the edges', () => {
+  it('every board returns between 98.5% and 99.00% (never above the advertised 99%), symmetric, peaking at the edges', () => {
     for (const risk of PLINKO_RISKS)
       for (let rows = 8; rows <= 16; rows++) {
         const t = PLINKO_TABLES[risk][rows];
@@ -30,7 +30,7 @@ describe('plinko maths', () => {
         expect(t[0]).toBe(Math.max(...t));
         const r = plinkoRtp(risk, rows);
         expect(r).toBeGreaterThan(0.985);
-        expect(r).toBeLessThan(0.9905);
+        expect(r).toBeLessThanOrEqual(0.99);
       }
     expect(PLINKO_TABLES.high[16][0]).toBe(1000);
     expect(plinkoChance(16, 0)).toBe(1 / 65536);
