@@ -253,3 +253,6 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .sheet .three input, .sheet .three select { height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--sm-stroke); outline: 0; background: rgba(0,0,0,.32); min-width: 0; font: inherit; font-size: 15px; color: #fff; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 0; }
 .mybets td:nth-child(3) { font-weight: 500; }
+
+/* the bets table keeps its height, so the first result never squeezes and resizes the game */
+@media (min-width: 768px) { .mybets { height: 172px; } }

@@ -226,3 +226,6 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 @media (max-width: 767px) {
   .hist { position: absolute; top: 66px; left: 12px; right: 12px; }
 }
+
+/* the bets table keeps its height, so the first result never squeezes and resizes the game */
+@media (min-width: 768px) { .mybets { height: 172px; } }
