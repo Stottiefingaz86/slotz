@@ -32,7 +32,7 @@ const logn = (median: number, spread: number) => median * Math.exp((rnd() + rnd(
 
 const tables = new Map<string, { base: ModeTable; bonusBuy?: ModeTable }>();
 for (const g of catalogue) {
-  if (g.mechanic === 'crash' || g.mechanic === 'plinko') continue; // originals have no books (demo history below covers slots only)
+  if (['crash', 'plinko', 'wheel'].includes(g.mechanic)) continue; // originals have no books (demo history below covers slots only)
   const d = JSON.parse(readFileSync(join(root, 'games', g.id, 'client/public/demo.json'), 'utf8'));
   const t = (m: { cost: number; rtp: number; books: { id: number; payout: number; tags: string[] }[]; weights: number[] }) =>
     makeTable(m.cost, m.rtp, m.books.map((b, i) => ({ id: b.id, weight: m.weights[i]!, payout: b.payout, tags: b.tags })));

@@ -150,5 +150,29 @@
     "releasedAt": "2026-12-06",
     "status": "live",
     "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
+  },
+  {
+    "id": "wheel",
+    "name": "Wheel",
+    "studio": "Slotmaker Originals",
+    "mechanic": "wheel",
+    "tags": [
+      "new",
+      "originals"
+    ],
+    "grid": "—",
+    "volatility": "you choose",
+    "maxWinX": 49.5,
+    "rtpVariants": {
+      "96": 0.99
+    },
+    "modes": [],
+    "url": "games/wheel/",
+    "thumb": "art/wheel/thumb.jpg?v=6d47dd4a",
+    "tile": "art/wheel/tile.png?v=c1b909e0",
+    "promo": "art/wheel/promo.jpg?v=da8959e1",
+    "releasedAt": "2026-12-14",
+    "status": "live",
+    "description": "Spin the wheel and win the multiplier under the pointer. Pick low, medium or high risk and 10 to 50 segments, up to 49.5×. 99% RTP and provably fair: every spin comes from your own seeds."
   }
 ]

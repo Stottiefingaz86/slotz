@@ -1,6 +1,8 @@
 import { rowAt, type BookSource } from './books.js';
 import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from './plinko.js';
 import type { PlinkoRisk } from './plinko.js';
+import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
+import type { WheelRisk } from './wheel.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
 import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
 import type { ListQuery, Store } from './store.js';
@@ -402,7 +404,7 @@ export class Platform {
     const seeds = await this.seeds(s);
     const balance = s.mode === 'fun' ? s.funBalance! : await this.wallet(op).balance(op, p, s.currency);
     const cfg = this.gameCfg(op, game);
-    const modeIds = game.mechanic === 'crash' || game.mechanic === 'plinko' ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
+    const modeIds = ['crash', 'plinko', 'wheel'].includes(game.mechanic) ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
     const totals = Object.fromEntries(await Promise.all(modeIds.map(async (m) => [m, (await this.books.table(game.id, m, s.rtpVariant))?.total] as const)));
     return {
       session: { id: s.id, mode: s.mode, currency: s.currency, lobbyUrl: s.lobbyUrl },
@@ -850,17 +852,21 @@ export class Platform {
     return { round: publicRound(r), book };
   }
 
-  // ------------------------------------------------------------------ plinko (originals)
+  // ------------------------------------------------------------------ instant originals (plinko, wheel)
   /**
-   * One ball: validate → path from the player's seeds → debit → credit → close, all at once.
-   * The client animates the ball down that path afterwards; the result is already settled.
+   * One instant round for an original: validate → outcome from the player's seeds → debit → credit
+   * → close, all in one call. The client animates the settled result afterwards.
    */
-  async plinkoBet(token: string, req: { bet: Micros; risk: PlinkoRisk; rows: number }) {
+  private async instantRound(
+    token: string,
+    mechanic: string,
+    req: { bet: Micros },
+    outcome: (serverSeed: string, clientSeed: string, nonce: number) => Promise<{ x: number; ticket: number; bookId: number; tags: string[]; rtp: number }>,
+  ) {
     const s = await this.session(token);
     if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
     const game = await this.store.get('games', s.gameId);
-    if (!game || game.mechanic !== 'plinko') throw new PlatformError('BAD_REQUEST', 'not a plinko game');
-    if (!plinkoValid(req.risk, req.rows)) throw new PlatformError('BAD_REQUEST', 'risk or rows not offered');
+    if (!game || game.mechanic !== mechanic) throw new PlatformError('BAD_REQUEST', `not a ${mechanic} game`);
     const op = await this.operator(s.operatorId);
     if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
     const cfg = this.gameCfg(op, game);
@@ -874,18 +880,15 @@ export class Platform {
     const seeds = await this.seeds(s);
     seeds.nonce += 1;
     await this.store.put('seeds', seeds);
-    const bits = await plinkoPath(seeds.serverSeed, seeds.clientSeed, seeds.nonce, req.rows);
-    const bucket = pathBucket(bits, req.rows);
-    const x = PLINKO_TABLES[req.risk][req.rows]![bucket]!;
+    const o = await outcome(seeds.serverSeed, seeds.clientSeed, seeds.nonce);
     const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
-    const payX = Math.min(x, cap);
+    const payX = Math.min(o.x, cap);
     const win = Math.round(bet * payX);
-    const rtp = plinkoRtp(req.risk, req.rows);
 
     const round: Round = {
       id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
-      currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: bucket, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
-      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: bits, status: 'open', tags: ['plinko', `risk:${req.risk}`, `rows:${req.rows}`], createdAt: this.now(),
+      currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: o.bookId, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
+      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: o.ticket, status: 'open', tags: o.tags, createdAt: this.now(),
     };
     await this.store.put('rounds', round);
     let balance: Micros;
@@ -930,9 +933,31 @@ export class Platform {
     round.status = 'closed';
     round.closedAt = this.now();
     await this.store.put('rounds', round);
-    await this.rollup(round, rtp);
+    await this.rollup(round, o.rtp);
     for (const l of this.listeners) l({ type: 'round', round });
-    return { roundId: round.id, nonce: round.nonce, serverSeedHash: round.serverSeedHash, path: bits, bucket, x: payX, win, balance };
+    return { roundId: round.id, nonce: round.nonce, serverSeedHash: round.serverSeedHash, ticket: o.ticket, bookId: o.bookId, x: payX, win, balance };
+  }
+
+  /** One Plinko ball: path from the seeds, one byte per row. */
+  async plinkoBet(token: string, req: { bet: Micros; risk: PlinkoRisk; rows: number }) {
+    if (!plinkoValid(req.risk, req.rows)) throw new PlatformError('BAD_REQUEST', 'risk or rows not offered');
+    const r = await this.instantRound(token, 'plinko', req, async (ss, cs, nonce) => {
+      const bits = await plinkoPath(ss, cs, nonce, req.rows);
+      const bucket = pathBucket(bits, req.rows);
+      return { x: PLINKO_TABLES[req.risk][req.rows]![bucket]!, ticket: bits, bookId: bucket, tags: ['plinko', `risk:${req.risk}`, `rows:${req.rows}`], rtp: plinkoRtp(req.risk, req.rows) };
+    });
+    return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, path: r.ticket, bucket: r.bookId, x: r.x, win: r.win, balance: r.balance };
+  }
+
+  /** One Wheel spin: segment = ⌊first 32 bits × N / 2³²⌋. */
+  async wheelBet(token: string, req: { bet: Micros; risk: WheelRisk; segments: number }) {
+    if (!wheelValid(req.risk, req.segments)) throw new PlatformError('BAD_REQUEST', 'risk or segments not offered');
+    const r = await this.instantRound(token, 'wheel', req, async (ss, cs, nonce) => {
+      const n = await wheelInt(ss, cs, nonce);
+      const seg = wheelSegment(n, req.segments);
+      return { x: WHEEL_TABLES[req.risk][req.segments]![seg]!, ticket: n, bookId: seg, tags: ['wheel', `risk:${req.risk}`, `segments:${req.segments}`], rtp: wheelRtp(req.risk, req.segments) };
+    });
+    return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, segment: r.bookId, x: r.x, win: r.win, balance: r.balance };
   }
 
   /** A replay-only session for a round (support, disputes, streamers). */
@@ -955,6 +980,13 @@ export class Platform {
     const serverSeed = rev?.serverSeed ?? (seeds.serverSeedHash === r.serverSeedHash ? seeds.serverSeed : undefined);
     if (!serverSeed) return { ok: false, reason: 'seed no longer held', revealed: false };
     if ((await sha256Hex(serverSeed)) !== r.serverSeedHash) return { ok: false, reason: 'seed does not match its hash', revealed: !!rev };
+    if (r.tags.includes('wheel')) {
+      const segments = Number(r.tags.find((t) => t.startsWith('segments:'))?.slice(9));
+      const risk = r.tags.find((t) => t.startsWith('risk:'))?.slice(5) as WheelRisk;
+      const n = await wheelInt(serverSeed, r.clientSeed, r.nonce);
+      const seg = wheelSegment(n, segments);
+      return { ok: n === r.ticket && seg === r.bookId, ticket: n, bookId: seg, wheelX: WHEEL_TABLES[risk]?.[segments]?.[seg], revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
     if (r.tags.includes('plinko')) {
       const rows = Number(r.tags.find((t) => t.startsWith('rows:'))?.slice(5));
       const risk = r.tags.find((t) => t.startsWith('risk:'))?.slice(5) as PlinkoRisk;
