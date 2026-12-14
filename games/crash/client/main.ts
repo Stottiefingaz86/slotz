@@ -101,11 +101,10 @@ function render() {
         <span class="grow"></span>
         <span class="bal" data-balance-pill><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
         <button class="gb" data-rules aria-label="Rules">${ic('info')}</button>
-        <button class="gb fair" data-fair-open>${ic('fair')}<span>Fairness</span></button>
       </div>
       <div class="graph"><canvas data-canvas></canvas><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small>CASHED OUT</small><b data-cc-amt></b><span data-cc-x></span></div></div>
       <div class="foot">
-        <span class="net"><i></i>Provably fair · 99% RTP · Max 1,000,000×</span>
+        <button class="net" data-fair-open><i></i>Provably fair · 99% RTP · Max 1,000,000×</button>
         <span class="grow"></span>
         <span class="muted" data-nonce></span>
       </div>

@@ -136,7 +136,8 @@ input { font: inherit; color: var(--sm-text); }
 .toast.win { color: var(--sm-good); }
 @keyframes toast-in { from { transform: translate(-50%, -12px); opacity: 0; } }
 .foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px; font-size: 11.5px; color: rgba(240,234,255,.6); pointer-events: none; }
-.foot .net { display: inline-flex; align-items: center; gap: 6px; }
+.foot .net { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
+.foot .net:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .foot .net i { width: 7px; height: 7px; border-radius: 50%; background: var(--sm-good); box-shadow: 0 0 8px var(--sm-good); }
 /* cash-out card: slot glass with the win colour */
 .cashcard { position: absolute; left: 50%; bottom: 56px; z-index: 3; display: grid; justify-items: center; gap: 6px; min-width: 230px; padding: 16px 28px 18px; border-radius: 22px; transform: translateX(-50%);
