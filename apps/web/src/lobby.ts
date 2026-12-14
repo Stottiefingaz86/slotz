@@ -118,7 +118,6 @@ function tile(g: LobbyGame) {
     ${art}
     <div class="tile-acts">
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
-      <button class="tile-info" data-info="${esc(g.id)}" aria-label="About ${esc(g.name)}">${svg('info')}</button>
     </div>
     <button class="tile-mini" data-mini="${esc(g.id)}" aria-label="Play ${esc(g.name)} in mini player" title="Mini player">${svg('ext')}</button>
   </article>`;

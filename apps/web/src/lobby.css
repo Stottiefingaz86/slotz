@@ -164,10 +164,9 @@ body.rail .sn-label span { display: none; }
 .gen b { font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 20px; line-height: 1; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.5); }
 .tile-acts { position: absolute; top: calc(15% + 8px); right: 8px; display: flex; gap: 6px; opacity: 0; transition: opacity 0.15s; }
 .tile:hover .tile-acts, .tile:focus-within .tile-acts, .tile-acts:has(.fav.on) { opacity: 1; }
-.tile:not(:hover) .tile-acts:has(.fav.on) .tile-info { display: none; }
-.fav, .tile-info { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(8, 10, 14, 0.55); backdrop-filter: blur(4px); color: #fff; transition: transform 0.15s, background 0.15s; }
-.fav .ic, .tile-info .ic { width: 15px; height: 15px; }
-.fav:hover, .tile-info:hover { transform: scale(1.1); background: rgba(8, 10, 14, 0.75); }
+.fav { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(8, 10, 14, 0.55); backdrop-filter: blur(4px); color: #fff; transition: transform 0.15s, background 0.15s; }
+.fav .ic { width: 15px; height: 15px; }
+.fav:hover { transform: scale(1.1); background: rgba(8, 10, 14, 0.75); }
 .fav.on { color: #ff5d8f; }
 .fav.on .ic { fill: currentColor; }
 
@@ -262,7 +261,6 @@ body.rail .sn-label span { display: none; }
   .bnav button.on { color: var(--acc); }
   .bnav .ic { width: 21px; height: 21px; }
   .side { top: var(--hdr-h); height: calc(100vh - var(--hdr-h) - 62px); }
-  .tile-info { display: none; }
 }
 
 /* ================================================================ Stake-style pass (flat, dark) */
