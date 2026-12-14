@@ -460,6 +460,7 @@ async function operatorPage(id: string) {
           <label>Min bet (USD)<input name="minBet" type="number" step="0.01" value="${op.limits.minBet / M}" ${dis}></label>
           <label>Max bet (USD)<input name="maxBet" type="number" step="0.01" value="${op.limits.maxBet / M}" ${dis}></label>
           <label>Max win ×<input name="maxWinX" type="number" step="1" value="${op.limits.maxWinX}" ${dis}><small>0 = game maximum</small></label>
+          <label>Max win per round (USD)<input name="maxWin" type="number" step="1" value="${(op.limits.maxWin ?? 0) / M}" ${dis}><small>Largest payout of any one round, any game. 0 = no cap</small></label>
         </div>
         ${w ? '<button class="btn gold sm" type="submit">Save changes</button>' : ''}
       </form>
@@ -480,6 +481,17 @@ X-Signature: hex(HMAC_SHA256(secret, ts + "." + body))
 → { "launchUrl": "…/games/thunder-herd/?session=…" }</pre>
           <p class="muted small">Wallet: we POST <code>balance · debit · credit · rollback</code> to <code>${esc(op.walletUrl ?? 'the wallet URL')}</code>, signed the same way; the tx id is stable across retries.</p>
         </div>
+        ${w ? `<form class="card form wc" data-wc>
+          <div class="card-h"><h2>Wallet check</h2><span class="muted small">run before go-live</span></div>
+          <p class="muted small">Runs our go-live tests against the operator's wallet with their secret: signatures, replay protection, idempotent bets, wins and rollbacks, insufficient funds, precision and speed. Moves 0.01 amounts on a test player and reverses them.</p>
+          <label>Wallet URL<input name="wcUrl" value="${esc(op.walletUrl ?? '')}" placeholder="https://wallet.casino.example/slotzi"><small>Try <code>sandbox://reference</code> (correct) or <code>sandbox://naive</code> (common mistakes)</small></label>
+          <div class="duo">
+            <label>Test player<input name="wcPlayer" value="test-player-1"></label>
+            <label>Currency<select name="wcCur">${op.currencies.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+          </div>
+          <button class="btn gold sm" type="submit" data-wc-go>Run wallet check</button>
+          <div class="wc-out" data-wc-out></div>
+        </form>` : ''}
       </div>
     </section>
     <div class="card"><div class="card-h"><h2>Games for ${esc(op.name)}</h2><span class="muted small">changes apply to new spins immediately</span></div>
@@ -507,7 +519,7 @@ X-Signature: hex(HMAC_SHA256(secret, ts + "." + body))
           walletUrl: String(f.get('walletUrl') || '') || undefined,
           currencies: list('currencies').map((c) => c.toUpperCase()),
           ipAllow: list('ipAllow'),
-          limits: { minBet: Math.round(Number(f.get('minBet')) * M), maxBet: Math.round(Number(f.get('maxBet')) * M), maxWinX: Number(f.get('maxWinX')) },
+          limits: { minBet: Math.round(Number(f.get('minBet')) * M), maxBet: Math.round(Number(f.get('maxBet')) * M), maxWinX: Number(f.get('maxWinX')), maxWin: Math.round(Number(f.get('maxWin') || 0) * M) },
         },
       });
       toast('Saved', 'ok');
@@ -515,6 +527,25 @@ X-Signature: hex(HMAC_SHA256(secret, ts + "." + body))
       void operatorPage(id);
     } catch (er) {
       toast(errMsg(er), 'err');
+    }
+  });
+  document.querySelector('[data-wc]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const out = $('[data-wc-out]');
+    const btn = $<HTMLButtonElement>('[data-wc-go]');
+    btn.disabled = true;
+    out.innerHTML = '<p class="muted small">Running…</p>';
+    try {
+      const r = await call<{ ok: boolean; passed: number; warned: number; failed: number; ms: number; results: { id: string; name: string; status: 'pass' | 'warn' | 'fail'; detail: string; ms?: number }[] }>('walletCheck', {
+        id, walletUrl: String(f.get('wcUrl') || ''), playerId: String(f.get('wcPlayer') || ''), currency: String(f.get('wcCur') || ''),
+      });
+      out.innerHTML = `<div class="wc-sum ${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? 'Ready' : 'Not ready'}</b><span>${r.passed} passed · ${r.warned} warnings · ${r.failed} failed</span></div>
+        <ul class="wc-list">${r.results.map((x) => `<li class="${x.status}"><i>${x.status === 'pass' ? '✓' : x.status === 'warn' ? '!' : '✗'}</i><div><b>${esc(x.name)}</b><small>${esc(x.detail)}</small></div></li>`).join('')}</ul>`;
+    } catch (er) {
+      out.innerHTML = `<p class="small" style="color:var(--bad,#ff6b6b)">${esc(errMsg(er))}</p>`;
+    } finally {
+      btn.disabled = false;
     }
   });
   $$<HTMLInputElement | HTMLSelectElement>('[data-og]').forEach((inp) =>

@@ -316,6 +316,9 @@ const msg = (e: unknown) => {
   return /INSUFFICIENT/.test(m) ? 'Not enough balance' : /LIMIT/.test(m) ? 'Bet is outside the table limits' : m.replace(/^[A-Z_]+:\s*/, '');
 };
 
+/** the operator's cap on one round's payout, in the session currency (0 = none) */
+let maxWinAmount = 0;
+
 // ------------------------------------------------------------------ fairness and rules
 function openModal(html: string) {
   $('[data-modal-body]').innerHTML = html;
@@ -373,7 +376,7 @@ function rules() {
     <ol class="steps"><li>Pick your <b>risk</b> and how many <b>segments</b> the wheel has (10 to 50).</li><li>Hit <b>Bet</b> to spin. The segment under the pointer when it stops is your result.</li><li>You win your bet × that segment's multiplier. Grey segments pay nothing.</li></ol>
     <div class="facts"><span><b>99%</b>RTP</span><span><b>${fmtX(Math.max(...t))}</b>Max</span><span><b>${t.length}</b>Segments</span><span><b>${st.risk[0]!.toUpperCase() + st.risk.slice(1)}</b>Risk</span></div>
     <table><thead><tr><th>Multiplier</th><th>Segments</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">Low risk wins often at 1.2× and 1.3×. Medium covers half the wheel with 1.5×–2× and one big segment. High is a single segment worth 0.99 × the segment count, up to 49.5×. Every layout returns exactly 99%. Shortcuts: Space spins, A halves and S doubles the bet.</p>`);
+    <p class="muted small">Low risk wins often at 1.2× and 1.3×. Medium covers half the wheel with 1.5×–2× and one big segment. High is a single segment worth 0.99 × the segment count, up to 49.5×. Every layout returns exactly 99%. Shortcuts: Space spins, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -459,7 +462,8 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  maxWinAmount = a.maxWinAmount ?? 0;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

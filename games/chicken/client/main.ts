@@ -8,7 +8,7 @@ import { coin, icons } from '../../../packages/shell/src/icons.js';
 import { Road, fmtX } from './road.js';
 
 // ------------------------------------------------------------------ types and state
-type Pub = { roundId: string; nonce: number; serverSeedHash: string; clientSeed: string; difficulty: ChickenDifficulty; bet: number; lane: number; lanes: number; status: 'open' | 'cashed' | 'hit' | 'crossed' | 'none'; x: number; win?: number; cars?: number[]; balance?: number; hitLane?: number };
+type Pub = { roundId: string; nonce: number; serverSeedHash: string; clientSeed: string; difficulty: ChickenDifficulty; bet: number; lane: number; lanes: number; status: 'open' | 'cashed' | 'hit' | 'crossed' | 'none'; x: number; win?: number; cars?: number[]; balance?: number; hitLane?: number; capped?: boolean };
 type Done = { nonce: number; bet: number; difficulty: ChickenDifficulty; lane: number; x: number; win: number; status: string; serverSeedHash: string; clientSeed: string; cars: number[] };
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document) => root.querySelector<T>(s)!;
@@ -197,7 +197,10 @@ function end(r: Pub) {
   st.done.length = Math.min(st.done.length, 200);
   renderHistory();
   renderBets();
-  if (r.status === 'cashed' || r.status === 'crossed') winCard(r.status === 'crossed' ? 'GOLDEN EGG!' : 'CASHED OUT', r.x, r.win ?? 0);
+  if (r.status === 'cashed' || r.status === 'crossed') {
+    if (r.capped) road.finish('won');
+    winCard(r.capped ? 'MAX WIN REACHED' : r.status === 'crossed' ? 'GOLDEN EGG!' : 'CASHED OUT', r.x, r.win ?? 0);
+  }
   if (st.auto.running) afterAuto(r);
 }
 
@@ -344,6 +347,9 @@ const msg = (e: unknown) => {
   return /INSUFFICIENT/.test(m) ? 'Not enough balance' : /LIMIT/.test(m) ? 'Bet is outside the table limits' : m.replace(/^[A-Z_]+:\s*/, '');
 };
 
+/** the operator's cap on one round's payout, in the session currency (0 = none) */
+let maxWinAmount = 0;
+
 // ------------------------------------------------------------------ fairness and rules
 function openModal(html: string) {
   $('[data-modal-body]').innerHTML = html;
@@ -400,7 +406,7 @@ function rules() {
     <ol class="steps"><li>Pick a <b>difficulty</b> and hit <b>Bet</b>. The cars are fixed before you start.</li><li>Hit <b>Go</b> (or tap the next lane) to hop one lane. Each safe lane raises the multiplier.</li><li><b>Cash out</b> any time after the first lane, or reach the <b>golden egg</b> for the top prize. A car ends the round.</li></ol>
     <div class="facts"><span><b>99%</b>RTP</span><span><b>${CHICKEN_CARS[d]}</b>Cars</span><span><b>${lad.length}</b>Lanes</span><span><b>${fmtX(lad[lad.length - 1]!)}</b>Golden egg</span></div>
     <table><thead><tr><th>Lanes crossed</th><th>Pays</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">Easy hides 1 car in 25 slots, Medium 3, Hard 5, Daredevil 10. Every cash-out point returns 99%. Shortcuts: Space hops, C cashes out, A halves and S doubles the bet.</p>`);
+    <p class="muted small">Easy hides 1 car in 25 slots, Medium 3, Hard 5, Daredevil 10. Every cash-out point returns 99%. Shortcuts: Space hops, C cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -480,7 +486,8 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  maxWinAmount = a.maxWinAmount ?? 0;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

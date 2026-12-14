@@ -115,6 +115,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   updateOperator: A('operators:write', async (p, a, c) => maskOp(await p.updateOperator(a.id, a.patch, c.user!.email))),
   setOperatorGame: A('operators:write', async (p, a, c) => maskOp(await p.setOperatorGame(a.id, a.gameId, a.cfg, c.user!.email))),
   rotateSecret: A('operators:write', (p, a, c) => p.rotateSecret(a.id, c.user!.email)),
+  walletCheck: A('operators:write', (p, a, c) => p.walletCheck(a.id, { playerId: String(a.playerId ?? ''), currency: String(a.currency ?? ''), walletUrl: a.walletUrl ? String(a.walletUrl) : undefined }, c.user!.email)),
 
   players: A('read', async (p, a) => {
     const where: Partial<Player> = {};

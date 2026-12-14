@@ -426,6 +426,9 @@ const msg = (e: unknown) => {
   return /INSUFFICIENT/.test(m) ? 'Not enough balance' : /LIMIT/.test(m) ? 'Bet is outside the table limits' : m.replace(/^[A-Z_]+:\s*/, '');
 };
 
+/** the operator's cap on one round's payout, in the session currency (0 = none) */
+let maxWinAmount = 0;
+
 // ------------------------------------------------------------------ fairness and rules
 function openModal(html: string) {
   $('[data-modal-body]').innerHTML = html;
@@ -472,7 +475,7 @@ function rules() {
     <ol class="steps"><li>Place a bet in the 5-second window before take-off. Set <b>Cashout At</b> to cash out automatically.</li><li>The multiplier climbs from 1.00×. Hit <b>Cash Out</b> any time to win your bet × the multiplier.</li><li>If the rocket crashes before you cash out, the bet is lost.</li></ol>
     <div class="facts"><span><b>99%</b>RTP</span><span><b>1%</b>House edge</span><span><b>1,000,000×</b>Max</span><span><b>1.01×</b>Min cash out</span></div>
     <table><thead><tr><th>Cash out at</th><th>Chance</th><th>Pays</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">The return is 99% whatever target you pick: a higher target pays more but is reached less often. About 1 round in 100 crashes at 1.00×. Shortcuts: Space bets or cashes out, A halves and S doubles the bet.</p>`);
+    <p class="muted small">The return is 99% whatever target you pick: a higher target pays more but is reached less often. About 1 round in 100 crashes at 1.00×. Shortcuts: Space bets or cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -587,7 +590,8 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
+  maxWinAmount = a.maxWinAmount ?? 0;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

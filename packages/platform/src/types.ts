@@ -22,6 +22,9 @@ export interface Limits {
   maxBet: Micros;
   /** cap on a single round's payout, as a multiple of the stake (0 = game's own max win) */
   maxWinX: number;
+  /** cap on a single round's payout as an amount, USD-equivalent micros (0 / missing = no amount cap).
+   *  Protects the operator from exposure on high-multiplier games at high stakes. */
+  maxWin?: Micros;
 }
 
 export interface GameEntry {
@@ -132,6 +135,8 @@ export interface ChickenState {
   status: 'open' | 'cashed' | 'hit' | 'crossed';
   x?: number;
   win?: Micros;
+  /** the payout reached the operator's max win and the crossing was paid out there */
+  capped?: boolean;
 }
 
 export interface CrashState {

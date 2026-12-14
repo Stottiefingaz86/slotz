@@ -8,6 +8,8 @@ import type { ChickenDifficulty } from './chicken.js';
 import type { ChickenState } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
 import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
+import { walletCheck } from './walletCheck.js';
+import { sandboxFetch } from './sandboxWallet.js';
 import type { ListQuery, Store } from './store.js';
 import {
   MICRO,
@@ -179,6 +181,20 @@ export class Platform {
       .map((g) => ({ ...g, rtp: g.rtpVariants[this.gameCfg(op, g).rtpVariant] ?? Object.values(g.rtpVariants)[0], bonusBuy: this.gameCfg(op, g).bonusBuy && !!g.bonusBuyCost }));
   }
 
+  /**
+   * Highest multiplier one round may pay at this stake: the game's own max win, the operator's cap as a
+   * multiple, and the operator's cap as an amount (USD-equivalent), whichever is lowest.
+   */
+  async winCap(op: Operator, game: GameEntry, bet: Micros, currency: string): Promise<number> {
+    let cap = game.maxWinX;
+    if (op.limits.maxWinX > 0) cap = Math.min(cap, op.limits.maxWinX);
+    if (op.limits.maxWin && op.limits.maxWin > 0 && bet > 0) {
+      const fx = (await this.settings()).fxToUsd[currency] ?? 1;
+      cap = Math.min(cap, Math.floor((op.limits.maxWin / (bet * fx)) * 100) / 100);
+    }
+    return Math.max(1, cap);
+  }
+
   gameCfg(op: Operator, g: GameEntry): OperatorGameConfig {
     return op.games[g.id] ?? { enabled: true, rtpVariant: Object.keys(g.rtpVariants).sort().reverse()[0] ?? '96', bonusBuy: true };
   }
@@ -202,7 +218,7 @@ export class Platform {
       walletMode: 'internal',
       ipAllow: [],
       currencies: ['USDT'],
-      limits: { minBet: 0.1 * MICRO, maxBet: 100 * MICRO, maxWinX: 0 },
+      limits: { minBet: 0.1 * MICRO, maxBet: 100 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO },
       games: {},
       funBalance: 1000 * MICRO,
       createdAt: this.now(),
@@ -233,6 +249,22 @@ export class Platform {
     await this.store.put('operators', op);
     await this.audit(actor, 'operator.game', `${id}/${gameId}`, cfg);
     return op;
+  }
+
+  /**
+   * Run the wallet test harness against an operator's seamless wallet (their URL, or a sandbox:// URL),
+   * using their signing secret and a funded test player. Logged in the audit trail.
+   */
+  async walletCheck(id: string, opts: { playerId: string; currency: string; walletUrl?: string }, actor: string) {
+    const op = await this.operator(id);
+    const walletUrl = opts.walletUrl || op.walletUrl;
+    if (!walletUrl) throw new PlatformError('BAD_REQUEST', 'no wallet URL to check');
+    const report = await walletCheck({
+      walletUrl, operatorId: op.id, secret: op.secret, playerId: opts.playerId, currency: opts.currency,
+      fetchImpl: sandboxFetch((opId) => (opId === op.id ? op.secret : undefined)),
+    });
+    await this.audit(actor, 'operator.walletCheck', id, { walletUrl, ok: report.ok, passed: report.passed, warned: report.warned, failed: report.failed });
+    return report;
   }
 
   async rotateSecret(id: string, actor: string) {
@@ -417,6 +449,8 @@ export class Platform {
       balance,
       game: { id: game.id, name: game.name, rtp: game.rtpVariants[s.rtpVariant], bonusBuy: cfg.bonusBuy && !!game.bonusBuyCost, maxWinX: game.maxWinX },
       limits: op.limits,
+      /** largest payout of one round in the session currency (micros), 0 = no amount cap */
+      maxWinAmount: op.limits.maxWin ? Math.floor(op.limits.maxWin / ((await this.settings()).fxToUsd[s.currency] ?? 1)) : 0,
       fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce },
     };
   }
@@ -490,7 +524,7 @@ export class Platform {
     await this.store.put('seeds', seeds);
     const ticket = await fairInt(table.total, seeds.serverSeed, seeds.clientSeed, seeds.nonce);
     const row = rowAt(table, ticket);
-    const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
+    const cap = await this.winCap(op, game, bet, s.currency);
     const payoutX = Math.min(row.payout, cap);
     const stake = Math.round(bet * table.cost);
     const win = Math.round(bet * payoutX);
@@ -652,7 +686,10 @@ export class Platform {
     const bet = Math.round(req.bet);
     const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
     if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
-    const auto = req.auto && req.auto > 0 ? Math.max(MIN_CASHOUT, Math.round(req.auto * 100) / 100) : 0;
+    let auto = req.auto && req.auto > 0 ? Math.max(MIN_CASHOUT, Math.round(req.auto * 100) / 100) : 0;
+    // the round can never pay past the cap, so cash out there automatically
+    const capX = await this.winCap(op, game, bet, s.currency);
+    if (capX < game.maxWinX && (!auto || auto > capX)) auto = Math.max(MIN_CASHOUT, capX);
     const round: Round = {
       id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: c.serverSeedHash,
@@ -763,7 +800,7 @@ export class Platform {
     const b = c.bet!;
     const op = await this.operator(s.operatorId);
     const game = (await this.store.get('games', s.gameId))!;
-    const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
+    const cap = await this.winCap(op, game, b.bet, s.currency);
     const payX = Math.min(x, cap);
     const win = Math.round(b.bet * payX);
     b.cashedX = x;
@@ -886,7 +923,7 @@ export class Platform {
     seeds.nonce += 1;
     await this.store.put('seeds', seeds);
     const o = await outcome(seeds.serverSeed, seeds.clientSeed, seeds.nonce);
-    const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
+    const cap = await this.winCap(op, game, bet, s.currency);
     const payX = Math.min(o.x, cap);
     const win = Math.round(bet * payX);
 
@@ -977,6 +1014,7 @@ export class Platform {
       roundId: c.roundId, nonce: c.nonce, serverSeedHash: c.serverSeedHash, clientSeed: c.clientSeed, difficulty: c.difficulty, bet: c.bet,
       lane: c.lane, lanes: chickenLanes(c.difficulty), status: c.status, x: c.x ?? chickenMultiplier(c.difficulty, c.lane), win: c.win,
       cars: over ? carLanes(c.cars).filter((l) => l < chickenLanes(c.difficulty)) : undefined,
+      capped: c.capped || undefined,
       ...extra,
     };
   }
@@ -1070,6 +1108,13 @@ export class Platform {
       const balance = await this.chickenPay(s, 'crossed');
       return this.chickenPublic(c, { balance });
     }
+    // max win reached: the crossing pays out here (it could never pay more)
+    const op = await this.operator(s.operatorId);
+    const game = (await this.store.get('games', s.gameId))!;
+    if (chickenMultiplier(c.difficulty, c.lane) >= (await this.winCap(op, game, c.bet, s.currency))) {
+      const balance = await this.chickenPay(s, 'cashed');
+      return this.chickenPublic(c, { balance });
+    }
     return this.chickenPublic(c);
   }
 
@@ -1087,8 +1132,9 @@ export class Platform {
     const c = s.chicken!;
     const op = await this.operator(s.operatorId);
     const game = (await this.store.get('games', s.gameId))!;
-    const cap = op.limits.maxWinX > 0 ? Math.min(op.limits.maxWinX, game.maxWinX) : game.maxWinX;
+    const cap = await this.winCap(op, game, c.bet, s.currency);
     const x = Math.min(chickenMultiplier(c.difficulty, c.lane), cap);
+    if (chickenMultiplier(c.difficulty, c.lane) >= cap) c.capped = true;
     const win = Math.round(c.bet * x);
     c.status = status;
     c.x = x;

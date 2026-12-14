@@ -9,3 +9,5 @@ export * from './chicken.js';
 export * from './wallet.js';
 export * from './platform.js';
 export * from './dispatch.js';
+export * from './walletCheck.js';
+export * from './sandboxWallet.js';
