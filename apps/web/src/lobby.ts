@@ -629,6 +629,18 @@ const setSide = (open: boolean) => document.body.classList.toggle('side-open', o
 
 // ------------------------------------------------------------------ boot
 
+const bootStart = performance.now();
+/** fade the logo preloader out once the lobby has painted (held briefly so it never just flashes) */
+function hidePreload() {
+  const pl = document.getElementById('preload');
+  if (!pl) return;
+  const wait = Math.max(0, 650 - (performance.now() - bootStart));
+  setTimeout(() => {
+    pl.classList.add('out');
+    setTimeout(() => pl.remove(), 500);
+  }, wait);
+}
+
 async function boot() {
   state.api = await connect('');
   const d = await state.api.call<{ studio: string; currencies: string[]; games: LobbyGame[] }>('lobby', 'games');
@@ -645,6 +657,7 @@ async function boot() {
   void refreshBalance();
   void loadRewards();
   window.addEventListener('resize', updateArrows);
+  requestAnimationFrame(() => requestAnimationFrame(hidePreload));
 
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -754,5 +767,7 @@ async function boot() {
 }
 
 boot().catch((e) => {
-  $('#app').innerHTML = `<div class="boot">Could not load the lobby: ${esc(errMsg(e))}</div>`;
+  const pl = document.querySelector('#preload .pl');
+  if (pl) pl.innerHTML = `<img src="./brand/slotzi.png" alt="Slotzi"><p class="err">Could not load the lobby: ${esc(errMsg(e))}</p>`;
+  else $('#app').innerHTML = `<div class="boot">Could not load the lobby: ${esc(errMsg(e))}</div>`;
 });

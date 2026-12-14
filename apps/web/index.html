@@ -5,9 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0a1020" />
     <title>Slotzi · Games lobby</title>
+    <link rel="preload" as="image" href="./brand/slotzi.png" />
+    <style>
+      /* logo preloader: inline so it paints before anything else loads */
+      #preload { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: radial-gradient(70% 55% at 50% 45%, #18202a 0%, #0e1318 70%); transition: opacity .45s ease, visibility .45s; }
+      #preload.out { opacity: 0; visibility: hidden; }
+      #preload .pl { display: grid; justify-items: center; gap: 26px; }
+      #preload img { width: min(220px, 52vw); height: auto; animation: pl-in .7s cubic-bezier(.2,.8,.2,1) both, pl-breathe 2.4s ease-in-out .7s infinite; filter: drop-shadow(0 6px 24px rgba(120,150,255,.18)); }
+      #preload .bar { width: 140px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; animation: pl-fade .5s .35s both; }
+      #preload .bar i { display: block; width: 38%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, transparent, rgba(255,255,255,.85), transparent); animation: pl-run 1.1s ease-in-out infinite; }
+      #preload .err { color: rgba(255,255,255,.6); font: 500 14px system-ui, sans-serif; text-align: center; max-width: 320px; }
+      @keyframes pl-in { from { opacity: 0; transform: scale(.92) translateY(6px); } }
+      @keyframes pl-breathe { 50% { opacity: .78; transform: scale(.985); } }
+      @keyframes pl-fade { from { opacity: 0; } }
+      @keyframes pl-run { from { transform: translateX(-110%); } to { transform: translateX(270%); } }
+      @media (prefers-reduced-motion: reduce) { #preload img, #preload .bar i { animation: none; } }
+    </style>
   </head>
   <body class="lobby">
-    <div id="app"><div class="boot">Loading lobby…</div></div>
+    <div id="preload" role="status" aria-label="Loading"><div class="pl"><img src="./brand/slotzi.png" alt="Slotzi"><div class="bar"><i></i></div></div></div>
+    <div id="app"></div>
     <script type="module" src="./src/lobby.ts"></script>
   </body>
 </html>
