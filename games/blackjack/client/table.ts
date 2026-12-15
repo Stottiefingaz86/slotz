@@ -61,8 +61,12 @@ export class Table {
   private get narrow() {
     return this.w < 620;
   }
+  /** room the floating top bar takes */
+  private get inset() {
+    return this.narrow ? 58 : 70;
+  }
   private dealerY() {
-    return this.h * 0.19;
+    return Math.max(this.h * 0.19, this.inset + this.ch / 2 + 10);
   }
   private playerY() {
     return this.h * 0.655;
@@ -96,10 +100,10 @@ export class Table {
     return { x, y: sideways ? cy + this.ch * 0.08 * sc : cy, r: sideways ? 90 : 0, s: sc };
   }
   private shoePt(): Pt {
-    return { x: this.w - this.cw * (this.narrow ? 0.55 : 0.95), y: this.ch * (this.narrow ? 0.42 : 0.58) };
+    return { x: this.w - this.cw * (this.narrow ? 0.18 : 0.28), y: (this.dealerY() + this.playerY()) / 2 };
   }
   private betPt(i: number): Pt {
-    return { x: this.handX(i), y: this.h * 0.87 };
+    return { x: this.handX(i), y: this.h * 0.86 };
   }
 
   layout(snap = false) {
@@ -116,21 +120,6 @@ export class Table {
     // the printed table text sits in the band between the dealer's total and the player's
     // (between the bottom of the dealer's total pill and the top of the player's, cascade included)
     const top = this.dealerY() + this.ch / 2 + 40, bottom = this.playerY() - this.ch / 2 - 40;
-    const arc = this.stage.querySelector<HTMLElement>('.arc'), line = this.stage.querySelector<HTMLElement>('.rules-line');
-    this.stage.style.setProperty('--band-y', (top + bottom) / 2 + 'px');
-    if (arc && line) {
-      const room = bottom - top;
-      // the lettering fills about the top 70% of the arc's box
-      const aw = Math.min(this.w * 0.56, this.cw * 5.6, ((room - 16) / 0.7) / 0.14);
-      const ah = aw * 0.14;
-      const showLine = room - ah * 0.7 > 18;
-      line.style.display = showLine ? '' : 'none';
-      const used = ah * 0.7 + (showLine ? 16 : 0);
-      const y = top + Math.max(0, (room - used) / 2) - ah * 0.08;
-      arc.style.width = aw + 'px';
-      arc.style.top = y + 'px';
-      line.style.top = y + ah * 0.72 + 'px';
-    }
     this.place(snap);
   }
 
@@ -273,7 +262,7 @@ export class Table {
       ease: 'power2.out',
       onUpdate: () => {
         const x = gsap.getProperty(c.el, 'x') as number, y = gsap.getProperty(c.el, 'y') as number;
-        this.fx.trail(x, y);
+        this.fx.trail(x, y, HUE.white, c.el);
       },
     }, 0);
     // straighten while hooking in

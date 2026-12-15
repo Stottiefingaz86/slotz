@@ -94,13 +94,41 @@ export class Fx {
   }
 
   // ------------------------------------------------------------------ one-shots
-  /** light shed by a card in flight (call every frame of the flight) */
-  trail(x: number, y: number, hue = HUE.white) {
-    if (this.calm) return;
-    // a soft comet: a wide faint glow on the felt, plus a few fine hot motes that linger and drift
-    this.motes.push({ x, y, vx: 0, vy: 0, r: 26, life: 0.28, age: 0, hue, front: false, g: 0, drag: 0, tw: 0, k: 0.22 });
-    for (let i = 0; i < 3; i++)
-      this.motes.push({ x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 14, vx: (Math.random() - 0.5) * 24, vy: (Math.random() - 0.5) * 24 - 8, r: 1.6 + Math.random() * 2.4, life: 0.35 + Math.random() * 0.45, age: 0, hue, front: true, g: -10, drag: 2, tw: Math.random() * 6, k: 0.9 });
+  /** light behind a card in flight: a smooth tapered streak (one per card), with the odd fine spark */
+  trail(x: number, y: number, hue = HUE.white, key: object = this) {
+    let st = this.streaks.get(key);
+    if (!st) this.streaks.set(key, (st = { hue, pts: [] }));
+    st.pts.push({ x, y, t: this.t });
+    if (!this.calm && Math.random() < 0.18)
+      this.motes.push({ x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30, r: 1.4 + Math.random() * 1.6, life: 0.35 + Math.random() * 0.3, age: 0, hue, front: true, g: 0, drag: 3, tw: 0, k: 0.8 });
+  }
+  private streaks = new Map<object, { hue: string; pts: { x: number; y: number; t: number }[] }>();
+  private drawStreaks() {
+    const LIFE = 0.3;
+    const g = this.back;
+    for (const [key, st] of this.streaks) {
+      st.pts = st.pts.filter((p) => this.t - p.t < LIFE);
+      if (st.pts.length < 2) {
+        if (!st.pts.length) this.streaks.delete(key);
+        continue;
+      }
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      // a soft wide glow, then a thin bright core, both tapering to nothing at the tail
+      for (const [w, a] of [[46, 0.13], [22, 0.26], [7, 0.75]] as const) {
+        for (let i = 1; i < st.pts.length; i++) {
+          const p0 = st.pts[i - 1]!, p1 = st.pts[i]!;
+          const u = 1 - (this.t - p1.t) / LIFE;
+          g.globalAlpha = a * u * u;
+          g.strokeStyle = `rgb(${st.hue})`;
+          g.lineWidth = w * (0.25 + 0.75 * u);
+          g.beginPath();
+          g.moveTo(p0.x, p0.y);
+          g.lineTo(p1.x, p1.y);
+          g.stroke();
+        }
+      }
+    }
   }
   /** a card touching down */
   land(x: number, y: number, hue = HUE.white, size = 1) {
@@ -172,7 +200,8 @@ export class Fx {
       const r = o.r * (0.8 + 0.3 * u);
       g.drawImage(sprite(o.hue), o.x - r, o.y - r * 0.7, r * 2, r * 1.4);
     }
-    // the ember
+    // card streaks and the active-hand light
+    if (!this.calm) this.drawStreaks();
     this.drawEmber(dt);
     // motes
     this.motes = this.motes.filter((m) => (m.age += dt) < m.life);

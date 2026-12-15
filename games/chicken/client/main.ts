@@ -517,7 +517,8 @@ async function boot() {
   setBalance(a.balance);
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   road = new Road($<HTMLCanvasElement>('[data-canvas]'));
-  const fit = () => road.setInsets(8, 8);
+  // the top bar floats over the road: keep the chicken and the lane discs clear of it
+  const fit = () => road.setInsets(innerWidth < 900 ? 58 : 66, 8);
   fit();
   addEventListener('resize', fit);
   const load = async (src: string) => {

@@ -65,11 +65,13 @@ const ACTIONS: { a: BjAction; label: string; key: string; icon: string }[] = [
 ];
 
 /** a side bet in the control bar: its circle (adds the chip) and a small amount field */
-const sideCol = (k: 'pp' | 't21', name: string, pays: string) => `
+const sideCol = (k: 'pp' | 't21', name: string) => `
         <div class="sideb ${k}" data-sideb="${k}">
-          <small>${name}<em>${pays}</em></small>
-          <button class="sb-spot" data-spot="${k}" aria-label="Add the chip to ${name}"><span class="dash"></span><span class="plus">+</span><span class="sb-chips" data-sb-chips="${k}"></span></button>
-          <div class="mini"><button data-sh="${k}" aria-label="Halve ${name}">½</button><input data-sv="${k}" inputmode="decimal" aria-label="${name} bet"><button data-sd="${k}" aria-label="Double ${name}">2×</button></div>
+          <small>${name}</small>
+          <button class="sb-spot" data-spot="${k}" aria-label="Add the selected chip to ${name}"><span class="dash"></span><span class="plus">+</span><span class="sb-chips" data-sb-chips="${k}"></span></button>
+          <button class="sb-x" data-sx="${k}" aria-label="Remove the ${name} bet">×</button>
+          <em class="sb-v" data-sv="${k}"></em>
+          <div class="mini"><button data-sh="${k}" aria-label="Halve ${name}">½</button><input data-sm="${k}" inputmode="decimal" aria-label="${name} bet"><button data-sd="${k}" aria-label="Double ${name}">2×</button></div>
         </div>`;
 
 function render() {
@@ -79,11 +81,7 @@ function render() {
       <header class="hd" data-hd></header>
       <main class="stage" data-stage>
         <div class="felt" aria-hidden="true">
-          <svg class="arc" viewBox="0 0 1000 140" preserveAspectRatio="xMidYMid meet">
-            <defs><path id="arcp" d="M90 30 Q500 170 910 30"/></defs>
-            <text><textPath href="#arcp" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text>
-          </svg>
-          <p class="rules-line">Dealer stands on all 17s <i></i> Insurance pays 2 to 1</p>
+          <div class="tabletext" data-tabletext><b>BLACKJACK PAYS 3 TO 2</b><span>Dealer stands on all 17s<i></i>Insurance pays 2 to 1</span></div>
         </div>
         <canvas class="fx back" data-fx-back></canvas>
         <div class="hand" data-cards></div>
@@ -95,24 +93,25 @@ function render() {
         </div>
       </main>
       <section class="ctl" data-ctl>
-        ${sideCol('pp', 'Perfect Pairs', 'to 25:1')}
+        ${sideCol('pp', 'Perfect Pairs')}
+        <button class="act bet float" data-deal><b>Place bet</b><small data-deal-s></small></button>
         <div class="mid">
-          <button class="act bet" data-deal><b>Bet</b><small data-deal-s>Deal a hand</small></button>
           <div class="moves" data-moves>
             ${ACTIONS.map((x) => `<button class="mv ${x.a}" data-a="${x.a}" title="${x.label} (${x.key})"><span class="mi">${x.icon}</span><b>${x.label}</b></button>`).join('')}
           </div>
           <div class="betrow">
-            <div class="rack" role="radiogroup" aria-label="Chip value">
-              ${CHIPS.map((c, i) => `<button class="rchip" data-chip="${i}" role="radio" style="--c:${c.c};--d:${c.d};--k:${c.ink}" aria-label="Chip ${c.label}"><span>${c.label}</span></button>`).join('')}
+            <div class="rack" data-rack role="group" aria-label="Chips: tap to add to your bet">
+              ${CHIPS.map((c, i) => `<button class="rchip" data-chip="${i}" style="--c:${c.c};--d:${c.d};--k:${c.ink}" aria-label="Add ${c.label}"><span>${c.label}</span></button>`).join('')}
             </div>
             <div class="field bet">
-              <span class="cur" data-cur></span><input data-main inputmode="decimal" aria-label="Main bet">
-              <button class="addchip" data-spot="main" aria-label="Add the chip to your bet"><i data-chip-mini></i><span>+</span></button>
-              <button data-half aria-label="Halve the bets">½</button><button data-double aria-label="Double the bets">2×</button>
+              <span class="cur" data-cur></span><input data-main inputmode="decimal" aria-label="Your bet">
+              <button class="nochip" data-half aria-label="Halve the bets">½</button><button class="nochip" data-double aria-label="Double the bets">2×</button>
+              <button class="addslot" data-spot="main" aria-label="Add the chip to your bet"><span class="dash"></span><span class="plus">+</span></button>
+              <button class="exitchip" data-exitchip aria-label="Done adding chips">×</button>
             </div>
           </div>
         </div>
-        ${sideCol('t21', '21+3', 'to 100:1')}
+        ${sideCol('t21', '21+3')}
         <div class="ins" data-ins hidden>
           <h4>${ic('shield')}Take insurance?</h4>
           <p class="cost">Cost <b data-ins-cost></b></p>
@@ -124,9 +123,9 @@ function render() {
           <label class="tg"><input type="checkbox" data-opt="hint"${st.hint ? ' checked' : ''}><i></i>Best move hint</label>
           <label class="tg"><input type="checkbox" data-opt="fast"${st.fast ? ' checked' : ''}><i></i>Fast deal</label>
           <span class="grow"></span>
-          <button class="lnk" data-undo>Undo</button><button class="lnk" data-clear>Clear</button>
-          <span class="tot">Total <b data-total>0.00</b></span>
+          <button class="lnk" data-undo>Undo chip</button><button class="lnk" data-clear>Clear bets</button>
         </footer>
+      </section>
       </section>
     </div>
     <section class="mybets">
@@ -148,7 +147,15 @@ const loadBets = (): Bets => {
 };
 let bets: Bets = loadBets();
 const undo: Bets[] = [];
-let chip = Math.min(CHIPS.length - 1, Math.max(0, parseInt(store.get('chip', '1'), 10) || 0));
+/** chip mode (Rainbet's): a chip is armed; + slots add it to the bet or a side bet until × */
+let chipMode = false;
+function setChipMode(on: boolean) {
+  chipMode = on;
+  $('[data-ctl]').classList.toggle('chip-mode', on);
+  if (!on) $$('[data-chip]').forEach((b) => b.setAttribute('aria-checked', 'false'));
+  else pickChip(chip);
+}
+let chip = Math.min(CHIPS.length - 1, Math.max(0, parseInt(store.get('chip2', '0'), 10) || 0));
 const betMicros = () => bets.main;
 const sideMicros = () => ({ pp: bets.pp, t21: bets.t21 });
 const betTotal = () => bets.main + bets.pp + bets.t21;
@@ -185,7 +192,7 @@ function scaleBets(k: number) {
 }
 function pickChip(i: number) {
   chip = i;
-  store.set('chip', String(i));
+  store.set('chip2', String(i));
   $$('[data-chip]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.chip) === i)));
 }
 /** the stake chips on the felt between hands (a finished hand is swept off first) */
@@ -335,6 +342,7 @@ function finish(v: View, best: string) {
 }
 
 // ------------------------------------------------------------------ the control bar
+const lockBets = () => open() || st.busy;
 function sync() {
   const v = st.view;
   const live = open();
@@ -346,18 +354,21 @@ function sync() {
   dealBtn.disabled = st.busy || live;
   const side = sideMicros();
   const total = betTotal();
-  $('[data-deal-s]').textContent = live ? 'Hand in progress' : st.busy ? 'Dealing…' : total ? `${fmt(total)}${side.pp || side.t21 ? ' with side bets' : ''}` : 'Place a bet first';
-  $('[data-total]').textContent = `${sym()}${money(live ? v!.staked : total)}`;
+  $('[data-deal-s]').textContent = st.busy ? 'Dealing…' : total ? fmt(total) : 'Tap a chip';
   const put = (sel: string, m: number) => {
     const el = $<HTMLInputElement>(sel);
     if (document.activeElement !== el) el.value = money(m);
   };
   put('[data-main]', bets.main);
-  put('[data-sv="pp"]', bets.pp);
-  put('[data-sv="t21"]', bets.t21);
+  put('[data-sm="pp"]', bets.pp);
+  put('[data-sm="t21"]', bets.t21);
+  $('[data-sv="pp"]').textContent = bets.pp ? fmt(bets.pp) : '';
+  $('[data-sv="t21"]').textContent = bets.t21 ? fmt(bets.t21) : '';
+  $('[data-sideb="pp"]').classList.toggle('has', !!bets.pp && !lockBets());
+  $('[data-sideb="t21"]').classList.toggle('has', !!bets.t21 && !lockBets());
   for (const k of ['pp', 't21'] as const) $(`[data-sb-chips="${k}"]`).innerHTML = bets[k] ? chipsFor(bets[k] / MICRO, 3).map(chipHtml).join('') : '';
-  const c = CHIPS[chip]!;
-  $('[data-chip-mini]').setAttribute('style', `--c:${c.c};--d:${c.d}`);
+  $('[data-deal]').classList.toggle('away', live || insurance);
+  $('[data-tabletext]').classList.toggle('hide', live || table?.dealer.length > 0);
   const hint = st.hint && playing ? basicStrategy(v!) : null;
   $$<HTMLButtonElement>('[data-a]').forEach((b) => {
     const a = b.dataset.a as BjAction;
@@ -366,6 +377,7 @@ function sync() {
   });
   if (insurance) $('[data-ins-cost]').textContent = fmt(Math.floor(v!.bet / 2));
   const lock = live || st.busy;
+  if (lock && chipMode) setChipMode(false);
   $$<HTMLButtonElement | HTMLInputElement>('.rack button, .field.bet button, .field.bet input, .sideb button, .sideb input').forEach((el) => (el.disabled = lock));
   $('[data-deal]').classList.toggle('busy', live);
   ($('[data-undo]') as HTMLButtonElement).disabled = lock || !undo.length;
@@ -406,7 +418,7 @@ function banner(title: string, amount: number, kind: 'bj' | 'win' | 'push') {
   const el = $('[data-banner]');
   el.hidden = false;
   el.className = `banner ${kind}`;
-  gsap.to('.arc, .rules-line', { autoAlpha: 0, duration: 0.2 });
+  $('[data-tabletext]').classList.add('hide');
   $('[data-bn-t]').textContent = title;
   const amtEl = $('[data-bn-amt]');
   gsap.killTweensOf(el);
@@ -420,7 +432,7 @@ function hideBanner() {
   const el = $('[data-banner]');
   if (el.hidden) return;
   gsap.to(el, { autoAlpha: 0, y: -8, duration: 0.25, onComplete: () => void (el.hidden = true) });
-  gsap.to('.arc, .rules-line', { autoAlpha: 1, duration: 0.4, delay: 0.1 });
+  $('[data-tabletext]').classList.remove('hide');
 }
 let toastT = 0;
 function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
@@ -532,13 +544,27 @@ function wire() {
     if (t.closest('[data-deal]')) return void deal();
     const mv = t.closest<HTMLElement>('[data-a]');
     if (mv) return void act(mv.dataset.a as BjAction);
+    const sx = t.closest<HTMLElement>('[data-sx]');
+    if (sx) {
+      if (lockBets()) return;
+      return setBets({ ...bets, [sx.dataset.sx as 'pp' | 't21']: 0 });
+    }
     const sp = t.closest<HTMLElement>('[data-spot]');
-    if (sp) return addChip(sp.dataset.spot as 'main' | 'pp' | 't21');
+    if (sp) {
+      if (!chipMode) setChipMode(true);
+      return addChip(sp.dataset.spot as 'main' | 'pp' | 't21');
+    }
     const ch = t.closest<HTMLElement>('[data-chip]');
-    if (ch) return pickChip(Number(ch.dataset.chip));
+    if (ch) {
+      const i = Number(ch.dataset.chip);
+      if (chipMode && i === chip) return setChipMode(false);
+      pickChip(i);
+      return setChipMode(true);
+    }
+    if (t.closest('[data-exitchip]')) return setChipMode(false);
     const sh = t.closest<HTMLElement>('[data-sh]'), sd = t.closest<HTMLElement>('[data-sd]');
     if (sh || sd) {
-      if (open() || st.busy) return;
+      if (lockBets()) return;
       const k = (sh ?? sd)!.dataset[sh ? 'sh' : 'sd'] as 'pp' | 't21';
       const b = { ...bets };
       b[k] = Math.round((b[k] * (sh ? 0.5 : 2)) / (MICRO / 100)) * (MICRO / 100);
@@ -577,19 +603,21 @@ function wire() {
   // typed amounts: main bet and the side bets
   document.addEventListener('focusout', (e) => {
     const t = e.target as HTMLInputElement;
-    if (!t.matches('[data-main], [data-sv]')) return;
+    if (!t.matches('[data-main], [data-sm]')) return;
     const m = Math.round(Math.max(0, parseFloat(t.value.replace(/,/g, '')) || 0) * MICRO);
     const b = { ...bets };
     if (t.matches('[data-main]')) b.main = m;
+    else if (t.dataset.sm) b[t.dataset.sm as 'pp' | 't21'] = m;
     else b[t.dataset.sv as 'pp' | 't21'] = m;
     if (b.main + Math.min(b.pp, b.main) + Math.min(b.t21, b.main) > st.balance) {
       toast('Not enough balance', 'err');
       return sync();
     }
-    if (m !== (t.matches('[data-main]') ? bets.main : bets[t.dataset.sv as 'pp' | 't21'])) setBets(b);
+    if (b.main !== bets.main || b.pp !== bets.pp || b.t21 !== bets.t21) setBets(b);
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement).matches('[data-main], [data-sv]') && e.key === 'Enter') (e.target as HTMLElement).blur();
+    if ((e.target as HTMLElement).matches('[data-main], [data-sm]') && e.key === 'Enter') (e.target as HTMLElement).blur();
+    if (e.key === 'Escape' && chipMode) setChipMode(false);
     if ((e.target as HTMLElement).matches('input, select')) return;
     if (chrome.menuOpen) return;
     if (e.code === 'Space' || e.key === 'Enter') {
@@ -664,7 +692,7 @@ async function boot() {
     table.setActive(s.phase === 'player' ? s.active : -1);
     toast('Your hand is still on', 'info');
   } else void preview();
-  pickChip(chip);
+  setChipMode(false);
   if (store.get('sides', '1') !== '1') {
     $('[data-ctl]').classList.add('no-sides');
     table.sidesVisible(false);
