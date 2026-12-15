@@ -335,7 +335,7 @@ const cart = {
   shadowSpr: null as Sprite | null,
   pile: new Container(),
   /** nuggets seen through the opening in the cart's front panel, filling it from the bottom up */
-  inner: new Container(),
+  inner: new Container({ sortableChildren: true }),
   /** the cart's near rim and front faces, drawn over the heap so the nuggets sit inside */
   front: new Sprite(),
   spr: new Sprite(),
@@ -377,28 +377,44 @@ const cart = {
     // the front rim of the art is at y = -0.236w: the bottom row half hides behind it
     return { x: x + (r % 2 ? this.w * 0.012 : 0), y: -this.w * 0.27 - r * this.w * 0.066 };
   },
-  /** a nugget inside the cart, seen through the front opening (art coords: opening x 257-486, y 102-227) */
-  innerSlot(i: number) {
-    const s = this.w / 560;
-    const r = Math.floor(i / 4);
-    const k = i % 4;
-    const x = 290 + k * 52 + (r % 2 ? 22 : 0);
-    const y = 212 - r * 40;
-    return { x: (x - 280) * s, y: (y - 212) * s };
+  /**
+   * The cart fills like a real one: the level rises from the floor, seen through the front opening as a packed pile
+   * (art coords: opening x 257-486, y 102-227). Only once it's full to the rim do the last nuggets heap up over the edge.
+   */
+  innerSlots: [] as { x: number; y: number; k: number; r: number }[],
+  slotsInside() {
+    if (!this.innerSlots.length) {
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let row = 0; row < 8; row++) {
+        const y = 222 - row * 17;
+        const right = 480 - row * 2 + (y > 200 ? -18 : 0);
+        for (let x = 250 + (row % 2) * 16; x < right; x += 30) {
+          this.innerSlots.push({ x: x + (rnd() - 0.5) * 10, y: y + (rnd() - 0.5) * 8, k: 0.085 + rnd() * 0.03, r: rnd() * 6 });
+        }
+      }
+    }
+    return this.innerSlots;
   },
-  /** how many nuggets show through the opening for a given count: it fills as the cart does */
+  /** count at which the inside is full to the rim; above it, nuggets heap over the edge */
+  rimAt: 10,
   innerCount(n: number) {
-    return Math.round((Math.min(n, st.capacity) / st.capacity) * 12);
+    return Math.round((Math.min(n, this.rimAt) / this.rimAt) * this.slotsInside().length);
+  },
+  heapCount(n: number) {
+    return Math.max(0, Math.min(n, st.capacity) - this.rimAt);
   },
   draw() {
     this.pile.removeChildren().forEach((c) => c.destroy());
     this.inner.removeChildren().forEach((c) => c.destroy());
-    for (let i = 0; i < this.shown; i++) this.pile.addChild(this.nugget(i));
+    for (let i = 0; i < this.heapCount(this.shown); i++) this.pile.addChild(this.nugget(i));
     for (let i = 0; i < this.innerCount(this.shown); i++) this.inner.addChild(this.innerNugget(i));
     hud.cart(this.shown, st.capacity);
     this.glow.alpha = this.shown >= st.capacity ? 0.9 : 0;
   },
   nugget(i: number) {
+    // the heap starts in the middle of the rim and spreads outwards
+    if (i < 5) i = [2, 1, 3, 0, 4][i]!;
     const s = new Sprite(tex.N);
     s.anchor.set(0.5);
     s.scale.set((this.w * 0.17) / Math.max(tex.N!.width, tex.N!.height));
@@ -408,28 +424,34 @@ const cart = {
     return s;
   },
   innerNugget(i: number) {
-    const s = new Sprite(tex.N);
-    s.anchor.set(0.5);
-    s.scale.set((this.w * 0.11) / Math.max(tex.N!.width, tex.N!.height));
-    const p = this.innerSlot(i);
-    s.position.set(p.x, p.y);
-    s.rotation = ((i * 53) % 9) * 0.15 - 0.6;
-    // a little darker: it's inside the cart
-    s.tint = 0xb89a7a;
-    return s;
+    const p = this.slotsInside()[i]!;
+    const sc = this.w / 560;
+    const n = new Sprite(tex.N);
+    n.anchor.set(0.5);
+    n.scale.set((this.w * p.k) / Math.max(tex.N!.width, tex.N!.height));
+    n.position.set((p.x - 280) * sc, (p.y - 212) * sc);
+    n.rotation = p.r;
+    // deeper in the cart is darker; lower (nearer the opening's lip) draws in front
+    n.tint = p.y > 200 ? 0xc9ab86 : 0xb59878;
+    n.zIndex = p.y;
+    return n;
   },
   add() {
     if (this.shown >= st.capacity) return;
-    const s = this.nugget(this.shown);
-    this.pile.addChild(s);
-    const before = this.innerCount(this.shown);
+    const inBefore = this.innerCount(this.shown);
+    const heapBefore = this.heapCount(this.shown);
     this.shown++;
-    for (let i = before; i < this.innerCount(this.shown); i++) {
+    // the level rises inside, or (once full) one more nugget lands on the heap
+    for (let i = inBefore; i < this.innerCount(this.shown); i++) {
       const n = this.innerNugget(i);
       this.inner.addChild(n);
-      gsap.from(n, { y: n.y - this.w * 0.12, alpha: 0, duration: 0.3, ease: 'bounce.out' });
+      gsap.from(n, { y: n.y - this.w * 0.08, alpha: 0, duration: 0.32, delay: (i - inBefore) * 0.03, ease: 'bounce.out' });
     }
-    gsap.from(s, { y: s.y - this.w * 0.25, duration: 0.3, ease: 'bounce.out' });
+    for (let i = heapBefore; i < this.heapCount(this.shown); i++) {
+      const n = this.nugget(i);
+      this.pile.addChild(n);
+      gsap.from(n, { y: n.y - this.w * 0.25, duration: 0.3, ease: 'bounce.out' });
+    }
     gsap.fromTo(this.root.scale, { x: 1.06, y: 0.94 }, { x: 1, y: 1, duration: 0.35, ease: 'back.out(3)' });
     sfx('cart');
     hud.cart(this.shown, st.capacity, true);
