@@ -676,7 +676,7 @@ export class Board {
             this.sfx('nugget');
             this.fx.addChild(v);
             gsap.to(k, {
-              u: 1, duration: 0.5, delay: i * 0.1, ease: 'power3.in',
+              u: 1, duration: 0.65, delay: i * 0.12, ease: 'power3.in',
               onUpdate: () => {
                 v.x = sx + (g.x - sx) * k.u;
                 v.y = sy + (g.y - sy) * k.u - Math.sin(k.u * Math.PI) * this.cs * 2.2;

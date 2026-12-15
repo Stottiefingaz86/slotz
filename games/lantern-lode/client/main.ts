@@ -300,10 +300,12 @@ async function nuggetMoment(positions: number[]) {
     cart.dust();
     digby.pose('cheer', 900);
   });
-  await ramp({ s: 1, k: 0, ts: Math.max(before, 1.25) }, 300, easeIn);
+  // the flight and the chalk mark always play at normal speed, even on turbo; the player's speed resumes after
+  await ramp({ s: 1, k: 0, ts: 1 }, 320, easeIn);
   scene.stage.scale.set(1);
   scene.stage.position.set(0, 0);
   await fly;
+  await wait(450);
   board.unfocus();
   gsap.globalTimeline.timeScale(before);
 }
