@@ -632,6 +632,32 @@ export class Board {
     this.verify(grid);
   }
 
+  /** a nugget has landed: the rest of the board darkens, the nugget swells and glows */
+  focus(positions: number[]) {
+    const set = new Set(positions);
+    this.cells.forEach((v, p) => {
+      if (!v || set.has(p)) return;
+      const d = { k: v.dimK };
+      gsap.to(d, { k: 0.32, duration: 0.35, onUpdate: () => v.dim(d.k) });
+    });
+    for (const p of positions) {
+      const v = this.cells[p];
+      if (!v) continue;
+      v.bob = 0;
+      gsap.to(v.scale, { x: 1.55, y: 1.55, duration: 0.6, ease: 'back.out(2)' });
+      gsap.fromTo(v, { rotation: -0.12 }, { rotation: 0.12, duration: 0.18, yoyo: true, repeat: 3, ease: 'sine.inOut', onComplete: () => void (v.rotation = 0) });
+      this.flash(v.x, v.y, 0xffc94a, this.cs * 4);
+      for (let i = 0; i < 7; i++) gsap.delayedCall(0.08 + i * 0.09, () => this.sparkle(v.x + (Math.random() - 0.5) * this.cs * 0.8, v.y + (Math.random() - 0.5) * this.cs * 0.8, this.cs * (0.6 + Math.random() * 0.5), 1));
+    }
+  }
+  unfocus() {
+    this.cells.forEach((v) => {
+      if (!v || v.dimK >= 1) return;
+      const d = { k: v.dimK };
+      gsap.to(d, { k: 1, duration: 0.3, onUpdate: () => v.dim(d.k) });
+    });
+  }
+
   /** gold nuggets lift off the board and fly to the cart */
   nuggets(positions: number[], to: { x: number; y: number }, onArrive: () => void) {
     return Promise.all(
@@ -649,14 +675,14 @@ export class Board {
             this.sparkle(sx, sy, this.cs * 1.6, 1);
             this.sfx('nugget');
             this.fx.addChild(v);
-            gsap.to(v.scale, { x: 1.35, y: 1.35, duration: 0.25, yoyo: true, repeat: 1 });
             gsap.to(k, {
-              u: 1, duration: 0.75, delay: 0.25 + i * 0.12, ease: 'power2.in',
+              u: 1, duration: 0.5, delay: i * 0.1, ease: 'power3.in',
               onUpdate: () => {
                 v.x = sx + (g.x - sx) * k.u;
                 v.y = sy + (g.y - sy) * k.u - Math.sin(k.u * Math.PI) * this.cs * 2.2;
-                v.rotation = k.u * 4;
-                v.scale.set(1.2 - k.u * 0.5);
+                v.rotation = k.u * 5;
+                v.scale.set(1.55 - k.u * 0.9);
+                if (Math.random() < 0.6) this.sparkle(v.x, v.y, this.cs * 0.5, 0.8);
               },
               onComplete: () => {
                 this.kill(v);

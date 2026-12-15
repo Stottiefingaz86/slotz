@@ -56,6 +56,7 @@ let app: Application;
 let info: Info;
 let data: DemoData & { info: Info };
 let tex: Record<string, Texture> = {};
+let glowTex: Texture;
 
 const st = {
   currency: 'USD',
@@ -173,7 +174,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         break;
       }
       case 'nuggets':
-        await board.nuggets(e.positions as number[], cart.target(), () => cart.add());
+        await nuggetMoment(e.positions as number[]);
         break;
       case 'burst':
         digby.pose('swing', 700);
@@ -249,6 +250,62 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
   if (total >= 15) await bigWin(total);
   else if (total > 0) digby.pose('cheer', 700);
   return total;
+}
+
+/**
+ * A nugget lands: a speed ramp. Time slows and the camera pushes in on it while the board darkens,
+ * then snaps back to speed as the nugget rockets into the cart, which takes the chalk mark.
+ */
+async function nuggetMoment(positions: number[]) {
+  const before = gsap.globalTimeline.timeScale();
+  const pt = board.root.toGlobal({ x: board.cx(positions[0]!), y: board.cy(positions[0]!) });
+  const W = innerWidth;
+  const H = innerHeight;
+  // ease into slow motion and push the camera in (real time, outside the slowed timeline)
+  const cam = { s: 1, k: 0 };
+  const s1 = 1.14;
+  const apply = () => {
+    const qx = pt.x + (W / 2 - pt.x) * 0.3 * cam.k;
+    const qy = pt.y + (H / 2 - pt.y) * 0.3 * cam.k;
+    scene.stage.scale.set(cam.s);
+    scene.stage.position.set(qx - pt.x * cam.s, qy - pt.y * cam.s);
+  };
+  const ramp = (to: { s: number; k: number; ts: number }, ms: number, ease: (u: number) => number) =>
+    new Promise<void>((res) => {
+      const from = { s: cam.s, k: cam.k, ts: gsap.globalTimeline.timeScale() };
+      const t0 = performance.now();
+      const step = () => {
+        const u = Math.min(1, (performance.now() - t0) / ms);
+        const e = ease(u);
+        cam.s = from.s + (to.s - from.s) * e;
+        cam.k = from.k + (to.k - from.k) * e;
+        gsap.globalTimeline.timeScale(from.ts + (to.ts - from.ts) * e);
+        apply();
+        if (u < 1) requestAnimationFrame(step);
+        else res();
+      };
+      step();
+    });
+  const easeOut = (u: number) => 1 - Math.pow(1 - u, 3);
+  const easeIn = (u: number) => u * u * u;
+  board.focus(positions);
+  digby.pose('gasp', 1400);
+  ambient.flare(1.2);
+  await ramp({ s: s1, k: 1, ts: 0.35 }, 380, easeOut);
+  // hold the slow moment
+  await new Promise((r) => setTimeout(r, 520));
+  // snap back to speed as it flies
+  const fly = board.nuggets(positions, cart.target(), () => {
+    cart.add();
+    cart.dust();
+    digby.pose('cheer', 900);
+  });
+  await ramp({ s: 1, k: 0, ts: Math.max(before, 1.25) }, 300, easeIn);
+  scene.stage.scale.set(1);
+  scene.stage.position.set(0, 0);
+  await fly;
+  board.unfocus();
+  gsap.globalTimeline.timeScale(before);
 }
 
 async function motherLode(book: Book) {
@@ -427,6 +484,26 @@ const cart = {
     s.position.set(p.x, p.y);
     s.rotation = ((i * 37) % 7) * 0.2 - 0.6;
     return s;
+  },
+  /** a puff of chalk dust where the newest tally mark went */
+  dust() {
+    const i = Math.max(0, this.shown - 1);
+    const sc = this.w / 560;
+    const s0 = this.stroke(i);
+    const cx = ((s0.x0 + s0.x1) / 2 - 280) * sc;
+    const cy = ((s0.y0 + s0.y1) / 2 - 212) * sc;
+    for (let n = 0; n < 10; n++) {
+      const d = new Sprite(glowTex);
+      d.anchor.set(0.5);
+      d.tint = 0xf6f1e6;
+      d.alpha = 0.7;
+      d.position.set(cx + (Math.random() - 0.5) * this.w * 0.05, cy + (Math.random() - 0.5) * this.w * 0.04);
+      d.scale.set((this.w * 0.035) / 256);
+      this.root.addChild(d);
+      gsap.to(d, { x: d.x + (Math.random() - 0.5) * this.w * 0.12, y: d.y - this.w * (0.04 + Math.random() * 0.08), alpha: 0, duration: 0.7 + Math.random() * 0.4, ease: 'power1.out', onComplete: () => d.destroy() });
+      gsap.to(d.scale, { x: (this.w * 0.09) / 256, y: (this.w * 0.09) / 256, duration: 0.9 });
+    }
+    gsap.fromTo(this.glow, { alpha: 0.9 }, { alpha: this.shown >= st.capacity ? 0.9 : 0, duration: 0.6 });
   },
   /** one chalk stroke in art coords (lower plank: x 262-455, y 236-290), drawn rough like real chalk */
   stroke(i: number) {
@@ -713,41 +790,77 @@ function stopAuto() {
   sync();
 }
 
+// menu tabs: the same markup and shared styles as Power Monger's menu
+const money = (x: number) => x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const paytable = () => {
-  const brackets = ['5', '8', '10', '12', '15', '20', '25'];
   const gems = info.symbols.filter((s) => s.pays);
   const name: Record<string, string> = { C: 'Citrine', T: 'Topaz', A: 'Aquamarine', E: 'Emerald', S: 'Sapphire', R: 'Ruby', D: 'Diamond' };
-  return `<h3>Cluster pays</h3>
-    <p class="sm-muted">Clusters of ${info.minCluster} or more matching gems touching up, down, left or right. Pays shown for your bet of ${cash(bet())}.</p>
-    <table class="ll-pay"><tr><th></th>${brackets.map((b) => `<th>${b === '25' ? '25+' : b}</th>`).join('')}</tr>
-    ${[...gems].reverse().map((g) => `<tr><td><img src="./art/${g.id}.png" alt="${name[g.id]}"></td>${brackets.map((b) => `<td>${cash((g.pays![b] ?? 0) * bet()).replace('.00', '')}</td>`).join('')}</tr>`).join('')}</table>
+  const cards = [...gems].reverse().map((g) => {
+    const keys = Object.keys(g.pays!).map(Number).sort((a, b) => b - a);
+    const rows = keys
+      .map((k, i) => {
+        const label = i === 0 ? `${k}+` : keys[i - 1]! - 1 > k ? `${k}–${keys[i - 1]! - 1}` : `${k}`;
+        return `<li><span>${label}</span>${money(g.pays![String(k)]! * bet())}</li>`;
+      })
+      .join('');
+    return `<div class="sm-sym"><img src="./art/${g.id}.png" alt="${name[g.id]}"><ul>${rows}</ul></div>`;
+  });
+  const sizes = info.burst.sizes.map((n) => `${n}×${n}`).join(' or ');
+  return `
     <h3>Features</h3>
-    <div class="ll-feat"><img src="./art/W.png" alt=""><p><b>Lantern wilds</b>Lanterns join any cluster. A cluster pays its base win times the sum of its lanterns' multipliers. After a win, each lantern that helped gains +1 and hops to a cleared cell next to it. In the base game they leave when the tumbles stop.</p></div>
-    <div class="ll-feat"><img src="./art/R.png" alt=""><p><b>Giant gem</b>Sometimes a losing first look bursts into a giant ${info.burst.sizes.join('×').replace(/(\d)/g, '$1')}-cell gem, ${info.burst.sizes.map((s) => `${s}×${s}`).join(' or ')}.</p></div>
-    <div class="ll-feat"><img src="./art/W.png" alt=""><p><b>Free spins</b>${info.lantern.triggerCount} or more lanterns on the board start ${info.lantern.awardSpins} free spins. Lanterns stay for the whole bonus, every new lantern adds +${info.lantern.spinsPerNewLantern} spin, and each lantern grows at most once per spin. Up to ${info.lantern.maxLanterns} lanterns.</p></div>
-    <div class="ll-feat"><img src="./art/cart.png" alt=""><p><b>Mine cart</b>Gold nuggets land now and then and go straight into your cart. The cart is saved between sessions. At ${info.collector.capacity} nuggets the Mother Lode plays free at your bet: ${info.motherLode.spins} free spins starting with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}.</p></div>`;
+    <div class="sm-feature"><img src="./art/W.png" alt="Lantern"><p><b>Walking lanterns</b>Lanterns are wild for every gem. A cluster pays its win times the sum of its lanterns' multipliers. After a win, each lantern that helped gains +1 and hops to a cleared cell next to it. In the base game they stay until the tumbles stop.</p></div>
+    <div class="sm-feature"><img src="./art/W.png" alt="Free spins"><p><b>Free spins</b>${info.lantern.triggerCount} or more lanterns on the board start ${info.lantern.awardSpins} free spins. Lanterns stay for the whole bonus, every new lantern adds +${info.lantern.spinsPerNewLantern} spin, and each lantern grows at most once per spin. Up to ${info.lantern.maxLanterns} lanterns.</p></div>
+    <div class="sm-feature"><img src="./art/R.png" alt="Giant gem"><p><b>Giant gem</b>A losing first look can burst into one giant ${sizes} gem, a guaranteed cluster.</p></div>
+    <div class="sm-feature"><img src="./art/N.png" alt="Gold nugget"><p><b>Gold nuggets</b>Nuggets land now and then and go straight into your mine cart. Your cart is saved between visits.</p></div>
+    <div class="sm-feature"><img src="./art/cart.png" alt="Mine cart"><p><b>Mother Lode</b>At ${info.collector.capacity} nuggets the cart is full and the Mother Lode plays free at your bet: ${info.motherLode.spins} free spins starting with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}.</p></div>
+    <h3>Symbols</h3>
+    <p class="lead">Pays for your bet of ${cash(bet())}. A cluster is ${info.minCluster} or more matching gems touching up, down, left or right.</p>
+    <div class="sm-pay">${cards.join('')}</div>`;
 };
-const rules = () => `<h3>How to play</h3><div class="sm-list">
-  <div class="sm-kv"><span>Grid</span><b>8 × 8, cluster pays, tumbling</b></div>
-  <div class="sm-kv"><span>RTP</span><b>${(info.rtpTotal * 100).toFixed(2)}%</b></div>
-  <div class="sm-kv"><span>Of which the mine cart</span><b>${(info.collector.rtpShare * 100).toFixed(2)}%</b></div>
-  <div class="sm-kv"><span>Max win</span><b>${info.maxWin.toLocaleString('en')}×</b></div>
-  <div class="sm-kv"><span>Wins</span><b>1 in ${(1 / info.hitRate).toFixed(2)} spins</b></div>
-  <div class="sm-kv"><span>Free spins</span><b>about 1 in ${Math.round(info.featureOdds)} spins</b></div>
-  <div class="sm-kv"><span>Volatility</span><b>High</b></div></div>
-  <p class="sm-muted">The return includes the Mother Lode played from a full cart; a player who leaves with a part-filled cart keeps those nuggets for next time. Malfunction voids all pays and plays.</p>`;
-const historyHtml = () =>
-  st.history.length
-    ? `<div class="sm-list">${st.history.slice(0, 50).map((h) => `<div class="sm-kv"><span>${new Date(h.at).toLocaleTimeString()} · ${h.mode === 'base' ? 'Spin' : h.mode}${h.bet ? ` · ${cash(h.bet)}` : ''}</span><b style="color:${h.win > 0 ? 'var(--sm-accent-2)' : 'inherit'}">${h.win > 0 ? cash(h.win) : '–'}</b></div>`).join('')}</div>`
-    : '<p class="sm-muted">No rounds yet.</p>';
-const rgsAny = () => (st.remote?.rgs ?? st.local?.rgs) as unknown as { serverSeedHash: string; clientSeed: string; history: unknown[]; rotate(): Promise<{ revealed: string; revealedHash: string; rounds: unknown[] }>; verify(a: string, b: string, r: unknown[]): Promise<{ ok: boolean; checked: number; reason?: string }> };
+const rules = () => {
+  const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
+  return `
+    <div class="sm-facts">
+      <div class="sm-fact"><span class="sm-label">RTP</span><b>${pct(info.rtpTotal)}</b></div>
+      <div class="sm-fact"><span class="sm-label">Max win</span><b>${info.maxWin.toLocaleString('en')}×</b></div>
+      <div class="sm-fact"><span class="sm-label">Volatility</span><b>High</b></div>
+      <div class="sm-fact"><span class="sm-label">Free spins</span><b>1 in ${Math.round(info.featureOdds).toLocaleString('en')}</b></div>
+    </div>
+    <h3>How to play</h3>
+    <p>The game is played on an 8×8 grid. ${info.minCluster} or more matching gems touching up, down, left or right form a cluster and win, as shown in the paytable.</p>
+    <p><b>Tumble.</b> Winning gems are removed and the gems above fall into place, with new gems dropping in from the top. Lanterns do not fall. This repeats while new clusters form.</p>
+    <p><b>Lantern wilds.</b> Lanterns substitute for every gem. A cluster's win is multiplied by the sum of the multipliers of the lanterns in it. Each lantern that helps a win gains +1 and moves to a cleared cell next to it.</p>
+    <p><b>Giant gem.</b> When the first look of a base spin has no win, it can burst into a ${info.burst.sizes.map((n) => `${n}×${n}`).join(' or ')} giant gem, which always forms a cluster.</p>
+    <p><b>Free spins.</b> ${info.lantern.triggerCount} or more lanterns award ${info.lantern.awardSpins} free spins. Lanterns stay in place for the feature; each new lantern adds ${info.lantern.spinsPerNewLantern} spin, up to ${info.lantern.maxLanterns} lanterns.</p>
+    <p><b>Mine cart and Mother Lode.</b> Gold nuggets are collected into your cart, which is kept between sessions. When it holds ${info.collector.capacity}, the Mother Lode plays at your current bet at no cost: ${info.motherLode.spins} free spins starting with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}. Nuggets in a part-filled cart stay for next time.</p>
+    <p><b>Max win.</b> A round's total win is capped at ${info.maxWin.toLocaleString('en')}× the bet; the round ends when it is reached.</p>
+    <h3>Fairness and maths</h3>
+    <p>Every round is chosen from pre-simulated outcomes using a provably fair draw you can verify (see Provably fair). The theoretical RTP is ${pct(info.rtpTotal)}, of which ${pct(info.collector.rtpShare)} comes from the Mother Lode; about ${(info.hitRate * 100).toFixed(0)}% of spins return a win.</p>
+    <p>Malfunction voids all pays and plays. Wins are shown in the currency of your account.</p>`;
+};
+const historyHtml = () => {
+  if (!st.history.length) return '<div class="sm-empty">No rounds yet this session.</div>';
+  const t = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return `<div class="sm-hist">${st.history
+    .slice(0, 200)
+    .map(
+      (h) => `<div class="sm-h"><span>${t(h.at)}${h.mode !== 'base' ? '<span class="sm-tag">MOTHER LODE</span>' : ''}</span>
+      <span class="w ${h.win > 0 ? 'pos' : ''} sm-num">${h.win > 0 ? '+' : ''}${cash(h.win)}</span>
+      <span class="meta">Bet ${h.bet ? cash(h.bet) : 'free'} · round #${h.nonce}</span><span class="meta sm-num">${h.bet ? (h.win / h.bet).toFixed(2) : '–'}×</span></div>`,
+    )
+    .join('')}</div>`;
+};
+const rgsAny = () => (st.remote?.rgs ?? st.local?.rgs) as unknown as { serverSeedHash: string; clientSeed: string; history: { forced?: boolean }[]; rotate(): Promise<{ revealed: string; revealedHash: string; rounds: { forced?: boolean }[] }>; verify(a: string, b: string, r: unknown[]): Promise<{ ok: boolean; checked: number; reason?: string }> };
+const escH = (x: string) => x.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fair = () => {
   const r = rgsAny();
-  return `<h3>Provably fair</h3><p class="sm-muted">Every result is picked from the seeds below before you spin. Reveal the server seed to check every round you played with it, right here in your browser.</p>
-    <div class="sm-list"><div class="sm-kv"><span>Server seed hash</span><b style="font-size:11px;word-break:break-all">${r.serverSeedHash}</b></div>
-    <div class="sm-kv"><span>Client seed</span><b>${r.clientSeed}</b></div>
-    <div class="sm-kv"><span>Rounds on this seed</span><b>${r.history.length}</b></div></div>
-    <button class="sm-cta" data-ll="rotate" style="margin-top:14px;width:100%">Reveal seed and verify</button><p class="sm-muted" data-ll="out"></p>`;
+  return `
+    <p>Before you play, the server commits to a secret seed by showing its hash. Each round's outcome comes from that seed, your client seed and the round number. Reveal the seed at any time to check every round.</p>
+    <span class="sm-label">Server seed hash</span><code>${r.serverSeedHash}</code>
+    <span class="sm-label">Your client seed</span><input type="text" data-ll="seed" value="${escH(r.clientSeed)}" spellcheck="false" autocomplete="off">
+    <span class="sm-label">Rounds on this seed</span><code>${r.history.length}</code>
+    <button class="sm-cta" data-ll="rotate">Reveal seed and verify my rounds</button>
+    <div data-ll="out" style="margin-top:12px"></div>`;
 };
 
 // ------------------------------------------------------------------ layout
@@ -956,7 +1069,8 @@ async function start() {
   cart.shadowSpr = cartShadow;
   // the sign hangs in front of the board: nothing on the board can pass over it
   scene.stage.addChild(board.root, scene.sign, cart.root, digby.shadow, digby.spr, scene.front);
-  ambient = new Ambient(glowTexture(), app.ticker);
+  glowTex = glowTexture();
+  ambient = new Ambient(glowTex, app.ticker);
   app.stage.addChild(scene.bg, ambient.back, scene.stage, ambient.front);
   // the sign sways on its chains, Digby breathes
   let t = 0;
@@ -982,7 +1096,7 @@ async function start() {
 
   chrome = new GameChrome({
     name: 'Lantern Lode',
-    subtitle: `RTP ${(info.rtpTotal * 100).toFixed(2)}% · Max win ${info.maxWin.toLocaleString('en')}×`,
+    subtitle: `RTP ${(info.rtpTotal * 100).toFixed(2)}% · Max win ${info.maxWin.toLocaleString('en')}× · High volatility`,
     currency: st.currency,
     onHome: pf.onHome ?? (() => (window.parent !== window ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back())),
     paytable,
@@ -991,12 +1105,21 @@ async function start() {
     fair,
     onRender: (tab, body) => {
       if (tab !== 'fair') return;
+      body.querySelector<HTMLInputElement>('[data-ll=seed]')?.addEventListener('change', (e) => {
+        const v = (e.target as HTMLInputElement).value.trim();
+        if (v) rgsAny().clientSeed = v;
+      });
       body.querySelector('[data-ll=rotate]')?.addEventListener('click', async () => {
-        const out = body.querySelector<HTMLElement>('[data-ll=out]')!;
         const r = rgsAny();
-        const rot = await r.rotate();
-        const v = await r.verify(rot.revealed, rot.revealedHash, rot.rounds);
-        out.innerHTML = `Revealed seed <code style="word-break:break-all">${rot.revealed}</code><br>${v.ok ? `All ${v.checked} rounds check out.` : `Check failed: ${v.reason}`}`;
+        const { revealed, revealedHash, rounds } = await r.rotate();
+        const res = await r.verify(revealed, revealedHash, rounds);
+        chrome.render();
+        const out = document.querySelector<HTMLElement>('[data-ll=out]');
+        if (!out) return;
+        out.className = res.ok ? 'ok' : 'bad';
+        out.innerHTML = res.ok
+          ? `<b>✓ ${res.checked} round${res.checked === 1 ? '' : 's'} verified.</b><span class="sm-label">Revealed seed</span><code>${revealed}</code><p>A new seed is now committed.</p>`
+          : `<b>✗ ${escH(res.reason ?? 'Verification failed')}</b>`;
       });
     },
     bar: {
