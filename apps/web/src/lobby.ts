@@ -542,7 +542,10 @@ function renderTop() {
     b.setAttribute('aria-checked', String(b.dataset.mode === state.mode));
   });
   const fun = state.mode === 'fun';
-  $('[data-balance]').textContent = fun ? 'Fun Play' : amt8(state.balance);
+  const usd = state.currency === 'USDT' || state.currency === 'USDC' || state.currency === 'USD';
+  $('[data-balance]').textContent = fun ? 'Fun Play' : usd ? `$${(state.balance / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(state.balance);
+  // one currency (dollars): no coin picker, the amount opens the wallet
+  $('[data-wbar]').classList.toggle('single', state.currencies.length < 2);
   $('[data-coin]').innerHTML = coinSvg(state.currency);
   $('[data-coin]').title = state.currency;
   if (!$('[data-wdrop-pop]').hidden) renderWallet();
@@ -799,8 +802,7 @@ function fairInfo() {
 /** the wallet: Deposit / Withdraw / Buy / Tip / Redeem (Rainbet layout) */
 function currencyPicker() {
   walletDrop(false);
-  openWallet({ player: state.player, currencies: state.currencies, balances, current: state.currency, logo: './brand/slotzi-120.png', amount: amt8 });
-  void refreshBalances();
+  openWallet({ player: state.player, balance: state.balance, logo: './brand/slotzi-120.png', amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
 }
 
 const setSide = (open: boolean) => document.body.classList.toggle('side-open', open);
@@ -845,7 +847,7 @@ async function boot() {
     const wrow = t.closest<HTMLElement>('[data-wlist] [data-c]');
     if (wrow) return pickCurrency(wrow.dataset.c!);
     if (t.closest('[data-wset]')) return walletSettings();
-    if (t.closest('[data-wdrop]')) return walletDrop();
+    if (t.closest('[data-wdrop]')) return state.currencies.length < 2 ? currencyPicker() : walletDrop();
     if (!t.closest('[data-wdrop-pop]')) walletDrop(false);
     const hp = $('[data-hpop]');
     if (t.closest('[data-notes]')) return headerPop('notes');

@@ -70,17 +70,19 @@ const chev = '<svg class="wl-chev" viewBox="0 0 24 24" aria-hidden="true"><path 
 const copyIc = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3" fill="currentColor"/><path d="M5 15.5V6a2 2 0 0 1 2-2h9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const warnIc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20.3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" fill="currentColor"/><path d="M12 9v4.5M12 16.6v.1" stroke="#1a1012" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
+/** coins the cashier takes; the wallet itself is kept in US dollars */
+export const DEPOSIT_COINS = ['USDT', 'USDC', 'BTC', 'ETH', 'LTC', 'SOL', 'DOGE', 'BCH', 'XRP', 'TRX'];
+
 export type WalletCtx = {
   player: string;
-  currencies: string[];
-  balances: Record<string, number>;
-  current: string;
+  /** the dollar balance, in micros */
+  balance: number;
   logo: string;
   amount: (micros: number) => string;
 };
 
 export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' | 'tip' | 'redeem' = 'deposit') {
-  const st = { tab, cur: '' as string, net: '' as string, wcur: ctx.current, wnet: '' };
+  const st = { tab, cur: '' as string, net: '' as string, wcur: 'USDT', wnet: 'TRX' };
   const { panel, close } = modal(`<div class="wl" data-wl></div>`, { wide: true });
   panel.classList.add('wl-panel');
   const root = panel.querySelector<HTMLElement>('[data-wl]')!;
@@ -97,7 +99,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
       <button class="wl-sel-b" data-open="${kind}" ${disabled ? 'disabled' : ''} aria-haspopup="listbox">${value ? label : `<span class="wl-ph">${placeholder}</span>`}${chev}</button>
       <div class="wl-menu" hidden role="listbox">${items.map((i) => `<button data-pick="${kind}" data-v="${i.v}" class="${i.v === value ? 'on' : ''}">${i.html}</button>`).join('')}</div>
     </div>`;
-  const curItems = ctx.currencies.map((c) => ({ v: c, html: `${coin(c)}<b>${c}</b><span>${COIN_NAME[c] ?? ''}</span>` }));
+  const curItems = DEPOSIT_COINS.map((c) => ({ v: c, html: `${coin(c)}<b>${c}</b><span>${COIN_NAME[c] ?? ''}</span>` }));
   const curLabel = (c: string) => `${coin(c)}<b>${c}</b><span>${COIN_NAME[c] ?? ''}</span>`;
   const netItems = (c: string) => (NETS[c] ?? []).map((n) => ({ v: n.id, html: `<b>${n.id}</b><span>${n.name}</span>` }));
   const netOf = (c: string, id: string) => (NETS[c] ?? []).find((n) => n.id === id);
@@ -123,7 +125,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
               <div class="wl-qr${n ? ' on' : ''}">${n ? qrSvg(addr) : `<img src="${esc(ctx.logo)}" alt="">`}</div>
               <div class="wl-warn${n ? ' full' : ''}">
                 <p>${warnIc}${n ? `Send only ${esc(st.cur)} on the ${esc(n.id)} network.` : 'Please select a crypto to see your deposit address'}</p>
-                ${n ? `<div><b>${esc(n.min)}</b> minimum deposit, ${n.conf} confirmation${n.conf === 1 ? '' : 's'} required.${tag ? ' Include the destination tag or the deposit is lost.' : ''}<small>Demo wallet: this address isn't real, so don't send funds to it.</small></div>` : ''}
+                ${n ? `<div><b>${esc(n.min)}</b> minimum deposit, ${n.conf} confirmation${n.conf === 1 ? '' : 's'} required. Credited to your balance in US dollars.${tag ? ' Include the destination tag or the deposit is lost.' : ''}<small>Demo wallet: this address isn't real, so don't send funds to it.</small></div>` : ''}
               </div>
             </div>
           </div>
@@ -133,7 +135,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
 
   function withdraw() {
     const n = netOf(st.wcur, st.wnet);
-    const bal = ctx.balances[st.wcur] ?? 0;
+    const bal = ctx.balance;
     return `
       <div class="wl-steps">
         <div class="wl-step"><i class="wl-n on">1</i>
@@ -145,8 +147,9 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
         <div class="wl-step"><i class="wl-n${n ? ' on' : ''}">2</i>
           <div class="wl-form">
             <label><h3>${esc(st.wcur)} Address</h3><input class="wl-in" data-waddr placeholder="Paste your ${esc(st.wcur)} address" autocomplete="off" spellcheck="false"></label>
-            <label><h3>Amount <small>Balance ${ctx.amount(bal)} ${esc(st.wcur)}</small></h3>
-              <div class="wl-amt">${coin(st.wcur)}<input class="wl-in" data-wamt inputmode="decimal" placeholder="0.00000000"><button data-max>Max</button></div></label>
+            <label><h3>Amount <small>Balance ${ctx.amount(bal)}</small></h3>
+              <div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" data-wamt inputmode="decimal" placeholder="0.00"><button data-max>Max</button></div></label>
+            <p class="wl-note">Paid out in ${esc(st.wcur)} at the rate when it's sent.</p>
             <button class="wl-cta" data-wsend>Withdraw</button>
             <p class="wl-note">Withdrawals go through the operator's cashier. This demo wallet doesn't send funds.</p>
           </div>
@@ -162,14 +165,14 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
       simple(
         'Buy Crypto',
         `<p class="wl-note">Buy crypto and it lands straight in your Slotzi wallet. Operators connect their own on-ramp partner here.</p>
-        <div class="wl-amt">${coin(st.wcur)}<input class="wl-in" inputmode="decimal" placeholder="Amount"><span class="wl-cur">${esc(st.wcur)}</span></div>
+        <div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" inputmode="decimal" placeholder="Amount"><span class="wl-cur">USD</span></div>
         <button class="wl-cta" data-soon="Buying crypto">Continue</button>`,
       ),
     tip: () =>
       simple(
         'Send a Tip',
         `<label><h3>Username</h3><input class="wl-in" placeholder="Who are you tipping?" autocomplete="off"></label>
-        <label><h3>Amount</h3><div class="wl-amt">${coin(st.wcur)}<input class="wl-in" inputmode="decimal" placeholder="0.00000000"><span class="wl-cur">${esc(st.wcur)}</span></div></label>
+        <label><h3>Amount</h3><div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" inputmode="decimal" placeholder="0.00"><span class="wl-cur">USD</span></div></label>
         <button class="wl-cta" data-soon="Tips">Send Tip</button>`,
       ),
     redeem: () =>
@@ -233,7 +236,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     }
     if (t.closest('[data-max]')) {
       const i = root.querySelector<HTMLInputElement>('[data-wamt]');
-      if (i) i.value = ctx.amount(ctx.balances[st.wcur] ?? 0).replace(/,/g, '');
+      if (i) i.value = (ctx.balance / 1_000_000).toFixed(2);
       return;
     }
     if (t.closest('[data-wsend]')) {

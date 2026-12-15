@@ -3,7 +3,7 @@
  * on a deep slate felt. Cards scale from --cw (set by the table from the stage size).
  */
 :root {
-  --sm-accent: #2f7bff; --sm-accent-2: #8db4ff; --sm-accent-ink: #fff;
+  --sm-accent: #7c5cff; --sm-accent-2: #b6a4ff; --sm-accent-ink: #fff;
   --sm-surface-solid: #17181b; --sm-stroke: rgba(255,255,255,.1); --sm-stroke-2: rgba(255,255,255,.18); --sm-text: #fff; --sm-muted: rgba(232,236,245,.58);
   --sm-good: #4ade80; --sm-bad: #ff5a5a; --gold: #e8ecf4;
   --sm-font: 'Outfit Variable', Outfit, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -257,7 +257,7 @@ input { font: inherit; color: var(--sm-text); }
 .mv:hover:not(:disabled) { background: rgba(255,255,255,.1); }
 .mv:active:not(:disabled) { transform: scale(.97); }
 .mv:disabled { opacity: .35; }
-.mv.hit:not(:disabled) { background: linear-gradient(180deg, #3d86ff, #2a72f5); border-color: transparent; box-shadow: 0 4px 14px rgba(47,123,255,.2), inset 0 1px 0 rgba(255,255,255,.2); }
+.mv.hit:not(:disabled) { background: linear-gradient(180deg, #8a6dff, #6d4df0); border-color: transparent; box-shadow: 0 4px 14px rgba(124,92,255,.2), inset 0 1px 0 rgba(255,255,255,.2); }
 .mv.stand:not(:disabled) { background: #f4f6fa; color: #0f1420; border-color: transparent; }
 .mv.hinted { box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 22px rgba(255,255,255,.25); }
 
@@ -305,7 +305,7 @@ input { font: inherit; color: var(--sm-text); }
 .ins .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(460px, 86vw); margin-top: 4px; }
 .ins .mv { height: 52px; }
 .ins .mv b { font-size: 15px; }
-.ins .mv.yes { background: linear-gradient(180deg, #3d86ff, #2a72f5); border-color: transparent; }
+.ins .mv.yes { background: linear-gradient(180deg, #8a6dff, #6d4df0); border-color: transparent; }
 .ins .note { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.08); width: min(460px, 86vw); font-size: 12.5px; color: var(--sm-muted); }
 .ins .note .ic { width: 16px; height: 16px; flex: none; }
 /* ---------------------------------------------------------------- your bets */
@@ -448,14 +448,18 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 @media (max-width: 899px) { .chip-mode .addslot { width: 34px; height: 34px; margin: -6px 0; } .chip-mode .addslot .plus { font-size: 17px; } }
 @media (max-width: 899px) { .sideb .sb-v { min-height: 30px; display: flex; align-items: center; } }
 
-/* an empty felt: a light chases round the bet circle (Chicken's ring), with a slow breathing glow */
+/* the bet circle wears the side-bet look (soft disc, dashed inner ring, a plus);
+   on an empty felt a single white light trails round it */
 @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes ring { to { --a: 360deg; } }
-@keyframes spot-breathe { 50% { box-shadow: 0 0 26px 2px rgba(255,255,255,.1), inset 0 0 18px rgba(255,255,255,.06); } }
-.spot.main .ring::before { content: ''; position: absolute; inset: -2px; border-radius: 50%; padding: 2px; opacity: 0; transition: opacity .4s;
-  background: conic-gradient(from var(--a), rgba(255,255,255,.95) 0 14%, rgba(255,255,255,0) 32% 50%, rgba(74,222,128,.9) 50% 64%, rgba(74,222,128,0) 82% 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: ring 2.6s linear infinite; }
-.need-bet .spot.main .ring { animation: spot-breathe 2.6s ease-in-out infinite; }
+.spot.main .ring { border: 0; background: rgba(255,255,255,.04); display: grid; place-items: center; transition: background .2s; }
+.spot.main .ring .dash { position: absolute; inset: 9%; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.2); }
+.spot.main .ring .plus { font-size: calc(var(--cw) * .3); font-weight: 300; line-height: 1; color: rgba(255,255,255,.6); transition: opacity .2s; }
+.spot.main:has(.stack .chip) .ring .plus, .stage:not(.betting) .spot.main .ring .plus { opacity: 0; }
+.stage.betting .spot.main:hover .ring { background: rgba(255,255,255,.07); }
+.spot.main .ring::before { content: ''; position: absolute; inset: -1px; border-radius: 50%; padding: 2px; opacity: 0; transition: opacity .4s;
+  background: conic-gradient(from var(--a), rgba(255,255,255,0) 0deg, rgba(255,255,255,0) 250deg, rgba(255,255,255,.35) 320deg, #fff 358deg, rgba(255,255,255,0) 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: ring 2.2s linear infinite; }
 .need-bet .spot.main .ring::before { opacity: 1; }
 .need-bet .spot.main small { color: rgba(255,255,255,.7); }
-@media (prefers-reduced-motion: reduce) { .spot.main .ring::before, .need-bet .spot.main .ring { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spot.main .ring::before { animation: none; } }

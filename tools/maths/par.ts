@@ -26,6 +26,10 @@ import { CHICKEN_CARS, CHICKEN_DIFFICULTIES, CHICKEN_SLOTS, chickenCars, chicken
 import { MAX_X as CRASH_MAX_X, HOUSE_EDGE, crashFromInt, crashInt } from '../../packages/platform/src/crash.js';
 import { fairInt } from '../../packages/platform/src/crypto.js';
 import { PLINKO_RISKS, PLINKO_TABLES, plinkoChance, plinkoPath, type PlinkoRisk } from '../../packages/platform/src/plinko.js';
+import { SCRATCH_MAX_X, SCRATCH_SERIES, SCRATCH_SERIES_SIZE, scratchWinAt } from '../../packages/platform/src/scratch.js';
+import { MATCH_MAX_X, MATCH_SERIES, MATCH_SERIES_SIZE, matchWinAt } from '../../packages/platform/src/scratchMatch.js';
+import { SET_RENT, SETS_MAX_X, SETS_SERIES, SETS_SERIES_SIZE, setsWinAt } from '../../packages/platform/src/scratchSets.js';
+import { BJ_DECKS, PP_PAYS, T21_PAYS, PP_LABEL, T21_LABEL, pairKind, t21Kind, bjDeal, bjAct, basicStrategy } from '../../packages/platform/src/blackjack.js';
 import { WHEEL_RISKS, WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelSegment, type WheelRisk } from '../../packages/platform/src/wheel.js';
 
 const ROOT = join(import.meta.dirname, '../..');
@@ -390,6 +394,122 @@ function chicken() {
   return { id: 'chicken', name: 'Chicken', kind: 'original', difficulties: out };
 }
 
+// ------------------------------------------------------------------ Lantern Lode (tumbling cluster slot + collector bonus)
+async function lanternLode(name: string, maxWinX: number) {
+  const dir = join(ROOT, 'games', 'lantern-lode', 'build');
+  const ix = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')) as { modes: Record<string, { cost: number; books: string; lookup: string; rtp?: number; ev?: number; free?: boolean; capacity?: number }>; collector: { capacity: number; motherLodeEv: number; rtpShare: number } };
+  const modes = [];
+  for (const [mode, m] of Object.entries(ix.modes)) {
+    const t = loadTable(dir, m.lookup, m.cost || 1, m.rtp ?? 0);
+    const d: Dist = t.rows.map((r) => ({ p: r.weight / t.total, x: Math.min(r.payout, maxWinX) }));
+    const ex = stats(d, 1);
+    const feats: Record<string, number> = {};
+    for (const r of t.rows) for (const tag of r.tags) feats[tag] = (feats[tag] ?? 0) + r.weight / t.total;
+    const integrity = await checkBooks(dir, m.books, t, maxWinX);
+    const rounds = N(m.free ? 400_000 : 4_000_000);
+    const r = confirm((n) => {
+      const mc = new MC(ex);
+      const seed = randomBytes(32).toString('hex');
+      for (let i = 0; i < n; i++) mc.add(Math.min(rowAt(t, fairIntFast(t.total, seed, 'par-mc', i)).payout, maxWinX));
+      return mc.result();
+    }, rounds);
+    log(`${name} ${mode}: ${m.free ? `EV ${ex.rtp.toFixed(3)}× per bonus` : `exact RTP ${(ex.rtp * 100).toFixed(4)}%`} · MC ${(r.rtp * (m.free ? 1 : 100)).toFixed(3)} ${r.pass ? 'PASS' : 'FAIL'}`);
+    modes.push({ mode, free: !!m.free, declaredRtp: m.free ? undefined : m.rtp, ev: m.free ? ex.rtp : undefined, exact: ex, volatility: volLabel(ex.sd), features: feats, integrity, mc: r, books: t.rows.length });
+  }
+  const base = modes.find((m) => m.mode === 'base')!;
+  return { id: 'lantern-lode', name, kind: 'slot', maxWinX, modes, collector: ix.collector, totalRtp: base.exact.rtp + ix.collector.rtpShare };
+}
+
+// ------------------------------------------------------------------ scratch cards (fixed series: exact by definition)
+function scratchGame(id: string, name: string, size: number, maxX: number, rows: { x: number; count: number; label: string }[], winAt: (ticket: number) => number) {
+  const winners = rows.reduce((a, r) => a + r.count, 0);
+  const d: Dist = [...rows.map((r) => ({ p: r.count / size, x: r.x })), { p: (size - winners) / size, x: 0 }];
+  const ex = stats(d);
+  const r = confirm((n) => {
+    const mc = new MC(ex);
+    const seed = randomBytes(32).toString('hex');
+    for (let i = 0; i < n; i++) mc.add(winAt(fairIntFast(size, seed, 'par-mc', i)));
+    return mc.result();
+  }, N(2_000_000));
+  log(`${name}: exact RTP ${(ex.rtp * 100).toFixed(4)}%, hit 1 in ${(1 / ex.hitRate).toFixed(2)}, MC ${(r.rtp * 100).toFixed(3)}% ${r.pass ? 'PASS' : 'FAIL'}`);
+  return { id, name, kind: 'scratch', seriesSize: size, maxWinX: maxX, winners, losers: size - winners, prizes: rows.map((r) => ({ ...r, odds: size / r.count })), exact: ex, volatility: volLabel(ex.sd), mc: r };
+}
+const scratchCards = () => [
+  scratchGame('emerald-fortune', 'Emerald Fortune', SCRATCH_SERIES_SIZE, SCRATCH_MAX_X, SCRATCH_SERIES.map((r) => ({ x: r.x, count: r.count, label: `${r.x.toLocaleString('en-US')}×` })), scratchWinAt),
+  scratchGame('gold-bullion', 'Gold Bullion', MATCH_SERIES_SIZE, MATCH_MAX_X, MATCH_SERIES.map((r) => ({ x: r.m + r.v, count: r.count, label: r.m && r.v ? `${r.m}× bars + ${r.v}× vault` : r.m ? `${r.m.toLocaleString('en-US')}× bars` : `${r.v.toLocaleString('en-US')}× vault` })), (t) => { const w = matchWinAt(t); return w ? w.m + w.v : 0; }),
+  scratchGame('tycoon-street', 'Tycoon Street', SETS_SERIES_SIZE, SETS_MAX_X, SETS_SERIES.map((r) => ({ x: r.sets.reduce((a, c) => a + SET_RENT[c], 0) * r.mult, count: r.count, label: `${r.sets.join(' + ')} × ${r.mult}` })), (t) => { const w = setsWinAt(t); return w ? w.sets.reduce((a, c) => a + SET_RENT[c], 0) * w.mult : 0; }),
+];
+
+// ------------------------------------------------------------------ blackjack
+function blackjack() {
+  // side bets: exact, by counting every ordered draw from a fresh 8-deck shoe (rank 0–12, suit 0–3, 8 of each card)
+  const per = BJ_DECKS, total = 52 * BJ_DECKS;
+  const ppCount: Record<string, number> = {}, t21Count: Record<string, number> = {};
+  let pairs = 0, trios = 0;
+  for (let a = 0; a < 52; a++)
+    for (let b = 0; b < 52; b++) {
+      const wAB = per * (a === b ? per - 1 : per);
+      pairs += wAB;
+      const k = pairKind(a, b);
+      if (k) ppCount[k] = (ppCount[k] ?? 0) + wAB;
+      for (let c = 0; c < 52; c++) {
+        const used = (a === c ? 1 : 0) + (b === c ? 1 : 0);
+        const w = wAB * (per - used);
+        trios += w;
+        const t = t21Kind(a, b, c);
+        if (t) t21Count[t] = (t21Count[t] ?? 0) + w;
+      }
+    }
+  const pp = (Object.keys(PP_PAYS) as (keyof typeof PP_PAYS)[]).map((k) => ({ hand: PP_LABEL[k], pays: PP_PAYS[k], p: (ppCount[k] ?? 0) / pairs }));
+  const t21 = (Object.keys(T21_PAYS) as (keyof typeof T21_PAYS)[]).map((k) => ({ hand: T21_LABEL[k], pays: T21_PAYS[k], p: (t21Count[k] ?? 0) / trios }));
+  const ppRtp = pp.reduce((a, r) => a + r.p * (r.pays + 1), 0);
+  const t21Rtp = t21.reduce((a, r) => a + r.p * (r.pays + 1), 0);
+  // main game: a check through the real rules engine with basic strategy (the 3bn-hand C simulation is the reference)
+  const n = N(400_000);
+  // the shuffle itself is the RGS's (Fisher–Yates); for speed the MC feeds it from a fast PRNG, not HMAC
+  const sd0 = randomBytes(16);
+  let a0 = sd0.readUInt32LE(0), b0 = sd0.readUInt32LE(4), c0 = sd0.readUInt32LE(8), d0 = sd0.readUInt32LE(12);
+  const rnd = () => {
+    a0 >>>= 0; b0 >>>= 0; c0 >>>= 0; d0 >>>= 0;
+    const t = (a0 + b0 + d0) >>> 0;
+    d0 = (d0 + 1) >>> 0; a0 = b0 ^ (b0 >>> 9); b0 = (c0 + (c0 << 3)) >>> 0; c0 = (c0 << 21) | (c0 >>> 11); c0 = (c0 + t) >>> 0;
+    return t / 4294967296;
+  };
+  let back = 0, staked = 0, sum2 = 0;
+  const shoe = Array.from({ length: total }, (_, i) => i % 52);
+  for (let i = 0; i < n; i++) {
+    for (let j = total - 1; j > 0; j--) {
+      const r = Math.floor(rnd() * (j + 1));
+      [shoe[j], shoe[r]] = [shoe[r]!, shoe[j]!];
+    }
+    const g = bjDeal(shoe, 1_000_000); // micros, as the RGS deals (whole-unit bets would round 3:2 down)
+    for (let guard = 0; guard < 40 && g.phase !== 'done'; guard++) {
+      const a = basicStrategy(g);
+      if (!a) break;
+      bjAct(shoe, g, a);
+    }
+    // return per initial bet: net result + the bet itself (doubles and splits add stake)
+    const net = (g.returned - g.staked) / 1_000_000;
+    back += 1 + net;
+    staked += g.staked / 1_000_000;
+    sum2 += net ** 2;
+  }
+  const rtpMc = back / n;
+  const se = Math.sqrt(sum2 / n - (rtpMc - 1) ** 2) / Math.sqrt(n);
+  const perUnit = (staked + (back - n)) / staked;
+  const reference = { rtp: 0.9951, ci: 0.00002, hands: 3_000_000_000, perUnitStaked: 0.9957, avgStake: 1.128, sd: 1.147, won: 0.4332, lost: 0.4787, pushed: 0.088, playerBj: 0.0453, dealerBj: 0.0453, split: 0.025, doubled: 0.1027, playerBust: 0.1608, dealerBust: 0.2315 };
+  const z = (rtpMc - reference.rtp) / se;
+  log(`Blackjack: Perfect Pairs ${(ppRtp * 100).toFixed(3)}%, 21+3 ${(t21Rtp * 100).toFixed(3)}%, engine MC ${n.toLocaleString()} hands ${(rtpMc * 100).toFixed(2)}% ± ${(se * 196).toFixed(2)} (z ${z.toFixed(2)})`);
+  return {
+    id: 'blackjack', name: 'Blackjack', kind: 'table', maxWinX: 135,
+    rules: [['Decks', '8, freshly shuffled every hand'], ['Dealer', 'Stands on all 17s, peeks with an ace or ten up'], ['Blackjack pays', '3:2'], ['Insurance', 'Offered on a dealer ace, pays 2:1'], ['Double', 'Any first two cards, also after a split'], ['Split', 'Once; split aces take one card each'], ['Surrender', 'No'], ['Side bets', 'Perfect Pairs and 21+3, each up to the main bet']],
+    reference,
+    engineMc: { hands: n, rtp: rtpMc, se, z, pass: Math.abs(z) < 3.29, perUnitStaked: perUnit },
+    perfectPairs: { rtp: ppRtp, hands: pp },
+    t21: { rtp: t21Rtp, hands: t21 },
+  };
+}
+
 // ------------------------------------------------------------------ end to end through the Platform
 async function endToEnd() {
   const { Platform } = await import('../../packages/platform/src/platform.js');
@@ -460,7 +580,11 @@ for (const id of ['thunder-wheel', 'thunder-herd']) {
   const g = cat.find((c) => c.id === id)!;
   if (existsSync(join(ROOT, 'games', id, 'build/index.json'))) games.push(await slotGame(id, g.name, g.maxWinX));
 }
-games.push(crash(), plinko(), wheel(), chicken());
+{
+  const ll = cat.find((c) => c.id === 'lantern-lode');
+  if (ll) games.push(await lanternLode(ll.name, ll.maxWinX));
+}
+games.push(crash(), plinko(), wheel(), chicken(), ...scratchCards(), blackjack());
 let e2e: unknown[] = [];
 try {
   e2e = await endToEnd();

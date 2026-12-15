@@ -213,7 +213,7 @@ export class Table {
     const el = document.createElement('div');
     el.className = 'spot main';
     if (first) el.dataset.spot = 'main';
-    el.innerHTML = `<span class="ring"></span><span class="stack"></span><em></em>${first ? '<small>Bet</small>' : ''}`;
+    el.innerHTML = `<span class="ring"><span class="dash"></span><span class="plus">+</span></span><span class="stack"></span><em></em>${first ? '<small>Bet</small>' : ''}`;
     gsap.set(el, { xPercent: -50, yPercent: -50 });
     this.layer.appendChild(el);
     return el;

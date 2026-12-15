@@ -38,6 +38,9 @@ const st = {
   currency: 'USDT',
   fun: true,
   balance: 0,
+  /** table limits (USD-equivalent micros from the operator) */
+  minBet: 0,
+  maxBet: Infinity,
   view: null as View | null,
   busy: false,
   done: [] as Done[],
@@ -172,7 +175,11 @@ function addChip(spot: 'main' | 'pp' | 't21') {
   const v = Math.round(CHIPS[chip]!.v * MICRO);
   const b = { ...bets };
   if (spot !== 'main' && b.main === 0) return toast('Place your main bet first', 'info');
-  if (spot !== 'main' && b[spot] + v > b.main) {
+  if (spot === 'main' && b.main + v > st.maxBet) {
+    if (b.main >= st.maxBet) return toast(`Table max is ${fmt(st.maxBet)}`, 'info');
+    b.main = st.maxBet;
+    toast(`Table max is ${fmt(st.maxBet)}`, 'info');
+  } else if (spot !== 'main' && b[spot] + v > b.main) {
     if (b[spot] >= b.main) return toast('Side bets can be up to your main bet', 'info');
     b[spot] = b.main;
   } else b[spot] += v;
@@ -182,7 +189,9 @@ function addChip(spot: 'main' | 'pp' | 't21') {
 function scaleBets(k: number) {
   if (open() || st.busy) return;
   const r = (m: number) => Math.max(0, Math.round((m * k) / (MICRO / 100)) * (MICRO / 100));
-  const b = { main: r(bets.main), pp: r(bets.pp), t21: r(bets.t21) };
+  const b = { main: Math.min(st.maxBet, r(bets.main)), pp: r(bets.pp), t21: r(bets.t21) };
+  b.pp = Math.min(b.pp, b.main);
+  b.t21 = Math.min(b.t21, b.main);
   if (b.main + b.pp + b.t21 > st.balance) return toast('Not enough balance', 'err');
   setBets(b);
 }
@@ -226,6 +235,8 @@ async function deal() {
   const bet = betMicros();
   const side = sideMicros();
   if (!(bet > 0)) return toast('Pick a chip and tap the Bet circle', 'info');
+  if (bet < st.minBet) return toast(`Minimum bet is ${fmt(st.minBet)}`, 'info');
+  if (bet > st.maxBet) return toast(`Table max is ${fmt(st.maxBet)}`, 'info');
   if (bet + side.pp + side.t21 > st.balance) return toast('Not enough balance', 'err');
   st.busy = true;
   sync();
@@ -493,7 +504,7 @@ function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
 }
 const msg = (e: unknown) => {
   const m = (e as { message?: string })?.message ?? String(e);
-  return /INSUFFICIENT/.test(m) ? 'Not enough balance' : /side bet/.test(m) ? 'A side bet can be up to your main bet' : /LIMIT/.test(m) ? 'Bet is outside the table limits' : m.replace(/^[A-Z_]+:\s*/, '');
+  return /INSUFFICIENT/.test(m) ? 'Not enough balance' : /side bet/.test(m) ? 'A side bet can be up to your main bet' : /LIMIT/.test(m) ? `Table limits are ${fmt(st.minBet)} to ${fmt(st.maxBet)}` : m.replace(/^[A-Z_]+:\s*/, '');
 };
 
 // ------------------------------------------------------------------ the menu: paytable, rules, history, fairness
@@ -654,8 +665,10 @@ function wire() {
     if (!t.matches('[data-main], [data-sm]')) return;
     const m = Math.round(Math.max(0, parseFloat(t.value.replace(/,/g, '')) || 0) * MICRO);
     const b = { ...bets };
-    if (t.matches('[data-main]')) b.main = m;
-    else if (t.dataset.sm) b[t.dataset.sm as 'pp' | 't21'] = m;
+    if (t.matches('[data-main]')) {
+      b.main = Math.min(m, st.maxBet);
+      if (m > st.maxBet) toast(`Table max is ${fmt(st.maxBet)}`, 'info');
+    } else if (t.dataset.sm) b[t.dataset.sm as 'pp' | 't21'] = m;
     else b[t.dataset.sv as 'pp' | 't21'] = m;
     if (b.main + Math.min(b.pp, b.main) + Math.min(b.t21, b.main) > st.balance) {
       toast('Not enough balance', 'err');
@@ -695,8 +708,10 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; limits?: { minBet: number; maxBet: number }; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
+  st.minBet = a.limits?.minBet ?? 0;
+  st.maxBet = a.limits?.maxBet ?? Infinity;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;
@@ -721,7 +736,7 @@ async function boot() {
       table && (table.calm = calm || s.reducedMotion);
       table && (table.fx.calm = calm || s.reducedMotion);
     },
-    theme: { '--sm-accent': '#2f7bff', '--sm-surface-solid': '#1a1b1e', '--sm-surface-2': '#222327', '--sm-glass': 'rgba(24,25,28,.72)' },
+    theme: { '--sm-accent': '#7c5cff', '--sm-accent-2': '#b6a4ff', '--sm-surface-solid': '#1a1b1e', '--sm-surface-2': '#222327', '--sm-glass': 'rgba(24,25,28,.72)' },
   });
   chrome.mount();
   setBalance(a.balance);

@@ -1,10 +1,10 @@
 /**
  * Minimal SVG charts for the back office (dark surface).
  * Thin marks, 4px rounded data ends, recessive grid, one axis, hover tooltips.
- * Colours validated for the dark surface: positive #338ced, negative #eb6263.
+ * Colours validated for the dark surface (#0f0f17): positive #9b7bff, negative #ff5c7a.
  */
 const NS = 'http://www.w3.org/2000/svg';
-export const C = { pos: '#338ced', neg: '#eb6263', ref: '#8a97b5', grid: 'rgba(160,190,255,0.08)', axis: '#6f7d9c' };
+export const C = { pos: '#9b7bff', neg: '#ff5c7a', ref: '#8b8aa3', grid: 'rgba(255,255,255,0.05)', axis: '#6b6b80' };
 
 function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) {
   const e = document.createElementNS(NS, tag);
@@ -164,7 +164,7 @@ export function lineChart(host: HTMLElement, labels: string[], series: { name: s
       t.textContent = l;
     });
     const cross = el('line', { y1: m.t, y2: H - m.b, stroke: 'rgba(200,215,255,0.35)', opacity: 0 }, svg);
-    const dots = series.map((s) => el('circle', { r: 4, fill: s.color, stroke: '#121c31', 'stroke-width': 2, opacity: 0 }, svg));
+    const dots = series.map((s) => el('circle', { r: 4, fill: s.color, stroke: '#0f0f17', 'stroke-width': 2, opacity: 0 }, svg));
     const hit = el('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' }, svg);
     const tt = tooltip(host);
     hit.addEventListener('pointermove', (e) => {

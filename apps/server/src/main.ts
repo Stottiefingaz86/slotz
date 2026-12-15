@@ -44,7 +44,7 @@ async function bootstrap() {
     await platform.upsertGame(prev ? { ...g, status: prev.status, tags: prev.tags, description: prev.description } : g);
   }
   if (!(await store.get('operators', HOUSE)))
-    await platform.createOperator({ id: HOUSE, name: 'Slotzi Lobby', currencies: ['USDT', 'BTC', 'ETH', 'LTC', 'SOL', 'DOGE', 'BCH', 'XRP', 'TRX', 'USDC'], funBalance: 5000 * MICRO }, 'system');
+    await platform.createOperator({ id: HOUSE, name: 'Slotzi Lobby', currencies: ['USDT'], funBalance: 5000 * MICRO, limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'system');
   if (!(await store.get('operators', 'mock')))
     await platform.createOperator({ id: 'mock', name: 'Mock Operator (wallet test)', walletMode: 'seamless', walletUrl: `${PUBLIC_URL}mock-operator/wallet`, currencies: ['USDT'] }, 'system');
   if ((await store.count('admins')) === 0) {
