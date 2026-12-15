@@ -47,14 +47,14 @@ input { font: inherit; color: var(--sm-text); }
 /* ---------------------------------------------------------------- the stage: felt, light, cards, hud */
 .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate;
   background:
-    radial-gradient(70% 55% at 50% 44%, rgba(255,255,255,.05), transparent 70%),
-    radial-gradient(120% 90% at 50% 40%, #2a2c30 0%, #1e2023 48%, #131416 100%); }
+    radial-gradient(60% 48% at 50% 46%, #34363b 0%, rgba(52,54,59,0) 100%),
+    linear-gradient(180deg, #232529 0%, #1d1f22 60%, #18191c 100%); }
 .felt { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-/* felt grain */
-.felt::before { content: ''; position: absolute; inset: 0; opacity: .5; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-/* vignette */
-.felt::after { content: ''; position: absolute; inset: 0; background: radial-gradient(110% 85% at 50% 45%, transparent 55%, rgba(0,0,0,.42) 100%); }
+/* felt: a very fine, even nap (not grain), barely there */
+.felt::before { content: ''; position: absolute; inset: 0; opacity: .22; mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.6' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 160px; }
+/* a soft overhead table light, falling off into the corners */
+.felt::after { content: ''; position: absolute; inset: 0; background: radial-gradient(95% 80% at 50% 42%, transparent 50%, rgba(0,0,0,.38) 100%); }
 /* the table's printed text: plain and readable, in the band between dealer and player */
 .tabletext { position: absolute; left: 0; right: 0; top: var(--band-y, 42%); translate: 0 -50%; display: grid; justify-items: center; gap: 6px; text-align: center; pointer-events: none; transition: opacity .3s; }
 .tabletext b { font-size: clamp(13px, calc(var(--cw) * .17), 19px); font-weight: 700; letter-spacing: .28em; color: rgba(255,255,255,.34); }
@@ -447,3 +447,15 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 .chip-mode .addslot { width: 40px; height: 40px; margin: -4px 0; }
 @media (max-width: 899px) { .chip-mode .addslot { width: 34px; height: 34px; margin: -6px 0; } .chip-mode .addslot .plus { font-size: 17px; } }
 @media (max-width: 899px) { .sideb .sb-v { min-height: 30px; display: flex; align-items: center; } }
+
+/* an empty felt: a light chases round the bet circle (Chicken's ring), with a slow breathing glow */
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes ring { to { --a: 360deg; } }
+@keyframes spot-breathe { 50% { box-shadow: 0 0 26px 2px rgba(255,255,255,.1), inset 0 0 18px rgba(255,255,255,.06); } }
+.spot.main .ring::before { content: ''; position: absolute; inset: -2px; border-radius: 50%; padding: 2px; opacity: 0; transition: opacity .4s;
+  background: conic-gradient(from var(--a), rgba(255,255,255,.95) 0 14%, rgba(255,255,255,0) 32% 50%, rgba(74,222,128,.9) 50% 64%, rgba(74,222,128,0) 82% 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: ring 2.6s linear infinite; }
+.need-bet .spot.main .ring { animation: spot-breathe 2.6s ease-in-out infinite; }
+.need-bet .spot.main .ring::before { opacity: 1; }
+.need-bet .spot.main small { color: rgba(255,255,255,.7); }
+@media (prefers-reduced-motion: reduce) { .spot.main .ring::before, .need-bet .spot.main .ring { animation: none; } }

@@ -414,6 +414,8 @@ function sync() {
   ($('[data-clr]') as HTMLButtonElement).tabIndex = !lock && total > 0 ? 0 : -1;
   $('.ctl').classList.toggle('locked', lock);
   $('[data-stage]').classList.toggle('betting', !lock);
+  // nothing staked yet: the bet circle calls for a chip
+  $('[data-stage]').classList.toggle('need-bet', !lock && !bets.main && !table?.dealer.length);
 }
 
 let chrome: GameChrome;

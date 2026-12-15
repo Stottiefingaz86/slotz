@@ -178,8 +178,8 @@ export class Fx {
       g.clearRect(0, 0, this.w, this.h);
       g.globalCompositeOperation = 'lighter';
     }
-    // ambient bokeh
-    if (!this.calm)
+    // ambient bokeh: switched off (the felt stays still; light only comes with the play)
+    if (false as boolean)
       for (const m of this.amb) {
         m.x += m.vx * dt;
         m.y += m.vy * dt;
