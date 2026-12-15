@@ -106,6 +106,14 @@ export class View extends Container {
     this.badgeText = t;
     this.addChild(b);
   }
+  dimK = 1;
+  /** darken (k < 1) without going see-through */
+  dim(k: number) {
+    this.dimK = k;
+    const c = Math.round(255 * k);
+    this.spr.tint = (c << 16) | (c << 8) | Math.min(255, Math.round(c * 1.12));
+    if (this.glow) this.glow.visible = k > 0.6;
+  }
   setMult(m: number, pop = true) {
     if (!this.badgeText) return;
     const grew = m > this.mult;
@@ -302,49 +310,26 @@ export class Board {
     }
   }
 
-  /** lit cell plates with a glowing outline that traces the cluster's shape */
+  /** the cluster lights up from behind: a soft glow in the gem's colour under each winning gem, overlapping into one lit shape */
   private plate(cells: number[], color: number, delayOf: (p: number) => number) {
-    const set = new Set(cells);
     const cs = this.cs;
     const g = new Container();
-    const fill = new Graphics();
     for (const p of cells) {
-      const x = colOf(p) * cs;
-      const y = rowOf(p) * cs;
-      const t = new Graphics();
-      t.roundRect(-cs / 2 + 2, -cs / 2 + 2, cs - 4, cs - 4, cs * 0.2).fill({ color, alpha: 0.26 });
-      t.position.set(x + cs / 2, y + cs / 2);
-      t.scale.set(0.4);
-      t.alpha = 0;
-      fill.addChild(t);
-      gsap.to(t, { alpha: 1, duration: 0.18, delay: delayOf(p) });
-      gsap.to(t.scale, { x: 1, y: 1, duration: 0.32, delay: delayOf(p), ease: 'back.out(2.2)' });
-    }
-    const edge = (glow: boolean) => {
-      const e = new Graphics();
-      const i = 1.5;
-      for (const p of cells) {
-        const c = colOf(p);
-        const r = rowOf(p);
-        const x = c * cs;
-        const y = r * cs;
-        if (r === 0 || !set.has(posOf(c, r - 1))) e.moveTo(x + i, y + i).lineTo(x + cs - i, y + i);
-        if (r === N - 1 || !set.has(posOf(c, r + 1))) e.moveTo(x + i, y + cs - i).lineTo(x + cs - i, y + cs - i);
-        if (c === 0 || !set.has(posOf(c - 1, r))) e.moveTo(x + i, y + i).lineTo(x + i, y + cs - i);
-        if (c === N - 1 || !set.has(posOf(c + 1, r))) e.moveTo(x + cs - i, y + i).lineTo(x + cs - i, y + cs - i);
+      for (const [tint, size, alpha] of [[color, 1.9, 0.6], [0xffffff, 0.9, 0.35]] as const) {
+        const b = new Sprite(this.glowTex);
+        b.anchor.set(0.5);
+        b.blendMode = 'add';
+        b.tint = tint;
+        b.position.set(this.cx(p), this.cy(p));
+        b.scale.set((cs * size * 0.4) / 256);
+        b.alpha = 0;
+        g.addChild(b);
+        gsap.to(b, { alpha, duration: 0.25, delay: delayOf(p) });
+        gsap.to(b.scale, { x: (cs * size) / 256, y: (cs * size) / 256, duration: 0.4, delay: delayOf(p), ease: 'power2.out' });
+        // the light breathes while the win shows
+        gsap.to(b, { alpha: alpha * 0.6, duration: 0.3, delay: delayOf(p) + 0.35, yoyo: true, repeat: 2, ease: 'sine.inOut' });
       }
-      e.stroke(glow ? { color, width: Math.max(6, cs * 0.16), alpha: 0.28, cap: 'round' } : { color: 0xffffff, width: Math.max(2, cs * 0.045), alpha: 0.95, cap: 'round' });
-      if (glow) e.blendMode = 'add';
-      return e;
-    };
-    const glowE = edge(true);
-    const line = edge(false);
-    line.tint = color;
-    g.addChild(fill, glowE, line);
-    glowE.alpha = 0;
-    line.alpha = 0;
-    gsap.to([glowE, line], { alpha: 1, duration: 0.25, delay: 0.12 });
-    gsap.to(glowE, { alpha: 0.5, duration: 0.35, yoyo: true, repeat: 3, delay: 0.37, ease: 'sine.inOut' });
+    }
     this.plates.addChild(g);
     return g;
   }
@@ -360,8 +345,9 @@ export class Board {
     this.cells.forEach((v, p) => {
       if (!v || v.ghost) return;
       if (hit.has(p)) return;
-      gsap.to(v, { alpha: 0.28, duration: 0.2 });
-      gsap.to(v.scale, { x: 0.9, y: 0.9, duration: 0.2 });
+      const d = { k: 1 };
+      gsap.to(d, { k: 0.38, duration: 0.2, onUpdate: () => v.dim(d.k) });
+      gsap.to(v.scale, { x: 0.92, y: 0.92, duration: 0.2 });
     });
     this.sfx('win', wins.reduce((a, w) => a + w.payout, 0));
     const giantHit = this.giant && [...hit].some((p) => this.giantCellsAll.has(p));
@@ -385,8 +371,8 @@ export class Board {
         if (!v || v.ghost) continue;
         const d = dist(p) * 0.035;
         gsap.timeline({ delay: d })
-          .to(v.scale, { x: 1.24, y: 1.24, duration: 0.12, ease: 'power2.out' })
-          .to(v.scale, { x: 1.06, y: 1.06, duration: 0.35, ease: 'elastic.out(1, 0.4)' });
+          .to(v.scale, { x: 1.16, y: 1.16, duration: 0.12, ease: 'power2.out' })
+          .to(v.scale, { x: 1.04, y: 1.04, duration: 0.35, ease: 'elastic.out(1, 0.4)' });
         gsap.fromTo(v, { rotation: 0 }, { rotation: 0.07, duration: 0.09, yoyo: true, repeat: 5, delay: d + 0.15, ease: 'sine.inOut', onComplete: () => void (v.rotation = 0) });
       }
       for (const lp of w.lanterns) {
@@ -397,11 +383,11 @@ export class Board {
       const m = w.multiplier ?? 1;
       const label = new Text({
         text: fmt(0),
-        style: { fontFamily: 'Unbounded', fontWeight: '900', fontSize: Math.round(this.cs * (0.44 + Math.min(0.2, w.payout * 0.04))), fill: 0xfff1c2, stroke: { color: 0x3a1a00, width: Math.max(4, this.cs * 0.1), join: 'round' }, dropShadow: { color: 0xff8a1a, alpha: 0.9, blur: 14, distance: 0 } },
+        style: { fontFamily: 'Unbounded', fontWeight: '900', fontSize: Math.round(this.cs * (0.52 + Math.min(0.22, w.payout * 0.04))), fill: 0xffeaa0, stroke: { color: 0x2b1200, width: Math.max(5, this.cs * 0.12), join: 'round' }, dropShadow: { color: 0x000000, alpha: 0.75, blur: 1, distance: Math.max(2, this.cs * 0.06), angle: Math.PI / 2 } },
       });
       label.anchor.set(0.5);
       label.position.set(x, y);
-      label.resolution = 2;
+      label.resolution = 3;
       this.fx.addChild(label);
       gsap.fromTo(label.scale, { x: 0.2, y: 0.2 }, { x: 1, y: 1, duration: 0.45, delay: 0.12, ease: 'back.out(3)' });
       const cnt = { v: 0 };
@@ -442,19 +428,35 @@ export class Board {
     if (giantHit) gsap.delayedCall(0.05, () => this.shatterGiant());
     gsap.delayedCall(0.05, () => this.sfx('shatter'));
     for (const { g } of groups) gsap.to(g, { alpha: 0, duration: 0.25, delay: burstEnd + 0.1, onComplete: () => g.destroy({ children: true }) });
-    // pays fly to the win box
-    for (const { label } of groups) {
+    // pays float off: a gentle rise with a little sway, then they drift up into the win bubble and merge
+    groups.forEach(({ label }, i) => {
       const t = flyTo?.();
-      if (t) {
-        const l = this.fx.toLocal(t);
-        gsap.to(label, { x: l.x, y: l.y, duration: 0.45, delay: 0.1, ease: 'power2.in' });
-        gsap.to(label.scale, { x: 0.45, y: 0.45, duration: 0.45, delay: 0.1, ease: 'power2.in' });
-        gsap.to(label, { alpha: 0, duration: 0.1, delay: 0.5, onComplete: () => label.destroy() });
-      } else gsap.to(label, { alpha: 0, y: label.y - this.cs * 0.4, duration: 0.3, delay: 0.2, onComplete: () => label.destroy() });
-    }
+      const sx = label.x;
+      const sy = label.y;
+      const rise = this.cs * 0.7;
+      const end = t ? this.fx.toLocal(t) : { x: sx, y: sy - this.cs * 2.5 };
+      const k = { u: 0 };
+      gsap.to(k, {
+        u: 1, duration: 1.0, delay: 0.05 + i * 0.08, ease: 'sine.inOut',
+        onUpdate: () => {
+          // up first, then across: a curve rather than a straight shot
+          const up = Math.min(1, k.u * 1.6);
+          const across = Math.max(0, (k.u - 0.25) / 0.75);
+          const e = across * across * (3 - 2 * across);
+          label.x = sx + (end.x - sx) * e + Math.sin(k.u * Math.PI * 2) * this.cs * 0.08;
+          label.y = sy - rise * Math.sin((up * Math.PI) / 2) + (end.y - (sy - rise)) * e;
+          label.scale.set(1 - e * 0.45);
+        },
+        onComplete: () => {
+          gsap.to(label, { alpha: 0, duration: 0.12, onComplete: () => label.destroy() });
+          gsap.to(label.scale, { x: 0.3, y: 0.3, duration: 0.12 });
+        },
+      });
+    });
     this.cells.forEach((v) => {
       if (!v || v.ghost) return;
-      gsap.to(v, { alpha: 1, duration: 0.22, delay: 0.15 });
+      const d = { k: v.dimK };
+      gsap.to(d, { k: 1, duration: 0.22, delay: 0.15, onUpdate: () => v.dim(d.k) });
       gsap.to(v.scale, { x: 1, y: 1, duration: 0.22, delay: 0.15 });
     });
     await wait(burstEnd * 1000 + 300);
@@ -541,30 +543,12 @@ export class Board {
     gsap.to(f, { alpha: 0, duration: 0.5, ease: 'power1.in', onComplete: () => f.destroy() });
   }
 
-  /** a winning cluster goes off: light rays wheel out from its centre, a bloom, and sparkles fizz off its gems */
+  /** a winning cluster goes off: a soft bloom from its centre and sparkles fizz off its gems */
   private celebrate(x: number, y: number, cells: number[], color: number, power: number) {
     const cs = this.cs;
-    const rays = new Graphics();
-    const n = 14;
-    const R = cs * (1.6 + Math.min(2.4, cells.length * 0.12) * (0.7 + power * 0.3));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const wdt = 0.09;
-      rays.moveTo(0, 0).lineTo(Math.cos(a - wdt) * R, Math.sin(a - wdt) * R).lineTo(Math.cos(a + wdt) * R, Math.sin(a + wdt) * R).closePath();
-    }
-    rays.fill({ color, alpha: 0.5 });
-    rays.blendMode = 'add';
-    rays.position.set(x, y);
-    rays.scale.set(0.2);
-    rays.alpha = 0;
-    this.plates.addChildAt(rays, 0);
-    gsap.to(rays, { alpha: 0.85, duration: 0.15 });
-    gsap.to(rays.scale, { x: 1, y: 1, duration: 0.5, ease: 'back.out(1.6)' });
-    gsap.to(rays, { rotation: 0.9, duration: 1.2, ease: 'none' });
-    gsap.to(rays, { alpha: 0, duration: 0.35, delay: 0.85, onComplete: () => rays.destroy() });
-    this.flash(x, y, 0xffffff, cs * (2.6 + power));
-    this.flash(x, y, color, cs * (4 + power * 1.5));
-    const count = Math.round(10 + power * 8);
+    this.flash(x, y, 0xffffff, cs * (1.8 + power * 0.5));
+    this.flash(x, y, color, cs * (3 + power));
+    const count = Math.round(8 + power * 5);
     for (let i = 0; i < count; i++) {
       const p = cells[Math.floor(Math.random() * cells.length)]!;
       gsap.delayedCall(0.1 + Math.random() * 0.8, () => {
@@ -581,7 +565,7 @@ export class Board {
         gsap.to(d, { y: sy - cs * (0.5 + Math.random() * 0.6), x: sx + (Math.random() - 0.5) * cs * 0.5, alpha: 0, duration: 0.7, ease: 'power1.out', onComplete: () => d.destroy() });
       });
     }
-    this.onImpact?.(2 + power * 2);
+    this.onImpact?.(1 + power);
   }
 
   private ember(x: number, y: number) {
@@ -850,13 +834,6 @@ export class Board {
         onComplete: () => s.destroy(),
       });
     }
-    const ring = new Graphics();
-    ring.circle(0, 0, cs * 0.4).stroke({ color, width: Math.max(2, cs * 0.06), alpha: 0.9 });
-    ring.position.set(x, y);
-    ring.blendMode = 'add';
-    this.fx.addChild(ring);
-    gsap.fromTo(ring.scale, { x: 0.5, y: 0.5 }, { x: 1.5, y: 1.5, duration: 0.32, ease: 'power2.out' });
-    gsap.to(ring, { alpha: 0, duration: 0.32, ease: 'power1.in', onComplete: () => ring.destroy() });
     const f = new Sprite(this.glowTex);
     f.anchor.set(0.5);
     f.blendMode = 'add';

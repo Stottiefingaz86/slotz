@@ -188,7 +188,11 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         digby.pose('cheer', 1100);
         await board.wins(wins, (x) => cash(x * bet()), () => hud.target(), 1 + Math.min(2, chain * 0.4));
         total += wins.reduce((a, w) => a + w.payout, 0);
-        hud.win(total * bet(), fsTotal > 0);
+        {
+          const t = total;
+          const fsOn = fsTotal > 0;
+          gsap.delayedCall(0.75, () => hud.win(t * bet(), fsOn));
+        }
         break;
       }
       case 'lanternMove':
@@ -787,7 +791,7 @@ async function start() {
   $('#stage').appendChild(app.canvas);
   board = new Board(tex, app.ticker, sfx);
   board.onImpact = (p) => {
-    shake(Math.min(14, p * 1.6));
+    shake(Math.min(7, p * 1.1));
     ambient.flare(Math.min(1.4, p * 0.18));
   };
   scene.logo.texture = tex.logo!;
