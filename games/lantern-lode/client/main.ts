@@ -4,7 +4,7 @@ import '@fontsource/unbounded/700.css';
 import '@fontsource/unbounded/800.css';
 import '@fontsource/unbounded/900.css';
 import { gsap } from 'gsap';
-import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
+import { Application, Assets, Container, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
@@ -275,6 +275,9 @@ const fmtX = (x: number) => `${x.toLocaleString('en', { maximumFractionDigits: 2
 // ------------------------------------------------------------------ scene
 const scene = {
   bg: new Sprite(),
+  /** the hanging sign: logo plus its two chains running up off the top of the screen; swings as one */
+  sign: new Container(),
+  chains: [] as TilingSprite[],
   /** dark foreground band the characters stand in front of and tuck into */
   front: new Sprite(),
   logo: new Sprite(),
@@ -423,40 +426,32 @@ const hud = {
     }
     return { x: this.spot.cx, y: this.spot.cy };
   },
-  /** the pays have arrived: the bubble appears in the middle (or grows), then drifts up to the top edge */
+  /** the pays have arrived: the bubble swells up in the middle of the board (or grows), then glides up to rest on the top edge */
   win(x: number, total: boolean) {
     const w = this.el.querySelector<HTMLElement>('.ll-win')!;
     if (x <= 0) return;
     w.querySelector('small')!.textContent = total ? 'Total win' : 'Win';
     w.querySelector('b')!.textContent = cash(x);
     const grow = 1 + Math.min(0.45, Math.log10(1 + x / bet()) * 0.28);
-    w.style.setProperty('--grow', String(grow));
     if (this.shown <= 0) {
-      w.classList.remove('rise', 'parked');
-      w.style.left = `${this.spot.cx}px`;
-      w.style.top = `${this.spot.cy}px`;
-      void w.offsetWidth;
-      w.classList.add('on');
-      setTimeout(() => {
-        w.classList.add('parked');
-        w.style.top = `${this.spot.park}px`;
-      }, 380);
+      gsap.killTweensOf(w);
+      gsap.set(w, { left: this.spot.cx, top: this.spot.cy, x: 0, y: 0, xPercent: -50, yPercent: -50, scale: 0.3, opacity: 0 });
+      gsap.to(w, { scale: grow * 1.15, opacity: 1, duration: 0.35, ease: 'back.out(2)' });
+      gsap.to(w, { top: this.spot.park, scale: grow, duration: 0.75, delay: 0.4, ease: 'power2.inOut' });
+    } else {
+      // a new pay merges in: a soft bump, settling at the new size
+      gsap.killTweensOf(w, 'scale');
+      gsap.timeline().to(w, { scale: grow * 1.12, duration: 0.14, ease: 'power2.out' }).to(w, { scale: grow, duration: 0.45, ease: 'elastic.out(1, 0.5)' });
     }
     this.shown = x;
-    w.classList.remove('pop');
-    void w.offsetWidth;
-    w.classList.add('pop');
   },
   /** the round is over: the bubble floats up and away */
   release() {
     const w = this.el.querySelector<HTMLElement>('.ll-win')!;
     if (this.shown <= 0) return;
     this.shown = 0;
-    w.classList.add('rise');
-    setTimeout(() => {
-      if (this.shown > 0) return;
-      w.classList.remove('on', 'rise', 'parked', 'pop');
-    }, 900);
+    gsap.killTweensOf(w);
+    gsap.to(w, { top: `-=${Math.max(70, this.spot.cy * 0.12)}`, opacity: 0, duration: 0.9, ease: 'sine.in' });
   },
   fsLeft: 0,
   fs(spin: number | null, of: number, flash?: string) {
@@ -658,11 +653,15 @@ function layout() {
   scene.bg.texture = bgT;
   const k = Math.max(W / bgT.width, H / bgT.height);
   scene.bg.scale.set(k);
-  scene.bg.anchor.set(0.5);
-  scene.bg.position.set(W / 2, H / 2);
   const bgw = bgT.width * k;
   const bgh = bgT.height * k;
-  ambient.layout(scene.portrait, (u, v) => ({ x: W / 2 + (u - 0.5) * bgw, y: H / 2 + (v - 0.5) * bgh }), bgw, W, H);
+  // desktop: the floor is never cropped (the cart and Digby stand on it); wide screens lose rock from the top instead
+  const bgTop = scene.portrait ? (H - bgh) / 2 : H - bgh;
+  scene.bg.anchor.set(0.5, 0);
+  scene.bg.position.set(W / 2, bgTop);
+  /** a point of the background image (as fractions) on screen */
+  const bgAt = (u: number, v: number) => ({ x: W / 2 + (u - 0.5) * bgw, y: bgTop + v * bgh });
+  ambient.layout(scene.portrait, bgAt, bgw, W, H);
   const logoT = tex.logo!;
   const la = logoT.height / logoT.width;
   const winEl = hud.el.querySelector<HTMLElement>('.ll-win')!;
@@ -675,7 +674,7 @@ function layout() {
     const lw = Math.min(W * 0.66, 420, (H - top - bot) * 0.36);
     scene.logo.scale.set(lw / logoT.width);
     const lh = lw * la;
-    scene.logo.position.set(W / 2 - lw / 2, top - lh * 0.16);
+    hangSign(W / 2, lw, top - lh * 0.16);
     const logoBottom = top + lh * 0.8;
     const strip = Math.max(96, Math.min(H * 0.17, 180));
     const avail = H - bot - strip - logoBottom - 8;
@@ -704,13 +703,12 @@ function layout() {
     const lw = Math.min(side * 0.88, 460);
     scene.logo.scale.set(lw / logoT.width);
     const lh = lw * la;
-    scene.logo.position.set(side / 2 - lw / 2, top - lh * 0.02);
-    // the cart stands where the background's own cart was painted (painted out of the art)
-    const bw = bgT.width * k;
-    const bh = bgT.height * k;
-    const cx = W / 2 + (190 / 1376 - 0.5) * bw;
-    cart.layout(Math.min((245 / 1376) * bw, side * 0.9));
-    cart.root.position.set(Math.max(cart.w * 0.5 + 8, cx), Math.min(H - bot - cart.w * 0.32, H / 2 + (612 / 768 - 0.5) * bh));
+    hangSign(side / 2, lw, top - lh * 0.02);
+    // the cart stands on the painted floor where the background's own cart was (painted out), wheels on the rock
+    const floorPt = bgAt(196 / 1376, 728 / 768);
+    cart.layout(Math.min((290 / 1376) * bgw, side * 1.05));
+    const ch = (tex.cart!.height / tex.cart!.width) * cart.w;
+    cart.root.position.set(Math.max(cart.w * 0.42, floorPt.x), floorPt.y - ch / 2 + ch * 0.02);
     digby.fit(Math.min((H - top - bot) * 0.62, side * 1.1));
     digby.spr.anchor.set(0.5, 1);
     // tucked below the bottom edge of the screen: he stands in the foreground
@@ -721,13 +719,30 @@ function layout() {
   board.root.position.set(gx, gy);
   board.layout(cs);
   hud.spot = { cx: gx + cs * 4, cy: gy + cs * 4, park: gy + cs * 0.35 };
-  if (hud.shown > 0) {
-    winEl.style.left = `${hud.spot.cx}px`;
-    winEl.style.top = `${hud.spot.park}px`;
-  }
-  const ct = cart.root.toGlobal({ x: 0, y: scene.portrait ? -cart.w * 0.02 : cart.w * 0.36 });
-  place(cartEl, ct.x, scene.portrait ? ct.y : Math.min(ct.y + 20, innerHeight - 24), 'center');
+  if (hud.shown > 0) gsap.set(winEl, { left: hud.spot.cx, top: hud.spot.park });
+  // the counter sits on the cart's front face
+  const ct = cart.root.toGlobal({ x: cart.w * 0.06, y: cart.w * 0.02 });
+  place(cartEl, ct.x, ct.y, 'center');
 }
+/** the sign hangs from a beam above the screen: chains run from off the top edge down into the sign's own chain ends */
+function hangSign(cx: number, lw: number, logoTop: number) {
+  const s = lw / tex.logo!.width;
+  scene.sign.position.set(cx, 0);
+  scene.logo.position.set(-lw / 2, logoTop);
+  // the sign's chains start 10 px into the art (where the tile was cut); columns 272 and 763 of 1100
+  const joinY = logoTop + 10 * s;
+  const top = -40;
+  for (const [i, col] of [272, 763].entries()) {
+    const c = scene.chains[i]!;
+    c.tileScale.set(s);
+    c.width = 60 * s;
+    c.height = Math.max(1, joinY - top);
+    c.position.set(-lw / 2 + col * s, top);
+    // the repeat ends exactly where the sign's own chain continues
+    c.tilePosition.y = (joinY - top) % (93 * s);
+  }
+}
+
 /** a dark band across the bottom of the scene, in front of the characters */
 function frontBand(y0: number, y1: number, alpha: number) {
   const c = document.createElement('canvas');
@@ -780,7 +795,7 @@ async function start() {
 
   const names = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'W', 'N'];
   // Digby and the cart are relit to the mine (warm lantern key, cool crystal rim, shadowed feet): tools/art/grade_scene.py
-  const files: Record<string, string> = { bg_portrait: 'bg_portrait.jpg', bg_landscape: 'bg_landscape.jpg', logo: 'logo.png', cart: 'cart_lit.png', cart_front: 'cart_front_lit.png', digby_idle: 'digby_idle_lit.png', digby_cheer: 'digby_cheer_lit.png', digby_swing: 'digby_swing_lit.png', digby_gasp: 'digby_gasp_lit.png', digby_push: 'digby_push_lit.png' };
+  const files: Record<string, string> = { bg_portrait: 'bg_portrait.jpg', bg_landscape: 'bg_landscape.jpg', logo: 'logo.png', chain_tile: 'chain_tile.png', cart: 'cart_lit.png', cart_front: 'cart_front_lit.png', digby_idle: 'digby_idle_lit.png', digby_cheer: 'digby_cheer_lit.png', digby_swing: 'digby_swing_lit.png', digby_gasp: 'digby_gasp_lit.png', digby_push: 'digby_push_lit.png' };
   for (const n of names) files[n] = `${n}.png`;
   const loaded = await Promise.all(Object.entries(files).map(async ([k, f]) => [k, (await Assets.load(`./art/${f}`)) as Texture] as const));
   tex = Object.fromEntries(loaded);
@@ -795,6 +810,12 @@ async function start() {
     ambient.flare(Math.min(1.4, p * 0.18));
   };
   scene.logo.texture = tex.logo!;
+  for (let i = 0; i < 2; i++) {
+    const c = new TilingSprite({ texture: tex.chain_tile!, width: 10, height: 10 });
+    scene.chains.push(c);
+    scene.sign.addChild(c);
+  }
+  scene.sign.addChild(scene.logo);
   cart.spr.texture = tex.cart!;
   cart.glow.texture = glowTexture();
   cart.glow.tint = 0xffc23d;
@@ -812,14 +833,15 @@ async function start() {
   cartShadow.alpha = 0.9;
   cart.root.addChildAt(cartShadow, 0);
   cart.shadowSpr = cartShadow;
-  scene.stage.addChild(scene.logo, board.root, cart.root, digby.shadow, digby.spr, scene.front);
+  scene.stage.addChild(scene.sign, board.root, cart.root, digby.shadow, digby.spr, scene.front);
   ambient = new Ambient(glowTexture(), app.ticker);
   app.stage.addChild(scene.bg, ambient.back, scene.stage, ambient.front);
   // the sign sways on its chains, Digby breathes
   let t = 0;
   app.ticker.add((tk) => {
     t += tk.deltaMS / 1000;
-    scene.logo.rotation = Math.sin(t * 0.9) * 0.008;
+    // the whole sign swings gently from the beam above
+    scene.sign.rotation = Math.sin(t * 0.9) * 0.006;
     digby.spr.scale.y = digby.base * (1 + Math.sin(t * 2.2) * 0.012);
     // the lanterns flicker on Digby and the cart
     const fl = 0.93 + 0.07 * (Math.sin(t * 7.3) * 0.5 + Math.sin(t * 13.1) * 0.3 + Math.sin(t * 2.1) * 0.2);

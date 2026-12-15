@@ -21,16 +21,12 @@ html, body { margin: 0; height: 100%; background: #070b14; overflow: hidden; -we
 .ll-hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; font-family: 'Outfit Variable', system-ui, sans-serif; }
 .ll-hud > div { position: absolute; transform: translate(-50%, -50%); }
 .ll-hud > .ll-win { z-index: 2; }
-.ll-win { --grow: 1; display: flex; flex-direction: column; align-items: center; padding: 7px 26px 9px; border-radius: 999px;
+.ll-win { display: flex; flex-direction: column; align-items: center; padding: 7px 26px 9px; border-radius: 999px;
   background: radial-gradient(120% 140% at 50% 0%, rgba(255,214,120,.28), rgba(40,22,4,.88) 55%, rgba(14,8,2,.92));
   border: 1.5px solid rgba(255,206,110,.75); box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 0 28px rgba(255,170,50,.45), 0 10px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,240,200,.45);
-  opacity: 0; transform: translate(-50%, -50%) scale(.3); transition: opacity .25s, transform .4s cubic-bezier(.2,1.5,.4,1), top .55s cubic-bezier(.3,.9,.3,1), left .55s; white-space: nowrap; }
-.ll-win.on { opacity: 1; transform: translate(-50%, -50%) scale(calc(var(--grow) * 1.15)); }
-.ll-win.on.parked { transform: translate(-50%, -50%) scale(var(--grow)); }
-.ll-win.rise { opacity: 0; transform: translate(-50%, calc(-50% - 90px)) scale(calc(var(--grow) * 1.1)); transition: opacity .8s ease-in, transform .9s cubic-bezier(.3,.6,.4,1); }
+  opacity: 0; white-space: nowrap; will-change: transform, top, opacity; }
 .ll-win small { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #ffd98a; font-weight: 700; }
 .ll-win b { font-family: Unbounded, sans-serif; font-weight: 800; font-size: 22px; color: #fff; line-height: 1.15; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 14px rgba(255,190,80,.6); }
-.ll-win.pop b { animation: ll-pop .45s cubic-bezier(.2,1.6,.4,1); }
 @keyframes ll-pop { from { transform: scale(1.3); } to { transform: none; } }
 .ll-fs { display: flex; align-items: center; gap: 10px; padding: 6px 16px; border-radius: 999px; background: rgba(12,16,30,.82); border: 1px solid rgba(255,182,61,.55); box-shadow: 0 0 22px rgba(255,160,40,.35); opacity: 0; transition: opacity .25s; }
 .ll-fs.on { opacity: 1; }
