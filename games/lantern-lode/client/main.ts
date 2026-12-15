@@ -675,7 +675,8 @@ function layout() {
     scene.logo.scale.set(lw / logoT.width);
     const lh = lw * la;
     hangSign(W / 2, lw, top - lh * 0.16);
-    const logoBottom = top + lh * 0.8;
+    // the sign's real bottom edge (its art fills the image to the bottom), plus breathing room for the top row's bob and pop
+    const logoBottom = top - lh * 0.16 + lh + 10;
     const strip = Math.max(96, Math.min(H * 0.17, 180));
     const avail = H - bot - strip - logoBottom - 8;
     cs = Math.floor(Math.min((W - 14) / 8, avail / 8));
@@ -833,7 +834,8 @@ async function start() {
   cartShadow.alpha = 0.9;
   cart.root.addChildAt(cartShadow, 0);
   cart.shadowSpr = cartShadow;
-  scene.stage.addChild(scene.sign, board.root, cart.root, digby.shadow, digby.spr, scene.front);
+  // the sign hangs in front of the board: nothing on the board can pass over it
+  scene.stage.addChild(board.root, scene.sign, cart.root, digby.shadow, digby.spr, scene.front);
   ambient = new Ambient(glowTexture(), app.ticker);
   app.stage.addChild(scene.bg, ambient.back, scene.stage, ambient.front);
   // the sign sways on its chains, Digby breathes

@@ -197,7 +197,8 @@ export class Board {
   /** the board clips falling gems with feathered top and bottom edges, so they drop in from just above the top row */
   private makeClip() {
     const cs = this.cs;
-    const top = cs * 0.95;
+    // new gems appear right at the top row, not a row above it
+    const top = cs * 0.4;
     const bot = cs * 0.7;
     const h = this.size + top + bot;
     const c = document.createElement('canvas');
@@ -206,7 +207,7 @@ export class Board {
     const x = c.getContext('2d')!;
     const g = x.createLinearGradient(0, 0, 0, c.height);
     g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop((top * 0.75) / h, 'rgba(255,255,255,1)');
+    g.addColorStop((top * 0.9) / h, 'rgba(255,255,255,1)');
     g.addColorStop(1 - (bot * 0.6) / h, 'rgba(255,255,255,1)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g;
