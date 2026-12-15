@@ -8,7 +8,8 @@ import { connect, type PlatformClient } from '../../../packages/platform/src/cli
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { SCRATCH_HIT, SCRATCH_LOSERS, SCRATCH_RTP, SCRATCH_SERIES, SCRATCH_SERIES_SIZE, scratchCard, scratchPay, type ScratchSpot } from '../../../packages/platform/src/scratch.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
-import { coin, icons } from '../../../packages/shell/src/icons.js';
+import { icons } from '../../../packages/shell/src/icons.js';
+import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { CardView } from './card.js';
 import { money as fmtPrize } from './print.js';
 import { Sound } from './sound.js';
@@ -48,6 +49,7 @@ const st = {
   auto: { running: false, remaining: 0, infinite: false },
 };
 let card: CardView;
+let chrome: GameChrome;
 let brand: HTMLImageElement, coinImg: HTMLImageElement;
 const sound = new Sound();
 const curSym = () => (['USDT', 'USD', 'USDC'].includes(st.currency) ? '$' : st.currency);
@@ -62,18 +64,8 @@ function render() {
   $('#app').innerHTML = `
   <div class="ck">
     <div class="game">
-      <header class="hd">
-        <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
-        <button class="hd-i" data-rules aria-label="How to play">${ic('info')}</button>
-        <span class="hd-t"><span class="gem" aria-hidden="true"></span>Emerald Fortune</span><span class="hd-by" aria-hidden="true"><img src="./art/slotzi.png" alt=""></span>
-        <span class="grow"></span>
-        <button class="hd-i" data-sound aria-label="Sound">${ic(store.get('sound', '0') === '1' ? 'soundOn' : 'soundOff')}</button>
-        <span class="bal"><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
-        <button class="hd-fair" data-fair-open>${ic('shield')}<span>Provably fair</span></button>
-      </header>
       <main class="stage" data-stage>
         <div class="table" aria-hidden="true"></div>
-        <aside class="prizes" data-prizes></aside>
         <div class="recent" data-hist aria-label="Last cards"></div>
         <div class="toast" data-toast hidden></div>
         <div class="wincard" data-wincard hidden><small data-wc-t>YOU WON</small><b data-wc-amt></b><span data-wc-x></span></div>
@@ -107,8 +99,7 @@ function render() {
       <h3>Your cards</h3>
       <table><thead><tr><th>Card</th><th>Stake</th><th>Winning numbers</th><th>Multiplier</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="5">Your cards this session show here.</td></tr></tbody></table>
     </section>
-  </div>
-  <div class="modal" data-modal hidden><div class="sheet" role="dialog" aria-modal="true"><button class="x" data-modal-x aria-label="Close">${ic('close')}</button><div data-modal-body></div></div></div>`;
+  </div>`;
 }
 
 // ------------------------------------------------------------------ inputs
@@ -120,7 +111,7 @@ function setBet(micros: number) {
 }
 function setBalance(b: number) {
   st.balance = b;
-  $('[data-balance]').textContent = money(b);
+  chrome?.balance(b / MICRO);
 }
 
 // ------------------------------------------------------------------ a card
@@ -310,17 +301,9 @@ function sync() {
   const lock = live() || st.auto.running || st.busy;
   document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('[data-bet], [data-half], [data-double], [data-count], [data-tab]').forEach((el) => (el.disabled = lock));
   $('[data-top]').textContent = `Top prize ${curSym() === '$' ? '$' : ''}${(bet / MICRO * 10000).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-  renderPrizes(bet);
+  if (chrome?.menuOpen) chrome.render();
 }
 
-let prizesKey = '';
-function renderPrizes(bet: number) {
-  const key = `${bet}|${st.currency}`;
-  if (key === prizesKey) return;
-  prizesKey = key;
-  const rows = SCRATCH_SERIES.map((r) => `<tr><td>${fmtPrize((r.x * bet) / MICRO, curSym())}</td><td>${r.count.toLocaleString('en-US')}</td><td>1 in ${fmtOdds(SCRATCH_SERIES_SIZE / r.count)}</td></tr>`).join('');
-  $('[data-prizes]').innerHTML = `<h4>Prizes</h4><p>per 10,000,000 cards</p><table><thead><tr><th>Prize</th><th>Cards</th><th>Odds</th></tr></thead><tbody>${rows}</tbody></table><p class="foot">${SCRATCH_LOSERS.toLocaleString('en-US')} cards win nothing · RTP ${(SCRATCH_RTP * 100).toFixed(2)}%</p>`;
-}
 const fmtOdds = (v: number) => (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1).replace(/\.0$/, ''));
 
 function renderHist() {
@@ -363,13 +346,9 @@ function winCard(title: string, x: number, win: number) {
 }
 
 let toastT = 0;
-function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
-  const el = $('[data-toast]');
-  el.textContent = text;
-  el.className = `toast ${kind}`;
-  el.hidden = false;
-  clearTimeout(toastT);
-  toastT = window.setTimeout(() => (el.hidden = true), 2400);
+function toast(text: string, _kind: 'win' | 'err' | 'info' = 'info') {
+  void toastT;
+  chrome.toast(text);
 }
 const msg = (e: unknown) => {
   const m = (e as { message?: string })?.message ?? String(e);
@@ -377,30 +356,55 @@ const msg = (e: unknown) => {
 };
 let maxWinAmount = 0;
 
-// ------------------------------------------------------------------ fairness and rules
-function openModal(html: string) {
-  $('[data-modal-body]').innerHTML = html;
-  $('[data-modal]').hidden = false;
+// ------------------------------------------------------------------ menu tabs (shared slot menu)
+let fairExtra = '';
+const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
+function paytableHtml() {
+  const bet = betMicros();
+  const rows = SCRATCH_SERIES.map((r) => `<tr><td>${fmtX(r.x)}</td><td>${fmtPrize((r.x * bet) / MICRO, curSym())}</td><td>${r.count.toLocaleString('en-US')}</td><td>1 in ${fmtOdds(SCRATCH_SERIES_SIZE / r.count)}</td></tr>`).join('');
+  return `<div class="sm-feature"><span class="sym num">07</span><p><b>Match a number</b>Any of YOUR NUMBERS that matches any WINNING NUMBER wins the prize printed under it.</p></div>
+    <div class="sm-feature"><span class="sym star">★</span><p><b>Star</b>Wins the prize under it instantly.</p></div>
+    <div class="sm-feature"><span class="sym gem">◆</span><p><b>Emerald</b>Wins all 15 prizes on the card.</p></div>
+    <h3>Prizes at your stake, in every 10,000,000 cards</h3>
+    <table class="ef-pay"><thead><tr><th>Pays</th><th>Prize</th><th>Cards</th><th>Odds</th></tr></thead><tbody>${rows}<tr class="dim"><td>0×</td><td>No win</td><td>${SCRATCH_LOSERS.toLocaleString('en-US')}</td><td></td></tr></tbody></table>`;
 }
-function fairness(extra = '') {
-  openModal(`<h2>${ic('shield')} Fairness</h2>
-    <p class="lead">Every card comes from your own seeds. A stream of numbers <code>HMAC-SHA256(server seed, client seed:nonce:block)</code> first picks the card's place in a fixed series of 10,000,000 cards (that sets the win), then prints the card: the winning numbers, your numbers, stars and prizes. You see the hashed server seed now and the seed itself when you rotate, and every card can be printed again from the seeds.</p>
-    <label class="fl"><span>Active client seed</span></label>
-    <div class="field"><input data-cs value="${st.clientSeed}" aria-label="Client seed"><button class="txt" data-cs-save>Change</button></div>
-    <label class="fl"><span>Active server seed (hashed)</span></label>
-    <div class="field ro mono"><output>${st.serverSeedHash}</output></div>
-    <label class="fl"><span>Next card nonce</span></label>
-    <div class="field ro"><output>${st.nonce + 1}</output></div>
-    <button class="act ghost wide" data-rotate><b>Rotate seed pair</b><small>Reveals this server seed so you can check every card bought with it</small></button>
-    <div data-verify-out>${extra}</div>
+function rulesHtml() {
+  return `<div class="sm-facts">
+      <div class="sm-fact"><span class="sm-label">RTP</span><b>${pct(SCRATCH_RTP)}</b></div>
+      <div class="sm-fact"><span class="sm-label">Top prize</span><b>10,000×</b></div>
+      <div class="sm-fact"><span class="sm-label">Cards that win</span><b>1 in ${ODDS}</b></div>
+      <div class="sm-fact"><span class="sm-label">Chances per card</span><b>15</b></div>
+    </div>
+    <h3>How to play</h3>
+    <p>Pick your stake and buy a card. Every prize printed on it is a multiple of your stake.</p>
+    <p>Scratch the silver with your finger or mouse, or press <b>Reveal all</b>. Match any of <b>YOUR NUMBERS</b> to any of the <b>WINNING NUMBERS</b> to win the prize shown for that number. A <b>★</b> wins its prize instantly; an <b>◆</b> wins all 15 prizes. A card's total is the sum of everything it wins.</p>
+    <h3>Fairness and maths</h3>
+    <p>Every card is drawn from the same fixed series of 10,000,000 cards (see Paytable), so each card has the same chance. The card is paid when bought; the win is added to your balance once it is scratched. Theoretical RTP ${pct(SCRATCH_RTP)}.</p>
+    <p>Shortcuts: Space buys a card or reveals it; A halves and S doubles the stake.${maxWinAmount ? ` Max win per card: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>
+    <p>Malfunction voids all pays and plays.</p>`;
+}
+function historyHtml() {
+  if (!st.done.length) return '<div class="sm-empty">No cards yet this session.</div>';
+  return `<div class="sm-hist">${st.done
+    .map((d) => `<div class="sm-h"><span>Card #${d.nonce}</span><span class="w ${d.win > 0 ? 'pos' : ''} sm-num">${d.win > 0 ? '+' : ''}${money(d.win)}</span>
+      <span class="meta">Stake ${money(d.bet)} · winning ${d.card.winning.join(', ')}</span><span class="meta sm-num">${fmtX(d.x)}</span></div>`)
+    .join('')}</div>`;
+}
+function fairHtml() {
+  return `<p>Every card comes from your own seeds. <code>HMAC-SHA256(server seed, client seed:nonce:block)</code> first picks the card's place in the fixed series of 10,000,000 cards (that sets the win), then prints the card. You see the hashed server seed now and the seed itself when you rotate; every card can be printed again from the seeds.</p>
+    <span class="sm-label">Server seed hash</span><code>${st.serverSeedHash}</code>
+    <span class="sm-label">Your client seed</span><div class="ef-row"><input data-cs value="${st.clientSeed}" spellcheck="false" autocomplete="off"><button class="sm-ghost" data-cs-save>Change</button></div>
+    <span class="sm-label">Next card nonce</span><code>${st.nonce + 1}</code>
+    <button class="sm-cta" data-rotate>Reveal seed and verify my cards</button>
+    ${fairExtra}
     <h3>Print any card again</h3>
-    <div class="two"><input data-v-ss placeholder="Server seed"><input data-v-cs placeholder="Client seed"></div>
-    <div class="two"><input data-v-n placeholder="Nonce" inputmode="numeric"><button class="act" data-v-go><b>Print</b></button></div>
-    <p class="calc" data-v-res></p>`);
+    <div class="ef-row"><input data-v-ss placeholder="Server seed"><input data-v-cs placeholder="Client seed"></div>
+    <div class="ef-row"><input data-v-n placeholder="Nonce" inputmode="numeric"><button class="sm-ghost" data-v-go>Print</button></div>
+    <p class="calc" data-v-res></p>`;
 }
 const cardLine = (c: Card) => `Winning ${c.winning.join(', ')} · ${c.spots.map((s) => (s.kind === 'num' ? s.n : s.kind === 'star' ? '★' : '◆') + '=' + s.prize + '×').join(' ')}`;
 async function rotate() {
-  if (live()) return toast('Finish this card first', 'err');
+  if (live()) return toast('Finish this card first');
   try {
     const r = await st.client.call<{ revealed: { serverSeed: string; serverSeedHash: string }; next: { serverSeedHash: string; clientSeed: string } }>('game', 'rotateSeed', { session: st.session });
     st.serverSeedHash = r.next.serverSeedHash;
@@ -414,25 +418,14 @@ async function rotate() {
       return { d, x: scratchPay(c).x, ok: JSON.stringify({ w: c.winning, s: c.spots }) === JSON.stringify({ w: d.card.winning, s: d.card.spots }) };
     }));
     const ok = hashOk && rows.every((q) => q.ok);
-    fairness(`<div class="verified ${ok ? 'ok' : 'bad'}">
-      <b>${ok ? 'Verified' : 'Mismatch'}: ${hashOk ? 'the revealed seed matches its hash' : 'the seed does not match its hash'}${rows.length ? ` and all ${rows.length} cards printed again here match yours` : ''}.</b>
-      <div class="field ro mono"><output>${seed}</output></div>
-      ${rows.length ? `<table><thead><tr><th>Nonce</th><th>Pays</th><th></th></tr></thead><tbody>${rows.slice(0, 12).map((q) => `<tr><td>${q.d.nonce}</td><td>${fmtX(q.x)}</td><td class="${q.ok ? 'g' : 'r'}">${q.ok ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
-    </div>`);
+    fairExtra = `<div data-v="fairResult" class="${ok ? 'ok' : 'bad'}" style="margin-top:12px"><b>${ok ? '✓' : '✗'} ${hashOk ? 'The revealed seed matches its hash' : 'The seed does not match its hash'}${rows.length ? ` and all ${rows.length} cards printed again match yours` : ''}.</b>
+      <span class="sm-label">Revealed seed</span><code>${seed}</code>
+      ${rows.length ? `<div class="sm-hist">${rows.slice(0, 12).map((q) => `<div class="sm-h"><span>Card #${q.d.nonce}</span><span class="w ${q.ok ? 'pos' : ''}">${q.ok ? '✓' : '✗'}</span><span class="meta">Pays ${fmtX(q.x)}</span></div>`).join('')}</div>` : ''}<p>A new seed is now committed.</p></div>`;
+    chrome.openMenu('fair');
     ($('[data-v-ss]') as HTMLInputElement).value = seed;
   } catch (e) {
-    toast(msg(e), 'err');
+    toast(msg(e));
   }
-}
-function rules() {
-  const bet = betMicros();
-  const rows = SCRATCH_SERIES.map((r) => `<tr><td>${fmtX(r.x)}</td><td>${fmtPrize((r.x * bet) / MICRO, curSym())}</td><td>${r.count.toLocaleString('en-US')}</td></tr>`).join('');
-  openModal(`<h2>${ic('info')} How to play</h2>
-    <ol class="steps"><li>Pick your <b>stake</b> and hit <b>Buy card</b>. The prizes printed on the card are multiples of your stake.</li><li>Scratch the silver with your finger or mouse, or hit <b>Reveal all</b>.</li><li>Match any of <b>YOUR NUMBERS</b> to any of the <b>WINNING NUMBERS</b> to win the prize shown for that number. Find a <b>★</b> to win that prize instantly. Find a <b>◆</b> to win <b>all 15 prizes</b>.</li></ol>
-    <div class="facts"><span><b>${(SCRATCH_RTP * 100).toFixed(0)}%</b>RTP</span><span><b>1 in ${ODDS}</b>Cards win</span><span><b>10,000×</b>Top prize</span><span><b>15</b>Chances</span></div>
-    <h3>Prizes in every 10,000,000 cards</h3>
-    <table><thead><tr><th>Pays</th><th>At your stake</th><th>Cards</th></tr></thead><tbody>${rows}<tr><td>0×</td><td>—</td><td>${SCRATCH_LOSERS.toLocaleString('en-US')}</td></tr></tbody></table>
-    <p class="muted small">A card's total is the sum of every prize it wins. Every card is drawn from the same series, so each has the same chance. Cards are paid when bought; the win is shown once you have scratched it. Shortcuts: Space buys a card or reveals it, A halves and S doubles the stake.${maxWinAmount ? ` Max win per card: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -449,16 +442,6 @@ function wire() {
     if (t.closest('[data-act]')) return mainAction();
     if (t.closest('[data-half]')) return setBet(Math.round(betMicros() / 2));
     if (t.closest('[data-double]')) return setBet(Math.min(st.balance, betMicros() * 2));
-    if (t.closest('[data-fair-open]')) return fairness();
-    if (t.closest('[data-rules]')) return rules();
-    if (t.closest('[data-sound]')) {
-      const on = !sound.on;
-      sound.setOn(on);
-      store.set('sound', on ? '1' : '0');
-      $('[data-sound]').innerHTML = ic(on ? 'soundOn' : 'soundOff');
-      return;
-    }
-    if (t.closest('[data-modal-x]') || t.matches('[data-modal]')) return void ($('[data-modal]').hidden = true);
     if (t.closest('[data-rotate]')) return void rotate();
     if (t.closest('[data-cs-save]')) {
       const v = $<HTMLInputElement>('[data-cs]').value.trim();
@@ -477,10 +460,6 @@ function wire() {
       $('[data-v-res]').textContent = `Pays ${fmtX(scratchPay(c).x)}. ${cardLine(c)}`;
       return;
     }
-    if (t.closest('[data-home]')) {
-      if (embedded) window.parent.postMessage({ type: 'slotmaker:close' }, '*');
-      else history.back();
-    }
   });
   document.addEventListener('input', (e) => {
     if ((e.target as HTMLElement).matches('[data-bet]')) store.set('bet', (e.target as HTMLInputElement).value);
@@ -488,7 +467,7 @@ function wire() {
   });
   $('[data-bet]').addEventListener('blur', () => setBet(betMicros()));
   document.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement).matches('input, select')) return;
+    if ((e.target as HTMLElement).matches('input, select') || chrome?.menuOpen) return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) mainAction();
@@ -496,7 +475,6 @@ function wire() {
     const idle = !st.auto.running && !live();
     if (e.key === 'a' && idle) setBet(Math.round(betMicros() / 2));
     if (e.key === 's' && idle) setBet(Math.min(st.balance, betMicros() * 2));
-    if (e.key === 'Escape') $('[data-modal]').hidden = true;
   });
 }
 
@@ -522,8 +500,19 @@ async function boot() {
   st.clientSeed = a.fairness.clientSeed;
   st.nonce = a.fairness.nonce;
   document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = curSym()));
-  $('[data-fun-tag]').hidden = !st.fun;
-  $('[data-coin]').innerHTML = coin(st.currency);
+  chrome = new GameChrome({
+    name: 'Emerald Fortune',
+    subtitle: `Scratch card · RTP ${(SCRATCH_RTP * 100).toFixed(0)}% · Top prize 10,000× · 1 in ${ODDS} wins`,
+    currency: st.currency,
+    onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
+    paytable: paytableHtml,
+    rules: rulesHtml,
+    history: historyHtml,
+    fair: fairHtml,
+    onSettings: (s) => sound.setOn(s.sound),
+    theme: { '--sm-accent': '#22c55e', '--sm-accent-2': '#86efac', '--sm-accent-ink': '#052814', '--sm-surface-solid': '#121816', '--sm-glass': 'rgba(12,20,16,.62)' },
+  });
+  chrome.mount();
   setBalance(a.balance);
   const load = async (src: string) => {
     const im = new Image();
@@ -537,7 +526,6 @@ async function boot() {
   card.onReveal = onReveal;
   card.onScratch = (n, v) => sound.scratch(n, v);
   await card.prepare();
-  sound.setOn(store.get('sound', '0') === '1');
   // the coin you scratch with, as the pointer
   {
     const k = document.createElement('canvas');

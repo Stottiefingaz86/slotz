@@ -6,9 +6,9 @@
 import { numberCaption, prizeCaption, type ScratchSpot } from '../../../packages/platform/src/scratch.js';
 
 export const W = 600;
-export const H = 1060;
-/** the tear line between the card and its stub */
-export const PERF_Y = 986;
+export const H = 1000;
+/** bottom of the printed face (no stub: the card is one piece) */
+export const PERF_Y = H;
 
 export type Shape = { kind: 'circle'; cx: number; cy: number; r: number } | { kind: 'rect'; x: number; y: number; w: number; h: number; r: number };
 export interface Area { id: string; shape: Shape; box: { x: number; y: number; w: number; h: number } }
@@ -47,6 +47,20 @@ export function rr(c: CanvasRenderingContext2D, x: number, y: number, w: number,
   c.arcTo(x, y + h, x, y, r);
   c.arcTo(x, y, x + w, y, r);
   c.closePath();
+}
+/** a frame: outer rounded rect minus inner, for an even-odd fill */
+function framePath(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, inset: number) {
+  const sub = (x: number, y: number, w: number, h: number, r: number) => {
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  };
+  c.beginPath();
+  sub(x, y, w, h, r);
+  sub(x + inset, y + inset, w - inset * 2, h - inset * 2, r);
 }
 export function shapePath(c: CanvasRenderingContext2D, s: Shape, grow = 0) {
   if (s.kind === 'circle') {
@@ -124,7 +138,7 @@ export function latexTexture(scale: number) {
       // brushed silver: soft large sheen + diagonal banding + grain
       const sheen = 0.5 + 0.5 * Math.sin((x * 0.9 + y * 0.45) / (w * 0.28));
       const g = (grain(x * 0.9, y * 0.9) - 0.5) * 0.09 + (grain(x * 0.11, y * 2.3) - 0.5) * 0.05;
-      let L = 0.69 + sheen * 0.09 + g - line * major * 0.2;
+      let L = 0.72 + sheen * 0.08 + g - line * major * 0.11;
       L = Math.min(1, Math.max(0, L));
       img.data[i * 4] = L * 255 * 0.985;
       img.data[i * 4 + 1] = L * 255 * 0.99;
@@ -269,13 +283,10 @@ export function star(c: CanvasRenderingContext2D, cx: number, cy: number, r: num
   c.restore();
 }
 
-function goldGrad(c: CanvasRenderingContext2D, y0: number, y1: number) {
-  const g = c.createLinearGradient(0, y0, 0, y1);
-  g.addColorStop(0, '#fff4c2');
-  g.addColorStop(0.35, '#f7cf55');
-  g.addColorStop(0.62, '#c98a12');
-  g.addColorStop(1, '#ffe38a');
-  return g;
+/** printed spot gold: one flat ink, the way a ticket is printed */
+const GOLD = '#f2c230';
+function goldGrad(_c: CanvasRenderingContext2D, _y0: number, _y1: number) {
+  return GOLD;
 }
 
 /** fit a string into a width by condensing it */
@@ -439,7 +450,7 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   if (p.brand?.naturalWidth) {
     const bw = 74, bh = (bw * p.brand.naturalHeight) / p.brand.naturalWidth;
     c.save();
-    rr(c, 14, 12, bw + 16, bh + 12, 8);
+    rr(c, 20, 20, bw + 16, bh + 12, 8);
     c.fillStyle = 'rgba(255,255,255,.94)';
     c.shadowColor = 'rgba(0,0,0,.3)';
     c.shadowBlur = 6;
@@ -447,23 +458,24 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.shadowBlur = 0;
     c.filter = 'brightness(0) saturate(100%)';
     c.globalAlpha = 0.85;
-    c.drawImage(p.brand, 22, 18, bw, bh);
+    c.drawImage(p.brand, 28, 26, bw, bh);
     c.restore();
   }
-  // stake corner, like the price on a shop ticket
+
+  // silver foil frame
   c.save();
-  rr(c, W - 112, 12, 98, 50, 8);
-  c.fillStyle = '#fff';
-  c.shadowColor = 'rgba(0,0,0,.3)';
-  c.shadowBlur = 6;
-  c.fill();
-  c.shadowBlur = 0;
-  c.textAlign = 'center';
-  c.fillStyle = '#0b3b24';
-  c.font = `700 10px ${FONT_CAP}`;
-  c.fillText('STAKE', W - 63, 28);
-  c.font = `24px ${FONT_NUM}`;
-  fitText(c, money(p.stake, p.cur), W - 63, 54, 86);
+  framePath(c, 0, 0, W, PERF_Y, 6, 9);
+  const fr = c.createLinearGradient(0, 0, W, PERF_Y);
+  fr.addColorStop(0, '#f2f5f7');
+  fr.addColorStop(0.3, '#9aa6ae');
+  fr.addColorStop(0.55, '#e9eef1');
+  fr.addColorStop(0.8, '#8f9ba3');
+  fr.addColorStop(1, '#eef2f4');
+  c.fillStyle = fr;
+  c.fill('evenodd');
+  c.strokeStyle = 'rgba(0,40,20,.5)';
+  c.lineWidth = 1;
+  c.strokeRect(9.5, 9.5, W - 19, PERF_Y - 19);
   c.restore();
 
   logoText(c, 'base');
@@ -484,10 +496,7 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.fill();
   }
   rr(c, -rw / 2, -rh / 2, rw, rh, 6);
-  c.fillStyle = goldGrad(c, -rh / 2, rh / 2);
-  c.shadowColor = 'rgba(0,0,0,.35)';
-  c.shadowBlur = 8;
-  c.shadowOffsetY = 3;
+  c.fillStyle = GOLD;
   c.fill();
   c.shadowColor = 'transparent';
   c.textAlign = 'center';
@@ -512,17 +521,11 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   const panel = (x: number, y: number, w: number, h: number, title: string) => {
     c.save();
     rr(c, x, y, w, h, 16);
-    c.fillStyle = goldGrad(c, y, y + h);
-    c.shadowColor = 'rgba(0,0,0,.4)';
-    c.shadowBlur = 12;
-    c.shadowOffsetY = 4;
+    c.fillStyle = GOLD;
     c.fill();
     c.shadowColor = 'transparent';
     rr(c, x + 5, y + 5, w - 10, h - 10, 12);
-    const pg = c.createLinearGradient(0, y, 0, y + h);
-    pg.addColorStop(0, '#fffbea');
-    pg.addColorStop(1, '#f3ecd0');
-    c.fillStyle = pg;
+    c.fillStyle = '#fbf6e4';
     c.fill();
     c.clip();
     // watermark and fine waves, like the print under real latex
@@ -550,12 +553,9 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     const tw = c.measureText(title).width + 36;
     rr(c, x + 18, y - 12, tw, 32, 10);
     c.fillStyle = '#0b3b24';
-    c.shadowColor = 'rgba(0,0,0,.3)';
-    c.shadowBlur = 5;
     c.fill();
-    c.shadowColor = 'transparent';
     c.lineWidth = 2;
-    c.strokeStyle = '#f7cf55';
+    c.strokeStyle = GOLD;
     c.stroke();
     c.fillStyle = '#fff';
     c.fillText(title, x + 36, y + 11);
@@ -595,34 +595,34 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     if (sp.kind === 'num') {
       c.fillStyle = ink;
       c.font = `32px ${FONT_NUM}`;
-      c.fillText(String(sp.n).padStart(2, '0'), cx, a.y + 35);
+      c.fillText(String(sp.n).padStart(2, '0'), cx, a.y + 31);
       c.font = `700 9.5px ${FONT_CAP}`;
       c.fillStyle = '#7a8087';
-      c.fillText(numberCaption(sp.n!), cx, a.y + 46);
+      c.fillText(numberCaption(sp.n!), cx, a.y + 43);
     } else if (sp.kind === 'star') {
-      star(c, cx - 26, a.y + 25, 15);
+      star(c, cx - 26, a.y + 23, 14);
       c.font = `800 13px ${FONT_CAP}`;
       c.fillStyle = '#8a5300';
       c.textAlign = 'left';
-      c.fillText('WIN', cx - 6, a.y + 23);
-      c.fillText('PRIZE', cx - 6, a.y + 36);
+      c.fillText('WIN', cx - 6, a.y + 21);
+      c.fillText('PRIZE', cx - 6, a.y + 34);
       c.textAlign = 'center';
     } else {
-      emerald(c, cx - 28, a.y + 26, 34, 27, 0, false);
+      emerald(c, cx - 28, a.y + 23, 32, 25, 0, false);
       c.font = `800 13px ${FONT_CAP}`;
       c.fillStyle = '#0b5a36';
       c.textAlign = 'left';
-      c.fillText('WIN ALL', cx - 6, a.y + 23);
-      c.fillText('15 PRIZES', cx - 6, a.y + 36);
+      c.fillText('WIN ALL', cx - 6, a.y + 21);
+      c.fillText('15 PRIZES', cx - 6, a.y + 34);
       c.textAlign = 'center';
     }
     // prize strip
-    rr(c, a.x + 10, a.y + 52, a.w - 20, 18, 9);
-    c.fillStyle = sp.kind === 'num' ? '#e8f5ec' : '#fff1c9';
+    rr(c, a.x + 8, a.y + 49, a.w - 16, 23, 7);
+    c.fillStyle = sp.kind === 'num' ? '#0d5a34' : '#c98a12';
     c.fill();
-    c.fillStyle = '#0b4d2c';
-    c.font = `15px ${FONT_NUM}`;
-    fitText(c, money(sp.prize * p.stake, p.cur), cx, a.y + 66, a.w - 30);
+    c.fillStyle = '#fff';
+    c.font = `19px ${FONT_NUM}`;
+    fitText(c, money(sp.prize * p.stake, p.cur), cx, a.y + 68, a.w - 26);
     c.restore();
   }
 
@@ -634,7 +634,7 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   c.fillText('Match any of YOUR NUMBERS to any of the WINNING NUMBERS to win the PRIZE', 30, 905);
   c.fillText('shown for that number.  Find a ★ to win that PRIZE instantly.  Find a ◆ to win ALL 15 PRIZES!', 30, 922);
   rr(c, 30, 936, 232, 36, 18);
-  c.fillStyle = goldGrad(c, 936, 972);
+  c.fillStyle = GOLD;
   c.fill();
   c.fillStyle = '#0b3b24';
   c.font = `19px ${FONT_NUM}`;
@@ -647,30 +647,6 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   c.font = `22px ${FONT_NUM}`;
   c.fillStyle = '#fff';
   c.fillText(`1 IN ${p.odds}`, W - 30, 972);
-  // the stub: plain paper, barcode, serial, small print
-  c.fillStyle = '#f7f5ee';
-  c.fillRect(0, PERF_Y, W, H - PERF_Y);
-  c.fillStyle = 'rgba(0,0,0,.035)';
-  for (let y = PERF_Y + 4; y < H; y += 3) c.fillRect(0, y, W, 1);
-  const bx = 30, by = PERF_Y + 14, bw = 230, bh = 34;
-  c.fillStyle = '#111';
-  let x = bx;
-  while (x < bx + bw) {
-    const w = 1 + Math.floor(rnd() * 3);
-    if (rnd() > 0.42) c.fillRect(x, by, w, bh);
-    x += w + (rnd() > 0.6 ? 1 : 0);
-  }
-  c.font = `600 11px ui-monospace, Menlo, monospace`;
-  c.textAlign = 'left';
-  c.fillText(p.serial, bx, by + bh + 14);
-  c.textAlign = 'right';
-  c.fillStyle = '#0b3b24';
-  c.font = `15px ${FONT_NUM}`;
-  c.fillText('EMERALD FORTUNE', W - 30, PERF_Y + 30);
-  c.font = `700 10.5px ${FONT_CAP}`;
-  c.fillStyle = '#5b6168';
-  c.fillText('SLOTZI SCRATCH CARDS  ·  PROVABLY FAIR', W - 30, PERF_Y + 46);
-  c.fillText('VOID IF TORN OR ALTERED  ·  KEEP THIS STUB', W - 30, PERF_Y + 60);
   c.restore();
 
   c.restore(); // card clip
@@ -689,23 +665,10 @@ export function punch(c: CanvasRenderingContext2D) {
   c.save();
   c.globalCompositeOperation = 'destination-out';
   c.fillStyle = '#000';
-  for (let x = 9; x < W; x += 12) {
+  for (let x = 7; x < W; x += 13) {
     c.beginPath();
-    c.arc(x, 0, 2.7, 0, Math.PI * 2);
-    c.arc(x, H, 2.7, 0, Math.PI * 2);
-    c.fill();
-  }
-  for (let x = 16; x < W - 10; x += 8) {
-    c.beginPath();
-    c.ellipse(x, PERF_Y, 2.2, 1.5, 0, 0, Math.PI * 2);
-    c.fill();
-  }
-  for (const sx of [0, W]) {
-    c.beginPath();
-    c.moveTo(sx, PERF_Y - 6);
-    c.lineTo(sx + (sx ? -7 : 7), PERF_Y);
-    c.lineTo(sx, PERF_Y + 6);
-    c.closePath();
+    c.arc(x, -0.5, 4.2, 0, Math.PI * 2);
+    c.arc(x, H + 0.5, 4.2, 0, Math.PI * 2);
     c.fill();
   }
   c.restore();
@@ -757,46 +720,66 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
   }
 }
 
-/** white where the hologram shows: the logo face, the seal (minus its ink) and a thin frame */
-export function foilMask(k: HTMLCanvasElement, sc: number) {
+/**
+ * Where the hologram shows, as alpha: etched topographic lines all over the green card (strong on
+ * the lines, a faint film between them), the logo face, the seal and the silver frame.
+ */
+export function holoMask(sc: number, part: 'frame' | 'topoA' | 'topoB') {
+  const k = canvas(W * sc, H * sc);
   const c = k.getContext('2d')!;
-  c.setTransform(sc, 0, 0, sc, 0, 0);
-  // the board: a sunburst foil behind the logo, fading out above the panels
-  c.save();
-  c.beginPath();
-  c.rect(0, 0, W, 268);
-  c.clip();
-  c.translate(W / 2, 150);
-  for (let i = 0; i < 48; i++) {
-    c.rotate((Math.PI * 2) / 48);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(-17, -560);
-    c.lineTo(17, -560);
-    c.closePath();
-    c.fillStyle = i % 2 ? 'rgba(255,255,255,.62)' : 'rgba(255,255,255,.3)';
+  if (part === 'frame') {
+    c.setTransform(sc, 0, 0, sc, 0, 0);
+    c.fillStyle = '#fff';
+    framePath(c, 0, 0, W, PERF_Y, 6, 9);
+    c.fill('evenodd');
+    logoText(c, 'mask');
+    sealPath(c);
     c.fill();
+    c.globalCompositeOperation = 'destination-out';
+    sealText(c, '#000');
+    c.globalCompositeOperation = 'source-over';
+    punch(c);
+    return k;
   }
-  c.restore();
+  // a latent topographic pattern: only the lines, nothing between them
+  const w = k.width, h = k.height;
+  const img = c.createImageData(w, h);
+  const n1 = noiseFn(part === 'topoA' ? 101 : 577, 256);
+  const f = new Float32Array(w * h);
+  const s = 1 / ((part === 'topoA' ? 210 : 150) * sc);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) f[y * w + x] = n1(x * s, y * s) * 0.7 + n1(x * s * 2.3 + 3, y * s * 2.3 + 7) * 0.3;
+  const LV = part === 'topoA' ? 22 : 30;
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const v = f[i]! * LV;
+      const gm = Math.max(1e-4, Math.hypot(f[i + 1]! - f[i - 1]!, f[i + w]! - f[i - w]!) * LV * 0.5);
+      const d = Math.abs(v - Math.round(v)) / gm;
+      const line = Math.max(0, 1 - Math.max(0, d - 0.85 * sc) / (1.1 * sc));
+      img.data[i * 4 + 3] = Math.round(255 * line);
+    }
+  c.putImageData(img, 0, 0);
+  c.setTransform(sc, 0, 0, sc, 0, 0);
+  // only on the green board: cut the panels, ribbon, pill, stake, brand, stub and the logo ink
   c.save();
   c.globalCompositeOperation = 'destination-out';
-  const fade = c.createLinearGradient(0, 200, 0, 268);
-  fade.addColorStop(0, 'rgba(0,0,0,0)');
-  fade.addColorStop(1, 'rgba(0,0,0,1)');
-  c.fillStyle = fade;
-  c.fillRect(0, 200, W, 70);
-  // keep the ink clear of the foil: logo outline, ribbon, stake, brand, gems
-  logoText(c, 'cut');
   c.fillStyle = '#000';
+  for (const P of [WIN_PANEL, YOUR_PANEL]) {
+    rr(c, P.x - 2, P.y - 14, P.w + 4, P.h + 16, 16);
+    c.fill();
+  }
+  c.fillRect(0, PERF_Y - 2, W, H);
+  rr(c, 28, 934, 236, 40, 20);
+  c.fill();
+  rr(c, 18, 18, 104, 56, 10);
+  c.fill();
   c.save();
   c.translate(W / 2 - 30, 226);
   c.rotate(-0.02);
-  c.fillRect(-180, -22, 360, 50);
+  c.fillRect(-182, -22, 364, 50);
   c.restore();
-  rr(c, W - 116, 8, 106, 58, 10);
-  c.fill();
-  rr(c, 10, 8, 100, 56, 10);
-  c.fill();
+  logoText(c, 'cut');
   for (const [x, y, sz] of DECO) {
     c.beginPath();
     c.arc(x, y, sz * 0.62, 0, Math.PI * 2);
@@ -805,17 +788,6 @@ export function foilMask(k: HTMLCanvasElement, sc: number) {
   sealPath(c, 4);
   c.fill();
   c.restore();
-  // full foil: logo face, seal (minus its ink), frame
-  logoText(c, 'mask');
-  sealPath(c);
-  c.fillStyle = '#fff';
-  c.fill();
-  c.globalCompositeOperation = 'destination-out';
-  sealText(c, '#000');
-  c.globalCompositeOperation = 'source-over';
-  c.lineWidth = 3;
-  c.strokeStyle = '#fff';
-  rr(c, 7, 7, W - 14, PERF_Y - 14, 8);
-  c.stroke();
   punch(c);
+  return k;
 }

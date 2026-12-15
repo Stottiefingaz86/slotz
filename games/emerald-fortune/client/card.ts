@@ -1,13 +1,20 @@
 /**
- * The live card: stacked canvases (print · hologram · latex · ink marks) plus a stage overlay for
- * latex flakes. Handles scratching with a coin edge, coverage per scratch area, auto-clearing a
- * mostly scratched area, "reveal all", the moving hologram and the marker rings round winners.
+ * The live card. A holo trading-card treatment on a real ticket:
+ *   - the card tilts in 3D towards the pointer (springs), idles with a slow sway;
+ *   - a rainbow hologram (colour-dodge) lights the etched topographic lines on the green board,
+ *     the silver frame, the logo face and the seal, sliding with the tilt;
+ *   - a glare follows the light; the silver latex catches it like metal.
+ * Nothing moves on its own except the gentle sway: no twinkles, no time-driven colour.
+ *
+ * Scratching works at any tilt: pointer positions are mapped through the card's exact 3D
+ * transform (ray onto the card plane), so the coin lands where it looks like it lands.
  */
-import { W, H, areas, brushStamp, canvas, foilMask, latexTexture, printCard, printLatex, shapePath, type Area, type PrintSpec } from './print.js';
+import { W, H, areas, brushStamp, canvas, holoMask, punch, latexTexture, printCard, printLatex, shapePath, type Area, type PrintSpec } from './print.js';
 
 const GRID = 2; // coverage grid cell, card units
 const GW = Math.ceil(W / GRID), GH = Math.ceil(H / GRID);
 const AUTO_CLEAR = 0.58;
+const PERSP = 1100;
 
 type Flake = { x: number; y: number; vx: number; vy: number; r: number; a: number; va: number; life: number; tone: number; pts: number[] };
 type Ring = { area: Area; t0: number; color: string; seed: number; delay: number };
@@ -15,20 +22,20 @@ type Spark = { x: number; y: number; vx: number; vy: number; life: number; size:
 
 export class CardView {
   readonly el: HTMLDivElement;
+  private tilt: HTMLDivElement;
   private art: HTMLCanvasElement;
-  private foil: HTMLCanvasElement;
   private latex: HTMLCanvasElement;
   private ink: HTMLCanvasElement;
   private gloss: HTMLCanvasElement;
-  private sheenTmp: HTMLCanvasElement;
-  private glitter: { x: number; y: number; a: number; ph: number; s: number; hue: number }[] = [];
+  private holo: HTMLDivElement;
+  private topoA: HTMLDivElement;
+  private topoB: HTMLDivElement;
+  private glare: HTMLDivElement;
   private fx: HTMLCanvasElement;
-  private mask: HTMLCanvasElement;
-  private rings: HTMLCanvasElement; // diffraction pattern for the hologram
   private tex: HTMLCanvasElement | null = null;
   private brushes: HTMLCanvasElement[] = [];
   private sc = 1.6;
-  private grid = new Uint16Array(GW * GH); // area index + 1 for covered latex cells, 0 elsewhere
+  private grid = new Uint16Array(GW * GH);
   private areaCells: number[] = [];
   private areaLeft: number[] = [];
   private A = areas();
@@ -37,34 +44,43 @@ export class CardView {
   private flakes: Flake[] = [];
   private sparks: Spark[] = [];
   private ringList: Ring[] = [];
-  private light = { x: 0.2, y: -0.3, tx: 0.2, ty: -0.3, hover: false };
+  /** tilt: current angles, spring velocities, targets, pointer over the card */
+  private t = { rx: 0, ry: 0, vx: 0, vy: 0, tx: 0, ty: 0, px: 0.5, py: 0.35, hover: false };
+  private dev = { x: 0, y: 0, at: 0 };
+  private M = new DOMMatrix();
   private active = false;
   private down = false;
   private last: { x: number; y: number } | null = null;
   private raf = 0;
-  private lastFoil = 0;
+  private lastGloss = 0;
   onReveal: (id: string) => void = () => undefined;
   onScratch: (amount: number, speed: number) => void = () => undefined;
 
   constructor(private stage: HTMLElement) {
     this.el = document.createElement('div');
     this.el.className = 'card';
+    this.tilt = document.createElement('div');
+    this.tilt.className = 'tilt';
     this.art = canvas(1, 1);
-    this.foil = canvas(1, 1);
     this.latex = canvas(1, 1);
     this.ink = canvas(1, 1);
+    this.gloss = canvas(1, 1);
     this.art.className = 'l-art';
-    this.foil.className = 'l-foil';
     this.latex.className = 'l-latex';
     this.ink.className = 'l-ink';
-    this.gloss = canvas(1, 1);
     this.gloss.className = 'l-gloss';
-    this.sheenTmp = canvas(1, 1);
-    this.el.append(this.art, this.foil, this.latex, this.ink, this.gloss);
+    this.holo = document.createElement('div');
+    this.holo.className = 'l-holo';
+    this.topoA = document.createElement('div');
+    this.topoA.className = 'l-holo l-topo a';
+    this.topoB = document.createElement('div');
+    this.topoB.className = 'l-holo l-topo b';
+    this.glare = document.createElement('div');
+    this.glare.className = 'l-glare';
+    this.tilt.append(this.art, this.topoA, this.topoB, this.holo, this.latex, this.gloss, this.ink, this.glare);
+    this.el.append(this.tilt);
     this.fx = canvas(1, 1);
     this.fx.className = 'fx';
-    this.mask = canvas(1, 1);
-    this.rings = canvas(1, 1);
     stage.append(this.el, this.fx);
     this.wire();
     this.layout();
@@ -73,16 +89,22 @@ export class CardView {
     this.raf = requestAnimationFrame(this.loop);
   }
 
-  /** card units → css pixels */
+  private get cw() {
+    return this.el.offsetWidth || 1;
+  }
+  private get ch() {
+    return this.el.offsetHeight || 1;
+  }
+  /** css px per card unit */
   private get k() {
-    return this.el.getBoundingClientRect().width / W;
+    return this.cw / W;
   }
 
-  /** fit the card into the stage; canvases keep their resolution, so a resize never loses scratches */
   layout() {
     const r = this.stage.getBoundingClientRect();
-    const pad = r.width < 560 ? 10 : 26;
-    const h = Math.max(200, Math.min(r.height - pad * 2, ((r.width - pad * 2) * H) / W));
+    const top = parseFloat(getComputedStyle(this.stage).paddingTop) || 0;
+    const pad = r.width < 560 ? 14 : 28;
+    const h = Math.max(200, Math.min(r.height - top - pad * 2, ((r.width - pad * 2) * H) / W));
     this.el.style.height = `${h}px`;
     this.el.style.width = `${(h * W) / H}px`;
     const d = Math.min(2, devicePixelRatio || 1);
@@ -92,45 +114,35 @@ export class CardView {
     this.fx.style.height = `${r.height}px`;
   }
 
-  /** one-time heavy setup: resolution, latex texture, brushes, foil mask and diffraction rings */
   async prepare() {
-    const h = this.el.getBoundingClientRect().height || 700;
+    const h = this.el.offsetHeight || 700;
     this.sc = Math.max(1.1, Math.min(2, (h * Math.min(2, devicePixelRatio || 1)) / H));
-    for (const k of [this.art, this.foil, this.latex, this.ink]) {
+    for (const k of [this.art, this.latex, this.ink]) {
       k.width = Math.round(W * this.sc);
       k.height = Math.round(H * this.sc);
     }
+    this.gloss.width = Math.round(W * this.sc * 0.5);
+    this.gloss.height = Math.round(H * this.sc * 0.5);
     await new Promise((r) => setTimeout(r, 0));
     this.tex = latexTexture(Math.min(1.5, this.sc));
     this.brushes = [1, 2, 3, 4].map((s) => brushStamp(this.sc, s));
-    this.mask = canvas(W * this.sc, H * this.sc);
-    foilMask(this.mask, this.sc);
-    const gs = 0.5;
-    this.gloss.width = this.sheenTmp.width = Math.round(W * this.sc * gs);
-    this.gloss.height = this.sheenTmp.height = Math.round(H * this.sc * gs);
-    // glitter: points on the foil that flash as the light passes their angle
-    const md = this.mask.getContext('2d')!.getImageData(0, 0, this.mask.width, this.mask.height).data;
-    this.glitter = [];
-    for (let tries = 0; tries < 6000 && this.glitter.length < 170; tries++) {
-      const x = Math.random() * this.mask.width, y = Math.random() * this.mask.height * 0.3;
-      if (md[((y | 0) * this.mask.width + (x | 0)) * 4 + 3]! < 90) continue;
-      this.glitter.push({ x, y, a: Math.random() * Math.PI * 2, ph: Math.random(), s: (1.5 + Math.random() * 3.5) * this.sc, hue: [48, 90, 160, 190, 205][(Math.random() * 5) | 0]! });
-    }
-    // diffraction: fine concentric rings around a point off the card
-    const rk = canvas(W * this.sc * 1.6, H * this.sc * 1.6);
-    const rc = rk.getContext('2d')!;
-    const cx = rk.width * 0.15, cy = -rk.height * 0.3;
-    for (let r = 4, i = 0; r < rk.width * 2.2; r += 2.6 * this.sc, i++) {
-      rc.beginPath();
-      rc.arc(cx, cy, r, 0, Math.PI * 2);
-      rc.strokeStyle = i % 2 ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.35)';
-      rc.lineWidth = 1.3 * this.sc;
-      rc.stroke();
-    }
-    this.rings = rk;
+    const mk = async (part: 'frame' | 'topoA' | 'topoB', el: HTMLElement) => {
+      const m = holoMask(Math.min(1.25, this.sc), part);
+      const url = await new Promise<string>((res) => m.toBlob((b) => res(b ? URL.createObjectURL(b) : m.toDataURL()), 'image/png'));
+      el.style.setProperty('--mask', `url(${url})`);
+    };
+    await mk('frame', this.holo);
+    await mk('topoA', this.topoA);
+    await mk('topoB', this.topoB);
+    // the card's own outline (perforations included) for the glare
+    const cm = canvas(W, H);
+    const cc = cm.getContext('2d')!;
+    cc.fillStyle = '#fff';
+    cc.fillRect(0, 0, W, H);
+    punch(cc);
+    this.glare.style.setProperty('--mask-card', `url(${cm.toDataURL()})`);
   }
 
-  /** print a fresh card under fresh latex */
   print(p: PrintSpec) {
     const c = this.art.getContext('2d')!;
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -145,6 +157,7 @@ export class CardView {
     this.clearing.clear();
     this.buildGrid();
     this.active = false;
+    this.lastGloss = 0;
   }
 
   private buildGrid() {
@@ -177,43 +190,75 @@ export class CardView {
     return this.revealed.size === this.A.length;
   }
 
-  // ---------------------------------------------------------------- scratching
-  private toCard(e: PointerEvent) {
-    const r = this.el.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+  // ---------------------------------------------------------------- 3D mapping
+  /** the card's untransformed top-left in client px */
+  private origin() {
+    const s = this.stage.getBoundingClientRect();
+    return { x: s.left + this.el.offsetLeft, y: s.top + this.el.offsetTop };
   }
+  /** client px → card units, through the tilt (a ray onto the card plane) */
+  private toCard(cx: number, cy: number) {
+    const o = this.origin();
+    const x = cx - o.x, y = cy - o.y;
+    const m = this.M;
+    const a1 = m.m11 - x * m.m14, b1 = m.m21 - x * m.m24, c1 = x * m.m44 - m.m41;
+    const a2 = m.m12 - y * m.m14, b2 = m.m22 - y * m.m24, c2 = y * m.m44 - m.m42;
+    const det = a1 * b2 - a2 * b1 || 1e-9;
+    const u = (c1 * b2 - c2 * b1) / det, v = (a1 * c2 - a2 * c1) / det;
+    return { x: (u / this.cw) * W, y: (v / this.ch) * H };
+  }
+  /** card units → stage px (for flakes and sparks) */
+  private toStage(x: number, y: number) {
+    const p = this.M.transformPoint(new DOMPoint((x / W) * this.cw, (y / H) * this.ch, 0, 1));
+    return { x: this.el.offsetLeft + p.x / p.w, y: this.el.offsetTop + p.y / p.w };
+  }
+
+  // ---------------------------------------------------------------- input
   private wire() {
     const el = this.el;
     el.addEventListener('pointerdown', (e) => {
+      this.aim(e.clientX, e.clientY);
       if (!this.active) return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
       this.down = true;
-      this.last = this.toCard(e);
+      this.last = this.toCard(e.clientX, e.clientY);
       this.stamp(this.last.x, this.last.y, 0, 0);
     });
     el.addEventListener('pointermove', (e) => {
-      const p = this.toCard(e);
+      this.aim(e.clientX, e.clientY);
       if (!this.down || !this.last || !this.active) return;
-      const evs = (e.getCoalescedEvents?.() ?? [e]).map((q) => this.toCard(q));
-      for (const q of evs) this.strokeTo(q.x, q.y);
-      void p;
+      for (const q of e.getCoalescedEvents?.() ?? [e]) {
+        const p = this.toCard(q.clientX, q.clientY);
+        this.strokeTo(p.x, p.y);
+      }
     });
-    const up = () => {
+    const up = (e: PointerEvent) => {
       this.down = false;
       this.last = null;
       this.onScratch(0, 0);
+      if (e.pointerType !== 'mouse') this.t.hover = false;
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    this.stage.addEventListener('pointermove', (e) => {
-      const r = this.stage.getBoundingClientRect();
-      this.light.tx = ((e.clientX - r.left) / r.width) * 2 - 1;
-      this.light.ty = ((e.clientY - r.top) / r.height) * 2 - 1;
-      this.light.hover = true;
+    el.addEventListener('pointerleave', () => {
+      if (!this.down) this.t.hover = false;
     });
-    this.stage.addEventListener('pointerleave', () => (this.light.hover = false));
+    // phones that report tilt without asking (Android): the card follows the phone
+    addEventListener('deviceorientation', (e) => {
+      if (e.beta == null || e.gamma == null) return;
+      this.dev = { x: Math.max(-1, Math.min(1, e.gamma / 25)), y: Math.max(-1, Math.min(1, (e.beta - 45) / 25)), at: performance.now() };
+    });
   }
+  /** point the tilt at a client position over the card */
+  private aim(cx: number, cy: number) {
+    const o = this.origin();
+    this.t.px = Math.max(0, Math.min(1, (cx - o.x) / this.cw));
+    this.t.py = Math.max(0, Math.min(1, (cy - o.y) / this.ch));
+    this.t.hover = true;
+  }
+
+  // ---------------------------------------------------------------- scratching
   private strokeTo(x: number, y: number) {
     const l = this.last!;
     const d = Math.hypot(x - l.x, y - l.y);
@@ -221,7 +266,6 @@ export class CardView {
     for (let i = 1; i <= n; i++) this.stamp(l.x + ((x - l.x) * i) / n, l.y + ((y - l.y) * i) / n, (x - l.x) / n, (y - l.y) / n);
     this.last = { x, y };
   }
-  /** erase one coin-edge stamp of latex; returns cells freed */
   private stamp(x: number, y: number, dx: number, dy: number, quiet = false) {
     const c = this.latex.getContext('2d')!;
     const b = this.brushes[(Math.random() * this.brushes.length) | 0]!;
@@ -232,7 +276,6 @@ export class CardView {
     c.rotate(Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.5);
     c.drawImage(b, -b.width / 2, -b.height / 2);
     c.restore();
-    // coverage: clear the grid cells under the stamp
     let freed = 0;
     const rx = 13, ry = 10;
     const touched = new Set<number>();
@@ -249,10 +292,13 @@ export class CardView {
         touched.add(a - 1);
         freed++;
       }
-    if (freed && !quiet) {
-      const n = Math.min(3, Math.round(freed / 14 + Math.random() * 0.7));
-      for (let i = 0; i < n; i++) this.flake(x, y, dx, dy);
-      this.onScratch(freed, Math.hypot(dx, dy));
+    if (freed) {
+      this.lastGloss = 0; // the latex changed: redraw its shine
+      if (!quiet) {
+        const n = Math.min(3, Math.round(freed / 14 + Math.random() * 0.7));
+        for (let i = 0; i < n; i++) this.flake(x, y, dx, dy);
+        this.onScratch(freed, Math.hypot(dx, dy));
+      }
     }
     for (const ai of touched) this.checkArea(ai);
     return freed;
@@ -262,7 +308,6 @@ export class CardView {
     if (this.revealed.has(a.id) || this.clearing.has(a.id)) return;
     if (1 - this.areaLeft[ai]! / this.areaCells[ai]! >= AUTO_CLEAR) void this.clearArea(ai);
   }
-  /** wipe what is left of an area's latex in a short fade, with a puff of flakes */
   private async clearArea(ai: number, ms = 220) {
     const a = this.A[ai]!;
     if (this.clearing.has(a.id) || this.revealed.has(a.id)) return;
@@ -279,9 +324,9 @@ export class CardView {
       c.globalAlpha = s === steps - 1 ? 1 : 0.42;
       c.fillRect(a.box.x - 4, a.box.y - 4, a.box.w + 8, a.box.h + 8);
       c.restore();
+      this.lastGloss = 0;
       await new Promise((r) => setTimeout(r, ms / steps));
     }
-    // drop the area's remaining cells
     for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === ai + 1) this.grid[i] = 0;
     this.areaLeft[ai] = 0;
     this.revealed.add(a.id);
@@ -289,7 +334,6 @@ export class CardView {
     this.onReveal(a.id);
   }
 
-  /** scratch everything left, area by area with a coin, the way a person would */
   async revealAll(fast = false) {
     const groups = [[0, 1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15], [16, 17, 18]];
     for (const g of groups) {
@@ -306,7 +350,7 @@ export class CardView {
     await new Promise((r) => setTimeout(r, delay));
     const a = this.A[ai]!;
     const b = a.box;
-    const rows = a.shape.kind === 'circle' ? 3 : 3;
+    const rows = 3;
     const pts: { x: number; y: number }[] = [];
     for (let r = 0; r <= rows; r++) {
       const y = b.y + 8 + ((b.h - 16) * r) / rows;
@@ -335,13 +379,12 @@ export class CardView {
   }
 
   // ---------------------------------------------------------------- marks
-  /** a hand-drawn marker ring round an area */
   ring(id: string, color = '#e0262b', delay = 0) {
     const area = this.A.find((a) => a.id === id);
     if (!area || this.ringList.some((r) => r.area === area && r.color === color)) return;
     this.ringList.push({ area, t0: performance.now(), color, seed: Math.random() * 1000, delay });
     const b = area.box;
-    for (let i = 0; i < 14; i++) this.spark(b.x + b.w / 2, b.y + b.h / 2);
+    for (let i = 0; i < 12; i++) this.spark(b.x + b.w / 2, b.y + b.h / 2);
   }
   private drawRings(now: number) {
     const c = this.ink.getContext('2d')!;
@@ -377,15 +420,14 @@ export class CardView {
       c.restore();
     }
   }
-  /** a gold glow round an area (win-all) */
   glowAll() {
     for (let i = 4; i < this.A.length; i++) this.ring(this.A[i]!.id, '#d99a00', (i - 4) * 70);
   }
 
   // ---------------------------------------------------------------- particles
   private flake(x: number, y: number, dx: number, dy: number) {
-    const k = this.k, r = this.el.getBoundingClientRect(), s = this.stage.getBoundingClientRect();
-    const px = r.left - s.left + x * k, py = r.top - s.top + y * k;
+    const k = this.k;
+    const p = this.toStage(x, y);
     if (this.flakes.length > 260) this.flakes.shift();
     const sp = Math.hypot(dx, dy) || 1;
     const pts: number[] = [];
@@ -396,20 +438,20 @@ export class CardView {
       pts.push(Math.cos(a) * rr, Math.sin(a) * rr);
     }
     this.flakes.push({
-      x: px, y: py,
+      x: p.x, y: p.y,
       vx: (dx / sp) * (40 + Math.random() * 90) * k + (Math.random() - 0.5) * 70 * k,
       vy: (dy / sp) * (40 + Math.random() * 60) * k - (40 + Math.random() * 90) * k,
       r: (0.9 + Math.random() * 1.9) * k, a: Math.random() * 6, va: (Math.random() - 0.5) * 14, life: 1, tone: 0.62 + Math.random() * 0.3, pts,
     });
   }
   private spark(x: number, y: number) {
-    const k = this.k, r = this.el.getBoundingClientRect(), s = this.stage.getBoundingClientRect();
+    const k = this.k;
+    const p = this.toStage(x, y);
     const a = Math.random() * Math.PI * 2, v = (60 + Math.random() * 160) * k;
-    this.sparks.push({ x: r.left - s.left + x * k, y: r.top - s.top + y * k, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40 * k, life: 1, size: (2 + Math.random() * 3) * k });
+    this.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40 * k, life: 1, size: (2 + Math.random() * 3) * k });
   }
-  /** a burst of gold sparks over the whole card */
   celebrate(n = 60) {
-    for (let i = 0; i < n; i++) this.spark(W * (0.1 + Math.random() * 0.8), H * (0.3 + Math.random() * 0.55));
+    for (let i = 0; i < n; i++) this.spark(W * (0.1 + Math.random() * 0.8), H * (0.3 + Math.random() * 0.5));
   }
 
   // ---------------------------------------------------------------- frame loop
@@ -418,135 +460,101 @@ export class CardView {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, (now - this.prevT) / 1000);
     this.prevT = now;
-    // light drifts on its own, and follows the pointer when it is over the table
-    const L = this.light;
-    if (!L.hover) {
-      L.tx = Math.sin(now / 2300) * 0.7;
-      L.ty = Math.cos(now / 3100) * 0.6 - 0.1;
+    const T = this.t;
+    // where the card points: the pointer over the card, the phone's tilt, or a slow sway
+    let gx: number, gy: number;
+    if (T.hover) {
+      gx = (T.px - 0.5) * 2;
+      gy = (T.py - 0.5) * 2;
+    } else if (now - this.dev.at < 1500) {
+      gx = this.dev.x;
+      gy = this.dev.y;
+    } else {
+      gx = Math.sin(now / 2600) * 0.28;
+      gy = Math.cos(now / 3400) * 0.2 - 0.1;
     }
-    L.x += (L.tx - L.x) * Math.min(1, dt * 4);
-    L.y += (L.ty - L.y) * Math.min(1, dt * 4);
-    if (now - this.lastFoil > 33 && this.tex) {
-      this.lastFoil = now;
-      this.drawFoil(now);
-      this.drawGloss();
+    const amp = this.down ? 0.35 : 1; // steadier while scratching
+    T.tx = -gy * 11 * amp;
+    T.ty = gx * 15 * amp;
+    const kS = 120, dS = 16; // spring
+    T.vx += ((T.tx - T.rx) * kS - T.vx * dS) * dt;
+    T.vy += ((T.ty - T.ry) * kS - T.vy * dS) * dt;
+    T.rx += T.vx * dt;
+    T.ry += T.vy * dt;
+    const ox = this.cw / 2, oy = this.ch / 2;
+    const P = new DOMMatrix();
+    P.m34 = -1 / PERSP;
+    this.M = new DOMMatrix().translateSelf(ox, oy).multiplySelf(P).rotateAxisAngleSelf(1, 0, 0, T.rx).rotateAxisAngleSelf(0, 1, 0, T.ry).translateSelf(-ox, -oy);
+    this.tilt.style.transform = `perspective(${PERSP}px) rotateX(${T.rx.toFixed(3)}deg) rotateY(${T.ry.toFixed(3)}deg)`;
+    // the light on the card, from the tilt
+    const lx = 0.5 + T.ry / 30, ly = 0.5 - T.rx / 22;
+    const s = this.tilt.style;
+    s.setProperty('--mx', `${(lx * 100).toFixed(2)}%`);
+    s.setProperty('--my', `${(ly * 100).toFixed(2)}%`);
+    s.setProperty('--hx', `${(50 + (lx - 0.5) * 160).toFixed(2)}%`);
+    s.setProperty('--hy', `${(50 + (ly - 0.5) * 160).toFixed(2)}%`);
+    s.setProperty('--o', (0.5 + Math.min(1, Math.hypot(T.rx / 11, T.ry / 15)) * 0.5).toFixed(3));
+    const side = Math.max(0, Math.min(1, 0.5 + (T.ry / 15) * 0.9 - (T.rx / 11) * 0.3));
+    s.setProperty('--ta', (Math.pow(side, 1.4) * 1.05).toFixed(3));
+    s.setProperty('--tb', (Math.pow(1 - side, 1.4) * 1.05).toFixed(3));
+    if (this.tex && (this.lastGloss === 0 || now - this.lastGloss > 40)) {
+      this.lastGloss = now;
+      this.drawGloss(lx, ly);
     }
     if (this.ringList.length) this.drawRings(now);
     this.drawFx(dt);
-    this.el.style.setProperty('--lx', String(L.x));
-    this.el.style.setProperty('--ly', String(L.y));
   }
-  private drawFoil(now: number) {
-    const c = this.foil.getContext('2d')!;
-    const w = this.foil.width, h = this.foil.height;
-    const L = this.light;
-    c.setTransform(1, 0, 0, 1, 0, 0);
+  /** the latex is holographic foil: a rainbow sheen and a bright reflection slide over it with the tilt */
+  private drawGloss(lx: number, ly: number) {
+    const c = this.gloss.getContext('2d')!;
+    const w = this.gloss.width, h = this.gloss.height;
     c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
     c.clearRect(0, 0, w, h);
-    // rainbow bands, angled and slid by the light
-    const ang = 0.9 + L.x * 0.5;
-    const len = Math.hypot(w, h);
-    const ox = w / 2 + L.x * w * 0.35, oy = h / 2 + L.y * h * 0.35;
-    const dx = Math.cos(ang) * len * 0.5, dy = Math.sin(ang) * len * 0.5;
-    const g = c.createLinearGradient(ox - dx, oy - dy, ox + dx, oy + dy);
-    const HUES = [48, 72, 110, 150, 178, 196, 212, 190, 160, 120, 80, 52];
-    const shift = (L.x * 0.9 + L.y * 0.6 + now / 9000) % 1;
-    for (let i = 0; i <= 18; i++) {
-      const h = HUES[(i + Math.floor(shift * HUES.length) + HUES.length) % HUES.length]!;
-      const silver = i % 4 === 3;
-      g.addColorStop(i / 18, silver ? 'hsl(200 12% 86%)' : `hsl(${h} 88% ${i % 2 ? 68 : 56}%)`);
+    // rainbow bands, angled, sliding with the light
+    const off = (lx - 0.5) * 1.6 + (ly - 0.5) * 0.8;
+    const g = c.createLinearGradient(-w * 0.2, 0, w * 1.2, h * 0.6);
+    const HUES = [0, 30, 55, 95, 150, 185, 210, 255, 290, 325];
+    for (let i = 0; i <= 20; i++) {
+      const u = i / 20;
+      const hue = HUES[((Math.floor(u * 20 + off * 10) % HUES.length) + HUES.length) % HUES.length]!;
+      g.addColorStop(u, i % 3 === 2 ? 'hsla(210 10% 75% / .45)' : `hsla(${hue} 80% 60% / .62)`);
     }
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
-    // diffraction rings slide against the bands
-    c.globalCompositeOperation = 'overlay';
-    c.globalAlpha = 0.55;
-    c.drawImage(this.rings, -w * 0.3 + L.x * w * 0.12, -h * 0.3 + L.y * h * 0.12);
-    // specular band
+    // fine diffraction grating, offset against the bands
+    c.globalAlpha = 0.35;
+    c.strokeStyle = '#fff';
+    c.lineWidth = 1;
+    const step = 3.2;
+    const shift = ((lx * 37 + ly * 23) % step) * 2;
+    c.beginPath();
+    for (let x = -h + shift; x < w; x += step) {
+      c.moveTo(x, 0);
+      c.lineTo(x + h * 0.55, h);
+    }
+    c.stroke();
+    // the bright reflection band
     c.globalAlpha = 1;
-    c.globalCompositeOperation = 'screen';
-    const sx = w * (0.5 + L.x * 0.6), sy = h * (0.25 + L.y * 0.3);
-    const sg = c.createRadialGradient(sx, sy, 0, sx, sy, w * 0.45);
-    sg.addColorStop(0, 'rgba(255,255,255,.75)');
-    sg.addColorStop(0.35, 'rgba(255,255,255,.18)');
-    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    const v = lx * 1.1 - 0.05 + (ly - 0.5) * 0.4;
+    const sg = c.createLinearGradient(0, h * 0.25, w, h * 0.75);
+    const st = (o: number, a: number) => sg.addColorStop(Math.min(1, Math.max(0, v + o)), `rgba(255,255,255,${a})`);
+    st(-0.4, 0);
+    st(-0.1, 0.25);
+    st(-0.02, 0.9);
+    st(0, 1);
+    st(0.03, 0.55);
+    st(0.14, 0.12);
+    st(0.4, 0);
     c.fillStyle = sg;
     c.fillRect(0, 0, w, h);
     c.globalCompositeOperation = 'destination-in';
-    c.drawImage(this.mask, 0, 0);
-    // glitter flashes
-    c.globalCompositeOperation = 'lighter';
-    for (const g of this.glitter) {
-      const t = Math.cos(g.a) * L.x + Math.sin(g.a) * L.y + now / 7000;
-      const f = Math.abs(((t * 1.6 + g.ph) % 1 + 1) % 1 - 0.5) * 2; // 0 … 1
-      const I = Math.pow(Math.max(0, 1 - f * 5), 2);
-      if (I < 0.02) continue;
-      const r = g.s * (0.6 + I * 1.6);
-      const rg = c.createRadialGradient(g.x, g.y, 0, g.x, g.y, r * 2.2);
-      rg.addColorStop(0, `hsla(${g.hue} 100% 92% / ${I})`);
-      rg.addColorStop(1, `hsla(${g.hue} 100% 70% / 0)`);
-      c.fillStyle = rg;
-      c.fillRect(g.x - r * 2.2, g.y - r * 2.2, r * 4.4, r * 4.4);
-      c.fillStyle = `rgba(255,255,255,${I * 0.9})`;
-      c.fillRect(g.x - r * 2.6, g.y - 0.5 * this.sc, r * 5.2, 1 * this.sc);
-      c.fillRect(g.x - 0.5 * this.sc, g.y - r * 2.6, 1 * this.sc, r * 5.2);
-    }
+    c.drawImage(this.latex, 0, 0, w, h);
     c.globalCompositeOperation = 'source-over';
-  }
-
-  /** the laminate's gloss sweeping over the card, and the latex catching the light like metal */
-  private drawGloss() {
-    const c = this.gloss.getContext('2d')!;
-    const w = this.gloss.width, h = this.gloss.height;
-    const L = this.light;
-    c.globalCompositeOperation = 'source-over';
-    c.clearRect(0, 0, w, h);
-    // a long diagonal streak plus a soft broad highlight
-    const u = 0.5 + L.x * 0.55 + L.y * 0.15;
-    const g = c.createLinearGradient(0, 0, w, h * 0.55);
-    const st = (o: number, a: number) => g.addColorStop(Math.min(1, Math.max(0, u + o)), `rgba(255,255,255,${a})`);
-    st(-0.3, 0);
-    st(-0.07, 0.07);
-    st(-0.012, 0.3);
-    st(0, 0.42);
-    st(0.01, 0.16);
-    st(0.06, 0.1);
-    st(0.08, 0.02);
-    st(0.11, 0.12);
-    st(0.13, 0);
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    const rg = c.createRadialGradient(w * (0.5 + L.x * 0.4), h * (0.2 + L.y * 0.25), 0, w * (0.5 + L.x * 0.4), h * (0.2 + L.y * 0.25), w * 0.9);
-    rg.addColorStop(0, 'rgba(255,255,255,.14)');
-    rg.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = rg;
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'destination-in';
-    c.drawImage(this.art, 0, 0, w, h);
-    // latex: brighter, narrower bands, only where latex is left
-    const t = this.sheenTmp.getContext('2d')!;
-    t.globalCompositeOperation = 'source-over';
-    t.clearRect(0, 0, w, h);
-    const v = 0.5 + L.x * 0.7 - L.y * 0.2;
-    const lg = t.createLinearGradient(0, h * 0.25, w, h * 0.75);
-    const ls = (o: number, a: number) => lg.addColorStop(Math.min(1, Math.max(0, v + o)), `rgba(255,255,255,${a})`);
-    ls(-0.4, 0);
-    ls(-0.12, 0.12);
-    ls(-0.03, 0.5);
-    ls(0, 0.62);
-    ls(0.04, 0.3);
-    ls(0.16, 0.06);
-    ls(0.4, 0);
-    t.fillStyle = lg;
-    t.fillRect(0, 0, w, h);
-    t.globalCompositeOperation = 'destination-in';
-    t.drawImage(this.latex, 0, 0, w, h);
-    c.globalCompositeOperation = 'source-over';
-    c.drawImage(this.sheenTmp, 0, 0);
   }
   private drawFx(dt: number) {
     const c = this.fx.getContext('2d')!;
-    const d = this.fx.width / (this.fx.getBoundingClientRect().width || 1);
+    const d = this.fx.width / (parseFloat(this.fx.style.width) || 1);
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, this.fx.width, this.fx.height);
     if (!this.flakes.length && !this.sparks.length) return;
@@ -596,7 +604,6 @@ export class CardView {
     this.sparks = this.sparks.filter((s) => s.life > 0);
   }
 
-  /** card in / out animations */
   async dealOut() {
     this.el.classList.remove('in');
     this.el.classList.add('out');
