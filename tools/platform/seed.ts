@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { makeTable, rowAt, type ModeTable } from '../../packages/platform/src/books.js';
 import { fairInt, hashPassword, randomHex, sha256Hex } from '../../packages/platform/src/crypto.js';
 import { dayOf } from '../../packages/platform/src/platform.js';
-import { MICRO, type AdminUser, type AuditEntry, type DailyStat, type GameEntry, type Operator, type Player, type Round, type SeedPair, type Settings, type Tx, type Account } from '../../packages/platform/src/types.js';
+import { BOOKLESS_MECHANICS, MICRO, type AdminUser, type AuditEntry, type DailyStat, type GameEntry, type Operator, type Player, type Round, type SeedPair, type Settings, type Tx, type Account } from '../../packages/platform/src/types.js';
 
 const root = join(import.meta.dirname, '../..');
 const catalogue = JSON.parse(readFileSync(join(root, 'apps/web/public/catalogue.json'), 'utf8')) as GameEntry[];
@@ -32,7 +32,7 @@ const logn = (median: number, spread: number) => median * Math.exp((rnd() + rnd(
 
 const tables = new Map<string, { base: ModeTable; bonusBuy?: ModeTable }>();
 for (const g of catalogue) {
-  if (['crash', 'plinko', 'wheel', 'chicken'].includes(g.mechanic)) continue; // originals have no books (demo history below covers slots only)
+  if (BOOKLESS_MECHANICS.includes(g.mechanic)) continue; // originals and scratch cards have no books (demo history below covers slots only)
   const d = JSON.parse(readFileSync(join(root, 'games', g.id, 'client/public/demo.json'), 'utf8'));
   const t = (m: { cost: number; rtp: number; books: { id: number; payout: number; tags: string[] }[]; weights: number[] }) =>
     makeTable(m.cost, m.rtp, m.books.map((b, i) => ({ id: b.id, weight: m.weights[i]!, payout: b.payout, tags: b.tags })));
@@ -55,7 +55,8 @@ const settings: Settings & { seedVersion: number; seededAt: number } = {
   fxToUsd: { USD: 1, USDT: 1, USDC: 1, EUR: 1.08, BTC: 95000, ETH: 3400, SOL: 180, LTC: 90 },
   bigWinX: 50,
   studioName: 'Slotzi',
-  seedVersion: 6,
+  // bump whenever seeded accounts, operators or games change: browsers keep their demo data until this changes
+  seedVersion: 7,
   seededAt: NOW,
 };
 // typical stakes per currency, in that currency

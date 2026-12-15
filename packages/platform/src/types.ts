@@ -27,6 +27,9 @@ export interface Limits {
   maxWin?: Micros;
 }
 
+/** games settled from the player's seeds alone, with no pre-simulated books */
+export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'chicken', 'scratch'];
+
 export interface GameEntry {
   id: string;
   name: string;

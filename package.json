@@ -11,6 +11,8 @@
     "typecheck": "tsc -p packages/math && tsc -p packages/engine --noEmit"
   },
   "devDependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/titan-one": "^5.3.1",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

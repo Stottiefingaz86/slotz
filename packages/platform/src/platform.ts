@@ -2,10 +2,12 @@ import { rowAt, type BookSource } from './books.js';
 import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from './plinko.js';
 import type { PlinkoRisk } from './plinko.js';
 import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
+import { SCRATCH_RTP, scratchCard, scratchPay } from './scratch.js';
 import type { WheelRisk } from './wheel.js';
 import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
 import type { ChickenState } from './types.js';
+import { BOOKLESS_MECHANICS } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
 import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
 import { walletCheck } from './walletCheck.js';
@@ -439,7 +441,7 @@ export class Platform {
     const seeds = await this.seeds(s);
     const balance = s.mode === 'fun' ? s.funBalance! : await this.wallet(op).balance(op, p, s.currency);
     const cfg = this.gameCfg(op, game);
-    const modeIds = ['crash', 'plinko', 'wheel', 'chicken'].includes(game.mechanic) ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
+    const modeIds = BOOKLESS_MECHANICS.includes(game.mechanic) ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
     const totals = Object.fromEntries(await Promise.all(modeIds.map(async (m) => [m, (await this.books.table(game.id, m, s.rtpVariant))?.total] as const)));
     return {
       session: { id: s.id, mode: s.mode, currency: s.currency, lobbyUrl: s.lobbyUrl },
@@ -991,6 +993,19 @@ export class Platform {
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, path: r.ticket, bucket: r.bookId, x: r.x, win: r.win, balance: r.balance };
   }
 
+  /**
+   * One scratch card: the win is drawn from the card series, then the card is printed to pay it.
+   * Pays scratchPay(card) — what the printed card shows — which always equals the drawn win.
+   */
+  async scratchBet(token: string, req: { bet: Micros }) {
+    let card!: Awaited<ReturnType<typeof scratchCard>>;
+    const r = await this.instantRound(token, 'scratch', req, async (ss, cs, nonce) => {
+      card = await scratchCard(ss, cs, nonce);
+      return { x: scratchPay(card).x, ticket: card.ticket, bookId: card.x, tags: ['scratch'], rtp: SCRATCH_RTP };
+    });
+    return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, card: { winning: card.winning, spots: card.spots }, ticket: card.ticket, x: r.x, win: r.win, balance: r.balance };
+  }
+
   /** One Wheel spin: segment = ⌊first 32 bits × N / 2³²⌋. */
   async wheelBet(token: string, req: { bet: Micros; risk: WheelRisk; segments: number }) {
     if (!wheelValid(req.risk, req.segments)) throw new PlatformError('BAD_REQUEST', 'risk or segments not offered');
@@ -1194,6 +1209,10 @@ export class Platform {
       const d = r.tags.find((t) => t.startsWith('difficulty:'))?.slice(11) as ChickenDifficulty;
       const cars = await chickenCars(serverSeed, r.clientSeed, r.nonce, d);
       return { ok: cars === r.ticket, ticket: cars, bookId: r.bookId, cars: carLanes(cars).filter((l) => l < chickenLanes(d)), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
+    if (r.tags.includes('scratch')) {
+      const card = await scratchCard(serverSeed, r.clientSeed, r.nonce);
+      return { ok: card.ticket === r.ticket && card.x === r.bookId, ticket: card.ticket, bookId: card.x, card: { winning: card.winning, spots: card.spots }, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('wheel')) {
       const segments = Number(r.tags.find((t) => t.startsWith('segments:'))?.slice(9));

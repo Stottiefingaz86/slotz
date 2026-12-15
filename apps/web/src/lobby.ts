@@ -11,7 +11,9 @@ type LobbyGame = GameEntry & { rtp?: number };
 /** views reachable from the sidebar, the tabs and "View all" */
 const VIEWS = [
   { id: 'home', label: 'Casino Home', icon: 'casino' },
-  { id: 'all', label: 'Slots', icon: 'slots' },
+  { id: 'slots', label: 'Slots', icon: 'slots' },
+  { id: 'originals', label: 'Originals', icon: 'originals' },
+  { id: 'scratch', label: 'Scratch Cards', icon: 'scratch' },
   { id: 'new', label: 'New Releases', icon: 'new' },
   { id: 'bonus-buy', label: 'Bonus Buy', icon: 'buy' },
   { id: 'hold-and-win', label: 'Hold & Win', icon: 'holdwin' },
@@ -92,20 +94,32 @@ if (!state.player) {
 
 const isNew = (g: GameEntry) => Date.now() - Date.parse(g.releasedAt) < 30 * 86_400_000;
 const byId = (id: string) => state.games.find((g) => g.id === id);
-const inView = (g: LobbyGame, v: string) =>
-  v === 'all' || v === 'home'
-    ? true
-    : v === 'new'
-      ? isNew(g)
-      : v === 'bonus-buy'
-        ? !!g.bonusBuyCost
-        : v === 'wheel'
-          ? g.mechanic === 'wheelRespin'
-          : v === 'favourites'
-            ? state.favs.has(g.id)
-            : v === 'recent'
-              ? state.recent.includes(g.id)
-              : g.tags.includes(v);
+/** every game is exactly one kind: an Original (crash, plinko…), a scratch card, or a slot */
+type Kind = 'slots' | 'originals' | 'scratch';
+const kindOf = (g: LobbyGame): Kind => (g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots');
+function inView(g: LobbyGame, v: string) {
+  switch (v) {
+    case 'all':
+    case 'home':
+      return true;
+    case 'slots':
+    case 'originals':
+    case 'scratch':
+      return kindOf(g) === v;
+    case 'new':
+      return isNew(g);
+    case 'bonus-buy':
+      return !!g.bonusBuyCost;
+    case 'wheel':
+      return g.mechanic === 'wheelRespin';
+    case 'favourites':
+      return state.favs.has(g.id);
+    case 'recent':
+      return state.recent.includes(g.id);
+    default:
+      return g.tags.includes(v);
+  }
+}
 const viewLabel = (v: string) => (v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Recently Played' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'clock' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
@@ -175,7 +189,7 @@ function shell() {
     <footer class="foot">
       <div class="foot-brand"><img class="logo" src="./brand/slotzi-120.png" alt="${esc(state.studio)}"></div>
       <div class="foot-cols">
-        <div><h4>Casino</h4><button data-view="all">All Slots</button><button data-view="new">New Releases</button><button data-view="bonus-buy">Bonus Buy</button></div>
+        <div><h4>Casino</h4><button data-view="slots">Slots</button><button data-view="originals">Originals</button><button data-view="scratch">Scratch Cards</button><button data-view="new">New Releases</button><button data-view="bonus-buy">Bonus Buy</button></div>
         <div><h4>Platform</h4><button data-fair>Provably Fair</button><a href="admin/">Back Office</a></div>
       </div>
       <p class="foot-note"><span class="age">18+</span> Play responsibly. Every round can be checked from its seeds. Demo platform: balances are play money. ${state.api.kind === 'browser' ? 'Running in your browser.' : 'Connected to the RGS server.'}</p>
@@ -397,7 +411,11 @@ function renderContent() {
   if (!q && state.view === 'home') {
     const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
     $('[data-content]').innerHTML = [
-      row('originals', `${state.studio} Originals`, 'bolt', live.map(tile).join('')),
+      ...(['slots', 'originals', 'scratch'] as const).map((k) => {
+        const games = live.filter((g) => kindOf(g) === k);
+        const title = k === 'originals' ? `${state.studio} Originals` : k === 'scratch' ? 'Scratch Cards' : 'Slots';
+        return games.length ? row(k, title, k, games.map(tile).join('')) : '';
+      }),
       recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : '',
     ].join('');
     updateArrows();
