@@ -77,7 +77,6 @@ function render() {
       </header>
       <main class="stage" data-stage>
         <div class="felt" aria-hidden="true">
-          <div class="rim"></div>
           <svg class="arc" viewBox="0 0 1000 140" preserveAspectRatio="xMidYMid meet">
             <defs><path id="arcp" d="M90 30 Q500 170 910 30"/></defs>
             <text><textPath href="#arcp" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text>
