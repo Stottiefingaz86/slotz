@@ -4,12 +4,11 @@ import '@fontsource/unbounded/700.css';
 import '@fontsource/unbounded/800.css';
 import '@fontsource/unbounded/900.css';
 import { gsap } from 'gsap';
-import { Application, Assets, Container, Sprite, type Texture } from 'pixi.js';
+import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
 import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { Board, glowTexture, type WinLine } from './board.js';
-import { Sound } from './sound.js';
 
 type Book = { id: number; payout: number; tags: string[]; events: Record<string, unknown>[] };
 type Cart = { count: number; capacity: number; added?: number; full?: boolean };
@@ -49,7 +48,6 @@ function norm(e: Record<string, unknown>): Record<string, unknown> {
   return o;
 }
 
-const sound = new Sound();
 let chrome: GameChrome;
 let board: Board;
 let app: Application;
@@ -77,7 +75,8 @@ const cash = (x: number) => {
   const n = x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return pegged() ? `$${n}` : `${n} ${st.currency}`;
 };
-const sfx = (k: string, v?: number) => sound.play(k, v);
+/** no sound for now (Chris: remove the sounds) */
+const sfx = (_k: string, _v?: number) => undefined;
 const speed = () => [1, 1.7, 3][st.turbo] ?? 1;
 
 // ------------------------------------------------------------------ rounds
@@ -117,7 +116,6 @@ async function spin() {
   st.busy = true;
   sync();
   gsap.globalTimeline.timeScale(speed());
-  sound.play('spin');
   let r: Played;
   try {
     r = await playRound();
@@ -183,7 +181,10 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         break;
       case 'winInfo': {
         const wins = e.wins as WinLine[];
-        await board.wins(wins, (x) => cash(x * bet()));
+        await board.wins(wins, (x) => cash(x * bet()), () => {
+          const r = hud.el.querySelector('.ll-win')!.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
         total += wins.reduce((a, w) => a + w.payout, 0);
         hud.win(total * bet(), fsTotal > 0);
         if (total >= 2) digby.pose('cheer', 900);
@@ -266,6 +267,8 @@ const fmtX = (x: number) => `${x.toLocaleString('en', { maximumFractionDigits: 2
 // ------------------------------------------------------------------ scene
 const scene = {
   bg: new Sprite(),
+  /** dark foreground band the characters stand in front of and tuck into */
+  front: new Sprite(),
   logo: new Sprite(),
   stage: new Container(),
   portrait: true,
@@ -628,15 +631,16 @@ function layout() {
     gy = Math.round(logoBottom + (avail - cs * 8) / 2 + 4);
     const stripTop = gy + cs * 8;
     const sh = H - bot - stripTop;
-    // one floor line for Digby and the cart: the rails just above the glass bar
+    // foreground: Digby and the cart stand at the front of the shot, their bottoms tucked behind the bar into the dark
     const glass = document.querySelector('.sm-bar-in')?.getBoundingClientRect().top ?? H - bot;
-    const floor = Math.min(glass - 4, H - bot + 22);
-    cart.layout(Math.min(W * 0.34, sh * 1.15, 220));
+    const vis = glass - stripTop + 6;
+    cart.layout(Math.min(W * 0.46, vis * 1.45, 260));
     const cartH = (tex.cart!.height / tex.cart!.width) * cart.w;
-    cart.root.position.set(W * 0.27, floor - cartH / 2 - cart.w * 0.03);
-    digby.fit(Math.min((floor - stripTop) * 1.2, W * 0.42));
+    cart.root.position.set(W * 0.25, glass + cartH * 0.24 - cartH / 2);
+    digby.fit(Math.min(vis / 0.84, W * 0.62));
     digby.spr.anchor.set(0.5, 1);
-    digby.stand(W * 0.75, floor);
+    digby.stand(W * 0.76, glass + digby.height * 0.16);
+    frontBand(glass - vis * 0.42, H, 0.9);
     place(winEl, W / 2, stripTop + 26, 'center');
     place(fsEl, W / 2, gy - 4, 'center');
   } else {
@@ -657,14 +661,35 @@ function layout() {
     cart.root.position.set(Math.max(cart.w * 0.5 + 8, cx), Math.min(H - bot - cart.w * 0.32, H / 2 + (612 / 768 - 0.5) * bh));
     digby.fit(Math.min((H - top - bot) * 0.62, side * 1.1));
     digby.spr.anchor.set(0.5, 1);
-    digby.stand(W - side / 2, H - Math.max(16, H * 0.035));
+    // tucked below the bottom edge of the screen: he stands in the foreground
+    digby.stand(W - side / 2, H + digby.height * 0.1);
+    frontBand(H - (H - top) * 0.2, H, 0.7);
     place(winEl, W - side / 2, top + 30, 'center');
     place(fsEl, side / 2, top + lh * 0.9 + 8, 'center');
   }
   board.root.position.set(gx, gy);
   board.layout(cs);
-  const ct = cart.root.toGlobal({ x: 0, y: cart.w * 0.36 });
-  place(cartEl, ct.x, Math.min(ct.y + 20, innerHeight - chrome.barInset() - 24), 'center');
+  const ct = cart.root.toGlobal({ x: 0, y: scene.portrait ? -cart.w * 0.02 : cart.w * 0.36 });
+  place(cartEl, ct.x, scene.portrait ? ct.y : Math.min(ct.y + 20, innerHeight - 24), 'center');
+}
+/** a dark band across the bottom of the scene, in front of the characters */
+function frontBand(y0: number, y1: number, alpha: number) {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 128;
+  const x = c.getContext('2d')!;
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, 'rgba(3,4,9,0)');
+  g.addColorStop(0.55, `rgba(3,4,9,${alpha * 0.6})`);
+  g.addColorStop(1, `rgba(3,4,9,${alpha})`);
+  x.fillStyle = g;
+  x.fillRect(0, 0, 4, 128);
+  const old = scene.front.texture;
+  scene.front.texture = Texture.from(c);
+  if (old && old !== Texture.EMPTY) old.destroy(true);
+  scene.front.position.set(0, y0);
+  scene.front.width = innerWidth;
+  scene.front.height = Math.max(1, y1 - y0);
 }
 function place(el: HTMLElement, x: number, y: number, _a: 'center') {
   el.style.left = `${x}px`;
@@ -698,7 +723,8 @@ async function start() {
   if (st.bets[st.betIndex] === undefined) st.betIndex = 0;
 
   const names = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'W', 'N'];
-  const files: Record<string, string> = { bg_portrait: 'bg_portrait.jpg', bg_landscape: 'bg_landscape.jpg', logo: 'logo.png', cart: 'cart.png', digby_idle: 'digby_idle.png', digby_cheer: 'digby_cheer.png', digby_swing: 'digby_swing.png', digby_gasp: 'digby_gasp.png', digby_push: 'digby_push.png' };
+  // Digby and the cart are relit to the mine (warm lantern key, cool crystal rim, shadowed feet): tools/art/grade_scene.py
+  const files: Record<string, string> = { bg_portrait: 'bg_portrait.jpg', bg_landscape: 'bg_landscape.jpg', logo: 'logo.png', cart: 'cart_lit.png', digby_idle: 'digby_idle_lit.png', digby_cheer: 'digby_cheer_lit.png', digby_swing: 'digby_swing_lit.png', digby_gasp: 'digby_gasp_lit.png', digby_push: 'digby_push_lit.png' };
   for (const n of names) files[n] = `${n}.png`;
   const loaded = await Promise.all(Object.entries(files).map(async ([k, f]) => [k, (await Assets.load(`./art/${f}`)) as Texture] as const));
   tex = Object.fromEntries(loaded);
@@ -725,7 +751,7 @@ async function start() {
   cartShadow.alpha = 0.9;
   cart.root.addChildAt(cartShadow, 0);
   cart.shadowSpr = cartShadow;
-  scene.stage.addChild(scene.logo, board.root, cart.root, digby.shadow, digby.spr);
+  scene.stage.addChild(scene.logo, board.root, cart.root, digby.shadow, digby.spr, scene.front);
   app.stage.addChild(scene.bg, scene.stage);
   // the sign sways on its chains, Digby breathes
   let t = 0;
@@ -733,6 +759,12 @@ async function start() {
     t += tk.deltaMS / 1000;
     scene.logo.rotation = Math.sin(t * 0.9) * 0.008;
     digby.spr.scale.y = digby.base * (1 + Math.sin(t * 2.2) * 0.012);
+    // the lanterns flicker on Digby and the cart
+    const fl = 0.93 + 0.07 * (Math.sin(t * 7.3) * 0.5 + Math.sin(t * 13.1) * 0.3 + Math.sin(t * 2.1) * 0.2);
+    const tint = (Math.round(255 * fl) << 16) | (Math.round(238 * fl) << 8) | Math.round(222 * fl);
+    digby.spr.tint = tint;
+    cart.spr.tint = tint;
+    cart.pile.tint = tint;
   });
 
   hud.el.className = 'll-hud';
@@ -758,7 +790,6 @@ async function start() {
         out.innerHTML = `Revealed seed <code style="word-break:break-all">${rot.revealed}</code><br>${v.ok ? `All ${v.checked} rounds check out.` : `Check failed: ${v.reason}`}`;
       });
     },
-    onSettings: (s) => (sound.on = s.sound),
     bar: {
       bets: st.bets,
       betIndex: st.betIndex,
@@ -789,7 +820,6 @@ async function start() {
     theme: { '--sm-accent': '#ffb63d', '--sm-accent-2': '#ffd98a', '--sm-accent-ink': '#241300', '--sm-spin-a': '#ff9a1f', '--sm-spin-b': '#e0531c', '--sm-surface-solid': '#0f1524', '--sm-glass': 'rgba(10,14,26,.6)' },
   });
   chrome.mount();
-  sound.on = chrome.settings.sound;
   chrome.setBet(st.betIndex);
   setBalance(st.balance);
   sync();
