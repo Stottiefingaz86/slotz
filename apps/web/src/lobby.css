@@ -634,3 +634,8 @@ body.rail .sn-toggle { box-shadow: none; }
   .gbn-cta { height: 32px; padding: 0 14px; font-size: 13px; }
   .gbn-badge { font-size: 11px; height: 22px; }
 }
+
+/* scratch cards are portrait tickets: the mini player takes a phone's shape (no scaling) so the game uses its mobile layout */
+.player.mini.portrait { width: 400px; }
+.player.mini.portrait .player-body { height: min(780px, calc(100vh - 124px)); }
+.player.mini.portrait .player-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; transform: none; }

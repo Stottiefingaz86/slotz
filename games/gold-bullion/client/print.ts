@@ -4,26 +4,18 @@
  * gold frames, nine gold bars stamped with prizes and a vault bonus.
  */
 import {
-  FONT_CAP, FONT_NUM, H, PERF_Y, W, brushStamp, canvas, contourInto, framePath, guilloche, latexTexture, money, prng, punch, rr, shapePath,
+  FONT_CAP, H, PERF_Y, W, brushStamp, canvas, contourInto, guilloche, latexTexture, money, punch, rr, shapePath,
   type Area, type Shape,
 } from '../../emerald-fortune/client/print.js';
 
 export { W, H, PERF_Y, brushStamp, canvas, latexTexture, money, punch, shapePath, type Area, type Shape };
 
-const NAVY = '#1c1407';
 const RED = '#9a6a08';
-const GOLD = '#f2c230';
-/** the ticket's inks: black stock, gold guilloche, flat gold frames, cream panels, black tabs */
-const T = {
-  stock: ['#14100a', '#231a0c', '#17120a', '#0a0805'], ray: ['rgba(255,214,120,.05)', 'rgba(0,0,0,.08)'], glow: 'rgba(255,196,80,.24)', gu: ['#e9c46a', '#fff0b0'], weave: 'rgba(240,200,110,.06)',
-  frame: GOLD, panel: '#fbf6e4', well: '#f3ead0', tab: '#0d0a05', tabEdge: GOLD, tabInk: GOLD, ink: NAVY,
-  foot: '#f7ebc8', footDim: 'rgba(247,235,200,.8)', pill: GOLD, pillInk: '#140f06', ribbon: GOLD, ribbonEnd: '#6b4a0c', ribbonInk: '#140f06', seal: '#4a3407', multInk: RED,
-} as const;
 
 // ------------------------------------------------------------------ layout
 export const BAR_PANEL = { x: 28, y: 280, w: 544, h: 456 };
 export const VAULT_PANEL = { x: 28, y: 756, w: 544, h: 112 };
-const VAULT = { x: VAULT_PANEL.x + VAULT_PANEL.w - 16 - 262, y: VAULT_PANEL.y + 24, w: 262, h: 74 };
+const VAULT = { x: VAULT_PANEL.x + VAULT_PANEL.w - 18 - 262, y: VAULT_PANEL.y + 36, w: 262, h: 62 };
 
 /** "reveal all" order: the bars row by row, then the vault */
 export const REVEAL_GROUPS = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9]];
@@ -41,7 +33,14 @@ export function areas(): Area[] {
   return out;
 }
 
-/** a gold bar, printed flat in three tones, centred on (cx, cy) */
+/** draw an image fitted into a w×h box centred on (cx, cy) */
+function fitImage(c: CanvasRenderingContext2D, im: HTMLImageElement, cx: number, cy: number, w: number, h: number) {
+  const k = Math.min(w / im.naturalWidth, h / im.naturalHeight);
+  const dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+  c.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
+}
+
+/** a gold bar, printed flat in three tones, centred on (cx, cy) (fallback before the painted art loads) */
 function goldBar(c: CanvasRenderingContext2D, cx: number, cy: number, w: number) {
   const h = w * 0.42, t = w * 0.16, k = w * 0.12;
   c.save();
@@ -119,80 +118,99 @@ function fitText(c: CanvasRenderingContext2D, s: string, x: number, y: number, m
   c.restore();
 }
 
-// ------------------------------------------------------------------ the logo
-const LOGO = { y1: 112, y2: 182 };
+// ------------------------------------------------------------------ type and ornament
+const LUX = '"Outfit Variable", sans-serif';
+const SERIF = 'Cinzel, "Outfit Variable", serif';
+/** dark bronze ink, debossed into the leaf */
+const INK = '#3a2605';
+/** gold leaf under the latex: a paler, flatter gold than the polished card */
+const LEAF = '#f5e2a8';
+type Ctx = CanvasRenderingContext2D & { letterSpacing: string };
+function spaced(c: CanvasRenderingContext2D, txt: string, x: number, y: number, font: string, track: number) {
+  c.font = font;
+  (c as Ctx).letterSpacing = `${track}px`;
+  c.fillText(txt, x + (c.textAlign === 'center' ? track / 2 : 0), y);
+  (c as Ctx).letterSpacing = '0px';
+}
+/** debossed ink: a light edge below, a dark edge above, then the ink */
+function deboss(c: CanvasRenderingContext2D, draw: () => void, ink = INK) {
+  c.save();
+  c.fillStyle = 'rgba(255,246,214,.75)';
+  c.translate(0, 1.2);
+  draw();
+  c.translate(0, -2);
+  c.fillStyle = 'rgba(70,44,4,.35)';
+  draw();
+  c.translate(0, 0.8);
+  c.fillStyle = ink;
+  draw();
+  c.restore();
+}
+/** a small diamond */
+function lozenge(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.beginPath();
+  c.moveTo(x, y - r); c.lineTo(x + r * 0.7, y); c.lineTo(x, y + r); c.lineTo(x - r * 0.7, y); c.closePath();
+  c.fill();
+}
+/** an Art Deco frame: two hairlines with cut corners */
+function decoFrame(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, step: number, lw: number) {
+  const path = (i: number) => {
+    const s = step + i * 0.6;
+    c.beginPath();
+    c.moveTo(x + s, y + i); c.lineTo(x + w - s, y + i); c.lineTo(x + w - i, y + s); c.lineTo(x + w - i, y + h - s);
+    c.lineTo(x + w - s, y + h - i); c.lineTo(x + s, y + h - i); c.lineTo(x + i, y + h - s); c.lineTo(x + i, y + s); c.closePath();
+  };
+  c.save();
+  c.strokeStyle = INK;
+  c.lineWidth = lw;
+  path(0);
+  c.stroke();
+  c.lineWidth = lw * 0.5;
+  path(5);
+  c.stroke();
+  c.restore();
+}
 function logoText(c: CanvasRenderingContext2D, mode: 'base' | 'mask' | 'cut') {
   c.save();
   c.textAlign = 'center';
-  const lines: [string, number, number][] = [['GOLD', LOGO.y1, 96], ['BULLION', LOGO.y2, 70]];
-  for (const [s, y, size] of lines) {
-    c.font = `${size}px ${FONT_NUM}`;
-    c.save();
-    c.translate(W / 2, y);
-    c.rotate(-0.03);
-    if (mode === 'mask') {
-      c.fillStyle = '#fff';
-      c.fillText(s, 0, 0);
-    } else if (mode === 'cut') {
-      c.lineJoin = 'round';
-      c.lineWidth = 18;
-      c.strokeStyle = '#000';
-      c.strokeText(s, 0, 0);
-      c.fillStyle = '#000';
-      for (let i = 1; i < 12; i += 2) c.fillText(s, 0, i);
-    } else {
-      c.fillStyle = 'rgba(0,0,0,.55)';
-      c.filter = 'blur(6px)';
-      c.fillText(s, 3, 12);
-      c.filter = 'none';
-      for (let i = 9; i > 0; i--) {
-        c.fillStyle = i > 6 ? '#000' : '#3a2806';
-        c.fillText(s, 0, i);
-      }
-      c.lineJoin = 'round';
-      c.strokeStyle = GOLD;
-      c.lineWidth = 12;
-      c.strokeText(s, 0, 0);
-      c.strokeStyle = '#3a2806';
-      c.lineWidth = 4.5;
-      c.strokeText(s, 0, 0);
-      const ch = c.createLinearGradient(0, -size * 0.78, 0, 4);
-      ch.addColorStop(0, '#fff7d6');
-      ch.addColorStop(0.42, '#ffd75e');
-      ch.addColorStop(0.5, '#b07a10');
-      ch.addColorStop(0.56, '#ffe48a');
-      ch.addColorStop(1, '#fff2bf');
-      c.fillStyle = ch;
-      c.fillText(s, 0, 0);
+  const lines: [string, number, string, number][] = [['GOLD', 178, `900 112px ${SERIF}`, 16], ['BULLION', 228, `500 36px ${SERIF}`, 26]];
+  for (const [t, y, f, tr] of lines) {
+    if (mode === 'base') deboss(c, () => spaced(c, t, W / 2, y, f, tr));
+    else {
+      c.fillStyle = mode === 'mask' ? '#fff' : '#000';
+      spaced(c, t, W / 2, y, f, tr);
     }
-    c.restore();
   }
   c.restore();
 }
 
-const SEAL = { cx: 522, cy: 206, r: 46 };
+const SEAL = { cx: 518, cy: 74, r: 38 };
 function sealPath(c: CanvasRenderingContext2D, grow = 0) {
   c.beginPath();
-  const n = 22;
-  for (let i = 0; i <= n * 2; i++) {
-    const a = (i / (n * 2)) * Math.PI * 2;
-    const r = (i % 2 ? SEAL.r - 4 : SEAL.r) + grow;
-    c.lineTo(SEAL.cx + Math.cos(a) * r, SEAL.cy + Math.sin(a) * r);
-  }
-  c.closePath();
+  c.arc(SEAL.cx, SEAL.cy, SEAL.r + grow, 0, Math.PI * 2);
 }
 function sealText(c: CanvasRenderingContext2D, color: string) {
   c.save();
-  c.translate(SEAL.cx, SEAL.cy);
-  c.rotate(0.14);
-  c.textAlign = 'center';
+  c.strokeStyle = color;
   c.fillStyle = color;
-  c.font = `800 13px ${FONT_CAP}`;
-  c.fillText('TOP PRIZE', 0, -13);
-  c.font = `20px ${FONT_NUM}`;
-  c.fillText('10,000×', 0, 10);
-  c.font = `800 12px ${FONT_CAP}`;
-  c.fillText('YOUR STAKE', 0, 27);
+  c.lineWidth = 1.4;
+  sealPath(c);
+  c.stroke();
+  c.lineWidth = 0.6;
+  sealPath(c, -5);
+  c.stroke();
+  // fine ticks round the medallion
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    c.beginPath();
+    c.moveTo(SEAL.cx + Math.cos(a) * (SEAL.r - 1.5), SEAL.cy + Math.sin(a) * (SEAL.r - 1.5));
+    c.lineTo(SEAL.cx + Math.cos(a) * (SEAL.r - 4), SEAL.cy + Math.sin(a) * (SEAL.r - 4));
+    c.stroke();
+  }
+  c.textAlign = 'center';
+  spaced(c, 'TOP PRIZE', SEAL.cx, SEAL.cy - 10, `700 8px ${SERIF}`, 1.6);
+  spaced(c, '10,000×', SEAL.cx, SEAL.cy + 8, `900 15px ${SERIF}`, 0.4);
+  spaced(c, 'STAKE', SEAL.cx, SEAL.cy + 21, `700 8px ${SERIF}`, 2);
   c.restore();
 }
 
@@ -200,6 +218,8 @@ function sealText(c: CanvasRenderingContext2D, color: string) {
 export interface PrintSpec {
   bars: number[];
   vault: { key: boolean; prize: number };
+  /** the painted symbols */
+  art?: { bar: HTMLImageElement };
   stake: number;
   cur: string;
   odds: string;
@@ -210,211 +230,144 @@ export interface PrintSpec {
 export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   const c = k.getContext('2d')!;
   c.setTransform(sc, 0, 0, sc, 0, 0);
-  const rnd = prng(p.seed);
-  void rnd;
   c.save();
   rr(c, 0, 0, W, H, 6);
   c.clip();
-  // card stock: black, a gold burst behind the logo, security guilloche and weave
-  const bg = c.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, T.stock[0]);
-  bg.addColorStop(0.28, T.stock[1]);
-  bg.addColorStop(0.62, T.stock[2]);
-  bg.addColorStop(1, T.stock[3]);
-  c.fillStyle = bg;
+  // gold leaf: warm, even, softly burnished, never blown out
+  const g = c.createLinearGradient(0, 0, W * 0.6, H);
+  g.addColorStop(0, '#c99a3a');
+  g.addColorStop(0.22, '#e9c56c');
+  g.addColorStop(0.42, '#f4d98c');
+  g.addColorStop(0.6, '#d8ae52');
+  g.addColorStop(0.82, '#c4923a');
+  g.addColorStop(1, '#d9b05a');
+  c.fillStyle = g;
   c.fillRect(0, 0, W, H);
-  c.save();
-  c.translate(W / 2, 150);
-  for (let i = 0; i < 36; i++) {
-    c.rotate((Math.PI * 2) / 36);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(-22, -620);
-    c.lineTo(22, -620);
-    c.closePath();
-    c.fillStyle = T.ray[i % 2 ? 0 : 1];
-    c.fill();
+  // the leaf's beaten grain
+  for (let y = 0; y < H; y += 3) {
+    c.fillStyle = y % 6 ? 'rgba(255,240,200,.05)' : 'rgba(110,72,10,.05)';
+    c.fillRect(0, y, W, 1);
   }
-  c.restore();
-  const glow = c.createRadialGradient(W / 2, 150, 10, W / 2, 150, 330);
-  glow.addColorStop(0, T.glow);
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = glow;
-  c.fillRect(0, 0, W, 520);
-  guilloche(c, W / 2, 150, 300, 37, 82, 0.13, T.gu[0], 0.6);
-  guilloche(c, W / 2, 150, 210, 23, 60, 0.1, T.gu[1], 0.6);
-  for (let y = 420; y < H; y += 9) {
+  // Art Deco sunburst behind the name: fine engraved rays from below the logo
+  c.save();
+  c.beginPath();
+  c.rect(24, 24, W - 48, 250);
+  c.clip();
+  c.strokeStyle = 'rgba(90,58,8,.22)';
+  c.lineWidth = 0.7;
+  for (let i = 0; i <= 60; i++) {
+    const a = Math.PI + (i / 60) * Math.PI;
     c.beginPath();
-    for (let x = -10; x <= W + 10; x += 6) c.lineTo(x, y + Math.sin(x / 38 + y / 50) * 4);
-    c.strokeStyle = T.weave;
-    c.lineWidth = 0.8;
+    c.moveTo(W / 2 + Math.cos(a) * 60, 250 + Math.sin(a) * 60);
+    c.lineTo(W / 2 + Math.cos(a) * 520, 250 + Math.sin(a) * 520);
     c.stroke();
   }
-
-  // silver foil frame
-  c.save();
-  framePath(c, 0, 0, W, PERF_Y, 6, 9);
-  const fr = c.createLinearGradient(0, 0, W, PERF_Y);
-  fr.addColorStop(0, '#f2f5f7');
-  fr.addColorStop(0.3, '#9aa6ae');
-  fr.addColorStop(0.55, '#e9eef1');
-  fr.addColorStop(0.8, '#8f9ba3');
-  fr.addColorStop(1, '#eef2f4');
-  c.fillStyle = fr;
-  c.fill('evenodd');
   c.restore();
+  // engraved deco border round the whole card
+  decoFrame(c, 16, 16, W - 32, H - 32, 14, 1.4);
 
-  // brand
+  // brand, debossed
   if (p.brand?.naturalWidth) {
-    const bw2 = 74, bh = (bw2 * p.brand.naturalHeight) / p.brand.naturalWidth;
+    const bw2 = 70, bh = (bw2 * p.brand.naturalHeight) / p.brand.naturalWidth;
     c.save();
-    rr(c, 20, 20, bw2 + 16, bh + 12, 8);
-    c.fillStyle = '#fff';
-    c.fill();
     c.filter = 'brightness(0) saturate(100%)';
-    c.globalAlpha = 0.85;
-    c.drawImage(p.brand, 28, 26, bw2, bh);
+    c.globalAlpha = 0.78;
+    c.drawImage(p.brand, 40, 44, bw2, bh);
     c.restore();
   }
   logoText(c, 'base');
-  // ribbon
+  sealText(c, INK);
+  // the win line, between rules and diamonds
   c.save();
-  c.translate(W / 2 - 24, 222);
-  c.rotate(-0.02);
-  const rw = 300, rh = 36;
-  c.fillStyle = T.ribbonEnd;
-  for (const s of [-1, 1]) {
-    c.beginPath();
-    c.moveTo(s * (rw / 2 - 10), -rh / 2 + 8);
-    c.lineTo(s * (rw / 2 + 26), -rh / 2 + 8);
-    c.lineTo(s * (rw / 2 + 14), 4 + 8);
-    c.lineTo(s * (rw / 2 + 26), rh / 2 + 8);
-    c.lineTo(s * (rw / 2 - 10), rh / 2 + 8);
-    c.closePath();
-    c.fill();
-  }
-  rr(c, -rw / 2, -rh / 2, rw, rh, 6);
-  c.fillStyle = T.ribbon;
-  c.fill();
+  c.fillStyle = INK;
   c.textAlign = 'center';
-  c.font = `24px ${FONT_NUM}`;
-  c.fillStyle = T.ribbonInk;
-  c.fillText('WIN UP TO 10,000×', 0, 9);
+  deboss(c, () => spaced(c, 'WIN UP TO 10,000× YOUR STAKE', W / 2, 266, `700 14px ${SERIF}`, 3.5));
+  c.fillRect(46, 261, 74, 1);
+  c.fillRect(W - 120, 261, 74, 1);
+  lozenge(c, 42, 261.5, 4);
+  lozenge(c, W - 42, 261.5, 4);
   c.restore();
-  // seal
-  c.save();
-  sealPath(c, 3);
-  c.fillStyle = T.seal;
-  c.fill();
-  c.restore();
-  sealPath(c);
-  c.fillStyle = '#d9dee2';
-  c.fill();
-  sealText(c, NAVY);
 
-  // ---------------------------------------------------------------- panels
-  const panel = (x: number, y: number, w: number, h: number, title: string) => {
+  // ---------------------------------------------------------------- engraved panels
+  const panel = (P: { x: number; y: number; w: number; h: number }, title: string) => {
+    decoFrame(c, P.x, P.y, P.w, P.h, 10, 1.2);
     c.save();
-    rr(c, x, y, w, h, 16);
-    c.fillStyle = T.frame;
-    c.fill();
-    rr(c, x + 4, y + 4, w - 8, h - 8, 12);
-    c.fillStyle = T.panel;
-    c.fill();
-    c.restore();
-    c.save();
-    c.font = `18px ${FONT_NUM}`;
-    const tw = c.measureText(title).width + 30;
-    rr(c, x + 16, y - 12, tw, 30, 9);
-    c.fillStyle = T.tab;
-    c.fill();
-    c.lineWidth = 2;
-    c.strokeStyle = T.tabEdge;
-    c.stroke();
-    c.fillStyle = T.tabInk;
-    c.fillText(title, x + 31, y + 10);
+    c.fillStyle = INK;
+    c.textAlign = 'center';
+    deboss(c, () => spaced(c, title, P.x + P.w / 2, P.y + 25, `700 13px ${SERIF}`, 4));
+    c.font = `700 13px ${SERIF}`;
+    (c as Ctx).letterSpacing = '4px';
+    const tw = c.measureText(title).width;
+    (c as Ctx).letterSpacing = '0px';
+    lozenge(c, P.x + P.w / 2 - tw / 2 - 14, P.y + 20.5, 3.5);
+    lozenge(c, P.x + P.w / 2 + tw / 2 + 14, P.y + 20.5, 3.5);
     c.restore();
   };
-  panel(BAR_PANEL.x, BAR_PANEL.y, BAR_PANEL.w, BAR_PANEL.h, 'MATCH 3 TO WIN');
-  panel(VAULT_PANEL.x, VAULT_PANEL.y, VAULT_PANEL.w, VAULT_PANEL.h, 'VAULT BONUS');
+  panel(BAR_PANEL, 'MATCH THREE PRIZES TO WIN');
+  panel(VAULT_PANEL, 'THE VAULT');
   c.save();
-  c.fillStyle = T.ink;
+  c.fillStyle = INK;
   c.textAlign = 'left';
-  keyIcon(c, VAULT_PANEL.x + 46, VAULT_PANEL.y + 62, 30, RED);
-  c.font = `800 19px ${FONT_CAP}`;
-  c.fillText('FIND A KEY,', VAULT_PANEL.x + 92, VAULT_PANEL.y + 56);
-  c.fillText('WIN THE PRIZE', VAULT_PANEL.x + 92, VAULT_PANEL.y + 78);
+  deboss(c, () => {
+    spaced(c, 'FIND THE KEY,', VAULT_PANEL.x + 28, VAULT_PANEL.y + 66, `700 15px ${SERIF}`, 1.5);
+    spaced(c, 'WIN THE PRIZE', VAULT_PANEL.x + 28, VAULT_PANEL.y + 88, `700 15px ${SERIF}`, 1.5);
+  });
   c.restore();
 
-  // under the latex: the bars
+  // under the latex: the bars, on flat leaf
   const A = areas();
+  const cell = (a: Extract<Shape, { kind: 'rect' }>) => {
+    rr(c, a.x, a.y, a.w, a.h, a.r);
+    c.fillStyle = LEAF;
+    c.fill();
+    rr(c, a.x + 3, a.y + 3, a.w - 6, a.h - 6, a.r - 2);
+    c.strokeStyle = 'rgba(90,58,8,.45)';
+    c.lineWidth = 0.7;
+    c.stroke();
+  };
   for (let i = 0; i < 9; i++) {
     const a = A[i]!.shape as Extract<Shape, { kind: 'rect' }>;
     c.save();
-    rr(c, a.x, a.y, a.w, a.h, a.r);
-    c.fillStyle = '#fff';
-    c.fill();
+    cell(a);
     c.clip();
-    goldBar(c, a.x + a.w / 2, a.y + a.h * 0.36, a.w * 0.72);
-    c.fillStyle = T.ink;
+    if (p.art?.bar.naturalWidth) fitImage(c, p.art.bar, a.x + a.w / 2, a.y + a.h * 0.4, a.w * 0.74, a.h * 0.52);
+    else goldBar(c, a.x + a.w / 2, a.y + a.h * 0.36, a.w * 0.72);
+    c.fillStyle = INK;
     c.textAlign = 'center';
-    c.font = `30px ${FONT_NUM}`;
-    fitText(c, money(p.bars[i]! * p.stake, p.cur), a.x + a.w / 2, a.y + a.h - 16, a.w - 16);
-    c.restore();
-    c.save();
-    rr(c, a.x + 0.5, a.y + 0.5, a.w - 1, a.h - 1, a.r);
-    c.strokeStyle = 'rgba(28,20,7,.25)';
-    c.stroke();
+    c.font = `900 27px ${SERIF}`;
+    fitText(c, money(p.bars[i]! * p.stake, p.cur), a.x + a.w / 2, a.y + a.h - 15, a.w - 16);
     c.restore();
   }
-  // under the latex: the vault
+  // under the latex: the vault answers in words, engraved
   {
     const a = A[9]!.shape as Extract<Shape, { kind: 'rect' }>;
     c.save();
-    rr(c, a.x, a.y, a.w, a.h, a.r);
-    c.fillStyle = '#fff';
-    c.fill();
-    if (p.vault.key) keyIcon(c, a.x + 52, a.y + a.h / 2, 30, RED);
-    else lockIcon(c, a.x + 46, a.y + a.h / 2 - 10, 36, '#6b7077');
-    c.fillStyle = p.vault.key ? T.ink : '#6b7077';
+    cell(a);
     c.textAlign = 'center';
-    c.font = `800 13px ${FONT_CAP}`;
-    c.fillText(p.vault.key ? 'KEY' : 'LOCKED', a.x + 46, a.y + a.h - 8);
-    c.font = `32px ${FONT_NUM}`;
-    fitText(c, money(p.vault.prize * p.stake, p.cur), a.x + a.w / 2 + 40, a.y + a.h / 2 + 12, a.w - 110);
+    c.fillStyle = p.vault.key ? INK : 'rgba(58,38,5,.5)';
+    spaced(c, p.vault.key ? 'KEY' : 'LOCKED', a.x + 62, a.y + a.h / 2 + 5, `900 ${p.vault.key ? 20 : 15}px ${SERIF}`, 2);
+    c.fillRect(a.x + 118, a.y + 16, 0.8, a.h - 32);
+    c.font = `900 27px ${SERIF}`;
+    fitText(c, money(p.vault.prize * p.stake, p.cur), a.x + 118 + (a.w - 118) / 2, a.y + a.h / 2 + 10, a.w - 136);
     c.restore();
   }
 
   // ---------------------------------------------------------------- rules and odds
   c.save();
   c.textAlign = 'left';
-  c.fillStyle = T.foot;
-  c.font = `800 17px ${FONT_CAP}`;
-  c.fillText('Find 3 matching prizes on the bars to win that prize.', 30, 900);
-  c.fillText('Find a KEY in the vault to win the prize shown.', 30, 920);
-  rr(c, 30, 934, 232, 36, 18);
-  c.fillStyle = T.pill;
-  c.fill();
-  c.fillStyle = T.pillInk;
-  c.font = `19px ${FONT_NUM}`;
+  c.fillStyle = INK;
+  c.font = `500 14px ${LUX}`;
+  c.fillText('Find three matching prizes on the bars to win that prize.', 36, 902);
+  c.fillText('Find the KEY in the vault to win the prize shown.', 36, 921);
+  decoFrame(c, 36, 934, 228, 36, 7, 1.1);
   c.textAlign = 'center';
-  c.fillText('10 CHANCES TO WIN!', 146, 959);
+  deboss(c, () => spaced(c, '10 CHANCES TO WIN', 150, 957, `700 12px ${SERIF}`, 2.5));
   c.textAlign = 'right';
-  c.font = `800 15px ${FONT_CAP}`;
-  c.fillStyle = T.footDim;
-  c.fillText('ODDS OF WINNING', W - 30, 945);
-  c.font = `22px ${FONT_NUM}`;
-  c.fillStyle = T.foot;
-  c.fillText(`1 IN ${p.odds}`, W - 30, 969);
+  spaced(c, 'ODDS OF WINNING', W - 36, 944, `700 9px ${SERIF}`, 2);
+  deboss(c, () => spaced(c, `1 IN ${p.odds}`, W - 36, 968, `900 20px ${SERIF}`, 1));
   c.restore();
 
   c.restore(); // card clip
-  c.save();
-  rr(c, 0.6, 0.6, W - 1.2, H - 1.2, 6);
-  c.strokeStyle = 'rgba(255,255,255,.35)';
-  c.lineWidth = 1.2;
-  c.stroke();
-  c.restore();
   punch(c);
 }
 
@@ -461,46 +414,33 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
   }
 }
 
-/** frame, logo face and seal in full foil; latent topographic lines on the red banner */
+/** the foil shimmer runs over all of the gold, never over the black ink */
+function cutInk(c: CanvasRenderingContext2D) {
+  c.save();
+  c.globalCompositeOperation = 'destination-out';
+  c.fillStyle = '#000';
+  logoText(c, 'cut');
+  for (const a of areas()) {
+    shapePath(c, a.shape, 2);
+    c.fill();
+  }
+  c.restore();
+}
 export function holoMask(sc: number, part: 'frame' | 'topoA' | 'topoB') {
   const k = canvas(W * sc, H * sc);
   const c = k.getContext('2d')!;
   if (part === 'frame') {
     c.setTransform(sc, 0, 0, sc, 0, 0);
     c.fillStyle = '#fff';
-    framePath(c, 0, 0, W, PERF_Y, 6, 9);
-    c.fill('evenodd');
-    logoText(c, 'mask');
-    sealPath(c);
+    rr(c, 0, 0, W, H, 6);
     c.fill();
-    c.globalCompositeOperation = 'destination-out';
-    sealText(c, '#000');
-    c.globalCompositeOperation = 'source-over';
+    cutInk(c);
     punch(c);
     return k;
   }
   contourInto(c, k.width, k.height, sc, part === 'topoA' ? 211 : 733, part === 'topoA' ? 200 : 140, part === 'topoA' ? 22 : 30);
   c.setTransform(sc, 0, 0, sc, 0, 0);
-  c.save();
-  c.globalCompositeOperation = 'destination-out';
-  c.fillStyle = '#000';
-  for (const P of [BAR_PANEL, VAULT_PANEL]) {
-    rr(c, P.x - 2, P.y - 14, P.w + 4, P.h + 16, 16);
-    c.fill();
-  }
-  rr(c, 28, 932, 236, 40, 20);
-  c.fill();
-  rr(c, 18, 18, 104, 56, 10);
-  c.fill();
-  c.save();
-  c.translate(W / 2 - 24, 222);
-  c.rotate(-0.02);
-  c.fillRect(-182, -22, 364, 50);
-  c.restore();
-  logoText(c, 'cut');
-  sealPath(c, 4);
-  c.fill();
-  c.restore();
+  cutInk(c);
   punch(c);
   return k;
 }

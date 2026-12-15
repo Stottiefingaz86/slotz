@@ -485,7 +485,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   state.recent = [gameId, ...state.recent.filter((x) => x !== gameId)].slice(0, 12);
   store.set('recent', JSON.stringify(state.recent));
   const ov = document.createElement('div');
-  ov.className = 'player';
+  ov.className = kindOf(g) === 'scratch' ? 'player portrait' : 'player'; // scratch cards play in a phone-shaped mini player
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>

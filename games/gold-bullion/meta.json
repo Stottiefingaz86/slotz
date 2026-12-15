@@ -13,6 +13,5 @@
     "rtp": 0.92,
     "maxWinX": 10000,
     "volatility": "medium"
-  },
-  "spotlight": "hot"
+  }
 }

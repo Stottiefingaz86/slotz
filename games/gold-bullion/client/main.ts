@@ -3,6 +3,9 @@ import '@fontsource/titan-one';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
+import '@fontsource/cinzel/500.css';
+import '@fontsource/cinzel/700.css';
+import '@fontsource/cinzel/900.css';
 import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
@@ -51,6 +54,7 @@ const st = {
 let card: CardView;
 let chrome: GameChrome;
 let brand: HTMLImageElement, coinImg: HTMLImageElement;
+const art = {} as { bar: HTMLImageElement };
 const sound = new Sound();
 const curSym = () => (['USDT', 'USD', 'USDC'].includes(st.currency) ? '$' : st.currency);
 const money = (micros: number) => (micros / MICRO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -115,7 +119,7 @@ async function buy() {
     if (!st.done.length && !st.auto.running) toast('Scratch the silver with your finger or mouse', 'info');
     await card.dealOut();
     card.print({
-      bars: r.card.bars, vault: r.card.vault, stake: bet / MICRO, cur: curSym(), odds: ODDS, brand, seed: r.ticket ^ r.nonce,
+      bars: r.card.bars, vault: r.card.vault, stake: bet / MICRO, cur: curSym(), odds: ODDS, brand, art, seed: r.ticket ^ r.nonce,
     });
     await card.dealIn();
     card.setActive(true);
@@ -141,14 +145,14 @@ function onReveal(id: string) {
     const idx = c.card.bars.map((b, i) => (b === pay.triple ? i : -1)).filter((i) => i >= 0);
     if (idx.every((i) => card.isRevealed(`b${i}`)) && !ringed.has('t')) {
       ringed.add('t');
-      idx.forEach((i, k) => card.ring(`b${i}`, '#d99a00', k * 90));
+      idx.forEach((i, k) => card.ring(`b${i}`, '#2a1a04', k * 90));
       sound.match();
       toast(`3 bars of ${money(Math.round(pay.triple * c.bet))}`);
     }
   }
   if (pay.vault && card.isRevealed('v') && !ringed.has('v')) {
     ringed.add('v');
-    card.ring('v', '#d99a00');
+    card.ring('v', '#2a1a04');
     sound.match();
     toast(`Vault key: ${money(Math.round(pay.vault * c.bet))}`);
   }
@@ -453,8 +457,8 @@ async function boot() {
     await im.decode().catch(() => undefined);
     return im;
   };
-  [brand, coinImg] = await Promise.all([load('./art/slotzi.png'), load('./art/coin_s.png')]);
-  await Promise.all(['24px "Titan One"', '700 14px "Barlow Condensed"', '800 14px "Barlow Condensed"', '600 14px "Barlow Condensed"', '600 14px "Outfit Variable"'].map((f) => document.fonts.load(f).catch(() => undefined)));
+  [brand, coinImg, art.bar] = await Promise.all([load('./art/slotzi.png'), load('./art/coin_s.png'), load('./art/bar.png')]);
+  await Promise.all(['24px "Titan One"', '700 14px "Barlow Condensed"', '800 14px "Barlow Condensed"', '600 14px "Barlow Condensed"', '600 14px "Outfit Variable"', '500 14px Cinzel', '700 14px Cinzel', '900 14px Cinzel'].map((f) => document.fonts.load(f).catch(() => undefined)));
   card = new CardView($('[data-stage]'));
   // the card fits between the shared top bar and bottom bar
   const fit = () => {
@@ -499,7 +503,7 @@ async function boot() {
   // a card left half-scratched (reload): put it back, with fresh latex
   const prev = loadCurrent();
   const spec = (r: { card: Card; serverSeedHash: string; nonce: number; ticket: number }, stake: number) => ({
-    bars: r.card.bars, vault: r.card.vault, stake, cur: curSym(), odds: ODDS, brand, seed: r.ticket ^ r.nonce,
+    bars: r.card.bars, vault: r.card.vault, stake, cur: curSym(), odds: ODDS, brand, art, seed: r.ticket ^ r.nonce,
   });
   if (prev && !prev.finished) {
     st.cur = prev;
