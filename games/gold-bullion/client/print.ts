@@ -122,9 +122,9 @@ function fitText(c: CanvasRenderingContext2D, s: string, x: number, y: number, m
 const LUX = '"Outfit Variable", sans-serif';
 const SERIF = 'Cinzel, "Outfit Variable", serif';
 /** dark bronze ink, debossed into the leaf */
-const INK = '#3a2605';
+const INK = '#2b1903';
 /** gold leaf under the latex: a paler, flatter gold than the polished card */
-const LEAF = '#f5e2a8';
+const LEAF = '#f3e4c2';
 type Ctx = CanvasRenderingContext2D & { letterSpacing: string };
 function spaced(c: CanvasRenderingContext2D, txt: string, x: number, y: number, font: string, track: number) {
   c.font = font;
@@ -175,8 +175,28 @@ function logoText(c: CanvasRenderingContext2D, mode: 'base' | 'mask' | 'cut') {
   c.textAlign = 'center';
   const lines: [string, number, string, number][] = [['GOLD', 178, `900 112px ${SERIF}`, 16], ['BULLION', 228, `500 36px ${SERIF}`, 26]];
   for (const [t, y, f, tr] of lines) {
-    if (mode === 'base') deboss(c, () => spaced(c, t, W / 2, y, f, tr));
-    else {
+    if (mode === 'base') {
+      const draw = () => spaced(c, t, W / 2, y, f, tr);
+      const big = f.startsWith('900');
+      // cast shadow and lit edge make the letters stand proud of the metal
+      c.fillStyle = 'rgba(52,30,2,.55)';
+      c.save(); c.translate(1.6, 2); draw(); c.restore();
+      c.fillStyle = 'rgba(255,246,214,.9)';
+      c.save(); c.translate(-1, -1); draw(); c.restore();
+      const lg = c.createLinearGradient(0, y - (big ? 90 : 30), 0, y + 4);
+      lg.addColorStop(0, '#fff1c2');
+      lg.addColorStop(0.45, '#e2b14c');
+      lg.addColorStop(0.55, '#b98326');
+      lg.addColorStop(1, '#f2cf7c');
+      c.fillStyle = lg;
+      draw();
+      c.strokeStyle = 'rgba(70,42,4,.85)';
+      c.lineWidth = big ? 1.3 : 0.8;
+      c.font = f;
+      (c as Ctx).letterSpacing = `${tr}px`;
+      c.strokeText(t, W / 2 + tr / 2, y);
+      (c as Ctx).letterSpacing = '0px';
+    } else {
       c.fillStyle = mode === 'mask' ? '#fff' : '#000';
       spaced(c, t, W / 2, y, f, tr);
     }
@@ -234,14 +254,24 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   rr(c, 0, 0, W, H, 6);
   c.clip();
   // gold leaf: warm, even, softly burnished, never blown out
-  const g = c.createLinearGradient(0, 0, W * 0.6, H);
-  g.addColorStop(0, '#c99a3a');
-  g.addColorStop(0.22, '#e9c56c');
-  g.addColorStop(0.42, '#f4d98c');
-  g.addColorStop(0.6, '#d8ae52');
-  g.addColorStop(0.82, '#c4923a');
-  g.addColorStop(1, '#d9b05a');
+  const g = c.createLinearGradient(0, 0, W * 0.75, H);
+  g.addColorStop(0, '#7a4f12');
+  g.addColorStop(0.12, '#c08a2c');
+  g.addColorStop(0.24, '#f6dc9a');
+  g.addColorStop(0.31, '#d9a441');
+  g.addColorStop(0.46, '#8c5a16');
+  g.addColorStop(0.6, '#c89236');
+  g.addColorStop(0.7, '#f3d48a');
+  g.addColorStop(0.8, '#b57d25');
+  g.addColorStop(1, '#6e460f');
   c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+  // a broad environment reflection across the middle, as polished metal shows
+  const rf = c.createLinearGradient(0, 300, 0, 760);
+  rf.addColorStop(0, 'rgba(60,36,6,0)');
+  rf.addColorStop(0.5, 'rgba(60,36,6,.22)');
+  rf.addColorStop(1, 'rgba(60,36,6,0)');
+  c.fillStyle = rf;
   c.fillRect(0, 0, W, H);
   // the leaf's beaten grain
   for (let y = 0; y < H; y += 3) {
@@ -263,6 +293,19 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.stroke();
   }
   c.restore();
+  // the polished bevel at the card's edge
+  {
+    const bv = c.createLinearGradient(0, 0, W, H);
+    bv.addColorStop(0, '#fff0bf');
+    bv.addColorStop(0.3, '#7a4e10');
+    bv.addColorStop(0.55, '#3b2405');
+    bv.addColorStop(0.8, '#a6741f');
+    bv.addColorStop(1, '#fbe2a0');
+    c.strokeStyle = bv;
+    c.lineWidth = 9;
+    rr(c, 2.5, 2.5, W - 5, H - 5, 8);
+    c.stroke();
+  }
   // engraved deco border round the whole card
   decoFrame(c, 16, 16, W - 32, H - 32, 14, 1.4);
 
@@ -389,13 +432,25 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
     c.drawImage(tex, 0, 0, W, H);
     c.restore();
     const b = a.box;
+    c.globalCompositeOperation = 'color';
+    c.fillStyle = '#b8801f';
+    c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+    c.globalCompositeOperation = 'multiply';
+    const mg = c.createLinearGradient(b.x, b.y, b.x + b.w * 0.6, b.y + b.h);
+    mg.addColorStop(0, '#f6dc9c');
+    mg.addColorStop(0.35, '#c99234');
+    mg.addColorStop(0.55, '#e9c06a');
+    mg.addColorStop(1, '#a8741f');
+    c.fillStyle = mg;
+    c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+    c.globalCompositeOperation = 'source-over';
     const g = c.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
     g.addColorStop(0, 'rgba(255,255,255,.22)');
     g.addColorStop(0.5, 'rgba(255,255,255,0)');
     g.addColorStop(1, 'rgba(0,0,0,.14)');
     c.fillStyle = g;
     c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
-    c.fillStyle = 'rgba(45,50,58,.5)';
+    c.fillStyle = 'rgba(70,42,6,.5)';
     c.textAlign = 'center';
     if (a.shape.kind === 'circle') {
       c.font = `800 17px ${FONT_CAP}`;
@@ -407,7 +462,7 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
     c.restore();
     c.save();
     shapePath(c, a.shape, 1);
-    c.strokeStyle = 'rgba(40,44,50,.4)';
+    c.strokeStyle = 'rgba(70,42,6,.5)';
     c.lineWidth = 1;
     c.stroke();
     c.restore();
