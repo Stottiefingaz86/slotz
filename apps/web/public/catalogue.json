@@ -70,12 +70,34 @@
     },
     "modes": [],
     "url": "games/emerald-fortune/",
-    "thumb": "art/emerald-fortune/thumb.jpg?v=2b62aa5f",
-    "tile": "art/emerald-fortune/tile.png?v=26e2d7c5",
-    "promo": "art/emerald-fortune/promo.jpg?v=fc0a8323",
+    "thumb": "art/emerald-fortune/thumb.jpg?v=61214468",
+    "tile": "art/emerald-fortune/tile.png?v=c369f562",
+    "promo": "art/emerald-fortune/promo.jpg?v=449f8c75",
     "releasedAt": "2026-12-15",
     "status": "live",
     "description": "A real scratch card: holographic foil, silver latex with the contour print, and a coin to scratch with. Match any of your 15 numbers to the 4 winning numbers, find a star for an instant prize or an emerald to win all 15 prizes. Win up to 10,000× your stake, 1 in 3.01 cards wins, 92% RTP, provably fair.",
+    "spotlight": "hot"
+  },
+  {
+    "id": "gold-bullion",
+    "name": "Gold Bullion",
+    "studio": "Slotzi",
+    "mechanic": "scratch",
+    "tags": [
+      "new",
+      "scratch"
+    ],
+    "grid": "—",
+    "volatility": "medium",
+    "maxWinX": 10000,
+    "rtpVariants": {
+      "96": 0.92
+    },
+    "modes": [],
+    "url": "games/gold-bullion/",
+    "releasedAt": "2026-12-15",
+    "status": "live",
+    "description": "A black-and-gold vault scratch card in holographic foil. Scratch 9 gold bars: find the same prize on 3 bars to win it, then find a key in the vault bonus to win the prize shown. Win up to 10,000× your stake, 1 in 3.30 cards wins, 92% RTP, provably fair.",
     "spotlight": "hot"
   },
   {
@@ -229,9 +251,9 @@
     },
     "modes": [],
     "url": "games/tycoon-street/",
-    "thumb": "art/tycoon-street/thumb.jpg?v=2921666a",
-    "tile": "art/tycoon-street/tile.png?v=8238bc5f",
-    "promo": "art/tycoon-street/promo.jpg?v=ba0659c8",
+    "thumb": "art/tycoon-street/thumb.jpg?v=4b527cd7",
+    "tile": "art/tycoon-street/tile.png?v=a5408a92",
+    "promo": "art/tycoon-street/promo.jpg?v=53702bf7",
     "releasedAt": "2026-12-15",
     "status": "live",
     "description": "A property board-game scratch card in holographic foil. Scratch 12 title deeds: find all 3 streets of a colour set to win its rent, then the rent multiplier boosts the whole win up to ×10. Win up to 10,000× your stake, 1 in 3.13 cards wins, 92% RTP, provably fair.",

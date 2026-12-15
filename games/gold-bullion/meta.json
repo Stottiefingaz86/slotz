@@ -1,0 +1,18 @@
+{
+  "name": "Gold Bullion",
+  "studio": "Slotzi",
+  "tags": [
+    "new",
+    "scratch"
+  ],
+  "status": "live",
+  "releasedAt": "2026-12-15",
+  "description": "A black-and-gold vault scratch card in holographic foil. Scratch 9 gold bars: find the same prize on 3 bars to win it, then find a key in the vault bonus to win the prize shown. Win up to 10,000\u00d7 your stake, 1 in 3.30 cards wins, 92% RTP, provably fair.",
+  "original": {
+    "mechanic": "scratch",
+    "rtp": 0.92,
+    "maxWinX": 10000,
+    "volatility": "medium"
+  },
+  "spotlight": "hot"
+}
