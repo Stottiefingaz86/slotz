@@ -46,7 +46,20 @@ function pack(mode: GameMode, strata: { min: number; max: number; keep: number }
   const rows = chosen.map((c, i) => ({ ...c.row, id: i + 1 }));
   if (cost === 0) {
     // a free bonus (no stake): keep the sample's importance weights, report its average value
-    const ws = rows.map((r) => Math.max(1, Math.round(r.weight * 1000)));
+    let ws = rows.map((r) => Math.max(1, Math.round(r.weight * 1000)));
+    // the sample's average must equal the bonus's true average (from the build): tilt the weights to match it exactly
+    const target = collector?.motherLodeEv;
+    if (target) {
+      const avg = (l: number) => {
+        let a = 0, b = 0;
+        rows.forEach((r, i) => { const w = ws[i]! * Math.exp(l * r.payout); a += w * r.payout; b += w; });
+        return a / b;
+      };
+      let lo = -0.05, hi = 0.05;
+      for (let k = 0; k < 80; k++) { const m = (lo + hi) / 2; if (avg(m) < target) lo = m; else hi = m; }
+      const l = (lo + hi) / 2;
+      ws = rows.map((r, i) => Math.max(1, Math.round(ws[i]! * Math.exp(l * r.payout) * 1000)));
+    }
     const tw = ws.reduce((a, b) => a + b, 0);
     const ev = rows.reduce((a, r, i) => a + r.payout * ws[i]!, 0) / tw;
     console.log(`${mode}: ${rows.length} books, average ${ev.toFixed(2)}x (free)`);

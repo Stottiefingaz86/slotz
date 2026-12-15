@@ -632,6 +632,175 @@ export class Board {
     this.verify(grid);
   }
 
+  // ------------------------------------------------------------------ Gold Rush (the Mother Lode)
+  private rush = new Container();
+  private sockets = new Container();
+  private coins = new Map<number, Container>();
+  private beforeRush: string[] | null = null;
+
+  /** the board as it stands, so it can come back after the Gold Rush */
+  snapshot() {
+    const g: string[] = [];
+    for (let c = 0; c < N; c++) {
+      let col = '';
+      for (let r = 0; r < N; r++) col += this.cells[posOf(c, r)]?.sym ?? 'C';
+      g.push(col);
+    }
+    return g;
+  }
+
+  private coin(p: number, value: number, fmt: (x: number) => string) {
+    const c = new Container();
+    const n = new Sprite(this.tex.N);
+    n.anchor.set(0.5);
+    n.scale.set((this.cs * 0.78) / Math.max(n.texture.width, n.texture.height));
+    n.y = -this.cs * 0.06;
+    const glow = new Sprite(this.glowTex);
+    glow.anchor.set(0.5);
+    glow.blendMode = 'add';
+    glow.tint = value >= 50 ? 0xff7a2a : 0xffc23d;
+    glow.alpha = value >= 50 ? 0.9 : 0.5;
+    glow.scale.set((this.cs * (value >= 50 ? 1.9 : 1.4)) / 256);
+    const t = new Text({ text: fmt(value), style: { fontFamily: 'Unbounded', fontWeight: '900', fontSize: Math.round(this.cs * (value >= 100 ? 0.27 : 0.24)), fill: value >= 50 ? 0xffd27a : 0xffffff, stroke: { color: 0x2a1300, width: Math.max(3, this.cs * 0.07), join: 'round' } } });
+    t.anchor.set(0.5);
+    t.resolution = 3;
+    t.y = this.cs * 0.28;
+    c.addChild(glow, n, t);
+    c.position.set(this.cx(p), this.cy(p));
+    this.rush.addChild(c);
+    this.coins.set(p, c);
+    return c;
+  }
+
+  /** the cart tips over: the gems fall away to an empty board of sockets, and nugget coins arc out of the cart onto it */
+  async goldRushStart(coins: [number, number][], from: { x: number; y: number }, fmt: (x: number) => string) {
+    this.beforeRush = this.snapshot();
+    this.clearGiant();
+    this.cells.forEach((v, p) => {
+      if (!v) return;
+      this.cells[p] = null;
+      v.bob = 0;
+      gsap.to(v, { y: v.y + this.size + this.cs * 2, alpha: 0, duration: 0.45, delay: colOf(p) * 0.03 + Math.random() * 0.1, ease: 'power2.in', onComplete: () => this.kill(v) });
+    });
+    // sockets: dark recesses the nuggets settle into
+    this.sockets.removeChildren().forEach((c) => c.destroy());
+    for (let p = 0; p < N * N; p++) {
+      const g = new Graphics();
+      g.roundRect(-this.cs / 2 + 3, -this.cs / 2 + 3, this.cs - 6, this.cs - 6, this.cs * 0.18).fill({ color: 0x000000, alpha: 0.34 }).stroke({ color: 0xffd9a0, alpha: 0.08, width: 1 });
+      g.position.set(this.cx(p), this.cy(p));
+      g.alpha = 0;
+      this.sockets.addChild(g);
+      gsap.to(g, { alpha: 1, duration: 0.3, delay: 0.3 + (colOf(p) + rowOf(p)) * 0.02 });
+    }
+    if (!this.rush.parent) this.root.addChildAt(this.rush, this.root.getChildIndex(this.fx));
+    if (!this.sockets.parent) this.root.addChildAt(this.sockets, this.root.getChildIndex(this.rush));
+    await wait(650);
+    const f = this.root.toLocal(from);
+    await Promise.all(
+      coins.map(([p, v], i) => new Promise<void>((res) => {
+        const c = this.coin(p, v, fmt);
+        const tx = c.x;
+        const ty = c.y;
+        c.position.set(f.x, f.y);
+        c.scale.set(0.5);
+        const k = { u: 0 };
+        gsap.to(k, {
+          u: 1, duration: 0.6, delay: i * 0.09, ease: 'power1.inOut',
+          onUpdate: () => {
+            c.x = f.x + (tx - f.x) * k.u;
+            c.y = f.y + (ty - f.y) * k.u - Math.sin(k.u * Math.PI) * this.cs * 3.2;
+            c.scale.set(0.5 + k.u * 0.5);
+            c.rotation = (1 - k.u) * 2;
+          },
+          onComplete: () => {
+            c.rotation = 0;
+            this.landCoin(c, v);
+            res();
+          },
+        });
+      })),
+    );
+    await wait(300);
+  }
+
+  private landCoin(c: Container, v: number) {
+    gsap.fromTo(c.scale, { x: 1.3, y: 0.75 }, { x: 1, y: 1, duration: 0.45, ease: 'elastic.out(1, 0.45)' });
+    this.flash(c.x, c.y, 0xffc94a, this.cs * (v >= 50 ? 4 : 2.6));
+    this.sparkle(c.x, c.y, this.cs * 1.4, 1);
+    this.sfx('nugget');
+    this.onImpact?.(v >= 50 ? 3 : 1);
+  }
+
+  /** a respin: a shimmer sweeps the empty sockets, then any new nuggets slam down */
+  async goldRushSpin(added: [number, number][], fmt: (x: number) => string) {
+    // the sweep
+    const sweep = { u: 0 };
+    const lit = new Set<number>();
+    await new Promise<void>((res) =>
+      gsap.to(sweep, {
+        u: 1, duration: 0.55, ease: 'none',
+        onUpdate: () => {
+          const col = Math.floor(sweep.u * N);
+          for (let r = 0; r < N; r++) {
+            const p = posOf(Math.min(N - 1, col), r);
+            if (lit.has(p) || this.coins.has(p)) continue;
+            lit.add(p);
+            const g = this.sockets.children[p]!;
+            gsap.fromTo(g, { alpha: 2.2 }, { alpha: 1, duration: 0.35 });
+          }
+        },
+        onComplete: () => res(),
+      }),
+    );
+    if (!added.length) {
+      await wait(250);
+      return;
+    }
+    await Promise.all(
+      added.map(([p, v], i) => new Promise<void>((res) => {
+        const c = this.coin(p, v, fmt);
+        const ty = c.y;
+        c.y = ty - this.cs * 4;
+        c.alpha = 0;
+        gsap.to(c, { alpha: 1, duration: 0.12, delay: i * 0.12 });
+        gsap.to(c, { y: ty, duration: 0.38, delay: i * 0.12, ease: 'power3.in', onComplete: () => { this.landCoin(c, v); res(); } });
+      })),
+    );
+    await wait(350);
+  }
+
+  /** the collect: each nugget flashes in turn and its value flies into the win bubble */
+  async goldRushCollect(flyTo: () => { x: number; y: number }, onEach: (v: number) => void, values: Map<number, number>) {
+    const order = [...this.coins.keys()].sort((a, b) => rowOf(a) - rowOf(b) || colOf(a) - colOf(b));
+    for (const p of order) {
+      const c = this.coins.get(p)!;
+      const v = values.get(p) ?? 0;
+      gsap.fromTo(c.scale, { x: 1.35, y: 1.35 }, { x: 1, y: 1, duration: 0.3, ease: 'back.out(2)' });
+      this.flash(c.x, c.y, 0xffe08a, this.cs * 2);
+      const t = this.fx.toLocal(flyTo());
+      const spark = new Sprite(this.starTex);
+      spark.anchor.set(0.5);
+      spark.blendMode = 'add';
+      spark.position.set(c.x, c.y);
+      spark.scale.set((this.cs * 0.9) / 128);
+      this.fx.addChild(spark);
+      gsap.to(spark, { x: t.x, y: t.y, duration: 0.35, ease: 'power2.in', onComplete: () => { spark.destroy(); onEach(v); } });
+      gsap.to(c, { alpha: 0.55, duration: 0.3, delay: 0.1 });
+      await wait(order.length > 24 ? 70 : 120);
+    }
+    await wait(500);
+  }
+
+  /** after the Gold Rush the coins clear and the gems come back */
+  async goldRushClear() {
+    for (const c of this.coins.values()) gsap.to(c, { alpha: 0, duration: 0.3, onComplete: () => c.destroy({ children: true }) });
+    this.coins.clear();
+    gsap.to(this.sockets, { alpha: 0, duration: 0.3, onComplete: () => { this.sockets.removeChildren().forEach((c) => c.destroy()); this.sockets.alpha = 1; } });
+    await wait(300);
+    if (this.beforeRush) await this.reveal(this.beforeRush, false);
+    this.beforeRush = null;
+  }
+
   /** a nugget has landed: the rest of the board darkens, the nugget swells and glows */
   focus(positions: number[]) {
     const set = new Set(positions);

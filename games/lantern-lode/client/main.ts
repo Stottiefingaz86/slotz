@@ -20,7 +20,7 @@ type Info = {
   lantern: { triggerCount: number; awardSpins: number; spinsPerNewLantern: number; maxLanterns: number };
   burst: { chance: number; sizes: number[] };
   collector: { capacity: number; mode: string; average: number; rtpShare: number };
-  motherLode: { spins: number; lanterns: number; startMultiplier: number };
+  motherLode: { start: { min: number; max: number }; respins: number; chance: number; values: Record<string, number>; jackpot: number };
 };
 
 const GAME = 'lantern-lode';
@@ -139,7 +139,7 @@ async function spin() {
   if (r.cart) st.cart = r.cart.count;
   if (r.bonus) {
     await motherLode(r.bonus.book);
-    st.history.unshift({ at: Date.now(), bet: 0, win: bonusWin, mode: 'Mother Lode', nonce: st.history.length + 1 });
+    st.history.unshift({ at: Date.now(), bet: 0, win: bonusWin, mode: 'goldRush', nonce: st.history.length + 1 });
     setBalance(finalBalance);
     cart.set(st.cart, true);
   } else {
@@ -156,6 +156,8 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
   let total = 0;
   let oldLan: Set<number> | null = null;
   let fsTotal = 0;
+  let rush = new Map<number, number>();
+  let rushDone = false;
   hud.release();
   for (const raw of book.events) {
     const e = norm(raw);
@@ -207,9 +209,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
       case 'freeSpinTrigger': {
         fsTotal = Number(e.spins);
         const pos = e.positions as number[];
-        if (bonus) {
-          await board.dropLanterns(pos.map((p) => [p, info.motherLode.startMultiplier]), cart.target());
-        } else {
+        {
           digby.pose('cheer', 2400);
           await board.flare(pos);
           if (total > 0) await wait(200);
@@ -222,6 +222,41 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
           });
         }
         hud.fs(0, fsTotal);
+        break;
+      }
+      case 'goldRushStart': {
+        const coins = e.coins as [number, number][];
+        rush = new Map(coins);
+        hud.plate('Respins', String(e.respins));
+        await board.goldRushStart(coins, cart.target(), (x) => cash(x * bet()));
+        break;
+      }
+      case 'goldRushSpin': {
+        const added = e.added as [number, number][];
+        for (const [p, v] of added) rush.set(p, v);
+        await board.goldRushSpin(added, (x) => cash(x * bet()));
+        hud.plate('Respins', String(e.respins), added.length > 0);
+        break;
+      }
+      case 'goldRushEnd': {
+        hud.fs(-1, 0);
+        let acc = 0;
+        await board.goldRushCollect(() => hud.target(), (v) => {
+          acc += v;
+          hud.win(acc * bet(), true);
+        }, rush);
+        total = Number(e.total);
+        if (e.full) {
+          digby.pose('cheer', 3000);
+          await panel({ art: ['./art/cart.png'], kicker: 'Every cell filled', title: 'Mother Lode', text: `Jackpot: ${fmtX(Number(e.jackpot))} your bet`, cta: 'Collect' });
+        }
+        hud.win(total * bet(), true);
+        await wait(400);
+        hud.release();
+        if (total < 15) await panel({ art: ['./art/digby_cheer.png'], kicker: 'Gold Rush complete', title: cash(total * bet()), text: `${fmtX(total)} your bet`, cta: 'Collect', big: true });
+        else await bigWin(total);
+        await board.goldRushClear();
+        rushDone = true;
         break;
       }
       case 'freeSpinRetrigger':
@@ -245,8 +280,9 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         break;
     }
   }
-  await wait(total > 0 ? 500 : 0);
+  await wait(total > 0 && !rushDone ? 500 : 0);
   hud.release();
+  if (rushDone) return total;
   if (total >= 15) await bigWin(total);
   else if (total > 0) digby.pose('cheer', 700);
   return total;
@@ -311,23 +347,49 @@ async function nuggetMoment(positions: number[]) {
   gsap.globalTimeline.timeScale(before);
 }
 
-async function motherLode(book: Book) {
+async function motherLode(book: Book, review = false) {
   gsap.globalTimeline.timeScale(1);
-  cart.set(st.capacity, false);
+  if (!review) cart.set(st.capacity, false);
   cart.shine();
   digby.pose('push', 2600);
   sfx('trigger');
   await panel({
     art: ['./art/digby_push.png', './art/cart.png'],
     kicker: 'Your cart is full',
-    title: 'Mother Lode',
-    text: `${info.motherLode.spins} free spins with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}, on the house.`,
-    cta: 'Dig in',
+    title: 'Gold Rush',
+    text: `Digby tips the cart: gold nuggets stick to the board as cash prizes. Every new nugget resets ${info.motherLode.respins} respins. Fill every cell for the Mother Lode jackpot.`,
+    cta: 'Tip it',
   });
-  cart.set(0, false);
+  if (!review) cart.set(0, false);
   gsap.globalTimeline.timeScale(speed());
   const w = await playBook(book, true);
-  if (w > 0) setBalance(st.balance + w * bet());
+  gsap.globalTimeline.timeScale(1);
+  if (w > 0 && !review) setBalance(st.balance + w * bet());
+}
+
+/** Settings → Review: plays a feature now so it can be seen. Not a real round: no stake, no win, the cart is untouched. */
+async function review(kind: 'ml' | 'fs' | 'burst' | 'nugget') {
+  if (st.busy || st.auto) return;
+  chrome.close();
+  st.busy = true;
+  sync();
+  const base = data.modes.base.books as unknown as Book[];
+  const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]!;
+  try {
+    if (kind === 'ml') await motherLode(pick(data.modes.motherLode!.books as unknown as Book[]), true);
+    else {
+      const pool = base.filter((b) =>
+        kind === 'fs' ? b.tags.includes('freeSpins') : kind === 'burst' ? b.events.some((e) => e.type === 'burst') : b.tags.some((t) => t.startsWith('nuggets')),
+      );
+      await playBook(pick(pool), false);
+    }
+  } finally {
+    cart.set(st.cart, false);
+    st.history.unshift({ at: Date.now(), bet: 0, win: 0, mode: 'review', nonce: st.history.length + 1 });
+    gsap.globalTimeline.timeScale(1);
+    st.busy = false;
+    sync();
+  }
 }
 
 const fmtX = (x: number) => `${x.toLocaleString('en', { maximumFractionDigits: 2 })}×`;
@@ -642,6 +704,17 @@ const hud = {
     gsap.killTweensOf(w);
     gsap.to(w, { top: `-=${Math.max(70, this.spot.cy * 0.12)}`, opacity: 0, duration: 0.9, ease: 'sine.in' });
   },
+  /** the plate above the board: free spins x / y, or the Gold Rush respins */
+  plate(label: string, value: string, bump = false) {
+    const p = this.el.querySelector<HTMLElement>('.ll-fs')!;
+    p.classList.add('on');
+    p.querySelector('small')!.textContent = label;
+    const b = p.querySelector('b')!;
+    b.textContent = value;
+    if (bump) {
+      b.animate([{ transform: 'scale(1.8)', color: '#ffd56b' }, { transform: 'scale(1)', color: '#fff' }], { duration: 450, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+    }
+  },
   fsLeft: 0,
   fs(spin: number | null, of: number, flash?: string) {
     const p = this.el.querySelector<HTMLElement>('.ll-fs')!;
@@ -650,6 +723,7 @@ const hud = {
       return;
     }
     p.classList.add('on');
+    p.querySelector('small')!.textContent = 'Free spins';
     if (spin !== null) this.fsLeft = spin;
     p.querySelector('b')!.textContent = `${this.fsLeft} / ${of}`;
     if (flash) {
@@ -756,7 +830,7 @@ function intro() {
     <div class="tag">Win up to ${info.maxWin.toLocaleString('en')}× your bet</div>
     <div class="cards">
       <div class="card"><div class="art"><img src="./art/W.png" alt=""><img src="./art/W.png" alt=""></div><div><b>Walking lanterns</b><p>Lanterns are wild. Each win they power adds +1 to their multiplier, then they hop to a cleared cell.</p></div></div>
-      <div class="card"><div class="art"><img src="./art/N.png" alt=""><img src="./art/cart.png" alt=""></div><div><b>Fill the cart</b><p>Gold nuggets go into your cart and stay there. Fill it with ${info.collector.capacity} to play the Mother Lode free.</p></div></div>
+      <div class="card"><div class="art"><img src="./art/N.png" alt=""><img src="./art/cart.png" alt=""></div><div><b>Fill the cart</b><p>Gold nuggets go into your cart and stay there. Fill it with ${info.collector.capacity} and Digby tips it for a free Gold Rush of cash nuggets.</p></div></div>
       <div class="card"><div class="art"><img src="./art/R.png" alt=""><img src="./art/D.png" alt=""><img src="./art/E.png" alt=""></div><div><b>Free spins</b><p>${info.lantern.triggerCount} lanterns at once start ${info.lantern.awardSpins} free spins. Lanterns stay put and new ones add a spin.</p></div></div>
     </div>
     <button class="sm-cta play">Play</button>
@@ -818,7 +892,7 @@ const paytable = () => {
     <div class="sm-feature"><img src="./art/W.png" alt="Free spins"><p><b>Free spins</b>${info.lantern.triggerCount} or more lanterns on the board start ${info.lantern.awardSpins} free spins. Lanterns stay for the whole bonus, every new lantern adds +${info.lantern.spinsPerNewLantern} spin, and each lantern grows at most once per spin. Up to ${info.lantern.maxLanterns} lanterns.</p></div>
     <div class="sm-feature"><img src="./art/R.png" alt="Giant gem"><p><b>Giant gem</b>A losing first look can burst into one giant ${sizes} gem, a guaranteed cluster.</p></div>
     <div class="sm-feature"><img src="./art/N.png" alt="Gold nugget"><p><b>Gold nuggets</b>Nuggets land now and then and go straight into your mine cart. Your cart is saved between visits.</p></div>
-    <div class="sm-feature"><img src="./art/cart.png" alt="Mine cart"><p><b>Mother Lode</b>At ${info.collector.capacity} nuggets the cart is full and the Mother Lode plays free at your bet: ${info.motherLode.spins} free spins starting with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}.</p></div>
+    <div class="sm-feature"><img src="./art/cart.png" alt="Mine cart"><p><b>Gold Rush</b>At ${info.collector.capacity} nuggets the cart is full and Digby tips it over the board, free at your bet. ${info.motherLode.start.min}–${info.motherLode.start.max} gold nuggets land as cash prizes from 1× to ${Math.max(...Object.keys(info.motherLode.values).map(Number)).toLocaleString('en')}× and stick. You get ${info.motherLode.respins} respins; every new nugget resets them to ${info.motherLode.respins}. Fill all 64 cells for the Mother Lode jackpot of ${info.motherLode.jackpot.toLocaleString('en')}×.</p></div>
     <h3>Symbols</h3>
     <p class="lead">Pays for your bet of ${cash(bet())}. A cluster is ${info.minCluster} or more matching gems touching up, down, left or right.</p>
     <div class="sm-pay">${cards.join('')}</div>`;
@@ -838,10 +912,10 @@ const rules = () => {
     <p><b>Lantern wilds.</b> Lanterns substitute for every gem. A cluster's win is multiplied by the sum of the multipliers of the lanterns in it. Each lantern that helps a win gains +1 and moves to a cleared cell next to it.</p>
     <p><b>Giant gem.</b> When the first look of a base spin has no win, it can burst into a ${info.burst.sizes.map((n) => `${n}×${n}`).join(' or ')} giant gem, which always forms a cluster.</p>
     <p><b>Free spins.</b> ${info.lantern.triggerCount} or more lanterns award ${info.lantern.awardSpins} free spins. Lanterns stay in place for the feature; each new lantern adds ${info.lantern.spinsPerNewLantern} spin, up to ${info.lantern.maxLanterns} lanterns.</p>
-    <p><b>Mine cart and Mother Lode.</b> Gold nuggets are collected into your cart, which is kept between sessions. When it holds ${info.collector.capacity}, the Mother Lode plays at your current bet at no cost: ${info.motherLode.spins} free spins starting with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}. Nuggets in a part-filled cart stay for next time.</p>
+    <p><b>Mine cart and Gold Rush.</b> Gold nuggets are collected into your cart, which is kept between sessions. When it holds ${info.collector.capacity}, the Gold Rush plays at your current bet at no cost. The board clears and ${info.motherLode.start.min}–${info.motherLode.start.max} nugget coins land, each showing a cash prize from 1× to ${Math.max(...Object.keys(info.motherLode.values).map(Number)).toLocaleString('en')}× the bet; they stay in place. ${info.motherLode.respins} respins follow; any respin that lands a new nugget resets the respins to ${info.motherLode.respins}. When the respins run out, every nugget pays its prize. Filling all 64 cells also pays the Mother Lode jackpot of ${info.motherLode.jackpot.toLocaleString('en')}× the bet. Nuggets in a part-filled cart stay for next time.</p>
     <p><b>Max win.</b> A round's total win is capped at ${info.maxWin.toLocaleString('en')}× the bet; the round ends when it is reached.</p>
     <h3>Fairness and maths</h3>
-    <p>Every round is chosen from pre-simulated outcomes using a provably fair draw you can verify (see Provably fair). The theoretical RTP is ${pct(info.rtpTotal)}, of which ${pct(info.collector.rtpShare)} comes from the Mother Lode; about ${(info.hitRate * 100).toFixed(0)}% of spins return a win.</p>
+    <p>Every round is chosen from pre-simulated outcomes using a provably fair draw you can verify (see Provably fair). The theoretical RTP is ${pct(info.rtpTotal)}, of which ${pct(info.collector.rtpShare)} comes from the Gold Rush; about ${(info.hitRate * 100).toFixed(0)}% of spins return a win.</p>
     <p>Malfunction voids all pays and plays. Wins are shown in the currency of your account.</p>`;
 };
 const historyHtml = () => {
@@ -850,7 +924,7 @@ const historyHtml = () => {
   return `<div class="sm-hist">${st.history
     .slice(0, 200)
     .map(
-      (h) => `<div class="sm-h"><span>${t(h.at)}${h.mode !== 'base' ? '<span class="sm-tag">MOTHER LODE</span>' : ''}</span>
+      (h) => `<div class="sm-h"><span>${t(h.at)}${h.mode === 'review' ? '<span class="sm-tag">REVIEW</span>' : h.mode !== 'base' ? '<span class="sm-tag">GOLD RUSH</span>' : ''}</span>
       <span class="w ${h.win > 0 ? 'pos' : ''} sm-num">${h.win > 0 ? '+' : ''}${cash(h.win)}</span>
       <span class="meta">Bet ${h.bet ? cash(h.bet) : 'free'} · round #${h.nonce}</span><span class="meta sm-num">${h.bet ? (h.win / h.bet).toFixed(2) : '–'}×</span></div>`,
     )
@@ -1110,6 +1184,14 @@ async function start() {
     history: historyHtml,
     fair,
     onRender: (tab, body) => {
+      if (tab === 'settings') {
+        const sec = document.createElement('div');
+        sec.innerHTML = `<h3>Review</h3><p class="lead">Play a feature now to see it. Not a real round: no stake, no win, and your cart is untouched.</p>
+          <div class="ll-review"><button class="sm-cta" data-rv="ml">Gold Rush</button><button class="sm-cta" data-rv="fs">Free spins</button><button class="sm-cta" data-rv="burst">Giant gem</button><button class="sm-cta" data-rv="nugget">Gold nugget</button></div>`;
+        body.appendChild(sec);
+        sec.querySelectorAll<HTMLButtonElement>('[data-rv]').forEach((b) => b.addEventListener('click', () => void review(b.dataset.rv as 'ml')));
+        return;
+      }
       if (tab !== 'fair') return;
       body.querySelector<HTMLInputElement>('[data-ll=seed]')?.addEventListener('change', (e) => {
         const v = (e.target as HTMLInputElement).value.trim();

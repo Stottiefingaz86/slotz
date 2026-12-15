@@ -110,3 +110,7 @@ html, body { margin: 0; height: 100%; background: #070b14; overflow: hidden; -we
 .ll-big .rain img { position: absolute; top: -60px; animation: ll-fall linear infinite; filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
 @keyframes ll-fall { to { transform: translateY(115vh) rotate(540deg); } }
 @keyframes ll-float { 50% { transform: translateY(-8px); } }
+
+/* Settings → Review buttons */
+.ll-review { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ll-review .sm-cta { height: 44px; font-size: 14px; margin: 0; }

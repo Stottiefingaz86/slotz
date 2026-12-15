@@ -165,7 +165,12 @@ export interface ClusterLanternsSpec {
   /** a losing first look in the base game can become a giant gem */
   burst: { chance: number; sizes: Record<number, number>; gems: Record<string, number> };
   nugget: { symbolId: string; capacity: number };
-  motherLode: { spins: number; lanterns: number; startMultiplier: number };
+  /**
+   * The Mother Lode (Gold Rush): the full cart tips over the board. Nugget coins worth `values` (× bet) land and stick;
+   * `respins` respins follow, each empty cell gaining a coin with probability `chance`; a new coin resets the respins.
+   * Every coin pays at the end; a full board also pays `jackpot`.
+   */
+  motherLode: { start: { min: number; max: number }; respins: number; chance: number; values: Record<string, number>; jackpot: number };
   maxWin: number;
   bonusBuyCost?: number;
 }
@@ -219,6 +224,9 @@ export type BookEvent =
   | { type: 'freeSpinTrigger'; spins: number; positions: Position[] }
   | { type: 'freeSpinRetrigger'; added: number; total: number }
   | { type: 'freeSpinEnd'; totalWin: number }
+  | { type: 'goldRushStart'; coins: [number, number][]; respins: number }
+  | { type: 'goldRushSpin'; added: [number, number][]; respins: number }
+  | { type: 'goldRushEnd'; total: number; full: boolean; jackpot: number }
   | { type: 'setTotalWin'; amount: number }
   | { type: 'maxWinCapped'; cap: number }
   | { type: 'finalWin'; amount: number };

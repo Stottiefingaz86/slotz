@@ -32,7 +32,14 @@ export const spec: GameSpec = {
   lantern: { symbolId: 'W', triggerCount: 3, awardSpins: 6, spinsPerNewLantern: 1, maxLanterns: 8, fsGrowth: 'spin' },
   burst: { chance: 0.06, sizes: { 3: 8, 4: 2 }, gems: { C: 30, T: 28, A: 26, E: 18, S: 14, R: 8, D: 4 } },
   nugget: { symbolId: 'N', capacity: 15 },
-  motherLode: { spins: 6, lanterns: 3, startMultiplier: 2 },
+  // Gold Rush: the full cart tips nugget coins onto the board, Hold & Win style
+  motherLode: {
+    start: { min: 6, max: 10 },
+    respins: 3,
+    chance: 0.0125,
+    values: { 1: 30, 2: 25, 3: 18, 5: 12, 8: 7, 10: 5, 15: 3, 20: 2, 25: 1.5, 50: 0.8, 100: 0.3, 250: 0.08, 500: 0.03 },
+    jackpot: 2000,
+  },
   maxWin: 20000,
 };
 

@@ -22,7 +22,8 @@ const N8: [number, number][] = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
  * - Gold nuggets are collected as soon as they land (they feed the persistent collector meter).
  * - Base game: lanterns leave when the cascade sequence ends; a losing first look may burst into a giant gem.
  * - triggerCount+ lanterns on the grid at once start free spins; lanterns then never leave, and each new
- *   one adds spins. Mode 'motherLode' is the collector bonus: free spins that start with lanterns placed.
+ *   one adds spins. Mode 'motherLode' is the collector bonus, the Gold Rush: the cart tips nugget coins onto the board,
+ *   Hold & Win style (see goldRush()).
  */
 export class ClusterLanterns {
   private readonly gems: SymbolDef[];
@@ -74,13 +75,8 @@ export class ClusterLanterns {
     let fsSpins = 0;
 
     if (mode === 'motherLode') {
-      tags.push('motherLode');
-      const { cols, rows } = spec.grid;
-      while (lanterns.size < spec.motherLode.lanterns) {
-        const c = Math.floor(rng.next() * cols), r = Math.floor(rng.next() * rows);
-        if (!lanterns.has(key(c, r))) lanterns.set(key(c, r), spec.motherLode.startMultiplier);
-      }
-      fsSpins = spec.motherLode.spins;
+      tags.push('motherLode', 'goldRush');
+      this.goldRush(rng, events, addWin);
     } else {
       const grid = this.drawGrid(rng, 'base', lanterns);
       const res = this.runSpin(grid, 'base', 0, lanterns, rng, events, addWin, () => capped, true);
@@ -123,6 +119,47 @@ export class ClusterLanterns {
     events.push({ type: 'finalWin', amount: payout });
     return { payout, tags, events };
   }
+
+  /**
+   * Gold Rush: nugget coins land and stick; respins follow, each empty cell gaining a coin with probability `chance`.
+   * Any new coin resets the respins. Positions are col*rows + row.
+   */
+  private goldRush(rng: Rng, events: BookEvent[], addWin: (x: number) => number) {
+    const ml = this.spec.motherLode;
+    const { cols, rows } = this.spec.grid;
+    const cells = cols * rows;
+    const coins = new Map<number, number>();
+    const pick = this.coinValues ??= new WeightedPicker(Object.entries(ml.values).map(([k, w]) => [Number(k), w] as [number, number]));
+    const n = ml.start.min + Math.floor(rng.next() * (ml.start.max - ml.start.min + 1));
+    const start: [number, number][] = [];
+    while (coins.size < n) {
+      const p = Math.floor(rng.next() * cells);
+      if (coins.has(p)) continue;
+      const v = pick.pick(rng);
+      coins.set(p, v);
+      start.push([p, v]);
+    }
+    events.push({ type: 'goldRushStart', coins: start, respins: ml.respins });
+    let left = ml.respins;
+    while (left > 0 && coins.size < cells) {
+      const added: [number, number][] = [];
+      for (let p = 0; p < cells; p++) {
+        if (coins.has(p)) continue;
+        if (rng.next() < ml.chance) {
+          const v = pick.pick(rng);
+          coins.set(p, v);
+          added.push([p, v]);
+        }
+      }
+      left = added.length ? ml.respins : left - 1;
+      events.push({ type: 'goldRushSpin', added, respins: left });
+    }
+    const full = coins.size === cells;
+    const sum = [...coins.values()].reduce((a, b) => a + b, 0) + (full ? ml.jackpot : 0);
+    const paid = addWin(sum);
+    events.push({ type: 'goldRushEnd', total: round2(paid), full, jackpot: full ? ml.jackpot : 0 });
+  }
+  private coinValues?: WeightedPicker<number>;
 
   // ------------------------------------------------------------------ internals
 
