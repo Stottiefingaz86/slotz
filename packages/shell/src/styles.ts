@@ -16,6 +16,7 @@ export const css = /* css */ `
   --sm-buy: #e5243b;
 }
 .sm, .sm * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.sm-chrome.noaudio [data-c=sound], .sm-chrome.noaudio [data-c=sound] + .sep, .sm-chrome.noaudio .sep:has(+ [data-c=sound]) { display: none; }
 .sm { font-family: var(--sm-font); color: var(--sm-text); -webkit-font-smoothing: antialiased; }
 :where(.sm) button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
 .sm button:focus-visible, .sm input:focus-visible { outline: 2px solid var(--sm-accent-2); outline-offset: 2px; }

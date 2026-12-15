@@ -30,6 +30,10 @@ export interface ChromeOptions {
   onSettings?: (s: ChromeSettings) => void;
   /** CSS token overrides applied after the shared styles */
   theme?: Record<string, string>;
+  /** false for a game with no sound: no sound button, no Audio settings */
+  audio?: boolean;
+  /** the Sound effects line under Settings (default: scratch cards') */
+  soundSub?: string;
   /** the slots' bottom bar: bet pill, turbo, spin, autoplay */
   bar?: ChromeBar;
 }
@@ -114,7 +118,7 @@ export class GameChrome {
       document.head.appendChild(style);
     }
     if (this.o.theme) for (const [k, v] of Object.entries(this.o.theme)) document.documentElement.style.setProperty(k, v);
-    this.root.className = 'sm sm-chrome';
+    this.root.className = `sm sm-chrome${this.o.audio === false ? ' noaudio' : ''}`;
     this.root.innerHTML = `
       <div class="sm-top">
         <div class="sm-group sm-glass">
@@ -294,7 +298,8 @@ export class GameChrome {
   private settingsHtml() {
     const row = (k: keyof ChromeSettings, icon: keyof typeof icons, title: string, sub: string) =>
       `<div class="sm-row"><span class="ico">${icons[icon]}</span><span class="txt">${title}<small>${sub}</small></span><button class="sm-sw" role="switch" aria-checked="${this.settings[k]}" data-c="set:${k}" aria-label="${title}"></button></div>`;
-    return `<h3>Audio</h3><div class="sm-list">${row('sound', 'soundOn', 'Sound effects', 'Scratching, reveals and wins')}${row('music', 'music', 'Music', 'Background soundtrack')}</div>
+    const audio = this.o.audio === false ? '' : `<h3>Audio</h3><div class="sm-list">${row('sound', 'soundOn', 'Sound effects', this.o.soundSub ?? 'Scratching, reveals and wins')}${row('music', 'music', 'Music', 'Background soundtrack')}</div>`;
+    return `${audio}
       <h3>Play</h3><div class="sm-list">${row('reducedMotion', 'motion', 'Reduced motion', 'Calmer effects')}</div>`;
   }
   private set(k: keyof ChromeSettings, v: boolean) {

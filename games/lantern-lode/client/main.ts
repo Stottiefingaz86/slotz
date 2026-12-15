@@ -263,10 +263,11 @@ async function nuggetMoment(positions: number[]) {
   const H = innerHeight;
   // ease into slow motion and push the camera in (real time, outside the slowed timeline)
   const cam = { s: 1, k: 0 };
-  const s1 = 1.14;
+  const s1 = calm() ? 1 : 1.14;
   const apply = () => {
-    const qx = pt.x + (W / 2 - pt.x) * 0.3 * cam.k;
-    const qy = pt.y + (H / 2 - pt.y) * 0.3 * cam.k;
+    const pull = calm() ? 0 : 0.3;
+    const qx = pt.x + (W / 2 - pt.x) * pull * cam.k;
+    const qy = pt.y + (H / 2 - pt.y) * pull * cam.k;
     scene.stage.scale.set(cam.s);
     scene.stage.position.set(qx - pt.x * cam.s, qy - pt.y * cam.s);
   };
@@ -344,7 +345,10 @@ const scene = {
   portrait: true,
 };
 let shakeT: gsap.core.Tween | null = null;
+/** Settings → Reduced motion: no shake, no camera moves */
+const calm = () => !!chrome?.settings.reducedMotion;
 function shake(px: number) {
+  if (calm()) return;
   shakeT?.kill();
   const o = { k: 1 };
   shakeT = gsap.to(o, {
@@ -1151,7 +1155,13 @@ async function start() {
       onAuto: (n) => void startAuto(n),
       onStopAuto: stopAuto,
     },
-    theme: { '--sm-accent': '#ffb63d', '--sm-accent-2': '#ffd98a', '--sm-accent-ink': '#241300', '--sm-spin-a': '#ff9a1f', '--sm-spin-b': '#e0531c', '--sm-surface-solid': '#0f1524', '--sm-glass': 'rgba(10,14,26,.6)' },
+    // the mine's palette: dark timber, warm lantern light (no blue)
+    audio: false,
+    theme: {
+      '--sm-accent': '#f2a93b', '--sm-accent-2': '#ffd38a', '--sm-accent-ink': '#2a1500', '--sm-spin-a': '#f2a93b', '--sm-spin-b': '#d9661c',
+      '--sm-surface-solid': '#18110b', '--sm-surface-2': '#22180f', '--sm-glass': 'rgba(24,16,9,.66)', '--sm-raise': 'rgba(255,214,160,.055)',
+      '--sm-stroke': 'rgba(255,220,170,.10)', '--sm-stroke-2': 'rgba(255,220,170,.18)', '--sm-muted': 'rgba(245,228,205,.6)',
+    },
   });
   chrome.mount();
   chrome.setBet(st.betIndex);
