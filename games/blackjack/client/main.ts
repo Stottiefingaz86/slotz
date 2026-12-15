@@ -68,10 +68,12 @@ const ACTIONS: { a: BjAction; label: string; key: string; icon: string }[] = [
 const sideCol = (k: 'pp' | 't21', name: string) => `
         <div class="sideb ${k}" data-sideb="${k}">
           <small>${name}</small>
+          <div class="sb-wrap">
           <button class="sb-spot" data-spot="${k}" aria-label="Add the selected chip to ${name}"><span class="dash"></span><span class="plus">+</span><span class="sb-chips" data-sb-chips="${k}"></span></button>
           <button class="sb-x" data-sx="${k}" aria-label="Remove the ${name} bet">×</button>
-          <em class="sb-v" data-sv="${k}"></em>
           <div class="mini"><button data-sh="${k}" aria-label="Halve ${name}">½</button><input data-sm="${k}" inputmode="decimal" aria-label="${name} bet"><button data-sd="${k}" aria-label="Double ${name}">2×</button></div>
+          </div>
+          <em class="sb-v" data-sv="${k}"></em>
         </div>`;
 
 function render() {
