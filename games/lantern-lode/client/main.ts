@@ -4,7 +4,7 @@ import '@fontsource/unbounded/700.css';
 import '@fontsource/unbounded/800.css';
 import '@fontsource/unbounded/900.css';
 import { gsap } from 'gsap';
-import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
@@ -323,12 +323,14 @@ const cart = {
   root: new Container(),
   shadowSpr: null as Sprite | null,
   pile: new Container(),
+  /** clips the heap at the cart's front rim so the nuggets sit inside it */
+  pileClip: new Graphics(),
   spr: new Sprite(),
   glow: new Sprite(),
   w: 200,
   shown: 0,
   target() {
-    return this.root.toGlobal({ x: 0, y: -this.w * 0.28 });
+    return this.root.toGlobal({ x: this.w * 0.1, y: -this.w * 0.32 });
   },
   layout(w: number) {
     this.w = w;
@@ -338,13 +340,14 @@ const cart = {
     this.glow.anchor.set(0.5);
     this.glow.scale.set((w * 1.9) / 256);
     this.glow.y = -w * 0.15;
+    this.pileClip.clear().rect(-w, -w * 1.4, w * 2, w * 1.4 - w * 0.236).fill(0xffffff);
     if (this.shadowSpr) {
       this.shadowSpr.scale.set((w * 1.25) / 256, (w * 0.22) / 256);
       this.shadowSpr.y = (t.height * (w / t.width)) / 2 - w * 0.02;
     }
     this.draw();
   },
-  /** nuggets heaped in a mound: five along the bottom, then four, three, two, one */
+  /** nuggets heaped in a mound inside the cart's opening: five along the rim, then four, three, two, one */
   slot(i: number) {
     const rows = [5, 4, 3, 2, 1];
     let r = 0;
@@ -354,9 +357,11 @@ const cart = {
       r++;
     }
     const n = rows[r]!;
-    const span = this.w * 0.62 * (n / 5);
-    const x = -span / 2 + (n === 1 ? span / 2 : (span * k) / (n - 1));
-    return { x: x + (r % 2 ? this.w * 0.01 : 0), y: -this.w * 0.2 - r * this.w * 0.075 };
+    const span = this.w * 0.56 * (n / 5);
+    const cx = this.w * 0.1;
+    const x = cx - span / 2 + (n === 1 ? span / 2 : (span * k) / (n - 1));
+    // the front rim of the art is at y = -0.236w: the bottom row half hides behind it
+    return { x: x + (r % 2 ? this.w * 0.012 : 0), y: -this.w * 0.255 - r * this.w * 0.068 };
   },
   draw() {
     this.pile.removeChildren().forEach((c) => c.destroy());
@@ -448,7 +453,7 @@ function setBalance(b: number) {
 function panel(o: { art: string[]; kicker: string; title: string; text: string; cta: string; big?: boolean }) {
   return new Promise<void>((res) => {
     const el = document.createElement('div');
-    el.className = 'll-panel';
+    el.className = 'sm ll-panel';
     el.innerHTML = `<div class="in ${o.big ? 'big' : ''}"><div class="art">${o.art.map((a) => `<img src="${a}" alt="">`).join('')}</div><small>${o.kicker}</small><h2>${o.title}</h2><p>${o.text}</p><button class="sm-cta">${o.cta}</button></div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
@@ -473,7 +478,7 @@ function bigWin(x: number) {
   return new Promise<void>((res) => {
     gsap.globalTimeline.timeScale(1);
     const el = document.createElement('div');
-    el.className = `ll-big t-${tier.toLowerCase()}`;
+    el.className = `sm ll-big t-${tier.toLowerCase()}`;
     const gems = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'N'];
     el.innerHTML = `<div class="rain">${Array.from({ length: 34 }, (_, i) => `<img src="./art/${gems[i % gems.length]}.png" style="left:${(i * 29) % 100}%;animation-delay:${((i * 0.137) % 1.6).toFixed(2)}s;animation-duration:${(1.6 + ((i * 0.31) % 1.2)).toFixed(2)}s;width:${28 + ((i * 7) % 26)}px" alt="">`).join('')}</div>
       <div class="in"><img class="dig" src="./art/digby_cheer.png" alt=""><h2>${tier} Win</h2><b>${cash(0)}</b><span>${fmtX(x)} your bet</span></div>`;
@@ -514,7 +519,7 @@ function bigWin(x: number) {
 function intro() {
   if (store.get('introSkip', '0') === '1') return;
   const el = document.createElement('div');
-  el.className = 'sm-intro ll-intro';
+  el.className = 'sm sm-intro ll-intro';
   el.innerHTML = `<div class="in">
     <img class="logo" src="./art/logo.png" alt="Lantern Lode">
     <div class="tag">Win up to ${info.maxWin.toLocaleString('en')}× your bet</div>
@@ -739,7 +744,8 @@ async function start() {
   cart.glow.texture = glowTexture();
   cart.glow.tint = 0xffc23d;
   cart.glow.blendMode = 'add';
-  cart.root.addChild(cart.glow, cart.pile, cart.spr);
+  cart.root.addChild(cart.glow, cart.spr, cart.pile, cart.pileClip);
+  cart.pile.mask = cart.pileClip;
   digby.spr.texture = tex.digby_idle!;
   digby.shadow.texture = glowTexture();
   digby.shadow.anchor.set(0.5);
