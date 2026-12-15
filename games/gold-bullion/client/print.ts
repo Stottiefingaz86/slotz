@@ -146,6 +146,10 @@ function deboss(c: CanvasRenderingContext2D, draw: () => void, ink = INK) {
   draw();
   c.restore();
 }
+/** the short verification word printed under a prize, as on a real ticket */
+function caption(x: number) {
+  return ({ 1: 'ONE', 2: 'TWO', 3: 'THREE', 4: 'FOUR', 5: 'FIVE', 10: 'TEN', 20: 'TWNTY', 25: 'TWFIV', 50: 'FIFTY', 100: 'HUNDR', 200: 'TWHND', 500: 'FVHND', 1000: 'THSND', 10000: 'TNTHS' } as Record<number, string>)[x] ?? String(x);
+}
 /** a small diamond */
 function lozenge(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
   c.beginPath();
@@ -170,32 +174,65 @@ function decoFrame(c: CanvasRenderingContext2D, x: number, y: number, w: number,
   c.stroke();
   c.restore();
 }
+/** the hallmark: an ingot outline stamped 999.9 FINE GOLD */
+function hallmark(c: CanvasRenderingContext2D) {
+  const cx = W / 2, cy = 74, w = 96, h = 44;
+  const ingot = (inset: number) => {
+    c.beginPath();
+    c.moveTo(cx - w / 2 + 12 + inset, cy - h / 2 + inset);
+    c.lineTo(cx + w / 2 - 12 - inset, cy - h / 2 + inset);
+    c.lineTo(cx + w / 2 - inset, cy + h / 2 - inset);
+    c.lineTo(cx - w / 2 + inset, cy + h / 2 - inset);
+    c.closePath();
+  };
+  deboss(c, () => {
+    c.lineWidth = 1.4;
+    ingot(0);
+    c.stroke();
+    c.lineWidth = 0.6;
+    ingot(4);
+    c.stroke();
+  });
+  c.textAlign = 'center';
+  deboss(c, () => spaced(c, '999.9', cx, cy + 4, `700 15px ${SERIF}`, 1.5));
+  deboss(c, () => spaced(c, 'FINE GOLD', cx, cy + 15, `700 6.5px ${SERIF}`, 1.6));
+}
+/** the scroll under the name, like an engraved flourish */
+function flourish(c: CanvasRenderingContext2D, y: number) {
+  deboss(c, () => {
+    c.lineWidth = 1.1;
+    c.lineCap = 'round';
+    for (const d of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(W / 2 + d * 10, y);
+      c.bezierCurveTo(W / 2 + d * 40, y - 10, W / 2 + d * 70, y + 10, W / 2 + d * 112, y);
+      c.stroke();
+      c.beginPath();
+      c.arc(W / 2 + d * 118, y - 2, 5, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(W / 2 + d * 46, y - 3);
+      c.bezierCurveTo(W / 2 + d * 58, y - 14, W / 2 + d * 76, y - 12, W / 2 + d * 80, y - 5);
+      c.stroke();
+    }
+    lozenge(c, W / 2, y, 4);
+  });
+}
 function logoText(c: CanvasRenderingContext2D, mode: 'base' | 'mask' | 'cut') {
   c.save();
   c.textAlign = 'center';
-  const lines: [string, number, string, number][] = [['GOLD', 178, `900 112px ${SERIF}`, 16], ['BULLION', 228, `500 36px ${SERIF}`, 26]];
+  const lines: [string, number, string, number][] = [['GOLD', 178, `700 84px ${SERIF}`, 28], ['BULLION', 214, `600 25px ${SERIF}`, 30]];
   for (const [t, y, f, tr] of lines) {
     if (mode === 'base') {
+      // stamped into the metal: a dark gold cut with a lit lower lip
       const draw = () => spaced(c, t, W / 2, y, f, tr);
-      const big = f.startsWith('900');
-      // cast shadow and lit edge make the letters stand proud of the metal
-      c.fillStyle = 'rgba(52,30,2,.55)';
-      c.save(); c.translate(1.6, 2); draw(); c.restore();
-      c.fillStyle = 'rgba(255,246,214,.9)';
-      c.save(); c.translate(-1, -1); draw(); c.restore();
-      const lg = c.createLinearGradient(0, y - (big ? 90 : 30), 0, y + 4);
-      lg.addColorStop(0, '#fff1c2');
-      lg.addColorStop(0.45, '#e2b14c');
-      lg.addColorStop(0.55, '#b98326');
-      lg.addColorStop(1, '#f2cf7c');
+      c.fillStyle = 'rgba(255,244,206,.85)';
+      c.save(); c.translate(0, 1.4); draw(); c.restore();
+      const lg = c.createLinearGradient(0, y - 70, 0, y);
+      lg.addColorStop(0, '#4a2e06');
+      lg.addColorStop(1, '#7a4f10');
       c.fillStyle = lg;
       draw();
-      c.strokeStyle = 'rgba(70,42,4,.85)';
-      c.lineWidth = big ? 1.3 : 0.8;
-      c.font = f;
-      (c as Ctx).letterSpacing = `${tr}px`;
-      c.strokeText(t, W / 2 + tr / 2, y);
-      (c as Ctx).letterSpacing = '0px';
     } else {
       c.fillStyle = mode === 'mask' ? '#fff' : '#000';
       spaced(c, t, W / 2, y, f, tr);
@@ -318,7 +355,9 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.drawImage(p.brand, 40, 44, bw2, bh);
     c.restore();
   }
+  hallmark(c);
   logoText(c, 'base');
+  flourish(c, 234);
   sealText(c, INK);
   // the win line, between rules and diamonds
   c.save();
@@ -359,12 +398,28 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
 
   // under the latex: the bars, on flat leaf
   const A = areas();
+  // under the latex: gold, with the fine security waves real tickets print there
   const cell = (a: Extract<Shape, { kind: 'rect' }>) => {
     rr(c, a.x, a.y, a.w, a.h, a.r);
-    c.fillStyle = LEAF;
+    const cg = c.createLinearGradient(a.x, a.y, a.x + a.w, a.y + a.h);
+    cg.addColorStop(0, '#ecc66c');
+    cg.addColorStop(0.45, '#d29c3c');
+    cg.addColorStop(0.7, '#e7bb5e');
+    cg.addColorStop(1, '#c48c30');
+    c.fillStyle = cg;
     c.fill();
+    c.save();
+    c.clip();
+    c.lineWidth = 0.6;
+    for (let yy = a.y - 6; yy < a.y + a.h + 6; yy += 5) {
+      c.beginPath();
+      for (let xx = a.x - 4; xx <= a.x + a.w + 4; xx += 4) c.lineTo(xx, yy + Math.sin(xx / 9 + yy / 13) * 2.2);
+      c.strokeStyle = 'rgba(120,52,24,.26)';
+      c.stroke();
+    }
+    c.restore();
     rr(c, a.x + 3, a.y + 3, a.w - 6, a.h - 6, a.r - 2);
-    c.strokeStyle = 'rgba(90,58,8,.45)';
+    c.strokeStyle = 'rgba(90,58,8,.5)';
     c.lineWidth = 0.7;
     c.stroke();
   };
@@ -373,12 +428,13 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.save();
     cell(a);
     c.clip();
-    if (p.art?.bar.naturalWidth) fitImage(c, p.art.bar, a.x + a.w / 2, a.y + a.h * 0.4, a.w * 0.74, a.h * 0.52);
-    else goldBar(c, a.x + a.w / 2, a.y + a.h * 0.36, a.w * 0.72);
+    if (p.art?.bar.naturalWidth) fitImage(c, p.art.bar, a.x + a.w / 2, a.y + a.h * 0.34, a.w * 0.7, a.h * 0.46);
+    else goldBar(c, a.x + a.w / 2, a.y + a.h * 0.34, a.w * 0.7);
     c.fillStyle = INK;
     c.textAlign = 'center';
-    c.font = `900 27px ${SERIF}`;
-    fitText(c, money(p.bars[i]! * p.stake, p.cur), a.x + a.w / 2, a.y + a.h - 15, a.w - 16);
+    c.font = `900 26px ${SERIF}`;
+    fitText(c, money(p.bars[i]! * p.stake, p.cur), a.x + a.w / 2, a.y + a.h - 24, a.w - 16);
+    spaced(c, caption(p.bars[i]!), a.x + a.w / 2, a.y + a.h - 9, `700 9px ${SERIF}`, 2);
     c.restore();
   }
   // under the latex: the vault answers in words, engraved
@@ -415,6 +471,19 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
 }
 
 /** the latex coating over the scratch areas */
+let latexTopo: { sc: number; k: HTMLCanvasElement } | null = null;
+/** topographic contour lines for the latex, in dark gold, made once per scale */
+function topoForLatex(sc: number) {
+  if (latexTopo?.sc === sc) return latexTopo.k;
+  const k = canvas(Math.round(W * sc), Math.round(H * sc));
+  const c = k.getContext('2d')!;
+  contourInto(c, k.width, k.height, sc, 517, 80, 16);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = '#5a3606';
+  c.fillRect(0, 0, k.width, k.height);
+  latexTopo = { sc, k };
+  return k;
+}
 export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElement, flip: boolean) {
   const c = k.getContext('2d')!;
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -444,6 +513,9 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
     c.fillStyle = mg;
     c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
     c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 0.42;
+    c.drawImage(topoForLatex(sc), 0, 0, W, H);
+    c.globalAlpha = 1;
     const g = c.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
     g.addColorStop(0, 'rgba(255,255,255,.22)');
     g.addColorStop(0.5, 'rgba(255,255,255,0)');
