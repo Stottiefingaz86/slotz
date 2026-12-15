@@ -608,6 +608,8 @@ async function start() {
     name: 'Crash',
     subtitle: 'RTP 99% · Max win 1,000,000× · Provably fair',
     currency: st.currency,
+    // Slotzi purple (the shell's default accent is a slot orange)
+    theme: { '--sm-accent': '#7c5cff', '--sm-accent-2': '#b6a4ff', '--sm-accent-ink': '#fff' },
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
     paytable: tabHtml('rules'),
