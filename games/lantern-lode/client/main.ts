@@ -1156,7 +1156,8 @@ async function start() {
       onStopAuto: stopAuto,
     },
     // the mine's palette: dark timber, warm lantern light (no blue)
-    audio: false,
+    // the same header as every game; the switches drive the game's sound once recordings are in
+    soundSub: 'Tumbles, wins and features',
     theme: {
       '--sm-accent': '#f2a93b', '--sm-accent-2': '#ffd38a', '--sm-accent-ink': '#2a1500', '--sm-spin-a': '#f2a93b', '--sm-spin-b': '#d9661c',
       '--sm-surface-solid': '#18110b', '--sm-surface-2': '#22180f', '--sm-glass': 'rgba(24,16,9,.66)', '--sm-raise': 'rgba(255,214,160,.055)',
