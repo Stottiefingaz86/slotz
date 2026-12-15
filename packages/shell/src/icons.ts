@@ -47,6 +47,16 @@ export function coin(currency: string) {
       return wrap('#627eea', '<path d="M12 4.5 7.5 12 12 14.7 16.5 12Z" fill="#fff"/><path d="M12 15.6 7.5 12.9 12 19.5l4.5-6.6Z" fill="#fff" opacity=".75"/>');
     case 'SOL':
       return wrap('#111', '<path d="M7.5 8h8.5l-1.5 1.6H6ZM6 11.2h8.5l1.5 1.6H7.5ZM7.5 14.4h8.5l-1.5 1.6H6Z" fill="#14f195"/>');
+    case 'LTC':
+      return wrap('#345d9d', '<path d="M10.3 6.5h2.4l-1 3.9 1.9-.7-.4 1.4-1.9.7-.9 3.4h5.3l-.4 1.8H7.8l1.1-4.4-1.5.6.4-1.4 1.5-.6Z" fill="#fff"/>');
+    case 'DOGE':
+      return wrap('#c2a633', '<path d="M8.6 7h3.6c2.9 0 4.8 1.9 4.8 5s-1.9 5-4.8 5H8.6v-4.2H7.3v-1.6h1.3Zm2.2 1.9v2.3h2.2v1.6h-2.2v2.3h1.3c1.6 0 2.7-1.2 2.7-3.1s-1.1-3.1-2.7-3.1Z" fill="#fff"/>');
+    case 'BCH':
+      return wrap('#8dc351', glyph('₿', 14).replace('y="12.5"', 'y="12.5" transform="rotate(-14 12 12)"'));
+    case 'XRP':
+      return wrap('#23292f', '<path d="M7 7h2.1l2.9 2.8L14.9 7H17l-4 3.8a1.5 1.5 0 0 1-2 0Zm0 10h2.1l2.9-2.8 2.9 2.8H17l-4-3.8a1.5 1.5 0 0 0-2 0Z" fill="#fff"/>');
+    case 'TRX':
+      return wrap('#ef0027', '<path d="M6.5 7.2 16.8 9l-5.6 8.6Zm1.8 1 2.9 7.1.6-5.2Zm4.4 2-.5 4.6 3.4-5.3Zm-3.3-2 3.6 1.4 2.2-.6Z" fill="#fff"/>');
     default:
       return wrap('#4b4466', glyph(c.slice(0, 1) || '¤', 12));
   }

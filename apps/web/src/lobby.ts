@@ -4,6 +4,7 @@ import './lobby.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { PH, PH_VIEWBOX } from './icons.gen';
+import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
@@ -153,8 +154,16 @@ function shell() {
   <header class="hdr">
     <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" src="./brand/slotzi-120.png" alt="${esc(state.studio)}"></a>
     <div class="hdr-c">
-      <button class="bal" data-wallet aria-label="Balance and currency"><span class="coin" data-coin></span><b data-balance>—</b><span class="cur" data-cur></span>${svg('chev', 'ic bal-chev')}</button>
-      <button class="wal" data-wallet aria-label="Wallet">${svg('wallet')}</button>
+      <div class="wbar" data-wbar>
+        <button class="wb-coin" data-wdrop aria-label="Choose currency" aria-haspopup="listbox" aria-expanded="false"><span data-coin></span></button>
+        <button class="wb-amt" data-wdrop aria-label="Balance"><b data-balance>—</b></button>
+        <button class="wb-wal" data-wallet aria-label="Wallet">${svg('wallet')}</button>
+        <div class="wdrop" data-wdrop-pop hidden>
+          <label class="wd-search">${svg('search')}<input data-wsearch placeholder="Search Currencies" autocomplete="off" spellcheck="false"></label>
+          <div class="wd-list" data-wlist role="listbox"></div>
+          <button class="wd-set" data-wset>Wallet Settings</button>
+        </div>
+      </div>
     </div>
     <div class="hdr-r">
       <button class="hbtn" data-search aria-label="Search">${svg('search')}</button>
@@ -174,6 +183,7 @@ function shell() {
       <div class="sn-cluster">
         <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}</button>
         <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}</button>
+        <button class="sn-btn sn-last" data-last hidden></button>
       </div>
     </div>
     <div class="sn-panel" data-nav-panel></div>
@@ -253,6 +263,19 @@ function renderNav() {
   t.innerHTML = svg(state.rail ? 'menu-open' : 'menu');
   t.setAttribute('aria-label', state.rail ? 'Expand menu' : 'Collapse menu');
   $$('.sn-row[data-view]').forEach((b) => b.classList.toggle('on', !state.q && b.dataset.view === state.view));
+}
+
+/** the last game played, as a round shortcut beside Casino */
+function renderLast() {
+  const b = $<HTMLButtonElement>('[data-last]');
+  const g = state.recent.map(byId).find((x): x is LobbyGame => !!x && x.status === 'live');
+  b.hidden = !g;
+  if (!g) return;
+  const src = g.thumb ?? g.tile;
+  b.dataset.play = g.id;
+  b.dataset.tip = g.name;
+  b.setAttribute('aria-label', `Play ${g.name} again`);
+  b.innerHTML = src ? `<img src="${esc(src)}" alt="" decoding="async">` : `<b>${esc(g.name.slice(0, 1))}</b>`;
 }
 
 /** hover labels for the collapsed rail (one floating tip, never clipped by the pills) */
@@ -440,7 +463,74 @@ function updateArrows() {
   });
 }
 
-const COIN: Record<string, string> = { USDT: '#26a17b', USDC: '#2775ca', BTC: '#f7931a', ETH: '#627eea', SOL: '#14f195', LTC: '#345d9d', TRX: '#ef0027' };
+// ------------------------------------------------------------------ search (Stake-style overlay)
+let sxClose: (() => void) | null = null;
+function openSearch() {
+  if (sxClose) return;
+  walletDrop(false);
+  $('[data-rw-pop]').hidden = true;
+  $('[data-hpop]').hidden = true;
+  syncHeaderPop();
+  setSide(false);
+  const wrap = document.createElement('div');
+  wrap.className = 'sx';
+  wrap.innerHTML = `<div class="sx-bg" data-sx-close></div>
+    <div class="sx-panel" role="dialog" aria-modal="true" aria-label="Search games">
+      <div class="sx-top"><label class="sx-in">${svg('search')}<input data-sxq placeholder="Search Slotzi" autocomplete="off" spellcheck="false" enterkeyhint="search"></label><button class="sx-x" data-sx-close aria-label="Close search">${svg('close')}</button></div>
+      <div class="sx-body" data-sx-body></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('sx-open');
+  requestAnimationFrame(() => wrap.classList.add('open'));
+  const input = wrap.querySelector<HTMLInputElement>('[data-sxq]')!;
+  const body = wrap.querySelector<HTMLElement>('[data-sx-body]')!;
+  const live = state.games.filter((g) => g.status === 'live');
+  const day = Math.floor(Date.now() / 86_400_000);
+  const hash = (id: string) => [...(id + day)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    if (q.length >= 2) {
+      const hits = live.filter((g) => g.name.toLowerCase().includes(q) || g.tags.some((t) => t.toLowerCase().includes(q)) || kindOf(g).includes(q));
+      body.innerHTML = hits.length
+        ? `<div class="sx-h">${hits.length} result${hits.length === 1 ? '' : 's'}</div><div class="sx-grid">${hits.map(tile).join('')}</div>`
+        : `<div class="sx-empty">${svg('search')}<b>No games found for "${esc(input.value.trim())}"</b><small>Try a game name, or slots, originals, scratch</small></div>`;
+      return;
+    }
+    // games for you: what you've played and liked, topped up with the newest; trending changes daily
+    const mine = [...new Set([...state.recent, ...state.favs])].map(byId).filter((g): g is LobbyGame => !!g && g.status === 'live');
+    const forYou = [...mine, ...live.filter((g) => !mine.includes(g))].slice(0, 12);
+    const trending = [...live].sort((a, b) => hash(a.id) - hash(b.id)).slice(0, 12);
+    body.innerHTML =
+      (q.length === 1 ? `<div class="sx-hint">Search requires at least 2 characters</div>` : '') +
+      row('sx-you', 'Games For You', 'fire', forYou.map(tile).join('')) +
+      row('sx-trend', 'Trending Games', 'new', trending.map(tile).join(''));
+    updateArrows();
+  };
+  draw();
+  input.addEventListener('input', draw);
+  if (matchMedia('(pointer: fine)').matches) setTimeout(() => input.focus(), 60);
+  const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
+  document.addEventListener('keydown', key);
+  const close = () => {
+    sxClose = null;
+    wrap.classList.remove('open');
+    document.body.classList.remove('sx-open');
+    document.removeEventListener('keydown', key);
+    setTimeout(() => wrap.remove(), 180);
+  };
+  sxClose = close;
+  wrap.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-sx-close]')) return close();
+    // opening a game closes the search (the lobby's own handler launches it)
+    if (t.closest('.tile[data-game], [data-mini]') && !t.closest('[data-fav]')) setTimeout(close, 0);
+  });
+}
+
+const COIN_NAME: Record<string, string> = { USDT: 'Tether', USDC: 'USD Coin', BTC: 'Bitcoin', ETH: 'Ethereum', LTC: 'Litecoin', SOL: 'Solana', DOGE: 'Dogecoin', BCH: 'Bitcoin Cash', XRP: 'XRP', TRX: 'TRON' };
+/** crypto-wallet style: every balance to 8 places */
+const amt8 = (micros: number) => (micros / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 8, maximumFractionDigits: 8 });
+const balances: Record<string, number> = {};
 
 function renderTop() {
   $$('[data-mode]').forEach((b) => {
@@ -448,20 +538,83 @@ function renderTop() {
     b.setAttribute('aria-checked', String(b.dataset.mode === state.mode));
   });
   const fun = state.mode === 'fun';
-  $('[data-balance]').textContent = fun ? 'Fun Play' : money(state.balance, state.currency).replace(` ${state.currency}`, '');
-  $('[data-cur]').textContent = fun ? '' : state.currency;
-  const coin = $('[data-coin]');
-  coin.textContent = fun ? 'F' : state.currency.slice(0, 1);
-  coin.style.background = fun ? '#7c5cff' : COIN[state.currency] ?? '#4f9cff';
+  $('[data-balance]').textContent = fun ? 'Fun Play' : amt8(state.balance);
+  $('[data-coin]').innerHTML = coinSvg(state.currency);
+  $('[data-coin]').title = state.currency;
+  if (!$('[data-wdrop-pop]').hidden) renderWallet();
 }
 
 async function refreshBalance() {
   try {
     state.balance = (await state.api.call<{ balance: number }>('lobby', 'balance', { playerId: state.player, currency: state.currency })).balance;
+    balances[state.currency] = state.balance;
   } catch {
     /* keep last */
   }
   renderTop();
+}
+async function refreshBalances() {
+  await Promise.all(
+    state.currencies.map(async (c) => {
+      try {
+        balances[c] = (await state.api.call<{ balance: number }>('lobby', 'balance', { playerId: state.player, currency: c })).balance;
+      } catch {
+        /* keep last */
+      }
+    }),
+  );
+}
+
+// ------------------------------------------------------------------ wallet dropdown (Stake-style)
+const hideZero = () => store.get('hideZero', '0') === '1';
+function renderWallet() {
+  const q = $<HTMLInputElement>('[data-wsearch]').value.trim().toLowerCase();
+  const rows = state.currencies.filter((c) => {
+    if (q && !c.toLowerCase().includes(q) && !(COIN_NAME[c] ?? '').toLowerCase().includes(q)) return false;
+    return !hideZero() || (balances[c] ?? 0) > 0 || c === state.currency;
+  });
+  $('[data-wlist]').innerHTML = rows.length
+    ? rows
+        .map(
+          (c) =>
+            `<button class="wd-row${c === state.currency ? ' on' : ''}" data-c="${c}" role="option" aria-selected="${c === state.currency}"><b>${balances[c] === undefined ? '—' : amt8(balances[c]!)}</b><span class="wd-cur">${coinSvg(c)}<span>${c}</span></span></button>`,
+        )
+        .join('')
+    : `<div class="wd-empty">No currencies match "${esc(q)}"</div>`;
+}
+function walletDrop(open: boolean = !!$('[data-wdrop-pop]').hidden) {
+  const pop = $('[data-wdrop-pop]');
+  pop.hidden = !open;
+  $('[data-wbar]').classList.toggle('open', open);
+  $$('.wb-coin').forEach((b) => b.setAttribute('aria-expanded', String(open)));
+  if (!open) return;
+  $('[data-rw-pop]').hidden = true;
+  $('[data-hpop]').hidden = true;
+  syncHeaderPop();
+  const input = $<HTMLInputElement>('[data-wsearch]');
+  input.value = '';
+  renderWallet();
+  if (matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
+  void refreshBalances().then(() => !pop.hidden && renderWallet());
+}
+function pickCurrency(c: string) {
+  state.currency = c;
+  store.set('currency', c);
+  state.mode = 'real';
+  store.set('mode', 'real');
+  state.balance = balances[c] ?? state.balance;
+  walletDrop(false);
+  renderTop();
+  renderContent();
+  void refreshBalance();
+}
+function walletSettings() {
+  walletDrop(false);
+  const { panel } = modal(`<span class="kicker">Wallet</span><h2>Wallet Settings</h2>
+    <label class="ws-row"><span><b>Hide zero balances</b><small>Only show currencies you hold in the currency list.</small></span><input type="checkbox" data-hz ${hideZero() ? 'checked' : ''}></label>
+    <p class="muted">Demo balances: every currency starts with 5,000. Operators connect their own cashier and wallet.</p>`);
+  panel.classList.add('lobby-modal');
+  panel.querySelector<HTMLInputElement>('[data-hz]')!.addEventListener('change', (e) => store.set('hideZero', (e.target as HTMLInputElement).checked ? '1' : '0'));
 }
 
 // ------------------------------------------------------------------ game overlay
@@ -486,6 +639,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   }
   state.recent = [gameId, ...state.recent.filter((x) => x !== gameId)].slice(0, 12);
   store.set('recent', JSON.stringify(state.recent));
+  renderLast();
   const ov = document.createElement('div');
   ov.className = kindOf(g) === 'scratch' ? 'player portrait' : 'player'; // scratch cards play in a phone-shaped mini player
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
@@ -636,19 +790,22 @@ function fairInfo() {
 }
 
 function currencyPicker() {
-  const { panel, close } = modal(`<span class="kicker">Wallet</span><h2>Currency</h2>
-    <div class="cur-list">${state.currencies.map((c) => `<button data-c="${c}" class="${c === state.currency ? 'on' : ''}"><span class="coin" style="background:${COIN[c] ?? '#4f9cff'}">${c.slice(0, 1)}</span><b>${c}</b><span>${c === 'USDT' ? 'Tether' : c === 'USDC' ? 'USD Coin' : c}</span></button>`).join('')}</div>
-    <p class="muted">Play money for the demo. Real operators connect their own wallet.</p>`);
+  walletDrop(false);
+  const { panel, close } = modal(`<span class="kicker">Wallet</span><h2>Balances</h2>
+    <div class="wd-list in-modal" data-wm></div>
+    <p class="muted">Demo balances: every currency starts with 5,000. Operators connect their own cashier and wallet.</p>`);
   panel.classList.add('lobby-modal');
+  const draw = () =>
+    (panel.querySelector('[data-wm]')!.innerHTML = state.currencies
+      .map((c) => `<button class="wd-row${c === state.currency ? ' on' : ''}" data-c="${c}"><b>${balances[c] === undefined ? '—' : amt8(balances[c]!)}</b><span class="wd-cur">${coinSvg(c)}<span>${c}</span></span></button>`)
+      .join(''));
+  draw();
+  void refreshBalances().then(draw);
   panel.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-c]');
     if (!b) return;
-    state.currency = b.dataset.c!;
-    store.set('currency', state.currency);
-    state.mode = 'real';
-    store.set('mode', 'real');
     close();
-    void refreshBalance();
+    pickCurrency(b.dataset.c!);
   });
 }
 
@@ -680,6 +837,7 @@ async function boot() {
   renderContent();
   renderTop();
   renderNav();
+  renderLast();
   navTips();
   void refreshBalance();
   void loadRewards();
@@ -690,6 +848,11 @@ async function boot() {
     const t = e.target as HTMLElement;
     const cl = t.closest<HTMLElement>('[data-claim]');
     if (cl) return void claim(cl.dataset.claim!, cl);
+    const wrow = t.closest<HTMLElement>('[data-wlist] [data-c]');
+    if (wrow) return pickCurrency(wrow.dataset.c!);
+    if (t.closest('[data-wset]')) return walletSettings();
+    if (t.closest('[data-wdrop]')) return walletDrop();
+    if (!t.closest('[data-wdrop-pop]')) walletDrop(false);
     const hp = $('[data-hpop]');
     if (t.closest('[data-notes]')) return headerPop('notes');
     if (t.closest('[data-account]')) return headerPop('account');
@@ -711,9 +874,15 @@ async function boot() {
     }
     if (t.closest('[data-nav-toggle]')) return setRail(!state.rail);
     if (t.closest('[data-nav-casino]')) {
+      // Casino opens its menu and its page (the Casino Lobby); a separate home page comes later
       state.nav = 'casino';
+      state.view = 'home';
+      state.q = '';
+      $<HTMLInputElement>('[data-q]').value = '';
       if (t.closest('.mnav')) setSide(true);
       if (state.rail && !t.closest('.sn-top')) setRail(false);
+      renderContent();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return renderNav();
     }
     if (t.closest('[data-nav-root]')) {
@@ -761,10 +930,7 @@ async function boot() {
       return renderTop();
     }
     if (t.closest('[data-side]')) return setSide(!document.body.classList.contains('side-open'));
-    if (t.closest('[data-search]')) {
-      $('.filter').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return $<HTMLInputElement>('[data-q]').focus({ preventScroll: true });
-    }
+    if (t.closest('[data-search]')) return openSearch();
     if (t.closest('[data-wallet]')) return currencyPicker();
     if (t.closest('[data-fair]')) return fairInfo();
     const mini = t.closest<HTMLElement>('[data-mini]');
@@ -777,15 +943,22 @@ async function boot() {
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      return $<HTMLInputElement>('[data-q]').focus();
+      return openSearch();
     }
     if (e.key === 'Escape') {
+      walletDrop(false);
       $('[data-rw-pop]').hidden = true;
       $('[data-hpop]').hidden = true;
       syncHeaderPop();
     }
     const c = (e.target as HTMLElement).closest?.('.tile[data-game], .gbn-card[data-game]') as HTMLElement | null;
     if (c && e.key === 'Enter') void launch(c.dataset.game!, state.mode);
+  });
+  $('[data-wsearch]').addEventListener('input', renderWallet);
+  $('[data-wsearch]').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const first = $('[data-wlist]').querySelector<HTMLElement>('[data-c]');
+    if (first) pickCurrency(first.dataset.c!);
   });
   $('[data-q]').addEventListener('input', (e) => {
     state.q = (e.target as HTMLInputElement).value;
