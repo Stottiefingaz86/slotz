@@ -113,6 +113,16 @@ const DEFAULT_SETTINGS: Settings = {
  * are provably fair picks from pre-simulated books, and every round rolls up
  * into daily stats for reporting.
  */
+/** a played round: its record, book and the balance after it; Lantern Lode adds its cart and any free bonus */
+export interface PlayResult {
+  round: ReturnType<typeof publicRound>;
+  book: unknown;
+  balance: Micros;
+  fairness: { serverSeedHash: string; clientSeed: string; nonce: number };
+  cart?: { count: number; capacity: number; added: number; full: boolean };
+  bonus?: PlayResult;
+}
+
 export class Platform {
   readonly store: Store;
   readonly books: BookSource;
@@ -458,6 +468,7 @@ export class Platform {
       /** largest payout of one round in the session currency (micros), 0 = no amount cap */
       maxWinAmount: op.limits.maxWin ? Math.floor(op.limits.maxWin / ((await this.settings()).fxToUsd[s.currency] ?? 1)) : 0,
       fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce },
+      cart: game.collector ? { count: p.carts?.[game.id] ?? 0, capacity: game.collector.capacity } : undefined,
     };
   }
 
@@ -505,7 +516,7 @@ export class Platform {
    * A failed debit is rolled back; a failed credit leaves the round open with a
    * pending win tx that `retryPending()` keeps paying until the wallet acknowledges.
    */
-  async play(token: string, req: { mode: Mode; bet: Micros }) {
+  async play(token: string, req: { mode: Mode; bet: Micros }, internal?: { free: true }): Promise<PlayResult> {
     const s = await this.session(token);
     if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
     const op = await this.operator(s.operatorId);
@@ -514,7 +525,9 @@ export class Platform {
     if (!game) throw new PlatformError('NOT_FOUND', 'game');
     const cfg = this.gameCfg(op, game);
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
-    if (req.mode !== 'base' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
+    // a collector bonus is only ever played by the platform itself, when the collector fills
+    if (!internal && game.collector && req.mode === game.collector.mode) throw new PlatformError('BAD_REQUEST', 'mode not playable');
+    if (!internal && req.mode !== 'base' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
     const bet = Math.round(req.bet);
@@ -532,7 +545,7 @@ export class Platform {
     const row = rowAt(table, ticket);
     const cap = await this.winCap(op, game, bet, s.currency);
     const payoutX = Math.min(row.payout, cap);
-    const stake = Math.round(bet * table.cost);
+    const stake = internal?.free ? 0 : Math.round(bet * table.cost);
     const win = Math.round(bet * payoutX);
 
     const round: Round = {
@@ -587,7 +600,8 @@ export class Platform {
         refTxId,
       });
       const betCall = call('bet', stake, 'bet');
-      try {
+      if (stake === 0) balance = await w.balance(op, p, s.currency);
+      else try {
         balance = await w.debit(op, p, betCall);
         await this.tx(betCall, op, p, 'ok', balance);
       } catch (e) {
@@ -630,7 +644,28 @@ export class Platform {
     }
     for (const l of this.listeners) l({ type: 'round', round });
     const book = await this.books.book(game.id, req.mode, s.rtpVariant, row.id);
-    return { round: publicRound(round), book, balance, fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce } };
+    const out: PlayResult = { round: publicRound(round), book, balance, fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce } };
+    // the collector: nuggets from this round go into the player's cart; a full cart plays its bonus free, right away
+    if (game.collector && !internal && req.mode === 'base') {
+      const n = Number(row.tags.find((t) => t.startsWith('nuggets:'))?.slice(8) ?? 0);
+      const pl = await this.player(s.playerId);
+      const carts = { ...(pl.carts ?? {}) };
+      let count = (carts[game.id] ?? 0) + n;
+      let full = false;
+      if (count >= game.collector.capacity) {
+        count -= game.collector.capacity;
+        full = true;
+      }
+      carts[game.id] = count;
+      await this.store.put('players', { ...pl, carts });
+      out.cart = { count, capacity: game.collector.capacity, added: n, full };
+      if (full) {
+        const bonus = await this.play(token, { mode: game.collector.mode, bet: req.bet }, { free: true });
+        out.bonus = bonus;
+        out.balance = bonus.balance;
+      }
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------ crash (originals)

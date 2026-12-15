@@ -46,7 +46,7 @@ export class PlatformRgs {
     this.cs = a.fairness.clientSeed;
     this.totals = a.tables;
     this.lobbyUrl = a.session.lobbyUrl;
-    return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels };
+    return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels, cart: (a as { cart?: { count: number; capacity: number } }).cart };
   }
 
   async play(mode: Mode, _force: unknown, bet: number) {
@@ -55,11 +55,20 @@ export class PlatformRgs {
       const record: Record_ = { nonce: r.nonce, clientSeed: r.clientSeed, mode: r.mode, bookId: r.bookId, ticket: r.ticket, forced: false };
       return { book: this.replayData.book, record };
     }
-    const res = await this.client.call<{ round: { nonce: number; clientSeed: string; bookId: number; ticket: number }; book: Book; balance: number; fairness: { serverSeedHash: string } }>('game', 'play', { session: this.session, mode, bet: Math.round(bet * MICRO) });
+    type Res = { round: { nonce: number; clientSeed: string; bookId: number; ticket: number; mode?: Mode }; book: Book; balance: number; fairness: { serverSeedHash: string }; cart?: { count: number; capacity: number; added: number; full: boolean }; bonus?: Res };
+    const res = await this.client.call<Res>('game', 'play', { session: this.session, mode, bet: Math.round(bet * MICRO) });
     const record: Record_ = { nonce: res.round.nonce, clientSeed: res.round.clientSeed, mode, bookId: res.round.bookId, ticket: res.round.ticket, forced: false };
     this.serverSeedHash = res.fairness.serverSeedHash;
     this.history.push(record);
-    return { book: res.book, record, balance: res.balance / MICRO };
+    let bonus: { book: Book; record: Record_; balance: number } | undefined;
+    if (res.bonus) {
+      const b = res.bonus;
+      const m = (b.round.mode ?? 'motherLode') as Mode;
+      const rec: Record_ = { nonce: b.round.nonce, clientSeed: b.round.clientSeed, mode: m, bookId: b.round.bookId, ticket: b.round.ticket, forced: false };
+      this.history.push(rec);
+      bonus = { book: b.book, record: rec, balance: b.balance / MICRO };
+    }
+    return { book: res.book, record, balance: res.balance / MICRO, cart: res.cart, bonus };
   }
 
   async rotate() {

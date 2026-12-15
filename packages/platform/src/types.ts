@@ -47,6 +47,8 @@ export interface GameEntry {
   bonusBuyCost?: number;
   /** every mode the game's maths has (base + buys) */
   modes?: string[];
+  /** a persistent collector (Lantern Lode's mine cart): base rounds fill it, a full one plays `mode` free */
+  collector?: { capacity: number; mode: string };
   hitRate?: number;
   featureOdds?: number;
   /** relative URL of the game client */
@@ -104,6 +106,8 @@ export interface Player {
   blocked?: boolean;
   /** reward id → when it was last claimed */
   claims?: Record<string, number>;
+  /** collector progress per game (Lantern Lode's mine cart) */
+  carts?: Record<string, number>;
 }
 
 export interface Session {

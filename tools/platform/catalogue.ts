@@ -46,7 +46,9 @@ for (const id of readdirSync(join(root, 'games'))) {
     grid: `${d.game.cols}×${d.game.rows}`,
     volatility: info.volatility ?? 'high',
     maxWinX: d.game.maxWin,
-    rtpVariants: { '96': Math.round(base * 10000) / 10000 },
+    // games with a free collector bonus: the base books carry only part of the return
+    rtpVariants: { '96': Math.round((info.rtpTotal ?? base) * 10000) / 10000 },
+    collector: info.collector ? { capacity: info.collector.capacity, mode: info.collector.mode } : undefined,
     bonusBuyCost: d.game.bonusBuyCost,
     modes: Object.keys(d.modes ?? {}),
     hitRate: info.hitRate,

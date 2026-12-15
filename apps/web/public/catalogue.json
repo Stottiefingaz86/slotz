@@ -102,6 +102,38 @@
     "description": "A black-and-gold vault scratch card in holographic foil. Scratch 9 gold bars: find the same prize on 3 bars to win it, then find a key in the vault bonus to win the prize shown. Win up to 10,000× your stake, 1 in 3.30 cards wins, 92% RTP, provably fair."
   },
   {
+    "id": "lantern-lode",
+    "name": "Lantern Lode",
+    "studio": "Slotzi",
+    "mechanic": "clusterLanterns",
+    "tags": [
+      "new",
+      "tumble",
+      "cluster"
+    ],
+    "grid": "8×8",
+    "volatility": "high",
+    "maxWinX": 20000,
+    "rtpVariants": {
+      "96": 0.96
+    },
+    "collector": {
+      "capacity": 15,
+      "mode": "motherLode"
+    },
+    "modes": [
+      "base",
+      "motherLode"
+    ],
+    "hitRate": 0.42780999126599917,
+    "featureOdds": 325,
+    "url": "games/lantern-lode/",
+    "releasedAt": "2026-12-15",
+    "spotlight": "new",
+    "status": "live",
+    "description": "Dig with Digby the mole through a lantern-lit gem mine. Clusters of 5+ gems pay on an 8×8 grid that tumbles. Lantern wilds grow with every win they power and hop to the next cell, and three of them start free spins where they stay for the whole bonus. Gold nuggets fill your mine cart, which is saved between visits; fill it for a free Mother Lode bonus. Win up to 20,000× your bet, 96% RTP."
+  },
+  {
     "id": "plinko",
     "name": "Plinko",
     "studio": "Slotzi Originals",

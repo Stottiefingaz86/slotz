@@ -1,0 +1,832 @@
+import '@fontsource-variable/outfit';
+import '@fontsource/luckiest-guy';
+import '@fontsource/unbounded/700.css';
+import '@fontsource/unbounded/800.css';
+import '@fontsource/unbounded/900.css';
+import { gsap } from 'gsap';
+import { Application, Assets, Container, Sprite, type Texture } from 'pixi.js';
+import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.js';
+import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
+import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { Board, glowTexture, type WinLine } from './board.js';
+import { Sound } from './sound.js';
+
+type Book = { id: number; payout: number; tags: string[]; events: Record<string, unknown>[] };
+type Cart = { count: number; capacity: number; added?: number; full?: boolean };
+type Played = { book: Book; balance?: number; cart?: Cart; bonus?: { book: Book; balance: number } };
+type Info = {
+  symbols: { id: string; role: string; pays?: Record<string, number> }[];
+  maxWin: number; hitRate: number; rtpTotal: number; featureOdds: number; minCluster: number;
+  lantern: { triggerCount: number; awardSpins: number; spinsPerNewLantern: number; maxLanterns: number };
+  burst: { chance: number; sizes: number[] };
+  collector: { capacity: number; mode: string; average: number; rtpShare: number };
+  motherLode: { spins: number; lanterns: number; startMultiplier: number };
+};
+
+const GAME = 'lantern-lode';
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const wait = (ms: number) => new Promise<void>((res) => gsap.delayedCall(ms / 1000, res));
+const store = {
+  get: (k: string, d: string) => {
+    try { return localStorage.getItem(`sm.${GAME}.${k}`) ?? d; } catch { return d; }
+  },
+  set: (k: string, v: string) => {
+    try { localStorage.setItem(`sm.${GAME}.${k}`, v); } catch { /* storage unavailable */ }
+  },
+};
+
+/** the compact demo-pack events and the full form both play */
+function norm(e: Record<string, unknown>): Record<string, unknown> {
+  const P = (p: unknown) => (typeof p === 'number' ? p : (p as { col: number; row: number }).col * 8 + (p as { col: number; row: number }).row);
+  const o: Record<string, unknown> = { ...e };
+  if (Array.isArray(o.grid)) o.grid = (o.grid as (string | string[])[]).map((c) => (Array.isArray(c) ? c.join('') : c));
+  for (const k of ['positions', 'removed']) if (Array.isArray(o[k])) o[k] = (o[k] as unknown[]).map(P);
+  if (o.type === 'cascade' && Array.isArray(o.fill)) o.fill = (o.fill as unknown[]).map((f) => (Array.isArray(f) ? f : [P((f as { pos: unknown }).pos), (f as { cell: string }).cell]));
+  if (o.type === 'lanterns' && Array.isArray(o.lanterns)) o.lanterns = (o.lanterns as unknown[]).map((l) => (Array.isArray(l) ? l : [P((l as { pos: unknown }).pos), (l as { mult: number }).mult]));
+  if (Array.isArray(o.moves)) o.moves = (o.moves as unknown[]).map((m) => (Array.isArray(m) ? m : [P((m as { from: unknown }).from), P((m as { to: unknown }).to), (m as { mult: number }).mult]));
+  if (o.origin !== undefined) o.origin = P(o.origin);
+  if (Array.isArray(o.wins)) o.wins = (o.wins as Record<string, unknown>[]).map((w) => ({ ...w, positions: (w.positions as unknown[]).map(P), lanterns: ((w.lanterns as unknown[]) ?? []).map(P) }));
+  return o;
+}
+
+const sound = new Sound();
+let chrome: GameChrome;
+let board: Board;
+let app: Application;
+let info: Info;
+let data: DemoData & { info: Info };
+let tex: Record<string, Texture> = {};
+
+const st = {
+  currency: 'USD',
+  balance: 0,
+  bets: [0.1, 0.2, 0.4, 0.6, 1, 2, 3, 5, 10, 20, 50, 100],
+  betIndex: 4,
+  busy: false,
+  turbo: Number(store.get('turbo', '0')),
+  auto: 0,
+  cart: 0,
+  capacity: 15,
+  history: [] as { at: number; bet: number; win: number; mode: string; nonce: number }[],
+  local: null as null | { rgs: LocalRgs },
+  remote: null as null | Awaited<ReturnType<typeof platformFromUrl>>,
+};
+const bet = () => st.bets[st.betIndex]!;
+const pegged = () => /^(USD|USDT|USDC)$/i.test(st.currency);
+const cash = (x: number) => {
+  const n = x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return pegged() ? `$${n}` : `${n} ${st.currency}`;
+};
+const sfx = (k: string, v?: number) => sound.play(k, v);
+const speed = () => [1, 1.7, 3][st.turbo] ?? 1;
+
+// ------------------------------------------------------------------ rounds
+/** one paid round through the platform, or the in-browser demo wallet */
+async function playRound(): Promise<Played> {
+  if (st.remote?.rgs) {
+    const r = (await st.remote.rgs.play('base', null, bet())) as unknown as Played;
+    return r;
+  }
+  const rgs = st.local!.rgs;
+  const r = await rgs.play('base', 'none', bet());
+  const book = r.book as unknown as Book;
+  let balance = st.balance - bet() + book.payout * bet();
+  const added = Number(book.tags.find((t) => t.startsWith('nuggets:'))?.slice(8) ?? 0);
+  let count = st.cart + added;
+  let full = false;
+  let bonus: Played['bonus'];
+  if (count >= st.capacity) {
+    count -= st.capacity;
+    full = true;
+    const b = await rgs.play(info.collector.mode, 'none', bet());
+    balance += (b.book as unknown as Book).payout * bet();
+    bonus = { book: b.book as unknown as Book, balance };
+  }
+  store.set('balance', String(balance));
+  store.set('cart', String(count));
+  return { book, balance, cart: { count, capacity: st.capacity, added, full }, bonus };
+}
+
+async function spin() {
+  if (st.busy) return;
+  if (bet() > st.balance + 1e-9) {
+    stopAuto();
+    chrome.toast('Not enough balance');
+    return;
+  }
+  st.busy = true;
+  sync();
+  gsap.globalTimeline.timeScale(speed());
+  sound.play('spin');
+  let r: Played;
+  try {
+    r = await playRound();
+  } catch (e) {
+    st.busy = false;
+    stopAuto();
+    sync();
+    chrome.toast(String((e as Error)?.message ?? e));
+    return;
+  }
+  const bonusWin = r.bonus ? r.bonus.book.payout * bet() : 0;
+  const finalBalance = r.balance ?? st.balance;
+  // the stake goes now; wins are paid as they land
+  setBalance(finalBalance - r.book.payout * bet() - bonusWin);
+  const win = await playBook(r.book, false);
+  if (win > 0) setBalance(st.balance + win * bet());
+  st.history.unshift({ at: Date.now(), bet: bet(), win: win * bet(), mode: 'base', nonce: st.history.length + 1 });
+  if (r.cart) st.cart = r.cart.count;
+  if (r.bonus) {
+    await motherLode(r.bonus.book);
+    st.history.unshift({ at: Date.now(), bet: 0, win: bonusWin, mode: 'Mother Lode', nonce: st.history.length + 1 });
+    setBalance(finalBalance);
+    cart.set(st.cart, true);
+  } else {
+    setBalance(finalBalance);
+    cart.set(st.cart, false);
+  }
+  gsap.globalTimeline.timeScale(1);
+  st.busy = false;
+  sync();
+}
+
+/** play one book's events on the board; returns the round win in bet multiples */
+async function playBook(book: Book, bonus: boolean): Promise<number> {
+  let total = 0;
+  let oldLan: Set<number> | null = null;
+  let fsTotal = 0;
+  hud.win(0, false);
+  for (const raw of book.events) {
+    const e = norm(raw);
+    switch (e.type) {
+      case 'reveal': {
+        const fs = e.mode === 'freeSpins';
+        if (fs) hud.fs(Number(e.spin), fsTotal);
+        await board.reveal(e.grid as string[], fs);
+        break;
+      }
+      case 'lanterns': {
+        const l = e.lanterns as [number, number][];
+        board.lanterns(l);
+        // one lantern short of free spins: Digby holds his helmet
+        if (fsTotal === 0 && !bonus && l.length === info.lantern.triggerCount - 1) digby.pose('gasp', 1200);
+        break;
+      }
+      case 'nuggets':
+        await board.nuggets(e.positions as number[], cart.target(), () => cart.add());
+        break;
+      case 'burst':
+        digby.pose('swing', 700);
+        shake(10);
+        await board.burst(String(e.symbol), Number(e.size), Number(e.origin));
+        digby.pose('gasp', 900);
+        break;
+      case 'winInfo': {
+        const wins = e.wins as WinLine[];
+        await board.wins(wins, (x) => cash(x * bet()));
+        total += wins.reduce((a, w) => a + w.payout, 0);
+        hud.win(total * bet(), fsTotal > 0);
+        if (total >= 2) digby.pose('cheer', 900);
+        break;
+      }
+      case 'lanternMove':
+        oldLan = board.lanternPositions();
+        await board.moves(e.moves as [number, number, number][]);
+        break;
+      case 'cascade':
+        await board.cascade(e.removed as number[], e.fill as [number, string][], e.grid as string[], oldLan ?? board.lanternPositions());
+        oldLan = null;
+        break;
+      case 'freeSpinTrigger': {
+        fsTotal = Number(e.spins);
+        const pos = e.positions as number[];
+        if (bonus) {
+          await board.dropLanterns(pos.map((p) => [p, info.motherLode.startMultiplier]), cart.target());
+        } else {
+          digby.pose('cheer', 2400);
+          await board.flare(pos);
+          if (total > 0) await wait(200);
+          await panel({
+            art: ['./art/W.png', './art/W.png', './art/W.png'],
+            kicker: `${pos.length} lanterns lit`,
+            title: `${fsTotal} Free Spins`,
+            text: 'Lanterns stay put for the whole bonus. Every win they power makes them bigger, and every new lantern adds a spin.',
+            cta: 'Start',
+          });
+        }
+        hud.fs(0, fsTotal);
+        break;
+      }
+      case 'freeSpinRetrigger':
+        fsTotal = Number(e.total);
+        hud.fs(null, fsTotal, `+${e.added} SPIN`);
+        sfx('trigger');
+        break;
+      case 'setTotalWin':
+        total = Number(e.amount);
+        hud.win(total * bet(), true);
+        break;
+      case 'freeSpinEnd':
+        total = Number(e.totalWin);
+        hud.fs(-1, 0);
+        await wait(400);
+        if (total < 15) await panel({ art: ['./art/digby_cheer.png'], kicker: bonus ? 'Mother Lode complete' : 'Free spins complete', title: cash(total * bet()), text: `${fmtX(total)} your bet`, cta: 'Collect', big: true });
+        break;
+      case 'finalWin':
+        total = Number(e.amount);
+        break;
+    }
+  }
+  if (total >= 15) await bigWin(total);
+  else if (total > 0) digby.pose('cheer', 700);
+  return total;
+}
+
+async function motherLode(book: Book) {
+  gsap.globalTimeline.timeScale(1);
+  cart.set(st.capacity, false);
+  cart.shine();
+  digby.pose('push', 2600);
+  sfx('trigger');
+  await panel({
+    art: ['./art/digby_push.png', './art/cart.png'],
+    kicker: 'Your cart is full',
+    title: 'Mother Lode',
+    text: `${info.motherLode.spins} free spins with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}, on the house.`,
+    cta: 'Dig in',
+  });
+  cart.set(0, false);
+  gsap.globalTimeline.timeScale(speed());
+  const w = await playBook(book, true);
+  if (w > 0) setBalance(st.balance + w * bet());
+}
+
+const fmtX = (x: number) => `${x.toLocaleString('en', { maximumFractionDigits: 2 })}×`;
+
+// ------------------------------------------------------------------ scene
+const scene = {
+  bg: new Sprite(),
+  logo: new Sprite(),
+  stage: new Container(),
+  portrait: true,
+};
+let shakeT: gsap.core.Tween | null = null;
+function shake(px: number) {
+  shakeT?.kill();
+  const o = { k: 1 };
+  shakeT = gsap.to(o, {
+    k: 0, duration: 0.45, ease: 'power2.out',
+    onUpdate: () => scene.stage.position.set((Math.random() - 0.5) * px * o.k, (Math.random() - 0.5) * px * o.k),
+    onComplete: () => scene.stage.position.set(0, 0),
+  });
+}
+
+/** Digby the mole: idle, cheer, swing */
+const digby = {
+  spr: new Sprite(),
+  /** contact shadow: plants his feet on the floor */
+  shadow: new Sprite(),
+  base: 1,
+  timer: null as gsap.core.Tween | null,
+  pose(p: 'idle' | 'cheer' | 'swing' | 'gasp' | 'push', ms = 0) {
+    const t = tex[`digby_${p}`];
+    if (!t) return;
+    const h = this.height;
+    this.spr.texture = t;
+    this.fit(h);
+    if (p !== 'idle') {
+      gsap.fromTo(this.spr.scale, { y: this.base * 0.9 }, { y: this.base, duration: 0.35, ease: 'back.out(3)' });
+      this.timer?.kill();
+      this.timer = gsap.delayedCall(ms / 1000, () => this.pose('idle'));
+    }
+  },
+  height: 200,
+  fit(h: number) {
+    this.height = h;
+    const t = this.spr.texture;
+    this.base = h / t.height;
+    this.spr.scale.set(this.base);
+    const w = Math.min(t.width * this.base, h * 0.7);
+    this.shadow.scale.set((w * 1.15) / 256, (w * 0.2) / 256);
+  },
+  stand(x: number, y: number) {
+    this.spr.position.set(x, y);
+    this.shadow.position.set(x - this.height * 0.03, y - this.height * 0.012);
+  },
+};
+
+/** the mine cart: nuggets pile up inside it; full = Mother Lode */
+const cart = {
+  root: new Container(),
+  shadowSpr: null as Sprite | null,
+  pile: new Container(),
+  spr: new Sprite(),
+  glow: new Sprite(),
+  w: 200,
+  shown: 0,
+  target() {
+    return this.root.toGlobal({ x: 0, y: -this.w * 0.28 });
+  },
+  layout(w: number) {
+    this.w = w;
+    const t = this.spr.texture;
+    this.spr.scale.set(w / t.width);
+    this.spr.anchor.set(0.5, 0.5);
+    this.glow.anchor.set(0.5);
+    this.glow.scale.set((w * 1.9) / 256);
+    this.glow.y = -w * 0.15;
+    if (this.shadowSpr) {
+      this.shadowSpr.scale.set((w * 1.25) / 256, (w * 0.22) / 256);
+      this.shadowSpr.y = (t.height * (w / t.width)) / 2 - w * 0.02;
+    }
+    this.draw();
+  },
+  /** nuggets heaped in a mound: five along the bottom, then four, three, two, one */
+  slot(i: number) {
+    const rows = [5, 4, 3, 2, 1];
+    let r = 0;
+    let k = i;
+    while (k >= rows[r]!) {
+      k -= rows[r]!;
+      r++;
+    }
+    const n = rows[r]!;
+    const span = this.w * 0.62 * (n / 5);
+    const x = -span / 2 + (n === 1 ? span / 2 : (span * k) / (n - 1));
+    return { x: x + (r % 2 ? this.w * 0.01 : 0), y: -this.w * 0.2 - r * this.w * 0.075 };
+  },
+  draw() {
+    this.pile.removeChildren().forEach((c) => c.destroy());
+    for (let i = 0; i < this.shown; i++) this.pile.addChild(this.nugget(i));
+    hud.cart(this.shown, st.capacity);
+    this.glow.alpha = this.shown >= st.capacity ? 0.9 : 0;
+  },
+  nugget(i: number) {
+    const s = new Sprite(tex.N);
+    s.anchor.set(0.5);
+    s.scale.set((this.w * 0.17) / Math.max(tex.N!.width, tex.N!.height));
+    const p = this.slot(i);
+    s.position.set(p.x, p.y);
+    s.rotation = ((i * 37) % 7) * 0.2 - 0.6;
+    return s;
+  },
+  add() {
+    if (this.shown >= st.capacity) return;
+    const s = this.nugget(this.shown);
+    this.pile.addChild(s);
+    this.shown++;
+    gsap.from(s, { y: s.y - this.w * 0.25, duration: 0.3, ease: 'bounce.out' });
+    gsap.fromTo(this.root.scale, { x: 1.06, y: 0.94 }, { x: 1, y: 1, duration: 0.35, ease: 'back.out(3)' });
+    sfx('cart');
+    hud.cart(this.shown, st.capacity, true);
+    if (this.shown >= st.capacity) this.shine();
+  },
+  set(n: number, _celebrate: boolean) {
+    this.shown = Math.min(n, st.capacity);
+    this.draw();
+  },
+  shine() {
+    gsap.to(this.glow, { alpha: 1, duration: 0.3, yoyo: true, repeat: 5 });
+    gsap.fromTo(this.root, { rotation: -0.05 }, { rotation: 0.05, duration: 0.08, yoyo: true, repeat: 9, onComplete: () => void (this.root.rotation = 0) });
+  },
+};
+
+// ------------------------------------------------------------------ HUD (DOM, crisp text)
+const hud = {
+  el: document.createElement('div'),
+  win(x: number, total: boolean) {
+    const w = this.el.querySelector<HTMLElement>('.ll-win')!;
+    w.classList.toggle('on', x > 0);
+    w.querySelector('small')!.textContent = total ? 'Total win' : 'Win';
+    w.querySelector('b')!.textContent = cash(x);
+    if (x > 0) {
+      w.classList.remove('pop');
+      void w.offsetWidth;
+      w.classList.add('pop');
+    }
+  },
+  fsLeft: 0,
+  fs(spin: number | null, of: number, flash?: string) {
+    const p = this.el.querySelector<HTMLElement>('.ll-fs')!;
+    if (spin === -1) {
+      p.classList.remove('on');
+      return;
+    }
+    p.classList.add('on');
+    if (spin !== null) this.fsLeft = spin;
+    p.querySelector('b')!.textContent = `${this.fsLeft} / ${of}`;
+    if (flash) {
+      const f = document.createElement('i');
+      f.textContent = flash;
+      p.appendChild(f);
+      setTimeout(() => f.remove(), 1500);
+    }
+  },
+  cart(n: number, cap: number, bump = false) {
+    const c = this.el.querySelector<HTMLElement>('.ll-cart')!;
+    c.querySelector('b')!.textContent = `${n} / ${cap}`;
+    c.querySelector<HTMLElement>('.fill')!.style.width = `${(100 * n) / cap}%`;
+    c.classList.toggle('full', n >= cap);
+    if (bump) {
+      c.classList.remove('bump');
+      void c.offsetWidth;
+      c.classList.add('bump');
+    }
+  },
+};
+
+function setBalance(b: number) {
+  st.balance = b;
+  chrome?.balance(b);
+  st.remote?.notify?.(b);
+}
+
+// ------------------------------------------------------------------ overlays
+function panel(o: { art: string[]; kicker: string; title: string; text: string; cta: string; big?: boolean }) {
+  return new Promise<void>((res) => {
+    const el = document.createElement('div');
+    el.className = 'll-panel';
+    el.innerHTML = `<div class="in ${o.big ? 'big' : ''}"><div class="art">${o.art.map((a) => `<img src="${a}" alt="">`).join('')}</div><small>${o.kicker}</small><h2>${o.title}</h2><p>${o.text}</p><button class="sm-cta">${o.cta}</button></div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    let done = false;
+    const close = () => {
+      if (done) return;
+      done = true;
+      el.classList.remove('show');
+      setTimeout(() => el.remove(), 350);
+      res();
+    };
+    el.querySelector('button')!.addEventListener('click', close);
+    // autoplay and turbo don't wait for a tap
+    if (st.auto || st.turbo === 2) setTimeout(close, 2600);
+  });
+}
+
+/** BIG / MEGA / EPIC: the amount counts up over Digby cheering, gems rain; tap to skip */
+function bigWin(x: number) {
+  const tier = x >= 100 ? 'Epic' : x >= 40 ? 'Mega' : 'Big';
+  const amount = x * bet();
+  return new Promise<void>((res) => {
+    gsap.globalTimeline.timeScale(1);
+    const el = document.createElement('div');
+    el.className = `ll-big t-${tier.toLowerCase()}`;
+    const gems = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'N'];
+    el.innerHTML = `<div class="rain">${Array.from({ length: 34 }, (_, i) => `<img src="./art/${gems[i % gems.length]}.png" style="left:${(i * 29) % 100}%;animation-delay:${((i * 0.137) % 1.6).toFixed(2)}s;animation-duration:${(1.6 + ((i * 0.31) % 1.2)).toFixed(2)}s;width:${28 + ((i * 7) % 26)}px" alt="">`).join('')}</div>
+      <div class="in"><img class="dig" src="./art/digby_cheer.png" alt=""><h2>${tier} Win</h2><b>${cash(0)}</b><span>${fmtX(x)} your bet</span></div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    sfx('big');
+    const b = el.querySelector('b')!;
+    const o = { v: 0 };
+    const dur = tier === 'Epic' ? 6 : tier === 'Mega' ? 4.5 : 3.2;
+    let tick = 0;
+    const tw = gsap.to(o, {
+      v: amount, duration: dur, ease: 'power1.out',
+      onUpdate: () => {
+        b.textContent = cash(o.v);
+        if (++tick % 4 === 0) sfx('tick');
+      },
+      onComplete: () => {
+        b.textContent = cash(amount);
+        el.classList.add('done');
+        gsap.delayedCall(st.auto ? 1.6 : 2.6, close);
+      },
+    });
+    let closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      el.classList.remove('show');
+      setTimeout(() => el.remove(), 400);
+      res();
+    }
+    el.addEventListener('click', () => {
+      if (tw.progress() < 1) tw.progress(1);
+      else close();
+    });
+  });
+}
+
+function intro() {
+  if (store.get('introSkip', '0') === '1') return;
+  const el = document.createElement('div');
+  el.className = 'sm-intro ll-intro';
+  el.innerHTML = `<div class="in">
+    <img class="logo" src="./art/logo.png" alt="Lantern Lode">
+    <div class="tag">Win up to ${info.maxWin.toLocaleString('en')}× your bet</div>
+    <div class="cards">
+      <div class="card"><div class="art"><img src="./art/W.png" alt=""><img src="./art/W.png" alt=""></div><div><b>Walking lanterns</b><p>Lanterns are wild. Each win they power adds +1 to their multiplier, then they hop to a cleared cell.</p></div></div>
+      <div class="card"><div class="art"><img src="./art/N.png" alt=""><img src="./art/cart.png" alt=""></div><div><b>Fill the cart</b><p>Gold nuggets go into your cart and stay there. Fill it with ${info.collector.capacity} to play the Mother Lode free.</p></div></div>
+      <div class="card"><div class="art"><img src="./art/R.png" alt=""><img src="./art/D.png" alt=""><img src="./art/E.png" alt=""></div><div><b>Free spins</b><p>${info.lantern.triggerCount} lanterns at once start ${info.lantern.awardSpins} free spins. Lanterns stay put and new ones add a spin.</p></div></div>
+    </div>
+    <button class="sm-cta play">Play</button>
+    <label class="skip"><input type="checkbox"> Don't show this again</label>
+  </div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  el.querySelector('button')!.addEventListener('click', () => {
+    if (el.querySelector<HTMLInputElement>('input')!.checked) store.set('introSkip', '1');
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 400);
+  });
+}
+
+// ------------------------------------------------------------------ chrome + controls
+function sync() {
+  chrome.setLocked(st.busy || st.auto > 0);
+  chrome.setSpin({ icon: 'spin', busy: st.busy && !st.auto, autoLeft: st.auto ? st.auto : null });
+  chrome.setTurbo(st.turbo);
+}
+async function startAuto(n: number) {
+  if (st.busy) return;
+  st.auto = n;
+  sync();
+  while (st.auto > 0) {
+    await spin();
+    if (st.auto === 0) break;
+    st.auto = st.auto === Infinity ? Infinity : st.auto - 1;
+    sync();
+    if (st.auto > 0) await wait(250);
+  }
+  st.auto = 0;
+  sync();
+}
+function stopAuto() {
+  st.auto = 0;
+  sync();
+}
+
+const paytable = () => {
+  const brackets = ['5', '8', '10', '12', '15', '20', '25'];
+  const gems = info.symbols.filter((s) => s.pays);
+  const name: Record<string, string> = { C: 'Citrine', T: 'Topaz', A: 'Aquamarine', E: 'Emerald', S: 'Sapphire', R: 'Ruby', D: 'Diamond' };
+  return `<h3>Cluster pays</h3>
+    <p class="sm-muted">Clusters of ${info.minCluster} or more matching gems touching up, down, left or right. Pays shown for your bet of ${cash(bet())}.</p>
+    <table class="ll-pay"><tr><th></th>${brackets.map((b) => `<th>${b === '25' ? '25+' : b}</th>`).join('')}</tr>
+    ${[...gems].reverse().map((g) => `<tr><td><img src="./art/${g.id}.png" alt="${name[g.id]}"></td>${brackets.map((b) => `<td>${cash((g.pays![b] ?? 0) * bet()).replace('.00', '')}</td>`).join('')}</tr>`).join('')}</table>
+    <h3>Features</h3>
+    <div class="ll-feat"><img src="./art/W.png" alt=""><p><b>Lantern wilds</b>Lanterns join any cluster. A cluster pays its base win times the sum of its lanterns' multipliers. After a win, each lantern that helped gains +1 and hops to a cleared cell next to it. In the base game they leave when the tumbles stop.</p></div>
+    <div class="ll-feat"><img src="./art/R.png" alt=""><p><b>Giant gem</b>Sometimes a losing first look bursts into a giant ${info.burst.sizes.join('×').replace(/(\d)/g, '$1')}-cell gem, ${info.burst.sizes.map((s) => `${s}×${s}`).join(' or ')}.</p></div>
+    <div class="ll-feat"><img src="./art/W.png" alt=""><p><b>Free spins</b>${info.lantern.triggerCount} or more lanterns on the board start ${info.lantern.awardSpins} free spins. Lanterns stay for the whole bonus, every new lantern adds +${info.lantern.spinsPerNewLantern} spin, and each lantern grows at most once per spin. Up to ${info.lantern.maxLanterns} lanterns.</p></div>
+    <div class="ll-feat"><img src="./art/cart.png" alt=""><p><b>Mine cart</b>Gold nuggets land now and then and go straight into your cart. The cart is saved between sessions. At ${info.collector.capacity} nuggets the Mother Lode plays free at your bet: ${info.motherLode.spins} free spins starting with ${info.motherLode.lanterns} lanterns at ×${info.motherLode.startMultiplier}.</p></div>`;
+};
+const rules = () => `<h3>How to play</h3><div class="sm-list">
+  <div class="sm-kv"><span>Grid</span><b>8 × 8, cluster pays, tumbling</b></div>
+  <div class="sm-kv"><span>RTP</span><b>${(info.rtpTotal * 100).toFixed(2)}%</b></div>
+  <div class="sm-kv"><span>Of which the mine cart</span><b>${(info.collector.rtpShare * 100).toFixed(2)}%</b></div>
+  <div class="sm-kv"><span>Max win</span><b>${info.maxWin.toLocaleString('en')}×</b></div>
+  <div class="sm-kv"><span>Wins</span><b>1 in ${(1 / info.hitRate).toFixed(2)} spins</b></div>
+  <div class="sm-kv"><span>Free spins</span><b>about 1 in ${Math.round(info.featureOdds)} spins</b></div>
+  <div class="sm-kv"><span>Volatility</span><b>High</b></div></div>
+  <p class="sm-muted">The return includes the Mother Lode played from a full cart; a player who leaves with a part-filled cart keeps those nuggets for next time. Malfunction voids all pays and plays.</p>`;
+const historyHtml = () =>
+  st.history.length
+    ? `<div class="sm-list">${st.history.slice(0, 50).map((h) => `<div class="sm-kv"><span>${new Date(h.at).toLocaleTimeString()} · ${h.mode === 'base' ? 'Spin' : h.mode}${h.bet ? ` · ${cash(h.bet)}` : ''}</span><b style="color:${h.win > 0 ? 'var(--sm-accent-2)' : 'inherit'}">${h.win > 0 ? cash(h.win) : '–'}</b></div>`).join('')}</div>`
+    : '<p class="sm-muted">No rounds yet.</p>';
+const rgsAny = () => (st.remote?.rgs ?? st.local?.rgs) as unknown as { serverSeedHash: string; clientSeed: string; history: unknown[]; rotate(): Promise<{ revealed: string; revealedHash: string; rounds: unknown[] }>; verify(a: string, b: string, r: unknown[]): Promise<{ ok: boolean; checked: number; reason?: string }> };
+const fair = () => {
+  const r = rgsAny();
+  return `<h3>Provably fair</h3><p class="sm-muted">Every result is picked from the seeds below before you spin. Reveal the server seed to check every round you played with it, right here in your browser.</p>
+    <div class="sm-list"><div class="sm-kv"><span>Server seed hash</span><b style="font-size:11px;word-break:break-all">${r.serverSeedHash}</b></div>
+    <div class="sm-kv"><span>Client seed</span><b>${r.clientSeed}</b></div>
+    <div class="sm-kv"><span>Rounds on this seed</span><b>${r.history.length}</b></div></div>
+    <button class="sm-cta" data-ll="rotate" style="margin-top:14px;width:100%">Reveal seed and verify</button><p class="sm-muted" data-ll="out"></p>`;
+};
+
+// ------------------------------------------------------------------ layout
+function layout() {
+  const W = innerWidth;
+  const H = innerHeight;
+  const top = chrome.topInset();
+  const bot = chrome.barInset();
+  scene.portrait = W / H < 1.05;
+  const bgT = scene.portrait ? tex.bg_portrait! : tex.bg_landscape!;
+  scene.bg.texture = bgT;
+  const k = Math.max(W / bgT.width, H / bgT.height);
+  scene.bg.scale.set(k);
+  scene.bg.anchor.set(0.5);
+  scene.bg.position.set(W / 2, H / 2);
+  const logoT = tex.logo!;
+  const la = logoT.height / logoT.width;
+  const winEl = hud.el.querySelector<HTMLElement>('.ll-win')!;
+  const fsEl = hud.el.querySelector<HTMLElement>('.ll-fs')!;
+  const cartEl = hud.el.querySelector<HTMLElement>('.ll-cart')!;
+  let cs: number;
+  let gx: number;
+  let gy: number;
+  if (scene.portrait) {
+    const lw = Math.min(W * 0.66, 420, (H - top - bot) * 0.36);
+    scene.logo.scale.set(lw / logoT.width);
+    const lh = lw * la;
+    scene.logo.position.set(W / 2 - lw / 2, top - lh * 0.16);
+    const logoBottom = top + lh * 0.8;
+    const strip = Math.max(96, Math.min(H * 0.17, 180));
+    const avail = H - bot - strip - logoBottom - 8;
+    cs = Math.floor(Math.min((W - 14) / 8, avail / 8));
+    gx = Math.round((W - cs * 8) / 2);
+    gy = Math.round(logoBottom + (avail - cs * 8) / 2 + 4);
+    const stripTop = gy + cs * 8;
+    const sh = H - bot - stripTop;
+    // one floor line for Digby and the cart: the rails just above the glass bar
+    const glass = document.querySelector('.sm-bar-in')?.getBoundingClientRect().top ?? H - bot;
+    const floor = Math.min(glass - 4, H - bot + 22);
+    cart.layout(Math.min(W * 0.34, sh * 1.15, 220));
+    const cartH = (tex.cart!.height / tex.cart!.width) * cart.w;
+    cart.root.position.set(W * 0.27, floor - cartH / 2 - cart.w * 0.03);
+    digby.fit(Math.min((floor - stripTop) * 1.2, W * 0.42));
+    digby.spr.anchor.set(0.5, 1);
+    digby.stand(W * 0.75, floor);
+    place(winEl, W / 2, stripTop + 26, 'center');
+    place(fsEl, W / 2, gy - 4, 'center');
+  } else {
+    const avail = H - top - bot - 18;
+    cs = Math.floor(Math.min(avail / 8, (W * 0.5) / 8));
+    gx = Math.round((W - cs * 8) / 2);
+    gy = Math.round(top + 9 + (avail - cs * 8) / 2);
+    const side = gx;
+    const lw = Math.min(side * 0.88, 460);
+    scene.logo.scale.set(lw / logoT.width);
+    const lh = lw * la;
+    scene.logo.position.set(side / 2 - lw / 2, top - lh * 0.02);
+    // the cart stands where the background's own cart was painted (painted out of the art)
+    const bw = bgT.width * k;
+    const bh = bgT.height * k;
+    const cx = W / 2 + (190 / 1376 - 0.5) * bw;
+    cart.layout(Math.min((245 / 1376) * bw, side * 0.9));
+    cart.root.position.set(Math.max(cart.w * 0.5 + 8, cx), Math.min(H - bot - cart.w * 0.32, H / 2 + (612 / 768 - 0.5) * bh));
+    digby.fit(Math.min((H - top - bot) * 0.62, side * 1.1));
+    digby.spr.anchor.set(0.5, 1);
+    digby.stand(W - side / 2, H - Math.max(16, H * 0.035));
+    place(winEl, W - side / 2, top + 30, 'center');
+    place(fsEl, side / 2, top + lh * 0.9 + 8, 'center');
+  }
+  board.root.position.set(gx, gy);
+  board.layout(cs);
+  const ct = cart.root.toGlobal({ x: 0, y: cart.w * 0.36 });
+  place(cartEl, ct.x, Math.min(ct.y + 20, innerHeight - chrome.barInset() - 24), 'center');
+}
+function place(el: HTMLElement, x: number, y: number, _a: 'center') {
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+}
+
+// ------------------------------------------------------------------ boot
+async function start() {
+  data = (await (await fetch('./demo.json')).json()) as DemoData & { info: Info };
+  info = data.info;
+  st.capacity = info.collector.capacity;
+  const pf = await platformFromUrl(GAME, data as unknown as Parameters<typeof platformFromUrl>[1]);
+  let replay: { bet: number; mode: string } | undefined;
+  if (pf.rgs) {
+    st.remote = pf;
+    const a = (await pf.rgs.init()) as { balance?: number; currency?: string; betLevels?: number[]; cart?: Cart; replay?: { bet: number; mode: string } };
+    st.currency = a.currency ?? 'USD';
+    if (a.betLevels?.length) st.bets = a.betLevels;
+    st.balance = a.balance ?? 0;
+    st.cart = a.cart?.count ?? 0;
+    replay = a.replay;
+  } else {
+    const rgs = new LocalRgs(data);
+    await rgs.init();
+    st.local = { rgs };
+    st.balance = Number(store.get('balance', '1000'));
+    if (!(st.balance >= 1)) st.balance = 1000;
+    st.cart = Number(store.get('cart', '0')) || 0;
+  }
+  st.betIndex = Math.max(0, st.bets.indexOf(Number(store.get('bet', '1'))));
+  if (st.bets[st.betIndex] === undefined) st.betIndex = 0;
+
+  const names = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'W', 'N'];
+  const files: Record<string, string> = { bg_portrait: 'bg_portrait.jpg', bg_landscape: 'bg_landscape.jpg', logo: 'logo.png', cart: 'cart.png', digby_idle: 'digby_idle.png', digby_cheer: 'digby_cheer.png', digby_swing: 'digby_swing.png', digby_gasp: 'digby_gasp.png', digby_push: 'digby_push.png' };
+  for (const n of names) files[n] = `${n}.png`;
+  const loaded = await Promise.all(Object.entries(files).map(async ([k, f]) => [k, (await Assets.load(`./art/${f}`)) as Texture] as const));
+  tex = Object.fromEntries(loaded);
+  await Promise.all(['400 40px "Luckiest Guy"', '900 40px Unbounded', '800 40px Unbounded', '700 20px Unbounded', '600 16px "Outfit Variable"'].map((f) => document.fonts.load(f).catch(() => undefined)));
+
+  app = new Application();
+  await app.init({ resizeTo: window, backgroundAlpha: 0, antialias: true, resolution: Math.min(devicePixelRatio || 1, 2), autoDensity: true });
+  $('#stage').appendChild(app.canvas);
+  board = new Board(tex, app.ticker, sfx);
+  scene.logo.texture = tex.logo!;
+  cart.spr.texture = tex.cart!;
+  cart.glow.texture = glowTexture();
+  cart.glow.tint = 0xffc23d;
+  cart.glow.blendMode = 'add';
+  cart.root.addChild(cart.glow, cart.pile, cart.spr);
+  digby.spr.texture = tex.digby_idle!;
+  digby.shadow.texture = glowTexture();
+  digby.shadow.anchor.set(0.5);
+  digby.shadow.tint = 0x000000;
+  digby.shadow.alpha = 0.95;
+  const cartShadow = new Sprite(digby.shadow.texture);
+  cartShadow.anchor.set(0.5);
+  cartShadow.tint = 0x000000;
+  cartShadow.alpha = 0.9;
+  cart.root.addChildAt(cartShadow, 0);
+  cart.shadowSpr = cartShadow;
+  scene.stage.addChild(scene.logo, board.root, cart.root, digby.shadow, digby.spr);
+  app.stage.addChild(scene.bg, scene.stage);
+  // the sign sways on its chains, Digby breathes
+  let t = 0;
+  app.ticker.add((tk) => {
+    t += tk.deltaMS / 1000;
+    scene.logo.rotation = Math.sin(t * 0.9) * 0.008;
+    digby.spr.scale.y = digby.base * (1 + Math.sin(t * 2.2) * 0.012);
+  });
+
+  hud.el.className = 'll-hud';
+  hud.el.innerHTML = `<div class="ll-win"><small>Win</small><b></b></div><div class="ll-fs"><small>Free spins</small><b></b></div><div class="ll-cart"><div class="bar"><div class="fill"></div></div><b></b><small>Mother Lode</small></div>`;
+  document.body.appendChild(hud.el);
+
+  chrome = new GameChrome({
+    name: 'Lantern Lode',
+    subtitle: `RTP ${(info.rtpTotal * 100).toFixed(2)}% · Max win ${info.maxWin.toLocaleString('en')}×`,
+    currency: st.currency,
+    onHome: pf.onHome ?? (() => (window.parent !== window ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back())),
+    paytable,
+    rules,
+    history: historyHtml,
+    fair,
+    onRender: (tab, body) => {
+      if (tab !== 'fair') return;
+      body.querySelector('[data-ll=rotate]')?.addEventListener('click', async () => {
+        const out = body.querySelector<HTMLElement>('[data-ll=out]')!;
+        const r = rgsAny();
+        const rot = await r.rotate();
+        const v = await r.verify(rot.revealed, rot.revealedHash, rot.rounds);
+        out.innerHTML = `Revealed seed <code style="word-break:break-all">${rot.revealed}</code><br>${v.ok ? `All ${v.checked} rounds check out.` : `Check failed: ${v.reason}`}`;
+      });
+    },
+    onSettings: (s) => (sound.on = s.sound),
+    bar: {
+      bets: st.bets,
+      betIndex: st.betIndex,
+      onBet: (i) => {
+        if (st.busy || st.auto) return;
+        st.betIndex = Math.max(0, Math.min(st.bets.length - 1, i));
+        store.set('bet', String(bet()));
+        chrome.setBet(st.betIndex);
+      },
+      onSpin: () => {
+        if (st.auto) return stopAuto();
+        if (st.busy) {
+          // tap again to hurry the round along
+          gsap.globalTimeline.timeScale(Math.max(speed(), 4));
+          return;
+        }
+        void spin();
+      },
+      onTurbo: () => {
+        st.turbo = (st.turbo + 1) % 3;
+        store.set('turbo', String(st.turbo));
+        chrome.toast(['Normal speed', 'Fast', 'Turbo'][st.turbo]!);
+        sync();
+      },
+      onAuto: (n) => void startAuto(n),
+      onStopAuto: stopAuto,
+    },
+    theme: { '--sm-accent': '#ffb63d', '--sm-accent-2': '#ffd98a', '--sm-accent-ink': '#241300', '--sm-spin-a': '#ff9a1f', '--sm-spin-b': '#e0531c', '--sm-surface-solid': '#0f1524', '--sm-glass': 'rgba(10,14,26,.6)' },
+  });
+  chrome.mount();
+  sound.on = chrome.settings.sound;
+  chrome.setBet(st.betIndex);
+  setBalance(st.balance);
+  sync();
+
+  // a tap on the board hurries a round along too
+  app.canvas.addEventListener('pointerdown', () => st.busy && gsap.globalTimeline.timeScale(Math.max(speed(), 4)));
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !chrome.menuOpen && !(e.target instanceof HTMLInputElement)) {
+      e.preventDefault();
+      if (st.busy) gsap.globalTimeline.timeScale(Math.max(speed(), 4));
+      else if (!st.auto) void spin();
+    }
+  });
+
+  // first look: a quiet board
+  const first = norm(data.modes.base.books.find((b) => b.payout === 0)!.events[0] as Record<string, unknown>);
+  board.set(first.grid as string[]);
+  cart.set(st.cart, false);
+  addEventListener('resize', () => requestAnimationFrame(layout));
+  layout();
+  requestAnimationFrame(layout);
+  $('#boot').classList.add('done');
+  setTimeout(() => $('#boot').remove(), 500);
+  if (replay) {
+    chrome.toast('Replay of a recorded round');
+    const r = (await st.remote!.rgs!.play(replay.mode as 'base', null, replay.bet)) as unknown as Played;
+    st.bets = [replay.bet];
+    st.betIndex = 0;
+    await playBook(r.book, replay.mode !== 'base');
+    return;
+  }
+  intro();
+  (window as unknown as { ll: unknown }).ll = { st, board, spin, playBook, motherLode, data, cart };
+}
+
+start().catch((e) => {
+  console.error(e);
+  const b = document.getElementById('boot');
+  if (b) b.textContent = `Could not start: ${String(e?.message ?? e)}`;
+});

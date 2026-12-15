@@ -23,6 +23,11 @@ let seed = 12345;
 const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
 
 let baseStats: ReturnType<typeof computeStats> | undefined;
+// games with a free collector bonus: the base books aim at the total RTP minus the collector's share (from the build)
+import { existsSync as _ex, readFileSync as _rf } from 'node:fs';
+const buildIndex = _ex(join(gameDir, 'build/index.json')) ? JSON.parse(_rf(join(gameDir, 'build/index.json'), 'utf8')) : {};
+const collector = buildIndex.collector as { capacity: number; motherLodeEv: number; rtpShare: number } | undefined;
+const baseTarget = collector ? targets.base.rtp - collector.rtpShare : undefined;
 
 function pack(mode: GameMode, strata: { min: number; max: number; keep: number }[], cost: number) {
   const books = readBooks(join(gameDir, `build/books_${mode}.jsonl.gz`));
@@ -39,7 +44,16 @@ function pack(mode: GameMode, strata: { min: number; max: number; keep: number }
     }
   }
   const rows = chosen.map((c, i) => ({ ...c.row, id: i + 1 }));
-  const opt = optimise(rows, { targetRtp: (targets[mode] ?? targets.bonusBuy ?? { rtp: 0.96 }).rtp, cost, fromWeights: true, maxTotalWeight: 2 ** 40 });
+  if (cost === 0) {
+    // a free bonus (no stake): keep the sample's importance weights, report its average value
+    const ws = rows.map((r) => Math.max(1, Math.round(r.weight * 1000)));
+    const tw = ws.reduce((a, b) => a + b, 0);
+    const ev = rows.reduce((a, r, i) => a + r.payout * ws[i]!, 0) / tw;
+    console.log(`${mode}: ${rows.length} books, average ${ev.toFixed(2)}x (free)`);
+    return { cost: 0, rtp: ev, books: chosen.map((c, i) => ({ id: i + 1, payout: c.book.payout, tags: c.book.tags, events: c.book.events })), weights: ws };
+  }
+  const target = mode === 'base' && baseTarget !== undefined ? baseTarget : (targets[mode] ?? targets.bonusBuy ?? { rtp: 0.96 }).rtp;
+  const opt = optimise(rows, { targetRtp: target, cost, fromWeights: true, maxTotalWeight: 2 ** 40 });
   const stats = computeStats(opt.lookup, { cost, maxWin: spec.maxWin });
   if (mode === 'base') baseStats = computeStats(readLookup(join(gameDir, `build/lookup_${mode}.csv`)), { cost, maxWin: spec.maxWin });
   console.log(`${mode}: ${rows.length} books, RTP ${(stats.rtp * 100).toFixed(3)}%, hit ${(stats.hitRate * 100).toFixed(1)}%`);
@@ -54,14 +68,27 @@ function pack(mode: GameMode, strata: { min: number; max: number; keep: number }
 const base = pack(
   'base',
   [
-    { min: 0, max: 1e-9, keep: 700 },
-    { min: 1e-9, max: 2, keep: 700 },
-    { min: 2, max: 10, keep: 500 },
-    { min: 10, max: 50, keep: 250 },
-    { min: 50, max: Infinity, keep: 160 },
+    { min: 0, max: 1e-9, keep: spec.mechanic === 'clusterLanterns' ? 400 : 700 },
+    { min: 1e-9, max: 2, keep: spec.mechanic === 'clusterLanterns' ? 450 : 700 },
+    { min: 2, max: 10, keep: spec.mechanic === 'clusterLanterns' ? 350 : 500 },
+    { min: 10, max: 50, keep: spec.mechanic === 'clusterLanterns' ? 200 : 250 },
+    { min: 50, max: Infinity, keep: spec.mechanic === 'clusterLanterns' ? 140 : 160 },
   ],
   1,
 );
+const freePacks: Record<string, unknown> = {};
+if (spec.mechanic === 'clusterLanterns') {
+  freePacks.motherLode = pack(
+    'motherLode',
+    [
+      { min: 0, max: 30, keep: 80 },
+      { min: 30, max: 100, keep: 80 },
+      { min: 100, max: 500, keep: 60 },
+      { min: 500, max: Infinity, keep: 40 },
+    ],
+    0,
+  );
+}
 const buys = buyModes(spec);
 const buyPacks = Object.fromEntries(
   buys.map((b) => [
@@ -89,7 +116,18 @@ const common = {
   hitRate: baseStats!.hitRate,
 };
 const info =
-  spec.mechanic === 'scatterPaysTumble'
+  spec.mechanic === 'clusterLanterns'
+    ? {
+        ...common,
+        rtpTotal: targets.base.rtp,
+        minCluster: spec.minCluster,
+        lantern: spec.lantern,
+        burst: { chance: spec.burst.chance, sizes: Object.keys(spec.burst.sizes).map(Number) },
+        collector: collector ? { symbolId: spec.nugget.symbolId, capacity: spec.nugget.capacity, mode: 'motherLode', average: collector.motherLodeEv, rtpShare: collector.rtpShare } : undefined,
+        motherLode: spec.motherLode,
+        featureOdds: Math.round(baseStats!.featureOdds['freeSpins'] ?? 0),
+      }
+    : spec.mechanic === 'scatterPaysTumble'
     ? (() => {
         const mults = Object.keys(spec.multipliers.values).map(Number);
         return {
@@ -119,11 +157,29 @@ const info =
         featureOdds: Math.round(baseStats!.featureOdds['holdWin'] ?? 0),
       };
 
+/** cluster games replay many full 8×8 grids: pack them small (a column = one string, a position = col*8+row) */
+function compact(e: Record<string, unknown>): Record<string, unknown> {
+  const P = (p: { col: number; row: number }) => p.col * 8 + p.row;
+  const o: Record<string, unknown> = { ...e };
+  if (Array.isArray(o.grid)) o.grid = (o.grid as string[][]).map((col) => col.join(''));
+  for (const k of ['positions', 'removed']) if (Array.isArray(o[k])) o[k] = (o[k] as { col: number; row: number }[]).map(P);
+  if (Array.isArray(o.fill) && o.type === 'cascade') o.fill = (o.fill as { pos: { col: number; row: number }; cell: string }[]).map((f) => [P(f.pos), f.cell]);
+  if (Array.isArray(o.lanterns) && o.type === 'lanterns') o.lanterns = (o.lanterns as { pos: { col: number; row: number }; mult: number }[]).map((l) => [P(l.pos), l.mult]);
+  if (Array.isArray(o.moves)) o.moves = (o.moves as { from: { col: number; row: number }; to: { col: number; row: number }; mult: number }[]).map((m) => [P(m.from), P(m.to), m.mult]);
+  if (o.origin) o.origin = P(o.origin as { col: number; row: number });
+  if (Array.isArray(o.wins)) o.wins = (o.wins as Record<string, unknown>[]).map((w) => ({ ...w, positions: (w.positions as { col: number; row: number }[]).map(P), lanterns: ((w.lanterns as { col: number; row: number }[]) ?? []).map(P) }));
+  return o;
+}
+if (spec.mechanic === 'clusterLanterns') {
+  for (const m of [base, ...Object.values(buyPacks), ...Object.values(freePacks)] as { books: { events: Record<string, unknown>[] }[] }[])
+    for (const b of m.books) b.events = b.events.map(compact);
+}
+
 const data = {
   info,
   game: { id: spec.id, name: spec.name, mechanic: spec.mechanic, cols: spec.grid.cols, rows: spec.grid.rows, maxWin: spec.maxWin, bonusBuyCost: spec.bonusBuyCost },
   note: 'Preview pack: a stratified sample of the full books, re-weighted to the exact target RTP.',
-  modes: { base, ...buyPacks },
+  modes: { base, ...buyPacks, ...freePacks },
 };
 writeFileSync(outPath, JSON.stringify(data));
 console.log(`wrote ${outPath} (${(JSON.stringify(data).length / 1e6).toFixed(2)} MB)`);
