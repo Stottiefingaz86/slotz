@@ -1184,7 +1184,8 @@ async function start() {
     history: historyHtml,
     fair,
     onRender: (tab, body) => {
-      if (tab === 'settings') {
+      // review tools only with #review on the address, like Power Monger's review mode
+      if (tab === 'settings' && location.hash.includes('review')) {
         const sec = document.createElement('div');
         sec.innerHTML = `<h3>Review</h3><p class="lead">Play a feature now to see it. Not a real round: no stake, no win, and your cart is untouched.</p>
           <div class="ll-review"><button class="sm-cta" data-rv="ml">Gold Rush</button><button class="sm-cta" data-rv="fs">Free spins</button><button class="sm-cta" data-rv="burst">Giant gem</button><button class="sm-cta" data-rv="nugget">Gold nugget</button></div>`;
