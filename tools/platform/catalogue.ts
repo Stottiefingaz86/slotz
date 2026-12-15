@@ -27,7 +27,7 @@ for (const id of readdirSync(join(root, 'games'))) {
     if (!m.original) continue;
     out.push({
       id, name: m.name, studio: m.studio ?? 'Slotzi', mechanic: m.original.mechanic, tags: m.tags ?? [], grid: '—',
-      volatility: m.original.volatility ?? 'variable', maxWinX: m.original.maxWinX, rtpVariants: { '96': m.original.rtp }, modes: [],
+      volatility: m.original.volatility ?? 'variable', maxWinX: m.original.maxWinX, rtpVariants: { '96': m.original.rtp }, rtpRange: m.original.rtpRange, modes: [],
       url: `games/${id}/`, thumb: artUrl(id, 'thumb.jpg'), tile: artUrl(id, 'tile.png'), promo: artUrl(id, 'promo.jpg'),
       releasedAt: m.releasedAt, status: m.status ?? 'live', description: m.description ?? '', spotlight: m.spotlight,
     });

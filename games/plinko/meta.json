@@ -7,12 +7,16 @@
   ],
   "status": "live",
   "releasedAt": "2026-12-14",
-  "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×. Provably fair: every bounce comes from your own seeds.",
+  "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×, RTP 98.5–99%. Provably fair: every bounce comes from your own seeds.",
   "original": {
     "mechanic": "plinko",
-    "rtp": 0.99,
+    "rtp": 0.9899,
     "maxWinX": 1000,
-    "volatility": "you choose"
+    "volatility": "you choose",
+    "rtpRange": [
+      0.9852,
+      0.9899
+    ]
   },
   "spotlight": "popular"
 }

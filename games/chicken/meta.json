@@ -7,12 +7,16 @@
   ],
   "status": "live",
   "releasedAt": "2026-12-14",
-  "description": "Help the chicken cross the road one lane at a time. Every lane raises the multiplier, cash out whenever you like, or reach the golden egg. Four difficulties, up to 99% RTP, provably fair: the cars are fixed by your own seeds before you start.",
+  "description": "Help the chicken cross the road one lane at a time. Every lane raises the multiplier, cash out whenever you like, or reach the golden egg. Four difficulties, 98.3–99% RTP, provably fair: the cars are fixed by your own seeds before you start.",
   "original": {
     "mechanic": "chicken",
     "rtp": 0.99,
     "maxWinX": 3236072,
-    "volatility": "you choose"
+    "volatility": "you choose",
+    "rtpRange": [
+      0.9828,
+      0.99
+    ]
   },
   "spotlight": "hot"
 }

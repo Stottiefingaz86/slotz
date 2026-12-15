@@ -471,7 +471,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
-      ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${pct(g.rtp ?? 0.96)}</span>
+      ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
       <span class="grow"></span>
       <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
       <button class="pb full-only" data-fs aria-label="Full screen">${svg('expand')}</button>
@@ -542,13 +542,20 @@ function dragMini(ov: HTMLElement) {
   });
 }
 
+/** a range when the return depends on the player's choices (Plinko board, Chicken cash-out point) */
+function rtpText(g: LobbyGame) {
+  if (!g.rtpRange) return pct(g.rtp ?? 0.96);
+  const f = (v: number) => (Math.round(v * 1000) / 10).toFixed(1).replace(/\.0$/, '');
+  return `${f(g.rtpRange[0])}–${f(g.rtpRange[1])}%`;
+}
+
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function info(gameId: string) {
   const g = byId(gameId);
   if (!g) return;
   const rows: [string, string][] = [
-    ['RTP', pct(g.rtp ?? 0.96)],
+    ['RTP', rtpText(g)],
     ['Volatility', cap(g.volatility)],
     ['Max win', mult(g.maxWinX)],
     ['Grid', g.grid],

@@ -39,6 +39,8 @@ export interface GameEntry {
   maxWinX: number;
   /** RTP per variant id, e.g. { '96': 0.9601 } */
   rtpVariants: Record<string, number>;
+  /** when the return depends on the player's choices (board, cash-out point): lowest and highest RTP */
+  rtpRange?: [number, number];
   bonusBuyCost?: number;
   /** every mode the game's maths has (base + buys) */
   modes?: string[];

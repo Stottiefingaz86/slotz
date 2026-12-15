@@ -14,6 +14,10 @@
     "rtpVariants": {
       "96": 0.99
     },
+    "rtpRange": [
+      0.9828,
+      0.99
+    ],
     "modes": [],
     "url": "games/chicken/",
     "thumb": "art/chicken/thumb.jpg?v=88bd47e1",
@@ -21,7 +25,7 @@
     "promo": "art/chicken/promo.jpg?v=d987c544",
     "releasedAt": "2026-12-14",
     "status": "live",
-    "description": "Help the chicken cross the road one lane at a time. Every lane raises the multiplier, cash out whenever you like, or reach the golden egg. Four difficulties, up to 99% RTP, provably fair: the cars are fixed by your own seeds before you start.",
+    "description": "Help the chicken cross the road one lane at a time. Every lane raises the multiplier, cash out whenever you like, or reach the golden egg. Four difficulties, 98.3–99% RTP, provably fair: the cars are fixed by your own seeds before you start.",
     "spotlight": "hot"
   },
   {
@@ -62,8 +66,12 @@
     "volatility": "you choose",
     "maxWinX": 1000,
     "rtpVariants": {
-      "96": 0.99
+      "96": 0.9899
     },
+    "rtpRange": [
+      0.9852,
+      0.9899
+    ],
     "modes": [],
     "url": "games/plinko/",
     "thumb": "art/plinko/thumb.jpg?v=a20defa5",
@@ -71,7 +79,7 @@
     "promo": "art/plinko/promo.jpg?v=cdd8ceee",
     "releasedAt": "2026-12-14",
     "status": "live",
-    "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×. Provably fair: every bounce comes from your own seeds.",
+    "description": "Drop the ball and watch it bounce down the pegs into a multiplier. Pick 8 to 16 rows and low, medium or high risk, up to 1,000×, RTP 98.5–99%. Provably fair: every bounce comes from your own seeds.",
     "spotlight": "popular"
   },
   {
