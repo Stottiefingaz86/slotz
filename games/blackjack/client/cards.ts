@@ -41,33 +41,29 @@ export function setFace(el: HTMLElement, c: number | null) {
 }
 
 // ------------------------------------------------------------------ chips
-/** chip colours by size, smallest first: value is a multiple of the table's base unit */
-const CHIPS = [
-  { v: 1, c: '#e9edf3', d: '#9aa3b2', ink: '#2a3140' },
-  { v: 5, c: '#e5484d', d: '#8f1f23', ink: '#fff' },
-  { v: 10, c: '#2f7bff', d: '#173f8f', ink: '#fff' },
-  { v: 25, c: '#22b45f', d: '#0f6634', ink: '#fff' },
-  { v: 100, c: '#1d222b', d: '#05070a', ink: '#fff' },
-  { v: 500, c: '#f0b429', d: '#8a5e05', ink: '#2a1a00' },
+/** the rack: values in the session currency, smallest first; the felt stacks use the same chips */
+export const CHIPS = [
+  { v: 0.1, label: '0.1', c: '#e9edf3', d: '#9aa3b2', ink: '#2a3140' },
+  { v: 1, label: '1', c: '#e5484d', d: '#8f1f23', ink: '#fff' },
+  { v: 5, label: '5', c: '#2f7bff', d: '#173f8f', ink: '#fff' },
+  { v: 10, label: '10', c: '#22b45f', d: '#0f6634', ink: '#fff' },
+  { v: 25, label: '25', c: '#2a2e35', d: '#05070a', ink: '#fff' },
+  { v: 100, label: '100', c: '#14b8a6', d: '#0b5e55', ink: '#fff' },
 ];
-/** up to `max` chips that make up `amount` (in base units), biggest at the bottom */
+/** up to `max` chips making up `amount` (currency), biggest at the bottom */
 export function chipsFor(amount: number, max = 6) {
   const out: (typeof CHIPS)[number][] = [];
-  let left = amount;
+  let left = Math.round(amount * 100) / 100;
   for (let i = CHIPS.length - 1; i >= 0 && out.length < max; i--) {
     const ch = CHIPS[i]!;
     while (left >= ch.v - 1e-9 && out.length < max) {
       out.push(ch);
-      left -= ch.v;
+      left = Math.round((left - ch.v) * 100) / 100;
     }
   }
-  if (!out.length) out.push(CHIPS[0]!);
+  if (!out.length || (left > 0 && out.length < max)) out.push(CHIPS[0]!);
   return out;
 }
 export function chipHtml(ch: { c: string; d: string; ink: string }, i: number) {
   return `<i class="chip" style="--c:${ch.c};--d:${ch.d};--k:${ch.ink};--i:${i}"><s></s></i>`;
-}
-/** a stack: the chips plus a value tag */
-export function stackHtml(amountUnits: number, label: string) {
-  return `<span class="stack">${chipsFor(amountUnits).map(chipHtml).join('')}</span><em>${label}</em>`;
 }

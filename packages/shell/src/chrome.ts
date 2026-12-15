@@ -36,6 +36,8 @@ export interface ChromeOptions {
   soundSub?: string;
   /** the slots' bottom bar: bet pill, turbo, spin, autoplay */
   bar?: ChromeBar;
+  /** put the top bar inside this element (a game's own frame) instead of floating over the page */
+  inline?: HTMLElement;
 }
 export interface ChromeBar {
   /** bet levels in currency units */
@@ -86,7 +88,7 @@ const store = {
 
 export class GameChrome {
   readonly root = document.createElement('div');
-  private q = <T extends HTMLElement = HTMLElement>(sel: string) => this.root.querySelector(sel) as T;
+  private q = <T extends HTMLElement = HTMLElement>(sel: string) => (this.root.querySelector(sel) ?? this.o.inline?.querySelector(sel)) as T;
   private tab: ChromeTab = 'paytable';
   private isOpen = false;
   readonly settings: ChromeSettings = {
@@ -166,8 +168,19 @@ export class GameChrome {
       </section>
       <div class="sm-toast sm-glass" role="status" aria-live="polite"></div>`;
     document.body.appendChild(this.root);
-    this.root.addEventListener('click', (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-c],[data-c-tab]');
+    if (this.o.inline) {
+      const top = this.q('.sm-top');
+      top.classList.add('sm-inline', 'sm');
+      this.o.inline.appendChild(top);
+      // its buttons live outside the root now: route their clicks through it
+      top.addEventListener('click', (e) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('[data-c]');
+        if (!el) return;
+        e.stopPropagation();
+        this.root.dispatchEvent(new CustomEvent('chrome-click', { detail: el }));
+      });
+    }
+    const onClick = (el: HTMLElement | null) => {
       if (!el) return;
       if (el.dataset.cTab) return this.openMenu(el.dataset.cTab as ChromeTab);
       const a = el.dataset.c!;
@@ -195,7 +208,9 @@ export class GameChrome {
       else if (a === 'sound') this.set('sound', !this.settings.sound);
       else if (a === 'close') this.close();
       else if (a.startsWith('set:')) this.set(a.slice(4) as keyof ChromeSettings, !this.settings[a.slice(4) as keyof ChromeSettings]);
-    });
+    };
+    this.root.addEventListener('click', (e) => onClick((e.target as HTMLElement).closest<HTMLElement>('[data-c],[data-c-tab]')));
+    this.root.addEventListener('chrome-click', (e) => onClick((e as CustomEvent<HTMLElement>).detail));
     addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.isOpen) this.close();
     });

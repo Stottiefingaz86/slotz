@@ -4,7 +4,8 @@ import { connect, type PlatformClient } from '../../../packages/platform/src/cli
 import { AFTER_MS, BETTING_MS, MIN_CASHOUT, crashPoint, multAt } from '../../../packages/platform/src/crash.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
-import { coin, icons } from '../../../packages/shell/src/icons.js';
+import { icons } from '../../../packages/shell/src/icons.js';
+import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { Graph, type Phase } from './graph.js';
 
 // ------------------------------------------------------------------ types and state
@@ -94,11 +95,8 @@ function render() {
     </aside>
     <main class="stage">
       <div class="gbar">
-        <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
+        <div class="gtop" data-hd></div>
         <div class="hist" data-hist></div>
-        <span class="grow"></span>
-        <span class="bal" data-balance-pill><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
-        <button class="gb" data-rules aria-label="Rules">${ic('info')}</button>
       </div>
       <div class="graph"><canvas data-canvas></canvas><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small>CASHED OUT</small><b data-cc-amt></b><span data-cc-x></span></div></div>
       <div class="foot">
@@ -112,7 +110,7 @@ function render() {
       <table><thead><tr><th>Round</th><th>Bet</th><th>Cash out</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="4">Your bets this session show here.</td></tr></tbody></table>
     </section>
   </div>
-  <div class="modal" data-modal hidden><div class="sheet" role="dialog" aria-modal="true"><button class="x" data-modal-x aria-label="Close">${ic('close')}</button><div data-modal-body></div></div></div>`;
+`;
 }
 
 function adjustField(k: 'win' | 'loss', label: string) {
@@ -360,7 +358,7 @@ function sync() {
 
 function setBalance(b: number) {
   st.balance = b;
-  $('[data-balance]').textContent = money(b);
+  chrome?.balance(b / MICRO);
   if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
 
@@ -426,12 +424,32 @@ const msg = (e: unknown) => {
 let maxWinAmount = 0;
 
 // ------------------------------------------------------------------ fairness and rules
-function openModal(html: string) {
-  $('[data-modal-body]').innerHTML = html;
-  $('[data-modal]').hidden = false;
+// rules and fairness live in the slots' menu sheet (Paytable · Rules · Settings · History · Fairness)
+let chrome: GameChrome;
+const cache = { fair: '', rules: '' };
+let building = false;
+let fairExtra = '';
+function showTab(tab: 'fair' | 'rules', html: string) {
+  cache[tab] = html;
+  if (building) return;
+  if (chrome.menuOpen) chrome.render();
+  else chrome.openMenu(tab);
 }
-function fairness(extra = '') {
-  openModal(`<h2>${ic('fair')} Fairness</h2>
+const wrap = (h: string) => `<div class="sheet bare">${h}</div>`;
+const tabHtml = (tab: 'fair' | 'rules') => () => {
+  building = true;
+  if (tab === 'fair') fairness();
+  else rules();
+  building = false;
+  return wrap(cache[tab]);
+};
+const historyHtml = () =>
+  st.history.length
+    ? `<div class="sm-hist">${st.history.slice(0, 60).map((h) => `<div class="sm-h"><span>Round #${h.nonce}</span><span class="w sm-num">${xfmt(h.crashX)}</span><span class="meta">Crashed at ${xfmt(h.crashX)}</span><span class="meta"></span></div>`).join('')}</div>`
+    : '<div class="sm-empty">No rounds yet this session.</div>';
+function fairness(extra = fairExtra) {
+  fairExtra = extra;
+  showTab('fair', `<h2>${ic('fair')} Fairness</h2>
     <p class="lead">Every crash point comes from your seeds: <code>HMAC-SHA256(server seed, client seed:nonce)</code>, first 32 bits → <code>max(1, ⌊99 × 2³² ÷ (n + 1)⌋ ÷ 100)</code>. The server seed is fixed before you bet; you see its hash now and the seed itself when you rotate.</p>
     <label class="fl"><span>Active client seed</span></label>
     <div class="field"><input data-cs value="${st.clientSeed}" aria-label="Client seed"><button class="txt" data-cs-save>Change</button></div>
@@ -467,7 +485,7 @@ async function rotate() {
 }
 function rules() {
   const rows = [1.5, 2, 3, 5, 10, 100, 1000].map((x) => `<tr><td>${xfmt(x)}</td><td>${(99 / x).toFixed(x >= 100 ? 3 : 2)}%</td><td>${(x - 1).toFixed(2)}× profit</td></tr>`).join('');
-  openModal(`<h2>${ic('info')} How to play</h2>
+  showTab('rules', `<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Place a bet in the 5-second window before take-off. In <b>Auto</b> mode, <b>Cashout At</b> cashes out for you.</li><li>The multiplier climbs from 1.00×. Hit <b>Cash Out</b> any time to win your bet × the multiplier.</li><li>If the rocket crashes before you cash out, the bet is lost.</li></ol>
     <div class="facts"><span><b>99%</b>RTP</span><span><b>1%</b>House edge</span><span><b>1,000,000×</b>Max</span><span><b>1.01×</b>Min cash out</span></div>
     <table><thead><tr><th>Cash out at</th><th>Chance</th><th>Pays</th></tr></thead><tbody>${rows}</tbody></table>
@@ -495,9 +513,7 @@ function wire() {
       mode.parentElement!.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b === mode));
       return sync();
     }
-    if (t.closest('[data-fair-open]')) return fairness();
-    if (t.closest('[data-rules]')) return rules();
-    if (t.closest('[data-modal-x]') || t.matches('[data-modal]')) return void ($('[data-modal]').hidden = true);
+    if (t.closest('[data-fair-open]')) return chrome.openMenu('fair');
     if (t.closest('[data-rotate]')) return void rotate();
     if (t.closest('[data-cs-save]')) {
       const v = $<HTMLInputElement>('[data-cs]').value.trim();
@@ -510,10 +526,6 @@ function wire() {
       const ss = $<HTMLInputElement>('[data-v-ss]').value.trim(), cs = $<HTMLInputElement>('[data-v-cs]').value.trim(), n = parseInt($<HTMLInputElement>('[data-v-n]').value, 10);
       $('[data-v-res]').textContent = ss && cs && n >= 0 ? `Crash point: ${xfmt(await crashPoint(ss, cs, n))}` : 'Fill in all three';
       return;
-    }
-    if (t.closest('[data-home]')) {
-      if (embedded) window.parent.postMessage({ type: 'slotmaker:close' }, '*');
-      else history.back();
     }
   });
   document.addEventListener('input', (e) => {
@@ -532,7 +544,6 @@ function wire() {
     }
     if (e.key === 'a' && !st.auto.running) setBet(Math.round(betMicros() / 2));
     if (e.key === 's' && !st.auto.running) setBet(Math.min(st.balance, betMicros() * 2));
-    if (e.key === 'Escape') $('[data-modal]').hidden = true;
   });
 }
 
@@ -593,8 +604,19 @@ async function start() {
   st.serverSeedHash = a.fairness.serverSeedHash;
   st.clientSeed = a.fairness.clientSeed;
   document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = st.currency === 'USDT' || st.currency === 'USD' || st.currency === 'USDC' ? '$' : st.currency));
-  $('[data-fun-tag]').hidden = !st.fun;
-  $('[data-coin]').innerHTML = coin(st.currency);
+  chrome = new GameChrome({
+    name: 'Crash',
+    subtitle: 'RTP 99% · Max win 1,000,000× · Provably fair',
+    currency: st.currency,
+    inline: $('[data-hd]'),
+    onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
+    paytable: tabHtml('rules'),
+    rules: tabHtml('rules'),
+    history: historyHtml,
+    fair: tabHtml('fair'),
+    soundSub: 'Take-off, cash outs and crashes',
+  });
+  chrome.mount();
   setBalance(a.balance);
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   const graph = new Graph($<HTMLCanvasElement>('[data-canvas]'));

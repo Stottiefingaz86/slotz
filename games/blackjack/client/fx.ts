@@ -32,9 +32,9 @@ function sprite(hue: string) {
 }
 
 export const HUE = {
-  ember: '255,196,110',
-  white: '255,244,226',
-  gold: '255,206,92',
+  ember: '236,240,250',
+  white: '246,248,252',
+  gold: '214,255,230',
   green: '86,236,150',
   blue: '120,170,255',
   red: '255,92,92',
@@ -211,37 +211,10 @@ export class Fx {
     e.y += (e.ty - e.y) * k;
     e.a += (e.ta - e.a) * (1 - Math.exp(-dt * 5));
     if (e.a < 0.01) return;
-    const { back: b, front: f, t } = this;
-    // a wide pool of warm light on the felt under the hand
-    b.globalAlpha = 0.22 * e.a;
-    const pw = e.w * 1.5;
-    b.drawImage(sprite(e.hue), e.x - pw, e.y - pw * 0.28, pw * 2, pw * 0.56);
-    // the flame: a flickering core with a soft halo, gently bobbing
-    const fl = this.calm ? 1 : 0.82 + 0.1 * Math.sin(t * 11) + 0.08 * Math.sin(t * 17.3 + 1.3);
-    const bob = this.calm ? 0 : Math.sin(t * 2.2) * 2.5;
-    const x = e.x, y = e.y + bob;
-    f.globalAlpha = 0.5 * e.a * fl;
-    f.drawImage(sprite(e.hue), x - 46, y - 40, 92, 80);
-    f.globalAlpha = 0.95 * e.a * fl;
-    f.drawImage(sprite(HUE.white), x - 13, y - 13, 26, 26);
-    // a lick of flame above the core
-    if (!this.calm) {
-      f.globalAlpha = 0.45 * e.a;
-      f.drawImage(sprite(e.hue), x - 9 + Math.sin(t * 9) * 2, y - 24 - fl * 4, 18, 30);
-    }
-    // motes circling it
-    for (let i = 0; i < 5; i++) {
-      const a = t * (1.1 + i * 0.13) + (i * Math.PI * 2) / 5;
-      const rx = 26 + (i % 2) * 8;
-      const mx = x + Math.cos(a) * rx;
-      const my = y + Math.sin(a) * rx * 0.32 - 2;
-      const front = Math.sin(a) > 0;
-      const g = front ? f : b;
-      g.globalAlpha = (front ? 0.85 : 0.4) * e.a;
-      g.drawImage(sprite(e.hue), mx - 5, my - 5, 10, 10);
-    }
-    // embers rising off it now and then
-    if (!this.calm && Math.random() < dt * 6 * e.a)
-      this.motes.push({ x: x + (Math.random() - 0.5) * 10, y: y - 6, vx: (Math.random() - 0.5) * 14, vy: -26 - Math.random() * 26, r: 1.6 + Math.random() * 2, life: 0.8 + Math.random() * 0.6, age: 0, hue: e.hue, front: true, g: -4, drag: 0.8, tw: Math.random() * 6 });
+    // a soft pool of warm light on the felt under the hand being played (split hands only)
+    const b = this.back;
+    const pw = e.w * 1.25;
+    b.globalAlpha = 0.2 * e.a;
+    b.drawImage(sprite(e.hue), e.x - pw, e.y - pw * 0.5, pw * 2, pw);
   }
 }

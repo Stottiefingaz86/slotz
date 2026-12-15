@@ -405,3 +405,12 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 @media (max-width: 520px) { .hd-by { display: none; } }
 /* Bet (start a crossing) is green; Cross stays blue; Cash out white */
 .act.bet { background: linear-gradient(180deg, #2fd16f, #1fb85c); color: #fff; box-shadow: 0 4px 16px rgba(34,197,94,.2), inset 0 1px 0 rgba(255,255,255,.22) !important; }
+
+/* ---------------------------------------------------------------- the slots' top bar (shared GameChrome) in the title row */
+.hd { height: auto; padding: 8px 10px; }
+.hd .sm-top { --sm-h: 48px; }
+@media (max-width: 899px) { .hd { padding: 6px 8px; } .hd .sm-top { --sm-h: 44px; } }
+/* rules and fairness, shown inside the shared menu sheet */
+.sheet.bare { position: static; width: auto; max-height: none; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; animation: none; border-radius: 0; }
+.sheet.bare > h2, .sheet.bare .x { display: none; }
+.sheet.bare p code, .sheet.bare .lead code { display: inline; padding: 0 2px; margin: 0; background: none; border: 0; white-space: normal; word-break: break-word; font-size: 12px; }

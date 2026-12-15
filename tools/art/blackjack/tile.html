@@ -5,12 +5,12 @@
 @font-face { font-family: F; src: url(../../../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2); font-weight: 100 900; }
 html, body { margin: 0; background: #000; }
 .t { position: relative; overflow: hidden; width: 576px; height: 774px;
-  background: radial-gradient(70% 45% at 50% 38%, rgba(255,214,140,.16), transparent 70%), radial-gradient(120% 90% at 50% 35%, #2c2e33 0%, #1d1f22 50%, #121315 100%); }
-.t.promo { width: 960px; height: 400px; background: radial-gradient(45% 80% at 74% 50%, rgba(255,214,140,.16), transparent 70%), linear-gradient(90deg, #17181b 0%, #1d1f22 45%, #26282c 75%, #1b1c1f 100%); }
+  background: radial-gradient(70% 45% at 50% 38%, rgba(255,255,255,.08), transparent 70%), radial-gradient(120% 90% at 50% 35%, #2c2e33 0%, #1d1f22 50%, #121315 100%); }
+.t.promo { width: 960px; height: 400px; background: radial-gradient(45% 80% at 74% 50%, rgba(255,255,255,.08), transparent 70%), linear-gradient(90deg, #17181b 0%, #1d1f22 45%, #26282c 75%, #1b1c1f 100%); }
 .grain { position: absolute; inset: 0; opacity: .45; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.glow { position: absolute; border-radius: 50%; filter: blur(34px); background: radial-gradient(circle, rgba(255,206,110,.55), rgba(255,180,70,0) 70%); }
+.glow { position: absolute; border-radius: 50%; filter: blur(34px); background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); }
 .card { position: absolute; width: 190px; height: 266px; border-radius: 17px; background: radial-gradient(120% 90% at 30% 10%, #fff 0%, #f6f7fa 55%, #e6e9ef 100%);
-  box-shadow: 0 0 0 2.5px rgba(255,214,140,.95), 0 0 46px rgba(255,190,90,.55), 0 30px 50px rgba(0,0,0,.55), inset 0 -3px 8px rgba(20,28,48,.08); color: #232838; }
+  box-shadow: 0 0 0 1px rgba(255,255,255,.6), 0 0 40px rgba(255,255,255,.18), 0 30px 50px rgba(0,0,0,.55), inset 0 -3px 8px rgba(20,28,48,.08); color: #232838; }
 .card.red { color: #d42a3c; }
 .card b { position: absolute; left: 0; right: 0; top: 13%; text-align: center; font: 600 96px/1 F, serif; font-variation-settings: 'opsz' 144, 'SOFT' 50; }
 .card svg { position: absolute; left: 50%; top: 66%; width: 62px; height: 62px; translate: -50% -50%; fill: currentColor; }
@@ -24,9 +24,9 @@ html, body { margin: 0; background: #000; }
   box-shadow: 0 5px 0 var(--d), 0 14px 22px rgba(0,0,0,.5), inset 0 0 0 1px rgba(0,0,0,.18); }
 .chip s { position: absolute; inset: 24%; border-radius: 50%; border: 2px dashed rgba(255,255,255,.5); }
 .chip s::after { content: ''; position: absolute; inset: 22%; background: url(../../../games/chicken/client/public/art/coin_s.png) center/contain no-repeat; filter: grayscale(1) brightness(2.6); opacity: .85; }
-.orb { position: absolute; border-radius: 50%; background: radial-gradient(circle, #fff 0 18%, rgba(255,214,140,.9) 30%, rgba(255,190,90,0) 70%); }
+.orb { position: absolute; border-radius: 50%; background: radial-gradient(circle, #fff 0 18%, rgba(255,255,255,.6) 30%, rgba(255,255,255,0) 70%); }
 .title { position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; font: 900 82px/1 M, sans-serif; letter-spacing: -.01em; color: #fff;
-  text-shadow: 0 0 2px rgba(255,255,255,.6), 0 0 28px rgba(255,200,110,.55), 0 4px 0 rgba(120,84,20,.9); }
+  text-shadow: 0 0 2px rgba(255,255,255,.5), 0 0 26px rgba(255,255,255,.35), 0 4px 0 rgba(70,74,82,.95); }
 .sub { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font: 800 15px M, sans-serif; letter-spacing: .14em; color: rgba(255,255,255,.82); }
 .vign { position: absolute; inset: 0; background: radial-gradient(110% 85% at 50% 40%, transparent 55%, rgba(0,0,0,.45) 100%); }
 .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: linear-gradient(180deg, transparent, rgba(14,15,17,.85)); }

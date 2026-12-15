@@ -159,11 +159,11 @@ export class Table {
     const bp = this.betPt(0);
     const sx = Math.min(this.cw * (this.narrow ? 1.5 : 1.9), this.w * 0.3);
     if (this.hands.length < 2) {
-      go(this.sides.pp, { x: bp.x - sx, y: bp.y, autoAlpha: 1 });
-      go(this.sides.t21, { x: bp.x + sx, y: bp.y, autoAlpha: 1 });
+      go(this.sides.pp, { x: bp.x - sx, y: bp.y, autoAlpha: this.sidesOn ? 1 : 0 });
+      go(this.sides.t21, { x: bp.x + sx, y: bp.y, autoAlpha: this.sidesOn ? 1 : 0 });
     } else {
-      go(this.sides.pp, { x: this.w / 2 - this.cw * 0.6, y: bp.y + 4, autoAlpha: 1 });
-      go(this.sides.t21, { x: this.w / 2 + this.cw * 0.6, y: bp.y + 4, autoAlpha: 1 });
+      go(this.sides.pp, { x: this.w / 2 - this.cw * 0.6, y: bp.y + 4, autoAlpha: this.sidesOn ? 1 : 0 });
+      go(this.sides.t21, { x: this.w / 2 + this.cw * 0.6, y: bp.y + 4, autoAlpha: this.sidesOn ? 1 : 0 });
     }
     if (this.active >= 0) this.emberAt(this.active, snap);
   }
@@ -180,15 +180,17 @@ export class Table {
   private sideSpot(kind: 'pp' | 't21', label: string) {
     const el = document.createElement('div');
     el.className = `spot side ${kind}`;
+    el.dataset.spot = kind;
     el.innerHTML = `<span class="ring"></span><span class="stack"></span><em></em><small>${label}</small>`;
     gsap.set(el, { xPercent: -50, yPercent: -50 });
     this.layer.appendChild(el);
     return el;
   }
-  private stackEl() {
+  private stackEl(first = false) {
     const el = document.createElement('div');
     el.className = 'spot main';
-    el.innerHTML = '<span class="ring"></span><span class="stack"></span><em></em>';
+    if (first) el.dataset.spot = 'main';
+    el.innerHTML = `<span class="ring"></span><span class="stack"></span><em></em>${first ? '<small>Bet</small>' : ''}`;
     gsap.set(el, { xPercent: -50, yPercent: -50 });
     this.layer.appendChild(el);
     return el;
@@ -206,7 +208,7 @@ export class Table {
   /** bet chips on the felt: one stack per hand, plus the side bets */
   setBets(main: number[], fmt: (u: number) => string, units: (u: number) => number, side?: { pp?: number; t21?: number }) {
     while (this.stacks.length < main.length) {
-      const s = this.stackEl();
+      const s = this.stackEl(this.stacks.length === 0);
       const from = this.betPt(0);
       gsap.set(s, { x: from.x, y: from.y });
       this.stacks.push(s);
@@ -223,16 +225,28 @@ export class Table {
     const key = String(amount);
     spot.classList.toggle('on', amount > 0);
     if (stack.getAttribute('data-v') === key) return;
+    const before = Number(stack.getAttribute('data-n') ?? 0);
     stack.setAttribute('data-v', key);
-    stack.innerHTML = amount > 0 ? chipsFor(units(amount)).map(chipHtml).join('') : '';
+    const chips = amount > 0 ? chipsFor(units(amount)) : [];
+    stack.setAttribute('data-n', String(chips.length));
+    stack.innerHTML = chips.map(chipHtml).join('');
     spot.querySelector('em')!.textContent = amount > 0 ? fmt(amount) : '';
-    if (amount > 0 && !this.calm) gsap.fromTo(stack.querySelectorAll('.chip'), { y: -18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.28, stagger: 0.04, ease: 'back.out(2)' });
+    // only chips that are new to the stack drop in
+    const fresh = [...stack.querySelectorAll('.chip')].slice(Math.min(before, chips.length - 1));
+    if (amount > 0 && !this.calm && chips.length > before) gsap.fromTo(fresh, { y: -14, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.22, stagger: 0.03, ease: 'power2.out' });
   }
   /** the stake chips as the bet field changes between hands (no hand on the table) */
   previewBets(main: number, side: { pp: number; t21: number }, fmt: (u: number) => string, units: (u: number) => number) {
     if (this.dealer.length) return;
     this.setBets([main], fmt, units, side);
   }
+
+  /** side-bet spots on the felt follow the Side bets switch */
+  sidesVisible(on: boolean) {
+    gsap.to([this.sides.pp, this.sides.t21], { autoAlpha: on ? 1 : 0, duration: 0.2 });
+    this.sidesOn = on;
+  }
+  private sidesOn = true;
 
   // ------------------------------------------------------------------ dealing
   /** fly a card from the shoe to a seat; face up shows `code`, face down shows the back */
@@ -398,6 +412,8 @@ export class Table {
   }
 
   setActive(i: number) {
+    // the hand in play is only marked once there are two of them
+    if (this.hands.length < 2) i = -1;
     this.active = i;
     this.pills.forEach((p, k) => p.classList.toggle('active', k === i && this.hands.length > 1));
     this.hands.forEach((h, k) => h.forEach((c) => c.el.classList.toggle('dim', i >= 0 && this.hands.length > 1 && k !== i)));
@@ -408,7 +424,7 @@ export class Table {
     const h = this.hands[i]!;
     const n = Math.max(1, h.length);
     const first = this.slot(i, 0, n), last = this.slot(i, n - 1, n);
-    this.fx.emberTo((first.x + last.x) / 2, this.playerY() + this.ch / 2 + this.ch * 0.12, (last.x - first.x) / 2 + this.cw, snap);
+    this.fx.emberTo((first.x + last.x) / 2, this.playerY(), (last.x - first.x) / 2 + this.cw * 0.9, snap);
   }
 
   /** results: pills, rings on the cards, light, chips paid or taken */
@@ -546,6 +562,7 @@ export class Table {
       s.querySelectorAll('.paid').forEach((p) => p.remove());
       gsap.set([s.querySelector('.stack'), s.querySelector('em')], { clearProps: 'all' });
       s.querySelector('.stack')!.removeAttribute('data-v');
+      s.querySelector('.stack')!.removeAttribute('data-n');
     });
     this.settled = false;
     this.place(true);

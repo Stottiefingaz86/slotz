@@ -33,6 +33,8 @@ export const css = /* css */ `
 .sm-top { position: fixed; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: calc(12px + var(--sm-top)) 14px 8px; pointer-events: none; }
 .sm-top > * { pointer-events: auto; }
+/* the top bar inside a game's own frame (originals) */
+.sm-top.sm-inline { position: relative; inset: auto; z-index: auto; width: 100%; padding: 0 !important; background: none; }
 .sm-group { display: flex; align-items: center; height: var(--sm-h); padding: 0 5px; border-radius: 18px; }
 .sm-top .sm-glass { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); box-shadow: none; }
 .sm-group .sep { width: 1px; height: 20px; background: var(--sm-stroke); }

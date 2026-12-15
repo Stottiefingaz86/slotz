@@ -4,7 +4,8 @@ import { CHICKEN_CARS, CHICKEN_DIFFICULTIES, carLanes, chickenCars, chickenLadde
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
-import { coin, icons } from '../../../packages/shell/src/icons.js';
+import { icons } from '../../../packages/shell/src/icons.js';
+import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { Road, fmtX } from './road.js';
 
 // ------------------------------------------------------------------ types and state
@@ -52,14 +53,7 @@ function render() {
   $('#app').innerHTML = `
   <div class="ck">
     <div class="game">
-      <header class="hd">
-        <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
-        <button class="hd-i" data-rules aria-label="How to play">${ic('info')}</button>
-        <span class="hd-t"><img src="./art/chicken_idle.png" alt="">Chicken</span><span class="hd-by" aria-hidden="true"><img src="./art/slotzi.png" alt=""></span>
-        <span class="grow"></span>
-        <span class="bal"><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
-        <button class="hd-fair" data-fair-open>${ic('fair')}<span>Provably fair</span></button>
-      </header>
+      <header class="hd" data-hd></header>
       <main class="stage">
         <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div><div class="wincard" data-wincard hidden><small data-wc-t>CASHED OUT</small><b data-wc-amt></b><span data-wc-x></span></div></div>
       </main>
@@ -103,7 +97,7 @@ function render() {
       <table><thead><tr><th>Round</th><th>Bet</th><th>Difficulty</th><th>Lanes</th><th>Multiplier</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="6">Your bets this session show here.</td></tr></tbody></table>
     </section>
   </div>
-  <div class="modal" data-modal hidden><div class="sheet" role="dialog" aria-modal="true"><button class="x" data-modal-x aria-label="Close">${ic('close')}</button><div data-modal-body></div></div></div>`;
+`;
 }
 
 // ------------------------------------------------------------------ inputs
@@ -291,7 +285,7 @@ function sync() {
 
 function setBalance(b: number) {
   st.balance = b;
-  $('[data-balance]').textContent = money(b);
+  chrome?.balance(b / MICRO);
   if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
 
@@ -351,12 +345,32 @@ const msg = (e: unknown) => {
 let maxWinAmount = 0;
 
 // ------------------------------------------------------------------ fairness and rules
-function openModal(html: string) {
-  $('[data-modal-body]').innerHTML = html;
-  $('[data-modal]').hidden = false;
+// rules and fairness live in the slots' menu sheet (Paytable · Rules · Settings · History · Fairness)
+let chrome: GameChrome;
+const cache = { fair: '', rules: '' };
+let building = false;
+let fairExtra = '';
+function showTab(tab: 'fair' | 'rules', html: string) {
+  cache[tab] = html;
+  if (building) return;
+  if (chrome.menuOpen) chrome.render();
+  else chrome.openMenu(tab);
 }
-function fairness(extra = '') {
-  openModal(`<h2>${ic('fair')} Fairness</h2>
+const wrap = (h: string) => `<div class="sheet bare">${h}</div>`;
+const tabHtml = (tab: 'fair' | 'rules') => () => {
+  building = true;
+  if (tab === 'fair') fairness();
+  else rules();
+  building = false;
+  return wrap(cache[tab]);
+};
+const historyHtml = () =>
+  st.done.length
+    ? `<div class="sm-hist">${st.done.slice(0, 100).map((d) => `<div class="sm-h"><span>${LABEL[d.difficulty]} · ${d.lane} lane${d.lane === 1 ? '' : 's'}</span><span class="w ${d.win > d.bet ? 'pos' : ''} sm-num">${d.win > d.bet ? '+' : ''}${money(d.win - d.bet)}</span><span class="meta">Bet ${money(d.bet)} · round #${d.nonce}</span><span class="meta sm-num">${d.win > 0 ? fmtX(d.x) : '0×'}</span></div>`).join('')}</div>`
+    : '<div class="sm-empty">No crossings yet this session.</div>';
+function fairness(extra = fairExtra) {
+  fairExtra = extra;
+  showTab('fair', `<h2>${ic('fair')} Fairness</h2>
     <p class="lead">The road has 25 slots and your difficulty hides that many cars among them, fixed before you start: <code>HMAC-SHA256(server seed, client seed:nonce:cursor)</code> gives 48-bit numbers; each car takes a slot <code>n mod remaining</code> (with rejection so every slot is equally likely). Lane <i>i</i> has a car if slot <i>i</i> does. You see the hashed server seed now and the seed itself when you rotate.</p>
     <label class="fl"><span>Active client seed</span></label>
     <div class="field"><input data-cs value="${st.clientSeed}" aria-label="Client seed"><button class="txt" data-cs-save>Change</button></div>
@@ -402,7 +416,7 @@ function rules() {
   const lad = chickenLadder(d);
   const show = [1, 2, 3, 5, 8, 10, 15, 20, lad.length].filter((k, i, a) => k <= lad.length && a.indexOf(k) === i);
   const rows = show.map((k) => `<tr><td>${k}</td><td>${fmtX(lad[k - 1]!)}</td><td>${(chickenSurvival(d, k) * 100).toFixed(chickenSurvival(d, k) < 0.001 ? 5 : 2)}%</td></tr>`).join('');
-  openModal(`<h2>${ic('info')} How to play</h2>
+  showTab('rules', `<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Pick a <b>difficulty</b> and hit <b>Bet</b>. The cars are fixed before you start.</li><li>Hit <b>Go</b> (or tap the next lane) to hop one lane. Each safe lane raises the multiplier.</li><li><b>Cash out</b> any time after the first lane, or reach the <b>golden egg</b> for the top prize. A car ends the round.</li></ol>
     <div class="facts"><span><b>98.3–99%</b>RTP</span><span><b>${CHICKEN_CARS[d]}</b>Cars</span><span><b>${lad.length}</b>Lanes</span><span><b>${fmtX(lad[lad.length - 1]!)}</b>Golden egg</span></div>
     <table><thead><tr><th>Lanes crossed</th><th>Pays</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
@@ -425,9 +439,7 @@ function wire() {
     if (t.closest('[data-half]')) return setBet(Math.round(betMicros() / 2));
     if (t.closest('[data-double]')) return setBet(Math.min(st.balance, betMicros() * 2));
     if (t.closest('[data-canvas]') && open() && st.tab === 'manual') return void go();
-    if (t.closest('[data-fair-open]')) return fairness();
-    if (t.closest('[data-rules]')) return rules();
-    if (t.closest('[data-modal-x]') || t.matches('[data-modal]')) return void ($('[data-modal]').hidden = true);
+    if (t.closest('[data-fair-open]')) return chrome.openMenu('fair');
     if (t.closest('[data-rotate]')) return void rotate();
     if (t.closest('[data-cs-save]')) {
       const v = $<HTMLInputElement>('[data-cs]').value.trim();
@@ -447,10 +459,6 @@ function wire() {
       $('[data-v-res]').textContent = `Cars in lanes: ${lanes.map((l) => l + 1).join(', ') || 'none — a clear road to the golden egg'}`;
       return;
     }
-    if (t.closest('[data-home]')) {
-      if (embedded) window.parent.postMessage({ type: 'slotmaker:close' }, '*');
-      else history.back();
-    }
   });
   $<HTMLSelectElement>('[data-diff]').addEventListener('change', (e) => setDifficulty((e.target as HTMLSelectElement).value as ChickenDifficulty));
   document.addEventListener('input', (e) => {
@@ -468,7 +476,6 @@ function wire() {
     if (e.key === 'c' && open()) void cashOut();
     if (e.key === 'a' && !st.auto.running && !open()) setBet(Math.round(betMicros() / 2));
     if (e.key === 's' && !st.auto.running && !open()) setBet(Math.min(st.balance, betMicros() * 2));
-    if (e.key === 'Escape') $('[data-modal]').hidden = true;
   });
 }
 
@@ -494,8 +501,19 @@ async function boot() {
   st.clientSeed = a.fairness.clientSeed;
   st.nonce = a.fairness.nonce;
   document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = st.currency === 'USDT' || st.currency === 'USD' || st.currency === 'USDC' ? '$' : st.currency));
-  $('[data-fun-tag]').hidden = !st.fun;
-  $('[data-coin]').innerHTML = coin(st.currency);
+  chrome = new GameChrome({
+    name: 'Chicken',
+    subtitle: 'RTP 98.3–99% · Four difficulties · Provably fair',
+    currency: st.currency,
+    inline: $('[data-hd]'),
+    onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
+    paytable: tabHtml('rules'),
+    rules: tabHtml('rules'),
+    history: historyHtml,
+    fair: tabHtml('fair'),
+    soundSub: 'Hops, cars and cash outs',
+  });
+  chrome.mount();
   setBalance(a.balance);
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   road = new Road($<HTMLCanvasElement>('[data-canvas]'));
