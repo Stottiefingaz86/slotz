@@ -71,17 +71,14 @@ function render() {
         <input data-bet inputmode="decimal" value="${store.get('bet', '1.00')}" aria-label="Bet amount">
         <button data-half aria-label="Halve bet">½</button><button data-double aria-label="Double bet">2×</button>
       </div>
-      <label class="fl"><span>Cashout At</span></label>
-      <div class="field">
-        <input data-cash inputmode="decimal" value="${store.get('cash', '2.00')}" aria-label="Cash out at">
-        <span class="suffix">×</span>
-        <button data-cash-dn aria-label="Lower target">${ic('chevl')}</button><button data-cash-up aria-label="Raise target">${ic('chev')}</button>
-      </div>
-      <div class="manual-only">
-        <label class="fl"><span>Profit on Win</span><span class="muted" data-chance></span></label>
-        <div class="field ro"><span class="cur" data-cur></span><output data-profit>0.00</output></div>
-      </div>
       <div class="auto-only">
+        <!-- manual play cashes out with the button; the target is for autobet only -->
+        <label class="fl"><span>Cashout At</span><span class="muted" data-chance></span></label>
+        <div class="field">
+          <input data-cash inputmode="decimal" value="${store.get('cash', '2.00')}" aria-label="Cash out at">
+          <span class="suffix">×</span>
+          <button data-cash-dn aria-label="Lower target">${ic('chevl')}</button><button data-cash-up aria-label="Raise target">${ic('chev')}</button>
+        </div>
         <label class="fl"><span>Number of Bets</span><span class="muted">0 = until stopped</span></label>
         <div class="field"><input data-count inputmode="numeric" value="${store.get('count', '0')}" aria-label="Number of bets"><span class="suffix">∞</span></div>
         ${adjustField('win', 'On Win')}
@@ -317,7 +314,7 @@ function mainAction() {
   const bet = betMicros();
   store.set('bet', (bet / MICRO).toFixed(2));
   // bets are only taken in the betting window; once the rocket is up, wait for the next round
-  if (st.phase === 'betting' && !st.my) return void place(bet, cashTarget());
+  if (st.phase === 'betting' && !st.my) return void place(bet, 0);
 }
 
 function sync() {
@@ -355,8 +352,7 @@ function sync() {
     if (el.closest('.adj') && el.matches('[data-pct]')) el.disabled = locked || $('button.on', el.closest('.adj')!).dataset.mode === 'reset';
     else el.disabled = locked;
   });
-  const bet = betMicros(), x = cashTarget();
-  $('[data-profit]').textContent = money(Math.round(bet * (x - 1)));
+  const x = cashTarget();
   $('[data-chance]').textContent = `Win chance ${((99 / x)).toFixed(2)}%`;
   $('[data-hint]').textContent = st.tab === 'manual' && st.phase !== 'crashed' && st.my?.placed && st.my.auto && !st.my.cashedX ? `Auto cash out at ${xfmt(st.my.auto)}` : '';
   $('[data-nonce]').textContent = st.round ? `Round ${st.round.nonce}` : '';
@@ -472,7 +468,7 @@ async function rotate() {
 function rules() {
   const rows = [1.5, 2, 3, 5, 10, 100, 1000].map((x) => `<tr><td>${xfmt(x)}</td><td>${(99 / x).toFixed(x >= 100 ? 3 : 2)}%</td><td>${(x - 1).toFixed(2)}× profit</td></tr>`).join('');
   openModal(`<h2>${ic('info')} How to play</h2>
-    <ol class="steps"><li>Place a bet in the 5-second window before take-off. Set <b>Cashout At</b> to cash out automatically.</li><li>The multiplier climbs from 1.00×. Hit <b>Cash Out</b> any time to win your bet × the multiplier.</li><li>If the rocket crashes before you cash out, the bet is lost.</li></ol>
+    <ol class="steps"><li>Place a bet in the 5-second window before take-off. In <b>Auto</b> mode, <b>Cashout At</b> cashes out for you.</li><li>The multiplier climbs from 1.00×. Hit <b>Cash Out</b> any time to win your bet × the multiplier.</li><li>If the rocket crashes before you cash out, the bet is lost.</li></ol>
     <div class="facts"><span><b>99%</b>RTP</span><span><b>1%</b>House edge</span><span><b>1,000,000×</b>Max</span><span><b>1.01×</b>Min cash out</span></div>
     <table><thead><tr><th>Cash out at</th><th>Chance</th><th>Pays</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="muted small">The return is 99% whatever target you pick: a higher target pays more but is reached less often. About 1 round in 100 crashes at 1.00×. Shortcuts: Space bets or cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
