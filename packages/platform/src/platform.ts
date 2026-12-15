@@ -3,6 +3,9 @@ import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from '.
 import type { PlinkoRisk } from './plinko.js';
 import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
 import { SCRATCH_RTP, scratchCard, scratchPay } from './scratch.js';
+import { SETS_RTP, setsCard, setsPay } from './scratchSets.js';
+/** which scratch card each game is */
+export const SCRATCH_TYPES: Record<string, 'numbers' | 'sets'> = { 'emerald-fortune': 'numbers', 'tycoon-street': 'sets' };
 import type { WheelRisk } from './wheel.js';
 import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
@@ -998,6 +1001,15 @@ export class Platform {
    * Pays scratchPay(card) — what the printed card shows — which always equals the drawn win.
    */
   async scratchBet(token: string, req: { bet: Micros }) {
+    const type = SCRATCH_TYPES[(await this.session(token)).gameId] ?? 'numbers';
+    if (type === 'sets') {
+      let card!: Awaited<ReturnType<typeof setsCard>>;
+      const r = await this.instantRound(token, 'scratch', req, async (ss, cs, nonce) => {
+        card = await setsCard(ss, cs, nonce);
+        return { x: setsPay(card).x, ticket: card.ticket, bookId: card.x, tags: ['scratch', 'type:sets'], rtp: SETS_RTP };
+      });
+      return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, card: { type: 'sets' as const, panels: card.panels, mult: card.mult }, ticket: card.ticket, x: r.x, win: r.win, balance: r.balance };
+    }
     let card!: Awaited<ReturnType<typeof scratchCard>>;
     const r = await this.instantRound(token, 'scratch', req, async (ss, cs, nonce) => {
       card = await scratchCard(ss, cs, nonce);
@@ -1209,6 +1221,10 @@ export class Platform {
       const d = r.tags.find((t) => t.startsWith('difficulty:'))?.slice(11) as ChickenDifficulty;
       const cars = await chickenCars(serverSeed, r.clientSeed, r.nonce, d);
       return { ok: cars === r.ticket, ticket: cars, bookId: r.bookId, cars: carLanes(cars).filter((l) => l < chickenLanes(d)), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
+    if (r.tags.includes('scratch') && r.tags.includes('type:sets')) {
+      const card = await setsCard(serverSeed, r.clientSeed, r.nonce);
+      return { ok: card.ticket === r.ticket && card.x === r.bookId, ticket: card.ticket, bookId: card.x, card: { type: 'sets', panels: card.panels, mult: card.mult }, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('scratch')) {
       const card = await scratchCard(serverSeed, r.clientSeed, r.nonce);

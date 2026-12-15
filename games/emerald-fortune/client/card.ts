@@ -9,7 +9,7 @@
  * Scratching works at any tilt: pointer positions are mapped through the card's exact 3D
  * transform (ray onto the card plane), so the coin lands where it looks like it lands.
  */
-import { W, H, areas, brushStamp, canvas, holoMask, punch, latexTexture, printCard, printLatex, shapePath, type Area, type PrintSpec } from './print.js';
+import { W, H, REVEAL_GROUPS, areas, brushStamp, canvas, holoMask, punch, latexTexture, printCard, printLatex, shapePath, type Area, type PrintSpec } from './print.js';
 
 const GRID = 2; // coverage grid cell, card units
 const GW = Math.ceil(W / GRID), GH = Math.ceil(H / GRID);
@@ -336,8 +336,7 @@ export class CardView {
   }
 
   async revealAll(fast = false, quick = false) {
-    const groups = [[0, 1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15], [16, 17, 18]];
-    for (const g of groups) {
+    for (const g of REVEAL_GROUPS) {
       const todo = g.filter((i) => !this.revealed.has(this.A[i]!.id));
       if (!todo.length) continue;
       if (fast) {
@@ -422,7 +421,8 @@ export class CardView {
     }
   }
   glowAll() {
-    for (let i = 4; i < this.A.length; i++) this.ring(this.A[i]!.id, '#d99a00', (i - 4) * 70);
+    const spots = this.A.filter((a) => a.id.startsWith('s'));
+    spots.forEach((a, i) => this.ring(a.id, '#d99a00', i * 70));
   }
 
   // ---------------------------------------------------------------- particles

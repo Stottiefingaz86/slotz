@@ -19,6 +19,9 @@ export const YOUR_PANEL = { x: 28, y: 424, w: 544, h: 456 };
 const ROWS = 5;
 const COLS = 3;
 
+/** "reveal all" order: groups scratched together, by index into areas() */
+export const REVEAL_GROUPS = [[0, 1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15], [16, 17, 18]];
+
 export function areas(): Area[] {
   const out: Area[] = [];
   for (let i = 0; i < 4; i++) {
@@ -49,7 +52,7 @@ export function rr(c: CanvasRenderingContext2D, x: number, y: number, w: number,
   c.closePath();
 }
 /** a frame: outer rounded rect minus inner, for an even-odd fill */
-function framePath(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, inset: number) {
+export function framePath(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, inset: number) {
   const sub = (x: number, y: number, w: number, h: number, r: number) => {
     c.moveTo(x + r, y);
     c.arcTo(x + w, y, x + w, y + h, r);
@@ -85,7 +88,7 @@ export function prng(seed: number) {
   };
 }
 /** 2D value noise with smooth interpolation, tileable over `period` */
-function noiseFn(seed: number, period = 256) {
+export function noiseFn(seed: number, period = 256) {
   const r = prng(seed);
   const g = new Float32Array(period * period).map(() => r());
   const at = (x: number, y: number) => g[(((y % period) + period) % period) * period + (((x % period) + period) % period)]!;
@@ -186,7 +189,7 @@ export function brushStamp(scale: number, seed: number) {
 }
 
 // ------------------------------------------------------------------ artwork pieces
-function guilloche(c: CanvasRenderingContext2D, cx: number, cy: number, R: number, r: number, d: number, alpha: number, color: string, lw = 0.7) {
+export function guilloche(c: CanvasRenderingContext2D, cx: number, cy: number, R: number, r: number, d: number, alpha: number, color: string, lw = 0.7) {
   c.save();
   c.strokeStyle = color;
   c.globalAlpha = alpha;
@@ -720,6 +723,28 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
   }
 }
 
+const w0 = (k: HTMLCanvasElement) => k.width;
+const h0 = (k: HTMLCanvasElement) => k.height;
+/** latent topographic lines (alpha only) of a smooth noise field */
+export function contourInto(c: CanvasRenderingContext2D, w: number, h: number, sc: number, seed: number, period: number, LV: number) {
+  const img = c.createImageData(w, h);
+  const n1 = noiseFn(seed, 256);
+  const f = new Float32Array(w * h);
+  const s = 1 / (period * sc);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) f[y * w + x] = n1(x * s, y * s) * 0.7 + n1(x * s * 2.3 + 3, y * s * 2.3 + 7) * 0.3;
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const v = f[i]! * LV;
+      const gm = Math.max(1e-4, Math.hypot(f[i + 1]! - f[i - 1]!, f[i + w]! - f[i - w]!) * LV * 0.5);
+      const d = Math.abs(v - Math.round(v)) / gm;
+      const line = Math.max(0, 1 - Math.max(0, d - 0.85 * sc) / (1.1 * sc));
+      img.data[i * 4 + 3] = Math.round(255 * line);
+    }
+  c.putImageData(img, 0, 0);
+}
+
 /**
  * Where the hologram shows, as alpha: etched topographic lines all over the green card (strong on
  * the lines, a faint film between them), the logo face, the seal and the silver frame.
@@ -741,25 +766,8 @@ export function holoMask(sc: number, part: 'frame' | 'topoA' | 'topoB') {
     punch(c);
     return k;
   }
-  // a latent topographic pattern: only the lines, nothing between them
-  const w = k.width, h = k.height;
-  const img = c.createImageData(w, h);
-  const n1 = noiseFn(part === 'topoA' ? 101 : 577, 256);
-  const f = new Float32Array(w * h);
-  const s = 1 / ((part === 'topoA' ? 210 : 150) * sc);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) f[y * w + x] = n1(x * s, y * s) * 0.7 + n1(x * s * 2.3 + 3, y * s * 2.3 + 7) * 0.3;
-  const LV = part === 'topoA' ? 22 : 30;
-  for (let y = 1; y < h - 1; y++)
-    for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x;
-      const v = f[i]! * LV;
-      const gm = Math.max(1e-4, Math.hypot(f[i + 1]! - f[i - 1]!, f[i + w]! - f[i - w]!) * LV * 0.5);
-      const d = Math.abs(v - Math.round(v)) / gm;
-      const line = Math.max(0, 1 - Math.max(0, d - 0.85 * sc) / (1.1 * sc));
-      img.data[i * 4 + 3] = Math.round(255 * line);
-    }
-  c.putImageData(img, 0, 0);
+  contourInto(c, w0(k), h0(k), sc, part === 'topoA' ? 101 : 577, part === 'topoA' ? 210 : 150, part === 'topoA' ? 22 : 30);
+
   c.setTransform(sc, 0, 0, sc, 0, 0);
   // only on the green board: cut the panels, ribbon, pill, stake, brand, stub and the logo ink
   c.save();

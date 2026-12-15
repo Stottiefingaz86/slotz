@@ -6,6 +6,7 @@ export * from './crash.js';
 export * from './plinko.js';
 export * from './wheel.js';
 export * from './scratch.js';
+export * from './scratchSets.js';
 export * from './chicken.js';
 export * from './wallet.js';
 export * from './platform.js';

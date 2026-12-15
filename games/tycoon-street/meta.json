@@ -1,0 +1,18 @@
+{
+  "name": "Tycoon Street",
+  "studio": "Slotzi",
+  "tags": [
+    "new",
+    "scratch"
+  ],
+  "status": "live",
+  "releasedAt": "2026-12-15",
+  "description": "A property board-game scratch card in holographic foil. Scratch 12 title deeds: find all 3 streets of a colour set to win its rent, then the rent multiplier boosts the whole win up to ×10. Win up to 10,000× your stake, 1 in 3.13 cards wins, 92% RTP, provably fair.",
+  "original": {
+    "mechanic": "scratch",
+    "rtp": 0.92,
+    "maxWinX": 10000,
+    "volatility": "medium"
+  },
+  "spotlight": "hot"
+}

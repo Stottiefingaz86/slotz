@@ -213,6 +213,31 @@
     "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
   },
   {
+    "id": "tycoon-street",
+    "name": "Tycoon Street",
+    "studio": "Slotzi",
+    "mechanic": "scratch",
+    "tags": [
+      "new",
+      "scratch"
+    ],
+    "grid": "—",
+    "volatility": "medium",
+    "maxWinX": 10000,
+    "rtpVariants": {
+      "96": 0.92
+    },
+    "modes": [],
+    "url": "games/tycoon-street/",
+    "thumb": "art/tycoon-street/thumb.jpg?v=162f08b8",
+    "tile": "art/tycoon-street/tile.png?v=c3c1945a",
+    "promo": "art/tycoon-street/promo.jpg?v=3e01258f",
+    "releasedAt": "2026-12-15",
+    "status": "live",
+    "description": "A property board-game scratch card in holographic foil. Scratch 12 title deeds: find all 3 streets of a colour set to win its rent, then the rent multiplier boosts the whole win up to ×10. Win up to 10,000× your stake, 1 in 3.13 cards wins, 92% RTP, provably fair.",
+    "spotlight": "hot"
+  },
+  {
     "id": "wheel",
     "name": "Wheel",
     "studio": "Slotzi Originals",
