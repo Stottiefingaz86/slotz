@@ -129,7 +129,6 @@ export class Shell {
           <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
         </div>
         <div class="sm-right">
-          <span class="sm-clock sm-num" data-v="clock" aria-label="Time"></span>
           <div class="sm-balance sm-glass" role="status" aria-label="Balance">${this.pegged() ? '' : `<span class="coin" title="${esc(this.game.currency)}">${coin(this.game.currency)}</span>`}<b class="sm-num" data-v="balance">—</b></div>
         </div>
       </div>

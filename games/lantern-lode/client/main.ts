@@ -972,29 +972,35 @@ function layout() {
   let gx: number;
   let gy: number;
   if (scene.portrait) {
-    const lw = Math.min(W * 0.66, 420, (H - top - bot) * 0.36);
+    // phones: the mine gets the width first (8 gems edge to edge), the sign shrinks to make room,
+    // and Digby and the cart stand in front, their lower halves tucked behind the (frameless) bar
+    const glass = document.querySelector('.sm-bar-in')?.getBoundingClientRect().top ?? H - bot;
+    const minStrip = Math.max(54, Math.min(H * 0.1, 96));
+    const csW = Math.floor((W - 10) / 8);
+    const lwMax = Math.min(W * 0.66, 420);
+    const lwMin = Math.min(W * 0.42, 200);
+    const bottomOf = (lw: number) => top - lw * la * 0.16 + lw * la + 8;
+    // the widest sign that still leaves the full-width board
+    const fit = (glass - minStrip - csW * 8 - top - 8) / (la * 0.84);
+    const lw = Math.max(lwMin, Math.min(lwMax, fit));
     scene.logo.scale.set(lw / logoT.width);
     const lh = lw * la;
     hangSign(W / 2, lw, top - lh * 0.16);
-    // the sign's real bottom edge (its art fills the image to the bottom), plus breathing room for the top row's bob and pop
-    const logoBottom = top - lh * 0.16 + lh + 10;
-    const strip = Math.max(96, Math.min(H * 0.17, 180));
-    const avail = H - bot - strip - logoBottom - 8;
-    cs = Math.floor(Math.min((W - 14) / 8, avail / 8));
+    const logoBottom = bottomOf(lw);
+    cs = Math.floor(Math.min(csW, (glass - minStrip - logoBottom) / 8));
     gx = Math.round((W - cs * 8) / 2);
-    gy = Math.round(logoBottom + (avail - cs * 8) / 2 + 4);
+    // spare height splits: a little under the sign, the rest to the foreground strip
+    const spare = Math.max(0, glass - minStrip - logoBottom - cs * 8);
+    gy = Math.round(logoBottom + spare * 0.3);
     const stripTop = gy + cs * 8;
-    const sh = H - bot - stripTop;
-    // foreground: Digby and the cart stand at the front of the shot, their bottoms tucked behind the bar into the dark
-    const glass = document.querySelector('.sm-bar-in')?.getBoundingClientRect().top ?? H - bot;
-    const vis = glass - stripTop + 6;
-    cart.layout(Math.min(W * 0.46, vis * 1.45, 260));
+    const vis = Math.max(glass - stripTop, minStrip);
+    // the cart and Digby: sized to the strip, standing on the bar line, bottoms hidden behind it
+    cart.layout(Math.min(W * 0.44, vis * 2.1, 250));
     const cartH = (tex.cart!.height / tex.cart!.width) * cart.w;
-    cart.root.position.set(W * 0.25, glass + cartH * 0.24 - cartH / 2);
-    digby.fit(Math.min(vis / 0.84, W * 0.62));
-    digby.spr.anchor.set(0.5, 1);
-    digby.stand(W * 0.76, glass + digby.height * 0.16);
-    frontBand(glass - vis * 0.42, H, 0.9);
+    cart.root.position.set(Math.max(cart.w * 0.5 + 4, W * 0.24), glass + cartH * 0.34 - cartH / 2);
+    // no Digby on phones: the mine gets the room
+    digby.spr.visible = digby.shadow.visible = false;
+    frontBand(glass - vis * 0.5, H, 0.92);
     place(fsEl, W / 2, stripTop + 18, 'center');
   } else {
     const avail = H - top - bot - 18;
@@ -1011,6 +1017,7 @@ function layout() {
     cart.layout(Math.min((290 / 1376) * bgw, side * 1.05));
     const ch = (tex.cart!.height / tex.cart!.width) * cart.w;
     cart.root.position.set(Math.max(cart.w * 0.42, floorPt.x), floorPt.y - ch / 2 + ch * 0.02);
+    digby.spr.visible = digby.shadow.visible = true;
     digby.fit(Math.min((H - top - bot) * 0.62, side * 1.1));
     digby.spr.anchor.set(0.5, 1);
     // tucked below the bottom edge of the screen: he stands in the foreground

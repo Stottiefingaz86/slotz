@@ -664,6 +664,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   const close = () => {
     ov.classList.remove('open');
     document.body.classList.remove('playing');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0a1020');
     setTimeout(() => ov.remove(), 250);
     window.removeEventListener('message', onMsg);
     if (current?.el === ov) current = null;
@@ -695,6 +696,8 @@ function setMini(ov: HTMLElement, mini: boolean) {
   ov.classList.remove('collapsed');
   if (!mini) ov.style.left = ov.style.top = '';
   document.body.classList.toggle('playing', !mini);
+  // Safari takes its bar colour from theme-color: the player's black while a game is open
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', mini ? '#0a1020' : '#02040a');
 }
 
 /** Drag the mini player by its title bar; it stays inside the window. */

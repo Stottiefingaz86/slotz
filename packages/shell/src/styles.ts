@@ -298,6 +298,21 @@ small.from { font-size: .7em; opacity: .7; margin-right: 4px; }
   .sm-intro .card .art img { width: 62px; height: 62px; margin: 0 -12px; }
   .sm-intro .card b { font-size: 17px; } .sm-intro .card p { font-size: 13.5px; margin-top: 3px; }
 }
+/* short phones (Safari with its bars showing): everything tightens so Play is always on screen; it scrolls if it must */
+.sm-intro { overflow-y: auto; }
+@media (max-width: 640px) and (max-height: 760px) {
+  .sm-intro { place-items: start center; }
+  .sm-intro .in { margin: auto 0; }
+  .sm-intro .logo { max-height: 19vh; }
+  .sm-intro .tag { margin-top: 6px; font-size: 11.5px; }
+  .sm-intro .cards { gap: 8px; margin: 14px 0 14px; }
+  .sm-intro .card { padding: 10px 14px; border-radius: 16px; }
+  .sm-intro .card .art { height: 52px; width: 92px; }
+  .sm-intro .card .art img { width: 52px; height: 52px; }
+  .sm-intro .card b { font-size: 15.5px; } .sm-intro .card p { font-size: 12.5px; line-height: 1.38; }
+  .sm-intro .play { height: 52px; font-size: 16px; }
+  .sm-intro .skip { margin-top: 10px; }
+}
 @media (min-aspect-ratio: 11/10) and (max-height: 520px) {
   .sm-intro .cards { margin: 16px 0 14px; } .sm-intro .card { padding: 12px; gap: 8px; } .sm-intro .card .art { height: 60px; } .sm-intro .card .art img { width: 58px; height: 58px; }
   .sm-intro .card p { font-size: 12.5px; } .sm-intro .brand { font-size: 40px; } .sm-intro .play { height: 50px; }

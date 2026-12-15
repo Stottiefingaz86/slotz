@@ -873,3 +873,7 @@ body.sx-open { overflow: hidden; }
   .wl-tabs button { flex: 1 1 auto; padding: 0 6px; font-size: 12.5px; height: 34px; }
   .wl-top { padding-right: 50px; }
 }
+
+/* a game open full screen: only the dark player touches the screen edges, so Safari tints its bars dark */
+html { background: var(--bg); }
+body.playing .mnav, body.playing .hdr { visibility: hidden; }

@@ -1,7 +1,7 @@
 /**
  * GameChrome: the slots' top bar and menu for games that don't run on the slot engine
  * (scratch cards, originals). Same markup, styles and settings as the Shell, so every game
- * has the same header: [home | menu | sound] on the left, clock and balance on the right,
+ * has the same header: [home | menu | sound] on the left, balance on the right,
  * and one menu sheet with Paytable, Rules, Settings, History and Fairness.
  * The game supplies each tab's content; settings (sound, music, reduced motion) are shared
  * with the slots through the same stored keys.
@@ -129,7 +129,6 @@ export class GameChrome {
           <button class="sm-ib" data-c="sound" aria-label="Sound"></button>
         </div>
         <div class="sm-right">
-          <span class="sm-clock sm-num" data-c-v="clock" aria-label="Time"></span>
           <div class="sm-balance sm-glass" role="status" aria-label="Balance">${this.pegged() ? '' : `<span class="coin" title="${esc(this.o.currency)}">${coin(this.o.currency)}</span>`}<b class="sm-num" data-c-v="balance">—</b></div>
         </div>
       </div>
@@ -216,12 +215,6 @@ export class GameChrome {
     });
     this.apply();
     if (this.o.bar) this.setBet(this.o.bar.betIndex);
-    const clock = this.q('[data-c-v=clock]');
-    const tick = () => {
-      clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
-    };
-    tick();
   }
 
   get menuOpen() {
