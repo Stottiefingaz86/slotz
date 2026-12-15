@@ -290,11 +290,13 @@ const SPOT = {
 let bannerTimer = 0;
 function renderPromos() {
   const live = state.games.filter((g) => g.status === 'live' && g.promo);
-  const rank = (g: LobbyGame) => (g.spotlight ? SPOT[g.spotlight].rank : 3);
+  // an unknown spotlight value is ignored, never fatal
+  const spot = (g: LobbyGame) => (g.spotlight && g.spotlight in SPOT ? SPOT[g.spotlight as keyof typeof SPOT] : undefined);
+  const rank = (g: LobbyGame) => spot(g)?.rank ?? 3;
   const list = [...live].sort((a, b) => rank(a) - rank(b) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt));
   const card = (g: LobbyGame) => {
-    const sp = g.spotlight ? SPOT[g.spotlight] : isNew(g) ? { label: 'New Release', icon: 'new' } : null;
-    const kind = g.spotlight ?? 'new';
+    const sp = spot(g) ?? (isNew(g) ? { label: 'New Release', icon: 'new' } : null);
+    const kind = spot(g) ? g.spotlight! : 'new';
     return `<article class="gbn-card" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
       <img class="gbn-art" src="${esc(g.promo!)}" alt="" loading="lazy">
       <div class="gbn-copy">

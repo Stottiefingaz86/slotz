@@ -125,11 +125,13 @@
       "base",
       "motherLode"
     ],
-    "hitRate": 0.42780999126599917,
+    "hitRate": 0.427816640809375,
     "featureOdds": 325,
     "url": "games/lantern-lode/",
+    "thumb": "art/lantern-lode/thumb.jpg?v=4a85437e",
+    "tile": "art/lantern-lode/tile.png?v=89d5ee22",
+    "promo": "art/lantern-lode/promo.jpg?v=5dbc25cb",
     "releasedAt": "2026-12-15",
-    "spotlight": "new",
     "status": "live",
     "description": "Dig with Digby the mole through a lantern-lit gem mine. Clusters of 5+ gems pay on an 8×8 grid that tumbles. Lantern wilds grow with every win they power and hop to the next cell, and three of them start free spins where they stay for the whole bonus. Gold nuggets fill your mine cart, which is saved between visits; fill it for a free Mother Lode bonus. Win up to 20,000× your bet, 96% RTP."
   },
