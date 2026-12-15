@@ -28,7 +28,7 @@ export interface Limits {
 }
 
 /** games settled from the player's seeds alone, with no pre-simulated books */
-export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'chicken', 'scratch'];
+export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'chicken', 'scratch', 'blackjack'];
 
 export interface GameEntry {
   id: string;
@@ -128,6 +128,21 @@ export interface Session {
   crash?: CrashState;
   /** Chicken: the crossing in progress (car slots stay on the server until it ends) */
   chicken?: ChickenState;
+  /** Blackjack: the hand in progress (the shoe stays on the server until the hand is over) */
+  blackjack?: BlackjackState;
+}
+
+export interface BlackjackState {
+  roundId: string;
+  nonce: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  shoe: number[];
+  pp: Micros;
+  t21: Micros;
+  game: import('./blackjack.js').BjGame;
+  /** wallet debits taken so far for this hand (doubles, split, insurance) */
+  debits: number;
 }
 
 export interface ChickenState {

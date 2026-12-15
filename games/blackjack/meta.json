@@ -1,0 +1,15 @@
+{
+  "name": "Blackjack",
+  "studio": "Slotzi Originals",
+  "tags": ["new", "originals", "table"],
+  "status": "live",
+  "releasedAt": "2026-12-15",
+  "description": "Eight-deck blackjack, freshly shuffled for every hand and provably fair. Blackjack pays 3:2, the dealer stands on all 17s, double after split, insurance, and two side bets: Perfect Pairs (up to 25:1) and 21+3 (up to 100:1). 99.51% RTP with the best play.",
+  "original": {
+    "mechanic": "blackjack",
+    "rtp": 0.9951,
+    "maxWinX": 135,
+    "volatility": "low",
+    "rtpRange": [0.959, 0.9951]
+  }
+}

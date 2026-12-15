@@ -10,7 +10,8 @@ export const SCRATCH_TYPES: Record<string, 'numbers' | 'sets' | 'match3'> = { 'e
 import type { WheelRisk } from './wheel.js';
 import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
-import type { ChickenState } from './types.js';
+import type { BlackjackState, ChickenState } from './types.js';
+import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
 import { BOOKLESS_MECHANICS } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
 import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
@@ -122,6 +123,10 @@ export interface PlayResult {
   cart?: { count: number; capacity: number; added: number; full: boolean };
   bonus?: PlayResult;
 }
+
+/** one letter per blackjack action, kept on the round so it can be replayed */
+const ACTION_CODE: Record<BjAction, string> = { hit: 'h', stand: 's', double: 'd', split: 'p', insurance: 'i', noInsurance: 'n' };
+const CODE_ACTION: Record<string, BjAction> = Object.fromEntries(Object.entries(ACTION_CODE).map(([a, c]) => [c, a as BjAction]));
 
 export class Platform {
   readonly store: Store;
@@ -501,6 +506,8 @@ export class Platform {
     if (s.crash && !s.crash.settled && this.now() < s.crash.crashAt) throw new PlatformError('BAD_REQUEST', 'wait for the round to end');
     // revealing the seed mid-crossing would give the car slots away
     if (s.chicken?.status === 'open') throw new PlatformError('BAD_REQUEST', 'finish the crossing first');
+    // and mid-hand would give the shoe away
+    if (s.blackjack && s.blackjack.game.phase !== 'done') throw new PlatformError('BAD_REQUEST', 'finish the hand first');
     const seeds = await this.seeds(s);
     const revealed = { serverSeed: seeds.serverSeed, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, lastNonce: seeds.nonce, at: this.now() };
     seeds.revealed = [revealed, ...seeds.revealed].slice(0, 20);
@@ -1241,6 +1248,192 @@ export class Platform {
     return balance;
   }
 
+  // ------------------------------------------------------------------ blackjack (originals)
+  /**
+   * A hand: bjStart (debit the bet and any side bets; the shoe is fixed from the seeds and the first
+   * four cards dealt) → bjAct… (hit / stand / double / split / insurance; doubles, the split and
+   * insurance are debited as they are taken) → settled when the last hand is done. The shoe and the
+   * dealer's hole card leave the server only when the hand is over.
+   */
+  private bjView(b: BlackjackState, extra: object = {}) {
+    const g = b.game;
+    const done = g.phase === 'done';
+    return {
+      roundId: b.roundId, nonce: b.nonce, serverSeedHash: b.serverSeedHash, clientSeed: b.clientSeed,
+      ...bjPublic(g),
+      status: done ? 'done' : 'open',
+      log: done ? g.log : undefined,
+      ...extra,
+    };
+  }
+
+  private async bjSession(token: string) {
+    const s = await this.session(token);
+    if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
+    const game = await this.store.get('games', s.gameId);
+    if (!game || game.mechanic !== 'blackjack') throw new PlatformError('BAD_REQUEST', 'not a blackjack game');
+    return { s, game };
+  }
+
+  /** The hand in progress, if any (to resume after a reload). */
+  async bjState(token: string) {
+    const { s } = await this.bjSession(token);
+    const balance = await this.crashBalance(s);
+    return s.blackjack && s.blackjack.game.phase !== 'done' ? this.bjView(s.blackjack, { balance }) : { status: 'none', balance };
+  }
+
+  /** take more of the player's money for this hand (double, split, insurance) */
+  private async bjDebit(s: Session, b: BlackjackState, amount: Micros, what: string): Promise<Micros> {
+    if (s.mode === 'fun') {
+      if (s.funBalance! < amount) throw new PlatformError('INSUFFICIENT_FUNDS');
+      s.funBalance = s.funBalance! - amount;
+      return s.funBalance;
+    }
+    const op = await this.operator(s.operatorId);
+    const p = await this.player(s.playerId);
+    b.debits += 1;
+    const call: WalletCall = { txId: `${b.roundId}:${what}`, roundId: b.roundId, gameId: s.gameId, sessionId: s.id, currency: s.currency, amount, type: 'bet' };
+    try {
+      const balance = await this.wallet(op).debit(op, p, call);
+      await this.tx(call, op, p, 'ok', balance);
+      return balance;
+    } catch (e) {
+      await this.tx(call, op, p, 'failed', undefined, e instanceof PlatformError ? e.code : 'WALLET_ERROR');
+      throw e;
+    }
+  }
+
+  async bjStart(token: string, req: { bet: Micros; pp?: Micros; t21?: Micros }) {
+    const { s, game } = await this.bjSession(token);
+    if (s.blackjack && s.blackjack.game.phase !== 'done') throw new PlatformError('BAD_REQUEST', 'a hand is already in progress');
+    const op = await this.operator(s.operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const cfg = this.gameCfg(op, game);
+    if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
+    const p = await this.player(s.playerId);
+    if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    const bet = Math.round(req.bet);
+    const pp = Math.max(0, Math.round(req.pp ?? 0));
+    const t21 = Math.max(0, Math.round(req.t21 ?? 0));
+    const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
+    const inLimits = (v: number) => v * fx >= op.limits.minBet * 0.98 && v * fx <= op.limits.maxBet * 1.02;
+    if (!(bet > 0) || !inLimits(bet)) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    if ((pp > 0 && (pp > bet || !inLimits(pp))) || (t21 > 0 && (t21 > bet || !inLimits(t21)))) throw new PlatformError('LIMIT_EXCEEDED', 'a side bet can be up to the main bet');
+    // the most this hand could pay must fit under the operator's max win
+    const cap = await this.winCap(op, game, bet, s.currency);
+    if ((8 * bet + 26 * pp + 101 * t21) / bet > cap) throw new PlatformError('LIMIT_EXCEEDED', 'bet too large for the max win');
+
+    const seeds = await this.seeds(s);
+    seeds.nonce += 1;
+    await this.store.put('seeds', seeds);
+    const shoe = await bjShoe(seeds.serverSeed, seeds.clientSeed, seeds.nonce);
+    const stake = bet + pp + t21;
+    const tags = ['blackjack', `pp:${pp}`, `t21:${t21}`];
+    const round: Round = {
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
+      currency: s.currency, bet, stake, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
+      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: shoeTicket(shoe), status: 'open', tags, createdAt: this.now(),
+    };
+    await this.store.put('rounds', round);
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      if (s.funBalance! < stake) {
+        await this.store.put('rounds', { ...round, status: 'failed', error: 'INSUFFICIENT_FUNDS' });
+        throw new PlatformError('INSUFFICIENT_FUNDS');
+      }
+      s.funBalance = s.funBalance! - stake;
+      balance = s.funBalance;
+    } else {
+      const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: stake, type: 'bet' };
+      try {
+        balance = await this.wallet(op).debit(op, p, call);
+        await this.tx(call, op, p, 'ok', balance);
+      } catch (e) {
+        const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
+        await this.tx(call, op, p, 'failed', undefined, code);
+        await this.store.put('rounds', { ...round, status: 'failed', error: code });
+        throw e;
+      }
+    }
+    round.status = 'debited';
+    await this.store.put('rounds', round);
+    const g = bjDeal(shoe, bet, pp, t21);
+    s.blackjack = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, shoe, pp, t21, game: g, debits: 0 };
+    await this.store.put('sessions', s);
+    if (g.phase === 'done') balance = await this.bjSettle(s);
+    return this.bjView(s.blackjack, { balance });
+  }
+
+  async bjAct(token: string, action: BjAction) {
+    const { s } = await this.bjSession(token);
+    const b = s.blackjack;
+    if (!b || b.game.phase === 'done') throw new PlatformError('BAD_REQUEST', 'no hand in progress');
+    if (!legalActions(b.game).includes(action)) throw new PlatformError('BAD_REQUEST', `${action} is not allowed now`);
+    const cost = actionCost(b.game, action);
+    let balance: Micros | undefined;
+    if (cost > 0) {
+      const n = b.game.actions.filter((a) => a === action).length;
+      balance = await this.bjDebit(s, b, cost, `${action}${n ? n + 1 : ''}`);
+      const round = await this.round(b.roundId);
+      round.stake += cost;
+      await this.store.put('rounds', round);
+    }
+    bjAct(b.shoe, b.game, action);
+    await this.store.put('sessions', s);
+    if ((b.game.phase as string) === 'done') balance = await this.bjSettle(s);
+    return this.bjView(b, { balance: balance ?? (await this.crashBalance(s)) });
+  }
+
+  /** expected return of what was staked on this hand, for the operator report */
+  private bjExpected(b: BlackjackState) {
+    const g = b.game;
+    const ins = g.insurance?.bet ?? 0;
+    const main = g.staked - b.pp - b.t21 - ins;
+    // insurance on 8 decks returns 3 × P(ten in the hole) ≈ 3 × 128 / 415 (a touch less with tens in the player's hand)
+    return main * BJ_RTP + b.pp * PP_RTP + b.t21 * T21_RTP + ins * 0.925;
+  }
+
+  private async bjSettle(s: Session): Promise<Micros> {
+    const b = s.blackjack!;
+    const g = b.game;
+    const win = g.returned;
+    const round = await this.round(b.roundId);
+    round.stake = g.staked;
+    round.win = win;
+    round.payoutX = Math.round((win / g.bet) * 100) / 100;
+    round.bookId = g.next;
+    round.tags = ['blackjack', `pp:${b.pp}`, `t21:${b.t21}`, `a:${g.actions.map((a) => ACTION_CODE[a]).join('')}`,
+      ...g.hands.map((h) => h.result!), ...(g.side.pp?.kind ? ['pp:' + g.side.pp.kind] : []), ...(g.side.t21?.kind ? ['t21:' + g.side.t21.kind] : [])];
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      s.funBalance = s.funBalance! + win;
+      balance = s.funBalance;
+    } else if (win > 0) {
+      const op = await this.operator(s.operatorId);
+      const p = await this.player(s.playerId);
+      const call: WalletCall = { txId: `${round.id}:win`, roundId: round.id, gameId: s.gameId, sessionId: s.id, currency: s.currency, amount: win, type: 'win' };
+      try {
+        balance = await this.wallet(op).credit(op, p, call);
+        await this.tx(call, op, p, 'ok', balance);
+      } catch (e) {
+        await this.tx(call, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+        round.error = 'WIN_PENDING';
+        await this.store.put('rounds', round);
+        await this.store.put('sessions', s);
+        throw new PlatformError('WALLET_ERROR', 'win pending: it will be paid when the wallet answers');
+      }
+    } else {
+      balance = await this.crashBalance(s);
+    }
+    round.status = 'closed';
+    round.closedAt = this.now();
+    await this.store.put('rounds', round);
+    await this.store.put('sessions', s);
+    await this.rollup(round, g.staked ? this.bjExpected(b) / g.staked : BJ_RTP);
+    for (const l of this.listeners) l({ type: 'round', round });
+    return balance;
+  }
+
   /** A replay-only session for a round (support, disputes, streamers). */
   async replaySession(roundId: string) {
     const r = await this.round(roundId);
@@ -1261,6 +1454,13 @@ export class Platform {
     const serverSeed = rev?.serverSeed ?? (seeds.serverSeedHash === r.serverSeedHash ? seeds.serverSeed : undefined);
     if (!serverSeed) return { ok: false, reason: 'seed no longer held', revealed: false };
     if ((await sha256Hex(serverSeed)) !== r.serverSeedHash) return { ok: false, reason: 'seed does not match its hash', revealed: !!rev };
+    if (r.tags.includes('blackjack')) {
+      const num = (k: string) => Number(r.tags.find((t) => t.startsWith(k + ':') && /^\w+:\d+$/.test(t))?.split(':')[1] ?? 0);
+      const acts = [...(r.tags.find((t) => t.startsWith('a:'))?.slice(2) ?? '')].map((c) => CODE_ACTION[c]!).filter(Boolean);
+      const shoe = await bjShoe(serverSeed, r.clientSeed, r.nonce);
+      const g = bjReplay(shoe, r.bet, num('pp'), num('t21'), acts);
+      return { ok: shoeTicket(shoe) === r.ticket && g.returned === r.win, ticket: shoeTicket(shoe), bookId: g.next, blackjack: { shoe: shoe.slice(0, g.next), dealer: g.dealer, hands: g.hands.map((h) => h.cards), returned: g.returned, staked: g.staked }, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
     if (r.tags.includes('chicken')) {
       const d = r.tags.find((t) => t.startsWith('difficulty:'))?.slice(11) as ChickenDifficulty;
       const cars = await chickenCars(serverSeed, r.clientSeed, r.nonce, d);
