@@ -66,47 +66,23 @@ function render() {
     <div class="game">
       <main class="stage" data-stage>
         <div class="table" aria-hidden="true"></div>
-        <div class="recent" data-hist aria-label="Last cards"></div>
         <div class="toast" data-toast hidden></div>
         <div class="wincard" data-wincard hidden><small data-wc-t>YOU WON</small><b data-wc-amt></b><span data-wc-x></span></div>
       </main>
-      <section class="ctl">
-        <div class="col c">
-          <button class="act bet" data-act><b data-act-t>Buy card</b><small data-act-s></small></button>
-        </div>
-        <div class="col l">
-          <label class="fl"><span>Stake</span><span class="muted" data-top></span></label>
-          <div class="field bet">
-            <span class="cur" data-cur></span>
-            <input data-bet inputmode="decimal" value="${store.get('bet', '1.00')}" aria-label="Stake per card">
-            <button data-half aria-label="Halve stake">½</button><button data-double aria-label="Double stake">2×</button>
-          </div>
-        </div>
-        <div class="col r">
-          <div class="auto-only">
-            <label class="fl"><span>Number of cards</span><span class="muted">0 = until stopped</span></label>
-            <div class="field"><input data-count inputmode="numeric" value="${store.get('count', '10')}" aria-label="Number of cards"><span class="suffix">cards</span></div>
-          </div>
-          <div class="manual-only odds"><span class="fl"><span>Odds</span></span><div class="oddsline"><b>1 in ${ODDS}</b> cards wins · RTP ${(SCRATCH_RTP * 100).toFixed(0)}%</div></div>
-          <div class="seg mode" role="tablist">
-            <button class="on" data-tab="manual" role="tab">Manual</button>
-            <button data-tab="auto" role="tab">Auto</button>
-          </div>
-        </div>
-      </section>
     </div>
-    <section class="mybets">
-      <h3>Your cards</h3>
-      <table><thead><tr><th>Card</th><th>Stake</th><th>Winning numbers</th><th>Multiplier</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="5">Your cards this session show here.</td></tr></tbody></table>
-    </section>
   </div>`;
 }
 
 // ------------------------------------------------------------------ inputs
-const betMicros = () => Math.round(Math.max(0, parseFloat($<HTMLInputElement>('[data-bet]').value) || 0) * MICRO);
-function setBet(micros: number) {
-  $<HTMLInputElement>('[data-bet]').value = (micros / MICRO).toFixed(2);
-  store.set('bet', (micros / MICRO).toFixed(2));
+const BETS = [0.1, 0.2, 0.4, 0.5, 1, 2, 4, 5, 10, 20, 50, 100];
+let betIndex = Math.max(0, BETS.indexOf(Number(store.get('bet', '1'))));
+if (BETS[betIndex] === undefined) betIndex = 4;
+const betMicros = () => Math.round(BETS[betIndex]! * MICRO);
+function pickBet(i: number) {
+  if (live() || st.auto.running || st.busy) return;
+  betIndex = Math.max(0, Math.min(BETS.length - 1, i));
+  store.set('bet', String(BETS[betIndex]));
+  chrome.setBet(betIndex);
   sync();
 }
 function setBalance(b: number) {
@@ -135,7 +111,7 @@ async function buy() {
     st.cur = { ...r, bet, clientSeed: st.clientSeed, finished: false };
     setBalance(r.balance - r.win); // the win is added once the card is scratched
     $('[data-wincard]').hidden = true;
-    if (!st.done.length && st.tab === 'manual') toast('Scratch the silver with your finger or mouse', 'info');
+    if (!st.done.length && !st.auto.running) toast('Scratch the silver with your finger or mouse', 'info');
     await card.dealOut();
     card.print({
       winning: r.card.winning, spots: r.card.spots, stake: bet / MICRO, cur: curSym(), odds: ODDS,
@@ -202,7 +178,7 @@ async function revealAll() {
   if (!live() || st.revealing) return;
   st.revealing = true;
   sync();
-  await card.revealAll(st.auto.running && st.auto.remaining > 20);
+  await card.revealAll(turbo === 2 || (st.auto.running && st.auto.remaining > 20), turbo === 1);
   st.revealing = false;
   if (scratchPay(st.cur!.card).winAll) card.glowAll();
   sync();
@@ -216,8 +192,6 @@ async function finish() {
   setBalance(c.balance);
   clearCurrent();
   st.done.unshift({ nonce: c.nonce, bet: c.bet, x: c.x, win: c.win, serverSeedHash: c.serverSeedHash, clientSeed: c.clientSeed, card: c.card });
-  renderHist();
-  renderBets();
   if (c.win > 0) {
     const big = c.x >= 50;
     sound.win(big);
@@ -234,7 +208,8 @@ async function finish() {
   }
 }
 
-// ------------------------------------------------------------------ auto
+// ------------------------------------------------------------------ auto and turbo
+let turbo = Number(store.get('turbo', '0')) % 3;
 async function autoNext() {
   if (!st.auto.running) return;
   if (!st.auto.infinite && st.auto.remaining <= 0) return stopAuto();
@@ -242,21 +217,18 @@ async function autoNext() {
   if (await buy()) await revealAll();
   sync();
 }
-function startAuto() {
-  const n = Math.max(0, parseInt($<HTMLInputElement>('[data-count]').value, 10) || 0);
-  st.auto = { running: true, remaining: n, infinite: n === 0 };
-  store.set('count', String(n));
+function startAuto(rounds: number) {
+  if (live() || st.busy) return;
+  st.auto = { running: true, remaining: rounds === Infinity ? 0 : rounds, infinite: rounds === Infinity };
   void autoNext();
 }
 function stopAuto() {
   st.auto.running = false;
   sync();
 }
-
 function mainAction() {
   if (st.auto.running) return stopAuto();
   if (live()) return void revealAll();
-  if (st.tab === 'auto') return startAuto();
   void buy();
 }
 
@@ -280,40 +252,18 @@ function loadCurrent() {
 
 // ------------------------------------------------------------------ view
 function sync() {
-  const a = $('[data-act]');
-  const t = $('[data-act-t]'), s = $('[data-act-s]');
-  const bet = betMicros();
-  a.classList.remove('bet', 'go', 'stop');
-  if (st.auto.running) {
-    a.classList.add('stop');
-    t.textContent = 'Stop auto';
-    s.textContent = st.auto.infinite ? 'until stopped' : `${st.auto.remaining} cards left`;
-  } else if (live()) {
-    a.classList.add('go');
-    t.textContent = 'Reveal all';
-    s.textContent = 'or scratch it yourself';
-  } else {
-    a.classList.add('bet');
-    t.textContent = st.tab === 'auto' ? 'Start auto' : 'Buy card';
-    s.textContent = `${curSym() === '$' ? '$' : ''}${money(bet)}${curSym() === '$' ? '' : ' ' + st.currency}`;
-  }
-  (a as HTMLButtonElement).disabled = st.busy || (live() && st.revealing && !st.auto.running);
-  const lock = live() || st.auto.running || st.busy;
-  document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('[data-bet], [data-half], [data-double], [data-count], [data-tab]').forEach((el) => (el.disabled = lock));
-  $('[data-top]').textContent = `Top prize ${curSym() === '$' ? '$' : ''}${(bet / MICRO * 10000).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-  if (chrome?.menuOpen) chrome.render();
+  if (!chrome) return;
+  chrome.setSpin({
+    icon: live() ? 'reveal' : 'spin',
+    busy: st.busy || st.revealing,
+    autoLeft: st.auto.running ? (st.auto.infinite ? Infinity : st.auto.remaining) : null,
+    disabled: !st.auto.running && (st.busy || (live() && st.revealing)),
+  });
+  chrome.setLocked(live() || st.auto.running || st.busy);
+  chrome.setTurbo(turbo);
+  if (chrome.menuOpen) chrome.render();
 }
-
 const fmtOdds = (v: number) => (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1).replace(/\.0$/, ''));
-
-function renderHist() {
-  $('[data-hist]').innerHTML = st.done.slice(0, 6).map((d, i) => `<span class="chip ${d.win > 0 ? 'won' : 'lost'}${i === 0 ? ' new' : ''}" title="Card ${d.nonce}">${d.win > 0 ? fmtX(d.x) : '0×'}</span>`).join('');
-}
-function renderBets() {
-  $('[data-bets]').innerHTML = st.done.length
-    ? st.done.slice(0, 50).map((b) => `<tr><td>${b.nonce}</td><td>${money(b.bet)}</td><td class="r">${b.card.winning.map((n) => String(n).padStart(2, '0')).join(' · ')}</td><td class="${b.win > 0 ? 'g' : 'r'}">${b.win > 0 ? fmtX(b.x) : '0×'}</td><td class="${b.win > b.bet ? 'g' : 'r'}">${b.win > b.bet ? '+' : ''}${money(b.win - b.bet)}</td></tr>`).join('')
-    : `<tr class="empty"><td colspan="5">Your cards this session show here.</td></tr>`;
-}
 
 let cardT = 0;
 function winCard(title: string, x: number, win: number) {
@@ -432,23 +382,13 @@ async function rotate() {
 function wire() {
   document.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
-    const tab = t.closest<HTMLElement>('[data-tab]');
-    if (tab && !st.auto.running && !live()) {
-      st.tab = tab.dataset.tab as 'manual' | 'auto';
-      document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b === tab));
-      $('.ctl').classList.toggle('is-auto', st.tab === 'auto');
-      return sync();
-    }
-    if (t.closest('[data-act]')) return mainAction();
-    if (t.closest('[data-half]')) return setBet(Math.round(betMicros() / 2));
-    if (t.closest('[data-double]')) return setBet(Math.min(st.balance, betMicros() * 2));
     if (t.closest('[data-rotate]')) return void rotate();
     if (t.closest('[data-cs-save]')) {
       const v = $<HTMLInputElement>('[data-cs]').value.trim();
       if (!v) return;
       const r = await st.client.call<{ clientSeed: string }>('game', 'setClientSeed', { session: st.session, clientSeed: v });
       st.clientSeed = r.clientSeed;
-      return toast('Client seed changed: it applies from the next card', 'info');
+      return toast('Client seed changed: it applies from the next card');
     }
     if (t.closest('[data-v-go]')) {
       const ss = $<HTMLInputElement>('[data-v-ss]').value.trim(), cs = $<HTMLInputElement>('[data-v-cs]').value.trim(), n = parseInt($<HTMLInputElement>('[data-v-n]').value, 10);
@@ -458,23 +398,16 @@ function wire() {
       }
       const c = await scratchCard(ss, cs, n);
       $('[data-v-res]').textContent = `Pays ${fmtX(scratchPay(c).x)}. ${cardLine(c)}`;
-      return;
     }
   });
-  document.addEventListener('input', (e) => {
-    if ((e.target as HTMLElement).matches('[data-bet]')) store.set('bet', (e.target as HTMLInputElement).value);
-    sync();
-  });
-  $('[data-bet]').addEventListener('blur', () => setBet(betMicros()));
   document.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).matches('input, select') || chrome?.menuOpen) return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) mainAction();
     }
-    const idle = !st.auto.running && !live();
-    if (e.key === 'a' && idle) setBet(Math.round(betMicros() / 2));
-    if (e.key === 's' && idle) setBet(Math.min(st.balance, betMicros() * 2));
+    if (e.key === 'a') pickBet(betIndex - 1);
+    if (e.key === 's') pickBet(betIndex + 1);
   });
 }
 
@@ -510,6 +443,21 @@ async function boot() {
     history: historyHtml,
     fair: fairHtml,
     onSettings: (s) => sound.setOn(s.sound),
+    bar: {
+      bets: BETS,
+      betIndex,
+      onBet: (i) => pickBet(i),
+      onSpin: mainAction,
+      onTurbo: () => {
+        turbo = (turbo + 1) % 3;
+        store.set('turbo', String(turbo));
+        toast(['Normal reveal', 'Fast reveal', 'Instant reveal'][turbo]!);
+        sync();
+      },
+      onAuto: (n) => startAuto(n),
+      onStopAuto: stopAuto,
+      autoLabel: 'Cards',
+    },
     theme: { '--sm-accent': '#22c55e', '--sm-accent-2': '#86efac', '--sm-accent-ink': '#052814', '--sm-surface-solid': '#121816', '--sm-glass': 'rgba(12,20,16,.62)' },
   });
   chrome.mount();
@@ -523,6 +471,15 @@ async function boot() {
   [brand, coinImg] = await Promise.all([load('./art/slotzi.png'), load('./art/coin_s.png')]);
   await Promise.all(['24px "Titan One"', '700 14px "Barlow Condensed"', '800 14px "Barlow Condensed"', '600 14px "Barlow Condensed"', '600 14px "Outfit Variable"'].map((f) => document.fonts.load(f).catch(() => undefined)));
   card = new CardView($('[data-stage]'));
+  // the card fits between the shared top bar and bottom bar
+  const fit = () => {
+    const stage = $('[data-stage]');
+    stage.style.paddingTop = `${Math.round(chrome.topInset() + 6)}px`;
+    stage.style.paddingBottom = `${Math.round(chrome.barInset() + 6)}px`;
+    card.layout();
+  };
+  fit();
+  addEventListener('resize', fit);
   card.onReveal = onReveal;
   card.onScratch = (n, v) => sound.scratch(n, v);
   await card.prepare();

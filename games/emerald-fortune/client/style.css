@@ -291,3 +291,16 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 /* last cards sit under the top bar */
 .recent { top: 92px; }
 @media (max-width: 899px) { .recent { top: 72px; } }
+
+/* ================================================================ single screen like the slots: top bar · table · bottom bar */
+.ck, .game { height: 100vh; height: 100svh; min-height: 0; }
+.stage { height: 100%; padding-top: 84px; }
+.recent, .mybets, .ctl { display: none !important; }
+.sm-chrome .sm-bar { z-index: 40; }
+.sm-spin svg { pointer-events: none; }
+@media (max-width: 899px) { .stage { height: 100%; } }
+/* bars above the table, sheets above the bars */
+.sm-chrome .sm-top, .sm-chrome .sm-bar { z-index: 10; }
+.sm-chrome .sm-scrim { z-index: 60; }
+.sm-chrome .sm-sheet { z-index: 61; }
+.sm-chrome .sm-toast { z-index: 70; }

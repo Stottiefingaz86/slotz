@@ -374,12 +374,12 @@ function sealText(c: CanvasRenderingContext2D, color: string) {
   c.rotate(0.14);
   c.textAlign = 'center';
   c.fillStyle = color;
-  c.font = `700 12px ${FONT_CAP}`;
+  c.font = `800 13px ${FONT_CAP}`;
   c.fillText('TOP PRIZE', 0, -14);
   c.font = `21px ${FONT_NUM}`;
   c.fillText('10,000×', 0, 11);
-  c.font = `700 11px ${FONT_CAP}`;
-  c.fillText('YOUR STAKE', 0, 28);
+  c.font = `800 12px ${FONT_CAP}`;
+  c.fillText('YOUR STAKE', 0, 29);
   c.restore();
 }
 
@@ -578,9 +578,9 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.fillStyle = ink;
     c.font = `38px ${FONT_NUM}`;
     c.fillText(String(p.winning[i]).padStart(2, '0'), s.cx, s.cy + 10);
-    c.font = `700 12px ${FONT_CAP}`;
-    c.fillStyle = '#5b6168';
-    c.fillText(numberCaption(p.winning[i]!), s.cx, s.cy + 28);
+    c.font = `800 13px ${FONT_CAP}`;
+    c.fillStyle = '#4a5058';
+    c.fillText(numberCaption(p.winning[i]!), s.cx, s.cy + 29);
     c.restore();
   }
   for (let i = 0; i < 15; i++) {
@@ -596,9 +596,9 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
       c.fillStyle = ink;
       c.font = `32px ${FONT_NUM}`;
       c.fillText(String(sp.n).padStart(2, '0'), cx, a.y + 31);
-      c.font = `700 9.5px ${FONT_CAP}`;
-      c.fillStyle = '#7a8087';
-      c.fillText(numberCaption(sp.n!), cx, a.y + 43);
+      c.font = `800 11px ${FONT_CAP}`;
+      c.fillStyle = '#4a5058';
+      c.fillText(numberCaption(sp.n!), cx, a.y + 44);
     } else if (sp.kind === 'star') {
       star(c, cx - 26, a.y + 23, 14);
       c.font = `800 13px ${FONT_CAP}`;
@@ -630,9 +630,9 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   c.save();
   c.textAlign = 'left';
   c.fillStyle = '#eafff3';
-  c.font = `700 13.5px ${FONT_CAP}`;
-  c.fillText('Match any of YOUR NUMBERS to any of the WINNING NUMBERS to win the PRIZE', 30, 905);
-  c.fillText('shown for that number.  Find a ★ to win that PRIZE instantly.  Find a ◆ to win ALL 15 PRIZES!', 30, 922);
+  c.font = `800 17px ${FONT_CAP}`;
+  c.fillText('Match any YOUR NUMBER to a WINNING NUMBER to win its PRIZE.', 30, 906);
+  c.fillText('★ wins its PRIZE instantly  ·  ◆ wins ALL 15 PRIZES', 30, 926);
   rr(c, 30, 936, 232, 36, 18);
   c.fillStyle = GOLD;
   c.fill();
@@ -641,9 +641,9 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   c.textAlign = 'center';
   c.fillText('15 CHANCES TO WIN!', 146, 961);
   c.textAlign = 'right';
-  c.font = `700 11px ${FONT_CAP}`;
-  c.fillStyle = 'rgba(234,255,243,.75)';
-  c.fillText('ODDS OF WINNING', W - 30, 948);
+  c.font = `800 13px ${FONT_CAP}`;
+  c.fillStyle = 'rgba(234,255,243,.85)';
+  c.fillText('ODDS OF WINNING', W - 30, 947);
   c.font = `22px ${FONT_NUM}`;
   c.fillStyle = '#fff';
   c.fillText(`1 IN ${p.odds}`, W - 30, 972);

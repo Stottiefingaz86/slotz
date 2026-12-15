@@ -102,9 +102,10 @@ export class CardView {
 
   layout() {
     const r = this.stage.getBoundingClientRect();
-    const top = parseFloat(getComputedStyle(this.stage).paddingTop) || 0;
-    const pad = r.width < 560 ? 14 : 28;
-    const h = Math.max(200, Math.min(r.height - top - pad * 2, ((r.width - pad * 2) * H) / W));
+    const cs = getComputedStyle(this.stage);
+    const top = parseFloat(cs.paddingTop) || 0, bot = parseFloat(cs.paddingBottom) || 0;
+    const pad = r.width < 560 ? 6 : 10;
+    const h = Math.max(200, Math.min(r.height - top - bot - pad * 2, ((r.width - pad * 2) * H) / W));
     this.el.style.height = `${h}px`;
     this.el.style.width = `${(h * W) / H}px`;
     const d = Math.min(2, devicePixelRatio || 1);
@@ -334,7 +335,7 @@ export class CardView {
     this.onReveal(a.id);
   }
 
-  async revealAll(fast = false) {
+  async revealAll(fast = false, quick = false) {
     const groups = [[0, 1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15], [16, 17, 18]];
     for (const g of groups) {
       const todo = g.filter((i) => !this.revealed.has(this.A[i]!.id));
@@ -343,10 +344,10 @@ export class CardView {
         await Promise.all(todo.map((i) => this.clearArea(i, 80)));
         continue;
       }
-      await Promise.all(todo.map((i, k) => this.autoScratch(i, k * 40)));
+      await Promise.all(todo.map((i, k) => this.autoScratch(i, quick ? 0 : k * 40, quick ? 110 : 230)));
     }
   }
-  private async autoScratch(ai: number, delay: number) {
+  private async autoScratch(ai: number, delay: number, dur = 230) {
     await new Promise((r) => setTimeout(r, delay));
     const a = this.A[ai]!;
     const b = a.box;
@@ -358,7 +359,7 @@ export class CardView {
       pts.push({ x: r % 2 ? b.x + 6 : b.x + b.w - 6, y: y + (b.h - 16) / rows / 2 });
     }
     let prev = pts[0]!;
-    const t0 = performance.now(), dur = 230;
+    const t0 = performance.now();
     let done = 0;
     while (!this.revealed.has(a.id) && !this.clearing.has(a.id)) {
       const u = Math.min(1, (performance.now() - t0) / dur);

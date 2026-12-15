@@ -30,7 +30,24 @@ export interface ChromeOptions {
   onSettings?: (s: ChromeSettings) => void;
   /** CSS token overrides applied after the shared styles */
   theme?: Record<string, string>;
+  /** the slots' bottom bar: bet pill, turbo, spin, autoplay */
+  bar?: ChromeBar;
 }
+export interface ChromeBar {
+  /** bet levels in currency units */
+  bets: number[];
+  betIndex: number;
+  onBet: (index: number) => void;
+  onSpin: () => void;
+  onTurbo?: () => void;
+  /** autoplay: start with this many rounds (Infinity = until stopped) */
+  onAuto: (rounds: number) => void;
+  onStopAuto: () => void;
+  autoLabel?: string;
+}
+/** what the spin button shows */
+export type SpinState = { icon: 'spin' | 'reveal'; busy?: boolean; autoLeft?: number | null; disabled?: boolean };
+const REVEAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 14l5-5M7 18l9-9M12 19l6-6"/></svg>';
 
 const TABS: [ChromeTab, string, 'book' | 'info' | 'gear' | 'clock' | 'shield'][] = [
   ['paytable', 'Paytable', 'book'],
@@ -69,6 +86,9 @@ export class GameChrome {
     reducedMotion: store.get('reducedMotion', false),
   };
   private shown: number | null = null;
+  private locked = false;
+  private autoLeft: number | null = null;
+  private autoPick = 25;
   private raf = 0;
 
   constructor(private o: ChromeOptions) {}
@@ -102,7 +122,33 @@ export class GameChrome {
           <div class="sm-balance sm-glass" role="status" aria-label="Balance">${this.pegged() ? '' : `<span class="coin" title="${esc(this.o.currency)}">${coin(this.o.currency)}</span>`}<b class="sm-num" data-c-v="balance">—</b></div>
         </div>
       </div>
+      ${this.o.bar ? `<div class="sm-bar"><div class="sm-bar-in nobuy">
+        <div class="sm-pill sm-bet sm-glass bet">
+          <button class="sm-step" data-c="betDown" aria-label="Lower bet">${icons.minus}</button>
+          <button class="t" data-c="bet" aria-label="Choose bet"><span class="sm-label">Bet</span><b class="sm-num" data-c-v="bet">—</b></button>
+          <button class="sm-step" data-c="betUp" aria-label="Raise bet">${icons.plus}</button>
+        </div>
+        <div class="sm-ctrls">
+          <button class="sm-round sm-glass" data-c="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
+          <button class="sm-spin" data-c="spin" aria-label="Play">${icons.spin}</button>
+          <button class="sm-round sm-glass" data-c="auto" aria-label="Autoplay">${icons.auto}</button>
+        </div>
+      </div></div>` : ''}
       <div class="sm-scrim" data-c="close"></div>
+      <section class="sm-sheet small" data-c-small="bet" role="dialog" aria-label="Bet">
+        <div class="grab"></div>
+        <header><div><h2>Bet</h2><div class="sub">Per card</div></div><button class="sm-ib" data-c="close" aria-label="Close">${icons.close}</button></header>
+        <div class="sm-body">
+          <div class="sm-betnow"><button class="sm-step" data-c="betDown" aria-label="Lower bet">${icons.minus}</button><div class="v"><span class="sm-label">Current bet</span><b class="sm-num" data-c-v="betNow"></b></div><button class="sm-step" data-c="betUp" aria-label="Raise bet">${icons.plus}</button></div>
+          <div class="sm-chips" data-c-v="bets"></div>
+          <button class="sm-cta" data-c="close">Done</button>
+        </div>
+      </section>
+      <section class="sm-sheet small" data-c-small="auto" role="dialog" aria-label="Autoplay">
+        <div class="grab"></div>
+        <header><div><h2>Autoplay</h2><div class="sub">Stops when you tap the button again</div></div><button class="sm-ib" data-c="close" aria-label="Close">${icons.close}</button></header>
+        <div class="sm-body"><h3>${esc(this.o.bar?.autoLabel ?? 'Rounds')}</h3><div class="sm-chips seg" data-c-v="autoChips"></div><button class="sm-cta" data-c="autoStart">Start autoplay</button></div>
+      </section>
       <section class="sm-sheet" data-c-sheet role="dialog" aria-label="Menu">
         <div class="grab"></div>
         <header><div><h2>${esc(this.o.name)}</h2>${this.o.subtitle ? `<div class="sub">${esc(this.o.subtitle)}</div>` : ''}</div><button class="sm-ib" data-c="close" aria-label="Close">${icons.close}</button></header>
@@ -116,6 +162,25 @@ export class GameChrome {
       if (!el) return;
       if (el.dataset.cTab) return this.openMenu(el.dataset.cTab as ChromeTab);
       const a = el.dataset.c!;
+      const bar = this.o.bar;
+      if (bar && a === 'spin') return this.autoLeft !== null ? bar.onStopAuto() : bar.onSpin();
+      if (bar && (a === 'betUp' || a === 'betDown')) {
+        if (this.locked) return;
+        const i = Math.max(0, Math.min(bar.bets.length - 1, bar.betIndex + (a === 'betUp' ? 1 : -1)));
+        return this.pickBet(i);
+      }
+      if (bar && a === 'bet') return this.locked ? undefined : this.small('bet');
+      if (bar && a.startsWith('betAt:')) return this.pickBet(Number(a.slice(6)));
+      if (bar && a === 'turbo') return bar.onTurbo?.();
+      if (bar && a === 'auto') return this.autoLeft !== null ? bar.onStopAuto() : this.locked ? undefined : this.small('auto');
+      if (bar && a.startsWith('autoN:')) {
+        this.autoPick = a.slice(6) === 'inf' ? Infinity : Number(a.slice(6));
+        return this.renderAuto();
+      }
+      if (bar && a === 'autoStart') {
+        this.close();
+        return bar.onAuto(this.autoPick);
+      }
       if (a === 'home') this.o.onHome();
       else if (a === 'menu') this.openMenu();
       else if (a === 'sound') this.set('sound', !this.settings.sound);
@@ -126,6 +191,7 @@ export class GameChrome {
       if (e.key === 'Escape' && this.isOpen) this.close();
     });
     this.apply();
+    if (this.o.bar) this.setBet(this.o.bar.betIndex);
     const clock = this.q('[data-c-v=clock]');
     const tick = () => {
       clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -135,7 +201,68 @@ export class GameChrome {
   }
 
   get menuOpen() {
-    return this.isOpen;
+    return this.isOpen || !!this.root.querySelector('[data-c-small].open');
+  }
+  private small(which: 'bet' | 'auto') {
+    this.close();
+    if (which === 'bet') this.renderBets();
+    else this.renderAuto();
+    this.q(`[data-c-small=${which}]`).classList.add('open');
+    this.q('.sm-scrim').classList.add('open');
+  }
+  private pickBet(i: number) {
+    const bar = this.o.bar!;
+    bar.betIndex = i;
+    bar.onBet(i);
+    this.setBet(i);
+    if (this.q('[data-c-small=bet]').classList.contains('open')) this.renderBets();
+  }
+  private renderBets() {
+    const bar = this.o.bar!;
+    this.q('[data-c-v=betNow]').innerHTML = this.cash(bar.bets[bar.betIndex]!);
+    this.q('[data-c-v=bets]').innerHTML = bar.bets.map((b, i) => `<button class="sm-chip ${i === bar.betIndex ? 'on' : ''}" data-c="betAt:${i}">${this.pegged() ? '$' : ''}${b.toFixed(2)}</button>`).join('');
+  }
+  private renderAuto() {
+    this.q('[data-c-v=autoChips]').innerHTML = [10, 25, 50, 100, 500, Infinity]
+      .map((n) => `<button class="sm-chip ${this.autoPick === n ? 'on' : ''}" data-c="autoN:${n === Infinity ? 'inf' : n}">${n === Infinity ? '∞' : n}</button>`)
+      .join('');
+  }
+  /** show the chosen bet */
+  setBet(i: number) {
+    const bar = this.o.bar;
+    if (!bar) return;
+    bar.betIndex = i;
+    this.q('[data-c-v=bet]').innerHTML = this.cash(bar.bets[i]!);
+  }
+  /** bet and autoplay can't change while a round is in play */
+  setLocked(on: boolean) {
+    this.locked = on;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-c=betUp],[data-c=betDown],[data-c=bet]').forEach((b) => (b.disabled = on));
+  }
+  /** turbo level 0, 1 or 2: lights the dots */
+  setTurbo(level: number) {
+    const b = this.q('[data-c=turbo]');
+    b.classList.toggle('on', level > 0);
+    b.querySelectorAll('.lvl i').forEach((d, i) => d.classList.toggle('f', i < level));
+  }
+  /** the spin button: icon, busy ring, autoplay count */
+  setSpin(st: SpinState) {
+    const b = this.q<HTMLButtonElement>('[data-c=spin]');
+    this.autoLeft = st.autoLeft ?? null;
+    b.classList.toggle('busy', !!st.busy);
+    b.classList.toggle('auto', this.autoLeft !== null);
+    b.disabled = !!st.disabled;
+    b.innerHTML = this.autoLeft !== null ? `${icons.stop}<span class="count">${this.autoLeft === Infinity ? '∞' : this.autoLeft}</span>` : st.icon === 'reveal' ? REVEAL_ICON : icons.spin;
+    b.setAttribute('aria-label', this.autoLeft !== null ? 'Stop autoplay' : st.icon === 'reveal' ? 'Reveal all' : 'Play');
+    this.q('[data-c=auto]').classList.toggle('on', this.autoLeft !== null);
+  }
+  /** height the bottom bar takes from the bottom of the screen */
+  barInset() {
+    const bar = this.root.querySelector('.sm-bar');
+    return bar ? Math.max(0, innerHeight - bar.getBoundingClientRect().top) : 0;
+  }
+  topInset() {
+    return this.q('.sm-top').getBoundingClientRect().bottom;
   }
   openMenu(tab: ChromeTab = this.tab) {
     this.tab = tab;
@@ -146,6 +273,7 @@ export class GameChrome {
   }
   close() {
     this.isOpen = false;
+    this.root.querySelectorAll('[data-c-small].open').forEach((el) => el.classList.remove('open'));
     this.q('[data-c-sheet]').classList.remove('open');
     this.q('.sm-scrim').classList.remove('open');
   }
