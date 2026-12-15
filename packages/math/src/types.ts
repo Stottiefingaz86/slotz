@@ -134,7 +134,43 @@ export interface WheelRespinSpec {
   buys?: BuyDef[];
 }
 
-export type GameSpec = ScatterPaysTumbleSpec | WaysHoldWinSpec | WheelRespinSpec;
+/**
+ * 8×8 cluster pays with cascades and walking lantern wilds (the Jammin' Jars family).
+ * Clusters are 5+ matching gems touching side to side; lanterns are wild, stay through
+ * the cascade sequence, gain +1 multiplier for every step they help win and hop to a
+ * cleared neighbour. A losing first look can turn into a giant-gem burst. 3+ lanterns
+ * at once start free spins where lanterns never leave. Gold nuggets fill a persistent
+ * collector meter that unlocks the Mother Lode bonus (its own mode, played at no cost).
+ */
+export interface ClusterLanternsSpec {
+  mechanic: 'clusterLanterns';
+  id: string;
+  name: string;
+  grid: { cols: number; rows: number };
+  symbols: SymbolDef[];
+  minCluster: number;
+  weights: { base: WeightTable; freeSpins: WeightTable };
+  lantern: {
+    symbolId: string;
+    /** lanterns on the grid at once that start free spins */
+    triggerCount: number;
+    awardSpins: number;
+    /** free spins added for each new lantern that lands during free spins */
+    spinsPerNewLantern: number;
+    /** most lanterns that can be on the grid */
+    maxLanterns: number;
+    /** in free spins a lantern gains +1 once per spin it helps win ('spin') or every winning step ('step') */
+    fsGrowth?: 'spin' | 'step';
+  };
+  /** a losing first look in the base game can become a giant gem */
+  burst: { chance: number; sizes: Record<number, number>; gems: Record<string, number> };
+  nugget: { symbolId: string; capacity: number };
+  motherLode: { spins: number; lanterns: number; startMultiplier: number };
+  maxWin: number;
+  bonusBuyCost?: number;
+}
+
+export type GameSpec = ScatterPaysTumbleSpec | WaysHoldWinSpec | WheelRespinSpec | ClusterLanternsSpec;
 
 /** 'base', 'bonusBuy' (the classic single buy) or the id of one of a spec's `buys` */
 export type GameMode = 'base' | 'bonusBuy' | (string & {});
@@ -158,7 +194,12 @@ export interface Position { col: number; row: number }
 
 export type BookEvent =
   | { type: 'reveal'; grid: Grid; mode: 'base' | 'freeSpins'; spin: number }
-  | { type: 'winInfo'; wins: { symbol: string; count: number; payout: number; positions: Position[]; ways?: number; line?: number }[]; tumble: number }
+  | { type: 'winInfo'; wins: { symbol: string; count: number; payout: number; positions: Position[]; ways?: number; line?: number; base?: number; multiplier?: number; lanterns?: Position[] }[]; tumble: number }
+  | { type: 'lanterns'; lanterns: { pos: Position; mult: number }[] }
+  | { type: 'lanternMove'; moves: { from: Position; to: Position; mult: number }[] }
+  | { type: 'cascade'; removed: Position[]; fill: { pos: Position; cell: Cell }[]; grid: Grid }
+  | { type: 'nuggets'; positions: Position[]; count: number }
+  | { type: 'burst'; symbol: string; size: number; origin: Position }
   | { type: 'boltTrigger'; bolts: Position[]; random: boolean }
   | { type: 'boltRespin'; landed: Position[]; missed: Position[]; count: number; tier: string | null }
   | { type: 'boltEnd'; count: number; tier: string | null }
