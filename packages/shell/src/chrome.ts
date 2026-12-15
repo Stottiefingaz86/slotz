@@ -44,9 +44,14 @@ export interface ChromeBar {
   onAuto: (rounds: number) => void;
   onStopAuto: () => void;
   autoLabel?: string;
+  /** the play button's icon and label, when the game isn't a spin (a scratch card buys a ticket) */
+  playIcon?: string;
+  playLabel?: string;
 }
 /** what the spin button shows */
 export type SpinState = { icon: 'spin' | 'reveal'; busy?: boolean; autoLeft?: number | null; disabled?: boolean };
+/** a ticket with notched sides and a tear line: buy a scratch card */
+export const TICKET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 6h16v3.2a2.8 2.8 0 0 0 0 5.6V18H4v-3.2a2.8 2.8 0 0 0 0-5.6z"/><path d="M14.5 7.5v1.6M14.5 11.2v1.6M14.5 14.9v1.6" stroke-linecap="round"/></svg>';
 const REVEAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 14l5-5M7 18l9-9M12 19l6-6"/></svg>';
 
 const TABS: [ChromeTab, string, 'book' | 'info' | 'gear' | 'clock' | 'shield'][] = [
@@ -130,7 +135,7 @@ export class GameChrome {
         </div>
         <div class="sm-ctrls">
           <button class="sm-round sm-glass" data-c="turbo" aria-label="Speed">${icons.bolt}<span class="lvl"><i></i><i></i></span></button>
-          <button class="sm-spin" data-c="spin" aria-label="Play">${icons.spin}</button>
+          <button class="sm-spin" data-c="spin" aria-label="${esc(this.o.bar?.playLabel ?? 'Play')}">${this.o.bar?.playIcon ?? icons.spin}</button>
           <button class="sm-round sm-glass" data-c="auto" aria-label="Autoplay">${icons.auto}</button>
         </div>
       </div></div>` : ''}
@@ -252,8 +257,8 @@ export class GameChrome {
     b.classList.toggle('busy', !!st.busy);
     b.classList.toggle('auto', this.autoLeft !== null);
     b.disabled = !!st.disabled;
-    b.innerHTML = this.autoLeft !== null ? `${icons.stop}<span class="count">${this.autoLeft === Infinity ? '∞' : this.autoLeft}</span>` : st.icon === 'reveal' ? REVEAL_ICON : icons.spin;
-    b.setAttribute('aria-label', this.autoLeft !== null ? 'Stop autoplay' : st.icon === 'reveal' ? 'Reveal all' : 'Play');
+    b.innerHTML = this.autoLeft !== null ? `${icons.stop}<span class="count">${this.autoLeft === Infinity ? '∞' : this.autoLeft}</span>` : st.icon === 'reveal' ? REVEAL_ICON : this.o.bar?.playIcon ?? icons.spin;
+    b.setAttribute('aria-label', this.autoLeft !== null ? 'Stop autoplay' : st.icon === 'reveal' ? 'Reveal all' : this.o.bar?.playLabel ?? 'Play');
     this.q('[data-c=auto]').classList.toggle('on', this.autoLeft !== null);
   }
   /** height the bottom bar takes from the bottom of the screen */

@@ -8,6 +8,7 @@ import {
   FONT_CAP, FONT_NUM, H, PERF_Y, W, brushStamp, canvas, contourInto, framePath, guilloche, latexTexture, money, prng, punch, rr, shapePath,
   type Area, type Shape,
 } from '../../emerald-fortune/client/print.js';
+import * as D from '../../emerald-fortune/client/deco.js';
 
 export { W, H, PERF_Y, brushStamp, canvas, latexTexture, money, punch, shapePath, type Area, type Shape };
 
@@ -149,239 +150,153 @@ export interface PrintSpec {
   seed: number;
 }
 
+/** Tycoon Street's inks: gold foil stamping on deep red stock */
+const INKS: D.Inks = {
+  ink: '#e8c46c', hi: 'rgba(40,0,6,.6)', lo: 'rgba(255,255,255,.14)', title: ['#fff2c6', '#d4a446'],
+  cell: ['#fcf8ef', '#f2ead8', '#faf5ea'], wave: 'rgba(170,30,40,.18)', cellInk: '#2a0d10', cellDim: 'rgba(90,20,26,.5)',
+  body: '#fbece6', latexTopo: '#2c3136',
+};
+/** an Art Deco skyline, engraved: three stepped towers */
+function skyline(c: CanvasRenderingContext2D, cx: number, base: number) {
+  D.stamp(c, INKS, () => {
+    c.lineWidth = 1.2;
+    const tower = (x: number, w: number, h: number) => {
+      c.beginPath();
+      c.moveTo(x - w / 2, base);
+      c.lineTo(x - w / 2, base - h * 0.62);
+      c.lineTo(x - w / 3, base - h * 0.62);
+      c.lineTo(x - w / 3, base - h * 0.82);
+      c.lineTo(x - w / 6, base - h * 0.82);
+      c.lineTo(x, base - h);
+      c.lineTo(x + w / 6, base - h * 0.82);
+      c.lineTo(x + w / 3, base - h * 0.82);
+      c.lineTo(x + w / 3, base - h * 0.62);
+      c.lineTo(x + w / 2, base - h * 0.62);
+      c.lineTo(x + w / 2, base);
+      c.stroke();
+      for (let yy = base - h * 0.55; yy < base - 4; yy += 6) {
+        c.beginPath();
+        c.moveTo(x - w / 4, yy);
+        c.lineTo(x + w / 4, yy);
+        c.stroke();
+      }
+    };
+    tower(cx - 28, 22, 34);
+    tower(cx + 28, 22, 34);
+    tower(cx, 28, 50);
+    c.beginPath();
+    c.moveTo(cx - 52, base);
+    c.lineTo(cx + 52, base);
+    c.stroke();
+  });
+}
+
 export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   const c = k.getContext('2d')!;
   c.setTransform(sc, 0, 0, sc, 0, 0);
-  const rnd = prng(p.seed);
-  void rnd;
+  void prng(p.seed);
+  const K = INKS;
   c.save();
   rr(c, 0, 0, W, H, 6);
   c.clip();
-  // card stock: deep red, a light burst behind the logo, security guilloche and weave
+  // deep red stock, a warm light behind the name, security guilloche and weave
   const bg = c.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, T.stock[0]);
-  bg.addColorStop(0.28, T.stock[1]);
-  bg.addColorStop(0.62, T.stock[2]);
-  bg.addColorStop(1, T.stock[3]);
+  bg.addColorStop(0, '#8e0b1c');
+  bg.addColorStop(0.3, '#b80f29');
+  bg.addColorStop(0.62, '#9a0c21');
+  bg.addColorStop(1, '#720817');
   c.fillStyle = bg;
   c.fillRect(0, 0, W, H);
-  c.save();
-  c.translate(W / 2, 150);
-  for (let i = 0; i < 36; i++) {
-    c.rotate((Math.PI * 2) / 36);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(-22, -620);
-    c.lineTo(22, -620);
-    c.closePath();
-    c.fillStyle = T.ray[i % 2 ? 0 : 1];
-    c.fill();
-  }
-  c.restore();
-  const glow = c.createRadialGradient(W / 2, 150, 10, W / 2, 150, 330);
-  glow.addColorStop(0, T.glow);
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  const glow = c.createRadialGradient(W / 2, 160, 10, W / 2, 160, 320);
+  glow.addColorStop(0, 'rgba(255,190,160,.22)');
+  glow.addColorStop(1, 'rgba(255,190,160,0)');
   c.fillStyle = glow;
   c.fillRect(0, 0, W, 520);
-  guilloche(c, W / 2, 150, 300, 37, 82, 0.13, T.gu[0], 0.6);
-  guilloche(c, W / 2, 150, 210, 23, 60, 0.1, T.gu[1], 0.6);
+  guilloche(c, W / 2, 160, 300, 37, 82, 0.1, '#ffd7c8', 0.6);
   for (let y = 420; y < H; y += 9) {
     c.beginPath();
     for (let x = -10; x <= W + 10; x += 6) c.lineTo(x, y + Math.sin(x / 38 + y / 50) * 4);
-    c.strokeStyle = T.weave;
+    c.strokeStyle = 'rgba(255,210,190,.05)';
     c.lineWidth = 0.8;
     c.stroke();
   }
+  D.sunburst(c, 'rgba(232,196,108,.16)');
+  D.bevel(c, ['#fff0bf', '#7a4e10', '#3b2405', '#a6741f', '#fbe2a0']);
+  D.decoFrame(c, K.ink, 16, 16, W - 32, H - 32, 14, 1.4);
+  D.brandMark(c, p.brand, true);
+  skyline(c, W / 2, 96);
+  D.nameText(c, K, 'TYCOON', 'STREET', 'base', 76);
+  D.flourish(c, K, 234);
+  D.seal(c, K.ink);
+  D.winLine(c, K, 266);
 
-  // silver foil frame
-  c.save();
-  framePath(c, 0, 0, W, PERF_Y, 6, 9);
-  const fr = c.createLinearGradient(0, 0, W, PERF_Y);
-  fr.addColorStop(0, '#f2f5f7');
-  fr.addColorStop(0.3, '#9aa6ae');
-  fr.addColorStop(0.55, '#e9eef1');
-  fr.addColorStop(0.8, '#8f9ba3');
-  fr.addColorStop(1, '#eef2f4');
-  c.fillStyle = fr;
-  c.fill('evenodd');
-  c.restore();
-
-  // brand
-  if (p.brand?.naturalWidth) {
-    const bw2 = 74, bh = (bw2 * p.brand.naturalHeight) / p.brand.naturalWidth;
-    c.save();
-    rr(c, 20, 20, bw2 + 16, bh + 12, 8);
-    c.fillStyle = '#fff';
-    c.fill();
-    c.filter = 'brightness(0) saturate(100%)';
-    c.globalAlpha = 0.85;
-    c.drawImage(p.brand, 28, 26, bw2, bh);
-    c.restore();
+  // ---------------------------------------------------------------- engraved panels
+  for (const [P, t] of [[RENT_PANEL, 'RENT TABLE'], [MULT_PANEL, 'MULTIPLIER'], [DEED_PANEL, 'YOUR DEEDS']] as const) {
+    D.decoFrame(c, K.ink, P.x, P.y, P.w, P.h, 10, 1.2);
+    D.heading(c, K, t, P.x + P.w / 2, P.y + 25, P === MULT_PANEL ? 11 : 13);
   }
-  logoText(c, 'base');
-  // ribbon
-  c.save();
-  c.translate(W / 2 - 24, 222);
-  c.rotate(-0.02);
-  const rw = 300, rh = 36;
-  c.fillStyle = T.ribbonEnd;
-  for (const s of [-1, 1]) {
-    c.beginPath();
-    c.moveTo(s * (rw / 2 - 10), -rh / 2 + 8);
-    c.lineTo(s * (rw / 2 + 26), -rh / 2 + 8);
-    c.lineTo(s * (rw / 2 + 14), 4 + 8);
-    c.lineTo(s * (rw / 2 + 26), rh / 2 + 8);
-    c.lineTo(s * (rw / 2 - 10), rh / 2 + 8);
-    c.closePath();
-    c.fill();
-  }
-  rr(c, -rw / 2, -rh / 2, rw, rh, 6);
-  c.fillStyle = T.ribbon;
-  c.fill();
-  c.textAlign = 'center';
-  c.font = `24px ${FONT_NUM}`;
-  c.fillStyle = T.ribbonInk;
-  c.fillText('WIN UP TO 10,000×', 0, 9);
-  c.restore();
-  // seal
-  c.save();
-  sealPath(c, 3);
-  c.fillStyle = T.seal;
-  c.fill();
-  c.restore();
-  sealPath(c);
-  c.fillStyle = '#d9dee2';
-  c.fill();
-  sealText(c, NAVY);
-
-  // ---------------------------------------------------------------- panels
-  const panel = (x: number, y: number, w: number, h: number, title: string) => {
-    c.save();
-    rr(c, x, y, w, h, 16);
-    c.fillStyle = T.frame;
-    c.fill();
-    rr(c, x + 4, y + 4, w - 8, h - 8, 12);
-    c.fillStyle = T.panel;
-    c.fill();
-    c.restore();
-    c.save();
-    c.font = `18px ${FONT_NUM}`;
-    const tw = c.measureText(title).width + 30;
-    rr(c, x + 16, y - 12, tw, 30, 9);
-    c.fillStyle = T.tab;
-    c.fill();
-    c.lineWidth = 2;
-    c.strokeStyle = T.tabEdge;
-    c.stroke();
-    c.fillStyle = T.tabInk;
-    c.fillText(title, x + 31, y + 10);
-    c.restore();
-  };
-  panel(RENT_PANEL.x, RENT_PANEL.y, RENT_PANEL.w, RENT_PANEL.h, 'RENT TABLE');
-  panel(MULT_PANEL.x, MULT_PANEL.y, MULT_PANEL.w, MULT_PANEL.h, 'MULTIPLIER');
-  panel(DEED_PANEL.x, DEED_PANEL.y, DEED_PANEL.w, DEED_PANEL.h, 'YOUR DEEDS');
-
-  {
-    const A0 = areas();
-    const f = A0[1]!.box, l = A0[12]!.box;
-    rr(c, f.x - 8, f.y - 8, l.x + l.w - f.x + 16, l.y + l.h - f.y + 16, 12);
-    c.fillStyle = T.well;
-    c.fill();
-  }
-  // rent table: complete set → rent at your stake
+  // rent table: a flat colour chip and the rent at your stake, two columns
   const order = [...SET_COLOURS].reverse();
-  order.forEach((s, i) => {
+  order.forEach((st, i) => {
     const col = i < 4 ? 0 : 1, row = i % 4;
-    const x = RENT_PANEL.x + 16 + col * 178, y = RENT_PANEL.y + 30 + row * 32;
-    rr(c, x, y + 1, 40, 26, 6);
-    c.fillStyle = SET_HEX[s];
+    const x = RENT_PANEL.x + 26 + col * 176, y = RENT_PANEL.y + 40 + row * 29;
+    c.save();
+    rr(c, x, y, 34, 20, 3);
+    c.fillStyle = SET_HEX[st];
     c.fill();
-    c.lineWidth = 1.5;
-    c.strokeStyle = 'rgba(11,31,77,.45)';
+    c.strokeStyle = K.ink;
+    c.lineWidth = 1;
     c.stroke();
-    c.fillStyle = T.ink;
-    c.font = `26px ${FONT_NUM}`;
     c.textAlign = 'left';
-    fitText(c, money(SET_RENT[s] * p.stake, p.cur), x + 50, y + 24, 118);
+    c.font = `900 20px ${D.SERIF}`;
+    D.stamp(c, K, () => fitText(c, money(SET_RENT[st] * p.stake, p.cur), x + 44, y + 17, 112));
+    c.restore();
   });
-  c.font = `800 11.5px ${FONT_CAP}`;
-  c.fillStyle = 'rgba(11,31,77,.7)';
+  c.save();
   c.textAlign = 'center';
-  c.font = `800 15px ${FONT_CAP}`;
-  c.fillText('× YOUR WIN', MULT_PANEL.x + MULT_PANEL.w / 2, MULT_PANEL.y + 38);
+  c.fillStyle = K.ink;
+  D.spaced(c, '× YOUR WIN', MULT_PANEL.x + MULT_PANEL.w / 2, MULT_PANEL.y + 42, `700 9px ${D.SERIF}`, 2);
+  c.restore();
 
   // under the latex: the multiplier
   const A = areas();
-  const m = A[0]!.shape as Extract<Shape, { kind: 'circle' }>;
-  c.save();
-  c.beginPath();
-  c.arc(m.cx, m.cy, m.r, 0, Math.PI * 2);
-  c.fillStyle = '#fff';
-  c.fill();
-  c.textAlign = 'center';
-  c.fillStyle = T.multInk;
-  c.font = `46px ${FONT_NUM}`;
-  c.fillText(`×${p.mult}`, m.cx, m.cy + 16);
-  c.restore();
+  {
+    const m = A[0]!.shape as Extract<Shape, { kind: 'circle' }>;
+    D.securityCell(c, K, m);
+    c.save();
+    c.textAlign = 'center';
+    c.fillStyle = K.cellInk;
+    c.font = `900 40px ${D.SERIF}`;
+    c.fillText(`×${p.mult}`, m.cx, m.cy + 12);
+    c.fillStyle = K.cellDim;
+    D.spaced(c, ['', 'ONE', 'TWO', 'THREE', '', 'FIVE', '', '', '', '', 'TEN'][p.mult] ?? '', m.cx, m.cy + 28, `700 8px ${D.SERIF}`, 1.6);
+    c.restore();
+  }
   // under the latex: the deeds
   for (let i = 0; i < 12; i++) {
     const a = A[1 + i]!.shape as Extract<Shape, { kind: 'rect' }>;
     const d = p.panels[i]!;
+    D.securityCell(c, K, a);
     c.save();
     rr(c, a.x, a.y, a.w, a.h, a.r);
-    c.fillStyle = '#fff';
-    c.fill();
     c.clip();
     c.fillStyle = SET_HEX[d.colour];
-    c.fillRect(a.x, a.y, a.w, 28);
-    c.fillStyle = LIGHT.has(d.colour) ? NAVY : '#fff';
-    c.font = `800 15px ${FONT_CAP}`;
+    c.fillRect(a.x, a.y, a.w, 24);
+    c.fillStyle = LIGHT.has(d.colour) ? '#2a0d10' : '#fff';
     c.textAlign = 'center';
-    c.fillText(`${d.street + 1} OF 3`, a.x + a.w / 2, a.y + 20);
-    c.fillStyle = NAVY;
-    c.font = `800 22px ${FONT_CAP}`;
+    D.spaced(c, `${d.street + 1} OF 3`, a.x + a.w / 2, a.y + 17, `700 11px ${D.SERIF}`, 2);
+    c.fillStyle = K.cellInk;
+    c.font = `900 17px ${D.SERIF}`;
     const nm = STREETS[d.colour][d.street]!.toUpperCase().split(' ');
     const half = Math.ceil(nm.length / 2);
-    fitText(c, nm.slice(0, half).join(' '), a.x + a.w / 2, a.y + 56, a.w - 14);
-    if (nm.length > 1) fitText(c, nm.slice(half).join(' '), a.x + a.w / 2, a.y + 80, a.w - 14);
-    c.restore();
-    c.save();
-    rr(c, a.x + 0.5, a.y + 0.5, a.w - 1, a.h - 1, a.r);
-    c.strokeStyle = 'rgba(11,31,77,.25)';
-    c.stroke();
+    fitText(c, nm.slice(0, half).join(' '), a.x + a.w / 2, a.y + 50, a.w - 14);
+    if (nm.length > 1) fitText(c, nm.slice(half).join(' '), a.x + a.w / 2, a.y + 70, a.w - 14);
     c.restore();
   }
 
-  // ---------------------------------------------------------------- rules and odds
-  c.save();
-  c.textAlign = 'left';
-  c.fillStyle = T.foot;
-  c.font = `800 17px ${FONT_CAP}`;
-  c.fillText('Find all 3 streets of a colour to win its RENT.', 30, 900);
-  c.fillText('The MULTIPLIER multiplies your whole win.', 30, 920);
-  rr(c, 30, 934, 232, 36, 18);
-  c.fillStyle = T.pill;
-  c.fill();
-  c.fillStyle = T.pillInk;
-  c.font = `19px ${FONT_NUM}`;
-  c.textAlign = 'center';
-  c.fillText('12 DEEDS TO WIN!', 146, 959);
-  c.textAlign = 'right';
-  c.font = `800 15px ${FONT_CAP}`;
-  c.fillStyle = T.footDim;
-  c.fillText('ODDS OF WINNING', W - 30, 945);
-  c.font = `22px ${FONT_NUM}`;
-  c.fillStyle = T.foot;
-  c.fillText(`1 IN ${p.odds}`, W - 30, 969);
-  c.restore();
+  D.footer(c, K, ['Find all 3 streets of a colour to win its RENT.', 'The MULTIPLIER multiplies your whole win.'], '12 DEEDS TO WIN', p.odds);
 
   c.restore(); // card clip
-  c.save();
-  rr(c, 0.6, 0.6, W - 1.2, H - 1.2, 6);
-  c.strokeStyle = 'rgba(255,255,255,.35)';
-  c.lineWidth = 1.2;
-  c.stroke();
-  c.restore();
   punch(c);
 }
 
@@ -409,14 +324,15 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
     g.addColorStop(1, 'rgba(0,0,0,.14)');
     c.fillStyle = g;
     c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+    c.globalAlpha = 0.14;
+    c.drawImage(D.latexTopo(sc, INKS.latexTopo), 0, 0, W, H);
+    c.globalAlpha = 1;
     c.fillStyle = 'rgba(45,50,58,.5)';
     c.textAlign = 'center';
     if (a.shape.kind === 'circle') {
-      c.font = `800 17px ${FONT_CAP}`;
-      c.fillText('SCRATCH', a.shape.cx, a.shape.cy + 6);
+      D.spaced(c, 'SCRATCH', a.shape.cx, a.shape.cy + 5, `700 12px ${D.SERIF}`, 2);
     } else {
-      c.font = `800 16px ${FONT_CAP}`;
-      c.fillText('SCRATCH', b.x + b.w / 2, b.y + b.h / 2 + 4);
+      D.spaced(c, 'SCRATCH', b.x + b.w / 2, b.y + b.h / 2 + 4, `700 11px ${D.SERIF}`, 2);
     }
     c.restore();
     c.save();
@@ -428,21 +344,16 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
   }
 }
 
-/** frame, logo face and seal in full foil; latent topographic lines on the red banner */
+/** foil on the bevel ring and the name; latent topographic lines on the stock, never on the print */
 export function holoMask(sc: number, part: 'frame' | 'topoA' | 'topoB') {
   const k = canvas(W * sc, H * sc);
   const c = k.getContext('2d')!;
   if (part === 'frame') {
     c.setTransform(sc, 0, 0, sc, 0, 0);
     c.fillStyle = '#fff';
-    framePath(c, 0, 0, W, PERF_Y, 6, 9);
+    framePath(c, 0, 0, W, PERF_Y, 6, 7);
     c.fill('evenodd');
-    logoText(c, 'mask');
-    sealPath(c);
-    c.fill();
-    c.globalCompositeOperation = 'destination-out';
-    sealText(c, '#000');
-    c.globalCompositeOperation = 'source-over';
+    D.nameText(c, null, 'TYCOON', 'STREET', 'mask', 76);
     punch(c);
     return k;
   }
@@ -452,21 +363,12 @@ export function holoMask(sc: number, part: 'frame' | 'topoA' | 'topoB') {
   c.globalCompositeOperation = 'destination-out';
   c.fillStyle = '#000';
   for (const P of [RENT_PANEL, MULT_PANEL, DEED_PANEL]) {
-    rr(c, P.x - 2, P.y - 14, P.w + 4, P.h + 16, 16);
+    rr(c, P.x + 2, P.y + 2, P.w - 4, P.h - 4, 10);
     c.fill();
   }
-  rr(c, 28, 932, 236, 40, 20);
-  c.fill();
-  rr(c, 18, 18, 104, 56, 10);
-  c.fill();
-  c.save();
-  c.translate(W / 2 - 24, 222);
-  c.rotate(-0.02);
-  c.fillRect(-182, -22, 364, 50);
-  c.restore();
-  logoText(c, 'cut');
-  sealPath(c, 4);
-  c.fill();
+  c.fillRect(28, 118, W - 56, 158);
+  c.fillRect(28, 884, W - 56, 92);
+  D.nameText(c, null, 'TYCOON', 'STREET', 'cut', 76);
   c.restore();
   punch(c);
   return k;

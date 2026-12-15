@@ -3,7 +3,8 @@
  * under the latex, rules, barcode), the latex coating with its topographic contour print, and the
  * masks for the holographic foil. All drawn in card units (600 × 1000) on canvases at device scale.
  */
-import { numberCaption, prizeCaption, type ScratchSpot } from '../../../packages/platform/src/scratch.js';
+import { numberCaption, type ScratchSpot } from '../../../packages/platform/src/scratch.js';
+import * as D from './deco.js';
 
 export const W = 600;
 export const H = 1000;
@@ -400,266 +401,138 @@ export interface PrintSpec {
   seed: number;
 }
 
+/** Emerald Fortune's inks: gold foil stamping on deep emerald stock */
+export const INKS: D.Inks = {
+  ink: '#e3c06c', hi: 'rgba(0,24,12,.6)', lo: 'rgba(255,255,255,.14)', title: ['#fff2c6', '#d4a446'],
+  cell: ['#f6f8f1', '#e6efe1', '#f3f6ec'], wave: 'rgba(16,110,66,.22)', cellInk: '#0e2a1c', cellDim: 'rgba(14,70,44,.45)',
+  body: '#e6f4ec', latexTopo: '#2c3136',
+};
+/** the emerald-cut gem, engraved: an octagon with its facets */
+function gemEmblem(c: CanvasRenderingContext2D, cx: number, cy: number, w: number, h: number) {
+  const oct = (iw: number, ih: number) => {
+    const k = Math.min(iw, ih) * 0.28;
+    c.beginPath();
+    c.moveTo(cx - iw / 2 + k, cy - ih / 2); c.lineTo(cx + iw / 2 - k, cy - ih / 2); c.lineTo(cx + iw / 2, cy - ih / 2 + k);
+    c.lineTo(cx + iw / 2, cy + ih / 2 - k); c.lineTo(cx + iw / 2 - k, cy + ih / 2); c.lineTo(cx - iw / 2 + k, cy + ih / 2);
+    c.lineTo(cx - iw / 2, cy + ih / 2 - k); c.lineTo(cx - iw / 2, cy - ih / 2 + k); c.closePath();
+  };
+  D.stamp(c, INKS, () => {
+    c.lineWidth = 1.3;
+    oct(w, h);
+    c.stroke();
+    c.lineWidth = 0.7;
+    oct(w * 0.62, h * 0.5);
+    c.stroke();
+    const ow = w / 2, oh = h / 2, iw = w * 0.31, ih = h * 0.25;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      c.beginPath();
+      c.moveTo(cx + sx * iw, cy + sy * ih);
+      c.lineTo(cx + sx * ow, cy + sy * oh);
+      c.stroke();
+    }
+  });
+}
+
 /** the printed card (everything but the latex and the foil) */
 export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   const c = k.getContext('2d')!;
   c.setTransform(sc, 0, 0, sc, 0, 0);
-  const rnd = prng(p.seed);
+  void prng(p.seed);
+  const K = INKS;
 
-  // card stock
+  // deep emerald stock, a soft light behind the name, security guilloche and weave
   c.save();
   rr(c, 0, 0, W, H, 6);
   c.clip();
   const bg = c.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0d5a38');
-  bg.addColorStop(0.28, '#0a7445');
-  bg.addColorStop(0.6, '#08603a');
-  bg.addColorStop(1, '#064a2c');
+  bg.addColorStop(0, '#0b4f31');
+  bg.addColorStop(0.3, '#0a6a40');
+  bg.addColorStop(0.62, '#085634');
+  bg.addColorStop(1, '#053f26');
   c.fillStyle = bg;
   c.fillRect(0, 0, W, H);
-  // light burst behind the logo
-  c.save();
-  c.translate(W / 2, 150);
-  for (let i = 0; i < 36; i++) {
-    c.rotate((Math.PI * 2) / 36);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(-22, -620);
-    c.lineTo(22, -620);
-    c.closePath();
-    c.fillStyle = i % 2 ? 'rgba(160,255,200,.05)' : 'rgba(0,0,0,.035)';
-    c.fill();
-  }
-  c.restore();
-  const glow = c.createRadialGradient(W / 2, 150, 10, W / 2, 150, 330);
-  glow.addColorStop(0, 'rgba(140,255,190,.35)');
-  glow.addColorStop(1, 'rgba(140,255,190,0)');
+  const glow = c.createRadialGradient(W / 2, 160, 10, W / 2, 160, 320);
+  glow.addColorStop(0, 'rgba(150,255,200,.22)');
+  glow.addColorStop(1, 'rgba(150,255,200,0)');
   c.fillStyle = glow;
   c.fillRect(0, 0, W, 520);
-  // security guilloche, all over
-  guilloche(c, W / 2, 150, 300, 37, 82, 0.13, '#b8ffd8', 0.6);
-  guilloche(c, W / 2, 150, 210, 23, 60, 0.1, '#ffe7a0', 0.6);
+  guilloche(c, W / 2, 160, 300, 37, 82, 0.1, '#b8ffd8', 0.6);
   for (let y = 420; y < H; y += 9) {
     c.beginPath();
     for (let x = -10; x <= W + 10; x += 6) c.lineTo(x, y + Math.sin(x / 38 + y / 50) * 4);
-    c.strokeStyle = 'rgba(160,255,200,.06)';
+    c.strokeStyle = 'rgba(160,255,200,.05)';
     c.lineWidth = 0.8;
     c.stroke();
   }
-  // gems and coins around the logo
-  const deco: [number, number, number, number][] = DECO;
-  for (const [x, y, s, a] of deco) emerald(c, x, y, s, s * 0.78, a);
-  // Slotzi mark, top left, like the operator's logo on a shop ticket
-  if (p.brand?.naturalWidth) {
-    const bw = 74, bh = (bw * p.brand.naturalHeight) / p.brand.naturalWidth;
-    c.save();
-    rr(c, 20, 20, bw + 16, bh + 12, 8);
-    c.fillStyle = 'rgba(255,255,255,.94)';
-    c.shadowColor = 'rgba(0,0,0,.3)';
-    c.shadowBlur = 6;
-    c.fill();
-    c.shadowBlur = 0;
-    c.filter = 'brightness(0) saturate(100%)';
-    c.globalAlpha = 0.85;
-    c.drawImage(p.brand, 28, 26, bw, bh);
-    c.restore();
-  }
+  D.sunburst(c, 'rgba(227,192,108,.16)');
+  D.bevel(c, ['#fff0bf', '#7a4e10', '#3b2405', '#a6741f', '#fbe2a0']);
+  D.decoFrame(c, K.ink, 16, 16, W - 32, H - 32, 14, 1.4);
+  D.brandMark(c, p.brand, true);
+  gemEmblem(c, W / 2, 74, 74, 46);
+  D.nameText(c, K, 'EMERALD', 'FORTUNE', 'base', 66);
+  D.flourish(c, K, 234);
+  D.seal(c, K.ink);
+  D.winLine(c, K, 266);
 
-  // silver foil frame
-  c.save();
-  framePath(c, 0, 0, W, PERF_Y, 6, 9);
-  const fr = c.createLinearGradient(0, 0, W, PERF_Y);
-  fr.addColorStop(0, '#f2f5f7');
-  fr.addColorStop(0.3, '#9aa6ae');
-  fr.addColorStop(0.55, '#e9eef1');
-  fr.addColorStop(0.8, '#8f9ba3');
-  fr.addColorStop(1, '#eef2f4');
-  c.fillStyle = fr;
-  c.fill('evenodd');
-  c.strokeStyle = 'rgba(0,40,20,.5)';
-  c.lineWidth = 1;
-  c.strokeRect(9.5, 9.5, W - 19, PERF_Y - 19);
-  c.restore();
+  // ---------------------------------------------------------------- engraved panels
+  D.decoFrame(c, K.ink, WIN_PANEL.x, WIN_PANEL.y, WIN_PANEL.w, WIN_PANEL.h, 10, 1.2);
+  D.heading(c, K, 'WINNING NUMBERS', W / 2, WIN_PANEL.y + 24);
+  D.decoFrame(c, K.ink, YOUR_PANEL.x, YOUR_PANEL.y, YOUR_PANEL.w, YOUR_PANEL.h, 10, 1.2);
+  D.heading(c, K, 'YOUR NUMBERS', W / 2, YOUR_PANEL.y + 27);
 
-  logoText(c, 'base');
-  // ribbon: WIN UP TO 10,000×
-  c.save();
-  c.translate(W / 2 - 30, 226);
-  c.rotate(-0.02);
-  const rw = 300, rh = 38;
-  c.fillStyle = '#3b2200';
-  for (const s of [-1, 1]) {
-    c.beginPath();
-    c.moveTo(s * (rw / 2 - 10), -rh / 2 + 8);
-    c.lineTo(s * (rw / 2 + 26), -rh / 2 + 8);
-    c.lineTo(s * (rw / 2 + 14), 4 + 8);
-    c.lineTo(s * (rw / 2 + 26), rh / 2 + 8);
-    c.lineTo(s * (rw / 2 - 10), rh / 2 + 8);
-    c.closePath();
-    c.fill();
-  }
-  rr(c, -rw / 2, -rh / 2, rw, rh, 6);
-  c.fillStyle = GOLD;
-  c.fill();
-  c.shadowColor = 'transparent';
-  c.textAlign = 'center';
-  c.font = `25px ${FONT_NUM}`;
-  c.fillStyle = '#0b3b24';
-  c.fillText('WIN UP TO 10,000×', 0, 9);
-  c.restore();
-  // seal base (the foil goes on top) and its ink
-  c.save();
-  sealPath(c, 3);
-  c.fillStyle = '#7a5200';
-  c.shadowColor = 'rgba(0,0,0,.4)';
-  c.shadowBlur = 8;
-  c.fill();
-  c.restore();
-  sealPath(c);
-  c.fillStyle = '#d9dee2';
-  c.fill();
-  sealText(c, '#06341f');
-
-  // ---------------------------------------------------------------- play panels
-  const panel = (x: number, y: number, w: number, h: number, title: string) => {
-    c.save();
-    rr(c, x, y, w, h, 16);
-    c.fillStyle = GOLD;
-    c.fill();
-    c.shadowColor = 'transparent';
-    rr(c, x + 5, y + 5, w - 10, h - 10, 12);
-    c.fillStyle = '#fbf6e4';
-    c.fill();
-    c.clip();
-    // watermark and fine waves, like the print under real latex
-    c.globalAlpha = 0.5;
-    for (let yy = y; yy < y + h; yy += 7) {
-      c.beginPath();
-      for (let xx = x; xx <= x + w; xx += 5) c.lineTo(xx, yy + Math.sin(xx / 22 + yy / 31) * 3);
-      c.strokeStyle = 'rgba(200,170,90,.35)';
-      c.lineWidth = 0.7;
-      c.stroke();
-    }
-    c.font = `800 13px ${FONT_CAP}`;
-    c.fillStyle = 'rgba(190,150,60,.22)';
-    c.translate(x + w / 2, y + h / 2);
-    c.rotate(-0.3);
-    for (let yy = -h; yy < h; yy += 26) {
-      let row = '';
-      while (row.length < 120) row += 'SLOTZI   ';
-      c.fillText(row, -w + ((yy / 26) % 2) * 30, yy);
-    }
-    c.restore();
-    // title tab
-    c.save();
-    c.font = `20px ${FONT_NUM}`;
-    const tw = c.measureText(title).width + 36;
-    rr(c, x + 18, y - 12, tw, 32, 10);
-    c.fillStyle = '#0b3b24';
-    c.fill();
-    c.lineWidth = 2;
-    c.strokeStyle = GOLD;
-    c.stroke();
-    c.fillStyle = '#fff';
-    c.fillText(title, x + 36, y + 11);
-    c.restore();
-  };
-  panel(WIN_PANEL.x, WIN_PANEL.y, WIN_PANEL.w, WIN_PANEL.h, 'WINNING NUMBERS');
-  panel(YOUR_PANEL.x, YOUR_PANEL.y, YOUR_PANEL.w, YOUR_PANEL.h, 'YOUR NUMBERS');
-
-  // what is printed under the latex
+  // what is printed under the latex: security waves, numbers in the serif, a verification word under each
   const A = areas();
-  const ink = '#14181c';
   for (let i = 0; i < 4; i++) {
     const s = A[i]!.shape as Extract<Shape, { kind: 'circle' }>;
+    D.securityCell(c, K, s);
     c.save();
-    c.beginPath();
-    c.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
-    c.fillStyle = '#fff';
-    c.fill();
     c.textAlign = 'center';
-    c.fillStyle = ink;
-    c.font = `38px ${FONT_NUM}`;
-    c.fillText(String(p.winning[i]).padStart(2, '0'), s.cx, s.cy + 10);
-    c.font = `800 13px ${FONT_CAP}`;
-    c.fillStyle = '#4a5058';
-    c.fillText(numberCaption(p.winning[i]!), s.cx, s.cy + 29);
+    c.fillStyle = K.cellInk;
+    c.font = `900 34px ${D.SERIF}`;
+    c.fillText(String(p.winning[i]).padStart(2, '0'), s.cx, s.cy + 9);
+    c.fillStyle = K.cellDim;
+    D.spaced(c, numberCaption(p.winning[i]!), s.cx, s.cy + 25, `700 9px ${D.SERIF}`, 1.6);
     c.restore();
   }
   for (let i = 0; i < 15; i++) {
     const a = A[4 + i]!.shape as Extract<Shape, { kind: 'rect' }>;
     const sp = p.spots[i]!;
+    D.securityCell(c, K, a);
     c.save();
-    rr(c, a.x, a.y, a.w, a.h, a.r);
-    c.fillStyle = '#fff';
-    c.fill();
     const cx = a.x + a.w / 2;
     c.textAlign = 'center';
+    c.fillStyle = K.cellInk;
     if (sp.kind === 'num') {
-      c.fillStyle = ink;
-      c.font = `32px ${FONT_NUM}`;
-      c.fillText(String(sp.n).padStart(2, '0'), cx, a.y + 31);
-      c.font = `800 11px ${FONT_CAP}`;
-      c.fillStyle = '#4a5058';
-      c.fillText(numberCaption(sp.n!), cx, a.y + 44);
+      c.font = `900 25px ${D.SERIF}`;
+      c.fillText(String(sp.n).padStart(2, '0'), cx, a.y + 27);
+      c.fillStyle = K.cellDim;
+      D.spaced(c, numberCaption(sp.n!), cx, a.y + 38, `700 7.5px ${D.SERIF}`, 1.4);
     } else if (sp.kind === 'star') {
-      star(c, cx - 26, a.y + 23, 14);
-      c.font = `800 13px ${FONT_CAP}`;
-      c.fillStyle = '#8a5300';
+      c.fillStyle = '#a8740f';
+      star(c, cx - 30, a.y + 21, 11);
+      c.fillStyle = K.cellInk;
       c.textAlign = 'left';
-      c.fillText('WIN', cx - 6, a.y + 21);
-      c.fillText('PRIZE', cx - 6, a.y + 34);
+      D.spaced(c, 'WIN PRIZE', cx - 14, a.y + 26, `900 12px ${D.SERIF}`, 1);
       c.textAlign = 'center';
     } else {
-      emerald(c, cx - 28, a.y + 23, 32, 25, 0, false);
-      c.font = `800 13px ${FONT_CAP}`;
-      c.fillStyle = '#0b5a36';
+      emerald(c, cx - 34, a.y + 21, 24, 19, 0, false);
+      c.fillStyle = K.cellInk;
       c.textAlign = 'left';
-      c.fillText('WIN ALL', cx - 6, a.y + 21);
-      c.fillText('15 PRIZES', cx - 6, a.y + 34);
+      D.spaced(c, 'WIN ALL', cx - 16, a.y + 20, `900 12px ${D.SERIF}`, 1);
+      D.spaced(c, '15 PRIZES', cx - 16, a.y + 33, `700 9px ${D.SERIF}`, 1);
       c.textAlign = 'center';
     }
-    // prize strip
-    rr(c, a.x + 8, a.y + 49, a.w - 16, 23, 7);
-    c.fillStyle = sp.kind === 'num' ? '#0d5a34' : '#c98a12';
-    c.fill();
-    c.fillStyle = '#fff';
-    c.font = `19px ${FONT_NUM}`;
-    fitText(c, money(sp.prize * p.stake, p.cur), cx, a.y + 68, a.w - 26);
+    c.fillStyle = K.cellDim;
+    c.fillRect(a.x + 18, a.y + 44, a.w - 36, 0.7);
+    c.fillStyle = K.cellInk;
+    c.font = `900 18px ${D.SERIF}`;
+    fitText(c, money(sp.prize * p.stake, p.cur), cx, a.y + 63, a.w - 22);
     c.restore();
   }
 
-  // ---------------------------------------------------------------- rules, odds and the stub
-  c.save();
-  c.textAlign = 'left';
-  c.fillStyle = '#eafff3';
-  c.font = `800 17px ${FONT_CAP}`;
-  c.fillText('Match any YOUR NUMBER to a WINNING NUMBER to win its PRIZE.', 30, 906);
-  c.fillText('★ wins its PRIZE instantly  ·  ◆ wins ALL 15 PRIZES', 30, 926);
-  rr(c, 30, 936, 232, 36, 18);
-  c.fillStyle = GOLD;
-  c.fill();
-  c.fillStyle = '#0b3b24';
-  c.font = `19px ${FONT_NUM}`;
-  c.textAlign = 'center';
-  c.fillText('15 CHANCES TO WIN!', 146, 961);
-  c.textAlign = 'right';
-  c.font = `800 13px ${FONT_CAP}`;
-  c.fillStyle = 'rgba(234,255,243,.85)';
-  c.fillText('ODDS OF WINNING', W - 30, 947);
-  c.font = `22px ${FONT_NUM}`;
-  c.fillStyle = '#fff';
-  c.fillText(`1 IN ${p.odds}`, W - 30, 972);
-  c.restore();
+  D.footer(c, K, ['Match any YOUR NUMBER to a WINNING NUMBER to win its PRIZE.', '★ wins its PRIZE instantly  ·  ◆ wins ALL 15 PRIZES'], '15 CHANCES TO WIN', p.odds);
 
   c.restore(); // card clip
-  // the cut edge catches the light
-  c.save();
-  rr(c, 0.6, 0.6, W - 1.2, H - 1.2, 6);
-  c.strokeStyle = 'rgba(255,255,255,.35)';
-  c.lineWidth = 1.2;
-  c.stroke();
-  c.restore();
   punch(c);
 }
 
@@ -702,16 +575,18 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
     g.addColorStop(1, 'rgba(0,0,0,.14)');
     c.fillStyle = g;
     c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+    // topographic lines etched into the latex
+    c.globalAlpha = 0.14;
+    c.drawImage(D.latexTopo(sc, INKS.latexTopo), 0, 0, W, H);
     // a printed mark on the latex
     c.globalAlpha = 0.5;
     c.fillStyle = 'rgba(60,66,74,.55)';
     c.textAlign = 'center';
     if (a.shape.kind === 'circle') {
-      c.font = `30px ${FONT_NUM}`;
-      c.fillText('?', a.shape.cx, a.shape.cy + 11);
+      c.font = `900 28px ${D.SERIF}`;
+      c.fillText('?', a.shape.cx, a.shape.cy + 10);
     } else {
-      c.font = `800 12px ${FONT_CAP}`;
-      c.fillText('SCRATCH', b.x + b.w / 2, b.y + b.h / 2 + 4);
+      D.spaced(c, 'SCRATCH', b.x + b.w / 2, b.y + b.h / 2 + 4, `700 11px ${D.SERIF}`, 2);
     }
     c.restore();
     c.save();
@@ -755,46 +630,25 @@ export function holoMask(sc: number, part: 'frame' | 'topoA' | 'topoB') {
   if (part === 'frame') {
     c.setTransform(sc, 0, 0, sc, 0, 0);
     c.fillStyle = '#fff';
-    framePath(c, 0, 0, W, PERF_Y, 6, 9);
+    framePath(c, 0, 0, W, PERF_Y, 6, 7);
     c.fill('evenodd');
-    logoText(c, 'mask');
-    sealPath(c);
-    c.fill();
-    c.globalCompositeOperation = 'destination-out';
-    sealText(c, '#000');
-    c.globalCompositeOperation = 'source-over';
+    D.nameText(c, null, 'EMERALD', 'FORTUNE', 'mask', 66);
     punch(c);
     return k;
   }
   contourInto(c, w0(k), h0(k), sc, part === 'topoA' ? 101 : 577, part === 'topoA' ? 210 : 150, part === 'topoA' ? 22 : 30);
-
   c.setTransform(sc, 0, 0, sc, 0, 0);
-  // only on the green board: cut the panels, ribbon, pill, stake, brand, stub and the logo ink
   c.save();
   c.globalCompositeOperation = 'destination-out';
   c.fillStyle = '#000';
+  // keep the print readable: no foil inside the panels, behind the name and win line, or under the footer
   for (const P of [WIN_PANEL, YOUR_PANEL]) {
-    rr(c, P.x - 2, P.y - 14, P.w + 4, P.h + 16, 16);
+    rr(c, P.x + 2, P.y + 2, P.w - 4, P.h - 4, 10);
     c.fill();
   }
-  c.fillRect(0, PERF_Y - 2, W, H);
-  rr(c, 28, 934, 236, 40, 20);
-  c.fill();
-  rr(c, 18, 18, 104, 56, 10);
-  c.fill();
-  c.save();
-  c.translate(W / 2 - 30, 226);
-  c.rotate(-0.02);
-  c.fillRect(-182, -22, 364, 50);
-  c.restore();
-  logoText(c, 'cut');
-  for (const [x, y, sz] of DECO) {
-    c.beginPath();
-    c.arc(x, y, sz * 0.62, 0, Math.PI * 2);
-    c.fill();
-  }
-  sealPath(c, 4);
-  c.fill();
+  c.fillRect(28, 118, W - 56, 158);
+  c.fillRect(28, 884, W - 56, 92);
+  D.nameText(c, null, 'EMERALD', 'FORTUNE', 'cut', 66);
   c.restore();
   punch(c);
   return k;

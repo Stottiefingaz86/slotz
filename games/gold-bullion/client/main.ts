@@ -4,6 +4,7 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800.css';
 import '@fontsource/cinzel/500.css';
+import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import '@fontsource/cinzel/900.css';
 import './style.css';
@@ -12,7 +13,7 @@ import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MATCH_HIT, MATCH_LOSERS, MATCH_PRIZES, MATCH_RTP, MATCH_SERIES, MATCH_SERIES_SIZE, matchCard, matchPay } from '../../../packages/platform/src/scratchMatch.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
-import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { GameChrome, TICKET_ICON } from '../../../packages/shell/src/chrome.js';
 import { CardView } from './card.js';
 import { money as fmtPrize } from './print.js';
 import { Sound } from './sound.js';
@@ -446,6 +447,8 @@ async function boot() {
       onAuto: (n) => startAuto(n),
       onStopAuto: stopAuto,
       autoLabel: 'Cards',
+      playIcon: TICKET_ICON,
+      playLabel: 'Buy a card',
     },
     theme: { '--sm-accent': '#f2c230', '--sm-accent-2': '#ffe28a', '--sm-accent-ink': '#1a1206', '--sm-surface-solid': '#15130e', '--sm-glass': 'rgba(20,17,10,.62)' },
   });

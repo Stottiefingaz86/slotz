@@ -513,7 +513,7 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
     c.fillStyle = mg;
     c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
     c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = 0.42;
+    c.globalAlpha = 0.14;
     c.drawImage(topoForLatex(sc), 0, 0, W, H);
     c.globalAlpha = 1;
     const g = c.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
