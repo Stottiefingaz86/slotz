@@ -334,6 +334,8 @@ const cart = {
   root: new Container(),
   shadowSpr: null as Sprite | null,
   pile: new Container(),
+  /** nuggets seen through the opening in the cart's front panel, filling it from the bottom up */
+  inner: new Container(),
   /** the cart's near rim and front faces, drawn over the heap so the nuggets sit inside */
   front: new Sprite(),
   spr: new Sprite(),
@@ -375,9 +377,24 @@ const cart = {
     // the front rim of the art is at y = -0.236w: the bottom row half hides behind it
     return { x: x + (r % 2 ? this.w * 0.012 : 0), y: -this.w * 0.27 - r * this.w * 0.066 };
   },
+  /** a nugget inside the cart, seen through the front opening (art coords: opening x 257-486, y 102-227) */
+  innerSlot(i: number) {
+    const s = this.w / 560;
+    const r = Math.floor(i / 4);
+    const k = i % 4;
+    const x = 290 + k * 52 + (r % 2 ? 22 : 0);
+    const y = 212 - r * 40;
+    return { x: (x - 280) * s, y: (y - 212) * s };
+  },
+  /** how many nuggets show through the opening for a given count: it fills as the cart does */
+  innerCount(n: number) {
+    return Math.round((Math.min(n, st.capacity) / st.capacity) * 12);
+  },
   draw() {
     this.pile.removeChildren().forEach((c) => c.destroy());
+    this.inner.removeChildren().forEach((c) => c.destroy());
     for (let i = 0; i < this.shown; i++) this.pile.addChild(this.nugget(i));
+    for (let i = 0; i < this.innerCount(this.shown); i++) this.inner.addChild(this.innerNugget(i));
     hud.cart(this.shown, st.capacity);
     this.glow.alpha = this.shown >= st.capacity ? 0.9 : 0;
   },
@@ -390,11 +407,28 @@ const cart = {
     s.rotation = ((i * 37) % 7) * 0.2 - 0.6;
     return s;
   },
+  innerNugget(i: number) {
+    const s = new Sprite(tex.N);
+    s.anchor.set(0.5);
+    s.scale.set((this.w * 0.11) / Math.max(tex.N!.width, tex.N!.height));
+    const p = this.innerSlot(i);
+    s.position.set(p.x, p.y);
+    s.rotation = ((i * 53) % 9) * 0.15 - 0.6;
+    // a little darker: it's inside the cart
+    s.tint = 0xb89a7a;
+    return s;
+  },
   add() {
     if (this.shown >= st.capacity) return;
     const s = this.nugget(this.shown);
     this.pile.addChild(s);
+    const before = this.innerCount(this.shown);
     this.shown++;
+    for (let i = before; i < this.innerCount(this.shown); i++) {
+      const n = this.innerNugget(i);
+      this.inner.addChild(n);
+      gsap.from(n, { y: n.y - this.w * 0.12, alpha: 0, duration: 0.3, ease: 'bounce.out' });
+    }
     gsap.from(s, { y: s.y - this.w * 0.25, duration: 0.3, ease: 'bounce.out' });
     gsap.fromTo(this.root.scale, { x: 1.06, y: 0.94 }, { x: 1, y: 1, duration: 0.35, ease: 'back.out(3)' });
     sfx('cart');
@@ -721,8 +755,8 @@ function layout() {
   board.layout(cs);
   hud.spot = { cx: gx + cs * 4, cy: gy + cs * 4, park: gy + cs * 0.35 };
   if (hud.shown > 0) gsap.set(winEl, { left: hud.spot.cx, top: hud.spot.park });
-  // the counter sits on the cart's front face
-  const ct = cart.root.toGlobal({ x: cart.w * 0.06, y: cart.w * 0.02 });
+  // the counter sits on the cart's lower front plank, below the opening the nuggets show through
+  const ct = cart.root.toGlobal({ x: cart.w * 0.12, y: cart.w * 0.135 });
   place(cartEl, ct.x, ct.y, 'center');
 }
 /** the sign hangs from a beam above the screen: chains run from off the top edge down into the sign's own chain ends */
@@ -822,7 +856,7 @@ async function start() {
   cart.glow.tint = 0xffc23d;
   cart.glow.blendMode = 'add';
   cart.front.texture = tex.cart_front!;
-  cart.root.addChild(cart.glow, cart.spr, cart.pile, cart.front);
+  cart.root.addChild(cart.glow, cart.spr, cart.inner, cart.pile, cart.front);
   digby.spr.texture = tex.digby_idle!;
   digby.shadow.texture = glowTexture();
   digby.shadow.anchor.set(0.5);
@@ -851,6 +885,7 @@ async function start() {
     digby.spr.tint = tint;
     cart.spr.tint = tint;
     cart.pile.tint = tint;
+    cart.inner.tint = tint;
     cart.front.tint = tint;
   });
 

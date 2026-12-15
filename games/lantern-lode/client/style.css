@@ -34,11 +34,11 @@ html, body { margin: 0; height: 100%; background: #070b14; overflow: hidden; -we
 .ll-fs b { font-family: Unbounded, sans-serif; font-weight: 800; font-size: 16px; color: #fff; }
 .ll-fs i { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font-style: normal; font-family: 'Luckiest Guy', sans-serif; font-size: 22px; color: #ffd56b; text-shadow: 0 2px 0 #6b3500, 0 0 14px rgba(255,170,40,.8); animation: ll-rise 1.5s ease-out forwards; white-space: nowrap; }
 @keyframes ll-rise { from { opacity: 0; transform: translate(-50%, 6px) scale(.6); } 20% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } to { opacity: 0; transform: translate(-50%, -26px); } }
-.ll-cart { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 112px; padding: 5px 12px 6px; border-radius: 12px; background: rgba(10,12,22,.78); border: 1px solid rgba(255,255,255,.1); }
-.ll-cart .bar { width: 100%; height: 5px; border-radius: 5px; background: rgba(255,255,255,.1); overflow: hidden; }
+.ll-cart { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 8px; row-gap: 3px; padding: 4px 10px 5px; border-radius: 10px; background: rgba(10,12,22,.8); border: 1px solid rgba(255,255,255,.1); }
+.ll-cart .bar { grid-column: 1 / 3; width: 100%; height: 4px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; order: 3; }
 .ll-cart .fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #c77a12, #ffd25a); box-shadow: 0 0 8px rgba(255,200,80,.7); transition: width .35s; }
-.ll-cart b { font-family: Unbounded, sans-serif; font-weight: 800; font-size: 13px; color: #fff; line-height: 1.1; }
-.ll-cart small { font-size: 9px; letter-spacing: .2em; text-transform: uppercase; color: #ffcf7a; font-weight: 700; }
+.ll-cart b { font-family: Unbounded, sans-serif; font-weight: 800; font-size: 12px; color: #fff; line-height: 1; }
+.ll-cart small { font-size: 8.5px; letter-spacing: .16em; text-transform: uppercase; color: #ffcf7a; font-weight: 700; line-height: 1; }
 .ll-cart.full { border-color: rgba(255,200,80,.8); box-shadow: 0 0 20px rgba(255,180,40,.55); }
 .ll-cart.bump b { animation: ll-pop .3s cubic-bezier(.2,1.6,.4,1); }
 
