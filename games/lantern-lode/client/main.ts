@@ -526,16 +526,17 @@ const hud = {
       setTimeout(() => f.remove(), 1500);
     }
   },
+  /** the iron plate on the cart: one socket per nugget, filled sockets hold a glowing nugget */
   cart(n: number, cap: number, bump = false) {
     const c = this.el.querySelector<HTMLElement>('.ll-cart')!;
-    c.querySelector('b')!.textContent = `${n} / ${cap}`;
-    c.querySelector<HTMLElement>('.fill')!.style.width = `${(100 * n) / cap}%`;
+    const pips = c.querySelector<HTMLElement>('.pips')!;
+    if (pips.children.length !== cap) pips.innerHTML = Array.from({ length: cap }, () => '<span></span>').join('');
+    [...pips.children].forEach((el, i) => {
+      el.classList.toggle('on', i < n);
+      el.classList.toggle('new', bump && i === n - 1);
+    });
     c.classList.toggle('full', n >= cap);
-    if (bump) {
-      c.classList.remove('bump');
-      void c.offsetWidth;
-      c.classList.add('bump');
-    }
+    c.setAttribute('aria-label', `Mother Lode: ${n} of ${cap} nuggets`);
   },
 };
 
@@ -550,7 +551,8 @@ function panel(o: { art: string[]; kicker: string; title: string; text: string; 
   return new Promise<void>((res) => {
     const el = document.createElement('div');
     el.className = 'sm ll-panel';
-    el.innerHTML = `<div class="in ${o.big ? 'big' : ''}"><div class="art">${o.art.map((a) => `<img src="${a}" alt="">`).join('')}</div><small>${o.kicker}</small><h2>${o.title}</h2><p>${o.text}</p><button class="sm-cta">${o.cta}</button></div>`;
+    el.innerHTML = `<div class="in ${o.big ? 'big' : ''}"><div class="art">${o.art.map((a) => `<img src="${a}" alt="">`).join('')}</div>
+      <div class="ll-plaque"><i class="rv a"></i><i class="rv b"></i><i class="rv c"></i><i class="rv d"></i><small>${o.kicker}</small><h2>${o.title}</h2><p>${o.text}</p><button class="ll-btn">${o.cta}</button></div></div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     let done = false;
@@ -577,7 +579,7 @@ function bigWin(x: number) {
     el.className = `sm ll-big t-${tier.toLowerCase()}`;
     const gems = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'N'];
     el.innerHTML = `<div class="rain">${Array.from({ length: 34 }, (_, i) => `<img src="./art/${gems[i % gems.length]}.png" style="left:${(i * 29) % 100}%;animation-delay:${((i * 0.137) % 1.6).toFixed(2)}s;animation-duration:${(1.6 + ((i * 0.31) % 1.2)).toFixed(2)}s;width:${28 + ((i * 7) % 26)}px" alt="">`).join('')}</div>
-      <div class="in"><img class="dig" src="./art/digby_cheer.png" alt=""><h2>${tier} Win</h2><b>${cash(0)}</b><span>${fmtX(x)} your bet</span></div>`;
+      <div class="in"><img class="dig" src="./art/digby_cheer.png" alt=""><div class="ll-plaque"><i class="rv a"></i><i class="rv b"></i><i class="rv c"></i><i class="rv d"></i><h2>${tier} Win</h2><b>${cash(0)}</b><span>${fmtX(x)} your bet</span></div></div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     sfx('big');
@@ -778,8 +780,20 @@ function layout() {
   hud.spot = { cx: gx + cs * 4, cy: gy + cs * 4, park: gy + cs * 0.35 };
   if (hud.shown > 0) gsap.set(winEl, { left: hud.spot.cx, top: hud.spot.park });
   // the counter sits on the cart's lower front plank, below the opening the nuggets show through
-  const ct = cart.root.toGlobal({ x: cart.w * 0.12, y: cart.w * 0.135 });
-  place(cartEl, ct.x, ct.y, 'center');
+  // the plate is bolted to the cart's lower plank, below the opening the nuggets show through:
+  // one row of 15 sockets if that fits across the cart with readable sockets, else three rows of five
+  // always one row of 15 sockets; on phones the plate sits on the cart's last visible strip, just above the bar
+  const pip = Math.round(scene.portrait ? Math.min(13, (cart.w * 1.15 - 24) / 17.7) : Math.min(16, (cart.w * 0.8) / 18));
+  cartEl.style.setProperty('--p', `${pip}px`);
+  cartEl.style.setProperty('--cols', '15');
+  if (scene.portrait) {
+    const glass = document.querySelector('.sm-bar-in')?.getBoundingClientRect().top ?? innerHeight - chrome.barInset();
+    const cx = cart.root.toGlobal({ x: cart.w * 0.06, y: 0 }).x;
+    place(cartEl, Math.max(cx, pip * 9.5 + 14), glass - pip - 12, 'center');
+  } else {
+    const ct = cart.root.toGlobal({ x: cart.w * 0.12, y: cart.w * 0.14 });
+    place(cartEl, ct.x, ct.y, 'center');
+  }
 }
 /** the sign hangs from a beam above the screen: chains run from off the top edge down into the sign's own chain ends */
 function hangSign(cx: number, lw: number, logoTop: number) {
@@ -912,7 +926,7 @@ async function start() {
   });
 
   hud.el.className = 'll-hud';
-  hud.el.innerHTML = `<div class="ll-win"><small>Win</small><b></b></div><div class="ll-fs"><small>Free spins</small><b></b></div><div class="ll-cart"><div class="bar"><div class="fill"></div></div><b></b><small>Mother Lode</small></div>`;
+  hud.el.innerHTML = `<div class="ll-win"><small>Win</small><b></b></div><div class="ll-fs"><small>Free spins</small><b></b></div><div class="ll-cart"><i class="rv a"></i><i class="rv b"></i><i class="rv c"></i><i class="rv d"></i><small>Mother Lode</small><div class="pips"></div></div>`;
   document.body.appendChild(hud.el);
 
   chrome = new GameChrome({
@@ -996,7 +1010,7 @@ async function start() {
     return;
   }
   intro();
-  (window as unknown as { ll: unknown }).ll = { st, board, spin, playBook, motherLode, data, cart };
+  (window as unknown as { ll: unknown }).ll = { st, board, spin, playBook, motherLode, data, cart, panel, bigWin };
 }
 
 start().catch((e) => {
