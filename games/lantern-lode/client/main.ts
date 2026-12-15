@@ -4,10 +4,11 @@ import '@fontsource/unbounded/700.css';
 import '@fontsource/unbounded/800.css';
 import '@fontsource/unbounded/900.css';
 import { gsap } from 'gsap';
-import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
 import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { Ambient } from './ambient.js';
 import { Board, glowTexture, type WinLine } from './board.js';
 
 type Book = { id: number; payout: number; tags: string[]; events: Record<string, unknown>[] };
@@ -50,6 +51,7 @@ function norm(e: Record<string, unknown>): Record<string, unknown> {
 
 let chrome: GameChrome;
 let board: Board;
+let ambient: Ambient;
 let app: Application;
 let info: Info;
 let data: DemoData & { info: Info };
@@ -153,7 +155,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
   let total = 0;
   let oldLan: Set<number> | null = null;
   let fsTotal = 0;
-  hud.win(0, false);
+  hud.release();
   for (const raw of book.events) {
     const e = norm(raw);
     switch (e.type) {
@@ -181,13 +183,12 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         break;
       case 'winInfo': {
         const wins = e.wins as WinLine[];
-        await board.wins(wins, (x) => cash(x * bet()), () => {
-          const r = hud.el.querySelector('.ll-win')!.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-        });
+        // each tumble in a chain hits a little harder
+        const chain = Number(e.tumble ?? 0);
+        digby.pose('cheer', 1100);
+        await board.wins(wins, (x) => cash(x * bet()), () => hud.target(), 1 + Math.min(2, chain * 0.4));
         total += wins.reduce((a, w) => a + w.payout, 0);
         hud.win(total * bet(), fsTotal > 0);
-        if (total >= 2) digby.pose('cheer', 900);
         break;
       }
       case 'lanternMove':
@@ -231,6 +232,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         total = Number(e.totalWin);
         hud.fs(-1, 0);
         await wait(400);
+        hud.release();
         if (total < 15) await panel({ art: ['./art/digby_cheer.png'], kicker: bonus ? 'Mother Lode complete' : 'Free spins complete', title: cash(total * bet()), text: `${fmtX(total)} your bet`, cta: 'Collect', big: true });
         break;
       case 'finalWin':
@@ -238,6 +240,8 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         break;
     }
   }
+  await wait(total > 0 ? 500 : 0);
+  hud.release();
   if (total >= 15) await bigWin(total);
   else if (total > 0) digby.pose('cheer', 700);
   return total;
@@ -323,8 +327,8 @@ const cart = {
   root: new Container(),
   shadowSpr: null as Sprite | null,
   pile: new Container(),
-  /** clips the heap at the cart's front rim so the nuggets sit inside it */
-  pileClip: new Graphics(),
+  /** the cart's near rim and front faces, drawn over the heap so the nuggets sit inside */
+  front: new Sprite(),
   spr: new Sprite(),
   glow: new Sprite(),
   w: 200,
@@ -340,7 +344,8 @@ const cart = {
     this.glow.anchor.set(0.5);
     this.glow.scale.set((w * 1.9) / 256);
     this.glow.y = -w * 0.15;
-    this.pileClip.clear().rect(-w, -w * 1.4, w * 2, w * 1.4 - w * 0.236).fill(0xffffff);
+    this.front.scale.set(w / t.width);
+    this.front.anchor.set(0.5, 0.5);
     if (this.shadowSpr) {
       this.shadowSpr.scale.set((w * 1.25) / 256, (w * 0.22) / 256);
       this.shadowSpr.y = (t.height * (w / t.width)) / 2 - w * 0.02;
@@ -361,7 +366,7 @@ const cart = {
     const cx = this.w * 0.1;
     const x = cx - span / 2 + (n === 1 ? span / 2 : (span * k) / (n - 1));
     // the front rim of the art is at y = -0.236w: the bottom row half hides behind it
-    return { x: x + (r % 2 ? this.w * 0.012 : 0), y: -this.w * 0.255 - r * this.w * 0.068 };
+    return { x: x + (r % 2 ? this.w * 0.012 : 0), y: -this.w * 0.27 - r * this.w * 0.066 };
   },
   draw() {
     this.pile.removeChildren().forEach((c) => c.destroy());
@@ -402,16 +407,52 @@ const cart = {
 // ------------------------------------------------------------------ HUD (DOM, crisp text)
 const hud = {
   el: document.createElement('div'),
+  /** board centre and the bubble's resting place (top edge of the board), set by layout() */
+  spot: { cx: 0, cy: 0, park: 0 },
+  shown: 0,
+  /** where flying pays should go: the bubble if it's up, else the board's centre */
+  target() {
+    const w = this.el.querySelector<HTMLElement>('.ll-win')!;
+    if (this.shown > 0) {
+      const r = w.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return { x: this.spot.cx, y: this.spot.cy };
+  },
+  /** the pays have arrived: the bubble appears in the middle (or grows), then drifts up to the top edge */
   win(x: number, total: boolean) {
     const w = this.el.querySelector<HTMLElement>('.ll-win')!;
-    w.classList.toggle('on', x > 0);
+    if (x <= 0) return;
     w.querySelector('small')!.textContent = total ? 'Total win' : 'Win';
     w.querySelector('b')!.textContent = cash(x);
-    if (x > 0) {
-      w.classList.remove('pop');
+    const grow = 1 + Math.min(0.45, Math.log10(1 + x / bet()) * 0.28);
+    w.style.setProperty('--grow', String(grow));
+    if (this.shown <= 0) {
+      w.classList.remove('rise', 'parked');
+      w.style.left = `${this.spot.cx}px`;
+      w.style.top = `${this.spot.cy}px`;
       void w.offsetWidth;
-      w.classList.add('pop');
+      w.classList.add('on');
+      setTimeout(() => {
+        w.classList.add('parked');
+        w.style.top = `${this.spot.park}px`;
+      }, 380);
     }
+    this.shown = x;
+    w.classList.remove('pop');
+    void w.offsetWidth;
+    w.classList.add('pop');
+  },
+  /** the round is over: the bubble floats up and away */
+  release() {
+    const w = this.el.querySelector<HTMLElement>('.ll-win')!;
+    if (this.shown <= 0) return;
+    this.shown = 0;
+    w.classList.add('rise');
+    setTimeout(() => {
+      if (this.shown > 0) return;
+      w.classList.remove('on', 'rise', 'parked', 'pop');
+    }, 900);
   },
   fsLeft: 0,
   fs(spin: number | null, of: number, flash?: string) {
@@ -615,6 +656,9 @@ function layout() {
   scene.bg.scale.set(k);
   scene.bg.anchor.set(0.5);
   scene.bg.position.set(W / 2, H / 2);
+  const bgw = bgT.width * k;
+  const bgh = bgT.height * k;
+  ambient.layout(scene.portrait, (u, v) => ({ x: W / 2 + (u - 0.5) * bgw, y: H / 2 + (v - 0.5) * bgh }), bgw, W, H);
   const logoT = tex.logo!;
   const la = logoT.height / logoT.width;
   const winEl = hud.el.querySelector<HTMLElement>('.ll-win')!;
@@ -646,8 +690,7 @@ function layout() {
     digby.spr.anchor.set(0.5, 1);
     digby.stand(W * 0.76, glass + digby.height * 0.16);
     frontBand(glass - vis * 0.42, H, 0.9);
-    place(winEl, W / 2, stripTop + 26, 'center');
-    place(fsEl, W / 2, gy - 4, 'center');
+    place(fsEl, W / 2, stripTop + 18, 'center');
   } else {
     const avail = H - top - bot - 18;
     cs = Math.floor(Math.min(avail / 8, (W * 0.5) / 8));
@@ -669,11 +712,15 @@ function layout() {
     // tucked below the bottom edge of the screen: he stands in the foreground
     digby.stand(W - side / 2, H + digby.height * 0.1);
     frontBand(H - (H - top) * 0.2, H, 0.7);
-    place(winEl, W - side / 2, top + 30, 'center');
     place(fsEl, side / 2, top + lh * 0.9 + 8, 'center');
   }
   board.root.position.set(gx, gy);
   board.layout(cs);
+  hud.spot = { cx: gx + cs * 4, cy: gy + cs * 4, park: gy + cs * 0.35 };
+  if (hud.shown > 0) {
+    winEl.style.left = `${hud.spot.cx}px`;
+    winEl.style.top = `${hud.spot.park}px`;
+  }
   const ct = cart.root.toGlobal({ x: 0, y: scene.portrait ? -cart.w * 0.02 : cart.w * 0.36 });
   place(cartEl, ct.x, scene.portrait ? ct.y : Math.min(ct.y + 20, innerHeight - 24), 'center');
 }
@@ -729,7 +776,7 @@ async function start() {
 
   const names = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'W', 'N'];
   // Digby and the cart are relit to the mine (warm lantern key, cool crystal rim, shadowed feet): tools/art/grade_scene.py
-  const files: Record<string, string> = { bg_portrait: 'bg_portrait.jpg', bg_landscape: 'bg_landscape.jpg', logo: 'logo.png', cart: 'cart_lit.png', digby_idle: 'digby_idle_lit.png', digby_cheer: 'digby_cheer_lit.png', digby_swing: 'digby_swing_lit.png', digby_gasp: 'digby_gasp_lit.png', digby_push: 'digby_push_lit.png' };
+  const files: Record<string, string> = { bg_portrait: 'bg_portrait.jpg', bg_landscape: 'bg_landscape.jpg', logo: 'logo.png', cart: 'cart_lit.png', cart_front: 'cart_front_lit.png', digby_idle: 'digby_idle_lit.png', digby_cheer: 'digby_cheer_lit.png', digby_swing: 'digby_swing_lit.png', digby_gasp: 'digby_gasp_lit.png', digby_push: 'digby_push_lit.png' };
   for (const n of names) files[n] = `${n}.png`;
   const loaded = await Promise.all(Object.entries(files).map(async ([k, f]) => [k, (await Assets.load(`./art/${f}`)) as Texture] as const));
   tex = Object.fromEntries(loaded);
@@ -739,13 +786,17 @@ async function start() {
   await app.init({ resizeTo: window, backgroundAlpha: 0, antialias: true, resolution: Math.min(devicePixelRatio || 1, 2), autoDensity: true });
   $('#stage').appendChild(app.canvas);
   board = new Board(tex, app.ticker, sfx);
+  board.onImpact = (p) => {
+    shake(Math.min(14, p * 1.6));
+    ambient.flare(Math.min(1.4, p * 0.18));
+  };
   scene.logo.texture = tex.logo!;
   cart.spr.texture = tex.cart!;
   cart.glow.texture = glowTexture();
   cart.glow.tint = 0xffc23d;
   cart.glow.blendMode = 'add';
-  cart.root.addChild(cart.glow, cart.spr, cart.pile, cart.pileClip);
-  cart.pile.mask = cart.pileClip;
+  cart.front.texture = tex.cart_front!;
+  cart.root.addChild(cart.glow, cart.spr, cart.pile, cart.front);
   digby.spr.texture = tex.digby_idle!;
   digby.shadow.texture = glowTexture();
   digby.shadow.anchor.set(0.5);
@@ -758,7 +809,8 @@ async function start() {
   cart.root.addChildAt(cartShadow, 0);
   cart.shadowSpr = cartShadow;
   scene.stage.addChild(scene.logo, board.root, cart.root, digby.shadow, digby.spr, scene.front);
-  app.stage.addChild(scene.bg, scene.stage);
+  ambient = new Ambient(glowTexture(), app.ticker);
+  app.stage.addChild(scene.bg, ambient.back, scene.stage, ambient.front);
   // the sign sways on its chains, Digby breathes
   let t = 0;
   app.ticker.add((tk) => {
@@ -771,6 +823,7 @@ async function start() {
     digby.spr.tint = tint;
     cart.spr.tint = tint;
     cart.pile.tint = tint;
+    cart.front.tint = tint;
   });
 
   hud.el.className = 'll-hud';
