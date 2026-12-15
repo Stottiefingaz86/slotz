@@ -304,3 +304,7 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .sm-chrome .sm-scrim { z-index: 60; }
 .sm-chrome .sm-sheet { z-index: 61; }
 .sm-chrome .sm-toast { z-index: 70; }
+
+/* the table: a clean, flat dark surface with a soft neutral light, no tint, no grain */
+.table { background: radial-gradient(70% 55% at 50% 38%, rgba(255,255,255,.045), transparent 72%), #111317 !important; }
+.table::after { display: none !important; }

@@ -22,6 +22,13 @@ const NAVY = '#0b1f4d';
 const RED = '#c8102e';
 const GOLD = '#f2c230';
 
+/** the ticket's inks: deep red stock, flat gold frames, cream panels, navy tabs */
+const T = {
+  stock: ['#9e0c1e', '#c8102e', '#a50d22', '#7c0918'], ray: ['rgba(255,210,190,.06)', 'rgba(60,0,8,.05)'], glow: 'rgba(255,190,160,.32)', gu: ['#ffd7c8', '#ffe7a0'], weave: 'rgba(255,210,190,.06)',
+  frame: GOLD, panel: '#fbf6e4', well: '#fbf6e4', tab: NAVY, tabEdge: GOLD, tabInk: '#fff', ink: NAVY,
+  foot: '#fff3ee', footDim: 'rgba(255,240,235,.9)', pill: GOLD, pillInk: NAVY, ribbon: GOLD, ribbonEnd: NAVY, ribbonInk: NAVY, seal: '#7a1020', multInk: RED,
+} as const;
+
 // ------------------------------------------------------------------ layout
 export const RENT_PANEL = { x: 28, y: 280, w: 376, h: 164 };
 export const MULT_PANEL = { x: 416, y: 280, w: 156, h: 164 };
@@ -152,10 +159,10 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   c.clip();
   // card stock: deep red, a light burst behind the logo, security guilloche and weave
   const bg = c.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#9e0c1e');
-  bg.addColorStop(0.28, '#c8102e');
-  bg.addColorStop(0.62, '#a50d22');
-  bg.addColorStop(1, '#7c0918');
+  bg.addColorStop(0, T.stock[0]);
+  bg.addColorStop(0.28, T.stock[1]);
+  bg.addColorStop(0.62, T.stock[2]);
+  bg.addColorStop(1, T.stock[3]);
   c.fillStyle = bg;
   c.fillRect(0, 0, W, H);
   c.save();
@@ -167,21 +174,21 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.lineTo(-22, -620);
     c.lineTo(22, -620);
     c.closePath();
-    c.fillStyle = i % 2 ? 'rgba(255,210,190,.06)' : 'rgba(60,0,8,.05)';
+    c.fillStyle = T.ray[i % 2 ? 0 : 1];
     c.fill();
   }
   c.restore();
   const glow = c.createRadialGradient(W / 2, 150, 10, W / 2, 150, 330);
-  glow.addColorStop(0, 'rgba(255,190,160,.32)');
-  glow.addColorStop(1, 'rgba(255,190,160,0)');
+  glow.addColorStop(0, T.glow);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
   c.fillStyle = glow;
   c.fillRect(0, 0, W, 520);
-  guilloche(c, W / 2, 150, 300, 37, 82, 0.13, '#ffd7c8', 0.6);
-  guilloche(c, W / 2, 150, 210, 23, 60, 0.1, '#ffe7a0', 0.6);
+  guilloche(c, W / 2, 150, 300, 37, 82, 0.13, T.gu[0], 0.6);
+  guilloche(c, W / 2, 150, 210, 23, 60, 0.1, T.gu[1], 0.6);
   for (let y = 420; y < H; y += 9) {
     c.beginPath();
     for (let x = -10; x <= W + 10; x += 6) c.lineTo(x, y + Math.sin(x / 38 + y / 50) * 4);
-    c.strokeStyle = 'rgba(255,210,190,.06)';
+    c.strokeStyle = T.weave;
     c.lineWidth = 0.8;
     c.stroke();
   }
@@ -217,7 +224,7 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   c.translate(W / 2 - 24, 222);
   c.rotate(-0.02);
   const rw = 300, rh = 36;
-  c.fillStyle = NAVY;
+  c.fillStyle = T.ribbonEnd;
   for (const s of [-1, 1]) {
     c.beginPath();
     c.moveTo(s * (rw / 2 - 10), -rh / 2 + 8);
@@ -229,17 +236,17 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.fill();
   }
   rr(c, -rw / 2, -rh / 2, rw, rh, 6);
-  c.fillStyle = GOLD;
+  c.fillStyle = T.ribbon;
   c.fill();
   c.textAlign = 'center';
   c.font = `24px ${FONT_NUM}`;
-  c.fillStyle = NAVY;
+  c.fillStyle = T.ribbonInk;
   c.fillText('WIN UP TO 10,000×', 0, 9);
   c.restore();
   // seal
   c.save();
   sealPath(c, 3);
-  c.fillStyle = '#7a1020';
+  c.fillStyle = T.seal;
   c.fill();
   c.restore();
   sealPath(c);
@@ -251,31 +258,22 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   const panel = (x: number, y: number, w: number, h: number, title: string) => {
     c.save();
     rr(c, x, y, w, h, 16);
-    c.fillStyle = GOLD;
+    c.fillStyle = T.frame;
     c.fill();
-    rr(c, x + 5, y + 5, w - 10, h - 10, 12);
-    c.fillStyle = '#fbf6e4';
+    rr(c, x + 4, y + 4, w - 8, h - 8, 12);
+    c.fillStyle = T.panel;
     c.fill();
-    c.clip();
-    c.globalAlpha = 0.5;
-    for (let yy = y; yy < y + h; yy += 7) {
-      c.beginPath();
-      for (let xx = x; xx <= x + w; xx += 5) c.lineTo(xx, yy + Math.sin(xx / 22 + yy / 31) * 3);
-      c.strokeStyle = 'rgba(200,170,90,.35)';
-      c.lineWidth = 0.7;
-      c.stroke();
-    }
     c.restore();
     c.save();
     c.font = `18px ${FONT_NUM}`;
     const tw = c.measureText(title).width + 30;
     rr(c, x + 16, y - 12, tw, 30, 9);
-    c.fillStyle = NAVY;
+    c.fillStyle = T.tab;
     c.fill();
     c.lineWidth = 2;
-    c.strokeStyle = GOLD;
+    c.strokeStyle = T.tabEdge;
     c.stroke();
-    c.fillStyle = '#fff';
+    c.fillStyle = T.tabInk;
     c.fillText(title, x + 31, y + 10);
     c.restore();
   };
@@ -283,31 +281,34 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   panel(MULT_PANEL.x, MULT_PANEL.y, MULT_PANEL.w, MULT_PANEL.h, 'MULTIPLIER');
   panel(DEED_PANEL.x, DEED_PANEL.y, DEED_PANEL.w, DEED_PANEL.h, 'YOUR DEEDS');
 
+  {
+    const A0 = areas();
+    const f = A0[1]!.box, l = A0[12]!.box;
+    rr(c, f.x - 8, f.y - 8, l.x + l.w - f.x + 16, l.y + l.h - f.y + 16, 12);
+    c.fillStyle = T.well;
+    c.fill();
+  }
   // rent table: complete set → rent at your stake
   const order = [...SET_COLOURS].reverse();
   order.forEach((s, i) => {
     const col = i < 4 ? 0 : 1, row = i % 4;
     const x = RENT_PANEL.x + 16 + col * 178, y = RENT_PANEL.y + 30 + row * 32;
-    rr(c, x, y, 54, 24, 5);
+    rr(c, x, y + 1, 40, 26, 6);
     c.fillStyle = SET_HEX[s];
     c.fill();
     c.lineWidth = 1.5;
-    c.strokeStyle = 'rgba(11,31,77,.55)';
+    c.strokeStyle = 'rgba(11,31,77,.45)';
     c.stroke();
-    c.fillStyle = LIGHT.has(s) ? NAVY : '#fff';
-    c.font = `800 12px ${FONT_CAP}`;
-    c.textAlign = 'center';
-    c.fillText('SET', x + 27, y + 16.5);
-    c.fillStyle = NAVY;
-    c.font = `21px ${FONT_NUM}`;
+    c.fillStyle = T.ink;
+    c.font = `26px ${FONT_NUM}`;
     c.textAlign = 'left';
-    fitText(c, money(SET_RENT[s] * p.stake, p.cur), x + 62, y + 20, 102);
+    fitText(c, money(SET_RENT[s] * p.stake, p.cur), x + 50, y + 24, 118);
   });
   c.font = `800 11.5px ${FONT_CAP}`;
   c.fillStyle = 'rgba(11,31,77,.7)';
   c.textAlign = 'center';
-  c.font = `800 13px ${FONT_CAP}`;
-  c.fillText('× YOUR WHOLE WIN', MULT_PANEL.x + MULT_PANEL.w / 2, MULT_PANEL.y + 36);
+  c.font = `800 15px ${FONT_CAP}`;
+  c.fillText('× YOUR WIN', MULT_PANEL.x + MULT_PANEL.w / 2, MULT_PANEL.y + 38);
 
   // under the latex: the multiplier
   const A = areas();
@@ -318,12 +319,9 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   c.fillStyle = '#fff';
   c.fill();
   c.textAlign = 'center';
-  c.fillStyle = RED;
-  c.font = `40px ${FONT_NUM}`;
-  c.fillText(`×${p.mult}`, m.cx, m.cy + 12);
-  c.font = `800 12px ${FONT_CAP}`;
-  c.fillStyle = NAVY;
-  c.fillText('RENT', m.cx, m.cy + 30);
+  c.fillStyle = T.multInk;
+  c.font = `46px ${FONT_NUM}`;
+  c.fillText(`×${p.mult}`, m.cx, m.cy + 16);
   c.restore();
   // under the latex: the deeds
   for (let i = 0; i < 12; i++) {
@@ -335,17 +333,17 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
     c.fill();
     c.clip();
     c.fillStyle = SET_HEX[d.colour];
-    c.fillRect(a.x, a.y, a.w, 26);
+    c.fillRect(a.x, a.y, a.w, 28);
     c.fillStyle = LIGHT.has(d.colour) ? NAVY : '#fff';
-    c.font = `800 11.5px ${FONT_CAP}`;
+    c.font = `800 15px ${FONT_CAP}`;
     c.textAlign = 'center';
-    c.fillText('TITLE DEED', a.x + a.w / 2, a.y + 17);
+    c.fillText(`${d.street + 1} OF 3`, a.x + a.w / 2, a.y + 20);
     c.fillStyle = NAVY;
-    c.font = `800 19px ${FONT_CAP}`;
-    fitText(c, STREETS[d.colour][d.street]!.toUpperCase(), a.x + a.w / 2, a.y + 51, a.w - 18);
-    c.font = `800 12px ${FONT_CAP}`;
-    c.fillStyle = 'rgba(11,31,77,.7)';
-    c.fillText(`${SET_NAME[d.colour].toUpperCase()} SET · ${d.street + 1} OF 3`, a.x + a.w / 2, a.y + a.h - 10);
+    c.font = `800 22px ${FONT_CAP}`;
+    const nm = STREETS[d.colour][d.street]!.toUpperCase().split(' ');
+    const half = Math.ceil(nm.length / 2);
+    fitText(c, nm.slice(0, half).join(' '), a.x + a.w / 2, a.y + 56, a.w - 14);
+    if (nm.length > 1) fitText(c, nm.slice(half).join(' '), a.x + a.w / 2, a.y + 80, a.w - 14);
     c.restore();
     c.save();
     rr(c, a.x + 0.5, a.y + 0.5, a.w - 1, a.h - 1, a.r);
@@ -357,23 +355,23 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   // ---------------------------------------------------------------- rules and odds
   c.save();
   c.textAlign = 'left';
-  c.fillStyle = '#fff3ee';
+  c.fillStyle = T.foot;
   c.font = `800 17px ${FONT_CAP}`;
   c.fillText('Find all 3 streets of a colour to win its RENT.', 30, 900);
   c.fillText('The MULTIPLIER multiplies your whole win.', 30, 920);
   rr(c, 30, 934, 232, 36, 18);
-  c.fillStyle = GOLD;
+  c.fillStyle = T.pill;
   c.fill();
-  c.fillStyle = NAVY;
+  c.fillStyle = T.pillInk;
   c.font = `19px ${FONT_NUM}`;
   c.textAlign = 'center';
   c.fillText('12 DEEDS TO WIN!', 146, 959);
   c.textAlign = 'right';
-  c.font = `800 13px ${FONT_CAP}`;
-  c.fillStyle = 'rgba(255,240,235,.85)';
+  c.font = `800 15px ${FONT_CAP}`;
+  c.fillStyle = T.footDim;
   c.fillText('ODDS OF WINNING', W - 30, 945);
   c.font = `22px ${FONT_NUM}`;
-  c.fillStyle = '#fff';
+  c.fillStyle = T.foot;
   c.fillText(`1 IN ${p.odds}`, W - 30, 969);
   c.restore();
 
@@ -411,14 +409,13 @@ export function printLatex(k: HTMLCanvasElement, sc: number, tex: HTMLCanvasElem
     g.addColorStop(1, 'rgba(0,0,0,.14)');
     c.fillStyle = g;
     c.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
-    c.globalAlpha = 0.5;
-    c.fillStyle = 'rgba(60,66,74,.55)';
+    c.fillStyle = 'rgba(45,50,58,.5)';
     c.textAlign = 'center';
     if (a.shape.kind === 'circle') {
-      c.font = `800 14px ${FONT_CAP}`;
-      c.fillText('SCRATCH', a.shape.cx, a.shape.cy + 5);
+      c.font = `800 17px ${FONT_CAP}`;
+      c.fillText('SCRATCH', a.shape.cx, a.shape.cy + 6);
     } else {
-      c.font = `800 12px ${FONT_CAP}`;
+      c.font = `800 16px ${FONT_CAP}`;
       c.fillText('SCRATCH', b.x + b.w / 2, b.y + b.h / 2 + 4);
     }
     c.restore();

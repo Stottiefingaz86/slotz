@@ -507,8 +507,8 @@ async function boot() {
     setBalance(prev.balance - prev.win);
     card.print(spec(prev, prev.bet / MICRO));
     card.setActive(true);
-  } else if (/^#preview=\d+$/.test(location.hash)) {
-    const t = Number(location.hash.slice(9));
+  } else if (/^#preview=\d+/.test(location.hash)) {
+    const t = parseInt(location.hash.slice(9), 10);
     const demo = await setsCard('preview', 'preview', t, t);
     st.cur = { roundId: 'preview', nonce: 0, serverSeedHash: 'PREVIEW0', card: { type: 'sets', panels: demo.panels, mult: demo.mult }, ticket: t, x: demo.x, win: Math.round(demo.x * betMicros()), balance: st.balance, bet: betMicros(), clientSeed: '', finished: false };
     card.print(spec({ card: st.cur.card, serverSeedHash: 'PREVIEW0', nonce: 0, ticket: t }, betMicros() / MICRO));
