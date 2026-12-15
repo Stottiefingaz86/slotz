@@ -4,7 +4,7 @@ import '@fontsource/unbounded/700.css';
 import '@fontsource/unbounded/800.css';
 import '@fontsource/unbounded/900.css';
 import { gsap } from 'gsap';
-import { Application, Assets, Container, Sprite, Texture, TilingSprite } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
@@ -336,6 +336,8 @@ const cart = {
   pile: new Container(),
   /** nuggets seen through the opening in the cart's front panel, filling it from the bottom up */
   inner: new Container({ sortableChildren: true }),
+  /** chalk tally marks on the cart's lower front plank: four strokes and one across, three bundles for 15 */
+  tally: new Container(),
   /** the cart's near rim and front faces, drawn over the heap so the nuggets sit inside */
   front: new Sprite(),
   spr: new Sprite(),
@@ -407,6 +409,9 @@ const cart = {
   draw() {
     this.pile.removeChildren().forEach((c) => c.destroy());
     this.inner.removeChildren().forEach((c) => c.destroy());
+    this.tally.removeChildren().forEach((c) => c.destroy());
+    for (let i = 0; i < st.capacity; i++) this.ghost(i);
+    for (let i = 0; i < this.shown; i++) this.chalk(i, false);
     for (let i = 0; i < this.heapCount(this.shown); i++) this.pile.addChild(this.nugget(i));
     for (let i = 0; i < this.innerCount(this.shown); i++) this.inner.addChild(this.innerNugget(i));
     hud.cart(this.shown, st.capacity);
@@ -422,6 +427,50 @@ const cart = {
     s.position.set(p.x, p.y);
     s.rotation = ((i * 37) % 7) * 0.2 - 0.6;
     return s;
+  },
+  /** one chalk stroke in art coords (lower plank: x 262-455, y 236-290), drawn rough like real chalk */
+  stroke(i: number) {
+    const g = Math.floor(i / 5);
+    const k = i % 5;
+    const gx = 272 + g * 64;
+    const jit = (n: number) => (((i * 9301 + n * 49297) % 233280) / 233280 - 0.5);
+    if (k < 4) {
+      const x = gx + k * 11 + jit(1) * 3;
+      return { x0: x + jit(2) * 2, y0: 244 + jit(3) * 3, x1: x + 2 + jit(4) * 3, y1: 284 + jit(5) * 3 };
+    }
+    return { x0: gx - 6, y0: 279 + jit(6) * 2, x1: gx + 42, y1: 249 + jit(7) * 2 };
+  },
+  /** the strokes still to come, as faint guide marks: you can see how many are left */
+  ghost(i: number) {
+    const sc = this.w / 560;
+    const st0 = this.stroke(i);
+    const g = new Graphics();
+    g.moveTo((st0.x0 - 280) * sc, (st0.y0 - 212) * sc).lineTo((st0.x1 - 280) * sc, (st0.y1 - 212) * sc);
+    g.stroke({ color: 0xf4efe4, width: Math.max(1, sc * 3), alpha: 0.16, cap: 'round' });
+    this.tally.addChildAt(g, 0);
+  },
+  chalk(i: number, animate: boolean) {
+    const sc = this.w / 560;
+    const st0 = this.stroke(i);
+    const L = (x: number) => (x - 280) * sc;
+    const T = (y: number) => (y - 212) * sc;
+    const g = new Graphics();
+    this.tally.addChild(g);
+    const draw = (u: number) => {
+      g.clear();
+      const x1 = st0.x0 + (st0.x1 - st0.x0) * u;
+      const y1 = st0.y0 + (st0.y1 - st0.y0) * u;
+      // a few rough passes make it read as chalk on wood
+      for (let p = 0; p < 4; p++) {
+        const o = (p - 1.5) * 0.9;
+        g.moveTo(L(st0.x0 + o), T(st0.y0 + o * 0.4)).lineTo(L(x1 + o * 0.6), T(y1 - o * 0.3));
+        g.stroke({ color: 0xf4efe4, width: Math.max(1, sc * (p === 0 ? 4.2 : 2)), alpha: p === 0 ? 0.55 : 0.32, cap: 'round' });
+      }
+    };
+    if (animate) {
+      const o = { u: 0 };
+      gsap.to(o, { u: 1, duration: 0.28, ease: 'power1.out', onUpdate: () => draw(o.u) });
+    } else draw(1);
   },
   innerNugget(i: number) {
     const p = this.slotsInside()[i]!;
@@ -452,6 +501,7 @@ const cart = {
       this.pile.addChild(n);
       gsap.from(n, { y: n.y - this.w * 0.25, duration: 0.3, ease: 'bounce.out' });
     }
+    this.chalk(this.shown - 1, true);
     gsap.fromTo(this.root.scale, { x: 1.06, y: 0.94 }, { x: 1, y: 1, duration: 0.35, ease: 'back.out(3)' });
     sfx('cart');
     hud.cart(this.shown, st.capacity, true);
@@ -552,7 +602,7 @@ function panel(o: { art: string[]; kicker: string; title: string; text: string; 
     const el = document.createElement('div');
     el.className = 'sm ll-panel';
     el.innerHTML = `<div class="in ${o.big ? 'big' : ''}"><div class="art">${o.art.map((a) => `<img src="${a}" alt="">`).join('')}</div>
-      <div class="ll-plaque"><i class="rv a"></i><i class="rv b"></i><i class="rv c"></i><i class="rv d"></i><small>${o.kicker}</small><h2>${o.title}</h2><p>${o.text}</p><button class="ll-btn">${o.cta}</button></div></div>`;
+      <div class="ll-plaque"><i class="rv a"></i><i class="rv b"></i><i class="rv c"></i><i class="rv d"></i>${o.big ? `<h2>${o.kicker}</h2><b class="amt">${o.title}</b><p>${o.text}</p>` : `<small>${o.kicker}</small><h2>${o.title}</h2><p>${o.text}</p>`}<button class="ll-btn">${o.cta}</button></div></div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     let done = false;
@@ -892,7 +942,7 @@ async function start() {
   cart.glow.tint = 0xffc23d;
   cart.glow.blendMode = 'add';
   cart.front.texture = tex.cart_front!;
-  cart.root.addChild(cart.glow, cart.spr, cart.inner, cart.pile, cart.front);
+  cart.root.addChild(cart.glow, cart.spr, cart.inner, cart.pile, cart.front, cart.tally);
   digby.spr.texture = tex.digby_idle!;
   digby.shadow.texture = glowTexture();
   digby.shadow.anchor.set(0.5);
@@ -923,6 +973,7 @@ async function start() {
     cart.pile.tint = tint;
     cart.inner.tint = tint;
     cart.front.tint = tint;
+    cart.tally.tint = tint;
   });
 
   hud.el.className = 'll-hud';
