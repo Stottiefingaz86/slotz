@@ -151,7 +151,8 @@ body.rail .sn-label span { display: none; }
 .track { display: grid; grid-auto-flow: column; grid-auto-columns: 170px; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 14px 2px 12px; margin: -14px -2px 0; }
 .track::-webkit-scrollbar { display: none; }
 .track > * { scroll-snap-align: start; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px; }
+/* a view's grid uses the same tile size as the lobby rows, so switching views never resizes the games */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, 170px); gap: 14px; }
 .empty { padding: 50px 20px; text-align: center; color: var(--muted); background: var(--s1); border-radius: 12px; border: 1px dashed var(--line-2); }
 
 /* tiles: the card art carries its own shape (character breaking out over the top) */
@@ -252,7 +253,7 @@ body.rail .sn-label span { display: none; }
   .promo { height: 160px; }
   .promo h3 { font-size: 21px; }
   .track { grid-auto-columns: 31%; gap: 10px; }
-  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .grid { grid-template-columns: repeat(auto-fill, 31%); gap: 10px; }
   .row-h h2 { font-size: 17px; }
   .foot { grid-template-columns: 1fr; padding-bottom: 100px; }
   .foot-cols { justify-content: flex-start; }
@@ -639,3 +640,6 @@ body.rail .sn-toggle { box-shadow: none; }
 .player.mini.portrait { width: 400px; }
 .player.mini.portrait .player-body { height: min(780px, calc(100vh - 124px)); }
 .player.mini.portrait .player-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; transform: none; }
+
+/* keep the scrollbar's space so short views (one category) don't shift the page sideways */
+html { scrollbar-gutter: stable; }

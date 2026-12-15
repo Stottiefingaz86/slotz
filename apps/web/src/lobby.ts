@@ -10,7 +10,7 @@ type LobbyGame = GameEntry & { rtp?: number };
 
 /** views reachable from the sidebar, the tabs and "View all" */
 const VIEWS = [
-  { id: 'home', label: 'Casino Home', icon: 'casino' },
+  { id: 'home', label: 'Casino Lobby', icon: 'casino' },
   { id: 'slots', label: 'Slots', icon: 'slots' },
   { id: 'originals', label: 'Originals', icon: 'originals' },
   { id: 'scratch', label: 'Scratch Cards', icon: 'scratch' },
@@ -222,7 +222,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
     title: 'Casino',
     rows: [
       { section: 'My Casino' },
-      { label: 'Casino Home', icon: 'casino', view: 'home' },
+      { label: 'Casino Lobby', icon: 'casino', view: 'home' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
       { section: 'Games' },
