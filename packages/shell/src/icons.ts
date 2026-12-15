@@ -1,3 +1,4 @@
+import { COINS } from './coins.gen.js';
 /** Inline SVG icon set for the shell (24×24, stroke-based, currentColor). */
 // (HTML keeps the first of duplicate attributes, so a custom stroke-width replaces the default rather than following it)
 const svg = (d: string, extra = '') =>
@@ -32,6 +33,8 @@ export const icons = {
 /** Currency coin badge (24×24). Known crypto get their brand colour; anything else a neutral letter coin. */
 export function coin(currency: string) {
   const c = currency.toUpperCase();
+  // real coin marks (centred paths, no text glyphs)
+  if (COINS[c]) return `<svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">${COINS[c]}</svg>`;
   const wrap = (bg: string, inner: string) =>
     `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="${bg}"/>${inner}</svg>`;
   const glyph = (t: string, size = 13) =>

@@ -4,6 +4,8 @@ import './lobby.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { PH, PH_VIEWBOX } from './icons.gen';
+import { SOLAR } from './icons.solar';
+import { openWallet } from './wallet.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 
@@ -51,6 +53,8 @@ const ICON: Record<string, string> = {
 const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'holdwin', crown: 'jackpot', stack: 'tumble', clock: 'recent', shield: 'fair' };
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 const svg = (k: string, cls = 'ic') => {
+  const sol = SOLAR[ALIAS[k] ?? k] ?? SOLAR[k];
+  if (sol) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${sol}</svg>`;
   const ph = PH[ALIAS[k] ?? k];
   return ph ? `<svg class="${cls} ph" viewBox="${PH_VIEWBOX}" aria-hidden="true">${ph}</svg>` : `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
 };
@@ -503,7 +507,7 @@ function openSearch() {
     body.innerHTML =
       (q.length === 1 ? `<div class="sx-hint">Search requires at least 2 characters</div>` : '') +
       row('sx-you', 'Games For You', 'fire', forYou.map(tile).join('')) +
-      row('sx-trend', 'Trending Games', 'new', trending.map(tile).join(''));
+      row('sx-trend', 'Trending Games', 'trending', trending.map(tile).join(''));
     updateArrows();
   };
   draw();
@@ -789,24 +793,11 @@ function fairInfo() {
   panel.classList.add('lobby-modal');
 }
 
+/** the wallet: Deposit / Withdraw / Buy / Tip / Redeem (Rainbet layout) */
 function currencyPicker() {
   walletDrop(false);
-  const { panel, close } = modal(`<span class="kicker">Wallet</span><h2>Balances</h2>
-    <div class="wd-list in-modal" data-wm></div>
-    <p class="muted">Demo balances: every currency starts with 5,000. Operators connect their own cashier and wallet.</p>`);
-  panel.classList.add('lobby-modal');
-  const draw = () =>
-    (panel.querySelector('[data-wm]')!.innerHTML = state.currencies
-      .map((c) => `<button class="wd-row${c === state.currency ? ' on' : ''}" data-c="${c}"><b>${balances[c] === undefined ? '—' : amt8(balances[c]!)}</b><span class="wd-cur">${coinSvg(c)}<span>${c}</span></span></button>`)
-      .join(''));
-  draw();
-  void refreshBalances().then(draw);
-  panel.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-c]');
-    if (!b) return;
-    close();
-    pickCurrency(b.dataset.c!);
-  });
+  openWallet({ player: state.player, currencies: state.currencies, balances, current: state.currency, logo: './brand/slotzi-120.png', amount: amt8 });
+  void refreshBalances();
 }
 
 const setSide = (open: boolean) => document.body.classList.toggle('side-open', open);
