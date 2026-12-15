@@ -43,7 +43,7 @@ export function setFace(el: HTMLElement, c: number | null) {
 // ------------------------------------------------------------------ chips
 /** the rack: values in the session currency, smallest first; the felt stacks use the same chips */
 export const CHIPS = [
-  { v: 1, label: '1', c: '#e9edf3', d: '#9aa3b2', ink: '#2a3140' },
+  { v: 1, label: '1', c: '#dde2ea', d: '#8a93a3', ink: '#2a3140', e: '#4f5b70' },
   { v: 5, label: '5', c: '#e5484d', d: '#8f1f23', ink: '#fff' },
   { v: 10, label: '10', c: '#2f7bff', d: '#173f8f', ink: '#fff' },
   { v: 25, label: '25', c: '#22b45f', d: '#0f6634', ink: '#fff' },
@@ -64,6 +64,6 @@ export function chipsFor(amount: number, max = 6) {
   if (!out.length || (left > 0 && out.length < max)) out.push(CHIPS[0]!);
   return out;
 }
-export function chipHtml(ch: { c: string; d: string; ink: string }, i: number) {
-  return `<i class="chip" style="--c:${ch.c};--d:${ch.d};--k:${ch.ink};--i:${i}"><s></s></i>`;
+export function chipHtml(ch: { c: string; d: string; ink: string; e?: string }, i: number) {
+  return `<i class="chip" style="--c:${ch.c};--d:${ch.d};--k:${ch.ink};--i:${i}${ch.e ? ';--e:' + ch.e : ''}"><s></s></i>`;
 }

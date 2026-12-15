@@ -144,10 +144,10 @@ input { font: inherit; color: var(--sm-text); }
 .chip { --s: calc(var(--cw) * .5); position: absolute; width: var(--s); height: var(--s); border-radius: 50%;
   /* placed with left/top (not translate) so GSAP can animate the transform freely */
   left: calc(50% - var(--s) / 2); top: calc(50% - var(--s) / 2 - var(--i) * var(--cw) * .055);
-  background: radial-gradient(circle, var(--c) 0 55%, transparent 56%), repeating-conic-gradient(from 10deg, var(--c) 0 30deg, rgba(255,255,255,.92) 30deg 45deg);
+  background: radial-gradient(120% 90% at 35% 20%, rgba(255,255,255,.28), transparent 45%), radial-gradient(circle, var(--c) 0 55%, transparent 56%), repeating-conic-gradient(from 10deg, var(--c) 0 30deg, var(--e, rgba(255,255,255,.92)) 30deg 45deg);
   box-shadow: 0 calc(var(--cw) * .022) 0 var(--d), 0 calc(var(--cw) * .04) calc(var(--cw) * .06) rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.18); }
 .spot.side .chip { --s: calc(var(--cw) * .4); }
-.chip s { position: absolute; inset: 24%; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.5); }
+.chip s { position: absolute; inset: 24%; border-radius: 50%; border: 1.5px dashed var(--e, rgba(255,255,255,.5)); }
 .chip s::after { content: ''; position: absolute; inset: 22%; background: var(--s-img) center / contain no-repeat; filter: grayscale(1) brightness(2.6); opacity: .85; }
 .chip:not(:last-child) s { display: none; }
 .spot .paid { inset: 0 0 0 auto; width: 100%; left: 56%; }
@@ -173,8 +173,8 @@ input { font: inherit; color: var(--sm-text); }
 .toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13.5px; white-space: nowrap;
   background: rgba(14,18,26,.88); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(12px); }
 .toast.err { color: #ffc2c2; }
-.banner { position: absolute; left: 50%; top: var(--band-y, 41%); translate: -50% -50%; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px 0 16px; border-radius: 999px; white-space: nowrap;
-  background: rgba(18,19,22,.86); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 14px 40px rgba(0,0,0,.45); }
+.banner { position: absolute; z-index: 6; left: 50%; top: var(--band-y, 41%); translate: -50% -50%; display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px 0 16px; border-radius: 999px; white-space: nowrap;
+  background: rgba(22,23,26,.96); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 14px 40px rgba(0,0,0,.45); }
 .banner small { font-size: 11.5px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
 .banner b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .banner.win { border-color: rgba(74,222,128,.45); box-shadow: 0 0 34px rgba(74,222,128,.2), 0 14px 40px rgba(0,0,0,.45); }
@@ -208,22 +208,44 @@ input { font: inherit; color: var(--sm-text); }
 .act:hover:not(:disabled) { filter: brightness(1.07); }
 .act:active:not(:disabled) { transform: scale(.985); }
 .act:disabled { opacity: .6; }
-.act.float { position: absolute; left: 50%; top: 0; translate: -50% -50%; width: min(340px, 60%); z-index: 2; }
-.act.float.away { opacity: 0; scale: .7; pointer-events: none; }
+.floatrow { position: absolute; left: 50%; top: 0; translate: -50% -50%; width: min(340px, 60%); z-index: 2; display: flex; transition: opacity .25s, scale .25s, width .35s cubic-bezier(.2,.9,.3,1); }
+.floatrow.has { width: min(462px, 76%); }
+.floatrow.away { opacity: 0; scale: .7; pointer-events: none; }
+.floatrow .bet { flex: 1; min-width: 0; }
+/* Clear slides out from behind Place bet once there's something on the felt */
+.act.clr { flex: none; width: 0; margin-right: 0; padding: 0; overflow: hidden; opacity: 0; display: flex; align-items: center; justify-content: center; gap: 7px;
+  background: #2c2e33; border: 1px solid rgba(255,255,255,.1); color: #e8ebf0; box-shadow: 0 10px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+  transition: width .35s cubic-bezier(.2,.9,.3,1), margin-right .35s cubic-bezier(.2,.9,.3,1), opacity .2s, background .15s, transform .1s; }
+.floatrow.has .clr { width: 112px; margin-right: 10px; opacity: 1; }
+.act.clr svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.act.clr b { font-size: 15px; font-weight: 700; }
+.act.clr:hover:not(:disabled) { background: #383a40; }
+.act.clr:active:not(:disabled) { transform: scale(.96); }
 .betrow { display: flex; gap: 12px; align-items: center; }
 .betrow .field { flex: 1; min-width: 0; }
 
 /* chips: tap to add to the bet */
-.rack { display: flex; gap: 8px; align-items: center; flex: none; }
+.rack { display: flex; gap: 8px; align-items: center; flex: none; padding-top: 6px; }
 .rchip { position: relative; width: 50px; height: 50px; border-radius: 50%; flex: none;
-  background: radial-gradient(circle, var(--c) 0 54%, transparent 55%), repeating-conic-gradient(from 10deg, var(--c) 0 30deg, rgba(255,255,255,.9) 30deg 45deg);
-  box-shadow: 0 3px 0 var(--d), 0 6px 10px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.18); transition: transform .12s; }
-.rchip::before { content: ''; position: absolute; inset: 23%; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.55); }
+  background: radial-gradient(120% 90% at 35% 18%, rgba(255,255,255,.3), transparent 46%), radial-gradient(circle, var(--c) 0 54%, transparent 55%), repeating-conic-gradient(from 10deg, var(--c) 0 30deg, var(--e, rgba(255,255,255,.9)) 30deg 45deg);
+  box-shadow: 0 3px 0 var(--d), 0 6px 10px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.18);
+  transition: transform .28s cubic-bezier(.2,1.5,.4,1), opacity .2s, filter .2s, box-shadow .25s; }
+.rchip::before { content: ''; position: absolute; inset: 23%; border-radius: 50%; border: 1.5px dashed var(--e, rgba(255,255,255,.55)); }
+/* the halo under a lifted chip */
+.rchip::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: -9px; height: 10px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.55), transparent); opacity: 0; transition: opacity .25s, transform .25s; transform: scaleX(.6); pointer-events: none; }
 .rchip span { position: relative; font-size: 12.5px; font-weight: 800; color: var(--k); font-variant-numeric: tabular-nums; }
-.rchip:hover:not(:disabled) { transform: translateY(-3px); }
-.rchip:active:not(:disabled) { transform: translateY(0) scale(.94); }
+.rchip:hover:not(:disabled) { transform: translateY(-4px); filter: brightness(1.08); }
+.rchip:hover:not(:disabled)::after { opacity: .35; transform: scaleX(.8); }
+.rchip:active:not(:disabled) { transform: translateY(-1px) scale(.94); transition-duration: .08s; }
 .rchip:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.rchip[aria-checked="true"] { box-shadow: 0 3px 0 var(--d), 0 0 0 3px #1e1f22, 0 0 0 5px rgba(255,255,255,.85), 0 8px 16px rgba(0,0,0,.4); }
+/* chip mode: the armed chip lifts and glows, the rest step back */
+.chip-mode .rchip:not([aria-checked="true"]) { opacity: .5; filter: saturate(.7); }
+.chip-mode .rchip:not([aria-checked="true"]):hover:not(:disabled) { opacity: .9; filter: none; }
+.rchip[aria-checked="true"] { transform: translateY(-7px) scale(1.06); opacity: 1;
+  box-shadow: 0 3px 0 var(--d), 0 0 0 2px rgba(255,255,255,.95), 0 0 18px 2px color-mix(in srgb, var(--c) 55%, transparent), 0 12px 18px rgba(0,0,0,.45); }
+.rchip[aria-checked="true"]::after { opacity: .8; transform: scaleX(1); }
+.rchip[aria-checked="true"].pop { animation: chip-arm .42s cubic-bezier(.2,1.6,.4,1); }
+@keyframes chip-arm { 0% { transform: translateY(0) scale(.92); } 60% { transform: translateY(-9px) scale(1.09); } 100% { transform: translateY(-7px) scale(1.06); } }
 
 /* moves (during a hand, in place of the chips) */
 .moves { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -341,12 +363,13 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
   .stage { flex: none; height: min(60vh, 520px); min-height: 380px; }
   .ctl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "mid mid" "pp t21" "foot foot"; column-gap: 8px; row-gap: 12px; padding: 38px 10px 0; }
   .ctl.no-sides .sideb { display: none; }
-  .sideb { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "c l" "c v"; justify-items: start; align-items: center; column-gap: 10px; row-gap: 4px; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); }
+  .sideb { min-height: 70px; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "c l" "c v"; justify-items: start; align-items: center; column-gap: 10px; row-gap: 4px; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); }
   .sideb small { grid-area: l; font-size: 11.5px; }
   .sideb .sb-spot { grid-area: c; }
   .sideb .sb-v, .sideb .mini { grid-area: v; }
   .sideb .sb-x { top: 6px; right: 6px; }
-  .chip-mode .sideb .mini { display: grid; width: 100%; grid-template-columns: 26px minmax(0, 1fr) 26px; height: 30px; }
+  .sideb .mini { width: 100%; grid-template-columns: 26px minmax(0, 1fr) 26px; height: 30px; margin-top: 0; }
+  .chip-mode .sideb .mini { max-height: 30px; margin-top: 0; }
   .sideb .mini button { display: block; }
   .mid { gap: 10px; }
   .moves { gap: 5px; }
@@ -359,7 +382,9 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
   .rchip span { font-size: 10.5px; }
   .sb-spot { width: 48px; height: 48px; }
   .sb-chips .chip { --cw: 50px; }
-  .act.float { width: 70%; }
+  .floatrow { width: 70%; }
+  .floatrow.has { width: calc(100% - 20px); }
+  .floatrow.has .clr { width: 96px; }
   .foot { gap: 10px 14px; }
   .mybets { margin: 0 10px 12px; }
   .banner b { font-size: 19px; }
@@ -386,11 +411,23 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 .chip-mode .exitchip { display: grid !important; place-items: center; background: none !important; color: rgba(255,255,255,.5) !important; font-size: 20px; min-width: 36px !important; }
 .chip-mode .exitchip:hover { color: #fff !important; }
 .chip-mode .field.bet { border-color: rgba(255,255,255,.22); }
-.mini { display: none; grid-template-columns: 30px minmax(0, 1fr) 30px; align-items: center; height: 34px; width: 112px; border-radius: 10px; background: var(--glass-in); border: 1px solid var(--sm-stroke); overflow: hidden; }
+.mini { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; align-items: center; height: 34px; max-height: 0; opacity: 0; margin-top: -8px; transform: translateY(-10px) scale(.96); pointer-events: none; border-width: 0 !important;
+  transition: max-height .32s cubic-bezier(.2,.9,.3,1), opacity .22s .06s, transform .36s cubic-bezier(.2,1.3,.4,1) .04s, margin-top .32s cubic-bezier(.2,.9,.3,1); width: 112px; border-radius: 10px; background: var(--glass-in); border: 1px solid var(--sm-stroke); overflow: hidden; }
 .mini button { height: 100%; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.8); }
 .mini button:hover:not(:disabled) { background: rgba(255,255,255,.08); }
 .mini input { width: 100%; min-width: 0; height: 100%; border: 0; outline: 0; background: rgba(0,0,0,.18); text-align: center; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
-.chip-mode .mini { display: grid; }
+.chip-mode .mini { max-height: 34px; opacity: 1; margin-top: 4px; transform: none; pointer-events: auto; border-width: 1px !important; }
 .chip-mode .sb-v { display: none; }
-.chip-mode .sb-spot { background: rgba(255,255,255,.07); box-shadow: 0 0 0 2px rgba(255,255,255,.75); }
+.sb-spot { transition: background .2s, transform .1s, box-shadow .3s; }
+.chip-mode .sb-spot { background: rgba(255,255,255,.07); box-shadow: 0 0 0 2px rgba(255,255,255,.75); animation: spot-arm .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes spot-arm { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 50% { box-shadow: 0 0 0 5px rgba(255,255,255,.25); } 100% { box-shadow: 0 0 0 2px rgba(255,255,255,.75); } }
+.chip-mode .addslot { animation: slot-in .35s cubic-bezier(.2,1.5,.4,1); }
+@keyframes slot-in { from { transform: scale(.5); opacity: 0; } }
 .chip-mode .sb-spot .plus { color: #fff; }
+
+/* the printed BET label goes once cards are out (the hand may sit over it on short screens) */
+.stage:not(.betting) .spot small { opacity: 0; }
+.spot small { transition: opacity .25s; }
+.flychip { z-index: 8; pointer-events: none; will-change: transform; }
+.pill { transition: opacity .25s; }
+.banner-cover .pill { opacity: 0 !important; }

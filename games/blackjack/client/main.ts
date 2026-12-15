@@ -94,14 +94,14 @@ function render() {
       </main>
       <section class="ctl" data-ctl>
         ${sideCol('pp', 'Perfect Pairs')}
-        <button class="act bet float" data-deal><b>Place bet</b><small data-deal-s></small></button>
+        <div class="floatrow" data-float><button class="act clr" data-clear data-clr tabindex="-1" aria-label="Clear bets"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><b>Clear</b></button><button class="act bet" data-deal><b>Place bet</b><small data-deal-s></small></button></div>
         <div class="mid">
           <div class="moves" data-moves>
             ${ACTIONS.map((x) => `<button class="mv ${x.a}" data-a="${x.a}" title="${x.label} (${x.key})"><span class="mi">${x.icon}</span><b>${x.label}</b></button>`).join('')}
           </div>
           <div class="betrow">
             <div class="rack" data-rack role="group" aria-label="Chips: tap to add to your bet">
-              ${CHIPS.map((c, i) => `<button class="rchip" data-chip="${i}" style="--c:${c.c};--d:${c.d};--k:${c.ink}" aria-label="Add ${c.label}"><span>${c.label}</span></button>`).join('')}
+              ${CHIPS.map((c, i) => `<button class="rchip" data-chip="${i}" style="--c:${c.c};--d:${c.d};--k:${c.ink}${'e' in c ? ';--e:' + c.e : ''}" aria-label="Add ${c.label}"><span>${c.label}</span></button>`).join('')}
             </div>
             <div class="field bet">
               <span class="cur" data-cur></span><input data-main inputmode="decimal" aria-label="Your bet">
@@ -138,13 +138,8 @@ function render() {
 
 // ------------------------------------------------------------------ inputs
 type Bets = { main: number; pp: number; t21: number };
-const loadBets = (): Bets => {
-  try {
-    const b = JSON.parse(store.get('bets', ''));
-    if (b && b.main >= 0) return { main: +b.main || 0, pp: +b.pp || 0, t21: +b.t21 || 0 };
-  } catch { /* first visit */ }
-  return { main: MICRO, pp: 0, t21: 0 };
-};
+/** like Rainbet: every visit starts with an empty felt; bets carry over between hands, not between visits */
+const loadBets = (): Bets => ({ main: 0, pp: 0, t21: 0 });
 let bets: Bets = loadBets();
 const undo: Bets[] = [];
 /** chip mode (Rainbet's): a chip is armed; + slots add it to the bet or a side bet until × */
@@ -166,7 +161,6 @@ function setBets(b: Bets, remember = true) {
   b.pp = Math.min(b.pp, b.main);
   b.t21 = Math.min(b.t21, b.main);
   bets = b;
-  store.set('bets', JSON.stringify(bets));
   void preview();
   sync();
 }
@@ -193,7 +187,16 @@ function scaleBets(k: number) {
 function pickChip(i: number) {
   chip = i;
   store.set('chip2', String(i));
-  $$('[data-chip]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.chip) === i)));
+  $$('[data-chip]').forEach((b) => {
+    const on = Number(b.dataset.chip) === i && chipMode;
+    const was = b.getAttribute('aria-checked') === 'true';
+    b.setAttribute('aria-checked', String(on));
+    if (on && !was) {
+      b.classList.remove('pop');
+      void b.offsetWidth;
+      b.classList.add('pop');
+    }
+  });
 }
 /** the stake chips on the felt between hands (a finished hand is swept off first) */
 async function preview() {
@@ -230,7 +233,7 @@ async function deal() {
     const v = await call<View>('bjStart', { bet, pp: side.pp, t21: side.t21 });
     st.nonce = v.nonce;
     st.serverSeedHash = v.serverSeedHash;
-    if (v.balance !== undefined) setBalance(v.balance);
+    if (v.balance !== undefined) setBalance(v.balance, v);
     table.setBets([bet], fmt, units, side);
     // the first four: player, dealer, player, dealer face down, a beat apart (each flips as it lands)
     const p = v.hands[0]!.cards;
@@ -247,6 +250,7 @@ async function deal() {
     toast(msg(e), 'err');
     table.settled = false;
   } finally {
+    releaseBalance();
     st.busy = false;
     sync();
   }
@@ -266,7 +270,7 @@ async function act(a: BjAction) {
   sync();
   try {
     const v = await call<View>('bjAct', { action: a });
-    if (v.balance !== undefined) setBalance(v.balance);
+    if (v.balance !== undefined) setBalance(v.balance, v);
     if (a === 'split') {
       table.setActive(-1);
       await table.split();
@@ -296,6 +300,7 @@ async function act(a: BjAction) {
   } catch (e) {
     toast(msg(e), 'err');
   } finally {
+    releaseBalance();
     st.busy = false;
     sync();
   }
@@ -324,6 +329,27 @@ async function settleOrContinue(v: View) {
   await pause(0.15);
   const best = await table.results(v, fmt, units);
   finish(v, best ?? 'lose');
+  await payIn();
+}
+
+/** winnings fly into the balance: each chip that lands nudges the pill, then the total counts up */
+async function payIn() {
+  if (heldBalance === null) return;
+  const pill = document.querySelector<HTMLElement>('.hd .sm-balance');
+  if (pill) {
+    let first = true;
+    await table.collect(pill.getBoundingClientRect(), () => {
+      if (first) {
+        first = false;
+        releaseBalance();
+      }
+      pill.animate([{ scale: '1' }, { scale: '1.07' }, { scale: '1' }], { duration: 240, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+    });
+  }
+  releaseBalance();
+}
+function releaseBalance() {
+  if (heldBalance !== null) setBalance(heldBalance);
 }
 
 function finish(v: View, best: string) {
@@ -367,7 +393,7 @@ function sync() {
   $('[data-sideb="pp"]').classList.toggle('has', !!bets.pp && !lockBets());
   $('[data-sideb="t21"]').classList.toggle('has', !!bets.t21 && !lockBets());
   for (const k of ['pp', 't21'] as const) $(`[data-sb-chips="${k}"]`).innerHTML = bets[k] ? chipsFor(bets[k] / MICRO, 3).map(chipHtml).join('') : '';
-  $('[data-deal]').classList.toggle('away', live || insurance);
+  $('[data-float]').classList.toggle('away', live || insurance);
   $('[data-tabletext]').classList.toggle('hide', live || table?.dealer.length > 0);
   const hint = st.hint && playing ? basicStrategy(v!) : null;
   $$<HTMLButtonElement>('[data-a]').forEach((b) => {
@@ -381,14 +407,24 @@ function sync() {
   $$<HTMLButtonElement | HTMLInputElement>('.rack button, .field.bet button, .field.bet input, .sideb button, .sideb input').forEach((el) => (el.disabled = lock));
   $('[data-deal]').classList.toggle('busy', live);
   ($('[data-undo]') as HTMLButtonElement).disabled = lock || !undo.length;
-  ($('[data-clear]') as HTMLButtonElement).disabled = lock || !total;
+  $$<HTMLButtonElement>('[data-clear]').forEach((b) => (b.disabled = lock || !total));
+  $('[data-float]').classList.toggle('has', !lock && total > 0);
+  ($('[data-clr]') as HTMLButtonElement).tabIndex = !lock && total > 0 ? 0 : -1;
   $('.ctl').classList.toggle('locked', lock);
   $('[data-stage]').classList.toggle('betting', !lock);
 }
 
 let chrome: GameChrome;
-function setBalance(b: number) {
+/** a settled win's balance waits on the felt until its chips fly up into the pill */
+let heldBalance: number | null = null;
+function setBalance(b: number, v?: View) {
   st.balance = b;
+  if (v && v.status === 'done' && v.returned > 0) {
+    heldBalance = b;
+    chrome?.balance((b - v.returned) / MICRO);
+    return;
+  }
+  heldBalance = null;
   chrome?.balance(b / MICRO);
   if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
@@ -421,6 +457,13 @@ function banner(title: string, amount: number, kind: 'bj' | 'win' | 'push') {
   $('[data-tabletext]').classList.add('hide');
   $('[data-bn-t]').textContent = title;
   const amtEl = $('[data-bn-amt]');
+  // measured at its final width, then placed where it covers nothing
+  amtEl.textContent = fmt(amount);
+  el.style.left = el.style.top = '';
+  const at = table.bannerSpot(el.offsetWidth, el.offsetHeight);
+  el.style.left = at.x + 'px';
+  el.style.top = at.y + 'px';
+  $('[data-stage]').classList.toggle('banner-cover', !!at.cover);
   gsap.killTweensOf(el);
   gsap.fromTo(el, { autoAlpha: 0, y: 14, scale: 0.92 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.45, ease: 'back.out(1.8)' });
   const o = { v: 0 };
@@ -432,6 +475,7 @@ function hideBanner() {
   const el = $('[data-banner]');
   if (el.hidden) return;
   gsap.to(el, { autoAlpha: 0, y: -8, duration: 0.25, onComplete: () => void (el.hidden = true) });
+  $('[data-stage]').classList.remove('banner-cover');
   $('[data-tabletext]').classList.remove('hide');
 }
 let toastT = 0;

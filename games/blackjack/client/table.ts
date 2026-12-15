@@ -68,8 +68,17 @@ export class Table {
   private dealerY() {
     return Math.max(this.h * 0.19, this.inset + this.ch / 2 + 10);
   }
+  private betY() {
+    // keep the spot and its amount clear of the Place bet button that floats half over the felt
+    return Math.min(this.h * 0.86, this.h - 66 - this.cw * 0.45);
+  }
   private playerY() {
-    return this.h * 0.655;
+    // on short screens the hand may sit over the top of the bet spot, never under the dealer's
+    return Math.min(this.h * 0.655, this.betY() - this.ch / 2 - this.cw * 0.2);
+  }
+  /** free band between the bottom of the dealer's total and the top of the player's (the result banner sits here) */
+  private band() {
+    return { top: this.dealerY() + this.ch / 2 + 38, bottom: this.playerY() - this.ch / 2 - 38 };
   }
   private handX(i: number, n = this.hands.length) {
     if (n < 2) return this.w / 2;
@@ -103,7 +112,7 @@ export class Table {
     return { x: this.w - this.cw * (this.narrow ? 0.18 : 0.28), y: (this.dealerY() + this.playerY()) / 2 };
   }
   private betPt(i: number): Pt {
-    return { x: this.handX(i), y: this.h * 0.86 };
+    return { x: this.handX(i), y: this.betY() };
   }
 
   layout(snap = false) {
@@ -111,7 +120,15 @@ export class Table {
     if (!r.width) return;
     this.w = r.width;
     this.h = r.height;
-    this.cw = Math.round(Math.max(52, Math.min(this.h * 0.158, this.w * (this.narrow ? 0.17 : 0.085), 116)));
+    // the biggest card that still leaves room for the result banner between the two hands
+    let cw = Math.round(Math.max(52, Math.min(this.h * 0.158, this.w * (this.narrow ? 0.17 : 0.085), 116)));
+    for (; cw > 52; cw -= 2) {
+      this.cw = cw;
+      this.ch = Math.round(cw * 1.4);
+      const b = this.band();
+      if (b.bottom - b.top >= 54) break;
+    }
+    this.cw = cw;
     this.ch = Math.round(this.cw * 1.4);
     this.stage.style.setProperty('--cw', this.cw + 'px');
     this.fx.resize(this.w, this.h);
@@ -119,8 +136,25 @@ export class Table {
     gsap.set(this.shoe, { x: s.x, y: s.y, xPercent: -50, yPercent: -50 });
     // the printed table text sits in the band between the dealer's total and the player's
     // (between the bottom of the dealer's total pill and the top of the player's, cascade included)
-    const top = this.dealerY() + this.ch / 2 + 40, bottom = this.playerY() - this.ch / 2 - 40;
+    const { top, bottom } = this.band();
+    this.stage.style.setProperty('--band-y', Math.round((top + bottom) / 2) + 'px');
     this.place(snap);
+  }
+
+  /**
+   * where the result banner goes: the band between the two totals when it fits; on short screens,
+   * beside the cards in the open felt on the left; failing that, over the middle
+   */
+  bannerSpot(bw: number, bh: number): Pt & { cover?: boolean } {
+    const b = this.band();
+    if (b.bottom - b.top >= bh + 6) return { x: this.w / 2, y: (b.top + b.bottom) / 2 };
+    const cards = [...this.dealer, ...this.hands.flat()];
+    const half = cards.reduce((m, c) => Math.max(m, Math.abs((gsap.getProperty(c.el, 'x') as number) - this.w / 2) + this.cw / 2), this.cw);
+    const x = this.w / 2 - half - 28 - bw / 2;
+    const y = (this.dealerY() + this.playerY()) / 2;
+    if (x - bw / 2 >= 14) return { x, y };
+    // no free felt: the banner takes the middle and the totals under it step back while it shows
+    return { x: this.w / 2, y: Math.max(bh / 2 + 8, (b.top + b.bottom) / 2), cover: true };
   }
 
   /** put every card, pill and stack where it belongs */
@@ -490,6 +524,62 @@ export class Table {
       gsap.to(stack, { x: dx * 0.9, y: dy * 0.9, autoAlpha: 0, scale: 0.7, duration: 0.5, delay: 0.35, ease: 'power2.in' });
       gsap.to(em, { autoAlpha: 0, duration: 0.3, delay: 0.35 });
     }
+  }
+
+  /**
+   * after a paying hand: every chip still on a winning or pushed spot (stake and winnings)
+   * arcs up into the balance; `onHit` fires as each one lands, `onLanded` once with the first
+   */
+  async collect(to: DOMRect, onHit: () => void) {
+    const spots = [...this.stacks, this.sides.pp, this.sides.t21].filter((sp) => sp.classList.contains('won') || sp.classList.contains('pushed'));
+    const chips = spots.flatMap((sp) => [...sp.querySelectorAll<HTMLElement>('.stack .chip')]);
+    if (!chips.length) return;
+    const st = this.stage.getBoundingClientRect();
+    const tx = to.left + Math.min(26, to.width * 0.25) - st.left, ty = to.top + to.height / 2 - st.top;
+    // lift copies of the chips into the hud, top chip first, and empty the spots
+    const fly = chips
+      .map((c) => {
+        const r = c.getBoundingClientRect();
+        const k = c.cloneNode(true) as HTMLElement;
+        k.classList.add('flychip');
+        k.style.cssText += `;left:${r.left - st.left}px;top:${r.top - st.top}px;width:${r.width}px;height:${r.height}px`;
+        return { k, x: r.left - st.left + r.width / 2, y: r.top - st.top + r.height / 2 };
+      })
+      .reverse();
+    fly.forEach((f) => this.hud.appendChild(f.k));
+    spots.forEach((sp) => {
+      gsap.set(sp.querySelectorAll('.stack'), { autoAlpha: 0 });
+      gsap.to(sp.querySelector('em'), { autoAlpha: 0, duration: 0.2 });
+    });
+    const dur = this.calm ? 0.45 : 0.8, gap = this.calm ? 0.03 : 0.055;
+    await Promise.all(
+      fly.map(
+        (f, i) =>
+          new Promise<void>((done) => {
+            const dx = tx - f.x, dy = ty - f.y;
+            // swing out sideways first, then up into the balance
+            const mid = { x: dx * 0.82, y: dy * 0.18 + 24 };
+            gsap.to(f.k, {
+              motionPath: { path: [{ x: 0, y: 0 }, mid, { x: dx, y: dy }], curviness: 1.25 },
+              scale: 0.42,
+              rotation: 200 + i * 25,
+              duration: dur,
+              delay: i * gap,
+              ease: 'power1.in',
+              onUpdate: () => {
+                if (this.calm) return;
+                const x = f.x + (gsap.getProperty(f.k, 'x') as number), y = f.y + (gsap.getProperty(f.k, 'y') as number);
+                this.fx.trail(x, y, HUE.green, f.k);
+              },
+              onComplete: () => {
+                f.k.remove();
+                onHit();
+                done();
+              },
+            });
+          }),
+      ),
+    );
   }
 
   /** a side bet paying: a label pops over its spot */
