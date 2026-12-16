@@ -586,7 +586,7 @@ function frame(graph: Graph) {
       snd.mile = 0;
       snd.wind = false;
       audio.loop('takeoff', 1, false);
-      audio.loop('engine_loop', 0.6);
+      audio.loop('engine_loop', 0.4);
       sync();
     }
     if (st.phase === 'running') {
@@ -597,7 +597,7 @@ function frame(graph: Graph) {
       // past 3× the climb gets fast: wind rushes in over the engine
       if (!snd.wind && m >= 3) {
         snd.wind = true;
-        audio.loop('wind_rise', 0.8, false);
+        audio.loop('wind_rise', 0.55, false);
       }
       if (m >= MILES[snd.mile]!) {
         audio.play('milestone', { rate: 1 + snd.mile * 0.06 });
