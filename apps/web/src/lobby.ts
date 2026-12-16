@@ -52,6 +52,8 @@ const ICON: Record<string, string> = {
   down: '<path d="M6 9l6 6 6-6"/>',
   wallet: '<path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 7l11-3v3M16 13.5h.5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  vol: '<path d="M11 5 6.5 8.5H3v7h3.5L11 19z"/><path d="M15.5 9a4.5 4.5 0 010 6M18.5 6a8.5 8.5 0 010 12"/>',
+  mute: '<path d="M11 5 6.5 8.5H3v7h3.5L11 19z"/><path d="m16 9.5 5 5m0-5-5 5"/>',
 };
 const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'holdwin', crown: 'jackpot', stack: 'tumble', clock: 'recent', shield: 'fair' };
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
@@ -202,6 +204,7 @@ function shell() {
   </aside>
   <div class="scrim" data-side></div>
   <main class="main">
+    <section class="hero" data-hero></section>
     <section class="gbn" data-promos></section>
     <div class="filter">
       <label class="search">${svg('search')}<input type="search" placeholder="Search ${esc(state.studio)}" data-q aria-label="Search games"><kbd>Cmd + K</kbd></label>
@@ -325,6 +328,47 @@ const SPOT = {
   popular: { label: 'Popular', icon: 'heart', rank: 2 },
 } as const;
 let bannerTimer = 0;
+/** the home banner: the studio's logo sting plays muted on a loop behind a welcome and two ways in */
+function renderHero() {
+  const box = $('[data-hero]');
+  box.innerHTML = `<div class="hero-media">
+      <video class="hero-video" data-hero-video src="media/hero/raw-sting.mp4" poster="media/hero/raw-sting.jpg" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>
+      <button class="hero-snd" data-hero-snd aria-label="Play the sound" aria-pressed="false">${svg('mute')}</button>
+    </div>
+    <div class="hero-copy">
+      <span class="hero-kick">${esc(state.studio)}</span>
+      <h1>Original games, made in-house</h1>
+      <p>Slots, Originals and scratch cards. Every round provably fair.</p>
+      <div class="hero-acts"><button class="hero-cta" data-view="slots">Explore games</button><button class="hero-alt" data-view="packs">${svg('bolt')}<span>Booster Packs</span></button></div>
+    </div>`;
+  const v = box.querySelector<HTMLVideoElement>('[data-hero-video]')!;
+  const snd = box.querySelector<HTMLButtonElement>('[data-hero-snd]')!;
+  snd.addEventListener('click', () => {
+    v.muted = !v.muted;
+    if (!v.muted) {
+      v.currentTime = 0;
+      void v.play().catch(() => undefined);
+    }
+    snd.innerHTML = svg(v.muted ? 'mute' : 'vol');
+    snd.setAttribute('aria-pressed', String(!v.muted));
+    snd.setAttribute('aria-label', v.muted ? 'Play the sound' : 'Mute');
+  });
+  // only the home page has the banner; it rests (and goes quiet) everywhere else
+  syncHero();
+}
+function syncHero() {
+  const box = $('[data-hero]');
+  const on = state.view === 'home' && !state.q.trim();
+  box.hidden = !on;
+  const v = box.querySelector<HTMLVideoElement>('[data-hero-video]');
+  if (!v) return;
+  if (on) void v.play().catch(() => undefined);
+  else {
+    v.pause();
+    if (!v.muted) box.querySelector<HTMLButtonElement>('[data-hero-snd]')?.click();
+  }
+}
+
 function renderPromos() {
   const live = state.games.filter((g) => g.status === 'live' && g.promo);
   // an unknown spotlight value is ignored, never fatal
@@ -460,6 +504,7 @@ function confetti(from: HTMLElement) {
 }
 
 function renderContent() {
+  syncHero();
   const q = state.q.trim().toLowerCase();
   $$('[data-view]').forEach((b) => b.classList.toggle('on', !q && b.dataset.view === state.view));
   if ($('[data-nav-panel]').childElementCount) renderNav();
@@ -892,6 +937,7 @@ async function boot() {
   });
   await loadPacks();
   shell();
+  renderHero();
   renderPromos();
   renderContent();
   renderTop();
