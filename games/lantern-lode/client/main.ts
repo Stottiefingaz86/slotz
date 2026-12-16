@@ -111,6 +111,7 @@ const audio = new GameAudio({
   count_loop: './sfx/count_loop.mp3',
   count_end: './sfx/count_end.mp3',
   bigwin_end: './sfx/bigwin_end.mp3',
+  digby_cheer: './sfx/digby_cheer.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
@@ -559,6 +560,14 @@ const digby = {
     const h = this.height;
     this.spr.texture = t;
     this.fit(h);
+    // Digby only speaks up for the bigger moments (not every small win), and never twice in quick succession
+    const now = performance.now();
+    if ((p === 'cheer' && ms >= 1000) || p === 'gasp') {
+      if (now - this.spoke > 1500) {
+        this.spoke = now;
+        audio.play(`digby_${p}`, { rate: 0.97 + Math.random() * 0.06 });
+      }
+    }
     if (p !== 'idle') {
       gsap.fromTo(this.spr.scale, { y: this.base * 0.9 }, { y: this.base, duration: 0.35, ease: 'back.out(3)' });
       this.timer?.kill();
@@ -566,6 +575,7 @@ const digby = {
     }
   },
   height: 200,
+  spoke: 0,
   fit(h: number) {
     this.height = h;
     const t = this.spr.texture;
