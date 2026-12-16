@@ -113,6 +113,12 @@ export interface Player {
   claims?: Record<string, number>;
   /** collector progress per game (Lantern Lode's mine cart) */
   carts?: Record<string, number>;
+  /** VIP: the highest level whose level-up bonus has been paid */
+  vipPaid?: number;
+  /** missions: `${week}:${day}` → when its reward was claimed */
+  missionClaims?: Record<string, number>;
+  /** missions: the tier a week's missions were set at (fixed for the week once seen) */
+  missionWeek?: { week: number; tier: string };
 }
 
 export interface Session {

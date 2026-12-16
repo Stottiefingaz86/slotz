@@ -73,6 +73,9 @@ const lobby: Record<string, Handler> = {
   sellPack: (p, a) => p.sellPack(HOUSE, String(a.playerId), String(a.openId)),
   rewards: (p, a) => p.rewards(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   claim: (p, a) => p.claimReward(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.rewardId)),
+  vip: (p, a) => p.vip(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
+  missions: (p, a) => p.missions(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
+  claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
   async balance(p, a) {
     try {

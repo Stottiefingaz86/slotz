@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { DemoBookSource } from '../src/books.js';
+import { HOUSE } from '../src/dispatch.js';
+import { LEVELS, levelFor, levelUpOwed, weekPlan, weekOf, dayOfWeek, weekStart } from '../src/loyalty.js';
+import { Platform } from '../src/platform.js';
+import { MemoryStore } from '../src/store.js';
+import { MICRO, type GameEntry } from '../src/types.js';
+
+const SLOT = (id: string, name: string, tags: string[] = []): GameEntry => ({
+  id, name, studio: 'Slotzi', mechanic: 'ways', tags, grid: '5x4', volatility: 'high', maxWinX: 5000,
+  rtpVariants: { '96': 0.96 }, url: `games/${id}/`, releasedAt: '2026-12-01', status: 'live', description: 'test',
+});
+
+// Wednesday 16 Dec 2026, 12:00 UTC
+const WED = Date.UTC(2026, 11, 16, 12);
+
+async function setup(now: () => number) {
+  const b = new DemoBookSource();
+  const book = (payout: number) => ({ cost: 1, rtp: payout, books: [{ id: 1, payout, tags: [], events: [] }], weights: [1] });
+  b.add('thunder-wheel', '96', { base: book(0) });
+  b.add('lantern-lode', '96', { base: book(30) });
+  const p = new Platform({ store: new MemoryStore(), books: b, now });
+  await p.upsertGame(SLOT('thunder-wheel', 'Power Monger'));
+  await p.upsertGame(SLOT('lantern-lode', 'Lantern Lode'));
+  await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 1000 * MICRO, limits: { minBet: 0.1 * MICRO, maxBet: 5000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'test');
+  const s = await p.createSession({ operatorId: HOUSE, playerId: 'ann', gameId: 'thunder-wheel', currency: 'USDT' });
+  await p.adjustBalance(`${HOUSE}:ann`, 'USDT', 100_000 * MICRO, 'test', 'test');
+  return { p, token: s.sessionId };
+}
+
+describe('VIP levels', () => {
+  it('climbs 6 tiers of 5 levels by lifetime wager', () => {
+    expect(LEVELS).toHaveLength(31);
+    expect(levelFor(999).name).toBe('Unranked');
+    expect(levelFor(1_000).name).toBe('Bronze 1');
+    expect(levelFor(20_000).name).toBe('Silver 1');
+    expect(levelFor(100_000_000).name).toBe('Obsidian 5');
+    for (let i = 1; i < LEVELS.length; i++) expect(LEVELS[i]!.min).toBeGreaterThan(LEVELS[i - 1]!.min);
+    expect(levelUpOwed(0, 3)).toBe(15); // three Bronze levels at $5
+  });
+
+  it('pays the level-up bonus once and raises rakeback', async () => {
+    const t = { now: WED };
+    const { p, token } = await setup(() => t.now);
+    for (let i = 0; i < 5; i++) await p.play(token, { mode: "base", bet: 1_000 * MICRO });
+    const vip = await p.vip(HOUSE, 'ann', 'USDT');
+    expect(vip.level.name).toBe('Bronze 3');
+    expect(vip.rakeback).toBeGreaterThan(0.005);
+    const rw = await p.rewards(HOUSE, 'ann', 'USDT');
+    expect(rw.find((r) => r.id === 'level-up')!.amount).toBe(15 * MICRO);
+    await p.claimReward(HOUSE, 'ann', 'USDT', 'level-up');
+    expect((await p.rewards(HOUSE, 'ann', 'USDT')).find((r) => r.id === 'level-up')!.amount).toBe(0);
+  });
+});
+
+describe('weekly missions', () => {
+  it('has the same seven missions all week, Sunday is the chest', () => {
+    const games = [{ id: 'thunder-wheel', name: 'Power Monger', kind: 'slots' as const, spins: true }, { id: 'crash', name: 'Crash', kind: 'originals' as const, spins: false }];
+    const a = weekPlan(weekOf(WED), 'none', games);
+    expect(a).toHaveLength(7);
+    expect(a[6]!.goal.type).toBe('week');
+    expect(weekPlan(weekOf(WED), 'none', games)).toEqual(a);
+    // a higher tier gets the same kinds of jobs, bigger
+    const gold = weekPlan(weekOf(WED), 'gold', games);
+    const cash = (m: (typeof a)[number]) => (m.reward.type === 'cash' ? m.reward.usd : 0);
+    expect(cash(gold[6]!)).toBeGreaterThan(cash(a[6]!));
+  });
+
+  it('counts today, misses past days, locks future ones, and pays once', async () => {
+    expect(dayOfWeek(WED)).toBe(2);
+    expect(weekStart(weekOf(WED))).toBe(Date.UTC(2026, 11, 14));
+    const t = { now: WED };
+    const { p, token } = await setup(() => t.now);
+    let m = await p.missions(HOUSE, 'ann', 'USDT');
+    expect(m.days.map((d) => d.state)).toEqual(['missed', 'missed', 'active', 'locked', 'locked', 'locked', 'locked']);
+    // play enough to finish today's mission, whatever it is
+    for (let i = 0; i < 40; i++) await p.play(token, { mode: 'base', bet: 50 * MICRO });
+    m = await p.missions(HOUSE, 'ann', 'USDT');
+    const today = m.days[2]!;
+    if (today.state === 'ready') {
+      const r = await p.claimMission(HOUSE, 'ann', 'USDT', 2);
+      expect(r.day).toBe(2);
+      await expect(p.claimMission(HOUSE, 'ann', 'USDT', 2)).rejects.toThrow(/already claimed/);
+      expect((await p.missions(HOUSE, 'ann', 'USDT')).days[2]!.state).toBe('claimed');
+    }
+    await expect(p.claimMission(HOUSE, 'ann', 'USDT', 4)).rejects.toThrow(/not finished/);
+    // the tier is fixed for the week even after levelling up mid-week
+    expect(m.tier.id).toBe('none');
+  });
+});

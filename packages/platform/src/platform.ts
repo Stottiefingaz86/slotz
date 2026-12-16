@@ -16,6 +16,7 @@ import { BOOKLESS_MECHANICS } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
 import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex } from './crypto.js';
 import { walletCheck } from './walletCheck.js';
+import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
@@ -599,13 +600,19 @@ export class Platform {
     const p = await this.ensurePlayer(op, externalId, currency);
     const now = this.now();
     const out = [];
+    const lv = levelFor(await this.wageredUsd(p.id));
+    // reaching a new VIP level pays its bonus; it waits here until claimed
+    const owed = levelUpOwed(p.vipPaid ?? 0, lv.index);
+    out.push({ id: 'level-up', name: 'Level-up bonus', amount: owed ? await this.fromUsd(owed * MICRO, currency) : 0, readyAt: owed ? now : 0, note: `Paid for every VIP level reached`, level: lv.name });
     for (const r of Platform.REWARDS) {
       const last = p.claims?.[r.id] ?? 0;
       if ('rate' in r) {
         const bets = await this.store.list('txs', { where: { playerId: p.id, type: 'bet', currency }, from: last + 1, desc: false });
         const wagered = bets.reduce((a, t) => a + (t.status === 'ok' ? t.amount : 0), 0);
-        const amount = Math.floor(wagered * r.rate);
-        out.push({ id: r.id, name: r.name, amount, readyAt: amount > 0 ? now : 0, note: 'Back on every bet' });
+        // rakeback grows with the VIP level
+        const rate = tierOf(lv.tier).rakeback;
+        const amount = Math.floor(wagered * rate);
+        out.push({ id: r.id, name: r.name, amount, readyAt: amount > 0 ? now : 0, note: 'Back on every bet', rate });
       } else {
         const readyAt = last ? last + r.every : now;
         out.push({ id: r.id, name: r.name, amount: Math.round(r.amount * 1_000_000), readyAt: Math.max(now, readyAt), note: '' });
@@ -623,9 +630,130 @@ export class Platform {
     const id = `${operatorId}:${externalId}`;
     const balance = await this.adjustBalance(id, currency, r.amount as Micros, `reward:${rewardId}`, 'rewards');
     const p = await this.player(id);
-    p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
+    if (rewardId === 'level-up') p.vipPaid = levelFor(await this.wageredUsd(p.id)).index;
+    else p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
     await this.store.put('players', p);
     return { amount: r.amount, balance };
+  }
+
+  // ------------------------------------------------------------------ VIP and missions
+  /** lifetime wager across every currency, in USD */
+  async wageredUsd(playerId: string) {
+    const fx = (await this.settings()).fxToUsd;
+    const bets = await this.store.list('txs', { where: { playerId, type: 'bet' } as Partial<Tx>, desc: false });
+    return bets.reduce((a, t) => a + (t.status === 'ok' ? (t.amount * (fx[t.currency] ?? 1)) / MICRO : 0), 0);
+  }
+
+  /** the player's VIP level, progress to the next one, and the whole ladder for the VIP Club page */
+  async vip(operatorId: string, externalId: string, currency: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const wageredUsd = await this.wageredUsd(p.id);
+    const level = levelFor(wageredUsd);
+    const next = LEVELS[level.index + 1] ?? null;
+    return {
+      level,
+      next,
+      wageredUsd,
+      progress: next ? Math.min(1, (wageredUsd - level.min) / (next.min - level.min)) : 1,
+      rakeback: tierOf(level.tier).rakeback,
+      levelUpOwedUsd: levelUpOwed(p.vipPaid ?? 0, level.index),
+      tiers: TIERS.map((t) => ({ id: t.id, name: t.name, min: t.mins[0], rakeback: t.rakeback, levelUp: t.levelUp })),
+      perks: PERKS,
+    };
+  }
+
+  /** the games missions can point at, by kind */
+  private async missionGames(op: Operator): Promise<GameInfo[]> {
+    const games = await this.store.list('games', { limit: 500 });
+    return games
+      .filter((g) => g.status === 'live' && this.gameCfg(op, g).enabled)
+      .map((g) => {
+        const kind = g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots';
+        return { id: g.id, name: g.name, kind, spins: kind === 'slots' && !BOOKLESS_MECHANICS.includes(g.mechanic) } as GameInfo;
+      });
+  }
+
+  /**
+   * This week's missions: one a day, Monday to Saturday, and Sunday's chest. A day's mission
+   * counts that day's real-money rounds only. Done missions can be claimed until the week ends;
+   * a past day left unfinished is missed. The tier is fixed for the week when first seen.
+   */
+  async missions(operatorId: string, externalId: string, currency: string) {
+    const op = await this.operator(operatorId);
+    let p = await this.ensurePlayer(op, externalId, currency);
+    const now = this.now();
+    const week = weekOf(now);
+    const start = weekStart(week);
+    const today = dayOfWeek(now);
+    const vip = await this.vip(operatorId, externalId, currency);
+    if (p.missionWeek?.week !== week) {
+      p = { ...(await this.player(p.id)), missionWeek: { week, tier: vip.level.tier } };
+      await this.store.put('players', p);
+    }
+    const tier = p.missionWeek!.tier as TierId;
+    const games = await this.missionGames(op);
+    const names = new Map(games.map((g) => [g.id, g]));
+    const plan = weekPlan(week, tier, games);
+    const fx = (await this.settings()).fxToUsd;
+    const rounds = await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real', status: 'closed' } as Partial<Round>, from: start, to: start + 7 * DAY - 1, desc: false });
+    const facts: RoundFact[] = rounds.map((r) => ({ gameId: r.gameId, kind: names.get(r.gameId)?.kind ?? 'slots', stakeUsd: (r.stake * (fx[r.currency] ?? 1)) / MICRO, payoutX: r.payoutX, at: r.createdAt }));
+    const packs = await this.store.list('txs', { where: { playerId: p.id, type: 'pack' } as Partial<Tx>, from: start, to: start + 7 * DAY - 1, desc: false });
+    const onDay = <T extends { at?: number; createdAt?: number }>(xs: T[], d: number) => xs.filter((x) => {
+      const t = x.at ?? x.createdAt ?? 0;
+      return t >= start + d * DAY && t < start + (d + 1) * DAY;
+    });
+    const prog = plan.slice(0, 6).map((m) => progressOf(m, onDay(facts, m.day), onDay(packs, m.day).length, 0));
+    const done = prog.filter((x) => x.have >= x.need).length;
+    const days = [];
+    for (const m of plan) {
+      const pr = m.day === 6 ? progressOf(m, [], 0, done) : prog[m.day]!;
+      const complete = pr.have >= pr.need;
+      const claimedAt = p.missionClaims?.[`${week}:${m.day}`];
+      const state = claimedAt ? 'claimed' : complete && m.day <= today ? 'ready' : m.day < today ? 'missed' : m.day === today ? 'active' : 'locked';
+      const rw = m.reward;
+      days.push({
+        day: m.day,
+        date: start + m.day * DAY,
+        title: m.title,
+        gameId: m.gameId,
+        gameName: names.get(m.gameId ?? '')?.name,
+        have: Math.min(pr.have, pr.need),
+        need: pr.need,
+        unit: m.goal.type === 'wager' ? 'usd' : 'count',
+        state,
+        reward: rw.type === 'cash'
+          ? { type: 'cash' as const, amount: await this.fromUsd(rw.usd * MICRO, currency), usd: rw.usd }
+          : { type: 'spins' as const, count: rw.count, gameId: rw.gameId, gameName: names.get(rw.gameId)?.name ?? rw.gameId, bet: await this.fromUsd(rw.betUsd * MICRO, currency), betUsd: rw.betUsd },
+      });
+    }
+    return { week, startsAt: start, endsAt: start + 7 * DAY, today, tier: { id: tier, name: tierOf(tier).name }, done, vip, days };
+  }
+
+  /** claim a finished mission: cash to the balance, or free spins on its game */
+  async claimMission(operatorId: string, externalId: string, currency: string, day: number) {
+    const id = `${operatorId}:${externalId}`;
+    return this.withLock('mission:' + id, async () => {
+      const m = await this.missions(operatorId, externalId, currency);
+      const d = m.days.find((x) => x.day === day);
+      if (!d) throw new PlatformError('NOT_FOUND', 'mission');
+      if (d.state === 'claimed') throw new PlatformError('BAD_REQUEST', 'already claimed');
+      if (d.state !== 'ready') throw new PlatformError('BAD_REQUEST', 'not finished yet');
+      let out: { balance?: Micros; grant?: FreeRoundGrant; gameId?: string } = {};
+      if (d.reward.type === 'cash') out.balance = await this.adjustBalance(id, currency, d.reward.amount as Micros, `mission:${m.week}:${day}`, 'missions');
+      else {
+        const grant = await this.grantFreeRounds(
+          operatorId,
+          { playerId: externalId, campaignId: `mission-${m.week}`, gameIds: [d.reward.gameId], currency, bet: d.reward.bet as Micros, count: d.reward.count, expiresInDays: 7, externalRef: `mission:${id}:${m.week}:${day}` },
+          'missions',
+        );
+        out = { grant, gameId: d.reward.gameId };
+      }
+      const p = await this.player(id);
+      p.missionClaims = { ...(p.missionClaims ?? {}), [`${m.week}:${day}`]: this.now() };
+      await this.store.put('players', p);
+      return { day, reward: d.reward, ...out };
+    });
   }
 
   async playerBalance(playerId: string, currency?: string) {

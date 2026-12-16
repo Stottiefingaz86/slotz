@@ -10,7 +10,8 @@ import { SOLAR } from './icons.solar';
 import { openWallet } from './wallet.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
-import { $, $$, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
+import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
+import { LOYALTY_UI, cardHtml, initLoyalty, loadLoyalty, openMissions, openVip, vip } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
@@ -244,6 +245,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { label: 'Daily Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
+      ...(LOYALTY_UI ? [{ label: 'VIP Club', icon: 'trophy', act: 'vip' }] : []),
       { section: `Inside ${state.studio}` },
       { label: 'Provably Fair', icon: 'shield', act: 'fair' },
       { label: 'Back Office', icon: 'office', href: 'admin/', ext: true },
@@ -276,7 +278,7 @@ function renderNav() {
     })
     .join('');
   const head = state.nav === 'root' ? '' : `<button class="sn-head" data-nav-back data-tip="Back">${svg('chevl')}<span class="sn-t">${n.title}</span></button>`;
-  $('[data-nav-panel]').innerHTML = `${head}<div class="sn-list${head ? '' : ' root'}">${rows}</div>`;
+  $('[data-nav-panel]').innerHTML = `${head}<div class="sn-list${head ? '' : ' root'}">${cardHtml()}${rows}</div>`;
   $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
   document.body.classList.toggle('rail', state.rail);
@@ -448,7 +450,7 @@ function bannerStep(dir: number) {
 
 // ------------------------------------------------------------------ rewards (header gift)
 type Reward = { id: string; name: string; amount: number; readyAt: number; note: string };
-const RW_ICON: Record<string, string> = { rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
+const RW_ICON: Record<string, string> = { 'level-up': 'trophy', rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
 let rewardsCache: Reward[] = [];
 /** which list the Rewards popover shows: the claimable rewards (default) or pack prizes waiting to be played */
 let rwTab: 'rewards' | 'prizes' = 'rewards';
@@ -481,21 +483,26 @@ function renderRewards() {
       <button role="tab" data-rw-tab="prizes" aria-selected="${rwTab === 'prizes'}" ${mine.length ? '' : 'disabled'}>Your prizes${mine.length ? `<small>${mine.length}</small>` : ''}</button>
     </div>`;
   if (rwTab === 'prizes') {
-    pop.innerHTML = `${tabs}<div class="rw-list rw-prizes">${mine.map(prizeRow).join('')}</div>`;
+    pop.innerHTML = `${GRIP}${tabs}<div class="rw-list rw-prizes">${mine.map(prizeRow).join('')}</div>`;
     return;
   }
-  pop.innerHTML = `${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>0.5% Rakeback</b><small>Back on every bet, claim any time</small></div></div>
+  const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time</small></div></div>
     <div class="rw-list">${rewardsCache
       .map((r) => {
         const ready = r.amount > 0 && r.readyAt <= Date.now();
-        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : until(r.readyAt);
-        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? esc(state.currency) : r.id === 'rakeback' ? 'Nothing yet' : 'Next claim in'}</small></div><button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button></div>`;
+        const earn = r.id === 'rakeback' || r.id === 'level-up';
+        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : until(r.readyAt);
+        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? esc(state.currency) : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : 'Nothing yet') : 'Next claim in'}</small></div><button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button></div>`;
       })
       .join('')}</div>
     ${fun ? '<p class="rw-note">Switch to Casino to claim rewards</p>' : ''}`;
 }
+let rwDrag = false;
 async function openRewards(open = $('[data-rw-pop]').hidden) {
   const pop = $('[data-rw-pop]');
+  // on phones Rewards is a bottom sheet: drag its grip down to close
+  if (!rwDrag) rwDrag = !!dragToClose(pop, () => (pop.hidden = true));
   if (!open) return void (pop.hidden = true);
   rwTab = 'rewards';
   await loadRewards();
@@ -668,6 +675,7 @@ async function refreshBalance() {
     /* keep last */
   }
   renderTop();
+  void loadLoyalty();
 }
 async function refreshBalances() {
   await Promise.all(
@@ -943,6 +951,19 @@ async function boot() {
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || b.releasedAt.localeCompare(a.releasedAt));
   state.currencies = d.currencies;
   if (!state.currencies.includes(state.currency)) state.currency = state.currencies[0]!;
+  initLoyalty({
+    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    svg,
+    cash: (m) => (['USDT', 'USDC', 'USD'].includes(state.currency) ? `$${(m / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : money(m, state.currency)),
+    launch: (id) => void launch(id, 'real'),
+    setBalance: (m) => {
+      if (m > state.balance) sfx.play('balance_win');
+      state.balance = m;
+      renderTop();
+    },
+    confetti,
+    demo: () => state.mode === 'fun',
+  });
   initPacks({
     api: () => state.api,
     player: () => state.player,
@@ -995,6 +1016,18 @@ async function boot() {
       syncHeaderPop();
     }
     if (t.closest('[data-rewards]')) return void openRewards();
+    if (t.closest('[data-vip-open]')) {
+      $('[data-rw-pop]').hidden = true;
+      return void openVip();
+    }
+    if (t.closest('[data-missions]')) {
+      setSide(false);
+      return void openMissions();
+    }
+    if (t.closest('.side [data-vip], .hp-row[data-vip]')) {
+      setSide(false);
+      return void openVip();
+    }
     const rt = t.closest<HTMLElement>('[data-rw-tab]');
     if (rt) {
       rwTab = rt.dataset.rwTab as 'rewards' | 'prizes';
@@ -1018,7 +1051,8 @@ async function boot() {
       state.view = 'home';
       state.q = '';
       $<HTMLInputElement>('[data-q]').value = '';
-      if (t.closest('.mnav')) setSide(true);
+      // the bottom bar's Casino goes straight to the Casino page; the menu stays closed
+      if (t.closest('.mnav')) setSide(false);
       if (state.rail && !t.closest('.sn-top')) setRail(false);
       renderContent();
       window.scrollTo({ top: 0, behavior: 'smooth' });

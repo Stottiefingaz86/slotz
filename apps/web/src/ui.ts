@@ -53,10 +53,10 @@ export function toast(msg: string, kind: 'ok' | 'err' | 'info' = 'info') {
 }
 
 /** Modal dialog; returns the panel element and a close function. */
-export function modal(html: string, opts: { wide?: boolean; onClose?: () => void } = {}) {
+export function modal(html: string, opts: { wide?: boolean; onClose?: () => void; sheet?: boolean } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'modal';
-  wrap.innerHTML = `<div class="modal-panel${opts.wide ? ' wide' : ''}" role="dialog" aria-modal="true"><button class="modal-x" aria-label="Close">✕</button>${html}</div>`;
+  wrap.innerHTML = `<div class="modal-panel${opts.wide ? ' wide' : ''}" role="dialog" aria-modal="true">${opts.sheet ? GRIP : ''}<button class="modal-x" aria-label="Close">✕</button>${html}</div>`;
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('open'));
   const close = () => {
@@ -70,7 +70,9 @@ export function modal(html: string, opts: { wide?: boolean; onClose?: () => void
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap || (e.target as HTMLElement).closest('.modal-x')) close();
   });
-  return { panel: wrap.querySelector<HTMLElement>('.modal-panel')!, close };
+  const panel = wrap.querySelector<HTMLElement>('.modal-panel')!;
+  if (opts.sheet) dragToClose(panel, close);
+  return { panel, close };
 }
 
 export const errMsg = (e: unknown) => {
@@ -86,3 +88,60 @@ export function download(name: string, text: string, type = 'text/csv') {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/**
+ * Bottom-sheet drag on phones (Instagram-style): drag the grip at the top down to close.
+ * A quick flick or a drag past 110 px closes; anything less springs back.
+ */
+export function dragToClose(panel: HTMLElement, close: () => void, mq = '(max-width: 767px)') {
+  let on = false;
+  let y0 = 0;
+  let dy = 0;
+  let t0 = 0;
+  const ac = new AbortController();
+  panel.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!matchMedia(mq).matches || !(e.target as HTMLElement).closest('.sheet-grip')) return;
+      on = true;
+      y0 = e.clientY;
+      dy = 0;
+      t0 = performance.now();
+      panel.style.transition = 'none';
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    },
+    { signal: ac.signal },
+  );
+  panel.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!on) return;
+      dy = Math.max(0, e.clientY - y0);
+      panel.style.transform = `translateY(${dy}px)`;
+    },
+    { signal: ac.signal },
+  );
+  const end = () => {
+    if (!on) return;
+    on = false;
+    const v = dy / Math.max(1, performance.now() - t0);
+    panel.style.transition = 'transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)';
+    if (dy > 110 || (v > 0.5 && dy > 30)) {
+      panel.style.transform = 'translateY(105%)';
+      setTimeout(() => {
+        close();
+        panel.style.transform = '';
+        panel.style.transition = '';
+      }, 200);
+    } else {
+      panel.style.transform = '';
+      setTimeout(() => (panel.style.transition = ''), 200);
+    }
+  };
+  panel.addEventListener('pointerup', end, { signal: ac.signal });
+  panel.addEventListener('pointercancel', end, { signal: ac.signal });
+  return () => ac.abort();
+}
+
+/** the grip bar a bottom sheet is dragged by (shown on phones only) */
+export const GRIP = '<div class="sheet-grip" aria-hidden="true"><i></i></div>';
