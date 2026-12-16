@@ -74,6 +74,23 @@ export function initLoyalty(c: Ctx) {
     t.classList.toggle('band', r != null);
     if (r != null) t.style.setProperty('--hy', r);
   });
+  // foil cards: the light follows the pointer and the card tilts towards it, like the gold scratch ticket
+  document.addEventListener('pointermove', (e) => {
+    const c = (e.target as HTMLElement).closest<HTMLElement>('.foil');
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    const k = r.width > 500 ? 4 : 10;
+    c.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
+    c.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+    c.style.setProperty('--ry', `${((x - 0.5) * k).toFixed(2)}deg`);
+    c.style.setProperty('--rx', `${((0.5 - y) * k).toFixed(2)}deg`);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const f = (e.target as HTMLElement).closest<HTMLElement>('.foil');
+    if (f && !f.contains(e.relatedTarget as Node)) for (const v of ['--rx', '--ry', '--mx', '--my']) f.style.removeProperty(v);
+  });
   document.addEventListener('pointerout', (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('.vt');
     if (t && !t.contains(e.relatedTarget as Node)) t.classList.remove('band');
@@ -165,7 +182,7 @@ export function vipPage() {
         <h1>Play more.<br>Get more back.</h1>
         <p>Six tiers and thirty levels. Every bet you place moves you up, and every step up pays.</p>
       </div>
-      <div class="vp-me">
+      <div class="vp-me foil"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
         <div class="vm-head">${badge(v.level.tier, 'lg')}<div class="vm-t"><small>Your level</small><b>${esc(v.level.name)}</b></div></div>
         <span class="bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span>
         <div class="vm-sub"><span>${usdShort(v.wageredUsd)} wagered</span><span>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached'}</span></div>
@@ -183,7 +200,7 @@ export function vipPage() {
     <div class="vp-ladder">${cols
       .map((t, i) => {
         const reached = ti(t.id) <= at;
-        return `<div class="vl t-${esc(t.id)}${cur(t.id)}${reached ? ' got' : ''}">${badge(t.id, 'lg')}<b>${esc(t.name)}</b><span>${usdShort(t.min)}+</span>${ti(t.id) === at ? '<em>You are here</em>' : i === at ? '<em>Next tier</em>' : ''}</div>`;
+        return `<div class="vl foil t-${esc(t.id)}${cur(t.id)}${reached ? ' got' : ''}"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>${badge(t.id, 'lg')}<b>${esc(t.name)}</b><span>${usdShort(t.min)}+</span>${ti(t.id) === at ? '<em>You are here</em>' : i === at ? '<em>Next tier</em>' : ''}</div>`;
       })
       .join('')}</div>
 

@@ -645,3 +645,28 @@ body.rail .sn-vipw .snm-ic .medal { --s: 36px; }
 .fq-a > div { overflow: hidden; }
 .fq-a p { margin: 0; padding: 0 64px 20px 20px; font-size: 14px; line-height: 1.6; color: var(--text-2); }
 .medal .tier-mark { width: 64%; height: 64%; }
+
+/* ---- VIP foil cards: polished metal in the tier's colour, the gold scratch ticket's treatment.
+   Light bands slide across with the pointer (overlay), a contour pattern shows only where the light falls */
+.foil { --rx: 0deg; --ry: 0deg; position: relative; overflow: hidden; isolation: isolate;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--t2) 58%, #20262c) 0%, color-mix(in srgb, var(--t2) 34%, #1b2025) 45%, color-mix(in srgb, var(--t2) 50%, #1d2329) 100%) !important;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.foil:hover { transition: transform 80ms linear; }
+.foil > :not(.fl-holo):not(.fl-topo):not(.fl-glare) { position: relative; z-index: 1; }
+.fl-holo, .fl-topo, .fl-glare { position: absolute; z-index: 0; pointer-events: none; }
+.fl-holo { inset: 0; mix-blend-mode: overlay; opacity: 0.55;
+  background-image: repeating-linear-gradient(112deg, #000 0%, #6b6b6b 6%, #fff 10%, #9a9a9a 13%, #1a1a1a 20%, #7a7a7a 26%, #000 32%), repeating-linear-gradient(25deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.35) 3%, rgba(255, 255, 255, 0) 6%);
+  background-size: 260% 260%, 180% 180%; background-position: var(--mx, 30%) var(--my, 30%), calc(100% - var(--mx, 30%)) var(--my, 30%); transition: background-position 400ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.foil:hover .fl-holo { transition: none; }
+.fl-topo { inset: 0; mix-blend-mode: soft-light; opacity: 0.9;
+  background: repeating-radial-gradient(ellipse at 18% 110%, transparent 0 11px, color-mix(in srgb, var(--t1) 90%, #fff) 11px 12.5px), repeating-radial-gradient(ellipse at 92% -20%, transparent 0 15px, color-mix(in srgb, var(--t1) 70%, #fff) 15px 16px);
+  -webkit-mask: radial-gradient(circle at var(--mx, 70%) var(--my, 20%), #000 0%, rgba(0, 0, 0, 0.7) 25%, transparent 60%); mask: radial-gradient(circle at var(--mx, 70%) var(--my, 20%), #000 0%, rgba(0, 0, 0, 0.7) 25%, transparent 60%); }
+.fl-glare { inset: 0; background: radial-gradient(circle at var(--mx, 70%) var(--my, 15%), rgba(255, 255, 255, 0.16), transparent 50%); mix-blend-mode: screen; }
+.vl.foil:not(.got) { filter: saturate(0.85); }
+.vl.foil:hover { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-3px); }
+.vp-me.foil .bar { background: rgba(0, 0, 0, 0.28); }
+.vp-me.foil .vm-stats > div { background: rgba(0, 0, 0, 0.22); }
+.vp-me.foil .vm-t small, .vp-me.foil .vm-sub { color: rgba(255, 255, 255, 0.72); }
+@media (prefers-reduced-motion: reduce) { .foil { transform: none !important; } }
+.foil > em { position: absolute; z-index: 2; }
+.fl-topo { opacity: 0.6; }
