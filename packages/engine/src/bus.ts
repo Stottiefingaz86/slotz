@@ -28,6 +28,10 @@ export interface GameEvents extends Record<string, unknown> {
   coinsFly: Record<string, never>;
   /** a skull fires a bolt at the wheel */
   boltToWheel: Record<string, never>;
+  /** the wheel pushes out but there isn't enough power yet (1–4: how hard) */
+  wheelStrain: { strain: number };
+  /** the wheel slides out for the feature */
+  wheelOpen: Record<string, never>;
   /** one win coin reaches the win box */
   coinHit: Record<string, never>;
   /** the win amount starts rolling up, for this long */

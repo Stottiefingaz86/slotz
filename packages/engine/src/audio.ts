@@ -33,6 +33,8 @@ export type SoundCue =
   | 'reelSpin'
   | 'coinFly'
   | 'boltToWheel'
+  | 'wheelStrain'
+  | 'wheelOpen'
   | 'coinHit'
   | 'countLoop'
   | 'countEnd'
@@ -126,6 +128,9 @@ export class SoundKit {
       lastBolt = now;
       cue('boltToWheel', () => this.zap(), { rate: 0.95 + Math.random() * 0.1 });
     });
+    // the harder it strains, the deeper and louder the grind
+    bus.on('wheelStrain', ({ strain }) => cue('wheelStrain', () => undefined, { rate: 1.06 - strain * 0.04, gain: 0.7 + strain * 0.08 }));
+    bus.on('wheelOpen', () => cue('wheelOpen', () => undefined));
     bus.on('coinsFly', () => cue('coinFly', () => undefined, { gain: 0.9 }));
     // coins hitting the win box: never closer than 55 ms, each a little different
     let lastHit = 0;

@@ -227,6 +227,7 @@ export function createWheelFeature(d: {
   const strainOut = () => {
     if (isOut) return;
     strain = Math.min(strain + 1, 4);
+    bus.emit('wheelStrain', { strain });
     const R = radius * home.wheel.s;
     const push = R * (0.035 + 0.03 * strain);
     const out = mode === 'landscape' ? { x: home.wheel.x + push, y: home.wheel.y } : { x: home.wheel.x, y: home.wheel.y - push };
@@ -245,6 +246,7 @@ export function createWheelFeature(d: {
   };
 
   const comeOut = (on: boolean, dur = 0.9) => {
+    if (on) bus.emit('wheelOpen', {});
     strainTl?.kill();
     strainTl = null;
     strain = 0;
