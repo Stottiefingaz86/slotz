@@ -91,7 +91,8 @@ const state = {
   mark: (window as { __brand?: { mark?: string } }).__brand?.mark ?? './brand/slotzi-120.png',
   games: [] as LobbyGame[],
   currencies: ['USDT'],
-  view: 'home' as string,
+  /** 'start' is the Home page (the studio's banner on top); 'home' is the Casino Lobby */
+  view: 'start' as string,
   q: '',
   player: store.get('player', ''),
   currency: store.get('currency', 'USDT'),
@@ -116,6 +117,7 @@ function inView(g: LobbyGame, v: string) {
   switch (v) {
     case 'all':
     case 'home':
+    case 'start':
       return true;
     case 'slots':
     case 'originals':
@@ -135,7 +137,7 @@ function inView(g: LobbyGame, v: string) {
       return g.tags.includes(v);
   }
 }
-const viewLabel = (v: string) => (v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Recently Played' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
+const viewLabel = (v: string) => (v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Recently Played' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'clock' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
 // ------------------------------------------------------------------ pieces
@@ -352,7 +354,7 @@ function renderHero() {
       const once = () => {
         removeEventListener('pointerdown', once, true);
         removeEventListener('keydown', once, true);
-        if (heroAudible && state.view === 'home') unmute();
+        if (heroAudible && state.view === 'start') unmute();
       };
       addEventListener('pointerdown', once, true);
       addEventListener('keydown', once, true);
@@ -375,7 +377,7 @@ function renderHero() {
 }
 function syncHero() {
   const box = $('[data-hero]');
-  const on = state.view === 'home' && !state.q.trim();
+  const on = state.view === 'start' && !state.q.trim();
   box.hidden = !on;
   const v = box.querySelector<HTMLVideoElement>('[data-hero-video]');
   if (!v) return;
@@ -536,7 +538,7 @@ function renderContent() {
     bindShop($('[data-content]'));
     return;
   }
-  if (!q && state.view === 'home') {
+  if (!q && (state.view === 'home' || state.view === 'start')) {
     const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
     const rows = (['slots', 'originals', 'scratch'] as const).map((k) => {
       const games = live.filter((g) => kindOf(g) === k);
@@ -1007,7 +1009,7 @@ async function boot() {
     }
     if (t.closest('[data-nav-toggle]')) return setRail(!state.rail);
     if (t.closest('[data-nav-casino]')) {
-      // Casino opens its menu and its page (the Casino Lobby); a separate home page comes later
+      // Casino opens its menu and its page, the Casino Lobby (no studio banner: that's the Home page's)
       state.nav = 'casino';
       state.view = 'home';
       state.q = '';
@@ -1021,7 +1023,7 @@ async function boot() {
     if (t.closest('[data-nav-root]')) {
       state.nav = 'root';
       setSide(false);
-      state.view = 'home';
+      state.view = 'start';
       state.q = '';
       renderContent();
       return renderNav();
