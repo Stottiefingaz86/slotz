@@ -11,7 +11,7 @@ export type Sprites = {
   idle?: HTMLImageElement; hop?: HTMLImageElement; ko?: HTMLImageElement; egg?: HTMLImageElement; mark?: HTMLImageElement; brand?: HTMLImageElement;
   cars: HTMLImageElement[];
 };
-type Car = { lane: number; y: number; v: number; img: number; killer?: boolean; stopAt?: number; parkedAt?: number; vMax?: number; dark?: number };
+type Car = { lane: number; y: number; v: number; img: number; killer?: boolean; stopAt?: number; parkedAt?: number; vMax?: number; dark?: number; braked?: boolean };
 type Puff = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; kind: 'feather' | 'coin' | 'spark'; spin: number };
 
 const ROAD = '#1a1f27', PAVE = '#252c36', PAVE_GAP = '#1d232b', KERB = '#323a46', COVER = '#252c37', COVER_LIP = '#1a1e26';
@@ -35,6 +35,8 @@ const ok = (im?: HTMLImageElement) => !!im && im.naturalWidth > 0;
 export const fmtX = (x: number) => (x >= 1000 ? Math.round(x).toLocaleString('en-US') : x >= 100 ? x.toFixed(1) : x.toFixed(2)) + '×';
 
 export class Road {
+  /** sound cues: hop, land, coin, barrier, car (a car passes; arg = lane distance), brake, hit */
+  sfx: (k: string, near?: number) => void = () => undefined;
   private c: CanvasRenderingContext2D;
   private w = 1;
   private h = 1;
@@ -175,7 +177,11 @@ export class Road {
   step(outcome: 'safe' | 'hit' | 'cross'): Promise<void> {
     const to = this.lane;
     const dur = 520;
-    if (to > 0) this.coins.set(to - 1, performance.now() + dur * 0.2);
+    this.sfx('hop');
+    if (to > 0) {
+      this.coins.set(to - 1, performance.now() + dur * 0.2);
+      setTimeout(() => this.sfx('coin'), dur * 0.2);
+    }
     this.hop = { from: this.chickX, to: to + 0.5, t0: performance.now(), dur };
     // nothing cosmetic drives through the lane being entered
     this.cars = this.cars.filter((c) => c.killer || c.lane !== to);
@@ -194,6 +200,7 @@ export class Road {
       requestAnimationFrame(tick);
       setTimeout(() => {
         if (outcome !== 'hit') {
+          this.sfx('land');
           this.lane = to + 1;
           this.barriers.set(to, performance.now());
           if (outcome === 'cross') this.finish('won');
@@ -222,6 +229,7 @@ export class Road {
   }
 
   private hit(now: number) {
+    this.sfx('hit');
     this.state = 'hit';
     this.stateAt = now;
     this.shake = 1;
@@ -264,6 +272,10 @@ export class Road {
           car.v = Math.min(car.v, Math.max(g.lw * 0.6, left * 3.2));
           car.y = Math.min(stop, car.y + car.v * dt);
           if (car.y >= stop - 0.5 && car.parkedAt === undefined) car.parkedAt = now;
+          if (!car.braked && left < g.lw * 2) {
+            car.braked = true;
+            this.sfx('brake');
+          }
           continue;
         }
         // already past the block when it dropped: keep driving
@@ -283,12 +295,13 @@ export class Road {
         const barred = this.barriers.has(lane);
         const busy = barred ? this.cars.some((c) => c.lane === lane) : this.cars.some((c) => c.lane === lane && c.y < g.lw * 1.2);
         if (lane !== this.lane && !busy && !(this.hop && lane === this.lane - 1))
-          { const v = g.lw * (5 + Math.random() * 4); this.cars.push({ lane, y: -g.lw * 1.6, v, vMax: v, img: Math.floor(Math.random() * this.sprites.cars.length) }); }
+          { const v = g.lw * (5 + Math.random() * 4); this.cars.push({ lane, y: -g.lw * 1.6, v, vMax: v, img: Math.floor(Math.random() * this.sprites.cars.length) }); this.sfx('car', Math.abs(lane - this.chickX)); }
       }
     }
     for (const [lane, at] of this.barriers) {
       if (now - at >= BARRIER_DROP && !this.landed.has(lane)) {
         this.landed.add(lane);
+        this.sfx('barrier');
         if (!this.reduced) this.shake = Math.max(this.shake, 0.45);
         const y = this.barrierY();
         const n = this.reduced ? 4 : 14;

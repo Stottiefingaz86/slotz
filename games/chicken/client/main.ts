@@ -8,6 +8,33 @@ import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
+
+// recorded sound: the street ambience loops under the game; effects join as they're made
+const audio = new GameAudio({
+  amb: './sfx/amb_road.mp3',
+});
+/** a road cue → a recorded sound; numbered takes (land_cover_1, _2 …) are picked at random */
+const TAKES: Record<string, number> = { land_cover: 2, cluck: 3, car_pass: 2 };
+const take = (k: string) => (TAKES[k] ? `${k}_${1 + Math.floor(Math.random() * TAKES[k]!)}` : k);
+let lastCar = 0;
+function roadSfx(k: string, near = 0) {
+  if (k === 'hop') {
+    audio.play('hop', { rate: 0.95 + Math.random() * 0.1 });
+    if (Math.random() < 0.35) audio.play(take('cluck'), { gain: 0.7, rate: 0.95 + Math.random() * 0.12 });
+  } else if (k === 'land') audio.play(take('land_cover'));
+  else if (k === 'coin') audio.play('coin');
+  else if (k === 'barrier') audio.play('barrier_slam');
+  else if (k === 'brake') audio.play('car_brake', { gain: 0.6 });
+  else if (k === 'hit') audio.play('hit');
+  else if (k === 'car') {
+    // passing traffic: the nearer the lane, the louder; never a wall of cars
+    const now = performance.now();
+    if (now - lastCar < 700) return;
+    lastCar = now;
+    audio.play(take('car_pass'), { gain: Math.max(0.15, 0.55 - near * 0.12), rate: 0.92 + Math.random() * 0.16 });
+  }
+}
 import { Road, fmtX } from './road.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -180,6 +207,7 @@ async function cashOut() {
     const r = await call<Pub>('chickenCashout');
     st.round = r;
     road.finish('cashed');
+    audio.play('cashout');
     end(r);
   } catch (e) {
     toast(msg(e), 'err');
@@ -198,6 +226,7 @@ function end(r: Pub) {
   renderBets();
   if (r.status === 'cashed' || r.status === 'crossed') {
     if (r.capped) road.finish('won');
+    if (r.status === 'crossed') audio.play('cashout');
     winCard(r.capped ? 'MAX WIN REACHED' : r.status === 'crossed' ? 'GOLDEN EGG!' : 'CASHED OUT', r.x, r.win ?? 0);
   }
   if (st.auto.running) afterAuto(r);
@@ -520,11 +549,16 @@ async function boot() {
     history: historyHtml,
     fair: tabHtml('fair'),
     soundSub: 'Hops, cars and cash outs',
+    onSettings: (s) => {
+      audio.setSfx(s.sound);
+      audio.setMusic(s.music);
+    },
   });
   chrome.mount();
   setBalance(a.balance);
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   road = new Road($<HTMLCanvasElement>('[data-canvas]'));
+  road.sfx = roadSfx;
   // the top bar floats over the road: keep the chicken and the lane discs clear of it
   const fit = () => road.setInsets(innerWidth < 900 ? 58 : 66, 8);
   fit();
