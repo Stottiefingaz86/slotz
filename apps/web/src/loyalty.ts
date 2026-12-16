@@ -94,7 +94,10 @@ export function levelLine(kind: 'menu' | 'nav') {
   if (!v || !LOYALTY_UI) return '';
   const to = v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level';
   if (kind === 'nav')
-    return `<button class="sn-row sn-vip" data-view="vip" data-tip="VIP Club · ${esc(v.level.name)}">${badge(v.level.tier, 'sm')}<span class="sn-t">VIP Club</span><span class="sn-lv t-${esc(v.level.tier)}">${esc(v.level.name)}</span><i class="sn-vbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></button>`;
+    return `<button class="sn-mission sn-vipw t-${esc(v.level.tier)}" data-view="vip" data-tip="VIP Club · ${esc(v.level.name)}" aria-label="VIP Club, ${esc(v.level.name)}">
+      <span class="snm-ic">${badge(v.level.tier, 'sm')}</span>
+      <span class="snm-t"><b>VIP Club</b><small>${esc(v.level.name)} · ${to}</small><i class="sn-vbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></span>
+    </button>`;
   return `<button class="hp-vip" data-view="vip">${badge(v.level.tier, 'md')}<span class="hv-t"><b>${esc(v.level.name)}</b><span class="bar sm"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span><small>${to}</small></span>${ctx.svg('chev', 'ic hv-chev')}</button>`;
 }
 
@@ -177,7 +180,6 @@ export function cardHtml() {
   const sub = !m ? 'A reward every day' : n ? `${n} reward${n > 1 ? 's' : ''} ready to claim` : today?.state === 'claimed' ? 'Done today · back tomorrow' : `Today: ${today?.reward ? rewardText(today.reward) : ''}`;
   const pips = (m?.days ?? Array.from({ length: 7 }, () => ({ state: 'locked' }))).map((d, i) => `<i class="p-${d.state}${m && i === m.today ? ' now' : ''}"></i>`).join('');
   return `<button class="sn-mission" data-missions data-tip="Daily Missions" aria-label="Daily Missions">
-    <img class="snm-art" src="./packs/mega-bonus.jpg" alt="" draggable="false">
     <span class="snm-ic">${ctx.svg('calendar')}${n ? `<b class="snm-dot">${n}</b>` : ''}</span>
     <span class="snm-t"><b>Daily Missions</b><small>${esc(sub)}</small><span class="snm-pips">${pips}</span></span>
   </button>`;
@@ -189,76 +191,44 @@ function renderCard() {
 
 // ------------------------------------------------------------------ missions calendar
 let open: HTMLElement | null = null;
-let picked = -1;
 
 export async function openMissions() {
   const m = modal('<div class="ms" data-ms><div class="ms-load">Loading missions…</div></div>', { wide: true, sheet: true, onClose: () => (open = null) });
   m.panel.classList.add('ms-panel');
   open = m.panel;
-  picked = -1;
   m.panel.addEventListener('click', (e) => void onClick(e));
   await loadLoyalty();
   if (!missions) $('[data-ms]', m.panel).innerHTML = '<div class="ms-load">Missions are unavailable right now.</div>';
 }
 
-function vipStrip(v: Vip, compact = false) {
-  const next = v.next;
-  return `<div class="vip-strip${compact ? ' compact' : ''}">
-    ${badge(v.level.tier, 'lg')}
-    <div class="vs-t">
-      <div class="vs-top"><b>${esc(v.level.name)}</b><span>${next ? `${usdShort(Math.max(0, next.min - v.wageredUsd))} to ${esc(next.name)}` : 'Top level'}</span></div>
-      <div class="bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></div>
-      <div class="vs-sub"><span>${usdShort(v.wageredUsd)} wagered</span><span>${(v.rakeback * 100).toFixed(1)}% rakeback</span></div>
-    </div>
-    ${compact ? '' : `<button class="vs-btn" data-vip>VIP Club</button>`}
-  </div>`;
-}
 
-/** the art behind a day: its game's promo art, or a pack for missions on any game */
-const PACK_ART = ['./packs/starter.jpg', './packs/bonus-buy.jpg', './packs/power-monger.jpg', './packs/lantern-lode.jpg'];
-const artOf = (d: Day) => (d.day === 6 ? './packs/mega-bonus.jpg' : (d.gameId && ctx.art(d.gameId)) || PACK_ART[d.day % PACK_ART.length]!);
 const LOCK = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
-function tile(d: Day, _m: Missions) {
+/** a day as a foil card, the booster packs' foil, no art: day, reward, the job, and its one action */
+function card(d: Day) {
   const date = new Date(d.date).getUTCDate();
-  const chip = { claimed: 'Claimed', ready: 'Claim', missed: 'Missed', active: 'Today', locked: '' }[d.state];
   const big = d.day === 6;
   const pct = Math.min(100, (d.have / d.need) * 100);
-  const art = artOf(d);
-  const pack = art.includes('/packs/');
-  return `<button class="ms-tile s-${d.state}${big ? ' big' : ''}${pack ? ' pack' : ''}${picked === d.day ? ' on' : ''}" data-ms-day="${d.day}" aria-label="${DOW[d.day]} ${date}: ${esc(d.title)}">
-    <img class="mt-art" src="${esc(art)}" alt="" draggable="false" loading="lazy">
-    <span class="mt-top"><span class="mt-day">${big ? 'Sunday' : DOW[d.day]} ${date}</span>${chip ? `<span class="mt-chip">${chip}</span>` : ''}</span>
-    ${d.state === 'locked' ? `<span class="mt-lock">${LOCK}</span>` : d.state === 'claimed' ? `<span class="mt-lock done">${TICK}</span>` : ''}
-    <span class="mt-foot">
-      ${big ? '<span class="mt-kicker">Weekly chest</span>' : ''}
-      <span class="mt-reward">${esc(rewardText(d.reward))}</span>
-      <span class="mt-title">${esc(d.reward.type === 'spins' ? `${d.title} · on ${d.reward.gameName}` : d.title)}</span>
-      ${d.state === 'active' || (big && d.state !== 'claimed' && d.state !== 'ready') ? `<span class="bar sm"><i style="width:${pct.toFixed(1)}%"></i></span>` : ''}
-    </span>
-  </button>`;
-}
-
-function detail(d: Day) {
-  const pct = Math.min(100, (d.have / d.need) * 100);
-  const when = d.state === 'locked' ? (d.day === 6 ? 'Opens on Sunday' : `Unlocks on ${DOW[d.day]}`) : d.state === 'missed' ? 'Missed: this day has passed' : d.state === 'claimed' ? 'Claimed' : d.state === 'ready' ? 'Done: claim your reward' : `Ends in ${left(d.date + 86_400_000)}`;
-  const btn =
-    d.state === 'ready'
-      ? `<button class="ms-cta" data-ms-claim="${d.day}">Claim ${esc(rewardText(d.reward))}</button>`
-      : d.state === 'active' && d.gameId
-        ? `<button class="ms-cta alt" data-ms-play="${esc(d.gameId)}">Play ${esc(d.gameName ?? 'now')}</button>`
-        : d.state === 'claimed' && d.reward.type === 'spins'
-          ? `<button class="ms-cta alt" data-ms-play="${esc(d.reward.gameId)}">Play your spins</button>`
-          : '';
-  return `<div class="ms-detail">
-    <div class="md-l">
-      <small>${d.day === 6 ? 'Sunday · Weekly chest' : `${DOW[d.day]} ${new Date(d.date).getUTCDate()}`} · ${esc(when)}</small>
-      <h3>${esc(d.title)}</h3>
-      ${d.state === 'missed' ? '' : `<div class="md-prog"><span class="bar"><i style="width:${pct.toFixed(1)}%"></i></span><b>${esc(progressText(d))}</b></div>`}
-    </div>
-    <div class="md-r">
-      <div class="md-reward"><small>Reward</small><b>${esc(rewardText(d.reward))}</b><span>${esc(rewardSub(d.reward))}${d.reward.type === 'spins' ? ` · ${usd(d.reward.betUsd)} each` : ''}</span></div>
-      ${btn}
+  const reward = d.reward.type === 'cash' ? ctx.cash(d.reward.amount) : `${d.reward.count} spins`;
+  const rewardSub = d.reward.type === 'cash' ? 'Cash' : `on ${d.reward.gameName}`;
+  const foil = d.state !== 'missed' ? '<i class="pk-foil"></i><i class="pk-holo"></i><i class="pk-gloss"></i>' : '';
+  const prog = d.unit === 'usd' ? `${usd(d.have)} / ${usd(d.need)}` : `${d.have} / ${d.need}`;
+  const foot =
+    d.state === 'ready' ? `<button class="mc-btn claim" data-ms-claim="${d.day}">Claim</button>`
+    : d.state === 'active' ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${esc(prog)}</span>${d.gameId ? `<button class="mc-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
+    : d.state === 'claimed' ? `<span class="mc-state">${TICK}Claimed</span>`
+    : d.state === 'missed' ? '<span class="mc-state">Missed</span>'
+    : big ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${d.have} / ${d.need} missions</span>`
+    : `<span class="mc-state">${LOCK}Unlocks ${DOW[d.day]}</span>`;
+  // a ticket: the day on the stub, torn off along the perforation; the prize and the job on the ticket
+  return `<div class="mc s-${d.state}${big ? ' big' : ''}" data-mc>
+    ${foil}<i class="mc-sweep"></i>
+    <div class="mc-stub"><span class="mc-dow">${big ? 'Sun' : DOW[d.day]}</span><span class="mc-date">${date}</span></div>
+    <div class="mc-main">
+      ${big ? '<span class="mc-kick">Weekly chest</span>' : ''}
+      <div class="mc-rw"><b>${esc(reward)}</b><small>${esc(rewardSub)}</small></div>
+      <p class="mc-task">${esc(big ? 'Finish 4 of this week’s missions' : d.title)}</p>
+      <div class="mc-foot">${foot}</div>
     </div>
   </div>`;
 }
@@ -267,25 +237,29 @@ function renderMissions(panel: HTMLElement) {
   const m = missions;
   const root = panel.querySelector<HTMLElement>('[data-ms]');
   if (!m || !root) return;
-  if (picked < 0) picked = m.days.find((d) => d.state === 'ready')?.day ?? m.today;
-  const d = m.days[picked]!;
   const v = m.vip;
   root.innerHTML = `<header class="ms-head">
-      <div><h2>Daily Missions</h2><p>One mission a day, the chest on Sunday. New week in ${left(m.endsAt)}.</p></div>
+      <div><h2>Daily Missions</h2><p>A new mission every day and a chest on Sunday. Resets in ${left(m.endsAt)}.</p></div>
       <button class="ms-lv" data-vip>${badge(v.level.tier, 'sm')}<span><b>${esc(v.level.name)}</b><small>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level'}</small></span><i class="ms-lvbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></button>
     </header>
-    <div class="ms-grid">${m.days.map((x) => tile(x, m)).join('')}</div>
-    ${detail(d)}
-    ${ctx.demo() ? '<p class="ms-note">Demo play doesn’t count. Sign in to play missions.</p>' : '<p class="ms-note">Higher VIP levels get bigger missions and bigger rewards. Days run on UTC; a finished mission can be claimed until the week ends.</p>'}`;
+    <div class="mc-row" data-mc-row>${m.days.map(card).join('')}</div>
+    <p class="ms-note">${ctx.demo() ? 'Demo play doesn’t count. Sign in to play missions.' : 'Bigger missions and rewards as your VIP level rises. Days reset at 00:00 UTC.'}</p>`;
+  // the foil catches the light under the pointer, as on the packs
+  root.querySelectorAll<HTMLElement>('[data-mc]').forEach((c) => {
+    c.addEventListener('pointermove', (e) => {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+      c.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+    });
+  });
+  // phones: today's card in view
+  const row = root.querySelector<HTMLElement>('[data-mc-row]');
+  const now = row?.children[m.today] as HTMLElement | undefined;
+  if (row && now && row.scrollWidth > row.clientWidth) row.scrollLeft = now.offsetLeft - (row.clientWidth - now.offsetWidth) / 2;
 }
 
 async function onClick(e: Event) {
   const t = e.target as HTMLElement;
-  const day = t.closest<HTMLElement>('[data-ms-day]');
-  if (day) {
-    picked = Number(day.dataset.msDay);
-    return renderMissions(open!);
-  }
   const play = t.closest<HTMLElement>('[data-ms-play]');
   if (play) {
     $$('.modal').forEach((m) => m.querySelector('.modal-x')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));

@@ -266,3 +266,256 @@ body.rail .sn-vip .sn-lv, body.rail .sn-vip .sn-vbar { display: none; }
 }
 body.page-vip .gbn, body.page-vip .filter, body.page-vip .tabs { display: none; }
 body.page-vip .vp { padding-top: 20px; }
+
+/* ---------------------------------------------------------------- the progress bar, everywhere: glossy, glowing, with a light running along it */
+.bar, .mc-bar, .ms-lvbar, .sn-vbar { position: relative; height: 8px; border-radius: 99px; background: rgba(0, 0, 0, 0.38); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55); overflow: visible; }
+.bar > i, .mc-bar > i, .ms-lvbar > i, .sn-vbar > i { position: relative; display: block; height: 100%; min-width: 8px; border-radius: inherit; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 55%), linear-gradient(90deg, var(--acc-2), var(--acc) 55%, var(--brand-2, #b7a6ff));
+  box-shadow: 0 0 12px rgba(var(--brand-rgb, 123, 92, 255), 0.75), 0 0 2px rgba(255, 255, 255, 0.6); }
+.bar > i::after, .mc-bar > i::after, .ms-lvbar > i::after, .sn-vbar > i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.65) 50%, transparent 80%); transform: translateX(-100%); animation: bar-run 2.6s ease-in-out infinite; }
+@keyframes bar-run { 60%, 100% { transform: translateX(100%); } }
+.sn-vbar, .ms-lvbar { height: 4px; }
+.vp-me .bar { height: 12px; }
+@media (prefers-reduced-motion: reduce) { .bar > i::after, .mc-bar > i::after, .ms-lvbar > i::after, .sn-vbar > i::after { animation: none; } }
+
+/* ---------------------------------------------------------------- missions: foil tickets (the booster packs' foil, no art) */
+.mc-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.35fr); gap: 12px; padding: 10px 0 6px; }
+.mc { --mx: 50%; --my: 30%; --hr: 55%; --cut: 52%; position: relative; height: 272px; border-radius: 16px; color: #fff; isolation: isolate; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 200ms;
+  /* ticket notches either side of the perforation */
+  -webkit-mask: radial-gradient(circle 9px at 0 var(--cut), transparent 96%, #000 100%) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% var(--cut), transparent 96%, #000 100%) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 9px at 0 var(--cut), transparent 96%, #000 100%) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% var(--cut), transparent 96%, #000 100%) right / 51% 100% no-repeat;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.4)); }
+.mc:hover { transform: translateY(-4px) rotate(-0.4deg); }
+.mc .pk-foil, .mc .pk-holo, .mc .pk-gloss, .mc-sweep { border-radius: inherit; z-index: 1; }
+.mc .pk-holo { opacity: 0.6; --hr: 70%; }
+.mc .pk-gloss { opacity: 0.9; }
+/* a light sweeping across the foil now and then */
+.mc-sweep { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.mc-sweep::before { content: ''; position: absolute; top: -20%; bottom: -20%; width: 45%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.5) 45%, rgba(255, 255, 255, 0.85) 50%, rgba(255, 255, 255, 0.5) 55%, transparent); transform: skewX(-16deg); mix-blend-mode: overlay; animation: mc-sweep 4.2s ease-in-out infinite; }
+.mc.s-locked .mc-sweep::before { animation-duration: 7s; opacity: 0.5; }
+.mc.s-missed .mc-sweep, .mc.s-claimed .mc-sweep { display: none; }
+@keyframes mc-sweep { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+/* the perforation */
+.mc-in { position: relative; z-index: 2; display: grid; grid-template-rows: var(--cut) 1fr; height: 100%; }
+.mc-head { display: flex; flex-direction: column; gap: 4px; padding: 14px 14px 10px; }
+.mc-body { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 14px; }
+.mc-body::before { content: ''; position: absolute; top: 0; left: 14px; right: 14px; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.45) 0 5px, transparent 5px 10px); opacity: 0.6; }
+.mc-top { display: flex; align-items: center; justify-content: space-between; }
+.mc-dow { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.9; }
+.mc-date { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 9px; background: rgba(0, 0, 0, 0.28); font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
+.mc-kick { font-size: 10.5px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.9; margin-top: 4px; }
+.mc-rw { margin-top: auto; }
+.mc-rw b { display: block; font-size: 21px; font-weight: 800; font-style: italic; letter-spacing: -0.01em; line-height: 1.02; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), 0 0 22px rgba(255, 255, 255, 0.18); }
+.mc.big .mc-rw b { font-size: 44px; }
+.mc-rw small { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; opacity: 0.85; }
+.mc-task { margin: 0; font-size: 12px; line-height: 1.35; font-weight: 600; opacity: 0.92; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mc.big .mc-task { font-size: 13.5px; }
+.mc-foot { margin-top: auto; display: flex; flex-direction: column; gap: 7px; }
+.mc .mc-bar { height: 7px; background: rgba(0, 0, 0, 0.35); }
+.mc .mc-bar > i { background: linear-gradient(180deg, #fff, #e9e2ff); box-shadow: 0 0 10px rgba(255, 255, 255, 0.8); }
+.mc-prog { font-size: 11px; font-weight: 800; opacity: 0.9; font-variant-numeric: tabular-nums; }
+.mc-btn { height: 34px; border-radius: 10px; background: #fff; color: #1a0f33; font-size: 13px; font-weight: 800; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3); transition: transform 100ms, filter 150ms; }
+.mc-btn:hover { filter: brightness(0.95); }
+.mc-btn:active { transform: scale(0.96); }
+.mc-state { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; opacity: 0.85; }
+.mc-state .ic { width: 13px; height: 13px; flex: none; }
+
+/* the foil's colour says where a day stands */
+.mc.s-locked { background: linear-gradient(155deg, #5a6672 -10%, #2b333b 40%, #161a1f 100%); }
+.mc.s-locked .mc-rw b { opacity: 0.8; }
+.mc.s-active { background: linear-gradient(155deg, #d7c7ff -15%, var(--acc) 32%, #3b1291 70%, #1d0752 100%); transform: translateY(-6px); filter: drop-shadow(0 0 22px rgba(var(--brand-rgb, 123, 92, 255), 0.75)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.4)); }
+.mc.s-active:hover { transform: translateY(-9px) rotate(-0.4deg); }
+.mc.s-ready { background: linear-gradient(155deg, #c9ffe3 -15%, #22d483 32%, #0d7a4f 70%, #053d27 100%); filter: drop-shadow(0 0 22px rgba(34, 212, 131, 0.7)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.4)); animation: mc-bob 2.6s ease-in-out infinite; }
+.mc.s-ready .mc-btn { color: #053d27; }
+.mc.s-claimed { background: linear-gradient(155deg, #3a434c -10%, #20262c 50%, #15191d 100%); }
+.mc.s-claimed .mc-rw, .mc.s-claimed .mc-task { opacity: 0.45; }
+.mc.s-claimed .mc-state { color: #43e07f; opacity: 1; }
+.mc.s-claimed .pk-holo, .mc.s-claimed .pk-gloss { opacity: 0.15; }
+.mc.s-missed { background: #171c21; filter: none; }
+.mc.s-missed .mc-in > * { opacity: 0.38; }
+.mc.big { background: linear-gradient(155deg, #ffd1f6 -20%, #ff5cdb 15%, #a13cff 45%, #4b15b0 75%, #1c0849 100%); filter: drop-shadow(0 0 26px rgba(214, 70, 255, 0.55)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.4)); }
+.mc.big.s-missed { background: #171c21; filter: none; }
+.mc.big .pk-holo { opacity: 0.75; }
+@keyframes mc-bob { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .mc.s-ready, .mc-sweep::before { animation: none; } }
+
+@media (max-width: 860px) {
+  .mc-row { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; margin: 0 -16px; padding: 14px 16px 16px; scrollbar-width: none; }
+  .mc-row::-webkit-scrollbar { display: none; }
+  .mc { flex: 0 0 152px; height: 258px; scroll-snap-align: center; }
+  .mc.big { flex: 0 0 210px; }
+  .mc.big .mc-rw b { font-size: 34px; }
+}
+
+/* collapsed side nav: Missions is a plain icon like its neighbours, with a dot when something is ready */
+body.rail .sn-mission .snm-ic, .side .sn-mission .snm-ic { }
+body.rail .sn-mission .snm-dot { top: 4px; right: 4px; min-width: 9px; height: 9px; padding: 0; font-size: 0; }
+@media (max-width: 1099px) and (min-width: 768px) {
+  .side .sn-mission .snm-dot { top: 4px; right: 4px; min-width: 9px; height: 9px; padding: 0; font-size: 0; }
+}
+
+/* ---------------------------------------------------------------- side nav widgets (Missions, VIP): clean, rounded, a shimmer on the icon */
+.sn-mission { min-height: 0; padding: 12px 14px; gap: 12px; border-radius: 20px; background: linear-gradient(135deg, rgba(var(--brand-rgb, 123, 92, 255), 0.32), rgba(var(--brand-rgb, 123, 92, 255), 0.1) 70%); }
+.sn-mission::after { display: none; }
+.sn-mission:hover { filter: brightness(1.12); }
+.sn-mission .snm-ic { position: relative; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--brand-2, #b7a6ff) 70%, #fff), var(--acc) 55%, var(--acc-2)); box-shadow: 0 0 18px rgba(var(--brand-rgb, 123, 92, 255), 0.55); }
+.sn-mission .snm-ic::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -80%; width: 50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent); transform: skewX(-18deg); animation: ic-shine 3.4s ease-in-out infinite; }
+@keyframes ic-shine { 0%, 60% { left: -80%; } 100% { left: 140%; } }
+.sn-mission .snm-dot { z-index: 2; }
+.snm-t b { font-style: normal; font-size: 15px; text-shadow: none; }
+.snm-t small { color: rgba(240, 242, 244, 0.75); }
+.snm-pips { gap: 5px; margin-top: 7px; max-width: 140px; }
+.snm-pips i { flex: none; width: 14px; height: 6px; border-radius: 3px; }
+.snm-pips i.now:not(.p-claimed):not(.p-ready) { width: 22px; background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, 0.7); }
+/* VIP widget: same shape, quieter grey, the tier mark lit in its colours */
+.sn-vipw { background: linear-gradient(135deg, color-mix(in srgb, var(--tc) 20%, var(--s2)), var(--s1) 80%); margin-top: 2px; }
+.sn-vipw .snm-ic { background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 70%); box-shadow: 0 0 16px color-mix(in srgb, var(--tc) 35%, transparent); display: grid; place-items: center; }
+.sn-vipw .snm-ic .tier-mark { width: 26px; height: 26px; }
+.sn-vipw .sn-vbar { position: relative; left: auto; right: auto; bottom: auto; margin-top: 8px; height: 5px; }
+.sn-vipw .sn-vbar > i { background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 60%), linear-gradient(90deg, var(--t2), var(--t1)); box-shadow: 0 0 10px color-mix(in srgb, var(--tc) 70%, transparent); }
+body.rail .sn-vipw { background: none; }
+body.rail .sn-vipw .snm-t { display: none; }
+@media (max-width: 1099px) and (min-width: 768px) { .side .sn-vipw { background: none; } .side .sn-vipw .snm-t { display: none; } }
+/* collapsed: both widgets are round lit icons, no box */
+body.rail .sn-mission .snm-ic { width: 40px; height: 40px; border-radius: 50%; }
+@media (max-width: 1099px) and (min-width: 768px) { .side .sn-mission .snm-ic { width: 40px; height: 40px; border-radius: 50%; } }
+
+/* missions popup: wider, so the tickets breathe; an empty bar shows no stub */
+.modal-panel.ms-panel { width: min(1180px, 100%); }
+.bar > i, .mc-bar > i, .ms-lvbar > i, .sn-vbar > i { min-width: 0; }
+.mc { height: 300px; }
+@media (max-width: 860px) { .mc { height: 270px; } }
+
+/* ================================================================ purple is for buttons only
+   (Chris, 17 Dec): widgets, banners, icons, bars and tickets are grey, silver and tier colours,
+   so Play, Claim and the wallet are the only purple on screen. */
+
+/* progress: bright silver with a soft white glow */
+.bar > i, .mc-bar > i, .ms-lvbar > i, .sn-vbar > i {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 60%), linear-gradient(90deg, #9aa6b1, #e9eef2 70%, #ffffff);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.35), 0 0 2px rgba(255, 255, 255, 0.8); }
+.vp-me .bar i, .sn-vipw .sn-vbar > i { background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 60%), linear-gradient(90deg, var(--t2), var(--t1)); box-shadow: 0 0 12px color-mix(in srgb, var(--tc) 55%, transparent); }
+
+/* side nav widgets: grey cards, silver icon discs with the shimmer */
+.sn-mission { background: linear-gradient(135deg, #2a323a, #1e252b 80%); }
+.sn-mission .snm-ic { background: radial-gradient(circle at 35% 28%, #ffffff, #c9d1d8 40%, #7d8893 100%); color: #1a2026; box-shadow: 0 0 14px rgba(255, 255, 255, 0.18); }
+.sn-vipw { background: linear-gradient(135deg, color-mix(in srgb, var(--tc) 14%, #2a323a), #1e252b 80%); }
+.sn-vipw .snm-ic { background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.05) 70%); box-shadow: 0 0 14px color-mix(in srgb, var(--tc) 30%, transparent); }
+.snm-pips i.now:not(.p-claimed):not(.p-ready) { background: #fff; }
+body.rail .sn-mission .snm-ic { box-shadow: none; }
+
+/* VIP page: a dark grey banner lit only by your tier's colour; grey icon chips; neutral labels */
+.vp-banner { background: radial-gradient(60% 100% at 100% 100%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%), radial-gradient(70% 120% at 0% 0%, rgba(255, 255, 255, 0.06), transparent 60%), linear-gradient(135deg, #222a31, #13181d 70%); }
+.vp-ghost { display: none; }
+.vpk-ic { background: #2a333b; color: #e9eef2; }
+.vl em { background: #f0f2f4; color: #12171c; }
+.vp-t td.cur { background: color-mix(in srgb, var(--tc) 10%, var(--s1)) !important; }
+
+/* missions: silver foil for today, green when ready to claim, iridescent silver for Sunday's chest;
+   the purple is left to the Play and Claim buttons */
+.mc.s-active { background: linear-gradient(155deg, #ffffff -10%, #cfd6dd 30%, #8b96a1 70%, #4b5560 100%); color: #11161b; filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.28)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.45)); }
+.mc.s-active .mc-date, .mc.big .mc-date { background: rgba(0, 0, 0, 0.12); }
+.mc.s-active .mc-rw b { text-shadow: none; }
+.mc.s-active .mc-body::before { background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0 5px, transparent 5px 10px); }
+.mc.s-active .mc-bar { background: rgba(0, 0, 0, 0.18); }
+.mc.s-active .mc-bar > i { background: #11161b; box-shadow: none; }
+.mc-btn { background: var(--acc); color: #fff; box-shadow: 0 6px 18px rgba(var(--brand-rgb, 123, 92, 255), 0.45); }
+.mc-btn:hover { background: var(--acc-2); filter: none; }
+.mc.s-ready .mc-btn { background: var(--acc); color: #fff; }
+.mc.big { background: linear-gradient(155deg, #fdfbff -15%, #dcd8e8 20%, #a9b4c4 45%, #6e7a8a 75%, #353d47 100%); color: #11161b; filter: drop-shadow(0 0 22px rgba(255, 255, 255, 0.25)) drop-shadow(0 14px 24px rgba(0, 0, 0, 0.45)); }
+.mc.big .mc-rw b { text-shadow: none; }
+.mc.big .mc-body::before { background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0 5px, transparent 5px 10px); }
+.mc.big .mc-bar { background: rgba(0, 0, 0, 0.18); }
+.mc.big .mc-bar > i { background: #11161b; box-shadow: none; }
+.mc.big .pk-holo { opacity: 0.9; }
+.mc.s-active .mc-task, .mc.big .mc-task, .mc.s-active .mc-prog, .mc.big .mc-prog, .mc.s-active .mc-dow, .mc.big .mc-dow, .mc.big .mc-kick { color: #1f262d; opacity: 1; position: relative; z-index: 3; }
+.mc.s-active .mc-rw small, .mc.big .mc-rw small { color: #39424b; opacity: 1; }
+
+/* ================================================================ missions as real tickets (17 Dec):
+   landscape, near-square corners, a stub with the day behind a notched perforation */
+.mc-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.9fr); grid-auto-rows: 132px; gap: 12px; padding: 6px 0 4px; }
+.mc { --stub: 64px; height: auto; border-radius: 6px; display: flex; flex-direction: row;
+  -webkit-mask: radial-gradient(circle 8px at var(--stub) 0, transparent 97%, #000 100%) top / 100% 51% no-repeat, radial-gradient(circle 8px at var(--stub) 100%, transparent 97%, #000 100%) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 8px at var(--stub) 0, transparent 97%, #000 100%) top / 100% 51% no-repeat, radial-gradient(circle 8px at var(--stub) 100%, transparent 97%, #000 100%) bottom / 100% 51% no-repeat;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.35)); }
+.mc:hover, .mc.s-active, .mc.s-active:hover { transform: translateY(-2px); }
+.mc:hover { transform: translateY(-2px); }
+.mc-in { display: none; }
+.mc-stub { position: relative; z-index: 2; flex: none; width: var(--stub); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: rgba(0, 0, 0, 0.14); }
+.mc-stub::after { content: ''; position: absolute; top: 10px; bottom: 10px; right: -1px; width: 2px; background: repeating-linear-gradient(180deg, currentColor 0 4px, transparent 4px 8px); opacity: 0.35; }
+.mc-stub .mc-dow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; }
+.mc-stub .mc-date { min-width: 0; height: auto; padding: 0; background: none !important; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.mc-main { position: relative; z-index: 2; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px 12px 16px; }
+.mc-main .mc-rw { margin: 0; }
+.mc-main .mc-rw b { font-size: 20px; }
+.mc-main .mc-rw small { margin-top: 2px; }
+.mc-main .mc-task { margin: 2px 0 0; -webkit-line-clamp: 2; font-size: 12px; }
+.mc-main .mc-foot { margin-top: auto; flex-direction: row; align-items: center; gap: 10px; }
+.mc-main .mc-bar { flex: 1; }
+.mc-main .mc-prog { flex: none; }
+.mc-main .mc-btn { flex: none; height: 30px; padding: 0 16px; border-radius: 6px; font-size: 12.5px; }
+.mc.s-ready .mc-main .mc-btn { flex: 1; }
+.mc .mc-kick { margin: 0; }
+/* Sunday: a tall ticket, stub across the top */
+.mc.big { grid-column: 4; grid-row: 1 / span 2; flex-direction: column; --stubh: 70px;
+  -webkit-mask: radial-gradient(circle 8px at 0 var(--stubh), transparent 97%, #000 100%) left / 51% 100% no-repeat, radial-gradient(circle 8px at 100% var(--stubh), transparent 97%, #000 100%) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 8px at 0 var(--stubh), transparent 97%, #000 100%) left / 51% 100% no-repeat, radial-gradient(circle 8px at 100% var(--stubh), transparent 97%, #000 100%) right / 51% 100% no-repeat; }
+.mc.big .mc-stub { width: auto; height: var(--stubh); flex-direction: row; gap: 10px; justify-content: flex-start; padding: 0 16px; }
+.mc.big .mc-stub::after { top: auto; bottom: -1px; left: 12px; right: 12px; width: auto; height: 2px; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px); }
+.mc.big .mc-main { padding: 16px; gap: 6px; }
+.mc.big .mc-rw b { font-size: 46px; }
+.mc.big .mc-task { -webkit-line-clamp: 3; font-size: 13px; }
+.mc.big .mc-foot { flex-direction: column; align-items: stretch; gap: 6px; }
+/* the old tall-card rules that no longer apply */
+.mc-body, .mc-head { display: none; }
+.mc.s-ready { animation: none; }
+.mc.s-active { filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.22)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4)); }
+.mc.s-ready { filter: drop-shadow(0 0 18px rgba(34, 212, 131, 0.55)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4)); }
+.mc.s-missed .mc-stub, .mc.s-missed .mc-main { opacity: 0.4; }
+.mc.s-claimed .mc-main .mc-rw, .mc.s-claimed .mc-main .mc-task { opacity: 0.45; }
+.mc.s-active .mc-stub, .mc.big .mc-stub { color: #1f262d; }
+.mc.s-active .mc-main, .mc.big .mc-main { color: #11161b; }
+@media (max-width: 860px) {
+  .mc-row { display: flex; flex-direction: column; overflow: visible; margin: 0; padding: 4px 0; gap: 10px; }
+  .mc { flex: none; height: 124px; }
+  .mc.big { height: auto; min-height: 220px; }
+  .mc.big .mc-rw b { font-size: 36px; }
+}
+
+/* ================================================================ flat (17 Dec): no bevels, gradients or glows.
+   Tickets are flat colour with only the packs' subtle holo shimmer and a soft light sweep. */
+.mc { filter: none !important; }
+.mc .pk-foil, .mc .pk-gloss { display: none; }
+.mc .pk-holo { opacity: 0.38; --hr: 60%; }
+.mc.big .pk-holo { opacity: 0.5; }
+.mc-sweep::before { opacity: 0.5; }
+.mc-stub { background: rgba(0, 0, 0, 0.08); }
+.mc.s-locked { background: #262d34; }
+.mc.s-active { background: #e8ecf0; }
+.mc.s-ready { background: #1fbf75; }
+.mc.s-claimed { background: #1e242a; }
+.mc.s-missed { background: #191e23; }
+.mc.big { background: #dfe2ea; }
+.mc.big.s-missed { background: #191e23; }
+.mc-btn { box-shadow: none; }
+.mc-rw b { text-shadow: none !important; }
+
+/* progress bars: flat fill, no gloss or glow; a faint light still runs along them */
+.bar > i, .mc-bar > i, .ms-lvbar > i, .sn-vbar > i { background: #e8ecf0; box-shadow: none; }
+.bar, .mc-bar, .ms-lvbar, .sn-vbar { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
+.bar > i::after, .mc-bar > i::after, .ms-lvbar > i::after, .sn-vbar > i::after { opacity: 0.45; }
+.vp-me .bar i, .sn-vipw .sn-vbar > i { background: var(--tc); box-shadow: none; }
+.mc.s-active .mc-bar, .mc.big .mc-bar { background: rgba(0, 0, 0, 0.12); }
+
+/* side nav widgets: flat grey, flat icon discs; the shimmer stays */
+.sn-mission, .sn-vipw { background: #232a31; box-shadow: none; filter: none; }
+.sn-mission:hover, .sn-vipw:hover { background: #29313a; filter: none; }
+.sn-mission .snm-ic { background: #e8ecf0; color: #151a1f; box-shadow: none; }
+.sn-vipw .snm-ic { background: color-mix(in srgb, var(--tc) 18%, #2c343c); box-shadow: none; }
+.snm-pips i.now:not(.p-claimed):not(.p-ready) { box-shadow: none; }
+body.rail .sn-mission, body.rail .sn-vipw { background: none; }
+
+/* VIP page: flat surfaces */
+.vp-banner { background: #1d2329; }
+.vp-me { background: #252c33; backdrop-filter: none; box-shadow: none; }
+.vl.cur { background: #252c33; }
