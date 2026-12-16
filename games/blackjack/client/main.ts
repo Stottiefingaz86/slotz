@@ -178,7 +178,7 @@ const audio = new GameAudio({
 });
 audio.song('music_base');
 /** numbered takes (deal_1, _2 …): pick one of those loaded, so a card never sounds twice the same */
-const TAKES: Record<string, number> = { deal: 3, flip: 2, chip: 2 };
+const TAKES: Record<string, number> = { deal: 3, flip: 2, chip: 4 };
 const take = (k: string) => {
   const have = Array.from({ length: TAKES[k] ?? 0 }, (_, i) => `${k}_${i + 1}`).filter((n) => audio.has(n));
   return have.length ? have[Math.floor(Math.random() * have.length)]! : k;
@@ -265,6 +265,7 @@ async function deal() {
     hideBanner();
     await table.clear();
     const v = await call<View>('bjStart', { bet, pp: side.pp, t21: side.t21 });
+    audio.play('chips_stack');
     st.nonce = v.nonce;
     st.serverSeedHash = v.serverSeedHash;
     if (v.balance !== undefined) setBalance(v.balance, v);
@@ -373,6 +374,7 @@ async function payIn() {
   if (pill) {
     let first = true;
     await table.collect(pill.getBoundingClientRect(), () => {
+      tableSfx('chip');
       if (first) {
         first = false;
         releaseBalance();
