@@ -28,6 +28,8 @@ export interface GameEvents extends Record<string, unknown> {
   featureRetrigger: { added: number };
   featureEnd: { totalX: number };
   winTier: { tier: string; amountX: number };
+  /** the big-win screen opens (on) and closes */
+  bigWinScreen: { on: boolean };
   roundEnd: { payoutX: number; bookId: number };
   balance: { balance: number };
   strike: { power: number };

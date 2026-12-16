@@ -34,7 +34,13 @@ async function start() {
     numberFont: 'Unbounded',
     // painted art (Nano Banana Pro); anything not listed uses the placeholder
     // recorded sounds only; cues without a file stay silent until one is supplied
-    sound: { synth: false, boltSymbol: 'B', samples: { reelStop: './sfx/reel_stop.mp3' } },
+    sound: {
+      synth: false,
+      boltSymbol: 'B',
+      samples: { reelStop: './sfx/reel_stop.mp3', spinStart: './sfx/spin_start.mp3' },
+      music: { base: './sfx/music_base.mp3', feature: './sfx/music_feature.mp3', bigwin: './sfx/music_bigwin.mp3' },
+      ambience: './sfx/amb_storm.mp3',
+    },
     art: {
       tiles: ['H1', 'H2', 'H3'],
       sparkle: ['L1', 'L2', 'L3'],

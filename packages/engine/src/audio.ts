@@ -18,7 +18,13 @@ export interface SoundTheme {
   samples?: Partial<Record<SoundCue, string>>;
   /** false: play recorded sounds only (no synthesised effects, soundtrack or rain) */
   synth?: boolean;
+  /** recorded music loops: base game, feature, big win */
+  music?: Partial<Record<MusicKey, string>>;
+  /** recorded ambience loop, under everything (follows the sound-effects switch) */
+  ambience?: string;
 }
+
+export type MusicKey = 'base' | 'feature' | 'bigwin';
 
 /** every moment the game can make a sound for */
 export type SoundCue =
@@ -83,6 +89,10 @@ export class SoundKit {
     });
 
     if (this.theme.samples) this.loadSamples(this.theme.samples);
+    if (this.theme.ambience) this.ambRaw = fetch(this.theme.ambience).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    for (const [k, url] of Object.entries(this.theme.music ?? {}) as [MusicKey, string][]) {
+      this.musicRaw.set(k, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+    }
     const cue = (name: SoundCue, synth: () => void, o?: { gain?: number; rate?: number }) => {
       if (!this.ready()) return;
       if (this.play(name, o)) return;
@@ -106,10 +116,13 @@ export class SoundKit {
     bus.on('winTier', ({ tier }) => cue('bigWin', () => this.bigWin(tier)));
     bus.on('featureTrigger', () => {
       this.feature = true;
+      this.song('feature');
       cue('featureTrigger', () => this.trigger());
     });
+    bus.on('bigWinScreen', ({ on }) => this.song(on ? 'bigwin' : this.feature ? 'feature' : 'base'));
     bus.on('featureEnd', () => {
       this.feature = false;
+      this.song('base');
       cue('featureEnd', () => this.fanfare(0.8));
     });
     bus.on('strike', ({ power }) => cue('thunder', () => this.thunder(power), { gain: Math.min(1, 0.5 + power * 0.5) }));
@@ -118,6 +131,69 @@ export class SoundKit {
     bus.on('coinCount', () => cue('countTick', () => this.tick()));
     bus.on('jackpot', ({ tier }) => cue('jackpot', () => this.jackpot(tier)));
     bus.on('collect', () => cue('collect', () => this.collect()));
+  }
+
+  // ---------------------------------------------------------------- recorded music
+
+  private musicRaw = new Map<MusicKey, Promise<ArrayBuffer | null>>();
+  private musicBuf = new Map<MusicKey, AudioBuffer>();
+  private playing?: { key: MusicKey; src: AudioBufferSourceNode; gain: GainNode };
+  private wanted: MusicKey = 'base';
+
+  private ambRaw?: Promise<ArrayBuffer | null>;
+
+  private decodeMusic() {
+    void this.ambRaw?.then(async (ab) => {
+      if (!ab || !this.ctx) return;
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = await this.ctx.decodeAudioData(ab.slice(0));
+        src.loop = true;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0, this.ctx.currentTime);
+        g.gain.linearRampToValueAtTime(1, this.ctx.currentTime + 3);
+        src.connect(g).connect(this.ambBus);
+        src.start();
+      } catch {
+        /* unplayable file: no ambience */
+      }
+    });
+    for (const [k, p] of this.musicRaw) {
+      void p.then(async (ab) => {
+        if (!ab || !this.ctx) return;
+        try {
+          this.musicBuf.set(k, await this.ctx.decodeAudioData(ab.slice(0)));
+          if (k === this.wanted && !this.playing) this.song(k);
+        } catch {
+          /* unplayable file: no music */
+        }
+      });
+    }
+  }
+
+  /** cross-fade to a music loop (stays on the current one if that loop isn't loaded) */
+  private song(key: MusicKey) {
+    this.wanted = key;
+    const ctx = this.ctx;
+    const b = this.musicBuf.get(key);
+    if (!ctx || !b || this.playing?.key === key) return;
+    const t = ctx.currentTime;
+    const old = this.playing;
+    if (old) {
+      old.gain.gain.cancelScheduledValues(t);
+      old.gain.gain.setValueAtTime(old.gain.gain.value, t);
+      old.gain.gain.linearRampToValueAtTime(0, t + 1.2);
+      old.src.stop(t + 1.3);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(1, t + (old ? 1.2 : 2.5));
+    src.connect(gain).connect(this.musicBus);
+    src.start(t);
+    this.playing = { key, src, gain };
   }
 
   // ---------------------------------------------------------------- recorded sounds
@@ -212,6 +288,7 @@ export class SoundKit {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.decodeSamples();
+    this.decodeMusic();
     const synth = this.theme.synth !== false;
     if (this.theme.rain && synth) this.rainBed();
     this.apply();

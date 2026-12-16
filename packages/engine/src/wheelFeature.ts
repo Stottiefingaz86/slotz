@@ -281,6 +281,7 @@ export function createWheelFeature(d: {
   };
 
   const finish = async () => {
+    bus.emit('featureEnd', { totalX: 0 });
     board.clearCrosses();
     board.exitHold();
     meter.hide();

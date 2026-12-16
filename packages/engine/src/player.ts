@@ -364,11 +364,13 @@ export class BookPlayer {
           const tier = tierFor(total);
           if (tier.label) {
             const climb = WIN_TIERS.filter((t) => t.label && t.minX <= total);
+            bus.emit('bigWinScreen', { on: true });
             await this.ctx.bigWin.play(climb, total, speed, (t) => {
               bus.emit('winTier', { tier: t.id, amountX: total });
               camera.shake(0.3 + t.intensity * 0.5);
               camera.punch(0.03 + t.intensity * 0.04);
             });
+            bus.emit('bigWinScreen', { on: false });
           }
           counter.set(total, 'WIN');
           bus.emit('roundEnd', { payoutX: total, bookId: book.id });
