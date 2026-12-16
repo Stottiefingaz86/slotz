@@ -465,7 +465,8 @@ function renderContent() {
     });
     $('[data-content]').innerHTML = [
       ...rows,
-      recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : '',
+      // Continue Playing row hidden on the lobby for now (Chris, 16 Dec); the side nav still opens the view
+      false && recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : '',
       shop.length ? row('packs', 'Booster Packs', 'buy', shop.map(packCard).join('')) : '',
     ].join('');
     bindShop($('[data-content]'));
