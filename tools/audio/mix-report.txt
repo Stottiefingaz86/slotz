@@ -1,0 +1,97 @@
+shared:balance_win                 mid    1.29s →  1.16s  start +  0ms  end:decay    gain  +6.5 dB
+shared:bet_down                    ui     0.35s →  0.29s  start +  0ms  end:decay    gain  +2.0 dB
+shared:bet_up                      ui     0.47s →  0.44s  start +  0ms  end:decay    gain  +5.9 dB
+shared:error                       ui     0.74s →  0.57s  start +  0ms  end:decay    gain  -1.6 dB
+shared:pack_crinkle                small  1.64s →  0.80s  start +  0ms  end:max      gain +16.0 dB
+shared:pack_land                   mid    1.12s →  0.99s  start + 34ms  end:decay    gain  +7.6 dB
+shared:pack_reel_start             small  1.35s →  0.80s  start + 37ms  end:max      gain  -3.4 dB
+shared:pack_reel_tension           bed    5.01s →  4.98s  start +  0ms  end:decay    gain  -0.6 dB
+shared:pack_reel_tick              tick   0.10s →  0.10s  start +  0ms  end:decay    gain  -3.5 dB
+shared:pack_start                  small  1.31s →  0.80s  start +  0ms  end:max      gain  -1.3 dB
+shared:pack_tear                   small  0.90s →  0.80s  start + 12ms  end:decay    gain  +3.2 dB
+shared:panel_open                  ui     1.43s →  0.60s  start +  0ms  end:max      gain  +5.2 dB
+shared:prize_epic                  mid    2.72s →  1.98s  start +134ms  end:decay    gain  -5.6 dB
+thunder-wheel:anticipation         bed    6.91s →  6.41s  start +290ms  end:decay    gain  -3.8 dB
+thunder-wheel:bigwin_end           big    2.39s →  1.58s  start +  4ms  end:decay    gain  -1.8 dB
+thunder-wheel:bigwin_start         big    4.48s →  3.00s  start +  2ms  end:max      gain  -3.0 dB
+thunder-wheel:bolt_to_wheel        mid    1.18s →  0.95s  start +  0ms  end:decay    gain  -0.0 dB
+thunder-wheel:coin_fly             mid    1.73s →  1.52s  start + 16ms  end:decay    gain  +7.8 dB
+thunder-wheel:coin_land            small  0.73s →  0.31s  start +  0ms  end:artifact gain  +6.0 dB
+thunder-wheel:count_end            mid    1.25s →  1.14s  start +  0ms  end:decay    gain  +7.4 dB
+thunder-wheel:feature_end          big    5.35s →  3.50s  start + 47ms  end:max      gain  -1.2 dB
+thunder-wheel:feature_trigger      big    3.79s →  2.88s  start +  6ms  end:decay    gain  -2.8 dB
+thunder-wheel:line_win             mid    1.63s →  1.25s  start +  4ms  end:decay    gain  +2.8 dB
+thunder-wheel:line_win_big         big    5.15s →  3.50s  start + 72ms  end:max      gain  +2.6 dB
+thunder-wheel:meter_fill           small  0.78s →  0.65s  start +  2ms  end:decay    gain  -2.5 dB
+thunder-wheel:multiplier_slam      mid    1.65s →  0.87s  start +  3ms  end:artifact gain  -3.7 dB
+thunder-wheel:prize_big            big    4.77s →  3.50s  start + 13ms  end:max      gain  -1.1 dB
+thunder-wheel:prize_small          mid    2.10s →  1.37s  start +  7ms  end:decay    gain  -2.7 dB
+thunder-wheel:reel_stop            mid    0.38s →  0.16s  start +  3ms  end:decay    gain  -9.5 dB
+thunder-wheel:skull_land_1         mid    1.68s →  1.57s  start +  2ms  end:decay    gain  -1.6 dB
+thunder-wheel:skull_land_2         mid    2.61s →  1.60s  start +  8ms  end:max      gain  -2.1 dB
+thunder-wheel:skull_land_3         mid    2.81s →  1.60s  start +  6ms  end:max      gain  -6.8 dB
+thunder-wheel:spin_start           small  1.61s →  0.80s  start +  0ms  end:max      gain +15.5 dB
+thunder-wheel:thunder_1            big    7.87s →  2.01s  start +235ms  end:artifact gain  +2.2 dB
+thunder-wheel:tier_epic            big    7.03s →  4.00s  start +637ms  end:max      gain  -3.8 dB
+thunder-wheel:tier_mega            big    4.47s →  3.50s  start +112ms  end:max      gain  -1.6 dB
+thunder-wheel:tier_up              mid    3.44s →  1.60s  start +290ms  end:max      gain  -4.5 dB
+thunder-wheel:wheel_open           mid    2.57s →  1.60s  start + 21ms  end:max      gain  -2.4 dB
+thunder-wheel:wheel_stop           mid    1.96s →  0.97s  start + 61ms  end:artifact gain  -0.4 dB
+thunder-wheel:wheel_strain         small  0.80s →  0.79s  start +  0ms  end:decay    gain  -1.5 dB
+thunder-wheel:wheel_tick           tick   0.28s →  0.25s  start +  0ms  end:max      gain  +3.2 dB
+blackjack:blackjack                big    1.48s →  1.17s  start +  0ms  end:decay    gain  -0.9 dB
+blackjack:chip_1                   tick   0.15s →  0.12s  start +  0ms  end:decay    gain  +2.1 dB
+blackjack:chip_2                   tick   0.09s →  0.07s  start +  0ms  end:decay    gain  +2.1 dB
+blackjack:chip_3                   tick   0.16s →  0.12s  start +  0ms  end:decay    gain  +2.6 dB
+blackjack:chip_4                   tick   0.17s →  0.13s  start +  0ms  end:decay    gain  +1.8 dB
+blackjack:chips_stack              small  0.33s →  0.20s  start +  0ms  end:artifact gain  +1.5 dB
+blackjack:deal_1                   small  0.45s →  0.35s  start + 59ms  end:decay    gain  +8.4 dB
+blackjack:flip_1                   small  0.34s →  0.26s  start + 22ms  end:decay    gain  +5.2 dB
+blackjack:lose                     small  0.69s →  0.54s  start +  5ms  end:decay    gain  +2.6 dB
+blackjack:push                     small  1.13s →  0.80s  start +  0ms  end:max      gain  -2.7 dB
+blackjack:shuffle                  small  1.40s →  1.27s  start +  0ms  end:artifact gain +11.4 dB
+blackjack:win                      mid    1.22s →  1.14s  start +  0ms  end:decay    gain  +0.5 dB
+chicken:barrier_slam               mid    2.56s →  0.47s  start +  5ms  end:decay    gain  +5.2 dB
+chicken:car_brake                  voice  3.63s →  1.20s  start + 64ms  end:max      gain  -1.4 dB
+chicken:car_pass_1                 small  2.95s →  1.80s  start + 56ms  end:max      gain  -2.4 dB
+chicken:cashout                    mid    2.42s →  1.60s  start + 12ms  end:max      gain  -1.4 dB
+chicken:cluck_1                    voice  0.39s →  0.30s  start +  8ms  end:decay    gain  -2.8 dB
+chicken:coin                       small  1.58s →  0.80s  start +  0ms  end:max      gain  -1.2 dB
+chicken:hit                        big    2.75s →  1.60s  start +  0ms  end:max      gain  +4.6 dB
+chicken:hop                        small  0.88s →  0.80s  start +  0ms  end:max      gain  +1.6 dB
+chicken:land_cover_1               small  0.59s →  0.52s  start +  0ms  end:decay    gain  +0.4 dB
+crash:bet_placed                   ui     0.48s →  0.35s  start +  0ms  end:decay    gain  +3.0 dB
+crash:cashout                      mid    1.59s →  1.22s  start + 13ms  end:decay    gain  -0.6 dB
+crash:countdown_tick               tick   0.13s →  0.09s  start +  0ms  end:decay    gain  -9.1 dB
+crash:crash                        big    5.46s →  4.00s  start +297ms  end:max      gain +10.1 dB
+crash:milestone                    mid    3.48s →  1.20s  start +  2ms  end:max      gain  +1.8 dB
+crash:takeoff                      bed   11.56s →  9.96s  start +418ms  end:decay    gain  -4.4 dB
+crash:wind_rise                    bed    4.96s →  4.96s  start +  0ms  end:decay    gain  +1.5 dB
+lantern-lode:bigwin_end            big    3.43s →  2.50s  start +  1ms  end:max      gain  -0.7 dB
+lantern-lode:bigwin_start          big    3.51s →  2.73s  start +  7ms  end:decay    gain  -3.1 dB
+lantern-lode:cart_add              small  1.17s →  0.36s  start + 76ms  end:artifact gain  -4.1 dB
+lantern-lode:cart_full             big    5.86s →  3.00s  start +  0ms  end:max      gain  +1.3 dB
+lantern-lode:chalk_mark            tick   0.92s →  0.25s  start +  0ms  end:max      gain  +7.2 dB
+lantern-lode:cluster_win           mid    2.55s →  1.60s  start +  0ms  end:max      gain  -0.8 dB
+lantern-lode:count_end             mid    2.40s →  1.60s  start +  0ms  end:max      gain  -1.6 dB
+lantern-lode:digby_cheer           voice  2.00s →  1.60s  start +  0ms  end:max      gain  -1.5 dB
+lantern-lode:digby_gasp            voice  0.87s →  0.75s  start +  1ms  end:decay    gain  -1.4 dB
+lantern-lode:freespins_trigger     big    3.73s →  2.63s  start +  3ms  end:decay    gain  -1.6 dB
+lantern-lode:gem_land              tick   0.17s →  0.13s  start +  0ms  end:decay    gain  +0.5 dB
+lantern-lode:gem_pop               small  0.94s →  0.22s  start +  0ms  end:artifact gain  +4.7 dB
+lantern-lode:gems_drop             mid    0.90s →  0.65s  start +  1ms  end:artifact gain +12.5 dB
+lantern-lode:giant_gem             mid    2.70s →  2.00s  start + 25ms  end:max      gain  -3.5 dB
+lantern-lode:goldrush_coin         small  1.31s →  0.80s  start + 27ms  end:max      gain  +1.4 dB
+lantern-lode:goldrush_collect      small  1.17s →  0.80s  start +  6ms  end:max      gain  +0.5 dB
+lantern-lode:goldrush_respin       small  2.83s →  1.20s  start +  1ms  end:max      gain  -3.9 dB
+lantern-lode:jackpot_full          big    7.47s →  4.50s  start +  3ms  end:max      gain  -3.0 dB
+lantern-lode:lantern_hop           small  1.39s →  0.80s  start + 32ms  end:max      gain  +9.2 dB
+lantern-lode:lantern_land          mid    0.90s →  0.78s  start + 37ms  end:decay    gain  +3.2 dB
+lantern-lode:lantern_up            mid    2.70s →  1.40s  start +  0ms  end:max      gain  +8.8 dB
+lantern-lode:nugget_fly            small  1.99s →  1.40s  start +  4ms  end:max      gain  -1.4 dB
+lantern-lode:nugget_land           mid    4.46s →  2.00s  start +  0ms  end:max      gain  -4.1 dB
+lantern-lode:respins_reset         small  1.74s →  1.20s  start +  0ms  end:max      gain  -3.7 dB
+lantern-lode:spin_start            small  1.78s →  0.80s  start +  0ms  end:max      gain  -1.1 dB
+lantern-lode:tumble_1              mid    1.25s →  1.21s  start +  0ms  end:decay    gain  -0.4 dB
+lantern-lode:tumble_2              mid    0.99s →  0.95s  start +  9ms  end:decay    gain  -0.4 dB
+lantern-lode:tumble_3              mid    1.24s →  1.16s  start + 20ms  end:decay    gain  +1.5 dB

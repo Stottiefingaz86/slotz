@@ -1,4 +1,5 @@
 import type { EventBus, GameEvents } from './bus.js';
+import { trimLoop } from './trimLoop.js';
 
 /**
  * Procedural sound: every effect and the soundtrack are synthesised with Web Audio,
@@ -253,7 +254,7 @@ export class SoundKit {
       if (!ab || !this.ctx) return;
       try {
         const src = this.ctx.createBufferSource();
-        src.buffer = await this.ctx.decodeAudioData(ab.slice(0));
+        src.buffer = trimLoop(this.ctx, await this.ctx.decodeAudioData(ab.slice(0)));
         src.loop = true;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0, this.ctx.currentTime);
@@ -268,7 +269,7 @@ export class SoundKit {
       void p.then(async (ab) => {
         if (!ab || !this.ctx) return;
         try {
-          this.musicBuf.set(k, await this.ctx.decodeAudioData(ab.slice(0)));
+          this.musicBuf.set(k, trimLoop(this.ctx, await this.ctx.decodeAudioData(ab.slice(0))));
           if (k === this.wanted && !this.playing) this.song(k);
         } catch {
           /* unplayable file: no music */
@@ -321,7 +322,9 @@ export class SoundKit {
       void this.raw[k]!.then(async (ab) => {
         if (!ab || !this.ctx) return;
         try {
-          this.buffers[k] = await this.ctx.decodeAudioData(ab.slice(0));
+          const b = await this.ctx.decodeAudioData(ab.slice(0));
+          // effects that loop (reel whirr, count, coin shower) lose any silent padding at their ends
+          this.buffers[k] = k === 'reelSpin' || k === 'countLoop' || k === 'coinShower' ? trimLoop(this.ctx, b) : b;
         } catch {
           /* unsupported file: the cue falls back to the synth */
         }

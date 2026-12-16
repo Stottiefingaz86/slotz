@@ -118,7 +118,7 @@ const audio = new GameAudio({
   cart_add: './sfx/cart_add.mp3',
   cart_full: './sfx/cart_full.mp3',
   bigwin_start: './sfx/bigwin_start.mp3',
-}, { sfx: 0.9, music: 0.45, amb: 0.28 }); // the mine ambience sits well under the music
+}, { sfx: 0.9, music: 0.45, amb: 0.12 }); // the mine ambience: a faint bed, well under the music
 /** tumbles so far in this spin's chain */
 let tumbles = 0;
 // a clack per gem as it lands; at most one every 35 ms so a full board stays a patter, not a buzz

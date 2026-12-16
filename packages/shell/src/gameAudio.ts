@@ -6,7 +6,10 @@
  * each named sound is cut back out of it after decoding, so a game costs a handful of requests, not dozens.
  * Follows the header's switches: setSfx / setMusic (GameChrome's onSettings), starting from the saved ones.
  */
+import { trimLoop } from './trimLoop.js';
+
 type Opt = { rate?: number; gain?: number };
+const isLoop = (k: string) => k.startsWith('music_') || k === 'amb' || k.endsWith('_loop');
 
 const saved = (k: string) => {
   try {
@@ -89,7 +92,8 @@ export class GameAudio {
       void p.then(async (ab) => {
         if (!ab || !this.ctx) return;
         try {
-          this.buf.set(k, await this.ctx.decodeAudioData(ab.slice(0)));
+          const b = await this.ctx.decodeAudioData(ab.slice(0));
+          this.buf.set(k, isLoop(k) ? trimLoop(this.ctx, b) : b);
           if (k === 'amb') this.loop('amb', this.levels.amb ?? 1, true);
           if (k === this.wanted) this.song(k);
         } catch {
