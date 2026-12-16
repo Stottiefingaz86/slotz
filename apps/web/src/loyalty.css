@@ -738,3 +738,16 @@ body.rail .sn-vipw .snm-ic.foil .medal { --s: 28px; }
   filter: brightness(0.72) contrast(1.4) saturate(1.35) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
 @keyframes holo-drift { from { background-position: 0 0, 20% 30%; } to { background-position: 0 0, 80% 70%; } }
 .sn-vipw .snm-ic.foil, body.rail .sn-vipw .snm-ic.foil { background: linear-gradient(125deg, var(--t1) 0%, color-mix(in srgb, var(--t1) 55%, var(--t2)) 30%, var(--t2) 58%, color-mix(in srgb, var(--t1) 70%, var(--t2)) 100%) !important; }
+
+/* Daily Missions icon: a small silver foil plate with a holographic ticket stamped on it, the same treatment as the VIP plate */
+.sn-mission .snm-ic.foil, body.rail .sn-mission .snm-ic.foil { display: grid; place-items: center; border-radius: 50%; transform: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+  background: linear-gradient(125deg, var(--t1) 0%, color-mix(in srgb, var(--t1) 55%, var(--t2)) 30%, var(--t2) 58%, color-mix(in srgb, var(--t1) 70%, var(--t2)) 100%) !important; }
+.sn-mission .snm-ic.foil::after { display: none; }
+.snm-tix { position: relative; z-index: 1; width: 26px; height: 26px; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20transform%3D%22rotate%28-14%2012%2012%29%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M5%204.5h14a2%202%200%200%201%202%202V9.2a2.8%202.8%200%200%200%200%205.6v2.7a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2v-2.7a2.8%202.8%200%200%200%200-5.6V6.5a2%202%200%200%201%202-2Z%20M12.00%208.10%20L12.97%2010.67%20L15.71%2010.79%20L13.57%2012.51%20L14.29%2015.16%20L12.00%2013.65%20L9.71%2015.16%20L10.43%2012.51%20L8.29%2010.79%20L11.03%2010.67Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20transform%3D%22rotate%28-14%2012%2012%29%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M5%204.5h14a2%202%200%200%201%202%202V9.2a2.8%202.8%200%200%200%200%205.6v2.7a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2v-2.7a2.8%202.8%200%200%200%200-5.6V6.5a2%202%200%200%201%202-2Z%20M12.00%208.10%20L12.97%2010.67%20L15.71%2010.79%20L13.57%2012.51%20L14.29%2015.16%20L12.00%2013.65%20L9.71%2015.16%20L10.43%2012.51%20L8.29%2010.79%20L11.03%2010.67Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  background-image: linear-gradient(color-mix(in srgb, var(--t2) 62%, transparent), color-mix(in srgb, var(--t2) 62%, transparent)), var(--pk-holo);
+  background-size: 100% 100%, 380% 380%; background-position: 0 0, var(--mx, 40%) var(--my, 40%); background-blend-mode: color, normal;
+  filter: brightness(0.72) contrast(1.4) saturate(1.35) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); animation: holo-drift 7s ease-in-out infinite alternate; }
+.sn-mission:hover .snm-tix { animation-duration: 2s; }
+body.rail .snm-tix { width: 24px; height: 24px; }
+.snm-tix { width: 30px; height: 30px; }
+body.rail .snm-tix { width: 28px; height: 28px; }
