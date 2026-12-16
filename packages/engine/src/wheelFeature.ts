@@ -458,6 +458,7 @@ export function createWheelFeature(d: {
       camera.punch(0.05);
       bus.emit('winShow', { amountX: value, tumble: 0 });
       await flyValue(index);
+      bus.emit('valueSlam', {});
       counter.countTo(before + value, 0.9, 'TOTAL WIN');
       counter.pulse(1.2);
       wheel.idleSpeed = 0.12;
@@ -533,6 +534,7 @@ export function createWheelFeature(d: {
         d.strike();
         camera.shake(0.8);
         await flyValue(index);
+        bus.emit('valueSlam', {});
         counter.countTo(before + value, 1.2, 'TOTAL WIN');
       } else {
         camera.shake(0.2);
