@@ -13,7 +13,11 @@ import { Graph, type Phase } from './graph.js';
 // recorded sound: the music loops under every round; effects are added as they're made
 const audio = new GameAudio({
   music_wait: './sfx/music_wait.mp3',
+  countdown_tick: './sfx/countdown_tick.mp3',
 });
+/** sound state for the round: the last countdown second ticked, the next milestone to call */
+const snd = { sec: -1, mile: 0 };
+const MILES = [2, 10, 100, 1000];
 audio.song('music_wait');
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -189,6 +193,7 @@ async function place(bet: number, auto: number) {
   try {
     const r = await call<RoundInfo>('crashBet', { bet, auto });
     st.my = { bet, auto: r.bet?.auto ?? auto, placed: true };
+    audio.play('bet_placed');
     setBalance(r.balance!);
   } catch (e) {
     toast(msg(e), 'err');
@@ -253,6 +258,8 @@ async function poll() {
 function onCrash(r: RoundInfo) {
   if (st.phase === 'crashed') return;
   st.phase = 'crashed';
+  audio.stop('engine_loop', 0.05);
+  audio.play('crash');
   st.crashX = r.crashX!;
   st.crashSeenAt = performance.now();
   st.history.unshift({ nonce: r.nonce, crashX: r.crashX!, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed });
@@ -390,6 +397,7 @@ let cardT = 0;
 let graphRef: Graph | null = null;
 /** the cash-out moment: card springs up and counts the win up; coins and rings burst on the curve */
 function cashMoment(x: number, win: number, bet: number) {
+  audio.play('cashout');
   graphRef?.celebrate(x);
   const el = $('[data-cashcard]');
   el.hidden = false;
@@ -566,11 +574,20 @@ function frame(graph: Graph) {
     const n = now();
     if (st.phase === 'betting' && n >= r.startAt) {
       st.phase = 'running';
+      snd.mile = 0;
+      audio.play('takeoff');
+      audio.loop('engine_loop', 0.7);
       sync();
     }
     if (st.phase === 'running') {
       const t = n - r.startAt;
       const m = multAt(t);
+      // the engine strains higher as the multiplier climbs; each milestone gets a chime
+      audio.bend('engine_loop', Math.min(1.5, 1 + Math.log10(m) * 0.25), 0.1);
+      if (m >= MILES[snd.mile]!) {
+        audio.play('milestone', { rate: 1 + snd.mile * 0.06 });
+        snd.mile++;
+      }
       // auto target passed: the platform pays it at the target; show it now
       if (st.my?.placed && !st.my.cashedX && st.my.auto && m >= st.my.auto) {
         st.my.cashedX = st.my.auto;
@@ -587,6 +604,10 @@ function frame(graph: Graph) {
       if (performance.now() - st.crashSeenAt > AFTER_MS && !st.advancing) void nextRound();
     } else {
       const left = Math.max(0, r.startAt - n);
+      // a tick each second of the countdown; the last three climb in pitch
+      const sec = Math.ceil(left / 1000);
+      if (sec !== snd.sec && sec > 0) audio.play('countdown_tick', { rate: sec <= 3 ? 1 + (4 - sec) * 0.08 : 1 });
+      snd.sec = sec;
       graph.draw({ phase: 'betting', t: 0, m: 1, countdown: left / BETTING_MS, secondsLeft: left / 1000, marks: [] });
     }
   }
