@@ -18,6 +18,7 @@ const audio = new GameAudio({
   engine_loop: './sfx/engine_loop.mp3',
   wind_rise: './sfx/wind_rise.mp3',
   milestone: './sfx/milestone.mp3',
+  cashout: './sfx/cashout.mp3',
 });
 /** sound state for the round: the last countdown second ticked, the next milestone to call */
 const snd = { sec: -1, mile: 0, wind: false };
