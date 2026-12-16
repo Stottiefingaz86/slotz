@@ -12,7 +12,7 @@ import { GENESIS, chainHash } from '../../packages/platform/src/chain.js';
 import { MemoryStore } from '../../packages/platform/src/store.js';
 import { fairInt, hashPassword, randomHex, sha256Hex } from '../../packages/platform/src/crypto.js';
 import { Platform, dayOf } from '../../packages/platform/src/platform.js';
-import { BOOKLESS_MECHANICS, MICRO, type AdminUser, type AuditEntry, type DailyStat, type GameEntry, type Operator, type Player, type Round, type SeedPair, type Settings, type Tx, type Account, type FreeRoundGrant, type Head, type LedgerEntry } from '../../packages/platform/src/types.js';
+import { BOOKLESS_MECHANICS, MICRO, type AdminUser, type AuditEntry, type DailyStat, type GameEntry, type Operator, type Player, type Round, type SeedPair, type Settings, type Tx, type Account, type FreeRoundGrant, type Head, type HookDelivery, type LedgerEntry } from '../../packages/platform/src/types.js';
 
 const root = join(import.meta.dirname, '../..');
 const catalogue = JSON.parse(readFileSync(join(root, 'apps/web/public/catalogue.json'), 'utf8')) as GameEntry[];
@@ -58,7 +58,7 @@ const settings: Settings & { seedVersion: number; seededAt: number } = {
   bigWinX: 50,
   studioName: 'Slotzi',
   // bump whenever seeded accounts, operators or games change: browsers keep their demo data until this changes
-  seedVersion: 10,
+  seedVersion: 11,
   seededAt: NOW,
 };
 // typical stakes per currency, in that currency
@@ -237,6 +237,24 @@ const audit: AuditEntry[] = [
 ];
 byOp.get('northstar')![3]!.blocked = true;
 
+// ------------------------------------------------------------------ webhooks: Northstar subscribes, with a little delivery history
+const ns = ops.find((o) => o.id === 'northstar')!;
+ns.webhook = { url: 'https://hooks.northstar.example/slotzi', events: ['round.settled', 'freerounds.used', 'freerounds.completed', 'payment.review'] };
+const hooks: HookDelivery[] = [];
+const nsRounds = rounds.filter((r) => r.operatorId === 'northstar').slice(-14);
+nsRounds.forEach((r, i) => {
+  const ext = r.playerId.split(':').slice(1).join(':');
+  const failedOnce = i === 5;
+  hooks.push({
+    id: 'wh_' + randomHex(12), operatorId: 'northstar', event: 'round.settled', createdAt: r.closedAt!, url: ns.webhook!.url,
+    data: { roundId: r.id, playerId: ext, gameId: r.gameId, mode: r.mode, currency: r.currency, bet: r.bet, stake: r.stake, win: r.win, payoutX: r.payoutX, closedAt: r.closedAt },
+    status: 'delivered', attempts: failedOnce ? 2 : 1, deliveredAt: r.closedAt! + (failedOnce ? 11_000 : 180), responseStatus: 200,
+  });
+});
+const fg = freeRounds.find((g) => g.operatorId === 'northstar' && g.used > 0)!;
+hooks.push({ id: 'wh_' + randomHex(12), operatorId: 'northstar', event: 'freerounds.used', createdAt: NOW - 40 * 60_000, url: ns.webhook.url, data: { grantId: fg.id, campaignId: fg.campaignId, playerId: fg.playerId.split(':')[1], used: fg.used, total: fg.total, remaining: fg.total - fg.used, won: fg.won, currency: fg.currency }, status: 'delivered', attempts: 1, deliveredAt: NOW - 40 * 60_000 + 210, responseStatus: 200 });
+hooks.push({ id: 'wh_' + randomHex(12), operatorId: 'northstar', event: 'round.settled', createdAt: NOW - 3 * 60_000, url: ns.webhook.url, data: {}, status: 'pending', attempts: 3, nextAttemptAt: NOW + 60_000, responseStatus: 502, lastError: 'HTTP 502' });
+
 // ------------------------------------------------------------------ hash chains, then a reconciliation run, as the RGS would have them
 audit.sort((a, b) => a.at - b.at);
 let prev = GENESIS;
@@ -287,6 +305,7 @@ const out = {
   heads: jobHeads,
   recons,
   freeRounds,
+  hooks,
 };
 writeFileSync(join(root, 'apps/web/public/seed.json'), JSON.stringify(out));
 console.log(`seed: ${players.length} players, ${stats.size} daily rows, ${rounds.length} rounds, ${(JSON.stringify(out).length / 1e6).toFixed(1)} MB`);

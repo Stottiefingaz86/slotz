@@ -118,7 +118,8 @@ export function barChart(host: HTMLElement, data: { label: string; value: number
     // sparse x labels
     const every = Math.ceil(n / Math.max(2, Math.floor((W - m.l) / 70)));
     data.forEach((d, i) => {
-      if (i % every !== 0 && i !== n - 1) return;
+      // the last label always shows; a regular one too close to it is dropped so they never overlap
+      if (i !== n - 1 && (i % every !== 0 || n - 1 - i < every * 0.6)) return;
       const t = el('text', { x: m.l + i * slot + slot / 2, y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg);
       t.textContent = d.label;
     });
@@ -159,7 +160,8 @@ export function lineChart(host: HTMLElement, labels: string[], series: { name: s
     }
     const every = Math.ceil(n / Math.max(2, Math.floor((W - m.l) / 70)));
     labels.forEach((l, i) => {
-      if (i % every !== 0 && i !== n - 1) return;
+      // the last label always shows; a regular one too close to it is dropped so they never overlap
+      if (i !== n - 1 && (i % every !== 0 || n - 1 - i < every * 0.6)) return;
       const t = el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg);
       t.textContent = l;
     });

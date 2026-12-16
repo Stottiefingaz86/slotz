@@ -1,0 +1,1128 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Slotzi Operator API",
+    "version": "1.0.0",
+    "description": "Signed with HMAC-SHA256: X-Signature = hex(HMAC_SHA256(secret, X-Timestamp + \".\" + payload)), where payload is the JSON body, or the path and query for GET and DELETE. Money is integer micros (1,000,000 = 1.00)."
+  },
+  "servers": [
+    {
+      "url": "https://rgs.slotzi.io"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "operatorId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Operator-Id"
+      },
+      "timestamp": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Timestamp"
+      },
+      "signature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Signature"
+      }
+    }
+  },
+  "paths": {
+    "/v1/sessions": {
+      "post": {
+        "operationId": "createSession",
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Launch a game for a player",
+        "description": "Creates a 12-hour game session and returns the URL to open (in an iframe or a new tab). Use mode \"fun\" for play money.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "sessionId": "ses_4be1…",
+                  "launchUrl": "https://rgs.slotzi.io/games/thunder-wheel/?session=ses_4be1…",
+                  "expiresAt": 1797443200000
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "playerId": {
+                    "description": "string. Your own id for the player"
+                  },
+                  "gameId": {
+                    "description": "string. From GET /v1/games"
+                  },
+                  "currency": {
+                    "description": "string. One of your enabled currencies, e.g. USDT"
+                  },
+                  "mode": {
+                    "description": "\"real\" | \"fun\". Default real"
+                  },
+                  "lobbyUrl": {
+                    "description": "string. Where the game’s home button goes"
+                  },
+                  "country": {
+                    "description": "string. ISO country code, for reporting"
+                  }
+                },
+                "required": [
+                  "playerId",
+                  "gameId",
+                  "currency"
+                ]
+              },
+              "example": {
+                "playerId": "88123",
+                "gameId": "thunder-wheel",
+                "currency": "USDT",
+                "mode": "real",
+                "lobbyUrl": "https://casino.example/lobby"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/games": {
+      "get": {
+        "operationId": "listGames",
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "List your games",
+        "description": "Every game enabled for you, with your RTP variant, max win, art and whether bonus buy is on.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "games": [
+                    {
+                      "id": "thunder-wheel",
+                      "name": "Power Monger",
+                      "mechanic": "wheelRespin",
+                      "rtp": 0.96,
+                      "maxWinX": 5000,
+                      "volatility": "very high",
+                      "bonusBuy": true,
+                      "thumb": "art/thunder-wheel/thumb.jpg"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/rounds/{roundId}": {
+      "get": {
+        "operationId": "getRound",
+        "tags": [
+          "Rounds"
+        ],
+        "summary": "One round, with replay and fairness check",
+        "description": "The round as settled, a link that replays it exactly as the player saw it, and the provably fair check.",
+        "parameters": [
+          {
+            "name": "roundId",
+            "in": "path",
+            "required": true,
+            "description": "e.g. rnd_7f3a91c2b04e",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "round": {
+                    "id": "rnd_7f3a91c2b04e",
+                    "gameId": "thunder-wheel",
+                    "mode": "base",
+                    "playMode": "real",
+                    "currency": "USDT",
+                    "bet": 1000000,
+                    "stake": 1000000,
+                    "win": 12500000,
+                    "payoutX": 12.5,
+                    "bookId": 48211,
+                    "serverSeedHash": "9c1e…a07b",
+                    "clientSeed": "b3f19e0a",
+                    "nonce": 214,
+                    "ticket": 7712093,
+                    "status": "closed",
+                    "createdAt": 1797400000000,
+                    "playerId": "88123"
+                  },
+                  "replayUrl": "https://rgs.slotzi.io/games/thunder-wheel/?session=ses_replay…",
+                  "verify": {
+                    "ok": true,
+                    "ticket": 7712093,
+                    "bookId": 48211,
+                    "revealed": false
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/players/{playerId}/rounds": {
+      "get": {
+        "operationId": "playerRounds",
+        "tags": [
+          "Rounds"
+        ],
+        "summary": "A player’s recent rounds",
+        "description": "Newest first, for support screens and player history.",
+        "parameters": [
+          {
+            "name": "playerId",
+            "in": "path",
+            "required": true,
+            "description": "Your id for the player",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Up to 200, default 50",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "rounds": [
+                    {
+                      "id": "rnd_7f3a91c2b04e",
+                      "gameId": "thunder-wheel",
+                      "mode": "base",
+                      "playMode": "real",
+                      "currency": "USDT",
+                      "bet": 1000000,
+                      "stake": 1000000,
+                      "win": 12500000,
+                      "payoutX": 12.5,
+                      "bookId": 48211,
+                      "serverSeedHash": "9c1e…a07b",
+                      "clientSeed": "b3f19e0a",
+                      "nonce": 214,
+                      "ticket": 7712093,
+                      "status": "closed",
+                      "createdAt": 1797400000000
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/reports/daily": {
+      "get": {
+        "operationId": "dailyReport",
+        "tags": [
+          "Reports & settlements"
+        ],
+        "summary": "Daily totals per game and currency",
+        "description": "Turnover, wins, rounds, players, features and big wins per day, game and currency. For your own dashboards and invoicing.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "First day",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Last day",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "rows": [
+                    {
+                      "day": "2026-12-15",
+                      "operatorId": "northstar",
+                      "gameId": "thunder-wheel",
+                      "currency": "USDT",
+                      "rounds": 18204,
+                      "stake": 21480000000,
+                      "win": 20570000000,
+                      "expected": 20620000000,
+                      "features": 61,
+                      "bonusBuys": 212,
+                      "players": 744,
+                      "bigWins": 9
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/settlements": {
+      "get": {
+        "operationId": "settlements",
+        "tags": [
+          "Reports & settlements"
+        ],
+        "summary": "Live feed of every money movement",
+        "description": "Every bet, win and refund (and each change of its state) in order, after a cursor. Store `next` and ask again: nothing is ever missed or repeated. Ideal for a bonus engine or a real-time dashboard.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "The `next` from your last call (0 to start)",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Up to 2,000, default 500",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "settlements": [
+                    {
+                      "seq": 90412,
+                      "at": 1797400001200,
+                      "txId": "rnd_7f3a91c2b04e:win",
+                      "roundId": "rnd_7f3a91c2b04e",
+                      "playerId": "88123",
+                      "type": "win",
+                      "amount": 12500000,
+                      "currency": "USDT",
+                      "status": "ok",
+                      "balanceAfter": 151400000
+                    }
+                  ],
+                  "next": 90412,
+                  "more": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/transactions": {
+      "get": {
+        "operationId": "transactions",
+        "tags": [
+          "Reports & settlements"
+        ],
+        "summary": "All transactions of one day",
+        "description": "Our ledger for a day (UTC), paged, as the basis for reconciling on your side.",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "description": "UTC day",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "From the previous page’s `next`",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Up to 5,000, default 1,000",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "day": "2026-12-15",
+                  "offset": 0,
+                  "next": null,
+                  "transactions": [
+                    {
+                      "txId": "rnd_7f3a91c2b04e:bet",
+                      "roundId": "rnd_7f3a91c2b04e",
+                      "playerId": "88123",
+                      "type": "bet",
+                      "amount": 1000000,
+                      "currency": "USDT",
+                      "status": "ok",
+                      "createdAt": 1797400000100
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/reconciliation": {
+      "post": {
+        "operationId": "sendReconciliation",
+        "tags": [
+          "Reconciliation"
+        ],
+        "summary": "Match your report against ours",
+        "description": "Send your transactions for a day; we match them line by line and return every difference.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "mismatch",
+                  "diffs": [
+                    {
+                      "txId": "rnd_7f3a91c2b04e:win",
+                      "problem": "missingAtOperator",
+                      "ours": 12500000
+                    }
+                  ],
+                  "totals": {},
+                  "theirTotals": {}
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "description": "YYYY-MM-DD. UTC day"
+                  },
+                  "transactions": {
+                    "description": "{ txId, type, amount, currency }[]. Your booked transactions (amount in micros)"
+                  }
+                },
+                "required": [
+                  "day",
+                  "transactions"
+                ]
+              },
+              "example": {
+                "day": "2026-12-15",
+                "transactions": [
+                  {
+                    "txId": "rnd_7f3a91c2b04e:bet",
+                    "type": "bet",
+                    "amount": 1000000,
+                    "currency": "USDT"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getReconciliation",
+        "tags": [
+          "Reconciliation"
+        ],
+        "summary": "The reconciliation of a day",
+        "description": "Our totals, pending payments, unfinished rounds and the differences from your last report.",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "description": "UTC day",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "matched",
+                  "totals": {
+                    "USDT": {
+                      "bets": 18204,
+                      "bet": 21480000000,
+                      "wins": 5210,
+                      "win": 20570000000,
+                      "rollbacks": 0,
+                      "rollback": 0,
+                      "net": 910000000
+                    }
+                  },
+                  "pending": 0,
+                  "unfinished": 0,
+                  "diffs": [],
+                  "runAt": 1797400800000
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/freerounds": {
+      "post": {
+        "operationId": "grantFreeRounds",
+        "tags": [
+          "Free spins"
+        ],
+        "summary": "Give a player free spins",
+        "description": "The player sees them the next time they open one of the games. Each spin costs nothing; wins are paid through your wallet carrying `promo: { grantId, campaignId }` so your bonus rules apply. Send `externalRef` and a retried request returns the same grant instead of doubling it.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "grant": {
+                    "id": "fr_1c9e04a7b2",
+                    "operatorId": "northstar",
+                    "playerId": "northstar:88123",
+                    "campaignId": "welcome-dec",
+                    "gameIds": [
+                      "thunder-wheel",
+                      "lantern-lode"
+                    ],
+                    "currency": "USDT",
+                    "bet": 1000000,
+                    "total": 20,
+                    "used": 0,
+                    "won": 0,
+                    "expiresAt": 1798004800000,
+                    "status": "active",
+                    "createdAt": 1797400000000,
+                    "createdBy": "operator:northstar",
+                    "externalRef": "crm-55120"
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "playerId": {
+                    "description": "string. Your id for the player"
+                  },
+                  "campaignId": {
+                    "description": "string. Groups grants in reports, e.g. welcome-dec"
+                  },
+                  "gameIds": {
+                    "description": "string[]. Slots the spins can be played on"
+                  },
+                  "currency": {
+                    "description": "string. The player’s currency"
+                  },
+                  "bet": {
+                    "description": "micros. Bet per spin"
+                  },
+                  "count": {
+                    "description": "number. 1 to 1,000 spins"
+                  },
+                  "expiresInDays": {
+                    "description": "number. Default 7 (or expiresAt, ms epoch)"
+                  },
+                  "externalRef": {
+                    "description": "string. Your reference: makes the call safe to retry"
+                  }
+                },
+                "required": [
+                  "playerId",
+                  "campaignId",
+                  "gameIds",
+                  "currency",
+                  "bet",
+                  "count"
+                ]
+              },
+              "example": {
+                "playerId": "88123",
+                "campaignId": "welcome-dec",
+                "gameIds": [
+                  "thunder-wheel",
+                  "lantern-lode"
+                ],
+                "currency": "USDT",
+                "bet": 1000000,
+                "count": 20,
+                "expiresInDays": 7,
+                "externalRef": "crm-55120"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listFreeRounds",
+        "tags": [
+          "Free spins"
+        ],
+        "summary": "List free-spin grants",
+        "description": "With spins used and won so far. Filter by player, campaign or status.",
+        "parameters": [
+          {
+            "name": "playerId",
+            "in": "query",
+            "required": false,
+            "description": "Your id for the player",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "campaignId",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "grants": [
+                    {
+                      "id": "fr_1c9e04a7b2",
+                      "campaignId": "welcome-dec",
+                      "total": 20,
+                      "used": 6,
+                      "won": 8400000,
+                      "status": "active"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/freerounds/{grantId}": {
+      "delete": {
+        "operationId": "cancelFreeRounds",
+        "tags": [
+          "Free spins"
+        ],
+        "summary": "Cancel a grant",
+        "description": "Spins not yet played are withdrawn; spins already played stay settled.",
+        "parameters": [
+          {
+            "name": "grantId",
+            "in": "path",
+            "required": true,
+            "description": "e.g. fr_1c9e04a7b2",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "grant": {
+                    "id": "fr_1c9e04a7b2",
+                    "status": "cancelled",
+                    "used": 6,
+                    "total": 20
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/webhook": {
+      "get": {
+        "operationId": "getWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Your webhook settings",
+        "description": "The URL we push events to, and which events.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "webhook": {
+                    "url": "https://casino.example/hooks/slotzi",
+                    "events": [
+                      "round.settled",
+                      "freerounds.used"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "setWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Set your webhook",
+        "description": "Where to push events, and which (\"*\" for all). An empty url turns webhooks off.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "webhook": {
+                    "url": "https://casino.example/hooks/slotzi",
+                    "events": [
+                      "round.settled",
+                      "freerounds.used",
+                      "freerounds.completed"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "description": "string. https URL that answers 2xx"
+                  },
+                  "events": {
+                    "description": "string[]. Event names, or [\"*\"]"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              },
+              "example": {
+                "url": "https://casino.example/hooks/slotzi",
+                "events": [
+                  "round.settled",
+                  "freerounds.used",
+                  "freerounds.completed"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhook/test": {
+      "post": {
+        "operationId": "testWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send a test event",
+        "description": "Delivers a signed `test.ping` right away and returns how it went.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "delivery": {
+                    "id": "wh_51a0c39e7d42",
+                    "event": "test.ping",
+                    "status": "delivered",
+                    "attempts": 1,
+                    "responseStatus": 200
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              },
+              "example": {}
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhook/deliveries": {
+      "get": {
+        "operationId": "webhookDeliveries",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Recent deliveries",
+        "description": "Each event we sent you, its status, attempts and your server’s answer.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Up to 500, default 100",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "deliveries": [
+                    {
+                      "id": "wh_51a0c39e7d42",
+                      "event": "round.settled",
+                      "status": "delivered",
+                      "attempts": 1,
+                      "responseStatus": 200,
+                      "createdAt": 1797400001300
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/webhook/deliveries/{deliveryId}/resend": {
+      "post": {
+        "operationId": "resendDelivery",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send a delivery again",
+        "description": "Queues it again (same id, so your handler can ignore it if it already has it).",
+        "parameters": [
+          {
+            "name": "deliveryId",
+            "in": "path",
+            "required": true,
+            "description": "e.g. wh_51a0c39e7d42",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "delivery": {
+                    "id": "wh_51a0c39e7d42",
+                    "status": "pending"
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              },
+              "example": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

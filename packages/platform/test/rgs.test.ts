@@ -87,7 +87,8 @@ describe('interrupted rounds', () => {
     clock.t += 25 * 3600_000;
     const sweep = await p.recoverRounds();
     expect(sweep.completed).toBe(1);
-    const [r] = await p.rounds({ where: { gameId: 'blackjack' } as never, limit: 1 });
+    // the test clock stands still, so find the hand by what happened to it rather than by time
+    const r = (await p.rounds({ where: { gameId: 'blackjack' } as never })).find((x) => x.resolution?.action === 'completed');
     expect(r!.status).toBe('closed');
     expect(r!.resolution).toMatchObject({ action: 'completed', by: 'system:recovery' });
     expect((await p.store.list('audit', {})).some((x) => x.action === 'round.complete' && x.target === r!.id)).toBe(true);

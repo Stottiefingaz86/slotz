@@ -6,6 +6,7 @@ import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/plat
 import type { AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { barChart, C, lineChart } from './charts.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, money, mult, num, pct, shortDay, toast, usd } from './ui.js';
+import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 
 const M = 1_000_000;
 const DAY = 86_400_000;
@@ -76,6 +77,10 @@ const ICON: Record<string, string> = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   rgs: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
   recon: '<path d="M12 4v16M5 8h14M7 8l-3 7a3 3 0 006 0zM17 8l-3 7a3 3 0 006 0z"/>',
+  code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5.5-5.5L5 20"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
 };
 const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
@@ -91,6 +96,8 @@ const NAV: [string, string, string][] = [
   ['reports', 'Reports', 'reports'],
   ['recon', 'Reconciliation', 'recon'],
   ['rgs', 'RGS health', 'rgs'],
+  ['developers', 'Developers', 'code'],
+  ['media', 'Media', 'image'],
   ['audit', 'Audit log', 'audit'],
   ['team', 'Team & settings', 'team'],
 ];
@@ -200,6 +207,8 @@ async function route() {
     else if (page === 'rgs') await rgsPage();
     else if (page === 'recon') await reconPage(q);
     else if (page === 'freespins') await freeSpinsPage();
+    else if (page === 'developers') await developersPage(ctx, id);
+    else if (page === 'media') await mediaPage(ctx);
     else if (page === 'team') await teamPage();
     else await dashboard();
   } catch (e) {
@@ -211,6 +220,8 @@ async function route() {
 
 const title = (t: string) => ($('[data-title]').textContent = t);
 const page = (html: string) => ($('[data-page]').innerHTML = html);
+/** what the Developers and Media pages need from here */
+const ctx: Ctx = { get api() { return api; }, call, can, operators: () => operators, games: () => games, title, page, icon: ic };
 
 // ------------------------------------------------------------------ dashboard
 

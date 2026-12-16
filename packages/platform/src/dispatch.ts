@@ -1,4 +1,5 @@
 import { can, dayOf, type JobName, type Permission, type Platform, type SafeUser } from './platform.js';
+import { operatorApi } from './operatorApi.js';
 import type { ListQuery } from './store.js';
 import { PlatformError, type GameEntry, type Operator, type Player, type Round, type AuditEntry, type Role } from './types.js';
 
@@ -202,6 +203,25 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   freeRoundCampaigns: A('read', (p, a) => p.freeRoundCampaigns(a.operatorId)),
   grantFreeRounds: A('rgs:write', (p, a, c) => p.grantFreeRounds(String(a.operatorId), a.input, c.user!.email)),
   cancelFreeRounds: A('rgs:write', (p, a, c) => p.cancelFreeRounds(String(a.id), c.user!.email)),
+
+  // developers: webhooks and the API console
+  setWebhook: A('operators:write', (p, a, c) => p.setWebhook(String(a.operatorId), { url: a.url, events: a.events }, c.user!.email)),
+  hookDeliveries: A('read', (p, a) => p.hookDeliveries(String(a.operatorId), Number(a.limit ?? 100))),
+  resendHook: A('operators:write', (p, a, c) => p.resendHook(String(a.id), c.user!.email)),
+  testWebhook: A('operators:write', async (p, a, c) => {
+    const r = (await operatorApi(p, await p.operator(String(a.operatorId)), { method: 'POST', path: '/v1/webhook/test', query: new URLSearchParams(), body: {} })) as unknown;
+    await p.audit(c.user!.email, 'webhook.test', String(a.operatorId));
+    return r;
+  }),
+  /** run an operator API call as that operator, exactly as the live API would (writes are audited as the admin) */
+  apiTry: A('operators:write', async (p, a, c) => {
+    const op = await p.operator(String(a.operatorId));
+    const url = new URL(String(a.path ?? '/v1/games'), 'http://x');
+    if (!url.pathname.startsWith('/v1/')) throw new PlatformError('BAD_REQUEST', 'path must start with /v1/');
+    const method = String(a.method ?? 'GET').toUpperCase();
+    if (method !== 'GET') await p.audit(c.user!.email, 'api.console', op.id, { method, path: url.pathname });
+    return operatorApi(p, op, { method, path: url.pathname, query: url.searchParams, body: a.body ?? {} });
+  }),
 
   settings: A('read', (p) => p.settings()),
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),

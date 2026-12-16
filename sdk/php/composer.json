@@ -1,0 +1,8 @@
+{
+  "name": "slotzi/operator-sdk",
+  "description": "Slotzi operator API: launch games, free spins, rounds, reports, settlements, reconciliation and webhooks.",
+  "type": "library",
+  "license": "proprietary",
+  "require": { "php": ">=7.4", "ext-curl": "*", "ext-json": "*" },
+  "autoload": { "files": ["src/SlotziClient.php"] }
+}

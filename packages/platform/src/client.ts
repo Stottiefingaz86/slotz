@@ -167,7 +167,7 @@ function rebase(seed: SeedData) {
   for (const rows of Object.values(seed)) {
     if (!Array.isArray(rows)) continue;
     for (const r of rows as unknown as Record<string, unknown>[]) {
-      for (const k of ['createdAt', 'closedAt', 'at', 'lastSeenAt', 'lastLoginAt', 'seededAt', 'expiresAt', 'nextAttemptAt', 'runAt', 'receivedAt']) if (typeof r[k] === 'number') r[k] = (r[k] as number) + dt;
+      for (const k of ['createdAt', 'closedAt', 'at', 'lastSeenAt', 'lastLoginAt', 'seededAt', 'expiresAt', 'nextAttemptAt', 'runAt', 'receivedAt', 'deliveredAt']) if (typeof r[k] === 'number') r[k] = (r[k] as number) + dt;
       if (typeof r.day === 'string') {
         const old = r.day;
         r.day = shiftDay(old);

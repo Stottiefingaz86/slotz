@@ -11,7 +11,7 @@
  *      DATABASE_URL (Postgres; SQLite in DATA_DIR when unset),
  *      JOBS=off (run background jobs on another instance), MOCK_OPERATOR=off (production)
  *
- * Background jobs: payment retry (15 s), interrupted-round recovery (30 s),
+ * Background jobs: payment retry (15 s), webhook delivery (5 s), interrupted-round recovery (30 s),
  * reconciliation (hourly), audit/ledger chain verification (every 6 h).
  */
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
@@ -20,8 +20,9 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dispatch, HOUSE, type Scope } from '../../../packages/platform/src/dispatch.js';
 import { hmacHex, safeEqual } from '../../../packages/platform/src/crypto.js';
-import { Platform, publicRound, type JobName } from '../../../packages/platform/src/platform.js';
-import { MICRO, PlatformError, type GameEntry, type Round } from '../../../packages/platform/src/types.js';
+import { Platform, type JobName } from '../../../packages/platform/src/platform.js';
+import { operatorApi } from '../../../packages/platform/src/operatorApi.js';
+import { MICRO, PlatformError, type GameEntry } from '../../../packages/platform/src/types.js';
 import { SeamlessWallet } from '../../../packages/platform/src/wallet.js';
 import { BuildBookSource } from './books.js';
 import { SqliteStore } from './sqlite.js';
@@ -92,6 +93,7 @@ function startJobs() {
     }, firstIn);
   };
   every('retry', 15_000);
+  every('webhooks', 5_000, 3_000);
   every('recovery', 30_000, 5_000);
   every('reconcile', 3600_000, 60_000);
   every('verify', 6 * 3600_000, 120_000);
@@ -190,57 +192,31 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, path: string) {
 
 // ------------------------------------------------------------------ operator API (signed)
 
-async function operatorApi(req: IncomingMessage, res: ServerResponse, url: URL) {
-  const raw = req.method === 'GET' || req.method === 'DELETE' ? url.pathname + url.search : await body(req);
+async function operatorRoute(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const bodyless = req.method === 'GET' || req.method === 'DELETE';
+  const raw = bodyless ? url.pathname + url.search : await body(req);
   const op = await platform.verifyOperator(String(req.headers['x-operator-id'] ?? ''), String(req.headers['x-timestamp'] ?? ''), String(req.headers['x-signature'] ?? ''), raw, ip(req));
-  const p = url.pathname;
-  if (req.method === 'POST' && p === '/v1/sessions') {
-    const b = JSON.parse(raw || '{}');
-    return json(res, 200, await platform.createSession({ operatorId: op.id, playerId: String(b.playerId), gameId: b.gameId, currency: b.currency, mode: b.mode, country: b.country, lobbyUrl: b.lobbyUrl }));
+  let parsed: Record<string, unknown> = {};
+  if (!bodyless && raw) {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new PlatformError('BAD_REQUEST', 'body is not JSON');
+    }
   }
-  if (req.method === 'GET' && p === '/v1/games') return json(res, 200, { games: await platform.catalogue(op.id) });
-  let m = /^\/v1\/rounds\/([\w-]+)$/.exec(p);
-  if (req.method === 'GET' && m) {
-    const r = await platform.round(m[1]!);
-    if (r.operatorId !== op.id) throw new PlatformError('NOT_FOUND', 'round');
-    return json(res, 200, { round: publicRound(r), replayUrl: (await platform.replaySession(r.id)).launchUrl, verify: await platform.verify(r.id) });
-  }
-  m = /^\/v1\/players\/([^/]+)\/rounds$/.exec(p);
-  if (req.method === 'GET' && m) {
-    const rows = await platform.rounds({ where: { playerId: `${op.id}:${decodeURIComponent(m[1]!)}` } as Partial<Round>, limit: Math.min(200, Number(url.searchParams.get('limit') ?? 50)) });
-    return json(res, 200, { rounds: rows.map(publicRound) });
-  }
-  if (req.method === 'GET' && p === '/v1/reports/daily') {
-    const from = url.searchParams.get('from') ?? '';
-    const to = url.searchParams.get('to') ?? '';
-    return json(res, 200, { rows: (await platform.dailyRows({ from, to, operatorId: op.id })).map(({ players, ...r }) => ({ ...r, players: players.length })) });
-  }
-  // free spins: grant, list, cancel
-  if (req.method === 'POST' && p === '/v1/freerounds') {
-    const b = JSON.parse(raw || '{}');
-    return json(res, 200, { grant: await platform.grantFreeRounds(op.id, b, `operator:${op.id}`) });
-  }
-  if (req.method === 'GET' && p === '/v1/freerounds') {
-    const pid = url.searchParams.get('playerId');
-    const rows = await platform.freeRoundGrants({ operatorId: op.id, playerId: pid ? `${op.id}:${pid}` : undefined, campaignId: url.searchParams.get('campaignId') ?? undefined, limit: 500 });
-    return json(res, 200, { grants: rows });
-  }
-  m = /^\/v1\/freerounds\/([\w-]+)$/.exec(p);
-  if (req.method === 'DELETE' && m) return json(res, 200, { grant: await platform.cancelFreeRounds(m[1]!, `operator:${op.id}`, op.id) });
-  // reconciliation: pull our ledger, push theirs, read the result
-  if (req.method === 'GET' && p === '/v1/transactions') {
-    return json(res, 200, await platform.operatorTxs(op.id, url.searchParams.get('day') ?? '', Number(url.searchParams.get('offset') ?? 0), Number(url.searchParams.get('limit') ?? 1000)));
-  }
-  if (req.method === 'POST' && p === '/v1/reconciliation') {
-    const b = JSON.parse(raw || '{}');
-    const r = await platform.reconcileImport(op.id, String(b.day ?? ''), b.transactions ?? [], `operator:${op.id}`);
-    return json(res, 200, { status: r.status, diffs: r.diffs, totals: r.totals, theirTotals: r.operatorReport?.totals });
-  }
-  if (req.method === 'GET' && p === '/v1/reconciliation') {
-    const r = await platform.recon(`${op.id}|${url.searchParams.get('day') ?? ''}`);
-    return json(res, 200, { status: r.status, totals: r.totals, pending: r.pending, unfinished: r.unfinished, diffs: r.diffs ?? [], runAt: r.runAt });
-  }
-  throw new PlatformError('NOT_FOUND', p);
+  return json(res, 200, await operatorApi(platform, op, { method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, body: parsed }));
+}
+
+// ------------------------------------------------------------------ mock operator webhook receiver (integration testing)
+
+const mockHooks: { at: number; event: string; delivery: string; ok: boolean }[] = [];
+async function mockWebhook(req: IncomingMessage, res: ServerResponse) {
+  const raw = await body(req);
+  const op = await platform.operator(String(req.headers['x-operator-id'] ?? 'mock'));
+  const ok = safeEqual(await hmacHex(op.secret, `${req.headers['x-timestamp']}.${raw}`), String(req.headers['x-signature'] ?? ''));
+  mockHooks.unshift({ at: Date.now(), event: String(req.headers['x-slotzi-event'] ?? ''), delivery: String(req.headers['x-slotzi-delivery'] ?? ''), ok });
+  mockHooks.length = Math.min(mockHooks.length, 50);
+  return json(res, ok ? 200 : 401, { received: ok });
 }
 
 // ------------------------------------------------------------------ mock operator wallet
@@ -279,7 +255,7 @@ const server = createServer(async (req, res) => {
         if (!allow(`${ip(req)}|${re.source}`, perSec, burst)) throw new PlatformError('RATE_LIMITED' as never);
         break;
       }
-    if (url.pathname.startsWith('/v1/')) return await operatorApi(req, res, url);
+    if (url.pathname.startsWith('/v1/')) return await operatorRoute(req, res, url);
     const m = /^\/api\/(game|lobby|admin)\/(\w+)$/.exec(url.pathname);
     if (m && req.method === 'POST') {
       const args = JSON.parse((await body(req)) || '{}');
@@ -289,6 +265,8 @@ const server = createServer(async (req, res) => {
     }
     const w = /^\/mock-operator\/wallet\/(balance|debit|credit|rollback)$/.exec(url.pathname);
     if (w && req.method === 'POST' && MOCK) return await mockWallet(req, res, w[1]!);
+    if (url.pathname === '/mock-operator/webhook' && req.method === 'POST' && MOCK) return await mockWebhook(req, res);
+    if (url.pathname === '/mock-operator/webhook' && req.method === 'GET' && MOCK) return json(res, 200, { received: mockHooks });
     if (req.method === 'GET') return serveStatic(req, res, url.pathname);
     return json(res, 404, { error: 'NOT_FOUND' });
   } catch (e) {

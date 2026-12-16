@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 npx tsx tools/platform/catalogue.ts
 npx tsx tools/platform/seed.ts
+npx tsx tools/platform/sdk-pack.ts
 npx vite build --config apps/web/vite.config.ts --logLevel warn
 for meta in games/*/meta.json; do
   id=$(basename "$(dirname "$meta")")

@@ -25,6 +25,7 @@ import {
   type AdminUser,
   type AuditEntry,
   type FreeRoundGrant,
+  type HookDelivery,
   type Head,
   type LedgerEntry,
   type Recon,
@@ -56,6 +57,8 @@ export interface PlatformDeps {
   now?: () => number;
   /** base URL games are launched from (default: relative) */
   launchBase?: string;
+  /** HTTP for webhook deliveries (default: global fetch) */
+  fetch?: typeof fetch;
 }
 
 export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write' | 'rgs:write';
@@ -123,7 +126,11 @@ const STATEFUL = ['blackjack', 'chicken'];
 /** a book's tags that mark a feature round (free spins, holds, bonus) the client should be able to replay */
 const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
 
-export const JOBS = ['retry', 'recovery', 'reconcile', 'verify'] as const;
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks'] as const;
+
+/** Events an operator can subscribe a webhook to */
+export const WEBHOOK_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'] as const;
+const extId = (playerId: string) => playerId.split(':').slice(1).join(':');
 export type JobName = (typeof JOBS)[number];
 
 /**
@@ -169,6 +176,116 @@ export class Platform {
     this.seamless = deps.seamless;
     this.now = deps.now ?? Date.now;
     this.launchBase = deps.launchBase ?? '';
+    this.fetchImpl = deps.fetch ?? ((...a: Parameters<typeof fetch>) => globalThis.fetch(...a));
+    // every settled real-money round becomes a webhook event (and a big-win event when it is one)
+    this.onEvent((e) => void this.onRound(e.round).catch(() => undefined));
+  }
+
+  private fetchImpl: typeof fetch;
+
+  // ------------------------------------------------------------------ webhooks
+
+  private async onRound(r: Round) {
+    if (r.playMode !== 'real' || r.status !== 'closed') return;
+    const data = { roundId: r.id, playerId: extId(r.playerId), gameId: r.gameId, mode: r.mode, currency: r.currency, bet: r.bet, stake: r.stake, win: r.win, payoutX: r.payoutX, freeRound: r.freeRound, closedAt: r.closedAt };
+    await this.emit(r.operatorId, 'round.settled', data);
+    if (r.payoutX >= (await this.settings()).bigWinX) await this.emit(r.operatorId, 'win.big', data);
+  }
+
+  /** Queue an event for the operator's webhook, if it subscribes to it. */
+  async emit(operatorId: string, event: string, data: unknown) {
+    const op = await this.store.get('operators', operatorId);
+    const hook = op?.webhook;
+    if (!hook?.url) return;
+    if (event !== 'test.ping' && !hook.events.includes('*') && !hook.events.includes(event)) return;
+    const h: HookDelivery = { id: 'wh_' + randomHex(12), operatorId, event, data, createdAt: this.now(), status: 'pending', attempts: 0, nextAttemptAt: this.now(), url: hook.url };
+    await this.store.put('hooks', h);
+    return h;
+  }
+
+  /**
+   * Deliver queued events (every few seconds on the server). POST to the operator's
+   * URL, signed like every call between us: X-Signature = HMAC_SHA256(secret, timestamp + "." + body).
+   * Anything but a 2xx is retried with back-off (10 s doubling to 1 h) for 20 attempts.
+   */
+  async deliverHooks(opts: { force?: boolean } = {}) {
+    const due = (await this.store.list('hooks', { where: { status: 'pending' } as Partial<HookDelivery>, limit: 200, desc: false })).filter((h) => opts.force || (h.nextAttemptAt ?? 0) <= this.now());
+    let delivered = 0;
+    let failed = 0;
+    for (const h of due) {
+      const op = await this.store.get('operators', h.operatorId);
+      const url = op?.webhook?.url;
+      if (!op || !url) {
+        await this.store.put('hooks', { ...h, status: 'failed', lastError: 'no webhook URL' });
+        failed++;
+        continue;
+      }
+      const body = JSON.stringify({ id: h.id, event: h.event, createdAt: h.createdAt, data: h.data });
+      const ts = String(this.now());
+      const attempts = h.attempts + 1;
+      try {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 8000);
+        const res = await this.fetchImpl(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-slotzi-event': h.event, 'x-slotzi-delivery': h.id, 'x-operator-id': op.id, 'x-timestamp': ts, 'x-signature': await hmacHex(op.secret, `${ts}.${body}`) },
+          body,
+          signal: ctl.signal,
+        });
+        clearTimeout(timer);
+        if (res.status >= 200 && res.status < 300) {
+          await this.store.put('hooks', { ...h, status: 'delivered', attempts, deliveredAt: this.now(), responseStatus: res.status, lastError: undefined, url });
+          delivered++;
+          continue;
+        }
+        throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+      } catch (e) {
+        const gaveUp = attempts >= 20;
+        await this.store.put('hooks', {
+          ...h, attempts, url, status: gaveUp ? 'failed' : 'pending', nextAttemptAt: this.now() + Math.min(3600_000, 10_000 * 2 ** (attempts - 1)),
+          responseStatus: (e as { status?: number }).status, lastError: e instanceof Error ? (e.name === 'AbortError' ? 'timed out' : e.message) : String(e),
+        });
+        if (gaveUp) failed++;
+      }
+    }
+    return { due: due.length, delivered, failed };
+  }
+
+  async hookDeliveries(operatorId: string, limit = 100) {
+    return this.store.list('hooks', { where: { operatorId } as Partial<HookDelivery>, limit: Math.min(500, limit) });
+  }
+
+  /** Send a delivery again (a failed one, or one the operator lost). */
+  async resendHook(id: string, actor: string, operatorId?: string) {
+    const h = await this.store.get('hooks', id);
+    if (!h || (operatorId && h.operatorId !== operatorId)) throw new PlatformError('NOT_FOUND', 'delivery');
+    const next: HookDelivery = { ...h, status: 'pending', nextAttemptAt: this.now(), attempts: 0 };
+    await this.store.put('hooks', next);
+    await this.audit(actor, 'webhook.resend', id, { event: h.event });
+    return next;
+  }
+
+  /** Set (or clear, with an empty url) an operator's webhook. */
+  async setWebhook(operatorId: string, input: { url?: string; events?: string[] }, actor: string) {
+    const op = await this.operator(operatorId);
+    const url = String(input.url ?? '').trim();
+    if (url && !/^https?:\/\/[^\s]+$/i.test(url)) throw new PlatformError('BAD_REQUEST', 'url must be http(s)');
+    const events = [...new Set((input.events ?? ['*']).map(String))];
+    for (const e of events) if (e !== '*' && !(WEBHOOK_EVENTS as readonly string[]).includes(e)) throw new PlatformError('BAD_REQUEST', `unknown event ${e}`);
+    const next = { ...op, webhook: url ? { url, events: events.length ? events : ['*'] } : undefined };
+    await this.store.put('operators', next);
+    await this.audit(actor, 'operator.webhook', operatorId, next.webhook ?? { url: '' });
+    return next.webhook ?? null;
+  }
+
+  /** A live feed of settlements: every money movement after a cursor (the ledger sequence number). */
+  async settlements(operatorId: string, after = 0, limit = 500) {
+    const rows = await this.store.list('ledger', { where: { operatorId } as Partial<LedgerEntry>, from: Math.max(0, Math.floor(after)) + 1, desc: false, limit: Math.min(2000, Math.max(1, limit)) });
+    return {
+      settlements: rows.map((e) => ({ seq: e.seq, at: e.at, txId: e.txId, roundId: e.roundId, playerId: extId(e.playerId), type: e.type, amount: e.amount, currency: e.currency, status: e.status, balanceAfter: e.balanceAfter })),
+      next: rows.length ? rows[rows.length - 1]!.seq : Math.max(0, Math.floor(after)),
+      more: rows.length === Math.min(2000, Math.max(1, limit)),
+    };
   }
 
   onEvent(fn: (e: { type: 'round'; round: Round }) => void) {
@@ -812,9 +929,13 @@ export class Platform {
       await this.store.put('rounds', round);
       await this.rollup(round, table.rtp);
     }
-    if (grant && win > 0) {
-      const g = (await this.store.get('freeRounds', grant.id))!;
-      await this.store.put('freeRounds', { ...g, won: g.won + win });
+    if (grant) {
+      const g0 = (await this.store.get('freeRounds', grant.id))!;
+      const g = win > 0 ? { ...g0, won: g0.won + win } : g0;
+      if (win > 0) await this.store.put('freeRounds', g);
+      const info = { grantId: g.id, campaignId: g.campaignId, externalRef: g.externalRef, playerId: extId(g.playerId), gameId: game.id, roundId: round.id, win, won: g.won, used: g.used, total: g.total, remaining: g.total - g.used, currency: g.currency };
+      await this.emit(op.id, 'freerounds.used', info);
+      if (g.status === 'used') await this.emit(op.id, 'freerounds.completed', info);
     }
     for (const l of this.listeners) l({ type: 'round', round });
     const book = await this.books.book(game.id, req.mode, s.rtpVariant, row.id);
@@ -1101,7 +1222,10 @@ export class Platform {
         const gap = Math.min(pol.maxRetryGapSec * 1000, 15_000 * 2 ** Math.min(attempts, 20));
         const review = attempts >= pol.reviewAfterAttempts;
         await this.store.put('txs', { ...t, attempts, nextAttemptAt: this.now() + gap, review, error: e instanceof PlatformError ? e.code + (e.message !== e.code ? ': ' + e.message : '') : String(e) });
-        if (review && !t.review) await this.audit('system:retry', 'tx.review', t.id, { attempts, amount: t.amount, currency: t.currency, operatorId: t.operatorId });
+        if (review && !t.review) {
+          await this.audit('system:retry', 'tx.review', t.id, { attempts, amount: t.amount, currency: t.currency, operatorId: t.operatorId });
+          await this.emit(t.operatorId, 'payment.review', { txId: t.id, roundId: t.roundId, playerId: extId(t.playerId), type: t.type, amount: t.amount, currency: t.currency, attempts, lastError: t.error });
+        }
       }
     }
     return { pending: pending.length, due, paid };
@@ -1908,6 +2032,7 @@ export class Platform {
     for (const g of await this.store.list('freeRounds', { where: { status: 'active' } as Partial<FreeRoundGrant>, limit: 1000 }))
       if (g.expiresAt <= now) {
         await this.store.put('freeRounds', { ...g, status: 'expired' });
+        await this.emit(g.operatorId, 'freerounds.expired', { grantId: g.id, campaignId: g.campaignId, externalRef: g.externalRef, playerId: extId(g.playerId), used: g.used, total: g.total, won: g.won, currency: g.currency });
         out.expiredGrants++;
       }
     return out;
@@ -1987,11 +2112,13 @@ export class Platform {
         cur = { ...cur, status: 'closed', closedAt: this.now(), error: undefined };
         await this.store.put('rounds', cur);
         if (!wasRolledUp) await this.rollup(cur, game?.rtpVariants[cur.rtpVariant] ?? 0.96);
+        for (const l of this.listeners) l({ type: 'round', round: cur });
       }
       const done = await this.round(id);
       done.resolution = { action: 'completed', by: actor, at: this.now(), reason: why };
       await this.store.put('rounds', done);
       await this.audit(actor, 'round.complete', id, { reason: why, win: done.win, status: done.status });
+      if (done.playMode === 'real') await this.emit(done.operatorId, 'round.resolved', { roundId: id, playerId: extId(done.playerId), gameId: done.gameId, action: 'completed', by: actor, reason: why, stake: done.stake, win: done.win, currency: done.currency, status: done.status });
       return { round: done };
     });
   }
@@ -2030,6 +2157,7 @@ export class Platform {
     const round: Round = { ...r, status: 'voided', win: 0, payoutX: 0, closedAt: this.now(), resolution: { action: 'voided', by: actor, at: this.now(), reason } };
     await this.store.put('rounds', round);
     await this.audit(actor, 'round.void', r.id, { reason, stake: r.stake, currency: r.currency });
+    if (r.playMode === 'real') await this.emit(r.operatorId, 'round.resolved', { roundId: r.id, playerId: extId(r.playerId), gameId: r.gameId, action: 'voided', by: actor, reason, stake: r.stake, win: 0, currency: r.currency, status: 'voided' });
     return { round };
   }
 
@@ -2206,6 +2334,7 @@ export class Platform {
     };
     await this.store.put('freeRounds', g);
     await this.audit(actor, 'freeRounds.grant', g.id, { playerId: p.id, campaignId, gameIds, count, bet, currency: g.currency });
+    await this.emit(operatorId, 'freerounds.granted', { grantId: g.id, campaignId, externalRef: g.externalRef, playerId: extId(p.id), gameIds, bet, total: count, currency: g.currency, expiresAt });
     return g;
   }
 
@@ -2216,6 +2345,7 @@ export class Platform {
     const next = { ...g, status: 'cancelled' as const };
     await this.store.put('freeRounds', next);
     await this.audit(actor, 'freeRounds.cancel', id, { used: g.used, total: g.total });
+    await this.emit(g.operatorId, 'freerounds.cancelled', { grantId: g.id, campaignId: g.campaignId, externalRef: g.externalRef, playerId: extId(g.playerId), used: g.used, total: g.total, won: g.won, currency: g.currency });
     return next;
   }
 
@@ -2290,6 +2420,7 @@ export class Platform {
       if (name === 'retry') result = await this.retryPending({ force: actor !== 'system' });
       else if (name === 'recovery') result = await this.recoverRounds();
       else if (name === 'reconcile') result = await this.reconcileDaily(actor === 'system' ? 'system:reconcile' : actor);
+      else if (name === 'webhooks') result = await this.deliverHooks({ force: actor !== 'system' });
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

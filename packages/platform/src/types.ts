@@ -91,6 +91,8 @@ export interface Operator {
   games: Record<string, OperatorGameConfig>;
   /** players start with this much in fun mode / internal demo wallets */
   funBalance: Micros;
+  /** where we push events (signed like every other call); events: names, or '*' for all */
+  webhook?: { url: string; events: string[] };
   createdAt: number;
 }
 
@@ -407,6 +409,23 @@ export interface FreeRoundGrant {
   externalRef?: string;
 }
 
+/** One webhook event for one operator, and its delivery state */
+export interface HookDelivery {
+  /** `wh_…`: also sent as X-Slotzi-Delivery so the operator can ignore repeats */
+  id: string;
+  operatorId: string;
+  event: string;
+  data: unknown;
+  createdAt: number;
+  status: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  nextAttemptAt?: number;
+  deliveredAt?: number;
+  responseStatus?: number;
+  lastError?: string;
+  url?: string;
+}
+
 /** How the RGS treats unfinished rounds and undelivered payments */
 export interface RgsPolicy {
   /** stateful games (blackjack, chicken) left mid-round are finished after this many minutes */
@@ -452,6 +471,7 @@ export interface Collections {
   heads: Head;
   recons: Recon;
   freeRounds: FreeRoundGrant;
+  hooks: HookDelivery;
 }
 export type Coll = keyof Collections;
 

@@ -1,0 +1,13 @@
+{
+  "name": "@slotzi/operator-sdk",
+  "version": "1.0.0",
+  "description": "Slotzi operator API: launch games, free spins, rounds, reports, settlements, reconciliation and webhooks. Zero dependencies.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "src", "README.md"],
+  "engines": { "node": ">=18" },
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "license": "UNLICENSED"
+}

@@ -136,6 +136,35 @@ the allow-list are rejected.
 | GET | `/v1/transactions?day=&offset=` | our ledger for reconciliation |
 | POST / GET | `/v1/reconciliation` | send your report / read the result |
 | POST / GET / DELETE | `/v1/freerounds` | free spins |
+| GET | `/v1/settlements?after=` | live feed of every money movement after a cursor |
+| GET / PUT | `/v1/webhook` | webhook settings |
+| POST | `/v1/webhook/test` | send a signed test event |
+| GET | `/v1/webhook/deliveries` (+ `POST …/{id}/resend`) | delivery log |
+
+The endpoints are described once in `packages/platform/src/apiSpec.ts`. The back office
+Developers page, `sdk/openapi.json`, the SDK READMEs and `sdk/INTEGRATION.md` are generated
+from it (`tools/platform/sdk-pack.ts`), and a test checks every documented endpoint is answered.
+
+## Webhooks
+
+Events pushed to the operator as they happen: `round.settled`, `win.big`, `round.resolved`,
+`freerounds.granted|used|completed|expired|cancelled`, `payment.review`. Signed like every
+call, with `X-Slotzi-Event` and a unique `X-Slotzi-Delivery`. Anything but a 2xx is retried
+(10 s doubling to 1 h, 20 attempts); every delivery is listed in the back office with a Resend.
+
+## SDKs and the integration pack
+
+`sdk/typescript` (Node 18+, Deno, Bun; no dependencies) and `sdk/php` (PHP 7.4+, one file)
+cover every endpoint plus `verifyWebhook` and `verifyWalletRequest` for what we send the
+operator. Both are tested end to end against a running RGS. The back office Developers page
+zips them per operator with the guide, the OpenAPI file and the operator's connection settings
+(never the secret).
+
+## Media packs
+
+The back office Media page packs every live game's logo, lobby art, banners, desktop and
+phone screenshots and a fact sheet (`tools/platform/media_shots.py` takes the screenshots,
+`tools/platform/media.py` writes the index).
 
 **Seamless wallet (operator implements):** `POST {walletUrl}/balance|debit|credit|rollback`,
 signed the same way by us, body `{ txId, roundId, gameId, sessionId, playerId, currency, amount, type, refTxId?, promo? }`,

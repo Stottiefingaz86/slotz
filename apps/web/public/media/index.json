@@ -1,0 +1,459 @@
+{
+ "builtAt": "2026-12-16",
+ "brand": [
+  {
+   "path": "brand/slotzi.png",
+   "label": "Slotzi logo",
+   "kind": "logo",
+   "w": 1518,
+   "h": 653,
+   "bytes": 497084
+  },
+  {
+   "path": "brand/slotzi-120.png",
+   "label": "Slotzi logo, small",
+   "kind": "logo-small",
+   "w": 279,
+   "h": 120,
+   "bytes": 31575
+  }
+ ],
+ "games": {
+  "blackjack": [
+   {
+    "path": "art/blackjack/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 525664
+   },
+   {
+    "path": "art/blackjack/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 33470
+   },
+   {
+    "path": "art/blackjack/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 30153
+   },
+   {
+    "path": "media/blackjack/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 106410
+   },
+   {
+    "path": "media/blackjack/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 231187
+   }
+  ],
+  "chicken": [
+   {
+    "path": "art/chicken/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 158853
+   },
+   {
+    "path": "art/chicken/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 28922
+   },
+   {
+    "path": "art/chicken/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 19661
+   },
+   {
+    "path": "media/chicken/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 95851
+   },
+   {
+    "path": "media/chicken/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 165083
+   }
+  ],
+  "crash": [
+   {
+    "path": "art/crash/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 625789
+   },
+   {
+    "path": "art/crash/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 46185
+   },
+   {
+    "path": "art/crash/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 44790
+   },
+   {
+    "path": "media/crash/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 163022
+   },
+   {
+    "path": "media/crash/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 224889
+   }
+  ],
+  "emerald-fortune": [
+   {
+    "path": "art/emerald-fortune/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 488095
+   },
+   {
+    "path": "art/emerald-fortune/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 54191
+   },
+   {
+    "path": "art/emerald-fortune/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 100985
+   },
+   {
+    "path": "media/emerald-fortune/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 137058
+   },
+   {
+    "path": "media/emerald-fortune/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 307623
+   }
+  ],
+  "gold-bullion": [
+   {
+    "path": "art/gold-bullion/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 471334
+   },
+   {
+    "path": "art/gold-bullion/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 48921
+   },
+   {
+    "path": "media/gold-bullion/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 124044
+   },
+   {
+    "path": "media/gold-bullion/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 274647
+   }
+  ],
+  "lantern-lode": [
+   {
+    "path": "media/lantern-lode/logo.png",
+    "label": "Game logo",
+    "kind": "logo",
+    "w": 1100,
+    "h": 621,
+    "bytes": 1254506
+   },
+   {
+    "path": "art/lantern-lode/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 649416
+   },
+   {
+    "path": "art/lantern-lode/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 58138
+   },
+   {
+    "path": "art/lantern-lode/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 49092
+   },
+   {
+    "path": "media/lantern-lode/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 377408
+   },
+   {
+    "path": "media/lantern-lode/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 465402
+   }
+  ],
+  "plinko": [
+   {
+    "path": "art/plinko/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 494699
+   },
+   {
+    "path": "art/plinko/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 39505
+   },
+   {
+    "path": "art/plinko/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 33845
+   },
+   {
+    "path": "media/plinko/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 103178
+   },
+   {
+    "path": "media/plinko/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 173049
+   }
+  ],
+  "thunder-wheel": [
+   {
+    "path": "media/thunder-wheel/logo.png",
+    "label": "Game logo",
+    "kind": "logo",
+    "w": 899,
+    "h": 622,
+    "bytes": 953705
+   },
+   {
+    "path": "art/thunder-wheel/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 634444
+   },
+   {
+    "path": "art/thunder-wheel/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 67790
+   },
+   {
+    "path": "art/thunder-wheel/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 66801
+   },
+   {
+    "path": "art/thunder-wheel/banner.png",
+    "label": "Banner cut-out",
+    "kind": "banner",
+    "w": 720,
+    "h": 420,
+    "bytes": 377585
+   },
+   {
+    "path": "media/thunder-wheel/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 410783
+   },
+   {
+    "path": "media/thunder-wheel/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 441607
+   }
+  ],
+  "tycoon-street": [
+   {
+    "path": "art/tycoon-street/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 482389
+   },
+   {
+    "path": "art/tycoon-street/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 56739
+   },
+   {
+    "path": "art/tycoon-street/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 108866
+   },
+   {
+    "path": "media/tycoon-street/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 138846
+   },
+   {
+    "path": "media/tycoon-street/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 307379
+   }
+  ],
+  "wheel": [
+   {
+    "path": "art/wheel/tile.png",
+    "label": "Lobby tile",
+    "kind": "tile",
+    "w": 576,
+    "h": 774,
+    "bytes": 335948
+   },
+   {
+    "path": "art/wheel/thumb.jpg",
+    "label": "Lobby thumbnail",
+    "kind": "thumb",
+    "w": 432,
+    "h": 580,
+    "bytes": 33893
+   },
+   {
+    "path": "art/wheel/promo.jpg",
+    "label": "Promo banner",
+    "kind": "promo",
+    "w": 960,
+    "h": 400,
+    "bytes": 27380
+   },
+   {
+    "path": "media/wheel/screenshot-desktop.jpg",
+    "label": "Screenshot \u00b7 desktop",
+    "kind": "screenshot-desktop",
+    "w": 1920,
+    "h": 1080,
+    "bytes": 107710
+   },
+   {
+    "path": "media/wheel/screenshot-mobile.jpg",
+    "label": "Screenshot \u00b7 phone",
+    "kind": "screenshot-mobile",
+    "w": 1179,
+    "h": 2556,
+    "bytes": 175201
+   }
+  ]
+ }
+}
