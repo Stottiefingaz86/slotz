@@ -672,3 +672,30 @@ body.rail .sn-vipw .snm-ic .medal { --s: 36px; }
 .fl-topo { opacity: 0.6; }
 .vl.foil > em { top: 10px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
 .vl.foil > em { position: absolute !important; top: 10px; right: 10px; left: auto; transform: none; z-index: 2 !important; }
+
+/* ==== VIP foil v2: the booster packs' own foil. A bright metal plate in the tier's colour with dark ink,
+   the packs' etched hologram lit only round the pointer, and their glare. No drawn lines. */
+.foil { --mx: 65%; --my: 20%;
+  background: linear-gradient(125deg, var(--t1) 0%, color-mix(in srgb, var(--t1) 55%, var(--t2)) 30%, var(--t2) 58%, color-mix(in srgb, var(--t1) 70%, var(--t2)) 100%) !important;
+  color: #12161a; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35); }
+.fl-topo { display: none; }
+.fl-holo { inset: 0; opacity: 0.5; mix-blend-mode: color-dodge;
+  background-image: repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(32 95% 58%) 3.5%, hsl(55 95% 58%) 7%, hsl(110 85% 55%) 10.5%, hsl(175 90% 55%) 14%, hsl(210 92% 62%) 17.5%, hsl(260 85% 66%) 21%, hsl(310 85% 64%) 24.5%, hsl(360 90% 62%) 28%), repeating-linear-gradient(25deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.35) 3%, rgba(255, 255, 255, 0) 6%);
+  background-size: 260% 260%, 220% 220%; background-position: var(--mx) var(--my), calc(100% - var(--mx)) var(--my);
+  filter: brightness(0.82) contrast(1.35) saturate(1.1);
+  -webkit-mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.55) 16%, transparent 38%);
+  mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.55) 16%, transparent 38%);
+  -webkit-mask-size: cover, 100% 100%; mask-size: cover, 100% 100%; -webkit-mask-composite: source-in; mask-composite: intersect; transition: none; }
+.foil:hover .fl-holo { opacity: 0.8; }
+.fl-glare { mix-blend-mode: overlay; opacity: 0.8;
+  background: linear-gradient(115deg, transparent calc(var(--mx) - 30%), rgba(255, 255, 255, 0.4) var(--mx), transparent calc(var(--mx) + 30%)), radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.22) 20%, rgba(0, 0, 0, 0.28) 85%); }
+/* dark ink on the metal */
+.foil b, .foil .vm-t b, .foil h3 { color: #12161a !important; }
+.foil span, .foil small, .foil .vm-sub, .foil .vm-t small { color: rgba(18, 22, 26, 0.68) !important; }
+.vp-me.foil .bar { background: rgba(18, 22, 26, 0.16); }
+.vp-me.foil .bar i { background: #12161a; }
+.vp-me.foil .bar i::after { display: none; }
+.vp-me.foil .vm-stats > div { background: rgba(18, 22, 26, 0.1); }
+.foil .medal { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+.vl.foil:not(.got) { filter: none; }
+.vl.foil > em { background: #12161a !important; color: #fff !important; }
