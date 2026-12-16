@@ -47,11 +47,25 @@ function shadowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const x = c.getContext('2d')!;
-  x.filter = 'blur(38px)';
-  x.fillStyle = 'rgba(3,6,14,.78)';
-  x.beginPath();
-  x.roundRect(70, 70, 372, 372, 60);
-  x.fill();
+  // feathered by hand: iOS Safari ignores canvas blur filters, which left a hard dark box on iPhones
+  const img = x.createImageData(512, 512);
+  const half = 186;
+  const r = 60;
+  for (let py = 0; py < 512; py++)
+    for (let px = 0; px < 512; px++) {
+      // signed distance to the rounded square (negative inside)
+      const qx = Math.abs(px + 0.5 - 256) - (half - r);
+      const qy = Math.abs(py + 0.5 - 256) - (half - r);
+      const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+      const t = Math.min(1, Math.max(0, (d + 56) / 112));
+      const a = 0.78 * (1 - t * t * (3 - 2 * t));
+      const i = (py * 512 + px) * 4;
+      img.data[i] = 3;
+      img.data[i + 1] = 6;
+      img.data[i + 2] = 14;
+      img.data[i + 3] = Math.round(a * 255);
+    }
+  x.putImageData(img, 0, 0);
   return Texture.from(c);
 }
 

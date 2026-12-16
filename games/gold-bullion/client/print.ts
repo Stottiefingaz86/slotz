@@ -349,10 +349,18 @@ export function printCard(k: HTMLCanvasElement, sc: number, p: PrintSpec) {
   // brand, debossed
   if (p.brand?.naturalWidth) {
     const bw2 = 70, bh = (bw2 * p.brand.naturalHeight) / p.brand.naturalWidth;
+    // a black silhouette of the brand, made by compositing (iOS Safari ignores canvas filters)
+    const sil = document.createElement('canvas');
+    sil.width = Math.ceil(bw2 * 2);
+    sil.height = Math.ceil(bh * 2);
+    const sc = sil.getContext('2d')!;
+    sc.drawImage(p.brand, 0, 0, sil.width, sil.height);
+    sc.globalCompositeOperation = 'source-in';
+    sc.fillStyle = '#000';
+    sc.fillRect(0, 0, sil.width, sil.height);
     c.save();
-    c.filter = 'brightness(0) saturate(100%)';
     c.globalAlpha = 0.78;
-    c.drawImage(p.brand, 40, 44, bw2, bh);
+    c.drawImage(sil, 40, 44, bw2, bh);
     c.restore();
   }
   hallmark(c);

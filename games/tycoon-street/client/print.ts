@@ -84,10 +84,18 @@ function logoText(c: CanvasRenderingContext2D, mode: 'base' | 'mask' | 'cut') {
       c.fillStyle = '#000';
       for (let i = 1; i < 12; i += 2) c.fillText(s, 0, i);
     } else {
-      c.fillStyle = 'rgba(40,0,8,.5)';
-      c.filter = 'blur(6px)';
-      c.fillText(s, 3, 12);
-      c.filter = 'none';
+      // soft drop shadow via shadowBlur (iOS Safari ignores canvas blur filters): the text is drawn
+      // off to the side and only its shadow lands here
+      c.save();
+      c.shadowColor = 'rgba(40,0,8,.5)';
+      // shadow offsets and blur are in canvas pixels, not the current transform's units
+      const m = c.getTransform();
+      c.shadowBlur = 12 * Math.abs(m.a);
+      c.shadowOffsetX = (3 + 4000) * m.a;
+      c.shadowOffsetY = 12 * m.d;
+      c.fillStyle = '#000';
+      c.fillText(s, -4000, 0);
+      c.restore();
       for (let i = 9; i > 0; i--) {
         c.fillStyle = i > 6 ? '#050f2a' : NAVY;
         c.fillText(s, 0, i);
