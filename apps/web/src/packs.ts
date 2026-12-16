@@ -672,6 +672,8 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
   let near = -1;
   let lastTick = 0;
+  /** how far through the run the reel is (0 → 1): the ticks climb in pitch and weight as it slows */
+  let prog = 0;
   let tensed = false;
   const place = (pos: number) => {
     strip.style.transform = `translate3d(${pos}px,0,0)`;
@@ -688,7 +690,9 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
       const now = performance.now();
       if (near >= 0 && now - lastTick > 45) {
         lastTick = now;
-        sfx.play('pack_reel_tick', { rate: 0.96 + Math.random() * 0.08, gain: 0.7 });
+        // early ticks are a low blur; the last few are high, loud and far apart: every one counts
+        const u = prog * prog;
+        sfx.play('pack_reel_tick', { rate: 0.82 + u * 0.6 + Math.random() * 0.03, gain: 0.45 + u * 0.75 });
       }
       pointer.classList.remove('tick');
       void pointer.offsetWidth;
@@ -715,9 +719,10 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     const swell = sfx.duration('pack_reel_tension') * 1000;
     if (!tensed && swell && e >= PULL * 0.55 + RUN - swell) {
       tensed = true;
-      sfx.play('pack_reel_tension');
+      sfx.play('pack_reel_tension', { gain: 1.3 });
     }
     const k = Math.min(1, Math.max(0, e - PULL * 0.55) / RUN);
+    prog = k;
     const pos = start + (target() - start) * prof(k) + pull;
     place(pos);
     // speed drives the blur, the centre light and the sparks
@@ -744,8 +749,8 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     setTimeout(() => {
       items[AT]!.classList.add('won');
       sfx.play('pack_land');
-      // one reveal sting for every tier, and its own for a legendary (Chris, 16 Dec)
-      sfx.play(o.tier === 1 ? 'prize_legendary' : 'prize_epic');
+      // one reveal sting for every tier, and its own for a legendary (Chris, 16 Dec); rarer is bigger and brighter
+      sfx.play(o.tier === 1 ? 'prize_legendary' : 'prize_epic', { gain: o.tier <= 2 ? 1.4 : 1.1, rate: o.tier <= 2 ? 1.06 : 1 });
       wrap.classList.add('landed', `t${o.tier}`);
       sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 60 : 22);
       setTimeout(() => showResult(p, opens, i), 1000);
