@@ -23,6 +23,8 @@ export interface SoundTheme {
   music?: Partial<Record<MusicKey, string>>;
   /** recorded ambience loop, under everything (follows the sound-effects switch) */
   ambience?: string;
+  /** how loud the ambience loop sits (0–1, default 0.55) */
+  ambienceLevel?: number;
 }
 
 export type MusicKey = 'base' | 'feature' | 'bigwin';
@@ -232,7 +234,7 @@ export class SoundKit {
       this.song('base');
       cue('featureEnd', () => this.fanfare(0.8));
     });
-    bus.on('strike', ({ power }) => cue('thunder', () => this.thunder(power), { gain: Math.min(1, 0.5 + power * 0.5), rate: 0.88 + Math.random() * 0.17 }));
+    bus.on('strike', ({ power }) => cue('thunder', () => this.thunder(power), { gain: Math.min(0.7, 0.25 + power * 0.4), rate: 0.88 + Math.random() * 0.17 }));
     bus.on('wildExpand', () => cue('zap', () => this.zap()));
     bus.on('coinLand', () => cue('coinLand', () => this.coinLand(this.coins++, 1.2)));
     bus.on('coinCount', () => cue('countTick', () => this.tick()));
@@ -482,7 +484,7 @@ export class SoundKit {
     this.out.gain.value = 0.9;
     this.out.connect(comp).connect(ctx.destination);
     this.sfxBus = this.bus(0.9);
-    this.ambBus = this.bus(0.55);
+    this.ambBus = this.bus(this.theme.ambienceLevel ?? 0.55);
     this.musicBus = this.bus(0.42);
     // shared reverb: a big wet space (prairie under a storm)
     this.verb = ctx.createConvolver();
@@ -514,7 +516,7 @@ export class SoundKit {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.sfxBus.gain.setTargetAtTime(this._sfx ? 0.9 : 0, t, 0.05);
-    this.ambBus.gain.setTargetAtTime(this._sfx ? 0.55 : 0, t, 0.2);
+    this.ambBus.gain.setTargetAtTime(this._sfx ? this.theme.ambienceLevel ?? 0.55 : 0, t, 0.2);
     this.verbSend.gain.setTargetAtTime(this._sfx || this._music ? 0.5 : 0, t, 0.1);
     this.musicBus.gain.setTargetAtTime(this._music ? 0.42 : 0, t, 0.3);
   }
