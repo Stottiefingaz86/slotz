@@ -49,6 +49,7 @@ SPEC = [
     # Plinko: many balls at once, so pegs are a light patter and only the big buckets speak up
     (r'plinko:peg_hit', 'tick', 0.2),
     (r'plinko:drop', 'tick', 0.3),
+    (r'plinko:land$', 'small', 1.2),
     (r'plinko:land_low', 'small', 0.5),
     (r'plinko:land_mid', 'small', 1.0),
     (r'plinko:land_high', 'mid', 2.0),

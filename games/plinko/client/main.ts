@@ -19,10 +19,13 @@ function pegSound(row: number, rows: number) {
   const take = ['peg_hit_1', 'peg_hit_2', 'peg_hit_3', 'peg_hit_4'].filter((n) => audio.has(n));
   audio.play(take[Math.floor(Math.random() * take.length)] ?? 'peg_hit_1', { rate: 0.92 + (row / Math.max(1, rows)) * 0.3 + Math.random() * 0.05, gain: 0.55 });
 }
-/** the landing: dull on a low multiplier, a chime above 1×, a fanfare from 10×; the top bucket gets its own if made */
-function landSound(x: number, top: boolean) {
-  if (top && audio.has('land_top')) return audio.play('land_top');
-  audio.play(x >= 10 ? 'land_high' : x >= 1 ? 'land_mid' : 'land_low', { gain: x >= 1 ? 1 : 0.7 });
+/**
+ * the landing: one cheerful pop for every bucket, pitched by what it pays: low buckets sit low and soft,
+ * 1× is the take as recorded, and each doubling above that climbs ~3 semitones (capped at ~1.25 octaves)
+ */
+function landSound(x: number) {
+  const semis = Math.max(-8, Math.min(15, Math.log2(Math.max(0.05, x)) * 3));
+  audio.play('land', { rate: Math.pow(2, semis / 12), gain: x >= 1 ? Math.min(1.2, 0.85 + Math.log10(x) * 0.15) : 0.6 });
 }
 import { Board, bucketRgb, fmtX, rgb } from './board.js';
 
@@ -183,7 +186,7 @@ async function dropBall(bet: number) {
     st.pending += r.win;
     showBalance();
     board.drop(pathDirs(r.path, rows), () => {
-      landSound(r.x, r.x >= Math.max(...table()));
+      landSound(r.x);
       st.pending -= r.win;
       showBalance();
       const d: Drop = { nonce: r.nonce, bet, x: r.x, win: r.win, risk, rows, path: r.path, serverSeedHash: r.serverSeedHash, clientSeed, bucket: r.bucket };
