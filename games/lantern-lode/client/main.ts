@@ -107,6 +107,7 @@ const audio = new GameAudio({
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
+  cart_full: './sfx/cart_full.mp3',
   bigwin_start: './sfx/bigwin_start.mp3',
 });
 /** tumbles so far in this spin's chain */
@@ -458,7 +459,7 @@ async function motherLode(book: Book, review = false) {
   if (!review) cart.set(st.capacity, false);
   cart.shine();
   digby.pose('push', 2600);
-  sfx('trigger');
+  audio.play('cart_full');
   await panel({
     art: ['./art/digby_push.png', './art/cart.png'],
     kicker: 'Your cart is full',
