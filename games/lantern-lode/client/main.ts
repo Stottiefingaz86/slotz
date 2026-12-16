@@ -107,6 +107,7 @@ const audio = new GameAudio({
   goldrush_respin: './sfx/goldrush_respin.mp3',
   respins_reset: './sfx/respins_reset.mp3',
   goldrush_collect: './sfx/goldrush_collect.mp3',
+  jackpot_full: './sfx/jackpot_full.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
@@ -366,6 +367,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         total = Number(e.total);
         if (e.full) {
           digby.pose('cheer', 3000);
+          audio.play('jackpot_full');
           await panel({ art: ['./art/cart.png'], kicker: 'Every cell filled', title: 'Mother Lode', text: `Jackpot: ${fmtX(Number(e.jackpot))} your bet`, cta: 'Collect' });
         }
         hud.win(total * bet(), true);
