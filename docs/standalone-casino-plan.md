@@ -262,11 +262,18 @@ The same suite covers every game: intro, features, bonus buys, tap and slam mid-
 
 ---
 
-## 6. Open questions for Chris
+## 6. Decisions (16 Dec)
 
-1. **Brand:** is the casino "Raw Studio", or a casino brand of its own with Raw Studio as the games studio?
-2. **Sign-up:** email and password first. Do we also want social or Web3 sign-in at launch?
-3. **Welcome offer and VIP:** the shape of the welcome package, and the VIP level names and look.
-4. **Languages:** English only at first?
-5. **Live chat:** Intercom specifically, or open to an alternative?
-6. **Design:** new screens follow the current lobby look (grey, no yellow or gold UI, no box strokes). Painted AI art for VIP badges, level-up and race trophies?
+- **Brand:** the casino is **Raw Casino** (wordmark and RC crown mark). The games stay "by Raw Studio".
+- **Sign-up:** email and password, plus social sign-in and Web3 wallet sign-in at launch.
+- **Language selector** in the header from Phase 1.
+- **Logged out = demo play.** Everything can be browsed and every game played in demo; money actions open Register.
+- **Design bar:** match Stake, Rainbet and Winna (see `research/vip-and-missions-teardown.md`).
+  - Imagery leads: a 3D hero render, a custom icon set and tier badges, all made before a page is built.
+  - No text-only placeholder screens on the demo.
+
+## 7. Still open
+
+1. Welcome package shape.
+2. Languages at launch (English plus which others).
+3. Live chat provider (Intercom or an alternative).
