@@ -378,6 +378,8 @@ function bannerStep(dir: number) {
 type Reward = { id: string; name: string; amount: number; readyAt: number; note: string };
 const RW_ICON: Record<string, string> = { rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
 let rewardsCache: Reward[] = [];
+/** which list the Rewards popover shows: the claimable rewards (default) or pack prizes waiting to be played */
+let rwTab: 'rewards' | 'prizes' = 'rewards';
 const until = (t: number) => {
   const s = Math.max(0, Math.round((t - Date.now()) / 1000));
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -400,7 +402,17 @@ function renderRewards() {
   const pop = $('[data-rw-pop]');
   const fun = state.mode === 'fun';
   const mine = unclaimed();
-  pop.innerHTML = `${mine.length ? `<div class="rw-sec"><span>Your prizes</span><small>${mine.length}</small></div><div class="rw-list rw-prizes">${mine.map(prizeRow).join('')}</div><div class="rw-sec"><span>Rewards</span></div>` : ''}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>0.5% Rakeback</b><small>Back on every bet, claim any time</small></div></div>
+  const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length;
+  if (!mine.length) rwTab = 'rewards';
+  const tabs = `<div class="rw-tabs" role="tablist">
+      <button role="tab" data-rw-tab="rewards" aria-selected="${rwTab === 'rewards'}">Rewards${ready ? `<small>${ready}</small>` : ''}</button>
+      <button role="tab" data-rw-tab="prizes" aria-selected="${rwTab === 'prizes'}" ${mine.length ? '' : 'disabled'}>Your prizes${mine.length ? `<small>${mine.length}</small>` : ''}</button>
+    </div>`;
+  if (rwTab === 'prizes') {
+    pop.innerHTML = `${tabs}<div class="rw-list rw-prizes">${mine.map(prizeRow).join('')}</div>`;
+    return;
+  }
+  pop.innerHTML = `${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>0.5% Rakeback</b><small>Back on every bet, claim any time</small></div></div>
     <div class="rw-list">${rewardsCache
       .map((r) => {
         const ready = r.amount > 0 && r.readyAt <= Date.now();
@@ -413,6 +425,7 @@ function renderRewards() {
 async function openRewards(open = $('[data-rw-pop]').hidden) {
   const pop = $('[data-rw-pop]');
   if (!open) return void (pop.hidden = true);
+  rwTab = 'rewards';
   await loadRewards();
   renderRewards();
   pop.hidden = false;
@@ -908,6 +921,11 @@ async function boot() {
       syncHeaderPop();
     }
     if (t.closest('[data-rewards]')) return void openRewards();
+    const rt = t.closest<HTMLElement>('[data-rw-tab]');
+    if (rt) {
+      rwTab = rt.dataset.rwTab as 'rewards' | 'prizes';
+      return renderRewards();
+    }
     if (!t.closest('[data-rw-pop]')) $('[data-rw-pop]').hidden = true;
     const fav = t.closest<HTMLElement>('[data-fav]');
     if (fav) {

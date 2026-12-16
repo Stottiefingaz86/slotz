@@ -318,12 +318,18 @@ body.lobby {
 .btn-claim[disabled] { background: var(--s2); color: var(--muted); font-weight: 600; cursor: default; }
 /* pack prizes kept for later: a thumb of the game, the prize, Play and Sell */
 .rw-pop { max-height: min(640px, calc(100vh - 120px)); overflow-y: auto; }
+.rw-tabs { display: flex; gap: 4px; margin: 12px 14px; padding: 4px; border-radius: 10px; background: var(--s2); }
+.rw-tabs button { flex: 1; height: 34px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 13.5px; font-weight: 700; transition: background 0.15s, color 0.15s; }
+.rw-tabs button[aria-selected='true'] { background: var(--s1); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.rw-tabs button:hover:not([disabled]):not([aria-selected='true']) { color: var(--text-2); }
+.rw-tabs button[disabled] { opacity: 0.45; cursor: default; }
+.rw-tabs small { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; background: var(--acc); color: #fff; font-size: 11px; font-weight: 700; }
 .rw-sec { display: flex; align-items: center; gap: 8px; padding: 12px 18px 6px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .rw-sec small { min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px; display: inline-grid; place-items: center; background: var(--s2); color: var(--text-2); font-size: 11px; letter-spacing: 0; }
 .rw-prize { --tier: #9aabba; }
 .rw-prize.t1 { --tier: #ff5fd8; } .rw-prize.t2 { --tier: #b79bff; } .rw-prize.t3 { --tier: #4cc4ff; }
 .rw-pz { width: 44px; height: 56px; border-radius: 8px; overflow: hidden; flex: none; background: var(--s2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tier) 70%, transparent); }
-.rw-pz img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rw-pz img { width: 100%; height: 100%; object-fit: cover; object-position: 78% 30%; display: block; }
 .rw-tier { font-style: normal; font-weight: 700; color: var(--tier); }
 .rw-pz-acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; flex: none; }
 .rw-pz-acts .btn-claim { min-width: 84px; height: 32px; font-size: 13px; }
