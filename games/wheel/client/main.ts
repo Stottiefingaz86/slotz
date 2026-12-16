@@ -8,8 +8,9 @@ import { coin, icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
 
-// recorded sound: short effects ship packed (sfx/pack.mp3); music joins when it is made
-const audio = new GameAudio({});
+// recorded sound: a disco loop under the wheel; short effects ship packed (sfx/pack.mp3)
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3' }, { sfx: 0.9, music: 0.4 });
+audio.song('music_base');
 let lastTick = 0;
 /** the clicker: low and soft while the wheel flies, higher and heavier as it crawls to a stop */
 function tickSound(u: number) {
