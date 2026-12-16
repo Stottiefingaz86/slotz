@@ -744,7 +744,8 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     setTimeout(() => {
       items[AT]!.classList.add('won');
       sfx.play('pack_land');
-      sfx.play((['', 'prize_legendary', 'prize_epic', 'prize_rare', 'prize_common'] as const)[o.tier] || 'prize_common');
+      // one reveal sting for every tier, and its own for a legendary (Chris, 16 Dec)
+      sfx.play(o.tier === 1 ? 'prize_legendary' : 'prize_epic');
       wrap.classList.add('landed', `t${o.tier}`);
       sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 60 : 22);
       setTimeout(() => showResult(p, opens, i), 1000);
