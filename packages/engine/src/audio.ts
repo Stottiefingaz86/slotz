@@ -38,6 +38,7 @@ export type SoundCue =
   | 'boltLand3'
   | 'coinLand'
   | 'lineWin'
+  | 'lineWinBig'
   | 'bigWin'
   | 'featureTrigger'
   | 'featureEnd'
@@ -131,7 +132,8 @@ export class SoundKit {
       }
       else if (/^[CK]/.test(symbol)) cue('coinLand', () => this.coinLand(this.coins++));
     });
-    bus.on('winShow', ({ amountX }) => cue('lineWin', () => this.win(amountX)));
+    // a win of the bet or more gets the bigger crack, if there is one
+    bus.on('winShow', ({ amountX }) => cue(amountX >= 1 && this.buffers.lineWinBig ? 'lineWinBig' : 'lineWin', () => this.win(amountX)));
     bus.on('winTier', ({ tier }) => cue('bigWin', () => this.bigWin(tier)));
     bus.on('featureTrigger', () => {
       this.feature = true;
