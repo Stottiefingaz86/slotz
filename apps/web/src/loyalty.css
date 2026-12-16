@@ -670,3 +670,4 @@ body.rail .sn-vipw .snm-ic .medal { --s: 36px; }
 @media (prefers-reduced-motion: reduce) { .foil { transform: none !important; } }
 .foil > em { position: absolute; z-index: 2; }
 .fl-topo { opacity: 0.6; }
+.vl.foil > em { top: 10px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
