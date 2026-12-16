@@ -37,7 +37,7 @@ export interface GameEvents extends Record<string, unknown> {
   /** the feature wheel steps up a tier */
   tierUp: { tier: string };
   /** the feature wheel comes to rest */
-  wheelStop: Record<string, never>;
+  wheelStop: { value: number };
   /** one win coin reaches the win box */
   coinHit: Record<string, never>;
   /** the win amount starts rolling up, for this long */

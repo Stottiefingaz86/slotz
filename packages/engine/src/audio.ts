@@ -39,6 +39,8 @@ export type SoundCue =
   | 'tierUp'
   | 'wheelTick'
   | 'wheelStop'
+  | 'prizeSmall'
+  | 'prizeBig'
   | 'coinHit'
   | 'countLoop'
   | 'countEnd'
@@ -138,7 +140,11 @@ export class SoundKit {
     // each power slot a semitone higher than the last, up to an octave
     bus.on('meterFill', ({ step }) => cue('meterFill', () => undefined, { rate: Math.pow(2, Math.min(step - 1, 12) / 12) }));
     bus.on('tierUp', () => cue('tierUp', () => undefined));
-    bus.on('wheelStop', () => cue('wheelStop', () => undefined));
+    // the clunk, then the prize: a bigger sting for 20× the bet and up
+    bus.on('wheelStop', ({ value }) => {
+      cue('wheelStop', () => undefined);
+      if (value > 0) window.setTimeout(() => cue(value >= 20 ? 'prizeBig' : 'prizeSmall', () => undefined), 140);
+    });
     // a click per peg: the wheel slowing down slows the clicks down by itself
     let lastPeg = 0;
     bus.on('wheelTick', () => {

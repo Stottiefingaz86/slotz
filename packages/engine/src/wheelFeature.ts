@@ -450,7 +450,7 @@ export function createWheelFeature(d: {
       const creep = zoomIn(dur + 1);
       await wait(0.2);
       await wheel.spinTo(index, { duration: dur });
-      bus.emit('wheelStop', {});
+      bus.emit('wheelStop', { value });
       creep.kill();
       wheel.highlight(index);
       wheel.flarePointer(1.5);
@@ -525,7 +525,7 @@ export function createWheelFeature(d: {
       const creep = zoomIn(dur + 1);
       await wait(0.2);
       await wheel.spinTo(index, { duration: dur });
-      bus.emit('wheelStop', {});
+      bus.emit('wheelStop', { value });
       creep.kill();
       if (value > 0) {
         wheel.highlight(index);
