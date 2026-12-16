@@ -328,33 +328,50 @@ const SPOT = {
   popular: { label: 'Popular', icon: 'heart', rank: 2 },
 } as const;
 let bannerTimer = 0;
-/** the home banner: the studio's logo sting plays muted on a loop behind a welcome and two ways in */
+/** the home banner: the studio's logo sting, full width, with its sound on unless the player has turned sound off */
+let heroAudible = false;
 function renderHero() {
   const box = $('[data-hero]');
   box.innerHTML = `<div class="hero-media">
-      <video class="hero-video" data-hero-video src="media/hero/raw-sting.mp4" poster="media/hero/raw-sting.jpg" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>
-      <button class="hero-snd" data-hero-snd aria-label="Play the sound" aria-pressed="false">${svg('mute')}</button>
-    </div>
-    <div class="hero-copy">
-      <span class="hero-kick">${esc(state.studio)}</span>
-      <h1>Original games, made in-house</h1>
-      <p>Slots, Originals and scratch cards. Every round provably fair.</p>
-      <div class="hero-acts"><button class="hero-cta" data-view="slots">Explore games</button><button class="hero-alt" data-view="packs">${svg('bolt')}<span>Booster Packs</span></button></div>
+      <video class="hero-video" data-hero-video src="media/hero/raw-sting.mp4" poster="media/hero/raw-sting.jpg" autoplay muted loop playsinline preload="auto" aria-label="${esc(state.studio)}"></video>
+      <button class="hero-snd" data-hero-snd aria-label="Mute" aria-pressed="true">${svg('vol')}</button>
     </div>`;
   const v = box.querySelector<HTMLVideoElement>('[data-hero-video]')!;
   const snd = box.querySelector<HTMLButtonElement>('[data-hero-snd]')!;
-  snd.addEventListener('click', () => {
-    v.muted = !v.muted;
-    if (!v.muted) {
-      v.currentTime = 0;
-      void v.play().catch(() => undefined);
-    }
+  const paint = () => {
     snd.innerHTML = svg(v.muted ? 'mute' : 'vol');
     snd.setAttribute('aria-pressed', String(!v.muted));
     snd.setAttribute('aria-label', v.muted ? 'Play the sound' : 'Mute');
+  };
+  const unmute = () => {
+    v.muted = false;
+    void v.play().then(paint).catch(() => {
+      // the browser wants a tap first: stay muted for now, and turn the sound on at the first one
+      v.muted = true;
+      paint();
+      const once = () => {
+        removeEventListener('pointerdown', once, true);
+        removeEventListener('keydown', once, true);
+        if (heroAudible && state.view === 'home') unmute();
+      };
+      addEventListener('pointerdown', once, true);
+      addEventListener('keydown', once, true);
+    });
+  };
+  snd.addEventListener('click', (e) => {
+    e.stopPropagation();
+    heroAudible = v.muted;
+    if (v.muted) unmute();
+    else {
+      v.muted = true;
+      paint();
+    }
   });
-  // only the home page has the banner; it rests (and goes quiet) everywhere else
+  // sound on by default, unless the player has switched sound off in a game
+  heroAudible = store.get('sound', 'true') !== 'false';
+  paint();
   syncHero();
+  if (heroAudible) unmute();
 }
 function syncHero() {
   const box = $('[data-hero]');
@@ -362,10 +379,15 @@ function syncHero() {
   box.hidden = !on;
   const v = box.querySelector<HTMLVideoElement>('[data-hero-video]');
   if (!v) return;
-  if (on) void v.play().catch(() => undefined);
-  else {
+  if (on) {
+    v.muted = !heroAudible;
+    void v.play().catch(() => {
+      v.muted = true;
+      void v.play().catch(() => undefined);
+    });
+  } else {
     v.pause();
-    if (!v.muted) box.querySelector<HTMLButtonElement>('[data-hero-snd]')?.click();
+    v.muted = true;
   }
 }
 
