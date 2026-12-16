@@ -91,7 +91,7 @@ export const badge = (tier: string, size: 'sm' | 'md' | 'lg' = 'md') => `<i clas
 /** the player's level in one line: mark, name, progress to the next (account menu, side nav) */
 export function levelLine(kind: 'menu' | 'nav') {
   const v = vip;
-  if (!v) return '';
+  if (!v || !LOYALTY_UI) return '';
   const to = v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level';
   if (kind === 'nav')
     return `<button class="sn-row sn-vip" data-view="vip" data-tip="VIP Club · ${esc(v.level.name)}">${badge(v.level.tier, 'sm')}<span class="sn-t">VIP Club</span><span class="sn-lv t-${esc(v.level.tier)}">${esc(v.level.name)}</span><i class="sn-vbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></button>`;

@@ -271,7 +271,8 @@ function renderNav() {
   const rows = n.rows
     .map((r) => {
       if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
-      if ('vip' in r) return levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>`;
+      // the VIP Club waits for its art (?missions previews it)
+      if ('vip' in r) return LOYALTY_UI ? levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>` : '';
       const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
       const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
       if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
@@ -550,7 +551,7 @@ function renderContent() {
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
   document.body.classList.toggle('page-vip', !q && state.view === 'vip');
-  if (!q && state.view === 'vip') {
+  if (!q && state.view === 'vip' && LOYALTY_UI) {
     $('[data-content]').innerHTML = vipPage();
     return;
   }
