@@ -3,6 +3,7 @@
  * buy 1/3/5, try free), tearing the pack open, the prize reel, and the prize: play it now
  * (the game opens with the bonus on), sell it back, or open the next pack.
  */
+import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import './packs.css';
 import type { PlatformClient } from '../../../packages/platform/src/client.js';
@@ -327,18 +328,28 @@ function opening(p: ShopPack, opens: Opened[], i: number) {
     p.color,
   );
   const pk = el.querySelector<HTMLElement>('.pk-tearable')!;
+  sfx.play('pack_start');
   tilt(pk, 8);
   const top = pk.querySelector<HTMLElement>('.pk-top')!;
   let progress = 0;
   let done = false;
   let start: { x: number; w: number } | null = null;
+  // the rip sound once, as soon as the tear is properly under way
+  let ripped = false;
+  const rip = () => {
+    if (ripped) return;
+    ripped = true;
+    sfx.play('pack_tear');
+  };
   const set = (t: number) => {
     progress = Math.max(0, Math.min(1, t));
+    if (progress > 0.18) rip();
     pk.style.setProperty('--tear', String(progress));
   };
   const finish = () => {
     if (done) return;
     done = true;
+    rip();
     pk.classList.add('torn');
     el.querySelector('.pk-hint')?.classList.add('gone');
     el.querySelector('.pk-tap')?.classList.add('gone');
@@ -352,6 +363,7 @@ function opening(p: ShopPack, opens: Opened[], i: number) {
     start = { x: e.clientX, w: r.width };
     top.setPointerCapture(e.pointerId);
     pk.classList.add('tearing');
+    sfx.play('pack_crinkle');
   });
   top.addEventListener('pointermove', (e) => {
     if (!start || done) return;
@@ -375,6 +387,7 @@ function opening(p: ShopPack, opens: Opened[], i: number) {
   function autoTear() {
     if (done) return;
     pk.classList.add('tearing', 'auto');
+    sfx.play('pack_crinkle');
     const t0 = performance.now();
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / 650);
@@ -649,6 +662,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const t0 = performance.now();
   let last = 0;
   let lastT = t0;
+  sfx.play('pack_reel_start');
   const pointer = el.querySelector<HTMLElement>('.pk-pointer')!;
   const blurEl = el.querySelector('#pk-mb feGaussianBlur')!;
   const track = el.querySelector<HTMLElement>('.pk-track')!;
@@ -666,6 +680,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
       items[near]?.classList.remove('hot');
       items[n]?.classList.add('hot');
       near = n;
+      if (near >= 0) sfx.play('pack_reel_tick', { rate: 0.96 + Math.random() * 0.08, gain: 0.7 });
       pointer.classList.remove('tick');
       void pointer.offsetWidth;
       pointer.classList.add('tick');
@@ -713,6 +728,8 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     // a beat of stillness, then the reveal
     setTimeout(() => {
       items[AT]!.classList.add('won');
+      sfx.play('pack_land');
+      sfx.play((['', 'prize_legendary', 'prize_epic', 'prize_rare', 'prize_common'] as const)[o.tier] || 'prize_common');
       wrap.classList.add('landed', `t${o.tier}`);
       sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 60 : 22);
       setTimeout(() => showResult(p, opens, i), 1000);

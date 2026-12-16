@@ -14,6 +14,7 @@ import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MATCH_HIT, MATCH_LOSERS, MATCH_PRIZES, MATCH_RTP, MATCH_SERIES, MATCH_SERIES_SIZE, matchCard, matchPay } from '../../../packages/platform/src/scratchMatch.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
+import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome, TICKET_ICON } from '../../../packages/shell/src/chrome.js';
 import { CardView } from './card.js';
 import { money as fmtPrize } from './print.js';
@@ -289,6 +290,7 @@ function winCard(title: string, x: number, win: number) {
 
 let toastT = 0;
 function toast(text: string, _kind: 'win' | 'err' | 'info' = 'info') {
+  if (_kind === 'err') sfx.play('error');
   void toastT;
   chrome.toast(text);
 }

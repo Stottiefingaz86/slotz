@@ -10,6 +10,7 @@ import { connect, type PlatformClient } from '../../../packages/platform/src/cli
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
+import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { CHIPS, cardEl, chipHtml, chipsFor, setFace, suitSvg } from './cards.js';
 import { Table } from './table.js';
@@ -495,6 +496,7 @@ function hideBanner() {
 }
 let toastT = 0;
 function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
+  if (kind === 'err') sfx.play('error');
   const el = $('[data-toast]');
   el.textContent = text;
   el.className = `toast ${kind}`;
@@ -631,8 +633,8 @@ function wire() {
       if (b.main + Math.min(b.pp, b.main) + Math.min(b.t21, b.main) > st.balance) return toast('Not enough balance', 'err');
       return setBets(b);
     }
-    if (t.closest('[data-half]')) return scaleBets(0.5);
-    if (t.closest('[data-double]')) return scaleBets(2);
+    if (t.closest('[data-half]')) return sfx.bet(false), scaleBets(0.5);
+    if (t.closest('[data-double]')) return sfx.bet(true), scaleBets(2);
     if (t.closest('[data-clear]')) return setBets({ main: 0, pp: 0, t21: 0 });
     if (t.closest('[data-undo]')) {
       const b = undo.pop();

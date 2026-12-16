@@ -8,6 +8,7 @@ import { Application, Assets, Container, Graphics, Sprite, Texture, TilingSprite
 import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.js';
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { sfx as shared } from '../../../packages/shell/src/sfx.js';
 import { Ambient } from './ambient.js';
 import { Board, glowTexture, type WinLine } from './board.js';
 
@@ -145,6 +146,7 @@ async function spin() {
   spinBet = st.remote?.rgs?.freeRound?.('base')?.bet;
   if (spinBet === undefined && bet() > st.balance + 1e-9) {
     stopAuto();
+    shared.play('error');
     chrome.toast('Not enough balance');
     return;
   }

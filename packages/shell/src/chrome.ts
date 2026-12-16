@@ -6,6 +6,7 @@
  * The game supplies each tab's content; settings (sound, music, reduced motion) are shared
  * with the slots through the same stored keys.
  */
+import { sfx } from './sfx.js';
 import { coin, icons } from './icons.js';
 import { css } from './styles.js';
 
@@ -221,7 +222,8 @@ export class GameChrome {
     return this.isOpen || !!this.root.querySelector('[data-c-small].open');
   }
   private small(which: 'bet' | 'auto') {
-    this.close();
+    if (!this.anyOpen()) sfx.play('panel_open');
+    this.close(true);
     if (which === 'bet') this.renderBets();
     else this.renderAuto();
     this.q(`[data-c-small=${which}]`).classList.add('open');
@@ -229,6 +231,7 @@ export class GameChrome {
   }
   private pickBet(i: number) {
     const bar = this.o.bar!;
+    if (i !== bar.betIndex) sfx.bet(i > bar.betIndex, i / Math.max(1, bar.bets.length - 1));
     bar.betIndex = i;
     bar.onBet(i);
     this.setBet(i);
@@ -281,14 +284,20 @@ export class GameChrome {
   topInset() {
     return this.q('.sm-top').getBoundingClientRect().bottom;
   }
+  private anyOpen() {
+    return this.isOpen || !!this.root.querySelector('[data-c-small].open');
+  }
   openMenu(tab: ChromeTab = this.tab) {
+    if (!this.anyOpen()) sfx.play('panel_open');
+    else this.root.querySelectorAll('[data-c-small].open').forEach((el) => el.classList.remove('open'));
     this.tab = tab;
     this.isOpen = true;
     this.render();
     this.q('[data-c-sheet]').classList.add('open');
     this.q('.sm-scrim').classList.add('open');
   }
-  close() {
+  close(quiet = false) {
+    if (!quiet && this.anyOpen()) sfx.play('panel_close');
     this.isOpen = false;
     this.root.querySelectorAll('[data-c-small].open').forEach((el) => el.classList.remove('open'));
     this.q('[data-c-sheet]').classList.remove('open');
@@ -320,6 +329,7 @@ export class GameChrome {
     const b = this.q('[data-c=sound]');
     b.innerHTML = this.settings.sound ? icons.soundOn : icons.soundOff;
     b.setAttribute('aria-pressed', String(this.settings.sound));
+    sfx.setOn(this.settings.sound);
     this.o.onSettings?.(this.settings);
   }
 

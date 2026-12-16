@@ -1,3 +1,4 @@
+import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import '@fontsource-variable/montserrat';
@@ -418,6 +419,7 @@ async function claim(id: string, btn: HTMLElement) {
   btn.setAttribute('disabled', '');
   try {
     const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: id });
+    if (r.balance > state.balance) sfx.play('balance_win');
     state.balance = r.balance;
     renderTop();
     confetti(btn);
@@ -859,6 +861,7 @@ async function boot() {
     logo: () => state.logo,
     promo: (id) => byId(id)?.promo,
     setBalance: (m) => {
+      if (m > state.balance) sfx.play('balance_win');
       state.balance = m;
       renderTop();
     },

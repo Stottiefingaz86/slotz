@@ -6,6 +6,7 @@ import { goldMark } from '../../../packages/platform/src/brand.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
+import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { Road, fmtX } from './road.js';
 
@@ -333,6 +334,7 @@ function winCard(title: string, x: number, win: number) {
 
 let toastT = 0;
 function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
+  if (kind === 'err') sfx.play('error');
   const el = $('[data-toast]');
   el.textContent = text;
   el.className = `toast ${kind}`;
@@ -440,8 +442,8 @@ function wire() {
     }
     if (t.closest('[data-act]')) return mainAction();
     if (t.closest('[data-cash]')) return void cashOut();
-    if (t.closest('[data-half]')) return setBet(Math.round(betMicros() / 2));
-    if (t.closest('[data-double]')) return setBet(Math.min(st.balance, betMicros() * 2));
+    if (t.closest('[data-half]')) return sfx.bet(false), setBet(Math.round(betMicros() / 2));
+    if (t.closest('[data-double]')) return sfx.bet(true), setBet(Math.min(st.balance, betMicros() * 2));
     if (t.closest('[data-canvas]') && open() && st.tab === 'manual') return void go();
     if (t.closest('[data-fair-open]')) return chrome.openMenu('fair');
     if (t.closest('[data-rotate]')) return void rotate();
@@ -478,8 +480,8 @@ function wire() {
       if (!e.repeat) mainAction();
     }
     if (e.key === 'c' && open()) void cashOut();
-    if (e.key === 'a' && !st.auto.running && !open()) setBet(Math.round(betMicros() / 2));
-    if (e.key === 's' && !st.auto.running && !open()) setBet(Math.min(st.balance, betMicros() * 2));
+    if (e.key === 'a' && !st.auto.running && !open()) sfx.bet(false), setBet(Math.round(betMicros() / 2));
+    if (e.key === 's' && !st.auto.running && !open()) sfx.bet(true), setBet(Math.min(st.balance, betMicros() * 2));
   });
 }
 

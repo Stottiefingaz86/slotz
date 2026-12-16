@@ -1,3 +1,4 @@
+import { sfx } from './sfx.js';
 import type { Game } from '../../engine/src/game.js';
 import { SPEEDS } from '../../engine/src/presets.js';
 import { coin, icons } from './icons.js';
@@ -246,10 +247,12 @@ export class Shell {
     this.root.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-tab],[data-bet],[data-ap]');
       if (!el) return;
-      if (el.dataset.a !== 'spin') this.game.sound?.click();
+      if (el.dataset.a !== 'spin' && el.dataset.a !== 'betUp' && el.dataset.a !== 'betDown' && !el.dataset.bet) this.game.sound?.click();
       if (el.dataset.tab) return this.setTab(el.dataset.tab as Tab);
       if (el.dataset.bet) {
-        this.game.betIndex = Number(el.dataset.bet);
+        const to = Number(el.dataset.bet);
+        if (to !== this.game.betIndex) sfx.bet(to > this.game.betIndex, to / Math.max(1, this.game.betLevels.length - 1));
+        this.game.betIndex = to;
         this.refresh();
         return this.renderBets();
       }
@@ -266,7 +269,9 @@ export class Shell {
         case 'betUp': case 'betDown': {
           if (this.game.busy || this.auto.left) break;
           const n = this.game.betIndex + (el.dataset.a === 'betUp' ? 1 : -1);
-          this.game.betIndex = Math.max(0, Math.min(this.game.betLevels.length - 1, n));
+          const to = Math.max(0, Math.min(this.game.betLevels.length - 1, n));
+          if (to !== this.game.betIndex) sfx.bet(to > this.game.betIndex, to / Math.max(1, this.game.betLevels.length - 1));
+          this.game.betIndex = to;
           this.refresh();
           if (this.openSheet === 'bet') this.renderBets();
           break;
@@ -317,7 +322,8 @@ export class Shell {
   }
 
   private open(s: Sheet) {
-    this.close();
+    if (!this.openSheet) sfx.play('panel_open');
+    this.close(true);
     this.openSheet = s;
     if (s === 'menu') this.renderTab();
     if (s === 'bet') this.renderBets();
@@ -327,7 +333,8 @@ export class Shell {
     this.q('.sm-scrim').classList.add('open');
   }
 
-  private close() {
+  private close(quiet = false) {
+    if (this.openSheet && !quiet) sfx.play('panel_close');
     this.openSheet = null;
     this.pendingBuy = '';
     this.root.querySelectorAll('.sm-sheet.open').forEach((el) => el.classList.remove('open'));
@@ -351,6 +358,7 @@ export class Shell {
     if (this.game.busy) return null;
     const cost = mode === 'base' ? 1 : (this.game.data.modes[mode]?.cost ?? this.game.data.modes.bonusBuy?.cost ?? 100);
     if (cost * this.game.bet > this.game.balance + 1e-9) {
+      sfx.play('error');
       this.toast('Not enough balance for this bet');
       return null;
     }
@@ -697,6 +705,7 @@ export class Shell {
     this.q('[data-a=sound]').setAttribute('aria-pressed', String(this.settings.sound));
     this.root.classList.toggle('left', this.settings.leftHanded);
     this.game.reducedMotion = this.settings.reducedMotion;
+    sfx.setOn(this.settings.sound);
     if (this.game.sound) {
       this.game.sound.sfx = this.settings.sound;
       this.game.sound.music = this.settings.music;

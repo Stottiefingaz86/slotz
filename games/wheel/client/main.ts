@@ -5,6 +5,7 @@ import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, type WheelRisk } from '../../../packages/platform/src/wheel.js';
 import { coin, icons } from '../../../packages/shell/src/icons.js';
+import { sfx } from '../../../packages/shell/src/sfx.js';
 import { WheelView, fmtX, rgb, segColor } from './wheel.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -307,6 +308,7 @@ function renderBets() {
 
 let toastT = 0;
 function toast(text: string, kind: 'win' | 'err' | 'info' = 'info') {
+  if (kind === 'err') sfx.play('error');
   const el = $('[data-toast]');
   el.textContent = text;
   el.className = `toast ${kind}`;
@@ -394,8 +396,8 @@ function wire() {
       return sync();
     }
     if (t.closest('[data-act]')) return mainAction();
-    if (t.closest('[data-half]')) return setBet(Math.round(betMicros() / 2));
-    if (t.closest('[data-double]')) return setBet(Math.min(st.serverBalance - st.pending, betMicros() * 2));
+    if (t.closest('[data-half]')) return sfx.bet(false), setBet(Math.round(betMicros() / 2));
+    if (t.closest('[data-double]')) return sfx.bet(true), setBet(Math.min(st.serverBalance - st.pending, betMicros() * 2));
     const risk = t.closest<HTMLElement>('[data-risk]');
     if (risk) return setWheel(risk.dataset.risk as WheelRisk, st.segments);
     if (t.closest('[data-segs-up]')) return setWheel(st.risk, st.segments + 10);
@@ -445,8 +447,8 @@ function wire() {
       e.preventDefault();
       if (!e.repeat) mainAction();
     }
-    if (e.key === 'a' && !st.auto.running) setBet(Math.round(betMicros() / 2));
-    if (e.key === 's' && !st.auto.running) setBet(Math.min(st.serverBalance - st.pending, betMicros() * 2));
+    if (e.key === 'a' && !st.auto.running) sfx.bet(false), setBet(Math.round(betMicros() / 2));
+    if (e.key === 's' && !st.auto.running) sfx.bet(true), setBet(Math.min(st.serverBalance - st.pending, betMicros() * 2));
     if (e.key === 'Escape') $('[data-modal]').hidden = true;
   });
 }
