@@ -108,6 +108,8 @@ const audio = new GameAudio({
   respins_reset: './sfx/respins_reset.mp3',
   goldrush_collect: './sfx/goldrush_collect.mp3',
   jackpot_full: './sfx/jackpot_full.mp3',
+  count_loop: './sfx/count_loop.mp3',
+  count_end: './sfx/count_end.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
@@ -917,14 +919,17 @@ function bigWin(x: number) {
     const b = el.querySelector('b')!;
     const o = { v: 0 };
     const dur = tier === 'Epic' ? 6 : tier === 'Mega' ? 4.5 : 3.2;
-    let tick = 0;
+    // the count rolls under the climb, its pitch rising with the number
+    audio.loop('count_loop', 0.8);
+    audio.bend('count_loop', 1.4, dur);
     const tw = gsap.to(o, {
       v: amount, duration: dur, ease: 'power1.out',
       onUpdate: () => {
         b.textContent = cash(o.v);
-        if (++tick % 4 === 0) sfx('tick');
       },
       onComplete: () => {
+        audio.stop('count_loop', 0.08);
+        audio.play('count_end');
         b.textContent = cash(amount);
         el.classList.add('done');
         gsap.delayedCall(st.auto ? 1.6 : 2.6, close);
@@ -934,6 +939,7 @@ function bigWin(x: number) {
     function close() {
       if (closed) return;
       closed = true;
+      audio.stop('count_loop', 0.08);
       el.classList.remove('show');
       setTimeout(() => el.remove(), 400);
       res();

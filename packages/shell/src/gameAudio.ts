@@ -113,6 +113,17 @@ export class GameAudio {
     this.loops.set(name, { src, g });
   }
 
+  /** glide a running loop's pitch to `rate` over `seconds` (a count-up climbing as it goes) */
+  bend(name: string, rate: number, seconds: number) {
+    const l = this.loops.get(name);
+    if (!l || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const p = l.src.playbackRate;
+    p.cancelScheduledValues(t);
+    p.setValueAtTime(p.value, t);
+    p.linearRampToValueAtTime(rate, t + Math.max(0.05, seconds));
+  }
+
   stop(name: string, fade = 0.15) {
     const l = this.loops.get(name);
     if (!l || !this.ctx) return;
