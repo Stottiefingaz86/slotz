@@ -51,7 +51,7 @@ interface Ctx {
 }
 let ctx: Ctx;
 /** the Missions and VIP Club screens stay hidden until their painted art is in (?missions previews them) */
-export const LOYALTY_UI = true;
+export const LOYALTY_UI = new URLSearchParams(location.search).has('missions');
 export let missions: Missions | null = null;
 export let vip: Vip | null = null;
 
@@ -169,6 +169,8 @@ export function vipPage() {
 
 /** the card that sits at the top of the side nav: today's mission at a glance */
 export function cardHtml() {
+  // the Missions widget waits for its own art (?missions previews it)
+  if (!LOYALTY_UI) return '';
   const m = missions;
   const n = ready();
   const today = m?.days[m.today];
