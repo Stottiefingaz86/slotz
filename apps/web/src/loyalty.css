@@ -699,3 +699,10 @@ body.rail .sn-vipw .snm-ic .medal { --s: 36px; }
 .foil .medal { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
 .vl.foil:not(.got) { filter: none; }
 .vl.foil > em { background: #12161a !important; color: #fff !important; }
+
+/* on a foil plate the RC is printed in dark ink, like the scratch tickets, not a medal on a medal */
+.foil .medal { background: none; box-shadow: none; overflow: visible; }
+.foil .medal::before, .foil .medal::after { display: none; }
+.foil .medal .tier-mark { width: 100%; height: 100%; margin: 0; background: #12161a; animation: none; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
+.vm-head .medal { --s: 72px; }
+.vl.foil .medal { --s: 70px; }
