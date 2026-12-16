@@ -35,6 +35,10 @@ export type SoundCue =
   | 'boltToWheel'
   | 'wheelStrain'
   | 'wheelOpen'
+  | 'meterFill'
+  | 'tierUp'
+  | 'wheelTick'
+  | 'wheelStop'
   | 'coinHit'
   | 'countLoop'
   | 'countEnd'
@@ -131,6 +135,18 @@ export class SoundKit {
     // the harder it strains, the deeper and louder the grind
     bus.on('wheelStrain', ({ strain }) => cue('wheelStrain', () => undefined, { rate: 1.06 - strain * 0.04, gain: 0.7 + strain * 0.08 }));
     bus.on('wheelOpen', () => cue('wheelOpen', () => undefined));
+    // each power slot a semitone higher than the last, up to an octave
+    bus.on('meterFill', ({ step }) => cue('meterFill', () => undefined, { rate: Math.pow(2, Math.min(step - 1, 12) / 12) }));
+    bus.on('tierUp', () => cue('tierUp', () => undefined));
+    bus.on('wheelStop', () => cue('wheelStop', () => undefined));
+    // a click per peg: the wheel slowing down slows the clicks down by itself
+    let lastPeg = 0;
+    bus.on('wheelTick', () => {
+      const now = performance.now();
+      if (now - lastPeg < 28) return;
+      lastPeg = now;
+      cue('wheelTick', () => undefined, { rate: 0.97 + Math.random() * 0.06, gain: 0.8 });
+    });
     bus.on('coinsFly', () => cue('coinFly', () => undefined, { gain: 0.9 }));
     // coins hitting the win box: never closer than 55 ms, each a little different
     let lastHit = 0;

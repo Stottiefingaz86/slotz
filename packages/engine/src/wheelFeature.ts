@@ -392,6 +392,7 @@ export function createWheelFeature(d: {
         onBolt: (p?: Pos) => {
           count++;
           meter.set(count);
+          bus.emit('meterFill', { step: count });
           camera.shake(0.12);
           bus.emit('coinLand', { cell: info.bolt.symbolId });
           if (p) {
@@ -405,6 +406,7 @@ export function createWheelFeature(d: {
           const now = tierFor(count);
           if (now && now.id !== before?.id) {
             // tier up: a strike in the sky, the wheel blows out white and comes back re-skinned
+            bus.emit('tierUp', { tier: now.id });
             d.strike();
             camera.punch(0.05);
             camera.shake(0.25);
@@ -448,6 +450,7 @@ export function createWheelFeature(d: {
       const creep = zoomIn(dur + 1);
       await wait(0.2);
       await wheel.spinTo(index, { duration: dur });
+      bus.emit('wheelStop', {});
       creep.kill();
       wheel.highlight(index);
       wheel.flarePointer(1.5);
@@ -522,6 +525,7 @@ export function createWheelFeature(d: {
       const creep = zoomIn(dur + 1);
       await wait(0.2);
       await wheel.spinTo(index, { duration: dur });
+      bus.emit('wheelStop', {});
       creep.kill();
       if (value > 0) {
         wheel.highlight(index);

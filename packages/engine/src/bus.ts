@@ -32,6 +32,12 @@ export interface GameEvents extends Record<string, unknown> {
   wheelStrain: { strain: number };
   /** the wheel slides out for the feature */
   wheelOpen: Record<string, never>;
+  /** a power slot lights in the feature meter (1, 2, 3 …) */
+  meterFill: { step: number };
+  /** the feature wheel steps up a tier */
+  tierUp: { tier: string };
+  /** the feature wheel comes to rest */
+  wheelStop: Record<string, never>;
   /** one win coin reaches the win box */
   coinHit: Record<string, never>;
   /** the win amount starts rolling up, for this long */
