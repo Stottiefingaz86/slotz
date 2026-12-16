@@ -42,6 +42,11 @@ export type SoundCue =
   | 'prizeSmall'
   | 'prizeBig'
   | 'valueSlam'
+  | 'bigWinStart'
+  | 'tierMega'
+  | 'tierEpic'
+  | 'riser'
+  | 'coinShower'
   | 'coinHit'
   | 'countLoop'
   | 'countEnd'
@@ -186,7 +191,22 @@ export class SoundKit {
     });
     // a win of the bet or more gets the bigger crack, if there is one
     bus.on('winShow', ({ amountX }) => cue(amountX >= 1 && this.buffers.lineWinBig ? 'lineWinBig' : 'lineWin', () => this.win(amountX)));
-    bus.on('winTier', ({ tier }) => cue('bigWin', () => this.bigWin(tier)));
+    // the big-win screen: a hit as it opens (BIG), then a riser and hit for each step up
+    // the risers are timed so their hit lands exactly as the next tier appears
+    bus.on('winTier', ({ tier, stepSeconds, next }) => {
+      if (tier === 'big' || !this.buffers.tierMega) cue(tier === 'big' && this.buffers.bigWinStart ? 'bigWinStart' : 'bigWin', () => this.bigWin(tier));
+      if (!next || !stepSeconds) return;
+      const riser: SoundCue = next === 'mega' ? 'tierMega' : 'tierEpic';
+      this.riseInto(riser, stepSeconds, next === 'legendary' ? 0.94 : 1);
+    });
+    // coins pour for as long as the big-win screen is up
+    bus.on('bigWinScreen', ({ on }) => {
+      if (on) this.loopStart('coinShower', 0.7);
+      else {
+        this.loopStop('riser');
+        this.loopStop('coinShower');
+      }
+    });
     bus.on('featureTrigger', () => {
       this.feature = true;
       this.song('feature');
@@ -298,6 +318,42 @@ export class SoundKit {
 
   /** play a recorded cue if there is one; true when it played */
   private bolts = 0;
+  private hitAt = new Map<AudioBuffer, number>();
+
+  /** where the loudest moment of a sound is (its hit), in seconds */
+  private peakOf(b: AudioBuffer) {
+    let at = this.hitAt.get(b);
+    if (at !== undefined) return at;
+    const d = b.getChannelData(0);
+    let max = 0;
+    let idx = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.abs(d[i]!);
+      if (v > max) (max = v), (idx = i);
+    }
+    at = idx / b.sampleRate;
+    this.hitAt.set(b, at);
+    return at;
+  }
+
+  /** play a riser so that its hit lands `inSeconds` from now (skipping its start if there isn't time) */
+  private riseInto(name: SoundCue, inSeconds: number, rate = 1) {
+    const b = this.buffers[name];
+    if (!b || !this.ctx || !this.ready()) return;
+    this.loopStop('riser');
+    const t = this.ctx.currentTime;
+    const hit = this.peakOf(b) / rate;
+    const wait = inSeconds - hit;
+    const src = this.ctx.createBufferSource();
+    src.buffer = b;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = 1;
+    src.connect(g).connect(this.sfxBus);
+    if (wait >= 0) src.start(t + wait);
+    else src.start(t, -wait * rate);
+    this.loops.riser = { src, g };
+  }
   private countTimer = 0;
 
   private countUp(seconds: number) {

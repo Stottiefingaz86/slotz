@@ -440,7 +440,7 @@ export class BigWin extends Container {
     }
   }
 
-  async play(tiers: WinTier[], amountX: number, speed: SpeedPreset, onTier: (t: WinTier) => void) {
+  async play(tiers: WinTier[], amountX: number, speed: SpeedPreset, onTier: (t: WinTier, stepSeconds: number, next?: WinTier) => void) {
     this.visible = true;
     this.alpha = 0;
     if (this.hero) {
@@ -469,7 +469,7 @@ export class BigWin extends Container {
       const t = tiers[i]!;
       const to = i === tiers.length - 1 ? amountX : Math.min(amountX, tiers[i + 1]!.minX);
       this.title.text = t.label;
-      onTier(t);
+      onTier(t, (t.countup * speed.celebrationScale) / tiers.length + 0.4, tiers[i + 1]);
       if (this.hero) {
         // the hero surges with each tier: a bright flash that cools back to his moody tint
         const hero = this.hero;

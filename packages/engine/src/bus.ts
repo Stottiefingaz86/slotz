@@ -51,7 +51,8 @@ export interface GameEvents extends Record<string, unknown> {
   featureTrigger: { spins: number };
   featureRetrigger: { added: number };
   featureEnd: { totalX: number };
-  winTier: { tier: string; amountX: number };
+  /** a big-win tier shows; stepSeconds until the next one (next) if there is one */
+  winTier: { tier: string; amountX: number; stepSeconds?: number; next?: string };
   /** the big-win screen opens (on) and closes */
   bigWinScreen: { on: boolean };
   roundEnd: { payoutX: number; bookId: number };

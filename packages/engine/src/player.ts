@@ -371,8 +371,8 @@ export class BookPlayer {
           if (tier.label) {
             const climb = WIN_TIERS.filter((t) => t.label && t.minX <= total);
             bus.emit('bigWinScreen', { on: true });
-            await this.ctx.bigWin.play(climb, total, speed, (t) => {
-              bus.emit('winTier', { tier: t.id, amountX: total });
+            await this.ctx.bigWin.play(climb, total, speed, (t, stepSeconds, next) => {
+              bus.emit('winTier', { tier: t.id, amountX: total, stepSeconds, next: next?.id });
               camera.shake(0.3 + t.intensity * 0.5);
               camera.punch(0.03 + t.intensity * 0.04);
             });
