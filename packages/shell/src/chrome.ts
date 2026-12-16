@@ -205,7 +205,7 @@ export class GameChrome {
       }
       if (a === 'home') this.o.onHome();
       else if (a === 'menu') this.openMenu();
-      else if (a === 'sound') this.set('sound', !this.settings.sound);
+      else if (a === 'sound') this.mute();
       else if (a === 'close') this.close();
       else if (a.startsWith('set:')) this.set(a.slice(4) as keyof ChromeSettings, !this.settings[a.slice(4) as keyof ChromeSettings]);
     };
@@ -319,6 +319,16 @@ export class GameChrome {
     return `${audio}
       <h3>Play</h3><div class="sm-list">${row('reducedMotion', 'motion', 'Reduced motion', 'Calmer effects')}</div>`;
   }
+  /** the speaker in the top bar is a master switch: anything playing → all off; all off → all on */
+  private mute() {
+    const on = !(this.settings.sound || this.settings.music);
+    for (const k of ['sound', 'music'] as const) {
+      this.settings[k] = on;
+      store.set(k, on);
+    }
+    this.apply();
+    if (this.isOpen && this.tab === 'settings') this.render();
+  }
   private set(k: keyof ChromeSettings, v: boolean) {
     this.settings[k] = v;
     store.set(k, v);
@@ -327,8 +337,9 @@ export class GameChrome {
   }
   private apply() {
     const b = this.q('[data-c=sound]');
-    b.innerHTML = this.settings.sound ? icons.soundOn : icons.soundOff;
-    b.setAttribute('aria-pressed', String(this.settings.sound));
+    const any = this.settings.sound || this.settings.music;
+    b.innerHTML = any ? icons.soundOn : icons.soundOff;
+    b.setAttribute('aria-pressed', String(any));
     sfx.setOn(this.settings.sound);
     this.o.onSettings?.(this.settings);
   }

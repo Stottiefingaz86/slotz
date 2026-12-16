@@ -39,6 +39,12 @@ ROLE = {
 
 # (pattern on "game:name", role, max seconds or None for the role's default)
 SPEC = [
+    # Power Monger: these fire many times a spin (a skull per symbol, a coin per hit, a win per line), so each
+    # one sits low and the pile-up stays a texture instead of a wall
+    (r'thunder-wheel:skull_land', 'small', 1.2),
+    (r'thunder-wheel:coin_land', 'tick', 0.3),
+    (r'thunder-wheel:(line_win|coin_fly|count_end|prize_small|bolt_to_wheel|meter_fill)$', 'small', 1.4),
+    (r'thunder-wheel:(line_win_big|prize_big|wheel_open|multiplier_slam|wheel_stop|tier_up)$', 'mid', 2.5),
     (r'pack_reel_tick|wheel_tick|countdown_tick|gem_land|chip_\d|chalk_mark', 'tick', None),
     (r'digby_|cluck', 'voice', None),
     (r'spin_start', 'whoosh', 0.6),

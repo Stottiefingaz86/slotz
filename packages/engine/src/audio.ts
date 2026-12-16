@@ -168,14 +168,14 @@ export class SoundKit {
       lastPeg = now;
       cue('wheelTick', () => undefined, { rate: 0.97 + Math.random() * 0.06, gain: 0.8 });
     });
-    bus.on('coinsFly', () => cue('coinFly', () => undefined, { gain: 0.9 }));
+    bus.on('coinsFly', () => cue('coinFly', () => undefined, { gain: 0.6 }));
     // coins hitting the win box: never closer than 55 ms, each a little different
     let lastHit = 0;
     bus.on('coinHit', () => {
       const now = performance.now();
       if (now - lastHit < 55) return;
       lastHit = now;
-      cue('coinHit', () => undefined, { rate: 0.94 + Math.random() * 0.14, gain: 0.55 + Math.random() * 0.2 });
+      cue('coinHit', () => undefined, { rate: 0.94 + Math.random() * 0.14, gain: 0.3 + Math.random() * 0.15 });
     });
     // the roll-up: the ticking loop rises in pitch as the amount climbs, then a ding
     bus.on('countUp', ({ seconds }) => this.countUp(seconds));
@@ -197,12 +197,12 @@ export class SoundKit {
         const n = this.bolts++;
         const own = n >= 2 && this.buffers.boltLand3 ? 'boltLand3' : n >= 1 && this.buffers.boltLand2 ? 'boltLand2' : 'boltLand';
         const lift = own === 'boltLand' ? n : own === 'boltLand2' ? n - 1 : n - 2;
-        cue(own, () => this.zap(), { rate: 1 + Math.min(4, lift) * 0.06 });
+        cue(own, () => this.zap(), { rate: 1 + Math.min(4, lift) * 0.06, gain: 0.55 + Math.min(2, n) * 0.1 });
       }
       else if (/^[CK]/.test(symbol)) cue('coinLand', () => this.coinLand(this.coins++));
     });
     // a win of the bet or more gets the bigger crack, if there is one
-    bus.on('winShow', ({ amountX }) => cue(amountX >= 1 && this.buffers.lineWinBig ? 'lineWinBig' : 'lineWin', () => this.win(amountX)));
+    bus.on('winShow', ({ amountX }) => cue(amountX >= 1 && this.buffers.lineWinBig ? 'lineWinBig' : 'lineWin', () => this.win(amountX), { gain: 0.65 }));
     // the big-win screen: a hit as it opens (BIG), then a riser and hit for each step up
     // the risers are timed so their hit lands exactly as the next tier appears
     bus.on('winTier', ({ tier, stepSeconds, next }) => {
@@ -388,7 +388,7 @@ export class SoundKit {
     l.src.playbackRate.linearRampToValueAtTime(1.4, t + dur);
     this.countTimer = window.setTimeout(() => {
       this.loopStop('countLoop');
-      this.play('countEnd', { gain: 0.9 });
+      this.play('countEnd', { gain: 0.6 });
     }, dur * 1000);
   }
   private loops: Partial<Record<SoundCue, { src: AudioBufferSourceNode; g: GainNode }>> = {};

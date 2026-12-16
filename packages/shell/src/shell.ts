@@ -264,7 +264,14 @@ export class Shell {
           else this.toast('Lobby link is set by the operator');
           break;
         case 'menu': this.open('menu'); break;
-        case 'sound': this.setSetting('sound', !this.settings.sound); break;
+        case 'sound': {
+          // the speaker in the top bar is a master switch: anything playing → all off; all off → all on
+          const on = !(this.settings.sound || this.settings.music);
+          this.settings.music = on;
+          store.set('music', on);
+          this.setSetting('sound', on);
+          break;
+        }
         case 'bet': if (!this.game.busy) this.open('bet'); break;
         case 'betUp': case 'betDown': {
           if (this.game.busy || this.auto.left) break;
@@ -701,8 +708,9 @@ export class Shell {
   }
 
   private applySettings() {
-    this.q('[data-a=sound]').innerHTML = this.settings.sound ? icons.soundOn : icons.soundOff;
-    this.q('[data-a=sound]').setAttribute('aria-pressed', String(this.settings.sound));
+    const any = this.settings.sound || this.settings.music;
+    this.q('[data-a=sound]').innerHTML = any ? icons.soundOn : icons.soundOff;
+    this.q('[data-a=sound]').setAttribute('aria-pressed', String(any));
     this.root.classList.toggle('left', this.settings.leftHanded);
     this.game.reducedMotion = this.settings.reducedMotion;
     sfx.setOn(this.settings.sound);
