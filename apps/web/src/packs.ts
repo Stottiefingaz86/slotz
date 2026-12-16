@@ -140,7 +140,7 @@ function tilt(el: HTMLElement, max = 12) {
 }
 
 export function bindShop(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>('.pk-card .pk').forEach((el) => tilt(el, 10));
+  root.querySelectorAll<HTMLElement>('.pk-card .pk').forEach((el) => tilt(el, 22));
 }
 
 // ------------------------------------------------------------------ prizes
@@ -518,6 +518,84 @@ function sparkLayer(wrap: HTMLElement, cv: HTMLCanvasElement, color: string, car
   };
 }
 
+/** manga focus lines behind the spin: tapered strokes rushing in towards the centre, flickering at anime frame rate */
+function focusLines(host: HTMLElement, color: string) {
+  const cv = document.createElement('canvas');
+  cv.className = 'pk-anime';
+  host.prepend(cv);
+  const g = cv.getContext('2d')!;
+  let w = 0;
+  let h = 0;
+  const frames: HTMLCanvasElement[] = [];
+  const build = () => {
+    w = host.clientWidth;
+    h = host.clientHeight;
+    cv.width = w;
+    cv.height = h;
+    frames.length = 0;
+    const cx = w / 2;
+    const cy = h / 2;
+    const R = Math.hypot(w, h) / 2 + 40;
+    for (let f = 0; f < 3; f++) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const x = c.getContext('2d')!;
+      for (let k = 0; k < 170; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const half = 0.002 + Math.random() ** 2 * 0.016;
+        // lines stop short of an oval round the reel, each at its own depth
+        const rx = Math.max(w * 0.34, 240) * (0.95 + Math.random() * 0.6);
+        const ry = Math.max(h * 0.27, 190) * (0.95 + Math.random() * 0.6);
+        const sx = cx + Math.cos(a) * rx;
+        const sy = cy + Math.sin(a) * ry;
+        const gr = x.createLinearGradient(sx, sy, cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+        gr.addColorStop(0, 'rgba(255,255,255,0)');
+        gr.addColorStop(0.3, 'rgba(255,255,255,.85)');
+        gr.addColorStop(1, 'rgba(255,255,255,1)');
+        x.fillStyle = gr;
+        x.beginPath();
+        x.moveTo(sx, sy);
+        x.lineTo(cx + Math.cos(a - half) * R, cy + Math.sin(a - half) * R);
+        x.lineTo(cx + Math.cos(a + half) * R, cy + Math.sin(a + half) * R);
+        x.closePath();
+        x.fill();
+      }
+      // tint towards the pack colour, keeping a white core
+      x.globalCompositeOperation = 'source-atop';
+      x.globalAlpha = 0.45;
+      x.fillStyle = color;
+      x.fillRect(0, 0, w, h);
+      frames.push(c);
+    }
+  };
+  build();
+  let n = 0;
+  let speed = 0;
+  let landed = false;
+  const tick = () => {
+    if (!cv.isConnected) return;
+    if (host.clientWidth !== w || host.clientHeight !== h) build();
+    // a new drawing every third frame, like hand-drawn anime
+    if (n++ % 3 === 0) {
+      g.clearRect(0, 0, w, h);
+      g.drawImage(frames[Math.floor(n / 3) % frames.length]!, 0, 0);
+    }
+    if (!landed) cv.style.opacity = (0.08 + Math.min(1, speed / 5) * 0.42).toFixed(3);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return {
+    speed(v: number) {
+      speed = v;
+    },
+    land() {
+      landed = true;
+      cv.classList.add('hit');
+    },
+  };
+}
+
 function reel(p: ShopPack, opens: Opened[], i: number) {
   const o = opens[i]!;
   const N = 46;
@@ -547,6 +625,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const ease = (t: number) => 1 - (1 - t) ** 4;
   const pointer = el.querySelector<HTMLElement>('.pk-pointer')!;
   const blurEl = el.querySelector('#pk-mb feGaussianBlur')!;
+  const anime = focusLines(el.querySelector<HTMLElement>('.pk-reel-wrap')!, p.color);
   const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
   let near = -1;
   const place = (pos: number) => {
@@ -590,6 +669,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     } else strip.style.filter = 'none';
     wrap.style.setProperty('--speed', Math.min(1, v / 4).toFixed(3));
     sparks.speed(v);
+    anime.speed(v);
     if (k < 1) {
       requestAnimationFrame(frame);
       return;
@@ -602,6 +682,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
       items[AT]!.classList.add('won');
       wrap.classList.add('landed', `t${o.tier}`);
       sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 140 : 70);
+      anime.land();
       setTimeout(() => showResult(p, opens, i), 1000);
     }, 180);
   };

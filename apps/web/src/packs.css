@@ -83,8 +83,8 @@
   background-position: var(--mx) var(--my), calc(100% - var(--mx)) var(--my);
   filter: brightness(.82) contrast(1.35) saturate(1.25);
   /* only where the light catches it: the etched lines, inside a soft patch round the pointer */
-  -webkit-mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, .55) 16%, transparent 36%);
-  mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, .55) 16%, transparent 36%);
+  -webkit-mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, .55) calc(var(--hr, 36%) * .45), transparent var(--hr, 36%));
+  mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, .55) calc(var(--hr, 36%) * .45), transparent var(--hr, 36%));
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
   -webkit-mask-composite: source-in; mask-composite: intersect;
 }
@@ -390,3 +390,29 @@ body.pk-lock { overflow: hidden; }
   background-size: 260% 100%; background-position: calc(50% - var(--d) * 110%) 0; }
 .pz .pz-cut, .pz .pz-txt { z-index: 2; }
 .pz.won::after { opacity: 1; }
+
+/* lobby and shop: the pack turns with the pointer so the foil catches the light */
+.pk-card .pk { transition: transform .6s cubic-bezier(.2, .8, .2, 1), translate .35s ease, scale .35s ease; }
+.pk-card:hover .pk { transition: transform .08s linear, translate .35s ease, scale .35s ease; translate: 0 -6px; scale: 1.035; }
+.pk-card:hover .pk-holo { opacity: .75; --hr: 62%; }
+.pk-card:hover .pk-gloss { opacity: 1; }
+.pk-card:hover .pk-holo { opacity: 1; filter: brightness(1) contrast(1.35) saturate(1.1); }
+.pk-card:hover .pk-gloss {
+  background:
+    linear-gradient(115deg, transparent calc(var(--mx) - 30%), rgba(255, 255, 255, .32) var(--mx), transparent calc(var(--mx) + 30%)),
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .75) 0%, rgba(255, 255, 255, .25) 20%, rgba(0, 0, 0, .3) 85%);
+}
+.pk-card:hover .pk-holo { mix-blend-mode: screen; opacity: .6; }
+.pk-card:hover .pk-gloss { background:
+    linear-gradient(115deg, transparent calc(var(--mx) - 28%), rgba(255, 255, 255, .6) var(--mx), transparent calc(var(--mx) + 28%)),
+    radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, .25) 20%, rgba(0, 0, 0, .3) 85%); }
+
+/* anime backdrop for the spin: focus lines rushing to the centre and a halftone screen at the edges */
+.pk-reel-wrap { position: relative; isolation: isolate; }
+.pk-reel-wrap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .22;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pk) 70%, #fff) 1.3px, transparent 1.8px) 0 0 / 13px 13px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); }
+.pk-anime { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; mix-blend-mode: screen; transition: opacity .25s; }
+.pk-anime.hit { animation: pk-anime-hit 1.2s ease-out forwards; }
+@keyframes pk-anime-hit { 0% { opacity: .6; } 100% { opacity: .14; } }
+.pk-reel-wrap.resulted .pk-anime { opacity: .06 !important; animation: none; }
