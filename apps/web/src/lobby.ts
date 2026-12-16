@@ -166,6 +166,9 @@ function row(id: string, title: string, icon: string, list: string) {
 
 function shell() {
   const initials = state.player.replace(/^guest-/, '').slice(0, 2).toUpperCase();
+  // A (one card) is the default; B and C stay reachable with ?nav=b|c while the look settles
+  const navStyle = new URLSearchParams(location.search).get('nav') ?? 'a';
+  if (/^[abc]$/.test(navStyle)) document.body.classList.add(`nav-${navStyle}`);
   $('#app').innerHTML = `
   <header class="hdr">
     <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></a>
@@ -197,8 +200,8 @@ function shell() {
       <button class="sn-btn sn-toggle" data-nav-toggle aria-label="Collapse menu" data-tip="Collapse">${svg('menu')}</button>
       <button class="sn-btn sn-close" data-side aria-label="Close menu">${svg('close')}</button>
       <div class="sn-cluster">
-        <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}</button>
-        <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}</button>
+        <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}<span class="sn-bl">Home</span></button>
+        <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}<span class="sn-bl">Casino</span></button>
         <button class="sn-btn sn-last" data-last hidden></button>
       </div>
     </div>
