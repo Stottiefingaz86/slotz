@@ -2,6 +2,7 @@ import { connect, type PlatformClient } from './client.js';
 import type { DemoModeData } from './books.js';
 import { fairInt, sha256Hex } from './crypto.js';
 import { MICRO, type Mode } from './types.js';
+import { modeName } from './packs.js';
 
 type Record_ = { nonce: number; clientSeed: string; mode: Mode; bookId: number; ticket: number; forced: boolean };
 type Book = { id: number; payout: number; tags: string[]; events: unknown[] };
@@ -53,18 +54,24 @@ export class PlatformRgs {
     this.totals = a.tables;
     this.lobbyUrl = a.session.lobbyUrl;
     this.currency = a.session.currency;
-    this.fr = a.freeRounds?.find((f) => f.remaining > 0);
-    if (this.fr) freePill(this.fr, this.currency, 'start');
+    // a free bonus round (from a pack) comes first: the game opens with it ready
+    this.fr = a.freeRounds?.find((f) => f.remaining > 0 && (f.mode ?? 'base') !== 'base') ?? a.freeRounds?.find((f) => f.remaining > 0);
+    this.gameId = gameIdFromPath();
+    if (this.fr) freePill(this.fr, this.currency, 'start', this.gameId);
     const resume = a.resume ? { roundId: a.resume.round.id, book: a.resume.book, bet: a.resume.round.bet / MICRO, mode: a.resume.round.mode, win: a.resume.round.win / MICRO } : undefined;
     return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels, cart: a.cart, resume };
   }
 
   /** free spins granted by the operator, in play for this game */
   private fr?: FreeRounds;
+  private gameId = '';
   private currency = '';
 
-  freeRound() {
-    return this.fr && this.fr.remaining > 0 ? { bet: this.fr.bet / MICRO, remaining: this.fr.remaining, total: this.fr.total } : undefined;
+  /** the grant in play; with a mode, only a grant for that mode (spins are 'base', a free bonus round its bonus) */
+  freeRound(mode?: string) {
+    const f = this.fr;
+    if (!f || f.remaining <= 0 || (mode !== undefined && (f.mode ?? 'base') !== mode)) return undefined;
+    return { bet: f.bet / MICRO, remaining: f.remaining, total: f.total, mode: f.mode ?? 'base' };
   }
 
   async seen(roundId: string) {
@@ -83,11 +90,11 @@ export class PlatformRgs {
       cart?: { count: number; capacity: number; added: number; full: boolean };
       bonus?: Res; feature?: boolean; freeRound?: FreeRounds;
     };
-    const free = mode === 'base' && this.fr && this.fr.remaining > 0 ? this.fr : undefined;
+    const free = this.fr && this.fr.remaining > 0 && (this.fr.mode ?? 'base') === mode ? this.fr : undefined;
     const res = await this.client.call<Res>('game', 'play', { session: this.session, mode, bet: Math.round(bet * MICRO), freeRoundId: free?.id });
     if (res.freeRound) {
       this.fr = res.freeRound;
-      freePill(res.freeRound, this.currency, res.freeRound.remaining > 0 ? 'update' : 'done');
+      freePill(res.freeRound, this.currency, res.freeRound.remaining > 0 ? 'update' : 'done', this.gameId);
       if (res.freeRound.remaining <= 0) this.fr = undefined;
     }
     const record: Record_ = { nonce: res.round.nonce, clientSeed: res.round.clientSeed, mode, bookId: res.round.bookId, ticket: res.round.ticket, forced: false };
@@ -156,6 +163,8 @@ interface FreeRounds {
   bet: number;
   /** micros won on the grant so far */
   won: number;
+  /** a free bonus round: the mode it plays ('base' for spins) */
+  mode?: string;
 }
 
 /**
@@ -163,7 +172,12 @@ interface FreeRounds {
  * free spins are in play ("FREE SPINS 3 of 10 · $1.00 · won $4.20"), and a short
  * summary when the last one lands.
  */
-function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | 'done') {
+/** games live at …/games/<id>/ */
+function gameIdFromPath() {
+  return typeof location === 'undefined' ? '' : (/\/games\/([\w-]+)\//.exec(location.pathname)?.[1] ?? '');
+}
+
+function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | 'done', gameId = '') {
   if (typeof document === 'undefined') return;
   const money = (m: number) => {
     const v = m / MICRO;
@@ -187,8 +201,12 @@ function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | '
     el.setAttribute('role', 'status');
     document.body.appendChild(el);
   }
-  el.innerHTML =
-    phase === 'done'
+  const bonus = (f.mode ?? 'base') !== 'base';
+  el.innerHTML = bonus
+    ? phase === 'done'
+      ? `<span class="t">FREE BONUS</span><span>${modeName(gameId, f.mode!)}</span><span class="d">·</span><span class="w">You won ${money(f.won)}</span>`
+      : `<span class="t">FREE BONUS</span><span>${modeName(gameId, f.mode!)}</span><span class="d each">·</span><span class="n each">${money(f.bet)} bet</span><span class="d">·</span><span>Press spin</span>`
+    : phase === 'done'
       ? `<span class="t">FREE SPINS</span><span>Complete</span><span class="d">·</span><span class="w">You won ${money(f.won)}</span>`
       : `<span class="t">FREE SPINS</span><span class="n">${f.remaining} left</span><span class="d each">·</span><span class="n each">${money(f.bet)} each</span>${f.won ? `<span class="d">·</span><span class="w">won ${money(f.won)}</span>` : ''}`;
   requestAnimationFrame(() => el!.classList.add('on'));

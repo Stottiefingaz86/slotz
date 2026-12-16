@@ -111,9 +111,38 @@ async function playRound(): Promise<Played> {
   return { book, balance, cart: { count, capacity: st.capacity, added, full }, bonus };
 }
 
+/** a free Gold Rush (e.g. from a booster pack): plays the bonus straight away at the granted bet, at no cost */
+async function freeGoldRush(grantBet: number) {
+  st.busy = true;
+  spinBet = grantBet;
+  sync();
+  let r: Played & { roundId?: string; feature?: boolean };
+  try {
+    r = (await st.remote!.rgs!.play(info.collector.mode, null, grantBet)) as unknown as Played & { roundId?: string; feature?: boolean };
+  } catch (e) {
+    st.busy = false;
+    spinBet = undefined;
+    sync();
+    chrome.toast(String((e as Error)?.message ?? e));
+    return;
+  }
+  const win = r.book.payout * grantBet;
+  const finalBalance = r.balance ?? st.balance + win;
+  setBalance(finalBalance - win);
+  await motherLode(r.book);
+  st.history.unshift({ at: Date.now(), bet: 0, win, mode: 'goldRush', nonce: st.history.length + 1 });
+  setBalance(finalBalance);
+  if (r.feature && r.roundId) void st.remote?.rgs?.seen?.(r.roundId);
+  spinBet = undefined;
+  st.busy = false;
+  sync();
+}
+
 async function spin() {
   if (st.busy) return;
-  spinBet = st.remote?.rgs?.freeRound?.()?.bet;
+  const grantedRush = st.remote?.rgs?.freeRound?.(info.collector.mode);
+  if (grantedRush) return freeGoldRush(grantedRush.bet);
+  spinBet = st.remote?.rgs?.freeRound?.('base')?.bet;
   if (spinBet === undefined && bet() > st.balance + 1e-9) {
     stopAuto();
     chrome.toast('Not enough balance');
@@ -829,8 +858,9 @@ function bigWin(x: number) {
   });
 }
 
-function intro() {
-  if (store.get('introSkip', '0') === '1') return;
+function intro(done: () => void) {
+  // a free Gold Rush waiting (from a booster pack) skips the intro: the game opens straight into it
+  if (store.get('introSkip', '0') === '1' || st.remote?.rgs?.freeRound?.(info.collector.mode)) return done();
   const el = document.createElement('div');
   el.className = 'sm sm-intro ll-intro';
   el.innerHTML = `<div class="in">
@@ -850,6 +880,7 @@ function intro() {
     if (el.querySelector<HTMLInputElement>('input')!.checked) store.set('introSkip', '1');
     el.classList.remove('show');
     setTimeout(() => el.remove(), 400);
+    done();
   });
 }
 
@@ -1111,6 +1142,7 @@ async function start() {
     st.balance = a.balance ?? 0;
     st.cart = a.cart?.count ?? 0;
     replay = a.replay;
+
   } else {
     const rgs = new LocalRgs(data);
     await rgs.init();
@@ -1294,7 +1326,10 @@ async function start() {
     await playBook(r.book, replay.mode !== 'base');
     return;
   }
-  intro();
+  // a free Gold Rush waiting (e.g. from a booster pack) starts on its own once the intro is gone
+  intro(() => {
+    if (st.remote?.rgs?.freeRound?.(info.collector.mode)) setTimeout(() => void spin(), 900);
+  });
   (window as unknown as { ll: unknown }).ll = { st, board, spin, playBook, motherLode, data, cart, panel, bigWin };
 }
 

@@ -65,6 +65,12 @@ const lobby: Record<string, Handler> = {
   },
   /** public: the lobby's and the back office's look, before anyone signs in */
   brand: (p) => p.brand(HOUSE),
+  // booster packs: buy and open, see what you got, play it or sell it back
+  packs: (p, a) => p.packShop(HOUSE, a.currency ?? 'USDT'),
+  openPacks: (p, a) => p.openPacks(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.packId), Number(a.qty ?? 1), { charge: true, demo: !!a.demo }),
+  myPacks: (p, a) => p.packInventory(HOUSE, String(a.playerId)),
+  redeemPack: (p, a) => p.redeemPack(HOUSE, String(a.playerId), String(a.openId)),
+  sellPack: (p, a) => p.sellPack(HOUSE, String(a.playerId), String(a.openId)),
   rewards: (p, a) => p.rewards(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   claim: (p, a) => p.claimReward(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.rewardId)),
   launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
@@ -193,6 +199,9 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
 
   // RGS operations: health, interrupted rounds, payments, reconciliation, chains, free spins
   rgsHealth: A('read', (p) => p.rgsHealth()),
+  packs: A('read', (p) => p.packReport()),
+  packOpens: A('read', (p, a) => p.packOpensList(Math.min(1000, a.limit ?? 200))),
+  updatePack: A('games:write', (p, a, c) => p.updatePack(String(a.id), a.patch, c.user!.email)),
   runJob: A('rgs:write', (p, a, c) => p.runJob(String(a.name) as JobName, c.user!.email)),
   unfinishedRounds: A('read', (p, a) => p.unfinishedRounds(Math.min(500, a.limit ?? 200))),
   resolveRound: A('rgs:write', (p, a, c) => {

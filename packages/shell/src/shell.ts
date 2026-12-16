@@ -89,7 +89,8 @@ export class Shell {
     new ResizeObserver(measure).observe(this.q('.sm-bar'));
     window.addEventListener('resize', measure);
     measure();
-    if (this.opts.intro !== false && !this.opts.noIntro && !store.get(`introSkip.${this.game.data.game.id}`, false)) this.showIntro();
+    // a free bonus waiting (from a booster pack) skips the intro: the game opens straight into it
+    if (this.opts.intro !== false && !this.opts.noIntro && !this.game.pendingBonus && !store.get(`introSkip.${this.game.data.game.id}`, false)) this.showIntro();
     else void this.game.reveal();
     // the loading screen fades away over the intro (or the opening drop)
     const boot = document.getElementById('boot');

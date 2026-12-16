@@ -169,6 +169,12 @@ class SlotziClient
     public function listFreeRounds(array $filter = []): array { return $this->request('GET', '/v1/freerounds', $filter)['grants']; }
     public function cancelFreeRounds(string $grantId): array { return $this->request('DELETE', '/v1/freerounds/' . rawurlencode($grantId))['grant']; }
 
+    // booster packs: charge the player in your wallet before opening; credit the sell-back amount yourself
+    public function listPacks(string $currency): array { return $this->request('GET', '/v1/packs', ['currency' => $currency])['packs']; }
+    public function openPack(string $packId, string $playerId, string $currency, int $qty = 1): array { return $this->request('POST', '/v1/packs/' . rawurlencode($packId) . '/open', [], ['playerId' => $playerId, 'currency' => $currency, 'qty' => $qty])['opens']; }
+    public function redeemPackPrize(string $openId, string $playerId): array { return $this->request('POST', '/v1/packs/prizes/' . rawurlencode($openId) . '/redeem', [], ['playerId' => $playerId]); }
+    public function sellPackPrize(string $openId, string $playerId): int { return (int) $this->request('POST', '/v1/packs/prizes/' . rawurlencode($openId) . '/sell', [], ['playerId' => $playerId])['amount']; }
+
     // ------------------------------------------------------------ webhooks
 
     public function getWebhook(): ?array { return $this->request('GET', '/v1/webhook')['webhook']; }

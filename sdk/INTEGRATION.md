@@ -328,6 +328,15 @@ Body: `{ "id": "wh_…", "event": "round.settled", "createdAt": 1797400001300, "
 | `GET` | `/v1/freerounds` | List free-spin grants |
 | `DELETE` | `/v1/freerounds/{grantId}` | Cancel a grant |
 
+### Booster packs
+
+| | | |
+|---|---|---|
+| `GET` | `/v1/packs` | Packs on sale |
+| `POST` | `/v1/packs/{packId}/open` | Open packs for a player |
+| `POST` | `/v1/packs/prizes/{openId}/redeem` | Redeem a prize |
+| `POST` | `/v1/packs/prizes/{openId}/sell` | Sell a prize back |
+
 ### Webhooks
 
 | | | |

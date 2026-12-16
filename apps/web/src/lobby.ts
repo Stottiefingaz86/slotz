@@ -7,6 +7,7 @@ import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
 import { openWallet } from './wallet.js';
+import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, shop } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 
@@ -131,7 +132,7 @@ function inView(g: LobbyGame, v: string) {
       return g.tags.includes(v);
   }
 }
-const viewLabel = (v: string) => (v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Recently Played' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
+const viewLabel = (v: string) => (v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Recently Played' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'clock' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
 // ------------------------------------------------------------------ pieces
@@ -233,6 +234,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { section: 'Rewards' },
       { label: 'Daily Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
+      { label: 'Booster Packs', icon: 'buy', view: 'packs' },
       { section: `Inside ${state.studio}` },
       { label: 'Provably Fair', icon: 'shield', act: 'fair' },
       { label: 'Back Office', icon: 'office', href: 'admin/', ext: true },
@@ -444,16 +446,22 @@ function renderContent() {
   $$('[data-view]').forEach((b) => b.classList.toggle('on', !q && b.dataset.view === state.view));
   if ($('[data-nav-panel]').childElementCount) renderNav();
   const live = state.games.filter((g) => g.status === 'live');
+  if (!q && state.view === 'packs') {
+    $('[data-content]').innerHTML = packsPage();
+    bindShop($('[data-content]'));
+    return;
+  }
   if (!q && state.view === 'home') {
     const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
-    $('[data-content]').innerHTML = [
-      ...(['slots', 'originals', 'scratch'] as const).map((k) => {
-        const games = live.filter((g) => kindOf(g) === k);
-        const title = k === 'originals' ? `${state.studio} Originals` : k === 'scratch' ? 'Scratch Cards' : 'Slots';
-        return games.length ? row(k, title, k, games.map(tile).join('')) : '';
-      }),
-      recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : '',
-    ].join('');
+    const rows = (['slots', 'originals', 'scratch'] as const).map((k) => {
+      const games = live.filter((g) => kindOf(g) === k);
+      const title = k === 'originals' ? `${state.studio} Originals` : k === 'scratch' ? 'Scratch Cards' : 'Slots';
+      return games.length ? row(k, title, k, games.map(tile).join('')) : '';
+    });
+    // booster packs sit under the slots they unlock bonuses in
+    if (shop.length) rows.splice(1, 0, row('packs', 'Booster Packs', 'buy', shop.map(packCard).join('')));
+    $('[data-content]').innerHTML = [...rows, recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : ''].join('');
+    bindShop($('[data-content]'));
     updateArrows();
     return;
   }
@@ -841,6 +849,22 @@ async function boot() {
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || b.releasedAt.localeCompare(a.releasedAt));
   state.currencies = d.currencies;
   if (!state.currencies.includes(state.currency)) state.currency = state.currencies[0]!;
+  initPacks({
+    api: () => state.api,
+    player: () => state.player,
+    currency: () => state.currency,
+    logo: () => state.logo,
+    promo: (id) => byId(id)?.promo,
+    setBalance: (m) => {
+      state.balance = m;
+      renderTop();
+    },
+    launch: (id) => void launch(id, 'real'),
+    changed: () => {
+      if (state.view === 'packs') renderContent();
+    },
+  });
+  await loadPacks();
   shell();
   renderPromos();
   renderContent();
@@ -855,6 +879,7 @@ async function boot() {
 
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    if (!t.closest('.pk-ov') && packClick(t)) return;
     const cl = t.closest<HTMLElement>('[data-claim]');
     if (cl) return void claim(cl.dataset.claim!, cl);
     const wrow = t.closest<HTMLElement>('[data-wlist] [data-c]');

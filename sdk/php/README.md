@@ -32,6 +32,10 @@ $page = $slotzi->settlementsSince($cursor);   // keep $page['next'] as your curs
 | `grantFreeRounds($input)` | `POST /v1/freerounds` | Give a player free spins |
 | `listFreeRounds($filter)` | `GET /v1/freerounds` | List free-spin grants |
 | `cancelFreeRounds($grantId)` | `DELETE /v1/freerounds/{grantId}` | Cancel a grant |
+| `listPacks()` | `GET /v1/packs` | Packs on sale |
+| `openPack()` | `POST /v1/packs/{packId}/open` | Open packs for a player |
+| `redeemPackPrize()` | `POST /v1/packs/prizes/{openId}/redeem` | Redeem a prize |
+| `sellPackPrize()` | `POST /v1/packs/prizes/{openId}/sell` | Sell a prize back |
 | `getWebhook()` | `GET /v1/webhook` | Your webhook settings |
 | `setWebhook($url, $events)` | `PUT /v1/webhook` | Set your webhook |
 | `testWebhook()` | `POST /v1/webhook/test` | Send a test event |

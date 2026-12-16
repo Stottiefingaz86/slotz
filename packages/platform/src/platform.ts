@@ -20,6 +20,7 @@ import { sandboxFetch } from './sandboxWallet.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
 import { resolveBrand, validateBrand, type Brand } from './brand.js';
+import { DEFAULT_PACKS, packStats, prizeTitle, prizeValue, prizeWorth, validatePack, type Pack, type PackOpen } from './packs.js';
 import {
   MICRO,
   PlatformError,
@@ -151,7 +152,7 @@ export interface PlayResult {
   /** a feature round: the client calls `seen` once it has shown it to the end */
   feature?: boolean;
   /** the free-spin grant this round used, after it */
-  freeRound?: { id: string; remaining: number; total: number; bet: Micros; won: Micros };
+  freeRound?: { id: string; remaining: number; total: number; bet: Micros; won: Micros; mode?: string };
 }
 
 /** one letter per blackjack action, kept on the round so it can be replayed */
@@ -750,7 +751,7 @@ export class Platform {
     return rows
       .filter((g) => g.expiresAt > now && g.currency === currency && g.gameIds.includes(gameId))
       .sort((a, b) => a.expiresAt - b.expiresAt)
-      .map((g) => ({ id: g.id, campaignId: g.campaignId, remaining: g.total - g.used, total: g.total, bet: g.bet, won: g.won, expiresAt: g.expiresAt }));
+      .map((g) => ({ id: g.id, campaignId: g.campaignId, remaining: g.total - g.used, total: g.total, bet: g.bet, won: g.won, expiresAt: g.expiresAt, mode: g.mode ?? 'base' }));
   }
 
   /** the last feature round the player never saw to the end (closed the game mid free spins), to replay it */
@@ -825,19 +826,21 @@ export class Platform {
     if (!game) throw new PlatformError('NOT_FOUND', 'game');
     const cfg = this.gameCfg(op, game);
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
-    // a collector bonus is only ever played by the platform itself, when the collector fills
-    if (!internal && game.collector && req.mode === game.collector.mode) throw new PlatformError('BAD_REQUEST', 'mode not playable');
-    if (!internal && req.mode !== 'base' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
-    // an operator-granted free spin: its bet is fixed by the grant and one spin is used before the outcome is drawn
+    // an operator-granted free spin (or free bonus round): its bet is fixed by the grant and one is used before the outcome is drawn
     let grant: FreeRoundGrant | undefined;
     if (req.freeRoundId && !internal) {
       grant = await this.store.get('freeRounds', req.freeRoundId);
       if (!grant || grant.playerId !== p.id) throw new PlatformError('NOT_FOUND', 'free spins');
       if (grant.status !== 'active' || grant.used >= grant.total) throw new PlatformError('BAD_REQUEST', 'no free spins left');
       if (grant.expiresAt <= this.now()) throw new PlatformError('BAD_REQUEST', 'free spins expired');
-      if (!grant.gameIds.includes(game.id) || grant.currency !== s.currency || s.mode !== 'real' || req.mode !== 'base') throw new PlatformError('BAD_REQUEST', 'free spins not valid here');
+      if (!grant.gameIds.includes(game.id) || grant.currency !== s.currency || s.mode !== 'real' || req.mode !== (grant.mode ?? 'base')) throw new PlatformError('BAD_REQUEST', 'free spins not valid here');
+    }
+    // a collector bonus is only ever played by the platform itself, when the collector fills (or as a granted bonus)
+    if (!internal && !grant && game.collector && req.mode === game.collector.mode) throw new PlatformError('BAD_REQUEST', 'mode not playable');
+    if (!internal && !grant && req.mode !== 'base' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
+    if (grant) {
       grant.used += 1;
       if (grant.used >= grant.total) grant.status = 'used';
       await this.store.put('freeRounds', grant);
@@ -972,7 +975,7 @@ export class Platform {
     if (round.seen === false) out.feature = true;
     if (grant) {
       const g = (await this.store.get('freeRounds', grant.id))!;
-      out.freeRound = { id: g.id, remaining: g.status === 'active' ? g.total - g.used : 0, total: g.total, bet: g.bet, won: g.won };
+      out.freeRound = { id: g.id, remaining: g.status === 'active' ? g.total - g.used : 0, total: g.total, bet: g.bet, won: g.won, mode: g.mode ?? 'base' };
     }
     // the collector: nuggets from this round go into the player's cart; a full cart plays its bonus free, right away
     if (game.collector && !internal && req.mode === 'base') {
@@ -2329,7 +2332,7 @@ export class Platform {
 
   async grantFreeRounds(
     operatorId: string,
-    input: { playerId: string; campaignId: string; gameIds: string[]; currency: string; bet: Micros; count: number; expiresAt?: number; expiresInDays?: number; externalRef?: string },
+    input: { playerId: string; campaignId: string; gameIds: string[]; currency: string; bet: Micros; count: number; expiresAt?: number; expiresInDays?: number; externalRef?: string; mode?: string },
     actor: string,
   ) {
     const op = await this.operator(operatorId);
@@ -2361,10 +2364,218 @@ export class Platform {
       id: 'fr_' + randomHex(10), operatorId, playerId: p.id, campaignId, gameIds, currency: input.currency, bet, total: count, used: 0, won: 0,
       expiresAt, status: 'active', createdAt: this.now(), createdBy: actor, externalRef: input.externalRef ? String(input.externalRef) : undefined,
     };
+    if (input.mode && input.mode !== 'base') {
+      // a free bonus round: one game, and a mode that game really has
+      if (gameIds.length !== 1) throw new PlatformError('BAD_REQUEST', 'a bonus round is for one game');
+      const op2 = await this.operator(operatorId);
+      const gm = (await this.store.get('games', gameIds[0]!))!;
+      if (!(await this.books.table(gm.id, input.mode, this.gameCfg(op2, gm).rtpVariant))) throw new PlatformError('BAD_REQUEST', `${gm.name} has no ${input.mode} bonus`);
+      g.mode = input.mode;
+    }
     await this.store.put('freeRounds', g);
     await this.audit(actor, 'freeRounds.grant', g.id, { playerId: p.id, campaignId, gameIds, count, bet, currency: g.currency });
     await this.emit(operatorId, 'freerounds.granted', { grantId: g.id, campaignId, externalRef: g.externalRef, playerId: extId(p.id), gameIds, bet, total: count, currency: g.currency, expiresAt });
     return g;
+  }
+
+  // ------------------------------------------------------------------ booster packs
+
+  /** the pack catalogue: shipped packs, with back-office edits on top */
+  async packs(all = false): Promise<Pack[]> {
+    const stored = await this.store.list('packs', { limit: 500 });
+    const have = new Set(stored.map((p) => p.id));
+    const list = [...stored, ...DEFAULT_PACKS.filter((p) => !have.has(p.id))].sort((a, b) => a.sort - b.sort);
+    return all ? list : list.filter((p) => p.status === 'live');
+  }
+
+  async pack(id: string) {
+    const p = (await this.packs(true)).find((x) => x.id === id);
+    if (!p) throw new PlatformError('NOT_FOUND', 'pack');
+    return p;
+  }
+
+  /** USD micros → the currency's micros */
+  private async fromUsd(m: Micros, currency: string) {
+    const fx = (await this.settings()).fxToUsd[currency] ?? 1;
+    return Math.round(m / fx);
+  }
+
+  /** what a casino's players see: live packs whose games are on, priced in their currency */
+  async packShop(operatorId: string, currency: string) {
+    const op = await this.operator(operatorId);
+    const games = await this.store.list('games', { limit: 500 });
+    const on = (id: string) => {
+      const g = games.find((x) => x.id === id);
+      return !!g && g.status !== 'disabled' && this.gameCfg(op, g).enabled;
+    };
+    const name = (id: string) => games.find((g) => g.id === id)?.name ?? id;
+    const out = [];
+    for (const p of await this.packs()) {
+      if (!p.prizes.every((x) => x.weight === 0 || on(x.gameId))) continue;
+      const st = packStats(p);
+      const conv = (m: number) => this.fromUsd(m, currency);
+      out.push({
+        id: p.id, name: p.name, label: p.label, blurb: p.blurb, art: p.art, color: p.color, sellBack: p.sellBack,
+        price: await conv(p.price), currency, rtp: st.rtp, top: await conv(st.top),
+        prizes: await Promise.all(
+          st.prizes.filter((x) => x.weight > 0).sort((a, b) => b.worth - a.worth).map(async (x) => ({
+            id: x.id, gameId: x.gameId, gameName: name(x.gameId), kind: x.kind, mode: x.mode, count: x.count,
+            bet: await conv(x.bet), value: await conv(x.value), worth: await conv(x.worth), chance: x.chance, tier: x.tier, title: prizeTitle({ ...x }, name(x.gameId)),
+          })),
+        ),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Open packs for a player. charge: take the price from the internal wallet (the house lobby);
+   * an operator with its own wallet charges the player itself and opens with charge off.
+   * demo: nothing is charged or kept; the reveal is real but the prize is not.
+   */
+  async openPacks(operatorId: string, externalId: string, currency: string, packId: string, qty: number, opts: { charge: boolean; demo?: boolean; actor?: string } = { charge: true }) {
+    const op = await this.operator(operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    if (!op.currencies.includes(currency)) throw new PlatformError('BAD_REQUEST', `currency ${currency} not enabled`);
+    const pack = await this.pack(packId);
+    if (pack.status !== 'live') throw new PlatformError('BAD_REQUEST', 'pack not on sale');
+    const n = Math.floor(Number(qty));
+    if (!(n >= 1 && n <= 10)) throw new PlatformError('BAD_REQUEST', 'open 1 to 10 packs');
+    const p = await this.ensurePlayer(op, externalId, currency);
+    if (p.blocked && !opts.demo) throw new PlatformError('PLAYER_BLOCKED');
+    const games = await this.store.list('games', { limit: 500 });
+    const gname = (id: string) => games.find((g) => g.id === id)?.name ?? id;
+    return this.withLock('player:' + p.id, async () => {
+      const price = await this.fromUsd(pack.price, currency);
+      let balance: Micros | undefined;
+      if (opts.charge && !opts.demo) {
+        if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'this casino charges for packs itself: open with charge off');
+        const bal = await this.internal.balance(op, p, currency);
+        if (bal < price * n) throw new PlatformError('INSUFFICIENT_FUNDS');
+        balance = await this.internal.adjust(op, p, currency, -price * n);
+        const t: Tx = { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'pack', amount: -price * n, currency, balanceAfter: balance, status: 'ok', createdAt: this.now() };
+        await this.store.put('txs', t);
+        await this.ledgerAppend(t);
+      }
+      const st = packStats(pack);
+      const live = pack.prizes.filter((x) => x.weight > 0);
+      const total = live.reduce((s, x) => s + x.weight, 0);
+      const opens: PackOpen[] = [];
+      for (let i = 0; i < n; i++) {
+        const serverSeed = randomHex(32);
+        const clientSeed = randomHex(8);
+        const nonce = i + 1;
+        const ticket = await fairInt(total, serverSeed, clientSeed, nonce);
+        let acc = 0;
+        const prize = live.find((x) => ticket < (acc += x.weight))!;
+        const s = st.prizes.find((x) => x.id === prize.id)!;
+        const value = await this.fromUsd(prizeValue(prize), currency);
+        const o: PackOpen = {
+          id: 'po_' + randomHex(10), operatorId: op.id, playerId: p.id, packId: pack.id, packName: pack.name, prize: { ...prize },
+          title: prizeTitle(prize, gname(prize.gameId)), tier: s.tier, chance: s.chance, currency,
+          price: opts.charge && !opts.demo ? price : 0, value, worth: await this.fromUsd(prizeWorth(prize), currency), sellValue: Math.round(value * pack.sellBack), status: 'unclaimed',
+          serverSeed, serverSeedHash: await sha256Hex(serverSeed), clientSeed, nonce, ticket, createdAt: this.now(),
+        };
+        if (!opts.demo) await this.store.put('packOpens', o);
+        opens.push(o);
+      }
+      if (!opts.demo && opts.actor) await this.audit(opts.actor, 'packs.open', pack.id, { playerId: p.id, count: n });
+      return { opens: opens.map((o) => this.publicOpen(o, opts.demo)), balance: balance ?? (op.walletMode === 'internal' ? await this.internal.balance(op, p, currency) : undefined) };
+    });
+  }
+
+  private publicOpen(o: PackOpen, demo = false) {
+    return { ...o, demo, prize: { ...o.prize }, gameId: o.prize.gameId };
+  }
+
+  /** a player's pack prizes, newest first */
+  async packInventory(operatorId: string, externalId: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, op.currencies[0]!);
+    const rows = await this.store.list('packOpens', { where: { playerId: p.id } as Partial<PackOpen>, limit: 200 });
+    return rows.map((o) => this.publicOpen(o));
+  }
+
+  private async myOpen(operatorId: string, externalId: string, openId: string) {
+    const o = await this.store.get('packOpens', openId);
+    if (!o || o.operatorId !== operatorId || o.playerId !== `${operatorId}:${externalId}`) throw new PlatformError('NOT_FOUND', 'pack prize');
+    if (o.status !== 'unclaimed') throw new PlatformError('BAD_REQUEST', o.status === 'sold' ? 'already sold back' : 'already redeemed');
+    return o;
+  }
+
+  /** turn a prize into free spins (or a free bonus round) on its game; the game then opens with it on */
+  async redeemPack(operatorId: string, externalId: string, openId: string) {
+    const o = await this.myOpen(operatorId, externalId, openId);
+    return this.withLock('pack:' + o.id, async () => {
+      const grant = await this.grantFreeRounds(
+        operatorId,
+        {
+          playerId: externalId, campaignId: `pack-${o.packId}`, gameIds: [o.prize.gameId], currency: o.currency, bet: await this.fromUsd(o.prize.bet, o.currency),
+          count: o.prize.count, expiresInDays: 30, externalRef: `pack:${o.id}`, mode: o.prize.kind === 'bonus' ? o.prize.mode : undefined,
+        },
+        'packs',
+      );
+      const next: PackOpen = { ...o, status: 'redeemed', grantId: grant.id, closedAt: this.now() };
+      await this.store.put('packOpens', next);
+      return { open: this.publicOpen(next), grant, gameId: o.prize.gameId };
+    });
+  }
+
+  /** sell a prize back for its sell value (internal wallets; an operator with its own wallet credits the player itself) */
+  async sellPack(operatorId: string, externalId: string, openId: string) {
+    const o = await this.myOpen(operatorId, externalId, openId);
+    const op = await this.operator(operatorId);
+    const p = await this.player(o.playerId);
+    return this.withLock('player:' + p.id, async () => {
+      let balance: Micros | undefined;
+      if (op.walletMode === 'internal') {
+        balance = await this.internal.adjust(op, p, o.currency, o.sellValue);
+        const t: Tx = { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'packSell', amount: o.sellValue, currency: o.currency, balanceAfter: balance, status: 'ok', createdAt: this.now() };
+        await this.store.put('txs', t);
+        await this.ledgerAppend(t);
+      }
+      const next: PackOpen = { ...o, status: 'sold', closedAt: this.now() };
+      await this.store.put('packOpens', next);
+      return { open: this.publicOpen(next), amount: o.sellValue, balance };
+    });
+  }
+
+  /** back office: change a pack (price, odds, sell back, status) */
+  async updatePack(id: string, patch: Partial<Pack>, actor: string) {
+    const cur = await this.pack(id);
+    const next: Pack = { ...cur, ...patch, id: cur.id, updatedAt: this.now() };
+    if (patch.prizes) next.prizes = patch.prizes.map((x, i) => ({ ...x, id: x.id || `p${i + 1}`, count: Math.round(x.count), bet: Math.round(x.bet), weight: Math.round(x.weight) }));
+    try {
+      validatePack(next);
+    } catch (e) {
+      throw new PlatformError('BAD_REQUEST', (e as Error).message);
+    }
+    await this.store.put('packs', next);
+    await this.audit(actor, 'packs.update', id, { price: next.price, status: next.status, rtp: Math.round(packStats(next).rtp * 10000) / 100 });
+    return next;
+  }
+
+  /** back office: each pack with its maths and what players have done with it */
+  async packReport() {
+    const opens = await this.store.list('packOpens', { limit: 20000 });
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, c: string) => Math.round(m * (fx[c] ?? 1));
+    return (await this.packs(true)).map((p) => {
+      const st = packStats(p);
+      const mine = opens.filter((o) => o.packId === p.id);
+      const sum = (f: (o: PackOpen) => number) => mine.reduce((s, o) => s + f(o), 0);
+      const sales = sum((o) => usd(o.price, o.currency));
+      return {
+        pack: p, rtp: st.rtp, ev: st.ev, top: st.top, prizes: st.prizes,
+        opened: mine.length, sales, prizeValue: sum((o) => usd(o.value, o.currency)),
+        redeemed: mine.filter((o) => o.status === 'redeemed').length, sold: mine.filter((o) => o.status === 'sold').length,
+        soldBack: sum((o) => (o.status === 'sold' ? usd(o.sellValue, o.currency) : 0)), unclaimed: mine.filter((o) => o.status === 'unclaimed').length,
+      };
+    });
+  }
+
+  async packOpensList(limit = 200) {
+    return (await this.store.list('packOpens', { limit })).map((o) => ({ ...o, serverSeed: o.serverSeed }));
   }
 
   async cancelFreeRounds(id: string, actor: string, operatorId?: string) {

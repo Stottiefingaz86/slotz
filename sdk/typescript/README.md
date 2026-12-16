@@ -34,6 +34,10 @@ for await (const s of slotzi.settlements.stream(cursor)) { /* s.type, s.amount, 
 | `freeRounds.grant(…)` | `POST /v1/freerounds` | Give a player free spins |
 | `freeRounds.list(…)` | `GET /v1/freerounds` | List free-spin grants |
 | `freeRounds.cancel(…)` | `DELETE /v1/freerounds/{grantId}` | Cancel a grant |
+| `packs.list(…)` | `GET /v1/packs` | Packs on sale |
+| `packs.open(…)` | `POST /v1/packs/{packId}/open` | Open packs for a player |
+| `packs.redeem(…)` | `POST /v1/packs/prizes/{openId}/redeem` | Redeem a prize |
+| `packs.sell(…)` | `POST /v1/packs/prizes/{openId}/sell` | Sell a prize back |
 | `webhook.get(…)` | `GET /v1/webhook` | Your webhook settings |
 | `webhook.set(…)` | `PUT /v1/webhook` | Set your webhook |
 | `webhook.test(…)` | `POST /v1/webhook/test` | Send a test event |

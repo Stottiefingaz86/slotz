@@ -115,6 +115,20 @@ export const verifyWalletRequest = (secret: string, headers: Headers_, rawBody: 
 
 // ------------------------------------------------------------------ client
 
+/** a pack on sale, with every prize it can hold */
+export interface Pack {
+  id: string; name: string; label: string; blurb: string; art: string; color: string; price: Micros; currency: string; rtp: number; top: Micros; sellBack: number;
+  prizes: { id: string; gameId: string; gameName: string; kind: 'spins' | 'bonus'; mode: string; count: number; bet: Micros; value: Micros; chance: number; tier: number; title: string }[];
+}
+
+/** one opened pack: the prize, its value and the fairness data */
+export interface PackPrize {
+  id: string; packId: string; packName: string; gameId: string; title: string; tier: number; chance: number; currency: string; value: Micros; sellValue: Micros;
+  status: 'unclaimed' | 'redeemed' | 'sold';
+  prize: { id: string; gameId: string; kind: 'spins' | 'bonus'; mode: string; count: number; bet: Micros };
+  serverSeed: string; serverSeedHash: string; clientSeed: string; nonce: number; ticket: number; createdAt: number;
+}
+
 export class SlotziClient {
   private base: string;
   private f: typeof fetch;
@@ -219,6 +233,15 @@ export class SlotziClient {
     grant: async (input: GrantInput) => (await this.request<{ grant: FreeRoundGrant }>('POST', '/v1/freerounds', { body: input })).grant,
     list: async (filter: { playerId?: string; campaignId?: string; status?: FreeRoundGrant['status'] } = {}) => (await this.request<{ grants: FreeRoundGrant[] }>('GET', '/v1/freerounds', { query: filter })).grants,
     cancel: async (grantId: string) => (await this.request<{ grant: FreeRoundGrant }>('DELETE', `/v1/freerounds/${encodeURIComponent(grantId)}`)).grant,
+  };
+
+  readonly packs = {
+    list: async (currency: string) => (await this.request<{ packs: Pack[] }>('GET', '/v1/packs', { query: { currency } })).packs,
+    /** charge the player in your wallet first */
+    open: async (packId: string, input: { playerId: string; currency: string; qty?: number }) => (await this.request<{ opens: PackPrize[] }>('POST', `/v1/packs/${encodeURIComponent(packId)}/open`, { body: input })).opens,
+    redeem: async (openId: string, playerId: string) => this.request<{ gameId: string; grant: FreeRoundGrant }>('POST', `/v1/packs/prizes/${encodeURIComponent(openId)}/redeem`, { body: { playerId } }),
+    /** then credit the returned amount to the player */
+    sell: async (openId: string, playerId: string) => (await this.request<{ amount: Micros }>('POST', `/v1/packs/prizes/${encodeURIComponent(openId)}/sell`, { body: { playerId } })).amount,
   };
 
   readonly webhook = {

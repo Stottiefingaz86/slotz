@@ -72,6 +72,21 @@ export async function operatorApi(p: Platform, op: Operator, r: ApiRequest): Pro
   }
   if (method === 'DELETE' && (m = /^\/v1\/freerounds\/([\w-]+)$/.exec(path))) return { grant: await p.cancelFreeRounds(m[1]!, actor, op.id) };
 
+  // booster packs (the casino charges and credits the player in its own wallet)
+  if (method === 'GET' && path === '/v1/packs') return { packs: await p.packShop(op.id, q.get('currency') ?? op.currencies[0]!) };
+  if (method === 'POST' && (m = /^\/v1\/packs\/([\w-]+)\/open$/.exec(path))) {
+    const r = await p.openPacks(op.id, String(b.playerId ?? ''), String(b.currency ?? ''), m[1]!, Number(b.qty ?? 1), { charge: false, actor });
+    return { opens: r.opens };
+  }
+  if (method === 'POST' && (m = /^\/v1\/packs\/prizes\/([\w-]+)\/redeem$/.exec(path))) {
+    const r = await p.redeemPack(op.id, String(b.playerId ?? ''), m[1]!);
+    return { gameId: r.gameId, grant: r.grant };
+  }
+  if (method === 'POST' && (m = /^\/v1\/packs\/prizes\/([\w-]+)\/sell$/.exec(path))) {
+    const r = await p.sellPack(op.id, String(b.playerId ?? ''), m[1]!);
+    return { amount: r.amount };
+  }
+
   // webhooks
   if (method === 'GET' && path === '/v1/webhook') return { webhook: (await p.operator(op.id)).webhook ?? null };
   if (method === 'PUT' && path === '/v1/webhook') return { webhook: await p.setWebhook(op.id, { url: b.url, events: b.events }, actor) };

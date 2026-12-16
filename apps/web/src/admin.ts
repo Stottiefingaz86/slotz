@@ -105,6 +105,7 @@ const NAV_SECTIONS: [string, [string, string, string][]][] = [
     ['players', 'Players', 'players'],
     ['rounds', 'Rounds', 'rounds'],
     ['freespins', 'Free spins', 'gift'],
+    ['packs', 'Booster packs', 'gift'],
   ]],
   ['Casinos', [
     ['operators', 'Operators', 'operators'],
@@ -233,6 +234,7 @@ async function route() {
     else if (page === 'rgs') await rgsPage();
     else if (page === 'recon') await reconPage(q);
     else if (page === 'freespins') await freeSpinsPage();
+    else if (page === 'packs') await packsAdminPage();
     else if (page === 'developers') await developersPage(ctx, id);
     else if (page === 'media') await mediaPage(ctx);
     else if (page === 'branding') await brandingPage(ctx);
@@ -1242,6 +1244,63 @@ function grantDialog(done: () => void) {
       toast(errMsg(er), 'err');
     }
   });
+}
+
+type PackRow = {
+  pack: { id: string; name: string; label: string; price: number; status: 'live' | 'hidden'; sellBack: number; art: string; color: string };
+  rtp: number; top: number; opened: number; sales: number; prizeValue: number; redeemed: number; sold: number; soldBack: number; unclaimed: number;
+  prizes: { id: string; gameId: string; kind: string; mode: string; count: number; bet: number; weight: number; value: number; worth: number; chance: number; tier: number }[];
+};
+
+async function packsAdminPage() {
+  title('Booster packs');
+  const rows = await call<PackRow[]>('packs');
+  const tot = rows.reduce((t, r) => ({ opened: t.opened + r.opened, sales: t.sales + r.sales, value: t.value + r.prizeValue, sold: t.sold + r.soldBack }), { opened: 0, sales: 0, value: 0, sold: 0 });
+  const tier = ['', 'Legendary', 'Epic', 'Rare', 'Common'];
+  page(`
+    <div class="page-h"><p class="muted">Packs players buy in the lobby (or casinos sell through the API). Each holds one prize, free spins or a bonus round, picked provably fair; redeeming it opens the game with the bonus on. Prices are in USD; RTP is the average prize value over the price.</p></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Packs opened</span><b>${num(tot.opened)}</b></div>
+      <div class="kpi"><span>Sales</span><b>${usd(tot.sales, true)}</b></div>
+      <div class="kpi"><span>Prize value given</span><b>${usd(tot.value, true)}</b><small class="muted">${tot.sales ? pct(tot.value / tot.sales) : '—'} of sales</small></div>
+      <div class="kpi"><span>Sold back</span><b>${usd(tot.sold, true)}</b></div>
+    </section>
+    ${rows
+      .map(
+        (r) => `<div class="card pack-card"><div class="card-h"><h2><img class="pack-thumb" src="../${esc(r.pack.art)}" alt="">${esc(r.pack.name)} <span class="muted small">${esc(r.pack.label.toLowerCase())}</span></h2>
+          <div class="row-btns">${r.pack.status === 'live' ? '<span class="pill s-ok">on sale</span>' : '<span class="pill">hidden</span>'}
+          ${can('games:write') ? `<button class="btn ghost sm" data-pack-edit="${esc(r.pack.id)}">Edit</button>` : ''}</div></div>
+          <div class="pack-facts small"><span>Price <b>${usd(r.pack.price)}</b></span><span>RTP <b>${pct(r.rtp)}</b></span><span>Top prize <b>${usd(r.top)}</b></span><span>Sell back <b>${Math.round(r.pack.sellBack * 100)}%</b></span><span>Opened <b>${num(r.opened)}</b></span><span>Sales <b>${usd(r.sales)}</b></span><span>Redeemed <b>${num(r.redeemed)}</b></span><span>Sold back <b>${num(r.sold)}</b></span><span>Waiting <b>${num(r.unclaimed)}</b></span></div>
+          <table class="tbl"><thead><tr><th>Tier</th><th>Prize</th><th>Game</th><th class="r">Bet</th><th class="r">Worth</th><th class="r">Avg win</th><th class="r">Weight</th><th class="r">Chance</th></tr></thead><tbody>
+          ${[...r.prizes].sort((a, b) => b.worth - a.worth).map((x) => `<tr><td>${tier[x.tier]}</td><td>${x.kind === 'spins' ? `${x.count} free spins` : esc(x.mode)}</td><td>${esc(gameName(x.gameId))}</td><td class="r num">${usd(x.bet)}</td><td class="r num">${usd(x.worth)}</td><td class="r num">${usd(x.value)}</td><td class="r num">${num(x.weight)}</td><td class="r num">${pct(x.chance)}</td></tr>`).join('')}
+          </tbody></table></div>`,
+      )
+      .join('')}`);
+  $$<HTMLButtonElement>('[data-pack-edit]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const r = rows.find((x) => x.pack.id === b.dataset.packEdit)!;
+      const m = modal(`<h2>${esc(r.pack.name)}</h2>
+        <form class="form" data-pack-form>
+          <label>Price (USD)<input name="price" type="number" min="0.1" step="0.01" value="${(r.pack.price / 1e6).toFixed(2)}"></label>
+          <label>Sell back (% of a prize's average win)<input name="sellBack" type="number" min="0" max="100" step="1" value="${Math.round(r.pack.sellBack * 100)}"></label>
+          <label>Status<select name="status"><option value="live" ${r.pack.status === 'live' ? 'selected' : ''}>On sale</option><option value="hidden" ${r.pack.status === 'hidden' ? 'selected' : ''}>Hidden</option></select></label>
+          <p class="muted small">Changing the price changes the RTP: the prizes stay the same. RTP now ${pct(r.rtp)}.</p>
+          <div class="row-btns"><button class="btn gold sm">Save</button></div>
+        </form>`);
+      m.panel.querySelector<HTMLFormElement>('[data-pack-form]')!.addEventListener('submit', async (e: SubmitEvent) => {
+        e.preventDefault();
+        const f = new FormData(e.target as HTMLFormElement);
+        try {
+          await call('updatePack', { id: r.pack.id, patch: { price: Math.round(Number(f.get('price')) * 1e6), sellBack: Number(f.get('sellBack')) / 100, status: f.get('status') } });
+          m.close();
+          toast('Pack saved', 'ok');
+          void packsAdminPage();
+        } catch (er) {
+          toast(errMsg(er), 'err');
+        }
+      });
+    }),
+  );
 }
 
 async function freeSpinsPage() {

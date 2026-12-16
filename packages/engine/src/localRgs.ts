@@ -123,7 +123,7 @@ export interface RgsLike {
   init(): Promise<void | { balance?: number; currency?: string; betLevels?: number[]; replay?: { bet: number; mode: string }; resume?: ResumeRound }>;
   play(mode: string, force: ForceOption, bet: number): Promise<{ book: DemoBook; record: RoundRecord; balance?: number; roundId?: string; feature?: boolean }>;
   /** operator-granted free spins in play: their fixed bet (in currency units) and how many are left */
-  freeRound?(): { bet: number; remaining: number; total: number } | undefined;
+  freeRound?(mode?: string): { bet: number; remaining: number; total: number; mode?: string } | undefined;
   /** tell the server a feature round was shown to the end (so it is not replayed on the next launch) */
   seen?(roundId: string): Promise<void>;
   rotate(): Promise<{ revealed: string; revealedHash: string; rounds: RoundRecord[] }>;

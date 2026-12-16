@@ -30,7 +30,7 @@ export interface ApiEndpoint {
   sdk: string;
 }
 
-export const API_GROUPS = ['Sessions', 'Rounds', 'Reports & settlements', 'Reconciliation', 'Free spins', 'Webhooks'] as const;
+export const API_GROUPS = ['Sessions', 'Rounds', 'Reports & settlements', 'Reconciliation', 'Free spins', 'Booster packs', 'Webhooks'] as const;
 
 const round = {
   id: 'rnd_7f3a91c2b04e', gameId: 'thunder-wheel', mode: 'base', playMode: 'real', currency: 'USDT', bet: 1_000_000, stake: 1_000_000, win: 12_500_000, payoutX: 12.5,
@@ -139,6 +139,7 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
       { name: 'count', in: 'body', type: 'number', required: true, desc: '1 to 1,000 spins' },
       { name: 'expiresInDays', in: 'body', type: 'number', desc: 'Default 7 (or expiresAt, ms epoch)' },
       { name: 'externalRef', in: 'body', type: 'string', desc: 'Your reference: makes the call safe to retry' },
+      { name: 'mode', in: 'body', type: 'string', desc: 'A free bonus round instead of spins: the bonus to play (e.g. bonusBuy, motherLode), one game, count 1' },
     ],
     body: { playerId: '88123', campaignId: 'welcome-dec', gameIds: ['thunder-wheel', 'lantern-lode'], currency: 'USDT', bet: 1_000_000, count: 20, expiresInDays: 7, externalRef: 'crm-55120' },
     response: { grant: { id: 'fr_1c9e04a7b2', operatorId: 'northstar', playerId: 'northstar:88123', campaignId: 'welcome-dec', gameIds: ['thunder-wheel', 'lantern-lode'], currency: 'USDT', bet: 1_000_000, total: 20, used: 0, won: 0, expiresAt: 1798004800000, status: 'active', createdAt: 1797400000000, createdBy: 'operator:northstar', externalRef: 'crm-55120' } },
@@ -160,6 +161,48 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
     desc: 'Spins not yet played are withdrawn; spins already played stay settled.',
     params: [{ name: 'grantId', in: 'path', type: 'string', required: true, desc: 'e.g. fr_1c9e04a7b2' }],
     response: { grant: { id: 'fr_1c9e04a7b2', status: 'cancelled', used: 6, total: 20 } },
+  },
+  {
+    id: 'listPacks', group: 'Booster packs', method: 'GET', path: '/v1/packs', sdk: 'packs.list',
+    summary: 'Packs on sale',
+    desc: 'Each pack with its price, RTP and every prize: what it is, its chance, tier (1 is the rarest) and average value. Show these in your shop.',
+    params: [{ name: 'currency', in: 'query', type: 'string', required: true, desc: 'Prices and values in this currency' }],
+    response: { packs: [{ id: 'power-monger', name: 'Power Monger', label: 'FREE SPINS PACK', price: 20_000_000, currency: 'USDT', rtp: 0.95, art: 'packs/power-monger.jpg', prizes: [{ id: 'p9', title: 'Surge Bonus at $0.50: Power Monger', tier: 1, chance: 0.0097, value: 481_000_000 }] }] },
+  },
+  {
+    id: 'openPack', group: 'Booster packs', method: 'POST', path: '/v1/packs/{packId}/open', sdk: 'packs.open',
+    summary: 'Open packs for a player',
+    desc: 'You charge the player for the packs in your own wallet first, then call this. Each pack is opened provably fair: the prize is the one at fairInt(total weight, serverSeed, clientSeed, nonce), and the server seed is returned so the player can check it. Prizes wait in the player’s inventory until redeemed or sold.',
+    params: [
+      { name: 'packId', in: 'path', type: 'string', required: true, desc: 'e.g. power-monger' },
+      { name: 'playerId', in: 'body', type: 'string', required: true, desc: 'Your id for the player' },
+      { name: 'currency', in: 'body', type: 'string', required: true, desc: 'The player’s currency' },
+      { name: 'qty', in: 'body', type: 'number', desc: '1 to 10 packs, default 1' },
+    ],
+    body: { playerId: '88123', currency: 'USDT', qty: 1 },
+    response: { opens: [{ id: 'po_4b81c0e9a2', packId: 'power-monger', packName: 'Power Monger', title: 'Bonus Buy at $1.00: Power Monger', tier: 2, chance: 0.0631, gameId: 'thunder-wheel', prize: { id: 'p6', gameId: 'thunder-wheel', kind: 'bonus', mode: 'bonusBuy', count: 1, bet: 1_000_000, weight: 6310 }, currency: 'USDT', price: 0, value: 28_860_000, sellValue: 23_088_000, status: 'unclaimed', serverSeed: '5e0c…91fa', serverSeedHash: '0b7d…44c2', clientSeed: '9a1f02c4', nonce: 1, ticket: 63210, createdAt: 1797400000000 }] },
+  },
+  {
+    id: 'redeemPackPrize', group: 'Booster packs', method: 'POST', path: '/v1/packs/prizes/{openId}/redeem', sdk: 'packs.redeem',
+    summary: 'Redeem a prize',
+    desc: 'Turns the prize into free spins, or a free bonus round, on its game (a free-spin grant with campaignId pack-<packId>). Launch the game and it opens with the bonus on.',
+    params: [
+      { name: 'openId', in: 'path', type: 'string', required: true, desc: 'e.g. po_4b81c0e9a2' },
+      { name: 'playerId', in: 'body', type: 'string', required: true, desc: 'Your id for the player' },
+    ],
+    body: { playerId: '88123' },
+    response: { gameId: 'thunder-wheel', grant: { id: 'fr_77a0c1d2e3', campaignId: 'pack-power-monger', gameIds: ['thunder-wheel'], mode: 'bonusBuy', bet: 1_000_000, total: 1, used: 0, status: 'active' } },
+  },
+  {
+    id: 'sellPackPrize', group: 'Booster packs', method: 'POST', path: '/v1/packs/prizes/{openId}/sell', sdk: 'packs.sell',
+    summary: 'Sell a prize back',
+    desc: 'Marks the prize sold and returns its sell-back amount. Credit that to the player in your wallet.',
+    params: [
+      { name: 'openId', in: 'path', type: 'string', required: true, desc: 'e.g. po_4b81c0e9a2' },
+      { name: 'playerId', in: 'body', type: 'string', required: true, desc: 'Your id for the player' },
+    ],
+    body: { playerId: '88123' },
+    response: { amount: 23_088_000 },
   },
   {
     id: 'getWebhook', group: 'Webhooks', method: 'GET', path: '/v1/webhook', sdk: 'webhook.get',

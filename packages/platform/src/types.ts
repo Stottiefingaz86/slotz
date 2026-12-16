@@ -1,3 +1,4 @@
+import type { Pack, PackOpen } from './packs.js';
 /**
  * Slot maker platform (RGS) domain types.
  *
@@ -236,7 +237,7 @@ export interface Round {
   seen?: boolean;
 }
 
-export type TxType = 'bet' | 'win' | 'rollback' | 'deposit' | 'adjust';
+export type TxType = 'bet' | 'win' | 'rollback' | 'deposit' | 'adjust' | 'pack' | 'packSell';
 
 export interface Tx {
   /** stable across retries */
@@ -409,6 +410,8 @@ export interface FreeRoundGrant {
   createdBy: string;
   /** operator's own reference, echoed back on wins */
   externalRef?: string;
+  /** a bonus round instead of spins: the game mode it plays (spins are 'base') */
+  mode?: string;
 }
 
 /** One webhook event for one operator, and its delivery state */
@@ -476,6 +479,8 @@ export interface Collections {
   recons: Recon;
   freeRounds: FreeRoundGrant;
   hooks: HookDelivery;
+  packs: Pack;
+  packOpens: PackOpen;
 }
 export type Coll = keyof Collections;
 

@@ -710,6 +710,9 @@
                   },
                   "externalRef": {
                     "description": "string. Your reference: makes the call safe to retry"
+                  },
+                  "mode": {
+                    "description": "string. A free bonus round instead of spins: the bonus to play (e.g. bonusBuy, motherLode), one game, count 1"
                   }
                 },
                 "required": [
@@ -853,6 +856,311 @@
             "signature": []
           }
         ]
+      }
+    },
+    "/v1/packs": {
+      "get": {
+        "operationId": "listPacks",
+        "tags": [
+          "Booster packs"
+        ],
+        "summary": "Packs on sale",
+        "description": "Each pack with its price, RTP and every prize: what it is, its chance, tier (1 is the rarest) and average value. Show these in your shop.",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "required": true,
+            "description": "Prices and values in this currency",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "packs": [
+                    {
+                      "id": "power-monger",
+                      "name": "Power Monger",
+                      "label": "FREE SPINS PACK",
+                      "price": 20000000,
+                      "currency": "USDT",
+                      "rtp": 0.95,
+                      "art": "packs/power-monger.jpg",
+                      "prizes": [
+                        {
+                          "id": "p9",
+                          "title": "Surge Bonus at $0.50: Power Monger",
+                          "tier": 1,
+                          "chance": 0.0097,
+                          "value": 481000000
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/packs/{packId}/open": {
+      "post": {
+        "operationId": "openPack",
+        "tags": [
+          "Booster packs"
+        ],
+        "summary": "Open packs for a player",
+        "description": "You charge the player for the packs in your own wallet first, then call this. Each pack is opened provably fair: the prize is the one at fairInt(total weight, serverSeed, clientSeed, nonce), and the server seed is returned so the player can check it. Prizes wait in the player’s inventory until redeemed or sold.",
+        "parameters": [
+          {
+            "name": "packId",
+            "in": "path",
+            "required": true,
+            "description": "e.g. power-monger",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "opens": [
+                    {
+                      "id": "po_4b81c0e9a2",
+                      "packId": "power-monger",
+                      "packName": "Power Monger",
+                      "title": "Bonus Buy at $1.00: Power Monger",
+                      "tier": 2,
+                      "chance": 0.0631,
+                      "gameId": "thunder-wheel",
+                      "prize": {
+                        "id": "p6",
+                        "gameId": "thunder-wheel",
+                        "kind": "bonus",
+                        "mode": "bonusBuy",
+                        "count": 1,
+                        "bet": 1000000,
+                        "weight": 6310
+                      },
+                      "currency": "USDT",
+                      "price": 0,
+                      "value": 28860000,
+                      "sellValue": 23088000,
+                      "status": "unclaimed",
+                      "serverSeed": "5e0c…91fa",
+                      "serverSeedHash": "0b7d…44c2",
+                      "clientSeed": "9a1f02c4",
+                      "nonce": 1,
+                      "ticket": 63210,
+                      "createdAt": 1797400000000
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "playerId": {
+                    "description": "string. Your id for the player"
+                  },
+                  "currency": {
+                    "description": "string. The player’s currency"
+                  },
+                  "qty": {
+                    "description": "number. 1 to 10 packs, default 1"
+                  }
+                },
+                "required": [
+                  "playerId",
+                  "currency"
+                ]
+              },
+              "example": {
+                "playerId": "88123",
+                "currency": "USDT",
+                "qty": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/packs/prizes/{openId}/redeem": {
+      "post": {
+        "operationId": "redeemPackPrize",
+        "tags": [
+          "Booster packs"
+        ],
+        "summary": "Redeem a prize",
+        "description": "Turns the prize into free spins, or a free bonus round, on its game (a free-spin grant with campaignId pack-<packId>). Launch the game and it opens with the bonus on.",
+        "parameters": [
+          {
+            "name": "openId",
+            "in": "path",
+            "required": true,
+            "description": "e.g. po_4b81c0e9a2",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "gameId": "thunder-wheel",
+                  "grant": {
+                    "id": "fr_77a0c1d2e3",
+                    "campaignId": "pack-power-monger",
+                    "gameIds": [
+                      "thunder-wheel"
+                    ],
+                    "mode": "bonusBuy",
+                    "bet": 1000000,
+                    "total": 1,
+                    "used": 0,
+                    "status": "active"
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "playerId": {
+                    "description": "string. Your id for the player"
+                  }
+                },
+                "required": [
+                  "playerId"
+                ]
+              },
+              "example": {
+                "playerId": "88123"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/packs/prizes/{openId}/sell": {
+      "post": {
+        "operationId": "sellPackPrize",
+        "tags": [
+          "Booster packs"
+        ],
+        "summary": "Sell a prize back",
+        "description": "Marks the prize sold and returns its sell-back amount. Credit that to the player in your wallet.",
+        "parameters": [
+          {
+            "name": "openId",
+            "in": "path",
+            "required": true,
+            "description": "e.g. po_4b81c0e9a2",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "amount": 23088000
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "playerId": {
+                    "description": "string. Your id for the player"
+                  }
+                },
+                "required": [
+                  "playerId"
+                ]
+              },
+              "example": {
+                "playerId": "88123"
+              }
+            }
+          }
+        }
       }
     },
     "/v1/webhook": {

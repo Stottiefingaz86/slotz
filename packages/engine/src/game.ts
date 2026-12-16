@@ -331,6 +331,11 @@ export class Game {
       // operator free spins: show their bet on the bet control
       const free = this.rgs.freeRound?.();
       if (free) this.forceBet(free.bet);
+      // a free bonus round (e.g. from a booster pack): the next spin plays it, at no cost
+      if (free?.mode && free.mode !== 'base' && this.data.modes[free.mode]) {
+        this.pendingBonus = free.mode;
+        setTimeout(() => this.bus.emit('notice', { message: 'Your free bonus round is starting.' }), 600);
+      }
       if (start.resume) {
         this.pendingResume = start.resume;
         // the shell's notice bar is up once the intro is gone
@@ -433,6 +438,8 @@ export class Game {
       const intro = this.data.modes.base.books.find((b) => b.payout === 0) ?? this.data.modes.base.books[0]!;
       const first = (intro.events as { type: string; grid?: string[][] }[]).find((e) => e.type === 'reveal');
       this.revealing = first?.grid ? this.scene.board.drop(first.grid, this.speed) : Promise.resolve();
+      // a free bonus round waiting (e.g. from a booster pack) starts on its own once the board is in
+      if (this.pendingBonus) void this.revealing.then(() => setTimeout(() => void this.spin(), 650));
     }
     return this.revealing;
   }
@@ -578,12 +585,19 @@ export class Game {
     return null;
   }
 
+  /** a granted free bonus round waiting to be played */
+  pendingBonus?: string;
+
   async spin(mode: string = 'base'): Promise<number | null> {
     if (this.busy) return null;
     if (this.pendingResume) return this.playResume(this.pendingResume);
+    if (this.pendingBonus) {
+      if (this.rgs.freeRound?.(this.pendingBonus)) mode = this.pendingBonus;
+      else this.pendingBonus = undefined;
+    }
     const cost = mode === 'base' ? 1 : (this.data.modes[mode]?.cost ?? this.data.modes.bonusBuy?.cost ?? 100);
-    // operator free spins: the grant fixes the bet and the spin costs nothing
-    const free = mode === 'base' ? this.rgs.freeRound?.() : undefined;
+    // operator free spins (or a free bonus round): the grant fixes the bet and it costs nothing
+    const free = this.rgs.freeRound?.(mode);
     const bet = free ? free.bet : this.bet;
     const price = free ? 0 : cost * bet;
     if (price > this.balance + 1e-9) {
