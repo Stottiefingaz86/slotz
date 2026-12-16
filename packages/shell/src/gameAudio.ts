@@ -2,6 +2,8 @@
  * Recorded sound for games that don't run on the slot engine (Lantern Lode, the originals, scratch cards):
  * music loops that cross-fade, an ambience loop, one-shot effects and effect loops.
  * Files are fetched at once and decoded on the first tap; a missing file just stays silent.
+ * Short effects can ship packed in one file (sfx/pack.mp3 + pack.json, made by tools/audio/pack.py):
+ * each named sound is cut back out of it after decoding, so a game costs a handful of requests, not dozens.
  * Follows the header's switches: setSfx / setMusic (GameChrome's onSettings), starting from the saved ones.
  */
 type Opt = { rate?: number; gain?: number };
@@ -27,8 +29,18 @@ export class GameAudio {
   private loops = new Map<string, { src: AudioBufferSourceNode; g: GainNode }>();
 
   /** files: name → url (relative to the game's page). Music names start with "music_", the ambience is "amb". */
-  constructor(files: Record<string, string>, private levels = { sfx: 0.9, music: 0.45 }) {
-    for (const [k, url] of Object.entries(files)) this.raw.set(k, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+  private ready: Promise<void>;
+  private pack?: { raw: Promise<ArrayBuffer | null>; index: Record<string, [number, number]> };
+
+  constructor(files: Record<string, string>, private levels = { sfx: 0.9, music: 0.45 }, packUrl = './sfx/pack') {
+    const get = (url: string) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    this.ready = fetch(`${packUrl}.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<Record<string, [number, number]>>) : null))
+      .catch(() => null)
+      .then((index) => {
+        if (index) this.pack = { raw: get(`${packUrl}.mp3`), index };
+        for (const [k, url] of Object.entries(files)) if (!index?.[k]) this.raw.set(k, get(url));
+      });
     const unlock = () => this.start();
     window.addEventListener('pointerdown', unlock, { capture: true });
     window.addEventListener('keydown', unlock, { capture: true });
@@ -49,6 +61,30 @@ export class GameAudio {
     this.sfxBus.connect(ctx.destination);
     this.musicBus.connect(ctx.destination);
     this.apply();
+    void this.ready.then(() => this.decode(ctx));
+  }
+
+  private decode(ctx: AudioContext) {
+    if (this.pack) {
+      const { raw, index } = this.pack;
+      void raw.then(async (ab) => {
+        if (!ab) return;
+        try {
+          const all = await ctx.decodeAudioData(ab.slice(0));
+          // each sound sits in silence; cut it back out with a few ms either side
+          const sr = all.sampleRate;
+          for (const [k, [at, dur]] of Object.entries(index)) {
+            const a = Math.max(0, Math.floor((at - 0.03) * sr));
+            const b = Math.min(all.length, Math.ceil((at + dur + 0.03) * sr));
+            const out = ctx.createBuffer(all.numberOfChannels, Math.max(1, b - a), sr);
+            for (let c = 0; c < all.numberOfChannels; c++) out.copyToChannel(all.getChannelData(c).subarray(a, b), c);
+            this.buf.set(k, out);
+          }
+        } catch {
+          /* not a pack we can play */
+        }
+      });
+    }
     for (const [k, p] of this.raw) {
       void p.then(async (ab) => {
         if (!ab || !this.ctx) return;
