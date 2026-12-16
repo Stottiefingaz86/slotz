@@ -260,7 +260,12 @@ export class Board {
   }
 
   /** a gem lands: squash flat, then spring back (on the inner art, so it never fights the pulse scale) */
+  /** told when a winning gem bursts, for its sound */
+  onGemPop?: () => void;
+  /** told when a gem lands (k: how hard, 0–1), for its sound */
+  onGemLand?: (k: number) => void;
   private land(v: View, k = 1) {
+    this.onGemLand?.(k);
     gsap.killTweensOf(v.art.scale);
     gsap.fromTo(v.art.scale, { x: 1 + 0.16 * k, y: 1 - 0.2 * k }, { x: 1, y: 1, duration: 0.42, ease: 'elastic.out(1, 0.45)' });
   }
@@ -435,6 +440,7 @@ export class Board {
         this.cells[p] = null;
         this.giantCellsAll.has(p);
         gsap.delayedCall(d, () => {
+          this.onGemPop?.();
           if (!v.ghost) this.shatter(v.x, v.y, GEM_COLOR[v.sym] ?? 0xffffff, v.spr.texture);
           gsap.to(v.scale, { x: 1.45, y: 1.45, duration: 0.1, ease: 'power2.out' });
           gsap.to(v, { alpha: 0, duration: 0.1, onComplete: () => this.kill(v) });

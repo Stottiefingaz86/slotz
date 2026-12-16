@@ -90,9 +90,40 @@ const audio = new GameAudio({
   amb: './sfx/amb_mine.mp3',
   spin_start: './sfx/spin_start.mp3',
   gems_drop: './sfx/gems_drop.mp3',
+  gem_land: './sfx/gem_land.mp3',
+  // listed now so they play as soon as the files are in (a missing one stays silent)
+  cluster_win: './sfx/cluster_win.mp3',
+  gem_pop: './sfx/gem_pop.mp3',
+  lantern_hop: './sfx/lantern_hop.mp3',
+  nugget_land: './sfx/nugget_land.mp3',
+  giant_gem: './sfx/giant_gem.mp3',
+  freespins_trigger: './sfx/freespins_trigger.mp3',
+  cart_add: './sfx/cart_add.mp3',
+  bigwin_start: './sfx/bigwin_start.mp3',
 });
+// a clack per gem as it lands; at most one every 35 ms so a full board stays a patter, not a buzz
+let lastClack = 0;
+const clack = (k: number) => {
+  const now = performance.now();
+  if (now - lastClack < 35) return;
+  lastClack = now;
+  audio.play('gem_land', { rate: 0.9 + Math.random() * 0.25, gain: 0.25 + k * 0.45 });
+};
 audio.song('music_base');
-const sfx = (k: string, _v?: number) => audio.play(k);
+// the moments the game and board already call out, and the file each one plays (names from the prompt sheet)
+const CUE: Record<string, string> = {
+  win: 'cluster_win',
+  hop: 'lantern_hop',
+  nugget: 'nugget_land',
+  burst: 'giant_gem',
+  trigger: 'freespins_trigger',
+  cart: 'cart_add',
+  big: 'bigwin_start',
+};
+const sfx = (k: string, _v?: number) => {
+  const f = CUE[k];
+  if (f) audio.play(f, { rate: k === 'shatter' || k === 'hop' ? 0.95 + Math.random() * 0.1 : 1 });
+};
 const speed = () => [1, 1.7, 3][st.turbo] ?? 1;
 
 // ------------------------------------------------------------------ rounds
@@ -1186,6 +1217,15 @@ async function start() {
   await app.init({ resizeTo: window, backgroundAlpha: 0, antialias: true, resolution: Math.min(devicePixelRatio || 1, 2), autoDensity: true });
   $('#stage').appendChild(app.canvas);
   board = new Board(tex, app.ticker, sfx);
+  board.onGemLand = clack;
+  // one pop per gem as the cluster bursts outwards, each a touch different (never closer than 30 ms)
+  let lastPop = 0;
+  board.onGemPop = () => {
+    const now = performance.now();
+    if (now - lastPop < 30) return;
+    lastPop = now;
+    audio.play('gem_pop', { rate: 0.92 + Math.random() * 0.2, gain: 0.6 + Math.random() * 0.25 });
+  };
   board.onImpact = (p) => {
     shake(Math.min(7, p * 1.1));
     ambient.flare(Math.min(1.4, p * 0.18));
