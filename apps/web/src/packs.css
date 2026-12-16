@@ -423,3 +423,6 @@ body.pk-lock { overflow: hidden; }
 .pk-warp { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 .pk-reel-wrap { position: relative; isolation: isolate; }
 .pk-reel-wrap.resulted .pk-warp { opacity: .5; transition: opacity .5s; }
+
+/* no sparks on the spin */
+.pk-sparks { display: none; }

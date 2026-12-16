@@ -519,7 +519,7 @@ function sparkLayer(wrap: HTMLElement, cv: HTMLCanvasElement, color: string, car
 }
 
 /** the space behind the spin: drifting stars, thin coloured light trails that rush past with the reel, and a few
- *  soft out-of-focus specks close to the camera */
+ *  nothing else */
 function warpField(host: HTMLElement, color: string) {
   const cv = document.createElement('canvas');
   cv.className = 'pk-warp';
@@ -539,7 +539,6 @@ function warpField(host: HTMLElement, color: string) {
   const R = Math.random;
   const stars = Array.from({ length: 140 }, () => ({ x: R(), y: R(), z: 0.2 + R() * 0.8 }));
   const trails = Array.from({ length: 70 }, () => ({ x: R(), y: R(), z: 0.3 + R() * 0.7, c: cols[Math.floor(R() * cols.length)]! }));
-  const specks = Array.from({ length: 6 }, () => ({ x: R(), y: R(), r: 10 + R() * 22 }));
   let v = 0;
   let sv = 0;
   const tick = () => {
@@ -576,21 +575,6 @@ function warpField(host: HTMLElement, color: string) {
       g.moveTo(x, y);
       g.lineTo(x + len, y);
       g.stroke();
-    }
-    // out-of-focus specks near the camera, sliding faster than everything else
-    for (const sp of specks) {
-      sp.x -= 0.0001 + s * 0.03;
-      if (sp.x < -0.1) (sp.x += 1.2), (sp.y = R());
-      const x = sp.x * w;
-      const y = sp.y * h;
-      const gr = g.createRadialGradient(x, y, 0, x, y, sp.r);
-      gr.addColorStop(0, 'rgba(255,255,255,.5)');
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.globalAlpha = 0.35;
-      g.fillStyle = gr;
-      g.beginPath();
-      g.ellipse(x, y, sp.r * (1 + s * 1.5), sp.r, 0, 0, Math.PI * 2);
-      g.fill();
     }
     g.globalAlpha = 1;
     requestAnimationFrame(tick);
