@@ -210,7 +210,8 @@ function card(d: Day) {
   const big = d.day === 6;
   const pct = Math.min(100, (d.have / d.need) * 100);
   const reward = d.reward.type === 'cash' ? ctx.cash(d.reward.amount) : `${d.reward.count} spins`;
-  const rewardSub = d.reward.type === 'cash' ? 'Cash' : `on ${d.reward.gameName}`;
+  const rewardSub = d.reward.type === 'cash' ? '' : `on ${d.reward.gameName}`;
+  const ahead = d.day - (missions?.today ?? 0);
   const foil = d.state !== 'missed' ? '<i class="pk-foil"></i><i class="pk-holo"></i><i class="pk-gloss"></i>' : '';
   const prog = d.unit === 'usd' ? `${usd(d.have)} / ${usd(d.need)}` : `${d.have} / ${d.need}`;
   const foot =
@@ -219,14 +220,14 @@ function card(d: Day) {
     : d.state === 'claimed' ? `<span class="mc-state">${TICK}Claimed</span>`
     : d.state === 'missed' ? '<span class="mc-state">Missed</span>'
     : big ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${d.have} / ${d.need} missions</span>`
-    : `<span class="mc-state">${LOCK}Unlocks ${DOW[d.day]}</span>`;
+    : `<span class="mc-state">${LOCK}${ahead === 1 ? 'Opens tomorrow' : `Opens in ${ahead} days`}</span>`;
   // a ticket: the day on the stub, torn off along the perforation; the prize and the job on the ticket
   return `<div class="mc s-${d.state}${big ? ' big' : ''}" data-mc>
     ${foil}<i class="mc-sweep"></i>
     <div class="mc-stub"><span class="mc-dow">${big ? 'Sun' : DOW[d.day]}</span><span class="mc-date">${date}</span></div>
     <div class="mc-main">
       ${big ? '<span class="mc-kick">Weekly chest</span>' : ''}
-      <div class="mc-rw"><b>${esc(reward)}</b><small>${esc(rewardSub)}</small></div>
+      <div class="mc-rw"><b>${esc(reward)}</b>${rewardSub ? `<small>${esc(rewardSub)}</small>` : ''}</div>
       <p class="mc-task">${esc(big ? 'Finish 4 of this week’s missions' : d.title)}</p>
       <div class="mc-foot">${foot}</div>
     </div>
@@ -248,8 +249,18 @@ function renderMissions(panel: HTMLElement) {
   root.querySelectorAll<HTMLElement>('[data-mc]').forEach((c) => {
     c.addEventListener('pointermove', (e) => {
       const r = c.getBoundingClientRect();
-      c.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-      c.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+      const x = (e.clientX - r.left) / r.width;
+      const y = (e.clientY - r.top) / r.height;
+      c.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
+      c.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+      // tilt towards the pointer, gently (a tall ticket tilts less)
+      const k = c.classList.contains('big') ? 6 : 9;
+      c.style.setProperty('--ry', `${((x - 0.5) * k).toFixed(2)}deg`);
+      c.style.setProperty('--rx', `${((0.5 - y) * k).toFixed(2)}deg`);
+    });
+    c.addEventListener('pointerleave', () => {
+      c.style.setProperty('--rx', '0deg');
+      c.style.setProperty('--ry', '0deg');
     });
   });
   // phones: today's card in view
