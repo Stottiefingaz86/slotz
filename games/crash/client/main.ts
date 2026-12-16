@@ -14,6 +14,7 @@ import { Graph, type Phase } from './graph.js';
 const audio = new GameAudio({
   music_wait: './sfx/music_wait.mp3',
   countdown_tick: './sfx/countdown_tick.mp3',
+  takeoff: './sfx/takeoff.mp3',
 });
 /** sound state for the round: the last countdown second ticked, the next milestone to call */
 const snd = { sec: -1, mile: 0 };
