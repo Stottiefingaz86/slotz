@@ -102,6 +102,7 @@ const audio = new GameAudio({
   gem_pop: './sfx/gem_pop.mp3',
   nugget_land: './sfx/nugget_land.mp3',
   nugget_fly: './sfx/nugget_fly.mp3',
+  chalk_mark: './sfx/chalk_mark.mp3',
   goldrush_coin: './sfx/goldrush_coin.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
@@ -700,6 +701,7 @@ const cart = {
     this.tally.addChildAt(g, 0);
   },
   chalk(i: number, animate: boolean) {
+    if (animate) audio.play('chalk_mark', { rate: 0.94 + Math.random() * 0.12 });
     const sc = this.w / 560;
     const st0 = this.stroke(i);
     const L = (x: number) => (x - 280) * sc;
