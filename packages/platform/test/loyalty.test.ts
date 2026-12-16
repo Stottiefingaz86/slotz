@@ -88,3 +88,26 @@ describe('weekly missions', () => {
     expect(m.tier.id).toBe('none');
   });
 });
+
+describe('refer-a-friend', () => {
+  it('links a friend by code, pays commission on their bets through Rewards, once', async () => {
+    const { p } = await setup(() => WED);
+    const code = (await p.referrals(HOUSE, 'ann', 'USDT')).code;
+    expect(code).toMatch(/^[A-Z2-9]{7}$/);
+    expect((await p.applyReferral(HOUSE, 'bob', 'USDT', code)).linked).toBe(true);
+    expect((await p.applyReferral(HOUSE, 'bob', 'USDT', code)).linked).toBe(false);
+    expect((await p.applyReferral(HOUSE, 'ann', 'USDT', code)).linked).toBe(false);
+    const s = await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'thunder-wheel', currency: 'USDT' });
+    await p.adjustBalance(`${HOUSE}:bob`, 'USDT', 10_000 * MICRO, 'test', 'test');
+    for (let i = 0; i < 10; i++) await p.play(s.sessionId, { mode: 'base', bet: 100 * MICRO });
+    const r = await p.referrals(HOUSE, 'ann', 'USDT');
+    expect(r.friends).toHaveLength(1);
+    expect(r.friends[0]!.wageredUsd).toBe(1000);
+    expect(r.availableUsd).toBeCloseTo(3, 5);
+    const rw = (await p.rewards(HOUSE, 'ann', 'USDT')).find((x) => x.id === 'commission')!;
+    expect(rw.amount).toBe(3 * MICRO);
+    await p.claimReward(HOUSE, 'ann', 'USDT', 'commission');
+    expect((await p.referrals(HOUSE, 'ann', 'USDT')).availableUsd).toBe(0);
+    expect((await p.rewards(HOUSE, 'ann', 'USDT')).find((x) => x.id === 'commission')!.amount).toBe(0);
+  });
+});

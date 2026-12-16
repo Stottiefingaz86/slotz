@@ -352,39 +352,144 @@ function promosPage(id: string) {
   </section>`;
 }
 
-/** Refer-A-Friend: your link, what you earn, how it works */
-function referFriend() {
-  let code = store.get('refcode', '');
-  if (!code) {
-    code = Array.from({ length: 7 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
-    store.set('refcode', code);
+/** Refer-A-Friend: a page like the VIP Club. Your link and how to share it, what you have earned, your friends, how it works */
+type Referrals = { code: string; rate: number; friends: { id: string; name: string; joinedAt: number; lastSeenAt: number; wageredUsd: number; commissionUsd: number }[]; commissionUsd: number; paidUsd: number; availableUsd: number; available: number };
+let refs: Referrals | null = null;
+const refLink = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?r=${refs?.code ?? ''}`;
+const usd2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const usd0 = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `$${(n / 1e3).toFixed(1)}K` : usd2(n));
+const ago = (t: number) => {
+  const d = Math.max(0, Date.now() - t);
+  if (d < 3_600_000) return `${Math.max(1, Math.round(d / 60_000))}m ago`;
+  if (d < 86_400_000) return `${Math.round(d / 3_600_000)}h ago`;
+  return `${Math.round(d / 86_400_000)}d ago`;
+};
+const maskName = (n: string) => (n.length <= 5 ? n : `${n.slice(0, 3)}•••${n.slice(-2)}`);
+async function loadRefs() {
+  try {
+    refs = await state.api.call<Referrals>('lobby', 'referrals', { playerId: state.player, currency: state.currency });
+  } catch {
+    /* keep the last */
   }
-  const link = `${location.host || 'rawcasino.com'}/r/${code}`;
-  const steps: [string, string][] = [
-    ['Share your link', 'Send it to friends or post it anywhere.'],
-    ['They join and play', 'Anyone who signs up through it is linked to you for good.'],
-    ['You earn', 'A share of what they wager comes to you, paid into Rewards.'],
+}
+function referPage() {
+  if (!refs) {
+    void loadRefs().then(() => state.view === 'refer' && renderContent());
+    return `<section class="vp"><div class="ms-load">Loading…</div></section>`;
+  }
+  const r = refs;
+  const link = refLink();
+  const text = encodeURIComponent(`Join me on ${state.studio}: ${link}`);
+  const share: [string, string, string][] = [
+    ['X', `https://x.com/intent/post?text=${text}`, '<path fill="currentColor" d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"/>'],
+    ['Telegram', `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(`Join me on ${state.studio}`)}`, '<path fill="currentColor" d="M21.4 4.3 18.3 19c-.2 1-.8 1.3-1.7.8l-4.7-3.5-2.3 2.2c-.25.25-.46.46-.95.46l.34-4.8 8.7-7.9c.38-.34-.08-.53-.59-.19L6.4 12.9 1.8 11.4c-1-.31-1-1 .2-1.5L20 3c.84-.3 1.6.2 1.4 1.3Z"/>'],
+    ['WhatsApp', `https://wa.me/?text=${text}`, '<path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.2 21.8l5.1-1.3A9.7 9.7 0 1 0 12 2.2Zm5.7 13.7c-.24.67-1.4 1.3-1.9 1.35-.5.06-.97.24-3.27-.68-2.77-1.1-4.5-3.94-4.64-4.12-.13-.18-1.1-1.47-1.1-2.8 0-1.33.7-1.99.95-2.26.25-.27.54-.34.72-.34h.52c.17 0 .4-.06.62.47.24.56.8 1.9.86 2.04.07.13.11.3.02.48-.09.18-.13.29-.27.45-.13.16-.28.35-.4.47-.13.13-.27.28-.12.55.16.27.7 1.15 1.5 1.86 1.03.92 1.9 1.2 2.17 1.34.27.13.42.11.58-.07.16-.18.67-.78.85-1.05.18-.27.36-.22.6-.13.25.09 1.57.74 1.84.88.27.13.45.2.52.31.07.11.07.65-.17 1.32Z"/>'],
   ];
-  const { panel } = modal(
-    `<div class="rf">
-      <span class="kicker">Refer-A-Friend</span>
-      <h2>Bring your friends.<br>Earn on every bet.</h2>
-      <div class="rf-link"><span>${esc(link)}</span><button class="rf-copy" data-rf-copy>Copy link</button></div>
-      <div class="rf-stats"><div><small>Friends joined</small><b>0</b></div><div><small>Earned</small><b>${money(0)}</b></div></div>
-      <ol class="rf-steps">${steps.map(([t, d], i) => `<li><b class="rf-n">${i + 1}</b><span><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join('')}</ol>
-    </div>`,
-    { sheet: true },
-  );
-  panel.classList.add('rf-panel');
-  panel.querySelector('[data-rf-copy]')?.addEventListener('click', async (e) => {
+  const steps: [string, string, string][] = [
+    ['refer', 'Share your link', 'Send it to friends, post it in your group chat, or invite by email.'],
+    ['user', 'They join and play', 'Anyone who signs up through your link is linked to you for good.'],
+    ['holdwin', 'You earn on every bet', `${(r.rate * 100).toFixed(1)}% of everything they wager comes back to you as commission.`],
+    ['gift', 'Claim when you like', 'Your commission builds up in Rewards. Claim it any time; there is no minimum.'],
+  ];
+  const faq: [string, string][] = [
+    ['How much do I earn?', `You get 10% of our edge on every bet your friends place, which works out at ${(r.rate * 100).toFixed(1)}% of what they wager. Wins and losses don’t change it.`],
+    ['How long do I earn for?', 'For as long as they play. A friend who joins through your link stays linked to you.'],
+    ['Where do I claim my commission?', 'Here, or in Rewards alongside your rakeback and bonuses. It goes straight into your balance.'],
+    ['Can I refer myself?', 'No. Commission is only paid on other players, and accounts found referring themselves lose it.'],
+  ];
+  const rows = r.friends
+    .map(
+      (f) => `<div class="rt-row"><span class="rt-who"><i class="rt-av" style="--h:${[...f.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)}">${svg('user')}</i><b>${esc(maskName(f.name))}</b></span><span>${new Date(f.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>${ago(f.lastSeenAt)}</span><span class="rt-n">${usd0(f.wageredUsd)}</span><span class="rt-n rt-c">${usd2(f.commissionUsd)}</span></div>`,
+    )
+    .join('');
+  const wagered = r.friends.reduce((a, f) => a + f.wageredUsd, 0);
+  return `<section class="vp rp">
+    <div class="rp-banner">
+      <div class="rp-intro">
+        <span class="vp-kicker"><i class="rp-k">${svg('refer')}</i>Refer-A-Friend</span>
+        <h1>Bring your friends.<br>Earn on every bet.</h1>
+        <p>Share your link. For as long as your friends play, ${(r.rate * 100).toFixed(1)}% of everything they wager comes back to you.</p>
+      </div>
+      <div class="rp-share foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+        <div class="rps-in">
+          <small>Your referral link</small>
+          <div class="rp-link"><span>${esc(link.replace(/^https?:\/\//, ''))}</span><button class="rp-copy" data-rp-copy>Copy</button></div>
+          <div class="rp-meta"><span>Code <b>${esc(r.code)}</b></span><div class="rp-soc">${share.map(([n, u, ic]) => `<a class="rp-sb" href="${esc(u)}" target="_blank" rel="noopener" aria-label="Share on ${n}" title="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></a>`).join('')}<button class="rp-sb" data-rp-native aria-label="More ways to share" title="Share">${svg('ext')}</button></div></div>
+          <form class="rp-mail" data-rp-mail><input type="email" required placeholder="Friend’s email" aria-label="Friend’s email"><button>Send invite</button></form>
+        </div>
+      </div>
+    </div>
+
+    <div class="rp-stats">
+      <div><small>Friends referred</small><b>${r.friends.length}</b></div>
+      <div><small>Their wagers</small><b>${usd0(wagered)}</b></div>
+      <div><small>Commission earned</small><b>${usd2(r.commissionUsd)}</b></div>
+      <div class="rp-avail"><small>Ready to claim</small><b>${usd2(r.availableUsd)}</b><button class="vm-claim" data-rp-claim ${r.availableUsd > 0 && state.mode !== 'fun' ? '' : 'disabled'}>${r.availableUsd > 0 ? 'Claim' : 'Nothing yet'}</button></div>
+    </div>
+
+    <h2 class="vp-h2">Your friends</h2>
+    ${
+      r.friends.length
+        ? `<div class="rt"><div class="rt-row rt-h"><span>Friend</span><span>Joined</span><span>Last active</span><span class="rt-n">Wagered</span><span class="rt-n">Your commission</span></div>${rows}</div>`
+        : `<div class="rt-empty"><span class="rp-k big">${svg('refer')}</span><b>No friends yet</b><p>Share your link and they’ll appear here as soon as they join.</p></div>`
+    }
+
+    <h2 class="vp-h2">How it works</h2>
+    <div class="rp-steps">${steps.map(([ic, t, d], i) => `<div class="vbn"><span class="vbn-ic">${svg(ic)}</span><em class="rp-step">${i + 1}</em><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('')}</div>
+
+    <h2 class="vp-h2">Questions</h2>
+    <div class="vp-fq">${faq.map(([q, a], i) => `<div class="fq${i === 0 ? ' open' : ''}"><button class="fq-q" data-faq aria-expanded="${i === 0}">${esc(q)}<i class="fq-x" aria-hidden="true"></i></button><div class="fq-a"><div><p>${esc(a)}</p></div></div></div>`).join('')}</div>
+  </section>`;
+}
+function bindRefer(root: HTMLElement) {
+  root.querySelector('[data-rp-copy]')?.addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     try {
-      await navigator.clipboard.writeText(`https://${link}`);
+      await navigator.clipboard.writeText(refLink());
+      b.textContent = 'Copied';
     } catch {
-      /* clipboard can be refused; the link is on screen */
+      b.textContent = 'Copy failed';
     }
-    b.textContent = 'Copied';
-    setTimeout(() => (b.textContent = 'Copy link'), 1600);
+    setTimeout(() => (b.textContent = 'Copy'), 1600);
+  });
+  root.querySelector('[data-rp-native]')?.addEventListener('click', async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: state.studio, text: `Join me on ${state.studio}`, url: refLink() });
+      } catch {
+        /* closed */
+      }
+    } else {
+      await navigator.clipboard?.writeText(refLink()).catch(() => undefined);
+      toast('Link copied', 'ok');
+    }
+  });
+  root.querySelector<HTMLFormElement>('[data-rp-mail]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = (e.currentTarget as HTMLFormElement).querySelector('input')!;
+    const subject = encodeURIComponent(`Join me on ${state.studio}`);
+    const body = encodeURIComponent(`I’ve been playing on ${state.studio}. Sign up with my link and we both get more out of it:\n\n${refLink()}`);
+    location.href = `mailto:${encodeURIComponent(inp.value.trim())}?subject=${subject}&body=${body}`;
+    inp.value = '';
+    toast('Your email app has the invite ready to send', 'ok');
+  });
+  root.querySelector('[data-rp-claim]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: 'commission' });
+      if (r.balance > state.balance) sfx.play('balance_win');
+      state.balance = r.balance;
+      renderTop();
+      confetti(b);
+      toast(`${money(r.amount, state.currency)} commission added to your balance`, 'ok');
+      await loadRefs();
+      rewardsCache = [];
+      if (state.view === 'refer') renderContent();
+    } catch (err) {
+      toast(errMsg(err), 'err');
+      b.disabled = false;
+    }
   });
 }
 
@@ -441,7 +546,7 @@ function lastRow() {
   if (!g) return '';
   const src = g.thumb ?? g.tile;
   const pic = src ? `<img src="${esc(src)}" alt="" decoding="async">` : `<b>${esc(g.name.slice(0, 1))}</b>`;
-  return `<button class="sn-row sn-lastrow" data-play="${esc(g.id)}" data-tip="${esc(g.name)}" aria-label="Play ${esc(g.name)} again"><span class="sn-thumb">${pic}</span><span class="sn-t">${esc(g.name)}<small>Last played</small></span></button>`;
+  return `<button class="sn-row sn-lastrow" data-play="${esc(g.id)}" data-tip="${esc(g.name)}" aria-label="Play ${esc(g.name)} again"><span class="sn-thumb">${pic}</span><span class="sn-t">${esc(g.name)}<small>Last played</small></span><span class="sn-lplay">${svg('play')}</span></button>`;
 }
 function renderLast() {
   if ($('[data-nav-panel]')) renderNav();
@@ -595,7 +700,7 @@ function bannerStep(dir: number) {
 
 // ------------------------------------------------------------------ rewards (header gift)
 type Reward = { id: string; name: string; amount: number; readyAt: number; note: string };
-const RW_ICON: Record<string, string> = { 'level-up': 'trophy', rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
+const RW_ICON: Record<string, string> = { commission: 'refer', 'level-up': 'trophy', rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
 let rewardsCache: Reward[] = [];
 /** which list the Rewards popover shows: the claimable rewards (default) or pack prizes waiting to be played */
 let rwTab: 'rewards' | 'prizes' = 'rewards';
@@ -638,8 +743,8 @@ function renderRewards() {
       .filter((r) => r.id !== 'level-up' || LOYALTY_UI || r.amount > 0)
       .map((r) => {
         const ready = r.amount > 0 && r.readyAt <= Date.now();
-        const earn = r.id === 'rakeback' || r.id === 'level-up';
-        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : until(r.readyAt);
+        const earn = r.id === 'rakeback' || r.id === 'level-up' || r.id === 'commission';
+        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : r.id === 'commission' ? 'Refer friends' : until(r.readyAt);
         return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? esc(state.currency) : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : 'Nothing yet') : 'Next claim in'}</small></div><button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button></div>`;
       })
       .join('')}</div>
@@ -693,7 +798,12 @@ function renderContent() {
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
   const promo = PROMOS.find((x) => x.id === state.view);
-  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || !!promo));
+  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || !!promo));
+  if (!q && state.view === 'refer') {
+    $('[data-content]').innerHTML = referPage();
+    bindRefer($('[data-content]'));
+    return;
+  }
   if (!q && promo) {
     $('[data-content]').innerHTML = promosPage(promo.id);
     return;
@@ -1115,6 +1225,12 @@ function hidePreload() {
 
 async function boot() {
   state.api = await connect('');
+  // arrived through a friend's referral link: link this player to them (once), then tidy the address bar
+  const ref = new URLSearchParams(location.search).get('r');
+  if (ref) {
+    void state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
   const d = await state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games');
   state.studio = d.brand?.name ?? d.studio;
   if (d.brand) {
@@ -1204,7 +1320,14 @@ async function boot() {
       syncHeaderPop();
     }
     if (t.closest('[data-rewards]')) return void openRewards();
-    if (t.closest('[data-refer]')) return referFriend();
+    if (t.closest('[data-refer]')) {
+      state.view = 'refer';
+      state.q = '';
+      setSide(false);
+      void loadRefs().then(() => state.view === 'refer' && renderContent());
+      renderContent();
+      return window.scrollTo({ top: 0 });
+    }
     if (t.closest('[data-support]')) return liveSupport();
     if (t.closest('[data-missions]')) {
       setSide(false);

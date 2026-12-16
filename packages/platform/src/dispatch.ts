@@ -75,6 +75,8 @@ const lobby: Record<string, Handler> = {
   claim: (p, a) => p.claimReward(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.rewardId)),
   vip: (p, a) => p.vip(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   missions: (p, a) => p.missions(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
+  referrals: (p, a) => p.referrals(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
+  useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
   async balance(p, a) {

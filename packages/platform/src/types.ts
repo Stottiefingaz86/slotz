@@ -119,6 +119,11 @@ export interface Player {
   missionClaims?: Record<string, number>;
   /** missions: the tier a week's missions were set at (fixed for the week once seen) */
   missionWeek?: { week: number; tier: string };
+  /** Refer-A-Friend: the player who referred this one, and when */
+  referredBy?: string;
+  referredAt?: number;
+  /** Refer-A-Friend: commission already paid out, in USD */
+  refPaidUsd?: number;
 }
 
 export interface Session {
@@ -464,6 +469,8 @@ export interface Settings {
   rgs?: RgsPolicy;
   /** white-label branding of the lobby, back office and games */
   brand?: Partial<import('./brand.js').Brand>;
+  /** house demo (on unless set to false): give a new player a few of the seeded players as referred friends, so Refer-A-Friend has something to show */
+  demoReferrals?: boolean;
 }
 
 export interface Collections {

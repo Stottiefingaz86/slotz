@@ -604,6 +604,9 @@ export class Platform {
     // reaching a new VIP level pays its bonus; it waits here until claimed
     const owed = levelUpOwed(p.vipPaid ?? 0, lv.index);
     out.push({ id: 'level-up', name: 'Level-up bonus', amount: owed ? await this.fromUsd(owed * MICRO, currency) : 0, readyAt: owed ? now : 0, note: `Paid for every VIP level reached`, level: lv.name });
+    // Refer-A-Friend commission waits here until claimed
+    const ref = await this.referralTotals(p);
+    out.push({ id: 'commission', name: 'Referral commission', amount: ref.availableUsd > 0 ? await this.fromUsd(Math.floor(ref.availableUsd * MICRO), currency) : 0, readyAt: ref.availableUsd > 0 ? now : 0, note: `From ${ref.friends.length} referred friend${ref.friends.length === 1 ? '' : 's'}`, rate: Platform.REF_RATE });
     for (const r of Platform.REWARDS) {
       const last = p.claims?.[r.id] ?? 0;
       if ('rate' in r) {
@@ -631,9 +634,76 @@ export class Platform {
     const balance = await this.adjustBalance(id, currency, r.amount as Micros, `reward:${rewardId}`, 'rewards');
     const p = await this.player(id);
     if (rewardId === 'level-up') p.vipPaid = levelFor(await this.wageredUsd(p.id)).index;
+    else if (rewardId === 'commission') p.refPaidUsd = (await this.referralTotals(p)).commissionUsd;
     else p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
     await this.store.put('players', p);
     return { amount: r.amount, balance };
+  }
+
+  // ------------------------------------------------------------------ Refer-A-Friend
+  /** commission on a referred friend's bets: 10% of a 3% house edge, so 0.3% of what they wager */
+  static REF_RATE = 0.003;
+
+  /** a short, stable code for a player's referral link */
+  static refCode(playerId: string) {
+    let h = 2166136261;
+    for (const ch of playerId) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 7; i++, h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0) out += abc[h % abc.length];
+    return out;
+  }
+
+  /** a player's referred friends with what each has wagered and earned them, and the commission waiting */
+  private async referralTotals(p: Player) {
+    let friends = (await this.store.list('players', { where: { referredBy: p.id } as Partial<Player> })) as Player[];
+    if (!friends.length && (await this.settings()).demoReferrals !== false && p.operatorId === 'house' && !p.referredBy) friends = await this.adoptDemoFriends(p);
+    const rows = [];
+    for (const f of friends) {
+      const wageredUsd = await this.wageredUsd(f.id);
+      rows.push({ id: f.id, name: f.externalId, joinedAt: f.referredAt ?? f.createdAt, lastSeenAt: f.lastSeenAt, wageredUsd, commissionUsd: wageredUsd * Platform.REF_RATE });
+    }
+    rows.sort((a, b) => b.commissionUsd - a.commissionUsd);
+    const commissionUsd = rows.reduce((a, r) => a + r.commissionUsd, 0);
+    const paidUsd = p.refPaidUsd ?? 0;
+    return { friends: rows, commissionUsd, paidUsd, availableUsd: Math.max(0, Math.floor((commissionUsd - paidUsd) * 100) / 100) };
+  }
+
+  /** demo: link a handful of the seeded house players (with real play history) to this player as referred friends */
+  private async adoptDemoFriends(p: Player) {
+    const pool = ((await this.store.list('players', { where: { operatorId: 'house' } as Partial<Player> })) as Player[]).filter((x) => x.id !== p.id && !x.referredBy && x.externalId.startsWith('guest-'));
+    const picked = [];
+    for (const f of pool) {
+      if (picked.length >= 7) break;
+      if ((await this.wageredUsd(f.id)) <= 0) continue;
+      f.referredBy = p.id;
+      f.referredAt = f.createdAt;
+      await this.store.put('players', f);
+      picked.push(f);
+    }
+    return picked;
+  }
+
+  /** a new player arrived through a referral link: link them to its owner (once, never to themselves) */
+  async applyReferral(operatorId: string, externalId: string, currency: string, code: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    if (p.referredBy) return { linked: false };
+    const all = (await this.store.list('players', { where: { operatorId } as Partial<Player> })) as Player[];
+    const owner = all.find((x) => Platform.refCode(x.id) === code.trim().toUpperCase());
+    if (!owner || owner.id === p.id || owner.referredBy === p.id) return { linked: false };
+    p.referredBy = owner.id;
+    p.referredAt = this.now();
+    await this.store.put('players', p);
+    return { linked: true };
+  }
+
+  /** Refer-A-Friend page: the player's code, friends, and commission */
+  async referrals(operatorId: string, externalId: string, currency: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const t = await this.referralTotals(p);
+    return { code: Platform.refCode(p.id), rate: Platform.REF_RATE, ...t, available: t.availableUsd > 0 ? await this.fromUsd(Math.floor(t.availableUsd * MICRO), currency) : 0 };
   }
 
   // ------------------------------------------------------------------ VIP and missions
