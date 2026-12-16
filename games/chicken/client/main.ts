@@ -13,6 +13,7 @@ import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 // recorded sound: the street ambience loops under the game; effects join as they're made
 const audio = new GameAudio({
   amb: './sfx/amb_road.mp3',
+  music_base: './sfx/music_base.mp3',
   hop: './sfx/hop.mp3',
   land_cover_1: './sfx/land_cover_1.mp3',
   cluck_1: './sfx/cluck_1.mp3',
@@ -22,7 +23,8 @@ const audio = new GameAudio({
   car_brake: './sfx/car_brake.mp3',
   hit: './sfx/hit.mp3',
   cashout: './sfx/cashout.mp3',
-}, { sfx: 0.9, music: 0.45, amb: 0.4 }); // the street sits under the hops and clucks
+}, { sfx: 0.9, music: 0.4, amb: 0.3 }); // the street sits under the music, hops and clucks
+audio.song('music_base');
 /** a road cue → a recorded sound; numbered takes (land_cover_1, _2 …) are picked at random */
 const TAKES: Record<string, number> = { land_cover: 2, cluck: 3, car_pass: 2 };
 const take = (k: string) => {
