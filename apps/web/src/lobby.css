@@ -1001,9 +1001,11 @@ body.playing .mnav, body.playing .hdr { visibility: hidden; }
 @media (max-width: 767px) {
   .sheet-grip { display: flex; justify-content: center; align-items: center; height: 26px; margin: -6px 0 2px; touch-action: none; cursor: grab; position: sticky; top: 0; z-index: 2; }
   .sheet-grip i { width: 40px; height: 5px; border-radius: 3px; background: rgba(240, 242, 244, 0.28); }
-  .rw-pop { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 86dvh; border-radius: 24px 24px 0 0; padding-top: 8px; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 0 0 100vmax rgba(3, 6, 14, 0.6); animation: sheet-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); z-index: 160; }
-  .rw-pop .sheet-grip { background: var(--s1); margin: -8px 0 0; height: 30px; }
-  .rw-pop .rw-tabs { margin-top: 0; }
+  .rw-pop { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 86dvh; border-radius: 24px 24px 0 0; padding-top: 6px; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 0 0 100vmax rgba(3, 6, 14, 0.6); animation: sheet-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); z-index: 210; }
+  /* the sheet sits above the dock: the header (its parent) is lifted while Rewards is open */
+  .hdr:has(.rw-pop:not([hidden])) { z-index: 200; }
+  .rw-pop .sheet-grip { position: static; margin: 0; height: 22px; background: none; }
+  .rw-pop .rw-tabs { margin: 6px 16px 12px; }
   .modal:has(.modal-panel .sheet-grip) { padding: 0; align-items: end; }
   .modal-panel:has(> .sheet-grip) { width: 100% !important; max-height: 90dvh; border-radius: 24px 24px 0 0 !important; padding-top: 8px !important; padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; transform: translateY(100%); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .modal.open .modal-panel:has(> .sheet-grip) { transform: none; }

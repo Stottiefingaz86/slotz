@@ -489,6 +489,8 @@ function renderRewards() {
   const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
   pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time</small></div></div>
     <div class="rw-list">${rewardsCache
+      // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
+      .filter((r) => r.id !== 'level-up' || LOYALTY_UI || r.amount > 0)
       .map((r) => {
         const ready = r.amount > 0 && r.readyAt <= Date.now();
         const earn = r.id === 'rakeback' || r.id === 'level-up';
