@@ -263,9 +263,9 @@ export class Board {
   /** told when a winning gem bursts, for its sound */
   onGemPop?: () => void;
   /** told when a gem lands (k: how hard, 0–1), for its sound */
-  onGemLand?: (k: number) => void;
+  onGemLand?: (k: number, sym: string) => void;
   private land(v: View, k = 1) {
-    this.onGemLand?.(k);
+    this.onGemLand?.(k, v.sym);
     gsap.killTweensOf(v.art.scale);
     gsap.fromTo(v.art.scale, { x: 1 + 0.16 * k, y: 1 - 0.2 * k }, { x: 1, y: 1, duration: 0.42, ease: 'elastic.out(1, 0.45)' });
   }

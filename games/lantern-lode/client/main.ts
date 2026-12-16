@@ -91,6 +91,10 @@ const audio = new GameAudio({
   spin_start: './sfx/spin_start.mp3',
   gems_drop: './sfx/gems_drop.mp3',
   gem_land: './sfx/gem_land.mp3',
+  lantern_land: './sfx/lantern_land.mp3',
+  tumble_1: './sfx/tumble_1.mp3',
+  tumble_2: './sfx/tumble_2.mp3',
+  tumble_3: './sfx/tumble_3.mp3',
   // listed now so they play as soon as the files are in (a missing one stays silent)
   cluster_win: './sfx/cluster_win.mp3',
   gem_pop: './sfx/gem_pop.mp3',
@@ -101,9 +105,13 @@ const audio = new GameAudio({
   cart_add: './sfx/cart_add.mp3',
   bigwin_start: './sfx/bigwin_start.mp3',
 });
+/** tumbles so far in this spin's chain */
+let tumbles = 0;
 // a clack per gem as it lands; at most one every 35 ms so a full board stays a patter, not a buzz
 let lastClack = 0;
-const clack = (k: number) => {
+const clack = (k: number, sym: string) => {
+  // a lantern lands with its own flare of flame
+  if (sym === 'W') return audio.play('lantern_land', { rate: 0.96 + Math.random() * 0.08 });
   const now = performance.now();
   if (now - lastClack < 35) return;
   lastClack = now;
@@ -247,6 +255,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         const fs = e.mode === 'freeSpins';
         if (fs) hud.fs(Number(e.spin), fsTotal);
         audio.play('gems_drop', { rate: 0.97 + Math.random() * 0.06 });
+        tumbles = 0;
         await board.reveal(e.grid as string[], fs);
         break;
       }
@@ -285,8 +294,10 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         await board.moves(e.moves as [number, number, number][]);
         break;
       case 'cascade':
-        // fewer gems fall in a tumble: the same rattle, lighter
+        // fewer gems fall in a tumble: the same rattle, lighter; each tumble in a chain gets a brighter run
         audio.play('gems_drop', { rate: 1.04 + Math.random() * 0.06, gain: 0.6 });
+        tumbles++;
+        audio.play(`tumble_${Math.min(3, tumbles)}`, { rate: tumbles > 3 ? 1 + Math.min(4, tumbles - 3) * 0.04 : 1 });
         await board.cascade(e.removed as number[], e.fill as [number, string][], e.grid as string[], oldLan ?? board.lanternPositions());
         oldLan = null;
         break;
