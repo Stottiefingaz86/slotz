@@ -17,14 +17,12 @@ const audio = new GameAudio({
   takeoff: './sfx/takeoff.mp3',
   engine_loop: './sfx/engine_loop.mp3',
   wind_rise: './sfx/wind_rise.mp3',
-  milestone: './sfx/milestone.mp3',
   cashout: './sfx/cashout.mp3',
   crash: './sfx/crash.mp3',
   bet_placed: './sfx/bet_placed.mp3',
 });
 /** sound state for the round: the last countdown second ticked, the next milestone to call */
-const snd = { sec: -1, mile: 0, wind: false };
-const MILES = [2, 10, 100, 1000];
+const snd = { sec: -1, wind: false };
 audio.song('music_wait');
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -583,26 +581,22 @@ function frame(graph: Graph) {
     const n = now();
     if (st.phase === 'betting' && n >= r.startAt) {
       st.phase = 'running';
-      snd.mile = 0;
       snd.wind = false;
-      audio.loop('takeoff', 1, false);
+      audio.loop('takeoff', 0.35, false);
       audio.loop('engine_loop', 0.4);
       sync();
     }
     if (st.phase === 'running') {
       const t = n - r.startAt;
       const m = multAt(t);
-      // the engine strains higher as the multiplier climbs; each milestone gets a chime
+      // the engine strains higher as the multiplier climbs
       audio.bend('engine_loop', Math.min(1.5, 1 + Math.log10(m) * 0.25), 0.1);
       // past 3× the climb gets fast: wind rushes in over the engine
       if (!snd.wind && m >= 3) {
         snd.wind = true;
         audio.loop('wind_rise', 0.55, false);
       }
-      if (m >= MILES[snd.mile]!) {
-        audio.play('milestone', { rate: 1 + snd.mile * 0.06 });
-        snd.mile++;
-      }
+
       // auto target passed: the platform pays it at the target; show it now
       if (st.my?.placed && !st.my.cashedX && st.my.auto && m >= st.my.auto) {
         st.my.cashedX = st.my.auto;
