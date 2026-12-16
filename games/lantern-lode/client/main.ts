@@ -106,6 +106,7 @@ const audio = new GameAudio({
   goldrush_coin: './sfx/goldrush_coin.mp3',
   goldrush_respin: './sfx/goldrush_respin.mp3',
   respins_reset: './sfx/respins_reset.mp3',
+  goldrush_collect: './sfx/goldrush_collect.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
@@ -349,8 +350,17 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
       case 'goldRushEnd': {
         hud.fs(-1, 0);
         let acc = 0;
+        let picked = 0;
+        let lastPick = 0;
         await board.goldRushCollect(() => hud.target(), (v) => {
           acc += v;
+          // each coin swooshes to the win box a touch higher than the last; at most one every 60 ms
+          const now = performance.now();
+          if (now - lastPick > 60) {
+            lastPick = now;
+            audio.play('goldrush_collect', { rate: Math.min(1.35, 0.96 + picked * 0.025) });
+          }
+          picked++;
           hud.win(acc * bet(), true);
         }, rush);
         total = Number(e.total);
