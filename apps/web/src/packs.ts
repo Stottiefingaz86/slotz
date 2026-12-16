@@ -51,6 +51,8 @@ const TIER = ['', 'Legendary', 'Epic', 'Rare', 'Common'];
 /** packs whose painted art already carries the game's logo */
 const LOGO_IN_ART = new Set(['power-monger', 'lantern-lode']);
 
+sfx.preload();
+
 export function initPacks(c: PackCtx) {
   ctx = c;
   // the pouch outline and foil, resolved against the page (CSS custom properties keep the URL as written)
@@ -670,6 +672,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
   let near = -1;
   let lastTick = 0;
+  let tensed = false;
   const place = (pos: number) => {
     strip.style.transform = `translate3d(${pos}px,0,0)`;
     // coverflow: cards turn away from the centre
@@ -708,6 +711,12 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     const start = vw / 2 - card() / 2;
     // the pull back: the strip leans the wrong way for a moment, like a wheel being wound up
     const pull = e < PULL ? Math.sin((e / PULL) * Math.PI) * 0.16 * card() : 0;
+    // the tension swell starts so that it peaks right as the reel stops
+    const swell = sfx.duration('pack_reel_tension') * 1000;
+    if (!tensed && swell && e >= PULL * 0.55 + RUN - swell) {
+      tensed = true;
+      sfx.play('pack_reel_tension');
+    }
     const k = Math.min(1, Math.max(0, e - PULL * 0.55) / RUN);
     const pos = start + (target() - start) * prof(k) + pull;
     place(pos);

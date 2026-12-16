@@ -3,8 +3,8 @@
  * Files are fetched straight away and decoded once audio is unlocked by the first tap; a sound whose file
  * is missing simply stays silent. The game header's sound switch turns them on and off (setOn).
  */
-type Name = 'bet_up' | 'bet_down' | 'panel_open' | 'panel_close' | 'error' | 'balance_win' | 'pack_crinkle' | 'pack_start' | 'pack_tear' | 'pack_reel_start' | 'pack_reel_tick' | 'pack_land' | 'prize_common' | 'prize_rare' | 'prize_epic' | 'prize_legendary';
-const NAMES: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error', 'balance_win', 'pack_crinkle', 'pack_start', 'pack_tear', 'pack_reel_start', 'pack_reel_tick', 'pack_land', 'prize_common', 'prize_rare', 'prize_epic', 'prize_legendary'];
+type Name = 'bet_up' | 'bet_down' | 'panel_open' | 'panel_close' | 'error' | 'balance_win' | 'pack_crinkle' | 'pack_start' | 'pack_tear' | 'pack_reel_start' | 'pack_reel_tick' | 'pack_reel_tension' | 'pack_land' | 'prize_common' | 'prize_rare' | 'prize_epic' | 'prize_legendary';
+const NAMES: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error', 'balance_win', 'pack_crinkle', 'pack_start', 'pack_tear', 'pack_reel_start', 'pack_reel_tick', 'pack_reel_tension', 'pack_land', 'prize_common', 'prize_rare', 'prize_epic', 'prize_legendary'];
 
 // games live at <lobby>/games/<id>/, the lobby at <lobby>/
 const base = () => new URL(location.pathname.includes('/games/') ? '../../sfx/shared/' : 'sfx/shared/', location.href).href;
@@ -21,9 +21,27 @@ let on = (() => {
 const raw = new Map<Name, Promise<ArrayBuffer | null>>();
 const buf = new Map<Name, AudioBuffer>();
 
-function load() {
-  if (raw.size) return;
-  for (const n of NAMES) raw.set(n, fetch(base() + n + '.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+// every game needs these; the lobby asks for the pack sounds itself (preload)
+const COMMON: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error'];
+
+function load(names: Name[]) {
+  for (const n of names) {
+    if (raw.has(n)) continue;
+    const p = fetch(base() + n + '.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    raw.set(n, p);
+    if (ctx) decode(n, p);
+  }
+}
+
+function decode(n: Name, p: Promise<ArrayBuffer | null>) {
+  void p.then(async (ab) => {
+    if (!ab || !ctx) return;
+    try {
+      buf.set(n, await ctx.decodeAudioData(ab.slice(0)));
+    } catch {
+      /* not a sound we can play */
+    }
+  });
 }
 
 function unlock() {
@@ -31,20 +49,11 @@ function unlock() {
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
-  for (const [n, p] of raw) {
-    void p.then(async (ab) => {
-      if (!ab || !ctx) return;
-      try {
-        buf.set(n, await ctx.decodeAudioData(ab.slice(0)));
-      } catch {
-        /* not a sound we can play */
-      }
-    });
-  }
+  for (const [n, p] of raw) decode(n, p);
 }
 
 if (typeof window !== 'undefined') {
-  load();
+  load(COMMON);
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });
   document.addEventListener('visibilitychange', () => {
@@ -55,6 +64,10 @@ if (typeof window !== 'undefined') {
 }
 
 export const sfx = {
+  /** fetch these now so they play instantly later */
+  preload(names: Name[] = NAMES) {
+    load(names);
+  },
   setOn(v: boolean) {
     on = v;
   },
@@ -70,6 +83,10 @@ export const sfx = {
     g.gain.value = o.gain ?? 1;
     src.connect(g).connect(ctx.destination);
     src.start();
+  },
+  /** length of a loaded sound in seconds (0 if it isn't loaded) */
+  duration(name: Name) {
+    return buf.get(name)?.duration ?? 0;
   },
   /** a bet step: up or down, pitched a little higher the higher the bet (pos 0–1) */
   bet(up: boolean, pos = 0.5) {
