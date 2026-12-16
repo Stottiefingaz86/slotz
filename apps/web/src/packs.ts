@@ -518,94 +518,16 @@ function sparkLayer(wrap: HTMLElement, cv: HTMLCanvasElement, color: string, car
   };
 }
 
-/** manga focus lines behind the spin: tapered strokes rushing in towards the centre, flickering at anime frame rate */
-function focusLines(host: HTMLElement, color: string) {
-  const cv = document.createElement('canvas');
-  cv.className = 'pk-anime';
-  host.prepend(cv);
-  const g = cv.getContext('2d')!;
-  let w = 0;
-  let h = 0;
-  const frames: HTMLCanvasElement[] = [];
-  const build = () => {
-    w = host.clientWidth;
-    h = host.clientHeight;
-    cv.width = w;
-    cv.height = h;
-    frames.length = 0;
-    const cx = w / 2;
-    const cy = h / 2;
-    const R = Math.hypot(w, h) / 2 + 40;
-    for (let f = 0; f < 3; f++) {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      const x = c.getContext('2d')!;
-      for (let k = 0; k < 170; k++) {
-        const a = Math.random() * Math.PI * 2;
-        const half = 0.0015 + Math.random() ** 2 * 0.009;
-        // lines stop short of an oval round the reel, each at its own depth
-        const rx = Math.max(w * 0.34, 240) * (0.95 + Math.random() * 0.6);
-        const ry = Math.max(h * 0.27, 190) * (0.95 + Math.random() * 0.6);
-        const sx = cx + Math.cos(a) * rx;
-        const sy = cy + Math.sin(a) * ry;
-        const gr = x.createLinearGradient(sx, sy, cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-        gr.addColorStop(0, 'rgba(255,255,255,0)');
-        gr.addColorStop(0.3, 'rgba(255,255,255,.85)');
-        gr.addColorStop(1, 'rgba(255,255,255,1)');
-        x.fillStyle = gr;
-        x.beginPath();
-        x.moveTo(sx, sy);
-        x.lineTo(cx + Math.cos(a - half) * R, cy + Math.sin(a - half) * R);
-        x.lineTo(cx + Math.cos(a + half) * R, cy + Math.sin(a + half) * R);
-        x.closePath();
-        x.fill();
-      }
-      // tint towards the pack colour, keeping a white core
-      x.globalCompositeOperation = 'source-atop';
-      x.globalAlpha = 0.45;
-      x.fillStyle = color;
-      x.fillRect(0, 0, w, h);
-      frames.push(c);
-    }
-  };
-  build();
-  let n = 0;
-  let speed = 0;
-  let landed = false;
-  const tick = () => {
-    if (!cv.isConnected) return;
-    if (host.clientWidth !== w || host.clientHeight !== h) build();
-    // a new drawing every third frame, like hand-drawn anime
-    if (n++ % 3 === 0) {
-      g.clearRect(0, 0, w, h);
-      g.drawImage(frames[Math.floor(n / 3) % frames.length]!, 0, 0);
-    }
-    if (!landed) cv.style.opacity = (0.03 + Math.min(1, speed / 5) * 0.09).toFixed(3);
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  return {
-    speed(v: number) {
-      speed = v;
-    },
-    land() {
-      landed = true;
-      cv.classList.add('hit');
-    },
-  };
-}
-
 function reel(p: ShopPack, opens: Opened[], i: number) {
   const o = opens[i]!;
-  const N = 46;
-  const AT = 38;
+  const N = 40;
+  const AT = 32;
   const cards = reelCards(p, o, N, AT);
   const el = overlay(
     `<div class="pk-reel-wrap">
       ${o.demo ? '<div class="pk-demo"><b>DEMO</b>Nothing is charged or kept</div>' : ''}
       ${thumbs(p, opens, i)}
-      <div class="pk-reel"><svg class="pk-svg" width="0" height="0" aria-hidden="true"><filter id="pk-mb" x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0"/></filter></svg><div class="pk-rays"></div><div class="pk-centre"></div><div class="pk-strip-r">${cards.map((x) => prizeCard(x, p.currency)).join('')}</div><div class="pk-streaks"></div><canvas class="pk-sparks"></canvas><div class="pk-pointer"><i></i><i></i></div><div class="pk-flash"></div></div>
+      <div class="pk-reel"><svg class="pk-svg" width="0" height="0" aria-hidden="true"><filter id="pk-mb" x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0"/></filter></svg><div class="pk-rays"></div><div class="pk-centre"></div><div class="pk-track"><div class="pk-strip-r">${cards.map((x) => prizeCard(x, p.currency)).join('')}</div></div><div class="pk-streaks"></div><canvas class="pk-sparks"></canvas><div class="pk-pointer"><i></i><i></i></div><div class="pk-flash"></div></div>
       <div class="pk-result" hidden></div>
     </div>`,
     p.color,
@@ -614,25 +536,60 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const items = [...strip.children] as HTMLElement[];
   const wrap = el.querySelector<HTMLElement>('.pk-reel')!;
   // layout sizes (not the turned, scaled boxes)
-  const card = () => items[0]!.offsetWidth;
-  const gap = () => parseFloat(getComputedStyle(strip).columnGap || '18') || 18;
-  const target = () => wrap.clientWidth / 2 - (AT * (card() + gap()) + card() / 2);
-  const dur = 6400;
+  // layout sizes, measured once (and again if the window changes) rather than on every frame
+  let cw = 0;
+  let gw = 18;
+  let vw = 0;
+  const measure = () => {
+    cw = items[0]!.offsetWidth;
+    gw = parseFloat(getComputedStyle(strip).columnGap || '18') || 18;
+    vw = wrap.clientWidth;
+  };
+  measure();
+  window.addEventListener('resize', measure);
+  const card = () => cw;
+  const gap = () => gw;
+  const target = () => vw / 2 - (AT * (card() + gap()) + card() / 2);
+  // the run, as a speed curve: a short pull back, a smooth launch, a moment at full speed, then a long even slowdown
+  // that ends with no speed and no jolt. Position is that curve added up, so it lands exactly on the prize.
+  const PULL = 320;
+  const RUN = 6200;
+  const prof = (() => {
+    const n = 800;
+    const out = new Float32Array(n + 1);
+    const vel = (u: number) => {
+      if (u < 0.08) {
+        const x = u / 0.08;
+        return x * x * (3 - 2 * x);
+      }
+      if (u < 0.2) return 1;
+      return (1 - (u - 0.2) / 0.8) ** 3;
+    };
+    let acc = 0;
+    for (let k = 1; k <= n; k++) {
+      acc += (vel((k - 0.5) / n) * 1) / n;
+      out[k] = acc;
+    }
+    for (let k = 0; k <= n; k++) out[k] = out[k]! / acc;
+    return (u: number) => {
+      const f = Math.max(0, Math.min(1, u)) * n;
+      const k = Math.floor(f);
+      return k >= n ? 1 : out[k]! + (out[k + 1]! - out[k]!) * (f - k);
+    };
+  })();
   const t0 = performance.now();
   let last = 0;
   let lastT = t0;
-  // one continuous curve that ends dead on the prize: a fast launch, then a long glide in, no correction afterwards
-  const ease = (t: number) => 1 - (1 - t) ** 4;
   const pointer = el.querySelector<HTMLElement>('.pk-pointer')!;
   const blurEl = el.querySelector('#pk-mb feGaussianBlur')!;
-  const anime = focusLines(el.querySelector<HTMLElement>('.pk-reel-wrap')!, p.color);
+  const track = el.querySelector<HTMLElement>('.pk-track')!;
   const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
   let near = -1;
   const place = (pos: number) => {
     strip.style.transform = `translate3d(${pos}px,0,0)`;
     // coverflow: cards turn away from the centre
     const w = card() + gap();
-    const mid = wrap.clientWidth / 2;
+    const mid = vw / 2;
     // a tick each time a new card crosses the pointer
     const n = Math.round((mid - pos - card() / 2) / w);
     if (n !== near) {
@@ -654,35 +611,37 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     });
   };
   const frame = (t: number) => {
-    const k = Math.min(1, (t - t0) / dur);
-    const start = wrap.clientWidth / 2 - card() / 2;
-    const pos = start + (target() - start) * ease(k);
+    const e = t - t0;
+    const start = vw / 2 - card() / 2;
+    // the pull back: the strip leans the wrong way for a moment, like a wheel being wound up
+    const pull = e < PULL ? Math.sin((e / PULL) * Math.PI) * 0.16 * card() : 0;
+    const k = Math.min(1, Math.max(0, e - PULL * 0.55) / RUN);
+    const pos = start + (target() - start) * prof(k) + pull;
     place(pos);
     // speed drives the blur, the centre light and the sparks
     const v = Math.abs(pos - last) / Math.max(1, t - lastT);
     last = pos;
     lastT = t;
-    const b = Math.min(26, v * 3.2);
+    const b = Math.min(16, v * 2.4);
     if (b > 0.3) {
       blurEl.setAttribute('stdDeviation', `${b.toFixed(2)} 0`);
-      strip.style.filter = 'url(#pk-mb)';
-    } else strip.style.filter = 'none';
+      track.style.filter = 'url(#pk-mb)';
+    } else track.style.filter = 'none';
     wrap.style.setProperty('--speed', Math.min(1, v / 4).toFixed(3));
     sparks.speed(v);
-    anime.speed(v);
     if (k < 1) {
       requestAnimationFrame(frame);
       return;
     }
-    strip.style.filter = 'none';
+    track.style.filter = 'none';
     wrap.style.setProperty('--speed', '0');
     sparks.speed(0);
+    window.removeEventListener('resize', measure);
     // a beat of stillness, then the reveal
     setTimeout(() => {
       items[AT]!.classList.add('won');
       wrap.classList.add('landed', `t${o.tier}`);
       sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 60 : 22);
-      anime.land();
       setTimeout(() => showResult(p, opens, i), 1000);
     }, 180);
   };

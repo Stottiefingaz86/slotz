@@ -407,12 +407,10 @@ body.pk-lock { overflow: hidden; }
     linear-gradient(115deg, transparent calc(var(--mx) - 28%), rgba(255, 255, 255, .6) var(--mx), transparent calc(var(--mx) + 28%)),
     radial-gradient(farthest-corner circle at var(--mx) var(--my), rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, .25) 20%, rgba(0, 0, 0, .3) 85%); }
 
-/* anime backdrop for the spin: focus lines rushing to the centre and a halftone screen at the edges */
-.pk-reel-wrap { position: relative; isolation: isolate; }
-.pk-reel-wrap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .08;
-  background: radial-gradient(circle, color-mix(in srgb, var(--pk) 70%, #fff) 1.3px, transparent 1.8px) 0 0 / 13px 13px;
-  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); }
-.pk-anime { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; mix-blend-mode: screen; transition: opacity .25s; }
-.pk-anime.hit { animation: pk-anime-hit 1.2s ease-out forwards; }
-@keyframes pk-anime-hit { 0% { opacity: .09; } 100% { opacity: .04; } }
-.pk-reel-wrap.resulted .pk-anime { opacity: .03 !important; animation: none; }
+
+/* the cards ride in a clipped track, so the motion blur only works on what's on screen */
+.pk-track { position: relative; z-index: 2; overflow: hidden; perspective: 1100px; padding: 30px 0; margin: -30px 0; }
+.pk-track .pk-strip-r { z-index: auto; }
+.pk-track { padding: 110px 0; margin: -110px 0; }
+/* clean and dark behind the spin: only the soft light at the centre */
+.pk-streaks, .pk-rays { display: none; }
