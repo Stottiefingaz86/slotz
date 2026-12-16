@@ -543,7 +543,7 @@ function focusLines(host: HTMLElement, color: string) {
       const x = c.getContext('2d')!;
       for (let k = 0; k < 170; k++) {
         const a = Math.random() * Math.PI * 2;
-        const half = 0.002 + Math.random() ** 2 * 0.016;
+        const half = 0.0015 + Math.random() ** 2 * 0.009;
         // lines stop short of an oval round the reel, each at its own depth
         const rx = Math.max(w * 0.34, 240) * (0.95 + Math.random() * 0.6);
         const ry = Math.max(h * 0.27, 190) * (0.95 + Math.random() * 0.6);
@@ -581,7 +581,7 @@ function focusLines(host: HTMLElement, color: string) {
       g.clearRect(0, 0, w, h);
       g.drawImage(frames[Math.floor(n / 3) % frames.length]!, 0, 0);
     }
-    if (!landed) cv.style.opacity = (0.08 + Math.min(1, speed / 5) * 0.42).toFixed(3);
+    if (!landed) cv.style.opacity = (0.03 + Math.min(1, speed / 5) * 0.09).toFixed(3);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -681,7 +681,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     setTimeout(() => {
       items[AT]!.classList.add('won');
       wrap.classList.add('landed', `t${o.tier}`);
-      sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 140 : 70);
+      sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 60 : 22);
       anime.land();
       setTimeout(() => showResult(p, opens, i), 1000);
     }, 180);

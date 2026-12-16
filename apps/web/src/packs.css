@@ -409,10 +409,10 @@ body.pk-lock { overflow: hidden; }
 
 /* anime backdrop for the spin: focus lines rushing to the centre and a halftone screen at the edges */
 .pk-reel-wrap { position: relative; isolation: isolate; }
-.pk-reel-wrap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .22;
+.pk-reel-wrap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .08;
   background: radial-gradient(circle, color-mix(in srgb, var(--pk) 70%, #fff) 1.3px, transparent 1.8px) 0 0 / 13px 13px;
   -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); }
 .pk-anime { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; mix-blend-mode: screen; transition: opacity .25s; }
 .pk-anime.hit { animation: pk-anime-hit 1.2s ease-out forwards; }
-@keyframes pk-anime-hit { 0% { opacity: .6; } 100% { opacity: .14; } }
-.pk-reel-wrap.resulted .pk-anime { opacity: .06 !important; animation: none; }
+@keyframes pk-anime-hit { 0% { opacity: .16; } 100% { opacity: .05; } }
+.pk-reel-wrap.resulted .pk-anime { opacity: .03 !important; animation: none; }
