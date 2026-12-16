@@ -224,6 +224,7 @@ export class Game {
     const ways = this.data.info?.mechanic === 'waysHoldWin';
     const cell = this.data.game.cols <= 5 ? 200 : 172;
     const board = new Board(ticker, assets, boardFx, this.data.game.cols, this.data.game.rows, cell);
+    if (this.sound) this.sound.reels = this.data.game.cols;
     SymbolView.fmt = this.opts.coinValues === 'money' ? (x) => compactMoney(x * this.bet) : (x) => `${compactMoney(x)}×`;
     const paying = this.data.info?.symbols.filter((s) => s.role === 'low' || s.role === 'high').map((s) => s.id);
     if (paying?.length) board.streamIds = paying;

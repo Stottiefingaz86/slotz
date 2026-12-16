@@ -96,6 +96,8 @@ export class SoundKit {
   private _music = true;
   private feature = false;
   private landedCols = new Set<number>();
+  /** how many reels the board has (the game sets it): the spin loop steps down as each one stops */
+  reels = 5;
   private coins = 0;
   private step = 0;
   private nextNote = 0;
@@ -128,7 +130,9 @@ export class SoundKit {
       this.landedCols.clear();
       this.coins = 0;
       this.bolts = 0;
-      this.loopStart('reelSpin', 0.8);
+      // the strips pull back for ~0.16 s before they let go: the whirr starts as they do
+      clearTimeout(this.spinTimer);
+      this.spinTimer = setTimeout(() => this.loopStart('reelSpin', 0.8), 140);
     });
     bus.on('reelsStopped', () => {
       this.loopStop('reelSpin');
@@ -177,6 +181,10 @@ export class SoundKit {
     bus.on('symbolLanded', ({ col, symbol }) => {
       if (!this.landedCols.has(col)) {
         this.landedCols.add(col);
+        // the whirr thins out reel by reel and is gone the moment the last one lands
+        const left = Math.max(0, this.reels - this.landedCols.size);
+        if (left === 0) this.loopStop('reelSpin', 0.06);
+        else this.loopGain('reelSpin', 0.8 * (0.35 + 0.65 * (left / this.reels)), 0.08);
         // each reel a hair different, so a run of stops never sounds like a loop
         cue('reelStop', () => this.reelStop(col), { rate: 0.97 + Math.random() * 0.06, gain: 0.9 + Math.random() * 0.1 });
       }
@@ -397,14 +405,26 @@ export class SoundKit {
     this.loops[name] = { src, g };
   }
 
-  private loopStop(name: SoundCue) {
+  private spinTimer?: ReturnType<typeof setTimeout>;
+
+  private loopGain(name: SoundCue, gain: number, fade = 0.1) {
     const l = this.loops[name];
     if (!l || !this.ctx) return;
     const t = this.ctx.currentTime;
     l.g.gain.cancelScheduledValues(t);
     l.g.gain.setValueAtTime(l.g.gain.value, t);
-    l.g.gain.linearRampToValueAtTime(0, t + 0.15);
-    l.src.stop(t + 0.2);
+    l.g.gain.linearRampToValueAtTime(gain, t + fade);
+  }
+
+  private loopStop(name: SoundCue, fade = 0.15) {
+    if (name === 'reelSpin') clearTimeout(this.spinTimer);
+    const l = this.loops[name];
+    if (!l || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    l.g.gain.cancelScheduledValues(t);
+    l.g.gain.setValueAtTime(l.g.gain.value, t);
+    l.g.gain.linearRampToValueAtTime(0, t + fade);
+    l.src.stop(t + fade + 0.05);
     delete this.loops[name];
   }
 

@@ -32,7 +32,7 @@ export class GameAudio {
   private ready: Promise<void>;
   private pack?: { raw: Promise<ArrayBuffer | null>; index: Record<string, [number, number]> };
 
-  constructor(files: Record<string, string>, private levels = { sfx: 0.9, music: 0.45 }, packUrl = './sfx/pack') {
+  constructor(files: Record<string, string>, private levels: { sfx: number; music: number; amb?: number } = { sfx: 0.9, music: 0.45 }, packUrl = './sfx/pack') {
     const get = (url: string) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
     this.ready = fetch(`${packUrl}.json`)
       .then((r) => (r.ok ? (r.json() as Promise<Record<string, [number, number]>>) : null))
@@ -90,7 +90,7 @@ export class GameAudio {
         if (!ab || !this.ctx) return;
         try {
           this.buf.set(k, await this.ctx.decodeAudioData(ab.slice(0)));
-          if (k === 'amb') this.loop('amb', 1, true);
+          if (k === 'amb') this.loop('amb', this.levels.amb ?? 1, true);
           if (k === this.wanted) this.song(k);
         } catch {
           /* not a sound we can play */
