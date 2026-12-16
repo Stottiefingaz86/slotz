@@ -15,11 +15,12 @@ let lastTick = 0;
 /** the clicker: low and soft while the wheel flies, higher and heavier as it crawls to a stop */
 function tickSound(u: number) {
   const now = performance.now();
-  if (now - lastTick < 28) return;
+  // fast spins would rattle: never closer than 55 ms
+  if (now - lastTick < 55) return;
   lastTick = now;
   const take = ['tick_1', 'tick_2', 'tick_3'].filter((n) => audio.has(n));
   const k = u * u;
-  audio.play(take[Math.floor(Math.random() * take.length)] ?? 'tick_1', { rate: 0.9 + k * 0.35 + Math.random() * 0.03, gain: 0.45 + k * 0.55 });
+  audio.play(take[Math.floor(Math.random() * take.length)] ?? 'tick_1', { rate: 0.9 + k * 0.3 + Math.random() * 0.03, gain: 0.14 + k * 0.22 });
 }
 /** the result: a lose tone on 0×, a chime up to 3×, the big chime from 3× */
 function resultSound(x: number) {
