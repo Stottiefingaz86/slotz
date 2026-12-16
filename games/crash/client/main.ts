@@ -20,6 +20,7 @@ const audio = new GameAudio({
   milestone: './sfx/milestone.mp3',
   cashout: './sfx/cashout.mp3',
   crash: './sfx/crash.mp3',
+  bet_placed: './sfx/bet_placed.mp3',
 });
 /** sound state for the round: the last countdown second ticked, the next milestone to call */
 const snd = { sec: -1, mile: 0, wind: false };
