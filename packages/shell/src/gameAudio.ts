@@ -7,6 +7,8 @@
  * Follows the header's switches: setSfx / setMusic (GameChrome's onSettings), starting from the saved ones.
  */
 import { trimLoop } from './trimLoop.js';
+import { icons } from './icons.js';
+import { sfx } from './sfx.js';
 
 type Opt = { rate?: number; gain?: number };
 const isLoop = (k: string) => k.startsWith('music_') || k === 'amb' || k.endsWith('_loop');
@@ -25,8 +27,8 @@ export class GameAudio {
   private musicBus?: GainNode;
   private raw = new Map<string, Promise<ArrayBuffer | null>>();
   private buf = new Map<string, AudioBuffer>();
-  private sfxOn = saved('sound');
-  private musicOn = saved('music');
+  sfxOn = saved('sound');
+  musicOn = saved('music');
   private current?: { key: string; src: AudioBufferSourceNode; g: GainNode };
   private wanted?: string;
   private loops = new Map<string, { src: AudioBufferSourceNode; g: GainNode }>();
@@ -198,4 +200,34 @@ export class GameAudio {
     src.start(t);
     this.current = { key, src, g };
   }
+}
+
+/**
+ * A speaker button for games without the shared top bar (Plinko, Wheel): a master switch for effects and
+ * music together, saved like the shared bar's switches so every game agrees.
+ */
+export function speaker(btn: HTMLElement, audio: GameAudio) {
+  const save = (on: boolean) => {
+    try {
+      localStorage.setItem('sm.sound', String(on));
+      localStorage.setItem('sm.music', String(on));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const paint = () => {
+    const on = audio.sfxOn || audio.musicOn;
+    btn.innerHTML = `<span class="ic">${on ? icons.soundOn : icons.soundOff}</span>`;
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? 'Sound off' : 'Sound on');
+  };
+  btn.addEventListener('click', () => {
+    const on = !(audio.sfxOn || audio.musicOn);
+    audio.setSfx(on);
+    audio.setMusic(on);
+    sfx.setOn(on);
+    save(on);
+    paint();
+  });
+  paint();
 }

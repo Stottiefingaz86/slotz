@@ -85,6 +85,8 @@ export class Board {
   private balls: Ball[] = [];
   private bursts: Burst[] = [];
   private pops: Pop[] = [];
+  /** a ball touched a peg (row 0 at the top): the game plays the tink */
+  onPeg: (row: number, rows: number) => void = () => undefined;
   private pegHit = new Map<string, number>();
   private bucketHit = new Map<number, number>();
   private layoutAt = -1e9;
@@ -426,6 +428,7 @@ export class Board {
       while (b.hit < hits.length && hits[b.hit]!.t <= t) {
         const h = hits[b.hit]!;
         this.pegHit.set(`${h.row}:${h.peg}`, now);
+        this.onPeg(h.row, this.rows);
         b.hit++;
       }
       const px = toPx(p.x, p.y);

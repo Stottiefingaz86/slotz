@@ -6,6 +6,24 @@ import { PLINKO_TABLES, pathBucket, pathDirs, plinkoChance, plinkoPath, plinkoRt
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { coin, icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
+import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
+
+// recorded sound: short effects ship packed (sfx/pack.mp3); music joins when it is made
+const audio = new GameAudio({});
+/** a tink per peg, a little higher the lower the ball gets; never closer than 22 ms, so a rain of balls stays a patter */
+let lastPeg = 0;
+function pegSound(row: number, rows: number) {
+  const now = performance.now();
+  if (now - lastPeg < 22) return;
+  lastPeg = now;
+  const take = ['peg_hit_1', 'peg_hit_2', 'peg_hit_3', 'peg_hit_4'].filter((n) => audio.has(n));
+  audio.play(take[Math.floor(Math.random() * take.length)] ?? 'peg_hit_1', { rate: 0.92 + (row / Math.max(1, rows)) * 0.3 + Math.random() * 0.05, gain: 0.55 });
+}
+/** the landing: dull on a low multiplier, a chime above 1×, a fanfare from 10×; the top bucket gets its own if made */
+function landSound(x: number, top: boolean) {
+  if (top && audio.has('land_top')) return audio.play('land_top');
+  audio.play(x >= 10 ? 'land_high' : x >= 1 ? 'land_mid' : 'land_low', { gain: x >= 1 ? 1 : 0.7 });
+}
 import { Board, bucketRgb, fmtX, rgb } from './board.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -97,6 +115,7 @@ function render() {
         <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
         <span class="grow"></span>
         <span class="bal" data-balance-pill><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
+        <button class="gb" data-speaker aria-label="Sound"></button>
         <button class="gb" data-rules aria-label="Rules">${ic('info')}</button>
       </div>
       <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small data-cc-t>BIG WIN</small><b data-cc-amt></b><span data-cc-x></span></div></div>
@@ -163,7 +182,9 @@ async function dropBall(bet: number) {
     st.serverBalance = r.balance;
     st.pending += r.win;
     showBalance();
+    audio.play('drop', { rate: 0.95 + Math.random() * 0.1 });
     board.drop(pathDirs(r.path, rows), () => {
+      landSound(r.x, r.x >= Math.max(...table()));
       st.pending -= r.win;
       showBalance();
       const d: Drop = { nonce: r.nonce, bet, x: r.x, win: r.win, risk, rows, path: r.path, serverSeedHash: r.serverSeedHash, clientSeed, bucket: r.bucket };
@@ -519,6 +540,8 @@ async function start() {
   showBalance();
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   board = new Board($<HTMLCanvasElement>('[data-canvas]'));
+  board.onPeg = pegSound;
+  speaker($('[data-speaker]'), audio);
   board.setBoard(st.rows, table());
   const fit = () => board.setInsets(innerWidth < 768 ? 104 : 66, 30);
   fit();
