@@ -22,7 +22,7 @@ const raw = new Map<Name, Promise<ArrayBuffer | null>>();
 const buf = new Map<Name, AudioBuffer>();
 
 // every game needs these; the lobby asks for the pack sounds itself (preload)
-const COMMON: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error'];
+const COMMON: Name[] = ['panel_open', 'panel_close', 'error'];
 
 function load(names: Name[]) {
   for (const n of names) {
@@ -88,8 +88,9 @@ export const sfx = {
   duration(name: Name) {
     return buf.get(name)?.duration ?? 0;
   },
-  /** a bet step: up or down, pitched a little higher the higher the bet (pos 0–1) */
-  bet(up: boolean, pos = 0.5) {
-    this.play(up ? 'bet_up' : 'bet_down', { rate: 0.94 + Math.max(0, Math.min(1, pos)) * 0.16 });
+  /** a bet step: silent for now (Chris, 16 Dec: the bet sounds are out in every game); the calls stay so a
+   *  new take can come back in one place */
+  bet(_up: boolean, _pos = 0.5) {
+    /* no sound */
   },
 };
