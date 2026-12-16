@@ -112,6 +112,7 @@ const audio = new GameAudio({
   count_end: './sfx/count_end.mp3',
   bigwin_end: './sfx/bigwin_end.mp3',
   digby_cheer: './sfx/digby_cheer.mp3',
+  digby_gasp: './sfx/digby_gasp.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
