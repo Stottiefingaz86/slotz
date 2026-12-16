@@ -498,6 +498,7 @@ export class Board {
       const sy = v.y;
       const d0 = i * 0.08;
       // +1 rises off the lantern
+      gsap.delayedCall(d0, () => this.sfx('lanternUp'));
       const plus = new Text({ text: '+1', style: { fontFamily: 'Luckiest Guy', fontSize: Math.round(this.cs * 0.5), fill: 0xffe08a, stroke: { color: 0x5a2600, width: Math.max(3, this.cs * 0.08), join: 'round' } } });
       plus.anchor.set(0.5);
       plus.resolution = 2;

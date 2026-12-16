@@ -92,13 +92,14 @@ const audio = new GameAudio({
   gems_drop: './sfx/gems_drop.mp3',
   gem_land: './sfx/gem_land.mp3',
   lantern_land: './sfx/lantern_land.mp3',
+  lantern_up: './sfx/lantern_up.mp3',
+  lantern_hop: './sfx/lantern_hop.mp3',
   tumble_1: './sfx/tumble_1.mp3',
   tumble_2: './sfx/tumble_2.mp3',
   tumble_3: './sfx/tumble_3.mp3',
   // listed now so they play as soon as the files are in (a missing one stays silent)
   cluster_win: './sfx/cluster_win.mp3',
   gem_pop: './sfx/gem_pop.mp3',
-  lantern_hop: './sfx/lantern_hop.mp3',
   nugget_land: './sfx/nugget_land.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
@@ -122,6 +123,7 @@ audio.song('music_base');
 const CUE: Record<string, string> = {
   win: 'cluster_win',
   hop: 'lantern_hop',
+  lanternUp: 'lantern_up',
   nugget: 'nugget_land',
   burst: 'giant_gem',
   trigger: 'freespins_trigger',
