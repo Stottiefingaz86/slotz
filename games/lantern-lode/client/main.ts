@@ -110,6 +110,7 @@ const audio = new GameAudio({
   jackpot_full: './sfx/jackpot_full.mp3',
   count_loop: './sfx/count_loop.mp3',
   count_end: './sfx/count_end.mp3',
+  bigwin_end: './sfx/bigwin_end.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
@@ -930,6 +931,7 @@ function bigWin(x: number) {
       onComplete: () => {
         audio.stop('count_loop', 0.08);
         audio.play('count_end');
+        audio.play('bigwin_end');
         b.textContent = cash(amount);
         el.classList.add('done');
         gsap.delayedCall(st.auto ? 1.6 : 2.6, close);
