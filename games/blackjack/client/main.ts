@@ -190,6 +190,9 @@ function tableSfx(k: string) {
   else if (k === 'chip') audio.play(take('chip'), { gain: 0.7, rate: 0.95 + Math.random() * 0.1 });
 }
 
+/** the shoe is shuffled every hand; the riffle plays on the first hand, then every sixth, so it never nags */
+let hands = 0;
+
 function addChip(spot: 'main' | 'pp' | 't21') {
   if (open() || st.busy) return;
   audio.play(take('chip'), { rate: 0.95 + Math.random() * 0.1 });
@@ -263,6 +266,7 @@ async function deal() {
   sync();
   try {
     hideBanner();
+    if (hands++ % 6 === 0) audio.play('shuffle', { gain: 0.8 });
     await table.clear();
     const v = await call<View>('bjStart', { bet, pp: side.pp, t21: side.t21 });
     audio.play('chips_stack');
