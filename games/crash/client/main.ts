@@ -19,6 +19,7 @@ const audio = new GameAudio({
   wind_rise: './sfx/wind_rise.mp3',
   milestone: './sfx/milestone.mp3',
   cashout: './sfx/cashout.mp3',
+  crash: './sfx/crash.mp3',
 });
 /** sound state for the round: the last countdown second ticked, the next milestone to call */
 const snd = { sec: -1, mile: 0, wind: false };
@@ -266,7 +267,7 @@ function onCrash(r: RoundInfo) {
   audio.stop('engine_loop', 0.05);
   audio.stop('takeoff', 0.05);
   audio.stop('wind_rise', 0.05);
-  audio.play('crash');
+  audio.play('crash', { gain: st.my?.placed && !st.my.cashedX ? 1 : 0.6 });
   st.crashX = r.crashX!;
   st.crashSeenAt = performance.now();
   st.history.unshift({ nonce: r.nonce, crashX: r.crashX!, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed });
