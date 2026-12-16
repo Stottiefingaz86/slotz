@@ -748,7 +748,7 @@ export class Board {
     gsap.fromTo(c.scale, { x: 1.3, y: 0.75 }, { x: 1, y: 1, duration: 0.45, ease: 'elastic.out(1, 0.45)' });
     this.flash(c.x, c.y, 0xffc94a, this.cs * (v >= 50 ? 4 : 2.6));
     this.sparkle(c.x, c.y, this.cs * 1.4, 1);
-    this.sfx('nugget');
+    this.sfx('rushCoin');
     this.onImpact?.(v >= 50 ? 3 : 1);
   }
 
@@ -863,7 +863,7 @@ export class Board {
             const sy = v.y;
             const k = { u: 0 };
             this.sparkle(sx, sy, this.cs * 1.6, 1);
-            this.sfx('nugget');
+            this.sfx('nuggetFly');
             this.fx.addChild(v);
             gsap.to(k, {
               u: 1, duration: 0.65, delay: i * 0.12, ease: 'power3.in',

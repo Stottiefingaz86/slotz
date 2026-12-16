@@ -101,6 +101,8 @@ const audio = new GameAudio({
   cluster_win: './sfx/cluster_win.mp3',
   gem_pop: './sfx/gem_pop.mp3',
   nugget_land: './sfx/nugget_land.mp3',
+  nugget_fly: './sfx/nugget_fly.mp3',
+  goldrush_coin: './sfx/goldrush_coin.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
@@ -124,7 +126,8 @@ const CUE: Record<string, string> = {
   win: 'cluster_win',
   hop: 'lantern_hop',
   lanternUp: 'lantern_up',
-  nugget: 'nugget_land',
+  nuggetFly: 'nugget_fly',
+  rushCoin: 'goldrush_coin',
   burst: 'giant_gem',
   trigger: 'freespins_trigger',
   cart: 'cart_add',
@@ -394,6 +397,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
  * then snaps back to speed as the nugget rockets into the cart, which takes the chalk mark.
  */
 async function nuggetMoment(positions: number[]) {
+  audio.play('nugget_land');
   const before = gsap.globalTimeline.timeScale();
   const pt = board.root.toGlobal({ x: board.cx(positions[0]!), y: board.cy(positions[0]!) });
   const W = innerWidth;
