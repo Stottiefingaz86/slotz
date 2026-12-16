@@ -134,7 +134,7 @@ export function levelLine(kind: 'menu' | 'nav') {
   const to = v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level';
   if (kind === 'nav')
     return `<button class="sn-mission sn-vipw t-${esc(v.level.tier)}" data-view="vip" data-tip="VIP Club · ${esc(v.level.name)}" aria-label="VIP Club, ${esc(v.level.name)}">
-      <span class="snm-ic">${badge(v.level.tier, 'sm')}</span>
+      <span class="snm-ic foil t-${esc(v.level.tier)}"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>${badge(v.level.tier, 'sm')}</span>
       <span class="snm-t"><b>VIP Club</b><small>${esc(v.level.name)} · ${to}</small><i class="sn-vbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></span>
     </button>`;
   return `<button class="hp-vip" data-view="vip">${badge(v.level.tier, 'md')}<span class="hv-t"><b>${esc(v.level.name)}</b><span class="bar sm"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span><small>${to}</small></span>${ctx.svg('chev', 'ic hv-chev')}</button>`;
