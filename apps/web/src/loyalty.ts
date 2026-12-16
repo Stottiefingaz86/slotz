@@ -51,7 +51,7 @@ interface Ctx {
 }
 let ctx: Ctx;
 /** the Missions and VIP Club screens stay hidden until their painted art is in (?missions previews them) */
-export const LOYALTY_UI = new URLSearchParams(location.search).has('missions');
+export const LOYALTY_UI = true;
 export let missions: Missions | null = null;
 export let vip: Vip | null = null;
 
