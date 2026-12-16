@@ -9,6 +9,7 @@ import { LocalRgs, type DemoData } from '../../../packages/engine/src/localRgs.j
 import { platformFromUrl } from '../../../packages/platform/src/gameRgs.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { sfx as shared } from '../../../packages/shell/src/sfx.js';
+import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 import { Ambient } from './ambient.js';
 import { Board, glowTexture, type WinLine } from './board.js';
 
@@ -81,8 +82,15 @@ const cash = (x: number) => {
   const n = x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return pegged() ? `$${n}` : `${n} ${st.currency}`;
 };
-/** no sound for now (Chris: remove the sounds) */
-const sfx = (_k: string, _v?: number) => undefined;
+/** recorded sound (Chris's ElevenLabs takes, trimmed and levelled by tools/audio/prep.py); missing files stay silent */
+const audio = new GameAudio({
+  music_base: './sfx/music_base.mp3',
+  music_free: './sfx/music_free.mp3',
+  music_goldrush: './sfx/music_goldrush.mp3',
+  amb: './sfx/amb_mine.mp3',
+});
+audio.song('music_base');
+const sfx = (k: string, _v?: number) => audio.play(k);
 const speed = () => [1, 1.7, 3][st.turbo] ?? 1;
 
 // ------------------------------------------------------------------ rounds
@@ -261,9 +269,11 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
           });
         }
         hud.fs(0, fsTotal);
+        audio.song('music_free');
         break;
       }
       case 'goldRushStart': {
+        audio.song('music_goldrush');
         const coins = e.coins as [number, number][];
         rush = new Map(coins);
         hud.plate('Respins', String(e.respins));
@@ -295,6 +305,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         if (total < 15) await panel({ art: ['./art/digby_cheer.png'], kicker: 'Gold Rush complete', title: cash(total * bet()), text: `${fmtX(total)} your bet`, cta: 'Collect', big: true });
         else await bigWin(total);
         await board.goldRushClear();
+        audio.song('music_base');
         rushDone = true;
         break;
       }
@@ -309,6 +320,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         break;
       case 'freeSpinEnd':
         total = Number(e.totalWin);
+        audio.song('music_base');
         hud.fs(-1, 0);
         await wait(400);
         hud.release();
@@ -1290,6 +1302,10 @@ async function start() {
     // the mine's palette: dark timber, warm lantern light (no blue)
     // the same header as every game; the switches drive the game's sound once recordings are in
     soundSub: 'Tumbles, wins and features',
+    onSettings: (s) => {
+      audio.setSfx(s.sound);
+      audio.setMusic(s.music);
+    },
     theme: {
       '--sm-accent': '#f2a93b', '--sm-accent-2': '#ffd38a', '--sm-accent-ink': '#2a1500', '--sm-spin-a': '#f2a93b', '--sm-spin-b': '#d9661c',
       '--sm-surface-solid': '#18110b', '--sm-surface-2': '#22180f', '--sm-glass': 'rgba(24,16,9,.66)', '--sm-raise': 'rgba(255,214,160,.055)',

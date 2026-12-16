@@ -440,6 +440,9 @@ export class BigWin extends Container {
     }
   }
 
+  /** told when the final amount lands (for its sound) */
+  onLand?: () => void;
+
   async play(tiers: WinTier[], amountX: number, speed: SpeedPreset, onTier: (t: WinTier, stepSeconds: number, next?: WinTier) => void) {
     this.visible = true;
     this.alpha = 0;
@@ -500,6 +503,7 @@ export class BigWin extends Container {
       from = to;
     }
     this.amount.text = this.fmt(amountX);
+    this.onLand?.();
     gsap.fromTo(this.amount.scale, { x: 1.18, y: 1.18 }, { x: 1, y: 1, duration: 0.5, ease: 'back.out(3)' });
     this.fx.bloom(cx, this.amount.y, 0xffc46b, 1.4, 0.5);
     await Promise.race([new Promise((r) => setTimeout(r, 1300 * speed.celebrationScale + 300)), skipP]);

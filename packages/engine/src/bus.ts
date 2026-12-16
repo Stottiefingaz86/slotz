@@ -55,6 +55,8 @@ export interface GameEvents extends Record<string, unknown> {
   winTier: { tier: string; amountX: number; stepSeconds?: number; next?: string };
   /** the big-win screen opens (on) and closes */
   bigWinScreen: { on: boolean };
+  /** the big win's final amount lands */
+  bigWinLand: Record<string, never>;
   roundEnd: { payoutX: number; bookId: number };
   balance: { balance: number };
   strike: { power: number };

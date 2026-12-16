@@ -47,6 +47,7 @@ export type SoundCue =
   | 'tierEpic'
   | 'riser'
   | 'coinShower'
+  | 'bigWinEnd'
   | 'coinHit'
   | 'countLoop'
   | 'countEnd'
@@ -198,6 +199,10 @@ export class SoundKit {
       if (!next || !stepSeconds) return;
       const riser: SoundCue = next === 'mega' ? 'tierMega' : 'tierEpic';
       this.riseInto(riser, stepSeconds, next === 'legendary' ? 0.94 : 1);
+    });
+    bus.on('bigWinLand', () => {
+      this.loopStop('riser');
+      cue('bigWinEnd', () => undefined);
     });
     // coins pour for as long as the big-win screen is up
     bus.on('bigWinScreen', ({ on }) => {

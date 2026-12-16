@@ -27,6 +27,11 @@ def peak(path):
     return float(re.search(r'max_volume: (-?[\d.]+) dB', out).group(1))
 
 
+def lufs(path):
+    out = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr
+    return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', out)[-1])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src')
@@ -35,8 +40,11 @@ def main():
     ap.add_argument('--tail', type=float, default=0.03, help='fade-out length in seconds')
     ap.add_argument('--thresh', type=float, default=-50.0)
     ap.add_argument('--loop', action='store_true')
+    ap.add_argument('--lufs', type=float, help='level by loudness instead (music): target integrated LUFS, peak kept under -1 dB')
     a = ap.parse_args()
     gain = a.peak - peak(a.src)
+    if a.lufs is not None:
+        gain = min(a.lufs - lufs(a.src), -1.0 - peak(a.src))
     if a.loop:
         af = f'volume={gain:.2f}dB'
     else:

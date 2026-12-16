@@ -1,0 +1,150 @@
+/**
+ * Recorded sound for games that don't run on the slot engine (Lantern Lode, the originals, scratch cards):
+ * music loops that cross-fade, an ambience loop, one-shot effects and effect loops.
+ * Files are fetched at once and decoded on the first tap; a missing file just stays silent.
+ * Follows the header's switches: setSfx / setMusic (GameChrome's onSettings), starting from the saved ones.
+ */
+type Opt = { rate?: number; gain?: number };
+
+const saved = (k: string) => {
+  try {
+    return localStorage.getItem(`sm.${k}`) !== 'false';
+  } catch {
+    return true;
+  }
+};
+
+export class GameAudio {
+  private ctx?: AudioContext;
+  private sfxBus?: GainNode;
+  private musicBus?: GainNode;
+  private raw = new Map<string, Promise<ArrayBuffer | null>>();
+  private buf = new Map<string, AudioBuffer>();
+  private sfxOn = saved('sound');
+  private musicOn = saved('music');
+  private current?: { key: string; src: AudioBufferSourceNode; g: GainNode };
+  private wanted?: string;
+  private loops = new Map<string, { src: AudioBufferSourceNode; g: GainNode }>();
+
+  /** files: name → url (relative to the game's page). Music names start with "music_", the ambience is "amb". */
+  constructor(files: Record<string, string>, private levels = { sfx: 0.9, music: 0.45 }) {
+    for (const [k, url] of Object.entries(files)) this.raw.set(k, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+    const unlock = () => this.start();
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) void this.ctx.suspend();
+      else void this.ctx.resume();
+    });
+  }
+
+  private start() {
+    if (this.ctx) return void this.ctx.resume();
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = (this.ctx = new AC());
+    this.sfxBus = ctx.createGain();
+    this.musicBus = ctx.createGain();
+    this.sfxBus.connect(ctx.destination);
+    this.musicBus.connect(ctx.destination);
+    this.apply();
+    for (const [k, p] of this.raw) {
+      void p.then(async (ab) => {
+        if (!ab || !this.ctx) return;
+        try {
+          this.buf.set(k, await this.ctx.decodeAudioData(ab.slice(0)));
+          if (k === 'amb') this.loop('amb', 1, true);
+          if (k === this.wanted) this.song(k);
+        } catch {
+          /* not a sound we can play */
+        }
+      });
+    }
+  }
+
+  private apply() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.sfxBus!.gain.setTargetAtTime(this.sfxOn ? this.levels.sfx : 0, t, 0.05);
+    this.musicBus!.gain.setTargetAtTime(this.musicOn ? this.levels.music : 0, t, 0.3);
+  }
+
+  setSfx(on: boolean) {
+    this.sfxOn = on;
+    this.apply();
+  }
+  setMusic(on: boolean) {
+    this.musicOn = on;
+    this.apply();
+  }
+
+  has(name: string) {
+    return this.buf.has(name);
+  }
+
+  /** a one-shot effect */
+  play(name: string, o: Opt = {}) {
+    const b = this.buf.get(name);
+    if (!b || !this.ctx || !this.sfxOn) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = b;
+    src.playbackRate.value = o.rate ?? 1;
+    const g = this.ctx.createGain();
+    g.gain.value = o.gain ?? 1;
+    src.connect(g).connect(this.sfxBus!);
+    src.start();
+  }
+
+  /** an effect that runs until stop() (reels rolling, a riser); loop: repeat it */
+  loop(name: string, gain = 1, loop = true) {
+    const b = this.buf.get(name);
+    if (!b || !this.ctx || this.loops.has(name)) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = b;
+    src.loop = loop;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + (name === 'amb' ? 3 : 0.08));
+    src.connect(g).connect(this.sfxBus!);
+    src.start(t);
+    if (!loop) src.onended = () => this.loops.get(name)?.src === src && this.loops.delete(name);
+    this.loops.set(name, { src, g });
+  }
+
+  stop(name: string, fade = 0.15) {
+    const l = this.loops.get(name);
+    if (!l || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    l.g.gain.cancelScheduledValues(t);
+    l.g.gain.setValueAtTime(l.g.gain.value, t);
+    l.g.gain.linearRampToValueAtTime(0, t + fade);
+    l.src.stop(t + fade + 0.05);
+    this.loops.delete(name);
+  }
+
+  /** cross-fade to a music loop (waits for it to load) */
+  song(key: string) {
+    this.wanted = key;
+    const b = this.buf.get(key);
+    if (!b || !this.ctx || this.current?.key === key) return;
+    const t = this.ctx.currentTime;
+    const old = this.current;
+    if (old) {
+      old.g.gain.cancelScheduledValues(t);
+      old.g.gain.setValueAtTime(old.g.gain.value, t);
+      old.g.gain.linearRampToValueAtTime(0, t + 1.2);
+      old.src.stop(t + 1.3);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = b;
+    src.loop = true;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(1, t + (old ? 1.2 : 2.5));
+    src.connect(g).connect(this.musicBus!);
+    src.start(t);
+    this.current = { key, src, g };
+  }
+}
