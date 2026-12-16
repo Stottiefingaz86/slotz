@@ -7,7 +7,14 @@ import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
+import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 import { Graph, type Phase } from './graph.js';
+
+// recorded sound: the music loops under every round; effects are added as they're made
+const audio = new GameAudio({
+  music_wait: './sfx/music_wait.mp3',
+});
+audio.song('music_wait');
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
 const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
@@ -622,6 +629,10 @@ async function start() {
     history: historyHtml,
     fair: tabHtml('fair'),
     soundSub: 'Take-off, cash outs and crashes',
+    onSettings: (s) => {
+      audio.setSfx(s.sound);
+      audio.setMusic(s.music);
+    },
   });
   chrome.mount();
   setBalance(a.balance);
