@@ -22,6 +22,8 @@ export type Seat = number | 'd';
 const wait = (s: number) => new Promise<void>((r) => gsap.delayedCall(s, r));
 
 export class Table {
+  /** sound cues: deal (a card lands), flip (a card turns), stack (chips pushed in), chip (a payout chip lands) */
+  sfx: (k: string) => void = () => undefined;
   readonly fx: Fx;
   private layer: HTMLElement;
   private hud: HTMLElement;
@@ -306,6 +308,7 @@ export class Table {
     tl.to(c.el, { scale: to.s, duration: dur * 0.55, ease: 'power2.in' }, dur * 0.45);
     tl.to(shadow, { y: 3, scale: 1, opacity: 0.5, duration: dur, ease: 'power2.in' }, 0);
     tl.call(() => this.fx.land(to.x, to.y, HUE.white, this.cw / 100), [], dur - 0.03);
+    tl.call(() => this.sfx('deal'), [], Math.max(0, dur - 0.12));
     // a small settle
     tl.to(c.el, { y: to.y + 2, duration: 0.06, ease: 'sine.out' }, dur);
     tl.to(c.el, { y: to.y, duration: 0.14, ease: 'sine.inOut' }, dur + 0.06);
@@ -325,6 +328,7 @@ export class Table {
   private flipTl(el: HTMLElement) {
     const flip = el.querySelector<HTMLElement>('.flip')!;
     const tl = gsap.timeline();
+    tl.call(() => this.sfx('flip'), [], 0);
     tl.to(flip, { rotationY: 180, duration: 0.36, ease: 'power3.inOut' }, 0);
     const s0 = (gsap.getProperty(el, 'scale') as number) || 1;
     tl.fromTo(el, { scale: s0 }, { scale: s0 * 1.07, duration: 0.18, ease: 'sine.out', yoyo: true, repeat: 1 }, 0);

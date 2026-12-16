@@ -12,6 +12,7 @@ import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 import { CHIPS, cardEl, chipHtml, chipsFor, setFace, suitSvg } from './cards.js';
 import { Table } from './table.js';
 
@@ -171,8 +172,27 @@ function setBets(b: Bets, remember = true) {
   sync();
 }
 /** a chip onto a spot on the felt */
+// recorded sound: a lounge track under the table; short effects ship packed (sfx/pack.mp3)
+const audio = new GameAudio({
+  music_base: './sfx/music_base.mp3',
+});
+audio.song('music_base');
+/** numbered takes (deal_1, _2 …): pick one of those loaded, so a card never sounds twice the same */
+const TAKES: Record<string, number> = { deal: 3, flip: 2, chip: 2 };
+const take = (k: string) => {
+  const have = Array.from({ length: TAKES[k] ?? 0 }, (_, i) => `${k}_${i + 1}`).filter((n) => audio.has(n));
+  return have.length ? have[Math.floor(Math.random() * have.length)]! : k;
+};
+function tableSfx(k: string) {
+  if (k === 'deal') audio.play(take('deal'), { rate: 0.95 + Math.random() * 0.1 });
+  else if (k === 'flip') audio.play(take('flip'), { rate: 0.96 + Math.random() * 0.08 });
+  else if (k === 'stack') audio.play('chips_stack');
+  else if (k === 'chip') audio.play(take('chip'), { gain: 0.7, rate: 0.95 + Math.random() * 0.1 });
+}
+
 function addChip(spot: 'main' | 'pp' | 't21') {
   if (open() || st.busy) return;
+  audio.play(take('chip'), { rate: 0.95 + Math.random() * 0.1 });
   const v = Math.round(CHIPS[chip]!.v * MICRO);
   const b = { ...bets };
   if (spot !== 'main' && b.main === 0) return toast('Place your main bet first', 'info');
@@ -368,6 +388,7 @@ function releaseBalance() {
 
 function finish(v: View, best: string) {
   const net = v.returned - v.staked;
+  audio.play(best === 'blackjack' ? 'blackjack' : net > 0 ? 'win' : net === 0 && v.returned > 0 ? 'push' : 'lose');
   if (best === 'blackjack') banner('Blackjack', v.returned, 'bj');
   else if (net > 0) banner('You win', v.returned, 'win');
   else if (net === 0 && v.returned > 0) banner('Push', v.returned, 'push');
@@ -737,6 +758,8 @@ async function boot() {
     },
     soundSub: 'Cards, chips and wins',
     onSettings: (s) => {
+      audio.setSfx(s.sound);
+      audio.setMusic(s.music);
       table && (table.calm = calm || s.reducedMotion);
       table && (table.fx.calm = calm || s.reducedMotion);
     },
@@ -746,6 +769,7 @@ async function boot() {
   setBalance(a.balance);
   await Promise.all(['800 40px "Outfit Variable"', '600 40px "Fraunces Variable"'].map((f) => document.fonts.load(f).catch(() => undefined)));
   table = new Table($('[data-stage]'));
+  table.sfx = tableSfx;
   table.calm = calm;
   table.fx.calm = calm;
   applySpeed();
