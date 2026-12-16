@@ -105,6 +105,7 @@ const audio = new GameAudio({
   chalk_mark: './sfx/chalk_mark.mp3',
   goldrush_coin: './sfx/goldrush_coin.mp3',
   goldrush_respin: './sfx/goldrush_respin.mp3',
+  respins_reset: './sfx/respins_reset.mp3',
   giant_gem: './sfx/giant_gem.mp3',
   freespins_trigger: './sfx/freespins_trigger.mp3',
   cart_add: './sfx/cart_add.mp3',
@@ -342,6 +343,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         audio.play('goldrush_respin');
         await board.goldRushSpin(added, (x) => cash(x * bet()));
         hud.plate('Respins', String(e.respins), added.length > 0);
+        if (added.length > 0) audio.play('respins_reset');
         break;
       }
       case 'goldRushEnd': {
