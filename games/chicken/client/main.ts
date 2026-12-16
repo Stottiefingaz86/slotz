@@ -14,10 +14,14 @@ import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 const audio = new GameAudio({
   amb: './sfx/amb_road.mp3',
   hop: './sfx/hop.mp3',
+  land_cover_1: './sfx/land_cover_1.mp3',
 });
 /** a road cue → a recorded sound; numbered takes (land_cover_1, _2 …) are picked at random */
 const TAKES: Record<string, number> = { land_cover: 2, cluck: 3, car_pass: 2 };
-const take = (k: string) => (TAKES[k] ? `${k}_${1 + Math.floor(Math.random() * TAKES[k]!)}` : k);
+const take = (k: string) => {
+  const have = Array.from({ length: TAKES[k] ?? 0 }, (_, i) => `${k}_${i + 1}`).filter((n) => audio.has(n));
+  return have.length ? have[Math.floor(Math.random() * have.length)]! : k;
+};
 let lastCar = 0;
 function roadSfx(k: string, near = 0) {
   if (k === 'hop') {
