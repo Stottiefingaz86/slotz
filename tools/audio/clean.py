@@ -29,6 +29,7 @@ SR = 48000
 ROLE = {
     'tick': (-27, 0.25),
     'voice': (-27, 1.6),
+    'whoosh': (-30, 0.6),  # the spin press: heard every spin, so it sits low
     'ui': (-24, 0.6),
     'small': (-21, 0.8),
     'mid': (-18, 1.6),
@@ -40,6 +41,7 @@ ROLE = {
 SPEC = [
     (r'pack_reel_tick|wheel_tick|countdown_tick|gem_land|chip_\d|chalk_mark', 'tick', None),
     (r'digby_|cluck', 'voice', None),
+    (r'spin_start', 'whoosh', 0.6),
     (r'car_brake', 'voice', 1.2),
     (r'bet_up|bet_down|panel_|error|bet_placed', 'ui', None),
     (r'pack_reel_tension|anticipation|takeoff|wind_rise', 'bed', None),
@@ -48,7 +50,7 @@ SPEC = [
     (r'nugget_fly', 'small', 1.4),
     (r'car_pass', 'small', 1.8),
     (r'reel_stop', 'mid', 0.5),
-    (r'coin_land|deal_|flip_|hop$|land_cover|:coin$|gem_pop|cart_add|goldrush_coin|goldrush_collect|meter_fill|lantern_hop|pack_crinkle|pack_tear|pack_reel_start|pack_start|push|lose|chips_stack|spin_start|wheel_strain', 'small', None),
+    (r'coin_land|deal_|flip_|hop$|land_cover|:coin$|gem_pop|cart_add|goldrush_coin|goldrush_collect|meter_fill|lantern_hop|pack_crinkle|pack_tear|pack_reel_start|pack_start|push|lose|chips_stack|wheel_strain', 'small', None),
     (r'milestone', 'mid', 1.2),
     (r'lantern_up', 'mid', 1.4),
     (r'prize_epic|giant_gem|nugget_land', 'mid', 2.0),
@@ -137,9 +139,12 @@ def level(y, target):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--only', help='regex on game:name: process just these')
     a = ap.parse_args()
     for key, p in files():
         if SKIP.search(p.name):
+            continue
+        if a.only and not re.search(a.only, key):
             continue
         role, mx = spec(key)
         raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(p), '-ac', '2', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout
