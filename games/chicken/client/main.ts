@@ -16,6 +16,7 @@ const audio = new GameAudio({
   hop: './sfx/hop.mp3',
   land_cover_1: './sfx/land_cover_1.mp3',
   cluck_1: './sfx/cluck_1.mp3',
+  coin: './sfx/coin.mp3',
 });
 /** a road cue → a recorded sound; numbered takes (land_cover_1, _2 …) are picked at random */
 const TAKES: Record<string, number> = { land_cover: 2, cluck: 3, car_pass: 2 };
