@@ -184,8 +184,9 @@ const take = (k: string) => {
   return have.length ? have[Math.floor(Math.random() * have.length)]! : k;
 };
 function tableSfx(k: string) {
-  if (k === 'deal') audio.play(take('deal'), { rate: 0.95 + Math.random() * 0.1 });
-  else if (k === 'flip') audio.play(take('flip'), { rate: 0.96 + Math.random() * 0.08 });
+  // cards are soft and close: a felt table, not a snap; a touch lower in pitch keeps them warm
+  if (k === 'deal') audio.play(take('deal'), { gain: 0.8, rate: 0.9 + Math.random() * 0.08 });
+  else if (k === 'flip') audio.play(take('flip'), { gain: 0.7, rate: 0.9 + Math.random() * 0.06 });
   else if (k === 'stack') audio.play('chips_stack');
   else if (k === 'chip') audio.play(take('chip'), { gain: 0.7, rate: 0.95 + Math.random() * 0.1 });
 }
