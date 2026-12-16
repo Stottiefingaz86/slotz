@@ -247,6 +247,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { label: 'Casino Lobby', icon: 'casino', view: 'home' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
+      { label: 'Booster Packs', icon: 'buy', view: 'packs' },
       { section: 'Games' },
       ...VIEWS.filter((v) => v.id !== 'home').map((v) => ({ label: v.label, icon: v.icon, view: v.id })),
     ],
@@ -458,9 +459,11 @@ function renderContent() {
       const title = k === 'originals' ? `${state.studio} Originals` : k === 'scratch' ? 'Scratch Cards' : 'Slots';
       return games.length ? row(k, title, k, games.map(tile).join('')) : '';
     });
-    // booster packs sit under the slots they unlock bonuses in
-    if (shop.length) rows.splice(1, 0, row('packs', 'Booster Packs', 'buy', shop.map(packCard).join('')));
-    $('[data-content]').innerHTML = [...rows, recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : ''].join('');
+    $('[data-content]').innerHTML = [
+      ...rows,
+      recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : '',
+      shop.length ? row('packs', 'Booster Packs', 'buy', shop.map(packCard).join('')) : '',
+    ].join('');
     bindShop($('[data-content]'));
     updateArrows();
     return;

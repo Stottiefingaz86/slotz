@@ -26,7 +26,7 @@ i0 = np.floor(t).astype(int).clip(0, len(pal) - 2)
 f = (t - i0)[..., None]
 img = pal[i0] * (1 - f) + pal[i0 + 1] * f
 # fine diffraction lines and a soft sheen
-lines = 0.86 + 0.14 * np.sin((x * 1.0 - y * 0.75) * 180 + np.sin(y * 7) * 3) ** 2
+lines = 0.95 + 0.05 * np.sin((x * 1.0 - y * 0.75) * 180 + np.sin(y * 7) * 3) ** 2
 sheen = 0.82 + 0.18 * np.sin((x * 0.7 + y * 1.2) * 5) ** 2
 img = img * (lines * sheen)[..., None]
 # glitter: tiny bright specks
