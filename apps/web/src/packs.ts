@@ -57,6 +57,7 @@ export function initPacks(c: PackCtx) {
   root.setProperty('--pk-mask', `url("${new URL('packs/mask.png', location.href).href}")`);
   root.setProperty('--pk-foil', `url("${new URL('packs/foil.png', location.href).href}")`);
   root.setProperty('--pk-holo', `url("${new URL('packs/holo.jpg', location.href).href}")`);
+  root.setProperty('--pk-etch', `url("${new URL('packs/etch.png', location.href).href}")`);
 }
 
 export async function loadPacks() {
@@ -144,16 +145,25 @@ export function bindShop(root: HTMLElement) {
 
 // ------------------------------------------------------------------ prizes
 
-/** a prize card for the reel and the result: game art, what it is, its tier */
+/** the painted piece that stands for a prize: the game's hero for spins, the bonus's own symbol for a bonus */
+const CUT: Record<string, Record<string, string>> = {
+  'thunder-wheel': { base: 'art/thunder-wheel/banner.png', bonusBuy: 'games/thunder-wheel/art/B.png', buyCoins: 'games/thunder-wheel/art/C.png', buyCharged: 'games/thunder-wheel/art/H2.png', buySurge: 'games/thunder-wheel/art/B.png' },
+  'lantern-lode': { base: 'games/lantern-lode/art/digby_cheer.png', motherLode: 'games/lantern-lode/art/cart_lit.png' },
+};
+export const prizeCut = (gameId: string, mode: string) => CUT[gameId]?.[mode] ?? CUT[gameId]?.base;
+
+/** a prize card for the reel: a stage lit in its tier colour, the painted piece, what it is */
 function prizeCard(x: { gameId: string; kind: string; mode: string; count: number; bet: number; title: string; tier: number }, cur: string) {
   const art = ctx.promo(x.gameId);
+  const cut = prizeCut(x.gameId, x.mode);
   const [what, game] = x.title.split(': ');
   const head = x.kind === 'spins' ? `${x.count} × ${cash(x.bet, cur)}` : what!.replace(/ at .*/, '');
-  const sub = x.kind === 'spins' ? 'Free spins' : `Bonus round · ${cash(x.bet, cur)} bet`;
+  const sub = x.kind === 'spins' ? 'Free spins' : `Bonus · ${cash(x.bet, cur)} bet`;
   return `<div class="pz t${x.tier}">
-    ${art ? `<img src="${esc(art)}" alt="" draggable="false">` : ''}
+    ${art ? `<img class="pz-bg" src="${esc(art)}" alt="" draggable="false">` : ''}
     <div class="pz-shade"></div>
-    <div class="pz-txt"><b>${esc(head)}</b><span>${esc(sub)}</span><small>${esc(game ?? '')}</small></div>
+    ${cut ? `<img class="pz-cut${x.kind === 'spins' ? ' hero' : ''}" src="${esc(cut)}" alt="" draggable="false">` : ''}
+    <div class="pz-txt"><span class="pz-tier">${TIER[x.tier]}</span><b>${esc(head)}</b><span>${esc(sub)}</span><small>${esc(game ?? '')}</small></div>
   </div>`;
 }
 
@@ -190,6 +200,7 @@ function overlay(html: string, packColor: string) {
 }
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const HAND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 013 0V11m0-1.5V4a1.5 1.5 0 013 0v6m0-1a1.5 1.5 0 013 0v2m0-.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-2.2a6 6 0 01-4.6-2.2L4.6 15.6a1.6 1.6 0 012.4-2.1L8 14.5"/></svg>';
+const SCISSORS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12"/></svg>';
 const ARROWS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6-6 6M13 6l6 6-6 6"/></svg>';
 
 /** a prize tile for "What's inside" */
@@ -308,8 +319,8 @@ function opening(p: ShopPack, opens: Opened[], i: number) {
     `<div class="pk-opening">
       ${o.demo ? '<div class="pk-demo"><b>DEMO</b>Nothing is charged or kept</div>' : ''}
       ${thumbs(p, opens, i)}
-      <div class="pk-hint">${ARROWS}${HAND}<span>Drag across the top to tear it open</span></div>
-      <div class="pk-tear-stage">${packHtml(p, 'pk-lg pk-tearable')}<div class="pk-guide"><i></i></div></div>
+      <div class="pk-hint">${SCISSORS}<span>Drag along the top to tear it open</span></div>
+      <div class="pk-tear-stage">${packHtml(p, 'pk-lg pk-tearable')}<div class="pk-guide"><span class="pk-cutline"></span><i>${SCISSORS}</i></div></div>
       <button class="pk-tap" data-tap>Tap to open</button>
     </div>`,
     p.color,
@@ -392,6 +403,120 @@ function reelCards(p: ShopPack, win: Opened, n: number, at: number) {
   return cards.map((x, k) => (k === at ? { ...x, title: win.title, tier: win.tier } : x));
 }
 
+const TIER_COLOR: Record<number, string> = { 1: '#ff5fd8', 2: '#b79bff', 3: '#4cc4ff', 4: '#c9d3de' };
+
+/** glowing sparks thrown off the pointer as the cards grind past it, and a burst when it lands */
+function sparkLayer(wrap: HTMLElement, cv: HTMLCanvasElement, color: string, cardH: () => number) {
+  const g = cv.getContext('2d')!;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // a soft glow sprite per colour: white-hot middle, coloured halo
+  const sprites = new Map<string, HTMLCanvasElement>();
+  const sprite = (c: string) => {
+    let sp = sprites.get(c);
+    if (sp) return sp;
+    sp = document.createElement('canvas');
+    sp.width = sp.height = 64;
+    const x = sp.getContext('2d')!;
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.12, 'rgba(255,255,255,.95)');
+    gr.addColorStop(0.3, c);
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gr;
+    x.fillRect(0, 0, 64, 64);
+    sprites.set(c, sp);
+    return sp;
+  };
+  type S = { x: number; y: number; vx: number; vy: number; life: number; max: number; c: string; r: number; tr: number[] };
+  const list: S[] = [];
+  let v = 0;
+  let acc = 0;
+  let w = 0;
+  let h = 0;
+  const fit = () => {
+    w = wrap.clientWidth;
+    h = wrap.clientHeight;
+    cv.width = w * dpr;
+    cv.height = h * dpr;
+  };
+  fit();
+  const add = (x: number, y: number, vx: number, vy: number, c: string, life: number, r: number) => list.push({ x, y, vx, vy, life, max: life, c, r, tr: [x, y, x, y, x, y, x, y] });
+  const tick = () => {
+    if (!cv.isConnected) return;
+    if (cv.width !== Math.round(wrap.clientWidth * dpr)) fit();
+    // a fan of sparks from each pointer tip, thrown the way the cards travel, falling in an arc
+    acc += Math.min(5, v * 0.9);
+    const ch = cardH();
+    while (acc >= 1) {
+      acc -= 1;
+      const top = Math.random() < 0.5;
+      const y = h / 2 + (top ? -ch / 2 : ch / 2);
+      const s = 0.5 + Math.min(1, v / 7);
+      const ang = Math.PI + (top ? 0.25 : -0.25) + (Math.random() - 0.5) * 1.1;
+      const sp = (5 + Math.random() * 11) * s;
+      const ember = Math.random() < 0.12;
+      add(w / 2, y, Math.cos(ang) * sp, Math.sin(ang) * sp * (top ? -1 : 1) - (top ? 2.5 : 0), Math.random() < 0.3 ? '#ffffff' : color, ember ? 40 + Math.random() * 30 : 18 + Math.random() * 22, ember ? 2.6 : 1.2 + Math.random() * 1.2);
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    g.lineCap = 'round';
+    for (let k = list.length - 1; k >= 0; k--) {
+      const s = list[k]!;
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vx *= 0.955;
+      s.vy = s.vy * 0.955 + 0.42;
+      s.life -= 1;
+      if (s.life <= 0) {
+        list.splice(k, 1);
+        continue;
+      }
+      s.tr.unshift(s.x, s.y);
+      s.tr.length = 10;
+      const a = s.life / s.max;
+      const hot = a * a;
+      // tapering tail: thick and hot at the head, thin and cool behind
+      for (let j = 0; j < 8; j += 2) {
+        const f = 1 - j / 8;
+        g.globalAlpha = a * f * 0.8;
+        g.strokeStyle = j === 0 ? '#ffffff' : s.c;
+        g.lineWidth = s.r * 1.6 * f;
+        g.beginPath();
+        g.moveTo(s.tr[j]!, s.tr[j + 1]!);
+        g.lineTo(s.tr[j + 2]!, s.tr[j + 3]!);
+        g.stroke();
+      }
+      // the glowing head
+      const size = s.r * (3.5 + hot * 4.5);
+      g.globalAlpha = 0.35 + hot * 0.65;
+      g.drawImage(sprite(s.c), s.x - size / 2, s.y - size / 2, size, size);
+    }
+    g.globalAlpha = 1;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return {
+    speed(x: number) {
+      v = x;
+    },
+    burst(c: string, n: number) {
+      // thrown outward from the prize card's edges, so nothing crosses its text
+      const hh = (cardH() * 1.1) / 2;
+      const hw = hh * (16 / 9);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const cx = Math.cos(a);
+        const cy = Math.sin(a);
+        const r = Math.min(hw / Math.abs(cx || 1e-6), hh / Math.abs(cy || 1e-6));
+        const sp = 4 + Math.random() * 10;
+        const ember = Math.random() < 0.15;
+        add(w / 2 + cx * r, h / 2 + cy * r, cx * sp, cy * sp * 0.8 - 3, Math.random() < 0.35 ? '#ffffff' : c, ember ? 50 + Math.random() * 30 : 26 + Math.random() * 26, ember ? 2.8 : 1.3 + Math.random() * 1.2);
+      }
+    },
+  };
+}
+
 function reel(p: ShopPack, opens: Opened[], i: number) {
   const o = opens[i]!;
   const N = 46;
@@ -401,7 +526,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     `<div class="pk-reel-wrap">
       ${o.demo ? '<div class="pk-demo"><b>DEMO</b>Nothing is charged or kept</div>' : ''}
       ${thumbs(p, opens, i)}
-      <div class="pk-reel"><div class="pk-strip-r">${cards.map((x) => prizeCard(x, p.currency)).join('')}</div><div class="pk-streaks"></div></div>
+      <div class="pk-reel"><svg class="pk-svg" width="0" height="0" aria-hidden="true"><filter id="pk-mb" x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0"/></filter></svg><div class="pk-rays"></div><div class="pk-centre"></div><div class="pk-strip-r">${cards.map((x) => prizeCard(x, p.currency)).join('')}</div><div class="pk-streaks"></div><canvas class="pk-sparks"></canvas><div class="pk-pointer"><i></i><i></i></div><div class="pk-flash"></div></div>
       <div class="pk-result" hidden></div>
     </div>`,
     p.color,
@@ -415,16 +540,31 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const target = () => wrap.clientWidth / 2 - (AT * (card() + gap()) + card() / 2);
   // land a little off centre, then settle onto it
   const jitter = (Math.random() - 0.5) * 0.6;
-  const dur = 5600;
+  const dur = 6800;
   const t0 = performance.now();
   let last = 0;
   let lastT = t0;
-  const ease = (t: number) => 1 - (1 - t) ** 4.2;
+  // fast, then a long tense crawl into the prize
+  const ease = (t: number) => 1 - (1 - t) ** 5;
+  const pointer = el.querySelector<HTMLElement>('.pk-pointer')!;
+  const blurEl = el.querySelector('#pk-mb feGaussianBlur')!;
+  const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
+  let near = -1;
   const place = (pos: number) => {
     strip.style.transform = `translate3d(${pos}px,0,0)`;
     // coverflow: cards turn away from the centre
     const w = card() + gap();
     const mid = wrap.clientWidth / 2;
+    // a tick each time a new card crosses the pointer
+    const n = Math.round((mid - pos - card() / 2) / w);
+    if (n !== near) {
+      items[near]?.classList.remove('hot');
+      items[n]?.classList.add('hot');
+      near = n;
+      pointer.classList.remove('tick');
+      void pointer.offsetWidth;
+      pointer.classList.add('tick');
+    }
     items.forEach((it, k) => {
       const d = (pos + k * w + card() / 2 - mid) / w;
       if (Math.abs(d) > 5) return;
@@ -443,8 +583,12 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     const v = Math.abs(pos - last) / Math.max(1, t - lastT);
     last = pos;
     lastT = t;
-    wrap.style.setProperty('--blur', `${Math.min(10, v * 1.6).toFixed(1)}px`);
+    // horizontal motion blur, only along the direction of travel
+    const b = Math.min(26, v * 3.2);
+    blurEl.setAttribute('stdDeviation', `${b.toFixed(1)} 0`);
+    strip.style.filter = b > 0.4 ? 'url(#pk-mb)' : 'none';
     wrap.style.setProperty('--speed', Math.min(1, v / 4).toFixed(2));
+    sparks.speed(v);
     if (k < 1) requestAnimationFrame(frame);
     else settle(pos);
   };
@@ -452,16 +596,18 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     // ease the last bit of the jitter out so the prize sits dead centre
     const to = target();
     const s0 = performance.now();
-    wrap.style.setProperty('--blur', '0px');
+    strip.style.filter = 'none';
     wrap.style.setProperty('--speed', '0');
+    sparks.speed(0);
     const step = (t: number) => {
       const k = Math.min(1, (t - s0) / 520);
       place(from + (to - from) * (1 - (1 - k) ** 3));
       if (k < 1) requestAnimationFrame(step);
       else {
         items[AT]!.classList.add('won');
-        wrap.classList.add('landed');
-        setTimeout(() => showResult(p, opens, i), 350);
+        wrap.classList.add('landed', `t${o.tier}`);
+        sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 140 : 70);
+        setTimeout(() => showResult(p, opens, i), 900);
       }
     };
     requestAnimationFrame(step);
