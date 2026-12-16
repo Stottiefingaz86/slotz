@@ -217,7 +217,7 @@ async function spin() {
   }
   st.busy = true;
   sync();
-  audio.play('spin_start');
+  audio.play('spin_start', { gain: 0.4 });
   gsap.globalTimeline.timeScale(speed());
   let r: Played;
   try {
@@ -270,7 +270,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
       case 'reveal': {
         const fs = e.mode === 'freeSpins';
         if (fs) hud.fs(Number(e.spin), fsTotal);
-        audio.play('gems_drop', { rate: 0.97 + Math.random() * 0.06 });
+        audio.play('gems_drop', { rate: 0.97 + Math.random() * 0.06, gain: 0.3 });
         tumbles = 0;
         await board.reveal(e.grid as string[], fs);
         break;
@@ -311,7 +311,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         break;
       case 'cascade':
         // fewer gems fall in a tumble: the same rattle, lighter; each tumble in a chain gets a brighter run
-        audio.play('gems_drop', { rate: 1.04 + Math.random() * 0.06, gain: 0.6 });
+        audio.play('gems_drop', { rate: 1.04 + Math.random() * 0.06, gain: 0.2 });
         tumbles++;
         audio.play(`tumble_${Math.min(3, tumbles)}`, { rate: tumbles > 3 ? 1 + Math.min(4, tumbles - 3) * 0.04 : 1 });
         await board.cascade(e.removed as number[], e.fill as [number, string][], e.grid as string[], oldLan ?? board.lanternPositions());
