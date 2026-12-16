@@ -11,7 +11,7 @@ import { openWallet } from './wallet.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
-import { LOYALTY_UI, cardHtml, initLoyalty, loadLoyalty, openMissions, openVip, vip } from './loyalty.js';
+import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
@@ -232,7 +232,7 @@ function shell() {
   </nav>`;
 }
 
-type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean } | { section: string };
+type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean } | { section: string } | { vip: true };
 const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
   root: {
     title: 'Home',
@@ -242,10 +242,10 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
       { section: 'Rewards' },
-      { label: 'Daily Rewards', icon: 'gift', act: 'rewards' },
+      { label: 'Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
-      ...(LOYALTY_UI ? [{ label: 'VIP Club', icon: 'trophy', act: 'vip' }] : []),
+      { vip: true },
       { section: `Inside ${state.studio}` },
       { label: 'Provably Fair', icon: 'shield', act: 'fair' },
       { label: 'Back Office', icon: 'office', href: 'admin/', ext: true },
@@ -259,6 +259,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
+      { vip: true },
       { section: 'Games' },
       ...VIEWS.filter((v) => v.id !== 'home').map((v) => ({ label: v.label, icon: v.icon, view: v.id })),
     ],
@@ -270,6 +271,7 @@ function renderNav() {
   const rows = n.rows
     .map((r) => {
       if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
+      if ('vip' in r) return levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>`;
       const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
       const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
       if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
@@ -546,6 +548,12 @@ function renderContent() {
   $$('[data-view]').forEach((b) => b.classList.toggle('on', !q && b.dataset.view === state.view));
   if ($('[data-nav-panel]').childElementCount) renderNav();
   const live = state.games.filter((g) => g.status === 'live');
+  // the VIP Club is a page of its own: no promo banners, search or category tabs above it
+  document.body.classList.toggle('page-vip', !q && state.view === 'vip');
+  if (!q && state.view === 'vip') {
+    $('[data-content]').innerHTML = vipPage();
+    return;
+  }
   if (!q && state.view === 'packs') {
     $('[data-content]').innerHTML = packsPage();
     bindShop($('[data-content]'));
@@ -893,7 +901,7 @@ function headerPop(kind: 'notes' | 'account') {
   pop.innerHTML =
     kind === 'notes'
       ? `<div class="hp-head"><b>Notifications</b></div><div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Wins, claims and new releases show up here.</small></div>`
-      : `<button class="hp-row" data-wallet>${svg('wallet')}<span>Wallet</span></button>
+      : `${levelLine('menu')}<button class="hp-row" data-wallet>${svg('wallet')}<span>Wallet</span></button>
         <button class="hp-row" data-rewards>${svg('gift')}<span>Rewards</span></button>
         <button class="hp-row" data-view="favourites">${svg('heart')}<span>Favourites</span></button>
         <button class="hp-row" data-view="recent">${svg('recent')}<span>Recently Played</span></button>
@@ -965,7 +973,20 @@ async function boot() {
     },
     confetti,
     demo: () => state.mode === 'fun',
+    art: (id) => byId(id)?.promo,
+    go: (v) => {
+      state.view = v;
+      state.q = '';
+      renderContent();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    changed: () => {
+      if ($('[data-nav-panel]').childElementCount) renderNav();
+      if (state.view === 'vip') renderContent();
+    },
   });
+  // absolute, or the stylesheet's folder would resolve it
+  document.documentElement.style.setProperty('--vip-mark', `url("${new URL(state.mark, location.href).href}")`);
   initPacks({
     api: () => state.api,
     player: () => state.player,
@@ -1013,22 +1034,14 @@ async function boot() {
     const hp = $('[data-hpop]');
     if (t.closest('[data-notes]')) return headerPop('notes');
     if (t.closest('[data-account]')) return headerPop('account');
-    if (!t.closest('[data-hpop]') || t.closest('.hp-row')) {
+    if (!t.closest('[data-hpop]') || t.closest('.hp-row, .hp-vip')) {
       hp.hidden = true;
       syncHeaderPop();
     }
     if (t.closest('[data-rewards]')) return void openRewards();
-    if (t.closest('[data-vip-open]')) {
-      $('[data-rw-pop]').hidden = true;
-      return void openVip();
-    }
     if (t.closest('[data-missions]')) {
       setSide(false);
       return void openMissions();
-    }
-    if (t.closest('.side [data-vip], .hp-row[data-vip]')) {
-      setSide(false);
-      return void openVip();
     }
     const rt = t.closest<HTMLElement>('[data-rw-tab]');
     if (rt) {
