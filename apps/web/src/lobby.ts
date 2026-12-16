@@ -330,12 +330,12 @@ const SPOT = {
   popular: { label: 'Popular', icon: 'heart', rank: 2 },
 } as const;
 let bannerTimer = 0;
-/** the home banner: the studio's logo sting, full width, with its sound on unless the player has turned sound off */
+/** the home banner: the studio's logo sting, full width, played once with its sound on unless the player has turned sound off */
 let heroAudible = false;
 function renderHero() {
   const box = $('[data-hero]');
   box.innerHTML = `<div class="hero-media">
-      <video class="hero-video" data-hero-video src="media/hero/raw-sting.mp4" poster="media/hero/raw-sting.jpg" autoplay muted loop playsinline preload="auto" aria-label="${esc(state.studio)}"></video>
+      <video class="hero-video" data-hero-video src="media/hero/raw-sting.mp4" poster="media/hero/raw-sting.jpg" autoplay muted playsinline preload="auto" aria-label="${esc(state.studio)}"></video>
       <button class="hero-snd" data-hero-snd aria-label="Mute" aria-pressed="true">${svg('vol')}</button>
     </div>`;
   const v = box.querySelector<HTMLVideoElement>('[data-hero-video]')!;
@@ -381,13 +381,14 @@ function syncHero() {
   box.hidden = !on;
   const v = box.querySelector<HTMLVideoElement>('[data-hero-video]');
   if (!v) return;
-  if (on) {
+  // it plays once and rests on its last frame, the logo; coming back to Home doesn't replay it
+  if (on && !v.ended) {
     v.muted = !heroAudible;
     void v.play().catch(() => {
       v.muted = true;
       void v.play().catch(() => undefined);
     });
-  } else {
+  } else if (!on) {
     v.pause();
     v.muted = true;
   }
