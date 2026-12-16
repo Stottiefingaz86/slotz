@@ -10,15 +10,6 @@ import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
 
 // recorded sound: short effects ship packed (sfx/pack.mp3); music joins when it is made
 const audio = new GameAudio({});
-/** a tink per peg, a little higher the lower the ball gets; never closer than 22 ms, so a rain of balls stays a patter */
-let lastPeg = 0;
-function pegSound(row: number, rows: number) {
-  const now = performance.now();
-  if (now - lastPeg < 22) return;
-  lastPeg = now;
-  const take = ['peg_hit_1', 'peg_hit_2', 'peg_hit_3', 'peg_hit_4'].filter((n) => audio.has(n));
-  audio.play(take[Math.floor(Math.random() * take.length)] ?? 'peg_hit_1', { rate: 0.92 + (row / Math.max(1, rows)) * 0.3 + Math.random() * 0.05, gain: 0.55 });
-}
 /** the landing: dull on a low multiplier, a chime above 1×, a fanfare from 10×; the top bucket gets its own if made */
 function landSound(x: number, top: boolean) {
   if (top && audio.has('land_top')) return audio.play('land_top');
@@ -540,7 +531,6 @@ async function start() {
   showBalance();
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   board = new Board($<HTMLCanvasElement>('[data-canvas]'));
-  board.onPeg = pegSound;
   speaker($('[data-speaker]'), audio);
   board.setBoard(st.rows, table());
   const fit = () => board.setInsets(innerWidth < 768 ? 104 : 66, 30);
