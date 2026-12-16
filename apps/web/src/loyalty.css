@@ -671,3 +671,4 @@ body.rail .sn-vipw .snm-ic .medal { --s: 36px; }
 .foil > em { position: absolute; z-index: 2; }
 .fl-topo { opacity: 0.6; }
 .vl.foil > em { top: 10px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
+.vl.foil > em { position: absolute !important; top: 10px; right: 10px; left: auto; transform: none; z-index: 2 !important; }
