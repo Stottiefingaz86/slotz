@@ -104,6 +104,7 @@ export class BookPlayer {
             },
             antFrom,
           );
+          bus.emit('reelsStopped', {});
           if (pushed) {
             camera.release(0.45);
             if (landedScatters.length >= need) camera.punch(0.05);

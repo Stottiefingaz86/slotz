@@ -20,6 +20,8 @@ export class EventBus<Events extends Record<string, unknown>> {
 export interface GameEvents extends Record<string, unknown> {
   roundStart: { bet: number; mode: string };
   reveal: { mode: 'base' | 'freeSpins'; spin: number };
+  /** every reel of a reveal has stopped */
+  reelsStopped: Record<string, never>;
   symbolLanded: { col: number; row: number; symbol: string };
   winShow: { amountX: number; tumble: number };
   tumble: { removed: number };

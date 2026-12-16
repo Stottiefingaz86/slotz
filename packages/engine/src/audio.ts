@@ -30,8 +30,11 @@ export type MusicKey = 'base' | 'feature' | 'bigwin';
 export type SoundCue =
   | 'click'
   | 'spinStart'
+  | 'reelSpin'
   | 'reelStop'
   | 'boltLand'
+  | 'boltLand2'
+  | 'boltLand3'
   | 'coinLand'
   | 'lineWin'
   | 'bigWin'
@@ -102,14 +105,24 @@ export class SoundKit {
     bus.on('reveal', () => {
       this.landedCols.clear();
       this.coins = 0;
+      this.bolts = 0;
+      this.loopStart('reelSpin', 0.8);
     });
+    bus.on('reelsStopped', () => this.loopStop('reelSpin'));
     bus.on('symbolLanded', ({ col, symbol }) => {
       if (!this.landedCols.has(col)) {
         this.landedCols.add(col);
         // each reel a hair different, so a run of stops never sounds like a loop
         cue('reelStop', () => this.reelStop(col), { rate: 0.97 + Math.random() * 0.06, gain: 0.9 + Math.random() * 0.1 });
       }
-      if (symbol === this.theme.boltSymbol) cue('boltLand', () => this.zap());
+      // each skull in a spin lands a little higher than the last
+      // (its own recording for the 2nd and 3rd if there is one, else the first one pitched up)
+      if (symbol === this.theme.boltSymbol) {
+        const n = this.bolts++;
+        const own = n >= 2 && this.buffers.boltLand3 ? 'boltLand3' : n >= 1 && this.buffers.boltLand2 ? 'boltLand2' : 'boltLand';
+        const lift = own === 'boltLand' ? n : own === 'boltLand2' ? n - 1 : n - 2;
+        cue(own, () => this.zap(), { rate: 1 + Math.min(4, lift) * 0.06 });
+      }
       else if (/^[CK]/.test(symbol)) cue('coinLand', () => this.coinLand(this.coins++));
     });
     bus.on('winShow', ({ amountX }) => cue('lineWin', () => this.win(amountX)));
@@ -224,6 +237,36 @@ export class SoundKit {
   }
 
   /** play a recorded cue if there is one; true when it played */
+  private bolts = 0;
+  private loops: Partial<Record<SoundCue, { src: AudioBufferSourceNode; g: GainNode }>> = {};
+
+  /** a recorded loop under an action (reels spinning), faded in */
+  private loopStart(name: SoundCue, gain = 1) {
+    const buf = this.buffers[name];
+    if (!buf || !this.ctx || this.loops[name] || !this._sfx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.08);
+    src.connect(g).connect(this.sfxBus);
+    src.start(t, Math.random() * buf.duration);
+    this.loops[name] = { src, g };
+  }
+
+  private loopStop(name: SoundCue) {
+    const l = this.loops[name];
+    if (!l || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    l.g.gain.cancelScheduledValues(t);
+    l.g.gain.setValueAtTime(l.g.gain.value, t);
+    l.g.gain.linearRampToValueAtTime(0, t + 0.15);
+    l.src.stop(t + 0.2);
+    delete this.loops[name];
+  }
+
   private play(name: SoundCue, o: { gain?: number; rate?: number } = {}) {
     const buf = this.buffers[name];
     if (!buf || !this.ctx) return !!this.urls[name] && this.theme.synth === false;
