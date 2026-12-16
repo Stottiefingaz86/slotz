@@ -60,6 +60,10 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  // My Bets: a betting slip with lines and a tick
+  bets: '<path fill="currentColor" fill-rule="evenodd" d="M6.4 2.8h11.2A2.4 2.4 0 0 1 20 5.2v15.1c0 .66-.74 1.04-1.27.66l-1.53-1.1-1.6 1.15a.8.8 0 0 1-.94 0L13 19.86l-1.6 1.15a.8.8 0 0 1-.94 0l-1.6-1.15-1.66 1.15a.8.8 0 0 1-.93 0L4.73 20.9A.8.8 0 0 1 4 20.25V5.2a2.4 2.4 0 0 1 2.4-2.4Zm1.6 5a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2H8Zm0 4a1 1 0 1 0 0 2h5a1 1 0 1 0 0-2H8Z"/>',
+  // Transactions: two arrows, in and out
+  txs: '<path fill="currentColor" d="M16.3 3.3a1 1 0 0 1 1.4 0l3.5 3.5a1 1 0 0 1 0 1.4l-3.5 3.5a1 1 0 0 1-1.4-1.4l1.8-1.8H5a1 1 0 1 1 0-2h13.1l-1.8-1.8a1 1 0 0 1 0-1.4ZM7.7 12.3a1 1 0 0 1 0 1.4l-1.8 1.8H19a1 1 0 1 1 0 2H5.9l1.8 1.8a1 1 0 0 1-1.4 1.4l-3.5-3.5a1 1 0 0 1 0-1.4l3.5-3.5a1 1 0 0 1 1.4 0Z"/>',
   // resume: a bar and a play triangle
   resume: '<rect fill="currentColor" x="4" y="5" width="3.6" height="14" rx="1.8"/><path fill="currentColor" d="M10.2 6.6c0-1.25 1.37-2.02 2.44-1.36l8.04 4.95a1.6 1.6 0 0 1 0 2.73l-8.04 4.95c-1.07.66-2.44-.11-2.44-1.36V6.6Z"/>',
   // two cherries on one stalk, a leaf at the top
@@ -157,7 +161,7 @@ function inView(g: LobbyGame, v: string) {
       return g.tags.includes(v);
   }
 }
-const viewLabel = (v: string) => (v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Recently Played' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
+const viewLabel = (v: string) => (v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
 // ------------------------------------------------------------------ pieces
@@ -358,6 +362,78 @@ function promosPage(id: string) {
     <div class="pr-grid">${order
       .map((p) => `<button class="pr-card${p.id === id ? ' on' : ''}" data-view="${p.id}"><span class="pr-ic">${svg(p.icon)}</span><b>${esc(p.name)}</b><p>${esc(p.line)}</p><em>Coming soon</em></button>`)
       .join('')}</div>
+  </section>`;
+}
+
+/** My Bets and Transactions: the account's history pages */
+type MyBet = { id: string; gameId: string; game: string; at: number; currency: string; stake: number; win: number; payoutX: number; mode: string; demo: boolean; status: string };
+type MyTx = { id: string; type: string; note: string; amount: number; currency: string; balanceAfter?: number; status: string; at: number };
+const acct: { bets: MyBet[] | null; txs: MyTx[] | null; filter: Record<string, string> } = { bets: null, txs: null, filter: { bets: 'all', txs: 'all' } };
+async function loadAccount(view: 'bets' | 'txs') {
+  try {
+    if (view === 'bets') acct.bets = await state.api.call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 200 });
+    else acct.txs = await state.api.call<MyTx[]>('lobby', 'myTransactions', { playerId: state.player, limit: 300 });
+  } catch {
+    /* keep the last */
+  }
+  if (state.view === view) renderContent();
+}
+const REWARD_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'level-up': 'Level-up bonus', commission: 'Referral commission', 'daily-bonus': 'Daily bonus', 'daily-reload': 'Daily reload', 'weekly-bonus': 'Weekly bonus', 'monthly-bonus': 'Monthly bonus' };
+function txLabel(t: MyTx): [string, string] {
+  if (t.type === 'deposit') return ['Deposit', 'wallet'];
+  if (t.type === 'pack') return ['Booster Pack bought', 'buy'];
+  if (t.type === 'packSell') return ['Booster Pack sold', 'buy'];
+  if (t.type === 'rollback') return ['Refund', 'reload'];
+  if (t.note.startsWith('reward:')) return [REWARD_NAMES[t.note.slice(7)] ?? 'Reward', 'gift'];
+  if (t.note.startsWith('mission:')) return ['Daily mission', 'calendar'];
+  return [t.amount >= 0 ? 'Balance credit' : 'Balance debit', 'wallet'];
+}
+const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const amt = (m: number, cur: string) => money(Math.abs(m), cur).replace(` ${cur}`, '');
+function accountPage(view: 'bets' | 'txs') {
+  const list = view === 'bets' ? acct.bets : acct.txs;
+  if (!list) {
+    void loadAccount(view);
+    return `<section class="vp ac"><h1 class="pr-h">${view === 'bets' ? 'My Bets' : 'Transactions'}</h1><div class="ms-load">Loading…</div></section>`;
+  }
+  const f = acct.filter[view]!;
+  const tabs: [string, string][] = view === 'bets' ? [['all', 'All bets'], ['wins', 'Wins'], ['big', 'Big wins'], ['buys', 'Bonus buys']] : [['all', 'All'], ['rewards', 'Rewards'], ['packs', 'Booster Packs'], ['wallet', 'Deposits']];
+  let body = '';
+  if (view === 'bets') {
+    const bets = (list as MyBet[]).filter((b) => (f === 'wins' ? b.win > 0 : f === 'big' ? b.payoutX >= 10 : f === 'buys' ? b.mode !== 'base' : true));
+    const staked = bets.reduce((a, b) => a + b.stake, 0);
+    const won = bets.reduce((a, b) => a + b.win, 0);
+    const cur = bets[0]?.currency ?? state.currency;
+    body = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
+    ${
+      bets.length
+        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span></div>${bets
+            .map((b) => {
+              const g = byId(b.gameId);
+              const src = g?.thumb ?? g?.tile;
+              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span></div>`;
+            })
+            .join('')}</div>`
+        : `<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>No bets here yet</b><p>Your rounds show up here as soon as you play.</p></div>`
+    }`;
+  } else {
+    const txs = (list as MyTx[]).filter((t) => {
+      const [, ic] = txLabel(t);
+      return f === 'rewards' ? ic === 'gift' || ic === 'calendar' : f === 'packs' ? ic === 'buy' : f === 'wallet' ? ic === 'wallet' : true;
+    });
+    body = txs.length
+      ? `<div class="rt ac-t ac-tx"><div class="rt-row rt-h"><span>Type</span><span>Date</span><span>Status</span><span class="rt-n">Amount</span><span class="rt-n">Balance after</span></div>${txs
+          .map((t) => {
+            const [label, ic] = txLabel(t);
+            return `<div class="rt-row"><span class="rt-who"><i class="rt-av ac-ic">${svg(ic)}</i><b>${esc(label)}</b></span><span>${when(t.at)}</span><span><em class="ac-st ${t.status}">${t.status === 'ok' ? 'Complete' : 'Pending'}</em></span><span class="rt-n ${t.amount >= 0 ? 'rt-c' : ''}">${t.amount >= 0 ? '+' : '−'}${amt(t.amount, t.currency)}</span><span class="rt-n lo">${t.balanceAfter != null ? amt(t.balanceAfter, t.currency) : '—'}</span></div>`;
+          })
+          .join('')}</div>`
+      : `<div class="rt-empty"><span class="rp-k big">${svg('txs')}</span><b>Nothing here yet</b><p>Deposits, rewards and Booster Pack purchases appear here.</p></div>`;
+  }
+  return `<section class="vp ac">
+    <h1 class="pr-h">${view === 'bets' ? 'My Bets' : 'Transactions'}</h1>
+    <div class="ac-tabs">${tabs.map(([id, l]) => `<button class="${id === f ? 'on' : ''}" data-ac-f="${view}:${id}">${esc(l)}</button>`).join('')}</div>
+    ${body}
   </section>`;
 }
 
@@ -807,7 +883,11 @@ function renderContent() {
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
   const promo = PROMOS.find((x) => x.id === state.view);
-  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || !!promo));
+  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || !!promo));
+  if (!q && (state.view === 'bets' || state.view === 'txs')) {
+    $('[data-content]').innerHTML = accountPage(state.view);
+    return;
+  }
   if (!q && state.view === 'refer') {
     $('[data-content]').innerHTML = referPage();
     bindRefer($('[data-content]'));
@@ -1186,11 +1266,14 @@ function headerPop(kind: 'notes' | 'account') {
     kind === 'notes'
       ? `<div class="hp-head"><b>Notifications</b></div><div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Wins, claims and new releases show up here.</small></div>`
       : `${levelLine('menu')}<button class="hp-row" data-wallet>${svg('wallet')}<span>Wallet</span></button>
+        <button class="hp-row" data-view="bets">${svg('bets')}<span>My Bets</span></button>
+        <button class="hp-row" data-view="txs">${svg('txs')}<span>Transactions</span></button>
         <button class="hp-row" data-rewards>${svg('gift')}<span>Rewards</span></button>
+        <button class="hp-row" data-view="vip">${svg('trophy')}<span>VIP Club</span></button>
         <button class="hp-row" data-view="favourites">${svg('heart')}<span>Favourites</span></button>
-        <button class="hp-row" data-view="recent">${svg('recent')}<span>Recently Played</span></button>
-        <button class="hp-row" data-fair>${svg('fair')}<span>Provably Fair</span></button>
-        <a class="hp-row" href="admin/">${svg('office')}<span>Back Office</span></a>
+        <button class="hp-row" data-view="recent">${svg('resume')}<span>Continue Playing</span></button>
+        <button class="hp-row" data-refer>${svg('refer')}<span>Refer-A-Friend</span></button>
+        <button class="hp-row" data-support>${svg('support')}<span>Live Support</span></button>
         <div class="hp-foot">${esc(state.player)} · demo</div>`;
   pop.hidden = false;
   syncHeaderPop();
@@ -1329,6 +1412,14 @@ async function boot() {
       syncHeaderPop();
     }
     if (t.closest('[data-rewards]')) return void openRewards();
+    const acf = t.closest<HTMLElement>('[data-ac-f]');
+    if (acf) {
+      const [v, id] = acf.dataset.acF!.split(':') as ['bets' | 'txs', string];
+      acct.filter[v] = id;
+      return renderContent();
+    }
+    const av = t.closest<HTMLElement>('[data-view="bets"], [data-view="txs"]');
+    if (av) void loadAccount(av.dataset.view as 'bets' | 'txs');
     if (t.closest('[data-refer]')) {
       state.view = 'refer';
       state.q = '';

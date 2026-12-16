@@ -265,6 +265,8 @@ export interface Tx {
   createdAt: number;
   /** rollback: the tx it reverses */
   refTxId?: string;
+  /** adjustments: why (reward:rakeback, mission:…, a back-office note) */
+  note?: string;
   /** pending wins and rollbacks: delivery attempts so far and when the next one is due */
   attempts?: number;
   nextAttemptAt?: number;

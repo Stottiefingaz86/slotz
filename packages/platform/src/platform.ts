@@ -579,7 +579,7 @@ export class Platform {
     const op = await this.operator(p.operatorId);
     if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'balance is held by the operator (seamless wallet)');
     const balanceAfter = await this.internal.adjust(op, p, currency, amount);
-    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'adjust', amount, currency, balanceAfter, status: 'ok', createdAt: this.now() });
+    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'adjust', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note: reason });
     await this.audit(actor, 'wallet.adjust', playerId, { currency, amount, reason });
     return balanceAfter;
   }
@@ -696,6 +696,24 @@ export class Platform {
     p.referredAt = this.now();
     await this.store.put('players', p);
     return { linked: true };
+  }
+
+  /** My Bets: the player's own rounds, newest first */
+  async myBets(operatorId: string, externalId: string, limit = 100) {
+    const id = `${operatorId}:${externalId}`;
+    const names = new Map((await this.games()).map((g) => [g.id, g.name]));
+    const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(500, limit) })) as Round[];
+    return rounds.map((r) => ({ id: r.id, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win, payoutX: r.payoutX, mode: r.mode, demo: r.playMode === 'fun', status: r.status }));
+  }
+
+  /** Transactions: money in and out that isn't a bet or a win (deposits, rewards and bonuses, packs, refunds) */
+  async myTransactions(operatorId: string, externalId: string, limit = 200) {
+    const id = `${operatorId}:${externalId}`;
+    const txs = (await this.store.list('txs', { where: { playerId: id } as Partial<Tx>, limit: 2000 })) as Tx[];
+    return txs
+      .filter((t) => t.type !== 'bet' && t.type !== 'win' && t.status !== 'failed')
+      .slice(0, Math.min(500, limit))
+      .map((t) => ({ id: t.id, type: t.type, note: t.note ?? '', amount: t.amount, currency: t.currency, balanceAfter: t.balanceAfter, status: t.status, at: t.createdAt }));
   }
 
   /** Refer-A-Friend page: the player's code, friends, and commission */
