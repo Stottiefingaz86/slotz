@@ -519,3 +519,12 @@ body.rail .sn-mission, body.rail .sn-vipw { background: none; }
 .vp-banner { background: #1d2329; }
 .vp-me { background: #252c33; backdrop-filter: none; box-shadow: none; }
 .vl.cur { background: #252c33; }
+
+/* the tier mark is polished metal in the tier's colours, with a glint running across it */
+.tier-mark { background: linear-gradient(115deg, var(--t2) 0%, var(--t1) 28%, #ffffff 42%, var(--t1) 52%, var(--t2) 70%, var(--t1) 100%); background-size: 260% 100%; animation: mark-glint 3.6s ease-in-out infinite; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.35)); }
+@keyframes mark-glint { 0%, 45% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+.t-none { --t1: #eef2f5; --t2: #8a96a1; }
+@media (prefers-reduced-motion: reduce) { .tier-mark { animation: none; background-position: 50% 0; } }
+.sn-vipw .snm-ic { background: #2c343c; }
+.sn-vipw .snm-ic::after { display: none; }
+.vl:not(.got) .tier-mark { opacity: 0.85; }
