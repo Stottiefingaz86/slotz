@@ -394,7 +394,9 @@ function releaseBalance() {
 
 function finish(v: View, best: string) {
   const net = v.returned - v.staked;
-  audio.play(best === 'blackjack' ? 'blackjack' : net > 0 ? 'win' : net === 0 && v.returned > 0 ? 'push' : 'lose');
+  // a blackjack without its own take plays the win, brighter
+  if (best === 'blackjack' && !audio.has('blackjack')) audio.play('win', { rate: 1.12 });
+  else audio.play(best === 'blackjack' ? 'blackjack' : net > 0 ? 'win' : net === 0 && v.returned > 0 ? 'push' : 'lose');
   if (best === 'blackjack') banner('Blackjack', v.returned, 'bj');
   else if (net > 0) banner('You win', v.returned, 'win');
   else if (net === 0 && v.returned > 0) banner('Push', v.returned, 'push');
