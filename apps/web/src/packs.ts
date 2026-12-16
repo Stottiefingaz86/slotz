@@ -772,7 +772,7 @@ function showResult(p: ShopPack, opens: Opened[], i: number) {
     ? `<div class="pk-acts"><button class="pk-buy" data-again>Buy this pack · ${cash(p.price, p.currency)}</button><button class="pk-try" data-retry>Try again</button></div>
        <p class="pk-note">Demo: no real prize. Nothing was charged or credited.</p>`
     : `<div class="pk-acts"><button class="pk-buy" data-play>Play now</button><button class="pk-try" data-sell>Sell for ${cash(o.sellValue, o.currency)}</button></div>
-       ${left > 0 ? `<button class="pk-next" data-next>${ARROWS}<span>Open next pack</span><small>${left} left</small></button>` : '<button class="pk-later" data-later>Keep it for later</button>'}
+       ${left > 0 ? `<button class="pk-next" data-next>${ARROWS}<span>Open next pack</span><small>${left} left</small></button>` : '<button class="pk-later" data-later>Keep it in Rewards</button>'}
        <p class="pk-proof">Provably fair · seed ${esc(o.serverSeed.slice(0, 10))}… · ticket ${o.ticket}</p>`;
   box.className = `pk-result t${o.tier}`;
   box.innerHTML = `<div class="pk-res">
@@ -797,7 +797,10 @@ function showResult(p: ShopPack, opens: Opened[], i: number) {
     if (b) b.addEventListener('click', () => fn(b));
   };
   on('[data-next]', () => opening(p, opens, i + 1));
-  on('[data-later]', () => closeOverlay());
+  on('[data-later]', () => {
+    closeOverlay();
+    toast('Saved to Rewards: play it any time from the gift icon', 'ok');
+  });
   on('[data-retry]', (b) => void buyAndOpen(p, 1, true, b));
   on('[data-again]', () => openPackPage(p.id));
   on('[data-play]', (b) => void redeem(o, b));
@@ -835,27 +838,25 @@ export async function sell(o: Opened, btn?: HTMLButtonElement, after?: () => voi
 
 // ------------------------------------------------------------------ the packs page
 
-/** shop grid and the player's prizes waiting to be played */
+/** the shop grid; prizes you keep wait in Rewards (header gift), with Play and Sell */
 export function packsPage() {
-  const mine = unclaimed();
-  const cur = ctx.currency();
   return `<section class="pk-shop">
-    <div class="pk-hero"><div><h2>Booster Packs</h2><p>Free spins and bonus rounds inside. Open one, play it straight away, or sell it back.</p></div></div>
+    <div class="pk-hero"><div><h2>Booster Packs</h2><p>Free spins and bonus rounds inside. Play your prize straight away, sell it back, or keep it in Rewards for later.</p></div></div>
     <div class="pk-grid">${shop.map(packCard).join('')}</div>
-    ${
-      mine.length
-        ? `<div class="row-h pk-mine-h"><h2>Your prizes<small>${mine.length}</small></h2></div>
-           <div class="pk-mine">${mine
-             .map(
-               (o) => `<div class="pk-prize" data-prize="${esc(o.id)}">
-                 ${prizeCard({ ...o.prize, title: o.title, tier: o.tier }, o.currency)}
-                 <div class="pk-prize-acts"><button class="pk-buy sm" data-prize-play="${esc(o.id)}">Play</button><button class="pk-try sm" data-prize-sell="${esc(o.id)}">Sell ${cash(o.sellValue, o.currency || cur)}</button></div>
-               </div>`,
-             )
-             .join('')}</div>`
-        : ''
-    }
   </section>`;
+}
+
+/** a kept prize as a Rewards row: what it is, where it plays, Play and Sell */
+export function prizeRow(o: Opened) {
+  const [what, game] = o.title.split(': ');
+  const head = o.prize.kind === 'spins' ? `${o.prize.count} free spins` : what!.replace(/ at .*/, '');
+  const sub = `${game ?? ''} · ${o.prize.kind === 'spins' ? `${cash(o.prize.bet, o.currency)} each` : `${cash(o.prize.bet, o.currency)} bet`}`;
+  const art = ctx.promo(o.gameId);
+  return `<div class="rw-row rw-prize t${o.tier}">
+    <span class="rw-pz">${art ? `<img src="${esc(art)}" alt="" draggable="false">` : ''}</span>
+    <div class="rw-t"><b>${esc(head)}</b><small><i class="rw-tier">${TIER[o.tier]}</i> ${esc(sub)}</small></div>
+    <div class="rw-pz-acts"><button class="btn-claim" data-prize-play="${esc(o.id)}">Play</button><button class="rw-sell" data-prize-sell="${esc(o.id)}">Sell ${cash(o.sellValue, o.currency)}</button></div>
+  </div>`;
 }
 
 /** clicks inside the lobby content that belong to packs; true if handled */

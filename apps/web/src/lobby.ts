@@ -8,7 +8,7 @@ import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
 import { openWallet } from './wallet.js';
-import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, shop } from './packs.js';
+import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 
@@ -389,7 +389,8 @@ async function loadRewards() {
   } catch {
     rewardsCache = [];
   }
-  const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length;
+  // the badge counts rewards ready to claim and pack prizes waiting to be played
+  const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length + unclaimed().length;
   $$('[data-rw-dot]').forEach((d) => {
     d.hidden = !ready;
     d.textContent = String(ready);
@@ -398,7 +399,8 @@ async function loadRewards() {
 function renderRewards() {
   const pop = $('[data-rw-pop]');
   const fun = state.mode === 'fun';
-  pop.innerHTML = `<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>0.5% Rakeback</b><small>Back on every bet, claim any time</small></div></div>
+  const mine = unclaimed();
+  pop.innerHTML = `${mine.length ? `<div class="rw-sec"><span>Your prizes</span><small>${mine.length}</small></div><div class="rw-list rw-prizes">${mine.map(prizeRow).join('')}</div><div class="rw-sec"><span>Rewards</span></div>` : ''}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>0.5% Rakeback</b><small>Back on every bet, claim any time</small></div></div>
     <div class="rw-list">${rewardsCache
       .map((r) => {
         const ready = r.amount > 0 && r.readyAt <= Date.now();
@@ -868,6 +870,10 @@ async function boot() {
     launch: (id) => void launch(id, 'real'),
     changed: () => {
       if (state.view === 'packs') renderContent();
+      // a prize kept, played or sold: the Rewards badge and list follow
+      void loadRewards().then(() => {
+        if (!$('[data-rw-pop]').hidden) renderRewards();
+      });
     },
   });
   await loadPacks();

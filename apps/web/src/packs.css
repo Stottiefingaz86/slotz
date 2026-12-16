@@ -108,10 +108,6 @@
 .pk-shop .pk-hero h2 { margin: 0 0 6px; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 .pk-shop .pk-hero p { margin: 0; color: var(--text-2); font-size: 14px; max-width: 520px; }
 .pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 26px 22px; }
-.pk-mine-h { margin-top: 34px; }
-.pk-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.pk-prize { display: flex; flex-direction: column; gap: 10px; }
-.pk-prize-acts { display: flex; gap: 8px; }
 
 /* ------------------------------------------------------------------ the overlay */
 body.pk-lock { overflow: hidden; }
