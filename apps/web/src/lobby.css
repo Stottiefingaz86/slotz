@@ -1180,3 +1180,6 @@ body.rail .sn-label { margin: 14px 0; padding: 0; }
 .rp-share .rp-copy, .rp-share .rp-mail button { color: #fff !important; }
 .rt-av { background: hsl(var(--h) 22% 28%); }
 .rt-av .ic { width: 16px; height: 16px; color: hsl(var(--h) 40% 82%); }
+/* no browser focus ring on mouse clicks; a soft one for keyboard users */
+.side button:focus:not(:focus-visible), .mnav button:focus:not(:focus-visible) { outline: none; }
+.side button:focus-visible, .mnav button:focus-visible { outline: 2px solid rgba(232, 236, 240, 0.5); outline-offset: 2px; }

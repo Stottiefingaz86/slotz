@@ -73,7 +73,7 @@ const CUSTOM: Record<string, string> = {
 };
 const svg = (k: string, cls = 'ic'): string => {
   // the Casino Lobby wears the old slots icon; Slots has its own cherries
-  if (k === 'lobby') return lib('slots', cls);
+  if (k === 'lobby' || k === 'casino') return lib('slots', cls);
   if (CUSTOM[k]) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${CUSTOM[k]}</svg>`;
   return lib(k, cls);
 };
