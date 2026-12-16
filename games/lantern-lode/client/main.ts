@@ -88,6 +88,8 @@ const audio = new GameAudio({
   music_free: './sfx/music_free.mp3',
   music_goldrush: './sfx/music_goldrush.mp3',
   amb: './sfx/amb_mine.mp3',
+  spin_start: './sfx/spin_start.mp3',
+  gems_drop: './sfx/gems_drop.mp3',
 });
 audio.song('music_base');
 const sfx = (k: string, _v?: number) => audio.play(k);
@@ -160,6 +162,7 @@ async function spin() {
   }
   st.busy = true;
   sync();
+  audio.play('spin_start');
   gsap.globalTimeline.timeScale(speed());
   let r: Played;
   try {
@@ -212,6 +215,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
       case 'reveal': {
         const fs = e.mode === 'freeSpins';
         if (fs) hud.fs(Number(e.spin), fsTotal);
+        audio.play('gems_drop', { rate: 0.97 + Math.random() * 0.06 });
         await board.reveal(e.grid as string[], fs);
         break;
       }
@@ -250,6 +254,8 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
         await board.moves(e.moves as [number, number, number][]);
         break;
       case 'cascade':
+        // fewer gems fall in a tumble: the same rattle, lighter
+        audio.play('gems_drop', { rate: 1.04 + Math.random() * 0.06, gain: 0.6 });
         await board.cascade(e.removed as number[], e.fill as [number, string][], e.grid as string[], oldLan ?? board.lanternPositions());
         oldLan = null;
         break;
