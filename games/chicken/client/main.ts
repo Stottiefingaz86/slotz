@@ -13,6 +13,7 @@ import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 // recorded sound: the street ambience loops under the game; effects join as they're made
 const audio = new GameAudio({
   amb: './sfx/amb_road.mp3',
+  hop: './sfx/hop.mp3',
 });
 /** a road cue → a recorded sound; numbered takes (land_cover_1, _2 …) are picked at random */
 const TAKES: Record<string, number> = { land_cover: 2, cluck: 3, car_pass: 2 };
