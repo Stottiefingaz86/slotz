@@ -1,6 +1,6 @@
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
-import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
+import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import '@fontsource-variable/montserrat';
 import './lobby.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
@@ -763,6 +763,14 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   if (!g) return;
   if (mini && innerWidth < 768) mini = false; // phones always get the full player
   if (current?.gameId === gameId) return setMini(current.el, mini);
+  // games paint the brand they were last opened with (coins, logos) before they hear from the RGS:
+  // hand them this casino's current brand first, so a rebrand shows on the very first launch
+  try {
+    const b = localStorage.getItem(BRAND_KEY);
+    if (b) localStorage.setItem(GAME_BRAND_KEY, b);
+  } catch {
+    /* storage blocked: the game still updates after it signs in */
+  }
   current?.close();
   let url: string;
   try {
