@@ -58,7 +58,17 @@ const ICON: Record<string, string> = {
 };
 const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'holdwin', crown: 'jackpot', stack: 'tumble', clock: 'recent', shield: 'fair' };
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
+/** our own filled icons, drawn for the side nav (checked before the libraries) */
+const CUSTOM: Record<string, string> = {
+  promos: '<path fill="currentColor" d="M3.5 8.2c0-.66.54-1.2 1.2-1.2h14.6c.66 0 1.2.54 1.2 1.2v2.2c0 .44-.36.8-.8.8H4.3a.8.8 0 0 1-.8-.8V8.2ZM4.8 12.7h5.9V21H7.2a2.4 2.4 0 0 1-2.4-2.4v-5.9ZM13.3 12.7h5.9v5.9a2.4 2.4 0 0 1-2.4 2.4h-3.5v-8.3ZM10.7 7h2.6v4.2h-2.6Z"/><path fill="currentColor" d="M12 6.6c-.9-2.3-2.4-3.6-4-3.6a2 2 0 0 0 0 4h4Zm0 0c.9-2.3 2.4-3.6 4-3.6a2 2 0 0 1 0 4h-4Z"/>',
+  races: '<path fill="currentColor" d="M5 2.8c.55 0 1 .45 1 1v.5h11.6c.83 0 1.3.94.8 1.6L16.3 8.6l2.1 2.7c.5.66.03 1.6-.8 1.6H6v7.3a1 1 0 1 1-2 0V3.8c0-.55.45-1 1-1Z"/>',
+  // a card standing in front of another, a heart cut through it
+  casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
+  refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
+  support: '<path fill="currentColor" d="M12 2.8a8.2 8.2 0 0 0-8.2 8.2v4.6A2.6 2.6 0 0 0 6.4 18.2h1a1.2 1.2 0 0 0 1.2-1.2v-4.6a1.2 1.2 0 0 0-1.2-1.2H5.9V11a6.1 6.1 0 0 1 12.2 0v.2h-1.5a1.2 1.2 0 0 0-1.2 1.2V17a1.2 1.2 0 0 0 1.2 1.2h1.5v.1c0 .65-.53 1.2-1.2 1.2h-3.2a1.4 1.4 0 1 0 0 2.1h3.2a3.3 3.3 0 0 0 3.3-3.3V11A8.2 8.2 0 0 0 12 2.8Z"/>',
+};
 const svg = (k: string, cls = 'ic') => {
+  if (CUSTOM[k]) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${CUSTOM[k]}</svg>`;
   const sol = SOLAR[ALIAS[k] ?? k] ?? SOLAR[k];
   if (sol) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${sol}</svg>`;
   const ph = PH[ALIAS[k] ?? k];
@@ -99,7 +109,7 @@ const state = {
   currency: store.get('currency', 'USDT'),
   mode: 'real' as 'real' | 'fun', // Casino/Fun toggle removed from the header; demo play still available per game
   balance: 0,
-  nav: 'root' as 'root' | 'casino',
+  nav: 'root' as 'root' | 'casino' | 'promos',
   rail: store.get('rail', '0') === '1',
   favs: new Set<string>(JSON.parse(store.get('favs', '[]')) as string[]),
   recent: JSON.parse(store.get('recent', '[]')) as string[],
@@ -232,25 +242,34 @@ function shell() {
 }
 
 type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean } | { section: string } | { last: true };
-const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
+const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] }> = {
   root: {
     title: 'Home',
     rows: [
       { label: 'Casino', icon: 'casino', act: 'nav-casino', chev: true },
-      { section: 'My Casino' },
-      { last: true },
-      { label: 'Favourites', icon: 'heart', view: 'favourites' },
-      { label: 'Continue Playing', icon: 'clock', view: 'recent' },
+      { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
-      { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
+      { section: `Inside ${state.studio}` },
+      { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
+      { label: 'Live Support', icon: 'support', act: 'support' },
+    ],
+  },
+  promos: {
+    title: 'Promotions',
+    rows: [
+      { section: 'Promotions' },
+      { label: 'Races', icon: 'races', view: 'races' },
+      { label: 'Daily Spins', icon: 'wheel', view: 'spins' },
+      { label: 'Tournaments', icon: 'trophy', view: 'tournaments' },
     ],
   },
   casino: {
     title: 'Casino',
     rows: [
       { section: 'My Casino' },
+      { last: true },
       { label: 'Casino Lobby', icon: 'casino', view: 'home' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
@@ -261,6 +280,8 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
   },
 };
 
+let navShown = '';
+let navHtml = '';
 function renderNav() {
   const n = NAV[state.nav];
   const rows = n.rows
@@ -278,7 +299,33 @@ function renderNav() {
   const head = state.nav === 'root' ? '' : `<button class="sn-head" data-nav-back data-tip="Back">${svg('chevl')}<span class="sn-t">${n.title}</span></button>`;
   // Missions and VIP sit together at the foot of the panel; Provably Fair and the back office live in the footer
   const vipRow = LOYALTY_UI ? levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>` : '';
-  $('[data-nav-panel]').innerHTML = `${head}<div class="sn-list${head ? '' : ' root'}">${rows}<div class="sn-foot">${cardHtml()}${vipRow}</div></div>`;
+  const panel = $('[data-nav-panel]');
+  // moving between Home and Casino: the old menu slides out as the new one slides in
+  const dir = navShown && navShown !== state.nav ? (state.nav === 'root' ? -1 : 1) : 0;
+  let ghost: HTMLElement | null = null;
+  if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    ghost = document.createElement('div');
+    ghost.className = 'sn-ghost';
+    ghost.innerHTML = panel.innerHTML;
+    ghost.querySelector('.sn-list')?.scrollTo(0, panel.querySelector('.sn-list')?.scrollTop ?? 0);
+  }
+  const html = `${head}<div class="sn-list${head ? '' : ' root'}">${rows}<div class="sn-foot">${cardHtml()}${vipRow}</div></div>`;
+  // nothing changed: leave the panel alone (keeps a running slide and the scroll position)
+  if (!dir && html === navHtml && panel.querySelector('.sn-list')) return navChrome();
+  navHtml = html;
+  panel.innerHTML = html;
+  navShown = state.nav;
+  if (ghost) {
+    panel.appendChild(ghost);
+    const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+    ghost.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-dir * 28}%)`, opacity: 0 }], { duration: 260, easing: ease, fill: 'forwards' }).finished.then(() => ghost!.remove());
+    for (const el of panel.querySelectorAll<HTMLElement>(':scope > :not(.sn-ghost)'))
+      el.animate([{ transform: `translateX(${dir * 28}%)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 320, easing: ease });
+  }
+  navChrome();
+}
+/** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
+function navChrome() {
   $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
   document.body.classList.toggle('rail', state.rail);
@@ -287,6 +334,105 @@ function renderNav() {
   t.innerHTML = svg(state.rail ? 'menu-open' : 'menu');
   t.setAttribute('aria-label', state.rail ? 'Expand menu' : 'Collapse menu');
   $$('.sn-row[data-view]').forEach((b) => b.classList.toggle('on', !state.q && b.dataset.view === state.view));
+}
+
+/** Promotions: races, daily spins and tournaments (being built; each has its own page soon) */
+const PROMOS = [
+  { id: 'races', icon: 'races', name: 'Races', line: 'Climb the leaderboard as you play. Every bet scores; the top places share the prize pool when the clock runs out.' },
+  { id: 'spins', icon: 'wheel', name: 'Daily Spins', line: 'One free spin of the prize wheel every day. Higher VIP tiers spin a bigger wheel.' },
+  { id: 'tournaments', icon: 'trophy', name: 'Tournaments', line: 'Head-to-head events on chosen games, with a set start and finish and a prize table for the best results.' },
+];
+function promosPage(id: string) {
+  const order = [...PROMOS].sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0));
+  return `<section class="pr">
+    <h1 class="pr-h">Promotions</h1>
+    <div class="pr-grid">${order
+      .map((p) => `<button class="pr-card${p.id === id ? ' on' : ''}" data-view="${p.id}"><span class="pr-ic">${svg(p.icon)}</span><b>${esc(p.name)}</b><p>${esc(p.line)}</p><em>Coming soon</em></button>`)
+      .join('')}</div>
+  </section>`;
+}
+
+/** Refer-A-Friend: your link, what you earn, how it works */
+function referFriend() {
+  let code = store.get('refcode', '');
+  if (!code) {
+    code = Array.from({ length: 7 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+    store.set('refcode', code);
+  }
+  const link = `${location.host || 'rawcasino.com'}/r/${code}`;
+  const steps: [string, string][] = [
+    ['Share your link', 'Send it to friends or post it anywhere.'],
+    ['They join and play', 'Anyone who signs up through it is linked to you for good.'],
+    ['You earn', 'A share of what they wager comes to you, paid into Rewards.'],
+  ];
+  const { panel } = modal(
+    `<div class="rf">
+      <span class="kicker">Refer-A-Friend</span>
+      <h2>Bring your friends.<br>Earn on every bet.</h2>
+      <div class="rf-link"><span>${esc(link)}</span><button class="rf-copy" data-rf-copy>Copy link</button></div>
+      <div class="rf-stats"><div><small>Friends joined</small><b>0</b></div><div><small>Earned</small><b>${money(0)}</b></div></div>
+      <ol class="rf-steps">${steps.map(([t, d], i) => `<li><b class="rf-n">${i + 1}</b><span><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join('')}</ol>
+    </div>`,
+    { sheet: true },
+  );
+  panel.classList.add('rf-panel');
+  panel.querySelector('[data-rf-copy]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    try {
+      await navigator.clipboard.writeText(`https://${link}`);
+    } catch {
+      /* clipboard can be refused; the link is on screen */
+    }
+    b.textContent = 'Copied';
+    setTimeout(() => (b.textContent = 'Copy link'), 1600);
+  });
+}
+
+/** Live Support: help topics first, then a chat with the team */
+function liveSupport() {
+  const topics: [string, string, string][] = [
+    ['trophy', 'How the VIP Club works', 'data-view="vip"'],
+    ['gift', 'Rewards and rakeback', 'data-rewards'],
+    ['buy', 'Booster Packs', 'data-view="packs"'],
+    ['shield', 'Provably fair games', 'data-fair'],
+  ];
+  const { panel, close } = modal(
+    `<div class="sp">
+      <div class="sp-top"><span class="sp-ic">${svg('support')}</span><div><b>${esc(state.studio)} Support</b><small><i class="sp-on"></i>We usually reply in a few minutes</small></div></div>
+      <div class="sp-body" data-sp-body>
+        <h2>Hi there. How can we help?</h2>
+        <div class="sp-topics">${topics.map(([ic, t, a]) => `<button class="sp-topic" ${a} data-sp-close>${svg(ic)}<span>${esc(t)}</span>${svg('chev', 'ic sp-chev')}</button>`).join('')}</div>
+      </div>
+      <form class="sp-send" data-sp-form><input data-sp-in placeholder="Write a message…" autocomplete="off" aria-label="Message"><button aria-label="Send">${svg('chev')}</button></form>
+    </div>`,
+    { sheet: true },
+  );
+  panel.classList.add('sp-panel');
+  panel.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-sp-close]')) close();
+  });
+  const body = panel.querySelector<HTMLElement>('[data-sp-body]')!;
+  const say = (who: 'me' | 'them', text: string) => {
+    if (!body.classList.contains('chat')) {
+      body.classList.add('chat');
+      body.innerHTML = `<div class="sp-day">Today</div>`;
+    }
+    const m = document.createElement('div');
+    m.className = `sp-msg ${who}`;
+    m.textContent = text;
+    body.appendChild(m);
+    body.scrollTop = body.scrollHeight;
+  };
+  panel.querySelector('[data-sp-form]')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = panel.querySelector<HTMLInputElement>('[data-sp-in]')!;
+    const text = inp.value.trim();
+    if (!text) return;
+    const first = !body.classList.contains('chat');
+    say('me', text);
+    inp.value = '';
+    if (first) setTimeout(() => say('them', 'Thanks for your message. Someone from the team will reply here shortly. You can keep playing; we will let you know.'), 700);
+  });
 }
 
 /** the last game played, as the first row of My Casino */
@@ -546,7 +692,12 @@ function renderContent() {
   if ($('[data-nav-panel]').childElementCount) renderNav();
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
-  document.body.classList.toggle('page-vip', !q && state.view === 'vip');
+  const promo = PROMOS.find((x) => x.id === state.view);
+  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || !!promo));
+  if (!q && promo) {
+    $('[data-content]').innerHTML = promosPage(promo.id);
+    return;
+  }
   if (!q && state.view === 'vip' && LOYALTY_UI) {
     $('[data-content]').innerHTML = vipPage();
     return;
@@ -1053,6 +1204,8 @@ async function boot() {
       syncHeaderPop();
     }
     if (t.closest('[data-rewards]')) return void openRewards();
+    if (t.closest('[data-refer]')) return referFriend();
+    if (t.closest('[data-support]')) return liveSupport();
     if (t.closest('[data-missions]')) {
       setSide(false);
       return void openMissions();
@@ -1095,8 +1248,13 @@ async function boot() {
       renderContent();
       return renderNav();
     }
+    if (t.closest('[data-nav-promos]')) {
+      state.nav = 'promos';
+      if (state.rail) setRail(false);
+      return renderNav();
+    }
     if (t.closest('[data-nav-back]')) {
-      if (state.nav === 'casino') {
+      if (state.nav !== 'root') {
         state.nav = 'root';
         return renderNav();
       }
