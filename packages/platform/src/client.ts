@@ -4,6 +4,7 @@ import { IdbStore } from './idb.js';
 import { Platform } from './platform.js';
 import { MemoryStore, type Store } from './store.js';
 import { GENESIS, chainHash } from './chain.js';
+import { applyBrand, type Brand } from './brand.js';
 import { PlatformError, type Coll, type Collections, type GameEntry, type Mode } from './types.js';
 
 /** How our web apps talk to the platform: the real server, or the in-browser demo. */
@@ -11,6 +12,13 @@ export interface PlatformClient {
   readonly kind: 'server' | 'browser';
   call<T = any>(scope: Scope, method: string, args?: Record<string, unknown>): Promise<T>;
   token?: string;
+}
+
+/** a game connecting takes the brand of the casino it was launched for */
+function withBrand(scope: string, method: string, data: unknown, base: string) {
+  const b = (data as { brand?: Brand } | null)?.brand;
+  if (b && scope === 'game' && method === 'authenticate') applyBrand(b, base, 'game');
+  return data;
 }
 
 export class HttpClient implements PlatformClient {
@@ -25,17 +33,17 @@ export class HttpClient implements PlatformClient {
     });
     const out = await res.json().catch(() => ({ error: 'BAD_RESPONSE' }));
     if (!res.ok || out.error) throw new PlatformError(out.error ?? 'WALLET_ERROR', out.message ?? out.error);
-    return out.data as T;
+    return withBrand(scope, method, out.data, this.base) as T;
   }
 }
 
 export class LocalClient implements PlatformClient {
   readonly kind = 'browser' as const;
   token?: string;
-  constructor(readonly platform: Platform) {}
+  constructor(readonly platform: Platform, private base = '') {}
   async call<T>(scope: Scope, method: string, args: Record<string, unknown> = {}) {
     // structuredClone keeps the in-process demo honest (no shared object references)
-    return structuredClone(await dispatch(this.platform, scope, method, args, this.token)) as T;
+    return withBrand(scope, method, structuredClone(await dispatch(this.platform, scope, method, args, this.token)), this.base) as T;
   }
 }
 
@@ -150,7 +158,7 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     if (opts.maths) books.add(opts.maths.gameId, opts.maths.variant, opts.maths.modes);
     const platform = new Platform({ store, books, launchBase: base });
     if (idb) void idb.prune();
-    return new LocalClient(platform);
+    return new LocalClient(platform, base);
   })();
   return shared;
 }

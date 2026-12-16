@@ -174,7 +174,7 @@ input { font: inherit; color: var(--sm-text); }
 .act:active:not(:disabled) { transform: scale(.98); }
 .act:disabled { opacity: .55; }
 .act.bet { background: linear-gradient(180deg, #2fd16f, #1fb85c); box-shadow: 0 4px 16px rgba(34,197,94,.22), inset 0 1px 0 rgba(255,255,255,.22); }
-.act.go { background: linear-gradient(180deg, #8a6dff, #6d4df0); box-shadow: 0 4px 16px rgba(124,92,255,.2), inset 0 1px 0 rgba(255,255,255,.2); }
+.act.go { background: linear-gradient(180deg, var(--brand-hi, #8a6dff), var(--brand-lo, #6d4df0)); box-shadow: 0 4px 16px rgba(var(--brand-rgb, 124,92,255),.2), inset 0 1px 0 rgba(255,255,255,.2); }
 .act.stop { background: #e5484d; box-shadow: 0 4px 14px rgba(229,72,77,.2); }
 .act.ghost { background: rgba(255,255,255,.08); border: 1px solid var(--sm-stroke); box-shadow: none; }
 .act.wide { width: 100%; }

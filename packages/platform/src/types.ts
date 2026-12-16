@@ -91,6 +91,8 @@ export interface Operator {
   games: Record<string, OperatorGameConfig>;
   /** players start with this much in fun mode / internal demo wallets */
   funBalance: Micros;
+  /** this casino's look in the games (logo, accent, powered-by), over the platform brand */
+  brand?: Partial<import('./brand.js').Brand>;
   /** where we push events (signed like every other call); events: names, or '*' for all */
   webhook?: { url: string; events: string[] };
   createdAt: number;
@@ -451,6 +453,8 @@ export interface Settings {
   studioName: string;
   /** unfinished rounds and payment retries */
   rgs?: RgsPolicy;
+  /** white-label branding of the lobby, back office and games */
+  brand?: Partial<import('./brand.js').Brand>;
 }
 
 export interface Collections {

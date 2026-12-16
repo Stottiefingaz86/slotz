@@ -52,13 +52,19 @@ const lobby: Record<string, Handler> = {
     const set = await p.settings();
     const all = await p.games();
     const op = await p.operator(HOUSE);
-    // the house lobby also shows games still in development, flagged
+    const brand = await p.brand(HOUSE);
+    // the house lobby also shows games still in development, flagged; in-house games carry the white-label name
     return {
-      studio: set.studioName,
+      studio: brand.name ?? set.studioName,
+      brand,
       currencies: op.currencies,
-      games: all.filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true)).map((g) => ({ ...g, rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
+      games: all
+        .filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true))
+        .map((g) => ({ ...g, studio: g.studio === 'Slotzi' ? brand.name : g.studio, rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
     };
   },
+  /** public: the lobby's and the back office's look, before anyone signs in */
+  brand: (p) => p.brand(HOUSE),
   rewards: (p, a) => p.rewards(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   claim: (p, a) => p.claimReward(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.rewardId)),
   launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
@@ -222,6 +228,13 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     if (method !== 'GET') await p.audit(c.user!.email, 'api.console', op.id, { method, path: url.pathname });
     return operatorApi(p, op, { method, path: url.pathname, query: url.searchParams, body: a.body ?? {} });
   }),
+
+  brand: A('read', async (p, a) => ({
+    platform: await p.brand(),
+    override: a.scope && a.scope !== 'platform' ? ((await p.operator(String(a.scope))).brand ?? null) : ((await p.settings()).brand ?? null),
+    resolved: await p.brand(a.scope && a.scope !== 'platform' ? String(a.scope) : undefined),
+  })),
+  updateBrand: A('settings:write', (p, a, c) => p.updateBrand(String(a.scope ?? 'platform'), a.brand ?? {}, c.user!.email)),
 
   settings: A('read', (p) => p.settings()),
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),

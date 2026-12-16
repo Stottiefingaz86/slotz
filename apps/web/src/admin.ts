@@ -7,6 +7,11 @@ import type { AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player
 import { barChart, C, lineChart } from './charts.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, money, mult, num, pct, shortDay, toast, usd } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
+import { brandingPage } from './branding.js';
+import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
+
+/** the white-label name in force */
+let brandName = 'Slotzi';
 
 const M = 1_000_000;
 const DAY = 86_400_000;
@@ -81,6 +86,7 @@ const ICON: Record<string, string> = {
   image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5.5-5.5L5 20"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
+  palette: '<path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 004-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
 };
 const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
@@ -98,6 +104,7 @@ const NAV: [string, string, string][] = [
   ['rgs', 'RGS health', 'rgs'],
   ['developers', 'Developers', 'code'],
   ['media', 'Media', 'image'],
+  ['branding', 'Branding', 'palette'],
   ['audit', 'Audit log', 'audit'],
   ['team', 'Team & settings', 'team'],
 ];
@@ -108,7 +115,7 @@ function loginView(err = '') {
   const demo = api.kind === 'browser';
   $('#app').innerHTML = `<div class="login">
     <form class="login-card" data-login>
-      <div class="brand"><img class="logo" src="../brand/slotzi-120.png" alt="Slotzi"><span class="tag">Back office</span></div>
+      <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Back office</span></div>
       <h1>Sign in</h1>
       <p class="lede">Games, operators, players and maths in one place.</p>
       <label>Email<input name="email" type="email" autocomplete="username" required value="${demo ? 'owner@slotzi.dev' : ''}"></label>
@@ -137,7 +144,7 @@ function loginView(err = '') {
 function layout() {
   $('#app').innerHTML = `
   <aside class="nav">
-    <div class="brand"><img class="logo" src="../brand/slotzi-120.png" alt="Slotzi"><span class="tag">Office</span></div>
+    <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Office</span></div>
     <nav>${NAV.map(([id, label, i]) => `<a href="#/${id}" data-nav="${id}">${ic(i)}<span>${label}</span></a>`).join('')}</nav>
     <div class="nav-foot">
       <a href="../" class="navlink">${ic('lobby')}<span>Open lobby</span></a>
@@ -209,6 +216,7 @@ async function route() {
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'developers') await developersPage(ctx, id);
     else if (page === 'media') await mediaPage(ctx);
+    else if (page === 'branding') await brandingPage(ctx);
     else if (page === 'team') await teamPage();
     else await dashboard();
   } catch (e) {
@@ -431,7 +439,7 @@ async function downloadXlsx(id: string, name: string) {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    a.download = `Slotzi PAR - ${name}.xlsx`;
+    a.download = `${brandName} PAR - ${name}.xlsx`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   } catch (e) {
@@ -1274,7 +1282,7 @@ async function teamPage() {
       </div>
       <form class="card form" data-set>
         <div class="card-h"><h2>Platform settings</h2></div>
-        <label>Studio name<input name="studioName" value="${esc(set.studioName)}" ${can('settings:write') ? '' : 'disabled'}></label>
+        <p class="muted small">Name, logo and colours: <a href="#/branding" class="lnk">Branding</a></p>
         <label>Big win threshold (× bet)<input name="bigWinX" type="number" min="1" value="${set.bigWinX}" ${can('settings:write') ? '' : 'disabled'}></label>
         <fieldset><legend>Reporting rates to USD</legend><div class="fx">${Object.entries(set.fxToUsd).map(([c, v]) => `<label>${esc(c)}<input name="fx_${esc(c)}" type="number" step="any" value="${v}" ${can('settings:write') ? '' : 'disabled'}></label>`).join('')}</div>
         <small class="muted">Fixed rates used to total multi-currency reports. Bet limits per operator are also in USD at these rates.</small></fieldset>
@@ -1312,7 +1320,7 @@ async function teamPage() {
     const fxToUsd: Record<string, number> = {};
     for (const [k, v] of f.entries()) if (k.startsWith('fx_')) fxToUsd[k.slice(3)] = Number(v);
     try {
-      await call('updateSettings', { patch: { studioName: f.get('studioName'), bigWinX: Number(f.get('bigWinX')), fxToUsd } });
+      await call('updateSettings', { patch: { bigWinX: Number(f.get('bigWinX')), fxToUsd } });
       toast('Settings saved', 'ok');
     } catch (er) {
       toast(errMsg(er), 'err');
@@ -1331,6 +1339,14 @@ async function start() {
 
 async function boot() {
   api = await connect('../');
+  // the white-label brand, before anyone signs in (the login page shows it too)
+  try {
+    const b = await api.call<Brand>('lobby', 'brand');
+    brandName = b.name;
+    applyBrand(b, '../');
+  } catch {
+    /* keep the cached or default brand */
+  }
   const tok = ss.get('sm.adm');
   if (tok) {
     api.token = tok;

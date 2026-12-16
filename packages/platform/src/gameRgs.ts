@@ -174,12 +174,12 @@ function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | '
     const css = document.createElement('style');
     css.textContent = `#sz-free{position:fixed;left:50%;top:calc(74px + var(--sm-top,env(safe-area-inset-top,0px)));transform:translate(-50%,-8px);z-index:6;display:flex;align-items:center;gap:10px;
       padding:7px 14px 7px 8px;border-radius:999px;background:rgba(18,14,32,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-      box-shadow:0 8px 30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(182,164,255,.18);color:#efeaff;font:600 13px/1 system-ui,-apple-system,'Segoe UI',sans-serif;
+      box-shadow:0 8px 30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(var(--brand-rgb,182,164,255),.22);color:#efeaff;font:600 13px/1 system-ui,-apple-system,'Segoe UI',sans-serif;
       letter-spacing:.01em;white-space:nowrap;opacity:0;transition:opacity .35s ease,transform .35s ease;pointer-events:none}
       #sz-free.on{opacity:1;transform:translate(-50%,0)}
-      #sz-free .t{padding:5px 9px;border-radius:999px;background:linear-gradient(180deg,#8b6cff,#6a4cf0);color:#fff;font-weight:800;font-size:11px;letter-spacing:.08em}
+      #sz-free .t{padding:5px 9px;border-radius:999px;background:linear-gradient(180deg,var(--brand-hi,#8b6cff),var(--brand-lo,#6a4cf0));color:var(--brand-ink,#fff);font-weight:800;font-size:11px;letter-spacing:.08em}
       #sz-free .n{font-variant-numeric:tabular-nums}#sz-free .d{opacity:.45}
-      #sz-free .w{color:#b9a6ff;font-variant-numeric:tabular-nums}
+      #sz-free .w{color:var(--brand-2,#b9a6ff);font-variant-numeric:tabular-nums}
       @media (max-width:420px){#sz-free{font-size:12px;gap:8px}#sz-free .each{display:none}}`;
     document.head.appendChild(css);
     el = document.createElement('div');

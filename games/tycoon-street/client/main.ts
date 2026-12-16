@@ -18,6 +18,9 @@ import { CardView } from './card.js';
 import { SET_HEX, SET_NAME, money as fmtPrize } from './print.js';
 import { Sound } from './sound.js';
 
+/** the white-label logo the page head applied (cached brand, or the build default) */
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+
 const GAME = 'tycoon-street';
 type Card = { type: 'sets'; panels: SetsPanel[]; mult: number };
 type Bought = { roundId: string; nonce: number; serverSeedHash: string; card: Card; ticket: number; x: number; win: number; balance: number };
@@ -460,7 +463,7 @@ async function boot() {
     await im.decode().catch(() => undefined);
     return im;
   };
-  [brand, coinImg] = await Promise.all([load('./art/slotzi.png'), load('./art/coin_s.png')]);
+  [brand, coinImg] = await Promise.all([load(brandLogo()), load('./art/coin_s.png')]);
   await Promise.all(['24px "Titan One"', '700 14px "Barlow Condensed"', '800 14px "Barlow Condensed"', '600 14px "Barlow Condensed"', '600 14px "Outfit Variable"', '500 14px Cinzel', '600 14px Cinzel', '700 14px Cinzel', '900 14px Cinzel'].map((f) => document.fonts.load(f).catch(() => undefined)));
   card = new CardView($('[data-stage]'));
   // the card fits between the shared top bar and bottom bar

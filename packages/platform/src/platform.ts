@@ -19,6 +19,7 @@ import { walletCheck } from './walletCheck.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
+import { resolveBrand, validateBrand, type Brand } from './brand.js';
 import {
   MICRO,
   PlatformError,
@@ -376,6 +377,33 @@ export class Platform {
     return this.store.list('ledger', { where, limit: Math.min(500, q.limit ?? 100), offset: q.offset });
   }
 
+  // ------------------------------------------------------------------ branding
+
+  /** The brand in force: the platform's, with an operator's override for its games. */
+  async brand(operatorId?: string): Promise<Brand> {
+    const platform = resolveBrand((await this.settings()).brand);
+    if (!operatorId) return platform;
+    const op = await this.store.get('operators', operatorId);
+    return op?.brand ? resolveBrand(op.brand, platform) : platform;
+  }
+
+  /** Set the platform brand (scope 'platform') or an operator's override (scope = operator id; empty clears it). */
+  async updateBrand(scope: string, input: Partial<Brand>, actor: string) {
+    if (scope === 'platform') {
+      const b = validateBrand(input);
+      const set = await this.settings();
+      await this.store.put('settings', { ...set, brand: b, studioName: b.name ?? set.studioName });
+      await this.audit(actor, 'brand.update', 'platform', { name: b.name, accent: b.accent, logo: b.logo?.slice(0, 40), poweredBy: b.poweredBy });
+      return this.brand();
+    }
+    const op = await this.operator(scope);
+    const b = validateBrand(input, true);
+    const next = { ...op, brand: Object.keys(b).length ? b : undefined };
+    await this.store.put('operators', next);
+    await this.audit(actor, 'brand.update', scope, { name: b.name, accent: b.accent, logo: b.logo?.slice(0, 40), poweredBy: b.poweredBy });
+    return this.brand(scope);
+  }
+
   /** the unfinished-round and payment-retry policy in force */
   async rgsPolicy(): Promise<RgsPolicy> {
     return { ...DEFAULT_RGS, ...((await this.settings()).rgs ?? {}) };
@@ -710,6 +738,7 @@ export class Platform {
       fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce },
       cart: game.collector ? { count: p.carts?.[game.id] ?? 0, capacity: game.collector.capacity } : undefined,
       freeRounds: s.mode === 'real' ? await this.freeRoundsFor(p.id, game.id, s.currency) : [],
+      brand: await this.brand(op.id),
       resume: await this.unseenFeature(s),
     };
   }

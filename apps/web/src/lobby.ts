@@ -1,4 +1,5 @@
 import fireConfetti from 'canvas-confetti';
+import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import '@fontsource-variable/montserrat';
 import './lobby.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
@@ -78,7 +79,10 @@ const store = {
 
 const state = {
   api: undefined as unknown as PlatformClient,
-  studio: 'Slotzi',
+  // the brand the page head already applied (cached, or the build's default), so the first paint is right
+  studio: (window as { __brand?: { name?: string } }).__brand?.name ?? 'Slotzi',
+  /** the white-label logo (resolved URL), kept in step with the brand */
+  logo: (window as { __brand?: { logo?: string } }).__brand?.logo ?? './brand/slotzi.png',
   games: [] as LobbyGame[],
   currencies: ['USDT'],
   view: 'home' as string,
@@ -156,7 +160,7 @@ function shell() {
   const initials = state.player.replace(/^guest-/, '').slice(0, 2).toUpperCase();
   $('#app').innerHTML = `
   <header class="hdr">
-    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" src="./brand/slotzi-120.png" alt="${esc(state.studio)}"></a>
+    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></a>
     <div class="hdr-c">
       <div class="wbar" data-wbar>
         <button class="wb-coin" data-wdrop aria-label="Choose currency" aria-haspopup="listbox" aria-expanded="false"><span data-coin></span></button>
@@ -201,7 +205,7 @@ function shell() {
     <nav class="tabs" aria-label="Categories">${VIEWS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
     <div data-content></div>
     <footer class="foot">
-      <div class="foot-brand"><img class="logo" src="./brand/slotzi-120.png" alt="${esc(state.studio)}"></div>
+      <div class="foot-brand"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></div>
       <div class="foot-cols">
         <div><h4>Casino</h4><button data-view="slots">Slots</button><button data-view="originals">Originals</button><button data-view="scratch">Scratch Cards</button><button data-view="new">New Releases</button><button data-view="bonus-buy">Bonus Buy</button></div>
         <div><h4>Platform</h4><button data-fair>Provably Fair</button><a href="admin/">Back Office</a></div>
@@ -227,7 +231,7 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { section: 'Rewards' },
       { label: 'Daily Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
-      { section: 'Inside Slotzi' },
+      { section: `Inside ${state.studio}` },
       { label: 'Provably Fair', icon: 'shield', act: 'fair' },
       { label: 'Back Office', icon: 'office', href: 'admin/', ext: true },
     ],
@@ -425,7 +429,8 @@ function confetti(from: HTMLElement) {
   const r = from.getBoundingClientRect();
   const origin = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
   const base = { origin, zIndex: 3000, disableForReducedMotion: true, ticks: 240 };
-  const colors = ['#7b5cff', '#b7a6ff', '#ffd23a', '#43e07f', '#ffffff'];
+  const css = getComputedStyle(document.documentElement);
+  const colors = [css.getPropertyValue('--brand').trim() || '#7b5cff', css.getPropertyValue('--brand-2').trim() || '#b7a6ff', '#ffd23a', '#43e07f', '#ffffff'];
   void fireConfetti({ ...base, particleCount: 80, spread: 70, startVelocity: 42, angle: 90, colors, scalar: 0.95 });
   void fireConfetti({ ...base, particleCount: 35, spread: 50, startVelocity: 34, angle: 60, colors, scalar: 0.8 });
   void fireConfetti({ ...base, particleCount: 35, spread: 50, startVelocity: 34, angle: 120, colors, scalar: 0.8 });
@@ -480,7 +485,7 @@ function openSearch() {
   wrap.className = 'sx';
   wrap.innerHTML = `<div class="sx-bg" data-sx-close></div>
     <div class="sx-panel" role="dialog" aria-modal="true" aria-label="Search games">
-      <div class="sx-top"><label class="sx-in">${svg('search')}<input data-sxq placeholder="Search Slotzi" autocomplete="off" spellcheck="false" enterkeyhint="search"></label><button class="sx-x" data-sx-close aria-label="Close search">${svg('close')}</button></div>
+      <div class="sx-top"><label class="sx-in">${svg('search')}<input data-sxq placeholder="Search ${esc(state.studio)}" autocomplete="off" spellcheck="false" enterkeyhint="search"></label><button class="sx-x" data-sx-close aria-label="Close search">${svg('close')}</button></div>
       <div class="sx-body" data-sx-body></div>
     </div>`;
   document.body.appendChild(wrap);
@@ -802,7 +807,7 @@ function fairInfo() {
 /** the wallet: Deposit / Withdraw / Buy / Tip / Redeem (Rainbet layout) */
 function currencyPicker() {
   walletDrop(false);
-  openWallet({ player: state.player, balance: state.balance, logo: './brand/slotzi-120.png', amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
+  openWallet({ player: state.player, balance: state.balance, logo: state.logo, brandName: state.studio, amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
 }
 
 const setSide = (open: boolean) => document.body.classList.toggle('side-open', open);
@@ -823,8 +828,12 @@ function hidePreload() {
 
 async function boot() {
   state.api = await connect('');
-  const d = await state.api.call<{ studio: string; currencies: string[]; games: LobbyGame[] }>('lobby', 'games');
-  state.studio = d.studio;
+  const d = await state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games');
+  state.studio = d.brand?.name ?? d.studio;
+  if (d.brand) {
+    applyBrand(d.brand, './');
+    state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
+  }
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || b.releasedAt.localeCompare(a.releasedAt));
   state.currencies = d.currencies;
   if (!state.currencies.includes(state.currency)) state.currency = state.currencies[0]!;
@@ -964,6 +973,6 @@ async function boot() {
 
 boot().catch((e) => {
   const pl = document.querySelector('#preload .pl');
-  if (pl) pl.innerHTML = `<img src="./brand/slotzi.png" alt="Slotzi"><p class="err">Could not load the lobby: ${esc(errMsg(e))}</p>`;
+  if (pl) pl.innerHTML = `<img data-brand-logo src="./brand/slotzi.png" alt="${esc(state.studio)}"><p class="err">Could not load the lobby: ${esc(errMsg(e))}</p>`;
   else $('#app').innerHTML = `<div class="boot">Could not load the lobby: ${esc(errMsg(e))}</div>`;
 });

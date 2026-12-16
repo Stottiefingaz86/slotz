@@ -21,6 +21,7 @@ export interface Ctx {
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brand';
 const kb = (b: number) => (b >= 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 /** the RGS address an operator calls */
@@ -130,6 +131,7 @@ const loadSdk = async () => (sdkFiles ??= (await (await fetch('../dev/sdk-files.
 
 async function integrationPack(c: Ctx, op: Operator, only?: 'typescript' | 'php' | 'openapi' | 'guide') {
   const s = await loadSdk();
+  const packBrand = (await c.api.call<{ name: string }>('lobby', 'brand').catch(() => ({ name: 'Slotzi' }))).name;
   const entries: ZipEntry[] = [];
   const keep = (name: string) =>
     !only || (only === 'typescript' && name.startsWith('slotzi-sdk-typescript/')) || (only === 'php' && name.startsWith('slotzi-sdk-php/')) || (only === 'openapi' && name === 'openapi.json') || (only === 'guide' && name === 'INTEGRATION.md');
@@ -138,7 +140,7 @@ async function integrationPack(c: Ctx, op: Operator, only?: 'typescript' | 'php'
     entries.unshift(
       {
         name: 'START-HERE.md',
-        data: `# Slotzi integration pack for ${op.name}\n\nSDK version ${s.version} (${s.builtAt}).\n\n- \`INTEGRATION.md\`: the full guide (signing, wallet, webhooks, settlements, errors)\n- \`slotzi-sdk-typescript/\`: Node 18+ / Deno / Bun SDK, built and ready (\`dist/\`), with examples\n- \`slotzi-sdk-php/\`: PHP 7.4+ SDK, one file, with examples\n- \`openapi.json\`: every endpoint, for Postman, Insomnia or code generators\n- \`slotzi.env.example\`: your connection settings\n\n## Steps\n\n1. Put your signing secret in \`SLOTZI_SECRET\` (we send it separately; keep it on your server).\n2. Implement the four wallet endpoints (INTEGRATION.md §3) and tell us the URL.\n3. We run the wallet check together.\n4. Launch games with \`POST /v1/sessions\`.\n5. Subscribe to webhooks, and follow \`/v1/settlements\` for your bonus engine and dashboards.\n`,
+        data: `# ${packBrand} integration pack for ${op.name}\n\nSDK version ${s.version} (${s.builtAt}).\n\n- \`INTEGRATION.md\`: the full guide (signing, wallet, webhooks, settlements, errors)\n- \`slotzi-sdk-typescript/\`: Node 18+ / Deno / Bun SDK, built and ready (\`dist/\`), with examples\n- \`slotzi-sdk-php/\`: PHP 7.4+ SDK, one file, with examples\n- \`openapi.json\`: every endpoint, for Postman, Insomnia or code generators\n- \`slotzi.env.example\`: your connection settings\n\n## Steps\n\n1. Put your signing secret in \`SLOTZI_SECRET\` (we send it separately; keep it on your server).\n2. Implement the four wallet endpoints (INTEGRATION.md §3) and tell us the URL.\n3. We run the wallet check together.\n4. Launch games with \`POST /v1/sessions\`.\n5. Subscribe to webhooks, and follow \`/v1/settlements\` for your bonus engine and dashboards.\n`,
       },
       { name: 'slotzi.env.example', data: `SLOTZI_URL=${baseUrl(c)}\nSLOTZI_OPERATOR=${op.id}\n# sent to you separately: never put it in a browser, an app or a repository\nSLOTZI_SECRET=\n` },
     );
@@ -345,25 +347,29 @@ function endpointModal(c: Ctx, op: Operator, e: ApiEndpoint) {
 interface MediaFile { path: string; label: string; kind: string; w: number; h: number; bytes: number }
 interface MediaIndex { builtAt: string; brand: MediaFile[]; games: Record<string, MediaFile[]> }
 let mediaIdx: MediaIndex | undefined;
+const idx0 = (p: string) => mediaIdx?.brand.find((f) => f.path === p);
+const href = (p: string) => (/^(data:|https?:)/.test(p) ? p : `../${p}`);
 
+let studioName = 'Slotzi';
 function factSheet(g: GameEntry) {
   const rtps = Object.entries(g.rtpVariants).map(([k, v]) => `${pct(v)} (variant ${k})`).join(', ');
-  return `# ${g.name}\n\nBy ${g.studio}. ${g.description}\n\n| | |\n|---|---|\n| Type | ${g.mechanic} |\n| Grid | ${g.grid} |\n| RTP | ${rtps}${g.rtpRange ? ` · ${pct(g.rtpRange[0])} to ${pct(g.rtpRange[1])} by choice` : ''} |\n| Volatility | ${g.volatility} |\n| Max win | ${mult(g.maxWinX)} |\n${g.hitRate ? `| Hit rate | 1 in ${(1 / g.hitRate).toFixed(1)} |\n` : ''}${g.bonusBuyCost ? `| Bonus buy | ${g.bonusBuyCost}× bet |\n` : ''}| Released | ${g.releasedAt} |\n| Devices | Desktop, tablet and phone (portrait and landscape) |\n\nFull maths (PAR sheet) on request.\n`;
+  return `# ${g.name}\n\nBy ${studioName}. ${g.description}\n\n| | |\n|---|---|\n| Type | ${g.mechanic} |\n| Grid | ${g.grid} |\n| RTP | ${rtps}${g.rtpRange ? ` · ${pct(g.rtpRange[0])} to ${pct(g.rtpRange[1])} by choice` : ''} |\n| Volatility | ${g.volatility} |\n| Max win | ${mult(g.maxWinX)} |\n${g.hitRate ? `| Hit rate | 1 in ${(1 / g.hitRate).toFixed(1)} |\n` : ''}${g.bonusBuyCost ? `| Bonus buy | ${g.bonusBuyCost}× bet |\n` : ''}| Released | ${g.releasedAt} |\n| Devices | Desktop, tablet and phone (portrait and landscape) |\n\nFull maths (PAR sheet) on request.\n`;
 }
 
 async function fetchBytes(path: string) {
-  const r = await fetch('../' + path);
+  const r = await fetch(href(path));
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
 }
 
 async function mediaPack(gs: GameEntry[], idx: MediaIndex, withBrand: boolean, name: string, btn?: HTMLElement) {
   const files: ZipEntry[] = [];
-  const all = [...(withBrand ? idx.brand.map((f) => ({ dir: 'slotzi-brand', f })) : []), ...gs.flatMap((g) => (idx.games[g.id] ?? []).map((f) => ({ dir: g.id, f })))];
+  const all = [...(withBrand ? idx.brand.map((f) => ({ dir: 'brand', f })) : []), ...gs.flatMap((g) => (idx.games[g.id] ?? []).map((f) => ({ dir: g.id, f })))];
   let done = 0;
   const label = btn?.textContent ?? '';
   for (const { dir, f } of all) {
-    files.push({ name: `${dir}/${f.path.split('/').pop()}`, data: await fetchBytes(f.path) });
+    const file = f.path.startsWith('data:') ? `${f.kind}.${f.path.slice(11, f.path.indexOf(';')).replace('svg+xml', 'svg').replace('jpeg', 'jpg')}` : f.path.split('/').pop();
+    files.push({ name: `${dir}/${file}`, data: await fetchBytes(f.path) });
     if (btn) btn.textContent = `Packing ${++done} of ${all.length}…`;
   }
   for (const g of gs) {
@@ -377,7 +383,23 @@ async function mediaPack(gs: GameEntry[], idx: MediaIndex, withBrand: boolean, n
 export async function mediaPage(c: Ctx) {
   c.title('Media');
   mediaIdx ??= (await (await fetch('../media/index.json')).json()) as MediaIndex;
-  const idx = mediaIdx;
+  // the brand kit is whatever brand is in force (white-label), not a fixed file
+  const brand = await c.api.call<{ name: string; logo: string; mark?: string }>('lobby', 'brand');
+  const dims = async (s: string) => {
+    const i = new Image();
+    i.src = s;
+    await i.decode().catch(() => undefined);
+    return [i.naturalWidth, i.naturalHeight];
+  };
+  const brandFiles: MediaFile[] = [];
+  for (const [label, kind, p] of [['Logo', 'logo', brand.logo], ['Mark', 'logo-small', brand.mark]] as const) {
+    if (!p || brandFiles.some((f) => f.path === p)) continue;
+    const s = /^(data:|https?:)/.test(p) ? p : `../${p}`;
+    const [w, h] = await dims(s);
+    brandFiles.push({ path: p, label: `${brand.name} ${label.toLowerCase()}`, kind, w: w!, h: h!, bytes: p.startsWith('data:') ? Math.round((p.length * 3) / 4) : (idx0(p)?.bytes ?? (await (await fetch(s)).blob()).size) });
+  }
+  const idx = { ...mediaIdx, brand: brandFiles };
+  studioName = brand.name;
   const live = c.games().filter((g) => g.status === 'live' && idx.games[g.id]?.length);
   const total = live.reduce((s, g) => s + idx.games[g.id]!.reduce((a, f) => a + f.bytes, 0), 0) + idx.brand.reduce((a, f) => a + f.bytes, 0);
   // lead with the painted marketing art; screenshots where a game has none
@@ -387,8 +409,8 @@ export async function mediaPage(c: Ctx) {
   c.page(`
     <div class="page-h"><p class="muted">Marketing packs for casinos: logos, lobby art, banners, desktop and phone screenshots, and a fact sheet for every game.</p>
       <button class="btn gold" data-all>${c.icon('download')} Download everything (${kb(total)})</button></div>
-    <div class="card brand-kit"><div class="card-h"><h2>Slotzi brand kit</h2><button class="btn ghost sm" data-brand>Download</button></div>
-      <div class="media-files">${idx.brand.map((f) => `<a class="mf" href="../${esc(f.path)}" download><img src="../${esc(f.path)}" alt=""><span><b>${esc(f.label)}</b>${f.w}×${f.h} · ${kb(f.bytes)}</span></a>`).join('')}</div></div>
+    <div class="card brand-kit"><div class="card-h"><h2>${esc(brand.name)} brand kit</h2><button class="btn ghost sm" data-brand>Download</button></div>
+      <div class="media-files">${idx.brand.map((f) => `<a class="mf" href="${esc(href(f.path))}" download="${esc(f.kind)}.png"><img src="${esc(href(f.path))}" alt=""><span><b>${esc(f.label)}</b>${f.w}×${f.h} · ${kb(f.bytes)}</span></a>`).join('')}</div></div>
     <div class="media-grid">${live
       .map((g) => {
         const files = idx.games[g.id]!;
@@ -417,9 +439,9 @@ export async function mediaPage(c: Ctx) {
     try {
       if (b.dataset.pack) {
         const g = live.find((x) => x.id === b.dataset.pack)!;
-        await mediaPack([g], idx, false, `slotzi-${g.id}-media.zip`, b);
-      } else if (b.hasAttribute('data-brand')) await mediaPack([], idx, true, 'slotzi-brand-kit.zip', b);
-      else await mediaPack(live, idx, true, `slotzi-media-${new Date().toISOString().slice(0, 10)}.zip`, b);
+        await mediaPack([g], idx, false, `${slug(brand.name)}-${g.id}-media.zip`, b);
+      } else if (b.hasAttribute('data-brand')) await mediaPack([], idx, true, `${slug(brand.name)}-brand-kit.zip`, b);
+      else await mediaPack(live, idx, true, `${slug(brand.name)}-media-${new Date().toISOString().slice(0, 10)}.zip`, b);
       toast('Pack downloaded', 'ok');
     } catch (er) {
       toast(errMsg(er), 'err');

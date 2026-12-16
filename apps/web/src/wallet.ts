@@ -78,6 +78,8 @@ export type WalletCtx = {
   /** the dollar balance, in micros */
   balance: number;
   logo: string;
+  /** the white-label name, for "lands in your … wallet" */
+  brandName?: string;
   amount: (micros: number) => string;
 };
 
@@ -164,7 +166,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     buy: () =>
       simple(
         'Buy Crypto',
-        `<p class="wl-note">Buy crypto and it lands straight in your Slotzi wallet. Operators connect their own on-ramp partner here.</p>
+        `<p class="wl-note">Buy crypto and it lands straight in your ${esc(ctx.brandName ?? 'Slotzi')} wallet. Operators connect their own on-ramp partner here.</p>
         <div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" inputmode="decimal" placeholder="Amount"><span class="wl-cur">USD</span></div>
         <button class="wl-cta" data-soon="Buying crypto">Continue</button>`,
       ),

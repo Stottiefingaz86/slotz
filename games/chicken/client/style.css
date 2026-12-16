@@ -376,8 +376,8 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 }
 
 /* ================================================================ one accent: electric blue CTA, white cash-out. No amber/green pairing. */
-:root { --sm-accent: #7c5cff; --sm-accent-2: #b6a4ff; --sm-accent-ink: #ffffff; }
-.act, .act.go { background: linear-gradient(180deg, #8a6dff, #6d4df0); color: #fff; box-shadow: 0 4px 16px rgba(124,92,255,.18), inset 0 1px 0 rgba(255,255,255,.2) !important; }
+:root { --sm-accent: var(--brand, #7c5cff); --sm-accent-2: var(--brand-2, #b6a4ff); --sm-accent-ink: #ffffff; }
+.act, .act.go { background: linear-gradient(180deg, var(--brand-hi, #8a6dff), var(--brand-lo, #6d4df0)); color: var(--brand-ink, #fff); box-shadow: 0 4px 16px rgba(var(--brand-rgb, 124,92,255),.18), inset 0 1px 0 rgba(255,255,255,.2) !important; }
 .act:hover:not(:disabled) { filter: brightness(1.08); }
 .act small { opacity: .8; }
 .act.stop { background: #e5484d; box-shadow: 0 4px 14px rgba(229,72,77,.18) !important; }
@@ -386,11 +386,11 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .act.cashout:disabled { background: rgba(255,255,255,.05); color: rgba(255,255,255,.45); border: 1px solid rgba(255,255,255,.08); box-shadow: none !important; }
 .act.cashout:disabled small { color: rgba(255,255,255,.35); }
 .seg button.on { background: #fff; color: #0f1420; }
-.bal em { background: #7c5cff; color: #fff; }
+.bal em { background: var(--brand, #7c5cff); color: var(--brand-ink, #fff); }
 .wincard { background: rgba(18,22,30,.9); border-color: rgba(255,255,255,.14); box-shadow: 0 18px 60px rgba(0,0,0,.5); }
-.wincard small { color: #b6a4ff; }
+.wincard small { color: var(--brand-2, #b6a4ff); }
 .recent .chip.won { background: #f4f6fa; color: #0f1420; box-shadow: 0 3px 0 #9aa3b2; }
-#boot span { color: #b6a4ff; }
+#boot span { color: var(--brand-2, #b6a4ff); }
 .wincard { box-shadow: 0 12px 40px rgba(0,0,0,.3); }
 .recent .chip { box-shadow: none !important; }
 

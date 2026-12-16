@@ -8,6 +8,9 @@ import { icons } from '../../../packages/shell/src/icons.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { Road, fmtX } from './road.js';
 
+/** the white-label logo the page head applied (cached brand, or the build default) */
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+
 // ------------------------------------------------------------------ types and state
 type Pub = { roundId: string; nonce: number; serverSeedHash: string; clientSeed: string; difficulty: ChickenDifficulty; bet: number; lane: number; lanes: number; status: 'open' | 'cashed' | 'hit' | 'crossed' | 'none'; x: number; win?: number; cars?: number[]; balance?: number; hitLane?: number; capped?: boolean };
 type Done = { nonce: number; bet: number; difficulty: ChickenDifficulty; lane: number; x: number; win: number; status: string; serverSeedHash: string; clientSeed: string; cars: number[] };
@@ -506,7 +509,7 @@ async function boot() {
     subtitle: 'RTP 98.3–99% · Four difficulties · Provably fair',
     currency: st.currency,
     // Slotzi purple (the shell's default accent is a slot orange)
-    theme: { '--sm-accent': '#7c5cff', '--sm-accent-2': '#b6a4ff', '--sm-accent-ink': '#fff' },
+    theme: { '--sm-accent': 'var(--brand, #7c5cff)', '--sm-accent-2': 'var(--brand-2, #b6a4ff)', '--sm-accent-ink': 'var(--brand-ink, #fff)' },
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
     paytable: tabHtml('rules'),
@@ -529,7 +532,7 @@ async function boot() {
     await im.decode().catch(() => undefined);
     return im;
   };
-  const [idle, hop, ko, egg, mark, brand, ...cars] = await Promise.all(['idle', 'hop', 'ko'].map((k) => load(`./art/chicken_${k}.png`)).concat([load('./art/egg.png'), load('./art/coin_s.png'), load('./art/slotzi.png'), ...['red', 'taxi', 'teal', 'van'].map((k) => load(`./art/car_${k}.png`))]));
+  const [idle, hop, ko, egg, mark, brand, ...cars] = await Promise.all(['idle', 'hop', 'ko'].map((k) => load(`./art/chicken_${k}.png`)).concat([load('./art/egg.png'), load('./art/coin_s.png'), load(brandLogo()), ...['red', 'taxi', 'teal', 'van'].map((k) => load(`./art/car_${k}.png`))]));
   road.setSprites({ idle, hop, ko, egg, mark, brand, cars: cars.filter((c) => c.naturalWidth > 0) });
   // resume a crossing left open (reload, lost connection)
   const s = await call<Pub>('chickenState');

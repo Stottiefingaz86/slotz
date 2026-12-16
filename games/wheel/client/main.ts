@@ -7,6 +7,9 @@ import { WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, type Wh
 import { coin, icons } from '../../../packages/shell/src/icons.js';
 import { WheelView, fmtX, rgb, segColor } from './wheel.js';
 
+/** the white-label logo the page head applied (cached brand, or the build default) */
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+
 // ------------------------------------------------------------------ types and state
 type BetRes = { roundId: string; nonce: number; serverSeedHash: string; segment: number; x: number; win: number; balance: number };
 type Spin = { nonce: number; bet: number; x: number; win: number; risk: WheelRisk; segments: number; segment: number; serverSeedHash: string; clientSeed: string };
@@ -85,7 +88,7 @@ function render() {
       </div>
       <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
       <p class="hint" data-hint></p>
-      <div class="brandmark" aria-hidden="true"><img src="./art/slotzi.png" alt=""></div>
+      <div class="brandmark" aria-hidden="true"><img data-brand-logo src="${brandLogo()}" alt=""></div>
     </aside>
     <main class="stage">
       <div class="gbar">
@@ -479,7 +482,7 @@ async function start() {
   {
     const logo = new Image();
     logo.onload = () => view.setLogo(logo);
-    logo.src = './art/slotzi.png';
+    logo.src = brandLogo();
   }
   view.setTable(table());
   const fit = () => view.setInsets(innerWidth < 768 ? 100 : 14, innerWidth < 768 ? 72 : 84);

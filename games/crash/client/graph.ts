@@ -22,7 +22,17 @@ export interface Frame {
 type Cloud = { x: number; y: number; s: number; layer: number; img: number; drift: number };
 type Puff = { x: number; y: number; vx: number; vy: number; r: number; grow: number; life: number; max: number; kind: 'fire' | 'smoke' | 'spark' | 'trail' };
 
-const VIOLET = '#7b5cff';
+/** the brand accent (white-label), read from the page's CSS and refreshed now and then */
+let violetAt = 0;
+let violetVal = '#7b5cff';
+const violet = () => {
+  const now = performance.now();
+  if (now - violetAt > 1000) {
+    violetAt = now;
+    violetVal = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#7b5cff';
+  }
+  return violetVal;
+};
 const PINK = '#ff5fa2';
 const GOLD = '#ffd23a';
 const RED = '#ff4d6d';
@@ -105,7 +115,7 @@ function jetSprite() {
   // tail fin
   g = c.createLinearGradient(-50, -28, -36, 0);
   g.addColorStop(0, '#ff5fa2');
-  g.addColorStop(1, '#7b5cff');
+  g.addColorStop(1, violet());
   c.fillStyle = g;
   c.beginPath();
   c.moveTo(-40, -3); c.lineTo(-56, -27); c.lineTo(-47, -27); c.lineTo(-28, -3); c.closePath();
@@ -130,7 +140,7 @@ function jetSprite() {
   c.clip();
   g = c.createLinearGradient(-50, 0, 60, 0);
   g.addColorStop(0, '#ff5fa2');
-  g.addColorStop(1, '#7b5cff');
+  g.addColorStop(1, violet());
   c.fillStyle = g;
   c.fillRect(-60, 2, 130, 3.2);
   c.restore();
@@ -441,7 +451,7 @@ export class Graph {
       if (!this.bg) c.fill();
       // the line: wide soft bloom, then the core
       const stroke = c.createLinearGradient(A.x, 0, tx, 0);
-      stroke.addColorStop(0, crashed ? RED : VIOLET);
+      stroke.addColorStop(0, crashed ? RED : violet());
       stroke.addColorStop(1, crashed ? RED : f.m > 10 ? GOLD : PINK);
       c.save();
       c.lineJoin = 'round';
@@ -455,7 +465,7 @@ export class Graph {
       c.lineWidth = 12 * Math.max(0.7, A.s);
       c.stroke();
       c.globalAlpha = 1;
-      c.shadowColor = crashed ? RED : VIOLET;
+      c.shadowColor = crashed ? RED : violet();
       c.shadowBlur = 8;
       c.lineWidth = Math.max(3, 5 * A.s);
       this.path(pts);
@@ -1183,10 +1193,10 @@ export class Graph {
     c.roundRect(bx, by, bw, bh, 3);
     c.fill();
     const g = c.createLinearGradient(bx, 0, bx + bw, 0);
-    g.addColorStop(0, VIOLET);
+    g.addColorStop(0, violet());
     g.addColorStop(1, PINK);
     c.fillStyle = g;
-    c.shadowColor = VIOLET;
+    c.shadowColor = violet();
     c.shadowBlur = 12;
     c.beginPath();
     c.roundRect(bx, by, Math.max(bh, bw * f.countdown), bh, 3);

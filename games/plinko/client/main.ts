@@ -7,6 +7,9 @@ import { MICRO } from '../../../packages/platform/src/types.js';
 import { coin, icons } from '../../../packages/shell/src/icons.js';
 import { Board, bucketRgb, fmtX, rgb } from './board.js';
 
+/** the white-label logo the page head applied (cached brand, or the build default) */
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+
 // ------------------------------------------------------------------ types and state
 type BetRes = { roundId: string; nonce: number; serverSeedHash: string; path: number; bucket: number; x: number; win: number; balance: number };
 type Drop = { nonce: number; bet: number; x: number; win: number; risk: PlinkoRisk; rows: number; path: number; serverSeedHash: string; clientSeed: string; bucket: number };
@@ -86,7 +89,7 @@ function render() {
       </div>
       <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
       <p class="hint" data-hint></p>
-      <div class="brandmark" aria-hidden="true"><img src="./art/slotzi.png" alt=""></div>
+      <div class="brandmark" aria-hidden="true"><img data-brand-logo src="${brandLogo()}" alt=""></div>
     </aside>
     <main class="stage">
       <div class="gbar">

@@ -3,7 +3,7 @@
  * on a deep slate felt. Cards scale from --cw (set by the table from the stage size).
  */
 :root {
-  --sm-accent: #7c5cff; --sm-accent-2: #b6a4ff; --sm-accent-ink: #fff;
+  --sm-accent: var(--brand, #7c5cff); --sm-accent-2: var(--brand-2, #b6a4ff); --sm-accent-ink: #fff;
   --sm-surface-solid: #17181b; --sm-stroke: rgba(255,255,255,.1); --sm-stroke-2: rgba(255,255,255,.18); --sm-text: #fff; --sm-muted: rgba(232,236,245,.58);
   --sm-good: #4ade80; --sm-bad: #ff5a5a; --gold: #e8ecf4;
   --sm-font: 'Outfit Variable', Outfit, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -257,7 +257,7 @@ input { font: inherit; color: var(--sm-text); }
 .mv:hover:not(:disabled) { background: rgba(255,255,255,.1); }
 .mv:active:not(:disabled) { transform: scale(.97); }
 .mv:disabled { opacity: .35; }
-.mv.hit:not(:disabled) { background: linear-gradient(180deg, #8a6dff, #6d4df0); border-color: transparent; box-shadow: 0 4px 14px rgba(124,92,255,.2), inset 0 1px 0 rgba(255,255,255,.2); }
+.mv.hit:not(:disabled) { background: linear-gradient(180deg, var(--brand-hi, #8a6dff), var(--brand-lo, #6d4df0)); border-color: transparent; box-shadow: 0 4px 14px rgba(var(--brand-rgb, 124,92,255),.2), inset 0 1px 0 rgba(255,255,255,.2); }
 .mv.stand:not(:disabled) { background: #f4f6fa; color: #0f1420; border-color: transparent; }
 .mv.hinted { box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 22px rgba(255,255,255,.25); }
 
@@ -305,7 +305,7 @@ input { font: inherit; color: var(--sm-text); }
 .ins .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(460px, 86vw); margin-top: 4px; }
 .ins .mv { height: 52px; }
 .ins .mv b { font-size: 15px; }
-.ins .mv.yes { background: linear-gradient(180deg, #8a6dff, #6d4df0); border-color: transparent; }
+.ins .mv.yes { background: linear-gradient(180deg, var(--brand-hi, #8a6dff), var(--brand-lo, #6d4df0)); border-color: transparent; }
 .ins .note { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.08); width: min(460px, 86vw); font-size: 12.5px; color: var(--sm-muted); }
 .ins .note .ic { width: 16px; height: 16px; flex: none; }
 /* ---------------------------------------------------------------- your bets */

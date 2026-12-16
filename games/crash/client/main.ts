@@ -8,6 +8,9 @@ import { icons } from '../../../packages/shell/src/icons.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { Graph, type Phase } from './graph.js';
 
+/** the white-label logo the page head applied (cached brand, or the build default) */
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+
 // ------------------------------------------------------------------ types and state
 type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean };
 type MyBet = { bet: number; auto: number; placed: boolean; cashedX?: number; win?: number; lost?: boolean };
@@ -91,7 +94,7 @@ function render() {
       </div>
       <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
       <p class="hint" data-hint></p>
-      <div class="brandmark" aria-hidden="true"><img src="./art/slotzi.png" alt=""></div>
+      <div class="brandmark" aria-hidden="true"><img data-brand-logo src="${brandLogo()}" alt=""></div>
     </aside>
     <main class="stage">
       <div class="gbar">
@@ -609,7 +612,7 @@ async function start() {
     subtitle: 'RTP 99% · Max win 1,000,000× · Provably fair',
     currency: st.currency,
     // Slotzi purple (the shell's default accent is a slot orange)
-    theme: { '--sm-accent': '#7c5cff', '--sm-accent-2': '#b6a4ff', '--sm-accent-ink': '#fff' },
+    theme: { '--sm-accent': 'var(--brand, #7c5cff)', '--sm-accent-2': 'var(--brand-2, #b6a4ff)', '--sm-accent-ink': 'var(--brand-ink, #fff)' },
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
     paytable: tabHtml('rules'),

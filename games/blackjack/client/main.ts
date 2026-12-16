@@ -695,7 +695,9 @@ function wire() {
 // ------------------------------------------------------------------ start
 async function boot() {
   // the gold Slotzi S (card backs, chips), relative to this page
-  document.documentElement.style.setProperty('--s-img', `url(${new URL('./art/coin_s.png', location.href).href})`);
+  // card backs and chips carry the white-label mark
+  const mark = (window as { __brand?: { mark?: string } }).__brand?.mark;
+  document.documentElement.style.setProperty('--s-img', `url("${new URL(mark ?? './art/coin_s.png', location.href).href}")`);
   render();
   wire();
   const q = new URLSearchParams(location.search);
@@ -736,7 +738,7 @@ async function boot() {
       table && (table.calm = calm || s.reducedMotion);
       table && (table.fx.calm = calm || s.reducedMotion);
     },
-    theme: { '--sm-accent': '#7c5cff', '--sm-accent-2': '#b6a4ff', '--sm-surface-solid': '#1a1b1e', '--sm-surface-2': '#222327', '--sm-glass': 'rgba(24,25,28,.72)' },
+    theme: { '--sm-accent': 'var(--brand, #7c5cff)', '--sm-accent-2': 'var(--brand-2, #b6a4ff)', '--sm-accent-ink': 'var(--brand-ink, #fff)', '--sm-surface-solid': '#1a1b1e', '--sm-surface-2': '#222327', '--sm-glass': 'rgba(24,25,28,.72)' },
   });
   chrome.mount();
   setBalance(a.balance);
