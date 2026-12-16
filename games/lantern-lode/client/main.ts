@@ -149,6 +149,8 @@ const sfx = (k: string, _v?: number) => {
   if (f) audio.play(f, { rate: k === 'shatter' || k === 'hop' ? 0.95 + Math.random() * 0.1 : 1 });
 };
 const speed = () => [1, 1.7, 3][st.turbo] ?? 1;
+/** a tap mid-round hurries the spin on screen along; the next spin (or free spin) is back at the player's speed */
+const hurry = () => { if (st.busy && gsap.globalTimeline.timeScale() >= speed()) gsap.globalTimeline.timeScale(Math.max(speed(), 2.2)); };
 
 // ------------------------------------------------------------------ rounds
 /** one paid round through the platform, or the in-browser demo wallet */
@@ -270,6 +272,8 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
       case 'reveal': {
         const fs = e.mode === 'freeSpins';
         if (fs) hud.fs(Number(e.spin), fsTotal);
+        // a tap only hurries the spin it was made in
+        gsap.globalTimeline.timeScale(speed());
         audio.play('gems_drop', { rate: 0.97 + Math.random() * 0.06, gain: 0.3 });
         tumbles = 0;
         await board.reveal(e.grid as string[], fs);
@@ -347,6 +351,7 @@ async function playBook(book: Book, bonus: boolean): Promise<number> {
       case 'goldRushSpin': {
         const added = e.added as [number, number][];
         for (const [p, v] of added) rush.set(p, v);
+        gsap.globalTimeline.timeScale(speed());
         audio.play('goldrush_respin');
         await board.goldRushSpin(added, (x) => cash(x * bet()));
         hud.plate('Respins', String(e.respins), added.length > 0);
@@ -1385,8 +1390,8 @@ async function start() {
       onSpin: () => {
         if (st.auto) return stopAuto();
         if (st.busy) {
-          // tap again to hurry the round along
-          gsap.globalTimeline.timeScale(Math.max(speed(), 4));
+          // tap again to hurry this spin along
+          hurry();
           return;
         }
         void spin();
@@ -1419,11 +1424,11 @@ async function start() {
   sync();
 
   // a tap on the board hurries a round along too
-  app.canvas.addEventListener('pointerdown', () => st.busy && gsap.globalTimeline.timeScale(Math.max(speed(), 4)));
+  app.canvas.addEventListener('pointerdown', hurry);
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !chrome.menuOpen && !(e.target instanceof HTMLInputElement)) {
       e.preventDefault();
-      if (st.busy) gsap.globalTimeline.timeScale(Math.max(speed(), 4));
+      if (st.busy) hurry();
       else if (!st.auto) void spin();
     }
   });
