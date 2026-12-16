@@ -669,6 +669,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const warp = warpField(el.querySelector<HTMLElement>('.pk-reel-wrap')!, p.color);
   const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
   let near = -1;
+  let lastTick = 0;
   const place = (pos: number) => {
     strip.style.transform = `translate3d(${pos}px,0,0)`;
     // coverflow: cards turn away from the centre
@@ -680,7 +681,12 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
       items[near]?.classList.remove('hot');
       items[n]?.classList.add('hot');
       near = n;
-      if (near >= 0) sfx.play('pack_reel_tick', { rate: 0.96 + Math.random() * 0.08, gain: 0.7 });
+      // a tick per card, but never closer than 45 ms (at full speed it would buzz)
+      const now = performance.now();
+      if (near >= 0 && now - lastTick > 45) {
+        lastTick = now;
+        sfx.play('pack_reel_tick', { rate: 0.96 + Math.random() * 0.08, gain: 0.7 });
+      }
       pointer.classList.remove('tick');
       void pointer.offsetWidth;
       pointer.classList.add('tick');
