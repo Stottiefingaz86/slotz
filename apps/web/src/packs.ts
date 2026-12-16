@@ -162,6 +162,7 @@ function prizeCard(x: { gameId: string; kind: string; mode: string; count: numbe
   return `<div class="pz t${x.tier}">
     ${art ? `<img class="pz-bg" src="${esc(art)}" alt="" draggable="false">` : ''}
     <div class="pz-shade"></div>
+    <div class="pz-foil"></div><div class="pz-glint"></div>
     ${cut ? `<img class="pz-cut${x.kind === 'spins' ? ' hero' : ''}" src="${esc(cut)}" alt="" draggable="false">` : ''}
     <div class="pz-txt"><span class="pz-tier">${TIER[x.tier]}</span><b>${esc(head)}</b><span>${esc(sub)}</span><small>${esc(game ?? '')}</small></div>
   </div>`;
@@ -538,14 +539,12 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const card = () => items[0]!.offsetWidth;
   const gap = () => parseFloat(getComputedStyle(strip).columnGap || '18') || 18;
   const target = () => wrap.clientWidth / 2 - (AT * (card() + gap()) + card() / 2);
-  // land a little off centre, then settle onto it
-  const jitter = (Math.random() - 0.5) * 0.6;
-  const dur = 6800;
+  const dur = 6400;
   const t0 = performance.now();
   let last = 0;
   let lastT = t0;
-  // fast, then a long tense crawl into the prize
-  const ease = (t: number) => 1 - (1 - t) ** 5;
+  // one continuous curve that ends dead on the prize: a fast launch, then a long glide in, no correction afterwards
+  const ease = (t: number) => 1 - (1 - t) ** 4;
   const pointer = el.querySelector<HTMLElement>('.pk-pointer')!;
   const blurEl = el.querySelector('#pk-mb feGaussianBlur')!;
   const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
@@ -572,45 +571,39 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
       it.style.transform = `rotateY(${-a * 34}deg) scale(${1 - Math.min(1.5, Math.abs(d)) * 0.14})`;
       it.style.opacity = String(1 - Math.min(0.55, Math.abs(d) * 0.22));
       it.style.zIndex = String(100 - Math.round(Math.abs(d) * 10));
+      it.style.setProperty('--d', a.toFixed(3));
     });
   };
   const frame = (t: number) => {
     const k = Math.min(1, (t - t0) / dur);
-    const endX = target() - jitter * card();
-    const pos = endX * ease(k) + (wrap.clientWidth / 2 - card() / 2) * (1 - ease(k));
+    const start = wrap.clientWidth / 2 - card() / 2;
+    const pos = start + (target() - start) * ease(k);
     place(pos);
-    // speed: motion blur and streaks while it flies
+    // speed drives the blur, the centre light and the sparks
     const v = Math.abs(pos - last) / Math.max(1, t - lastT);
     last = pos;
     lastT = t;
-    // horizontal motion blur, only along the direction of travel
     const b = Math.min(26, v * 3.2);
-    blurEl.setAttribute('stdDeviation', `${b.toFixed(1)} 0`);
-    strip.style.filter = b > 0.4 ? 'url(#pk-mb)' : 'none';
-    wrap.style.setProperty('--speed', Math.min(1, v / 4).toFixed(2));
+    if (b > 0.3) {
+      blurEl.setAttribute('stdDeviation', `${b.toFixed(2)} 0`);
+      strip.style.filter = 'url(#pk-mb)';
+    } else strip.style.filter = 'none';
+    wrap.style.setProperty('--speed', Math.min(1, v / 4).toFixed(3));
     sparks.speed(v);
-    if (k < 1) requestAnimationFrame(frame);
-    else settle(pos);
-  };
-  const settle = (from: number) => {
-    // ease the last bit of the jitter out so the prize sits dead centre
-    const to = target();
-    const s0 = performance.now();
+    if (k < 1) {
+      requestAnimationFrame(frame);
+      return;
+    }
     strip.style.filter = 'none';
     wrap.style.setProperty('--speed', '0');
     sparks.speed(0);
-    const step = (t: number) => {
-      const k = Math.min(1, (t - s0) / 520);
-      place(from + (to - from) * (1 - (1 - k) ** 3));
-      if (k < 1) requestAnimationFrame(step);
-      else {
-        items[AT]!.classList.add('won');
-        wrap.classList.add('landed', `t${o.tier}`);
-        sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 140 : 70);
-        setTimeout(() => showResult(p, opens, i), 900);
-      }
-    };
-    requestAnimationFrame(step);
+    // a beat of stillness, then the reveal
+    setTimeout(() => {
+      items[AT]!.classList.add('won');
+      wrap.classList.add('landed', `t${o.tier}`);
+      sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 140 : 70);
+      setTimeout(() => showResult(p, opens, i), 1000);
+    }, 180);
   };
   requestAnimationFrame(frame);
 }
