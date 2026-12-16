@@ -188,7 +188,7 @@ async function spin(bet: number) {
     st.pending = r.win;
     showBalance();
     const label = r.win > 0 ? `${r.win >= bet ? '+' : ''}${money(r.win)} ${st.currency}` : '';
-    audio.play('spin_start', { rate: 0.95 + Math.random() * 0.1 });
+    audio.play('spin_start', { rate: 0.95 + Math.random() * 0.1, gain: 0.3 });
     view.spinTo(r.segment, r.x, st.auto.running, () => {
       resultSound(r.x);
       st.pending = 0;
