@@ -67,8 +67,14 @@ code.secret { color: var(--acc-2); }
 .brand .logo { width: auto; height: auto; max-height: 38px; max-width: 96px; display: block; }
 .brand .logo.lockup { max-height: 34px; max-width: 52px; }
 .brand .tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 3px 7px; border: 1px solid var(--line-2); border-radius: 6px; }
-.nav nav { display: flex; flex-direction: column; gap: 2px; }
-.nav-sec { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 14px 12px 6px; }
+.nav nav { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; scrollbar-width: none; }
+.nav nav::-webkit-scrollbar { display: none; }
+/* soft edge where the list runs on below the fold */
+.nav nav { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); padding-bottom: 18px; }
+.nav-sec { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); opacity: 0.75; padding: 14px 12px 5px; }
+.nav-sec:first-child { padding-top: 4px; }
+.nav a { height: 34px; flex-shrink: 0; }
+.nav-sec { flex-shrink: 0; }
 .nav a { position: relative; display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; border-radius: 9px; color: var(--text-2); text-decoration: none; font-weight: 500; font-size: 13.5px; transition: background 0.12s, color 0.12s; }
 .nav a .ic { width: 17px; height: 17px; opacity: 0.8; }
 .nav a:hover { background: rgba(255, 255, 255, 0.04); color: var(--text); }
@@ -534,3 +540,10 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 
 [data-bscope] { min-width: 290px; }
 .page-h:has([data-bscope]) { align-items: flex-start; gap: 20px; }
+.nav nav { scroll-padding-block: 8px 30px; }
+/* shorter laptop screens: a tighter list so most of it fits */
+@media (max-height: 820px) and (min-width: 900px) {
+  .nav a { height: 30px; }
+  .nav-sec { padding: 9px 12px 3px; }
+  .nav-sec:first-child { padding-top: 2px; }
+}

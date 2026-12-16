@@ -91,23 +91,39 @@ const ICON: Record<string, string> = {
 };
 const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
 
-const NAV: [string, string, string][] = [
-  ['dashboard', 'Dashboard', 'dashboard'],
-  ['games', 'Games', 'games'],
-  ['par', 'PAR sheets', 'par'],
-  ['operators', 'Operators', 'operators'],
-  ['players', 'Players', 'players'],
-  ['rounds', 'Rounds', 'rounds'],
-  ['freespins', 'Free spins', 'gift'],
-  ['reports', 'Reports', 'reports'],
-  ['recon', 'Reconciliation', 'recon'],
-  ['rgs', 'RGS health', 'rgs'],
-  ['developers', 'Developers', 'code'],
-  ['media', 'Media', 'image'],
-  ['branding', 'Branding', 'palette'],
-  ['audit', 'Audit log', 'audit'],
-  ['team', 'Team & settings', 'team'],
+/** the side nav, in sections */
+const NAV_SECTIONS: [string, [string, string, string][]][] = [
+  ['Overview', [
+    ['dashboard', 'Dashboard', 'dashboard'],
+    ['reports', 'Reports', 'reports'],
+  ]],
+  ['Games', [
+    ['games', 'Games', 'games'],
+    ['par', 'PAR sheets', 'par'],
+  ]],
+  ['Players', [
+    ['players', 'Players', 'players'],
+    ['rounds', 'Rounds', 'rounds'],
+    ['freespins', 'Free spins', 'gift'],
+  ]],
+  ['Casinos', [
+    ['operators', 'Operators', 'operators'],
+    ['recon', 'Reconciliation', 'recon'],
+  ]],
+  ['Brand', [
+    ['branding', 'Branding', 'palette'],
+    ['media', 'Media', 'image'],
+  ]],
+  ['Developers', [
+    ['developers', 'API & SDKs', 'code'],
+  ]],
+  ['System', [
+    ['rgs', 'RGS health', 'rgs'],
+    ['audit', 'Audit log', 'audit'],
+    ['team', 'Team & settings', 'team'],
+  ]],
 ];
+const NAV = NAV_SECTIONS.flatMap(([, items]) => items);
 
 // ------------------------------------------------------------------ login
 
@@ -145,7 +161,7 @@ function layout() {
   $('#app').innerHTML = `
   <aside class="nav">
     <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Office</span></div>
-    <nav>${NAV.map(([id, label, i]) => `<a href="#/${id}" data-nav="${id}">${ic(i)}<span>${label}</span></a>`).join('')}</nav>
+    <nav>${NAV_SECTIONS.map(([sec, items]) => `<div class="nav-sec">${sec}</div>${items.map(([id, label, i]) => `<a href="#/${id}" data-nav="${id}">${ic(i)}<span>${label}</span></a>`).join('')}`).join('')}</nav>
     <div class="nav-foot">
       <a href="../" class="navlink">${ic('lobby')}<span>Open lobby</span></a>
       <div class="me"><span class="av">${esc(me.name.slice(0, 1))}</span><span><b>${esc(me.name)}</b><small>${esc(me.role)}</small></span><button data-logout aria-label="Sign out" title="Sign out">${ic('logout')}</button></div>
@@ -198,7 +214,10 @@ async function route() {
   const q = new URLSearchParams(query);
   document.body.classList.remove('nav-open');
   $$('.modal').forEach((m) => m.remove());
-  $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === page));
+  $$('[data-nav]').forEach((a) => {
+    a.classList.toggle('on', a.dataset.nav === page);
+    if (a.dataset.nav === page) a.scrollIntoView({ block: 'nearest' });
+  });
   $('[data-filters]').style.display = 'none';
   const host = $('[data-page]');
   host.classList.add('loading');
