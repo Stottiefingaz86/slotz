@@ -60,6 +60,8 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  // resume: a bar and a play triangle
+  resume: '<rect fill="currentColor" x="4" y="5" width="3.6" height="14" rx="1.8"/><path fill="currentColor" d="M10.2 6.6c0-1.25 1.37-2.02 2.44-1.36l8.04 4.95a1.6 1.6 0 0 1 0 2.73l-8.04 4.95c-1.07.66-2.44-.11-2.44-1.36V6.6Z"/>',
   // two cherries on one stalk, a leaf at the top
   slots: '<path fill="currentColor" d="M13.9 2.6c2.4-.5 4.7.3 6.1 1.9-1.9.9-4.1 1-6.1.3-.27.9-.5 1.85-.66 2.85 1.6 1.7 2.8 3.9 3.3 6.2a1 1 0 1 1-1.95.43c-.33-1.5-1-2.95-1.92-4.2-.12 1.3-.13 2.6-.04 3.9a1 1 0 1 1-2 .14c-.17-2.4.05-4.85.66-7.2-1.6.55-3.05 1.55-4.1 2.95a1 1 0 0 1-1.6-1.2C7.2 6 9.2 4.6 11.5 4.05c.65-.67 1.45-1.17 2.4-1.45Z"/><circle fill="currentColor" cx="7" cy="16.6" r="4.2"/><circle fill="currentColor" cx="16.6" cy="17.4" r="4"/><circle fill="var(--hl, rgba(255,255,255,.35))" cx="5.6" cy="15.2" r="1.1"/><circle fill="var(--hl, rgba(255,255,255,.35))" cx="15.3" cy="16.1" r="1"/>',
   promos: '<path fill="currentColor" d="M3.5 8.2c0-.66.54-1.2 1.2-1.2h14.6c.66 0 1.2.54 1.2 1.2v2.2c0 .44-.36.8-.8.8H4.3a.8.8 0 0 1-.8-.8V8.2ZM4.8 12.7h5.9V21H7.2a2.4 2.4 0 0 1-2.4-2.4v-5.9ZM13.3 12.7h5.9v5.9a2.4 2.4 0 0 1-2.4 2.4h-3.5v-8.3ZM10.7 7h2.6v4.2h-2.6Z"/><path fill="currentColor" d="M12 6.6c-.9-2.3-2.4-3.6-4-3.6a2 2 0 0 0 0 4h4Zm0 0c.9-2.3 2.4-3.6 4-3.6a2 2 0 0 1 0 4h-4Z"/>',
@@ -156,7 +158,7 @@ function inView(g: LobbyGame, v: string) {
   }
 }
 const viewLabel = (v: string) => (v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Recently Played' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
-const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'clock' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
+const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
 // ------------------------------------------------------------------ pieces
 
@@ -279,7 +281,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { last: true },
       { label: 'Casino Lobby', icon: 'lobby', view: 'home' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
-      { label: 'Continue Playing', icon: 'clock', view: 'recent' },
+      { label: 'Continue Playing', icon: 'resume', view: 'recent' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
       { section: 'Games' },
       ...VIEWS.filter((v) => v.id !== 'home').map((v) => ({ label: v.label, icon: v.icon, view: v.id })),
@@ -834,7 +836,7 @@ function renderContent() {
     $('[data-content]').innerHTML = [
       ...rows,
       // Continue Playing row hidden on the lobby for now (Chris, 16 Dec); the side nav still opens the view
-      false && recent.length ? row('recent', 'Continue Playing', 'clock', recent.map(tile).join('')) : '',
+      false && recent.length ? row('recent', 'Continue Playing', 'resume', recent.map(tile).join('')) : '',
       shop.length ? row('packs', 'Booster Packs', 'buy', shop.map(packCard).join('')) : '',
     ].join('');
     bindShop($('[data-content]'));
