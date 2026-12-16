@@ -35,7 +35,7 @@ const ok = (im?: HTMLImageElement) => !!im && im.naturalWidth > 0;
 export const fmtX = (x: number) => (x >= 1000 ? Math.round(x).toLocaleString('en-US') : x >= 100 ? x.toFixed(1) : x.toFixed(2)) + '×';
 
 export class Road {
-  /** sound cues: hop, land, coin, barrier, car (a car passes; arg = lane distance), brake, hit */
+  /** sound cues: hop, land, coin (arg = lanes crossed), barrier, car (a car passes; arg = lane distance), brake, hit */
   sfx: (k: string, near?: number) => void = () => undefined;
   private c: CanvasRenderingContext2D;
   private w = 1;
@@ -180,7 +180,7 @@ export class Road {
     this.sfx('hop');
     if (to > 0) {
       this.coins.set(to - 1, performance.now() + dur * 0.2);
-      setTimeout(() => this.sfx('coin'), dur * 0.2);
+      setTimeout(() => this.sfx('coin', to), dur * 0.2);
     }
     this.hop = { from: this.chickX, to: to + 0.5, t0: performance.now(), dur };
     // nothing cosmetic drives through the lane being entered

@@ -42,7 +42,8 @@ function roadSfx(k: string, near = 0) {
     // now and then a second, smaller cluck as it lands
     if (Math.random() < 0.3) setTimeout(() => audio.play(take('cluck'), { gain: 0.8, rate: 1.05 + Math.random() * 0.2 }), 90);
   }
-  else if (k === 'coin') audio.play('coin');
+  // each lane's coin a semitone higher than the last, up to an octave and a half: the run builds as you go
+  else if (k === 'coin') audio.play('coin', { rate: Math.pow(2, Math.min(18, Math.max(0, near - 1)) / 12) });
   else if (k === 'barrier') audio.play('barrier_slam');
   else if (k === 'brake') audio.play('car_brake', { gain: 0.6 });
   else if (k === 'hit') audio.play('hit');
