@@ -178,7 +178,7 @@ export function vipPage() {
     <div class="vp-banner t-${esc(v.level.tier)}">
       <i class="tier-mark vp-ghost" aria-hidden="true"></i>
       <div class="vp-intro">
-        <span class="vp-kicker">${badge(v.level.tier, 'sm')}VIP Club</span>
+        <span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span>
         <h1>Play more.<br>Get more back.</h1>
         <p>Six tiers and thirty levels. Every bet you place moves you up, and every step up pays.</p>
       </div>
