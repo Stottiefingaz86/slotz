@@ -342,7 +342,7 @@ export class Game {
       if (start.resume) {
         this.pendingResume = start.resume;
         // the shell's notice bar is up once the intro is gone
-        setTimeout(() => this.bus.emit('notice', { message: 'Your last bonus round was interrupted. Press spin to finish watching it. The win is already in your balance.' }), 1500);
+        setTimeout(() => this.bus.emit('notice', { message: 'Your last bonus round was interrupted. Its win is already paid. Press spin to watch the rest.' }), 1500);
       }
       if (start.replay) {
         this.replay = start.replay;
@@ -577,12 +577,21 @@ export class Game {
   private async playResume(r: ResumeRound) {
     this.busy = true;
     this.pendingResume = undefined;
+    // the win was paid when the round was played; show the balance without it while the bonus
+    // replays, then let it land at the end like any other win
+    const paid = this.balance;
+    const win = r.win ?? r.book.payout * r.bet;
     try {
+      this.balance = Math.max(0, paid - win);
+      this.bus.emit('balance', { balance: this.balance });
       this.bus.emit('roundStart', { bet: r.bet, mode: r.mode });
       const payoutX = await this.player.play(r.book);
+      this.balance = paid;
+      this.bus.emit('balance', { balance: this.balance });
       this.bus.emit('roundResult', { time: Date.now(), mode: r.mode, bet: r.bet, cost: 0, payoutX, win: payoutX * r.bet, bookId: r.book.id, nonce: 0, forced: false });
       await this.rgs.seen?.(r.roundId);
     } finally {
+      this.balance = paid;
       this.busy = false;
     }
     return null;

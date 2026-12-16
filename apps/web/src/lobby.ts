@@ -798,7 +798,16 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
     setTimeout(() => ov.remove(), 250);
     window.removeEventListener('message', onMsg);
     if (current?.el === ov) current = null;
-    void refreshBalance();
+    // a round still animating when the game was closed has already been paid: say so when it lands
+    const shown = state.balance;
+    void refreshBalance().then(() => {
+      const gained = state.balance - shown;
+      if (mode === 'real' && gained >= 10_000) {
+        sfx.play('balance_win');
+        const amt = ['USDT', 'USDC', 'USD'].includes(state.currency) ? `$${(gained / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : money(gained, state.currency);
+        toast(`${amt} from your last round added to your balance`, 'ok');
+      }
+    });
     renderContent();
   };
   const onMsg = (e: MessageEvent) => {
