@@ -21,7 +21,7 @@ const audio = new GameAudio({
   crash: './sfx/crash.mp3',
   bet_placed: './sfx/bet_placed.mp3',
 });
-/** sound state for the round: the last countdown second ticked, the next milestone to call */
+/** sound state for the round: the last countdown second ticked, whether the wind has come in */
 const snd = { sec: -1, wind: false };
 audio.song('music_wait');
 
