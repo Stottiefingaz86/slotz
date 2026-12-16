@@ -57,6 +57,27 @@ export let vip: Vip | null = null;
 
 export function initLoyalty(c: Ctx) {
   ctx = c;
+  // VIP page: one question open at a time; a band follows the row under the pointer in the tier table
+  document.addEventListener('click', (e) => {
+    const q = (e.target as HTMLElement).closest<HTMLElement>('[data-faq]');
+    if (!q) return;
+    const item = q.parentElement!;
+    const was = item.classList.contains('open');
+    item.parentElement!.querySelectorAll('.fq.open').forEach((x) => { x.classList.remove('open'); x.querySelector('[data-faq]')?.setAttribute('aria-expanded', 'false'); });
+    if (!was) { item.classList.add('open'); q.setAttribute('aria-expanded', 'true'); }
+  });
+  document.addEventListener('pointerover', (e) => {
+    const el = e.target as HTMLElement;
+    const t = el.closest<HTMLElement>('.vt');
+    if (!t) return;
+    const r = el.closest<HTMLElement>('[data-r]')?.dataset.r;
+    t.classList.toggle('band', r != null);
+    if (r != null) t.style.setProperty('--hy', r);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('.vt');
+    if (t && !t.contains(e.relatedTarget as Node)) t.classList.remove('band');
+  });
 }
 
 export async function loadLoyalty() {
@@ -86,7 +107,8 @@ const progressText = (d: Day) => (d.unit === 'usd' ? `${usd(d.have)} of ${usd(d.
 const ready = () => missions?.days.filter((d) => d.state === 'ready').length ?? 0;
 
 /** the tier's mark: the brand monogram in the tier's colours (painted badges can replace it later) */
-export const badge = (tier: string, size: 'sm' | 'md' | 'lg' = 'md') => `<i class="tier-mark t-${esc(tier)} ${size}" aria-hidden="true"></i>`;
+export const badge = (tier: string, size: 'sm' | 'md' | 'lg' = 'md') =>
+  `<span class="medal t-${esc(tier)} m-${size}" aria-hidden="true"><i class="tier-mark"></i></span>`;
 
 /** the player's level in one line: mark, name, progress to the next (account menu, side nav) */
 export function levelLine(kind: 'menu' | 'nav') {
@@ -109,12 +131,24 @@ export function vipPage() {
   const cols = v.tiers.filter((t) => t.id !== 'none');
   const ti = (id: string) => v.tiers.findIndex((t) => t.id === id);
   const cur = (id: string) => (ti(id) === at ? ' cur' : '');
-  const cell = (id: string, html: string) => `<td class="t-${esc(id)}${cur(id)}">${html}</td>`;
-  const perks = v.perks.map((p) => `<tr><th>${esc(p.name)}</th>${cols.map((t) => cell(t.id, ti(t.id) >= ti(p.from) ? `<span class="yes">${TICK}</span>` : '<span class="no">—</span>')).join('')}</tr>`).join('');
+  type T = (typeof cols)[number];
+  const rows: { name: string; cell: (t: T) => string }[] = [
+    { name: 'Rakeback', cell: (t) => `<b class="vt-v">${(t.rakeback * 100).toFixed(1)}%</b>` },
+    { name: 'Bonus per level', cell: (t) => `<b class="vt-v">${usd(t.levelUp)}</b>` },
+    ...v.perks.map((p) => ({ name: p.name, cell: (t: T) => (ti(t.id) >= ti(p.from) ? `<span class="yes">${TICK}</span>` : '<span class="no"></span>') })),
+  ];
+  const theBenefits: [string, string, string][] = [
+    ['trophy', 'Rewards that keep up', 'Rakeback, level-up cash and missions all grow with your tier, so the more you play the more comes back.'],
+    ['holdwin', 'Claim when you like', 'Rewards wait in your Rewards drawer until you take them. Nothing expires while you are busy playing.'],
+    ['user', 'People who know you', 'Round-the-clock support for everyone, and a personal VIP host from Platinum up.'],
+  ];
   const faq: [string, string][] = [
+    ['What is the VIP Club?', 'Our loyalty programme. Everyone is in it from their first bet: there is nothing to sign up for, and it costs nothing.'],
     ['How do I level up?', 'Every bet on every game counts towards your level, win or lose. Your level goes by the total you have wagered, and it never goes down.'],
     ['What do I get for levelling up?', 'Each of the 30 levels pays a cash bonus the moment you reach it. Find it waiting in Rewards. Your rakeback also rises with each tier.'],
     ['What is rakeback?', 'A share of every bet you place comes back to you. Claim it whenever you like from Rewards; the share grows as you climb.'],
+    ['What are daily missions?', 'A new task every day, from Monday to Saturday, each paying cash or free spins. Finish four in a week to open the Sunday chest. Missions get bigger and pay more as you climb.'],
+    ['Can I drop a tier?', 'No. Your level is based on everything you have ever wagered, so once you reach a tier it is yours to keep.'],
     ['When do VIP hosts and events start?', 'From Platinum you get a personal VIP host and reloads; from Diamond, invitations to exclusive events.'],
   ];
   const benefits: [string, string, string][] = [
@@ -153,18 +187,29 @@ export function vipPage() {
       })
       .join('')}</div>
 
-    <h2 class="vp-h2">What each tier gets</h2>
-    <div class="vp-scroll"><table class="vp-t">
-      <thead><tr><th></th>${cols.map((t) => `<th class="t-${esc(t.id)}${cur(t.id)}">${badge(t.id, 'sm')}<b>${esc(t.name)}</b><span>${usdShort(t.min)}</span></th>`).join('')}</tr></thead>
-      <tbody>
-        <tr><th>Rakeback</th>${cols.map((t) => cell(t.id, `${(t.rakeback * 100).toFixed(1)}%`)).join('')}</tr>
-        <tr><th>Bonus per level</th>${cols.map((t) => cell(t.id, usd(t.levelUp))).join('')}</tr>
-        ${perks}
-      </tbody>
-    </table></div>
+    <h2 class="vp-h2">Perks by tier</h2>
+    <div class="vt-scroll"><div class="vt" style="--cols:${cols.length};--rows:${rows.length}">
+      <i class="vt-band" aria-hidden="true"></i>
+      <div class="vt-col vt-lab"><div class="vt-head"><b>Perks</b></div>${rows.map((r, i) => `<div class="vt-c" data-r="${i}">${esc(r.name)}</div>`).join('')}</div>
+      ${cols
+        .map(
+          (t) => `<div class="vt-col t-${esc(t.id)}${cur(t.id)}">
+        <div class="vt-head">${badge(t.id, 'md')}<b>${esc(t.name)}</b><span>${usdShort(t.min)}+</span>${ti(t.id) === at ? '<em>You</em>' : ''}</div>
+        ${rows.map((r, i) => `<div class="vt-c" data-r="${i}">${r.cell(t)}</div>`).join('')}
+      </div>`,
+        )
+        .join('')}
+    </div></div>
+
+    <h2 class="vp-h2">The benefits</h2>
+    <div class="vp-bens">${theBenefits.map(([ic, t, d]) => `<div class="vbn"><span class="vbn-ic">${ctx.svg(ic)}</span><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('')}</div>
 
     <h2 class="vp-h2">Questions</h2>
-    <div class="vp-faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}${ctx.svg('chev', 'ic')}</summary><p>${esc(a)}</p></details>`).join('')}</div>
+    <div class="vp-fq">${faq
+      .map(
+        ([q, a], i) => `<div class="fq${i === 0 ? ' open' : ''}"><button class="fq-q" data-faq aria-expanded="${i === 0}">${esc(q)}<i class="fq-x" aria-hidden="true"></i></button><div class="fq-a"><div><p>${esc(a)}</p></div></div></div>`,
+      )
+      .join('')}</div>
   </section>`;
 }
 

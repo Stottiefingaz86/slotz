@@ -203,7 +203,6 @@ function shell() {
       <div class="sn-cluster">
         <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}<span class="sn-bl">Home</span></button>
         <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}<span class="sn-bl">Casino</span></button>
-        <button class="sn-btn sn-last" data-last hidden></button>
       </div>
     </div>
     <div class="sn-panel" data-nav-panel></div>
@@ -232,23 +231,20 @@ function shell() {
   </nav>`;
 }
 
-type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean } | { section: string } | { vip: true };
+type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean } | { section: string } | { last: true };
 const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
   root: {
     title: 'Home',
     rows: [
       { label: 'Casino', icon: 'casino', act: 'nav-casino', chev: true },
       { section: 'My Casino' },
+      { last: true },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Rakeback', icon: 'holdwin', act: 'rewards' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
-      { vip: true },
-      { section: `Inside ${state.studio}` },
-      { label: 'Provably Fair', icon: 'shield', act: 'fair' },
-      { label: 'Back Office', icon: 'office', href: 'admin/', ext: true },
     ],
   },
   casino: {
@@ -259,7 +255,6 @@ const NAV: Record<'root' | 'casino', { title: string; rows: NavRow[] }> = {
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
-      { vip: true },
       { section: 'Games' },
       ...VIEWS.filter((v) => v.id !== 'home').map((v) => ({ label: v.label, icon: v.icon, view: v.id })),
     ],
@@ -272,7 +267,7 @@ function renderNav() {
     .map((r) => {
       if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
       // the VIP Club waits for its art (?missions previews it)
-      if ('vip' in r) return LOYALTY_UI ? levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>` : '';
+      if ('last' in r) return lastRow();
       const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
       const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
       if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
@@ -281,7 +276,9 @@ function renderNav() {
     })
     .join('');
   const head = state.nav === 'root' ? '' : `<button class="sn-head" data-nav-back data-tip="Back">${svg('chevl')}<span class="sn-t">${n.title}</span></button>`;
-  $('[data-nav-panel]').innerHTML = `${head}<div class="sn-list${head ? '' : ' root'}">${cardHtml()}${rows}</div>`;
+  // Missions and VIP sit together at the foot of the panel; Provably Fair and the back office live in the footer
+  const vipRow = LOYALTY_UI ? levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>` : '';
+  $('[data-nav-panel]').innerHTML = `${head}<div class="sn-list${head ? '' : ' root'}">${rows}<div class="sn-foot">${cardHtml()}${vipRow}</div></div>`;
   $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
   document.body.classList.toggle('rail', state.rail);
@@ -292,17 +289,16 @@ function renderNav() {
   $$('.sn-row[data-view]').forEach((b) => b.classList.toggle('on', !state.q && b.dataset.view === state.view));
 }
 
-/** the last game played, as a round shortcut beside Casino */
-function renderLast() {
-  const b = $<HTMLButtonElement>('[data-last]');
+/** the last game played, as the first row of My Casino */
+function lastRow() {
   const g = state.recent.map(byId).find((x): x is LobbyGame => !!x && x.status === 'live');
-  b.hidden = !g;
-  if (!g) return;
+  if (!g) return '';
   const src = g.thumb ?? g.tile;
-  b.dataset.play = g.id;
-  b.dataset.tip = g.name;
-  b.setAttribute('aria-label', `Play ${g.name} again`);
-  b.innerHTML = src ? `<img src="${esc(src)}" alt="" decoding="async">` : `<b>${esc(g.name.slice(0, 1))}</b>`;
+  const pic = src ? `<img src="${esc(src)}" alt="" decoding="async">` : `<b>${esc(g.name.slice(0, 1))}</b>`;
+  return `<button class="sn-row sn-lastrow" data-play="${esc(g.id)}" data-tip="${esc(g.name)}" aria-label="Play ${esc(g.name)} again"><span class="sn-thumb">${pic}</span><span class="sn-t">${esc(g.name)}<small>Last played</small></span></button>`;
+}
+function renderLast() {
+  if ($('[data-nav-panel]')) renderNav();
 }
 
 /** hover labels for the collapsed rail (one floating tip, never clipped by the pills) */

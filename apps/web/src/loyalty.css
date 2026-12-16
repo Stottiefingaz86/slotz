@@ -544,3 +544,104 @@ body.rail .sn-mission, body.rail .sn-vipw { background: none; }
 .mc-state { font-size: 11.5px; letter-spacing: 0.01em; }
 .mc.s-missed .mc-main .mc-rw b { text-decoration: line-through; text-decoration-thickness: 2px; }
 @media (prefers-reduced-motion: reduce) { .mc { transform: none !important; } }
+
+/* Missions and VIP sit together at the foot of the nav */
+.sn-foot { margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.sn-foot .sn-mission { margin: 0; }
+body.rail .sn-foot { align-items: center; gap: 4px; padding-top: 8px; }
+/* the missions icon: a flat grey disc like the VIP one, no white ball */
+.sn-mission:not(.sn-vipw) .snm-ic { background: #2c343c; color: #e8ecf0; box-shadow: none; }
+.sn-mission:not(.sn-vipw) .snm-ic::after { opacity: 0.35; }
+/* collapsed rail: bare icons in the rail's own colour, a small dot when something is ready */
+body.rail .sn-mission .snm-ic { width: 40px; height: 40px; background: none; color: var(--muted, #aab3bd); }
+body.rail .sn-mission:hover .snm-ic { background: rgba(255, 255, 255, 0.06); color: #fff; }
+body.rail .sn-mission .snm-ic::after { display: none; }
+body.rail .sn-vipw .snm-ic .tier-mark { width: 28px; height: 28px; }
+@media (max-width: 1099px) and (min-width: 768px) {
+  .side .sn-mission .snm-ic { background: none; color: var(--muted, #aab3bd); }
+  .side .sn-mission .snm-ic::after { display: none; }
+}
+
+/* tier medals: a polished metal rim, a deep enamel face and the RC struck in bright metal, with a glint that passes over */
+.medal { --s: 30px; position: relative; display: inline-grid; place-items: center; flex: none; width: var(--s); height: var(--s); border-radius: 50%; isolation: isolate; overflow: hidden;
+  background: conic-gradient(from 210deg, var(--t2), var(--t1) 10%, #fff 16%, var(--t1) 22%, var(--t2) 38%, var(--t1) 52%, #fff 58%, var(--t1) 64%, var(--t2) 80%, var(--t1) 92%, var(--t2));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 calc(var(--s) * 0.35) color-mix(in srgb, var(--tc, #9aa6b2) 28%, transparent); }
+.medal::before { content: ''; position: absolute; inset: 9%; border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--t2) 70%, #20262c), color-mix(in srgb, var(--t2) 30%, #0c0f12) 78%);
+  box-shadow: inset 0 calc(var(--s) * 0.04) calc(var(--s) * 0.08) rgba(0, 0, 0, 0.6), 0 0 0 calc(var(--s) * 0.012) rgba(255, 255, 255, 0.35); }
+.medal::after { content: ''; position: absolute; inset: -20%; z-index: 2; pointer-events: none; background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.55) 50%, transparent 60%); transform: translateX(-90%); animation: medal-glint 4.2s ease-in-out infinite; mix-blend-mode: overlay; }
+@keyframes medal-glint { 0%, 55% { transform: translateX(-90%); } 100% { transform: translateX(90%); } }
+.medal .tier-mark { width: 60%; height: 60%; margin-top: 2%; filter: drop-shadow(0 calc(var(--s) * 0.02) 0 rgba(0, 0, 0, 0.55)); }
+.medal.m-sm { --s: 30px; }
+.medal.m-md { --s: 40px; }
+.medal.m-lg { --s: 92px; }
+.t-silver { --t1: #f4f7fa; --t2: #7b8692; }
+.t-platinum { --t1: #dff3f7; --t2: #4f7f8a; }
+.t-diamond { --t1: #cfe0ff; --t2: #2f55b8; --tc: #6f95ff; }
+.t-obsidian { --t1: #e2ccff; --t2: #4a2a8c; --tc: #a77bff; }
+.vl .medal { margin: 0 auto 14px; }
+.vl:not(.got) .medal { filter: saturate(0.75); }
+.vl:not(.got) .tier-mark { opacity: 1; }
+.vp-t thead th .medal { display: grid; margin: 0 auto 8px; --s: 38px; }
+.vm-head .medal { --s: 64px; }
+.sn-vipw .snm-ic { background: none !important; box-shadow: none !important; }
+.sn-vipw .snm-ic .medal { --s: 40px; }
+body.rail .sn-vipw .snm-ic .medal { --s: 36px; }
+@media (prefers-reduced-motion: reduce) { .medal::after { animation: none; display: none; } }
+
+/* ---- perks by tier: one card, a column per tier; the column under the pointer lifts, a band follows the row */
+.vt-scroll { overflow-x: auto; margin-bottom: 40px; scrollbar-width: none; }
+.vt-scroll::-webkit-scrollbar { display: none; }
+.vt { --rh: 54px; --hh: 132px; position: relative; display: grid; grid-template-columns: minmax(170px, 1.4fr) repeat(var(--cols), minmax(104px, 1fr)); min-width: 820px; padding: 8px; border-radius: 22px; background: #1a1f24; isolation: isolate; }
+.vt-band { position: absolute; left: 8px; right: 8px; top: calc(8px + var(--hh) + var(--hy, 0) * var(--rh)); height: var(--rh); border-radius: 12px; background: rgba(255, 255, 255, 0.035); opacity: 0; z-index: -1; transition: top 160ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms; pointer-events: none; }
+.vt.band .vt-band { opacity: 1; }
+.vt-col { position: relative; border-radius: 16px; transition: background-color 180ms, transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.vt-col:not(.vt-lab):hover { background: #232a31; }
+.vt-col.cur { background: #20262c; }
+.vt-head { height: var(--hh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; position: relative; }
+.vt-lab .vt-head { align-items: flex-start; justify-content: flex-end; padding: 0 16px 18px; }
+.vt-lab .vt-head b { font-size: 18px; font-weight: 800; }
+.vt-head .medal { --s: 52px; transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.vt-col:hover .vt-head .medal { transform: translateY(-3px) scale(1.08); }
+.vt-col:hover .vt-head .medal::after { animation-duration: 1.6s; }
+.vt-head b { font-size: 14px; font-weight: 800; color: var(--tc); }
+.vt-head span { font-size: 12px; font-weight: 600; color: #8f99a6; }
+.vt-head em { position: absolute; top: 10px; right: 10px; padding: 2px 8px; border-radius: 999px; background: #e8ecf0; color: #12161a; font-size: 10.5px; font-style: normal; font-weight: 800; letter-spacing: 0.02em; }
+.vt-c { height: var(--rh); display: grid; place-items: center; font-size: 14px; border-top: 1px solid rgba(255, 255, 255, 0.04); }
+.vt-lab .vt-c { place-items: center start; padding: 0 16px; font-weight: 600; color: var(--text-2); }
+.vt-v { font-weight: 700; color: var(--text); }
+.vt .yes { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: color-mix(in srgb, var(--tc) 18%, transparent); color: var(--tc); transition: transform 200ms; }
+.vt .yes .ic { width: 13px; height: 13px; }
+.vt-col:hover .yes { transform: scale(1.12); }
+.vt .no { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); }
+@media (max-width: 767px) {
+  .vt { min-width: 760px; }
+  .vt-lab { position: sticky; left: 0; z-index: 2; background: #1a1f24; border-radius: 16px 0 0 16px; }
+}
+
+/* ---- the benefits */
+.vp-bens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 40px; }
+.vbn { padding: 22px; border-radius: 20px; background: #1d2329; transition: background-color 180ms, transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.vbn:hover { background: #222930; transform: translateY(-2px); }
+.vbn-ic { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 16px; border-radius: 50%; background: #2c343c; color: #e8ecf0; }
+.vbn-ic .ic { width: 22px; height: 22px; }
+.vbn b { display: block; font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+.vbn p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+@media (max-width: 899px) { .vp-bens { grid-template-columns: 1fr; } }
+
+/* ---- questions: one open at a time, smooth open, a plus that turns into a cross */
+.vp-faq { display: none; }
+.vp-fq { display: grid; gap: 8px; max-width: 880px; margin-bottom: 24px; }
+.fq { border-radius: 16px; background: #1d2329; transition: background-color 180ms; }
+.fq:hover, .fq.open { background: #222930; }
+.fq-q { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; font-size: 15px; font-weight: 700; color: var(--text); text-align: left; }
+.fq-x { position: relative; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #2c343c; transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 180ms; }
+.fq-x::before, .fq-x::after { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 2px; border-radius: 2px; background: #e8ecf0; transform: translate(-50%, -50%); }
+.fq-x::after { transform: translate(-50%, -50%) rotate(90deg); }
+.fq.open .fq-x { transform: rotate(45deg); background: #e8ecf0; }
+.fq.open .fq-x::before, .fq.open .fq-x::after { background: #12161a; }
+.fq-a { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fq.open .fq-a { grid-template-rows: 1fr; }
+.fq-a > div { overflow: hidden; }
+.fq-a p { margin: 0; padding: 0 64px 20px 20px; font-size: 14px; line-height: 1.6; color: var(--text-2); }
+.medal .tier-mark { width: 64%; height: 64%; }
