@@ -1,0 +1,1488 @@
+[
+ {
+  "id": "shared",
+  "name": "Lobby, menus and packs",
+  "folder": "shared",
+  "mood": "Premium crypto casino. Soft, glassy, modern. Quiet enough to hear a hundred times.",
+  "items": [
+   {
+    "file": "ui_click.mp3",
+    "when": "Any button",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A soft, short user-interface click for a premium casino app: a muted glassy tap with a tiny bright tick on top, very dry and tight. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "ui_toggle.mp3",
+    "when": "Switches (sound, turbo, auto)",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A small soft toggle switch flick: a crisp plastic snap with a tiny airy click, very short and dry. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "bet_up.mp3",
+    "when": "Bet raised",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A short soft rising blip with a single light casino chip clink on top, cheerful and tiny. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "bet_down.mp3",
+    "when": "Bet lowered",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A short soft falling blip with a single muted casino chip tap, gentle and tiny. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "panel_open.mp3",
+    "when": "Menu, sheet or modal opens",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A soft airy whoosh that opens upward with a faint glassy shimmer at the end, short and smooth. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "panel_close.mp3",
+    "when": "Menu, sheet or modal closes",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A soft airy whoosh that closes downward, shorter and duller than an opening whoosh, ends with a tiny soft tap. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "error.mp3",
+    "when": "Not enough balance, refused action",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A gentle low double thud, muted and soft, like a polite no, not harsh or buzzy. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "balance_win.mp3",
+    "when": "Win added to the balance in the lobby",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright short coin chime: two quick clean coin clinks rising into a soft sparkle, satisfying and light. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "pack_crinkle.mp3",
+    "when": "Pack picked up or dragged",
+    "seconds": 0.6,
+    "loop": false,
+    "star": false,
+    "prompt": "Handling a sealed metallic foil snack pouch: a short crisp crinkle of thin foil plastic, close up. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "pack_tear.mp3",
+    "when": "Pack torn open",
+    "seconds": 1.2,
+    "loop": false,
+    "star": true,
+    "prompt": "Tearing open a sealed metallic foil trading-card pack along the top seal: one confident crisp rip of foil plastic with a crinkle at the end, close up. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "pack_reel_start.mp3",
+    "when": "Prize reel launches",
+    "seconds": 1.2,
+    "loop": false,
+    "star": true,
+    "prompt": "A fast airy whoosh that launches forward with a low soft swell underneath, like cards flung down a long table, modern and clean. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "pack_reel_tick.mp3",
+    "when": "Each card passing the brackets",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "One single crisp short tick, like a plastic card flicking past a pointer, very short, dry and bright. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "pack_reel_tension.mp3",
+    "when": "Under the slow crawl at the end",
+    "seconds": 4,
+    "loop": false,
+    "star": false,
+    "prompt": "A soft rising tension swell, airy synth and quiet strings climbing slowly in pitch, building suspense, ends abruptly at its peak. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "pack_land.mp3",
+    "when": "Reel stops on the prize",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A soft solid thump with a short bright shimmer after it, like a card locking into place under a spotlight. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "prize_common.mp3",
+    "when": "Common prize shown",
+    "seconds": 1.2,
+    "loop": false,
+    "star": true,
+    "prompt": "A short pleasant reveal chime: two soft bell notes rising, light and friendly, small reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "prize_rare.mp3",
+    "when": "Rare prize shown",
+    "seconds": 1.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright reveal sting: a quick upward harp glissando into a clear bell chord with sparkle, a nice reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "prize_epic.mp3",
+    "when": "Epic prize shown",
+    "seconds": 2.2,
+    "loop": false,
+    "star": true,
+    "prompt": "An exciting reveal sting: a whoosh into a bright synth and bell chord with shimmering sparkles and a soft bass hit, a big reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "prize_legendary.mp3",
+    "when": "Legendary prize shown",
+    "seconds": 3.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A huge triumphant reveal: a deep cinematic boom, then a soaring choir and brass chord with glittering chimes and a long sparkle tail, a jackpot moment. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "thunder-wheel",
+  "name": "Power Monger",
+  "folder": "thunder-wheel",
+  "mood": "Storm king. Epic hybrid orchestral, D minor, about 90 BPM. Electricity, thunder, stone and iron.",
+  "items": [
+   {
+    "file": "music_base.mp3",
+    "when": "Base game, always",
+    "seconds": 30,
+    "loop": true,
+    "star": true,
+    "prompt": "Instrumental music loop: epic hybrid orchestral in D minor at 90 BPM, steady low strings ostinato, soft taiko pulse, distant choir pads and a light electric synth texture, stormy and heroic but calm enough to play for hours, no melody that gets tiring.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "music_feature.mp3",
+    "when": "Wheel feature",
+    "seconds": 30,
+    "loop": true,
+    "star": true,
+    "prompt": "Instrumental music loop: urgent epic orchestral in D minor at 120 BPM, driving taiko and big drums, fast strings, brass stabs and crackling electric synth, intense and exciting.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "music_bigwin.mp3",
+    "when": "Under the big-win screen",
+    "seconds": 15,
+    "loop": true,
+    "star": false,
+    "prompt": "Instrumental music loop: triumphant orchestral celebration in D major at 120 BPM, bright brass fanfare figures, choir, timpani rolls and sparkling bells, victorious.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "amb_storm.mp3",
+    "when": "Under the music",
+    "seconds": 30,
+    "loop": true,
+    "star": false,
+    "prompt": "Seamless ambience loop: steady rain on stone with soft wind and occasional very distant thunder rumbles, no music.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "spin_start.mp3",
+    "when": "Spin pressed",
+    "seconds": 0.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A short punchy whoosh with a quick electric zap at the start, like a lightning-charged blade swing. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "reel_spin_loop.mp3",
+    "when": "While reels spin",
+    "seconds": 3,
+    "loop": true,
+    "star": false,
+    "prompt": "Seamless loop of a soft fast mechanical rolling whirr, like heavy stone reels spinning smoothly, quiet and even.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "skull_land_1.mp3",
+    "when": "First skull lands",
+    "seconds": 0.9,
+    "loop": false,
+    "star": true,
+    "prompt": "A heavy metal skull slamming down onto stone with a short electric crackle, powerful but restrained. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "skull_land_2.mp3",
+    "when": "Second skull lands",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A heavy metal slam onto stone with a stronger electric crackle and a rising tone, more intense than a single hit. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "skull_land_3.mp3",
+    "when": "Third skull lands",
+    "seconds": 1.3,
+    "loop": false,
+    "star": true,
+    "prompt": "A huge metal slam onto stone with a loud lightning crack and a high rising electric whine, the most intense of the three. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "anticipation.mp3",
+    "when": "Waiting on the last reel",
+    "seconds": 3,
+    "loop": false,
+    "star": true,
+    "prompt": "A rising tension build: crackling electricity, a low rumble and a choir swelling upward in pitch, suspenseful, ends at its peak. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "line_win.mp3",
+    "when": "Winning line",
+    "seconds": 0.9,
+    "loop": false,
+    "star": true,
+    "prompt": "A fast electric crackle sweeping left to right, like lightning running along a wire, bright and satisfying. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "line_win_big.mp3",
+    "when": "Line of King, Warlord or Knight",
+    "seconds": 1.6,
+    "loop": false,
+    "star": false,
+    "prompt": "A big electric crackle sweep into a sharp thunder crack with a short rumbling tail. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "coin_fly.mp3",
+    "when": "Coins fly into the win box",
+    "seconds": 0.7,
+    "loop": false,
+    "star": true,
+    "prompt": "A light swoosh with bright coin shimmer, like a handful of gold coins flying through the air. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "coin_land.mp3",
+    "when": "Coin hits the win box",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A single gold coin landing on a pile of coins: one bright clink. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "count_loop.mp3",
+    "when": "Win rolling up",
+    "seconds": 2,
+    "loop": true,
+    "star": true,
+    "prompt": "Seamless loop of fast rhythmic coin ticking, like a casino counter rolling up money, bright and even.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "count_end.mp3",
+    "when": "Roll-up finishes",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright single ding with a soft coin sparkle, clean and final. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "thunder.mp3",
+    "when": "Background lightning strike",
+    "seconds": 4,
+    "loop": false,
+    "star": false,
+    "prompt": "A deep rolling thunder clap in the distance, a sharp crack then a long low rumble. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "bolt_to_wheel.mp3",
+    "when": "Skull fires a bolt at the wheel",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A sharp electric arc zap travelling fast through the air, crackling and bright. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "wheel_strain.mp3",
+    "when": "Not enough power",
+    "seconds": 1.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A huge ancient stone wheel grinding and creaking as it is pushed outward, straining, then sinking back with a heavy settle. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "feature_trigger.mp3",
+    "when": "Feature starts",
+    "seconds": 3,
+    "loop": false,
+    "star": true,
+    "prompt": "A massive cinematic stinger: a thunder crack, a deep boom and a choir hit together, epic and powerful, short ring-out. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "wheel_open.mp3",
+    "when": "Wheel slides out",
+    "seconds": 1.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A heavy stone and iron mechanism sliding out fast and slamming into place with a metallic clang. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "meter_fill.mp3",
+    "when": "Each power slot lights",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "One clean bright electric pluck note, short and musical, with a tiny crackle. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "tier_up.mp3",
+    "when": "Bar reaches Lightning or Tempest",
+    "seconds": 2,
+    "loop": false,
+    "star": true,
+    "prompt": "A fast rising electric riser into a big impact hit with thunder, powerful and short. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "wheel_tick.mp3",
+    "when": "Each peg passing the ticker",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "One single short hard click of a wooden and metal ratchet peg flicking past a pointer, dry and crisp. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "wheel_stop.mp3",
+    "when": "Wheel lands",
+    "seconds": 0.8,
+    "loop": false,
+    "star": false,
+    "prompt": "A heavy solid clunk of a big stone wheel locking into place. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "prize_small.mp3",
+    "when": "Small multiplier shown",
+    "seconds": 1.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A short bright orchestral sting with bells, a pleasing reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "prize_big.mp3",
+    "when": "Big multiplier shown",
+    "seconds": 2.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A big triumphant orchestral sting with brass, choir and a thunder crack, a huge reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "multiplier_slam.mp3",
+    "when": "Multiplier applied",
+    "seconds": 0.8,
+    "loop": false,
+    "star": false,
+    "prompt": "A punchy heavy impact hit with an electric zap tail. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "feature_end.mp3",
+    "when": "Feature over",
+    "seconds": 3,
+    "loop": false,
+    "star": false,
+    "prompt": "A resolving orchestral stinger in D major with a soft choir and a gentle thunder fade, satisfying and conclusive. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "bigwin_start.mp3",
+    "when": "Big win screen opens",
+    "seconds": 2.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A huge cinematic hit with a thunder crack and a bright brass blast, the start of a celebration. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "tier_mega.mp3",
+    "when": "Steps up to Mega Win",
+    "seconds": 2,
+    "loop": false,
+    "star": false,
+    "prompt": "A fast rising riser into a bright brass and choir hit, bigger and higher than before. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "tier_epic.mp3",
+    "when": "Steps up to Epic Win",
+    "seconds": 2.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A long powerful riser into the biggest brass, choir and thunder hit, the peak of a celebration. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "coin_shower.mp3",
+    "when": "Coins bursting out",
+    "seconds": 5,
+    "loop": true,
+    "star": false,
+    "prompt": "Seamless loop of a heavy shower of gold coins pouring and bouncing onto a pile, bright and continuous.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "bigwin_end.mp3",
+    "when": "Final amount lands",
+    "seconds": 2,
+    "loop": false,
+    "star": true,
+    "prompt": "A final heavy slam with a bright metallic ring-out and a sparkle tail, conclusive. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "lantern-lode",
+  "name": "Lantern Lode",
+  "folder": "lantern-lode",
+  "mood": "Cosy gem mine. Warm wooden marimba, celesta and plucked strings, A major, about 104 BPM. Crystals, lantern fire, gold, wooden carts.",
+  "items": [
+   {
+    "file": "music_base.mp3",
+    "when": "Base game, always",
+    "seconds": 30,
+    "loop": true,
+    "star": true,
+    "prompt": "Instrumental music loop: cosy adventurous cartoon mine theme in A major at 104 BPM, warm wooden marimba, celesta and pizzicato strings, soft brushed percussion and a light accordion, playful and warm, calm enough to play for hours.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "music_free.mp3",
+    "when": "Free spins",
+    "seconds": 30,
+    "loop": true,
+    "star": true,
+    "prompt": "Instrumental music loop: exciting cartoon mine adventure in A major at 128 BPM, bouncy marimba, celesta runs, fiddle, hand claps and driving percussion, energetic and joyful.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "music_goldrush.mp3",
+    "when": "Gold Rush",
+    "seconds": 30,
+    "loop": true,
+    "star": true,
+    "prompt": "Instrumental music loop: thrilling gold rush chase in E minor at 132 BPM, tense pizzicato strings, rattling percussion like mine cart wheels, banjo and brass stabs, suspenseful and exciting.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "amb_mine.mp3",
+    "when": "Under the music",
+    "seconds": 30,
+    "loop": true,
+    "star": false,
+    "prompt": "Seamless ambience loop deep inside a cosy mine: soft water drips echoing, a crackling lantern flame, faint distant pickaxe taps and a gentle low wind, no music.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "spin_start.mp3",
+    "when": "Spin pressed",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A short soft whoosh with a light crystal tinkle, like gems being swept off a table. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "gems_drop.mp3",
+    "when": "New gems fall in",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A cascade of small polished gemstones dropping and clacking onto a wooden tray, bright and light, short. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "gem_land.mp3",
+    "when": "One gem landing",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "One small polished crystal landing on wood: a single soft clack with a tiny glassy ring. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "cluster_win.mp3",
+    "when": "Cluster found",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright magical crystal chime chord rising, sparkling and glassy, a satisfying win. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "gem_pop.mp3",
+    "when": "Each winning gem bursts",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "One crystal gem shattering into tiny sparkling glass chips, short, bright and crisp. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "tumble_1.mp3",
+    "when": "First tumble in a chain",
+    "seconds": 0.8,
+    "loop": false,
+    "star": false,
+    "prompt": "A light wooden marimba run going upward with a sparkle, playful. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "tumble_2.mp3",
+    "when": "Next tumble, bigger",
+    "seconds": 0.9,
+    "loop": false,
+    "star": false,
+    "prompt": "A brighter, higher wooden marimba run going upward with more sparkle, more excited. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "tumble_3.mp3",
+    "when": "Third tumble and beyond",
+    "seconds": 1.0,
+    "loop": false,
+    "star": false,
+    "prompt": "The highest, fastest wooden marimba and celesta run with a burst of sparkle, very excited. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "lantern_land.mp3",
+    "when": "Lantern lands",
+    "seconds": 0.9,
+    "loop": false,
+    "star": true,
+    "prompt": "A small iron lantern set down on rock with a warm whoosh of flame flaring up, cosy and magical. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "lantern_up.mp3",
+    "when": "Lantern gains +1",
+    "seconds": 0.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A short bright rising pluck with a little fire crackle, like a flame growing stronger. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "lantern_hop.mp3",
+    "when": "Lantern hops to a new cell",
+    "seconds": 0.6,
+    "loop": false,
+    "star": false,
+    "prompt": "A playful springy hop whoosh with a trail of crackling embers. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "giant_gem.mp3",
+    "when": "Giant gem drops",
+    "seconds": 1.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A huge crystal slamming down onto wood with a deep thud, a big glassy ring and a shower of sparkle. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "nugget_land.mp3",
+    "when": "Gold nugget lands (slow motion)",
+    "seconds": 1.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A heavy gold nugget landing in slow motion with a deep warm thud and a long shimmering metallic ring, dramatic. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "nugget_fly.mp3",
+    "when": "Nugget flies to the cart",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A soft magical whoosh with a twinkling sparkle trail, travelling away. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "cart_add.mp3",
+    "when": "Nugget drops into the cart",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A gold nugget dropping into a wooden mine cart full of gold: a solid clunk with clinking gold. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "chalk_mark.mp3",
+    "when": "Chalk tally mark",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "One quick chalk stroke scratched on a wooden plank, short and dry. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "freespins_trigger.mp3",
+    "when": "Free spins triggered",
+    "seconds": 3,
+    "loop": false,
+    "star": true,
+    "prompt": "A joyful cartoon fanfare: a marimba and celesta flourish into a bright brass and bell chord with sparkles and a cheer, exciting. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "cart_full.mp3",
+    "when": "Cart full, Gold Rush begins",
+    "seconds": 2.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A wooden mine cart creaking as it tips over, then a huge cascade of gold nuggets pouring out with a heavy rumble. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "goldrush_coin.mp3",
+    "when": "Nugget coin sticks",
+    "seconds": 0.7,
+    "loop": false,
+    "star": true,
+    "prompt": "A heavy gold coin slamming down onto a stone slot and sticking with a solid metallic clunk and a short ring. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "goldrush_respin.mp3",
+    "when": "Respin sweep",
+    "seconds": 1.0,
+    "loop": false,
+    "star": false,
+    "prompt": "A quick rattling sweep like a mine cart rolling past fast, ending in a soft thud. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "respins_reset.mp3",
+    "when": "Respins back to 3",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright short three-note rising chime, hopeful and clear. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "goldrush_collect.mp3",
+    "when": "Each prize flies to the bubble",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A light coin swoosh ending in a bright coin clink. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "jackpot_full.mp3",
+    "when": "Full board jackpot",
+    "seconds": 4,
+    "loop": false,
+    "star": false,
+    "prompt": "A massive triumphant fanfare: deep boom, full brass, choir and cascading gold coins with a long sparkle tail, a huge jackpot. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "count_loop.mp3",
+    "when": "Win counting up",
+    "seconds": 2,
+    "loop": true,
+    "star": true,
+    "prompt": "Seamless loop of fast rhythmic coin ticking with a light marimba tick, bright and even.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "count_end.mp3",
+    "when": "Count finishes",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A warm bright ding with a little crystal sparkle, final. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "bigwin_start.mp3",
+    "when": "Big win plaque",
+    "seconds": 2.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A big cheerful cartoon fanfare hit with brass, marimba, a deep drum and a shower of coins, a celebration starting. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "bigwin_end.mp3",
+    "when": "Final amount lands",
+    "seconds": 2,
+    "loop": false,
+    "star": false,
+    "prompt": "A final warm brass and bell hit with a long sparkle ring-out. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "digby_cheer.mp3",
+    "when": "Digby cheers",
+    "seconds": 1.2,
+    "loop": false,
+    "star": false,
+    "prompt": "A small cute cartoon mole character giving a happy squeaky cheer, short and adorable, no words. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "digby_gasp.mp3",
+    "when": "Digby gasps",
+    "seconds": 0.8,
+    "loop": false,
+    "star": false,
+    "prompt": "A small cute cartoon mole character giving a surprised squeaky gasp, short, no words. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "crash",
+  "name": "Crash",
+  "folder": "crash",
+  "mood": "Sleek jet climbing from a dusk city into space. Modern electronic, tense and rising.",
+  "items": [
+   {
+    "file": "music_wait.mp3",
+    "when": "Between rounds",
+    "seconds": 30,
+    "loop": true,
+    "star": false,
+    "prompt": "Instrumental music loop: sleek modern electronic in F minor at 100 BPM, soft pulsing synth bass, airy pads and a light hi-hat groove, cool and anticipatory, low energy.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "countdown_tick.mp3",
+    "when": "Each second before launch",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "One crisp short digital countdown beep, clean and modern. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "takeoff.mp3",
+    "when": "Jet launches",
+    "seconds": 3,
+    "loop": false,
+    "star": true,
+    "prompt": "A sleek private jet engine spooling up fast and roaring off into the sky, powerful whoosh, modern and clean. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "engine_loop.mp3",
+    "when": "While climbing",
+    "seconds": 10,
+    "loop": true,
+    "star": true,
+    "prompt": "Seamless loop of a smooth jet engine roar at cruising power with steady rushing wind, even and constant.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "wind_rise.mp3",
+    "when": "Climb gets faster",
+    "seconds": 6,
+    "loop": false,
+    "star": false,
+    "prompt": "Rushing wind rising steadily in pitch and intensity, like going faster and faster through the sky. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "milestone.mp3",
+    "when": "Passing 2\u00d7, 10\u00d7, 100\u00d7",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright short rising synth chime with sparkle, a level-up feeling. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "cashout.mp3",
+    "when": "Player cashes out",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A satisfying modern cash-out sound: a bright synth chime and a crisp coin clink together, rewarding. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "crash.mp3",
+    "when": "Jet crashes",
+    "seconds": 2.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A jet engine cutting out with a sharp whine, then a loud explosion and a deep boom with crackling debris. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "bet_placed.mp3",
+    "when": "Bet placed for the round",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A short soft confirm tone with a single casino chip click. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "plinko",
+  "name": "Plinko",
+  "folder": "plinko",
+  "mood": "Glossy balls bouncing down pegs. Bright, tactile, satisfying.",
+  "items": [
+   {
+    "file": "drop.mp3",
+    "when": "Ball released",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A small glossy ball released from a dispenser: a short soft pop with a tiny plastic click. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "peg_hit.mp3",
+    "when": "Ball hits a peg",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "One small hard glossy ball tapping a smooth peg: a single tiny bright tink, very short and clean. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 4,
+    "influence": 0.6
+   },
+   {
+    "file": "land_low.mp3",
+    "when": "Lands on a low multiplier",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A soft dull thunk of a small ball dropping into a slot, gentle, no reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "land_mid.mp3",
+    "when": "Lands on a middle multiplier",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A ball dropping into a slot followed by a pleasant short bright chime, a small reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "land_high.mp3",
+    "when": "Lands on a high multiplier",
+    "seconds": 1.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A ball dropping into a slot followed by a bright rising chime chord with coin clinks and sparkle, a big reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "land_top.mp3",
+    "when": "Lands on the top multiplier",
+    "seconds": 3,
+    "loop": false,
+    "star": false,
+    "prompt": "A ball landing in the jackpot slot: a big triumphant synth and bell fanfare with a shower of coins, a huge reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "music_base.mp3",
+    "when": "Background (optional)",
+    "seconds": 30,
+    "loop": true,
+    "star": false,
+    "prompt": "Instrumental music loop: light bouncy modern electronic in C major at 112 BPM, plucky synths and soft marimba, playful and cheerful, low energy.",
+    "keep": 1,
+    "influence": 0.4
+   }
+  ]
+ },
+ {
+  "id": "wheel",
+  "name": "Wheel",
+  "folder": "wheel",
+  "mood": "Flat, clean, Stake-like. A precise clicker and clean chimes.",
+  "items": [
+   {
+    "file": "spin_start.mp3",
+    "when": "Spin starts",
+    "seconds": 0.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A quick clean whoosh, like a light wheel being flicked into a fast spin. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "tick.mp3",
+    "when": "Each segment passing the marker",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "One single tiny crisp plastic clicker tick, like a wheel flapper hitting a peg, very short and dry. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "stop.mp3",
+    "when": "Wheel stops",
+    "seconds": 0.5,
+    "loop": false,
+    "star": false,
+    "prompt": "A soft muted stop click, like a light wheel settling. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "win_small.mp3",
+    "when": "Win up to 2\u00d7",
+    "seconds": 0.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A clean short bright chime, two notes rising, modern and pleasant. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "win_big.mp3",
+    "when": "Win 3\u00d7 and above",
+    "seconds": 1.8,
+    "loop": false,
+    "star": true,
+    "prompt": "A clean bright rising synth chime chord with coin sparkle, rewarding and modern. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "lose.mp3",
+    "when": "Lands on 0\u00d7",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A soft low muted tone, gentle and short, not sad or harsh. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "chicken",
+  "name": "Chicken",
+  "folder": "chicken",
+  "mood": "A chicken crossing a city road at night. Playful, a little tense.",
+  "items": [
+   {
+    "file": "amb_road.mp3",
+    "when": "Under the game",
+    "seconds": 30,
+    "loop": true,
+    "star": true,
+    "prompt": "Seamless ambience loop of a city road at night: distant traffic hum, occasional far-off cars passing, a soft breeze, no music, no horns.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "hop.mp3",
+    "when": "Chicken hops a lane",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A light springy cartoon hop whoosh with a soft flap of wings. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "land_cover.mp3",
+    "when": "Lands on a manhole cover",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "Small feet landing on a metal manhole cover: a light hollow metallic clank. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 2,
+    "influence": 0.6
+   },
+   {
+    "file": "cluck.mp3",
+    "when": "Chicken clucks",
+    "seconds": 0.6,
+    "loop": false,
+    "star": false,
+    "prompt": "A single cute short chicken cluck, clean, no background. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "coin.mp3",
+    "when": "Cover turns into a coin",
+    "seconds": 0.7,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright coin flip ring with a short sparkle, rewarding. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "barrier_slam.mp3",
+    "when": "Concrete barrier drops",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A heavy concrete block dropping onto asphalt: a deep slam with a short gravel rattle and dust. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "car_pass.mp3",
+    "when": "Car speeds by",
+    "seconds": 1.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A car speeding past fast on a city road, a quick doppler whoosh, close. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 2,
+    "influence": 0.6
+   },
+   {
+    "file": "car_brake.mp3",
+    "when": "Car stops at the barrier",
+    "seconds": 1.2,
+    "loop": false,
+    "star": false,
+    "prompt": "A car braking hard with a short tyre squeal and stopping. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "hit.mp3",
+    "when": "Chicken is hit",
+    "seconds": 1.2,
+    "loop": false,
+    "star": true,
+    "prompt": "A cartoon chicken squawk of surprise followed by a soft comic bonk, funny not violent. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "cashout.mp3",
+    "when": "Cash out",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A satisfying cash-out sound: a bright chime with a crisp coin clink, rewarding. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "next_lane_hum.mp3",
+    "when": "Next lane ring (optional)",
+    "seconds": 4,
+    "loop": true,
+    "star": false,
+    "prompt": "Seamless loop of a very soft electric hum with a faint shimmer, calm and subtle.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "blackjack",
+  "name": "Blackjack",
+  "folder": "blackjack",
+  "mood": "Classy grey felt table, sleek and expensive. Real cards and clay chips.",
+  "items": [
+   {
+    "file": "amb_lounge.mp3",
+    "when": "Under the table (optional)",
+    "seconds": 30,
+    "loop": true,
+    "star": false,
+    "prompt": "Instrumental music loop: smooth late-night lounge jazz in Bb at 84 BPM, soft brushed drums, upright bass and mellow electric piano, classy and quiet.",
+    "keep": 1,
+    "influence": 0.4
+   },
+   {
+    "file": "deal.mp3",
+    "when": "Card dealt",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A single playing card sliding fast across a felt table and landing: a quick soft swish and a light tap. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "flip.mp3",
+    "when": "Card turned over",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A single playing card flipped over on felt: a quick crisp snap. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 2,
+    "influence": 0.6
+   },
+   {
+    "file": "chip.mp3",
+    "when": "One chip placed",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A single heavy clay casino chip placed on felt: one soft solid click. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 2,
+    "influence": 0.6
+   },
+   {
+    "file": "chips_stack.mp3",
+    "when": "Chips pushed in",
+    "seconds": 0.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A small stack of clay casino chips being pushed and clacking together, short. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "shuffle.mp3",
+    "when": "New shoe shuffled",
+    "seconds": 1.5,
+    "loop": false,
+    "star": false,
+    "prompt": "Cards being riffle shuffled by a dealer, crisp and fast. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "win.mp3",
+    "when": "Hand won",
+    "seconds": 1.0,
+    "loop": false,
+    "star": true,
+    "prompt": "A classy short win chime: a warm bell and soft chips clacking, elegant. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "blackjack.mp3",
+    "when": "Blackjack",
+    "seconds": 2.0,
+    "loop": false,
+    "star": true,
+    "prompt": "An elegant triumphant sting: a bright bell chord with a soft jazzy brass swell and chips cascading, a premium reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "push.mp3",
+    "when": "Push (tie)",
+    "seconds": 0.6,
+    "loop": false,
+    "star": false,
+    "prompt": "A neutral soft two-note tone, calm, neither happy nor sad. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "lose.mp3",
+    "when": "Hand lost or bust",
+    "seconds": 0.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A soft low muted thud with a gentle falling tone, short, not harsh. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "scratch",
+  "name": "Scratch cards (shared by all three)",
+  "folder": "scratch",
+  "mood": "Real scratch cards: a coin on latex, satisfying reveals.",
+  "items": [
+   {
+    "file": "scratch_loop.mp3",
+    "when": "While scratching",
+    "seconds": 3,
+    "loop": true,
+    "star": true,
+    "prompt": "Seamless loop of a coin scratching latex off a lottery scratch card, close up, continuous grainy scraping, steady.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "reveal.mp3",
+    "when": "A symbol fully uncovered",
+    "seconds": 0.5,
+    "loop": false,
+    "star": true,
+    "prompt": "A tiny soft pop with a light tick, like a sticker uncovered, very short. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 3,
+    "influence": 0.6
+   },
+   {
+    "file": "match.mp3",
+    "when": "A matching symbol",
+    "seconds": 0.7,
+    "loop": false,
+    "star": true,
+    "prompt": "A bright short magical chime, two notes rising, a little reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "reveal_all.mp3",
+    "when": "Reveal all button",
+    "seconds": 1.2,
+    "loop": false,
+    "star": false,
+    "prompt": "A fast sweeping scratch across a whole card followed by a soft shimmer. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "lose.mp3",
+    "when": "Card with no win",
+    "seconds": 0.6,
+    "loop": false,
+    "star": true,
+    "prompt": "A gentle soft low tone, short and kind, not sad or harsh. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "emerald-fortune",
+  "name": "Emerald Fortune",
+  "folder": "emerald-fortune",
+  "mood": "Green, lucky, Celtic touch: harp, bells, gold coins.",
+  "items": [
+   {
+    "file": "win_small.mp3",
+    "when": "Small win",
+    "seconds": 1.2,
+    "loop": false,
+    "star": true,
+    "prompt": "A short lucky Celtic win sting: a quick harp flourish and a bright bell, cheerful. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "win_big.mp3",
+    "when": "Big win",
+    "seconds": 3,
+    "loop": false,
+    "star": true,
+    "prompt": "A big joyful Celtic celebration: harp run, tin whistle melody, bodhran drum and a shower of gold coins, triumphant. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "tycoon-street",
+  "name": "Tycoon Street",
+  "folder": "tycoon-street",
+  "mood": "Property tycoon: cash registers, big-band brass, money.",
+  "items": [
+   {
+    "file": "win_small.mp3",
+    "when": "Small win",
+    "seconds": 1.2,
+    "loop": false,
+    "star": true,
+    "prompt": "A short cash register ka-ching with a quick jazzy brass stab, cheerful. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "win_big.mp3",
+    "when": "Big win",
+    "seconds": 3,
+    "loop": false,
+    "star": true,
+    "prompt": "A big band brass fanfare with a cash register ka-ching, coins pouring and a crowd cheer, rich and triumphant. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ },
+ {
+  "id": "gold-bullion",
+  "name": "Gold Bullion",
+  "folder": "gold-bullion",
+  "mood": "Heavy gold bars in a vault: weighty metal, rich brass.",
+  "items": [
+   {
+    "file": "win_small.mp3",
+    "when": "Small win",
+    "seconds": 1.2,
+    "loop": false,
+    "star": true,
+    "prompt": "A heavy gold bar set down on a stack with a solid metallic clunk and a bright ring, rewarding. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   },
+   {
+    "file": "win_big.mp3",
+    "when": "Big win",
+    "seconds": 3,
+    "loop": false,
+    "star": true,
+    "prompt": "A heavy steel vault door swinging open with a deep clunk, then rich triumphant brass and gold bars clanking, a huge reward. Isolated, clean studio recording, no background noise, starts instantly with no silence at the front.",
+    "keep": 1,
+    "influence": 0.6
+   }
+  ]
+ }
+]
