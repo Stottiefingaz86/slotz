@@ -68,8 +68,8 @@ export class WheelView {
   private coins: Coin[] = [];
   private layoutAt = -1e9;
   private reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  /** onTick fires on every stud that passes the pointer (for sound later) */
-  onTick: (() => void) | null = null;
+  /** onTick fires on every stud that passes the pointer, with how far through the spin it is (0 → 1) */
+  onTick: ((progress: number) => void) | null = null;
   /** painted pieces (optional): each falls back to code when missing */
   private art: { rim?: HTMLImageElement; rimIn?: number; hub?: HTMLImageElement; pointer?: HTMLImageElement; backdrop?: HTMLImageElement } = {};
 
@@ -215,7 +215,7 @@ export class WheelView {
       const dir = border > this.lastBorder ? 1 : -1;
       this.lastBorder = border;
       this.flapV += dir * 7;
-      this.onTick?.();
+      this.onTick?.(this.spin ? Math.min(1, (performance.now() - this.spin.t0) / this.spin.dur) : 1);
     }
     this.flapV += (-this.flap * 260 - this.flapV * 16) / 60;
     this.flap = Math.max(-0.5, Math.min(0.5, this.flap + this.flapV / 60));

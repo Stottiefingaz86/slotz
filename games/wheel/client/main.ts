@@ -6,6 +6,25 @@ import { MICRO } from '../../../packages/platform/src/types.js';
 import { WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, type WheelRisk } from '../../../packages/platform/src/wheel.js';
 import { coin, icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
+import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
+
+// recorded sound: short effects ship packed (sfx/pack.mp3); music joins when it is made
+const audio = new GameAudio({});
+let lastTick = 0;
+/** the clicker: low and soft while the wheel flies, higher and heavier as it crawls to a stop */
+function tickSound(u: number) {
+  const now = performance.now();
+  if (now - lastTick < 28) return;
+  lastTick = now;
+  const take = ['tick_1', 'tick_2', 'tick_3'].filter((n) => audio.has(n));
+  const k = u * u;
+  audio.play(take[Math.floor(Math.random() * take.length)] ?? 'tick_1', { rate: 0.9 + k * 0.35 + Math.random() * 0.03, gain: 0.45 + k * 0.55 });
+}
+/** the result: a lose tone on 0×, a chime up to 3×, the big chime from 3× */
+function resultSound(x: number) {
+  audio.play('stop');
+  setTimeout(() => audio.play(x <= 0 ? 'lose' : x >= 3 ? 'win_big' : 'win_small'), 90);
+}
 import { WheelView, fmtX, rgb, segColor } from './wheel.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -96,6 +115,7 @@ function render() {
         <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
         <span class="grow"></span>
         <span class="bal" data-balance-pill><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
+        <button class="gb" data-speaker aria-label="Sound"></button>
         <button class="gb" data-rules aria-label="Rules">${ic('info')}</button>
       </div>
       <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div></div>
@@ -166,7 +186,9 @@ async function spin(bet: number) {
     st.pending = r.win;
     showBalance();
     const label = r.win > 0 ? `${r.win >= bet ? '+' : ''}${money(r.win)} ${st.currency}` : '';
+    audio.play('spin_start', { rate: 0.95 + Math.random() * 0.1 });
     view.spinTo(r.segment, r.x, st.auto.running, () => {
+      resultSound(r.x);
       st.pending = 0;
       showBalance();
       st.spins.unshift({ nonce: r.nonce, bet, x: r.x, win: r.win, risk, segments, segment: r.segment, serverSeedHash: r.serverSeedHash, clientSeed });
@@ -481,6 +503,8 @@ async function start() {
   showBalance();
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   view = new WheelView($<HTMLCanvasElement>('[data-canvas]'));
+  view.onTick = tickSound;
+  speaker($('[data-speaker]'), audio);
   {
     const logo = new Image();
     logo.onload = () => view.setLogo(logo);

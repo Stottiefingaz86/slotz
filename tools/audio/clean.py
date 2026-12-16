@@ -39,6 +39,13 @@ ROLE = {
 
 # (pattern on "game:name", role, max seconds or None for the role's default)
 SPEC = [
+    # Wheel: a precise clicker, a soft stop, clean chimes
+    (r'wheel:tick_', 'tick', 0.15),
+    (r'wheel:spin_start', 'small', 0.6),
+    (r'wheel:stop', 'small', 0.4),
+    (r'wheel:lose', 'small', 0.6),
+    (r'wheel:win_small', 'mid', 1.0),
+    (r'wheel:win_big', 'mid', 2.0),
     # Plinko: many balls at once, so pegs are a light patter and only the big buckets speak up
     (r'plinko:peg_hit', 'tick', 0.2),
     (r'plinko:drop', 'tick', 0.3),
