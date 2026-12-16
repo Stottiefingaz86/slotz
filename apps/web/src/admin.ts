@@ -3,7 +3,7 @@ import '@fontsource-variable/geist-mono';
 import './admin.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
-import type { AuditEntry, DailyStat, GameEntry, Operator, Player, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
+import type { AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { barChart, C, lineChart } from './charts.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, money, mult, num, pct, shortDay, toast, usd } from './ui.js';
 
@@ -26,9 +26,9 @@ const RANGES: [string, string][] = [
 ];
 
 const PERMS: Record<Role, string[]> = {
-  owner: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write'],
-  admin: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write'],
-  finance: ['wallet:adjust'],
+  owner: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write', 'rgs:write'],
+  admin: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write', 'rgs:write'],
+  finance: ['wallet:adjust', 'rgs:write'],
   support: ['players:write'],
   viewer: [],
 };
@@ -57,7 +57,7 @@ const gameName = (id: string) => games.find((g) => g.id === id)?.name ?? id;
 const opName = (id: string) => operators.find((o) => o.id === id)?.name ?? id;
 const rtpOf = (a: Pick<Agg, 'stake' | 'win'>) => (a.stake ? a.win / a.stake : 0);
 const theoOf = (a: Pick<Agg, 'stake' | 'expected'>) => (a.stake ? a.expected / a.stake : 0);
-const statusPill = (s: string) => `<span class="pill s-${esc(s)}">${esc(s === 'debited' ? 'win pending' : s)}</span>`;
+const statusPill = (s: string) => `<span class="pill s-${esc(s)}">${esc(s === 'debited' ? 'in progress' : s === 'rolledBack' ? 'refunded' : s)}</span>`;
 
 const ICON: Record<string, string> = {
   dashboard: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z"/>',
@@ -74,6 +74,9 @@ const ICON: Record<string, string> = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   par: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 17v-3M12 17v-6M15 17v-4"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  rgs: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
+  recon: '<path d="M12 4v16M5 8h14M7 8l-3 7a3 3 0 006 0zM17 8l-3 7a3 3 0 006 0z"/>',
+  gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
 };
 const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
 
@@ -84,7 +87,10 @@ const NAV: [string, string, string][] = [
   ['operators', 'Operators', 'operators'],
   ['players', 'Players', 'players'],
   ['rounds', 'Rounds', 'rounds'],
+  ['freespins', 'Free spins', 'gift'],
   ['reports', 'Reports', 'reports'],
+  ['recon', 'Reconciliation', 'recon'],
+  ['rgs', 'RGS health', 'rgs'],
   ['audit', 'Audit log', 'audit'],
   ['team', 'Team & settings', 'team'],
 ];
@@ -191,6 +197,9 @@ async function route() {
     else if (page === 'rounds') await roundsPage(q);
     else if (page === 'reports') await reportsPage();
     else if (page === 'audit') await auditPage();
+    else if (page === 'rgs') await rgsPage();
+    else if (page === 'recon') await reconPage(q);
+    else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'team') await teamPage();
     else await dashboard();
   } catch (e) {
@@ -312,6 +321,8 @@ async function roundModal(id: string) {
         ['Server seed hash', `<code>${esc(r.serverSeedHash)}</code>`],
         ['Client seed · nonce', `<code>${esc(r.clientSeed)}</code> · ${r.nonce}`],
         ['Ticket', `<code>${r.ticket}</code>`],
+        ...(r.freeRound ? [['Free spin', `campaign <b>${esc(r.freeRound.campaignId)}</b> · <span class="mono small">${esc(r.freeRound.grantId)}</span>`]] : []),
+        ...(r.resolution ? [['Finished by', `${esc(r.resolution.action)} · ${esc(r.resolution.by)} · ${dateTime(r.resolution.at)}${r.resolution.reason ? `<div class="muted small">${esc(r.resolution.reason)}</div>` : ''}`]] : []),
       ]
         .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
         .join('')}
@@ -320,9 +331,16 @@ async function roundModal(id: string) {
     <table class="tbl"><thead><tr><th>Tx</th><th>Type</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>
     ${txs.map((t) => `<tr><td class="mono small">${esc(t.id)}</td><td>${esc(t.type)}</td><td class="r num">${money(t.amount, t.currency)}</td><td>${statusPill(t.status)}${t.error ? ` <span class="muted small">${esc(t.error)}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No transactions (fun mode)</td></tr>'}
     </tbody></table>
-    <div class="row-btns"><button class="btn gold sm" data-replay>Replay round</button><button class="btn ghost sm" data-verify>Verify fairness</button></div>
+    <div class="row-btns"><button class="btn gold sm" data-replay>Replay round</button><button class="btn ghost sm" data-verify>Verify fairness</button>
+      ${(r.status === 'open' || r.status === 'debited') && can('rgs:write') ? '<button class="btn ghost sm" data-res="complete">Complete</button><button class="btn danger sm" data-res="void">Void</button>' : ''}</div>
     <div data-vres></div>`,
     { wide: true },
+  );
+  panel.querySelectorAll<HTMLElement>('[data-res]').forEach((b) =>
+    b.addEventListener('click', () => {
+      $$('.modal').forEach((m) => m.remove());
+      resolveDialog(r, b.dataset.res as 'complete' | 'void', () => void route());
+    }),
   );
   panel.querySelector('[data-replay]')!.addEventListener('click', async () => {
     const { launchUrl } = await call<{ launchUrl: string }>('replayUrl', { id });
@@ -813,7 +831,7 @@ async function roundsPage(q: URLSearchParams) {
       <input name="id" placeholder="Round id" value="${esc(q.get('id') ?? '')}">
       <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === q.get('op') ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
       <select name="game"><option value="">All games</option>${games.map((g) => `<option value="${esc(g.id)}" ${g.id === q.get('game') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
-      <select name="status"><option value="">Any status</option>${['closed', 'debited', 'rolledBack', 'failed'].map((s) => `<option value="${s}" ${s === q.get('status') ? 'selected' : ''}>${s === 'debited' ? 'win pending' : s}</option>`).join('')}</select>
+      <select name="status"><option value="">Any status</option>${['closed', 'open', 'debited', 'voided', 'rolledBack', 'failed'].map((s) => `<option value="${s}" ${s === q.get('status') ? 'selected' : ''}>${s === 'debited' ? 'in progress' : s === 'rolledBack' ? 'refunded' : s}</option>`).join('')}</select>
       <input name="minx" type="number" min="0" step="1" placeholder="Min ×" value="${esc(q.get('minx') ?? '')}" style="width:90px">
       <button class="btn ghost sm">Filter</button><span class="muted small">${num(r.total)} rounds</span>
     </form>
@@ -857,10 +875,370 @@ async function reportsPage() {
 async function auditPage() {
   title('Audit log');
   const rows = await call<AuditEntry[]>('audit', { limit: 300 });
-  page(`<p class="muted">Every change made in the back office or by the system, newest first. Entries can't be edited.</p>
-    <div class="card"><table class="tbl"><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>
-    ${rows.map((a) => `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(a.actor)}</td><td><span class="pill">${esc(a.action)}</span></td><td class="mono small">${esc(a.target)}</td><td class="mono small detail">${a.detail ? esc(JSON.stringify(a.detail)) : ''}</td></tr>`).join('')}
+  page(`<div class="page-h"><p class="muted">Every change made in the back office, by an operator’s API or by the system, newest first. Each entry is chained to the one before it by its hash, so an edited or deleted entry is caught.</p><button class="btn ghost sm" data-vchain>Verify chain</button></div>
+    <div data-vres></div>
+    <div class="card"><table class="tbl"><thead><tr><th>#</th><th>Time</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th><th>Hash</th></tr></thead><tbody>
+    ${rows.map((a) => `<tr><td class="mono small muted">${a.seq ?? ''}</td><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(a.actor)}</td><td><span class="pill">${esc(a.action)}</span></td><td class="mono small">${esc(a.target)}</td><td class="mono small detail">${a.detail ? esc(JSON.stringify(a.detail)) : ''}</td><td class="mono small muted">${a.hash ? esc(a.hash.slice(0, 8)) : ''}</td></tr>`).join('')}
     </tbody></table></div>`);
+  $('[data-vchain]').addEventListener('click', async () => {
+    const v = await call<{ ok: boolean; checked: number; brokenAt?: { seq: number; id: string; problem: string } }>('verifyChain', { chain: 'audit' });
+    $('[data-vres]').innerHTML = v.ok
+      ? `<div class="vres ok"><b>✓ Intact.</b> All ${num(v.checked)} entries recomputed; every hash links to the one before.</div>`
+      : `<div class="vres bad"><b>✗ Broken at entry #${v.brokenAt?.seq}</b> (${esc(v.brokenAt?.problem ?? '')}). Entries from there on can’t be trusted; check database access.</div>`;
+  });
+}
+
+
+// ------------------------------------------------------------------ RGS health
+
+type Health = Awaited<ReturnType<import('../../../packages/platform/src/platform.js').Platform['rgsHealth']>>;
+const JOB_INFO: Record<string, [string, string, string]> = {
+  retry: ['Payment retry', 'Every 15 s', 'Sends again any win or refund the operator’s wallet hasn’t confirmed, backing off up to the longest gap.'],
+  recovery: ['Round recovery', 'Every 30 s', 'Finishes rounds left mid-way: repairs interrupted slot settlements, settles crash bets, completes or voids abandoned hands.'],
+  reconcile: ['Reconciliation', 'Hourly', 'Balances each operator’s day against the ledger and flags anything that doesn’t add up.'],
+  verify: ['Chain check', 'Every 6 h', 'Recomputes every hash in the audit trail and money ledger to prove no entry was edited or removed.'],
+};
+
+function jobSummary(name: string, r: any): string {
+  if (!r) return '';
+  if (r.error) return `<span class="neg">${esc(r.error)}</span>`;
+  if (name === 'retry') return `${num(r.paid ?? 0)} paid · ${num(r.pending ?? 0)} pending`;
+  if (name === 'recovery') return `${num(r.checked ?? 0)} checked · ${num((r.completed ?? 0) + (r.repaired ?? 0))} finished · ${num(r.voided ?? 0)} voided · ${num(r.waiting ?? 0)} waiting${r.stuck?.length ? ` · <span class="neg">${r.stuck.length} stuck</span>` : ''}`;
+  if (name === 'reconcile') return Array.isArray(r) ? `${num(r.length)} operator-days · ${num(r.filter((x: { status: string }) => x.status === 'issues' || x.status === 'mismatch').length)} need a look` : '';
+  if (name === 'verify') return `audit ${r.audit?.ok ? '✓' : '✗'} ${num(r.audit?.checked ?? 0)} · ledger ${r.ledger?.ok ? '✓' : '✗'} ${num(r.ledger?.checked ?? 0)}`;
+  return '';
+}
+
+const short = (h: string) => (h ? h.slice(0, 10) + '…' + h.slice(-6) : '—');
+const age = (t: number | null) => (t ? ago(t) : '—');
+
+function resolveDialog(r: Round, action: 'complete' | 'void', done: () => void) {
+  const text =
+    action === 'complete'
+      ? 'Plays the round out the safest way for the player: blackjack declines insurance and stands, chicken cashes out the lanes crossed, crash settles at its crash point, and slots pay the win already drawn.'
+      : 'Refunds every stake the round took and closes it with no win. Use it when a round can’t be finished fairly.';
+  const { panel, close } = modal(`<span class="kicker">Round ${esc(r.id)}</span><h2>${action === 'complete' ? 'Complete this round' : 'Void this round'}</h2>
+    <p class="muted">${text}</p>
+    <dl class="dl"><dt>Game</dt><dd>${esc(gameName(r.gameId))}</dd><dt>Player</dt><dd class="mono small">${esc(r.playerId)}</dd><dt>Stake</dt><dd>${money(r.stake, r.currency)}</dd><dt>Started</dt><dd>${dateTime(r.createdAt)} · ${ago(r.createdAt)}</dd></dl>
+    <form class="form" data-rv><label>Reason <small>kept in the audit trail</small><input name="reason" required minlength="3" placeholder="e.g. player disconnected, ticket #4821"></label>
+    <button class="btn ${action === 'complete' ? 'gold' : 'danger'} sm">${action === 'complete' ? 'Complete round' : 'Void and refund'}</button></form>`);
+  panel.querySelector('[data-rv]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const reason = String(new FormData(e.target as HTMLFormElement).get('reason') ?? '');
+    try {
+      const out = await call<{ round: Round }>('resolveRound', { id: r.id, action, reason });
+      close();
+      toast(out.round.status === 'voided' ? 'Round voided, stake refunded' : out.round.error === 'WIN_PENDING' ? 'Round completed, win queued for the wallet' : 'Round completed', 'ok');
+      done();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+async function rgsPage() {
+  title('RGS health');
+  const h = await call<Health>('rgsHealth');
+  const pol = h.policy;
+  const live = api.kind === 'server';
+  const oldest = h.unfinished.oldestAt ? ago(h.unfinished.oldestAt) : 'none';
+  page(`
+    <div class="page-h"><p class="muted">The round server’s own checks: rounds still open, payments waiting on wallets, background jobs and tamper-proof logs. Storage: <b class="mono">${esc(h.store)}</b>${live ? '' : ' · in this demo the jobs run when you press Run'}</p>
+      ${can('rgs:write') ? '<button class="btn ghost sm" data-refresh>Refresh</button>' : ''}</div>
+    <section class="kpis four">
+      <div class="kpi"><span>Unfinished rounds</span><b>${num(h.unfinished.total)}</b><small class="muted">oldest ${oldest}</small></div>
+      <div class="kpi"><span>Payments pending</span><b class="${h.pending.total ? 'warn' : ''}">${num(h.pending.total)}</b><small class="${h.pending.review ? 'neg' : 'muted'}">${h.pending.review ? `${num(h.pending.review)} flagged for review` : 'none flagged'}</small></div>
+      <div class="kpi"><span>Declined bets · 24 h</span><b>${num(h.failed24h)}</b><small class="muted">wallet said no: funds, limits</small></div>
+      <div class="kpi"><span>Free-spin grants live</span><b>${num(h.freeRounds.active)}</b><small class="muted"><a class="lnk" href="#/freespins">manage</a></small></div>
+    </section>
+
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>Background jobs</h2></div>
+        <div class="jobs">${h.jobs
+          .map((j) => {
+            const [name, every, what] = JOB_INFO[j.name] ?? [j.name, '', ''];
+            return `<div class="job"><div class="job-h"><b>${esc(name)}</b><span class="muted small mono">${every}</span>${j.ok === null ? '<span class="pill">not run</span>' : j.ok ? '<span class="pill s-ok">ok</span>' : '<span class="pill s-failed">error</span>'}
+              ${can('rgs:write') ? `<button class="btn ghost sm" data-job="${esc(j.name)}">Run now</button>` : ''}</div>
+              <p class="muted small">${what}</p>
+              <div class="job-f small"><span class="muted">${j.at ? `Last run ${age(j.at)}${j.ms !== null ? ` · ${j.ms} ms` : ''}${j.by && j.by !== 'system' ? ` · by ${esc(j.by)}` : ''}` : 'Not run yet'}</span><span>${jobSummary(j.name, j.result)}</span></div></div>`;
+          })
+          .join('')}</div></div>
+      <div class="card"><div class="card-h"><h2>Tamper-proof logs</h2>${can('rgs:write') ? '<button class="btn ghost sm" data-job="verify">Verify both</button>' : ''}</div>
+        <p class="muted small">Every audit entry and every money movement carries the hash of the one before it. Editing or deleting any entry breaks the chain from that point, and the check says exactly where.${h.store === 'postgres' ? ' On Postgres the tables also refuse updates and deletes.' : ''}</p>
+        ${h.chains
+          .map((c) => {
+            const v = c.verify;
+            const state = !v ? '<span class="pill">not verified</span>' : v.ok ? '<span class="pill s-ok">intact</span>' : `<span class="pill s-failed">broken at #${v.brokenAt?.seq}</span>`;
+            return `<div class="chain"><div class="chain-h"><b>${c.chain === 'audit' ? 'Audit trail' : 'Money ledger'}</b>${state}</div>
+              <dl class="dl"><dt>Entries</dt><dd class="mono">${num(c.seq)}</dd><dt>Head hash</dt><dd><code>${esc(short(c.hash))}</code></dd><dt>Last verified</dt><dd>${v ? `${age(v.at)} · ${num(v.checked)} entries${v.ok ? '' : ` · <span class="neg">${esc(v.brokenAt?.problem ?? '')} at ${esc(v.brokenAt?.id ?? '')}</span>`}` : 'never'}</dd></dl></div>`;
+          })
+          .join('')}
+      </div>
+    </section>
+
+    <div class="card"><div class="card-h"><h2>Unfinished rounds</h2><span class="muted small">Finished automatically after ${pol.autoCompleteAfterMin >= 60 ? `${+(pol.autoCompleteAfterMin / 60).toFixed(1)} h` : `${pol.autoCompleteAfterMin} min`} (multi-step games) or ${pol.repairAfterSec} s (single-spin games)</span></div>
+      ${h.unfinished.rows.length ? `<table class="tbl"><thead><tr><th>Started</th><th>Round</th><th>Game</th><th>Operator</th><th>Player</th><th class="r">Stake</th><th>State</th><th></th></tr></thead><tbody>
+      ${h.unfinished.rows
+        .map(
+          (r) => `<tr><td class="nowrap muted">${ago(r.createdAt)}</td><td class="mono small"><a class="lnk" data-round-open="${esc(r.id)}" href="javascript:void 0">${esc(r.id.slice(0, 14))}…</a></td><td>${esc(gameName(r.gameId))}</td><td>${esc(opName(r.operatorId))}</td>
+          <td class="mono small">${esc(r.playerId.split(':')[1] ?? r.playerId)}</td><td class="r num">${money(r.stake, r.currency)}</td><td>${statusPill(r.status)}${r.error ? ` <span class="muted small">${esc(r.error === 'WIN_PENDING' ? 'win queued' : r.error)}</span>` : ''}${r.playMode !== 'real' ? ' <span class="pill">fun</span>' : ''}</td>
+          <td class="r nowrap">${can('rgs:write') ? `<button class="btn ghost sm" data-res="complete" data-id="${esc(r.id)}">Complete</button> <button class="btn danger sm" data-res="void" data-id="${esc(r.id)}">Void</button>` : ''}</td></tr>`,
+        )
+        .join('')}</tbody></table>` : '<div class="empty small">Nothing open. Every round has settled.</div>'}
+    </div>
+
+    <div class="card"><div class="card-h"><h2>Payments waiting on a wallet</h2>${can('rgs:write') && h.pending.total ? '<button class="btn ghost sm" data-job="retry">Retry all now</button>' : ''}</div>
+      ${h.pending.rows.length ? `<table class="tbl"><thead><tr><th>Since</th><th>Transaction</th><th>Type</th><th>Operator</th><th class="r">Amount</th><th class="r">Attempts</th><th>Next try</th><th>Last error</th></tr></thead><tbody>
+      ${h.pending.rows
+        .map(
+          (t) => `<tr><td class="nowrap muted">${ago(t.createdAt)}</td><td class="mono small">${esc(t.id)}</td><td>${esc(t.type)}${t.promo ? ' <span class="pill buy">free spin</span>' : ''}</td><td>${esc(opName(t.operatorId))}</td><td class="r num">${money(t.amount, t.currency)}</td>
+          <td class="r num">${num(t.attempts ?? 0)}${t.review ? ' <span class="pill s-failed">review</span>' : ''}</td><td class="muted nowrap">${t.nextAttemptAt ? (t.nextAttemptAt < h.now ? 'due' : 'in ' + ago(2 * h.now - t.nextAttemptAt).replace(' ago', '')) : '—'}</td><td class="muted small detail">${esc(t.error ?? '')}</td></tr>`,
+        )
+        .join('')}</tbody></table>` : '<div class="empty small">No payments waiting. Every win and refund was confirmed by its wallet.</div>'}
+    </div>
+
+    <form class="card form policy" data-pol><div class="card-h"><h2>Unfinished-round policy</h2></div>
+      <div class="pol-grid">
+        <label>Finish abandoned hands after <small>blackjack, chicken (minutes)</small><input name="autoCompleteAfterMin" type="number" min="5" max="10080" value="${pol.autoCompleteAfterMin}" ${can('settings:write') ? '' : 'disabled'}></label>
+        <label>…by <small>what happens to them</small><select name="unfinishedAction" ${can('settings:write') ? '' : 'disabled'}><option value="complete" ${pol.unfinishedAction === 'complete' ? 'selected' : ''}>Completing them (safest play)</option><option value="void" ${pol.unfinishedAction === 'void' ? 'selected' : ''}>Voiding them (refund stakes)</option></select></label>
+        <label>Repair interrupted spins after <small>slots, scratch, plinko, wheel (seconds)</small><input name="repairAfterSec" type="number" min="30" max="3600" value="${pol.repairAfterSec}" ${can('settings:write') ? '' : 'disabled'}></label>
+        <label>Flag a payment for review after <small>delivery attempts (it keeps retrying)</small><input name="reviewAfterAttempts" type="number" min="2" max="200" value="${pol.reviewAfterAttempts}" ${can('settings:write') ? '' : 'disabled'}></label>
+        <label>Longest gap between attempts <small>seconds</small><input name="maxRetryGapSec" type="number" min="30" max="86400" value="${pol.maxRetryGapSec}" ${can('settings:write') ? '' : 'disabled'}></label>
+      </div>
+      <small class="muted">Some regulators require a set behaviour (e.g. complete within 24 h). Every automatic or manual resolution is written to the audit trail with its reason.</small>
+      ${can('settings:write') ? '<button class="btn gold sm">Save policy</button>' : ''}
+    </form>`);
+  const host = $('[data-page]');
+  host.onclick = async (e) => {
+    const t = e.target as HTMLElement;
+    const job = t.closest<HTMLElement>('[data-job]');
+    if (job) {
+      job.setAttribute('disabled', '');
+      job.textContent = 'Running…';
+      try {
+        const r = await call<{ ok: boolean }>('runJob', { name: job.dataset.job });
+        toast(`${JOB_INFO[job.dataset.job!]?.[0] ?? 'Job'} ${r.ok ? 'done' : 'failed'}`, r.ok ? 'ok' : 'err');
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+      return void rgsPage();
+    }
+    const res = t.closest<HTMLElement>('[data-res]');
+    if (res) {
+      const r = h.unfinished.rows.find((x) => x.id === res.dataset.id);
+      if (r) resolveDialog(r, res.dataset.res as 'complete' | 'void', () => void rgsPage());
+      return;
+    }
+    const open = t.closest<HTMLElement>('[data-round-open]');
+    if (open) return void roundModal(open.dataset.roundOpen!);
+    if (t.closest('[data-refresh]')) return void rgsPage();
+  };
+  $('[data-pol]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const rgs = {
+      autoCompleteAfterMin: Number(f.get('autoCompleteAfterMin')),
+      unfinishedAction: f.get('unfinishedAction') === 'void' ? 'void' : 'complete',
+      repairAfterSec: Number(f.get('repairAfterSec')),
+      reviewAfterAttempts: Number(f.get('reviewAfterAttempts')),
+      maxRetryGapSec: Number(f.get('maxRetryGapSec')),
+    };
+    try {
+      await call('updateSettings', { patch: { rgs } });
+      toast('Policy saved', 'ok');
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+// ------------------------------------------------------------------ reconciliation
+
+const reconPill = (s: string) => `<span class="pill r-${esc(s)}">${esc(s)}</span>`;
+
+function totalsRows(totals: Record<string, ReconTotals>) {
+  const rows = Object.entries(totals);
+  if (!rows.length) return '<div class="empty small">No money moved on this day.</div>';
+  return `<table class="tbl"><thead><tr><th>Currency</th><th class="r">Bets</th><th class="r">Staked</th><th class="r">Wins</th><th class="r">Paid</th><th class="r">Refunds</th><th class="r">Net to operator</th></tr></thead><tbody>
+    ${rows.map(([c, t]) => `<tr><td>${esc(c)}</td><td class="r num">${num(t.bets)}</td><td class="r num">${money(t.bet, c)}</td><td class="r num">${num(t.wins)}</td><td class="r num">${money(t.win, c)}</td><td class="r num">${money(t.rollback, c)}</td><td class="r num ${t.net < 0 ? 'neg' : ''}">${money(t.net, c)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+function parseCsv(text: string) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const head = lines[0]!.toLowerCase().split(',').map((x) => x.trim());
+  const hasHead = head.includes('txid') || head.includes('tx_id');
+  const cols = hasHead ? head : ['txid', 'type', 'amount', 'currency'];
+  const at = (k: string[]) => cols.findIndex((c) => k.includes(c));
+  const [iId, iType, iAmt, iCur] = [at(['txid', 'tx_id', 'id']), at(['type']), at(['amount']), at(['currency', 'cur'])];
+  return lines.slice(hasHead ? 1 : 0).map((l) => {
+    const v = l.split(',').map((x) => x.trim().replace(/^"|"$/g, ''));
+    return { txId: v[iId] ?? '', type: iType >= 0 ? v[iType] : undefined, amount: Math.round(Number(v[iAmt]) * M), currency: iCur >= 0 ? v[iCur] : undefined };
+  });
+}
+
+async function reconModal(id: string, refresh: () => void) {
+  const r = await call<Recon>('recon', { id });
+  const { panel, close } = modal(
+    `<span class="kicker">Reconciliation</span><h2>${esc(opName(r.operatorId))} · ${shortDay(r.day)} ${reconPill(r.status)}</h2>
+    <p class="muted small">Run ${ago(r.runAt)} by ${esc(r.runBy)}. ${num(r.txs)} transactions · ${num(r.pending)} pending · ${num(r.failed)} declined · ${num(r.unfinished)} unfinished rounds.</p>
+    <h3>Our ledger</h3>${totalsRows(r.totals)}
+    ${r.roundIssues.length ? `<h3>Rounds that don’t add up</h3><table class="tbl"><tbody>${r.roundIssues.map((x) => `<tr><td class="mono small">${esc(x.roundId)}</td><td class="neg small">${esc(x.problem)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <h3>Operator’s report</h3>
+    ${r.operatorReport ? `<p class="muted small">${num(r.operatorReport.rows)} transactions received ${ago(r.operatorReport.receivedAt)} from ${esc(r.operatorReport.by)}.</p>${totalsRows(r.operatorReport.totals)}
+      ${r.diffs?.length ? `<h3>Differences (${num(r.diffs.length)})</h3><table class="tbl"><thead><tr><th>Transaction</th><th>Problem</th><th class="r">Ours</th><th class="r">Theirs</th></tr></thead><tbody>${r.diffs.slice(0, 200).map((d) => `<tr><td class="mono small">${esc(d.txId)}</td><td>${esc({ missingAtOperator: 'Missing at operator', missingAtUs: 'Not in our ledger', amountMismatch: 'Amount differs', typeMismatch: 'Type differs' }[d.problem])}</td><td class="r num">${d.ours !== undefined ? num(d.ours / M) : '—'}</td><td class="r num">${d.theirs !== undefined ? num(d.theirs / M) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="vres ok"><b>✓ Matched.</b> Every transaction agrees, line by line.</div>'}`
+      : '<p class="muted small">Not received yet. Operators can send it signed to <code>POST /v1/reconciliation</code>, or upload their CSV here.</p>'}
+    ${can('rgs:write') ? `<form class="form" data-up><label>Upload the operator’s CSV <small>columns: txId, type, amount (in currency units, e.g. 12.50), currency</small><input type="file" accept=".csv,text/csv" name="file"></label>
+      <div class="row-btns"><button class="btn gold sm">Match</button><button type="button" class="btn ghost sm" data-ours>Download our transactions</button><button type="button" class="btn ghost sm" data-rerun>Run again</button></div></form>` : ''}`,
+    { wide: true },
+  );
+  panel.querySelector('[data-up]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = (panel.querySelector('input[type=file]') as HTMLInputElement).files?.[0];
+    if (!file) return toast('Choose a CSV first', 'err');
+    try {
+      const rows = parseCsv(await file.text());
+      const out = await call<Recon & { diffCount: number }>('importRecon', { operatorId: r.operatorId, day: r.day, rows });
+      toast(out.diffCount ? `${out.diffCount} differences found` : 'Matched line by line', out.diffCount ? 'err' : 'ok');
+      close();
+      refresh();
+      void reconModal(id, refresh);
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+  panel.querySelector('[data-ours]')?.addEventListener('click', async () => {
+    const all: { txId: string; type: string; amount: number; currency: string; status: string; roundId?: string; createdAt: number }[] = [];
+    for (let off = 0; ; ) {
+      const page = await call<{ transactions: typeof all; next: number | null }>('reconTxs', { operatorId: r.operatorId, day: r.day, offset: off });
+      all.push(...page.transactions);
+      if (page.next === null) break;
+      off = page.next;
+    }
+    download(`slotzi-${r.operatorId}-${r.day}.csv`, ['txId,type,amount,currency,status,roundId,createdAt', ...all.map((t) => [t.txId, t.type, t.amount / M, t.currency, t.status, t.roundId ?? '', new Date(t.createdAt).toISOString()].join(','))].join('\n'));
+  });
+  panel.querySelector('[data-rerun]')?.addEventListener('click', async () => {
+    await call('runRecon', { operatorId: r.operatorId, day: r.day });
+    close();
+    refresh();
+    void reconModal(id, refresh);
+  });
+}
+
+async function reconPage(q: URLSearchParams) {
+  title('Reconciliation');
+  const op = q.get('op') ?? '';
+  const rows = await call<Recon[]>('recons', { operatorId: op || undefined, limit: 120 });
+  const cur = (r: Recon) => Object.entries(r.totals)[0];
+  page(`
+    <div class="page-h"><p class="muted">Each operator’s day, balanced against the money ledger. The job runs hourly; operators can push their own report to match it line by line.</p></div>
+    <form class="toolbar" data-rf>
+      <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
+      ${can('rgs:write') ? `<input name="day" type="date" value="${today()}" max="${today()}"><button class="btn gold sm" data-run>Run for this day</button>` : '<button class="btn ghost sm">Filter</button>'}
+    </form>
+    <div class="card">${rows.length ? `<table class="tbl click"><thead><tr><th>Day</th><th>Operator</th><th>Status</th><th class="r">Bets</th><th class="r">Staked</th><th class="r">Paid</th><th class="r">Net</th><th class="r">Pending</th><th class="r">Unfinished</th><th class="r">Issues</th><th>Operator report</th></tr></thead><tbody>
+      ${rows
+        .map((r) => {
+          const c = cur(r);
+          return `<tr data-recon="${esc(r.id)}"><td class="nowrap">${shortDay(r.day)}</td><td>${esc(opName(r.operatorId))}</td><td>${reconPill(r.status)}</td><td class="r num">${num(c?.[1].bets ?? 0)}</td><td class="r num">${c ? money(c[1].bet, c[0]) : '—'}</td><td class="r num">${c ? money(c[1].win, c[0]) : '—'}</td><td class="r num">${c ? money(c[1].net, c[0]) : '—'}</td>
+            <td class="r num ${r.pending ? 'warn' : ''}">${num(r.pending)}</td><td class="r num ${r.unfinished ? 'warn' : ''}">${num(r.unfinished)}</td><td class="r num ${r.roundIssues.length ? 'neg' : ''}">${num(r.roundIssues.length)}</td><td class="muted small">${r.operatorReport ? `${num(r.operatorReport.rows)} rows · ${num(r.diffs?.length ?? 0)} diffs` : '—'}</td></tr>`;
+        })
+        .join('')}</tbody></table>` : `<div class="empty small">No reconciliations yet.${can('rgs:write') ? ' Run one above.' : ''}</div>`}</div>`);
+  const form = $('[data-rf]');
+  form.addEventListener('change', (e) => {
+    if ((e.target as HTMLElement).getAttribute('name') === 'op') location.hash = `#/recon?op=${(e.target as HTMLSelectElement).value}`;
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form as HTMLFormElement);
+    const ops = f.get('op') ? [String(f.get('op'))] : operators.map((o) => o.id);
+    try {
+      for (const id of ops) await call('runRecon', { operatorId: id, day: f.get('day') });
+      toast(`Reconciled ${ops.length} operator${ops.length > 1 ? 's' : ''}`, 'ok');
+      void reconPage(q);
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+  $('[data-page]').onclick = (e) => {
+    const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-recon]');
+    if (tr) void reconModal(tr.dataset.recon!, () => void reconPage(q));
+  };
+}
+
+// ------------------------------------------------------------------ free spins
+
+function grantDialog(done: () => void) {
+  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
+  const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
+  const { panel, close } = modal(`<span class="kicker">Free spins</span><h2>Give free spins</h2>
+    <p class="muted small">The player sees them the next time they open one of the games. Spins cost them nothing; wins go to their balance tagged with the campaign, so the casino can apply its own bonus rules.</p>
+    <form class="form" data-gr>
+      <div class="pol-grid">
+        <label>Operator<select name="operatorId">${operators.map((o) => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label>
+        <label>Player id <small>the casino’s own id for the player</small><input name="playerId" required placeholder="e.g. 88123"></label>
+        <label>Campaign <small>groups grants in reports</small><input name="campaignId" required pattern="[\\w.\\-]{1,64}" placeholder="welcome-dec"></label>
+        <label>Spins<input name="count" type="number" min="1" max="1000" value="10" required></label>
+        <label>Bet per spin <small>USD</small><input name="bet" type="number" min="0.1" step="0.1" value="1" required></label>
+        <label>Expires<input name="expires" type="date" value="${in7}" min="${today()}" required></label>
+      </div>
+      <fieldset><legend>Games</legend><div class="chk">${slots.map((g, i) => `<label><input type="checkbox" name="games" value="${esc(g.id)}" ${i === 0 ? 'checked' : ''}> ${esc(g.name)}</label>`).join('')}</div></fieldset>
+      <button class="btn gold sm">Give spins</button>
+    </form>`, { wide: true });
+  panel.querySelector('[data-gr]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const gameIds = f.getAll('games').map(String);
+    if (!gameIds.length) return toast('Pick at least one game', 'err');
+    const opId = String(f.get('operatorId'));
+    const op = operators.find((o) => o.id === opId);
+    try {
+      await call('grantFreeRounds', {
+        operatorId: opId,
+        input: { playerId: String(f.get('playerId')).trim(), campaignId: String(f.get('campaignId')).trim(), gameIds, currency: op?.currencies[0] ?? 'USDT', bet: Math.round(Number(f.get('bet')) * M), count: Number(f.get('count')), expiresAt: Date.parse(String(f.get('expires')) + 'T23:59:59Z') },
+      });
+      close();
+      toast('Free spins given', 'ok');
+      done();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+async function freeSpinsPage() {
+  title('Free spins');
+  const [camps, grants] = await Promise.all([call<any[]>('freeRoundCampaigns', {}), call<FreeRoundGrant[]>('freeRounds', { limit: 200 })]);
+  const tot = camps.reduce((t, c) => ({ spins: t.spins + c.spins, used: t.used + c.used, won: t.won + c.won, active: t.active + c.active }), { spins: 0, used: 0, won: 0, active: 0 });
+  page(`
+    <div class="page-h"><p class="muted">Promotional spins given to players by operators (through the API) or from here. Each spin is played at the granted bet and paid like any win, tagged with its campaign.</p>${can('rgs:write') ? '<button class="btn gold sm" data-give>Give free spins</button>' : ''}</div>
+    <section class="kpis four">
+      <div class="kpi"><span>Live grants</span><b>${num(tot.active)}</b></div>
+      <div class="kpi"><span>Spins given</span><b>${num(tot.spins)}</b></div>
+      <div class="kpi"><span>Spins played</span><b>${num(tot.used)}</b><small class="muted">${tot.spins ? pct(tot.used / tot.spins) : '—'} taken up</small></div>
+      <div class="kpi"><span>Paid out</span><b>${usd(tot.won, true)}</b></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Campaigns</h2></div>
+      ${camps.length ? `<table class="tbl"><thead><tr><th>Campaign</th><th>Operator</th><th>Games</th><th class="r">Players</th><th class="r">Spins</th><th class="r">Played</th><th class="r">Paid out</th><th class="r">Live</th><th>Last grant</th></tr></thead><tbody>
+      ${camps.map((c) => `<tr><td><b>${esc(c.campaignId)}</b></td><td>${esc(opName(c.operatorId))}</td><td class="small">${c.games.map((g: string) => esc(gameName(g))).join(', ')}</td><td class="r num">${num(c.players)}</td><td class="r num">${num(c.spins)}</td><td class="r num">${num(c.used)}</td><td class="r num">${money(c.won, c.currency)}</td><td class="r num">${num(c.active)}</td><td class="muted nowrap">${ago(c.lastAt)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No campaigns yet.</div>'}
+    </div>
+    <div class="card"><div class="card-h"><h2>Latest grants</h2></div>
+      ${grants.length ? `<table class="tbl"><thead><tr><th>Given</th><th>Player</th><th>Campaign</th><th>Games</th><th class="r">Bet</th><th class="r">Played</th><th class="r">Won</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody>
+      ${grants.map((g) => `<tr><td class="nowrap muted">${ago(g.createdAt)}</td><td class="mono small">${esc(g.playerId)}</td><td>${esc(g.campaignId)}</td><td class="small">${g.gameIds.map((x) => esc(gameName(x))).join(', ')}</td><td class="r num">${money(g.bet, g.currency)}</td><td class="r num">${g.used} / ${g.total}</td><td class="r num">${money(g.won, g.currency)}</td><td class="nowrap muted">${shortDay(new Date(g.expiresAt).toISOString().slice(0, 10))}</td><td><span class="pill fr-${esc(g.status)}">${esc(g.status)}</span></td>
+        <td class="r">${can('rgs:write') && g.status === 'active' ? `<button class="btn ghost sm" data-cancel="${esc(g.id)}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No free spins given yet.</div>'}
+    </div>`);
+  $('[data-give]')?.addEventListener('click', () => grantDialog(() => void freeSpinsPage()));
+  $('[data-page]').onclick = async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cancel]');
+    if (!b) return;
+    try {
+      await call('cancelFreeRounds', { id: b.dataset.cancel });
+      toast('Grant cancelled', 'ok');
+      void freeSpinsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  };
 }
 
 // ------------------------------------------------------------------ team & settings

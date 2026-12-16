@@ -168,7 +168,7 @@ describe('platform', () => {
     const pending = await p.store.list('txs', { where: { status: 'pending' } });
     expect(pending).toHaveLength(1);
     failCredit = false;
-    const res = await p.retryPending();
+    const res = await p.retryPending({ force: true });
     expect(res.paid).toBe(1);
     const r2 = await p.round(pending[0]!.roundId!);
     expect(r2.status).toBe('closed');

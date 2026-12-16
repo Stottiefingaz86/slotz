@@ -41,12 +41,34 @@ export class PlatformRgs {
       this.serverSeedHash = 'replay';
       return { currency: r.currency, replay: { bet: r.bet / MICRO, mode: r.mode } };
     }
-    const a = await this.client.call<{ balance: number; betLevels: number[]; session: { currency: string; lobbyUrl?: string }; fairness: { serverSeedHash: string; clientSeed: string }; tables: Partial<Record<Mode, number>> }>('game', 'authenticate', { session: this.session });
+    type Auth = {
+      balance: number; betLevels: number[]; session: { currency: string; lobbyUrl?: string }; fairness: { serverSeedHash: string; clientSeed: string }; tables: Partial<Record<Mode, number>>;
+      cart?: { count: number; capacity: number };
+      freeRounds?: FreeRounds[];
+      resume?: { round: { id: string; bet: number; mode: Mode; win: number }; book: Book };
+    };
+    const a = await this.client.call<Auth>('game', 'authenticate', { session: this.session });
     this.serverSeedHash = a.fairness.serverSeedHash;
     this.cs = a.fairness.clientSeed;
     this.totals = a.tables;
     this.lobbyUrl = a.session.lobbyUrl;
-    return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels, cart: (a as { cart?: { count: number; capacity: number } }).cart };
+    this.currency = a.session.currency;
+    this.fr = a.freeRounds?.find((f) => f.remaining > 0);
+    if (this.fr) freePill(this.fr, this.currency, 'start');
+    const resume = a.resume ? { roundId: a.resume.round.id, book: a.resume.book, bet: a.resume.round.bet / MICRO, mode: a.resume.round.mode, win: a.resume.round.win / MICRO } : undefined;
+    return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels, cart: a.cart, resume };
+  }
+
+  /** free spins granted by the operator, in play for this game */
+  private fr?: FreeRounds;
+  private currency = '';
+
+  freeRound() {
+    return this.fr && this.fr.remaining > 0 ? { bet: this.fr.bet / MICRO, remaining: this.fr.remaining, total: this.fr.total } : undefined;
+  }
+
+  async seen(roundId: string) {
+    if (this.session) await this.client.call('game', 'seen', { session: this.session, roundId }).catch(() => undefined);
   }
 
   async play(mode: Mode, _force: unknown, bet: number) {
@@ -55,8 +77,19 @@ export class PlatformRgs {
       const record: Record_ = { nonce: r.nonce, clientSeed: r.clientSeed, mode: r.mode, bookId: r.bookId, ticket: r.ticket, forced: false };
       return { book: this.replayData.book, record };
     }
-    type Res = { round: { nonce: number; clientSeed: string; bookId: number; ticket: number; mode?: Mode }; book: Book; balance: number; fairness: { serverSeedHash: string }; cart?: { count: number; capacity: number; added: number; full: boolean }; bonus?: Res };
-    const res = await this.client.call<Res>('game', 'play', { session: this.session, mode, bet: Math.round(bet * MICRO) });
+    type Res = {
+      round: { id: string; nonce: number; clientSeed: string; bookId: number; ticket: number; mode?: Mode };
+      book: Book; balance: number; fairness: { serverSeedHash: string };
+      cart?: { count: number; capacity: number; added: number; full: boolean };
+      bonus?: Res; feature?: boolean; freeRound?: FreeRounds;
+    };
+    const free = mode === 'base' && this.fr && this.fr.remaining > 0 ? this.fr : undefined;
+    const res = await this.client.call<Res>('game', 'play', { session: this.session, mode, bet: Math.round(bet * MICRO), freeRoundId: free?.id });
+    if (res.freeRound) {
+      this.fr = res.freeRound;
+      freePill(res.freeRound, this.currency, res.freeRound.remaining > 0 ? 'update' : 'done');
+      if (res.freeRound.remaining <= 0) this.fr = undefined;
+    }
     const record: Record_ = { nonce: res.round.nonce, clientSeed: res.round.clientSeed, mode, bookId: res.round.bookId, ticket: res.round.ticket, forced: false };
     this.serverSeedHash = res.fairness.serverSeedHash;
     this.history.push(record);
@@ -68,7 +101,7 @@ export class PlatformRgs {
       this.history.push(rec);
       bonus = { book: b.book, record: rec, balance: b.balance / MICRO };
     }
-    return { book: res.book, record, balance: res.balance / MICRO, cart: res.cart, bonus };
+    return { book: res.book, record, balance: res.balance / MICRO, cart: res.cart, bonus, roundId: res.round.id, feature: res.feature };
   }
 
   async rotate() {
@@ -113,4 +146,51 @@ export async function platformFromUrl(gameId: string, data: { modes: Partial<Rec
   };
   const notify = (balance: number) => embedded && window.parent.postMessage({ type: 'slotmaker:balance', balance }, '*');
   return { rgs, onHome, notify, replay: !!replay };
+}
+
+interface FreeRounds {
+  id: string;
+  remaining: number;
+  total: number;
+  /** micros */
+  bet: number;
+  /** micros won on the grant so far */
+  won: number;
+}
+
+/**
+ * The free-spins pill: a small glass bar under the game's top bar while operator
+ * free spins are in play ("FREE SPINS 3 of 10 · $1.00 · won $4.20"), and a short
+ * summary when the last one lands.
+ */
+function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | 'done') {
+  if (typeof document === 'undefined') return;
+  const money = (m: number) => {
+    const v = m / MICRO;
+    return currency === 'USD' || currency === 'USDT' || currency === 'USDC' ? '$' + v.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : `${v.toLocaleString('en', { maximumFractionDigits: 8 })} ${currency}`;
+  };
+  let el = document.getElementById('sz-free');
+  if (!el) {
+    const css = document.createElement('style');
+    css.textContent = `#sz-free{position:fixed;left:50%;top:calc(74px + var(--sm-top,env(safe-area-inset-top,0px)));transform:translate(-50%,-8px);z-index:6;display:flex;align-items:center;gap:10px;
+      padding:7px 14px 7px 8px;border-radius:999px;background:rgba(18,14,32,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+      box-shadow:0 8px 30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(182,164,255,.18);color:#efeaff;font:600 13px/1 system-ui,-apple-system,'Segoe UI',sans-serif;
+      letter-spacing:.01em;white-space:nowrap;opacity:0;transition:opacity .35s ease,transform .35s ease;pointer-events:none}
+      #sz-free.on{opacity:1;transform:translate(-50%,0)}
+      #sz-free .t{padding:5px 9px;border-radius:999px;background:linear-gradient(180deg,#8b6cff,#6a4cf0);color:#fff;font-weight:800;font-size:11px;letter-spacing:.08em}
+      #sz-free .n{font-variant-numeric:tabular-nums}#sz-free .d{opacity:.45}
+      #sz-free .w{color:#b9a6ff;font-variant-numeric:tabular-nums}
+      @media (max-width:420px){#sz-free{font-size:12px;gap:8px}#sz-free .each{display:none}}`;
+    document.head.appendChild(css);
+    el = document.createElement('div');
+    el.id = 'sz-free';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.innerHTML =
+    phase === 'done'
+      ? `<span class="t">FREE SPINS</span><span>Complete</span><span class="d">·</span><span class="w">You won ${money(f.won)}</span>`
+      : `<span class="t">FREE SPINS</span><span class="n">${f.remaining} left</span><span class="d each">·</span><span class="n each">${money(f.bet)} each</span>${f.won ? `<span class="d">·</span><span class="w">won ${money(f.won)}</span>` : ''}`;
+  requestAnimationFrame(() => el!.classList.add('on'));
+  if (phase === 'done') setTimeout(() => el?.classList.remove('on'), 5000);
 }

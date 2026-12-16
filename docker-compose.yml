@@ -1,0 +1,29 @@
+# Production-like RGS on your machine: Postgres + the RGS (back office at http://localhost:8080/admin/).
+#   ADMIN_PASSWORD=choose-one docker compose up --build
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: slotzi
+      POSTGRES_PASSWORD: slotzi
+      POSTGRES_DB: rgs
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U slotzi -d rgs']
+      interval: 5s
+      retries: 10
+  rgs:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://slotzi:slotzi@db:5432/rgs
+      PUBLIC_URL: http://localhost:8080/
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-owner@slotzi.dev}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      MOCK_OPERATOR: 'on'
+    ports: ['8080:8080']
+    volumes: [rgsdata:/data]
+volumes:
+  pgdata:
+  rgsdata:

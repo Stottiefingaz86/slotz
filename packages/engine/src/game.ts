@@ -9,7 +9,7 @@ import { EventBus, type GameEvents } from './bus.js';
 import { Camera } from './camera.js';
 import { Fx, FxTextures } from './fx.js';
 import { Banner, BigWin, FONT, WinCounter, WinTag, fonts, style } from './hud.js';
-import { LocalRgs, type DemoData, type ForceOption, type RgsLike } from './localRgs.js';
+import { LocalRgs, type DemoData, type ForceOption, type ResumeRound, type RgsLike } from './localRgs.js';
 import { Particles } from './particles.js';
 import { BookPlayer } from './player.js';
 import { SPEEDS, type SpeedPreset } from './presets.js';
@@ -328,6 +328,14 @@ export class Game {
         const min = Math.min(...this.betLevels);
         this.moneyDp = Math.max(2, Math.min(8, Math.ceil(-Math.log10(min)) + 1));
       }
+      // operator free spins: show their bet on the bet control
+      const free = this.rgs.freeRound?.();
+      if (free) this.forceBet(free.bet);
+      if (start.resume) {
+        this.pendingResume = start.resume;
+        // the shell's notice bar is up once the intro is gone
+        setTimeout(() => this.bus.emit('notice', { message: 'Your last bonus round was interrupted. Press spin to finish watching it. The win is already in your balance.' }), 1500);
+      }
       if (start.replay) {
         this.replay = start.replay;
         this.forceBet(start.replay.bet);
@@ -553,11 +561,31 @@ export class Game {
     return url;
   }
 
+  /** a feature round interrupted last time: shown on the next spin press, already paid */
+  private pendingResume?: ResumeRound;
+
+  private async playResume(r: ResumeRound) {
+    this.busy = true;
+    this.pendingResume = undefined;
+    try {
+      this.bus.emit('roundStart', { bet: r.bet, mode: r.mode });
+      const payoutX = await this.player.play(r.book);
+      this.bus.emit('roundResult', { time: Date.now(), mode: r.mode, bet: r.bet, cost: 0, payoutX, win: payoutX * r.bet, bookId: r.book.id, nonce: 0, forced: false });
+      await this.rgs.seen?.(r.roundId);
+    } finally {
+      this.busy = false;
+    }
+    return null;
+  }
+
   async spin(mode: string = 'base'): Promise<number | null> {
     if (this.busy) return null;
+    if (this.pendingResume) return this.playResume(this.pendingResume);
     const cost = mode === 'base' ? 1 : (this.data.modes[mode]?.cost ?? this.data.modes.bonusBuy?.cost ?? 100);
-    const bet = this.bet;
-    const price = cost * bet;
+    // operator free spins: the grant fixes the bet and the spin costs nothing
+    const free = mode === 'base' ? this.rgs.freeRound?.() : undefined;
+    const bet = free ? free.bet : this.bet;
+    const price = free ? 0 : cost * bet;
     if (price > this.balance + 1e-9) {
       this.bus.emit('balance', { balance: this.balance });
       return null;
@@ -587,6 +615,7 @@ export class Game {
     try {
       const { book, record } = res;
       const payoutX = await this.player.play(book);
+      if (res.feature && res.roundId) void this.rgs.seen?.(res.roundId);
       const win = payoutX * bet;
       this.balance = res.balance ?? this.balance + win;
       this.bus.emit('balance', { balance: this.balance });

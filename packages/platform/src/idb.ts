@@ -1,7 +1,7 @@
 import { matches, sortPage, SORT_KEY, type ListQuery, type Store } from './store.js';
 import type { Coll, Collections } from './types.js';
 
-const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings'];
+const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings', 'ledger', 'heads', 'recons', 'freeRounds'];
 
 /**
  * IndexedDB store for the in-browser platform demo. Every page of the demo
@@ -9,13 +9,14 @@ const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'ro
  * back office. Falls back to memory if IndexedDB is unavailable.
  */
 export class IdbStore implements Store {
+  readonly kind = 'indexeddb';
   private db!: IDBDatabase;
   constructor(private name = 'slotmaker-platform') {}
 
   static async open(name?: string) {
     const s = new IdbStore(name);
     s.db = await new Promise<IDBDatabase>((res, rej) => {
-      const r = indexedDB.open(s.name, 1);
+      const r = indexedDB.open(s.name, 2);
       r.onupgradeneeded = () => {
         for (const c of COLLS) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
       };

@@ -107,12 +107,25 @@ class ModeTable {
  * the platform client both implement it; a platform session also returns the
  * wallet balance after each round.
  */
+/** a feature round the player left mid-way, to finish showing on the next launch */
+export interface ResumeRound {
+  roundId: string;
+  book: DemoBook;
+  bet: number;
+  mode: string;
+  win: number;
+}
+
 export interface RgsLike {
   serverSeedHash: string;
   clientSeed: string;
   history: RoundRecord[];
-  init(): Promise<void | { balance?: number; currency?: string; betLevels?: number[]; replay?: { bet: number; mode: string } }>;
-  play(mode: string, force: ForceOption, bet: number): Promise<{ book: DemoBook; record: RoundRecord; balance?: number }>;
+  init(): Promise<void | { balance?: number; currency?: string; betLevels?: number[]; replay?: { bet: number; mode: string }; resume?: ResumeRound }>;
+  play(mode: string, force: ForceOption, bet: number): Promise<{ book: DemoBook; record: RoundRecord; balance?: number; roundId?: string; feature?: boolean }>;
+  /** operator-granted free spins in play: their fixed bet (in currency units) and how many are left */
+  freeRound?(): { bet: number; remaining: number; total: number } | undefined;
+  /** tell the server a feature round was shown to the end (so it is not replayed on the next launch) */
+  seen?(roundId: string): Promise<void>;
   rotate(): Promise<{ revealed: string; revealedHash: string; rounds: RoundRecord[] }>;
   verify(serverSeed: string, expectedHash: string, rounds: RoundRecord[]): Promise<{ ok: boolean; checked: number; reason?: string }>;
 }

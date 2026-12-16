@@ -27,6 +27,10 @@ export const SORT_KEY: { [K in Coll]: keyof Collections[K] & string } = {
   adminSessions: 'expiresAt',
   audit: 'at',
   settings: 'id',
+  ledger: 'seq',
+  heads: 'id',
+  recons: 'day',
+  freeRounds: 'createdAt',
 };
 
 /**
@@ -39,6 +43,13 @@ export interface Store {
   del(c: Coll, id: string): Promise<void>;
   list<C extends Coll>(c: C, q?: ListQuery<Collections[C]>): Promise<Collections[C][]>;
   count(c: Coll, q?: ListQuery<unknown>): Promise<number>;
+  /**
+   * Run `fn` while holding a named lock. Optional: stores shared by several
+   * server instances (Postgres) implement it; otherwise the platform locks in-process.
+   */
+  lock?<T>(key: string, fn: () => Promise<T>): Promise<T>;
+  /** short name for health pages ('memory', 'indexeddb', 'sqlite', 'postgres') */
+  readonly kind?: string;
 }
 
 export function matches<T>(v: T, q: ListQuery<T> | undefined, key: string): boolean {
@@ -62,6 +73,7 @@ export function sortPage<T>(rows: T[], q: ListQuery<T> | undefined, key: string)
 }
 
 export class MemoryStore implements Store {
+  readonly kind = 'memory';
   private data = new Map<Coll, Map<string, unknown>>();
   private coll(c: Coll) {
     let m = this.data.get(c);

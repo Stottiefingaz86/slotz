@@ -8,12 +8,16 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p packages/math && tsc -p packages/engine --noEmit"
+    "typecheck": "tsc -p packages/math && tsc -p packages/engine --noEmit",
+    "rgs": "tsx apps/server/src/main.ts",
+    "build:prod": "VITE_RGS_ONLY=1 bash tools/platform/build.sh"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/titan-one": "^5.3.1",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",

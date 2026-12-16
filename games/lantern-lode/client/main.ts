@@ -72,7 +72,9 @@ const st = {
   local: null as null | { rgs: LocalRgs },
   remote: null as null | Awaited<ReturnType<typeof platformFromUrl>>,
 };
-const bet = () => st.bets[st.betIndex]!;
+/** the bet of the spin in play: an operator free spin fixes it for that spin */
+let spinBet: number | undefined;
+const bet = () => spinBet ?? st.bets[st.betIndex]!;
 const pegged = () => /^(USD|USDT|USDC)$/i.test(st.currency);
 const cash = (x: number) => {
   const n = x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -111,7 +113,8 @@ async function playRound(): Promise<Played> {
 
 async function spin() {
   if (st.busy) return;
-  if (bet() > st.balance + 1e-9) {
+  spinBet = st.remote?.rgs?.freeRound?.()?.bet;
+  if (spinBet === undefined && bet() > st.balance + 1e-9) {
     stopAuto();
     chrome.toast('Not enough balance');
     return;
@@ -124,6 +127,7 @@ async function spin() {
     r = await playRound();
   } catch (e) {
     st.busy = false;
+    spinBet = undefined;
     stopAuto();
     sync();
     chrome.toast(String((e as Error)?.message ?? e));
@@ -146,6 +150,10 @@ async function spin() {
     setBalance(finalBalance);
     cart.set(st.cart, false);
   }
+  // the feature has been shown to the end: the platform will not replay it on the next launch
+  const done = r as Played & { roundId?: string; feature?: boolean };
+  if (done.feature && done.roundId) void st.remote?.rgs?.seen?.(done.roundId);
+  spinBet = undefined;
   gsap.globalTimeline.timeScale(1);
   st.busy = false;
   sync();

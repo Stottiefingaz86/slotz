@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+apps/server/data
+games/*/client/dist
+build/par/cache
+.git
+*.log
+.env

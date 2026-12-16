@@ -3,6 +3,7 @@ import { dispatch, type Scope } from './dispatch.js';
 import { IdbStore } from './idb.js';
 import { Platform } from './platform.js';
 import { MemoryStore, type Store } from './store.js';
+import { GENESIS, chainHash } from './chain.js';
 import { PlatformError, type Coll, type Collections, type GameEntry, type Mode } from './types.js';
 
 /** How our web apps talk to the platform: the real server, or the in-browser demo. */
@@ -101,6 +102,10 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     } catch {
       /* no server: browser demo */
     }
+    // a production build (VITE_RGS_ONLY=1) never runs the platform in the browser:
+    // outcomes and money only ever come from the RGS
+    if ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_RGS_ONLY === '1')
+      throw new PlatformError('WALLET_ERROR', 'The game server is unreachable. Please try again in a moment.');
     let store: Store;
     let idb: IdbStore | undefined;
     try {
@@ -114,7 +119,7 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     const have = await store.get('settings', 'global');
     const stamp = (have as unknown as { seedVersion?: number } | undefined)?.seedVersion;
     if (seed && stamp !== seed.version) {
-      rebase(seed);
+      if (rebase(seed)) await rechain(seed);
       if (idb) {
         await idb.clear();
         await idb.load(seed);
@@ -154,21 +159,39 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
 function rebase(seed: SeedData) {
   const DAY = 86_400_000;
   const settings = (seed.settings?.[0] ?? {}) as { seededAt?: number };
-  if (!settings.seededAt) return;
+  if (!settings.seededAt) return 0;
   const days = Math.floor(Date.now() / DAY) - Math.floor(settings.seededAt / DAY);
-  if (days <= 0) return;
+  if (days <= 0) return 0;
   const dt = days * DAY;
   const shiftDay = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') + dt).toISOString().slice(0, 10);
   for (const rows of Object.values(seed)) {
     if (!Array.isArray(rows)) continue;
     for (const r of rows as unknown as Record<string, unknown>[]) {
-      for (const k of ['createdAt', 'closedAt', 'at', 'lastSeenAt', 'lastLoginAt', 'seededAt']) if (typeof r[k] === 'number') r[k] = (r[k] as number) + dt;
+      for (const k of ['createdAt', 'closedAt', 'at', 'lastSeenAt', 'lastLoginAt', 'seededAt', 'expiresAt', 'nextAttemptAt', 'runAt', 'receivedAt']) if (typeof r[k] === 'number') r[k] = (r[k] as number) + dt;
       if (typeof r.day === 'string') {
         const old = r.day;
         r.day = shiftDay(old);
         if (typeof r.id === 'string' && r.id.startsWith(old)) r.id = (r.day as string) + r.id.slice(old.length);
+        if (typeof r.id === 'string' && r.id.endsWith('|' + old)) r.id = r.id.slice(0, -old.length) + r.day;
       }
     }
+  }
+  return dt;
+}
+
+/** The demo seed's chains, re-linked after its timestamps were moved to today (their content changed). */
+async function rechain(seed: SeedData) {
+  const heads = ((seed as unknown as { heads?: { id: string; seq: number; hash: string; at: number; detail?: unknown }[] }).heads ??= []);
+  for (const chain of ['audit', 'ledger'] as const) {
+    const rows = ((seed as unknown as Record<string, { seq?: number; prev?: string; hash?: string }[] | undefined>)[chain] ?? []).filter((r) => r.seq !== undefined).sort((a, b) => a.seq! - b.seq!);
+    let prev = GENESIS;
+    for (const r of rows) {
+      r.prev = prev;
+      r.hash = await chainHash(prev, r as Record<string, unknown>);
+      prev = r.hash;
+    }
+    const h = heads.find((x) => x.id === chain);
+    if (h) h.hash = prev;
   }
 }
 

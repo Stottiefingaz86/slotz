@@ -4,7 +4,7 @@ import type { Coll, Collections } from '../../../packages/platform/src/types.js'
 
 const COLLS = Object.keys(SORT_KEY) as Coll[];
 /** columns pulled out of the JSON for indexed filtering */
-const INDEXED = ['operatorId', 'playerId', 'gameId', 'status', 'day'] as const;
+const INDEXED = ['operatorId', 'playerId', 'gameId', 'status', 'day', 'roundId', 'campaignId'] as const;
 
 /**
  * SQLite store (node:sqlite, no native deps). One table per collection:
@@ -12,12 +12,20 @@ const INDEXED = ['operatorId', 'playerId', 'gameId', 'status', 'day'] as const;
  * Swap for Postgres in production by implementing the same Store interface.
  */
 export class SqliteStore implements Store {
+  readonly kind = 'sqlite';
   private db: DatabaseSync;
   constructor(path: string) {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;');
     for (const c of COLLS) {
       this.db.exec(`CREATE TABLE IF NOT EXISTS "${c}" (id TEXT PRIMARY KEY, sk, ${INDEXED.map((k) => `"${k}" TEXT`).join(', ')}, doc TEXT NOT NULL)`);
+      // columns added after a database was created: add and backfill from the JSON
+      const have = new Set((this.db.prepare(`PRAGMA table_info("${c}")`).all() as { name: string }[]).map((r) => r.name));
+      for (const k of INDEXED)
+        if (!have.has(k)) {
+          this.db.exec(`ALTER TABLE "${c}" ADD COLUMN "${k}" TEXT`);
+          this.db.exec(`UPDATE "${c}" SET "${k}" = json_extract(doc, '$.${k}')`);
+        }
       this.db.exec(`CREATE INDEX IF NOT EXISTS "${c}_sk" ON "${c}"(sk)`);
       for (const k of INDEXED) this.db.exec(`CREATE INDEX IF NOT EXISTS "${c}_${k}" ON "${c}"("${k}")`);
     }

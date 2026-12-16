@@ -188,7 +188,15 @@ export interface SeedPair {
   revealed: { serverSeed: string; serverSeedHash: string; clientSeed: string; lastNonce: number; at: number }[];
 }
 
-export type RoundStatus = 'open' | 'debited' | 'closed' | 'rolledBack' | 'failed';
+export type RoundStatus = 'open' | 'debited' | 'closed' | 'rolledBack' | 'failed' | 'voided';
+/** how an unfinished round was finished by someone other than the player */
+export interface RoundResolution {
+  action: 'completed' | 'voided' | 'resumed';
+  /** 'system:recovery' for the sweeper, an admin's email otherwise */
+  by: string;
+  at: number;
+  reason?: string;
+}
 
 export interface Round {
   id: string;
@@ -216,6 +224,12 @@ export interface Round {
   tags: string[];
   createdAt: number;
   closedAt?: number;
+  /** set when the round was finished by the recovery sweeper or an admin */
+  resolution?: RoundResolution;
+  /** played on an operator-granted free spin */
+  freeRound?: { grantId: string; campaignId: string };
+  /** a feature round (free spins, bonus) the client has not finished showing; replayed on the next launch */
+  seen?: boolean;
 }
 
 export type TxType = 'bet' | 'win' | 'rollback' | 'deposit' | 'adjust';
@@ -233,6 +247,15 @@ export interface Tx {
   status: 'ok' | 'failed' | 'pending';
   error?: string;
   createdAt: number;
+  /** rollback: the tx it reverses */
+  refTxId?: string;
+  /** pending wins and rollbacks: delivery attempts so far and when the next one is due */
+  attempts?: number;
+  nextAttemptAt?: number;
+  /** still pending after many attempts: shown to finance in the back office */
+  review?: boolean;
+  /** the win came from an operator-granted free spin */
+  promo?: { grantId: string; campaignId: string };
 }
 
 /** Internal wallet account (operators on internal wallet, and our own demo casino) */
@@ -293,6 +316,109 @@ export interface AuditEntry {
   action: string;
   target: string;
   detail?: unknown;
+  /** hash chain: position, previous entry's hash, this entry's hash */
+  seq?: number;
+  prev?: string;
+  hash?: string;
+}
+
+/** Append-only, hash-chained record of every money movement (each tx state change is one entry). */
+export interface LedgerEntry {
+  /** `lg_` + zero-padded seq */
+  id: string;
+  seq: number;
+  at: number;
+  txId: string;
+  roundId?: string;
+  operatorId: string;
+  playerId: string;
+  type: TxType;
+  amount: Micros;
+  currency: string;
+  status: Tx['status'];
+  balanceAfter?: Micros;
+  prev: string;
+  hash: string;
+}
+
+/** Head of a hash chain, or a background job's last run */
+export interface Head {
+  /** 'audit' | 'ledger' | 'job:<name>' */
+  id: string;
+  seq: number;
+  hash: string;
+  at: number;
+  detail?: unknown;
+}
+
+/** Totals of one currency in a reconciliation */
+export interface ReconTotals {
+  bets: number;
+  bet: Micros;
+  wins: number;
+  win: Micros;
+  rollbacks: number;
+  rollback: Micros;
+  /** bet - win - rollback: what the operator should have kept */
+  net: Micros;
+}
+
+/** One operator's day, matched against our ledger and (when sent) the operator's own report */
+export interface Recon {
+  /** `${operatorId}|${day}` */
+  id: string;
+  day: string;
+  operatorId: string;
+  status: 'clean' | 'issues' | 'matched' | 'mismatch';
+  totals: Record<string, ReconTotals>;
+  txs: number;
+  pending: number;
+  failed: number;
+  /** rounds of the day still open or debited */
+  unfinished: number;
+  /** rounds whose stake or win does not equal the sum of their transactions */
+  roundIssues: { roundId: string; problem: string }[];
+  operatorReport?: { rows: number; totals: Record<string, ReconTotals>; receivedAt: number; by: string };
+  diffs?: { txId: string; problem: 'missingAtOperator' | 'missingAtUs' | 'amountMismatch' | 'typeMismatch'; ours?: Micros; theirs?: Micros }[];
+  runAt: number;
+  runBy: string;
+}
+
+/** Free spins an operator (or the back office) gave a player */
+export interface FreeRoundGrant {
+  id: string;
+  operatorId: string;
+  playerId: string;
+  /** groups grants for reporting, e.g. 'welcome-dec' */
+  campaignId: string;
+  gameIds: string[];
+  currency: string;
+  /** bet per spin, micros */
+  bet: Micros;
+  total: number;
+  used: number;
+  /** total won on these spins, micros */
+  won: Micros;
+  expiresAt: number;
+  status: 'active' | 'used' | 'expired' | 'cancelled';
+  createdAt: number;
+  createdBy: string;
+  /** operator's own reference, echoed back on wins */
+  externalRef?: string;
+}
+
+/** How the RGS treats unfinished rounds and undelivered payments */
+export interface RgsPolicy {
+  /** stateful games (blackjack, chicken) left mid-round are finished after this many minutes */
+  autoCompleteAfterMin: number;
+  /** complete = play it out the safest way for the player; void = refund every stake */
+  unfinishedAction: 'complete' | 'void';
+  /** single-call games (slots, scratch, plinko, wheel) stuck mid-settlement are repaired after this many seconds */
+  repairAfterSec: number;
+  /** a pending payment still undelivered after this many attempts is flagged for review (it keeps retrying) */
+  reviewAfterAttempts: number;
+  /** longest gap between delivery attempts, seconds */
+  maxRetryGapSec: number;
 }
 
 /** Platform-wide settings (one record, id 'global') */
@@ -304,6 +430,8 @@ export interface Settings {
   bigWinX: number;
   /** studio name shown in the lobby and catalogue */
   studioName: string;
+  /** unfinished rounds and payment retries */
+  rgs?: RgsPolicy;
 }
 
 export interface Collections {
@@ -320,6 +448,10 @@ export interface Collections {
   adminSessions: AdminSession;
   audit: AuditEntry;
   settings: Settings;
+  ledger: LedgerEntry;
+  heads: Head;
+  recons: Recon;
+  freeRounds: FreeRoundGrant;
 }
 export type Coll = keyof Collections;
 

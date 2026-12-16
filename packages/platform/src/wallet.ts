@@ -13,6 +13,8 @@ export interface WalletCall {
   type: 'bet' | 'win' | 'rollback';
   /** for rollback: the tx being reversed */
   refTxId?: string;
+  /** a win paid on an operator-granted free spin: lets the operator apply its bonus rules */
+  promo?: { grantId: string; campaignId: string };
 }
 
 export interface Wallet {

@@ -7,10 +7,12 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeTable, rowAt, type ModeTable } from '../../packages/platform/src/books.js';
+import { DemoBookSource, makeTable, rowAt, type ModeTable } from '../../packages/platform/src/books.js';
+import { GENESIS, chainHash } from '../../packages/platform/src/chain.js';
+import { MemoryStore } from '../../packages/platform/src/store.js';
 import { fairInt, hashPassword, randomHex, sha256Hex } from '../../packages/platform/src/crypto.js';
-import { dayOf } from '../../packages/platform/src/platform.js';
-import { BOOKLESS_MECHANICS, MICRO, type AdminUser, type AuditEntry, type DailyStat, type GameEntry, type Operator, type Player, type Round, type SeedPair, type Settings, type Tx, type Account } from '../../packages/platform/src/types.js';
+import { Platform, dayOf } from '../../packages/platform/src/platform.js';
+import { BOOKLESS_MECHANICS, MICRO, type AdminUser, type AuditEntry, type DailyStat, type GameEntry, type Operator, type Player, type Round, type SeedPair, type Settings, type Tx, type Account, type FreeRoundGrant, type Head, type LedgerEntry } from '../../packages/platform/src/types.js';
 
 const root = join(import.meta.dirname, '../..');
 const catalogue = JSON.parse(readFileSync(join(root, 'apps/web/public/catalogue.json'), 'utf8')) as GameEntry[];
@@ -56,7 +58,7 @@ const settings: Settings & { seedVersion: number; seededAt: number } = {
   bigWinX: 50,
   studioName: 'Slotzi',
   // bump whenever seeded accounts, operators or games change: browsers keep their demo data until this changes
-  seedVersion: 9,
+  seedVersion: 10,
   seededAt: NOW,
 };
 // typical stakes per currency, in that currency
@@ -182,6 +184,31 @@ for (const r of rounds.filter((x) => x.operatorId === 'lunar' && x.win > 0).slic
   const t = txs.find((x) => x.id === `${r.id}:win`)!;
   t.status = 'pending';
   t.error = 'WALLET_ERROR: HTTP 503';
+  t.attempts = 7;
+  t.nextAttemptAt = NOW + 4 * 60_000;
+}
+
+// ------------------------------------------------------------------ free-spin campaigns
+const slotIds = catalogue.filter((g) => tables.has(g.id) && !['crash', 'plinko', 'wheel', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status === 'live').map((g) => g.id);
+const freeRounds: FreeRoundGrant[] = [];
+for (const [opId, campaignId, n, spins, betUsd, daysAgoGiven] of [
+  ['northstar', 'welcome-dec', 46, 20, 0.2, 9],
+  ['northstar', 'xmas-drop', 31, 10, 1, 2],
+  ['house', 'vip-reload', 12, 25, 2, 4],
+] as const) {
+  const op = ops.find((o) => o.id === opId)!;
+  for (const p of byOp.get(opId)!.filter((x) => x.currency === 'USDT' || opId === 'house').slice(0, n)) {
+    const createdAt = NOW - daysAgoGiven * DAY + Math.floor(rnd() * DAY);
+    const used = rnd() < 0.18 ? 0 : Math.min(spins, Math.round(spins * (0.4 + rnd() * 0.8)));
+    const bet = Math.round((betUsd / (settings.fxToUsd[p.currency] ?? 1)) * MICRO);
+    let won = 0;
+    for (let i = 0; i < used; i++) won += Math.round(bet * Math.min(sample(tables.get(slotIds[0]!)!.base).payout, op.limits.maxWinX || 5000));
+    const expiresAt = createdAt + 7 * DAY;
+    freeRounds.push({
+      id: 'fr_' + randomHex(10), operatorId: opId, playerId: p.id, campaignId, gameIds: slotIds.slice(0, campaignId === 'vip-reload' ? 3 : 2), currency: p.currency, bet, total: spins, used, won,
+      expiresAt, status: used >= spins ? 'used' : expiresAt < NOW ? 'expired' : 'active', createdAt, createdBy: opId === 'house' ? 'owner@slotzi.dev' : `operator:${opId}`,
+    });
+  }
 }
 
 // house players have internal balances
@@ -205,8 +232,43 @@ const audit: AuditEntry[] = [
   { id: 'au_4', at: NOW - 12 * DAY, actor: 'owner@slotzi.dev', action: 'operator.update', target: 'lunar', detail: { limits: { minBet: 200000, maxBet: 100000000, maxWinX: 5000 } } },
   { id: 'au_5', at: NOW - 3 * DAY, actor: 'support@slotzi.dev', action: 'player.block', target: byOp.get('northstar')![3]!.id },
   { id: 'au_6', at: NOW - 1 * DAY, actor: 'owner@slotzi.dev', action: 'game.update', target: 'thunder-herd', detail: { status: 'live' } },
+  { id: 'au_7', at: NOW - 4 * DAY, actor: 'owner@slotzi.dev', action: 'freeRounds.grant', target: 'vip-reload', detail: { players: 12, count: 25 } },
+  { id: 'au_8', at: NOW - 30 * 60_000, actor: 'system:retry', action: 'tx.review', target: txs.find((t) => t.status === 'pending')?.id ?? '', detail: { attempts: 7 } },
 ];
 byOp.get('northstar')![3]!.blocked = true;
+
+// ------------------------------------------------------------------ hash chains, then a reconciliation run, as the RGS would have them
+audit.sort((a, b) => a.at - b.at);
+let prev = GENESIS;
+audit.forEach((a, i) => {
+  a.id = 'au_' + String(i + 1).padStart(12, '0');
+  a.seq = i + 1;
+});
+for (const a of audit) {
+  a.prev = prev;
+  a.hash = await chainHash(prev, a as unknown as Record<string, unknown>);
+  prev = a.hash;
+}
+const heads: Head[] = [{ id: 'audit', seq: audit.length, hash: prev, at: NOW }];
+const ledger: LedgerEntry[] = [];
+prev = GENESIS;
+for (const t of [...txs].sort((a, b) => a.createdAt - b.createdAt)) {
+  const seq = ledger.length + 1;
+  const e: LedgerEntry = { id: 'lg_' + String(seq).padStart(12, '0'), seq, at: t.createdAt, txId: t.id, roundId: t.roundId, operatorId: t.operatorId, playerId: t.playerId, type: t.type, amount: t.amount, currency: t.currency, status: t.status, balanceAfter: t.balanceAfter, prev, hash: '' };
+  e.hash = await chainHash(prev, e as unknown as Record<string, unknown>);
+  prev = e.hash;
+  ledger.push(e);
+}
+heads.push({ id: 'ledger', seq: ledger.length, hash: prev, at: NOW });
+// run reconciliation and the chain check on a copy, to ship their results too
+const mem = new MemoryStore();
+for (const [c, rows] of Object.entries({ settings: [settings], games: catalogue, operators: ops, players, rounds, txs, audit, ledger, heads, freeRounds }))
+  for (const r of rows as { id: string }[]) await mem.put(c as never, r as never);
+const sim = new Platform({ store: mem, books: new DemoBookSource(), now: () => NOW });
+await sim.runJob('reconcile');
+await sim.runJob('verify');
+const recons = await mem.list('recons', {});
+const jobHeads = await mem.list('heads', {});
 
 const out = {
   version: settings.seedVersion,
@@ -221,6 +283,10 @@ const out = {
   seeds: [...seeds.values()],
   admins,
   audit,
+  ledger,
+  heads: jobHeads,
+  recons,
+  freeRounds,
 };
 writeFileSync(join(root, 'apps/web/public/seed.json'), JSON.stringify(out));
 console.log(`seed: ${players.length} players, ${stats.size} daily rows, ${rounds.length} rounds, ${(JSON.stringify(out).length / 1e6).toFixed(1)} MB`);

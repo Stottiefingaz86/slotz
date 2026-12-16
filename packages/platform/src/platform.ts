@@ -18,11 +18,18 @@ import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256H
 import { walletCheck } from './walletCheck.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import type { ListQuery, Store } from './store.js';
+import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
 import {
   MICRO,
   PlatformError,
   type AdminUser,
   type AuditEntry,
+  type FreeRoundGrant,
+  type Head,
+  type LedgerEntry,
+  type Recon,
+  type ReconTotals,
+  type RgsPolicy,
   type DailyStat,
   type GameEntry,
   type Micros,
@@ -51,12 +58,12 @@ export interface PlatformDeps {
   launchBase?: string;
 }
 
-export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write';
+export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write' | 'rgs:write';
 
 const ROLE_PERMS: Record<Role, Permission[]> = {
-  owner: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write'],
-  admin: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write'],
-  finance: ['read', 'wallet:adjust'],
+  owner: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write', 'rgs:write'],
+  admin: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write', 'rgs:write'],
+  finance: ['read', 'wallet:adjust', 'rgs:write'],
   support: ['read', 'players:write'],
   viewer: ['read'],
 };
@@ -108,6 +115,17 @@ const DEFAULT_SETTINGS: Settings = {
   studioName: 'Slotzi',
 };
 
+export const DEFAULT_RGS: RgsPolicy = { autoCompleteAfterMin: 1440, unfinishedAction: 'complete', repairAfterSec: 120, reviewAfterAttempts: 12, maxRetryGapSec: 3600 };
+
+/** games whose rounds span several calls, with state kept on the session */
+const STATEFUL = ['blackjack', 'chicken'];
+
+/** a book's tags that mark a feature round (free spins, holds, bonus) the client should be able to replay */
+const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
+
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify'] as const;
+export type JobName = (typeof JOBS)[number];
+
 /**
  * The RGS: operators launch sessions, game clients play rounds, money moves
  * through the operator's wallet (seamless) or our ledger (internal), outcomes
@@ -122,6 +140,10 @@ export interface PlayResult {
   fairness: { serverSeedHash: string; clientSeed: string; nonce: number };
   cart?: { count: number; capacity: number; added: number; full: boolean };
   bonus?: PlayResult;
+  /** a feature round: the client calls `seen` once it has shown it to the end */
+  feature?: boolean;
+  /** the free-spin grant this round used, after it */
+  freeRound?: { id: string; remaining: number; total: number; bet: Micros; won: Micros };
 }
 
 /** one letter per blackjack action, kept on the round so it can be replayed */
@@ -135,6 +157,8 @@ export class Platform {
   private seamless?: Wallet;
   private now: () => number;
   private launchBase: string;
+  /** in-process locks (and, through the store, cross-instance ones) */
+  private locks = new Map<string, Promise<void>>();
   /** listeners for live events (big wins, rounds) */
   private listeners = new Set<(e: { type: 'round'; round: Round }) => void>();
 
@@ -168,8 +192,76 @@ export class Platform {
   // ------------------------------------------------------------------ audit
 
   async audit(actor: string, action: string, target: string, detail?: unknown) {
-    const e: AuditEntry = { id: randomId('au_'), at: this.now(), actor, action, target, detail };
-    await this.store.put('audit', e);
+    await this.chainAppend('audit', (seq) => ({ id: chainId('au_', seq), seq, at: this.now(), actor, action, target, detail: detail === undefined ? undefined : JSON.parse(JSON.stringify(detail)) }) as AuditEntry);
+  }
+
+  // ------------------------------------------------------------------ locks and hash chains
+
+  /**
+   * Run `fn` holding a named lock: game calls lock their session, so two
+   * requests on one session can never interleave (double spend, nonce reuse).
+   */
+  async withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const mine = new Promise<void>((r) => (release = r));
+    const tail = prev.then(() => mine);
+    this.locks.set(key, tail);
+    await prev;
+    try {
+      return this.store.lock ? await this.store.lock(key, fn) : await fn();
+    } finally {
+      release();
+      if (this.locks.get(key) === tail) this.locks.delete(key);
+    }
+  }
+
+  /** Append to the audit trail or the money ledger: each entry carries the previous entry's hash. */
+  private async chainAppend<E extends { id: string; seq?: number; prev?: string; hash?: string }>(chain: 'audit' | 'ledger', make: (seq: number) => E) {
+    return this.withLock('chain:' + chain, async () => {
+      let head = (await this.store.get('heads', chain)) ?? { id: chain, seq: 0, hash: GENESIS, at: 0 };
+      // an entry written just before a crash, without its head: move the head past it
+      for (;;) {
+        const ahead = (await this.store.get(chain, chainId(chain === 'audit' ? 'au_' : 'lg_', head.seq + 1))) as E | undefined;
+        if (!ahead?.hash) break;
+        head = { ...head, seq: ahead.seq!, hash: ahead.hash };
+      }
+      const e = make(head.seq + 1);
+      e.prev = head.hash;
+      e.hash = await chainHash(head.hash, e as unknown as Record<string, unknown>);
+      await this.store.put(chain, e as never);
+      await this.store.put('heads', { id: chain, seq: e.seq!, hash: e.hash, at: this.now() });
+      return e;
+    });
+  }
+
+  /** Recompute every link of a chain; a changed, inserted or deleted entry shows where it happened. */
+  async verifyChain(chain: 'audit' | 'ledger'): Promise<ChainCheck> {
+    const rows: { id: string; seq?: number; prev?: string; hash?: string }[] = [];
+    for (let off = 0; ; off += 2000) {
+      const page = (await this.store.list(chain, { desc: false, limit: 2000, offset: off })) as { id: string; seq?: number }[];
+      rows.push(...page);
+      if (page.length < 2000) break;
+    }
+    rows.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+    const out = await verifyEntries(chain, rows, undefined, this.now());
+    const head = await this.store.get('heads', chain);
+    if (out.ok && head && out.head && head.seq !== out.head.seq) out.ok = false;
+    await this.store.put('heads', { id: 'verify:' + chain, seq: out.checked, hash: out.head?.hash ?? '', at: this.now(), detail: out });
+    return out;
+  }
+
+  async ledger(q: { txId?: string; roundId?: string; operatorId?: string; limit?: number; offset?: number }) {
+    const where: Partial<LedgerEntry> = {};
+    if (q.roundId) where.roundId = q.roundId;
+    if (q.operatorId) where.operatorId = q.operatorId;
+    if (q.txId) where.txId = q.txId;
+    return this.store.list('ledger', { where, limit: Math.min(500, q.limit ?? 100), offset: q.offset });
+  }
+
+  /** the unfinished-round and payment-retry policy in force */
+  async rgsPolicy(): Promise<RgsPolicy> {
+    return { ...DEFAULT_RGS, ...((await this.settings()).rgs ?? {}) };
   }
 
   // ------------------------------------------------------------------ games
@@ -430,6 +522,7 @@ export class Platform {
       lobbyUrl: input.lobbyUrl,
       funBalance: mode === 'fun' ? op.funBalance : undefined,
     };
+    if (STATEFUL.includes(game.mechanic)) await this.adoptUnfinished(s);
     await this.store.put('sessions', s);
     const sep = game.url.includes('?') ? '&' : '?';
     return { sessionId: s.id, launchUrl: `${this.launchBase}${game.url}${sep}session=${s.id}`, expiresAt: s.expiresAt };
@@ -439,6 +532,31 @@ export class Platform {
     const s = await this.store.get('sessions', token);
     if (!s || s.expiresAt < this.now()) throw new PlatformError('INVALID_SESSION');
     return s;
+  }
+
+  /**
+   * A relaunch picks up a hand or crossing the player left mid-way in an earlier
+   * session of the same game, so an interrupted round resumes instead of hanging.
+   */
+  private async adoptUnfinished(s: Session) {
+    const prev = await this.store.list('sessions', { where: { playerId: s.playerId, gameId: s.gameId } as Partial<Session>, limit: 20 });
+    for (const o of prev) {
+      if (o.id === s.id || o.mode !== s.mode) continue;
+      const bj = o.blackjack && o.blackjack.game.phase !== 'done' ? o.blackjack : undefined;
+      const ch = o.chicken?.status === 'open' ? o.chicken : undefined;
+      if (!bj && !ch) continue;
+      if (bj) s.blackjack = bj;
+      if (ch) s.chicken = ch;
+      if (s.mode === 'fun') s.funBalance = o.funBalance;
+      o.blackjack = bj ? undefined : o.blackjack;
+      o.chicken = ch ? undefined : o.chicken;
+      await this.store.put('sessions', o);
+      const roundId = (bj ?? ch)!.roundId;
+      const r = await this.store.get('rounds', roundId);
+      if (r) await this.store.put('rounds', { ...r, sessionId: s.id, resolution: { action: 'resumed', by: 'player', at: this.now() } });
+      return roundId;
+    }
+    return undefined;
   }
 
   private async seeds(s: Session): Promise<SeedPair> {
@@ -474,7 +592,36 @@ export class Platform {
       maxWinAmount: op.limits.maxWin ? Math.floor(op.limits.maxWin / ((await this.settings()).fxToUsd[s.currency] ?? 1)) : 0,
       fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce },
       cart: game.collector ? { count: p.carts?.[game.id] ?? 0, capacity: game.collector.capacity } : undefined,
+      freeRounds: s.mode === 'real' ? await this.freeRoundsFor(p.id, game.id, s.currency) : [],
+      resume: await this.unseenFeature(s),
     };
+  }
+
+  /** active free-spin grants this player can use in this game */
+  private async freeRoundsFor(playerId: string, gameId: string, currency: string) {
+    const now = this.now();
+    const rows = await this.store.list('freeRounds', { where: { playerId, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 });
+    return rows
+      .filter((g) => g.expiresAt > now && g.currency === currency && g.gameIds.includes(gameId))
+      .sort((a, b) => a.expiresAt - b.expiresAt)
+      .map((g) => ({ id: g.id, campaignId: g.campaignId, remaining: g.total - g.used, total: g.total, bet: g.bet, won: g.won, expiresAt: g.expiresAt }));
+  }
+
+  /** the last feature round the player never saw to the end (closed the game mid free spins), to replay it */
+  private async unseenFeature(s: Session) {
+    const recent = await this.store.list('rounds', { where: { playerId: s.playerId, gameId: s.gameId } as Partial<Round>, limit: 5 });
+    const r = recent.find((x) => x.seen === false && x.status === 'closed' && x.createdAt > this.now() - 86_400_000 && x.playMode === s.mode);
+    if (!r) return undefined;
+    return { round: publicRound(r), book: await this.books.book(r.gameId, r.mode, r.rtpVariant, r.bookId) };
+  }
+
+  /** the client finished showing a feature round */
+  async seen(token: string, roundId: string) {
+    const s = await this.session(token);
+    const r = await this.store.get('rounds', roundId);
+    if (!r || r.playerId !== s.playerId) throw new PlatformError('NOT_FOUND', 'round');
+    if (r.seen === false) await this.store.put('rounds', { ...r, seen: true });
+    return { ok: true };
   }
 
   /** Bet ladder in the session currency: a USD ladder converted and rounded, inside the operator's limits. */
@@ -523,7 +670,7 @@ export class Platform {
    * A failed debit is rolled back; a failed credit leaves the round open with a
    * pending win tx that `retryPending()` keeps paying until the wallet acknowledges.
    */
-  async play(token: string, req: { mode: Mode; bet: Micros }, internal?: { free: true }): Promise<PlayResult> {
+  async play(token: string, req: { mode: Mode; bet: Micros; freeRoundId?: string }, internal?: { free: true }): Promise<PlayResult> {
     const s = await this.session(token);
     if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
     const op = await this.operator(s.operatorId);
@@ -537,11 +684,23 @@ export class Platform {
     if (!internal && req.mode !== 'base' && !cfg.bonusBuy) throw new PlatformError('BAD_REQUEST', 'bonus buy disabled');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
-    const bet = Math.round(req.bet);
+    // an operator-granted free spin: its bet is fixed by the grant and one spin is used before the outcome is drawn
+    let grant: FreeRoundGrant | undefined;
+    if (req.freeRoundId && !internal) {
+      grant = await this.store.get('freeRounds', req.freeRoundId);
+      if (!grant || grant.playerId !== p.id) throw new PlatformError('NOT_FOUND', 'free spins');
+      if (grant.status !== 'active' || grant.used >= grant.total) throw new PlatformError('BAD_REQUEST', 'no free spins left');
+      if (grant.expiresAt <= this.now()) throw new PlatformError('BAD_REQUEST', 'free spins expired');
+      if (!grant.gameIds.includes(game.id) || grant.currency !== s.currency || s.mode !== 'real' || req.mode !== 'base') throw new PlatformError('BAD_REQUEST', 'free spins not valid here');
+      grant.used += 1;
+      if (grant.used >= grant.total) grant.status = 'used';
+      await this.store.put('freeRounds', grant);
+    }
+    const bet = grant ? grant.bet : Math.round(req.bet);
     const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
     const betUsd = bet * fx;
     // limits are set in USD-equivalent so one setting covers every currency (small tolerance for rounding)
-    if (!(bet > 0) || betUsd < op.limits.minBet * 0.98 || betUsd > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    if (!grant && (!(bet > 0) || betUsd < op.limits.minBet * 0.98 || betUsd > op.limits.maxBet * 1.02)) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
 
     const table = await this.books.table(game.id, req.mode, s.rtpVariant);
     if (!table) throw new PlatformError('BAD_REQUEST', 'mode not available');
@@ -552,8 +711,9 @@ export class Platform {
     const row = rowAt(table, ticket);
     const cap = await this.winCap(op, game, bet, s.currency);
     const payoutX = Math.min(row.payout, cap);
-    const stake = internal?.free ? 0 : Math.round(bet * table.cost);
+    const stake = internal?.free || grant ? 0 : Math.round(bet * table.cost);
     const win = Math.round(bet * payoutX);
+    const promo = grant ? { grantId: grant.id, campaignId: grant.campaignId } : undefined;
 
     const round: Round = {
       id: 'rnd_' + randomHex(12),
@@ -575,8 +735,10 @@ export class Platform {
       nonce: seeds.nonce,
       ticket,
       status: 'open',
-      tags: row.tags,
+      tags: grant ? [...row.tags, 'freeRound'] : row.tags,
       createdAt: this.now(),
+      freeRound: promo,
+      seen: isFeature(req.mode, row.tags) ? false : undefined,
     };
     await this.store.put('rounds', round);
 
@@ -605,6 +767,7 @@ export class Platform {
         amount,
         type,
         refTxId,
+        promo: type === 'win' ? promo : undefined,
       });
       const betCall = call('bet', stake, 'bet');
       if (stake === 0) balance = await w.balance(op, p, s.currency);
@@ -649,9 +812,18 @@ export class Platform {
       await this.store.put('rounds', round);
       await this.rollup(round, table.rtp);
     }
+    if (grant && win > 0) {
+      const g = (await this.store.get('freeRounds', grant.id))!;
+      await this.store.put('freeRounds', { ...g, won: g.won + win });
+    }
     for (const l of this.listeners) l({ type: 'round', round });
     const book = await this.books.book(game.id, req.mode, s.rtpVariant, row.id);
     const out: PlayResult = { round: publicRound(round), book, balance, fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce } };
+    if (round.seen === false) out.feature = true;
+    if (grant) {
+      const g = (await this.store.get('freeRounds', grant.id))!;
+      out.freeRound = { id: g.id, remaining: g.status === 'active' ? g.total - g.used : 0, total: g.total, bet: g.bet, won: g.won };
+    }
     // the collector: nuggets from this round go into the player's cart; a full cart plays its bonus free, right away
     if (game.collector && !internal && req.mode === 'base') {
       const n = Number(row.tags.find((t) => t.startsWith('nuggets:'))?.slice(8) ?? 0);
@@ -884,29 +1056,55 @@ export class Platform {
   }
 
   private async tx(c: WalletCall, op: Operator, p: Player, status: Tx['status'], balanceAfter?: Micros, error?: string) {
-    await this.store.put('txs', { id: c.txId, roundId: c.roundId, operatorId: op.id, playerId: p.id, type: c.type, amount: c.amount, currency: c.currency, balanceAfter, status, error, createdAt: this.now() });
+    const t: Tx = { id: c.txId, roundId: c.roundId, operatorId: op.id, playerId: p.id, type: c.type, amount: c.amount, currency: c.currency, balanceAfter, status, error, createdAt: this.now(), refTxId: c.refTxId, promo: c.promo };
+    if (status === 'pending') {
+      t.attempts = 1;
+      t.nextAttemptAt = this.now() + 15_000;
+    }
+    await this.store.put('txs', t);
+    await this.ledgerAppend(t);
+  }
+
+  /** one ledger entry per money movement or change of its state */
+  private async ledgerAppend(t: Tx) {
+    await this.chainAppend('ledger', (seq) => ({
+      id: chainId('lg_', seq), seq, at: this.now(), txId: t.id, roundId: t.roundId, operatorId: t.operatorId, playerId: t.playerId,
+      type: t.type, amount: t.amount, currency: t.currency, status: t.status, balanceAfter: t.balanceAfter, prev: '', hash: '',
+    }) as LedgerEntry);
   }
 
   /** Pay out pending wins / rollbacks (run on a timer by the server). */
-  async retryPending() {
-    const pending = await this.store.list('txs', { where: { status: 'pending' } as Partial<Tx>, limit: 200 });
+  async retryPending(opts: { force?: boolean } = {}) {
+    const pending = await this.store.list('txs', { where: { status: 'pending' } as Partial<Tx>, limit: 200, desc: false });
+    const pol = await this.rgsPolicy();
     let paid = 0;
+    let due = 0;
     for (const t of pending) {
+      // back off: 15 s, 30 s, 1 min … up to the policy's longest gap
+      if (!opts.force && (t.nextAttemptAt ?? 0) > this.now()) continue;
+      due++;
       const op = await this.operator(t.operatorId);
       const p = await this.player(t.playerId);
+      const r = t.roundId ? await this.store.get('rounds', t.roundId) : undefined;
       const w = this.wallet(op);
-      const call: WalletCall = { txId: t.id, roundId: t.roundId!, gameId: '', sessionId: '', currency: t.currency, amount: t.amount, type: t.type as WalletCall['type'] };
+      const call: WalletCall = { txId: t.id, roundId: t.roundId!, gameId: r?.gameId ?? '', sessionId: r?.sessionId ?? '', currency: t.currency, amount: t.amount, type: t.type as WalletCall['type'], refTxId: t.refTxId, promo: t.promo };
       try {
         const b = t.type === 'rollback' ? await w.rollback(op, p, call) : await w.credit(op, p, call);
-        await this.store.put('txs', { ...t, status: 'ok', balanceAfter: b, error: undefined });
-        const r = t.roundId ? await this.store.get('rounds', t.roundId) : undefined;
-        if (r && t.type === 'win') await this.store.put('rounds', { ...r, status: 'closed', error: undefined, closedAt: this.now() });
+        const done: Tx = { ...t, status: 'ok', balanceAfter: b, error: undefined, nextAttemptAt: undefined, attempts: (t.attempts ?? 0) + 1 };
+        await this.store.put('txs', done);
+        await this.ledgerAppend(done);
+        if (r && t.type === 'win' && r.status === 'debited') await this.store.put('rounds', { ...r, status: 'closed', error: undefined, closedAt: this.now() });
+        if (r && t.type === 'win' && r.error === 'WIN_PENDING') await this.store.put('rounds', { ...((await this.store.get('rounds', r.id)) ?? r), status: 'closed', error: undefined, closedAt: r.closedAt ?? this.now() });
         paid++;
-      } catch {
-        /* next pass */
+      } catch (e) {
+        const attempts = (t.attempts ?? 0) + 1;
+        const gap = Math.min(pol.maxRetryGapSec * 1000, 15_000 * 2 ** Math.min(attempts, 20));
+        const review = attempts >= pol.reviewAfterAttempts;
+        await this.store.put('txs', { ...t, attempts, nextAttemptAt: this.now() + gap, review, error: e instanceof PlatformError ? e.code + (e.message !== e.code ? ': ' + e.message : '') : String(e) });
+        if (review && !t.review) await this.audit('system:retry', 'tx.review', t.id, { attempts, amount: t.amount, currency: t.currency, operatorId: t.operatorId });
       }
     }
-    return { pending: pending.length, paid };
+    return { pending: pending.length, due, paid };
   }
 
   async history(token: string, limit = 50) {
@@ -928,11 +1126,13 @@ export class Platform {
   }
 
   async roundTxs(roundId: string) {
-    const out: Tx[] = [];
-    for (const suf of ['bet', 'win', 'rb']) {
-      const t = await this.store.get('txs', `${roundId}:${suf}`);
-      if (t) out.push(t);
-    }
+    const out: Tx[] = await this.store.list('txs', { where: { roundId } as Partial<Tx>, desc: false });
+    // older stores without the roundId column fall back to the well-known ids
+    if (!out.length)
+      for (const suf of ['bet', 'win', 'rb']) {
+        const t = await this.store.get('txs', `${roundId}:${suf}`);
+        if (t) out.push(t);
+      }
     return out;
   }
 
@@ -1646,9 +1846,472 @@ export class Platform {
   async logout(token: string) {
     await this.store.del('adminSessions', token);
   }
+
+  // ------------------------------------------------------------------ interrupted rounds
+
+  /** Rounds still open or mid-settlement, oldest first. */
+  async unfinishedRounds(limit = 200) {
+    const [open, debited] = await Promise.all([
+      this.store.list('rounds', { where: { status: 'open' } as Partial<Round>, limit, desc: false }),
+      this.store.list('rounds', { where: { status: 'debited' } as Partial<Round>, limit, desc: false }),
+    ]);
+    return [...open, ...debited].sort((a, b) => a.createdAt - b.createdAt).slice(0, limit);
+  }
+
+  /** the session holding a multi-call round's state (its own, or the one a relaunch moved it to) */
+  private async stateSession(r: Round): Promise<Session | undefined> {
+    const holds = (s?: Session) => !!s && (s.blackjack?.roundId === r.id || s.chicken?.roundId === r.id || s.crash?.bet?.roundId === r.id);
+    const own = await this.store.get('sessions', r.sessionId);
+    if (holds(own)) return own;
+    const others = await this.store.list('sessions', { where: { playerId: r.playerId, gameId: r.gameId } as Partial<Session>, limit: 50 });
+    return others.find(holds);
+  }
+
+  /**
+   * The recovery sweep (every 30 s on the server). Single-call rounds stuck
+   * mid-settlement are repaired; crash bets whose round has ended are settled;
+   * blackjack hands and chicken crossings left longer than the policy allows are
+   * completed or voided. Expired free spins are closed.
+   */
+  async recoverRounds() {
+    const pol = await this.rgsPolicy();
+    const now = this.now();
+    const games = new Map((await this.games()).map((g) => [g.id, g]));
+    const out = { checked: 0, completed: 0, voided: 0, repaired: 0, waiting: 0, stuck: [] as string[], expiredGrants: 0 };
+    for (const r of await this.unfinishedRounds(500)) {
+      out.checked++;
+      const mech = games.get(r.gameId)?.mechanic ?? '';
+      const age = now - r.createdAt;
+      try {
+        if (STATEFUL.includes(mech)) {
+          if (age < pol.autoCompleteAfterMin * 60_000) {
+            out.waiting++;
+            continue;
+          }
+          const res = await this.resolveRound(r.id, pol.unfinishedAction, 'system:recovery', `left unfinished for over ${pol.autoCompleteAfterMin} min`);
+          if (res.round.status === 'voided') out.voided++;
+          else out.completed++;
+        } else {
+          const s = mech === 'crash' ? await this.stateSession(r) : undefined;
+          if ((s?.crash && now < s.crash.crashAt + 10_000) || age < pol.repairAfterSec * 1000) {
+            out.waiting++;
+            continue;
+          }
+          const res = await this.resolveRound(r.id, 'complete', 'system:recovery', mech === 'crash' ? 'crash round ended without the client' : 'settlement was interrupted');
+          if (res.round.status === 'voided') out.voided++;
+          else out.repaired++;
+        }
+      } catch (e) {
+        out.stuck.push(`${r.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    for (const g of await this.store.list('freeRounds', { where: { status: 'active' } as Partial<FreeRoundGrant>, limit: 1000 }))
+      if (g.expiresAt <= now) {
+        await this.store.put('freeRounds', { ...g, status: 'expired' });
+        out.expiredGrants++;
+      }
+    return out;
+  }
+
+  /**
+   * Finish an unfinished round. `complete` plays it out the safest way for the
+   * player (blackjack: decline insurance and stand; chicken: cash out the lanes
+   * crossed; crash: settle at the crash point; slots: pay the drawn win).
+   * `void` refunds every stake taken. Either way the round records who did it and why.
+   */
+  async resolveRound(id: string, action: 'complete' | 'void', actor: string, reason = '') {
+    const first = await this.round(id);
+    return this.withLock('ses:' + first.sessionId, async () => {
+      const r = await this.round(id);
+      if (r.status !== 'open' && r.status !== 'debited') throw new PlatformError('BAD_REQUEST', `round is already ${r.status}`);
+      const game = await this.store.get('games', r.gameId);
+      const mech = game?.mechanic ?? '';
+      const op = await this.operator(r.operatorId);
+      const p = await this.player(r.playerId);
+      const why = reason || undefined;
+      const multi = STATEFUL.includes(mech) || mech === 'crash';
+      const s = multi ? await this.stateSession(r) : undefined;
+      if (action === 'void' || (multi && !s)) return this.voidRound(r, op, p, s, actor, why ?? 'game state was lost');
+      const pendingOk = async (fn: () => Promise<unknown>) => {
+        try {
+          await fn();
+        } catch (e) {
+          // the win is recorded and will be delivered by the retry job
+          if (!(e instanceof PlatformError && e.code === 'WALLET_ERROR')) throw e;
+        }
+      };
+      if (multi && s) {
+        if (mech === 'blackjack') {
+          const b = s.blackjack!;
+          while (b.game.phase !== 'done') bjAct(b.shoe, b.game, legalActions(b.game).includes('noInsurance') ? 'noInsurance' : 'stand');
+          await this.store.put('sessions', s);
+          await pendingOk(() => this.bjSettle(s));
+        } else if (mech === 'chicken') {
+          if (s.chicken!.lane < 1) return this.voidRound(r, op, p, s, actor, why ?? 'no lane crossed');
+          await pendingOk(() => this.chickenPay(s, 'cashed'));
+        } else {
+          if (this.now() < s.crash!.crashAt) throw new PlatformError('BAD_REQUEST', 'crash round still running');
+          if (!s.crash!.settled) await pendingOk(() => this.crashSettle(s));
+        }
+      } else {
+        // single-call game: the outcome was drawn; finish the money side
+        let cur = r;
+        const txs = await this.roundTxs(r.id);
+        if (cur.status === 'open') {
+          if (cur.playMode !== 'real') {
+            await this.store.put('rounds', { ...cur, status: 'failed', error: 'INTERRUPTED', closedAt: this.now(), resolution: { action: 'voided', by: actor, at: this.now(), reason: why } });
+            await this.audit(actor, 'round.void', r.id, { reason: why });
+            return { round: (await this.round(id))! };
+          }
+          const bet = txs.find((t) => t.id === `${r.id}:bet`);
+          // the stake may or may not have been taken: refund it rather than guess
+          if (cur.stake > 0 && bet?.status !== 'ok') return this.voidRound(r, op, p, undefined, actor, why ?? 'stake not confirmed');
+          cur = { ...cur, status: 'debited' };
+        }
+        const winTx = txs.find((t) => t.type === 'win');
+        if (cur.win > 0 && !winTx) {
+          const call: WalletCall = { txId: `${r.id}:win`, roundId: r.id, gameId: r.gameId, sessionId: r.sessionId, currency: r.currency, amount: r.win, type: 'win', promo: r.freeRound };
+          try {
+            await this.tx(call, op, p, 'ok', await this.wallet(op).credit(op, p, call));
+          } catch (e) {
+            await this.tx(call, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+            await this.store.put('rounds', { ...cur, error: 'WIN_PENDING', resolution: { action: 'completed', by: actor, at: this.now(), reason: why } });
+            await this.audit(actor, 'round.complete', r.id, { reason: why, winPending: true });
+            return { round: (await this.round(id))! };
+          }
+        } else if (winTx?.status === 'pending') {
+          await this.store.put('rounds', { ...cur, error: 'WIN_PENDING' });
+          return { round: (await this.round(id))! };
+        }
+        const wasRolledUp = cur.error === 'WIN_PENDING';
+        cur = { ...cur, status: 'closed', closedAt: this.now(), error: undefined };
+        await this.store.put('rounds', cur);
+        if (!wasRolledUp) await this.rollup(cur, game?.rtpVariants[cur.rtpVariant] ?? 0.96);
+      }
+      const done = await this.round(id);
+      done.resolution = { action: 'completed', by: actor, at: this.now(), reason: why };
+      await this.store.put('rounds', done);
+      await this.audit(actor, 'round.complete', id, { reason: why, win: done.win, status: done.status });
+      return { round: done };
+    });
+  }
+
+  /** refund every stake a round took and close it as voided */
+  private async voidRound(r: Round, op: Operator, p: Player, s: Session | undefined, actor: string, reason?: string) {
+    if (r.playMode === 'real') {
+      const txs = await this.roundTxs(r.id);
+      if (txs.some((t) => t.type === 'win' && t.status === 'ok')) throw new PlatformError('BAD_REQUEST', 'a win was already paid: complete the round instead');
+      const refunded = new Set(txs.filter((t) => t.type === 'rollback').map((t) => t.refTxId));
+      const bets = txs.filter((t) => t.type === 'bet' && (t.status === 'ok' || t.error === 'WALLET_ERROR') && !refunded.has(t.id));
+      // a round that died before its bet was recorded: reverse the bet id in case the debit landed
+      if (r.status === 'open' && r.stake > 0 && !txs.some((t) => t.type === 'bet') && !refunded.has(`${r.id}:bet`))
+        bets.push({ id: `${r.id}:bet`, operatorId: r.operatorId, playerId: r.playerId, type: 'bet', amount: r.stake, currency: r.currency, status: 'failed', createdAt: r.createdAt, roundId: r.id });
+      const w = this.wallet(op);
+      for (const b of bets) {
+        const call: WalletCall = { txId: `${b.id}:rb`, roundId: r.id, gameId: r.gameId, sessionId: r.sessionId, currency: b.currency, amount: b.amount, type: 'rollback', refTxId: b.id };
+        try {
+          await this.tx(call, op, p, 'ok', await w.rollback(op, p, call));
+        } catch (e) {
+          await this.tx(call, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+        }
+      }
+    } else if (s) s.funBalance = (s.funBalance ?? 0) + r.stake;
+    if (s) {
+      if (s.blackjack?.roundId === r.id) s.blackjack = undefined;
+      if (s.chicken?.roundId === r.id) s.chicken = undefined;
+      if (s.crash?.bet?.roundId === r.id) s.crash.bet = undefined;
+      await this.store.put('sessions', s);
+    }
+    // a free spin that never completed is given back
+    if (r.freeRound) {
+      const g = await this.store.get('freeRounds', r.freeRound.grantId);
+      if (g) await this.store.put('freeRounds', { ...g, used: Math.max(0, g.used - 1), status: g.status === 'used' && g.expiresAt > this.now() ? 'active' : g.status });
+    }
+    const round: Round = { ...r, status: 'voided', win: 0, payoutX: 0, closedAt: this.now(), resolution: { action: 'voided', by: actor, at: this.now(), reason } };
+    await this.store.put('rounds', round);
+    await this.audit(actor, 'round.void', r.id, { reason, stake: r.stake, currency: r.currency });
+    return { round };
+  }
+
+  // ------------------------------------------------------------------ reconciliation
+
+  /**
+   * Reconcile one operator's day against our ledger: totals per currency, pending
+   * and failed payments, unfinished rounds, and rounds whose stake or win does not
+   * equal the sum of their transactions.
+   */
+  async reconcile(operatorId: string, day: string, actor = 'system:reconcile'): Promise<Recon> {
+    await this.operator(operatorId);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new PlatformError('BAD_REQUEST', 'day must be YYYY-MM-DD');
+    const from = Date.parse(day + 'T00:00:00Z');
+    const to = from + DAY - 1;
+    const txs = await this.store.list('txs', { where: { operatorId } as Partial<Tx>, from, to, desc: false });
+    const totals: Record<string, ReconTotals> = {};
+    let pending = 0;
+    let failed = 0;
+    const byRound = new Map<string, Tx[]>();
+    for (const t of txs) {
+      if (t.roundId) byRound.set(t.roundId, [...(byRound.get(t.roundId) ?? []), t]);
+      if (t.status === 'pending') pending++;
+      if (t.status === 'failed') failed++;
+      if (t.status !== 'ok') continue;
+      const tt = (totals[t.currency] ??= emptyTotals());
+      if (t.type === 'bet') (tt.bets++, (tt.bet += t.amount));
+      else if (t.type === 'win') (tt.wins++, (tt.win += t.amount));
+      else if (t.type === 'rollback') (tt.rollbacks++, (tt.rollback += t.amount));
+    }
+    for (const tt of Object.values(totals)) tt.net = tt.bet - tt.win - tt.rollback;
+    const rounds = await this.store.list('rounds', { where: { operatorId } as Partial<Round>, from, to, desc: false });
+    let unfinished = 0;
+    const roundIssues: Recon['roundIssues'] = [];
+    for (const r of rounds) {
+      if (r.playMode !== 'real') continue;
+      if (r.status === 'open' || r.status === 'debited') {
+        unfinished++;
+        continue;
+      }
+      if (r.status !== 'closed' || roundIssues.length >= 200) continue;
+      let ts = byRound.get(r.id) ?? [];
+      if (r.closedAt && dayOf(r.closedAt) !== day) ts = await this.roundTxs(r.id);
+      const ok = ts.filter((t) => t.status === 'ok');
+      const staked = ok.filter((t) => t.type === 'bet').reduce((a, t) => a + t.amount, 0) - ok.filter((t) => t.type === 'rollback').reduce((a, t) => a + t.amount, 0);
+      const won = ok.filter((t) => t.type === 'win').reduce((a, t) => a + t.amount, 0);
+      if (staked !== r.stake) roundIssues.push({ roundId: r.id, problem: `stake ${r.stake} but transactions take ${staked}` });
+      else if (won !== r.win && !ts.some((t) => t.type === 'win' && t.status === 'pending')) roundIssues.push({ roundId: r.id, problem: `win ${r.win} but transactions pay ${won}` });
+    }
+    const prev = await this.store.get('recons', `${operatorId}|${day}`);
+    const rec: Recon = {
+      id: `${operatorId}|${day}`, day, operatorId, totals, txs: txs.length, pending, failed, unfinished, roundIssues,
+      operatorReport: prev?.operatorReport, diffs: prev?.diffs, runAt: this.now(), runBy: actor, status: 'clean',
+    };
+    rec.status = roundIssues.length || pending || unfinished ? 'issues' : rec.operatorReport ? (rec.diffs?.length ? 'mismatch' : 'matched') : 'clean';
+    await this.store.put('recons', rec);
+    if (actor !== 'system:reconcile') await this.audit(actor, 'recon.run', rec.id, { status: rec.status });
+    return rec;
+  }
+
+  /** Match the operator's own transaction report for a day against ours, transaction by transaction. */
+  async reconcileImport(operatorId: string, day: string, rows: { txId: string; type?: string; amount: number; currency?: string }[], actor: string) {
+    if (!Array.isArray(rows) || rows.length > 200_000) throw new PlatformError('BAD_REQUEST', 'rows: up to 200,000 transactions');
+    const rec = await this.reconcile(operatorId, day, actor);
+    const from = Date.parse(day + 'T00:00:00Z');
+    const ours = new Map((await this.store.list('txs', { where: { operatorId, status: 'ok' } as Partial<Tx>, from, to: from + DAY - 1 })).map((t) => [t.id, t]));
+    const theirs = new Map<string, { txId: string; type?: string; amount: number; currency?: string }>();
+    const totals: Record<string, ReconTotals> = {};
+    for (const r of rows) {
+      const txId = String(r.txId ?? '').trim();
+      if (!txId) continue;
+      const amount = Math.round(Number(r.amount));
+      theirs.set(txId, { ...r, txId, amount });
+      const cur = r.currency ?? ours.get(txId)?.currency ?? '?';
+      const tt = (totals[cur] ??= emptyTotals());
+      const type = r.type ?? ours.get(txId)?.type;
+      if (type === 'bet') (tt.bets++, (tt.bet += amount));
+      else if (type === 'win') (tt.wins++, (tt.win += amount));
+      else if (type === 'rollback') (tt.rollbacks++, (tt.rollback += amount));
+    }
+    for (const tt of Object.values(totals)) tt.net = tt.bet - tt.win - tt.rollback;
+    const diffs: NonNullable<Recon['diffs']> = [];
+    for (const [id, t] of ours) {
+      const o = theirs.get(id);
+      if (!o) diffs.push({ txId: id, problem: 'missingAtOperator', ours: t.amount });
+      else if (o.amount !== t.amount) diffs.push({ txId: id, problem: 'amountMismatch', ours: t.amount, theirs: o.amount });
+      else if (o.type && o.type !== t.type) diffs.push({ txId: id, problem: 'typeMismatch', ours: t.amount, theirs: o.amount });
+    }
+    for (const [id, o] of theirs) {
+      if (ours.has(id)) continue;
+      const elsewhere = await this.store.get('txs', id);
+      // a tx booked by the operator just across midnight is not a difference
+      if (elsewhere?.status === 'ok' && elsewhere.operatorId === operatorId && elsewhere.amount === o.amount) continue;
+      diffs.push({ txId: id, problem: 'missingAtUs', theirs: o.amount });
+    }
+    rec.operatorReport = { rows: theirs.size, totals, receivedAt: this.now(), by: actor };
+    rec.diffs = diffs.slice(0, 500);
+    rec.status = rec.roundIssues.length || rec.pending || rec.unfinished ? 'issues' : diffs.length ? 'mismatch' : 'matched';
+    await this.store.put('recons', rec);
+    await this.audit(actor, 'recon.import', rec.id, { rows: theirs.size, diffs: diffs.length, status: rec.status });
+    return { ...rec, diffCount: diffs.length };
+  }
+
+  async recons(q: { operatorId?: string; from?: string; to?: string; limit?: number }) {
+    const where: Partial<Recon> = {};
+    if (q.operatorId) where.operatorId = q.operatorId;
+    return this.store.list('recons', { where, from: q.from, to: q.to, limit: Math.min(500, q.limit ?? 60) });
+  }
+
+  async recon(id: string) {
+    const r = await this.store.get('recons', id);
+    if (!r) throw new PlatformError('NOT_FOUND', 'reconciliation');
+    return r;
+  }
+
+  /** Our transactions for an operator's day, for the operator to reconcile on their side. */
+  async operatorTxs(operatorId: string, day: string, offset = 0, limit = 1000) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new PlatformError('BAD_REQUEST', 'day must be YYYY-MM-DD');
+    const from = Date.parse(day + 'T00:00:00Z');
+    const rows = await this.store.list('txs', { where: { operatorId } as Partial<Tx>, from, to: from + DAY - 1, desc: false, offset, limit: Math.min(5000, limit) });
+    return {
+      day,
+      offset,
+      next: rows.length === Math.min(5000, limit) ? offset + rows.length : null,
+      transactions: rows.map((t) => ({ txId: t.id, roundId: t.roundId, playerId: t.playerId.split(':').slice(1).join(':'), type: t.type, amount: t.amount, currency: t.currency, status: t.status, refTxId: t.refTxId, promo: t.promo, createdAt: t.createdAt })),
+    };
+  }
+
+  /** Daily job: reconcile yesterday (final) and today (so far) for every operator. */
+  async reconcileDaily(actor = 'system:reconcile') {
+    const out: { id: string; status: Recon['status'] }[] = [];
+    for (const op of await this.operators()) for (const day of [dayOf(this.now() - DAY), dayOf(this.now())]) {
+      const r = await this.reconcile(op.id, day, actor);
+      out.push({ id: r.id, status: r.status });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------------ free spins (operator-granted)
+
+  async grantFreeRounds(
+    operatorId: string,
+    input: { playerId: string; campaignId: string; gameIds: string[]; currency: string; bet: Micros; count: number; expiresAt?: number; expiresInDays?: number; externalRef?: string },
+    actor: string,
+  ) {
+    const op = await this.operator(operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const campaignId = String(input.campaignId ?? '').trim();
+    if (!/^[\w.-]{1,64}$/.test(campaignId)) throw new PlatformError('BAD_REQUEST', 'campaignId: letters, digits, . _ - (up to 64)');
+    const gameIds = [...new Set((input.gameIds ?? []).map(String))];
+    if (!gameIds.length) throw new PlatformError('BAD_REQUEST', 'pick at least one game');
+    for (const id of gameIds) {
+      const g = await this.store.get('games', id);
+      if (!g) throw new PlatformError('NOT_FOUND', `game ${id}`);
+      if (BOOKLESS_MECHANICS.includes(g.mechanic)) throw new PlatformError('BAD_REQUEST', `${g.name}: free spins are for slots`);
+      if (g.status === 'disabled' || !this.gameCfg(op, g).enabled) throw new PlatformError('GAME_DISABLED', g.name);
+    }
+    if (!op.currencies.includes(input.currency)) throw new PlatformError('BAD_REQUEST', `currency ${input.currency} not enabled`);
+    const count = Math.floor(Number(input.count));
+    if (!(count >= 1 && count <= 1000)) throw new PlatformError('BAD_REQUEST', 'count: 1 to 1000 spins');
+    const bet = Math.round(Number(input.bet));
+    const fx = (await this.settings()).fxToUsd[input.currency] ?? 1;
+    if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    const expiresAt = input.expiresAt ? Number(input.expiresAt) : this.now() + (input.expiresInDays ?? 7) * DAY;
+    if (!(expiresAt > this.now() && expiresAt <= this.now() + 366 * DAY)) throw new PlatformError('BAD_REQUEST', 'expiry must be within a year');
+    if (input.externalRef) {
+      const dup = (await this.store.list('freeRounds', { where: { operatorId, externalRef: String(input.externalRef) } as Partial<FreeRoundGrant>, limit: 1 }))[0];
+      if (dup) return dup; // the operator retried a grant it already made
+    }
+    const p = await this.ensurePlayer(op, String(input.playerId), input.currency);
+    const g: FreeRoundGrant = {
+      id: 'fr_' + randomHex(10), operatorId, playerId: p.id, campaignId, gameIds, currency: input.currency, bet, total: count, used: 0, won: 0,
+      expiresAt, status: 'active', createdAt: this.now(), createdBy: actor, externalRef: input.externalRef ? String(input.externalRef) : undefined,
+    };
+    await this.store.put('freeRounds', g);
+    await this.audit(actor, 'freeRounds.grant', g.id, { playerId: p.id, campaignId, gameIds, count, bet, currency: g.currency });
+    return g;
+  }
+
+  async cancelFreeRounds(id: string, actor: string, operatorId?: string) {
+    const g = await this.store.get('freeRounds', id);
+    if (!g || (operatorId && g.operatorId !== operatorId)) throw new PlatformError('NOT_FOUND', 'free spins');
+    if (g.status !== 'active') return g;
+    const next = { ...g, status: 'cancelled' as const };
+    await this.store.put('freeRounds', next);
+    await this.audit(actor, 'freeRounds.cancel', id, { used: g.used, total: g.total });
+    return next;
+  }
+
+  async freeRoundGrants(q: { operatorId?: string; playerId?: string; campaignId?: string; status?: FreeRoundGrant['status']; limit?: number }) {
+    const where: Partial<FreeRoundGrant> = {};
+    for (const k of ['operatorId', 'playerId', 'campaignId', 'status'] as const) if (q[k]) (where as Record<string, unknown>)[k] = q[k];
+    return this.store.list('freeRounds', { where, limit: Math.min(1000, q.limit ?? 200) });
+  }
+
+  /** grants rolled up per campaign: reach, spins used and what they paid */
+  async freeRoundCampaigns(operatorId?: string) {
+    const rows = await this.freeRoundGrants({ operatorId, limit: 1000 });
+    const by = new Map<string, { campaignId: string; operatorId: string; grants: number; players: Set<string>; spins: number; used: number; won: Micros; active: number; currency: string; games: Set<string>; lastAt: number }>();
+    for (const g of rows) {
+      const k = `${g.operatorId}|${g.campaignId}`;
+      const c = by.get(k) ?? { campaignId: g.campaignId, operatorId: g.operatorId, grants: 0, players: new Set(), spins: 0, used: 0, won: 0, active: 0, currency: g.currency, games: new Set(), lastAt: 0 };
+      c.grants++;
+      c.players.add(g.playerId);
+      c.spins += g.total;
+      c.used += g.used;
+      c.won += g.won;
+      if (g.status === 'active') c.active++;
+      g.gameIds.forEach((x) => c.games.add(x));
+      c.lastAt = Math.max(c.lastAt, g.createdAt);
+      by.set(k, c);
+    }
+    return [...by.values()].sort((a, b) => b.lastAt - a.lastAt).map((c) => ({ ...c, players: c.players.size, games: [...c.games] }));
+  }
+
+  // ------------------------------------------------------------------ health and jobs
+
+  /** Everything the back office needs to see that the RGS is healthy. */
+  async rgsHealth() {
+    const now = this.now();
+    const [unfinished, pending, heads, recons, activeGrants, policy, failed24h] = await Promise.all([
+      this.unfinishedRounds(500),
+      this.store.list('txs', { where: { status: 'pending' } as Partial<Tx>, limit: 500, desc: false }),
+      this.store.list('heads', { limit: 200 }),
+      this.store.list('recons', { limit: 40 }),
+      this.store.count('freeRounds', { where: { status: 'active' } }),
+      this.rgsPolicy(),
+      this.store.count('txs', { where: { status: 'failed' }, from: now - DAY }),
+    ]);
+    const head = (id: string) => heads.find((h) => h.id === id);
+    return {
+      now,
+      store: this.store.kind ?? 'unknown',
+      policy,
+      unfinished: { total: unfinished.length, oldestAt: unfinished[0]?.createdAt ?? null, rows: unfinished.slice(0, 100) },
+      pending: { total: pending.length, review: pending.filter((t) => t.review).length, oldestAt: pending[0]?.createdAt ?? null, rows: pending.slice(0, 100) },
+      failed24h,
+      jobs: JOBS.map((name) => {
+        const h = head('job:' + name);
+        const d = (h?.detail ?? {}) as { ok?: boolean; ms?: number; actor?: string; result?: unknown };
+        return { name, runs: h?.seq ?? 0, at: h?.at ?? null, ok: d.ok ?? null, ms: d.ms ?? null, by: d.actor, result: d.result };
+      }),
+      chains: (['audit', 'ledger'] as const).map((c) => ({ chain: c, seq: head(c)?.seq ?? 0, hash: head(c)?.hash ?? GENESIS, at: head(c)?.at ?? null, verify: (head('verify:' + c)?.detail as ChainCheck | undefined) ?? null })),
+      recons,
+      freeRounds: { active: activeGrants },
+    };
+  }
+
+  /** Run a background job now and record how it went (the server also runs them on timers). */
+  async runJob(name: JobName, actor = 'system') {
+    if (!JOBS.includes(name)) throw new PlatformError('BAD_REQUEST', `unknown job ${name}`);
+    const t0 = Date.now();
+    let ok = true;
+    let result: unknown;
+    // a manual run is logged first, so a chain check it starts includes its own entry
+    if (actor !== 'system') await this.audit(actor, 'job.run', name);
+    try {
+      if (name === 'retry') result = await this.retryPending({ force: actor !== 'system' });
+      else if (name === 'recovery') result = await this.recoverRounds();
+      else if (name === 'reconcile') result = await this.reconcileDaily(actor === 'system' ? 'system:reconcile' : actor);
+      else {
+        const audit = await this.verifyChain('audit');
+        const ledger = await this.verifyChain('ledger');
+        result = { audit, ledger };
+        ok = audit.ok && ledger.ok;
+        if (!ok) await this.audit('system:verify', 'chain.broken', !audit.ok ? 'audit' : 'ledger', !audit.ok ? audit.brokenAt : ledger.brokenAt);
+      }
+    } catch (e) {
+      ok = false;
+      result = { error: e instanceof Error ? e.message : String(e) };
+    }
+    const prev = await this.store.get('heads', 'job:' + name);
+    await this.store.put('heads', { id: 'job:' + name, seq: (prev?.seq ?? 0) + 1, hash: ok ? 'ok' : 'error', at: this.now(), detail: { ok, ms: Date.now() - t0, actor, result } } as Head);
+    return { ok, result };
+  }
 }
 
 export type SafeUser = Omit<AdminUser, 'passwordHash' | 'salt'>;
+
+/** chain entry ids sort in sequence order */
+const chainId = (prefix: string, seq: number) => prefix + String(seq).padStart(12, '0');
+const emptyTotals = (): ReconTotals => ({ bets: 0, bet: 0, wins: 0, win: 0, rollbacks: 0, rollback: 0, net: 0 });
 const safeUser = (u: AdminUser): SafeUser => {
   const { passwordHash: _h, salt: _s, ...rest } = u;
   return rest;

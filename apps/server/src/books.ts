@@ -3,12 +3,13 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createGunzip } from 'node:zlib';
 import { createWriteStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { makeTable, type BookSource, type LookupRow, type ModeTable } from '../../../packages/platform/src/books.js';
 import type { Mode } from '../../../packages/platform/src/types.js';
 
 interface BuildIndex {
   game: string;
-  modes: Partial<Record<Mode, { cost: number; books: string; lookup: string; rtp: number }>>;
+  modes: Partial<Record<Mode, { cost: number; books: string; lookup: string; rtp: number; lookupSha256?: string }>>;
 }
 
 /**
@@ -41,7 +42,14 @@ export class BuildBookSource implements BookSource {
     const ix = this.index(gameId, variant);
     const m = ix?.modes[mode];
     if (!m) return undefined;
-    const rows: LookupRow[] = readFileSync(join(this.dir(gameId, variant), m.lookup), 'utf8')
+    const raw = readFileSync(join(this.dir(gameId, variant), m.lookup));
+    // the certified maths: a lookup table that does not match its recorded hash is never used
+    if (m.lookupSha256 && createHash('sha256').update(raw).digest('hex') !== m.lookupSha256) {
+      console.error(`[books] ${gameId}/${mode}/${variant}: lookup table does not match its sha256; refusing to load it`);
+      return undefined;
+    }
+    const rows: LookupRow[] = raw
+      .toString('utf8')
       .split('\n')
       .slice(1)
       .filter(Boolean)

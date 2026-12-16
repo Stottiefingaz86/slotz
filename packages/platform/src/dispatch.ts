@@ -1,4 +1,4 @@
-import { can, dayOf, type Permission, type Platform, type SafeUser } from './platform.js';
+import { can, dayOf, type JobName, type Permission, type Platform, type SafeUser } from './platform.js';
 import type { ListQuery } from './store.js';
 import { PlatformError, type GameEntry, type Operator, type Player, type Round, type AuditEntry, type Role } from './types.js';
 
@@ -23,7 +23,8 @@ const maskPlayer = (id: string) => {
 
 const game: Record<string, Handler> = {
   authenticate: (p, a) => p.authenticate(a.session),
-  play: (p, a) => p.play(a.session, { mode: a.mode, bet: a.bet }),
+  play: (p, a) => p.play(a.session, { mode: a.mode, bet: a.bet, freeRoundId: a.freeRoundId ? String(a.freeRoundId) : undefined }),
+  seen: (p, a) => p.seen(a.session, String(a.roundId ?? '')),
   setClientSeed: (p, a) => p.setClientSeed(a.session, String(a.clientSeed ?? '')),
   rotateSeed: (p, a) => p.rotateSeed(a.session),
   history: (p, a) => p.history(a.session, Math.min(100, a.limit ?? 50)),
@@ -180,6 +181,28 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   createAdmin: A('admins:write', (p, a, c) => p.createAdmin(a.input as { email: string; name: string; role: Role; password: string }, c.user!.email)),
   updateAdmin: A('admins:write', (p, a, c) => p.updateAdmin(a.id, a.patch, c.user!.email)),
 
+  // RGS operations: health, interrupted rounds, payments, reconciliation, chains, free spins
+  rgsHealth: A('read', (p) => p.rgsHealth()),
+  runJob: A('rgs:write', (p, a, c) => p.runJob(String(a.name) as JobName, c.user!.email)),
+  unfinishedRounds: A('read', (p, a) => p.unfinishedRounds(Math.min(500, a.limit ?? 200))),
+  resolveRound: A('rgs:write', (p, a, c) => {
+    if (a.action !== 'complete' && a.action !== 'void') throw new PlatformError('BAD_REQUEST', 'action: complete or void');
+    if (!String(a.reason ?? '').trim()) throw new PlatformError('BAD_REQUEST', 'give a reason');
+    return p.resolveRound(String(a.id), a.action, c.user!.email, String(a.reason));
+  }),
+  pendingTxs: A('read', async (p) => p.store.list('txs', { where: { status: 'pending' } as never, limit: 500, desc: false })),
+  ledger: A('read', (p, a) => p.ledger(a)),
+  verifyChain: A('read', (p, a) => p.verifyChain(a.chain === 'audit' ? 'audit' : 'ledger')),
+  recons: A('read', (p, a) => p.recons(a)),
+  recon: A('read', (p, a) => p.recon(String(a.id))),
+  reconTxs: A('read', (p, a) => p.operatorTxs(String(a.operatorId), String(a.day), Number(a.offset ?? 0), 2000)),
+  runRecon: A('rgs:write', (p, a, c) => p.reconcile(String(a.operatorId), String(a.day), c.user!.email)),
+  importRecon: A('rgs:write', (p, a, c) => p.reconcileImport(String(a.operatorId), String(a.day), a.rows, c.user!.email)),
+  freeRounds: A('read', (p, a) => p.freeRoundGrants(a)),
+  freeRoundCampaigns: A('read', (p, a) => p.freeRoundCampaigns(a.operatorId)),
+  grantFreeRounds: A('rgs:write', (p, a, c) => p.grantFreeRounds(String(a.operatorId), a.input, c.user!.email)),
+  cancelFreeRounds: A('rgs:write', (p, a, c) => p.cancelFreeRounds(String(a.id), c.user!.email)),
+
   settings: A('read', (p) => p.settings()),
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),
 };
@@ -196,6 +219,8 @@ export async function dispatch(p: Platform, scope: Scope, method: string, args: 
     ctx.user = await p.adminFromToken(token);
     if (h.perm && !can(ctx.user.role, h.perm)) throw new PlatformError('FORBIDDEN', `${ctx.user.role} cannot ${method}`);
   }
+  // every call on a game session runs alone: no interleaved bets, cash-outs or nonce reuse
+  if (scope === 'game' && typeof args.session === 'string') return p.withLock('ses:' + args.session, () => h(p, args, ctx));
   return h(p, args, ctx);
 }
 
