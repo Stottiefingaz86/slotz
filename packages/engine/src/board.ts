@@ -861,7 +861,7 @@ export class Board extends Container {
             g: anticipating ? g * 0.42 : g,
             onLand: (impact) => {
               if (impact > 2600 && r === this.rows - 1) this.fx.dust(v.x, v.y + this.cellSize * 0.45, Math.min(1, impact / 7000));
-              hooks.onLand?.(c, r, cell, impact);
+              try { hooks.onLand?.(c, r, cell, impact); } catch (e) { console.error('[board] landing hook failed', e); }
             },
           }),
         );
@@ -897,6 +897,12 @@ export class Board extends Container {
     const stagger = speed.columnStagger * 2.6;
     this.clearHighlight();
     gsap.to(this, { lampSpeed: 3.5, duration: 0.25, overwrite: 'auto' });
+    // self-heal: anything left on the reels that isn't part of the board (a spin cut short) goes now
+    const live = new Set(this.grid.flat());
+    for (const ch of [...this.symbols.children]) if (ch instanceof SymbolView && !live.has(ch)) { gsap.killTweensOf(ch); gsap.killTweensOf(ch.scale); this.recycle(ch); }
+    for (const v of live) { gsap.killTweensOf(v.scale); v.filters = []; }
+    // a landing hook that throws must not leave a reel half stopped
+    const safe = (f: () => void) => { try { f(); } catch (e) { console.error('[board] reel hook failed', e); } };
 
     type Item = { v: SymbolView; base: number };
     let antDelay = 0;
@@ -942,7 +948,7 @@ export class Board extends Container {
         light.tint = 0xffc400;
         const hot = Math.max(0, stopAt - speed.anticipation - delay - 0.16);
         gsap.delayedCall(hot, () => {
-          hooks.onAnticipate?.(c);
+          safe(() => hooks.onAnticipate?.(c));
           gsap.to(light, { alpha: 0.3, duration: 0.2 });
           gsap.to(light, { alpha: 0.18, duration: 0.2, yoyo: true, repeat: -1, ease: 'sine.inOut', delay: 0.2 });
           for (let i = 0; i < 6; i++) gsap.delayedCall(i * 0.16, () => this.fx.sparkle(this.cellX(c) + (i % 2 ? -1 : 1) * S * 0.46, H * (0.15 + 0.7 * Math.random()), 0xffc400, 1, 20, 0.8));
@@ -983,7 +989,7 @@ export class Board extends Container {
       await tween({ off: D + slam, duration: (2 * (D + slam - coast)) / V, ease: 'power1.out' });
       // c. lands: squash, hooks (bottom row hits hard enough to shake the camera), rebound and settle
       finals.forEach((it) => it.v.impact(6800));
-      col.forEach((cell, r) => hooks.onLand?.(c, r, cell, r === this.rows - 1 ? 7600 : 4800));
+      col.forEach((cell, r) => safe(() => hooks.onLand?.(c, r, cell, r === this.rows - 1 ? 7600 : 4800)));
       await tween({ off: D, duration: 0.34, ease: 'back.out(2.4)' });
       for (const it of strip) { it.v.filters = []; this.recycle(it.v); }
       finals.forEach((it, r) => { it.v.y = this.cellY(r); it.v.filters = []; });

@@ -12,7 +12,14 @@ export class EventBus<Events extends Record<string, unknown>> {
   }
 
   emit<K extends keyof Events>(type: K, payload: Events[K]): void {
-    this.handlers.get(type)?.forEach((fn) => (fn as Handler<Events[K]>)(payload));
+    // one listener failing (a sound, an effect) must never stop the others or the round that emitted it
+    this.handlers.get(type)?.forEach((fn) => {
+      try {
+        (fn as Handler<Events[K]>)(payload);
+      } catch (e) {
+        console.error(`[bus] ${String(type)} listener failed`, e);
+      }
+    });
   }
 }
 
