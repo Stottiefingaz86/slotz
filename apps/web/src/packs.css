@@ -414,3 +414,12 @@ body.pk-lock { overflow: hidden; }
 .pk-track { padding: 110px 0; margin: -110px 0; }
 /* clean and dark behind the spin: only the soft light at the centre */
 .pk-streaks, .pk-rays { display: none; }
+
+/* Whale-style drum: bigger cards, close together, curving away either side */
+.pz { width: clamp(270px, 40vw, 600px); }
+.pk-strip-r { gap: 10px; }
+.pk-track { perspective: 1300px; }
+.pk-pointer { --cw: clamp(270px, 40vw, 600px); }
+.pk-warp { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.pk-reel-wrap { position: relative; isolation: isolate; }
+.pk-reel-wrap.resulted .pk-warp { opacity: .5; transition: opacity .5s; }

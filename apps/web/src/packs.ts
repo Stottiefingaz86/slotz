@@ -518,6 +518,91 @@ function sparkLayer(wrap: HTMLElement, cv: HTMLCanvasElement, color: string, car
   };
 }
 
+/** the space behind the spin: drifting stars, thin coloured light trails that rush past with the reel, and a few
+ *  soft out-of-focus specks close to the camera */
+function warpField(host: HTMLElement, color: string) {
+  const cv = document.createElement('canvas');
+  cv.className = 'pk-warp';
+  host.prepend(cv);
+  const g = cv.getContext('2d')!;
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  let w = 0;
+  let h = 0;
+  const fit = () => {
+    w = host.clientWidth;
+    h = host.clientHeight;
+    cv.width = w * dpr;
+    cv.height = h * dpr;
+  };
+  fit();
+  const cols = [color, '#9fd8ff', '#ff9bdc', '#c7b6ff', '#ffffff'];
+  const R = Math.random;
+  const stars = Array.from({ length: 140 }, () => ({ x: R(), y: R(), z: 0.2 + R() * 0.8 }));
+  const trails = Array.from({ length: 70 }, () => ({ x: R(), y: R(), z: 0.3 + R() * 0.7, c: cols[Math.floor(R() * cols.length)]! }));
+  const specks = Array.from({ length: 6 }, () => ({ x: R(), y: R(), r: 10 + R() * 22 }));
+  let v = 0;
+  let sv = 0;
+  const tick = () => {
+    if (!cv.isConnected) return;
+    if (host.clientWidth !== w || host.clientHeight !== h) fit();
+    sv += (v - sv) * 0.12; // eased, so it never snaps
+    const s = Math.min(1.4, sv / 5);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    // stars: slow drift, quicker with the reel
+    g.fillStyle = '#fff';
+    for (const st of stars) {
+      st.x -= (0.00004 + s * 0.006) * st.z;
+      if (st.x < 0) (st.x += 1), (st.y = R());
+      g.globalAlpha = 0.15 + st.z * 0.35;
+      g.fillRect(st.x * w, st.y * h, st.z * 1.6, st.z * 1.6);
+    }
+    // light trails: only show with speed, longer the faster it goes
+    g.lineCap = 'round';
+    for (const tr of trails) {
+      tr.x -= (0.0002 + s * 0.02) * tr.z;
+      if (tr.x < -0.3) (tr.x += 1.4), (tr.y = R());
+      const len = (20 + s * 420) * tr.z;
+      const x = tr.x * w;
+      const y = tr.y * h;
+      const gr = g.createLinearGradient(x, y, x + len, y);
+      gr.addColorStop(0, tr.c);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = Math.min(0.7, s * 0.75) * tr.z;
+      g.strokeStyle = gr;
+      g.lineWidth = 1 + tr.z * 1.4;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + len, y);
+      g.stroke();
+    }
+    // out-of-focus specks near the camera, sliding faster than everything else
+    for (const sp of specks) {
+      sp.x -= 0.0001 + s * 0.03;
+      if (sp.x < -0.1) (sp.x += 1.2), (sp.y = R());
+      const x = sp.x * w;
+      const y = sp.y * h;
+      const gr = g.createRadialGradient(x, y, 0, x, y, sp.r);
+      gr.addColorStop(0, 'rgba(255,255,255,.5)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.globalAlpha = 0.35;
+      g.fillStyle = gr;
+      g.beginPath();
+      g.ellipse(x, y, sp.r * (1 + s * 1.5), sp.r, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return {
+    speed(x: number) {
+      v = x;
+    },
+  };
+}
+
 function reel(p: ShopPack, opens: Opened[], i: number) {
   const o = opens[i]!;
   const N = 40;
@@ -583,6 +668,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const pointer = el.querySelector<HTMLElement>('.pk-pointer')!;
   const blurEl = el.querySelector('#pk-mb feGaussianBlur')!;
   const track = el.querySelector<HTMLElement>('.pk-track')!;
+  const warp = warpField(el.querySelector<HTMLElement>('.pk-reel-wrap')!, p.color);
   const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
   let near = -1;
   const place = (pos: number) => {
@@ -604,8 +690,10 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
       const d = (pos + k * w + card() / 2 - mid) / w;
       if (Math.abs(d) > 5) return;
       const a = Math.max(-1, Math.min(1, d));
-      it.style.transform = `rotateY(${-a * 34}deg) scale(${1 - Math.min(1.5, Math.abs(d)) * 0.14})`;
-      it.style.opacity = String(1 - Math.min(0.55, Math.abs(d) * 0.22));
+      // a drum: cards either side turn in and fall back, so the row curves round the centre
+      const t = Math.max(-1.6, Math.min(1.6, d));
+      it.style.transform = `translateX(${(t * 34).toFixed(1)}px) translateZ(${(-Math.abs(t) * 110).toFixed(1)}px) rotateY(${(-t * 30).toFixed(2)}deg)`;
+      it.style.opacity = String(Math.max(0, 1 - Math.max(0, Math.abs(d) - 1.6) * 0.8));
       it.style.zIndex = String(100 - Math.round(Math.abs(d) * 10));
       it.style.setProperty('--d', a.toFixed(3));
     });
@@ -622,13 +710,14 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     const v = Math.abs(pos - last) / Math.max(1, t - lastT);
     last = pos;
     lastT = t;
-    const b = Math.min(16, v * 2.4);
+    const b = Math.min(30, v * 3.4);
     if (b > 0.3) {
       blurEl.setAttribute('stdDeviation', `${b.toFixed(2)} 0`);
       track.style.filter = 'url(#pk-mb)';
     } else track.style.filter = 'none';
     wrap.style.setProperty('--speed', Math.min(1, v / 4).toFixed(3));
     sparks.speed(v);
+    warp.speed(v);
     if (k < 1) {
       requestAnimationFrame(frame);
       return;
