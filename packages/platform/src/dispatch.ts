@@ -60,7 +60,7 @@ const lobby: Record<string, Handler> = {
       currencies: op.currencies,
       games: all
         .filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true))
-        .map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, brand.name), rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
+        .map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, set.studioName || brand.name), rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
     };
   },
   /** public: the lobby's and the back office's look, before anyone signs in */

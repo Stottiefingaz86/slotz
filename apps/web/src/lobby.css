@@ -605,10 +605,10 @@ body.rail .sn-toggle { box-shadow: none; }
 @media (max-width: 767px) { .promo.feature { height: 150px; } .promo.feature .promo-copy { max-width: 62%; } }
 
 /* Slotzi wordmark */
-.brand .logo { width: auto; height: auto; max-height: 50px; max-width: 150px; display: block; }
+.brand .logo { width: auto; height: auto; max-height: 58px; max-width: 150px; display: block; }
 .brand .logo.lockup { max-height: 42px; max-width: 64px; }
 .foot-brand .logo { width: auto; height: auto; max-height: 44px; max-width: 130px; display: block; opacity: .9; }
-@media (max-width: 767px) { .brand .logo { max-height: 40px; max-width: 116px; } .brand .logo.lockup { max-height: 36px; max-width: 54px; } }
+@media (max-width: 767px) { .brand .logo { max-height: 46px; max-width: 116px; } .brand .logo.lockup { max-height: 36px; max-width: 54px; } }
 
 /* ---------------------------------------------------------------- game banners (top of the lobby) */
 .gbn { position: relative; margin-bottom: 20px; }

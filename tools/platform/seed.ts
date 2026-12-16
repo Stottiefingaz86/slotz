@@ -44,7 +44,7 @@ for (const g of catalogue) {
 const sample = (t: ModeTable) => rowAt(t, Math.min(t.total - 1, Math.floor((rnd() + rnd() / 2 ** 32) * t.total)));
 
 const ops: Operator[] = [
-  { id: 'house', name: 'Raw Studio Lobby', status: 'active', walletMode: 'internal', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: [], currencies: ['USDT'], limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO }, games: {}, funBalance: 5000 * MICRO, createdAt: NOW - 40 * DAY },
+  { id: 'house', name: 'Raw Casino', status: 'active', walletMode: 'internal', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: [], currencies: ['USDT'], limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO }, games: {}, funBalance: 5000 * MICRO, createdAt: NOW - 40 * DAY },
   { id: 'northstar', name: 'Northstar Casino', status: 'active', walletMode: 'seamless', walletUrl: 'https://wallet.northstar.example/slotzi', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: ['203.0.113.10', '203.0.113.11'], currencies: ['USDT', 'BTC'], limits: { minBet: 0.1 * MICRO, maxBet: 200 * MICRO, maxWinX: 0, maxWin: 500_000 * MICRO }, games: { proto: { enabled: false, rtpVariant: '96', bonusBuy: true } }, funBalance: 1000 * MICRO, createdAt: NOW - 34 * DAY },
   { id: 'lunar', name: 'Lunar Bets', status: 'active', walletMode: 'seamless', walletUrl: 'https://api.lunarbets.example/rgs/wallet', apiKey: 'pk_' + randomHex(12), secret: 'sk_' + randomHex(24), ipAllow: ['198.51.100.24'], currencies: ['USDT', 'ETH', 'SOL'], limits: { minBet: 0.2 * MICRO, maxBet: 100 * MICRO, maxWinX: 5000, maxWin: 100_000 * MICRO }, games: { proto: { enabled: false, rtpVariant: '96', bonusBuy: true }, 'thunder-herd': { enabled: true, rtpVariant: '96', bonusBuy: false } }, funBalance: 1000 * MICRO, createdAt: NOW - 21 * DAY },
 ];
@@ -58,9 +58,10 @@ const settings: Settings & { seedVersion: number; seededAt: number } = {
   bigWinX: 50,
   studioName: 'Raw Studio',
   // the white-label brand the demo ships with; change it in the back office under Branding
-  brand: { name: 'Raw Studio', logo: 'brand/raw-studio-logo3.png', mark: 'brand/raw-studio-rs2.png', accent: '#8500fd', poweredBy: true },
+  // the casino is Raw Casino; its games are made by Raw Studio (studioName)
+  brand: { name: 'Raw Casino', logo: 'brand/raw-casino-logo.png', mark: 'brand/raw-casino-rc.png', accent: '#8500fd', poweredBy: true },
   // bump whenever seeded accounts, operators or games change: browsers keep their demo data until this changes
-  seedVersion: 17,
+  seedVersion: 18,
   seededAt: NOW,
 };
 // typical stakes per currency, in that currency
