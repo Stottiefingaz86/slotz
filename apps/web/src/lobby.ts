@@ -17,7 +17,7 @@ type LobbyGame = GameEntry & { rtp?: number };
 
 /** views reachable from the sidebar, the tabs and "View all" */
 const VIEWS = [
-  { id: 'home', label: 'Casino Lobby', icon: 'casino' },
+  { id: 'home', label: 'Casino Lobby', icon: 'lobby' },
   { id: 'slots', label: 'Slots', icon: 'slots' },
   { id: 'originals', label: 'Originals', icon: 'originals' },
   { id: 'scratch', label: 'Scratch Cards', icon: 'scratch' },
@@ -60,6 +60,8 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  // two cherries on one stalk, a leaf at the top
+  slots: '<path fill="currentColor" d="M13.9 2.6c2.4-.5 4.7.3 6.1 1.9-1.9.9-4.1 1-6.1.3-.27.9-.5 1.85-.66 2.85 1.6 1.7 2.8 3.9 3.3 6.2a1 1 0 1 1-1.95.43c-.33-1.5-1-2.95-1.92-4.2-.12 1.3-.13 2.6-.04 3.9a1 1 0 1 1-2 .14c-.17-2.4.05-4.85.66-7.2-1.6.55-3.05 1.55-4.1 2.95a1 1 0 0 1-1.6-1.2C7.2 6 9.2 4.6 11.5 4.05c.65-.67 1.45-1.17 2.4-1.45Z"/><circle fill="currentColor" cx="7" cy="16.6" r="4.2"/><circle fill="currentColor" cx="16.6" cy="17.4" r="4"/><circle fill="var(--hl, rgba(255,255,255,.35))" cx="5.6" cy="15.2" r="1.1"/><circle fill="var(--hl, rgba(255,255,255,.35))" cx="15.3" cy="16.1" r="1"/>',
   promos: '<path fill="currentColor" d="M3.5 8.2c0-.66.54-1.2 1.2-1.2h14.6c.66 0 1.2.54 1.2 1.2v2.2c0 .44-.36.8-.8.8H4.3a.8.8 0 0 1-.8-.8V8.2ZM4.8 12.7h5.9V21H7.2a2.4 2.4 0 0 1-2.4-2.4v-5.9ZM13.3 12.7h5.9v5.9a2.4 2.4 0 0 1-2.4 2.4h-3.5v-8.3ZM10.7 7h2.6v4.2h-2.6Z"/><path fill="currentColor" d="M12 6.6c-.9-2.3-2.4-3.6-4-3.6a2 2 0 0 0 0 4h4Zm0 0c.9-2.3 2.4-3.6 4-3.6a2 2 0 0 1 0 4h-4Z"/>',
   races: '<path fill="currentColor" d="M5 2.8c.55 0 1 .45 1 1v.5h11.6c.83 0 1.3.94.8 1.6L16.3 8.6l2.1 2.7c.5.66.03 1.6-.8 1.6H6v7.3a1 1 0 1 1-2 0V3.8c0-.55.45-1 1-1Z"/>',
   // a card standing in front of another, a heart cut through it
@@ -67,8 +69,13 @@ const CUSTOM: Record<string, string> = {
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
   support: '<path fill="currentColor" d="M12 2.8a8.2 8.2 0 0 0-8.2 8.2v4.6A2.6 2.6 0 0 0 6.4 18.2h1a1.2 1.2 0 0 0 1.2-1.2v-4.6a1.2 1.2 0 0 0-1.2-1.2H5.9V11a6.1 6.1 0 0 1 12.2 0v.2h-1.5a1.2 1.2 0 0 0-1.2 1.2V17a1.2 1.2 0 0 0 1.2 1.2h1.5v.1c0 .65-.53 1.2-1.2 1.2h-3.2a1.4 1.4 0 1 0 0 2.1h3.2a3.3 3.3 0 0 0 3.3-3.3V11A8.2 8.2 0 0 0 12 2.8Z"/>',
 };
-const svg = (k: string, cls = 'ic') => {
+const svg = (k: string, cls = 'ic'): string => {
+  // the Casino Lobby wears the old slots icon; Slots has its own cherries
+  if (k === 'lobby') return lib('slots', cls);
   if (CUSTOM[k]) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${CUSTOM[k]}</svg>`;
+  return lib(k, cls);
+};
+const lib = (k: string, cls: string) => {
   const sol = SOLAR[ALIAS[k] ?? k] ?? SOLAR[k];
   if (sol) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${sol}</svg>`;
   const ph = PH[ALIAS[k] ?? k];
@@ -270,7 +277,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
     rows: [
       { section: 'My Casino' },
       { last: true },
-      { label: 'Casino Lobby', icon: 'casino', view: 'home' },
+      { label: 'Casino Lobby', icon: 'lobby', view: 'home' },
       { label: 'Favourites', icon: 'heart', view: 'favourites' },
       { label: 'Continue Playing', icon: 'clock', view: 'recent' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
