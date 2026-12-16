@@ -1,6 +1,6 @@
 """
 Where the pack's hologram shows (packs/etch.png, alpha): fine etched contour lines over the
-pouch like the scratch cards' foil, a faint film between them, stronger on the crimped seals.
+pouch like the scratch cards' foil; nothing between them and nothing on the crimped seals.
     python3 tools/art/etch.py
 """
 from pathlib import Path
@@ -22,10 +22,10 @@ n = 9  # contour count
 t = (f * n / 8) % 1.0
 d = np.minimum(t, 1 - t)  # distance to the nearest contour, in contour units
 line = np.clip(1 - d / 0.045, 0, 1) ** 1.4
-alpha = 0.10 + 0.9 * line * 0.55
+alpha = line * 0.75
 yy = y * W / H
 seal = (yy < TOP) | (yy > BOT)
-alpha = np.where(seal, 0.55 + 0.45 * line, alpha)
+alpha = np.where(seal, 0.0, alpha)
 img = Image.fromarray((np.clip(alpha, 0, 1) * 255).astype(np.uint8), 'L').filter(ImageFilter.GaussianBlur(0.5))
 Image.merge('RGBA', (img, img, img, img)).save(OUT / 'etch.png')
 print('etch.png')

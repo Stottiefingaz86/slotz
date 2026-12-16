@@ -75,16 +75,20 @@
 .pk-top .pk-gloss { background-size: 100% calc(100% / .068); background-position: top; }
 /* the hologram, as on the scratch cards: rainbow bands lit through etched contour lines, sliding with the tilt */
 .pk-holo {
-  position: absolute; inset: 0; pointer-events: none; opacity: .55; mix-blend-mode: color-dodge;
+  position: absolute; inset: 0; pointer-events: none; opacity: .42; mix-blend-mode: color-dodge;
   background-image:
     repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(32 95% 58%) 3.5%, hsl(55 95% 58%) 7%, hsl(110 85% 55%) 10.5%, hsl(175 90% 55%) 14%, hsl(210 92% 62%) 17.5%, hsl(260 85% 66%) 21%, hsl(310 85% 64%) 24.5%, hsl(360 90% 62%) 28%),
     repeating-linear-gradient(25deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .35) 3%, rgba(255, 255, 255, 0) 6%);
   background-size: 260% 260%, 220% 220%;
   background-position: var(--mx) var(--my), calc(100% - var(--mx)) var(--my);
   filter: brightness(.82) contrast(1.35) saturate(1.25);
-  -webkit-mask-image: var(--pk-etch); mask-image: var(--pk-etch); -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  /* only where the light catches it: the etched lines, inside a soft patch round the pointer */
+  -webkit-mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, .55) 16%, transparent 36%);
+  mask-image: var(--pk-etch), radial-gradient(circle at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, .55) 16%, transparent 36%);
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-composite: source-in; mask-composite: intersect;
 }
-.pk-top .pk-holo { -webkit-mask-size: 100% calc(100% / .068); mask-size: 100% calc(100% / .068); -webkit-mask-position: top; mask-position: top; }
+.pk-top .pk-holo { display: none; }
 .pk-light { position: absolute; left: -10%; right: -10%; top: calc(var(--cut) - 6%); height: 22%; background: radial-gradient(50% 40% at 50% 30%, rgba(255, 255, 255, .95), color-mix(in srgb, var(--pk) 60%, #fff) 40%, transparent 72%); opacity: 0; mix-blend-mode: screen; pointer-events: none; transition: opacity .3s; }
 
 .pk-float { animation: pk-float 4.5s ease-in-out infinite; }
@@ -353,3 +357,22 @@ body.pk-lock { overflow: hidden; }
 /* the label is printed straight onto the art: no band behind it */
 .pk-strip { background: none; box-shadow: none; top: 87.2%; }
 .pk-strip span { color: #fff; font-size: 5.2cqw; letter-spacing: .14em; text-shadow: 0 .3cqw 0 rgba(0, 0, 0, .55), 0 0 2.4cqw rgba(0, 0, 0, .7), 0 0 3cqw color-mix(in srgb, var(--pk) 55%, transparent); }
+
+/* the pointer as a clean reticle: four corner brackets round the centre slot and a tick top and bottom */
+.pk-pointer { --cw: clamp(250px, 34vw, 470px); left: 50%; top: 50%; bottom: auto; width: calc(var(--cw) + 30px); height: calc(var(--cw) * 9 / 16 + 30px); translate: -50% -50%; }
+.pk-pointer i { position: absolute; left: 0; right: 0; width: auto; height: 22px; border: 0 !important; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pk) 80%, transparent)); transition: transform .12s; }
+.pk-pointer i:first-child { top: 0; }
+.pk-pointer i:last-child { bottom: 0; }
+.pk-pointer i::before, .pk-pointer i::after { content: ''; position: absolute; width: 22px; height: 22px; border: 2px solid rgba(255, 255, 255, .9); }
+.pk-pointer i:first-child::before { left: 0; top: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 8px; }
+.pk-pointer i:first-child::after { right: 0; top: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 8px; }
+.pk-pointer i:last-child::before { left: 0; bottom: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 8px; }
+.pk-pointer i:last-child::after { right: 0; bottom: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 8px; }
+.pk-pointer::before, .pk-pointer::after { content: ''; position: absolute; left: 50%; width: 2px; height: 14px; translate: -50% 0; border-radius: 2px; background: #fff; box-shadow: 0 0 8px var(--pk); }
+.pk-pointer::before { top: -18px; }
+.pk-pointer::after { bottom: -18px; }
+.pk-pointer.tick i:first-child { animation: pk-rt .14s ease-out; }
+.pk-pointer.tick i:last-child { animation: pk-rb .14s ease-out; }
+@keyframes pk-rt { 50% { transform: translateY(-3px); } }
+@keyframes pk-rb { 50% { transform: translateY(3px); } }
+.pk-centre::before, .pk-centre::after { display: none; }
