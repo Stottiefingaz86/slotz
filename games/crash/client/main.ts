@@ -15,6 +15,7 @@ const audio = new GameAudio({
   music_wait: './sfx/music_wait.mp3',
   countdown_tick: './sfx/countdown_tick.mp3',
   takeoff: './sfx/takeoff.mp3',
+  engine_loop: './sfx/engine_loop.mp3',
 });
 /** sound state for the round: the last countdown second ticked, the next milestone to call */
 const snd = { sec: -1, mile: 0 };
@@ -260,6 +261,7 @@ function onCrash(r: RoundInfo) {
   if (st.phase === 'crashed') return;
   st.phase = 'crashed';
   audio.stop('engine_loop', 0.05);
+  audio.stop('takeoff', 0.05);
   audio.play('crash');
   st.crashX = r.crashX!;
   st.crashSeenAt = performance.now();
@@ -576,8 +578,8 @@ function frame(graph: Graph) {
     if (st.phase === 'betting' && n >= r.startAt) {
       st.phase = 'running';
       snd.mile = 0;
-      audio.play('takeoff');
-      audio.loop('engine_loop', 0.7);
+      audio.loop('takeoff', 1, false);
+      audio.loop('engine_loop', 0.6);
       sync();
     }
     if (st.phase === 'running') {
