@@ -98,6 +98,7 @@ export class BookPlayer {
               onAnticipate: () => {
                 if (pushed) return;
                 pushed = true;
+                bus.emit('anticipate', {});
                 const f = this.ctx.boardFocus();
                 camera.push(f.x, f.y + 40, 1.06, 0.5);
               },

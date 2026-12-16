@@ -22,6 +22,8 @@ export interface GameEvents extends Record<string, unknown> {
   reveal: { mode: 'base' | 'freeSpins'; spin: number };
   /** every reel of a reveal has stopped */
   reelsStopped: Record<string, never>;
+  /** the last reels slow down because the feature is one symbol away */
+  anticipate: Record<string, never>;
   symbolLanded: { col: number; row: number; symbol: string };
   winShow: { amountX: number; tumble: number };
   tumble: { removed: number };

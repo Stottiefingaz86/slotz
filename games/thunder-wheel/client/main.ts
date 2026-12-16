@@ -37,7 +37,7 @@ async function start() {
     sound: {
       synth: false,
       boltSymbol: 'B',
-      samples: { reelStop: './sfx/reel_stop.mp3', spinStart: './sfx/spin_start.mp3', reelSpin: './sfx/reel_spin_loop.mp3', boltLand: './sfx/skull_land_1.mp3', boltLand2: './sfx/skull_land_2.mp3', boltLand3: './sfx/skull_land_3.mp3' },
+      samples: { reelStop: './sfx/reel_stop.mp3', spinStart: './sfx/spin_start.mp3', reelSpin: './sfx/reel_spin_loop.mp3', boltLand: './sfx/skull_land_1.mp3', boltLand2: './sfx/skull_land_2.mp3', boltLand3: './sfx/skull_land_3.mp3', anticipation: './sfx/anticipation.mp3' },
       music: { base: './sfx/music_base.mp3', feature: './sfx/music_feature.mp3', bigwin: './sfx/music_bigwin.mp3' },
       ambience: './sfx/amb_storm.mp3',
     },

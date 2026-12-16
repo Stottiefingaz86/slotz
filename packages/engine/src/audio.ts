@@ -31,6 +31,7 @@ export type SoundCue =
   | 'click'
   | 'spinStart'
   | 'reelSpin'
+  | 'anticipation'
   | 'reelStop'
   | 'boltLand'
   | 'boltLand2'
@@ -108,7 +109,12 @@ export class SoundKit {
       this.bolts = 0;
       this.loopStart('reelSpin', 0.8);
     });
-    bus.on('reelsStopped', () => this.loopStop('reelSpin'));
+    bus.on('reelsStopped', () => {
+      this.loopStop('reelSpin');
+      this.loopStop('anticipation');
+    });
+    // a rising build while the last reels hang; cut when they stop
+    bus.on('anticipate', () => this.loopStart('anticipation', 1, false));
     bus.on('symbolLanded', ({ col, symbol }) => {
       if (!this.landedCols.has(col)) {
         this.landedCols.add(col);
@@ -241,18 +247,19 @@ export class SoundKit {
   private loops: Partial<Record<SoundCue, { src: AudioBufferSourceNode; g: GainNode }>> = {};
 
   /** a recorded loop under an action (reels spinning), faded in */
-  private loopStart(name: SoundCue, gain = 1) {
+  private loopStart(name: SoundCue, gain = 1, loop = true) {
     const buf = this.buffers[name];
     if (!buf || !this.ctx || this.loops[name] || !this._sfx) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.loop = true;
+    src.loop = loop;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gain, t + 0.08);
     src.connect(g).connect(this.sfxBus);
-    src.start(t, Math.random() * buf.duration);
+    src.start(t, loop ? Math.random() * buf.duration : 0);
+    if (!loop) src.onended = () => this.loops[name]?.src === src && delete this.loops[name];
     this.loops[name] = { src, g };
   }
 
