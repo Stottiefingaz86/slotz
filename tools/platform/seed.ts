@@ -58,9 +58,9 @@ const settings: Settings & { seedVersion: number; seededAt: number } = {
   bigWinX: 50,
   studioName: 'Raw Studio',
   // the white-label brand the demo ships with; change it in the back office under Branding
-  brand: { name: 'Raw Studio', logo: 'brand/raw-studio-logo.png', mark: 'brand/raw-studio-rs.png', accent: '#9333ea', poweredBy: true },
+  brand: { name: 'Raw Studio', logo: 'brand/raw-studio-logo2.png', mark: 'brand/raw-studio-rs.png', accent: '#9333ea', poweredBy: true },
   // bump whenever seeded accounts, operators or games change: browsers keep their demo data until this changes
-  seedVersion: 15,
+  seedVersion: 16,
   seededAt: NOW,
 };
 // typical stakes per currency, in that currency
