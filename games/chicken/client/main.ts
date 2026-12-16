@@ -15,6 +15,7 @@ const audio = new GameAudio({
   amb: './sfx/amb_road.mp3',
   hop: './sfx/hop.mp3',
   land_cover_1: './sfx/land_cover_1.mp3',
+  cluck_1: './sfx/cluck_1.mp3',
 });
 /** a road cue → a recorded sound; numbered takes (land_cover_1, _2 …) are picked at random */
 const TAKES: Record<string, number> = { land_cover: 2, cluck: 3, car_pass: 2 };
@@ -26,7 +27,8 @@ let lastCar = 0;
 function roadSfx(k: string, near = 0) {
   if (k === 'hop') {
     audio.play('hop', { rate: 0.95 + Math.random() * 0.1 });
-    if (Math.random() < 0.35) audio.play(take('cluck'), { gain: 0.7, rate: 0.95 + Math.random() * 0.12 });
+    // the chicken clucks on about half its hops, never quite the same pitch twice
+    if (Math.random() < 0.5) audio.play(take('cluck'), { gain: 0.8, rate: 0.9 + Math.random() * 0.22 });
   } else if (k === 'land') audio.play(take('land_cover'));
   else if (k === 'coin') audio.play('coin');
   else if (k === 'barrier') audio.play('barrier_slam');
