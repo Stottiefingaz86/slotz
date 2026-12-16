@@ -22,10 +22,10 @@ function tickSound(u: number) {
   const k = u * u;
   audio.play(take[Math.floor(Math.random() * take.length)] ?? 'tick_1', { rate: 0.9 + k * 0.3 + Math.random() * 0.03, gain: 0.14 + k * 0.22 });
 }
-/** the result: a lose tone on 0×, a chime up to 3×, the big chime from 3× */
+/** the result, as the wheel stops: Blackjack's win up to 3×, its blackjack sting from 3×; 0× stays quiet */
 function resultSound(x: number) {
-  audio.play('stop');
-  setTimeout(() => audio.play(x <= 0 ? 'lose' : x >= 3 ? 'win_big' : 'win_small'), 90);
+  if (x <= 0) return;
+  audio.play(x >= 3 ? 'win_big' : 'win_small');
 }
 import { WheelView, fmtX, rgb, segColor } from './wheel.js';
 
