@@ -298,6 +298,7 @@ export class Game {
     if (jackpots) world.addChild(jackpots);
     const maxWin = this.data.info?.maxWin;
     const counter = new WinCounter(this.fmtX, fxTex.glow, maxWin ? `WIN UP TO ${maxWin.toLocaleString('en')}×` : '');
+    counter.onCount = (seconds) => this.bus.emit('countUp', { seconds });
     world.addChild(counter);
     const tagLayer = new Container();
     world.addChild(tagLayer);

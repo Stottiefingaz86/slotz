@@ -142,8 +142,12 @@ export class WinCounter extends Container {
     this.render();
   }
 
+  /** told when a count-up starts (for its sound) */
+  onCount?: (seconds: number) => void;
+
   countTo(x: number, seconds: number, label = 'WIN') {
     this.tween?.kill();
+    if (x > this.shown) this.onCount?.(Math.max(0.05, seconds));
     this.heading = label;
     if (this.ribbon && this.shown <= 0 && x > 0) {
       // pop in: the plate punches up from small, the caption drops in behind it

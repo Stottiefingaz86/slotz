@@ -24,6 +24,14 @@ export interface GameEvents extends Record<string, unknown> {
   reelsStopped: Record<string, never>;
   /** the last reels slow down because the feature is one symbol away */
   anticipate: Record<string, never>;
+  /** win coins leave the symbols for the win box */
+  coinsFly: Record<string, never>;
+  /** a skull fires a bolt at the wheel */
+  boltToWheel: Record<string, never>;
+  /** one win coin reaches the win box */
+  coinHit: Record<string, never>;
+  /** the win amount starts rolling up, for this long */
+  countUp: { seconds: number };
   symbolLanded: { col: number; row: number; symbol: string };
   winShow: { amountX: number; tumble: number };
   tumble: { removed: number };

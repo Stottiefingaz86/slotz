@@ -31,6 +31,11 @@ export type SoundCue =
   | 'click'
   | 'spinStart'
   | 'reelSpin'
+  | 'coinFly'
+  | 'boltToWheel'
+  | 'coinHit'
+  | 'countLoop'
+  | 'countEnd'
   | 'anticipation'
   | 'reelStop'
   | 'boltLand'
@@ -114,6 +119,24 @@ export class SoundKit {
       this.loopStop('reelSpin');
       this.loopStop('anticipation');
     });
+    let lastBolt = 0;
+    bus.on('boltToWheel', () => {
+      const now = performance.now();
+      if (now - lastBolt < 70) return;
+      lastBolt = now;
+      cue('boltToWheel', () => this.zap(), { rate: 0.95 + Math.random() * 0.1 });
+    });
+    bus.on('coinsFly', () => cue('coinFly', () => undefined, { gain: 0.9 }));
+    // coins hitting the win box: never closer than 55 ms, each a little different
+    let lastHit = 0;
+    bus.on('coinHit', () => {
+      const now = performance.now();
+      if (now - lastHit < 55) return;
+      lastHit = now;
+      cue('coinHit', () => undefined, { rate: 0.94 + Math.random() * 0.14, gain: 0.55 + Math.random() * 0.2 });
+    });
+    // the roll-up: the ticking loop rises in pitch as the amount climbs, then a ding
+    bus.on('countUp', ({ seconds }) => this.countUp(seconds));
     // a rising build while the last reels hang; cut when they stop
     bus.on('anticipate', () => this.loopStart('anticipation', 1, false));
     bus.on('symbolLanded', ({ col, symbol }) => {
@@ -146,7 +169,7 @@ export class SoundKit {
       this.song('base');
       cue('featureEnd', () => this.fanfare(0.8));
     });
-    bus.on('strike', ({ power }) => cue('thunder', () => this.thunder(power), { gain: Math.min(1, 0.5 + power * 0.5) }));
+    bus.on('strike', ({ power }) => cue('thunder', () => this.thunder(power), { gain: Math.min(1, 0.5 + power * 0.5), rate: 0.88 + Math.random() * 0.17 }));
     bus.on('wildExpand', () => cue('zap', () => this.zap()));
     bus.on('coinLand', () => cue('coinLand', () => this.coinLand(this.coins++, 1.2)));
     bus.on('coinCount', () => cue('countTick', () => this.tick()));
@@ -246,6 +269,25 @@ export class SoundKit {
 
   /** play a recorded cue if there is one; true when it played */
   private bolts = 0;
+  private countTimer = 0;
+
+  private countUp(seconds: number) {
+    const buf = this.buffers.countLoop;
+    if (!buf || !this.ctx || !this._sfx) return;
+    clearTimeout(this.countTimer);
+    this.loopStop('countLoop');
+    this.loopStart('countLoop', 0.8);
+    const l = this.loops.countLoop;
+    if (!l) return;
+    const t = this.ctx.currentTime;
+    const dur = Math.max(0.25, seconds);
+    l.src.playbackRate.setValueAtTime(1, t);
+    l.src.playbackRate.linearRampToValueAtTime(1.4, t + dur);
+    this.countTimer = window.setTimeout(() => {
+      this.loopStop('countLoop');
+      this.play('countEnd', { gain: 0.9 });
+    }, dur * 1000);
+  }
   private loops: Partial<Record<SoundCue, { src: AudioBufferSourceNode; g: GainNode }>> = {};
 
   /** a recorded loop under an action (reels spinning), faded in */

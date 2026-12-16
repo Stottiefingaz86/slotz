@@ -311,6 +311,7 @@ export function createWheelFeature(d: {
     }
     board.fx.bloom(board.cellX(col), board.cellY(row), 0x9fe3ff, 0.9, 0.6);
     arcs.zap(c, tip, { life: 0.5, width: 4.5, branches: 2, grow: 0.12 });
+    bus.emit('boltToWheel', {});
     gsap.delayedCall(0.12, () => {
       wheel.flarePointer(0.8);
       strainOut();
@@ -356,6 +357,7 @@ export function createWheelFeature(d: {
       bolts.forEach((p, i) =>
         gsap.delayedCall(i * 0.12, () => {
           arcs.zap(cellW(p), tip, { life: 0.55, width: 5, branches: 2, grow: 0.14 });
+          bus.emit('boltToWheel', {});
           gsap.delayedCall(0.14, () => wheel.flarePointer(0.8));
         }),
       );
@@ -393,6 +395,7 @@ export function createWheelFeature(d: {
           if (p) {
             linkBolt(p, board.heldCoins().map((h) => h.pos));
             arcs.zap(cellW(p), tip, { life: 0.4, width: 3.5, branches: 1, grow: 0.1 });
+            bus.emit('boltToWheel', {});
             gsap.delayedCall(0.1, () => wheel.flarePointer(0.6));
           }
           frameCrackle(0xffd23f);

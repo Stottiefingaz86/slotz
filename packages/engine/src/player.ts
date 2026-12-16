@@ -151,7 +151,11 @@ export class BookPlayer {
               counter.pulse(Math.min(1.4, 0.6 + Math.log10(1 + step) * 0.5));
             };
             board.onEnergyArrive = count;
-            board.onCoinLand = () => counter.pulse(0.35);
+            board.onCoinLand = () => {
+              counter.pulse(0.35);
+              bus.emit('coinHit', {});
+            };
+            if (board.winFlight === 'coins') bus.emit('coinsFly', {});
             board.sendEnergy(positions);
             for (const d of this.tags) d();
             this.tags = [];
