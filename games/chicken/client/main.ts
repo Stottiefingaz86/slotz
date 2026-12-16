@@ -2,6 +2,7 @@ import '@fontsource-variable/outfit';
 import './style.css';
 import { CHICKEN_CARS, CHICKEN_DIFFICULTIES, carLanes, chickenCars, chickenLadder, chickenLanes, chickenSurvival, type ChickenDifficulty } from '../../../packages/platform/src/chicken.js';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { goldMark } from '../../../packages/platform/src/brand.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
@@ -532,7 +533,7 @@ async function boot() {
     await im.decode().catch(() => undefined);
     return im;
   };
-  const [idle, hop, ko, egg, mark, brand, ...cars] = await Promise.all(['idle', 'hop', 'ko'].map((k) => load(`./art/chicken_${k}.png`)).concat([load('./art/egg.png'), load('./art/coin_s.png'), load(brandLogo()), ...['red', 'taxi', 'teal', 'van'].map((k) => load(`./art/car_${k}.png`))]));
+  const [idle, hop, ko, egg, mark, brand, ...cars] = await Promise.all(['idle', 'hop', 'ko'].map((k) => load(`./art/chicken_${k}.png`)).concat([load('./art/egg.png'), goldMark('./art/coin_s.png'), load(brandLogo()), ...['red', 'taxi', 'teal', 'van'].map((k) => load(`./art/car_${k}.png`))]));
   road.setSprites({ idle, hop, ko, egg, mark, brand, cars: cars.filter((c) => c.naturalWidth > 0) });
   // resume a crossing left open (reload, lost connection)
   const s = await call<Pub>('chickenState');

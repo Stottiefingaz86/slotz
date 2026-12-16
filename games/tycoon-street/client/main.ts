@@ -9,6 +9,7 @@ import '@fontsource/cinzel/700.css';
 import '@fontsource/cinzel/900.css';
 import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { goldMark } from '../../../packages/platform/src/brand.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { SET_COLOURS, SET_RENT, SETS_HIT, SETS_LOSERS, SETS_RTP, SETS_SERIES, SETS_SERIES_SIZE, STREETS, setsCard, setsPay, type SetsPanel } from '../../../packages/platform/src/scratchSets.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
@@ -463,7 +464,7 @@ async function boot() {
     await im.decode().catch(() => undefined);
     return im;
   };
-  [brand, coinImg] = await Promise.all([load(brandLogo()), load('./art/coin_s.png')]);
+  [brand, coinImg] = await Promise.all([load(brandLogo()), goldMark('./art/coin_s.png')]);
   await Promise.all(['24px "Titan One"', '700 14px "Barlow Condensed"', '800 14px "Barlow Condensed"', '600 14px "Barlow Condensed"', '600 14px "Outfit Variable"', '500 14px Cinzel', '600 14px Cinzel', '700 14px Cinzel', '900 14px Cinzel'].map((f) => document.fonts.load(f).catch(() => undefined)));
   card = new CardView($('[data-stage]'));
   // the card fits between the shared top bar and bottom bar

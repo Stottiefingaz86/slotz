@@ -77,10 +77,10 @@ export async function brandingPage(c: Ctx) {
         <div class="card-h"><h2>${isPlatform ? 'Platform brand' : `${esc(ops.find((o) => o.id === scope)?.name ?? scope)} in the games`}</h2>${isPlatform ? '' : '<span class="muted small">Empty fields use the platform brand</span>'}</div>
         <label>Name<input name="name" maxlength="40" value="${esc(draft.name ?? '')}" placeholder="${esc(base.name)}" ${dis}></label>
         <div class="logo-row">
-          <div class="logo-field"><span>Logo <small>wide, for dark backgrounds</small></span>
+          <div class="logo-field"><span>Logo <small>header, loading screens, Powered by</small></span>
             <div class="logo-drop" data-drop="logo"><img data-prev="logo" src="${esc(src(draft.logo ?? base.logo))}" alt=""><input type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg" data-file="logo" ${dis}></div>
             ${isPlatform ? '' : draft.logo ? '<button type="button" class="lnk small" data-clear="logo">Use the platform logo</button>' : ''}</div>
-          <div class="logo-field sm"><span>Mark <small>small, square</small></span>
+          <div class="logo-field sm"><span>Lockup <small>tab icon, card backs, coins</small></span>
             <div class="logo-drop" data-drop="mark"><img data-prev="mark" src="${esc(src(draft.mark ?? base.mark ?? base.logo))}" alt=""><input type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg" data-file="mark" ${dis}></div></div>
         </div>
         <label>Accent colour

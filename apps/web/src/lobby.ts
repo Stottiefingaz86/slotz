@@ -83,6 +83,8 @@ const state = {
   studio: (window as { __brand?: { name?: string } }).__brand?.name ?? 'Slotzi',
   /** the white-label logo (resolved URL), kept in step with the brand */
   logo: (window as { __brand?: { logo?: string } }).__brand?.logo ?? './brand/slotzi.png',
+  /** the lockup / mark: the header shows this, the full logo is for loading screens and the footer */
+  mark: (window as { __brand?: { mark?: string } }).__brand?.mark ?? './brand/slotzi-120.png',
   games: [] as LobbyGame[],
   currencies: ['USDT'],
   view: 'home' as string,
@@ -832,6 +834,8 @@ async function boot() {
   state.studio = d.brand?.name ?? d.studio;
   if (d.brand) {
     applyBrand(d.brand, './');
+    const mk = d.brand.mark ?? d.brand.logo;
+    state.mark = /^(data:|https?:)/.test(mk) ? mk : `./${mk}`;
     state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
   }
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || b.releasedAt.localeCompare(a.releasedAt));

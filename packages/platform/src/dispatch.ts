@@ -60,7 +60,7 @@ const lobby: Record<string, Handler> = {
       currencies: op.currencies,
       games: all
         .filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true))
-        .map((g) => ({ ...g, studio: g.studio === 'Slotzi' ? brand.name : g.studio, rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
+        .map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, brand.name), rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
     };
   },
   /** public: the lobby's and the back office's look, before anyone signs in */
@@ -115,7 +115,10 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   summary: A('read', (p, a) => p.summary(a as never)),
   dailyRows: A('read', (p, a) => p.dailyRows(a as never)),
 
-  games: A('read', (p) => p.games()),
+  games: A('read', async (p) => {
+    const name = (await p.brand()).name;
+    return (await p.games()).map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, name) }));
+  }),
   updateGame: A('games:write', (p, a, c) => p.updateGame(a.id, a.patch, c.user!.email)),
 
   operators: A('read', async (p) => (await p.operators()).map(maskOp)),
