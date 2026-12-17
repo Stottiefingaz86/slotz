@@ -4087,3 +4087,81 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
 .sn-list { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%); transition: --ft 0.2s ease, --fb 0.2s ease; }
 .sn-list.fade-t { --ft: 28px; }
 .sn-list.fade-b { --fb: 44px; }
+/* phones: the chat panel fills the screen (layer 220), so a popup it opens (sign in, tip, rain) goes on top of it */
+@media (max-width: 767px) { body > .modal { z-index: 230; } }
+/* phones: the sign-up and spins sheets are capped at 90% of the screen, so they scroll to reach the button */
+@media (max-width: 760px) { .modal-panel.ob-panel { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; } }
+@media (max-width: 760px) {
+  .modal-panel.ob-panel:has(> .sheet-grip) { padding-top: 0 !important; }
+  .modal-panel.ob-panel > .sheet-grip { margin: 0; height: 30px; border-radius: 24px 24px 0 0; background: #1a1f24; }
+}
+/* phones, signed in: the Chat / For You drawer button sits top right in the header; your account sits in the dock */
+@media (max-width: 767px) {
+  body:not(.signed-out) .hdr { grid-template-columns: auto 1fr auto; }
+  body:not(.signed-out) .hdr-r { display: flex; gap: 0; }
+  .hdr-r > :not(.hgroup), .hgroup > :not([data-xp-menu]) { display: none !important; }
+  .hgroup { height: auto; padding: 0; gap: 0; background: none; box-shadow: none; }
+  .hgroup [data-xp-menu] { width: 46px; height: 42px; border-radius: 8px; background: var(--s1); color: var(--text); }
+  body.signed-out .mp-acct { display: none; }
+}
+/* phones: every bottom sheet's handle pins to the very top edge, so nothing scrolls into view above it */
+@media (max-width: 767px) {
+  .modal-panel:has(> .sheet-grip) { padding-top: 0 !important; }
+  .modal-panel > .sheet-grip { margin: 0 0 2px; height: 30px; border-radius: 24px 24px 0 0; background: inherit !important; }
+}
+/* the wallet's own wrapper passes the panel's height down, so its body scrolls on short screens */
+.wl-panel > .wl { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* phones: the account menu opens above its button in the right of the dock, and scrolls on short screens */
+@media (max-width: 767px) { .hpop.acct { left: auto; right: 12px; width: min(300px, calc(100vw - 24px)); max-height: calc(100dvh - 110px); overflow-y: auto; } }
+
+/* ---- phones: the game gets a slim top bar like the desktop player bar: close, the game, balance, live stats and game info ---- */
+.player .m-only { display: none; }
+@media (max-width: 767px) {
+  .player:not(.mini) .player-bar { display: flex; flex: none; gap: 6px; height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 4px; background: #14181c; border-bottom: 1px solid rgba(255, 255, 255, 0.05); font-size: 14px; }
+  .player:not(.mini) .player-bar .m-only { display: flex; }
+  .player:not(.mini) .player-bar [data-to-mini], .player:not(.mini) .player-bar [data-fs], .player:not(.mini) .player-bar > .muted { display: none; }
+  .player:not(.mini) .player-bar > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  .player:not(.mini) .player-bar .pb-ico { width: 30px; height: 30px; border-radius: 8px; object-fit: cover; flex: none; }
+  .player:not(.mini) .player-bar .pb { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px; color: var(--text); }
+  .player:not(.mini) .player-bar .pb .ic { width: 20px; height: 20px; }
+  .player:not(.mini) .player-bar .pb.on { background: #262d34; }
+  .pb-cur { align-items: center; gap: 6px; height: 36px; padding: 0 4px 0 12px; border-radius: 10px; background: #0d1013; font-weight: 700; font-size: 13.5px; white-space: nowrap; flex: none; color: var(--text); }
+  .pb-cur .ic { width: 16px; height: 16px; color: var(--muted); }
+  .pb-cur:not(:has(button)) { padding-right: 12px; }
+  .pb-dep { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--acc, #7c3aed); color: #fff; }
+  .pb-dep .ic { width: 16px; height: 16px; color: #fff; }
+  .pb-cur:has(.pb-real) { padding: 0; background: none; }
+  .pb-real { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--acc, #7c3aed); color: #fff; font-weight: 700; font-size: 13px; white-space: nowrap; }
+  /* live stats float over the top of the game */
+  .player:not(.mini) .pl-live:not([hidden]) { display: block; position: absolute; z-index: 3; left: 10px; right: 10px; top: 10px; padding: 14px 16px 12px; border-radius: 16px; background: rgba(20, 24, 28, 0.96); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05); }
+  /* game info slides up over the game */
+  .player:not(.mini) .pl-info { display: block; position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; max-height: 82dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px calc(18px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: #1a1f24; transform: translateY(105%); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .player.info-open:not(.mini) .pl-info { transform: none; box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.5); }
+  .player:not(.mini)::after { content: ''; position: absolute; inset: 0; z-index: 5; background: rgba(3, 6, 14, 0.6); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .player.info-open:not(.mini)::after { opacity: 1; pointer-events: auto; }
+  .pl-info-h { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; align-items: center; height: 34px; margin: 0 -14px 6px; background: #1a1f24; }
+  .pl-info-h .pl-grip { width: 40px; height: 5px; border-radius: 3px; background: rgba(240, 242, 244, 0.28); }
+  .pl-info-x { position: absolute; right: 10px; top: 8px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.07); color: var(--text-2); }
+  .pl-info-x .ic { width: 16px; height: 16px; }
+  .player:not(.mini) .pl-info .pl-grid { display: flex; flex-direction: column; gap: 14px; }
+}
+@media (max-width: 767px) {
+  .player:not(.mini) { overflow: hidden; }
+  .player:not(.mini) .player-bar .pb[data-to-mini], .player:not(.mini) .player-bar .pb[data-fs], .player:not(.mini) .player-bar .pb.mini-only { display: none !important; }
+  .player:not(.mini) .player-bar .pb { background: transparent; box-shadow: none; border: 0; }
+  .player:not(.mini) .player-bar .pb.on { background: #262d34; }
+  .player:not(.mini) .player-bar > .grow { min-width: 0; }
+}
+/* the game bar's buttons share a class name with the booster pack cards: undo those inside the bar */
+.player-bar .pb { min-height: 0; padding: 0; gap: 0; flex-direction: row; justify-content: center; align-items: center; text-align: center; }
+@media (max-width: 767px) { .player:not(.mini) .pl-info .pl-info-h { display: flex; } }
+/* phones: carousels swipe, so no arrows; menu pages get a back button by their title */
+.m-back, .m-backrow { display: none; }
+@media (max-width: 767px) {
+  .row-nav, .gbn-arrow { display: none !important; }
+  .m-back { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-right: 10px; border-radius: 12px; background: var(--s1); color: var(--text); vertical-align: middle; flex: none; }
+  .m-back .ic { width: 20px; height: 20px; }
+  h1.pr-h { display: flex; align-items: center; }
+  .m-backrow { display: flex; align-items: center; gap: 0; margin: 4px 0 14px; font-weight: 700; font-size: 15px; color: var(--text-2); }
+}
+@media (max-width: 767px) { .player:not(.mini) .player-bar .pb-ico { display: none; } }

@@ -373,7 +373,7 @@ function shell() {
   </main>
   <nav class="mnav" aria-label="Quick menu">
     <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button></div>
-    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
+    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-acct" data-account aria-label="My account">${svg('user')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
 
@@ -391,7 +391,6 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
       { label: 'Community Chat', icon: 'chat', act: 'xp-open="chat"' },
       { label: 'Live Support', icon: 'support', act: 'support' },
-      { label: 'Chat', icon: 'chat', act: 'xp-chat' },
       { label: 'For You', icon: 'fire', act: 'xp-foryou' },
     ],
   },
@@ -2155,10 +2154,47 @@ const usdShortL = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleS
 
 let lastBrowse = 'start';
 let shownView = '';
+/** phones: pages you open from a menu get a back button by their title, back to where you came from */
+let viewTrail: string[] = [];
+let goingBack = false;
+const NO_BACK = new Set(['start', 'home', 'bets', 'txs', 'settings']);
+function ensureBack() {
+  const host = document.querySelector<HTMLElement>('[data-content]');
+  if (!host) return;
+  const want = innerWidth < 768 && !NO_BACK.has(state.view) && !VIEWS.some((v) => v.id === state.view) && !state.q;
+  const have = host.querySelector('.m-back');
+  if (!want) return void have?.remove();
+  if (have) return;
+  const btn = `<button class="m-back" data-m-back aria-label="Back">${svg('chevl')}</button>`;
+  const h = host.querySelector<HTMLElement>('h1.pr-h');
+  if (h) h.insertAdjacentHTML('afterbegin', btn);
+  else host.insertAdjacentHTML('afterbegin', `<div class="m-backrow">${btn}<span>Back</span></div>`);
+}
+document.addEventListener('click', (e) => {
+  if (!(e.target as Element | null)?.closest?.('[data-m-back]')) return;
+  const prev = viewTrail.pop() ?? 'start';
+  goingBack = true;
+  state.view = prev;
+  renderContent();
+});
+new MutationObserver(() => ensureBack()).observe(document.documentElement, { childList: true, subtree: true });
+/** tell the CRM what the player did on the page (page views, clicks): never waits, never fails loudly */
+function crm(type: 'page.viewed' | 'game.clicked' | 'promo.clicked', data: Record<string, string | number> = {}) {
+  if (!state.player) return;
+  void state.api.call('lobby', 'track', { playerId: state.player, type, data }).catch(() => undefined);
+}
+// a click on any promotion banner, whichever way it then goes
+document.addEventListener('click', (e) => {
+  const c = (e.target as Element | null)?.closest?.<HTMLElement>('.gbn-card');
+  if (c) crm('promo.clicked', { page: bannerKey, target: c.dataset.game ?? c.dataset.play ?? c.dataset.view ?? c.getAttribute('href') ?? '' });
+}, true);
 function renderContent() {
   // a new page always opens at the top
   if (state.view !== shownView) {
+    if (goingBack) goingBack = false;
+    else if (shownView) viewTrail = [...viewTrail.filter((v) => v !== state.view), shownView].slice(-12);
     shownView = state.view;
+    crm('page.viewed', { view: state.view });
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     document.querySelectorAll<HTMLElement>('[data-content], main').forEach((el) => (el.scrollTop = 0));
   }
@@ -2669,6 +2705,7 @@ let launching = '';
 async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId = '') {
   const g = byId(gameId);
   if (!g) return;
+  crm('game.clicked', { gameId, mode, from: state.view });
   const brk = Number(stFlags().breakUntil ?? 0);
   if (brk > Date.now()) return void toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' });
   if (mini && innerWidth < 768) mini = false; // phones always get the full player
@@ -2716,6 +2753,9 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
       ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
       <span class="grow"></span>
+      <span class="pb-cur m-only">${tour ? `${svg('credits')}Credits` : mode === 'fun' ? (signedIn() ? `${svg('play')}Demo` : '<button class="pb-real" data-signin="up">Play for real</button>') : `<b data-pl-bal>${balText()}</b><button class="pb-dep" data-wallet aria-label="Deposit">${svg('wallet')}</button>`}</span>
+      <button class="pb m-only" data-pl-stats aria-label="Live stats" title="Live stats">${svg('bars')}</button>
+      <button class="pb m-only" data-pl-info aria-label="Game info" title="Game info">${svg('info')}</button>
       <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
       <button class="pb full-only" data-fs aria-label="Full screen">${svg('expand')}</button>
       <button class="pb mini-only" data-to-full aria-label="Expand" title="Expand">${svg('full')}</button>
@@ -2736,7 +2776,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
         </div>
       </div>
-      <div class="pl-info">${gameInfo(g)}</div>
+      <div class="pl-info"><div class="pl-info-h m-only"><i class="pl-grip" aria-hidden="true"></i><button class="pl-info-x" data-pl-info aria-label="Close">${svg('close')}</button></div>${gameInfo(g)}</div>
     </div>`;
   // the loader stays until the game's page has loaded (and a moment for its first paint)
   ov.querySelector('iframe')!.addEventListener('load', () => setTimeout(() => ov.querySelector('.pl-load')?.classList.add('done'), 350), { once: true });
@@ -2849,9 +2889,17 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       ov.classList.toggle('theatre');
       return void t.closest('[data-theatre]')!.classList.toggle('on', ov.classList.contains('theatre'));
     }
+    // phones: the game's details slide up over the game
+    if (t.closest('[data-pl-info]')) {
+      live.hidden = true;
+      ov.classList.toggle('info-open');
+      ov.querySelector('.pb[data-pl-info]')?.classList.toggle('on', ov.classList.contains('info-open'));
+      return;
+    }
+    if (t === ov && ov.classList.contains('info-open')) return void ov.classList.remove('info-open');
     if (t.closest('[data-pl-stats]')) {
       live.hidden = !live.hidden;
-      ov.querySelector('.pc[data-pl-stats]')?.classList.toggle('on', !live.hidden);
+      ov.querySelectorAll('.pc[data-pl-stats], .pb[data-pl-stats]').forEach((b) => b.classList.toggle('on', !live.hidden));
       return drawLive();
     }
     if (t.closest('[data-pl-reset]')) {
@@ -2902,7 +2950,12 @@ function gameTour(ov: HTMLElement, mode: 'real' | 'fun') {
   if (store.get('gameTour2', '0') === '1' || ov.classList.contains('mini') || !document.body.contains(ov)) return;
   type Step = { at: () => HTMLElement[]; title: string; body: string };
   const q = (sel: string) => [...ov.querySelectorAll<HTMLElement>(sel)].filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 0);
-  const steps: Step[] = [
+  const phone = innerWidth < 768;
+  const steps: Step[] = phone ? [
+    { at: () => q('.player-bar [data-pl-stats], .player-bar [data-pl-info]'), title: 'Stats and game info', body: '<b>Live stats</b> for this session, and the <b>game’s details</b>: RTP, volatility, max win and your own record.' },
+    { at: () => q('.player-bar .pb-cur'), title: mode === 'fun' ? 'Demo play' : 'Your balance', body: mode === 'fun' ? 'You\'re playing with play money, so there\'s nothing to lose. <b>Play for real</b> when you\'re ready.' : 'Your balance, live as you play. Deposit from here without leaving the game.' },
+    { at: () => q('.player-bar [data-x]').slice(0, 1), title: 'Close the game', body: 'Close the game here any time. Your balance is saved, and a round in play finishes for you.' },
+  ].filter((st) => st.at().length) : [
     { at: () => q('.pl-ctrl [data-fs], .pl-ctrl [data-theatre], .pl-ctrl [data-pl-stats], .pl-ctrl [data-to-mini]'), title: 'Your view', body: '<b>Full screen</b>, <b>theatre mode</b> for a bigger game, <b>live stats</b> for this session, and <b>pop out</b> to keep playing in a mini player while you browse.' },
     { at: () => q('.pl-ctrl .pc-cur, .pl-ctrl .pc-real'), title: mode === 'fun' ? 'Demo play' : 'Your balance', body: mode === 'fun' ? 'You\'re playing with play money, so there\'s nothing to lose. <b>Play for real</b> when you\'re ready.' : 'Your balance, live as you play. Deposit from here without leaving the game.' },
     { at: () => q('.pl-ctrl .pc-close').concat(q('.player-bar [data-x]').slice(0, 1)).slice(0, 1), title: 'Close the game', body: 'Close the game here any time. Your balance is saved, and a round in play finishes for you.' },
@@ -3567,6 +3620,12 @@ async function boot() {
     if (av) void loadAccount(av.dataset.view as 'bets' | 'txs');
     const xm = $('[data-xpm]');
     if (t.closest('[data-xp-menu]')) {
+      // phones: straight into the drawer (its tabs switch between Chat and For You)
+      if (innerWidth < 768) {
+        xm.hidden = true;
+        setSide(false);
+        return openPanel('chat');
+      }
       xm.hidden = !xm.hidden;
       return;
     }
