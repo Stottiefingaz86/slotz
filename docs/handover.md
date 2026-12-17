@@ -78,7 +78,7 @@ A white-label casino platform: web slots, lobby, back office, RGS (remote game s
 - **Back office demo login:** `owner@slotzi.dev` / `demo`. This works only in the browser demo; a real server needs `ADMIN_EMAIL` and `ADMIN_PASSWORD` (set in Render's environment), and the owner then has to add a passkey or authenticator app on first sign-in. The sign-in page has a "Back to the casino" link.
 
 ## Commands
-- **Tests:** `npx vitest run` (188 passing on 17 Dec).
+- **Tests:** `npx vitest run` (191 passing on 17 Dec).
 - **Typecheck:**
   ```
   npx tsc -p apps/web/tsconfig.json --noEmit 2>&1 | grep -v TS2882
@@ -151,11 +151,18 @@ Before real money: email service, payments provider, KYC, country blocking, lice
 - Signed out, the home "Rewards we give you" race line can show $25k until it re-renders.
 - Daily missions aren't configurable yet.
 - The rain alert can cover the in-game balance while a game is open.
-- Game tile art still says "Slotzi Originals" / "Slotzi" (the Wheel tile has the Slotzi logo in the middle): needs new tiles saying Raw.
 - The back office API & SDKs page and the operator SDKs still use Slotzi names (`SlotziClient`, `X-Slotzi-Event`).
-- The demo artifact's title still says "Slotzi Platform".
+- The deck's game slide still shows the old tiles; rebuild it from `apps/web/public/art/*/tile.png`.
 - The overview deck (`Raw-Casino-Overview.pdf`) is built as one flat image per slide: Chrome's vector PDF showed black boxes in some viewers.
+- Terms of Service and Privacy Policy are placeholder guides until legal writes them (Site → SEO & guides).
+
+## Addresses and SEO (built 17 Dec)
+- Every page has an address: `casino`, `casino/slots`, `casino/originals`, `casino/scratch-cards`, `casino/trending`, `casino/games/<game-name>` (`?mode=demo`, `?t=<tournament>`), `promotions`, `vip-club`, `booster-packs`, `guides/<slug>` … (table in `packages/platform/src/seo.ts`). Old `#play/` links still open. The page sets `<base>` from its address, so resolve asset URLs against `document.baseURI`, never `location.href`.
+- Above the footer on every page: a copy block with See more (per page, staff override the launch copy). Guides are pages with Back, last updated and share buttons. Provably Fair is a page, not a popup. Carousel headings link to their page.
+- `tools/platform/seo.ts` (after `csp.ts` in `build.sh`) writes a real HTML page per address with its title, description, canonical link and share card, plus `sitemap.xml` and `robots.txt`. `SITE_URL` sets the public address. Back office edits show in the lobby at once and in the built pages at the next deploy (Sanity later: publish webhook → rebuild).
+- Back office: Site → SEO & guides (page copy, guides, public address, social links).
+- Game tiles: Raw Studio lockup top left; scratch tiles carry the Raw Studio mark on the cards instead; Wheel shows the RS mark.
+- Trending leads with the Game of the Week (from the game or its banner badge), then most played, mixing kinds; the Originals row and page show only the Originals; "0 playing" is hidden.
 
 ## Queued requests (17 Dec)
-1. **Footer and SEO:** footer columns with language selector, socials, terms, Refer a Friend; an SEO block with "See more" above the footer on every page (each page its own copy, managed in the back office, Sanity later); slug URLs for every view and game; static guide pages (back button, title, last updated, share, rich text) linked from the SEO blocks; meta tags, sitemap, robots. Reference: Stake.
-2. **Deck:** add a design system sheet, a framework/tech-stack page and a one-page brand cheat sheet. Games slide: "Ten, and more coming", one new game every week (to confirm with Chris), and how they're made: teardowns of the best games, Nano Banana 2.0 for art, ElevenLabs for sound, a slot design expert putting it together. Replace any Slotzi art in the deck.
+1. **Deck:** add a design system sheet, a framework/tech-stack page and a one-page brand cheat sheet. Games slide: "Ten, and more coming", one new game every week (to confirm with Chris), and how they're made: teardowns of the best games, Nano Banana 2.0 for art, ElevenLabs for sound, a slot design expert putting it together. Replace any Slotzi art in the deck.
