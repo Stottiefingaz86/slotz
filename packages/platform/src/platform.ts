@@ -26,7 +26,7 @@ import { mergeContent, validateContent, type Content } from './content.js';
 import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, type ChatRules } from './chat.js';
-import { checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, type ReqMeta } from './security.js';
+import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
@@ -1853,7 +1853,7 @@ export class Platform {
   private async rainEligible(p: Player, pr: Promos): Promise<{ ok: true } | { ok: false; why: string }> {
     if (pr.rain.verifiedOnly && p.email && !p.verified) return { ok: false, why: 'Confirm your email to join rains.' };
     // several accounts on one device: rain waits until staff have looked (they remove the tag in Player 360)
-    if (pr.rain.oneAccountPerDevice && p.tags?.includes('shared-device')) return { ok: false, why: 'Rain is paused on this account: another account signs in on the same device. Contact support and we’ll check it.' };
+    if (pr.rain.oneAccountPerDevice && p.tags?.includes('shared-device')) return { ok: false, why: RAIN_SHARED_DEVICE };
     if (pr.rain.activeOnly) {
       const since = this.now() - 86_400_000;
       const recent = (await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real' } as Partial<Round>, from: since, limit: 5 })) as Round[];

@@ -6,6 +6,7 @@
  * Money (rain, tips) only ever moves through the platform.
  */
 import { screenChat } from '../../../packages/platform/src/chat.js';
+import { RAIN_SHARED_DEVICE } from '../../../packages/platform/src/security.js';
 import { modal } from './ui.js';
 import { siteMode } from '../../../packages/platform/src/client.js';
 /** the Real Site has no simulated room: only real people (for now, just you) */
@@ -28,6 +29,7 @@ export interface PanelCtx {
   games: () => Game[];
   recent: () => string[];
   launch: (id: string) => void;
+  playerId: () => string;
   me: () => { name: string; tier: string; tierName: string; progress: number; next: string };
   badge: (tier: string) => string;
   signedIn: () => boolean;
@@ -554,7 +556,10 @@ async function onClick(e: Event) {
   const jb = t.closest<HTMLButtonElement>('[data-xc-join]');
   if (jb) {
     if (!c.signedIn()) return c.signIn();
-    if (rains && !rains.eligible) return void c.toast(rains.why ?? 'You can’t join this rain.', 'info', { title: 'Rain' });
+    if (rains && !rains.eligible) {
+      if (rains.why === RAIN_SHARED_DEVICE) return rainPausedSheet();
+      return void c.toast(rains.why ?? 'You can’t join this rain.', 'info', { title: 'Rain' });
+    }
     const id = jb.dataset.xcJoin!;
     jb.disabled = true;
     try {
@@ -566,7 +571,8 @@ async function onClick(e: Event) {
       c.toast(pot ? 'Your entry is in the pot. Winners are drawn when the timer ends.' : 'You’re in the draw. Winners are picked when the timer ends.', 'ok', { title: pot ? 'Entered the Rain Pot' : 'Joined the rain' });
     } catch (err) {
       jb.disabled = false;
-      c.toast(c.errMsg(err), 'info', { title: 'Rain' });
+      if (c.errMsg(err).startsWith(RAIN_SHARED_DEVICE.slice(0, 40))) rainPausedSheet();
+      else c.toast(c.errMsg(err), 'info', { title: 'Rain' });
     }
     tickRain();
   }
@@ -614,6 +620,27 @@ function setRoom(k: string) {
   // the Beta has no simulated room: only real people
   if (!REAL) for (let i = 0; i < 10; i++) post(fakeMsg(c.games().filter((g) => g.status === 'live')));
   render();
+}
+
+/**
+ * Rain is paused because another account signs in on this device: say why in full, give the player ID (support, and
+ * Intercom later, find the account by it in the back office) and a way to reach support.
+ */
+function rainPausedSheet() {
+  const id = c.playerId();
+  const { panel, close } = modal(
+    `<div class="xpf rp-paused"><span class="rp-ic">${RAIN_IC}</span><h2>Rain is paused on your account</h2>
+      <p>More than one account has signed in on this device. To keep rains fair, we pause them on accounts that share a device, so nobody can claim the same rain twice.</p>
+      <p>Sharing a computer or phone with family or a friend, or testing with a second account? That’s fine: send support your player ID and they’ll switch rains back on, usually within minutes. Everything else on your account works as normal.</p>
+      <div class="rp-id"><span>Your player ID</span><code data-no-tr>${c.esc(id)}</code><button class="rp-copy" data-copy-id="${c.esc(id)}">${c.svg('copy')}Copy</button></div>
+      <div class="rp-btns"><button class="rp-ok" data-rp-ok>OK</button><button class="rp-go" data-support>Contact support</button></div></div>`,
+    { sheet: true },
+  );
+  panel.classList.add('xc-modal');
+  panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-rp-ok], [data-support]')) close();
+  });
 }
 
 function rules() {

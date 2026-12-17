@@ -1808,6 +1808,7 @@ function liveSupport() {
       <div class="sp-body" data-sp-body>
         <h2>Hi there. How can we help?</h2>
         <div class="sp-topics">${topics.map(([ic, t, a]) => `<button class="sp-topic" ${a} data-sp-close>${svg(ic)}<span>${esc(t)}</span>${svg('chev', 'ic sp-chev')}</button>`).join('')}</div>
+        ${signedIn() ? `<div class="sp-id"><span>Your player ID</span><code data-no-tr>${esc(state.player)}</code><button type="button" class="sp-id-copy" data-copy-id="${esc(state.player)}">${svg('copy')}Copy</button></div>` : ''}
       </div>
       <form class="sp-send" data-sp-form><input data-sp-in placeholder="Write a message…" autocomplete="off" aria-label="Message"><button aria-label="Send">${svg('chev')}</button></form>
     </div>`,
@@ -3857,6 +3858,7 @@ async function boot() {
     games: () => state.games.map((g) => ({ id: g.id, name: g.name, thumb: g.thumb, tile: g.tile, promo: g.promo, kind: kindOf(g), status: g.status })),
     recent: () => state.recent,
     launch: (id) => void launch(id, state.mode),
+    playerId: () => state.player,
     me: () => ({ name: prefs.nick || state.player, tier: vip?.level.tier ?? 'none', tierName: vip ? (vip.level.tier === 'none' ? 'Unranked' : vip.level.name) : 'Unranked', progress: vip?.progress ?? 0, next: vip?.next ? `$${Math.max(0, Math.ceil(vip.next.min - vip.wageredUsd)).toLocaleString('en-US')} to ${vip.next.name}` : '' }),
     badge: (t) => badge(t, 'sm'),
     signedIn,
@@ -4197,6 +4199,11 @@ async function boot() {
         state.view = 'guides';
         renderContent();
       }
+      return;
+    }
+    const cid = t.closest<HTMLElement>('[data-copy-id]');
+    if (cid) {
+      void navigator.clipboard?.writeText(cid.dataset.copyId!).then(() => toast('Player ID copied', 'ok'), () => toast(cid.dataset.copyId!, 'info', { title: 'Your player ID' }));
       return;
     }
     if (t.closest('[data-copy-link]')) {

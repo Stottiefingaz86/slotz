@@ -4361,3 +4361,18 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
 .sec-in:focus { outline: 2px solid var(--acc); }
 .xc-quiet { display: grid; gap: 4px; margin: 24px 6px; padding: 18px; border-radius: 14px; background: #1a1f24; text-align: center; color: var(--text-2); font-size: 13px; line-height: 1.5; }
 .xc-quiet b { color: var(--text); font-size: 14px; }
+/* rain paused: why, the player ID for support, and a way to reach them */
+.rp-paused { text-align: left; align-items: stretch; }
+.rp-paused h2 { text-align: center; }
+.rp-paused p { margin: 10px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.rp-ic { width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 16px; display: grid; place-items: center; background: #232a31; color: var(--text); }
+.rp-ic .ic { width: 28px; height: 28px; }
+.rp-id, .sp-id { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 10px 10px 10px 14px; border-radius: 12px; background: #12161a; }
+.rp-id span, .sp-id span { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.rp-id code, .sp-id code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-size: 14px; font-weight: 700; }
+.rp-copy, .sp-id-copy { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 9px; background: #232a31; color: var(--text); font-weight: 700; font-size: 13px; }
+.rp-copy .ic, .sp-id-copy .ic { width: 15px; height: 15px; }
+.rp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.rp-btns button { height: 46px; border-radius: 12px; font-weight: 700; }
+.rp-ok { background: #232a31; color: var(--text); }
+.rp-go { background: var(--acc); color: #fff; }

@@ -5,6 +5,9 @@
 import { PlatformError } from './types.js';
 
 /** who's asking: filled in by the server from the request (the browser platform knows only its own device) */
+/** why rain is paused for an account that shares its device with another (the lobby explains it in full) */
+export const RAIN_SHARED_DEVICE = 'Rain is paused on this account: another account signs in on the same device.';
+
 export interface ReqMeta {
   ip?: string;
   ua?: string;
