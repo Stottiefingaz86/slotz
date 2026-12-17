@@ -1460,13 +1460,17 @@ setInterval(() => {
   const h = dashHtml();
   if (h !== dashLast || el.innerHTML === '') { dashLast = h; el.innerHTML = h; }
 }, 500);
-let vtLast = '';
-setInterval(() => {
-  const el = document.querySelector<HTMLElement>('[data-lp-vt]');
-  if (!el) return;
-  const h = vipTable();
-  if (h !== vtLast) { vtLast = h; el.innerHTML = h; }
-}, 500);
+
+/** Home VIP block: the tier medals scattered in depth, the far ones small and soft, all rushing out towards you */
+function vipScene() {
+  // [tier, left %, top %, size px, blur px, seconds, delay]
+  const m: [string, number, number, number, number, number, number][] = [
+    ['diamond', 70, 54, 138, 0, 9, -1.5], ['gold', 40, 22, 122, 0, 10, -6], ['bronze', 14, 62, 108, 0, 11, -3.5],
+    ['obsidian', 52, 86, 74, 1.2, 12, -8], ['silver', 26, 6, 58, 1.8, 13, -2], ['platinum', 88, 16, 62, 1.8, 12, -9.5],
+    ['silver', 4, 26, 40, 3, 14, -5], ['gold', 94, 84, 44, 3, 14, -11], ['diamond', 62, 2, 34, 3.5, 15, -7], ['bronze', 22, 94, 36, 3, 15, -12.5],
+  ];
+  return m.map(([t, x, y, sz, bl, dur, d]) => `<span class="lv6-m" style="left:${x}%;top:${y}%;--sz:${sz}px;--bl:${bl}px;--fx:${((50 - x) * 1.6).toFixed(0)}px;--fy:${((50 - y) * 1.2).toFixed(0)}px;animation-duration:${dur}s;animation-delay:${d}s;z-index:${Math.round(sz)}">${badge(t, 'lg')}</span>`).join('');
+}
 /** Home VIP block: the top of the tier table (tiers, rakeback, cash per level) */
 function vipTable() {
   const v = vip;
@@ -1528,7 +1532,7 @@ function landingPage() {
       <div class="lv3-t"><span class="lv4-k"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2>
         <p>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</p>
         <button class="lp-btn go" data-view="vip">See the VIP Club</button></div>
-      <div class="lv5" data-view="vip" role="button" tabindex="0" data-lp-vt>${vipTable()}</div>
+      <div class="lv6" data-view="vip" role="button" tabindex="0" aria-label="See the VIP Club">${vipScene()}</div>
     </section>`;
   const rewards: [string, string, string, string][] = [
     ['coin', 'Rakeback', 'A share of every bet back, ready when you are.', 'data-rewards'],

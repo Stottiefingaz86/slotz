@@ -3269,3 +3269,52 @@ body.page-start .tabs { display: none; }
 .pr-lead.foil .pl2-art img { -webkit-mask: linear-gradient(90deg, transparent 0%, #000 45%); mask: linear-gradient(90deg, transparent 0%, #000 45%); }
 .pr-lead.foil:hover { box-shadow: 0 20px 48px rgba(40, 14, 120, 0.45) !important; }
 .lv5-in { display: flex; flex-direction: column; }
+
+/* race popup, one tall page: summary on top, the board fills the rest and scrolls inside; your row pinned at the bottom */
+.rc-panel.rc-tall { height: min(860px, calc(100dvh - 40px)) !important; max-height: none !important; display: flex !important; flex-direction: column; overflow: hidden !important; }
+.rc-tall .rc2 { flex: 1; min-height: 0; display: flex; flex-direction: column; height: 100%; }
+.rc-tall .rc2-sum { flex: none; }
+.rc-tall .rc2-sum .rc-about { margin-bottom: 0; }
+.rc2-lb { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 16px 22px 18px; }
+.rc2-lbh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.rc2-lbh b { font-size: 16px; color: #fff; }
+.rc2-lbh small { font-size: 12.5px; color: #8b949e; }
+.rc2-scroll { flex: 1; min-height: 0; overflow-y: auto; border-radius: 14px; background: #1b2025; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+.rc2-scroll .tb { width: 100%; border-collapse: separate; border-spacing: 0; }
+.rc2-scroll .tb thead th { position: sticky; top: 0; z-index: 2; background: #20262c; }
+.rc2-scroll .tb td { padding: 9px 14px; font-size: 13.5px; }
+.rc2-scroll .tb tr.mine td { background: #262d34; color: #fff; font-weight: 700; }
+.rc2-scroll .tb tr.stick td { position: sticky; bottom: 0; z-index: 2; background: #2a3138; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.08), 0 -10px 20px rgba(0, 0, 0, 0.35); }
+.rc2-scroll .tb tr.gap td { border-top: 0; }
+.rc-you { font-style: normal; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: #fff; color: #12161a; font-size: 10.5px; font-weight: 900; vertical-align: 1px; }
+.rc2-more { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; margin-top: 10px; border-radius: 11px; background: #22292f; color: #e8ecf0; font-weight: 800; font-size: 13.5px; }
+.rc2-more:hover { background: #2a3138; }
+.rc2-more .rc2-dn { width: 13px; height: 13px; transform: rotate(90deg); }
+
+/* custom scrollbars everywhere: thin, rounded, quiet; brighter on hover */
+* { scrollbar-width: thin; scrollbar-color: #39424b transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #333b44; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #4a545e; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+.rc2-scroll .tb { overflow: visible !important; border-radius: 0; }
+
+/* Home VIP: no raster holo on the silver; the medals scattered in depth and rushing out towards you */
+.lp-vip4 .fl-holo { display: none !important; }
+.lp-vip4 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) !important; min-height: 380px; padding-top: 34px; padding-bottom: 34px; }
+.lv6 { position: relative; align-self: stretch; min-height: 320px; margin: -34px -40px -34px 0; cursor: pointer; overflow: hidden; border-radius: 0 28px 28px 0;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 14%); mask: linear-gradient(90deg, transparent, #000 14%); }
+.lv6-m { position: absolute; width: var(--sz); height: var(--sz); margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2); filter: blur(var(--bl)) drop-shadow(0 calc(var(--sz) / 10) calc(var(--sz) / 7) rgba(30, 40, 50, 0.35));
+  animation: lv6-rush linear infinite; will-change: transform, opacity; }
+.lv6-m .medal { --s: var(--sz); width: var(--sz); height: var(--sz); }
+@keyframes lv6-rush {
+  0% { transform: translate(var(--fx), var(--fy)) scale(0.45); opacity: 0; }
+  14% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translate(0, 0) scale(1.12); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .lv6-m { animation: none; } }
+@media (max-width: 1150px) { .lp-vip4 { grid-template-columns: 1fr !important; } .lv6 { margin: 10px -40px -34px; min-height: 260px; border-radius: 0 0 28px 28px; -webkit-mask: linear-gradient(180deg, transparent, #000 18%); mask: linear-gradient(180deg, transparent, #000 18%); } }
+.rc2-scroll .tb tr.stick td { box-shadow: none !important; border-top: 1px solid rgba(255, 255, 255, 0.1) !important; }

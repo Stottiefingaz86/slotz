@@ -138,27 +138,48 @@ function board(r: Race, n = 10) {
 const fine = (r: Race) =>
   `<p class="ts-fine">Every real-money bet on any game counts, at its value in US dollars. The race runs from 00:00 to 24:00 UTC; the top ${r.paid} share ${usd0(r.poolUsd)}, more for higher places, and prizes wait in Rewards the next day.</p>`;
 
+/** the board in the popup: the first n rows, your row pinned to the bottom while you're out of view */
+function board2(r: Race, n: number) {
+  const list = r.board.slice(0, n);
+  const rows = list.map((x) => `<tr class="${x.mine ? 'mine' : ''}"><td><span class="tb-rank r${Math.min(x.rank, 4)}">${x.rank}</span></td><td class="tb-n">${c.esc(x.name)}${x.mine ? ' <em class="rc-you">You</em>' : ''}</td><td>${usd(x.wageredUsd)}</td><td class="tb-z">${x.prizeUsd ? usd(x.prizeUsd) : '—'}</td></tr>`).join('');
+  const meIn = list.some((x) => x.mine);
+  const me = !meIn ? `<tr class="mine stick"><td><span class="tb-rank r4">${r.me.rank || '—'}</span></td><td class="tb-n">You</td><td>${usd(r.me.wageredUsd)}</td><td class="tb-z">${r.me.prizeUsd ? usd(r.me.prizeUsd) : '—'}</td></tr>` : '';
+  return `<table class="tb rc-tb"><thead><tr><th>Rank</th><th>Player</th><th>Wagered</th><th>Prize</th></tr></thead><tbody>${rows}${me}</tbody></table>`;
+}
 export async function open() {
   if (!race) await load();
-  const r = race;
-  if (!r) return;
-  // a quick glance (clock, your numbers, one line); Leaderboard slides the board in, and back, without leaving the popup
-  const summary = `${head(r)}${clock(r)}${mine(r)}<p class="rc-about"><b>Every wager matters.</b> The top ${r.paid} share ${usd0(r.poolUsd)} at midnight UTC; prizes wait in Rewards.</p><div class="rc-acts"><button class="tc-cta ghost big" data-rc-lb>${c.svg('bars')}Leaderboard</button></div>`;
-  const lb = `<div class="rc-hd"><button class="rc-back" data-rc-back aria-label="Back">${c.svg('chevl')}</button><b>Leaderboard</b><small>${r.racers.toLocaleString('en-US')} racing today</small></div><div class="rc-lbl">${board(r, 30)}</div><p class="ts-fine">Top ${r.paid} are paid. Every real-money bet on any game counts.</p>`;
-  const { panel } = c.modal(`<div class="rc rc-pop"><div class="rc-views"><div class="rc-v rc-sum">${summary}</div><div class="rc-v rc-lbv" aria-hidden="true">${lb}</div></div></div>`);
-  panel.addEventListener('click', (e) => {
+  const r0 = race;
+  if (!r0) return;
+  // one tall page: the race at a glance, then the top 10 right below it (your row pinned), and Show more
+  let shown = 10;
+  let deep: Race | null = null;
+  const lbHtml = (r: Race) => {
+    const max = Math.min(r.paid, deep ? deep.board.length : r.board.length + 1000);
+    return `<div class="rc2-lbh"><b>Leaderboard</b><small>${r.racers.toLocaleString('en-US')} racing today · top ${r.paid} paid</small></div>
+      <div class="rc2-scroll" data-rc-scroll>${board2(deep ?? r, shown)}</div>
+      ${shown < max ? `<button class="rc2-more" data-rc-more>Show more${c.svg('chev', 'ic rc2-dn')}</button>` : ''}`;
+  };
+  const summary = `${head(r0)}${clock(r0)}${mine(r0)}<p class="rc-about"><b>Every wager matters.</b> The top ${r0.paid} share ${usd0(r0.poolUsd)} at midnight UTC; prizes wait in Rewards.</p>`;
+  const { panel } = c.modal(`<div class="rc rc-pop rc2"><div class="rc2-sum">${summary}</div><div class="rc2-lb" data-rc-lbw>${lbHtml(r0)}</div></div>`);
+  panel.classList.add('rc-panel', 'rc-tall');
+  panel.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
-    const pop = panel.querySelector('.rc-pop')!;
-    if (t.closest('[data-rc-lb]')) {
-      pop.classList.add('show-lb');
-      panel.querySelector('.rc-lbv')?.setAttribute('aria-hidden', 'false');
+    if (!t.closest('[data-rc-more]')) return;
+    const sc = panel.querySelector<HTMLElement>('[data-rc-scroll]');
+    const top = sc?.scrollTop ?? 0;
+    shown += 20;
+    if (!deep && shown > (race ?? r0).board.length) {
+      try {
+        deep = await c.call<Race>('race', { rows: 100 });
+      } catch {
+        /* keep what we have */
+      }
     }
-    if (t.closest('[data-rc-back]')) {
-      pop.classList.remove('show-lb');
-      panel.querySelector('.rc-lbv')?.setAttribute('aria-hidden', 'true');
-    }
+    const w = panel.querySelector<HTMLElement>('[data-rc-lbw]');
+    if (w) w.innerHTML = lbHtml(deep ?? race ?? r0);
+    const sc2 = panel.querySelector<HTMLElement>('[data-rc-scroll]');
+    if (sc2) sc2.scrollTop = top + 220;
   });
-  panel.classList.add('rc-panel');
 }
 
 /** the Races page: the race at full size, the top 100 and how prizes fall */
