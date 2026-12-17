@@ -819,9 +819,9 @@ function promosPage(id: string) {
   const lm = PROMO_META[lead!.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
   return `<section class="pr">
     <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
-    <button class="bp pr-lead" ${lead!.go}><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
+    <button class="pr-lead foil t-pack foil-keep" ${lead!.go}><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
       <span class="pl2-t"><span class="pl2-top"><span class="xr-plate">${holo(lm.ic)}</span>${pill(lead!)}</span>
-        <span class="bp-t"><small>${esc(lm.kick)}</small><b>${esc(lead!.title)}</b><em>${esc(lead!.sub)}</em></span>
+        <span class="bp-t"><small>${esc(lm.kick)}</small><b>${esc(lead!.title.replace(/^Game of the Week:\s*/, ''))}</b><em>${esc(lead!.sub)}</em></span>
         <span class="bp-go">${esc(lm.cta)}${svg('chev')}</span></span>
       <span class="pl2-art">${promoArt(lead!)}</span>
     </button>
@@ -1453,10 +1453,33 @@ const playingLine = (id: string) => `<p class="t-play"><i></i><b data-playing="$
 
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 // the Home dashboard keeps up as rewards, missions and the race load and move
+let dashLast = '';
 setInterval(() => {
   const el = document.querySelector<HTMLElement>('[data-lp-hi]');
-  if (el && !el.matches(':hover')) el.innerHTML = dashHtml();
-}, 5000);
+  if (!el || el.matches(':hover')) return;
+  const h = dashHtml();
+  if (h !== dashLast || el.innerHTML === '') { dashLast = h; el.innerHTML = h; }
+}, 500);
+let vtLast = '';
+setInterval(() => {
+  const el = document.querySelector<HTMLElement>('[data-lp-vt]');
+  if (!el) return;
+  const h = vipTable();
+  if (h !== vtLast) { vtLast = h; el.innerHTML = h; }
+}, 500);
+/** Home VIP block: the top of the tier table (tiers, rakeback, cash per level) */
+function vipTable() {
+  const v = vip;
+  const myTier = signedIn() ? v?.level.tier ?? 'none' : 'none';
+  const names: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
+  const vt = (v?.tiers ?? []).filter((t) => t.id !== 'none');
+  const cols = vt.length ? vt : names.map(([id, name]) => ({ id, name, min: 0, rakeback: 0, levelUp: 0 }));
+  return `<div class="lv5-in" style="--n:${cols.length}">
+    <div class="lv5-row lv5-h"><span></span>${cols.map((t) => `<span class="lv5-tier${t.id === myTier ? ' me' : ''}">${badge(t.id, 'lg')}<b>${esc(t.name)}</b>${vt.length ? `<small>${usdShortL(t.min)}+</small>` : ''}${t.id === myTier ? '<em>You</em>' : ''}</span>`).join('')}</div>
+    <div class="lv5-row"><span class="lv5-l">Rakeback</span>${cols.map((t) => `<b>${vt.length ? `${(t.rakeback * 100).toFixed(1)}%` : '·'}</b>`).join('')}</div>
+    <div class="lv5-row"><span class="lv5-l">Per level</span>${cols.map((t) => `<b>${vt.length ? `$${t.levelUp.toLocaleString('en-US')}` : '·'}</b>`).join('')}</div>
+  </div>`;
+}
 /** Home, signed in: who you are and where you stand, then what's waiting for you right now */
 function dashHtml() {
   const v = vip;
@@ -1472,7 +1495,7 @@ function dashHtml() {
       <span class="ld-lv"><strong>${esc(v ? (v.level.tier === 'none' ? 'Unranked' : v.level.name) : '')}</strong>${v?.next ? `<em>${pct}% to ${esc(v.next.name)}</em>` : ''}</span>
       ${v ? `<i class="lp-bar"><i style="width:${pct}%"></i></i><span class="ld-to">${v.next ? `${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} more to level up` : 'Top level'}</span>` : ''}</div></div>
     <div class="ld-tiles">
-      ${tile('data-rewards', 'gift', 'Rewards', ready.length ? `$${readySum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : nextRw ? until(nextRw.readyAt) : 'Nothing yet', ready.length ? `${ready.length} ready to claim` : nextRw ? `until ${esc(nextRw.name)}` : 'Play to earn rakeback', ready.length ? 'Claim' : 'View', ready.length > 0)}
+      ${tile('data-rewards', 'gift', 'Rewards', ready.length ? `$${amt(readySum, state.currency).replace(/^\$/, '')}` : nextRw ? until(nextRw.readyAt) : 'Nothing yet', ready.length ? `${ready.length} ready to claim` : nextRw ? `until ${esc(nextRw.name)}` : 'Play to earn rakeback', ready.length ? 'Claim' : 'View', ready.length > 0)}
       ${tile('data-missions', 'target', 'Daily Mission', ms ? esc(ms.reward) : 'A reward a day', ms ? (ms.ready ? `${ms.ready} ready to claim` : ms.state === 'claimed' ? 'Done today, back tomorrow' : esc(ms.title)) : 'Open to see today’s task', ms?.ready ? 'Claim' : 'Open', !!ms?.ready)}
       ${tile('data-race', 'races', '$25k Race', r?.me.rank ? ord(r.me.rank) : 'Not in yet', r ? (r.me.rank ? `${usdShortL(r.me.wageredUsd)} wagered today` : 'Your first bet enters you') : 'Top 100 share $25,000', 'Board')}
     </div>`;
@@ -1501,14 +1524,11 @@ function landingPage() {
       .join('')}</div></section>`;
   const tiers: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
   const myTier = signedIn() ? v?.level.tier ?? 'none' : 'none';
-  const vipBlock = `<section class="lp-vip4"><i class="lv4-glare" aria-hidden="true"></i>
+  const vipBlock = `<section class="lp-vip4 foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
       <div class="lv3-t"><span class="lv4-k"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2>
         <p>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</p>
         <button class="lp-btn go" data-view="vip">See the VIP Club</button></div>
-      <div class="lv4-r" data-view="vip" role="button" tabindex="0"><small>Six tiers, thirty levels</small>
-        <div class="lv3-row">${tiers.map(([id, n]) => `<span class="lv3-m${id === myTier ? ' me' : ''}">${badge(id, 'lg')}<b>${n}</b>${id === myTier ? '<em>You</em>' : ''}</span>`).join('')}</div>
-        ${signedIn() && v ? `<div class="lv3-me"><span><b>${esc(v.level.tier === 'none' ? 'Unranked' : v.level.name)}</b>${v.next ? `<em>${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}</em>` : ''}</span><i class="lv3-bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></div>` : ''}
-      </div>
+      <div class="lv5" data-view="vip" role="button" tabindex="0" data-lp-vt>${vipTable()}</div>
     </section>`;
   const rewards: [string, string, string, string][] = [
     ['coin', 'Rakeback', 'A share of every bet back, ready when you are.', 'data-rewards'],
@@ -1541,7 +1561,7 @@ function refreshLpPromo() {
   const el = document.querySelector<HTMLElement>('[data-lp-pr]');
   if (el) el.innerHTML = lpPromo();
 }
-const usdShortL = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : `$${Math.round(n)}`);
+const usdShortL = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 1 })}M` : n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : `$${Math.round(n)}`);
 
 let lastBrowse = 'start';
 function renderContent() {

@@ -3235,3 +3235,37 @@ body.page-start .tabs { display: none; }
 .rh4-go { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 14px; border-radius: 10px; background: #fff; color: #12161a; font-weight: 800; font-size: 13.5px; }
 .rh4-go .ic { width: 13px; height: 13px; }
 @media (max-width: 1250px) { .rh4-mid { grid-template-columns: 1fr; } }
+
+/* Home VIP: the Refer card's real foil (the light follows the pointer), no tilt on a block this size */
+.lp-vip4.foil { transform: none !important; }
+.lp-vip4 .lv4-glare { display: none; }
+.lp-vip4 > .lv3-t, .lp-vip4 > .lv5 { position: relative; z-index: 1; }
+/* the top of the tier table on the right */
+.lv5 { display: flex; flex-direction: column; border-radius: 20px; background: rgba(255, 255, 255, 0.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.65), 0 10px 26px rgba(40, 50, 60, 0.14); overflow: hidden; cursor: pointer; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lv5:hover { transform: translateY(-2px); }
+.lv5-row { display: grid; grid-template-columns: 86px repeat(var(--n), minmax(0, 1fr)); align-items: center; }
+.lv5-row + .lv5-row { border-top: 1px solid rgba(18, 22, 26, 0.08); }
+.lv5-h { padding: 18px 0 12px; }
+.lv5-tier { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.lv5-tier > :first-child { width: 56px; height: 56px; filter: drop-shadow(0 6px 10px rgba(30, 40, 50, 0.28)); }
+.lv5-tier b { font-size: 12.5px; font-weight: 800; color: #12161a; }
+.lv5-tier small { font-size: 11px; font-weight: 700; color: rgba(18, 22, 26, 0.55); }
+.lv5-tier em { position: absolute; top: -10px; right: 50%; transform: translateX(34px); font-style: normal; font-size: 10px; font-weight: 900; padding: 2px 7px; border-radius: 999px; background: #12161a; color: #fff; }
+.lv5-row:not(.lv5-h) { padding: 11px 0; }
+.lv5-row:not(.lv5-h) > b { text-align: center; font-size: 14px; font-weight: 800; color: #12161a; font-variant-numeric: tabular-nums; }
+.lv5-l { padding-left: 18px; font-size: 12px; font-weight: 800; color: rgba(18, 22, 26, 0.6); }
+.lv5-tier.me b { color: #000; }
+@media (max-width: 640px) { .lv5-row { grid-template-columns: 70px repeat(var(--n), minmax(44px, 1fr)); } .lv5 { overflow-x: auto; } .lv5-tier > :first-child { width: 40px; height: 40px; } }
+
+/* Promotions hero: the booster packs' own foil in brand purple, the holo and glare follow the pointer; clean, no tilt */
+.pr-lead.foil { transform: none !important; color: #fff; border-radius: 22px; cursor: pointer; box-shadow: 0 16px 40px rgba(40, 14, 120, 0.35) !important;
+  background: linear-gradient(125deg, #b79cff 0%, #8a63f5 26%, #5b2fd1 58%, #7a52ec 100%) !important; }
+.pr-lead.foil .fl-holo { opacity: 0.28; }
+.pr-lead.foil .fl-glare { background: radial-gradient(circle at var(--mx, 30%) var(--my, 10%), rgba(255, 255, 255, 0.32), transparent 45%); mix-blend-mode: soft-light; }
+.pr-lead.foil > .pl2-t, .pr-lead.foil > .pl2-art { position: relative; z-index: 1; }
+.pr-lead.foil .bp-t small { color: rgba(255, 255, 255, 0.85); }
+.pr-lead.foil .bp-t b { color: #fff; font-size: 44px; text-shadow: 0 2px 16px rgba(30, 10, 80, 0.45); }
+.pr-lead.foil .bp-t em { color: rgba(255, 255, 255, 0.9); }
+.pr-lead.foil .pl2-art img { -webkit-mask: linear-gradient(90deg, transparent 0%, #000 45%); mask: linear-gradient(90deg, transparent 0%, #000 45%); }
+.pr-lead.foil:hover { box-shadow: 0 20px 48px rgba(40, 14, 120, 0.45) !important; }
+.lv5-in { display: flex; flex-direction: column; }

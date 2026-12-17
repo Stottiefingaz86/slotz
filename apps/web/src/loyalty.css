@@ -696,44 +696,44 @@ body.rail .sn-vipw .snm-ic .medal { --s: 36px; }
 .vp-me.foil .bar i { background: #12161a; }
 .vp-me.foil .bar i::after { display: none; }
 .vp-me.foil .vm-stats > div { background: rgba(18, 22, 26, 0.1); }
-.foil .medal { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+.foil:not(.foil-keep) .medal { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
 .vl.foil:not(.got) { filter: none; }
 .vl.foil > em { background: #12161a !important; color: #fff !important; }
 
 /* on a foil plate the RC is printed in dark ink, like the scratch tickets, not a medal on a medal */
-.foil .medal { background: none; box-shadow: none; overflow: visible; }
-.foil .medal::before, .foil .medal::after { display: none; }
-.foil .medal .tier-mark { width: 100%; height: 100%; margin: 0; background: #12161a; animation: none; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
+.foil:not(.foil-keep) .medal { background: none; box-shadow: none; overflow: visible; }
+.foil:not(.foil-keep) .medal::before, .foil:not(.foil-keep) .medal::after { display: none; }
+.foil:not(.foil-keep) .medal .tier-mark { width: 100%; height: 100%; margin: 0; background: #12161a; animation: none; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
 .vm-head .medal { --s: 72px; }
-.vl.foil .medal { --s: 70px; }
+.vl.foil:not(.foil-keep) .medal { --s: 70px; }
 
 /* the RC is stamped in holographic foil, like the price sticker on the packs: the rainbow slides with the pointer */
-.foil .medal .tier-mark { background-image: linear-gradient(170deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 55%), var(--pk-holo); background-size: 100% 100%, 380% 380%; background-position: 0 0, var(--mx) var(--my);
+.foil:not(.foil-keep) .medal .tier-mark { background-image: linear-gradient(170deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 55%), var(--pk-holo); background-size: 100% 100%, 380% 380%; background-position: 0 0, var(--mx) var(--my);
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)) drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.55)) saturate(1.15); }
 .foil:not(:hover) .medal .tier-mark { animation: holo-drift 7s ease-in-out infinite alternate; }
 @keyframes holo-drift { from { background-position: 0 0, 20% 30%; } to { background-position: 0 0, 80% 70%; } }
-.foil .medal .tier-mark { background-image: var(--pk-holo); background-size: 380% 380%; background-position: var(--mx) var(--my);
+.foil:not(.foil-keep) .medal .tier-mark { background-image: var(--pk-holo); background-size: 380% 380%; background-position: var(--mx) var(--my);
   filter: brightness(0.86) contrast(1.35) saturate(1.5) drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.9)) drop-shadow(0 1px 0 rgba(0, 0, 0, 0.55)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.22)); }
 @keyframes holo-drift { from { background-position: 20% 30%; } to { background-position: 80% 70%; } }
 
 /* the stamp is tone-on-tone: the tier's own metal, a shade deeper than the plate, with the hologram worked into it */
-.foil .medal .tier-mark {
+.foil:not(.foil-keep) .medal .tier-mark {
   background-image: var(--pk-holo), linear-gradient(125deg, color-mix(in srgb, var(--t2) 62%, #000) 0%, var(--t2) 38%, color-mix(in srgb, var(--t2) 55%, #000) 62%, color-mix(in srgb, var(--t2) 80%, var(--t1)) 100%);
   background-size: 380% 380%, 100% 100%; background-position: var(--mx) var(--my), 0 0; background-blend-mode: soft-light, normal;
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.18)); }
 @keyframes holo-drift { from { background-position: 20% 30%, 0 0; } to { background-position: 80% 70%, 0 0; } }
-.foil .medal .tier-mark { background-image: linear-gradient(125deg, color-mix(in srgb, var(--t2) 70%, #000), color-mix(in srgb, var(--t2) 85%, #000)), var(--pk-holo), linear-gradient(var(--t2), var(--t2));
+.foil:not(.foil-keep) .medal .tier-mark { background-image: linear-gradient(125deg, color-mix(in srgb, var(--t2) 70%, #000), color-mix(in srgb, var(--t2) 85%, #000)), var(--pk-holo), linear-gradient(var(--t2), var(--t2));
   background-size: 100% 100%, 380% 380%, 100% 100%; background-position: 0 0, var(--mx) var(--my), 0 0; background-blend-mode: color, luminosity, normal; }
 @keyframes holo-drift { from { background-position: 0 0, 20% 30%, 0 0; } to { background-position: 0 0, 80% 70%, 0 0; } }
 /* a deeper stamp so it reads on every plate */
-.foil .medal .tier-mark { filter: brightness(0.62) contrast(1.45) saturate(1.3) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
+.foil:not(.foil-keep) .medal .tier-mark { filter: brightness(0.62) contrast(1.45) saturate(1.3) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
 /* the nav VIP widget: a small round foil plate with the stamped RC */
 .sn-vipw .snm-ic.foil { display: grid; place-items: center; border-radius: 50%; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important; transform: none; }
-.sn-vipw .snm-ic.foil .medal { --s: 30px; }
+.sn-vipw .snm-ic.foil:not(.foil-keep) .medal { --s: 30px; }
 body.rail .sn-vipw .snm-ic.foil { background: linear-gradient(125deg, var(--t1) 0%, color-mix(in srgb, var(--t1) 55%, var(--t2)) 30%, var(--t2) 58%, color-mix(in srgb, var(--t1) 70%, var(--t2)) 100%) !important; }
-body.rail .sn-vipw .snm-ic.foil .medal { --s: 28px; }
+body.rail .sn-vipw .snm-ic.foil:not(.foil-keep) .medal { --s: 28px; }
 /* holographic, but in the tier's colour: the rainbow shows through a wash of the tier's hue */
-.foil .medal .tier-mark { background-image: linear-gradient(color-mix(in srgb, var(--t2) 62%, transparent), color-mix(in srgb, var(--t2) 62%, transparent)), var(--pk-holo);
+.foil:not(.foil-keep) .medal .tier-mark { background-image: linear-gradient(color-mix(in srgb, var(--t2) 62%, transparent), color-mix(in srgb, var(--t2) 62%, transparent)), var(--pk-holo);
   background-size: 100% 100%, 380% 380%; background-position: 0 0, var(--mx) var(--my); background-blend-mode: color, normal;
   filter: brightness(0.72) contrast(1.4) saturate(1.35) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
 @keyframes holo-drift { from { background-position: 0 0, 20% 30%; } to { background-position: 0 0, 80% 70%; } }
@@ -771,5 +771,5 @@ body.rail .snm-tix { width: 28px; height: 28px; }
 /* the tier card tilts toward the pointer: let it overhang the banner instead of being cut off */
 .vp-banner, .rp-banner { overflow: visible !important; }
 /* the RC stamp on a foil plate: inked darker than the plate so it always reads, the holo still runs through it */
-.foil .medal .tier-mark { background-image: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--t2) 55%, #140a04) 78%, transparent), color-mix(in srgb, color-mix(in srgb, var(--t2) 55%, #140a04) 78%, transparent)), var(--pk-holo) !important; }
-.foil .medal .tier-mark { filter: brightness(0.46) contrast(1.55) saturate(1.25) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) !important; }
+.foil:not(.foil-keep) .medal .tier-mark { background-image: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--t2) 55%, #140a04) 78%, transparent), color-mix(in srgb, color-mix(in srgb, var(--t2) 55%, #140a04) 78%, transparent)), var(--pk-holo) !important; }
+.foil:not(.foil-keep) .medal .tier-mark { filter: brightness(0.46) contrast(1.55) saturate(1.25) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) !important; }
