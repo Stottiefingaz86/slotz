@@ -24,10 +24,11 @@ export type Tour = {
   regClosesAt: number;
   state: 'upcoming' | 'live' | 'finished';
   regOpen: boolean;
+  rebuys: number;
   entrants: number;
   poolUsd: number;
   board: TourRow[];
-  me: (TourRow & { credits: number; paidUsd: number; settledPrizeUsd?: number; settled: boolean }) | null;
+  me: (TourRow & { credits: number; paidUsd: number; settledPrizeUsd?: number; settled: boolean; out?: boolean; rebuys?: number; rebuysLeft?: number; canRebuy?: boolean }) | null;
 };
 type Game = { id: string; name: string; promo?: string; tile?: string; thumb?: string; kind: string };
 
@@ -140,6 +141,8 @@ function cta(t: Tour, big = false) {
   const cls = `tc-cta${big ? ' big' : ''}`;
   if (t.state === 'finished') return `<button class="${cls} ghost" data-tour-open="${t.id}">Results</button>`;
   if (t.me) {
+    if (t.state === 'live' && t.me.canRebuy) return `<button class="${cls} go" data-tour-rebuy="${t.id}">${c.svg('reload')}Rebuy · ${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}</button>`;
+    if (t.state === 'live' && t.me.out) return `<button class="${cls} ghost" disabled>Out of credits</button>`;
     if (t.state === 'live') return `<button class="${cls} go" data-tour-play="${t.id}">${c.svg('play')}Play</button>`;
     return `<button class="${cls} ghost in" data-tour-open="${t.id}">${c.svg('check')}You’re in</button>`;
   }
@@ -261,6 +264,7 @@ function sheetHtml(t: Tour) {
       <li>Everyone starts with ${t.credits.toLocaleString('en-US')} credits, for this tournament only: not real money, can’t be withdrawn.</li>
       <li>Play between ${at(t.startsAt)} and ${at(t.endsAt)}. You can join until ten minutes before the end.</li>
       <li>Your score is your profit: credits now minus your starting ${t.credits.toLocaleString('en-US')}. Ties go to whoever joined first.</li>
+      ${t.rebuys ? `<li>Out of credits? Rebuy up to ${t.rebuys} time${t.rebuys === 1 ? '' : 's'} for ${t.kind === 'freeroll' ? 'free' : usd(t.entryUsd)}, until ten minutes before the end. Each rebuy adds ${t.credits.toLocaleString('en-US')} credits, and they count towards what you started with.</li>` : ''}
       <li>The top 10 share the pool${t.kind === 'cash' ? `, which grows past the ${usd(t.guaranteeUsd)} guarantee as players join` : ''}. Prizes are paid to your balance when it ends.</li>
     </ul></details>
   </div></div><div class="rc-v rc-lbv" data-tz-lb></div></div></div>`;
@@ -338,6 +342,24 @@ async function join(id: string, btn?: HTMLButtonElement) {
     if (btn) btn.disabled = false;
   }
 }
+/** rebuy: a fresh stack for the entry fee, then straight back into the game */
+async function rebuy(id: string, btn?: HTMLButtonElement) {
+  const t = list?.find((x) => x.id === id) ?? (lastSheet?.id === id ? lastSheet : undefined);
+  if (btn) btn.disabled = true;
+  const p = c.toast(t && t.entryUsd > 0 ? `Paying the ${usd(t.entryUsd)} rebuy…` : 'Getting your new stack…', 'pending', { title: t?.name ?? 'Tournament' });
+  try {
+    const r = await c.call<{ credits: number; rebuysLeft: number; balance?: number }>('tournamentRebuy', { id });
+    p.close();
+    c.toast(`${r.credits.toLocaleString('en-US')} credits. ${r.rebuysLeft ? `${r.rebuysLeft} rebuy${r.rebuysLeft === 1 ? '' : 's'} left.` : 'That was your last rebuy.'}`, 'ok', { title: 'Back in the game' });
+    if (r.balance !== undefined) c.balanceChanged();
+    await load(true);
+    return playTour(id);
+  } catch (e) {
+    p.close();
+    c.toast(c.errMsg(e), 'err', { title: 'Couldn’t rebuy' });
+    if (btn) btn.disabled = false;
+  }
+}
 /** play: straight into the game when there is only one, otherwise pick from the sheet */
 async function playTour(id: string) {
   // straight into the game in tournament mode: the one you're on if it's in this tournament, else its first game
@@ -376,6 +398,11 @@ async function onClick(e: Event) {
     e.stopPropagation();
     return join(j.dataset.tourJoin!, j);
   }
+  const rb = el.closest<HTMLButtonElement>('[data-tour-rebuy]');
+  if (rb) {
+    e.stopPropagation();
+    return rebuy(rb.dataset.tourRebuy!, rb);
+  }
   const p = el.closest<HTMLElement>('[data-tour-play]');
   if (p) {
     e.stopPropagation();
@@ -396,17 +423,22 @@ async function onClick(e: Event) {
 export function strip(id: string, host: HTMLElement) {
   let alive = true;
   let ended = false;
+  let offered = false;
   const draw = async () => {
     if (!alive || !host.isConnected) return;
     try {
       const t = await c.call<Tour>('tournament', { id });
       host.hidden = false;
       const me = t.me;
-      host.innerHTML = `<span class="pt-ic">${c.svg('trophy')}</span><div class="pt-n"><b>${c.esc(t.name)}</b><small>${t.state === 'live' ? cd('Ends in', t.endsAt) : t.state === 'finished' ? 'Finished' : cd('Starts in', t.startsAt)}</small></div>
-        <div class="pt-k"><small>Stack</small><b>${me ? credits(me.credits) : '—'}</b></div>
-        <div class="pt-k"><small>Profit</small><b class="${me && me.profit > 0 ? 'up' : me && me.profit < 0 ? 'dn' : ''}">${me ? signed(me.profit) : '—'}</b></div>
-        <div class="pt-k"><small>Rank</small><b>${me ? `#${me.rank}` : '—'}<em> of ${t.entrants.toLocaleString('en-US')}</em></b></div>
-        <span class="grow"></span><button class="pt-b" data-tour-open="${t.id}">${c.svg('bars')}Leaderboard</button>`;
+      const left = t.state === 'live' ? t.endsAt : t.startsAt;
+      host.innerHTML = `<div class="ps-id"><span class="pt-ic">${c.svg('trophy')}</span><div class="pt-n"><b>${c.esc(t.name)}</b><small>${stateChip(t)}${t.kind === 'freeroll' ? 'Freeroll' : `${usd(t.entryUsd)} entry`} · ${usd(t.poolUsd)} pool</small></div></div>
+        <div class="ps-nums"><div><small>Your rank</small><b>${me ? `#${me.rank}` : '—'}<em>/${t.entrants.toLocaleString('en-US')}</em></b></div><div><small>Profit</small><b class="${me && me.profit > 0 ? 'up' : me && me.profit < 0 ? 'dn' : ''}">${me ? signed(me.profit) : '—'}</b></div><div><small>Credits</small><b>${me ? credits(me.credits) : '—'}</b></div></div>
+        <div class="ps-end">${t.state === 'finished' ? '<span class="ps-clock">Finished</span>' : `<span class="ps-clock">${c.svg('recent')}<b data-cdv="${left}">${span(left - Date.now())}</b></span>`}${me?.canRebuy ? `<button class="pt-b go" data-tour-rebuy="${t.id}">${c.svg('reload')}Rebuy · ${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}<em>${me.rebuysLeft} left</em></button>` : me?.out && t.state === 'live' ? '<span class="ps-clock ps-out">Out of credits</span>' : ''}<button class="pt-b" data-tour-open="${t.id}">${c.svg('bars')}Leaderboard</button></div>`;
+      if (me?.canRebuy && !offered) {
+        offered = true;
+        c.toast(`You’re out of credits. Rebuy for ${t.kind === 'freeroll' ? 'free' : usd(t.entryUsd)} to get ${t.credits.toLocaleString('en-US')} more (${me.rebuysLeft} left).`, 'info', { title: 'Rebuy?', ms: 12000, action: { label: 'Rebuy', run: () => void rebuy(t.id) } });
+      }
+      if (!me?.out) offered = false;
       if (t.state === 'finished' && !ended) {
         ended = true;
         c.toast(me?.settledPrizeUsd ? `You finished ${ord(me.rank)} and won ${usd2(me.settledPrizeUsd)}.` : me ? `You finished ${ord(me.rank)} of ${t.entrants.toLocaleString('en-US')}.` : 'The tournament has finished.', me?.settledPrizeUsd ? 'ok' : 'info', { title: `${t.name} is over`, ms: 12000 });

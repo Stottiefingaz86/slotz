@@ -36,6 +36,8 @@ export interface TourTemplate {
   art: string;
   /** simulated field size in the demo (other entrants), min and max */
   field: [number, number];
+  /** how many times one player may rebuy after running out of credits (cash tournaments; 0 = none) */
+  rebuys: number;
 }
 
 const MIN = 60_000;
@@ -43,11 +45,11 @@ const H = 60 * MIN;
 const ORIGINALS = ['crash', 'plinko', 'wheel', 'chicken', 'blackjack'];
 
 export const TOURS: TourTemplate[] = [
-  { key: 'hourly-freeroll', name: 'Hourly Freeroll', kind: 'freeroll', games: ['thunder-wheel', 'lantern-lode'], entryUsd: 0, guaranteeUsd: 25, credits: 500, every: 2 * H, length: 1 * H, regOpen: 1 * H, offset: 0, art: 'lantern-lode', field: [160, 260] },
-  { key: 'power-sprint', name: 'Power Monger Sprint', kind: 'cash', games: ['thunder-wheel'], entryUsd: 5, guaranteeUsd: 150, credits: 1000, every: 3 * H, length: 90 * MIN, regOpen: 90 * MIN, offset: 30 * MIN, art: 'thunder-wheel', field: [40, 80] },
-  { key: 'lantern-showdown', name: 'Lantern Lode Showdown', kind: 'cash', games: ['lantern-lode'], entryUsd: 10, guaranteeUsd: 300, credits: 1000, every: 6 * H, length: 3 * H, regOpen: 3 * H, offset: 1 * H, art: 'lantern-lode', field: [30, 60] },
-  { key: 'originals-cup', name: 'Originals Cup', kind: 'cash', games: ORIGINALS, entryUsd: 2, guaranteeUsd: 60, credits: 500, every: 4 * H, length: 2 * H, regOpen: 2 * H, offset: 2 * H, art: 'crash', field: [50, 90] },
-  { key: 'daily-freeroll', name: 'Daily Freeroll', kind: 'freeroll', games: ['thunder-wheel', 'lantern-lode', ...ORIGINALS], entryUsd: 0, guaranteeUsd: 100, credits: 1000, every: 24 * H, length: 4 * H, regOpen: 20 * H, offset: 18 * H, art: 'thunder-wheel', field: [500, 800] },
+  { key: 'hourly-freeroll', name: 'Hourly Freeroll', kind: 'freeroll', games: ['thunder-wheel', 'lantern-lode'], entryUsd: 0, guaranteeUsd: 25, credits: 500, every: 2 * H, length: 1 * H, regOpen: 1 * H, offset: 0, art: 'lantern-lode', field: [160, 260], rebuys: 0 },
+  { key: 'power-sprint', name: 'Power Monger Sprint', kind: 'cash', games: ['thunder-wheel'], entryUsd: 5, guaranteeUsd: 150, credits: 1000, every: 3 * H, length: 90 * MIN, regOpen: 90 * MIN, offset: 30 * MIN, art: 'thunder-wheel', field: [40, 80], rebuys: 2 },
+  { key: 'lantern-showdown', name: 'Lantern Lode Showdown', kind: 'cash', games: ['lantern-lode'], entryUsd: 10, guaranteeUsd: 300, credits: 1000, every: 6 * H, length: 3 * H, regOpen: 3 * H, offset: 1 * H, art: 'lantern-lode', field: [30, 60], rebuys: 2 },
+  { key: 'originals-cup', name: 'Originals Cup', kind: 'cash', games: ORIGINALS, entryUsd: 2, guaranteeUsd: 60, credits: 500, every: 4 * H, length: 2 * H, regOpen: 2 * H, offset: 2 * H, art: 'crash', field: [50, 90], rebuys: 3 },
+  { key: 'daily-freeroll', name: 'Daily Freeroll', kind: 'freeroll', games: ['thunder-wheel', 'lantern-lode', ...ORIGINALS], entryUsd: 0, guaranteeUsd: 100, credits: 1000, every: 24 * H, length: 4 * H, regOpen: 20 * H, offset: 18 * H, art: 'thunder-wheel', field: [500, 800], rebuys: 0 },
 ];
 
 /** share of the pool for 1st..10th */
@@ -70,6 +72,7 @@ export interface TourInstance {
   regOpensAt: number;
   regClosesAt: number;
   state: TourState;
+  rebuys: number;
 }
 
 function instance(t: TourTemplate, slot: number, now: number): TourInstance {
@@ -85,6 +88,7 @@ function instance(t: TourTemplate, slot: number, now: number): TourInstance {
     guaranteeUsd: t.guaranteeUsd,
     credits: t.credits,
     art: t.art,
+    rebuys: t.rebuys,
     startsAt,
     endsAt,
     regOpensAt: startsAt - t.regOpen,
@@ -118,8 +122,9 @@ export function template(key: string) {
 }
 
 /** prize pool in USD: the guarantee, or 90% of entry fees once they pass it */
-export function poolUsd(t: TourInstance, entrants: number) {
-  return t.kind === 'cash' ? Math.max(t.guaranteeUsd, Math.floor(entrants * t.entryUsd * 0.9)) : t.guaranteeUsd;
+/** the pool: cash pools grow past the guarantee with 90% of every buy-in (entries and rebuys) */
+export function poolUsd(t: TourInstance, entrants: number, rebuys = 0) {
+  return t.kind === 'cash' ? Math.max(t.guaranteeUsd, Math.floor((entrants + rebuys) * t.entryUsd * 0.9)) : t.guaranteeUsd;
 }
 
 export function prizeFor(rank: number, pool: number) {
@@ -183,3 +188,6 @@ export function field(t: TourInstance, now: number): FieldEntry[] {
   }
   return out;
 }
+
+/** a stack below this share of the starting credits can't keep playing: the player is out (and may rebuy) */
+export const BUST_SHARE = 0.01;

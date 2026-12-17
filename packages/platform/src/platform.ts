@@ -20,7 +20,7 @@ import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tie
 import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
 import { RACE, raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
-import { field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
+import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
 import { resolveBrand, validateBrand, type Brand } from './brand.js';
@@ -940,7 +940,8 @@ export class Platform {
     }
     for (const f of await this.tourField(t)) rows.push(f);
     rows.sort((a, b) => b.profit - a.profit || a.joinedAt - b.joinedAt);
-    return { rows, pool: poolUsd(t, rows.length) };
+    const rebuys = entries.reduce((n, e) => n + (e.rebuys ?? 0), 0);
+    return { rows, pool: poolUsd(t, rows.length, rebuys) };
   }
   /** once a tournament is over: freeze every stack, rank it, and pay the top 10 their share of the pool */
   private async settleTour(t: TourInstance) {
@@ -974,7 +975,22 @@ export class Platform {
       poolUsd: pool,
       board: rows.slice(0, rowsWanted).map((r, k) => this.tourRow(r, k + 1, pool, me)),
       me: mine
-        ? { ...this.tourRow(mine, i + 1, pool, me), credits: Math.round(((mine.entry?.credits ?? 0) / MICRO) * 100) / 100, paidUsd: mine.entry?.paidUsd ?? 0, settledPrizeUsd: mine.entry?.prizeUsd, settled: !!mine.entry?.settledAt }
+        ? (() => {
+            const credits = mine.entry?.credits ?? 0;
+            const used = mine.entry?.rebuys ?? 0;
+            const out = credits < t.credits * MICRO * BUST_SHARE;
+            return {
+              ...this.tourRow(mine, i + 1, pool, me),
+              credits: Math.round((credits / MICRO) * 100) / 100,
+              paidUsd: mine.entry?.paidUsd ?? 0,
+              settledPrizeUsd: mine.entry?.prizeUsd,
+              settled: !!mine.entry?.settledAt,
+              out,
+              rebuys: used,
+              rebuysLeft: Math.max(0, t.rebuys - used),
+              canRebuy: out && t.state === 'live' && now < t.regClosesAt && used < t.rebuys,
+            };
+          })()
         : null,
     };
   }
@@ -1023,6 +1039,39 @@ export class Platform {
     const e: TourEntry = { id: key, tourId: t.id, playerId: p.id, name: p.externalId, currency, paidUsd: t.entryUsd, start: t.credits * MICRO, credits: t.credits * MICRO, joinedAt: now };
     await this.store.put('tourEntries', e);
     return { ok: true, credits: t.credits, balance };
+  }
+
+  /** rebuy: out of credits in a cash tournament with rebuys left, pay the entry again for a fresh stack.
+   *  The stack is added to what you've received, so profit stays fair; 90% of the fee joins the pool. */
+  async tournamentRebuy(operatorId: string, externalId: string, currency: string, id: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    const now = this.now();
+    const t = tourById(id, now);
+    if (!t) throw new PlatformError('NOT_FOUND', 'tournament');
+    if (t.state !== 'live') throw new PlatformError('BAD_REQUEST', 'rebuys are only open while the tournament is live');
+    if (now >= t.regClosesAt) throw new PlatformError('BAD_REQUEST', 'rebuys have closed');
+    const e = await this.store.get('tourEntries', `${t.id}|${p.id}`);
+    if (!e) throw new PlatformError('BAD_REQUEST', 'enter the tournament first');
+    const used = e.rebuys ?? 0;
+    if (used >= t.rebuys) throw new PlatformError('BAD_REQUEST', 'no rebuys left');
+    const credits = await this.entryCredits(e);
+    if (credits >= t.credits * MICRO * BUST_SHARE) throw new PlatformError('BAD_REQUEST', 'you still have credits to play');
+    let balance: number | undefined;
+    if (t.entryUsd > 0) {
+      const fee = await this.fromUsd(Math.round(t.entryUsd * MICRO), e.currency);
+      if ((await this.internal.balance(op, p, e.currency)) < fee) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance for the rebuy');
+      balance = await this.adjustBalance(p.id, e.currency, -fee, `tournament-rebuy:${t.id}`, 'tournament');
+    }
+    const stack = t.credits * MICRO;
+    // the old session stops; the next launch starts on the new stack
+    if (e.sessionId) {
+      const old = await this.store.get('sessions', e.sessionId);
+      if (old) await this.store.put('sessions', { ...old, expiresAt: Math.min(old.expiresAt, now - 1) });
+    }
+    await this.store.put('tourEntries', { ...e, credits: credits + stack, start: e.start + stack, paidUsd: e.paidUsd + t.entryUsd, rebuys: used + 1, sessionId: undefined });
+    return { ok: true, credits: (credits + stack) / MICRO, rebuysLeft: t.rebuys - used - 1, balance };
   }
 
   /** open one of the tournament's games on your stack of credits */

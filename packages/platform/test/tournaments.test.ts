@@ -82,6 +82,39 @@ describe('tournaments', () => {
     const txs = await p.myTransactions(HOUSE, 'ann');
     expect(txs.filter((x) => x.note === `tournament-prize:${t.id}`)).toHaveLength(1);
   });
+  it('rebuys: only when out of credits, limited, paid, and fair on the board', async () => {
+    const now = Date.UTC(2026, 11, 17, 0, 40);
+    const p = await setup(() => now);
+    const t = (await p.tournaments(HOUSE, 'ann', 'USDT')).find((x) => x.key === 'power-sprint' && x.state === 'live')!;
+    expect(t.rebuys).toBe(2);
+    await p.tournamentJoin(HOUSE, 'ann', 'USDT', t.id);
+    const s = await p.tournamentLaunch(HOUSE, 'ann', 'USDT', t.id, 'thunder-wheel');
+    await expect(p.tournamentRebuy(HOUSE, 'ann', 'USDT', t.id)).rejects.toThrow(); // still has credits
+    // bust the stack
+    const store = (p as unknown as { store: { get(c: string, id: string): Promise<{ funBalance: number }>; put(c: string, v: unknown): Promise<void> } }).store;
+    const bust = async (id: string) => store.put('sessions', { ...(await store.get('sessions', id)), funBalance: 0 });
+    await bust(s.sessionId);
+    const out = await p.tournament(HOUSE, 'ann', 'USDT', t.id);
+    expect(out.me!.out).toBe(true);
+    expect(out.me!.canRebuy).toBe(true);
+    const before = (await p.tournaments(HOUSE, 'ann', 'USDT')).find((x) => x.id === t.id)!.poolUsd;
+    const r = await p.tournamentRebuy(HOUSE, 'ann', 'USDT', t.id);
+    expect(r.credits).toBe(1000);
+    expect(r.rebuysLeft).toBe(1);
+    expect(r.balance).toBe(1090 * MICRO); // two $5 buy-ins
+    const after = await p.tournament(HOUSE, 'ann', 'USDT', t.id);
+    expect(after.me!.profit).toBe(-1000); // 1,000 credits now against 2,000 received
+    expect(after.poolUsd).toBeGreaterThanOrEqual(before);
+    // the second and last rebuy, then no more
+    const s2 = await p.tournamentLaunch(HOUSE, 'ann', 'USDT', t.id, 'thunder-wheel');
+    await bust(s2.sessionId);
+    await p.tournamentRebuy(HOUSE, 'ann', 'USDT', t.id);
+    const s3 = await p.tournamentLaunch(HOUSE, 'ann', 'USDT', t.id, 'thunder-wheel');
+    await bust(s3.sessionId);
+    const last = await p.tournament(HOUSE, 'ann', 'USDT', t.id);
+    expect(last.me!.canRebuy).toBe(false);
+    await expect(p.tournamentRebuy(HOUSE, 'ann', 'USDT', t.id)).rejects.toThrow();
+  });
   it('freerolls are free', async () => {
     const now = Date.UTC(2026, 11, 17, 0, 20); // Hourly Freeroll 00:00-01:00
     const p = await setup(() => now);

@@ -307,6 +307,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
       { section: `Inside ${state.studio}` },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
+      { label: 'Community Chat', icon: 'chat', act: 'xp-open="chat"' },
       { label: 'Live Support', icon: 'support', act: 'support' },
       { label: 'Chat', icon: 'chat', act: 'xp-chat' },
       { label: 'For You', icon: 'fire', act: 'xp-foryou' },
@@ -320,6 +321,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Races', icon: 'races', view: 'races' },
       { label: 'Tournaments', icon: 'trophy', view: 'tournaments' },
       { label: 'Challenges', icon: 'target', view: 'challenges' },
+      { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
     ],
   },
   casino: {
@@ -898,6 +900,22 @@ function accountPage(view: 'bets' | 'txs') {
 }
 
 /** the account pages' frame (Stake's): title with its icon and a close, a sub-menu on the left, the content in a card */
+/** invites sent from the Refer page, kept per player until the friend joins */
+const invites = (): { email: string; at: number }[] => {
+  try {
+    return JSON.parse(store.get(`invites:${state.player}`, '[]'));
+  } catch {
+    return [];
+  }
+};
+let friendRows = '';
+let friendCount = 0;
+function friendsTable() {
+  const pend = invites();
+  const pendRows = pend.map((x) => `<div class="rt-row rt-pend"><span class="rt-f"><i class="rt-av">${esc(x.email[0]!.toUpperCase())}</i>${esc(x.email)}</span><span>Invited ${new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span><em class="rt-tag">Pending</em></span><span class="rt-n">—</span><span class="rt-n">—</span></div>`).join('');
+  if (!friendCount && !pend.length) return `<div class="rt-empty"><span class="rp-k big">${svg('refer')}</span><b>No friends yet</b><p>Share your link and they’ll appear here as soon as they join.</p></div>`;
+  return `<div class="rt"><div class="rt-row rt-h"><span>Friend</span><span>Joined</span><span>Last active</span><span class="rt-n">Wagered</span><span class="rt-n">Your commission</span></div>${pendRows}${friendRows}</div>`;
+}
 function acctShell(title: string, icon: string, menu: [string, string, boolean][], body: string, attr: string) {
   return `<section class="acs">
     <header class="acs-h"><h1>${svg(icon)}${esc(title)}</h1><button class="acs-x" data-acs-close aria-label="Close">${svg('close')}</button></header>
@@ -985,11 +1003,7 @@ function referPage() {
     </div>
 
     <h2 class="vp-h2">Your friends</h2>
-    ${
-      r.friends.length
-        ? `<div class="rt"><div class="rt-row rt-h"><span>Friend</span><span>Joined</span><span>Last active</span><span class="rt-n">Wagered</span><span class="rt-n">Your commission</span></div>${rows}</div>`
-        : `<div class="rt-empty"><span class="rp-k big">${svg('refer')}</span><b>No friends yet</b><p>Share your link and they’ll appear here as soon as they join.</p></div>`
-    }
+    <div data-rp-friends>${(friendRows = rows, friendCount = r.friends.length, friendsTable())}</div>
 
     <h2 class="vp-h2">How it works</h2>
     <div class="rp-steps">${steps.map(([ic, t, d], i) => `<div class="vbn"><span class="vbn-ic">${svg(ic)}</span><em class="rp-step">${i + 1}</em><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('')}</div>
@@ -1027,12 +1041,31 @@ function bindRefer(root: HTMLElement) {
   });
   root.querySelector<HTMLFormElement>('[data-rp-mail]')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const inp = (e.currentTarget as HTMLFormElement).querySelector('input')!;
-    const subject = encodeURIComponent(`Join me on ${state.studio}`);
-    const body = encodeURIComponent(`I’ve been playing on ${state.studio}. Sign up with my link and we both get more out of it:\n\n${refLink()}`);
-    location.href = `mailto:${encodeURIComponent(inp.value.trim())}?subject=${subject}&body=${body}`;
+    const form = e.currentTarget as HTMLFormElement;
+    const inp = form.querySelector('input')!;
+    const email = inp.value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void inp.focus();
+    const list = invites();
+    if (list.some((x) => x.email === email)) {
+      toast(`${email} already has an invite from you.`, 'info', { title: 'Already invited' });
+      return;
+    }
+    list.unshift({ email, at: Date.now() });
+    store.set(`invites:${state.player}`, JSON.stringify(list.slice(0, 50)));
     inp.value = '';
-    toast('Your email app has it ready to send.', 'ok', { title: 'Invite ready' });
+    // the card confirms in place: a tick, who it went to, and the pending row appears below
+    const card = form.closest<HTMLElement>('.rp-share');
+    card?.classList.add('sent');
+    const note = document.createElement('div');
+    note.className = 'rp-sent';
+    note.innerHTML = `<span class="rp-sent-ic">${svg('check')}</span><div><b>Invite sent</b><small>${esc(email)} will get your link. They’ll show as pending below until they join.</small></div>`;
+    form.after(note);
+    setTimeout(() => {
+      note.classList.add('out');
+      setTimeout(() => { note.remove(); card?.classList.remove('sent'); }, 300);
+    }, 4200);
+    const tbl = document.querySelector<HTMLElement>('[data-rp-friends]');
+    if (tbl) tbl.innerHTML = friendsTable();
   });
   root.querySelector('[data-rp-claim]')?.addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
@@ -1279,6 +1312,46 @@ const until = (t: number) => {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
 };
+/** coins fly from the middle of the screen into the Rewards button, then it pulses and says how much */
+function flyCoins(earned: number) {
+  const target = document.querySelector<HTMLElement>('.hg-btn.gift[data-rewards]');
+  if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!earned) return;
+    toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000 });
+    return;
+  }
+  const t = target.getBoundingClientRect();
+  const tx = t.left + t.width / 2, ty = t.top + t.height / 2;
+  const sx = innerWidth / 2, sy = innerHeight * 0.55;
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const c = document.createElement('i');
+    c.className = 'rb-coin';
+    c.textContent = '$';
+    document.body.appendChild(c);
+    const ox = (Math.random() - 0.5) * 220, oy = (Math.random() - 0.5) * 120;
+    const mx = (sx + ox + tx) / 2 + (Math.random() - 0.5) * 160, my = Math.min(sy + oy, ty) - 120 - Math.random() * 120;
+    const a = c.animate(
+      [
+        { transform: `translate(${sx + ox}px, ${sy + oy}px) scale(0.2)`, opacity: 0 },
+        { transform: `translate(${sx + ox}px, ${sy + oy - 30}px) scale(1.1)`, opacity: 1, offset: 0.18 },
+        { transform: `translate(${mx}px, ${my}px) scale(0.95) rotate(180deg)`, opacity: 1, offset: 0.6 },
+        { transform: `translate(${tx}px, ${ty}px) scale(0.45) rotate(360deg)`, opacity: 0.9 },
+      ],
+      { duration: 1100 + Math.random() * 300, delay: i * 55, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' },
+    );
+    a.onfinish = () => {
+      c.remove();
+      target.classList.remove('rb-hit');
+      void target.offsetWidth;
+      target.classList.add('rb-hit');
+    };
+  }
+  if (earned > 0) setTimeout(() => rbToast(earned), 1500);
+}
+function rbToast(earned: number) {
+  toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
+}
 async function loadRewards() {
   try {
     rewardsCache = await state.api.call<Reward[]>('lobby', 'rewards', { playerId: state.player, currency: state.currency });
@@ -1314,9 +1387,9 @@ function renderRewards() {
       .filter((r) => r.id !== 'level-up' || LOYALTY_UI || r.amount > 0)
       .map((r) => {
         const ready = r.amount > 0 && r.readyAt <= Date.now();
-        const earn = r.id === 'rakeback' || r.id === 'level-up' || r.id === 'commission';
-        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : r.id === 'commission' ? 'Refer friends' : until(r.readyAt);
-        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? esc(state.currency) : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : 'Nothing yet') : 'Next claim in'}</small></div><button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button></div>`;
+        const earn = r.id === 'rakeback' || r.id === 'level-up' || r.id === 'commission' || r.id === 'race';
+        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : r.id === 'commission' ? 'Refer friends' : r.id === 'race' ? 'Top 100' : until(r.readyAt);
+        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? `<strong class="rw-amt">$${money(r.amount, state.currency).replace(` ${state.currency}`, '')}</strong> ready to claim` : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : r.id === 'race' ? 'Finish in the top 100 to win' : 'Nothing yet') : 'Next claim in'}</small></div><button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button></div>`;
       })
       .join('')}</div>
     ${fun ? '<p class="rw-note">Switch to Casino to claim rewards</p>' : ''}`;
@@ -2117,7 +2190,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>
           <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
           <button class="pc-fair" data-fair>${svg('shield')}<span>Fairness</span></button>
-          ${tour ? `<button class="pc-leave" data-pl-leave>Leave tournament</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
+          ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
         </div>
       </div>
       <div class="pl-info">${gameInfo(g)}</div>
@@ -2129,7 +2202,21 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   requestAnimationFrame(() => ov.classList.add('open'));
   ov.scrollTop = 0;
   let stopTour: (() => void) | undefined;
+  const rbAt = () => rewardsCache.find((r) => r.id === 'rakeback')?.amount ?? 0;
+  let rbStart = rbAt();
+  if (mode === 'real' && !tour) void loadRewards().then(() => (rbStart = rbAt()));
   const close = () => {
+    // rakeback earned while playing flies into Rewards
+    if (mode === 'real' && !tour && signedIn()) {
+      // fly straight away if this session had real bets; the exact amount follows in the toast
+      const played = (ov as HTMLElement & { _sess?: Sess })._sess?.rounds.some((r) => !r.demo && r.stake > 0);
+      if (played) setTimeout(() => flyCoins(0), 300);
+      void loadRewards().then(() => {
+        const earned = rbAt() - rbStart;
+        if (earned > 0 && !played) flyCoins(earned);
+        else if (earned > 0) rbToast(earned);
+      });
+    }
     ov.classList.remove('open');
     document.body.classList.remove('playing', 'on-game');
     if (!switching) leaveGameRoute();
@@ -2191,6 +2278,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   if (tour) stopTour = tourStrip(tourId, $('[data-pl-tour]', ov));
   // live stats: this game's rounds since it opened
   const sess: Sess = { rounds: [], since: Date.now() };
+  (ov as HTMLElement & { _sess?: Sess })._sess = sess;
   const live = $('[data-pl-live]', ov);
   const drawLive = () => {
     if (!live.hidden) live.innerHTML = liveHtml(sess);

@@ -139,8 +139,10 @@ export interface TourEntry {
   /** the currency the fee was paid in, and the prize is paid in */
   currency: string;
   paidUsd: number;
-  /** starting stack, micros of credits */
+  /** credits received in total (the first stack plus every rebuy), micros: profit is measured from it */
   start: Micros;
+  /** rebuys taken */
+  rebuys?: number;
   /** credits at the last look (the live figure is on the session) */
   credits: Micros;
   /** the tournament session the stack lives on */
