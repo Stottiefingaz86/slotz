@@ -17,7 +17,7 @@ import { openWallet } from './wallet.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
-import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner } from './loyalty.js';
+import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
@@ -1323,13 +1323,6 @@ function flyCoins(earned: number) {
   pill.className = 'rb-pill';
   pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg('holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>`;
   document.body.appendChild(pill);
-  // the pill sits just under Rewards, so the coins plainly rise into Rewards (not the balance next to it)
-  {
-    const r = target.getBoundingClientRect();
-    const half = pill.offsetWidth / 2;
-    pill.style.left = `${Math.max(half + 12, Math.min(innerWidth - half - 12, r.left + r.width / 2))}px`;
-    pill.style.top = `${r.bottom + 84}px`;
-  }
   const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
   requestAnimationFrame(() => pill.classList.add('in'));
   // count up with the money counter
@@ -1361,9 +1354,9 @@ function flyCoins(earned: number) {
       c.innerHTML = svg('holdwin');
       document.body.appendChild(c);
       const ox = sx + (Math.random() - 0.5) * (p.width - 40), oy = sy + (Math.random() - 0.5) * 24;
-      // a short swoosh up into Rewards: a little out to either side, never across to the balance
-      const side = ox < tx ? -1 : 1;
-      const cx = tx + side * (40 + Math.random() * 50), cy = ty + (oy - ty) * 0.45;
+      // from the centre the coins sweep out to the right and then up into Rewards, clear of the balance
+      const side = 1;
+      const cx = Math.min(innerWidth - 24, Math.max(ox, tx) + 70 + Math.random() * 110), cy = oy - (oy - ty) * (0.15 + Math.random() * 0.2);
       const pts = 14;
       const frames: Keyframe[] = [];
       for (let k = 0; k <= pts; k++) {
@@ -1564,13 +1557,19 @@ const playingLine = (id: string) => `<p class="t-play"><i></i><b data-playing="$
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 // the Home dashboard keeps up as rewards, missions and the race load and move
 let vipLast = '';
+let vipPageKey = '';
+let vipSoon = 0;
 setInterval(() => {
   const el = document.querySelector<HTMLElement>('[data-lp-vip]');
-  if (!el || el.matches(':hover')) return;
+  if (!el) return;
+  // the card is drawn once per level; wagers only slide its bar and numbers (syncVip)
+  const key = `${signedIn()}|${vipKey()}`;
+  if (key === el.dataset.k && el.childElementCount) return;
+  el.dataset.k = key;
   const h = vipBanner(signedIn(), true);
-  if (h !== vipLast) {
+  if (h !== vipLast || !el.childElementCount) {
     vipLast = h;
-    if (el.innerHTML !== h) el.innerHTML = h;
+    el.innerHTML = h;
   }
 }, 500);
 let dashLast = '';
@@ -1706,6 +1705,7 @@ function renderContent() {
   }
   if (!q && state.view === 'vip' && LOYALTY_UI) {
     $('[data-content]').innerHTML = vipPage();
+    vipPageKey = vipKey();
     return;
   }
   if (!q && state.view === 'packs') {
@@ -2301,6 +2301,9 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     if (e.data?.type === 'slotmaker:balance' && mode === 'real' && !tour) {
       state.balance = Math.round(e.data.balance * 1_000_000);
       renderTop();
+      // every wager moves the VIP bars (card, menu, side nav) while you play
+      clearTimeout(vipSoon);
+      vipSoon = window.setTimeout(() => void loadLoyalty(), 400);
     }
   };
   window.addEventListener('message', onMsg);
@@ -2702,7 +2705,11 @@ async function boot() {
       watchNotes();
       syncBell();
       if ($('[data-nav-panel]').childElementCount) renderNav();
-      if (state.view === 'vip') renderContent();
+      // the VIP page redraws only when the level changes; a wager just slides its bar
+      if (state.view === 'vip' && vipKey() !== vipPageKey) {
+        vipPageKey = vipKey();
+        renderContent();
+      }
     },
   });
   // absolute, or the stylesheet's folder would resolve it

@@ -103,6 +103,32 @@ export function initLoyalty(c: Ctx) {
   });
 }
 
+/** what decides the VIP card's layout: while it holds, a new wager only moves the bars and numbers in place */
+export const vipKey = () => (vip ? `${vip.level.tier}|${vip.level.name}|${vip.next?.name ?? ''}|${vip.levelUpOwedUsd ?? 0}` : '');
+/** slide every VIP progress bar and its numbers to the latest, without redrawing anything */
+export function syncVip() {
+  const v = vip;
+  if (!v) return;
+  const pct = `${(v.progress * 100).toFixed(1)}%`;
+  const to = v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level';
+  document.querySelectorAll<HTMLElement>('[data-vbar]').forEach((b) => {
+    if (b.style.width !== pct) b.style.width = pct;
+  });
+  document.querySelectorAll<HTMLElement>('[data-vto]').forEach((t) => {
+    const s = t.closest('.vm-sub') && !v.next ? 'Top level reached' : to;
+    if (t.innerHTML !== s) t.innerHTML = s;
+  });
+  document.querySelectorAll<HTMLElement>('[data-vwag]').forEach((t) => {
+    const s = `${usdShort(v.plainWageredUsd ?? v.wageredUsd)} wagered`;
+    if (t.textContent !== s) t.textContent = s;
+  });
+}
+// once the landing fill has played, the bar is left to its transition so later wagers slide it
+if (typeof document !== 'undefined')
+  document.addEventListener('animationend', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.classList?.contains('vbar-in')) t.classList.remove('vbar-in');
+  });
 export async function loadLoyalty() {
   try {
     missions = await ctx.call<Missions>('missions', {});
@@ -112,6 +138,7 @@ export async function loadLoyalty() {
   }
   renderCard();
   if (open?.isConnected) renderMissions(open);
+  syncVip();
   ctx.changed();
 }
 
@@ -141,9 +168,9 @@ export function levelLine(kind: 'menu' | 'nav') {
   if (kind === 'nav')
     return `<button class="sn-mission sn-vipw t-${esc(v.level.tier)}" data-view="vip" data-tip="VIP Club · ${esc(v.level.name)}" aria-label="VIP Club, ${esc(v.level.name)}">
       <span class="snm-ic foil t-${esc(v.level.tier)}"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>${badge(v.level.tier, 'sm')}</span>
-      <span class="snm-t"><b>VIP Club</b><small>${esc(v.level.name)} · ${to}</small><i class="sn-vbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></span>
+      <span class="snm-t"><b>VIP Club</b><small>${esc(v.level.name)} · <span data-vto>${to}</span></small><i class="sn-vbar"><i data-vbar style="width:${(v.progress * 100).toFixed(1)}%"></i></i></span>
     </button>`;
-  return `<button class="hp-vip" data-view="vip">${badge(v.level.tier, 'md')}<span class="hv-t"><b>${esc(v.level.name)}</b><span class="bar sm"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span><small>${to}</small></span>${ctx.svg('chev', 'ic hv-chev')}</button>`;
+  return `<button class="hp-vip t-${esc(v.level.tier)}" data-view="vip">${badge(v.level.tier, 'md')}<span class="hv-t"><b>${esc(v.level.name)}</b><span class="bar sm"><i data-vbar style="width:${(v.progress * 100).toFixed(1)}%"></i></span><small data-vto>${to}</small></span>${ctx.svg('chev', 'ic hv-chev')}</button>`;
 }
 
 /** the VIP Club page: where you are, the ladder, what each tier opens, and how it works */
@@ -175,8 +202,8 @@ export function vipBanner(signedIn: boolean, home = false) {
       ${intro}
       <div class="vp-me foil"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
         <div class="vm-head">${badge(v.level.tier, 'lg')}<div class="vm-t"><small>Your level</small><b>${esc(v.level.name)}</b></div></div>
-        <span class="bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span>
-        <div class="vm-sub"><span>${usdShort(v.plainWageredUsd ?? v.wageredUsd)} wagered</span><span>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached'}</span></div>
+        <span class="bar"><i class="vbar-in" data-vbar style="width:${(v.progress * 100).toFixed(1)}%"></i></span>
+        <div class="vm-sub"><span data-vwag>${usdShort(v.plainWageredUsd ?? v.wageredUsd)} wagered</span><span data-vto>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached'}</span></div>
         <div class="vm-stats">
           <div><small>Rakeback</small><b>${(v.rakeback * 100).toFixed(1)}%</b></div>
           <div><small>Next level pays</small><b>${v.next ? usd(v.tiers.find((t) => t.id === v.next!.tier)!.levelUp) : '—'}</b></div>
@@ -399,7 +426,7 @@ function renderMissions(panel: HTMLElement) {
   const v = m.vip;
   root.innerHTML = `<header class="ms-head">
       <div><h2>Daily Missions</h2><p>A new mission every day and a chest on Sunday. Resets in ${left(m.endsAt)}.</p></div>
-      <button class="ms-lv" data-vip>${badge(v.level.tier, 'sm')}<span><b>${esc(v.level.name)}</b><small>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level'}</small></span><i class="ms-lvbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></button>
+      <button class="ms-lv" data-vip>${badge(v.level.tier, 'sm')}<span><b>${esc(v.level.name)}</b><small>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level'}</small></span><i class="ms-lvbar"><i data-vbar style="width:${(v.progress * 100).toFixed(1)}%"></i></i></button>
     </header>
     <div class="mc-row" data-mc-row>${m.days.map(card).join('')}</div>
     <p class="ms-note">${ctx.demo() ? 'Demo play doesn’t count. Sign in to play missions.' : 'Bigger missions and rewards as your VIP level rises. Days reset at 00:00 UTC.'}</p>`;
