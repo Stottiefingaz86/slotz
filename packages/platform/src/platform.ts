@@ -849,12 +849,120 @@ export class Platform {
     return this.login(input.email, input.password);
   }
 
-  async setPlayerBlocked(id: string, blocked: boolean, actor: string) {
+  async setPlayerBlocked(id: string, blocked: boolean, actor: string, reason = '') {
     const p = await this.player(id);
     p.blocked = blocked;
+    p.blockedReason = blocked ? reason.trim().slice(0, 200) || undefined : undefined;
+    // a blocked account is signed out everywhere straight away
+    if (blocked) p.tokenVer = (p.tokenVer ?? 0) + 1;
     await this.store.put('players', p);
-    await this.audit(actor, blocked ? 'player.block' : 'player.unblock', id);
+    await this.audit(actor, blocked ? 'player.block' : 'player.unblock', id, reason ? { reason } : undefined);
     return p;
+  }
+
+  // ------------------------------------------------------------------ Player 360 (back office)
+  /** everything staff need on one player: account, money in and out, play, bonuses, VIP, notes and history */
+  async player360(id: string) {
+    const p = await this.player(id);
+    const op = await this.operator(p.operatorId);
+    let balance: number | null = null;
+    try {
+      balance = await this.playerBalance(id);
+    } catch {
+      balance = null;
+    }
+    const txs = (await this.store.list('txs', { where: { playerId: id } as Partial<Tx>, desc: true })) as Tx[];
+    const ok = txs.filter((t) => t.status === 'ok');
+    const sum = (f: (t: Tx) => boolean) => ok.filter(f).reduce((a, t) => a + t.amount, 0);
+    const count = (f: (t: Tx) => boolean) => ok.filter(f).length;
+    // a bonus is any credit the casino gave: rewards, rakeback, level-ups, race prizes, missions, rain; staff adjustments are their own line
+    const kindOf = (t: Tx): 'bonus' | 'staff' | 'other' => {
+      if (t.type !== 'adjust') return 'other';
+      const n = t.note ?? '';
+      return /^(reward|rain|mission|race|commission|level|chest|tip):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+    };
+    const bonusBy: Record<string, number> = {};
+    for (const t of ok) if (kindOf(t) === 'bonus') {
+      const k = (t.note ?? 'bonus').replace(/^reward:/, '').split(/[:\s]/)[0] || 'bonus';
+      bonusBy[k] = (bonusBy[k] ?? 0) + t.amount;
+    }
+    const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, desc: true })) as Round[];
+    const real = rounds.filter((r) => r.playMode === 'real' && r.status === 'closed');
+    const paid = real.filter((r) => !r.freeRound);
+    const stake = paid.reduce((a, r) => a + r.stake, 0);
+    const won = real.reduce((a, r) => a + r.win, 0);
+    const freeWon = real.filter((r) => r.freeRound).reduce((a, r) => a + r.win, 0);
+    const byGame: Record<string, { rounds: number; stake: number; win: number }> = {};
+    for (const r of paid) {
+      const g = (byGame[r.gameId] ??= { rounds: 0, stake: 0, win: 0 });
+      g.rounds++;
+      g.stake += r.stake;
+      g.win += r.win;
+    }
+    const level = levelFor(await this.vipWagerUsd(id));
+    const audit = (await this.store.list('audit', { where: { target: id } as Partial<AuditEntry>, desc: true, limit: 100 })) as AuditEntry[];
+    const grants = (await this.store.list('freeRounds', { where: { playerId: id } as Partial<FreeRoundGrant>, desc: true, limit: 50 })) as FreeRoundGrant[];
+    const bonuses = sum((t) => kindOf(t) === 'bonus');
+    return {
+      player: p,
+      walletMode: op.walletMode,
+      balance,
+      vip: { level: level.name, tier: level.tier, index: level.index },
+      money: {
+        deposits: sum((t) => t.type === 'deposit'),
+        depositCount: count((t) => t.type === 'deposit'),
+        firstDepositAt: p.firstDepositAt ?? null,
+        lastDepositAt: ok.find((t) => t.type === 'deposit')?.createdAt ?? null,
+        bonuses,
+        bonusBy,
+        staffAdjust: sum((t) => kindOf(t) === 'staff'),
+        freeSpinWins: freeWon,
+      },
+      play: {
+        rounds: real.length,
+        stake,
+        won,
+        /** the casino's take from this player: stakes less wins (GGR), and after bonuses (NGR) */
+        ggr: stake - won,
+        ngr: stake - won - bonuses,
+        best: real.reduce((m, r) => Math.max(m, r.payoutX), 0),
+        lastPlayedAt: rounds[0]?.createdAt ?? null,
+        byGame: Object.entries(byGame).map(([gameId, v]) => ({ gameId, ...v })).sort((a, b) => b.stake - a.stake),
+      },
+      security: { tfa: !!p.tfaSecret, lockedUntil: p.lockedUntil && p.lockedUntil > this.now() ? p.lockedUntil : null, verified: p.email ? !!p.verified : true },
+      txs: txs.slice(0, 200),
+      rounds: rounds.slice(0, 200),
+      grants,
+      audit,
+    };
+  }
+  async addPlayerNote(id: string, text: string, actor: string) {
+    const t = text.trim();
+    if (!t || t.length > 2000) throw new PlatformError('BAD_REQUEST', 'A note is 1 to 2,000 characters');
+    const p = await this.player(id);
+    p.notes = [...(p.notes ?? []), { id: randomId('note_'), at: this.now(), by: actor, text: t }].slice(-200);
+    await this.store.put('players', p);
+    await this.audit(actor, 'player.note', id);
+    return p.notes;
+  }
+  async setPlayerTags(id: string, tags: string[], actor: string) {
+    const clean = [...new Set(tags.map((t) => String(t).trim().toLowerCase().replace(/\s+/g, '-')).filter((t) => /^[a-z0-9][a-z0-9-]{0,23}$/.test(t)))].slice(0, 20);
+    const p = await this.player(id);
+    const before = p.tags ?? [];
+    p.tags = clean;
+    await this.store.put('players', p);
+    await this.audit(actor, 'player.tags', id, { from: before, to: clean });
+    return clean;
+  }
+  /** support actions on an account: lift a sign-in lock, remove 2FA (lost phone), or sign out everywhere */
+  async playerSupport(id: string, action: 'unlock' | 'resetTfa' | 'signOut', actor: string) {
+    const p = await this.player(id);
+    if (action === 'unlock') Object.assign(p, { loginFails: 0, lockedUntil: undefined });
+    else if (action === 'resetTfa') Object.assign(p, { tfaSecret: undefined, tfaPending: undefined, tokenVer: (p.tokenVer ?? 0) + 1 });
+    else p.tokenVer = (p.tokenVer ?? 0) + 1;
+    await this.store.put('players', p);
+    await this.audit(actor, `player.${action}`, id);
+    return { ok: true };
   }
 
   async adjustBalance(playerId: string, currency: string, amount: Micros, reason: string, actor: string) {

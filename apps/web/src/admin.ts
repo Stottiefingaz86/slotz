@@ -839,7 +839,7 @@ async function playersPage(q: URLSearchParams) {
     </form>
     <div class="card"><table class="tbl click"><thead><tr><th>Player</th><th>Email</th><th>Operator</th><th>Currency</th><th>Country</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>
     ${r.rows.length ? '' : `<tr><td colspan="8" class="muted">No players yet. Players appear here when they register on the site, or make a test account.</td></tr>`}
-    ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}"><td class="mono">${esc(p.name ?? p.externalId)}${p.test ? ' <span class="pill">test</span>' : ''}</td><td>${esc(p.email ?? '—')}</td><td>${esc(opName(p.operatorId))}</td><td>${esc(p.currency)}</td><td>${esc(p.country ?? '—')}</td><td class="muted">${new Date(p.createdAt).toLocaleDateString('en-GB')}</td><td class="muted">${ago(p.lastSeenAt)}</td><td>${p.blocked ? statusPill('blocked') : statusPill('active')}</td></tr>`).join('')}
+    ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}"><td class="mono">${esc(p.name ?? p.externalId)}${p.test ? ' <span class="pill">test</span>' : ''}${((p as Player & { tags?: string[] }).tags ?? []).map((t) => ` <span class="tag">#${esc(t)}</span>`).join('')}</td><td>${esc(p.email ?? '—')}</td><td>${esc(opName(p.operatorId))}</td><td>${esc(p.currency)}</td><td>${esc(p.country ?? '—')}</td><td class="muted">${new Date(p.createdAt).toLocaleDateString('en-GB')}</td><td class="muted">${ago(p.lastSeenAt)}</td><td>${p.blocked ? statusPill('blocked') : statusPill('active')}</td></tr>`).join('')}
     </tbody></table>
     ${pager(r.total, off, (o) => `#/players?q=${encodeURIComponent(search)}&op=${op}&o=${o}`)}</div>`);
   $('[data-ps]').addEventListener('submit', (e) => {
@@ -880,45 +880,218 @@ function pager(total: number, off: number, href: (o: number) => string, size = 5
   return `<div class="pager">${off > 0 ? `<a class="btn ghost sm" href="${href(Math.max(0, off - size))}">← Newer</a>` : ''}<span class="muted small">${off + 1}–${Math.min(total, off + size)} of ${num(total)}</span>${off + size < total ? `<a class="btn ghost sm" href="${href(off + size)}">Older →</a>` : ''}</div>`;
 }
 
-async function playerPage(id: string) {
-  const d = await call<{ player: Player; walletMode: string; balance: number | null; stats: { rounds: number; stake: number; win: number; net: number; best: number }; rounds: Round[] }>('player', { id });
+type P360 = {
+  player: Player & { notes?: { id: string; at: number; by: string; text: string }[]; tags?: string[]; blockedReason?: string; tfa?: boolean; verified?: boolean; firstDepositAt?: number };
+  walletMode: string;
+  balance: number | null;
+  vip: { level: string; tier: string; index: number };
+  money: { deposits: number; depositCount: number; firstDepositAt: number | null; lastDepositAt: number | null; bonuses: number; bonusBy: Record<string, number>; staffAdjust: number; freeSpinWins: number };
+  play: { rounds: number; stake: number; won: number; ggr: number; ngr: number; best: number; lastPlayedAt: number | null; byGame: { gameId: string; rounds: number; stake: number; win: number }[] };
+  security: { tfa: boolean; lockedUntil: number | null; verified: boolean };
+  txs: { id: string; type: string; amount: number; currency: string; balanceAfter?: number; status: string; createdAt: number; note?: string; roundId?: string }[];
+  rounds: Round[];
+  grants: FreeRoundGrant[];
+  audit: { id: string; at: number; actor: string; action: string; detail?: Record<string, unknown> }[];
+};
+/** what an audit entry on a player means, in plain words */
+const P_ACTIONS: Record<string, string> = {
+  'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit',
+  'wallet.adjust': 'Balance adjusted', 'player.block': 'Blocked', 'player.unblock': 'Unblocked', 'player.note': 'Note added', 'player.tags': 'Tags changed',
+  'player.tfaOn': 'Turned on two-factor', 'player.tfaOff': 'Turned off two-factor', 'player.unlock': 'Sign-in lock lifted', 'player.resetTfa': 'Two-factor removed by staff',
+  'player.signOut': 'Signed out everywhere by staff', 'freeRounds.grant': 'Free spins given',
+};
+const BONUS_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'daily-bonus': 'Daily Bonus', 'daily-reload': 'Daily Reload', 'weekly-bonus': 'Weekly Bonus', 'monthly-bonus': 'Monthly Bonus', 'level-up': 'Level-up', commission: 'Referral commission', race: 'Daily Race', rain: 'Chat rain', mission: 'Missions', chest: 'Mission chest' };
+const TX_NAMES: Record<string, string> = { bet: 'Bet', win: 'Win', rollback: 'Refund', deposit: 'Deposit', adjust: 'Credit / adjustment', pack: 'Booster pack', packSell: 'Pack sold back' };
+
+/** a yes/no question in the back office's own dialog (never the browser's) */
+function confirmDialog(text: string, yes = 'Confirm') {
+  return new Promise<boolean>((resolve) => {
+    let answered = false;
+    const { panel, close } = modal(`<span class="kicker">Check</span><p>${esc(text)}</p><div class="row-btns"><button class="btn ghost sm" data-no>Cancel</button><button class="btn gold sm" data-yes>${esc(yes)}</button></div>`);
+    const done = (v: boolean) => {
+      if (answered) return;
+      answered = true;
+      close();
+      resolve(v);
+    };
+    panel.querySelector('[data-yes]')!.addEventListener('click', () => done(true));
+    panel.querySelector('[data-no]')!.addEventListener('click', () => done(false));
+    // closing the dialog any other way counts as no
+    new MutationObserver((_, o) => {
+      if (!panel.isConnected) {
+        o.disconnect();
+        if (!answered) {
+          answered = true;
+          resolve(false);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+/** Player 360: the whole account on one page, with what support and finance can do about it */
+async function playerPage(id: string, tab = 'overview') {
+  const d = await call<P360>('player360', { id });
   const p = d.player;
-  title(p.externalId);
+  const cur = p.currency;
+  // dollar coins show as $ (as players see them); anything else keeps its code
+  const m = (x: number) => (['USDT', 'USDC', 'USD'].includes(cur) ? `${x < 0 ? '−' : ''}$${(Math.abs(x) / M).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : money(x, cur));
+  title(p.name ?? p.externalId);
+  const when = (t: number | null | undefined) => (t ? `${new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · ${ago(t)}` : '—');
+  const pill = (t: string, cls = '') => `<span class="pill ${cls}">${esc(t)}</span>`;
+  const pills = [
+    p.email ? (d.security.verified ? pill('Email confirmed', 'ok') : pill('Email not confirmed', 'warn')) : pill('Visitor (no account)'),
+    p.test ? pill('Test account') : '',
+    p.blocked ? pill(`Blocked${p.blockedReason ? `: ${p.blockedReason}` : ''}`, 'bad') : '',
+    d.security.lockedUntil ? pill(`Sign-in locked until ${new Date(d.security.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, 'warn') : '',
+    p.email ? (d.security.tfa ? pill('2FA on', 'ok') : pill('2FA off')) : '',
+    pill(`VIP ${d.vip.level}`),
+  ].join('');
+  const tags = (p.tags ?? []).map((t) => `<span class="tag">#${esc(t)}</span>`).join('');
+  const canW = can('players:write');
+  const acts = [
+    can('wallet:adjust') && d.walletMode === 'internal' ? '<button class="btn ghost sm" data-adjust>Adjust balance</button>' : '',
+    can('rgs:write') ? '<button class="btn ghost sm" data-give>Give free spins</button>' : '',
+    canW && d.security.lockedUntil ? '<button class="btn ghost sm" data-sup="unlock">Lift sign-in lock</button>' : '',
+    canW && d.security.tfa ? '<button class="btn ghost sm" data-sup="resetTfa">Remove 2FA</button>' : '',
+    canW && p.email ? '<button class="btn ghost sm" data-sup="signOut">Sign out everywhere</button>' : '',
+    canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'danger'}" data-block>${p.blocked ? 'Unblock' : 'Block'}</button>` : '',
+  ].join('');
+  const TABS: [string, string][] = [['overview', 'Overview'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['txs', 'Transactions'], ['bonuses', 'Bonuses'], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['history', 'History']];
+
+  const overview = `<section class="cols2">
+      <div class="card"><div class="card-h"><h2>Account</h2></div>
+        <dl class="dl">${p.email ? `<dt>Email</dt><dd>${esc(p.email)}</dd>` : ''}<dt>Username</dt><dd>${esc(p.name ?? '—')}</dd><dt>Player id</dt><dd class="mono">${esc(p.id)}</dd><dt>Operator</dt><dd>${esc(opName(p.operatorId))}</dd><dt>Currency</dt><dd>${esc(cur)}</dd><dt>Country</dt><dd>${esc(p.country ?? '—')}</dd>
+        <dt>Joined</dt><dd>${when(p.createdAt)}</dd><dt>Last seen</dt><dd>${when(p.lastSeenAt)}</dd><dt>First deposit</dt><dd>${when(d.money.firstDepositAt)}</dd><dt>Last deposit</dt><dd>${when(d.money.lastDepositAt)}</dd><dt>Last played</dt><dd>${when(d.play.lastPlayedAt)}</dd><dt>Best win</dt><dd>${d.play.best ? mult(d.play.best) : '—'}</dd></dl>
+      </div>
+      <div class="card"><div class="card-h"><h2>Games played</h2><span class="muted small">real money</span></div>
+        ${d.play.byGame.length ? `<table class="tbl"><thead><tr><th>Game</th><th class="r">Rounds</th><th class="r">Staked</th><th class="r">Won</th><th class="r">Casino net</th></tr></thead><tbody>${d.play.byGame.slice(0, 10).map((g) => `<tr><td>${esc(gameName(g.gameId))}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${m(g.stake)}</td><td class="r num">${m(g.win)}</td><td class="r num ${g.stake - g.win < 0 ? 'neg' : ''}">${m(g.stake - g.win)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No real-money play yet.</div>'}
+        ${(p.notes ?? []).length ? `<div class="p3-lastnote"><small class="muted">Latest note · ${esc(p.notes!.at(-1)!.by)} · ${ago(p.notes!.at(-1)!.at)}</small><p>${esc(p.notes!.at(-1)!.text)}</p></div>` : ''}
+      </div>
+    </section>`;
+  const bets = `<div class="card">${roundsTable(d.rounds)}</div>`;
+  const txs = `<div class="card">${d.txs.length ? `<table class="tbl"><thead><tr><th>When</th><th>Type</th><th class="r">Amount</th><th class="r">Balance after</th><th>Note</th><th>Status</th></tr></thead><tbody>${d.txs.map((t) => {
+    const out = t.type === 'bet' || t.type === 'pack' || (t.type === 'adjust' && t.amount < 0);
+    return `<tr><td class="nowrap muted">${dateTime(t.createdAt)}</td><td>${esc(TX_NAMES[t.type] ?? t.type)}</td><td class="r num ${out ? 'neg' : 'pos'}">${out ? '−' : '+'}${m(Math.abs(t.amount))}</td><td class="r num muted">${t.balanceAfter != null ? m(t.balanceAfter) : '—'}</td><td class="small">${esc(t.note ?? (t.roundId ? `round ${t.roundId}` : ''))}</td><td>${t.status === 'ok' ? '' : pill(t.status, 'warn')}</td></tr>`;
+  }).join('')}</tbody></table><p class="muted small">Latest ${d.txs.length}.</p>` : '<div class="empty small">No transactions yet.</div>'}</div>`;
+  const bonusRows = Object.entries(d.money.bonusBy).sort((a, b) => b[1] - a[1]);
+  const bonuses = `<section class="cols2">
+      <div class="card"><div class="card-h"><h2>Cash bonuses paid</h2><b>${m(d.money.bonuses)}</b></div>
+        ${bonusRows.length ? `<table class="tbl"><tbody>${bonusRows.map(([k, v]) => `<tr><td>${esc(BONUS_NAMES[k] ?? k)}</td><td class="r num">${m(v)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No bonuses claimed yet.</div>'}
+        ${d.money.staffAdjust ? `<p class="muted small">Staff adjustments (not bonuses): ${m(d.money.staffAdjust)}</p>` : ''}
+      </div>
+      <div class="card"><div class="card-h"><h2>Free spins</h2><span class="muted small">won ${m(d.money.freeSpinWins)}</span></div>
+        ${d.grants.length ? `<table class="tbl"><thead><tr><th>Given</th><th>Campaign</th><th>Games</th><th class="r">Played</th><th class="r">Won</th><th>Status</th></tr></thead><tbody>${d.grants.map((g) => `<tr><td class="nowrap muted">${ago(g.createdAt)}</td><td>${esc(g.campaignId)}</td><td class="small">${g.gameIds.map((x) => esc(gameName(x))).join(', ')}</td><td class="r num">${g.used} / ${g.total}</td><td class="r num">${money(g.won, g.currency)}</td><td>${pill(g.status)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No free spins given.</div>'}
+      </div>
+    </section>`;
+  const notes = `<div class="card">
+      ${canW ? '<form class="form p3-note" data-note><textarea name="text" rows="3" maxlength="2000" placeholder="Add a note for the team: what happened, what you did, what to watch for" required></textarea><button class="btn gold sm">Add note</button></form>' : ''}
+      ${(p.notes ?? []).length ? `<ul class="p3-notes">${[...(p.notes ?? [])].reverse().map((n) => `<li><small class="muted">${esc(n.by)} · ${dateTime(n.at)}</small><p>${esc(n.text)}</p></li>`).join('')}</ul>` : '<div class="empty small">No notes yet.</div>'}
+    </div>`;
+  const history = `<div class="card">${d.audit.length ? `<table class="tbl"><thead><tr><th>When</th><th>What</th><th>By</th><th>Detail</th></tr></thead><tbody>${d.audit.map((a) => {
+    const det = a.detail ? Object.entries(a.detail).filter(([, v]) => v !== undefined && typeof v !== 'object').map(([k, v]) => `${k}: ${k === 'amount' ? m(Number(v)) : v}`).join(' · ') : '';
+    return `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(P_ACTIONS[a.action] ?? a.action)}</td><td class="small">${esc(a.actor.startsWith('player:') ? 'the player' : a.actor)}</td><td class="small muted">${esc(det)}</td></tr>`;
+  }).join('')}</tbody></table>` : '<div class="empty small">Nothing recorded yet.</div>'}</div>`;
+  const body: Record<string, string> = { overview, bets, txs, bonuses, notes, history };
+
   page(`
     <a href="#/players" class="back muted">← Players</a>
-    <section class="kpis five">
-      <div class="kpi"><span>Balance</span><b>${d.balance == null ? '—' : money(d.balance, p.currency)}</b><span class="delta muted">${d.walletMode === 'seamless' ? 'held by operator' : 'internal ledger'}</span></div>
-      <div class="kpi"><span>Rounds (recent)</span><b>${num(d.stats.rounds)}</b></div>
-      <div class="kpi"><span>Staked</span><b>${money(d.stats.stake, p.currency)}</b></div>
-      <div class="kpi"><span>Net for player</span><b class="${d.stats.net < 0 ? 'neg' : 'pos'}">${money(d.stats.net, p.currency)}</b></div>
-      <div class="kpi"><span>Best win</span><b>${mult(d.stats.best)}</b></div>
-    </section>
-    <div class="card">
-      <div class="card-h"><h2>Profile</h2><div class="row-btns">
-        ${can('wallet:adjust') && d.walletMode === 'internal' ? '<button class="btn ghost sm" data-adjust>Adjust balance</button>' : ''}
-        ${can('players:write') ? `<button class="btn sm ${p.blocked ? 'gold' : 'danger'}" data-block>${p.blocked ? 'Unblock player' : 'Block player'}</button>` : ''}
-      </div></div>
-      <dl class="dl cols">${p.email ? `<dt>Email</dt><dd>${esc(p.email)}${p.test ? ' <span class="pill">test account</span>' : ''}</dd>` : ''}<dt>Player id</dt><dd class="mono">${esc(p.id)}</dd><dt>Operator</dt><dd>${esc(opName(p.operatorId))}</dd><dt>Currency</dt><dd>${esc(p.currency)}</dd><dt>Country</dt><dd>${esc(p.country ?? '—')}</dd><dt>First seen</dt><dd>${dateTime(p.createdAt)}</dd><dt>Last seen</dt><dd>${dateTime(p.lastSeenAt)}</dd><dt>Status</dt><dd>${p.blocked ? statusPill('blocked') : statusPill('active')}</dd></dl>
+    <div class="card p3-head">
+      <div class="p3-who"><span class="p3-av">${esc((p.name ?? p.externalId).slice(0, 1).toUpperCase())}</span>
+        <div><h1>${esc(p.name ?? p.externalId)}</h1><p class="muted small">${esc(p.email ?? p.externalId)} · joined ${ago(p.createdAt)} · last seen ${ago(p.lastSeenAt)}</p>
+        <div class="p3-pills">${pills}</div>
+        <div class="p3-tags">${tags}${canW ? `<button class="btn ghost xs" data-tags>${(p.tags ?? []).length ? 'Edit tags' : '+ Tag'}</button>` : ''}</div></div></div>
+      <div class="p3-acts">${acts}</div>
     </div>
-    <div class="card"><div class="card-h"><h2>Rounds</h2><span class="muted small">latest ${d.rounds.length}</span></div>${roundsTable(d.rounds)}</div>`);
-  bindRoundClicks();
-  $('[data-block]')?.addEventListener('click', async () => {
-    await call('setPlayerBlocked', { id, blocked: !p.blocked });
-    toast(p.blocked ? 'Player unblocked' : 'Player blocked: no further real-money spins', 'ok');
-    void playerPage(id);
+    <section class="kpis six">
+      <div class="kpi"><span>Balance</span><b>${d.balance == null ? '—' : m(d.balance)}</b><span class="delta muted">${d.walletMode === 'seamless' ? 'held by operator' : 'cash'}</span></div>
+      <div class="kpi"><span>Deposits</span><b>${m(d.money.deposits)}</b><span class="delta muted">${num(d.money.depositCount)} deposit${d.money.depositCount === 1 ? '' : 's'}</span></div>
+      <div class="kpi"><span>Wagered</span><b>${m(d.play.stake)}</b><span class="delta muted">${num(d.play.rounds)} rounds</span></div>
+      <div class="kpi"><span>Casino win (GGR)</span><b class="${d.play.ggr < 0 ? 'neg' : 'pos'}">${m(d.play.ggr)}</b><span class="delta muted">stakes less wins</span></div>
+      <div class="kpi"><span>Bonuses paid</span><b>${m(d.money.bonuses)}</b><span class="delta muted">cash</span></div>
+      <div class="kpi"><span>After bonuses (NGR)</span><b class="${d.play.ngr < 0 ? 'neg' : 'pos'}">${m(d.play.ngr)}</b></div>
+    </section>
+    <div class="p3-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div data-p3-body>${body[tab] ?? overview}</div>`);
+  if (tab === 'bets') bindRoundClicks();
+  const pg = $('[data-page]');
+  pg.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => void playerPage(id, b.dataset.tab!)));
+  $('[data-note]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    try {
+      await call('addPlayerNote', { id, text: f.get('text') });
+      toast('Note added', 'ok');
+      void playerPage(id, 'notes');
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
+  $('[data-tags]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">Player</span><h2>Tags</h2><p class="muted small">Short labels the team can search for in Players, e.g. vip-watch, bonus-abuse, high-roller. Separate them with commas.</p>
+      <form class="form" data-tg><input name="tags" value="${esc((p.tags ?? []).join(', '))}" placeholder="high-roller, vip-watch"><button class="btn gold sm">Save tags</button></form>`);
+    panel.querySelector('[data-tg]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = String(new FormData(e.target as HTMLFormElement).get('tags') ?? '');
+      try {
+        await call('setPlayerTags', { id, tags: raw.split(',') });
+        close();
+        toast('Tags saved', 'ok');
+        void playerPage(id, tab);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+  pg.querySelectorAll<HTMLElement>('[data-sup]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const a = b.dataset.sup!;
+      const ask: Record<string, string> = { unlock: 'Lift the sign-in lock? They can try their password again straight away.', resetTfa: 'Remove two-factor from this account? Only do this after checking it is really them (lost phone). They will be signed out everywhere.', signOut: 'Sign this player out on every device?' };
+      if (!(await confirmDialog(ask[a]!))) return;
+      try {
+        await call('playerSupport', { id, action: a });
+        toast({ unlock: 'Sign-in lock lifted', resetTfa: 'Two-factor removed', signOut: 'Signed out everywhere' }[a] ?? 'Done', 'ok');
+        void playerPage(id, tab);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
+  $('[data-block]')?.addEventListener('click', () => {
+    if (p.blocked) {
+      void call('setPlayerBlocked', { id, blocked: false }).then(() => {
+        toast('Player unblocked', 'ok');
+        void playerPage(id, tab);
+      });
+      return;
+    }
+    const { panel, close } = modal(`<span class="kicker">Player</span><h2>Block ${esc(p.name ?? p.externalId)}?</h2><p class="muted small">No more real-money play, and they're signed out everywhere. Their balance stays as it is.</p>
+      <form class="form" data-bl><label>Reason <small>shown to staff</small><input name="reason" required maxlength="200" placeholder="e.g. self-exclusion request, ticket #123"></label><button class="btn danger sm">Block player</button></form>`);
+    panel.querySelector('[data-bl]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await call('setPlayerBlocked', { id, blocked: true, reason: new FormData(e.target as HTMLFormElement).get('reason') });
+        close();
+        toast('Player blocked', 'ok');
+        void playerPage(id, tab);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+  $('[data-give]')?.addEventListener('click', () => grantDialog(() => void playerPage(id, 'bonuses'), { operatorId: p.operatorId, playerId: p.externalId }));
   $('[data-adjust]')?.addEventListener('click', () => {
     const { panel, close } = modal(`<span class="kicker">Wallet</span><h2>Adjust balance</h2>
-      <form class="form" data-adj><label>Amount (${esc(p.currency)})<input name="amount" type="number" step="0.01" required placeholder="50 or -20"></label>
+      <form class="form" data-adj><label>Amount (${esc(cur)})<input name="amount" type="number" step="0.01" required placeholder="50 or -20"></label>
       <label>Reason<input name="reason" required placeholder="Goodwill credit, ticket #123"></label><button class="btn gold">Apply</button></form>`);
     panel.querySelector('[data-adj]')!.addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = new FormData(e.target as HTMLFormElement);
       try {
-        await call('adjustBalance', { id, currency: p.currency, amount: Math.round(Number(f.get('amount')) * M), reason: f.get('reason') });
+        await call('adjustBalance', { id, currency: cur, amount: Math.round(Number(f.get('amount')) * M), reason: f.get('reason') });
         close();
         toast('Balance adjusted and logged', 'ok');
-        void playerPage(id);
+        void playerPage(id, 'txs');
       } catch (er) {
         toast(errMsg(er), 'err');
       }
@@ -1275,15 +1448,15 @@ async function reconPage(q: URLSearchParams) {
 
 // ------------------------------------------------------------------ free spins
 
-function grantDialog(done: () => void) {
+function grantDialog(done: () => void, pre?: { operatorId: string; playerId: string }) {
   const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
   const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
   const { panel, close } = modal(`<span class="kicker">Free spins</span><h2>Give free spins</h2>
     <p class="muted small">The player sees them the next time they open one of the games. Spins cost them nothing; wins go to their balance tagged with the campaign, so the casino can apply its own bonus rules.</p>
     <form class="form" data-gr>
       <div class="pol-grid">
-        <label>Operator<select name="operatorId">${operators.map((o) => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label>
-        <label>Player id <small>the casino’s own id for the player</small><input name="playerId" required placeholder="e.g. 88123"></label>
+        <label>Operator<select name="operatorId">${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === pre?.operatorId ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
+        <label>Player id <small>the casino’s own id for the player</small><input name="playerId" required placeholder="e.g. 88123" value="${esc(pre?.playerId ?? '')}"></label>
         <label>Campaign <small>groups grants in reports</small><input name="campaignId" required pattern="[\\w.\\-]{1,64}" placeholder="welcome-dec"></label>
         <label>Spins<input name="count" type="number" min="1" max="1000" value="10" required></label>
         <label>Bet per spin <small>USD</small><input name="bet" type="number" min="0.1" step="0.1" value="1" required></label>

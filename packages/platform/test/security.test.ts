@@ -106,3 +106,42 @@ async function staff(p: Platform) {
   if (!(await p.store.list('admins', { where: { email: 'owner@raw.test' } as never })).length) await p.createAdmin({ email: 'owner@raw.test', name: 'Owner', role: 'owner', password: 'owner-pass-1' }, 'test');
   return (await dispatch(p, 'admin', 'login', { email: 'owner@raw.test', password: 'owner-pass-1' })) as { token: string };
 }
+
+describe('Player 360', () => {
+  it('adds up money, play and bonuses, and keeps notes, tags and history', async () => {
+    const p = await server();
+    const ann = await reg(p, 'ann@raw.test');
+    const id = `${HOUSE}:${ann.playerId}`;
+    await dispatch(p, 'lobby', 'testDeposit', { amountUsd: 50 }, ann.playerToken);
+    await p.adjustBalance(id, 'USDT', 5 * MICRO, 'reward:daily-bonus', 'rewards');
+    await p.adjustBalance(id, 'USDT', 10 * MICRO, 'Goodwill, ticket #12', 'support@raw.test');
+    await p.addPlayerNote(id, 'Asked about withdrawals', 'support@raw.test');
+    await p.setPlayerTags(id, ['High Roller', 'vip-watch', 'bad tag!'], 'support@raw.test');
+    const s = await staff(p);
+    const d = (await dispatch(p, 'admin', 'player360', { id }, s.token)) as Awaited<ReturnType<Platform['player360']>>;
+    expect(d.money).toMatchObject({ deposits: 50 * MICRO, depositCount: 1, bonuses: 5 * MICRO, staffAdjust: 10 * MICRO });
+    expect(d.money.bonusBy).toEqual({ 'daily-bonus': 5 * MICRO });
+    expect(d.player.tags).toEqual(['high-roller', 'vip-watch']);
+    expect(d.player.notes?.[0]?.text).toBe('Asked about withdrawals');
+    expect(d.audit.map((a) => a.action)).toEqual(expect.arrayContaining(['player.register', 'wallet.testDeposit', 'wallet.adjust', 'player.note', 'player.tags']));
+    expect(JSON.stringify(d)).not.toMatch(/passwordHash|"salt"/);
+  });
+
+  it('support actions: block signs out, unlock, remove 2FA', async () => {
+    const p = await server();
+    const ann = await reg(p, 'ann@raw.test');
+    const id = `${HOUSE}:${ann.playerId}`;
+    await p.setPlayerBlocked(id, true, 'support@raw.test', 'self-exclusion');
+    await expect(dispatch(p, 'lobby', 'testDeposit', { amountUsd: 5 }, ann.playerToken)).rejects.toThrow(/Sign in/);
+    await p.setPlayerBlocked(id, false, 'support@raw.test');
+    for (let i = 0; i < 8; i++) await p.loginPlayer(HOUSE, 'ann@raw.test', 'nope-nope1').catch(() => undefined);
+    await expect(p.loginPlayer(HOUSE, 'ann@raw.test', 'longenough1')).rejects.toThrow(/Too many/);
+    await p.playerSupport(id, 'unlock', 'support@raw.test');
+    const back = await p.loginPlayer(HOUSE, 'ann@raw.test', 'longenough1');
+    const b = await p.playerTfa(id, 'begin');
+    await p.playerTfa(id, 'confirm', await codeAt((b as { secret: string }).secret, Math.floor(Date.now() / 30_000)));
+    await p.playerSupport(id, 'resetTfa', 'support@raw.test');
+    expect((await p.player(id)).tfaSecret).toBeUndefined();
+    await expect(dispatch(p, 'lobby', 'testDeposit', { amountUsd: 5 }, back.playerToken)).rejects.toThrow(/Sign in/);
+  });
+});

@@ -177,7 +177,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     if (a.accountsOnly) rows = rows.filter((x) => !!x.email);
     if (a.q) {
       const q = String(a.q).toLowerCase();
-      rows = rows.filter((x) => x.id.toLowerCase().includes(q) || (x.email ?? '').includes(q) || (x.name ?? '').toLowerCase().includes(q));
+      rows = rows.filter((x) => x.id.toLowerCase().includes(q) || (x.email ?? '').includes(q) || (x.name ?? '').toLowerCase().includes(q) || (x.tags ?? []).includes(q.replace(/^#/, '')));
     }
     return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)).map(safePlayer) };
   }),
@@ -203,7 +203,15 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     if (amount > 0) await p.adjustBalance(id, String(a.currency ?? 'USDT'), amount, 'test account opening balance', c.user!.email);
     return { id, ...r };
   }),
-  setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email)),
+  setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email, String(a.reason ?? ''))),
+  /** Player 360: the whole account on one page */
+  player360: A('read', async (p, a) => {
+    const d = await p.player360(String(a.id));
+    return { ...d, player: safePlayer(d.player) };
+  }),
+  addPlayerNote: A('players:write', (p, a, c) => p.addPlayerNote(String(a.id), String(a.text ?? ''), c.user!.email)),
+  setPlayerTags: A('players:write', (p, a, c) => p.setPlayerTags(String(a.id), Array.isArray(a.tags) ? a.tags : [], c.user!.email)),
+  playerSupport: A('players:write', (p, a, c) => p.playerSupport(String(a.id), a.action === 'resetTfa' ? 'resetTfa' : a.action === 'signOut' ? 'signOut' : 'unlock', c.user!.email)),
   adjustBalance: A('wallet:adjust', (p, a, c) => p.adjustBalance(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
 
   rounds: A('read', async (p, a) => {

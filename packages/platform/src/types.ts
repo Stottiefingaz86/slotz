@@ -135,6 +135,11 @@ export interface Player {
   /** failed sign-ins in a row, and the lock they triggered */
   loginFails?: number;
   lockedUntil?: number;
+  /** staff notes (newest last) and tags, from Player 360 */
+  notes?: { id: string; at: number; by: string; text: string }[];
+  tags?: string[];
+  /** why staff blocked the account */
+  blockedReason?: string;
   name?: string;
   test?: boolean;
   /** email confirmed with the sign-up code; until then the account finishes sign-up on its next login */

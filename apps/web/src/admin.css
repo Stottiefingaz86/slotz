@@ -621,3 +621,25 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .tfa-key { display: inline-block; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); letter-spacing: 0.08em; font-size: 13px; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .pill.ok { background: rgba(31, 191, 117, 0.15); color: #3ddc97; }
+
+/* Player 360 */
+.p3-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.p3-who { display: flex; gap: 16px; align-items: flex-start; min-width: 0; }
+.p3-who h1 { margin: 0; font-size: 22px; }
+.p3-av { flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 20px; background: rgba(255, 255, 255, 0.08); }
+.p3-pills, .p3-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.pill.warn { background: rgba(255, 154, 61, 0.15); color: #ffb26b; }
+.pill.bad { background: rgba(255, 92, 92, 0.15); color: #ff8080; }
+.tag { padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); font-size: 12px; color: var(--text-2, #aeb6bf); }
+.p3-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.kpis.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1250px) { .kpis.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.p3-tabs { display: flex; gap: 4px; margin: 4px 0 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); overflow-x: auto; }
+.p3-tabs button { height: 40px; padding: 0 14px; border: 0; background: none; color: var(--text-2, #aeb6bf); font: inherit; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.p3-tabs button.on { color: var(--text, #fff); border-bottom-color: #fff; }
+.p3-tabs small { opacity: 0.6; margin-left: 4px; }
+.p3-note textarea { width: 100%; resize: vertical; }
+.p3-notes { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.p3-notes li, .p3-lastnote { padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.p3-notes p, .p3-lastnote p { margin: 6px 0 0; white-space: pre-wrap; }
+.p3-lastnote { margin-top: 14px; }
