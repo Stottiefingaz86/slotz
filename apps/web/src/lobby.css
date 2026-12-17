@@ -4199,3 +4199,9 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
 .rw-hero-t { flex: 1; min-width: 0; }
 .rw-hero .btn-claim { flex: none; }
 .rw-hero .rw-amt { color: var(--text); font-style: normal; }
+/* Rewards: free spins to play, a small game tile and Play */
+.rw-spins { border-bottom: 1px solid var(--line); }
+.rw-fs-art { flex: none; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: var(--s2); display: grid; place-items: center; }
+.rw-fs-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rw-fs-art .ic { width: 22px; height: 22px; }
+.rw-fs .rw-t b em { font-style: normal; font-weight: 600; color: var(--muted); font-size: 12.5px; }

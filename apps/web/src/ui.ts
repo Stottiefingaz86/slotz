@@ -99,18 +99,33 @@ export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {
 }
 
 /** Modal dialog; returns the panel element and a close function. */
+/** one popup at a time, ever: opening one closes the one that's open (and any dropdown or drawer) */
+let openPopup: { wrap: HTMLElement; close: () => void } | null = null;
+/** close whatever popup is open (a drawer or dropdown about to open calls this) */
+export function closePopups() {
+  if (openPopup && document.body.contains(openPopup.wrap)) openPopup.close();
+  document.querySelectorAll<HTMLElement>('body > .modal').forEach((m) => m.remove());
+}
 export function modal(html: string, opts: { wide?: boolean; onClose?: () => void; sheet?: boolean } = {}) {
+  if (openPopup && document.body.contains(openPopup.wrap)) openPopup.close();
+  document.querySelectorAll<HTMLElement>('body > .modal').forEach((m) => m.remove());
+  document.querySelectorAll<HTMLElement>('[data-rw-pop], [data-hpop], [data-xpm]').forEach((el) => (el.hidden = true));
   const wrap = document.createElement('div');
   wrap.className = 'modal';
   wrap.innerHTML = `<div class="modal-panel${opts.wide ? ' wide' : ''}" role="dialog" aria-modal="true">${opts.sheet ? GRIP : ''}<button class="modal-x" aria-label="Close">✕</button>${html}</div>`;
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('open'));
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
+    if (openPopup?.wrap === wrap) openPopup = null;
     wrap.classList.remove('open');
     setTimeout(() => wrap.remove(), 200);
     document.removeEventListener('keydown', key);
     opts.onClose?.();
   };
+  openPopup = { wrap, close };
   const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
   document.addEventListener('keydown', key);
   wrap.addEventListener('click', (e) => {

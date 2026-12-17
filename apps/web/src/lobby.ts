@@ -26,7 +26,7 @@ import { openWallet, setWalletPayments } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
-import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
+import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
@@ -1883,6 +1883,11 @@ async function loadRewards() {
   ]);
   rewardsCache = rw;
   spinsCache = fs;
+  // free spins awarded: a notification, once per award, that plays them
+  for (const f of fs) {
+    const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
+    addNote({ id: `fs-${f.id}`, kind: 'spins', title: `You've been awarded ${f.total} free spins`, body: `On ${f.gameName}, ${each} each. Tap to play them.`, go: `data-fs-play="${esc(f.gameId)}"` });
+  }
   // the badge counts rewards ready to claim, free spins to play and pack prizes waiting to be played
   const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length + spinsCache.length + unclaimed().length;
   queueMicrotask(syncBell);
@@ -1909,9 +1914,8 @@ function renderRewards() {
   // free spins waiting to be played lead the list: one tap launches the game and they're used automatically
   const spins = spinsCache.length
     ? `<div class="rw-spins">${spinsCache.map((f) => {
-        const g = byId(f.gameId);
         const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
-        return `<div class="rw-row rw-fs"><span class="rw-fs-art">${g?.thumb || g?.tile ? `<img src="${esc(g.thumb ?? g.tile ?? '')}" alt="">` : svg('spins')}</span><div class="rw-t"><b>${f.left} free spin${f.left === 1 ? '' : 's'}${f.left < f.total ? ` <em>of ${f.total}</em>` : ''}</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}">Play</button></div>`;
+        return `<div class="rw-row rw-fs"><span class="rw-ic">${svg('slots')}</span><div class="rw-t"><b>${f.left} Free Spins</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}">Play</button></div>`;
       }).join('')}</div>`
     : '';
   // rakeback lives in the top card only: its amount and Claim sit there
@@ -1942,6 +1946,8 @@ async function openRewards(open = $('[data-rw-pop]').hidden) {
   // on phones Rewards is a bottom sheet: drag its grip down to close
   if (!rwDrag) rwDrag = !!dragToClose(pop, () => (pop.hidden = true));
   if (!open) return void (pop.hidden = true);
+  closePopups();
+  $('[data-hpop]').hidden = true;
   rwTab = 'rewards';
   await loadRewards();
   renderRewards();
@@ -3131,8 +3137,8 @@ function info(gameId: string) {
 
 /** Notifications: Daily Missions pinned first, then news (promotions, level-ups, deposits, rain, referrals, races).
  *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
-type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account'; title: string; body: string; at: number; go?: string };
-const NOTE_IC: Record<Note['kind'], string> = { promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield' };
+type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins'; title: string; body: string; at: number; go?: string };
+const NOTE_IC: Record<Note['kind'], string> = { spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield' };
 /** each account keeps its own notifications: a new account on this device starts empty */
 const nk = (k: string) => `${k}:${state.player}`;
 function notes(): Note[] {
@@ -3247,6 +3253,7 @@ function headerPop(kind: 'notes' | 'account') {
     pop.hidden = true;
     return syncHeaderPop();
   }
+  closePopups();
   $('[data-rw-pop]').hidden = true;
   pop.dataset.kind = kind;
   pop.classList.toggle('acct', kind === 'account');
@@ -3348,6 +3355,7 @@ function depositLanded(d: Payment, balance?: number) {
   sfx.play('prize_epic', { gain: 0.6 });
   const btn = document.querySelector<HTMLElement>('.hdr [data-wallet]');
   if (btn) confetti(btn);
+  void loadRewards();
   if (d.welcome) return void setTimeout(() => spinsReady(d.amountUsd, d.welcome as unknown as Welcome), 500);
   toast(`$${d.amountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} is in your balance.`, 'ok', { title: 'Deposit confirmed', ms: 5000 });
 }
@@ -3710,6 +3718,8 @@ async function boot() {
     const fsp = t.closest<HTMLElement>('[data-fs-play]');
     if (fsp) {
       $('[data-rw-pop]').hidden = true;
+      $('[data-hpop]').hidden = true;
+      syncHeaderPop();
       setSide(false);
       return void launch(fsp.dataset.fsPlay!, 'real');
     }

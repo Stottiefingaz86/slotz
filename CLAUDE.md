@@ -47,6 +47,8 @@ Owner: Chris, who directs only through chat. There are no human artists, animato
 - **Deposits are pending until confirmed** (`packages/platform/src/payments.ts`): crypto waits for its network's confirmations (Tron 20, Ethereum 12, Bitcoin 1 …), a card for the bank's approval; only then is the balance credited (and the welcome spins granted). Test deposits play this out on a timer; a real cashier/provider calls `confirmPayment`. The wallet shows deposits on their way; the wallet button spins while one is pending; "Deposit confirmed" when it lands (no "ready to play" popup).
 - **VIP:** one level per tier by lifetime wager: Bronze $1k, Silver $20k, Gold $100k, Platinum $500k, Diamond $3M, Black $10M, Obsidian $25M. Each tier pays its rank-up cash once (editable in Promotions & VIP). Originals count double.
 - **Rewards drawer:** free spins to play first (with Play), rakeback in the top card only; buttons are purple only when there's something to claim (Refer friends stays active); everything else is grey.
+- **One popup at a time, ever:** opening a popup closes the one that's open (and any drawer or dropdown); opening a drawer (Rewards, account, notifications) closes any popup. Built into `modal()` in `apps/web/src/ui.ts`.
+- **Free spins awarded** get a notification that plays them.
 - **Free spins in game:** the Free Spins pill has an ON/OFF switch; off plays with the balance and keeps the spins saved.
 - **All bonuses are cash.** No bonus balance, no wagering requirement.
 - **Weekly and monthly rewards** are a % of the period's wager, with a cap.
