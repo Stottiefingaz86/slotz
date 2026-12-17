@@ -1312,42 +1312,54 @@ const until = (t: number) => {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
 };
-/** coins fly from the middle of the screen into the Rewards button, then it pulses and says how much */
+/** rakeback earned in a game: a pill counts the amount up (money counter), then flies into the Rewards button,
+ *  which shakes as it lands */
+sfx.preload(['count_loop', 'count_end', 'coin_land']);
 function flyCoins(earned: number) {
   const target = document.querySelector<HTMLElement>('.hg-btn.gift[data-rewards]');
-  if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    if (!earned) return;
-    toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000 });
-    return;
-  }
-  const t = target.getBoundingClientRect();
-  const tx = t.left + t.width / 2, ty = t.top + t.height / 2;
-  const sx = innerWidth / 2, sy = innerHeight * 0.55;
-  const N = 12;
-  for (let i = 0; i < N; i++) {
-    const c = document.createElement('i');
-    c.className = 'rb-coin';
-    c.textContent = '$';
-    document.body.appendChild(c);
-    const ox = (Math.random() - 0.5) * 220, oy = (Math.random() - 0.5) * 120;
-    const mx = (sx + ox + tx) / 2 + (Math.random() - 0.5) * 160, my = Math.min(sy + oy, ty) - 120 - Math.random() * 120;
-    const a = c.animate(
+  if (!earned) return;
+  const fmt = (m: number) => `$${money(m, state.currency).replace(` ${state.currency}`, '')}`;
+  if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) return rbToast(earned);
+  const pill = document.createElement('div');
+  pill.className = 'rb-pill';
+  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg('holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>`;
+  document.body.appendChild(pill);
+  const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
+  requestAnimationFrame(() => pill.classList.add('in'));
+  // count up with the money counter
+  const COUNT = 1100;
+  const stop = sfx.play('count_loop', { gain: 0.55 });
+  const t0 = performance.now();
+  const tick = (t: number) => {
+    const k = Math.min(1, (t - t0) / COUNT);
+    n.textContent = fmt(Math.round(earned * (1 - Math.pow(1 - k, 3))));
+    if (k < 1) return void requestAnimationFrame(tick);
+    stop?.(0.08);
+    sfx.play('count_end', { gain: 0.6 });
+    setTimeout(fly, 380);
+  };
+  setTimeout(() => requestAnimationFrame(tick), 260);
+  const fly = () => {
+    const p = pill.getBoundingClientRect();
+    const r = target.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - (p.left + p.width / 2);
+    const dy = r.top + r.height / 2 - (p.top + p.height / 2);
+    pill.animate(
       [
-        { transform: `translate(${sx + ox}px, ${sy + oy}px) scale(0.2)`, opacity: 0 },
-        { transform: `translate(${sx + ox}px, ${sy + oy - 30}px) scale(1.1)`, opacity: 1, offset: 0.18 },
-        { transform: `translate(${mx}px, ${my}px) scale(0.95) rotate(180deg)`, opacity: 1, offset: 0.6 },
-        { transform: `translate(${tx}px, ${ty}px) scale(0.45) rotate(360deg)`, opacity: 0.9 },
+        { transform: 'translate(-50%, 0) scale(1)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${dx * 0.55}px), ${dy * 0.35 - 40}px) scale(0.6)`, opacity: 1, offset: 0.55 },
+        { transform: `translate(calc(-50% + ${dx}px), ${dy}px) scale(0.12)`, opacity: 0.2 },
       ],
-      { duration: 1100 + Math.random() * 300, delay: i * 55, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' },
-    );
-    a.onfinish = () => {
-      c.remove();
-      target.classList.remove('rb-hit');
+      { duration: 620, easing: 'cubic-bezier(0.5, 0, 0.3, 1)', fill: 'forwards' },
+    ).onfinish = () => {
+      pill.remove();
+      sfx.play('coin_land', { gain: 0.8 });
+      target.classList.remove('rb-shake');
       void target.offsetWidth;
-      target.classList.add('rb-hit');
+      target.classList.add('rb-shake');
+      setTimeout(() => target.classList.remove('rb-shake'), 700);
     };
-  }
-  if (earned > 0) setTimeout(() => rbToast(earned), 1500);
+  };
 }
 function rbToast(earned: number) {
   toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
@@ -2209,12 +2221,13 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     // rakeback earned while playing flies into Rewards
     if (mode === 'real' && !tour && signedIn()) {
       // fly straight away if this session had real bets; the exact amount follows in the toast
-      const played = (ov as HTMLElement & { _sess?: Sess })._sess?.rounds.some((r) => !r.demo && r.stake > 0);
-      if (played) setTimeout(() => flyCoins(0), 300);
+      const rate = (rewardsCache.find((r) => r.id === 'rakeback') as (Reward & { rate?: number }) | undefined)?.rate ?? vip?.rakeback ?? 0.005;
+      const staked = ((ov as HTMLElement & { _sess?: Sess })._sess?.rounds ?? []).filter((r) => !r.demo && r.status !== 'failed').reduce((a, r) => a + r.stake, 0);
+      const guess = Math.floor(staked * rate);
+      if (guess > 0) setTimeout(() => flyCoins(guess), 300);
       void loadRewards().then(() => {
         const earned = rbAt() - rbStart;
-        if (earned > 0 && !played) flyCoins(earned);
-        else if (earned > 0) rbToast(earned);
+        if (earned > 0 && guess <= 0) flyCoins(earned);
       });
     }
     ov.classList.remove('open');

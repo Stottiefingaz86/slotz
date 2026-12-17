@@ -3,8 +3,8 @@
  * Files are fetched straight away and decoded once audio is unlocked by the first tap; a sound whose file
  * is missing simply stays silent. The game header's sound switch turns them on and off (setOn).
  */
-type Name = 'bet_up' | 'bet_down' | 'panel_open' | 'panel_close' | 'error' | 'balance_win' | 'pack_crinkle' | 'pack_start' | 'pack_tear' | 'pack_reel_start' | 'pack_reel_tick' | 'pack_reel_tension' | 'pack_land' | 'prize_epic' | 'prize_legendary' | 'rain_make' | 'rain_join' | 'rain_start';
-const NAMES: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error', 'balance_win', 'pack_crinkle', 'pack_start', 'pack_tear', 'pack_reel_start', 'pack_reel_tick', 'pack_reel_tension', 'pack_land', 'prize_epic', 'prize_legendary', 'rain_make', 'rain_join', 'rain_start'];
+type Name = 'bet_up' | 'bet_down' | 'panel_open' | 'panel_close' | 'error' | 'balance_win' | 'pack_crinkle' | 'pack_start' | 'pack_tear' | 'pack_reel_start' | 'pack_reel_tick' | 'pack_reel_tension' | 'pack_land' | 'prize_epic' | 'prize_legendary' | 'rain_make' | 'rain_join' | 'rain_start' | 'count_loop' | 'count_end' | 'coin_land';
+const NAMES: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error', 'balance_win', 'pack_crinkle', 'pack_start', 'pack_tear', 'pack_reel_start', 'pack_reel_tick', 'pack_reel_tension', 'pack_land', 'prize_epic', 'prize_legendary', 'rain_make', 'rain_join', 'rain_start', 'count_loop', 'count_end', 'coin_land'];
 
 // games live at <lobby>/games/<id>/, the lobby at <lobby>/
 const base = () => new URL(location.pathname.includes('/games/') ? '../../sfx/shared/' : 'sfx/shared/', location.href).href;
@@ -72,7 +72,7 @@ export const sfx = {
     on = v;
   },
   /** rate: playback speed (pitch); gain: 0–1 */
-  play(name: Name, o: { rate?: number; gain?: number } = {}) {
+  play(name: Name, o: { rate?: number; gain?: number } = {}): ((fade?: number) => void) | undefined {
     if (!on || !ctx) return;
     const b = buf.get(name);
     if (!b) return;
@@ -83,6 +83,16 @@ export const sfx = {
     g.gain.value = o.gain ?? 1;
     src.connect(g).connect(ctx.destination);
     src.start();
+    // a handle to fade it out early (for loops like the money counter)
+    const c = ctx;
+    return (fade = 0.12) => {
+      try {
+        g.gain.setTargetAtTime(0, c.currentTime, fade / 3);
+        src.stop(c.currentTime + fade);
+      } catch {
+        /* already stopped */
+      }
+    };
   },
   /** length of a loaded sound in seconds (0 if it isn't loaded) */
   duration(name: Name) {
