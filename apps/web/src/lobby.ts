@@ -473,11 +473,10 @@ function scrollFade(el: Element | null | undefined) {
   el.classList.toggle('fade-b', max > 2 && el.scrollTop < max - 2);
 }
 const navFade = () => requestAnimationFrame(() => scrollFade(document.querySelector('[data-nav-panel] > .sn-list')));
-// the nav list fades at its ends while it scrolls; the header casts a soft shadow once the page slides under it
+// the nav list fades at its ends while it scrolls
 document.addEventListener('scroll', (e) => {
   const t = e.target;
-  if (t instanceof Element) { if (t.matches('.sn-list')) scrollFade(t); return; }
-  document.body.classList.toggle('hdr-sh', scrollY > 4);
+  if (t instanceof Element && t.matches('.sn-list')) scrollFade(t);
 }, { passive: true, capture: true });
 window.addEventListener('resize', navFade);
 /** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
