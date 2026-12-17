@@ -247,6 +247,29 @@ export function cardHtml() {
     <span class="snm-t"><b>Daily Missions</b><small>${esc(sub)}</small><span class="snm-pips">${pips}</span></span>
   </button>`;
 }
+/** the Missions entry at the top of Notifications: today's task, its progress, and anything ready to claim */
+export function missionsReady() {
+  return ready();
+}
+export function noteHtml() {
+  if (!LOYALTY_UI || !missions) return '';
+  const m = missions;
+  const n = ready();
+  const d = m.days[m.today];
+  if (!d) return '';
+  const pct = Math.min(100, Math.round((d.have / Math.max(1, d.need)) * 100));
+  const head = n ? `${n} mission reward${n > 1 ? 's' : ''} ready to claim` : d.state === 'claimed' ? 'Today’s mission is done' : 'Today’s mission';
+  const body = d.state === 'claimed' ? 'Back tomorrow with a new one.' : `${d.title} · ${rewardText(d.reward)}`;
+  const foot = n
+    ? '<span class="nt-cta">Claim</span>'
+    : d.state === 'active'
+      ? `<span class="nt-bar"><i style="width:${pct}%"></i></span><span class="nt-pg">${d.unit === 'usd' ? `${ctx.cash(d.have * 1_000_000)} / ${ctx.cash(d.need * 1_000_000)}` : `${d.have} / ${d.need}`}</span>`
+      : '';
+  return `<button class="nt nt-ms${n ? ' hot' : ''}" data-missions>
+    <span class="nt-ic snm-ic foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="snm-tix" aria-hidden="true"></i></span>
+    <span class="nt-t"><small>Daily Missions</small><b>${esc(head)}</b><em>${esc(body)}</em>${foot ? `<span class="nt-foot">${foot}</span>` : ''}</span>
+  </button>`;
+}
 function renderCard() {
   const el = document.querySelector<HTMLElement>('.sn-mission');
   if (el) el.outerHTML = cardHtml();
@@ -350,7 +373,7 @@ async function onClick(e: Event) {
       const r = await ctx.call<{ balance?: number; gameId?: string; reward: Reward }>('claimMission', { day: Number(cl.dataset.msClaim) });
       if (r.balance !== undefined) ctx.setBalance(r.balance);
       ctx.confetti(cl);
-      toast(r.reward.type === 'cash' ? `${rewardText(r.reward)} added to your balance` : `${r.reward.count} free spins added on ${r.reward.gameName}`, 'ok');
+      toast(r.reward.type === 'cash' ? `${rewardText(r.reward)} added to your balance.` : `${r.reward.count} free spins added on ${r.reward.gameName}.`, 'ok', { title: 'Mission reward claimed' });
       await loadLoyalty();
     } catch (err) {
       cl.disabled = false;

@@ -12,7 +12,7 @@ import { openWallet } from './wallet.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
-import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage } from './loyalty.js';
+import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
@@ -61,6 +61,10 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  settings: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2.6h2.8l.5 2.3c.6.2 1.2.5 1.7.9l2.2-.8 1.4 2.4-1.7 1.6c.1.6.1 1.3 0 1.9l1.7 1.6-1.4 2.4-2.2-.8c-.5.4-1.1.7-1.7.9l-.5 2.3h-2.8l-.5-2.3c-.6-.2-1.2-.5-1.7-.9l-2.2.8-1.4-2.4 1.7-1.6a5.6 5.6 0 0 1 0-1.9L4.8 7.4l1.4-2.4 2.2.8c.5-.4 1.1-.7 1.7-.9l.5-2.3ZM12 14.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" transform="translate(0 1)"/>',
+  logout: '<path fill="currentColor" d="M5.4 3.6h6.2a1 1 0 1 1 0 2H5.6v12.8h6a1 1 0 1 1 0 2H5.4a1.8 1.8 0 0 1-1.8-1.8V5.4c0-1 .8-1.8 1.8-1.8Z"/><path fill="currentColor" d="M15.3 7.3a1 1 0 0 1 1.4 0l4 4a1 1 0 0 1 0 1.4l-4 4a1 1 0 0 1-1.4-1.4l2.3-2.3H9.5a1 1 0 1 1 0-2h8.1l-2.3-2.3a1 1 0 0 1 0-1.4Z"/>',
+  // a gift: lid and box split by the ribbon, a two-loop bow (the box a shade softer than the lid)
+  gift: '<path fill="currentColor" d="M12 7.3c-.55-2.5-2.2-4.5-4.25-4.5a2.25 2.25 0 0 0 0 4.5H12Zm0 0c.55-2.5 2.2-4.5 4.25-4.5a2.25 2.25 0 0 1 0 4.5H12Z"/><path fill="currentColor" d="M4.2 7.9h6.5v4.3H3.6a1.1 1.1 0 0 1-1.1-1.1V9.6a1.7 1.7 0 0 1 1.7-1.7ZM13.3 7.9h6.5a1.7 1.7 0 0 1 1.7 1.7v1.5a1.1 1.1 0 0 1-1.1 1.1h-7.1V7.9Z"/><path fill="currentColor" opacity=".78" d="M3.9 13.6h6.8v7.6H5.9a2 2 0 0 1-2-2v-5.6ZM13.3 13.6h6.8v5.6a2 2 0 0 1-2 2h-4.8v-7.6Z"/>',
   // a target with an arrow in the bull
   target: '<path fill="currentColor" fill-rule="evenodd" d="M12 3.2a8.8 8.8 0 1 0 8.73 7.7 1 1 0 0 0-1.98.25A6.8 6.8 0 1 1 12.85 5.25a1 1 0 0 0 .25-1.98A8.9 8.9 0 0 0 12 3.2Zm0 4.4a4.4 4.4 0 1 0 4.36 3.8 1 1 0 0 0-1.98.27A2.4 2.4 0 1 1 12.53 9.66a1 1 0 0 0 .27-1.98A4.4 4.4 0 0 0 12 7.6Z"/><path fill="currentColor" d="M18.2 2.6a.8.8 0 0 1 .8.8v1.6h1.6a.8.8 0 0 1 .57 1.37l-2 2a.8.8 0 0 1-.57.23h-1.47l-4.26 4.27a1 1 0 0 1-1.42-1.42l4.27-4.26V5.73c0-.21.08-.42.23-.57l2-2a.8.8 0 0 1 .25-.56Z"/>',
   // My Bets: a betting slip with lines and a tick
@@ -218,6 +222,7 @@ function shell() {
         <button class="hg-btn" data-notes aria-label="Notifications">${svg('bell')}</button>
         <button class="hg-acct" data-account aria-label="Account"><span class="avatar">${svg('user')}</span>${svg('chev', 'ic hg-chev')}</button>
       </div>
+      <div class="hg-auth"><button class="ha-in" data-signin="in">Sign in</button><button class="ha-reg" data-signin="up">Register</button></div>
     </div>
     <div class="rw-pop" data-rw-pop hidden></div>
     <div class="hpop" data-hpop hidden></div>
@@ -351,6 +356,208 @@ function navChrome() {
   t.innerHTML = svg(state.rail ? 'menu-open' : 'menu');
   t.setAttribute('aria-label', state.rail ? 'Expand menu' : 'Collapse menu');
   $$('.sn-row[data-view]').forEach((b) => b.classList.toggle('on', !state.q && b.dataset.view === state.view));
+}
+
+/** the player's own preferences, kept on this device */
+const prefs = {
+  nick: store.get('nick', ''),
+  email: store.get('email', ''),
+  lang: store.get('lang', 'en'),
+  sound: store.get('sound', '1') !== '0',
+  motion: store.get('motion', '1') !== '0',
+  hideBal: store.get('hideBal', '0') === '1',
+  remind: Number(store.get('remind', '0')),
+  since: Number(store.get('since', '0')) || (store.set('since', String(Date.now())), Date.now()),
+};
+const LANGS: [string, string][] = [['en', 'English'], ['es', 'Español'], ['pt', 'Português'], ['de', 'Deutsch'], ['fr', 'Français'], ['tr', 'Türkçe'], ['ja', '日本語']];
+function applyPrefs() {
+  sfx.setOn(prefs.sound);
+  document.body.classList.toggle('calm', !prefs.motion);
+  document.body.classList.toggle('hide-bal', prefs.hideBal);
+  armReminder();
+}
+/** a gentle nudge after a stretch of play, if the player asked for one */
+let remindTimer = 0;
+function armReminder() {
+  clearInterval(remindTimer);
+  if (!prefs.remind) return;
+  const start = Date.now();
+  remindTimer = window.setInterval(() => {
+    const mins = Math.round((Date.now() - start) / 60_000);
+    toast(`You've been playing for ${mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60 ? `${mins % 60}m` : ''}`.trim() : `${mins} minutes`}. Fancy a break?`, 'info', { title: 'Time check' });
+  }, prefs.remind * 60_000);
+}
+
+/** a heads-up when the balance runs low (once, until it's topped up again) */
+let lowShown = false;
+let balLoaded = false;
+function lowBalance() {
+  if (!balLoaded || !signedIn() || state.mode === 'fun') return;
+  const low = state.balance < 1_000_000;
+  if (low && !lowShown) {
+    lowShown = true;
+    toast('Top up to keep playing.', 'warn', { title: 'Balance is low', action: { label: 'Deposit', run: () => document.querySelector<HTMLElement>('[data-wallet]')?.click() } });
+  }
+  if (!low) lowShown = false;
+}
+
+/** signed out: demo play only; the header offers Sign in / Register */
+const signedIn = () => store.get('signedIn', '1') !== '0';
+function applyAuth() {
+  document.querySelectorAll('.tst').forEach((t) => t.remove()); // old news once you sign in or out
+  document.body.classList.toggle('signed-out', !signedIn());
+  state.mode = signedIn() ? 'real' : 'fun';
+}
+function logout() {
+  const { panel, close } = modal(
+    `<div class="lo"><span class="lo-ic">${svg('logout')}</span><h2>Log out?</h2><p>You can keep playing our games in demo mode. Your balance, rewards and VIP progress will be here when you sign back in.</p>
+     <div class="lo-btns"><button class="lo-cancel" data-lo-no>Stay signed in</button><button class="lo-go" data-lo-yes>Log out</button></div></div>`,
+    { sheet: true },
+  );
+  panel.classList.add('lo-panel');
+  panel.querySelector('[data-lo-no]')!.addEventListener('click', close);
+  panel.querySelector('[data-lo-yes]')!.addEventListener('click', () => {
+    store.set('signedIn', '0');
+    close();
+    $('[data-hpop]').hidden = true;
+    syncHeaderPop();
+    applyAuth();
+    state.view = 'start';
+    renderContent();
+    renderTop();
+    toast('Demo play is still on. Sign in any time.', 'info', { title: 'Logged out' });
+  });
+}
+function signIn(mode: 'in' | 'up') {
+  const W3 = '<path fill="currentColor" d="M4 7.5A3.5 3.5 0 0 1 7.5 4h9A3.5 3.5 0 0 1 20 7.5V8h-3.5a4 4 0 1 0 0 8H20v.5a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9Zm12.5 2.5a2 2 0 1 0 0 4H21a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-4.5Z"/>';
+  const G = '<path fill="#EA4335" d="M12 10.2v3.9h5.5a4.7 4.7 0 0 1-2 3.1l3.3 2.5c1.9-1.8 3-4.4 3-7.5 0-.7-.1-1.4-.2-2H12Z"/><path fill="#34A853" d="M6.5 14.3l-.7.6-2.6 2A10 10 0 0 0 12 22c2.7 0 5-.9 6.7-2.4l-3.3-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1Z"/><path fill="#4A90E2" d="M3.2 7.1A10 10 0 0 0 2 12c0 1.8.4 3.4 1.2 4.9l3.3-2.6a6 6 0 0 1 0-4.6L3.2 7.1Z"/><path fill="#FBBC05" d="M12 6c1.5 0 2.8.5 3.8 1.4l2.9-2.9A10 10 0 0 0 3.2 7.1l3.3 2.6C7.2 7.6 9.4 6 12 6Z"/>';
+  const A = '<path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.6ZM14.1 5.6c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.2Z"/>';
+  const { panel, close } = modal(
+    `<div class="au" data-au="${mode}">
+      <img class="au-logo" src="${esc(state.logo)}" alt="${esc(state.studio)}">
+      <div class="au-tabs"><button data-au-t="in" class="${mode === 'in' ? 'on' : ''}">Sign in</button><button data-au-t="up" class="${mode === 'up' ? 'on' : ''}">Register</button></div>
+      <div class="au-soc">
+        <button class="au-b" data-au-go><svg viewBox="0 0 24 24" aria-hidden="true">${G}</svg>Continue with Google</button>
+        <button class="au-b" data-au-go><svg viewBox="0 0 24 24" aria-hidden="true">${A}</svg>Continue with Apple</button>
+        <button class="au-b" data-au-go><svg viewBox="0 0 24 24" aria-hidden="true">${W3}</svg>Connect a wallet</button>
+      </div>
+      <div class="au-or"><span>or with email</span></div>
+      <form class="au-form" data-au-form>
+        <input type="email" required placeholder="Email" autocomplete="email" value="${esc(prefs.email)}">
+        <input type="password" required minlength="6" placeholder="Password" autocomplete="current-password">
+        <button class="au-go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
+      </form>
+      <p class="au-note">Demo: any of these signs you back in to your play-money account. Real sign-in arrives with accounts.</p>
+    </div>`,
+    { sheet: true },
+  );
+  panel.classList.add('au-panel');
+  const done = () => {
+    store.set('signedIn', '1');
+    close();
+    applyAuth();
+    renderContent();
+    renderTop();
+    void refreshBalance();
+    toast(`Welcome back${prefs.nick ? `, ${prefs.nick}` : ''}!`, 'user', { title: 'Welcome' });
+  };
+  panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const tab = t.closest<HTMLElement>('[data-au-t]');
+    if (tab) {
+      const m = tab.dataset.auT as 'in' | 'up';
+      panel.querySelectorAll('[data-au-t]').forEach((b) => b.classList.toggle('on', b === tab));
+      panel.querySelector('.au-go')!.textContent = m === 'in' ? 'Sign in' : 'Create account';
+      return;
+    }
+    if (t.closest('[data-au-go]')) done();
+  });
+  panel.querySelector('[data-au-form]')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const em = (panel.querySelector('input[type=email]') as HTMLInputElement).value.trim();
+    if (em && !prefs.email) {
+      prefs.email = em;
+      store.set('email', em);
+    }
+    done();
+  });
+}
+
+/** Settings: profile, preferences, security and responsible play */
+function settingsPage() {
+  const initial = (prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase();
+  const tog = (key: string, on: boolean, label: string, sub: string) => `<label class="st-row"><span><b>${esc(label)}</b><small>${esc(sub)}</small></span><input type="checkbox" class="st-sw" data-st-tog="${key}" ${on ? 'checked' : ''}></label>`;
+  return `<section class="vp st">
+    <h1 class="pr-h">Settings</h1>
+    <div class="st-grid">
+      <div class="st-card st-prof">
+        <div class="st-me"><span class="st-av">${esc(initial)}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</small></div></div>
+        <form class="st-form" data-st-form>
+          <label><small>Username</small><input name="nick" maxlength="20" placeholder="Pick a name others will see" value="${esc(prefs.nick)}"></label>
+          <label><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"><em class="st-chip">${prefs.email ? 'Not verified yet' : 'Not set'}</em></label>
+          <label><small>Player ID</small><span class="st-id"><code>${esc(state.player)}</code><button type="button" class="st-copy" data-st-copy>Copy</button></span></label>
+          <button class="st-save">Save changes</button>
+        </form>
+      </div>
+      <div class="st-col">
+        <div class="st-card">
+          <h3>Preferences</h3>
+          <label class="st-row"><span><b>Language</b><small>More translations are on the way</small></span><select data-st-lang>${LANGS.map(([k, n]) => `<option value="${k}" ${k === prefs.lang ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+          ${tog('sound', prefs.sound, 'Sound effects', 'Lobby sounds like wins and claims')}
+          ${tog('motion', prefs.motion, 'Animations', 'Turn off to keep the lobby still')}
+          ${tog('hideBal', prefs.hideBal, 'Hide balance', 'Show •••• in the header instead')}
+        </div>
+        <div class="st-card">
+          <h3>Responsible play</h3>
+          <label class="st-row"><span><b>Session reminder</b><small>A nudge after a stretch of play</small></span><select data-st-remind>${[[0, 'Off'], [30, 'Every 30 minutes'], [60, 'Every hour'], [120, 'Every 2 hours']].map(([v, n]) => `<option value="${v}" ${v === prefs.remind ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <div class="st-row"><span><b>Deposit limits and time-outs</b><small>Arrive with real-money accounts</small></span><em class="st-chip">Soon</em></div>
+        </div>
+        <div class="st-card">
+          <h3>Security</h3>
+          <div class="st-row"><span><b>Two-factor sign-in</b><small>Arrives with accounts</small></span><em class="st-chip">Soon</em></div>
+          <div class="st-row"><span><b>This device</b><small>Signed in now</small></span><button class="st-out" data-logout>Log out</button></div>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+function bindSettings(root: HTMLElement) {
+  root.querySelector<HTMLFormElement>('[data-st-form]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget as HTMLFormElement);
+    prefs.nick = String(f.get('nick') ?? '').trim().slice(0, 20);
+    prefs.email = String(f.get('email') ?? '').trim();
+    store.set('nick', prefs.nick);
+    store.set('email', prefs.email);
+    toast('Your profile is up to date.', 'ok', { title: 'Settings saved' });
+    renderContent();
+  });
+  root.querySelector('[data-st-copy]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    await navigator.clipboard?.writeText(state.player).catch(() => undefined);
+    b.textContent = 'Copied';
+    setTimeout(() => (b.textContent = 'Copy'), 1400);
+  });
+  root.querySelectorAll<HTMLInputElement>('[data-st-tog]').forEach((i) =>
+    i.addEventListener('change', () => {
+      const k = i.dataset.stTog as 'sound' | 'motion' | 'hideBal';
+      prefs[k] = i.checked;
+      store.set(k, i.checked ? '1' : '0');
+      applyPrefs();
+      renderTop();
+    }),
+  );
+  root.querySelector<HTMLSelectElement>('[data-st-lang]')?.addEventListener('change', (e) => {
+    prefs.lang = (e.currentTarget as HTMLSelectElement).value;
+    store.set('lang', prefs.lang);
+    if (prefs.lang !== 'en') toast('The lobby switches over once its translation is ready.', 'info', { title: 'Language saved' });
+  });
+  root.querySelector<HTMLSelectElement>('[data-st-remind]')?.addEventListener('change', (e) => {
+    prefs.remind = Number((e.currentTarget as HTMLSelectElement).value);
+    store.set('remind', String(prefs.remind));
+    armReminder();
+    toast(prefs.remind ? `We'll check in every ${prefs.remind >= 60 ? `${prefs.remind / 60} hour${prefs.remind > 60 ? 's' : ''}` : `${prefs.remind} minutes`}.` : 'No more reminders.', 'ok', { title: prefs.remind ? 'Reminder on' : 'Reminder off' });
+  });
 }
 
 /** All Promotions: one card per promotion, Stake's layout. Live ones link through; races, tournaments and challenges are being built */
@@ -576,7 +783,7 @@ function bindRefer(root: HTMLElement) {
       }
     } else {
       await navigator.clipboard?.writeText(refLink()).catch(() => undefined);
-      toast('Link copied', 'ok');
+      toast('Share it anywhere.', 'ok', { title: 'Link copied' });
     }
   });
   root.querySelector<HTMLFormElement>('[data-rp-mail]')?.addEventListener('submit', (e) => {
@@ -586,22 +793,25 @@ function bindRefer(root: HTMLElement) {
     const body = encodeURIComponent(`I’ve been playing on ${state.studio}. Sign up with my link and we both get more out of it:\n\n${refLink()}`);
     location.href = `mailto:${encodeURIComponent(inp.value.trim())}?subject=${subject}&body=${body}`;
     inp.value = '';
-    toast('Your email app has the invite ready to send', 'ok');
+    toast('Your email app has it ready to send.', 'ok', { title: 'Invite ready' });
   });
   root.querySelector('[data-rp-claim]')?.addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;
+    const pend = toast('Claiming your commission…', 'pending');
     try {
       const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: 'commission' });
+      pend.close();
       if (r.balance > state.balance) sfx.play('balance_win');
       state.balance = r.balance;
       renderTop();
       confetti(b);
-      toast(`${money(r.amount, state.currency)} commission added to your balance`, 'ok');
+      toast(`${money(r.amount, state.currency)} added to your balance.`, 'ok', { title: 'Commission claimed' });
       await loadRefs();
       rewardsCache = [];
       if (state.view === 'refer') renderContent();
     } catch (err) {
+      pend.close();
       toast(errMsg(err), 'err');
       b.disabled = false;
     }
@@ -834,6 +1044,7 @@ async function loadRewards() {
   }
   // the badge counts rewards ready to claim and pack prizes waiting to be played
   const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length + unclaimed().length;
+  queueMicrotask(syncBell);
   $$('[data-rw-dot]').forEach((d) => {
     d.hidden = !ready;
     d.textContent = String(ready);
@@ -978,6 +1189,12 @@ function renderContent() {
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
   const promo = PROMO_VIEWS.has(state.view);
   document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || !!promo));
+  if (!q && state.view === 'settings') {
+    document.body.classList.add('page-vip');
+    $('[data-content]').innerHTML = settingsPage();
+    bindSettings($('[data-content]'));
+    return;
+  }
   if (!q && (state.view === 'bets' || state.view === 'txs')) {
     $('[data-content]').innerHTML = accountPage(state.view);
     return;
@@ -1111,6 +1328,8 @@ function renderTop() {
   const fun = state.mode === 'fun';
   const usd = state.currency === 'USDT' || state.currency === 'USDC' || state.currency === 'USD';
   $('[data-balance]').textContent = fun ? 'Fun Play' : usd ? `$${(state.balance / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(state.balance);
+  if (prefs.hideBal && !fun) $('[data-balance]').textContent = '••••••';
+  lowBalance();
   // one currency (dollars): no coin picker, the amount opens the wallet
   $('[data-wbar]').classList.toggle('single', state.currencies.length < 2);
   $('[data-coin]').innerHTML = coinSvg(state.currency);
@@ -1122,6 +1341,7 @@ async function refreshBalance() {
   try {
     state.balance = (await state.api.call<{ balance: number }>('lobby', 'balance', { playerId: state.player, currency: state.currency })).balance;
     balances[state.currency] = state.balance;
+    balLoaded = true;
   } catch {
     /* keep last */
   }
@@ -1265,7 +1485,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
       if (mode === 'real' && gained >= 10_000) {
         sfx.play('balance_win');
         const amt = ['USDT', 'USDC', 'USD'].includes(state.currency) ? `$${(gained / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : money(gained, state.currency);
-        toast(`${amt} from your last round added to your balance`, 'ok');
+        toast(`${amt} from your last round is in your balance.`, 'ok', { title: 'Balance updated' });
       }
     });
     renderContent();
@@ -1358,6 +1578,44 @@ function info(gameId: string) {
   });
 }
 
+/** Notifications: Daily Missions pinned first, then rewards ready to claim, then new games */
+function notesHtml() {
+  const now = Date.now();
+  const items: string[] = [];
+  const ms = noteHtml();
+  if (ms) items.push(ms);
+  const rw = rewardsCache.filter((x) => x.amount > 0 && x.readyAt <= now);
+  if (rw.length) items.push(`<div class="nt-sec">Rewards ready</div>`);
+  for (const r of rw) {
+    const icon = RW_ICON[r.id] ?? 'gift';
+    items.push(`<button class="nt nt-row" data-rewards><span class="nt-ic">${svg(icon)}</span><span class="nt-t"><b>${esc(r.name)}</b><em>${esc(money(r.amount, state.currency))} ready</em></span><span class="nt-cta">Claim</span></button>`);
+  }
+  const fresh = state.games.filter((x) => x.status === 'live' && now - Date.parse(x.releasedAt) < 30 * 86_400_000).slice(0, 3);
+  if (fresh.length) items.push(`<div class="nt-sec">New releases</div>`);
+  for (const g of fresh) {
+    const src = g.thumb ?? g.tile;
+    items.push(`<button class="nt" data-play="${esc(g.id)}"><span class="nt-ic nt-th">${src ? `<img src="${esc(src)}" alt="">` : ''}</span><span class="nt-t"><b>${esc(g.name)}</b><em>Out now</em></span><span class="nt-cta ghost">Play</span></button>`);
+  }
+  return `<div class="hp-head"><b>Notifications</b></div>${
+    items.length ? `<div class="nt-list">${items.join('')}</div>` : `<div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Missions, rewards and new releases show up here.</small></div>`
+  }`;
+}
+/** the bell's badge: mission rewards and rewards ready to claim */
+function syncBell() {
+  const n = missionsReady() + rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length;
+  const b = document.querySelector('[data-notes]');
+  if (!b) return;
+  let dot = b.querySelector<HTMLElement>('.cnt');
+  if (!dot) {
+    dot = document.createElement('i');
+    dot.className = 'cnt bell';
+    b.appendChild(dot);
+  }
+  dot.hidden = !n;
+  dot.textContent = String(n);
+  const pop = $('[data-hpop]');
+  if (!pop.hidden && pop.dataset.kind === 'notes') pop.innerHTML = notesHtml();
+}
 function headerPop(kind: 'notes' | 'account') {
   const pop = $('[data-hpop]');
   if (!pop.hidden && pop.dataset.kind === kind) {
@@ -1369,7 +1627,7 @@ function headerPop(kind: 'notes' | 'account') {
   pop.classList.toggle('acct', kind === 'account');
   pop.innerHTML =
     kind === 'notes'
-      ? `<div class="hp-head"><b>Notifications</b></div><div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Wins, claims and new releases show up here.</small></div>`
+      ? notesHtml()
       : `${levelLine('menu')}<button class="hp-row" data-wallet>${svg('wallet')}<span>Wallet</span></button>
         <button class="hp-row" data-view="bets">${svg('bets')}<span>My Bets</span></button>
         <button class="hp-row" data-view="txs">${svg('txs')}<span>Transactions</span></button>
@@ -1379,7 +1637,9 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-view="recent">${svg('resume')}<span>Continue Playing</span></button>
         <button class="hp-row" data-refer>${svg('refer')}<span>Refer-A-Friend</span></button>
         <button class="hp-row" data-support>${svg('support')}<span>Live Support</span></button>
-        <div class="hp-foot">${esc(state.player)} · demo</div>`;
+        <button class="hp-row" data-view="settings">${svg('settings')}<span>Settings</span></button>
+        <button class="hp-row hp-out" data-logout>${svg('logout')}<span>Log out</span></button>
+        <div class="hp-foot">${esc(prefs.nick || state.player)} · play money</div>`;
   pop.hidden = false;
   syncHeaderPop();
 }
@@ -1423,6 +1683,8 @@ function hidePreload() {
 async function boot() {
   lockZoom();
   pressFeedback();
+  applyAuth();
+  applyPrefs();
   state.api = await connect('');
   // arrived through a friend's referral link: link this player to them (once), then tidy the address bar
   const ref = new URLSearchParams(location.search).get('r');
@@ -1461,6 +1723,7 @@ async function boot() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     changed: () => {
+      syncBell();
       if ($('[data-nav-panel]').childElementCount) renderNav();
       if (state.view === 'vip') renderContent();
     },
@@ -1527,6 +1790,14 @@ async function boot() {
     }
     const av = t.closest<HTMLElement>('[data-view="bets"], [data-view="txs"]');
     if (av) void loadAccount(av.dataset.view as 'bets' | 'txs');
+    if (t.closest('[data-logout]')) return logout();
+    const si = t.closest<HTMLElement>('[data-signin]');
+    if (si) return signIn(si.dataset.signin as 'in' | 'up');
+    // signed out: account features ask you to sign in first
+    if (!signedIn() && t.closest('[data-rewards], [data-missions], [data-refer], [data-view="vip"], [data-view="bets"], [data-view="txs"], [data-wallet], .sn-vipw')) {
+      e.preventDefault();
+      return signIn('in');
+    }
     if (t.closest('[data-refer]')) {
       state.view = 'refer';
       state.q = '';

@@ -231,7 +231,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const cp = t.closest<HTMLElement>('[data-copy]');
     if (cp && cp.dataset.copy) {
       void navigator.clipboard?.writeText(cp.dataset.copy).then(
-        () => toast('Copied', 'ok'),
+        () => toast('Paste it into your wallet app.', 'ok', { title: 'Address copied' }),
         () => toast("Couldn't copy, select it instead", 'err'),
       );
       return;
@@ -244,7 +244,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     if (t.closest('[data-wsend]')) {
       if (!st.wnet) return toast('Pick a network first', 'err');
       if (!root.querySelector<HTMLInputElement>('[data-waddr]')!.value.trim()) return toast(`Paste a ${st.wcur} address`, 'err');
-      return toast('Demo wallet: withdrawals are switched off', 'info');
+      return toast('This is a play-money wallet.', 'info', { title: 'Withdrawals are off' });
     }
     const soon = t.closest<HTMLElement>('[data-soon]');
     if (soon) return toast(`${soon.dataset.soon} come from the operator's cashier (demo)`, 'info');

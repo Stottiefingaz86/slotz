@@ -36,20 +36,66 @@ export function ago(t: number) {
 export const dateTime = (t: number) => new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export const shortDay = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-let toastTimer = 0;
-export function toast(msg: string, kind: 'ok' | 'err' | 'info' = 'info') {
-  let el = document.querySelector<HTMLElement>('.toast');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'toast';
-    el.setAttribute('role', 'status');
-    document.body.appendChild(el);
+export type ToastKind = 'ok' | 'err' | 'info' | 'warn' | 'pending' | 'user';
+export type ToastOpts = { title?: string; ms?: number; action?: { label: string; run: () => void } };
+const T_TITLE: Record<ToastKind, string> = { ok: 'Success', err: 'Something went wrong', info: 'Notice', warn: 'Heads up', pending: 'Pending', user: 'Welcome' };
+const T_ICON: Record<ToastKind, string> = {
+  ok: '<path fill="currentColor" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm4.2 7.4-5 5a1 1 0 0 1-1.4 0l-2.2-2.2a1 1 0 1 1 1.4-1.4l1.5 1.5 4.3-4.3a1 1 0 1 1 1.4 1.4Z"/>',
+  err: '<path fill="currentColor" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm0 5a1 1 0 0 1 1 1v4.2a1 1 0 1 1-2 0V8.5a1 1 0 0 1 1-1Zm0 9.4a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z"/>',
+  warn: '<path fill="currentColor" d="M10.3 3.6a2 2 0 0 1 3.4 0l8 13.6a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3l8-13.6ZM12 8.6a1 1 0 0 0-1 1v3.8a1 1 0 1 0 2 0V9.6a1 1 0 0 0-1-1Zm0 8.8a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Z"/>',
+  info: '<path fill="currentColor" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm0 4.6a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Zm1 9.9a1 1 0 1 1-2 0v-4.6a1 1 0 1 1 2 0V17Z"/>',
+  pending: '',
+  user: '<circle fill="currentColor" cx="12" cy="7.8" r="4"/><path fill="currentColor" d="M4.5 19.2c0-3.6 3.4-6.4 7.5-6.4s7.5 2.8 7.5 6.4c0 .7-.5 1.3-1.2 1.3H5.7c-.7 0-1.2-.6-1.2-1.3Z"/>',
+};
+/** Toasts: a card per message (icon panel, title, line, close, a bar that runs down). Several can stack. */
+export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {}) {
+  let stack = document.querySelector<HTMLElement>('.toasts');
+  if (!stack) {
+    stack = document.createElement('div');
+    stack.className = 'toasts';
+    stack.setAttribute('role', 'status');
+    stack.setAttribute('aria-live', 'polite');
+    document.body.appendChild(stack);
   }
-  el.textContent = msg;
+  // the same message again just restarts its card
+  for (const old of stack.querySelectorAll<HTMLElement>('.tst')) if (old.dataset.msg === msg) old.remove();
+  const el = document.createElement('div');
+  el.className = 'tst';
   el.dataset.kind = kind;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el!.classList.remove('show'), 3200);
+  el.dataset.msg = msg;
+  const ms = opts.ms ?? (kind === 'pending' ? 0 : kind === 'err' ? 6000 : 4500);
+  el.innerHTML = `<span class="tst-ic">${kind === 'pending' ? '<i class="tst-spin"></i>' : `<svg viewBox="0 0 24 24" aria-hidden="true">${T_ICON[kind]}</svg>`}</span>
+    <span class="tst-t"><b></b><span></span>${opts.action ? '<button class="tst-act"></button>' : ''}</span>
+    <button class="tst-x" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.3 6.3a1 1 0 0 1 1.4 0L12 10.6l4.3-4.3a1 1 0 1 1 1.4 1.4L13.4 12l4.3 4.3a1 1 0 0 1-1.4 1.4L12 13.4l-4.3 4.3a1 1 0 0 1-1.4-1.4l4.3-4.3-4.3-4.3a1 1 0 0 1 0-1.4Z"/></svg></button>
+    ${ms ? `<i class="tst-bar" style="animation-duration:${ms}ms"></i>` : ''}`;
+  el.querySelector('b')!.textContent = opts.title ?? T_TITLE[kind];
+  el.querySelector('.tst-t > span')!.textContent = msg;
+  const close = () => {
+    if (el.classList.contains('out')) return;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 260);
+  };
+  if (opts.action) {
+    const a = el.querySelector<HTMLButtonElement>('.tst-act')!;
+    a.textContent = opts.action.label;
+    a.addEventListener('click', () => {
+      opts.action!.run();
+      close();
+    });
+  }
+  el.querySelector('.tst-x')!.addEventListener('click', close);
+  el.querySelector('.tst-bar')?.addEventListener('animationend', close);
+  stack.prepend(el);
+  while (stack.children.length > 4) stack.lastElementChild!.remove();
+  requestAnimationFrame(() => el.classList.add('in'));
+  return {
+    close,
+    /** turn a pending card into its result */
+    update(m: string, k: ToastKind, o: ToastOpts = {}) {
+      close();
+      return toast(m, k, o);
+    },
+  };
 }
 
 /** Modal dialog; returns the panel element and a close function. */

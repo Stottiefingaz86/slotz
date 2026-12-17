@@ -307,7 +307,7 @@ async function buyAndOpen(p: ShopPack, qty: number, demo: boolean, btn: HTMLButt
   } catch (e) {
     btn.disabled = false;
     const m = errMsg(e);
-    toast(/INSUFFICIENT/.test(m) ? 'Not enough balance for that many packs' : m, 'err');
+    toast(/INSUFFICIENT/.test(m) ? 'Top up or pick fewer packs.' : m, /INSUFFICIENT/.test(m) ? 'warn' : 'err', /INSUFFICIENT/.test(m) ? { title: 'Not enough balance' } : {});
   }
 }
 
@@ -799,7 +799,7 @@ function showResult(p: ShopPack, opens: Opened[], i: number) {
   on('[data-next]', () => opening(p, opens, i + 1));
   on('[data-later]', () => {
     closeOverlay();
-    toast('Saved to Rewards: play it any time from the gift icon', 'ok');
+    toast('Play it any time from the gift icon.', 'ok', { title: 'Saved to Rewards' });
   });
   on('[data-retry]', (b) => void buyAndOpen(p, 1, true, b));
   on('[data-again]', () => openPackPage(p.id));
@@ -828,7 +828,7 @@ export async function sell(o: Opened, btn?: HTMLButtonElement, after?: () => voi
     if (r.balance !== undefined) ctx.setBalance(r.balance);
     prizes = prizes.map((x) => (x.id === o.id ? { ...x, status: 'sold' } : x));
     ctx.changed();
-    toast(`Sold for ${cash(r.amount, o.currency)}`, 'ok');
+    toast(`${cash(r.amount, o.currency)} added to your balance.`, 'ok', { title: 'Prize sold' });
     after?.();
   } catch (e) {
     if (btn) btn.disabled = false;
