@@ -2330,10 +2330,12 @@ function renderContent() {
     return;
   }
   const list = state.games.filter((g) => (q ? g.name.toLowerCase().includes(q) || g.tags.some((t) => t.includes(q)) : inView(g, state.view)));
+  // Continue Playing: the game you played last comes first
+  if (state.view === 'recent' && !q) list.sort((a, b) => state.recent.indexOf(a.id) - state.recent.indexOf(b.id));
   const head = q ? `Results for “${esc(state.q)}”` : esc(viewLabel(state.view));
   const empty = state.view === 'favourites' && !q ? 'Tap the heart on a game to keep it here.' : state.view === 'recent' && !q ? 'Games you play show up here.' : 'No games match.';
   $('[data-content]').innerHTML = `<section class="all">
-    <div class="row-h"><h2>${svg(q ? 'search' : viewIcon(state.view), 'ic row-ic')}${head}<small>${list.length}</small></h2><button class="view-all" data-view="home">Back to Lobby</button></div>
+    <div class="row-h"><h2>${svg(q ? 'search' : viewIcon(state.view), 'ic row-ic')}${head}<small>${list.length}</small></h2></div>
     ${list.length ? `<div class="grid">${list.map(tile).join('')}</div>` : `<div class="empty">${empty}</div>`}
   </section>`;
 }
