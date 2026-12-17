@@ -11,7 +11,13 @@ import { siteMode } from '../../../packages/platform/src/client.js';
 const REAL = siteMode() === 'real';
 
 type Game = { id: string; name: string; thumb?: string; tile?: string; promo?: string; kind: string; status: string };
-type Rain = { id: string; poolUsd: number; seats: number; startsAt: number; closesAt: number; next: number };
+/** a rain as the platform shows it: open to join until closesAt, then drawn (random winners share the pot equally) */
+type Rain = {
+  id: string; kind: 'house' | 'pot' | 'admin'; open: boolean; opensAt: number; closesAt: number; next: number;
+  potUsd: number; seedUsd: number; entryUsd: number; seats: number; winShare?: number; entrants: number; joined: boolean;
+  drawn: boolean; drawnAt?: number; eachUsd?: number; winnerCount?: number; winnerNames?: string[]; wonUsd?: number;
+};
+type Rains = { house?: Rain; pot?: Rain; admin?: Rain; last: Rain[]; eligible: boolean; why?: string };
 export interface PanelCtx {
   svg: (k: string, cls?: string) => string;
   esc: (s: string) => string;
@@ -34,6 +40,8 @@ export interface PanelCtx {
   go: (view: string) => void;
   errMsg: (e: unknown) => string;
   sfx: (name: 'rain_make' | 'rain_join' | 'rain_start' | 'rain_alert') => void;
+  /** the balance changed on the platform (a rain paid out): fetch it */
+  refreshBalance: () => void;
 }
 let c: PanelCtx;
 let el: HTMLElement;
@@ -48,9 +56,30 @@ let room = (() => {
 })();
 let paused = false;
 let unseen = 0;
-let rain: Rain | null = null;
-let joined = '';
+let rains: Rains | null = null;
+/** the free rain shown in the banner: a staff rain while one is open, else the house rain */
+const freeRain = () => (rains?.admin?.open ? rains.admin : rains?.house) ?? null;
 let announced = '';
+/** draws already told about (so each result shows once) */
+const told = new Set<string>();
+let rainBusy = false;
+let rainAt = 0;
+async function loadRains() {
+  if (rainBusy) return;
+  rainBusy = true;
+  try {
+    const r = await c.call<Rains>('rainInfo');
+    // the first load only remembers past draws, it doesn't announce them
+    if (!rains) for (const d of r.last) told.add(d.id);
+    rains = r;
+    rainAt = Date.now();
+    for (const d of r.last) if (!told.has(d.id)) rainDrawn(d);
+  } catch {
+    /* keep the last */
+  } finally {
+    rainBusy = false;
+  }
+}
 let lastSent = 0;
 const blocked = new Set<string>();
 
@@ -100,13 +129,13 @@ export function initPanel(ctx: PanelCtx) {
     const t = e.target as HTMLInputElement;
     if (t.matches('[data-xc-in]')) el.querySelector('[data-xc-left]')!.textContent = String(160 - t.value.length);
   });
-  void c.call<Rain>('rainInfo').then((r) => (rain = r)).catch(() => undefined);
+  void loadRains();
   setInterval(tickRain, 1000);
   scheduleChatter();
   // ?rain=preview shows the rain alert a few seconds after load, to see it without waiting for a drop
   if (new URLSearchParams(location.search).get('rain') === 'preview')
     setTimeout(() => {
-      if (!rain || (!el.hidden && tab === 'chat')) return;
+      if (!freeRain() || (!el.hidden && tab === 'chat')) return;
       c.sfx('rain_alert');
       rainAlert('0:59');
       if (alertEl) alertEl.dataset.preview = '1';
@@ -162,7 +191,7 @@ function chatHtml() {
         <div class="xc-rmenu" role="listbox" data-xc-rmenu hidden>${ROOMS.map(([k, n, f]) => `<button type="button" role="option" aria-selected="${k === room}" class="${k === room ? 'on' : ''}" data-xc-room="${k}">${flag(f)}<span>${n}</span>${k === room ? c.svg('check', 'ic xc-tick') : ''}</button>`).join('')}</div></div>
       <span class="xc-prev" title="The chat server isn't live yet: other players here are simulated">Preview</span>
     </div>
-    <div class="xc-rain" data-xc-rain></div>
+    <div class="xc-rains"><div class="xc-rain" data-xc-rain></div><div class="xc-rain" data-xc-pot></div></div>
     <div class="xc-list" data-xc-list aria-live="polite"></div>
     <button class="xc-paused" data-xc-paused hidden>${c.svg('pip')}Chat paused due to scroll<b data-xc-new></b></button>
     <form class="xc-form" data-xc-form>
@@ -307,50 +336,93 @@ export function shareWin(w: { gameId: string; x: number; win: string; bet: strin
 }
 
 // ------------------------------------------------------------------ rain
+const clock = (ms: number) => {
+  const left = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), sec = left % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+};
+const winOdds = (r: Rain) => (r.winShare ? `1 in ${Math.round(1 / r.winShare)} win` : `${r.seats} winners`);
 function tickRain() {
-  const box = el?.querySelector<HTMLElement>('[data-xc-rain]');
-  if (!rain) return;
+  if (!rains) return;
   const now = Date.now();
-  if (now >= rain.next) {
-    void c.call<Rain>('rainInfo').then((r) => (rain = r)).catch(() => undefined);
-    return;
-  }
-  const open = now < rain.closesAt;
-  const left = Math.max(0, Math.ceil(((open ? rain.closesAt : rain.next) - now) / 1000));
-  const mm = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  if (open && announced !== rain.id) {
-    announced = rain.id;
-    post(rainCard('Rain drop', `<b>${fmtUsd(rain.poolUsd)}</b> is falling on ${rain.seats} players. Join in the next minute.`));
-    if (!el.hidden && tab === 'chat') {
-      c.sfx('rain_start');
-      shower(18, 2200);
-    } else if (joined !== rain.id) {
-      c.sfx('rain_alert');
-      rainAlert(mm);
+  // refresh: often while a rain is open or the chat is showing, right after a close (for the draw), else now and then
+  const free = freeRain();
+  const live = [free, rains.pot].filter((r): r is Rain => !!r);
+  const due = live.some((r) => (r.open && now >= r.closesAt) || (!r.open && now >= r.next));
+  const every = live.some((r) => r.open) || (!el.hidden && tab === 'chat') ? 4000 : 20000;
+  if (due ? now - rainAt > 1500 : now - rainAt > every) void loadRains();
+  if (free) {
+    const open = free.open && now < free.closesAt;
+    const mm = clock((open ? free.closesAt : free.next) - now);
+    if (open && announced !== free.id) {
+      announced = free.id;
+      post(rainCard(free.kind === 'admin' ? 'Bonus rain' : 'Rain drop', `<b>${fmtUsd(free.potUsd)}</b> is falling. Join before the timer ends: up to <b>${free.seats}</b> players are picked at random and share it.`));
+      if (!el.hidden && tab === 'chat') {
+        c.sfx('rain_start');
+        shower(18, 2200);
+      } else if (!free.joined) {
+        c.sfx('rain_alert');
+        rainAlert(mm);
+      }
     }
+    // the alert lives while the rain is open and the chat is closed; its clock ticks with the banner's
+    if (alertEl) {
+      if ((!open && !alertEl.dataset.preview) || free.joined || (!el.hidden && tab === 'chat')) dropAlert();
+      else if (!alertEl.dataset.preview) alertEl.querySelector('[data-xr-aclock]')!.textContent = mm;
+    }
+    rainBox(el?.querySelector<HTMLElement>('[data-xc-rain]'), free, open, mm);
   }
-  // the alert lives while the rain is open and the chat is closed; its clock ticks with the banner's
-  if (alertEl) {
-    if ((!open && !alertEl.dataset.preview) || joined === rain.id || (!el.hidden && tab === 'chat')) dropAlert();
-    else if (alertEl.dataset.preview) { /* the preview keeps its own clock */ }
-    else alertEl.querySelector('[data-xr-aclock]')!.textContent = mm;
-  }
+  const pot = rains.pot;
+  const potBox = el?.querySelector<HTMLElement>('[data-xc-pot]');
+  if (pot) {
+    const open = pot.open && now < pot.closesAt;
+    rainBox(potBox, pot, open, clock((open ? pot.closesAt : pot.next) - now));
+  } else if (potBox) potBox.innerHTML = '';
+}
+/** a rain banner: a foil pack. Built when its state changes; then only the clock ticks (so the shine keeps moving) */
+function rainBox(box: HTMLElement | null | undefined, r: Rain, open: boolean, mm: string) {
   if (!box) return;
-  // the banner is a purple foil pack: build it when its state changes, then only the clock ticks (so the foil's shine keeps moving)
-  const key = open ? `open:${joined === rain.id}` : 'next';
+  const pot = r.kind === 'pot';
+  const key = `${r.id}:${open}:${r.joined}:${r.entrants}:${r.potUsd}`;
   if (box.dataset.k !== key) {
     box.dataset.k = key;
-    box.dataset.open = open ? '1' : '';
-    box.className = `xc-rain foil t-pack${open ? ' open' : ''}`;
+    box.className = `xc-rain foil t-pack${open ? ' open' : ''}${pot ? ' xr-pot' : ''}`;
     const drops = open ? `<span class="xr-sky" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 7.3 + 3) % 100}%;animation-delay:${(i * 0.37) % 1.6}s;animation-duration:${0.9 + (i % 4) * 0.18}s"></i>`).join('')}</span>` : '';
+    const label = pot ? (open ? 'Rain Pot' : 'Next Rain Pot') : open ? (r.kind === 'admin' ? 'Bonus rain' : 'Raining now') : 'Next rain';
+    const sub = open
+      ? r.joined
+        ? pot ? `${r.entrants.toLocaleString('en-US')} in the pot` : `You're in · ${r.entrants.toLocaleString('en-US')} joined`
+        : pot ? `${winOdds(r)} · ${r.entrants.toLocaleString('en-US')} in` : `Up to ${r.seats} winners · ${r.entrants.toLocaleString('en-US')} in`
+      : pot ? `${fmtUsd(r.entryUsd)} to enter · ${winOdds(r)}` : `Up to ${r.seats} winners`;
+    const act = open
+      ? r.joined
+        ? `<span class="xr-in">${c.svg('check')}In the draw</span>`
+        : `<button class="xr-join" data-xc-join="${c.esc(r.id)}">${pot ? `Enter ${fmtUsd(r.entryUsd)}` : 'Join rain'}</button>`
+      : '';
     box.innerHTML = `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>${drops}
       <span class="xr-plate"><i class="rain-holo" aria-hidden="true"></i></span>
-      <span class="xr-t"><small>${open ? 'Raining now' : 'Next rain'}</small><b>${fmtUsd(rain.poolUsd)}</b><em>${open ? `shared by ${rain.seats} players` : `on ${rain.seats} players`}</em></span>
-      <span class="xr-pill"><small>${open ? 'Closes in' : 'Drops in'}</small><b data-xr-clock>${mm}</b></span>
-      ${open ? (joined === rain.id ? '<span class="xr-in">' + c.svg('check') + 'Joined</span>' : '<button class="xr-join" data-xc-join>Join rain</button>') : ''}`;
+      <span class="xr-t"><small>${label}</small><b>${fmtUsd(r.potUsd)}</b><em>${sub}</em></span>
+      <span class="xr-pill"><small>${open ? 'Draw in' : 'Opens in'}</small><b data-xr-clock>${mm}</b></span>
+      ${act}`;
   }
   const clk = box.querySelector('[data-xr-clock]');
   if (clk) clk.textContent = mm;
+}
+/** a rain was drawn: the result in the chat, and a word to the player if they were in it */
+function rainDrawn(d: Rain) {
+  told.add(d.id);
+  const name = d.kind === 'pot' ? 'Rain Pot' : d.kind === 'admin' ? 'Bonus rain' : 'Rain';
+  if (d.winnerCount) post(rainCard(`${name} drawn`, `<b>${fmtUsd(d.potUsd)}</b> shared by <b>${d.winnerCount}</b> of ${d.entrants} players, <b>${fmtUsd(d.eachUsd ?? 0)}</b> each:`, d.winnerNames ?? [], Math.max(0, d.winnerCount - (d.winnerNames?.length ?? 0))));
+  if (!d.joined) return;
+  if (d.wonUsd) {
+    c.sfx('rain_join');
+    if (!el.hidden && tab === 'chat') shower(26, 1800);
+    c.refreshBalance();
+    c.toast(`${fmtUsd(d.wonUsd)} from the ${name.toLowerCase()} landed in your balance.`, 'ok', { title: 'You caught the rain!', ms: 7000 });
+  } else {
+    const next = (d.kind === 'pot' ? rains?.pot : freeRain())?.next;
+    c.toast(`${d.winnerCount} of ${d.entrants} players were picked this time.${next ? ` Next ${d.kind === 'pot' ? 'Rain Pot' : 'rain'} in ${clock(next - Date.now())}.` : ''}`, 'info', { title: 'Not this time', ms: 6000 });
+  }
 }
 
 /** chat closed when the rain starts: a small rain pack slides in at the top right; pressing it opens the chat to join */
@@ -363,17 +435,18 @@ function dropAlert() {
   setTimeout(() => a.remove(), 260);
 }
 function rainAlert(mm: string) {
+  const rain = freeRain();
   if (!rain) return;
   alertEl?.remove();
   const a = document.createElement('div');
   a.className = 'xc-rain foil t-pack open xr-alert';
   a.setAttribute('role', 'button');
   a.tabIndex = 0;
-  a.setAttribute('aria-label', `Rain is falling: ${fmtUsd(rain.poolUsd)} on ${rain.seats} players. Open the chat to join.`);
+  a.setAttribute('aria-label', `Rain is falling: ${fmtUsd(rain.potUsd)} for up to ${rain.seats} players. Open the chat to join.`);
   const drops = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 7.3 + 3) % 100}%;animation-delay:${(i * 0.37) % 1.6}s;animation-duration:${0.9 + (i % 4) * 0.18}s"></i>`).join('');
   a.innerHTML = `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i><span class="xr-sky" aria-hidden="true">${drops}</span>
     <span class="xr-plate"><i class="rain-holo" aria-hidden="true"></i></span>
-    <span class="xr-t"><small>Raining now</small><b>${fmtUsd(rain.poolUsd)}</b><em>Tap to join in the chat</em></span>
+    <span class="xr-t"><small>Raining now</small><b>${fmtUsd(rain.potUsd)}</b><em>Tap to join in the chat</em></span>
     <span class="xr-pill"><small>Closes in</small><b data-xr-aclock>${mm}</b></span>
     <button class="xr-ax" data-xr-ax aria-label="Dismiss">${c.svg('close')}</button>`;
   const go = () => {
@@ -472,20 +545,21 @@ async function onClick(e: Event) {
   if (u) return profile(u.dataset.xcUser!);
   if (t.closest('[data-xc-rules]')) return rules();
   if (t.closest('[data-xc-make]')) return makeItRain();
-  if (t.closest('[data-xc-join]')) {
+  const jb = t.closest<HTMLButtonElement>('[data-xc-join]');
+  if (jb) {
     if (!c.signedIn()) return c.signIn();
-    if (!rain) return;
-    const id = rain.id;
+    if (rains && !rains.eligible) return void c.toast(rains.why ?? 'You can’t join this rain.', 'info', { title: 'Rain' });
+    const id = jb.dataset.xcJoin!;
+    jb.disabled = true;
     try {
-      const r = await c.call<{ amount: number; balance: number; shareUsd: number }>('rainClaim', { id });
-      joined = id;
+      const r = await c.call<{ joined: boolean; balance?: number; entrants: number; potUsd: number }>('rainJoin', { id });
+      if (r.balance !== undefined) c.setBalance(r.balance);
       c.sfx('rain_join');
-      shower(26, 1800);
-      c.setBalance(r.balance);
-      c.toast(`${c.cash(r.amount)} landed in your balance.`, 'ok', { title: 'You caught the rain' });
-      post(rainCard('Rain', `<b>${c.esc(c.me().name)}</b> caught <b>${fmtUsd(r.shareUsd)}</b> from the rain drop.`));
+      for (const x of [rains?.house, rains?.pot, rains?.admin]) if (x?.id === id) Object.assign(x, { joined: true, entrants: r.entrants, potUsd: r.potUsd });
+      const pot = rains?.pot?.id === id;
+      c.toast(pot ? 'Your entry is in the pot. Winners are drawn when the timer ends.' : 'You’re in the draw. Winners are picked when the timer ends.', 'ok', { title: pot ? 'Entered the Rain Pot' : 'Joined the rain' });
     } catch (err) {
-      joined = id;
+      jb.disabled = false;
       c.toast(c.errMsg(err), 'info', { title: 'Rain' });
     }
     tickRain();
@@ -526,7 +600,7 @@ function rules() {
     `<div class="xc-rules"><h2>Chat rules</h2><ol>
       <li>Be kind. No harassment, hate or threats.</li><li>No spam, begging or repeated messages.</li><li>No links, ads or promo codes from other sites.</li>
       <li>Don’t share personal details, yours or anyone else’s.</li><li>English in the English room; each language has its own.</li><li>Moderators can mute or ban; their call is final.</li></ol>
-      <p>Rain drops every 15 minutes for active players. Tips and Make it rain come from your own balance and can’t be undone.</p></div>`,
+      <p>Rain: join before the timer ends and winners are picked at random to share it. A free rain every 15 minutes, and the Rain Pot every hour (a small entry, the casino seeds the pot). Open to players with a confirmed email who have bet today. Tips and Make it rain come from your own balance and can’t be undone.</p></div>`,
     { sheet: true },
   );
   panel.classList.add('xc-modal');

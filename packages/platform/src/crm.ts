@@ -21,7 +21,8 @@ export const EVENT_TYPES = {
   'vip.levelup': { group: 'Loyalty', label: 'VIP level up' },
   'reward.claimed': { group: 'Loyalty', label: 'Reward claimed' },
   'mission.claimed': { group: 'Loyalty', label: 'Mission claimed' },
-  'rain.joined': { group: 'Loyalty', label: 'Caught a rain' },
+  'rain.joined': { group: 'Loyalty', label: 'Joined a rain' },
+  'rain.won': { group: 'Loyalty', label: 'Won in a rain' },
   'referral.joined': { group: 'Social', label: 'Joined through a referral' },
   'chat.spend': { group: 'Social', label: 'Sent a rain or tip' },
   'page.viewed': { group: 'Lobby', label: 'Page viewed' },
@@ -122,7 +123,7 @@ export function applyEvent(p: PlayerProfile, e: PlayerEvent, vipX = 1) {
       break;
     case 'reward.claimed':
     case 'mission.claimed':
-    case 'rain.joined': {
+    case 'rain.won': {
       const usd = num(d.amountUsd);
       if (usd <= 0) break;
       const k = e.type === 'reward.claimed' ? String(d.rewardId ?? 'reward') : e.type === 'mission.claimed' ? 'mission' : 'rain';

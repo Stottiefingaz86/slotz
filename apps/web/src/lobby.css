@@ -4232,3 +4232,35 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
 @media (max-width: 760px) { .ff .ff-art { height: 168px; } }
 /* the finish-first sheet: the game's banner art fills the top, text on its dark side */
 .ff .ob-spins-art.ob-foil > img { inset: 0; top: 0; left: 0; width: 100%; height: 100%; max-width: none; transform: none; object-fit: cover; object-position: 100% 30%; -webkit-mask: none; mask: none; filter: none; }
+/* rain banners: one that isn't open is a slim strip (the chat stays the chat); the open one is the full foil pack */
+.xc-rain.foil:not(.open) { padding: 11px 12px 8px; margin-bottom: 6px; gap: 10px; }
+.xc-rain.foil:not(.open) .xr-crimp { height: 6px; }
+.xc-rain.foil:not(.open) .xr-plate { width: 30px; height: 30px; }
+.xc-rain.foil:not(.open) .xr-plate .rain-holo { width: 19px; height: 19px; }
+.xc-rain.foil:not(.open) .xr-t { flex-direction: row; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
+.xc-rain.foil:not(.open) .xr-t b { font-size: 16px; }
+.xc-rain.foil:not(.open) .xr-t em { font-size: 11.5px; flex-basis: 100%; }
+.xc-rain.foil:not(.open) .xr-pill { height: 30px; min-width: 0; padding: 0 10px; border-radius: 9px; }
+.xc-rain.foil:not(.open) .xr-pill small { display: none; }
+.xc-rain.foil:not(.open) .xr-pill b { font-size: 13.5px; }
+.xc-rains .xc-rain.foil:not(.open) + .xc-rain.foil:not(.open) { margin-top: -2px; }
+/* the Rain Pot, open: the bigger rain on silver foil (the Refer-A-Friend card's), dark ink, purple only on Enter */
+.xc-rain.foil.xr-pot.open { background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 28%, #a9b3bd 56%, #dfe4e9 82%, #c3cbd2 100%); color: #12161a;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 12px 32px rgba(0, 0, 0, 0.45); animation: none; }
+.xc-rain.foil.xr-pot.open::before { opacity: 0.35; }
+.xc-rain.foil.xr-pot.open .xr-t small { color: rgba(18, 22, 26, 0.6) !important; }
+.xc-rain.foil.xr-pot.open .xr-t b { color: #12161a !important; text-shadow: none; }
+.xc-rain.foil.xr-pot.open .xr-t em { display: block; color: #3d4650 !important; }
+.xc-rain.foil.xr-pot.open .xr-in { color: #12161a !important; }
+.xc-rain.foil.xr-pot.open .xr-join { background: var(--acc); color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
+.xc-rain.foil.xr-pot.open .xr-join:hover { background: var(--acc-2); }
+.xc-rain.foil.xr-pot.open .xr-sky i { background: linear-gradient(rgba(18, 22, 26, 0), rgba(18, 22, 26, 0.35)); }
+.xc-rain.foil.xr-pot.open .xr-plate { background: linear-gradient(115deg, rgba(255, 255, 255, 0.82), rgba(236, 228, 255, 0.82)), var(--pk-holo) center / 300% 300%; background-blend-mode: multiply, normal; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 #fff; animation: tag-holo 7s ease-in-out infinite alternate; }
+.xc-rain.foil.xr-pot.open .xr-plate .rain-holo { --t2: #3a1c94; }
+/* the foil plate takes its metal from --t1/--t2: silver for the open Rain Pot */
+.xc-rain.foil.xr-pot.open { --t1: #f4f6f8; --t2: #a9b3bd; }
+.xc-rain.foil .xr-t em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xc-rain.foil.xr-pot.open .xr-t em { font-size: 12px; }
+.xc-rain.foil.xr-pot.open .xr-in { font-size: 12.5px; }
+.xc-rain.foil.xr-pot.open { background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 28%, #a9b3bd 56%, #dfe4e9 82%, #c3cbd2 100%) !important; }
+.xc-rain.foil .xr-t small { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

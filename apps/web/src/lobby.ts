@@ -1877,7 +1877,7 @@ function rbToast(earned: number) {
   toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
 }
 /** free spins given to the player and not yet played: Rewards lists them with Play */
-type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string; started?: boolean; queued?: boolean; gameIds?: string[] };
+type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string; started?: boolean; queued?: boolean; gameIds?: string[]; pack?: boolean };
 let spinsCache: FreeSpins[] = [];
 const spinEach = (f: { bet: number; currency: string }) => `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
 /** free spins play one set at a time per game. Before a new set is played, check for a set already under way on that game:
@@ -1923,9 +1923,10 @@ async function loadRewards() {
     signedIn() ? loadPrizes() : Promise.resolve(),
   ]);
   rewardsCache = rw;
-  spinsCache = fs;
+  // pack prizes live in Your prizes; this list is the other free spins (welcome, campaigns)
+  spinsCache = fs.filter((f) => !f.pack);
   // free spins awarded: a notification, once per award, that plays them
-  for (const f of fs) {
+  for (const f of spinsCache) {
     const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
     addNote({ id: `fs-${f.id}`, kind: 'spins', title: `You've been awarded ${f.total} free spins`, body: `On ${f.gameName}, ${each} each. Tap to play them.`, go: `data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}"` });
   }
@@ -3595,6 +3596,7 @@ async function boot() {
       window.scrollTo({ top: 0 });
     },
     errMsg,
+    refreshBalance: () => void refreshBalance(),
     sfx: (n) => {
       sfx.preload([n]);
       sfx.play(n);

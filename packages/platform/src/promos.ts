@@ -15,8 +15,11 @@ export interface Promos {
   tiers: Record<TierId, { rakeback: number; levelUp: number }>;
   /** the Daily Race: pool shared by the top `paid` places */
   race: { poolUsd: number; paid: number };
-  /** chat rain: a pool split between the first `seats` to join, every `everyMin` minutes */
-  rain: { everyMin: number; poolUsd: number; seats: number };
+  /** chat rain, free: every `everyMin` minutes, open to join for `windowSec`, then up to `seats` random winners share the pool equally.
+   *  Who can join: players who wagered in the last 24 hours (`activeOnly`) with a verified email (`verifiedOnly`) */
+  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean };
+  /** Rain Pot, paid entry: the casino seeds the pot, every entry adds `entryUsd` to it, and `winPct` of entrants win an equal share */
+  rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   /** Refer-A-Friend: share of a referred friend's wager paid as commission */
   refRate: number;
   /** Originals count this many times towards VIP progress */
@@ -28,7 +31,8 @@ export const DEFAULT_PROMOS: Promos = {
   rewards: { dailyBonus: 5, dailyReload: 10, weeklyPct: 0.001, weeklyCap: 1_000, monthlyPct: 0.001, monthlyCap: 5_000 },
   tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 100 },
-  rain: { everyMin: 15, poolUsd: 50, seats: 40 },
+  rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true },
+  rainPot: { enabled: true, everyMin: 60, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
   refRate: 0.003,
   originalsX: 2,
 };
@@ -44,6 +48,7 @@ export function mergePromos(stored?: Partial<Promos>): Promos {
     tiers,
     race: { ...DEFAULT_PROMOS.race, ...s.race },
     rain: { ...DEFAULT_PROMOS.rain, ...s.rain },
+    rainPot: { ...DEFAULT_PROMOS.rainPot, ...s.rainPot },
     refRate: s.refRate ?? DEFAULT_PROMOS.refRate,
     originalsX: s.originalsX ?? DEFAULT_PROMOS.originalsX,
   };
@@ -86,7 +91,18 @@ export function validatePromos(p: Promos): Promos {
   if (!Number.isInteger(p.race.paid)) bad('Race paid places must be a whole number');
   num(p.rain.everyMin, 5, 1440, 'Rain interval');
   num(p.rain.poolUsd, 0, 100_000, 'Rain pool');
-  num(p.rain.seats, 1, 500, 'Rain seats');
+  num(p.rain.seats, 1, 500, 'Rain winners');
+  num(p.rain.windowSec, 15, 600, 'Rain join time (seconds)');
+  if (typeof p.rain.activeOnly !== 'boolean' || typeof p.rain.verifiedOnly !== 'boolean') bad('Rain eligibility');
+  const rp = p.rainPot;
+  if (typeof rp.enabled !== 'boolean') bad('Rain Pot on/off');
+  num(rp.everyMin, 15, 1440, 'Rain Pot interval');
+  num(rp.windowMin, 1, 60, 'Rain Pot join time (minutes)');
+  if (rp.windowMin * 60_000 >= rp.everyMin * 60_000) bad('Rain Pot join time must be shorter than its interval');
+  num(rp.entryUsd, 0.1, 1000, 'Rain Pot entry');
+  num(rp.seedUsd, 0, 1_000_000, 'Rain Pot seed');
+  num(rp.winPct, 0.01, 1, 'Rain Pot share of entrants who win');
+  num(rp.maxWinners, 1, 5000, 'Rain Pot most winners');
   num(p.refRate, 0, 0.05, 'Referral rate');
   num(p.originalsX, 1, 10, 'Originals VIP multiplier');
   return p;

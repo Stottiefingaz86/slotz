@@ -104,9 +104,9 @@ describe('booster packs', () => {
     const r = await p.openPacks(HOUSE, 'kit', 'USDT', 'starter', 2, { charge: true });
     const [o, o2] = r.opens as [typeof r.opens[0], typeof r.opens[0]];
     const red = await p.redeemPack(HOUSE, 'kit', o.id);
-    expect((await p.packInventory(HOUSE, 'kit')).find((x) => x.id === o.id)).toMatchObject({ status: 'redeemed', waiting: true });
-    // it waits in Your prizes, not in the free spins list
-    expect((await p.myFreeSpins(HOUSE, 'kit')).map((f) => f.id)).toEqual([dep.id]);
+    expect((await p.packInventory(HOUSE, 'kit')).find((x) => x.id === o.id)).toMatchObject({ status: 'redeemed', waiting: true, queued: true, started: false });
+    // it waits in Your prizes; the free spins list marks it as a pack set (shown there only as Your prizes)
+    expect((await p.myFreeSpins(HOUSE, 'kit')).filter((f) => !f.pack).map((f) => f.id)).toEqual([dep.id]);
     const before = await p.playerBalance(`${HOUSE}:kit`, 'USDT');
     const s = await p.sellPack(HOUSE, 'kit', o.id);
     expect(s.balance).toBe(before + o.sellValue);
@@ -117,7 +117,10 @@ describe('booster packs', () => {
     const red2 = await p.redeemPack(HOUSE, 'kit', o2.id);
     const s2 = await p.createSession({ operatorId: HOUSE, playerId: 'kit', gameId: o2.prize.gameId, currency: 'USDT' });
     await p.play(s2.sessionId, { mode: (red2.grant.mode ?? 'base') as never, bet: MICRO, freeRoundId: red2.grant.id });
-    expect((await p.packInventory(HOUSE, 'kit')).find((x) => x.id === o2.id)?.waiting).toBe(false);
+    // part played: still in Your prizes (with what's left) until every spin is used, but no longer sellable
+    const after = (await p.packInventory(HOUSE, 'kit')).find((x) => x.id === o2.id);
+    if (o2.prize.count > 1) expect(after).toMatchObject({ waiting: true, started: true, left: o2.prize.count - 1 });
+    else expect(after?.waiting).toBe(false); // a single bonus round: played, done
     await expect(p.sellPack(HOUSE, 'kit', o2.id)).rejects.toThrow(/already redeemed/);
   });
 

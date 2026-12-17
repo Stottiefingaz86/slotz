@@ -33,15 +33,16 @@ describe('promotions & VIP settings', () => {
 
   it('rewards, rakeback, race and rain follow the settings', async () => {
     const p = await setup();
-    await p.updatePromos({ rewards: { ...DEFAULT_PROMOS.rewards, dailyBonus: 7 }, tiers: { ...DEFAULT_PROMOS.tiers, none: { rakeback: 0.01, levelUp: 0 } }, race: { poolUsd: 50_000, paid: 50 }, rain: { everyMin: 30, poolUsd: 80, seats: 20 } }, 'owner@raw.test');
+    await p.updatePromos({ rewards: { ...DEFAULT_PROMOS.rewards, dailyBonus: 7 }, tiers: { ...DEFAULT_PROMOS.tiers, none: { rakeback: 0.01, levelUp: 0 } }, race: { poolUsd: 50_000, paid: 50 }, rain: { ...DEFAULT_PROMOS.rain, everyMin: 30, poolUsd: 80, seats: 20 } }, 'owner@raw.test');
     const rw = await p.rewards('house', 'p1', 'USDT');
     expect(rw.find((r) => r.id === 'daily-bonus')!.amount).toBe(7 * MICRO);
     expect(rw.find((r) => r.id === 'rakeback')!.rate).toBe(0.01);
     const race = await p.race('house', 'p1', 'USDT');
     expect(race).toMatchObject({ name: '$50k Race', poolUsd: 50_000, paid: 50 });
-    const rain = await p.rainInfo();
-    expect(rain.poolUsd).toBe(80);
-    expect(rain.next - rain.startsAt).toBe(30 * 60_000);
+    const rain = (await p.rainInfo()) as { house: { potUsd: number; next: number; opensAt: number; seats: number } };
+    expect(rain.house.potUsd).toBe(80);
+    expect(rain.house.seats).toBe(20);
+    expect(rain.house.next - rain.house.opensAt).toBe(30 * 60_000);
   });
 
   it('refuses values that would break the casino, and audits changes', async () => {

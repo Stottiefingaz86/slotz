@@ -80,7 +80,8 @@ const lobby: Record<string, Handler> = {
   vip: (p, a) => p.vip(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   missions: (p, a) => p.missions(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   referrals: (p, a) => p.referrals(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
-  rainInfo: async (p) => p.rainInfo(),
+  rainInfo: async (p, a) => p.rainInfo(HOUSE, a.playerId ? String(a.playerId) : undefined),
+  rainJoin: (p, a) => p.rainJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   content: async (p) => p.content(),
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
@@ -289,6 +290,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   freeRoundCampaigns: A('read', (p, a) => p.freeRoundCampaigns(a.operatorId)),
   grantFreeRounds: A('rgs:write', (p, a, c) => p.grantFreeRounds(String(a.operatorId), a.input, c.user!.email)),
   cancelFreeRounds: A('rgs:write', (p, a, c) => p.cancelFreeRounds(String(a.id), c.user!.email)),
+  rains: A('read', (p, a) => p.rainList(Number(a.limit ?? 100))),
+  startRain: A('settings:write', (p, a, c) => p.startRain(a.input ?? {}, c.user!.email)),
 
   // developers: webhooks and the API console
   setWebhook: A('operators:write', (p, a, c) => p.setWebhook(String(a.operatorId), { url: a.url, events: a.events }, c.user!.email)),
@@ -336,7 +339,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['claim', 'rainClaim', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

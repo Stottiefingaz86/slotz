@@ -533,6 +533,36 @@ export interface PlayerProfile {
   updatedAt: number;
 }
 
+/**
+ * A rain in chat. Players join while it is open; when the timer ends it is drawn: winners are picked at random
+ * (provably fair: the server seed's hash is shown while it is open) and the pot is split equally between them.
+ * house: free, on a schedule. pot: paid entry, seeded by the casino, every entry grows the pot. admin: started by staff.
+ */
+export interface RainDrop {
+  id: string;
+  operatorId: string;
+  kind: 'house' | 'pot' | 'admin';
+  /** the casino's money in the pot (USD) */
+  seedUsd: number;
+  /** price to join (USD); 0 is free */
+  entryUsd: number;
+  /** winners: up to this many (house, admin), or this share of entrants (pot, 0..1) */
+  seats: number;
+  winShare?: number;
+  opensAt: number;
+  closesAt: number;
+  status: 'open' | 'drawn';
+  entrants: { playerId: string; name: string; currency: string; at: number }[];
+  serverSeed: string;
+  serverSeedHash: string;
+  winners?: { playerId: string; name: string; amountUsd: number }[];
+  /** what each winner got (USD) */
+  eachUsd?: number;
+  potUsd?: number;
+  drawnAt?: number;
+  createdBy?: string;
+}
+
 /** Money moving through a payment method: a deposit is pending until the network (confirmations) or the bank approves it */
 export interface Payment {
   id: string;
@@ -650,6 +680,7 @@ export interface Collections {
   events: PlayerEvent;
   profiles: PlayerProfile;
   payments: Payment;
+  rains: RainDrop;
 }
 export type Coll = keyof Collections;
 

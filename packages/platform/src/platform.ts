@@ -38,6 +38,7 @@ import {
   type FreeRoundGrant,
   type HookDelivery,
   type Payment,
+  type RainDrop,
   type PlayerEvent,
   type PlayerProfile,
   type Head,
@@ -156,7 +157,7 @@ const STATEFUL = ['blackjack', 'chicken'];
 /** a book's tags that mark a feature round (free spins, holds, bonus) the client should be able to replay */
 const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
 
-export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments'] as const;
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
 /** Events an operator can subscribe a webhook to: the round server's, then the CRM's player events */
@@ -304,7 +305,7 @@ export class Platform {
       if (t.type === 'deposit') applyEvent(prof, { id: '', operatorId: prof.operatorId, playerId, type: 'deposit.made', at: t.createdAt, data: { amountUsd: await this.usd(t.amount, t.currency) } });
       else if (t.type === 'adjust' && /^(reward|rain|mission):/.test(t.note ?? '')) {
         const [kind, id] = (t.note ?? '').split(':');
-        const type = kind === 'reward' ? 'reward.claimed' : kind === 'rain' ? 'rain.joined' : 'mission.claimed';
+        const type = kind === 'reward' ? 'reward.claimed' : kind === 'rain' ? 'rain.won' : 'mission.claimed';
         applyEvent(prof, { id: '', operatorId: prof.operatorId, playerId, type, at: t.createdAt, data: { rewardId: id, amountUsd: await this.usd(t.amount, t.currency) } });
       }
     }
@@ -1140,6 +1141,8 @@ export class Platform {
     const kindOf = (t: Tx): 'bonus' | 'staff' | 'other' => {
       if (t.type !== 'adjust') return 'other';
       const n = t.note ?? '';
+      // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
+      if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
       return /^(reward|rain|mission|race|commission|level|chest|tip):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
     };
     const bonusBy: Record<string, number> = {};
@@ -1377,32 +1380,176 @@ export class Platform {
   }
 
   // ------------------------------------------------------------------ chat: rain and tips (money moves here, never in the page)
-  /** a house rain drops every 15 minutes; joining is open for the first 60 seconds */
+  /**
+   * Rain: players join while a rain is open; when its timer ends it is drawn and random winners share the pot equally.
+   * Joining never pays by itself. Two run on a schedule (a free house rain, and the paid Rain Pot that the casino seeds
+   * and every entry grows); staff can start one too. Each is made the first time it's looked at while open, and drawn
+   * by the `rain` job (or the next look after it closes). Provably fair: the server seed's hash is shown while it's
+   * open and revealed with the draw; winners are the entrants with the lowest HMAC(seed, rainId:playerId).
+   */
   static RAIN = { every: 15 * 60_000, window: 60_000, poolUsd: 50, seats: 40 };
-  async rainInfo(at = this.now()) {
-    const pr = (await this.promos()).rain;
-    const R = { every: pr.everyMin * 60_000, window: 60_000, poolUsd: pr.poolUsd, seats: pr.seats };
-    const slot = Math.floor(at / R.every);
-    const start = slot * R.every;
-    return { id: `rain-${slot}`, poolUsd: R.poolUsd, seats: R.seats, startsAt: start, closesAt: start + R.window, next: start + R.every };
+  private rainSlots(pr: Promos, at: number) {
+    const h = pr.rain;
+    const every = h.everyMin * 60_000;
+    const slot = Math.floor(at / every);
+    const out: { id: string; kind: 'house' | 'pot'; opensAt: number; closesAt: number; next: number; seedUsd: number; entryUsd: number; seats: number; winShare?: number }[] = [
+      { id: `rain-${slot}`, kind: 'house', opensAt: slot * every, closesAt: slot * every + h.windowSec * 1000, next: (slot + 1) * every, seedUsd: h.poolUsd, entryUsd: 0, seats: h.seats },
+    ];
+    const rp = pr.rainPot;
+    if (rp.enabled) {
+      const pe = rp.everyMin * 60_000;
+      const ps = Math.floor(at / pe);
+      out.push({ id: `pot-${ps}`, kind: 'pot', opensAt: ps * pe, closesAt: ps * pe + rp.windowMin * 60_000, next: (ps + 1) * pe, seedUsd: rp.seedUsd, entryUsd: rp.entryUsd, seats: rp.maxWinners, winShare: rp.winPct });
+    }
+    return out;
   }
-  /** collect a share of the current rain (once per drop, only while it is open) */
-  async rainClaim(operatorId: string, externalId: string, currency: string, id: string) {
+  /** the rain record for a slot, made on first sight (its seed fixed then) */
+  private async rainRecord(operatorId: string, slot: ReturnType<Platform['rainSlots']>[number]) {
+    const id = `${operatorId}:${slot.id}`;
+    const have = await this.store.get('rains', id);
+    if (have) return have;
+    return this.withLock('rain:' + id, async () => {
+      const again = await this.store.get('rains', id);
+      if (again) return again;
+      const serverSeed = randomHex(32);
+      const r: RainDrop = {
+        id, operatorId, kind: slot.kind, seedUsd: slot.seedUsd, entryUsd: slot.entryUsd, seats: slot.seats, winShare: slot.winShare,
+        opensAt: slot.opensAt, closesAt: slot.closesAt, status: 'open', entrants: [], serverSeed, serverSeedHash: await sha256Hex(serverSeed),
+      };
+      await this.store.put('rains', r);
+      return r;
+    });
+  }
+  private rainPotUsd(r: RainDrop) {
+    return Math.round((r.seedUsd + r.entryUsd * r.entrants.length) * 100) / 100;
+  }
+  /** what a player sees of a rain: never the seed while it's open, never anyone else's details */
+  private rainView(r: RainDrop, me?: string, next?: number) {
+    const open = r.status === 'open' && this.now() < r.closesAt;
+    const won = r.winners?.find((w) => w.playerId === me);
+    return {
+      id: r.id, kind: r.kind, open, opensAt: r.opensAt, closesAt: r.closesAt, next: next ?? r.closesAt,
+      potUsd: r.potUsd ?? this.rainPotUsd(r), seedUsd: r.seedUsd, entryUsd: r.entryUsd, seats: r.seats, winShare: r.winShare,
+      entrants: r.entrants.length, joined: !!me && r.entrants.some((e) => e.playerId === me), serverSeedHash: r.serverSeedHash,
+      ...(r.status === 'drawn'
+        ? { drawn: true, drawnAt: r.drawnAt, serverSeed: r.serverSeed, eachUsd: r.eachUsd ?? 0, winnerCount: r.winners?.length ?? 0, winnerNames: (r.winners ?? []).slice(0, 12).map((w) => w.name), wonUsd: won?.amountUsd ?? 0 }
+        : { drawn: false }),
+    };
+  }
+  /** can this player join rains: a verified email (accounts that have one), and a real-money bet in the last 24 hours */
+  private async rainEligible(p: Player, pr: Promos): Promise<{ ok: true } | { ok: false; why: string }> {
+    if (pr.rain.verifiedOnly && p.email && !p.verified) return { ok: false, why: 'Confirm your email to join rains.' };
+    if (pr.rain.activeOnly) {
+      const since = this.now() - 86_400_000;
+      const recent = (await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real' } as Partial<Round>, from: since, limit: 5 })) as Round[];
+      if (!recent.some((r) => r.stake > 0)) return { ok: false, why: 'Place a real-money bet today to join rains.' };
+    }
+    return { ok: true };
+  }
+  /** the rains now: free house rain, Rain Pot, any open staff rain, and the last draw of each, for this player */
+  async rainInfo(operatorId = 'house', externalId?: string, at = this.now()) {
+    await this.drawRains();
+    const pr = await this.promos();
+    const me = externalId ? `${operatorId}:${externalId}` : undefined;
+    const out: Record<string, unknown> = {};
+    for (const slot of this.rainSlots(pr, at)) {
+      const open = at < slot.closesAt;
+      // a rain is only made once someone sees it open; after it closes the next one counts down
+      const r = open ? await this.rainRecord(operatorId, slot) : await this.store.get('rains', `${operatorId}:${slot.id}`);
+      out[slot.kind] = r
+        ? this.rainView(r, me, slot.next)
+        : { id: `${operatorId}:${slot.id}`, kind: slot.kind, open: false, opensAt: slot.opensAt, closesAt: slot.closesAt, next: slot.next, potUsd: slot.seedUsd, seedUsd: slot.seedUsd, entryUsd: slot.entryUsd, seats: slot.seats, winShare: slot.winShare, entrants: 0, joined: false, drawn: false };
+    }
+    const admin = ((await this.store.list('rains', { where: { operatorId, status: 'open' } as Partial<RainDrop>, limit: 20 })) as RainDrop[]).find((r) => r.kind === 'admin' && r.closesAt > at);
+    if (admin) out.admin = this.rainView(admin, me);
+    // the latest draws (so a player who joined hears how it went)
+    const last = ((await this.store.list('rains', { where: { operatorId, status: 'drawn' } as Partial<RainDrop>, desc: true, limit: 6 })) as RainDrop[]).map((r) => this.rainView(r, me));
+    const p = me ? await this.store.get('players', me) : undefined;
+    const elig = p ? await this.rainEligible(p, pr) : { ok: false as const, why: 'Sign in to join rains.' };
+    return { ...out, last, eligible: elig.ok, why: elig.ok ? undefined : elig.why };
+  }
+  /** join a rain while it's open. Free rains cost nothing; the Rain Pot takes its entry from the balance and adds it to the pot. Nothing is paid until the draw */
+  async rainJoin(operatorId: string, externalId: string, currency: string, id: string) {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
-    const r = await this.rainInfo();
-    if (id !== r.id || this.now() > r.closesAt) throw new PlatformError('BAD_REQUEST', 'that rain has ended');
-    if (p.rainClaims?.[id]) throw new PlatformError('BAD_REQUEST', 'you already caught this rain');
-    // each seat gets the pool split evenly, nudged per player so drops feel alive (60% to 140% of a seat)
-    let h = 2166136261;
-    for (const ch of id + p.id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-    const shareUsd = Math.round((r.poolUsd / r.seats) * (0.6 + (h % 1000) / 1250) * 100) / 100;
-    const amount = await this.fromUsd(Math.round(shareUsd * MICRO), currency);
-    p.rainClaims = { ...(p.rainClaims ?? {}), [id]: this.now() };
-    await this.store.put('players', p);
-    const balance = await this.adjustBalance(p.id, currency, amount, `rain:${id}`, 'chat');
-    await this.note(p.id, 'rain.joined', { rainId: id, amountUsd: shareUsd });
-    return { amount, balance, shareUsd };
+    const pr = await this.promos();
+    const elig = await this.rainEligible(p, pr);
+    if (!elig.ok) throw new PlatformError('BAD_REQUEST', elig.why);
+    // old clients send the slot id without the operator
+    const rid = id.includes(':') ? id : `${operatorId}:${id}`;
+    let r = await this.store.get('rains', rid);
+    if (!r) {
+      const slot = this.rainSlots(pr, this.now()).find((x) => `${operatorId}:${x.id}` === rid);
+      if (slot && this.now() < slot.closesAt) r = await this.rainRecord(operatorId, slot);
+    }
+    if (!r || r.operatorId !== operatorId) throw new PlatformError('NOT_FOUND', 'rain');
+    return this.withLock('rain:' + rid, async () => {
+      const cur = (await this.store.get('rains', rid))!;
+      if (cur.status !== 'open' || this.now() >= cur.closesAt) throw new PlatformError('BAD_REQUEST', 'that rain has closed');
+      if (cur.entrants.some((e) => e.playerId === p.id)) throw new PlatformError('BAD_REQUEST', 'you’re already in this rain');
+      let balance: Micros | undefined;
+      if (cur.entryUsd > 0) {
+        if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'paid rains need the casino wallet');
+        const cost = await this.fromUsd(Math.round(cur.entryUsd * MICRO), currency);
+        if ((await this.internal.balance(op, p, currency)) < cost) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance');
+        balance = await this.adjustBalance(p.id, currency, -cost, `entry:rain:${cur.id}`, 'chat');
+      }
+      const next: RainDrop = { ...cur, entrants: [...cur.entrants, { playerId: p.id, name: p.name ?? p.externalId, currency, at: this.now() }] };
+      await this.store.put('rains', next);
+      await this.note(p.id, 'rain.joined', { rainId: cur.id, kind: cur.kind, entryUsd: cur.entryUsd });
+      return { joined: true, balance, entrants: next.entrants.length, potUsd: this.rainPotUsd(next) };
+    });
+  }
+  /** old clients: joining was collecting. Now it's joining */
+  async rainClaim(operatorId: string, externalId: string, currency: string, id: string) {
+    return this.rainJoin(operatorId, externalId, currency, id);
+  }
+  /** draw every rain whose time is up: random winners (fair, from the seed), the pot split equally, paid to their balances */
+  async drawRains() {
+    const due = ((await this.store.list('rains', { where: { status: 'open' } as Partial<RainDrop>, limit: 50 })) as RainDrop[]).filter((r) => r.closesAt <= this.now());
+    const done: string[] = [];
+    for (const r0 of due)
+      await this.withLock('rain:' + r0.id, async () => {
+        const r = (await this.store.get('rains', r0.id))!;
+        if (r.status !== 'open') return;
+        const n = r.entrants.length;
+        const count = n === 0 ? 0 : r.kind === 'pot' ? Math.min(r.seats, n, Math.max(1, Math.round(n * (r.winShare ?? 0.2)))) : Math.min(r.seats, n);
+        const keyed = await Promise.all(r.entrants.map(async (e) => ({ e, k: await hmacHex(r.serverSeed, `${r.id}:${e.playerId}`) })));
+        keyed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+        const potUsd = this.rainPotUsd(r);
+        const eachUsd = count ? Math.floor((potUsd / count) * 100) / 100 : 0;
+        const winners: NonNullable<RainDrop['winners']> = [];
+        for (const { e } of keyed.slice(0, count)) {
+          try {
+            const amount = await this.fromUsd(Math.round(eachUsd * MICRO), e.currency);
+            await this.adjustBalance(e.playerId, e.currency, amount, `rain:${r.id}`, 'rain');
+            await this.note(e.playerId, 'rain.won', { rainId: r.id, kind: r.kind, amountUsd: eachUsd });
+            winners.push({ playerId: e.playerId, name: e.name, amountUsd: eachUsd });
+          } catch {
+            /* a player whose balance the operator holds can't be paid here: skipped, logged in the draw */
+          }
+        }
+        await this.store.put('rains', { ...r, status: 'drawn', winners, eachUsd, potUsd, drawnAt: this.now() });
+        done.push(r.id);
+      });
+    return { drawn: done.length };
+  }
+  /** back office: rains, newest first */
+  async rainList(limit = 100) {
+    return ((await this.store.list('rains', { desc: true, limit: Math.min(500, limit) })) as RainDrop[]).map((r) => ({ ...r, serverSeed: r.status === 'drawn' ? r.serverSeed : undefined, potUsd: r.potUsd ?? this.rainPotUsd(r) }));
+  }
+  /** back office: start a rain now (free to join), drawn when its timer ends */
+  async startRain(input: { poolUsd: number; seats: number; windowSec: number }, actor: string, operatorId = 'house') {
+    const pool = Number(input.poolUsd), seats = Math.round(Number(input.seats)), win = Math.round(Number(input.windowSec));
+    if (!(pool > 0 && pool <= 100_000)) throw new PlatformError('BAD_REQUEST', 'pool must be between $1 and $100,000');
+    if (!(seats >= 1 && seats <= 1000)) throw new PlatformError('BAD_REQUEST', 'winners must be between 1 and 1,000');
+    if (!(win >= 15 && win <= 3600)) throw new PlatformError('BAD_REQUEST', 'join time must be 15 seconds to an hour');
+    const serverSeed = randomHex(32);
+    const now = this.now();
+    const r: RainDrop = { id: `${operatorId}:admin-${now.toString(36)}`, operatorId, kind: 'admin', seedUsd: pool, entryUsd: 0, seats, opensAt: now, closesAt: now + win * 1000, status: 'open', entrants: [], serverSeed, serverSeedHash: await sha256Hex(serverSeed), createdBy: actor };
+    await this.store.put('rains', r);
+    await this.audit(actor, 'rain.start', r.id, { poolUsd: pool, seats, windowSec: win });
+    return r;
   }
   /** spend from your own balance into chat: make it rain on other players, or tip one */
   async chatSpend(operatorId: string, externalId: string, currency: string, kind: 'rain' | 'tip', amountUsd: number, to: string) {
@@ -3822,8 +3969,14 @@ export class Platform {
     });
   }
 
-  private publicOpen(o: PackOpen, demo = false, waiting = false) {
-    return { ...o, demo, prize: { ...o.prize }, gameId: o.prize.gameId, waiting };
+  private publicOpen(o: PackOpen, demo = false, play?: { left: number; started: boolean; queued: boolean }) {
+    return { ...o, demo, prize: { ...o.prize }, gameId: o.prize.gameId, waiting: !!play, left: play?.left, started: play?.started ?? false, queued: play?.queued ?? false };
+  }
+  /** a redeemed prize whose spins aren't all played: it stays in Your prizes until they are */
+  private async prizeInPlay(o: PackOpen) {
+    if (o.status !== 'redeemed' || !o.grantId) return undefined;
+    const g = await this.store.get('freeRounds', o.grantId);
+    return g && g.status === 'active' && g.used < g.total && g.expiresAt > this.now() ? g : undefined;
   }
 
   /** a prize the player pressed Play on whose spins haven't started (queued behind another set): still theirs to play or sell */
@@ -3838,7 +3991,16 @@ export class Platform {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, op.currencies[0]!);
     const rows = await this.store.list('packOpens', { where: { playerId: p.id } as Partial<PackOpen>, limit: 200 });
-    return Promise.all(rows.map(async (o) => this.publicOpen(o, false, !!(await this.waitingGrant(o)))));
+    // queued: another set of free spins on the same game is under way, so this one plays after it
+    const now = this.now();
+    const busy = ((await this.store.list('freeRounds', { where: { playerId: p.id, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[]).filter((g) => g.used > 0 && g.used < g.total && g.expiresAt > now);
+    return Promise.all(
+      rows.map(async (o) => {
+        const g = await this.prizeInPlay(o);
+        if (!g) return this.publicOpen(o);
+        return this.publicOpen(o, false, { left: g.total - g.used, started: g.used > 0, queued: g.used === 0 && busy.some((b) => b.id !== g.id && b.gameIds.some((x) => g.gameIds.includes(x))) });
+      }),
+    );
   }
 
   private async myOpen(operatorId: string, externalId: string, openId: string, waitingOk = false) {
@@ -3954,7 +4116,7 @@ export class Platform {
     const now = this.now();
     const rows = (await this.store.list('freeRounds', { where: { playerId: `${operatorId}:${externalId}`, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[];
     const games = new Map((await this.store.list('games', { limit: 500 })).map((g) => [g.id, g]));
-    const live = orderGrants(rows.filter((g) => g.expiresAt > now && g.used < g.total && g.gameIds.some((id) => games.get(id)?.status === 'live') && !(g.used === 0 && g.externalRef?.startsWith('pack:'))));
+    const live = orderGrants(rows.filter((g) => g.expiresAt > now && g.used < g.total && g.gameIds.some((id) => games.get(id)?.status === 'live')));
     const firstOn = new Map<string, FreeRoundGrant>();
     return live.map((g) => {
       const gameId = g.gameIds.find((id) => games.get(id)?.status === 'live')!;
@@ -3964,6 +4126,8 @@ export class Platform {
       return {
         id: g.id, campaignId: g.campaignId, gameId, gameName: games.get(gameId)?.name ?? gameId, left: g.total - g.used, total: g.total, bet: g.bet, currency: g.currency, won: g.won, expiresAt: g.expiresAt, mode: g.mode,
         started: g.used > 0, queued: !!ahead && ahead.used > 0, gameIds: g.gameIds,
+        // from a booster pack: it lives in Your prizes, not in the free spins list
+        pack: !!g.externalRef?.startsWith('pack:'),
       };
     });
   }
@@ -4036,6 +4200,7 @@ export class Platform {
       else if (name === 'webhooks') result = await this.deliverHooks({ force: actor !== 'system' });
       else if (name === 'events') result = await this.purgeEvents();
       else if (name === 'payments') result = await this.settlePayments();
+      else if (name === 'rain') result = await this.drawRains();
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

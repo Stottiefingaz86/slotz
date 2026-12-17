@@ -88,6 +88,7 @@ const ICON: Record<string, string> = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   palette: '<path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 004-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+  rain: '<path d="M4 12a8 8 0 0116 0z"/><path d="M12 12v6a2 2 0 01-4 0M7 21l-1 1M17 17l-1 2M20 13l-1 2"/>',
   pulse: '<circle cx="12" cy="12" r="2.2"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9M4.6 4.6a10.5 10.5 0 000 14.8M19.4 4.6a10.5 10.5 0 010 14.8"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
 };
@@ -101,7 +102,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
 const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['reports', 'Reports', 'reports']] },
   { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'The games and the round server', pages: [['games', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['rgs', 'RGS health', 'rgs']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
@@ -137,6 +138,7 @@ function setupView(err = '') {
       <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="8+ characters"></label>
       ${err ? `<div class="err">${esc(err)}</div>` : ''}
       <button class="btn gold" type="submit">Create owner account</button>
+      <a class="login-back" href="../">← Back to the casino</a>
     </form></div>`;
   $('[data-setup]').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -171,6 +173,7 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
       ${err ? `<div class="err">${esc(err)}</div>` : ''}
       <button class="btn gold" type="submit">Sign in</button>
       ${demo ? `<p class="demo muted">Demo accounts, password <code>demo</code>: <code>owner@</code> <code>finance@</code> <code>support@</code> <code>viewer@slotzi.dev</code>. Each role sees only what it can change.</p>` : ''}
+      <a class="login-back" href="../">← Back to the casino</a>
     </form></div>`;
   $('[data-login]').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -283,6 +286,7 @@ async function route() {
     else if (page === 'rgs') await rgsPage();
     else if (page === 'recon') await reconPage(q);
     else if (page === 'promos') await promosPage();
+    else if (page === 'rain') await rainPage();
     else if (page === 'content') await contentPage();
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
@@ -1320,6 +1324,7 @@ const JOB_INFO: Record<string, [string, string, string]> = {
   verify: ['Chain check', 'Every 6 h', 'Recomputes every hash in the audit trail and money ledger to prove no entry was edited or removed.'],
   webhooks: ['Webhooks', 'Every 5 s', 'Sends queued events to each operator’s webhook (and the CRM), retrying with back-off.'],
   payments: ['Deposits', 'Every 3 s', 'Counts confirmations on deposits on their way and credits the ones the network or bank has confirmed.'],
+  rain: ['Chat rain', 'Every 2 s', 'Draws each rain when its timer ends: random winners share the pot, paid to their balances.'],
   events: ['Event tidy-up', 'Every 6 h', 'Keeps the player event stream to 90 days. Player profiles keep their totals for good.'],
 };
 
@@ -1330,6 +1335,7 @@ function jobSummary(name: string, r: any): string {
   if (name === 'recovery') return `${num(r.checked ?? 0)} checked · ${num((r.completed ?? 0) + (r.repaired ?? 0))} finished · ${num(r.voided ?? 0)} voided · ${num(r.waiting ?? 0)} waiting${r.stuck?.length ? ` · <span class="neg">${r.stuck.length} stuck</span>` : ''}`;
   if (name === 'reconcile') return Array.isArray(r) ? `${num(r.length)} operator-days · ${num(r.filter((x: { status: string }) => x.status === 'issues' || x.status === 'mismatch').length)} need a look` : '';
   if (name === 'payments') return `${num(r.completed ?? 0)} credited · ${num(r.pending ?? 0)} on their way`;
+  if (name === 'rain') return `${num(r.drawn ?? 0)} drawn`;
   if (name === 'events') return `${num(r.removed ?? 0)} old events removed`;
   if (name === 'verify') return `audit ${r.audit?.ok ? '✓' : '✗'} ${num(r.audit?.checked ?? 0)} · ledger ${r.ledger?.ok ? '✓' : '✗'} ${num(r.ledger?.checked ?? 0)}`;
   return '';
@@ -1833,7 +1839,8 @@ type Promos = {
   rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
   tiers: Record<string, { rakeback: number; levelUp: number }>;
   race: { poolUsd: number; paid: number };
-  rain: { everyMin: number; poolUsd: number; seats: number };
+  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean };
+  rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   refRate: number;
   originalsX: number;
 };
@@ -1905,23 +1912,41 @@ async function promosPage() {
         ${save('race')}
       </form>
       <form class="card form" data-pf="rain">
-        <div class="card-h"><h2>Chat rain</h2></div>
-        <p class="muted small">A cash pool dropped in chat; the first players to join share it.</p>
+        <div class="card-h"><h2>Chat rain</h2><a class="lnk small" href="#/rain">Draws</a></div>
+        <p class="muted small">Free. Players join while it's open; when the timer ends, up to this many are picked at random and share the pool equally.</p>
         <div class="pgrid">
           <label>Every (minutes)${n('everyMin', pr.rain.everyMin, '1')}</label>
+          <label>Open to join (seconds)${n('windowSec', pr.rain.windowSec, '1')}</label>
           <label>Pool (USD)${n('poolUsd', pr.rain.poolUsd)}</label>
-          <label>Seats${n('seats', pr.rain.seats, '1')}</label>
+          <label>Winners (most)${n('seats', pr.rain.seats, '1')}</label>
         </div>
+        <div class="chk"><label><input type="checkbox" name="activeOnly" ${pr.rain.activeOnly ? 'checked' : ''} ${dis}> Bet with real money in the last 24 hours</label><label><input type="checkbox" name="verifiedOnly" ${pr.rain.verifiedOnly ? 'checked' : ''} ${dis}> Confirmed email</label></div>
         <p class="muted small" data-cost="rain"></p>
         ${save('rain')}
       </form>
     </section>
     <section class="cols2">
+      <form class="card form" data-pf="rainPot">
+        <div class="card-h"><h2>Rain Pot</h2><label class="tgl"><input type="checkbox" name="enabled" ${pr.rainPot.enabled ? 'checked' : ''} ${dis}><span>${pr.rainPot.enabled ? 'On' : 'Off'}</span></label></div>
+        <p class="muted small">The bigger rain, paid to enter. The casino seeds the pot, every entry adds to it, and a share of entrants win it in equal parts when the timer ends. Same eligibility as the free rain.</p>
+        <div class="pgrid">
+          <label>Every (minutes)${n('everyMin', pr.rainPot.everyMin, '1')}</label>
+          <label>Open to enter (minutes)${n('windowMin', pr.rainPot.windowMin, '1')}</label>
+          <label>Entry (USD)${n('entryUsd', pr.rainPot.entryUsd)}</label>
+          <label>Casino seed (USD)${n('seedUsd', pr.rainPot.seedUsd, '1')}</label>
+          <label>Entrants who win<span class="inl">${n('winPct', +(pr.rainPot.winPct * 100).toFixed(2), '1')}<em>%</em></span></label>
+          <label>Winners (most)${n('maxWinners', pr.rainPot.maxWinners, '1')}</label>
+        </div>
+        <p class="muted small" data-cost="rainPot"></p>
+        ${save('rainPot')}
+      </form>
       <form class="card form" data-pf="refRate">
         <div class="card-h"><h2>Refer-A-Friend</h2></div>
         <label>Commission (% of what a referred friend wagers)<span class="inl">${pctIn('refRate', pr.refRate)}<em>%</em></span><small>0.30% is 10% of a 3% house edge</small></label>
         ${save('refRate')}
       </form>
+    </section>
+    <section class="cols2">
       <form class="card form" data-pf="originalsX">
         <div class="card-h"><h2>VIP progress</h2></div>
         <label>Originals count towards VIP ×<span class="inl">${n('originalsX', pr.originalsX, '0.5')}<em>×</em></span><small>Crash, Plinko, Wheel, Chicken and Blackjack wagers count this many times</small></label>
@@ -1940,7 +1965,13 @@ async function promosPage() {
     set('welcome', `Up to $${(v('welcome', 'count') * v('welcome', 'betUsd')).toFixed(2)} of spins per new depositor.`);
     set('rewards', `A player who claims every day pays out $${(v('rewards', 'dailyBonus') * 30 + v('rewards', 'dailyReload') * 30).toFixed(0)} a month in daily bonuses. Someone wagering $10,000 a week gets $${Math.min(v('rewards', 'weeklyCap'), (10_000 * v('rewards', 'weeklyPct')) / 100).toFixed(2)} weekly and $${Math.min(v('rewards', 'monthlyCap'), (43_000 * v('rewards', 'monthlyPct')) / 100).toFixed(2)} monthly.`);
     set('race', `1st place wins about $${(() => { const p = v('race', 'paid'); let h = 0; for (let i = 1; i <= p; i++) h += 1 / i; return h ? Math.floor(v('race', 'poolUsd') / h) : 0; })().toLocaleString('en-US')} a day; $${(v('race', 'poolUsd') * 30).toLocaleString('en-US')} a month in total.`);
-    set('rain', `$${((v('rain', 'poolUsd') * 1440) / Math.max(5, v('rain', 'everyMin'))).toFixed(0)} a day if every drop fills.`);
+    set('rain', `$${((v('rain', 'poolUsd') * 1440) / Math.max(5, v('rain', 'everyMin'))).toFixed(0)} a day. With every seat filled each winner gets $${(v('rain', 'poolUsd') / Math.max(1, v('rain', 'seats'))).toFixed(2)}.`);
+    {
+      const n100 = 100, seed = v('rainPot', 'seedUsd'), entry = v('rainPot', 'entryUsd'), pct = v('rainPot', 'winPct') / 100;
+      const wins = Math.max(1, Math.min(v('rainPot', 'maxWinners'), Math.round(n100 * pct)));
+      const pot = seed + entry * n100;
+      set('rainPot', `With ${n100} entrants: a $${pot.toLocaleString('en-US')} pot, ${wins} winners get $${(pot / wins).toFixed(2)} each. The casino pays $${(seed * (1440 / Math.max(15, v('rainPot', 'everyMin')))).toLocaleString('en-US')} a day in seeds.`);
+    }
   };
   costs();
   pg.addEventListener('input', costs);
@@ -1956,7 +1987,8 @@ async function promosPage() {
       else if (k === 'rewards') patch = { rewards: { dailyBonus: num('dailyBonus'), dailyReload: num('dailyReload'), weeklyPct: num('weeklyPct') / 100, weeklyCap: num('weeklyCap'), monthlyPct: num('monthlyPct') / 100, monthlyCap: num('monthlyCap') } };
       else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`) }])) };
       else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
-      else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), poolUsd: num('poolUsd'), seats: num('seats') } };
+      else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on' } };
+      else if (k === 'rainPot') patch = { rainPot: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowMin: num('windowMin'), entryUsd: num('entryUsd'), seedUsd: num('seedUsd'), winPct: num('winPct') / 100, maxWinners: num('maxWinners') } };
       else if (k === 'refRate') patch = { refRate: num('refRate') / 100 };
       else patch = { originalsX: num('originalsX') };
       try {
@@ -1968,6 +2000,59 @@ async function promosPage() {
       }
     }),
   );
+}
+
+type RainRow = { id: string; kind: 'house' | 'pot' | 'admin'; seedUsd: number; entryUsd: number; seats: number; winShare?: number; opensAt: number; closesAt: number; status: 'open' | 'drawn'; entrants: { name: string }[]; serverSeedHash: string; serverSeed?: string; winners?: { name: string; amountUsd: number }[]; eachUsd?: number; potUsd: number; drawnAt?: number; createdBy?: string };
+const RAIN_KIND: Record<string, string> = { house: 'Free rain', pot: 'Rain Pot', admin: 'Staff rain' };
+/** Chat rain: every draw (who joined, who won, the fair seed) and a button to start one now */
+async function rainPage() {
+  title('Chat rain');
+  const rows = await call<RainRow[]>('rains', { limit: 100 });
+  const w = can('settings:write');
+  const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  const drawn = rows.filter((r) => r.status === 'drawn');
+  const paid = drawn.reduce((a, r) => a + (r.winners?.length ?? 0) * (r.eachUsd ?? 0), 0);
+  const entries = rows.filter((r) => r.kind === 'pot').reduce((a, r) => a + r.entrants.length * r.entryUsd, 0);
+  page(`
+    <div class="page-h"><p class="muted">Players join a rain while it's open; when the timer ends, winners are picked at random and share the pot equally. Each draw is provably fair: the seed's hash is shown while the rain is open, and the seed after the draw. Amounts and timing are on <a class="lnk" href="#/promos">Promotions &amp; VIP</a>.</p></div>
+    <section class="kpis kpis4">
+      <div class="kpi"><span>Draws</span><b>${drawn.length}</b></div>
+      <div class="kpi"><span>Paid to winners</span><b>${usd(Math.round(paid * 100) / 100)}</b></div>
+      <div class="kpi"><span>Rain Pot entries</span><b>${usd(entries)}</b></div>
+      <div class="kpi"><span>Open now</span><b>${rows.filter((r) => r.status === 'open').length}</b></div>
+    </section>
+    ${w ? `<form class="card form" data-start-rain>
+      <div class="card-h"><h2>Start a rain now</h2></div>
+      <p class="muted small">Free to join for players who meet the rain rules. It shows in chat straight away and is drawn when its timer ends.</p>
+      <div class="pgrid">
+        <label>Pool (USD)<input name="poolUsd" type="number" step="1" min="1" value="100"></label>
+        <label>Winners (most)<input name="seats" type="number" step="1" min="1" value="20"></label>
+        <label>Open to join (seconds)<input name="windowSec" type="number" step="5" min="15" value="60"></label>
+      </div>
+      <button class="btn gold sm" type="submit">Start rain</button>
+    </form>` : ''}
+    <div class="card"><div class="card-h"><h2>Rains</h2><span class="muted small">Newest first</span></div>
+      ${rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Opened</th><th>Type</th><th class="r">Pot</th><th class="r">Entry</th><th class="r">Joined</th><th class="r">Winners</th><th class="r">Each</th><th>Status</th><th>Fair seed</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr><td class="nowrap">${new Date(r.opensAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+          <td>${RAIN_KIND[r.kind] ?? r.kind}${r.createdBy ? `<div class="muted small">${esc(r.createdBy)}</div>` : ''}</td>
+          <td class="r">${usd(r.potUsd)}</td><td class="r">${r.entryUsd ? usd(r.entryUsd) : '<span class="muted">free</span>'}</td>
+          <td class="r">${r.entrants.length}</td><td class="r" title="${esc((r.winners ?? []).map((x) => x.name).join(', '))}">${r.status === 'drawn' ? r.winners?.length ?? 0 : '—'}</td>
+          <td class="r">${r.status === 'drawn' && r.eachUsd ? usd(r.eachUsd) : '—'}</td>
+          <td>${r.status === 'open' ? (r.closesAt > Date.now() ? '<span class="pill s-open">open</span>' : '<span class="pill">drawing</span>') : '<span class="pill s-closed">drawn</span>'}</td>
+          <td class="mono small" title="Hash ${esc(r.serverSeedHash)}">${r.serverSeed ? esc(r.serverSeed.slice(0, 12)) + '…' : esc(r.serverSeedHash.slice(0, 12)) + '… (hash)'}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty small">No rains yet. One is made the first time a player sees it open in chat.</div>'}
+    </div>`);
+  $('[data-page]').querySelector<HTMLFormElement>('[data-start-rain]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target as HTMLFormElement);
+    try {
+      await call('startRain', { input: { poolUsd: Number(fd.get('poolUsd')), seats: Number(fd.get('seats')), windowSec: Number(fd.get('windowSec')) } });
+      toast('Rain started. Players see it in chat now', 'ok');
+      void rainPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
 }
 
 async function freeSpinsPage() {

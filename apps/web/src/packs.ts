@@ -20,7 +20,7 @@ export interface Opened {
   id: string; packId: string; packName: string; gameId: string; title: string; tier: number; chance: number; currency: string; value: number; sellValue: number;
   worth?: number; status: 'unclaimed' | 'redeemed' | 'sold'; demo?: boolean; createdAt: number;
   /** Play was pressed but its spins wait behind another set: still in Your prizes, still sellable */
-  waiting?: boolean; grantId?: string;
+  waiting?: boolean; grantId?: string; left?: number; started?: boolean; queued?: boolean;
   prize: { id: string; gameId: string; kind: 'spins' | 'bonus'; mode: string; count: number; bet: number };
   serverSeed: string; serverSeedHash: string; clientSeed: string; nonce: number; ticket: number;
 }
@@ -845,7 +845,8 @@ export async function redeem(o: Opened, btn?: HTMLButtonElement) {
   if (btn) btn.disabled = true;
   // free spins already under way on this game finish first: say so, and let the player keep the prize for later instead
   const next = o.prize.kind === 'bonus' ? { title: modeName(o.prize.gameId, o.prize.mode), sub: `Free bonus round · ${cash(o.prize.bet, o.currency)} bet` } : { title: `${o.prize.count} free spins`, sub: `${cash(o.prize.bet, o.currency)} each` };
-  const when = await ctx.finishFirst(o.prize.gameId, next, '', 'Keep for later');
+  // its own spins never block it; another set under way on the game does
+  const when = await ctx.finishFirst(o.prize.gameId, next, o.grantId ?? '', 'Keep for later');
   if (!when) {
     if (btn) btn.disabled = false;
     return;
@@ -858,7 +859,7 @@ export async function redeem(o: Opened, btn?: HTMLButtonElement) {
   try {
     const r = await ctx.api().call<{ gameId: string; grant: { id: string } }>('lobby', 'redeemPack', { playerId: ctx.player(), openId: o.id });
     // queued behind a set under way: it stays in Your prizes (and can still be sold) until its first spin
-    prizes = prizes.map((x) => (x.id === o.id ? { ...x, status: 'redeemed', waiting: when === 'after', grantId: r.grant?.id } : x));
+    prizes = prizes.map((x) => (x.id === o.id ? { ...x, status: 'redeemed', waiting: true, queued: when === 'after', left: o.prize.count, grantId: r.grant?.id } : x));
     ctx.changed();
     closeOverlay();
     ctx.launch(r.gameId, r.grant?.id);
@@ -897,12 +898,13 @@ export function packsPage() {
 export function prizeRow(o: Opened) {
   const [what, game] = o.title.split(': ');
   const head = o.prize.kind === 'spins' ? `${o.prize.count} free spins` : what!.replace(/ at .*/, '');
-  const sub = `${o.waiting ? 'Up next · ' : ''}${game ?? ''} · ${o.prize.kind === 'spins' ? `${cash(o.prize.bet, o.currency)} each` : `${cash(o.prize.bet, o.currency)} bet`}`;
+  const state = o.started ? `${o.left} of ${o.prize.count} left · ` : o.queued ? 'Up next · ' : '';
+  const sub = `${state}${game ?? ''} · ${o.prize.kind === 'spins' ? `${cash(o.prize.bet, o.currency)} each` : `${cash(o.prize.bet, o.currency)} bet`}`;
   const art = ctx.promo(o.gameId);
   return `<div class="rw-row rw-prize t${o.tier}">
     <span class="rw-pz">${art ? `<img src="${esc(art)}" alt="" draggable="false">` : ''}</span>
     <div class="rw-t"><b>${esc(head)}</b><small><i class="rw-tier">${TIER[o.tier]}</i> ${esc(sub)}</small></div>
-    <div class="rw-pz-acts"><button class="btn-claim" data-prize-play="${esc(o.id)}">Play</button><button class="rw-sell" data-prize-sell="${esc(o.id)}">Sell ${cash(o.sellValue, o.currency)}</button></div>
+    <div class="rw-pz-acts"><button class="btn-claim" data-prize-play="${esc(o.id)}">Play</button>${o.started ? '' : `<button class="rw-sell" data-prize-sell="${esc(o.id)}">Sell ${cash(o.sellValue, o.currency)}</button>`}</div>
   </div>`;
 }
 

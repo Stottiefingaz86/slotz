@@ -118,17 +118,10 @@ describe('refer-a-friend', () => {
 });
 
 describe('chat money', () => {
-  it('rain pays once while open; spending checks the balance', async () => {
-    let now = 15 * 60_000 * 1000 + 5_000; // 5 s into a drop
+  it('chat spending checks the balance (rain itself: rain.test.ts)', async () => {
+    const now = 15 * 60_000 * 1000 + 5_000;
     const { p } = await setup(() => now);
     await p.adjustBalance(`${HOUSE}:ann`, 'USDT', 10 * MICRO, 'test', 'test');
-    const r = await p.rainInfo();
-    const c = await p.rainClaim(HOUSE, 'ann', 'USDT', r.id);
-    expect(c.shareUsd).toBeGreaterThan(0.7);
-    expect(c.shareUsd).toBeLessThan(1.8);
-    await expect(p.rainClaim(HOUSE, 'ann', 'USDT', r.id)).rejects.toThrow();
-    now += 120_000;
-    await expect(p.rainClaim(HOUSE, 'bob', 'USDT', r.id)).rejects.toThrow();
     const s = await p.chatSpend(HOUSE, 'ann', 'USDT', 'rain', 5, 'chat');
     expect(s.amount).toBe(5 * MICRO);
     await expect(p.chatSpend(HOUSE, 'ann', 'USDT', 'tip', 1001, 'bob')).rejects.toThrow();
