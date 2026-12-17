@@ -4075,3 +4075,8 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .hdr-r .ha-xp .ic { width: 22px; height: 22px; }
 @media (min-width: 768px) { .hdr-r .ha-xp { width: 58px; height: 58px; border-radius: 12px; } }
 body.signed-out .xpm { right: 24px; }
+
+/* popups and search lock the page by its root only: locking <body> too made it a scroll container of its own, and
+   the sticky side nav re-anchored to it, jumping up while a popup was open and back down on close */
+html:has(body > .modal), html:has(body.sx-open) { overflow: hidden !important; }
+html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
