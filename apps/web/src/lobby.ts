@@ -1499,18 +1499,15 @@ function landingPage() {
         <span class="lp-th-fan">${games.slice(0, 3).map((g, i) => `<img style="--i:${i - Math.min(2, games.length - 1) / 2}" src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">`).join('')}</span>
         <span class="lp-th-go">Show all games${svg('chev')}</span></button>`)
       .join('')}</div></section>`;
-  const promoRow = `<section class="row lp-promo"><div class="row-h"><h2>${svg('races', 'ic row-ic')}Races &amp; Tournaments</h2></div><div class="lp-pr" data-lp-pr>${lpPromo()}</div></section>`;
   const tiers: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
   const myTier = signedIn() ? v?.level.tier ?? 'none' : 'none';
-  const vipBlock = `<section class="lp-vip3">
-      <div class="lv3-t"><span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2>
+  const vipBlock = `<section class="lp-vip4"><i class="lv4-glare" aria-hidden="true"></i>
+      <div class="lv3-t"><span class="lv4-k"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2>
         <p>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</p>
         <button class="lp-btn go" data-view="vip">See the VIP Club</button></div>
-      <div class="lv3-card foil t-none" data-view="vip" role="button" tabindex="0"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-        <div class="lv3-in"><small>Six tiers, thirty levels</small>
-          <div class="lv3-row">${tiers.map(([id, n]) => `<span class="lv3-m${id === myTier ? ' me' : ''}">${badge(id, 'lg')}<b>${n}</b></span>`).join('')}</div>
-          ${signedIn() && v ? `<div class="lv3-me"><span><b>${esc(v.level.tier === 'none' ? 'Unranked' : v.level.name)}</b>${v.next ? `<em>${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}</em>` : ''}</span><i class="lv3-bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></div>` : ''}
-        </div>
+      <div class="lv4-r" data-view="vip" role="button" tabindex="0"><small>Six tiers, thirty levels</small>
+        <div class="lv3-row">${tiers.map(([id, n]) => `<span class="lv3-m${id === myTier ? ' me' : ''}">${badge(id, 'lg')}<b>${n}</b>${id === myTier ? '<em>You</em>' : ''}</span>`).join('')}</div>
+        ${signedIn() && v ? `<div class="lv3-me"><span><b>${esc(v.level.tier === 'none' ? 'Unranked' : v.level.name)}</b>${v.next ? `<em>${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}</em>` : ''}</span><i class="lv3-bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></div>` : ''}
       </div>
     </section>`;
   const rewards: [string, string, string, string][] = [
@@ -1531,7 +1528,6 @@ function landingPage() {
     row('trending', 'Trending Games', 'spark', trending.map(tile).join('')),
     row('originals', `${state.studio} Originals`, 'originals', originals.map(tile).join(''), VIP2),
     themeRow,
-    promoRow,
     vipBlock,
     rewardBlock,
   ].join('');

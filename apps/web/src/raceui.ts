@@ -195,11 +195,14 @@ export function homeCard() {
   const r = race;
   if (!r) return '';
   const left = parts(r.endsAt - Date.now());
-  return `<div class="rh3" data-race role="button" tabindex="0">
-    <div class="rh3-top"><span class="rh3-plate foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rc-flag" aria-hidden="true"></i></span>
-      <span class="rh3-t"><small>Daily race</small><b>${c.esc(r.name)}</b><em>Every wager matters. Race to the top.</em></span>
-      <span class="th-clock">${c.svg('recent')}Ends in <b data-rc-left>${left.h ? `${left.h}h ${pad(left.m)}m` : `${left.m}m ${pad(left.s)}s`}</b></span></div>
-    <div class="pt-facts"><span><small>Prize pool</small><b>${usd0(r.poolUsd)}</b></span><span><small>Paid places</small><b>Top ${r.paid}</b></span><span><small>Your place</small><b>${r.me.rank ? ord(r.me.rank) : '—'}</b></span></div>
-    <div class="rh3-f"><span>${r.me.rank ? `<b>${usd(r.me.wageredUsd)}</b> wagered${r.me.prizeUsd ? ` · <b>${usd(r.me.prizeUsd)}</b> prize` : ''}` : 'Your first bet on any game enters you'}</span><span class="rh3-go">Leaderboard${c.svg('chev')}</span></div>
+  const top = r.board.slice(0, 3);
+  return `<div class="rh4" data-race role="button" tabindex="0"><i class="lv4-glare" aria-hidden="true"></i>
+    <div class="rh4-top"><span class="rh4-t"><small><i class="rc-flag" aria-hidden="true"></i>Daily race</small><b>${c.esc(r.name)}</b></span>
+      <span class="rh4-clock"><small>Ends in</small><b data-rc-left>${left.h ? `${left.h}h ${pad(left.m)}m` : `${left.m}m ${pad(left.s)}s`}</b></span></div>
+    <div class="rh4-mid">
+      <div class="rh4-pool"><small>Prize pool</small><b>${usd0(r.poolUsd)}</b><em>Shared by the top ${r.paid}, every day</em></div>
+      <ol class="rh4-lb">${top.map((x) => `<li><span class="rh4-r r${x.rank}">${x.rank}</span><b>${c.esc(x.name)}</b><em>${usd0(x.wageredUsd)}</em></li>`).join('')}</ol>
+    </div>
+    <div class="rh4-me"><span>${r.me.rank ? `You’re <b>${ord(r.me.rank)}</b> · ${usd(r.me.wageredUsd)} wagered${r.me.prizeUsd ? ` · <b>${usd(r.me.prizeUsd)}</b> prize` : ''}` : 'Your first bet on any game enters you'}</span><span class="rh4-go">Leaderboard${c.svg('chev')}</span></div>
   </div>`;
 }

@@ -3183,3 +3183,55 @@ body.page-start .tabs { display: none; }
   .player.tour:not(.mini):not(.portrait) { --pl-avail: calc(100dvh - var(--pl-t, var(--hdr-h)) - 182px) !important; }
   .player.tour:not(.mini):not(.portrait).theatre { --pl-avail: calc(100dvh - var(--pl-t, var(--hdr-h)) - 172px) !important; }
 }
+
+/* Home VIP: the whole block is one silver foil card, like Refer-A-Friend's; the real tier medals sit on it */
+.lp-vip4 { position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) minmax(440px, 600px); gap: 36px; align-items: center; margin-top: 34px; padding: 38px 40px; border-radius: 28px; color: #12161a;
+  background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 28%, #a9b3bd 56%, #dfe4e9 82%, #c3cbd2 100%); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35); }
+.lv4-glare { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 45% 90% at 62% 30%, rgba(255, 255, 255, 0.55), transparent 65%), linear-gradient(118deg, transparent 40%, rgba(255, 255, 255, 0.35) 50%, transparent 60%); }
+.lp-vip4 .lv4-k { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(18, 22, 26, 0.6); }
+.lp-vip4 .lv4-k .vp-crown { background: rgba(18, 22, 26, 0.6) !important; }
+.lp-vip4 .lv3-t h2 { color: #12161a; }
+.lp-vip4 .lv3-t p { color: #3d4650; }
+.lv4-r { display: flex; flex-direction: column; gap: 16px; padding: 22px 22px 20px; border-radius: 22px; background: rgba(255, 255, 255, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 8px 24px rgba(40, 50, 60, 0.12); cursor: pointer; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lv4-r:hover { transform: translateY(-2px); }
+.lv4-r > small { font-size: 12px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(18, 22, 26, 0.55); }
+.lp-vip4 .lv3-m { position: relative; }
+.lp-vip4 .lv3-m > :first-child { max-width: 72px; filter: drop-shadow(0 8px 12px rgba(30, 40, 50, 0.3)); }
+.lp-vip4 .lv3-m b { color: #1b2025; }
+.lp-vip4 .lv3-m em { position: absolute; top: -8px; right: 2px; font-style: normal; font-size: 10.5px; font-weight: 900; padding: 3px 7px; border-radius: 999px; background: #12161a; color: #fff; }
+.lp-vip4 .lv3-m.me b { text-decoration: none; }
+.lp-vip4 .lv3-me { background: #12161a; }
+@media (max-width: 1150px) { .lp-vip4 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .lp-vip4 { padding: 24px 20px; } }
+
+/* Home race card: silver foil like the VIP block, filled with the live race: pool, top three, you */
+.rh4 { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 16px; padding: 22px 22px 16px; border-radius: 18px; color: #12161a; cursor: pointer;
+  background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 28%, #a9b3bd 56%, #dfe4e9 82%, #c3cbd2 100%); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35); transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); min-width: 0; }
+.rh4:hover { transform: translateY(-3px); }
+.rh4-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rh4-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rh4-t small { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(18, 22, 26, 0.6); }
+.rh4-t small .rc-flag { width: 14px; height: 14px; background: rgba(18, 22, 26, 0.6); }
+.rh4-t b { font-size: 26px; font-style: italic; font-weight: 900; letter-spacing: -0.02em; }
+.rh4-clock { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 50px; padding: 0 14px; border-radius: 14px; background: #12161a; color: #fff; }
+.rh4-clock small { font-size: 9.5px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+.rh4-clock b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.rh4-mid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; align-items: center; }
+.rh4-pool { display: flex; flex-direction: column; line-height: 1.05; }
+.rh4-pool small { font-size: 12px; font-weight: 800; color: rgba(18, 22, 26, 0.55); }
+.rh4-pool b { font-size: 40px; font-weight: 900; letter-spacing: -0.02em; margin: 3px 0 5px; }
+.rh4-pool em { font-style: normal; font-size: 12.5px; color: #3d4650; }
+.rh4-lb { list-style: none; margin: 0; padding: 6px; border-radius: 14px; background: rgba(255, 255, 255, 0.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rh4-lb li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; font-size: 13px; min-width: 0; }
+.rh4-lb li b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.rh4-lb li em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rh4-r { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 11.5px; font-weight: 900; color: #12161a; background: #fff; box-shadow: 0 2px 6px rgba(30, 40, 50, 0.2); }
+.rh4-r.r1 { background: linear-gradient(135deg, #fff6d6, #e9c25a); }
+.rh4-r.r2 { background: linear-gradient(135deg, #ffffff, #b9c2ca); }
+.rh4-r.r3 { background: linear-gradient(135deg, #ffd9bf, #c9773f); }
+.rh4-me { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding: 8px 8px 8px 14px; border-radius: 14px; background: #12161a; color: #c5cdd5; font-size: 13px; }
+.rh4-me b { color: #fff; }
+.rh4-go { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 14px; border-radius: 10px; background: #fff; color: #12161a; font-weight: 800; font-size: 13.5px; }
+.rh4-go .ic { width: 13px; height: 13px; }
+@media (max-width: 1250px) { .rh4-mid { grid-template-columns: 1fr; } }
