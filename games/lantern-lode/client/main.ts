@@ -998,6 +998,8 @@ function intro(done: () => void) {
 // ------------------------------------------------------------------ chrome + controls
 function sync() {
   chrome.setLocked(st.busy || st.auto > 0);
+  // operator free spins fix the bet: show it and lock the bet until they're used
+  chrome.setFreeBet(st.remote?.rgs?.freeRound?.('base')?.bet);
   chrome.setSpin({ icon: 'spin', busy: st.busy && !st.auto, autoLeft: st.auto ? st.auto : null });
   chrome.setTurbo(st.turbo);
 }
@@ -1382,7 +1384,7 @@ async function start() {
       bets: st.bets,
       betIndex: st.betIndex,
       onBet: (i) => {
-        if (st.busy || st.auto) return;
+        if (st.busy || st.auto || st.remote?.rgs?.freeRound?.('base')) return;
         st.betIndex = Math.max(0, Math.min(st.bets.length - 1, i));
         store.set('bet', String(bet()));
         chrome.setBet(st.betIndex);

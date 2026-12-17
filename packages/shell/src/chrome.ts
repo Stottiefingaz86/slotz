@@ -187,12 +187,12 @@ export class GameChrome {
       const bar = this.o.bar;
       if (bar && a === 'spin') return this.autoLeft !== null ? bar.onStopAuto() : bar.onSpin();
       if (bar && (a === 'betUp' || a === 'betDown')) {
-        if (this.locked) return;
+        if (this.locked || this.freeBet !== undefined) return;
         const i = Math.max(0, Math.min(bar.bets.length - 1, bar.betIndex + (a === 'betUp' ? 1 : -1)));
         return this.pickBet(i);
       }
-      if (bar && a === 'bet') return this.locked ? undefined : this.small('bet');
-      if (bar && a.startsWith('betAt:')) return this.pickBet(Number(a.slice(6)));
+      if (bar && a === 'bet') return this.locked || this.freeBet !== undefined ? undefined : this.small('bet');
+      if (bar && a.startsWith('betAt:') && this.freeBet === undefined) return this.pickBet(Number(a.slice(6)));
       if (bar && a === 'turbo') return bar.onTurbo?.();
       if (bar && a === 'auto') return this.autoLeft !== null ? bar.onStopAuto() : this.locked ? undefined : this.small('auto');
       if (bar && a.startsWith('autoN:')) {
@@ -254,10 +254,19 @@ export class GameChrome {
     bar.betIndex = i;
     this.q('[data-c-v=bet]').innerHTML = this.cash(bar.bets[i]!);
   }
+  /** operator free spins: the bet shows the grant's bet and is locked until they're used (undefined: back to normal) */
+  setFreeBet(x?: number) {
+    this.freeBet = x;
+    const bar = this.o.bar;
+    if (bar) this.q('[data-c-v=bet]').innerHTML = this.cash(x ?? bar.bets[bar.betIndex]!);
+    this.setLocked(this.locked);
+  }
+  private freeBet?: number;
   /** bet and autoplay can't change while a round is in play */
   setLocked(on: boolean) {
     this.locked = on;
-    this.root.querySelectorAll<HTMLButtonElement>('[data-c=betUp],[data-c=betDown],[data-c=bet]').forEach((b) => (b.disabled = on));
+    const lock = on || this.freeBet !== undefined;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-c=betUp],[data-c=betDown],[data-c=bet]').forEach((b) => (b.disabled = lock));
   }
   /** turbo level 0, 1 or 2: lights the dots */
   setTurbo(level: number) {

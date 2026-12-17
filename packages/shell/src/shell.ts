@@ -250,6 +250,7 @@ export class Shell {
       if (el.dataset.a !== 'spin' && el.dataset.a !== 'betUp' && el.dataset.a !== 'betDown' && !el.dataset.bet) this.game.sound?.click();
       if (el.dataset.tab) return this.setTab(el.dataset.tab as Tab);
       if (el.dataset.bet) {
+        if (this.game.freeBet !== undefined) return;
         const to = Number(el.dataset.bet);
         if (to !== this.game.betIndex) sfx.bet(to > this.game.betIndex, to / Math.max(1, this.game.betLevels.length - 1));
         this.game.betIndex = to;
@@ -272,9 +273,9 @@ export class Shell {
           this.setSetting('sound', on);
           break;
         }
-        case 'bet': if (!this.game.busy) this.open('bet'); break;
+        case 'bet': if (!this.game.busy && this.game.freeBet === undefined) this.open('bet'); break;
         case 'betUp': case 'betDown': {
-          if (this.game.busy || this.auto.left) break;
+          if (this.game.busy || this.auto.left || this.game.freeBet !== undefined) break;
           const n = this.game.betIndex + (el.dataset.a === 'betUp' ? 1 : -1);
           const to = Math.max(0, Math.min(this.game.betLevels.length - 1, n));
           if (to !== this.game.betIndex) sfx.bet(to > this.game.betIndex, to / Math.max(1, this.game.betLevels.length - 1));
@@ -283,7 +284,7 @@ export class Shell {
           if (this.openSheet === 'bet') this.renderBets();
           break;
         }
-        case 'buy': if (!this.game.busy && !this.auto.left) this.open('buy'); break;
+        case 'buy': if (!this.game.busy && !this.auto.left && this.game.freeBet === undefined) this.open('buy'); break;
         case 'buyConfirm': this.close(); void this.play('bonusBuy'); break;
         case 'buyPick': {
           const id = el.dataset.buy!;
@@ -817,7 +818,8 @@ export class Shell {
     turbo.classList.toggle('on', lvl > 0);
     turbo.querySelectorAll('.lvl i').forEach((el, i) => el.classList.toggle('f', i < lvl));
     this.q('[data-a=auto]').classList.toggle('on', this.auto.left > 0);
-    this.root.querySelectorAll<HTMLButtonElement>('.sm-bar [data-a=bet], .sm-bar [data-a=buy], .sm-bar [data-a=betUp], .sm-bar [data-a=betDown]').forEach((b) => (b.disabled = busy || this.auto.left > 0));
+    this.root.querySelectorAll<HTMLButtonElement>('.sm-bar [data-a=bet], .sm-bar [data-a=buy], .sm-bar [data-a=betUp], .sm-bar [data-a=betDown]').forEach((b) => (b.disabled = busy || this.auto.left > 0 || g.freeBet !== undefined));
+    this.root.querySelector('.sm-bar')?.classList.toggle('free-lock', g.freeBet !== undefined);
     const bd = this.q<HTMLButtonElement>('.sm-bar [data-a=betDown]');
     const bu = this.q<HTMLButtonElement>('.sm-bar [data-a=betUp]');
     if (!bd.disabled) bd.disabled = g.betIndex === 0;

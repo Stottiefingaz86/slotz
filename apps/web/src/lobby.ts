@@ -509,6 +509,7 @@ function logout() {
       state.player = 'guest-' + Math.random().toString(36).slice(2, 8);
       store.set('player', state.player);
       store.set('nick', '');
+      playerChanged();
     }
     close();
     $('[data-hpop]').hidden = true;
@@ -587,6 +588,7 @@ function signIn(mode: 'in' | 'up') {
       try {
         const r = await state.api.call<{ playerId: string; name: string; verified?: boolean; testCode?: string }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency });
         state.player = r.playerId;
+        playerChanged();
         if (r.verified === false) {
           store.set('player', r.playerId);
           prefs.nick = r.name;
@@ -708,9 +710,9 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
       root.innerHTML = `${head()}<div class="ob-wel"><span class="ob-badge">${badge('none', 'lg')}</span>
         <h2>Welcome, ${esc(st.name)}!</h2><p class="ob-sub">You're in. Here's what's waiting:</p>
         <ul class="ob-perks">
-          <li class="ob-perk-hi">${svg('buy')}<span><b>${welcome.count} free spins on ${esc(welcome.gameName)}</b>Unlocked by your first deposit of $${welcome.minUsd} or more.</span></li>
-          <li>${svg('gift')}<span><b>Rakeback from your first bet</b>Every wager pays some back, claim it any time.</span></li>
-          <li>${svg('races')}<span><b>The daily $25k race</b>Your first bet enters you.</span></li>
+          <li class="ob-perk-hi"><i class="ob-plate">${svg('buy')}</i><span><b>${welcome.count} free spins on ${esc(welcome.gameName)}</b>Unlocked by your first deposit of $${welcome.minUsd} or more.</span></li>
+          <li><i class="ob-plate">${svg('gift')}</i><span><b>Rakeback from your first bet</b>Every wager pays some back, claim it any time.</span></li>
+          <li><i class="ob-plate">${svg('races')}</i><span><b>The daily $25k race</b>Your first bet enters you.</span></li>
         </ul>
         <button class="ob-go" data-ob-dep>Deposit $${welcome.minUsd}+ and get ${welcome.count} free spins</button>
         <button class="ob-ghost" data-ob-skip>Look around first</button></div>`;
@@ -845,6 +847,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
           st.code = r.testCode ?? '';
           state.player = r.playerId;
           store.set('player', r.playerId);
+          playerChanged();
         }
         if (ref) await state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
         prefs.email = st.email;
@@ -1433,7 +1436,7 @@ function bindRefer(root: HTMLElement) {
       pend.close();
       rollBalance(r.balance);
       confetti(b);
-      toast(`${money(r.amount, state.currency)} added to your balance.`, 'ok', { title: 'Commission claimed' });
+      toast(`$${money(r.amount, state.currency).replace(` ${state.currency}`, '')} added to your balance.`, 'ok', { title: 'Commission claimed' });
       await loadRefs();
       rewardsCache = [];
       if (state.view === 'refer') renderContent();
@@ -2874,9 +2877,11 @@ function info(gameId: string) {
  *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
 type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account'; title: string; body: string; at: number; go?: string };
 const NOTE_IC: Record<Note['kind'], string> = { promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield' };
+/** each account keeps its own notifications: a new account on this device starts empty */
+const nk = (k: string) => `${k}:${state.player}`;
 function notes(): Note[] {
   try {
-    return JSON.parse(store.get('notes', '[]') || '[]') as Note[];
+    return JSON.parse(store.get(nk('notes'), '[]') || '[]') as Note[];
   } catch {
     return [];
   }
@@ -2885,38 +2890,47 @@ function addNote(n: Omit<Note, 'at'> & { at?: number }) {
   const list = notes();
   if (list.some((x) => x.id === n.id)) return;
   list.unshift({ ...n, at: n.at ?? Date.now() });
-  store.set('notes', JSON.stringify(list.slice(0, 40)));
+  store.set(nk('notes'), JSON.stringify(list.slice(0, 40)));
   syncBell();
 }
-const seenAt = () => Number(store.get('notesSeen', '0'));
+const seenAt = () => Number(store.get(nk('notesSeen'), '0'));
 function seedNotes() {
+  // the Beta stamps them when this account first sees them; the demo backdates them to look lived-in
   const now = Date.now();
-  addNote({ id: 'promo-gotw', kind: 'promo', title: 'Game of the Week: Power Monger', body: 'Win up to 5,000× your bet. Ends Monday.', go: 'data-play="thunder-wheel"', at: now - 3_600_000 });
-  addNote({ id: 'promo-soon', kind: 'promo', title: 'Races, tournaments and challenges', body: 'They’re on the way. See what’s coming in Promotions.', go: 'data-view="promos"', at: now - 7_200_000 });
+  const back = (ms: number) => (REAL ? now : now - ms);
+  addNote({ id: 'promo-gotw', kind: 'promo', title: 'Game of the Week: Power Monger', body: 'Win up to 5,000× your bet. Ends Monday.', go: 'data-play="thunder-wheel"', at: back(3_600_000) });
+  addNote({ id: 'promo-soon', kind: 'promo', title: 'Races, tournaments and challenges', body: 'They’re on the way. See what’s coming in Promotions.', go: 'data-view="promos"', at: back(7_200_000) });
 }
 /** news that comes from the player's own account: a new VIP level, a deposit, a friend joining */
 let lastLevel = -1;
 function watchNotes() {
   if (vip) {
     const idx = vip.level.index;
-    const known = Number(store.get('noteLevel', '-1'));
+    const known = Number(store.get(nk('noteLevel'), '-1'));
     if (known >= 0 && idx > known) addNote({ id: `level-${idx}`, kind: 'level', title: `You reached ${vip.level.name}`, body: vip.levelUpOwedUsd > 0 ? `Your level-up bonus is waiting in Rewards.` : 'See what your new level unlocks.', go: 'data-view="vip"' });
-    if (idx !== lastLevel) store.set('noteLevel', String(idx));
+    if (idx !== lastLevel) store.set(nk('noteLevel'), String(idx));
     lastLevel = idx;
   }
   if (refs) {
-    const known = Number(store.get('noteFriends', '-1'));
+    const known = Number(store.get(nk('noteFriends'), '-1'));
     if (known >= 0 && refs.friends.length > known) addNote({ id: `friend-${refs.friends.length}`, kind: 'friend', title: 'A friend joined with your link', body: 'You’ll earn on every bet they place.', go: 'data-refer' });
-    store.set('noteFriends', String(refs.friends.length));
+    store.set(nk('noteFriends'), String(refs.friends.length));
   }
 }
 let depCheck = 0;
+/** a different account on this device: its own notifications, checked fresh */
+function playerChanged() {
+  depCheck = 0;
+  lastLevel = -1;
+  seedNotes();
+  syncBell();
+}
 async function checkDeposits() {
   if (Date.now() - depCheck < 30_000 || !signedIn()) return;
   depCheck = Date.now();
   try {
     const txs = await state.api.call<MyTx[]>('lobby', 'myTransactions', { playerId: state.player, limit: 20 });
-    for (const t of txs.filter((x) => x.type === 'deposit' && x.status === 'ok')) addNote({ id: `dep-${t.id}`, kind: 'deposit', title: 'Deposit arrived', body: `${money(t.amount, t.currency)} is in your balance.`, at: t.at });
+    for (const t of txs.filter((x) => x.type === 'deposit' && x.status === 'ok')) addNote({ id: `dep-${t.id}`, kind: 'deposit', title: 'Deposit arrived', body: `$${money(t.amount, t.currency).replace(` ${t.currency}`, '')} is in your balance.`, at: t.at });
   } catch {
     /* next time */
   }
@@ -2994,7 +3008,7 @@ function headerPop(kind: 'notes' | 'account') {
   pop.hidden = false;
   syncHeaderPop();
   if (kind === 'notes') {
-    store.set('notesSeen', String(Date.now()));
+    store.set(nk('notesSeen'), String(Date.now()));
     setTimeout(syncBell, 0);
   }
 }
@@ -3025,6 +3039,9 @@ async function currencyPicker() {
       ? async (usd) => {
           const r = await state.api.call<{ balance: number; first: boolean; welcome?: Welcome & { grantId: string } }>('lobby', 'testDeposit', { playerId: state.player, currency: state.currency, amountUsd: usd });
           rollBalance(r.balance);
+          // the deposit lands in Notifications straight away
+          depCheck = 0;
+          void checkDeposits();
           setTimeout(() => readyToPlay(usd, r.first, r.welcome), 350);
         }
       : undefined,

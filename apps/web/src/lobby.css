@@ -3944,3 +3944,43 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .ob-art-c p { font-size: 14.5px; color: rgba(255, 255, 255, 0.75); max-width: 300px; }
 .ob-mini { margin-top: 4px; gap: 8px; }
 .ob-mini li { height: 28px; padding: 0 11px; border-radius: 9px; background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); font-weight: 700; color: rgba(255, 255, 255, 0.9); }
+
+/* foil panel art: the promo is a wide banner, so show the whole head centred rather than cropping into the face */
+@media (min-width: 761px) {
+  .ob-art.ob-foil > img, .ob-spins-art.ob-foil > img { inset: auto; top: 3%; left: 50%; width: auto; height: 64%; max-width: none; object-fit: initial; transform: translateX(-78%); }
+  .ob-art.ob-foil, .ob-spins-art.ob-foil { background: radial-gradient(120% 60% at 50% 22%, #2a2350 0%, #15132a 45%, #0d1013 80%); }
+}
+@media (min-width: 761px) {
+  .ob-art.ob-foil > img, .ob-spins-art.ob-foil > img { top: 4%; height: 60%;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 98%); mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 98%); }
+}
+
+/* foil panel terms: stamped into the foil in silver, not glass chips */
+.ob-foil .ob-mini { margin-top: 8px; gap: 0; align-items: center; }
+.ob-foil .ob-mini li { height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none;
+  font-size: 11px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: transparent;
+  background-image: linear-gradient(160deg, #ffffff 0%, #d5dbe1 40%, #9aa4ae 70%, #eef2f5 100%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
+.ob-foil .ob-mini li + li::before { content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 12px 2px; border-radius: 50%; vertical-align: middle;
+  background: var(--pk-holo) center / 400% 400%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+
+/* welcome perks, the Refer pattern: dark panels, silver foil plates; the free spins row is the one silver foil card */
+.ob-perks { gap: 10px; }
+.ob-perks li { gap: 14px; padding: 12px 16px 12px 12px; border-radius: 14px; background: #1b2025; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+.ob-plate { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: linear-gradient(145deg, #ffffff 0%, #d5dbe1 35%, #9aa4ae 65%, #eef2f5 100%); box-shadow: inset 0 1px 0 #fff, inset 0 -2px 4px rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.35); }
+.ob-perks .ob-plate .ic { width: 19px; height: 19px; color: #1d2329; }
+.ob-perks span { color: #9aa3ad; font-size: 13px; }
+.ob-perks b { color: #fff; font-size: 14.5px; }
+.ob-perks li.ob-perk-hi { position: relative; overflow: hidden; isolation: isolate; padding: 14px 16px 14px 12px;
+  background: linear-gradient(125deg, #ffffff 0%, #dfe5ea 30%, #a9b3bd 62%, #eef2f5 100%) !important; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 #fff !important; }
+.ob-perks li.ob-perk-hi::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--pk-holo) center / 300% 300%; mix-blend-mode: color-dodge; opacity: 0.18;
+  -webkit-mask: radial-gradient(ellipse 60% 120% at 78% 30%, #000, transparent 70%); mask: radial-gradient(ellipse 60% 120% at 78% 30%, #000, transparent 70%); animation: tag-holo 7s ease-in-out infinite alternate; }
+.ob-perks li.ob-perk-hi::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.7) 48%, transparent 60%) -150% 0 / 250% 100% no-repeat; mix-blend-mode: soft-light; animation: tag-sweep 5.5s ease-in-out infinite; }
+.ob-perk-hi .ob-plate { background: #1d2329; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.25); }
+.ob-perks .ob-perk-hi .ob-plate .ic { color: #fff; }
+.ob-perks .ob-perk-hi b { color: #12161a; }
+.ob-perks .ob-perk-hi span { color: #48525c; }
+@media (prefers-reduced-motion: reduce) { .ob-perks li.ob-perk-hi::before, .ob-perks li.ob-perk-hi::after { animation: none; } }
+.ob-foil .ob-mini { flex-wrap: nowrap; white-space: nowrap; }
+.ob-foil .ob-mini li { letter-spacing: 0.1em; }

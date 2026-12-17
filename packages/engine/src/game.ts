@@ -133,7 +133,9 @@ export class Game {
     this.balance = opts.startBalance ?? 1000;
   }
 
-  get bet() { return this.betLevels[this.betIndex]!; }
+  /** operator free spins in play: their bet is fixed by the grant, so the bet can't change until they're used */
+  get freeBet(): number | undefined { return this.rgs?.freeRound?.('base')?.bet; }
+  get bet() { return this.freeBet ?? this.betLevels[this.betIndex]!; }
 
   /** select an exact bet (adds it to the levels if missing), e.g. for replays */
   forceBet(x: number) {
