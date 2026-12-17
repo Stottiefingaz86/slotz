@@ -111,6 +111,7 @@ function startJobs() {
   every('recovery', 30_000, 5_000);
   every('reconcile', 3600_000, 60_000);
   every('verify', 6 * 3600_000, 120_000);
+  every('events', 6 * 3600_000, 300_000);
 }
 
 // ------------------------------------------------------------------ http helpers

@@ -1,7 +1,7 @@
 import { matches, sortPage, SORT_KEY, type ListQuery, type Store } from './store.js';
 import type { Coll, Collections } from './types.js';
 
-const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings', 'ledger', 'heads', 'recons', 'freeRounds', 'hooks', 'packs', 'packOpens', 'tourEntries'];
+const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings', 'ledger', 'heads', 'recons', 'freeRounds', 'hooks', 'packs', 'packOpens', 'tourEntries', 'events', 'profiles'];
 /**
  * Collections added after games shipped live in a second database. Every game page carries its own copy of
  * this store and opens the main database at version 4; raising that version would lock the shipped games out
@@ -9,7 +9,9 @@ const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'ro
  * collections go here, which only the pages that know about them ever open.
  */
 const SIDE: Coll[] = ['tourEntries'];
-const MAIN = COLLS.filter((c) => !SIDE.includes(c));
+/** the CRM's event stream and player profiles: a third database, for the same reason (no version bumps on the others) */
+const CRM: Coll[] = ['events', 'profiles'];
+const MAIN = COLLS.filter((c) => !SIDE.includes(c) && !CRM.includes(c));
 
 /**
  * IndexedDB store for the in-browser platform demo. Every page of the demo
@@ -20,6 +22,10 @@ export class IdbStore implements Store {
   readonly kind = 'indexeddb';
   private db!: IDBDatabase;
   private side!: IDBDatabase;
+  private crm!: IDBDatabase;
+  private dbFor(c: Coll) {
+    return SIDE.includes(c) ? this.side : CRM.includes(c) ? this.crm : this.db;
+  }
   constructor(private name = 'slotmaker-platform') {}
 
   static async open(name?: string) {
@@ -42,12 +48,21 @@ export class IdbStore implements Store {
       r.onerror = () => rej(r.error);
       r.onblocked = () => rej(new Error('IndexedDB blocked'));
     });
+    s.crm = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(`${s.name}-crm`, 1);
+      r.onupgradeneeded = () => {
+        for (const c of CRM) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('IndexedDB blocked'));
+    });
     return s;
   }
 
   private req<T>(c: Coll, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T>) {
     return new Promise<T>((res, rej) => {
-      const t = (SIDE.includes(c) ? this.side : this.db).transaction(c, mode);
+      const t = this.dbFor(c).transaction(c, mode);
       const r = fn(t.objectStore(c));
       t.oncomplete = () => res(r.result);
       t.onerror = () => rej(t.error);
@@ -83,7 +98,7 @@ export class IdbStore implements Store {
     for (const [c, rows] of Object.entries(data) as [Coll, unknown[]][]) {
       if (!Array.isArray(rows) || !COLLS.includes(c)) continue;
       await new Promise<void>((res, rej) => {
-        const t = (SIDE.includes(c) ? this.side : this.db).transaction(c, 'readwrite');
+        const t = this.dbFor(c).transaction(c, 'readwrite');
         const os = t.objectStore(c);
         for (const r of rows) os.put(r);
         t.oncomplete = () => res();
@@ -97,7 +112,9 @@ export class IdbStore implements Store {
   }
 
   /** keep the demo database small: drop the oldest rounds and txs */
-  async prune(maxRounds = 20_000) {
+  async prune(maxRounds = 20_000, maxEvents = 5_000) {
+    const ne = await this.count('events');
+    if (ne > maxEvents) for (const e of await this.list('events', { desc: false, limit: ne - maxEvents })) await this.del('events', e.id);
     const n = await this.count('rounds');
     if (n <= maxRounds) return;
     const old = await this.list('rounds', { desc: false, limit: n - maxRounds });

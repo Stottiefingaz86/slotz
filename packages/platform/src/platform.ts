@@ -23,6 +23,7 @@ import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } from './promos.js';
 import { mergeContent, validateContent, type Content } from './content.js';
+import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
@@ -35,6 +36,8 @@ import {
   type AuditEntry,
   type FreeRoundGrant,
   type HookDelivery,
+  type PlayerEvent,
+  type PlayerProfile,
   type Head,
   type LedgerEntry,
   type Recon,
@@ -142,10 +145,11 @@ const STATEFUL = ['blackjack', 'chicken'];
 /** a book's tags that mark a feature round (free spins, holds, bonus) the client should be able to replay */
 const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
 
-export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks'] as const;
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events'] as const;
 
-/** Events an operator can subscribe a webhook to */
-export const WEBHOOK_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'] as const;
+const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
+/** Events an operator can subscribe a webhook to: the round server's, then the CRM's player events */
+export const WEBHOOK_EVENTS: string[] = [...RGS_EVENTS, ...Object.keys(EVENT_TYPES).filter((e) => !RGS_EVENTS.includes(e))];
 const extId = (playerId: string) => playerId.split(':').slice(1).join(':');
 export type JobName = (typeof JOBS)[number];
 
@@ -212,7 +216,170 @@ export class Platform {
     if (r.playMode !== 'real' || r.status !== 'closed') return;
     const data = { roundId: r.id, playerId: extId(r.playerId), gameId: r.gameId, mode: r.mode, currency: r.currency, bet: r.bet, stake: r.stake, win: r.win, payoutX: r.payoutX, freeRound: r.freeRound, closedAt: r.closedAt };
     await this.emit(r.operatorId, 'round.settled', data);
-    if (r.payoutX >= (await this.settings()).bigWinX) await this.emit(r.operatorId, 'win.big', data);
+    const big = r.payoutX >= (await this.settings()).bigWinX;
+    if (big) await this.emit(r.operatorId, 'win.big', data);
+    const stakeUsd = await this.usd(r.freeRound ? 0 : r.stake, r.currency);
+    const winUsd = await this.usd(r.win, r.currency);
+    await this.note(r.playerId, 'round.settled', { roundId: r.id, gameId: r.gameId, stakeUsd, winUsd, payoutX: r.payoutX, ...(r.freeRound ? { free: true } : {}) }, r.closedAt ?? this.now());
+    if (big) await this.note(r.playerId, 'win.big', { roundId: r.id, gameId: r.gameId, stakeUsd, winUsd, payoutX: r.payoutX });
+  }
+
+  // ------------------------------------------------------------------ CRM: the event stream and player profiles
+  /** an amount in a coin, in USD (to the cent) */
+  private async usd(amount: number, currency: string) {
+    const fx = (await this.settings()).fxToUsd;
+    return Math.round(((amount * (fx[currency] ?? 1)) / MICRO) * 100) / 100;
+  }
+
+  /**
+   * Record something a player did: into the event stream, onto their profile, and out to the operator's webhook.
+   * The first event for a player builds their profile from their history; a VIP level reached is its own event.
+   */
+  async track(playerId: string, type: EventType, data: Record<string, unknown> = {}, at = this.now()) {
+    const e: PlayerEvent = { id: this.eventId(at), operatorId: playerId.split(':')[0]!, playerId, type, at, data };
+    await this.record(e);
+    await this.withLock('profile:' + playerId, async () => {
+      const had = await this.store.get('profiles', playerId);
+      // no profile yet: build it from everything they've done (which already includes this event)
+      const prof = had ?? (await this.buildProfile(playerId));
+      if (had) {
+        const vipX = type === 'round.settled' && (await this.originalIds()).has(String(data.gameId)) ? (await this.promos()).originalsX : 1;
+        applyEvent(prof, e, vipX);
+      }
+      const lv = levelFor(prof.vipWagerUsd);
+      if (lv.index > prof.vipLevel) {
+        prof.vipLevel = lv.index;
+        await this.record({ id: this.eventId(at), operatorId: e.operatorId, playerId, type: 'vip.levelup', at, data: { index: lv.index, level: lv.name, tier: lv.tier } });
+      }
+      await this.store.put('profiles', prof);
+    });
+    return e;
+  }
+  /** event ids sort in the order events happened, even within one millisecond */
+  private evSeq = 0;
+  private eventId(at: number) {
+    this.evSeq = (this.evSeq + 1) % 1_679_616;
+    return `ev_${Math.max(0, at).toString(36).padStart(9, '0')}${this.evSeq.toString(36).padStart(4, '0')}${randomHex(4)}`;
+  }
+  /** track, but never let the CRM get in the way of the thing the player did */
+  private async note(playerId: string, type: EventType, data: Record<string, unknown> = {}, at?: number) {
+    try {
+      await this.track(playerId, type, data, at);
+    } catch {
+      /* the event is lost; the action stands */
+    }
+  }
+  private async record(e: PlayerEvent) {
+    await this.store.put('events', e);
+    // rounds and big wins already go out with their full round data
+    if (e.type !== 'round.settled' && e.type !== 'win.big') await this.emit(e.operatorId, e.type, { playerId: extId(e.playerId), at: e.at, ...e.data });
+  }
+
+  /** a player's profile rebuilt from their history: account, deposits, rounds, bonuses, and the events only the stream holds */
+  async buildProfile(playerId: string): Promise<PlayerProfile> {
+    const p = await this.store.get('players', playerId);
+    const now = this.now();
+    const prof = emptyProfile({ operatorId: playerId.split(':')[0]!, playerId, at: p?.createdAt ?? now });
+    if (p) {
+      if (p.email) prof.registeredAt = p.createdAt;
+      prof.lastActiveAt = p.lastSeenAt ?? p.createdAt;
+      if (p.country) prof.country = p.country;
+      if (p.referredBy) prof.referrer = extId(p.referredBy);
+    }
+    const orig = await this.originalIds();
+    const ox = (await this.promos()).originalsX;
+    const txs = ((await this.store.list('txs', { where: { playerId } as Partial<Tx>, desc: false })) as Tx[]).filter((t) => t.status === 'ok');
+    for (const t of txs) {
+      if (t.type === 'deposit') applyEvent(prof, { id: '', operatorId: prof.operatorId, playerId, type: 'deposit.made', at: t.createdAt, data: { amountUsd: await this.usd(t.amount, t.currency) } });
+      else if (t.type === 'adjust' && /^(reward|rain|mission):/.test(t.note ?? '')) {
+        const [kind, id] = (t.note ?? '').split(':');
+        const type = kind === 'reward' ? 'reward.claimed' : kind === 'rain' ? 'rain.joined' : 'mission.claimed';
+        applyEvent(prof, { id: '', operatorId: prof.operatorId, playerId, type, at: t.createdAt, data: { rewardId: id, amountUsd: await this.usd(t.amount, t.currency) } });
+      }
+    }
+    const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real', status: 'closed' } as Partial<Round>, desc: false })) as Round[];
+    for (const r of rounds)
+      applyEvent(prof, { id: '', operatorId: prof.operatorId, playerId, type: 'round.settled', at: r.closedAt ?? r.createdAt, data: { gameId: r.gameId, stakeUsd: await this.usd(r.freeRound ? 0 : r.stake, r.currency), winUsd: await this.usd(r.win, r.currency), payoutX: r.payoutX, free: !!r.freeRound } }, orig.has(r.gameId) ? ox : 1);
+    // what only the event stream knows: sign-ins, games opened, where they came from, the levels already announced
+    for (const e of (await this.store.list('events', { where: { playerId } as Partial<PlayerEvent>, desc: false })) as PlayerEvent[])
+      if (e.type === 'account.login' || e.type === 'game.opened' || e.type === 'account.registered' || e.type === 'vip.levelup' || e.type === 'referral.joined' || e.type.startsWith('page.') || e.type.endsWith('.clicked')) applyEvent(prof, e);
+    prof.updatedAt = now;
+    return prof;
+  }
+
+  /** a player's profile as staff and segments see it (built on first look) */
+  async profile(playerId: string) {
+    let prof = await this.store.get('profiles', playerId);
+    if (!prof) {
+      prof = await this.withLock('profile:' + playerId, async () => {
+        const got = (await this.store.get('profiles', playerId)) ?? (await this.buildProfile(playerId));
+        got.vipLevel = Math.max(got.vipLevel, levelFor(got.vipWagerUsd).index);
+        await this.store.put('profiles', got);
+        return got;
+      });
+    }
+    return profileView(prof, this.now());
+  }
+  /** rebuild a profile from history (support: when its totals look wrong) */
+  async rebuildProfile(playerId: string, actor: string) {
+    await this.player(playerId);
+    const prof = await this.withLock('profile:' + playerId, async () => {
+      const prev = await this.store.get('profiles', playerId);
+      const next = await this.buildProfile(playerId);
+      next.vipLevel = Math.max(prev?.vipLevel ?? 0, levelFor(next.vipWagerUsd).index);
+      await this.store.put('profiles', next);
+      return next;
+    });
+    await this.audit(actor, 'profile.rebuild', playerId);
+    return profileView(prof, this.now());
+  }
+
+  /** the event stream, newest first: everyone's, one player's, or one kind */
+  async events(q: { playerId?: string; operatorId?: string; type?: string; group?: string; before?: number; limit?: number } = {}) {
+    const where: Partial<PlayerEvent> = {};
+    if (q.playerId) where.playerId = q.playerId;
+    if (q.operatorId) where.operatorId = q.operatorId;
+    if (q.type) where.type = q.type;
+    const limit = Math.min(500, Math.max(1, q.limit ?? 100));
+    let rows = (await this.store.list('events', { where, to: q.before ? q.before - 1 : undefined, desc: true, limit: q.group ? limit * 5 : limit })) as PlayerEvent[];
+    if (q.group) rows = rows.filter((e) => EVENT_TYPES[e.type as EventType]?.group === q.group).slice(0, limit);
+    return rows;
+  }
+  /** how many of each event in the last `hours` */
+  async eventCounts(hours = 24) {
+    const rows = (await this.store.list('events', { from: this.now() - hours * 3600_000, desc: true, limit: 50_000 })) as PlayerEvent[];
+    const counts: Record<string, number> = {};
+    const players = new Set<string>();
+    for (const e of rows) {
+      counts[e.type] = (counts[e.type] ?? 0) + 1;
+      players.add(e.playerId);
+    }
+    return { hours, total: rows.length, players: players.size, counts };
+  }
+  /** what the lobby page reports about itself (page views and clicks); anything else is refused */
+  async trackClient(operatorId: string, externalId: string, type: string, data: unknown) {
+    if (!(CLIENT_EVENTS as string[]).includes(type)) throw new PlatformError('BAD_REQUEST', 'unknown event');
+    const p = await this.store.get('players', `${operatorId}:${externalId}`);
+    if (!p) return { ok: false };
+    await this.note(p.id, type as EventType, cleanClientData(data));
+    return { ok: true };
+  }
+  /** keep the stream to EVENT_DAYS days (profiles keep their totals) */
+  async purgeEvents() {
+    const old = (await this.store.list('events', { to: this.now() - EVENT_DAYS * 86_400_000, desc: false, limit: 5_000 })) as PlayerEvent[];
+    for (const e of old) await this.store.del('events', e.id);
+    return { removed: old.length };
+  }
+
+  /** KYC: 'required' holds withdrawals until the documents are checked (with the cashier), 'verified' once they are */
+  async setPlayerKyc(id: string, status: 'none' | 'required' | 'verified', actor: string, note = '') {
+    const p = await this.player(id);
+    p.kyc = status === 'none' ? undefined : status;
+    p.kycNote = note.trim().slice(0, 200) || undefined;
+    await this.store.put('players', p);
+    await this.audit(actor, 'player.kyc', id, { status, ...(p.kycNote ? { note: p.kycNote } : {}) });
+    await this.note(id, 'account.kyc', { status });
+    return { kyc: p.kyc ?? null };
   }
 
   /** Queue an event for the operator's webhook, if it subscribes to it. */
@@ -221,7 +388,7 @@ export class Platform {
     const hook = op?.webhook;
     if (!hook?.url) return;
     if (event !== 'test.ping' && !hook.events.includes('*') && !hook.events.includes(event)) return;
-    const h: HookDelivery = { id: 'wh_' + randomHex(12), operatorId, event, data, createdAt: this.now(), status: 'pending', attempts: 0, nextAttemptAt: this.now(), url: hook.url };
+    const h: HookDelivery = { id: 'wh_' + this.eventId(this.now()).slice(3), operatorId, event, data, createdAt: this.now(), status: 'pending', attempts: 0, nextAttemptAt: this.now(), url: hook.url };
     await this.store.put('hooks', h);
     return h;
   }
@@ -636,6 +803,7 @@ export class Platform {
     if (!input.test) p.verify = { code, expiresAt: this.now() + 15 * 60_000, tries: 0 };
     await this.store.put('players', p);
     await this.audit(actor ?? `player:${p.id}`, input.test ? 'player.createTest' : 'player.register', p.id, { email });
+    await this.note(p.id, 'account.registered', { source: input.test ? 'staff' : 'email' });
     // with no email service the code is shown on screen, and only when the site says so (Real Site in a browser)
     const show = !input.test && (await this.settings()).showOtp;
     return { playerId: externalId, name: p.name, verified: !!p.verified, ...(show ? { testCode: code } : {}), ...(input.test ? {} : { playerToken: await this.playerToken(p) }) };
@@ -668,6 +836,7 @@ export class Platform {
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new PlatformError('BAD_REQUEST', 'username: 3 to 16 letters, numbers or _');
     const clash = (await this.store.list('players', { where: { operatorId } as Partial<Player> })).some((x) => x.id !== p.id && (x.name ?? '').toLowerCase() === name.toLowerCase() && x.verified);
     if (clash) throw new PlatformError('BAD_REQUEST', 'that username is taken');
+    const wasVerified = !!p.verified;
     if (!p.verified) {
       const v = p.verify;
       if (!v || v.expiresAt < this.now()) throw new PlatformError('BAD_REQUEST', 'that code has expired: send a new one');
@@ -683,6 +852,7 @@ export class Platform {
     p.name = name;
     await this.store.put('players', p);
     await this.audit(`player:${p.id}`, 'player.verify', p.id, { name });
+    if (!wasVerified) await this.note(p.id, 'account.verified');
     return { name, verified: true };
   }
   /** the welcome offer: free spins on a first deposit of at least `minUsd` */
@@ -720,6 +890,7 @@ export class Platform {
       await this.store.put('players', p);
     }
     await this.audit(`player:${p.id}`, 'wallet.testDeposit', p.id, { currency, amount, first });
+    await this.note(p.id, 'deposit.made', { amountUsd: Math.round(amountUsd * 100) / 100, currency, first, method: 'test' });
     const welcome = first ? await this.grantWelcome(op, p, currency, amountUsd) : undefined;
     return { balance: balanceAfter, first, ...(welcome ? { welcome } : {}) };
   }
@@ -729,6 +900,7 @@ export class Platform {
     await this.signIn(p, String(password ?? ''), code, (x) => this.store.put('players', x as Player));
     p.lastSeenAt = this.now();
     await this.store.put('players', p);
+    await this.note(p.id, 'account.login');
     const playerToken = await this.playerToken(p);
     // an unconfirmed account picks up sign-up where it left off
     if (!p.verified) return { playerId: p.externalId, name: p.name ?? p.externalId, playerToken, ...(await this.resendCode(operatorId, p.externalId)) };
@@ -1051,6 +1223,7 @@ export class Platform {
     else if (rewardId === 'race') p.claims = { ...(p.claims ?? {}), [`race:${(r as { day?: string }).day}`]: this.now() };
     else p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
     await this.store.put('players', p);
+    await this.note(id, 'reward.claimed', { rewardId, amountUsd: await this.usd(r.amount, currency) });
     return { amount: r.amount, balance };
   }
 
@@ -1110,6 +1283,7 @@ export class Platform {
     p.referredBy = owner.id;
     p.referredAt = this.now();
     await this.store.put('players', p);
+    await this.note(p.id, 'referral.joined', { referrer: owner.externalId });
     return { linked: true };
   }
 
@@ -1138,6 +1312,7 @@ export class Platform {
     p.rainClaims = { ...(p.rainClaims ?? {}), [id]: this.now() };
     await this.store.put('players', p);
     const balance = await this.adjustBalance(p.id, currency, amount, `rain:${id}`, 'chat');
+    await this.note(p.id, 'rain.joined', { rainId: id, amountUsd: shareUsd });
     return { amount, balance, shareUsd };
   }
   /** spend from your own balance into chat: make it rain on other players, or tip one */
@@ -1149,6 +1324,7 @@ export class Platform {
     const bal = await this.internal.balance(op, p, currency);
     if (bal < amount) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance');
     const balance = await this.adjustBalance(p.id, currency, -amount, `${kind}:${to.slice(0, 40)}`, 'chat');
+    await this.note(p.id, 'chat.spend', { kind, amountUsd });
     return { amount, balance };
   }
 
@@ -1683,6 +1859,7 @@ export class Platform {
       const p = await this.player(id);
       p.missionClaims = { ...(p.missionClaims ?? {}), [`${m.week}:${day}`]: this.now() };
       await this.store.put('players', p);
+      await this.note(id, 'mission.claimed', d.reward.type === 'cash' ? { day, reward: 'cash', amountUsd: d.reward.usd } : { day, reward: 'spins', count: d.reward.count, gameId: d.reward.gameId });
       return { day, reward: d.reward, ...out };
     });
   }
@@ -1730,6 +1907,7 @@ export class Platform {
     };
     if (STATEFUL.includes(game.mechanic)) await this.adoptUnfinished(s);
     await this.store.put('sessions', s);
+    if (!input.tournament) await this.note(player.id, 'game.opened', { gameId: game.id, mode });
     const sep = game.url.includes('?') ? '&' : '?';
     return { sessionId: s.id, launchUrl: `${this.launchBase}${game.url}${sep}session=${s.id}`, expiresAt: s.expiresAt };
   }
@@ -2027,7 +2205,10 @@ export class Platform {
       if (win > 0) await this.store.put('freeRounds', g);
       const info = { grantId: g.id, campaignId: g.campaignId, externalRef: g.externalRef, playerId: extId(g.playerId), gameId: game.id, roundId: round.id, win, won: g.won, used: g.used, total: g.total, remaining: g.total - g.used, currency: g.currency };
       await this.emit(op.id, 'freerounds.used', info);
-      if (g.status === 'used') await this.emit(op.id, 'freerounds.completed', info);
+      if (g.status === 'used') {
+        await this.emit(op.id, 'freerounds.completed', info);
+        await this.note(g.playerId, 'freespins.finished', { grantId: g.id, campaignId: g.campaignId, count: g.total, wonUsd: await this.usd(g.won, g.currency) });
+      }
     }
     for (const l of this.listeners) l({ type: 'round', round });
     const book = await this.books.book(game.id, req.mode, s.rtpVariant, row.id);
@@ -3434,6 +3615,7 @@ export class Platform {
     await this.store.put('freeRounds', g);
     await this.audit(actor, 'freeRounds.grant', g.id, { playerId: p.id, campaignId, gameIds, count, bet, currency: g.currency });
     await this.emit(operatorId, 'freerounds.granted', { grantId: g.id, campaignId, externalRef: g.externalRef, playerId: extId(p.id), gameIds, bet, total: count, currency: g.currency, expiresAt });
+    await this.note(p.id, 'freespins.granted', { grantId: g.id, campaignId, gameIds, count, betUsd: await this.usd(bet, g.currency) });
     return g;
   }
 
@@ -3539,6 +3721,7 @@ export class Platform {
         opens.push(o);
       }
       if (!opts.demo && opts.actor) await this.audit(opts.actor, 'packs.open', pack.id, { playerId: p.id, count: n });
+      if (!opts.demo) await this.note(p.id, 'pack.opened', { packId: pack.id, count: n, costUsd: opts.charge ? Math.round((pack.price * n) / 10_000) / 100 : 0 });
       return { opens: opens.map((o) => this.publicOpen(o, opts.demo)), balance: balance ?? (op.walletMode === 'internal' ? await this.internal.balance(op, p, currency) : undefined) };
     });
   }
@@ -3720,6 +3903,7 @@ export class Platform {
       else if (name === 'recovery') result = await this.recoverRounds();
       else if (name === 'reconcile') result = await this.reconcileDaily(actor === 'system' ? 'system:reconcile' : actor);
       else if (name === 'webhooks') result = await this.deliverHooks({ force: actor !== 'system' });
+      else if (name === 'events') result = await this.purgeEvents();
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

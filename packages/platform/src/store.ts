@@ -35,6 +35,8 @@ export const SORT_KEY: { [K in Coll]: keyof Collections[K] & string } = {
   packs: 'sort',
   packOpens: 'createdAt',
   tourEntries: 'joinedAt',
+  events: 'at',
+  profiles: 'lastActiveAt',
 };
 
 /**
@@ -70,7 +72,11 @@ export function sortPage<T>(rows: T[], q: ListQuery<T> | undefined, key: string)
   rows.sort((a, b) => {
     const x = (a as Record<string, unknown>)[key] as number | string;
     const y = (b as Record<string, unknown>)[key] as number | string;
-    return x < y ? (desc ? 1 : -1) : x > y ? (desc ? -1 : 1) : 0;
+    if (x !== y) return x < y ? (desc ? 1 : -1) : desc ? -1 : 1;
+    // ties break on id, the same as the SQL stores
+    const i = (a as { id?: string }).id ?? '';
+    const j = (b as { id?: string }).id ?? '';
+    return i < j ? (desc ? 1 : -1) : i > j ? (desc ? -1 : 1) : 0;
   });
   const off = q?.offset ?? 0;
   return q?.limit !== undefined ? rows.slice(off, off + q.limit) : off ? rows.slice(off) : rows;

@@ -140,6 +140,9 @@ export interface Player {
   tags?: string[];
   /** why staff blocked the account */
   blockedReason?: string;
+  /** KYC: 'required' holds withdrawals until the documents are checked; 'verified' once they are */
+  kyc?: 'required' | 'verified';
+  kycNote?: string;
   name?: string;
   test?: boolean;
   /** email confirmed with the sign-up code; until then the account finishes sign-up on its next login */
@@ -493,6 +496,41 @@ export interface FreeRoundGrant {
   mode?: string;
 }
 
+/** One thing a player did, as the CRM sees it: account, money, play, loyalty, social and lobby behaviour */
+export interface PlayerEvent {
+  id: string;
+  operatorId: string;
+  playerId: string;
+  type: string;
+  at: number;
+  data?: Record<string, unknown>;
+}
+
+/** A player's behaviour profile, kept current from their events (amounts in USD) */
+export interface PlayerProfile {
+  /** the player id */
+  id: string;
+  operatorId: string;
+  playerId: string;
+  registeredAt?: number;
+  lastActiveAt: number;
+  lastLoginAt?: number;
+  logins: number;
+  deposits: { count: number; usd: number; firstAt?: number; lastAt?: number; lastUsd?: number };
+  play: { rounds: number; stakeUsd: number; wonUsd: number; freeRounds: number; bestX: number; lastAt?: number };
+  /** VIP progress (Originals counted at the promos multiplier) and the level it has reached */
+  vipWagerUsd: number;
+  vipLevel: number;
+  bonusUsd: number;
+  bonusBy: Record<string, number>;
+  byGame: Record<string, { rounds: number; stakeUsd: number }>;
+  gamesOpened: number;
+  country?: string;
+  source?: string;
+  referrer?: string;
+  updatedAt: number;
+}
+
 /** One webhook event for one operator, and its delivery state */
 export interface HookDelivery {
   /** `wh_…`: also sent as X-Slotzi-Delivery so the operator can ignore repeats */
@@ -577,6 +615,8 @@ export interface Collections {
   packs: Pack;
   packOpens: PackOpen;
   tourEntries: TourEntry;
+  events: PlayerEvent;
+  profiles: PlayerProfile;
 }
 export type Coll = keyof Collections;
 

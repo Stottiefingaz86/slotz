@@ -1,5 +1,6 @@
 import { can, dayOf, type JobName, type Permission, type Platform, type SafeUser } from './platform.js';
 import { operatorApi } from './operatorApi.js';
+import { EVENT_TYPES } from './crm.js';
 import type { ListQuery } from './store.js';
 import { PlatformError, type GameEntry, type Operator, type Player, type Round, type AuditEntry, type Role } from './types.js';
 
@@ -93,6 +94,8 @@ const lobby: Record<string, Handler> = {
   account: (p, a) => p.account(HOUSE, String(a.playerId)),
   welcomeOffer: (p, a) => p.welcomeOffer(HOUSE, a.playerId ? String(a.playerId) : undefined),
   testDeposit: (p, a) => p.testDeposit(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.amountUsd)),
+  /** the page's own behaviour: page views and clicks, for the CRM */
+  track: (p, a) => (a.playerId ? p.trackClient(HOUSE, String(a.playerId), String(a.type ?? ''), a.data) : Promise.resolve({ ok: false })),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   playing: (p) => p.playing(),
@@ -206,9 +209,20 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email, String(a.reason ?? ''))),
   /** Player 360: the whole account on one page */
   player360: A('read', async (p, a) => {
-    const d = await p.player360(String(a.id));
-    return { ...d, player: safePlayer(d.player) };
+    const id = String(a.id);
+    const d = await p.player360(id);
+    const [profile, events] = await Promise.all([p.profile(id), p.events({ playerId: id, limit: 200 })]);
+    return { ...d, player: safePlayer(d.player), profile, events };
   }),
+  setPlayerKyc: A('players:write', (p, a, c) => p.setPlayerKyc(String(a.id), a.status === 'required' ? 'required' : a.status === 'verified' ? 'verified' : 'none', c.user!.email, String(a.note ?? ''))),
+  rebuildProfile: A('players:write', (p, a, c) => p.rebuildProfile(String(a.id), c.user!.email)),
+  /** the CRM event stream: everyone's, by kind or group, newest first; and how many of each in the last day */
+  events: A('read', async (p, a) => {
+    const rows = await p.events({ playerId: a.playerId ? String(a.playerId) : undefined, type: a.type ? String(a.type) : undefined, group: a.group ? String(a.group) : undefined, before: a.before ? Number(a.before) : undefined, limit: Number(a.limit ?? 100) });
+    const names = new Map((await p.store.list('players', { where: { operatorId: HOUSE } as Partial<Player> })).map((x) => [x.id, x.name ?? x.externalId]));
+    return { rows: rows.map((e) => ({ ...e, name: names.get(e.playerId) ?? e.playerId.split(':').slice(1).join(':') })), types: EVENT_TYPES };
+  }),
+  eventCounts: A('read', (p, a) => p.eventCounts(Number(a.hours ?? 24))),
   addPlayerNote: A('players:write', (p, a, c) => p.addPlayerNote(String(a.id), String(a.text ?? ''), c.user!.email)),
   setPlayerTags: A('players:write', (p, a, c) => p.setPlayerTags(String(a.id), Array.isArray(a.tags) ? a.tags : [], c.user!.email)),
   playerSupport: A('players:write', (p, a, c) => p.playerSupport(String(a.id), a.action === 'resetTfa' ? 'resetTfa' : a.action === 'signOut' ? 'signOut' : 'unlock', c.user!.email)),

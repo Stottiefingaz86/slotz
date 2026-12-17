@@ -13,5 +13,6 @@ export * from './blackjack.js';
 export * from './wallet.js';
 export * from './platform.js';
 export * from './dispatch.js';
+export * from './crm.js';
 export * from './walletCheck.js';
 export * from './sandboxWallet.js';
