@@ -35,7 +35,29 @@ export async function loadSecurity() {
   return secInfo;
 }
 
-export const passkeysSupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials;
+/**
+ * Passkeys work here: the browser has them, and the page may use them. A page shown inside another site's frame
+ * (an embed, a preview) is only allowed when that site says so; browsers that can't tell us are treated as not allowed.
+ */
+export const passkeysSupported = () => {
+  if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials) return false;
+  const policy = (document as { permissionsPolicy?: { allowsFeature(f: string): boolean }; featurePolicy?: { allowsFeature(f: string): boolean } }).permissionsPolicy ?? (document as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
+  if (policy?.allowsFeature) return policy.allowsFeature('publickey-credentials-get') && policy.allowsFeature('publickey-credentials-create');
+  let framed = false;
+  try {
+    framed = window.top !== window.self && window.top!.location.origin !== location.origin;
+  } catch {
+    framed = true;
+  }
+  return !framed;
+};
+/** what to tell someone whose passkey didn't go through */
+export const passkeyError = (er: unknown, fallback: string) => {
+  const n = (er as Error)?.name;
+  if (n === 'NotAllowedError') return 'No passkey was used. Not added one yet? Sign in with your password, then add a passkey in Settings → Security.';
+  if (n === 'SecurityError') return 'Passkeys can’t be used on this address. Open the casino’s own site to use one.';
+  return (er as Error)?.message || fallback;
+};
 
 /** sign in with a passkey (Face ID, fingerprint, device PIN): the browser asks, the platform checks */
 export async function passkeySignIn() {

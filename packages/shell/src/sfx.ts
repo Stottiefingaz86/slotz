@@ -7,7 +7,7 @@ type Name = 'bet_up' | 'bet_down' | 'panel_open' | 'panel_close' | 'error' | 'ba
 const NAMES: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error', 'balance_win', 'pack_crinkle', 'pack_start', 'pack_tear', 'pack_reel_start', 'pack_reel_tick', 'pack_reel_tension', 'pack_land', 'prize_epic', 'prize_legendary', 'rain_make', 'rain_join', 'rain_start', 'rain_alert', 'count_loop', 'count_end', 'coin_land', 'nugget_fly', 'nugget_land'];
 
 // games live at <lobby>/games/<id>/, the lobby at <lobby>/
-const base = () => new URL(location.pathname.includes('/games/') ? '../../sfx/shared/' : 'sfx/shared/', location.href).href;
+const base = () => new URL(location.pathname.includes('/games/') ? '../../sfx/shared/' : 'sfx/shared/', document.baseURI).href;
 
 let ctx: AudioContext | null = null;
 // the game header's sound switch, remembered across games and the lobby

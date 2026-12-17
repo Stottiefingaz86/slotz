@@ -1,6 +1,6 @@
 import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
-import { initSecurity, loadSecurity, mountHumanCheck, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
+import { initSecurity, loadSecurity, mountHumanCheck, passkeyError, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
 import { card as tourCard, gameBlock as tourBlock, homeCard as tourHome, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
@@ -14,6 +14,7 @@ import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type Platf
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
 import { DEFAULT_CONTENT, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
+import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, mergeSeo, pageSeo, pathOf, plain, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 /** the lobby content the back office set (banners, Casino carousels); the launch layout until it loads */
 let content: Content = DEFAULT_CONTENT;
 /** the Daily Race's pool and paid places as the back office set them (launch figures until the race has loaded) */
@@ -177,6 +178,185 @@ if (!state.player) {
 
 const isNew = (g: GameEntry) => Date.now() - Date.parse(g.releasedAt) < 30 * 86_400_000;
 const byId = (id: string) => state.games.find((g) => g.id === id);
+
+// ------------------------------------------------------------------ addresses (every page is a link)
+/** where the lobby lives (the page sets <base> from the address it was opened at) */
+const BASE = new URL(document.baseURI).pathname;
+const urlOf = (path: string) => BASE + path;
+/** the address after the lobby's own, e.g. casino/slots */
+const relPath = () => {
+  let p = location.pathname;
+  if (p.startsWith(BASE)) p = p.slice(BASE.length);
+  return p.replace(/(^|\/)index\.html$/, '').replace(/\/+$/, '');
+};
+const onGamePath = () => /^casino\/games\//.test(relPath());
+const gameSlug = (id: string) => slugify(byId(id)?.name ?? id) || id;
+const gameBySlug = (slug: string) => state.games.find((g) => gameSlug(g.id) === slug || g.id === slug);
+let fromPop = false;
+/** pages opened inside the casino this visit, so a page's Back can return to where you came from */
+let inAppSteps = 0;
+let routed = false;
+/** the address follows the page: a new entry for each page you open, so Back and links work */
+function syncUrl() {
+  if (fromPop || onGamePath()) return;
+  const url = urlOf(pathOf(state.view));
+  if (location.pathname !== url || location.search) {
+    if (routed) {
+      history.pushState(null, '', url);
+      inAppSteps++;
+    }
+    else history.replaceState(null, '', url);
+  }
+  routed = true;
+}
+let seo: Seo = DEFAULT_SEO;
+const guides = () => seo.guides.filter((g) => g.published);
+const guideOf = (view: string) => (view.startsWith('guide-') ? guides().find((g) => g.slug === view.slice(6)) : undefined);
+const brandName = () => state.studio || 'Raw Casino';
+const fillBrand = (s: string) => s.replace(/\{brand\}/g, brandName());
+/** the copy for what's on screen: an open game, a guide, or the page */
+function currentSeo(): SeoPage | null {
+  const r = routeOf(relPath());
+  const g = r && 'game' in r ? gameBySlug(r.game) : undefined;
+  if (g) {
+    const over = pageSeo(seo, `game-${g.id}`, brandName());
+    const k = kindOf(g);
+    const kind = k === 'scratch' ? 'Scratch card' : k === 'originals' ? 'Original' : 'Slot';
+    const rtp = rtpText(g);
+    const auto: SeoPage = {
+      title: `${g.name} by ${g.studio} | Play ${kind} online at ${brandName()}`,
+      description: `Play ${g.name}, a ${kind.toLowerCase()} by ${g.studio} with ${rtp} RTP. ${plain(g.description ?? '')}`.slice(0, 158),
+      heading: `${g.name}`,
+      body: `${g.description ?? ''}\n\n**${g.name}** is a ${kind.toLowerCase()} by ${g.studio} with an RTP of ${rtp}. You can play it in demo first, then for real money.\n\nMore like this in [${kind === 'Original' ? 'Originals' : kind === 'Scratch card' ? 'Scratch Cards' : 'Slots'}](/${kind === 'Original' ? 'casino/originals' : kind === 'Scratch card' ? 'casino/scratch-cards' : 'casino/slots'}). Read [what RTP means](/guides/what-is-rtp).`,
+    };
+    return over ? { ...auto, ...Object.fromEntries(Object.entries(over).filter(([, v]) => v)) } : auto;
+  }
+  const gd = guideOf(state.view);
+  if (gd) return { title: `${fillBrand(gd.title)} | ${brandName()}`, description: fillBrand(gd.description), heading: '', body: '' };
+  const key = state.view.startsWith('theme-') ? state.view : state.view;
+  const p = pageSeo(seo, key, brandName());
+  if (p) return p;
+  const label = viewLabel(state.view);
+  return { title: `${label} | ${brandName()}`, description: `${label} at ${brandName()}.`, heading: '', body: '' };
+}
+const setMeta = (sel: string, make: () => HTMLElement, attr: string, val: string) => {
+  let el = document.head.querySelector<HTMLElement>(sel);
+  if (!el) {
+    el = make();
+    document.head.appendChild(el);
+  }
+  el.setAttribute(attr, val);
+};
+/** the tab title, the search description, the canonical address and the share card, for the page on screen */
+function applyMeta() {
+  const m = currentSeo();
+  if (!m) return;
+  document.title = m.title;
+  const abs = (seo.siteUrl || location.origin) + location.pathname;
+  const meta = (name: string, prop = false) => () => {
+    const e = document.createElement('meta');
+    e.setAttribute(prop ? 'property' : 'name', name);
+    return e;
+  };
+  setMeta('meta[name="description"]', meta('description'), 'content', m.description);
+  setMeta('meta[property="og:title"]', meta('og:title', true), 'content', m.title);
+  setMeta('meta[property="og:description"]', meta('og:description', true), 'content', m.description);
+  setMeta('meta[property="og:url"]', meta('og:url', true), 'content', abs);
+  setMeta('meta[name="robots"]', meta('robots'), 'content', PRIVATE_VIEWS.has(state.view) && !onGamePath() ? 'noindex, follow' : 'index, follow');
+  setMeta('link[rel="canonical"]', () => {
+    const l = document.createElement('link');
+    l.rel = 'canonical';
+    return l;
+  }, 'href', abs);
+}
+/** the copy above the footer (Stake's block): a few lines, then See more */
+function renderSeo() {
+  const el = document.querySelector<HTMLElement>('[data-seo]');
+  if (!el) return;
+  const m = currentSeo();
+  const isGuide = !!guideOf(state.view) || state.view === 'guides';
+  if (!m || !m.body || isGuide || state.q.trim()) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = `<div class="seo-in"><div class="seo-txt" data-seo-txt>${m.heading ? `<h2>${esc(m.heading)}</h2>` : ''}${renderText(m.body, { base: BASE })}</div>
+    <button class="seo-more" data-seo-more aria-expanded="false"><span>See more</span>${svg('chev')}</button></div>`;
+  requestAnimationFrame(() => {
+    const t = el.querySelector<HTMLElement>('[data-seo-txt]');
+    if (t && t.scrollHeight <= t.clientHeight + 4) el.querySelector<HTMLElement>('[data-seo-more]')!.hidden = true;
+  });
+}
+const fmtDate = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+/** a guide: back, title, last updated, share, then the article */
+function guidePage(g: Guide) {
+  const url = encodeURIComponent((seo.siteUrl || location.origin) + urlOf(`guides/${g.slug}`));
+  const title = fillBrand(g.title);
+  const t = encodeURIComponent(title);
+  return `<article class="guide">
+    <button class="guide-back" data-guide-back>${svg('chevl')}<span>Back</span></button>
+    <header class="guide-h"><h1>${esc(title)}</h1>
+      <div class="guide-meta"><span>Last updated ${esc(fmtDate(g.updatedAt))}</span>
+        <span class="guide-share"><a href="https://x.com/intent/post?text=${t}&url=${url}" target="_blank" rel="noopener" aria-label="Share on X">${socialSvg('x')}</a><a href="https://t.me/share/url?url=${url}&text=${t}" target="_blank" rel="noopener" aria-label="Share on Telegram">${socialSvg('telegram')}</a><a href="https://www.facebook.com/sharer/sharer.php?u=${url}" target="_blank" rel="noopener" aria-label="Share on Facebook">${socialSvg('facebook')}</a><button data-copy-link aria-label="Copy link">${svg('copy')}</button></span></div>
+    </header>
+    <div class="guide-body">${renderText(fillBrand(g.body), { base: BASE })}</div>
+  </article>`;
+}
+function guidesPage() {
+  const list = guides();
+  return `<section class="guides"><div class="row-h"><h2>${svg('book', 'ic row-ic')}Guides<small>${list.length}</small></h2></div>
+    <div class="guide-grid">${list.map((g) => `<a class="guide-card" href="${esc(urlOf(`guides/${g.slug}`))}" data-href="guides/${esc(g.slug)}"><b>${esc(fillBrand(g.title))}</b><span>${esc(fillBrand(g.description))}</span><em>Updated ${esc(fmtDate(g.updatedAt))}</em></a>`).join('')}</div></section>`;
+}
+const SOCIAL_PATHS: Record<string, string> = {
+  x: '<path d="M4 4l16 16M20 4L4 20" stroke-width="2.2"/>',
+  telegram: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l8-6"/>',
+  instagram: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.8" cy="7.2" r="0.6" fill="currentColor"/>',
+  discord: '<path d="M7 7.5c3-1.4 7-1.4 10 0l1.6 8.5c-1.4 1.2-3 1.9-4.6 2.2l-.8-1.6m-3.4 1.6c-1.6-.3-3.2-1-4.6-2.2z"/><circle cx="9.6" cy="12.6" r="1.1" fill="currentColor"/><circle cx="14.4" cy="12.6" r="1.1" fill="currentColor"/>',
+  youtube: '<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10.5 9.5l4 2.5-4 2.5z" fill="currentColor"/>',
+  tiktok: '<path d="M13 4v10.5a3 3 0 11-3-3M13 4c.5 2.4 2.2 4 4.5 4.2"/>',
+  facebook: '<path d="M14 21v-8h3l.5-3.5H14V7.8c0-1 .3-1.8 1.8-1.8H18V3.1c-.4 0-1.6-.1-3-.1-3 0-4.6 1.7-4.6 4.8v1.7H7.5V13h2.9v8"/>',
+};
+const socialSvg = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SOCIAL_PATHS[k] ?? ''}</svg>`;
+const SOCIAL_NAMES: Record<string, string> = { x: 'X', instagram: 'Instagram', telegram: 'Telegram', discord: 'Discord', youtube: 'YouTube', tiktok: 'TikTok' };
+/** the footer: brand, columns of links, language, socials, and the small print */
+function footerHtml() {
+  const a = (path: string, label: string) => `<a href="${esc(urlOf(path))}" data-href="${esc(path)}">${esc(label)}</a>`;
+  const b = (attr: string, label: string) => `<button ${attr}>${esc(label)}</button>`;
+  const socials = (seo.socials.length ? seo.socials : (['x', 'instagram', 'telegram', 'discord', 'youtube'] as const).map((id) => ({ id, url: '' })))
+    .map((x) => (x.url ? `<a class="ft-soc" href="${esc(x.url)}" target="_blank" rel="noopener me" aria-label="${SOCIAL_NAMES[x.id]}">${socialSvg(x.id)}</a>` : `<span class="ft-soc off" title="${SOCIAL_NAMES[x.id]}: coming soon" aria-label="${SOCIAL_NAMES[x.id]}">${socialSvg(x.id)}</span>`))
+    .join('');
+  const lang = prefs.lang || 'en';
+  const cur = LANGS.find(([k]) => k === lang) ?? LANGS[0]!;
+  return `<div class="ft-top">
+      <div class="ft-brand"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">
+        <p>Slots, Originals and scratch cards made by Raw Studio, with rakeback on every bet and cash rewards with no wagering.</p>
+        <div class="ft-socs">${socials}</div></div>
+      <nav class="ft-cols" aria-label="Footer">
+        <div><h4>Casino</h4>${a('casino', 'Casino Lobby')}${a('casino/slots', 'Slots')}${a('casino/originals', 'Originals')}${a('casino/scratch-cards', 'Scratch Cards')}${a('casino/new-releases', 'New Releases')}${a('casino/bonus-buy', 'Bonus Buy')}</div>
+        <div><h4>Promotions</h4>${a('promotions', 'All Promotions')}${a('vip-club', 'VIP Club')}${a('booster-packs', 'Booster Packs')}${a('promotions/tournaments', 'Tournaments')}${a('refer-a-friend', 'Refer a Friend')}</div>
+        <div><h4>Support</h4>${b('data-support', 'Live Support')}${a('guides/provably-fair', 'Provably Fair')}${a('guides/responsible-gambling', 'Responsible Gambling')}${a('guides', 'Help & Guides')}</div>
+        <div><h4>About</h4>${a('guides/vip-club', 'How VIP Works')}${a('guides/what-is-rtp', 'What is RTP?')}${a('guides/terms', 'Terms of Service')}${a('guides/privacy', 'Privacy Policy')}</div>
+      </nav>
+    </div>
+    <div class="ft-bar">
+      <label class="ft-lang">${flag(cur[2])}<select data-ft-lang aria-label="Language">${LANGS.map(([k, n]) => `<option value="${k}" ${k === lang ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <p class="foot-note"><span class="age">18+</span> Play responsibly. Every round can be checked from its seeds.${REAL ? '' : ' Demo: balances are play money.'}</p>
+      <span class="ft-copy">© ${new Date().getFullYear()} ${esc(state.studio)}</span>
+    </div>`;
+}
+function renderFooter() {
+  const f = document.querySelector<HTMLElement>('[data-foot]');
+  if (!f) return;
+  f.innerHTML = footerHtml();
+  f.querySelector<HTMLSelectElement>('[data-ft-lang]')?.addEventListener('change', (e) => {
+    prefs.lang = (e.currentTarget as HTMLSelectElement).value;
+    store.set('lang', prefs.lang);
+    document.documentElement.lang = prefs.lang;
+    renderFooter();
+    toast(prefs.lang === 'es' ? 'El lobby cambia a español en cuanto esté lista la traducción.' : 'Language set to English.', 'ok', { title: prefs.lang === 'es' ? 'Idioma guardado' : 'Language saved' });
+  });
+}
 /** every game is exactly one kind: an Original (crash, plinko…), a scratch card, or a slot */
 type Kind = 'slots' | 'originals' | 'scratch';
 /** our own games (everything from the house studios) are Originals: they count double towards VIP */
@@ -185,6 +365,29 @@ const isOriginal = (g: LobbyGame) => (g as LobbyGame & { original?: boolean }).o
 const VIP2 = '<span class="vip2" tabindex="0" aria-describedby="vip2-tip">2× VIP<span class="vip2-tip" role="tooltip"><i class="vip2-ic" aria-hidden="true"></i><span><b>Double VIP progress</b>Every wager on our Originals counts twice towards your next VIP level.</span></span></span>';
 const scratchLast = (g: { tags: string[] }) => (g.tags.includes('scratch') ? 1 : 0);
 const kindOf = (g: LobbyGame): Kind => (g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots');
+/** the Originals (Crash, Plinko …): the games tagged originals, not every game from our studios */
+const isOriginalGame = (g: LobbyGame) => kindOf(g) === 'originals';
+/**
+ * Trending: Game of the Week leads, then what most people are playing right now, then Hot and Popular,
+ * then the newest; kinds take turns (slot, Original, slot …) so it never mirrors another row. Scratch cards last.
+ */
+/** a game's spotlight: set on the game, or by the badge staff gave its banner (Lobby content) */
+function spotOf(g: LobbyGame): string {
+  if (g.spotlight) return g.spotlight;
+  const b = [...(content.homeBanners ?? []), ...(content.casinoBanners ?? [])].find((x) => x.on && x.kind === 'game' && x.gameId === g.id && x.badge);
+  return b?.badge ?? '';
+}
+function trendingOrder(list: LobbyGame[]) {
+  const boost = (g: LobbyGame) => ({ 'game-of-the-week': 3, hot: 2, popular: 1 })[spotOf(g)] ?? 0;
+  const gotw = (g: LobbyGame) => (spotOf(g) === 'game-of-the-week' ? 1 : 0);
+  const sorted = [...list].sort((a, b) => gotw(b) - gotw(a) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || boost(b) - boost(a) || (Date.parse(String(b.releasedAt ?? '')) || 0) - (Date.parse(String(a.releasedAt ?? '')) || 0));
+  const lead = sorted.filter((g) => gotw(g) || (playing[g.id] ?? 0) > 0);
+  const rest = sorted.filter((g) => !lead.includes(g) && !g.tags.includes('scratch'));
+  const lanes = [rest.filter((g) => kindOf(g) === 'slots'), rest.filter((g) => kindOf(g) === 'originals')];
+  const mixed: LobbyGame[] = [];
+  for (let i = 0; mixed.length < rest.length; i++) for (const l of lanes) if (l[i]) mixed.push(l[i]!);
+  return [...lead.filter((g) => !g.tags.includes('scratch')), ...mixed, ...sorted.filter((g) => g.tags.includes('scratch'))];
+}
 function inView(g: LobbyGame, v: string) {
   switch (v) {
     case 'all':
@@ -192,7 +395,9 @@ function inView(g: LobbyGame, v: string) {
     case 'start':
       return true;
     case 'originals':
-      return isOriginal(g);
+      return isOriginalGame(g);
+    case 'trending':
+      return true;
     case 'slots':
     case 'scratch':
       return kindOf(g) === v;
@@ -213,9 +418,9 @@ function inView(g: LobbyGame, v: string) {
       return g.tags.includes(v);
   }
 }
-const PAGE_LABEL: Record<string, string> = { tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
+const PAGE_LABEL: Record<string, string> = { trending: 'Trending Games', tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
 const viewLabel = (v: string): string => PAGE_LABEL[v] ?? (v.startsWith('theme-') ? (THEMES.find((t) => `theme-${t.key}` === v)?.name ?? 'Games') : v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
-const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
+const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : v === 'trending' ? 'spark' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
 // ------------------------------------------------------------------ pieces
 
@@ -232,10 +437,14 @@ function tile(g: LobbyGame) {
   </article>`;
 }
 
-function row(id: string, title: string, icon: string, list: string, chip = '') {
+/** a carousel's heading opens its full page (with its own address) when it has one */
+const ROW_VIEW: Record<string, string> = { originals: 'originals', slots: 'slots', scratch: 'scratch', trending: 'trending', 'sx-trend': 'trending', new: 'new', 'bonus-buy': 'bonus-buy', packs: 'packs' };
+function row(id: string, title: string, icon: string, list: string, chip = '', source = id) {
+  const view = ROW_VIEW[source];
+  const head = `${svg(icon, 'ic row-ic')}${esc(title)}${svg('chev', 'ic row-chev')}`;
   return `<section class="row" data-row="${id}">
     <div class="row-h">
-      <h2>${svg(icon, 'ic row-ic')}${esc(title)}${svg('chev', 'ic row-chev')}</h2>${chip}
+      <h2>${view ? `<a class="row-link" href="${esc(urlOf(pathOf(view)))}" data-href="${esc(pathOf(view))}" aria-label="See all ${esc(title)}">${head}</a>` : head}</h2>${chip}
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
     </div>
     <div class="track">${list}</div>
@@ -246,7 +455,7 @@ function row(id: string, title: string, icon: string, list: string, chip = '') {
  *  browser shows the whole number, and the 10 squeezes into one digit's width like Netflix's */
 function rankSvg(n: number) {
   const id = `t10r${n}`;
-  const holo = new URL('packs/holo.jpg', location.href).href;
+  const holo = new URL('packs/holo.jpg', document.baseURI).href;
   const txt = (fill: string, extra = '') =>
     `<text x="82" y="97" text-anchor="end" font-size="96" font-weight="900" font-style="italic" fill="${fill}"${n === 10 ? ' textLength="66" lengthAdjust="spacingAndGlyphs"' : ''}${extra}>${n}</text>`;
   return `<svg class="t10-n" viewBox="0 0 86 100" aria-hidden="true" data-n="${n}">
@@ -287,16 +496,16 @@ function casinoRow(r: ContentRow, live: LobbyGame[]) {
     case 'top10':
       return top10Row(live, title, r.icon);
     case 'packs':
-      return shop.length ? row(r.id, title, r.icon, shop.map(packCard).join('')) : '';
+      return shop.length ? row(r.id, title, r.icon, shop.map(packCard).join(''), '', r.source) : '';
     case 'originals':
-      games = by(isOriginal);
+      games = by(isOriginalGame);
       break;
     case 'slots':
     case 'scratch':
       games = by((g) => kindOf(g) === r.source);
       break;
     case 'trending':
-      games = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0)).slice(0, 20);
+      games = trendingOrder(live).slice(0, 20);
       break;
     case 'new':
       games = by(isNew);
@@ -307,7 +516,7 @@ function casinoRow(r: ContentRow, live: LobbyGame[]) {
     default:
       games = (r.games ?? []).map((id) => live.find((g) => g.id === id)).filter((g): g is LobbyGame => !!g);
   }
-  return games.length ? row(r.id, title, r.icon, games.map(tile).join(''), r.source === 'originals' ? VIP2 : '') : '';
+  return games.length ? row(r.id, title, r.icon, games.map(tile).join(''), r.source === 'originals' ? VIP2 : '', r.source) : '';
 }
 
 function shell() {
@@ -366,14 +575,8 @@ function shell() {
     <nav class="tabs" aria-label="Categories">${VIEWS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
     <div data-content></div>
     <section data-feed></section>
-    <footer class="foot">
-      <div class="foot-brand"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></div>
-      <div class="foot-cols">
-        <div><h4>Casino</h4><button data-view="slots">Slots</button><button data-view="originals">Originals</button><button data-view="scratch">Scratch Cards</button><button data-view="new">New Releases</button><button data-view="bonus-buy">Bonus Buy</button></div>
-        <div><h4>Platform</h4><button data-fair>Provably Fair</button><a href="admin/">Back Office</a></div>
-      </div>
-      <p class="foot-note"><span class="age">18+</span> Play responsibly. Every round can be checked from its seeds. Demo platform: balances are play money. ${state.api.kind === 'browser' ? 'Running in your browser.' : 'Connected to the RGS server.'}</p>
-    </footer>
+    <section class="seo" data-seo hidden></section>
+    <footer class="foot" data-foot></footer>
   </main>
   <nav class="mnav" aria-label="Quick menu">
     <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button></div>
@@ -546,8 +749,7 @@ const signedIn = () => store.get('signedIn', REAL ? '0' : '1') !== '0';
 function switchSite(to: 'demo' | 'real') {
   if ((to === 'real') === REAL) return;
   setSiteMode(to);
-  location.hash = '';
-  location.reload();
+  location.href = urlOf('');
 }
 function applyAuth() {
   document.querySelectorAll('.tst').forEach((t) => t.remove()); // old news once you sign in or out
@@ -652,7 +854,7 @@ function signIn(mode: 'in' | 'up') {
         .catch((er) => {
           if (!err) return;
           err.hidden = false;
-          err.textContent = (er as Error)?.name === 'NotAllowedError' ? 'The passkey sign-in was cancelled.' : errMsg(er);
+          err.textContent = (er as Error)?.name ? passkeyError(er, errMsg(er)) : errMsg(er);
         });
     }
   });
@@ -736,7 +938,7 @@ let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', coun
 const FOIL = '<i class="ob-crimp" aria-hidden="true"></i><i class="ob-seal" aria-hidden="true"></i><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-gloss"></div>';
 const offerArt = (w: Welcome) => {
   const g = byId(w.gameId);
-  return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}${state.logo ? `<span class="ob-logo" style="--lg:url('${esc(new URL(state.logo, location.href).href)}')" aria-hidden="true"><img src="${esc(state.logo)}" alt="" draggable="false"><i class="ob-logo-silver"></i><i class="ob-logo-holo"></i></span>` : ''}
+  return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}${state.logo ? `<span class="ob-logo" style="--lg:url('${esc(new URL(state.logo, document.baseURI).href)}')" aria-hidden="true"><img src="${esc(state.logo)}" alt="" draggable="false"><i class="ob-logo-silver"></i><i class="ob-logo-holo"></i></span>` : ''}
     <div class="ob-art-c"><span class="ob-sticker">Welcome offer</span>
       <b class="ob-big">${w.count}<small>free spins</small></b>
       <p>on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
@@ -2155,13 +2357,16 @@ async function loadPlaying() {
     document.querySelectorAll<HTMLElement>('[data-playing]').forEach((el) => {
       const n = playing[el.dataset.playing!];
       if (n !== undefined) el.textContent = n.toLocaleString('en-US');
+      const line = el.closest<HTMLElement>('.t-play');
+      if (line) line.hidden = !(n && n > 0);
     });
     document.querySelectorAll<HTMLElement>('[data-playing-total]').forEach((el) => (el.textContent = playingTotal.toLocaleString('en-US')));
   } catch {
     /* next time */
   }
 }
-const playingLine = (id: string) => `<p class="t-play"><i></i><b data-playing="${esc(id)}">${playing[id] !== undefined ? playing[id]!.toLocaleString('en-US') : '–'}</b> playing</p>`;
+/** "123 playing" under a tile; hidden while nobody is (a row of zeros looks empty) */
+const playingLine = (id: string) => `<p class="t-play"${(playing[id] ?? 0) > 0 ? '' : ' hidden'}><i></i><b data-playing="${esc(id)}">${playing[id] !== undefined ? playing[id]!.toLocaleString('en-US') : '–'}</b> playing</p>`;
 
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 // the Home dashboard keeps up as rewards, missions and the race load and move
@@ -2211,8 +2416,8 @@ function dashHtml() {
 }
 function landingPage() {
   const live = state.games.filter((g) => g.status === 'live');
-  const trending = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0));
-  const originals = live.filter(isOriginal);
+  const trending = trendingOrder(live);
+  const originals = live.filter(isOriginalGame);
   const v = vip;
   const welcome = signedIn()
     ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>`
@@ -2312,6 +2517,9 @@ function renderContent() {
     document.querySelectorAll<HTMLElement>('[data-content], main').forEach((el) => (el.scrollTop = 0));
   }
   if (!['bets', 'txs', 'settings'].includes(state.view)) lastBrowse = state.view;
+  syncUrl();
+  applyMeta();
+  renderSeo();
   queueMicrotask(syncDock);
   requestAnimationFrame(() => markLoaded());
   syncHero();
@@ -2322,7 +2530,7 @@ function renderContent() {
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
   const promo = PROMO_VIEWS.has(state.view);
-  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || !!promo));
+  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
   if (!q && state.view === 'settings') {
     document.body.classList.add('page-vip');
     $('[data-content]').innerHTML = settingsPage();
@@ -2360,6 +2568,16 @@ function renderContent() {
     bindShop($('[data-content]'));
     return;
   }
+  document.body.classList.toggle('page-guide', !q && (state.view === 'guides' || state.view.startsWith('guide-')));
+  if (!q && state.view === 'guides') {
+    $('[data-content]').innerHTML = guidesPage();
+    return;
+  }
+  if (!q && state.view.startsWith('guide-')) {
+    const gd = guideOf(state.view);
+    $('[data-content]').innerHTML = gd ? guidePage(gd) : `<div class="empty">That guide has moved. <button class="lnk" data-view="guides">See all guides</button></div>`;
+    return;
+  }
   document.body.classList.toggle('page-start', !q && state.view === 'start');
   if (!q && state.view === 'start') {
     $('[data-content]').innerHTML = landingPage();
@@ -2378,6 +2596,7 @@ function renderContent() {
   const list = state.games.filter((g) => (q ? g.name.toLowerCase().includes(q) || g.tags.some((t) => t.includes(q)) : inView(g, state.view)));
   // Continue Playing: the game you played last comes first
   if (state.view === 'recent' && !q) list.sort((a, b) => state.recent.indexOf(a.id) - state.recent.indexOf(b.id));
+  if (state.view === 'trending' && !q) list.splice(0, list.length, ...trendingOrder(list.filter((g) => g.status === 'live')));
   const head = q ? `Results for “${esc(state.q)}”` : esc(viewLabel(state.view));
   const empty = state.view === 'favourites' && !q ? 'Tap the heart on a game to keep it here.' : state.view === 'recent' && !q ? 'Games you play show up here.' : 'No games match.';
   $('[data-content]').innerHTML = `<section class="all">
@@ -2773,42 +2992,60 @@ function gameInfo(g: LobbyGame) {
   </div>`;
 }
 
-/** Each game page has its own address (#play/<game>, #play/<game>/fun, #play/<game>/t/<tournament>):
+/** Each game page has its own address (casino/games/<name>, ?mode=demo, ?t=<tournament>):
  *  Back closes it, a link opens it, a reload keeps it. The mini player floats over the lobby, so it has none. */
-const gameHash = (id: string, mode: 'real' | 'fun', tour: string) => `#play/${id}${tour ? `/t/${tour}` : mode === 'fun' ? '/fun' : ''}`;
+const gamePath = (id: string, mode: 'real' | 'fun', tour: string) => urlOf(`casino/games/${gameSlug(id)}`) + (tour ? `?t=${encodeURIComponent(tour)}` : mode === 'fun' ? '?mode=demo' : '');
 let pushedGame = false;
 let switching = false;
-function routeGame(hash: string) {
-  if (location.hash === hash) return;
-  const url = location.pathname + location.search + hash;
+/** set while a click on another page closes the open game, so the address goes to that page, not Back */
+let navAway = false;
+function routeGame(url: string) {
+  if (location.pathname + location.search === url) return;
   // already on a game: swap the address; from the lobby: a new entry, so Back returns to the lobby
-  if (location.hash.startsWith('#play/')) history.replaceState(null, '', url);
+  if (onGamePath()) history.replaceState(null, '', url);
   else {
     history.pushState(null, '', url);
     pushedGame = true;
   }
+  applyMeta();
 }
 function leaveGameRoute() {
-  if (!location.hash.startsWith('#play/')) return;
-  if (pushedGame) {
+  if (!onGamePath()) return;
+  if (pushedGame && !navAway) {
     pushedGame = false;
     history.back();
-  } else history.replaceState(null, '', location.pathname + location.search);
+  } else {
+    pushedGame = false;
+    history.replaceState(null, '', urlOf(pathOf(state.view)));
+    applyMeta();
+  }
 }
-function openFromHash() {
-  const m = /^#play\/([\w-]+)(?:\/(fun)|\/t\/([\w-]+))?$/.exec(location.hash);
-  if (!m) {
+function openFromPath() {
+  const r = routeOf(relPath());
+  const g = r && 'game' in r ? gameBySlug(r.game) : undefined;
+  if (!g) {
     if (current && !current.el.classList.contains('mini')) current.close();
     return;
   }
-  const [, id, fun, tour] = m as unknown as [string, string, string | undefined, string | undefined];
-  const mode = tour || fun ? 'fun' : 'real';
-  if (current && current.gameId === id && current.tourId === (tour ?? '') && current.mode === mode) return setMini(current.el, false);
-  void launch(id!, mode, false, tour ?? '');
+  const qs = new URLSearchParams(location.search);
+  const tour = qs.get('t') ?? '';
+  const mode = tour || qs.get('mode') === 'demo' ? 'fun' : 'real';
+  if (current && current.gameId === g.id && current.tourId === tour && current.mode === mode) return setMini(current.el, false);
+  void launch(g.id, mode, false, tour);
 }
 window.addEventListener('popstate', () => {
   pushedGame = false;
-  openFromHash();
+  if (inAppSteps > 0) inAppSteps--;
+  const r = routeOf(relPath());
+  if (r && 'view' in r && r.view !== state.view) {
+    fromPop = true;
+    state.view = r.view;
+    state.q = '';
+    renderContent();
+    fromPop = false;
+  }
+  openFromPath();
+  applyMeta();
 });
 
 let launching = '';
@@ -2957,7 +3194,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   };
   window.addEventListener('message', onMsg);
   current = { el: ov, close, gameId, mode, tourId };
-  if (!mini) routeGame(gameHash(gameId, mode, tourId));
+  if (!mini) routeGame(gamePath(gameId, mode, tourId));
   // game page: statistics load in, tournaments on this game appear when known
   let tab = 'game', sub = 'stats';
   let stats: GameStats | null = null;
@@ -3145,7 +3382,7 @@ function setMini(ov: HTMLElement, mini: boolean) {
   // the mini player floats over the lobby: the address is the lobby's; back to full: the game's again
   if (current?.el === ov) {
     if (mini) leaveGameRoute();
-    else routeGame(gameHash(current.gameId, current.mode, current.tourId));
+    else routeGame(gamePath(current.gameId, current.mode, current.tourId));
   }
   ov.classList.remove('collapsed');
   if (!mini) ov.style.left = ov.style.top = '';
@@ -3386,14 +3623,6 @@ function syncHeaderPop() {
   $('[data-notes]').classList.toggle('on', !pop.hidden && pop.dataset.kind === 'notes');
 }
 
-function fairInfo() {
-  const { panel } = modal(`<span class="kicker">How it works</span><h2>Provably fair slots</h2>
-    <p>Every outcome is decided before you spin and can be checked after. The server commits to a secret seed by showing you its hash. Each round uses that seed, your own client seed and the round number to pick a result from the game's published outcome table.</p>
-    <ol class="steps"><li>Open a game's menu → <b>Fairness</b> to see the seed hash and set your client seed.</li><li>Play as normal.</li><li>Tap <b>Reveal seed</b>: the old seed is shown and every round is re-checked in your browser.</li></ol>
-    <p class="muted">Same method as crypto casino originals (HMAC-SHA256), applied to full video slots.</p>`);
-  panel.classList.add('lobby-modal');
-}
-
 /** the wallet: Deposit / Withdraw / Buy / Tip / Redeem (Rainbet layout) */
 async function currencyPicker() {
   walletDrop(false);
@@ -3537,10 +3766,15 @@ async function boot() {
   if (ref) store.set('refIn', ref);
   if (ref) {
     void state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
-    history.replaceState(null, '', location.pathname + location.hash);
+    history.replaceState(null, '', location.pathname);
   }
-  const [d, ct] = await Promise.all([state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games'), state.api.call<Content>('lobby', 'content').catch(() => null)]);
+  const [d, ct, so] = await Promise.all([
+    state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games'),
+    state.api.call<Content>('lobby', 'content').catch(() => null),
+    state.api.call<Seo>('lobby', 'seo').catch(() => null),
+  ]);
   if (ct) content = ct;
+  seo = mergeSeo(so ?? undefined);
   state.studio = d.brand?.name ?? d.studio;
   if (d.brand) {
     applyBrand(d.brand, './');
@@ -3587,7 +3821,7 @@ async function boot() {
     },
   });
   // absolute, or the stylesheet's folder would resolve it
-  document.documentElement.style.setProperty('--vip-mark', `url("${new URL(state.mark, location.href).href}")`);
+  document.documentElement.style.setProperty('--vip-mark', `url("${new URL(state.mark, document.baseURI).href}")`);
   initPacks({
     api: () => state.api,
     player: () => state.player,
@@ -3704,10 +3938,20 @@ async function boot() {
     },
     $('[data-feed]'),
   );
+  // the address picks the page: a shared link, a reload, or an old #play link
+  const legacy = /^#play\/([\w-]+)(?:\/(fun)|\/t\/([\w-]+))?$/.exec(location.hash);
+  if (legacy) history.replaceState(null, '', urlOf(`casino/games/${gameSlug(legacy[1]!)}`) + (legacy[3] ? `?t=${legacy[3]}` : legacy[2] ? '?mode=demo' : ''));
+  const start = routeOf(relPath());
+  if (start && 'view' in start) state.view = start.view;
+  else if (start && 'game' in start) state.view = 'home';
+  renderFooter();
   renderHero();
   renderPromos();
   renderContent();
-  if (location.hash.startsWith('#play/')) openFromHash();
+  if (onGamePath()) {
+    routed = true;
+    openFromPath();
+  }
   void loadPlaying().then(() => state.view === 'start' && !state.q && renderContent());
   setInterval(() => void loadPlaying(), 60_000);
   renderTop();
@@ -3722,7 +3966,11 @@ async function boot() {
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     // a game open as a page: going anywhere else in the casino closes it (the wallet, rewards and menus leave it open)
-    if (current && !current.el.classList.contains('mini') && !t.closest('.modal, .lobby-modal, .pl-frame') && t.closest('[data-view], [data-refer], [data-missions], [data-msec], [data-acs-close]')) current.close();
+    if (current && !current.el.classList.contains('mini') && !t.closest('.modal, .lobby-modal, .pl-frame') && t.closest('[data-view], [data-href], [data-refer], [data-missions], [data-msec], [data-acs-close]')) {
+      navAway = true;
+      current.close();
+      navAway = false;
+    }
     if (!t.closest('.pk-ov') && packClick(t)) return;
     if (t.closest('[data-site-pick]')) {
       e.preventDefault();
@@ -3915,6 +4163,48 @@ async function boot() {
       tr.scrollBy({ left: Number(sc.dataset.scroll) * tr.clientWidth * 0.8, behavior: 'smooth' });
       return;
     }
+    // links inside the casino (footer, SEO text, guides) open in place; Cmd/Ctrl-click still opens a new tab
+    const link = t.closest<HTMLAnchorElement>('a[data-href]');
+    if (link && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) {
+      e.preventDefault();
+      const r = routeOf(link.dataset.href!);
+      if (r && 'game' in r) {
+        const g = gameBySlug(r.game);
+        if (g) void launch(g.id, state.mode);
+        return;
+      }
+      if (r && 'view' in r) {
+        if (r.view === 'races') return void openRace();
+        state.view = r.view;
+        state.q = '';
+        setSide(false);
+        renderContent();
+      }
+      return;
+    }
+    const more = t.closest<HTMLElement>('[data-seo-more]');
+    if (more) {
+      const box = more.closest('.seo')!;
+      const open = box.classList.toggle('open');
+      more.setAttribute('aria-expanded', String(open));
+      more.querySelector('span')!.textContent = open ? 'See less' : 'See more';
+      return;
+    }
+    if (t.closest('[data-guide-back]')) {
+      // back to wherever you came from in the casino; arriving from outside, back to all guides
+      if (inAppSteps > 0) {
+        inAppSteps--;
+        history.back();
+      } else {
+        state.view = 'guides';
+        renderContent();
+      }
+      return;
+    }
+    if (t.closest('[data-copy-link]')) {
+      void navigator.clipboard?.writeText(location.href).then(() => toast('Link copied', 'ok'), () => toast(location.href, 'info'));
+      return;
+    }
     const view = t.closest<HTMLElement>('[data-view]');
     if (view && view.dataset.view === 'races') {
       // races never open a page: the race popup (with its sliding leaderboard) is the whole thing
@@ -3951,7 +4241,15 @@ async function boot() {
     }
     if (t.closest('[data-search]')) return openSearch();
     if (t.closest('[data-wallet]')) return currencyPicker();
-    if (t.closest('[data-fair]')) return fairInfo();
+    // Provably Fair is a page of its own (with Back), not a popup: better for players and for search
+    if (t.closest('[data-fair]')) {
+      state.view = 'guide-provably-fair';
+      state.q = '';
+      setSide(false);
+      closePopups();
+      renderContent();
+      return;
+    }
     const mini = t.closest<HTMLElement>('[data-mini]');
     if (mini) return void launch(mini.dataset.mini!, state.mode, true);
     const gb = t.closest<HTMLElement>('[data-gbn]');

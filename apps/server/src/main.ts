@@ -277,6 +277,8 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, path: string) {
   let file = join(WEB_DIR, p);
   if (!file.startsWith(WEB_DIR)) return json(res, 403, { error: 'FORBIDDEN' });
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
+  // a lobby address (casino/slots, a game, a guide) with no page of its own: the lobby opens it
+  if (!existsSync(file) && /^\/(casino|promotions|vip-club|booster-packs|refer-a-friend|guides|favourites|recent|my-bets|transactions|settings)(\/|$)/.test(p) && !extname(p)) file = join(WEB_DIR, 'index.html');
   if (!existsSync(file)) return json(res, 404, { error: 'NOT_FOUND' });
   res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': /\/assets\//.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY_HEADERS });
   createReadStream(file).pipe(res);

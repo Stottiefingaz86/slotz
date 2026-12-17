@@ -23,6 +23,7 @@ import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } from './promos.js';
 import { mergeContent, validateContent, type Content } from './content.js';
+import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, type ChatRules } from './chat.js';
 import { checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, type ReqMeta } from './security.js';
@@ -531,6 +532,18 @@ export class Platform {
   }
 
   /** lobby content: banners on Home and Casino, and the Casino carousels */
+  async seo(): Promise<Seo> {
+    return mergeSeo((await this.settings()).seo);
+  }
+  /** change SEO copy, guides or social links; checked, saved and audited */
+  async updateSeo(patch: Partial<Seo>, actor: string) {
+    const before = await this.seo();
+    const next = validateSeo(mergeSeo({ ...before, ...patch }));
+    await this.store.put('settings', { ...(await this.settings()), seo: next, id: 'global' });
+    const changed = (Object.keys(patch) as (keyof Seo)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
+    await this.audit(actor, 'seo.update', 'seo', { changed });
+    return next;
+  }
   async content(): Promise<Content> {
     return mergeContent((await this.settings()).content);
   }

@@ -218,8 +218,8 @@ for (const [opId, campaignId, n, spins, betUsd, daysAgoGiven] of [
 const accounts: Account[] = byOp.get('house')!.map((p) => ({ id: `${p.id}|${p.currency}`, playerId: p.id, operatorId: 'house', currency: p.currency, balance: Math.round(logn(250, 1) * MICRO) }));
 
 async function admin(email: string, name: string, role: AdminUser['role'], password: string, ago: number): Promise<AdminUser> {
-  const { hash, salt } = await hashPassword(password);
-  return { id: 'adm_' + randomHex(6), email, name, role, passwordHash: hash, salt, createdAt: NOW - ago * DAY, lastLoginAt: NOW - Math.floor(rnd() * 3 * DAY) };
+  const { hash, salt, iter } = await hashPassword(password);
+  return { id: 'adm_' + randomHex(6), email, name, role, passwordHash: hash, salt, pwIter: iter, createdAt: NOW - ago * DAY, lastLoginAt: NOW - Math.floor(rnd() * 3 * DAY) };
 }
 const admins = [
   await admin('owner@slotzi.dev', 'Chris', 'owner', 'demo', 40),

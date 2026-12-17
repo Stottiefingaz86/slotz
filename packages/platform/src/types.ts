@@ -691,6 +691,8 @@ export interface Settings {
   sessionSecret?: string;
   /** lobby banners and Casino carousels edited in the back office (see content.ts) */
   content?: Partial<import('./content.js').Content>;
+  /** SEO copy, guides and social links (seo.ts) */
+  seo?: Partial<import('./seo.js').Seo>;
   /** reporting rates to USD, per currency */
   fxToUsd: Record<string, number>;
   /** payout multiple that counts as a big win (feeds, alerts) */

@@ -696,3 +696,11 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .login-back:hover { color: var(--text, #e8ecf0); background: rgba(255, 255, 255, 0.05); }
 .au-human { display: flex; justify-content: center; min-height: 66px; }
 .au-human[hidden] { display: none; }
+/* SEO editor: the copy as players will see it */
+.seo-prev { max-height: 260px; overflow: auto; padding: 14px 16px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); font-size: 13px; line-height: 1.6; color: var(--text-2, #b8c2cc); }
+.seo-prev:empty { display: none; }
+.seo-prev h2 { font-size: 15px; margin: 10px 0 6px; }
+.seo-prev h3 { font-size: 13px; margin: 10px 0 6px; }
+.seo-prev p { margin: 0 0 8px; }
+.seo-prev a { color: inherit; text-decoration: underline; }
+.chk-row { flex-direction: row !important; align-items: center; gap: 8px !important; }

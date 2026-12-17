@@ -86,6 +86,7 @@ const lobby: Record<string, Handler> = {
   chatReport: (p, a) => p.chatReport(HOUSE, String(a.playerId), String(a.about ?? ''), String(a.text ?? ''), String(a.why ?? '')),
   rainJoin: (p, a) => p.rainJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   content: async (p) => p.content(),
+  seo: async (p) => p.seo(),
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
@@ -348,6 +349,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   promos: A('read', (p) => p.promos()),
   updatePromos: A('settings:write', (p, a, c) => p.updatePromos(a.patch ?? {}, c.user!.email)),
   content: A('read', (p) => p.content()),
+  seo: A('read', (p) => p.seo()),
+  updateSeo: A('settings:write', (p, a, c) => p.updateSeo(a.patch ?? {}, c.user!.email)),
   updateContent: A('settings:write', (p, a, c) => p.updateContent(a.patch ?? {}, c.user!.email)),
 };
 

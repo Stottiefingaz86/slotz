@@ -130,7 +130,7 @@ const abs = (src: string | undefined, root: string) => (!src ? undefined : /^(da
 export function applyBrand(b: Brand, root: string, scope: 'site' | 'game' = 'site') {
   if (typeof document === 'undefined') return;
   const r = resolveBrand(b);
-  const siteRoot = new URL(root, location.href).href;
+  const siteRoot = new URL(root, document.baseURI).href;
   const cached = { name: r.name, logo: abs(r.logo, siteRoot), mark: abs(r.mark ?? r.logo, siteRoot), poweredBy: r.poweredBy, vars: brandVars(r) };
   try {
     localStorage.setItem(scope === 'game' ? GAME_BRAND_KEY : BRAND_KEY, JSON.stringify(cached));

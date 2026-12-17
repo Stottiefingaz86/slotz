@@ -62,6 +62,94 @@
     {
       "source": "/api/:path*",
       "destination": "https://raw-casino-server.onrender.com/api/:path*"
+    },
+    {
+      "source": "/casino",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/casino/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/promotions",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/promotions/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/vip-club",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/vip-club/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/booster-packs",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/booster-packs/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/refer-a-friend",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/refer-a-friend/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/guides",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/guides/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/favourites",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/favourites/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/recent",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/recent/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/my-bets",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/my-bets/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/transactions",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/transactions/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/settings",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/settings/:path*",
+      "destination": "/index.html"
     }
   ]
 }

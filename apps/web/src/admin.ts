@@ -3,6 +3,7 @@ import '@fontsource-variable/geist-mono';
 import './admin.css';
 import { connect, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { mountHumanCheck, passkeysSupported } from './acctsec.js';
+import { DEFAULT_PAGES, PRIVATE_VIEWS, ROUTES, pathOf, renderText, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { barChart, C, lineChart } from './charts.js';
@@ -78,6 +79,7 @@ const ICON: Record<string, string> = {
   team: '<circle cx="9" cy="9" r="3.5"/><path d="M2.5 19c1-3 3.5-4.5 6.5-4.5S14.5 16 15.5 19"/><path d="M16 5.5a3 3 0 010 6M18 14.5c2 .7 3.2 2.2 3.8 4.5"/>',
   logout: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
   lobby: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.4 3.5 8.5s-1.1 5.9-3.5 8.5c-2.4-2.6-3.5-5.4-3.5-8.5s1.1-5.9 3.5-8.5z"/>',
   bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   par: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 17v-3M12 17v-6M15 17v-4"/>',
@@ -105,7 +107,7 @@ const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['reports', 'Reports', 'reports']] },
   { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
-  { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
+  { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'The games and the round server', pages: [['games', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['rgs', 'RGS health', 'rgs']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Team, settings and the audit trail', pages: [['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
@@ -191,7 +193,7 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
       me = r.user;
       await start();
     } catch (er) {
-      loginView((er as Error)?.name === 'NotAllowedError' ? 'The passkey sign-in was cancelled.' : errMsg(er));
+      loginView((er as Error)?.name === 'NotAllowedError' ? 'No passkey was used. Not added one yet? Sign in with your password, then add one on the Team page.' : errMsg(er));
     }
   });
   $('[data-login]').addEventListener('submit', async (e) => {
@@ -309,6 +311,7 @@ async function route() {
     else if (page === 'rain') await rainPage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
+    else if (page === 'seo') await seoPage();
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
     else if (page === 'developers') await developersPage(ctx, id);
@@ -2053,6 +2056,143 @@ async function promosPage() {
 
 type RainRow = { id: string; kind: 'house' | 'pot' | 'admin'; seedUsd: number; entryUsd: number; seats: number; winShare?: number; opensAt: number; closesAt: number; status: 'open' | 'drawn'; entrants: { name: string }[]; serverSeedHash: string; serverSeed?: string; winners?: { name: string; amountUsd: number }[]; eachUsd?: number; potUsd: number; drawnAt?: number; createdBy?: string };
 const RAIN_KIND: Record<string, string> = { house: 'Free rain', pot: 'Rain Pot', admin: 'Staff rain' };
+/** SEO & guides: each page's search title, description and copy above the footer, the guide pages, and social links */
+async function seoPage() {
+  title('SEO & guides');
+  const [seo, games] = await Promise.all([call<Seo>('seo'), call<{ id: string; name: string; studio: string; status: string }[]>('games').then((l) => l.filter((g) => g.status === 'live')).catch(() => [] as { id: string; name: string; studio: string; status: string }[])]);
+  const w = can('settings:write');
+  const dis = w ? '' : 'disabled';
+  const brand = brandName;
+  const fill = (x: string) => x.replace(/\{brand\}/g, brand);
+  const pages: { key: string; label: string; path: string }[] = [
+    ...ROUTES.filter((r) => !PRIVATE_VIEWS.has(r.view)).map((r) => ({ key: r.view, label: r.label, path: r.path })),
+    ...games.map((g) => ({ key: `game-${g.id}`, label: g.name, path: `casino/games/${slugify(g.name) || g.id}` })),
+  ];
+  const isSet = (k: string) => Object.values(seo.pages[k] ?? {}).some((v) => typeof v === 'string' && v.trim());
+  const SOC: [Seo['socials'][number]['id'], string][] = [['x', 'X'], ['instagram', 'Instagram'], ['telegram', 'Telegram'], ['discord', 'Discord'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']];
+  const socUrl = (id: string) => seo.socials.find((x) => x.id === id)?.url ?? '';
+  const site = seo.siteUrl || location.origin;
+  page(`
+    <div class="page-h"><p class="muted">Every page has its own address, search title and description, and a block of copy above the footer (with See more). Guides are pages of their own that the copy links to. Write links as <code>[text](/casino/slots)</code>, headings with <code>##</code>, lists with <code>-</code> and bold with <code>**</code>; <code>{brand}</code> becomes the casino’s name. Changes show in the lobby straight away; the pages built for search engines pick them up at the next deploy (Sanity can take over this editor later).</p></div>
+    <form class="card form" data-seo-site>
+      <div class="card-h"><h2>Site and social links</h2></div>
+      <div class="pgrid">
+        <label>Public address <small>for canonical links and the sitemap</small><input name="siteUrl" placeholder="https://rawcasino.com" value="${esc(seo.siteUrl)}" ${dis}></label>
+        ${SOC.map(([id, n]) => `<label>${n}<input name="soc-${id}" placeholder="https://" value="${esc(socUrl(id))}" ${dis}></label>`).join('')}
+      </div>
+      <p class="muted small">Sitemap: <a class="lnk" href="${esc(site)}/sitemap.xml" target="_blank" rel="noopener">${esc(site)}/sitemap.xml</a> · robots: <a class="lnk" href="${esc(site)}/robots.txt" target="_blank" rel="noopener">${esc(site)}/robots.txt</a>. Socials without a link show greyed out in the footer.</p>
+      ${w ? '<button class="btn gold sm" type="submit">Save</button>' : ''}
+    </form>
+    <div class="card"><div class="card-h"><h2>Pages</h2><span class="muted small">${pages.length} addresses</span></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Page</th><th>Address</th><th>Search title</th><th></th></tr></thead><tbody>
+        ${pages.map((p) => { const d = DEFAULT_PAGES[p.key]; const t = seo.pages[p.key]?.title || d?.title || (p.key.startsWith('game-') ? `${p.label} | Play online at {brand}` : `${p.label} | {brand}`); return `<tr><td><b>${esc(p.label)}</b>${isSet(p.key) ? ' <span class="pill s-open">edited</span>' : ''}</td><td class="mono small">/${esc(p.path)}</td><td class="small">${esc(fill(t))}</td><td class="r">${w ? `<button class="btn ghost sm" data-seo-edit="${esc(p.key)}">Edit</button>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>
+    </div>
+    <div class="card"><div class="card-h"><h2>Guides</h2>${w ? '<button class="btn gold sm" data-guide-new>New guide</button>' : ''}</div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Guide</th><th>Address</th><th>Updated</th><th>Status</th><th></th></tr></thead><tbody>
+        ${seo.guides.map((g, i) => `<tr><td><b>${esc(fill(g.title))}</b><div class="muted small">${esc(fill(g.description))}</div></td><td class="mono small">/guides/${esc(g.slug)}</td><td class="nowrap small">${esc(new Date(g.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}</td><td>${g.published ? '<span class="pill s-open">live</span>' : '<span class="pill">draft</span>'}</td><td class="r nowrap">${w ? `<button class="btn ghost sm" data-guide-edit="${i}">Edit</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+    </div>`);
+  const pg = $('[data-page]');
+  const save = async (patch: Partial<Seo>, msg: string) => {
+    try {
+      await call('updateSeo', { patch });
+      toast(msg, 'ok');
+      void seoPage();
+      return true;
+    } catch (er) {
+      toast(errMsg(er), 'err');
+      return false;
+    }
+  };
+  pg.querySelector<HTMLFormElement>('[data-seo-site]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    void save({ siteUrl: String(f.get('siteUrl') ?? '').trim().replace(/\/+$/, ''), socials: SOC.map(([id]) => ({ id, url: String(f.get(`soc-${id}`) ?? '').trim() })).filter((x) => x.url) }, 'Site and social links saved');
+  });
+  const counter = (form: HTMLElement) =>
+    form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-count]').forEach((i) => {
+      const out = form.querySelector<HTMLElement>(`[data-count-of="${i.name}"]`)!;
+      const upd = () => (out.textContent = `${i.value.length}/${i.dataset.count}`);
+      i.addEventListener('input', upd);
+      upd();
+    });
+  pg.querySelectorAll<HTMLElement>('[data-seo-edit]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const key = b.dataset.seoEdit!;
+      const p = pages.find((x) => x.key === key)!;
+      const d: Partial<SeoPage> = DEFAULT_PAGES[key] ?? {};
+      const cur = { ...d, ...Object.fromEntries(Object.entries(seo.pages[key] ?? {}).filter(([, v]) => v)) } as Partial<SeoPage>;
+      const { panel, close } = modal(`<span class="kicker">SEO · /${esc(p.path)}</span><h2>${esc(p.label)}</h2>
+        <form class="form" data-seo-f>
+          <label>Search title <small data-count-of="title"></small><input name="title" maxlength="90" data-count="60" value="${esc(cur.title ?? '')}" placeholder="${esc(p.label)} | {brand}"></label>
+          <label>Search description <small data-count-of="description"></small><textarea name="description" rows="2" maxlength="200" data-count="155">${esc(cur.description ?? '')}</textarea></label>
+          <label>Heading above the footer<input name="heading" maxlength="120" value="${esc(cur.heading ?? '')}"></label>
+          <label>Copy above the footer<textarea name="body" rows="10" maxlength="20000">${esc(cur.body ?? '')}</textarea></label>
+          <div class="seo-prev" data-seo-prev></div>
+          <div class="row-btns"><button class="btn gold sm">Save</button>${isSet(key) ? '<button type="button" class="btn ghost sm" data-seo-reset>Back to the launch copy</button>' : ''}</div>
+        </form>`);
+      const f = panel.querySelector<HTMLFormElement>('[data-seo-f]')!;
+      counter(f);
+      const prev = () => (f.querySelector<HTMLElement>('[data-seo-prev]')!.innerHTML = renderText(fill((f.elements.namedItem('body') as HTMLTextAreaElement).value)));
+      f.addEventListener('input', prev);
+      prev();
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const v = Object.fromEntries(new FormData(f)) as Record<string, string>;
+        // only what differs from the launch copy is kept, so later default updates still flow through
+        const over: Partial<SeoPage> = {};
+        for (const k of ['title', 'description', 'heading', 'body'] as const) if (v[k]!.trim() && v[k] !== (d[k] ?? '')) over[k] = v[k];
+        if (await save({ pages: { ...seo.pages, [key]: over } }, 'Page saved')) close();
+      });
+      panel.querySelector('[data-seo-reset]')?.addEventListener('click', async () => {
+        const next = { ...seo.pages };
+        delete next[key];
+        if (await save({ pages: next }, 'Back to the launch copy')) close();
+      });
+    }),
+  );
+  const guideEditor = (i: number | null) => {
+    const g: Guide = i === null ? { slug: '', title: '', description: '', body: '', updatedAt: Date.now(), published: false } : seo.guides[i]!;
+    const { panel, close } = modal(`<span class="kicker">Guide</span><h2>${i === null ? 'New guide' : esc(fill(g.title))}</h2>
+      <form class="form" data-g-f>
+        <label>Title<input name="title" required maxlength="120" value="${esc(g.title)}"></label>
+        <label>Address <small>/guides/…</small><input name="slug" required maxlength="60" pattern="[a-z0-9][a-z0-9-]*" value="${esc(g.slug)}" placeholder="how-to-deposit"></label>
+        <label>Search description <small data-count-of="description"></small><textarea name="description" rows="2" maxlength="200" data-count="155">${esc(g.description)}</textarea></label>
+        <label>Text<textarea name="body" rows="14" maxlength="50000">${esc(g.body)}</textarea></label>
+        <div class="seo-prev" data-seo-prev></div>
+        <label class="chk-row"><input type="checkbox" name="published" ${g.published ? 'checked' : ''}> Live on the site</label>
+        <div class="row-btns"><button class="btn gold sm">Save guide</button>${i !== null ? '<button type="button" class="btn danger sm" data-g-del>Delete</button>' : ''}</div>
+      </form>`);
+    const f = panel.querySelector<HTMLFormElement>('[data-g-f]')!;
+    counter(f);
+    const slugIn = f.elements.namedItem('slug') as HTMLInputElement;
+    (f.elements.namedItem('title') as HTMLInputElement).addEventListener('input', (e) => {
+      if (i === null && !slugIn.dataset.touched) slugIn.value = slugify((e.target as HTMLInputElement).value);
+    });
+    slugIn.addEventListener('input', () => (slugIn.dataset.touched = '1'));
+    const prev = () => (f.querySelector<HTMLElement>('[data-seo-prev]')!.innerHTML = renderText(fill((f.elements.namedItem('body') as HTMLTextAreaElement).value)));
+    f.addEventListener('input', prev);
+    prev();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = new FormData(f);
+      const next: Guide = { slug: String(v.get('slug')).trim(), title: String(v.get('title')).trim(), description: String(v.get('description')).trim(), body: String(v.get('body')), published: v.has('published'), updatedAt: Date.now() };
+      const list = [...seo.guides];
+      if (i === null) list.push(next);
+      else list[i] = next;
+      if (await save({ guides: list }, 'Guide saved')) close();
+    });
+    panel.querySelector('[data-g-del]')?.addEventListener('click', async () => {
+      if (!(await confirmDialog(`Delete the guide “${fill(g.title)}”? Links to /guides/${g.slug} will show “That guide has moved”.`, 'Delete'))) return;
+      if (await save({ guides: seo.guides.filter((_, j) => j !== i) }, 'Guide deleted')) close();
+    });
+  };
+  pg.querySelector('[data-guide-new]')?.addEventListener('click', () => guideEditor(null));
+  pg.querySelectorAll<HTMLElement>('[data-guide-edit]').forEach((b) => b.addEventListener('click', () => guideEditor(Number(b.dataset.guideEdit))));
+  void pathOf;
+}
+
 type ChatLog = { at: number; actor: string; target: string; action: string; detail?: Record<string, unknown> };
 /** Chat safety: the spam limits, staff word lists, and what the filters and players flagged this week */
 async function chatSafetyPage() {

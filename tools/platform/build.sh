@@ -16,4 +16,6 @@ for meta in games/*/meta.json; do
 done
 # Content-Security-Policy for every page: only our own scripts (and the human check) can run
 npx tsx tools/platform/csp.ts
+# a real page per address for search engines, plus sitemap.xml and robots.txt (after the CSP, which it keeps)
+npx tsx tools/platform/seo.ts
 echo "platform built: $(du -sh apps/web/dist | cut -f1)"

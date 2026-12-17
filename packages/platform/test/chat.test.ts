@@ -96,3 +96,29 @@ describe('chat on the platform', () => {
     await expect(p.updatePromos({ chat: { ...(await p.promos()).chat, minGapSec: 999 } }, 'test')).rejects.toThrow(/between/);
   });
 });
+
+import { pageSeo, renderText, routeOf, pathOf, mergeSeo, validateSeo } from '../src/seo.js';
+describe('seo', () => {
+  it('maps addresses to pages and back', () => {
+    expect(routeOf('casino/slots')).toEqual({ view: 'slots' });
+    expect(routeOf('/casino/games/power-monger/')).toEqual({ game: 'power-monger' });
+    expect(routeOf('guides/what-is-rtp')).toEqual({ view: 'guide-what-is-rtp' });
+    expect(routeOf('index.html')).toEqual({ view: 'start' });
+    expect(routeOf('nope')).toBeNull();
+    expect(pathOf('scratch')).toBe('casino/scratch-cards');
+    expect(pathOf('theme-gems')).toBe('casino/themes/gems');
+  });
+  it('renders the text safely and fills the brand', () => {
+    const h = renderText('## Hi\n<script>x</script> **bold** [slots](/casino/slots) [bad](javascript:alert(1)) [out](https://ex.com)', { base: '/' });
+    expect(h).toContain('<h2>Hi</h2>');
+    expect(h).toContain('&lt;script&gt;');
+    expect(h).toContain('<a href="/casino/slots" data-href="casino/slots">slots</a>');
+    expect(h).not.toContain('javascript:');
+    expect(h).toContain('rel="noopener nofollow"');
+    expect(pageSeo(mergeSeo(), 'slots', 'Raw Casino')!.title).toBe('Online Slots | Raw Casino');
+  });
+  it('checks what staff save', () => {
+    expect(() => validateSeo({ ...mergeSeo(), siteUrl: 'http://x.com/path' })).toThrow(/Site address/);
+    expect(() => validateSeo({ ...mergeSeo(), guides: [{ slug: 'Bad Slug', title: 't', description: '', body: '', updatedAt: 1, published: true }] })).toThrow(/Guide address/);
+  });
+});
