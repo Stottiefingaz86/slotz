@@ -508,6 +508,8 @@ export interface Settings {
   id: 'global';
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;
+  /** lobby banners and Casino carousels edited in the back office (see content.ts) */
+  content?: Partial<import('./content.js').Content>;
   /** reporting rates to USD, per currency */
   fxToUsd: Record<string, number>;
   /** payout multiple that counts as a big win (feeds, alerts) */

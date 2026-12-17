@@ -21,6 +21,7 @@ import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } from './promos.js';
+import { mergeContent, validateContent, type Content } from './content.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
@@ -168,7 +169,9 @@ const ACTION_CODE: Record<BjAction, string> = { hit: 'h', stand: 's', double: 'd
 const CODE_ACTION: Record<string, BjAction> = Object.fromEntries(Object.entries(ACTION_CODE).map(([a, c]) => [c, a as BjAction]));
 
 /** reward ids → their amount in the back office's Promotions settings */
-const REWARD_KEY = { 'daily-bonus': 'dailyBonus', 'daily-reload': 'dailyReload', 'weekly-bonus': 'weeklyBonus', 'monthly-bonus': 'monthlyBonus' } as const;
+const REWARD_KEY = { 'daily-bonus': 'dailyBonus', 'daily-reload': 'dailyReload' } as const;
+/** weekly and monthly pay a share of what was wagered over the period, up to a cap */
+const WAGER_REWARD = { 'weekly-bonus': ['weeklyPct', 'weeklyCap'], 'monthly-bonus': ['monthlyPct', 'monthlyCap'] } as const;
 
 export class Platform {
   readonly store: Store;
@@ -325,6 +328,20 @@ export class Platform {
     const changed: Record<string, { from: unknown; to: unknown }> = {};
     for (const k of Object.keys(next) as (keyof Promos)[]) if (JSON.stringify(before[k]) !== JSON.stringify(next[k])) changed[k] = { from: before[k], to: next[k] };
     await this.audit(actor, 'promos.update', 'promos', changed);
+    return next;
+  }
+
+  /** lobby content: banners on Home and Casino, and the Casino carousels */
+  async content(): Promise<Content> {
+    return mergeContent((await this.settings()).content);
+  }
+  /** replace parts of the lobby content (banners or carousels); checked against the catalogue, saved and audited */
+  async updateContent(patch: Partial<Content>, actor: string) {
+    const before = await this.content();
+    const next = validateContent(mergeContent({ ...before, ...patch }), new Set((await this.store.list('games', { limit: 1000 })).map((g) => g.id)));
+    await this.store.put('settings', { ...(await this.settings()), content: next, id: 'global' });
+    const changed = (Object.keys(patch) as (keyof Content)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
+    await this.audit(actor, 'content.update', 'content', { changed });
     return next;
   }
 
@@ -779,7 +796,19 @@ export class Platform {
       } else {
         // the first one comes a full period after the first deposit (accounts), then a period after each claim
         const readyAt = last ? last + r.every : p.email && p.firstDepositAt ? p.firstDepositAt + r.every : now;
-        const usd = pr.rewards[REWARD_KEY[r.id as keyof typeof REWARD_KEY]] ?? r.amount;
+        const wr = WAGER_REWARD[r.id as keyof typeof WAGER_REWARD];
+        if (wr) {
+          // a share of the period's real wagering (since the last claim, at most one period back), capped
+          const from = Math.max(last, p.firstDepositAt ?? 0, now - r.every);
+          const bets = await this.store.list('txs', { where: { playerId: p.id, type: 'bet', currency }, from: from + 1, desc: false });
+          const wagered = bets.reduce((a, t) => a + (t.status === 'ok' ? t.amount : 0), 0);
+          const pct = pr.rewards[wr[0]];
+          const cap = await this.fromUsd(Math.round(pr.rewards[wr[1]] * MICRO), currency);
+          const amount = Math.min(cap, Math.floor(wagered * pct));
+          out.push({ id: r.id, name: r.name, amount, readyAt: Math.max(now, readyAt), note: `${+(pct * 100).toFixed(3)}% of what you wager`, rate: pct });
+          continue;
+        }
+        const usd = pr.rewards[REWARD_KEY[r.id as keyof typeof REWARD_KEY]] ?? 0;
         out.push({ id: r.id, name: r.name, amount: Math.round(usd * 1_000_000), readyAt: Math.max(now, readyAt), note: '' });
       }
     }

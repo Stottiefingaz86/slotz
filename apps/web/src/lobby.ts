@@ -12,6 +12,9 @@ import './lobby.css';
 import { connect, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
+import { DEFAULT_CONTENT, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
+/** the lobby content the back office set (banners, Casino carousels); the launch layout until it loads */
+let content: Content = DEFAULT_CONTENT;
 /** the Daily Race's pool and paid places as the back office set them (launch figures until the race has loaded) */
 const racePool = () => raceNow()?.poolUsd ?? 25_000;
 const racePaid = () => raceNow()?.paid ?? 100;
@@ -256,7 +259,7 @@ function rankSvg(n: number) {
 }
 
 /** Top 10, like Netflix's: a big silver-foil rank beside each tile. Ranked by who's playing now; scratch cards still come last */
-function top10Row(live: LobbyGame[]) {
+function top10Row(live: LobbyGame[], title = 'Top 10', icon = 'trophy') {
   const games = live
     .filter((g) => g.status === 'live')
     .sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || b.releasedAt.localeCompare(a.releasedAt))
@@ -265,11 +268,43 @@ function top10Row(live: LobbyGame[]) {
   const items = games.map((g, i) => `<div class="t10${i === 0 ? ' t10-1' : ''}">${rankSvg(i + 1)}${tile(g)}</div>`).join('');
   return `<section class="row t10-row" data-row="top10">
     <div class="row-h">
-      <h2>${svg('trophy', 'ic row-ic')}Top 10</h2>
+      <h2>${svg(icon, 'ic row-ic')}${esc(title)}</h2>
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
     </div>
     <div class="track t10-track">${items}</div>
   </section>`;
+}
+
+/** one Casino carousel from the back office's list: where its games come from, its title and icon */
+function casinoRow(r: ContentRow, live: LobbyGame[]) {
+  const title = r.source === 'originals' && r.title === 'Originals' ? `${state.studio} Originals` : r.title;
+  const by = (f: (g: LobbyGame) => boolean) => live.filter(f);
+  let games: LobbyGame[];
+  switch (r.source) {
+    case 'top10':
+      return top10Row(live, title, r.icon);
+    case 'packs':
+      return shop.length ? row(r.id, title, r.icon, shop.map(packCard).join('')) : '';
+    case 'originals':
+      games = by(isOriginal);
+      break;
+    case 'slots':
+    case 'scratch':
+      games = by((g) => kindOf(g) === r.source);
+      break;
+    case 'trending':
+      games = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0)).slice(0, 20);
+      break;
+    case 'new':
+      games = by(isNew);
+      break;
+    case 'bonus-buy':
+      games = by((g) => !!g.bonusBuyCost);
+      break;
+    default:
+      games = (r.games ?? []).map((id) => live.find((g) => g.id === id)).filter((g): g is LobbyGame => !!g);
+  }
+  return games.length ? row(r.id, title, r.icon, games.map(tile).join(''), r.source === 'originals' ? VIP2 : '') : '';
 }
 
 function shell() {
@@ -1615,7 +1650,34 @@ function syncHero() {
   }
 }
 
+/** banners follow the page: Home has its own list, Casino (and every other page) the Casino list; null lists are automatic */
+let bannerKey = '';
+function syncBanners() {
+  const k = state.view === 'start' ? 'home' : 'casino';
+  if (k !== bannerKey) renderPromos();
+}
+/** a banner from the back office: a game (its promo art) or one of our own (art, words and where it leads) */
+function bannerCard(b: Banner) {
+  const badge = (k: string | undefined) => (k && k in SPOT ? `<span class="gbn-badge k-${k}">${svg(SPOT[k as keyof typeof SPOT].icon)}${SPOT[k as keyof typeof SPOT].label}</span>` : k === 'new' ? `<span class="gbn-badge k-new">${svg('new')}New Release</span>` : '');
+  if (b.kind === 'game') {
+    const g = state.games.find((x) => x.id === b.gameId && x.status === 'live');
+    if (!g) return '';
+    return `<article class="gbn-card" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
+      <img class="gbn-art" src="${esc(g.promo ?? g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">
+      <div class="gbn-copy">${badge(b.badge)}<h3>${esc(g.name)}</h3><p>${esc(g.studio)}</p><p class="gbn-win">Win up to <b>${mult(g.maxWinX)}</b></p><span class="gbn-cta">Play now</span></div></article>`;
+  }
+  const to = b.link.startsWith('game:') ? `data-play="${esc(b.link.slice(5))}"` : b.link.startsWith('view:') ? `data-view="${esc(b.link.slice(5))}"` : '';
+  const inner = `<img class="gbn-art" src="${esc(b.image)}" alt="" loading="lazy"><div class="gbn-copy">${badge(b.badge)}<h3>${esc(b.title)}</h3>${b.sub ? `<p>${esc(b.sub)}</p>` : ''}<span class="gbn-cta">${esc(b.cta)}</span></div>`;
+  return to ? `<article class="gbn-card gbn-own" ${to} tabindex="0" aria-label="${esc(b.title)}">${inner}</article>` : `<a class="gbn-card gbn-own" href="${esc(b.link)}" target="_blank" rel="noopener" aria-label="${esc(b.title)}">${inner}</a>`;
+}
 function renderPromos() {
+  bannerKey = state.view === 'start' ? 'home' : 'casino';
+  const set = bannerKey === 'home' ? content.homeBanners : content.casinoBanners;
+  if (set) {
+    $('[data-promos]').hidden = !set.some((b) => b.on);
+    return paintBanners(set.filter((b) => b.on).map(bannerCard).join(''));
+  }
+  $('[data-promos]').hidden = false;
   const live = state.games.filter((g) => g.status === 'live' && g.promo);
   // an unknown spotlight value is ignored, never fatal
   const spot = (g: LobbyGame) => (g.spotlight && g.spotlight in SPOT ? SPOT[g.spotlight as keyof typeof SPOT] : undefined);
@@ -1635,7 +1697,10 @@ function renderPromos() {
         <span class="gbn-cta">Play now</span>
       </div></article>`;
   };
-  $('[data-promos]').innerHTML = `<div class="gbn-track" data-gbn-track>${list.map(card).join('')}</div>
+  paintBanners(list.map(card).join(''));
+}
+function paintBanners(cards: string) {
+  $('[data-promos]').innerHTML = `<div class="gbn-track" data-gbn-track>${cards}</div>
     <button class="gbn-arrow prev" data-gbn="-1" aria-label="Previous">${svg('chevl')}</button>
     <button class="gbn-arrow next" data-gbn="1" aria-label="Next">${svg('chev')}</button>`;
   const track = $('[data-gbn-track]');
@@ -1788,9 +1853,11 @@ function renderRewards() {
         if (r.locked === 'deposit')
           return `<div class="rw-row lock"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>Unlocks with your first deposit</small></div><button class="btn-claim dep" data-wallet>Deposit</button></div>`;
         const ready = r.amount > 0 && r.readyAt <= Date.now();
-        const earn = r.id === 'rakeback' || r.id === 'level-up' || r.id === 'commission' || r.id === 'race';
-        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : r.id === 'commission' ? 'Refer friends' : r.id === 'race' ? 'Top 100' : until(r.readyAt);
-        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? `<strong class="rw-amt">$${money(r.amount, state.currency).replace(` ${state.currency}`, '')}</strong> ready to claim` : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : r.id === 'race' ? 'Finish in the top 100 to win' : 'Nothing yet') : 'Next claim in'}</small></div>${ready || !GO_FOR[r.id] ? `<button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button>` : `<button class="btn-claim go" ${GO_FOR[r.id]}>${label}</button>`}</div>`;
+        // weekly and monthly pay a share of what was wagered: with nothing wagered yet there's nothing to wait for
+        const wagerBased = (r.id === 'weekly-bonus' || r.id === 'monthly-bonus') && r.amount <= 0;
+        const earn = r.id === 'rakeback' || r.id === 'level-up' || r.id === 'commission' || r.id === 'race' || wagerBased;
+        const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : r.id === 'commission' ? 'Refer friends' : r.id === 'race' ? 'Top 100' : wagerBased ? 'Play to earn' : until(r.readyAt);
+        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? `<strong class="rw-amt">$${money(r.amount, state.currency).replace(` ${state.currency}`, '')}</strong> ready to claim` : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : r.id === 'race' ? 'Finish in the top 100 to win' : 'Nothing yet') : (r.id === 'weekly-bonus' || r.id === 'monthly-bonus') && r.amount > 0 ? `$${money(r.amount, state.currency).replace(` ${state.currency}`, '')} so far, claim in` : 'Next claim in'}</small></div>${ready || !GO_FOR[r.id] ? `<button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button>` : `<button class="btn-claim go" ${GO_FOR[r.id]}>${label}</button>`}</div>`;
       })
       .join('')}</div>
     ${fun ? '<p class="rw-note">Switch to Casino to claim rewards</p>' : ''}`;
@@ -2042,6 +2109,7 @@ function renderContent() {
   queueMicrotask(syncDock);
   requestAnimationFrame(() => markLoaded());
   syncHero();
+  syncBanners();
   const q = state.q.trim().toLowerCase();
   $$('[data-view]').forEach((b) => b.classList.toggle('on', !q && b.dataset.view === state.view));
   if ($('[data-nav-panel]').childElementCount) renderNav();
@@ -2094,19 +2162,9 @@ function renderContent() {
   }
   if (!q && (state.view === 'home' || state.view === 'start')) {
     const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
-    // Originals first: every game we make, and they count double towards VIP
-    const rows = (['originals', 'slots', 'scratch'] as const).map((k) => {
-      const games = live.filter((g) => (k === 'originals' ? isOriginal(g) : kindOf(g) === k));
-      const title = k === 'originals' ? `${state.studio} Originals` : k === 'scratch' ? 'Scratch Cards' : 'Slots';
-      return games.length ? row(k, title, k, games.map(tile).join(''), k === 'originals' ? VIP2 : '') : '';
-    });
-    $('[data-content]').innerHTML = [
-      ...rows,
-      // Continue Playing row hidden on the lobby for now (Chris, 16 Dec); the side nav still opens the view
-      false && recent.length ? row('recent', 'Continue Playing', 'resume', recent.map(tile).join('')) : '',
-      shop.length ? row('packs', 'Booster Packs', 'buy', shop.map(packCard).join('')) : '',
-      top10Row(live),
-    ].join('');
+    void recent;
+    // the Casino carousels, in the order the back office set (Lobby content); scratch cards last in the automatic ones
+    $('[data-content]').innerHTML = content.casinoRows.filter((r) => r.on).map((r) => casinoRow(r, live)).join('');
     bindShop($('[data-content]'));
     updateArrows();
     return;
@@ -3203,7 +3261,8 @@ async function boot() {
     void state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
     history.replaceState(null, '', location.pathname + location.hash);
   }
-  const d = await state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games');
+  const [d, ct] = await Promise.all([state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games'), state.api.call<Content>('lobby', 'content').catch(() => null)]);
+  if (ct) content = ct;
   state.studio = d.brand?.name ?? d.studio;
   if (d.brand) {
     applyBrand(d.brand, './');

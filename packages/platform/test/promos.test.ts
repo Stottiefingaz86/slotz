@@ -55,3 +55,41 @@ describe('promotions & VIP settings', () => {
     expect((log[0] as { detail: Record<string, unknown> }).detail).toHaveProperty('originalsX');
   });
 });
+
+describe('weekly and monthly bonuses follow wagering', () => {
+  it('pay a share of the period’s wager, capped', async () => {
+    const p = await setup();
+    await p.updatePromos({ rewards: { ...DEFAULT_PROMOS.rewards, weeklyPct: 0.01, weeklyCap: 15 } }, 'owner@raw.test');
+    await p.rewards('house', 'p1', 'USDT'); // creates the player
+    const now = Date.now();
+    for (const [i, usd] of [800, 400].entries())
+      await p.store.put('txs', { id: `t${i}`, operatorId: 'house', playerId: 'house:p1', type: 'bet', amount: usd * MICRO, currency: 'USDT', status: 'ok', createdAt: now - 1000 + i } as never);
+    const wk = (await p.rewards('house', 'p1', 'USDT')).find((r) => r.id === 'weekly-bonus')!;
+    expect(wk.amount).toBe(12 * MICRO); // 1% of $1,200
+    await p.store.put('txs', { id: 't9', operatorId: 'house', playerId: 'house:p1', type: 'bet', amount: 1000 * MICRO, currency: 'USDT', status: 'ok', createdAt: now - 500 } as never);
+    const wk2 = (await p.rewards('house', 'p1', 'USDT')).find((r) => r.id === 'weekly-bonus')!;
+    expect(wk2.amount).toBe(15 * MICRO); // capped
+  });
+});
+
+describe('lobby content', () => {
+  it('starts at the launch layout and keeps edits', async () => {
+    const p = await setup();
+    const c0 = await p.content();
+    expect(c0.homeBanners).toBeNull();
+    expect(c0.casinoRows.map((r) => r.id)).toEqual(['originals', 'slots', 'scratch', 'packs', 'top10']);
+    await p.updateContent({ casinoRows: [{ id: 'picks', on: true, title: 'Chris picks', icon: 'fire', source: 'manual', games: ['lantern-lode', 'thunder-wheel'] }, ...c0.casinoRows], homeBanners: [{ id: 'b1', on: true, kind: 'custom', title: 'Raw Rewards', sub: 'Rakeback on every bet', image: 'media/hero/raw-sting.jpg', cta: 'See rewards', link: 'view:promos' }] }, 'owner@raw.test');
+    const c1 = await p.content();
+    expect(c1.casinoRows[0]).toMatchObject({ id: 'picks', games: ['lantern-lode', 'thunder-wheel'] });
+    expect(c1.homeBanners?.[0]).toMatchObject({ kind: 'custom', link: 'view:promos' });
+    expect(c1.casinoBanners).toBeNull();
+  });
+  it('refuses broken content', async () => {
+    const p = await setup();
+    const rows = (await p.content()).casinoRows;
+    await expect(p.updateContent({ casinoRows: [{ id: 'x', on: true, title: 'X', icon: 'fire', source: 'manual', games: ['nope'] }] }, 'x')).rejects.toThrow(/not found/);
+    await expect(p.updateContent({ casinoRows: [...rows, { ...rows[0]! }] }, 'x')).rejects.toThrow(/own id/);
+    await expect(p.updateContent({ homeBanners: [{ id: 'b', on: true, kind: 'custom', title: 'Hi', sub: '', image: 'javascript:alert(1)', cta: 'Go', link: 'view:promos' }] }, 'x')).rejects.toThrow(/image/);
+    await expect(p.updateContent({ homeBanners: [{ id: 'b', on: true, kind: 'custom', title: 'Hi', sub: '', image: 'media/a.jpg', cta: 'Go', link: 'http://evil.test' }] }, 'x')).rejects.toThrow(/link/);
+  });
+});

@@ -1,0 +1,105 @@
+/**
+ * Lobby content, managed in the back office (Lobby content page): the banners on Home and on Casino,
+ * and the Casino page's carousels (which rows, their order, their games).
+ * Stored on the platform settings as `content`. Unset parts fall back to the launch layout.
+ */
+import { PlatformError } from './types.js';
+
+/** the spotlight badges a banner can carry (the lobby's foil stickers) */
+export const BADGES = ['', 'game-of-the-week', 'hot', 'popular', 'new'] as const;
+export type Badge = (typeof BADGES)[number];
+
+export type Banner =
+  | { id: string; on: boolean; kind: 'game'; gameId: string; badge?: Badge }
+  /** a banner of its own: art, words and where it leads (`game:<id>`, `view:<name>` or an https link) */
+  | { id: string; on: boolean; kind: 'custom'; title: string; sub: string; image: string; cta: string; link: string; badge?: Badge };
+
+/** where a carousel's games come from: a list the lobby keeps up to date, or games picked by hand */
+export const ROW_SOURCES = ['originals', 'slots', 'scratch', 'trending', 'new', 'bonus-buy', 'top10', 'packs', 'manual'] as const;
+export type RowSource = (typeof ROW_SOURCES)[number];
+export interface Row {
+  id: string;
+  on: boolean;
+  title: string;
+  icon: string;
+  source: RowSource;
+  /** manual rows: the games, in order */
+  games?: string[];
+}
+
+export interface Content {
+  /** null: automatic (games with promo art, by spotlight, newest first, scratch cards last) */
+  homeBanners: Banner[] | null;
+  casinoBanners: Banner[] | null;
+  casinoRows: Row[];
+}
+
+export const DEFAULT_ROWS: Row[] = [
+  { id: 'originals', on: true, title: 'Originals', icon: 'originals', source: 'originals' },
+  { id: 'slots', on: true, title: 'Slots', icon: 'slots', source: 'slots' },
+  { id: 'scratch', on: true, title: 'Scratch Cards', icon: 'scratch', source: 'scratch' },
+  { id: 'packs', on: true, title: 'Booster Packs', icon: 'buy', source: 'packs' },
+  { id: 'top10', on: true, title: 'Top 10', icon: 'trophy', source: 'top10' },
+];
+
+export const DEFAULT_CONTENT: Content = { homeBanners: null, casinoBanners: null, casinoRows: DEFAULT_ROWS };
+
+export function mergeContent(stored?: Partial<Content>): Content {
+  return {
+    homeBanners: stored?.homeBanners === undefined ? null : stored.homeBanners,
+    casinoBanners: stored?.casinoBanners === undefined ? null : stored.casinoBanners,
+    casinoRows: stored?.casinoRows?.length ? stored.casinoRows : DEFAULT_ROWS,
+  };
+}
+
+const ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const text = (v: unknown, max: number, what: string, required = true) => {
+  if (typeof v !== 'string' || v.length > max || (required && !v.trim())) throw new PlatformError('BAD_REQUEST', `${what}: ${required ? 'required, ' : ''}up to ${max} characters`);
+};
+/** where a custom banner leads: a game, a lobby page, or an https address */
+export function validLink(link: string, gameIds: Set<string>) {
+  if (link.startsWith('game:')) return gameIds.has(link.slice(5));
+  if (link.startsWith('view:')) return /^[a-z0-9-]{1,40}$/.test(link.slice(5));
+  return /^https:\/\/[^\s"'<>]+$/.test(link);
+}
+
+export function validateContent(c: Content, gameIds: Set<string>): Content {
+  const bad = (m: string): never => {
+    throw new PlatformError('BAD_REQUEST', m);
+  };
+  const seen = new Set<string>();
+  const banners = (list: Banner[] | null, where: string) => {
+    if (list === null) return;
+    if (!Array.isArray(list) || list.length > 30) bad(`${where}: up to 30 banners`);
+    for (const b of list) {
+      if (!ID.test(b.id)) bad(`${where}: bad banner id`);
+      if (typeof b.on !== 'boolean') bad(`${where}: banner on/off`);
+      if (b.badge !== undefined && !BADGES.includes(b.badge)) bad(`${where}: unknown badge`);
+      if (b.kind === 'game') {
+        if (!gameIds.has(b.gameId)) bad(`${where}: game ${b.gameId} not found`);
+      } else if (b.kind === 'custom') {
+        text(b.title, 60, 'Banner title');
+        text(b.sub, 120, 'Banner text', false);
+        text(b.cta, 24, 'Button label');
+        if (!/^(https:\/\/|\/|media\/|art\/|packs\/)[^\s"'<>]*$/.test(b.image)) bad('Banner image: pick one from the media library or use an https address');
+        if (!validLink(b.link, gameIds)) bad('Banner link: a game, a lobby page or an https address');
+      } else bad(`${where}: unknown banner type`);
+    }
+  };
+  banners(c.homeBanners, 'Home banners');
+  banners(c.casinoBanners, 'Casino banners');
+  if (!Array.isArray(c.casinoRows) || !c.casinoRows.length || c.casinoRows.length > 30) bad('Casino: 1 to 30 carousels');
+  for (const r of c.casinoRows) {
+    if (!ID.test(r.id) || seen.has(r.id)) bad('Casino: every carousel needs its own id');
+    seen.add(r.id);
+    if (typeof r.on !== 'boolean') bad('Carousel on/off');
+    text(r.title, 40, 'Carousel title');
+    text(r.icon, 30, 'Carousel icon');
+    if (!ROW_SOURCES.includes(r.source)) bad('Carousel: unknown source');
+    if (r.source === 'manual') {
+      if (!Array.isArray(r.games) || !r.games.length || r.games.length > 60) bad(`${r.title}: pick 1 to 60 games`);
+      for (const g of r.games ?? []) if (!gameIds.has(g)) bad(`${r.title}: game ${g} not found`);
+    }
+  }
+  return c;
+}

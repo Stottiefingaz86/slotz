@@ -113,6 +113,7 @@ const NAV_SECTIONS: [string, [string, string, string][]][] = [
     ['recon', 'Reconciliation', 'recon'],
   ]],
   ['Brand', [
+    ['content', 'Lobby content', 'image'],
     ['branding', 'Branding', 'palette'],
     ['media', 'Media', 'image'],
   ]],
@@ -268,6 +269,7 @@ async function route() {
     else if (page === 'rgs') await rgsPage();
     else if (page === 'recon') await reconPage(q);
     else if (page === 'promos') await promosPage();
+    else if (page === 'content') await contentPage();
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
     else if (page === 'developers') await developersPage(ctx, id);
@@ -1365,9 +1367,148 @@ async function packsAdminPage() {
   );
 }
 
+type CBanner = { id: string; on: boolean; kind: 'game'; gameId: string; badge?: string } | { id: string; on: boolean; kind: 'custom'; title: string; sub: string; image: string; cta: string; link: string; badge?: string };
+type CRow = { id: string; on: boolean; title: string; icon: string; source: string; games?: string[] };
+type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[] };
+const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Top 10 (ranked, foil numbers)'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
+const ROW_ICONS = ['originals', 'slots', 'scratch', 'spark', 'trending', 'fire', 'trophy', 'new', 'buy', 'gift', 'heart', 'races', 'target', 'coin'];
+const BADGE_OPTS: [string, string][] = [['', 'No badge'], ['game-of-the-week', 'Game of the Week'], ['hot', 'Hot'], ['popular', 'Popular'], ['new', 'New Release']];
+const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['home', 'Casino'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs']];
+const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** Lobby content: the banners on Home and Casino, and the Casino carousels (which, in what order, with which games) */
+async function contentPage() {
+  title('Lobby content');
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const ct = await call<LobbyContent>('content');
+  const media = await fetch('../media/index.json').then((r) => r.json()).catch(() => ({ games: {} })) as { games: Record<string, { path: string; label: string; w: number; h: number }[]> };
+  const wide = Object.entries(media.games ?? {}).flatMap(([gid, list]) => list.filter((m) => m.w / m.h >= 1.6).map((m) => ({ path: m.path, label: `${gameName(gid)} · ${m.label}` })));
+  const w = can('settings:write');
+  const dis = w ? '' : 'disabled';
+  const live = games.filter((g) => g.status !== 'development');
+  const opt = (v: string, l: string, sel: string) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`;
+  const gameOpts = (sel: string) => live.map((g) => opt(g.id, g.name, sel)).join('');
+  // the lobby's automatic order, as a starting point: spotlight games first, newest next, scratch cards last
+  const SPOT_RANK: Record<string, number> = { 'game-of-the-week': 0, hot: 1, popular: 2 };
+  const autoBanners = () => games
+    .filter((g) => g.status === 'live' && g.promo)
+    .sort((a, b) => (a.tags.includes('scratch') ? 1 : 0) - (b.tags.includes('scratch') ? 1 : 0) || (SPOT_RANK[a.spotlight ?? ''] ?? 3) - (SPOT_RANK[b.spotlight ?? ''] ?? 3) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt))
+    .map((g): CBanner => ({ id: uid('b'), on: true, kind: 'game', gameId: g.id, badge: g.spotlight ?? '' }));
+  const tools = (i: number, n: number, del = true) => w ? `<span class="ct-tools"><button type="button" class="btn ghost xs" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button type="button" class="btn ghost xs" data-down="${i}" ${i === n - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>${del ? `<button type="button" class="btn ghost xs" data-del="${i}" aria-label="Remove">Remove</button>` : ''}</span>` : '';
+  const onBox = (i: number, on: boolean) => `<label class="tgl"><input type="checkbox" data-on="${i}" ${on ? 'checked' : ''} ${dis}><span>${on ? 'Shown' : 'Hidden'}</span></label>`;
+
+  const rowsHtml = () => ct.casinoRows.map((r, i) => `<div class="ct-item${r.on ? '' : ' off'}" data-i="${i}">
+      <div class="ct-head"><b class="ct-n">${i + 1}</b>${onBox(i, r.on)}${tools(i, ct.casinoRows.length, ct.casinoRows.length > 1)}</div>
+      <div class="pgrid">
+        <label>Title<input data-f="title" value="${esc(r.title)}" maxlength="40" ${dis}></label>
+        <label>Icon<select data-f="icon" ${dis}>${ROW_ICONS.map((ic) => opt(ic, ic, r.icon)).join('')}</select></label>
+        <label>Games<select data-f="source" ${dis}>${ROW_SRC.map(([v, l]) => opt(v, l, r.source)).join('')}</select></label>
+      </div>
+      ${r.source === 'manual' ? `<div class="ct-games">${(r.games ?? []).map((g, k) => `<span class="ct-chip">${esc(gameName(g))}${w ? `<button type="button" data-gup="${k}" ${k === 0 ? 'disabled' : ''} aria-label="Earlier">‹</button><button type="button" data-gdown="${k}" ${k === (r.games ?? []).length - 1 ? 'disabled' : ''} aria-label="Later">›</button><button type="button" data-gdel="${k}" aria-label="Remove">×</button>` : ''}</span>`).join('') || '<span class="muted small">No games yet</span>'}
+        ${w ? `<select data-gadd><option value="">+ Add a game</option>${live.filter((g) => !(r.games ?? []).includes(g.id)).map((g) => opt(g.id, g.name, '')).join('')}</select>` : ''}</div>` : ''}
+    </div>`).join('');
+
+  const bannersHtml = (key: 'homeBanners' | 'casinoBanners') => {
+    const list = ct[key];
+    if (!list) return `<div class="ct-auto"><p class="muted small">Automatic: every live game with promo art, spotlight games first, newest next, scratch cards last.</p>${w ? `<button type="button" class="btn ghost sm" data-custom="${key}">Choose and order them myself</button>` : ''}</div>`;
+    return list.map((b, i) => `<div class="ct-item${b.on ? '' : ' off'}" data-i="${i}">
+      <div class="ct-head"><b class="ct-n">${i + 1}</b>${onBox(i, b.on)}<select data-f="kind" ${dis}>${opt('game', 'Game banner', b.kind)}${opt('custom', 'Our own banner', b.kind)}</select>${tools(i, list.length)}</div>
+      ${b.kind === 'game' ? `<div class="pgrid"><label>Game<select data-f="gameId" ${dis}>${gameOpts(b.gameId)}</select></label><label>Badge<select data-f="badge" ${dis}>${BADGE_OPTS.map(([v, l]) => opt(v, l, b.badge ?? '')).join('')}</select></label></div>`
+      : `<div class="ct-own"><img class="ct-prev" src="${esc(b.image.startsWith('https://') ? b.image : `../${b.image.replace(/^\//, '')}`)}" alt="" onerror="this.style.visibility='hidden'">
+        <div class="pgrid">
+          <label>Title<input data-f="title" value="${esc(b.title)}" maxlength="60" ${dis}></label>
+          <label>Text<input data-f="sub" value="${esc(b.sub)}" maxlength="120" ${dis}></label>
+          <label>Button<input data-f="cta" value="${esc(b.cta)}" maxlength="24" ${dis}></label>
+          <label>Badge<select data-f="badge" ${dis}>${BADGE_OPTS.map(([v, l]) => opt(v, l, b.badge ?? '')).join('')}</select></label>
+          <label>Image<select data-f="image" ${dis}>${wide.map((m) => opt(m.path, m.label, b.image)).join('')}${wide.some((m) => m.path === b.image) ? '' : opt(b.image, b.image, b.image)}</select></label>
+          <label>Leads to<select data-f="link" ${dis}><optgroup label="A page">${LINK_VIEWS.map(([v, l]) => opt(`view:${v}`, l, b.link)).join('')}</optgroup><optgroup label="A game">${live.map((g) => opt(`game:${g.id}`, g.name, b.link)).join('')}</optgroup>${b.link.startsWith('https://') ? opt(b.link, b.link, b.link) : ''}</select></label>
+        </div></div>`}
+    </div>`).join('') + (w ? `<div class="ct-add"><button type="button" class="btn ghost sm" data-addb="game">+ Game banner</button><button type="button" class="btn ghost sm" data-addb="custom">+ Our own banner</button><button type="button" class="btn ghost sm" data-auto="${key}">Back to automatic</button></div>` : '');
+  };
+
+  const section = (k: keyof LobbyContent, h: string, p: string) => `<form class="card form ct" data-ct="${k}"><div class="card-h"><h2>${h}</h2>${w ? '<button class="btn gold sm" type="submit">Save</button>' : ''}</div><p class="muted small">${p}</p><div class="ct-list" data-list>${k === 'casinoRows' ? rowsHtml() : bannersHtml(k)}</div>${k === 'casinoRows' && w ? '<div class="ct-add"><button type="button" class="btn ghost sm" data-addrow>+ New carousel</button></div>' : ''}</form>`;
+  page(`<div class="page-h"><p class="muted">What players see in the lobby: the banners at the top of Home and Casino, and the carousels on the Casino page. Save a section and it's live straight away.</p></div>
+    ${section('casinoRows', 'Casino carousels', 'Top to bottom, as they appear on the Casino page. Automatic carousels keep themselves up to date; hand-picked ones show exactly the games you choose, in your order.')}
+    <section class="cols2">
+      ${section('casinoBanners', 'Casino banners', 'The banner strip at the top of the Casino page (and the game lists).')}
+      ${section('homeBanners', 'Home banners', 'The banner strip on Home, under the Raw Casino video.')}
+    </section>`);
+
+  const pg = $('[data-page]');
+  const redraw = (k: keyof LobbyContent) => {
+    const f = pg.querySelector<HTMLElement>(`[data-ct="${k}"] [data-list]`)!;
+    f.innerHTML = k === 'casinoRows' ? rowsHtml() : bannersHtml(k);
+  };
+  const listOf = (k: keyof LobbyContent) => (k === 'casinoRows' ? ct.casinoRows : ct[k]) as (CRow | CBanner)[] | null;
+  pg.querySelectorAll<HTMLFormElement>('[data-ct]').forEach((form) => {
+    const k = form.dataset.ct as keyof LobbyContent;
+    form.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const item = t.closest<HTMLElement>('[data-i]');
+      const i = Number(item?.dataset.i);
+      const list = listOf(k);
+      const move = (from: number, to: number, arr: unknown[]) => { const [x] = arr.splice(from, 1); arr.splice(to, 0, x); };
+      if (t.closest('[data-custom]')) { (ct as Record<string, unknown>)[k] = autoBanners(); return redraw(k); }
+      if (t.closest('[data-auto]')) { (ct as Record<string, unknown>)[k] = null; return redraw(k); }
+      if (t.closest('[data-addrow]')) { ct.casinoRows.push({ id: uid('row'), on: true, title: 'New carousel', icon: 'spark', source: 'manual', games: [] }); return redraw(k); }
+      const addb = t.closest<HTMLElement>('[data-addb]');
+      if (addb && list) {
+        const g = live[0]?.id ?? '';
+        (list as CBanner[]).push(addb.dataset.addb === 'game' ? { id: uid('b'), on: true, kind: 'game', gameId: g, badge: '' } : { id: uid('b'), on: true, kind: 'custom', title: 'Your headline', sub: '', image: wide[0]?.path ?? 'media/hero/raw-sting.jpg', cta: 'See more', link: 'view:promos' });
+        return redraw(k);
+      }
+      if (!list || !item) return;
+      if (t.closest('[data-up]')) { move(i, i - 1, list); return redraw(k); }
+      if (t.closest('[data-down]')) { move(i, i + 1, list); return redraw(k); }
+      if (t.closest('[data-del]')) { list.splice(i, 1); return redraw(k); }
+      const r = list[i] as CRow;
+      const gk = (a: string) => Number(t.closest<HTMLElement>(`[${a}]`)?.getAttribute(a));
+      if (t.closest('[data-gup]')) { move(gk('data-gup'), gk('data-gup') - 1, r.games!); return redraw(k); }
+      if (t.closest('[data-gdown]')) { move(gk('data-gdown'), gk('data-gdown') + 1, r.games!); return redraw(k); }
+      if (t.closest('[data-gdel]')) { r.games!.splice(gk('data-gdel'), 1); return redraw(k); }
+    });
+    form.addEventListener('change', (e) => {
+      const t = e.target as HTMLInputElement | HTMLSelectElement;
+      const item = t.closest<HTMLElement>('[data-i]');
+      const list = listOf(k);
+      if (!item || !list) return;
+      const it = list[Number(item.dataset.i)] as Record<string, unknown>;
+      if (t.matches('[data-on]')) { it.on = (t as HTMLInputElement).checked; return redraw(k); }
+      if (t.matches('[data-gadd]') && t.value) { (it.games as string[] | undefined)?.push(t.value) ?? (it.games = [t.value]); return redraw(k); }
+      const f = t.dataset.f;
+      if (!f) return;
+      if (f === 'kind') {
+        const idx = Number(item.dataset.i);
+        list[idx] = t.value === 'game' ? { id: String(it.id), on: !!it.on, kind: 'game', gameId: live[0]?.id ?? '', badge: '' } : { id: String(it.id), on: !!it.on, kind: 'custom', title: 'Your headline', sub: '', image: wide[0]?.path ?? '', cta: 'See more', link: 'view:promos' };
+        return redraw(k);
+      }
+      it[f] = t.value;
+      if (f === 'source') { if (t.value === 'manual' && !Array.isArray(it.games)) it.games = []; return redraw(k); }
+      if (f === 'image') redraw(k);
+    });
+    form.addEventListener('input', (e) => {
+      const t = e.target as HTMLInputElement;
+      const item = t.closest<HTMLElement>('[data-i]');
+      const list = listOf(k);
+      if (item && list && t.dataset.f && t.tagName === 'INPUT') (list[Number(item.dataset.i)] as Record<string, unknown>)[t.dataset.f] = t.value;
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const clean = (b: CBanner) => (b.badge ? b : (({ badge: _b, ...rest }) => rest)(b as CBanner & { badge?: string }));
+        const val = k === 'casinoRows' ? ct.casinoRows.map((r) => (r.source === 'manual' ? r : (({ games: _g, ...rest }) => rest)(r))) : ct[k] ? (ct[k] as CBanner[]).map(clean) : null;
+        await call('updateContent', { patch: { [k]: val } });
+        toast('Saved. The lobby shows it straight away', 'ok');
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+}
+
 type Promos = {
   welcome: { enabled: boolean; gameId: string; count: number; betUsd: number; minUsd: number; days: number };
-  rewards: { dailyBonus: number; dailyReload: number; weeklyBonus: number; monthlyBonus: number };
+  rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
   tiers: Record<string, { rakeback: number; levelUp: number }>;
   race: { poolUsd: number; paid: number };
   rain: { everyMin: number; poolUsd: number; seats: number };
@@ -1406,12 +1547,18 @@ async function promosPage() {
       </form>
       <form class="card form" data-pf="rewards">
         <div class="card-h"><h2>Rewards</h2></div>
-        <p class="muted small">Timed cash bonuses in the Rewards drawer. They unlock with the first deposit; set one to 0 to switch it off.</p>
+        <p class="muted small">Cash bonuses in the Rewards drawer, open from the first deposit. Daily ones are a fixed amount; weekly and monthly pay a share of what the player wagered in that week or month, up to a cap. Set one to 0 to switch it off.</p>
         <div class="pgrid">
           <label>Daily Bonus (USD)${n('dailyBonus', pr.rewards.dailyBonus)}</label>
           <label>Daily Reload (USD)${n('dailyReload', pr.rewards.dailyReload)}</label>
-          <label>Weekly Bonus (USD)${n('weeklyBonus', pr.rewards.weeklyBonus)}</label>
-          <label>Monthly Bonus (USD)${n('monthlyBonus', pr.rewards.monthlyBonus)}</label>
+        </div>
+        <div class="pgrid">
+          <label>Weekly Bonus (% of the week's wager)<span class="inl">${pctIn('weeklyPct', pr.rewards.weeklyPct)}<em>%</em></span></label>
+          <label>Weekly cap (USD)${n('weeklyCap', pr.rewards.weeklyCap, '1')}</label>
+        </div>
+        <div class="pgrid">
+          <label>Monthly Bonus (% of the month's wager)<span class="inl">${pctIn('monthlyPct', pr.rewards.monthlyPct)}<em>%</em></span></label>
+          <label>Monthly cap (USD)${n('monthlyCap', pr.rewards.monthlyCap, '1')}</label>
         </div>
         <p class="muted small" data-cost="rewards"></p>
         ${save('rewards')}
@@ -1469,7 +1616,7 @@ async function promosPage() {
     const v = (k: string, name: string) => Number((f(k).elements.namedItem(name) as HTMLInputElement)?.value || 0);
     const set = (k: string, t: string) => { const el = pg.querySelector(`[data-cost="${k}"]`); if (el) el.textContent = t; };
     set('welcome', `Up to $${(v('welcome', 'count') * v('welcome', 'betUsd')).toFixed(2)} of spins per new depositor.`);
-    set('rewards', `Up to $${(v('rewards', 'dailyBonus') * 30 + v('rewards', 'dailyReload') * 30 + v('rewards', 'weeklyBonus') * 4.3 + v('rewards', 'monthlyBonus')).toFixed(0)} a month per player who claims everything.`);
+    set('rewards', `A player who claims every day pays out $${(v('rewards', 'dailyBonus') * 30 + v('rewards', 'dailyReload') * 30).toFixed(0)} a month in daily bonuses. Someone wagering $10,000 a week gets $${Math.min(v('rewards', 'weeklyCap'), (10_000 * v('rewards', 'weeklyPct')) / 100).toFixed(2)} weekly and $${Math.min(v('rewards', 'monthlyCap'), (43_000 * v('rewards', 'monthlyPct')) / 100).toFixed(2)} monthly.`);
     set('race', `1st place wins about $${(() => { const p = v('race', 'paid'); let h = 0; for (let i = 1; i <= p; i++) h += 1 / i; return h ? Math.floor(v('race', 'poolUsd') / h) : 0; })().toLocaleString('en-US')} a day; $${(v('race', 'poolUsd') * 30).toLocaleString('en-US')} a month in total.`);
     set('rain', `$${((v('rain', 'poolUsd') * 1440) / Math.max(5, v('rain', 'everyMin'))).toFixed(0)} a day if every drop fills.`);
   };
@@ -1484,7 +1631,7 @@ async function promosPage() {
       const num = (name: string) => Number(fd.get(name));
       let patch: Partial<Promos>;
       if (k === 'welcome') patch = { welcome: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, gameId: String(fd.get('gameId')), count: num('count'), betUsd: num('betUsd'), minUsd: num('minUsd'), days: num('days') } };
-      else if (k === 'rewards') patch = { rewards: { dailyBonus: num('dailyBonus'), dailyReload: num('dailyReload'), weeklyBonus: num('weeklyBonus'), monthlyBonus: num('monthlyBonus') } };
+      else if (k === 'rewards') patch = { rewards: { dailyBonus: num('dailyBonus'), dailyReload: num('dailyReload'), weeklyPct: num('weeklyPct') / 100, weeklyCap: num('weeklyCap'), monthlyPct: num('monthlyPct') / 100, monthlyCap: num('monthlyCap') } };
       else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`) }])) };
       else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
       else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), poolUsd: num('poolUsd'), seats: num('seats') } };

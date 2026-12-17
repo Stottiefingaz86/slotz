@@ -78,6 +78,7 @@ const lobby: Record<string, Handler> = {
   missions: (p, a) => p.missions(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   referrals: (p, a) => p.referrals(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   rainInfo: async (p) => p.rainInfo(),
+  content: async (p) => p.content(),
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
@@ -289,6 +290,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),
   promos: A('read', (p) => p.promos()),
   updatePromos: A('settings:write', (p, a, c) => p.updatePromos(a.patch ?? {}, c.user!.email)),
+  content: A('read', (p) => p.content()),
+  updateContent: A('settings:write', (p, a, c) => p.updateContent(a.patch ?? {}, c.user!.email)),
 };
 
 /** a player as staff see it: never the password hash or salt */
