@@ -25,6 +25,8 @@ export interface PanelCtx {
   badge: (tier: string) => string;
   signedIn: () => boolean;
   signIn: () => void;
+  /** For You is personal: signed out, it opens sign-up instead */
+  signUp: () => void;
   setBalance: (m: number) => void;
   missionNote: () => string;
   rewardsReady: () => { id: string; name: string; amount: number }[];
@@ -113,6 +115,7 @@ export function initPanel(ctx: PanelCtx) {
 }
 
 export function openPanel(which: 'chat' | 'foryou') {
+  if (which === 'foryou' && !c.signedIn()) return c.signUp();
   tab = which;
   if (which === 'chat') dropAlert();
   el.hidden = false;
@@ -439,6 +442,7 @@ async function onClick(e: Event) {
   }
   const tb = t.closest<HTMLElement>('[data-xp-tab]');
   if (tb) {
+    if (tb.dataset.xpTab === 'foryou' && !c.signedIn()) return c.signUp();
     tab = tb.dataset.xpTab as typeof tab;
     return render();
   }

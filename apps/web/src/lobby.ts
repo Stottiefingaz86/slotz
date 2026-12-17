@@ -335,7 +335,7 @@ function shell() {
         <button class="hg-acct" data-account aria-label="Account"><span class="avatar">${svg('user')}</span>${svg('chev', 'ic hg-chev')}</button>
         <button class="hg-btn" data-xp-menu aria-label="Chat and For You" aria-haspopup="menu">${svg('panel')}</button>
       </div>
-      <div class="hg-auth"><button class="ha-in" data-signin="in">Sign in</button><button class="ha-reg" data-signin="up">Register</button></div>
+      <div class="hg-auth"><button class="ha-in" data-signin="in">Sign in</button><button class="ha-reg" data-signin="up">Register</button><button class="hbtn ha-xp" data-xp-menu aria-label="Chat and For You" aria-haspopup="menu">${svg('panel')}</button></div>
     </div>
     <div class="rw-pop" data-rw-pop hidden></div>
     <div class="hpop" data-hpop hidden></div>
@@ -3404,6 +3404,7 @@ async function boot() {
     badge: (t) => badge(t, 'sm'),
     signedIn,
     signIn: () => signIn('in'),
+    signUp: () => onboard(),
     setBalance: (m) => {
       state.balance = m;
       renderTop();

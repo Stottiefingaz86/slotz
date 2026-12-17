@@ -4069,3 +4069,9 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .gt-back { background: #262d34; color: #fff; }
 .gt-next { background: #fff; color: #12161a; }
 @media (prefers-reduced-motion: reduce) { .gt-hole, .gt-card { transition: none; } }
+
+/* signed out: the Chat / For You panel button sits after Register, the same height */
+.hdr-r .ha-xp { width: 48px; height: 48px; border-radius: 8px; background: #232a31; color: var(--text); flex: none; }
+.hdr-r .ha-xp .ic { width: 22px; height: 22px; }
+@media (min-width: 768px) { .hdr-r .ha-xp { width: 58px; height: 58px; border-radius: 12px; } }
+body.signed-out .xpm { right: 24px; }
