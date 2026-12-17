@@ -5,7 +5,7 @@
 
 type Bet = { id: string; gameId: string; user: string; hidden: boolean; mine: boolean; tier: number; at: number; currency: string; bet: number; x: number; payout: number; betUsd: number; demo: boolean };
 type RaceRow = { rank: number; name: string; mine: boolean; wageredUsd: number; prizeUsd: number };
-type Game = { id: string; name: string; thumb?: string };
+type Game = { id: string; name: string; thumb?: string; tile?: string; rtp?: string; playing?: number; original?: boolean };
 
 export interface FeedCtx {
   call<T>(method: string, args?: Record<string, unknown>): Promise<T>;
@@ -70,6 +70,39 @@ export function initFeed(ctx: FeedCtx, host: HTMLElement) {
       draw(host, new Set());
     }
   });
+  // hovering a game shows its card: art, RTP, who's playing, and Play
+  const pop = document.createElement('div');
+  pop.className = 'af-pop';
+  pop.hidden = true;
+  document.body.appendChild(pop);
+  let hideT = 0;
+  const hide = () => (hideT = window.setTimeout(() => (pop.hidden = true), 160));
+  host.addEventListener('pointerover', (e) => {
+    const g = (e.target as HTMLElement).closest<HTMLElement>('[data-af-game]');
+    if (!g || e.pointerType === 'touch') return;
+    clearTimeout(hideT);
+    const info = c.game(g.dataset.afGame!);
+    if (!info) return;
+    pop.innerHTML = `<img src="${c.esc(info.tile ?? info.thumb ?? '')}" alt=""><div><b>${c.esc(info.name)}</b>${info.original ? '<span class="vip2">2× VIP</span>' : ''}<small>${info.rtp ? `RTP ${c.esc(info.rtp)}` : ''}</small>${info.playing !== undefined ? `<small class="af-pp"><i></i><b>${info.playing.toLocaleString('en-US')}</b> playing</small>` : ''}<button data-af-play="${c.esc(info.id)}">${c.svg('play')}Play</button></div>`;
+    const r = g.getBoundingClientRect();
+    pop.hidden = false;
+    const ph = pop.offsetHeight;
+    pop.style.left = `${Math.round(r.left)}px`;
+    pop.style.top = `${Math.round(r.top + ph + 12 > innerHeight ? r.top - ph - 8 : r.bottom + 8)}px`;
+  });
+  host.addEventListener('pointerout', (e) => {
+    if ((e.target as HTMLElement).closest('[data-af-game]')) hide();
+  });
+  pop.addEventListener('pointerenter', () => clearTimeout(hideT));
+  pop.addEventListener('pointerleave', hide);
+  pop.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-af-play]');
+    if (b) {
+      pop.hidden = true;
+      c.play(b.dataset.afPlay!);
+    }
+  });
+  window.addEventListener('scroll', () => (pop.hidden = true), { passive: true });
   // only live while on screen
   new IntersectionObserver((es) => {
     visible = es.some((x) => x.isIntersecting);
@@ -112,13 +145,8 @@ async function pull(host: HTMLElement, fresh: boolean) {
   }
 }
 
-const crypto = new Set(['BTC', 'ETH', 'SOL', 'LTC']);
-function money(m: number, cur: string) {
-  const v = Math.abs(m) / 1_000_000;
-  const s = crypto.has(cur) ? v.toFixed(8) : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const sym = cur === 'USD' || cur === 'USDT' || cur === 'USDC' ? '$' : cur === 'EUR' ? '€' : '';
-  return `${m < 0 ? '−' : ''}${sym}${s}`;
-}
+/** everything in dollars: players may deposit in crypto, but bets and balances are shown in $ */
+const dollars = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const time = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 function draw(host: HTMLElement, fresh: Set<string>) {
@@ -137,9 +165,9 @@ function draw(host: HTMLElement, fresh: Set<string>) {
         <td><button class="af-g" data-af-game="${c.esc(b.gameId)}">${g?.thumb ? `<img src="${c.esc(g.thumb)}" alt="">` : ''}<span>${c.esc(g?.name ?? b.gameId)}</span></button></td>
         <td>${user}</td>
         <td class="af-t">${time(b.at)}</td>
-        <td class="af-m">${money(b.bet, b.currency)}${c.coin(b.currency)}</td>
+        <td class="af-m">${dollars(b.betUsd)}</td>
         <td class="af-x">${b.x.toFixed(2)}×</td>
-        <td class="af-m ${b.payout > 0 ? 'up' : ''}">${money(b.payout, b.currency)}${c.coin(b.currency)}</td>
+        <td class="af-m ${b.x > 1 ? 'up' : ''}">${dollars(b.betUsd * b.x - b.betUsd)}</td>
       </tr>`;
     })
     .join('')}</tbody></table>${waiting.length ? '' : ''}`;

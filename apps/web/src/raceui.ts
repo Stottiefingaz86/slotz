@@ -142,10 +142,23 @@ export async function open() {
   if (!race) await load();
   const r = race;
   if (!r) return;
-  // a quick glance: clock, your numbers, one line; the board lives on the Races page
-  const { panel } = c.modal(`<div class="rc rc-pop">${head(r)}${clock(r)}${mine(r)}<p class="rc-about"><b>Every wager matters.</b> The top ${r.paid} share ${usd0(r.poolUsd)} at midnight UTC; prizes wait in Rewards.</p><div class="rc-acts"><button class="tc-cta ghost big" data-view="races">${c.svg('bars')}Leaderboard</button></div></div>`);
+  // a quick glance (clock, your numbers, one line); Leaderboard slides the board in, and back, without leaving the popup
+  const summary = `${head(r)}${clock(r)}${mine(r)}<p class="rc-about"><b>Every wager matters.</b> The top ${r.paid} share ${usd0(r.poolUsd)} at midnight UTC; prizes wait in Rewards.</p><div class="rc-acts"><button class="tc-cta ghost big" data-rc-lb>${c.svg('bars')}Leaderboard</button></div>`;
+  const lb = `<div class="rc-hd"><button class="rc-back" data-rc-back aria-label="Back">${c.svg('chevl')}</button><b>Leaderboard</b><small>${r.racers.toLocaleString('en-US')} racing today</small></div><div class="rc-lbl">${board(r, 30)}</div><p class="ts-fine">Top ${r.paid} are paid. Every real-money bet on any game counts.</p>`;
+  const { panel } = c.modal(`<div class="rc rc-pop"><div class="rc-views"><div class="rc-v rc-sum">${summary}</div><div class="rc-v rc-lbv" aria-hidden="true">${lb}</div></div></div>`);
+  panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const pop = panel.querySelector('.rc-pop')!;
+    if (t.closest('[data-rc-lb]')) {
+      pop.classList.add('show-lb');
+      panel.querySelector('.rc-lbv')?.setAttribute('aria-hidden', 'false');
+    }
+    if (t.closest('[data-rc-back]')) {
+      pop.classList.remove('show-lb');
+      panel.querySelector('.rc-lbv')?.setAttribute('aria-hidden', 'true');
+    }
+  });
   panel.classList.add('rc-panel');
-  panel.querySelector('[data-view="races"]')?.addEventListener('click', () => panel.closest('.modal')?.querySelector<HTMLElement>('.modal-x')?.click());
 }
 
 /** the Races page: the race at full size, the top 100 and how prizes fall */
@@ -177,14 +190,16 @@ function prize(r: Race, rank: number) {
   return Math.floor((r.poolUsd / h / rank) * 100) / 100;
 }
 
-/** the home page's race card */
+/** the home page's race card: our brand look, a purple foil pack (crimped edge, holo sheen, the clock on a sticker) */
 export function homeCard() {
   const r = race;
   if (!r) return '';
-  return `<div class="rh foil t-none" data-race role="button" tabindex="0"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-    <div class="rh-t"><b>${c.esc(r.name)}</b><small>Every wager matters. Race to the top.</small>
-      <span class="rh-b"><span class="rh-btn">Leaderboard</span></span></div>
-    <span class="rh-ring" data-rc-ring style="--p:${1 - (r.endsAt - Date.now()) / (r.endsAt - r.startsAt)}"><span><small>Ends in</small><b data-rc-left></b></span></span>
-    <div class="rh-f">${c.svg('trophy')}${r.me.rank ? `${ord(r.me.rank)} · ${usd(r.me.wageredUsd)} wagered${r.me.prizeUsd ? ` · ${usd(r.me.prizeUsd)} prize` : ''}` : 'Your first bet on any game enters you'}</div>
+  const left = parts(r.endsAt - Date.now());
+  return `<div class="bp rh2" data-race role="button" tabindex="0"><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
+    <div class="rh2-top"><span class="xr-plate"><i class="rc-flag" aria-hidden="true"></i></span>
+      <span class="bp-t"><small>Daily Race</small><b>${c.esc(r.name)}</b><em>Every wager matters. Race to the top.</em></span>
+      <span class="xr-pill"><small>Ends in</small><b data-rc-left>${left.h ? `${left.h}h ${pad(left.m)}m` : `${left.m}m ${pad(left.s)}s`}</b></span></div>
+    <div class="rh2-nums"><div><small>Prize pool</small><b>${usd0(r.poolUsd)}</b></div><div><small>Paid places</small><b>${r.paid}</b></div><div><small>Your place</small><b>${r.me.rank ? ord(r.me.rank) : '—'}</b></div></div>
+    <div class="rh2-f"><span>${r.me.rank ? `${usd(r.me.wageredUsd)} wagered${r.me.prizeUsd ? ` · ${usd(r.me.prizeUsd)} prize` : ''}` : 'Your first bet on any game enters you'}</span><span class="bp-go">Leaderboard${c.svg('chev')}</span></div>
   </div>`;
 }

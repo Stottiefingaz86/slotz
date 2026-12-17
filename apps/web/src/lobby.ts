@@ -1,8 +1,8 @@
 import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
 import { initFeed } from './feedui.js';
-import { current as raceNow, initRace, load as loadRace, navCard as raceNav, page as racePage } from './raceui.js';
-import { gameBlock as tourBlock, initTours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
+import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, page as racePage } from './raceui.js';
+import { card as tourCard, gameBlock as tourBlock, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
@@ -66,6 +66,9 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  google: '<path fill="currentColor" d="M21.6 12.2c0-.7-.06-1.36-.18-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3.02v2.5h3.24c1.9-1.75 2.96-4.33 2.96-7.32ZM12 22c2.7 0 4.97-.9 6.63-2.43l-3.24-2.5c-.9.6-2.05.96-3.39.96-2.6 0-4.81-1.76-5.6-4.12H3.05v2.58A10 10 0 0 0 12 22Zm-5.6-8.09a6 6 0 0 1 0-3.82V7.5H3.05a10 10 0 0 0 0 9ZM12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.88A9.6 9.6 0 0 0 12 2 10 10 0 0 0 3.05 7.5L6.4 10.1C7.19 7.74 9.4 5.98 12 5.98Z"/>',
+  apple: '<path fill="currentColor" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5a4.3 4.3 0 0 0-3.4-1.8c-1.4-.15-2.8.84-3.5.84-.74 0-1.84-.82-3-.8a4.5 4.5 0 0 0-3.8 2.3c-1.63 2.83-.42 7 1.17 9.3.78 1.12 1.7 2.38 2.9 2.34 1.17-.05 1.6-.75 3-.75s1.8.75 3.03.73c1.25-.02 2.04-1.14 2.8-2.27a9.8 9.8 0 0 0 1.27-2.6 4 4 0 0 1-2.47-3.79ZM14.1 5.8a4 4 0 0 0 .93-2.9 4.1 4.1 0 0 0-2.66 1.37 3.8 3.8 0 0 0-.96 2.8 3.4 3.4 0 0 0 2.7-1.27Z"/>',
+  gem: '<path fill="currentColor" d="M7.2 3.5h9.6a1.5 1.5 0 0 1 1.2.6l3.3 4.4a1.5 1.5 0 0 1-.07 1.9l-8.1 9.4a1.5 1.5 0 0 1-2.27 0l-8.1-9.4a1.5 1.5 0 0 1-.07-1.9L6 4.1a1.5 1.5 0 0 1 1.2-.6Zm.6 2L5.6 8.5h3.1l1.1-3H7.8Zm4.2 0-1.1 3h2.2l-1.1-3Zm2.2 0 1.1 3h3.1l-2.2-3h-2Zm4.6 5h-3.2l-2.5 6.6 5.7-6.6Zm-5.3 0h-2.98L12 17.8l1.5-7.3Zm-5.1 0H5.2l5.7 6.6-2.5-6.6Z"/>',
   pause: '<rect fill="currentColor" x="6.5" y="5" width="4" height="14" rx="1.5"/><rect fill="currentColor" x="13.5" y="5" width="4" height="14" rx="1.5"/>',
   theatre: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-9A2.5 2.5 0 0 1 4.5 5Zm0 2a.5.5 0 0 0-.5.5v9c0 .28.22.5.5.5h15a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-15Zm2.2 3.3L5 12l1.7 1.7a.75.75 0 1 0 1.06-1.06L7.12 12l.64-.64A.75.75 0 1 0 6.7 10.3Zm10.6 0a.75.75 0 0 0 0 1.06l.64.64-.64.64a.75.75 0 1 0 1.06 1.06L19 12l-1.7-1.7a.75.75 0 0 0-1.06 0Z"/>',
   bars: '<path fill="currentColor" d="M5 12.5a1.5 1.5 0 0 1 1.5-1.5h1A1.5 1.5 0 0 1 9 12.5v6A1.5 1.5 0 0 1 7.5 20h-1A1.5 1.5 0 0 1 5 18.5v-6Zm5-8A1.5 1.5 0 0 1 11.5 3h1A1.5 1.5 0 0 1 14 4.5v14a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-14Zm5 4A1.5 1.5 0 0 1 16.5 7h1A1.5 1.5 0 0 1 19 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-10Z"/>',
@@ -185,6 +188,8 @@ function inView(g: LobbyGame, v: string) {
       return g.mechanic === 'wheelRespin';
     case 'favourites':
       return state.favs.has(g.id);
+    case v.startsWith('theme-') ? v : '\u0000':
+      return !!THEMES.find((t) => `theme-${t.key}` === v)?.has(g);
     case 'recent':
       return state.recent.includes(g.id);
     default:
@@ -192,7 +197,7 @@ function inView(g: LobbyGame, v: string) {
   }
 }
 const PAGE_LABEL: Record<string, string> = { tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
-const viewLabel = (v: string) => PAGE_LABEL[v] ?? (v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
+const viewLabel = (v: string): string => PAGE_LABEL[v] ?? (v.startsWith('theme-') ? (THEMES.find((t) => `theme-${t.key}` === v)?.name ?? 'Games') : v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
 // ------------------------------------------------------------------ pieces
@@ -206,6 +211,7 @@ function tile(g: LobbyGame) {
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
     </div>
     <button class="tile-mini" data-mini="${esc(g.id)}" aria-label="Play ${esc(g.name)} in mini player" title="Mini player">${svg('ext')}</button>
+    ${playingLine(g.id)}
   </article>`;
 }
 
@@ -1375,6 +1381,103 @@ function syncDock() {
   seg.classList.toggle('none', at < 0);
   seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === at));
 }
+// ------------------------------------------------------------------ Home: the landing page
+/** game themes for the home page's theme picker; a theme is a rule, so new games join by themselves */
+const THEMES: { key: string; name: string; icon: string; has: (g: LobbyGame) => boolean }[] = [
+  { key: 'mining', name: 'Mining & Gems', icon: 'gem', has: (g) => ['lantern-lode', 'emerald-fortune', 'gold-bullion'].includes(g.id) || /gem|mine|gold|lode/i.test(g.name) },
+  { key: 'instant', name: 'Instant Wins', icon: 'bolt', has: (g) => kindOf(g) === 'originals' },
+  { key: 'scratch', name: 'Scratch & Win', icon: 'scratch', has: (g) => kindOf(g) === 'scratch' },
+  { key: 'big', name: 'Big Win Hunters', icon: 'crown', has: (g) => g.maxWinX >= 5000 && kindOf(g) !== 'originals' },
+  { key: 'buy', name: 'Bonus Buys', icon: 'buy', has: (g) => !!g.bonusBuyCost },
+];
+const themeGames = (key: string) => {
+  const t = THEMES.find((x) => x.key === key);
+  return t ? state.games.filter((g) => g.status === 'live' && t.has(g)) : [];
+};
+/** how many are playing each game (real players, and the demo's simulated room) */
+let playing: Record<string, number> = {};
+let playingTotal = 0;
+async function loadPlaying() {
+  try {
+    const r = await state.api.call<{ games: Record<string, number>; total: number }>('lobby', 'playing', {});
+    playing = r.games;
+    playingTotal = r.total;
+    document.querySelectorAll<HTMLElement>('[data-playing]').forEach((el) => {
+      const n = playing[el.dataset.playing!];
+      if (n !== undefined) el.textContent = n.toLocaleString('en-US');
+    });
+    document.querySelectorAll<HTMLElement>('[data-playing-total]').forEach((el) => (el.textContent = playingTotal.toLocaleString('en-US')));
+  } catch {
+    /* next time */
+  }
+}
+const playingLine = (id: string) => `<p class="t-play"><i></i><b data-playing="${esc(id)}">${playing[id] !== undefined ? playing[id]!.toLocaleString('en-US') : '–'}</b> playing</p>`;
+
+function landingPage() {
+  const live = state.games.filter((g) => g.status === 'live');
+  const trending = [...live].sort((a, b) => (playing[b.id] ?? 0) - (playing[a.id] ?? 0));
+  const originals = live.filter(isOriginal);
+  const v = vip;
+  const welcome = signedIn()
+    ? `<div class="lp-hi">
+        <div class="lp-hi-me">${badge(v?.level.tier ?? 'none', 'lg')}<div><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b><span>${v ? `${esc(v.level.tier === 'none' ? 'Unranked' : v.level.name)}${v.next ? ` · ${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : ''}` : ''}</span>${v ? `<i class="lp-bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i>` : ''}</div></div>
+        <div class="lp-hi-acts"><button class="lp-btn" data-rewards>${svg('gift')}Rewards</button><button class="lp-btn" data-view="vip">${svg('trophy')}VIP Club</button><button class="lp-btn go" data-view="home">${svg('casino')}Casino</button></div>
+      </div>`
+    : `<div class="lp-join">
+        <div><h1>Every wager matters.</h1><p>Our own Originals, rakeback on every bet, a $25k race every day. Play free, or sign up and play for real.</p></div>
+        <div class="lp-join-acts"><button class="lp-btn go big" data-signin="up">Register</button><span>Or continue with</span><div class="lp-soc"><button data-signin="up" aria-label="Google">${svg('google')}</button><button data-signin="up" aria-label="Apple">${svg('apple')}</button><button data-signin="up" aria-label="Wallet">${svg('wallet')}</button></div></div>
+      </div>`;
+  const bars = `<div class="lp-bars">
+      <button class="lp-cat" data-view="home">${svg('casino')}<b>Casino</b><span><i></i><em data-playing-total>${playingTotal ? playingTotal.toLocaleString('en-US') : '–'}</em> playing</span></button>
+      <button class="lp-cat" data-view="promos">${svg('promos')}<b>Promotions</b><span>Race, tournaments &amp; more</span></button>
+    </div>`;
+  const themes = THEMES.map((t) => ({ t, games: themeGames(t.key) })).filter((x) => x.games.length >= 2);
+  const themeRow = `<section class="row" data-row="themes"><div class="row-h"><h2>${svg('stack', 'ic row-ic')}Themes</h2></div>
+    <div class="lp-themes">${themes
+      .map(({ t, games }) => `<button class="lp-th" data-view="theme-${t.key}"><span class="lp-th-h">${svg(t.icon)}<b>${esc(t.name)}</b><em>${games.length} games</em></span>
+        <span class="lp-th-fan">${games.slice(0, 3).map((g, i) => `<img style="--i:${i - Math.min(2, games.length - 1) / 2}" src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">`).join('')}</span>
+        <span class="lp-th-go">Show all games${svg('chev')}</span></button>`)
+      .join('')}</div></section>`;
+  const promoRow = `<section class="row lp-promo"><div class="row-h"><h2>${svg('races', 'ic row-ic')}Races &amp; Tournaments</h2></div><div class="lp-pr" data-lp-pr>${lpPromo()}</div></section>`;
+  const tiers: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
+  const vipBlock = `<section class="lp-vip">
+      <div class="lp-vip-t"><span class="kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2><p>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</p><button class="lp-btn go" data-view="vip">See the VIP Club</button></div>
+      <div class="lp-vip-tiers">${tiers.map(([id, n]) => `<div class="lp-tier">${badge(id, 'lg')}<small>${n}</small></div>`).join('')}</div>
+    </section>`;
+  const rewards: [string, string, string, string][] = [
+    ['coin', 'Rakeback', 'A share of every bet back, ready when you are.', 'data-rewards'],
+    ['trophy', 'Level-up cash', 'Paid every time you reach a new VIP level.', 'data-view="vip"'],
+    ['target', 'Daily Missions', 'A mission a day and a chest on Sunday.', 'data-missions'],
+    ['races', '$25k Daily Race', 'The top 100 by wager share $25,000 every day.', 'data-race'],
+    ['trophy', 'Tournaments', 'Freerolls and cash tournaments on our games.', 'data-view="tournaments"'],
+    ['buy', 'Booster Packs', 'Open a pack for bonus rounds on our slots.', 'data-view="packs"'],
+    ['refer', 'Refer-A-Friend', 'Earn on every bet your friends place.', 'data-refer'],
+    ['chat', 'Chat Rain', '$50 falls on chat every 15 minutes.', 'data-xp-open="chat"'],
+  ];
+  const rewardBlock = `<section class="row"><div class="row-h"><h2>${svg('gift', 'ic row-ic')}Rewards we give you</h2></div>
+    <div class="lp-rw">${rewards.map(([ic, t, d, go]) => `<button class="lp-r" ${go}><span class="lp-r-ic">${svg(ic)}</span><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>`;
+  return [
+    welcome,
+    bars,
+    row('trending', 'Trending Games', 'spark', trending.map(tile).join('')),
+    row('originals', `${state.studio} Originals`, 'originals', originals.map(tile).join(''), VIP2),
+    themeRow,
+    promoRow,
+    vipBlock,
+    rewardBlock,
+  ].join('');
+}
+/** the race card and the next tournament; filled in again when either arrives */
+function lpPromo() {
+  const list = (tours() ?? []).filter((t) => t.state !== 'finished').sort((a, b) => (a.state === 'live' ? 0 : 1) - (b.state === 'live' ? 0 : 1) || a.startsAt - b.startsAt);
+  return `${raceHome()}${list[0] ? tourCard(list[0]) : ''}`;
+}
+function refreshLpPromo() {
+  const el = document.querySelector<HTMLElement>('[data-lp-pr]');
+  if (el) el.innerHTML = lpPromo();
+}
+const usdShortL = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : `$${Math.round(n)}`);
+
 let lastBrowse = 'start';
 function renderContent() {
   if (!['bets', 'txs', 'settings'].includes(state.view)) lastBrowse = state.view;
@@ -1424,6 +1527,12 @@ function renderContent() {
     bindShop($('[data-content]'));
     return;
   }
+  document.body.classList.toggle('page-start', !q && state.view === 'start');
+  if (!q && state.view === 'start') {
+    $('[data-content]').innerHTML = landingPage();
+    bindShop($('[data-content]'));
+    return;
+  }
   if (!q && (state.view === 'home' || state.view === 'start')) {
     const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
     // Originals first: every game we make, and they count double towards VIP
@@ -1453,7 +1562,8 @@ function renderContent() {
 
 function updateArrows() {
   $$('.row').forEach((r) => {
-    const t = $('.track', r);
+    const t = r.querySelector<HTMLElement>('.track, .lp-themes, .lp-rw, .lp-pr');
+    if (!t) return;
     const over = t.scrollWidth > t.clientWidth + 4;
     r.classList.toggle('scrolls', over);
   });
@@ -1845,7 +1955,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   ov.className = `player${kindOf(g) === 'scratch' ? ' portrait' : ''}${tour ? ' tour' : ''}`; // scratch cards play in a phone-shaped frame
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
   // the wallet: balance in the game's currency with the deposit button; fun play and tournaments say what they play with
-  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Fun money` : `<span class="pc-coin">${coinSvg(state.currency)}</span><b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
+  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Fun money` : `<b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
       ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
@@ -2283,7 +2393,11 @@ async function boot() {
     state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
   }
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || b.releasedAt.localeCompare(a.releasedAt));
-  state.currencies = d.currencies;
+  // one balance, in dollars: players can deposit in crypto, but the balance (and every bet) is shown in $
+  const dollar = d.currencies.includes('USD') ? 'USD' : d.currencies.includes('USDT') ? 'USDT' : d.currencies[0]!;
+  state.currencies = [dollar];
+  state.currency = dollar;
+  store.set('currency', dollar);
   if (!state.currencies.includes(state.currency)) state.currency = state.currencies[0]!;
   initLoyalty({
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
@@ -2386,6 +2500,7 @@ async function boot() {
     balanceChanged: () => void refreshBalance(),
     refresh: () => {
       if (state.view === 'tournaments' && !state.q) renderContent();
+      refreshLpPromo();
     },
   });
   initRace({
@@ -2398,6 +2513,7 @@ async function boot() {
     changed: () => {
       renderNav();
       if (state.view === 'races' && !state.q) renderContent();
+      refreshLpPromo();
     },
   });
   const TIER_IDS = ['none', 'bronze', 'silver', 'gold', 'platinum', 'diamond', 'obsidian'];
@@ -2408,7 +2524,7 @@ async function boot() {
       svg,
       game: (id) => {
         const g = byId(id);
-        return g ? { id: g.id, name: g.name, thumb: g.thumb } : undefined;
+        return g ? { id: g.id, name: g.name, thumb: g.thumb, tile: g.tile, rtp: rtpText(g), playing: playing[g.id], original: isOriginal(g) } : undefined;
       },
       coin: (cur) => `<span class="af-coin">${coinSvg(cur)}</span>`,
       medal: (t) => badge(TIER_IDS[Math.max(0, Math.min(6, t))]!, 'sm'),
@@ -2423,6 +2539,8 @@ async function boot() {
   renderPromos();
   renderContent();
   if (location.hash.startsWith('#play/')) openFromHash();
+  void loadPlaying().then(() => state.view === 'start' && !state.q && renderContent());
+  setInterval(() => void loadPlaying(), 60_000);
   renderTop();
   renderNav();
   renderLast();

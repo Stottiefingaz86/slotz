@@ -781,6 +781,29 @@ export class Platform {
     return rows.slice(0, n);
   }
 
+  /** how many are playing each game: real players in the last 15 minutes, plus (in the demo) the feed's simulated room */
+  async playing() {
+    const now = this.now();
+    const set = await this.settings();
+    const games = (await this.games()).filter((g) => g.status === 'live');
+    const out: Record<string, number> = Object.fromEntries(games.map((g) => [g.id, 0]));
+    const seen = new Map<string, Set<string>>();
+    const add = (g: string, u: string) => {
+      if (!(g in out)) return;
+      if (!seen.has(g)) seen.set(g, new Set());
+      seen.get(g)!.add(u);
+    };
+    const rounds = (await this.store.list('rounds', { from: now - 15 * 60_000, limit: 3000 })) as Round[];
+    for (const r of rounds) add(r.gameId, r.playerId);
+    if (set.demoTournaments !== false) {
+      // the simulated room: each name seen in the last 15 minutes is someone playing, scaled to a busy evening
+      for (const b of feedStream(games.map((g) => g.id), now - 15 * 60_000, now)) add(b.gameId, b.user);
+      for (const [g, s] of seen) out[g] = s.size;
+      for (const g of Object.keys(out)) out[g] = Math.round(out[g]! * 2.6 + ((Math.floor(now / 60_000) * 7 + g.length * 13) % 9));
+    } else for (const [g, s] of seen) out[g] = s.size;
+    return { games: out, total: Object.values(out).reduce((a, b) => a + b, 0) };
+  }
+
   // ------------------------------------------------------------------ Daily Race
   /** everyone's wager on `day` (USD), best first: real players and, in the demo, the simulated field */
   private async raceBoard(day: string) {

@@ -189,14 +189,16 @@ export function page() {
 let sheet: { id: string; panel: HTMLElement; close: () => void; timer: number } | null = null;
 
 function boardHtml(t: Tour) {
-  const rows = t.board.slice(0, 10).map(
+  const n = fullBoard ? 10 : 3;
+  const rows = t.board.slice(0, n).map(
     (r) => `<tr class="${r.mine ? 'mine' : ''}"><td><span class="tb-rank r${Math.min(r.rank, 4)}">${r.rank}</span></td><td class="tb-n">${c.esc(r.name)}</td><td class="tb-p ${r.profit > 0 ? 'up' : r.profit < 0 ? 'dn' : ''}">${signed(r.profit)}</td><td class="tb-z">${r.prizeUsd ? usd2(r.prizeUsd) : '—'}</td></tr>`,
   );
-  const me = t.me && !t.board.slice(0, 10).some((r) => r.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${t.me.rank}</span></td><td class="tb-n">You</td><td class="tb-p ${t.me.profit >= 0 ? 'up' : 'dn'}">${signed(t.me.profit)}</td><td class="tb-z">—</td></tr>` : '';
+  const me = t.me && !t.board.slice(0, n).some((r) => r.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${t.me.rank}</span></td><td class="tb-n">You</td><td class="tb-p ${t.me.profit >= 0 ? 'up' : 'dn'}">${signed(t.me.profit)}</td><td class="tb-z">—</td></tr>` : '';
   return rows.length ? `<table class="tb"><thead><tr><th>Rank</th><th>Player</th><th>Profit</th><th>Prize</th></tr></thead><tbody>${rows.join('')}${me}</tbody></table>` : `<p class="tp-empty">No one has entered yet. Be the first.</p>`;
 }
+let fullBoard = false;
 function sheetHtml(t: Tour) {
-  // compact, the race popup's structure: title row, one panel of numbers, your place, games, board, prizes, rules folded
+  // a quick glance, like the race popup: medal, status, numbers, your standing, the action, the top three
   const pays = [0.3, 0.18, 0.12, 0.09, 0.07, 0.06, 0.05, 0.045, 0.045, 0.04];
   const games = t.games.map((id) => c.game(id)).filter((g): g is Game => !!g);
   const canPlay = t.state === 'live' && !!t.me;
@@ -204,26 +206,38 @@ function sheetHtml(t: Tour) {
   const me = t.me
     ? `<div class="tz-me"><div><small>Your rank</small><b>${t.state === 'upcoming' ? '—' : `#${t.me.rank}`}</b></div><div><small>Profit</small><b class="${t.me.profit > 0 ? 'up' : t.me.profit < 0 ? 'dn' : ''}">${signed(t.me.profit)}</b></div><div><small>${t.state === 'finished' ? 'Prize' : 'Stack'}</small><b>${t.state === 'finished' ? (t.me.settledPrizeUsd ? usd2(t.me.settledPrizeUsd) : '—') : credits(t.me.credits)}</b></div></div>`
     : '';
-  return `<div class="tz">
+  lastSheet = t;
+  return `<div class="rc-pop"><div class="rc-views"><div class="rc-v rc-sum"><div class="tz tz-pop">
     <div class="rc-hd">${c.svg('trophy')}<b>${c.esc(t.name)}</b></div>
-    <div class="tz-sub">${stateChip(t)}${kindChip(t)}<span>${when(t)} · ${at(t.startsAt)}–${at(t.endsAt)}</span></div>
-    <div class="tz-nums"><div><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div><div><small>Entrants</small><b data-ts-n>${t.entrants.toLocaleString('en-US')}</b></div><div><small>Entry</small><b>${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}</b></div><div><small>Credits</small><b>${t.credits.toLocaleString('en-US')}</b></div></div>
+    <div class="tz-medal"><span class="tz-plate">${c.svg('trophy')}</span></div>
+    <div class="tz-sub">${stateChip(t)}${kindChip(t)}<span>${when(t)}</span></div>
+    <div class="tz-nums"><div><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div><div><small>Entrants</small><b data-ts-n>${t.entrants.toLocaleString('en-US')}</b></div><div><small>Credits</small><b>${t.credits.toLocaleString('en-US')}</b></div></div>
     ${me}
-    <div class="tz-cta">${cta(t, true)}${t.me ? '' : `<p>${t.kind === 'freeroll' ? 'Free to enter.' : `${usd(t.entryUsd)} from your balance.`} Credits aren’t real money.</p>`}</div>
-    <div class="tz-games">${games.map((g) => `<button class="tz-g${canPlay ? '' : ' off'}" ${canPlay ? `data-tour-game="${t.id}|${g.id}"` : 'disabled'} title="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="${c.esc(g.name)}" loading="lazy"></button>`).join('')}${canPlay ? '<small>Tap a game to play on your credits</small>' : ''}</div>
-    <h3 class="ts-h">Leaderboard <small>${t.state === 'live' ? 'Updates live' : t.state === 'finished' ? 'Final' : 'Opens at the start'}</small></h3>
+    <div class="tz-cta">${cta(t, true)}</div>
+    ${games.length > 1 ? `<div class="tz-games">${games.map((g) => `<button class="tz-g${canPlay ? '' : ' off'}" ${canPlay ? `data-tour-game="${t.id}|${g.id}"` : 'disabled'} title="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="${c.esc(g.name)}" loading="lazy"></button>`).join('')}</div>` : ''}
+    <h3 class="ts-h">Leaderboard <small>${t.state === 'live' ? 'Live' : t.state === 'finished' ? 'Final' : 'From the start'}</small><button class="rc-all" data-tz-full>Full leaderboard</button></h3>
     <div data-ts-board>${boardHtml(t)}</div>
     <p class="tz-pz"><span>1st <b>${p(0)}</b></span><span>2nd <b>${p(1)}</b></span><span>3rd <b>${p(2)}</b></span><span>4th–10th <b>${p(3)}–${p(9)}</b></span></p>
     <details class="tz-rules"><summary>Rules</summary><ul>
       <li>${t.kind === 'freeroll' ? 'Free to enter, once per player.' : `Entry is ${usd(t.entryUsd)}, once per player, taken from your balance when you join.`}</li>
       <li>Everyone starts with ${t.credits.toLocaleString('en-US')} credits, for this tournament only: not real money, can’t be withdrawn.</li>
-      <li>Play any of its games between ${at(t.startsAt)} and ${at(t.endsAt)}. You can join until ten minutes before the end.</li>
+      <li>Play between ${at(t.startsAt)} and ${at(t.endsAt)}. You can join until ten minutes before the end.</li>
       <li>Your score is your profit: credits now minus your starting ${t.credits.toLocaleString('en-US')}. Ties go to whoever joined first.</li>
       <li>The top 10 share the pool${t.kind === 'cash' ? `, which grows past the ${usd(t.guaranteeUsd)} guarantee as players join` : ''}. Prizes are paid to your balance when it ends.</li>
     </ul></details>
-  </div>`;
+  </div></div><div class="rc-v rc-lbv" data-tz-lb></div></div></div>`;
+}
+let lastSheet: Tour | null = null;
+/** the whole board, slid in over the sheet (back returns to it) */
+function fullHtml(t: Tour) {
+  const keep = fullBoard;
+  fullBoard = true;
+  const b = boardHtml(t);
+  fullBoard = keep;
+  return `<div class="tz"><div class="rc-hd"><button class="rc-back" data-tz-back aria-label="Back">${c.svg('chevl')}</button><b>Leaderboard</b><small>${t.entrants.toLocaleString('en-US')} entrants</small></div><div class="rc-lbl">${b}</div><p class="ts-fine">The top 10 share the ${usd(t.poolUsd)} pool. Ranked by profit: credits now minus the starting ${t.credits.toLocaleString('en-US')}.</p></div>`;
 }
 export async function open(id: string) {
+  if (sheet?.id !== id) fullBoard = false;
   sheet?.close();
   const { panel, close } = c.modal(`<div class="ts-load"><i class="pl-spin"></i></div>`, {
     wide: true,
@@ -242,6 +256,14 @@ export async function open(id: string) {
       const host = panel.querySelector('[data-ts-board]');
       if (!full && host) {
         host.innerHTML = boardHtml(t);
+        lastSheet = t;
+        const lb = panel.querySelector('.show-lb [data-tz-lb] .rc-lbl');
+        if (lb) {
+          const keep = fullBoard;
+          fullBoard = true;
+          lb.innerHTML = boardHtml(t);
+          fullBoard = keep;
+        }
         const n = panel.querySelector('[data-ts-n]');
         if (n) n.textContent = t.entrants.toLocaleString('en-US');
       } else {
@@ -294,6 +316,15 @@ async function onClick(e: Event) {
     filter = f.dataset.tourF as typeof filter;
     return c.refresh();
   }
+  if (el.closest('[data-tz-full]') && sheet) {
+    const pop = sheet.panel.querySelector('.rc-pop');
+    if (pop && lastSheet) {
+      sheet.panel.querySelector('[data-tz-lb]')!.innerHTML = fullHtml(lastSheet);
+      pop.classList.add('show-lb');
+    }
+    return;
+  }
+  if (el.closest('[data-tz-back]') && sheet) return void sheet.panel.querySelector('.rc-pop')?.classList.remove('show-lb');
   const j = el.closest<HTMLButtonElement>('[data-tour-join]');
   if (j) {
     e.stopPropagation();
@@ -347,10 +378,19 @@ export function strip(id: string, host: HTMLElement) {
   };
 }
 
-/** the game page's "Tournaments on this game": small cards in the right-hand column, above Games For You */
+/** the game page's tournaments: slim rows like Games For You (live first, then the next to start; three at most).
+ *  A row opens the tournament's sheet, which has Join and Play. */
 export function gameBlock(gameId: string) {
-  const ts = forGame(gameId);
+  const order = { live: 0, upcoming: 1, finished: 2 };
+  const ts = forGame(gameId).sort((a, b) => order[a.state] - order[b.state] || a.startsAt - b.startsAt).slice(0, 3);
   if (!ts.length) return '';
+  const line = (t: Tour) =>
+    `${t.state === 'live' ? '<i class="pt-live"></i>' : ''}${t.state === 'live' ? cd('Ends in', t.endsAt) : cd('Starts in', t.startsAt)}`;
   return `<section class="pl-card pl-tours"><div class="pl-ch"><h3>${c.svg('trophy')}Tournaments</h3><button class="pl-link" data-view="tournaments">See all</button></div>
-    <div class="pl-tgrid">${ts.map(card).join('')}</div></section>`;
+    <div class="pt-list">${ts
+      .map((t) => {
+        const img = art(t);
+        return `<button class="pt-r" data-tour-open="${t.id}"><span class="pt-thumb">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy">` : ''}${t.me ? `<em class="pt-in">${c.svg('check')}</em>` : ''}</span><span class="pt-mid"><b>${c.esc(t.name)}</b><small>${line(t)}</small></span><span class="pt-pool"><b>${usd(t.poolUsd)}</b><small>${t.kind === 'freeroll' ? 'Freeroll' : `${usd(t.entryUsd)} entry`}</small></span></button>`;
+      })
+      .join('')}</div></section>`;
 }
