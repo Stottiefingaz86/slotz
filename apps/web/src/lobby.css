@@ -3899,3 +3899,8 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .ob-check { margin-top: 2px; padding: 14px; gap: 12px; border-radius: 12px; background: #12161a; line-height: 1.45; }
 .ob-go { margin-top: 4px; }
 .ob h2 + .ob-sub { margin-bottom: 6px; }
+/* Beta: the holo price sticker, beside the logo */
+.site-tag { height: 26px; padding: 0 11px; border-radius: 9px; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; color: #1b0f3d;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.78), rgba(236, 228, 255, 0.78)), var(--pk-holo) center / 300% 300%; background-blend-mode: multiply, normal;
+  box-shadow: 0 4px 12px rgba(20, 6, 60, 0.35), inset 0 1px 0 #fff; animation: tag-holo 7s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .site-tag { animation: none; } }
