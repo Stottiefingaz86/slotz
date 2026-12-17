@@ -3647,4 +3647,24 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .t10-n { -webkit-text-stroke: 0; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35)) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55)); }
 .t10:hover .t10-n { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35)) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55)) brightness(1.1); }
 .t10-1 .t10-n { background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 60%), var(--pk-holo) center / 260% 260%; -webkit-background-clip: text; background-clip: text; }
-.t10-1 .t10-n { left: 16%; }
+/* ranks fill their space: big, right-aligned, the right edge tucked behind the tile (no gap either side) */
+.t10-n { left: auto; right: calc(61.7% - 15cqi); bottom: -0.02em; font-size: 92cqi; line-height: 0.8; text-align: right; letter-spacing: -0.04em; }
+.t10 .t10-n[data-n="10"] { font-size: 70cqi; right: calc(61.7% - 12cqi); letter-spacing: -0.14em; left: auto; }
+.track.t10-track { gap: 4px; }
+/* balanced: the rank fills the space beside the tile and only its tip goes behind it */
+.t10-n { font-size: 74cqi; right: calc(61.7% - 6cqi); }
+.t10 .t10-n[data-n="10"] { font-size: 56cqi; right: calc(61.7% - 5cqi); letter-spacing: -0.12em; }
+.t10 .t10-n[data-n="1"] { right: calc(61.7% + 1cqi); }
+.t10 .t10-n[data-n="10"] { font-size: 54cqi; right: calc(61.7% + 1cqi); }
+.t10 .t10-n[data-n="10"] { letter-spacing: -0.07em; right: calc(61.7% + 9cqi); }
+.t10-n { white-space: nowrap; } .t10:last-child .t10-n[data-n="10"], .t10 .t10-n[data-n="10"] { left: auto; }
+.t10 .t10-n[data-n="10"] { font-size: 72cqi; letter-spacing: -0.12em; right: calc(61.7% - 5cqi); transform: scaleX(0.56); transform-origin: 100% 100%; }
+.t10 .t10-n[data-n="10"] { font-size: 74cqi; transform: scaleX(0.6); right: calc(61.7% + 6cqi); }
+.t10-crest { width: 64px; height: 54px; flex: none; margin: -10px 2px -10px -6px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)); }
+.t10-row .row-h h2 { gap: 10px; }
+.t10 .t10-n[data-n="10"] { font-size: 66cqi; transform: scaleX(0.74); letter-spacing: -0.1em; right: calc(61.7% + 3cqi); }
+.t10 .t10-n[data-n="10"] { letter-spacing: -0.03em; transform: scaleX(0.7); right: calc(61.7% + 9cqi); }
+/* the silver only paints inside the box: give the italic slant room so no digit gets cut */
+.t10-n { padding: 0.04em 0.16em 0 0.06em; right: calc(61.7% - 6cqi - 0.16em); }
+.t10 .t10-n[data-n="1"] { right: calc(61.7% + 1cqi - 0.16em); }
+.t10 .t10-n[data-n="10"] { right: calc(61.7% + 9cqi - 0.16em); }

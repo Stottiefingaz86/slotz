@@ -226,6 +226,36 @@ function row(id: string, title: string, icon: string, list: string, chip = '') {
   </section>`;
 }
 
+/** an award crest: a silver laurel wreath with TOP 10 inside, like a festival's best-of mark */
+function laurel() {
+  const cx = 60, cy = 50, r = 36;
+  const leaf = (a: number, side: 1 | -1, k: number) => {
+    const rad = (a * Math.PI) / 180;
+    const x = cx + r * Math.cos(rad), y = cy + r * Math.sin(rad);
+    const tan = a + 90 * side; // along the stem, pointing up the branch
+    const out = (k % 2 ? 1 : -1) * 28; // leaves alternate out and in from the stem
+    const s = 1 - Math.abs(a - (side === 1 ? 160 : 20)) / 260; // smaller towards the tips
+    return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(8.6 * s).toFixed(1)}" ry="${(3.6 * s).toFixed(1)}" transform="rotate(${(tan + out).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}) translate(${(6 * s).toFixed(1)} 0)"/>`;
+  };
+  const left: string[] = [], right: string[] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = 112 + i * 15.5; // bottom-left round to the top-left
+    left.push(leaf(a, 1, i), leaf(a + 7, 1, i + 1));
+    right.push(leaf(180 - a, -1, i), leaf(180 - a - 7, -1, i + 1));
+  }
+  const arc = (a0: number, a1: number) => {
+    const p = (a: number) => `${(cx + r * Math.cos((a * Math.PI) / 180)).toFixed(1)} ${(cy + r * Math.sin((a * Math.PI) / 180)).toFixed(1)}`;
+    return `M${p(a0)} A${r} ${r} 0 0 ${a1 > a0 ? 1 : 0} ${p(a1)}`;
+  };
+  return `<svg class="t10-crest" viewBox="0 0 120 100" aria-hidden="true">
+    <defs><linearGradient id="t10-ag" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6f8fa"/><stop offset=".35" stop-color="#c3cbd3"/><stop offset=".6" stop-color="#8e98a3"/><stop offset=".85" stop-color="#e3e7eb"/><stop offset="1" stop-color="#aab3bc"/></linearGradient></defs>
+    <g fill="none" stroke="url(#t10-ag)" stroke-width="1.6" stroke-linecap="round"><path d="${arc(100, 245)}"/><path d="${arc(80, -65)}"/><path d="M52 88 Q60 82 68 88"/></g>
+    <g fill="url(#t10-ag)">${left.join('')}${right.join('')}</g>
+    <text x="60" y="40" text-anchor="middle" fill="url(#t10-ag)" font-size="11" font-weight="900" letter-spacing="3">TOP</text>
+    <text x="60" y="68" text-anchor="middle" fill="url(#t10-ag)" font-size="31" font-weight="900" font-style="italic" letter-spacing="-1">10</text>
+  </svg>`;
+}
+
 /** Top 10, like Netflix's: a big silver-foil rank beside each tile. Ranked by who's playing now; scratch cards still come last */
 function top10Row(live: LobbyGame[]) {
   const games = live
@@ -236,7 +266,7 @@ function top10Row(live: LobbyGame[]) {
   const items = games.map((g, i) => `<div class="t10${i === 0 ? ' t10-1' : ''}"><span class="t10-n" aria-hidden="true" data-n="${i + 1}">${i + 1}</span>${tile(g)}</div>`).join('');
   return `<section class="row t10-row" data-row="top10">
     <div class="row-h">
-      <h2><span class="t10-badge" aria-hidden="true"><small>Top</small>10</span>Top 10 games today</h2>
+      <h2>${laurel()}Top 10</h2>
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
     </div>
     <div class="track t10-track">${items}</div>
