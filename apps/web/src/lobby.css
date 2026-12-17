@@ -3904,3 +3904,8 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.78), rgba(236, 228, 255, 0.78)), var(--pk-holo) center / 300% 300%; background-blend-mode: multiply, normal;
   box-shadow: 0 4px 12px rgba(20, 6, 60, 0.35), inset 0 1px 0 #fff; animation: tag-holo 7s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .site-tag { animation: none; } }
+/* dialog buttons never crowd their labels */
+.lo-btns { gap: 10px; }
+.lo-btns button { padding: 0 18px; font-size: 14.5px; white-space: nowrap; }
+.lo-site .lo-tag { position: static; transform: none; margin: 0 0 4px; }
+.lo-site h2 { margin-top: 2px; }

@@ -93,14 +93,15 @@ export type SeedData = Partial<{ [C in Coll]: Collections[C][] }> & { version: n
 
 let shared: Promise<PlatformClient> | undefined;
 
-/** Demo (seeded, simulated crowd) or Real Site (its own empty database: real accounts, real activity only).
+/** Beta, the Real Site (its own empty database: real accounts, real activity only; the default) or Demo (seeded, simulated crowd).
  *  Chosen in My Account; the lobby, the games and the back office all follow it (same browser). */
 export type SiteMode = 'demo' | 'real';
+// Beta (the Real Site) is the default; the seeded demo is what you switch to
 export const siteMode = (): SiteMode => {
   try {
-    return globalThis.localStorage?.getItem('slotzi.site') === 'real' ? 'real' : 'demo';
+    return globalThis.localStorage?.getItem('slotzi.site') === 'demo' ? 'demo' : 'real';
   } catch {
-    return 'demo';
+    return 'real';
   }
 };
 export function setSiteMode(m: SiteMode) {

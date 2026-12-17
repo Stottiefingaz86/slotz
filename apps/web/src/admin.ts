@@ -134,7 +134,7 @@ function setupView(err = '') {
     <form class="login-card" data-setup>
       <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Back office</span></div>
       <h1>Set up your back office</h1>
-      <p class="lede">This is the Real Site: no demo staff, players or activity. Create the owner account; you can add your team after.</p>
+      <p class="lede">This is the Beta: no demo staff, players or activity. Create the owner account; you can add your team after.</p>
       <label>Your name<input name="name" autocomplete="name" required></label>
       <label>Email<input name="email" type="email" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="8+ characters"></label>
@@ -205,7 +205,7 @@ function layout() {
     <header class="bar">
       <button class="menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
       <h1 data-title></h1>
-      ${api.kind !== 'browser' ? '<span class="demo-flag live">Live · RGS server</span>' : siteMode() === 'real' ? '<span class="demo-flag live" title="Real accounts and real activity only, stored in this browser until the server is hosted">Real Site · in this browser</span>' : '<span class="demo-flag" title="Seeded demo activity, stored in this browser">Demo data · in-browser RGS</span>'}
+      ${api.kind !== 'browser' ? '<span class="demo-flag live">Live · RGS server</span>' : siteMode() === 'real' ? '<span class="demo-flag live" title="Real accounts and real activity only, stored in this browser until the server is hosted">Beta · in this browser</span>' : '<span class="demo-flag" title="Seeded demo activity, stored in this browser">Demo data · in-browser RGS</span>'}
     </header>
     <div class="filters" data-filters></div>
     <main class="page" data-page></main>

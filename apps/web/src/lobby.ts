@@ -542,7 +542,7 @@ function signIn(mode: 'in' | 'up') {
         <button class="au-go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
       </form>
       ${REAL
-        ? `<p class="au-note">Real Site: your account is checked by email and password. Test balances are added from the back office. <button class="au-link" data-site="demo">Back to the demo</button></p>`
+        ? `<p class="au-note">Beta: your account is checked by email and password. <button class="au-link" data-site="demo">Switch to the demo</button></p>`
         : '<p class="au-note">Demo: any of these signs you back in to your play-money account.</p>'}
     </div>`,
     { sheet: true },
@@ -2973,8 +2973,8 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-support>${svg('support')}<span>Live Support</span></button>
         <button class="hp-row" data-view="settings">${svg('settings')}<span>Settings</span></button>
         <button class="hp-row hp-out" data-logout>${svg('logout')}<span>Log out</span></button>
-        <div class="hp-site" role="radiogroup" aria-label="Site"><button role="radio" aria-checked="${!REAL}" class="${REAL ? '' : 'on'}" data-site="demo">Demo</button><button role="radio" aria-checked="${REAL}" class="${REAL ? 'on' : ''}" data-site="real">Real Site</button></div>
-        <div class="hp-foot">${esc(prefs.nick || state.player)} · ${REAL ? 'Real Site · test money' : 'demo · play money'}</div>`;
+        <div class="hp-site" role="radiogroup" aria-label="Site"><button role="radio" aria-checked="${!REAL}" class="${REAL ? '' : 'on'}" data-site="demo">Demo</button><button role="radio" aria-checked="${REAL}" class="${REAL ? 'on' : ''}" data-site="real">Beta</button></div>
+        <div class="hp-foot">${esc(prefs.nick || state.player)} · ${REAL ? 'Beta · test money' : 'Demo · play money'}</div>`;
   pop.hidden = false;
   syncHeaderPop();
   if (kind === 'notes') {
@@ -3275,8 +3275,8 @@ async function boot() {
     if (!t.closest('.pk-ov') && packClick(t)) return;
     if (t.closest('[data-site-pick]')) {
       e.preventDefault();
-      const { panel, close } = modal(`<div class="lo"><h2>Real Site</h2><p>Real accounts and real activity only: no demo players, no simulated chat or bets. Everything here shows in the back office.</p>
-        <div class="lo-btns"><button class="lo-cancel" data-x>Stay on the Real Site</button><button class="lo-go" data-site="demo">Switch to the demo</button></div></div>`, { sheet: true });
+      const { panel, close } = modal(`<div class="lo lo-site"><span class="site-tag lo-tag">Beta</span><h2>You're on the Beta</h2><p>Real accounts and real activity only. The demo is a full, busy casino to look around.</p>
+        <div class="lo-btns"><button class="lo-cancel" data-x>Stay here</button><button class="lo-go" data-site="demo">Open the demo</button></div></div>`, { sheet: true });
       panel.classList.add('lo-panel');
       panel.querySelector('[data-x]')!.addEventListener('click', close);
       return;
