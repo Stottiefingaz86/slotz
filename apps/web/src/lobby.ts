@@ -2,7 +2,7 @@ import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
-import { card as tourCard, gameBlock as tourBlock, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
+import { card as tourCard, gameBlock as tourBlock, homeCard as tourHome, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
@@ -17,7 +17,7 @@ import { openWallet } from './wallet.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
-import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge } from './loyalty.js';
+import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
@@ -772,21 +772,47 @@ function promoArt(p: Promo) {
   const src = p.art.includes('/') ? p.art : (byId(p.art)?.promo ?? '');
   return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" style="object-position:${p.pos ?? '100% 50%'}">` : '';
 }
+/** a glyph stamped in holographic foil, for the brand's purple foil plates */
+const holo = (k: string) => {
+  const raw = svg(k, 'x').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/currentColor/g, '#000');
+  return `<i class="holo-g" aria-hidden="true" style="--m:url('data:image/svg+xml,${encodeURIComponent(raw)}')"></i>`;
+};
+const PROMO_META: Record<string, { ic: string; kick: string; cta: string }> = {
+  gotw: { ic: 'spark', kick: 'Game of the week', cta: 'Play now' },
+  missions: { ic: 'calendar', kick: 'Every day', cta: 'See missions' },
+  vip: { ic: 'gem', kick: 'Loyalty', cta: 'View VIP Club' },
+  packs: { ic: 'gift', kick: 'Bonus rounds', cta: 'Open a pack' },
+  refer: { ic: 'refer', kick: 'Invite friends', cta: 'Get your link' },
+  rakeback: { ic: 'reload', kick: 'On every bet', cta: 'Claim rakeback' },
+  races: { ic: 'races', kick: 'Daily race', cta: 'Leaderboard' },
+  tournaments: { ic: 'trophy', kick: 'Compete', cta: 'See tournaments' },
+  challenges: { ic: 'target', kick: 'Hit the target', cta: 'Coming soon' },
+};
 function promosPage(id: string) {
   const end = new Date(nextMonday()).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const order = id === 'promos' ? PROMOS : [...PROMOS].sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0));
   const title = id === 'promos' ? 'Promotions' : PROMOS.find((p) => p.id === id)?.title ?? 'Promotions';
+  const dayLeft = () => {
+    const l = Math.max(0, Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z') + 86_400_000 - Date.now());
+    return `${Math.floor(l / 3_600_000)}h ${String(Math.floor((l % 3_600_000) / 60_000)).padStart(2, '0')}m`;
+  };
+  const pill = (p: Promo) =>
+    p.ends === 'day' ? `<span class="xr-pill"><small>Ends in</small><b data-rc-left>${dayLeft()}</b></span>`
+    : p.ends === 'week' ? `<span class="xr-pill"><small>Ends</small><b>${esc(end.replace(/,.*$/, ''))}</b></span>`
+    : p.ends === 'always' ? '<span class="xr-pill"><small>Runs</small><b>Always</b></span>'
+    : '<span class="xr-pill"><small>Starts</small><b>Soon</b></span>';
   return `<section class="pr">
     <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
-    <div class="pg">${order
-      .map(
-        (p) => `<button class="pg-card${p.id === id ? ' on' : ''}${p.ends === 'soon' ? ' soon' : ''}" ${p.go}>
-          <span class="pg-art">${promoArt(p)}${p.ends === 'soon' ? '<em class="pg-soon">Coming soon</em>' : ''}</span>
-          <span class="pg-body"><b>${esc(p.title)}</b><small>${esc(p.sub)}</small>
-            <span class="pg-end">${p.ends === 'day' ? `<i>Ends in</i><strong data-rc-left>${(() => { const l = Math.max(0, Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z') + 86_400_000 - Date.now()); return `${Math.floor(l / 3_600_000)}h ${String(Math.floor((l % 3_600_000) / 60_000)).padStart(2, '0')}m`; })()}</strong>` : p.ends === 'week' ? `<i>Ends at</i><strong>${esc(end)}</strong>` : p.ends === 'always' ? '<i>Runs</i><strong>Always on</strong>' : '<i>Starts</i><strong>Soon</strong>'}</span>
-          </span>
-        </button>`,
-      )
+    <div class="pb-grid">${order
+      .map((p, i) => {
+        const m = PROMO_META[p.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
+        const soon = p.ends === 'soon';
+        return `<button class="bp pb${i === 0 ? ' lead' : ''}${soon ? ' soon' : ''}" ${soon ? 'disabled' : p.go}><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
+          <span class="pb-top"><span class="xr-plate pb-plate">${holo(m.ic)}</span>${pill(p)}</span>
+          <span class="bp-t pb-t"><small>${esc(m.kick)}</small><b>${esc(p.title)}</b><em>${esc(p.sub)}</em></span>
+          <span class="pb-f">${soon ? '<span class="pb-soon">Coming soon</span>' : `<span class="bp-go">${esc(m.cta)}${svg('chev')}</span>`}</span>
+        </button>`;
+      })
       .join('')}</div>
   </section>`;
 }
@@ -1413,16 +1439,39 @@ async function loadPlaying() {
 }
 const playingLine = (id: string) => `<p class="t-play"><i></i><b data-playing="${esc(id)}">${playing[id] !== undefined ? playing[id]!.toLocaleString('en-US') : '–'}</b> playing</p>`;
 
+const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
+// the Home dashboard keeps up as rewards, missions and the race load and move
+setInterval(() => {
+  const el = document.querySelector<HTMLElement>('[data-lp-hi]');
+  if (el && !el.matches(':hover')) el.innerHTML = dashHtml();
+}, 5000);
+/** Home, signed in: who you are and where you stand, then what's waiting for you right now */
+function dashHtml() {
+  const v = vip;
+  const pct = v ? Math.round(v.progress * 100) : 0;
+  const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now());
+  const readySum = ready.reduce((n, r) => n + r.amount, 0);
+  const nextRw = rewardsCache.filter((r) => r.readyAt > Date.now()).sort((a, b) => a.readyAt - b.readyAt)[0];
+  const ms = todayMission();
+  const r = raceNow();
+  const tile = (attrs: string, ic: string, k: string, main: string, sub: string, go: string, hot = false) =>
+    `<button class="ld-t${hot ? ' hot' : ''}" ${attrs}><span class="ld-ic">${svg(ic)}</span><span class="ld-tt"><small>${k}</small><b>${main}</b><em>${sub}</em></span><span class="ld-go">${go}${svg('chev')}</span></button>`;
+  return `<div class="ld-me">${badge(v?.level.tier ?? 'none', 'lg')}<div class="ld-mt"><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b>
+      <span class="ld-lv"><strong>${esc(v ? (v.level.tier === 'none' ? 'Unranked' : v.level.name) : '')}</strong>${v?.next ? `<em>${pct}% to ${esc(v.next.name)}</em>` : ''}</span>
+      ${v ? `<i class="lp-bar"><i style="width:${pct}%"></i></i><span class="ld-to">${v.next ? `${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} more to level up` : 'Top level'}</span>` : ''}</div></div>
+    <div class="ld-tiles">
+      ${tile('data-rewards', 'gift', 'Rewards', ready.length ? `$${readySum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : nextRw ? until(nextRw.readyAt) : 'Nothing yet', ready.length ? `${ready.length} ready to claim` : nextRw ? `until ${esc(nextRw.name)}` : 'Play to earn rakeback', ready.length ? 'Claim' : 'View', ready.length > 0)}
+      ${tile('data-missions', 'target', 'Daily Mission', ms ? esc(ms.reward) : 'A reward a day', ms ? (ms.ready ? `${ms.ready} ready to claim` : ms.state === 'claimed' ? 'Done today, back tomorrow' : esc(ms.title)) : 'Open to see today’s task', ms?.ready ? 'Claim' : 'Open', !!ms?.ready)}
+      ${tile('data-race', 'races', '$25k Race', r?.me.rank ? ord(r.me.rank) : 'Not in yet', r ? (r.me.rank ? `${usdShortL(r.me.wageredUsd)} wagered today` : 'Your first bet enters you') : 'Top 100 share $25,000', 'Board')}
+    </div>`;
+}
 function landingPage() {
   const live = state.games.filter((g) => g.status === 'live');
   const trending = [...live].sort((a, b) => (playing[b.id] ?? 0) - (playing[a.id] ?? 0));
   const originals = live.filter(isOriginal);
   const v = vip;
   const welcome = signedIn()
-    ? `<div class="lp-hi">
-        <div class="lp-hi-me">${badge(v?.level.tier ?? 'none', 'lg')}<div><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b><span>${v ? `${esc(v.level.tier === 'none' ? 'Unranked' : v.level.name)}${v.next ? ` · ${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : ''}` : ''}</span>${v ? `<i class="lp-bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i>` : ''}</div></div>
-        <div class="lp-hi-acts"><button class="lp-btn" data-rewards>${svg('gift')}Rewards</button><button class="lp-btn" data-view="vip">${svg('trophy')}VIP Club</button><button class="lp-btn go" data-view="home">${svg('casino')}Casino</button></div>
-      </div>`
+    ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>`
     : `<div class="lp-join">
         <div><h1>Every wager matters.</h1><p>Our own Originals, rakeback on every bet, a $25k race every day. Play free, or sign up and play for real.</p></div>
         <div class="lp-join-acts"><button class="lp-btn go big" data-signin="up">Register</button><span>Or continue with</span><div class="lp-soc"><button data-signin="up" aria-label="Google">${svg('google')}</button><button data-signin="up" aria-label="Apple">${svg('apple')}</button><button data-signin="up" aria-label="Wallet">${svg('wallet')}</button></div></div>
@@ -1440,9 +1489,11 @@ function landingPage() {
       .join('')}</div></section>`;
   const promoRow = `<section class="row lp-promo"><div class="row-h"><h2>${svg('races', 'ic row-ic')}Races &amp; Tournaments</h2></div><div class="lp-pr" data-lp-pr>${lpPromo()}</div></section>`;
   const tiers: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
-  const vipBlock = `<section class="lp-vip">
-      <div class="lp-vip-t"><span class="kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2><p>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</p><button class="lp-btn go" data-view="vip">See the VIP Club</button></div>
-      <div class="lp-vip-tiers">${tiers.map(([id, n]) => `<div class="lp-tier">${badge(id, 'lg')}<small>${n}</small></div>`).join('')}</div>
+  const myTier = signedIn() ? v?.level.tier ?? 'none' : 'none';
+  const vipBlock = `<section class="bp lp-vip2" data-view="vip" role="button" tabindex="0"><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
+      <div class="lv-t"><span class="bp-t"><small>VIP Club</small><b>Every wager matters.</b><em>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</em></span>
+        <span class="lv-acts"><span class="bp-go">See the VIP Club${svg('chev')}</span>${signedIn() && v ? `<span class="lv-me">${v.next ? `<b>${usdShortL(Math.max(0, v.next.min - v.wageredUsd))}</b> to ${esc(v.next.name)}` : '<b>Top level</b>'}</span>` : ''}</span></div>
+      <div class="lv-ladder"><i class="lv-rail" aria-hidden="true"></i>${tiers.map(([id, n], i) => `<div class="lv-step${id === myTier ? ' me' : ''}" style="--i:${i}">${badge(id, 'lg')}<small>${n}</small>${id === myTier ? '<em>You</em>' : ''}</div>`).join('')}</div>
     </section>`;
   const rewards: [string, string, string, string][] = [
     ['coin', 'Rakeback', 'A share of every bet back, ready when you are.', 'data-rewards'],
@@ -1470,7 +1521,7 @@ function landingPage() {
 /** the race card and the next tournament; filled in again when either arrives */
 function lpPromo() {
   const list = (tours() ?? []).filter((t) => t.state !== 'finished').sort((a, b) => (a.state === 'live' ? 0 : 1) - (b.state === 'live' ? 0 : 1) || a.startsAt - b.startsAt);
-  return `${raceHome()}${list[0] ? tourCard(list[0]) : ''}`;
+  return `${raceHome()}${list[0] ? tourHome(list[0]) : ''}`;
 }
 function refreshLpPromo() {
   const el = document.querySelector<HTMLElement>('[data-lp-pr]');

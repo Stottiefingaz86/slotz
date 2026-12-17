@@ -91,6 +91,11 @@ function tick() {
     if (left <= 0) ended = true;
     el.innerHTML = `${el.dataset.cdPre} <b>${span(left)}</b>`;
   });
+  document.querySelectorAll<HTMLElement>('[data-cdv]').forEach((el) => {
+    const left = Number(el.dataset.cdv) - now;
+    if (left <= 0) ended = true;
+    el.textContent = span(left);
+  });
   // a tournament started or ended on screen: fetch the new state
   if (ended && list && !loading) void load(true);
 }
@@ -166,6 +171,21 @@ export function card(t: Tour) {
   </article>`;
 }
 
+/** Home: the next tournament beside the race card, art on the left so both cards sit at one compact height */
+export function homeCard(t: Tour) {
+  const img = art(t);
+  return `<article class="th s-${t.state}" data-tour-open="${t.id}" tabindex="0">
+    <div class="th-art">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy" decoding="async">` : ''}<div class="tc2-tags">${stateChip(t)}</div></div>
+    <div class="th-b">
+      <div class="th-top"><span class="th-k">${t.kind === 'freeroll' ? 'Freeroll' : 'Tournament'}${t.me ? ` · <em>${c.svg('check')}You’re in</em>` : ''}</span><span class="th-clock">${c.svg('recent')}${when(t)}</span></div>
+      <h3>${c.esc(t.name)}</h3>
+      <div class="th-pool"><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div>
+      <div class="pt-facts"><span><small>Entry</small><b>${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}</b></span><span><small>Players</small><b>${t.entrants.toLocaleString('en-US')}</b></span><span><small>Credits</small><b>${t.credits.toLocaleString('en-US')}</b></span></div>
+      <div class="th-f">${cta(t)}</div>
+    </div>
+  </article>`;
+}
+
 // ------------------------------------------------------------------ page
 export function page() {
   if (!list) {
@@ -218,18 +238,21 @@ function sheetHtml(t: Tour) {
   const games = t.games.map((id) => c.game(id)).filter((g): g is Game => !!g);
   const canPlay = t.state === 'live' && !!t.me;
   const p = (i: number) => usd2(Math.floor(t.poolUsd * pays[i]! * 100) / 100);
-  const me = t.me
-    ? `<div class="tz-me"><div><small>Your rank</small><b>${t.state === 'upcoming' ? '—' : `#${t.me.rank}`}</b></div><div><small>Profit</small><b class="${t.me.profit > 0 ? 'up' : t.me.profit < 0 ? 'dn' : ''}">${signed(t.me.profit)}</b></div><div><small>${t.state === 'finished' ? 'Prize' : 'Stack'}</small><b>${t.state === 'finished' ? (t.me.settledPrizeUsd ? usd2(t.me.settledPrizeUsd) : '—') : credits(t.me.credits)}</b></div></div>`
-    : '';
   lastSheet = t;
-  return `<div class="rc-pop"><div class="rc-views"><div class="rc-v rc-sum"><div class="tz tz-pop">
+  // one brand foil card carries what it is (status, clock, pool); one strip carries where you stand and the action
+  const clock = t.state === 'finished' ? `<span class="xr-pill"><small>Ended</small><b>${at(t.endsAt)}</b></span>` : `<span class="xr-pill"><small>${t.state === 'live' ? 'Ends in' : 'Starts in'}</small><b data-cdv="${t.state === 'live' ? t.endsAt : t.startsAt}">${span((t.state === 'live' ? t.endsAt : t.startsAt) - Date.now())}</b></span>`;
+  const you = t.me
+    ? `<div class="tz-you"><div class="tz-yn"><span><small>Your rank</small><b>${t.state === 'upcoming' ? '—' : `#${t.me.rank}`}<i> of ${t.entrants.toLocaleString('en-US')}</i></b></span><span><small>Profit</small><b class="${t.me.profit > 0 ? 'up' : t.me.profit < 0 ? 'dn' : ''}">${signed(t.me.profit)}</b></span><span><small>${t.state === 'finished' ? 'Prize' : 'Stack'}</small><b>${t.state === 'finished' ? (t.me.settledPrizeUsd ? usd2(t.me.settledPrizeUsd) : '—') : credits(t.me.credits)}</b></span></div>${cta(t)}</div>`
+    : `<div class="tz-cta">${cta(t, true)}</div>`;
+  return `<div class="rc-pop"><div class="rc-views"><div class="rc-v rc-sum"><div class="tz tz-pop tz3">
     <div class="rc-hd">${c.svg('trophy')}<b>${c.esc(t.name)}</b></div>
-    <div class="tz-medal"><span class="tz-plate">${c.svg('trophy')}</span></div>
-    <div class="tz-sub">${stateChip(t)}${kindChip(t)}<span>${when(t)}</span></div>
-    <div class="tz-nums"><div><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div><div><small>Entrants</small><b data-ts-n>${t.entrants.toLocaleString('en-US')}</b></div><div><small>Credits</small><b>${t.credits.toLocaleString('en-US')}</b></div></div>
-    ${me}
-    <div class="tz-cta">${cta(t, true)}</div>
-    ${games.length > 1 ? `<div class="tz-games">${games.map((g) => `<button class="tz-g${canPlay ? '' : ' off'}" ${canPlay ? `data-tour-game="${t.id}|${g.id}"` : 'disabled'} title="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="${c.esc(g.name)}" loading="lazy"></button>`).join('')}</div>` : ''}
+    <div class="bp tz-card"><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
+      <div class="tz-ct"><span class="tz-tags">${stateChip(t)}${kindChip(t)}</span>${clock}</div>
+      <div class="tz-pool"><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div>
+      <div class="rh2-nums"><div><small>Players</small><b data-ts-n>${t.entrants.toLocaleString('en-US')}</b></div><div><small>Credits</small><b>${t.credits.toLocaleString('en-US')}</b></div><div><small>Paid</small><b>Top 10</b></div></div>
+    </div>
+    ${you}
+    ${games.length > 1 ? `<div class="tz-games"><small>Play on</small>${games.map((g) => `<button class="tz-g${canPlay ? '' : ' off'}" ${canPlay ? `data-tour-game="${t.id}|${g.id}"` : 'disabled'} title="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="${c.esc(g.name)}" loading="lazy"></button>`).join('')}</div>` : ''}
     <h3 class="ts-h">Leaderboard <small>${t.state === 'live' ? 'Live' : t.state === 'finished' ? 'Final' : 'From the start'}</small><button class="rc-all" data-tz-full>Full leaderboard</button></h3>
     <div data-ts-board>${boardHtml(t)}</div>
     <div class="tz-pz"><div><small>1st</small><b>${p(0)}</b></div><div><small>2nd</small><b>${p(1)}</b></div><div><small>3rd</small><b>${p(2)}</b></div><div><small>4th–10th</small><b>${p(3)}–${p(9)}</b></div></div>

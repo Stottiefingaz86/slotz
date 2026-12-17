@@ -384,3 +384,11 @@ async function onClick(e: Event) {
     }
   }
 }
+
+/** today's mission for the Home dashboard */
+export function todayMission() {
+  const m = missions;
+  const d = m?.days[m.today];
+  if (!m || !d) return null;
+  return { title: d.title, reward: rewardText(d.reward), state: d.state, pct: Math.min(1, d.need ? d.have / d.need : 0), ready: ready() };
+}
