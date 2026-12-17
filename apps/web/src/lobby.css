@@ -3590,3 +3590,8 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
 .gbn-badge .ic { width: 14px; height: 14px; color: #1b0f3d; }
 .gbn-badge::after { display: none; }
 @media (prefers-reduced-motion: reduce) { .gbn-badge { animation: none !important; } }
+
+/* Sign in and Register stand as tall as the search button beside them */
+.hdr-r .ha-in, .hdr-r .ha-reg { height: 48px; padding: 0 20px; border-radius: 8px; }
+@media (min-width: 768px) { .hdr-r .ha-in, .hdr-r .ha-reg { height: 58px; padding: 0 24px; border-radius: 12px; font-size: 15px; } }
+@media (max-width: 767px) { .hdr-r .ha-in, .hdr-r .ha-reg { height: 38px; padding: 0 14px; } }
