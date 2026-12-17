@@ -14,7 +14,7 @@ import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
 import { openWallet } from './wallet.js';
-import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, promoPack, shop, tiltPack, unclaimed } from './packs.js';
+import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
@@ -631,17 +631,33 @@ function signIn(mode: 'in' | 'up') {
 type Welcome = { gameId: string; gameName: string; count: number; betUsd: number; minUsd: number };
 let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', count: 50, betUsd: 0.2, minUsd: 20 };
 /** the welcome offer, art-led: the left of sign-up (a banner on phones) */
-const offerArt = (w: Welcome) =>
-  // the offer printed on a foil booster pack, floating over a soft glow
-  `<aside class="ob-art ob-pack"><i class="ob-glow" aria-hidden="true"></i>
-    <div class="ob-pk">${promoPack({ art: new URL('packs/starter.jpg', location.href).href, title: `${w.count}<br>FREE SPINS`, label: 'WELCOME OFFER', tag: `$${w.minUsd}+` })}</div>
-    <div class="ob-art-c">
-      <p>${w.count} free spins on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
+/** the welcome offer, printed on pack foil: the game's art, the crimped seal across the top, foil, holo and glare under the pointer */
+const FOIL = '<i class="ob-crimp" aria-hidden="true"></i><i class="ob-seal" aria-hidden="true"></i><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-gloss"></div>';
+const offerArt = (w: Welcome) => {
+  const g = byId(w.gameId);
+  return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
+    <div class="ob-art-c"><span class="ob-sticker">Welcome offer</span>
+      <b class="ob-big">${w.count}<small>free spins</small></b>
+      <p>on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
       <ul class="ob-mini"><li>$${w.betUsd.toFixed(2)} a spin</li><li>Wins go to your balance</li></ul></div></aside>`;
+};
+/** the light on the foil follows the pointer, as on the packs */
+function foilLight(el: HTMLElement | null) {
+  if (!el) return;
+  el.addEventListener('pointermove', (e) => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`);
+    el.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
+  });
+  el.addEventListener('pointerleave', () => {
+    el.style.setProperty('--mx', '30%');
+    el.style.setProperty('--my', '20%');
+  });
+}
 function onboard(resume?: { playerId: string; email: string; testCode?: string; verifyOnly?: boolean }) {
   const { panel, close } = modal(`<div class="ob-wrap">${offerArt(welcome)}<div class="ob" data-ob></div></div>`, { sheet: true });
   panel.classList.add('ob-panel');
-  const bindPack = () => panel.querySelector<HTMLElement>('.ob-pack .pk') && tiltPack(panel.querySelector<HTMLElement>('.ob-pack .pk')!, 16);
+  const bindPack = () => foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
   bindPack();
   void state.api.call<Welcome>('lobby', 'welcomeOffer').then((w) => {
     if (w.count === welcome.count && w.gameName === welcome.gameName && w.minUsd === welcome.minUsd) return void (welcome = w);
@@ -3018,13 +3034,14 @@ async function currencyPicker() {
 function spinsReady(usd: number, w: Welcome) {
   const g = byId(w.gameId);
   const { panel, close } = modal(`<div class="ob-spins">
-      <div class="ob-spins-art">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>
+      <div class="ob-spins-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
         <div class="ob-art-c"><span class="ob-sticker">First deposit · $${usd}</span><b class="ob-big">${w.count}<small>free spins</small></b><p>on <b>${esc(w.gameName)}</b> are ready</p></div></div>
       <div class="ob">
         <p class="ob-sub">$${usd} is in your balance and your free spins are waiting. They play at $${w.betUsd.toFixed(2)} each, and every win lands in your balance.</p>
         <button class="ob-go" data-ob-play="${esc(w.gameId)}">Play your free spins</button>
         <button class="ob-ghost" data-ob-all>See all games</button></div></div>`, { sheet: true });
   panel.classList.add('ob-panel', 'ob-panel-spins');
+  foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
   sfx.play('prize_epic', { gain: 1 });
   confetti(panel.querySelector('.ob-big') ?? panel);
   panel.addEventListener('click', (e) => {
