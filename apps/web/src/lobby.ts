@@ -9,7 +9,7 @@ import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import '@fontsource-variable/montserrat';
 import './lobby.css';
-import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { connect, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
@@ -116,17 +116,21 @@ const lib = (k: string, cls: string) => {
   return ph ? `<svg class="${cls} ph" viewBox="${PH_VIEWBOX}" aria-hidden="true">${ph}</svg>` : `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
 };
 
+/** Real Site (My Account switch): its own accounts and activity, nothing simulated; the demo keeps its seeded world */
+const REAL = siteMode() === 'real';
+// each site keeps its own local data (identity, favourites, recents…)
+const SP = REAL ? 'smr.' : 'sm.';
 const store = {
   get: (k: string, d: string) => {
     try {
-      return localStorage.getItem('sm.' + k) ?? d;
+      return localStorage.getItem(SP + k) ?? d;
     } catch {
       return d;
     }
   },
   set: (k: string, v: string) => {
     try {
-      localStorage.setItem('sm.' + k, v);
+      localStorage.setItem(SP + k, v);
     } catch {
       /* private mode */
     }
@@ -269,7 +273,7 @@ function shell() {
   if (/^[abc]$/.test(navStyle)) document.body.classList.add(`nav-${navStyle}`);
   $('#app').innerHTML = `
   <header class="hdr">
-    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></a>
+    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></a>${REAL ? '<button class="site-tag" data-site-pick title="You are on the Real Site: real accounts and activity only. Switch in My Account.">Real Site</button>' : ''}
     <div class="hdr-c">
       <div class="wbar" data-wbar>
         <button class="wb-coin" data-wdrop aria-label="Choose currency" aria-haspopup="listbox" aria-expanded="false"><span data-coin></span></button>
@@ -476,7 +480,15 @@ function lowBalance() {
 }
 
 /** signed out: demo play only; the header offers Sign in / Register */
-const signedIn = () => store.get('signedIn', '1') !== '0';
+// the demo starts signed in to its play-money account; the Real Site starts signed out until you register or sign in
+const signedIn = () => store.get('signedIn', REAL ? '0' : '1') !== '0';
+/** switch between the demo and the Real Site: everything reloads against the other database */
+function switchSite(to: 'demo' | 'real') {
+  if ((to === 'real') === REAL) return;
+  setSiteMode(to);
+  location.hash = '';
+  location.reload();
+}
 function applyAuth() {
   document.querySelectorAll('.tst').forEach((t) => t.remove()); // old news once you sign in or out
   document.body.classList.toggle('signed-out', !signedIn());
@@ -492,6 +504,11 @@ function logout() {
   panel.querySelector('[data-lo-no]')!.addEventListener('click', close);
   panel.querySelector('[data-lo-yes]')!.addEventListener('click', () => {
     store.set('signedIn', '0');
+    if (REAL) {
+      state.player = 'guest-' + Math.random().toString(36).slice(2, 8);
+      store.set('player', state.player);
+      store.set('nick', '');
+    }
     close();
     $('[data-hpop]').hidden = true;
     syncHeaderPop();
@@ -510,19 +527,22 @@ function signIn(mode: 'in' | 'up') {
     `<div class="au" data-au="${mode}">
       <img class="au-logo" src="${esc(state.logo)}" alt="${esc(state.studio)}">
       <div class="au-tabs"><button data-au-t="in" class="${mode === 'in' ? 'on' : ''}">Sign in</button><button data-au-t="up" class="${mode === 'up' ? 'on' : ''}">Register</button></div>
-      <div class="au-soc">
+      ${REAL ? '' : `<div class="au-soc">
         <button class="au-b" data-au-go><svg viewBox="0 0 24 24" aria-hidden="true">${G}</svg>Continue with Google</button>
         <button class="au-b" data-au-go><svg viewBox="0 0 24 24" aria-hidden="true">${A}</svg>Continue with Apple</button>
         <button class="au-b" data-au-go><svg viewBox="0 0 24 24" aria-hidden="true">${W3}</svg>Connect a wallet</button>
       </div>
-      <div class="au-or"><span>or with email</span></div>
+      <div class="au-or"><span>or with email</span></div>`}
       <form class="au-form" data-au-form>
         <input type="email" required placeholder="Email" autocomplete="email" value="${esc(prefs.email)}">
-        <input type="password" required minlength="6" placeholder="Password" autocomplete="current-password">
+        <input type="password" required minlength="${REAL ? 8 : 6}" placeholder="Password${REAL ? ' (8+ characters)' : ''}" autocomplete="current-password">
+        ${REAL ? '<p class="au-err" data-au-err hidden></p>' : ''}
         <input class="au-ref" name="ref" placeholder="Referral code (optional)" autocomplete="off" value="${esc(store.get('refIn', ''))}" ${mode === 'up' ? '' : 'hidden'}>
         <button class="au-go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
       </form>
-      <p class="au-note">Demo: any of these signs you back in to your play-money account. Real sign-in arrives with accounts.</p>
+      ${REAL
+        ? `<p class="au-note">Real Site: your account is checked by email and password. Test balances are added from the back office. <button class="au-link" data-site="demo">Back to the demo</button></p>`
+        : '<p class="au-note">Demo: any of these signs you back in to your play-money account.</p>'}
     </div>`,
     { sheet: true },
   );
@@ -548,10 +568,34 @@ function signIn(mode: 'in' | 'up') {
     }
     if (t.closest('[data-au-go]')) done();
   });
-  panel.querySelector('[data-au-form]')!.addEventListener('submit', (e) => {
+  panel.querySelector('[data-au-form]')!.addEventListener('submit', async (e) => {
     e.preventDefault();
     const em = (panel.querySelector('input[type=email]') as HTMLInputElement).value.trim();
     const code = (panel.querySelector('.au-ref') as HTMLInputElement).value.trim();
+    if (REAL) {
+      // a real account: register or sign in against the platform, then this browser plays as that account
+      const up = panel.querySelector('[data-au-t="up"]')!.classList.contains('on');
+      const pw = (panel.querySelector('input[type=password]') as HTMLInputElement).value;
+      const err = panel.querySelector<HTMLElement>('[data-au-err]')!;
+      const go = panel.querySelector<HTMLButtonElement>('.au-go')!;
+      go.disabled = true;
+      try {
+        const r = await state.api.call<{ playerId: string; name: string }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency });
+        state.player = r.playerId;
+        store.set('player', r.playerId);
+        prefs.email = em;
+        store.set('email', em);
+        prefs.nick = r.name;
+        store.set('nick', r.name);
+        if (up && code) await state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code }).catch(() => undefined);
+        done();
+      } catch (er) {
+        go.disabled = false;
+        err.hidden = false;
+        err.textContent = errMsg(er) === 'UNAUTHORIZED' ? 'Wrong email or password' : errMsg(er);
+      }
+      return;
+    }
     if (code && !(panel.querySelector('.au-ref') as HTMLInputElement).hidden)
       void state.api.call<{ linked: boolean }>('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code }).then((r) => r.linked && toast('Your friend earns on your play, and you’re both set.', 'ok', { title: 'Referral code applied' })).catch(() => undefined);
     if (em && !prefs.email) {
@@ -2647,7 +2691,8 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-support>${svg('support')}<span>Live Support</span></button>
         <button class="hp-row" data-view="settings">${svg('settings')}<span>Settings</span></button>
         <button class="hp-row hp-out" data-logout>${svg('logout')}<span>Log out</span></button>
-        <div class="hp-foot">${esc(prefs.nick || state.player)} · play money</div>`;
+        <div class="hp-site" role="radiogroup" aria-label="Site"><button role="radio" aria-checked="${!REAL}" class="${REAL ? '' : 'on'}" data-site="demo">Demo</button><button role="radio" aria-checked="${REAL}" class="${REAL ? 'on' : ''}" data-site="real">Real Site</button></div>
+        <div class="hp-foot">${esc(prefs.nick || state.player)} · ${REAL ? 'Real Site · test money' : 'demo · play money'}</div>`;
   pop.hidden = false;
   syncHeaderPop();
   if (kind === 'notes') {
@@ -2880,6 +2925,15 @@ async function boot() {
     // a game open as a page: going anywhere else in the casino closes it (the wallet, rewards and menus leave it open)
     if (current && !current.el.classList.contains('mini') && !t.closest('.modal, .lobby-modal, .pl-frame') && t.closest('[data-view], [data-refer], [data-missions], [data-msec], [data-acs-close]')) current.close();
     if (!t.closest('.pk-ov') && packClick(t)) return;
+    if (t.closest('[data-site-pick]')) {
+      const { panel, close } = modal(`<div class="lo"><h2>Real Site</h2><p>Real accounts and real activity only: no demo players, no simulated chat or bets. Everything here shows in the back office.</p>
+        <div class="lo-btns"><button class="lo-cancel" data-x>Stay on the Real Site</button><button class="lo-go" data-site="demo">Switch to the demo</button></div></div>`, { sheet: true });
+      panel.classList.add('lo-panel');
+      panel.querySelector('[data-x]')!.addEventListener('click', close);
+      return;
+    }
+    const site = t.closest<HTMLElement>('[data-site]');
+    if (site) return switchSite(site.dataset.site === 'real' ? 'real' : 'demo');
     const cl = t.closest<HTMLElement>('[data-claim]');
     if (cl) return void claim(cl.dataset.claim!, cl);
     const wrow = t.closest<HTMLElement>('[data-wlist] [data-c]');

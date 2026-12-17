@@ -91,6 +91,8 @@ export interface Operator {
   limits: Limits;
   games: Record<string, OperatorGameConfig>;
   /** players start with this much in fun mode / internal demo wallets */
+  /** what a new player's internal wallet opens with (defaults to funBalance; the Real Site opens at 0) */
+  openingBalance?: Micros;
   funBalance: Micros;
   /** this casino's look in the games (logo, accent, powered-by), over the platform brand */
   brand?: Partial<import('./brand.js').Brand>;
@@ -119,6 +121,12 @@ export interface Player {
   missionClaims?: Record<string, number>;
   /** missions: the tier a week's missions were set at (fixed for the week once seen) */
   missionWeek?: { week: number; tier: string };
+  /** casino accounts (Real Site): login email, password hash and salt, display name; test accounts are made in the back office */
+  email?: string;
+  passwordHash?: string;
+  salt?: string;
+  name?: string;
+  test?: boolean;
   /** Refer-A-Friend: the player who referred this one, and when */
   referredBy?: string;
   referredAt?: number;

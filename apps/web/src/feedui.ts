@@ -191,6 +191,10 @@ function drawRace(host: HTMLElement) {
     body.innerHTML = `<p class="af-empty">The race board is loading.</p>`;
     return;
   }
+  if (!r.board.length) {
+    body.innerHTML = `<p class="af-empty">Nobody has wagered today yet. Your first bet enters you in the race.</p>`;
+    return;
+  }
   const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   body.innerHTML = `<table class="af-tb race"><thead><tr><th>Rank</th><th>User</th><th>Wagered</th><th>Prize</th></tr></thead><tbody>${r.board
     .slice(0, rows)

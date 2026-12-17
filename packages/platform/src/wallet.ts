@@ -39,8 +39,9 @@ export class InternalWallet implements Wallet {
     const a = await this.store.get('accounts', this.acctId(p, cur));
     if (a) return a.balance;
     // new players on internal wallets start with the operator's demo float
-    await this.store.put('accounts', { id: this.acctId(p, cur), playerId: p.id, operatorId: op.id, currency: cur, balance: op.funBalance });
-    return op.funBalance;
+    const open = op.openingBalance ?? op.funBalance;
+    await this.store.put('accounts', { id: this.acctId(p, cur), playerId: p.id, operatorId: op.id, currency: cur, balance: open });
+    return open;
   }
 
   private async move(op: Operator, p: Player, c: WalletCall, sign: 1 | -1) {

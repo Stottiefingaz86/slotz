@@ -1,5 +1,5 @@
 import { DemoBookSource, type BookSource, type DemoModeData } from './books.js';
-import { dispatch, type Scope } from './dispatch.js';
+import { dispatch, HOUSE, type Scope } from './dispatch.js';
 import { IdbStore } from './idb.js';
 import { Platform } from './platform.js';
 import { MemoryStore, type Store } from './store.js';
@@ -93,6 +93,24 @@ export type SeedData = Partial<{ [C in Coll]: Collections[C][] }> & { version: n
 
 let shared: Promise<PlatformClient> | undefined;
 
+/** Demo (seeded, simulated crowd) or Real Site (its own empty database: real accounts, real activity only).
+ *  Chosen in My Account; the lobby, the games and the back office all follow it (same browser). */
+export type SiteMode = 'demo' | 'real';
+export const siteMode = (): SiteMode => {
+  try {
+    return globalThis.localStorage?.getItem('slotzi.site') === 'real' ? 'real' : 'demo';
+  } catch {
+    return 'demo';
+  }
+};
+export function setSiteMode(m: SiteMode) {
+  try {
+    globalThis.localStorage?.setItem('slotzi.site', m);
+  } catch {
+    /* private mode: stays demo */
+  }
+}
+
 /**
  * Connect to the platform. `base` is the site root relative to the page
  * ('' for the lobby, '../' for the back office, '../../' for a game).
@@ -114,10 +132,11 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     // outcomes and money only ever come from the RGS
     if ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_RGS_ONLY === '1')
       throw new PlatformError('WALLET_ERROR', 'The game server is unreachable. Please try again in a moment.');
+    const real = siteMode() === 'real';
     let store: Store;
     let idb: IdbStore | undefined;
     try {
-      idb = await IdbStore.open();
+      idb = await IdbStore.open(real ? 'slotmaker-real' : undefined);
       store = idb;
     } catch {
       store = new MemoryStore();
@@ -126,7 +145,19 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     const seed = seedRes?.ok ? ((await seedRes.json()) as SeedData) : undefined;
     const have = await store.get('settings', 'global');
     const stamp = (have as unknown as { seedVersion?: number } | undefined)?.seedVersion;
-    if (seed && stamp !== seed.version) {
+    // the Real Site takes nothing from the demo seed but the house itself (games come from the catalogue below):
+    // no demo players, rounds, staff or operators. New players open at $0; test balances come from the back office
+    if (real && !(await store.get('operators', HOUSE))) {
+      const house = (seed?.operators as unknown as { id: string }[] | undefined)?.find((o) => o.id === HOUSE);
+      if (house) await store.put('operators', { ...(house as object), openingBalance: 0, createdAt: Date.now() } as never);
+      // the site's own settings (brand, rates, limits) carry over; the demo's markers don't
+      const set = (seed?.settings?.[0] ?? undefined) as unknown as Record<string, unknown> | undefined;
+      if (set && !have) {
+        const { seededAt: _a, seedVersion: _b, ...keep } = set;
+        await store.put('settings', { ...keep, id: 'global', demoTournaments: false } as never);
+      }
+    }
+    if (seed && !real && stamp !== seed.version) {
       if (rebase(seed)) await rechain(seed);
       if (idb) {
         await idb.clear();
@@ -157,7 +188,9 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     const books = new FetchBookSource(base, store);
     if (opts.maths) books.add(opts.maths.gameId, opts.maths.variant, opts.maths.modes);
     const platform = new Platform({ store, books, launchBase: base });
-    if (idb) void idb.prune();
+    // Real Site: no simulated players anywhere (feed, playing counts, races, tournaments)
+    if (real && (await platform.settings()).demoTournaments !== false) await platform.updateSettings({ demoTournaments: false }, 'system');
+    if (idb && !real) void idb.prune();
     return new LocalClient(platform, base);
   })();
   return shared;

@@ -6,6 +6,9 @@
  * Money (rain, tips) only ever moves through the platform.
  */
 import { modal } from './ui.js';
+import { siteMode } from '../../../packages/platform/src/client.js';
+/** the Real Site has no simulated room: only real people (for now, just you) */
+const REAL = siteMode() === 'real';
 
 type Game = { id: string; name: string; thumb?: string; tile?: string; promo?: string; kind: string; status: string };
 type Rain = { id: string; poolUsd: number; seats: number; startsAt: number; closesAt: number; next: number };
@@ -242,6 +245,10 @@ function resume() {
 
 /** the simulated room: a message every couple of seconds, now and then a shared win, a reply, a mention */
 function scheduleChatter() {
+  if (REAL) {
+    onlineN = 1;
+    return;
+  }
   const games = () => c.games().filter((g) => g.status === 'live');
   // a little history so the room isn't empty
   for (let i = 0; i < 14; i++) post(fakeMsg(games()));
@@ -610,6 +617,7 @@ function shower(n: number, ms: number) {
 }
 
 function makeItRain() {
+  if (REAL) return void c.toast('Nobody else is in the chat yet. Rain shares your balance with other players once they join.', 'info', { title: 'Make it rain' });
   if (!c.signedIn()) return c.signIn();
   const drops = Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 6.3 + 3) % 100}%;animation-delay:${(i * 173) % 1400}ms;animation-duration:${900 + ((i * 97) % 600)}ms"></i>`).join('');
   const { panel, close } = modal(

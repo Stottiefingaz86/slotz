@@ -82,6 +82,8 @@ const lobby: Record<string, Handler> = {
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
+  register: (p, a) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }),
+  login: (p, a) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? '')),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   playing: (p) => p.playing(),
@@ -162,11 +164,13 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     const where: Partial<Player> = {};
     if (a.operatorId) where.operatorId = a.operatorId;
     let rows = await p.store.list('players', { where, desc: true });
+    // accounts only: people who registered (or test accounts), not signed-out visitors trying games
+    if (a.accountsOnly) rows = rows.filter((x) => !!x.email);
     if (a.q) {
       const q = String(a.q).toLowerCase();
-      rows = rows.filter((x) => x.id.toLowerCase().includes(q));
+      rows = rows.filter((x) => x.id.toLowerCase().includes(q) || (x.email ?? '').includes(q) || (x.name ?? '').toLowerCase().includes(q));
     }
-    return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)) };
+    return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)).map(safePlayer) };
   }),
   player: A('read', async (p, a) => {
     const player = await p.player(a.id);
@@ -181,7 +185,14 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     const stake = real.reduce((s, r) => s + r.stake, 0);
     const win = real.reduce((s, r) => s + r.win, 0);
     const op = await p.operator(player.operatorId);
-    return { player, walletMode: op.walletMode, balance, stats: { rounds: real.length, stake, win, net: win - stake, best: real.reduce((m, r) => Math.max(m, r.payoutX), 0) }, rounds: rounds.slice(0, 100) };
+    return { player: safePlayer(player), walletMode: op.walletMode, balance, stats: { rounds: real.length, stake, win, net: win - stake, best: real.reduce((m, r) => Math.max(m, r.payoutX), 0) }, rounds: rounds.slice(0, 100) };
+  }),
+  createTestPlayer: A('players:write', async (p, a, c) => {
+    const r = await p.registerPlayer(String(a.operatorId ?? HOUSE), { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined, test: true }, c.user!.email);
+    const id = `${String(a.operatorId ?? HOUSE)}:${r.playerId}`;
+    const amount = Math.round(Number(a.balance ?? 0));
+    if (amount > 0) await p.adjustBalance(id, String(a.currency ?? 'USDT'), amount, 'test account opening balance', c.user!.email);
+    return { id, ...r };
   }),
   setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email)),
   adjustBalance: A('wallet:adjust', (p, a, c) => p.adjustBalance(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
@@ -272,11 +283,20 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),
 };
 
+/** a player as staff see it: never the password hash or salt */
+function safePlayer(p: Player): Player {
+  const { passwordHash: _h, salt: _s, ...rest } = p;
+  return rest;
+}
+
 const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = { game, lobby, admin };
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
 export async function dispatch(p: Platform, scope: Scope, method: string, args: Args = {}, token?: string): Promise<unknown> {
   if (scope === 'admin' && method === 'login') return p.login(String(args.email ?? ''), String(args.password ?? ''));
+  // an empty back office (a fresh Real Site or server): set up the owner, once
+  if (scope === 'admin' && method === 'needsSetup') return { setup: (await p.store.count('admins')) === 0 };
+  if (scope === 'admin' && method === 'setupOwner') return p.setupOwner({ email: String(args.email ?? ''), name: String(args.name ?? ''), password: String(args.password ?? '') });
   const h = SCOPES[scope]?.[method];
   if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
   const ctx: { user?: SafeUser; token?: string } = { token };

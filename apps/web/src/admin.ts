@@ -1,7 +1,7 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './admin.css';
-import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { connect, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
 import type { AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { barChart, C, lineChart } from './charts.js';
@@ -128,8 +128,41 @@ const NAV = NAV_SECTIONS.flatMap(([, items]) => items);
 
 // ------------------------------------------------------------------ login
 
+/** an empty back office (a fresh Real Site): set up the owner account, once */
+function setupView(err = '') {
+  $('#app').innerHTML = `<div class="login">
+    <form class="login-card" data-setup>
+      <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Back office</span></div>
+      <h1>Set up your back office</h1>
+      <p class="lede">This is the Real Site: no demo staff, players or activity. Create the owner account; you can add your team after.</p>
+      <label>Your name<input name="name" autocomplete="name" required></label>
+      <label>Email<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="8+ characters"></label>
+      ${err ? `<div class="err">${esc(err)}</div>` : ''}
+      <button class="btn gold" type="submit">Create owner account</button>
+    </form></div>`;
+  $('[data-setup]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    try {
+      const r = await api.call<{ token: string; user: SafeUser }>('admin', 'setupOwner', { name: f.get('name'), email: f.get('email'), password: f.get('password') });
+      api.token = r.token;
+      ss.set('sm.adm', r.token);
+      me = r.user;
+      await start();
+    } catch (er) {
+      setupView(errMsg(er));
+    }
+  });
+}
+
 function loginView(err = '') {
-  const demo = api.kind === 'browser';
+  const demo = api.kind === 'browser' && siteMode() === 'demo';
+  if (!err)
+    void api
+      .call<{ setup: boolean }>('admin', 'needsSetup')
+      .then((r) => r.setup && setupView())
+      .catch(() => undefined);
   $('#app').innerHTML = `<div class="login">
     <form class="login-card" data-login>
       <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Back office</span></div>
@@ -172,7 +205,7 @@ function layout() {
     <header class="bar">
       <button class="menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
       <h1 data-title></h1>
-      ${api.kind === 'browser' ? '<span class="demo-flag" title="Seeded demo activity, stored in this browser">Demo data · in-browser RGS</span>' : '<span class="demo-flag live">Live · RGS server</span>'}
+      ${api.kind !== 'browser' ? '<span class="demo-flag live">Live · RGS server</span>' : siteMode() === 'real' ? '<span class="demo-flag live" title="Real accounts and real activity only, stored in this browser until the server is hosted">Real Site · in this browser</span>' : '<span class="demo-flag" title="Seeded demo activity, stored in this browser">Demo data · in-browser RGS</span>'}
     </header>
     <div class="filters" data-filters></div>
     <main class="page" data-page></main>
@@ -786,21 +819,48 @@ async function playersPage(q: URLSearchParams) {
   const search = q.get('q') ?? '';
   const op = q.get('op') ?? '';
   const off = Number(q.get('o') ?? 0);
-  const r = await call<{ total: number; rows: Player[] }>('players', { q: search || undefined, operatorId: op || undefined, limit: 50, offset: off });
+  // the Real Site lists accounts (registered and test); visitors who only tried games are behind a toggle
+  const guests = q.get('g') === '1' || siteMode() !== 'real';
+  const r = await call<{ total: number; rows: Player[] }>('players', { q: search || undefined, operatorId: op || undefined, accountsOnly: !guests || undefined, limit: 50, offset: off });
   page(`
     <form class="toolbar" data-ps>
       <input name="q" placeholder="Search player id" value="${esc(search)}">
       <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
-      <button class="btn ghost sm">Search</button><span class="muted small">${num(r.total)} players</span>
+      <button class="btn ghost sm">Search</button><span class="muted small">${num(r.total)} ${siteMode() === 'real' && !guests ? 'accounts' : 'players'}</span>
+      ${siteMode() === 'real' ? `<a class="btn ghost sm" href="#/players?q=${encodeURIComponent(search)}&op=${op}&g=${guests ? '0' : '1'}">${guests ? 'Accounts only' : 'Include visitors'}</a>` : ''}
+      ${can('players:write') ? '<button class="btn gold sm" type="button" data-newtest style="margin-left:auto">New test account</button>' : ''}
     </form>
-    <div class="card"><table class="tbl click"><thead><tr><th>Player</th><th>Operator</th><th>Currency</th><th>Country</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>
-    ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}"><td class="mono">${esc(p.externalId)}</td><td>${esc(opName(p.operatorId))}</td><td>${esc(p.currency)}</td><td>${esc(p.country ?? '—')}</td><td class="muted">${new Date(p.createdAt).toLocaleDateString('en-GB')}</td><td class="muted">${ago(p.lastSeenAt)}</td><td>${p.blocked ? statusPill('blocked') : statusPill('active')}</td></tr>`).join('')}
+    <div class="card"><table class="tbl click"><thead><tr><th>Player</th><th>Email</th><th>Operator</th><th>Currency</th><th>Country</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>
+    ${r.rows.length ? '' : `<tr><td colspan="8" class="muted">No players yet. Players appear here when they register on the site, or make a test account.</td></tr>`}
+    ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}"><td class="mono">${esc(p.name ?? p.externalId)}${p.test ? ' <span class="pill">test</span>' : ''}</td><td>${esc(p.email ?? '—')}</td><td>${esc(opName(p.operatorId))}</td><td>${esc(p.currency)}</td><td>${esc(p.country ?? '—')}</td><td class="muted">${new Date(p.createdAt).toLocaleDateString('en-GB')}</td><td class="muted">${ago(p.lastSeenAt)}</td><td>${p.blocked ? statusPill('blocked') : statusPill('active')}</td></tr>`).join('')}
     </tbody></table>
     ${pager(r.total, off, (o) => `#/players?q=${encodeURIComponent(search)}&op=${op}&o=${o}`)}</div>`);
   $('[data-ps]').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
     location.hash = `#/players?q=${encodeURIComponent(String(f.get('q')))}&op=${f.get('op')}`;
+  });
+  $('[data-newtest]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">Players</span><h2>New test account</h2>
+      <p class="muted small">A real account on the site, marked as test. Sign in on the site with this email and password. The opening balance is test money and is logged.</p>
+      <form class="form" data-nt>
+        <label>Display name<input name="name" placeholder="tester-1"></label>
+        <label>Email<input name="email" type="email" required></label>
+        <label>Password<input name="password" required minlength="8" placeholder="8+ characters"></label>
+        <label>Opening balance (USD)<input name="balance" type="number" min="0" step="1" value="1000"></label>
+        <button class="btn gold">Create account</button></form>`);
+    panel.querySelector('[data-nt]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target as HTMLFormElement);
+      try {
+        const r = await call<{ id: string }>('createTestPlayer', { name: f.get('name') || undefined, email: f.get('email'), password: f.get('password'), currency: 'USDT', balance: Math.round(Number(f.get('balance') || 0) * M) });
+        close();
+        toast('Test account created', 'ok');
+        location.hash = `#/players/${encodeURIComponent(r.id)}`;
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
   });
   $('[data-page]').onclick = (e) => {
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-href]');
@@ -831,7 +891,7 @@ async function playerPage(id: string) {
         ${can('wallet:adjust') && d.walletMode === 'internal' ? '<button class="btn ghost sm" data-adjust>Adjust balance</button>' : ''}
         ${can('players:write') ? `<button class="btn sm ${p.blocked ? 'gold' : 'danger'}" data-block>${p.blocked ? 'Unblock player' : 'Block player'}</button>` : ''}
       </div></div>
-      <dl class="dl cols"><dt>Player id</dt><dd class="mono">${esc(p.id)}</dd><dt>Operator</dt><dd>${esc(opName(p.operatorId))}</dd><dt>Currency</dt><dd>${esc(p.currency)}</dd><dt>Country</dt><dd>${esc(p.country ?? '—')}</dd><dt>First seen</dt><dd>${dateTime(p.createdAt)}</dd><dt>Last seen</dt><dd>${dateTime(p.lastSeenAt)}</dd><dt>Status</dt><dd>${p.blocked ? statusPill('blocked') : statusPill('active')}</dd></dl>
+      <dl class="dl cols">${p.email ? `<dt>Email</dt><dd>${esc(p.email)}${p.test ? ' <span class="pill">test account</span>' : ''}</dd>` : ''}<dt>Player id</dt><dd class="mono">${esc(p.id)}</dd><dt>Operator</dt><dd>${esc(opName(p.operatorId))}</dd><dt>Currency</dt><dd>${esc(p.currency)}</dd><dt>Country</dt><dd>${esc(p.country ?? '—')}</dd><dt>First seen</dt><dd>${dateTime(p.createdAt)}</dd><dt>Last seen</dt><dd>${dateTime(p.lastSeenAt)}</dd><dt>Status</dt><dd>${p.blocked ? statusPill('blocked') : statusPill('active')}</dd></dl>
     </div>
     <div class="card"><div class="card-h"><h2>Rounds</h2><span class="muted small">latest ${d.rounds.length}</span></div>${roundsTable(d.rounds)}</div>`);
   bindRoundClicks();

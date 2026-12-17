@@ -572,6 +572,40 @@ export class Platform {
     return p;
   }
 
+  // ------------------------------------------------------------------ casino accounts (email + password)
+  /** a new casino account; `test` marks accounts made from the back office */
+  async registerPlayer(operatorId: string, input: { email: string; password: string; name?: string; currency?: string; test?: boolean }, actor?: string) {
+    const op = await this.operator(operatorId);
+    const email = String(input.email ?? '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PlatformError('BAD_REQUEST', 'enter a valid email');
+    if (String(input.password ?? '').length < 8) throw new PlatformError('BAD_REQUEST', 'password must be at least 8 characters');
+    const taken = await this.store.list('players', { where: { operatorId, email } as Partial<Player> });
+    if (taken.length) throw new PlatformError('BAD_REQUEST', 'an account with that email already exists');
+    const externalId = 'u-' + randomHex(5);
+    const p = await this.ensurePlayer(op, externalId, input.currency ?? op.currencies[0] ?? 'USDT');
+    const { hash, salt } = await hashPassword(input.password);
+    Object.assign(p, { email, passwordHash: hash, salt, name: (input.name ?? '').trim() || email.split('@')[0], test: !!input.test });
+    await this.store.put('players', p);
+    await this.audit(actor ?? `player:${p.id}`, input.test ? 'player.createTest' : 'player.register', p.id, { email });
+    return { playerId: externalId, name: p.name };
+  }
+  async loginPlayer(operatorId: string, email: string, password: string) {
+    const [p] = await this.store.list('players', { where: { operatorId, email: String(email ?? '').trim().toLowerCase() } as Partial<Player> });
+    if (!p?.passwordHash || !p.salt) throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    const { hash } = await hashPassword(String(password ?? ''), p.salt);
+    if (!safeEqual(hash, p.passwordHash)) throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    p.lastSeenAt = this.now();
+    await this.store.put('players', p);
+    return { playerId: p.externalId, name: p.name ?? p.externalId };
+  }
+  /** first run of an empty back office: the owner account, only while there are no admins at all */
+  async setupOwner(input: { email: string; name: string; password: string }) {
+    if ((await this.store.count('admins')) > 0) throw new PlatformError('FORBIDDEN', 'the back office is already set up');
+    if (String(input.password ?? '').length < 8) throw new PlatformError('BAD_REQUEST', 'password must be at least 8 characters');
+    await this.createAdmin({ email: input.email, name: input.name || 'Owner', role: 'owner', password: input.password }, 'setup');
+    return this.login(input.email, input.password);
+  }
+
   async setPlayerBlocked(id: string, blocked: boolean, actor: string) {
     const p = await this.player(id);
     p.blocked = blocked;
@@ -762,11 +796,17 @@ export class Platform {
     const n = Math.max(1, Math.min(50, limit));
     const rounds = (await this.store.list('rounds', { where: (kind === 'mine' ? { playerId: me } : { playMode: 'real' }) as Partial<Round>, limit: kind === 'mine' ? n : 80 })) as Round[];
     const live = new Set(games.map((g) => g.id));
+    // players show by their display name (accounts), else their id
+    const names = new Map<string, string>();
+    for (const id of new Set(rounds.map((r) => r.playerId))) {
+      const pl = await this.store.get('players', id);
+      names.set(id, pl?.name ?? id.split(':')[1] ?? 'player');
+    }
     const real = rounds
       .filter((r) => (r.status === 'closed' || r.status === 'debited') && live.has(r.gameId))
       .map((r) => {
         const usd = (r.stake * (fx[r.currency] ?? 1)) / MICRO;
-        return { id: r.id, gameId: r.gameId, user: r.playerId === me ? 'You' : (r.playerId.split(':')[1] ?? 'player'), hidden: false, mine: r.playerId === me, tier: 0, at: r.createdAt, currency: r.currency, bet: r.stake, x: r.payoutX, payout: r.win - r.stake, betUsd: usd, demo: r.playMode === 'fun' };
+        return { id: r.id, gameId: r.gameId, user: r.playerId === me ? 'You' : names.get(r.playerId) ?? 'player', hidden: false, mine: r.playerId === me, tier: 0, at: r.createdAt, currency: r.currency, bet: r.stake, x: r.payoutX, payout: r.win - r.stake, betUsd: usd, demo: r.playMode === 'fun' };
       })
       .filter((r) => kind !== 'high' || r.betUsd >= 100);
     let rows = real;
