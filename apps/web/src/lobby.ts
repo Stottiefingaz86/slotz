@@ -200,7 +200,8 @@ function inView(g: LobbyGame, v: string) {
     case 'bonus-buy':
       return !!g.bonusBuyCost;
     case 'wheel':
-      return g.mechanic === 'wheelRespin';
+      // slots with a wheel feature and the Wheel original
+      return g.mechanic === 'wheelRespin' || g.mechanic === 'wheel';
     case 'favourites':
       return state.favs.has(g.id);
     case v.startsWith('theme-') ? v : '\u0000':
