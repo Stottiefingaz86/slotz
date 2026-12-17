@@ -84,7 +84,10 @@ const lobby: Record<string, Handler> = {
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
   register: (p, a) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }),
-  login: (p, a) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? '')),
+  login: (p, a) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? ''), a.code ? String(a.code) : undefined),
+  /** sign out everywhere: every session key for this account stops working */
+  logout: (p, a) => p.logoutPlayer(`${HOUSE}:${a.playerId}`),
+  tfa: (p, a) => p.playerTfa(`${HOUSE}:${a.playerId}`, a.action === 'confirm' ? 'confirm' : a.action === 'off' ? 'off' : 'begin', String(a.code ?? '')),
   finishSignup: (p, a) => p.finishSignup(HOUSE, String(a.playerId), String(a.username ?? ''), String(a.code ?? '')),
   resendCode: (p, a) => p.resendCode(HOUSE, String(a.playerId)),
   account: (p, a) => p.account(HOUSE, String(a.playerId)),
@@ -286,7 +289,12 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   })),
   updateBrand: A('settings:write', (p, a, c) => p.updateBrand(String(a.scope ?? 'platform'), a.brand ?? {}, c.user!.email)),
 
-  settings: A('read', (p) => p.settings()),
+  settings: A('read', async (p) => {
+    const { sessionSecret: _s, ...rest } = await p.settings();
+    return rest;
+  }),
+  /** two-factor sign-in for the signed-in staff member's own account */
+  tfa: async (p, a, c) => p.adminTfa(c.user!.id, a.action === 'confirm' ? 'confirm' : a.action === 'off' ? 'off' : 'begin', String(a.code ?? '')),
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),
   promos: A('read', (p) => p.promos()),
   updatePromos: A('settings:write', (p, a, c) => p.updatePromos(a.patch ?? {}, c.user!.email)),
@@ -296,20 +304,40 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
 
 /** a player as staff see it: never the password hash or salt */
 function safePlayer(p: Player): Player {
-  const { passwordHash: _h, salt: _s, verify: _v, ...rest } = p;
-  return rest;
+  const { passwordHash: _h, salt: _s, verify: _v, pwIter: _i, tokenVer: _t, tfaSecret: _ts, tfaPending: _tp, loginFails: _f, lockedUntil: _l, ...rest } = p;
+  return { ...rest, tfa: !!p.tfaSecret } as Player;
+}
+
+/** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
+const ACCOUNT_ONLY = new Set(['claim', 'rainClaim', 'chatSpend', 'testDeposit', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+/**
+ * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
+ * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests
+ * (fun play) can't touch real money. The browser Beta is one person's own copy and skips this.
+ */
+async function lobbyAuth(p: Platform, method: string, args: Args, token: string | undefined): Promise<Args> {
+  const who = token ? await p.playerFromToken(token) : undefined;
+  if (who) return { ...args, playerId: who.externalId };
+  const realMoney = ACCOUNT_ONLY.has(method) || (method === 'launch' && args.mode !== 'fun') || (method === 'openPacks' && !args.demo);
+  if (realMoney) throw new PlatformError('UNAUTHORIZED', 'Sign in to do that');
+  if (args.playerId !== undefined && args.playerId !== '') {
+    const existing = await p.store.get('players', `${HOUSE}:${args.playerId}`);
+    if (existing?.email) throw new PlatformError('UNAUTHORIZED', 'Please sign in again');
+  }
+  return args;
 }
 
 const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = { game, lobby, admin };
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
 export async function dispatch(p: Platform, scope: Scope, method: string, args: Args = {}, token?: string): Promise<unknown> {
-  if (scope === 'admin' && method === 'login') return p.login(String(args.email ?? ''), String(args.password ?? ''));
+  if (scope === 'admin' && method === 'login') return p.login(String(args.email ?? ''), String(args.password ?? ''), args.code ? String(args.code) : undefined);
   // an empty back office (a fresh Real Site or server): set up the owner, once
   if (scope === 'admin' && method === 'needsSetup') return { setup: (await p.store.count('admins')) === 0 };
   if (scope === 'admin' && method === 'setupOwner') return p.setupOwner({ email: String(args.email ?? ''), name: String(args.name ?? ''), password: String(args.password ?? '') });
   const h = SCOPES[scope]?.[method];
   if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
+  if (scope === 'lobby' && p.playerAuth && method !== 'register' && method !== 'login') args = await lobbyAuth(p, method, args, token);
   const ctx: { user?: SafeUser; token?: string } = { token };
   if (scope === 'admin') {
     ctx.user = await p.adminFromToken(token);

@@ -23,6 +23,10 @@ services:
         value: beta
       - key: PG_POOL           # Supabase session pooler: keep well under the project's pool size
         value: "8"
+      - key: PROXY_HOPS        # Vercel's rewrite + Render's load balancer sit in front: trust only the addresses they add
+        value: "2"
+      - key: SESSION_SECRET    # signs player session keys; Render makes a random one
+        generateValue: true
       - key: DATABASE_URL      # Supabase → Connect → Session pooler, with ?sslmode=require on the end
         sync: false
       - key: PUBLIC_URL        # the site's address on Vercel, e.g. https://raw-casino.vercel.app/

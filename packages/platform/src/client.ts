@@ -21,18 +21,44 @@ function withBrand(scope: string, method: string, data: unknown, base: string) {
   return data;
 }
 
+/** the signed-in player's session key (server only): the server works out who's playing from it, never from the page */
+const PT_KEY = 'slotzi.pt';
+export const playerToken = () => {
+  try {
+    return globalThis.localStorage?.getItem(PT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+export function setPlayerToken(t: string | null) {
+  try {
+    if (t) globalThis.localStorage?.setItem(PT_KEY, t);
+    else globalThis.localStorage?.removeItem(PT_KEY);
+  } catch {
+    /* private mode: this tab only */
+  }
+}
+
 export class HttpClient implements PlatformClient {
   readonly kind = 'server' as const;
   token?: string;
   constructor(private base: string) {}
   async call<T>(scope: Scope, method: string, args: Record<string, unknown> = {}) {
+    const pt = scope === 'admin' ? '' : playerToken();
     const res = await fetch(`${this.base}api/${scope}/${method}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
+      headers: { 'content-type': 'application/json', ...(this.token && scope === 'admin' ? { authorization: `Bearer ${this.token}` } : {}), ...(pt ? { 'x-player-token': pt } : {}) },
       body: JSON.stringify(args),
     });
     const out = await res.json().catch(() => ({ error: 'BAD_RESPONSE' }));
+    // an expired or signed-out key: forget it, so the lobby shows the player signed out rather than failing every call
+    if (res.status === 401 && pt && scope === 'lobby' && out.error === 'UNAUTHORIZED') {
+      setPlayerToken(null);
+      globalThis.dispatchEvent?.(new Event('slotzi:signed-out'));
+    }
     if (!res.ok || out.error) throw new PlatformError(out.error ?? 'WALLET_ERROR', out.message ?? out.error);
+    // signing in or up hands back a session key: keep it
+    if (scope === 'lobby' && out.data && typeof out.data.playerToken === 'string') setPlayerToken(out.data.playerToken);
     return withBrand(scope, method, out.data, this.base) as T;
   }
 }

@@ -40,10 +40,21 @@ export function safeEqual(a: string, b: string) {
   return d === 0;
 }
 
-export async function hashPassword(password: string, salt = randomHex(16)) {
+/** PBKDF2-SHA256 work factor for new passwords (OWASP 2023+); older hashes were made with LEGACY_ITER and are upgraded at the next sign-in */
+export const PW_ITER = 600_000;
+export const LEGACY_ITER = 120_000;
+export async function hashPassword(password: string, salt = randomHex(16), iterations = PW_ITER) {
   const base = await subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 120_000 }, base, 256);
-  return { hash: hex(bits), salt };
+  const bits = await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations }, base, 256);
+  return { hash: hex(bits), salt, iter: iterations };
+}
+/** check a password against a stored hash (any work factor); `upgrade` says it should be re-hashed at today's */
+export async function verifyPassword(password: string, rec: { passwordHash?: string; salt?: string; pwIter?: number }) {
+  if (!rec.passwordHash || !rec.salt) return { ok: false, upgrade: false };
+  const iter = rec.pwIter ?? LEGACY_ITER;
+  const { hash } = await hashPassword(password, rec.salt, iter);
+  const ok = safeEqual(hash, rec.passwordHash);
+  return { ok, upgrade: ok && iter < PW_ITER };
 }
 
 const MAX = 2 ** 48;

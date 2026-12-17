@@ -36,6 +36,9 @@ export class PgStore implements Store {
         `CREATE TABLE IF NOT EXISTS ${t} (id TEXT PRIMARY KEY, sk ${TEXT_SK.has(c) ? 'TEXT' : 'DOUBLE PRECISION'}, ${INDEXED.map((k) => `${ident(k)} TEXT`).join(', ')}, doc JSONB NOT NULL)`,
       );
       await this.db.query(`CREATE INDEX IF NOT EXISTS ${ident(c + '_sk')} ON ${t} (sk)`);
+      // locked to everyone but the server's own database user: hosted Postgres (Supabase) can expose tables through a
+      // public API key, and row-level security with no policies refuses every row to those roles (the table owner is exempt)
+      await this.db.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
       for (const k of INDEXED) await this.db.query(`CREATE INDEX IF NOT EXISTS ${ident(`${c}_${k}`)} ON ${t} (${ident(k)}, sk)`);
     }
     // the ledger and audit trail are append-only: refuse updates and deletes at the database

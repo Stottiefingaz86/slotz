@@ -48,7 +48,8 @@ if (DATABASE_URL) {
   store = await new PgStore(pool).init();
 } else store = new SqliteStore(join(DATA_DIR, 'rgs.sqlite'));
 const books = new BuildBookSource(GAMES_DIR, join(DATA_DIR, 'books-cache'));
-const platform = new Platform({ store, books, seamless: new SeamlessWallet(), launchBase: PUBLIC_URL });
+// account calls from the lobby carry the player's session key; SESSION_SECRET signs them (one is kept in settings if unset)
+const platform = new Platform({ store, books, seamless: new SeamlessWallet(), launchBase: PUBLIC_URL, playerAuth: true, sessionSecret: process.env.SESSION_SECRET || undefined });
 
 // ------------------------------------------------------------------ bootstrap
 
@@ -114,8 +115,16 @@ function startJobs() {
 
 // ------------------------------------------------------------------ http helpers
 
+/** sent with every response: no sniffing, no framing by other sites, HTTPS only once served over HTTPS */
+const SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'SAMEORIGIN',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  ...(PUBLIC_URL.startsWith('https://') ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' } : {}),
+};
 const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY_HEADERS });
   res.end(JSON.stringify(body));
 };
 
@@ -133,6 +142,7 @@ const STATUS: Record<string, number> = {
   BAD_REQUEST: 400,
   WALLET_ERROR: 502,
   RATE_LIMITED: 429,
+  TFA_REQUIRED: 401,
 };
 
 // ------------------------------------------------------------------ rate limits (per IP, token bucket)
@@ -155,13 +165,16 @@ setInterval(() => {
 
 const LIMITS: [RegExp, number, number][] = [
   [/^\/api\/admin\/login$/, 0.2, 8], // 8 tries, then one every 5 s
+  // signing in and up, email codes and 2FA: slow per address (accounts also lock after 8 wrong passwords or codes)
+  [/^\/api\/lobby\/(login|register|resendCode|finishSignup|tfa)$/, 0.2, 10],
+  [/^\/api\/admin\/tfa$/, 0.2, 10],
   [/^\/api\/game\//, 20, 60],
   [/^\/api\//, 10, 40],
   [/^\/v1\//, 50, 200],
 ];
 
 const fail = (res: ServerResponse, e: unknown) => {
-  if (e instanceof PlatformError && (e.code as string) === 'RATE_LIMITED') return json(res, 429, { error: 'RATE_LIMITED', message: 'too many requests' });
+  if (e instanceof PlatformError && e.code === 'RATE_LIMITED') return json(res, 429, { error: 'RATE_LIMITED', message: e.message === 'RATE_LIMITED' ? 'Too many requests. Wait a moment and try again.' : e.message });
   if (e instanceof PlatformError) return json(res, STATUS[e.code] ?? 400, { error: e.code, message: e.message });
   console.error(e);
   return json(res, 500, { error: 'INTERNAL', message: 'internal error' });
@@ -178,7 +191,16 @@ async function body(req: IncomingMessage, max = 1 << 20): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-const ip = (req: IncomingMessage) => (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ?? req.socket.remoteAddress ?? '';
+/**
+ * The visitor's address for rate limits. X-Forwarded-For can be typed by anyone, so only the entries our own proxies
+ * appended are trusted: PROXY_HOPS is how many sit in front (Vercel's rewrite + Render's load balancer = 2).
+ */
+const HOPS = Math.max(0, Number(process.env.PROXY_HOPS ?? 0));
+const ip = (req: IncomingMessage) => {
+  const chain = String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (HOPS && chain.length >= HOPS) return chain[chain.length - HOPS]!;
+  return req.socket.remoteAddress ?? '';
+};
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -199,7 +221,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, path: string) {
   if (!file.startsWith(WEB_DIR)) return json(res, 403, { error: 'FORBIDDEN' });
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
   if (!existsSync(file)) return json(res, 404, { error: 'NOT_FOUND' });
-  res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': /\/assets\//.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache' });
+  res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': /\/assets\//.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY_HEADERS });
   createReadStream(file).pipe(res);
 }
 
@@ -265,14 +287,15 @@ const server = createServer(async (req, res) => {
     }
     for (const [re, perSec, burst] of LIMITS)
       if (re.test(url.pathname)) {
-        if (!allow(`${ip(req)}|${re.source}`, perSec, burst)) throw new PlatformError('RATE_LIMITED' as never);
+        if (!allow(`${ip(req)}|${re.source}`, perSec, burst)) throw new PlatformError('RATE_LIMITED');
         break;
       }
     if (url.pathname.startsWith('/v1/')) return await operatorRoute(req, res, url);
     const m = /^\/api\/(game|lobby|admin)\/(\w+)$/.exec(url.pathname);
     if (m && req.method === 'POST') {
       const args = JSON.parse((await body(req)) || '{}');
-      const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || undefined;
+      // staff sign in with a Bearer token; players carry their session key in X-Player-Token
+      const token = m[1] === 'admin' ? (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || undefined : String(req.headers['x-player-token'] ?? '') || undefined;
       const data = await dispatch(platform, m[1] as Scope, m[2]!, args, token);
       return json(res, 200, { data });
     }

@@ -158,7 +158,7 @@ function setupView(err = '') {
   });
 }
 
-function loginView(err = '') {
+function loginView(err = '', keep?: { email: string; password: string; tfa?: boolean }) {
   const demo = api.kind === 'browser' && siteMode() === 'demo';
   if (!err)
     void api
@@ -170,8 +170,9 @@ function loginView(err = '') {
       <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Back office</span></div>
       <h1>Sign in</h1>
       <p class="lede">Games, operators, players and maths in one place.</p>
-      <label>Email<input name="email" type="email" autocomplete="username" required value="${demo ? 'owner@slotzi.dev' : ''}"></label>
-      <label>Password<input name="password" type="password" autocomplete="current-password" required value="${demo ? 'demo' : ''}"></label>
+      <label>Email<input name="email" type="email" autocomplete="username" required value="${esc(keep?.email ?? (demo ? 'owner@slotzi.dev' : ''))}"></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required value="${esc(keep?.password ?? (demo ? 'demo' : ''))}"></label>
+      ${keep?.tfa ? '<label>Code from your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></label>' : ''}
       ${err ? `<div class="err">${esc(err)}</div>` : ''}
       <button class="btn gold" type="submit">Sign in</button>
       ${demo ? `<p class="demo muted">Demo accounts, password <code>demo</code>: <code>owner@</code> <code>finance@</code> <code>support@</code> <code>viewer@slotzi.dev</code>. Each role sees only what it can change.</p>` : ''}
@@ -180,12 +181,14 @@ function loginView(err = '') {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
     try {
-      const r = await api.call<{ token: string; user: SafeUser }>('admin', 'login', { email: f.get('email'), password: f.get('password') });
+      const r = await api.call<{ token: string; user: SafeUser }>('admin', 'login', { email: f.get('email'), password: f.get('password'), code: f.get('code') ?? undefined });
       api.token = r.token;
       ss.set('sm.adm', r.token);
       me = r.user;
       await start();
     } catch (er) {
+      // two-factor on: the same form asks for the code
+      if ((er as { code?: string }).code === 'TFA_REQUIRED') return loginView(f.get('code') ? errMsg(er) : '', { email: String(f.get('email')), password: String(f.get('password')), tfa: true });
       loginView(errMsg(er) === 'UNAUTHORIZED' ? 'Wrong email or password' : errMsg(er));
     }
   });
@@ -1703,6 +1706,12 @@ async function teamPage() {
           .join('')}</tbody></table>
         <div class="roles muted small"><b>owner</b> everything · <b>admin</b> everything except team · <b>finance</b> reports and balance adjustments · <b>support</b> players and rounds · <b>viewer</b> read only</div>
       </div>
+      <div class="stack">
+      <div class="card form" data-tfa-card>
+        <div class="card-h"><h2>Your sign-in</h2>${me.tfa ? '<span class="pill ok">2-step on</span>' : '<span class="pill">2-step off</span>'}</div>
+        <p class="muted small">${me.tfa ? 'Signing in to the back office asks for a code from your authenticator app.' : 'Add a code from an authenticator app (Google Authenticator, 1Password, Authy) to every sign-in. Strongly recommended: the back office moves money.'}</p>
+        <div data-tfa-body>${me.tfa ? '<label>Code from the app<input data-tfa-code inputmode="numeric" maxlength="7"></label><button class="btn ghost sm" data-tfa-off>Turn off</button>' : '<button class="btn gold sm" data-tfa-begin>Turn on 2-step sign-in</button>'}</div>
+      </div>
       <form class="card form" data-set>
         <div class="card-h"><h2>Platform settings</h2></div>
         <p class="muted small">Name, logo and colours: <a href="#/branding" class="lnk">Branding</a></p>
@@ -1711,7 +1720,36 @@ async function teamPage() {
         <small class="muted">Fixed rates used to total multi-currency reports. Bet limits per operator are also in USD at these rates.</small></fieldset>
         ${can('settings:write') ? '<button class="btn gold sm">Save settings</button>' : ''}
       </form>
+      </div>
     </section>`);
+  const tfaBody = $('[data-tfa-body]');
+  tfaBody.addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    try {
+      if (t.closest('[data-tfa-begin]')) {
+        const r = await call<{ secret: string; otpauth: string }>('tfa', { action: 'begin' });
+        const qr = await import('qrcode').then((Q) => Q.toDataURL(r.otpauth, { margin: 1, width: 296, color: { dark: '#12161a', light: '#ffffff' } }));
+        tfaBody.innerHTML = `<div class="tfa-setup"><img src="${qr}" width="148" height="148" alt="QR code for your authenticator app"><div><p class="small">Scan it with your authenticator app, or type this key:</p><code class="tfa-key">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</code>
+          <label>Code from the app<input data-tfa-code inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label><button class="btn gold sm" data-tfa-confirm>Confirm</button></div></div>`;
+        return;
+      }
+      const code = ($('[data-tfa-code]') as HTMLInputElement | null)?.value.replace(/\D/g, '') ?? '';
+      if (t.closest('[data-tfa-confirm]')) {
+        await call('tfa', { action: 'confirm', code });
+        me = { ...me, tfa: true };
+        toast('2-step sign-in is on', 'ok');
+        return void teamPage();
+      }
+      if (t.closest('[data-tfa-off]')) {
+        await call('tfa', { action: 'off', code });
+        me = { ...me, tfa: false };
+        toast('2-step sign-in is off', 'ok');
+        return void teamPage();
+      }
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
   $('[data-add]')?.addEventListener('click', () => {
     const { panel, close } = modal(`<span class="kicker">Team</span><h2>Add member</h2><form class="form" data-nu>
       <label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label>

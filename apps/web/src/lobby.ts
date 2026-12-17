@@ -9,7 +9,7 @@ import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import '@fontsource-variable/montserrat';
 import './lobby.css';
-import { connect, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
 import { DEFAULT_CONTENT, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
@@ -545,6 +545,7 @@ function logout() {
   panel.classList.add('lo-panel');
   panel.querySelector('[data-lo-no]')!.addEventListener('click', close);
   panel.querySelector('[data-lo-yes]')!.addEventListener('click', () => {
+    setPlayerToken(null);
     store.set('signedIn', '0');
     if (REAL) {
       state.player = 'guest-' + Math.random().toString(36).slice(2, 8);
@@ -579,7 +580,7 @@ function signIn(mode: 'in' | 'up') {
       <form class="au-form" data-au-form>
         <input type="email" required placeholder="Email" autocomplete="email" value="${esc(prefs.email)}">
         <input type="password" required minlength="${REAL ? 8 : 6}" placeholder="Password${REAL ? ' (8+ characters)' : ''}" autocomplete="current-password">
-        ${REAL ? '<p class="au-err" data-au-err hidden></p>' : ''}
+        ${REAL ? '<input class="au-tfa" name="tfa" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code from your authenticator app" hidden><p class="au-err" data-au-err hidden></p>' : ''}
         <input class="au-ref" name="ref" placeholder="Referral code (optional)" autocomplete="off" value="${esc(store.get('refIn', ''))}" ${mode === 'up' ? '' : 'hidden'}>
         <button class="au-go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
       </form>
@@ -627,7 +628,8 @@ function signIn(mode: 'in' | 'up') {
       const go = panel.querySelector<HTMLButtonElement>('.au-go')!;
       go.disabled = true;
       try {
-        const r = await state.api.call<{ playerId: string; name: string; verified?: boolean; testCode?: string }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency });
+        const tfaIn = panel.querySelector<HTMLInputElement>('.au-tfa')!;
+        const r = await state.api.call<{ playerId: string; name: string; verified?: boolean; testCode?: string }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency, ...(tfaIn.hidden ? {} : { code: tfaIn.value.replace(/\D/g, '') }) });
         state.player = r.playerId;
         playerChanged();
         if (r.verified === false) {
@@ -652,6 +654,16 @@ function signIn(mode: 'in' | 'up') {
       } catch (er) {
         go.disabled = false;
         err.hidden = false;
+        // two-factor on: the same form asks for the code from the authenticator app
+        if ((er as { code?: string }).code === 'TFA_REQUIRED') {
+          const tfaIn = panel.querySelector<HTMLInputElement>('.au-tfa')!;
+          const first = tfaIn.hidden;
+          tfaIn.hidden = false;
+          tfaIn.required = true;
+          tfaIn.focus();
+          err.textContent = first ? 'Two-factor is on for this account: enter the code from your authenticator app.' : errMsg(er);
+          return;
+        }
         err.textContent = errMsg(er) === 'UNAUTHORIZED' ? 'Wrong email or password' : errMsg(er);
       }
       return;
@@ -956,10 +968,19 @@ function settingsPage() {
       card('Email', `<p class="st-p">Used for receipts, security alerts and anything official.</p><form class="st-form" data-st-form="email"><label class="st-f"><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"></label></form>`, `<span class="st-note">Confirmation emails switch on with accounts.</span><button class="st-save" data-st-submit="email">Save email</button>`, emailChip) +
       card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>');
   } else if (stSec === 'security') {
-    const on = !!fl.tfa;
+    // the Beta's accounts keep 2FA on the server, which checks the code at sign-in; the demo keeps it in this browser
+    const acct = REAL && !!me?.email;
+    const on = acct ? !!me?.tfa : !!fl.tfa;
     let tfa = '';
-    if (on) tfa = `<div class="st-ok">${svg('shield')}<span><b>Two-factor is on</b><small>Sign-ins and withdrawals ask for a code from your authenticator app.</small></span></div>`;
-    else {
+    if (on) tfa = `<div class="st-ok">${svg('shield')}<span><b>Two-factor is on</b><small>Signing in asks for a code from your authenticator app.</small></span></div>${acct ? '<form class="st-form" data-st-form="tfaoff"><label class="st-f"><small>To turn it off, enter a code from the app</small><input name="offcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"></label></form>' : ''}`;
+    else if (acct && !fl.tfaPending) {
+      // the server makes the secret; the card fills in once it arrives
+      tfa = '<p class="st-p">Setting up…</p>';
+      void state.api.call<{ secret: string }>('lobby', 'tfa', { playerId: state.player, action: 'begin' }).then((r) => {
+        setFlag('tfaPending', r.secret);
+        renderContent();
+      }).catch((er) => toast(errMsg(er), 'err'));
+    } else {
       const sec = (fl.tfaPending as string) || newSecret();
       if (!fl.tfaPending) setFlag('tfaPending', sec);
       tfa = `<p class="st-p">Scan the QR code, or type the key into your authenticator app (Google Authenticator, 1Password, Authy).</p>
@@ -1077,6 +1098,17 @@ async function settingsClick(t: HTMLElement) {
     return true;
   }
   if (t.closest('[data-st-tfa-off]')) {
+    if (REAL && me?.email) {
+      const code = (document.querySelector<HTMLInputElement>('[data-st-form="tfaoff"] input[name=offcode]')?.value ?? '').replace(/\D/g, '');
+      if (code.length !== 6) return void toast('Enter the 6-digit code from your authenticator app to turn two-factor off.', 'warn', { title: 'Code needed' }), true;
+      void state.api.call('lobby', 'tfa', { playerId: state.player, action: 'off', code }).then(async () => {
+        setFlag('tfaPending', '');
+        await loadMe();
+        toast('Sign-ins no longer ask for a code.', 'info', { title: 'Two-factor is off' });
+        renderContent();
+      }).catch((er) => toast(errMsg(er), 'err', { title: 'Wrong code' }));
+      return true;
+    }
     setFlag('tfa', false);
     setFlag('tfaPending', '');
     toast('Sign-ins no longer ask for a code.', 'info', { title: 'Two-factor is off' });
@@ -1131,6 +1163,16 @@ async function settingsClick(t: HTMLElement) {
   } else if (kind === 'tfa') {
     const sec = stFlags().tfaPending as string;
     const pend = toast('Checking your code…', 'pending');
+    if (REAL && me?.email) {
+      // the server checks the code and keeps the secret from now on
+      const ok = await state.api.call('lobby', 'tfa', { playerId: state.player, action: 'confirm', code: v('code').replace(/\D/g, '') }).then(() => true).catch(() => false);
+      pend.close();
+      if (!ok) return void toast('That code didn’t match. Codes change every 30 seconds; try the newest one.', 'err', { title: 'Wrong code' });
+      setFlag('tfaPending', '');
+      await loadMe();
+      toast('Signing in will ask for a code from your app.', 'ok', { title: 'Two-factor is on' });
+      return void renderContent();
+    }
     const ok = await checkCode(sec, v('code'));
     pend.close();
     if (!ok) return void toast('That code didn’t match. Codes change every 30 seconds; try the newest one.', 'err', { title: 'Wrong code' });
@@ -3064,11 +3106,11 @@ async function checkDeposits() {
   }
 }
 /** the Real Site account: unconfirmed email shows as a pinned alert in Notifications until it's confirmed */
-let me: { email: string | null; name: string; verified: boolean } | null = null;
+let me: { email: string | null; name: string; verified: boolean; tfa?: boolean } | null = null;
 async function loadMe() {
   if (!REAL || !signedIn()) return void (me = null);
   try {
-    const a = await state.api.call<{ exists: boolean; email: string | null; name: string; verified: boolean }>('lobby', 'account', { playerId: state.player });
+    const a = await state.api.call<{ exists: boolean; email: string | null; name: string; verified: boolean; tfa?: boolean }>('lobby', 'account', { playerId: state.player });
     me = a.exists ? a : null;
   } catch {
     /* keep the last */
@@ -3254,6 +3296,25 @@ async function boot() {
   applyPrefs();
   seedNotes();
   state.api = await connect('');
+  // on the shared server an account needs its session key: none here (expired, or signed in on the old browser Beta)
+  // means signed out, and a key the server turns down mid-visit signs this browser out too
+  const signOutHere = () => {
+    setPlayerToken(null);
+    store.set('signedIn', '0');
+    state.player = 'guest-' + Math.random().toString(36).slice(2, 8);
+    store.set('player', state.player);
+    store.set('nick', '');
+    playerChanged();
+    applyAuth();
+  };
+  if (REAL && state.api.kind === 'server' && signedIn() && !playerToken()) signOutHere();
+  addEventListener('slotzi:signed-out', () => {
+    if (!signedIn()) return;
+    signOutHere();
+    renderContent();
+    renderTop();
+    toast('Please sign in again.', 'info', { title: 'Signed out' });
+  });
   // arrived through a friend's referral link: link this player to them (once), then tidy the address bar
   const ref = new URLSearchParams(location.search).get('r');
   if (ref) store.set('refIn', ref);

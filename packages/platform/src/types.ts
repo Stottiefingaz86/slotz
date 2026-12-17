@@ -125,6 +125,16 @@ export interface Player {
   email?: string;
   passwordHash?: string;
   salt?: string;
+  /** PBKDF2 work factor of passwordHash (unset: the old 120k) */
+  pwIter?: number;
+  /** bumped on sign-out everywhere: session keys made before it stop working */
+  tokenVer?: number;
+  /** two-factor sign-in: the authenticator secret once turned on, and one being set up */
+  tfaSecret?: string;
+  tfaPending?: string;
+  /** failed sign-ins in a row, and the lock they triggered */
+  loginFails?: number;
+  lockedUntil?: number;
   name?: string;
   test?: boolean;
   /** email confirmed with the sign-up code; until then the account finishes sign-up on its next login */
@@ -361,9 +371,15 @@ export interface AdminUser {
   role: Role;
   passwordHash: string;
   salt: string;
+  pwIter?: number;
   createdAt: number;
   lastLoginAt?: number;
   disabled?: boolean;
+  /** two-factor sign-in for staff */
+  tfaSecret?: string;
+  tfaPending?: string;
+  loginFails?: number;
+  lockedUntil?: number;
 }
 
 export interface AdminSession {
@@ -508,6 +524,8 @@ export interface Settings {
   id: 'global';
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;
+  /** signs player session keys when the host doesn't set SESSION_SECRET; never sent to the back office */
+  sessionSecret?: string;
   /** lobby banners and Casino carousels edited in the back office (see content.ts) */
   content?: Partial<import('./content.js').Content>;
   /** reporting rates to USD, per currency */
@@ -571,7 +589,10 @@ export class PlatformError extends Error {
       | 'FORBIDDEN'
       | 'NOT_FOUND'
       | 'WALLET_ERROR'
-      | 'BAD_SIGNATURE',
+      | 'BAD_SIGNATURE'
+      /** signing in needs the code from the authenticator app */
+      | 'TFA_REQUIRED'
+      | 'RATE_LIMITED',
     message?: string,
   ) {
     super(message ?? code);
