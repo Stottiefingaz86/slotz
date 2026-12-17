@@ -6,6 +6,7 @@ import { skel } from './skel.js';
  */
 import './loyalty.css';
 import { $, $$, errMsg, esc, modal, toast } from './ui.js';
+import { sfx } from '../../../packages/shell/src/sfx.js';
 
 type Level = { index: number; tier: string; sub: number; name: string; min: number };
 export type Vip = {
@@ -151,11 +152,17 @@ if (typeof window !== 'undefined' && 'IntersectionObserver' in window) {
   }).observe(document.documentElement, { childList: true, subtree: true });
 }
 export async function loadLoyalty() {
+  const before = vip;
   try {
     missions = await ctx.call<Missions>('missions', {});
     vip = missions.vip;
   } catch {
     /* keep the last */
+  }
+  // a level gained since we last looked: the level-up moment, once the game has finished its round
+  if (before && vip && vip.level.index > before.level.index && !ctx.demo()) {
+    const from = before.level, fromV = before;
+    whenIdle(() => levelUp(from, fromV));
   }
   renderCard();
   if (open?.isConnected) renderMissions(open);
@@ -229,7 +236,7 @@ export function vipBanner(signedIn: boolean, home = false) {
           <div><small>Rakeback</small><b>${(v.rakeback * 100).toFixed(1)}%</b></div>
           <div><small>Next level pays</small><b>${v.next ? usd(v.tiers.find((t) => t.id === v.next!.tier)!.levelUp) : '—'}</b></div>
         </div>
-        ${v.levelUpOwedUsd ? `<button class="vm-claim" data-rewards>Claim ${usd(v.levelUpOwedUsd)} level-up bonus</button>` : ''}
+        ${v.levelUpOwedUsd ? `<button class="vm-claim" data-claim="level-up">Claim ${usd(v.levelUpOwedUsd)} level-up bonus</button>` : ''}
       </div>
     </div>`;
 }
@@ -508,4 +515,151 @@ export function todayMission() {
   const d = m?.days[m.today];
   if (!m || !d) return null;
   return { title: d.title, reward: rewardText(d.reward), state: d.state, pct: Math.min(1, d.need ? d.have / d.need : 0), ready: ready() };
+}
+
+
+// ------------------------------------------------------------------ level up: a big moment
+/** run once no game is busy playing a round (the level-up never lands mid-spin) */
+function whenIdle(run: () => void) {
+  let since = 0;
+  const t0 = Date.now();
+  const busy = () => {
+    const f = document.querySelector<HTMLIFrameElement>('.player:not(.mini) iframe');
+    if (!f) return false;
+    try {
+      const d = f.contentDocument;
+      return !!d?.querySelector('.busy, .sm-bar [data-a=bet][disabled], [data-c=bet][disabled]');
+    } catch {
+      return Date.now() - t0 < 4000;
+    }
+  };
+  const iv = setInterval(() => {
+    if (busy()) return void (since = 0);
+    if (!since) since = Date.now();
+    if (Date.now() - since >= 900 || Date.now() - t0 > 60_000) {
+      clearInterval(iv);
+      run();
+    }
+  }, 250);
+}
+const tierName = (v: Vip, id: string) => v.tiers.find((t) => t.id === id)?.name ?? id;
+function luCard(l: Level, v: Vip, pct: number, sub: string) {
+  return `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+    <div class="vm-head">${badge(l.tier, 'lg')}<div class="vm-t"><small>${l.index === 0 ? 'Your level' : `${esc(tierName(v, l.tier))} tier`}</small><b>${esc(l.name)}</b></div></div>
+    <span class="bar"><i style="width:${pct}%"></i></span>
+    <div class="vm-sub"><span>${sub}</span></div>`;
+}
+/** the old level's card fills its bar, flips into the new level with a flash, rays and confetti; then the bonus to claim */
+export function levelUp(from: Level, fromV: Vip) {
+  const v = vip;
+  if (!v) return;
+  document.querySelector('.lu')?.remove();
+  const to = v.level;
+  const newTier = to.tier !== from.tier;
+  const owed = v.levelUpOwedUsd;
+  const el = document.createElement('div');
+  el.className = `lu t-${esc(to.tier)}`;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', `Level up: you reached ${to.name}`);
+  el.innerHTML = `<div class="lu-bg" aria-hidden="true"><i class="lu-rays"></i><i class="lu-glow"></i></div>
+    <div class="lu-box">
+      <button class="lu-x" data-lu-x aria-label="Close">${ctx.svg('close')}</button>
+      <p class="lu-k">VIP Club</p>
+      <h2 class="lu-h">Level up!</h2>
+      <p class="lu-s" data-lu-s>${esc(from.name)} complete</p>
+      <div class="lu-stage"><div class="vp-me foil lu-card t-${esc(from.tier)}" data-lu-card>${luCard(from, fromV, Math.round(fromV.progress * 100), 'Filling up…')}</div><i class="lu-flash" aria-hidden="true"></i></div>
+      <div class="lu-foot" data-lu-foot>
+        ${newTier ? `<span class="lu-chip">New tier · ${esc(tierName(v, to.tier))}</span>` : ''}
+        <div class="lu-perks"><div><small>Rakeback</small><b>${(v.rakeback * 100).toFixed(1)}%</b></div><div><small>Next level</small><b>${v.next ? esc(v.next.name) : 'Top level'}</b></div></div>
+        ${owed ? `<button class="lu-claim" data-lu-claim>Claim ${usd(owed)} level-up bonus</button>` : `<button class="lu-claim" data-lu-x>Keep playing</button>`}
+        <button class="lu-later" data-lu-vip>See the VIP Club</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  document.body.classList.add('lu-open');
+  const card = el.querySelector<HTMLElement>('[data-lu-card]')!;
+  const close = () => {
+    el.classList.add('out');
+    document.body.classList.remove('lu-open');
+    setTimeout(() => el.remove(), 320);
+  };
+  requestAnimationFrame(() => el.classList.add('in'));
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 1. the old card's bar runs to the end
+  const bar = card.querySelector<HTMLElement>('.bar > i')!;
+  const stop = reduce ? undefined : sfx.play('count_loop', { gain: 0.45 });
+  setTimeout(() => (bar.style.width = '100%'), 350);
+  // 2. it flips into the new level: flash, rays, confetti, the big prize sound
+  setTimeout(() => {
+    stop?.(0.06);
+    const swap = () => {
+      card.className = `vp-me foil lu-card t-${to.tier}`;
+      card.innerHTML = luCard(to, v, Math.round(v.progress * 100), v.next ? `${esc(v.next.name)} next` : 'Top level reached');
+      el.querySelector('[data-lu-s]')!.innerHTML = `You reached <b>${esc(to.name)}</b>`;
+    };
+    if (reduce) {
+      swap();
+    } else {
+      card.animate([{ transform: 'rotateY(0deg) scale(1)' }, { transform: 'rotateY(90deg) scale(1.04)' }], { duration: 260, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)', fill: 'forwards' }).onfinish = () => {
+        swap();
+        card.animate([{ transform: 'rotateY(-90deg) scale(1.04)' }, { transform: 'rotateY(0deg) scale(1.08)', offset: 0.7 }, { transform: 'rotateY(0deg) scale(1)' }], { duration: 620, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)', fill: 'forwards' });
+      };
+    }
+    setTimeout(() => {
+      el.classList.add('done');
+      sfx.play(newTier ? 'prize_legendary' : 'prize_epic', { gain: 1.2 });
+      ctx.confetti(card);
+      setTimeout(() => ctx.confetti(card), 260);
+    }, reduce ? 0 : 260);
+  }, 1500);
+  el.addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-lu-x]') || t === el.querySelector('.lu-bg')) return close();
+    if (t.closest('[data-lu-vip]')) {
+      close();
+      return ctx.go('vip');
+    }
+    const b = t.closest<HTMLButtonElement>('[data-lu-claim]');
+    if (b && !b.disabled) {
+      b.disabled = true;
+      try {
+        const r = await ctx.call<{ amount: number; balance: number }>('claim', { rewardId: 'level-up' });
+        ctx.setBalance(r.balance);
+        ctx.confetti(b);
+        b.classList.add('ok');
+        b.innerHTML = `${TICK}${usd(owed)} added to your balance`;
+        void loadLoyalty();
+        setTimeout(close, 1800);
+      } catch (err) {
+        b.disabled = false;
+        b.textContent = errMsg(err);
+      }
+    }
+  });
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      close();
+      document.removeEventListener('keydown', key);
+    }
+  };
+  document.addEventListener('keydown', key);
+}
+// ?levelup=preview: the level-up moment on demand, from the level below yours to yours
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('levelup') === 'preview') {
+  const wait = setInterval(() => {
+    const v = vip;
+    if (!v || !ctx) return;
+    clearInterval(wait);
+    const prevTier = v.tiers[Math.max(0, v.tiers.findIndex((t) => t.id === v.level.tier) - (v.level.sub > 1 ? 0 : 1))]!;
+    const from: Level = v.level.index === 0
+      ? { index: 0, tier: 'none', sub: 0, name: 'Unranked', min: 0 }
+      : v.level.sub > 1
+        ? { ...v.level, index: v.level.index - 1, sub: v.level.sub - 1, name: `${tierName(v, v.level.tier)} ${v.level.sub - 1}` }
+        : { index: v.level.index - 1, tier: prevTier.id, sub: 5, name: prevTier.id === 'none' ? prevTier.name : `${prevTier.name} 5`, min: 0 };
+    const to = v.level.index === 0 ? { index: 1, tier: v.tiers[1]!.id, sub: 1, name: `${v.tiers[1]!.name} 1`, min: v.tiers[1]!.min } : null;
+    if (to) vip = { ...v, level: to };
+    setTimeout(() => levelUp(from, { ...v, progress: 0.62 }), 1500);
+    if (to) setTimeout(() => (vip = v), 2500);
+  }, 300);
 }

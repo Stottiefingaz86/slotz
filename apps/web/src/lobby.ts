@@ -226,33 +226,22 @@ function row(id: string, title: string, icon: string, list: string, chip = '') {
   </section>`;
 }
 
-/** an award crest: a silver laurel wreath with TOP 10 inside, like a festival's best-of mark */
-function laurel() {
-  const cx = 60, cy = 50, r = 36;
-  const leaf = (a: number, side: 1 | -1, k: number) => {
-    const rad = (a * Math.PI) / 180;
-    const x = cx + r * Math.cos(rad), y = cy + r * Math.sin(rad);
-    const tan = a + 90 * side; // along the stem, pointing up the branch
-    const out = (k % 2 ? 1 : -1) * 28; // leaves alternate out and in from the stem
-    const s = 1 - Math.abs(a - (side === 1 ? 160 : 20)) / 260; // smaller towards the tips
-    return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(8.6 * s).toFixed(1)}" ry="${(3.6 * s).toFixed(1)}" transform="rotate(${(tan + out).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}) translate(${(6 * s).toFixed(1)} 0)"/>`;
-  };
-  const left: string[] = [], right: string[] = [];
-  for (let i = 0; i < 9; i++) {
-    const a = 112 + i * 15.5; // bottom-left round to the top-left
-    left.push(leaf(a, 1, i), leaf(a + 7, 1, i + 1));
-    right.push(leaf(180 - a, -1, i), leaf(180 - a - 7, -1, i + 1));
-  }
-  const arc = (a0: number, a1: number) => {
-    const p = (a: number) => `${(cx + r * Math.cos((a * Math.PI) / 180)).toFixed(1)} ${(cy + r * Math.sin((a * Math.PI) / 180)).toFixed(1)}`;
-    return `M${p(a0)} A${r} ${r} 0 0 ${a1 > a0 ? 1 : 0} ${p(a1)}`;
-  };
-  return `<svg class="t10-crest" viewBox="0 0 120 100" aria-hidden="true">
-    <defs><linearGradient id="t10-ag" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6f8fa"/><stop offset=".35" stop-color="#c3cbd3"/><stop offset=".6" stop-color="#8e98a3"/><stop offset=".85" stop-color="#e3e7eb"/><stop offset="1" stop-color="#aab3bc"/></linearGradient></defs>
-    <g fill="none" stroke="url(#t10-ag)" stroke-width="1.6" stroke-linecap="round"><path d="${arc(100, 245)}"/><path d="${arc(80, -65)}"/><path d="M52 88 Q60 82 68 88"/></g>
-    <g fill="url(#t10-ag)">${left.join('')}${right.join('')}</g>
-    <text x="60" y="40" text-anchor="middle" fill="url(#t10-ag)" font-size="11" font-weight="900" letter-spacing="3">TOP</text>
-    <text x="60" y="68" text-anchor="middle" fill="url(#t10-ag)" font-size="31" font-weight="900" font-style="italic" letter-spacing="-1">10</text>
+/** a Top 10 rank drawn as foil: silver, the booster packs' holo over it, a light sweep across. Drawn (not typed) so every
+ *  browser shows the whole number, and the 10 squeezes into one digit's width like Netflix's */
+function rankSvg(n: number) {
+  const id = `t10r${n}`;
+  const holo = new URL('packs/holo.jpg', location.href).href;
+  const txt = (fill: string, extra = '') =>
+    `<text x="82" y="97" text-anchor="end" font-size="96" font-weight="900" font-style="italic" fill="${fill}"${n === 10 ? ' textLength="66" lengthAdjust="spacingAndGlyphs"' : ''}${extra}>${n}</text>`;
+  return `<svg class="t10-n" viewBox="0 0 86 100" aria-hidden="true" data-n="${n}">
+    <defs>
+      <linearGradient id="${id}s" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#d3d9df"/><stop offset=".55" stop-color="#8f99a4"/><stop offset=".78" stop-color="#e9ecef"/><stop offset="1" stop-color="#a7b0b9"/></linearGradient>
+      <pattern id="${id}h" patternUnits="userSpaceOnUse" width="240" height="240"><image href="${holo}" width="240" height="240" preserveAspectRatio="xMidYMid slice"/><animateTransform attributeName="patternTransform" type="translate" values="0 0;-120 -80;0 0" dur="${9 + n * 0.7}s" repeatCount="indefinite"/></pattern>
+      <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0.35" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.65" stop-color="#fff" stop-opacity="0"/><animateTransform attributeName="gradientTransform" type="translate" values="-1.2 0;1.2 0;1.2 0" keyTimes="0;0.45;1" dur="${5.5 + (n % 3)}s" begin="${n * 0.35}s" repeatCount="indefinite"/></linearGradient>
+    </defs>
+    ${txt(`url(#${id}s)`)}
+    ${txt(`url(#${id}h)`, ` class="t10-holo"`)}
+    ${txt(`url(#${id}g)`, ` class="t10-sheen"`)}
   </svg>`;
 }
 
@@ -263,10 +252,10 @@ function top10Row(live: LobbyGame[]) {
     .sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || b.releasedAt.localeCompare(a.releasedAt))
     .slice(0, 10);
   if (games.length < 3) return '';
-  const items = games.map((g, i) => `<div class="t10${i === 0 ? ' t10-1' : ''}"><span class="t10-n" aria-hidden="true" data-n="${i + 1}">${i + 1}</span>${tile(g)}</div>`).join('');
+  const items = games.map((g, i) => `<div class="t10${i === 0 ? ' t10-1' : ''}">${rankSvg(i + 1)}${tile(g)}</div>`).join('');
   return `<section class="row t10-row" data-row="top10">
     <div class="row-h">
-      <h2>${laurel()}Top 10</h2>
+      <h2>${svg('trophy', 'ic row-ic')}Top 10</h2>
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
     </div>
     <div class="track t10-track">${items}</div>

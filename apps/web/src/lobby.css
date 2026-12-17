@@ -3668,3 +3668,28 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .t10-n { padding: 0.04em 0.16em 0 0.06em; right: calc(61.7% - 6cqi - 0.16em); }
 .t10 .t10-n[data-n="1"] { right: calc(61.7% + 1cqi - 0.16em); }
 .t10 .t10-n[data-n="10"] { right: calc(61.7% + 9cqi - 0.16em); }
+.t10-row .row-h h2 { gap: 10px; }
+
+/* ---- Top 10 ranks as drawn foil (replaces the text ranks): height sets the size, the right edge tucks behind the tile */
+.t10-n, .t10 .t10-n[data-n], .t10-1 .t10-n { position: absolute; z-index: 0; left: auto; right: calc(61.7% - 7cqi); bottom: 0; width: auto; height: 74cqi; aspect-ratio: 86 / 100;
+  padding: 0; font-size: inherit; letter-spacing: normal; transform: none; background: none; animation: none; -webkit-text-stroke: 0; overflow: visible;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3)) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.55)); }
+.t10 .t10-n[data-n="1"] { right: calc(61.7% - 2cqi); }
+.t10-n text { font-family: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif; letter-spacing: -2px; }
+.t10-holo { mix-blend-mode: overlay; opacity: 0.85; }
+.t10-1 .t10-holo { mix-blend-mode: normal; opacity: 0.7; }
+.t10-sheen { mix-blend-mode: soft-light; }
+.t10:hover .t10-n { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3)) drop-shadow(0 14px 20px rgba(0, 0, 0, 0.55)) brightness(1.12); }
+@media (prefers-reduced-motion: reduce) { .t10-n animateTransform { display: none; } }
+.t10-n, .t10 .t10-n[data-n], .t10-1 .t10-n { height: 84cqi; right: calc(61.7% - 13cqi); }
+.t10 .t10-n[data-n="1"] { right: calc(61.7% - 6cqi); }
+.t10-holo { opacity: 0.72; }
+
+/* hero cards: Play now is always the same size, with room above it (the holo tags made the copy taller) */
+@media (min-width: 768px) { .gbn-card { height: 224px; } }
+.gbn-copy { padding: 20px 22px; }
+.gbn-copy .gbn-win { margin-bottom: 14px; }
+.gbn-cta { flex: none; height: 42px; padding: 0 20px; border-radius: 12px; font-size: 14.5px; font-weight: 800; }
+.gbn-copy h3 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 767px) { .gbn-cta { height: 36px; padding: 0 16px; font-size: 13.5px; } .gbn-copy { padding: 14px 16px; } .gbn-copy .gbn-win { margin-bottom: 10px; } }
+.gbn-copy > * { flex-shrink: 0; } @media (min-width: 768px) { .gbn-card { height: 240px; } }
