@@ -1,7 +1,7 @@
 import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
 import { initFeed } from './feedui.js';
-import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, page as racePage } from './raceui.js';
+import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
 import { card as tourCard, gameBlock as tourBlock, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
@@ -1749,6 +1749,39 @@ type Sess = { rounds: MyBet[]; since: number };
 function watchRounds(ov: HTMLElement, gameId: string, real: boolean, sess: Sess, onChange: () => void) {
   let seen = new Set<string>();
   let first = true;
+  // a round is recorded the moment it's bet, long before the game has played it out: hold the big-win alert
+  // until the game is idle again (it marks itself busy while a round, its win and any autoplay are on screen)
+  const held: { b: MyBet; at: number }[] = [];
+  let idleSince = 0;
+  let canLook = true;
+  const presenting = () => {
+    try {
+      const d = ov.querySelector<HTMLIFrameElement>('iframe')?.contentDocument;
+      if (!d) return false;
+      return !!d.querySelector('.busy, .sm-bar [data-a=bet][disabled], [data-c=bet][disabled]');
+    } catch {
+      canLook = false;
+      return false;
+    }
+  };
+  const release = () => {
+    if (!held.length) return;
+    const now = Date.now();
+    const gone = !ov.isConnected;
+    if (!gone && presenting()) idleSince = 0;
+    else if (!idleSince) idleSince = now;
+    const oldest = held[0]!.at;
+    const ready = gone || now - oldest > 90_000 || (canLook ? idleSince && now - idleSince >= 1400 : now - oldest >= 10_000);
+    if (!ready) return;
+    const { b } = held.reduce((m, x) => (x.b.win > m.b.win ? x : m));
+    held.length = 0;
+    idleSince = 0;
+    toast(`${b.payoutX.toFixed(2)}× on ${b.game} · ${amt(b.win, b.currency)}`, 'ok', { title: 'Big win!', ms: 9000, action: { label: 'Share to chat', run: () => shareWin({ gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) }) } });
+  };
+  const watch = setInterval(() => {
+    release();
+    if (!ov.isConnected && !held.length) clearInterval(watch);
+  }, 400);
   const tick = async () => {
     if (!ov.isConnected) return;
     try {
@@ -1761,8 +1794,7 @@ function watchRounds(ov: HTMLElement, gameId: string, real: boolean, sess: Sess,
           sess.rounds.push(b);
           changed = true;
         }
-        if (real && !first && !b.demo && b.payoutX >= 10 && b.win > 0)
-          toast(`${b.payoutX.toFixed(2)}× on ${b.game} · ${amt(b.win, b.currency)}`, 'ok', { title: 'Big win!', ms: 9000, action: { label: 'Share to chat', run: () => shareWin({ gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) }) } });
+        if (real && !first && !b.demo && b.payoutX >= 10 && b.win > 0) held.push({ b, at: Date.now() });
       }
       if (seen.size > 200) seen = new Set([...seen].slice(-80));
       if (changed) onChange();
@@ -1854,14 +1886,14 @@ function gameInfo(g: LobbyGame) {
   const studioGames = state.games.filter((x) => x.status === 'live' && x.studio === g.studio).length;
   const initials = g.studio.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const kindName = (k: string) => (k === 'scratch' ? 'Scratch card' : k === 'originals' ? 'Original' : 'Slot');
-  return `<div class="pl-grid">
+  return `<div data-pl-tours></div><div class="pl-grid">
     <section class="pl-card pl-main">
       <div class="pl-studio"><span class="pl-slogo">${esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
       <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP ${rtpText(g)}</span><span class="pl-chip">${esc(cap(g.volatility))} volatility</span><span class="pl-chip">Max ${mult(g.maxWinX)}</span>${isOriginal(g) ? VIP2 : ''}</div></div>
       <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
       <div class="pl-tbody" data-pl-body>${infoTab(g, 'game', 'stats', null)}</div>
     </section>
-    <div class="pl-side"><div data-pl-tours></div><aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl">${more
+    <div class="pl-side"><aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl">${more
       .map((x) => `<button class="pl-fr" data-pl-game="${esc(x.id)}"><span class="pl-fi">${x.promo || x.tile ? `<img src="${esc(x.promo ?? x.tile ?? '')}" alt="" loading="lazy">` : ''}</span><span class="pl-ft"><b>${esc(x.name)}</b><small>${esc(x.studio)}</small><em>${kindName(kindOf(x))} · RTP ${rtpText(x)}</em></span></button>`)
       .join('')}</div></aside></div>
   </div>`;
@@ -2696,6 +2728,12 @@ async function boot() {
       return;
     }
     const view = t.closest<HTMLElement>('[data-view]');
+    if (view && view.dataset.view === 'races') {
+      // races never open a page: the race popup (with its sliding leaderboard) is the whole thing
+      setSide(false);
+      void openRace();
+      return;
+    }
     if (view) {
       state.view = view.dataset.view!;
       state.q = '';

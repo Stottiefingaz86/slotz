@@ -150,16 +150,19 @@ function myLine(t: Tour) {
   return `<div class="tc-me"><b>#${t.me.rank}</b> · <span class="${t.me.profit >= 0 ? 'up' : 'dn'}">${signed(t.me.profit)}</span></div>`;
 }
 export function card(t: Tour) {
+  // art (with the clock) → name → prize pool → the three facts → one action
   const img = art(t);
-  return `<article class="tc s-${t.state}${t.me ? ' joined' : ''}" data-tour-open="${t.id}" tabindex="0">
-    <div class="tc-art">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy" decoding="async">` : ''}${stateChip(t)}${kindChip(t)}</div>
-    <div class="tc-b">
+  return `<article class="tc2 s-${t.state}${t.me ? ' joined' : ''}" data-tour-open="${t.id}" tabindex="0">
+    <div class="tc2-art">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy" decoding="async">` : ''}
+      <div class="tc2-tags">${stateChip(t)}${t.me ? `<span class="tc2-in">${c.svg('check')}You’re in</span>` : ''}</div>
+      <span class="tc2-clock">${c.svg('recent')}${when(t)}</span></div>
+    <div class="tc2-b">
       <h3>${c.esc(t.name)}</h3>
-      <p class="tc-g">${c.esc(gamesLine(t))}</p>
-      <div class="tc-pool"><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div>
-      <div class="tc-facts"><span>${c.svg('users')}${t.entrants.toLocaleString('en-US')}</span><span>${c.svg('credits')}${t.credits.toLocaleString('en-US')} credits</span><span class="tc-t">${c.svg('recent')}${when(t)}</span></div>
+      <p class="tc2-g">${c.esc(gamesLine(t))}</p>
+      <div class="tc2-pool"><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div>
+      <div class="pt-facts"><span><small>Entry</small><b>${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}</b></span><span><small>Players</small><b>${t.entrants.toLocaleString('en-US')}</b></span><span><small>Credits</small><b>${t.credits.toLocaleString('en-US')}</b></span></div>
     </div>
-    <div class="tc-f">${myLine(t)}${cta(t)}</div>
+    <div class="tc2-f">${cta(t)}</div>
   </article>`;
 }
 
@@ -167,20 +170,32 @@ export function card(t: Tour) {
 export function page() {
   if (!list) {
     void load();
-    return `<section class="tp"><div class="tp-h"><h1>Tournaments</h1></div><div class="tp-grid">${'<div class="tc sk"><div class="tc-art"></div><div class="tc-b"><i></i><i></i><i></i></div></div>'.repeat(6)}</div></section>`;
+    return `<section class="tp tp2"><div class="tp-hero sk"></div><div class="tp-grid">${'<div class="tc2 sk"><div class="tc2-art"></div><div class="tc2-b"><i></i><i></i><i></i></div></div>'.repeat(6)}</div></section>`;
   }
   const chips: [typeof filter, string][] = [['all', 'All'], ['live', 'Live'], ['upcoming', 'Upcoming'], ['freeroll', 'Freerolls'], ['finished', 'Finished']];
   const pick = list.filter((t) => (filter === 'all' ? t.state !== 'finished' : filter === 'freeroll' ? t.kind === 'freeroll' && t.state !== 'finished' : t.state === filter));
   const order = { live: 0, upcoming: 1, finished: 2 };
   pick.sort((a, b) => order[a.state] - order[b.state] || (a.state === 'finished' ? b.endsAt - a.endsAt : a.startsAt - b.startsAt));
-  const mine = list.filter((t) => t.me && t.state !== 'finished');
-  return `<section class="tp">
-    <div class="tp-h">
-      <div><span class="kicker">${c.svg('trophy')}Promotions</span><h1>Tournaments</h1><p>Everyone starts with the same stack of credits. Whoever has made the most when the clock runs out wins, and the top 10 share the prize pool in real money.</p></div>
-      <div class="tp-how"><span><b>1</b>Join with the entry fee, or free in a freeroll</span><span><b>2</b>Play the tournament’s games on your credits</span><span><b>3</b>Top 10 by profit are paid when it ends</span></div>
+  const mine = list.filter((t) => t.me && t.state !== 'finished').sort((a, b) => order[a.state] - order[b.state] || a.startsAt - b.startsAt);
+  const open = list.filter((t) => t.state !== 'finished');
+  const live = open.filter((t) => t.state === 'live').length;
+  const pools = open.reduce((n, t) => n + t.poolUsd, 0);
+  const mineRow = (t: Tour) => {
+    const img = art(t);
+    const stand = t.state === 'live' ? `<span class="tm-st"><b>#${t.me!.rank}</b> of ${t.entrants.toLocaleString('en-US')} · <em class="${t.me!.profit > 0 ? 'up' : t.me!.profit < 0 ? 'dn' : ''}">${signed(t.me!.profit)}</em></span>` : `<span class="tm-st">${credits(t.me!.credits)} credits ready</span>`;
+    return `<article class="tm" data-tour-open="${t.id}" tabindex="0"><span class="tm-thumb">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy">` : ''}</span>
+      <span class="tm-mid"><span class="tm-top">${stateChip(t)}<small>${when(t)}</small></span><b>${c.esc(t.name)}</b>${stand}</span>${cta(t)}</article>`;
+  };
+  return `<section class="tp tp2">
+    <div class="bp tp-hero"><i class="bp-sheen" aria-hidden="true"></i>
+      <div class="tp-hero-top">
+        <span class="bp-t"><small>Tournaments</small><b>Same stack. Most profit wins.</b><em>Everyone starts with the same credits. When the clock runs out, the top 10 share the pool in real money.</em></span>
+        <div class="rh2-nums tp-hero-n"><div><small>Live now</small><b>${live}</b></div><div><small>Up for grabs</small><b>${usd(pools)}</b></div><div><small>You’re in</small><b>${mine.length}</b></div></div>
+      </div>
+      <ol class="tp-steps"><li><b>1</b>Join with the entry fee, or free in a freeroll</li><li><b>2</b>Play its games on your tournament credits</li><li><b>3</b>Top 10 by profit are paid when it ends</li></ol>
     </div>
-    ${mine.length ? `<div class="tp-mine">${mine.map((t) => `<button class="tp-m" data-tour-open="${t.id}">${stateChip(t)}<b>${c.esc(t.name)}</b>${t.state === 'live' ? `<span>#${t.me!.rank} · <em class="${t.me!.profit >= 0 ? 'up' : 'dn'}">${signed(t.me!.profit)}</em></span>` : `<span>${cd('Starts in', t.startsAt)}</span>`}</button>`).join('')}</div>` : ''}
-    <div class="tp-chips" role="tablist">${chips.map(([k, n]) => `<button role="tab" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}" data-tour-f="${k}">${n}</button>`).join('')}</div>
+    ${mine.length ? `<div class="tp-sec"><h2>Your tournaments</h2></div><div class="tm-grid">${mine.map(mineRow).join('')}</div>` : ''}
+    <div class="tp-sec"><h2>All tournaments</h2><div class="tp-chips" role="tablist">${chips.map(([k, n]) => `<button role="tab" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}" data-tour-f="${k}">${n}</button>`).join('')}</div></div>
     ${pick.length ? `<div class="tp-grid">${pick.map(card).join('')}</div>` : `<p class="tp-empty">Nothing here right now. The next one is always under All.</p>`}
   </section>`;
 }
@@ -193,7 +208,7 @@ function boardHtml(t: Tour) {
   const rows = t.board.slice(0, n).map(
     (r) => `<tr class="${r.mine ? 'mine' : ''}"><td><span class="tb-rank r${Math.min(r.rank, 4)}">${r.rank}</span></td><td class="tb-n">${c.esc(r.name)}</td><td class="tb-p ${r.profit > 0 ? 'up' : r.profit < 0 ? 'dn' : ''}">${signed(r.profit)}</td><td class="tb-z">${r.prizeUsd ? usd2(r.prizeUsd) : '—'}</td></tr>`,
   );
-  const me = t.me && !t.board.slice(0, n).some((r) => r.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${t.me.rank}</span></td><td class="tb-n">You</td><td class="tb-p ${t.me.profit >= 0 ? 'up' : 'dn'}">${signed(t.me.profit)}</td><td class="tb-z">—</td></tr>` : '';
+  const me = t.me && !t.board.slice(0, n).some((r) => r.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${t.me.rank}</span></td><td class="tb-n">You</td><td class="tb-p ${t.me.profit > 0 ? 'up' : t.me.profit < 0 ? 'dn' : ''}">${signed(t.me.profit)}</td><td class="tb-z">—</td></tr>` : '';
   return rows.length ? `<table class="tb"><thead><tr><th>Rank</th><th>Player</th><th>Profit</th><th>Prize</th></tr></thead><tbody>${rows.join('')}${me}</tbody></table>` : `<p class="tp-empty">No one has entered yet. Be the first.</p>`;
 }
 let fullBoard = false;
@@ -217,7 +232,7 @@ function sheetHtml(t: Tour) {
     ${games.length > 1 ? `<div class="tz-games">${games.map((g) => `<button class="tz-g${canPlay ? '' : ' off'}" ${canPlay ? `data-tour-game="${t.id}|${g.id}"` : 'disabled'} title="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="${c.esc(g.name)}" loading="lazy"></button>`).join('')}</div>` : ''}
     <h3 class="ts-h">Leaderboard <small>${t.state === 'live' ? 'Live' : t.state === 'finished' ? 'Final' : 'From the start'}</small><button class="rc-all" data-tz-full>Full leaderboard</button></h3>
     <div data-ts-board>${boardHtml(t)}</div>
-    <p class="tz-pz"><span>1st <b>${p(0)}</b></span><span>2nd <b>${p(1)}</b></span><span>3rd <b>${p(2)}</b></span><span>4th–10th <b>${p(3)}–${p(9)}</b></span></p>
+    <div class="tz-pz"><div><small>1st</small><b>${p(0)}</b></div><div><small>2nd</small><b>${p(1)}</b></div><div><small>3rd</small><b>${p(2)}</b></div><div><small>4th–10th</small><b>${p(3)}–${p(9)}</b></div></div>
     <details class="tz-rules"><summary>Rules</summary><ul>
       <li>${t.kind === 'freeroll' ? 'Free to enter, once per player.' : `Entry is ${usd(t.entryUsd)}, once per player, taken from your balance when you join.`}</li>
       <li>Everyone starts with ${t.credits.toLocaleString('en-US')} credits, for this tournament only: not real money, can’t be withdrawn.</li>
@@ -382,15 +397,19 @@ export function strip(id: string, host: HTMLElement) {
  *  A row opens the tournament's sheet, which has Join and Play. */
 export function gameBlock(gameId: string) {
   const order = { live: 0, upcoming: 1, finished: 2 };
-  const ts = forGame(gameId).sort((a, b) => order[a.state] - order[b.state] || a.startsAt - b.startsAt).slice(0, 3);
+  const ts = forGame(gameId).filter((t) => t.state !== 'finished').sort((a, b) => order[a.state] - order[b.state] || a.startsAt - b.startsAt).slice(0, 3);
   if (!ts.length) return '';
-  const line = (t: Tour) =>
-    `${t.state === 'live' ? '<i class="pt-live"></i>' : ''}${t.state === 'live' ? cd('Ends in', t.endsAt) : cd('Starts in', t.startsAt)}`;
-  return `<section class="pl-card pl-tours"><div class="pl-ch"><h3>${c.svg('trophy')}Tournaments</h3><button class="pl-link" data-view="tournaments">See all</button></div>
-    <div class="pt-list">${ts
+  const line = (t: Tour) => (t.state === 'live' ? cd('Ends in', t.endsAt) : cd('Starts in', t.startsAt));
+  return `<section class="pl-card pl-tours"><div class="pl-ch"><h3>${c.svg('trophy')}Tournaments on this game</h3><button class="pl-link" data-view="tournaments">See all</button></div>
+    <div class="pt-grid">${ts
       .map((t) => {
         const img = art(t);
-        return `<button class="pt-r" data-tour-open="${t.id}"><span class="pt-thumb">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy">` : ''}${t.me ? `<em class="pt-in">${c.svg('check')}</em>` : ''}</span><span class="pt-mid"><b>${c.esc(t.name)}</b><small>${line(t)}</small></span><span class="pt-pool"><b>${usd(t.poolUsd)}</b><small>${t.kind === 'freeroll' ? 'Freeroll' : `${usd(t.entryUsd)} entry`}</small></span></button>`;
+        return `<article class="pt-c s-${t.state}${t.me ? ' joined' : ''}" data-tour-open="${t.id}" tabindex="0">
+          <div class="pt-top"><span class="pt-thumb">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy">` : ''}</span>
+            <span class="pt-mid">${stateChip(t)}<b>${c.esc(t.name)}</b><small>${line(t)}</small></span></div>
+          <div class="pt-facts"><span><small>Prize pool</small><b>${usd(t.poolUsd)}</b></span><span><small>Entry</small><b>${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}</b></span><span><small>Players</small><b>${t.entrants.toLocaleString('en-US')}</b></span></div>
+          ${myLine(t)}${cta(t)}
+        </article>`;
       })
       .join('')}</div></section>`;
 }
