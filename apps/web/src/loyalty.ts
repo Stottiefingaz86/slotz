@@ -38,6 +38,8 @@ type Day = {
 export type Missions = { week: number; startsAt: number; endsAt: number; today: number; tier: { id: string; name: string }; done: number; vip: Vip; days: Day[] };
 
 interface Ctx {
+  /** post a level-up in the chat */
+  shareLevel: (name: string, tier: string) => void;
   call: <T>(method: string, args: Record<string, unknown>) => Promise<T>;
   svg: (k: string, cls?: string) => string;
   /** a micros amount in the player's currency, as the lobby shows money */
@@ -571,9 +573,11 @@ export function levelUp(from: Level, fromV: Vip) {
       <div class="lu-stage"><div class="vp-me foil lu-card t-${esc(from.tier)}" data-lu-card>${luCard(from, fromV, Math.round(fromV.progress * 100), 'Filling up…')}</div><i class="lu-flash" aria-hidden="true"></i></div>
       <div class="lu-foot" data-lu-foot>
         ${newTier ? `<span class="lu-chip">New tier · ${esc(tierName(v, to.tier))}</span>` : ''}
-        <div class="lu-perks"><div><small>Rakeback</small><b>${(v.rakeback * 100).toFixed(1)}%</b></div><div><small>Next level</small><b>${v.next ? esc(v.next.name) : 'Top level'}</b></div></div>
-        ${owed ? `<button class="lu-claim" data-lu-claim>Claim ${usd(owed)} level-up bonus</button>` : `<button class="lu-claim" data-lu-x>Keep playing</button>`}
-        <button class="lu-later" data-lu-vip>See the VIP Club</button>
+        <p class="lu-line">Rakeback <b>${(v.rakeback * 100).toFixed(1)}%</b>${v.next ? ` · next up <b>${esc(v.next.name)}</b>` : ''}</p>
+        <div class="lu-acts">
+          ${owed ? `<button class="lu-claim" data-lu-claim>Claim ${usd(owed)}</button>` : `<button class="lu-claim" data-lu-x>Keep playing</button>`}
+          <button class="lu-share" data-lu-share>${ctx.svg('chat')}Share to chat</button>
+        </div>
       </div>
     </div>`;
   document.body.appendChild(el);
@@ -595,7 +599,7 @@ export function levelUp(from: Level, fromV: Vip) {
     stop?.(0.06);
     const swap = () => {
       card.className = `vp-me foil lu-card t-${to.tier}`;
-      card.innerHTML = luCard(to, v, Math.round(v.progress * 100), v.next ? `${esc(v.next.name)} next` : 'Top level reached');
+      card.innerHTML = luCard(to, v, Math.round(v.progress * 100), v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached');
       el.querySelector('[data-lu-s]')!.innerHTML = `You reached <b>${esc(to.name)}</b>`;
     };
     if (reduce) {
@@ -616,9 +620,9 @@ export function levelUp(from: Level, fromV: Vip) {
   el.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-lu-x]') || t === el.querySelector('.lu-bg')) return close();
-    if (t.closest('[data-lu-vip]')) {
+    if (t.closest('[data-lu-share]')) {
       close();
-      return ctx.go('vip');
+      return ctx.shareLevel(to.name, to.tier);
     }
     const b = t.closest<HTMLButtonElement>('[data-lu-claim]');
     if (b && !b.disabled) {
@@ -628,7 +632,7 @@ export function levelUp(from: Level, fromV: Vip) {
         ctx.setBalance(r.balance);
         ctx.confetti(b);
         b.classList.add('ok');
-        b.innerHTML = `${TICK}${usd(owed)} added to your balance`;
+        b.innerHTML = `${TICK}${usd(owed)} added`;
         void loadLoyalty();
         setTimeout(close, 1800);
       } catch (err) {

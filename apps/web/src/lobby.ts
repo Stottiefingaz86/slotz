@@ -1,5 +1,5 @@
 import { skel } from './skel.js';
-import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
+import { closePanel, flag, initPanel, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
 import { card as tourCard, gameBlock as tourBlock, homeCard as tourHome, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
@@ -1477,6 +1477,8 @@ async function claim(id: string, btn: HTMLElement) {
     const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: id });
     rollBalance(r.balance);
     confetti(btn);
+    if (id === 'level-up') btn.closest('.vp-me')?.querySelector('.vm-claim')?.remove();
+    void loadLoyalty();
     await loadRewards();
     renderRewards();
   } catch (e) {
@@ -2721,6 +2723,7 @@ async function boot() {
   store.set('currency', dollar);
   if (!state.currencies.includes(state.currency)) state.currency = state.currencies[0]!;
   initLoyalty({
+    shareLevel,
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     svg,
     cash: (m) => (['USDT', 'USDC', 'USD'].includes(state.currency) ? `$${(m / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : money(m, state.currency)),

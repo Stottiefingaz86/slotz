@@ -277,6 +277,14 @@ function fakeMsg(games: Game[]) {
   return msgEl({ name, text: rnd(lines()) });
 }
 
+/** a level-up shared to chat: a system line with the new level's medal */
+export function shareLevel(name: string, tier: string) {
+  if (!c.signedIn()) return c.signIn();
+  post(msgEl({ name: '', system: `<span class="xc-lvl">${c.badge(tier)}</span><span><b>${c.esc(c.me().name)}</b> reached <b>${c.esc(name)}</b> in the VIP Club</span>` }));
+  openPanel('chat');
+  resume();
+}
+
 /** shared from a game or from My Bets */
 export function shareWin(w: { gameId: string; x: number; win: string; bet: string }) {
   if (!c.signedIn()) return c.signIn();
