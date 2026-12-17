@@ -1222,7 +1222,9 @@ function renderPromos() {
   // an unknown spotlight value is ignored, never fatal
   const spot = (g: LobbyGame) => (g.spotlight && g.spotlight in SPOT ? SPOT[g.spotlight as keyof typeof SPOT] : undefined);
   const rank = (g: LobbyGame) => spot(g)?.rank ?? 3;
-  const list = [...live].sort((a, b) => rank(a) - rank(b) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt));
+  // scratch cards always go last in the hero row
+  const scr = (g: LobbyGame) => (kindOf(g) === 'scratch' ? 1 : 0);
+  const list = [...live].sort((a, b) => scr(a) - scr(b) || rank(a) - rank(b) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt));
   const card = (g: LobbyGame) => {
     const sp = spot(g) ?? (isNew(g) ? { label: 'New Release', icon: 'new' } : null);
     const kind = spot(g) ? g.spotlight! : 'new';
@@ -1465,18 +1467,18 @@ setInterval(() => {
  *  sharp as it nears, easing in and out, then sweeps past you. Real depth, so near medals always sit in front. */
 function vipScene() {
   const tiers = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'obsidian'];
-  const N = 14, DUR = 13;
+  const N = 8, DUR = 16;
   let seed = 7;
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   const out: string[] = [];
   for (let i = 0; i < N; i++) {
     // spread round the vanishing point, never straight down the middle
-    const ang = (i / N) * Math.PI * 2 * 2.618 + rnd() * 0.6;
-    const rad = 95 + rnd() * 105;
+    const ang = i * 2.39996 + 0.4 + rnd() * 0.25; // golden angle: every medal its own line of flight
+    const rad = 110 + (i % 3) * 45 + rnd() * 25;
     const x = Math.cos(ang) * rad * 1.3, y = Math.sin(ang) * rad * 0.7;
     const rot = (rnd() * 2 - 1) * 10;
     const delay = -((i / N) * DUR + rnd() * 0.4);
-    out.push(`<span class="lv7-m" style="--x:${x.toFixed(0)}px;--y:${y.toFixed(0)}px;--r:${rot.toFixed(1)}deg;animation-delay:${delay.toFixed(2)}s">${badge(tiers[i % tiers.length]!, 'lg')}</span>`);
+    out.push(`<span class="lv7-m" style="--x:${x.toFixed(0)}px;--y:${y.toFixed(0)}px;--r:${rot.toFixed(1)}deg;--d:${delay.toFixed(2)}s">${badge(tiers[i % tiers.length]!, 'lg')}</span>`);
   }
   return `<div class="lv7">${out.join('')}</div>`;
 }
@@ -1577,7 +1579,14 @@ function refreshLpPromo() {
 const usdShortL = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 1 })}M` : n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : `$${Math.round(n)}`);
 
 let lastBrowse = 'start';
+let shownView = '';
 function renderContent() {
+  // a new page always opens at the top
+  if (state.view !== shownView) {
+    shownView = state.view;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    document.querySelectorAll<HTMLElement>('[data-content], main').forEach((el) => (el.scrollTop = 0));
+  }
   if (!['bets', 'txs', 'settings'].includes(state.view)) lastBrowse = state.view;
   queueMicrotask(syncDock);
   requestAnimationFrame(() => markLoaded());
@@ -2839,7 +2848,6 @@ async function boot() {
       qi.value = '';
       setSide(false);
       renderContent();
-      if (view.closest('.side, .mnav, .foot')) $('.filter').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     const mode = t.closest<HTMLElement>('[data-mode]');

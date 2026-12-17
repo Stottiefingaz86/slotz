@@ -3473,3 +3473,14 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
 .lp-vip4::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.45) 47%, rgba(200, 220, 255, 0.25) 50%, rgba(255, 200, 240, 0.2) 53%, transparent 62%) 0 0 / 250% 100% no-repeat; mix-blend-mode: soft-light; animation: pl3-sweep 9s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .lp-vip4::before { animation: none; opacity: 0; } }
+/* fewer medals, slower, on near-parallel paths so the far ones don't bunch at the centre */
+.lv7-m, .lp-vip4:hover .lv7-m { animation: lv7-fly3 16s cubic-bezier(0.42, 0, 0.58, 1) infinite !important; }
+@keyframes lv7-fly3 {
+  0%   { transform: translate3d(calc(var(--x) * 1.25), calc(var(--y) * 1.25), -1500px) rotateZ(calc(var(--r) * -1)); opacity: 0; }
+  18%  { opacity: 0.6; }
+  50%  { opacity: 0.95; }
+  74%  { opacity: 1; }
+  90%  { opacity: 0; }
+  100% { transform: translate3d(calc(var(--x) * 1.05), calc(var(--y) * 1.05), 150px) rotateZ(var(--r)); opacity: 0; }
+}
+.lv7-m, .lp-vip4:hover .lv7-m { animation-delay: var(--d, 0s) !important; }
