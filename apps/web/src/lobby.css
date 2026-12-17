@@ -4040,3 +4040,10 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
   .ob-wrap > .ob-art.ob-foil > img { top: 0; height: 64%; }
   .ob-logo { top: 28px; }
 }
+/* the logo's foil, stronger: the holo sticker's printed rainbow under a pale wash, steel contours, and a light sweep */
+.ob-logo-silver { background: linear-gradient(115deg, rgba(255, 255, 255, 0.55), rgba(236, 228, 255, 0.5)), var(--pk-holo) center / 260% 260%; background-blend-mode: multiply, normal;
+  mix-blend-mode: multiply; animation: tag-holo 7s ease-in-out infinite alternate; }
+.ob-logo-holo { opacity: 1; mix-blend-mode: soft-light; animation: tag-sweep 4.5s ease-in-out infinite;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.95) 46%, rgba(255, 255, 255, 0.95) 50%, transparent 66%) -150% 0 / 250% 100% no-repeat; }
+@media (prefers-reduced-motion: reduce) { .ob-logo-silver, .ob-logo-holo { animation: none; } }
+.ob-logo-silver { background: linear-gradient(115deg, rgba(255, 255, 255, 0.7), rgba(240, 234, 255, 0.66)), var(--pk-holo) center / 260% 260%; background-blend-mode: multiply, normal; }
