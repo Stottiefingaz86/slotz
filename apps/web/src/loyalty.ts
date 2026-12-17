@@ -129,6 +129,27 @@ if (typeof document !== 'undefined')
     const t = e.target as HTMLElement;
     if (t.classList?.contains('vbar-in')) t.classList.remove('vbar-in');
   });
+// a VIP bar waits at empty until you can see it, then fills up to your level
+if (typeof window !== 'undefined' && 'IntersectionObserver' in window) {
+  const io = new IntersectionObserver((list) => {
+    for (const e of list) {
+      if (!e.isIntersecting) continue;
+      const b = e.target as HTMLElement;
+      io.unobserve(b);
+      // a beat after it comes into view, so the eye is on it
+      setTimeout(() => b.classList.remove('vbar-wait'), 180);
+    }
+  }, { threshold: 0.9 });
+  const watch = (root: ParentNode) =>
+    root.querySelectorAll<HTMLElement>('.vbar-in:not([data-vw])').forEach((b) => {
+      b.dataset.vw = '1';
+      b.classList.add('vbar-wait');
+      io.observe(b);
+    });
+  new MutationObserver((muts) => {
+    for (const m of muts) m.addedNodes.forEach((n) => n instanceof Element && (n.matches('.vbar-in') ? watch(n.parentElement ?? n) : watch(n)));
+  }).observe(document.documentElement, { childList: true, subtree: true });
+}
 export async function loadLoyalty() {
   try {
     missions = await ctx.call<Missions>('missions', {});
@@ -170,7 +191,7 @@ export function levelLine(kind: 'menu' | 'nav') {
       <span class="snm-ic foil t-${esc(v.level.tier)}"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>${badge(v.level.tier, 'sm')}</span>
       <span class="snm-t"><b>VIP Club</b><small>${esc(v.level.name)} · <span data-vto>${to}</span></small><i class="sn-vbar"><i data-vbar style="width:${(v.progress * 100).toFixed(1)}%"></i></i></span>
     </button>`;
-  return `<button class="hp-vip t-${esc(v.level.tier)}" data-view="vip">${badge(v.level.tier, 'md')}<span class="hv-t"><b>${esc(v.level.name)}</b><span class="bar sm"><i data-vbar style="width:${(v.progress * 100).toFixed(1)}%"></i></span><small data-vto>${to}</small></span>${ctx.svg('chev', 'ic hv-chev')}</button>`;
+  return `<button class="hp-vip t-${esc(v.level.tier)}" data-view="vip">${badge(v.level.tier, 'md')}<span class="hv-t"><b>${esc(v.level.name)}</b><span class="bar sm"><i class="vbar-in" data-vbar style="width:${(v.progress * 100).toFixed(1)}%"></i></span><small data-vto>${to}</small></span>${ctx.svg('chev', 'ic hv-chev')}</button>`;
 }
 
 /** the VIP Club page: where you are, the ladder, what each tier opens, and how it works */
