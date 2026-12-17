@@ -2263,3 +2263,39 @@ body.lobby select option { background: #1a1f24; color: #e8ecf0; }
 .pl-frame:fullscreen .pl-ctrl { flex: none; }
 .pl-frame:-webkit-full-screen { display: flex !important; flex-direction: column; width: 100vw; height: 100vh; border-radius: 0 !important; background: #000; }
 .pl-frame:-webkit-full-screen .player-body { flex: 1 1 auto; height: auto !important; max-height: none !important; min-height: 0; }
+
+/* the game page is placed from the real menu and header (set in --pl-l / --pl-t by the lobby) */
+@media (min-width: 768px) {
+  .player:not(.mini) { left: var(--pl-l, var(--side-w)); top: var(--pl-t, var(--hdr-h)); }
+  .player:not(.mini) .player-body { height: calc(100dvh - var(--pl-t, var(--hdr-h)) - 170px); }
+  .player.tour:not(.mini) .player-body { height: calc(100dvh - var(--pl-t, var(--hdr-h)) - 248px); }
+  .player:not(.mini).theatre .player-body { height: calc(100dvh - var(--pl-t, var(--hdr-h)) - 104px); }
+  .player.tour:not(.mini).theatre .player-body { height: calc(100dvh - var(--pl-t, var(--hdr-h)) - 182px); }
+  .player.portrait:not(.mini) .player-body { height: calc(100dvh - var(--pl-t, var(--hdr-h)) - 170px); }
+  .player:not(.mini) .pl-frame { container-type: inline-size; container-name: plf; }
+  .pl-ctrl > * { flex-shrink: 0; white-space: nowrap; }
+}
+/* a narrow frame: the control bar keeps one line, labels give way to icons */
+@container plf (max-width: 860px) {
+  .pc-mid { display: none; }
+  .pc-fair span { display: none; }
+  .pc-fair { padding: 0 12px; }
+  .pc-cur { margin-left: auto; padding: 0 12px; }
+  .pc-mode button { padding: 0 12px; }
+}
+@container plf (max-width: 620px) {
+  .pc-cur { display: none; }
+  .pl-ctrl { gap: 2px; }
+  .pc { width: 38px; }
+  .pc-fair { margin-left: auto; }
+  .pc-mode button { padding: 0 10px; font-size: 13px; }
+  .pc-leave { padding: 0 12px; font-size: 13px; }
+}
+.pl-t { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+.pl-tn small span, .pl-tn small b { white-space: nowrap; }
+.tc-cta.ghost.in { color: #dfe5ea; cursor: pointer; }
+.ts-rules { margin: 0; padding: 0 0 0 18px; color: #c5cdd5; font-size: 13.5px; line-height: 1.55; }
+.ts-rules li { margin-bottom: 6px; }
+.ts-rules li::marker { color: #7d8792; }
+/* a game open as a page: the lobby behind it is put away (nothing plays or shows through) */
+@media (min-width: 768px) { body.on-game .main { visibility: hidden; } }

@@ -1145,8 +1145,10 @@ function renderHero() {
 }
 function syncHero() {
   const box = $('[data-hero]');
-  const on = state.view === 'start' && !state.q.trim();
-  box.hidden = !on;
+  // a game open as a page covers the lobby: the hero rests (and stays quiet) behind it
+  const home = state.view === 'start' && !state.q.trim();
+  const on = home && !document.body.classList.contains('on-game');
+  box.hidden = !home;
   const v = box.querySelector<HTMLVideoElement>('[data-hero-video]');
   if (!v) return;
   // it plays once and rests on its last frame, the logo; coming back to Home doesn't replay it
@@ -1734,6 +1736,44 @@ function gameInfo(g: LobbyGame) {
   </div><div data-pl-tours></div>`;
 }
 
+/** Each game page has its own address (#play/<game>, #play/<game>/fun, #play/<game>/t/<tournament>):
+ *  Back closes it, a link opens it, a reload keeps it. The mini player floats over the lobby, so it has none. */
+const gameHash = (id: string, mode: 'real' | 'fun', tour: string) => `#play/${id}${tour ? `/t/${tour}` : mode === 'fun' ? '/fun' : ''}`;
+let pushedGame = false;
+let switching = false;
+function routeGame(hash: string) {
+  if (location.hash === hash) return;
+  const url = location.pathname + location.search + hash;
+  // already on a game: swap the address; from the lobby: a new entry, so Back returns to the lobby
+  if (location.hash.startsWith('#play/')) history.replaceState(null, '', url);
+  else {
+    history.pushState(null, '', url);
+    pushedGame = true;
+  }
+}
+function leaveGameRoute() {
+  if (!location.hash.startsWith('#play/')) return;
+  if (pushedGame) {
+    pushedGame = false;
+    history.back();
+  } else history.replaceState(null, '', location.pathname + location.search);
+}
+function openFromHash() {
+  const m = /^#play\/([\w-]+)(?:\/(fun)|\/t\/([\w-]+))?$/.exec(location.hash);
+  if (!m) {
+    if (current && !current.el.classList.contains('mini')) current.close();
+    return;
+  }
+  const [, id, fun, tour] = m as unknown as [string, string, string | undefined, string | undefined];
+  const mode = tour || fun ? 'fun' : 'real';
+  if (current && current.gameId === id && current.tourId === (tour ?? '') && current.mode === mode) return setMini(current.el, false);
+  void launch(id!, mode, false, tour ?? '');
+}
+window.addEventListener('popstate', () => {
+  pushedGame = false;
+  openFromHash();
+});
+
 let launching = '';
 /** Opens a game. On tablets and desktop it opens as a page under the header and beside the menu, Stake's layout:
  *  the game in a rounded frame with its controls underneath, then the game's statistics and more games.
@@ -1773,7 +1813,9 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     launching = '';
     setTimeout(() => tiles.forEach((el) => el.classList.remove('launching')), 350);
   }
+  switching = true;
   current?.close();
+  switching = false;
   state.recent = [gameId, ...state.recent.filter((x) => x !== gameId)].slice(0, 12);
   store.set('recent', JSON.stringify(state.recent));
   renderLast();
@@ -1819,7 +1861,9 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   let stopTour: (() => void) | undefined;
   const close = () => {
     ov.classList.remove('open');
-    document.body.classList.remove('playing');
+    document.body.classList.remove('playing', 'on-game');
+    if (!switching) leaveGameRoute();
+    syncHero();
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0e1114');
     setTimeout(() => ov.remove(), 250);
     window.removeEventListener('message', onMsg);
@@ -1849,6 +1893,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   };
   window.addEventListener('message', onMsg);
   current = { el: ov, close, gameId, mode, tourId };
+  if (!mini) routeGame(gameHash(gameId, mode, tourId));
   // game page: statistics load in, tournaments on this game appear when known
   let tab = 'game', sub = 'stats';
   let stats: GameStats | null = null;
@@ -1950,15 +1995,51 @@ function setMini(ov: HTMLElement, mini: boolean) {
   // and remember where it was for when the game closes
   if (!mini && innerWidth >= 768 && !ov.dataset.sy) {
     ov.dataset.sy = String(scrollY);
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
   ov.classList.toggle('mini', mini);
+  placePlayer(ov);
+  document.body.classList.toggle('on-game', !mini);
+  syncHero();
+  // the mini player floats over the lobby: the address is the lobby's; back to full: the game's again
+  if (current?.el === ov) {
+    if (mini) leaveGameRoute();
+    else routeGame(gameHash(current.gameId, current.mode, current.tourId));
+  }
   ov.classList.remove('collapsed');
   if (!mini) ov.style.left = ov.style.top = '';
   document.body.classList.toggle('playing', !mini);
   // Safari takes its bar colour from theme-color: the player's black while a game is open
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', mini ? '#0e1114' : '#02040a');
 }
+
+/** The game page sits exactly beside the menu and under the header, measured from the page itself
+ *  (the menu is a rail, a panel or hidden depending on width; the header height changes too). */
+function placePlayer(ov: HTMLElement) {
+  if (!ov.isConnected) return;
+  if (ov.classList.contains('mini') || innerWidth < 768) {
+    ov.style.removeProperty('--pl-l');
+    ov.style.removeProperty('--pl-t');
+    return;
+  }
+  const side = document.querySelector<HTMLElement>('.side');
+  const hdr = document.querySelector<HTMLElement>('.hdr');
+  const sr = side?.getBoundingClientRect();
+  const hr = hdr?.getBoundingClientRect();
+  // the menu and header change size (rail, panel open, brand): follow them
+  if (!placeRO && 'ResizeObserver' in window) {
+    placeRO = new ResizeObserver(placeAll);
+    if (side) placeRO.observe(side);
+    if (hdr) placeRO.observe(hdr);
+  }
+  const left = sr && sr.width > 0 && sr.right > 0 && sr.right < innerWidth / 2 ? Math.round(sr.right) : 0;
+  const top = hr && hr.height > 0 ? Math.max(0, Math.round(hr.bottom)) : 0;
+  ov.style.setProperty('--pl-l', `${left}px`);
+  ov.style.setProperty('--pl-t', `${top}px`);
+}
+const placeAll = () => current && placePlayer(current.el);
+window.addEventListener('resize', placeAll);
+let placeRO: ResizeObserver | null = null;
 
 /** Drag the mini player by its title bar; it stays inside the window. */
 function dragMini(ov: HTMLElement) {
@@ -2299,6 +2380,7 @@ async function boot() {
   renderHero();
   renderPromos();
   renderContent();
+  if (location.hash.startsWith('#play/')) openFromHash();
   renderTop();
   renderNav();
   renderLast();
