@@ -160,3 +160,19 @@ describe('back office', () => {
     await expect(strict.passkeyLoginOptions({ origin: 'https://evil.test' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
+
+describe('shared devices', () => {
+  it('lists them for staff, and Looks fine clears the flag for good', async () => {
+    const { p } = await server();
+    const a = (await dispatch(p, 'lobby', 'register', { email: 'sd1@raw.test', password: PW, name: 'sd1' }, undefined, at('dev-x'))) as Reg;
+    const b = (await dispatch(p, 'lobby', 'register', { email: 'sd2@raw.test', password: PW, name: 'sd2' }, undefined, at('dev-x'))) as Reg;
+    const groups = await p.sharedDevices();
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.players.map((x) => x.flagged)).toEqual([true, true]);
+    await p.clearSharedDevice(groups[0]!.players.map((x) => x.id), 'owner@raw.test');
+    // signing in again on the same device doesn't flag them again
+    await dispatch(p, 'lobby', 'login', { email: 'sd1@raw.test', password: PW }, undefined, at('dev-x'));
+    for (const r of [a, b]) expect((await p.store.get('players', `${HOUSE}:${r.playerId}`))!.tags).not.toContain('shared-device');
+    expect(await p.sharedDevices()).toHaveLength(0);
+  });
+});

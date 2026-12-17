@@ -344,12 +344,18 @@ function delta(cur: number, prev: number, goodUp = true) {
 async function dashboard() {
   title('Dashboard');
   filterBar({ ops: true, games: true });
-  const d = await call<{ summary: Summary; previous: Agg; games: GameEntry[]; recent: Round[]; bigWins: Round[]; issues: Round[]; settings: Settings }>('dashboard', { from: filters.from, to: filters.to, operatorId: filters.operatorId || undefined, gameId: filters.gameId || undefined });
+  const [d, shared] = await Promise.all([
+    call<{ summary: Summary; previous: Agg; games: GameEntry[]; recent: Round[]; bigWins: Round[]; issues: Round[]; settings: Settings }>('dashboard', { from: filters.from, to: filters.to, operatorId: filters.operatorId || undefined, gameId: filters.gameId || undefined }),
+    call<{ device: string; lastAt: number; players: { id: string; name: string; email?: string; flagged: boolean }[] }[]>('sharedDevices').catch(() => []),
+  ]);
   const t = d.summary.totals;
   const p = d.previous;
   const rtp = rtpOf(t);
   const theo = theoOf(t);
   page(`
+    ${shared.length ? `<div class="card shared-dev"><div class="card-h"><h2>Accounts sharing a device</h2><span class="muted small">They sit out rains until you look (Promotions &amp; VIP → Rain)</span></div>
+      ${shared.map((g) => `<div class="sd-row"><div class="sd-who">${g.players.map((x) => `<a class="lnk" href="#/player/${encodeURIComponent(x.id)}">${esc(x.name)}</a>${x.email ? ` <span class="muted small">${esc(x.email)}</span>` : ''}`).join('<span class="muted"> · </span>')}<div class="muted small">Device ${esc(g.device)}… · last seen ${esc(new Date(g.lastAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></div>${can('players:write') ? `<button class="btn ghost sm" data-dev-ok="${esc(g.players.map((x) => x.id).join(','))}">Looks fine</button>` : ''}</div>`).join('')}
+    </div>` : ''}
     ${d.issues.length ? `<div class="alert"><b>${d.issues.length} round${d.issues.length > 1 ? 's' : ''} need attention</b><span>Wins waiting on an operator wallet. They retry automatically every 15 s.</span><a href="#/rounds?status=debited" class="btn sm ghost">Review</a>${can('wallet:adjust') ? '<button class="btn sm gold" data-retry>Retry now</button>' : ''}</div>` : ''}
     <section class="kpis">
       <div class="kpi hero-kpi"><span>GGR</span><b>${usd(t.ggr, true)}</b>${delta(t.ggr, p.ggr)}<small class="muted">Stakes minus wins, USD-equivalent</small></div>
@@ -381,6 +387,17 @@ async function dashboard() {
       { name: 'Theoretical', values: d.summary.byDay.map((x) => (x.stake ? (x.expected / x.stake) * 100 : null)), color: C.ref, dashed: true },
     ],
     { fmt: (v) => `${v.toFixed(1)}%`, name: 'RTP by day', pad: 2 },
+  );
+  document.querySelectorAll<HTMLElement>('[data-dev-ok]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        await call('clearSharedDevice', { ids: b.dataset.devOk!.split(',') });
+        toast('Cleared: they can join rains again', 'ok');
+        void dashboard();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
   );
   $('[data-retry]')?.addEventListener('click', async () => {
     const r = await call<{ paid: number; pending: number }>('retryPending');

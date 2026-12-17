@@ -1175,7 +1175,8 @@ export class Platform {
     if (d.players.length < 2) return;
     for (const pid of d.players) {
       const other = pid === p.id ? p : await this.store.get('players', pid);
-      if (!other || other.tags?.includes('shared-device')) continue;
+      // already flagged, or staff checked it and said it's fine
+      if (!other || other.tags?.includes('shared-device') || other.tags?.includes('device-ok')) continue;
       other.tags = [...(other.tags ?? []), 'shared-device'];
       if (pid !== p.id) await this.store.put('players', other);
       await this.note(pid, 'account.sharedDevice', { accounts: d.players.length });
@@ -1599,6 +1600,27 @@ export class Platform {
     await this.store.put('players', p);
     await this.audit(actor, 'player.note', id);
     return p.notes;
+  }
+  /** for staff: accounts that share a device with another account, grouped by device, waiting for a look */
+  async sharedDevices() {
+    const devices = (await this.store.list('devices', { limit: 5000 })) as DeviceSeen[];
+    const groups: { device: string; lastAt: number; players: { id: string; name: string; email?: string; flagged: boolean }[] }[] = [];
+    for (const d of devices.filter((x) => x.players.length > 1)) {
+      const ps = (await Promise.all(d.players.map((id) => this.store.get('players', id)))).filter((x): x is Player => !!x);
+      if (!ps.some((x) => x.tags?.includes('shared-device'))) continue;
+      groups.push({ device: d.id.split(':').slice(1).join(':').slice(0, 8), lastAt: d.lastAt, players: ps.map((x) => ({ id: x.id, name: x.name ?? x.externalId, email: x.email, flagged: !!x.tags?.includes('shared-device') })) });
+    }
+    return groups.sort((a, b) => b.lastAt - a.lastAt);
+  }
+  /** staff looked and it's fine (a household, a tester): the flag comes off and stays off for these accounts */
+  async clearSharedDevice(ids: string[], actor: string) {
+    for (const id of ids.slice(0, 50)) {
+      const p = await this.player(id);
+      p.tags = [...(p.tags ?? []).filter((t) => t !== 'shared-device'), ...(p.tags?.includes('device-ok') ? [] : ['device-ok'])];
+      await this.store.put('players', p);
+      await this.audit(actor, 'player.deviceOk', id);
+    }
+    return { ok: true };
   }
   async setPlayerTags(id: string, tags: string[], actor: string) {
     const clean = [...new Set(tags.map((t) => String(t).trim().toLowerCase().replace(/\s+/g, '-')).filter((t) => /^[a-z0-9][a-z0-9-]{0,23}$/.test(t)))].slice(0, 20);

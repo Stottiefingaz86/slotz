@@ -250,6 +250,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   addPlayerNote: A('players:write', (p, a, c) => p.addPlayerNote(String(a.id), String(a.text ?? ''), c.user!.email)),
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
   chatSafety: A('read', (p, a) => p.chatSafety(Number(a.days ?? 7))),
+  sharedDevices: A('read', (p) => p.sharedDevices()),
+  clearSharedDevice: A('players:write', (p, a, c) => p.clearSharedDevice(Array.isArray(a.ids) ? a.ids.map(String) : [], c.user!.email)),
   setPlayerTags: A('players:write', (p, a, c) => p.setPlayerTags(String(a.id), Array.isArray(a.tags) ? a.tags : [], c.user!.email)),
   playerSupport: A('players:write', (p, a, c) => p.playerSupport(String(a.id), a.action === 'resetTfa' ? 'resetTfa' : a.action === 'signOut' ? 'signOut' : 'unlock', c.user!.email)),
   adjustBalance: A('wallet:adjust', (p, a, c) => p.adjustBalance(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
