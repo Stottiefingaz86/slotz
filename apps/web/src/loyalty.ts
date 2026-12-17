@@ -50,6 +50,8 @@ interface Ctx {
   go: (view: string) => void;
   /** a game's promo art (landscape, character on the right) */
   art: (gameId: string) => string | undefined;
+  /** a game's portrait tile (title baked in) */
+  tile: (gameId: string) => string | undefined;
   /** the level changed: redraw what shows it */
   changed: () => void;
 }
@@ -323,6 +325,52 @@ function card(d: Day) {
   </div>`;
 }
 
+/** a mission as a card in the promo cards' style: the game's tile, the day, the prize, the job and its one action */
+const guessGame = (d: Day) => {
+  if (d.gameId) return d.gameId;
+  const t = d.title.toLowerCase();
+  if (t.includes('scratch')) return 'emerald-fortune';
+  if (t.includes('crash')) return 'crash';
+  if (t.includes('original')) return 'plinko';
+  if (t.includes('slot')) return 'lantern-lode';
+  return ['thunder-wheel', 'lantern-lode', 'blackjack', 'chicken', 'crash', 'plinko'][d.day % 6]!;
+};
+function card3(d: Day) {
+  const date = new Date(d.date).getUTCDate();
+  const big = d.day === 6;
+  const pct = Math.min(100, (d.have / d.need) * 100);
+  const reward = d.reward.type === 'cash' ? ctx.cash(d.reward.amount) : `${d.reward.count} spins`;
+  const rewardSub = d.reward.type === 'cash' ? '' : `on ${d.reward.gameName}`;
+  const ahead = d.day - (missions?.today ?? 0);
+  const prog = d.unit === 'usd' ? `${usd(d.have)} / ${usd(d.need)}` : `${d.have} / ${d.need}`;
+  const chip =
+    d.state === 'ready' ? '<em class="mc3-chip go">Ready</em>'
+    : d.state === 'active' ? '<em class="mc3-chip now">Today</em>'
+    : d.state === 'claimed' ? `<em class="mc3-chip ok">${TICK}Claimed</em>`
+    : d.state === 'missed' ? '<em class="mc3-chip">Missed</em>'
+    : big ? '<em class="mc3-chip">Sunday</em>'
+    : `<em class="mc3-chip">${LOCK}${ahead === 1 ? 'Tomorrow' : `In ${ahead} days`}</em>`;
+  const foot =
+    d.state === 'ready' ? `<button class="mc3-btn go" data-ms-claim="${d.day}">Claim ${esc(reward)}</button>`
+    : d.state === 'active' ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${esc(prog)}</span>${d.gameId ? `<button class="mc3-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
+    : big ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${d.have} / ${d.need} missions</span>`
+    : '';
+  if (big) {
+    const fan = ['thunder-wheel', 'lantern-lode', 'emerald-fortune'].map((g, i) => `<img style="--i:${i - 1}" src="${esc(ctx.tile(g) ?? '')}" alt="" loading="lazy">`).join('');
+    return `<div class="mc3 big foil t-none foil-keep s-${d.state}" data-mc><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+      <span class="mc3-fan">${fan}</span>
+      <div class="mc3-b"><span class="mc3-day"><b>Sun</b> ${date}${chip}</span><small class="mc3-k">Weekly chest</small><b class="mc3-rw">${esc(reward)}</b><p class="mc3-task">Finish 4 of this week’s missions</p><div class="mc3-foot">${foot}</div></div>
+    </div>`;
+  }
+  const g = guessGame(d);
+  return `<div class="mc3 s-${d.state}" data-mc>
+    <span class="mc3-tile">${ctx.tile(g) ? `<img src="${esc(ctx.tile(g)!)}" alt="" loading="lazy">` : ''}</span>
+    <div class="mc3-b"><span class="mc3-day"><b>${DOW[d.day]}</b> ${date}${chip}</span>
+      <b class="mc3-rw">${esc(reward)}${rewardSub ? `<small>${esc(rewardSub)}</small>` : ''}</b>
+      <p class="mc3-task">${esc(d.title)}</p>
+      ${foot ? `<div class="mc3-foot">${foot}</div>` : ''}</div>
+  </div>`;
+}
 function renderMissions(panel: HTMLElement) {
   const m = missions;
   const root = panel.querySelector<HTMLElement>('[data-ms]');
@@ -332,7 +380,7 @@ function renderMissions(panel: HTMLElement) {
       <div><h2>Daily Missions</h2><p>A new mission every day and a chest on Sunday. Resets in ${left(m.endsAt)}.</p></div>
       <button class="ms-lv" data-vip>${badge(v.level.tier, 'sm')}<span><b>${esc(v.level.name)}</b><small>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level'}</small></span><i class="ms-lvbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></button>
     </header>
-    <div class="mc-row" data-mc-row>${m.days.map(card).join('')}</div>
+    <div class="mc-row mc3-row" data-mc-row>${m.days.map(card3).join('')}</div>
     <p class="ms-note">${ctx.demo() ? 'Demo play doesn’t count. Sign in to play missions.' : 'Bigger missions and rewards as your VIP level rises. Days reset at 00:00 UTC.'}</p>`;
   // the foil catches the light under the pointer, as on the packs
   root.querySelectorAll<HTMLElement>('[data-mc]').forEach((c) => {

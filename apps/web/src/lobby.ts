@@ -1472,8 +1472,8 @@ function vipScene() {
   for (let i = 0; i < N; i++) {
     // spread round the vanishing point, never straight down the middle
     const ang = (i / N) * Math.PI * 2 * 2.618 + rnd() * 0.6;
-    const rad = 70 + rnd() * 230;
-    const x = Math.cos(ang) * rad * 1.35, y = Math.sin(ang) * rad * 0.75;
+    const rad = 95 + rnd() * 105;
+    const x = Math.cos(ang) * rad * 1.3, y = Math.sin(ang) * rad * 0.7;
     const rot = (rnd() * 2 - 1) * 10;
     const delay = -((i / N) * DUR + rnd() * 0.4);
     out.push(`<span class="lv7-m" style="--x:${x.toFixed(0)}px;--y:${y.toFixed(0)}px;--r:${rot.toFixed(1)}deg;animation-delay:${delay.toFixed(2)}s">${badge(tiers[i % tiers.length]!, 'lg')}</span>`);
@@ -2541,6 +2541,7 @@ async function boot() {
     confetti,
     demo: () => state.mode === 'fun',
     art: (id) => byId(id)?.promo,
+    tile: (id) => byId(id)?.tile ?? byId(id)?.thumb,
     go: (v) => {
       state.view = v;
       state.q = '';

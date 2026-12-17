@@ -3450,3 +3450,26 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
 .pc-close .ic { width: 16px; height: 16px; }
 .player.mini .pc-close span { display: none; }
 @media (max-width: 1100px) { .pc-close span { display: none; } .pc-close { width: 44px; padding: 0; justify-content: center; } }
+
+/* VIP fly-through, smoothed: one steady speed (no hover speed change, which made every medal jump), no animated blur,
+   medals stay inside the card and fade before they reach its edges */
+.lp-vip4:hover .lv7-m { animation-duration: 13s !important; }
+.lv7 { perspective: 900px; }
+.lv7-m { width: 100px; height: 100px; margin: -50px 0 0 -50px; filter: none !important; animation: lv7-fly2 13s cubic-bezier(0.42, 0, 0.58, 1) infinite; will-change: transform, opacity; }
+.lv7-m .medal { --s: 100px; width: 100px; height: 100px; box-shadow: 0 12px 22px rgba(30, 40, 50, 0.3); }
+@keyframes lv7-fly2 {
+  0%   { transform: translate3d(calc(var(--x) * 0.5), calc(var(--y) * 0.5), -1800px) rotateZ(calc(var(--r) * -1)); opacity: 0; }
+  16%  { opacity: 0.55; }
+  45%  { opacity: 0.9; }
+  72%  { opacity: 1; }
+  88%  { opacity: 0; }
+  100% { transform: translate3d(calc(var(--x) * 1.1), calc(var(--y) * 1.1), 170px) rotateZ(var(--r)); opacity: 0; }
+}
+.lv6 { -webkit-mask: linear-gradient(90deg, transparent, #000 18%), linear-gradient(180deg, transparent, #000 10%, #000 90%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 18%) intersect, linear-gradient(180deg, transparent, #000 10%, #000 90%, transparent); }
+
+/* VIP block foil, like the Refer card: a soft rainbow sheen and glare where the light falls, following the pointer, plus a slow sweep */
+.lp-vip4 .fl-holo { opacity: 0.32 !important; mix-blend-mode: soft-light !important; }
+.lp-vip4 .fl-glare { background: radial-gradient(circle at var(--mx, 35%) var(--my, 25%), rgba(255, 255, 255, 0.55), transparent 50%) !important; mix-blend-mode: soft-light !important; }
+.lp-vip4::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.45) 47%, rgba(200, 220, 255, 0.25) 50%, rgba(255, 200, 240, 0.2) 53%, transparent 62%) 0 0 / 250% 100% no-repeat; mix-blend-mode: soft-light; animation: pl3-sweep 9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .lp-vip4::before { animation: none; opacity: 0; } }
