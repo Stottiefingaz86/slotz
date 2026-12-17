@@ -3757,7 +3757,18 @@ async function boot() {
       store.set('mode', state.mode);
       return renderTop();
     }
-    if (t.closest('[data-side]')) return setSide(!document.body.classList.contains('side-open'));
+    if (t.closest('[data-side]')) {
+      const opening = !document.body.classList.contains('side-open');
+      // the menu opens on the section you're in: the Casino menu on Casino pages, Promotions on promotions, Home elsewhere
+      if (opening) {
+        const want = state.view === 'home' || VIEWS.some((v) => v.id === state.view) ? 'casino' : PROMO_VIEWS.has(state.view) ? 'promos' : 'root';
+        if (state.nav !== want) {
+          state.nav = want;
+          renderNav();
+        }
+      }
+      return setSide(opening);
+    }
     if (t.closest('[data-search]')) return openSearch();
     if (t.closest('[data-wallet]')) return currencyPicker();
     if (t.closest('[data-fair]')) return fairInfo();
