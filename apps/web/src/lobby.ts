@@ -1,6 +1,7 @@
 import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
-import { initRace, load as loadRace, navCard as raceNav, page as racePage } from './raceui.js';
+import { initFeed } from './feedui.js';
+import { current as raceNow, initRace, load as loadRace, navCard as raceNav, page as racePage } from './raceui.js';
 import { gameBlock as tourBlock, initTours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
@@ -65,6 +66,7 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  pause: '<rect fill="currentColor" x="6.5" y="5" width="4" height="14" rx="1.5"/><rect fill="currentColor" x="13.5" y="5" width="4" height="14" rx="1.5"/>',
   theatre: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-9A2.5 2.5 0 0 1 4.5 5Zm0 2a.5.5 0 0 0-.5.5v9c0 .28.22.5.5.5h15a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-15Zm2.2 3.3L5 12l1.7 1.7a.75.75 0 1 0 1.06-1.06L7.12 12l.64-.64A.75.75 0 1 0 6.7 10.3Zm10.6 0a.75.75 0 0 0 0 1.06l.64.64-.64.64a.75.75 0 1 0 1.06 1.06L19 12l-1.7-1.7a.75.75 0 0 0-1.06 0Z"/>',
   bars: '<path fill="currentColor" d="M5 12.5a1.5 1.5 0 0 1 1.5-1.5h1A1.5 1.5 0 0 1 9 12.5v6A1.5 1.5 0 0 1 7.5 20h-1A1.5 1.5 0 0 1 5 18.5v-6Zm5-8A1.5 1.5 0 0 1 11.5 3h1A1.5 1.5 0 0 1 14 4.5v14a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-14Zm5 4A1.5 1.5 0 0 1 16.5 7h1A1.5 1.5 0 0 1 19 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-10Z"/>',
   popout: '<path fill="currentColor" d="M6.5 4A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14a1 1 0 1 0-2 0v3.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11c0-.28.22-.5.5-.5H10a1 1 0 1 0 0-2H6.5Zm7.5 0a1 1 0 1 0 0 2h2.6l-5.3 5.3a1 1 0 0 0 1.4 1.4L18 7.4V10a1 1 0 1 0 2 0V5a1 1 0 0 0-1-1h-5Z"/>',
@@ -162,7 +164,7 @@ type Kind = 'slots' | 'originals' | 'scratch';
 /** our own games (everything from the house studios) are Originals: they count double towards VIP */
 const ORIGINAL_STUDIOS = ['Slotzi', 'Slotzi Originals'];
 const isOriginal = (g: LobbyGame) => (g as LobbyGame & { original?: boolean }).original ?? ORIGINAL_STUDIOS.includes(g.studio);
-const VIP2 = '<span class="vip2" title="Wagers here count double towards your VIP level">2× VIP</span>';
+const VIP2 = '<span class="vip2" tabindex="0" aria-describedby="vip2-tip">2× VIP<span class="vip2-tip" role="tooltip"><i class="vip2-ic" aria-hidden="true"></i><span><b>Double VIP progress</b>Every wager on our Originals counts twice towards your next VIP level.</span></span></span>';
 const kindOf = (g: LobbyGame): Kind => (g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots');
 function inView(g: LobbyGame, v: string) {
   switch (v) {
@@ -271,6 +273,7 @@ function shell() {
     </div>
     <nav class="tabs" aria-label="Categories">${VIEWS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
     <div data-content></div>
+    <section data-feed></section>
     <footer class="foot">
       <div class="foot-brand"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></div>
       <div class="foot-cols">
@@ -1525,6 +1528,12 @@ const COIN_NAME: Record<string, string> = { USDT: 'Tether', USDC: 'USD Coin', BT
 const amt8 = (micros: number) => (micros / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 8, maximumFractionDigits: 8 });
 const balances: Record<string, number> = {};
 
+/** the real-money balance as the header shows it (dollars with two places, crypto with eight) */
+function balText() {
+  if (prefs.hideBal) return '••••••';
+  const usd = state.currency === 'USDT' || state.currency === 'USDC' || state.currency === 'USD';
+  return usd ? `$${(state.balance / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(state.balance);
+}
 function renderTop() {
   $$('[data-mode]').forEach((b) => {
     b.classList.toggle('on', b.dataset.mode === state.mode);
@@ -1534,6 +1543,7 @@ function renderTop() {
   const usd = state.currency === 'USDT' || state.currency === 'USDC' || state.currency === 'USD';
   $('[data-balance]').textContent = fun ? 'Fun Play' : usd ? `$${(state.balance / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(state.balance);
   if (prefs.hideBal && !fun) $('[data-balance]').textContent = '••••••';
+  $$('[data-pl-bal]').forEach((el) => (el.textContent = balText()));
   lowBalance();
   // one currency (dollars): no coin picker, the amount opens the wallet
   $('[data-wbar]').classList.toggle('single', state.currencies.length < 2);
@@ -1834,7 +1844,8 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   const ov = document.createElement('div');
   ov.className = `player${kindOf(g) === 'scratch' ? ' portrait' : ''}${tour ? ' tour' : ''}`; // scratch cards play in a phone-shaped frame
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
-  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Fun money` : `${svg('coin')}${esc(state.currency)}`;
+  // the wallet: balance in the game's currency with the deposit button; fun play and tournaments say what they play with
+  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Fun money` : `<span class="pc-coin">${coinSvg(state.currency)}</span><b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
       ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
@@ -1846,7 +1857,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <button class="pb mini-only" data-x aria-label="Close">${svg('close')}</button>
     </div>
     <div class="pl-page">
-      <div class="pl-top"><button class="pl-back" data-x>${svg('chev', 'ic pl-bk')}<span>${esc(viewLabel(lastBrowse))}</span></button><span class="pl-crumb">${esc(g.name)}</span><span class="grow"></span><img class="pl-logo logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"><span class="grow"></span><button class="pl-x" data-x aria-label="Close game">${svg('close')}</button></div>
+      <div class="pl-top"><div class="pl-jp" data-pl-jp></div><button class="pl-x" data-x aria-label="Close game">${svg('close')}</button></div>
       ${tour ? '<div class="pl-tourbar" data-pl-tour hidden></div>' : ''}
       <div class="pl-frame">
         <div class="player-body" style="--pl-bg:url('${esc(g.tile ?? g.thumb ?? '')}')"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe><div class="pl-live" data-pl-live hidden></div></div>
@@ -1855,7 +1866,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           <button class="pc" data-theatre title="Theatre mode" aria-label="Theatre mode">${svg('theatre')}</button>
           <button class="pc" data-pl-stats title="Live stats" aria-label="Live stats">${svg('bars')}</button>
           <button class="pc" data-to-mini title="Pop out" aria-label="Pop out">${svg('popout')}</button>
-          <span class="pc-cur">${cur}</span>
+          <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>
           <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
           <button class="pc-fair" data-fair>${svg('shield')}<span>Fairness</span></button>
           ${tour ? `<button class="pc-leave" data-pl-leave>Leave tournament</button>` : `<div class="pc-mode"><button class="${mode === 'fun' ? 'on' : ''}" data-pl-mode="fun">Fun Play</button><button class="${mode === 'real' ? 'on' : ''}" data-pl-mode="real">Real Play</button></div>`}
@@ -2389,6 +2400,25 @@ async function boot() {
       if (state.view === 'races' && !state.q) renderContent();
     },
   });
+  const TIER_IDS = ['none', 'bronze', 'silver', 'gold', 'platinum', 'diamond', 'obsidian'];
+  initFeed(
+    {
+      call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+      esc,
+      svg,
+      game: (id) => {
+        const g = byId(id);
+        return g ? { id: g.id, name: g.name, thumb: g.thumb } : undefined;
+      },
+      coin: (cur) => `<span class="af-coin">${coinSvg(cur)}</span>`,
+      medal: (t) => badge(TIER_IDS[Math.max(0, Math.min(6, t))]!, 'sm'),
+      race: () => raceNow(),
+      ghost: () => !!stFlags().ghost,
+      signedIn,
+      play: (id) => void launch(id, state.mode),
+    },
+    $('[data-feed]'),
+  );
   renderHero();
   renderPromos();
   renderContent();

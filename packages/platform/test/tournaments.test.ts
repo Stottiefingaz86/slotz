@@ -117,3 +117,25 @@ describe('daily race', () => {
     await expect(p.claimReward(HOUSE, 'ann', 'USDT', 'race')).rejects.toThrow();
   });
 });
+
+describe('activity feed', () => {
+  it('shows real-money rounds to everyone, your own in My Bets, big ones in High Rollers', async () => {
+    let now = Date.UTC(2026, 11, 16, 15);
+    const p = await setup(() => now);
+    const s = await p.createSession({ operatorId: HOUSE, playerId: 'ann', gameId: 'thunder-wheel', currency: 'USDT' });
+    await p.play(s.sessionId, { mode: 'base', bet: 2 * MICRO });
+    now += 1000;
+    await p.play(s.sessionId, { mode: 'base', bet: 150 * MICRO });
+    now += 1000;
+    const fun = await p.createSession({ operatorId: HOUSE, playerId: 'ann', gameId: 'thunder-wheel', currency: 'USDT', mode: 'fun' });
+    await p.play(fun.sessionId, { mode: 'base', bet: 1 * MICRO });
+    const all = await p.feed(HOUSE, 'bob', 'all', 10);
+    expect(all).toHaveLength(2); // the fun round isn't in everyone's feed
+    expect(all[0]!.user).toBe('ann');
+    expect(all[0]!.payout).toBe(300 * MICRO); // 3× on 150: +300 net
+    expect(await p.feed(HOUSE, 'bob', 'high', 10)).toHaveLength(1);
+    const mine = await p.feed(HOUSE, 'ann', 'mine', 10);
+    expect(mine).toHaveLength(3);
+    expect(mine[0]!.user).toBe('You');
+  });
+});

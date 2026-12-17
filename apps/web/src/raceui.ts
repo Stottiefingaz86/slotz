@@ -50,7 +50,7 @@ export function initRace(ctx: RaceCtx) {
 export async function load() {
   if (loading) return loading;
   loading = c
-    .call<Race>('race', { rows: 10 })
+    .call<Race>('race', { rows: 30 })
     .then((r) => {
       race = r;
       c.changed();
@@ -127,11 +127,12 @@ function mine(r: Race) {
     <p class="rc-line">${line}</p>
     ${r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim"><span>${c.svg('gift')}You finished <b>${ord(r.yesterday.rank)}</b> yesterday: <b>${usd(r.yesterday.prizeUsd)}</b> is waiting in Rewards.</span><button data-race-claim>Claim</button></div>` : ''}`;
 }
-function board(r: Race) {
+function board(r: Race, n = 10) {
   const rows = r.board
+    .slice(0, n)
     .map((x) => `<tr class="${x.mine ? 'mine' : ''}"><td><span class="tb-rank r${Math.min(x.rank, 4)}">${x.rank}</span></td><td class="tb-n">${c.esc(x.name)}</td><td>${usd(x.wageredUsd)}</td><td class="tb-z">${usd(x.prizeUsd)}</td></tr>`)
     .join('');
-  const me = r.me.rank && !r.board.some((x) => x.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${r.me.rank}</span></td><td class="tb-n">You</td><td>${usd(r.me.wageredUsd)}</td><td class="tb-z">${r.me.prizeUsd ? usd(r.me.prizeUsd) : '—'}</td></tr>` : '';
+  const me = r.me.rank && !r.board.slice(0, n).some((x) => x.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${r.me.rank}</span></td><td class="tb-n">You</td><td>${usd(r.me.wageredUsd)}</td><td class="tb-z">${r.me.prizeUsd ? usd(r.me.prizeUsd) : '—'}</td></tr>` : '';
   return `<table class="tb rc-tb"><thead><tr><th>Rank</th><th>Player</th><th>Wagered</th><th>Prize</th></tr></thead><tbody>${rows}${me}</tbody></table>`;
 }
 const fine = (r: Race) =>
@@ -141,7 +142,8 @@ export async function open() {
   if (!race) await load();
   const r = race;
   if (!r) return;
-  const { panel } = c.modal(`<div class="rc">${head(r)}${clock(r)}${mine(r)}${about(r)}<h3 class="ts-h">Leaderboard <small>${r.racers.toLocaleString('en-US')} racing today</small><button class="rc-all" data-view="races">Full leaderboard</button></h3>${board(r)}${fine(r)}</div>`);
+  // a quick glance: clock, your numbers, one line; the board lives on the Races page
+  const { panel } = c.modal(`<div class="rc rc-pop">${head(r)}${clock(r)}${mine(r)}<p class="rc-about"><b>Every wager matters.</b> The top ${r.paid} share ${usd0(r.poolUsd)} at midnight UTC; prizes wait in Rewards.</p><div class="rc-acts"><button class="tc-cta ghost big" data-view="races">${c.svg('bars')}Leaderboard</button></div></div>`);
   panel.classList.add('rc-panel');
   panel.querySelector('[data-view="races"]')?.addEventListener('click', () => panel.closest('.modal')?.querySelector<HTMLElement>('.modal-x')?.click());
 }
@@ -163,7 +165,7 @@ export function page() {
       <div class="rc rp-main">${head(r)}${clock(r)}${mine(r)}${about(r)}</div>
       <aside class="rp-side"><h3 class="ts-h">Prizes</h3><ol class="ts-pz">${pz.map((k) => `<li><span>${ord(k)}</span><b>${usd(prize(r, k))}</b></li>`).join('')}</ol>${fine(r)}</aside>
     </div>
-    <h3 class="ts-h">Leaderboard <small>Top ${r.board.length} of ${r.racers.toLocaleString('en-US')}</small></h3>${board(r)}
+    <h3 class="ts-h">Leaderboard <small>Top ${r.board.length} of ${r.racers.toLocaleString('en-US')}</small></h3>${board(r, 100)}
   </section>`;
 }
 function prize(r: Race, rank: number) {

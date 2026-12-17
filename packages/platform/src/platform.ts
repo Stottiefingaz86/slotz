@@ -18,6 +18,7 @@ import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256H
 import { walletCheck } from './walletCheck.js';
 import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
+import { feedStream } from './feed.js';
 import { RACE, raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
@@ -744,6 +745,40 @@ export class Platform {
     if (bal < amount) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance');
     const balance = await this.adjustBalance(p.id, currency, -amount, `${kind}:${to.slice(0, 40)}`, 'chat');
     return { amount, balance };
+  }
+
+  // ------------------------------------------------------------------ activity feed
+  /**
+   * Live bets for the feed at the foot of every page: everyone's latest real-money rounds ('all'),
+   * the big ones ('high', $100 and up), or the player's own ('mine', any mode). In the demo a simulated
+   * stream fills the room. Amounts are in each bet's own currency; payout is the net result.
+   */
+  async feed(operatorId: string, externalId: string, kind: 'all' | 'high' | 'mine', limit = 10) {
+    const now = this.now();
+    const me = `${operatorId}:${externalId}`;
+    const set = await this.settings();
+    const fx = set.fxToUsd;
+    const games = (await this.games()).filter((g) => g.status === 'live');
+    const n = Math.max(1, Math.min(50, limit));
+    const rounds = (await this.store.list('rounds', { where: (kind === 'mine' ? { playerId: me } : { playMode: 'real' }) as Partial<Round>, limit: kind === 'mine' ? n : 80 })) as Round[];
+    const live = new Set(games.map((g) => g.id));
+    const real = rounds
+      .filter((r) => (r.status === 'closed' || r.status === 'debited') && live.has(r.gameId))
+      .map((r) => {
+        const usd = (r.stake * (fx[r.currency] ?? 1)) / MICRO;
+        return { id: r.id, gameId: r.gameId, user: r.playerId === me ? 'You' : (r.playerId.split(':')[1] ?? 'player'), hidden: false, mine: r.playerId === me, tier: 0, at: r.createdAt, currency: r.currency, bet: r.stake, x: r.payoutX, payout: r.win - r.stake, betUsd: usd, demo: r.playMode === 'fun' };
+      })
+      .filter((r) => kind !== 'high' || r.betUsd >= 100);
+    let rows = real;
+    if (kind !== 'mine' && set.demoTournaments !== false) {
+      const sim = feedStream(games.map((g) => g.id), now - 10 * 60_000, now, kind === 'high').map((b) => {
+        const bet = Math.round((b.betUsd / (fx[b.currency] ?? 1)) * MICRO);
+        return { id: b.id, gameId: b.gameId, user: b.user, hidden: b.hidden, mine: false, tier: b.tier, at: b.at, currency: b.currency, bet, x: b.x, payout: Math.round(bet * b.x) - bet, betUsd: b.betUsd, demo: false };
+      });
+      rows = [...real, ...sim];
+    }
+    rows.sort((a, b) => b.at - a.at);
+    return rows.slice(0, n);
   }
 
   // ------------------------------------------------------------------ Daily Race
