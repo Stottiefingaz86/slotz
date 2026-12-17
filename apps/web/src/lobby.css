@@ -2349,3 +2349,18 @@ body.rail .snm-flag { width: 26px; height: 26px; }
 .rc > .tb, .rc > .ts-fine { width: calc(100% - 44px); }
 .rc-panel .modal-x { position: absolute; z-index: 6; top: 14px; right: 14px; }
 .rc-panel .rc-top { padding-right: 60px; }
+
+/* the frame always has the game's own shape (16:9, the games' landscape layout), as large as fits the window */
+@media (min-width: 768px) {
+  .player:not(.mini):not(.portrait) { --pl-avail: calc(100dvh - var(--pl-t, var(--hdr-h)) - 170px); }
+  .player.tour:not(.mini):not(.portrait) { --pl-avail: calc(100dvh - var(--pl-t, var(--hdr-h)) - 248px); }
+  .player:not(.mini):not(.portrait).theatre { --pl-avail: calc(100dvh - var(--pl-t, var(--hdr-h)) - 104px); }
+  .player.tour:not(.mini):not(.portrait).theatre { --pl-avail: calc(100dvh - var(--pl-t, var(--hdr-h)) - 182px); }
+  .player:not(.mini):not(.portrait) .pl-frame { width: min(100%, calc(var(--pl-avail) * 16 / 9)); margin: 0 auto; }
+  .player:not(.mini):not(.portrait) .player-body { height: auto !important; aspect-ratio: 16 / 9 !important; min-height: 0; }
+}
+/* race header: a dark steel foil, light type */
+.rc-top.foil { background: linear-gradient(125deg, #4a545e 0%, #2b3239 38%, #3d464f 62%, #262c32 100%) !important; }
+.rc-top.foil .fl-holo { opacity: 0.4; mix-blend-mode: color-dodge; }
+.rc .rc-tt small, .rc .rc-tt p { color: rgba(240, 242, 244, 0.75) !important; }
+.rc .rc-tt h2 { color: #fff !important; }

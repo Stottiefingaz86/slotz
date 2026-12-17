@@ -291,6 +291,26 @@ small.from { font-size: .7em; opacity: .7; margin-right: 4px; }
 .sm-intro .play { width: min(320px, 100%); height: 60px; font-size: 18px; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
 .sm-intro .skip { margin-top: 16px; font-size: 13px; color: var(--sm-muted); display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .sm-intro .skip input { accent-color: var(--sm-accent); width: 16px; height: 16px; }
+/* short screens (a game in a frame on a laptop): the intro shrinks to fit instead of scrolling */
+@media (min-width: 641px) and (max-height: 760px) {
+  .sm-intro .logo { max-height: 24vh; width: min(460px, 70vw); }
+  .sm-intro .tag { margin-top: 8px; font-size: 12px; }
+  .sm-intro .cards { margin: 18px 0 16px; gap: 12px; }
+  .sm-intro .card { padding: 14px 14px 14px; gap: 8px; border-radius: 16px; }
+  .sm-intro .card .art { height: 64px; }
+  .sm-intro .card .art img { width: 62px; height: 62px; margin: 0 -10px; }
+  .sm-intro .card b { font-size: 16px; }
+  .sm-intro .card p { font-size: 13px; }
+  .sm-intro .play { height: 48px; font-size: 16px; }
+  .sm-intro .skip { margin-top: 10px; }
+}
+@media (min-width: 641px) and (max-height: 560px) {
+  .sm-intro .logo { max-height: 20vh; }
+  .sm-intro .card p { display: none; }
+  .sm-intro .card .art { height: 48px; }
+  .sm-intro .card .art img { width: 46px; height: 46px; }
+  .sm-intro .cards { margin: 12px 0 12px; }
+}
 @media (max-width: 640px) {
   .sm-intro .cards { grid-template-columns: 1fr; gap: 10px; margin: 22px 0 20px; }
   .sm-intro .card { flex-direction: row; text-align: left; padding: 14px 16px; gap: 14px; }
