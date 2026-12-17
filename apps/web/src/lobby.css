@@ -2794,3 +2794,14 @@ body.page-start .tabs { display: none; }
   .rp-stats { grid-template-columns: 1fr 1fr; }
   .rp-stats b { font-size: 20px; }
 }
+
+/* the popup is as tall as its summary; the leaderboard fills that same space and scrolls inside it */
+.rc-views { position: relative; display: block; }
+.rc-lbv { position: absolute; inset: 0; display: flex; flex-direction: column; padding-bottom: 16px; }
+.rc-lbv > .tz { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.rc-lbl { flex: 1 1 auto; min-height: 0; max-height: none; margin-top: 10px; }
+.rc-lbv .ts-fine { flex: none; margin-top: 10px; margin-bottom: 0; }
+.rc-lbl .tb thead { display: table-header-group !important; }
+.rc-lbl .tb thead th { background: #20262c; }
+.rc-pop .rc-sum { padding-bottom: 18px; }
+.rc-pop .rc-acts { margin-bottom: 0; }
