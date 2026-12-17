@@ -1,4 +1,5 @@
 import { skel } from './skel.js';
+import { startI18n } from './i18n.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
 import { initSecurity, loadSecurity, mountHumanCheck, passkeyError, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
@@ -352,9 +353,8 @@ function renderFooter() {
   f.querySelector<HTMLSelectElement>('[data-ft-lang]')?.addEventListener('change', (e) => {
     prefs.lang = (e.currentTarget as HTMLSelectElement).value;
     store.set('lang', prefs.lang);
-    document.documentElement.lang = prefs.lang;
-    renderFooter();
-    toast(prefs.lang === 'es' ? 'El lobby cambia a español en cuanto esté lista la traducción.' : 'Language set to English.', 'ok', { title: prefs.lang === 'es' ? 'Idioma guardado' : 'Language saved' });
+    // the whole casino switches language: simplest and safest is to load it again in the new one
+    location.reload();
   });
 }
 /** every game is exactly one kind: an Original (crash, plinko…), a scratch card, or a slot */
@@ -1321,13 +1321,10 @@ function bindSettings(root: HTMLElement) {
   );
   root.querySelectorAll<HTMLElement>('[data-st-lang]').forEach((b) =>
     b.addEventListener('click', () => {
+      if (prefs.lang === b.dataset.stLang) return;
       prefs.lang = b.dataset.stLang!;
       store.set('lang', prefs.lang);
-      root.querySelectorAll<HTMLElement>('[data-st-lang]').forEach((x) => {
-        x.classList.toggle('on', x === b);
-        x.setAttribute('aria-checked', String(x === b));
-      });
-      toast(prefs.lang === 'es' ? 'El lobby cambia a español en cuanto esté lista la traducción.' : 'Language set to English.', 'ok', { title: prefs.lang === 'es' ? 'Idioma guardado' : 'Language saved' });
+      location.reload();
     }),
   );
   root.querySelector<HTMLSelectElement>('[data-st-remind]')?.addEventListener('change', (e) => {
@@ -3849,6 +3846,7 @@ async function boot() {
   });
   await loadPacks();
   shell();
+  startI18n(prefs.lang);
   initSecurity({ api: () => state.api, player: () => state.player, esc, svg, toast, modal, errMsg, refresh: () => renderContent() });
   initPanel({
     svg,

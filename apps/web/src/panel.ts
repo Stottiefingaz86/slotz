@@ -169,6 +169,8 @@ function render() {
   if (tab === 'chat') {
     const list = body.querySelector<HTMLElement>('[data-xc-list]')!;
     for (const m of history) list.appendChild(m.cloneNode(true));
+    // the Beta's room is real people only: say so while it's quiet
+    if (REAL && !history.length) list.insertAdjacentHTML('beforeend', '<div class="xc-quiet" data-xc-quiet><b>It’s quiet in here</b><span>Only real players chat on the Beta. Say hi, or come back when more people have joined.</span></div>');
     paused = false;
     toEnd(list);
     list.addEventListener('scroll', () => {
@@ -192,7 +194,7 @@ function chatHtml() {
     <div class="xc-top">
       <div class="xc-room"><button type="button" class="xc-rbtn" data-xc-rbtn aria-haspopup="listbox" aria-expanded="false">${flag(r[2])}<b>${r[1]}</b>${c.svg('chev', 'ic xc-chev')}</button>
         <div class="xc-rmenu" role="listbox" data-xc-rmenu hidden>${ROOMS.map(([k, n, f]) => `<button type="button" role="option" aria-selected="${k === room}" class="${k === room ? 'on' : ''}" data-xc-room="${k}">${flag(f)}<span>${n}</span>${k === room ? c.svg('check', 'ic xc-tick') : ''}</button>`).join('')}</div></div>
-      <span class="xc-prev" title="The chat server isn't live yet: other players here are simulated">Preview</span>
+      ${REAL ? '' : '<span class="xc-prev" title="The chat server isn\'t live yet: other players here are simulated">Preview</span>'}
     </div>
     <div class="xc-rains"><div class="xc-rain" data-xc-rain></div><div class="xc-rain" data-xc-pot></div></div>
     <div class="xc-list" data-xc-list aria-live="polite"></div>
@@ -250,6 +252,7 @@ function post(m: HTMLElement | null) {
   if (history.length > 100) history.shift();
   const list = el.querySelector<HTMLElement>('[data-xc-list]');
   if (!list || tab !== 'chat' || el.hidden) return;
+  list.querySelector('[data-xc-quiet]')?.remove();
   list.appendChild(m.cloneNode(true));
   while (list.children.length > 100) list.firstElementChild!.remove();
   if (paused) {
@@ -608,7 +611,8 @@ function setRoom(k: string) {
     /* fine */
   }
   history.length = 0;
-  for (let i = 0; i < 10; i++) post(fakeMsg(c.games().filter((g) => g.status === 'live')));
+  // the Beta has no simulated room: only real people
+  if (!REAL) for (let i = 0; i < 10; i++) post(fakeMsg(c.games().filter((g) => g.status === 'live')));
   render();
 }
 
