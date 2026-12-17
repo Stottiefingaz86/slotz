@@ -765,7 +765,7 @@ const PROMOS: Promo[] = [
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'plinko', ends: 'always', go: 'data-rewards' },
   { id: 'races', title: 'Daily Race: $25k', sub: 'Every wager matters: the top 100 share $25,000 every day', art: 'crash', ends: 'day', go: 'data-view="races"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'blackjack', ends: 'always', go: 'data-view="tournaments"' },
-  { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'emerald-fortune', ends: 'soon', go: 'data-view="challenges"' },
+  { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
 const PROMO_VIEWS = new Set(['promos', 'races', 'tournaments', 'challenges']);
 function promoArt(p: Promo) {
@@ -819,7 +819,7 @@ function promosPage(id: string) {
   const lm = PROMO_META[lead!.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
   return `<section class="pr">
     <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
-    <div class="pr-lead3${lead!.ends === 'soon' ? ' soon' : ''}">
+    <div class="pr-lead3 foil t-none foil-keep${lead!.ends === 'soon' ? ' soon' : ''}"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
       <div class="pl3-t"><span class="lv4-k">${svg(lm.ic)}${esc(lm.kick)}</span>
         <h2>${esc(lead!.title.replace(/^Game of the Week:\s*/, ''))}</h2><p>${esc(lead!.sub)}</p>
         <div class="pl3-acts">${lead!.ends === 'soon' ? '<span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Coming soon</span></span>' : `<button class="lp-btn go" ${lead!.go}>${esc(lm.cta)}</button><span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>${pillText(lead!)}</span></span>`}</div></div>
@@ -2097,7 +2097,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <button class="pb mini-only" data-x aria-label="Close">${svg('close')}</button>
     </div>
     <div class="pl-page">
-      <div class="pl-top">${tour ? '<div class="pl-tourbar" data-pl-tour hidden></div>' : '<div class="pl-jp" data-pl-jp></div>'}<button class="pl-x" data-x aria-label="Close game">${svg('close')}</button></div>
+      ${tour ? '<div class="pl-top"><div class="pl-tourbar" data-pl-tour hidden></div></div>' : ''}
       <div class="pl-frame">
         <div class="player-body" style="--pl-bg:url('${esc(g.tile ?? g.thumb ?? '')}')"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe><div class="pl-live" data-pl-live hidden></div></div>
         <div class="pl-ctrl">
@@ -2108,7 +2108,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>
           <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
           <button class="pc-fair" data-fair>${svg('shield')}<span>Fairness</span></button>
-          ${tour ? `<button class="pc-leave" data-pl-leave>Leave tournament</button>` : `<div class="pc-mode"><button class="${mode === 'fun' ? 'on' : ''}" data-pl-mode="fun">Fun Play</button><button class="${mode === 'real' ? 'on' : ''}" data-pl-mode="real">Real Play</button></div>`}
+          ${tour ? `<button class="pc-leave" data-pl-leave>Leave tournament</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
         </div>
       </div>
       <div class="pl-info">${gameInfo(g)}</div>

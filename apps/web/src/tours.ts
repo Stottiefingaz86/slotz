@@ -207,12 +207,12 @@ export function page() {
       <span class="tm-mid"><span class="tm-top">${stateChip(t)}<small>${when(t)}</small></span><b>${c.esc(t.name)}</b>${stand}</span>${cta(t)}</article>`;
   };
   return `<section class="tp tp2">
-    <div class="bp tp-hero"><i class="bp-sheen" aria-hidden="true"></i>
-      <div class="tp-hero-top">
-        <span class="bp-t"><small>Tournaments</small><b>Same stack. Most profit wins.</b><em>Everyone starts with the same credits. When the clock runs out, the top 10 share the pool in real money.</em></span>
-        <div class="rh2-nums tp-hero-n"><div><small>Live now</small><b>${live}</b></div><div><small>Up for grabs</small><b>${usd(pools)}</b></div><div><small>You’re in</small><b>${mine.length}</b></div></div>
-      </div>
-      <ol class="tp-steps"><li><b>1</b>Join with the entry fee, or free in a freeroll</li><li><b>2</b>Play its games on your tournament credits</li><li><b>3</b>Top 10 by profit are paid when it ends</li></ol>
+    <div class="pr-lead3 tp-hero3 foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+      <span class="pl3-art"><img src="${c.esc(c.game('lantern-lode')?.promo ?? 'art/lantern-lode/promo.jpg')}" alt="" loading="lazy" decoding="async"></span>
+      <div class="pl3-t"><span class="lv4-k">${c.svg('trophy')}Tournaments</span><h2>Same stack. Most profit wins.</h2>
+        <p>Everyone starts with the same credits. When the clock runs out, the top 10 share the pool in real money.</p>
+        <div class="pl3-acts"><span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span><b>${live}</b> live now</span></span><span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span><b>${usd(pools)}</b> up for grabs</span></span>${mine.length ? `<span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>You’re in <b>${mine.length}</b></span></span>` : ''}</div>
+        <p class="tp-how3">Join with the entry fee, or free in a freeroll · Play its games on your tournament credits · Top 10 by profit are paid</p></div>
     </div>
     ${mine.length ? `<div class="tp-sec"><h2>Your tournaments</h2></div><div class="tm-grid">${mine.map(mineRow).join('')}</div>` : ''}
     <div class="tp-sec"><h2>All tournaments</h2><div class="tp-chips" role="tablist">${chips.map(([k, n]) => `<button role="tab" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}" data-tour-f="${k}">${n}</button>`).join('')}</div></div>
@@ -340,12 +340,20 @@ async function join(id: string, btn?: HTMLButtonElement) {
 }
 /** play: straight into the game when there is only one, otherwise pick from the sheet */
 async function playTour(id: string) {
-  const t = list?.find((x) => x.id === id);
-  if (t && t.games.length === 1) {
-    sheet?.close();
-    return c.play(id, t.games[0]!);
+  // straight into the game in tournament mode: the one you're on if it's in this tournament, else its first game
+  let t = list?.find((x) => x.id === id) ?? (lastSheet?.id === id ? lastSheet : undefined);
+  if (!t) {
+    try {
+      t = await c.call<Tour>('tournament', { id });
+    } catch {
+      return open(id);
+    }
   }
-  return open(id);
+  const here = /^#play\/([^/]+)/.exec(location.hash)?.[1];
+  const game = here && t.games.includes(here) ? here : t.games[0];
+  if (!game) return open(id);
+  sheet?.close();
+  return c.play(id, game);
 }
 async function onClick(e: Event) {
   const el = e.target as HTMLElement;
