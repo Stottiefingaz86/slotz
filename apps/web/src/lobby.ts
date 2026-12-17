@@ -1,4 +1,5 @@
 import { skel } from './skel.js';
+import { closePanel, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
@@ -13,7 +14,7 @@ import { openWallet } from './wallet.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
-import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml } from './loyalty.js';
+import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
@@ -62,6 +63,10 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  copy: '<path fill="currentColor" d="M9 3.5h8.5A2.5 2.5 0 0 1 20 6v8.5a2.5 2.5 0 0 1-2.5 2.5H17V9.5A3 3 0 0 0 14 6.5H6.5V6A2.5 2.5 0 0 1 9 3.5Z"/><rect fill="currentColor" x="4" y="8" width="11.5" height="12.5" rx="2.5"/>',
+  panel: '<path fill="currentColor" fill-rule="evenodd" d="M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5Zm8 2v13h4a.5.5 0 0 0 .5-.5V6a.5.5 0 0 0-.5-.5h-4Z"/>',
+  chat: '<path fill="currentColor" d="M5.5 3.5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-6.3l-4.4 3.3c-.66.5-1.6.03-1.6-.8v-2.5H5.5A2.5 2.5 0 0 1 3 15V6a2.5 2.5 0 0 1 2.5-2.5Zm2 6.3a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm4.5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm4.5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z"/>',
+  share: '<path fill="currentColor" d="M12.7 3.3a1 1 0 0 0-1.4 0l-4 4a1 1 0 0 0 1.4 1.4L11 6.4V15a1 1 0 1 0 2 0V6.4l2.3 2.3a1 1 0 0 0 1.4-1.4l-4-4ZM5 13a1 1 0 0 1 1 1v4a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-4a1 1 0 1 1 2 0v4a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18v-4a1 1 0 0 1 1-1Z"/>',
   eye: '<path fill="currentColor" fill-rule="evenodd" d="M12 5c4.6 0 8.2 3.4 9.6 6.2.25.5.25 1.1 0 1.6C20.2 15.6 16.6 19 12 19s-8.2-3.4-9.6-6.2a1.8 1.8 0 0 1 0-1.6C3.8 8.4 7.4 5 12 5Zm0 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>',
   check: '<path fill="currentColor" d="M19.7 6.3a1 1 0 0 1 0 1.4l-9.5 9.5a1 1 0 0 1-1.4 0l-4.5-4.5a1 1 0 1 1 1.4-1.4l3.8 3.8 8.8-8.8a1 1 0 0 1 1.4 0Z"/>',
   settings: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2.6h2.8l.5 2.3c.6.2 1.2.5 1.7.9l2.2-.8 1.4 2.4-1.7 1.6c.1.6.1 1.3 0 1.9l1.7 1.6-1.4 2.4-2.2-.8c-.5.4-1.1.7-1.7.9l-.5 2.3h-2.8l-.5-2.3c-.6-.2-1.2-.5-1.7-.9l-2.2.8-1.4-2.4 1.7-1.6a5.6 5.6 0 0 1 0-1.9L4.8 7.4l1.4-2.4 2.2.8c.5-.4 1.1-.7 1.7-.9l.5-2.3ZM12 14.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" transform="translate(0 1)"/>',
@@ -78,7 +83,8 @@ const CUSTOM: Record<string, string> = {
   resume: '<rect fill="currentColor" x="4" y="5" width="3.6" height="14" rx="1.8"/><path fill="currentColor" d="M10.2 6.6c0-1.25 1.37-2.02 2.44-1.36l8.04 4.95a1.6 1.6 0 0 1 0 2.73l-8.04 4.95c-1.07.66-2.44-.11-2.44-1.36V6.6Z"/>',
   // two cherries on one stalk, a leaf at the top
   slots: '<path fill="currentColor" d="M13.9 2.6c2.4-.5 4.7.3 6.1 1.9-1.9.9-4.1 1-6.1.3-.27.9-.5 1.85-.66 2.85 1.6 1.7 2.8 3.9 3.3 6.2a1 1 0 1 1-1.95.43c-.33-1.5-1-2.95-1.92-4.2-.12 1.3-.13 2.6-.04 3.9a1 1 0 1 1-2 .14c-.17-2.4.05-4.85.66-7.2-1.6.55-3.05 1.55-4.1 2.95a1 1 0 0 1-1.6-1.2C7.2 6 9.2 4.6 11.5 4.05c.65-.67 1.45-1.17 2.4-1.45Z"/><circle fill="currentColor" cx="7" cy="16.6" r="4.2"/><circle fill="currentColor" cx="16.6" cy="17.4" r="4"/><circle fill="var(--hl, rgba(255,255,255,.35))" cx="5.6" cy="15.2" r="1.1"/><circle fill="var(--hl, rgba(255,255,255,.35))" cx="15.3" cy="16.1" r="1"/>',
-  promos: '<path fill="currentColor" d="M3.5 8.2c0-.66.54-1.2 1.2-1.2h14.6c.66 0 1.2.54 1.2 1.2v2.2c0 .44-.36.8-.8.8H4.3a.8.8 0 0 1-.8-.8V8.2ZM4.8 12.7h5.9V21H7.2a2.4 2.4 0 0 1-2.4-2.4v-5.9ZM13.3 12.7h5.9v5.9a2.4 2.4 0 0 1-2.4 2.4h-3.5v-8.3ZM10.7 7h2.6v4.2h-2.6Z"/><path fill="currentColor" d="M12 6.6c-.9-2.3-2.4-3.6-4-3.6a2 2 0 0 0 0 4h4Zm0 0c.9-2.3 2.4-3.6 4-3.6a2 2 0 0 1 0 4h-4Z"/>',
+  // promotions: a scalloped badge with a percent sign cut through it
+  promos: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2.9a2 2 0 0 1 2.8 0l1.2 1.1c.35.3.8.48 1.27.48l1.63.04a2 2 0 0 1 1.97 1.97l.04 1.63c0 .47.18.92.48 1.27l1.1 1.2a2 2 0 0 1 0 2.8l-1.1 1.2c-.3.35-.48.8-.48 1.27l-.04 1.63a2 2 0 0 1-1.97 1.97l-1.63.04c-.47 0-.92.18-1.27.48l-1.2 1.1a2 2 0 0 1-2.8 0l-1.2-1.1a1.98 1.98 0 0 0-1.27-.48l-1.63-.04a2 2 0 0 1-1.97-1.97l-.04-1.63c0-.47-.18-.92-.48-1.27l-1.1-1.2a2 2 0 0 1 0-2.8l1.1-1.2c.3-.35.48-.8.48-1.27l.04-1.63a2 2 0 0 1 1.97-1.97l1.63-.04c.47 0 .92-.18 1.27-.48l1.2-1.1ZM9.4 8.1a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm5.2 5.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm.4-4.4a.9.9 0 0 0-1.27 0l-5 5a.9.9 0 1 0 1.27 1.27l5-5a.9.9 0 0 0 0-1.27Z"/>',
   races: '<path fill="currentColor" d="M5 2.8c.55 0 1 .45 1 1v.5h11.6c.83 0 1.3.94.8 1.6L16.3 8.6l2.1 2.7c.5.66.03 1.6-.8 1.6H6v7.3a1 1 0 1 1-2 0V3.8c0-.55.45-1 1-1Z"/>',
   // a card standing in front of another, a heart cut through it
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
@@ -223,12 +229,14 @@ function shell() {
       <div class="hgroup">
         <button class="hg-btn gift" data-rewards aria-label="Rewards">${svg('gift')}<i class="cnt" data-rw-dot hidden></i></button>
         <button class="hg-btn" data-notes aria-label="Notifications">${svg('bell')}</button>
+        <button class="hg-btn" data-xp-menu aria-label="Chat and For You" aria-haspopup="menu">${svg('panel')}</button>
         <button class="hg-acct" data-account aria-label="Account"><span class="avatar">${svg('user')}</span>${svg('chev', 'ic hg-chev')}</button>
       </div>
       <div class="hg-auth"><button class="ha-in" data-signin="in">Sign in</button><button class="ha-reg" data-signin="up">Register</button></div>
     </div>
     <div class="rw-pop" data-rw-pop hidden></div>
     <div class="hpop" data-hpop hidden></div>
+    <div class="xpm" data-xpm hidden role="menu"><button data-xp-open="chat" role="menuitem">${svg('chat')}<span>Chat</span></button><button data-xp-open="foryou" role="menuitem">${svg('fire')}<span>For You</span></button></div>
   </header>
   <aside class="side" data-sidebar>
     <div class="sn-top">
@@ -278,6 +286,8 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { section: `Inside ${state.studio}` },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
       { label: 'Live Support', icon: 'support', act: 'support' },
+      { label: 'Chat', icon: 'chat', act: 'xp-chat' },
+      { label: 'For You', icon: 'fire', act: 'xp-foryou' },
     ],
   },
   promos: {
@@ -448,6 +458,7 @@ function signIn(mode: 'in' | 'up') {
       <form class="au-form" data-au-form>
         <input type="email" required placeholder="Email" autocomplete="email" value="${esc(prefs.email)}">
         <input type="password" required minlength="6" placeholder="Password" autocomplete="current-password">
+        <input class="au-ref" name="ref" placeholder="Referral code (optional)" autocomplete="off" value="${esc(store.get('refIn', ''))}" ${mode === 'up' ? '' : 'hidden'}>
         <button class="au-go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
       </form>
       <p class="au-note">Demo: any of these signs you back in to your play-money account. Real sign-in arrives with accounts.</p>
@@ -471,6 +482,7 @@ function signIn(mode: 'in' | 'up') {
       const m = tab.dataset.auT as 'in' | 'up';
       panel.querySelectorAll('[data-au-t]').forEach((b) => b.classList.toggle('on', b === tab));
       panel.querySelector('.au-go')!.textContent = m === 'in' ? 'Sign in' : 'Create account';
+      panel.querySelector<HTMLInputElement>('.au-ref')!.hidden = m !== 'up';
       return;
     }
     if (t.closest('[data-au-go]')) done();
@@ -478,6 +490,9 @@ function signIn(mode: 'in' | 'up') {
   panel.querySelector('[data-au-form]')!.addEventListener('submit', (e) => {
     e.preventDefault();
     const em = (panel.querySelector('input[type=email]') as HTMLInputElement).value.trim();
+    const code = (panel.querySelector('.au-ref') as HTMLInputElement).value.trim();
+    if (code && !(panel.querySelector('.au-ref') as HTMLInputElement).hidden)
+      void state.api.call<{ linked: boolean }>('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code }).then((r) => r.linked && toast('Your friend earns on your play, and you’re both set.', 'ok', { title: 'Referral code applied' })).catch(() => undefined);
     if (em && !prefs.email) {
       prefs.email = em;
       store.set('email', em);
@@ -696,6 +711,7 @@ async function settingsClick(t: HTMLElement) {
     await new Promise((r) => setTimeout(r, 900));
     pend.close();
     setFlag('kyc', 'review');
+    addNote({ id: `kyc-${Date.now()}`, kind: 'account', title: 'Documents received', body: 'We’re checking them. This usually takes a few hours.', go: 'data-view="settings"' });
     toast('We’ll let you know when it’s checked.', 'ok', { title: 'Submitted for review' });
   } else if (kind === 'limits') {
     for (const k of ['limD', 'limW', 'limM']) setFlag(k, v(k).replace(/[^\d.]/g, ''));
@@ -793,7 +809,7 @@ function accountPage(view: 'bets' | 'txs') {
             .map((b) => {
               const g = byId(b.gameId);
               const src = g?.thumb ?? g?.tile;
-              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${esc(b.id.slice(-8).toUpperCase())}</span></div>`;
+              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${b.payoutX >= 2 && !b.demo ? `<button class="ac-sh" data-share="${esc(b.id)}" title="Share to chat">${svg('share')}Share</button>` : esc(b.id.slice(-8).toUpperCase())}</span></div>`;
             })
             .join('')}</div>`
         : `<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>No bets here yet</b><p>Your rounds show up here as soon as you play.</p></div>`
@@ -869,6 +885,7 @@ function referPage() {
     ['How much do I earn?', `You get 10% of our edge on every bet your friends place, which works out at ${(r.rate * 100).toFixed(1)}% of what they wager. Wins and losses don’t change it.`],
     ['How long do I earn for?', 'For as long as they play. A friend who joins through your link stays linked to you.'],
     ['Where do I claim my commission?', 'Here, or in Rewards alongside your rakeback and bonuses. It goes straight into your balance.'],
+    ['What is my referral code for?', 'It does the same job as your link. A friend who signs up without the link can type the code on the Register screen, and they’re linked to you.'],
     ['Can I refer myself?', 'No. Commission is only paid on other players, and accounts found referring themselves lose it.'],
   ];
   const rows = r.friends
@@ -888,7 +905,7 @@ function referPage() {
         <div class="rps-in">
           <small>Your referral link</small>
           <div class="rp-link"><span>${esc(link.replace(/^https?:\/\//, ''))}</span><button class="rp-copy" data-rp-copy>Copy</button></div>
-          <div class="rp-meta"><span>Code <b>${esc(r.code)}</b></span><div class="rp-soc">${share.map(([n, u, ic]) => `<a class="rp-sb" href="${esc(u)}" target="_blank" rel="noopener" aria-label="Share on ${n}" title="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></a>`).join('')}<button class="rp-sb" data-rp-native aria-label="More ways to share" title="Share">${svg('ext')}</button></div></div>
+          <div class="rp-meta"><span class="rp-code" title="Friends who sign up without your link can type this code on the Register screen">Or share your code <b>${esc(r.code)}</b><button type="button" class="rp-cc" data-rp-code aria-label="Copy code">${svg('copy')}</button></span><div class="rp-soc">${share.map(([n, u, ic]) => `<a class="rp-sb" href="${esc(u)}" target="_blank" rel="noopener" aria-label="Share on ${n}" title="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></a>`).join('')}<button class="rp-sb" data-rp-native aria-label="More ways to share" title="Share">${svg('ext')}</button></div></div>
           <form class="rp-mail" data-rp-mail><input type="email" required placeholder="Friend’s email" aria-label="Friend’s email"><button>Send invite</button></form>
         </div>
       </div>
@@ -925,6 +942,10 @@ function bindRefer(root: HTMLElement) {
       b.textContent = 'Copy failed';
     }
     setTimeout(() => (b.textContent = 'Copy'), 1600);
+  });
+  root.querySelector('[data-rp-code]')?.addEventListener('click', async () => {
+    await navigator.clipboard?.writeText(refs?.code ?? '').catch(() => undefined);
+    toast('Friends can type it on the Register screen if they don’t use your link.', 'ok', { title: 'Code copied' });
   });
   root.querySelector('[data-rp-native]')?.addEventListener('click', async () => {
     if (navigator.share) {
@@ -1501,6 +1522,7 @@ async function refreshBalance() {
   }
   renderTop();
   void loadLoyalty();
+  void checkDeposits();
 }
 async function refreshBalances() {
   await Promise.all(
@@ -1572,6 +1594,29 @@ let current: { el: HTMLElement; close: () => void; gameId: string } | null = nul
 
 /** Opens a game. Full screen by default; `mini` floats it in a small draggable window over the lobby.
  *  Both are the same element, so switching between them never reloads the game. */
+/** while a game is open: when a round lands big (10× or more), offer to share it to chat. Works for every game, no game changes */
+function watchWins(ov: HTMLElement) {
+  let seen = new Set<string>();
+  let first = true;
+  const tick = async () => {
+    if (!ov.isConnected) return;
+    try {
+      const bets = await state.api.call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 5 });
+      for (const b of bets) {
+        if (seen.has(b.id)) continue;
+        seen.add(b.id);
+        if (!first && b.payoutX >= 10 && b.win > 0)
+          toast(`${b.payoutX.toFixed(2)}× on ${b.game} · ${amt(b.win, b.currency)}`, 'ok', { title: 'Big win!', ms: 9000, action: { label: 'Share to chat', run: () => shareWin({ gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) }) } });
+      }
+      if (seen.size > 50) seen = new Set([...seen].slice(-20));
+    } catch {
+      /* try again next tick */
+    }
+    first = false;
+    setTimeout(tick, 3500);
+  };
+  void tick();
+}
 let launching = '';
 async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   const g = byId(gameId);
@@ -1655,6 +1700,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   };
   window.addEventListener('message', onMsg);
   current = { el: ov, close, gameId };
+  if (mode === 'real') watchWins(ov);
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-x]')) return close();
@@ -1734,31 +1780,74 @@ function info(gameId: string) {
   });
 }
 
-/** Notifications: Daily Missions pinned first, then rewards ready to claim, then new games */
-function notesHtml() {
+/** Notifications: Daily Missions pinned first, then news (promotions, level-ups, deposits, rain, referrals, races).
+ *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
+type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account'; title: string; body: string; at: number; go?: string };
+const NOTE_IC: Record<Note['kind'], string> = { promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield' };
+function notes(): Note[] {
+  try {
+    return JSON.parse(store.get('notes', '[]') || '[]') as Note[];
+  } catch {
+    return [];
+  }
+}
+function addNote(n: Omit<Note, 'at'> & { at?: number }) {
+  const list = notes();
+  if (list.some((x) => x.id === n.id)) return;
+  list.unshift({ ...n, at: n.at ?? Date.now() });
+  store.set('notes', JSON.stringify(list.slice(0, 40)));
+  syncBell();
+}
+const seenAt = () => Number(store.get('notesSeen', '0'));
+function seedNotes() {
   const now = Date.now();
+  addNote({ id: 'promo-gotw', kind: 'promo', title: 'Game of the Week: Power Monger', body: 'Win up to 5,000× your bet. Ends Monday.', go: 'data-play="thunder-wheel"', at: now - 3_600_000 });
+  addNote({ id: 'promo-soon', kind: 'promo', title: 'Races, tournaments and challenges', body: 'They’re on the way. See what’s coming in Promotions.', go: 'data-view="promos"', at: now - 7_200_000 });
+}
+/** news that comes from the player's own account: a new VIP level, a deposit, a friend joining */
+let lastLevel = -1;
+function watchNotes() {
+  if (vip) {
+    const idx = vip.level.index;
+    const known = Number(store.get('noteLevel', '-1'));
+    if (known >= 0 && idx > known) addNote({ id: `level-${idx}`, kind: 'level', title: `You reached ${vip.level.name}`, body: vip.levelUpOwedUsd > 0 ? `Your level-up bonus is waiting in Rewards.` : 'See what your new level unlocks.', go: 'data-view="vip"' });
+    if (idx !== lastLevel) store.set('noteLevel', String(idx));
+    lastLevel = idx;
+  }
+  if (refs) {
+    const known = Number(store.get('noteFriends', '-1'));
+    if (known >= 0 && refs.friends.length > known) addNote({ id: `friend-${refs.friends.length}`, kind: 'friend', title: 'A friend joined with your link', body: 'You’ll earn on every bet they place.', go: 'data-refer' });
+    store.set('noteFriends', String(refs.friends.length));
+  }
+}
+let depCheck = 0;
+async function checkDeposits() {
+  if (Date.now() - depCheck < 30_000 || !signedIn()) return;
+  depCheck = Date.now();
+  try {
+    const txs = await state.api.call<MyTx[]>('lobby', 'myTransactions', { playerId: state.player, limit: 20 });
+    for (const t of txs.filter((x) => x.type === 'deposit' && x.status === 'ok')) addNote({ id: `dep-${t.id}`, kind: 'deposit', title: 'Deposit arrived', body: `${money(t.amount, t.currency)} is in your balance.`, at: t.at });
+  } catch {
+    /* next time */
+  }
+}
+function notesHtml() {
   const items: string[] = [];
   const ms = noteHtml();
   if (ms) items.push(ms);
-  const rw = rewardsCache.filter((x) => x.amount > 0 && x.readyAt <= now);
-  if (rw.length) items.push(`<div class="nt-sec">Rewards ready</div>`);
-  for (const r of rw) {
-    const icon = RW_ICON[r.id] ?? 'gift';
-    items.push(`<button class="nt nt-row" data-rewards><span class="nt-ic">${svg(icon)}</span><span class="nt-t"><b>${esc(r.name)}</b><em>${esc(money(r.amount, state.currency))} ready</em></span><span class="nt-cta">Claim</span></button>`);
-  }
-  const fresh = state.games.filter((x) => x.status === 'live' && now - Date.parse(x.releasedAt) < 30 * 86_400_000).slice(0, 3);
-  if (fresh.length) items.push(`<div class="nt-sec">New releases</div>`);
-  for (const g of fresh) {
-    const src = g.thumb ?? g.tile;
-    items.push(`<button class="nt" data-play="${esc(g.id)}"><span class="nt-ic nt-th">${src ? `<img src="${esc(src)}" alt="">` : ''}</span><span class="nt-t"><b>${esc(g.name)}</b><em>Out now</em></span><span class="nt-cta ghost">Play</span></button>`);
+  const seen = seenAt();
+  const list = notes();
+  if (list.length) items.push(`<div class="nt-sec">Latest</div>`);
+  for (const n of [...list].sort((a, b) => b.at - a.at).slice(0, 12)) {
+    items.push(`<button class="nt nt-row${n.at > seen ? ' new' : ''}" ${n.go ?? ''}><span class="nt-ic">${svg(NOTE_IC[n.kind])}</span><span class="nt-t"><b>${esc(n.title)}</b><em>${esc(n.body)}</em><small class="nt-when">${ago(n.at)}</small></span></button>`);
   }
   return `<div class="hp-head"><b>Notifications</b></div>${
-    items.length ? `<div class="nt-list">${items.join('')}</div>` : `<div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Missions, rewards and new releases show up here.</small></div>`
+    items.length ? `<div class="nt-list">${items.join('')}</div>` : `<div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Promotions, level-ups and deposits show up here.</small></div>`
   }`;
 }
-/** the bell's badge: mission rewards and rewards ready to claim */
+/** the bell's badge: news you haven't opened yet, plus a mission reward that's ready */
 function syncBell() {
-  const n = missionsReady() + rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length;
+  const n = notes().filter((x) => x.at > seenAt()).length + (missionsReady() ? 1 : 0);
   const b = document.querySelector('[data-notes]');
   if (!b) return;
   let dot = b.querySelector<HTMLElement>('.cnt');
@@ -1798,6 +1887,10 @@ function headerPop(kind: 'notes' | 'account') {
         <div class="hp-foot">${esc(prefs.nick || state.player)} · play money</div>`;
   pop.hidden = false;
   syncHeaderPop();
+  if (kind === 'notes') {
+    store.set('notesSeen', String(Date.now()));
+    setTimeout(syncBell, 0);
+  }
 }
 /** Mark the header button whose dropdown is open (Rainbet: lighter button, chevron flips up). */
 function syncHeaderPop() {
@@ -1841,9 +1934,11 @@ async function boot() {
   pressFeedback();
   applyAuth();
   applyPrefs();
+  seedNotes();
   state.api = await connect('');
   // arrived through a friend's referral link: link this player to them (once), then tidy the address bar
   const ref = new URLSearchParams(location.search).get('r');
+  if (ref) store.set('refIn', ref);
   if (ref) {
     void state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
     history.replaceState(null, '', location.pathname + location.hash);
@@ -1879,6 +1974,7 @@ async function boot() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     changed: () => {
+      watchNotes();
       syncBell();
       if ($('[data-nav-panel]').childElementCount) renderNav();
       if (state.view === 'vip') renderContent();
@@ -1908,6 +2004,36 @@ async function boot() {
   });
   await loadPacks();
   shell();
+  initPanel({
+    svg,
+    esc,
+    toast,
+    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    cash: (m) => money(m, state.currency),
+    games: () => state.games.map((g) => ({ id: g.id, name: g.name, thumb: g.thumb, tile: g.tile, kind: kindOf(g), status: g.status })),
+    recent: () => state.recent,
+    launch: (id) => void launch(id, state.mode),
+    me: () => ({ name: prefs.nick || state.player, tier: vip?.level.tier ?? 'none', tierName: vip ? (vip.level.tier === 'none' ? 'Unranked' : vip.level.name) : 'Unranked' }),
+    badge: (t) => badge(t, 'sm'),
+    signedIn,
+    signIn: () => signIn('in'),
+    setBalance: (m) => {
+      state.balance = m;
+      renderTop();
+    },
+    missionNote: noteHtml,
+    rewardsReady: () => rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()),
+    openRewards: () => void openRewards(true),
+    go: (v) => {
+      if (v === 'refer') document.querySelector<HTMLElement>('[data-refer]')?.click();
+      else {
+        state.view = v;
+        renderContent();
+      }
+      window.scrollTo({ top: 0 });
+    },
+    errMsg,
+  });
   renderHero();
   renderPromos();
   renderContent();
@@ -1955,6 +2081,28 @@ async function boot() {
     }
     const av = t.closest<HTMLElement>('[data-view="bets"], [data-view="txs"]');
     if (av) void loadAccount(av.dataset.view as 'bets' | 'txs');
+    const xm = $('[data-xpm]');
+    if (t.closest('[data-xp-menu]')) {
+      xm.hidden = !xm.hidden;
+      return;
+    }
+    if (!t.closest('[data-xpm]')) xm.hidden = true;
+    const xr = t.closest<HTMLElement>('[data-xp-chat], [data-xp-foryou]');
+    if (xr) {
+      setSide(false);
+      return openPanel(xr.matches('[data-xp-chat]') ? 'chat' : 'foryou');
+    }
+    const xo = t.closest<HTMLElement>('[data-xp-open]');
+    if (xo) {
+      xm.hidden = true;
+      return openPanel(xo.dataset.xpOpen as 'chat' | 'foryou');
+    }
+    const sh = t.closest<HTMLElement>('[data-share]');
+    if (sh) {
+      const b = acct.bets?.find((x) => x.id === sh.dataset.share);
+      if (b) shareWin({ gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) });
+      return;
+    }
     if (t.closest('[data-logout]')) return logout();
     const si = t.closest<HTMLElement>('[data-signin]');
     if (si) return signIn(si.dataset.signin as 'in' | 'up');
@@ -2075,6 +2223,7 @@ async function boot() {
       return openSearch();
     }
     if (e.key === 'Escape') {
+      if (panelOpen() && !document.querySelector('.modal')) closePanel();
       walletDrop(false);
       $('[data-rw-pop]').hidden = true;
       $('[data-hpop]').hidden = true;

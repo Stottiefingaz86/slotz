@@ -124,6 +124,8 @@ export interface Player {
   referredAt?: number;
   /** Refer-A-Friend: commission already paid out, in USD */
   refPaidUsd?: number;
+  /** chat rain drops already collected, by rain id */
+  rainClaims?: Record<string, number>;
 }
 
 export interface Session {

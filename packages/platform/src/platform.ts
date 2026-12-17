@@ -698,6 +698,44 @@ export class Platform {
     return { linked: true };
   }
 
+  // ------------------------------------------------------------------ chat: rain and tips (money moves here, never in the page)
+  /** a house rain drops every 15 minutes; joining is open for the first 60 seconds */
+  static RAIN = { every: 15 * 60_000, window: 60_000, poolUsd: 50, seats: 40 };
+  rainInfo(at = this.now()) {
+    const R = Platform.RAIN;
+    const slot = Math.floor(at / R.every);
+    const start = slot * R.every;
+    return { id: `rain-${slot}`, poolUsd: R.poolUsd, seats: R.seats, startsAt: start, closesAt: start + R.window, next: start + R.every };
+  }
+  /** collect a share of the current rain (once per drop, only while it is open) */
+  async rainClaim(operatorId: string, externalId: string, currency: string, id: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const r = this.rainInfo();
+    if (id !== r.id || this.now() > r.closesAt) throw new PlatformError('BAD_REQUEST', 'that rain has ended');
+    if (p.rainClaims?.[id]) throw new PlatformError('BAD_REQUEST', 'you already caught this rain');
+    // each seat gets the pool split evenly, nudged per player so drops feel alive (60% to 140% of a seat)
+    let h = 2166136261;
+    for (const ch of id + p.id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    const shareUsd = Math.round((r.poolUsd / r.seats) * (0.6 + (h % 1000) / 1250) * 100) / 100;
+    const amount = await this.fromUsd(Math.round(shareUsd * MICRO), currency);
+    p.rainClaims = { ...(p.rainClaims ?? {}), [id]: this.now() };
+    await this.store.put('players', p);
+    const balance = await this.adjustBalance(p.id, currency, amount, `rain:${id}`, 'chat');
+    return { amount, balance, shareUsd };
+  }
+  /** spend from your own balance into chat: make it rain on other players, or tip one */
+  async chatSpend(operatorId: string, externalId: string, currency: string, kind: 'rain' | 'tip', amountUsd: number, to: string) {
+    if (!(amountUsd >= 1 && amountUsd <= 1000)) throw new PlatformError('BAD_REQUEST', 'amount must be between $1 and $1,000');
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const amount = await this.fromUsd(Math.round(amountUsd * MICRO), currency);
+    const bal = await this.internal.balance(op, p, currency);
+    if (bal < amount) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance');
+    const balance = await this.adjustBalance(p.id, currency, -amount, `${kind}:${to.slice(0, 40)}`, 'chat');
+    return { amount, balance };
+  }
+
   /** My Bets: the player's own rounds, newest first */
   async myBets(operatorId: string, externalId: string, limit = 100) {
     const id = `${operatorId}:${externalId}`;
