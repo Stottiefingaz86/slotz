@@ -299,11 +299,21 @@ function tickRain() {
     }
   }
   if (!box) return;
-  box.dataset.open = open ? '1' : '';
-  box.classList.toggle('open', open);
-  box.innerHTML = open
-    ? `<span class="xr-ic">${RAIN_IC}</span><span class="xr-t"><small>Rain drop</small><b>${fmtUsd(rain.poolUsd)} · ${rain.seats} players</b></span><span class="xr-clock">${mm}</span>${joined === rain.id ? '<span class="xr-in">Joined</span>' : `<button class="xr-join" data-xc-join>Join rain</button>`}`
-    : `<span class="xr-ic">${RAIN_IC}</span><span class="xr-t"><small>Next rain</small><b>${fmtUsd(rain.poolUsd)} on ${rain.seats} players</b></span><span class="xr-clock">${mm}</span>`;
+  // the banner is a purple foil pack: build it when its state changes, then only the clock ticks (so the foil's shine keeps moving)
+  const key = open ? `open:${joined === rain.id}` : 'next';
+  if (box.dataset.k !== key) {
+    box.dataset.k = key;
+    box.dataset.open = open ? '1' : '';
+    box.className = `xc-rain foil t-pack${open ? ' open' : ''}`;
+    const drops = open ? `<span class="xr-sky" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 7.3 + 3) % 100}%;animation-delay:${(i * 0.37) % 1.6}s;animation-duration:${0.9 + (i % 4) * 0.18}s"></i>`).join('')}</span>` : '';
+    box.innerHTML = `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>${drops}
+      <span class="xr-plate"><i class="rain-holo" aria-hidden="true"></i></span>
+      <span class="xr-t"><small>${open ? 'Raining now' : 'Next rain'}</small><b>${fmtUsd(rain.poolUsd)}</b><em>${open ? `shared by ${rain.seats} players` : `on ${rain.seats} players`}</em></span>
+      <span class="xr-pill"><small>${open ? 'Closes in' : 'Drops in'}</small><b data-xr-clock>${mm}</b></span>
+      ${open ? (joined === rain.id ? '<span class="xr-in">' + c.svg('check') + 'Joined</span>' : '<button class="xr-join" data-xc-join>Join rain</button>') : ''}`;
+  }
+  const clk = box.querySelector('[data-xr-clock]');
+  if (clk) clk.textContent = mm;
 }
 
 // ------------------------------------------------------------------ for you
@@ -318,8 +328,8 @@ function forYouHtml() {
   if (picks.length < 3) picks = games.slice(0, 6);
   const sameKind = picks.filter((g) => g.kind === fav).length >= 3;
   const tile = (g: Game) => `<button class="fy-g" data-xc-play="${c.esc(g.id)}" aria-label="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy"></button>`;
-  const art = (id: string) => games.find((g) => g.id === id)?.promo ?? '';
-  const card = (go: string, title: string, sub: string, img: string) => `<button class="fy-c" data-xc-go="${go}"><span class="fy-ci">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy">` : ''}</span><span class="fy-ct"><b>${c.esc(title)}</b><small>${c.esc(sub)}</small></span></button>`;
+  const card = (go: string, title: string, sub: string, vis: string) => `<button class="fy-c" data-xc-go="${go}">${vis}<span class="fy-ct"><b>${c.esc(title)}</b><small>${c.esc(sub)}</small></span></button>`;
+  const plate = (tier: string, inner: string) => `<span class="fy-ci fy-v"><span class="fy-plate foil t-${c.esc(tier)}"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>${inner}</span></span>`;
   const kindName = fav === 'scratch' ? 'scratch cards' : fav === 'originals' ? 'Originals' : 'slots';
   return `<div class="fy">
     <button class="fy-hi" data-xc-go="vip"><span class="fy-b">${c.badge(me.tier)}</span><span class="fy-ht"><small>Welcome back</small><b>${c.esc(me.name)}</b><span class="fy-bar"><i style="width:${Math.round(me.progress * 100)}%"></i></span><em>${c.esc(me.tierName)}${me.next ? ` · ${c.esc(me.next)}` : ''}</em></span></button>
@@ -327,10 +337,10 @@ function forYouHtml() {
     ${recent.length ? `<section><h4>Jump back in</h4><div class="fy-row">${recent.map(tile).join('')}</div></section>` : ''}
     <section><h4>${sameKind ? `More ${kindName} for you` : 'Picked for you'}</h4><div class="fy-grid">${picks.map(tile).join('')}</div></section>
     <section><h4>Made for you</h4><div class="fy-cards">
-      ${card('vip', 'VIP Club', 'See what your next level pays', art('lantern-lode'))}
-      ${card('refer', 'Refer-A-Friend', 'Earn on your friends’ bets', art('tycoon-street'))}
-      ${card('promos', 'Promotions', 'Races and tournaments soon', art('crash'))}
-      ${card('packs', 'Booster Packs', 'Bonus rounds in a pack', art('thunder-wheel'))}
+      ${card('vip', 'VIP Club', 'See what your next level pays', plate(me.tier, c.badge(me.tier)))}
+      ${card('refer', 'Refer-A-Friend', 'Earn on your friends’ bets', plate('none', '<i class="fy-stamp s-refer" aria-hidden="true"></i>'))}
+      ${card('tournaments', 'Tournaments', 'Freerolls and cash tournaments, live now', plate('none', '<i class="fy-stamp s-promos" aria-hidden="true"></i>'))}
+      ${card('packs', 'Booster Packs', 'Bonus rounds in a pack', '<span class="fy-ci fy-pack"><img src="packs/mega-bonus.jpg" alt="" loading="lazy"></span>')}
     </div></section>
   </div>`;
 }

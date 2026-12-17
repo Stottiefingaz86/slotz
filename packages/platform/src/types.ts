@@ -128,6 +128,30 @@ export interface Player {
   rainClaims?: Record<string, number>;
 }
 
+/** a player's place in a tournament (one per player per tournament) */
+export interface TourEntry {
+  /** `${tourId}|${playerId}` */
+  id: string;
+  tourId: string;
+  playerId: string;
+  /** what the board shows */
+  name: string;
+  /** the currency the fee was paid in, and the prize is paid in */
+  currency: string;
+  paidUsd: number;
+  /** starting stack, micros of credits */
+  start: Micros;
+  /** credits at the last look (the live figure is on the session) */
+  credits: Micros;
+  /** the tournament session the stack lives on */
+  sessionId?: string;
+  joinedAt: number;
+  /** after the end: final rank and prize (USD), and when it was paid */
+  rank?: number;
+  prizeUsd?: number;
+  settledAt?: number;
+}
+
 export interface Session {
   /** opaque token handed to the game client */
   id: string;
@@ -142,6 +166,8 @@ export interface Session {
   lobbyUrl?: string;
   /** fun-mode balance lives on the session */
   funBalance?: Micros;
+  /** a tournament session: funBalance is the entrant's stack of credits */
+  tournamentId?: string;
   /** Crash: the round in progress for this session (crash point stays on the server until it happens) */
   crash?: CrashState;
   /** Chicken: the crossing in progress (car slots stay on the server until it ends) */
@@ -242,6 +268,8 @@ export interface Round {
   tags: string[];
   createdAt: number;
   closedAt?: number;
+  /** played with tournament credits */
+  tournamentId?: string;
   /** set when the round was finished by the recovery sweeper or an admin */
   resolution?: RoundResolution;
   /** played on an operator-granted free spin */
@@ -475,6 +503,8 @@ export interface Settings {
   brand?: Partial<import('./brand.js').Brand>;
   /** house demo (on unless set to false): give a new player a few of the seeded players as referred friends, so Refer-A-Friend has something to show */
   demoReferrals?: boolean;
+  /** demo: tournaments have a simulated field of other entrants */
+  demoTournaments?: boolean;
 }
 
 export interface Collections {
@@ -498,6 +528,7 @@ export interface Collections {
   hooks: HookDelivery;
   packs: Pack;
   packOpens: PackOpen;
+  tourEntries: TourEntry;
 }
 export type Coll = keyof Collections;
 

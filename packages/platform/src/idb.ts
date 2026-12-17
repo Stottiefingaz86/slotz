@@ -1,7 +1,15 @@
 import { matches, sortPage, SORT_KEY, type ListQuery, type Store } from './store.js';
 import type { Coll, Collections } from './types.js';
 
-const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings', 'ledger', 'heads', 'recons', 'freeRounds', 'hooks', 'packs', 'packOpens'];
+const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings', 'ledger', 'heads', 'recons', 'freeRounds', 'hooks', 'packs', 'packOpens', 'tourEntries'];
+/**
+ * Collections added after games shipped live in a second database. Every game page carries its own copy of
+ * this store and opens the main database at version 4; raising that version would lock the shipped games out
+ * (a page can't open a database at a lower version than it has). So the main database stays at 4, and new
+ * collections go here, which only the pages that know about them ever open.
+ */
+const SIDE: Coll[] = ['tourEntries'];
+const MAIN = COLLS.filter((c) => !SIDE.includes(c));
 
 /**
  * IndexedDB store for the in-browser platform demo. Every page of the demo
@@ -11,6 +19,7 @@ const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'ro
 export class IdbStore implements Store {
   readonly kind = 'indexeddb';
   private db!: IDBDatabase;
+  private side!: IDBDatabase;
   constructor(private name = 'slotmaker-platform') {}
 
   static async open(name?: string) {
@@ -18,7 +27,16 @@ export class IdbStore implements Store {
     s.db = await new Promise<IDBDatabase>((res, rej) => {
       const r = indexedDB.open(s.name, 4);
       r.onupgradeneeded = () => {
-        for (const c of COLLS) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
+        for (const c of MAIN) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('IndexedDB blocked'));
+    });
+    s.side = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(`${s.name}-x`, 1);
+      r.onupgradeneeded = () => {
+        for (const c of SIDE) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
@@ -29,7 +47,7 @@ export class IdbStore implements Store {
 
   private req<T>(c: Coll, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => IDBRequest<T>) {
     return new Promise<T>((res, rej) => {
-      const t = this.db.transaction(c, mode);
+      const t = (SIDE.includes(c) ? this.side : this.db).transaction(c, mode);
       const r = fn(t.objectStore(c));
       t.oncomplete = () => res(r.result);
       t.onerror = () => rej(t.error);
@@ -65,7 +83,7 @@ export class IdbStore implements Store {
     for (const [c, rows] of Object.entries(data) as [Coll, unknown[]][]) {
       if (!Array.isArray(rows) || !COLLS.includes(c)) continue;
       await new Promise<void>((res, rej) => {
-        const t = this.db.transaction(c, 'readwrite');
+        const t = (SIDE.includes(c) ? this.side : this.db).transaction(c, 'readwrite');
         const os = t.objectStore(c);
         for (const r of rows) os.put(r);
         t.oncomplete = () => res();

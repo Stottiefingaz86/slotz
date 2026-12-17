@@ -1,5 +1,6 @@
 import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
+import { gameBlock as tourBlock, initTours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
@@ -63,6 +64,11 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  theatre: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-9A2.5 2.5 0 0 1 4.5 5Zm0 2a.5.5 0 0 0-.5.5v9c0 .28.22.5.5.5h15a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-15Zm2.2 3.3L5 12l1.7 1.7a.75.75 0 1 0 1.06-1.06L7.12 12l.64-.64A.75.75 0 1 0 6.7 10.3Zm10.6 0a.75.75 0 0 0 0 1.06l.64.64-.64.64a.75.75 0 1 0 1.06 1.06L19 12l-1.7-1.7a.75.75 0 0 0-1.06 0Z"/>',
+  bars: '<path fill="currentColor" d="M5 12.5a1.5 1.5 0 0 1 1.5-1.5h1A1.5 1.5 0 0 1 9 12.5v6A1.5 1.5 0 0 1 7.5 20h-1A1.5 1.5 0 0 1 5 18.5v-6Zm5-8A1.5 1.5 0 0 1 11.5 3h1A1.5 1.5 0 0 1 14 4.5v14a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-14Zm5 4A1.5 1.5 0 0 1 16.5 7h1A1.5 1.5 0 0 1 19 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5v-10Z"/>',
+  popout: '<path fill="currentColor" d="M6.5 4A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14a1 1 0 1 0-2 0v3.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11c0-.28.22-.5.5-.5H10a1 1 0 1 0 0-2H6.5Zm7.5 0a1 1 0 1 0 0 2h2.6l-5.3 5.3a1 1 0 0 0 1.4 1.4L18 7.4V10a1 1 0 1 0 2 0V5a1 1 0 0 0-1-1h-5Z"/>',
+  users: '<path fill="currentColor" d="M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm7.5 1.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM9 13.5c3.6 0 6.5 1.9 6.5 4.3v.7c0 .83-.67 1.5-1.5 1.5H4c-.83 0-1.5-.67-1.5-1.5v-.7c0-2.4 2.9-4.3 6.5-4.3Zm8.3.3c2.5.3 4.2 1.7 4.2 3.5v.8c0 .5-.4.9-.9.9h-3.6c.03-.16.05-.33.05-.5v-.7c0-1.5-.68-2.9-1.8-4h2.05Z"/>',
+  credits: '<path fill="currentColor" fill-rule="evenodd" d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm0 3.2a.9.9 0 0 0-.9.9v.4c-1.6.3-2.7 1.4-2.7 2.8 0 1.7 1.4 2.4 3.1 2.8 1.3.3 1.7.6 1.7 1.1 0 .5-.5 1-1.4 1-1 0-1.6-.4-1.9-1a.9.9 0 1 0-1.6.8c.5 1 1.5 1.7 2.8 1.9v.4a.9.9 0 1 0 1.8 0v-.4c1.6-.3 2.9-1.3 2.9-2.9 0-1.8-1.5-2.4-3.1-2.8-1.3-.3-1.7-.6-1.7-1.1 0-.4.4-.9 1.3-.9.7 0 1.2.3 1.5.8a.9.9 0 1 0 1.6-.9 3.5 3.5 0 0 0-2.5-1.6v-.4a.9.9 0 0 0-.9-.9Z"/>',
   copy: '<path fill="currentColor" d="M9 3.5h8.5A2.5 2.5 0 0 1 20 6v8.5a2.5 2.5 0 0 1-2.5 2.5H17V9.5A3 3 0 0 0 14 6.5H6.5V6A2.5 2.5 0 0 1 9 3.5Z"/><rect fill="currentColor" x="4" y="8" width="11.5" height="12.5" rx="2.5"/>',
   panel: '<path fill="currentColor" fill-rule="evenodd" d="M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5Zm8 2v13h4a.5.5 0 0 0 .5-.5V6a.5.5 0 0 0-.5-.5h-4Z"/>',
   chat: '<path fill="currentColor" d="M5.5 3.5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-6.3l-4.4 3.3c-.66.5-1.6.03-1.6-.8v-2.5H5.5A2.5 2.5 0 0 1 3 15V6a2.5 2.5 0 0 1 2.5-2.5Zm2 6.3a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm4.5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm4.5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z"/>',
@@ -177,7 +183,8 @@ function inView(g: LobbyGame, v: string) {
       return g.tags.includes(v);
   }
 }
-const viewLabel = (v: string) => (v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
+const PAGE_LABEL: Record<string, string> = { tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
+const viewLabel = (v: string) => PAGE_LABEL[v] ?? (v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
 // ------------------------------------------------------------------ pieces
@@ -742,7 +749,7 @@ const PROMOS: Promo[] = [
   { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'tycoon-street', ends: 'always', go: 'data-refer' },
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'plinko', ends: 'always', go: 'data-rewards' },
   { id: 'races', title: 'Daily Races', sub: 'Climb the leaderboard as you play; the top places share the pool', art: 'crash', ends: 'soon', go: 'data-view="races"' },
-  { id: 'tournaments', title: 'Tournaments', sub: 'Set start, set finish, a prize table for the best results', art: 'blackjack', ends: 'soon', go: 'data-view="tournaments"' },
+  { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'blackjack', ends: 'always', go: 'data-view="tournaments"' },
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'emerald-fortune', ends: 'soon', go: 'data-view="challenges"' },
 ];
 const PROMO_VIEWS = new Set(['promos', 'races', 'tournaments', 'challenges']);
@@ -1385,6 +1392,10 @@ function renderContent() {
     bindRefer($('[data-content]'));
     return;
   }
+  if (!q && state.view === 'tournaments') {
+    $('[data-content]').innerHTML = tourPage();
+    return;
+  }
   if (!q && promo) {
     $('[data-content]').innerHTML = promosPage(state.view);
     return;
@@ -1596,41 +1607,146 @@ function walletSettings() {
 
 // ------------------------------------------------------------------ game overlay
 
-let current: { el: HTMLElement; close: () => void; gameId: string } | null = null;
+let current: { el: HTMLElement; close: () => void; gameId: string; mode: 'real' | 'fun'; tourId: string } | null = null;
 
-/** Opens a game. Full screen by default; `mini` floats it in a small draggable window over the lobby.
- *  Both are the same element, so switching between them never reloads the game. */
-/** while a game is open: when a round lands big (10× or more), offer to share it to chat. Works for every game, no game changes */
-function watchWins(ov: HTMLElement) {
+/** what the live-stats card and big-win toasts watch: this game's rounds since it was opened */
+type Sess = { rounds: MyBet[]; since: number };
+/** while a game is open: keep the live stats card current, and when a round lands big (10× or more) in real money,
+ *  offer to share it to chat. Works for every game, no game changes. */
+function watchRounds(ov: HTMLElement, gameId: string, real: boolean, sess: Sess, onChange: () => void) {
   let seen = new Set<string>();
   let first = true;
   const tick = async () => {
     if (!ov.isConnected) return;
     try {
-      const bets = await state.api.call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 5 });
-      for (const b of bets) {
+      const bets = await state.api.call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 30 });
+      let changed = false;
+      for (const b of [...bets].reverse()) {
         if (seen.has(b.id)) continue;
         seen.add(b.id);
-        if (!first && b.payoutX >= 10 && b.win > 0)
+        if (b.gameId === gameId && b.at >= sess.since && b.status !== 'failed') {
+          sess.rounds.push(b);
+          changed = true;
+        }
+        if (real && !first && !b.demo && b.payoutX >= 10 && b.win > 0)
           toast(`${b.payoutX.toFixed(2)}× on ${b.game} · ${amt(b.win, b.currency)}`, 'ok', { title: 'Big win!', ms: 9000, action: { label: 'Share to chat', run: () => shareWin({ gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) }) } });
       }
-      if (seen.size > 50) seen = new Set([...seen].slice(-20));
+      if (seen.size > 200) seen = new Set([...seen].slice(-80));
+      if (changed) onChange();
     } catch {
       /* try again next tick */
     }
     first = false;
-    setTimeout(tick, 3500);
+    setTimeout(tick, 3000);
   };
   void tick();
 }
+
+/** the live stats card over the game: profit, wagered, wins, losses and a profit line, since the game opened (or reset) */
+function liveHtml(sess: Sess) {
+  const rs = sess.rounds.filter((r) => r.at >= sess.since);
+  const cur = rs[rs.length - 1]?.currency ?? (current?.tourId ? 'credits' : state.currency);
+  let wag = 0, prof = 0, wins = 0, losses = 0;
+  const pts = [0];
+  for (const r of rs) {
+    wag += r.stake;
+    prof += r.win - r.stake;
+    if (r.win > r.stake) wins++;
+    else losses++;
+    pts.push(prof);
+  }
+  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
+  const W = 260, Hh = 64;
+  const xy = pts.map((p, i) => `${((i / Math.max(1, pts.length - 1)) * W).toFixed(1)},${(Hh - 4 - ((p - lo) / span) * (Hh - 8)).toFixed(1)}`).join(' ');
+  const zero = (Hh - 4 - ((0 - lo) / span) * (Hh - 8)).toFixed(1);
+  const m = (v: number) => `${v < 0 ? '−' : ''}${amt(Math.abs(v), cur)}`;
+  return `<div class="pll-h"><b>${svg('bars')}Live stats</b><button data-pl-reset title="Reset">Reset</button><button class="pll-x" data-pl-stats aria-label="Close">${svg('close')}</button></div>
+    <div class="pll-g"><div><small>Profit</small><b class="${prof > 0 ? 'up' : prof < 0 ? 'dn' : ''}">${m(prof)}</b></div><div><small>Wagered</small><b>${amt(wag, cur)}</b></div><div><small>Wins</small><b class="up">${wins}</b></div><div><small>Losses</small><b class="dn">${losses}</b></div></div>
+    <svg class="pll-c" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${zero}" y2="${zero}"/><polyline points="${xy}"/></svg>
+    <p class="pll-n">${rs.length ? `${rs.length} round${rs.length === 1 ? '' : 's'} this session` : 'Play a round to start the chart'}</p>`;
+}
+
+type GameStats = {
+  periods: { label: string; rtp: number | null; wagered: number; bets: number }[];
+  playersToday: number;
+  playing: number;
+  bigWins: WinRow[];
+  luckyWins: WinRow[];
+  mine: { periods: GameStats['periods']; rounds: number; profit: number; best: WinRow | null; recent: WinRow[] };
+};
+type WinRow = { id: string; name: string; mine: boolean; at: number; currency: string; bet: number; win: number; x: number; winUsd: number };
+const agoT = (t: number) => {
+  const s = Math.max(1, Math.round((Date.now() - t) / 1000));
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
+};
+const usdM = (m: number) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function periodTable(ps: GameStats['periods']) {
+  return `<div class="pl-tw"><table class="pl-tb"><thead><tr><th>Period</th><th>RTP</th><th>Total wagered</th><th>Total bets</th></tr></thead><tbody>${ps
+    .map((p) => `<tr><td>${esc(p.label)}</td><td>${p.rtp == null ? '—' : `${(p.rtp * 100).toFixed(2)}%`}</td><td>${p.bets ? usdM(p.wagered) : '—'}</td><td>${p.bets.toLocaleString('en-US')}</td></tr>`)
+    .join('')}</tbody></table></div>`;
+}
+function winsTable(rows: WinRow[]) {
+  if (!rows.length) return `<p class="pl-empty">No wins recorded yet. Yours could be the first.</p>`;
+  return `<div class="pl-tw"><table class="pl-tb wins"><thead><tr><th>Player</th><th>Time</th><th>Bet</th><th>Multiplier</th><th>Payout</th></tr></thead><tbody>${rows
+    .map((r, i) => `<tr class="${r.mine ? 'mine' : ''}"><td><span class="pl-rk">${i + 1}</span>${esc(r.name)}</td><td>${agoT(r.at)}</td><td>${amt(r.bet, r.currency)} <small>${esc(r.currency)}</small></td><td>${r.x.toFixed(2)}×</td><td class="up">${amt(r.win, r.currency)} <small>${esc(r.currency)}</small></td></tr>`)
+    .join('')}</tbody></table></div>`;
+}
+function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null) {
+  if (tab === 'about') {
+    const facts: [string, string][] = [
+      ['RTP', rtpText(g)],
+      ['Volatility', cap(g.volatility)],
+      ['Max win', mult(g.maxWinX)],
+      ['Grid', g.grid],
+      ['Hit rate', g.hitRate ? `1 in ${(1 / g.hitRate).toFixed(1)}` : '—'],
+      ['Bonus buy', g.bonusBuyCost ? `${g.bonusBuyCost}× bet` : 'No'],
+      ['Released', new Date(g.releasedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })],
+      ['Studio', g.studio],
+    ];
+    return `<p class="pl-desc">${esc(g.description)}</p><div class="pl-facts">${facts.map(([k, v]) => `<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')}</div>`;
+  }
+  if (!st) return `<div class="pl-tsk">${'<i></i>'.repeat(5)}</div>`;
+  if (tab === 'you') {
+    if (!signedIn()) return `<p class="pl-empty">Sign in to see your statistics on ${esc(g.name)}.</p>`;
+    const m = st.mine;
+    return `<div class="pl-you"><div><small>Rounds</small><b>${m.rounds.toLocaleString('en-US')}</b></div><div><small>Profit</small><b class="${m.profit > 0 ? 'up' : m.profit < 0 ? 'dn' : ''}">${m.profit < 0 ? '−' : ''}${usdM(Math.abs(m.profit))}</b></div><div><small>Best multiplier</small><b>${m.best ? `${m.best.x.toFixed(2)}×` : '—'}</b></div></div>${periodTable(m.periods)}<p class="pl-note">Real-money rounds only, in USD.</p>`;
+  }
+  const subs: [string, string][] = [['stats', 'Statistics'], ['big', 'Big Wins'], ['lucky', 'Lucky Wins']];
+  return `<div class="pl-subs">${subs.map(([k, n]) => `<button class="${k === sub ? 'on' : ''}" data-pl-sub="${k}">${n}</button>`).join('')}</div>${sub === 'big' ? winsTable(st.bigWins) : sub === 'lucky' ? winsTable(st.luckyWins) : periodTable(st.periods)}`;
+}
+function gameInfo(g: LobbyGame) {
+  const fav = state.favs.has(g.id);
+  const live = state.games.filter((x) => x.status === 'live' && x.id !== g.id);
+  const more = [...live].sort((a, b) => (kindOf(b) === kindOf(g) ? 1 : 0) - (kindOf(a) === kindOf(g) ? 1 : 0)).slice(0, 6);
+  const studioGames = state.games.filter((x) => x.status === 'live' && x.studio === g.studio).length;
+  const initials = g.studio.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  const kindName = (k: string) => (k === 'scratch' ? 'Scratch card' : k === 'originals' ? 'Original' : 'Slot');
+  return `<div class="pl-grid">
+    <section class="pl-card pl-main">
+      <div class="pl-studio"><span class="pl-slogo">${esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
+      <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP ${rtpText(g)}</span><span class="pl-chip">${esc(cap(g.volatility))} volatility</span><span class="pl-chip">Max ${mult(g.maxWinX)}</span></div></div>
+      <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
+      <div class="pl-tbody" data-pl-body>${infoTab(g, 'game', 'stats', null)}</div>
+    </section>
+    <aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl">${more
+      .map((x) => `<button class="pl-fr" data-pl-game="${esc(x.id)}"><span class="pl-fi">${x.promo || x.tile ? `<img src="${esc(x.promo ?? x.tile ?? '')}" alt="" loading="lazy">` : ''}</span><span class="pl-ft"><b>${esc(x.name)}</b><small>${esc(x.studio)}</small><em>${kindName(kindOf(x))} · RTP ${rtpText(x)}</em></span></button>`)
+      .join('')}</div></aside>
+  </div><div data-pl-tours></div>`;
+}
+
 let launching = '';
-async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
+/** Opens a game. On tablets and desktop it opens as a page under the header and beside the menu, Stake's layout:
+ *  the game in a rounded frame with its controls underneath, then the game's statistics and more games.
+ *  Phones get the game full screen. `mini` floats it in a small draggable window over the lobby.
+ *  All are the same element, so switching between them never reloads the game.
+ *  `tourId`: play on that tournament's credits instead of your balance. */
+async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId = '') {
   const g = byId(gameId);
   if (!g) return;
   const brk = Number(stFlags().breakUntil ?? 0);
   if (brk > Date.now()) return void toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' });
   if (mini && innerWidth < 768) mini = false; // phones always get the full player
-  if (current?.gameId === gameId) return setMini(current.el, mini);
+  if (current?.gameId === gameId && current.mode === mode && current.tourId === tourId) return setMini(current.el, mini);
   // games paint the brand they were last opened with (coins, logos) before they hear from the RGS:
   // hand them this casino's current brand first, so a rebrand shows on the very first launch
   try {
@@ -1639,7 +1755,6 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   } catch {
     /* storage blocked: the game still updates after it signs in */
   }
-  current?.close();
   // the tapped tile answers straight away while the session is made
   const tiles = document.querySelectorAll<HTMLElement>(`.tile[data-game="${CSS.escape(gameId)}"], .gbn-card[data-game="${CSS.escape(gameId)}"]`);
   if (launching === gameId) return;
@@ -1647,7 +1762,9 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   tiles.forEach((el) => el.classList.add('launching'));
   let url: string;
   try {
-    const s = await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href });
+    const s = tourId
+      ? await state.api.call<{ launchUrl: string }>('lobby', 'tournamentLaunch', { id: tourId, gameId, playerId: state.player, currency: state.currency, lobbyUrl: location.href })
+      : await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href });
     url = s.launchUrl;
   } catch (e) {
     toast(errMsg(e), 'err');
@@ -1656,15 +1773,18 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
     launching = '';
     setTimeout(() => tiles.forEach((el) => el.classList.remove('launching')), 350);
   }
+  current?.close();
   state.recent = [gameId, ...state.recent.filter((x) => x !== gameId)].slice(0, 12);
   store.set('recent', JSON.stringify(state.recent));
   renderLast();
+  const tour = !!tourId;
   const ov = document.createElement('div');
-  ov.className = kindOf(g) === 'scratch' ? 'player portrait' : 'player'; // scratch cards play in a phone-shaped mini player
+  ov.className = `player${kindOf(g) === 'scratch' ? ' portrait' : ''}${tour ? ' tour' : ''}`; // scratch cards play in a phone-shaped frame
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
+  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Fun money` : `${svg('coin')}${esc(state.currency)}`;
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
-      ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
+      ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
       <span class="grow"></span>
       <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
       <button class="pb full-only" data-fs aria-label="Full screen">${svg('expand')}</button>
@@ -1672,53 +1792,160 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
       <button class="pb mini-only" data-collapse aria-label="Minimise" title="Minimise">${svg('chev', 'ic pb-chev')}</button>
       <button class="pb mini-only" data-x aria-label="Close">${svg('close')}</button>
     </div>
-    <div class="player-body"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+    <div class="pl-page">
+      <div class="pl-top"><button class="pl-back" data-x>${svg('chev', 'ic pl-bk')}<span>${esc(viewLabel(lastBrowse))}</span></button><span class="pl-crumb">${esc(g.name)}</span></div>
+      ${tour ? '<div class="pl-tourbar" data-pl-tour hidden></div>' : ''}
+      <div class="pl-frame">
+        <div class="player-body" style="--pl-bg:url('${esc(g.tile ?? g.thumb ?? '')}')"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe><div class="pl-live" data-pl-live hidden></div></div>
+        <div class="pl-ctrl">
+          <button class="pc" data-fs title="Full screen" aria-label="Full screen">${svg('expand')}</button>
+          <button class="pc" data-theatre title="Theatre mode" aria-label="Theatre mode">${svg('theatre')}</button>
+          <button class="pc" data-pl-stats title="Live stats" aria-label="Live stats">${svg('bars')}</button>
+          <button class="pc" data-to-mini title="Pop out" aria-label="Pop out">${svg('popout')}</button>
+          <span class="pc-cur">${cur}</span>
+          <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
+          <button class="pc-fair" data-fair>${svg('shield')}<span>Fairness</span></button>
+          ${tour ? `<button class="pc-leave" data-pl-leave>Leave tournament</button>` : `<div class="pc-mode"><button class="${mode === 'fun' ? 'on' : ''}" data-pl-mode="fun">Fun Play</button><button class="${mode === 'real' ? 'on' : ''}" data-pl-mode="real">Real Play</button></div>`}
+        </div>
+      </div>
+      <div class="pl-info">${gameInfo(g)}</div>
+    </div>`;
   // the loader stays until the game's page has loaded (and a moment for its first paint)
   ov.querySelector('iframe')!.addEventListener('load', () => setTimeout(() => ov.querySelector('.pl-load')?.classList.add('done'), 350), { once: true });
   document.body.appendChild(ov);
   setMini(ov, mini);
   requestAnimationFrame(() => ov.classList.add('open'));
+  ov.scrollTop = 0;
+  let stopTour: (() => void) | undefined;
   const close = () => {
     ov.classList.remove('open');
     document.body.classList.remove('playing');
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0e1114');
     setTimeout(() => ov.remove(), 250);
     window.removeEventListener('message', onMsg);
+    stopTour?.();
     if (current?.el === ov) current = null;
+    if (tour) void loadTours(true);
+    const sy = Number(ov.dataset.sy ?? 0);
+    if (sy) requestAnimationFrame(() => window.scrollTo({ top: sy }));
     // a round still animating when the game was closed has already been paid: say so when it lands
     const shown = state.balance;
     void refreshBalance().then(() => {
       const gained = state.balance - shown;
-      if (mode === 'real' && gained >= 10_000) {
+      if (mode === 'real' && !tour && gained >= 10_000) {
         sfx.play('balance_win');
-        const amt = ['USDT', 'USDC', 'USD'].includes(state.currency) ? `$${(gained / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : money(gained, state.currency);
-        toast(`${amt} from your last round is in your balance.`, 'ok', { title: 'Balance updated' });
+        const a = ['USDT', 'USDC', 'USD'].includes(state.currency) ? `$${(gained / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : money(gained, state.currency);
+        toast(`${a} from your last round is in your balance.`, 'ok', { title: 'Balance updated' });
       }
     });
     renderContent();
   };
   const onMsg = (e: MessageEvent) => {
     if (e.data?.type === 'slotmaker:close') close();
-    if (e.data?.type === 'slotmaker:balance' && mode === 'real') {
+    if (e.data?.type === 'slotmaker:balance' && mode === 'real' && !tour) {
       state.balance = Math.round(e.data.balance * 1_000_000);
       renderTop();
     }
   };
   window.addEventListener('message', onMsg);
-  current = { el: ov, close, gameId };
-  if (mode === 'real') watchWins(ov);
+  current = { el: ov, close, gameId, mode, tourId };
+  // game page: statistics load in, tournaments on this game appear when known
+  let tab = 'game', sub = 'stats';
+  let stats: GameStats | null = null;
+  const body = $('[data-pl-body]', ov);
+  const drawTab = () => (body.innerHTML = infoTab(g, tab, sub, stats));
+  void state.api
+    .call<GameStats>('lobby', 'gameStats', { gameId, playerId: state.player })
+    .then((s) => {
+      stats = s;
+      drawTab();
+      const meta = ov.querySelector('[data-pl-meta]');
+      if (meta && (s.playing || s.playersToday)) meta.insertAdjacentHTML('afterbegin', `<span class="pl-on"><i></i>${s.playing ? `${s.playing} playing` : `${s.playersToday.toLocaleString('en-US')} played today`}</span>`);
+    })
+    .catch(() => {
+      stats = { periods: [], playersToday: 0, playing: 0, bigWins: [], luckyWins: [], mine: { periods: [], rounds: 0, profit: 0, best: null, recent: [] } };
+      drawTab();
+    });
+  const drawTours = () => {
+    const host = ov.querySelector('[data-pl-tours]');
+    if (host && !tour) host.innerHTML = tourBlock(gameId);
+  };
+  void loadTours().then(drawTours);
+  drawTours();
+  if (tour) stopTour = tourStrip(tourId, $('[data-pl-tour]', ov));
+  // live stats: this game's rounds since it opened
+  const sess: Sess = { rounds: [], since: Date.now() };
+  const live = $('[data-pl-live]', ov);
+  const drawLive = () => {
+    if (!live.hidden) live.innerHTML = liveHtml(sess);
+  };
+  watchRounds(ov, gameId, mode === 'real' && !tour, sess, drawLive);
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-x]')) return close();
-    if (t.closest('[data-fs]')) return void ov.requestFullscreen?.().catch(() => undefined);
+    if (t.closest('[data-fs]')) return void (ov.querySelector('.pl-frame') ?? ov).requestFullscreen?.().catch(() => undefined);
     if (t.closest('[data-to-mini]')) return setMini(ov, true);
     if (t.closest('[data-to-full]')) return setMini(ov, false);
     if (t.closest('[data-collapse]')) return void ov.classList.toggle('collapsed');
+    if (t.closest('[data-theatre]')) {
+      ov.classList.toggle('theatre');
+      return void t.closest('[data-theatre]')!.classList.toggle('on', ov.classList.contains('theatre'));
+    }
+    if (t.closest('[data-pl-stats]')) {
+      live.hidden = !live.hidden;
+      ov.querySelector('.pc[data-pl-stats]')?.classList.toggle('on', !live.hidden);
+      return drawLive();
+    }
+    if (t.closest('[data-pl-reset]')) {
+      sess.since = Date.now();
+      return drawLive();
+    }
+    const pm = t.closest<HTMLElement>('[data-pl-mode]');
+    if (pm) {
+      const m = pm.dataset.plMode as 'real' | 'fun';
+      if (m === mode) return;
+      if (m === 'real' && !signedIn()) return signIn('in');
+      state.mode = m;
+      store.set('mode', m);
+      renderTop();
+      return void launch(gameId, m);
+    }
+    if (t.closest('[data-pl-leave]')) return void launch(gameId, state.mode === 'fun' ? 'fun' : 'real');
+    const tb = t.closest<HTMLElement>('[data-pl-tab]');
+    if (tb) {
+      tab = tb.dataset.plTab!;
+      ov.querySelectorAll('[data-pl-tab]').forEach((b) => b.classList.toggle('on', b === tb));
+      return drawTab();
+    }
+    const sb = t.closest<HTMLElement>('[data-pl-sub]');
+    if (sb) {
+      sub = sb.dataset.plSub!;
+      return drawTab();
+    }
+    const sv = t.closest<HTMLElement>('[data-pl-save]');
+    if (sv) {
+      if (state.favs.has(g.id)) state.favs.delete(g.id);
+      else state.favs.add(g.id);
+      store.set('favs', JSON.stringify([...state.favs]));
+      const on = state.favs.has(g.id);
+      sv.classList.toggle('on', on);
+      sv.querySelector('span')!.textContent = on ? 'Saved' : 'Save game';
+      $$(`[data-fav="${g.id}"]`).forEach((b) => b.classList.toggle('on', on));
+      return;
+    }
+    const pg = t.closest<HTMLElement>('[data-pl-game]');
+    if (pg) return void launch(pg.dataset.plGame!, state.mode === 'fun' ? 'fun' : 'real');
   });
   dragMini(ov);
 }
 
 function setMini(ov: HTMLElement, mini: boolean) {
+  // the game page sits under the header: bring the lobby behind it back to the top so the header shows,
+  // and remember where it was for when the game closes
+  if (!mini && innerWidth >= 768 && !ov.dataset.sy) {
+    ov.dataset.sy = String(scrollY);
+    window.scrollTo({ top: 0 });
+  }
   ov.classList.toggle('mini', mini);
   ov.classList.remove('collapsed');
   if (!mini) ov.style.left = ov.style.top = '';
@@ -2044,6 +2271,25 @@ async function boot() {
       sfx.play(n);
     },
   });
+  initTours({
+    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    esc,
+    svg,
+    toast,
+    errMsg,
+    modal,
+    game: (id) => {
+      const g = byId(id);
+      return g ? { id: g.id, name: g.name, promo: g.promo, tile: g.tile, thumb: g.thumb, kind: kindOf(g) } : undefined;
+    },
+    play: (tourId, gameId) => void launch(gameId, 'fun', false, tourId),
+    signedIn,
+    signIn: () => signIn('in'),
+    balanceChanged: () => void refreshBalance(),
+    refresh: () => {
+      if (state.view === 'tournaments' && !state.q) renderContent();
+    },
+  });
   renderHero();
   renderPromos();
   renderContent();
@@ -2058,6 +2304,8 @@ async function boot() {
 
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    // a game open as a page: going anywhere else in the casino closes it (the wallet, rewards and menus leave it open)
+    if (current && !current.el.classList.contains('mini') && !t.closest('.player, .modal, .lobby-modal') && t.closest('[data-view], [data-refer], [data-missions], [data-msec], [data-acs-close]')) current.close();
     if (!t.closest('.pk-ov') && packClick(t)) return;
     const cl = t.closest<HTMLElement>('[data-claim]');
     if (cl) return void claim(cl.dataset.claim!, cl);

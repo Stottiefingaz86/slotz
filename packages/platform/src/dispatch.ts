@@ -83,6 +83,11 @@ const lobby: Record<string, Handler> = {
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
+  gameStats: (p, a) => p.gameStats(HOUSE, String(a.playerId), String(a.gameId)),
+  tournaments: (p, a) => p.tournaments(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.gameId ? String(a.gameId) : undefined),
+  tournament: (p, a) => p.tournament(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id)),
+  tournamentJoin: (p, a) => p.tournamentJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id)),
+  tournamentLaunch: (p, a) => p.tournamentLaunch(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id), String(a.gameId), a.lobbyUrl),
   launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
   async balance(p, a) {
     try {

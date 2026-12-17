@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { DemoBookSource } from '../src/books.js';
+import { HOUSE } from '../src/dispatch.js';
+import { Platform } from '../src/platform.js';
+import { MemoryStore } from '../src/store.js';
+import { PAYOUT, field, poolUsd, schedule, tourById } from '../src/tournaments.js';
+import { MICRO, type GameEntry } from '../src/types.js';
+
+const SLOT = (id: string): GameEntry => ({
+  id, name: id, studio: 'Raw Studio', mechanic: 'ways', tags: [], grid: '5x4', volatility: 'high', maxWinX: 5000,
+  rtpVariants: { '96': 0.96 }, url: `games/${id}/`, releasedAt: '2026-12-01', status: 'live', description: 'test',
+});
+
+async function setup(now: () => number, demoField = false) {
+  const b = new DemoBookSource();
+  const book = (payout: number) => ({ cost: 1, rtp: payout, books: [{ id: 1, payout, tags: [], events: [] }], weights: [1] });
+  b.add('thunder-wheel', '96', { base: book(3) }); // every spin pays 3×: an easy winner
+  b.add('lantern-lode', '96', { base: book(0) });
+  const p = new Platform({ store: new MemoryStore(), books: b, now });
+  await p.upsertGame(SLOT('thunder-wheel'));
+  await p.upsertGame(SLOT('lantern-lode'));
+  await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 1000 * MICRO, limits: { minBet: 0.1 * MICRO, maxBet: 5000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'test');
+  await p.createSession({ operatorId: HOUSE, playerId: 'ann', gameId: 'thunder-wheel', currency: 'USDT' });
+  await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'thunder-wheel', currency: 'USDT' });
+  await p.adjustBalance(`${HOUSE}:ann`, 'USDT', 100 * MICRO, 'test', 'test');
+  await p.adjustBalance(`${HOUSE}:bob`, 'USDT', 100 * MICRO, 'test', 'test');
+  if (!demoField) await p.updateSettings({ demoTournaments: false }, 'test');
+  return p;
+}
+
+describe('tournament schedule', () => {
+  it('always has one running or next up per template, with a pool and payouts that add up', () => {
+    const now = Date.UTC(2026, 11, 17, 9, 10);
+    const s = schedule(now);
+    expect(s.some((t) => t.state === 'live')).toBe(true);
+    for (const t of s) expect(tourById(t.id, now)?.startsAt).toBe(t.startsAt);
+    expect(PAYOUT.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+    const cash = s.find((t) => t.kind === 'cash')!;
+    expect(poolUsd(cash, 1)).toBe(cash.guaranteeUsd);
+    expect(poolUsd(cash, 1000)).toBe(Math.floor(1000 * cash.entryUsd * 0.9));
+  });
+  it('the demo field is the same for everyone at the same moment', () => {
+    const now = Date.UTC(2026, 11, 17, 9, 10);
+    const t = schedule(now).find((x) => x.state === 'live')!;
+    expect(field(t, now)).toEqual(field(t, now));
+    expect(field(t, now).length).toBeGreaterThan(10);
+  });
+});
+
+describe('tournaments', () => {
+  it('cash entry buys a stack; play moves the board; the winner is paid at the end', async () => {
+    // Power Monger Sprint runs 00:30-02:00 UTC every 3 hours; this is 00:40
+    let now = Date.UTC(2026, 11, 17, 0, 40);
+    const p = await setup(() => now);
+    const t = (await p.tournaments(HOUSE, 'ann', 'USDT')).find((x) => x.key === 'power-sprint' && x.state === 'live')!;
+    expect(t).toBeTruthy();
+    const j = await p.tournamentJoin(HOUSE, 'ann', 'USDT', t.id);
+    expect(j.balance).toBe(1095 * MICRO); // $1,000 starting balance + $100, less the $5 fee
+    await expect(p.tournamentJoin(HOUSE, 'ann', 'USDT', t.id)).rejects.toThrow();
+    await p.tournamentJoin(HOUSE, 'bob', 'USDT', t.id);
+    await expect(p.tournamentLaunch(HOUSE, 'ann', 'USDT', t.id, 'lantern-lode')).rejects.toThrow(); // not in this tournament
+    const s = await p.tournamentLaunch(HOUSE, 'ann', 'USDT', t.id, 'thunder-wheel');
+    expect(s.credits).toBe(1000);
+    for (let i = 0; i < 3; i++) await p.play(s.sessionId, { mode: 'base', bet: 10 * MICRO }); // +20 each
+    // relaunching moves the stack to the new session; the old one stops working
+    const s2 = await p.tournamentLaunch(HOUSE, 'ann', 'USDT', t.id, 'thunder-wheel');
+    expect(s2.credits).toBe(1060);
+    await expect(p.play(s.sessionId, { mode: 'base', bet: 10 * MICRO })).rejects.toThrow();
+    // credits never touch the real balance
+    expect((await p.vip(HOUSE, 'ann', 'USDT')).wageredUsd).toBe(0);
+    const live = await p.tournament(HOUSE, 'ann', 'USDT', t.id);
+    expect(live.board[0]!.name).toBe('You');
+    expect(live.me!.profit).toBe(60);
+    // after the end: ann wins 30% of the $150 guarantee, once
+    now = Date.UTC(2026, 11, 17, 2, 5);
+    await expect(p.play(s2.sessionId, { mode: 'base', bet: 10 * MICRO })).rejects.toThrow();
+    const done = await p.tournament(HOUSE, 'ann', 'USDT', t.id);
+    expect(done.state).toBe('finished');
+    expect(done.me!.settledPrizeUsd).toBe(45);
+    await p.tournament(HOUSE, 'ann', 'USDT', t.id);
+    const txs = await p.myTransactions(HOUSE, 'ann');
+    expect(txs.filter((x) => x.note === `tournament-prize:${t.id}`)).toHaveLength(1);
+  });
+  it('freerolls are free', async () => {
+    const now = Date.UTC(2026, 11, 17, 0, 20); // Hourly Freeroll 00:00-01:00
+    const p = await setup(() => now);
+    const t = (await p.tournaments(HOUSE, 'ann', 'USDT')).find((x) => x.key === 'hourly-freeroll' && x.state === 'live')!;
+    const j = await p.tournamentJoin(HOUSE, 'ann', 'USDT', t.id);
+    expect(j.balance).toBeUndefined();
+    expect(j.credits).toBe(500);
+  });
+});

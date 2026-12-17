@@ -180,8 +180,8 @@ export function vipPage() {
       <i class="tier-mark vp-ghost" aria-hidden="true"></i>
       <div class="vp-intro">
         <span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span>
-        <h1>Play more.<br>Get more back.</h1>
-        <p>Six tiers and thirty levels. Every bet you place moves you up, and every step up pays.</p>
+        <h1>Every wager<br>matters.</h1>
+        <p>The more you play, the more you get back. Every bet counts towards rakeback, level-up cash and bigger missions, across six tiers and thirty levels.</p>
       </div>
       <div class="vp-me foil"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
         <div class="vm-head">${badge(v.level.tier, 'lg')}<div class="vm-t"><small>Your level</small><b>${esc(v.level.name)}</b></div></div>

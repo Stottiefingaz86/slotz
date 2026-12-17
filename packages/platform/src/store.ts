@@ -34,6 +34,7 @@ export const SORT_KEY: { [K in Coll]: keyof Collections[K] & string } = {
   hooks: 'createdAt',
   packs: 'sort',
   packOpens: 'createdAt',
+  tourEntries: 'joinedAt',
 };
 
 /**

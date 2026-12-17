@@ -18,6 +18,7 @@ import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256H
 import { walletCheck } from './walletCheck.js';
 import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
+import { field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
 import { resolveBrand, validateBrand, type Brand } from './brand.js';
@@ -47,6 +48,7 @@ import {
   type SeedPair,
   type Session,
   type Settings,
+  type TourEntry,
   type Tx,
 } from './types.js';
 import { InternalWallet, type Wallet, type WalletCall } from './wallet.js';
@@ -87,6 +89,8 @@ export interface LaunchInput {
   mode?: PlayMode;
   country?: string;
   lobbyUrl?: string;
+  /** a tournament session: play with this stack of credits until the end */
+  tournament?: { id: string; credits: Micros; endsAt: number };
 }
 
 export interface Summary {
@@ -736,12 +740,211 @@ export class Platform {
     return { amount, balance };
   }
 
+  // ------------------------------------------------------------------ game page stats
+  /**
+   * The game page under the player: return to players over 24 hours, 7 and 28 days and all time,
+   * the biggest wins and luckiest multipliers, and the player's own figures. Real money only, in USD.
+   */
+  async gameStats(operatorId: string, externalId: string, gameId: string) {
+    const now = this.now();
+    const me = `${operatorId}:${externalId}`;
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, cur: string) => Math.round(m * (fx[cur] ?? 1));
+    const sum = (rows: { stake: number; win: number; n: number; cur: string }[]) => {
+      let stake = 0, win = 0, bets = 0;
+      for (const r of rows) {
+        stake += usd(r.stake, r.cur);
+        win += usd(r.win, r.cur);
+        bets += r.n;
+      }
+      return { rtp: stake ? win / stake : null, wagered: stake, bets };
+    };
+    const stats = await this.store.list('stats', { where: { gameId } as Partial<DailyStat>, desc: false });
+    const fromDay = (n: number) => dayOf(now - n * DAY);
+    const st = (rows: DailyStat[]) => sum(rows.map((s) => ({ stake: s.stake, win: s.win, n: s.rounds, cur: s.currency })));
+    const live = (await this.store.list('rounds', { where: { gameId, playMode: 'real', status: 'closed' } as Partial<Round>, limit: 4000 })) as Round[];
+    const day = live.filter((r) => r.createdAt >= now - DAY);
+    const rs = (rows: Round[]) => sum(rows.map((r) => ({ stake: r.stake, win: r.win, n: 1, cur: r.currency })));
+    const periods = [
+      { label: 'Last 24 hours', ...rs(day) },
+      { label: 'Last 7 days', ...st(stats.filter((s) => s.day >= fromDay(6))) },
+      { label: 'Last 28 days', ...st(stats.filter((s) => s.day >= fromDay(27))) },
+      { label: 'All time', ...st(stats) },
+    ];
+    const today = new Set(stats.filter((s) => s.day === dayOf(now)).flatMap((s) => s.players));
+    const playing = new Set(live.filter((r) => r.createdAt >= now - 15 * 60_000).map((r) => r.playerId)).size;
+    const show = (r: Round) => ({
+      id: r.id,
+      name: r.playerId === me ? 'You' : (r.playerId.split(':')[1] ?? 'player').slice(0, 3) + '•••',
+      mine: r.playerId === me,
+      at: r.createdAt,
+      currency: r.currency,
+      bet: r.stake,
+      win: r.win,
+      x: r.payoutX,
+      winUsd: usd(r.win, r.currency),
+    });
+    const bigWins = [...live].filter((r) => r.win > 0).sort((a, b) => usd(b.win, b.currency) - usd(a.win, a.currency)).slice(0, 10).map(show);
+    const luckyWins = [...live].filter((r) => r.win > 0).sort((a, b) => b.payoutX - a.payoutX).slice(0, 10).map(show);
+    const mine = live.filter((r) => r.playerId === me);
+    const myAll = (await this.store.list('rounds', { where: { playerId: me, gameId, playMode: 'real', status: 'closed' } as Partial<Round>, limit: 5000 })) as Round[];
+    const within = (n: number) => myAll.filter((r) => r.createdAt >= now - n * DAY);
+    const best = [...myAll].sort((a, b) => b.payoutX - a.payoutX)[0];
+    return {
+      periods,
+      playersToday: today.size,
+      playing,
+      bigWins,
+      luckyWins,
+      mine: {
+        periods: [
+          { label: 'Last 24 hours', ...rs(within(1)) },
+          { label: 'Last 7 days', ...rs(within(7)) },
+          { label: 'Last 28 days', ...rs(within(28)) },
+          { label: 'All time', ...rs(myAll) },
+        ],
+        rounds: myAll.length,
+        profit: myAll.reduce((a, r) => a + usd(r.win - r.stake, r.currency), 0),
+        best: best ? show(best) : null,
+        recent: mine.slice(0, 10).map(show),
+      },
+    };
+  }
+
+  // ------------------------------------------------------------------ tournaments
+  private async tourField(t: TourInstance) {
+    return (await this.settings()).demoTournaments === false ? [] : field(t, this.now());
+  }
+  /** a real entrant's stack right now: it lives on their tournament session while that is open */
+  private async entryCredits(e: TourEntry) {
+    if (!e.sessionId) return e.credits;
+    const s = await this.store.get('sessions', e.sessionId);
+    return s?.funBalance ?? e.credits;
+  }
+  /** everyone in the tournament, best first: real entrants and, in the demo, the simulated field */
+  private async tourBoard(t: TourInstance) {
+    const entries = await this.store.list('tourEntries', { where: { tourId: t.id } as Partial<TourEntry>, limit: 5000 });
+    const rows: { name: string; profit: number; joinedAt: number; playerId?: string; entry?: TourEntry }[] = [];
+    for (const e of entries) {
+      const credits = e.settledAt ? e.credits : await this.entryCredits(e);
+      rows.push({ name: e.name, profit: Math.round(((credits - e.start) / MICRO) * 100) / 100, joinedAt: e.joinedAt, playerId: e.playerId, entry: { ...e, credits } });
+    }
+    for (const f of await this.tourField(t)) rows.push(f);
+    rows.sort((a, b) => b.profit - a.profit || a.joinedAt - b.joinedAt);
+    return { rows, pool: poolUsd(t, rows.length) };
+  }
+  /** once a tournament is over: freeze every stack, rank it, and pay the top 10 their share of the pool */
+  private async settleTour(t: TourInstance) {
+    if (t.state !== 'finished') return;
+    const open = (await this.store.list('tourEntries', { where: { tourId: t.id } as Partial<TourEntry>, limit: 5000 })).filter((e) => !e.settledAt);
+    if (!open.length) return;
+    const { rows, pool } = await this.tourBoard(t);
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      const e = row.entry;
+      if (!e || e.settledAt) continue;
+      const prizeUsd = prizeFor(i + 1, pool);
+      const done: TourEntry = { ...e, rank: i + 1, prizeUsd, settledAt: this.now() };
+      await this.store.put('tourEntries', done);
+      if (prizeUsd > 0) await this.adjustBalance(e.playerId, e.currency, await this.fromUsd(Math.round(prizeUsd * MICRO), e.currency), `tournament-prize:${t.id}`, 'tournament');
+    }
+  }
+  private tourRow(r: { name: string; profit: number; playerId?: string }, rank: number, pool: number, me: string) {
+    return { rank, name: r.playerId === me ? 'You' : r.name, mine: r.playerId === me, profit: r.profit, prizeUsd: prizeFor(rank, pool) };
+  }
+  private async tourView(t: TourInstance, me: string, rowsWanted: number) {
+    await this.settleTour(t);
+    const now = this.now();
+    const { rows, pool } = await this.tourBoard(t);
+    const i = rows.findIndex((r) => r.playerId === me);
+    const mine = i >= 0 ? rows[i]! : undefined;
+    return {
+      ...t,
+      regOpen: now >= t.regOpensAt && now < t.regClosesAt,
+      entrants: rows.length,
+      poolUsd: pool,
+      board: rows.slice(0, rowsWanted).map((r, k) => this.tourRow(r, k + 1, pool, me)),
+      me: mine
+        ? { ...this.tourRow(mine, i + 1, pool, me), credits: Math.round(((mine.entry?.credits ?? 0) / MICRO) * 100) / 100, paidUsd: mine.entry?.paidUsd ?? 0, settledPrizeUsd: mine.entry?.prizeUsd, settled: !!mine.entry?.settledAt }
+        : null,
+    };
+  }
+
+  /** the lobby's tournaments: running, coming up, and the ones that ended in the last day */
+  async tournaments(operatorId: string, externalId: string, currency: string, gameId?: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const now = this.now();
+    const out = [];
+    for (const t of schedule(now)) {
+      if (t.state === 'finished' && now - t.endsAt > DAY) continue;
+      if (gameId && !t.games.includes(gameId)) continue;
+      out.push(await this.tourView(t, p.id, 3));
+    }
+    return out;
+  }
+
+  /** one tournament with its leaderboard (top 50, and your row wherever you are) */
+  async tournament(operatorId: string, externalId: string, currency: string, id: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const t = tourById(id, this.now());
+    if (!t) throw new PlatformError('NOT_FOUND', 'tournament');
+    return this.tourView(t, p.id, 50);
+  }
+
+  /** enter: cash tournaments take the fee from your balance; either way you get the starting stack */
+  async tournamentJoin(operatorId: string, externalId: string, currency: string, id: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    const now = this.now();
+    const t = tourById(id, now);
+    if (!t) throw new PlatformError('NOT_FOUND', 'tournament');
+    if (now < t.regOpensAt) throw new PlatformError('BAD_REQUEST', 'registration hasn’t opened yet');
+    if (now >= t.regClosesAt) throw new PlatformError('BAD_REQUEST', 'registration has closed');
+    const key = `${t.id}|${p.id}`;
+    if (await this.store.get('tourEntries', key)) throw new PlatformError('BAD_REQUEST', 'you’re already in this tournament');
+    let balance: number | undefined;
+    if (t.entryUsd > 0) {
+      const fee = await this.fromUsd(Math.round(t.entryUsd * MICRO), currency);
+      if ((await this.internal.balance(op, p, currency)) < fee) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance for the entry fee');
+      balance = await this.adjustBalance(p.id, currency, -fee, `tournament:${t.id}`, 'tournament');
+    }
+    const e: TourEntry = { id: key, tourId: t.id, playerId: p.id, name: p.externalId, currency, paidUsd: t.entryUsd, start: t.credits * MICRO, credits: t.credits * MICRO, joinedAt: now };
+    await this.store.put('tourEntries', e);
+    return { ok: true, credits: t.credits, balance };
+  }
+
+  /** open one of the tournament's games on your stack of credits */
+  async tournamentLaunch(operatorId: string, externalId: string, currency: string, id: string, gameId: string, lobbyUrl?: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const now = this.now();
+    const t = tourById(id, now);
+    if (!t) throw new PlatformError('NOT_FOUND', 'tournament');
+    if (t.state === 'upcoming') throw new PlatformError('BAD_REQUEST', 'the tournament hasn’t started yet');
+    if (t.state === 'finished') throw new PlatformError('BAD_REQUEST', 'the tournament has finished');
+    if (!t.games.includes(gameId)) throw new PlatformError('BAD_REQUEST', 'that game isn’t part of this tournament');
+    const e = await this.store.get('tourEntries', `${t.id}|${p.id}`);
+    if (!e) throw new PlatformError('BAD_REQUEST', 'enter the tournament first');
+    const credits = await this.entryCredits(e);
+    // one live stack: the session it was on stops working, so the credits can't be played twice
+    if (e.sessionId) {
+      const old = await this.store.get('sessions', e.sessionId);
+      if (old) await this.store.put('sessions', { ...old, expiresAt: Math.min(old.expiresAt, now - 1) });
+    }
+    const s = await this.createSession({ operatorId: op.id, playerId: externalId, gameId, currency, mode: 'fun', lobbyUrl, tournament: { id: t.id, credits, endsAt: t.endsAt } });
+    await this.store.put('tourEntries', { ...e, credits, sessionId: s.sessionId });
+    return { ...s, credits: credits / MICRO, endsAt: t.endsAt };
+  }
+
   /** My Bets: the player's own rounds, newest first */
   async myBets(operatorId: string, externalId: string, limit = 100) {
     const id = `${operatorId}:${externalId}`;
     const names = new Map((await this.games()).map((g) => [g.id, g.name]));
     const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(500, limit) })) as Round[];
-    return rounds.map((r) => ({ id: r.id, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win, payoutX: r.payoutX, mode: r.mode, demo: r.playMode === 'fun', status: r.status }));
+    return rounds.map((r) => ({ id: r.id, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win, payoutX: r.payoutX, mode: r.mode, demo: r.playMode === 'fun' && !r.tournamentId, tournament: r.tournamentId, status: r.status }));
   }
 
   /** Transactions: money in and out that isn't a bet or a win (deposits, rewards and bonuses, packs, refunds) */
@@ -918,9 +1121,10 @@ export class Platform {
       mode,
       rtpVariant: cfg.rtpVariant,
       createdAt: this.now(),
-      expiresAt: this.now() + 12 * 3600_000,
+      expiresAt: input.tournament ? Math.min(this.now() + 12 * 3600_000, input.tournament.endsAt) : this.now() + 12 * 3600_000,
       lobbyUrl: input.lobbyUrl,
-      funBalance: mode === 'fun' ? op.funBalance : undefined,
+      funBalance: input.tournament ? input.tournament.credits : mode === 'fun' ? op.funBalance : undefined,
+      tournamentId: input.tournament?.id,
     };
     if (STATEFUL.includes(game.mechanic)) await this.adoptUnfinished(s);
     await this.store.put('sessions', s);
@@ -941,7 +1145,7 @@ export class Platform {
   private async adoptUnfinished(s: Session) {
     const prev = await this.store.list('sessions', { where: { playerId: s.playerId, gameId: s.gameId } as Partial<Session>, limit: 20 });
     for (const o of prev) {
-      if (o.id === s.id || o.mode !== s.mode) continue;
+      if (o.id === s.id || o.mode !== s.mode || (o.tournamentId ?? '') !== (s.tournamentId ?? '')) continue;
       const bj = o.blackjack && o.blackjack.game.phase !== 'done' ? o.blackjack : undefined;
       const ch = o.chicken?.status === 'open' ? o.chicken : undefined;
       if (!bj && !ch) continue;
@@ -1125,7 +1329,7 @@ export class Platform {
       sessionId: s.id,
       gameId: game.id,
       mode: req.mode,
-      playMode: s.mode,
+      playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency,
       bet,
       stake,
@@ -1318,7 +1522,7 @@ export class Platform {
     const capX = await this.winCap(op, game, bet, s.currency);
     if (capX < game.maxWinX && (!auto || auto > capX)) auto = Math.max(MIN_CASHOUT, capX);
     const round: Round = {
-      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: c.serverSeedHash,
       clientSeed: c.clientSeed, nonce: c.nonce, ticket: c.ticket, status: 'open', tags: ['crash'], createdAt: this.now(),
     };
@@ -1586,7 +1790,7 @@ export class Platform {
     const win = Math.round(bet * payX);
 
     const round: Round = {
-      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: o.bookId, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
       clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: o.ticket, status: 'open', tags: o.tags, createdAt: this.now(),
     };
@@ -1740,7 +1944,7 @@ export class Platform {
     await this.store.put('seeds', seeds);
     const cars = await chickenCars(seeds.serverSeed, seeds.clientSeed, seeds.nonce, req.difficulty);
     const round: Round = {
-      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
       clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: cars, status: 'open', tags: ['chicken', `difficulty:${req.difficulty}`], createdAt: this.now(),
     };
@@ -1940,7 +2144,7 @@ export class Platform {
     const stake = bet + pp + t21;
     const tags = ['blackjack', `pp:${pp}`, `t21:${t21}`];
     const round: Round = {
-      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode,
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
       clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: shoeTicket(shoe), status: 'open', tags, createdAt: this.now(),
     };
