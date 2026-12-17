@@ -61,6 +61,8 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  // a target with an arrow in the bull
+  target: '<path fill="currentColor" fill-rule="evenodd" d="M12 3.2a8.8 8.8 0 1 0 8.73 7.7 1 1 0 0 0-1.98.25A6.8 6.8 0 1 1 12.85 5.25a1 1 0 0 0 .25-1.98A8.9 8.9 0 0 0 12 3.2Zm0 4.4a4.4 4.4 0 1 0 4.36 3.8 1 1 0 0 0-1.98.27A2.4 2.4 0 1 1 12.53 9.66a1 1 0 0 0 .27-1.98A4.4 4.4 0 0 0 12 7.6Z"/><path fill="currentColor" d="M18.2 2.6a.8.8 0 0 1 .8.8v1.6h1.6a.8.8 0 0 1 .57 1.37l-2 2a.8.8 0 0 1-.57.23h-1.47l-4.26 4.27a1 1 0 0 1-1.42-1.42l4.27-4.26V5.73c0-.21.08-.42.23-.57l2-2a.8.8 0 0 1 .25-.56Z"/>',
   // My Bets: a betting slip with lines and a tick
   bets: '<path fill="currentColor" fill-rule="evenodd" d="M6.4 2.8h11.2A2.4 2.4 0 0 1 20 5.2v15.1c0 .66-.74 1.04-1.27.66l-1.53-1.1-1.6 1.15a.8.8 0 0 1-.94 0L13 19.86l-1.6 1.15a.8.8 0 0 1-.94 0l-1.6-1.15-1.66 1.15a.8.8 0 0 1-.93 0L4.73 20.9A.8.8 0 0 1 4 20.25V5.2a2.4 2.4 0 0 1 2.4-2.4Zm1.6 5a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2H8Zm0 4a1 1 0 1 0 0 2h5a1 1 0 1 0 0-2H8Z"/>',
   // Transactions: two arrows, in and out
@@ -274,9 +276,10 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
     title: 'Promotions',
     rows: [
       { section: 'Promotions' },
+      { label: 'All Promotions', icon: 'promos', view: 'promos' },
       { label: 'Races', icon: 'races', view: 'races' },
-      { label: 'Daily Spins', icon: 'wheel', view: 'spins' },
       { label: 'Tournaments', icon: 'trophy', view: 'tournaments' },
+      { label: 'Challenges', icon: 'target', view: 'challenges' },
     ],
   },
   casino: {
@@ -350,18 +353,44 @@ function navChrome() {
   $$('.sn-row[data-view]').forEach((b) => b.classList.toggle('on', !state.q && b.dataset.view === state.view));
 }
 
-/** Promotions: races, daily spins and tournaments (being built; each has its own page soon) */
-const PROMOS = [
-  { id: 'races', icon: 'races', name: 'Races', line: 'Climb the leaderboard as you play. Every bet scores; the top places share the prize pool when the clock runs out.' },
-  { id: 'spins', icon: 'wheel', name: 'Daily Spins', line: 'One free spin of the prize wheel every day. Higher VIP tiers spin a bigger wheel.' },
-  { id: 'tournaments', icon: 'trophy', name: 'Tournaments', line: 'Head-to-head events on chosen games, with a set start and finish and a prize table for the best results.' },
+/** All Promotions: one card per promotion, Stake's layout. Live ones link through; races, tournaments and challenges are being built */
+const nextMonday = () => {
+  const d = new Date();
+  const day = (d.getUTCDay() + 6) % 7;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 7);
+};
+type Promo = { id: string; title: string; sub: string; art: string; pos?: string; ends: 'week' | 'always' | 'soon'; go: string };
+const PROMOS: Promo[] = [
+  { id: 'gotw', title: 'Game of the Week: Power Monger', sub: 'Win up to 5,000× your bet', art: 'thunder-wheel', ends: 'week', go: 'data-play="thunder-wheel"' },
+  { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'chicken', ends: 'week', go: 'data-missions' },
+  { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'lantern-lode', ends: 'always', go: 'data-view="vip"' },
+  { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'packs/mega-bonus.jpg', pos: '50% 30%', ends: 'always', go: 'data-view="packs"' },
+  { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'tycoon-street', ends: 'always', go: 'data-refer' },
+  { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'plinko', ends: 'always', go: 'data-rewards' },
+  { id: 'races', title: 'Daily Races', sub: 'Climb the leaderboard as you play; the top places share the pool', art: 'crash', ends: 'soon', go: 'data-view="races"' },
+  { id: 'tournaments', title: 'Tournaments', sub: 'Set start, set finish, a prize table for the best results', art: 'blackjack', ends: 'soon', go: 'data-view="tournaments"' },
+  { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'emerald-fortune', ends: 'soon', go: 'data-view="challenges"' },
 ];
+const PROMO_VIEWS = new Set(['promos', 'races', 'tournaments', 'challenges']);
+function promoArt(p: Promo) {
+  const src = p.art.includes('/') ? p.art : (byId(p.art)?.promo ?? '');
+  return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" style="object-position:${p.pos ?? '100% 50%'}">` : '';
+}
 function promosPage(id: string) {
-  const order = [...PROMOS].sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0));
+  const end = new Date(nextMonday()).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const order = id === 'promos' ? PROMOS : [...PROMOS].sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0));
+  const title = id === 'promos' ? 'Promotions' : PROMOS.find((p) => p.id === id)?.title ?? 'Promotions';
   return `<section class="pr">
-    <h1 class="pr-h">Promotions</h1>
-    <div class="pr-grid">${order
-      .map((p) => `<button class="pr-card${p.id === id ? ' on' : ''}" data-view="${p.id}"><span class="pr-ic">${svg(p.icon)}</span><b>${esc(p.name)}</b><p>${esc(p.line)}</p><em>Coming soon</em></button>`)
+    <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
+    <div class="pg">${order
+      .map(
+        (p) => `<button class="pg-card${p.id === id ? ' on' : ''}${p.ends === 'soon' ? ' soon' : ''}" ${p.go}>
+          <span class="pg-art">${promoArt(p)}${p.ends === 'soon' ? '<em class="pg-soon">Coming soon</em>' : ''}</span>
+          <span class="pg-body"><b>${esc(p.title)}</b><small>${esc(p.sub)}</small>
+            <span class="pg-end">${p.ends === 'week' ? `<i>Ends at</i><strong>${esc(end)}</strong>` : p.ends === 'always' ? '<i>Runs</i><strong>Always on</strong>' : '<i>Starts</i><strong>Soon</strong>'}</span>
+          </span>
+        </button>`,
+      )
       .join('')}</div>
   </section>`;
 }
@@ -947,7 +976,7 @@ function renderContent() {
   if ($('[data-nav-panel]').childElementCount) renderNav();
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
-  const promo = PROMOS.find((x) => x.id === state.view);
+  const promo = PROMO_VIEWS.has(state.view);
   document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || !!promo));
   if (!q && (state.view === 'bets' || state.view === 'txs')) {
     $('[data-content]').innerHTML = accountPage(state.view);
@@ -959,7 +988,7 @@ function renderContent() {
     return;
   }
   if (!q && promo) {
-    $('[data-content]').innerHTML = promosPage(promo.id);
+    $('[data-content]').innerHTML = promosPage(state.view);
     return;
   }
   if (!q && state.view === 'vip' && LOYALTY_UI) {
