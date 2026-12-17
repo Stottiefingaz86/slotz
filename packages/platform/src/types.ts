@@ -197,6 +197,8 @@ export interface Session {
   createdAt: number;
   expiresAt: number;
   lobbyUrl?: string;
+  /** the free spins the player pressed Play on: they play first unless another set on this game is already under way */
+  freeRoundId?: string;
   /** fun-mode balance lives on the session */
   funBalance?: Micros;
   /** a tournament session: funBalance is the entrant's stack of credits */

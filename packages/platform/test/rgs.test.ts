@@ -161,6 +161,33 @@ describe('free spins', () => {
     expect(c).toMatchObject({ campaignId: 'welcome-dec', spins: 3, used: 1, won: 4 * MICRO, players: 1, active: 0 });
   });
 
+  it('plays one set at a time: the chosen set first, a set under way always finishes first', async () => {
+    const { p, clock } = await setup();
+    const grant = (ref: string, bet: number, days: number) =>
+      p.grantFreeRounds(HOUSE, { playerId: 'fay', campaignId: ref, gameIds: ['g1'], currency: 'USDT', bet: bet * MICRO, count: 3, expiresInDays: days, externalRef: ref }, 'crm');
+    const deposit = await grant('deposit', 0.2, 2);
+    clock.t += 1000;
+    const pack = await grant('pack', 0.5, 30);
+    // nothing started: the set the player pressed Play on comes first, else the one that expires soonest
+    const s1 = await p.createSession({ operatorId: HOUSE, playerId: 'fay', gameId: 'g1', currency: 'USDT', freeRoundId: pack.id });
+    expect((await p.authenticate(s1.sessionId)).freeRounds.map((f) => f.id)).toEqual([pack.id, deposit.id]);
+    const s0 = await p.createSession({ operatorId: HOUSE, playerId: 'fay', gameId: 'g1', currency: 'USDT' });
+    expect((await p.authenticate(s0.sessionId)).freeRounds.map((f) => f.id)).toEqual([deposit.id, pack.id]);
+    // one deposit spin played: that set is under way, so it leads even when the pack set is chosen
+    await p.play(s0.sessionId, { mode: 'base', bet: MICRO, freeRoundId: deposit.id });
+    const s2 = await p.createSession({ operatorId: HOUSE, playerId: 'fay', gameId: 'g1', currency: 'USDT', freeRoundId: pack.id });
+    expect((await p.authenticate(s2.sessionId)).freeRounds.map((f) => f.id)).toEqual([deposit.id, pack.id]);
+    await expect(p.play(s2.sessionId, { mode: 'base', bet: MICRO, freeRoundId: pack.id })).rejects.toThrow(/finish your current free spins/);
+    const mine = await p.myFreeSpins(HOUSE, 'fay');
+    expect(mine.map((f) => [f.id, f.started, f.queued])).toEqual([[deposit.id, true, false], [pack.id, false, true]]);
+    // deposit set finished: the pack set plays
+    await p.play(s2.sessionId, { mode: 'base', bet: MICRO, freeRoundId: deposit.id });
+    await p.play(s2.sessionId, { mode: 'base', bet: MICRO, freeRoundId: deposit.id });
+    const r = await p.play(s2.sessionId, { mode: 'base', bet: MICRO, freeRoundId: pack.id });
+    expect(r.round.bet).toBe(0.5 * MICRO);
+    expect((await p.myFreeSpins(HOUSE, 'fay')).map((f) => [f.id, f.queued])).toEqual([[pack.id, false]]);
+  });
+
   it('replays an unseen feature round on the next launch', async () => {
     const { p } = await setup();
     const { sessionId } = await p.createSession({ operatorId: HOUSE, playerId: 'eve', gameId: 'g1', currency: 'USDT' });

@@ -54,8 +54,9 @@ export class PlatformRgs {
     this.totals = a.tables;
     this.lobbyUrl = a.session.lobbyUrl;
     this.currency = a.session.currency;
-    // a free bonus round (from a pack) comes first: the game opens with it ready
-    this.fr = a.freeRounds?.find((f) => f.remaining > 0 && (f.mode ?? 'base') !== 'base') ?? a.freeRounds?.find((f) => f.remaining > 0);
+    // the RGS sends the sets in the order they play, one at a time: a set under way, then the one the player chose
+    this.queue = (a.freeRounds ?? []).filter((f) => f.remaining > 0);
+    this.fr = this.queue.shift();
     this.gameId = gameIdFromPath();
     if (this.fr) freePill(this.fr, this.currency, 'start', this.gameId);
     // the pill's switch: free spins off plays with the balance at any bet; on again picks them back up
@@ -75,6 +76,8 @@ export class PlatformRgs {
   fun = false;
   /** free spins granted by the operator, in play for this game */
   private fr?: FreeRounds;
+  /** the sets waiting behind it: each starts when the one before is finished */
+  private queue: FreeRounds[] = [];
   private gameId = '';
   private currency = '';
 
@@ -108,7 +111,17 @@ export class PlatformRgs {
     if (res.freeRound) {
       this.fr = res.freeRound;
       freePill(res.freeRound, this.currency, res.freeRound.remaining > 0 ? 'update' : 'done', this.gameId);
-      if (res.freeRound.remaining <= 0) this.fr = undefined;
+      if (res.freeRound.remaining <= 0) {
+        this.fr = undefined;
+        // the next set starts by itself, once the win has had its moment
+        const next = this.queue.shift();
+        if (next)
+          setTimeout(() => {
+            this.fr = next;
+            freePill(next, this.currency, this.frOff ? 'off' : 'next', this.gameId);
+            if (typeof window !== 'undefined') window.dispatchEvent(new Event('sz-free'));
+          }, 3200);
+      }
     }
     const record: Record_ = { nonce: res.round.nonce, clientSeed: res.round.clientSeed, mode, bookId: res.round.bookId, ticket: res.round.ticket, forced: false };
     this.serverSeedHash = res.fairness.serverSeedHash;
@@ -190,7 +203,7 @@ function gameIdFromPath() {
   return typeof location === 'undefined' ? '' : (/\/games\/([\w-]+)\//.exec(location.pathname)?.[1] ?? '');
 }
 
-function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | 'done' | 'off', gameId = '') {
+function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | 'done' | 'off' | 'next', gameId = '') {
   if (typeof document === 'undefined') return;
   const money = (m: number) => {
     const v = m / MICRO;
@@ -228,12 +241,12 @@ function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | '
   el.innerHTML = bonus
     ? phase === 'done'
       ? `<span class="t">FREE BONUS</span><span>${modeName(gameId, f.mode!)}</span><span class="d">·</span><span class="w">You won ${money(f.won)}</span>`
-      : `<span class="t">FREE BONUS</span><span>${modeName(gameId, f.mode!)}</span><span class="d each">·</span><span class="n each">${money(f.bet)} bet</span><span class="d">·</span><span>Press spin</span>`
+      : `<span class="t">${phase === 'next' ? 'NEXT UP' : 'FREE BONUS'}</span><span>${modeName(gameId, f.mode!)}</span><span class="d each">·</span><span class="n each">${money(f.bet)} bet</span><span class="d">·</span><span>Press spin</span>`
     : phase === 'done'
       ? `<span class="t">FREE SPINS</span><span>Complete</span><span class="d">·</span><span class="w">You won ${money(f.won)}</span>`
       : phase === 'off'
         ? `<span class="t">FREE SPINS</span><span class="n">${f.remaining} saved</span><span class="d each">·</span><span class="each">playing with your balance</span>${sw(false)}`
-        : `<span class="t">FREE SPINS</span><span class="n">${f.remaining} left</span><span class="d each">·</span><span class="n each">${money(f.bet)} each</span>${f.won ? `<span class="d">·</span><span class="w">won ${money(f.won)}</span>` : ''}${sw(true)}`;
+        : `<span class="t">${phase === 'next' ? 'NEXT SET' : 'FREE SPINS'}</span><span class="n">${f.remaining} left</span><span class="d each">·</span><span class="n each">${money(f.bet)} each</span>${f.won ? `<span class="d">·</span><span class="w">won ${money(f.won)}</span>` : ''}${sw(true)}`;
   el.classList.toggle('off', phase === 'off');
   requestAnimationFrame(() => el!.classList.add('on'));
   if (phase === 'done') setTimeout(() => el?.classList.remove('on'), 5000);

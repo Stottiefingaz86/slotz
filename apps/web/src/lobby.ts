@@ -1876,8 +1876,44 @@ function rbToast(earned: number) {
   toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
 }
 /** free spins given to the player and not yet played: Rewards lists them with Play */
-type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string };
+type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string; started?: boolean; queued?: boolean };
 let spinsCache: FreeSpins[] = [];
+const spinEach = (f: { bet: number; currency: string }) => `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
+/** free spins play one set at a time per game. Before a new set is played, check for a set already under way on that game:
+ *  if there is one, say so on pack foil (playing now, up next) and let the player choose */
+async function finishFirst(gameId: string, next: { title: string; sub: string }, excludeId = '', laterLabel = 'Later'): Promise<boolean> {
+  const all = await state.api.call<FreeSpins[]>('lobby', 'freeSpins', { playerId: state.player }).catch(() => spinsCache);
+  const busy = all.find((f) => f.gameId === gameId && f.started && f.id !== excludeId);
+  if (!busy) return true;
+  const g = byId(gameId);
+  return new Promise((done) => {
+    let answer = false;
+    const { panel, close } = modal(
+      `<div class="ob-spins ff">
+        <div class="ob-spins-art ob-foil ff-art">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
+          <div class="ob-art-c"><span class="ob-sticker">One set at a time</span><b class="ob-big">${busy.left}<small>free spins left</small></b><p>on <b>${esc(busy.gameName)}</b> at ${spinEach(busy)} each</p></div></div>
+        <div class="ob">
+          <p class="ob-sub">Finish these first. Your new ones start straight after, automatically.</p>
+          <div class="ff-q">
+            <div class="ff-row now"><span class="ff-k">Playing now</span><b>${busy.left} free spins</b><small>${spinEach(busy)} each</small></div>
+            <div class="ff-row"><span class="ff-k">Up next</span><b>${esc(next.title)}</b><small>${esc(next.sub)}</small></div>
+          </div>
+          <button class="ob-go" data-ff-go>Play ${esc(busy.gameName)}</button>
+          <button class="ob-ghost" data-ff-no>${esc(laterLabel)}</button>
+        </div></div>`,
+      { sheet: true, onClose: () => done(answer) },
+    );
+    panel.classList.add('ob-panel', 'ob-panel-spins');
+    foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
+    panel.querySelector('[data-ff-no]')!.addEventListener('click', () => close());
+    panel.querySelector('[data-ff-go]')!.addEventListener('click', () => {
+      answer = true;
+      close();
+    });
+  });
+}
+/** the free spins set to play first when the game opens (the one the player pressed Play on) */
+let launchGrant = '';
 async function loadRewards() {
   const [rw, fs] = await Promise.all([
     state.api.call<Reward[]>('lobby', 'rewards', { playerId: state.player, currency: state.currency }).catch(() => [] as Reward[]),
@@ -1888,7 +1924,7 @@ async function loadRewards() {
   // free spins awarded: a notification, once per award, that plays them
   for (const f of fs) {
     const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
-    addNote({ id: `fs-${f.id}`, kind: 'spins', title: `You've been awarded ${f.total} free spins`, body: `On ${f.gameName}, ${each} each. Tap to play them.`, go: `data-fs-play="${esc(f.gameId)}"` });
+    addNote({ id: `fs-${f.id}`, kind: 'spins', title: `You've been awarded ${f.total} free spins`, body: `On ${f.gameName}, ${each} each. Tap to play them.`, go: `data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}"` });
   }
   // the badge counts rewards ready to claim, free spins to play and pack prizes waiting to be played
   const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length + spinsCache.length + unclaimed().length;
@@ -1917,7 +1953,10 @@ function renderRewards() {
   const spins = spinsCache.length
     ? `<div class="rw-spins">${spinsCache.map((f) => {
         const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
-        return `<div class="rw-row rw-fs"><span class="rw-ic">${svg('slots')}</span><div class="rw-t"><b>${f.left} Free Spins</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}">Play</button></div>`;
+        // a set waiting behind one under way on the same game: it starts by itself when that one is done
+        return f.queued
+          ? `<div class="rw-row rw-fs"><span class="rw-ic">${svg('slots')}</span><div class="rw-t"><b>${f.left} Free Spins</b><small>${esc(f.gameName)} · ${each} each · up next, after your current spins</small></div><button class="btn-claim next" data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}">Up next</button></div>`
+          : `<div class="rw-row rw-fs"><span class="rw-ic">${svg('slots')}</span><div class="rw-t"><b>${f.left} Free Spins</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}">Play</button></div>`;
       }).join('')}</div>`
     : '';
   // rakeback lives in the top card only: its amount and Claim sit there
@@ -2729,13 +2768,16 @@ let launching = '';
  *  All are the same element, so switching between them never reloads the game.
  *  `tourId`: play on that tournament's credits instead of your balance. */
 async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId = '') {
+  const grant = mode === 'real' && !tourId ? launchGrant : '';
+  launchGrant = '';
   const g = byId(gameId);
   if (!g) return;
   crm('game.clicked', { gameId, mode, from: state.view });
   const brk = Number(stFlags().breakUntil ?? 0);
   if (brk > Date.now()) return void toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' });
   if (mini && innerWidth < 768) mini = false; // phones always get the full player
-  if (current?.gameId === gameId && current.mode === mode && current.tourId === tourId) return setMini(current.el, mini);
+  // already open: bring it back, unless a set of free spins was chosen, which needs a fresh session to load it
+  if (current?.gameId === gameId && current.mode === mode && current.tourId === tourId && !grant) return setMini(current.el, mini);
   // games paint the brand they were last opened with (coins, logos) before they hear from the RGS:
   // hand them this casino's current brand first, so a rebrand shows on the very first launch
   try {
@@ -2753,7 +2795,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   try {
     const s = tourId
       ? await state.api.call<{ launchUrl: string }>('lobby', 'tournamentLaunch', { id: tourId, gameId, playerId: state.player, currency: state.currency, lobbyUrl: location.href })
-      : await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href });
+      : await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href, freeRoundId: grant || undefined });
     url = s.launchUrl;
   } catch (e) {
     toast(errMsg(e), 'err');
@@ -3500,7 +3542,11 @@ async function boot() {
     setBalance: (m) => {
       rollBalance(m);
     },
-    launch: (id) => void launch(id, 'real'),
+    launch: (id, grant) => {
+      launchGrant = grant ?? '';
+      void launch(id, 'real');
+    },
+    finishFirst,
     changed: () => {
       if (state.view === 'packs') renderContent();
       // a prize kept, played or sold: the Rewards badge and list follow
@@ -3727,7 +3773,16 @@ async function boot() {
       $('[data-hpop]').hidden = true;
       syncHeaderPop();
       setSide(false);
-      return void launch(fsp.dataset.fsPlay!, 'real');
+      const gid = fsp.dataset.fsPlay!;
+      const fid = fsp.dataset.fsGrant ?? '';
+      const f = spinsCache.find((x) => x.id === fid);
+      // another set on this game is under way: say so first (this set plays straight after it)
+      void finishFirst(gid, f ? { title: `${f.left} free spins`, sub: `${spinEach(f)} each` } : { title: 'Your new free spins', sub: 'Straight after' }, fid).then((go) => {
+        if (!go) return;
+        launchGrant = fid;
+        void launch(gid, 'real');
+      });
+      return;
     }
     const rt = t.closest<HTMLElement>('[data-rw-tab]');
     if (rt) {

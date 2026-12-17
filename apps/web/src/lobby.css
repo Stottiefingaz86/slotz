@@ -4212,3 +4212,23 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
 .wl-more { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 /* the game bar: Close (or "Exit to real play" before it) always sits at the far right, whether or not the logo spacer shows */
 .pl-ctrl > :is(.pc-leave, .pc-close):not(.pc-leave + .pc-close) { margin-left: auto; }
+/* free spins waiting behind a set under way: grey, it explains itself on tap */
+.btn-claim.next { background: var(--s2); color: var(--muted); font-weight: 600; }
+.btn-claim.next:hover:not([disabled]) { background: #2c363e; color: var(--text); }
+/* banners keep their width: three across when there's room, otherwise they scroll sideways (never squashed) */
+.gbn-track { grid-auto-columns: max(340px, calc((100% - 32px) / 3)); }
+@media (max-width: 1100px) { .gbn-track { grid-auto-columns: max(340px, calc((100% - 16px) / 2)); } }
+.gbn-cta { white-space: nowrap; flex: none; }
+@media (max-width: 767px) { .gbn-track { grid-auto-columns: 86%; } }
+/* free spins, one set at a time: the set playing now and the one up next */
+.ff .ff-art { height: 220px; }
+.ff-q { display: grid; gap: 6px; margin: 2px 0 4px; }
+.ff-row { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #232a31; font-size: 14px; }
+.ff-row b { font-weight: 800; color: var(--text); }
+.ff-row small { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ff-k { font-size: 10.5px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #8f99a6; }
+.ff-row.now { box-shadow: inset 0 0 0 1px rgba(232, 236, 240, 0.18); background: linear-gradient(135deg, #2a2f36, #1c2127); }
+.ff-row.now .ff-k { color: #e8ecf0; }
+@media (max-width: 760px) { .ff .ff-art { height: 168px; } }
+/* the finish-first sheet: the game's banner art fills the top, text on its dark side */
+.ff .ob-spins-art.ob-foil > img { inset: 0; top: 0; left: 0; width: 100%; height: 100%; max-width: none; transform: none; object-fit: cover; object-position: 100% 30%; -webkit-mask: none; mask: none; filter: none; }

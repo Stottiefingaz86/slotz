@@ -112,7 +112,7 @@ const lobby: Record<string, Handler> = {
   tournamentJoin: (p, a) => p.tournamentJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id)),
   tournamentRebuy: (p, a) => p.tournamentRebuy(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id)),
   tournamentLaunch: (p, a) => p.tournamentLaunch(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id), String(a.gameId), a.lobbyUrl),
-  launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl }),
+  launch: (p, a) => p.createSession({ operatorId: HOUSE, playerId: String(a.playerId), gameId: a.gameId, currency: a.currency ?? 'USDT', mode: a.mode === 'fun' ? 'fun' : 'real', lobbyUrl: a.lobbyUrl, freeRoundId: a.freeRoundId ? String(a.freeRoundId) : undefined }),
   async balance(p, a) {
     try {
       return { balance: await p.playerBalance(`${HOUSE}:${a.playerId}`, a.currency) };

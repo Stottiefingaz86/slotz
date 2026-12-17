@@ -7,6 +7,7 @@ import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import './packs.css';
 import type { PlatformClient } from '../../../packages/platform/src/client.js';
+import { modeName } from '../../../packages/platform/src/packs.js';
 import { errMsg, esc, toast } from './ui.js';
 
 export interface ShopPrize {
@@ -31,7 +32,9 @@ export interface PackCtx {
   /** art for a game: promo banner (landscape) */
   promo: (gameId: string) => string | undefined;
   setBalance: (micros: number) => void;
-  launch: (gameId: string) => void;
+  launch: (gameId: string, grantId?: string) => void;
+  /** free spins play one set at a time: true when nothing else is under way on the game, or the player chose to go on */
+  finishFirst: (gameId: string, next: { title: string; sub: string }, excludeId?: string, laterLabel?: string) => Promise<boolean>;
   /** lobby was re-rendered (e.g. prizes changed) */
   changed: () => void;
 }
@@ -838,12 +841,18 @@ function showResult(p: ShopPack, opens: Opened[], i: number) {
 
 export async function redeem(o: Opened, btn?: HTMLButtonElement) {
   if (btn) btn.disabled = true;
+  // free spins already under way on this game finish first: say so, and let the player keep the prize for later instead
+  const next = o.prize.kind === 'bonus' ? { title: modeName(o.prize.gameId, o.prize.mode), sub: `Free bonus round · ${cash(o.prize.bet, o.currency)} bet` } : { title: `${o.prize.count} free spins`, sub: `${cash(o.prize.bet, o.currency)} each` };
+  if (!(await ctx.finishFirst(o.prize.gameId, next, '', 'Keep for later'))) {
+    if (btn) btn.disabled = false;
+    return;
+  }
   try {
-    const r = await ctx.api().call<{ gameId: string }>('lobby', 'redeemPack', { playerId: ctx.player(), openId: o.id });
+    const r = await ctx.api().call<{ gameId: string; grant: { id: string } }>('lobby', 'redeemPack', { playerId: ctx.player(), openId: o.id });
     prizes = prizes.map((x) => (x.id === o.id ? { ...x, status: 'redeemed' } : x));
     ctx.changed();
     closeOverlay();
-    ctx.launch(r.gameId);
+    ctx.launch(r.gameId, r.grant?.id);
   } catch (e) {
     if (btn) btn.disabled = false;
     toast(errMsg(e), 'err');

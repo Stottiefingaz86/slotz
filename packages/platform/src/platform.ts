@@ -95,6 +95,13 @@ export const can = (role: Role, p: Permission) => ROLE_PERMS[role].includes(p);
 const DAY = 86_400_000;
 export const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 
+/** free spins play one set at a time per game: a set under way finishes first, then the set the player chose,
+ *  then a free bonus round, then whichever expires soonest */
+export function orderGrants<T extends { id: string; used: number; expiresAt: number; mode?: string }>(rows: T[], prefer?: string): T[] {
+  const rank = (g: T) => (g.used > 0 ? 0 : g.id === prefer ? 1 : (g.mode ?? 'base') !== 'base' ? 2 : 3);
+  return [...rows].sort((a, b) => rank(a) - rank(b) || a.expiresAt - b.expiresAt);
+}
+
 export interface LaunchInput {
   operatorId: string;
   playerId: string;
@@ -103,6 +110,8 @@ export interface LaunchInput {
   mode?: PlayMode;
   country?: string;
   lobbyUrl?: string;
+  /** play these free spins first (the set the player pressed Play on) */
+  freeRoundId?: string;
   /** a tournament session: play with this stack of credits until the end */
   tournament?: { id: string; credits: Micros; endsAt: number };
 }
@@ -1984,6 +1993,7 @@ export class Platform {
       lobbyUrl: input.lobbyUrl,
       funBalance: input.tournament ? input.tournament.credits : mode === 'fun' ? op.funBalance : undefined,
       tournamentId: input.tournament?.id,
+      freeRoundId: input.freeRoundId || undefined,
     };
     if (STATEFUL.includes(game.mechanic)) await this.adoptUnfinished(s);
     await this.store.put('sessions', s);
@@ -2056,19 +2066,17 @@ export class Platform {
       maxWinAmount: op.limits.maxWin ? Math.floor(op.limits.maxWin / ((await this.settings()).fxToUsd[s.currency] ?? 1)) : 0,
       fairness: { serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, nonce: seeds.nonce },
       cart: game.collector ? { count: p.carts?.[game.id] ?? 0, capacity: game.collector.capacity } : undefined,
-      freeRounds: s.mode === 'real' ? await this.freeRoundsFor(p.id, game.id, s.currency) : [],
+      freeRounds: s.mode === 'real' ? await this.freeRoundsFor(p.id, game.id, s.currency, s.freeRoundId) : [],
       brand: await this.brand(op.id),
       resume: await this.unseenFeature(s),
     };
   }
 
-  /** active free-spin grants this player can use in this game */
-  private async freeRoundsFor(playerId: string, gameId: string, currency: string) {
+  /** active free-spin grants this player can use in this game, in the order they play: one set at a time */
+  private async freeRoundsFor(playerId: string, gameId: string, currency: string, prefer?: string) {
     const now = this.now();
-    const rows = await this.store.list('freeRounds', { where: { playerId, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 });
-    return rows
-      .filter((g) => g.expiresAt > now && g.currency === currency && g.gameIds.includes(gameId))
-      .sort((a, b) => a.expiresAt - b.expiresAt)
+    const rows = (await this.store.list('freeRounds', { where: { playerId, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[];
+    return orderGrants(rows.filter((g) => g.expiresAt > now && g.used < g.total && g.currency === currency && g.gameIds.includes(gameId)), prefer)
       .map((g) => ({ id: g.id, campaignId: g.campaignId, remaining: g.total - g.used, total: g.total, bet: g.bet, won: g.won, expiresAt: g.expiresAt, mode: g.mode ?? 'base' }));
   }
 
@@ -2154,6 +2162,14 @@ export class Platform {
       if (grant.status !== 'active' || grant.used >= grant.total) throw new PlatformError('BAD_REQUEST', 'no free spins left');
       if (grant.expiresAt <= this.now()) throw new PlatformError('BAD_REQUEST', 'free spins expired');
       if (!grant.gameIds.includes(game.id) || grant.currency !== s.currency || s.mode !== 'real' || req.mode !== (grant.mode ?? 'base')) throw new PlatformError('BAD_REQUEST', 'free spins not valid here');
+      if (grant.used === 0) {
+        const id = grant.id;
+        const now = this.now();
+        const busy = ((await this.store.list('freeRounds', { where: { playerId: p.id, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[]).find(
+          (g) => g.id !== id && g.used > 0 && g.used < g.total && g.expiresAt > now && g.gameIds.includes(game.id),
+        );
+        if (busy) throw new PlatformError('BAD_REQUEST', 'finish your current free spins first');
+      }
     }
     // a collector bonus is only ever played by the platform itself, when the collector fills (or as a granted bonus)
     if (!internal && !grant && game.collector && req.mode === game.collector.mode) throw new PlatformError('BAD_REQUEST', 'mode not playable');
@@ -3922,13 +3938,18 @@ export class Platform {
     const now = this.now();
     const rows = (await this.store.list('freeRounds', { where: { playerId: `${operatorId}:${externalId}`, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[];
     const games = new Map((await this.store.list('games', { limit: 500 })).map((g) => [g.id, g]));
-    return rows
-      .filter((g) => g.expiresAt > now && g.used < g.total && g.gameIds.some((id) => games.get(id)?.status === 'live'))
-      .sort((a, b) => a.expiresAt - b.expiresAt)
-      .map((g) => {
-        const gameId = g.gameIds.find((id) => games.get(id)?.status === 'live')!;
-        return { id: g.id, campaignId: g.campaignId, gameId, gameName: games.get(gameId)?.name ?? gameId, left: g.total - g.used, total: g.total, bet: g.bet, currency: g.currency, won: g.won, expiresAt: g.expiresAt, mode: g.mode };
-      });
+    const live = orderGrants(rows.filter((g) => g.expiresAt > now && g.used < g.total && g.gameIds.some((id) => games.get(id)?.status === 'live')));
+    const firstOn = new Map<string, FreeRoundGrant>();
+    return live.map((g) => {
+      const gameId = g.gameIds.find((id) => games.get(id)?.status === 'live')!;
+      const ahead = firstOn.get(gameId);
+      if (!ahead) firstOn.set(gameId, g);
+      // under way: some spins used. queued: another set on this game is under way, so this one starts after it
+      return {
+        id: g.id, campaignId: g.campaignId, gameId, gameName: games.get(gameId)?.name ?? gameId, left: g.total - g.used, total: g.total, bet: g.bet, currency: g.currency, won: g.won, expiresAt: g.expiresAt, mode: g.mode,
+        started: g.used > 0, queued: !!ahead && ahead.used > 0,
+      };
+    });
   }
 
   /** grants rolled up per campaign: reach, spins used and what they paid */
