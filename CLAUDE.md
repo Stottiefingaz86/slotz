@@ -43,7 +43,11 @@ Owner: Chris, who directs only through chat. There are no human artists, animato
 - **The first-time game tour** covers the player bar only (your view, demo/balance, close). No in-game tour and no Fairness button on the bar.
 
 ## Business decisions
-- **Offshore, crypto-first.** No player-set limits (deposit, loss, session) and no payments approval queue: crypto deposits and withdrawals go through instantly. A payment stops only when KYC is needed (staff mark a player "KYC required" in Player 360).
+- **Offshore, crypto-first.** No player-set limits (deposit, loss, session) and no payments approval queue. A payment stops only when KYC is needed (staff mark a player "KYC required" in Player 360).
+- **Deposits are pending until confirmed** (`packages/platform/src/payments.ts`): crypto waits for its network's confirmations (Tron 20, Ethereum 12, Bitcoin 1 …), a card for the bank's approval; only then is the balance credited (and the welcome spins granted). Test deposits play this out on a timer; a real cashier/provider calls `confirmPayment`. The wallet shows deposits on their way; the wallet button spins while one is pending; "Deposit confirmed" when it lands (no "ready to play" popup).
+- **VIP:** one level per tier by lifetime wager: Bronze $1k, Silver $20k, Gold $100k, Platinum $500k, Diamond $3M, Black $10M, Obsidian $25M. Each tier pays its rank-up cash once (editable in Promotions & VIP). Originals count double.
+- **Rewards drawer:** free spins to play first (with Play), rakeback in the top card only; buttons are purple only when there's something to claim (Refer friends stays active); everything else is grey.
+- **Free spins in game:** the Free Spins pill has an ON/OFF switch; off plays with the balance and keeps the spins saved.
 - **All bonuses are cash.** No bonus balance, no wagering requirement.
 - **Weekly and monthly rewards** are a % of the period's wager, with a cap.
 - **The CRM layer** is events → profile → segments → triggers → cash bonus, with Optimove plugged in later. See `docs/project/plans/crm-and-bonus-engine.md`.
