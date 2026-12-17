@@ -3595,3 +3595,9 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
 .hdr-r .ha-in, .hdr-r .ha-reg { height: 48px; padding: 0 20px; border-radius: 8px; }
 @media (min-width: 768px) { .hdr-r .ha-in, .hdr-r .ha-reg { height: 58px; padding: 0 24px; border-radius: 12px; font-size: 15px; } }
 @media (max-width: 767px) { .hdr-r .ha-in, .hdr-r .ha-reg { height: 38px; padding: 0 14px; } }
+
+/* game launcher: the logo sits on the bar's true centre, not between the two button groups (the left one is wider) */
+@media (min-width: 768px) {
+  .player:not(.mini) .pl-ctrl { position: relative; }
+  .player:not(.mini) .pc-mid .logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+}
