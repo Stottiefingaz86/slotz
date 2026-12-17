@@ -154,7 +154,7 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
       const set = (seed?.settings?.[0] ?? undefined) as unknown as Record<string, unknown> | undefined;
       if (set && !have) {
         const { seededAt: _a, seedVersion: _b, ...keep } = set;
-        await store.put('settings', { ...keep, id: 'global', demoTournaments: false } as never);
+        await store.put('settings', { ...keep, id: 'global', demoTournaments: false, showOtp: true, testDeposits: true } as never);
       }
     }
     if (seed && !real && stamp !== seed.version) {
@@ -189,7 +189,11 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     if (opts.maths) books.add(opts.maths.gameId, opts.maths.variant, opts.maths.modes);
     const platform = new Platform({ store, books, launchBase: base });
     // Real Site: no simulated players anywhere (feed, playing counts, races, tournaments)
-    if (real && (await platform.settings()).demoTournaments !== false) await platform.updateSettings({ demoTournaments: false }, 'system');
+    // (no email service or cashier in a browser yet: sign-up codes show on screen and deposits are logged test deposits)
+    if (real) {
+      const st = await platform.settings();
+      if (st.demoTournaments !== false || !st.showOtp || !st.testDeposits) await platform.updateSettings({ demoTournaments: false, showOtp: true, testDeposits: true }, 'system');
+    }
     if (idb && !real) void idb.prune();
     return new LocalClient(platform, base);
   })();

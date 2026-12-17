@@ -31,7 +31,7 @@ export interface PanelCtx {
   openRewards: () => void;
   go: (view: string) => void;
   errMsg: (e: unknown) => string;
-  sfx: (name: 'rain_make' | 'rain_join' | 'rain_start') => void;
+  sfx: (name: 'rain_make' | 'rain_join' | 'rain_start' | 'rain_alert') => void;
 }
 let c: PanelCtx;
 let el: HTMLElement;
@@ -105,7 +105,7 @@ export function initPanel(ctx: PanelCtx) {
   if (new URLSearchParams(location.search).get('rain') === 'preview')
     setTimeout(() => {
       if (!rain || (!el.hidden && tab === 'chat')) return;
-      c.sfx('rain_start');
+      c.sfx('rain_alert');
       rainAlert('0:59');
       if (alertEl) alertEl.dataset.preview = '1';
       setTimeout(dropAlert, 12_000);
@@ -322,7 +322,7 @@ function tickRain() {
       c.sfx('rain_start');
       shower(18, 2200);
     } else if (joined !== rain.id) {
-      c.sfx('rain_start');
+      c.sfx('rain_alert');
       rainAlert(mm);
     }
   }

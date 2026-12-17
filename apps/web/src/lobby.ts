@@ -273,7 +273,7 @@ function shell() {
   if (/^[abc]$/.test(navStyle)) document.body.classList.add(`nav-${navStyle}`);
   $('#app').innerHTML = `
   <header class="hdr">
-    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></a>${REAL ? '<button class="site-tag" data-site-pick title="You are on the Real Site: real accounts and activity only. Switch in My Account.">Real Site</button>' : ''}
+    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">${REAL ? '<span class="site-tag" role="button" tabindex="0" data-site-pick title="You are on the Real Site: real accounts and activity only">Real Site</span>' : ''}</a>
     <div class="hdr-c">
       <div class="wbar" data-wbar>
         <button class="wb-coin" data-wdrop aria-label="Choose currency" aria-haspopup="listbox" aria-expanded="false"><span data-coin></span></button>
@@ -470,7 +470,8 @@ function armReminder() {
 let lowShown = false;
 let balLoaded = false;
 function lowBalance() {
-  if (!balLoaded || !signedIn() || state.mode === 'fun') return;
+  // not mid sign-up or on the way to a deposit: the onboarding is already taking them there
+  if (!balLoaded || !signedIn() || state.mode === 'fun' || document.querySelector('.ob-panel, .wl-panel')) return;
   const low = state.balance < 1_000_000;
   if (low && !lowShown) {
     lowShown = true;
@@ -559,6 +560,10 @@ function signIn(mode: 'in' | 'up') {
   panel.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tab = t.closest<HTMLElement>('[data-au-t]');
+    if (tab?.dataset.auT === 'up') {
+      close();
+      return onboard();
+    }
     if (tab) {
       const m = tab.dataset.auT as 'in' | 'up';
       panel.querySelectorAll('[data-au-t]').forEach((b) => b.classList.toggle('on', b === tab));
@@ -580,8 +585,20 @@ function signIn(mode: 'in' | 'up') {
       const go = panel.querySelector<HTMLButtonElement>('.au-go')!;
       go.disabled = true;
       try {
-        const r = await state.api.call<{ playerId: string; name: string }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency });
+        const r = await state.api.call<{ playerId: string; name: string; verified?: boolean; testCode?: string }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency });
         state.player = r.playerId;
+        if (r.verified === false) {
+          store.set('player', r.playerId);
+          prefs.nick = r.name;
+          store.set('nick', r.name);
+          close();
+          store.set('signedIn', '1');
+          applyAuth();
+          renderContent();
+          renderTop();
+          void refreshBalance();
+          return onboard({ playerId: r.playerId, email: em, testCode: r.testCode, verifyOnly: true });
+        }
         store.set('player', r.playerId);
         prefs.email = em;
         store.set('email', em);
@@ -604,6 +621,246 @@ function signIn(mode: 'in' | 'up') {
     }
     done();
   });
+}
+
+/**
+ * Sign-up, built to get a new player playing fast:
+ *   1 email + password (and 18+), 2 username + the 6-digit email code, 3 welcome, then deposit, then pick a game.
+ * On the Real Site every step is checked by the platform; the demo walks the same screens with play money.
+ */
+type Welcome = { gameId: string; gameName: string; count: number; betUsd: number; minUsd: number };
+let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', count: 50, betUsd: 0.2, minUsd: 20 };
+/** the welcome offer, art-led: the left of sign-up (a banner on phones) */
+const offerArt = (w: Welcome) => {
+  const g = byId(w.gameId);
+  return `<aside class="ob-art">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>
+    <div class="ob-art-c"><span class="ob-sticker">Welcome offer</span>
+      <b class="ob-big">${w.count}<small>free spins</small></b>
+      <p>on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
+      <ul class="ob-mini"><li>$${w.betUsd.toFixed(2)} a spin</li><li>Wins go to your balance</li></ul></div></aside>`;
+};
+function onboard(resume?: { playerId: string; email: string; testCode?: string; verifyOnly?: boolean }) {
+  const { panel, close } = modal(`<div class="ob-wrap">${offerArt(welcome)}<div class="ob" data-ob></div></div>`, { sheet: true });
+  panel.classList.add('ob-panel');
+  void state.api.call<Welcome>('lobby', 'welcomeOffer').then((w) => {
+    welcome = w;
+    panel.querySelector('.ob-art')?.replaceWith(Object.assign(document.createElement('div'), { innerHTML: offerArt(w) }).firstElementChild!);
+  }).catch(() => undefined);
+  const root = panel.querySelector<HTMLElement>('[data-ob]')!;
+  const st = { step: resume ? 2 : 1, email: resume?.email ?? '', playerId: resume?.playerId ?? '', code: resume?.testCode ?? '', name: resume ? (me?.name || prefs.nick || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) : '', resendAt: Date.now() + 30_000, err: '' };
+  const steps = ['Account', 'Verify', 'Welcome'];
+  const head = () => `<div class="ob-prog">${steps.map((l, i) => `<span class="${i + 1 < st.step ? 'done' : i + 1 === st.step ? 'on' : ''}"><i></i>${l}</span>`).join('')}</div>`;
+  const errHtml = () => (st.err ? `<p class="ob-err" role="alert">${esc(st.err)}</p>` : '');
+  let timer = 0;
+  const draw = () => {
+    clearInterval(timer);
+    if (st.step === 1)
+      root.innerHTML = `${head()}<h2>Create your account</h2><p class="ob-sub">Takes under a minute. Play straight after.</p>
+        <form class="ob-form" data-ob1>
+          <label class="ob-f"><span>Email</span><input name="email" type="email" required autocomplete="email" value="${esc(st.email)}" placeholder="you@example.com" data-v="email"><small class="ob-hint" data-hint="email"></small></label>
+          <label class="ob-f"><span>Password</span><span class="ob-pw"><input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="8+ characters" data-v="pw"><button type="button" data-ob-eye aria-label="Show password">${svg('eye')}</button></span>
+            <ul class="ob-rules" data-rules><li data-r="len">8+ characters</li><li data-r="let">A letter</li><li data-r="num">A number</li></ul></label>
+          <button type="button" class="ob-link" data-ob-ref>Have a referral code?</button>
+          <label class="ob-f" data-ob-refbox hidden><span>Referral code</span><input name="ref" autocomplete="off" value="${esc(store.get('refIn', ''))}"></label>
+          <label class="ob-check"><input type="checkbox" name="age" required><span>I'm 18 or older and accept the <a href="#" data-ob-terms>Terms</a> and <a href="#" data-ob-terms>Privacy Policy</a>.</span></label>
+          ${errHtml()}
+          <button class="ob-go">Continue</button>
+        </form>
+        <p class="ob-foot">Already have an account? <button class="ob-link" data-ob-in>Sign in</button></p>`;
+    else if (st.step === 2) {
+      root.innerHTML = `${head()}<h2>Pick a username, confirm your email</h2><p class="ob-sub">We sent a 6-digit code to <b>${esc(st.email)}</b>.</p>
+        ${st.code ? `<div class="ob-test"><span>Test mode, no email service yet. Your code is <code>${esc(st.code)}</code></span><button type="button" data-ob-fill>Fill in</button></div>` : !REAL ? '<div class="ob-test"><span>Demo: any 6 digits work.</span></div>' : ''}
+        <form class="ob-form" data-ob2>
+          <label class="ob-f"><span>Username</span><span class="ob-at"><i>@</i><input name="username" required pattern="[A-Za-z0-9_]{3,16}" maxlength="16" autocomplete="username" value="${esc(st.name)}" placeholder="3–16 letters, numbers or _" data-v="user"></span><small class="ob-hint" data-hint="user">3–16 letters, numbers or _. Shown in chat, races and leaderboards.</small></label>
+          <div class="ob-f"><span>Email code</span><div class="ob-otp" data-otp>${Array.from({ length: 6 }, (_, i) => `<input inputmode="numeric" maxlength="1" aria-label="Digit ${i + 1}" data-d="${i}">`).join('')}</div></div>
+          ${errHtml()}
+          <button class="ob-go">Verify and continue</button>
+        </form>
+        <p class="ob-foot"><span data-ob-resend></span>${REAL ? ' · <button class="ob-link" data-ob-later>Confirm later</button>' : ''}</p>`;
+      const tick = () => {
+        const left = Math.ceil((st.resendAt - Date.now()) / 1000);
+        const el = root.querySelector('[data-ob-resend]');
+        if (el) el.innerHTML = left > 0 ? `No code? You can send another in ${left}s` : `No code? <button class="ob-link" data-ob-resend-go>Send a new one</button>`;
+      };
+      tick();
+      timer = window.setInterval(tick, 1000);
+      root.querySelector<HTMLInputElement>(st.name ? '[data-d="0"]' : 'input[name=username]')?.focus();
+    } else {
+      root.innerHTML = `${head()}<div class="ob-wel"><span class="ob-badge">${badge('none', 'lg')}</span>
+        <h2>Welcome, ${esc(st.name)}!</h2><p class="ob-sub">You're in. Here's what's waiting:</p>
+        <ul class="ob-perks">
+          <li class="ob-perk-hi">${svg('buy')}<span><b>${welcome.count} free spins on ${esc(welcome.gameName)}</b>Unlocked by your first deposit of $${welcome.minUsd} or more.</span></li>
+          <li>${svg('gift')}<span><b>Rakeback from your first bet</b>Every wager pays some back, claim it any time.</span></li>
+          <li>${svg('races')}<span><b>The daily $25k race</b>Your first bet enters you.</span></li>
+        </ul>
+        <button class="ob-go" data-ob-dep>Deposit $${welcome.minUsd}+ and get ${welcome.count} free spins</button>
+        <button class="ob-ghost" data-ob-skip>Look around first</button></div>`;
+    }
+    validate();
+  };
+  const finish = () => {
+    // signed in as the new account
+    store.set('signedIn', '1');
+    applyAuth();
+    renderContent();
+    renderTop();
+    void refreshBalance();
+  };
+  const otp = () => [...root.querySelectorAll<HTMLInputElement>('[data-otp] input')].map((i) => i.value).join('');
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const USER = /^[A-Za-z0-9_]{3,16}$/;
+  /** check as they type: hints under the fields, the rules tick, Continue only when it's all good */
+  const validate = (touched?: HTMLInputElement) => {
+    const val = (k: string) => root.querySelector<HTMLInputElement>(`[data-v="${k}"]`)?.value ?? '';
+    const go = root.querySelector<HTMLButtonElement>('.ob-go');
+    if (st.step === 1) {
+      const em = val('email').trim(), pw = val('pw');
+      const rules = { len: pw.length >= 8, let: /[A-Za-z]/.test(pw), num: /\d/.test(pw) };
+      root.querySelectorAll<HTMLElement>('[data-rules] [data-r]').forEach((li) => li.classList.toggle('ok', rules[li.dataset.r as keyof typeof rules]));
+      const emOk = EMAIL.test(em);
+      const emIn = root.querySelector<HTMLInputElement>('[data-v="email"]')!;
+      const showEm = !emOk && em.length > 0 && (touched !== emIn || /@.+\./.test(em) || emIn.dataset.blurred === '1');
+      emIn.classList.toggle('bad', showEm);
+      root.querySelector<HTMLElement>('[data-hint="email"]')!.textContent = showEm ? 'Enter a valid email, like you@example.com' : '';
+      const age = root.querySelector<HTMLInputElement>('input[name=age]')?.checked;
+      if (go) go.disabled = !(emOk && rules.len && rules.let && rules.num && age);
+    } else if (st.step === 2) {
+      const u = val('user').trim();
+      const uOk = USER.test(u);
+      const uIn = root.querySelector<HTMLInputElement>('[data-v="user"]')!;
+      uIn.closest('.ob-at')!.classList.toggle('bad', !uOk && u.length > 0);
+      const hint = root.querySelector<HTMLElement>('[data-hint="user"]')!;
+      hint.classList.toggle('bad', !uOk && u.length > 0);
+      hint.textContent = !uOk && u.length > 0 ? (u.length < 3 ? 'At least 3 characters' : 'Only letters, numbers and _') : '3–16 letters, numbers or _. Shown in chat, races and leaderboards.';
+      if (go) go.disabled = !(uOk && otp().length === 6);
+    }
+  };
+  root.addEventListener('input', (e) => validate(e.target as HTMLInputElement));
+  root.addEventListener('change', () => validate());
+  root.addEventListener('focusout', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.v === 'email') {
+      t.dataset.blurred = '1';
+      validate();
+    }
+  });
+  root.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.d === undefined) return;
+    const digits = t.value.replace(/\D/g, '');
+    // a pasted code fills every box
+    if (digits.length > 1) {
+      const boxes = root.querySelectorAll<HTMLInputElement>('[data-otp] input');
+      digits.slice(0, 6).split('').forEach((d, i) => (boxes[i]!.value = d));
+      boxes[Math.min(5, digits.length - 1)]!.focus();
+      return;
+    }
+    t.value = digits;
+    if (digits) root.querySelector<HTMLInputElement>(`[data-d="${Number(t.dataset.d) + 1}"]`)?.focus();
+  });
+  root.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.d !== undefined && e.key === 'Backspace' && !t.value) root.querySelector<HTMLInputElement>(`[data-d="${Number(t.dataset.d) - 1}"]`)?.focus();
+  });
+  root.addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-ob-eye]')) {
+      const i = root.querySelector<HTMLInputElement>('input[name=password]')!;
+      i.type = i.type === 'password' ? 'text' : 'password';
+      return;
+    }
+    if (t.closest('[data-ob-ref]')) {
+      root.querySelector<HTMLElement>('[data-ob-refbox]')!.hidden = false;
+      t.closest<HTMLElement>('[data-ob-ref]')!.hidden = true;
+      return;
+    }
+    if (t.closest('[data-ob-terms]')) return void e.preventDefault();
+    if (t.closest('[data-ob-in]')) {
+      close();
+      return signIn('in');
+    }
+    if (t.closest('[data-ob-fill]')) {
+      root.querySelectorAll<HTMLInputElement>('[data-otp] input').forEach((b, i) => (b.value = st.code[i] ?? ''));
+      return validate();
+    }
+    if (t.closest('[data-ob-resend-go]')) {
+      st.resendAt = Date.now() + 30_000;
+      if (REAL) {
+        const r = await state.api.call<{ testCode?: string }>('lobby', 'resendCode', { playerId: st.playerId }).catch(() => ({}) as { testCode?: string });
+        st.code = r.testCode ?? '';
+      }
+      toast(`A new code is on its way to ${st.email}.`, 'ok', { title: 'Code sent' });
+      return draw();
+    }
+    if (t.closest('[data-ob-dep]')) {
+      close();
+      return currencyPicker();
+    }
+    if (t.closest('[data-ob-skip]')) return close();
+    if (t.closest('[data-ob-later]')) {
+      // in and playing now; Notifications keeps reminding them to confirm
+      const typed = root.querySelector<HTMLInputElement>('[data-v="user"]')?.value.trim();
+      if (typed || st.name) {
+        prefs.nick = typed || st.name;
+        store.set('nick', prefs.nick);
+      }
+      close();
+      finish();
+      if (!resume?.verifyOnly) toast('Confirm your email any time from Notifications.', 'info', { title: `Welcome, ${prefs.nick || st.name}` });
+      return;
+    }
+  });
+  root.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const go = root.querySelector<HTMLButtonElement>('.ob-go')!;
+    go.disabled = true;
+    st.err = '';
+    try {
+      if (st.step === 1) {
+        st.email = String(f.get('email')).trim();
+        const ref = String(f.get('ref') ?? '').trim();
+        if (REAL) {
+          const r = await state.api.call<{ playerId: string; testCode?: string }>('lobby', 'register', { email: st.email, password: String(f.get('password')), currency: state.currency });
+          st.playerId = r.playerId;
+          st.code = r.testCode ?? '';
+          state.player = r.playerId;
+          store.set('player', r.playerId);
+        }
+        if (ref) await state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
+        prefs.email = st.email;
+        store.set('email', st.email);
+        st.name = st.email.split('@')[0]!.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
+        st.step = 2;
+        st.resendAt = Date.now() + 30_000;
+      } else if (st.step === 2) {
+        const code = otp();
+        st.name = String(f.get('username')).trim();
+        if (code.length !== 6) throw new Error('enter the 6-digit code');
+        if (REAL) {
+          const r = await state.api.call<{ name: string }>('lobby', 'finishSignup', { playerId: st.playerId, username: st.name, code });
+          st.name = r.name;
+        }
+        prefs.nick = st.name;
+        store.set('nick', st.name);
+        if (resume?.verifyOnly) {
+          close();
+          finish();
+          return void toast('Your email is confirmed.', 'ok', { title: 'All set' });
+        }
+        st.step = 3;
+        finish();
+        draw();
+        sfx.play('balance_win');
+        confetti(root.querySelector('.ob-badge') ?? root);
+        return;
+      }
+    } catch (er) {
+      st.err = errMsg(er);
+    }
+    draw();
+  });
+  draw();
 }
 
 /** Settings: Stake's sections, our look. Everything here is kept on this device until accounts arrive */
@@ -1989,6 +2246,7 @@ async function refreshBalance() {
   renderTop();
   void loadLoyalty();
   void checkDeposits();
+  void loadMe();
 }
 async function refreshBalances() {
   await Promise.all(
@@ -2303,7 +2561,8 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   ov.className = `player${kindOf(g) === 'scratch' ? ' portrait' : ''}${tour ? ' tour' : ''}`; // scratch cards play in a phone-shaped frame
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
   // the wallet: balance in the game's currency with the deposit button; fun play and tournaments say what they play with
-  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Fun money` : `<b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
+  // signed out: demo play with fun money, and the way to play for real
+  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Demo play · fun money` : `<b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
       ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
@@ -2323,7 +2582,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           <button class="pc" data-theatre title="Theatre mode" aria-label="Theatre mode">${svg('theatre')}</button>
           <button class="pc" data-pl-stats title="Live stats" aria-label="Live stats">${svg('bars')}</button>
           <button class="pc" data-to-mini title="Pop out" aria-label="Pop out">${svg('popout')}</button>
-          <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>
+          <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>${!tour && mode === 'fun' && !signedIn() ? '<button class="pc-real" data-signin="up">Sign up to play for real</button>' : ''}
           <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
           <button class="pc-fair" data-fair>${svg('shield')}<span>Fairness</span></button>
           ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
@@ -2638,8 +2897,23 @@ async function checkDeposits() {
     /* next time */
   }
 }
+/** the Real Site account: unconfirmed email shows as a pinned alert in Notifications until it's confirmed */
+let me: { email: string | null; name: string; verified: boolean } | null = null;
+async function loadMe() {
+  if (!REAL || !signedIn()) return void (me = null);
+  try {
+    const a = await state.api.call<{ exists: boolean; email: string | null; name: string; verified: boolean }>('lobby', 'account', { playerId: state.player });
+    me = a.exists ? a : null;
+  } catch {
+    /* keep the last */
+  }
+  syncBell();
+}
+const needsVerify = () => !!(REAL && signedIn() && me && me.email && !me.verified);
 function notesHtml() {
   const items: string[] = [];
+  if (needsVerify())
+    items.push(`<div class="nt nt-verify"><span class="nt-ic">${svg('bell')}</span><span class="nt-t"><b>Confirm your email</b><em>We sent a 6-digit code to ${esc(me!.email!)}. Confirm it to keep your account safe and to withdraw.</em><button class="nt-go" data-verify>Enter code</button></span></div>`);
   const ms = noteHtml();
   if (ms) items.push(ms);
   const seen = seenAt();
@@ -2654,7 +2928,7 @@ function notesHtml() {
 }
 /** the bell's badge: news you haven't opened yet, plus a mission reward that's ready */
 function syncBell() {
-  const n = notes().filter((x) => x.at > seenAt()).length + (missionsReady() ? 1 : 0);
+  const n = notes().filter((x) => x.at > seenAt()).length + (missionsReady() ? 1 : 0) + (needsVerify() ? 1 : 0);
   const b = document.querySelector('[data-notes]');
   if (!b) return;
   let dot = b.querySelector<HTMLElement>('.cnt');
@@ -2716,9 +2990,75 @@ function fairInfo() {
 }
 
 /** the wallet: Deposit / Withdraw / Buy / Tip / Redeem (Rainbet layout) */
-function currencyPicker() {
+async function currencyPicker() {
   walletDrop(false);
-  openWallet({ player: state.player, balance: state.balance, logo: state.logo, brandName: state.studio, amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
+  const w = REAL && signedIn() ? await state.api.call<Welcome & { eligible: boolean }>('lobby', 'welcomeOffer', { playerId: state.player }).catch(() => undefined) : undefined;
+  openWallet({
+    offer: w?.eligible ? w : undefined,
+    player: state.player, balance: state.balance, logo: state.logo, brandName: state.studio,
+    amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    testDeposit: REAL && signedIn()
+      ? async (usd) => {
+          const r = await state.api.call<{ balance: number; first: boolean; welcome?: Welcome & { grantId: string } }>('lobby', 'testDeposit', { playerId: state.player, currency: state.currency, amountUsd: usd });
+          rollBalance(r.balance);
+          setTimeout(() => readyToPlay(usd, r.first, r.welcome), 350);
+        }
+      : undefined,
+  });
+}
+/** first deposit with the welcome offer: the free spins are the way in */
+function spinsReady(usd: number, w: Welcome) {
+  const g = byId(w.gameId);
+  const { panel, close } = modal(`<div class="ob-spins">
+      <div class="ob-spins-art">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>
+        <div class="ob-art-c"><span class="ob-sticker">First deposit · $${usd}</span><b class="ob-big">${w.count}<small>free spins</small></b><p>on <b>${esc(w.gameName)}</b> are ready</p></div></div>
+      <div class="ob">
+        <p class="ob-sub">$${usd} is in your balance and your free spins are waiting. They play at $${w.betUsd.toFixed(2)} each, and every win lands in your balance.</p>
+        <button class="ob-go" data-ob-play="${esc(w.gameId)}">Play your free spins</button>
+        <button class="ob-ghost" data-ob-all>See all games</button></div></div>`, { sheet: true });
+  panel.classList.add('ob-panel', 'ob-panel-spins');
+  sfx.play('prize_epic', { gain: 1 });
+  confetti(panel.querySelector('.ob-big') ?? panel);
+  panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const b = t.closest<HTMLElement>('[data-ob-play]');
+    if (b) {
+      close();
+      return void launch(b.dataset.obPlay!, 'real');
+    }
+    if (t.closest('[data-ob-all]')) {
+      close();
+      state.view = 'home';
+      renderContent();
+    }
+  });
+}
+/** money's in: three games to tap straight into (the most played right now) */
+function readyToPlay(usd: number, first: boolean, spins?: Welcome) {
+  if (spins) return spinsReady(usd, spins);
+  const live = state.games.filter((g) => g.status === 'live');
+  // most played right now; with nobody playing yet, Game of the Week and our slots lead
+  const lead = (g: LobbyGame) => (g.spotlight === 'game-of-the-week' ? 0 : kindOf(g) === 'slots' ? 1 : 2);
+  const top = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || lead(a) - lead(b) || b.releasedAt.localeCompare(a.releasedAt)).slice(0, 3);
+  const { panel, close } = modal(`<div class="ob ob-ready">
+      <span class="ob-k">${first ? 'First deposit' : 'Deposit'} · $${usd}</span>
+      <h2>You're ready to play</h2><p class="ob-sub">$${usd} is in your balance. Pick a game:</p>
+      <div class="ob-games">${top.map((g) => `<button class="ob-g" data-ob-play="${esc(g.id)}" aria-label="Play ${esc(g.name)}"><img src="${esc(g.tile ?? g.thumb ?? '')}" alt=""></button>`).join('')}</div>
+      <button class="ob-ghost" data-ob-all>See all games</button></div>`, { sheet: true });
+  panel.classList.add('ob-panel');
+  panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const g = t.closest<HTMLElement>('[data-ob-play]');
+    if (g) {
+      close();
+      return void launch(g.dataset.obPlay!, 'real');
+    }
+    if (t.closest('[data-ob-all]')) {
+      close();
+      state.view = 'home';
+      renderContent();
+    }
+  });
 }
 
 const setSide = (open: boolean) => document.body.classList.toggle('side-open', open);
@@ -2926,10 +3266,20 @@ async function boot() {
     if (current && !current.el.classList.contains('mini') && !t.closest('.modal, .lobby-modal, .pl-frame') && t.closest('[data-view], [data-refer], [data-missions], [data-msec], [data-acs-close]')) current.close();
     if (!t.closest('.pk-ov') && packClick(t)) return;
     if (t.closest('[data-site-pick]')) {
+      e.preventDefault();
       const { panel, close } = modal(`<div class="lo"><h2>Real Site</h2><p>Real accounts and real activity only: no demo players, no simulated chat or bets. Everything here shows in the back office.</p>
         <div class="lo-btns"><button class="lo-cancel" data-x>Stay on the Real Site</button><button class="lo-go" data-site="demo">Switch to the demo</button></div></div>`, { sheet: true });
       panel.classList.add('lo-panel');
       panel.querySelector('[data-x]')!.addEventListener('click', close);
+      return;
+    }
+    if (t.closest('[data-verify]')) {
+      $('[data-hpop]').hidden = true;
+      syncHeaderPop();
+      void state.api.call<{ verified: boolean; testCode?: string }>('lobby', 'resendCode', { playerId: state.player }).then((r) => {
+        if (r.verified) return void loadMe();
+        onboard({ playerId: state.player, email: me?.email ?? prefs.email, testCode: r.testCode, verifyOnly: true });
+      });
       return;
     }
     const site = t.closest<HTMLElement>('[data-site]');
@@ -2990,7 +3340,7 @@ async function boot() {
     }
     if (t.closest('[data-logout]')) return logout();
     const si = t.closest<HTMLElement>('[data-signin]');
-    if (si) return signIn(si.dataset.signin as 'in' | 'up');
+    if (si) return si.dataset.signin === 'up' ? onboard() : signIn('in');
     // signed out: account features ask you to sign in first
     if (!signedIn() && t.closest('[data-rewards], [data-missions], [data-refer], [data-view="vip"], [data-view="bets"], [data-view="txs"], [data-wallet], .sn-vipw')) {
       e.preventDefault();

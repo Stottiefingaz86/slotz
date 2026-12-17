@@ -4,7 +4,7 @@ import { connect, type PlatformClient } from '../../../packages/platform/src/cli
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, type WheelRisk } from '../../../packages/platform/src/wheel.js';
-import { coin, icons } from '../../../packages/shell/src/icons.js';
+import { icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
 
@@ -293,7 +293,8 @@ function sync() {
 
 function showBalance() {
   const b = st.serverBalance - st.pending;
-  $('[data-balance]').textContent = money(b);
+  // dollars only: no coin icon, a $ amount
+  $('[data-balance]').textContent = `$${money(b)}`;
   if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
 
@@ -500,7 +501,7 @@ async function start() {
   st.nonce = a.fairness.nonce;
   document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = st.currency === 'USDT' || st.currency === 'USD' || st.currency === 'USDC' ? '$' : st.currency));
   $('[data-fun-tag]').hidden = !st.fun;
-  $('[data-coin]').innerHTML = coin(st.currency);
+  $('[data-coin]').style.display = 'none';
   st.serverBalance = a.balance;
   showBalance();
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);

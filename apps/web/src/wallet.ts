@@ -5,7 +5,7 @@
  */
 import qrcode from 'qrcode-generator';
 import { coin } from '../../../packages/shell/src/icons.js';
-import { esc, modal, toast } from './ui.js';
+import { errMsg, esc, modal, toast } from './ui.js';
 
 type Net = { id: string; name: string; min: string; conf: number; tag?: boolean };
 
@@ -81,6 +81,10 @@ export type WalletCtx = {
   /** the white-label name, for "lands in your … wallet" */
   brandName?: string;
   amount: (micros: number) => string;
+  /** Real Site with no cashier yet: a logged test deposit (resolves once it's in the balance) */
+  testDeposit?: (usd: number) => Promise<void>;
+  /** the welcome offer, while the player hasn't deposited yet */
+  offer?: { count: number; gameName: string; minUsd: number };
 };
 
 export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' | 'tip' | 'redeem' = 'deposit') {
@@ -110,7 +114,12 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const n = netOf(st.cur, st.net);
     const addr = n ? demoAddress(ctx.player, st.cur, n.id) : '';
     const tag = n?.tag ? String(100000 + (parseInt(addr.slice(-6).replace(/\D/g, '') || '0', 10) % 900000)) : '';
-    return `
+    // Real Site, no cashier yet: one tap puts test money in, logged as a deposit (the first is the FTD)
+    const test = ctx.testDeposit
+      ? `${ctx.offer ? `<div class="wl-offer"><span class="wl-offer-k">Welcome offer</span><span>Deposit <b>$${ctx.offer.minUsd}+</b> and get <b>${ctx.offer.count} free spins</b> on ${esc(ctx.offer.gameName)}</span></div>` : ''}<div class="wl-test"><div class="wl-test-t"><b>Test deposit</b><small>No cashier is connected yet. This adds test money and is logged as a deposit, like a real one.</small></div>
+          <div class="wl-test-amts">${[20, 50, 100, 250].map((v) => `<button data-td="${v}">$${v}</button>`).join('')}</div></div>`
+      : '';
+    return `${test}
       <div class="wl-steps">
         <div class="wl-step"><i class="wl-n${st.cur ? ' on' : ''}">1</i>
           <div class="wl-grid2">
@@ -197,6 +206,18 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
 
   root.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    const td = t.closest<HTMLButtonElement>('[data-td]');
+    if (td && ctx.testDeposit) {
+      root.querySelectorAll<HTMLButtonElement>('[data-td]').forEach((b) => (b.disabled = true));
+      void ctx
+        .testDeposit(Number(td.dataset.td))
+        .then(close)
+        .catch((er) => {
+          root.querySelectorAll<HTMLButtonElement>('[data-td]').forEach((b) => (b.disabled = false));
+          toast(errMsg(er), 'err');
+        });
+      return;
+    }
     const tb = t.closest<HTMLElement>('[data-tab]');
     if (tb) {
       st.tab = tb.dataset.tab as typeof st.tab;

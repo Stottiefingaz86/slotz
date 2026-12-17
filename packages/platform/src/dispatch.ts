@@ -84,6 +84,11 @@ const lobby: Record<string, Handler> = {
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
   register: (p, a) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }),
   login: (p, a) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? '')),
+  finishSignup: (p, a) => p.finishSignup(HOUSE, String(a.playerId), String(a.username ?? ''), String(a.code ?? '')),
+  resendCode: (p, a) => p.resendCode(HOUSE, String(a.playerId)),
+  account: (p, a) => p.account(HOUSE, String(a.playerId)),
+  welcomeOffer: (p, a) => p.welcomeOffer(HOUSE, a.playerId ? String(a.playerId) : undefined),
+  testDeposit: (p, a) => p.testDeposit(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.amountUsd)),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   playing: (p) => p.playing(),
@@ -285,7 +290,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
 
 /** a player as staff see it: never the password hash or salt */
 function safePlayer(p: Player): Player {
-  const { passwordHash: _h, salt: _s, ...rest } = p;
+  const { passwordHash: _h, salt: _s, verify: _v, ...rest } = p;
   return rest;
 }
 

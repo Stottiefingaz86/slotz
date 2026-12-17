@@ -577,17 +577,107 @@ export class Platform {
   async registerPlayer(operatorId: string, input: { email: string; password: string; name?: string; currency?: string; test?: boolean }, actor?: string) {
     const op = await this.operator(operatorId);
     const email = String(input.email ?? '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PlatformError('BAD_REQUEST', 'enter a valid email');
-    if (String(input.password ?? '').length < 8) throw new PlatformError('BAD_REQUEST', 'password must be at least 8 characters');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new PlatformError('BAD_REQUEST', 'enter a valid email');
+    const pw = String(input.password ?? '');
+    if (pw.length < 8) throw new PlatformError('BAD_REQUEST', 'password must be at least 8 characters');
+    if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) throw new PlatformError('BAD_REQUEST', 'password needs a letter and a number');
     const taken = await this.store.list('players', { where: { operatorId, email } as Partial<Player> });
     if (taken.length) throw new PlatformError('BAD_REQUEST', 'an account with that email already exists');
     const externalId = 'u-' + randomHex(5);
     const p = await this.ensurePlayer(op, externalId, input.currency ?? op.currencies[0] ?? 'USDT');
     const { hash, salt } = await hashPassword(input.password);
-    Object.assign(p, { email, passwordHash: hash, salt, name: (input.name ?? '').trim() || email.split('@')[0], test: !!input.test });
+    // test accounts (made by staff) are confirmed already; sign-ups confirm their email with a 6-digit code
+    const code = this.signupCode();
+    Object.assign(p, { email, passwordHash: hash, salt, name: (input.name ?? '').trim() || email.split('@')[0], test: !!input.test, verified: !!input.test });
+    if (!input.test) p.verify = { code, expiresAt: this.now() + 15 * 60_000, tries: 0 };
     await this.store.put('players', p);
     await this.audit(actor ?? `player:${p.id}`, input.test ? 'player.createTest' : 'player.register', p.id, { email });
-    return { playerId: externalId, name: p.name };
+    // with no email service the code is shown on screen, and only when the site says so (Real Site in a browser)
+    const show = !input.test && (await this.settings()).showOtp;
+    return { playerId: externalId, name: p.name, verified: !!p.verified, ...(show ? { testCode: code } : {}) };
+  }
+  private signupCode() {
+    const b = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(b);
+    return String(b[0]! % 1_000_000).padStart(6, '0');
+  }
+  /** a fresh sign-up code (the old one stops working) */
+  async resendCode(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    if (p.verified) return { verified: true };
+    const code = this.signupCode();
+    p.verify = { code, expiresAt: this.now() + 15 * 60_000, tries: 0 };
+    await this.store.put('players', p);
+    const show = (await this.settings()).showOtp;
+    return { verified: false, ...(show ? { testCode: code } : {}) };
+  }
+  /** the signed-in player's account, as they see it */
+  async account(operatorId: string, externalId: string) {
+    const p = await this.store.get('players', `${operatorId}:${externalId}`);
+    if (!p) return { exists: false };
+    return { exists: true, email: p.email ?? null, name: p.name ?? p.externalId, verified: p.email ? !!p.verified : true, firstDepositAt: p.firstDepositAt ?? null };
+  }
+  /** step two of sign-up: a username (unique) and the email code */
+  async finishSignup(operatorId: string, externalId: string, username: string, code: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const name = String(username ?? '').trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new PlatformError('BAD_REQUEST', 'username: 3 to 16 letters, numbers or _');
+    const clash = (await this.store.list('players', { where: { operatorId } as Partial<Player> })).some((x) => x.id !== p.id && (x.name ?? '').toLowerCase() === name.toLowerCase() && x.verified);
+    if (clash) throw new PlatformError('BAD_REQUEST', 'that username is taken');
+    if (!p.verified) {
+      const v = p.verify;
+      if (!v || v.expiresAt < this.now()) throw new PlatformError('BAD_REQUEST', 'that code has expired: send a new one');
+      if (v.tries >= 5) throw new PlatformError('BAD_REQUEST', 'too many tries: send a new code');
+      if (!safeEqual(String(code ?? '').trim(), v.code)) {
+        v.tries++;
+        await this.store.put('players', p);
+        throw new PlatformError('BAD_REQUEST', 'that code isn’t right');
+      }
+      p.verified = true;
+      p.verify = undefined;
+    }
+    p.name = name;
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.verify', p.id, { name });
+    return { name, verified: true };
+  }
+  /** the welcome offer: free spins on a first deposit of at least `minUsd` */
+  static WELCOME = { gameId: 'thunder-wheel', count: 50, betUsd: 0.2, minUsd: 20, days: 7 };
+  async welcomeOffer(operatorId?: string, externalId?: string) {
+    const w = Platform.WELCOME;
+    const g = await this.store.get('games', w.gameId);
+    // still open to this player until their first deposit
+    const p = operatorId && externalId ? await this.store.get('players', `${operatorId}:${externalId}`) : undefined;
+    return { ...w, gameName: g?.name ?? w.gameId, eligible: !p?.firstDepositAt };
+  }
+  /** first deposit made: grant the welcome spins (once per player) */
+  private async grantWelcome(op: Operator, p: Player, currency: string, amountUsd: number) {
+    const w = Platform.WELCOME;
+    if (amountUsd < w.minUsd) return undefined;
+    try {
+      const grant = await this.grantFreeRounds(op.id, { playerId: p.externalId, campaignId: 'welcome', gameIds: [w.gameId], currency, bet: await this.fromUsd(Math.round(w.betUsd * MICRO), currency), count: w.count, expiresInDays: w.days, externalRef: `welcome:${p.id}` }, 'welcome');
+      return { grantId: grant.id, count: w.count, gameId: w.gameId, gameName: (await this.store.get('games', w.gameId))?.name ?? w.gameId, betUsd: w.betUsd };
+    } catch {
+      return undefined; // the game is off or limits changed: the deposit still stands
+    }
+  }
+  /** a test deposit: only where the site allows it (no cashier yet). Logged like a deposit; the first one is the FTD */
+  async testDeposit(operatorId: string, externalId: string, currency: string, amountUsd: number) {
+    if (!(await this.settings()).testDeposits) throw new PlatformError('FORBIDDEN', 'deposits go through the cashier');
+    if (!(amountUsd >= 1 && amountUsd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'amount must be between $1 and $10,000');
+    const op = await this.operator(operatorId);
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const amount = await this.fromUsd(Math.round(amountUsd * MICRO), currency);
+    const balanceAfter = await this.internal.adjust(op, p, currency, amount);
+    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'deposit', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note: 'test deposit' });
+    const first = !p.firstDepositAt;
+    if (first) {
+      p.firstDepositAt = this.now();
+      await this.store.put('players', p);
+    }
+    await this.audit(`player:${p.id}`, 'wallet.testDeposit', p.id, { currency, amount, first });
+    const welcome = first ? await this.grantWelcome(op, p, currency, amountUsd) : undefined;
+    return { balance: balanceAfter, first, ...(welcome ? { welcome } : {}) };
   }
   async loginPlayer(operatorId: string, email: string, password: string) {
     const [p] = await this.store.list('players', { where: { operatorId, email: String(email ?? '').trim().toLowerCase() } as Partial<Player> });
@@ -596,7 +686,9 @@ export class Platform {
     if (!safeEqual(hash, p.passwordHash)) throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
     p.lastSeenAt = this.now();
     await this.store.put('players', p);
-    return { playerId: p.externalId, name: p.name ?? p.externalId };
+    // an unconfirmed account picks up sign-up where it left off
+    if (!p.verified) return { playerId: p.externalId, name: p.name ?? p.externalId, ...(await this.resendCode(operatorId, p.externalId)) };
+    return { playerId: p.externalId, name: p.name ?? p.externalId, verified: true };
   }
   /** first run of an empty back office: the owner account, only while there are no admins at all */
   async setupOwner(input: { email: string; name: string; password: string }) {

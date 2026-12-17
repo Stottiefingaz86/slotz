@@ -127,6 +127,11 @@ export interface Player {
   salt?: string;
   name?: string;
   test?: boolean;
+  /** email confirmed with the sign-up code; until then the account finishes sign-up on its next login */
+  verified?: boolean;
+  verify?: { code: string; expiresAt: number; tries: number };
+  /** first deposit (FTD) */
+  firstDepositAt?: number;
   /** Refer-A-Friend: the player who referred this one, and when */
   referredBy?: string;
   referredAt?: number;
@@ -517,6 +522,10 @@ export interface Settings {
   originalStudios?: string[];
   /** demo: tournaments have a simulated field of other entrants */
   demoTournaments?: boolean;
+  /** no email service yet (Real Site in the browser): show the sign-up code on screen, clearly marked as test */
+  showOtp?: boolean;
+  /** no cashier yet (Real Site in the browser): players can make logged test deposits. Never on in production */
+  testDeposits?: boolean;
 }
 
 export interface Collections {
