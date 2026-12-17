@@ -3115,3 +3115,16 @@ body.page-start .tabs { display: none; }
 .lv-rail { opacity: 0.35; }
 .pr-lead .pl2-art img { -webkit-mask: linear-gradient(90deg, transparent, #000 35%); mask: linear-gradient(90deg, transparent, #000 35%); }
 .lp-vip2 .bp-t b { white-space: normal !important; font-size: clamp(28px, 2.6vw, 38px) !important; } .lp-vip2 { grid-template-columns: minmax(0, 1fr) auto !important; }
+/* Themes: the fan sizes to its own card and never leaves it; titles stay on one line so cards line up */
+.lp-th { container-type: inline-size; min-width: 0; overflow: hidden; }
+.lp-th-h { min-width: 0; }
+.lp-th-h b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-th-h em { flex: none; white-space: nowrap; }
+.lp-th-fan { height: auto; aspect-ratio: 16 / 9; max-height: 170px; overflow: visible; }
+.lp-th-fan img { width: 29cqw; max-width: 112px; top: 6%; transform: translateX(calc(var(--i) * min(21cqw, 82px))) rotate(calc(var(--i) * 7deg)); }
+.lp-th:hover .lp-th-fan img { transform: translateX(calc(var(--i) * min(23cqw, 90px))) rotate(calc(var(--i) * 9deg)) translateY(-4px); }
+@container (max-width: 330px) {
+  .lp-th-h { flex-wrap: wrap; row-gap: 2px; }
+  .lp-th-h b { flex: 1 1 0; }
+  .lp-th-h em { flex-basis: 100%; padding-left: 32px; font-size: 13px; }
+}
