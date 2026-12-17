@@ -1502,10 +1502,16 @@ function landingPage() {
   const promoRow = `<section class="row lp-promo"><div class="row-h"><h2>${svg('races', 'ic row-ic')}Races &amp; Tournaments</h2></div><div class="lp-pr" data-lp-pr>${lpPromo()}</div></section>`;
   const tiers: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
   const myTier = signedIn() ? v?.level.tier ?? 'none' : 'none';
-  const vipBlock = `<section class="bp lp-vip2" data-view="vip" role="button" tabindex="0"><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
-      <div class="lv-t"><span class="bp-t"><small>VIP Club</small><b>Every wager matters.</b><em>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</em></span>
-        <span class="lv-acts"><span class="bp-go">See the VIP Club${svg('chev')}</span>${signedIn() && v ? `<span class="lv-me">${v.next ? `<b>${usdShortL(Math.max(0, v.next.min - v.wageredUsd))}</b> to ${esc(v.next.name)}` : '<b>Top level</b>'}</span>` : ''}</span></div>
-      <div class="lv-ladder"><i class="lv-rail" aria-hidden="true"></i>${tiers.map(([id, n], i) => `<div class="lv-step${id === myTier ? ' me' : ''}" style="--i:${i}">${badge(id, 'lg')}<small>${n}</small>${id === myTier ? '<em>You</em>' : ''}</div>`).join('')}</div>
+  const vipBlock = `<section class="lp-vip3">
+      <div class="lv3-t"><span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2>
+        <p>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</p>
+        <button class="lp-btn go" data-view="vip">See the VIP Club</button></div>
+      <div class="lv3-card foil t-none" data-view="vip" role="button" tabindex="0"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+        <div class="lv3-in"><small>Six tiers, thirty levels</small>
+          <div class="lv3-row">${tiers.map(([id, n]) => `<span class="lv3-m${id === myTier ? ' me' : ''}">${badge(id, 'lg')}<b>${n}</b></span>`).join('')}</div>
+          ${signedIn() && v ? `<div class="lv3-me"><span><b>${esc(v.level.tier === 'none' ? 'Unranked' : v.level.name)}</b>${v.next ? `<em>${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}</em>` : ''}</span><i class="lv3-bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></div>` : ''}
+        </div>
+      </div>
     </section>`;
   const rewards: [string, string, string, string][] = [
     ['coin', 'Rakeback', 'A share of every bet back, ready when you are.', 'data-rewards'],

@@ -3128,3 +3128,43 @@ body.page-start .tabs { display: none; }
   .lp-th-h b { flex: 1 1 0; }
   .lp-th-h em { flex-basis: 100%; padding-left: 32px; font-size: 13px; }
 }
+
+/* ---------------- Home, the Refer-A-Friend pattern: dark panels, one silver foil element, purple only on actions */
+.rh3 { display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 18px; background: #1b2025; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); cursor: pointer; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 200ms; min-width: 0; }
+.rh3:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 40px rgba(0, 0, 0, 0.35); }
+.rh3-top { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.rh3-plate { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; }
+.rh3-plate .rc-flag { width: 26px; height: 26px; background: #2a3138; position: relative; z-index: 1; }
+.rh3-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rh3-t small { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: #8b949e; }
+.rh3-t b { font-size: 21px; color: #fff; letter-spacing: -0.01em; }
+.rh3-t em { font-style: normal; font-size: 13px; color: #9aa3ad; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rh3-top .th-clock { align-self: flex-start; margin-top: 4px; }
+.rh3 .pt-facts b { font-size: 18px; }
+.rh3-f { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; font-size: 13.5px; color: #9aa3ad; }
+.rh3-f b { color: #fff; }
+.rh3-go { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 16px; border-radius: 11px; background: #262d34; color: #fff; font-weight: 800; font-size: 14px; }
+.rh3:hover .rh3-go { background: #2e363e; }
+.rh3-go .ic { width: 13px; height: 13px; }
+.lp-pr > .rh3 { height: auto; }
+
+.lp-vip3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 560px); gap: 32px; align-items: center; margin-top: 34px; padding: 36px; border-radius: 28px; background: #1d2329; }
+.lv3-t { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
+.lv3-t h2 { margin: 0; font-size: clamp(30px, 3vw, 42px); font-style: italic; font-weight: 900; letter-spacing: -0.02em; color: #fff; line-height: 1.05; }
+.lv3-t p { margin: 0; max-width: 520px; font-size: 15px; line-height: 1.6; color: #b1bac4; }
+.lv3-t .lp-btn { margin-top: 6px; }
+.lv3-card { border-radius: 22px; padding: 22px; cursor: pointer; color: #14181c; }
+.lv3-in { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 16px; }
+.lv3-in > small { font-size: 12px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(20, 24, 28, 0.62); }
+.lv3-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.lv3-m { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.lv3-m > :first-child { width: 100%; max-width: 64px; height: auto; aspect-ratio: 1; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.28)); }
+.lv3-m b { font-size: 12px; font-weight: 800; color: #1b2025; white-space: nowrap; }
+.lv3-m.me b { color: #000; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+.lv3-me { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: rgba(20, 24, 28, 0.85); color: #fff; }
+.lv3-me span { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.lv3-me em { font-style: normal; color: #9aa3ad; }
+.lv3-bar { display: block; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.lv3-bar > i { display: block; height: 100%; border-radius: 6px; background: #e8ecf0; }
+@media (max-width: 1150px) { .lp-vip3 { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .lp-vip3 { padding: 22px; } .lv3-row { grid-template-columns: repeat(3, 1fr); row-gap: 12px; } }

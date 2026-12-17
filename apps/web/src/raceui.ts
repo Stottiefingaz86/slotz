@@ -195,11 +195,11 @@ export function homeCard() {
   const r = race;
   if (!r) return '';
   const left = parts(r.endsAt - Date.now());
-  return `<div class="bp rh2" data-race role="button" tabindex="0"><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
-    <div class="rh2-top"><span class="xr-plate"><i class="rc-flag" aria-hidden="true"></i></span>
-      <span class="bp-t"><small>Daily Race</small><b>${c.esc(r.name)}</b><em>Every wager matters. Race to the top.</em></span>
-      <span class="xr-pill"><small>Ends in</small><b data-rc-left>${left.h ? `${left.h}h ${pad(left.m)}m` : `${left.m}m ${pad(left.s)}s`}</b></span></div>
-    <div class="rh2-nums"><div><small>Prize pool</small><b>${usd0(r.poolUsd)}</b></div><div><small>Paid places</small><b>${r.paid}</b></div><div><small>Your place</small><b>${r.me.rank ? ord(r.me.rank) : '—'}</b></div></div>
-    <div class="rh2-f"><span>${r.me.rank ? `${usd(r.me.wageredUsd)} wagered${r.me.prizeUsd ? ` · ${usd(r.me.prizeUsd)} prize` : ''}` : 'Your first bet on any game enters you'}</span><span class="bp-go">Leaderboard${c.svg('chev')}</span></div>
+  return `<div class="rh3" data-race role="button" tabindex="0">
+    <div class="rh3-top"><span class="rh3-plate foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rc-flag" aria-hidden="true"></i></span>
+      <span class="rh3-t"><small>Daily race</small><b>${c.esc(r.name)}</b><em>Every wager matters. Race to the top.</em></span>
+      <span class="th-clock">${c.svg('recent')}Ends in <b data-rc-left>${left.h ? `${left.h}h ${pad(left.m)}m` : `${left.m}m ${pad(left.s)}s`}</b></span></div>
+    <div class="pt-facts"><span><small>Prize pool</small><b>${usd0(r.poolUsd)}</b></span><span><small>Paid places</small><b>Top ${r.paid}</b></span><span><small>Your place</small><b>${r.me.rank ? ord(r.me.rank) : '—'}</b></span></div>
+    <div class="rh3-f"><span>${r.me.rank ? `<b>${usd(r.me.wageredUsd)}</b> wagered${r.me.prizeUsd ? ` · <b>${usd(r.me.prizeUsd)}</b> prize` : ''}` : 'Your first bet on any game enters you'}</span><span class="rh3-go">Leaderboard${c.svg('chev')}</span></div>
   </div>`;
 }
