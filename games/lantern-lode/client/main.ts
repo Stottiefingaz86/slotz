@@ -892,7 +892,7 @@ const hud = {
 
 function setBalance(b: number) {
   st.balance = b;
-  chrome?.balance(b);
+  chrome?.balance(b, !!(st.remote?.rgs as { fun?: boolean } | undefined)?.fun);
   st.remote?.notify?.(b);
 }
 

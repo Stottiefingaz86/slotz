@@ -43,7 +43,7 @@ export class PlatformRgs {
       return { currency: r.currency, replay: { bet: r.bet / MICRO, mode: r.mode } };
     }
     type Auth = {
-      balance: number; betLevels: number[]; session: { currency: string; lobbyUrl?: string }; fairness: { serverSeedHash: string; clientSeed: string }; tables: Partial<Record<Mode, number>>;
+      balance: number; betLevels: number[]; session: { currency: string; lobbyUrl?: string; mode?: string }; fairness: { serverSeedHash: string; clientSeed: string }; tables: Partial<Record<Mode, number>>;
       cart?: { count: number; capacity: number };
       freeRounds?: FreeRounds[];
       resume?: { round: { id: string; bet: number; mode: Mode; win: number }; book: Book };
@@ -59,9 +59,12 @@ export class PlatformRgs {
     this.gameId = gameIdFromPath();
     if (this.fr) freePill(this.fr, this.currency, 'start', this.gameId);
     const resume = a.resume ? { roundId: a.resume.round.id, book: a.resume.book, bet: a.resume.round.bet / MICRO, mode: a.resume.round.mode, win: a.resume.round.win / MICRO } : undefined;
-    return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels, cart: a.cart, resume };
+    this.fun = a.session.mode === 'fun';
+    return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels, cart: a.cart, resume, fun: this.fun };
   }
 
+  /** fun play (play money): the balance is labelled Fun */
+  fun = false;
   /** free spins granted by the operator, in play for this game */
   private fr?: FreeRounds;
   private gameId = '';

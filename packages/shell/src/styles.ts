@@ -47,6 +47,7 @@ export const css = /* css */ `
 .sm-balance { height: var(--sm-h); display: flex; align-items: center; gap: 10px; padding: 0 20px; border-radius: 18px; transition: border-color .3s, box-shadow .3s; }
 .sm-balance .coin { width: 28px; height: 28px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
 .sm-balance .coin svg { width: 28px; height: 28px; }
+.sm-balance.fun::after { content: 'Fun'; padding: 3px 7px; border-radius: 6px; background: var(--sm-accent, #7c3aed); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
 .sm-balance b { font-size: 18px; font-weight: 600; line-height: 1; letter-spacing: -.01em; transition: color .3s; }
 .sm-balance.up { animation: sm-up 1.1s ease-out; }
 .sm-balance.up b { animation: sm-up-t 1.1s ease-out; }

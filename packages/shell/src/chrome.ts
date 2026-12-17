@@ -354,8 +354,9 @@ export class GameChrome {
   }
 
   /** balance in currency units; wins count up with the slots' green flash, stakes snap down */
-  balance(v: number) {
+  balance(v: number, fun?: boolean) {
     const el = this.q('[data-c-v=balance]');
+    if (fun !== undefined) this.q('.sm-balance').classList.toggle('fun', fun);
     cancelAnimationFrame(this.raf);
     const from = this.shown;
     this.shown = v;

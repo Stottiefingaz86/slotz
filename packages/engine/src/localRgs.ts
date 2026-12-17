@@ -120,7 +120,7 @@ export interface RgsLike {
   serverSeedHash: string;
   clientSeed: string;
   history: RoundRecord[];
-  init(): Promise<void | { balance?: number; currency?: string; betLevels?: number[]; replay?: { bet: number; mode: string }; resume?: ResumeRound }>;
+  init(): Promise<void | { balance?: number; currency?: string; fun?: boolean; betLevels?: number[]; replay?: { bet: number; mode: string }; resume?: ResumeRound }>;
   play(mode: string, force: ForceOption, bet: number): Promise<{ book: DemoBook; record: RoundRecord; balance?: number; roundId?: string; feature?: boolean }>;
   /** operator-granted free spins in play: their fixed bet (in currency units) and how many are left */
   freeRound?(mode?: string): { bet: number; remaining: number; total: number; mode?: string } | undefined;

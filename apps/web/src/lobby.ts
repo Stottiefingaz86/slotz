@@ -2586,7 +2586,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   renderLast();
   const tour = !!tourId;
   const ov = document.createElement('div');
-  ov.className = `player${kindOf(g) === 'scratch' ? ' portrait' : ''}${tour ? ' tour' : ''}`; // scratch cards play in a phone-shaped frame
+  ov.className = `player${kindOf(g) === 'scratch' ? ' scratch' : ''}${tour ? ' tour' : ''}`; // scratch cards: a phone-shaped frame in the mini player only
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
   // the wallet: balance in the game's currency with the deposit button; fun play and tournaments say what they play with
   // signed out: demo play with fun money, and the way to play for real
@@ -2623,6 +2623,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   document.body.appendChild(ov);
   setMini(ov, mini);
   requestAnimationFrame(() => ov.classList.add('open'));
+  if (!mini) setTimeout(() => gameTour(ov, mode), 900);
   ov.scrollTop = 0;
   let stopTour: (() => void) | undefined;
   const rbAt = () => rewardsCache.find((r) => r.id === 'rakeback')?.amount ?? 0;
@@ -2776,6 +2777,80 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   dragMini(ov);
 }
 
+/** the first time someone opens a game: a short spotlight tour of the player (what the icons do, how to close it). Once per device. */
+const GT_IC = {
+  home: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h16"/></svg>',
+  sound: '<svg viewBox="0 0 24 24"><path d="M5 9h3l5-4v14l-5-4H5zM16 9c1.5 1.5 1.5 4.5 0 6M18.5 6.5c3 3 3 8 0 11"/></svg>',
+  turbo: '<svg viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></svg>',
+  spin: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M6 21v-4h4"/></svg>',
+  auto: '<svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/></svg>',
+  bet: '<svg viewBox="0 0 24 24"><path d="M3 12h6M14 12h7M17.5 8.5v7"/></svg>',
+};
+function gameTour(ov: HTMLElement, mode: 'real' | 'fun') {
+  if (store.get('gameTour', '0') === '1' || ov.classList.contains('mini') || !document.body.contains(ov)) return;
+  const row = (ic: string, t: string) => `<li><i>${ic}</i><span>${t}</span></li>`;
+  type Step = { at: () => HTMLElement[]; title: string; body: string };
+  const q = (sel: string) => [...ov.querySelectorAll<HTMLElement>(sel)].filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 0);
+  const steps: Step[] = [
+    { at: () => q('.player-body'), title: 'Inside the game', body: `<ul class="gt-legend">${row(GT_IC.home, '<b>Home</b> closes the game, back to the lobby')}${row(GT_IC.menu, '<b>Menu</b> rules, paytable and your bet history')}${row(GT_IC.sound, '<b>Sound</b> music and effects on or off')}${row(GT_IC.spin, '<b>Spin</b> play a round')}${row(GT_IC.turbo, '<b>Turbo</b> faster spins, tap again for even faster')}${row(GT_IC.auto, '<b>Autoplay</b> spins for you, with stop limits')}${row(GT_IC.bet, '<b>− and +</b> change your bet')}</ul>` },
+    { at: () => q('.pl-ctrl [data-fs], .pl-ctrl [data-theatre], .pl-ctrl [data-pl-stats], .pl-ctrl [data-to-mini]'), title: 'Your view', body: '<b>Full screen</b>, <b>theatre mode</b> for a bigger game, <b>live stats</b> for this session, and <b>pop out</b> to keep playing in a mini player while you browse.' },
+    { at: () => q('.pl-ctrl .pc-cur, .pl-ctrl .pc-real'), title: mode === 'fun' ? 'Demo play' : 'Your balance', body: mode === 'fun' ? 'You\'re playing with play money, so there\'s nothing to lose. <b>Play for real</b> when you\'re ready.' : 'Your balance, live as you play. Deposit from here without leaving the game.' },
+    { at: () => q('.pl-ctrl .pc-fair'), title: 'Provably fair', body: 'Every round is provably fair. Check any of them here.' },
+    { at: () => q('.pl-ctrl .pc-close').concat(q('.player-bar [data-x]').slice(0, 1)).slice(0, 1), title: 'Close the game', body: 'Close the game here any time. Your balance is saved, and a round in play finishes for you.' },
+  ].filter((st) => st.at().length);
+  if (!steps.length) return;
+  let i = 0;
+  const el = document.createElement('div');
+  el.className = 'gt';
+  el.innerHTML = `<div class="gt-hole"></div><div class="gt-card" role="dialog" aria-label="Game tour"></div>`;
+  document.body.appendChild(el);
+  const hole = el.querySelector<HTMLElement>('.gt-hole')!;
+  const card = el.querySelector<HTMLElement>('.gt-card')!;
+  const end = () => {
+    store.set('gameTour', '1');
+    el.classList.remove('on');
+    setTimeout(() => el.remove(), 250);
+    window.removeEventListener('resize', place);
+    obs.disconnect();
+  };
+  function place() {
+    const st = steps[i]!;
+    const els = st.at();
+    if (!els.length) return end();
+    const rs = els.map((e) => e.getBoundingClientRect());
+    const r = { left: Math.min(...rs.map((x) => x.left)), top: Math.min(...rs.map((x) => x.top)), right: Math.max(...rs.map((x) => x.right)), bottom: Math.max(...rs.map((x) => x.bottom)) };
+    const pad = 6;
+    Object.assign(hole.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.right - r.left + pad * 2}px`, height: `${r.bottom - r.top + pad * 2}px` });
+    const big = r.bottom - r.top > innerHeight * 0.5;
+    const cw = Math.min(340, innerWidth - 24);
+    const ch = card.offsetHeight || 200;
+    let left = Math.max(12, Math.min(innerWidth - cw - 12, (r.left + r.right) / 2 - cw / 2));
+    let top = big ? Math.max(12, (r.top + r.bottom) / 2 - ch / 2) : r.top - ch - 16 > 12 ? r.top - ch - 16 : Math.min(innerHeight - ch - 12, r.bottom + 16);
+    if (big) left = Math.max(12, Math.min(innerWidth - cw - 12, r.left + 24));
+    Object.assign(card.style, { left: `${left}px`, top: `${top}px`, width: `${cw}px` });
+  }
+  function draw() {
+    const st = steps[i]!;
+    const last = i === steps.length - 1;
+    card.innerHTML = `<small class="gt-n">${i + 1} of ${steps.length}</small><b class="gt-t">${esc(st.title)}</b><div class="gt-b">${st.body}</div>
+      <div class="gt-f"><button class="gt-skip" data-gt-skip>${last ? '' : 'Skip'}</button><span>${i ? '<button class="gt-back" data-gt-back>Back</button>' : ''}<button class="gt-next" data-gt-next>${last ? 'Got it' : 'Next'}</button></span></div>`;
+    requestAnimationFrame(place);
+  }
+  el.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-gt-skip]')) return end();
+    if (t.closest('[data-gt-back]')) { i = Math.max(0, i - 1); return draw(); }
+    if (t.closest('[data-gt-next]')) { if (i === steps.length - 1) return end(); i++; return draw(); }
+  });
+  // closing the game, or switching to the mini player, ends the tour
+  const obs = new MutationObserver(() => { if (!document.body.contains(ov) || ov.classList.contains('mini') || !ov.classList.contains('open')) end(); });
+  obs.observe(ov, { attributes: true, attributeFilter: ['class'] });
+  obs.observe(document.body, { childList: true });
+  window.addEventListener('resize', place);
+  draw();
+  requestAnimationFrame(() => el.classList.add('on'));
+}
 function setMini(ov: HTMLElement, mini: boolean) {
   // the game page sits under the header: bring the lobby behind it back to the top so the header shows,
   // and remember where it was for when the game closes

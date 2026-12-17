@@ -465,11 +465,11 @@ function setBalance(b: number, v?: View) {
   st.balance = b;
   if (v && v.status === 'done' && v.returned > 0) {
     heldBalance = b;
-    chrome?.balance((b - v.returned) / MICRO);
+    chrome?.balance((b - v.returned) / MICRO, st.fun);
     return;
   }
   heldBalance = null;
-  chrome?.balance(b / MICRO);
+  chrome?.balance(b / MICRO, st.fun);
   if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
 

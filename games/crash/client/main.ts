@@ -383,7 +383,7 @@ function sync() {
 
 function setBalance(b: number) {
   st.balance = b;
-  chrome?.balance(b / MICRO);
+  chrome?.balance(b / MICRO, st.fun);
   if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
 

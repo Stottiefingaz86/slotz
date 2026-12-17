@@ -136,6 +136,8 @@ export class Game {
   /** operator free spins in play: their bet is fixed by the grant, so the bet can't change until they're used */
   get freeBet(): number | undefined { return this.rgs?.freeRound?.('base')?.bet; }
   get bet() { return this.freeBet ?? this.betLevels[this.betIndex]!; }
+  /** fun play: play money, the balance is labelled Fun */
+  fun = false;
 
   /** select an exact bet (adds it to the levels if missing), e.g. for replays */
   forceBet(x: number) {
@@ -326,6 +328,7 @@ export class Game {
     if (start) {
       if (start.balance !== undefined) this.balance = start.balance;
       if (start.currency) this.currency = start.currency;
+      if (start.fun) this.fun = true;
       if (start.betLevels?.length) {
         this.betLevels.splice(0, this.betLevels.length, ...start.betLevels);
         // the platform ladder runs 0.1, 0.2, 0.4, 0.6, 1 … (USD-equivalent): start at about 1

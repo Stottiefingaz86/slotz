@@ -775,6 +775,7 @@ export class Shell {
 
   private showBalance(to: number) {
     const el = this.q('[data-v=balance]');
+    this.q('.sm-balance').classList.toggle('fun', this.game.fun);
     const fmt = (x: number) => (this.pegged() ? '$' : '') + x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const from = this.shownBalance;
     this.shownBalance = to;

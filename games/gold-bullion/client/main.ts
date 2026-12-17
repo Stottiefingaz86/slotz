@@ -97,7 +97,7 @@ function pickBet(i: number) {
 }
 function setBalance(b: number) {
   st.balance = b;
-  chrome?.balance(b / MICRO);
+  chrome?.balance(b / MICRO, st.fun);
 }
 
 // ------------------------------------------------------------------ a card
