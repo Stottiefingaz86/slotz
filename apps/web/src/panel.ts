@@ -7,7 +7,7 @@
  */
 import { modal } from './ui.js';
 
-type Game = { id: string; name: string; thumb?: string; tile?: string; kind: string; status: string };
+type Game = { id: string; name: string; thumb?: string; tile?: string; promo?: string; kind: string; status: string };
 type Rain = { id: string; poolUsd: number; seats: number; startsAt: number; closesAt: number; next: number };
 export interface PanelCtx {
   svg: (k: string, cls?: string) => string;
@@ -18,7 +18,7 @@ export interface PanelCtx {
   games: () => Game[];
   recent: () => string[];
   launch: (id: string) => void;
-  me: () => { name: string; tier: string; tierName: string };
+  me: () => { name: string; tier: string; tierName: string; progress: number; next: string };
   badge: (tier: string) => string;
   signedIn: () => boolean;
   signIn: () => void;
@@ -28,6 +28,7 @@ export interface PanelCtx {
   openRewards: () => void;
   go: (view: string) => void;
   errMsg: (e: unknown) => string;
+  sfx: (name: 'rain_make' | 'rain_join' | 'rain_start') => void;
 }
 let c: PanelCtx;
 let el: HTMLElement;
@@ -37,6 +38,7 @@ let paused = false;
 let unseen = 0;
 let rain: Rain | null = null;
 let joined = '';
+let announced = '';
 let lastSent = 0;
 const blocked = new Set<string>();
 
@@ -145,6 +147,16 @@ const RAIN_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fi
 let onlineN = 1180 + Math.floor(Math.random() * 300);
 const online = () => onlineN;
 
+/** a rain message: a foil card like the VIP plates (blue for rain), the names as chips */
+function rainCard(title: string, body: string, names: string[] = [], more = 0) {
+  const d = document.createElement('div');
+  d.className = 'xm rainm foil t-rain';
+  d.innerHTML = `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+    <div class="rm-h">${RAIN_IC}<b>${c.esc(title)}</b></div>
+    <div class="rm-b">${body}</div>
+    ${names.length ? `<div class="rm-n">${names.map((n) => `<button class="rm-u" data-xc-user="${c.esc(n)}">${c.esc(n)}</button>`).join('')}${more ? `<em>+${more} more</em>` : ''}</div>` : ''}`;
+  return d;
+}
 function msgEl(o: { name: string; tier?: string; text?: string; reply?: { to: string; text: string }; win?: { game: Game | undefined; x: number; win: string; bet: string }; me?: boolean; system?: string }) {
   const d = document.createElement('div');
   if (o.system) {
@@ -222,6 +234,11 @@ function fakeMsg(games: Game[]) {
     const bet = rnd([0.2, 0.4, 1, 2, 5]);
     return msgEl({ name, text: rnd(['', 'finally!', 'insane 🔥', '']), win: { game: g, x, win: fmtUsd(Math.round(bet * x * 100) / 100), bet: fmtUsd(bet) } });
   }
+  if (r < 0.15) {
+    const seats = rnd([5, 10, 13, 20]);
+    const lucky = [...NAMES].filter((n) => n !== name).sort(() => Math.random() - 0.5).slice(0, Math.min(seats, 8));
+    return rainCard('Rain', `<b>${c.esc(name)}</b> made it rain on ${seats} players, <b>${fmtUsd(rnd([0.25, 0.5, 1, 2]))}</b> each:`, lucky, seats - lucky.length);
+  }
   if (r < 0.25) {
     const to = rnd(NAMES.filter((n) => n !== name));
     return msgEl({ name, reply: { to, text: rnd(LINES) }, text: rnd(['same', 'nope 😂', 'gl!', 'yes sir', 'not yet']) });
@@ -253,7 +270,14 @@ function tickRain() {
   const open = now < rain.closesAt;
   const left = Math.max(0, Math.ceil(((open ? rain.closesAt : rain.next) - now) / 1000));
   const mm = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  if (open && !box?.dataset.open) post(msgEl({ name: '', system: `${RAIN_IC}<span><b>It’s raining ${fmtUsd(rain.poolUsd)}</b> on ${rain.seats} players. Join in the next minute.</span>` }));
+  if (open && announced !== rain.id) {
+    announced = rain.id;
+    post(rainCard('Rain drop', `<b>${fmtUsd(rain.poolUsd)}</b> is falling on ${rain.seats} players. Join in the next minute.`));
+    if (!el.hidden && tab === 'chat') {
+      c.sfx('rain_start');
+      shower(18, 2200);
+    }
+  }
   if (!box) return;
   box.dataset.open = open ? '1' : '';
   box.classList.toggle('open', open);
@@ -266,22 +290,28 @@ function tickRain() {
 function forYouHtml() {
   const me = c.me();
   const games = c.games().filter((g) => g.status === 'live');
-  const recent = c.recent().map((id) => games.find((g) => g.id === id)).filter((g): g is Game => !!g);
+  const recent = c.recent().map((id) => games.find((g) => g.id === id)).filter((g): g is Game => !!g).slice(0, 8);
   const kinds = new Map<string, number>();
   for (const g of recent) kinds.set(g.kind, (kinds.get(g.kind) ?? 0) + 1);
   const fav = [...kinds.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const picks = games.filter((g) => !recent.slice(0, 3).some((r) => r.id === g.id)).sort((a, b) => (a.kind === fav ? -1 : 0) - (b.kind === fav ? -1 : 0)).slice(0, 6);
-  const tile = (g: Game) => `<button class="fy-g" data-xc-play="${c.esc(g.id)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy"><span>${c.esc(g.name)}</span></button>`;
+  let picks = games.filter((g) => !recent.some((r) => r.id === g.id)).sort((a, b) => (b.kind === fav ? 1 : 0) - (a.kind === fav ? 1 : 0)).slice(0, 6);
+  if (picks.length < 3) picks = games.slice(0, 6);
+  const sameKind = picks.filter((g) => g.kind === fav).length >= 3;
+  const tile = (g: Game) => `<button class="fy-g" data-xc-play="${c.esc(g.id)}" aria-label="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy"></button>`;
+  const art = (id: string) => games.find((g) => g.id === id)?.promo ?? '';
+  const card = (go: string, title: string, sub: string, img: string) => `<button class="fy-c" data-xc-go="${go}"><span class="fy-ci">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy">` : ''}</span><span class="fy-ct"><b>${c.esc(title)}</b><small>${c.esc(sub)}</small></span></button>`;
+  const kindName = fav === 'scratch' ? 'scratch cards' : fav === 'originals' ? 'Originals' : 'slots';
   return `<div class="fy">
-    <div class="fy-hi"><span class="fy-b">${c.badge(me.tier)}</span><div><small>For you</small><b>Hi ${c.esc(me.name)}</b><em>${c.esc(me.tierName)}</em></div></div>
-    ${c.missionNote() ? `<section><h4>Today</h4>${c.missionNote()}</section>` : ''}
-    ${recent.length ? `<section><h4>Jump back in</h4><div class="fy-row">${recent.slice(0, 6).map(tile).join('')}</div></section>` : ''}
-    <section><h4>${fav ? 'Because you play ' + (fav === 'slot' ? 'slots' : fav === 'scratch' ? 'scratch cards' : fav === 'original' ? 'Originals' : fav + 's') : 'Picked for you'}</h4><div class="fy-grid">${picks.map(tile).join('')}</div></section>
-    <section><h4>Made for you</h4>
-      <button class="fy-p" data-xc-go="vip"><b>VIP Club</b><span>See what your next level pays</span></button>
-      <button class="fy-p" data-xc-go="refer"><b>Refer-A-Friend</b><span>Earn on every bet your friends place</span></button>
-      <button class="fy-p" data-xc-go="promos"><b>All Promotions</b><span>Races, tournaments and challenges are on the way</span></button>
-    </section>
+    <button class="fy-hi" data-xc-go="vip"><span class="fy-b">${c.badge(me.tier)}</span><span class="fy-ht"><small>Welcome back</small><b>${c.esc(me.name)}</b><span class="fy-bar"><i style="width:${Math.round(me.progress * 100)}%"></i></span><em>${c.esc(me.tierName)}${me.next ? ` · ${c.esc(me.next)}` : ''}</em></span></button>
+    ${c.missionNote() ? `<section>${c.missionNote()}</section>` : ''}
+    ${recent.length ? `<section><h4>Jump back in</h4><div class="fy-row">${recent.map(tile).join('')}</div></section>` : ''}
+    <section><h4>${sameKind ? `More ${kindName} for you` : 'Picked for you'}</h4><div class="fy-grid">${picks.map(tile).join('')}</div></section>
+    <section><h4>Made for you</h4><div class="fy-cards">
+      ${card('vip', 'VIP Club', 'See what your next level pays', art('lantern-lode'))}
+      ${card('refer', 'Refer-A-Friend', 'Earn on your friends’ bets', art('tycoon-street'))}
+      ${card('promos', 'Promotions', 'Races and tournaments soon', art('crash'))}
+      ${card('packs', 'Booster Packs', 'Bonus rounds in a pack', art('thunder-wheel'))}
+    </div></section>
   </div>`;
 }
 
@@ -296,8 +326,10 @@ async function onClick(e: Event) {
   }
   if (t.closest('[data-xc-paused]')) return resume();
   const play = t.closest<HTMLElement>('[data-xc-play]');
-  if (play) return c.launch(play.dataset.xcPlay!);
   const go = t.closest<HTMLElement>('[data-xc-go]');
+  // on phones the panel covers the page: get out of the way when you pick something
+  if ((play || go) && innerWidth < 768) closePanel();
+  if (play) return c.launch(play.dataset.xcPlay!);
   if (go) return c.go(go.dataset.xcGo!);
   if (t.closest('[data-xc-rewards]')) return c.openRewards();
   if (t.closest('[data-xc-emo]')) return void el.querySelector('[data-xc-emoji]')!.toggleAttribute('hidden');
@@ -325,9 +357,11 @@ async function onClick(e: Event) {
     try {
       const r = await c.call<{ amount: number; balance: number; shareUsd: number }>('rainClaim', { id });
       joined = id;
+      c.sfx('rain_join');
+      shower(26, 1800);
       c.setBalance(r.balance);
       c.toast(`${c.cash(r.amount)} landed in your balance.`, 'ok', { title: 'You caught the rain' });
-      post(msgEl({ name: '', system: `${RAIN_IC}<span><b>${c.esc(c.me().name)}</b> caught ${fmtUsd(r.shareUsd)} from the rain</span>` }));
+      post(rainCard('Rain', `<b>${c.esc(c.me().name)}</b> caught <b>${fmtUsd(r.shareUsd)}</b> from the rain drop.`));
     } catch (err) {
       joined = id;
       c.toast(c.errMsg(err), 'info', { title: 'Rain' });
@@ -440,15 +474,86 @@ function tip(name: string) {
     c.toast(`${fmtUsd(usd)} sent to ${name}.`, 'ok', { title: 'Tip sent' });
   });
 }
+/** rain falling over the chat: drops and coins, then gone */
+function shower(n: number, ms: number) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const host = el.querySelector<HTMLElement>('.xc') ?? el;
+  const layer = document.createElement('div');
+  layer.className = 'xr-fx';
+  for (let i = 0; i < n; i++) {
+    const coin = i % 3 === 0;
+    const d = document.createElement('i');
+    d.className = coin ? 'xr-coin' : 'xr-drop';
+    d.style.left = `${Math.random() * 100}%`;
+    d.style.animationDelay = `${Math.random() * (ms * 0.55)}ms`;
+    d.style.animationDuration = `${700 + Math.random() * 700}ms`;
+    if (coin) d.textContent = '$';
+    layer.appendChild(d);
+  }
+  host.appendChild(layer);
+  setTimeout(() => layer.remove(), ms + 1600);
+}
+
 function makeItRain() {
   if (!c.signedIn()) return c.signIn();
-  amountPicker('Make it rain', 'Share some of your balance with the people in this room.', `<div class="xt-seats"><small>Split between</small>${[5, 10, 20, 50].map((n, i) => `<label><input type="radio" name="seats" value="${n}" ${i === 1 ? 'checked' : ''}><span>${n} players</span></label>`).join('')}</div>`, 'Make it rain', async (usd, f) => {
-    const seats = Number(new FormData(f).get('seats')) || 10;
-    const r = await c.call<{ amount: number; balance: number }>('chatSpend', { kind: 'rain', amountUsd: usd, to: `room:${room}:${seats}` });
-    c.setBalance(r.balance);
-    const lucky = [...NAMES].sort(() => Math.random() - 0.5).slice(0, Math.min(seats, 6));
-    post(msgEl({ name: '', system: `${RAIN_IC}<span><b>${c.esc(c.me().name)}</b> made it rain ${fmtUsd(usd)} on ${seats} players: ${lucky.map((n) => c.esc(n)).join(', ')}${seats > lucky.length ? ` and ${seats - lucky.length} more` : ''}</span>` }));
-    setTimeout(() => post(msgEl({ name: rnd(lucky), text: rnd(['ty for the rain ❤️', 'legend 🙏', 'thank you!!', 'rain king 👑']) })), 1600);
-    c.toast(`${fmtUsd(usd)} shared between ${seats} players.`, 'ok', { title: 'You made it rain' });
+  const drops = Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 6.3 + 3) % 100}%;animation-delay:${(i * 173) % 1400}ms;animation-duration:${900 + ((i * 97) % 600)}ms"></i>`).join('');
+  const { panel, close } = modal(
+    `<form class="mr">
+      <div class="mr-hero"><div class="mr-sky" aria-hidden="true">${drops}</div><span class="mr-ic">${RAIN_IC}</span><h2>Make it rain</h2><p>Share some of your balance with the players in the ${ROOMS.find((x) => x[0] === room)![1]} room.</p></div>
+      <div class="mr-body">
+        <div class="mr-total"><b data-mr-total>$10</b><span data-mr-each>about $1.00 each for 10 players</span></div>
+        <div class="xt-amts">${[5, 10, 25, 50, 100].map((v, i) => `<label><input type="radio" name="amt" value="${v}" ${i === 1 ? 'checked' : ''}><span>$${v}</span></label>`).join('')}<label class="xt-cust"><input type="number" name="custom" min="1" max="1000" step="1" placeholder="Custom"></label></div>
+        <div class="xt-seats"><small>Split between</small>${[5, 10, 20, 50].map((n, i) => `<label><input type="radio" name="seats" value="${n}" ${i === 1 ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+        <button class="xt-go mr-go">${RAIN_IC}<span data-mr-cta>Make it rain $10</span></button>
+        <small class="mr-note">Comes from your balance and can’t be undone. Players who chatted in the last 10 minutes are picked.</small>
+      </div>
+    </form>`,
+    { sheet: true },
+  );
+  panel.classList.add('xc-modal', 'mr-panel');
+  const f = panel.querySelector<HTMLFormElement>('form')!;
+  const read = () => {
+    const fd = new FormData(f);
+    const usd = Number(fd.get('custom')) || Number(fd.get('amt'));
+    const seats = Number(fd.get('seats')) || 10;
+    return { usd, seats };
+  };
+  const sync = () => {
+    const { usd, seats } = read();
+    const ok = usd >= 1 && usd <= 1000;
+    panel.querySelector('[data-mr-total]')!.textContent = ok ? fmtUsd(usd) : '—';
+    panel.querySelector('[data-mr-each]')!.textContent = ok ? `about ${fmtUsd(Math.floor((usd / seats) * 100) / 100)} each for ${seats} players` : 'Pick between $1 and $1,000';
+    panel.querySelector('[data-mr-cta]')!.textContent = ok ? `Make it rain ${fmtUsd(usd)}` : 'Make it rain';
+  };
+  f.addEventListener('input', () => {
+    if ((f.querySelector<HTMLInputElement>('[name=custom]')!.value || '') !== '') f.querySelectorAll<HTMLInputElement>('[name=amt]').forEach((r) => (r.checked = false));
+    sync();
+  });
+  f.addEventListener('change', (e) => {
+    if ((e.target as HTMLInputElement).name === 'amt') f.querySelector<HTMLInputElement>('[name=custom]')!.value = '';
+    sync();
+  });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { usd, seats } = read();
+    if (!(usd >= 1 && usd <= 1000)) return void c.toast('Pick between $1 and $1,000.', 'warn', { title: 'Check the amount' });
+    const b = f.querySelector<HTMLButtonElement>('.mr-go')!;
+    b.disabled = true;
+    try {
+      const r = await c.call<{ amount: number; balance: number }>('chatSpend', { kind: 'rain', amountUsd: usd, to: `room:${room}:${seats}` });
+      c.setBalance(r.balance);
+      close();
+      c.sfx('rain_make');
+      shower(40, 2600);
+      const lucky = [...NAMES].sort(() => Math.random() - 0.5).slice(0, Math.min(seats, 6));
+      post(rainCard('Rain', `<b>${c.esc(c.me().name)}</b> made it rain on ${seats} players, <b>${fmtUsd(Math.floor((usd / seats) * 100) / 100)}</b> each:`, lucky, seats - lucky.length));
+      setTimeout(() => post(msgEl({ name: rnd(lucky), text: rnd(['ty for the rain ❤️', 'legend 🙏', 'thank you!!', 'rain king 👑']) })), 1600);
+      setTimeout(() => post(msgEl({ name: rnd(lucky), text: rnd(['🌧️🌧️🌧️', 'caught it!', 'W 🙌']) })), 2900);
+      c.toast(`${fmtUsd(usd)} shared between ${seats} players.`, 'ok', { title: 'You made it rain' });
+    } catch (err) {
+      b.disabled = false;
+      const low = /INSUFFICIENT|not enough/i.test(c.errMsg(err));
+      c.toast(low ? 'Top up or pick a smaller amount.' : c.errMsg(err), 'warn', { title: low ? 'Not enough balance' : 'Couldn’t send' });
+    }
   });
 }

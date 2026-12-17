@@ -1759,3 +1759,71 @@ body.lobby select option { background: #1a1f24; color: #e8ecf0; }
 @media (min-width: 768px) { .sn-row[data-xp-chat], .sn-row[data-xp-foryou] { display: none !important; } }
 .xm-re .xm-at { align-self: flex-start; }
 .xpm { right: 24px; }
+
+/* ---- Make it rain sheet */
+.modal-panel.mr-panel { padding: 0; overflow: hidden; width: min(440px, 100%); }
+.mr-hero { position: relative; overflow: hidden; padding: 30px 24px 22px; text-align: center; background: radial-gradient(120% 90% at 50% 0%, #2a4a78 0%, #1b2a40 55%, #1a1f24 100%); }
+.mr-sky { position: absolute; inset: 0; pointer-events: none; }
+.mr-sky i { position: absolute; top: -20px; width: 2px; height: 16px; border-radius: 2px; background: linear-gradient(#ffffff00, #bcd8ff); animation: mr-fall linear infinite; opacity: 0.7; }
+@keyframes mr-fall { to { transform: translateY(240px); } }
+.mr-ic { position: relative; display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15); }
+.mr-ic .ic { width: 32px; height: 32px; color: #dbe9ff; }
+.mr-hero h2 { position: relative; margin: 12px 0 4px; font-size: 26px; }
+.mr-hero p { position: relative; margin: 0; color: #b8c7dc; font-size: 14px; }
+.mr-body { display: flex; flex-direction: column; gap: 12px; padding: 18px 22px 22px; }
+.mr-total { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; }
+.mr-total b { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mr-total span { font-size: 13.5px; color: var(--text-2); }
+.mr-go { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.mr-go .ic { width: 20px; height: 20px; }
+.mr-note { text-align: center; color: #6f7d8c; font-size: 12.5px; line-height: 1.4; }
+
+/* ---- rain falling over the chat */
+.xr-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.xr-fx .xr-drop { position: absolute; top: -24px; width: 2px; height: 18px; border-radius: 2px; background: linear-gradient(#ffffff00, #cfe2ff); animation: xr-fall ease-in forwards; opacity: 0; }
+.xr-fx .xr-coin { position: absolute; top: -30px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-weight: 900; font-size: 12px; color: #0d1013;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #cfd8e3 45%, #8a96a1); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); animation: xr-fall ease-in forwards, xr-spin 600ms linear infinite; opacity: 0; }
+@keyframes xr-fall { 0% { opacity: 0; transform: translateY(0); } 10% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(105vh); } }
+@keyframes xr-spin { 50% { scale: 0.35 1; } }
+
+/* ---- rain messages: a blue foil plate with dark ink, like the VIP cards */
+.t-rain { --t1: #e3eeff; --t2: #6f95d6; --tc: #7fb0ff; }
+.xm.rainm { padding: 12px 14px; border-radius: 16px; transform: none; }
+.rm-h { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid rgba(18, 22, 26, 0.15); }
+.rm-h .ic { width: 20px; height: 20px; color: #12161a; }
+.rm-h b { font-size: 14.5px; }
+.rm-b { font-size: 14px; line-height: 1.45; color: rgba(18, 22, 26, 0.8); }
+.foil .rm-b b { color: #12161a !important; }
+.rm-n { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.rm-u { padding: 2px 8px; border-radius: 7px; background: rgba(18, 22, 26, 0.12); color: #12161a; font-weight: 800; font-size: 12.5px; font-family: inherit; }
+.rm-u:hover { background: rgba(18, 22, 26, 0.2); }
+.rm-n em { align-self: center; font-style: normal; font-size: 12.5px; font-weight: 700; color: rgba(18, 22, 26, 0.65) !important; }
+.xm.rainm .fl-holo { opacity: 0.35; }
+.xc-list > * { flex-shrink: 0; }
+
+/* ---- For You, tidied: one greeting card with progress, tiles without labels (the art names them), picture cards */
+.fy { gap: 22px; padding-top: 6px; }
+.fy-hi { width: 100%; text-align: left; color: var(--text); padding: 16px; border-radius: 18px; background: #20262c; gap: 14px; transition: background-color 150ms; }
+.fy-hi:hover { background: #252c33; }
+.fy-ht { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fy-ht b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fy-ht em { font-style: normal; font-size: 12.5px; color: #8f99a6; }
+.fy-bar { display: block; height: 6px; margin: 6px 0 2px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.fy-bar i { display: block; height: 100%; min-width: 4px; border-radius: inherit; background: #e8ecf0; }
+.fy h4 { font-size: 12px; letter-spacing: 0.06em; }
+.fy section > .nt { margin: 0; }
+.fy-row { gap: 10px; padding-bottom: 2px; }
+.fy-row .fy-g { flex: 0 0 84px; }
+.fy-grid { gap: 10px; }
+.fy-g { display: block; border-radius: 10px; overflow: hidden; background: #20262c; }
+.fy-g img { display: block; width: 100%; aspect-ratio: 288 / 387; object-fit: cover; border-radius: 10px; transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fy-g:hover img { transform: scale(1.04); }
+.fy-g span { display: none; }
+.fy-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fy-c { display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: #20262c; text-align: left; color: var(--text); transition: background-color 150ms, transform 200ms; }
+.fy-c:hover { background: #252c33; transform: translateY(-2px); }
+.fy-ci { display: block; aspect-ratio: 1.9; background: #161a1f; overflow: hidden; }
+.fy-ci img { width: 100%; height: 100%; object-fit: cover; object-position: 100% 50%; }
+.fy-ct { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; }
+.fy-ct b { font-size: 13.5px; }
+.fy-ct small { font-size: 12px; line-height: 1.35; color: #8f99a6; }

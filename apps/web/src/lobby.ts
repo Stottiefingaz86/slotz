@@ -2010,10 +2010,10 @@ async function boot() {
     toast,
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     cash: (m) => money(m, state.currency),
-    games: () => state.games.map((g) => ({ id: g.id, name: g.name, thumb: g.thumb, tile: g.tile, kind: kindOf(g), status: g.status })),
+    games: () => state.games.map((g) => ({ id: g.id, name: g.name, thumb: g.thumb, tile: g.tile, promo: g.promo, kind: kindOf(g), status: g.status })),
     recent: () => state.recent,
     launch: (id) => void launch(id, state.mode),
-    me: () => ({ name: prefs.nick || state.player, tier: vip?.level.tier ?? 'none', tierName: vip ? (vip.level.tier === 'none' ? 'Unranked' : vip.level.name) : 'Unranked' }),
+    me: () => ({ name: prefs.nick || state.player, tier: vip?.level.tier ?? 'none', tierName: vip ? (vip.level.tier === 'none' ? 'Unranked' : vip.level.name) : 'Unranked', progress: vip?.progress ?? 0, next: vip?.next ? `$${Math.max(0, Math.ceil(vip.next.min - vip.wageredUsd)).toLocaleString('en-US')} to ${vip.next.name}` : '' }),
     badge: (t) => badge(t, 'sm'),
     signedIn,
     signIn: () => signIn('in'),
@@ -2033,6 +2033,10 @@ async function boot() {
       window.scrollTo({ top: 0 });
     },
     errMsg,
+    sfx: (n) => {
+      sfx.preload([n]);
+      sfx.play(n);
+    },
   });
   renderHero();
   renderPromos();
