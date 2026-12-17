@@ -229,8 +229,8 @@ function shell() {
       <div class="hgroup">
         <button class="hg-btn gift" data-rewards aria-label="Rewards">${svg('gift')}<i class="cnt" data-rw-dot hidden></i></button>
         <button class="hg-btn" data-notes aria-label="Notifications">${svg('bell')}</button>
-        <button class="hg-btn" data-xp-menu aria-label="Chat and For You" aria-haspopup="menu">${svg('panel')}</button>
         <button class="hg-acct" data-account aria-label="Account"><span class="avatar">${svg('user')}</span>${svg('chev', 'ic hg-chev')}</button>
+        <button class="hg-btn" data-xp-menu aria-label="Chat and For You" aria-haspopup="menu">${svg('panel')}</button>
       </div>
       <div class="hg-auth"><button class="ha-in" data-signin="in">Sign in</button><button class="ha-reg" data-signin="up">Register</button></div>
     </div>

@@ -1758,3 +1758,4 @@ body.lobby select option { background: #1a1f24; color: #e8ecf0; }
 .nt-row .nt-ic .ic { color: #e8ecf0; }
 @media (min-width: 768px) { .sn-row[data-xp-chat], .sn-row[data-xp-foryou] { display: none !important; } }
 .xm-re .xm-at { align-self: flex-start; }
+.xpm { right: 24px; }
