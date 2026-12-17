@@ -1,3 +1,4 @@
+import { skel } from './skel.js';
 /**
  * Missions and VIP in the lobby: the Missions card at the top of the side nav, the weekly
  * missions calendar (one mission a day, Sunday's chest), and the VIP Club (levels, progress,
@@ -143,7 +144,7 @@ export function levelLine(kind: 'menu' | 'nav') {
 /** the VIP Club page: where you are, the ladder, what each tier opens, and how it works */
 export function vipPage() {
   const v = vip;
-  if (!v) return `<section class="vp"><div class="ms-load">Loading the VIP Club…</div></section>`;
+  if (!v) return `<section class="vp">${skel('vip')}</section>`;
   const at = v.tiers.findIndex((t) => t.id === v.level.tier);
   const cols = v.tiers.filter((t) => t.id !== 'none');
   const ti = (id: string) => v.tiers.findIndex((t) => t.id === id);
@@ -255,7 +256,7 @@ function renderCard() {
 let open: HTMLElement | null = null;
 
 export async function openMissions() {
-  const m = modal('<div class="ms" data-ms><div class="ms-load">Loading missions…</div></div>', { wide: true, sheet: true, onClose: () => (open = null) });
+  const m = modal(`<div class="ms" data-ms>${skel('missions')}</div>`, { wide: true, sheet: true, onClose: () => (open = null) });
   m.panel.classList.add('ms-panel');
   open = m.panel;
   m.panel.addEventListener('click', (e) => void onClick(e));

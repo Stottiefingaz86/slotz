@@ -1204,3 +1204,93 @@ body.rail .sn-label { margin: 14px 0; padding: 0; }
 .ac-st { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-style: normal; font-weight: 700; background: rgba(31, 191, 117, 0.14); color: #1fbf75; }
 .ac-st.pending { background: #2c343c; color: #b1bad3; }
 @media (max-width: 767px) { .ac-stats { grid-template-columns: repeat(2, 1fr) !important; } }
+
+/* ---- phone dock: tinted fade behind it, and a white pill that slides between Home and Casino */
+@media (max-width: 767px) {
+  .mnav::before { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(104px + env(safe-area-inset-bottom)); z-index: -1; pointer-events: none;
+    background: linear-gradient(to top, rgba(14, 17, 20, 0.96) 0%, rgba(14, 17, 20, 0.85) 45%, rgba(14, 17, 20, 0) 100%);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    -webkit-mask: linear-gradient(to top, #000 55%, transparent); mask: linear-gradient(to top, #000 55%, transparent); }
+  .mpill { background: rgba(30, 36, 42, 0.92); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.04); }
+  .mp-seg { position: relative; isolation: isolate; }
+  .mp-ind { position: absolute; z-index: -1; top: 6px; left: 6px; width: 46px; height: 46px; border-radius: 999px; background: var(--text);
+    transform: translateX(calc(var(--at, 0) * 52px)); transition: transform 380ms cubic-bezier(0.3, 1.35, 0.5, 1), opacity 200ms; }
+  .mp-seg.none .mp-ind { opacity: 0; transform: translateX(calc(var(--at, 0) * 52px)) scale(0.6); }
+  .mpill button:first-child:is([data-nav-root]) { background: none; color: var(--text); }
+  .mp-seg button { transition: color 250ms; }
+  .mp-seg button.on { color: var(--bg) !important; }
+}
+
+/* ---- feels like an app: no pinch or double-tap zoom, no sideways drift, no rubber-band reveal of the page behind */
+html, body.lobby { overflow-x: clip; overscroll-behavior-x: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body.lobby { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+@media (max-width: 767px) {
+  html { overscroll-behavior-y: none; }
+  body.lobby input, body.lobby textarea, body.lobby select { font-size: 16px; } /* iOS zooms into smaller inputs */
+  body.lobby { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.lobby input, body.lobby textarea, body.lobby .rp-link span, body.lobby .sp-msg { -webkit-user-select: text; user-select: text; }
+  body.lobby img { -webkit-user-drag: none; }
+}
+
+/* ---- touch: hover effects only where there is a mouse (iOS otherwise spends the first tap on "hover") */
+@media (hover: none) {
+  .tile:hover, .tile:focus-visible { transform: none; filter: none; }
+  .tile:hover .tile-acts:not(:has(.fav.on)), .tile:focus-within .tile-acts:not(:has(.fav.on)) { opacity: 0; }
+  .tile-acts { transition: none; }
+  .pr-card:hover, .vbn:hover, .vl.foil:hover { transform: none; }
+}
+
+/* ---- pressed: everything you can tap gives under your finger at once */
+.tile, .gbn-card, .pr-card, .vbn, .mc, .rt-row[data-play], .sn-row, .hp-row, .sp-topic, .fq-q, .ac-tabs button, .tabs button, .mpill button, .btn, .vm-claim, .rp-copy, .rp-sb, .rp-mail button, .mc-btn, .rf-copy, .sn-mission { transition-property: transform, background-color, color, opacity, filter, box-shadow; }
+.is-pressed:is(.tile, .gbn-card) { transform: scale(0.96) !important; filter: brightness(0.88) !important; transition-duration: 90ms !important; }
+.is-pressed:is(.pr-card, .vbn, .mc, .sn-mission, .sn-lastrow) { transform: scale(0.97) !important; transition-duration: 90ms !important; }
+.is-pressed:is(.sn-row, .hp-row, .sp-topic, .fq-q, .rt-row) { background: rgba(255, 255, 255, 0.07) !important; transition-duration: 60ms !important; }
+.is-pressed:is(button, a):not(.sn-row, .hp-row, .sp-topic, .fq-q, .tile *, .fav) { transform: scale(0.94); transition-duration: 80ms !important; }
+.mpill button.is-pressed { transform: scale(0.88); }
+
+/* ---- launching: the tapped tile shows it heard you */
+.tile.launching, .gbn-card.launching { pointer-events: none; }
+.tile.launching::after, .gbn-card.launching::after { content: ''; position: absolute; left: 50%; top: 57%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff; animation: spin 700ms linear infinite; z-index: 3; }
+.tile.launching .art { filter: brightness(0.55); transition: filter 150ms; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- the player's loading screen, until the game has painted */
+.player-body { position: relative; }
+.pl-load { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0e1114; transition: opacity 300ms, visibility 300ms; }
+.pl-load img { width: 84px; height: 84px; border-radius: 22px; object-fit: cover; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: pl-breathe 1.6s ease-in-out infinite; }
+.pl-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: #e8ecf0; animation: spin 700ms linear infinite; }
+.pl-load span { font-size: 13px; font-weight: 600; color: #8f99a6; }
+.pl-load.done { opacity: 0; visibility: hidden; }
+@keyframes pl-breathe { 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .pl-load img { animation: none; } }
+
+/* ---- skeletons: soft blocks with a slow light passing over */
+.sk { position: relative; display: block; overflow: hidden; border-radius: 12px; background: #1b2026; font-style: normal; }
+.sk::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.045) 50%, transparent); animation: sk-run 1.4s ease-in-out infinite; }
+@keyframes sk-run { to { transform: translateX(100%); } }
+.sk-wrap { display: flex; flex-direction: column; gap: 14px; }
+.sk-banner { height: 260px; border-radius: 28px; } .sk-banner.tall { height: 340px; }
+.sk-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.sk-card { height: 92px; border-radius: 20px; } .sk-card.tall { height: 190px; }
+.sk-h { width: 220px; height: 28px; margin-top: 18px; border-radius: 8px; }
+.sk-tabs { display: flex; gap: 6px; } .sk-pill { width: 96px; height: 40px; border-radius: 999px; }
+.sk-tbl { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 22px; background: #161a1f; }
+.sk-row { display: flex; align-items: center; gap: 18px; height: 58px; padding: 0 16px; }
+.sk-row .sk { height: 12px; border-radius: 6px; background: #20262c; }
+.sk-row .sk-av { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.sk-l.w40 { width: 32%; } .sk-l.w15 { width: 14%; } .sk-l.w12 { width: 10%; } .sk-l.r { margin-left: auto; }
+.sk-l.r + .sk-l.r { margin-left: 4%; }
+.sk-ladder { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; } .sk-tier { height: 180px; border-radius: 22px; }
+.sk-tix { display: grid; grid-template-columns: repeat(3, 1fr) 1fr; grid-auto-rows: 132px; gap: 12px; }
+.sk-ticket { border-radius: 8px; } .sk-ticket.big { grid-column: 4; grid-row: 1 / span 2; }
+@media (max-width: 767px) {
+  .sk-stats { grid-template-columns: repeat(2, 1fr); } .sk-ladder { grid-template-columns: repeat(2, 1fr); }
+  .sk-tix { grid-template-columns: 1fr; grid-auto-rows: 104px; } .sk-ticket.big { grid-column: auto; grid-row: auto; }
+  .sk-banner { height: 200px; }
+}
+/* tiles shimmer until their picture has arrived, then the picture fades in and the shimmer stops */
+.tile:not(.ld):has(img.art), .gbn-card:not(.ld):has(img) { background-image: linear-gradient(100deg, #1b2026 30%, #242a31 50%, #1b2026 70%); background-size: 250% 100%; animation: sk-bg 1.4s ease-in-out infinite; }
+@keyframes sk-bg { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.tile img.art { opacity: 0; transition: opacity 280ms ease-out; }
+.tile.ld .art, .tile .art.gen { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .sk::after, .tile, .gbn-card { animation: none !important; } }

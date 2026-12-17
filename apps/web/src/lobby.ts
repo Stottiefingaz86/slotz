@@ -1,3 +1,4 @@
+import { skel } from './skel.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -249,7 +250,7 @@ function shell() {
     </footer>
   </main>
   <nav class="mnav" aria-label="Quick menu">
-    <div class="mpill"><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button></div>
+    <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button></div>
     <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
@@ -394,7 +395,7 @@ function accountPage(view: 'bets' | 'txs') {
   const list = view === 'bets' ? acct.bets : acct.txs;
   if (!list) {
     void loadAccount(view);
-    return `<section class="vp ac"><h1 class="pr-h">${view === 'bets' ? 'My Bets' : 'Transactions'}</h1><div class="ms-load">Loading…</div></section>`;
+    return `<section class="vp ac"><h1 class="pr-h">${view === 'bets' ? 'My Bets' : 'Transactions'}</h1>${skel('account')}</section>`;
   }
   const f = acct.filter[view]!;
   const tabs: [string, string][] = view === 'bets' ? [['all', 'All bets'], ['wins', 'Wins'], ['big', 'Big wins'], ['buys', 'Bonus buys']] : [['all', 'All'], ['rewards', 'Rewards'], ['packs', 'Booster Packs'], ['wallet', 'Deposits']];
@@ -460,7 +461,7 @@ async function loadRefs() {
 function referPage() {
   if (!refs) {
     void loadRefs().then(() => state.view === 'refer' && renderContent());
-    return `<section class="vp"><div class="ms-load">Loading…</div></section>`;
+    return `<section class="vp">${skel('refer')}</section>`;
   }
   const r = refs;
   const link = refLink();
@@ -642,6 +643,8 @@ function navTips() {
   const tip = document.createElement('div');
   tip.className = 'sn-tip';
   document.body.appendChild(tip);
+  // touch screens: no hover listener at all. iOS treats a page that changes on mouseover as "hover first, click second", which is the two-tap bug
+  if (!matchMedia('(hover: hover)').matches) return;
   document.addEventListener('mouseover', (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('.side [data-tip]');
     const show = !!el && (state.rail || !!el.closest('.sn-top')) && matchMedia('(min-width: 1001px)').matches;
@@ -875,7 +878,69 @@ function confetti(from: HTMLElement) {
   void fireConfetti({ ...base, particleCount: 14, spread: 80, startVelocity: 30, angle: 90, colors: ['#ffd23a', '#f2b630'], shapes: ['circle'], scalar: 1.5, gravity: 1.3, flat: true });
 }
 
+/** taps answer at once: a pressed state on touch-down (iOS only shows :active with a touch listener), and a tiny buzz where phones allow it */
+const PRESSABLE = '.tile, button, a, [data-play], [data-view], .sn-row, .hp-row, .rt-row[data-play], .pr-card, .vbn, .vl, .mc';
+/** a tile's picture has loaded: stop its shimmer (pictures already in the cache are caught after each render) */
+function markLoaded(root: ParentNode = document) {
+  root.querySelectorAll<HTMLImageElement>('.tile:not(.ld) img.art, .gbn-card:not(.ld) img').forEach((img) => {
+    if (img.complete && img.naturalWidth) img.closest('.tile, .gbn-card')?.classList.add('ld');
+  });
+}
+document.addEventListener('load', (e) => {
+  const img = e.target as HTMLElement;
+  if (img.tagName === 'IMG') img.closest('.tile, .gbn-card')?.classList.add('ld');
+}, true);
+document.addEventListener('error', (e) => {
+  const img = e.target as HTMLElement;
+  if (img.tagName === 'IMG') img.closest('.tile, .gbn-card')?.classList.add('ld');
+}, true);
+function pressFeedback() {
+  document.addEventListener('touchstart', () => undefined, { passive: true });
+  let held: HTMLElement | null = null;
+  const release = () => {
+    if (!held) return;
+    const h = held;
+    held = null;
+    setTimeout(() => h.classList.remove('is-pressed'), 90);
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>(PRESSABLE);
+    if (!el || (el as HTMLButtonElement).disabled) return;
+    held = el;
+    el.classList.add('is-pressed');
+  }, { passive: true });
+  for (const ev of ['pointerup', 'pointercancel', 'dragstart']) document.addEventListener(ev, release, { passive: true });
+  document.addEventListener('scroll', release, { passive: true, capture: true });
+}
+const buzz = (ms = 8) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* not allowed */
+  }
+};
+
+/** iOS Safari ignores user-scalable=no for pinches, so stop the pinch gestures themselves */
+function lockZoom() {
+  const stop = (e: Event) => e.preventDefault();
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => { if ((e as TouchEvent & { scale?: number }).scale !== undefined && (e as TouchEvent & { scale: number }).scale !== 1) e.preventDefault(); }, { passive: false });
+  // double-tap zoom is off through touch-action: manipulation (which also drops the 300ms tap delay)
+}
+
+/** the phone dock: the white pill slides to Home or Casino, whichever you're in (and hides on other pages) */
+function syncDock() {
+  const seg = document.querySelector<HTMLElement>('[data-mseg]');
+  if (!seg) return;
+  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : -1;
+  seg.style.setProperty('--at', String(Math.max(0, at)));
+  seg.classList.toggle('none', at < 0);
+  seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === at));
+}
 function renderContent() {
+  queueMicrotask(syncDock);
+  requestAnimationFrame(() => markLoaded());
   syncHero();
   const q = state.q.trim().toLowerCase();
   $$('[data-view]').forEach((b) => b.classList.toggle('on', !q && b.dataset.view === state.view));
@@ -1104,6 +1169,7 @@ let current: { el: HTMLElement; close: () => void; gameId: string } | null = nul
 
 /** Opens a game. Full screen by default; `mini` floats it in a small draggable window over the lobby.
  *  Both are the same element, so switching between them never reloads the game. */
+let launching = '';
 async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   const g = byId(gameId);
   if (!g) return;
@@ -1118,6 +1184,11 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
     /* storage blocked: the game still updates after it signs in */
   }
   current?.close();
+  // the tapped tile answers straight away while the session is made
+  const tiles = document.querySelectorAll<HTMLElement>(`.tile[data-game="${CSS.escape(gameId)}"], .gbn-card[data-game="${CSS.escape(gameId)}"]`);
+  if (launching === gameId) return;
+  launching = gameId;
+  tiles.forEach((el) => el.classList.add('launching'));
   let url: string;
   try {
     const s = await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href });
@@ -1125,6 +1196,9 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   } catch (e) {
     toast(errMsg(e), 'err');
     return;
+  } finally {
+    launching = '';
+    setTimeout(() => tiles.forEach((el) => el.classList.remove('launching')), 350);
   }
   state.recent = [gameId, ...state.recent.filter((x) => x !== gameId)].slice(0, 12);
   store.set('recent', JSON.stringify(state.recent));
@@ -1142,14 +1216,16 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
       <button class="pb mini-only" data-collapse aria-label="Minimise" title="Minimise">${svg('chev', 'ic pb-chev')}</button>
       <button class="pb mini-only" data-x aria-label="Close">${svg('close')}</button>
     </div>
-    <div class="player-body"><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+    <div class="player-body"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+  // the loader stays until the game's page has loaded (and a moment for its first paint)
+  ov.querySelector('iframe')!.addEventListener('load', () => setTimeout(() => ov.querySelector('.pl-load')?.classList.add('done'), 350), { once: true });
   document.body.appendChild(ov);
   setMini(ov, mini);
   requestAnimationFrame(() => ov.classList.add('open'));
   const close = () => {
     ov.classList.remove('open');
     document.body.classList.remove('playing');
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0a1020');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0e1114');
     setTimeout(() => ov.remove(), 250);
     window.removeEventListener('message', onMsg);
     if (current?.el === ov) current = null;
@@ -1191,7 +1267,7 @@ function setMini(ov: HTMLElement, mini: boolean) {
   if (!mini) ov.style.left = ov.style.top = '';
   document.body.classList.toggle('playing', !mini);
   // Safari takes its bar colour from theme-color: the player's black while a game is open
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', mini ? '#0a1020' : '#02040a');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', mini ? '#0e1114' : '#02040a');
 }
 
 /** Drag the mini player by its title bar; it stays inside the window. */
@@ -1316,6 +1392,8 @@ function hidePreload() {
 }
 
 async function boot() {
+  lockZoom();
+  pressFeedback();
   state.api = await connect('');
   // arrived through a friend's referral link: link this player to them (once), then tidy the address bar
   const ref = new URLSearchParams(location.search).get('r');
@@ -1484,7 +1562,10 @@ async function boot() {
       return setRail(true);
     }
     const play = t.closest<HTMLElement>('[data-play]');
-    if (play) return void launch(play.dataset.play!, state.mode);
+    if (play) {
+      buzz();
+      return void launch(play.dataset.play!, state.mode);
+    }
     const fun = t.closest<HTMLElement>('[data-fun]');
     if (fun) return void launch(fun.dataset.fun!, 'fun');
     const inf = t.closest<HTMLElement>('[data-info]');
