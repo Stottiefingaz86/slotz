@@ -3555,3 +3555,20 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
 .rb-c { position: fixed; left: 0; top: 0; z-index: 10000; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; pointer-events: none; display: grid; place-items: center; font-style: normal;
   background: radial-gradient(circle at 34% 28%, #ffffff, #e3e8ec 32%, #a3aeb8 68%, #6f7b86); color: #2a323a; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.55); will-change: transform; }
 .rb-c .ic { width: 15px; height: 15px; }
+
+/* balance roll-up */
+[data-balance] { font-variant-numeric: tabular-nums; }
+.bal-rolling [data-balance] { color: #fff; text-shadow: 0 0 14px rgba(255, 255, 255, 0.35); }
+.bal-bump { animation: bal-bump 520ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes bal-bump { 0% { transform: scale(1); } 35% { transform: scale(1.06); box-shadow: 0 0 0 4px rgba(232, 236, 240, 0.12); } 100% { transform: scale(1); } }
+
+/* spotlight tags as foil stickers, one family with the 2× VIP sticker: holo > silver > graphite > glass */
+.gbn-badge { position: relative; overflow: hidden; isolation: isolate; height: 26px; padding: 0 10px 0 8px; border-radius: 8px; font-weight: 900; font-size: 12px; letter-spacing: 0.01em; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+.gbn-badge::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.75) 48%, transparent 60%) -150% 0 / 250% 100% no-repeat; mix-blend-mode: soft-light; animation: tag-sweep 5.5s ease-in-out infinite; }
+@keyframes tag-sweep { 0%, 62% { background-position: 150% 0; } 100% { background-position: -150% 0; } }
+.gbn-badge.k-game-of-the-week { color: #15122a; background: linear-gradient(115deg, rgba(255, 255, 255, 0.85), rgba(232, 236, 255, 0.85)), var(--pk-holo) center / 300% 300%; background-blend-mode: multiply, normal; animation: vip2-shine 6s ease-in-out infinite alternate; }
+.gbn-badge.k-hot { color: #12161a; background: linear-gradient(125deg, #ffffff 0%, #dfe5ea 30%, #a9b3bd 62%, #eef2f5 100%); }
+.gbn-badge.k-popular { color: #eef2f5; background: linear-gradient(125deg, #5d6873 0%, #3a434c 40%, #262d34 70%, #4a545e 100%); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+.gbn-badge.k-new { color: #fff; background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 3px 10px rgba(0, 0, 0, 0.25); }
+.gbn-badge .ic { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .gbn-badge::after, .gbn-badge.k-game-of-the-week { animation: none; } }

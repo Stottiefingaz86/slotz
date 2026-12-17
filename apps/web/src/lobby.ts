@@ -1075,9 +1075,7 @@ function bindRefer(root: HTMLElement) {
     try {
       const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: 'commission' });
       pend.close();
-      if (r.balance > state.balance) sfx.play('balance_win');
-      state.balance = r.balance;
-      renderTop();
+      rollBalance(r.balance);
       confetti(b);
       toast(`${money(r.amount, state.currency)} added to your balance.`, 'ok', { title: 'Commission claimed' });
       await loadRefs();
@@ -1441,9 +1439,7 @@ async function claim(id: string, btn: HTMLElement) {
   btn.setAttribute('disabled', '');
   try {
     const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: id });
-    if (r.balance > state.balance) sfx.play('balance_win');
-    state.balance = r.balance;
-    renderTop();
+    rollBalance(r.balance);
     confetti(btn);
     await loadRewards();
     renderRewards();
@@ -1856,6 +1852,44 @@ function balText() {
   const usd = state.currency === 'USDT' || state.currency === 'USDC' || state.currency === 'USD';
   return usd ? `$${(state.balance / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(state.balance);
 }
+/** money coming in (a claim, a reward, rain): the header balance counts up to the new total with the
+ *  money counter sound, then the wallet pulses */
+let rolling = 0;
+function rollBalance(to: number) {
+  const from = state.balance;
+  state.balance = to;
+  if (to <= from || prefs.hideBal || state.mode === 'fun' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (to > from) sfx.play('balance_win');
+    return renderTop();
+  }
+  const el = $('[data-balance]');
+  const usd = ['USDT', 'USDC', 'USD'].includes(state.currency);
+  const fmt = (m: number) => (usd ? `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(m));
+  const id = ++rolling;
+  renderTop();
+  el.textContent = fmt(from);
+  const dur = Math.min(1800, 700 + Math.log10(Math.max(10, (to - from) / 10_000)) * 260);
+  const stop = sfx.play('count_loop', { gain: 0.5 });
+  const pill = el.closest<HTMLElement>('[data-wbar]') ?? el.parentElement;
+  pill?.classList.add('bal-rolling');
+  const t0 = performance.now();
+  const tick = (t: number) => {
+    if (id !== rolling) return;
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(from + (to - from) * e));
+    if (k < 1) return void requestAnimationFrame(tick);
+    rolling = 0;
+    stop?.(0.08);
+    sfx.play('count_end', { gain: 0.6 });
+    el.textContent = fmt(state.balance);
+    pill?.classList.remove('bal-rolling');
+    pill?.classList.remove('bal-bump');
+    void pill?.offsetWidth;
+    pill?.classList.add('bal-bump');
+  };
+  requestAnimationFrame(tick);
+}
 function renderTop() {
   $$('[data-mode]').forEach((b) => {
     b.classList.toggle('on', b.dataset.mode === state.mode);
@@ -1863,8 +1897,8 @@ function renderTop() {
   });
   const fun = state.mode === 'fun';
   const usd = state.currency === 'USDT' || state.currency === 'USDC' || state.currency === 'USD';
-  $('[data-balance]').textContent = fun ? 'Fun Play' : usd ? `$${(state.balance / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(state.balance);
-  if (prefs.hideBal && !fun) $('[data-balance]').textContent = '••••••';
+  if (!rolling) $('[data-balance]').textContent = fun ? 'Fun Play' : usd ? `$${(state.balance / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(state.balance);
+  if (prefs.hideBal && !fun && !rolling) $('[data-balance]').textContent = '••••••';
   $$('[data-pl-bal]').forEach((el) => (el.textContent = balText()));
   lowBalance();
   // one currency (dollars): no coin picker, the amount opens the wallet
@@ -2665,9 +2699,7 @@ async function boot() {
     cash: (m) => (['USDT', 'USDC', 'USD'].includes(state.currency) ? `$${(m / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : money(m, state.currency)),
     launch: (id) => void launch(id, 'real'),
     setBalance: (m) => {
-      if (m > state.balance) sfx.play('balance_win');
-      state.balance = m;
-      renderTop();
+      rollBalance(m);
     },
     confetti,
     demo: () => state.mode === 'fun',
@@ -2695,9 +2727,7 @@ async function boot() {
     logo: () => state.logo,
     promo: (id) => byId(id)?.promo,
     setBalance: (m) => {
-      if (m > state.balance) sfx.play('balance_win');
-      state.balance = m;
-      renderTop();
+      rollBalance(m);
     },
     launch: (id) => void launch(id, 'real'),
     changed: () => {
