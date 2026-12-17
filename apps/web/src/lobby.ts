@@ -1,4 +1,5 @@
 import { skel } from './skel.js';
+import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -61,6 +62,8 @@ const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'hol
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  eye: '<path fill="currentColor" fill-rule="evenodd" d="M12 5c4.6 0 8.2 3.4 9.6 6.2.25.5.25 1.1 0 1.6C20.2 15.6 16.6 19 12 19s-8.2-3.4-9.6-6.2a1.8 1.8 0 0 1 0-1.6C3.8 8.4 7.4 5 12 5Zm0 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>',
+  check: '<path fill="currentColor" d="M19.7 6.3a1 1 0 0 1 0 1.4l-9.5 9.5a1 1 0 0 1-1.4 0l-4.5-4.5a1 1 0 1 1 1.4-1.4l3.8 3.8 8.8-8.8a1 1 0 0 1 1.4 0Z"/>',
   settings: '<path fill="currentColor" fill-rule="evenodd" d="M10.6 2.6h2.8l.5 2.3c.6.2 1.2.5 1.7.9l2.2-.8 1.4 2.4-1.7 1.6c.1.6.1 1.3 0 1.9l1.7 1.6-1.4 2.4-2.2-.8c-.5.4-1.1.7-1.7.9l-.5 2.3h-2.8l-.5-2.3c-.6-.2-1.2-.5-1.7-.9l-2.2.8-1.4-2.4 1.7-1.6a5.6 5.6 0 0 1 0-1.9L4.8 7.4l1.4-2.4 2.2.8c.5-.4 1.1-.7 1.7-.9l.5-2.3ZM12 14.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" transform="translate(0 1)"/>',
   logout: '<path fill="currentColor" d="M5.4 3.6h6.2a1 1 0 1 1 0 2H5.6v12.8h6a1 1 0 1 1 0 2H5.4a1.8 1.8 0 0 1-1.8-1.8V5.4c0-1 .8-1.8 1.8-1.8Z"/><path fill="currentColor" d="M15.3 7.3a1 1 0 0 1 1.4 0l4 4a1 1 0 0 1 0 1.4l-4 4a1 1 0 0 1-1.4-1.4l2.3-2.3H9.5a1 1 0 1 1 0-2h8.1l-2.3-2.3a1 1 0 0 1 0-1.4Z"/>',
   // a gift: lid and box split by the ribbon, a two-loop bow (the box a shade softer than the lid)
@@ -483,68 +486,115 @@ function signIn(mode: 'in' | 'up') {
   });
 }
 
-/** Settings: profile, preferences, security and responsible play */
+/** Settings: Stake's sections, our look. Everything here is kept on this device until accounts arrive */
+let stSec = 'account';
+const stFlags = () => JSON.parse(store.get('stFlags', '{}') || '{}') as Record<string, unknown>;
+const setFlag = (k: string, v: unknown) => store.set('stFlags', JSON.stringify({ ...stFlags(), [k]: v }));
+const COUNTRIES = ['Argentina', 'Australia', 'Brazil', 'Canada', 'Chile', 'Germany', 'India', 'Ireland', 'Japan', 'Mexico', 'New Zealand', 'Norway', 'Peru', 'Portugal', 'Spain', 'Sweden', 'Turkey', 'United Kingdom'];
+const DIAL: [string, string][] = [['+34', 'Spain'], ['+44', 'United Kingdom'], ['+1', 'Canada / United States'], ['+49', 'Germany'], ['+55', 'Brazil'], ['+52', 'Mexico'], ['+54', 'Argentina'], ['+61', 'Australia'], ['+81', 'Japan'], ['+90', 'Turkey']];
+function device() {
+  const ua = navigator.userAgent;
+  const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Unknown';
+  return `${b} (${os})`;
+}
+const eye = () => `<button type="button" class="st-eye" data-st-eye aria-label="Show password">${svg('eye')}</button>`;
+const pw = (name: string, label: string, auto = 'new-password') => `<label class="st-f"><small>${esc(label)} <i>*</i></small><span class="st-pw"><input name="${name}" type="password" autocomplete="${auto}" required>${eye()}</span></label>`;
+const card = (title: string, body: string, foot = '', chip = '') => `<div class="st-card"><div class="st-ch"><h3>${esc(title)}${chip}</h3></div>${body}${foot ? `<div class="st-cf">${foot}</div>` : ''}</div>`;
+const swRow = (key: string, on: boolean, label: string, sub: string) => `<label class="st-sw-row"><input type="checkbox" class="st-sw" data-st-tog="${key}" ${on ? 'checked' : ''}><span><b>${esc(label)}</b><small>${esc(sub)}</small></span></label>`;
+
 function settingsPage() {
-  const initial = (prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase();
-  const tog = (key: string, on: boolean, label: string, sub: string) => `<label class="st-row"><span><b>${esc(label)}</b><small>${esc(sub)}</small></span><input type="checkbox" class="st-sw" data-st-tog="${key}" ${on ? 'checked' : ''}></label>`;
-  return `<section class="vp st">
-    <h1 class="pr-h">Settings</h1>
-    <div class="st-grid">
-      <div class="st-card st-prof">
-        <div class="st-me"><span class="st-av">${esc(initial)}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</small></div></div>
-        <form class="st-form" data-st-form>
-          <label><small>Username</small><input name="nick" maxlength="20" placeholder="Pick a name others will see" value="${esc(prefs.nick)}"></label>
-          <label><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"><em class="st-chip">${prefs.email ? 'Not verified yet' : 'Not set'}</em></label>
-          <label><small>Player ID</small><span class="st-id"><code>${esc(state.player)}</code><button type="button" class="st-copy" data-st-copy>Copy</button></span></label>
-          <button class="st-save">Save changes</button>
-        </form>
-      </div>
-      <div class="st-col">
-        <div class="st-card">
-          <h3>Preferences</h3>
-          <label class="st-row"><span><b>Language</b><small>More translations are on the way</small></span><select data-st-lang>${LANGS.map(([k, n]) => `<option value="${k}" ${k === prefs.lang ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-          ${tog('sound', prefs.sound, 'Sound effects', 'Lobby sounds like wins and claims')}
-          ${tog('motion', prefs.motion, 'Animations', 'Turn off to keep the lobby still')}
-          ${tog('hideBal', prefs.hideBal, 'Hide balance', 'Show •••• in the header instead')}
-        </div>
-        <div class="st-card">
-          <h3>Responsible play</h3>
-          <label class="st-row"><span><b>Session reminder</b><small>A nudge after a stretch of play</small></span><select data-st-remind>${[[0, 'Off'], [30, 'Every 30 minutes'], [60, 'Every hour'], [120, 'Every 2 hours']].map(([v, n]) => `<option value="${v}" ${v === prefs.remind ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-          <div class="st-row"><span><b>Deposit limits and time-outs</b><small>Arrive with real-money accounts</small></span><em class="st-chip">Soon</em></div>
-        </div>
-        <div class="st-card">
-          <h3>Security</h3>
-          <div class="st-row"><span><b>Two-factor sign-in</b><small>Arrives with accounts</small></span><em class="st-chip">Soon</em></div>
-          <div class="st-row"><span><b>This device</b><small>Signed in now</small></span><button class="st-out" data-logout>Log out</button></div>
-        </div>
-      </div>
-    </div>
-  </section>`;
+  const fl = stFlags();
+  const menu: [string, string][] = [['account', 'Account'], ['security', 'Security'], ['preferences', 'Preferences'], ['verification', 'Verification'], ['responsible', 'Responsible play']];
+  let body = '';
+  if (stSec === 'account') {
+    const emailChip = prefs.email ? (fl.emailOk ? '<em class="st-chip ok">Verified</em>' : '<em class="st-chip">Not verified</em>') : '';
+    body =
+      card('Profile', `<div class="st-me"><span class="st-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} · ID <code>${esc(state.player)}</code></small></div></div>
+        <form class="st-form" data-st-form="nick"><label class="st-f"><small>Username</small><input name="nick" maxlength="20" placeholder="Pick a name others will see" value="${esc(prefs.nick)}"></label></form>`, '<button class="st-save" data-st-submit="nick">Save</button>') +
+      card('Email', `<p class="st-p">Used for receipts, security alerts and anything official.</p><form class="st-form" data-st-form="email"><label class="st-f"><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"></label></form>`, `<span class="st-note">Confirmation emails switch on with accounts.</span><button class="st-save" data-st-submit="email">Save email</button>`, emailChip) +
+      card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>');
+  } else if (stSec === 'security') {
+    const on = !!fl.tfa;
+    let tfa = '';
+    if (on) tfa = `<div class="st-ok">${svg('shield')}<span><b>Two-factor is on</b><small>Sign-ins and withdrawals ask for a code from your authenticator app.</small></span></div>`;
+    else {
+      const sec = (fl.tfaPending as string) || newSecret();
+      if (!fl.tfaPending) setFlag('tfaPending', sec);
+      tfa = `<p class="st-p">Scan the QR code, or type the key into your authenticator app (Google Authenticator, 1Password, Authy).</p>
+        <div class="st-2fa"><img class="st-qr" data-st-qr alt="Two-factor QR code" width="148" height="148"><div class="st-f"><small>Key</small><span class="st-key"><code>${esc(sec.replace(/(.{4})/g, '$1 ').trim())}</code><button type="button" class="st-copy" data-st-copykey="${esc(sec)}">Copy</button></span></div></div>
+        <form class="st-form st-2" data-st-form="tfa">${pw('pw2', 'Password', 'current-password')}<label class="st-f"><small>Code from the app <i>*</i></small><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required></label></form>`;
+    }
+    body =
+      card('Password', `<form class="st-form st-pwf" data-st-form="pw">${pw('old', 'Current password', 'current-password')}${pw('new', 'New password')}${pw('again', 'Confirm new password')}</form>`, '<button class="st-save" data-st-submit="pw">Save</button>') +
+      card('Two-factor', tfa, on ? '<button class="st-ghost" data-st-tfa-off>Turn off</button>' : '<button class="st-save" data-st-submit="tfa">Turn on</button>', on ? '<em class="st-chip ok">On</em>' : '') +
+      card('Sessions', `<p class="st-p">Where your account is signed in.</p><div class="st-tbl"><div class="st-tr st-th"><span>Browser</span><span>Signed in</span><span>Last used</span><span>Action</span></div><div class="st-tr"><span>${esc(device())}</span><span>${new Date(prefs.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>Now</span><span class="st-cur">Current</span></div></div>`);
+  } else if (stSec === 'preferences') {
+    body =
+      card('Language', `<select class="st-sel" data-st-lang>${LANGS.map(([k, n]) => `<option value="${k}" ${k === prefs.lang ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><p class="st-p sm">More translations are on the way.</p>`) +
+      card('Privacy', `<p class="st-p">Choose what other players can see.</p>${swRow('ghost', !!fl.ghost, 'Ghost mode', 'Your name won’t show in the live bets feed or chat wins')}${swRow('hideStats', !!fl.hideStats, 'Hide your statistics', 'Others can’t see your wins, losses or wagered total')}${swRow('hideRace', fl.hideRace !== false, 'Hide your race statistics', 'Others can’t see where you place in races')}`) +
+      card('Display and sound', `${swRow('sound', prefs.sound, 'Sound effects', 'Lobby sounds like wins and claims')}${swRow('motion', prefs.motion, 'Animations', 'Turn off to keep the lobby still')}${swRow('hideBal', prefs.hideBal, 'Hide balance', 'Show •••• in the header instead')}`) +
+      card('Marketing', `${swRow('mEmail', fl.mEmail !== false, 'Email offers', 'Bonuses and news by email')}${swRow('mSms', !!fl.mSms, 'Text offers', 'Bonuses and news by text message')}`);
+  } else if (stSec === 'verification') {
+    const st = fl.kyc as string | undefined;
+    const lvl = (n: number, t: string, d: string, done: boolean, cur: boolean) => `<div class="kv${done ? ' done' : ''}${cur ? ' cur' : ''}"><i>${done ? svg('check') : n}</i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`;
+    body =
+      `<div class="st-card"><div class="kv-steps">${lvl(1, 'Basic details', 'Email and username', !!prefs.email, !prefs.email)}${lvl(2, 'Identity', 'Address and an ID document', st === 'review' || st === 'ok', !!prefs.email && !st)}${lvl(3, 'Enhanced', 'Proof of address, only if asked', false, false)}</div></div>` +
+      (st === 'review'
+        ? card('Identity verification', `<div class="st-ok pend">${svg('clock')}<span><b>Under review</b><small>We’re checking your documents. This usually takes a few hours; we’ll let you know in Notifications.</small></span></div>`, '<button class="st-ghost" data-st-kyc-reset>Start again</button>')
+        : card(
+            'Identity verification',
+            `<form class="st-form" data-st-form="kyc"><h4>Residence details</h4>
+              <label class="st-f"><small>Country <i>*</i></small><select name="country" required>${COUNTRIES.map((c) => `<option ${c === 'Spain' ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+              <label class="st-f"><small>Residential address <i>*</i></small><span class="st-search">${svg('search')}<input name="addr" required placeholder="Search your address"></span></label>
+              <div class="st-2"><label class="st-f"><small>City <i>*</i></small><input name="city" required></label><label class="st-f"><small>Postal code <i>*</i></small><input name="zip" required></label></div>
+              <h4>Upload identification</h4>
+              <label class="st-f"><small>Document type <i>*</i></small><select name="doc"><option>Passport</option><option>National ID card</option><option>Driver’s licence</option></select></label>
+              <div class="st-2">${['Front side', 'Back side'].map((l, i) => `<label class="st-up" data-st-up><input type="file" name="f${i}" accept=".png,.jpg,.jpeg,.pdf" hidden><span class="st-up-ic">${svg(i ? 'reload' : 'user')}</span><small>.png, .jpg or .pdf</small><b>Upload ${l.toLowerCase()}</b></label>`).join('')}</div>
+            </form>`,
+            '<span class="st-note">Demo: files stay in your browser; nothing is uploaded.</span><button class="st-save wide" data-st-submit="kyc">Submit for verification</button>',
+          ));
+  } else {
+    const lim = (k: string, l: string) => `<label class="st-f"><small>${esc(l)}</small><span class="st-cur-in"><i>$</i><input name="${k}" inputmode="decimal" placeholder="No limit" value="${esc(String(fl[k] ?? ''))}"></span></label>`;
+    const brk = Number(fl.breakUntil ?? 0);
+    body =
+      card('Session reminder', `<p class="st-p">A gentle nudge after a stretch of play.</p><select class="st-sel" data-st-remind>${[[0, 'Off'], [30, 'Every 30 minutes'], [60, 'Every hour'], [120, 'Every 2 hours']].map(([v, n]) => `<option value="${v}" ${v === prefs.remind ? 'selected' : ''}>${n}</option>`).join('')}</select>`) +
+      card('Deposit limits', `<p class="st-p">Cap how much you can deposit. Lowering a limit is instant; raising one waits 24 hours.</p><form class="st-form st-3" data-st-form="limits">${lim('limD', 'Daily')}${lim('limW', 'Weekly')}${lim('limM', 'Monthly')}</form>`, '<span class="st-note">Applies once real-money play is on.</span><button class="st-save" data-st-submit="limits">Save limits</button>') +
+      card('Take a break', brk > Date.now()
+        ? `<div class="st-ok pend">${svg('clock')}<span><b>On a break until ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><small>Games stay closed until then. You can still browse and contact support.</small></span></div>`
+        : `<p class="st-p">Step away from play for a while. Games close for the whole break and it can’t be undone early.</p><div class="st-brk">${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([d, l]) => `<button class="st-ghost" data-st-break="${d}">${l}</button>`).join('')}</div>`);
+  }
+  return acctShell('Settings', 'settings', menu.map(([k, l]) => [k, l, k === stSec]), `<div class="st-stack">${body}</div>`, 'data-st-sec');
 }
 function bindSettings(root: HTMLElement) {
-  root.querySelector<HTMLFormElement>('[data-st-form]')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget as HTMLFormElement);
-    prefs.nick = String(f.get('nick') ?? '').trim().slice(0, 20);
-    prefs.email = String(f.get('email') ?? '').trim();
-    store.set('nick', prefs.nick);
-    store.set('email', prefs.email);
-    toast('Your profile is up to date.', 'ok', { title: 'Settings saved' });
-    renderContent();
-  });
-  root.querySelector('[data-st-copy]')?.addEventListener('click', async (e) => {
-    const b = e.currentTarget as HTMLButtonElement;
-    await navigator.clipboard?.writeText(state.player).catch(() => undefined);
-    b.textContent = 'Copied';
-    setTimeout(() => (b.textContent = 'Copy'), 1400);
+  const qr = root.querySelector<HTMLImageElement>('[data-st-qr]');
+  if (qr) {
+    const sec = stFlags().tfaPending as string;
+    void import('qrcode').then((Q) => Q.toDataURL(otpauth(sec, prefs.nick || state.player, state.studio), { margin: 1, width: 296, color: { dark: '#12161a', light: '#ffffff' } })).then((u) => (qr.src = u));
+  }
+  root.querySelectorAll<HTMLElement>('[data-st-up]').forEach((box) => {
+    const inp = box.querySelector('input')!;
+    inp.addEventListener('change', () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      box.classList.add('has');
+      box.querySelector('b')!.textContent = f.name.length > 28 ? `${f.name.slice(0, 25)}…` : f.name;
+      if (f.type.startsWith('image/')) {
+        const u = URL.createObjectURL(f);
+        box.querySelector('.st-up-ic')!.innerHTML = `<img src="${u}" alt="">`;
+      }
+    });
   });
   root.querySelectorAll<HTMLInputElement>('[data-st-tog]').forEach((i) =>
     i.addEventListener('change', () => {
-      const k = i.dataset.stTog as 'sound' | 'motion' | 'hideBal';
-      prefs[k] = i.checked;
-      store.set(k, i.checked ? '1' : '0');
-      applyPrefs();
-      renderTop();
+      const k = i.dataset.stTog!;
+      if (k === 'sound' || k === 'motion' || k === 'hideBal') {
+        prefs[k] = i.checked;
+        store.set(k, i.checked ? '1' : '0');
+        applyPrefs();
+        renderTop();
+      } else setFlag(k, i.checked);
+      toast('Your preference is saved.', 'ok', { title: 'Saved', ms: 2200 });
     }),
   );
   root.querySelector<HTMLSelectElement>('[data-st-lang]')?.addEventListener('change', (e) => {
@@ -558,6 +608,101 @@ function bindSettings(root: HTMLElement) {
     armReminder();
     toast(prefs.remind ? `We'll check in every ${prefs.remind >= 60 ? `${prefs.remind / 60} hour${prefs.remind > 60 ? 's' : ''}` : `${prefs.remind} minutes`}.` : 'No more reminders.', 'ok', { title: prefs.remind ? 'Reminder on' : 'Reminder off' });
   });
+}
+/** clicks inside Settings (sections, eyes, copy, submit buttons in card footers) */
+async function settingsClick(t: HTMLElement) {
+  const sec = t.closest<HTMLElement>('[data-st-sec]');
+  if (sec) {
+    stSec = sec.dataset.stSec!;
+    renderContent();
+    return true;
+  }
+  const eyeB = t.closest<HTMLElement>('[data-st-eye]');
+  if (eyeB) {
+    const i = eyeB.parentElement!.querySelector('input')!;
+    i.type = i.type === 'password' ? 'text' : 'password';
+    return true;
+  }
+  const ck = t.closest<HTMLElement>('[data-st-copykey]');
+  if (ck) {
+    await navigator.clipboard?.writeText(ck.dataset.stCopykey!).catch(() => undefined);
+    toast('Paste it into your authenticator app.', 'ok', { title: 'Key copied' });
+    return true;
+  }
+  if (t.closest('[data-st-tfa-off]')) {
+    setFlag('tfa', false);
+    setFlag('tfaPending', '');
+    toast('Sign-ins no longer ask for a code.', 'info', { title: 'Two-factor is off' });
+    renderContent();
+    return true;
+  }
+  if (t.closest('[data-st-kyc-reset]')) {
+    setFlag('kyc', '');
+    renderContent();
+    return true;
+  }
+  const brk = t.closest<HTMLElement>('[data-st-break]');
+  if (brk) {
+    const d = Number(brk.dataset.stBreak);
+    const { panel, close } = modal(`<div class="lo"><span class="lo-ic">${svg('clock')}</span><h2>Take a ${d === 1 ? '24-hour' : `${d}-day`} break?</h2><p>Games close until ${new Date(Date.now() + d * 86_400_000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. This can’t be undone early.</p><div class="lo-btns"><button class="lo-cancel" data-lo-no>Not now</button><button class="lo-go" data-lo-yes>Start my break</button></div></div>`, { sheet: true });
+    panel.classList.add('lo-panel');
+    panel.querySelector('[data-lo-no]')!.addEventListener('click', close);
+    panel.querySelector('[data-lo-yes]')!.addEventListener('click', () => {
+      setFlag('breakUntil', Date.now() + d * 86_400_000);
+      close();
+      renderContent();
+      toast('Games are closed for the break. Look after yourself.', 'info', { title: 'Break started' });
+    });
+    return true;
+  }
+  const sub = t.closest<HTMLElement>('[data-st-submit]');
+  if (!sub) return false;
+  const kind = sub.dataset.stSubmit!;
+  const form = document.querySelector<HTMLFormElement>(`[data-st-form="${kind}"]`);
+  if (!form) return true;
+  if (!form.reportValidity()) return true;
+  const f = new FormData(form);
+  const v = (k: string) => String(f.get(k) ?? '').trim();
+  if (kind === 'nick') {
+    prefs.nick = v('nick').slice(0, 20);
+    store.set('nick', prefs.nick);
+    toast('Others will see you as ' + (prefs.nick || 'your player ID') + '.', 'ok', { title: 'Username saved' });
+  } else if (kind === 'email') {
+    prefs.email = v('email');
+    store.set('email', prefs.email);
+    setFlag('emailOk', false);
+    toast('Saved to your profile.', 'ok', { title: 'Email saved' });
+  } else if (kind === 'phone') {
+    setFlag('dial', v('dial'));
+    setFlag('phone', v('phone'));
+    toast('Saved to your profile.', 'ok', { title: 'Phone number saved' });
+  } else if (kind === 'pw') {
+    if (v('new').length < 8) return void toast('Use at least 8 characters.', 'warn', { title: 'Password too short' });
+    if (v('new') !== v('again')) return void toast('The two new passwords don’t match.', 'warn', { title: 'Check your password' });
+    form.reset();
+    toast('Use it next time you sign in.', 'ok', { title: 'Password changed' });
+  } else if (kind === 'tfa') {
+    const sec = stFlags().tfaPending as string;
+    const pend = toast('Checking your code…', 'pending');
+    const ok = await checkCode(sec, v('code'));
+    pend.close();
+    if (!ok) return void toast('That code didn’t match. Codes change every 30 seconds; try the newest one.', 'err', { title: 'Wrong code' });
+    setFlag('tfa', true);
+    toast('Sign-ins and withdrawals will ask for a code.', 'ok', { title: 'Two-factor is on' });
+  } else if (kind === 'kyc') {
+    const files = [...form.querySelectorAll<HTMLInputElement>('input[type=file]')];
+    if (files.some((i) => !i.files?.length)) return void toast('Add both sides of your document.', 'warn', { title: 'Missing a photo' });
+    const pend = toast('Sending your documents…', 'pending');
+    await new Promise((r) => setTimeout(r, 900));
+    pend.close();
+    setFlag('kyc', 'review');
+    toast('We’ll let you know when it’s checked.', 'ok', { title: 'Submitted for review' });
+  } else if (kind === 'limits') {
+    for (const k of ['limD', 'limW', 'limM']) setFlag(k, v(k).replace(/[^\d.]/g, ''));
+    toast('Your deposit limits are saved.', 'ok', { title: 'Limits saved' });
+  }
+  renderContent();
+  return true;
 }
 
 /** All Promotions: one card per promotion, Stake's layout. Live ones link through; races, tournaments and challenges are being built */
@@ -629,12 +774,12 @@ const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric'
 const amt = (m: number, cur: string) => money(Math.abs(m), cur).replace(` ${cur}`, '');
 function accountPage(view: 'bets' | 'txs') {
   const list = view === 'bets' ? acct.bets : acct.txs;
+  const f = acct.filter[view]!;
+  const tabs: [string, string][] = view === 'bets' ? [['all', 'All bets'], ['wins', 'Wins'], ['big', 'Big wins'], ['buys', 'Bonus buys']] : [['all', 'All'], ['wallet', 'Deposits'], ['withdraw', 'Withdrawals'], ['rewards', 'Rewards'], ['packs', 'Booster Packs']];
   if (!list) {
     void loadAccount(view);
-    return `<section class="vp ac"><h1 class="pr-h">${view === 'bets' ? 'My Bets' : 'Transactions'}</h1>${skel('account')}</section>`;
+    return acctShell(view === 'bets' ? 'My Bets' : 'Transactions', view === 'bets' ? 'bets' : 'txs', tabs.map(([id, l]) => [`${view}:${id}`, l, id === f]), skel('account').replace('<div class="sk-tabs">', '<div class="sk-tabs" hidden>'), 'data-ac-f');
   }
-  const f = acct.filter[view]!;
-  const tabs: [string, string][] = view === 'bets' ? [['all', 'All bets'], ['wins', 'Wins'], ['big', 'Big wins'], ['buys', 'Bonus buys']] : [['all', 'All'], ['rewards', 'Rewards'], ['packs', 'Booster Packs'], ['wallet', 'Deposits']];
   let body = '';
   if (view === 'bets') {
     const bets = (list as MyBet[]).filter((b) => (f === 'wins' ? b.win > 0 : f === 'big' ? b.payoutX >= 10 : f === 'buys' ? b.mode !== 'base' : true));
@@ -644,11 +789,11 @@ function accountPage(view: 'bets' | 'txs') {
     body = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
     ${
       bets.length
-        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span></div>${bets
+        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Bet ID</span></div>${bets
             .map((b) => {
               const g = byId(b.gameId);
               const src = g?.thumb ?? g?.tile;
-              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span></div>`;
+              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${esc(b.id.slice(-8).toUpperCase())}</span></div>`;
             })
             .join('')}</div>`
         : `<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>No bets here yet</b><p>Your rounds show up here as soon as you play.</p></div>`
@@ -656,7 +801,7 @@ function accountPage(view: 'bets' | 'txs') {
   } else {
     const txs = (list as MyTx[]).filter((t) => {
       const [, ic] = txLabel(t);
-      return f === 'rewards' ? ic === 'gift' || ic === 'calendar' : f === 'packs' ? ic === 'buy' : f === 'wallet' ? ic === 'wallet' : true;
+      return f === 'rewards' ? ic === 'gift' || ic === 'calendar' : f === 'packs' ? ic === 'buy' : f === 'wallet' ? t.type === 'deposit' : f === 'withdraw' ? t.type === 'withdraw' : true;
     });
     body = txs.length
       ? `<div class="rt ac-t ac-tx"><div class="rt-row rt-h"><span>Type</span><span>Date</span><span>Status</span><span class="rt-n">Amount</span><span class="rt-n">Balance after</span></div>${txs
@@ -667,10 +812,17 @@ function accountPage(view: 'bets' | 'txs') {
           .join('')}</div>`
       : `<div class="rt-empty"><span class="rp-k big">${svg('txs')}</span><b>Nothing here yet</b><p>Deposits, rewards and Booster Pack purchases appear here.</p></div>`;
   }
-  return `<section class="vp ac">
-    <h1 class="pr-h">${view === 'bets' ? 'My Bets' : 'Transactions'}</h1>
-    <div class="ac-tabs">${tabs.map(([id, l]) => `<button class="${id === f ? 'on' : ''}" data-ac-f="${view}:${id}">${esc(l)}</button>`).join('')}</div>
-    ${body}
+  return acctShell(view === 'bets' ? 'My Bets' : 'Transactions', view === 'bets' ? 'bets' : 'txs', tabs.map(([id, l]) => [`${view}:${id}`, l, id === f]), body, 'data-ac-f');
+}
+
+/** the account pages' frame (Stake's): title with its icon and a close, a sub-menu on the left, the content in a card */
+function acctShell(title: string, icon: string, menu: [string, string, boolean][], body: string, attr: string) {
+  return `<section class="acs">
+    <header class="acs-h"><h1>${svg(icon)}${esc(title)}</h1><button class="acs-x" data-acs-close aria-label="Close">${svg('close')}</button></header>
+    <div class="acs-b">
+      <nav class="acs-nav" aria-label="${esc(title)}">${menu.map(([k, l, on]) => `<button class="${on ? 'on' : ''}" ${attr}="${esc(k)}">${esc(l)}</button>`).join('')}</nav>
+      <div class="acs-main">${body}</div>
+    </div>
   </section>`;
 }
 
@@ -1178,7 +1330,9 @@ function syncDock() {
   seg.classList.toggle('none', at < 0);
   seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === at));
 }
+let lastBrowse = 'start';
 function renderContent() {
+  if (!['bets', 'txs', 'settings'].includes(state.view)) lastBrowse = state.view;
   queueMicrotask(syncDock);
   requestAnimationFrame(() => markLoaded());
   syncHero();
@@ -1422,6 +1576,8 @@ let launching = '';
 async function launch(gameId: string, mode: 'real' | 'fun', mini = false) {
   const g = byId(gameId);
   if (!g) return;
+  const brk = Number(stFlags().breakUntil ?? 0);
+  if (brk > Date.now()) return void toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' });
   if (mini && innerWidth < 768) mini = false; // phones always get the full player
   if (current?.gameId === gameId) return setMini(current.el, mini);
   // games paint the brand they were last opened with (coins, logos) before they hear from the RGS:
@@ -1782,6 +1938,15 @@ async function boot() {
       syncHeaderPop();
     }
     if (t.closest('[data-rewards]')) return void openRewards();
+    if (state.view === 'settings' && t.closest('.acs')) {
+      void settingsClick(t).then((done) => done && undefined);
+      if (t.closest('[data-st-sec], [data-st-eye], [data-st-copykey], [data-st-tfa-off], [data-st-kyc-reset], [data-st-break], [data-st-submit]')) return;
+    }
+    if (t.closest('[data-acs-close]')) {
+      state.view = lastBrowse;
+      renderContent();
+      return window.scrollTo({ top: 0 });
+    }
     const acf = t.closest<HTMLElement>('[data-ac-f]');
     if (acf) {
       const [v, id] = acf.dataset.acF!.split(':') as ['bets' | 'txs', string];
