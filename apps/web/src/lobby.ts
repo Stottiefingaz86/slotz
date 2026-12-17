@@ -14,7 +14,7 @@ import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
 import { openWallet } from './wallet.js';
-import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
+import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, promoPack, shop, tiltPack, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
@@ -631,20 +631,23 @@ function signIn(mode: 'in' | 'up') {
 type Welcome = { gameId: string; gameName: string; count: number; betUsd: number; minUsd: number };
 let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', count: 50, betUsd: 0.2, minUsd: 20 };
 /** the welcome offer, art-led: the left of sign-up (a banner on phones) */
-const offerArt = (w: Welcome) => {
-  const g = byId(w.gameId);
-  return `<aside class="ob-art">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>
-    <div class="ob-art-c"><span class="ob-sticker">Welcome offer</span>
-      <b class="ob-big">${w.count}<small>free spins</small></b>
-      <p>on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
+const offerArt = (w: Welcome) =>
+  // the offer printed on a foil booster pack, floating over a soft glow
+  `<aside class="ob-art ob-pack"><i class="ob-glow" aria-hidden="true"></i>
+    <div class="ob-pk">${promoPack({ art: new URL('packs/starter.jpg', location.href).href, title: `${w.count}<br>FREE SPINS`, label: 'WELCOME OFFER', tag: `$${w.minUsd}+` })}</div>
+    <div class="ob-art-c">
+      <p>${w.count} free spins on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
       <ul class="ob-mini"><li>$${w.betUsd.toFixed(2)} a spin</li><li>Wins go to your balance</li></ul></div></aside>`;
-};
 function onboard(resume?: { playerId: string; email: string; testCode?: string; verifyOnly?: boolean }) {
   const { panel, close } = modal(`<div class="ob-wrap">${offerArt(welcome)}<div class="ob" data-ob></div></div>`, { sheet: true });
   panel.classList.add('ob-panel');
+  const bindPack = () => panel.querySelector<HTMLElement>('.ob-pack .pk') && tiltPack(panel.querySelector<HTMLElement>('.ob-pack .pk')!, 16);
+  bindPack();
   void state.api.call<Welcome>('lobby', 'welcomeOffer').then((w) => {
+    if (w.count === welcome.count && w.gameName === welcome.gameName && w.minUsd === welcome.minUsd) return void (welcome = w);
     welcome = w;
     panel.querySelector('.ob-art')?.replaceWith(Object.assign(document.createElement('div'), { innerHTML: offerArt(w) }).firstElementChild!);
+    bindPack();
   }).catch(() => undefined);
   const root = panel.querySelector<HTMLElement>('[data-ob]')!;
   const st = { step: resume ? 2 : 1, email: resume?.email ?? '', playerId: resume?.playerId ?? '', code: resume?.testCode ?? '', name: resume ? (me?.name || prefs.nick || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) : '', resendAt: Date.now() + 30_000, err: '' };
@@ -660,7 +663,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
           <label class="ob-f"><span>Email</span><input name="email" type="email" required autocomplete="email" value="${esc(st.email)}" placeholder="you@example.com" data-v="email"><small class="ob-hint" data-hint="email"></small></label>
           <label class="ob-f"><span>Password</span><span class="ob-pw"><input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="8+ characters" data-v="pw"><button type="button" data-ob-eye aria-label="Show password">${svg('eye')}</button></span>
             <ul class="ob-rules" data-rules><li data-r="len">8+ characters</li><li data-r="let">A letter</li><li data-r="num">A number</li></ul></label>
-          <button type="button" class="ob-link" data-ob-ref>Have a referral code?</button>
+          <button type="button" class="ob-ref" data-ob-ref>+ Add a referral code</button>
           <label class="ob-f" data-ob-refbox hidden><span>Referral code</span><input name="ref" autocomplete="off" value="${esc(store.get('refIn', ''))}"></label>
           <label class="ob-check"><input type="checkbox" name="age" required><span>I'm 18 or older and accept the <a href="#" data-ob-terms>Terms</a> and <a href="#" data-ob-terms>Privacy Policy</a>.</span></label>
           ${errHtml()}
@@ -1170,7 +1173,7 @@ function promosPage(id: string) {
 }
 
 /** My Bets and Transactions: the account's history pages */
-type MyBet = { id: string; gameId: string; game: string; at: number; currency: string; stake: number; win: number; payoutX: number; mode: string; demo: boolean; status: string };
+type MyBet = { id: string; gameId: string; game: string; at: number; currency: string; stake: number; win: number; payoutX: number; mode: string; demo: boolean; status: string; free?: { bet: number; campaign: string } };
 type MyTx = { id: string; type: string; note: string; amount: number; currency: string; balanceAfter?: number; status: string; at: number };
 const acct: { bets: MyBet[] | null; txs: MyTx[] | null; filter: Record<string, string> } = { bets: null, txs: null, filter: { bets: 'all', txs: 'all' } };
 async function loadAccount(view: 'bets' | 'txs') {
@@ -1197,14 +1200,14 @@ const amt = (m: number, cur: string) => money(Math.abs(m), cur).replace(` ${cur}
 function accountPage(view: 'bets' | 'txs') {
   const list = view === 'bets' ? acct.bets : acct.txs;
   const f = acct.filter[view]!;
-  const tabs: [string, string][] = view === 'bets' ? [['all', 'All bets'], ['wins', 'Wins'], ['big', 'Big wins'], ['buys', 'Bonus buys']] : [['all', 'All'], ['wallet', 'Deposits'], ['withdraw', 'Withdrawals'], ['rewards', 'Rewards'], ['packs', 'Booster Packs']];
+  const tabs: [string, string][] = view === 'bets' ? [['all', 'All bets'], ['wins', 'Wins'], ['big', 'Big wins'], ['buys', 'Bonus buys'], ['free', 'Free spins']] : [['all', 'All'], ['wallet', 'Deposits'], ['withdraw', 'Withdrawals'], ['rewards', 'Rewards'], ['packs', 'Booster Packs']];
   if (!list) {
     void loadAccount(view);
     return acctShell(view === 'bets' ? 'My Bets' : 'Transactions', view === 'bets' ? 'bets' : 'txs', tabs.map(([id, l]) => [`${view}:${id}`, l, id === f]), skel('account').replace('<div class="sk-tabs">', '<div class="sk-tabs" hidden>'), 'data-ac-f');
   }
   let body = '';
   if (view === 'bets') {
-    const bets = (list as MyBet[]).filter((b) => (f === 'wins' ? b.win > 0 : f === 'big' ? b.payoutX >= 10 : f === 'buys' ? b.mode !== 'base' : true));
+    const bets = (list as MyBet[]).filter((b) => (f === 'wins' ? b.win > 0 : f === 'big' ? b.payoutX >= 10 : f === 'buys' ? b.mode !== 'base' && !b.free : f === 'free' ? !!b.free : true));
     const staked = bets.reduce((a, b) => a + b.stake, 0);
     const won = bets.reduce((a, b) => a + b.win, 0);
     const cur = bets[0]?.currency ?? state.currency;
@@ -1215,7 +1218,7 @@ function accountPage(view: 'bets' | 'txs') {
             .map((b) => {
               const g = byId(b.gameId);
               const src = g?.thumb ?? g?.tile;
-              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${b.payoutX >= 2 && !b.demo ? `<button class="ac-sh" data-share="${esc(b.id)}" title="Share to chat">${svg('share')}Share</button>` : esc(b.id.slice(-8).toUpperCase())}</span></div>`;
+              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.free ? `<em class="ac-tag fs">${b.free.campaign === 'welcome' ? 'Welcome spin' : 'Free spin'}</em>` : b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${b.free ? `<span class="rt-free" title="A free spin worth ${amt(b.free.bet, b.currency)}">Free · ${amt(b.free.bet, b.currency)}</span>` : amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${b.payoutX >= 2 && !b.demo ? `<button class="ac-sh" data-share="${esc(b.id)}" title="Share to chat">${svg('share')}Share</button>` : esc(b.id.slice(-8).toUpperCase())}</span></div>`;
             })
             .join('')}</div>`
         : `<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>No bets here yet</b><p>Your rounds show up here as soon as you play.</p></div>`
@@ -1638,7 +1641,9 @@ function bannerStep(dir: number) {
 }
 
 // ------------------------------------------------------------------ rewards (header gift)
-type Reward = { id: string; name: string; amount: number; readyAt: number; note: string };
+type Reward = { id: string; name: string; amount: number; readyAt: number; note: string; locked?: 'deposit' };
+/** a reward with nothing to claim yet still leads somewhere: how to earn it */
+const GO_FOR: Record<string, string> = { commission: 'data-refer', 'level-up': 'data-view="vip"', race: 'data-race', rakeback: 'data-view="home"' };
 const RW_ICON: Record<string, string> = { commission: 'refer', 'level-up': 'trophy', rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
 let rewardsCache: Reward[] = [];
 /** which list the Rewards popover shows: the claimable rewards (default) or pack prizes waiting to be played */
@@ -1753,10 +1758,13 @@ function renderRewards() {
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'level-up' || LOYALTY_UI || r.amount > 0)
       .map((r) => {
+        // a timed bonus on a new account: it opens with the first deposit
+        if (r.locked === 'deposit')
+          return `<div class="rw-row lock"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>Unlocks with your first deposit</small></div><button class="btn-claim dep" data-wallet>Deposit</button></div>`;
         const ready = r.amount > 0 && r.readyAt <= Date.now();
         const earn = r.id === 'rakeback' || r.id === 'level-up' || r.id === 'commission' || r.id === 'race';
         const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : r.id === 'commission' ? 'Refer friends' : r.id === 'race' ? 'Top 100' : until(r.readyAt);
-        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? `<strong class="rw-amt">$${money(r.amount, state.currency).replace(` ${state.currency}`, '')}</strong> ready to claim` : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : r.id === 'race' ? 'Finish in the top 100 to win' : 'Nothing yet') : 'Next claim in'}</small></div><button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button></div>`;
+        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? `<strong class="rw-amt">$${money(r.amount, state.currency).replace(` ${state.currency}`, '')}</strong> ready to claim` : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : r.id === 'race' ? 'Finish in the top 100 to win' : 'Nothing yet') : 'Next claim in'}</small></div>${ready || !GO_FOR[r.id] ? `<button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button>` : `<button class="btn-claim go" ${GO_FOR[r.id]}>${label}</button>`}</div>`;
       })
       .join('')}</div>
     ${fun ? '<p class="rw-note">Switch to Casino to claim rewards</p>' : ''}`;
@@ -2562,7 +2570,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   const ico = g.thumb ? `<img class="pb-ico" src="${esc(g.thumb)}" alt="">` : '';
   // the wallet: balance in the game's currency with the deposit button; fun play and tournaments say what they play with
   // signed out: demo play with fun money, and the way to play for real
-  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Demo play · fun money` : `<b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
+  const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Demo play` : `<b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
       ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
@@ -2582,7 +2590,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           <button class="pc" data-theatre title="Theatre mode" aria-label="Theatre mode">${svg('theatre')}</button>
           <button class="pc" data-pl-stats title="Live stats" aria-label="Live stats">${svg('bars')}</button>
           <button class="pc" data-to-mini title="Pop out" aria-label="Pop out">${svg('popout')}</button>
-          <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>${!tour && mode === 'fun' && !signedIn() ? '<button class="pc-real" data-signin="up">Sign up to play for real</button>' : ''}
+          <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>${!tour && mode === 'fun' && !signedIn() ? '<button class="pc-real" data-signin="up" title="Sign up to play with real money">Play for real</button>' : ''}
           <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
           <button class="pc-fair" data-fair>${svg('shield')}<span>Fairness</span></button>
           ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
@@ -3339,6 +3347,8 @@ async function boot() {
       return;
     }
     if (t.closest('[data-logout]')) return logout();
+    // a reward's "how to earn it" button: the Rewards panel gets out of the way
+    if (t.closest('.btn-claim.go, .btn-claim.dep')) $('[data-rw-pop]').hidden = true;
     const si = t.closest<HTMLElement>('[data-signin]');
     if (si) return si.dataset.signin === 'up' ? onboard() : signIn('in');
     // signed out: account features ask you to sign in first

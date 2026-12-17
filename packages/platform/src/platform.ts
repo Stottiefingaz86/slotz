@@ -752,8 +752,12 @@ export class Platform {
         const rate = tierOf(lv.tier).rakeback;
         const amount = Math.floor(wagered * rate);
         out.push({ id: r.id, name: r.name, amount, readyAt: amount > 0 ? now : 0, note: 'Back on every bet', rate });
+      } else if (p.email && !p.firstDepositAt) {
+        // casino accounts: the timed bonuses open with the first deposit, not on sign-up
+        out.push({ id: r.id, name: r.name, amount: 0, readyAt: 0, note: '', locked: 'deposit' as const });
       } else {
-        const readyAt = last ? last + r.every : now;
+        // the first one comes a full period after the first deposit (accounts), then a period after each claim
+        const readyAt = last ? last + r.every : p.email && p.firstDepositAt ? p.firstDepositAt + r.every : now;
         out.push({ id: r.id, name: r.name, amount: Math.round(r.amount * 1_000_000), readyAt: Math.max(now, readyAt), note: '' });
       }
     }
@@ -925,8 +929,11 @@ export class Platform {
       if (!seen.has(g)) seen.set(g, new Set());
       seen.get(g)!.add(u);
     };
-    const rounds = (await this.store.list('rounds', { from: now - 15 * 60_000, limit: 3000 })) as Round[];
-    for (const r of rounds) add(r.gameId, r.playerId);
+    // real players: each counts once, on the game they played last, if that was in the last 10 minutes
+    const rounds = (await this.store.list('rounds', { from: now - 10 * 60_000, limit: 3000 })) as Round[];
+    const latest = new Map<string, Round>();
+    for (const r of rounds) if (!latest.has(r.playerId) || r.createdAt > latest.get(r.playerId)!.createdAt) latest.set(r.playerId, r);
+    for (const r of latest.values()) add(r.gameId, r.playerId);
     if (set.demoTournaments !== false) {
       // the simulated room: each name seen in the last 15 minutes is someone playing, scaled to a busy evening
       for (const b of feedStream(games.map((g) => g.id), now - 15 * 60_000, now)) add(b.gameId, b.user);
@@ -1234,7 +1241,10 @@ export class Platform {
     const id = `${operatorId}:${externalId}`;
     const names = new Map((await this.games()).map((g) => [g.id, g.name]));
     const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(500, limit) })) as Round[];
-    return rounds.map((r) => ({ id: r.id, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win, payoutX: r.payoutX, mode: r.mode, demo: r.playMode === 'fun' && !r.tournamentId, tournament: r.tournamentId, status: r.status }));
+    // a free spin costs nothing: its multiplier is on the spin's value, and it says where the spin came from
+    return rounds.map((r) => ({ id: r.id, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win,
+      payoutX: r.freeRound && r.bet ? r.win / r.bet : r.payoutX, mode: r.mode, demo: r.playMode === 'fun' && !r.tournamentId, tournament: r.tournamentId, status: r.status,
+      ...(r.freeRound ? { free: { bet: r.bet, campaign: r.freeRound.campaignId } } : {}) }));
   }
 
   /** Transactions: money in and out that isn't a bet or a win (deposits, rewards and bonuses, packs, refunds) */

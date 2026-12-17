@@ -112,6 +112,34 @@ export function packHtml(p: ShopPack, cls = '') {
   </div>`;
 }
 
+/** a promo printed on a booster pack (the welcome offer): same foil, seals, holo and glare as the shop packs */
+export function promoPack(o: { art: string; title: string; label: string; tag: string; color?: string }) {
+  return `<div class="pk pk-promo" style="--pk:${esc(o.color ?? '#8b5cf6')}">
+    <div class="pk-main">
+      <img class="pk-art" src="${esc(o.art)}" alt="" draggable="false" decoding="async">
+      <div class="pk-shade"></div>
+      <div class="pk-title">${o.title}</div>
+      <div class="pk-strip"><span>${esc(o.label)}</span></div>
+      <img class="pk-logo" src="${esc(ctx.logo())}" alt="" draggable="false">
+      <div class="pk-tag">${esc(o.tag)}</div>
+      <div class="pk-seal-b"></div>
+      <div class="pk-foil"></div>
+      <div class="pk-holo"></div>
+      <div class="pk-gloss"></div>
+    </div>
+    <div class="pk-top">
+      <img class="pk-art pk-art-top" src="${esc(o.art)}" alt="" draggable="false">
+      <div class="pk-band"></div>
+      <div class="pk-foil"></div>
+      <div class="pk-gloss"></div>
+    </div>
+  </div>`;
+}
+/** let a pack tilt and catch the light under the pointer */
+export function tiltPack(el: HTMLElement, max = 14) {
+  tilt(el, max);
+}
+
 /** shop card: the pack, then its name and price */
 export function packCard(p: ShopPack) {
   return `<button class="pk-card" data-open-pack="${esc(p.id)}" aria-label="${esc(p.name)} pack, ${cash(p.price)}">

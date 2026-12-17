@@ -3788,7 +3788,7 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .ob-wrap { display: grid; grid-template-columns: 380px 1fr; min-height: 600px; }
 .ob-wrap > .ob { padding: 28px 28px 24px; }
 .ob-art, .ob-spins-art { position: relative; overflow: hidden; background: #0d1013; isolation: isolate; }
-.ob-art img, .ob-spins-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; z-index: -2; }
+.ob-art > img, .ob-spins-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; z-index: -2; }
 .ob-art-fade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10, 12, 15, 0.1) 0%, rgba(10, 12, 15, 0.15) 35%, rgba(10, 12, 15, 0.9) 78%, #0d1013 100%); }
 .ob-art-c { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .ob-sticker { height: 28px; padding: 0 12px; border-radius: 9px; display: inline-flex; align-items: center; font-size: 11px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #1b0f3d;
@@ -3841,3 +3841,61 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .pc-real { flex: none; height: 44px; padding: 0 16px; border-radius: 12px; background: var(--acc); color: #fff; font-weight: 800; font-size: 14px; white-space: nowrap; }
 .pc-real:hover { background: var(--acc-2); }
 @media (max-width: 1100px) { .pc-real { height: 40px; padding: 0 12px; font-size: 13px; } }
+
+/* the 18+ check: a round tick in our style, not the browser's box */
+.ob-check { align-items: center; }
+.ob-check input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border-radius: 50%; cursor: pointer;
+  background: #12161a; box-shadow: inset 0 0 0 1.5px #4a535c; transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.ob-check input:hover { box-shadow: inset 0 0 0 1.5px #8f99a6; }
+.ob-check input:checked { background: #e8ecf0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4L18 8' fill='none' stroke='%2312161a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat; box-shadow: none; transform: scale(1.06); }
+.ob-check input:focus-visible { outline: 2px solid rgba(232, 236, 240, 0.5); outline-offset: 2px; }
+/* sign-up close: a round button in its own corner; the step bar stops short of it */
+.ob-panel .modal-x { top: 18px; right: 18px; z-index: 5; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: rgba(255, 255, 255, 0.07); color: var(--text-2); }
+.ob-panel .modal-x:hover { background: rgba(255, 255, 255, 0.13); color: var(--text); }
+.ob-wrap .ob-prog { margin-right: 46px; }
+.ob-panel-spins .modal-x { background: rgba(10, 12, 15, 0.55); backdrop-filter: blur(8px); color: #fff; }
+@media (max-width: 760px) { .ob-panel .modal-x { top: 44px; right: 12px; background: rgba(10, 12, 15, 0.55); backdrop-filter: blur(8px); color: #fff; } .ob-wrap .ob-prog { margin-right: 0; } }
+@media (max-width: 760px) { .modal-panel.ob-panel:has(> .sheet-grip) .modal-x { top: 44px; right: 12px; } }
+
+/* sign-up: the welcome offer printed on a foil booster pack */
+.ob-art.ob-pack { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 34px 28px 28px;
+  background: radial-gradient(70% 55% at 50% 42%, rgba(124, 77, 255, 0.32), transparent 70%), radial-gradient(60% 40% at 50% 100%, rgba(232, 236, 240, 0.06), transparent 70%), #0d1013; }
+.ob-glow { position: absolute; left: 50%; top: 40%; width: 420px; height: 420px; margin: -210px 0 0 -210px; border-radius: 50%; z-index: -1;
+  background: repeating-conic-gradient(from 0deg, rgba(232, 236, 240, 0.06) 0deg 4deg, transparent 4deg 16deg);
+  -webkit-mask: radial-gradient(circle, #000 0, transparent 65%); mask: radial-gradient(circle, #000 0, transparent 65%); animation: lu-spin 60s linear infinite; }
+.ob-pk { width: 232px; animation: pk-float 4.5s ease-in-out infinite; }
+.ob-pk .pk-title { top: 58%; font-size: 17cqw; line-height: 0.92; }
+.ob-pack .ob-art-c { position: static; padding: 0; align-items: center; text-align: center; gap: 10px; }
+.ob-pack .ob-art-c p { font-size: 14.5px; max-width: 300px; }
+.ob-pack .ob-mini { justify-content: center; }
+@media (max-width: 760px) {
+  .ob-art.ob-pack { flex-direction: row; justify-content: flex-start; gap: 16px; height: auto; padding: 18px 56px 18px 18px; }
+  .ob-pk { width: 92px; flex: none; animation: none; }
+  .ob-pack .ob-art-c { align-items: flex-start; text-align: left; }
+  .ob-pack .ob-art-c p { font-size: 13.5px; }
+  .ob-glow { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ob-pk, .ob-glow { animation: none; } }
+/* rewards that open with the first deposit */
+.rw-row.lock .rw-ic { opacity: 0.55; }
+.btn-claim.dep { background: #e8ecf0 !important; color: #12161a !important; }
+.btn-claim.dep:hover { background: #fff !important; }
+.btn-claim.go { cursor: pointer; }
+.btn-claim.go:hover { background: #2c363e; color: var(--text); }
+/* My Bets: free spins */
+.ac-tag.fs { color: #1b0f3d; background: linear-gradient(115deg, rgba(255, 255, 255, 0.85), rgba(236, 228, 255, 0.85)), var(--pk-holo) center / 300% 300%; background-blend-mode: multiply, normal; }
+.rt-free { color: var(--text-2); font-weight: 700; }
+/* demo play bar: the centred logo steps aside when the bar can't hold it clear of the buttons */
+@media (max-width: 1000px) { .player:not(.mini) .pl-ctrl:has(.pc-real) .pc-mid .logo { display: none; } }
+
+/* sign-up form rhythm: room between fields, a steady label gap, the checklist clear of its box */
+.ob-form { gap: 18px; }
+.ob-f { gap: 8px; }
+.ob-f > span:first-child { font-size: 13px; }
+.ob-rules { margin-top: 4px; }
+.ob-ref { align-self: flex-start; margin-top: -6px; height: 28px; padding: 0; color: var(--text-2); font-weight: 700; font-size: 13.5px; }
+.ob-ref:hover { color: var(--text); }
+.ob-ref[hidden] { display: none; }
+.ob-check { margin-top: 2px; padding: 14px; gap: 12px; border-radius: 12px; background: #12161a; line-height: 1.45; }
+.ob-go { margin-top: 4px; }
+.ob h2 + .ob-sub { margin-bottom: 6px; }

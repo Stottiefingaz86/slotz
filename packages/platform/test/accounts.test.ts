@@ -91,4 +91,32 @@ describe('casino accounts (Real Site)', () => {
     expect(txs.filter((t) => t.type === 'deposit')).toHaveLength(2);
     expect((await p.player(`${HOUSE}:${r.playerId}`)).firstDepositAt).toBeGreaterThan(0);
   });
+
+  it('keeps the timed bonuses locked on a new account until its first deposit, then on their normal clock', async () => {
+    const p = await setup(0);
+    await p.updateSettings({ testDeposits: true }, 'test');
+    const r = await dispatch(p, 'lobby', 'register', { email: 'new@raw.test', password: 'longenough1' }) as { playerId: string };
+    const before = await dispatch(p, 'lobby', 'rewards', { playerId: r.playerId }) as { id: string; amount: number; locked?: string }[];
+    expect(before.find((x) => x.id === 'daily-bonus')).toMatchObject({ amount: 0, locked: 'deposit' });
+    await expect(dispatch(p, 'lobby', 'claim', { playerId: r.playerId, rewardId: 'monthly-bonus' })).rejects.toThrow(/not ready/);
+    await dispatch(p, 'lobby', 'testDeposit', { playerId: r.playerId, amountUsd: 20 });
+    const after = await dispatch(p, 'lobby', 'rewards', { playerId: r.playerId }) as { id: string; readyAt: number; locked?: string }[];
+    const daily = after.find((x) => x.id === 'daily-bonus')!;
+    expect(daily.locked).toBeUndefined();
+    expect(daily.readyAt).toBeGreaterThan(Date.now() + 23 * 3600_000); // a day after the deposit
+  });
+
+  it('counts each player once, on the game they played last', async () => {
+    const p = await setup(0);
+    await p.updateSettings({ demoTournaments: false }, 'test');
+    for (const id of ['a', 'b', 'c']) await p.upsertGame({ id, name: id, studio: 'Raw Studio', mechanic: 'ways', tags: [], grid: '5x4', volatility: 'high', maxWinX: 100, rtpVariants: { '96': 0.96 }, url: `games/${id}/`, releasedAt: '2026-12-01', status: 'live', description: '' } as never);
+    const t = Date.now();
+    const round = (id: string, gameId: string, playerId: string, at: number) => p.store.put('rounds', { id, gameId, playerId, createdAt: at, operatorId: HOUSE, status: 'closed' } as never);
+    await round('r1', 'a', `${HOUSE}:me`, t - 60_000);
+    await round('r2', 'b', `${HOUSE}:me`, t - 30_000);
+    await round('r3', 'c', `${HOUSE}:me`, t - 5_000);
+    const r = await p.playing();
+    expect(r.games).toMatchObject({ a: 0, b: 0, c: 1 });
+    expect(r.total).toBe(1);
+  });
 });
