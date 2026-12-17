@@ -135,7 +135,7 @@ function render() {
       </section>
       </section>
     </div>
-    <section class="mybets">
+    <section class="mybets" style="display:none" aria-hidden="true">
       <h3>Your bets</h3>
       <table><thead><tr><th>Round</th><th>Bet</th><th>Your hand</th><th>Dealer</th><th>Result</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="6">Your hands this session show here.</td></tr></tbody></table>
     </section>

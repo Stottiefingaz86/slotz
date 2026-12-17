@@ -819,10 +819,10 @@ function promosPage(id: string) {
   const lm = PROMO_META[lead!.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
   return `<section class="pr">
     <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
-    <div class="pr-lead2 foil t-none foil-keep${lead!.ends === 'soon' ? ' soon' : ''}"><i class="fl-glare" aria-hidden="true"></i>
+    <div class="pr-lead3${lead!.ends === 'soon' ? ' soon' : ''}">
       <div class="pl3-t"><span class="lv4-k">${svg(lm.ic)}${esc(lm.kick)}</span>
         <h2>${esc(lead!.title.replace(/^Game of the Week:\s*/, ''))}</h2><p>${esc(lead!.sub)}</p>
-        <div class="pl3-acts">${lead!.ends === 'soon' ? '<span class="pl3-end">Coming soon</span>' : `<button class="lp-btn go" ${lead!.go}>${esc(lm.cta)}</button><span class="pl3-end">${pillText(lead!)}</span>`}</div></div>
+        <div class="pl3-acts">${lead!.ends === 'soon' ? '<span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Coming soon</span></span>' : `<button class="lp-btn go" ${lead!.go}>${esc(lm.cta)}</button><span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>${pillText(lead!)}</span></span>`}</div></div>
       <button class="pl3-art" ${lead!.ends === 'soon' ? 'disabled' : lead!.go} aria-label="${esc(lm.cta)}">${promoArt(lead!)}</button>
     </div>
     <div class="pc2-grid">${rest.map(card).join('')}</div>

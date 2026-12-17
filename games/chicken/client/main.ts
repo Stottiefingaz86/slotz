@@ -144,7 +144,7 @@ function render() {
         <p class="hint" data-hint></p>
       </section>
     </div>
-    <section class="mybets">
+    <section class="mybets" style="display:none" aria-hidden="true">
       <h3>Your bets</h3>
       <table><thead><tr><th>Round</th><th>Bet</th><th>Difficulty</th><th>Lanes</th><th>Multiplier</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="6">Your bets this session show here.</td></tr></tbody></table>
     </section>

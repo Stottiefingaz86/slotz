@@ -3379,3 +3379,41 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
 /* the close button stays with you while the race popup scrolls */
 .rc-tall > .modal-x { position: sticky !important; top: 14px; float: right; margin: 14px 14px -58px 0; z-index: 8; }
 .pr-lead2 .lv4-k { display: inline-flex !important; align-items: center; } .pr-lead2 .lv4-k .ic { margin-right: 8px; }
+
+/* the Refer card's foil on the big silver blocks, drawn in code so it stays crisp: a rainbow sheen where the light falls, following the pointer */
+.pr-lead2 .fl-holo, .lp-vip4 .fl-holo { display: block !important; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(32 95% 58%) 3.5%, hsl(55 95% 58%) 7%, hsl(110 85% 55%) 10.5%, hsl(175 90% 55%) 14%, hsl(210 92% 62%) 17.5%, hsl(260 85% 66%) 21%, hsl(310 85% 64%) 24.5%, hsl(360 90% 62%) 28%) !important;
+  background-size: 260% 260% !important; background-position: var(--mx, 28%) var(--my, 30%) !important; mix-blend-mode: color-dodge !important; opacity: 0.22 !important; filter: none !important;
+  -webkit-mask: radial-gradient(ellipse 55% 75% at var(--mx, 28%) var(--my, 30%), #000, transparent 70%); mask: radial-gradient(ellipse 55% 75% at var(--mx, 28%) var(--my, 30%), #000, transparent 70%); transition: background-position 300ms ease-out; }
+.pr-lead2 .fl-glare, .lp-vip4 .fl-glare { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(circle at var(--mx, 30%) var(--my, 20%), rgba(255, 255, 255, 0.45), transparent 45%) !important; mix-blend-mode: soft-light !important; }
+/* the hero art spans the card and fades in, no column edge */
+.pr-lead2 { grid-template-columns: minmax(0, 1fr) !important; }
+.pr-lead2 > .pl3-t { max-width: 56%; z-index: 2; }
+.pr-lead2 > .pl3-art { position: absolute !important; z-index: 1; top: 0; right: 0; bottom: 0; width: 62%; background: transparent !important; box-shadow: none !important; border-radius: 0; }
+.pr-lead2 .pl3-art img { -webkit-mask: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 22%, #000 52%) !important; mask: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 22%, #000 52%) !important; }
+@media (max-width: 900px) { .pr-lead2 > .pl3-t { max-width: none; } .pr-lead2 > .pl3-art { position: relative !important; width: auto; min-height: 200px; } }
+
+/* Promotions hero, art-led: a dark card with the art full-bleed, a clean fade behind white type, purple action, a small silver foil tag */
+.pr-lead3 { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; min-height: 300px; margin-bottom: 22px; border-radius: 24px; background: #0e1114; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+.pr-lead3 > .pl3-art { position: absolute !important; inset: 0 0 0 30%; z-index: 0; padding: 0; border: 0; background: transparent !important; border-radius: 0; cursor: pointer; }
+.pr-lead3 .pl3-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 75% 35% !important; -webkit-mask: none !important; mask: none !important; transition: transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pr-lead3:hover .pl3-art img { transform: scale(1.03); }
+.pr-lead3::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(90deg, #0e1114 0%, #0e1114 30%, rgba(14, 17, 20, 0.85) 42%, rgba(14, 17, 20, 0.25) 62%, transparent 78%); }
+.pr-lead3 > .pl3-t { position: relative; z-index: 1; max-width: 560px; padding: 40px 44px; }
+.pr-lead3 .lv4-k { display: inline-flex !important; align-items: center; color: rgba(255, 255, 255, 0.6) !important; font-size: 12.5px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; }
+.pr-lead3 .lv4-k .ic { width: 16px; height: 16px; margin-right: 8px; }
+.pr-lead3 .pl3-t h2 { color: #fff; }
+.pr-lead3 .pl3-t p { color: #b1bac4; }
+.pl3-tag { position: relative; display: inline-flex; align-items: center; height: 40px; padding: 0 14px; border-radius: 11px; overflow: hidden; isolation: isolate; transform: none !important;
+  background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 30%, #a9b3bd 58%, #dfe4e9 100%) !important; color: #12161a !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important; }
+.pl3-tag > span { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #3d4650; }
+.pl3-tag > span b { color: #12161a; }
+.pl3-tag .ic { width: 14px; height: 14px; }
+.pl3-tag .fl-holo { position: absolute; inset: 0; z-index: 0; opacity: 0.3; mix-blend-mode: color-dodge;
+  background-image: repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(55 95% 58%) 7%, hsl(175 90% 55%) 14%, hsl(260 85% 66%) 21%, hsl(360 90% 62%) 28%) !important; background-size: 300% 300% !important; }
+.pr-lead3.soon .pl3-art { cursor: default; }
+.pr-lead3.soon .pl3-art img { filter: grayscale(0.5) brightness(0.8); transform: none !important; }
+@media (max-width: 900px) { .pr-lead3 { flex-direction: column; align-items: stretch; } .pr-lead3 > .pl3-art { position: relative !important; inset: auto; height: 200px; } .pr-lead3::after { background: linear-gradient(180deg, transparent 20%, #0e1114 62%); } .pr-lead3 > .pl3-t { padding: 0 22px 24px; margin-top: -40px; } }
+
+/* race popup board: rounded again, without breaking the pinned header and row */
+.rc-tall .rc2-scroll { overflow: clip !important; border-radius: 14px; }
