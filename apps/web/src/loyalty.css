@@ -768,3 +768,8 @@ body.rail .snm-tix { width: 28px; height: 28px; }
 .mc.s-ready .mc-btn:hover { background: #f1ecff; }
 .mc.s-ready .pt, .mc.s-ready .pk-foil { display: none; }
 .snm-pips i.p-ready { background: #8a5cff; }
+/* the tier card tilts toward the pointer: let it overhang the banner instead of being cut off */
+.vp-banner, .rp-banner { overflow: visible !important; }
+/* the RC stamp on a foil plate: inked darker than the plate so it always reads, the holo still runs through it */
+.foil .medal .tier-mark { background-image: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--t2) 55%, #140a04) 78%, transparent), color-mix(in srgb, color-mix(in srgb, var(--t2) 55%, #140a04) 78%, transparent)), var(--pk-holo) !important; }
+.foil .medal .tier-mark { filter: brightness(0.46) contrast(1.55) saturate(1.25) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)) !important; }

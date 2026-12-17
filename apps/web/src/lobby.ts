@@ -2068,8 +2068,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <button class="pb mini-only" data-x aria-label="Close">${svg('close')}</button>
     </div>
     <div class="pl-page">
-      <div class="pl-top"><div class="pl-jp" data-pl-jp></div><button class="pl-x" data-x aria-label="Close game">${svg('close')}</button></div>
-      ${tour ? '<div class="pl-tourbar" data-pl-tour hidden></div>' : ''}
+      <div class="pl-top">${tour ? '<div class="pl-tourbar" data-pl-tour hidden></div>' : '<div class="pl-jp" data-pl-jp></div>'}<button class="pl-x" data-x aria-label="Close game">${svg('close')}</button></div>
       <div class="pl-frame">
         <div class="player-body" style="--pl-bg:url('${esc(g.tile ?? g.thumb ?? '')}')"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe><div class="pl-live" data-pl-live hidden></div></div>
         <div class="pl-ctrl">
