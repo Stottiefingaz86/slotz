@@ -4165,3 +4165,9 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
   .m-backrow { display: flex; align-items: center; gap: 0; margin: 4px 0 14px; font-weight: 700; font-size: 15px; color: var(--text-2); }
 }
 @media (max-width: 767px) { .player:not(.mini) .player-bar .pb-ico { display: none; } }
+/* phones: a small logo in the middle of the menu's top bar */
+.sn-logo { display: none; }
+@media (max-width: 767px) {
+  .sn-top { position: relative; }
+  .sn-logo { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 30px; width: auto; max-width: 96px; object-fit: contain; pointer-events: none; }
+}

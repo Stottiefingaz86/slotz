@@ -345,6 +345,7 @@ function shell() {
     <div class="sn-top">
       <button class="sn-btn sn-toggle" data-nav-toggle aria-label="Collapse menu" data-tip="Collapse">${svg('menu')}</button>
       <button class="sn-btn sn-close" data-side aria-label="Close menu">${svg('close')}</button>
+      <img class="sn-logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">
       <div class="sn-cluster">
         <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}<span class="sn-bl">Home</span></button>
         <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}<span class="sn-bl">Casino</span></button>
