@@ -30,7 +30,7 @@ body.rail .sn-mission .snm-ic { width: 44px; height: 44px; }
 .tier-mark.sm { width: 22px; height: 22px; }
 .tier-mark.lg { width: 64px; height: 64px; }
 .t-none { --t1: #c3ccd4; --t2: #6b7883; --tc: #9aa7b2; }
-.t-bronze { --t1: #f1b27c; --t2: #9a5428; --tc: #e0935a; }
+.t-bronze { --t1: #ffc08e; --t2: #b24c1c; --tc: #f0874a; }
 .t-silver { --t1: #f4f7fa; --t2: #8d99a5; --tc: #c9d3dc; }
 .t-gold { --t1: #ffe08a; --t2: #c98a1c; --tc: #f0c05a; }
 .t-platinum { --t1: #e6fbff; --t2: #6fb9cf; --tc: #a9e2f0; }
