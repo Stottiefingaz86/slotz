@@ -101,11 +101,12 @@ export function navCard() {
 
 // ------------------------------------------------------------------ the popup and the page share their parts
 function head(r: Race) {
-  return `<div class="rc-top foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-    <span class="rc-plate"><i class="rc-flag" aria-hidden="true"></i></span>
-    <div class="rc-tt"><small>Daily Race</small><h2>${c.esc(r.name)}</h2><p>Every wager matters. The more you play today, the higher you climb.</p></div>
-  </div>`;
+  // Stake's structure, our finish: a plain title row, then one holographic medal as the centrepiece
+  return `<div class="rc-hd">${c.svg('races')}<b>${c.esc(r.name)}</b></div>
+    <div class="rc-medal"><span class="rc-plate foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rc-flag" aria-hidden="true"></i></span></div>`;
 }
+const about = (r: Race) =>
+  `<p class="rc-about"><b>Every wager matters.</b> Race to the top of today’s leaderboard: the more you play, the higher you climb. The top ${r.paid} share ${usd0(r.poolUsd)} at midnight UTC, and your prize waits in Rewards.</p>`;
 function clock(r: Race) {
   const p = parts(r.endsAt - Date.now());
   return `<div class="rc-clock" aria-label="Time left"><div><b data-rc-h>${pad(p.h)}</b><small>Hours</small></div><div><b data-rc-m>${pad(p.m)}</b><small>Minutes</small></div><div><b data-rc-s>${pad(p.s)}</b><small>Seconds</small></div></div>`;
@@ -138,7 +139,7 @@ export async function open() {
   if (!race) await load();
   const r = race;
   if (!r) return;
-  const { panel } = c.modal(`<div class="rc">${head(r)}${clock(r)}${mine(r)}<h3 class="ts-h">Leaderboard <small>${r.racers.toLocaleString('en-US')} racing today</small><button class="rc-all" data-view="races">Full leaderboard</button></h3>${board(r)}${fine(r)}</div>`);
+  const { panel } = c.modal(`<div class="rc">${head(r)}${clock(r)}${mine(r)}${about(r)}<h3 class="ts-h">Leaderboard <small>${r.racers.toLocaleString('en-US')} racing today</small><button class="rc-all" data-view="races">Full leaderboard</button></h3>${board(r)}${fine(r)}</div>`);
   panel.classList.add('rc-panel');
   panel.querySelector('[data-view="races"]')?.addEventListener('click', () => panel.closest('.modal')?.querySelector<HTMLElement>('.modal-x')?.click());
 }
@@ -157,7 +158,7 @@ export function page() {
   const pz = [1, 2, 3, 4, 5, 10, 25, 50, 100];
   return `<section class="tp rp">
     <div class="rp-grid">
-      <div class="rc rp-main">${head(r)}${clock(r)}${mine(r)}</div>
+      <div class="rc rp-main">${head(r)}${clock(r)}${mine(r)}${about(r)}</div>
       <aside class="rp-side"><h3 class="ts-h">Prizes</h3><ol class="ts-pz">${pz.map((k) => `<li><span>${ord(k)}</span><b>${usd(prize(r, k))}</b></li>`).join('')}</ol>${fine(r)}</aside>
     </div>
     <h3 class="ts-h">Leaderboard <small>Top ${r.board.length} of ${r.racers.toLocaleString('en-US')}</small></h3>${board(r)}

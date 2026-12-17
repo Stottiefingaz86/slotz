@@ -1840,7 +1840,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <button class="pb mini-only" data-x aria-label="Close">${svg('close')}</button>
     </div>
     <div class="pl-page">
-      <div class="pl-top"><button class="pl-back" data-x>${svg('chev', 'ic pl-bk')}<span>${esc(viewLabel(lastBrowse))}</span></button><span class="pl-crumb">${esc(g.name)}</span></div>
+      <div class="pl-top"><button class="pl-back" data-x>${svg('chev', 'ic pl-bk')}<span>${esc(viewLabel(lastBrowse))}</span></button><span class="pl-crumb">${esc(g.name)}</span><span class="grow"></span><img class="pl-logo logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"><span class="grow"></span><button class="pl-x" data-x aria-label="Close game">${svg('close')}</button></div>
       ${tour ? '<div class="pl-tourbar" data-pl-tour hidden></div>' : ''}
       <div class="pl-frame">
         <div class="player-body" style="--pl-bg:url('${esc(g.tile ?? g.thumb ?? '')}')"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe><div class="pl-live" data-pl-live hidden></div></div>
@@ -2022,30 +2022,18 @@ function setMini(ov: HTMLElement, mini: boolean) {
 /** The game page sits exactly beside the menu and under the header, measured from the page itself
  *  (the menu is a rail, a panel or hidden depending on width; the header height changes too). */
 function placePlayer(ov: HTMLElement) {
+  // the game page is its own full-screen overlay: no menu or header beside it
   if (!ov.isConnected) return;
   if (ov.classList.contains('mini') || innerWidth < 768) {
     ov.style.removeProperty('--pl-l');
     ov.style.removeProperty('--pl-t');
     return;
   }
-  const side = document.querySelector<HTMLElement>('.side');
-  const hdr = document.querySelector<HTMLElement>('.hdr');
-  const sr = side?.getBoundingClientRect();
-  const hr = hdr?.getBoundingClientRect();
-  // the menu and header change size (rail, panel open, brand): follow them
-  if (!placeRO && 'ResizeObserver' in window) {
-    placeRO = new ResizeObserver(placeAll);
-    if (side) placeRO.observe(side);
-    if (hdr) placeRO.observe(hdr);
-  }
-  const left = sr && sr.width > 0 && sr.right > 0 && sr.right < innerWidth / 2 ? Math.round(sr.right) : 0;
-  const top = hr && hr.height > 0 ? Math.max(0, Math.round(hr.bottom)) : 0;
-  ov.style.setProperty('--pl-l', `${left}px`);
-  ov.style.setProperty('--pl-t', `${top}px`);
+  ov.style.setProperty('--pl-l', '0px');
+  ov.style.setProperty('--pl-t', '0px');
 }
 const placeAll = () => current && placePlayer(current.el);
 window.addEventListener('resize', placeAll);
-let placeRO: ResizeObserver | null = null;
 
 /** Drag the mini player by its title bar; it stays inside the window. */
 function dragMini(ov: HTMLElement) {
@@ -2411,7 +2399,7 @@ async function boot() {
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     // a game open as a page: going anywhere else in the casino closes it (the wallet, rewards and menus leave it open)
-    if (current && !current.el.classList.contains('mini') && !t.closest('.player, .modal, .lobby-modal') && t.closest('[data-view], [data-refer], [data-missions], [data-msec], [data-acs-close]')) current.close();
+    if (current && !current.el.classList.contains('mini') && !t.closest('.modal, .lobby-modal, .pl-frame') && t.closest('[data-view], [data-refer], [data-missions], [data-msec], [data-acs-close]')) current.close();
     if (!t.closest('.pk-ov') && packClick(t)) return;
     const cl = t.closest<HTMLElement>('[data-claim]');
     if (cl) return void claim(cl.dataset.claim!, cl);

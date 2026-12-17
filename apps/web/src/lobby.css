@@ -2364,3 +2364,37 @@ body.rail .snm-flag { width: 26px; height: 26px; }
 .rc-top.foil .fl-holo { opacity: 0.4; mix-blend-mode: color-dodge; }
 .rc .rc-tt small, .rc .rc-tt p { color: rgba(240, 242, 244, 0.75) !important; }
 .rc .rc-tt h2 { color: #fff !important; }
+
+/* ================================================================== the game page is its own overlay
+   (no side nav or header beside it): back row, the 16:9 game and its bar, then statistics, all in one scroll */
+@media (min-width: 768px) {
+  body.playing .hdr, body.playing .mnav { visibility: hidden; }
+  body.on-game .xp { display: none; }
+  .player:not(.mini) { inset: 0 !important; left: 0 !important; top: 0 !important; right: 0 !important; z-index: 100; background: #0f1215; }
+  .player:not(.mini) .pl-page { max-width: 1320px; padding-top: 14px; }
+  .player:not(.mini) .pl-top { position: relative; height: 44px; margin-bottom: 12px; }
+  .pl-top .grow { flex: 1; }
+  .pl-logo { position: absolute; left: 50%; transform: translateX(-50%); height: 28px; width: auto; opacity: 0.95; }
+  .pl-x { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: #1e2429; color: #c5cdd5; transition: background-color 150ms; }
+  .pl-x:hover { background: #252c33; color: var(--text); }
+  .pl-x .ic { width: 18px; height: 18px; }
+  .player:not(.mini):not(.portrait) { --pl-avail: calc(100dvh - 160px); }
+  .player.tour:not(.mini):not(.portrait) { --pl-avail: calc(100dvh - 238px); }
+  .player:not(.mini):not(.portrait).theatre { --pl-avail: calc(100dvh - 104px); }
+  .player.tour:not(.mini):not(.portrait).theatre { --pl-avail: calc(100dvh - 182px); }
+  .player.portrait:not(.mini) .player-body { height: calc(100dvh - 160px) !important; }
+}
+@media (min-width: 1280px) { body.xp-open .player:not(.mini) { right: 0 !important; } }
+
+/* ---- race popup, rebuilt: title row, one holographic medal, the clock, your numbers */
+.rc { padding-top: 0; }
+.rc-hd { display: flex; align-items: center; gap: 10px; padding: 22px 64px 0 22px; margin: 0 !important; font-size: 18px; }
+.rc-hd .ic { width: 22px; height: 22px; color: #c5cdd5; }
+.rc-medal { position: relative; display: grid; place-items: center; margin-top: 10px !important; margin-bottom: 4px !important; height: 132px; }
+.rc-medal::before { content: ''; position: absolute; width: 220px; height: 130px; border-radius: 50%; background: radial-gradient(closest-side, rgba(180, 196, 255, 0.18), transparent); }
+.rc-medal .rc-plate { width: 104px; height: 104px; transform: none !important; background: linear-gradient(125deg, #f5f7f9 0%, #cfd7de 30%, #8d99a4 58%, #eef2f5 82%, #b7c1ca 100%) !important; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 1px 0 #fff, inset 0 -3px 8px rgba(0, 0, 0, 0.12); }
+.rc-medal .rc-flag { width: 54px; height: 54px; }
+.rc-about { margin-top: 14px; margin-bottom: 0; color: #a9b3bd; font-size: 14px; line-height: 1.6; }
+.rc-about b { color: var(--text); }
+.rc-clock { margin-top: 8px; }
+.rp-main { padding-bottom: 22px; }
