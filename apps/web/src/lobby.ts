@@ -159,6 +159,10 @@ const isNew = (g: GameEntry) => Date.now() - Date.parse(g.releasedAt) < 30 * 86_
 const byId = (id: string) => state.games.find((g) => g.id === id);
 /** every game is exactly one kind: an Original (crash, plinko…), a scratch card, or a slot */
 type Kind = 'slots' | 'originals' | 'scratch';
+/** our own games (everything from the house studios) are Originals: they count double towards VIP */
+const ORIGINAL_STUDIOS = ['Slotzi', 'Slotzi Originals'];
+const isOriginal = (g: LobbyGame) => ORIGINAL_STUDIOS.includes(g.studio);
+const VIP2 = '<span class="vip2" title="Wagers here count double towards your VIP level">2× VIP</span>';
 const kindOf = (g: LobbyGame): Kind => (g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots');
 function inView(g: LobbyGame, v: string) {
   switch (v) {
@@ -166,8 +170,9 @@ function inView(g: LobbyGame, v: string) {
     case 'home':
     case 'start':
       return true;
-    case 'slots':
     case 'originals':
+      return isOriginal(g);
+    case 'slots':
     case 'scratch':
       return kindOf(g) === v;
     case 'new':
@@ -202,10 +207,10 @@ function tile(g: LobbyGame) {
   </article>`;
 }
 
-function row(id: string, title: string, icon: string, list: string) {
+function row(id: string, title: string, icon: string, list: string, chip = '') {
   return `<section class="row" data-row="${id}">
     <div class="row-h">
-      <h2>${svg(icon, 'ic row-ic')}${esc(title)}${svg('chev', 'ic row-chev')}</h2>
+      <h2>${svg(icon, 'ic row-ic')}${esc(title)}${svg('chev', 'ic row-chev')}</h2>${chip}
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
     </div>
     <div class="track">${list}</div>
@@ -1418,10 +1423,11 @@ function renderContent() {
   }
   if (!q && (state.view === 'home' || state.view === 'start')) {
     const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
-    const rows = (['slots', 'originals', 'scratch'] as const).map((k) => {
-      const games = live.filter((g) => kindOf(g) === k);
+    // Originals first: every game we make, and they count double towards VIP
+    const rows = (['originals', 'slots', 'scratch'] as const).map((k) => {
+      const games = live.filter((g) => (k === 'originals' ? isOriginal(g) : kindOf(g) === k));
       const title = k === 'originals' ? `${state.studio} Originals` : k === 'scratch' ? 'Scratch Cards' : 'Slots';
-      return games.length ? row(k, title, k, games.map(tile).join('')) : '';
+      return games.length ? row(k, title, k, games.map(tile).join(''), k === 'originals' ? VIP2 : '') : '';
     });
     $('[data-content]').innerHTML = [
       ...rows,
@@ -1731,7 +1737,7 @@ function gameInfo(g: LobbyGame) {
   return `<div class="pl-grid">
     <section class="pl-card pl-main">
       <div class="pl-studio"><span class="pl-slogo">${esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
-      <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP ${rtpText(g)}</span><span class="pl-chip">${esc(cap(g.volatility))} volatility</span><span class="pl-chip">Max ${mult(g.maxWinX)}</span></div></div>
+      <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP ${rtpText(g)}</span><span class="pl-chip">${esc(cap(g.volatility))} volatility</span><span class="pl-chip">Max ${mult(g.maxWinX)}</span>${isOriginal(g) ? VIP2 : ''}</div></div>
       <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
       <div class="pl-tbody" data-pl-body>${infoTab(g, 'game', 'stats', null)}</div>
     </section>

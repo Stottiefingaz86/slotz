@@ -605,7 +605,7 @@ export class Platform {
     const p = await this.ensurePlayer(op, externalId, currency);
     const now = this.now();
     const out = [];
-    const lv = levelFor(await this.wageredUsd(p.id));
+    const lv = levelFor(await this.vipWagerUsd(p.id));
     // reaching a new VIP level pays its bonus; it waits here until claimed
     const owed = levelUpOwed(p.vipPaid ?? 0, lv.index);
     out.push({ id: 'level-up', name: 'Level-up bonus', amount: owed ? await this.fromUsd(owed * MICRO, currency) : 0, readyAt: owed ? now : 0, note: `Paid for every VIP level reached`, level: lv.name });
@@ -642,7 +642,7 @@ export class Platform {
     const id = `${operatorId}:${externalId}`;
     const balance = await this.adjustBalance(id, currency, r.amount as Micros, `reward:${rewardId}`, 'rewards');
     const p = await this.player(id);
-    if (rewardId === 'level-up') p.vipPaid = levelFor(await this.wageredUsd(p.id)).index;
+    if (rewardId === 'level-up') p.vipPaid = levelFor(await this.vipWagerUsd(p.id)).index;
     else if (rewardId === 'commission') p.refPaidUsd = (await this.referralTotals(p)).commissionUsd;
     else if (rewardId === 'race') p.claims = { ...(p.claims ?? {}), [`race:${(r as { day?: string }).day}`]: this.now() };
     else p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
@@ -1024,17 +1024,40 @@ export class Platform {
     return bets.reduce((a, t) => a + (t.status === 'ok' ? (t.amount * (fx[t.currency] ?? 1)) / MICRO : 0), 0);
   }
 
+  /** wagers on our own games (Originals) count this many times towards VIP progress */
+  static ORIGINALS_X = 2;
+  /** the games that are ours: everything from the house studios (a provider's games count once) */
+  async originalIds() {
+    const studios = (await this.settings()).originalStudios ?? ['Slotzi', 'Slotzi Originals'];
+    return new Set((await this.games()).filter((g) => studios.includes(g.studio)).map((g) => g.id));
+  }
+  /** VIP progress in USD: every real-money stake, Originals counted ORIGINALS_X times */
+  async vipWagerUsd(playerId: string) {
+    const fx = (await this.settings()).fxToUsd;
+    const orig = await this.originalIds();
+    const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, desc: false })) as Round[];
+    let usd = 0;
+    for (const r of rounds) {
+      if (r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided' || r.freeRound) continue;
+      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? Platform.ORIGINALS_X : 1);
+    }
+    return usd;
+  }
+
   /** the player's VIP level, progress to the next one, and the whole ladder for the VIP Club page */
   async vip(operatorId: string, externalId: string, currency: string) {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
-    const wageredUsd = await this.wageredUsd(p.id);
+    // progress: Originals count double; the plain wager is shown alongside
+    const wageredUsd = await this.vipWagerUsd(p.id);
     const level = levelFor(wageredUsd);
     const next = LEVELS[level.index + 1] ?? null;
     return {
       level,
       next,
       wageredUsd,
+      plainWageredUsd: await this.wageredUsd(p.id),
+      originalsX: Platform.ORIGINALS_X,
       progress: next ? Math.min(1, (wageredUsd - level.min) / (next.min - level.min)) : 1,
       rakeback: tierOf(level.tier).rakeback,
       levelUpOwedUsd: levelUpOwed(p.vipPaid ?? 0, level.index),

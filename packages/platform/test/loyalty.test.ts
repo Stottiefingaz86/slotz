@@ -44,10 +44,13 @@ describe('VIP levels', () => {
     const { p, token } = await setup(() => t.now);
     for (let i = 0; i < 5; i++) await p.play(token, { mode: "base", bet: 1_000 * MICRO });
     const vip = await p.vip(HOUSE, 'ann', 'USDT');
-    expect(vip.level.name).toBe('Bronze 3');
+    // our own games (Originals) count double towards VIP: $5,000 wagered is $10,000 of progress
+    expect(vip.plainWageredUsd).toBe(5_000);
+    expect(vip.wageredUsd).toBe(10_000);
+    expect(vip.level.name).toBe('Bronze 4');
     expect(vip.rakeback).toBeGreaterThan(0.005);
     const rw = await p.rewards(HOUSE, 'ann', 'USDT');
-    expect(rw.find((r) => r.id === 'level-up')!.amount).toBe(15 * MICRO);
+    expect(rw.find((r) => r.id === 'level-up')!.amount).toBe(20 * MICRO);
     await p.claimReward(HOUSE, 'ann', 'USDT', 'level-up');
     expect((await p.rewards(HOUSE, 'ann', 'USDT')).find((r) => r.id === 'level-up')!.amount).toBe(0);
   });

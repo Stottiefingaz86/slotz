@@ -12,6 +12,9 @@ export type Vip = {
   level: Level;
   next: Level | null;
   wageredUsd: number;
+  /** what was actually wagered (wageredUsd is progress: Originals count double) */
+  plainWageredUsd?: number;
+  originalsX?: number;
   progress: number;
   rakeback: number;
   levelUpOwedUsd: number;
@@ -181,12 +184,12 @@ export function vipPage() {
       <div class="vp-intro">
         <span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span>
         <h1>Every wager<br>matters.</h1>
-        <p>The more you play, the more you get back. Every bet counts towards rakeback, level-up cash and bigger missions, across six tiers and thirty levels.</p>
+        <p>The more you play, the more you get back. Every bet counts towards rakeback, level-up cash and bigger missions, across six tiers and thirty levels. Bets on our Originals count double.</p>
       </div>
       <div class="vp-me foil"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
         <div class="vm-head">${badge(v.level.tier, 'lg')}<div class="vm-t"><small>Your level</small><b>${esc(v.level.name)}</b></div></div>
         <span class="bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span>
-        <div class="vm-sub"><span>${usdShort(v.wageredUsd)} wagered</span><span>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached'}</span></div>
+        <div class="vm-sub"><span>${usdShort(v.plainWageredUsd ?? v.wageredUsd)} wagered</span><span>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached'}</span></div>
         <div class="vm-stats">
           <div><small>Rakeback</small><b>${(v.rakeback * 100).toFixed(1)}%</b></div>
           <div><small>Next level pays</small><b>${v.next ? usd(v.tiers.find((t) => t.id === v.next!.tier)!.levelUp) : '—'}</b></div>

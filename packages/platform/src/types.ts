@@ -503,6 +503,8 @@ export interface Settings {
   brand?: Partial<import('./brand.js').Brand>;
   /** house demo (on unless set to false): give a new player a few of the seeded players as referred friends, so Refer-A-Friend has something to show */
   demoReferrals?: boolean;
+  /** studios whose games are ours (Originals): they count double towards VIP progress */
+  originalStudios?: string[];
   /** demo: tournaments have a simulated field of other entrants */
   demoTournaments?: boolean;
 }
