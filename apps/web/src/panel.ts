@@ -102,6 +102,7 @@ export function initPanel(ctx: PanelCtx) {
 
 export function openPanel(which: 'chat' | 'foryou') {
   tab = which;
+  if (which === 'chat') dropAlert();
   el.hidden = false;
   document.body.classList.add('xp-open');
   render();
@@ -296,7 +297,15 @@ function tickRain() {
     if (!el.hidden && tab === 'chat') {
       c.sfx('rain_start');
       shower(18, 2200);
+    } else if (joined !== rain.id) {
+      c.sfx('rain_start');
+      rainAlert(mm);
     }
+  }
+  // the alert lives while the rain is open and the chat is closed; its clock ticks with the banner's
+  if (alertEl) {
+    if (!open || joined === rain.id || (!el.hidden && tab === 'chat')) dropAlert();
+    else alertEl.querySelector('[data-xr-aclock]')!.textContent = mm;
   }
   if (!box) return;
   // the banner is a purple foil pack: build it when its state changes, then only the clock ticks (so the foil's shine keeps moving)
@@ -314,6 +323,47 @@ function tickRain() {
   }
   const clk = box.querySelector('[data-xr-clock]');
   if (clk) clk.textContent = mm;
+}
+
+/** chat closed when the rain starts: a small rain pack slides in at the top right; pressing it opens the chat to join */
+let alertEl: HTMLElement | null = null;
+function dropAlert() {
+  const a = alertEl;
+  alertEl = null;
+  if (!a) return;
+  a.classList.remove('in');
+  setTimeout(() => a.remove(), 260);
+}
+function rainAlert(mm: string) {
+  if (!rain) return;
+  alertEl?.remove();
+  const a = document.createElement('div');
+  a.className = 'xc-rain foil t-pack open xr-alert';
+  a.setAttribute('role', 'button');
+  a.tabIndex = 0;
+  a.setAttribute('aria-label', `Rain is falling: ${fmtUsd(rain.poolUsd)} on ${rain.seats} players. Open the chat to join.`);
+  const drops = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 7.3 + 3) % 100}%;animation-delay:${(i * 0.37) % 1.6}s;animation-duration:${0.9 + (i % 4) * 0.18}s"></i>`).join('');
+  a.innerHTML = `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i><span class="xr-sky" aria-hidden="true">${drops}</span>
+    <span class="xr-plate"><i class="rain-holo" aria-hidden="true"></i></span>
+    <span class="xr-t"><small>Raining now</small><b>${fmtUsd(rain.poolUsd)}</b><em>Tap to join in the chat</em></span>
+    <span class="xr-pill"><small>Closes in</small><b data-xr-aclock>${mm}</b></span>
+    <button class="xr-ax" data-xr-ax aria-label="Dismiss">${c.svg('close')}</button>`;
+  const go = () => {
+    dropAlert();
+    openPanel('chat');
+    requestAnimationFrame(() => el.querySelector('[data-xc-rain]')?.scrollIntoView({ block: 'nearest' }));
+  };
+  a.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('[data-xr-ax]')) return void dropAlert();
+    go();
+  });
+  a.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+    if (e.key === 'Escape') dropAlert();
+  });
+  document.body.appendChild(a);
+  alertEl = a;
+  requestAnimationFrame(() => requestAnimationFrame(() => a.classList.add('in')));
 }
 
 // ------------------------------------------------------------------ for you

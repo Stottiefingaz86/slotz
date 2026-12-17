@@ -1323,6 +1323,13 @@ function flyCoins(earned: number) {
   pill.className = 'rb-pill';
   pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg('holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>`;
   document.body.appendChild(pill);
+  // the pill sits just under Rewards, so the coins plainly rise into Rewards (not the balance next to it)
+  {
+    const r = target.getBoundingClientRect();
+    const half = pill.offsetWidth / 2;
+    pill.style.left = `${Math.max(half + 12, Math.min(innerWidth - half - 12, r.left + r.width / 2))}px`;
+    pill.style.top = `${r.bottom + 84}px`;
+  }
   const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
   requestAnimationFrame(() => pill.classList.add('in'));
   // count up with the money counter
@@ -1342,7 +1349,7 @@ function flyCoins(earned: number) {
     // the pill bursts into coins that swoosh along curves into Rewards; the button shakes as the last one lands
     const p = pill.getBoundingClientRect();
     const r = target.getBoundingClientRect();
-    const sx = p.left + 30, sy = p.top + p.height / 2;
+    const sx = p.left + p.width / 2, sy = p.top + p.height / 2;
     const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
     pill.animate([{ transform: 'translate(-50%, 0) scale(1)', opacity: 1 }, { transform: 'translate(-50%, 0) scale(0.85)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).onfinish = () => pill.remove();
     sfx.play('nugget_fly', { gain: 0.7 });
@@ -1353,10 +1360,10 @@ function flyCoins(earned: number) {
       c.className = 'rb-c';
       c.innerHTML = svg('holdwin');
       document.body.appendChild(c);
-      const ox = sx + (Math.random() - 0.5) * 70, oy = sy + (Math.random() - 0.5) * 40;
-      // a sweeping arc: out to one side, then up and in
-      const side = i % 2 ? 1 : -1;
-      const cx = (ox + tx) / 2 + side * (120 + Math.random() * 120), cy = Math.min(oy, ty) + (oy - ty) * 0.35 - 60;
+      const ox = sx + (Math.random() - 0.5) * (p.width - 40), oy = sy + (Math.random() - 0.5) * 24;
+      // a short swoosh up into Rewards: a little out to either side, never across to the balance
+      const side = ox < tx ? -1 : 1;
+      const cx = tx + side * (40 + Math.random() * 50), cy = ty + (oy - ty) * 0.45;
       const pts = 14;
       const frames: Keyframe[] = [];
       for (let k = 0; k <= pts; k++) {
@@ -1840,10 +1847,18 @@ function rollBalance(to: number) {
   renderTop();
   el.textContent = fmt(from);
   const dur = Math.min(1800, 700 + Math.log10(Math.max(10, (to - from) / 10_000)) * 260);
-  const stop = sfx.play('count_loop', { gain: 0.5 });
+  // the claim sound with the confetti burst; once it has rung out, the money counter rolls the balance up
+  sfx.play('balance_win');
   const pill = el.closest<HTMLElement>('[data-wbar]') ?? el.parentElement;
-  pill?.classList.add('bal-rolling');
-  const t0 = performance.now();
+  let stop: ReturnType<typeof sfx.play> | undefined;
+  let t0 = 0;
+  setTimeout(() => {
+    if (id !== rolling) return;
+    stop = sfx.play('count_loop', { gain: 0.5 });
+    pill?.classList.add('bal-rolling');
+    t0 = performance.now();
+    requestAnimationFrame(tick);
+  }, CLAIM_CHIME_MS);
   const tick = (t: number) => {
     if (id !== rolling) return;
     const k = Math.min(1, (t - t0) / dur);
@@ -1859,8 +1874,9 @@ function rollBalance(to: number) {
     void pill?.offsetWidth;
     pill?.classList.add('bal-bump');
   };
-  requestAnimationFrame(tick);
 }
+/** how long the claim chime plays before the balance starts counting up */
+const CLAIM_CHIME_MS = 650;
 function renderTop() {
   $$('[data-mode]').forEach((b) => {
     b.classList.toggle('on', b.dataset.mode === state.mode);
