@@ -1827,3 +1827,51 @@ body.lobby select option { background: #1a1f24; color: #e8ecf0; }
 .fy-ct { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; }
 .fy-ct b { font-size: 13.5px; }
 .fy-ct small { font-size: 12px; line-height: 1.35; color: #8f99a6; }
+
+/* Make it rain: a round blue foil plate with the umbrella and drops stamped in holographic foil, like the VIP and Missions plates */
+.mr-ic.foil { width: 84px; height: 84px; border-radius: 50%; display: inline-grid; place-items: center; -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: linear-gradient(125deg, var(--t1) 0%, color-mix(in srgb, var(--t1) 55%, var(--t2)) 30%, var(--t2) 58%, color-mix(in srgb, var(--t1) 70%, var(--t2)) 100%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -2px 6px rgba(0, 0, 0, 0.12); }
+.rain-holo { position: relative; z-index: 2; display: block; width: 46px; height: 46px; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%206.4c-4.8%200-8.6%203.3-9.2%207.6.9-1%202.4-1%203.2%200%20.8-1%202.4-1%203.2%200%20.8-.9%202.1-1%202.8-.3.7-.7%202-.6%202.8.3.8-1%202.4-1%203.2%200%20.8-1%202.3-1%203.2%200-.6-4.3-4.4-7.6-9.2-7.6Z%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%225.6%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M12%2013.6v5.2a1.75%201.75%200%200%201-3.5%200%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M4.2%201c.8%201.1%201.3%201.9%201.3%202.6a1.3%201.3%200%200%201-2.6%200c0-.7.5-1.5%201.3-2.6Z%22%2F%3E%3Cpath%20d%3D%22M19.8%201.6c.8%201.1%201.3%201.9%201.3%202.6a1.3%201.3%200%200%201-2.6%200c0-.7.5-1.5%201.3-2.6Z%22%2F%3E%3Cpath%20d%3D%22M17.6%2017.2c.7%201%201.2%201.7%201.2%202.4a1.2%201.2%200%200%201-2.4%200c0-.7.5-1.4%201.2-2.4Z%22%2F%3E%3Cpath%20d%3D%22M5.8%2017.6c.7%201%201.2%201.7%201.2%202.4a1.2%201.2%200%200%201-2.4%200c0-.7.5-1.4%201.2-2.4Z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%206.4c-4.8%200-8.6%203.3-9.2%207.6.9-1%202.4-1%203.2%200%20.8-1%202.4-1%203.2%200%20.8-.9%202.1-1%202.8-.3.7-.7%202-.6%202.8.3.8-1%202.4-1%203.2%200%20.8-1%202.3-1%203.2%200-.6-4.3-4.4-7.6-9.2-7.6Z%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%225.6%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M12%2013.6v5.2a1.75%201.75%200%200%201-3.5%200%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M4.2%201c.8%201.1%201.3%201.9%201.3%202.6a1.3%201.3%200%200%201-2.6%200c0-.7.5-1.5%201.3-2.6Z%22%2F%3E%3Cpath%20d%3D%22M19.8%201.6c.8%201.1%201.3%201.9%201.3%202.6a1.3%201.3%200%200%201-2.6%200c0-.7.5-1.5%201.3-2.6Z%22%2F%3E%3Cpath%20d%3D%22M17.6%2017.2c.7%201%201.2%201.7%201.2%202.4a1.2%201.2%200%200%201-2.4%200c0-.7.5-1.4%201.2-2.4Z%22%2F%3E%3Cpath%20d%3D%22M5.8%2017.6c.7%201%201.2%201.7%201.2%202.4a1.2%201.2%200%200%201-2.4%200c0-.7.5-1.4%201.2-2.4Z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+  background-image: linear-gradient(color-mix(in srgb, var(--t2) 62%, transparent), color-mix(in srgb, var(--t2) 62%, transparent)), var(--pk-holo);
+  background-size: 100% 100%, 380% 380%; background-position: 0 0, var(--mx, 40%) var(--my, 40%); background-blend-mode: color, normal;
+  filter: brightness(0.72) contrast(1.4) saturate(1.35) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); animation: holo-drift 7s ease-in-out infinite alternate; }
+.mr-ic.foil:hover .rain-holo { animation-duration: 2s; }
+.rm-h .rain-holo { width: 24px; height: 24px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .rain-holo { animation: none; } }
+
+/* ---- flags: drawn, rounded, with a fine rim so the white of the Union Jack holds its edge on dark grey */
+.flag { position: relative; display: inline-block; flex: none; width: 24px; height: 16px; border-radius: 4px; overflow: hidden; }
+.flag svg { display: block; width: 100%; height: 100%; }
+.flag::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); background: linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.12)); pointer-events: none; }
+
+/* chat room picker: a pill that opens a small dark menu */
+.xc-room { position: relative; height: auto; padding: 0; background: none; }
+.xc-rbtn { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px 0 12px; border-radius: 12px; background: #232a31; color: var(--text); font-size: 14px; transition: background-color 150ms; }
+.xc-rbtn:hover, .xc-rbtn[aria-expanded="true"] { background: #2a323a; }
+.xc-rbtn .xc-chev { position: static; width: 16px; height: 16px; color: #8f99a6; transform: rotate(90deg); transition: transform 180ms; }
+.xc-rbtn[aria-expanded="true"] .xc-chev { transform: rotate(-90deg); }
+.xc-rmenu { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; min-width: 210px; padding: 6px; border-radius: 14px; background: #232a31; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05); animation: xc-pop 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.xc-rmenu[hidden] { display: none; }
+@keyframes xc-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.xc-rmenu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 14.5px; font-weight: 700; text-align: left; transition: background-color 120ms; }
+.xc-rmenu button:hover { background: #2c343c; }
+.xc-rmenu button.on { background: #2f3841; }
+.xc-rmenu button span { flex: 1; }
+.xc-tick { width: 18px; height: 18px; color: #e8ecf0; }
+
+/* Settings: language as two flag choices */
+.st-langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.st-lang { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 14px; border-radius: 12px; background: #1a1f24; color: var(--text); font-weight: 700; font-size: 14.5px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); transition: background-color 150ms, box-shadow 150ms; }
+.st-lang:hover { background: #20262c; }
+.st-lang span { flex: 1; text-align: left; }
+.st-lang .flag { width: 27px; height: 18px; }
+.st-lang-tick { width: 18px; height: 18px; opacity: 0; transition: opacity 150ms; }
+.st-lang.on { box-shadow: inset 0 0 0 2px #e8ecf0; }
+.st-lang.on .st-lang-tick { opacity: 1; }
+.xc-rmenu button span:not(.flag), .st-lang span:not(.flag) { flex: 1; }
+.xc-rmenu button .flag, .st-lang .flag { flex: none; }
+.xc-rmenu button span.flag { flex: 0 0 24px; }
+.st-lang span.flag { flex: 0 0 27px; }
+.mr-ic.foil { width: 92px; height: 92px; }
+.mr-ic .rain-holo { width: 62px; height: 62px; filter: brightness(0.6) contrast(1.5) saturate(1.45) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6)); }

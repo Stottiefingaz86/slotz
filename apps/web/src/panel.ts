@@ -33,7 +33,14 @@ export interface PanelCtx {
 let c: PanelCtx;
 let el: HTMLElement;
 let tab: 'chat' | 'foryou' = 'chat';
-let room = 'en';
+let room = (() => {
+  try {
+    const k = localStorage.getItem('chatRoom');
+    return k === 'es' ? 'es' : 'en';
+  } catch {
+    return 'en';
+  }
+})();
 let paused = false;
 let unseen = 0;
 let rain: Rain | null = null;
@@ -42,10 +49,21 @@ let announced = '';
 let lastSent = 0;
 const blocked = new Set<string>();
 
-const ROOMS: [string, string, string][] = [['en', 'English', '🇬🇧'], ['es', 'Español', '🇪🇸'], ['pt', 'Português', '🇧🇷'], ['de', 'Deutsch', '🇩🇪'], ['tr', 'Türkçe', '🇹🇷']];
+const ROOMS: [string, string, string][] = [['en', 'English', 'gb'], ['es', 'Español', 'es']];
+/** flags drawn as SVG (emoji flags show as letters on Windows); the span rounds and rims them */
+export const FLAGS: Record<string, string> = {
+  gb: '<svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="M0 0l60 40M60 0L0 40"/><path stroke="#C8102E" stroke-width="2.6" d="M0 0l60 40M60 0L0 40"/><path stroke="#fff" stroke-width="12" d="M30 0v40M0 20h60"/><path stroke="#C8102E" stroke-width="7" d="M30 0v40M0 20h60"/></svg>',
+  es: '<svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#AA151B" d="M0 0h60v40H0z"/><path fill="#F1BF00" d="M0 10h60v20H0z"/><rect x="13" y="15" width="6" height="10" rx="1.5" fill="#AA151B" opacity=".85"/></svg>',
+};
+export const flag = (k: string) => `<span class="flag">${FLAGS[k] ?? ''}</span>`;
 const EMOJI = '😀 😂 🤣 😅 😎 🤩 🥳 😭 😤 🤯 🙏 👏 🔥 💯 💰 💸 🎰 🍀 🚀 🌧️ ⚡ 👑 💎 ❤️'.split(' ');
 const TIERS: [string, string][] = [['none', 'Unranked'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
 const NAMES = ['lucky_lemur', 'spinwizard', 'NeonNomad', 'reelqueen', 'CashCowboy', 'midnightminer', 'goldfinch', 'TurboTom', 'pixelpanda', 'quietbluff', 'jackpotjules', 'risingtide', 'mr_multiplier', 'ByteBandit', 'velvetvault', 'saltyseven', 'nova_x', 'thunderhoof', 'Ruby_R', 'lanternlad', 'crashtest', 'mintcondition', 'BigBlindBen', 'hopefulhal'];
+const LINES_ES = [
+  '¿alguna suerte hoy?', 'suerte a todos 🍀', 'lantern lode está que arde', 'misión diaria hecha ✅', '¿quién pilló la última lluvia?', 'chicken road en difícil es puro estrés 😅',
+  'por fin entró el bono de power monger', 'crash llegó a 40x y yo saqué en 2 😭', 'mañana cofre semanal 🙏', 'plinko en alto riesgo es una locura', 'buenas', 'me falta un nivel para bronce',
+  'los rasca y gana están pagando', 'el rakeback suma la verdad', 'buen premio!', 'vamooos 🚀', 'gracias por la lluvia ❤️', 'alguien de España? 🇪🇸',
+];
 const LINES = [
   'any luck today?', 'gl everyone 🍀', 'lantern lode is cooking rn', 'just maxed my daily mission', 'who caught the last rain?', 'chicken road on hard is pure stress 😅',
   'power monger bonus finally landed', 'crash went 40x and I cashed at 2 😭', 'weekly chest tomorrow 🙏', 'plinko high risk is wild', 'gm', 'need one more level for bronze',
@@ -124,7 +142,8 @@ function chatHtml() {
   const r = ROOMS.find((x) => x[0] === room)!;
   return `<div class="xc">
     <div class="xc-top">
-      <label class="xc-room"><span>${r[2]}</span><select data-xc-room aria-label="Chat room">${ROOMS.map(([k, n]) => `<option value="${k}" ${k === room ? 'selected' : ''}>${n}</option>`).join('')}</select>${c.svg('chev', 'ic xc-chev')}</label>
+      <div class="xc-room"><button type="button" class="xc-rbtn" data-xc-rbtn aria-haspopup="listbox" aria-expanded="false">${flag(r[2])}<b>${r[1]}</b>${c.svg('chev', 'ic xc-chev')}</button>
+        <div class="xc-rmenu" role="listbox" data-xc-rmenu hidden>${ROOMS.map(([k, n, f]) => `<button type="button" role="option" aria-selected="${k === room}" class="${k === room ? 'on' : ''}" data-xc-room="${k}">${flag(f)}<span>${n}</span>${k === room ? c.svg('check', 'ic xc-tick') : ''}</button>`).join('')}</div></div>
       <span class="xc-prev" title="The chat server isn't live yet: other players here are simulated">Preview</span>
     </div>
     <div class="xc-rain" data-xc-rain></div>
@@ -152,7 +171,7 @@ function rainCard(title: string, body: string, names: string[] = [], more = 0) {
   const d = document.createElement('div');
   d.className = 'xm rainm foil t-rain';
   d.innerHTML = `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-    <div class="rm-h">${RAIN_IC}<b>${c.esc(title)}</b></div>
+    <div class="rm-h"><i class="rain-holo" aria-hidden="true"></i><b>${c.esc(title)}</b></div>
     <div class="rm-b">${body}</div>
     ${names.length ? `<div class="rm-n">${names.map((n) => `<button class="rm-u" data-xc-user="${c.esc(n)}">${c.esc(n)}</button>`).join('')}${more ? `<em>+${more} more</em>` : ''}</div>` : ''}`;
   return d;
@@ -225,6 +244,7 @@ function scheduleChatter() {
   };
   setTimeout(loop, 1500);
 }
+const lines = () => (room === 'es' ? LINES_ES : LINES);
 function fakeMsg(games: Game[]) {
   const name = rnd(NAMES);
   const r = Math.random();
@@ -241,10 +261,10 @@ function fakeMsg(games: Game[]) {
   }
   if (r < 0.25) {
     const to = rnd(NAMES.filter((n) => n !== name));
-    return msgEl({ name, reply: { to, text: rnd(LINES) }, text: rnd(['same', 'nope 😂', 'gl!', 'yes sir', 'not yet']) });
+    return msgEl({ name, reply: { to, text: rnd(lines()) }, text: rnd(room === 'es' ? ['igual', 'nada 😂', 'suerte!', 'sí señor', 'todavía no'] : ['same', 'nope 😂', 'gl!', 'yes sir', 'not yet']) });
   }
-  if (r < 0.33) return msgEl({ name, text: `@${rnd(NAMES.filter((n) => n !== name))} ${rnd(['nice hit', 'gg', 'what game?', 'teach me'])}` });
-  return msgEl({ name, text: rnd(LINES) });
+  if (r < 0.33) return msgEl({ name, text: `@${rnd(NAMES.filter((n) => n !== name))} ${rnd(room === 'es' ? ['buen premio', 'gg', '¿qué juego?', 'enséñame'] : ['nice hit', 'gg', 'what game?', 'teach me'])}` });
+  return msgEl({ name, text: rnd(lines()) });
 }
 
 /** shared from a game or from My Bets */
@@ -319,6 +339,19 @@ function forYouHtml() {
 async function onClick(e: Event) {
   const t = e.target as HTMLElement;
   if (t.closest('[data-xp-close]')) return closePanel();
+  const menu = el.querySelector<HTMLElement>('[data-xc-rmenu]');
+  const rb = t.closest<HTMLElement>('[data-xc-rbtn]');
+  if (rb && menu) {
+    menu.hidden = !menu.hidden;
+    rb.setAttribute('aria-expanded', String(!menu.hidden));
+    return;
+  }
+  const ro = t.closest<HTMLElement>('[data-xc-room]');
+  if (ro) return setRoom(ro.dataset.xcRoom!);
+  if (menu && !menu.hidden && !t.closest('[data-xc-rmenu]')) {
+    menu.hidden = true;
+    el.querySelector('[data-xc-rbtn]')?.setAttribute('aria-expanded', 'false');
+  }
   const tb = t.closest<HTMLElement>('[data-xp-tab]');
   if (tb) {
     tab = tb.dataset.xpTab as typeof tab;
@@ -386,14 +419,18 @@ async function onSubmit(e: Event) {
   el.querySelector('[data-xc-emoji]')?.setAttribute('hidden', '');
   resume();
 }
-document.addEventListener('change', (e) => {
-  const s = e.target as HTMLSelectElement;
-  if (!s.matches?.('[data-xc-room]')) return;
-  room = s.value;
+function setRoom(k: string) {
+  if (k === room) return;
+  room = k;
+  try {
+    localStorage.setItem('chatRoom', k);
+  } catch {
+    /* fine */
+  }
   history.length = 0;
   for (let i = 0; i < 10; i++) post(fakeMsg(c.games().filter((g) => g.status === 'live')));
   render();
-});
+}
 
 function rules() {
   const { panel } = modal(
@@ -499,7 +536,7 @@ function makeItRain() {
   const drops = Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 6.3 + 3) % 100}%;animation-delay:${(i * 173) % 1400}ms;animation-duration:${900 + ((i * 97) % 600)}ms"></i>`).join('');
   const { panel, close } = modal(
     `<form class="mr">
-      <div class="mr-hero"><div class="mr-sky" aria-hidden="true">${drops}</div><span class="mr-ic">${RAIN_IC}</span><h2>Make it rain</h2><p>Share some of your balance with the players in the ${ROOMS.find((x) => x[0] === room)![1]} room.</p></div>
+      <div class="mr-hero"><div class="mr-sky" aria-hidden="true">${drops}</div><span class="mr-ic foil t-rain"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rain-holo" aria-hidden="true"></i></span><h2>Make it rain</h2><p>Share some of your balance with the players in the ${ROOMS.find((x) => x[0] === room)![1]} room.</p></div>
       <div class="mr-body">
         <div class="mr-total"><b data-mr-total>$10</b><span data-mr-each>about $1.00 each for 10 players</span></div>
         <div class="xt-amts">${[5, 10, 25, 50, 100].map((v, i) => `<label><input type="radio" name="amt" value="${v}" ${i === 1 ? 'checked' : ''}><span>$${v}</span></label>`).join('')}<label class="xt-cust"><input type="number" name="custom" min="1" max="1000" step="1" placeholder="Custom"></label></div>

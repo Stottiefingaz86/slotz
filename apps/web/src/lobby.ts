@@ -1,5 +1,5 @@
 import { skel } from './skel.js';
-import { closePanel, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
+import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
@@ -382,7 +382,7 @@ const prefs = {
   remind: Number(store.get('remind', '0')),
   since: Number(store.get('since', '0')) || (store.set('since', String(Date.now())), Date.now()),
 };
-const LANGS: [string, string][] = [['en', 'English'], ['es', 'Español'], ['pt', 'Português'], ['de', 'Deutsch'], ['fr', 'Français'], ['tr', 'Türkçe'], ['ja', '日本語']];
+const LANGS: [string, string, string][] = [['en', 'English', 'gb'], ['es', 'Español', 'es']];
 function applyPrefs() {
   sfx.setOn(prefs.sound);
   document.body.classList.toggle('calm', !prefs.motion);
@@ -546,7 +546,7 @@ function settingsPage() {
       card('Sessions', `<p class="st-p">Where your account is signed in.</p><div class="st-tbl"><div class="st-tr st-th"><span>Browser</span><span>Signed in</span><span>Last used</span><span>Action</span></div><div class="st-tr"><span>${esc(device())}</span><span>${new Date(prefs.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>Now</span><span class="st-cur">Current</span></div></div>`);
   } else if (stSec === 'preferences') {
     body =
-      card('Language', `<select class="st-sel" data-st-lang>${LANGS.map(([k, n]) => `<option value="${k}" ${k === prefs.lang ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><p class="st-p sm">More translations are on the way.</p>`) +
+      card('Language', `<div class="st-langs" role="radiogroup" aria-label="Language">${LANGS.map(([k, n, f]) => `<button type="button" role="radio" aria-checked="${k === (prefs.lang || 'en')}" class="st-lang${k === (prefs.lang || 'en') ? ' on' : ''}" data-st-lang="${k}">${flag(f)}<span>${esc(n)}</span>${svg('check', 'ic st-lang-tick')}</button>`).join('')}</div>`) +
       card('Privacy', `<p class="st-p">Choose what other players can see.</p>${swRow('ghost', !!fl.ghost, 'Ghost mode', 'Your name won’t show in the live bets feed or chat wins')}${swRow('hideStats', !!fl.hideStats, 'Hide your statistics', 'Others can’t see your wins, losses or wagered total')}${swRow('hideRace', fl.hideRace !== false, 'Hide your race statistics', 'Others can’t see where you place in races')}`) +
       card('Display and sound', `${swRow('sound', prefs.sound, 'Sound effects', 'Lobby sounds like wins and claims')}${swRow('motion', prefs.motion, 'Animations', 'Turn off to keep the lobby still')}${swRow('hideBal', prefs.hideBal, 'Hide balance', 'Show •••• in the header instead')}`) +
       card('Marketing', `${swRow('mEmail', fl.mEmail !== false, 'Email offers', 'Bonuses and news by email')}${swRow('mSms', !!fl.mSms, 'Text offers', 'Bonuses and news by text message')}`);
@@ -612,11 +612,17 @@ function bindSettings(root: HTMLElement) {
       toast('Your preference is saved.', 'ok', { title: 'Saved', ms: 2200 });
     }),
   );
-  root.querySelector<HTMLSelectElement>('[data-st-lang]')?.addEventListener('change', (e) => {
-    prefs.lang = (e.currentTarget as HTMLSelectElement).value;
-    store.set('lang', prefs.lang);
-    if (prefs.lang !== 'en') toast('The lobby switches over once its translation is ready.', 'info', { title: 'Language saved' });
-  });
+  root.querySelectorAll<HTMLElement>('[data-st-lang]').forEach((b) =>
+    b.addEventListener('click', () => {
+      prefs.lang = b.dataset.stLang!;
+      store.set('lang', prefs.lang);
+      root.querySelectorAll<HTMLElement>('[data-st-lang]').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-checked', String(x === b));
+      });
+      toast(prefs.lang === 'es' ? 'El lobby cambia a español en cuanto esté lista la traducción.' : 'Language set to English.', 'ok', { title: prefs.lang === 'es' ? 'Idioma guardado' : 'Language saved' });
+    }),
+  );
   root.querySelector<HTMLSelectElement>('[data-st-remind]')?.addEventListener('change', (e) => {
     prefs.remind = Number((e.currentTarget as HTMLSelectElement).value);
     store.set('remind', String(prefs.remind));
