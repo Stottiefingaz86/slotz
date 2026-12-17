@@ -17,7 +17,8 @@ export interface Promos {
   race: { poolUsd: number; paid: number };
   /** chat rain, free: every `everyMin` minutes, open to join for `windowSec`, then up to `seats` random winners share the pool equally.
    *  Who can join: players who wagered in the last 24 hours (`activeOnly`) with a verified email (`verifiedOnly`) */
-  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean };
+  /** `oneAccountPerDevice`: accounts that share a device with another account sit out rains until staff clear them (bonus abuse) */
+  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
   /** Rain Pot, paid entry: the casino seeds the pot, every entry adds `entryUsd` to it, and `winPct` of entrants win an equal share */
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   /** chat safety: spam limits, who may chat, and staff's own blocked (never shown) and bleeped (f***) words */
@@ -33,7 +34,7 @@ export const DEFAULT_PROMOS: Promos = {
   rewards: { dailyBonus: 5, dailyReload: 10, weeklyPct: 0.001, weeklyCap: 1_000, monthlyPct: 0.001, monthlyCap: 5_000 },
   tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 100 },
-  rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true },
+  rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
   rainPot: { enabled: true, everyMin: 60, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
   chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [] },
   refRate: 0.003,
@@ -97,7 +98,7 @@ export function validatePromos(p: Promos): Promos {
   num(p.rain.poolUsd, 0, 100_000, 'Rain pool');
   num(p.rain.seats, 1, 500, 'Rain winners');
   num(p.rain.windowSec, 15, 600, 'Rain join time (seconds)');
-  if (typeof p.rain.activeOnly !== 'boolean' || typeof p.rain.verifiedOnly !== 'boolean') bad('Rain eligibility');
+  if (typeof p.rain.activeOnly !== 'boolean' || typeof p.rain.verifiedOnly !== 'boolean' || typeof p.rain.oneAccountPerDevice !== 'boolean') bad('Rain eligibility');
   const rp = p.rainPot;
   if (typeof rp.enabled !== 'boolean') bad('Rain Pot on/off');
   num(rp.everyMin, 15, 1440, 'Rain Pot interval');

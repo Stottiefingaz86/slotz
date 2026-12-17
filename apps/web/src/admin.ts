@@ -1891,7 +1891,7 @@ type Promos = {
   rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
   tiers: Record<string, { rakeback: number; levelUp: number }>;
   race: { poolUsd: number; paid: number };
-  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean };
+  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   refRate: number;
   originalsX: number;
@@ -1972,7 +1972,7 @@ async function promosPage() {
           <label>Pool (USD)${n('poolUsd', pr.rain.poolUsd)}</label>
           <label>Winners (most)${n('seats', pr.rain.seats, '1')}</label>
         </div>
-        <div class="chk"><label><input type="checkbox" name="activeOnly" ${pr.rain.activeOnly ? 'checked' : ''} ${dis}> Bet with real money in the last 24 hours</label><label><input type="checkbox" name="verifiedOnly" ${pr.rain.verifiedOnly ? 'checked' : ''} ${dis}> Confirmed email</label></div>
+        <div class="chk"><label><input type="checkbox" name="activeOnly" ${pr.rain.activeOnly ? 'checked' : ''} ${dis}> Bet with real money in the last 24 hours</label><label><input type="checkbox" name="verifiedOnly" ${pr.rain.verifiedOnly ? 'checked' : ''} ${dis}> Confirmed email</label><label title="Accounts tagged shared-device sit out rains until you remove the tag in Player 360"><input type="checkbox" name="oneAccountPerDevice" ${pr.rain.oneAccountPerDevice ? 'checked' : ''} ${dis}> One account per device (others sit out until checked)</label></div>
         <p class="muted small" data-cost="rain"></p>
         ${save('rain')}
       </form>
@@ -2039,7 +2039,7 @@ async function promosPage() {
       else if (k === 'rewards') patch = { rewards: { dailyBonus: num('dailyBonus'), dailyReload: num('dailyReload'), weeklyPct: num('weeklyPct') / 100, weeklyCap: num('weeklyCap'), monthlyPct: num('monthlyPct') / 100, monthlyCap: num('monthlyCap') } };
       else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`) }])) };
       else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
-      else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on' } };
+      else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on', oneAccountPerDevice: fd.get('oneAccountPerDevice') === 'on' } };
       else if (k === 'rainPot') patch = { rainPot: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowMin: num('windowMin'), entryUsd: num('entryUsd'), seedUsd: num('seedUsd'), winPct: num('winPct') / 100, maxWinners: num('maxWinners') } };
       else if (k === 'refRate') patch = { refRate: num('refRate') / 100 };
       else patch = { originalsX: num('originalsX') };

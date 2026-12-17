@@ -1831,7 +1831,7 @@ export class Platform {
   private async rainEligible(p: Player, pr: Promos): Promise<{ ok: true } | { ok: false; why: string }> {
     if (pr.rain.verifiedOnly && p.email && !p.verified) return { ok: false, why: 'Confirm your email to join rains.' };
     // several accounts on one device: rain waits until staff have looked (they remove the tag in Player 360)
-    if (p.tags?.includes('shared-device')) return { ok: false, why: 'Rain is paused on this account while we check it. Contact support if you think that’s wrong.' };
+    if (pr.rain.oneAccountPerDevice && p.tags?.includes('shared-device')) return { ok: false, why: 'Rain is paused on this account: another account signs in on the same device. Contact support and we’ll check it.' };
     if (pr.rain.activeOnly) {
       const since = this.now() - 86_400_000;
       const recent = (await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real' } as Partial<Round>, from: since, limit: 5 })) as Round[];
