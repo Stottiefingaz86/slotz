@@ -1,5 +1,6 @@
 import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareWin } from './panel.js';
+import { initRace, load as loadRace, navCard as raceNav, page as racePage } from './raceui.js';
 import { gameBlock as tourBlock, initTours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
@@ -351,7 +352,7 @@ function renderNav() {
     ghost.innerHTML = panel.innerHTML;
     ghost.querySelector('.sn-list')?.scrollTo(0, panel.querySelector('.sn-list')?.scrollTop ?? 0);
   }
-  const html = `${head}<div class="sn-list${head ? '' : ' root'}">${rows}<div class="sn-foot">${cardHtml()}${vipRow}</div></div>`;
+  const html = `${head}<div class="sn-list${head ? '' : ' root'}">${rows}<div class="sn-foot">${cardHtml()}${raceNav()}${vipRow}</div></div>`;
   // nothing changed: leave the panel alone (keeps a running slide and the scroll position)
   if (!dir && html === navHtml && panel.querySelector('.sn-list')) return navChrome();
   navHtml = html;
@@ -740,7 +741,7 @@ const nextMonday = () => {
   const day = (d.getUTCDay() + 6) % 7;
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 7);
 };
-type Promo = { id: string; title: string; sub: string; art: string; pos?: string; ends: 'week' | 'always' | 'soon'; go: string };
+type Promo = { id: string; title: string; sub: string; art: string; pos?: string; ends: 'week' | 'always' | 'soon' | 'day'; go: string };
 const PROMOS: Promo[] = [
   { id: 'gotw', title: 'Game of the Week: Power Monger', sub: 'Win up to 5,000× your bet', art: 'thunder-wheel', ends: 'week', go: 'data-play="thunder-wheel"' },
   { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'chicken', ends: 'week', go: 'data-missions' },
@@ -748,7 +749,7 @@ const PROMOS: Promo[] = [
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'packs/mega-bonus.jpg', pos: '50% 30%', ends: 'always', go: 'data-view="packs"' },
   { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'tycoon-street', ends: 'always', go: 'data-refer' },
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'plinko', ends: 'always', go: 'data-rewards' },
-  { id: 'races', title: 'Daily Races', sub: 'Climb the leaderboard as you play; the top places share the pool', art: 'crash', ends: 'soon', go: 'data-view="races"' },
+  { id: 'races', title: 'Daily Race: $25k', sub: 'Every wager matters: the top 100 share $25,000 every day', art: 'crash', ends: 'day', go: 'data-view="races"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'blackjack', ends: 'always', go: 'data-view="tournaments"' },
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'emerald-fortune', ends: 'soon', go: 'data-view="challenges"' },
 ];
@@ -768,7 +769,7 @@ function promosPage(id: string) {
         (p) => `<button class="pg-card${p.id === id ? ' on' : ''}${p.ends === 'soon' ? ' soon' : ''}" ${p.go}>
           <span class="pg-art">${promoArt(p)}${p.ends === 'soon' ? '<em class="pg-soon">Coming soon</em>' : ''}</span>
           <span class="pg-body"><b>${esc(p.title)}</b><small>${esc(p.sub)}</small>
-            <span class="pg-end">${p.ends === 'week' ? `<i>Ends at</i><strong>${esc(end)}</strong>` : p.ends === 'always' ? '<i>Runs</i><strong>Always on</strong>' : '<i>Starts</i><strong>Soon</strong>'}</span>
+            <span class="pg-end">${p.ends === 'day' ? `<i>Ends in</i><strong data-rc-left>${(() => { const l = Math.max(0, Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z') + 86_400_000 - Date.now()); return `${Math.floor(l / 3_600_000)}h ${String(Math.floor((l % 3_600_000) / 60_000)).padStart(2, '0')}m`; })()}</strong>` : p.ends === 'week' ? `<i>Ends at</i><strong>${esc(end)}</strong>` : p.ends === 'always' ? '<i>Runs</i><strong>Always on</strong>' : '<i>Starts</i><strong>Soon</strong>'}</span>
           </span>
         </button>`,
       )
@@ -1394,6 +1395,10 @@ function renderContent() {
     bindRefer($('[data-content]'));
     return;
   }
+  if (!q && state.view === 'races') {
+    $('[data-content]').innerHTML = racePage();
+    return;
+  }
   if (!q && state.view === 'tournaments') {
     $('[data-content]').innerHTML = tourPage();
     return;
@@ -1870,6 +1875,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     stopTour?.();
     if (current?.el === ov) current = null;
     if (tour) void loadTours(true);
+    void loadRace();
     const sy = Number(ov.dataset.sy ?? 0);
     if (sy) requestAnimationFrame(() => window.scrollTo({ top: sy }));
     // a round still animating when the game was closed has already been paid: say so when it lands
@@ -2375,6 +2381,18 @@ async function boot() {
     balanceChanged: () => void refreshBalance(),
     refresh: () => {
       if (state.view === 'tournaments' && !state.q) renderContent();
+    },
+  });
+  initRace({
+    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    esc,
+    svg,
+    modal,
+    openRewards: () => void openRewards(true),
+    signedIn,
+    changed: () => {
+      renderNav();
+      if (state.view === 'races' && !state.q) renderContent();
     },
   });
   renderHero();
