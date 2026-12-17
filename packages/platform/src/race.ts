@@ -10,10 +10,10 @@ export const RACE = { name: '$25k Race', poolUsd: 25_000, paid: 100 } as const;
 const DAY = 86_400_000;
 
 /** share of the pool by place: 1/rank, normalised over the paid places (1st ≈ 19%, 100th ≈ 0.2%) */
-const H = Array.from({ length: RACE.paid }, (_, i) => 1 / (i + 1)).reduce((a, b) => a + b, 0);
-export function racePrize(rank: number) {
-  if (rank < 1 || rank > RACE.paid) return 0;
-  return Math.floor(((RACE.poolUsd / H) * (1 / rank)) * 100) / 100;
+const harmonic = (n: number) => Array.from({ length: n }, (_, i) => 1 / (i + 1)).reduce((a, b) => a + b, 0);
+export function racePrize(rank: number, poolUsd: number = RACE.poolUsd, paid: number = RACE.paid) {
+  if (rank < 1 || rank > paid) return 0;
+  return Math.floor(((poolUsd / harmonic(paid)) * (1 / rank)) * 100) / 100;
 }
 
 export const raceDay = (t: number) => new Date(t).toISOString().slice(0, 10);

@@ -120,7 +120,7 @@ describe('chat money', () => {
     let now = 15 * 60_000 * 1000 + 5_000; // 5 s into a drop
     const { p } = await setup(() => now);
     await p.adjustBalance(`${HOUSE}:ann`, 'USDT', 10 * MICRO, 'test', 'test');
-    const r = p.rainInfo();
+    const r = await p.rainInfo();
     const c = await p.rainClaim(HOUSE, 'ann', 'USDT', r.id);
     expect(c.shareUsd).toBeGreaterThan(0.7);
     expect(c.shareUsd).toBeLessThan(1.8);

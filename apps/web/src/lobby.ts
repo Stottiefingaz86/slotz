@@ -11,6 +11,12 @@ import '@fontsource-variable/montserrat';
 import './lobby.css';
 import { connect, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
+import { raceName } from '../../../packages/platform/src/promos.js';
+/** the Daily Race's pool and paid places as the back office set them (launch figures until the race has loaded) */
+const racePool = () => raceNow()?.poolUsd ?? 25_000;
+const racePaid = () => raceNow()?.paid ?? 100;
+const raceShort = () => raceName(racePool()).replace(' Race', '');
+const raceFull = () => `$${racePool().toLocaleString('en-US')}`;
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
 import { openWallet } from './wallet.js';
@@ -712,7 +718,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
         <ul class="ob-perks">
           <li class="ob-perk-hi"><i class="ob-plate">${svg('buy')}</i><span><b>${welcome.count} free spins on ${esc(welcome.gameName)}</b>Unlocked by your first deposit of $${welcome.minUsd} or more.</span></li>
           <li><i class="ob-plate">${svg('gift')}</i><span><b>Rakeback from your first bet</b>Every wager pays some back, claim it any time.</span></li>
-          <li><i class="ob-plate">${svg('races')}</i><span><b>The daily $25k race</b>Your first bet enters you.</span></li>
+          <li><i class="ob-plate">${svg('races')}</i><span><b>The daily ${raceShort()} race</b>Your first bet enters you.</span></li>
         </ul>
         <button class="ob-go" data-ob-dep>Deposit $${welcome.minUsd}+ and get ${welcome.count} free spins</button>
         <button class="ob-ghost" data-ob-skip>Look around first</button></div>`;
@@ -1126,7 +1132,7 @@ const PROMOS: Promo[] = [
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'packs/mega-bonus.jpg', pos: '50% 30%', ends: 'always', go: 'data-view="packs"' },
   { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'tycoon-street', ends: 'always', go: 'data-refer' },
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'plinko', ends: 'always', go: 'data-rewards' },
-  { id: 'races', title: 'Daily Race: $25k', sub: 'Every wager matters: the top 100 share $25,000 every day', art: 'crash', ends: 'day', go: 'data-view="races"' },
+  { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'crash', ends: 'day', go: 'data-view="races"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'blackjack', ends: 'always', go: 'data-view="tournaments"' },
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
@@ -1964,7 +1970,7 @@ function dashHtml() {
     <div class="ld-tiles">
       ${tile('data-rewards', 'gift', 'Rewards', ready.length ? `$${amt(readySum, state.currency).replace(/^\$/, '')}` : nextRw ? until(nextRw.readyAt) : 'Nothing yet', ready.length ? `${ready.length} ready to claim` : nextRw ? `until ${esc(nextRw.name)}` : 'Play to earn rakeback', ready.length ? 'Claim' : 'View', ready.length > 0)}
       ${tile('data-missions', 'target', 'Daily Mission', ms ? esc(ms.reward) : 'A reward a day', ms ? (ms.ready ? `${ms.ready} ready to claim` : ms.state === 'claimed' ? 'Done today, back tomorrow' : esc(ms.title)) : 'Open to see today’s task', ms?.ready ? 'Claim' : 'Open', !!ms?.ready)}
-      ${tile('data-race', 'races', '$25k Race', r?.me.rank ? ord(r.me.rank) : 'Not in yet', r ? (r.me.rank ? `${usdShortL(r.me.wageredUsd)} wagered today` : 'Your first bet enters you') : 'Top 100 share $25,000', 'Board')}
+      ${tile('data-race', 'races', raceName(racePool()), r?.me.rank ? ord(r.me.rank) : 'Not in yet', r ? (r.me.rank ? `${usdShortL(r.me.wageredUsd)} wagered today` : 'Your first bet enters you') : `Top ${racePaid()} share ${raceFull()}`, 'Board')}
     </div>`;
 }
 function landingPage() {
@@ -1975,7 +1981,7 @@ function landingPage() {
   const welcome = signedIn()
     ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>`
     : `<div class="lp-join">
-        <div><h1>Every wager matters.</h1><p>Our own Originals, rakeback on every bet, a $25k race every day. Play free, or sign up and play for real.</p></div>
+        <div><h1>Every wager matters.</h1><p>Our own Originals, rakeback on every bet, a ${raceShort()} race every day. Play free, or sign up and play for real.</p></div>
         <div class="lp-join-acts"><button class="lp-btn go big" data-signin="up">Register</button><span>Or continue with</span><div class="lp-soc"><button data-signin="up" aria-label="Google">${svg('google')}</button><button data-signin="up" aria-label="Apple">${svg('apple')}</button><button data-signin="up" aria-label="Wallet">${svg('wallet')}</button></div></div>
       </div>`;
   const bars = `<div class="lp-bars">
@@ -1994,7 +2000,7 @@ function landingPage() {
     ['coin', 'Rakeback', 'A share of every bet back, ready when you are.', 'data-rewards'],
     ['trophy', 'Level-up cash', 'Paid every time you reach a new VIP level.', 'data-view="vip"'],
     ['target', 'Daily Missions', 'A mission a day and a chest on Sunday.', 'data-missions'],
-    ['races', '$25k Daily Race', 'The top 100 by wager share $25,000 every day.', 'data-race'],
+    ['races', `${raceShort()} Daily Race`, `The top ${racePaid()} by wager share ${raceFull()} every day.`, 'data-race'],
     ['trophy', 'Tournaments', 'Freerolls and cash tournaments on our games.', 'data-view="tournaments"'],
     ['buy', 'Booster Packs', 'Open a pack for bonus rounds on our slots.', 'data-view="packs"'],
     ['refer', 'Refer-A-Friend', 'Earn on every bet your friends place.', 'data-refer'],

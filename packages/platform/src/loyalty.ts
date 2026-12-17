@@ -69,9 +69,9 @@ export function levelFor(wageredUsd: number): Level {
 }
 
 /** level-up cash owed for the levels after `paidTo` up to and including `to` (USD) */
-export function levelUpOwed(paidTo: number, to: number) {
+export function levelUpOwed(paidTo: number, to: number, levelUpOf: (tier: TierId) => number = (t) => tierOf(t).levelUp) {
   let usd = 0;
-  for (const l of LEVELS) if (l.index > paidTo && l.index <= to) usd += tierOf(l.tier).levelUp;
+  for (const l of LEVELS) if (l.index > paidTo && l.index <= to) usd += levelUpOf(l.tier);
   return usd;
 }
 

@@ -554,3 +554,14 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .pack-card .card-h h2 { display: flex; align-items: center; gap: 6px; }
 .pack-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 14px; color: var(--muted); }
 .pack-facts b { color: var(--text); font-family: var(--mono); margin-left: 4px; }
+
+/* Promotions & VIP */
+.tgl { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 8px !important; cursor: pointer; font-weight: 700 !important; color: var(--text) !important; }
+.tgl input { width: 18px; height: 18px; accent-color: #fff; }
+.inl { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.inl input { width: 110px; text-align: right; }
+.inl em { font-style: normal; color: var(--muted); }
+.tbl td .inl input { padding: 6px 10px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.pgrid input, .pgrid select { width: 100%; min-width: 0; }
+.form label > .inl { justify-content: flex-start; }

@@ -506,6 +506,8 @@ export interface RgsPolicy {
 /** Platform-wide settings (one record, id 'global') */
 export interface Settings {
   id: 'global';
+  /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
+  promos?: Partial<import('./promos.js').Promos>;
   /** reporting rates to USD, per currency */
   fxToUsd: Record<string, number>;
   /** payout multiple that counts as a big win (feeds, alerts) */

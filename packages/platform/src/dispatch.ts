@@ -225,6 +225,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   audit: A('read', async (p, a) => {
     const where: Partial<AuditEntry> = {};
     if (a.actor) where.actor = a.actor;
+    if (a.action) where.action = a.action;
     const rows = await p.store.list('audit', { where, limit: a.limit ?? 200 });
     return rows;
   }),
@@ -286,6 +287,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
 
   settings: A('read', (p) => p.settings()),
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),
+  promos: A('read', (p) => p.promos()),
+  updatePromos: A('settings:write', (p, a, c) => p.updatePromos(a.patch ?? {}, c.user!.email)),
 };
 
 /** a player as staff see it: never the password hash or salt */

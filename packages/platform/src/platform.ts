@@ -19,7 +19,8 @@ import { walletCheck } from './walletCheck.js';
 import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
-import { RACE, raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
+import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
+import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } from './promos.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
@@ -166,6 +167,9 @@ export interface PlayResult {
 const ACTION_CODE: Record<BjAction, string> = { hit: 'h', stand: 's', double: 'd', split: 'p', insurance: 'i', noInsurance: 'n' };
 const CODE_ACTION: Record<string, BjAction> = Object.fromEntries(Object.entries(ACTION_CODE).map(([a, c]) => [c, a as BjAction]));
 
+/** reward ids → their amount in the back office's Promotions settings */
+const REWARD_KEY = { 'daily-bonus': 'dailyBonus', 'daily-reload': 'dailyReload', 'weekly-bonus': 'weeklyBonus', 'monthly-bonus': 'monthlyBonus' } as const;
+
 export class Platform {
   readonly store: Store;
   readonly books: BookSource;
@@ -306,6 +310,22 @@ export class Platform {
 
   async settings(): Promise<Settings> {
     return (await this.store.get('settings', 'global')) ?? DEFAULT_SETTINGS;
+  }
+
+  /** promotions and VIP figures: what the back office set, over the launch defaults */
+  async promos(): Promise<Promos> {
+    return mergePromos((await this.settings()).promos);
+  }
+  /** change part of the promotions (one section at a time from the back office); checked, saved and audited */
+  async updatePromos(patch: Partial<Promos>, actor: string) {
+    const before = await this.promos();
+    const next = validatePromos(mergePromos({ ...before, ...patch, tiers: { ...before.tiers, ...(patch.tiers ?? {}) } } as Promos));
+    if (next.welcome.enabled && !(await this.store.get('games', next.welcome.gameId))) throw new PlatformError('BAD_REQUEST', 'Welcome game not found');
+    await this.store.put('settings', { ...(await this.settings()), promos: next, id: 'global' });
+    const changed: Record<string, { from: unknown; to: unknown }> = {};
+    for (const k of Object.keys(next) as (keyof Promos)[]) if (JSON.stringify(before[k]) !== JSON.stringify(next[k])) changed[k] = { from: before[k], to: next[k] };
+    await this.audit(actor, 'promos.update', 'promos', changed);
+    return next;
   }
 
   async updateSettings(patch: Partial<Omit<Settings, 'id'>>, actor: string) {
@@ -642,18 +662,18 @@ export class Platform {
     return { name, verified: true };
   }
   /** the welcome offer: free spins on a first deposit of at least `minUsd` */
-  static WELCOME = { gameId: 'thunder-wheel', count: 50, betUsd: 0.2, minUsd: 20, days: 7 };
+  static WELCOME = DEFAULT_PROMOS.welcome;
   async welcomeOffer(operatorId?: string, externalId?: string) {
-    const w = Platform.WELCOME;
+    const w = (await this.promos()).welcome;
     const g = await this.store.get('games', w.gameId);
     // still open to this player until their first deposit
     const p = operatorId && externalId ? await this.store.get('players', `${operatorId}:${externalId}`) : undefined;
-    return { ...w, gameName: g?.name ?? w.gameId, eligible: !p?.firstDepositAt };
+    return { ...w, gameName: g?.name ?? w.gameId, eligible: w.enabled && !p?.firstDepositAt };
   }
   /** first deposit made: grant the welcome spins (once per player) */
   private async grantWelcome(op: Operator, p: Player, currency: string, amountUsd: number) {
-    const w = Platform.WELCOME;
-    if (amountUsd < w.minUsd) return undefined;
+    const w = (await this.promos()).welcome;
+    if (!w.enabled || amountUsd < w.minUsd) return undefined;
     try {
       const grant = await this.grantFreeRounds(op.id, { playerId: p.externalId, campaignId: 'welcome', gameIds: [w.gameId], currency, bet: await this.fromUsd(Math.round(w.betUsd * MICRO), currency), count: w.count, expiresInDays: w.days, externalRef: `welcome:${p.id}` }, 'welcome');
       return { grantId: grant.id, count: w.count, gameId: w.gameId, gameName: (await this.store.get('games', w.gameId))?.name ?? w.gameId, betUsd: w.betUsd };
@@ -733,12 +753,13 @@ export class Platform {
     const now = this.now();
     const out = [];
     const lv = levelFor(await this.vipWagerUsd(p.id));
+    const pr = await this.promos();
     // reaching a new VIP level pays its bonus; it waits here until claimed
-    const owed = levelUpOwed(p.vipPaid ?? 0, lv.index);
+    const owed = levelUpOwed(p.vipPaid ?? 0, lv.index, (t) => pr.tiers[t].levelUp);
     out.push({ id: 'level-up', name: 'Level-up bonus', amount: owed ? await this.fromUsd(owed * MICRO, currency) : 0, readyAt: owed ? now : 0, note: `Paid for every VIP level reached`, level: lv.name });
     // Refer-A-Friend commission waits here until claimed
     const ref = await this.referralTotals(p);
-    out.push({ id: 'commission', name: 'Referral commission', amount: ref.availableUsd > 0 ? await this.fromUsd(Math.floor(ref.availableUsd * MICRO), currency) : 0, readyAt: ref.availableUsd > 0 ? now : 0, note: `From ${ref.friends.length} referred friend${ref.friends.length === 1 ? '' : 's'}`, rate: Platform.REF_RATE });
+    out.push({ id: 'commission', name: 'Referral commission', amount: ref.availableUsd > 0 ? await this.fromUsd(Math.floor(ref.availableUsd * MICRO), currency) : 0, readyAt: ref.availableUsd > 0 ? now : 0, note: `From ${ref.friends.length} referred friend${ref.friends.length === 1 ? '' : 's'}`, rate: pr.refRate });
     // yesterday's Daily Race prize waits here until claimed
     const race = await this.raceYesterday(p);
     const racePaid = race.prizeUsd > 0 && !race.claimed;
@@ -749,7 +770,7 @@ export class Platform {
         const bets = await this.store.list('txs', { where: { playerId: p.id, type: 'bet', currency }, from: last + 1, desc: false });
         const wagered = bets.reduce((a, t) => a + (t.status === 'ok' ? t.amount : 0), 0);
         // rakeback grows with the VIP level
-        const rate = tierOf(lv.tier).rakeback;
+        const rate = pr.tiers[lv.tier].rakeback;
         const amount = Math.floor(wagered * rate);
         out.push({ id: r.id, name: r.name, amount, readyAt: amount > 0 ? now : 0, note: 'Back on every bet', rate });
       } else if (p.email && !p.firstDepositAt) {
@@ -758,7 +779,8 @@ export class Platform {
       } else {
         // the first one comes a full period after the first deposit (accounts), then a period after each claim
         const readyAt = last ? last + r.every : p.email && p.firstDepositAt ? p.firstDepositAt + r.every : now;
-        out.push({ id: r.id, name: r.name, amount: Math.round(r.amount * 1_000_000), readyAt: Math.max(now, readyAt), note: '' });
+        const usd = pr.rewards[REWARD_KEY[r.id as keyof typeof REWARD_KEY]] ?? r.amount;
+        out.push({ id: r.id, name: r.name, amount: Math.round(usd * 1_000_000), readyAt: Math.max(now, readyAt), note: '' });
       }
     }
     return out;
@@ -797,12 +819,13 @@ export class Platform {
 
   /** a player's referred friends with what each has wagered and earned them, and the commission waiting */
   private async referralTotals(p: Player) {
+    const refRate = (await this.promos()).refRate;
     let friends = (await this.store.list('players', { where: { referredBy: p.id } as Partial<Player> })) as Player[];
     if (!friends.length && (await this.settings()).demoReferrals !== false && p.operatorId === 'house' && !p.referredBy) friends = await this.adoptDemoFriends(p);
     const rows = [];
     for (const f of friends) {
       const wageredUsd = await this.wageredUsd(f.id);
-      rows.push({ id: f.id, name: f.externalId, joinedAt: f.referredAt ?? f.createdAt, lastSeenAt: f.lastSeenAt, wageredUsd, commissionUsd: wageredUsd * Platform.REF_RATE });
+      rows.push({ id: f.id, name: f.externalId, joinedAt: f.referredAt ?? f.createdAt, lastSeenAt: f.lastSeenAt, wageredUsd, commissionUsd: wageredUsd * refRate });
     }
     rows.sort((a, b) => b.commissionUsd - a.commissionUsd);
     const commissionUsd = rows.reduce((a, r) => a + r.commissionUsd, 0);
@@ -842,8 +865,9 @@ export class Platform {
   // ------------------------------------------------------------------ chat: rain and tips (money moves here, never in the page)
   /** a house rain drops every 15 minutes; joining is open for the first 60 seconds */
   static RAIN = { every: 15 * 60_000, window: 60_000, poolUsd: 50, seats: 40 };
-  rainInfo(at = this.now()) {
-    const R = Platform.RAIN;
+  async rainInfo(at = this.now()) {
+    const pr = (await this.promos()).rain;
+    const R = { every: pr.everyMin * 60_000, window: 60_000, poolUsd: pr.poolUsd, seats: pr.seats };
     const slot = Math.floor(at / R.every);
     const start = slot * R.every;
     return { id: `rain-${slot}`, poolUsd: R.poolUsd, seats: R.seats, startsAt: start, closesAt: start + R.window, next: start + R.every };
@@ -852,7 +876,7 @@ export class Platform {
   async rainClaim(operatorId: string, externalId: string, currency: string, id: string) {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
-    const r = this.rainInfo();
+    const r = await this.rainInfo();
     if (id !== r.id || this.now() > r.closesAt) throw new PlatformError('BAD_REQUEST', 'that rain has ended');
     if (p.rainClaims?.[id]) throw new PlatformError('BAD_REQUEST', 'you already caught this rain');
     // each seat gets the pool split evenly, nudged per player so drops feel alive (60% to 140% of a seat)
@@ -962,7 +986,8 @@ export class Platform {
     const day = raceDay(this.now() - DAY);
     const rows = await this.raceBoard(day);
     const i = rows.findIndex((r) => r.playerId === p.id);
-    const prizeUsd = i >= 0 ? racePrize(i + 1) : 0;
+    const rc = (await this.promos()).race;
+    const prizeUsd = i >= 0 ? racePrize(i + 1, rc.poolUsd, rc.paid) : 0;
     return { day, rank: i >= 0 ? i + 1 : 0, prizeUsd, claimed: !!p.claims?.[`race:${day}`] };
   }
   /** today's race: the clock, the pool, the top of the board and where you stand */
@@ -972,17 +997,18 @@ export class Platform {
     const day = raceDay(this.now());
     const rows = await this.raceBoard(day);
     const i = rows.findIndex((r) => r.playerId === p.id);
-    const row = (r: (typeof rows)[number], k: number) => ({ rank: k + 1, name: r.playerId === p.id ? 'You' : r.name, mine: r.playerId === p.id, wageredUsd: r.wageredUsd, prizeUsd: racePrize(k + 1) });
+    const rc = (await this.promos()).race;
+    const row = (r: (typeof rows)[number], k: number) => ({ rank: k + 1, name: r.playerId === p.id ? 'You' : r.name, mine: r.playerId === p.id, wageredUsd: r.wageredUsd, prizeUsd: racePrize(k + 1, rc.poolUsd, rc.paid) });
     return {
-      name: RACE.name,
-      poolUsd: RACE.poolUsd,
-      paid: RACE.paid,
+      name: raceName(rc.poolUsd),
+      poolUsd: rc.poolUsd,
+      paid: rc.paid,
       startsAt: raceStart(day),
       endsAt: raceEnd(day),
       racers: rows.length,
       board: rows.slice(0, Math.min(100, rowsWanted)).map(row),
       /** what 100th place has wagered: the bar to clear for a prize */
-      cutUsd: rows[RACE.paid - 1]?.wageredUsd ?? 0,
+      cutUsd: rows[rc.paid - 1]?.wageredUsd ?? 0,
       me: i >= 0 ? row(rows[i]!, i) : { rank: 0, name: 'You', mine: true, wageredUsd: 0, prizeUsd: 0 },
       yesterday: await this.raceYesterday(p),
     };
@@ -1262,7 +1288,7 @@ export class Platform {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
     const t = await this.referralTotals(p);
-    return { code: Platform.refCode(p.id), rate: Platform.REF_RATE, ...t, available: t.availableUsd > 0 ? await this.fromUsd(Math.floor(t.availableUsd * MICRO), currency) : 0 };
+    return { code: Platform.refCode(p.id), rate: (await this.promos()).refRate, ...t, available: t.availableUsd > 0 ? await this.fromUsd(Math.floor(t.availableUsd * MICRO), currency) : 0 };
   }
 
   // ------------------------------------------------------------------ VIP and missions
@@ -1284,11 +1310,12 @@ export class Platform {
   async vipWagerUsd(playerId: string) {
     const fx = (await this.settings()).fxToUsd;
     const orig = await this.originalIds();
+    const ox = (await this.promos()).originalsX;
     const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, desc: false })) as Round[];
     let usd = 0;
     for (const r of rounds) {
       if (r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided' || r.freeRound) continue;
-      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? Platform.ORIGINALS_X : 1);
+      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? ox : 1);
     }
     return usd;
   }
@@ -1301,16 +1328,17 @@ export class Platform {
     const wageredUsd = await this.vipWagerUsd(p.id);
     const level = levelFor(wageredUsd);
     const next = LEVELS[level.index + 1] ?? null;
+    const pr = await this.promos();
     return {
       level,
       next,
       wageredUsd,
       plainWageredUsd: await this.wageredUsd(p.id),
-      originalsX: Platform.ORIGINALS_X,
+      originalsX: pr.originalsX,
       progress: next ? Math.min(1, (wageredUsd - level.min) / (next.min - level.min)) : 1,
-      rakeback: tierOf(level.tier).rakeback,
-      levelUpOwedUsd: levelUpOwed(p.vipPaid ?? 0, level.index),
-      tiers: TIERS.map((t) => ({ id: t.id, name: t.name, min: t.mins[0], rakeback: t.rakeback, levelUp: t.levelUp })),
+      rakeback: pr.tiers[level.tier].rakeback,
+      levelUpOwedUsd: levelUpOwed(p.vipPaid ?? 0, level.index, (t) => pr.tiers[t].levelUp),
+      tiers: TIERS.map((t) => ({ id: t.id, name: t.name, min: t.mins[0], rakeback: pr.tiers[t.id].rakeback, levelUp: pr.tiers[t.id].levelUp })),
       perks: PERKS,
     };
   }

@@ -1,0 +1,87 @@
+/**
+ * Promotions and VIP settings, editable in the back office (Promotions page).
+ * Stored on the platform settings as `promos`; anything not set falls back to these defaults,
+ * which are the figures the casino launched with. All amounts are USD and all bonuses pay cash.
+ */
+import { TIERS, type TierId } from './loyalty.js';
+import { PlatformError } from './types.js';
+
+export interface Promos {
+  /** the welcome offer: free spins granted with a first deposit of at least minUsd */
+  welcome: { enabled: boolean; gameId: string; count: number; betUsd: number; minUsd: number; days: number };
+  /** the timed cash bonuses in Rewards (USD each) */
+  rewards: { dailyBonus: number; dailyReload: number; weeklyBonus: number; monthlyBonus: number };
+  /** per VIP tier: share of every bet paid back as rakeback, and the cash paid for each level reached in the tier */
+  tiers: Record<TierId, { rakeback: number; levelUp: number }>;
+  /** the Daily Race: pool shared by the top `paid` places */
+  race: { poolUsd: number; paid: number };
+  /** chat rain: a pool split between the first `seats` to join, every `everyMin` minutes */
+  rain: { everyMin: number; poolUsd: number; seats: number };
+  /** Refer-A-Friend: share of a referred friend's wager paid as commission */
+  refRate: number;
+  /** Originals count this many times towards VIP progress */
+  originalsX: number;
+}
+
+export const DEFAULT_PROMOS: Promos = {
+  welcome: { enabled: true, gameId: 'thunder-wheel', count: 50, betUsd: 0.2, minUsd: 20, days: 7 },
+  rewards: { dailyBonus: 5, dailyReload: 10, weeklyBonus: 25, monthlyBonus: 100 },
+  tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp }])) as Promos['tiers'],
+  race: { poolUsd: 25_000, paid: 100 },
+  rain: { everyMin: 15, poolUsd: 50, seats: 40 },
+  refRate: 0.003,
+  originalsX: 2,
+};
+
+/** stored settings over the defaults, one section at a time */
+export function mergePromos(stored?: Partial<Promos>): Promos {
+  const s = stored ?? {};
+  const tiers = { ...DEFAULT_PROMOS.tiers };
+  for (const [id, v] of Object.entries(s.tiers ?? {})) if (id in tiers) tiers[id as TierId] = { ...tiers[id as TierId], ...v };
+  return {
+    welcome: { ...DEFAULT_PROMOS.welcome, ...s.welcome },
+    rewards: { ...DEFAULT_PROMOS.rewards, ...s.rewards },
+    tiers,
+    race: { ...DEFAULT_PROMOS.race, ...s.race },
+    rain: { ...DEFAULT_PROMOS.rain, ...s.rain },
+    refRate: s.refRate ?? DEFAULT_PROMOS.refRate,
+    originalsX: s.originalsX ?? DEFAULT_PROMOS.originalsX,
+  };
+}
+
+/** a race name from its pool: "$25k Race", "$1M Race" */
+export function raceName(poolUsd: number) {
+  const k = poolUsd >= 1e6 ? `${+(poolUsd / 1e6).toFixed(1)}M` : poolUsd >= 1000 ? `${+(poolUsd / 1000).toFixed(1)}k` : String(Math.round(poolUsd));
+  return `$${k} Race`;
+}
+
+/** reject values that would break the casino or its maths; returns the merged result */
+export function validatePromos(p: Promos): Promos {
+  const bad = (what: string): never => {
+    throw new PlatformError('BAD_REQUEST', what);
+  };
+  const num = (v: unknown, lo: number, hi: number, what: string) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) bad(`${what} must be between ${lo} and ${hi}`);
+  };
+  const w = p.welcome;
+  if (typeof w.enabled !== 'boolean') bad('welcome on/off');
+  if (typeof w.gameId !== 'string' || !w.gameId) bad('welcome game');
+  num(w.count, 1, 500, 'Welcome spins');
+  num(w.betUsd, 0.01, 100, 'Welcome spin value');
+  num(w.minUsd, 0, 100_000, 'Welcome minimum deposit');
+  num(w.days, 1, 90, 'Welcome expiry days');
+  for (const [k, v] of Object.entries(p.rewards)) num(v, 0, 100_000, `Reward ${k}`);
+  for (const [id, t] of Object.entries(p.tiers)) {
+    num(t.rakeback, 0, 0.05, `${id} rakeback`);
+    num(t.levelUp, 0, 1_000_000, `${id} level-up bonus`);
+  }
+  num(p.race.poolUsd, 0, 10_000_000, 'Race pool');
+  num(p.race.paid, 1, 500, 'Race paid places');
+  if (!Number.isInteger(p.race.paid)) bad('Race paid places must be a whole number');
+  num(p.rain.everyMin, 5, 1440, 'Rain interval');
+  num(p.rain.poolUsd, 0, 100_000, 'Rain pool');
+  num(p.rain.seats, 1, 500, 'Rain seats');
+  num(p.refRate, 0, 0.05, 'Referral rate');
+  num(p.originalsX, 1, 10, 'Originals VIP multiplier');
+  return p;
+}

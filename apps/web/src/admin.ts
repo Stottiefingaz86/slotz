@@ -104,6 +104,7 @@ const NAV_SECTIONS: [string, [string, string, string][]][] = [
   ['Players', [
     ['players', 'Players', 'players'],
     ['rounds', 'Rounds', 'rounds'],
+    ['promos', 'Promotions & VIP', 'gift'],
     ['freespins', 'Free spins', 'gift'],
     ['packs', 'Booster packs', 'gift'],
   ]],
@@ -266,6 +267,7 @@ async function route() {
     else if (page === 'audit') await auditPage();
     else if (page === 'rgs') await rgsPage();
     else if (page === 'recon') await reconPage(q);
+    else if (page === 'promos') await promosPage();
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
     else if (page === 'developers') await developersPage(ctx, id);
@@ -1359,6 +1361,142 @@ async function packsAdminPage() {
           toast(errMsg(er), 'err');
         }
       });
+    }),
+  );
+}
+
+type Promos = {
+  welcome: { enabled: boolean; gameId: string; count: number; betUsd: number; minUsd: number; days: number };
+  rewards: { dailyBonus: number; dailyReload: number; weeklyBonus: number; monthlyBonus: number };
+  tiers: Record<string, { rakeback: number; levelUp: number }>;
+  race: { poolUsd: number; paid: number };
+  rain: { everyMin: number; poolUsd: number; seats: number };
+  refRate: number;
+  originalsX: number;
+};
+const TIER_NAMES: [string, string][] = [['none', 'Unranked'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
+
+/** Promotions & VIP: every bonus figure the casino pays, editable one card at a time. All bonuses pay cash. Changes are audited. */
+async function promosPage() {
+  title('Promotions & VIP');
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const [pr, log] = await Promise.all([call<Promos>('promos'), call<{ rows: { at: number; actor: string; action: string; detail?: Record<string, unknown> }[] } | { at: number; actor: string; action: string }[]>('audit', { action: 'promos.update', limit: 8 }).catch(() => [])]);
+  const recent = (Array.isArray(log) ? log : (log as { rows: { at: number; actor: string; action: string; detail?: Record<string, unknown> }[] }).rows ?? []).filter((r) => r.action === 'promos.update').slice(0, 8);
+  const w = can('settings:write');
+  const dis = w ? '' : 'disabled';
+  const n = (name: string, v: number, step = '0.01', extra = '') => `<input name="${name}" type="number" step="${step}" value="${v}" ${dis} ${extra}>`;
+  const pctIn = (name: string, v: number) => `<input name="${name}" type="number" step="0.01" min="0" max="5" value="${+(v * 100).toFixed(3)}" ${dis}>`;
+  const save = (k: string) => (w ? `<button class="btn gold sm" type="submit" data-save="${k}">Save</button>` : '');
+  const live = games.filter((g) => g.status === 'live' || g.id === pr.welcome.gameId);
+  page(`
+    <div class="page-h"><p class="muted">What the casino pays players, and when. Every bonus pays cash into the balance. Changes take effect straight away and are recorded in the audit log.</p></div>
+    <section class="cols2">
+      <form class="card form" data-pf="welcome">
+        <div class="card-h"><h2>Welcome offer</h2><label class="tgl"><input type="checkbox" name="enabled" ${pr.welcome.enabled ? 'checked' : ''} ${dis}><span>${pr.welcome.enabled ? 'On' : 'Off'}</span></label></div>
+        <p class="muted small">Free spins granted with a player's first deposit.</p>
+        <label>Game<select name="gameId" ${dis}>${live.map((g) => `<option value="${esc(g.id)}" ${g.id === pr.welcome.gameId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+        <div class="pgrid">
+          <label>Free spins${n('count', pr.welcome.count, '1')}</label>
+          <label>Spin value (USD)${n('betUsd', pr.welcome.betUsd)}</label>
+          <label>Minimum first deposit (USD)${n('minUsd', pr.welcome.minUsd, '1')}</label>
+          <label>Spins expire after (days)${n('days', pr.welcome.days, '1')}</label>
+        </div>
+        <p class="muted small" data-cost="welcome"></p>
+        ${save('welcome')}
+      </form>
+      <form class="card form" data-pf="rewards">
+        <div class="card-h"><h2>Rewards</h2></div>
+        <p class="muted small">Timed cash bonuses in the Rewards drawer. They unlock with the first deposit; set one to 0 to switch it off.</p>
+        <div class="pgrid">
+          <label>Daily Bonus (USD)${n('dailyBonus', pr.rewards.dailyBonus)}</label>
+          <label>Daily Reload (USD)${n('dailyReload', pr.rewards.dailyReload)}</label>
+          <label>Weekly Bonus (USD)${n('weeklyBonus', pr.rewards.weeklyBonus)}</label>
+          <label>Monthly Bonus (USD)${n('monthlyBonus', pr.rewards.monthlyBonus)}</label>
+        </div>
+        <p class="muted small" data-cost="rewards"></p>
+        ${save('rewards')}
+      </form>
+    </section>
+    <form class="card form" data-pf="tiers">
+      <div class="card-h"><h2>VIP levels</h2><span class="muted small">Each tier has 5 levels; the level-up bonus is paid for every level reached</span></div>
+      <table class="tbl"><thead><tr><th>Tier</th><th class="r">Rakeback (% of every bet)</th><th class="r">Level-up bonus (USD per level)</th></tr></thead><tbody>
+        ${TIER_NAMES.map(([id, name]) => `<tr><td><b>${esc(name)}</b></td><td class="r"><span class="inl">${pctIn(`${id}.rakeback`, pr.tiers[id]?.rakeback ?? 0)}<em>%</em></span></td><td class="r">${id === 'none' ? '<span class="muted small">no levels</span>' : `<span class="inl"><em>$</em>${n(`${id}.levelUp`, pr.tiers[id]?.levelUp ?? 0, '1')}</span>`}</td></tr>`).join('')}
+      </tbody></table>
+      ${save('tiers')}
+    </form>
+    <section class="cols2">
+      <form class="card form" data-pf="race">
+        <div class="card-h"><h2>Daily Race</h2></div>
+        <p class="muted small">The top places by amount wagered in a UTC day share the pool, more for higher places. The race's name follows its pool.</p>
+        <div class="pgrid">
+          <label>Prize pool (USD)${n('poolUsd', pr.race.poolUsd, '100')}</label>
+          <label>Paid places${n('paid', pr.race.paid, '1')}</label>
+        </div>
+        <p class="muted small" data-cost="race"></p>
+        ${save('race')}
+      </form>
+      <form class="card form" data-pf="rain">
+        <div class="card-h"><h2>Chat rain</h2></div>
+        <p class="muted small">A cash pool dropped in chat; the first players to join share it.</p>
+        <div class="pgrid">
+          <label>Every (minutes)${n('everyMin', pr.rain.everyMin, '1')}</label>
+          <label>Pool (USD)${n('poolUsd', pr.rain.poolUsd)}</label>
+          <label>Seats${n('seats', pr.rain.seats, '1')}</label>
+        </div>
+        <p class="muted small" data-cost="rain"></p>
+        ${save('rain')}
+      </form>
+    </section>
+    <section class="cols2">
+      <form class="card form" data-pf="refRate">
+        <div class="card-h"><h2>Refer-A-Friend</h2></div>
+        <label>Commission (% of what a referred friend wagers)<span class="inl">${pctIn('refRate', pr.refRate)}<em>%</em></span><small>0.30% is 10% of a 3% house edge</small></label>
+        ${save('refRate')}
+      </form>
+      <form class="card form" data-pf="originalsX">
+        <div class="card-h"><h2>VIP progress</h2></div>
+        <label>Originals count towards VIP ×<span class="inl">${n('originalsX', pr.originalsX, '0.5')}<em>×</em></span><small>Crash, Plinko, Wheel, Chicken and Blackjack wagers count this many times</small></label>
+        ${save('originalsX')}
+      </form>
+    </section>
+    <div class="card"><div class="card-h"><h2>Recent changes</h2><a class="lnk small" href="#/audit">Audit log</a></div>
+      ${recent.length ? `<table class="tbl"><tbody>${recent.map((r) => `<tr><td class="nowrap muted">${ago(r.at)}</td><td>${esc(r.actor)}</td><td class="small">${esc(Object.keys((r as { detail?: object }).detail ?? {}).join(', ') || 'promotions')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No changes yet: these are the launch figures.</div>'}
+    </div>`);
+  const pg = $('[data-page]');
+  // what a change costs, roughly, so the number in the box means something
+  const costs = () => {
+    const f = (k: string) => pg.querySelector<HTMLFormElement>(`[data-pf="${k}"]`)!;
+    const v = (k: string, name: string) => Number((f(k).elements.namedItem(name) as HTMLInputElement)?.value || 0);
+    const set = (k: string, t: string) => { const el = pg.querySelector(`[data-cost="${k}"]`); if (el) el.textContent = t; };
+    set('welcome', `Up to $${(v('welcome', 'count') * v('welcome', 'betUsd')).toFixed(2)} of spins per new depositor.`);
+    set('rewards', `Up to $${(v('rewards', 'dailyBonus') * 30 + v('rewards', 'dailyReload') * 30 + v('rewards', 'weeklyBonus') * 4.3 + v('rewards', 'monthlyBonus')).toFixed(0)} a month per player who claims everything.`);
+    set('race', `1st place wins about $${(() => { const p = v('race', 'paid'); let h = 0; for (let i = 1; i <= p; i++) h += 1 / i; return h ? Math.floor(v('race', 'poolUsd') / h) : 0; })().toLocaleString('en-US')} a day; $${(v('race', 'poolUsd') * 30).toLocaleString('en-US')} a month in total.`);
+    set('rain', `$${((v('rain', 'poolUsd') * 1440) / Math.max(5, v('rain', 'everyMin'))).toFixed(0)} a day if every drop fills.`);
+  };
+  costs();
+  pg.addEventListener('input', costs);
+  pg.querySelectorAll<HTMLInputElement>('.tgl input').forEach((i) => i.addEventListener('change', () => (i.nextElementSibling!.textContent = i.checked ? 'On' : 'Off')));
+  pg.querySelectorAll<HTMLFormElement>('[data-pf]').forEach((form) =>
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const k = form.dataset.pf as keyof Promos;
+      const fd = new FormData(form);
+      const num = (name: string) => Number(fd.get(name));
+      let patch: Partial<Promos>;
+      if (k === 'welcome') patch = { welcome: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, gameId: String(fd.get('gameId')), count: num('count'), betUsd: num('betUsd'), minUsd: num('minUsd'), days: num('days') } };
+      else if (k === 'rewards') patch = { rewards: { dailyBonus: num('dailyBonus'), dailyReload: num('dailyReload'), weeklyBonus: num('weeklyBonus'), monthlyBonus: num('monthlyBonus') } };
+      else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`) }])) };
+      else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
+      else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), poolUsd: num('poolUsd'), seats: num('seats') } };
+      else if (k === 'refRate') patch = { refRate: num('refRate') / 100 };
+      else patch = { originalsX: num('originalsX') };
+      try {
+        await call('updatePromos', { patch });
+        toast('Saved. Players see it straight away', 'ok');
+        void promosPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
     }),
   );
 }
