@@ -91,7 +91,7 @@ function tick() {
 /** sits with Daily Missions and the VIP Club at the foot of the side nav */
 export function navCard() {
   const r = race;
-  const sub = !r ? 'Top 100 share $25k' : r.me.rank ? `${ord(r.me.rank)} · ${short(r.me.wageredUsd)} wagered` : 'Not entered yet';
+  const sub = !r ? 'Top 100 share $25k' : r.me.rank ? `${ord(r.me.rank)} · ${short(r.me.wageredUsd)} wagered` : 'Your first bet enters you';
   const left = r ? parts(r.endsAt - Date.now()) : null;
   return `<button class="sn-mission sn-race" data-race data-tip="Daily Race" aria-label="Daily Race">
     <span class="snm-ic foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="snm-flag" aria-hidden="true"></i>${r?.yesterday.prizeUsd && !r.yesterday.claimed ? '<b class="snm-dot">1</b>' : ''}</span>
@@ -118,9 +118,11 @@ function mine(r: Race) {
     ? 'Sign in and play: every real-money bet counts.'
     : me.rank && me.rank <= r.paid
       ? `You’re in the money. Keep playing to hold ${ord(me.rank)} or climb higher.`
-      : gap > 0
-        ? `Wager <b>${usd(gap + 0.01)}</b> more today to reach the top ${r.paid}.`
-        : 'Place a bet to join the race.';
+      : me.rank && gap > 0
+        ? `You’re ${ord(me.rank)}. Wager <b>${usd(gap + 0.01)}</b> more today to reach the top ${r.paid}.`
+        : !me.rank
+        ? `Everyone’s in: your first bet on any game puts you on the board. ${usd0(r.cutUsd)} wagered today makes the top ${r.paid}.`
+        : 'Everyone’s in: your first bet on any game puts you on the board.';
   return `<div class="rc-me"><div><small>Your position</small><b>${me.rank ? ord(me.rank) : '—'}</b></div><div><small>Your current prize</small><b>${me.prizeUsd ? usd(me.prizeUsd) : '$0.00'}</b></div><div><small>Your wagered</small><b>${usd(me.wageredUsd)}</b></div></div>
     <p class="rc-line">${line}</p>
     ${r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim"><span>${c.svg('gift')}You finished <b>${ord(r.yesterday.rank)}</b> yesterday: <b>${usd(r.yesterday.prizeUsd)}</b> is waiting in Rewards.</span><button data-race-claim>Claim</button></div>` : ''}`;
@@ -181,6 +183,6 @@ export function homeCard() {
     <div class="rh-t"><b>${c.esc(r.name)}</b><small>Every wager matters. Race to the top.</small>
       <span class="rh-b"><span class="rh-btn">Leaderboard</span></span></div>
     <span class="rh-ring" data-rc-ring style="--p:${1 - (r.endsAt - Date.now()) / (r.endsAt - r.startsAt)}"><span><small>Ends in</small><b data-rc-left></b></span></span>
-    <div class="rh-f">${c.svg('trophy')}${r.me.rank ? `${ord(r.me.rank)} · ${usd(r.me.wageredUsd)} wagered${r.me.prizeUsd ? ` · ${usd(r.me.prizeUsd)} prize` : ''}` : 'Not entered yet'}</div>
+    <div class="rh-f">${c.svg('trophy')}${r.me.rank ? `${ord(r.me.rank)} · ${usd(r.me.wageredUsd)} wagered${r.me.prizeUsd ? ` · ${usd(r.me.prizeUsd)} prize` : ''}` : 'Your first bet on any game enters you'}</div>
   </div>`;
 }
