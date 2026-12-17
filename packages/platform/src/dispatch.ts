@@ -83,6 +83,7 @@ const lobby: Record<string, Handler> = {
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
+  race: (p, a) => p.race(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.rows ? Number(a.rows) : 10),
   gameStats: (p, a) => p.gameStats(HOUSE, String(a.playerId), String(a.gameId)),
   tournaments: (p, a) => p.tournaments(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.gameId ? String(a.gameId) : undefined),
   tournament: (p, a) => p.tournament(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id)),

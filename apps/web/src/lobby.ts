@@ -1883,7 +1883,13 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-x]')) return close();
-    if (t.closest('[data-fs]')) return void (ov.querySelector('.pl-frame') ?? ov).requestFullscreen?.().catch(() => undefined);
+    if (t.closest('[data-fs]')) {
+      // the same button leaves full screen; phones (no frame on screen) take the whole player
+      if (document.fullscreenElement) return void document.exitFullscreen().catch(() => undefined);
+      const fr = ov.querySelector<HTMLElement>('.pl-frame');
+      const target = fr && getComputedStyle(fr).display !== 'contents' ? fr : ov;
+      return void target.requestFullscreen?.().catch(() => undefined);
+    }
     if (t.closest('[data-to-mini]')) return setMini(ov, true);
     if (t.closest('[data-to-full]')) return setMini(ov, false);
     if (t.closest('[data-collapse]')) return void ov.classList.toggle('collapsed');

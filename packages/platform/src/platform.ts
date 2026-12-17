@@ -18,6 +18,7 @@ import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256H
 import { walletCheck } from './walletCheck.js';
 import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
+import { RACE, raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
@@ -611,6 +612,10 @@ export class Platform {
     // Refer-A-Friend commission waits here until claimed
     const ref = await this.referralTotals(p);
     out.push({ id: 'commission', name: 'Referral commission', amount: ref.availableUsd > 0 ? await this.fromUsd(Math.floor(ref.availableUsd * MICRO), currency) : 0, readyAt: ref.availableUsd > 0 ? now : 0, note: `From ${ref.friends.length} referred friend${ref.friends.length === 1 ? '' : 's'}`, rate: Platform.REF_RATE });
+    // yesterday's Daily Race prize waits here until claimed
+    const race = await this.raceYesterday(p);
+    const racePaid = race.prizeUsd > 0 && !race.claimed;
+    out.push({ id: 'race', name: 'Daily Race prize', amount: racePaid ? await this.fromUsd(Math.round(race.prizeUsd * MICRO), currency) : 0, readyAt: racePaid ? now : 0, note: race.rank ? `Finished ${race.rank} in yesterday’s race` : 'Place in the top 100 to win', day: race.day });
     for (const r of Platform.REWARDS) {
       const last = p.claims?.[r.id] ?? 0;
       if ('rate' in r) {
@@ -639,6 +644,7 @@ export class Platform {
     const p = await this.player(id);
     if (rewardId === 'level-up') p.vipPaid = levelFor(await this.wageredUsd(p.id)).index;
     else if (rewardId === 'commission') p.refPaidUsd = (await this.referralTotals(p)).commissionUsd;
+    else if (rewardId === 'race') p.claims = { ...(p.claims ?? {}), [`race:${(r as { day?: string }).day}`]: this.now() };
     else p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
     await this.store.put('players', p);
     return { amount: r.amount, balance };
@@ -738,6 +744,51 @@ export class Platform {
     if (bal < amount) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance');
     const balance = await this.adjustBalance(p.id, currency, -amount, `${kind}:${to.slice(0, 40)}`, 'chat');
     return { amount, balance };
+  }
+
+  // ------------------------------------------------------------------ Daily Race
+  /** everyone's wager on `day` (USD), best first: real players and, in the demo, the simulated field */
+  private async raceBoard(day: string) {
+    const start = raceStart(day);
+    const now = this.now();
+    const fx = (await this.settings()).fxToUsd;
+    const bets = await this.store.list('txs', { where: { type: 'bet' } as Partial<Tx>, from: start, to: Math.min(raceEnd(day) - 1, now), desc: false });
+    const sums = new Map<string, number>();
+    for (const t of bets) if (t.status === 'ok') sums.set(t.playerId, (sums.get(t.playerId) ?? 0) + (t.amount * (fx[t.currency] ?? 1)) / MICRO);
+    const rows: { name: string; wageredUsd: number; playerId?: string }[] = [...sums].map(([playerId, w]) => ({ playerId, name: playerId.split(':')[1] ?? 'player', wageredUsd: Math.round(w * 100) / 100 }));
+    if ((await this.settings()).demoTournaments !== false) rows.push(...raceField(day, now));
+    rows.sort((a, b) => b.wageredUsd - a.wageredUsd);
+    return rows;
+  }
+  /** yesterday's result for a player: their place and prize, and whether it's been claimed */
+  private async raceYesterday(p: Player) {
+    const day = raceDay(this.now() - DAY);
+    const rows = await this.raceBoard(day);
+    const i = rows.findIndex((r) => r.playerId === p.id);
+    const prizeUsd = i >= 0 ? racePrize(i + 1) : 0;
+    return { day, rank: i >= 0 ? i + 1 : 0, prizeUsd, claimed: !!p.claims?.[`race:${day}`] };
+  }
+  /** today's race: the clock, the pool, the top of the board and where you stand */
+  async race(operatorId: string, externalId: string, currency: string, rowsWanted = 10) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const day = raceDay(this.now());
+    const rows = await this.raceBoard(day);
+    const i = rows.findIndex((r) => r.playerId === p.id);
+    const row = (r: (typeof rows)[number], k: number) => ({ rank: k + 1, name: r.playerId === p.id ? 'You' : r.name, mine: r.playerId === p.id, wageredUsd: r.wageredUsd, prizeUsd: racePrize(k + 1) });
+    return {
+      name: RACE.name,
+      poolUsd: RACE.poolUsd,
+      paid: RACE.paid,
+      startsAt: raceStart(day),
+      endsAt: raceEnd(day),
+      racers: rows.length,
+      board: rows.slice(0, Math.min(100, rowsWanted)).map(row),
+      /** what 100th place has wagered: the bar to clear for a prize */
+      cutUsd: rows[RACE.paid - 1]?.wageredUsd ?? 0,
+      me: i >= 0 ? row(rows[i]!, i) : { rank: 0, name: 'You', mine: true, wageredUsd: 0, prizeUsd: 0 },
+      yesterday: await this.raceYesterday(p),
+    };
   }
 
   // ------------------------------------------------------------------ game page stats

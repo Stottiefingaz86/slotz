@@ -2244,3 +2244,22 @@ body.lobby select option { background: #1a1f24; color: #e8ecf0; }
 .xc-rain.foil .xr-pill small, .xc-rain.foil .xr-pill b { color: #1b0f3d !important; }
 .xc-rain.foil .xr-in { color: #fff !important; }
 .xc-rain.foil { background: radial-gradient(120% 140% at 0% 0%, #8a5cff 0%, #6a3be6 30%, #4a24b8 70%, #3a1c94 100%) !important; }
+
+/* the game and its control bar always fit the window: never scroll to see the game.
+   Height = window − header − the back row − the control bar − breathing room (− the tournament strip when shown). */
+@media (min-width: 768px) {
+  .player:not(.mini) .player-body { aspect-ratio: auto; min-height: 320px; max-height: none; height: calc(100dvh - var(--hdr-h) - 170px); }
+  .player.tour:not(.mini) .player-body { height: calc(100dvh - var(--hdr-h) - 248px); }
+  .player:not(.mini).theatre .pl-top { display: none; }
+  .player:not(.mini).theatre .pl-page { padding-top: 12px; }
+  .player:not(.mini).theatre .player-body { height: calc(100dvh - var(--hdr-h) - 104px); }
+  .player.tour:not(.mini).theatre .player-body { height: calc(100dvh - var(--hdr-h) - 182px); }
+  .player.portrait:not(.mini) .player-body { height: calc(100dvh - var(--hdr-h) - 170px); }
+}
+
+/* full screen: the frame fills the screen, the game takes everything above the control bar */
+.pl-frame:fullscreen { display: flex !important; flex-direction: column; width: 100vw; height: 100vh; border-radius: 0 !important; background: #000; }
+.pl-frame:fullscreen .player-body { flex: 1 1 auto; height: auto !important; max-height: none !important; min-height: 0; aspect-ratio: auto !important; }
+.pl-frame:fullscreen .pl-ctrl { flex: none; }
+.pl-frame:-webkit-full-screen { display: flex !important; flex-direction: column; width: 100vw; height: 100vh; border-radius: 0 !important; background: #000; }
+.pl-frame:-webkit-full-screen .player-body { flex: 1 1 auto; height: auto !important; max-height: none !important; min-height: 0; }

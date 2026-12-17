@@ -4,6 +4,7 @@ import { HOUSE } from '../src/dispatch.js';
 import { Platform } from '../src/platform.js';
 import { MemoryStore } from '../src/store.js';
 import { PAYOUT, field, poolUsd, schedule, tourById } from '../src/tournaments.js';
+import { racePrize } from '../src/race.js';
 import { MICRO, type GameEntry } from '../src/types.js';
 
 const SLOT = (id: string): GameEntry => ({
@@ -88,5 +89,31 @@ describe('tournaments', () => {
     const j = await p.tournamentJoin(HOUSE, 'ann', 'USDT', t.id);
     expect(j.balance).toBeUndefined();
     expect(j.credits).toBe(500);
+  });
+});
+
+describe('daily race', () => {
+  it('ranks by the day’s wager; yesterday’s prize is claimed once from Rewards', async () => {
+    let now = Date.UTC(2026, 11, 16, 15);
+    const p = await setup(() => now);
+    const s = await p.createSession({ operatorId: HOUSE, playerId: 'ann', gameId: 'lantern-lode', currency: 'USDT' });
+    for (let i = 0; i < 4; i++) await p.play(s.sessionId, { mode: 'base', bet: 5 * MICRO });
+    const r = await p.race(HOUSE, 'ann', 'USDT');
+    expect(r.me.wageredUsd).toBe(20);
+    expect(r.me.rank).toBe(1); // no simulated field in this test
+    expect(r.board[0]!.name).toBe('You');
+    expect(racePrize(1)).toBeGreaterThan(racePrize(2));
+    expect(racePrize(101)).toBe(0);
+    let total = 0;
+    for (let k = 1; k <= 100; k++) total += racePrize(k);
+    expect(total).toBeLessThanOrEqual(25_000);
+    expect(total).toBeGreaterThan(24_990);
+    // next day: yesterday's 1st place prize waits in Rewards
+    now += 86_400_000;
+    const rw = (await p.rewards(HOUSE, 'ann', 'USDT')).find((x) => x.id === 'race')!;
+    expect(rw.amount).toBe(Math.round(racePrize(1) * MICRO));
+    await p.claimReward(HOUSE, 'ann', 'USDT', 'race');
+    expect((await p.rewards(HOUSE, 'ann', 'USDT')).find((x) => x.id === 'race')!.amount).toBe(0);
+    await expect(p.claimReward(HOUSE, 'ann', 'USDT', 'race')).rejects.toThrow();
   });
 });
