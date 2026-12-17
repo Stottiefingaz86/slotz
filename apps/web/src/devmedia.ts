@@ -131,7 +131,7 @@ const loadSdk = async () => (sdkFiles ??= (await (await fetch('../dev/sdk-files.
 
 async function integrationPack(c: Ctx, op: Operator, only?: 'typescript' | 'php' | 'openapi' | 'guide') {
   const s = await loadSdk();
-  const packBrand = (await c.api.call<{ name: string }>('lobby', 'brand').catch(() => ({ name: 'Slotzi' }))).name;
+  const packBrand = (await c.api.call<{ name: string }>('lobby', 'brand').catch(() => ({ name: 'Raw Casino' }))).name;
   const entries: ZipEntry[] = [];
   const keep = (name: string) =>
     !only || (only === 'typescript' && name.startsWith('slotzi-sdk-typescript/')) || (only === 'php' && name.startsWith('slotzi-sdk-php/')) || (only === 'openapi' && name === 'openapi.json') || (only === 'guide' && name === 'INTEGRATION.md');
@@ -350,7 +350,7 @@ let mediaIdx: MediaIndex | undefined;
 const idx0 = (p: string) => mediaIdx?.brand.find((f) => f.path === p);
 const href = (p: string) => (/^(data:|https?:)/.test(p) ? p : `../${p}`);
 
-let studioName = 'Slotzi';
+let studioName = 'Raw Studio';
 function factSheet(g: GameEntry) {
   const rtps = Object.entries(g.rtpVariants).map(([k, v]) => `${pct(v)} (variant ${k})`).join(', ');
   return `# ${g.name}\n\nBy ${studioName}. ${g.description}\n\n| | |\n|---|---|\n| Type | ${g.mechanic} |\n| Grid | ${g.grid} |\n| RTP | ${rtps}${g.rtpRange ? ` · ${pct(g.rtpRange[0])} to ${pct(g.rtpRange[1])} by choice` : ''} |\n| Volatility | ${g.volatility} |\n| Max win | ${mult(g.maxWinX)} |\n${g.hitRate ? `| Hit rate | 1 in ${(1 / g.hitRate).toFixed(1)} |\n` : ''}${g.bonusBuyCost ? `| Bonus buy | ${g.bonusBuyCost}× bet |\n` : ''}| Released | ${g.releasedAt} |\n| Devices | Desktop, tablet and phone (portrait and landscape) |\n\nFull maths (PAR sheet) on request.\n`;

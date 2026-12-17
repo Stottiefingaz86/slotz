@@ -93,7 +93,7 @@ export async function brandingPage(c: Ctx) {
         </div>
         <label class="switch"><input type="checkbox" name="poweredBy" ${(draft.poweredBy ?? base.poweredBy) ? 'checked' : ''} ${dis}><span>Show “Powered by” with the logo on game loading screens</span></label>
         <p class="contrast" data-contrast></p>
-        ${edit ? `<div class="row-btns"><button class="btn gold sm">Save ${isPlatform ? 'brand' : 'override'}</button>${isPlatform ? '<button type="button" class="btn ghost sm" data-reset>Reset to Slotzi</button>' : '<button type="button" class="btn ghost sm" data-reset>Clear override</button>'}</div>` : ''}
+        ${edit ? `<div class="row-btns"><button class="btn gold sm">Save ${isPlatform ? 'brand' : 'override'}</button>${isPlatform ? '<button type="button" class="btn ghost sm" data-reset>Reset to Raw Casino</button>' : '<button type="button" class="btn ghost sm" data-reset>Clear override</button>'}</div>` : ''}
       </form>
       <div class="card brand-preview" data-preview>
         <div class="card-h"><h2>Preview</h2><span class="muted small">Updates as you edit</span></div>
@@ -198,7 +198,7 @@ export async function brandingPage(c: Ctx) {
     try {
       const saved = await c.call<Brand>('updateBrand', { scope, brand: isPlatform ? DEFAULT_BRAND : {} });
       if (isPlatform) applyBrand(saved, '../');
-      toast(isPlatform ? 'Back to Slotzi' : 'Override cleared', 'ok');
+      toast(isPlatform ? 'Back to Raw Casino' : 'Override cleared', 'ok');
       void brandingPage(c);
     } catch (er) {
       toast(errMsg(er), 'err');

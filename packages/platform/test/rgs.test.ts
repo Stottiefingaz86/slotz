@@ -220,8 +220,8 @@ describe('reconciliation', () => {
 
   it('runs jobs and reports health through the back-office RPC', async () => {
     const { p } = await setup();
-    await p.createAdmin({ email: 'o@x.dev', name: 'O', role: 'owner', password: 'pw-123456' }, 'test');
-    const { token } = (await p.login('o@x.dev', 'pw-123456')) as { token: string };
+    await p.createAdmin({ email: 'o@x.dev', name: 'O', role: 'owner', password: 'Zz-quiet-rook-9' }, 'test');
+    const { token } = (await p.login('o@x.dev', 'Zz-quiet-rook-9')) as { token: string };
     await dispatch(p, 'admin', 'runJob', { name: 'verify' }, token);
     const h = (await dispatch(p, 'admin', 'rgsHealth', {}, token)) as Awaited<ReturnType<Platform['rgsHealth']>>;
     expect(h.jobs.find((j) => j.name === 'verify')).toMatchObject({ ok: true, runs: 1 });

@@ -2,7 +2,7 @@
   {
     "id": "blackjack",
     "name": "Blackjack",
-    "studio": "Slotzi Originals",
+    "studio": "Raw Originals",
     "mechanic": "blackjack",
     "tags": [
       "new",
@@ -31,7 +31,7 @@
   {
     "id": "chicken",
     "name": "Chicken",
-    "studio": "Slotzi Originals",
+    "studio": "Raw Originals",
     "mechanic": "chicken",
     "tags": [
       "new",
@@ -60,7 +60,7 @@
   {
     "id": "crash",
     "name": "Crash",
-    "studio": "Slotzi Originals",
+    "studio": "Raw Originals",
     "mechanic": "crash",
     "tags": [
       "new",
@@ -85,7 +85,7 @@
   {
     "id": "emerald-fortune",
     "name": "Emerald Fortune",
-    "studio": "Slotzi",
+    "studio": "Raw Studio",
     "mechanic": "scratch",
     "tags": [
       "new",
@@ -110,7 +110,7 @@
   {
     "id": "gold-bullion",
     "name": "Gold Bullion",
-    "studio": "Slotzi",
+    "studio": "Raw Studio",
     "mechanic": "scratch",
     "tags": [
       "new",
@@ -133,7 +133,7 @@
   {
     "id": "lantern-lode",
     "name": "Lantern Lode",
-    "studio": "Slotzi",
+    "studio": "Raw Studio",
     "mechanic": "clusterLanterns",
     "tags": [
       "new",
@@ -167,7 +167,7 @@
   {
     "id": "plinko",
     "name": "Plinko",
-    "studio": "Slotzi Originals",
+    "studio": "Raw Originals",
     "mechanic": "plinko",
     "tags": [
       "new",
@@ -196,7 +196,7 @@
   {
     "id": "proto",
     "name": "Prototype",
-    "studio": "Slotzi",
+    "studio": "Raw Studio",
     "mechanic": "scatterPaysTumble",
     "tags": [
       "tumble",
@@ -226,7 +226,7 @@
   {
     "id": "thunder-herd",
     "name": "Thunder Herd",
-    "studio": "Slotzi",
+    "studio": "Raw Studio",
     "mechanic": "waysHoldWin",
     "tags": [
       "new",
@@ -261,7 +261,7 @@
   {
     "id": "thunder-wheel",
     "name": "Power Monger",
-    "studio": "Slotzi",
+    "studio": "Raw Studio",
     "mechanic": "wheelRespin",
     "tags": [
       "new",
@@ -301,7 +301,7 @@
   {
     "id": "tycoon-street",
     "name": "Tycoon Street",
-    "studio": "Slotzi",
+    "studio": "Raw Studio",
     "mechanic": "scratch",
     "tags": [
       "new",
@@ -326,7 +326,7 @@
   {
     "id": "wheel",
     "name": "Wheel",
-    "studio": "Slotzi Originals",
+    "studio": "Raw Originals",
     "mechanic": "wheel",
     "tags": [
       "new",

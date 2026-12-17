@@ -1,3 +1,5 @@
+// PixiJS without eval: the pages run under a strict Content Security Policy (no 'unsafe-eval')
+import 'pixi.js/unsafe-eval';
 import { gsap } from 'gsap';
 import { Application, Assets, Container, FillGradient, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { SoundKit, type SoundTheme } from './audio.js';

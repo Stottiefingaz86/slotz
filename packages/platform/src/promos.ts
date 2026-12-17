@@ -20,6 +20,8 @@ export interface Promos {
   rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean };
   /** Rain Pot, paid entry: the casino seeds the pot, every entry adds `entryUsd` to it, and `winPct` of entrants win an equal share */
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
+  /** chat safety: spam limits, who may chat, and staff's own blocked (never shown) and bleeped (f***) words */
+  chat: { enabled: boolean; minGapSec: number; burst: number; burstSec: number; maxLen: number; needVerified: boolean; needWager: boolean; blocked: string[]; masked: string[] };
   /** Refer-A-Friend: share of a referred friend's wager paid as commission */
   refRate: number;
   /** Originals count this many times towards VIP progress */
@@ -33,6 +35,7 @@ export const DEFAULT_PROMOS: Promos = {
   race: { poolUsd: 25_000, paid: 100 },
   rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true },
   rainPot: { enabled: true, everyMin: 60, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
+  chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [] },
   refRate: 0.003,
   originalsX: 2,
 };
@@ -49,6 +52,7 @@ export function mergePromos(stored?: Partial<Promos>): Promos {
     race: { ...DEFAULT_PROMOS.race, ...s.race },
     rain: { ...DEFAULT_PROMOS.rain, ...s.rain },
     rainPot: { ...DEFAULT_PROMOS.rainPot, ...s.rainPot },
+    chat: { ...DEFAULT_PROMOS.chat, ...s.chat },
     refRate: s.refRate ?? DEFAULT_PROMOS.refRate,
     originalsX: s.originalsX ?? DEFAULT_PROMOS.originalsX,
   };
@@ -105,5 +109,17 @@ export function validatePromos(p: Promos): Promos {
   num(rp.maxWinners, 1, 5000, 'Rain Pot most winners');
   num(p.refRate, 0, 0.05, 'Referral rate');
   num(p.originalsX, 1, 10, 'Originals VIP multiplier');
+  const ch = p.chat;
+  num(ch.minGapSec, 0, 60, 'Seconds between messages');
+  num(ch.burst, 2, 50, 'Messages in a burst');
+  num(ch.burstSec, 5, 300, 'Burst window');
+  num(ch.maxLen, 20, 500, 'Message length');
+  const words = (v: unknown, what: string) => {
+    if (!Array.isArray(v) || v.length > 500 || v.some((w) => typeof w !== 'string' || w.length > 40)) bad(`${what}: up to 500 words, 40 characters each`);
+  };
+  words(ch.blocked, 'Blocked words');
+  words(ch.masked, 'Bleeped words');
+  ch.blocked = [...new Set(ch.blocked.map((w) => w.trim().toLowerCase()).filter(Boolean))];
+  ch.masked = [...new Set(ch.masked.map((w) => w.trim().toLowerCase()).filter(Boolean))];
   return p;
 }

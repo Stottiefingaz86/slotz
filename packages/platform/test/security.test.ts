@@ -81,8 +81,8 @@ describe('sign-in protection', () => {
     const s = await staff(p);
     const b = (await dispatch(p, 'admin', 'tfa', { action: 'begin' }, s.token)) as { secret: string };
     await dispatch(p, 'admin', 'tfa', { action: 'confirm', code: await nowCode(b.secret) }, s.token);
-    await expect(dispatch(p, 'admin', 'login', { email: 'owner@raw.test', password: 'owner-pass-1' })).rejects.toMatchObject({ code: 'TFA_REQUIRED' });
-    const again = (await dispatch(p, 'admin', 'login', { email: 'owner@raw.test', password: 'owner-pass-1', code: await nowCode(b.secret) })) as { token: string; user: { tfa: boolean } };
+    await expect(dispatch(p, 'admin', 'login', { email: 'owner@raw.test', password: 'k3-river-lamp-7' })).rejects.toMatchObject({ code: 'TFA_REQUIRED' });
+    const again = (await dispatch(p, 'admin', 'login', { email: 'owner@raw.test', password: 'k3-river-lamp-7', code: await nowCode(b.secret) })) as { token: string; user: { tfa: boolean } };
     expect(again.user.tfa).toBe(true);
     await reg(p, 'ann@raw.test'); // makes the platform keep a session secret in settings
     const p2 = new Platform({ store: (p as unknown as { store: MemoryStore }).store, books: new DemoBookSource(), playerAuth: true });
@@ -103,8 +103,8 @@ describe('sign-in protection', () => {
 });
 
 async function staff(p: Platform) {
-  if (!(await p.store.list('admins', { where: { email: 'owner@raw.test' } as never })).length) await p.createAdmin({ email: 'owner@raw.test', name: 'Owner', role: 'owner', password: 'owner-pass-1' }, 'test');
-  return (await dispatch(p, 'admin', 'login', { email: 'owner@raw.test', password: 'owner-pass-1' })) as { token: string };
+  if (!(await p.store.list('admins', { where: { email: 'owner@raw.test' } as never })).length) await p.createAdmin({ email: 'owner@raw.test', name: 'Owner', role: 'owner', password: 'k3-river-lamp-7' }, 'test');
+  return (await dispatch(p, 'admin', 'login', { email: 'owner@raw.test', password: 'k3-river-lamp-7' })) as { token: string };
 }
 
 describe('Player 360', () => {

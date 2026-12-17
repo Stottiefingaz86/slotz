@@ -21,7 +21,7 @@ import { SET_HEX, SET_NAME, money as fmtPrize } from './print.js';
 import { Sound } from './sound.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
-const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 const GAME = 'tycoon-street';
 type Card = { type: 'sets'; panels: SetsPanel[]; mult: number };

@@ -1,5 +1,5 @@
 /**
- * The shared print format for every Slotzi scratch card (set by Gold Bullion): engraved Cinzel type,
+ * The shared print format for every Raw scratch card (set by Gold Bullion): engraved Cinzel type,
  * Art Deco frames with cut corners and diamond markers, centred and widely spaced headings, an
  * emblem and a scroll round the name, a ticked medallion for the top prize, security waves and a
  * verification word under the latex, and topographic lines etched into the latex. Each card brings

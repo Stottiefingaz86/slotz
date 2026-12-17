@@ -1,7 +1,7 @@
 import { matches, sortPage, SORT_KEY, type ListQuery, type Store } from './store.js';
 import type { Coll, Collections } from './types.js';
 
-const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings', 'ledger', 'heads', 'recons', 'freeRounds', 'hooks', 'packs', 'packOpens', 'tourEntries', 'events', 'profiles', 'payments', 'rains'];
+const COLLS: Coll[] = ['operators', 'games', 'players', 'sessions', 'seeds', 'rounds', 'txs', 'accounts', 'stats', 'admins', 'adminSessions', 'audit', 'settings', 'ledger', 'heads', 'recons', 'freeRounds', 'hooks', 'packs', 'packOpens', 'tourEntries', 'events', 'profiles', 'payments', 'rains', 'creds', 'devices'];
 /**
  * Collections added after games shipped live in a second database. Every game page carries its own copy of
  * this store and opens the main database at version 4; raising that version would lock the shipped games out
@@ -15,7 +15,9 @@ const CRM: Coll[] = ['events', 'profiles'];
 const PAY: Coll[] = ['payments'];
 /** chat rains: their own database too */
 const RAIN: Coll[] = ['rains'];
-const MAIN = COLLS.filter((c) => !SIDE.includes(c) && !CRM.includes(c) && !PAY.includes(c) && !RAIN.includes(c));
+/** passkeys and devices seen: their own database too */
+const SEC: Coll[] = ['creds', 'devices'];
+const MAIN = COLLS.filter((c) => !SIDE.includes(c) && !CRM.includes(c) && !PAY.includes(c) && !RAIN.includes(c) && !SEC.includes(c));
 
 /**
  * IndexedDB store for the in-browser platform demo. Every page of the demo
@@ -29,8 +31,9 @@ export class IdbStore implements Store {
   private crm!: IDBDatabase;
   private pay!: IDBDatabase;
   private rain!: IDBDatabase;
+  private sec!: IDBDatabase;
   private dbFor(c: Coll) {
-    return SIDE.includes(c) ? this.side : CRM.includes(c) ? this.crm : PAY.includes(c) ? this.pay : RAIN.includes(c) ? this.rain : this.db;
+    return SIDE.includes(c) ? this.side : CRM.includes(c) ? this.crm : PAY.includes(c) ? this.pay : RAIN.includes(c) ? this.rain : SEC.includes(c) ? this.sec : this.db;
   }
   constructor(private name = 'slotmaker-platform') {}
 
@@ -67,6 +70,15 @@ export class IdbStore implements Store {
       const r = indexedDB.open(`${s.name}-pay`, 1);
       r.onupgradeneeded = () => {
         for (const c of PAY) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('IndexedDB blocked'));
+    });
+    s.sec = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(`${s.name}-sec`, 1);
+      r.onupgradeneeded = () => {
+        for (const c of SEC) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);

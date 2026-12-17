@@ -724,7 +724,7 @@ function wire() {
 
 // ------------------------------------------------------------------ start
 async function boot() {
-  // the gold Slotzi S (card backs, chips), relative to this page
+  // the brand mark (card backs, chips), relative to this page
   // card backs and chips carry the white-label mark
   const mark = (window as { __brand?: { mark?: string } }).__brand?.mark;
   document.documentElement.style.setProperty('--s-img', `url("${new URL(mark ?? './art/coin_s.png', location.href).href}")`);

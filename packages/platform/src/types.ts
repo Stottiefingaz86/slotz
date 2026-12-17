@@ -111,6 +111,9 @@ export interface Player {
   createdAt: number;
   lastSeenAt: number;
   blocked?: boolean;
+  /** chat: spam limits and strikes (see chat.ts), and any mute staff set */
+  chat?: import('./chat.js').ChatState;
+  chatMute?: { until: number; reason: string; by: string };
   /** reward id → when it was last claimed */
   claims?: Record<string, number>;
   /** collector progress per game (Lantern Lode's mine cart) */
@@ -157,6 +160,56 @@ export interface Player {
   refPaidUsd?: number;
   /** chat rain drops already collected, by rain id */
   rainClaims?: Record<string, number>;
+  /** where the account is signed in: each session key names one of these; removing it signs that device out */
+  sessions?: PlayerSessionInfo[];
+  /** browsers (device ids) this account has signed in from */
+  devices?: string[];
+  /** security events the player hasn't seen yet (a sign-in from a new device, a password change) */
+  secAlerts?: SecurityAlert[];
+  /** the password was found in a public breach at its last sign-in: the player is asked to change it */
+  pwBreached?: boolean;
+  passwordChangedAt?: number;
+}
+
+export interface PlayerSessionInfo {
+  id: string;
+  device: string;
+  ip: string;
+  country?: string;
+  deviceId?: string;
+  createdAt: number;
+  lastAt: number;
+  /** how it signed in */
+  via: 'password' | 'passkey' | 'signup';
+}
+
+export interface SecurityAlert {
+  id: string;
+  at: number;
+  kind: 'signin' | 'password' | 'passkey' | 'tfa' | 'signout';
+  text: string;
+}
+
+/** a passkey (WebAuthn credential) on a player or staff account */
+export interface Credential {
+  /** the credential id (base64url) */
+  id: string;
+  owner: 'player' | 'admin';
+  ownerId: string;
+  publicKey: string;
+  counter: number;
+  transports?: string[];
+  name: string;
+  createdAt: number;
+  lastUsedAt?: number;
+}
+
+/** a browser (device id) and the accounts seen on it: several accounts on one device is how bonus farms look */
+export interface DeviceSeen {
+  id: string;
+  players: string[];
+  firstAt: number;
+  lastAt: number;
 }
 
 /** a player's place in a tournament (one per player per tournament) */
@@ -396,6 +449,11 @@ export interface AdminSession {
   id: string;
   userId: string;
   expiresAt: number;
+  /** last use: a session left idle for an hour ends */
+  lastAt?: number;
+  /** signed in without a second factor where one is required: only setting up 2-step or a passkey is allowed */
+  limited?: boolean;
+  ip?: string;
 }
 
 export interface AuditEntry {
@@ -681,6 +739,8 @@ export interface Collections {
   profiles: PlayerProfile;
   payments: Payment;
   rains: RainDrop;
+  creds: Credential;
+  devices: DeviceSeen;
 }
 export type Coll = keyof Collections;
 
@@ -701,6 +761,8 @@ export class PlatformError extends Error {
       | 'BAD_SIGNATURE'
       /** signing in needs the code from the authenticator app */
       | 'TFA_REQUIRED'
+      /** a sensitive change: confirm with your password (and 2-step code), or a passkey */
+      | 'REAUTH_REQUIRED'
       | 'RATE_LIMITED',
     message?: string,
   ) {

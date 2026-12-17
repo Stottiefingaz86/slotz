@@ -30,7 +30,7 @@ function resultSound(x: number) {
 import { WheelView, fmtX, rgb, segColor } from './wheel.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
-const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 // ------------------------------------------------------------------ types and state
 type BetRes = { roundId: string; nonce: number; serverSeedHash: string; segment: number; x: number; win: number; balance: number };

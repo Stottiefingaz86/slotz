@@ -26,7 +26,7 @@ const snd = { sec: -1, wind: false };
 audio.song('music_wait');
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
-const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 // ------------------------------------------------------------------ types and state
 type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean };
@@ -650,7 +650,7 @@ async function start() {
     name: 'Crash',
     subtitle: 'RTP 99% · Max win 1,000,000× · Provably fair',
     currency: st.currency,
-    // Slotzi purple (the shell's default accent is a slot orange)
+    // Raw purple (the shell's default accent is a slot orange)
     theme: { '--sm-accent': 'var(--brand, #7c5cff)', '--sm-accent-2': 'var(--brand-2, #b6a4ff)', '--sm-accent-ink': 'var(--brand-ink, #fff)' },
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),

@@ -1,3 +1,5 @@
+// PixiJS without eval: the page runs under a strict Content Security Policy
+import 'pixi.js/unsafe-eval';
 import '@fontsource-variable/outfit';
 import '@fontsource/luckiest-guy';
 import '@fontsource/unbounded/700.css';

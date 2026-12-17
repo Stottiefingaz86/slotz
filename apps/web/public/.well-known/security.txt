@@ -1,0 +1,5 @@
+# Found a security problem? Please tell us first, privately. We reply within 2 working days.
+Contact: mailto:security@rawcasino.com
+Expires: 2027-12-31T23:00:00.000Z
+Preferred-Languages: en, es
+Policy: https://slotzi.vercel.app/.well-known/security.txt

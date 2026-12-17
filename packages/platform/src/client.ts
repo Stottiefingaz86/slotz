@@ -39,6 +39,24 @@ export function setPlayerToken(t: string | null) {
   }
 }
 
+/** the robot check's token (Cloudflare Turnstile), sent once with the next sign-in or sign-up */
+let human: string | null = null;
+export const setHumanToken = (t: string | null) => (human = t);
+
+/** a random id this browser keeps, so the casino can tell a new device from a known one (and spot shared devices) */
+export function deviceId() {
+  try {
+    let d = globalThis.localStorage?.getItem('slotzi.device');
+    if (!d) {
+      d = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      globalThis.localStorage?.setItem('slotzi.device', d);
+    }
+    return d;
+  } catch {
+    return '';
+  }
+}
+
 export class HttpClient implements PlatformClient {
   readonly kind = 'server' as const;
   token?: string;
@@ -47,7 +65,7 @@ export class HttpClient implements PlatformClient {
     const pt = scope === 'admin' ? '' : playerToken();
     const res = await fetch(`${this.base}api/${scope}/${method}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(this.token && scope === 'admin' ? { authorization: `Bearer ${this.token}` } : {}), ...(pt ? { 'x-player-token': pt } : {}) },
+      headers: { 'content-type': 'application/json', 'x-device': deviceId(), ...(human ? { 'x-turnstile': human } : {}), ...(this.token && scope === 'admin' ? { authorization: `Bearer ${this.token}` } : {}), ...(pt ? { 'x-player-token': pt } : {}) },
       body: JSON.stringify(args),
     });
     const out = await res.json().catch(() => ({ error: 'BAD_RESPONSE' }));
@@ -69,7 +87,12 @@ export class LocalClient implements PlatformClient {
   constructor(readonly platform: Platform, private base = '') {}
   async call<T>(scope: Scope, method: string, args: Record<string, unknown> = {}) {
     // structuredClone keeps the in-process demo honest (no shared object references)
-    return withBrand(scope, method, structuredClone(await dispatch(this.platform, scope, method, args, this.token)), this.base) as T;
+    const meta = { origin: globalThis.location?.origin, ua: globalThis.navigator?.userAgent, device: deviceId() };
+    const tok = scope === 'admin' ? this.token : playerToken() || undefined;
+    const out = structuredClone(await dispatch(this.platform, scope, method, args, tok, meta)) as { playerToken?: unknown };
+    // the browser Beta keeps its session key too, so sessions and devices work the same as on the server
+    if (scope === 'lobby' && out && typeof out.playerToken === 'string') setPlayerToken(out.playerToken);
+    return withBrand(scope, method, out, this.base) as T;
   }
 }
 

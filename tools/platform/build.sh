@@ -14,4 +14,6 @@ for meta in games/*/meta.json; do
   rm -rf "apps/web/dist/games/$id" && mkdir -p "apps/web/dist/games/$id"
   cp -r "games/$id/client/dist/." "apps/web/dist/games/$id/"
 done
+# Content-Security-Policy for every page: only our own scripts (and the human check) can run
+npx tsx tools/platform/csp.ts
 echo "platform built: $(du -sh apps/web/dist | cut -f1)"

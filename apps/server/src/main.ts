@@ -49,7 +49,16 @@ if (DATABASE_URL) {
 } else store = new SqliteStore(join(DATA_DIR, 'rgs.sqlite'));
 const books = new BuildBookSource(GAMES_DIR, join(DATA_DIR, 'books-cache'));
 // account calls from the lobby carry the player's session key; SESSION_SECRET signs them (one is kept in settings if unset)
-const platform = new Platform({ store, books, seamless: new SeamlessWallet(), launchBase: PUBLIC_URL, playerAuth: true, sessionSecret: process.env.SESSION_SECRET || undefined });
+const list = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const platform = new Platform({
+  store, books, seamless: new SeamlessWallet(), launchBase: PUBLIC_URL, playerAuth: true, sessionSecret: process.env.SESSION_SECRET || undefined,
+  // new passwords are checked against public breaches (Have I Been Pwned, k-anonymity); BREACH_CHECK=off to skip
+  breachCheck: process.env.BREACH_CHECK !== 'off',
+  // passkeys: the site's domain and the pages allowed to use them, e.g. WEBAUTHN_RP_ID=rawcasino.com, WEBAUTHN_ORIGINS=https://rawcasino.com
+  webauthn: { rpId: process.env.WEBAUTHN_RP_ID || undefined, origins: list(process.env.WEBAUTHN_ORIGINS) },
+  // staff must use a second factor (2-step code or passkey); STAFF_MFA=off only for a local test server
+  requireStaffMfa: process.env.STAFF_MFA !== 'off',
+});
 
 // ------------------------------------------------------------------ bootstrap
 
@@ -127,9 +136,49 @@ const SECURITY_HEADERS: Record<string, string> = {
   ...(PUBLIC_URL.startsWith('https://') ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' } : {}),
 };
 const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY_HEADERS });
+  // API answers are data only: nothing in them can run or be framed
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY_HEADERS, 'content-security-policy': "default-src 'none'; frame-ancestors 'none'", 'cross-origin-resource-policy': 'same-site' });
   res.end(JSON.stringify(body));
 };
+
+// ------------------------------------------------------------------ request checks
+
+/** who's asking, for sessions, new-device alerts and passkeys */
+const metaOf = (req: IncomingMessage) => ({
+  ip: ip(req),
+  ua: String(req.headers['user-agent'] ?? '').slice(0, 300),
+  country: String(req.headers['x-vercel-ip-country'] ?? req.headers['cf-ipcountry'] ?? '').slice(0, 2).toUpperCase() || undefined,
+  device: String(req.headers['x-device'] ?? '').replace(/[^\w-]/g, '').slice(0, 64) || undefined,
+  origin: String(req.headers.origin ?? '') || undefined,
+});
+
+/** the back office only answers these addresses, when set: ADMIN_IP_ALLOW=81.34.1.2,10.0.0.0/8 */
+const ADMIN_ALLOW = list(process.env.ADMIN_IP_ALLOW);
+const v4 = (a: string) => a.replace(/^::ffff:/, '').split('.').reduce((n, x) => (n << 8) + (Number(x) & 255), 0) >>> 0;
+const inRange = (addr: string, rule: string) => {
+  const [base, bits] = rule.split('/');
+  if (!bits) return addr.replace(/^::ffff:/, '') === base;
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(addr.replace(/^::ffff:/, ''))) return false;
+  const mask = Number(bits) === 0 ? 0 : (~0 << (32 - Number(bits))) >>> 0;
+  return (v4(addr) & mask) === (v4(base!) & mask);
+};
+const adminAllowed = (addr: string) => !ADMIN_ALLOW.length || ADMIN_ALLOW.some((r) => inRange(addr, r));
+
+/**
+ * Bot check on sign-up and sign-in (Cloudflare Turnstile), when TURNSTILE_SECRET is set: the page sends the widget's
+ * token in X-Turnstile and Cloudflare confirms a person solved it. TURNSTILE_SITE_KEY is handed to the page by /api/config.
+ */
+const TURNSTILE = process.env.TURNSTILE_SECRET;
+const BOT_CHECKED = new Set(['lobby/register', 'lobby/login', 'admin/login']);
+async function humanCheck(req: IncomingMessage, route: string) {
+  if (!TURNSTILE || !BOT_CHECKED.has(route)) return;
+  const token = String(req.headers['x-turnstile'] ?? '');
+  if (!token) throw new PlatformError('FORBIDDEN', 'Please complete the check that you’re not a robot');
+  const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: TURNSTILE, response: token, remoteip: ip(req) }) })
+    .then((x) => x.json() as Promise<{ success?: boolean }>)
+    .catch(() => ({ success: false }));
+  if (!r.success) throw new PlatformError('FORBIDDEN', 'The robot check didn’t pass: please try again');
+}
 
 const STATUS: Record<string, number> = {
   INVALID_SESSION: 401,
@@ -146,6 +195,7 @@ const STATUS: Record<string, number> = {
   WALLET_ERROR: 502,
   RATE_LIMITED: 429,
   TFA_REQUIRED: 401,
+  REAUTH_REQUIRED: 401,
 };
 
 // ------------------------------------------------------------------ rate limits (per IP, token bucket)
@@ -169,8 +219,12 @@ setInterval(() => {
 const LIMITS: [RegExp, number, number][] = [
   [/^\/api\/admin\/login$/, 0.2, 8], // 8 tries, then one every 5 s
   // signing in and up, email codes and 2FA: slow per address (accounts also lock after 8 wrong passwords or codes)
-  [/^\/api\/lobby\/(login|register|resendCode|finishSignup|tfa)$/, 0.2, 10],
+  [/^\/api\/lobby\/(login|register|resendCode|finishSignup|tfa|changePassword|signOutOthers|passkey\w*)$/, 0.2, 10],
+  [/^\/api\/admin\/passkey\w*$/, 0.2, 10],
   [/^\/api\/admin\/tfa$/, 0.2, 10],
+  // chat: the platform also holds each player to one message every 2 s; this stops floods before they reach it
+  [/^\/api\/lobby\/chatPost$/, 1, 5],
+  [/^\/api\/lobby\/chatReport$/, 0.1, 5],
   [/^\/api\/game\//, 20, 60],
   [/^\/api\//, 10, 40],
   [/^\/v1\//, 50, 200],
@@ -294,12 +348,18 @@ const server = createServer(async (req, res) => {
         break;
       }
     if (url.pathname.startsWith('/v1/')) return await operatorRoute(req, res, url);
+    // what the page needs to know before signing in (the bot-check widget's public key)
+    if (url.pathname === '/api/config') return json(res, 200, { turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || null });
     const m = /^\/api\/(game|lobby|admin)\/(\w+)$/.exec(url.pathname);
     if (m && req.method === 'POST') {
+      if (m[1] === 'admin' && !adminAllowed(ip(req))) throw new PlatformError('FORBIDDEN', 'the back office isn’t available from this network');
+      // a public server is set up from the host's settings (ADMIN_EMAIL/ADMIN_PASSWORD), never from a web form
+      if (m[1] === 'admin' && process.env.NODE_ENV === 'production' && (m[2] === 'setupOwner' || m[2] === 'needsSetup')) return m[2] === 'needsSetup' ? json(res, 200, { data: { setup: false } }) : json(res, 403, { error: 'FORBIDDEN', message: 'set up the owner from the host settings' });
+      await humanCheck(req, `${m[1]}/${m[2]}`);
       const args = JSON.parse((await body(req)) || '{}');
       // staff sign in with a Bearer token; players carry their session key in X-Player-Token
       const token = m[1] === 'admin' ? (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || undefined : String(req.headers['x-player-token'] ?? '') || undefined;
-      const data = await dispatch(platform, m[1] as Scope, m[2]!, args, token);
+      const data = await dispatch(platform, m[1] as Scope, m[2]!, args, token, metaOf(req));
       return json(res, 200, { data });
     }
     const w = /^\/mock-operator\/wallet\/(balance|debit|credit|rollback)$/.exec(url.pathname);

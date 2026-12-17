@@ -1,5 +1,6 @@
 import { skel } from './skel.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
+import { initSecurity, loadSecurity, mountHumanCheck, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
 import { card as tourCard, gameBlock as tourBlock, homeCard as tourHome, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
@@ -150,11 +151,11 @@ const store = {
 const state = {
   api: undefined as unknown as PlatformClient,
   // the brand the page head already applied (cached, or the build's default), so the first paint is right
-  studio: (window as { __brand?: { name?: string } }).__brand?.name ?? 'Slotzi',
+  studio: (window as { __brand?: { name?: string } }).__brand?.name ?? 'Raw Casino',
   /** the white-label logo (resolved URL), kept in step with the brand */
-  logo: (window as { __brand?: { logo?: string } }).__brand?.logo ?? './brand/slotzi.png',
+  logo: (window as { __brand?: { logo?: string } }).__brand?.logo ?? './brand/raw-casino-logo.png',
   /** the lockup / mark: the header shows this, the full logo is for loading screens and the footer */
-  mark: (window as { __brand?: { mark?: string } }).__brand?.mark ?? './brand/slotzi-120.png',
+  mark: (window as { __brand?: { mark?: string } }).__brand?.mark ?? './brand/raw-casino-rc.png',
   games: [] as LobbyGame[],
   currencies: ['USDT'],
   /** 'start' is the Home page (the studio's banner on top); 'home' is the Casino Lobby */
@@ -179,7 +180,7 @@ const byId = (id: string) => state.games.find((g) => g.id === id);
 /** every game is exactly one kind: an Original (crash, plinko…), a scratch card, or a slot */
 type Kind = 'slots' | 'originals' | 'scratch';
 /** our own games (everything from the house studios) are Originals: they count double towards VIP */
-const ORIGINAL_STUDIOS = ['Slotzi', 'Slotzi Originals'];
+const ORIGINAL_STUDIOS = ['Raw Studio', 'Raw Originals', 'Slotzi', 'Slotzi Originals'];
 const isOriginal = (g: LobbyGame) => (g as LobbyGame & { original?: boolean }).original ?? ORIGINAL_STUDIOS.includes(g.studio);
 const VIP2 = '<span class="vip2" tabindex="0" aria-describedby="vip2-tip">2× VIP<span class="vip2-tip" role="tooltip"><i class="vip2-ic" aria-hidden="true"></i><span><b>Double VIP progress</b>Every wager on our Originals counts twice towards your next VIP level.</span></span></span>';
 const scratchLast = (g: { tags: string[] }) => (g.tags.includes('scratch') ? 1 : 0);
@@ -562,6 +563,7 @@ function logout() {
   panel.classList.add('lo-panel');
   panel.querySelector('[data-lo-no]')!.addEventListener('click', close);
   panel.querySelector('[data-lo-yes]')!.addEventListener('click', () => {
+    if (REAL) void state.api.call('lobby', 'logout', { playerId: state.player }).catch(() => undefined);
     setPlayerToken(null);
     store.set('signedIn', '0');
     if (REAL) {
@@ -586,7 +588,7 @@ function signIn(mode: 'in' | 'up') {
   const A = '<path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.6ZM14.1 5.6c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.2Z"/>';
   const { panel, close } = modal(
     `<div class="au" data-au="${mode}">
-      <img class="au-logo" src="${esc(state.logo)}" alt="${esc(state.studio)}">
+      <img class="au-logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">
       <div class="au-tabs"><button data-au-t="in" class="${mode === 'in' ? 'on' : ''}">Sign in</button><button data-au-t="up" class="${mode === 'up' ? 'on' : ''}">Register</button></div>
       ${REAL ? '' : `<div class="au-soc">
         <button class="au-b" data-au-go><svg viewBox="0 0 24 24" aria-hidden="true">${G}</svg>Continue with Google</button>
@@ -596,11 +598,13 @@ function signIn(mode: 'in' | 'up') {
       <div class="au-or"><span>or with email</span></div>`}
       <form class="au-form" data-au-form>
         <input type="email" required placeholder="Email" autocomplete="email" value="${esc(prefs.email)}">
-        <input type="password" required minlength="${REAL ? 8 : 6}" placeholder="Password${REAL ? ' (8+ characters)' : ''}" autocomplete="current-password">
+        <input type="password" required placeholder="Password" autocomplete="current-password">
         ${REAL ? '<input class="au-tfa" name="tfa" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code from your authenticator app" hidden><p class="au-err" data-au-err hidden></p>' : ''}
         <input class="au-ref" name="ref" placeholder="Referral code (optional)" autocomplete="off" value="${esc(store.get('refIn', ''))}" ${mode === 'up' ? '' : 'hidden'}>
+        ${REAL ? '<div class="au-human" data-human hidden></div>' : ''}
         <button class="au-go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
       </form>
+      ${REAL && passkeysSupported() ? `<button type="button" class="au-pk" data-au-pk>${svg('shield')}Sign in with a passkey</button>` : ''}
       ${REAL
         ? `<p class="au-note">Beta: your account is checked by email and password. <button class="au-link" data-site="demo">Switch to the demo</button></p>`
         : '<p class="au-note">Demo: any of these signs you back in to your play-money account.</p>'}
@@ -608,6 +612,7 @@ function signIn(mode: 'in' | 'up') {
     { sheet: true },
   );
   panel.classList.add('au-panel');
+  if (REAL) void mountHumanCheck(panel.querySelector('[data-human]'));
   const done = () => {
     store.set('signedIn', '1');
     close();
@@ -632,6 +637,24 @@ function signIn(mode: 'in' | 'up') {
       return;
     }
     if (t.closest('[data-au-go]')) done();
+    // a passkey: no password at all (Face ID, fingerprint or the device PIN)
+    if (t.closest('[data-au-pk]')) {
+      const err = panel.querySelector<HTMLElement>('[data-au-err]');
+      void passkeySignIn()
+        .then((r) => {
+          state.player = r.playerId;
+          playerChanged();
+          store.set('player', r.playerId);
+          prefs.nick = r.name;
+          store.set('nick', r.name);
+          done();
+        })
+        .catch((er) => {
+          if (!err) return;
+          err.hidden = false;
+          err.textContent = (er as Error)?.name === 'NotAllowedError' ? 'The passkey sign-in was cancelled.' : errMsg(er);
+        });
+    }
   });
   panel.querySelector('[data-au-form]')!.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -646,7 +669,7 @@ function signIn(mode: 'in' | 'up') {
       go.disabled = true;
       try {
         const tfaIn = panel.querySelector<HTMLInputElement>('.au-tfa')!;
-        const r = await state.api.call<{ playerId: string; name: string; verified?: boolean; testCode?: string }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency, ...(tfaIn.hidden ? {} : { code: tfaIn.value.replace(/\D/g, '') }) });
+        const r = await state.api.call<{ playerId: string; name: string; verified?: boolean; testCode?: string; pwBreached?: boolean }>('lobby', up ? 'register' : 'login', { email: em, password: pw, currency: state.currency, ...(tfaIn.hidden ? {} : { code: tfaIn.value.replace(/\D/g, '') }) });
         state.player = r.playerId;
         playerChanged();
         if (r.verified === false) {
@@ -668,6 +691,12 @@ function signIn(mode: 'in' | 'up') {
         store.set('nick', r.name);
         if (up && code) await state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code }).catch(() => undefined);
         done();
+        // the password was found in a breach elsewhere: ask them to change it now
+        if (r.pwBreached)
+          toast('This password has appeared in a data breach on another site, so attackers may try it here. Change it now.', 'warn', {
+            title: 'Change your password', ms: 15000,
+            action: { label: 'Change it', run: () => { stSec = 'security'; state.view = 'settings'; renderContent(); } },
+          });
       } catch (er) {
         go.disabled = false;
         err.hidden = false;
@@ -745,20 +774,22 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
   let timer = 0;
   const draw = () => {
     clearInterval(timer);
-    if (st.step === 1)
+    if (st.step === 1) {
       root.innerHTML = `${head()}<h2>Create your account</h2><p class="ob-sub">Takes under a minute. Play straight after.</p>
         <form class="ob-form" data-ob1>
           <label class="ob-f"><span>Email</span><input name="email" type="email" required autocomplete="email" value="${esc(st.email)}" placeholder="you@example.com" data-v="email"><small class="ob-hint" data-hint="email"></small></label>
-          <label class="ob-f"><span>Password</span><span class="ob-pw"><input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="8+ characters" data-v="pw"><button type="button" data-ob-eye aria-label="Show password">${svg('eye')}</button></span>
-            <ul class="ob-rules" data-rules><li data-r="len">8+ characters</li><li data-r="let">A letter</li><li data-r="num">A number</li></ul></label>
+          <label class="ob-f"><span>Password</span><span class="ob-pw"><input name="password" type="password" required minlength="10" autocomplete="new-password" placeholder="10+ characters" data-v="pw"><button type="button" data-ob-eye aria-label="Show password">${svg('eye')}</button></span>
+            <ul class="ob-rules" data-rules><li data-r="len">10+ characters</li><li data-r="let">A letter</li><li data-r="num">A number</li></ul></label>
           <button type="button" class="ob-ref" data-ob-ref>+ Add a referral code</button>
           <label class="ob-f" data-ob-refbox hidden><span>Referral code</span><input name="ref" autocomplete="off" value="${esc(store.get('refIn', ''))}"></label>
           <label class="ob-check"><input type="checkbox" name="age" required><span>I'm 18 or older and accept the <a href="#" data-ob-terms>Terms</a> and <a href="#" data-ob-terms>Privacy Policy</a>.</span></label>
           ${errHtml()}
+          ${REAL ? '<div class="au-human" data-human hidden></div>' : ''}
           <button class="ob-go">Continue</button>
         </form>
         <p class="ob-foot">Already have an account? <button class="ob-link" data-ob-in>Sign in</button></p>`;
-    else if (st.step === 2) {
+      if (REAL) void mountHumanCheck(root.querySelector('[data-human]'));
+    } else if (st.step === 2) {
       root.innerHTML = `${head()}<h2>Pick a username, confirm your email</h2><p class="ob-sub">We sent a 6-digit code to <b>${esc(st.email)}</b>.</p>
         ${st.code ? `<div class="ob-test"><span>Test mode, no email service yet. Your code is <code>${esc(st.code)}</code></span><button type="button" data-ob-fill>Fill in</button></div>` : !REAL ? '<div class="ob-test"><span>Demo: any 6 digits work.</span></div>' : ''}
         <form class="ob-form" data-ob2>
@@ -806,7 +837,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
     const go = root.querySelector<HTMLButtonElement>('.ob-go');
     if (st.step === 1) {
       const em = val('email').trim(), pw = val('pw');
-      const rules = { len: pw.length >= 8, let: /[A-Za-z]/.test(pw), num: /\d/.test(pw) };
+      const rules = { len: pw.length >= 10, let: /[A-Za-z]/.test(pw), num: /\d/.test(pw) };
       root.querySelectorAll<HTMLElement>('[data-rules] [data-r]').forEach((li) => li.classList.toggle('ok', rules[li.dataset.r as keyof typeof rules]));
       const emOk = EMAIL.test(em);
       const emIn = root.querySelector<HTMLInputElement>('[data-v="email"]')!;
@@ -989,7 +1020,7 @@ function settingsPage() {
     const acct = REAL && !!me?.email;
     const on = acct ? !!me?.tfa : !!fl.tfa;
     let tfa = '';
-    if (on) tfa = `<div class="st-ok">${svg('shield')}<span><b>Two-factor is on</b><small>Signing in asks for a code from your authenticator app.</small></span></div>${acct ? '<form class="st-form" data-st-form="tfaoff"><label class="st-f"><small>To turn it off, enter a code from the app</small><input name="offcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"></label></form>' : ''}`;
+    if (on) tfa = `<div class="st-ok">${svg('shield')}<span><b>Two-factor is on</b><small>Signing in asks for a code from your authenticator app.</small></span></div>${acct ? '<form class="st-form st-2" data-st-form="tfaoff"><label class="st-f"><small>To turn it off: your password</small><input name="offpw" type="password" autocomplete="current-password"></label><label class="st-f"><small>and a code from the app</small><input name="offcode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"></label></form>' : ''}`;
     else if (acct && !fl.tfaPending) {
       // the server makes the secret; the card fills in once it arrives
       tfa = '<p class="st-p">Setting up…</p>';
@@ -1003,6 +1034,16 @@ function settingsPage() {
       tfa = `<p class="st-p">Scan the QR code, or type the key into your authenticator app (Google Authenticator, 1Password, Authy).</p>
         <div class="st-2fa"><img class="st-qr" data-st-qr alt="Two-factor QR code" width="148" height="148"><div class="st-f"><small>Key</small><span class="st-key"><code>${esc(sec.replace(/(.{4})/g, '$1 ').trim())}</code><button type="button" class="st-copy" data-st-copykey="${esc(sec)}">Copy</button></span></div></div>
         <form class="st-form st-2" data-st-form="tfa">${pw('pw2', 'Password', 'current-password')}<label class="st-f"><small>Code from the app <i>*</i></small><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required></label></form>`;
+    }
+    if (acct) {
+      // a real account: everything here talks to the server
+      if (!secInfo) void loadSecurity().then(() => state.view === 'settings' && stSec === 'security' && renderContent());
+      const t2 = card('Two-step sign-in', tfa, on ? '<button class="st-ghost" data-st-tfa-off>Turn off</button>' : '<button class="st-save" data-st-submit="tfa">Turn on</button>', on ? '<em class="st-chip ok">On</em>' : '<em class="st-chip">Recommended</em>');
+      const parts = securityCards(card, pw);
+      // order: password, passkeys, 2-step, devices, activity
+      const at = parts.indexOf('<div class="st-card"', parts.indexOf('<div class="st-card"', 1) + 1);
+      body = at > 0 ? parts.slice(0, at) + t2 + parts.slice(at) : parts + t2;
+      return acctShell('Settings', 'settings', menu.map(([k, l]) => [k, l, k === stSec]), `<div class="st-stack">${body}</div>`, 'data-st-sec');
     }
     body =
       card('Password', `<form class="st-form st-pwf" data-st-form="pw">${pw('old', 'Current password', 'current-password')}${pw('new', 'New password')}${pw('again', 'Confirm new password')}</form>`, '<button class="st-save" data-st-submit="pw">Save</button>') +
@@ -1096,6 +1137,7 @@ function bindSettings(root: HTMLElement) {
 }
 /** clicks inside Settings (sections, eyes, copy, submit buttons in card footers) */
 async function settingsClick(t: HTMLElement) {
+  if (REAL && me?.email && (await securityClick(t))) return true;
   const sec = t.closest<HTMLElement>('[data-st-sec]');
   if (sec) {
     stSec = sec.dataset.stSec!;
@@ -1117,8 +1159,10 @@ async function settingsClick(t: HTMLElement) {
   if (t.closest('[data-st-tfa-off]')) {
     if (REAL && me?.email) {
       const code = (document.querySelector<HTMLInputElement>('[data-st-form="tfaoff"] input[name=offcode]')?.value ?? '').replace(/\D/g, '');
-      if (code.length !== 6) return void toast('Enter the 6-digit code from your authenticator app to turn two-factor off.', 'warn', { title: 'Code needed' }), true;
-      void state.api.call('lobby', 'tfa', { playerId: state.player, action: 'off', code }).then(async () => {
+      const password = document.querySelector<HTMLInputElement>('[data-st-form="tfaoff"] input[name=offpw]')?.value ?? '';
+      if (!password || code.length !== 6) return void toast('Enter your password and the 6-digit code from your authenticator app to turn two-factor off.', 'warn', { title: 'Confirm it’s you' }), true;
+      void state.api.call('lobby', 'tfa', { playerId: state.player, action: 'off', code, password }).then(async () => {
+        await loadSecurity();
         setFlag('tfaPending', '');
         await loadMe();
         toast('Sign-ins no longer ask for a code.', 'info', { title: 'Two-factor is off' });
@@ -3259,6 +3303,11 @@ async function loadMe() {
   try {
     const a = await state.api.call<{ exists: boolean; email: string | null; name: string; verified: boolean; tfa?: boolean }>('lobby', 'account', { playerId: state.player });
     me = a.exists ? a : null;
+    // security events (a sign-in on a new device, a password change) also land in the bell, once each
+    if (me?.email) {
+      const sec = await loadSecurity();
+      for (const x of sec?.alerts ?? []) addNote({ id: `sec-${x.id}`, kind: 'account', title: 'Security alert', body: `${x.text}. Not you? Change your password and sign out other devices.`, go: 'data-sec-open' });
+    }
   } catch {
     /* keep the last */
   }
@@ -3566,6 +3615,7 @@ async function boot() {
   });
   await loadPacks();
   shell();
+  initSecurity({ api: () => state.api, player: () => state.player, esc, svg, toast, modal, errMsg, refresh: () => renderContent() });
   initPanel({
     svg,
     esc,
@@ -3755,6 +3805,12 @@ async function boot() {
       return;
     }
     if (t.closest('[data-logout]')) return logout();
+    if (t.closest('[data-sec-open]')) {
+      stSec = 'security';
+      state.view = 'settings';
+      renderContent();
+      return window.scrollTo({ top: 0 });
+    }
     // a reward's "how to earn it" button: the Rewards panel gets out of the way
     if (t.closest('.btn-claim.go, .btn-claim.dep')) $('[data-rw-pop]').hidden = true;
     const si = t.closest<HTMLElement>('[data-signin]');
@@ -3932,6 +3988,6 @@ async function boot() {
 
 boot().catch((e) => {
   const pl = document.querySelector('#preload .pl');
-  if (pl) pl.innerHTML = `<img data-brand-logo src="./brand/slotzi.png" alt="${esc(state.studio)}"><p class="err">Could not load the lobby: ${esc(errMsg(e))}</p>`;
+  if (pl) pl.innerHTML = `<img data-brand-logo src="./brand/raw-casino-logo.png" alt="${esc(state.studio)}"><p class="err">Could not load the lobby: ${esc(errMsg(e))}</p>`;
   else $('#app').innerHTML = `<div class="boot">Could not load the lobby: ${esc(errMsg(e))}</div>`;
 });

@@ -25,7 +25,7 @@ export interface Brand {
   poweredBy: boolean;
 }
 
-export const DEFAULT_BRAND: Brand = { name: 'Slotzi', logo: 'brand/slotzi.png', mark: 'brand/slotzi-120.png', accent: '#7c5cff', accent2: '#b6a4ff', ink: '#ffffff', poweredBy: true };
+export const DEFAULT_BRAND: Brand = { name: 'Raw Casino', logo: 'brand/raw-casino-logo.png', mark: 'brand/raw-casino-rc.png', accent: '#8500fd', accent2: '#bc73fe', ink: '#ffffff', poweredBy: true };
 
 /** Ready-made accents for the branding page (no yellow or gold) */
 export const BRAND_PRESETS: { name: string; accent: string }[] = [

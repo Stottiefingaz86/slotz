@@ -30,7 +30,7 @@ function landSound(x: number) {
 import { Board, bucketRgb, fmtX, rgb } from './board.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
-const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 // ------------------------------------------------------------------ types and state
 type BetRes = { roundId: string; nonce: number; serverSeedHash: string; path: number; bucket: number; x: number; win: number; balance: number };

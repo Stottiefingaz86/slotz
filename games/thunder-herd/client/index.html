@@ -25,7 +25,7 @@
   </head>
   <body>
     <div id="stage"></div>
-    <div id="boot"><img class="logo" src="./art/logo.png" alt="Thunder Herd"><div class="bar"><i></i></div><div class="powered"><span>Powered by</span><img data-brand-logo src="./art/slotzi.png" alt="Slotzi"></div></div>
+    <div id="boot"><img class="logo" src="./art/logo.png" alt="Thunder Herd"><div class="bar"><i></i></div><div class="powered"><span>By</span><img src="./art/raw-studio.png" alt="Raw Studio"></div></div>
     <script>(function () { var n = 0, i = document.querySelector('#boot .bar i'); function set(p) { if (i) i.style.width = (p * 100).toFixed(1) + '%'; } set(0.06); document.addEventListener('sm:load', function () { n++; set(Math.min(0.92, 1 - Math.pow(0.84, n + 1))); }); })();</script>
     <script type="module" src="./main.ts"></script>
   </body>

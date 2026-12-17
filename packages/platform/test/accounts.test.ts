@@ -27,7 +27,7 @@ describe('casino accounts (Real Site)', () => {
   it('rejects a bad email and a short password', async () => {
     const p = await setup(0);
     await expect(dispatch(p, 'lobby', 'register', { email: 'nope', password: 'longenough1' })).rejects.toThrow(/valid email/);
-    await expect(dispatch(p, 'lobby', 'register', { email: 'a@b.co', password: 'short' })).rejects.toThrow(/8 characters/);
+    await expect(dispatch(p, 'lobby', 'register', { email: 'a@b.co', password: 'short' })).rejects.toThrow(/10 characters/);
     await expect(dispatch(p, 'lobby', 'register', { email: 'a@b.co', password: 'nonumbershere' })).rejects.toThrow(/letter and a number/);
     await expect(dispatch(p, 'lobby', 'register', { email: 'a@b.c', password: 'longenough1' })).rejects.toThrow(/valid email/);
   });
@@ -41,10 +41,10 @@ describe('casino accounts (Real Site)', () => {
   it('sets up the owner once, makes test accounts with a logged opening balance, and never shows password hashes', async () => {
     const p = await setup(0);
     expect(await dispatch(p, 'admin', 'needsSetup')).toEqual({ setup: true });
-    const { token } = await dispatch(p, 'admin', 'setupOwner', { name: 'Chris', email: 'owner@raw.test', password: 'owner-pass-1' }) as { token: string };
+    const { token } = await dispatch(p, 'admin', 'setupOwner', { name: 'Chris', email: 'owner@raw.test', password: 'k3-river-lamp-7' }) as { token: string };
     expect(await dispatch(p, 'admin', 'needsSetup')).toEqual({ setup: false });
-    await expect(dispatch(p, 'admin', 'setupOwner', { name: 'X', email: 'x@raw.test', password: 'another-pass' })).rejects.toThrow(/already set up/);
-    const t = await dispatch(p, 'admin', 'createTestPlayer', { email: 'tester@raw.test', password: 'tester-pass1', name: 'tester-1', currency: 'USDT', balance: 250 * MICRO }, token) as { id: string };
+    await expect(dispatch(p, 'admin', 'setupOwner', { name: 'X', email: 'x@raw.test', password: 'zz-another-pass9' })).rejects.toThrow(/already set up/);
+    const t = await dispatch(p, 'admin', 'createTestPlayer', { email: 'tester@raw.test', password: 'tq-pine-4410x', name: 'tester-1', currency: 'USDT', balance: 250 * MICRO }, token) as { id: string };
     expect(await p.playerBalance(t.id)).toBe(250 * MICRO);
     const list = await dispatch(p, 'admin', 'players', {}, token) as { rows: Record<string, unknown>[] };
     expect(list.rows[0]!.test).toBe(true);
@@ -53,7 +53,7 @@ describe('casino accounts (Real Site)', () => {
     const one = await dispatch(p, 'admin', 'player', { id: t.id }, token) as { player: Record<string, unknown> };
     expect(one.player.passwordHash).toBeUndefined();
     // the test account signs in on the site
-    const r = await dispatch(p, 'lobby', 'login', { email: 'tester@raw.test', password: 'tester-pass1' }) as { playerId: string };
+    const r = await dispatch(p, 'lobby', 'login', { email: 'tester@raw.test', password: 'tq-pine-4410x' }) as { playerId: string };
     expect(`${HOUSE}:${r.playerId}`).toBe(t.id);
   });
 

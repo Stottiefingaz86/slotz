@@ -2,6 +2,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './admin.css';
 import { connect, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { mountHumanCheck, passkeysSupported } from './acctsec.js';
 import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { barChart, C, lineChart } from './charts.js';
@@ -12,7 +13,7 @@ import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js'
 import { EVENT_TYPES } from '../../../packages/platform/src/crm.js';
 
 /** the white-label name in force */
-let brandName = 'Slotzi';
+let brandName = 'Raw Casino';
 
 const M = 1_000_000;
 const DAY = 86_400_000;
@@ -88,6 +89,7 @@ const ICON: Record<string, string> = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   palette: '<path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 004-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   rain: '<path d="M4 12a8 8 0 0116 0z"/><path d="M12 12v6a2 2 0 01-4 0M7 21l-1 1M17 17l-1 2M20 13l-1 2"/>',
   pulse: '<circle cx="12" cy="12" r="2.2"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9M4.6 4.6a10.5 10.5 0 000 14.8M19.4 4.6a10.5 10.5 0 010 14.8"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
@@ -101,7 +103,7 @@ const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
 type Area = { id: string; label: string; icon: string; blurb: string; pages: [string, string, string][] };
 const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['reports', 'Reports', 'reports']] },
-  { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds']] },
+  { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'The games and the round server', pages: [['games', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['rgs', 'RGS health', 'rgs']] },
@@ -130,7 +132,7 @@ function renderAreaMenu(page: string) {
 function setupView(err = '') {
   $('#app').innerHTML = `<div class="login">
     <form class="login-card" data-setup>
-      <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Back office</span></div>
+      <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Back office</span></div>
       <h1>Set up your back office</h1>
       <p class="lede">This is the Beta: no demo staff, players or activity. Create the owner account; you can add your team after.</p>
       <label>Your name<input name="name" autocomplete="name" required></label>
@@ -164,7 +166,7 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
       .catch(() => undefined);
   $('#app').innerHTML = `<div class="login">
     <form class="login-card" data-login>
-      <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Back office</span></div>
+      <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Back office</span></div>
       <h1>Sign in</h1>
       <p class="lede">Games, operators, players and maths in one place.</p>
       <label>Email<input name="email" type="email" autocomplete="username" required value="${esc(keep?.email ?? (demo ? 'owner@slotzi.dev' : ''))}"></label>
@@ -173,16 +175,34 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
       ${err ? `<div class="err">${esc(err)}</div>` : ''}
       <button class="btn gold" type="submit">Sign in</button>
       ${demo ? `<p class="demo muted">Demo accounts, password <code>demo</code>: <code>owner@</code> <code>finance@</code> <code>support@</code> <code>viewer@slotzi.dev</code>. Each role sees only what it can change.</p>` : ''}
+      <div class="au-human" data-human hidden></div>
+      ${passkeysSupported() && api.kind !== 'browser' ? `<button type="button" class="btn ghost" data-pk-login>Sign in with a passkey</button>` : ''}
       <a class="login-back" href="../">← Back to the casino</a>
     </form></div>`;
+  void mountHumanCheck($('[data-human]'), '../');
+  $('[data-pk-login]')?.addEventListener('click', async () => {
+    try {
+      const { startAuthentication } = await import('@simplewebauthn/browser');
+      const optionsJSON = await api.call<Parameters<typeof startAuthentication>[0]['optionsJSON']>('admin', 'passkeyLoginOptions', {});
+      const response = await startAuthentication({ optionsJSON });
+      const r = await api.call<{ token: string; user: SafeUser }>('admin', 'passkeyLogin', { response });
+      api.token = r.token;
+      ss.set('sm.adm', r.token);
+      me = r.user;
+      await start();
+    } catch (er) {
+      loginView((er as Error)?.name === 'NotAllowedError' ? 'The passkey sign-in was cancelled.' : errMsg(er));
+    }
+  });
   $('[data-login]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
     try {
-      const r = await api.call<{ token: string; user: SafeUser }>('admin', 'login', { email: f.get('email'), password: f.get('password'), code: f.get('code') ?? undefined });
+      const r = await api.call<{ token: string; user: SafeUser; mustSetupMfa?: boolean }>('admin', 'login', { email: f.get('email'), password: f.get('password'), code: f.get('code') ?? undefined });
       api.token = r.token;
       ss.set('sm.adm', r.token);
       me = r.user;
+      if (r.mustSetupMfa) return mfaSetupView();
       await start();
     } catch (er) {
       // two-factor on: the same form asks for the code
@@ -197,7 +217,7 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
 function layout() {
   $('#app').innerHTML = `
   <aside class="nav">
-    <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Office</span></div>
+    <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Office</span></div>
     <div class="nav-cols">
       <div class="rail" aria-label="Areas">${AREAS.map((a) => `<a href="#/${a.pages[0]![0]}" data-area="${a.id}" title="${esc(a.blurb)}">${ic(a.icon)}<span>${a.label}</span></a>`).join('')}</div>
       <nav data-area-menu></nav>
@@ -287,6 +307,7 @@ async function route() {
     else if (page === 'recon') await reconPage(q);
     else if (page === 'promos') await promosPage();
     else if (page === 'rain') await rainPage();
+    else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
@@ -976,6 +997,7 @@ async function playerPage(id: string, tab = 'overview') {
     canW && d.security.tfa ? '<button class="btn ghost sm" data-sup="resetTfa">Remove 2FA</button>' : '',
     canW && p.email ? '<button class="btn ghost sm" data-sup="signOut">Sign out everywhere</button>' : '',
     canW && p.email ? '<button class="btn ghost sm" data-kyc>KYC</button>' : '',
+    canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute in chat' : 'Mute in chat'}</button>` : '',
     canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'danger'}" data-block>${p.blocked ? 'Unblock' : 'Block'}</button>` : '',
   ].join('');
   const TABS: [string, string][] = [['overview', 'Overview'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['txs', 'Transactions'], ['bonuses', 'Bonuses'], ['activity', `Activity <small>${num(d.events.length)}</small>`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['history', 'History']];
@@ -1124,6 +1146,33 @@ async function playerPage(id: string, tab = 'overview') {
       }
     }),
   );
+  $('[data-chatmute]')?.addEventListener('click', async () => {
+    if ((p.chatMute?.until ?? 0) > Date.now()) {
+      try {
+        await call('chatMute', { id, minutes: 0 });
+        toast('Unmuted in chat', 'ok');
+        void playerPage(id, tab);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+      return;
+    }
+    const { panel, close } = modal(`<span class="kicker">Chat</span><h2>Mute ${esc(p.name ?? p.externalId)} in chat?</h2><p class="muted small">They can still play; they just can't post in chat until it ends. They see the reason when they try.</p>
+      <form class="form" data-mu><label>For<select name="minutes"><option value="10">10 minutes</option><option value="60" selected>1 hour</option><option value="1440">24 hours</option><option value="10080">7 days</option><option value="525600">Permanently (1 year)</option></select></label>
+      <label>Reason <small>shown to the player</small><input name="reason" required maxlength="120" placeholder="e.g. spamming links"></label><button class="btn danger sm">Mute</button></form>`);
+    panel.querySelector('[data-mu]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target as HTMLFormElement);
+      try {
+        await call('chatMute', { id, minutes: Number(f.get('minutes')), reason: f.get('reason') });
+        close();
+        toast('Muted in chat', 'ok');
+        void playerPage(id, tab);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
   $('[data-block]')?.addEventListener('click', () => {
     if (p.blocked) {
       void call('setPlayerBlocked', { id, blocked: false }).then(() => {
@@ -2004,6 +2053,74 @@ async function promosPage() {
 
 type RainRow = { id: string; kind: 'house' | 'pot' | 'admin'; seedUsd: number; entryUsd: number; seats: number; winShare?: number; opensAt: number; closesAt: number; status: 'open' | 'drawn'; entrants: { name: string }[]; serverSeedHash: string; serverSeed?: string; winners?: { name: string; amountUsd: number }[]; eachUsd?: number; potUsd: number; drawnAt?: number; createdBy?: string };
 const RAIN_KIND: Record<string, string> = { house: 'Free rain', pot: 'Rain Pot', admin: 'Staff rain' };
+type ChatLog = { at: number; actor: string; target: string; action: string; detail?: Record<string, unknown> };
+/** Chat safety: the spam limits, staff word lists, and what the filters and players flagged this week */
+async function chatSafetyPage() {
+  title('Chat safety');
+  const [d, pr] = await Promise.all([call<{ reports: ChatLog[]; blocked: ChatLog[]; mutes: ChatLog[]; counts: { reports: number; blocked: number; mutes: number } }>('chatSafety', { days: 7 }), call<{ chat: { enabled: boolean; minGapSec: number; burst: number; burstSec: number; maxLen: number; needVerified: boolean; needWager: boolean; blocked: string[]; masked: string[] } }>('promos')]);
+  const ch = pr.chat;
+  const w = can('settings:write');
+  const dis = w ? '' : 'disabled';
+  const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const who = (pid: string) => `<a class="lnk" href="#/player/${encodeURIComponent(pid)}">${esc(pid.split(':').slice(1).join(':') || pid)}</a>`;
+  const WHY: Record<string, string> = { spam: 'Spam', scam: 'Scam or links', abuse: 'Abuse or hate', other: 'Other' };
+  const MUTE: Record<string, string> = { 'chat.autoMute': 'Auto-muted', 'chat.mute': 'Muted by staff', 'chat.unmute': 'Unmuted' };
+  page(`
+    <div class="page-h"><p class="muted">Every message is checked before anyone sees it: links, contact details, wallet addresses and scam lines are blocked; hate, slurs and threats are blocked; swearing is bleeped. Players who flood or break the rules twice in a day are muted, for longer each time (1 min, 5 min, 1 hour, 24 hours). Messages are plain text, so nothing in chat can run code.</p></div>
+    <section class="kpis kpis4">
+      <div class="kpi"><span>Reports (7 days)</span><b>${d.counts.reports}</b></div>
+      <div class="kpi"><span>Messages blocked</span><b>${d.counts.blocked}</b></div>
+      <div class="kpi"><span>Mutes</span><b>${d.counts.mutes}</b></div>
+      <div class="kpi"><span>Chat</span><b>${ch.enabled ? 'Open' : 'Closed'}</b></div>
+    </section>
+    <form class="card form" data-chat-set>
+      <div class="card-h"><h2>Rules</h2></div>
+      <div class="chk">
+        <label><input type="checkbox" name="enabled" ${ch.enabled ? 'checked' : ''} ${dis}> Chat open</label>
+        <label><input type="checkbox" name="needVerified" ${ch.needVerified ? 'checked' : ''} ${dis}> Confirmed email to chat</label>
+        <label><input type="checkbox" name="needWager" ${ch.needWager ? 'checked' : ''} ${dis}> A real-money bet to chat</label>
+      </div>
+      <div class="pgrid">
+        <label>Seconds between messages<input name="minGapSec" type="number" min="0" max="60" step="1" value="${ch.minGapSec}" ${dis}></label>
+        <label>Most messages in a burst<input name="burst" type="number" min="2" max="50" step="1" value="${ch.burst}" ${dis}></label>
+        <label>Burst window (seconds)<input name="burstSec" type="number" min="5" max="300" step="1" value="${ch.burstSec}" ${dis}></label>
+        <label>Longest message (characters)<input name="maxLen" type="number" min="20" max="500" step="1" value="${ch.maxLen}" ${dis}></label>
+      </div>
+      <div class="pgrid">
+        <label>Also blocked <small>one per line; on top of the built-in hate and scam lists</small><textarea name="blocked" rows="5" ${dis} placeholder="rival-casino">${esc(ch.blocked.join('\n'))}</textarea></label>
+        <label>Also bleeped <small>one per line; shown as f***</small><textarea name="masked" rows="5" ${dis}>${esc(ch.masked.join('\n'))}</textarea></label>
+      </div>
+      ${w ? '<button class="btn gold sm" type="submit">Save rules</button>' : ''}
+    </form>
+    <div class="card"><div class="card-h"><h2>Reports</h2><span class="muted small">From players, newest first</span></div>
+      ${d.reports.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Reported</th><th>Why</th><th>Message</th><th>By</th></tr></thead><tbody>
+        ${d.reports.map((r) => `<tr><td class="nowrap">${when(r.at)}</td><td>${esc(r.target)}</td><td>${WHY[String(r.detail?.why)] ?? esc(String(r.detail?.why ?? ''))}</td><td>${esc(String(r.detail?.text ?? '')) || '<span class="muted">—</span>'}</td><td>${who(r.actor)}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty small">No reports this week.</div>'}
+    </div>
+    <div class="card"><div class="card-h"><h2>Blocked messages</h2><span class="muted small">Never shown in chat</span></div>
+      ${d.blocked.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Player</th><th>Message</th></tr></thead><tbody>
+        ${d.blocked.map((r) => `<tr><td class="nowrap">${when(r.at)}</td><td>${who(r.target)}</td><td>${esc(String(r.detail?.text ?? ''))}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty small">Nothing blocked this week.</div>'}
+    </div>
+    <div class="card"><div class="card-h"><h2>Mutes</h2></div>
+      ${d.mutes.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Player</th><th>What</th><th>Until</th><th>Reason</th><th>By</th></tr></thead><tbody>
+        ${d.mutes.map((r) => `<tr><td class="nowrap">${when(r.at)}</td><td>${who(r.target)}</td><td>${MUTE[r.action] ?? r.action}</td><td class="nowrap">${r.detail?.until ? when(Number(r.detail.until)) : r.detail?.minutes ? when(r.at + Number(r.detail.minutes) * 60_000) : '—'}</td><td>${esc(String(r.detail?.reason ?? ''))}</td><td>${esc(r.actor)}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty small">No mutes this week.</div>'}
+    </div>`);
+  $('[data-page]').querySelector<HTMLFormElement>('[data-chat-set]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const lines = (k: string) => String(f.get(k) ?? '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+    try {
+      await call('updatePromos', { patch: { chat: { enabled: f.has('enabled'), needVerified: f.has('needVerified'), needWager: f.has('needWager'), minGapSec: Number(f.get('minGapSec')), burst: Number(f.get('burst')), burstSec: Number(f.get('burstSec')), maxLen: Number(f.get('maxLen')), blocked: lines('blocked'), masked: lines('masked') } } });
+      toast('Chat rules saved', 'ok');
+      void chatSafetyPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
 /** Chat rain: every draw (who joined, who won, the fair seed) and a button to start one now */
 async function rainPage() {
   title('Chat rain');
@@ -2116,6 +2233,12 @@ async function teamPage() {
         <p class="muted small">${me.tfa ? 'Signing in to the back office asks for a code from your authenticator app.' : 'Add a code from an authenticator app (Google Authenticator, 1Password, Authy) to every sign-in. Strongly recommended: the back office moves money.'}</p>
         <div data-tfa-body>${me.tfa ? '<label>Code from the app<input data-tfa-code inputmode="numeric" maxlength="7"></label><button class="btn ghost sm" data-tfa-off>Turn off</button>' : '<button class="btn gold sm" data-tfa-begin>Turn on 2-step sign-in</button>'}</div>
       </div>
+      ${api.kind !== 'browser' ? `<div class="card form" data-pk-card>
+        <div class="card-h"><h2>Your passkeys</h2></div>
+        <p class="muted small">Sign in with Face ID, a fingerprint or your device PIN: nothing to phish or steal. Add one on each computer you use.</p>
+        <div data-pk-list class="small muted">Loading…</div>
+        ${passkeysSupported() ? '<button class="btn gold sm" data-pk-add>Add a passkey</button>' : ''}
+      </div>` : ''}
       <form class="card form" data-set>
         <div class="card-h"><h2>Platform settings</h2></div>
         <p class="muted small">Name, logo and colours: <a href="#/branding" class="lnk">Branding</a></p>
@@ -2126,6 +2249,36 @@ async function teamPage() {
       </form>
       </div>
     </section>`);
+  const pkCard = $('[data-page]').querySelector<HTMLElement>('[data-pk-card]');
+  if (pkCard) {
+    const list = pkCard.querySelector<HTMLElement>('[data-pk-list]')!;
+    const load = async () => {
+      const keys = await call<{ id: string; name: string; createdAt: number; lastUsedAt?: number }[]>('passkeys').catch(() => []);
+      list.innerHTML = keys.length
+        ? `<table class="tbl"><tbody>${keys.map((k) => `<tr><td><b>${esc(k.name)}</b><div class="muted small">Added ${new Date(k.createdAt).toLocaleDateString('en-GB')}${k.lastUsedAt ? ` · used ${ago(k.lastUsedAt)}` : ''}</div></td><td class="r"><button class="btn ghost sm" data-pk-rm="${esc(k.id)}">Remove</button></td></tr>`).join('')}</tbody></table>`
+        : 'No passkeys yet.';
+    };
+    void load();
+    pkCard.addEventListener('click', async (e) => {
+      const t = e.target as HTMLElement;
+      try {
+        if (t.closest('[data-pk-add]')) {
+          const { startRegistration } = await import('@simplewebauthn/browser');
+          const optionsJSON = await call<Parameters<typeof startRegistration>[0]['optionsJSON']>('passkeyOptions');
+          await call('passkeyAdd', { response: await startRegistration({ optionsJSON }) });
+          toast('Passkey added', 'ok');
+        }
+        const rm = t.closest<HTMLElement>('[data-pk-rm]');
+        if (rm) {
+          await call('passkeyRemove', { id: rm.dataset.pkRm });
+          toast('Passkey removed', 'ok');
+        }
+      } catch (er) {
+        if ((er as Error)?.name !== 'NotAllowedError') toast(errMsg(er), 'err');
+      }
+      await load();
+    });
+  }
   const tfaBody = $('[data-tfa-body]');
   tfaBody.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
@@ -2195,6 +2348,61 @@ async function teamPage() {
 
 // ------------------------------------------------------------------ boot
 
+/**
+ * Staff need a second factor: a session that signed in without one sees only this until a passkey or 2-step is set up.
+ */
+function mfaSetupView(err = '') {
+  $('#app').innerHTML = `<div class="login"><div class="login-card">
+      <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Back office</span></div>
+      <h1>Secure your sign-in</h1>
+      <p class="lede">The back office moves money, so every staff account needs a second step. Pick one; it takes a minute.</p>
+      ${passkeysSupported() ? '<button class="btn gold" data-mfa-pk>Add a passkey (Face ID, fingerprint or PIN)</button>' : ''}
+      <button class="btn ghost" data-mfa-tfa>Use an authenticator app</button>
+      <div data-mfa-body></div>
+      ${err ? `<div class="err">${esc(err)}</div>` : ''}
+      <button class="lnk small" data-mfa-out>Sign out</button>
+    </div></div>`;
+  const body = $('[data-mfa-body]');
+  $('[data-mfa-out]').addEventListener('click', () => {
+    void call('logout').catch(() => undefined);
+    api.token = undefined;
+    ss.set('sm.adm', null);
+    loginView();
+  });
+  $('[data-mfa-pk]')?.addEventListener('click', async () => {
+    try {
+      const { startRegistration } = await import('@simplewebauthn/browser');
+      const optionsJSON = await call<Parameters<typeof startRegistration>[0]['optionsJSON']>('passkeyOptions');
+      const response = await startRegistration({ optionsJSON });
+      await call('passkeyAdd', { response });
+      toast('Passkey added. Use it to sign in from now on.', 'ok');
+      await start();
+    } catch (er) {
+      mfaSetupView((er as Error)?.name === 'NotAllowedError' ? 'The passkey wasn’t created (cancelled or timed out).' : errMsg(er));
+    }
+  });
+  $('[data-mfa-tfa]').addEventListener('click', async () => {
+    try {
+      const r = await call<{ secret: string; otpauth: string }>('tfa', { action: 'begin' });
+      const qr = await import('qrcode').then((Q) => Q.toDataURL(r.otpauth, { margin: 1, width: 296, color: { dark: '#12161a', light: '#ffffff' } }));
+      body.innerHTML = `<div class="tfa-setup"><img src="${qr}" width="148" height="148" alt="QR code for your authenticator app"><div><p class="small">Scan it with your authenticator app, or type this key:</p><code class="tfa-key">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</code>
+        <label>Code from the app<input data-mfa-code inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label><button class="btn gold sm" data-mfa-confirm>Confirm</button></div></div>`;
+      $('[data-mfa-confirm]').addEventListener('click', async () => {
+        try {
+          await call('tfa', { action: 'confirm', code: ($('[data-mfa-code]') as HTMLInputElement).value.replace(/\D/g, '') });
+          me = { ...me, tfa: true };
+          toast('2-step sign-in is on', 'ok');
+          await start();
+        } catch (er) {
+          toast(errMsg(er), 'err');
+        }
+      });
+    } catch (er) {
+      mfaSetupView(errMsg(er));
+    }
+  });
+}
+
 async function start() {
   [games, operators] = await Promise.all([call<GameEntry[]>('games'), call<Operator[]>('operators')]);
   layout();
@@ -2217,6 +2425,7 @@ async function boot() {
     api.token = tok;
     try {
       me = await call<SafeUser>('me');
+      if ((me as SafeUser & { limited?: boolean }).limited) return mfaSetupView();
       return await start();
     } catch {
       api.token = undefined;

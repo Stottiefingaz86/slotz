@@ -86,7 +86,7 @@ export class Road {
   }
   /** each car sprite blacked out: what a car looks like once it has stopped at a barrier, lights off */
   private darkCars: HTMLCanvasElement[] = [];
-  /** the Slotzi wordmark pressed into the barrier's top face */
+  /** the brand wordmark pressed into the barrier's top face */
   private engraved?: HTMLCanvasElement;
   setSprites(s: Sprites) {
     this.sprites = s;
@@ -668,7 +668,7 @@ export class Road {
     c.arc(0, 0, r * 0.68, 0, Math.PI * 2);
     c.stroke();
     c.restore();
-    // embossed Slotzi S
+    // embossed brand mark
     const S = this.sprites.mark;
     if (ok(S)) {
       const h = r * 1.12, w = (h * S!.naturalWidth) / S!.naturalHeight;

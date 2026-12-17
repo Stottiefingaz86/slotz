@@ -58,7 +58,7 @@ function roadSfx(k: string, near = 0) {
 import { Road, fmtX } from './road.js';
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
-const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/slotzi.png';
+const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 // ------------------------------------------------------------------ types and state
 type Pub = { roundId: string; nonce: number; serverSeedHash: string; clientSeed: string; difficulty: ChickenDifficulty; bet: number; lane: number; lanes: number; status: 'open' | 'cashed' | 'hit' | 'crossed' | 'none'; x: number; win?: number; cars?: number[]; balance?: number; hitLane?: number; capped?: boolean };
@@ -560,7 +560,7 @@ async function boot() {
     name: 'Chicken',
     subtitle: 'RTP 98.3–99% · Four difficulties · Provably fair',
     currency: st.currency,
-    // Slotzi purple (the shell's default accent is a slot orange)
+    // Raw purple (the shell's default accent is a slot orange)
     theme: { '--sm-accent': 'var(--brand, #7c5cff)', '--sm-accent-2': 'var(--brand-2, #b6a4ff)', '--sm-accent-ink': 'var(--brand-ink, #fff)' },
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),

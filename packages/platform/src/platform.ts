@@ -14,7 +14,7 @@ import type { BlackjackState, ChickenState } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
 import { BOOKLESS_MECHANICS } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
-import { fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
+import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
 import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
@@ -24,6 +24,8 @@ import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } from './promos.js';
 import { mergeContent, validateContent, type Content } from './content.js';
 import { network, testStepMs } from './payments.js';
+import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, type ChatRules } from './chat.js';
+import { checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
@@ -38,6 +40,11 @@ import {
   type FreeRoundGrant,
   type HookDelivery,
   type Payment,
+  type Credential,
+  type AdminSession,
+  type DeviceSeen,
+  type PlayerSessionInfo,
+  type SecurityAlert,
   type RainDrop,
   type PlayerEvent,
   type PlayerProfile,
@@ -79,6 +86,12 @@ export interface PlatformDeps {
   playerAuth?: boolean;
   /** signs player session keys (the host's SESSION_SECRET); otherwise one is made and kept in settings */
   sessionSecret?: string;
+  /** ask Have I Been Pwned whether a new password has leaked (the server: yes; tests and the browser demo: no) */
+  breachCheck?: boolean;
+  /** passkeys: the site's domain and the pages allowed to use them (the server sets these from its settings) */
+  webauthn?: { rpId?: string; origins?: string[] };
+  /** staff must use a second factor (2-step code or passkey) to use the back office */
+  requireStaffMfa?: boolean;
 }
 
 export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write' | 'rgs:write';
@@ -146,7 +159,7 @@ const DEFAULT_SETTINGS: Settings = {
   id: 'global',
   fxToUsd: { USD: 1, USDT: 1, USDC: 1, EUR: 1.08, BTC: 95000, ETH: 3400, SOL: 180, LTC: 90 },
   bigWinX: 50,
-  studioName: 'Slotzi',
+  studioName: 'Raw Studio',
 };
 
 export const DEFAULT_RGS: RgsPolicy = { autoCompleteAfterMin: 1440, unfinishedAction: 'complete', repairAfterSec: 120, reviewAfterAttempts: 12, maxRetryGapSec: 3600 };
@@ -206,7 +219,7 @@ export class Platform {
   /** listeners for live events (big wins, rounds) */
   private listeners = new Set<(e: { type: 'round'; round: Round }) => void>();
 
-  private opts: { playerAuth?: boolean; sessionSecret?: string };
+  private opts: { playerAuth?: boolean; sessionSecret?: string; breachCheck?: boolean; webauthn?: { rpId?: string; origins?: string[] }; requireStaffMfa?: boolean };
   constructor(deps: PlatformDeps) {
     this.store = deps.store;
     this.books = deps.books;
@@ -215,7 +228,7 @@ export class Platform {
     this.now = deps.now ?? Date.now;
     this.launchBase = deps.launchBase ?? '';
     this.fetchImpl = deps.fetch ?? ((...a: Parameters<typeof fetch>) => globalThis.fetch(...a));
-    this.opts = { playerAuth: deps.playerAuth, sessionSecret: deps.sessionSecret };
+    this.opts = { playerAuth: deps.playerAuth, sessionSecret: deps.sessionSecret, breachCheck: deps.breachCheck, webauthn: deps.webauthn, requireStaffMfa: deps.requireStaffMfa };
     // every settled real-money round becomes a webhook event (and a big-win event when it is one)
     this.onEvent((e) => void this.onRound(e.round).catch(() => undefined));
   }
@@ -797,13 +810,13 @@ export class Platform {
 
   // ------------------------------------------------------------------ casino accounts (email + password)
   /** a new casino account; `test` marks accounts made from the back office */
-  async registerPlayer(operatorId: string, input: { email: string; password: string; name?: string; currency?: string; test?: boolean }, actor?: string) {
+  async registerPlayer(operatorId: string, input: { email: string; password: string; name?: string; currency?: string; test?: boolean }, actor?: string, meta: ReqMeta = {}) {
     const op = await this.operator(operatorId);
     const email = String(input.email ?? '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new PlatformError('BAD_REQUEST', 'enter a valid email');
+    if (!input.test && isDisposableEmail(email)) throw new PlatformError('BAD_REQUEST', 'please use your own email, not a throwaway inbox');
     const pw = String(input.password ?? '');
-    if (pw.length < 8) throw new PlatformError('BAD_REQUEST', 'password must be at least 8 characters');
-    if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) throw new PlatformError('BAD_REQUEST', 'password needs a letter and a number');
+    await this.newPasswordOk(pw, email);
     const taken = await this.store.list('players', { where: { operatorId, email } as Partial<Player> });
     if (taken.length) throw new PlatformError('BAD_REQUEST', 'an account with that email already exists');
     const externalId = 'u-' + randomHex(5);
@@ -818,7 +831,7 @@ export class Platform {
     await this.note(p.id, 'account.registered', { source: input.test ? 'staff' : 'email' });
     // with no email service the code is shown on screen, and only when the site says so (Real Site in a browser)
     const show = !input.test && (await this.settings()).showOtp;
-    return { playerId: externalId, name: p.name, verified: !!p.verified, ...(show ? { testCode: code } : {}), ...(input.test ? {} : { playerToken: await this.playerToken(p) }) };
+    return { playerId: externalId, name: p.name, verified: !!p.verified, ...(show ? { testCode: code } : {}), ...(input.test ? {} : { playerToken: await this.playerToken(p, meta, 'signup') }) };
   }
   private signupCode() {
     const b = new Uint32Array(1);
@@ -984,17 +997,25 @@ export class Platform {
     const balance = await this.playerBalance(playerId).catch(() => undefined);
     return { payments: rows.map(({ stepMs: _s, ...d }) => d), balance };
   }
-  async loginPlayer(operatorId: string, email: string, password: string, code?: string) {
+  async loginPlayer(operatorId: string, email: string, password: string, code?: string, meta: ReqMeta = {}) {
     const [p] = await this.store.list('players', { where: { operatorId, email: String(email ?? '').trim().toLowerCase() } as Partial<Player> });
-    if (!p?.passwordHash || !p.salt) throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    if (!p?.passwordHash || !p.salt) {
+      // the same work and the same answer as a wrong password, so bots can't tell which emails have accounts
+      await verifyPassword(String(password ?? ''), { passwordHash: 'x', salt: '00', pwIter: PW_ITER }).catch(() => undefined);
+      throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    }
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED', 'this account is closed: contact support');
     await this.signIn(p, String(password ?? ''), code, (x) => this.store.put('players', x as Player));
     p.lastSeenAt = this.now();
+    // a password found in a public breach: still signs in, but the player is asked to change it
+    p.pwBreached = await this.breached(String(password ?? ''));
     await this.store.put('players', p);
-    await this.note(p.id, 'account.login');
-    const playerToken = await this.playerToken(p);
+    await this.note(p.id, 'account.login', { via: 'password' });
+    const playerToken = await this.playerToken(p, meta, 'password');
+    const flags = { ...(p.pwBreached ? { pwBreached: true } : {}) };
     // an unconfirmed account picks up sign-up where it left off
-    if (!p.verified) return { playerId: p.externalId, name: p.name ?? p.externalId, playerToken, ...(await this.resendCode(operatorId, p.externalId)) };
-    return { playerId: p.externalId, name: p.name ?? p.externalId, verified: true, playerToken };
+    if (!p.verified) return { playerId: p.externalId, name: p.name ?? p.externalId, playerToken, ...flags, ...(await this.resendCode(operatorId, p.externalId)) };
+    return { playerId: p.externalId, name: p.name ?? p.externalId, verified: true, playerToken, ...flags };
   }
 
   /** a sign-in attempt on a player or staff account: lock after repeated failures, the authenticator code when 2FA is on,
@@ -1035,10 +1056,43 @@ export class Platform {
     await this.store.put('settings', { ...set, sessionSecret: secret, id: 'global' });
     return secret;
   }
-  /** a signed session key for a player account: who, which sign-out generation, until when (30 days) */
-  async playerToken(p: Player) {
-    const body = b64u(JSON.stringify({ i: p.id, v: p.tokenVer ?? 0, e: this.now() + 30 * 86_400_000 }));
+  /**
+   * A new signed session key for a player account: who, which sign-out generation, which session, until when (30 days).
+   * Each key names a session in the account's list, so one device can be signed out on its own. A browser the account
+   * hasn't used before raises a security alert (shown in the lobby; by email once an email service is connected).
+   */
+  async playerToken(p: Player, meta: ReqMeta = {}, via: PlayerSessionInfo['via'] = 'password', keepSid?: string) {
+    const now = this.now();
+    const fresh = (await this.store.get('players', p.id)) ?? p;
+    const sid = keepSid ?? randomHex(8);
+    if (!keepSid) {
+      const device = deviceLabel(meta.ua);
+      const known = !meta.device || (fresh.devices ?? []).includes(meta.device);
+      const hadSessions = (fresh.sessions?.length ?? 0) > 0 || (fresh.devices?.length ?? 0) > 0;
+      if (meta.device && !known) {
+        fresh.devices = [...(fresh.devices ?? []), meta.device].slice(-20);
+        await this.linkDevice(fresh, meta.device);
+      }
+      if (!known && hadSessions && via !== 'signup') {
+        this.secAlert(fresh, 'signin', `New sign-in on ${device}${meta.country ? ` in ${meta.country}` : ''}${meta.ip ? ` (${maskIp(meta.ip)})` : ''}`);
+        await this.note(fresh.id, 'account.newDevice', { device, country: meta.country, via });
+      }
+      const live = (fresh.sessions ?? []).filter((x) => x.lastAt > now - 30 * 86_400_000);
+      fresh.sessions = [...live, { id: sid, device, ip: maskIp(meta.ip), country: meta.country, deviceId: meta.device, createdAt: now, lastAt: now, via }].slice(-10);
+    }
+    await this.store.put('players', fresh);
+    Object.assign(p, { sessions: fresh.sessions, devices: fresh.devices, secAlerts: fresh.secAlerts, tags: fresh.tags });
+    const body = b64u(JSON.stringify({ i: p.id, v: fresh.tokenVer ?? 0, e: now + 30 * 86_400_000, s: sid }));
     return `pt.${body}.${await hmacHex(await this.sessionSecret(), body)}`;
+  }
+  /** the session a key belongs to (undefined for keys made before sessions were listed) */
+  async sessionOf(token: string | undefined) {
+    const m = /^pt\.([\w-]+)\./.exec(token ?? '');
+    try {
+      return m ? (JSON.parse(unb64u(m[1]!)) as { s?: string }).s : undefined;
+    } catch {
+      return undefined;
+    }
   }
   /** the account a session key belongs to, if it is genuine, current and not signed out */
   async playerFromToken(token: string | undefined) {
@@ -1054,14 +1108,327 @@ export class Platform {
     if (!(c.e > this.now())) return undefined;
     const p = await this.store.get('players', c.i);
     if (!p || (p.tokenVer ?? 0) !== c.v || p.blocked) return undefined;
+    // signed out on this device (or pushed out of the list)
+    const sid = (c as { s?: string }).s;
+    if (sid) {
+      const s = p.sessions?.find((x) => x.id === sid);
+      if (!s) return undefined;
+      // last used: kept to the nearest 5 minutes so every call isn't a write
+      if (s.lastAt < this.now() - 300_000) {
+        s.lastAt = this.now();
+        await this.store.put('players', p);
+      }
+    }
     return p;
   }
   /** sign out everywhere: every session key made so far stops working */
   async logoutPlayer(playerId: string) {
     const p = await this.player(playerId);
     p.tokenVer = (p.tokenVer ?? 0) + 1;
+    p.sessions = [];
     await this.store.put('players', p);
     return { ok: true };
+  }
+  /** sign out on this device only */
+  async logoutSession(playerId: string, token: string | undefined) {
+    const sid = await this.sessionOf(token);
+    if (!sid) return this.logoutPlayer(playerId);
+    const p = await this.player(playerId);
+    p.sessions = (p.sessions ?? []).filter((x) => x.id !== sid);
+    await this.store.put('players', p);
+    return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ account security (players)
+  private async breached(pw: string) {
+    return this.opts.breachCheck ? isBreachedPassword(pw, this.fetchImpl) : false;
+  }
+  /** a new password: long enough, not a common one, not seen in a public breach */
+  private async newPasswordOk(pw: string, email = '') {
+    checkPasswordRules(pw, email);
+    if (await this.breached(pw)) throw new PlatformError('BAD_REQUEST', 'that password has appeared in a data breach on another site: please pick a new one');
+  }
+  private secAlert(p: Player, kind: SecurityAlert['kind'], text: string) {
+    p.secAlerts = [...(p.secAlerts ?? []), { id: randomHex(6), at: this.now(), kind, text }].slice(-20);
+  }
+  /** several accounts on one browser is how bonus farms look: tag them all for staff, and keep them out of rain */
+  private async linkDevice(p: Player, deviceId: string) {
+    const id = `${p.operatorId}:${deviceId.slice(0, 64)}`;
+    const now = this.now();
+    const d: DeviceSeen = (await this.store.get('devices', id)) ?? { id, players: [], firstAt: now, lastAt: now };
+    if (!d.players.includes(p.id)) d.players = [...d.players, p.id].slice(-50);
+    d.lastAt = now;
+    await this.store.put('devices', d);
+    if (d.players.length < 2) return;
+    for (const pid of d.players) {
+      const other = pid === p.id ? p : await this.store.get('players', pid);
+      if (!other || other.tags?.includes('shared-device')) continue;
+      other.tags = [...(other.tags ?? []), 'shared-device'];
+      if (pid !== p.id) await this.store.put('players', other);
+      await this.note(pid, 'account.sharedDevice', { accounts: d.players.length });
+    }
+  }
+  /**
+   * Step-up check before a sensitive change (password, passkeys, signing other devices out, and withdrawals once the
+   * cashier is in): the password again, plus the 2-step code when it's on. Wrong answers count towards the lock.
+   */
+  private async reauthPlayer(p: Player, a: { password?: string; code?: string }) {
+    if (!a.password) throw new PlatformError('REAUTH_REQUIRED', 'Confirm it’s you: enter your password');
+    try {
+      await this.signIn(p, String(a.password), a.code ? String(a.code) : undefined, (x) => this.store.put('players', x as Player));
+    } catch (e) {
+      // not "signed out": the page keeps its session, the change just doesn't happen
+      if (e instanceof PlatformError && e.code === 'UNAUTHORIZED') throw new PlatformError('REAUTH_REQUIRED', 'that password isn’t right');
+      throw e;
+    }
+    await this.store.put('players', p);
+  }
+  /** the Security page: where the account is signed in, its passkeys, 2-step, and alerts not seen yet */
+  async securityInfo(playerId: string, token?: string) {
+    const p = await this.player(playerId);
+    const sid = await this.sessionOf(token);
+    const keys = ((await this.store.list('creds', { where: { owner: 'player', ownerId: p.id } as Partial<Credential> })) as Credential[]).map((c) => ({ id: c.id, name: c.name, createdAt: c.createdAt, lastUsedAt: c.lastUsedAt }));
+    return {
+      sessions: (p.sessions ?? []).map((s) => ({ id: s.id, device: s.device, ip: s.ip, country: s.country, createdAt: s.createdAt, lastAt: s.lastAt, via: s.via, current: s.id === sid })).sort((a, b) => Number(b.current) - Number(a.current) || b.lastAt - a.lastAt),
+      passkeys: keys,
+      tfa: !!p.tfaSecret,
+      alerts: p.secAlerts ?? [],
+      pwBreached: !!p.pwBreached,
+      passwordChangedAt: p.passwordChangedAt ?? null,
+    };
+  }
+  async securityAlertsSeen(playerId: string) {
+    const p = await this.player(playerId);
+    p.secAlerts = [];
+    await this.store.put('players', p);
+    return { ok: true };
+  }
+  /** sign one device out (not this one: that's Log out) */
+  async revokeSession(playerId: string, sessionId: string) {
+    const p = await this.player(playerId);
+    p.sessions = (p.sessions ?? []).filter((x) => x.id !== sessionId);
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.signOutDevice', p.id);
+    return { ok: true };
+  }
+  /** sign every other device out (every old key stops working); this device gets a fresh key */
+  async signOutOthers(playerId: string, token: string | undefined, a: { password?: string; code?: string }, meta: ReqMeta = {}) {
+    const p = await this.player(playerId);
+    await this.reauthPlayer(p, a);
+    const sid = await this.sessionOf(token);
+    p.tokenVer = (p.tokenVer ?? 0) + 1;
+    p.sessions = (p.sessions ?? []).filter((x) => x.id === sid);
+    this.secAlert(p, 'signout', 'Signed out on every other device');
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.signOutOthers', p.id);
+    await this.note(p.id, 'account.security', { change: 'signOutOthers' });
+    return { playerToken: await this.playerToken(p, meta, 'password', sid) };
+  }
+  /** change the password: the current one (and 2-step code) first; every other device is signed out */
+  async changePassword(playerId: string, token: string | undefined, a: { password?: string; code?: string; next?: string }, meta: ReqMeta = {}) {
+    const p = await this.player(playerId);
+    await this.reauthPlayer(p, a);
+    const next = String(a.next ?? '');
+    if (next === a.password) throw new PlatformError('BAD_REQUEST', 'pick a password you haven’t used here');
+    await this.newPasswordOk(next, p.email ?? '');
+    const { hash, salt, iter } = await hashPassword(next);
+    const sid = await this.sessionOf(token);
+    Object.assign(p, { passwordHash: hash, salt, pwIter: iter, pwBreached: false, passwordChangedAt: this.now(), tokenVer: (p.tokenVer ?? 0) + 1 });
+    p.sessions = (p.sessions ?? []).filter((x) => x.id === sid);
+    this.secAlert(p, 'password', 'Your password was changed, and every other device was signed out');
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.passwordChange', p.id);
+    await this.note(p.id, 'account.security', { change: 'password' });
+    return { playerToken: await this.playerToken(p, meta, 'password', sid) };
+  }
+
+  // ------------------------------------------------------------------ passkeys (players and staff)
+  /**
+   * Passkeys (WebAuthn): sign-in with Face ID, a fingerprint or the device PIN. The private key never leaves the device
+   * and only works on our own domain, so there's no password to steal, reuse or phish.
+   */
+  private rp(meta: ReqMeta) {
+    const origin = meta.origin ?? '';
+    let host = '';
+    try {
+      host = origin ? new URL(origin).hostname : '';
+    } catch {
+      /* not a URL */
+    }
+    const allowed = this.opts.webauthn?.origins ?? [];
+    if (allowed.length && !allowed.includes(origin)) throw new PlatformError('FORBIDDEN', 'passkeys can’t be used from this page');
+    const rpId = this.opts.webauthn?.rpId || host;
+    const origins = allowed.length ? allowed : origin ? [origin] : [];
+    if (!rpId || !origins.length) throw new PlatformError('BAD_REQUEST', 'passkeys need the site’s address');
+    return { rpId, origins };
+  }
+  /** a challenge that needs no storage: random, who it's for, when it ends, signed with the session secret */
+  private async pkChallenge(who: string) {
+    const body = `${randomHex(16)}.${this.now() + 300_000}.${who}`;
+    return new TextEncoder().encode(`${body}.${(await hmacHex(await this.sessionSecret(), 'pk:' + body)).slice(0, 32)}`);
+  }
+  private usedChallenges = new Map<string, number>();
+  private async pkCheck(challengeB64: string, who: string) {
+    let s = '';
+    try {
+      s = unb64u(challengeB64);
+    } catch {
+      return false;
+    }
+    const parts = s.split('.');
+    if (parts.length !== 4) return false;
+    const [nonce, exp, owner, sig] = parts as [string, string, string, string];
+    const body = `${nonce}.${exp}.${owner}`;
+    if (!safeEqual((await hmacHex(await this.sessionSecret(), 'pk:' + body)).slice(0, 32), sig)) return false;
+    if (Number(exp) < this.now() || owner !== who) return false;
+    // each challenge works once
+    if (this.usedChallenges.has(nonce)) return false;
+    for (const [k, t] of this.usedChallenges) if (t < this.now()) this.usedChallenges.delete(k);
+    this.usedChallenges.set(nonce, Number(exp));
+    return true;
+  }
+  private async credsOf(owner: Credential['owner'], ownerId: string) {
+    return (await this.store.list('creds', { where: { owner, ownerId } as Partial<Credential> })) as Credential[];
+  }
+  private async pkRegisterOptions(owner: Credential['owner'], ownerId: string, userName: string, displayName: string, meta: ReqMeta) {
+    const { rpId } = this.rp(meta);
+    const { generateRegistrationOptions } = await import('@simplewebauthn/server');
+    const have = await this.credsOf(owner, ownerId);
+    return generateRegistrationOptions({
+      rpName: 'Raw Casino', rpID: rpId, userName, userDisplayName: displayName, userID: new TextEncoder().encode(`${owner}:${ownerId}`),
+      challenge: await this.pkChallenge(`${owner}:${ownerId}`), attestationType: 'none', timeout: 300_000,
+      excludeCredentials: have.map((c) => ({ id: c.id, transports: c.transports as never })),
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    });
+  }
+  private async pkRegister(owner: Credential['owner'], ownerId: string, response: unknown, name: string, meta: ReqMeta) {
+    const { rpId, origins } = this.rp(meta);
+    const { verifyRegistrationResponse } = await import('@simplewebauthn/server');
+    const v = await verifyRegistrationResponse({ response: response as never, expectedChallenge: (c) => this.pkCheck(c, `${owner}:${ownerId}`), expectedOrigin: origins, expectedRPID: rpId, requireUserVerification: true }).catch((e) => {
+      throw new PlatformError('BAD_REQUEST', `that passkey couldn’t be added (${e instanceof Error ? e.message : 'error'})`);
+    });
+    if (!v.verified) throw new PlatformError('BAD_REQUEST', 'that passkey couldn’t be added');
+    const c = v.registrationInfo.credential;
+    if (await this.store.get('creds', c.id)) throw new PlatformError('BAD_REQUEST', 'that passkey is already added');
+    const cred: Credential = {
+      id: c.id, owner, ownerId, publicKey: bytesB64(c.publicKey), counter: c.counter, transports: c.transports as string[] | undefined,
+      name: String(name || '').trim().slice(0, 40) || `Passkey on ${deviceLabel(meta.ua)}`, createdAt: this.now(),
+    };
+    await this.store.put('creds', cred);
+    return cred;
+  }
+  private async pkLoginOptions(meta: ReqMeta) {
+    const { rpId } = this.rp(meta);
+    const { generateAuthenticationOptions } = await import('@simplewebauthn/server');
+    return generateAuthenticationOptions({ rpID: rpId, userVerification: 'required', challenge: await this.pkChallenge(''), timeout: 300_000 });
+  }
+  /** check a passkey sign-in; returns the credential (counter moved on) */
+  private async pkAuthenticate(owner: Credential['owner'], response: { id?: string } | undefined, meta: ReqMeta) {
+    const cred = await this.store.get('creds', String(response?.id ?? ''));
+    if (!cred || cred.owner !== owner) throw new PlatformError('UNAUTHORIZED', 'that passkey isn’t linked to an account here');
+    const { rpId, origins } = this.rp(meta);
+    const { verifyAuthenticationResponse } = await import('@simplewebauthn/server');
+    const v = await verifyAuthenticationResponse({
+      response: response as never, expectedChallenge: (c) => this.pkCheck(c, ''), expectedOrigin: origins, expectedRPID: rpId, requireUserVerification: true,
+      credential: { id: cred.id, publicKey: b64Bytes(cred.publicKey), counter: cred.counter, transports: cred.transports as never },
+    }).catch(() => ({ verified: false, authenticationInfo: undefined }));
+    if (!v.verified || !v.authenticationInfo) throw new PlatformError('UNAUTHORIZED', 'that passkey sign-in didn’t check out: try again');
+    Object.assign(cred, { counter: v.authenticationInfo.newCounter, lastUsedAt: this.now() });
+    await this.store.put('creds', cred);
+    return cred;
+  }
+
+  /** players: add a passkey (a step-up first: password and 2-step code) */
+  async passkeyOptions(playerId: string, a: { password?: string; code?: string }, meta: ReqMeta = {}) {
+    const p = await this.player(playerId);
+    await this.reauthPlayer(p, a);
+    return this.pkRegisterOptions('player', p.id, p.email ?? p.externalId, p.name ?? p.externalId, meta);
+  }
+  async passkeyAdd(playerId: string, response: unknown, name: string, meta: ReqMeta = {}) {
+    const p = await this.player(playerId);
+    const cred = await this.pkRegister('player', p.id, response, name, meta);
+    this.secAlert(p, 'passkey', `A passkey was added: ${cred.name}`);
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.passkeyAdd', p.id, { name: cred.name });
+    await this.note(p.id, 'account.security', { change: 'passkeyAdd' });
+    return { ok: true, id: cred.id, name: cred.name };
+  }
+  async passkeyRemove(playerId: string, credId: string, a: { password?: string; code?: string }) {
+    const p = await this.player(playerId);
+    await this.reauthPlayer(p, a);
+    const c = await this.store.get('creds', credId);
+    if (!c || c.owner !== 'player' || c.ownerId !== p.id) throw new PlatformError('NOT_FOUND', 'passkey');
+    await this.store.del('creds', credId);
+    this.secAlert(p, 'passkey', `A passkey was removed: ${c.name}`);
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.passkeyRemove', p.id, { name: c.name });
+    return { ok: true };
+  }
+  async passkeyLoginOptions(meta: ReqMeta = {}) {
+    return this.pkLoginOptions(meta);
+  }
+  /** sign in with a passkey: no password, and it counts as two factors (the device, and the face, finger or PIN) */
+  async passkeyLogin(operatorId: string, response: { id?: string } | undefined, meta: ReqMeta = {}) {
+    const cred = await this.pkAuthenticate('player', response, meta);
+    const p = await this.player(cred.ownerId);
+    if (p.operatorId !== operatorId) throw new PlatformError('UNAUTHORIZED', 'that passkey isn’t linked to an account here');
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED', 'this account is closed: contact support');
+    p.lastSeenAt = this.now();
+    Object.assign(p, { loginFails: 0, lockedUntil: undefined });
+    await this.store.put('players', p);
+    await this.note(p.id, 'account.login', { via: 'passkey' });
+    const playerToken = await this.playerToken(p, meta, 'passkey');
+    return { playerId: p.externalId, name: p.name ?? p.externalId, verified: p.email ? !!p.verified : true, playerToken };
+  }
+
+  /** staff: passkeys for the back office */
+  async adminPasskeyOptions(adminId: string, meta: ReqMeta = {}) {
+    const u = await this.store.get('admins', adminId);
+    if (!u) throw new PlatformError('NOT_FOUND', 'admin');
+    return this.pkRegisterOptions('admin', u.id, u.email, u.name, meta);
+  }
+  async adminPasskeyAdd(adminId: string, response: unknown, name: string, meta: ReqMeta = {}) {
+    const u = await this.store.get('admins', adminId);
+    if (!u) throw new PlatformError('NOT_FOUND', 'admin');
+    const cred = await this.pkRegister('admin', u.id, response, name, meta);
+    await this.audit(u.email, 'admin.passkeyAdd', u.email, { name: cred.name });
+    await this.unlimitAdmin(u.id);
+    return { ok: true, id: cred.id, name: cred.name };
+  }
+  async adminPasskeys(adminId: string) {
+    return (await this.credsOf('admin', adminId)).map((c) => ({ id: c.id, name: c.name, createdAt: c.createdAt, lastUsedAt: c.lastUsedAt }));
+  }
+  async adminPasskeyRemove(adminId: string, credId: string) {
+    const u = await this.store.get('admins', adminId);
+    const c = await this.store.get('creds', credId);
+    if (!u || !c || c.owner !== 'admin' || c.ownerId !== adminId) throw new PlatformError('NOT_FOUND', 'passkey');
+    if (this.opts.requireStaffMfa && !u.tfaSecret && (await this.credsOf('admin', adminId)).length <= 1) throw new PlatformError('BAD_REQUEST', 'staff need a second factor: turn on 2-step before removing your last passkey');
+    await this.store.del('creds', credId);
+    await this.audit(u.email, 'admin.passkeyRemove', u.email, { name: c.name });
+    return { ok: true };
+  }
+  async adminPasskeyLoginOptions(meta: ReqMeta = {}) {
+    return this.pkLoginOptions(meta);
+  }
+  async adminPasskeyLogin(response: { id?: string } | undefined, meta: ReqMeta = {}) {
+    const cred = await this.pkAuthenticate('admin', response, meta);
+    const u = await this.store.get('admins', cred.ownerId);
+    if (!u || u.disabled) throw new PlatformError('UNAUTHORIZED', 'that passkey isn’t linked to an account here');
+    return this.startAdminSession(u, meta, false, 'passkey');
+  }
+  /** a staff member finished setting up a second factor: their limited sessions open up */
+  private async unlimitAdmin(adminId: string) {
+    for (const s of (await this.store.list('adminSessions', {})) as AdminSession[]) if (s.userId === adminId && s.limited) await this.store.put('adminSessions', { ...s, limited: false });
+  }
+  private async startAdminSession(u: AdminUser, meta: ReqMeta, limited: boolean, via: string) {
+    const token = 'adm_' + randomHex(24);
+    const now = this.now();
+    await this.store.put('adminSessions', { id: token, userId: u.id, expiresAt: now + 12 * 3600_000, lastAt: now, limited, ip: maskIp(meta.ip) });
+    u.lastLoginAt = now;
+    Object.assign(u, { loginFails: 0, lockedUntil: undefined });
+    await this.store.put('admins', u);
+    await this.audit(u.email, 'admin.login', u.email, { via, ip: maskIp(meta.ip), device: deviceLabel(meta.ua) });
+    return { token, user: safeUser(u), ...(limited ? { mustSetupMfa: true } : {}) };
   }
 
   // ------------------------------------------------------------------ two-factor sign-in (players and staff)
@@ -1082,14 +1449,21 @@ export class Platform {
     u.tfaSecret = undefined;
     u.tfaPending = undefined;
   }
-  async playerTfa(playerId: string, action: 'begin' | 'confirm' | 'off', code = '') {
+  async playerTfa(playerId: string, action: 'begin' | 'confirm' | 'off', code = '', password?: string) {
     const p = await this.player(playerId);
+    // turning 2-step off is a step-up: the password as well as a code (when the page sends it; older pages send the code only)
+    if (action === 'off' && password !== undefined) await this.reauthPlayer(p, { password, code });
     let out: object = {};
     if (action === 'begin') out = this.tfaBeginFor(p, p.email ?? p.externalId);
     else if (action === 'confirm') await this.tfaConfirmFor(p, code);
     else await this.tfaOffFor(p, code);
     await this.store.put('players', p);
-    if (action !== 'begin') await this.audit(`player:${p.id}`, action === 'off' ? 'player.tfaOff' : 'player.tfaOn', p.id);
+    if (action !== 'begin') {
+      await this.audit(`player:${p.id}`, action === 'off' ? 'player.tfaOff' : 'player.tfaOn', p.id);
+      this.secAlert(p, 'tfa', action === 'off' ? '2-step sign-in was turned off' : '2-step sign-in was turned on');
+      await this.store.put('players', p);
+      await this.note(p.id, 'account.security', { change: action === 'off' ? 'tfaOff' : 'tfaOn' });
+    }
     return { ...out, on: !!p.tfaSecret };
   }
   async adminTfa(adminId: string, action: 'begin' | 'confirm' | 'off', code = '') {
@@ -1098,8 +1472,12 @@ export class Platform {
     let out: object = {};
     if (action === 'begin') out = this.tfaBeginFor(u, u.email);
     else if (action === 'confirm') await this.tfaConfirmFor(u, code);
-    else await this.tfaOffFor(u, code);
+    else {
+      if (this.opts.requireStaffMfa && (await this.credsOf('admin', u.id)).length === 0) throw new PlatformError('BAD_REQUEST', 'staff need a second factor: add a passkey before turning 2-step off');
+      await this.tfaOffFor(u, code);
+    }
     await this.store.put('admins', u);
+    if (action === 'confirm') await this.unlimitAdmin(u.id);
     if (action !== 'begin') await this.audit(u.email, action === 'off' ? 'admin.tfaOff' : 'admin.tfaOn', u.email);
     return { ...out, on: !!u.tfaSecret };
   }
@@ -1439,6 +1817,8 @@ export class Platform {
   /** can this player join rains: a verified email (accounts that have one), and a real-money bet in the last 24 hours */
   private async rainEligible(p: Player, pr: Promos): Promise<{ ok: true } | { ok: false; why: string }> {
     if (pr.rain.verifiedOnly && p.email && !p.verified) return { ok: false, why: 'Confirm your email to join rains.' };
+    // several accounts on one device: rain waits until staff have looked (they remove the tag in Player 360)
+    if (p.tags?.includes('shared-device')) return { ok: false, why: 'Rain is paused on this account while we check it. Contact support if you think that’s wrong.' };
     if (pr.rain.activeOnly) {
       const since = this.now() - 86_400_000;
       const recent = (await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real' } as Partial<Round>, from: since, limit: 5 })) as Round[];
@@ -1469,6 +1849,73 @@ export class Platform {
     return { ...out, last, eligible: elig.ok, why: elig.ok ? undefined : elig.why };
   }
   /** join a rain while it's open. Free rains cost nothing; the Rain Pot takes its entry from the balance and adds it to the pot. Nothing is paid until the draw */
+  // ------------------------------------------------------------------ chat safety
+  /** the chat rules from settings, in the shape chat.ts reads */
+  private chatRules(pr: Promos): ChatRules {
+    const c = pr.chat;
+    return { ...DEFAULT_CHAT_RULES, maxLen: c.maxLen, minGapMs: c.minGapSec * 1000, burst: { count: c.burst, windowMs: c.burstSec * 1000 }, extraBlocked: c.blocked, extraMasked: c.masked };
+  }
+  /**
+   * Post a chat message: who may chat, staff mutes, spam limits, then the words (chat.ts). Returns the text to show
+   * (swearing bleeped), or why it wasn't sent. Two rule breaks in a day bring a mute that gets longer each time.
+   */
+  async chatPost(operatorId: string, externalId: string, currency: string, raw: string) {
+    const op = await this.operator(operatorId);
+    const pr = await this.promos();
+    if (!pr.chat.enabled) throw new PlatformError('BAD_REQUEST', 'Chat is closed right now.');
+    return this.withLock('chat:' + `${op.id}:${externalId}`, async () => {
+      const p = await this.ensurePlayer(op, externalId, currency);
+      if (p.blocked) throw new PlatformError('FORBIDDEN', 'this account is closed');
+      if (p.chatMute && p.chatMute.until > this.now())
+        return { ok: false as const, kind: 'muted', reason: `You’re muted in chat until ${new Date(p.chatMute.until).toUTCString().slice(5, 22)} UTC${p.chatMute.reason ? `: ${p.chatMute.reason}` : ''}.`, mutedUntil: p.chatMute.until };
+      if (pr.chat.needVerified && p.email && !p.verified) return { ok: false as const, kind: 'blocked', reason: 'Confirm your email to chat.' };
+      if (pr.chat.needWager && !((await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real' } as Partial<Round>, limit: 5 })) as Round[]).some((r) => r.stake > 0)) return { ok: false as const, kind: 'blocked', reason: 'Place a real-money bet to start chatting.' };
+      const v = moderateChat(raw, p.chat ?? {}, this.now(), this.chatRules(pr));
+      const wasMuted = (p.chat?.mutedUntil ?? 0) > this.now();
+      p.chat = v.state;
+      await this.store.put('players', p);
+      if (!v.ok && v.kind === 'muted' && !wasMuted) {
+        await this.audit('system', 'chat.autoMute', p.id, { until: v.mutedUntil, reason: v.state.muteReason });
+        await this.emit(op.id, 'account.security', { playerId: externalId, at: this.now(), what: 'chat.muted', until: v.mutedUntil });
+      }
+      if (!v.ok) {
+        if (v.kind === 'blocked') await this.audit('system', 'chat.blocked', p.id, { text: cleanChat(raw, 200) });
+        return { ok: false as const, kind: v.kind, reason: v.reason, mutedUntil: v.mutedUntil };
+      }
+      return { ok: true as const, text: v.text, masked: v.masked, name: p.name ?? externalId };
+    });
+  }
+  /** a player reports a chat message; staff see reports in Chat safety */
+  async chatReport(operatorId: string, externalId: string, about: string, text: string, why: string) {
+    const by = `${operatorId}:${externalId}`;
+    const recent = (await this.store.list('audit', { from: this.now() - 3_600_000, limit: 200 })) as AuditEntry[];
+    if (recent.filter((a) => a.action === 'chat.report' && a.actor === by).length >= 10) throw new PlatformError('RATE_LIMITED', 'too many reports, try again later');
+    await this.audit(by, 'chat.report', String(about).slice(0, 40), { text: cleanChat(text, 200), why: String(why).slice(0, 40) });
+    return { ok: true };
+  }
+  /** staff mute a player in chat for a while (0 minutes lifts it) */
+  async chatMutePlayer(id: string, minutes: number, reason: string, actor: string) {
+    const p = await this.player(id);
+    if (!Number.isFinite(minutes) || minutes < 0 || minutes > 525_600) throw new PlatformError('BAD_REQUEST', 'minutes');
+    p.chatMute = minutes > 0 ? { until: this.now() + minutes * 60_000, reason: reason.trim().slice(0, 120), by: actor } : undefined;
+    if (minutes === 0 && p.chat) p.chat = { ...p.chat, mutedUntil: undefined, strikes: [] };
+    await this.store.put('players', p);
+    await this.audit(actor, minutes > 0 ? 'chat.mute' : 'chat.unmute', id, minutes > 0 ? { minutes, reason } : undefined);
+    return { chatMute: p.chatMute ?? null };
+  }
+  /** for the back office: reports, blocked messages and mutes over the last week */
+  async chatSafety(days = 7) {
+    const list = (await this.store.list('audit', { from: this.now() - days * 86_400_000, limit: 2000 })) as AuditEntry[];
+    const pick = (a: AuditEntry) => ({ at: a.at, actor: a.actor, target: a.target, action: a.action, detail: a.detail });
+    const chat = list.filter((a) => a.action.startsWith('chat.')).sort((x, y) => y.at - x.at);
+    return {
+      reports: chat.filter((a) => a.action === 'chat.report').slice(0, 100).map(pick),
+      blocked: chat.filter((a) => a.action === 'chat.blocked').slice(0, 100).map(pick),
+      mutes: chat.filter((a) => /^chat\.(autoMute|mute|unmute)$/.test(a.action)).slice(0, 100).map(pick),
+      counts: { reports: chat.filter((a) => a.action === 'chat.report').length, blocked: chat.filter((a) => a.action === 'chat.blocked').length, mutes: chat.filter((a) => a.action === 'chat.autoMute' || a.action === 'chat.mute').length },
+    };
+  }
+
   async rainJoin(operatorId: string, externalId: string, currency: string, id: string) {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
@@ -1966,7 +2413,7 @@ export class Platform {
   static ORIGINALS_X = 2;
   /** the games that are ours: everything from the house studios (a provider's games count once) */
   async originalIds() {
-    const studios = (await this.settings()).originalStudios ?? ['Slotzi', 'Slotzi Originals'];
+    const studios = (await this.settings()).originalStudios ?? ['Raw Studio', 'Raw Originals', 'Slotzi', 'Slotzi Originals'];
     return new Set((await this.games()).filter((g) => studios.includes(g.studio)).map((g) => g.id));
   }
   /** VIP progress in USD: every real-money stake, Originals counted ORIGINALS_X times */
@@ -3441,6 +3888,8 @@ export class Platform {
     const email = input.email.trim().toLowerCase();
     const exists = await this.store.list('admins', { where: { email } as Partial<AdminUser> });
     if (exists.length) throw new PlatformError('BAD_REQUEST', 'email already used');
+    // staff made in the back office get the same password rules as players (the host's first owner is set by its settings)
+    if (actor !== 'system' && actor !== 'setup') await this.newPasswordOk(String(input.password ?? ''), email);
     const { hash, salt, iter } = await hashPassword(input.password);
     const u: AdminUser = { id: randomId('adm_'), email, name: input.name, role: input.role, passwordHash: hash, salt, pwIter: iter, createdAt: this.now() };
     await this.store.put('admins', u);
@@ -3461,25 +3910,32 @@ export class Platform {
     return (await this.store.list('admins', { desc: false })).map(safeUser);
   }
 
-  async login(email: string, password: string, code?: string) {
+  async login(email: string, password: string, code?: string, meta: ReqMeta = {}) {
     const [u] = await this.store.list('admins', { where: { email: email.trim().toLowerCase() } as Partial<AdminUser> });
-    if (!u || u.disabled) throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    if (!u || u.disabled) {
+      await verifyPassword(String(password ?? ''), { passwordHash: 'x', salt: '00', pwIter: PW_ITER }).catch(() => undefined);
+      throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    }
     await this.signIn(u, password, code, (x) => this.store.put('admins', x as AdminUser));
-    const token = 'adm_' + randomHex(24);
-    await this.store.put('adminSessions', { id: token, userId: u.id, expiresAt: this.now() + 12 * 3600_000 });
-    u.lastLoginAt = this.now();
-    await this.store.put('admins', u);
-    await this.audit(u.email, 'admin.login', u.email);
-    return { token, user: safeUser(u) };
+    // staff must have a second factor: without one, the session can only set one up
+    const limited = !!this.opts.requireStaffMfa && !u.tfaSecret && (await this.credsOf('admin', u.id)).length === 0;
+    return this.startAdminSession(u, meta, limited, 'password');
   }
 
-  async adminFromToken(token: string | undefined) {
+  /** the staff member behind a back-office key. A key left idle for an hour ends; `limited` keys can only set up a second factor */
+  async adminFromToken(token: string | undefined, allowLimited = false) {
     if (!token) throw new PlatformError('UNAUTHORIZED');
     const s = await this.store.get('adminSessions', token);
-    if (!s || s.expiresAt < this.now()) throw new PlatformError('UNAUTHORIZED');
+    const now = this.now();
+    if (!s || s.expiresAt < now || (s.lastAt && now - s.lastAt > 3600_000)) {
+      if (s) await this.store.del('adminSessions', token);
+      throw new PlatformError('UNAUTHORIZED', 'your session ended: sign in again');
+    }
     const u = await this.store.get('admins', s.userId);
     if (!u || u.disabled) throw new PlatformError('UNAUTHORIZED');
-    return safeUser(u);
+    if (s.limited && !allowLimited) throw new PlatformError('FORBIDDEN', 'set up 2-step sign-in or a passkey to use the back office');
+    if (!s.lastAt || now - s.lastAt > 60_000) await this.store.put('adminSessions', { ...s, lastAt: now });
+    return { ...safeUser(u), limited: !!s.limited };
   }
 
   async logout(token: string) {
@@ -4232,6 +4688,8 @@ const MAX_FAILS = 8;
 const LOCK_MS = 15 * 60_000;
 const b64u = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+const bytesB64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64Bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 /** What the game client and operator see of a round (no server seed). */
 export const publicRound = (r: Round) => ({

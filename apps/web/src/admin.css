@@ -694,3 +694,5 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 @media (max-width: 760px) { .kpis.kpis4 { grid-template-columns: repeat(2, 1fr); } }
 .login-back { align-self: center; margin-top: 2px; padding: 6px 10px; border-radius: 8px; color: var(--muted, #8f99a6); font-size: 13.5px; font-weight: 600; text-decoration: none; }
 .login-back:hover { color: var(--text, #e8ecf0); background: rgba(255, 255, 255, 0.05); }
+.au-human { display: flex; justify-content: center; min-height: 66px; }
+.au-human[hidden] { display: none; }

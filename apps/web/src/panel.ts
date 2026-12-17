@@ -5,6 +5,7 @@
  * Until the chat server exists the other players are simulated, and the panel says so.
  * Money (rain, tips) only ever moves through the platform.
  */
+import { screenChat } from '../../../packages/platform/src/chat.js';
 import { modal } from './ui.js';
 import { siteMode } from '../../../packages/platform/src/client.js';
 /** the Real Site has no simulated room: only real people (for now, just you) */
@@ -81,6 +82,7 @@ async function loadRains() {
   }
 }
 let lastSent = 0;
+let sending = false;
 const blocked = new Set<string>();
 
 const ROOMS: [string, string, string][] = [['en', 'English', 'gb'], ['es', 'Español', 'es']];
@@ -106,10 +108,11 @@ const LINES = [
 const tierOf = (n: string) => TIERS[[...n].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 997, 7) % TIERS.length]!;
 const rnd = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
 const fmtUsd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
-const clean = (s: string) =>
-  s
-    .replace(/https?:\/\/\S+|www\.\S+/gi, '[link removed]')
-    .replace(/\b(fuck|shit|cunt|bitch|bastard)\w*/gi, (m) => m[0] + '•'.repeat(m.length - 1));
+/** text written by players (tip notes): blocked text isn't shown, swearing is bleeped */
+const clean = (s: string) => {
+  const r = screenChat(s);
+  return r.verdict === 'block' ? '' : r.text;
+};
 
 export function initPanel(ctx: PanelCtx) {
   c = ctx;
@@ -571,12 +574,26 @@ async function onSubmit(e: Event) {
   e.preventDefault();
   if (!c.signedIn()) return c.signIn();
   const i = f.querySelector<HTMLInputElement>('[data-xc-in]')!;
-  const text = clean(i.value.trim()).slice(0, 160);
-  if (!text) return;
+  const raw = i.value.trim();
+  if (!raw || sending) return;
+  // quick check here so a slow message doesn't wait on the network; the server applies the same rules and has the final say
   if (Date.now() - lastSent < 2000) return void c.toast('One message every couple of seconds keeps the chat readable.', 'warn', { title: 'Slow down', ms: 2500 });
+  sending = true;
+  let r: { ok: true; text: string; masked: boolean } | { ok: false; kind: string; reason: string; mutedUntil?: number };
+  try {
+    r = await c.call('chatPost', { text: raw });
+  } catch (err) {
+    sending = false;
+    return void c.toast((err as Error).message || 'Message not sent. Try again.', 'warn', { title: 'Not sent', ms: 3000 });
+  }
+  sending = false;
+  if (!r.ok) {
+    const title = r.kind === 'muted' ? 'Muted' : r.kind === 'slow' ? 'Slow down' : r.kind === 'spam' ? 'Already sent' : 'Not sent';
+    return void c.toast(r.reason, r.kind === 'muted' ? 'err' : 'warn', { title, ms: r.kind === 'muted' ? 6000 : 3500 });
+  }
   lastSent = Date.now();
   const me = c.me();
-  post(msgEl({ name: me.name, tier: me.tier, text, me: true }));
+  post(msgEl({ name: me.name, tier: me.tier, text: r.text, me: true }));
   i.value = '';
   el.querySelector('[data-xc-left]')!.textContent = '160';
   el.querySelector('[data-xc-emoji]')?.setAttribute('hidden', '');
@@ -635,7 +652,30 @@ function profile(name: string) {
       else blocked.add(name);
       return void c.toast(blocked.has(name) ? `You won’t see messages from ${name}.` : `${name}’s messages will show again.`, 'info', { title: blocked.has(name) ? 'Blocked' : 'Unblocked' });
     }
-    c.toast('Thanks. A moderator will take a look.', 'ok', { title: 'Reported' });
+    report(name);
+  });
+}
+
+/** report a player: pick why, and their latest message goes to the moderators with it */
+function report(name: string) {
+  const said = [...el.querySelectorAll<HTMLElement>('.xm')].reverse().find((m) => m.querySelector('[data-xc-user]')?.getAttribute('data-xc-user') === name)?.querySelector('.xm-t')?.textContent ?? '';
+  const { panel, close } = modal(
+    `<div class="xpf xrep"><h2>Report ${c.esc(name)}</h2><p>What’s wrong? A moderator will look at their messages.</p>
+      <div class="xrep-o">${[['spam', 'Spam or flooding'], ['scam', 'Scam, links or asking for money'], ['abuse', 'Abuse, hate or threats'], ['other', 'Something else']].map(([k, l]) => `<button data-why="${k}">${l}</button>`).join('')}</div></div>`,
+    { sheet: true },
+  );
+  panel.classList.add('xc-modal');
+  panel.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-why]');
+    if (!b) return;
+    close();
+    try {
+      await c.call('chatReport', { about: name, text: said, why: b.dataset.why });
+      blocked.add(name);
+      c.toast(`Thanks. A moderator will take a look, and you won’t see ${name}’s messages for now.`, 'ok', { title: 'Reported' });
+    } catch (err) {
+      c.toast((err as Error).message || 'Report not sent. Try again.', 'warn', { title: 'Not sent' });
+    }
   });
 }
 

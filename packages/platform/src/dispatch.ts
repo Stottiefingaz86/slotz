@@ -2,6 +2,7 @@ import { can, dayOf, type JobName, type Permission, type Platform, type SafeUser
 import { operatorApi } from './operatorApi.js';
 import { EVENT_TYPES } from './crm.js';
 import type { ListQuery } from './store.js';
+import type { ReqMeta } from './security.js';
 import { PlatformError, type GameEntry, type Operator, type Player, type Round, type AuditEntry, type Role } from './types.js';
 
 /**
@@ -15,7 +16,7 @@ export type Scope = 'game' | 'lobby' | 'admin';
 export const HOUSE = 'house';
 
 type Args = Record<string, any>;
-type Handler = (p: Platform, a: Args, ctx: { user?: SafeUser; token?: string }) => Promise<unknown>;
+type Handler = (p: Platform, a: Args, ctx: { user?: SafeUser; token?: string; meta: ReqMeta }) => Promise<unknown>;
 
 const maskOp = (op: Operator) => ({ ...op, secret: op.secret.slice(0, 6) + '…' + op.secret.slice(-4) });
 const maskPlayer = (id: string) => {
@@ -81,17 +82,29 @@ const lobby: Record<string, Handler> = {
   missions: (p, a) => p.missions(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   referrals: (p, a) => p.referrals(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   rainInfo: async (p, a) => p.rainInfo(HOUSE, a.playerId ? String(a.playerId) : undefined),
+  chatPost: (p, a) => p.chatPost(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.text ?? '')),
+  chatReport: (p, a) => p.chatReport(HOUSE, String(a.playerId), String(a.about ?? ''), String(a.text ?? ''), String(a.why ?? '')),
   rainJoin: (p, a) => p.rainJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   content: async (p) => p.content(),
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
-  register: (p, a) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }),
-  login: (p, a) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? ''), a.code ? String(a.code) : undefined),
+  register: (p, a, c) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }, undefined, c.meta),
+  login: (p, a, c) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? ''), a.code ? String(a.code) : undefined, c.meta),
+  passkeyLoginOptions: (p, _a, c) => p.passkeyLoginOptions(c.meta),
+  passkeyLogin: (p, a, c) => p.passkeyLogin(HOUSE, a.response, c.meta),
+  security: (p, a, c) => p.securityInfo(`${HOUSE}:${a.playerId}`, c.token),
+  securityAlertsSeen: (p, a) => p.securityAlertsSeen(`${HOUSE}:${a.playerId}`),
+  revokeSession: (p, a) => p.revokeSession(`${HOUSE}:${a.playerId}`, String(a.sessionId ?? '')),
+  signOutOthers: (p, a, c) => p.signOutOthers(`${HOUSE}:${a.playerId}`, c.token, { password: a.password, code: a.code }, c.meta),
+  changePassword: (p, a, c) => p.changePassword(`${HOUSE}:${a.playerId}`, c.token, { password: a.password, code: a.code, next: a.next }, c.meta),
+  passkeyOptions: (p, a, c) => p.passkeyOptions(`${HOUSE}:${a.playerId}`, { password: a.password, code: a.code }, c.meta),
+  passkeyAdd: (p, a, c) => p.passkeyAdd(`${HOUSE}:${a.playerId}`, a.response, String(a.name ?? ''), c.meta),
+  passkeyRemove: (p, a) => p.passkeyRemove(`${HOUSE}:${a.playerId}`, String(a.id ?? ''), { password: a.password, code: a.code }),
   /** sign out everywhere: every session key for this account stops working */
-  logout: (p, a) => p.logoutPlayer(`${HOUSE}:${a.playerId}`),
-  tfa: (p, a) => p.playerTfa(`${HOUSE}:${a.playerId}`, a.action === 'confirm' ? 'confirm' : a.action === 'off' ? 'off' : 'begin', String(a.code ?? '')),
+  logout: (p, a, c) => p.logoutSession(`${HOUSE}:${a.playerId}`, c.token),
+  tfa: (p, a) => p.playerTfa(`${HOUSE}:${a.playerId}`, a.action === 'confirm' ? 'confirm' : a.action === 'off' ? 'off' : 'begin', String(a.code ?? ''), a.password === undefined ? undefined : String(a.password)),
   finishSignup: (p, a) => p.finishSignup(HOUSE, String(a.playerId), String(a.username ?? ''), String(a.code ?? '')),
   resendCode: (p, a) => p.resendCode(HOUSE, String(a.playerId)),
   account: (p, a) => p.account(HOUSE, String(a.playerId)),
@@ -140,6 +153,10 @@ const A = (perm: Permission, fn: Handler): Handler & { perm: Permission } => Obj
 
 const admin: Record<string, Handler & { perm?: Permission }> = {
   me: async (_p, _a, ctx) => ctx.user,
+  passkeys: async (p, _a, c) => p.adminPasskeys(c.user!.id),
+  passkeyOptions: async (p, _a, c) => p.adminPasskeyOptions(c.user!.id, c.meta),
+  passkeyAdd: async (p, a, c) => p.adminPasskeyAdd(c.user!.id, a.response, String(a.name ?? ''), c.meta),
+  passkeyRemove: async (p, a, c) => p.adminPasskeyRemove(c.user!.id, String(a.id ?? '')),
   logout: async (p, _a, ctx) => p.logout(ctx.token!),
 
   dashboard: A('read', async (p, a) => {
@@ -230,6 +247,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   }),
   eventCounts: A('read', (p, a) => p.eventCounts(Number(a.hours ?? 24))),
   addPlayerNote: A('players:write', (p, a, c) => p.addPlayerNote(String(a.id), String(a.text ?? ''), c.user!.email)),
+  chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
+  chatSafety: A('read', (p, a) => p.chatSafety(Number(a.days ?? 7))),
   setPlayerTags: A('players:write', (p, a, c) => p.setPlayerTags(String(a.id), Array.isArray(a.tags) ? a.tags : [], c.user!.email)),
   playerSupport: A('players:write', (p, a, c) => p.playerSupport(String(a.id), a.action === 'resetTfa' ? 'resetTfa' : a.action === 'signOut' ? 'signOut' : 'unlock', c.user!.email)),
   adjustBalance: A('wallet:adjust', (p, a, c) => p.adjustBalance(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
@@ -339,7 +358,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests
@@ -360,17 +379,22 @@ async function lobbyAuth(p: Platform, method: string, args: Args, token: string 
 const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = { game, lobby, admin };
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
-export async function dispatch(p: Platform, scope: Scope, method: string, args: Args = {}, token?: string): Promise<unknown> {
-  if (scope === 'admin' && method === 'login') return p.login(String(args.email ?? ''), String(args.password ?? ''), args.code ? String(args.code) : undefined);
+/** staff whose session still needs a second factor can only reach these */
+const MFA_SETUP = new Set(['me', 'tfa', 'passkeys', 'passkeyOptions', 'passkeyAdd', 'logout']);
+
+export async function dispatch(p: Platform, scope: Scope, method: string, args: Args = {}, token?: string, meta: ReqMeta = {}): Promise<unknown> {
+  if (scope === 'admin' && method === 'login') return p.login(String(args.email ?? ''), String(args.password ?? ''), args.code ? String(args.code) : undefined, meta);
+  if (scope === 'admin' && method === 'passkeyLoginOptions') return p.adminPasskeyLoginOptions(meta);
+  if (scope === 'admin' && method === 'passkeyLogin') return p.adminPasskeyLogin(args.response, meta);
   // an empty back office (a fresh Real Site or server): set up the owner, once
   if (scope === 'admin' && method === 'needsSetup') return { setup: (await p.store.count('admins')) === 0 };
   if (scope === 'admin' && method === 'setupOwner') return p.setupOwner({ email: String(args.email ?? ''), name: String(args.name ?? ''), password: String(args.password ?? '') });
   const h = SCOPES[scope]?.[method];
   if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
-  if (scope === 'lobby' && p.playerAuth && method !== 'register' && method !== 'login') args = await lobbyAuth(p, method, args, token);
-  const ctx: { user?: SafeUser; token?: string } = { token };
+  if (scope === 'lobby' && p.playerAuth && !['register', 'login', 'passkeyLogin', 'passkeyLoginOptions'].includes(method)) args = await lobbyAuth(p, method, args, token);
+  const ctx: { user?: SafeUser; token?: string; meta: ReqMeta } = { token, meta };
   if (scope === 'admin') {
-    ctx.user = await p.adminFromToken(token);
+    ctx.user = await p.adminFromToken(token, MFA_SETUP.has(method));
     if (h.perm && !can(ctx.user.role, h.perm)) throw new PlatformError('FORBIDDEN', `${ctx.user.role} cannot ${method}`);
   }
   // every call on a game session runs alone: no interleaved bets, cash-outs or nonce reuse
