@@ -2612,7 +2612,6 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           <button class="pc" data-to-mini title="Pop out" aria-label="Pop out">${svg('popout')}</button>
           <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>${!tour && mode === 'fun' && !signedIn() ? '<button class="pc-real" data-signin="up" title="Sign up to play with real money">Play for real</button>' : ''}
           <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
-          <button class="pc-fair" data-fair>${svg('shield')}<span>Fairness</span></button>
           ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
         </div>
       </div>
@@ -2779,7 +2778,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
 
 /** the first time someone opens a game: a short spotlight tour of the player's control bar (what the icons do, how to close it). Once per device. */
 function gameTour(ov: HTMLElement, mode: 'real' | 'fun') {
-  if (store.get('gameTour', '0') === '1' || ov.classList.contains('mini') || !document.body.contains(ov)) return;
+  if (store.get('gameTour2', '0') === '1' || ov.classList.contains('mini') || !document.body.contains(ov)) return;
   type Step = { at: () => HTMLElement[]; title: string; body: string };
   const q = (sel: string) => [...ov.querySelectorAll<HTMLElement>(sel)].filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 0);
   const steps: Step[] = [
@@ -2796,7 +2795,7 @@ function gameTour(ov: HTMLElement, mode: 'real' | 'fun') {
   const hole = el.querySelector<HTMLElement>('.gt-hole')!;
   const card = el.querySelector<HTMLElement>('.gt-card')!;
   const end = () => {
-    store.set('gameTour', '1');
+    store.set('gameTour2', '1');
     el.classList.remove('on');
     setTimeout(() => el.remove(), 250);
     window.removeEventListener('resize', place);
