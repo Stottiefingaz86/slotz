@@ -1911,7 +1911,7 @@ function renderRewards() {
     return;
   }
   const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
-  // free spins waiting to be played lead the list: one tap launches the game and they're used automatically
+  // rakeback always leads; free spins waiting to be played come next: one tap launches the game and they're used automatically
   const spins = spinsCache.length
     ? `<div class="rw-spins">${spinsCache.map((f) => {
         const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
@@ -1922,8 +1922,8 @@ function renderRewards() {
   const rb = rewardsCache.find((r) => r.id === 'rakeback');
   const rbReady = !!rb && rb.amount > 0;
   const rbAmt = rb ? `$${money(rb.amount, state.currency).replace(` ${state.currency}`, '')}` : '';
-  pop.innerHTML = `${GRIP}${tabs}${spins}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div class="rw-hero-t"><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small></div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
-    <div class="rw-list">${rewardsCache
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div class="rw-hero-t"><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small></div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+    ${spins}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
       .map((r) => {
