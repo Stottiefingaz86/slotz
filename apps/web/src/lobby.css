@@ -3101,3 +3101,17 @@ body.page-start .tabs { display: none; }
 /* contours faded like the booster packs: faint, and only where the light catches, falling away across the card */
 .bp::after { opacity: 0.075 !important; -webkit-mask: radial-gradient(ellipse 70% 90% at 18% 0%, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 80%); mask: radial-gradient(ellipse 70% 90% at 18% 0%, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 80%); }
 .ld-t.hot::before { opacity: 0.08; -webkit-mask: radial-gradient(ellipse 90% 90% at 20% 0%, #000, transparent 80%); mask: radial-gradient(ellipse 90% 90% at 20% 0%, #000, transparent 80%); }
+
+/* ---------------- brand foil, final: the Refer-A-Friend card's treatment in purple.
+   A smooth metal gradient, one soft light sweep, contours barely there, nothing else. */
+.bp { background: linear-gradient(125deg, #a98dff 0%, #7d52f2 26%, #5b30d8 54%, #6a42e6 76%, #9475ff 100%) !important; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35) !important; }
+.bp:hover { box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4) !important; }
+.bp::before { background: radial-gradient(ellipse 55% 85% at 22% -10%, rgba(255, 255, 255, 0.26), transparent 62%), linear-gradient(118deg, transparent 38%, rgba(255, 255, 255, 0.1) 50%, transparent 62%) !important; mix-blend-mode: normal !important; opacity: 1 !important; animation: none !important; }
+.bp::after { opacity: 0.05 !important; }
+.bp .xr-crimp, .bp > .xr-crimp { display: none !important; }
+.bp-sheen { background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.12) 50%, transparent 58%); }
+/* inner panels on the foil: quiet, not boxes on boxes */
+.bp .rh2-nums, .bp .lv-ladder { background: rgba(30, 12, 90, 0.22) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important; }
+.lv-rail { opacity: 0.35; }
+.pr-lead .pl2-art img { -webkit-mask: linear-gradient(90deg, transparent, #000 35%); mask: linear-gradient(90deg, transparent, #000 35%); }
+.lp-vip2 .bp-t b { white-space: normal !important; font-size: clamp(28px, 2.6vw, 38px) !important; } .lp-vip2 { grid-template-columns: minmax(0, 1fr) auto !important; }
