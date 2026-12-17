@@ -43,6 +43,7 @@ Owner: Chris, who directs only through chat. There are no human artists, animato
 - **The first-time game tour** covers the player bar only (your view, demo/balance, close). No in-game tour and no Fairness button on the bar.
 
 ## Business decisions
+- **Offshore, crypto-first.** No player-set limits (deposit, loss, session) and no payments approval queue: crypto deposits and withdrawals go through instantly. A payment stops only when KYC is needed (staff mark a player "KYC required" in Player 360).
 - **All bonuses are cash.** No bonus balance, no wagering requirement.
 - **Weekly and monthly rewards** are a % of the period's wager, with a cap.
 - **The CRM layer** is events → profile → segments → triggers → cash bonus, with Optimove plugged in later. See `docs/project/plans/crm-and-bonus-engine.md`.
@@ -103,16 +104,17 @@ Owner: Chris, who directs only through chat. There are no human artists, animato
 4. Vercel deploys from `main`.
 
 ## Back office (built)
-- Players, with **Player 360**: KPIs, bets, transactions, bonuses, notes, history, support actions.
+- Organised in **areas** (rail on the left, short menu per area): Home, Players, Marketing, Site, Games, Partners, System. New pages go in the area for the team that uses them (segments and triggers → Marketing).
+- Players, with **Player 360**: KPIs, behaviour profile, bets, transactions, bonuses, activity (events), notes, history, KYC, support actions.
+- **Player events:** the CRM event stream (`packages/platform/src/crm.ts`): sign-ups, sign-ins, deposits, games opened, rounds, big wins, free spins, packs, rewards, missions, rain, referrals, VIP level-ups, and lobby page views and clicks. Each player has a profile kept from it (USD). Events go out on the operator webhook too; kept 90 days (the `events` job).
 - **Promotions & VIP:** welcome offer, rewards, tiers, race, rain, referral, Originals multiplier.
 - **Lobby content:** Casino carousels, plus Home and Casino banners.
 - Free spins grants, audit log, team with 2FA, settings.
 
 ## Roadmap (agreed order)
-1. Responsible gambling limits (deposit, loss, session, self-exclusion). A licence needs these.
-2. Payments queue: deposits and withdrawals, approve or reject.
-3. Event stream and player profile, then bonus actions with caps and budgets, then segments and triggers.
-4. Chat server with moderation.
+1. Bonus actions with caps and budgets, then segments and triggers (built on the event stream and profiles, done 17 Dec).
+2. KYC hold on withdrawals once a cashier is connected.
+3. Chat server with moderation.
 5. Reports: GGR, NGR, bonus cost, funnel.
 6. Configurable missions; challenges and tournaments.
 7. Optimove connector.
@@ -124,6 +126,11 @@ Owner: Chris, who directs only through chat. There are no human artists, animato
 4. Turn on staff 2FA.
 
 Before real money: email service, payments provider, KYC, country blocking, bot protection, licence.
+
+## Phone layout (lobby)
+- Dock: left pill Home / Casino; right pill Rewards, My account, Search, Menu. Signed in, the Chat / For You drawer button sits top right in the header.
+- In a game: a slim top bar (close, name, balance + deposit or "Play for real", live stats, game info sheet). No game tile in it.
+- Sheets scroll to their buttons; popups open above the chat drawer; carousels swipe (no arrows); pages opened from menus get a back button by the title.
 
 ## Known small issues
 - Signed out, the home "Rewards we give you" race line can show $25k until it re-renders.
