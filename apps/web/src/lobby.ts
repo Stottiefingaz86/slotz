@@ -168,6 +168,7 @@ type Kind = 'slots' | 'originals' | 'scratch';
 const ORIGINAL_STUDIOS = ['Slotzi', 'Slotzi Originals'];
 const isOriginal = (g: LobbyGame) => (g as LobbyGame & { original?: boolean }).original ?? ORIGINAL_STUDIOS.includes(g.studio);
 const VIP2 = '<span class="vip2" tabindex="0" aria-describedby="vip2-tip">2× VIP<span class="vip2-tip" role="tooltip"><i class="vip2-ic" aria-hidden="true"></i><span><b>Double VIP progress</b>Every wager on our Originals counts twice towards your next VIP level.</span></span></span>';
+const scratchLast = (g: { tags: string[] }) => (g.tags.includes('scratch') ? 1 : 0);
 const kindOf = (g: LobbyGame): Kind => (g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots');
 function inView(g: LobbyGame, v: string) {
   switch (v) {
@@ -1314,7 +1315,7 @@ const until = (t: number) => {
 };
 /** rakeback earned in a game: a pill counts the amount up (money counter), then flies into the Rewards button,
  *  which shakes as it lands */
-sfx.preload(['count_loop', 'count_end', 'coin_land']);
+sfx.preload(['count_loop', 'count_end', 'coin_land', 'nugget_fly', 'nugget_land']);
 function flyCoins(earned: number) {
   const target = document.querySelector<HTMLElement>('.hg-btn.gift[data-rewards]');
   if (!earned) return;
@@ -1340,25 +1341,44 @@ function flyCoins(earned: number) {
   };
   setTimeout(() => requestAnimationFrame(tick), 260);
   const fly = () => {
+    // the pill bursts into coins that swoosh along curves into Rewards; the button shakes as the last one lands
     const p = pill.getBoundingClientRect();
     const r = target.getBoundingClientRect();
-    const dx = r.left + r.width / 2 - (p.left + p.width / 2);
-    const dy = r.top + r.height / 2 - (p.top + p.height / 2);
-    pill.animate(
-      [
-        { transform: 'translate(-50%, 0) scale(1)', opacity: 1 },
-        { transform: `translate(calc(-50% + ${dx * 0.55}px), ${dy * 0.35 - 40}px) scale(0.6)`, opacity: 1, offset: 0.55 },
-        { transform: `translate(calc(-50% + ${dx}px), ${dy}px) scale(0.12)`, opacity: 0.2 },
-      ],
-      { duration: 620, easing: 'cubic-bezier(0.5, 0, 0.3, 1)', fill: 'forwards' },
-    ).onfinish = () => {
-      pill.remove();
-      sfx.play('coin_land', { gain: 0.8 });
-      target.classList.remove('rb-shake');
-      void target.offsetWidth;
-      target.classList.add('rb-shake');
-      setTimeout(() => target.classList.remove('rb-shake'), 700);
-    };
+    const sx = p.left + 30, sy = p.top + p.height / 2;
+    const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+    pill.animate([{ transform: 'translate(-50%, 0) scale(1)', opacity: 1 }, { transform: 'translate(-50%, 0) scale(0.85)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).onfinish = () => pill.remove();
+    sfx.play('nugget_fly', { gain: 0.7 });
+    const N = 9;
+    let landed = 0;
+    for (let i = 0; i < N; i++) {
+      const c = document.createElement('i');
+      c.className = 'rb-c';
+      c.innerHTML = svg('holdwin');
+      document.body.appendChild(c);
+      const ox = sx + (Math.random() - 0.5) * 70, oy = sy + (Math.random() - 0.5) * 40;
+      // a sweeping arc: out to one side, then up and in
+      const side = i % 2 ? 1 : -1;
+      const cx = (ox + tx) / 2 + side * (120 + Math.random() * 120), cy = Math.min(oy, ty) + (oy - ty) * 0.35 - 60;
+      const pts = 14;
+      const frames: Keyframe[] = [];
+      for (let k = 0; k <= pts; k++) {
+        const t = k / pts, u = 1 - t;
+        const x = u * u * ox + 2 * u * t * cx + t * t * tx;
+        const y = u * u * oy + 2 * u * t * cy + t * t * ty;
+        const sc = t < 0.12 ? 0.4 + t * 5 : 1 - t * 0.55;
+        frames.push({ transform: `translate(${x}px, ${y}px) scale(${sc}) rotate(${t * 540 * side}deg)`, opacity: t > 0.94 ? 0 : 1 });
+      }
+      const a = c.animate(frames, { duration: 760 + Math.random() * 180, delay: i * 45, easing: 'cubic-bezier(0.55, 0, 0.35, 1)', fill: 'forwards' });
+      a.onfinish = () => {
+        c.remove();
+        landed++;
+        if (landed === 1 || landed === N) sfx.play(landed === N ? 'nugget_land' : 'coin_land', { gain: landed === N ? 0.75 : 0.5 });
+        target.classList.remove('rb-shake');
+        void target.offsetWidth;
+        target.classList.add('rb-shake');
+        if (landed === N) setTimeout(() => target.classList.remove('rb-shake'), 700);
+      };
+    }
   };
 }
 function rbToast(earned: number) {
@@ -1602,7 +1622,7 @@ function dashHtml() {
 }
 function landingPage() {
   const live = state.games.filter((g) => g.status === 'live');
-  const trending = [...live].sort((a, b) => (playing[b.id] ?? 0) - (playing[a.id] ?? 0));
+  const trending = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0));
   const originals = live.filter(isOriginal);
   const v = vip;
   const welcome = signedIn()
@@ -1797,7 +1817,7 @@ function openSearch() {
     // games for you: what you've played and liked, topped up with the newest; trending changes daily
     const mine = [...new Set([...state.recent, ...state.favs])].map(byId).filter((g): g is LobbyGame => !!g && g.status === 'live');
     const forYou = [...mine, ...live.filter((g) => !mine.includes(g))].slice(0, 12);
-    const trending = [...live].sort((a, b) => hash(a.id) - hash(b.id)).slice(0, 12);
+    const trending = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || hash(a.id) - hash(b.id)).slice(0, 12);
     body.innerHTML =
       (q.length === 1 ? `<div class="sx-hint">Search requires at least 2 characters</div>` : '') +
       row('sx-you', 'Games For You', 'fire', forYou.map(tile).join('')) +
@@ -2631,7 +2651,8 @@ async function boot() {
     state.mark = /^(data:|https?:)/.test(mk) ? mk : `./${mk}`;
     state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
   }
-  state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || b.releasedAt.localeCompare(a.releasedAt));
+  // scratch cards always come last in every row
+  state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
   // one balance, in dollars: players can deposit in crypto, but the balance (and every bet) is shown in $
   const dollar = d.currencies.includes('USD') ? 'USD' : d.currencies.includes('USDT') ? 'USDT' : d.currencies[0]!;
   state.currencies = [dollar];

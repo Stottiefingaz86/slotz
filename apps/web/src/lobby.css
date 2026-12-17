@@ -3552,3 +3552,6 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
   60% { transform: rotate(6deg) scale(1.05); }
   75% { transform: rotate(-3deg); }
 }
+.rb-c { position: fixed; left: 0; top: 0; z-index: 10000; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; pointer-events: none; display: grid; place-items: center; font-style: normal;
+  background: radial-gradient(circle at 34% 28%, #ffffff, #e3e8ec 32%, #a3aeb8 68%, #6f7b86); color: #2a323a; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.55); will-change: transform; }
+.rb-c .ic { width: 15px; height: 15px; }
