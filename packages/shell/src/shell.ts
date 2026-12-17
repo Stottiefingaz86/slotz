@@ -70,6 +70,8 @@ export class Shell {
   constructor(private game: Game, private opts: ShellOptions = {}) {}
 
   mount() {
+    // free spins switched on or off from their pill: the bet unlocks (or locks back to the free spin's bet)
+    if (typeof window !== 'undefined') window.addEventListener('sz-free', () => this.refresh());
     const style = document.createElement('style');
     style.textContent = css;
     document.head.appendChild(style);

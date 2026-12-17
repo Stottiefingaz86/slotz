@@ -74,6 +74,8 @@ const lobby: Record<string, Handler> = {
   redeemPack: (p, a) => p.redeemPack(HOUSE, String(a.playerId), String(a.openId)),
   sellPack: (p, a) => p.sellPack(HOUSE, String(a.playerId), String(a.openId)),
   rewards: (p, a) => p.rewards(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
+  /** free spins given to this player and not yet played (Rewards lists them, with Play) */
+  freeSpins: (p, a) => p.myFreeSpins(HOUSE, String(a.playerId)),
   claim: (p, a) => p.claimReward(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.rewardId)),
   vip: (p, a) => p.vip(HOUSE, String(a.playerId), a.currency ?? 'USDT'),
   missions: (p, a) => p.missions(HOUSE, String(a.playerId), a.currency ?? 'USDT'),

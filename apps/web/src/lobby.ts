@@ -1872,14 +1872,18 @@ function flyCoins(earned: number) {
 function rbToast(earned: number) {
   toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
 }
+/** free spins given to the player and not yet played: Rewards lists them with Play */
+type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string };
+let spinsCache: FreeSpins[] = [];
 async function loadRewards() {
-  try {
-    rewardsCache = await state.api.call<Reward[]>('lobby', 'rewards', { playerId: state.player, currency: state.currency });
-  } catch {
-    rewardsCache = [];
-  }
-  // the badge counts rewards ready to claim and pack prizes waiting to be played
-  const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length + unclaimed().length;
+  const [rw, fs] = await Promise.all([
+    state.api.call<Reward[]>('lobby', 'rewards', { playerId: state.player, currency: state.currency }).catch(() => [] as Reward[]),
+    signedIn() ? state.api.call<FreeSpins[]>('lobby', 'freeSpins', { playerId: state.player }).catch(() => [] as FreeSpins[]) : Promise.resolve([] as FreeSpins[]),
+  ]);
+  rewardsCache = rw;
+  spinsCache = fs;
+  // the badge counts rewards ready to claim, free spins to play and pack prizes waiting to be played
+  const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length + spinsCache.length + unclaimed().length;
   queueMicrotask(syncBell);
   $$('[data-rw-dot]').forEach((d) => {
     d.hidden = !ready;
@@ -1901,7 +1905,15 @@ function renderRewards() {
     return;
   }
   const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time</small></div></div>
+  // free spins waiting to be played lead the list: one tap launches the game and they're used automatically
+  const spins = spinsCache.length
+    ? `<div class="rw-spins">${spinsCache.map((f) => {
+        const g = byId(f.gameId);
+        const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
+        return `<div class="rw-row rw-fs"><span class="rw-fs-art">${g?.thumb || g?.tile ? `<img src="${esc(g.thumb ?? g.tile ?? '')}" alt="">` : svg('spins')}</span><div class="rw-t"><b>${f.left} free spin${f.left === 1 ? '' : 's'}${f.left < f.total ? ` <em>of ${f.total}</em>` : ''}</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}">Play</button></div>`;
+      }).join('')}</div>`
+    : '';
+  pop.innerHTML = `${GRIP}${tabs}${spins}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time</small></div></div>
     <div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'level-up' || LOYALTY_UI || r.amount > 0)
@@ -3669,6 +3681,12 @@ async function boot() {
     if (t.closest('[data-missions]')) {
       setSide(false);
       return void openMissions();
+    }
+    const fsp = t.closest<HTMLElement>('[data-fs-play]');
+    if (fsp) {
+      $('[data-rw-pop]').hidden = true;
+      setSide(false);
+      return void launch(fsp.dataset.fsPlay!, 'real');
     }
     const rt = t.closest<HTMLElement>('[data-rw-tab]');
     if (rt) {

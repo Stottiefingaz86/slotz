@@ -3837,6 +3837,20 @@ export class Platform {
     return this.store.list('freeRounds', { where, limit: Math.min(1000, q.limit ?? 200) });
   }
 
+  /** the player's own free spins still to play: what's left, on which game, and until when (for Rewards) */
+  async myFreeSpins(operatorId: string, externalId: string) {
+    const now = this.now();
+    const rows = (await this.store.list('freeRounds', { where: { playerId: `${operatorId}:${externalId}`, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[];
+    const games = new Map((await this.store.list('games', { limit: 500 })).map((g) => [g.id, g]));
+    return rows
+      .filter((g) => g.expiresAt > now && g.used < g.total && g.gameIds.some((id) => games.get(id)?.status === 'live'))
+      .sort((a, b) => a.expiresAt - b.expiresAt)
+      .map((g) => {
+        const gameId = g.gameIds.find((id) => games.get(id)?.status === 'live')!;
+        return { id: g.id, campaignId: g.campaignId, gameId, gameName: games.get(gameId)?.name ?? gameId, left: g.total - g.used, total: g.total, bet: g.bet, currency: g.currency, won: g.won, expiresAt: g.expiresAt, mode: g.mode };
+      });
+  }
+
   /** grants rolled up per campaign: reach, spins used and what they paid */
   async freeRoundCampaigns(operatorId?: string) {
     const rows = await this.freeRoundGrants({ operatorId, limit: 1000 });

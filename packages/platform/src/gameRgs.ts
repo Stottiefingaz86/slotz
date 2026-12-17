@@ -58,6 +58,14 @@ export class PlatformRgs {
     this.fr = a.freeRounds?.find((f) => f.remaining > 0 && (f.mode ?? 'base') !== 'base') ?? a.freeRounds?.find((f) => f.remaining > 0);
     this.gameId = gameIdFromPath();
     if (this.fr) freePill(this.fr, this.currency, 'start', this.gameId);
+    // the pill's switch: free spins off plays with the balance at any bet; on again picks them back up
+    if (typeof window !== 'undefined')
+      window.addEventListener('sz-free-switch', () => {
+        if (!this.fr) return;
+        this.frOff = !this.frOff;
+        freePill(this.fr, this.currency, this.frOff ? 'off' : 'update', this.gameId);
+        window.dispatchEvent(new Event('sz-free'));
+      });
     const resume = a.resume ? { roundId: a.resume.round.id, book: a.resume.book, bet: a.resume.round.bet / MICRO, mode: a.resume.round.mode, win: a.resume.round.win / MICRO } : undefined;
     this.fun = a.session.mode === 'fun';
     return { balance: a.balance / MICRO, currency: a.session.currency, betLevels: a.betLevels, cart: a.cart, resume, fun: this.fun };
@@ -70,10 +78,12 @@ export class PlatformRgs {
   private gameId = '';
   private currency = '';
 
+  /** the player switched their free spins off to play with their balance (they stay saved for later) */
+  private frOff = false;
   /** the grant in play; with a mode, only a grant for that mode (spins are 'base', a free bonus round its bonus) */
   freeRound(mode?: string) {
     const f = this.fr;
-    if (!f || f.remaining <= 0 || (mode !== undefined && (f.mode ?? 'base') !== mode)) return undefined;
+    if (!f || f.remaining <= 0 || this.frOff || (mode !== undefined && (f.mode ?? 'base') !== mode)) return undefined;
     return { bet: f.bet / MICRO, remaining: f.remaining, total: f.total, mode: f.mode ?? 'base' };
   }
 
@@ -93,7 +103,7 @@ export class PlatformRgs {
       cart?: { count: number; capacity: number; added: number; full: boolean };
       bonus?: Res; feature?: boolean; freeRound?: FreeRounds;
     };
-    const free = this.fr && this.fr.remaining > 0 && (this.fr.mode ?? 'base') === mode ? this.fr : undefined;
+    const free = this.fr && !this.frOff && this.fr.remaining > 0 && (this.fr.mode ?? 'base') === mode ? this.fr : undefined;
     const res = await this.client.call<Res>('game', 'play', { session: this.session, mode, bet: Math.round(bet * MICRO), freeRoundId: free?.id });
     if (res.freeRound) {
       this.fr = res.freeRound;
@@ -180,7 +190,7 @@ function gameIdFromPath() {
   return typeof location === 'undefined' ? '' : (/\/games\/([\w-]+)\//.exec(location.pathname)?.[1] ?? '');
 }
 
-function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | 'done', gameId = '') {
+function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | 'done' | 'off', gameId = '') {
   if (typeof document === 'undefined') return;
   const money = (m: number) => {
     const v = m / MICRO;
@@ -197,21 +207,34 @@ function freePill(f: FreeRounds, currency: string, phase: 'start' | 'update' | '
       #sz-free .t{padding:5px 9px;border-radius:999px;background:linear-gradient(180deg,var(--brand-hi,#8b6cff),var(--brand-lo,#6a4cf0));color:var(--brand-ink,#fff);font-weight:800;font-size:11px;letter-spacing:.08em}
       #sz-free .n{font-variant-numeric:tabular-nums}#sz-free .d{opacity:.45}
       #sz-free .w{color:var(--brand-2,#b9a6ff);font-variant-numeric:tabular-nums}
+      #sz-free .sw{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:7px;margin-left:2px;padding:3px 3px 3px 9px;border:0;border-radius:999px;background:rgba(255,255,255,.08);color:#efeaff;font:700 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.04em}
+      #sz-free .sw i{position:relative;width:30px;height:18px;border-radius:999px;background:linear-gradient(180deg,var(--brand-hi,#8b6cff),var(--brand-lo,#6a4cf0));transition:background .2s}
+      #sz-free .sw i::after{content:'';position:absolute;top:2px;left:14px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .2s}
+      #sz-free .sw[aria-checked=false] i{background:rgba(255,255,255,.22)}#sz-free .sw[aria-checked=false] i::after{left:2px}
+      #sz-free.off .t{background:rgba(255,255,255,.14);color:#cfc8e8}
       @media (max-width:420px){#sz-free{font-size:12px;gap:8px}#sz-free .each{display:none}}`;
     document.head.appendChild(css);
     el = document.createElement('div');
     el.id = 'sz-free';
     el.setAttribute('role', 'status');
+    el.addEventListener('click', (e) => {
+      if ((e.target as Element).closest('.sw')) window.dispatchEvent(new Event('sz-free-switch'));
+    });
     document.body.appendChild(el);
   }
   const bonus = (f.mode ?? 'base') !== 'base';
+  // free spins (not a free bonus round) can be switched off to play for real, and back on
+  const sw = (on: boolean) => `<button class="sw" role="switch" aria-checked="${on}" aria-label="Use free spins">${on ? 'ON' : 'OFF'}<i></i></button>`;
   el.innerHTML = bonus
     ? phase === 'done'
       ? `<span class="t">FREE BONUS</span><span>${modeName(gameId, f.mode!)}</span><span class="d">·</span><span class="w">You won ${money(f.won)}</span>`
       : `<span class="t">FREE BONUS</span><span>${modeName(gameId, f.mode!)}</span><span class="d each">·</span><span class="n each">${money(f.bet)} bet</span><span class="d">·</span><span>Press spin</span>`
     : phase === 'done'
       ? `<span class="t">FREE SPINS</span><span>Complete</span><span class="d">·</span><span class="w">You won ${money(f.won)}</span>`
-      : `<span class="t">FREE SPINS</span><span class="n">${f.remaining} left</span><span class="d each">·</span><span class="n each">${money(f.bet)} each</span>${f.won ? `<span class="d">·</span><span class="w">won ${money(f.won)}</span>` : ''}`;
+      : phase === 'off'
+        ? `<span class="t">FREE SPINS</span><span class="n">${f.remaining} saved</span><span class="d each">·</span><span class="each">playing with your balance</span>${sw(false)}`
+        : `<span class="t">FREE SPINS</span><span class="n">${f.remaining} left</span><span class="d each">·</span><span class="n each">${money(f.bet)} each</span>${f.won ? `<span class="d">·</span><span class="w">won ${money(f.won)}</span>` : ''}${sw(true)}`;
+  el.classList.toggle('off', phase === 'off');
   requestAnimationFrame(() => el!.classList.add('on'));
   if (phase === 'done') setTimeout(() => el?.classList.remove('on'), 5000);
 }

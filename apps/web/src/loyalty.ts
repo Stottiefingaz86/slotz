@@ -174,7 +174,11 @@ export async function loadLoyalty() {
 
 const TICK = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const usd = (n: number) => `$${n.toLocaleString('en', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: n < 100 ? 2 : 0 })}`;
+/** dollars: cents under $100 (when there are any), whole dollars from $100 */
+const usd = (n: number) => {
+  const dp = n < 100 && n % 1 ? 2 : 0;
+  return `$${n.toLocaleString('en', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+};
 const usdShort = (n: number) => (n >= 1_000_000 ? `$${+(n / 1_000_000).toFixed(1)}M` : n >= 1_000 ? `$${+(n / 1_000).toFixed(1)}K` : usd(n));
 const left = (t: number) => {
   const s = Math.max(0, Math.round((t - Date.now()) / 1000));

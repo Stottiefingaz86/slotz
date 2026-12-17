@@ -996,6 +996,8 @@ function intro(done: () => void) {
 }
 
 // ------------------------------------------------------------------ chrome + controls
+// free spins switched on or off from their pill
+window.addEventListener('sz-free', () => sync());
 function sync() {
   chrome.setLocked(st.busy || st.auto > 0);
   // operator free spins fix the bet: show it and lock the bet until they're used
