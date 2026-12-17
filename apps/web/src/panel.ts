@@ -98,6 +98,15 @@ export function initPanel(ctx: PanelCtx) {
   void c.call<Rain>('rainInfo').then((r) => (rain = r)).catch(() => undefined);
   setInterval(tickRain, 1000);
   scheduleChatter();
+  // ?rain=preview shows the rain alert a few seconds after load, to see it without waiting for a drop
+  if (new URLSearchParams(location.search).get('rain') === 'preview')
+    setTimeout(() => {
+      if (!rain || (!el.hidden && tab === 'chat')) return;
+      c.sfx('rain_start');
+      rainAlert('0:59');
+      if (alertEl) alertEl.dataset.preview = '1';
+      setTimeout(dropAlert, 12_000);
+    }, 4000);
 }
 
 export function openPanel(which: 'chat' | 'foryou') {
@@ -304,7 +313,8 @@ function tickRain() {
   }
   // the alert lives while the rain is open and the chat is closed; its clock ticks with the banner's
   if (alertEl) {
-    if (!open || joined === rain.id || (!el.hidden && tab === 'chat')) dropAlert();
+    if ((!open && !alertEl.dataset.preview) || joined === rain.id || (!el.hidden && tab === 'chat')) dropAlert();
+    else if (alertEl.dataset.preview) { /* the preview keeps its own clock */ }
     else alertEl.querySelector('[data-xr-aclock]')!.textContent = mm;
   }
   if (!box) return;

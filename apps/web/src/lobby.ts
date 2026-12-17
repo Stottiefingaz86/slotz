@@ -226,6 +226,23 @@ function row(id: string, title: string, icon: string, list: string, chip = '') {
   </section>`;
 }
 
+/** Top 10, like Netflix's: a big silver-foil rank beside each tile. Ranked by who's playing now; scratch cards still come last */
+function top10Row(live: LobbyGame[]) {
+  const games = live
+    .filter((g) => g.status === 'live')
+    .sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || b.releasedAt.localeCompare(a.releasedAt))
+    .slice(0, 10);
+  if (games.length < 3) return '';
+  const items = games.map((g, i) => `<div class="t10${i === 0 ? ' t10-1' : ''}"><span class="t10-n" aria-hidden="true" data-n="${i + 1}">${i + 1}</span>${tile(g)}</div>`).join('');
+  return `<section class="row t10-row" data-row="top10">
+    <div class="row-h">
+      <h2><span class="t10-badge" aria-hidden="true"><small>Top</small>10</span>Top 10 games today</h2>
+      <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div>
+    </div>
+    <div class="track t10-track">${items}</div>
+  </section>`;
+}
+
 function shell() {
   const initials = state.player.replace(/^guest-/, '').slice(0, 2).toUpperCase();
   // A (one card) is the default; B and C stay reachable with ?nav=b|c while the look settles
@@ -1732,6 +1749,7 @@ function renderContent() {
       // Continue Playing row hidden on the lobby for now (Chris, 16 Dec); the side nav still opens the view
       false && recent.length ? row('recent', 'Continue Playing', 'resume', recent.map(tile).join('')) : '',
       shop.length ? row('packs', 'Booster Packs', 'buy', shop.map(packCard).join('')) : '',
+      top10Row(live),
     ].join('');
     bindShop($('[data-content]'));
     updateArrows();
