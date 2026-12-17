@@ -161,7 +161,7 @@ const byId = (id: string) => state.games.find((g) => g.id === id);
 type Kind = 'slots' | 'originals' | 'scratch';
 /** our own games (everything from the house studios) are Originals: they count double towards VIP */
 const ORIGINAL_STUDIOS = ['Slotzi', 'Slotzi Originals'];
-const isOriginal = (g: LobbyGame) => ORIGINAL_STUDIOS.includes(g.studio);
+const isOriginal = (g: LobbyGame) => (g as LobbyGame & { original?: boolean }).original ?? ORIGINAL_STUDIOS.includes(g.studio);
 const VIP2 = '<span class="vip2" title="Wagers here count double towards your VIP level">2× VIP</span>';
 const kindOf = (g: LobbyGame): Kind => (g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots');
 function inView(g: LobbyGame, v: string) {
@@ -1741,10 +1741,10 @@ function gameInfo(g: LobbyGame) {
       <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
       <div class="pl-tbody" data-pl-body>${infoTab(g, 'game', 'stats', null)}</div>
     </section>
-    <aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl">${more
+    <div class="pl-side"><div data-pl-tours></div><aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl">${more
       .map((x) => `<button class="pl-fr" data-pl-game="${esc(x.id)}"><span class="pl-fi">${x.promo || x.tile ? `<img src="${esc(x.promo ?? x.tile ?? '')}" alt="" loading="lazy">` : ''}</span><span class="pl-ft"><b>${esc(x.name)}</b><small>${esc(x.studio)}</small><em>${kindName(kindOf(x))} · RTP ${rtpText(x)}</em></span></button>`)
-      .join('')}</div></aside>
-  </div><div data-pl-tours></div>`;
+      .join('')}</div></aside></div>
+  </div>`;
 }
 
 /** Each game page has its own address (#play/<game>, #play/<game>/fun, #play/<game>/t/<tournament>):

@@ -53,6 +53,7 @@ const lobby: Record<string, Handler> = {
     const all = await p.games();
     const op = await p.operator(HOUSE);
     const brand = await p.brand(HOUSE);
+    const orig = await p.originalIds();
     // the house lobby also shows games still in development, flagged; in-house games carry the white-label name
     return {
       studio: brand.name ?? set.studioName,
@@ -60,7 +61,7 @@ const lobby: Record<string, Handler> = {
       currencies: op.currencies,
       games: all
         .filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true))
-        .map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, set.studioName || brand.name), rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant] })),
+        .map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, set.studioName || brand.name), rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant], original: orig.has(g.id) })),
     };
   },
   /** public: the lobby's and the back office's look, before anyone signs in */

@@ -57,6 +57,9 @@ export function initTours(ctx: TourCtx) {
   c = ctx;
   // one clock for every countdown on screen
   setInterval(tick, 1000);
+  // known before anyone opens a game, so the game page shows its tournaments straight away; kept fresh
+  setTimeout(() => void load(), 1200);
+  setInterval(() => void load(true), 60_000);
   document.addEventListener('click', (e) => void onClick(e));
 }
 
@@ -186,40 +189,38 @@ export function page() {
 let sheet: { id: string; panel: HTMLElement; close: () => void; timer: number } | null = null;
 
 function boardHtml(t: Tour) {
-  const rows = t.board.map(
+  const rows = t.board.slice(0, 10).map(
     (r) => `<tr class="${r.mine ? 'mine' : ''}"><td><span class="tb-rank r${Math.min(r.rank, 4)}">${r.rank}</span></td><td class="tb-n">${c.esc(r.name)}</td><td class="tb-p ${r.profit > 0 ? 'up' : r.profit < 0 ? 'dn' : ''}">${signed(r.profit)}</td><td class="tb-z">${r.prizeUsd ? usd2(r.prizeUsd) : '—'}</td></tr>`,
   );
-  const me = t.me && !t.board.some((r) => r.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${t.me.rank}</span></td><td class="tb-n">You</td><td class="tb-p ${t.me.profit >= 0 ? 'up' : 'dn'}">${signed(t.me.profit)}</td><td class="tb-z">—</td></tr>` : '';
+  const me = t.me && !t.board.slice(0, 10).some((r) => r.mine) ? `<tr class="mine gap"><td><span class="tb-rank r4">${t.me.rank}</span></td><td class="tb-n">You</td><td class="tb-p ${t.me.profit >= 0 ? 'up' : 'dn'}">${signed(t.me.profit)}</td><td class="tb-z">—</td></tr>` : '';
   return rows.length ? `<table class="tb"><thead><tr><th>Rank</th><th>Player</th><th>Profit</th><th>Prize</th></tr></thead><tbody>${rows.join('')}${me}</tbody></table>` : `<p class="tp-empty">No one has entered yet. Be the first.</p>`;
 }
 function sheetHtml(t: Tour) {
-  const img = art(t);
+  // compact, the race popup's structure: title row, one panel of numbers, your place, games, board, prizes, rules folded
   const pays = [0.3, 0.18, 0.12, 0.09, 0.07, 0.06, 0.05, 0.045, 0.045, 0.04];
   const games = t.games.map((id) => c.game(id)).filter((g): g is Game => !!g);
   const canPlay = t.state === 'live' && !!t.me;
-  return `<div class="ts">
-    <div class="ts-hero">${img ? `<img src="${c.esc(img)}" alt="">` : ''}<div class="ts-ht">${stateChip(t)}${kindChip(t)}<h2>${c.esc(t.name)}</h2><p>${when(t)} · ${at(t.startsAt)}–${at(t.endsAt)}</p></div></div>
-    <div class="ts-stats">
-      <div><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div>
-      <div><small>Entrants</small><b data-ts-n>${t.entrants.toLocaleString('en-US')}</b></div>
-      <div><small>Entry</small><b>${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}</b></div>
-      <div><small>Starting credits</small><b>${t.credits.toLocaleString('en-US')}</b></div>
-    </div>
-    ${t.me ? `<div class="ts-me"><div><small>Your rank</small><b>${t.state === 'upcoming' ? '—' : `#${t.me.rank}`}</b></div><div><small>Profit</small><b class="${t.me.profit > 0 ? 'up' : t.me.profit < 0 ? 'dn' : ''}">${signed(t.me.profit)}</b></div><div><small>${t.state === 'finished' ? 'Prize' : 'Stack'}</small><b>${t.state === 'finished' ? (t.me.settledPrizeUsd ? usd2(t.me.settledPrizeUsd) : '—') : credits(t.me.credits)}</b></div>${cta(t, true)}</div>` : `<div class="ts-join">${cta(t, true)}<p>${t.kind === 'freeroll' ? 'Free to enter. ' : `The ${usd(t.entryUsd)} fee comes from your balance. `}You get ${t.credits.toLocaleString('en-US')} credits to play with; credits aren’t real money and can’t be withdrawn.</p></div>`}
-    <h3 class="ts-h">Games${canPlay ? ' <small>Tap one to play on your credits</small>' : ''}</h3>
-    <div class="ts-games">${games.map((g) => `<button class="ts-g${canPlay ? '' : ' off'}" ${canPlay ? `data-tour-game="${t.id}|${g.id}"` : 'disabled'} aria-label="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy"></button>`).join('')}</div>
-    <div class="ts-cols">
-      <div><h3 class="ts-h">Leaderboard <small>${t.state === 'live' ? 'Updates live' : t.state === 'finished' ? 'Final' : 'Opens at the start'}</small></h3><div data-ts-board>${boardHtml(t)}</div></div>
-      <div><h3 class="ts-h">Prizes</h3><ol class="ts-pz">${pays.map((s, i) => `<li><span>${ord(i + 1)}</span><b>${usd2(Math.floor(t.poolUsd * s * 100) / 100)}</b></li>`).join('')}</ol>
-        <h3 class="ts-h">Rules</h3><ul class="ts-rules">
-          <li>${t.kind === 'freeroll' ? 'Free to enter, once per player.' : `Entry is ${usd(t.entryUsd)}, once per player, taken from your balance when you join.`}</li>
-          <li>Everyone starts with ${t.credits.toLocaleString('en-US')} credits. Credits are for this tournament only: they aren’t real money and can’t be withdrawn.</li>
-          <li>Play any of the tournament’s games with your credits between ${at(t.startsAt)} and ${at(t.endsAt)}. You can join late, until ten minutes before the end.</li>
-          <li>Your score is your profit: credits now minus the ${t.credits.toLocaleString('en-US')} you started with.</li>
-          <li>The top 10 share the ${usd(t.poolUsd)} prize pool${t.kind === 'cash' ? ` (it grows past the ${usd(t.guaranteeUsd)} guarantee as more players join)` : ''}. Prizes are paid automatically when it ends.</li>
-        </ul>
-        <p class="ts-fine">Ranked by profit: credits now minus your starting stack. Ties go to whoever joined first. Prizes are paid to your balance in the currency you entered with.</p></div>
-    </div>
+  const p = (i: number) => usd2(Math.floor(t.poolUsd * pays[i]! * 100) / 100);
+  const me = t.me
+    ? `<div class="tz-me"><div><small>Your rank</small><b>${t.state === 'upcoming' ? '—' : `#${t.me.rank}`}</b></div><div><small>Profit</small><b class="${t.me.profit > 0 ? 'up' : t.me.profit < 0 ? 'dn' : ''}">${signed(t.me.profit)}</b></div><div><small>${t.state === 'finished' ? 'Prize' : 'Stack'}</small><b>${t.state === 'finished' ? (t.me.settledPrizeUsd ? usd2(t.me.settledPrizeUsd) : '—') : credits(t.me.credits)}</b></div></div>`
+    : '';
+  return `<div class="tz">
+    <div class="rc-hd">${c.svg('trophy')}<b>${c.esc(t.name)}</b></div>
+    <div class="tz-sub">${stateChip(t)}${kindChip(t)}<span>${when(t)} · ${at(t.startsAt)}–${at(t.endsAt)}</span></div>
+    <div class="tz-nums"><div><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div><div><small>Entrants</small><b data-ts-n>${t.entrants.toLocaleString('en-US')}</b></div><div><small>Entry</small><b>${t.kind === 'freeroll' ? 'Free' : usd(t.entryUsd)}</b></div><div><small>Credits</small><b>${t.credits.toLocaleString('en-US')}</b></div></div>
+    ${me}
+    <div class="tz-cta">${cta(t, true)}${t.me ? '' : `<p>${t.kind === 'freeroll' ? 'Free to enter.' : `${usd(t.entryUsd)} from your balance.`} Credits aren’t real money.</p>`}</div>
+    <div class="tz-games">${games.map((g) => `<button class="tz-g${canPlay ? '' : ' off'}" ${canPlay ? `data-tour-game="${t.id}|${g.id}"` : 'disabled'} title="${c.esc(g.name)}"><img src="${c.esc(g.tile ?? g.thumb ?? '')}" alt="${c.esc(g.name)}" loading="lazy"></button>`).join('')}${canPlay ? '<small>Tap a game to play on your credits</small>' : ''}</div>
+    <h3 class="ts-h">Leaderboard <small>${t.state === 'live' ? 'Updates live' : t.state === 'finished' ? 'Final' : 'Opens at the start'}</small></h3>
+    <div data-ts-board>${boardHtml(t)}</div>
+    <p class="tz-pz"><span>1st <b>${p(0)}</b></span><span>2nd <b>${p(1)}</b></span><span>3rd <b>${p(2)}</b></span><span>4th–10th <b>${p(3)}–${p(9)}</b></span></p>
+    <details class="tz-rules"><summary>Rules</summary><ul>
+      <li>${t.kind === 'freeroll' ? 'Free to enter, once per player.' : `Entry is ${usd(t.entryUsd)}, once per player, taken from your balance when you join.`}</li>
+      <li>Everyone starts with ${t.credits.toLocaleString('en-US')} credits, for this tournament only: not real money, can’t be withdrawn.</li>
+      <li>Play any of its games between ${at(t.startsAt)} and ${at(t.endsAt)}. You can join until ten minutes before the end.</li>
+      <li>Your score is your profit: credits now minus your starting ${t.credits.toLocaleString('en-US')}. Ties go to whoever joined first.</li>
+      <li>The top 10 share the pool${t.kind === 'cash' ? `, which grows past the ${usd(t.guaranteeUsd)} guarantee as players join` : ''}. Prizes are paid to your balance when it ends.</li>
+    </ul></details>
   </div>`;
 }
 export async function open(id: string) {
@@ -231,7 +232,7 @@ export async function open(id: string) {
       sheet = null;
     },
   });
-  panel.classList.add('ts-panel');
+  panel.classList.add('ts-panel', 'rc-panel');
   sheet = { id, panel, close, timer: 0 };
   const draw = async (full: boolean) => {
     try {
@@ -346,14 +347,10 @@ export function strip(id: string, host: HTMLElement) {
   };
 }
 
-/** the game page's "Tournaments on this game" block */
+/** the game page's "Tournaments on this game": small cards in the right-hand column, above Games For You */
 export function gameBlock(gameId: string) {
   const ts = forGame(gameId);
   if (!ts.length) return '';
-  return `<section class="pl-card pl-tours"><div class="pl-ch"><h3>${c.svg('trophy')}Tournaments on this game</h3><button class="pl-link" data-view="tournaments">All tournaments</button></div>
-    <div class="pl-tlist">${ts
-      .map(
-        (t) => `<div class="pl-t" data-tour-open="${t.id}">${stateChip(t)}<div class="pl-tn"><b>${c.esc(t.name)}</b><small>${kindChip(t)} ${when(t)}</small></div><div class="pl-tp"><small>Prize pool</small><b>${usd(t.poolUsd)}</b></div><button class="tc-cta ghost" data-tour-open="${t.id}">Details</button>${cta(t)}</div>`,
-      )
-      .join('')}</div></section>`;
+  return `<section class="pl-card pl-tours"><div class="pl-ch"><h3>${c.svg('trophy')}Tournaments</h3><button class="pl-link" data-view="tournaments">See all</button></div>
+    <div class="pl-tgrid">${ts.map(card).join('')}</div></section>`;
 }

@@ -2406,3 +2406,60 @@ body.rail .snm-flag { width: 26px; height: 26px; }
 @keyframes vip2-shine { from { background-position: 0 0, 10% 30%; } to { background-position: 0 0, 90% 70%; } }
 .row-h .vip2 { margin-left: -2px; }
 @media (prefers-reduced-motion: reduce) { .vip2 { animation: none; } }
+
+/* ---- tournament sheet, compact (the race popup's size and structure) */
+.ts-panel.rc-panel { width: min(560px, calc(100vw - 24px)) !important; }
+.tz { padding-bottom: 22px; }
+.tz > *:not(.rc-hd) { margin-left: 22px; margin-right: 22px; }
+.tz > .tb, .tz > [data-ts-board] { width: auto; }
+.tz-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; color: #a9b3bd; font-size: 13.5px; }
+.tz-sub .tc-st, .tz-sub .tc-kind { position: static; height: 26px; }
+.tz-sub .tc-st { background: #252c33; }
+.tz-sub b { color: var(--text); }
+.tz-nums { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 16px; padding: 14px 4px; border-radius: 16px; background: linear-gradient(120deg, #262e36, #1e2429); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.tz-nums div, .tz-me div { padding: 0 8px; text-align: center; }
+.tz-nums div + div, .tz-me div + div { border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.tz-nums small, .tz-me small { display: block; color: #8f99a6; font-size: 12px; font-weight: 700; }
+.tz-nums b, .tz-me b { display: block; margin-top: 4px; font-size: 19px; font-variant-numeric: tabular-nums; }
+.tz-me { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; padding: 12px 4px; border-radius: 16px; background: #1e2429; }
+.tz-cta { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.tz-cta .tc-cta { margin: 0; flex: 1; }
+.tz-cta p { flex: 1.4; margin: 0; color: #8f99a6; font-size: 12.5px; line-height: 1.45; }
+.tz-games { display: flex; align-items: center; gap: 8px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.tz-g { flex: 0 0 52px; border-radius: 9px; overflow: hidden; transition: transform 180ms; }
+.tz-g img { display: block; width: 100%; aspect-ratio: 288 / 387; object-fit: cover; }
+.tz-g:not(.off):hover { transform: translateY(-2px); }
+.tz-g.off { opacity: 0.6; cursor: default; }
+.tz-games small { flex: none; margin-left: 4px; color: #8f99a6; font-size: 12.5px; }
+.tz-pz { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; margin-bottom: 0; color: #8f99a6; font-size: 13px; }
+.tz-pz b { color: var(--text); font-variant-numeric: tabular-nums; }
+.tz-rules { margin-top: 12px; border-radius: 12px; background: #1a1f24; }
+.tz-rules summary { cursor: pointer; padding: 12px 14px; font-weight: 700; font-size: 14px; list-style: none; display: flex; justify-content: space-between; }
+.tz-rules summary::after { content: '+'; color: #8f99a6; font-weight: 800; }
+.tz-rules[open] summary::after { content: '−'; }
+.tz-rules ul { margin: 0; padding: 0 16px 12px 32px; color: #c5cdd5; font-size: 13px; line-height: 1.55; }
+.tz .tb td, .tz .tb th { padding: 9px 12px; }
+@media (max-width: 520px) { .tz-nums { grid-template-columns: 1fr 1fr; row-gap: 12px; } .tz-nums div:nth-child(3) { border-left: 0; } .tz-cta { flex-direction: column; align-items: stretch; } }
+
+/* tournaments on the game page: compact cards stacked above Games For You */
+.pl-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.pl-tours { margin-top: 0 !important; padding: 18px; }
+.pl-tgrid { display: flex; flex-direction: column; gap: 12px; }
+.pl-tours .tc { background: #20262c; border-radius: 16px; }
+.pl-tours .tc:hover { transform: translateY(-2px); }
+.pl-tours .tc-art { aspect-ratio: 16 / 6; }
+.pl-tours .tc-art::after { background: linear-gradient(transparent, #20262c); }
+.pl-tours .tc-st, .pl-tours .tc-kind { top: 10px; height: 24px; font-size: 11.5px; padding: 0 8px; }
+.pl-tours .tc-st { left: 10px; }
+.pl-tours .tc-kind { right: 10px; }
+.pl-tours .tc-b { padding: 2px 14px 10px; }
+.pl-tours .tc-b h3 { font-size: 15.5px; }
+.pl-tours .tc-g { display: none; }
+.pl-tours .tc-pool { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+.pl-tours .tc-pool small { font-size: 11px; }
+.pl-tours .tc-pool b { font-size: 22px; }
+.pl-tours .tc-facts { margin-top: 6px; gap: 6px 12px; font-size: 12.5px; }
+.pl-tours .tc-facts > span:nth-child(2) { display: none; }
+.pl-tours .tc-f { padding: 10px 12px 12px 14px; }
+.pl-tours .tc-cta { height: 36px; padding: 0 14px; font-size: 13.5px; }
+@media (min-width: 768px) and (max-width: 1099px) { .pl-side { display: grid; grid-template-columns: 1fr 1fr; align-items: start; } }
