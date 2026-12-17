@@ -3822,8 +3822,15 @@ export class Platform {
     });
   }
 
-  private publicOpen(o: PackOpen, demo = false) {
-    return { ...o, demo, prize: { ...o.prize }, gameId: o.prize.gameId };
+  private publicOpen(o: PackOpen, demo = false, waiting = false) {
+    return { ...o, demo, prize: { ...o.prize }, gameId: o.prize.gameId, waiting };
+  }
+
+  /** a prize the player pressed Play on whose spins haven't started (queued behind another set): still theirs to play or sell */
+  private async waitingGrant(o: PackOpen) {
+    if (o.status !== 'redeemed' || !o.grantId) return undefined;
+    const g = await this.store.get('freeRounds', o.grantId);
+    return g && g.status === 'active' && g.used === 0 && g.expiresAt > this.now() ? g : undefined;
   }
 
   /** a player's pack prizes, newest first */
@@ -3831,12 +3838,13 @@ export class Platform {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, op.currencies[0]!);
     const rows = await this.store.list('packOpens', { where: { playerId: p.id } as Partial<PackOpen>, limit: 200 });
-    return rows.map((o) => this.publicOpen(o));
+    return Promise.all(rows.map(async (o) => this.publicOpen(o, false, !!(await this.waitingGrant(o)))));
   }
 
-  private async myOpen(operatorId: string, externalId: string, openId: string) {
+  private async myOpen(operatorId: string, externalId: string, openId: string, waitingOk = false) {
     const o = await this.store.get('packOpens', openId);
     if (!o || o.operatorId !== operatorId || o.playerId !== `${operatorId}:${externalId}`) throw new PlatformError('NOT_FOUND', 'pack prize');
+    if (waitingOk && (await this.waitingGrant(o))) return o;
     if (o.status !== 'unclaimed') throw new PlatformError('BAD_REQUEST', o.status === 'sold' ? 'already sold back' : 'already redeemed');
     return o;
   }
@@ -3859,12 +3867,20 @@ export class Platform {
     });
   }
 
-  /** sell a prize back for its sell value (internal wallets; an operator with its own wallet credits the player itself) */
+  /** sell a prize back for its sell value (internal wallets; an operator with its own wallet credits the player itself).
+   *  A prize waiting to play (Play pressed, not a spin used yet) can still be sold: its spins are cancelled */
   async sellPack(operatorId: string, externalId: string, openId: string) {
-    const o = await this.myOpen(operatorId, externalId, openId);
+    const o = await this.myOpen(operatorId, externalId, openId, true);
     const op = await this.operator(operatorId);
     const p = await this.player(o.playerId);
     return this.withLock('player:' + p.id, async () => {
+      const cur = (await this.store.get('packOpens', o.id))!;
+      if (cur.status === 'sold') throw new PlatformError('BAD_REQUEST', 'already sold back');
+      if (cur.status === 'redeemed') {
+        const g = await this.waitingGrant(cur);
+        if (!g) throw new PlatformError('BAD_REQUEST', 'already played');
+        await this.cancelFreeRounds(g.id, 'packs');
+      }
       let balance: Micros | undefined;
       if (op.walletMode === 'internal') {
         balance = await this.internal.adjust(op, p, o.currency, o.sellValue);
@@ -3938,7 +3954,7 @@ export class Platform {
     const now = this.now();
     const rows = (await this.store.list('freeRounds', { where: { playerId: `${operatorId}:${externalId}`, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[];
     const games = new Map((await this.store.list('games', { limit: 500 })).map((g) => [g.id, g]));
-    const live = orderGrants(rows.filter((g) => g.expiresAt > now && g.used < g.total && g.gameIds.some((id) => games.get(id)?.status === 'live')));
+    const live = orderGrants(rows.filter((g) => g.expiresAt > now && g.used < g.total && g.gameIds.some((id) => games.get(id)?.status === 'live') && !(g.used === 0 && g.externalRef?.startsWith('pack:'))));
     const firstOn = new Map<string, FreeRoundGrant>();
     return live.map((g) => {
       const gameId = g.gameIds.find((id) => games.get(id)?.status === 'live')!;
@@ -3947,7 +3963,7 @@ export class Platform {
       // under way: some spins used. queued: another set on this game is under way, so this one starts after it
       return {
         id: g.id, campaignId: g.campaignId, gameId, gameName: games.get(gameId)?.name ?? gameId, left: g.total - g.used, total: g.total, bet: g.bet, currency: g.currency, won: g.won, expiresAt: g.expiresAt, mode: g.mode,
-        started: g.used > 0, queued: !!ahead && ahead.used > 0,
+        started: g.used > 0, queued: !!ahead && ahead.used > 0, gameIds: g.gameIds,
       };
     });
   }

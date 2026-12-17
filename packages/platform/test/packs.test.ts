@@ -96,6 +96,31 @@ describe('booster packs', () => {
     await expect(p.sellPack(HOUSE, 'cat', o.id)).rejects.toThrow(/already sold/);
   });
 
+  it('a prize waiting behind free spins under way stays in Your prizes and can still be sold', async () => {
+    const p = await setup();
+    const ses = await p.createSession({ operatorId: HOUSE, playerId: 'kit', gameId: 'thunder-wheel', currency: 'USDT' });
+    const dep = await p.grantFreeRounds(HOUSE, { playerId: 'kit', campaignId: 'welcome', gameIds: ['thunder-wheel', 'lantern-lode'], currency: 'USDT', bet: 0.2 * MICRO, count: 50, externalRef: 'w' }, 'test');
+    await p.play(ses.sessionId, { mode: 'base', bet: MICRO, freeRoundId: dep.id });
+    const r = await p.openPacks(HOUSE, 'kit', 'USDT', 'starter', 2, { charge: true });
+    const [o, o2] = r.opens as [typeof r.opens[0], typeof r.opens[0]];
+    const red = await p.redeemPack(HOUSE, 'kit', o.id);
+    expect((await p.packInventory(HOUSE, 'kit')).find((x) => x.id === o.id)).toMatchObject({ status: 'redeemed', waiting: true });
+    // it waits in Your prizes, not in the free spins list
+    expect((await p.myFreeSpins(HOUSE, 'kit')).map((f) => f.id)).toEqual([dep.id]);
+    const before = await p.playerBalance(`${HOUSE}:kit`, 'USDT');
+    const s = await p.sellPack(HOUSE, 'kit', o.id);
+    expect(s.balance).toBe(before + o.sellValue);
+    expect((await p.store.get('freeRounds', red.grant.id))!.status).toBe('cancelled');
+    await expect(p.sellPack(HOUSE, 'kit', o.id)).rejects.toThrow(/already sold/);
+    // once a spin of it has been played it's free spins in play, no longer a prize to sell
+    await p.cancelFreeRounds(dep.id, 'test');
+    const red2 = await p.redeemPack(HOUSE, 'kit', o2.id);
+    const s2 = await p.createSession({ operatorId: HOUSE, playerId: 'kit', gameId: o2.prize.gameId, currency: 'USDT' });
+    await p.play(s2.sessionId, { mode: (red2.grant.mode ?? 'base') as never, bet: MICRO, freeRoundId: red2.grant.id });
+    expect((await p.packInventory(HOUSE, 'kit')).find((x) => x.id === o2.id)?.waiting).toBe(false);
+    await expect(p.sellPack(HOUSE, 'kit', o2.id)).rejects.toThrow(/already redeemed/);
+  });
+
   it('demo opens charge and keep nothing', async () => {
     const p = await setup();
     await p.createSession({ operatorId: HOUSE, playerId: 'dee', gameId: 'thunder-wheel', currency: 'USDT' });

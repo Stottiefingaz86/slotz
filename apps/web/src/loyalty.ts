@@ -155,11 +155,25 @@ if (typeof window !== 'undefined' && 'IntersectionObserver' in window) {
 }
 export async function loadLoyalty() {
   const before = vip;
+  const was = missions;
   try {
     missions = await ctx.call<Missions>('missions', {});
     vip = missions.vip;
   } catch {
     /* keep the last */
+  }
+  // a mission finished since we last looked (today's, or the Sunday chest): say so once the round has played out
+  if (was && missions && was !== missions && was.week === missions.week && !ctx.demo()) {
+    for (const d of missions.days) {
+      const prev = was.days.find((x) => x.day === d.day);
+      if (d.state === 'ready' && prev && prev.state !== 'ready' && prev.state !== 'claimed') {
+        const chest = d.day === 6;
+        whenIdle(() => {
+          sfx.play('prize_epic', { gain: 0.5 });
+          toast(`${chest ? 'Sunday chest' : d.title} · ${rewardText(d.reward)} ready to claim`, 'ok', { title: chest ? 'Chest unlocked' : 'Mission complete', ms: 8000, action: { label: 'Claim', run: () => void openMissions() } });
+        });
+      }
+    }
   }
   // a level gained since we last looked: the level-up moment, once the game has finished its round
   if (before && vip && vip.level.index > before.level.index && !ctx.demo()) {
