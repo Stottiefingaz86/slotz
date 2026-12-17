@@ -3,12 +3,13 @@ import '@fontsource-variable/geist-mono';
 import './admin.css';
 import { connect, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
-import type { AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
+import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { barChart, C, lineChart } from './charts.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, money, mult, num, pct, shortDay, toast, usd } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 import { brandingPage } from './branding.js';
 import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
+import { EVENT_TYPES } from '../../../packages/platform/src/crm.js';
 
 /** the white-label name in force */
 let brandName = 'Slotzi';
@@ -87,46 +88,40 @@ const ICON: Record<string, string> = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   palette: '<path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 004-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+  pulse: '<circle cx="12" cy="12" r="2.2"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9M4.6 4.6a10.5 10.5 0 000 14.8M19.4 4.6a10.5 10.5 0 010 14.8"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
 };
 const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
 
-/** the side nav, in sections */
-const NAV_SECTIONS: [string, [string, string, string][]][] = [
-  ['Overview', [
-    ['dashboard', 'Dashboard', 'dashboard'],
-    ['reports', 'Reports', 'reports'],
-  ]],
-  ['Games', [
-    ['games', 'Games', 'games'],
-    ['par', 'PAR sheets', 'par'],
-  ]],
-  ['Players', [
-    ['players', 'Players', 'players'],
-    ['rounds', 'Rounds', 'rounds'],
-    ['promos', 'Promotions & VIP', 'gift'],
-    ['freespins', 'Free spins', 'gift'],
-    ['packs', 'Booster packs', 'gift'],
-  ]],
-  ['Casinos', [
-    ['operators', 'Operators', 'operators'],
-    ['recon', 'Reconciliation', 'recon'],
-  ]],
-  ['Brand', [
-    ['content', 'Lobby content', 'image'],
-    ['branding', 'Branding', 'palette'],
-    ['media', 'Media', 'image'],
-  ]],
-  ['Developers', [
-    ['developers', 'API & SDKs', 'code'],
-  ]],
-  ['System', [
-    ['rgs', 'RGS health', 'rgs'],
-    ['audit', 'Audit log', 'audit'],
-    ['team', 'Team & settings', 'team'],
-  ]],
+/**
+ * The back office in areas, by what each team comes to do. A rail on the left switches area;
+ * the menu beside it shows only that area's pages.
+ */
+type Area = { id: string; label: string; icon: string; blurb: string; pages: [string, string, string][] };
+const AREAS: Area[] = [
+  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['reports', 'Reports', 'reports']] },
+  { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy']] },
+  { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
+  { id: 'games', label: 'Games', icon: 'games', blurb: 'The games and the round server', pages: [['games', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['rgs', 'RGS health', 'rgs']] },
+  { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
+  { id: 'system', label: 'System', icon: 'team', blurb: 'Team, settings and the audit trail', pages: [['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
 ];
-const NAV = NAV_SECTIONS.flatMap(([, items]) => items);
+const areaOf = (page: string) => AREAS.find((a) => a.pages.some(([id]) => id === page)) ?? AREAS[0]!;
+/** each area reopens on the page last used in it */
+const areaLast: Record<string, string> = {};
+function renderAreaMenu(page: string) {
+  const a = areaOf(page);
+  $$('[data-area]').forEach((el) => {
+    el.classList.toggle('on', el.dataset.area === a.id);
+    const to = areaLast[el.dataset.area!];
+    if (to) el.setAttribute('href', `#/${to}`);
+  });
+  const menu = $('[data-area-menu]');
+  if (menu.dataset.for === a.id) return;
+  menu.dataset.for = a.id;
+  menu.innerHTML = `<div class="nav-area"><b>${a.label}</b><small>${a.blurb}</small></div>${a.pages.map(([id, label, i]) => `<a href="#/${id}" data-nav="${id}">${ic(i)}<span>${label}</span></a>`).join('')}`;
+}
 
 // ------------------------------------------------------------------ login
 
@@ -200,7 +195,10 @@ function layout() {
   $('#app').innerHTML = `
   <aside class="nav">
     <div class="brand"><img class="logo" data-brand-logo src="../brand/slotzi.png" alt="Slotzi"><span class="tag">Office</span></div>
-    <nav>${NAV_SECTIONS.map(([sec, items]) => `<div class="nav-sec">${sec}</div>${items.map(([id, label, i]) => `<a href="#/${id}" data-nav="${id}">${ic(i)}<span>${label}</span></a>`).join('')}`).join('')}</nav>
+    <div class="nav-cols">
+      <div class="rail" aria-label="Areas">${AREAS.map((a) => `<a href="#/${a.pages[0]![0]}" data-area="${a.id}" title="${esc(a.blurb)}">${ic(a.icon)}<span>${a.label}</span></a>`).join('')}</div>
+      <nav data-area-menu></nav>
+    </div>
     <div class="nav-foot">
       <a href="../" class="navlink">${ic('lobby')}<span>Open lobby</span></a>
       <div class="me"><span class="av">${esc(me.name.slice(0, 1))}</span><span><b>${esc(me.name)}</b><small>${esc(me.role)}</small></span><button data-logout aria-label="Sign out" title="Sign out">${ic('logout')}</button></div>
@@ -222,6 +220,16 @@ function layout() {
     loginView();
   });
   $('[data-menu]').addEventListener('click', () => document.body.classList.toggle('nav-open'));
+  // phones: the menu is a drawer, so tapping an area shows its pages there instead of leaving straight away
+  $('.rail').addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-area]');
+    if (!a || innerWidth > 900) return;
+    e.preventDefault();
+    const area = AREAS.find((x) => x.id === a.dataset.area)!;
+    renderAreaMenu(area.pages[0]![0]);
+    const cur = (location.hash.slice(2) || 'dashboard').split(/[/?]/)[0]!;
+    $$('[data-nav]').forEach((x) => x.classList.toggle('on', x.dataset.nav === cur));
+  });
 }
 
 function filterBar(show: { ops?: boolean; games?: boolean }) {
@@ -253,6 +261,8 @@ async function route() {
   const q = new URLSearchParams(query);
   document.body.classList.remove('nav-open');
   $$('.modal').forEach((m) => m.remove());
+  areaLast[areaOf(page!).id] = path!;
+  renderAreaMenu(page!);
   $$('[data-nav]').forEach((a) => {
     a.classList.toggle('on', a.dataset.nav === page);
     if (a.dataset.nav === page) a.scrollIntoView({ block: 'nearest' });
@@ -267,6 +277,7 @@ async function route() {
     else if (page === 'operators') await (id ? operatorPage(id) : operatorsPage());
     else if (page === 'players') await (id ? playerPage(decodeURIComponent(id)) : playersPage(q));
     else if (page === 'rounds') await roundsPage(q);
+    else if (page === 'events') await eventsPage(q);
     else if (page === 'reports') await reportsPage();
     else if (page === 'audit') await auditPage();
     else if (page === 'rgs') await rgsPage();
@@ -892,11 +903,15 @@ type P360 = {
   rounds: Round[];
   grants: FreeRoundGrant[];
   audit: { id: string; at: number; actor: string; action: string; detail?: Record<string, unknown> }[];
+  profile: ProfileView;
+  events: PlayerEvent[];
 };
+type ProfileView = Awaited<ReturnType<import('../../../packages/platform/src/platform.js').Platform['profile']>>;
 /** what an audit entry on a player means, in plain words */
 const P_ACTIONS: Record<string, string> = {
   'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit',
   'wallet.adjust': 'Balance adjusted', 'player.block': 'Blocked', 'player.unblock': 'Unblocked', 'player.note': 'Note added', 'player.tags': 'Tags changed',
+  'player.kyc': 'KYC changed', 'profile.rebuild': 'Profile rebuilt from history',
   'player.tfaOn': 'Turned on two-factor', 'player.tfaOff': 'Turned off two-factor', 'player.unlock': 'Sign-in lock lifted', 'player.resetTfa': 'Two-factor removed by staff',
   'player.signOut': 'Signed out everywhere by staff', 'freeRounds.grant': 'Free spins given',
 };
@@ -946,6 +961,7 @@ async function playerPage(id: string, tab = 'overview') {
     d.security.lockedUntil ? pill(`Sign-in locked until ${new Date(d.security.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, 'warn') : '',
     p.email ? (d.security.tfa ? pill('2FA on', 'ok') : pill('2FA off')) : '',
     pill(`VIP ${d.vip.level}`),
+    p.kyc === 'required' ? pill('KYC required', 'warn') : p.kyc === 'verified' ? pill('KYC verified', 'ok') : '',
   ].join('');
   const tags = (p.tags ?? []).map((t) => `<span class="tag">#${esc(t)}</span>`).join('');
   const canW = can('players:write');
@@ -955,11 +971,28 @@ async function playerPage(id: string, tab = 'overview') {
     canW && d.security.lockedUntil ? '<button class="btn ghost sm" data-sup="unlock">Lift sign-in lock</button>' : '',
     canW && d.security.tfa ? '<button class="btn ghost sm" data-sup="resetTfa">Remove 2FA</button>' : '',
     canW && p.email ? '<button class="btn ghost sm" data-sup="signOut">Sign out everywhere</button>' : '',
+    canW && p.email ? '<button class="btn ghost sm" data-kyc>KYC</button>' : '',
     canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'danger'}" data-block>${p.blocked ? 'Unblock' : 'Block'}</button>` : '',
   ].join('');
-  const TABS: [string, string][] = [['overview', 'Overview'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['txs', 'Transactions'], ['bonuses', 'Bonuses'], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['history', 'History']];
+  const TABS: [string, string][] = [['overview', 'Overview'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['txs', 'Transactions'], ['bonuses', 'Bonuses'], ['activity', `Activity <small>${num(d.events.length)}</small>`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['history', 'History']];
 
-  const overview = `<section class="cols2">
+  const pf = d.profile;
+  const days = (n: number | null) => (n == null ? '—' : n === 0 ? 'today' : n === 1 ? 'yesterday' : `${num(n)} days ago`);
+  const profileCard = `<section class="card p3-prof"><div class="card-h"><h2>Behaviour profile</h2><span class="muted small">what segments and the CRM see · USD</span>${canW ? '<button class="btn ghost xs" data-rebuild>Rebuild from history</button>' : ''}</div>
+      <div class="p3-pgrid">
+        <div><span>Last active</span><b>${days(pf.daysSinceActive)}</b></div>
+        <div><span>Last deposit</span><b>${days(pf.daysSinceDeposit)}</b><small>${pf.deposits.lastUsd ? usd(pf.deposits.lastUsd * M) : ''}</small></div>
+        <div><span>Deposits</span><b>${usd(pf.deposits.usd * M)}</b><small>${num(pf.deposits.count)} in total</small></div>
+        <div><span>Average bet</span><b>${usd(pf.avgBetUsd * M)}</b><small>${num(pf.play.rounds - pf.play.freeRounds)} paid rounds</small></div>
+        <div><span>Net revenue (NGR)</span><b class="${pf.ngrUsd < 0 ? 'neg' : 'pos'}">${usd(pf.ngrUsd * M)}</b><small>after ${usd(pf.bonusUsd * M)} bonuses</small></div>
+        <div><span>VIP progress</span><b>${usd(pf.vipWagerUsd * M)}</b><small>Originals count extra</small></div>
+        <div><span>Sign-ins</span><b>${num(pf.logins)}</b><small>${pf.lastLoginAt ? 'last ' + ago(pf.lastLoginAt) : 'none yet'}</small></div>
+        <div><span>Games opened</span><b>${num(pf.gamesOpened)}</b><small>best win ${pf.play.bestX ? mult(pf.play.bestX) : '—'}</small></div>
+      </div>
+      <p class="p3-fav"><span class="muted small">Favourite games</span> ${pf.favouriteGames.length ? pf.favouriteGames.map((g) => `<span class="tag">${esc(gameName(g.gameId))} · ${usd(g.stakeUsd * M, true)}</span>`).join('') : '<span class="muted small">none yet</span>'}
+        ${pf.source ? `<span class="muted small">· came from ${esc(pf.source)}</span>` : ''}${pf.referrer ? `<span class="muted small">· referred by ${esc(pf.referrer)}</span>` : ''}</p>
+    </section>`;
+  const overview = `${profileCard}<section class="cols2">
       <div class="card"><div class="card-h"><h2>Account</h2></div>
         <dl class="dl">${p.email ? `<dt>Email</dt><dd>${esc(p.email)}</dd>` : ''}<dt>Username</dt><dd>${esc(p.name ?? '—')}</dd><dt>Player id</dt><dd class="mono">${esc(p.id)}</dd><dt>Operator</dt><dd>${esc(opName(p.operatorId))}</dd><dt>Currency</dt><dd>${esc(cur)}</dd><dt>Country</dt><dd>${esc(p.country ?? '—')}</dd>
         <dt>Joined</dt><dd>${when(p.createdAt)}</dd><dt>Last seen</dt><dd>${when(p.lastSeenAt)}</dd><dt>First deposit</dt><dd>${when(d.money.firstDepositAt)}</dd><dt>Last deposit</dt><dd>${when(d.money.lastDepositAt)}</dd><dt>Last played</dt><dd>${when(d.play.lastPlayedAt)}</dd><dt>Best win</dt><dd>${d.play.best ? mult(d.play.best) : '—'}</dd></dl>
@@ -969,6 +1002,7 @@ async function playerPage(id: string, tab = 'overview') {
         ${(p.notes ?? []).length ? `<div class="p3-lastnote"><small class="muted">Latest note · ${esc(p.notes!.at(-1)!.by)} · ${ago(p.notes!.at(-1)!.at)}</small><p>${esc(p.notes!.at(-1)!.text)}</p></div>` : ''}
       </div>
     </section>`;
+  const activity = `<div class="card">${eventsTable(d.events, false)}${d.events.length >= 200 ? '<p class="muted small">Latest 200. The full stream is in Player events.</p>' : ''}</div>`;
   const bets = `<div class="card">${roundsTable(d.rounds)}</div>`;
   const txs = `<div class="card">${d.txs.length ? `<table class="tbl"><thead><tr><th>When</th><th>Type</th><th class="r">Amount</th><th class="r">Balance after</th><th>Note</th><th>Status</th></tr></thead><tbody>${d.txs.map((t) => {
     const out = t.type === 'bet' || t.type === 'pack' || (t.type === 'adjust' && t.amount < 0);
@@ -992,7 +1026,7 @@ async function playerPage(id: string, tab = 'overview') {
     const det = a.detail ? Object.entries(a.detail).filter(([, v]) => v !== undefined && typeof v !== 'object').map(([k, v]) => `${k}: ${k === 'amount' ? m(Number(v)) : v}`).join(' · ') : '';
     return `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(P_ACTIONS[a.action] ?? a.action)}</td><td class="small">${esc(a.actor.startsWith('player:') ? 'the player' : a.actor)}</td><td class="small muted">${esc(det)}</td></tr>`;
   }).join('')}</tbody></table>` : '<div class="empty small">Nothing recorded yet.</div>'}</div>`;
-  const body: Record<string, string> = { overview, bets, txs, bonuses, notes, history };
+  const body: Record<string, string> = { overview, bets, txs, bonuses, activity, notes, history };
 
   page(`
     <a href="#/players" class="back muted">← Players</a>
@@ -1037,6 +1071,35 @@ async function playerPage(id: string, tab = 'overview') {
         await call('setPlayerTags', { id, tags: raw.split(',') });
         close();
         toast('Tags saved', 'ok');
+        void playerPage(id, tab);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+  $('[data-rebuild]')?.addEventListener('click', async () => {
+    try {
+      await call('rebuildProfile', { id });
+      toast('Profile rebuilt from history', 'ok');
+      void playerPage(id, tab);
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+  $('[data-kyc]')?.addEventListener('click', () => {
+    const opt = (v: string, l: string, sub: string) => `<label class="kyc-opt"><input type="radio" name="status" value="${v}" ${(p.kyc ?? 'none') === v ? 'checked' : ''}><span><b>${l}</b><small>${sub}</small></span></label>`;
+    const { panel, close } = modal(`<span class="kicker">Player</span><h2>KYC for ${esc(p.name ?? p.externalId)}</h2>
+      <p class="muted small">Deposits are never held. Ask for documents only when something calls for it; while KYC is required, withdrawals wait (once the cashier is connected).</p>
+      <form class="form" data-kf>${opt('none', 'Not needed', 'The default: nothing held')}${opt('required', 'Required', 'Withdrawals wait until documents are checked')}${opt('verified', 'Verified', 'Documents checked')}
+        <label>Note <small>for the team, optional</small><input name="note" maxlength="200" value="${esc(p.kycNote ?? '')}" placeholder="e.g. withdrawal over $2,000, ticket #123"></label>
+        <button class="btn gold sm">Save</button></form>`);
+    panel.querySelector('[data-kf]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target as HTMLFormElement);
+      try {
+        await call('setPlayerKyc', { id, status: f.get('status'), note: f.get('note') });
+        close();
+        toast('KYC saved', 'ok');
         void playerPage(id, tab);
       } catch (er) {
         toast(errMsg(er), 'err');
@@ -1152,6 +1215,84 @@ async function reportsPage() {
 
 // ------------------------------------------------------------------ audit
 
+// ------------------------------------------------------------------ Player events (the CRM event stream)
+
+const EVENT_GROUPS = ['Account', 'Money', 'Play', 'Loyalty', 'Social', 'Lobby'];
+const eventTypes: Record<string, { group: string; label: string }> = EVENT_TYPES;
+const USD_KEYS = new Set(['amountUsd', 'stakeUsd', 'winUsd', 'costUsd', 'betUsd', 'wonUsd']);
+/** one event's data in a line staff can read */
+function eventDetail(e: PlayerEvent) {
+  const d = e.data ?? {};
+  const bits: string[] = [];
+  for (const [k, v] of Object.entries(d)) {
+    if (v === undefined || v === null || k === 'roundId' || k === 'grantId') continue;
+    if (USD_KEYS.has(k)) {
+      if (k === 'stakeUsd' && !v) continue;
+      bits.push(`${{ amountUsd: '', stakeUsd: 'bet ', winUsd: 'won ', costUsd: 'cost ', betUsd: 'per spin ', wonUsd: 'won ' }[k] ?? ''}${usd(Number(v) * M)}`);
+    } else if (k === 'gameId') bits.push(gameName(String(v)));
+    else if (k === 'gameIds' && Array.isArray(v)) bits.push(v.map((x) => gameName(String(x))).join(', '));
+    else if (k === 'payoutX') Number(v) > 0 && bits.push(mult(Number(v)));
+    else if (k === 'free') bits.push('free spin');
+    else if (k === 'first') v && bits.push('first deposit');
+    else if (typeof v !== 'object') bits.push(`${k === 'rewardId' ? '' : k + ' '}${v}`);
+  }
+  return bits.join(' · ');
+}
+function eventsTable(rows: (PlayerEvent & { name?: string })[], withPlayer: boolean) {
+  if (!rows.length) return '<div class="empty small">No events yet.</div>';
+  return `<table class="tbl ev-tbl"><thead><tr><th>When</th>${withPlayer ? '<th>Player</th>' : ''}<th>Event</th><th>Detail</th></tr></thead><tbody>${rows.map((e) => {
+    const t = eventTypes[e.type];
+    return `<tr><td class="nowrap muted" title="${esc(dateTime(e.at))}">${ago(e.at)}</td>${withPlayer ? `<td><a href="#/players/${encodeURIComponent(e.playerId)}">${esc(e.name ?? e.playerId)}</a></td>` : ''}<td><span class="ev-k g-${esc((t?.group ?? 'other').toLowerCase())}">${esc(t?.label ?? e.type)}</span></td><td class="small">${esc(eventDetail(e))}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+async function eventsPage(q: URLSearchParams) {
+  title('Player events');
+  const group = q.get('group') ?? '';
+  const type = q.get('type') ?? '';
+  const [list, counts] = await Promise.all([
+    call<{ rows: (PlayerEvent & { name?: string })[]; types: typeof eventTypes }>('events', { group: group || undefined, type: type || undefined, limit: 150 }),
+    call<{ total: number; players: number; counts: Record<string, number> }>('eventCounts', { hours: 24 }),
+  ]);
+  const by = (g: string) => Object.entries(counts.counts).filter(([k]) => eventTypes[k]?.group === g).reduce((a, [, n]) => a + n, 0);
+  const top = Object.entries(counts.counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  page(`<div class="page-h"><p class="muted">Everything players do, as it happens: sign-ups, deposits, games, rounds, rewards and clicks. Segments, bonus triggers and the CRM (Optimove) read from this stream. Kept for 90 days; each player’s profile keeps its totals for good.</p><button class="btn ghost sm" data-ev-live>Live: on</button></div>
+    <section class="kpis six">
+      <div class="kpi"><span>Events, last 24 h</span><b>${num(counts.total)}</b><span class="delta muted">${num(counts.players)} players</span></div>
+      ${EVENT_GROUPS.slice(0, 5).map((g) => `<div class="kpi"><span>${g}</span><b>${num(by(g))}</b><span class="delta muted">${esc(top.filter(([k]) => eventTypes[k]?.group === g).slice(0, 2).map(([k, n]) => `${eventTypes[k]!.label.toLowerCase()} ${num(n)}`).join(' · ') || '—')}</span></div>`).join('')}
+    </section>
+    <div class="ev-filters">
+      <div class="seg">${['', ...EVENT_GROUPS].map((g) => `<button data-ev-group="${g}" class="${g === group && !type ? 'on' : ''}">${g || 'All'}</button>`).join('')}</div>
+      <select data-ev-type><option value="">Every kind</option>${Object.entries(eventTypes).filter(([, t]) => !group || t.group === group).map(([k, t]) => `<option value="${esc(k)}" ${k === type ? 'selected' : ''}>${esc(t.group)} · ${esc(t.label)}</option>`).join('')}</select>
+    </div>
+    <div class="card" data-ev-body>${eventsTable(list.rows, true)}</div>`);
+  const go = (g: string, t: string) => {
+    const u = new URLSearchParams();
+    if (g) u.set('group', g);
+    if (t) u.set('type', t);
+    location.hash = `#/events${u.toString() ? '?' + u : ''}`;
+  };
+  $$('[data-ev-group]').forEach((b) => b.addEventListener('click', () => go(b.dataset.evGroup!, '')));
+  $<HTMLSelectElement>('[data-ev-type]').addEventListener('change', (e) => go(group, (e.target as HTMLSelectElement).value));
+  // live: new events appear every few seconds while the page is open
+  let live = true;
+  const btn = $('[data-ev-live]');
+  btn.addEventListener('click', () => {
+    live = !live;
+    btn.textContent = `Live: ${live ? 'on' : 'off'}`;
+  });
+  const timer = setInterval(async () => {
+    const body = document.querySelector('[data-ev-body]');
+    if (!body) return clearInterval(timer);
+    if (!live || document.hidden) return;
+    try {
+      const r = await call<{ rows: (PlayerEvent & { name?: string })[] }>('events', { group: group || undefined, type: type || undefined, limit: 150 });
+      body.innerHTML = eventsTable(r.rows, true);
+    } catch {
+      /* next tick */
+    }
+  }, 5000);
+}
+
 async function auditPage() {
   title('Audit log');
   const rows = await call<AuditEntry[]>('audit', { limit: 300 });
@@ -1177,6 +1318,8 @@ const JOB_INFO: Record<string, [string, string, string]> = {
   recovery: ['Round recovery', 'Every 30 s', 'Finishes rounds left mid-way: repairs interrupted slot settlements, settles crash bets, completes or voids abandoned hands.'],
   reconcile: ['Reconciliation', 'Hourly', 'Balances each operator’s day against the ledger and flags anything that doesn’t add up.'],
   verify: ['Chain check', 'Every 6 h', 'Recomputes every hash in the audit trail and money ledger to prove no entry was edited or removed.'],
+  webhooks: ['Webhooks', 'Every 5 s', 'Sends queued events to each operator’s webhook (and the CRM), retrying with back-off.'],
+  events: ['Event tidy-up', 'Every 6 h', 'Keeps the player event stream to 90 days. Player profiles keep their totals for good.'],
 };
 
 function jobSummary(name: string, r: any): string {
@@ -1185,6 +1328,7 @@ function jobSummary(name: string, r: any): string {
   if (name === 'retry') return `${num(r.paid ?? 0)} paid · ${num(r.pending ?? 0)} pending`;
   if (name === 'recovery') return `${num(r.checked ?? 0)} checked · ${num((r.completed ?? 0) + (r.repaired ?? 0))} finished · ${num(r.voided ?? 0)} voided · ${num(r.waiting ?? 0)} waiting${r.stuck?.length ? ` · <span class="neg">${r.stuck.length} stuck</span>` : ''}`;
   if (name === 'reconcile') return Array.isArray(r) ? `${num(r.length)} operator-days · ${num(r.filter((x: { status: string }) => x.status === 'issues' || x.status === 'mismatch').length)} need a look` : '';
+  if (name === 'events') return `${num(r.removed ?? 0)} old events removed`;
   if (name === 'verify') return `audit ${r.audit?.ok ? '✓' : '✗'} ${num(r.audit?.checked ?? 0)} · ledger ${r.ledger?.ok ? '✓' : '✗'} ${num(r.ledger?.checked ?? 0)}`;
   return '';
 }

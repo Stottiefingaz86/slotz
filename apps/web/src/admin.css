@@ -643,3 +643,50 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .p3-notes li, .p3-lastnote { padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 .p3-notes p, .p3-lastnote p { margin: 6px 0 0; white-space: pre-wrap; }
 .p3-lastnote { margin-top: 14px; }
+
+/* ---- Player events (the CRM stream) and the Player 360 behaviour profile ---- */
+.ev-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.ev-filters select { height: 34px; padding: 0 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 12.5px; }
+.ev-k { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; }
+.ev-k::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.ev-k.g-account::before { background: #7fb2ff; }
+.ev-k.g-money::before { background: var(--good); }
+.ev-k.g-play::before { background: var(--acc-2); }
+.ev-k.g-loyalty::before { background: #ff8fb8; }
+.ev-k.g-social::before { background: #5fd6d0; }
+.ev-k.g-lobby::before { background: #8a8aa0; }
+.ev-tbl td { vertical-align: middle; }
+.p3-prof { margin-bottom: 16px; }
+.p3-prof .card-h { gap: 10px; }
+.p3-prof .card-h .btn { margin-left: auto; }
+.p3-pgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border-radius: 12px; overflow: hidden; }
+.p3-pgrid > div { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: var(--panel); min-width: 0; }
+.p3-pgrid span { font-size: 11.5px; color: var(--muted); }
+.p3-pgrid b { font-family: var(--mono); font-size: 16px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p3-pgrid small { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p3-fav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+@media (max-width: 900px) { .p3-pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kyc-opt { display: flex !important; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.kyc-opt:has(input:checked) { border-color: var(--line-2); background: rgba(255, 255, 255, 0.04); }
+.kyc-opt input { margin-top: 3px; accent-color: var(--acc); }
+.kyc-opt span { display: flex; flex-direction: column; gap: 2px; }
+.kyc-opt small { color: var(--muted); font-size: 12px; }
+
+/* ---- areas: a rail of areas on the left, the chosen area's short menu beside it ---- */
+.bo #app { grid-template-columns: 272px 1fr; }
+.nav-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; }
+.nav .rail { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-right: 10px; border-right: 1px solid var(--line); }
+.nav .rail::-webkit-scrollbar { display: none; }
+.nav .rail a { flex-direction: column; justify-content: center; gap: 5px; height: 58px; padding: 0 2px; border-radius: 12px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em; text-align: center; color: var(--muted); }
+.nav .rail a .ic { width: 20px; height: 20px; opacity: 0.85; }
+.nav .rail a span { white-space: nowrap; }
+.nav .rail a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+.nav .rail a.on { color: #fff; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.nav .rail a.on .ic { color: var(--acc-2); opacity: 1; }
+.nav .rail a.on::before { left: -12px; top: 14px; bottom: 14px; }
+.nav-cols nav { margin: 0; padding: 0 0 18px; }
+.nav-cols nav a.on::before { display: none; }
+.nav-area { display: flex; flex-direction: column; gap: 3px; padding: 6px 12px 14px; }
+.nav-area b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
+.nav-area small { font-size: 12px; line-height: 1.35; color: var(--muted); }
+@media (max-width: 900px) { .nav { width: 288px; } }
