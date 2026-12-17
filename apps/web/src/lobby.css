@@ -4029,3 +4029,14 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 .ob-logo-holo { background: var(--pk-holo) center / 300% 300%; mix-blend-mode: color-dodge; opacity: 0.32; animation: tag-holo 7s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .ob-logo-holo { animation: none; } }
 @media (max-width: 760px) { .ob-logo { display: none; } }
+
+/* sign-up art without the seal ribbons: the art sits inside the pop-up again, foil, holo and the foiled logo stay */
+.ob-foil .ob-crimp, .ob-foil .ob-seal { display: none !important; }
+.ob-spins-art.ob-foil .ob-art-c { padding-top: 22px; }
+@media (min-width: 761px) {
+  .modal-panel.ob-panel { overflow: hidden; }
+  .ob-wrap > .ob-art.ob-foil, .ob-panel-spins .ob-spins-art.ob-foil { margin-top: 0; -webkit-mask: none; mask: none; border-radius: 0;
+    background: radial-gradient(120% 60% at 50% 22%, #2a2350 0%, #15132a 45%, #0d1013 80%); }
+  .ob-wrap > .ob-art.ob-foil > img { top: 0; height: 64%; }
+  .ob-logo { top: 28px; }
+}
