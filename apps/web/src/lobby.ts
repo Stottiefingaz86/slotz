@@ -1343,7 +1343,9 @@ function accountPage(view: 'bets' | 'txs') {
         : `<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>No bets here yet</b><p>Your rounds show up here as soon as you play.</p></div>`
     }`;
   } else {
-    const txs = (list as MyTx[]).filter((t) => {
+    // deposits still on their way lead the list, with how far the network (or bank) has got
+    const pend: MyTx[] = payments.filter((d) => d.status === 'pending').map((d) => ({ id: d.id, type: 'deposit', note: d.method === 'card' ? 'Waiting for your bank' : `${d.confirmations}/${d.needed} confirmations`, amount: d.amount, currency: d.currency, status: 'pending', at: d.createdAt }));
+    const txs = [...pend, ...(list as MyTx[])].filter((t) => {
       const [, ic] = txLabel(t);
       return f === 'rewards' ? ic === 'gift' || ic === 'calendar' : f === 'packs' ? ic === 'buy' : f === 'wallet' ? t.type === 'deposit' : f === 'withdraw' ? t.type === 'withdraw' : true;
     });
@@ -1351,7 +1353,7 @@ function accountPage(view: 'bets' | 'txs') {
       ? `<div class="rt ac-t ac-tx"><div class="rt-row rt-h"><span>Type</span><span>Date</span><span>Status</span><span class="rt-n">Amount</span><span class="rt-n">Balance after</span></div>${txs
           .map((t) => {
             const [label, ic] = txLabel(t);
-            return `<div class="rt-row"><span class="rt-who"><i class="rt-av ac-ic">${svg(ic)}</i><b>${esc(label)}</b></span><span>${when(t.at)}</span><span><em class="ac-st ${t.status}">${t.status === 'ok' ? 'Complete' : 'Pending'}</em></span><span class="rt-n ${t.amount >= 0 ? 'rt-c' : ''}">${t.amount >= 0 ? '+' : '−'}${amt(t.amount, t.currency)}</span><span class="rt-n lo">${t.balanceAfter != null ? amt(t.balanceAfter, t.currency) : '—'}</span></div>`;
+            return `<div class="rt-row"><span class="rt-who"><i class="rt-av ac-ic">${svg(ic)}</i><b>${esc(label)}</b></span><span>${when(t.at)}</span><span><em class="ac-st ${t.status}">${t.status === 'ok' ? 'Complete' : t.type === 'deposit' && t.status === 'pending' ? `Pending · ${esc(t.note)}` : 'Pending'}</em></span><span class="rt-n ${t.amount >= 0 ? 'rt-c' : ''}">${t.amount >= 0 ? '+' : '−'}${amt(t.amount, t.currency)}</span><span class="rt-n lo">${t.balanceAfter != null ? amt(t.balanceAfter, t.currency) : '—'}</span></div>`;
           })
           .join('')}</div>`
       : `<div class="rt-empty"><span class="rp-k big">${svg('txs')}</span><b>Nothing here yet</b><p>Deposits, rewards and Booster Pack purchases appear here.</p></div>`;
@@ -3339,6 +3341,10 @@ function watchPayments() {
       payments = r.payments;
       setWalletPayments(payments);
       syncPending();
+      if (state.view === 'txs') {
+        if (payments.some((d) => d.status === 'completed' && before.get(d.id) === 'pending')) acct.txs = null;
+        renderContent();
+      }
       for (const d of payments) if (d.status === 'completed' && before.get(d.id) === 'pending') depositLanded(d, r.balance);
     } catch {
       /* try again next tick */

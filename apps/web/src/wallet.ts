@@ -83,11 +83,12 @@ function payRow(d: Payment) {
   return `<div class="wl-pay"><span class="wl-pay-ic spin">${d.method === 'card' ? '' : coin(d.coin ?? 'USDT')}</span><div class="wl-pay-t"><b>${usd(d.amountUsd)}<span>${what}</span></b>
     <div class="wl-bar"><i style="width:${Math.max(6, pct)}%"></i></div><small>${step}. It lands in your balance once ${d.method === 'card' ? 'approved' : 'confirmed'}.</small></div></div>`;
 }
+/** only deposits still on their way (two at most); the rest, and everything confirmed, is in the transaction history */
 function pendingBlock() {
-  const show = payments.filter((d) => d.status === 'pending' || (d.completedAt ?? 0) > Date.now() - 10 * 60_000).slice(0, 4);
-  if (!show.length) return '';
-  const n = show.filter((d) => d.status === 'pending').length;
-  return `<div class="wl-pend"><h3>${n ? 'On its way' : 'Recent deposits'}</h3>${show.map(payRow).join('')}</div>`;
+  const pend = payments.filter((d) => d.status === 'pending');
+  if (!pend.length) return '';
+  const more = pend.length - 2;
+  return `<div class="wl-pend"><div class="wl-pend-h"><h3>On its way</h3><button class="wl-hist" data-view="txs" data-wl-hist>Transaction history</button></div>${pend.slice(0, 2).map(payRow).join('')}${more > 0 ? `<p class="wl-more">+${more} more on the way</p>` : ''}</div>`;
 }
 
 export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' | 'tip' | 'redeem' = 'deposit') {
@@ -221,6 +222,8 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
 
   root.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    // the history opens in the lobby: the wallet closes and the click carries on to the page
+    if (t.closest('[data-wl-hist]')) return close();
     const hw = t.closest<HTMLElement>('[data-how]');
     if (hw) {
       st.how = hw.dataset.how === 'card' ? 'card' : 'crypto';
