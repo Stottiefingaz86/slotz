@@ -637,7 +637,7 @@ let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', coun
 const FOIL = '<i class="ob-crimp" aria-hidden="true"></i><i class="ob-seal" aria-hidden="true"></i><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-gloss"></div>';
 const offerArt = (w: Welcome) => {
   const g = byId(w.gameId);
-  return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
+  return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}${state.logo ? `<img class="ob-logo" src="${esc(state.logo)}" alt="" draggable="false">` : ''}
     <div class="ob-art-c"><span class="ob-sticker">Welcome offer</span>
       <b class="ob-big">${w.count}<small>free spins</small></b>
       <p>on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>

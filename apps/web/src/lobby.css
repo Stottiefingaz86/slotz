@@ -3984,3 +3984,27 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 @media (prefers-reduced-motion: reduce) { .ob-perks li.ob-perk-hi::before, .ob-perks li.ob-perk-hi::after { animation: none; } }
 .ob-foil .ob-mini { flex-wrap: nowrap; white-space: nowrap; }
 .ob-foil .ob-mini li { letter-spacing: 0.1em; }
+
+/* the pack's crimped seal pokes out above the pop-up: the art runs past the top edge and ends in crimp teeth, like a real pack */
+@media (min-width: 761px) {
+  .modal-panel.ob-panel { overflow: visible; }
+  .ob-wrap > .ob-art.ob-foil, .ob-panel-spins .ob-spins-art.ob-foil { margin-top: -18px; border-radius: 0 0 0 18px;
+    -webkit-mask: conic-gradient(from 135deg at top, #000 90deg, transparent 0) top / 10px 5px repeat-x, linear-gradient(#000 0 0) 0 5px / 100% calc(100% - 5px) no-repeat;
+    mask: conic-gradient(from 135deg at top, #000 90deg, transparent 0) top / 10px 5px repeat-x, linear-gradient(#000 0 0) 0 5px / 100% calc(100% - 5px) no-repeat; }
+  .ob-panel-spins .ob-spins-art.ob-foil { border-radius: 0; }
+  .ob-wrap > .ob-art.ob-foil .ob-crimp, .ob-panel-spins .ob-spins-art.ob-foil .ob-crimp { height: 26px;
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.1) 0 1px, rgba(0, 0, 0, 0.16) 1px 3px), linear-gradient(180deg, rgba(8, 10, 14, 0.35), rgba(8, 10, 14, 0.15) 70%, rgba(8, 10, 14, 0.45));
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 2px 0 rgba(255, 255, 255, 0.06); }
+  .ob-wrap > .ob-art.ob-foil > img { top: calc(3% + 18px); }
+}
+
+/* the brand logo stamped on the foil, tilted like on the booster packs */
+.ob-art > img.ob-logo { position: absolute; inset: auto; left: 26px; top: 40px; width: 112px; height: auto; max-width: none; object-fit: initial; transform: none; rotate: -9deg; z-index: 3;
+  -webkit-mask: none; mask: none; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4)) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45)); pointer-events: none; }
+@media (min-width: 761px) {
+  .ob-art > img.ob-logo { top: 50px; }
+  /* the part above the pop-up is the same purple foil as the art */
+  .ob-wrap > .ob-art.ob-foil, .ob-panel-spins .ob-spins-art.ob-foil { background: linear-gradient(180deg, #3a3170 0, #2c2558 26px, transparent 60px), radial-gradient(120% 60% at 50% 22%, #2a2350 0%, #15132a 45%, #0d1013 80%); }
+}
+@media (max-width: 760px) { .ob-art > img.ob-logo { width: 78px; left: auto; right: 16px; top: 28px; } }
+@media (max-width: 760px) { .ob-art > img.ob-logo { display: none; } }
