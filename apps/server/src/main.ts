@@ -9,7 +9,8 @@
  * Env: PORT (8080), DATA_DIR (./data), WEB_DIR (../web/dist), GAMES_DIR (../../games),
  *      ADMIN_EMAIL / ADMIN_PASSWORD (first owner account), PUBLIC_URL (launch URLs),
  *      DATABASE_URL (Postgres; SQLite in DATA_DIR when unset),
- *      JOBS=off (run background jobs on another instance), MOCK_OPERATOR=off (production)
+ *      JOBS=off (run background jobs on another instance), MOCK_OPERATOR=off (production),
+ *      SITE_STAGE=beta|live (beta: on-screen sign-up codes and test deposits)
  *
  * Background jobs: payment retry (15 s), webhook delivery (5 s), interrupted-round recovery (30 s),
  * reconciliation (hourly), audit/ledger chain verification (every 6 h).
@@ -59,11 +60,23 @@ async function bootstrap() {
     // keep back-office edits (status, tags) over the shipped defaults
     await platform.upsertGame(prev ? { ...g, status: prev.status, tags: prev.tags, description: prev.description } : g);
   }
+  // the house: fun play still gets 5,000 play money, but a real account opens at $0 (money only comes in as a deposit)
   if (!(await store.get('operators', HOUSE)))
-    await platform.createOperator({ id: HOUSE, name: 'Slotzi Lobby', currencies: ['USDT'], funBalance: 5000 * MICRO, limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'system');
+    await platform.createOperator({ id: HOUSE, name: 'Slotzi Lobby', currencies: ['USDT'], funBalance: 5000 * MICRO, openingBalance: 0, limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'system');
+  // the Beta (SITE_STAGE=beta, the default): no email service or cashier yet, so sign-up codes show on screen
+  // and deposits are logged test deposits; no simulated tournaments. SITE_STAGE=live turns both off.
+  const stage = process.env.SITE_STAGE ?? 'beta';
+  const st = await platform.settings();
+  const want = stage === 'live' ? { showOtp: false, testDeposits: false, demoTournaments: false } : { showOtp: true, testDeposits: true, demoTournaments: false };
+  if (st.showOtp !== want.showOtp || st.testDeposits !== want.testDeposits || st.demoTournaments !== want.demoTournaments) await platform.updateSettings(want, 'system');
   if (MOCK && !(await store.get('operators', 'mock')))
     await platform.createOperator({ id: 'mock', name: 'Mock Operator (wallet test)', walletMode: 'seamless', walletUrl: `${PUBLIC_URL}mock-operator/wallet`, currencies: ['USDT'] }, 'system');
   if ((await store.count('admins')) === 0) {
+    // on a public server the owner's password must come from the host's secret settings, never a default
+    if (process.env.NODE_ENV === 'production' && !process.env.ADMIN_PASSWORD) {
+      console.error('No back office accounts yet: set ADMIN_EMAIL and ADMIN_PASSWORD on the host, then restart.');
+      process.exit(1);
+    }
     const email = process.env.ADMIN_EMAIL ?? 'admin@slotmaker.dev';
     const password = process.env.ADMIN_PASSWORD ?? 'change-me-now';
     await platform.createAdmin({ email, name: 'Owner', role: 'owner', password }, 'system');

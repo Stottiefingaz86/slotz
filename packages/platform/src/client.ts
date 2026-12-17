@@ -120,6 +120,9 @@ export function setSiteMode(m: SiteMode) {
  */
 export function connect(base: string, opts: { maths?: { gameId: string; variant: string; modes: Partial<Record<Mode, DemoModeData>> } } = {}): Promise<PlatformClient> {
   shared ??= (async () => {
+    const rgsOnly = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_RGS_ONLY === '1';
+    // the demo is a full, busy casino that lives in this browser: it never uses the shared server (the Beta does)
+    if (!rgsOnly && siteMode() === 'demo') return browserPlatform(base, opts);
     try {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 1500);
@@ -131,8 +134,15 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     }
     // a production build (VITE_RGS_ONLY=1) never runs the platform in the browser:
     // outcomes and money only ever come from the RGS
-    if ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_RGS_ONLY === '1')
-      throw new PlatformError('WALLET_ERROR', 'The game server is unreachable. Please try again in a moment.');
+    if (rgsOnly) throw new PlatformError('WALLET_ERROR', 'The game server is unreachable. Please try again in a moment.');
+    return browserPlatform(base, opts);
+  })();
+  return shared;
+}
+
+/** the platform running in this browser on IndexedDB: the demo, and the Beta until a shared server answers */
+async function browserPlatform(base: string, opts: { maths?: { gameId: string; variant: string; modes: Partial<Record<Mode, DemoModeData>> } }): Promise<PlatformClient> {
+  {
     const real = siteMode() === 'real';
     let store: Store;
     let idb: IdbStore | undefined;
@@ -197,8 +207,7 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     }
     if (idb && !real) void idb.prune();
     return new LocalClient(platform, base);
-  })();
-  return shared;
+  }
 }
 
 /** Move seeded demo activity so its last day is today. */

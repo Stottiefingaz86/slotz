@@ -1,0 +1,33 @@
+# Render Blueprint: the casino server (RGS, lobby API, back office API, background jobs).
+# The site itself stays on Vercel; vercel.json sends /api/* here.
+#
+# Render dashboard → New → Blueprint → pick this repo. It builds the Dockerfile and
+# asks for the values marked sync: false (they live only in Render, never in the repo).
+# Every push to main redeploys.
+services:
+  - type: web
+    name: raw-casino-server
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter            # always on: payment retries, round recovery and race payouts run in the background
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MOCK_OPERATOR
+        value: "off"
+      - key: SITE_STAGE        # beta: on-screen sign-up codes and test deposits; live: both off
+        value: beta
+      - key: PG_POOL           # Supabase session pooler: keep well under the project's pool size
+        value: "8"
+      - key: DATABASE_URL      # Supabase → Connect → Session pooler, with ?sslmode=require on the end
+        sync: false
+      - key: PUBLIC_URL        # the site's address on Vercel, e.g. https://raw-casino.vercel.app/
+        sync: false
+      - key: ADMIN_EMAIL       # the first back office owner
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
