@@ -1,0 +1,131 @@
+# Raw Casino / Slotzi: handover for Claude
+
+Read this first. It holds the rules, the decisions and the working steps from the build chats, so a new session (or a new account) can carry on without them.
+
+Owner: Chris, who directs only through chat. There are no human artists, animators or sound designers: all art, animation and audio are made with AI tools and code.
+
+## What this is
+**Slotzi** is a white-label casino platform: web slots, lobby, back office, RGS (remote game server) and a slot generator.
+- **The site:** Raw Casino.
+- **The games:** credited "by Raw Studio".
+- **Live games:**
+  - slots: Power Monger (folder `games/thunder-wheel`), Lantern Lode;
+  - Originals: Crash, Plinko, Wheel, Chicken, Blackjack;
+  - scratch cards: Emerald Fortune, Tycoon Street, Gold Bullion.
+- **Benchmarks:** Stake, Rainbet, Winna, Whale.io. Study the reference game or site before building a feature (teardowns in `docs/project/research/`).
+- **Live site:** Vercel at `slotzi.vercel.app`. The server is planned for Render + Supabase (see `docs/project/build/hosting.md`).
+
+## Hard rules
+- Never push to GitHub or open a PR. Commit locally only; Chris tests, approves and pushes himself (see "Deploy" below).
+- Never put secrets in the repo or in chat: database address, owner password, API keys, tokens. Hosting secrets live only in Render's environment settings.
+- The Gemini API key (AI art) lives in `~/.config/slotmaker/gemini.env` on the machine. Never print, commit or copy it.
+- Don't probe credentials or handle GitHub tokens.
+- No Figma.
+- Don't copy other casinos' VIP badge art or branded assets. Make our own.
+- Say "updated", not "published", for the demo page.
+
+## Design rules
+- **Purple** only for real calls to action.
+- **No yellow or gold** in the UI.
+- **Grey, not navy.** Flat, no bevels.
+- **Dollars only** ("just show $"): no crypto wallet or coin names in the UI.
+- **The game never scrolls**, on any screen.
+- **Scratch cards** always come last in every row.
+- **New pages** open at the top.
+- **Brand look:**
+  - the Refer-a-Friend card's silver foil ("this is clean");
+  - the holo price sticker from the rain card;
+  - booster-pack foil.
+
+  Use it on promo cards, but subtly: Chris called heavy use "super overkill".
+- **Logged-out players** keep demo (fun) play. A FUN tag shows on the balance in every game in fun play.
+- **The scratch-card phone frame** is for the mini player only, never the full desktop player.
+- **The first-time game tour** covers the player bar only (your view, demo/balance, close). No in-game tour and no Fairness button on the bar.
+
+## Business decisions
+- **All bonuses are cash.** No bonus balance, no wagering requirement.
+- **Weekly and monthly rewards** are a % of the period's wager, with a cap.
+- **The CRM layer** is events → profile → segments → triggers → cash bonus, with Optimove plugged in later. See `docs/project/plans/crm-and-bonus-engine.md`.
+
+## Repo map
+- `packages/math`: slot maths SDK (simulator, books, RTP optimiser, provably fair).
+- `packages/engine`: PixiJS 8 + GSAP game engine.
+- `packages/shell`: the standard in-game GUI, the same in every game.
+- `packages/platform`: wallet, accounts, loyalty/VIP, promos (`promos.ts`), lobby CMS (`content.ts`), security (sessions, 2FA, lockout), Player 360, and `dispatch.ts` (the API). It runs in the browser (IndexedDB) for the demo and the browser Beta, or on the server.
+- `apps/web`: the lobby (`src/lobby.ts`, `lobby.css`, `panel.ts`) and the back office (`src/admin.ts`, `admin.css`). Built output in `apps/web/dist` is what Vercel serves.
+- `apps/server`: Node server (SQLite locally, Postgres in production), plus `render.yaml`, `Dockerfile` and `vercel.json` at the root.
+- `games/<id>/client`: each game's front end.
+- `tools/`: art generation (`tools/art/gen.py`, Gemini), keying, maths and audio.
+- `sdk/`: operator integration (OpenAPI, PHP, TypeScript).
+- `docs/`: the RGS and platform docs.
+- `docs/project/`: a mirror of every doc in the claude.ai "Slot maker" project (plans, game specs, art and sound prompts, research teardowns, hosting).
+
+## Site modes
+- **Real Site / Beta (the default):** uses the shared server if `/api/health` answers, otherwise runs in the browser. localStorage prefix `smr.`.
+- **Demo:** the full seeded demo, always in the browser, never calls the server. Prefix `sm.`. To get it, set `localStorage slotzi.site='demo'`.
+- **Back office demo login:** `owner@slotzi.dev` / `demo`. This works only in the browser demo; a real server needs `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+
+## Commands
+- **Tests:** `npx vitest run` (154 passing on 17 Dec).
+- **Typecheck:**
+  ```
+  npx tsc -p apps/web/tsconfig.json --noEmit 2>&1 | grep -v TS2882
+  npx tsc -p packages/platform --noEmit
+  ```
+  Old errors in the blackjack and chicken tests are known and harmless.
+- **Build the lobby and back office into `apps/web/dist`:**
+  ```
+  rm -rf /tmp/webout && VITE_CONFIG_NATIVE_IGNORE_WARNING=true npx vite build --config apps/web/vite.config.ts --logLevel error --outDir /tmp/webout --emptyOutDir
+  rm -f apps/web/dist/assets/admin-* apps/web/dist/assets/lobby-* apps/web/dist/assets/ui-* apps/web/dist/assets/browser-* apps/web/dist/assets/client-*
+  cp /tmp/webout/index.html apps/web/dist/; cp /tmp/webout/admin/index.html apps/web/dist/admin/; cp -r /tmp/webout/assets/. apps/web/dist/assets/
+  ```
+- **Build the games.** Needed when the engine, the shell, `packages/platform/src/client.ts` or a game changes:
+  ```
+  for g in thunder-wheel lantern-lode blackjack chicken crash plinko wheel emerald-fortune gold-bullion tycoon-street; do (cd games/$g/client && npx vite build --logLevel error >/dev/null 2>&1 || echo "FAILED $g"); d=games/$g/client/dist; [ -d $d/assets ] && rm -rf apps/web/dist/games/$g/assets; cp -r $d/. apps/web/dist/games/$g/; done
+  ```
+- **Preview the static site:** `python3 -m http.server 8790 --directory apps/web/dist`.
+- **Local real server:**
+  ```
+  NODE_ENV=production PORT=8091 DATA_DIR=/tmp/rgsdata WEB_DIR=$PWD/apps/web/dist GAMES_DIR=$PWD/games MOCK_OPERATOR=off PUBLIC_URL=http://localhost:8091/ ADMIN_EMAIL=owner@raw.test ADMIN_PASSWORD=<local test password> npx tsx apps/server/src/main.ts
+  ```
+- **Check visual changes** with Playwright screenshots at desktop (1440×800) and phone (390×844) sizes before calling them done.
+
+## Deploy (Chris's flow)
+1. Claude commits locally with the trailer:
+   ```
+   Co-Authored-By: Claude <noreply@anthropic.com>
+   ```
+2. Claude makes an update bundle of the new commits, `git bundle create slotzi-update.bundle <last-deployed-commit>..master`, and puts it in Chris's Downloads.
+3. Chris tests, then runs:
+   ```
+   cd ~/Downloads/slotz-push && git pull --ff-only ~/Downloads/slotzi-update.bundle master && git push origin main
+   ```
+4. Vercel deploys from `main`.
+
+## Back office (built)
+- Players, with **Player 360**: KPIs, bets, transactions, bonuses, notes, history, support actions.
+- **Promotions & VIP:** welcome offer, rewards, tiers, race, rain, referral, Originals multiplier.
+- **Lobby content:** Casino carousels, plus Home and Casino banners.
+- Free spins grants, audit log, team with 2FA, settings.
+
+## Roadmap (agreed order)
+1. Responsible gambling limits (deposit, loss, session, self-exclusion). A licence needs these.
+2. Payments queue: deposits and withdrawals, approve or reject.
+3. Event stream and player profile, then bonus actions with caps and budgets, then segments and triggers.
+4. Chat server with moderation.
+5. Reports: GGR, NGR, bonus cost, funnel.
+6. Configurable missions; challenges and tournaments.
+7. Optimove connector.
+
+## Hosting still to do (Chris)
+1. Create the Supabase project (Session pooler string, Data API off).
+2. Create the Render Blueprint from `render.yaml`.
+3. Send the Render address, if it isn't `raw-casino-server.onrender.com`.
+4. Turn on staff 2FA.
+
+Before real money: email service, payments provider, KYC, country blocking, bot protection, licence.
+
+## Known small issues
+- Signed out, the home "Rewards we give you" race line can show $25k until it re-renders.
+- Daily missions aren't configurable yet.
+- The rain alert can cover the in-game balance while a game is open.
