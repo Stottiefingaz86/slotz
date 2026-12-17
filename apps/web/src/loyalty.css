@@ -35,6 +35,7 @@ body.rail .sn-mission .snm-ic { width: 44px; height: 44px; }
 .t-gold { --t1: #ffe08a; --t2: #c98a1c; --tc: #f0c05a; }
 .t-platinum { --t1: #e6fbff; --t2: #6fb9cf; --tc: #a9e2f0; }
 .t-diamond { --t1: #b9d3ff; --t2: #3f6cf0; --tc: #7ea6ff; }
+.t-black { --t1: #f1f3f6; --t2: #15181c; --tc: #d9dee4; }
 .t-obsidian { --t1: #d9c9ff; --t2: #6a3df0; --tc: #b39bff; }
 
 /* side nav: the level row, with a hairline of progress under it */
@@ -578,6 +579,7 @@ body.rail .sn-vipw .snm-ic .tier-mark { width: 28px; height: 28px; }
 .t-silver { --t1: #f4f7fa; --t2: #7b8692; }
 .t-platinum { --t1: #dff3f7; --t2: #4f7f8a; }
 .t-diamond { --t1: #cfe0ff; --t2: #2f55b8; --tc: #6f95ff; }
+.t-black { --t1: #eef0f3; --t2: #0d0f12; --tc: #d9dee4; }
 .t-obsidian { --t1: #e2ccff; --t2: #4a2a8c; --tc: #a77bff; }
 .vl .medal { margin: 0 auto 14px; }
 .vl:not(.got) .medal { filter: saturate(0.75); }

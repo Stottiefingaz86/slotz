@@ -10,6 +10,7 @@ export const EVENT_TYPES = {
   'account.verified': { group: 'Account', label: 'Email confirmed' },
   'account.login': { group: 'Account', label: 'Signed in' },
   'account.kyc': { group: 'Account', label: 'KYC changed' },
+  'deposit.pending': { group: 'Money', label: 'Deposit on its way' },
   'deposit.made': { group: 'Money', label: 'Deposit' },
   'game.opened': { group: 'Play', label: 'Opened a game' },
   'round.settled': { group: 'Play', label: 'Round played' },

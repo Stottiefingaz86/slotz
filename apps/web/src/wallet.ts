@@ -7,34 +7,9 @@ import qrcode from 'qrcode-generator';
 import { coin } from '../../../packages/shell/src/icons.js';
 import { errMsg, esc, modal, toast } from './ui.js';
 
-type Net = { id: string; name: string; min: string; conf: number; tag?: boolean };
-
-export const COIN_NAME: Record<string, string> = { USDT: 'Tether', USDC: 'USD Coin', BTC: 'Bitcoin', ETH: 'Ethereum', LTC: 'Litecoin', SOL: 'Solana', DOGE: 'Dogecoin', BCH: 'Bitcoin Cash', XRP: 'XRP', TRX: 'TRON' };
-
-const NETS: Record<string, Net[]> = {
-  USDT: [
-    { id: 'ETH', name: 'Ethereum (ERC20)', min: '10 USDT', conf: 12 },
-    { id: 'TRX', name: 'Tron (TRC20)', min: '5 USDT', conf: 20 },
-    { id: 'BSC', name: 'BNB Smart Chain (BEP20)', min: '5 USDT', conf: 15 },
-    { id: 'SOL', name: 'Solana', min: '5 USDT', conf: 1 },
-  ],
-  USDC: [
-    { id: 'ETH', name: 'Ethereum (ERC20)', min: '10 USDC', conf: 12 },
-    { id: 'SOL', name: 'Solana', min: '5 USDC', conf: 1 },
-    { id: 'BSC', name: 'BNB Smart Chain (BEP20)', min: '5 USDC', conf: 15 },
-  ],
-  BTC: [{ id: 'BTC', name: 'Bitcoin', min: '0.0001 BTC', conf: 1 }],
-  ETH: [
-    { id: 'ETH', name: 'Ethereum (ERC20)', min: '0.005 ETH', conf: 12 },
-    { id: 'BASE', name: 'Base', min: '0.002 ETH', conf: 10 },
-  ],
-  LTC: [{ id: 'LTC', name: 'Litecoin', min: '0.01 LTC', conf: 3 }],
-  SOL: [{ id: 'SOL', name: 'Solana', min: '0.05 SOL', conf: 1 }],
-  DOGE: [{ id: 'DOGE', name: 'Dogecoin', min: '20 DOGE', conf: 6 }],
-  BCH: [{ id: 'BCH', name: 'Bitcoin Cash', min: '0.005 BCH', conf: 3 }],
-  XRP: [{ id: 'XRP', name: 'XRP Ledger', min: '5 XRP', conf: 1, tag: true }],
-  TRX: [{ id: 'TRX', name: 'Tron (TRC20)', min: '20 TRX', conf: 20 }],
-};
+import { COIN_NAME, NETWORKS as NETS } from '../../../packages/platform/src/payments.js';
+import type { Payment } from '../../../packages/platform/src/types.js';
+export { COIN_NAME };
 
 /** a stable, format-shaped demo address per player / coin / network (never a real wallet) */
 function demoAddress(player: string, cur: string, net: string) {
@@ -81,14 +56,42 @@ export type WalletCtx = {
   /** the white-label name, for "lands in your … wallet" */
   brandName?: string;
   amount: (micros: number) => string;
-  /** Real Site with no cashier yet: a logged test deposit (resolves once it's in the balance) */
-  testDeposit?: (usd: number) => Promise<void>;
+  /** Real Site with no cashier yet: start a test deposit; it waits for its confirmations like a real one */
+  deposit?: (usd: number, how: { method: 'crypto' | 'card'; coin: string; network: string }) => Promise<void>;
   /** the welcome offer, while the player hasn't deposited yet */
   offer?: { count: number; gameName: string; minUsd: number };
 };
 
+/** deposits on their way (and ones that just landed), kept current by the lobby while it watches them */
+let payments: Payment[] = [];
+let redrawPending: (() => void) | undefined;
+export function setWalletPayments(list: Payment[]) {
+  payments = list;
+  redrawPending?.();
+}
+const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** one deposit: what it is, how far the network (or bank) has got, and what happens next */
+function payRow(d: Payment) {
+  const what = d.method === 'card' ? 'Card' : `${esc(d.coin ?? '')} on ${esc(NETS[d.coin ?? '']?.find((n) => n.id === d.network)?.name ?? d.network ?? '')}`;
+  if (d.status === 'completed')
+    return `<div class="wl-pay done"><span class="wl-pay-ic">${tick}</span><div class="wl-pay-t"><b>${usd(d.amountUsd)}<span>${what}</span></b><small>Confirmed · in your balance</small></div></div>`;
+  if (d.status === 'failed')
+    return `<div class="wl-pay bad"><span class="wl-pay-ic">!</span><div class="wl-pay-t"><b>${usd(d.amountUsd)}<span>${what}</span></b><small>${esc(d.failReason ?? 'Not completed')}</small></div></div>`;
+  const pct = Math.round((d.confirmations / Math.max(1, d.needed)) * 100);
+  const step = d.method === 'card' ? 'Waiting for your bank to approve' : `${d.confirmations} of ${d.needed} confirmation${d.needed === 1 ? '' : 's'}`;
+  return `<div class="wl-pay"><span class="wl-pay-ic spin">${d.method === 'card' ? '' : coin(d.coin ?? 'USDT')}</span><div class="wl-pay-t"><b>${usd(d.amountUsd)}<span>${what}</span></b>
+    <div class="wl-bar"><i style="width:${Math.max(6, pct)}%"></i></div><small>${step}. It lands in your balance once ${d.method === 'card' ? 'approved' : 'confirmed'}.</small></div></div>`;
+}
+function pendingBlock() {
+  const show = payments.filter((d) => d.status === 'pending' || (d.completedAt ?? 0) > Date.now() - 10 * 60_000).slice(0, 4);
+  if (!show.length) return '';
+  const n = show.filter((d) => d.status === 'pending').length;
+  return `<div class="wl-pend"><h3>${n ? 'On its way' : 'Recent deposits'}</h3>${show.map(payRow).join('')}</div>`;
+}
+
 export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' | 'tip' | 'redeem' = 'deposit') {
-  const st = { tab, cur: '' as string, net: '' as string, wcur: 'USDT', wnet: 'TRX' };
+  const st = { tab, cur: '' as string, net: '' as string, wcur: 'USDT', wnet: 'TRX', how: 'crypto' as 'crypto' | 'card' };
   const { panel, close } = modal(`<div class="wl" data-wl></div>`, { wide: true });
   panel.classList.add('wl-panel');
   const root = panel.querySelector<HTMLElement>('[data-wl]')!;
@@ -114,12 +117,16 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const n = netOf(st.cur, st.net);
     const addr = n ? demoAddress(ctx.player, st.cur, n.id) : '';
     const tag = n?.tag ? String(100000 + (parseInt(addr.slice(-6).replace(/\D/g, '') || '0', 10) % 900000)) : '';
-    // Real Site, no cashier yet: one tap puts test money in, logged as a deposit (the first is the FTD)
-    const test = ctx.testDeposit
-      ? `${ctx.offer ? `<div class="wl-offer"><span class="wl-offer-k">Welcome offer</span><span>Deposit <b>$${ctx.offer.minUsd}+</b> and get <b>${ctx.offer.count} free spins</b> on ${esc(ctx.offer.gameName)}</span></div>` : ''}<div class="wl-test"><div class="wl-test-t"><b>Test deposit</b><small>No cashier is connected yet. This adds test money and is logged as a deposit, like a real one.</small></div>
+    // Real Site, no cashier yet: a test deposit runs the real flow (pending, then confirmations or the bank, then the balance)
+    const tc = st.cur || 'USDT';
+    const tn = netOf(tc, st.net) ?? netOf(tc, tc === 'USDT' ? 'TRX' : tc) ?? (NETS[tc] ?? [])[0];
+    const how = st.how === 'card' ? 'A card deposit waits for your bank to approve it.' : `Test ${esc(tc)} on ${esc(tn?.name ?? '')}: it waits for ${tn?.conf ?? 1} network confirmation${tn?.conf === 1 ? '' : 's'}, like a real one.`;
+    const test = ctx.deposit
+      ? `${ctx.offer ? `<div class="wl-offer"><span class="wl-offer-k">Welcome offer</span><span>Deposit <b>$${ctx.offer.minUsd}+</b> and get <b>${ctx.offer.count} free spins</b> on ${esc(ctx.offer.gameName)}</span></div>` : ''}<div class="wl-test"><div class="wl-test-t"><b>Test deposit</b><small>No cashier is connected yet. ${how}</small></div>
+          <div class="wl-how" role="radiogroup" aria-label="Pay with"><button role="radio" aria-checked="${st.how === 'crypto'}" data-how="crypto">Crypto</button><button role="radio" aria-checked="${st.how === 'card'}" data-how="card">Card</button></div>
           <div class="wl-test-amts">${[20, 50, 100, 250].map((v) => `<button data-td="${v}">$${v}</button>`).join('')}</div></div>`
       : '';
-    return `${test}
+    return `<div data-wl-pend>${pendingBlock()}</div>${test}
       <div class="wl-steps">
         <div class="wl-step"><i class="wl-n${st.cur ? ' on' : ''}">1</i>
           <div class="wl-grid2">
@@ -203,15 +210,33 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
       <div class="wl-body">${views[st.tab]!()}</div>`;
   }
   draw();
+  // deposits on their way update in place while the wallet is open
+  redrawPending = () => {
+    const el = root.querySelector('[data-wl-pend]');
+    if (el) el.innerHTML = pendingBlock();
+  };
+  panel.closest('.modal')?.addEventListener('transitionend', () => {
+    if (!document.body.contains(panel)) redrawPending = undefined;
+  });
 
   root.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    const hw = t.closest<HTMLElement>('[data-how]');
+    if (hw) {
+      st.how = hw.dataset.how === 'card' ? 'card' : 'crypto';
+      return draw();
+    }
     const td = t.closest<HTMLButtonElement>('[data-td]');
-    if (td && ctx.testDeposit) {
+    if (td && ctx.deposit) {
       root.querySelectorAll<HTMLButtonElement>('[data-td]').forEach((b) => (b.disabled = true));
+      const c = st.cur || 'USDT';
+      const n = netOf(c, st.net) ?? netOf(c, c === 'USDT' ? 'TRX' : c) ?? (NETS[c] ?? [])[0];
       void ctx
-        .testDeposit(Number(td.dataset.td))
-        .then(close)
+        .deposit(Number(td.dataset.td), { method: st.how, coin: c, network: n?.id ?? c })
+        .then(() => {
+          root.querySelectorAll<HTMLButtonElement>('[data-td]').forEach((b) => (b.disabled = false));
+          root.querySelector('.wl-body')?.scrollTo({ top: 0, behavior: 'smooth' });
+        })
         .catch((er) => {
           root.querySelectorAll<HTMLButtonElement>('[data-td]').forEach((b) => (b.disabled = false));
           toast(errMsg(er), 'err');

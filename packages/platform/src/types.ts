@@ -531,6 +531,36 @@ export interface PlayerProfile {
   updatedAt: number;
 }
 
+/** Money moving through a payment method: a deposit is pending until the network (confirmations) or the bank approves it */
+export interface Payment {
+  id: string;
+  operatorId: string;
+  playerId: string;
+  kind: 'deposit';
+  method: 'crypto' | 'card';
+  /** crypto: the coin and network it was sent on */
+  coin?: string;
+  network?: string;
+  amount: Micros;
+  currency: string;
+  amountUsd: number;
+  status: 'pending' | 'completed' | 'failed';
+  /** confirmations seen and needed (a card needs one: the bank's approval) */
+  confirmations: number;
+  needed: number;
+  createdAt: number;
+  updatedAt: number;
+  completedAt?: number;
+  txHash?: string;
+  /** test money (no cashier connected): confirmations arrive on a timer, one every stepMs */
+  test?: boolean;
+  stepMs?: number;
+  failReason?: string;
+  /** what completing it gave: first deposit, and the welcome free spins if any */
+  first?: boolean;
+  welcome?: { grantId: string; count: number; gameId: string; gameName: string; betUsd: number };
+}
+
 /** One webhook event for one operator, and its delivery state */
 export interface HookDelivery {
   /** `wh_…`: also sent as X-Slotzi-Delivery so the operator can ignore repeats */
@@ -617,6 +647,7 @@ export interface Collections {
   tourEntries: TourEntry;
   events: PlayerEvent;
   profiles: PlayerProfile;
+  payments: Payment;
 }
 export type Coll = keyof Collections;
 

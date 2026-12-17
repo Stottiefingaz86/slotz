@@ -215,7 +215,7 @@ export function vipBanner(signedIn: boolean, home = false) {
   const intro = `<div class="vp-intro">
         <span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span>
         ${home ? '<h2 class="vp-h">Every wager<br>matters.</h2>' : '<h1>Every wager<br>matters.</h1>'}
-        <p>The more you play, the more you get back. Every bet counts towards rakeback, level-up cash and bigger missions, across six tiers and thirty levels. Bets on our Originals count double.</p>
+        <p>Built for winners. The more you play, the more we pay: rakeback on every bet, cash every time you rank up, bigger missions as you climb. Originals count double.</p>
         ${home && signedIn ? '<button class="lp-btn go vp-go" data-view="vip">See the VIP Club</button>' : ''}
       </div>`;
   if (!signedIn || !v) {
@@ -226,7 +226,7 @@ export function vipBanner(signedIn: boolean, home = false) {
       <div class="vp-me foil vm-empty"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
         <div class="vm-head">${badge('none', 'lg')}<div class="vm-t"><small>Your level</small><b>${signedIn ? 'Loading…' : 'Start your climb'}</b></div></div>
         <span class="bar"><i style="width:0%"></i></span>
-        <div class="vm-sub"><span>$0 wagered</span><span>${first ? `${usdShort(first.min)} to ${esc(first.name)} 1` : 'Bronze from your first bets'}</span></div>
+        <div class="vm-sub"><span>$0 wagered</span><span>${first ? `${usdShort(first.min)} to ${esc(first.name)}` : 'Bronze from your first bets'}</span></div>
         ${signedIn ? '' : '<div class="vm-cta"><button class="vm-claim" data-signin="up">Sign up</button><button class="vm-login" data-signin="in">Log in</button></div>'}
       </div>
     </div>`;
@@ -256,7 +256,7 @@ export function vipPage() {
   type T = (typeof cols)[number];
   const rows: { name: string; cell: (t: T) => string }[] = [
     { name: 'Rakeback', cell: (t) => `<b class="vt-v">${(t.rakeback * 100).toFixed(1)}%</b>` },
-    { name: 'Bonus per level', cell: (t) => `<b class="vt-v">${usd(t.levelUp)}</b>` },
+    { name: 'Rank-up bonus', cell: (t) => `<b class="vt-v">${usd(t.levelUp)}</b>` },
     ...v.perks.map((p) => ({ name: p.name, cell: (t: T) => (ti(t.id) >= ti(p.from) ? `<span class="yes">${TICK}</span>` : '<span class="no"></span>') })),
   ];
   const theBenefits: [string, string, string][] = [
@@ -267,7 +267,7 @@ export function vipPage() {
   const faq: [string, string][] = [
     ['What is the VIP Club?', 'Our loyalty programme. Everyone is in it from their first bet: there is nothing to sign up for, and it costs nothing.'],
     ['How do I level up?', 'Every bet on every game counts towards your level, win or lose. Your level goes by the total you have wagered, and it never goes down.'],
-    ['What do I get for levelling up?', 'Each of the 30 levels pays a cash bonus the moment you reach it. Find it waiting in Rewards. Your rakeback also rises with each tier.'],
+    ['What do I get for ranking up?', 'Every tier pays a cash bonus the moment you reach it. Find it waiting in Rewards. Your rakeback rises with every tier too.'],
     ['What is rakeback?', 'A share of every bet you place comes back to you. Claim it whenever you like from Rewards; the share grows as you climb.'],
     ['What are daily missions?', 'A new task every day, from Monday to Saturday, each paying cash or free spins. Finish four in a week to open the Sunday chest. Missions get bigger and pay more as you climb.'],
     ['Can I drop a tier?', 'No. Your level is based on everything you have ever wagered, so once you reach a tier it is yours to keep.'],
@@ -275,7 +275,7 @@ export function vipPage() {
   ];
   const benefits: [string, string, string][] = [
     ['holdwin', 'Rakeback on every bet', `Up to ${(v.tiers[v.tiers.length - 1]!.rakeback * 100).toFixed(1)}% of every bet back, claim any time.`],
-    ['trophy', 'A bonus every level', 'Thirty levels, each one pays out the moment you reach it.'],
+    ['trophy', 'Cash every rank', 'Seven tiers, and each one pays out the moment you reach it.'],
     ['calendar', 'Daily missions', 'A mission a day and a chest on Sunday, bigger as you climb.'],
     ['user', 'Your own VIP host', 'From Platinum: a personal host, reloads and bespoke offers.'],
   ];
@@ -659,13 +659,12 @@ if (typeof location !== 'undefined' && new URLSearchParams(location.search).get(
     const v = vip;
     if (!v || !ctx) return;
     clearInterval(wait);
-    const prevTier = v.tiers[Math.max(0, v.tiers.findIndex((t) => t.id === v.level.tier) - (v.level.sub > 1 ? 0 : 1))]!;
+    // one level per tier: the level below yours is the tier below
+    const prevTier = v.tiers[Math.max(0, v.tiers.findIndex((t) => t.id === v.level.tier) - 1)]!;
     const from: Level = v.level.index === 0
       ? { index: 0, tier: 'none', sub: 0, name: 'Unranked', min: 0 }
-      : v.level.sub > 1
-        ? { ...v.level, index: v.level.index - 1, sub: v.level.sub - 1, name: `${tierName(v, v.level.tier)} ${v.level.sub - 1}` }
-        : { index: v.level.index - 1, tier: prevTier.id, sub: 5, name: prevTier.id === 'none' ? prevTier.name : `${prevTier.name} 5`, min: 0 };
-    const to = v.level.index === 0 ? { index: 1, tier: v.tiers[1]!.id, sub: 1, name: `${v.tiers[1]!.name} 1`, min: v.tiers[1]!.min } : null;
+      : { index: v.level.index - 1, tier: prevTier.id, sub: prevTier.id === 'none' ? 0 : 1, name: prevTier.name, min: 0 };
+    const to = v.level.index === 0 ? { index: 1, tier: v.tiers[1]!.id, sub: 1, name: v.tiers[1]!.name, min: v.tiers[1]!.min } : null;
     if (to) vip = { ...v, level: to };
     setTimeout(() => levelUp(from, { ...v, progress: 0.62 }), 1500);
     if (to) setTimeout(() => (vip = v), 2500);

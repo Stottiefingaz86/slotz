@@ -2,20 +2,21 @@
  * Loyalty: VIP levels (by lifetime wager) and weekly missions (one a day, Sunday's chest
  * on top). Pure rules here; the Platform reads rounds and claims and calls these.
  *
- * Benchmarks: Winna (6 tiers × 5 levels by lifetime wager, perks table), Rainbet (daily
+ * One level per tier, by lifetime wager: Bronze, Silver, Gold, Platinum, Diamond, Black, Obsidian.
+ * Benchmarks: Winna (tiers by lifetime wager, perks table), Rainbet (daily
  * calendar rewards, advent tiers that unlock as you play), Whale.io (daily missions).
  */
 
-export type TierId = 'none' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'obsidian';
+export type TierId = 'none' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'black' | 'obsidian';
 
 export interface Tier {
   id: TierId;
   name: string;
-  /** USD wagered to reach each of the tier's levels */
+  /** USD wagered to reach the tier (one level each) */
   mins: number[];
   /** share of every bet paid back as rakeback */
   rakeback: number;
-  /** cash paid for reaching each level of the tier (USD) */
+  /** cash paid on reaching the tier (USD) */
   levelUp: number;
   /** missions: how much harder the targets are and how much bigger the rewards */
   missionTarget: number;
@@ -24,12 +25,13 @@ export interface Tier {
 
 export const TIERS: Tier[] = [
   { id: 'none', name: 'Unranked', mins: [0], rakeback: 0.005, levelUp: 0, missionTarget: 1, missionReward: 1 },
-  { id: 'bronze', name: 'Bronze', mins: [1_000, 2_500, 5_000, 10_000, 15_000], rakeback: 0.006, levelUp: 5, missionTarget: 2, missionReward: 2 },
-  { id: 'silver', name: 'Silver', mins: [20_000, 30_000, 45_000, 60_000, 80_000], rakeback: 0.007, levelUp: 20, missionTarget: 5, missionReward: 4 },
-  { id: 'gold', name: 'Gold', mins: [100_000, 150_000, 200_000, 300_000, 400_000], rakeback: 0.008, levelUp: 75, missionTarget: 12, missionReward: 10 },
-  { id: 'platinum', name: 'Platinum', mins: [500_000, 750_000, 1_000_000, 1_500_000, 2_000_000], rakeback: 0.009, levelUp: 300, missionTarget: 30, missionReward: 25 },
-  { id: 'diamond', name: 'Diamond', mins: [3_000_000, 5_000_000, 8_000_000, 12_000_000, 18_000_000], rakeback: 0.01, levelUp: 1_500, missionTarget: 80, missionReward: 60 },
-  { id: 'obsidian', name: 'Obsidian', mins: [25_000_000, 40_000_000, 60_000_000, 80_000_000, 100_000_000], rakeback: 0.012, levelUp: 7_500, missionTarget: 200, missionReward: 150 },
+  { id: 'bronze', name: 'Bronze', mins: [1_000], rakeback: 0.006, levelUp: 10, missionTarget: 2, missionReward: 2 },
+  { id: 'silver', name: 'Silver', mins: [20_000], rakeback: 0.007, levelUp: 50, missionTarget: 5, missionReward: 4 },
+  { id: 'gold', name: 'Gold', mins: [100_000], rakeback: 0.008, levelUp: 250, missionTarget: 12, missionReward: 10 },
+  { id: 'platinum', name: 'Platinum', mins: [500_000], rakeback: 0.009, levelUp: 1_000, missionTarget: 30, missionReward: 25 },
+  { id: 'diamond', name: 'Diamond', mins: [3_000_000], rakeback: 0.01, levelUp: 5_000, missionTarget: 80, missionReward: 60 },
+  { id: 'black', name: 'Black', mins: [10_000_000], rakeback: 0.011, levelUp: 15_000, missionTarget: 120, missionReward: 100 },
+  { id: 'obsidian', name: 'Obsidian', mins: [25_000_000], rakeback: 0.012, levelUp: 30_000, missionTarget: 200, missionReward: 150 },
 ];
 
 /** what each tier opens, for the VIP Club table (a perk opens at its tier and stays on above it) */
@@ -41,21 +43,22 @@ export const PERKS: { name: string; from: TierId }[] = [
   { name: 'Reloads', from: 'platinum' },
   { name: 'Personal VIP host', from: 'platinum' },
   { name: 'Exclusive events', from: 'diamond' },
+  { name: 'Higher limits', from: 'black' },
   { name: 'Bespoke rewards', from: 'obsidian' },
 ];
 
 export interface Level {
-  /** 0 = unranked, 1..30 */
+  /** 0 = unranked, then one per tier */
   index: number;
   tier: TierId;
-  /** 1..5 within the tier (0 when unranked) */
+  /** 1 for a tier's level (0 when unranked) */
   sub: number;
   name: string;
   min: number;
 }
 
 export const LEVELS: Level[] = TIERS.flatMap((t) =>
-  t.id === 'none' ? [{ index: 0, tier: t.id, sub: 0, name: t.name, min: 0 }] : t.mins.map((min, i) => ({ index: 0, tier: t.id, sub: i + 1, name: `${t.name} ${i + 1}`, min })),
+  t.id === 'none' ? [{ index: 0, tier: t.id, sub: 0, name: t.name, min: 0 }] : t.mins.map((min, i) => ({ index: 0, tier: t.id, sub: i + 1, name: t.mins.length > 1 ? `${t.name} ${i + 1}` : t.name, min })),
 ).map((l, i) => ({ ...l, index: i }));
 
 export const tierOf = (id: TierId) => TIERS.find((t) => t.id === id)!;

@@ -29,14 +29,16 @@ async function setup(now: () => number) {
 }
 
 describe('VIP levels', () => {
-  it('climbs 6 tiers of 5 levels by lifetime wager', () => {
-    expect(LEVELS).toHaveLength(31);
+  it('climbs one level per tier by lifetime wager, Black after Diamond', () => {
+    expect(LEVELS.map((l) => l.name)).toEqual(['Unranked', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian']);
     expect(levelFor(999).name).toBe('Unranked');
-    expect(levelFor(1_000).name).toBe('Bronze 1');
-    expect(levelFor(20_000).name).toBe('Silver 1');
-    expect(levelFor(100_000_000).name).toBe('Obsidian 5');
+    expect(levelFor(1_000).name).toBe('Bronze');
+    expect(levelFor(19_999).name).toBe('Bronze');
+    expect(levelFor(20_000).name).toBe('Silver');
+    expect(levelFor(10_000_000).name).toBe('Black');
+    expect(levelFor(100_000_000).name).toBe('Obsidian');
     for (let i = 1; i < LEVELS.length; i++) expect(LEVELS[i]!.min).toBeGreaterThan(LEVELS[i - 1]!.min);
-    expect(levelUpOwed(0, 3)).toBe(15); // three Bronze levels at $5
+    expect(levelUpOwed(0, 2)).toBe(60); // Bronze $10 + Silver $50
   });
 
   it('pays the level-up bonus once and raises rakeback', async () => {
@@ -47,10 +49,10 @@ describe('VIP levels', () => {
     // our own games (Originals) count double towards VIP: $5,000 wagered is $10,000 of progress
     expect(vip.plainWageredUsd).toBe(5_000);
     expect(vip.wageredUsd).toBe(10_000);
-    expect(vip.level.name).toBe('Bronze 4');
+    expect(vip.level.name).toBe('Bronze');
     expect(vip.rakeback).toBeGreaterThan(0.005);
     const rw = await p.rewards(HOUSE, 'ann', 'USDT');
-    expect(rw.find((r) => r.id === 'level-up')!.amount).toBe(20 * MICRO);
+    expect(rw.find((r) => r.id === 'level-up')!.amount).toBe(10 * MICRO);
     await p.claimReward(HOUSE, 'ann', 'USDT', 'level-up');
     expect((await p.rewards(HOUSE, 'ann', 'USDT')).find((r) => r.id === 'level-up')!.amount).toBe(0);
   });

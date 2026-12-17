@@ -62,7 +62,7 @@ export const FLAGS: Record<string, string> = {
 };
 export const flag = (k: string) => `<span class="flag">${FLAGS[k] ?? ''}</span>`;
 const EMOJI = '😀 😂 🤣 😅 😎 🤩 🥳 😭 😤 🤯 🙏 👏 🔥 💯 💰 💸 🎰 🍀 🚀 🌧️ ⚡ 👑 💎 ❤️'.split(' ');
-const TIERS: [string, string][] = [['none', 'Unranked'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
+const TIERS: [string, string][] = [['none', 'Unranked'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['black', 'Black'], ['obsidian', 'Obsidian']];
 const NAMES = ['lucky_lemur', 'spinwizard', 'NeonNomad', 'reelqueen', 'CashCowboy', 'midnightminer', 'goldfinch', 'TurboTom', 'pixelpanda', 'quietbluff', 'jackpotjules', 'risingtide', 'mr_multiplier', 'ByteBandit', 'velvetvault', 'saltyseven', 'nova_x', 'thunderhoof', 'Ruby_R', 'lanternlad', 'crashtest', 'mintcondition', 'BigBlindBen', 'hopefulhal'];
 const LINES_ES = [
   '¿alguna suerte hoy?', 'suerte a todos 🍀', 'lantern lode está que arde', 'misión diaria hecha ✅', '¿quién pilló la última lluvia?', 'chicken road en difícil es puro estrés 😅',

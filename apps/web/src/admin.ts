@@ -909,7 +909,7 @@ type P360 = {
 type ProfileView = Awaited<ReturnType<import('../../../packages/platform/src/platform.js').Platform['profile']>>;
 /** what an audit entry on a player means, in plain words */
 const P_ACTIONS: Record<string, string> = {
-  'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit',
+  'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit', 'wallet.deposit': 'Deposit',
   'wallet.adjust': 'Balance adjusted', 'player.block': 'Blocked', 'player.unblock': 'Unblocked', 'player.note': 'Note added', 'player.tags': 'Tags changed',
   'player.kyc': 'KYC changed', 'profile.rebuild': 'Profile rebuilt from history',
   'player.tfaOn': 'Turned on two-factor', 'player.tfaOff': 'Turned off two-factor', 'player.unlock': 'Sign-in lock lifted', 'player.resetTfa': 'Two-factor removed by staff',
@@ -1319,6 +1319,7 @@ const JOB_INFO: Record<string, [string, string, string]> = {
   reconcile: ['Reconciliation', 'Hourly', 'Balances each operator’s day against the ledger and flags anything that doesn’t add up.'],
   verify: ['Chain check', 'Every 6 h', 'Recomputes every hash in the audit trail and money ledger to prove no entry was edited or removed.'],
   webhooks: ['Webhooks', 'Every 5 s', 'Sends queued events to each operator’s webhook (and the CRM), retrying with back-off.'],
+  payments: ['Deposits', 'Every 3 s', 'Counts confirmations on deposits on their way and credits the ones the network or bank has confirmed.'],
   events: ['Event tidy-up', 'Every 6 h', 'Keeps the player event stream to 90 days. Player profiles keep their totals for good.'],
 };
 
@@ -1328,6 +1329,7 @@ function jobSummary(name: string, r: any): string {
   if (name === 'retry') return `${num(r.paid ?? 0)} paid · ${num(r.pending ?? 0)} pending`;
   if (name === 'recovery') return `${num(r.checked ?? 0)} checked · ${num((r.completed ?? 0) + (r.repaired ?? 0))} finished · ${num(r.voided ?? 0)} voided · ${num(r.waiting ?? 0)} waiting${r.stuck?.length ? ` · <span class="neg">${r.stuck.length} stuck</span>` : ''}`;
   if (name === 'reconcile') return Array.isArray(r) ? `${num(r.length)} operator-days · ${num(r.filter((x: { status: string }) => x.status === 'issues' || x.status === 'mismatch').length)} need a look` : '';
+  if (name === 'payments') return `${num(r.completed ?? 0)} credited · ${num(r.pending ?? 0)} on their way`;
   if (name === 'events') return `${num(r.removed ?? 0)} old events removed`;
   if (name === 'verify') return `audit ${r.audit?.ok ? '✓' : '✗'} ${num(r.audit?.checked ?? 0)} · ledger ${r.ledger?.ok ? '✓' : '✗'} ${num(r.ledger?.checked ?? 0)}`;
   return '';
@@ -1835,7 +1837,7 @@ type Promos = {
   refRate: number;
   originalsX: number;
 };
-const TIER_NAMES: [string, string][] = [['none', 'Unranked'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
+const TIER_NAMES: [string, string][] = [['none', 'Unranked'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['black', 'Black'], ['obsidian', 'Obsidian']];
 
 /** Promotions & VIP: every bonus figure the casino pays, editable one card at a time. All bonuses pay cash. Changes are audited. */
 async function promosPage() {

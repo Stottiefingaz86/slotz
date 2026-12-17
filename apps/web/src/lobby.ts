@@ -22,7 +22,8 @@ const raceShort = () => raceName(racePool()).replace(' Race', '');
 const raceFull = () => `$${racePool().toLocaleString('en-US')}`;
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
-import { openWallet } from './wallet.js';
+import { openWallet, setWalletPayments } from './wallet.js';
+import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
@@ -1913,10 +1914,14 @@ function renderRewards() {
         return `<div class="rw-row rw-fs"><span class="rw-fs-art">${g?.thumb || g?.tile ? `<img src="${esc(g.thumb ?? g.tile ?? '')}" alt="">` : svg('spins')}</span><div class="rw-t"><b>${f.left} free spin${f.left === 1 ? '' : 's'}${f.left < f.total ? ` <em>of ${f.total}</em>` : ''}</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}">Play</button></div>`;
       }).join('')}</div>`
     : '';
-  pop.innerHTML = `${GRIP}${tabs}${spins}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time</small></div></div>
+  // rakeback lives in the top card only: its amount and Claim sit there
+  const rb = rewardsCache.find((r) => r.id === 'rakeback');
+  const rbReady = !!rb && rb.amount > 0;
+  const rbAmt = rb ? `$${money(rb.amount, state.currency).replace(` ${state.currency}`, '')}` : '';
+  pop.innerHTML = `${GRIP}${tabs}${spins}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div class="rw-hero-t"><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small></div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     <div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
-      .filter((r) => r.id !== 'level-up' || LOYALTY_UI || r.amount > 0)
+      .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
       .map((r) => {
         // a timed bonus on a new account: it opens with the first deposit
         if (r.locked === 'deposit')
@@ -1926,7 +1931,7 @@ function renderRewards() {
         const wagerBased = (r.id === 'weekly-bonus' || r.id === 'monthly-bonus') && r.amount <= 0;
         const earn = r.id === 'rakeback' || r.id === 'level-up' || r.id === 'commission' || r.id === 'race' || wagerBased;
         const label = ready ? money(r.amount, state.currency).replace(` ${state.currency}`, '') : r.id === 'rakeback' ? 'Play to earn' : r.id === 'level-up' ? 'Level up' : r.id === 'commission' ? 'Refer friends' : r.id === 'race' ? 'Top 100' : wagerBased ? 'Play to earn' : until(r.readyAt);
-        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? `<strong class="rw-amt">$${money(r.amount, state.currency).replace(` ${state.currency}`, '')}</strong> ready to claim` : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : r.id === 'race' ? 'Finish in the top 100 to win' : 'Nothing yet') : (r.id === 'weekly-bonus' || r.id === 'monthly-bonus') && r.amount > 0 ? `$${money(r.amount, state.currency).replace(` ${state.currency}`, '')} so far, claim in` : 'Next claim in'}</small></div>${ready || !GO_FOR[r.id] ? `<button class="btn-claim" data-claim="${r.id}" ${ready && !fun ? '' : 'disabled'}>${ready ? 'Claim' : label}</button>` : `<button class="btn-claim go" ${GO_FOR[r.id]}>${label}</button>`}</div>`;
+        return `<div class="rw-row"><span class="rw-ic">${svg(RW_ICON[r.id] ?? 'gift')}</span><div class="rw-t"><b>${esc(r.name)}</b><small>${ready ? `<strong class="rw-amt">$${money(r.amount, state.currency).replace(` ${state.currency}`, '')}</strong> ready to claim` : earn ? (r.id === 'level-up' && vip?.next ? `At ${esc(vip.next.name)}` : r.id === 'race' ? 'Finish in the top 100 to win' : 'Nothing yet') : (r.id === 'weekly-bonus' || r.id === 'monthly-bonus') && r.amount > 0 ? `$${money(r.amount, state.currency).replace(` ${state.currency}`, '')} so far, claim in` : 'Next claim in'}</small></div>${ready ? `<button class="btn-claim" data-claim="${r.id}" ${fun ? 'disabled' : ''}>Claim</button>` : r.id === 'commission' ? `<button class="btn-claim go" ${GO_FOR[r.id]}>${label}</button>` : `<button class="btn-claim" disabled>${label}</button>`}</div>`;
       })
       .join('')}</div>
     ${fun ? '<p class="rw-note">Switch to Casino to claim rewards</p>' : ''}`;
@@ -3175,6 +3180,11 @@ function playerChanged() {
   lastLevel = -1;
   seedNotes();
   syncBell();
+  // pick up deposits still on their way from before
+  payments = [];
+  setWalletPayments(payments);
+  syncPending();
+  if (signedIn() && REAL) watchPayments();
 }
 async function checkDeposits() {
   if (Date.now() - depCheck < 30_000 || !signedIn()) return;
@@ -3286,17 +3296,60 @@ async function currencyPicker() {
     offer: w?.eligible ? w : undefined,
     player: state.player, balance: state.balance, logo: state.logo, brandName: state.studio,
     amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-    testDeposit: REAL && signedIn()
-      ? async (usd) => {
-          const r = await state.api.call<{ balance: number; first: boolean; welcome?: Welcome & { grantId: string } }>('lobby', 'testDeposit', { playerId: state.player, currency: state.currency, amountUsd: usd });
-          rollBalance(r.balance);
-          // the deposit lands in Notifications straight away
-          depCheck = 0;
-          void checkDeposits();
-          setTimeout(() => readyToPlay(usd, r.first, r.welcome), 350);
+    deposit: REAL && signedIn()
+      ? async (usd, how) => {
+          const d = await state.api.call<Payment>('lobby', 'deposit', { playerId: state.player, currency: state.currency, amountUsd: usd, ...how });
+          payments = [d, ...payments.filter((x) => x.id !== d.id)];
+          setWalletPayments(payments);
+          syncPending();
+          toast(d.method === 'card' ? 'Waiting for your bank to approve it.' : `Waiting for ${d.needed} network confirmation${d.needed === 1 ? '' : 's'}. It lands in your balance once confirmed.`, 'info', { title: `$${usd} deposit on its way` });
+          watchPayments();
         }
       : undefined,
   });
+}
+
+// ------------------------------------------------------------------ deposits on their way
+/** deposits pending (and just landed): the wallet shows them, the wallet button spins while one is on its way */
+let payments: Payment[] = [];
+let payTimer = 0;
+function syncPending() {
+  const n = payments.filter((d) => d.status === 'pending').length;
+  $$('[data-wallet]').forEach((b) => {
+    b.classList.toggle('pend', n > 0);
+    b.setAttribute('aria-label', n ? `Wallet: ${n} deposit${n === 1 ? '' : 's'} on their way` : 'Wallet');
+  });
+}
+/** check on deposits every couple of seconds while any are pending; credit the ones that land */
+function watchPayments() {
+  if (payTimer) return;
+  const tickPay = async () => {
+    payTimer = 0;
+    if (!signedIn() || !REAL) return;
+    const before = new Map(payments.map((d) => [d.id, d.status]));
+    try {
+      const r = await state.api.call<{ payments: Payment[]; balance?: number }>('lobby', 'payments', { playerId: state.player });
+      payments = r.payments;
+      setWalletPayments(payments);
+      syncPending();
+      for (const d of payments) if (d.status === 'completed' && before.get(d.id) === 'pending') depositLanded(d, r.balance);
+    } catch {
+      /* try again next tick */
+    }
+    if (payments.some((d) => d.status === 'pending')) payTimer = window.setTimeout(() => void tickPay(), 2_000);
+  };
+  payTimer = window.setTimeout(() => void tickPay(), 1_200);
+}
+/** a deposit has been confirmed: the balance rolls up, a short note says so; a first deposit's free spins get their sheet */
+function depositLanded(d: Payment, balance?: number) {
+  if (balance !== undefined) rollBalance(balance);
+  depCheck = 0;
+  void checkDeposits();
+  sfx.play('prize_epic', { gain: 0.6 });
+  const btn = document.querySelector<HTMLElement>('.hdr [data-wallet]');
+  if (btn) confetti(btn);
+  if (d.welcome) return void setTimeout(() => spinsReady(d.amountUsd, d.welcome as unknown as Welcome), 500);
+  toast(`$${d.amountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} is in your balance.`, 'ok', { title: 'Deposit confirmed', ms: 5000 });
 }
 /** first deposit with the welcome offer: the free spins are the way in */
 function spinsReady(usd: number, w: Welcome) {
@@ -3326,34 +3379,6 @@ function spinsReady(usd: number, w: Welcome) {
     }
   });
 }
-/** money's in: three games to tap straight into (the most played right now) */
-function readyToPlay(usd: number, first: boolean, spins?: Welcome) {
-  if (spins) return spinsReady(usd, spins);
-  const live = state.games.filter((g) => g.status === 'live');
-  // most played right now; with nobody playing yet, Game of the Week and our slots lead
-  const lead = (g: LobbyGame) => (g.spotlight === 'game-of-the-week' ? 0 : kindOf(g) === 'slots' ? 1 : 2);
-  const top = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || lead(a) - lead(b) || b.releasedAt.localeCompare(a.releasedAt)).slice(0, 3);
-  const { panel, close } = modal(`<div class="ob ob-ready">
-      <span class="ob-k">${first ? 'First deposit' : 'Deposit'} · $${usd}</span>
-      <h2>You're ready to play</h2><p class="ob-sub">$${usd} is in your balance. Pick a game:</p>
-      <div class="ob-games">${top.map((g) => `<button class="ob-g" data-ob-play="${esc(g.id)}" aria-label="Play ${esc(g.name)}"><img src="${esc(g.tile ?? g.thumb ?? '')}" alt=""></button>`).join('')}</div>
-      <button class="ob-ghost" data-ob-all>See all games</button></div>`, { sheet: true });
-  panel.classList.add('ob-panel');
-  panel.addEventListener('click', (e) => {
-    const t = e.target as HTMLElement;
-    const g = t.closest<HTMLElement>('[data-ob-play]');
-    if (g) {
-      close();
-      return void launch(g.dataset.obPlay!, 'real');
-    }
-    if (t.closest('[data-ob-all]')) {
-      close();
-      state.view = 'home';
-      renderContent();
-    }
-  });
-}
-
 const setSide = (open: boolean) => document.body.classList.toggle('side-open', open);
 
 // ------------------------------------------------------------------ boot
@@ -3540,7 +3565,7 @@ async function boot() {
       refreshLpPromo();
     },
   });
-  const TIER_IDS = ['none', 'bronze', 'silver', 'gold', 'platinum', 'diamond', 'obsidian'];
+  const TIER_IDS = ['none', 'bronze', 'silver', 'gold', 'platinum', 'diamond', 'black', 'obsidian'];
   initFeed(
     {
       call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),

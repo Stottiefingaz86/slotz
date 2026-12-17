@@ -96,6 +96,9 @@ const lobby: Record<string, Handler> = {
   account: (p, a) => p.account(HOUSE, String(a.playerId)),
   welcomeOffer: (p, a) => p.welcomeOffer(HOUSE, a.playerId ? String(a.playerId) : undefined),
   testDeposit: (p, a) => p.testDeposit(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.amountUsd)),
+  /** a deposit that waits for the network's confirmations (crypto) or the bank's approval (card) before it lands */
+  deposit: (p, a) => p.startDeposit(HOUSE, String(a.playerId), a.currency ?? 'USDT', { amountUsd: Number(a.amountUsd), method: a.method ? String(a.method) : undefined, coin: a.coin ? String(a.coin) : undefined, network: a.network ? String(a.network) : undefined }),
+  payments: (p, a) => p.myPayments(HOUSE, String(a.playerId)),
   /** the page's own behaviour: page views and clicks, for the CRM */
   track: (p, a) => (a.playerId ? p.trackClient(HOUSE, String(a.playerId), String(a.type ?? ''), a.data) : Promise.resolve({ ok: false })),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
@@ -333,7 +336,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['claim', 'rainClaim', 'chatSpend', 'testDeposit', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['claim', 'rainClaim', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

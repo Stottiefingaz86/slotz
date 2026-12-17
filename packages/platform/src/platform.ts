@@ -23,6 +23,7 @@ import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } from './promos.js';
 import { mergeContent, validateContent, type Content } from './content.js';
+import { network, testStepMs } from './payments.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
@@ -36,6 +37,7 @@ import {
   type AuditEntry,
   type FreeRoundGrant,
   type HookDelivery,
+  type Payment,
   type PlayerEvent,
   type PlayerProfile,
   type Head,
@@ -145,7 +147,7 @@ const STATEFUL = ['blackjack', 'chicken'];
 /** a book's tags that mark a feature round (free spins, holds, bonus) the client should be able to replay */
 const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
 
-export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events'] as const;
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
 /** Events an operator can subscribe a webhook to: the round server's, then the CRM's player events */
@@ -882,17 +884,95 @@ export class Platform {
     const op = await this.operator(operatorId);
     const p = await this.player(`${operatorId}:${externalId}`);
     const amount = await this.fromUsd(Math.round(amountUsd * MICRO), currency);
+    return this.creditDeposit(op, p, currency, amount, amountUsd, 'test deposit', 'test');
+  }
+  /** money has arrived: into the balance, logged as a deposit (the first is the FTD, with the welcome spins) */
+  private async creditDeposit(op: Operator, p: Player, currency: string, amount: Micros, amountUsd: number, note: string, method: string) {
     const balanceAfter = await this.internal.adjust(op, p, currency, amount);
-    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'deposit', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note: 'test deposit' });
-    const first = !p.firstDepositAt;
+    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'deposit', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note });
+    const fresh = await this.player(p.id);
+    const first = !fresh.firstDepositAt;
     if (first) {
-      p.firstDepositAt = this.now();
-      await this.store.put('players', p);
+      fresh.firstDepositAt = this.now();
+      await this.store.put('players', fresh);
     }
-    await this.audit(`player:${p.id}`, 'wallet.testDeposit', p.id, { currency, amount, first });
-    await this.note(p.id, 'deposit.made', { amountUsd: Math.round(amountUsd * 100) / 100, currency, first, method: 'test' });
-    const welcome = first ? await this.grantWelcome(op, p, currency, amountUsd) : undefined;
+    await this.audit(`player:${p.id}`, method.startsWith('test') ? 'wallet.testDeposit' : 'wallet.deposit', p.id, { currency, amount, first, method });
+    await this.note(p.id, 'deposit.made', { amountUsd: Math.round(amountUsd * 100) / 100, currency, first, method });
+    const welcome = first ? await this.grantWelcome(op, fresh, currency, amountUsd) : undefined;
     return { balance: balanceAfter, first, ...(welcome ? { welcome } : {}) };
+  }
+
+  // ------------------------------------------------------------------ deposits on their way
+  /**
+   * Start a deposit. It's pending until the network confirms it enough times (crypto) or the bank approves it
+   * (card); only then does the balance move. With no cashier connected (test deposits on), confirmations
+   * arrive on a timer so the whole flow can be tried.
+   */
+  async startDeposit(operatorId: string, externalId: string, currency: string, input: { amountUsd: number; method?: string; coin?: string; network?: string }) {
+    if (!(await this.settings()).testDeposits) throw new PlatformError('FORBIDDEN', 'deposits go through the cashier');
+    const amountUsd = Math.round(Number(input.amountUsd) * 100) / 100;
+    if (!(amountUsd >= 1 && amountUsd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'amount must be between $1 and $10,000');
+    const op = await this.operator(operatorId);
+    const p = await this.player(`${operatorId}:${externalId}`);
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    const method = input.method === 'card' ? 'card' : 'crypto';
+    const coin = method === 'crypto' ? String(input.coin || 'USDT') : undefined;
+    const net = method === 'crypto' ? network(coin!, String(input.network || (coin === 'USDT' ? 'TRX' : coin))) : undefined;
+    if (method === 'crypto' && !net) throw new PlatformError('BAD_REQUEST', 'pick a network');
+    const needed = method === 'card' ? 1 : net!.conf;
+    const now = this.now();
+    const pay: Payment = {
+      id: 'pay_' + this.eventId(now).slice(3), operatorId: op.id, playerId: p.id, kind: 'deposit', method, coin, network: net?.id,
+      amount: await this.fromUsd(Math.round(amountUsd * MICRO), currency), currency, amountUsd, status: 'pending', confirmations: 0, needed,
+      createdAt: now, updatedAt: now, test: true, stepMs: testStepMs(method, needed),
+      txHash: method === 'crypto' ? randomHex(32) : undefined,
+    };
+    await this.store.put('payments', pay);
+    await this.note(p.id, 'deposit.pending', { paymentId: pay.id, amountUsd, method, ...(coin ? { coin, network: net!.id, needed } : {}) });
+    return pay;
+  }
+
+  /** move pending deposits on: count confirmations (test deposits on their timer) and credit the ones that are done */
+  async settlePayments(playerId?: string) {
+    const where: Partial<Payment> = { status: 'pending' };
+    if (playerId) where.playerId = playerId;
+    const due = (await this.store.list('payments', { where, desc: false, limit: 500 })) as Payment[];
+    let completed = 0;
+    for (const d of due) {
+      if (!d.test) continue; // real ones move when their provider reports
+      const seen = Math.min(d.needed, Math.floor((this.now() - d.createdAt) / (d.stepMs ?? 2_000)));
+      if (seen > d.confirmations || seen >= d.needed) if ((await this.confirmPayment(d.id, seen)).status === 'completed') completed++;
+    }
+    return { pending: due.length - completed, completed };
+  }
+
+  /** the network or bank reports progress on a deposit; enough confirmations credits it (once) */
+  async confirmPayment(id: string, confirmations: number, txHash?: string) {
+    return this.withLock('pay:' + id, async () => {
+      const d = await this.store.get('payments', id);
+      if (!d) throw new PlatformError('NOT_FOUND', 'payment');
+      if (d.status !== 'pending') return d;
+      d.confirmations = Math.max(d.confirmations, Math.min(d.needed, Math.floor(confirmations)));
+      if (txHash) d.txHash = txHash;
+      d.updatedAt = this.now();
+      if (d.confirmations >= d.needed) {
+        const op = await this.operator(d.operatorId);
+        const p = await this.player(d.playerId);
+        const r = await this.creditDeposit(op, p, d.currency, d.amount, d.amountUsd, d.method === 'card' ? 'card deposit' : `${d.coin} on ${d.network}`, d.test ? `test ${d.method}` : d.method);
+        Object.assign(d, { status: 'completed', completedAt: this.now(), first: r.first, welcome: r.welcome });
+      }
+      await this.store.put('payments', d);
+      return d;
+    });
+  }
+
+  /** a player's deposits still on their way, and the ones that landed in the last day (for the wallet) */
+  async myPayments(operatorId: string, externalId: string) {
+    const playerId = `${operatorId}:${externalId}`;
+    await this.settlePayments(playerId);
+    const rows = (await this.store.list('payments', { where: { playerId } as Partial<Payment>, from: this.now() - 86_400_000, limit: 20 })) as Payment[];
+    const balance = await this.playerBalance(playerId).catch(() => undefined);
+    return { payments: rows.map(({ stepMs: _s, ...d }) => d), balance };
   }
   async loginPlayer(operatorId: string, email: string, password: string, code?: string) {
     const [p] = await this.store.list('players', { where: { operatorId, email: String(email ?? '').trim().toLowerCase() } as Partial<Player> });
@@ -3918,6 +3998,7 @@ export class Platform {
       else if (name === 'reconcile') result = await this.reconcileDaily(actor === 'system' ? 'system:reconcile' : actor);
       else if (name === 'webhooks') result = await this.deliverHooks({ force: actor !== 'system' });
       else if (name === 'events') result = await this.purgeEvents();
+      else if (name === 'payments') result = await this.settlePayments();
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');
