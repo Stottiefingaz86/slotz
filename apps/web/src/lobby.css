@@ -3098,3 +3098,6 @@ body.page-start .tabs { display: none; }
 .pc2.soon:hover { transform: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
 .pc2.soon .pc2-art img { filter: grayscale(0.7) brightness(0.7); }
 @media (max-width: 900px) { .pr-lead { grid-template-columns: 1fr; } .pl2-art { min-height: 180px; order: -1; } .pl2-art img { -webkit-mask: linear-gradient(180deg, #000 60%, transparent); mask: linear-gradient(180deg, #000 60%, transparent); } .pr-lead .bp-t b { font-size: 28px; } }
+/* contours faded like the booster packs: faint, and only where the light catches, falling away across the card */
+.bp::after { opacity: 0.075 !important; -webkit-mask: radial-gradient(ellipse 70% 90% at 18% 0%, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 80%); mask: radial-gradient(ellipse 70% 90% at 18% 0%, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 80%); }
+.ld-t.hot::before { opacity: 0.08; -webkit-mask: radial-gradient(ellipse 90% 90% at 20% 0%, #000, transparent 80%); mask: radial-gradient(ellipse 90% 90% at 20% 0%, #000, transparent 80%); }
