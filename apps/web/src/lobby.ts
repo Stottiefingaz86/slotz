@@ -819,12 +819,12 @@ function promosPage(id: string) {
   const lm = PROMO_META[lead!.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
   return `<section class="pr">
     <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
-    <button class="pr-lead foil t-pack foil-keep" ${lead!.go}><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-      <span class="pl2-t"><span class="pl2-top"><span class="xr-plate">${holo(lm.ic)}</span>${pill(lead!)}</span>
-        <span class="bp-t"><small>${esc(lm.kick)}</small><b>${esc(lead!.title.replace(/^Game of the Week:\s*/, ''))}</b><em>${esc(lead!.sub)}</em></span>
-        <span class="bp-go">${esc(lm.cta)}${svg('chev')}</span></span>
-      <span class="pl2-art">${promoArt(lead!)}</span>
-    </button>
+    <div class="pr-lead2 foil t-none foil-keep${lead!.ends === 'soon' ? ' soon' : ''}"><i class="fl-glare" aria-hidden="true"></i>
+      <div class="pl3-t"><span class="lv4-k">${svg(lm.ic)}${esc(lm.kick)}</span>
+        <h2>${esc(lead!.title.replace(/^Game of the Week:\s*/, ''))}</h2><p>${esc(lead!.sub)}</p>
+        <div class="pl3-acts">${lead!.ends === 'soon' ? '<span class="pl3-end">Coming soon</span>' : `<button class="lp-btn go" ${lead!.go}>${esc(lm.cta)}</button><span class="pl3-end">${pillText(lead!)}</span>`}</div></div>
+      <button class="pl3-art" ${lead!.ends === 'soon' ? 'disabled' : lead!.go} aria-label="${esc(lm.cta)}">${promoArt(lead!)}</button>
+    </div>
     <div class="pc2-grid">${rest.map(card).join('')}</div>
   </section>`;
 }
@@ -1461,15 +1461,24 @@ setInterval(() => {
   if (h !== dashLast || el.innerHTML === '') { dashLast = h; el.innerHTML = h; }
 }, 500);
 
-/** Home VIP block: the tier medals scattered in depth, the far ones small and soft, all rushing out towards you */
+/** Home VIP block: a 3D fly-through of the tier medals. A steady stream comes out of the distance, soft while far,
+ *  sharp as it nears, easing in and out, then sweeps past you. Real depth, so near medals always sit in front. */
 function vipScene() {
-  // [tier, left %, top %, size px, blur px, seconds, delay]
-  const m: [string, number, number, number, number, number, number][] = [
-    ['diamond', 70, 54, 138, 0, 9, -1.5], ['gold', 40, 22, 122, 0, 10, -6], ['bronze', 14, 62, 108, 0, 11, -3.5],
-    ['obsidian', 52, 86, 74, 1.2, 12, -8], ['silver', 26, 6, 58, 1.8, 13, -2], ['platinum', 88, 16, 62, 1.8, 12, -9.5],
-    ['silver', 4, 26, 40, 3, 14, -5], ['gold', 94, 84, 44, 3, 14, -11], ['diamond', 62, 2, 34, 3.5, 15, -7], ['bronze', 22, 94, 36, 3, 15, -12.5],
-  ];
-  return m.map(([t, x, y, sz, bl, dur, d]) => `<span class="lv6-m" style="left:${x}%;top:${y}%;--sz:${sz}px;--bl:${bl}px;--fx:${((50 - x) * 1.6).toFixed(0)}px;--fy:${((50 - y) * 1.2).toFixed(0)}px;animation-duration:${dur}s;animation-delay:${d}s;z-index:${Math.round(sz)}">${badge(t, 'lg')}</span>`).join('');
+  const tiers = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'obsidian'];
+  const N = 14, DUR = 13;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const out: string[] = [];
+  for (let i = 0; i < N; i++) {
+    // spread round the vanishing point, never straight down the middle
+    const ang = (i / N) * Math.PI * 2 * 2.618 + rnd() * 0.6;
+    const rad = 70 + rnd() * 230;
+    const x = Math.cos(ang) * rad * 1.35, y = Math.sin(ang) * rad * 0.75;
+    const rot = (rnd() * 2 - 1) * 10;
+    const delay = -((i / N) * DUR + rnd() * 0.4);
+    out.push(`<span class="lv7-m" style="--x:${x.toFixed(0)}px;--y:${y.toFixed(0)}px;--r:${rot.toFixed(1)}deg;animation-delay:${delay.toFixed(2)}s">${badge(tiers[i % tiers.length]!, 'lg')}</span>`);
+  }
+  return `<div class="lv7">${out.join('')}</div>`;
 }
 /** Home VIP block: the top of the tier table (tiers, rakeback, cash per level) */
 function vipTable() {

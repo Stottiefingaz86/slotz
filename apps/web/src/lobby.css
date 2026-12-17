@@ -3318,3 +3318,64 @@ body.page-start .tabs { display: none; }
 @media (prefers-reduced-motion: reduce) { .lv6-m { animation: none; } }
 @media (max-width: 1150px) { .lp-vip4 { grid-template-columns: 1fr !important; } .lv6 { margin: 10px -40px -34px; min-height: 260px; border-radius: 0 0 28px 28px; -webkit-mask: linear-gradient(180deg, transparent, #000 18%); mask: linear-gradient(180deg, transparent, #000 18%); } }
 .rc2-scroll .tb tr.stick td { box-shadow: none !important; border-top: 1px solid rgba(255, 255, 255, 0.1) !important; }
+
+/* VIP fly-through, v2: one 3D space (depth-sorted), a single smooth eased path per medal, depth of field by blur */
+.lv6 { perspective: none; }
+.lv6 > .lv6-m { display: none; }
+.lv7 { position: absolute; inset: 0; perspective: 760px; perspective-origin: 52% 48%; transform-style: preserve-3d; }
+.lv7-m { position: absolute; left: 52%; top: 48%; width: 120px; height: 120px; margin: -60px 0 0 -60px; transform-style: preserve-3d;
+  opacity: 0; animation: lv7-fly 13s cubic-bezier(0.55, 0.06, 0.32, 1) infinite; will-change: transform, opacity, filter; backface-visibility: hidden; }
+.lv7-m .medal { --s: 120px; width: 120px; height: 120px; box-shadow: 0 14px 26px rgba(30, 40, 50, 0.32); }
+@keyframes lv7-fly {
+  0%   { transform: translate3d(calc(var(--x) * 0.55), calc(var(--y) * 0.55), -2200px) rotateZ(calc(var(--r) * -1)); opacity: 0; filter: blur(3px); }
+  14%  { opacity: 0.85; }
+  55%  { filter: blur(1.2px); }
+  78%  { opacity: 1; filter: blur(0); }
+  92%  { opacity: 1; }
+  100% { transform: translate3d(calc(var(--x) * 1.25), calc(var(--y) * 1.25), 380px) rotateZ(var(--r)); opacity: 0; filter: blur(1.5px); }
+}
+.lp-vip4:hover .lv7-m { animation-duration: 10s; }
+@media (prefers-reduced-motion: reduce) {
+  .lv7-m { animation: none; opacity: 1; transform: translate3d(var(--x), var(--y), -400px); }
+}
+
+/* Promotions hero, on brand: the VIP block's silver foil, dark type, purple only on the action, the art fading in on the right */
+.pr-lead2 { position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; min-height: 300px; margin-bottom: 22px; border-radius: 28px; color: #12161a;
+  background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 28%, #a9b3bd 56%, #dfe4e9 82%, #c3cbd2 100%) !important; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35) !important; transform: none !important; }
+.pr-lead2 > .pl3-t, .pr-lead2 > .pl3-art { position: relative; z-index: 1; }
+.pl3-t { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 38px 40px; }
+.pl3-t .lv4-k .ic { width: 16px; height: 16px; }
+.pl3-t h2 { margin: 0; font-size: clamp(34px, 3.4vw, 48px); font-style: italic; font-weight: 900; letter-spacing: -0.02em; line-height: 1.02; color: #12161a; }
+.pl3-t p { margin: 0; font-size: 15.5px; color: #3d4650; }
+.pl3-acts { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.pl3-end { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 11px; background: #12161a; color: #c5cdd5; font-size: 13px; font-weight: 700; }
+.pl3-end .ic { width: 14px; height: 14px; }
+.pl3-end b { color: #fff; }
+.pl3-art { position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer; overflow: hidden; }
+.pl3-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 35% !important; -webkit-mask: linear-gradient(90deg, transparent 0%, #000 40%); mask: linear-gradient(90deg, transparent 0%, #000 40%); transition: transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pl3-art:hover img, .pr-lead2:hover .pl3-art img { transform: scale(1.03); }
+@media (max-width: 900px) { .pr-lead2 { grid-template-columns: 1fr; } .pl3-art { min-height: 200px; order: -1; } .pl3-art img { -webkit-mask: linear-gradient(180deg, #000 60%, transparent); mask: linear-gradient(180deg, #000 60%, transparent); } .pl3-t { padding: 22px; } }
+
+/* race popup scrolls as one page; the board's header and your row stay pinned while you scroll it */
+.rc-panel.rc-tall { overflow-y: auto !important; overscroll-behavior: contain; display: block !important; }
+.rc-tall .rc2 { height: auto; display: block; }
+.rc-tall .rc2-lb { display: block; flex: none; }
+.rc-tall .rc2-scroll { overflow: visible; max-height: none; }
+.rc-tall .rc2-scroll .tb thead th { top: 0; }
+.rc-tall .rc2-more { width: 100%; }
+
+/* nothing behind a popup scrolls while it's open */
+html { scrollbar-gutter: stable; }
+html:has(body > .modal), html:has(body > .modal) body { overflow: hidden !important; }
+body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden !important; }
+.modal, .modal-panel { overscroll-behavior: contain; }
+
+/* the hero's end-date tag: light text on its dark pill */
+.pr-lead2 .pl3-end, .pr-lead2 .pl3-end * { color: #c5cdd5 !important; }
+.pr-lead2 .pl3-end b { color: #fff !important; }
+.pr-lead2 .lv4-k { gap: 8px; }
+.pr-lead2.soon .pl3-art { cursor: default; }
+.pr-lead2.soon .pl3-art img { filter: grayscale(0.6) brightness(0.85); transform: none !important; }
+/* the close button stays with you while the race popup scrolls */
+.rc-tall > .modal-x { position: sticky !important; top: 14px; float: right; margin: 14px 14px -58px 0; z-index: 8; }
+.pr-lead2 .lv4-k { display: inline-flex !important; align-items: center; } .pr-lead2 .lv4-k .ic { margin-right: 8px; }
