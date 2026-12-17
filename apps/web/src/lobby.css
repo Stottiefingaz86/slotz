@@ -4008,3 +4008,24 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
 }
 @media (max-width: 760px) { .ob-art > img.ob-logo { width: 78px; left: auto; right: 16px; top: 28px; } }
 @media (max-width: 760px) { .ob-art > img.ob-logo { display: none; } }
+
+/* ---- sign-up foil, v3: the top is the booster pack's own seal (its mask: rounded corners, fine serration, tear notches),
+   the art's purple sky pressed into fine ridges, and the logo printed in silver foil with a holo sheen */
+@media (min-width: 761px) {
+  .ob-wrap > .ob-art.ob-foil, .ob-panel-spins .ob-spins-art.ob-foil { margin-top: -22px;
+    -webkit-mask: var(--pk-mask) top / 100% auto no-repeat, linear-gradient(#000 0 0) 0 64px / 100% calc(100% - 64px) no-repeat;
+    mask: var(--pk-mask) top / 100% auto no-repeat, linear-gradient(#000 0 0) 0 64px / 100% calc(100% - 64px) no-repeat;
+    background: linear-gradient(180deg, #503e97 0, #4a3a8c 40px, #3d3178 70px, transparent 140px), radial-gradient(120% 60% at 50% 22%, #2a2350 0%, #15132a 45%, #0d1013 80%); }
+  .ob-wrap > .ob-art.ob-foil .ob-crimp, .ob-panel-spins .ob-spins-art.ob-foil .ob-crimp { height: 40px; box-shadow: none;
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.09) 0 1px, rgba(0, 0, 0, 0.1) 1px 2.5px),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.1) 80%, rgba(255, 255, 255, 0.18)); }
+  .ob-wrap > .ob-art.ob-foil > img { top: 40px; }
+}
+/* the logo, foiled: silver over the white, a holo sheen drifting across, the pack's tilt */
+.ob-logo { position: absolute; left: 26px; top: 56px; width: 116px; z-index: 3; rotate: -9deg; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4)); }
+.ob-logo img { display: block; width: 100%; height: auto; }
+.ob-logo i { position: absolute; inset: 0; -webkit-mask: var(--lg) center / 100% 100% no-repeat; mask: var(--lg) center / 100% 100% no-repeat; }
+.ob-logo-silver { background: linear-gradient(115deg, #ffffff 0%, #d3dae1 28%, #8f99a4 48%, #f3f6f9 66%, #aeb8c2 84%, #ffffff 100%); mix-blend-mode: multiply; }
+.ob-logo-holo { background: var(--pk-holo) center / 300% 300%; mix-blend-mode: color-dodge; opacity: 0.32; animation: tag-holo 7s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .ob-logo-holo { animation: none; } }
+@media (max-width: 760px) { .ob-logo { display: none; } }

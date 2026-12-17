@@ -637,7 +637,7 @@ let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', coun
 const FOIL = '<i class="ob-crimp" aria-hidden="true"></i><i class="ob-seal" aria-hidden="true"></i><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-gloss"></div>';
 const offerArt = (w: Welcome) => {
   const g = byId(w.gameId);
-  return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}${state.logo ? `<img class="ob-logo" src="${esc(state.logo)}" alt="" draggable="false">` : ''}
+  return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}${state.logo ? `<span class="ob-logo" style="--lg:url('${esc(new URL(state.logo, location.href).href)}')" aria-hidden="true"><img src="${esc(state.logo)}" alt="" draggable="false"><i class="ob-logo-silver"></i><i class="ob-logo-holo"></i></span>` : ''}
     <div class="ob-art-c"><span class="ob-sticker">Welcome offer</span>
       <b class="ob-big">${w.count}<small>free spins</small></b>
       <p>on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
@@ -810,7 +810,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
         const r = await state.api.call<{ testCode?: string }>('lobby', 'resendCode', { playerId: st.playerId }).catch(() => ({}) as { testCode?: string });
         st.code = r.testCode ?? '';
       }
-      toast(`A new code is on its way to ${st.email}.`, 'ok', { title: 'Code sent' });
+      toast(`New code sent to ${st.email}`, 'ok', { title: 'Check your email' });
       return draw();
     }
     if (t.closest('[data-ob-dep]')) {
@@ -855,6 +855,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
         st.name = st.email.split('@')[0]!.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
         st.step = 2;
         st.resendAt = Date.now() + 30_000;
+        toast(`Code sent to ${st.email}`, 'ok', { title: 'Check your email' });
       } else if (st.step === 2) {
         const code = otp();
         st.name = String(f.get('username')).trim();
@@ -3321,6 +3322,7 @@ async function boot() {
       void state.api.call<{ verified: boolean; testCode?: string }>('lobby', 'resendCode', { playerId: state.player }).then((r) => {
         if (r.verified) return void loadMe();
         onboard({ playerId: state.player, email: me?.email ?? prefs.email, testCode: r.testCode, verifyOnly: true });
+        toast(`New code sent to ${me?.email ?? prefs.email}`, 'ok', { title: 'Check your email' });
       });
       return;
     }
