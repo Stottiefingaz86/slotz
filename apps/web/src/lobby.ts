@@ -465,8 +465,24 @@ function renderNav() {
   }
   navChrome();
 }
+/** soft dark fade at whichever end of a scrolling list still has more to show */
+function scrollFade(el: Element | null | undefined) {
+  if (!(el instanceof HTMLElement)) return;
+  const max = el.scrollHeight - el.clientHeight;
+  el.classList.toggle('fade-t', el.scrollTop > 2);
+  el.classList.toggle('fade-b', max > 2 && el.scrollTop < max - 2);
+}
+const navFade = () => requestAnimationFrame(() => scrollFade(document.querySelector('[data-nav-panel] > .sn-list')));
+// the nav list fades at its ends while it scrolls; the header casts a soft shadow once the page slides under it
+document.addEventListener('scroll', (e) => {
+  const t = e.target;
+  if (t instanceof Element) { if (t.matches('.sn-list')) scrollFade(t); return; }
+  document.body.classList.toggle('hdr-sh', scrollY > 4);
+}, { passive: true, capture: true });
+window.addEventListener('resize', navFade);
 /** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
 function navChrome() {
+  navFade();
   $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
   document.body.classList.toggle('rail', state.rail);

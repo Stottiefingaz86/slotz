@@ -4080,3 +4080,12 @@ body.signed-out .xpm { right: 24px; }
    the sticky side nav re-anchored to it, jumping up while a popup was open and back down on close */
 html:has(body > .modal), html:has(body.sx-open) { overflow: hidden !important; }
 html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
+
+/* ---- scroll edges: a soft dark fade where the nav list runs on, a shadow under the header once the page slides beneath ---- */
+@property --ft { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fb { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.sn-list { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%); transition: --ft 0.2s ease, --fb 0.2s ease; }
+.sn-list.fade-t { --ft: 28px; }
+.sn-list.fade-b { --fb: 44px; }
+.hdr::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 28px; pointer-events: none; background: linear-gradient(180deg, rgba(8, 10, 12, 0.55), rgba(8, 10, 12, 0)); opacity: 0; transition: opacity 0.2s ease; }
+body.hdr-sh .hdr::after { opacity: 1; }
