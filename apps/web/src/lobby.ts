@@ -17,7 +17,7 @@ import { openWallet } from './wallet.js';
 import { bindShop, initPacks, loadPacks, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
-import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission } from './loyalty.js';
+import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner } from './loyalty.js';
 
 type LobbyGame = GameEntry & { rtp?: number };
 
@@ -1556,6 +1556,16 @@ const playingLine = (id: string) => `<p class="t-play"><i></i><b data-playing="$
 
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 // the Home dashboard keeps up as rewards, missions and the race load and move
+let vipLast = '';
+setInterval(() => {
+  const el = document.querySelector<HTMLElement>('[data-lp-vip]');
+  if (!el || el.matches(':hover')) return;
+  const h = vipBanner(signedIn(), true);
+  if (h !== vipLast) {
+    vipLast = h;
+    if (el.innerHTML !== h) el.innerHTML = h;
+  }
+}, 500);
 let dashLast = '';
 setInterval(() => {
   const el = document.querySelector<HTMLElement>('[data-lp-hi]');
@@ -1564,38 +1574,6 @@ setInterval(() => {
   if (h !== dashLast || el.innerHTML === '') { dashLast = h; el.innerHTML = h; }
 }, 500);
 
-/** Home VIP block: a 3D fly-through of the tier medals. A steady stream comes out of the distance, soft while far,
- *  sharp as it nears, easing in and out, then sweeps past you. Real depth, so near medals always sit in front. */
-function vipScene() {
-  const tiers = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'obsidian'];
-  const N = 8, DUR = 16;
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  const out: string[] = [];
-  for (let i = 0; i < N; i++) {
-    // spread round the vanishing point, never straight down the middle
-    const ang = i * 2.39996 + 0.4 + rnd() * 0.25; // golden angle: every medal its own line of flight
-    const rad = 110 + (i % 3) * 45 + rnd() * 25;
-    const x = Math.cos(ang) * rad * 1.3, y = Math.sin(ang) * rad * 0.7;
-    const rot = (rnd() * 2 - 1) * 10;
-    const delay = -((i / N) * DUR + rnd() * 0.4);
-    out.push(`<span class="lv7-m" style="--x:${x.toFixed(0)}px;--y:${y.toFixed(0)}px;--r:${rot.toFixed(1)}deg;--d:${delay.toFixed(2)}s">${badge(tiers[i % tiers.length]!, 'lg')}</span>`);
-  }
-  return `<div class="lv7">${out.join('')}</div>`;
-}
-/** Home VIP block: the top of the tier table (tiers, rakeback, cash per level) */
-function vipTable() {
-  const v = vip;
-  const myTier = signedIn() ? v?.level.tier ?? 'none' : 'none';
-  const names: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
-  const vt = (v?.tiers ?? []).filter((t) => t.id !== 'none');
-  const cols = vt.length ? vt : names.map(([id, name]) => ({ id, name, min: 0, rakeback: 0, levelUp: 0 }));
-  return `<div class="lv5-in" style="--n:${cols.length}">
-    <div class="lv5-row lv5-h"><span></span>${cols.map((t) => `<span class="lv5-tier${t.id === myTier ? ' me' : ''}">${badge(t.id, 'lg')}<b>${esc(t.name)}</b>${vt.length ? `<small>${usdShortL(t.min)}+</small>` : ''}${t.id === myTier ? '<em>You</em>' : ''}</span>`).join('')}</div>
-    <div class="lv5-row"><span class="lv5-l">Rakeback</span>${cols.map((t) => `<b>${vt.length ? `${(t.rakeback * 100).toFixed(1)}%` : '·'}</b>`).join('')}</div>
-    <div class="lv5-row"><span class="lv5-l">Per level</span>${cols.map((t) => `<b>${vt.length ? `$${t.levelUp.toLocaleString('en-US')}` : '·'}</b>`).join('')}</div>
-  </div>`;
-}
 /** Home, signed in: who you are and where you stand, then what's waiting for you right now */
 function dashHtml() {
   const v = vip;
@@ -1638,14 +1616,7 @@ function landingPage() {
         <span class="lp-th-fan">${games.slice(0, 3).map((g, i) => `<img style="--i:${i - Math.min(2, games.length - 1) / 2}" src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">`).join('')}</span>
         <span class="lp-th-go">Show all games${svg('chev')}</span></button>`)
       .join('')}</div></section>`;
-  const tiers: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['obsidian', 'Obsidian']];
-  const myTier = signedIn() ? v?.level.tier ?? 'none' : 'none';
-  const vipBlock = `<section class="lp-vip4 foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-      <div class="lv3-t"><span class="lv4-k"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span><h2>Every wager matters.</h2>
-        <p>The more you play, the more you get back: rakeback on every bet, cash at every level, bigger missions and a personal host from Platinum. Our Originals count double.</p>
-        <button class="lp-btn go" data-view="vip">See the VIP Club</button></div>
-      <div class="lv6" data-view="vip" role="button" tabindex="0" aria-label="See the VIP Club">${vipScene()}</div>
-    </section>`;
+  const vipBlock = `<div data-lp-vip>${vipBanner(signedIn(), true)}</div>`;
   const rewards: [string, string, string, string][] = [
     ['coin', 'Rakeback', 'A share of every bet back, ready when you are.', 'data-rewards'],
     ['trophy', 'Level-up cash', 'Paid every time you reach a new VIP level.', 'data-view="vip"'],

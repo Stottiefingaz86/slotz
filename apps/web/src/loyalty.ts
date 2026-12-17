@@ -147,6 +147,44 @@ export function levelLine(kind: 'menu' | 'nav') {
 }
 
 /** the VIP Club page: where you are, the ladder, what each tier opens, and how it works */
+/** the VIP banner: the pitch on the left, your level card on the right. Signed out (or still loading),
+ *  the card is empty and asks you to join. On Home it also links through to the VIP Club. */
+export function vipBanner(signedIn: boolean, home = false) {
+  const v = vip;
+  const intro = `<div class="vp-intro">
+        <span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span>
+        ${home ? '<h2 class="vp-h">Every wager<br>matters.</h2>' : '<h1>Every wager<br>matters.</h1>'}
+        <p>The more you play, the more you get back. Every bet counts towards rakeback, level-up cash and bigger missions, across six tiers and thirty levels. Bets on our Originals count double.</p>
+        ${home && signedIn ? '<button class="lp-btn go vp-go" data-view="vip">See the VIP Club</button>' : ''}
+      </div>`;
+  if (!signedIn || !v) {
+    const first = v?.tiers.find((t) => t.id !== 'none');
+    return `<div class="vp-banner t-none${home ? ' vp-home' : ''}">
+      <i class="tier-mark vp-ghost" aria-hidden="true"></i>
+      ${intro}
+      <div class="vp-me foil vm-empty"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+        <div class="vm-head">${badge('none', 'lg')}<div class="vm-t"><small>Your level</small><b>${signedIn ? 'Loading…' : 'Start your climb'}</b></div></div>
+        <span class="bar"><i style="width:0%"></i></span>
+        <div class="vm-sub"><span>$0 wagered</span><span>${first ? `${usdShort(first.min)} to ${esc(first.name)} 1` : 'Bronze from your first bets'}</span></div>
+        ${signedIn ? '' : '<div class="vm-cta"><button class="vm-claim" data-signin="up">Sign up</button><button class="vm-login" data-signin="in">Log in</button></div>'}
+      </div>
+    </div>`;
+  }
+  return `<div class="vp-banner t-${esc(v.level.tier)}${home ? ' vp-home' : ''}">
+      <i class="tier-mark vp-ghost" aria-hidden="true"></i>
+      ${intro}
+      <div class="vp-me foil"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+        <div class="vm-head">${badge(v.level.tier, 'lg')}<div class="vm-t"><small>Your level</small><b>${esc(v.level.name)}</b></div></div>
+        <span class="bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span>
+        <div class="vm-sub"><span>${usdShort(v.plainWageredUsd ?? v.wageredUsd)} wagered</span><span>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached'}</span></div>
+        <div class="vm-stats">
+          <div><small>Rakeback</small><b>${(v.rakeback * 100).toFixed(1)}%</b></div>
+          <div><small>Next level pays</small><b>${v.next ? usd(v.tiers.find((t) => t.id === v.next!.tier)!.levelUp) : '—'}</b></div>
+        </div>
+        ${v.levelUpOwedUsd ? `<button class="vm-claim" data-rewards>Claim ${usd(v.levelUpOwedUsd)} level-up bonus</button>` : ''}
+      </div>
+    </div>`;
+}
 export function vipPage() {
   const v = vip;
   if (!v) return `<section class="vp">${skel('vip')}</section>`;
@@ -181,24 +219,7 @@ export function vipPage() {
     ['user', 'Your own VIP host', 'From Platinum: a personal host, reloads and bespoke offers.'],
   ];
   return `<section class="vp">
-    <div class="vp-banner t-${esc(v.level.tier)}">
-      <i class="tier-mark vp-ghost" aria-hidden="true"></i>
-      <div class="vp-intro">
-        <span class="vp-kicker"><i class="vp-crown" aria-hidden="true"></i>VIP Club</span>
-        <h1>Every wager<br>matters.</h1>
-        <p>The more you play, the more you get back. Every bet counts towards rakeback, level-up cash and bigger missions, across six tiers and thirty levels. Bets on our Originals count double.</p>
-      </div>
-      <div class="vp-me foil"><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-        <div class="vm-head">${badge(v.level.tier, 'lg')}<div class="vm-t"><small>Your level</small><b>${esc(v.level.name)}</b></div></div>
-        <span class="bar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></span>
-        <div class="vm-sub"><span>${usdShort(v.plainWageredUsd ?? v.wageredUsd)} wagered</span><span>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level reached'}</span></div>
-        <div class="vm-stats">
-          <div><small>Rakeback</small><b>${(v.rakeback * 100).toFixed(1)}%</b></div>
-          <div><small>Next level pays</small><b>${v.next ? usd(v.tiers.find((t) => t.id === v.next!.tier)!.levelUp) : '—'}</b></div>
-        </div>
-        ${v.levelUpOwedUsd ? `<button class="vm-claim" data-rewards>Claim ${usd(v.levelUpOwedUsd)} level-up bonus</button>` : ''}
-      </div>
-    </div>
+    ${vipBanner(true)}
 
     <div class="vp-perks">${benefits.map(([ic, t, d]) => `<div class="vpk"><span class="vpk-ic">${ctx.svg(ic)}</span><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('')}</div>
 

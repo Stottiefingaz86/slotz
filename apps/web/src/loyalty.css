@@ -826,3 +826,15 @@ body.rail .snm-tix { width: 28px; height: 28px; }
 .mc3.big .mc3-chip { background: rgba(18, 22, 26, 0.12); color: #3d4650; }
 @media (max-width: 860px) { .mc3-row { display: flex !important; flex-direction: column; } .mc3 { height: 132px; flex: none; } .mc3.big { height: auto; } }
 .mc3-row { grid-auto-rows: 162px !important; } .mc3-task { -webkit-line-clamp: 2; }
+
+/* the VIP banner on Home */
+.vp-home { margin-top: 34px; }
+.vp-home .vp-h { margin: 6px 0 12px; font-size: clamp(36px, 4vw, 56px); font-style: italic; font-weight: 900; letter-spacing: -0.02em; line-height: 0.98; color: #fff; }
+.vp-home .vp-go { margin-top: 18px; }
+/* signed out: the card is empty and asks you to join */
+.vm-empty .vm-t b { opacity: 0.85; }
+.vm-empty .bar > i { width: 0 !important; }
+.vm-cta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; position: relative; z-index: 1; }
+.vm-cta .vm-claim { margin: 0; }
+.vm-login { height: 48px; border-radius: 14px; background: rgba(18, 22, 26, 0.85); color: #fff; font-weight: 800; font-size: 15px; }
+.vm-login:hover { background: #12161a; }
