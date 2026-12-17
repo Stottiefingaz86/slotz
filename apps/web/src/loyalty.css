@@ -838,3 +838,17 @@ body.rail .snm-tix { width: 28px; height: 28px; }
 .vm-cta .vm-claim { margin: 0; }
 .vm-login { height: 48px; border-radius: 14px; background: rgba(18, 22, 26, 0.85); color: #fff; font-weight: 800; font-size: 15px; }
 .vm-login:hover { background: #12161a; }
+
+/* VIP banner follows the page's own width (chat open, side nav wide), not the window's:
+   the level card goes under the headline before the two could ever overlap */
+.vp-intro { min-width: 0; }
+.vp-intro h1, .vp-home .vp-h { overflow-wrap: normal; }
+@container page (max-width: 980px) {
+  .vp-banner { grid-template-columns: 1fr; gap: 24px; padding: 32px 28px; }
+  .vp-banner .vp-me { max-width: 520px; }
+  .vp-intro p { max-width: 560px; }
+}
+@container page (max-width: 520px) {
+  .vp-banner { padding: 26px 16px 16px; }
+  .vp-banner .vp-me { max-width: none; }
+}
