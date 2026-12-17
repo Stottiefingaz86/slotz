@@ -60,7 +60,7 @@ export function initPacks(c: PackCtx) {
   root.setProperty('--pk-mask', `url("${new URL('packs/mask.png', location.href).href}")`);
   root.setProperty('--pk-foil', `url("${new URL('packs/foil.png', location.href).href}")`);
   root.setProperty('--pk-holo', `url("${new URL('packs/holo.jpg', location.href).href}")`);
-  root.setProperty('--bp-foil', `url("${new URL('packs/foil-wide.jpg', location.href).href}")`);
+  root.setProperty('--bp-topo', `url("${new URL('packs/topo.svg', location.href).href}")`);
   root.setProperty('--pk-etch', `url("${new URL('packs/etch.png', location.href).href}")`);
 }
 

@@ -801,19 +801,31 @@ function promosPage(id: string) {
     : p.ends === 'week' ? `<span class="xr-pill"><small>Ends</small><b>${esc(end.replace(/,.*$/, ''))}</b></span>`
     : p.ends === 'always' ? '<span class="xr-pill"><small>Runs</small><b>Always</b></span>'
     : '<span class="xr-pill"><small>Starts</small><b>Soon</b></span>';
+  const pillText = (p: Promo) =>
+    p.ends === 'day' ? `${svg('recent')}<b data-rc-left>${dayLeft()}</b>`
+    : p.ends === 'week' ? `${svg('recent')}Ends <b>${esc(end.replace(/,.*$/, ''))}</b>`
+    : p.ends === 'always' ? 'Always on'
+    : 'Soon';
+  const [lead, ...rest] = order;
+  const card = (p: Promo) => {
+    const m = PROMO_META[p.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
+    const soon = p.ends === 'soon';
+    return `<button class="pc2${soon ? ' soon' : ''}" ${soon ? 'disabled' : p.go}>
+      <span class="pc2-art">${promoArt(p)}<span class="pc2-tag">${pillText(p)}</span></span>
+      <span class="pc2-b"><small>${esc(m.kick)}</small><b>${esc(p.title)}</b><em>${esc(p.sub)}</em></span>
+      <span class="pc2-f">${soon ? '<span class="pc2-soon">Coming soon</span>' : `<span class="pc2-go">${esc(m.cta)}${svg('chev')}</span>`}</span>
+    </button>`;
+  };
+  const lm = PROMO_META[lead!.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
   return `<section class="pr">
     <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
-    <div class="pb-grid">${order
-      .map((p, i) => {
-        const m = PROMO_META[p.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
-        const soon = p.ends === 'soon';
-        return `<button class="bp pb${i === 0 ? ' lead' : ''}${soon ? ' soon' : ''}" ${soon ? 'disabled' : p.go}><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
-          <span class="pb-top"><span class="xr-plate pb-plate">${holo(m.ic)}</span>${pill(p)}</span>
-          <span class="bp-t pb-t"><small>${esc(m.kick)}</small><b>${esc(p.title)}</b><em>${esc(p.sub)}</em></span>
-          <span class="pb-f">${soon ? '<span class="pb-soon">Coming soon</span>' : `<span class="bp-go">${esc(m.cta)}${svg('chev')}</span>`}</span>
-        </button>`;
-      })
-      .join('')}</div>
+    <button class="bp pr-lead" ${lead!.go}><i class="bp-sheen" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>
+      <span class="pl2-t"><span class="pl2-top"><span class="xr-plate">${holo(lm.ic)}</span>${pill(lead!)}</span>
+        <span class="bp-t"><small>${esc(lm.kick)}</small><b>${esc(lead!.title)}</b><em>${esc(lead!.sub)}</em></span>
+        <span class="bp-go">${esc(lm.cta)}${svg('chev')}</span></span>
+      <span class="pl2-art">${promoArt(lead!)}</span>
+    </button>
+    <div class="pc2-grid">${rest.map(card).join('')}</div>
   </section>`;
 }
 
