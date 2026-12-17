@@ -401,7 +401,7 @@ function renderMissions(panel: HTMLElement) {
       <div><h2>Daily Missions</h2><p>A new mission every day and a chest on Sunday. Resets in ${left(m.endsAt)}.</p></div>
       <button class="ms-lv" data-vip>${badge(v.level.tier, 'sm')}<span><b>${esc(v.level.name)}</b><small>${v.next ? `${usdShort(Math.max(0, v.next.min - v.wageredUsd))} to ${esc(v.next.name)}` : 'Top level'}</small></span><i class="ms-lvbar"><i style="width:${(v.progress * 100).toFixed(1)}%"></i></i></button>
     </header>
-    <div class="mc-row mc3-row" data-mc-row>${m.days.map(card3).join('')}</div>
+    <div class="mc-row" data-mc-row>${m.days.map(card).join('')}</div>
     <p class="ms-note">${ctx.demo() ? 'Demo play doesn’t count. Sign in to play missions.' : 'Bigger missions and rewards as your VIP level rises. Days reset at 00:00 UTC.'}</p>`;
   // the foil catches the light under the pointer, as on the packs
   root.querySelectorAll<HTMLElement>('[data-mc]').forEach((c) => {
