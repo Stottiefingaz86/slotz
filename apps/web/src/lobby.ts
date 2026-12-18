@@ -3256,22 +3256,46 @@ function winsTable(rows: WinRow[]) {
 /** My Bets on the game page: every round of this game since it opened, newest first (the games no longer list them themselves) */
 const BETS_PER_PAGE = 10;
 let betsPage = 0;
-function betsTab(g: LobbyGame, rounds: MyBet[]) {
-  if (!rounds.length) return `<p class="pl-empty">Your bets on ${esc(g.name)} show here as you play.</p>`;
-  const pages = Math.ceil(rounds.length / BETS_PER_PAGE);
-  betsPage = Math.min(Math.max(0, betsPage), pages - 1);
-  const from = betsPage * BETS_PER_PAGE;
-  const rows = [...rounds].reverse().slice(from, from + BETS_PER_PAGE);
-  const pager = pages < 2 ? '' : `<div class="mb-pager"><span>${from + 1}–${from + rows.length} of ${rounds.length}</span><button type="button" data-bets-page="${betsPage - 1}" aria-label="Newer bets" ${betsPage === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${betsPage + 1} / ${pages}</b><button type="button" data-bets-page="${betsPage + 1}" aria-label="Older bets" ${betsPage >= pages - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>`;
+/** earlier sessions on the game page the player has opened */
+const gsOpen = new Set<string>();
+const sign = (n: number, cur: string) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${amt(Math.abs(n), cur)}`;
+function roundsTable(rows: MyBet[]) {
   return `<div class="pl-tw"><table class="pl-tb mybets"><thead><tr><th>Time</th><th>Bet</th><th><span class="af-long">Multiplier</span><span class="af-short">Multi</span></th><th>Payout</th><th>Profit</th></tr></thead><tbody>${rows
     .map((r) => {
       const won = r.win > 0, profit = r.win - (r.free ? 0 : r.stake);
-      return `<tr><td>${new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td><td>${r.free ? 'Free spin' : amt(r.stake, r.currency)}</td><td class="${won ? 'up' : ''}">${r.payoutX.toFixed(2)}×</td><td>${amt(r.win, r.currency)}</td><td class="${profit > 0 ? 'up' : profit < 0 ? 'dn' : ''}">${profit > 0 ? '+' : profit < 0 ? '−' : ''}${amt(Math.abs(profit), r.currency)}</td></tr>`;
+      return `<tr><td>${new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td><td>${r.free ? 'Free spin' : amt(r.stake, r.currency)}</td><td class="${won ? 'up' : ''}">${r.payoutX.toFixed(2)}×</td><td>${amt(r.win, r.currency)}</td><td class="${profit > 0 ? 'up' : profit < 0 ? 'dn' : ''}">${sign(profit, r.currency)}</td></tr>`;
     })
-    .join('')}</tbody></table></div>${pager}`;
+    .join('')}</tbody></table></div>`;
 }
-function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null, rounds: MyBet[] = []) {
-  if (tab === 'bets') return betsTab(g, rounds);
+/** My Bets on a game page: this sitting's rounds 10 a page, then earlier sessions on this game folded (like My Bets) */
+function betsTab(g: LobbyGame, rounds: MyBet[], past: MyBet[] = []) {
+  if (!rounds.length && !past.length) return `<p class="pl-empty">Your bets on ${esc(g.name)} show here as you play.</p>`;
+  let cur = '';
+  if (rounds.length) {
+    const pages = Math.ceil(rounds.length / BETS_PER_PAGE);
+    betsPage = Math.min(Math.max(0, betsPage), pages - 1);
+    const from = betsPage * BETS_PER_PAGE;
+    const rows = [...rounds].reverse().slice(from, from + BETS_PER_PAGE);
+    const pager = pages < 2 ? '' : `<div class="mb-pager"><span>${from + 1}–${from + rows.length} of ${rounds.length}</span><button type="button" data-bets-page="${betsPage - 1}" aria-label="Newer bets" ${betsPage === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${betsPage + 1} / ${pages}</b><button type="button" data-bets-page="${betsPage + 1}" aria-label="Older bets" ${betsPage >= pages - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>`;
+    cur = `${past.length ? '<h4 class="gs-h">This session</h4>' : ''}${roundsTable(rows)}${pager}`;
+  }
+  const groups = betGroups(past).slice(0, 10);
+  const earlier = !groups.length
+    ? ''
+    : `<h4 class="gs-h">${rounds.length ? 'Earlier sessions' : 'Your sessions'}</h4><div class="gs-list">${groups
+        .map((grp) => {
+          const g0 = grp[0]!, key = g0.sessionId ?? g0.id, open = gsOpen.has(key);
+          const st = grp.reduce((a, b) => a + (b.free ? 0 : b.stake), 0), wn = grp.reduce((a, b) => a + b.win, 0), net = wn - st;
+          const best = Math.max(...grp.map((b) => b.payoutX));
+          const first = grp[grp.length - 1]!.at;
+          const t = (x: number) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+          return `<div class="gs${open ? ' open' : ''}"><button type="button" class="gs-row" data-gs="${esc(key)}" aria-expanded="${open}"><span class="gs-when"><b>${when(first)}${t(first) !== t(g0.at) ? `–${t(g0.at)}` : ''}</b><small>${grp.length} round${grp.length === 1 ? '' : 's'}${g0.demo ? ' · Demo' : ''}</small></span><span class="gs-n"><small>Wagered</small><b>${amt(st, g0.currency)}</b></span><span class="gs-n"><small>Best</small><b class="${best >= 1 ? 'up' : ''}">${best.toFixed(2)}×</b></span><span class="gs-n"><small>Net</small><b class="${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${sign(net, g0.currency)}</b></span><i class="gs-chev">${svg('chev')}</i></button>${open ? `<div class="gs-rounds">${roundsTable(grp.slice(0, 50))}</div>` : ''}</div>`;
+        })
+        .join('')}</div>`;
+  return cur + earlier;
+}
+function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null, rounds: MyBet[] = [], past: MyBet[] = []) {
+  if (tab === 'bets') return betsTab(g, rounds, past);
   if (tab === 'about') {
     const facts: [string, string][] = [
       ['RTP', rtpText(g)],
@@ -3534,7 +3558,21 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   let stats: GameStats | null = null;
   const body = $('[data-pl-body]', ov);
   betsPage = 0;
-  const drawTab = () => (body.innerHTML = infoTab(g, tab, sub, stats, (ov as HTMLElement & { _sess?: Sess })._sess?.rounds ?? []));
+  // this game's earlier bets (before this sitting), folded into sessions under My Bets
+  let pastAll: MyBet[] = [];
+  const drawTab = () => {
+    const ss = (ov as HTMLElement & { _sess?: Sess })._sess;
+    const since = ss?.since ?? Date.now();
+    const cur = new Set((ss?.rounds ?? []).map((r) => r.id));
+    body.innerHTML = infoTab(g, tab, sub, stats, ss?.rounds ?? [], pastAll.filter((b) => b.at < since && !cur.has(b.id)));
+  };
+  void state.api
+    .call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 200 })
+    .then((bs) => {
+      pastAll = bs.filter((b) => b.gameId === gameId && b.status !== 'failed');
+      if (tab === 'bets') drawTab();
+    })
+    .catch(() => {});
   void state.api
     .call<GameStats>('lobby', 'gameStats', { gameId, playerId: state.player })
     .then((s) => {
@@ -3622,6 +3660,13 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       return void launch(gameId, m);
     }
     if (t.closest('[data-pl-leave]')) return void launch(gameId, state.mode === 'fun' ? 'fun' : 'real');
+    const gsb = t.closest<HTMLElement>('[data-gs]');
+    if (gsb) {
+      const k = gsb.dataset.gs!;
+      if (gsOpen.has(k)) gsOpen.delete(k);
+      else gsOpen.add(k);
+      return drawTab();
+    }
     const bp = t.closest<HTMLButtonElement>('[data-bets-page]');
     if (bp) {
       if (bp.disabled) return;

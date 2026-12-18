@@ -5208,3 +5208,23 @@ body:has(.modal) .xr-alert { display: none !important; }
 .pl3-badge { align-self: flex-start; margin-bottom: 10px; }
 .pr-lead3 .pl3-badge { height: 30px !important; padding: 0 12px 0 10px !important; gap: 6px !important; font-size: 11.5px !important; letter-spacing: .08em !important; border-radius: 10px !important; text-transform: uppercase; }
 .pr-lead3 .pl3-badge .ic, .pr-lead3 .pl3-badge svg { width: 14px !important; height: 14px !important; }
+/* game page My Bets: earlier sessions folded, like the My Bets page */
+.gs-h { margin: 18px 2px 10px; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #8f99a6; }
+.gs-h:first-child { margin-top: 0; }
+.gs-list { display: flex; flex-direction: column; gap: 8px; }
+.gs { border-radius: 14px; background: #14181c; overflow: hidden; }
+.gs-row { width: 100%; display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr 28px; align-items: center; gap: 12px; padding: 14px 16px; border: 0; background: none; color: #fff; text-align: left; cursor: pointer; font: inherit; transition: background .15s; }
+.gs-row:hover { background: rgba(255,255,255,.03); }
+.gs-row small { display: block; font-size: 12px; color: #8f99a6; font-weight: 600; margin-bottom: 2px; }
+.gs-row b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gs-when b { font-size: 14px; }
+.gs-when small { margin: 2px 0 0; }
+.gs-n { text-align: right; }
+.gs-row .up { color: #3ddc84; } .gs-row .dn { color: #ff6b6b; }
+.gs-chev { width: 18px; height: 18px; color: #8f99a6; justify-self: end; transition: transform .2s; display: grid; place-items: center; }
+.gs-chev svg { width: 18px; height: 18px; }
+.gs.open .gs-chev { transform: rotate(180deg); }
+.gs-rounds { border-top: 1px solid rgba(255,255,255,.05); }
+.gs-rounds .pl-tw { border-radius: 0; background: transparent; }
+@media (max-width: 767px) { .gs-row { grid-template-columns: 1.4fr 1fr 1fr 22px; } .gs-row .gs-n:nth-child(2) { display: none; } }
+.gs-chev { transform: rotate(90deg); } .gs.open .gs-chev { transform: rotate(-90deg); }
