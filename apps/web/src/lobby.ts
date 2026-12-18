@@ -2656,6 +2656,13 @@ function renderContent() {
     queueMicrotask(() => ping());
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     document.querySelectorAll<HTMLElement>('[data-content], main').forEach((el) => (el.scrollTop = 0));
+    // a new page eases in (a short fade and rise), so moving page to page never just snaps
+    const box = document.querySelector<HTMLElement>('[data-content]');
+    if (box && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      box.classList.remove('page-in');
+      void box.offsetWidth;
+      box.classList.add('page-in');
+    }
   }
   if (!['bets', 'txs', 'settings'].includes(state.view)) lastBrowse = state.view;
   syncUrl();
@@ -4466,8 +4473,10 @@ async function boot() {
       return;
     }
     if (view) {
-      // the category sub nav: stay where you are, then glide down so the sub nav sits at the top with the games under it
-      const fromTabs = view.closest('.tabs');
+      // a category (from the sub nav, or the side menu while you're already in the Casino): stay where you are, then
+      // glide down so the sub nav sits at the top with that category's games under it
+      const CAT = (v: string) => VIEWS.some((x) => x.id === v) || v === 'favourites' || v === 'recent';
+      const fromTabs = view.closest('.tabs') || (CAT(view.dataset.view!) && CAT(state.view) && !state.q);
       const was = scrollY;
       state.view = view.dataset.view!;
       state.q = '';
