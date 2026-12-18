@@ -38,7 +38,7 @@ type LobbyGame = GameEntry & { rtp?: number };
 /** views reachable from the sidebar, the tabs and "View all" */
 const VIEWS = [
   { id: 'home', label: 'Casino Lobby', icon: 'lobby' },
-  { id: 'slots', label: 'Slots', icon: 'slots' },
+  { id: 'slots', label: 'Slots', icon: 'reels' },
   { id: 'originals', label: 'Originals', icon: 'originals' },
   { id: 'scratch', label: 'Scratch Cards', icon: 'scratch' },
   { id: 'new', label: 'New Releases', icon: 'new' },
@@ -126,6 +126,8 @@ const CUSTOM: Record<string, string> = {
   // a card standing in front of another, a heart cut through it
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
+  // Slots: a lucky 777 (our own drawing; Casino wears the cherries)
+  reels: '<path fill="currentColor" d="M0.50,5.30L6.90,5.30L7.20,6.60L6.90,8.00L4.20,20.30L1.30,20.30L3.90,8.70L0.90,8.70L0.10,6.70ZM8.60,4.40L15.00,4.40L15.30,5.70L15.00,7.10L12.30,19.40L9.40,19.40L12.00,7.80L9.00,7.80L8.20,5.80ZM16.70,3.50L23.10,3.50L23.40,4.80L23.10,6.20L20.40,18.50L17.50,18.50L20.10,6.90L17.10,6.90L16.30,4.90Z"/>',
   support: '<path fill="currentColor" d="M12 2.8a8.2 8.2 0 0 0-8.2 8.2v4.6A2.6 2.6 0 0 0 6.4 18.2h1a1.2 1.2 0 0 0 1.2-1.2v-4.6a1.2 1.2 0 0 0-1.2-1.2H5.9V11a6.1 6.1 0 0 1 12.2 0v.2h-1.5a1.2 1.2 0 0 0-1.2 1.2V17a1.2 1.2 0 0 0 1.2 1.2h1.5v.1c0 .65-.53 1.2-1.2 1.2h-3.2a1.4 1.4 0 1 0 0 2.1h3.2a3.3 3.3 0 0 0 3.3-3.3V11A8.2 8.2 0 0 0 12 2.8Z"/>',
 };
 const svg = (k: string, cls = 'ic'): string => {
@@ -591,7 +593,7 @@ function shell() {
       <img class="sn-logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">
       <div class="sn-cluster">
         <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}<span class="sn-bl">Home</span></button>
-        <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}<span class="sn-bl">Casino</span></button>
+        <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('slots')}<span class="sn-bl">Casino</span></button>
         <button class="sn-btn" data-nav-promos aria-label="Promotions" data-tip="Promotions">${svg('promos')}<span class="sn-bl">Promotions</span></button>
       </div>
     </div>
@@ -611,7 +613,7 @@ function shell() {
     <footer class="foot" data-foot></footer>
   </main>
   <nav class="mnav" aria-label="Quick menu">
-    <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button><button data-nav-promos aria-label="Promotions">${svg('promos')}</button></div>
+    <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('slots')}</button><button data-nav-promos aria-label="Promotions">${svg('promos')}</button></div>
     <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-chat" data-xp-open="chat" aria-label="Chat">${svg('chat')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
@@ -621,7 +623,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
   root: {
     title: 'Home',
     rows: [
-      { label: 'Casino', icon: 'casino', act: 'nav-casino', chev: true },
+      { label: 'Casino', icon: 'slots', act: 'nav-casino', chev: true },
       { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
@@ -2335,6 +2337,8 @@ async function finishFirst(gameId: string, next: { title: string; sub: string },
 }
 /** the free spins set to play first when the game opens (the one the player pressed Play on) */
 let launchGrant = '';
+// a mission paid out free spins: show them in Your prizes straight away
+addEventListener('slotzi:rewards', () => void loadRewards().then(() => { if (!$('[data-rw-pop]').hidden) renderRewards(); }));
 async function loadRewards() {
   const [rw, fs] = await Promise.all([
     state.api.call<Reward[]>('lobby', 'rewards', { playerId: state.player, currency: state.currency }).catch(() => [] as Reward[]),
@@ -2363,17 +2367,15 @@ function renderRewards() {
   const fun = state.mode === 'fun';
   const mine = unclaimed();
   const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length;
-  if (!mine.length) rwTab = 'rewards';
+  // Your prizes: every free spin you've won (missions, welcome, campaigns) and your booster pack prizes
+  const nPrizes = mine.length + spinsCache.length;
+  if (!nPrizes) rwTab = 'rewards';
   const tabs = `<div class="rw-tabs" role="tablist">
       <button role="tab" data-rw-tab="rewards" aria-selected="${rwTab === 'rewards'}">Rewards${ready ? `<small>${ready}</small>` : ''}</button>
-      <button role="tab" data-rw-tab="prizes" aria-selected="${rwTab === 'prizes'}" ${mine.length ? '' : 'disabled'}>Your prizes${mine.length ? `<small>${mine.length}</small>` : ''}</button>
+      <button role="tab" data-rw-tab="prizes" aria-selected="${rwTab === 'prizes'}" ${nPrizes ? '' : 'disabled'}>Your prizes${nPrizes ? `<small>${nPrizes}</small>` : ''}</button>
     </div>`;
-  if (rwTab === 'prizes') {
-    pop.innerHTML = `${GRIP}${tabs}<div class="rw-list rw-prizes">${mine.map(prizeRow).join('')}</div>`;
-    return;
-  }
   const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
-  // rakeback always leads; free spins waiting to be played come next: one tap launches the game and they're used automatically
+  // free spins waiting to be played: one tap launches the game and they're used automatically
   const spins = spinsCache.length
     ? `<div class="rw-spins">${spinsCache.map((f) => {
         const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
@@ -2383,12 +2385,16 @@ function renderRewards() {
           : `<div class="rw-row rw-fs"><span class="rw-ic">${svg('slots')}</span><div class="rw-t"><b>${f.left} Free Spins</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}">Play</button></div>`;
       }).join('')}</div>`
     : '';
+  if (rwTab === 'prizes') {
+    pop.innerHTML = `${GRIP}${tabs}${spins}<div class="rw-list rw-prizes">${mine.map(prizeRow).join('')}</div>`;
+    return;
+  }
   // rakeback lives in the top card only: its amount and Claim sit there
   const rb = rewardsCache.find((r) => r.id === 'rakeback');
   const rbReady = !!rb && rb.amount > 0;
   const rbAmt = rb ? `$${money(rb.amount, state.currency).replace(` ${state.currency}`, '')}` : '';
   pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div class="rw-hero-t"><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small></div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
-    ${spins}<div class="rw-list">${rewardsCache
+    <div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
       .map((r) => {
@@ -2652,7 +2658,7 @@ function landingPage() {
   const v = vip;
   const welcome = signedIn() ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>` : '';
   const bars = `<div class="lp-bars">
-      <button class="lp-cat" data-view="home">${svg('casino')}<b>Casino</b><span><i></i><em data-playing-total>${playingTotal ? playingTotal.toLocaleString('en-US') : '–'}</em> playing</span></button>
+      <button class="lp-cat" data-view="home">${svg('slots')}<b>Casino</b><span><i></i><em data-playing-total>${playingTotal ? playingTotal.toLocaleString('en-US') : '–'}</em> playing</span></button>
       <button class="lp-cat" data-view="promos">${svg('promos')}<b>Promotions</b><span>Race, tournaments &amp; more</span></button>
     </div>`;
   const themes = THEMES.map((t) => ({ t, games: themeGames(t.key) })).filter((x) => x.games.length >= 2);

@@ -987,3 +987,12 @@ body.lu-open { overflow: hidden; }
   .mc.s-missed .mc-foot, .mc.s-claimed .mc-foot { flex: none; margin: 0; }
   .mc.s-missed > i[class^="pk-"], .mc.s-missed > .mc-sweep, .mc.s-missed > .mc-perf, .mc.s-claimed > .mc-perf { display: none; }
 }
+/* mission tickets grow to fit their text: the job never hides under the progress bar */
+.mc3-row { grid-auto-rows: minmax(162px, auto) !important; }
+.mc3-task { -webkit-line-clamp: 3 !important; }
+.mc3-b { justify-content: flex-start; }
+.mc3-b > :last-child { margin-top: auto; padding-top: 8px; }
+@media (max-width: 860px) { .mc3 { height: auto !important; min-height: 132px; } }
+/* the Missions popup tickets grow to fit the job too */
+.mc-row { grid-auto-rows: minmax(132px, auto) !important; }
+.mc-main .mc-task { -webkit-line-clamp: 3 !important; }

@@ -539,7 +539,8 @@ async function onClick(e: Event) {
       const r = await ctx.call<{ balance?: number; gameId?: string; reward: Reward }>('claimMission', { day: Number(cl.dataset.msClaim) });
       if (r.balance !== undefined) ctx.setBalance(r.balance);
       ctx.confetti(cl);
-      toast(r.reward.type === 'cash' ? `${rewardText(r.reward)} added to your balance.` : `${r.reward.count} free spins added on ${r.reward.gameName}.`, 'ok', { title: 'Mission reward claimed' });
+      toast(r.reward.type === 'cash' ? `${rewardText(r.reward)} added to your balance.` : `${r.reward.count} free spins on ${r.reward.gameName}: they're waiting in Your prizes.`, 'ok', { title: 'Mission reward claimed' });
+      if (r.reward.type === 'spins') dispatchEvent(new Event('slotzi:rewards'));
       await loadLoyalty();
     } catch (err) {
       cl.disabled = false;

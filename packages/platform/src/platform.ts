@@ -18,7 +18,7 @@ import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, 
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
-import { LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
+import { ANY_SLOT, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
@@ -2801,7 +2801,7 @@ export class Platform {
         state,
         reward: rw.type === 'cash'
           ? { type: 'cash' as const, amount: await this.fromUsd(rw.usd * MICRO, currency), usd: rw.usd }
-          : { type: 'spins' as const, count: rw.count, gameId: rw.gameId, gameName: names.get(rw.gameId)?.name ?? rw.gameId, bet: await this.fromUsd(rw.betUsd * MICRO, currency), betUsd: rw.betUsd },
+          : { type: 'spins' as const, count: rw.count, gameId: rw.gameId, gameName: rw.gameId === ANY_SLOT ? 'any slot' : names.get(rw.gameId)?.name ?? rw.gameId, bet: await this.fromUsd(rw.betUsd * MICRO, currency), betUsd: rw.betUsd },
       });
     }
     return { week, startsAt: start, endsAt: start + 7 * DAY, today, tier: { id: tier, name: tierOf(tier).name }, done, vip, days };
@@ -2821,7 +2821,7 @@ export class Platform {
       else {
         const grant = await this.grantFreeRounds(
           operatorId,
-          { playerId: externalId, campaignId: `mission-${m.week}`, gameIds: [d.reward.gameId], currency, bet: d.reward.bet as Micros, count: d.reward.count, expiresInDays: 7, externalRef: `mission:${id}:${m.week}:${day}` },
+          { playerId: externalId, campaignId: `mission-${m.week}`, gameIds: d.reward.gameId === ANY_SLOT ? (await this.missionGames(await this.operator(operatorId))).filter((g) => g.spins).map((g) => g.id) : [d.reward.gameId], currency, bet: d.reward.bet as Micros, count: d.reward.count, expiresInDays: 7, externalRef: `mission:${id}:${m.week}:${day}` },
           'missions',
         );
         out = { grant, gameId: d.reward.gameId };
@@ -5041,7 +5041,7 @@ export class Platform {
       if (!ahead) firstOn.set(gameId, g);
       // under way: some spins used. queued: another set on this game is under way, so this one starts after it
       return {
-        id: g.id, campaignId: g.campaignId, gameId, gameName: games.get(gameId)?.name ?? gameId, left: g.total - g.used, total: g.total, bet: g.bet, currency: g.currency, won: g.won, expiresAt: g.expiresAt, mode: g.mode,
+        id: g.id, campaignId: g.campaignId, gameId, gameName: g.gameIds.length > 1 ? 'any slot' : games.get(gameId)?.name ?? gameId, left: g.total - g.used, total: g.total, bet: g.bet, currency: g.currency, won: g.won, expiresAt: g.expiresAt, mode: g.mode,
         started: g.used > 0, queued: !!ahead && ahead.used > 0, gameIds: g.gameIds,
         // from a booster pack: it lives in Your prizes, not in the free spins list
         pack: !!g.externalRef?.startsWith('pack:'),

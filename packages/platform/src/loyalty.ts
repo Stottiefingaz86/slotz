@@ -100,6 +100,9 @@ export type MissionKind =
 
 export type GameKind = 'slots' | 'originals' | 'scratch';
 
+/** a spins reward that plays on any slot that takes free spins */
+export const ANY_SLOT = 'any';
+
 export type MissionReward = { type: 'cash'; usd: number } | { type: 'spins'; gameId: string; count: number; betUsd: number };
 
 export interface MissionDef {
@@ -162,8 +165,9 @@ export function weekPlan(week: number, tier: TierId, games: GameInfo[]): Mission
   const spinGames = games.filter((g) => g.spins);
   const cash = (base: number): MissionReward => ({ type: 'cash', usd: nice(base * t.missionReward) });
   const spins = (count: number): MissionReward => {
+    // free spins play on any of our slots (the player picks); the draw stays so each week's plan is unchanged
     const g = spinGames.length ? pick(spinGames) : undefined;
-    return g ? { type: 'spins', gameId: g.id, count, betUsd: Math.max(0.2, nice(0.2 * t.missionReward)) } : cash(count / 5);
+    return g ? { type: 'spins', gameId: ANY_SLOT, count, betUsd: Math.max(0.2, nice(0.2 * t.missionReward)) } : cash(count / 5);
   };
   const T = t.missionTarget;
 
