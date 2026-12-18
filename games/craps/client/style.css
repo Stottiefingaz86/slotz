@@ -705,3 +705,6 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 .cr .cell.pl.has small { opacity: 0; }
 /* recent rolls along the bottom-left of the stage, clear of the result and the board */
 .cp .recent { top: auto !important; bottom: 18px; left: 18px; right: auto; }
+/* table chips drawn like the rack's: stripes in the chip's edge colour (the white chip's were white on white) */
+.bchip { background: radial-gradient(120% 90% at 35% 18%, rgba(255,255,255,.28), transparent 46%), radial-gradient(circle, var(--c) 0 56%, transparent 57%), repeating-conic-gradient(from 10deg, var(--c) 0 30deg, var(--e, rgba(255,255,255,.92)) 30deg 45deg); }
+.bchip::before { border-width: 1.5px; }
