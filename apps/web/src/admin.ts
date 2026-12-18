@@ -104,7 +104,7 @@ const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
  */
 type Area = { id: string; label: string; icon: string; blurb: string; pages: [string, string, string][] };
 const AREAS: Area[] = [
-  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['reports', 'Reports', 'reports']] },
+  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['live', 'Live now', 'pulse'], ['reports', 'Reports', 'reports']] },
   { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
@@ -297,6 +297,7 @@ async function route() {
   host.classList.add('loading');
   try {
     if (page === 'dashboard') await dashboard();
+    else if (page === 'live') await livePage();
     else if (page === 'games') await gamesPage();
     else if (page === 'par') await parPage(id);
     else if (page === 'operators') await (id ? operatorPage(id) : operatorsPage());
@@ -1595,6 +1596,95 @@ async function eventsPage(q: URLSearchParams) {
       /* next tick */
     }
   }, 5000);
+}
+
+/**
+ * Live now: everyone on the site this minute. Who they are, where they are (which page or game), on what, for how long,
+ * how their visit is going, and what's happening across the site as it happens. Updates every 5 s, only redrawing what
+ * changed; a filter keeps its place between updates.
+ */
+let liveNowTimer: ReturnType<typeof setInterval> | undefined;
+async function livePage() {
+  title('Live now');
+  let filter = 'all';
+  let find = '';
+  page(`<div class="page-h"><p class="muted">Everyone on the site right now, where they are and how their visit is going, and the site's activity as it happens. Updates every 5 seconds.</p></div>
+    <section class="kpis six" data-ln-kpis></section>
+    <div class="ln-grid">
+      <section class="card ln-who">
+        <div class="ln-h"><h3><i class="live-dot"></i>On the site <b data-ln-count>–</b></h3>
+          <div class="seg" data-ln-seg>${[['all', 'Everyone'], ['playing', 'Playing'], ['browsing', 'Browsing'], ['accounts', 'Accounts'], ['phone', 'Phone'], ['desktop', 'Desktop']].map(([k, l]) => `<button data-ln-f="${k}" class="${k === 'all' ? 'on' : ''}">${l}</button>`).join('')}</div>
+          <input class="ln-find" data-ln-find placeholder="Find a player" autocomplete="off"></div>
+        <div data-ln-table><div class="empty small">Loading…</div></div>
+      </section>
+      <aside class="ln-side">
+        <section class="card"><h3>Being played now</h3><div data-ln-games></div></section>
+        <section class="card"><h3>Where they are</h3><div data-ln-pages></div></section>
+        <section class="card ln-feed"><h3>As it happens</h3><div data-ln-feed></div></section>
+      </aside>
+    </div>`);
+  let last: LiveWho[] = [];
+  const show = () => {
+    const rows = last.filter((w) =>
+      (filter === 'all' || (filter === 'playing' && w.gameId) || (filter === 'browsing' && !w.gameId) || (filter === 'accounts' && w.email) || (filter === 'phone' && w.device === 'phone') || (filter === 'desktop' && w.device === 'desktop')) &&
+      (!find || w.name.toLowerCase().includes(find) || (w.email ?? '').toLowerCase().includes(find) || w.id.toLowerCase().includes(find)));
+    setHtml($('[data-ln-table]'), liveWhoTable(rows));
+  };
+  $$('[data-ln-f]').forEach((b) => b.addEventListener('click', () => {
+    filter = b.dataset.lnF!;
+    $$('[data-ln-f]').forEach((x) => x.classList.toggle('on', x === b));
+    show();
+  }));
+  $<HTMLInputElement>('[data-ln-find]').addEventListener('input', (e) => {
+    find = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    show();
+  });
+  const bars = (list: [string, number][], total: number) =>
+    list.length ? `<div class="ln-bars">${list.map(([k, n]) => `<div class="ln-bar"><span>${k}</span><b>${num(n)}</b><i style="width:${Math.max(4, (n / Math.max(1, total)) * 100)}%"></i></div>`).join('')}</div>` : '<div class="empty small">Nobody yet.</div>';
+  if (liveNowTimer) clearInterval(liveNowTimer);
+  let busy = false;
+  const tick = async () => {
+    if (!document.querySelector('[data-ln-table]')) return void (clearInterval(liveNowTimer), (liveNowTimer = undefined));
+    if (document.hidden || busy) return;
+    busy = true;
+    try {
+      const [who, money, ev] = await Promise.all([
+        call<{ at: number; players: LiveWho[] }>('liveNow'),
+        call<LiveMoney>('liveMoney'),
+        call<{ rows: (PlayerEvent & { name?: string })[] }>('events', { limit: 30 }),
+      ]);
+      last = who.players;
+      const playing = last.filter((w) => w.gameId).length;
+      const phones = last.filter((w) => w.device === 'phone').length;
+      const accounts = last.filter((w) => w.email).length;
+      const staked = last.reduce((a, w) => a + w.visit.stakeUsd, 0);
+      const net = last.reduce((a, w) => a + w.visit.stakeUsd - w.visit.winUsd, 0);
+      setHtml($('[data-ln-kpis]'), `
+        <div class="kpi hero-kpi"><span>On the site now</span><b>${num(last.length)}</b><small class="muted">${num(accounts)} signed in · ${num(last.length - accounts)} visitors</small></div>
+        <div class="kpi"><span>Playing a game</span><b>${num(playing)}</b><small class="muted">${num(last.length - playing)} browsing</small></div>
+        <div class="kpi"><span>On phones</span><b>${num(phones)}</b><small class="muted">${num(last.length - phones)} on desktop</small></div>
+        <div class="kpi"><span>Staked this visit</span><b>${$usd(staked)}</b><small class="muted">by the players on now</small></div>
+        <div class="kpi"><span>House this visit</span><b class="${net < 0 ? 'neg' : ''}">${$usd(net)}</b><small class="muted">their stakes minus wins</small></div>
+        <div class="kpi"><span>GGR today</span><b class="${money.today.ggr < 0 ? 'neg' : ''}">${$usd(money.today.ggr)}</b>${vsYesterday(money.today.ggr, money.yesterday.ggr)}</div>`);
+      $('[data-ln-count]').textContent = num(last.length);
+      show();
+      const games = new Map<string, number>();
+      const pages = new Map<string, number>();
+      for (const w of last) {
+        if (w.gameId) games.set(gameName(w.gameId), (games.get(gameName(w.gameId)) ?? 0) + 1);
+        else pages.set(whereOf(w).replace(/<[^>]+>/g, ''), (pages.get(whereOf(w).replace(/<[^>]+>/g, '')) ?? 0) + 1);
+      }
+      setHtml($('[data-ln-games]'), bars([...games].sort((a, b) => b[1] - a[1]).slice(0, 8), playing));
+      setHtml($('[data-ln-pages]'), bars([...pages].sort((a, b) => b[1] - a[1]).slice(0, 8), last.length - playing));
+      setHtml($('[data-ln-feed]'), ev.rows.length ? `<ul class="ln-ev">${ev.rows.slice(0, 30).map((e) => `<li><span class="muted nowrap">${ago(e.at)}</span><a class="lnk" href="#/players/${encodeURIComponent(e.playerId)}">${esc(e.name ?? e.playerId)}</a><span>${esc(eventTypes[e.type]?.label ?? e.type)}</span></li>`).join('')}</ul>` : '<div class="empty small">Quiet for now.</div>');
+    } catch (e) {
+      setHtml($('[data-ln-table]'), `<div class="empty small">Couldn't update: ${esc(errMsg(e))}</div>`);
+    } finally {
+      busy = false;
+    }
+  };
+  await tick();
+  liveNowTimer = setInterval(() => void tick(), 5000);
 }
 
 async function auditPage() {
