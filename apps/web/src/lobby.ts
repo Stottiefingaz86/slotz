@@ -2809,6 +2809,7 @@ document.addEventListener('click', (e) => {
   if (c) crm('promo.clicked', { page: bannerKey, target: c.dataset.game ?? c.dataset.play ?? c.dataset.view ?? c.getAttribute('href') ?? '' });
 }, true);
 /** Casino → Tournaments: every tournament as a tile, live first; a tile opens the tournament (no trip to Promotions) */
+let ctFilter: 'all' | 'free' | 'cash' = 'all';
 function casinoTours() {
   const list = tours();
   if (!list) {
@@ -2816,9 +2817,14 @@ function casinoTours() {
     return `<section class="ct"><div class="ct-h"><h2>${svg('trophy')}Tournaments</h2></div><div class="tp-grid">${'<div class="tc2 sk"><div class="tc2-art"></div><div class="tc2-b"><i></i><i></i><i></i></div></div>'.repeat(6)}</div></section>`;
   }
   const order: Record<string, number> = { live: 0, upcoming: 1, finished: 2 };
-  const shown = list.filter((t) => t.state !== 'finished').sort((a, b) => (order[a.state] ?? 3) - (order[b.state] ?? 3));
-  return `<section class="ct"><div class="ct-h"><h2>${svg('trophy')}Tournaments</h2><p>Everyone starts level on tournament credits. The top 10 by profit share the pool.</p></div>${
-    shown.length ? `<div class="tp-grid ct-grid">${shown.map(tourCard).join('')}</div>` : `<p class="pl-empty">No tournaments right now. New ones open every day.</p>`
+  const open = list.filter((t) => t.state !== 'finished');
+  const shown = open.filter((t) => (ctFilter === 'free' ? t.kind === 'freeroll' : ctFilter === 'cash' ? t.kind !== 'freeroll' : true)).sort((a, b) => (order[a.state] ?? 3) - (order[b.state] ?? 3));
+  const n = (k: typeof ctFilter) => open.filter((t) => (k === 'free' ? t.kind === 'freeroll' : k === 'cash' ? t.kind !== 'freeroll' : true)).length;
+  const chips = ([['all', 'All'], ['free', 'Freerolls'], ['cash', 'Cash tournaments']] as const)
+    .map(([k, l]) => `<button role="tab" aria-selected="${k === ctFilter}" class="${k === ctFilter ? 'on' : ''}" data-ct-f="${k}">${l}<small>${n(k)}</small></button>`)
+    .join('');
+  return `<section class="ct"><div class="ct-h"><div><h2>${svg('trophy')}Tournaments</h2><p>Everyone starts level on tournament credits. The top 10 by profit share the pool.</p></div><div class="tp-chips ct-chips" role="tablist">${chips}</div></div>${
+    shown.length ? `<div class="tp-grid ct-grid">${shown.map(tourCard).join('')}</div>` : `<p class="pl-empty">No ${ctFilter === 'free' ? 'freerolls' : ctFilter === 'cash' ? 'cash tournaments' : 'tournaments'} right now. New ones open every day.</p>`
   }</section>`;
 }
 function renderContent() {
@@ -4770,6 +4776,11 @@ async function boot() {
       state.q = '';
       renderContent();
       return renderNav();
+    }
+    const ctf = t.closest<HTMLElement>('[data-ct-f]');
+    if (ctf) {
+      ctFilter = ctf.dataset.ctF as typeof ctFilter;
+      return renderContent();
     }
     if (t.closest('[data-nav-promos]')) {
       // Promotions opens its menu and its page, like Casino

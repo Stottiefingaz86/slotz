@@ -5249,3 +5249,5 @@ body:has(.modal) .xr-alert { display: none !important; }
 .ct-h h2 .ic { width: 22px; height: 22px; color: #a9b3bd; }
 .ct-h p { margin: 6px 0 0; color: #8f99a6; font-size: 14px; }
 .ct-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+.ct-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ct-chips button small { margin-left: 6px; font-size: 11px; font-weight: 800; opacity: .6; }
