@@ -332,11 +332,14 @@ function spinTo(pocket: number, quick: boolean) {
     const land = -90 + (Math.random() * 2 - 1) * 28; // where the ball comes to rest, near the top
     // the pocket's centre is at rotor + i·step − 90 (degrees); set the rotor so it ends under the ball
     let rf = land + 90 - i * STEP;
-    while (rf < rotor + (quick ? 360 : 720)) rf += 360;
+    const dur = st.reduced ? 0.6 : quick ? 1.8 : st.fast ? 2.8 : 4.6;
+    // a real wheel never stops: it slows back down to its cruising speed and keeps turning
+    const r0 = rotor;
+    while (rf < r0 + IDLE_SPEED * dur + (quick ? 360 : 720)) rf += 360;
+    const extra = rf - r0 - IDLE_SPEED * dur;
     const b0 = ballA;
     let bf = land;
     while (bf > b0 - (quick ? 720 : 1800)) bf -= 360;
-    const dur = st.reduced ? 0.6 : quick ? 1.8 : st.fast ? 2.8 : 4.6;
     // the moment the falling ball first hits the pockets: the rolling stops and the hop plays
     const hit = dur * 0.72;
     ballR = TRACK;
@@ -345,9 +348,11 @@ function spinTo(pocket: number, quick: boolean) {
     audio.loop('ball_loop', 0.6);
     audio.bend('wheel_loop', 0.85, dur);
     audio.bend('ball_loop', 0.85, hit);
-    const o = { r: rotor, b: b0, rad: TRACK };
+    spinning = true;
+    const o = { r: rotor, p: 0, b: b0, rad: TRACK };
     const tl = gsap.timeline({
       onUpdate: () => {
+        o.r = r0 + IDLE_SPEED * Math.min(tl.time(), dur) + extra * o.p;
         // once it settles the ball rides round with its pocket
         if (tl.time() >= dur * 0.92) o.b = land + (o.r - rf);
         rotor = o.r;
@@ -358,10 +363,12 @@ function spinTo(pocket: number, quick: boolean) {
       },
       onComplete: () => {
         audio.stop('wheel_loop', 0.6);
+        spinning = false;
+        idleSince = 0;
         done();
       },
     });
-    tl.to(o, { r: rf, duration: dur, ease: 'power3.out' }, 0);
+    tl.to(o, { p: 1, duration: dur, ease: 'power3.out' }, 0);
     tl.to(o, { b: bf, duration: dur * 0.92, ease: 'power3.out' }, 0);
     // the ball rides the track, then falls in with a small hop
     tl.to(o, { rad: POCKET + 8, duration: dur * 0.22, ease: 'power2.in' }, dur * 0.5);
@@ -373,15 +380,17 @@ function spinTo(pocket: number, quick: boolean) {
     tl.to(o, { rad: POCKET, duration: dur * 0.12, ease: 'bounce.out' }, dur * 0.8);
   });
 }
+let spinning = false;
+const IDLE_SPEED = 24; // degrees a second: the wheel's cruising speed between spins
 /** between spins the wheel turns slowly, the ball resting in its pocket */
 let idleSince = 0;
 function idle() {
-  if (st.busy || st.reduced) return;
+  if (spinning || st.reduced) return;
   const now = performance.now();
   const dt = idleSince ? (now - idleSince) / 1000 : 0;
   idleSince = now;
-  rotor += dt * 6;
-  if (ballR) ballA += dt * 6;
+  rotor += dt * IDLE_SPEED;
+  if (ballR) ballA += dt * IDLE_SPEED;
   drawBall();
   drawRotor();
 }
