@@ -236,7 +236,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.wav', ball_loop: './sfx/ball_roll.wav', spin_launch: './sfx/spin_launch.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3', push: './sfx/push.mp3' });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', spin_take: './sfx/spin_take.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3', push: './sfx/push.mp3' });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 let bets = new Map<string, number>();
@@ -343,11 +343,8 @@ function spinTo(pocket: number, quick: boolean) {
     // the moment the falling ball first hits the pockets: the rolling stops and the hop plays
     const hit = dur * 0.72;
     ballR = TRACK;
-    audio.play('spin_launch', { gain: 0.8 });
-    audio.loop('wheel_loop', 0.35);
-    audio.loop('ball_loop', 0.6);
-    audio.bend('wheel_loop', 0.85, dur);
-    audio.bend('ball_loop', 0.85, hit);
+    // your full spin take: the flick and the ball rolling round, cut off as it drops in
+    audio.loop('spin_take', 0.9, false);
     spinning = true;
     const o = { r: rotor, p: 0, b: b0, rad: TRACK };
     const tl = gsap.timeline({
@@ -362,7 +359,6 @@ function spinTo(pocket: number, quick: boolean) {
         drawRotor();
       },
       onComplete: () => {
-        audio.stop('wheel_loop', 0.6);
         spinning = false;
         idleSince = 0;
         done();
@@ -373,7 +369,7 @@ function spinTo(pocket: number, quick: boolean) {
     // the ball rides the track, then falls in with a small hop
     tl.to(o, { rad: POCKET + 8, duration: dur * 0.22, ease: 'power2.in' }, dur * 0.5);
     tl.call(() => {
-      audio.stop('ball_loop', 0.08);
+      audio.stop('spin_take', 0.12);
       audio.play(take('ball_hop', 2), { gain: 0.95 });
     }, [], hit);
     tl.to(o, { rad: POCKET + 3, duration: dur * 0.08, ease: 'power1.out' }, hit);
