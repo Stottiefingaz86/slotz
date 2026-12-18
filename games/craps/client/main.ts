@@ -157,7 +157,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', amb: './sfx/amb.mp3', dice_land_1: './sfx/dice_land_1.mp3', dice_land_2: './sfx/dice_land_2.mp3', dice_shake: './sfx/dice_shake.mp3', push: './sfx/push.mp3' }, { sfx: 0.9, music: 0.45, amb: 0.3 });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', amb: './sfx/amb.mp3', dice_land_1: './sfx/dice_land_1.mp3', dice_land_2: './sfx/dice_land_2.mp3', dice_hit_1: './sfx/dice_hit_1.mp3', dice_hit_2: './sfx/dice_hit_2.mp3', dice_hit_3: './sfx/dice_hit_3.mp3', dice_hit_4: './sfx/dice_hit_4.mp3', dice_hit_5: './sfx/dice_hit_5.mp3', dice_hit_6: './sfx/dice_hit_6.mp3', dice_hit_7: './sfx/dice_hit_7.mp3', dice_shake: './sfx/dice_shake.mp3', push: './sfx/push.mp3' }, { sfx: 0.9, music: 0.45, amb: 0.3 });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 /** the table the player wants for the next roll (starts as what the server holds) */
@@ -308,10 +308,10 @@ async function roll() {
     setBalance(r.balance - r.win + r.refund);
     dice3.glow(false);
     // every bounce makes its own knock, timed to the dice
-    await dice3.roll(r.dice[0], r.dice[1], { fast: st.fast, calm: st.reduced, onHit: (die) => {
-      // Chris's gentle take, once per die as it first lands (it carries its own little bounces)
-      audio.play(die ? 'dice_land_2' : 'dice_land_1', { gain: die ? 0.7 : 0.85, rate: 0.94 + Math.random() * 0.12 });
-    } });
+    await dice3.roll(r.dice[0], r.dice[1], { fast: st.fast, calm: st.reduced, onHit: (_die, v) => {
+      // a knock on every bounce, louder the harder it hits, seven takes at varied pitch
+      audio.play(take('dice_hit', 7), { gain: Math.min(0.6, 0.12 + v * 0.05), rate: 0.9 + Math.random() * 0.2 });
+    }, onClash: (v) => audio.play(take('dice_hit', 7), { gain: Math.min(0.5, 0.1 + v * 0.05), rate: 1.2 + Math.random() * 0.15 }) });
     st.lastDice = r.dice;
     showResult(r, pointBefore);
     await payout(r);
