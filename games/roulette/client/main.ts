@@ -480,7 +480,7 @@ async function payout(r: BetRes, staked: number) {
     });
   });
   if (!winners.length) {
-    audio.play('lose', { gain: 0.6 });
+    audio.play('push', { gain: 0.9 });
     await Promise.all(sweep);
     losers.forEach((c, i) => gsap.to(c, { autoAlpha: 1, duration: 0.3, delay: i * 0.02 }));
     setBalance(r.balance);
