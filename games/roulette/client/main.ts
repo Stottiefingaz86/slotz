@@ -167,7 +167,7 @@ function wheelSvg() {
       <radialGradient id="rw-bowl" cx="50%" cy="42%" r="58%"><stop offset=".7" stop-color="#1b1e23"/><stop offset="1" stop-color="#101215"/></radialGradient>
       <radialGradient id="rw-track" cx="50%" cy="50%" r="50%"><stop offset=".86" stop-color="#121418"/><stop offset="1" stop-color="#1a1d22"/></radialGradient>
       <linearGradient id="rw-chrome" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dfe3e8"/><stop offset="1" stop-color="#8a929c"/></linearGradient>
-      <radialGradient id="rw-cone" cx="42%" cy="34%" r="75%"><stop offset="0" stop-color="#5c636d"/><stop offset=".45" stop-color="#30353c"/><stop offset="1" stop-color="#15171b"/></radialGradient>
+      <radialGradient id="rw-cone" cx="40%" cy="30%" r="78%"><stop offset="0" stop-color="#5a616b"/><stop offset=".5" stop-color="#363b43"/><stop offset=".85" stop-color="#22262b"/><stop offset="1" stop-color="#16181c"/></radialGradient>
       <radialGradient id="rw-ball" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#e9ecf0"/><stop offset="1" stop-color="#8d96a1"/></radialGradient>
       <radialGradient id="rw-pocket" cx="50%" cy="50%" r="50%"><stop offset=".53" stop-color="#000" stop-opacity=".55"/><stop offset=".66" stop-color="#000" stop-opacity="0"/></radialGradient>
       <linearGradient id="rw-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient>
@@ -197,7 +197,16 @@ function render() {
       <main class="stage" data-stage>
         <div class="felt" aria-hidden="true"></div>
         <div class="tablewrap">
-          <div class="wheelwrap" data-wheel><div class="w3">${Array.from({ length: 9 }, (_, i) => `<i class="lay" style="--z:${(i + 1) * 3.5}"></i>`).join('')}${wheelSvg()}<i class="wlight" aria-hidden="true"></i><div class="turret"><svg viewBox="0 0 40 70" aria-hidden="true"><path class="tb" d="M6 66h28l-3-7H9z"/><path class="ts" d="M14 59c0-10 3-19 3-27h6c0 8 3 17 3 27z"/><rect class="tc" x="12" y="24" width="16" height="8" rx="3"/><circle class="tk" cx="20" cy="16" r="9"/></svg></div></div><div class="result" data-result hidden><b data-res-n></b></div></div>
+          <div class="wheelwrap" data-wheel><div class="w3">${Array.from({ length: 9 }, (_, i) => `<i class="lay" style="--z:${(i + 1) * 3.5}"></i>`).join('')}${wheelSvg()}<i class="wshade" aria-hidden="true"></i><i class="wlight" aria-hidden="true"></i><div class="turret"><svg viewBox="0 0 40 72" aria-hidden="true"><defs>
+  <linearGradient id="tu-cyl" x1="0" x2="1"><stop offset="0" stop-color="#6d7681"/><stop offset=".28" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#c3c9d1"/><stop offset=".82" stop-color="#7c8590"/><stop offset="1" stop-color="#4c535c"/></linearGradient>
+  <radialGradient id="tu-ball" cx="36%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#e3e7ec"/><stop offset=".8" stop-color="#8a939e"/><stop offset="1" stop-color="#5b636d"/></radialGradient>
+  <radialGradient id="tu-base" cx="40%" cy="20%" r="90%"><stop offset="0" stop-color="#e6eaee"/><stop offset=".6" stop-color="#8d96a1"/><stop offset="1" stop-color="#454c55"/></radialGradient></defs>
+  <ellipse cx="20" cy="68" rx="17" ry="3.4" fill="rgba(0,0,0,.45)"/>
+  <path d="M5 67c0-4 7-7 15-7s15 3 15 7c0 1.8-6.7 3.2-15 3.2S5 68.8 5 67z" fill="url(#tu-base)"/>
+  <path d="M15 61c.6-9 2.4-17 2.6-26h4.8c.2 9 2 17 2.6 26z" fill="url(#tu-cyl)"/>
+  <rect x="12" y="27" width="16" height="8" rx="4" fill="url(#tu-cyl)"/>
+  <circle cx="20" cy="17" r="10" fill="url(#tu-ball)"/>
+  <ellipse cx="16.5" cy="13" rx="3.4" ry="2.2" fill="rgba(255,255,255,.85)"/></svg></div></div><div class="result" data-result hidden><b data-res-n></b></div></div>
           <div class="boardwrap">${boardHtml()}<p class="tip" data-tip>Tap a number, or the line between numbers, to place a chip</p></div>
         </div>
         <div class="hud" data-hud>

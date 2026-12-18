@@ -618,3 +618,15 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 .stage.betting .wlight { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .wlight { animation: none; } }
 .wlight { padding: 3.5px; filter: drop-shadow(0 0 8px rgba(120,180,255,.95)) drop-shadow(0 0 2px #fff); }
+/* depth: a domed cone, recessed pockets, a light falling across the wheel, a stepped rim side */
+.wheel circle[fill="url(#rw-cone)"] { fill: url(#rw-cone) !important; }
+.wheel circle[fill="url(#rw-pocket)"] { display: block; }
+.wheel .cone-edge { stroke: rgba(255,255,255,.1); stroke-width: 1.5; }
+.wheel defs + circle { fill: url(#rw-bowl) !important; }
+.wshade { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; transform: translateZ(.3px);
+  background: radial-gradient(60% 60% at 34% 26%, rgba(255,255,255,.14), rgba(255,255,255,0) 60%), radial-gradient(closest-side, rgba(0,0,0,0) 82%, rgba(0,0,0,.35) 100%); }
+.w3 .lay { background: #23272d; }
+.w3 .lay:nth-of-type(n+4) { background: #1c1f24; }
+.w3 .lay:nth-of-type(n+7) { background: #15171b; }
+.wheel .ball { filter: drop-shadow(0 3px 3px rgba(0,0,0,.75)); }
+.turret { width: 15%; }
