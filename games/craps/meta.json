@@ -1,0 +1,17 @@
+{
+  "name": "Craps",
+  "studio": "Raw Originals",
+  "tags": [
+    "new",
+    "originals"
+  ],
+  "status": "live",
+  "releasedAt": "2026-12-18T18:50:00Z",
+  "description": "Full casino craps with real 3D dice. Bet the Pass Line, back it with true odds, then play Come, Place, Field, Hardways and one-roll props. Bets stay up between rolls, 98.59% RTP on the Pass Line, odds with no house edge, and provably fair: every roll comes from your own seeds.",
+  "original": {
+    "mechanic": "craps",
+    "rtp": 0.9859,
+    "maxWinX": 31,
+    "volatility": "you choose"
+  }
+}

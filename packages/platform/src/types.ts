@@ -29,7 +29,7 @@ export interface Limits {
 }
 
 /** games settled from the player's seeds alone, with no pre-simulated books */
-export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'chicken', 'scratch', 'blackjack'];
+export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'];
 
 export interface GameEntry {
   id: string;
@@ -278,6 +278,8 @@ export interface Session {
   chicken?: ChickenState;
   /** Blackjack: the hand in progress (the shoe stays on the server until the hand is over) */
   blackjack?: BlackjackState;
+  /** Craps: the table (point and the bets still up); every roll is its own round */
+  craps?: { point: number; bets: Record<string, number> };
 }
 
 export interface BlackjackState {

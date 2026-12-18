@@ -2,6 +2,7 @@ import { rowAt, type BookSource } from './books.js';
 import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from './plinko.js';
 import type { PlinkoRisk } from './plinko.js';
 import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
+import { CRAPS_RTP, crapsChange, crapsDice, crapsRoll, crapsTableFromTag, crapsTableTag, crapsTotal, type CrapsTable } from './craps.js';
 import { ROULETTE_RTP, rouletteBetsFromTag, rouletteBetsTag, rouletteInt, roulettePocket, rouletteReturn, rouletteTotal, rouletteValid, type RouletteBet } from './roulette.js';
 import { diceChanceOf, diceInt, diceMultiplier, dicePointsFromTag, dicePointsTag, diceRollK, diceValidRange, diceWinsRange, type DiceMode } from './dice.js';
 import { SCRATCH_RTP, scratchCard, scratchPay } from './scratch.js';
@@ -2899,6 +2900,14 @@ export class Platform {
     const prev = await this.store.list('sessions', { where: { playerId: s.playerId, gameId: s.gameId } as Partial<Session>, limit: 20 });
     for (const o of prev) {
       if (o.id === s.id || o.mode !== s.mode || (o.tournamentId ?? '') !== (s.tournamentId ?? '')) continue;
+      // craps: bets left up on the table follow the player to the new session
+      if (o.craps && crapsTotal(o.craps.bets) > 0 && !s.craps) {
+        s.craps = o.craps;
+        if (s.mode === 'fun') s.funBalance = o.funBalance;
+        o.craps = undefined;
+        await this.store.put('sessions', o);
+        await this.store.put('sessions', s);
+      }
       const bj = o.blackjack && o.blackjack.game.phase !== 'done' ? o.blackjack : undefined;
       const ch = o.chicken?.status === 'open' ? o.chicken : undefined;
       if (!bj && !ch) continue;
@@ -3687,6 +3696,105 @@ export class Platform {
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, pocket: r.bookId, x: r.x, win: r.win, balance: r.balance };
   }
 
+  // ------------------------------------------------------------------ craps (originals)
+  /** the table as it stands: the point and every bet still up */
+  async crapsState(token: string) {
+    const s = await this.session(token);
+    const game = await this.store.get('games', s.gameId);
+    if (!game || game.mechanic !== 'craps') throw new PlatformError('BAD_REQUEST', 'not a craps game');
+    const balance = await this.crashBalance(s);
+    return { point: s.craps?.point ?? 0, bets: s.craps?.bets ?? {}, balance };
+  }
+
+  /**
+   * One roll. `table` is every bet the player wants up for this roll: anything new is debited, anything
+   * taken down is returned, then the dice settle what they settle and the rest stays on the table.
+   * The round's bet is what went on this roll; its win is what came back (winnings plus anything taken down).
+   */
+  async crapsRollDice(token: string, req: { table: CrapsTable }) {
+    const s = await this.session(token);
+    if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
+    const game = await this.store.get('games', s.gameId);
+    if (!game || game.mechanic !== 'craps') throw new PlatformError('BAD_REQUEST', 'not a craps game');
+    const op = await this.operator(s.operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const cfg = this.gameCfg(op, game);
+    if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
+    const p = await this.player(s.playerId);
+    if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    const cur = s.craps ?? { point: 0, bets: {} };
+    const want: CrapsTable = {};
+    for (const [k, v] of Object.entries(req.table ?? {})) if (Math.round(Number(v)) > 0) want[k] = Math.round(Number(v));
+    const ch = crapsChange(cur, want);
+    if ('error' in ch) throw new PlatformError('BAD_REQUEST', ch.error);
+    if (!crapsTotal(want)) throw new PlatformError('BAD_REQUEST', 'put a bet on the table');
+    const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
+    if (ch.add * fx > op.limits.maxBet * 1.02 || crapsTotal(want) * fx < op.limits.minBet * 0.98) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+
+    const seeds = await this.seeds(s);
+    seeds.nonce += 1;
+    await this.store.put('seeds', seeds);
+    const dice = await crapsDice(seeds.serverSeed, seeds.clientSeed, seeds.nonce);
+    const before = { point: cur.point, bets: want };
+    const res = crapsRoll(before, dice);
+    const bet = ch.add, win = res.paid + ch.refund;
+    const round: Round = {
+      id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
+      currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: res.sum, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
+      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: dice[0] * 10 + dice[1], status: 'open',
+      tags: ['craps', `pt:${cur.point}`, `t:${crapsTableTag(want)}`, `rf:${ch.refund}`], createdAt: this.now(),
+    };
+    await this.store.put('rounds', round);
+    let balance: Micros;
+    if (s.mode === 'fun') {
+      if (s.funBalance! < bet) {
+        await this.store.put('rounds', { ...round, status: 'failed', error: 'INSUFFICIENT_FUNDS' });
+        throw new PlatformError('INSUFFICIENT_FUNDS');
+      }
+      s.funBalance = s.funBalance! - bet + win;
+      balance = s.funBalance;
+    } else {
+      balance = await this.crashBalance(s);
+      if (bet > 0) {
+        const debit: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
+        try {
+          balance = await this.wallet(op).debit(op, p, debit);
+          await this.tx(debit, op, p, 'ok', balance);
+        } catch (e) {
+          const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
+          await this.tx(debit, op, p, 'failed', undefined, code);
+          await this.store.put('rounds', { ...round, status: 'failed', error: code });
+          throw e;
+        }
+      }
+      round.status = 'debited';
+      await this.store.put('rounds', round);
+      if (win > 0) {
+        const credit: WalletCall = { txId: `${round.id}:win`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: win, type: 'win' };
+        try {
+          balance = await this.wallet(op).credit(op, p, credit);
+          await this.tx(credit, op, p, 'ok', balance);
+        } catch (e) {
+          await this.tx(credit, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+          s.craps = { point: res.point, bets: res.bets };
+          await this.store.put('sessions', s);
+          await this.store.put('rounds', { ...round, win, payoutX: bet ? win / bet : 0, error: 'WIN_PENDING' });
+          throw new PlatformError('WALLET_ERROR', 'win pending: it will be paid when the wallet answers');
+        }
+      }
+    }
+    s.craps = { point: res.point, bets: res.bets };
+    await this.store.put('sessions', s);
+    round.win = win;
+    round.payoutX = bet ? win / bet : 0;
+    round.status = 'closed';
+    round.closedAt = this.now();
+    await this.store.put('rounds', round);
+    await this.rollup(round, CRAPS_RTP);
+    for (const l of this.listeners) l({ type: 'round', round });
+    return { roundId: round.id, nonce: round.nonce, serverSeedHash: round.serverSeedHash, dice, sum: res.sum, point: res.point, bets: res.bets, events: res.events, staked: bet, refund: ch.refund, win, balance };
+  }
+
   // ------------------------------------------------------------------ chicken (originals)
   /**
    * A crossing: chickenStart (debit; car slots fixed from the seeds) → chickenStep… → chickenCashout,
@@ -4079,7 +4187,7 @@ export class Platform {
    */
   async roundRecord(roundId: string): Promise<{ kind: 'game'; launchUrl: string } | { kind: string; ok: boolean; [k: string]: unknown }> {
     const r = await this.round(roundId);
-    const orig = ['plinko', 'wheel', 'dice', 'roulette', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
+    const orig = ['plinko', 'wheel', 'dice', 'roulette', 'craps', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
     if (!orig) return { kind: 'game', ...(await this.replaySession(roundId)) };
     const v = (await this.verify(roundId)) as Record<string, unknown> & { ok: boolean; reason?: string };
     const tag = (k: string) => r.tags.find((t) => t.startsWith(k + ':'))?.slice(k.length + 1);
@@ -4096,6 +4204,7 @@ export class Platform {
     }
     if (orig === 'dice') return { ...base, roll: Number(v.bookId) / 100, mode: tag('mode'), points: dicePointsFromTag(tag('pts') ?? ''), multiplier: v.diceX };
     if (orig === 'roulette') return { ...base, pocket: Number(v.bookId), bets: rouletteBetsFromTag(tag('bets') ?? '') };
+    if (orig === 'craps') return { ...base, dice: v.dice, point: Number(tag('pt') ?? 0), table: crapsTableFromTag(tag('t') ?? ''), settled: v.events };
     if (orig === 'crash') return { ...base, crashX: v.crashX, cashedAt: r.win > 0 ? r.payoutX : null };
     if (orig === 'chicken') {
       const d = tag('difficulty') as ChickenDifficulty;
@@ -4233,6 +4342,13 @@ export class Platform {
     if (r.tags.includes('scratch')) {
       const card = await scratchCard(serverSeed, r.clientSeed, r.nonce);
       return { ok: card.ticket === r.ticket && card.x === r.bookId, ticket: card.ticket, bookId: card.x, card: { winning: card.winning, spots: card.spots }, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
+    if (r.tags.includes('craps')) {
+      const tg = (k: string) => r.tags.find((t) => t.startsWith(k + ':'))?.slice(k.length + 1) ?? '';
+      const dice = await crapsDice(serverSeed, r.clientSeed, r.nonce);
+      const res = crapsRoll({ point: Number(tg('pt')), bets: crapsTableFromTag(tg('t')) }, dice);
+      const win = res.paid + Number(tg('rf') || 0);
+      return { ok: dice[0] * 10 + dice[1] === r.ticket && res.sum === r.bookId && win === r.win, ticket: r.ticket, bookId: res.sum, dice, events: res.events, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('roulette')) {
       const bets = rouletteBetsFromTag(r.tags.find((t) => t.startsWith('bets:'))?.slice(5) ?? '');

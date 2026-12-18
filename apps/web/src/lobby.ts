@@ -192,7 +192,9 @@ if (!state.player) {
   store.set('player', state.player);
 }
 
-const isNew = (g: GameEntry) => Date.now() - Date.parse(g.releasedAt) < 30 * 86_400_000;
+/** a game is NEW for its first 7 days after release */
+const NEW_DAYS = 7;
+const isNew = (g: { releasedAt?: string; status?: string }) => g.status !== 'disabled' && Date.now() - (Date.parse(String(g.releasedAt ?? '')) || 0) < NEW_DAYS * 86_400_000;
 const byId = (id: string) => state.games.find((g) => g.id === id);
 
 // ------------------------------------------------------------------ addresses (every page is a link)
@@ -389,18 +391,8 @@ const isOriginalGame = (g: LobbyGame) => kindOf(g) === 'originals';
  * then the newest; kinds take turns (slot, Original, slot …) so it never mirrors another row. Scratch cards last.
  */
 /** a game's spotlight: set on the game, or by the badge staff gave its banner (Lobby content) */
-/** the newest release is NEW: when another game ships, the badge moves to it automatically */
-function newestId(): string {
-  let best = '', at = -1;
-  for (const g of state.games) {
-    if (g.status !== 'live') continue;
-    const t = Date.parse(String(g.releasedAt ?? '')) || 0;
-    if (t > at) (at = t), (best = g.id);
-  }
-  return best;
-}
 function spotOf(g: LobbyGame): string {
-  if (g.id === newestId()) return 'new';
+  if (isNew(g)) return 'new';
   if (g.spotlight) return g.spotlight;
   const b = [...(content.homeBanners ?? []), ...(content.casinoBanners ?? [])].find((x) => x.on && x.kind === 'game' && x.gameId === g.id && x.badge);
   return b?.badge ?? '';
@@ -460,7 +452,7 @@ function tile(g: LobbyGame) {
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
   const li = TILE_LOGOS.indexOf(g.id);
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${g.id === newestId() ? `<span class="t-new">${svg('new')}New</span>` : ''}
+    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${isNew(g) ? `<span class="t-new">${svg('new')}New</span>` : ''}
     <div class="tile-acts">
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
     </div>

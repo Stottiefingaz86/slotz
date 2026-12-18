@@ -45,6 +45,8 @@ const game: Record<string, Handler> = {
   bjStart: (p, a) => p.bjStart(a.session, { bet: Number(a.bet), pp: Number(a.pp ?? 0), t21: Number(a.t21 ?? 0) }),
   bjAct: (p, a) => p.bjAct(a.session, a.action as never),
   scratchBet: (p, a) => p.scratchBet(a.session, { bet: Number(a.bet) }),
+  crapsState: (p, a) => p.crapsState(a.session),
+  crapsRoll: (p, a) => p.crapsRollDice(a.session, { table: a.table && typeof a.table === 'object' ? Object.fromEntries(Object.entries(a.table as Record<string, unknown>).map(([k, v]) => [String(k), Number(v)])) : {} }),
   rouletteBet: (p, a) => p.rouletteBet(a.session, { bets: Array.isArray(a.bets) ? (a.bets as { key: unknown; amount: unknown }[]).map((b) => ({ key: String(b.key), amount: Number(b.amount) })) : [] }),
   diceBet: (p, a) => p.diceBet(a.session, { bet: Number(a.bet), mode: a.mode as never, points: Array.isArray(a.points) ? (a.points as unknown[]).map(Number) : undefined, target: a.target === undefined ? undefined : Number(a.target), over: a.over === true }),
   wheelBet: (p, a) => p.wheelBet(a.session, { bet: Number(a.bet), risk: a.risk as never, segments: Number(a.segments) }),

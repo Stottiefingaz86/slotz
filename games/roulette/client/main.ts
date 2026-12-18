@@ -235,7 +235,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', spin_take: './sfx/spin_take.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3', push: './sfx/push.mp3' });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', amb: './sfx/amb.mp3', spin_take: './sfx/spin_take.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3', push: './sfx/push.mp3' }, { sfx: 0.9, music: 0.45, amb: 0.3 });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 let bets = new Map<string, number>();

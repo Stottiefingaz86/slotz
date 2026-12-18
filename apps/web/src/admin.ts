@@ -693,6 +693,14 @@ function recordStage(rec: RoundRec) {
     return `<div class="rp-rec"><div style="display:flex;align-items:center;gap:16px;margin-bottom:12px"><span style="width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:${col};color:#fff;font-weight:900;font-size:26px;box-shadow:0 0 0 3px #fff">${n}</span><b>Landed on ${n}</b></div>
       <table class="tb"><thead><tr><th>Bet</th><th>Stake</th></tr></thead><tbody>${bets.map((b) => `<tr><td>${esc(b.key)}</td><td>${(b.amount / 1e6).toFixed(2)}</td></tr>`).join('')}</tbody></table>${res}</div>`;
   }
+  if (rec.kind === 'craps') {
+    // the two dice, the point before the roll, and every bet on the table and how it settled
+    const d = (rec.dice as number[]) ?? [], table = (rec.table as Record<string, number>) ?? {}, ev = (rec.settled as { key: string; result: string; paid: number; to?: string }[]) ?? [];
+    const die = (v: number) => `<span style="width:52px;height:52px;border-radius:12px;display:grid;place-items:center;background:#f6f7fa;color:#0b0c0f;font-weight:900;font-size:24px">${v}</span>`;
+    const outcome = (k: string) => { const e = ev.find((x) => x.key === k); return e ? `${e.result}${e.to ? ' → ' + e.to : ''}${e.paid ? ' · ' + (e.paid / 1e6).toFixed(2) : ''}` : 'stays up'; };
+    return `<div class="rp-rec"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">${d.map(die).join('')}<b>${(d[0] ?? 0) + (d[1] ?? 0)} · ${rec.point ? `point ${rec.point}` : 'come-out roll'}</b></div>
+      <table class="tb"><thead><tr><th>Bet</th><th>Stake</th><th>Result</th></tr></thead><tbody>${Object.entries(table).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${(v / 1e6).toFixed(2)}</td><td>${esc(outcome(k))}</td></tr>`).join('')}</tbody></table>${res}</div>`;
+  }
   if (rec.kind === 'dice') {
     // the bar from 0 to 100: red underneath, the winning windows green on top, the roll marked where it landed
     const roll = rec.roll as number, mode = String(rec.mode), p = (rec.points as number[]) ?? [], W = 520, x0 = 20, x1 = W - 20;
@@ -2228,7 +2236,7 @@ async function reconPage(q: URLSearchParams) {
 // ------------------------------------------------------------------ free spins
 
 function grantDialog(done: () => void, pre?: { operatorId: string; playerId: string }) {
-  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'dice', 'roulette', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
+  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
   const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
   const { panel, close } = modal(`<span class="kicker">Free spins</span><h2>Give free spins</h2>
     <p class="muted small">The player sees them the next time they open one of the games. Spins cost them nothing; wins go to their balance tagged with the campaign, so the casino can apply its own bonus rules.</p>
