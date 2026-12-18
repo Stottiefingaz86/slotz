@@ -198,6 +198,10 @@ function jetSprite() {
   return { cv: out, S, ax: 66 + pad, ay: 36 + pad };
 }
 
+/** our holo foil, for the countdown bar */
+const HOLO = new Image();
+HOLO.src = './art/holo.jpg';
+
 export class Graph {
   private ctx: CanvasRenderingContext2D;
   private w = 0;
@@ -1187,19 +1191,26 @@ export class Graph {
     c.shadowBlur = 24;
     c.fillText(`${f.secondsLeft.toFixed(1)}s`, this.w / 2, cy + size * 0.35);
     c.shadowBlur = 0;
-    const bw = Math.min(280, this.w * 0.5), bh = 6, bx = this.w / 2 - bw / 2, by = cy + size * 1.5;
+    const bw = Math.min(280, this.w * 0.5), bh = 9, bx = this.w / 2 - bw / 2, by = cy + size * 1.5;
     c.fillStyle = 'rgba(255,255,255,0.14)';
     c.beginPath();
-    c.roundRect(bx, by, bw, bh, 3);
+    c.roundRect(bx, by, bw, bh, 4.5);
     c.fill();
-    const g = c.createLinearGradient(bx, 0, bx + bw, 0);
-    g.addColorStop(0, violet());
-    g.addColorStop(1, PINK);
-    c.fillStyle = g;
-    c.shadowColor = violet();
-    c.shadowBlur = 12;
+    // the bar is our holographic foil, drifting slowly, with a soft white sheen and no coloured glow
+    const fill = Math.max(bh, bw * f.countdown);
+    if (HOLO.complete && HOLO.naturalWidth) {
+      const pat = c.createPattern(HOLO, 'repeat')!;
+      const drift = (performance.now() / 40) % HOLO.naturalWidth;
+      pat.setTransform(new DOMMatrix().translate(bx - drift, by - 60).scale(0.35));
+      c.fillStyle = pat;
+    } else c.fillStyle = '#d9dcff';
     c.beginPath();
-    c.roundRect(bx, by, Math.max(bh, bw * f.countdown), bh, 3);
+    c.roundRect(bx, by, fill, bh, 4.5);
+    c.fill();
+    const sheen = c.createLinearGradient(0, by, 0, by + bh);
+    sheen.addColorStop(0, 'rgba(255,255,255,.55)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    c.fillStyle = sheen;
     c.fill();
     c.restore();
   }
