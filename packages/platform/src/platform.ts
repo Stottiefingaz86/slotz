@@ -2766,7 +2766,8 @@ export class Platform {
       p = { ...(await this.player(p.id)), missionWeek: { week, tier: vip.level.tier } };
       await this.store.put('players', p);
     }
-    const tier = p.missionWeek!.tier as TierId;
+    // weeks saved before Unranked went away carry 'none': that player is on Bronze now
+    const tier = tierOf(p.missionWeek!.tier as TierId).id;
     const games = await this.missionGames(op);
     const names = new Map(games.map((g) => [g.id, g]));
     const plan = weekPlan(week, tier, games);

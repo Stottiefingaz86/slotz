@@ -60,8 +60,9 @@ export const LEVELS: Level[] = TIERS.flatMap((t) =>
   t.id === 'none' ? [{ index: 0, tier: t.id, sub: 0, name: t.name, min: 0 }] : t.mins.map((min, i) => ({ index: 0, tier: t.id, sub: i + 1, name: t.mins.length > 1 ? `${t.name} ${i + 1}` : t.name, min })),
 ).map((l, i) => ({ ...l, index: i }));
 
-export const tierOf = (id: TierId) => TIERS.find((t) => t.id === id)!;
-export const tierIndex = (id: TierId) => TIERS.findIndex((t) => t.id === id);
+/** a tier by id; the old 'Unranked' ('none', from before everyone started on Bronze) reads as Bronze */
+export const tierOf = (id: TierId) => TIERS.find((t) => t.id === id) ?? TIERS[0]!;
+export const tierIndex = (id: TierId) => Math.max(0, TIERS.findIndex((t) => t.id === id));
 
 /** the level reached with this much wagered (USD) */
 export function levelFor(wageredUsd: number): Level {

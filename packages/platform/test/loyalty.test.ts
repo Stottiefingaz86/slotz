@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DemoBookSource } from '../src/books.js';
 import { HOUSE } from '../src/dispatch.js';
-import { LEVELS, levelFor, levelUpOwed, weekPlan, weekOf, dayOfWeek, weekStart } from '../src/loyalty.js';
+import { LEVELS, levelFor, levelUpOwed, weekPlan, weekOf, dayOfWeek, weekStart, tierOf, tierIndex } from '../src/loyalty.js';
 import { Platform } from '../src/platform.js';
 import { MemoryStore } from '../src/store.js';
 import { MICRO, type GameEntry } from '../src/types.js';
@@ -128,5 +128,14 @@ describe('chat money', () => {
     expect(s.amount).toBe(5 * MICRO);
     await expect(p.chatSpend(HOUSE, 'ann', 'USDT', 'tip', 1001, 'bob')).rejects.toThrow();
     await expect(p.chatSpend(HOUSE, 'ann', 'USDT', 'tip', 0.5, 'bob')).rejects.toThrow();
+  });
+});
+
+describe('Unranked is gone', () => {
+  it("reads a week saved with the old 'none' tier as Bronze", () => {
+    expect(tierOf('none').id).toBe('bronze');
+    expect(tierIndex('none')).toBe(0);
+    const games = [{ id: 'thunder-wheel', name: 'Power Monger', kind: 'slots' as const, spins: true }];
+    expect(weekPlan(weekOf(WED), 'none', games)).toEqual(weekPlan(weekOf(WED), 'bronze', games));
   });
 });
