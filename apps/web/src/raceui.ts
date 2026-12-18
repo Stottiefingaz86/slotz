@@ -151,7 +151,15 @@ function hero(r: Race) {
   const flag = `<i class="rc3-flag" aria-hidden="true" style="--m:url('data:image/svg+xml,${encodeURIComponent(ink)}')"><b></b></i>`;
   return `<div class="ob-spins-art ob-foil rc3-art"><img src="art/banners/race.jpg" alt=""><i class="ob-art-fade" aria-hidden="true"></i>${c.foil}${flag}
     <div class="ob-art-c"><span class="ob-sticker">Daily Race</span><b class="vmx-big rc3-big">${usd0(r.poolUsd)}</b>
-      <div class="rc3-strip"><span class="rc3-clock"><small>Ends in</small><b><span data-rc-h>${pad(p.h)}</span>:<span data-rc-m>${pad(p.m)}</span>:<span data-rc-s>${pad(p.s)}</span></b></span></div></div>
+      <div class="rc3-strip"><span class="rc3-clock"><small>Ends in</small><b><span data-rc-h>${pad(p.h)}</span>:<span data-rc-m>${pad(p.m)}</span>:<span data-rc-s>${pad(p.s)}</span></b></span>
+        <span class="rc3-how"><button type="button" data-rc-how aria-expanded="false">${c.svg('info')}How it works</button>
+          <span class="rc3-tip" role="tooltip"><b>How the race works</b><ul>
+            <li>Every real-money bet on any game counts, at its value in US dollars.</li>
+            <li>The more you wager today, the higher you climb.</li>
+            <li>The top ${r.paid} share ${usd0(r.poolUsd)}: higher places win more.</li>
+            <li>The race runs 00:00 to 24:00 UTC, then starts again.</li>
+            <li>Prizes wait in Rewards the next day, ready to claim.</li>
+          </ul></span></span></div></div>
   </div>`;
 }
 /** you: place, prize and wager, and exactly what it takes to move up */
@@ -232,6 +240,13 @@ export async function open() {
   c.foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
   panel.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
+    const how = panel.querySelector<HTMLElement>('.rc3-how');
+    if (t.closest('[data-rc-how]') && how) {
+      const open = how.classList.toggle('open');
+      how.querySelector('button')!.setAttribute('aria-expanded', String(open));
+      return;
+    }
+    if (how && !t.closest('.rc3-tip')) how.classList.remove('open');
     const b = t.closest<HTMLButtonElement>('[data-rc-pg]');
     if (!b || b.disabled) return;
     const r = race ?? r0;
