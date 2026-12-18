@@ -157,7 +157,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', amb: './sfx/amb.mp3', dice_land_1: './sfx/dice_land_1.mp3', dice_land_2: './sfx/dice_land_2.mp3', dice_hit_1: './sfx/dice_hit_1.mp3', dice_hit_2: './sfx/dice_hit_2.mp3', dice_hit_3: './sfx/dice_hit_3.mp3', dice_hit_4: './sfx/dice_hit_4.mp3', dice_hit_5: './sfx/dice_hit_5.mp3', dice_hit_6: './sfx/dice_hit_6.mp3', dice_hit_7: './sfx/dice_hit_7.mp3', push: './sfx/push.mp3' }, { sfx: 0.9, music: 0.45, amb: 0.3 });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', amb: './sfx/amb.mp3', dice_land_1: './sfx/dice_land_1.mp3', dice_land_2: './sfx/dice_land_2.mp3', dice_hit_1: './sfx/dice_hit_1.mp3', dice_hit_2: './sfx/dice_hit_2.mp3', dice_hit_3: './sfx/dice_hit_3.mp3', dice_hit_4: './sfx/dice_hit_4.mp3', dice_hit_5: './sfx/dice_hit_5.mp3', dice_hit_6: './sfx/dice_hit_6.mp3', dice_hit_7: './sfx/dice_hit_7.mp3', push: './sfx/push.mp3' }, { sfx: 0.9, music: 0.45, amb: 0.45 });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 /** the table the player wants for the next roll (starts as what the server holds) */

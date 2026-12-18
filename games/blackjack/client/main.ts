@@ -177,7 +177,7 @@ function setBets(b: Bets, remember = true) {
 const audio = new GameAudio({
   music_base: './sfx/music_base.mp3',
   amb: './sfx/amb.mp3',
-}, { sfx: 0.9, music: 0.45, amb: 0.3 });
+}, { sfx: 0.9, music: 0.45, amb: 0.45 });
 audio.song('music_base');
 /** numbered takes (deal_1, _2 …): pick one of those loaded, so a card never sounds twice the same */
 const TAKES: Record<string, number> = { deal: 3, flip: 2, chip: 4 };
