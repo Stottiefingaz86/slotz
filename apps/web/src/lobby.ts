@@ -2337,14 +2337,21 @@ function lockZoom() {
   // double-tap zoom is off through touch-action: manipulation (which also drops the 300ms tap delay)
 }
 
-/** the phone dock tucks in while the page scrolls (only Home stays) and springs back out when it stops, like Stake's */
+/** the phone dock tucks in while you scroll down (only Home stays), and springs back out the moment you scroll up
+ *  or stop, like Stake's */
 let dockIdle: ReturnType<typeof setTimeout> | undefined;
+let dockY = scrollY;
 addEventListener(
   'scroll',
   () => {
+    const y = scrollY;
+    const dy = y - dockY;
+    dockY = y;
     if (!matchMedia('(max-width: 767px)').matches || document.body.classList.contains('playing')) return;
-    document.body.classList.add('dock-min');
     clearTimeout(dockIdle);
+    // up (or bouncing back at the top): out straight away
+    if (dy < -2 || y <= 0) return void document.body.classList.remove('dock-min');
+    if (dy > 2) document.body.classList.add('dock-min');
     dockIdle = setTimeout(() => document.body.classList.remove('dock-min'), 240);
   },
   { passive: true },
