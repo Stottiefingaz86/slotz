@@ -258,10 +258,12 @@ export function mountWheel(host: HTMLElement): Wheel3D {
     cone.push([r, 0.0 + 0.1 * Math.sin((t * Math.PI) / 2) ** 1.4]);
   }
   // the cone: grey metal that catches the same rainbow reflections as the turret, turning with the rotor
-  rotor.add(lathe(cone, new THREE.MeshStandardMaterial({ color: 0x9a9ea5, metalness: 1, roughness: 0.14, envMap: pmrem.fromEquirectangular(holoStudio(true)).texture, envMapIntensity: 0.8 })));
+  const centre = new THREE.Group();
+  centre.add(lathe(cone, new THREE.MeshStandardMaterial({ color: 0x9a9ea5, metalness: 1, roughness: 0.14, envMap: pmrem.fromEquirectangular(holoStudio(true)).texture, envMapIntensity: 0.8 })));
   const coneBead = new THREE.Mesh(new THREE.TorusGeometry(R_CONE, 0.014, 10, 200), satin);
   coneBead.rotation.x = Math.PI / 2;
-  rotor.add(coneBead);
+  centre.add(coneBead);
+  scene.add(centre);
   // the turret: base, stem, collar, cross arms with ball ends, knob
   const turret = new THREE.Group();
   const H = 0.1; // top of the cone
@@ -326,7 +328,7 @@ export function mountWheel(host: HTMLElement): Wheel3D {
     setRotor(deg) {
       rotor.rotation.y = (-deg * Math.PI) / 180;
       // the turret spins on its own spindle, slower than the number ring, so the two visibly slip past each other
-      turret.rotation.y = (-deg * 0.45 * Math.PI) / 180;
+      turret.rotation.y = centre.rotation.y = (-deg * 0.45 * Math.PI) / 180;
     },
     setBall(deg, r) {
       const a = (deg * Math.PI) / 180, rr = r * U;
