@@ -22,7 +22,7 @@ Reference study: `research/rainbet-blackjack-teardown.md`.
 - Rounds keep a shoe fingerprint and the action letters, so `verify` can reshuffle and replay a hand.
 
 ## Client design decisions (Chris)
-- **Cards:** one big serif rank and its suit, no pip layouts, no court art, no frames ("just show number and suit… better than Rainbet").
+- **Cards:** one big bold rank and its suit, no pip layouts, no court art, no frames ("just show number and suit… better than Rainbet"). Ranks are Outfit at weight 800; the earlier Fraunces serif was replaced on 18 Dec (Chris: "looks like Times Roman, I want a bolder font").
 - **Card back:** graphite with a silver Slotzi S. No navy, no yellow logo.
 - **Table:** grey felt ("classy"). The chrome matches Chicken's layout in neutral grey.
 - **Layout:** cards sit side by side and scale down to fit, so a rank is never hidden.
