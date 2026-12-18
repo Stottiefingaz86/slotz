@@ -43,6 +43,7 @@ const VIEWS = [
   { id: 'scratch', label: 'Scratch Cards', icon: 'scratch' },
   { id: 'new', label: 'New Releases', icon: 'new' },
   { id: 'bonus-buy', label: 'Bonus Buy', icon: 'buy' },
+  { id: 'tourneys', label: 'Tournaments', icon: 'trophy' },
   { id: 'wheel', label: 'Wheel Games', icon: 'wheel' },
   { id: 'tumble', label: 'Tumbles', icon: 'tumble' },
 ] as const;
@@ -125,7 +126,7 @@ const CUSTOM: Record<string, string> = {
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
   // Slots: a lucky 777 (our own drawing; Casino wears the cherries)
-  reels: '<path fill="currentColor" d="M0.50,5.30L6.90,5.30L7.20,6.60L6.90,8.00L4.20,20.30L1.30,20.30L3.90,8.70L0.90,8.70L0.10,6.70ZM8.60,4.40L15.00,4.40L15.30,5.70L15.00,7.10L12.30,19.40L9.40,19.40L12.00,7.80L9.00,7.80L8.20,5.80ZM16.70,3.50L23.10,3.50L23.40,4.80L23.10,6.20L20.40,18.50L17.50,18.50L20.10,6.90L17.10,6.90L16.30,4.90Z"/>',
+  reels: '<defs><mask id="r7a" maskUnits="userSpaceOnUse"><rect width="24" height="24" fill="#fff"/><path d="M7.80,4.60L16.00,4.60L16.40,6.00L15.80,8.30L12.70,19.60L9.00,19.60L12.00,8.60L7.20,8.60Z" fill="#000" stroke="#000" stroke-width="1.7" stroke-linejoin="round"/></mask><mask id="r7b" maskUnits="userSpaceOnUse"><rect width="24" height="24" fill="#fff"/><path d="M14.80,3.80L23.00,3.80L23.40,5.20L22.80,7.50L19.70,18.80L16.00,18.80L19.00,7.80L14.20,7.80Z" fill="#000" stroke="#000" stroke-width="1.7" stroke-linejoin="round"/></mask></defs><path fill="currentColor" mask="url(#r7a)" d="M0.80,5.40L9.00,5.40L9.40,6.80L8.80,9.10L5.70,20.40L2.00,20.40L5.00,9.40L0.20,9.40Z"/><path fill="currentColor" mask="url(#r7b)" d="M7.80,4.60L16.00,4.60L16.40,6.00L15.80,8.30L12.70,19.60L9.00,19.60L12.00,8.60L7.20,8.60Z"/><path fill="currentColor" d="M14.80,3.80L23.00,3.80L23.40,5.20L22.80,7.50L19.70,18.80L16.00,18.80L19.00,7.80L14.20,7.80Z"/>',
   support: '<path fill="currentColor" d="M12 2.8a8.2 8.2 0 0 0-8.2 8.2v4.6A2.6 2.6 0 0 0 6.4 18.2h1a1.2 1.2 0 0 0 1.2-1.2v-4.6a1.2 1.2 0 0 0-1.2-1.2H5.9V11a6.1 6.1 0 0 1 12.2 0v.2h-1.5a1.2 1.2 0 0 0-1.2 1.2V17a1.2 1.2 0 0 0 1.2 1.2h1.5v.1c0 .65-.53 1.2-1.2 1.2h-3.2a1.4 1.4 0 1 0 0 2.1h3.2a3.3 3.3 0 0 0 3.3-3.3V11A8.2 8.2 0 0 0 12 2.8Z"/>',
 };
 const svg = (k: string, cls = 'ic'): string => {
@@ -2807,6 +2808,19 @@ document.addEventListener('click', (e) => {
   const c = (e.target as Element | null)?.closest?.<HTMLElement>('.gbn-card');
   if (c) crm('promo.clicked', { page: bannerKey, target: c.dataset.game ?? c.dataset.play ?? c.dataset.view ?? c.getAttribute('href') ?? '' });
 }, true);
+/** Casino → Tournaments: every tournament as a tile, live first; a tile opens the tournament (no trip to Promotions) */
+function casinoTours() {
+  const list = tours();
+  if (!list) {
+    void loadTours().then(() => state.view === 'tourneys' && renderContent());
+    return `<section class="ct"><div class="ct-h"><h2>${svg('trophy')}Tournaments</h2></div><div class="tp-grid">${'<div class="tc2 sk"><div class="tc2-art"></div><div class="tc2-b"><i></i><i></i><i></i></div></div>'.repeat(6)}</div></section>`;
+  }
+  const order: Record<string, number> = { live: 0, upcoming: 1, finished: 2 };
+  const shown = list.filter((t) => t.state !== 'finished').sort((a, b) => (order[a.state] ?? 3) - (order[b.state] ?? 3));
+  return `<section class="ct"><div class="ct-h"><h2>${svg('trophy')}Tournaments</h2><p>Everyone starts level on tournament credits. The top 10 by profit share the pool.</p></div>${
+    shown.length ? `<div class="tp-grid ct-grid">${shown.map(tourCard).join('')}</div>` : `<p class="pl-empty">No tournaments right now. New ones open every day.</p>`
+  }</section>`;
+}
 function renderContent() {
   // a new page always opens at the top
   if (state.view !== shownView) {
@@ -2853,6 +2867,10 @@ function renderContent() {
   if (!q && state.view === 'refer') {
     $('[data-content]').innerHTML = referPage();
     bindRefer($('[data-content]'));
+    return;
+  }
+  if (!q && state.view === 'tourneys') {
+    $('[data-content]').innerHTML = casinoTours();
     return;
   }
   if (!q && state.view === 'races') {

@@ -463,7 +463,7 @@ export function gameBlock(gameId: string) {
   const ts = forGame(gameId).filter((t) => t.state !== 'finished').sort((a, b) => order[a.state] - order[b.state] || a.startsAt - b.startsAt).slice(0, 3);
   if (!ts.length) return '';
   const line = (t: Tour) => (t.state === 'live' ? cd('Ends in', t.endsAt) : cd('Starts in', t.startsAt));
-  return `<section class="pl-card pl-tours"><div class="pl-ch"><h3>${c.svg('trophy')}Tournaments on this game</h3><button class="pl-link" data-view="tournaments">See all</button></div>
+  return `<section class="pl-card pl-tours"><div class="pl-ch"><h3>${c.svg('trophy')}Tournaments on this game</h3><button class="pl-link" data-view="tourneys">See all</button></div>
     <div class="pt-grid">${ts
       .map((t) => {
         const img = art(t);
