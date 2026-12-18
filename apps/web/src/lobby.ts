@@ -439,11 +439,15 @@ const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ?
 
 // ------------------------------------------------------------------ pieces
 
+/** games whose tile art carries the Raw Studio logo, in the order of art/tile-logos.png (a mask of each logo's letters,
+ *  so the logo can be lit as foil exactly where it's printed) */
+const TILE_LOGOS = ['blackjack', 'chicken', 'crash', 'plinko', 'wheel', 'thunder-wheel', 'lantern-lode', 'emerald-fortune', 'gold-bullion', 'tycoon-street'];
 function tile(g: LobbyGame) {
   const src = g.tile ?? g.thumb;
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
+  const li = TILE_LOGOS.indexOf(g.id);
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-    ${art}
+    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}
     <div class="tile-acts">
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
     </div>
@@ -1964,6 +1968,10 @@ function bannerCard(b: Banner) {
     'view:vip-match': () => 'data-vip-match',
     'view:wallet': () => 'data-wallet',
   };
+  // signed out, banners that need an account (Rewards, Missions) ask you to register instead
+  const needsAccount = !signedIn() && (b.link === 'view:rewards' || b.link === 'view:missions');
+  if (needsAccount) return bannerCard({ ...b, cta: 'Register', link: 'view:register' });
+  OPEN['view:register'] = () => 'data-signin="up"';
   const to = OPEN[b.link] ? OPEN[b.link]!() : b.link.startsWith('game:') ? `data-play="${esc(b.link.slice(5))}"` : b.link.startsWith('view:') ? `data-view="${esc(b.link.slice(5))}"` : '';
   const inner = `<img class="gbn-art" src="${esc(b.image)}" alt="" decoding="async"><div class="gbn-copy">${badge(b.badge)}<h3>${esc(b.title)}</h3>${b.sub ? `<p>${esc(b.sub)}</p>` : ''}<span class="gbn-cta">${esc(b.cta)}</span></div>`;
   return to ? `<article class="gbn-card gbn-own" ${to} tabindex="0" aria-label="${esc(b.title)}">${inner}</article>` : `<a class="gbn-card gbn-own" href="${esc(b.link)}" target="_blank" rel="noopener" aria-label="${esc(b.title)}">${inner}</a>`;
@@ -4553,6 +4561,15 @@ boot().catch((e) => {
   else $('#app').innerHTML = `<div class="boot">Could not load the lobby: ${esc(errMsg(e))}</div>`;
 });
 
+document.documentElement.style.setProperty('--tile-logos', `url("${new URL('art/tile-logos.png', document.baseURI).href}")`);
+/** game tiles catch the light under the pointer, like the banners' foil */
+document.addEventListener('pointermove', (e) => {
+  const t = (e.target as HTMLElement).closest?.('.tile') as HTMLElement | null;
+  if (!t) return;
+  const r = t.getBoundingClientRect();
+  t.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+  t.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+}, { passive: true });
 /** sideways strips (sub navs, tabs, chips) fade at whichever edge has more to scroll, in the strip's own colour */
 const STRIPS = '.tabs, .acs-nav, .af-tabs, .pl-tabs, .vtm-tabs, .tp-chips, .rw-tabs, .wl-tabs';
 const stripBg = (el: HTMLElement) => {
