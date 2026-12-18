@@ -1,7 +1,10 @@
 import '@fontsource-variable/outfit';
 import './style.css';
 import { gsap } from 'gsap';
+import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
 import { mountWheel, type Wheel3D } from './wheel3d';
+import { Fx, HUE } from '../../blackjack/client/fx.js';
+gsap.registerPlugin(MotionPathPlugin);
 import {
   ROULETTE_RED, ROULETTE_RTP, ROULETTE_WHEEL, rouletteColour, rouletteCovers, rouletteInt, roulettePays, roulettePocket, rouletteReturn,
 } from '../../../packages/platform/src/roulette.js';
@@ -197,6 +200,7 @@ function render() {
       <header class="hd" data-hd></header>
       <main class="stage" data-stage>
         <div class="felt" aria-hidden="true"></div>
+        <canvas class="fx back" data-fx-back></canvas>
         <div class="tablewrap">
           <div class="wheelwrap" data-wheel><div class="result" data-result hidden><b data-res-n></b></div></div>
           <div class="boardwrap">${boardHtml()}<p class="tip" data-tip>Tap a number, or the line between numbers, to place a chip</p></div>
@@ -206,6 +210,8 @@ function render() {
           <div class="toast" data-toast hidden></div>
           <div class="banner" data-banner hidden><small data-bn-t></small><b data-bn-amt></b></div>
         </div>
+        <canvas class="fx front" data-fx-front></canvas>
+        <div class="fly" data-fly></div>
       </main>
       <section class="ctl" data-ctl>
         <div class="floatrow has" data-float><button class="act clr" data-undo aria-label="Undo the last chip"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><b>Undo</b></button><button class="act bet" data-spin><b>Spin</b><small data-spin-s></small></button><button class="act clr" data-clear aria-label="Clear the table"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><b>Clear</b></button></div>
@@ -230,7 +236,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3' });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.mp3', ball_loop: './sfx/ball_loop.mp3', ball_drop: './sfx/ball_drop.mp3' });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 let bets = new Map<string, number>();
@@ -332,8 +338,12 @@ function spinTo(pocket: number, quick: boolean) {
     while (bf > b0 - (quick ? 720 : 1800)) bf -= 360;
     const dur = st.reduced ? 0.6 : quick ? 1.6 : st.fast ? 2.4 : 4.6;
     ballR = TRACK;
-    let lastPocket = -1;
-    let lastTick = 0;
+    let dropped = false;
+    // the wheel hums and the ball rolls round the track, both slowing as the spin runs down
+    audio.loop('wheel_loop', 0.5);
+    audio.loop('ball_loop', 0.65);
+    audio.bend('wheel_loop', 0.8, dur);
+    audio.bend('ball_loop', 0.85, dur * 0.5);
     const o = { r: rotor, b: b0, rad: TRACK };
     const tl = gsap.timeline({
       onUpdate: () => {
@@ -344,19 +354,15 @@ function spinTo(pocket: number, quick: boolean) {
         ballR = o.rad;
         drawBall();
         drawRotor();
-        // the ball clicks over the frets once it's down among the pockets
-        if (ballR < TRACK - 6) {
-          const rel = Math.floor((((ballA + 90 - rotor) % 360) + 360) % 360 / STEP);
-          const now = performance.now();
-          if (rel !== lastPocket && now - lastTick > 55) {
-            lastTick = now;
-            audio.play('tick_1', { gain: 0.32, rate: 1.1 + Math.random() * 0.2 });
-          }
-          lastPocket = rel;
+        // the ball leaves the track: the rolling stops and it rattles down into the pockets
+        if (!dropped && ballR < TRACK - 4) {
+          dropped = true;
+          audio.stop('ball_loop', 0.12);
+          audio.play('ball_drop', { gain: 0.9 });
         }
       },
       onComplete: () => {
-        audio.play('land', { gain: 0.7 });
+        audio.stop('wheel_loop', 0.6);
         done();
       },
     });
@@ -395,7 +401,7 @@ async function spin() {
   hideBanner();
   $('[data-result]').hidden = true;
   $$('[data-n].win').forEach((c) => c.classList.remove('win'));
-  $$('.bchip').forEach((c) => c.classList.remove('won', 'lost'));
+  $$('.bchip').forEach((c) => (c.classList.remove('won', 'lost'), gsap.set(c, { clearProps: 'opacity,visibility' })));
   const placed = new Map(bets);
   audio.play('chips_stack', { gain: 0.6 });
   try {
@@ -406,13 +412,7 @@ async function spin() {
     setBalance(r.balance - r.win);
     await spinTo(r.pocket, false);
     showResult(r.pocket);
-    // the chips that won glow; the rest dim (they stay on for the next spin)
-    $$<HTMLElement>('.bchip').forEach((c) => c.classList.add((rouletteCovers(c.dataset.key!) ?? []).includes(r.pocket) ? 'won' : 'lost'));
-    if (r.win > 0) {
-      audio.play(r.win >= t * 10 ? 'win_big' : 'win');
-      banner('You win', r.win);
-    } else audio.play('lose', { gain: 0.6 });
-    setBalance(r.balance);
+    await payout(r, t);
     last = placed;
     st.done.unshift({ at: Date.now(), nonce: r.nonce, pocket: r.pocket, staked: t, returned: r.win, bets: [...placed], serverSeedHash: r.serverSeedHash, clientSeed: st.clientSeed });
     st.done.length = Math.min(st.done.length, 200);
@@ -424,6 +424,123 @@ async function spin() {
     idleSince = 0;
     sync();
   }
+}
+// ------------------------------------------------------------------ the payout: the polish from Blackjack
+let fx: Fx;
+const stageBox = () => $('[data-stage]').getBoundingClientRect();
+const centreOf = (el: Element) => {
+  const r = el.getBoundingClientRect(), s = stageBox();
+  return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2, w: r.width, h: r.height };
+};
+/** a loose copy of a chip on the fly layer, at the chip's spot */
+function lift(c: HTMLElement, dx = 0, dy = 0) {
+  const p = centreOf(c);
+  const k = c.cloneNode(true) as HTMLElement;
+  k.classList.remove('won', 'lost');
+  k.classList.add('flychip');
+  k.style.cssText += `;left:${p.x - p.w / 2 + dx}px;top:${p.y - p.h / 2 + dy}px;width:${p.w}px;height:${p.h}px`;
+  $('[data-fly]').appendChild(k);
+  return { k, x: p.x + dx, y: p.y + dy };
+}
+const wait = (s: number) => new Promise<void>((r) => gsap.delayedCall(s, r));
+async function payout(r: BetRes, staked: number) {
+  const calm = st.reduced;
+  const won = (key: string) => (rouletteCovers(key) ?? []).includes(r.pocket);
+  const chips = $$<HTMLElement>('.bchip');
+  const winners = chips.filter((c) => won(c.dataset.key!));
+  const losers = chips.filter((c) => !won(c.dataset.key!));
+  const cell = $(`[data-n="${r.pocket}"]`);
+  // the winning number lights up on the table
+  if (cell) {
+    const p = centreOf(cell);
+    fx.bloom(p.x, p.y, p.w * 2.2, r.pocket === 0 ? HUE.green : rouletteColour(r.pocket) === 'red' ? HUE.red : HUE.white, 0.5, 1, true);
+    fx.land(p.x, p.y, HUE.white, p.w / 90);
+  }
+  // the dealer sweeps the losing chips off towards the wheel (they come back for the next spin)
+  const wheel = centreOf($('[data-wheel]'));
+  const sweep = losers.map((c, i) => {
+    const f = lift(c);
+    c.classList.add('lost');
+    gsap.set(c, { autoAlpha: 0 });
+    return new Promise<void>((done) => {
+      gsap.to(f.k, {
+        x: wheel.x - f.x, y: wheel.y - f.y + wheel.h * 0.1, scale: 0.35, rotation: -160 - i * 20, autoAlpha: 0,
+        duration: calm ? 0.35 : 0.65, delay: (calm ? 0.1 : 0.35) + i * 0.035, ease: 'power2.in',
+        onStart: () => void (i % 3 === 0 && audio.play(take('chip', 4), { gain: 0.35, rate: 0.9 })),
+        onComplete: () => (f.k.remove(), done()),
+      });
+    });
+  });
+  if (!winners.length) {
+    audio.play('lose', { gain: 0.6 });
+    await Promise.all(sweep);
+    losers.forEach((c, i) => gsap.to(c, { autoAlpha: 1, duration: 0.3, delay: i * 0.02 }));
+    setBalance(r.balance);
+    return;
+  }
+  audio.play(r.win >= staked * 10 ? 'win_big' : 'win');
+  // each winning bet: the chip glows, a tag counts up its return, and the dealer pays chips beside it
+  const pays: ReturnType<typeof lift>[] = [];
+  winners.forEach((c, i) => {
+    c.classList.add('won');
+    const key = c.dataset.key!, amt = bets.get(key) ?? 0;
+    const ret = Math.round((amt * 36) / (rouletteCovers(key) ?? [1]).length);
+    const p = centreOf(c);
+    const tag = document.createElement('em');
+    tag.className = 'wtag';
+    tag.style.cssText = `left:${p.x}px;top:${p.y - p.h * 0.95}px`;
+    $('[data-fly]').appendChild(tag);
+    const o = { v: 0 };
+    gsap.fromTo(tag, { autoAlpha: 0, y: 8, scale: 0.8 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.35, delay: 0.15 + i * 0.08, ease: 'back.out(2)' });
+    gsap.to(o, { v: ret, duration: 0.7, delay: 0.25 + i * 0.08, ease: 'power2.out', onUpdate: () => void (tag.textContent = '+' + fmt(Math.round(o.v))) });
+    gsap.to(tag, { autoAlpha: 0, y: -10, duration: 0.3, delay: calm ? 1.2 : 2.1 });
+    setTimeout(() => tag.remove(), 3000);
+    fx.rise(p.x, p.y, HUE.green, calm ? 4 : 12, p.w * 1.6);
+    // payment chips stack up beside the winner, out of the wheel's side of the table
+    const n = Math.min(4, 1 + Math.floor(Math.log2(Math.max(1, ret / Math.max(1, amt)))));
+    for (let j = 0; j < n; j++) {
+      const f = lift(c, p.w * 0.55, -j * p.h * 0.14);
+      f.k.classList.add('paid');
+      gsap.from(f.k, { x: wheel.x - f.x, y: wheel.y - f.y, scale: 0.5, autoAlpha: 0, rotation: 120, duration: calm ? 0.3 : 0.55, delay: 0.2 + i * 0.08 + j * 0.07, ease: 'power3.out',
+        onComplete: () => audio.play(take('chip', 4), { gain: 0.45, rate: 1 + j * 0.05 }) });
+      pays.push(f);
+    }
+  });
+  banner('You win', r.win);
+  if (r.win >= staked * 10 && !calm) {
+    const b = centreOf($('[data-banner]'));
+    fx.burst(b.x, b.y, HUE.green, 60, 1.1);
+    fx.bloom(b.x, b.y, 260, HUE.green, 0.4, 1.4, true);
+  }
+  await Promise.all(sweep);
+  await wait(calm ? 0.5 : 1.15);
+  // the winnings fly up into the balance: each chip that lands nudges the pill
+  const pill = document.querySelector<HTMLElement>('.hd .sm-balance');
+  const flock = [...winners.map((c) => lift(c)), ...pays].reverse();
+  if (pill) {
+    const to = centreOf(pill);
+    const tx = to.x - to.w / 2 + Math.min(26, to.w * 0.25), ty = to.y;
+    let first = true;
+    await Promise.all(flock.map((f, i) => new Promise<void>((done) => {
+      const dx = tx - f.x, dy = ty - f.y;
+      gsap.to(f.k, {
+        motionPath: { path: [{ x: 0, y: 0 }, { x: dx * 0.8, y: dy * 0.2 + 24 }, { x: dx, y: dy }], curviness: 1.25 },
+        scale: 0.42, rotation: 200 + i * 25, duration: calm ? 0.45 : 0.8, delay: i * (calm ? 0.03 : 0.055), ease: 'power1.in',
+        onUpdate: () => {
+          if (!calm) fx.trail(f.x + (gsap.getProperty(f.k, 'x') as number), f.y + (gsap.getProperty(f.k, 'y') as number), HUE.green, f.k);
+        },
+        onComplete: () => {
+          f.k.remove();
+          audio.play(take('chip', 4), { gain: 0.4, rate: 1.1 });
+          if (first) (first = false), setBalance(r.balance);
+          pill.animate([{ scale: '1' }, { scale: '1.07' }, { scale: '1' }], { duration: 240, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+          done();
+        },
+      });
+    })));
+  } else flock.forEach((f) => f.k.remove());
+  setBalance(r.balance);
+  losers.forEach((c, i) => gsap.to(c, { autoAlpha: 1, duration: 0.3, delay: i * 0.02 }));
 }
 function showResult(n: number) {
   const el = $('[data-result]');
@@ -702,6 +819,10 @@ async function boot() {
   chrome.mount();
   setBalance(a.balance);
   w3d = mountWheel($('[data-wheel]'));
+  fx = new Fx($('[data-fx-back]') as HTMLCanvasElement, $('[data-fx-front]') as HTMLCanvasElement);
+  const fitFx = () => { const b = stageBox(); fx.resize(b.width, b.height); };
+  new ResizeObserver(fitFx).observe($('[data-stage]'));
+  fitFx();
   ballR = POCKET;
   ballA = -90 + rotor;
   drawBall();
