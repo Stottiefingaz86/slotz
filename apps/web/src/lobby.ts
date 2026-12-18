@@ -1576,9 +1576,11 @@ const PROMOS: Promo[] = [
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
 const PROMO_VIEWS = new Set(['promos', 'races', 'tournaments', 'challenges']);
-function promoArt(p: Promo) {
+function promoArt(p: Promo, card = false) {
   const src = p.art.includes('/') ? p.art : (byId(p.art)?.promo ?? '');
-  return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" style="object-position:${p.pos ?? '100% 50%'}">` : '';
+  // banner art leaves its left side empty for copy: on a card, zoom in on the artwork so it fills the frame
+  const zoom = card && /^art\/(banners|refer)\//.test(src) ? ';transform:scale(1.35);transform-origin:86% 50%' : '';
+  return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" style="object-position:${p.pos ?? '100% 50%'}${zoom}">` : '';
 }
 /** a glyph stamped in holographic foil, for the brand's purple foil plates */
 const holo = (k: string) => {
@@ -1619,7 +1621,7 @@ function promosPage(id: string) {
     const m = PROMO_META[p.id] ?? { ic: 'gift', kick: 'Promotion', cta: 'Open' };
     const soon = p.ends === 'soon';
     return `<button class="pc2${soon ? ' soon' : ''}" ${soon ? 'disabled' : p.go}>
-      <span class="pc2-art">${promoArt(p)}<span class="pc2-tag">${pillText(p)}</span></span>
+      <span class="pc2-art">${promoArt(p, true)}<span class="pc2-tag">${pillText(p)}</span></span>
       <span class="pc2-b"><small>${esc(m.kick)}</small><b>${esc(p.title)}</b><em>${esc(p.sub)}</em></span>
       <span class="pc2-f">${soon ? '<span class="pc2-soon">Coming soon</span>' : `<span class="pc2-go">${esc(m.cta)}${svg('chev')}</span>`}</span>
     </button>`;
@@ -1628,7 +1630,7 @@ function promosPage(id: string) {
   return `<section class="pr">
     <h1 class="pr-h">${esc(id === 'races' ? 'Races' : title)}</h1>
     <div class="pr-lead3 foil t-none foil-keep${lead!.ends === 'soon' ? ' soon' : ''}"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-      <div class="pl3-t"><span class="lv4-k">${svg(lm.ic)}${esc(lm.kick)}</span>
+      <div class="pl3-t">${lead!.id === 'gotw' ? `<span class="gbn-badge k-game-of-the-week pl3-badge">${svg('trophy')}Game of the Week</span>` : `<span class="gbn-badge k-popular pl3-badge">${svg(lm.ic)}${esc(lm.kick)}</span>`}
         <h2>${esc(lead!.title.replace(/^Game of the Week:\s*/, ''))}</h2><p>${esc(lead!.sub)}</p>
         <div class="pl3-acts">${lead!.ends === 'soon' ? '<span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Coming soon</span></span>' : `<button class="lp-btn go" ${lead!.go}>${esc(lm.cta)}</button><span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>${pillText(lead!)}</span></span>`}</div></div>
       <button class="pl3-art" ${lead!.ends === 'soon' ? 'disabled' : lead!.go} aria-label="${esc(lm.cta)}">${promoArt(lead!)}</button>

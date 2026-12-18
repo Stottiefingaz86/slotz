@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: M; src: url(../../../node_modules/@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2); font-weight: 100 900; }
+html, body { margin: 0; background: #000; }
+#b { position: relative; overflow: hidden; width: 960px; height: 400px;
+  background: radial-gradient(38% 80% at 74% 50%, rgba(120,200,220,.32), transparent 72%), linear-gradient(90deg, #14171b 0%, #15181c 36%, #1d3a46 66%, #2d6274 100%); }
+.card { position: absolute; width: 210px; height: 280px; border-radius: 22px; overflow: hidden;
+  box-shadow: 0 24px 40px rgba(4,16,24,.45), 0 0 0 1.5px rgba(255,255,255,.55) inset; }
+.card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(125deg, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,0) 52%, rgba(255,255,255,.45) 60%, rgba(255,255,255,0) 72%); mix-blend-mode: soft-light; }
+.card::after { content: ''; position: absolute; inset: 9px; border-radius: 15px; border: 1px solid rgba(255,255,255,.4); }
+.card i { position: absolute; left: 50%; top: 30%; width: 118px; height: 90px; translate: -50% -50%; background: var(--ink); -webkit-mask: url(../../../apps/web/public/brand/raw-casino-rc.png) center/contain no-repeat; }
+.card b { position: absolute; left: 0; right: 0; top: 62%; text-align: center; font: 800 25px M, sans-serif; color: var(--ink); letter-spacing: -.01em; }
+.card s { position: absolute; left: 0; right: 0; top: 76%; text-align: center; font: 700 16px M, sans-serif; text-decoration: none; color: var(--ink); opacity: .7; }
+.gold { --ink: #4a3206; background: linear-gradient(150deg, #fff1b8 0%, #f3cf62 30%, #d9a531 62%, #f4d777 100%); }
+.plat { --ink: #2c3a44; background: linear-gradient(150deg, #ffffff 0%, #dde8ef 32%, #b4c6d2 64%, #e9f1f6 100%); }
+.dia { --ink: #1f2a66; background: linear-gradient(150deg, #eaf0ff 0%, #b8c8ff 32%, #8ea2f2 64%, #d4dcff 100%); }
+</style></head><body>
+<div id="b">
+  <div class="card dia" style="left:740px;top:70px;transform:rotate(10deg)"><i></i><b>Diamond</b><s>$3M+</s></div>
+  <div class="card gold" style="left:500px;top:78px;transform:rotate(-10deg)"><i></i><b>Gold</b><s>$100K+</s></div>
+  <div class="card plat" style="left:620px;top:52px;transform:rotate(0deg);z-index:2"><i></i><b>Platinum</b><s>$500K+</s></div>
+</div>
+</body></html>
