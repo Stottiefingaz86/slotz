@@ -4523,3 +4523,11 @@ body.standalone [data-get-app] { display: none !important; }
 @media (max-width: 1000px) { .side .sn-top .sn-logo { display: none !important; } }
 /* phones: no Beta badge by the logo (the site switch stays in the account menu) */
 @media (max-width: 767px) { .hdr .site-tag { display: none !important; } }
+/* the wallet's close button: a square like the game's, centred on the tab bar's row, with air on both sides */
+.wl-panel > .modal-x { width: 44px !important; height: 44px !important; border-radius: 12px !important; background: #232a31 !important; color: var(--text) !important; display: grid; place-items: center; font-size: 16px; top: 18px !important; right: 18px !important; }
+.wl-panel > .modal-x:hover { background: #2c353d !important; }
+.wl-panel .wl-top { padding-right: 76px !important; }
+@media (max-width: 767px) {
+  .wl-panel > .modal-x { width: 42px !important; height: 42px !important; border-radius: 10px !important; top: calc(12px + env(safe-area-inset-top)) !important; right: 12px !important; }
+  .wl-panel .wl-top { padding: 12px 64px 12px 12px !important; }
+}
