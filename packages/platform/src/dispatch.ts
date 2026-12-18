@@ -45,6 +45,7 @@ const game: Record<string, Handler> = {
   bjStart: (p, a) => p.bjStart(a.session, { bet: Number(a.bet), pp: Number(a.pp ?? 0), t21: Number(a.t21 ?? 0) }),
   bjAct: (p, a) => p.bjAct(a.session, a.action as never),
   scratchBet: (p, a) => p.scratchBet(a.session, { bet: Number(a.bet) }),
+  diceBet: (p, a) => p.diceBet(a.session, { bet: Number(a.bet), mode: a.mode as never, points: Array.isArray(a.points) ? (a.points as unknown[]).map(Number) : undefined, target: a.target === undefined ? undefined : Number(a.target), over: a.over === true }),
   wheelBet: (p, a) => p.wheelBet(a.session, { bet: Number(a.bet), risk: a.risk as never, segments: Number(a.segments) }),
   plinkoBet: (p, a) => p.plinkoBet(a.session, { bet: Number(a.bet), risk: a.risk as never, rows: Number(a.rows) }),
 };

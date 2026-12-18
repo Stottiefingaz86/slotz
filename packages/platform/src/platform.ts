@@ -2,6 +2,7 @@ import { rowAt, type BookSource } from './books.js';
 import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from './plinko.js';
 import type { PlinkoRisk } from './plinko.js';
 import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
+import { diceChanceOf, diceInt, diceMultiplier, dicePointsFromTag, dicePointsTag, diceRollK, diceValidRange, diceWinsRange, type DiceMode } from './dice.js';
 import { SCRATCH_RTP, scratchCard, scratchPay } from './scratch.js';
 import { SETS_RTP, setsCard, setsPay } from './scratchSets.js';
 import { MATCH_RTP, matchCard, matchPay } from './scratchMatch.js';
@@ -3654,6 +3655,24 @@ export class Platform {
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, segment: r.bookId, x: r.x, win: r.win, balance: r.balance };
   }
 
+  /**
+   * One Dice roll: roll = ⌊first 32 bits × 10000 / 2³²⌋ ÷ 100. The player picks a range type (under, over,
+   * between, outside, double) and its points; the multiplier is 99 ÷ the win chance. Plain over/under still works.
+   */
+  async diceBet(token: string, req: { bet: Micros; mode?: DiceMode; points?: number[]; target?: number; over?: boolean }) {
+    const mode: DiceMode = req.mode ?? (req.over ? 'over' : 'under');
+    const points = (req.points ?? [req.target]).map(Number);
+    if (!diceValidRange(mode, points)) throw new PlatformError('BAD_REQUEST', 'range outside 0.01%–98% win chance');
+    const chance = diceChanceOf(mode, points), mult = diceMultiplier(chance);
+    const r = await this.instantRound(token, 'dice', req, async (ss, cs, nonce) => {
+      const n = await diceInt(ss, cs, nonce);
+      const k = diceRollK(n);
+      const tags = ['dice', `mode:${mode}`, `pts:${dicePointsTag(points)}`];
+      return { x: diceWinsRange(k / 100, mode, points) ? mult : 0, ticket: n, bookId: k, tags, rtp: (chance / 100) * mult };
+    });
+    return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, roll: r.bookId / 100, x: r.x, win: r.win, balance: r.balance };
+  }
+
   // ------------------------------------------------------------------ chicken (originals)
   /**
    * A crossing: chickenStart (debit; car slots fixed from the seeds) → chickenStep… → chickenCashout,
@@ -4046,7 +4065,7 @@ export class Platform {
    */
   async roundRecord(roundId: string): Promise<{ kind: 'game'; launchUrl: string } | { kind: string; ok: boolean; [k: string]: unknown }> {
     const r = await this.round(roundId);
-    const orig = ['plinko', 'wheel', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
+    const orig = ['plinko', 'wheel', 'dice', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
     if (!orig) return { kind: 'game', ...(await this.replaySession(roundId)) };
     const v = (await this.verify(roundId)) as Record<string, unknown> & { ok: boolean; reason?: string };
     const tag = (k: string) => r.tags.find((t) => t.startsWith(k + ':'))?.slice(k.length + 1);
@@ -4061,6 +4080,7 @@ export class Platform {
       const segments = Number(tag('segments')), risk = tag('risk') as WheelRisk;
       return { ...base, segments, risk, segment: v.bookId, table: WHEEL_TABLES[risk]?.[segments] ?? [] };
     }
+    if (orig === 'dice') return { ...base, roll: Number(v.bookId) / 100, mode: tag('mode'), points: dicePointsFromTag(tag('pts') ?? ''), multiplier: v.diceX };
     if (orig === 'crash') return { ...base, crashX: v.crashX, cashedAt: r.win > 0 ? r.payoutX : null };
     if (orig === 'chicken') {
       const d = tag('difficulty') as ChickenDifficulty;
@@ -4198,6 +4218,13 @@ export class Platform {
     if (r.tags.includes('scratch')) {
       const card = await scratchCard(serverSeed, r.clientSeed, r.nonce);
       return { ok: card.ticket === r.ticket && card.x === r.bookId, ticket: card.ticket, bookId: card.x, card: { winning: card.winning, spots: card.spots }, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
+    if (r.tags.includes('dice')) {
+      const mode = r.tags.find((t) => t.startsWith('mode:'))?.slice(5) as DiceMode;
+      const pts = dicePointsFromTag(r.tags.find((t) => t.startsWith('pts:'))?.slice(4) ?? '');
+      const n = await diceInt(serverSeed, r.clientSeed, r.nonce);
+      const k = diceRollK(n);
+      return { ok: n === r.ticket && k === r.bookId, ticket: n, bookId: k, roll: k / 100, diceX: diceMultiplier(diceChanceOf(mode, pts)), won: diceWinsRange(k / 100, mode, pts), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('wheel')) {
       const segments = Number(r.tags.find((t) => t.startsWith('segments:'))?.slice(9));

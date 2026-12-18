@@ -1,0 +1,18 @@
+{
+  "name": "Dice",
+  "studio": "Raw Originals",
+  "tags": [
+    "new",
+    "originals"
+  ],
+  "status": "live",
+  "releasedAt": "2026-12-18",
+  "description": "Pick a number and roll over or under it. Drag the bar to set your win chance from 0.01% to 98%: the lower the chance, the bigger the multiplier, up to 9,900×. 99% RTP and provably fair: every roll comes from your own seeds.",
+  "original": {
+    "mechanic": "dice",
+    "rtp": 0.99,
+    "maxWinX": 9900,
+    "volatility": "you choose"
+  },
+  "spotlight": "hot"
+}

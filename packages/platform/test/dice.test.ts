@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { DemoBookSource } from '../src/books.js';
+import { dispatch, HOUSE } from '../src/dispatch.js';
+import { diceChance, diceChanceFor, diceChanceOf, diceInt, diceMultiplier, diceRoll, diceRollK, diceRtp, diceValid, diceValidRange, diceWins, diceWinsRange, type DiceMode } from '../src/dice.js';
+import { Platform } from '../src/platform.js';
+import { MemoryStore } from '../src/store.js';
+import { MICRO, type GameEntry } from '../src/types.js';
+
+const DICE: GameEntry = {
+  id: 'dice', name: 'Dice', studio: 'Raw Originals', mechanic: 'dice', tags: ['originals'], grid: '—', volatility: 'you choose',
+  maxWinX: 9900, rtpVariants: { '96': 0.99 }, url: 'games/dice/', releasedAt: '2026-12-18', status: 'live', description: 'test',
+};
+async function setup() {
+  const store = new MemoryStore();
+  const p = new Platform({ store, books: new DemoBookSource() });
+  await p.upsertGame(DICE);
+  await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'] }, 'test');
+  const { sessionId } = await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'dice', currency: 'USDT' });
+  return { p, s: sessionId };
+}
+
+describe('dice maths', () => {
+  it('chance, multiplier and target agree, and no target returns more than 99%', () => {
+    expect(diceChance(50.5, true)).toBe(49.5);
+    expect(diceMultiplier(49.5)).toBe(2);
+    expect(diceMultiplier(98)).toBe(1.0102);
+    expect(diceMultiplier(0.01)).toBe(9900);
+    expect(diceChanceFor(2)).toBe(49.5);
+    for (let c = 1; c <= 9800; c += 7) {
+      const chance = c / 100;
+      for (const over of [true, false]) {
+        const t = over ? 100 - chance : chance;
+        const rtp = diceRtp(Math.round(t * 100) / 100, over);
+        expect(rtp).toBeLessThanOrEqual(0.99 + 1e-12);
+        expect(rtp).toBeGreaterThan(0.9898);
+      }
+    }
+  });
+  it('the win chance is exact over all 10,000 rolls', () => {
+    for (const [t, over] of [[50.5, true], [2, true], [99.99, true], [0.01, false], [98, false], [37.25, false]] as const) {
+      let wins = 0;
+      for (let k = 0; k < 10000; k++) if (diceWins(k / 100, t, over)) wins++;
+      expect(wins / 100).toBeCloseTo(diceChance(t, over), 10);
+    }
+  });
+  it('rolls are uniform over 0.00–99.99 and deterministic', async () => {
+    const hist = new Array(10).fill(0);
+    for (let i = 0; i < 5000; i++) hist[Math.floor(diceRoll(await diceInt('s', 'c', i)) / 10)]++;
+    for (const h of hist) expect(Math.abs(h / 5000 - 0.1)).toBeLessThan(0.02);
+    expect(diceRollK(0)).toBe(0);
+    expect(diceRollK(2 ** 32 - 1)).toBe(9999);
+    expect(await diceInt('s', 'c', 7)).toBe(await diceInt('s', 'c', 7));
+  });
+  it('accepts only targets with 0.01%–98% win chance, in 0.01 steps', () => {
+    expect(diceValid(50.5, true)).toBe(true);
+    expect(diceValid(2, true)).toBe(true);
+    expect(diceValid(1.99, true)).toBe(false);
+    expect(diceValid(98, false)).toBe(true);
+    expect(diceValid(98.01, false)).toBe(false);
+    expect(diceValid(0, false)).toBe(false);
+    expect(diceValid(50.555, true)).toBe(false);
+    expect(diceValid(50, 'over' as never)).toBe(false);
+  });
+});
+
+describe('dice rolls', () => {
+  it('settles each roll at once and pays the multiplier on a win', async () => {
+    const { p, s } = await setup();
+    let bal = 1000 * MICRO;
+    for (let i = 0; i < 60; i++) {
+      const over = i % 2 === 0;
+      const r = await p.diceBet(s, { bet: 1 * MICRO, target: over ? 50.5 : 49.5, over });
+      const win = diceWins(r.roll, over ? 50.5 : 49.5, over);
+      expect(r.x).toBe(win ? 2 : 0);
+      expect(r.win).toBe(win ? 2 * MICRO : 0);
+      bal += r.win - 1 * MICRO;
+      expect(r.balance).toBe(bal);
+    }
+  });
+  it('refuses targets it does not offer', async () => {
+    const { p, s } = await setup();
+    await expect(p.diceBet(s, { bet: 1 * MICRO, target: 99.995, over: true })).rejects.toThrow();
+    await expect(p.diceBet(s, { bet: 1 * MICRO, target: 1, over: true })).rejects.toThrow();
+    await expect(p.diceBet(s, { bet: 1 * MICRO, target: 99, over: false })).rejects.toThrow();
+  });
+  it('verifies a roll after the seed is revealed, through dispatch, and rebuilds it for replay', async () => {
+    const { p, s } = await setup();
+    const r = (await dispatch(p, 'game', 'diceBet', { session: s, bet: 2 * MICRO, target: 75, over: true })) as { roundId: string; roll: number; x: number };
+    await p.rotateSeed(s);
+    const v = (await p.verify(r.roundId)) as { ok: boolean; roll: number; diceX: number; won: boolean; revealed: boolean };
+    expect(v.ok).toBe(true);
+    expect(v.revealed).toBe(true);
+    expect(v.roll).toBe(r.roll);
+    expect(v.diceX).toBe(3.96);
+    expect(v.won).toBe(r.x > 0);
+    const rec = (await p.roundRecord(r.roundId)) as { kind: string; roll: number; mode: string; points: number[] };
+    expect(rec).toMatchObject({ kind: 'dice', roll: r.roll, mode: 'over', points: [75] });
+  });
+});
+
+describe('dice range types', () => {
+  const cases: [DiceMode, number[]][] = [['between', [25.25, 74.75]], ['outside', [24.75, 75.25]], ['double', [10, 34.75, 60, 84.75]], ['double', [10, 30, 30, 50]], ['under', [0.01]], ['over', [2]]];
+  it('the win chance is exactly the share of the 10,000 rolls that win', () => {
+    for (const [mode, pts] of cases) {
+      let wins = 0;
+      for (let k = 0; k < 10000; k++) if (diceWinsRange(k / 100, mode, pts)) wins++;
+      expect(wins / 100).toBeCloseTo(diceChanceOf(mode, pts), 10);
+      expect(diceValidRange(mode, pts)).toBe(true);
+    }
+    expect(diceChanceOf('between', [25.25, 74.75])).toBe(49.5);
+    expect(diceChanceOf('double', [10, 34.75, 60, 84.75])).toBe(49.5);
+  });
+  it('refuses unordered points, the wrong count, and chances outside 0.01%–98%', () => {
+    expect(diceValidRange('between', [60, 40])).toBe(false);
+    expect(diceValidRange('between', [40])).toBe(false);
+    expect(diceValidRange('outside', [50, 50.01])).toBe(false);
+    expect(diceValidRange('double', [10, 30, 20, 40])).toBe(false);
+    expect(diceValidRange('double', [1, 50, 50, 99.99])).toBe(false);
+    expect(diceValidRange('sideways', [50])).toBe(false);
+  });
+  it('settles and verifies a between, an outside and a double roll', async () => {
+    const { p, s } = await setup();
+    for (const [mode, points] of cases.slice(0, 3)) {
+      const r = (await dispatch(p, 'game', 'diceBet', { session: s, bet: 1 * MICRO, mode, points })) as { roundId: string; roll: number; x: number };
+      expect(r.x).toBe(diceWinsRange(r.roll, mode, points) ? diceMultiplier(diceChanceOf(mode, points)) : 0);
+      await p.rotateSeed(s);
+      const v = (await p.verify(r.roundId)) as { ok: boolean; won: boolean };
+      expect(v.ok).toBe(true);
+      expect(v.won).toBe(r.x > 0);
+    }
+  });
+});

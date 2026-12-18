@@ -1,0 +1,31 @@
+# Dice (Raw Originals) · built 18 Dec 2026
+
+Chris: "I want Dice", with advanced auto settings. References: Rainbet Dice (layout, maths, Advanced auto) and Winna Dice (the Range type picker: Chris "loves the range section, not so much the lines").
+
+## Rules and maths (`packages/platform/src/dice.ts`)
+- **Roll:** HMAC-SHA256(server seed, `client seed:nonce`), first 32 bits → n; roll = ⌊n × 10000 ÷ 2³²⌋ ÷ 100, so 0.00–99.99, all 10,000 values equally likely.
+- **Range types** (every window is half-open, so the win chance is exactly the green share of the bar):
+  - Roll under t: roll < t
+  - Roll over t: roll ≥ t
+  - Between a–b: a ≤ roll < b
+  - Outside a–b: roll < a or roll ≥ b
+  - Two windows a–b, c–d: inside either (b ≤ c)
+- **Multiplier** = 99 ÷ win chance, rounded down to 4 decimals, so every choice returns 99% (never more).
+- **Win chance** 0.01%–98%, so 1.0102×–9,900×. The operator's max win per round still caps the payout.
+- **Settlement:** `diceBet` (one call: debit, credit, close) through `instantRound`, like Wheel and Plinko. Tags `dice`, `mode:<type>`, `pts:<hundredths joined by ->`. Verify and the back-office replay rebuild the roll from the seeds.
+- Plain `{ target, over }` requests still work (they become under/over).
+- Tests: `packages/platform/test/dice.test.ts` (exact chance over all 10,000 rolls for every type, RTP ≤ 99%, validation, settlement, verify, replay).
+
+## Client (`games/dice/client`)
+- Originals layout: side panel (Manual / Auto, bet, payout on win, Range type), stage, Your bets.
+- **Range type**: five pictured buttons (Winna-style). No "Lines".
+- **Bar**: deep frame, glossy red rail with the winning windows green, fine ticks with the 0–100 scale under it. One white grip handle per point (three ridges, the drag texture), value bubble above each. Drag a handle or tap the rail (nearest handle moves); arrow keys nudge 0.01 (Shift: 1). A handle stops at the nearest spot that keeps the chance in range.
+- **Multiplier / Range / Win chance** fields stay in sync. A typed chance resizes the range around where it sits. The swap button flips under ↔ over (same chance) and between ↔ outside (same handles); off for Two windows.
+- **No die in the game** (Chris: "others don't, we just have it for the tile"). The result is a glass pill with a pointer: it hops from the last roll to the new one while the number counts, squashes on landing, a beam drops to the rail, a ripple runs out and light sweeps the rail. Win: green, the window pulses, sparks, floating "+$", stage glow, win card from 10×. Loss: red, a shake. The last roll shows huge and faint behind the bar. Auto plays a shorter version.
+- **Auto**: Number of Bets (empty = infinite) and an **Advanced** switch revealing On Win / On Loss (Reset or Increase by %), Stop on Profit / Stop on Loss, and Current Profit / Last Game Profit.
+- **Sound**, all reused: Blackjack chip (bet, range type), Blackjack chips stack (roll), Lantern Lode gem clack (landing), Blackjack win / blackjack sting (win, 10×+), Blackjack lose, Wheel clicker (dragging). Packed in `public/sfx/pack.mp3` from `sfx-src/`.
+- Palette: graphite, green for winning, coral for losing, green Bet button (no purple, per the originals rule).
+
+## Lobby
+- `games/dice/meta.json` (mechanic `dice`, 99% RTP, max 9,900×). Dice is on `BOOKLESS_MECHANICS`, the tournaments' originals list, the back office and media lists.
+- Tile: a stand-in rendered from `tools/art/dice/tile.html` (two white dice, the bar, flat white title, Raw Studio lockup). To be replaced by Chris's painted tile (prompts sent 18 Dec: two glossy white dice tumbling, graphite background, green rim light, no text).

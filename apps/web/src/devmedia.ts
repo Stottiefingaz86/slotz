@@ -404,7 +404,7 @@ export async function mediaPage(c: Ctx) {
   const total = live.reduce((s, g) => s + idx.games[g.id]!.reduce((a, f) => a + f.bytes, 0), 0) + idx.brand.reduce((a, f) => a + f.bytes, 0);
   // lead with the painted marketing art; screenshots where a game has none
   const preview = (g: GameEntry) => ['hero', 'promo', 'screenshot-desktop'].map((k) => idx.games[g.id]!.find((f) => f.kind === k)).find(Boolean) ?? idx.games[g.id]![0]!;
-  const ORIGINALS = ['crash', 'plinko', 'wheel', 'chicken', 'blackjack', 'scratch'];
+  const ORIGINALS = ['crash', 'plinko', 'wheel', 'dice', 'chicken', 'blackjack', 'scratch'];
   live.sort((a, b) => Number(ORIGINALS.includes(a.mechanic)) - Number(ORIGINALS.includes(b.mechanic)) || b.releasedAt.localeCompare(a.releasedAt));
   c.page(`
     <div class="page-h"><p class="muted">Marketing packs for casinos: logos, lobby art, banners, desktop and phone screenshots, and a fact sheet for every game.</p>

@@ -685,6 +685,21 @@ function recordStage(rec: RoundRec) {
     return `<div class="rp-rec"><div class="rp-wheel"><svg viewBox="0 0 280 280"><g class="spin" style="--turn:${turn}deg">${table.map((x, i) => `<path d="${arc(i)}" class="ws ${tone(x)} ${i === seg ? 'on' : ''}"/>`).join('')}</g><path d="M${c - 9},6 L${c + 9},6 L${c},26Z" class="ptr"/><text x="${c}" y="${c + 8}" class="wx">${xs(table[seg] ?? 0)}</text></svg></div>
       <p class="rp-cap">${n} segments · ${esc(String(rec.risk))} risk · landed on segment ${seg + 1}</p>${res}</div>`;
   }
+  if (rec.kind === 'dice') {
+    // the bar from 0 to 100: red underneath, the winning windows green on top, the roll marked where it landed
+    const roll = rec.roll as number, mode = String(rec.mode), p = (rec.points as number[]) ?? [], W = 520, x0 = 20, x1 = W - 20;
+    const px = (v: number) => x0 + ((x1 - x0) * v) / 100;
+    const wins: [number, number][] = mode === 'under' ? [[0, p[0]!]] : mode === 'over' ? [[p[0]!, 100]] : mode === 'between' ? [[p[0]!, p[1]!]] : mode === 'outside' ? [[0, p[0]!], [p[1]!, 100]] : [[p[0]!, p[1]!], [p[2]!, p[3]!]];
+    const label: Record<string, string> = { under: 'Roll under', over: 'Roll over', between: 'Between', outside: 'Outside', double: 'Two windows' };
+    return `<div class="rp-rec"><svg viewBox="0 0 ${W} 90" class="rp-dice">
+      <rect x="${x0}" y="40" width="${x1 - x0}" height="10" rx="5" fill="#e5484d"/>
+      ${wins.map(([a, b]) => `<rect x="${px(a).toFixed(1)}" y="40" width="${(px(b) - px(a)).toFixed(1)}" height="10" fill="#2fd27a"/>`).join('')}
+      ${[0, 25, 50, 75, 100].map((v) => `<text x="${px(v).toFixed(1)}" y="72" text-anchor="middle" fill="#8f99a6" font-size="11">${v}</text>`).join('')}
+      ${p.map((v) => `<line x1="${px(v).toFixed(1)}" y1="32" x2="${px(v).toFixed(1)}" y2="58" stroke="#fff" stroke-width="2"/>`).join('')}
+      <g transform="translate(${px(roll).toFixed(1)},20)"><rect x="-26" y="-14" width="52" height="22" rx="6" fill="${rec.won ? '#2fd27a' : '#e5484d'}"/><text y="2" text-anchor="middle" fill="#0b0d10" font-weight="800" font-size="12">${roll.toFixed(2)}</text></g>
+    </svg>
+      <p class="rp-cap">${esc(label[mode] ?? mode)} ${p.map((v) => v.toFixed(2)).join(' · ')} · rolled ${roll.toFixed(2)} · ${xs(Number(rec.multiplier))} on a win</p>${res}</div>`;
+  }
   if (rec.kind === 'crash') {
     const cx = rec.crashX as number, at = rec.cashedAt as number | null;
     const W = 520, H = 220, top = Math.max(2, cx * 1.08);
@@ -2205,7 +2220,7 @@ async function reconPage(q: URLSearchParams) {
 // ------------------------------------------------------------------ free spins
 
 function grantDialog(done: () => void, pre?: { operatorId: string; playerId: string }) {
-  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
+  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'dice', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
   const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
   const { panel, close } = modal(`<span class="kicker">Free spins</span><h2>Give free spins</h2>
     <p class="muted small">The player sees them the next time they open one of the games. Spins cost them nothing; wins go to their balance tagged with the campaign, so the casino can apply its own bonus rules.</p>
