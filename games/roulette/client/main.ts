@@ -337,9 +337,13 @@ function spinTo(pocket: number, quick: boolean) {
     const r0 = rotor;
     while (rf < r0 + IDLE_SPEED * dur + (quick ? 360 : 720)) rf += 360;
     const extra = rf - r0 - IDLE_SPEED * dur;
+    // where the pocket will be when the ball stops chasing it and starts riding it, so there's no jump
+    const settle = dur * 0.92;
+    const rAt = (t: number) => r0 + IDLE_SPEED * t + extra * (1 - (1 - t / dur) ** 3);
     const b0 = ballA;
-    let bf = land;
+    let bf = land + (rAt(settle) - rf);
     while (bf > b0 - (quick ? 720 : 1800)) bf -= 360;
+    const ride = bf - rAt(settle);
     // the moment the falling ball first hits the pockets: the rolling stops and the hop plays
     const hit = dur * 0.72;
     ballR = TRACK;
@@ -351,7 +355,7 @@ function spinTo(pocket: number, quick: boolean) {
       onUpdate: () => {
         o.r = r0 + IDLE_SPEED * Math.min(tl.time(), dur) + extra * o.p;
         // once it settles the ball rides round with its pocket
-        if (tl.time() >= dur * 0.92) o.b = land + (o.r - rf);
+        if (tl.time() >= settle) o.b = o.r + ride;
         rotor = o.r;
         ballA = o.b;
         ballR = o.rad;
@@ -365,7 +369,7 @@ function spinTo(pocket: number, quick: boolean) {
       },
     });
     tl.to(o, { p: 1, duration: dur, ease: 'power3.out' }, 0);
-    tl.to(o, { b: bf, duration: dur * 0.92, ease: 'power3.out' }, 0);
+    tl.to(o, { b: bf, duration: settle, ease: 'power3.out' }, 0);
     // the ball rides the track, then falls in with a small hop
     tl.to(o, { rad: POCKET + 8, duration: dur * 0.22, ease: 'power2.in' }, dur * 0.5);
     tl.call(() => {
