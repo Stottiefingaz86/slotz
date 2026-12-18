@@ -1917,70 +1917,27 @@ const SPOT = {
   popular: { label: 'Popular', icon: 'heart', rank: 2 },
 } as const;
 let bannerTimer = 0;
-/** the home banner: the studio's logo sting, full width, played once with its sound on unless the player has turned sound off */
-let heroAudible = false;
+/** the top of Home, signed out: a join banner on the game of the week's art (like Promotions' hero): who we are,
+ *  Register, or continue with Google / Apple / a wallet. Signed in it's gone: the dashboard takes its place. */
 function renderHero() {
   const box = $('[data-hero]');
-  box.innerHTML = `<div class="hero-media">
-      <video class="hero-video" data-hero-video src="media/hero/raw-sting.mp4" poster="media/hero/raw-sting.jpg" autoplay muted playsinline preload="auto" aria-label="${esc(state.studio)}"></video>
-      <button class="hero-snd" data-hero-snd aria-label="Mute" aria-pressed="true">${svg('vol')}</button>
+  const art = byId('thunder-wheel')?.promo ?? state.games.find((g) => g.status === 'live' && g.promo)?.promo ?? '';
+  box.innerHTML = `<div class="hj">
+      ${art ? `<img class="hj-art" src="${esc(art)}" alt="" fetchpriority="high">` : ''}<i class="hj-fade" aria-hidden="true"></i>
+      <div class="hj-c">
+        <span class="hj-k">${svg('spark')}${esc(state.studio)}</span>
+        <h1>Every wager<br>matters.</h1>
+        <p>Our own Originals, rakeback on every bet and a ${raceShort()} race every day. Play free, or sign up and play for real.</p>
+        <div class="hj-acts"><button class="lp-btn go big" data-signin="up">Register</button>
+          <span>Or continue with</span>
+          <div class="lp-soc"><button data-signin="up" aria-label="Google">${svg('google')}</button><button data-signin="up" aria-label="Apple">${svg('apple')}</button><button data-signin="up" aria-label="Wallet">${svg('wallet')}</button></div></div>
+      </div>
     </div>`;
-  const v = box.querySelector<HTMLVideoElement>('[data-hero-video]')!;
-  const snd = box.querySelector<HTMLButtonElement>('[data-hero-snd]')!;
-  const paint = () => {
-    snd.innerHTML = svg(v.muted ? 'mute' : 'vol');
-    snd.setAttribute('aria-pressed', String(!v.muted));
-    snd.setAttribute('aria-label', v.muted ? 'Play the sound' : 'Mute');
-  };
-  const unmute = () => {
-    v.muted = false;
-    void v.play().then(paint).catch(() => {
-      // the browser wants a tap first: stay muted for now, and turn the sound on at the first one
-      v.muted = true;
-      paint();
-      const once = () => {
-        removeEventListener('pointerdown', once, true);
-        removeEventListener('keydown', once, true);
-        if (heroAudible && state.view === 'start') unmute();
-      };
-      addEventListener('pointerdown', once, true);
-      addEventListener('keydown', once, true);
-    });
-  };
-  snd.addEventListener('click', (e) => {
-    e.stopPropagation();
-    heroAudible = v.muted;
-    if (v.muted) unmute();
-    else {
-      v.muted = true;
-      paint();
-    }
-  });
-  // sound on by default, unless the player has switched sound off in a game
-  heroAudible = store.get('sound', 'true') !== 'false';
-  paint();
   syncHero();
-  if (heroAudible) unmute();
 }
 function syncHero() {
   const box = $('[data-hero]');
-  // a game open as a page covers the lobby: the hero rests (and stays quiet) behind it
-  const home = state.view === 'start' && !state.q.trim();
-  const on = home && !document.body.classList.contains('on-game');
-  box.hidden = !home;
-  const v = box.querySelector<HTMLVideoElement>('[data-hero-video]');
-  if (!v) return;
-  // it plays once and rests on its last frame, the logo; coming back to Home doesn't replay it
-  if (on && !v.ended) {
-    v.muted = !heroAudible;
-    void v.play().catch(() => {
-      v.muted = true;
-      void v.play().catch(() => undefined);
-    });
-  } else if (!on) {
-    v.pause();
-    v.muted = true;
-  }
+  box.hidden = !(state.view === 'start' && !state.q.trim() && !signedIn());
 }
 
 /** banners follow the page: Home has its own list, Casino (and every other page) the Casino list; null lists are automatic */
@@ -1999,13 +1956,48 @@ function bannerCard(b: Banner) {
       <img class="gbn-art" src="${esc(g.promo ?? g.tile ?? g.thumb ?? '')}" alt="" decoding="async">
       <div class="gbn-copy">${badge(b.badge)}<h3>${esc(g.name)}</h3><p>${esc(g.studio)}</p><p class="gbn-win">Win up to <b>${mult(g.maxWinX)}</b></p><span class="gbn-cta">Play now</span></div></article>`;
   }
-  const to = b.link.startsWith('game:') ? `data-play="${esc(b.link.slice(5))}"` : b.link.startsWith('view:') ? `data-view="${esc(b.link.slice(5))}"` : '';
+  // a few "views" open a drawer or popup instead of a page
+  const OPEN: Record<string, () => string> = {
+    'view:welcome': () => (signedIn() ? 'data-wallet' : 'data-signin="up"'),
+    'view:rewards': () => 'data-rewards',
+    'view:missions': () => 'data-missions',
+    'view:vip-match': () => 'data-vip-match',
+    'view:wallet': () => 'data-wallet',
+  };
+  const to = OPEN[b.link] ? OPEN[b.link]!() : b.link.startsWith('game:') ? `data-play="${esc(b.link.slice(5))}"` : b.link.startsWith('view:') ? `data-view="${esc(b.link.slice(5))}"` : '';
   const inner = `<img class="gbn-art" src="${esc(b.image)}" alt="" decoding="async"><div class="gbn-copy">${badge(b.badge)}<h3>${esc(b.title)}</h3>${b.sub ? `<p>${esc(b.sub)}</p>` : ''}<span class="gbn-cta">${esc(b.cta)}</span></div>`;
   return to ? `<article class="gbn-card gbn-own" ${to} tabindex="0" aria-label="${esc(b.title)}">${inner}</article>` : `<a class="gbn-card gbn-own" href="${esc(b.link)}" target="_blank" rel="noopener" aria-label="${esc(b.title)}">${inner}</a>`;
 }
+/** VIP Match: bring your level from another casino. Support checks a screenshot and matches it, with your player ID. */
+function vipMatch() {
+  const { panel, close } = modal(`<div class="vmx"><span class="vmx-ic">${svg('crown')}</span><h2>VIP Match</h2>
+      <p>VIP at another casino? Send us a screenshot of your level there and we'll match it here, rakeback and perks included.</p>
+      <ol class="vmx-steps"><li><b>Screenshot your VIP page</b><span>Your username and level need to show.</span></li><li><b>Send it to support</b><span>With your player ID, so we find your account.</span></li><li><b>We match your level</b><span>Usually within 24 hours. It's yours to keep as you play.</span></li></ol>
+      ${signedIn() ? `<div class="rp-id"><span>Your player ID</span><code data-no-tr>${esc(state.player)}</code><button class="rp-copy" data-copy-id="${esc(state.player)}">${svg('copy')}Copy</button></div>` : ''}
+      <div class="rp-btns">${signedIn() ? '<button class="rp-ok" data-vmx-vip>See the VIP Club</button><button class="rp-go" data-support>Contact support</button>' : '<button class="rp-ok" data-signin="in">Log in</button><button class="rp-go" data-signin="up">Sign up</button>'}</div></div>`, { sheet: true });
+  panel.classList.add('vmx-panel');
+  panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-vmx-vip]')) {
+      close();
+      state.view = 'vip';
+      renderContent();
+      scrollTo(0, 0);
+    } else if (t.closest('[data-support], [data-signin]')) close();
+  });
+}
+/** Home's banners until the back office sets its own: the welcome offer, VIP Match, Rewards, Daily Missions and the
+ *  game of the week (art in art/banners/) */
+const HOME_BANNERS: Banner[] = [
+  { id: 'welcome', on: true, kind: 'custom', title: '50 free spins', sub: 'On your first $20 deposit', image: 'art/banners/welcome.jpg', cta: 'Get the bonus', link: 'view:welcome' },
+  { id: 'vip-match', on: true, kind: 'custom', title: 'VIP Match', sub: 'VIP elsewhere? We match it', image: 'art/banners/vip-match.jpg', cta: 'Match my level', link: 'view:vip-match' },
+  { id: 'rewards', on: true, kind: 'custom', title: 'Rakeback on every bet', sub: 'Claim it any time', image: 'art/banners/rewards.jpg', cta: 'Open Rewards', link: 'view:rewards' },
+  { id: 'missions', on: true, kind: 'custom', title: 'Daily Missions', sub: 'A new one every day', image: 'art/banners/missions.jpg', cta: 'Today\u2019s mission', link: 'view:missions' },
+  { id: 'gotw', on: true, kind: 'game', gameId: 'thunder-wheel', badge: 'game-of-the-week' },
+];
 function renderPromos() {
   bannerKey = state.view === 'start' ? 'home' : 'casino';
-  const set = bannerKey === 'home' ? content.homeBanners : content.casinoBanners;
+  const set = bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners;
   if (set) {
     $('[data-promos]').hidden = !set.some((b) => b.on);
     return paintBanners(set.filter((b) => b.on).map(bannerCard).join(''));
@@ -2037,6 +2029,15 @@ function paintBanners(cards: string) {
     <button class="gbn-arrow prev" data-gbn="-1" aria-label="Previous">${svg('chevl')}</button>
     <button class="gbn-arrow next" data-gbn="1" aria-label="Next">${svg('chev')}</button>`;
   const track = $('[data-gbn-track]');
+  // every banner gets the promo hero's foil: a holographic sheen that follows the pointer, and a slow light sweep
+  track.querySelectorAll<HTMLElement>('.gbn-card').forEach((c) => {
+    c.insertAdjacentHTML('beforeend', '<i class="gbn-holo" aria-hidden="true"></i><i class="gbn-glare" aria-hidden="true"></i>');
+    c.addEventListener('pointermove', (e) => {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+      c.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+    });
+  });
   const arrows = () => {
     const end = track.scrollWidth - track.clientWidth - 4;
     $('.gbn-arrow.prev').toggleAttribute('hidden', track.scrollLeft <= 4);
@@ -2489,12 +2490,7 @@ function landingPage() {
   const trending = trendingOrder(live);
   const originals = live.filter(isOriginalGame);
   const v = vip;
-  const welcome = signedIn()
-    ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>`
-    : `<div class="lp-join">
-        <div><h1>Every wager matters.</h1><p>Our own Originals, rakeback on every bet, a ${raceShort()} race every day. Play free, or sign up and play for real.</p></div>
-        <div class="lp-join-acts"><button class="lp-btn go big" data-signin="up">Register</button><span>Or continue with</span><div class="lp-soc"><button data-signin="up" aria-label="Google">${svg('google')}</button><button data-signin="up" aria-label="Apple">${svg('apple')}</button><button data-signin="up" aria-label="Wallet">${svg('wallet')}</button></div></div>
-      </div>`;
+  const welcome = signedIn() ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>` : '';
   const bars = `<div class="lp-bars">
       <button class="lp-cat" data-view="home">${svg('casino')}<b>Casino</b><span><i></i><em data-playing-total>${playingTotal ? playingTotal.toLocaleString('en-US') : '–'}</em> playing</span></button>
       <button class="lp-cat" data-view="promos">${svg('promos')}<b>Promotions</b><span>Race, tournaments &amp; more</span></button>
@@ -4457,6 +4453,7 @@ async function boot() {
       renderContent();
       return;
     }
+    if (t.closest('[data-vip-match]')) return void vipMatch();
     // the level card on Home opens the VIP Club (its own buttons, like Claim or Sign up, keep their job)
     if (t.closest('[data-vip-card]') && !t.closest('button, a')) {
       state.view = 'vip';
