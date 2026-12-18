@@ -499,7 +499,7 @@ function top10Row(live: LobbyGame[], title = 'Top 10', icon = 'trophy') {
 
 /** one Casino carousel from the back office's list: where its games come from, its title and icon */
 function casinoRow(r: ContentRow, live: LobbyGame[]) {
-  const title = r.source === 'originals' && r.title === 'Originals' ? `${state.studio} Originals` : r.title;
+  const title = r.source === 'originals' && r.title === 'Originals' ? 'Raw Originals' : r.title;
   const by = (f: (g: LobbyGame) => boolean) => live.filter(f);
   let games: LobbyGame[];
   switch (r.source) {
@@ -2508,7 +2508,7 @@ function landingPage() {
     welcome,
     bars,
     row('trending', 'Trending Games', 'spark', trending.map(tile).join('')),
-    row('originals', `${state.studio} Originals`, 'originals', originals.map(tile).join(''), VIP2),
+    row('originals', 'Raw Originals', 'originals', originals.map(tile).join(''), VIP2),
     themeRow,
     vipBlock,
     rewardBlock,
