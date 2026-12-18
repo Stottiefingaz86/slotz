@@ -106,8 +106,8 @@ function simulateOnce() {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -26, 0) });
   world.allowSleep = true;
   const felt = new CANNON.Material('felt'), dieM = new CANNON.Material('die');
-  world.addContactMaterial(new CANNON.ContactMaterial(felt, dieM, { friction: 0.28, restitution: 0.34 }));
-  world.addContactMaterial(new CANNON.ContactMaterial(dieM, dieM, { friction: 0.2, restitution: 0.45 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(felt, dieM, { friction: 0.28, restitution: 0.34, contactEquationStiffness: 1e8, contactEquationRelaxation: 3 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(dieM, dieM, { friction: 0.45, restitution: 0.18, contactEquationStiffness: 1e8, contactEquationRelaxation: 3 }));
   const plane = (pos: CANNON.Vec3, axis: CANNON.Vec3, ang: number) => {
     const b = new CANNON.Body({ mass: 0, material: felt, shape: new CANNON.Plane() });
     b.position.copy(pos);
@@ -125,7 +125,7 @@ function simulateOnce() {
   const side = Math.random() < 0.5 ? -1 : 1;
   const throwV = new CANNON.Vec3(-side * R(0.8, 2.4), R(-2.2, 0), R(1.0, 2.6));
   const bodies = [0, 1].map((i) => {
-    const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h, h, h)), linearDamping: 0.08, angularDamping: 0.1, sleepSpeedLimit: 0.08, sleepTimeLimit: 0.35 });
+    const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h * 0.96, h * 0.96, h * 0.96)), linearDamping: 0.08, angularDamping: 0.1, sleepSpeedLimit: 0.08, sleepTimeLimit: 0.35 });
     b.position.set(side * R(0.1, 0.4) + (i ? 0.65 : -0.65), R(2.4, 3.3) + i * R(0, 0.3), R(-0.4, -0.2) + (i ? R(0.05, 0.2) : 0));
     b.quaternion.setFromEuler(R(0, 6.28), R(0, 6.28), R(0, 6.28));
     // one throw: both dice share the hand's velocity, with a little difference each
@@ -151,7 +151,9 @@ function simulateOnce() {
       else if (bodies.includes(e.body) && v > 1.2 && now - lastClash > 0.12) {
         lastClash = now;
         const o2 = bodies[1 - i]!;
-        events.push({ t: now, kind: 'clash', die: i, v, at: new THREE.Vector3((b.position.x + o2.position.x) / 2, (b.position.y + o2.position.y) / 2, (b.position.z + o2.position.z) / 2) });
+        const c = e.contact, at = c.bi.position.vadd(c.ri);
+        void o2;
+        events.push({ t: now, kind: 'clash', die: i, v, at: new THREE.Vector3(at.x, at.y, at.z) });
       } else if (rails.includes(e.body) && v > 1.4 && now - (lastWall[i] ?? -1) > 0.15) {
         lastWall[i] = now;
         events.push({ t: now, kind: 'wall', die: i, v, at: new THREE.Vector3(b.position.x, b.position.y, b.position.z) });
@@ -253,7 +255,7 @@ export function mountDice(host: HTMLElement): Dice3D {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
     sp.position.copy(p);
     scene.add(sp);
-    flashes.push({ sp, age: 0, life: 0.32, size: S * (1.4 + k * 1.6) });
+    flashes.push({ sp, age: 0, life: 0.16, size: S * (0.35 + k * 0.5) });
   };
   let shakeK = 0;
   const shake = (k: number) => void (shakeK = Math.max(shakeK, k));
@@ -269,8 +271,8 @@ export function mountDice(host: HTMLElement): Dice3D {
         flashes.splice(i, 1);
         continue;
       }
-      f.sp.scale.setScalar(f.size * (0.6 + u * 0.8));
-      f.sp.material.opacity = 0.85 * (1 - u) ** 2;
+      f.sp.scale.setScalar(f.size * (0.7 + u * 0.6));
+      f.sp.material.opacity = 0.6 * (1 - u) ** 2;
     }
     camera.position.copy(camBase);
     if (shakeK > 0.002) {
@@ -354,7 +356,7 @@ export function mountDice(host: HTMLElement): Dice3D {
               else {
                 o.onClash?.(e.v);
                 const k = Math.min(1, e.v / 6);
-                if (e.at) flash(e.at, k);
+                void flash; // no glow on impact: just the shake
                 shake(e.kind === 'clash' ? 0.5 + k * 0.6 : 0.3 + k * 0.5);
               }
             }
