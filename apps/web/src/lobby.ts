@@ -194,6 +194,21 @@ if (!state.player) {
 
 /** a game is NEW for its first 7 days after release */
 const NEW_DAYS = 7;
+/**
+ * Game of the Week: a different game every 7 days (weeks start Monday, UTC), round-robin through this list.
+ * Games that aren't live, or have no banner art, are skipped.
+ */
+const GOTW_ROTA = ['thunder-wheel', 'lantern-lode', 'roulette', 'blackjack', 'crash', 'chicken', 'craps', 'plinko', 'dice', 'wheel'];
+const GOTW_FROM = Date.UTC(2026, 11, 14); // a Monday: the week Power Monger opened the rota
+function gotwId(at = Date.now()): string {
+  const pool = GOTW_ROTA.filter((id) => {
+    const g = state.games.find((x) => x.id === id);
+    return g && g.status === 'live' && (g.promo || g.hero || g.banner);
+  });
+  if (!pool.length) return 'thunder-wheel';
+  const week = Math.floor((at - GOTW_FROM) / (7 * 86_400_000));
+  return pool[((week % pool.length) + pool.length) % pool.length]!;
+}
 const isNew = (g: { releasedAt?: string; status?: string }) => g.status !== 'disabled' && Date.now() - (Date.parse(String(g.releasedAt ?? '')) || 0) < NEW_DAYS * 86_400_000;
 const byId = (id: string) => state.games.find((g) => g.id === id);
 
@@ -393,7 +408,8 @@ const isOriginalGame = (g: LobbyGame) => kindOf(g) === 'originals';
 /** a game's spotlight: set on the game, or by the badge staff gave its banner (Lobby content) */
 function spotOf(g: LobbyGame): string {
   if (isNew(g)) return 'new';
-  if (g.spotlight) return g.spotlight;
+  if (g.id === gotwId()) return 'game-of-the-week';
+  if (g.spotlight && g.spotlight !== 'game-of-the-week') return g.spotlight;
   const b = [...(content.homeBanners ?? []), ...(content.casinoBanners ?? [])].find((x) => x.on && x.kind === 'game' && x.gameId === g.id && x.badge);
   return b?.badge ?? '';
 }
@@ -1562,7 +1578,14 @@ const nextMonday = () => {
 };
 type Promo = { id: string; title: string; sub: string; art: string; pos?: string; ends: 'week' | 'always' | 'soon' | 'day'; go: string };
 const PROMOS: Promo[] = [
-  { id: 'gotw', title: 'Game of the Week: Power Monger', sub: 'Win up to 5,000× your bet', art: 'thunder-wheel', ends: 'week', go: 'data-play="thunder-wheel"' },
+  {
+    id: 'gotw',
+    get title() { return `Game of the Week: ${byId(gotwId())?.name ?? 'Power Monger'}`; },
+    get sub() { const g = byId(gotwId()); return g ? `Win up to ${Math.round(g.maxWinX ?? 0).toLocaleString('en-US')}× your bet` : 'Win up to 5,000× your bet'; },
+    get art() { return gotwId(); },
+    ends: 'week',
+    get go() { return `data-play="${gotwId()}"`; },
+  },
   { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'art/banners/missions.jpg?v=2', ends: 'week', go: 'data-missions' },
   { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'art/banners/vip-match.jpg?v=2', ends: 'always', go: 'data-view="vip"' },
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'art/banners/packs.jpg', ends: 'always', go: 'data-view="packs"' },
@@ -2120,7 +2143,7 @@ const HOME_BANNERS: Banner[] = [
 ];
 function renderPromos() {
   bannerKey = state.view === 'start' ? 'home' : 'casino';
-  const set = bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners;
+  const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => (b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
     $('[data-promos]').hidden = !set.some((b) => b.on);
     return paintBanners(set.filter((b) => b.on).map(bannerCard).join(''));
@@ -4042,7 +4065,7 @@ function seedNotes() {
   // the Beta stamps them when this account first sees them; the demo backdates them to look lived-in
   const now = Date.now();
   const back = (ms: number) => (REAL ? now : now - ms);
-  addNote({ id: 'promo-gotw', kind: 'promo', title: 'Game of the Week: Power Monger', body: 'Win up to 5,000× your bet. Ends Monday.', go: 'data-play="thunder-wheel"', at: back(3_600_000) });
+  addNote({ id: 'promo-gotw', kind: 'promo', title: `Game of the Week: ${byId(gotwId())?.name ?? 'Power Monger'}`, body: `Win up to ${Math.round(byId(gotwId())?.maxWinX ?? 5000).toLocaleString('en-US')}× your bet. Ends Monday.`, go: `data-play="${gotwId()}"`, at: back(3_600_000) });
   addNote({ id: 'promo-soon', kind: 'promo', title: 'Races, tournaments and challenges', body: 'The Daily Race and tournaments are live, challenges are next. See them in Promotions.', go: 'data-view="promos"', at: back(7_200_000) });
 }
 /** news that comes from the player's own account: a new VIP level, a deposit, a friend joining */

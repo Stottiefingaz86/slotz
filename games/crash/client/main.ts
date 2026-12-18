@@ -297,7 +297,7 @@ function renderPlayers() {
   $('[data-pl-n]').textContent = String(list.length);
   $('[data-pl-tot]').textContent = list.length ? `$${short(list.reduce((a, p) => a + p.usd, 0))}` : '';
   $('[data-pl]').innerHTML = list.length
-    ? list.slice(0, 60).map((p) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : p.lost ? ' lost' : ''}"><span class="nm">${p.me ? 'You' : p.name}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : p.lost ? '—' : st.phase === 'running' ? 'Playing' : ''}</span><span class="amt">${p.cashedX ? '+' + short((p.win ?? 0) - p.bet) : short(p.bet)} <i>${p.currency}</i></span></div>`).join('')
+    ? list.slice(0, 60).map((p) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : p.lost ? ' lost' : ''}"><span class="nm">${p.name}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : p.lost ? '—' : st.phase === 'running' ? 'Playing' : ''}</span><span class="amt">${p.cashedX ? '+' + short((p.win ?? 0) - p.bet) : short(p.bet)} <i>${p.currency}</i></span></div>`).join('')
     : '<p class="pl-empty">No bets yet this round</p>';
 }
 
@@ -671,7 +671,7 @@ function frame(graph: Graph) {
 }
 const marks = () => [
   ...st.players.filter((p) => !p.me && p.cashedX).slice(0, 6).map((p) => ({ x: p.cashedX!, label: `${p.name} ${xfmt(p.cashedX!)}` })),
-  ...(st.my?.cashedX ? [{ x: st.my.cashedX, label: `+${money(st.my.win! - st.my.bet)} @ ${xfmt(st.my.cashedX)}` }] : []),
+  ...(st.my?.cashedX ? [{ x: st.my.cashedX, label: `${st.players.find((p) => p.me)?.name ?? 'You'} +${money(st.my.win! - st.my.bet)} @ ${xfmt(st.my.cashedX)}` }] : []),
 ];
 
 // ------------------------------------------------------------------ start

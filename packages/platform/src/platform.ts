@@ -3286,9 +3286,15 @@ export class Platform {
     const rounds = (await this.store.list('rounds', { where: { gameId: s.gameId } as Partial<Round>, from: g.startAt - BETTING_MS - 5000, desc: true, limit: 300 }))
       .filter((r) => r.tags.includes(`cr:${g.no}`) && r.status !== 'rolledBack' && r.status !== 'failed');
     const fx = (await this.settings()).fxToUsd;
+    // usernames where players have one; otherwise their id, masked
+    const names = new Map<string, string>();
+    for (const id of new Set(rounds.map((r) => r.playerId))) {
+      const pl = await this.store.get('players', id);
+      if (pl?.name) names.set(id, pl.name);
+    }
     const players = rounds.map((r) => {
       const ext = r.playerId.split(':').slice(1).join(':') || r.playerId;
-      const name = ext.length > 7 ? `${ext.slice(0, 3)}•••${ext.slice(-3)}` : ext;
+      const name = names.get(r.playerId) ?? (ext.length > 7 ? `${ext.slice(0, 3)}•••${ext.slice(-3)}` : ext);
       return {
         name,
         me: r.playerId === s.playerId && r.sessionId === s.id ? true : r.playerId === s.playerId,
