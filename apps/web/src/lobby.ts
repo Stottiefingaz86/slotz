@@ -591,7 +591,7 @@ function shell() {
   </main>
   <nav class="mnav" aria-label="Quick menu">
     <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button><button data-nav-promos aria-label="Promotions">${svg('promos')}</button></div>
-    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-acct" data-account aria-label="My account">${svg('user')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
+    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-chat" data-xp-open="chat" aria-label="Chat">${svg('chat')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
 

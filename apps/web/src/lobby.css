@@ -4387,7 +4387,7 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
   body:not(.signed-out) .hgroup > [data-notes] { display: grid !important; place-items: center; position: relative; width: 46px; height: 42px; margin-right: 6px; border-radius: 8px; background: var(--s1); color: var(--text); }
   body:not(.signed-out) .hgroup > [data-notes] .ic { width: 20px; height: 20px; }
   /* the notifications list drops down from the bell, under the header */
-  .hpop:not(.acct) { top: calc(64px + env(safe-area-inset-top)); bottom: auto; max-height: calc(100dvh - 170px); overflow-y: auto; overscroll-behavior: contain; }
+  .hpop, .hpop.acct { top: calc(64px + env(safe-area-inset-top)); bottom: auto; max-height: calc(100dvh - 170px); overflow-y: auto; overscroll-behavior: contain; }
 }
 @media (max-width: 380px) {
   .hdr-r .ha-in, .hdr-r .ha-reg { padding: 0 12px; }
@@ -4482,4 +4482,24 @@ body.standalone [data-get-app] { display: none !important; }
   .pl-info-h .pl-more-ic { position: absolute; right: 16px; top: 22px; width: 18px; height: 18px; transition: transform 300ms ease; }
   .player.info-down .pl-info-h .pl-more-ic { transform: rotate(180deg); }
   .pl-info-x { display: none !important; }
+}
+
+/* phones, signed in: your account sits top right with the bell (like Stake); the dock gets Chat in its place */
+@media (max-width: 767px) {
+  body:not(.signed-out) .hgroup > [data-account] { display: grid !important; place-items: center; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: var(--s1); }
+  body:not(.signed-out) .hgroup > [data-account] .hg-chev { display: none; }
+  body:not(.signed-out) .hgroup > [data-account] .avatar { width: 30px; height: 30px; }
+  body:not(.signed-out) .hgroup > [data-xp-menu] { display: none !important; }
+  .mnav .mp-acct { display: none !important; }
+  .hpop.acct { left: auto; right: 12px; width: min(300px, calc(100vw - 24px)); }
+}
+/* phones: dock sized like Stake's (3 + 4 buttons with clear air between the two pills) */
+@media (max-width: 767px) {
+  .mpill { gap: 4px; padding: 4px; }
+  .mpill button { width: 40px; height: 40px; }
+  .mpill button .ic { width: 21px; height: 21px; }
+  .mp-ind { top: 4px; left: 4px; width: 40px; height: 40px; transform: translateX(calc(var(--at, 0) * 44px)); }
+  .mp-seg.none .mp-ind { transform: translateX(calc(var(--at, 0) * 44px)) scale(0.6); }
+  body.dock-min .mp-seg button:is([data-nav-casino], [data-nav-promos]) { margin-left: -4px; }
+  body.dock-min .mp-seg:is([data-at="1"], [data-at="2"]) .mp-ind { transform: translateX(calc(var(--at, 0) * 44px)) scale(0.6); }
 }
