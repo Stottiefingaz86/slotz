@@ -2337,10 +2337,17 @@ function lockZoom() {
   // double-tap zoom is off through touch-action: manipulation (which also drops the 300ms tap delay)
 }
 
-/** the phone dock tucks in while you scroll down (only Home stays), and springs back out the moment you scroll up
- *  or stop, like Stake's */
+/** the phone dock tucks in while you scroll down (only Home stays), and eases back out when you scroll up or stop,
+ *  like Stake's. It waits for a real move each way (not the jitter at the end of a flick), so it never flickers. */
 let dockIdle: ReturnType<typeof setTimeout> | undefined;
 let dockY = scrollY;
+let dockRun = 0;
+let dockMin = false;
+const setDock = (on: boolean) => {
+  if (on === dockMin) return;
+  dockMin = on;
+  requestAnimationFrame(() => document.body.classList.toggle('dock-min', on));
+};
 addEventListener(
   'scroll',
   () => {
@@ -2348,11 +2355,15 @@ addEventListener(
     const dy = y - dockY;
     dockY = y;
     if (!matchMedia('(max-width: 767px)').matches || document.body.classList.contains('playing')) return;
+    // the run so far in one direction; turning round starts a new one
+    dockRun = Math.sign(dy) === Math.sign(dockRun) ? dockRun + dy : dy;
+    if (y <= 4 || dockRun < -18) setDock(false);
+    else if (dockRun > 36) setDock(true);
     clearTimeout(dockIdle);
-    // up (or bouncing back at the top): out straight away
-    if (dy < -2 || y <= 0) return void document.body.classList.remove('dock-min');
-    if (dy > 2) document.body.classList.add('dock-min');
-    dockIdle = setTimeout(() => document.body.classList.remove('dock-min'), 240);
+    dockIdle = setTimeout(() => {
+      dockRun = 0;
+      setDock(false);
+    }, 420);
   },
   { passive: true },
 );
