@@ -236,7 +236,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.mp3', ball_loop: './sfx/ball_loop.mp3', ball_drop: './sfx/ball_drop.mp3' });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.mp3', ball_loop: './sfx/ball_roll.mp3', ball_drop: './sfx/ball_drop.mp3', spin_launch: './sfx/spin_launch.mp3', bounce_1: './sfx/bounce_1.mp3', bounce_2: './sfx/bounce_2.mp3', bounce_3: './sfx/bounce_3.mp3', bounce_4: './sfx/bounce_4.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3' });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 let bets = new Map<string, number>();
@@ -338,10 +338,11 @@ function spinTo(pocket: number, quick: boolean) {
     while (bf > b0 - (quick ? 720 : 1800)) bf -= 360;
     const dur = st.reduced ? 0.6 : quick ? 1.6 : st.fast ? 2.4 : 4.6;
     ballR = TRACK;
-    let dropped = false;
+    let dropped = false, hopped = false;
     // the wheel hums and the ball rolls round the track, both slowing as the spin runs down
-    audio.loop('wheel_loop', 0.5);
-    audio.loop('ball_loop', 0.65);
+    audio.play('spin_launch', { gain: 0.85 });
+    audio.loop('wheel_loop', 0.4);
+    audio.loop('ball_loop', 0.7);
     audio.bend('wheel_loop', 0.8, dur);
     audio.bend('ball_loop', 0.85, dur * 0.5);
     const o = { r: rotor, b: b0, rad: TRACK };
@@ -358,7 +359,12 @@ function spinTo(pocket: number, quick: boolean) {
         if (!dropped && ballR < TRACK - 4) {
           dropped = true;
           audio.stop('ball_loop', 0.12);
-          audio.play('ball_drop', { gain: 0.9 });
+          audio.play('ball_drop', { gain: 0.55 });
+        }
+        // it reaches the pockets: it hits the frets and hops before it sits
+        if (!hopped && ballR < POCKET + 10) {
+          hopped = true;
+          audio.play(take('ball_hop', 2), { gain: 1, rate: 0.97 + Math.random() * 0.06 });
         }
       },
       onComplete: () => {
