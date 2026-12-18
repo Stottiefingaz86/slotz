@@ -1566,7 +1566,7 @@ const nextMonday = () => {
 type Promo = { id: string; title: string; sub: string; art: string; pos?: string; ends: 'week' | 'always' | 'soon' | 'day'; go: string };
 const PROMOS: Promo[] = [
   { id: 'gotw', title: 'Game of the Week: Power Monger', sub: 'Win up to 5,000× your bet', art: 'thunder-wheel', ends: 'week', go: 'data-play="thunder-wheel"' },
-  { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'art/banners/missions.jpg', ends: 'week', go: 'data-missions' },
+  { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'art/banners/missions.jpg?v=2', ends: 'week', go: 'data-missions' },
   { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'art/banners/vip-match.jpg?v=2', ends: 'always', go: 'data-view="vip"' },
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'art/banners/packs.jpg', ends: 'always', go: 'data-view="packs"' },
   { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'art/refer/promo.jpg?v=2', pos: '90% 50%', ends: 'always', go: 'data-refer' },
@@ -2117,7 +2117,7 @@ const HOME_BANNERS: Banner[] = [
   { id: 'welcome', on: true, kind: 'custom', title: '50 free spins', sub: 'On your first $20 deposit', image: 'art/banners/welcome.jpg', cta: 'Get the bonus', link: 'view:welcome' },
   { id: 'vip-match', on: true, kind: 'custom', title: 'VIP Match', sub: 'VIP elsewhere? We match it', image: 'art/banners/vip-match.jpg?v=2', cta: 'Match my level', link: 'view:vip-match' },
   { id: 'rewards', on: true, kind: 'custom', title: 'Rakeback on every bet', sub: 'Claim it any time', image: 'art/banners/rewards.jpg?v=2', cta: 'Open Rewards', link: 'view:rewards' },
-  { id: 'missions', on: true, kind: 'custom', title: 'Daily Missions', sub: 'A new one every day', image: 'art/banners/missions.jpg', cta: 'Today\u2019s mission', link: 'view:missions' },
+  { id: 'missions', on: true, kind: 'custom', title: 'Daily Missions', sub: 'A new one every day', image: 'art/banners/missions.jpg?v=2', cta: 'Today\u2019s mission', link: 'view:missions' },
   { id: 'packs', on: true, kind: 'custom', title: 'Booster Packs', sub: 'Free spins and bonus rounds inside, from $5', image: 'art/banners/packs.jpg', cta: 'Open a pack', link: 'view:packs' },
   { id: 'gotw', on: true, kind: 'game', gameId: 'thunder-wheel', badge: 'game-of-the-week' },
 ];
