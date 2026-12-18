@@ -5201,3 +5201,7 @@ body:has(.modal) .xr-alert { display: none !important; }
 .t-new .ic, .t-new svg { width: 12px; height: 12px; color: #1b0f3d; }
 .tile:hover .t-new, .tile:focus-visible .t-new { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .t-new, .t-new::after { animation: none; } }
+/* NEW: smaller, no drop shadow, just a hairline edge */
+.t-new { height: 18px; padding: 0 6px; gap: 3px; border-radius: 5px; font-size: 8.5px; letter-spacing: .1em; right: 7px; top: 7px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
+.t-new .ic, .t-new svg { width: 9px; height: 9px; }
