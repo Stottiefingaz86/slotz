@@ -4972,3 +4972,8 @@ body:has(.modal) .xr-alert { display: none !important; }
 /* banner words: clean white, no shadow */
 .gbn-copy h3 { text-shadow: none !important; }
 .tabs button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+/* desktop: Close game is clearly the way out, in a hot red */
+.pc-close { background: #e5383b !important; color: #fff !important; box-shadow: 0 6px 18px rgba(229, 56, 59, 0.3); transition: background-color 150ms, transform 120ms; }
+.pc-close .ic { color: #fff !important; }
+.pc-close:hover { background: #f04a4d !important; }
+.pc-close:active { transform: scale(0.97); }
