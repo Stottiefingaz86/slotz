@@ -355,4 +355,16 @@ small.from { font-size: .7em; opacity: .7; margin-right: 4px; }
     transform: translate(-50%, -48%) scale(.98); opacity: 0; pointer-events: none; transition: transform .25s cubic-bezier(.2,.9,.25,1), opacity .2s; padding-top: 0; }
   .sm-sheet[data-sheet=buy].open { transform: translate(-50%, -50%); opacity: 1; pointer-events: auto; }
 }
+
+/* inside the casino on a phone the casino's own bar already has the balance and the way out: the game's top controls
+   are compact and the balance isn't repeated */
+@media (max-width: 767px) {
+  html.sm-emb { --sm-h: 40px; }
+  html.sm-emb .sm-top { padding: calc(8px + var(--sm-top)) 10px 4px; }
+  html.sm-emb .sm-top .sm-balance { display: none; }
+  html.sm-emb .sm-group { padding: 0 2px; border-radius: 12px; }
+  html.sm-emb .sm-ib { width: 36px; height: 36px; border-radius: 10px; }
+  html.sm-emb .sm-ib svg { width: 18px; height: 18px; }
+  html.sm-emb .sm-group .sep { height: 16px; }
+}
 `;

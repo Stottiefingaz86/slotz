@@ -78,6 +78,7 @@ export class Shell {
     if (this.opts.theme) for (const [k, v] of Object.entries(this.opts.theme)) document.documentElement.style.setProperty(k, v);
     this.root.className = 'sm';
     this.root.innerHTML = this.template();
+    document.documentElement.classList.toggle('sm-emb', window.parent !== window);
     document.body.appendChild(this.root);
     this.bind();
     this.applySettings();

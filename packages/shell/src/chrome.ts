@@ -167,6 +167,7 @@ export class GameChrome {
         <div class="sm-body" data-c-v="tab"></div>
       </section>
       <div class="sm-toast sm-glass" role="status" aria-live="polite"></div>`;
+    document.documentElement.classList.toggle('sm-emb', window.parent !== window);
     document.body.appendChild(this.root);
     if (this.o.inline) {
       const top = this.q('.sm-top');

@@ -4798,3 +4798,29 @@ body.standalone [data-get-app] { display: none !important; }
   .modal-panel.ob-panel-spins .ob-sub { font-size: 14px; line-height: 1.5; }
 }
 .seo-more:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+/* phones: a slim strip under the game (30px, not a tab) so there's always somewhere to scroll from (touches on the game
+ * go to the game); tap or scroll it to reach tournaments, stats and game info */
+@media (max-width: 767px) {
+  .player:not(.mini) .player-body { height: calc(100dvh - 52px - env(safe-area-inset-top) - 30px) !important; }
+  .player:not(.mini) .pl-info .pl-info-h { display: flex !important; height: 30px !important; margin: -14px -12px 6px !important; padding: 0 14px !important; gap: 6px !important;
+    font-size: 12px !important; font-weight: 700; color: #7d8792 !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+  .player:not(.mini) .pl-info .pl-info-h::before { display: none !important; }
+  .player:not(.mini) .pl-info .pl-info-h .ic { width: 14px !important; height: 14px !important; }
+}
+@media (max-width: 767px) {
+  .player:not(.mini) .pl-info .pl-info-h .pl-grip { display: none; }
+  .player:not(.mini) .pl-info .pl-info-h .pl-more-ic { position: static !important; width: 14px; height: 14px; }
+  .player:not(.mini) .pl-info .pl-info-h { width: calc(100% + 24px) !important; justify-content: center !important; }
+}
+@media (max-width: 767px) {
+  .player:not(.mini) .pl-info .pl-info-h { flex-direction: row !important; align-items: center !important; line-height: 1 !important; }
+  .player:not(.mini) .pl-info .pl-info-h > span { font-size: 12px !important; }
+}
+/* the game bar's balance is the header's wallet pill: rounded, same grey, a round purple wallet button */
+.pc-cur:has(.pc-dep), .pb-cur:has(.pb-dep) { gap: 8px; padding: 3px 3px 3px 14px !important; border-radius: 999px !important; background: #161c21 !important; border: 1px solid rgba(240, 242, 244, 0.07); }
+.pc-dep, .pb-dep { border-radius: 50% !important; background: var(--brand, #7c5cff) !important; box-shadow: 0 4px 14px rgba(var(--brand-rgb, 124, 92, 255), 0.35); }
+.pc-dep:hover, .pb-dep:hover { background: #8f74ff !important; filter: none; }
+.pc-dep { width: 36px !important; height: 36px !important; }
+.pb-dep { width: 32px !important; height: 32px !important; }
+.pc-dep .ic { width: 19px !important; height: 19px !important; } .pb-dep .ic { width: 17px !important; height: 17px !important; }
+@media (max-width: 767px) { .pb-cur:has(.pb-dep) { height: 40px !important; padding-left: 12px !important; } }

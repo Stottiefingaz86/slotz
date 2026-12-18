@@ -293,3 +293,10 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 
 /* inside the casino the lobby bar has the way out: no second exit button */
 .embedded .gb.home, .embedded [data-home], .embedded [data-c="home"] { display: none !important; }
+/* inside the casino on a phone: the casino bar has the balance, so the game's top controls are compact and it isn't repeated */
+@media (max-width: 767px) {
+  .embedded .gbar { padding: 8px 10px; gap: 6px; }
+  .embedded .gbar .bal { display: none; }
+  .embedded .gb { height: 36px; min-width: 36px; padding: 0 8px; border-radius: 10px; }
+  .embedded .gb .ic { width: 18px; height: 18px; }
+}
