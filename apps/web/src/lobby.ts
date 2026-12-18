@@ -388,7 +388,18 @@ const isOriginalGame = (g: LobbyGame) => kindOf(g) === 'originals';
  * then the newest; kinds take turns (slot, Original, slot …) so it never mirrors another row. Scratch cards last.
  */
 /** a game's spotlight: set on the game, or by the badge staff gave its banner (Lobby content) */
+/** the newest release is NEW: when another game ships, the badge moves to it automatically */
+function newestId(): string {
+  let best = '', at = -1;
+  for (const g of state.games) {
+    if (g.status !== 'live') continue;
+    const t = Date.parse(String(g.releasedAt ?? '')) || 0;
+    if (t > at) (at = t), (best = g.id);
+  }
+  return best;
+}
 function spotOf(g: LobbyGame): string {
+  if (g.id === newestId()) return 'new';
   if (g.spotlight) return g.spotlight;
   const b = [...(content.homeBanners ?? []), ...(content.casinoBanners ?? [])].find((x) => x.on && x.kind === 'game' && x.gameId === g.id && x.badge);
   return b?.badge ?? '';
@@ -448,7 +459,7 @@ function tile(g: LobbyGame) {
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
   const li = TILE_LOGOS.indexOf(g.id);
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}
+    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${g.id === newestId() ? '<span class="t-new">New</span>' : ''}
     <div class="tile-acts">
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
     </div>
@@ -1558,7 +1569,7 @@ const PROMOS: Promo[] = [
   { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'chicken', ends: 'week', go: 'data-missions' },
   { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'lantern-lode', ends: 'always', go: 'data-view="vip"' },
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'packs/mega-bonus.jpg', pos: '50% 30%', ends: 'always', go: 'data-view="packs"' },
-  { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'tycoon-street', ends: 'always', go: 'data-refer' },
+  { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'art/refer/promo.jpg', pos: '90% 50%', ends: 'always', go: 'data-refer' },
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'plinko', ends: 'always', go: 'data-rewards' },
   { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'crash', ends: 'day', go: 'data-view="races"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'blackjack', ends: 'always', go: 'data-view="tournaments"' },
@@ -2008,6 +2019,7 @@ function setRail(on: boolean) {
 
 /** Top of the lobby: every live game as a banner, labelled Game of the Week / Hot / Popular. */
 const SPOT = {
+  new: { label: 'New', icon: 'new', rank: -1 },
   'game-of-the-week': { label: 'Game of the Week', icon: 'trophy', rank: 0 },
   hot: { label: 'Hot', icon: 'fire', rank: 1 },
   popular: { label: 'Popular', icon: 'heart', rank: 2 },
@@ -2118,14 +2130,14 @@ function renderPromos() {
   // the automatic banners: games, never scratch cards (they have their own row)
   const live = state.games.filter((g) => g.status === 'live' && g.promo && kindOf(g) !== 'scratch');
   // an unknown spotlight value is ignored, never fatal
-  const spot = (g: LobbyGame) => (g.spotlight && g.spotlight in SPOT ? SPOT[g.spotlight as keyof typeof SPOT] : undefined);
+  const spot = (g: LobbyGame) => { const k = spotOf(g); return k && k in SPOT ? SPOT[k as keyof typeof SPOT] : undefined; };
   const rank = (g: LobbyGame) => spot(g)?.rank ?? 3;
   // scratch cards always go last in the hero row
   const scr = (g: LobbyGame) => (kindOf(g) === 'scratch' ? 1 : 0);
   const list = [...live].sort((a, b) => scr(a) - scr(b) || rank(a) - rank(b) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt));
   const card = (g: LobbyGame) => {
     const sp = spot(g) ?? (isNew(g) ? { label: 'New Release', icon: 'new' } : null);
-    const kind = spot(g) ? g.spotlight! : 'new';
+    const kind = spot(g) ? spotOf(g) : 'new';
     return `<article class="gbn-card" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
       <img class="gbn-art" src="${esc(g.promo!)}" alt="" decoding="async">
       <div class="gbn-copy">
@@ -3236,15 +3248,21 @@ function winsTable(rows: WinRow[]) {
     .join('')}</tbody></table></div>`;
 }
 /** My Bets on the game page: every round of this game since it opened, newest first (the games no longer list them themselves) */
+const BETS_PER_PAGE = 10;
+let betsPage = 0;
 function betsTab(g: LobbyGame, rounds: MyBet[]) {
   if (!rounds.length) return `<p class="pl-empty">Your bets on ${esc(g.name)} show here as you play.</p>`;
-  const rows = [...rounds].reverse().slice(0, 50);
+  const pages = Math.ceil(rounds.length / BETS_PER_PAGE);
+  betsPage = Math.min(Math.max(0, betsPage), pages - 1);
+  const from = betsPage * BETS_PER_PAGE;
+  const rows = [...rounds].reverse().slice(from, from + BETS_PER_PAGE);
+  const pager = pages < 2 ? '' : `<div class="mb-pager"><span>${from + 1}–${from + rows.length} of ${rounds.length}</span><button type="button" data-bets-page="${betsPage - 1}" aria-label="Newer bets" ${betsPage === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${betsPage + 1} / ${pages}</b><button type="button" data-bets-page="${betsPage + 1}" aria-label="Older bets" ${betsPage >= pages - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>`;
   return `<div class="pl-tw"><table class="pl-tb mybets"><thead><tr><th>Time</th><th>Bet</th><th><span class="af-long">Multiplier</span><span class="af-short">Multi</span></th><th>Payout</th><th>Profit</th></tr></thead><tbody>${rows
     .map((r) => {
       const won = r.win > 0, profit = r.win - (r.free ? 0 : r.stake);
       return `<tr><td>${new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td><td>${r.free ? 'Free spin' : amt(r.stake, r.currency)}</td><td class="${won ? 'up' : ''}">${r.payoutX.toFixed(2)}×</td><td>${amt(r.win, r.currency)}</td><td class="${profit > 0 ? 'up' : profit < 0 ? 'dn' : ''}">${profit > 0 ? '+' : profit < 0 ? '−' : ''}${amt(Math.abs(profit), r.currency)}</td></tr>`;
     })
-    .join('')}</tbody></table></div>`;
+    .join('')}</tbody></table></div>${pager}`;
 }
 function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null, rounds: MyBet[] = []) {
   if (tab === 'bets') return betsTab(g, rounds);
@@ -3279,7 +3297,7 @@ function gameInfo(g: LobbyGame) {
   const kindName = (k: string) => (k === 'scratch' ? 'Scratch card' : k === 'originals' ? 'Original' : 'Slot');
   return `<div data-pl-tours></div><div class="pl-grid">
     <section class="pl-card pl-main">
-      <div class="pl-studio"><span class="pl-slogo">${esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
+      <div class="pl-studio"><span class="pl-slogo${/^raw\b/i.test(g.studio) ? ' raw' : ''}">${/^raw\b/i.test(g.studio) ? '<img src="/brand/raw-studio-logo3.png" alt="Raw Studio" draggable="false">' : esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
       <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP <b>${rtpText(g)}</b></span><span class="pl-chip"><b>${esc(cap(g.volatility))}</b> volatility</span><span class="pl-chip">Max <b>${mult(g.maxWinX)}</b></span>${isOriginal(g) ? VIP2 : ''}</div></div>
       <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="bets">My Bets</button><button data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
       <div class="pl-tbody" data-pl-body>${infoTab(g, 'bets', 'stats', null)}</div>
@@ -3504,6 +3522,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   let tab = 'bets', sub = 'stats';
   let stats: GameStats | null = null;
   const body = $('[data-pl-body]', ov);
+  betsPage = 0;
   const drawTab = () => (body.innerHTML = infoTab(g, tab, sub, stats, (ov as HTMLElement & { _sess?: Sess })._sess?.rounds ?? []));
   void state.api
     .call<GameStats>('lobby', 'gameStats', { gameId, playerId: state.player })
@@ -3592,9 +3611,16 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       return void launch(gameId, m);
     }
     if (t.closest('[data-pl-leave]')) return void launch(gameId, state.mode === 'fun' ? 'fun' : 'real');
+    const bp = t.closest<HTMLButtonElement>('[data-bets-page]');
+    if (bp) {
+      if (bp.disabled) return;
+      betsPage = Number(bp.dataset.betsPage);
+      return drawTab();
+    }
     const tb = t.closest<HTMLElement>('[data-pl-tab]');
     if (tb) {
       tab = tb.dataset.plTab!;
+      betsPage = 0;
       ov.querySelectorAll('[data-pl-tab]').forEach((b) => b.classList.toggle('on', b === tb));
       return drawTab();
     }
