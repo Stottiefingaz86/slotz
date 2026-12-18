@@ -2370,27 +2370,46 @@ let dockIdle: ReturnType<typeof setTimeout> | undefined;
 let dockY = scrollY;
 let dockRun = 0;
 let dockMin = false;
-const setDock = (on: boolean) => {
-  if (on === dockMin) return;
-  dockMin = on;
-  requestAnimationFrame(() => document.body.classList.toggle('dock-min', on));
+// Stake's feel: a beat before it moves, and once it has moved it holds for a moment, so the end of a flick, iOS's
+// bounce or a small correction never flips it back and forth. Only a real run of scrolling (or stopping) changes it.
+let dockWait: ReturnType<typeof setTimeout> | undefined;
+let dockWant = false;
+let dockAt = 0;
+const DOCK_HOLD = 900;
+const setDock = (on: boolean, now = false) => {
+  if (on === dockWant) return;
+  dockWant = on;
+  clearTimeout(dockWait);
+  const go = () => {
+    if (dockWant === dockMin) return;
+    const held = performance.now() - dockAt;
+    if (!now && held < DOCK_HOLD) return void (dockWait = setTimeout(go, DOCK_HOLD - held));
+    dockMin = dockWant;
+    dockAt = performance.now();
+    document.body.classList.toggle('dock-min', dockMin);
+  };
+  dockWait = setTimeout(go, now ? 0 : on ? 160 : 90);
 };
 addEventListener(
   'scroll',
   () => {
     const y = scrollY;
+    const max = document.documentElement.scrollHeight - innerHeight;
     const dy = y - dockY;
     dockY = y;
     if (!matchMedia('(max-width: 767px)').matches || document.body.classList.contains('playing')) return;
+    // rubber-band past either end is not a scroll
+    if (y < 0 || y > max) return;
     // the run so far in one direction; turning round starts a new one
     dockRun = Math.sign(dy) === Math.sign(dockRun) ? dockRun + dy : dy;
-    if (y <= 4 || dockRun < -18) setDock(false);
-    else if (dockRun > 36) setDock(true);
+    if (y <= 4) setDock(false, true);
+    else if (dockRun < -48) setDock(false);
+    else if (dockRun > 72) setDock(true);
     clearTimeout(dockIdle);
     dockIdle = setTimeout(() => {
       dockRun = 0;
       setDock(false);
-    }, 420);
+    }, 700);
   },
   { passive: true },
 );

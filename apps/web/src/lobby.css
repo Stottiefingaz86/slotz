@@ -4885,3 +4885,20 @@ body:has(.modal) .xr-alert { display: none !important; }
 .gbn-glare::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.08) 48%, rgba(190, 170, 255, 0.07) 52%, transparent 60%) 0 0 / 250% 100% no-repeat; animation: pl3-sweep 8s ease-in-out infinite; }
 .gbn-card:nth-child(2n) .gbn-glare::after { animation-delay: -2.7s; } .gbn-card:nth-child(3n) .gbn-glare::after { animation-delay: -5.1s; }
 @media (prefers-reduced-motion: reduce) { .gbn-glare::after { animation: none; opacity: 0; } }
+/* ---- phone dock, take 3 (Stake's feel): the pill folds down to the item you're on (Casino stays Casino), the row
+ *      slides under it so that item glides into the one slot left, the others fade; slower, weighted easing, no bounce */
+@media (max-width: 767px) {
+  .mnav .mp-seg { transition: width 620ms cubic-bezier(0.16, 1, 0.3, 1) !important; }
+  body.dock-min .mnav .mp-seg { transition-duration: 560ms !important; }
+  .mnav .mp-seg button, body.dock-min .mnav .mp-seg button:is([data-nav-casino], [data-nav-promos]) {
+    transform: none; opacity: 1; pointer-events: auto;
+    transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms ease, color 250ms !important; transition-delay: 0ms !important; }
+  body.dock-min .mnav .mp-seg button { transform: translateX(calc(var(--at, 0) * -44px)) !important; transition-duration: 560ms, 220ms, 250ms !important; }
+  body.dock-min .mnav .mp-seg button:not(.on) { opacity: 0 !important; pointer-events: none; }
+  body.dock-min .mnav .mp-seg.none button[data-nav-root] { opacity: 1 !important; pointer-events: auto; }
+  body.dock-min .mnav .mp-seg button.on { opacity: 1 !important; pointer-events: auto; }
+  .mnav .mp-seg .mp-ind { transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1), opacity 260ms ease !important; }
+  body.dock-min .mnav .mp-seg .mp-ind, body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) .mp-ind { transform: translateX(0) !important; opacity: 1 !important; transition: transform 560ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease !important; }
+  body.dock-min .mnav .mp-seg.none .mp-ind { opacity: 0 !important; }
+  body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) button.on { color: var(--bg) !important; }
+}
