@@ -609,7 +609,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Community Chat', icon: 'chat', act: 'xp-open="chat"' },
       { label: 'Live Support', icon: 'support', act: 'support' },
       { label: 'For You', icon: 'fire', act: 'xp-foryou' },
-      { label: 'Get the app', icon: 'a-phone', act: 'get-app' },
+      { label: 'Add to home screen', icon: 'a-phone', act: 'get-app' },
     ],
   },
   promos: {
@@ -3523,7 +3523,7 @@ addEventListener('beforeinstallprompt', (e) => {
 addEventListener('appinstalled', () => {
   installEvt = null;
   document.querySelector('.ga-panel')?.closest('.modal')?.querySelector<HTMLElement>('.modal-x')?.click();
-  toast(`${state.studio} is on your home screen.`, 'ok', { title: 'App installed' });
+  toast(`${state.studio} is on your home screen.`, 'ok', { title: 'Added to home screen' });
 });
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 document.body.classList.toggle('standalone', isStandalone());
@@ -3554,9 +3554,9 @@ function openGetApp() {
           `Tap <b>Install app</b> (or <b>Add to Home screen</b>)`,
           `Tap <b>Install</b>`,
         ];
-    root.innerHTML = `<div class="ga-head"><img class="ga-ic" src="brand/app-192.png" alt=""><div><h2>Get the ${esc(state.studio)} app</h2><p>One tap from your home screen, full screen, no app store.</p></div></div>
+    root.innerHTML = `<div class="ga-head"><img class="ga-ic" src="brand/app-192.png" alt=""><div><h2>Add ${esc(state.studio)} to your home screen</h2><p>One tap to open it, full screen, like an app.</p></div></div>
       <div class="ga-tabs" role="tablist"><button role="tab" aria-selected="${ios}" class="${ios ? 'on' : ''}" data-ga-os="ios">${svg('apple')}iPhone</button><button role="tab" aria-selected="${!ios}" class="${ios ? '' : 'on'}" data-ga-os="android">${svg('android')}Android</button></div>
-      ${!ios && installEvt ? `<button class="ga-install" data-ga-install>${svg('a-phone')}Install the app</button><p class="ga-or">or add it yourself</p>` : ''}
+      ${!ios && installEvt ? `<button class="ga-install" data-ga-install>${svg('a-phone')}Add to home screen</button><p class="ga-or">or add it yourself</p>` : ''}
       ${mock}
       <ol class="ga-steps">${steps.map((h, i) => step(i + 1, h)).join('')}</ol>
       <button class="ga-close" data-ga-close>Close</button>`;
@@ -3720,7 +3720,7 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-view="recent">${svg('resume')}<span>Continue Playing</span></button>
         <button class="hp-row" data-refer>${svg('refer')}<span>Refer-A-Friend</span></button>
         <button class="hp-row" data-support>${svg('support')}<span>Live Support</span></button>
-        <button class="hp-row" data-get-app>${svg('a-phone')}<span>Get the app</span></button>
+        <button class="hp-row" data-get-app>${svg('a-phone')}<span>Add to home screen</span></button>
         <button class="hp-row" data-view="settings">${svg('settings')}<span>Settings</span></button>
         <button class="hp-row hp-out" data-logout>${svg('logout')}<span>Log out</span></button>
         <div class="hp-site" role="radiogroup" aria-label="Site"><button role="radio" aria-checked="${!REAL}" class="${REAL ? '' : 'on'}" data-site="demo">Demo</button><button role="radio" aria-checked="${REAL}" class="${REAL ? 'on' : ''}" data-site="real">Beta</button></div>

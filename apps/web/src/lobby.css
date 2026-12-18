@@ -4427,7 +4427,9 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
 @media (max-width: 767px) { .modal-panel.ob-panel .ob-art { height: 214px; } }
 
 /* ---- Get the app: add Raw Casino to the home screen (iPhone / Android steps, Android's own install prompt) ---- */
+/* phones only (it's adding the site to the home screen), and gone once it's opened from there */
 body.standalone [data-get-app] { display: none !important; }
+@media (min-width: 768px) { [data-get-app] { display: none !important; } }
 .ga-panel { width: min(460px, 100%) !important; background: #1a1f24 !important; border: 1px solid rgba(255, 255, 255, 0.06) !important; border-radius: 20px !important; padding: 22px !important; }
 @media (max-width: 767px) { .modal:has(> .ga-panel) { padding: 14px; } .ga-panel { max-height: calc(100dvh - 28px) !important; } .ga-mock { height: 150px; } }
 .ga { display: flex; flex-direction: column; gap: 16px; }
