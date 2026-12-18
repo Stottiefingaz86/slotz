@@ -712,8 +712,8 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 /* ================================================================== craps on phones: dice on top, a taller board under them, nothing behind the controls */
 @media (max-width: 899px) {
   .cp .stage { height: auto; min-height: 0; container-type: normal; }
-  .cp .tablewrap { flex-direction: column; justify-content: flex-start; padding: 58px 12px 54px; gap: 6px; }
-  .cp .traywrap { width: 100%; max-width: 520px; aspect-ratio: auto; height: clamp(150px, 24vh, 200px); }
+  .cp .tablewrap { flex-direction: column; justify-content: flex-start; padding: 52px 12px 46px; gap: 4px; }
+  .cp .traywrap { width: 100%; max-width: 520px; aspect-ratio: auto; height: clamp(120px, 17vh, 150px); }
   .cp .boardwrap { width: 100%; max-width: 460px; }
   /* the same layout stretched taller, so every label fits in its tile */
   .board.cr { aspect-ratio: 12 / 10.5; }

@@ -311,6 +311,11 @@ export function mountDice(host: HTMLElement): Dice3D {
     // keep the whole tray in view on narrow hosts
     camera.position.set(0, 4.3, 4.4).multiplyScalar(Math.max(1, 1.3 / camera.aspect));
     camera.lookAt(0, 0, 0.15);
+    // phones: a short, wide tray, so come in closer and frame just where the dice come to rest
+    if (camera.aspect > 1.6) {
+      camera.position.set(0, 4.3, 4.38).multiplyScalar(0.66);
+      camera.lookAt(0, 0, -0.02);
+    }
     // the tray's view is the bottom h pixels of a taller picture
     camera.setViewOffset(w, h, 0, -up, w, H);
     camera.updateProjectionMatrix();
