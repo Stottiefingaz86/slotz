@@ -3155,7 +3155,7 @@ function watchRounds(ov: HTMLElement, gameId: string, real: boolean, sess: Sess,
     try {
       const d = ov.querySelector<HTMLIFrameElement>('iframe')?.contentDocument;
       if (!d) return false;
-      return !!d.querySelector('.busy, .sm-bar [data-a=bet][disabled], [data-c=bet][disabled]');
+      return d.documentElement.hasAttribute('data-busy') || !!d.querySelector('.busy, .sm-bar [data-a=bet][disabled], [data-c=bet][disabled]');
     } catch {
       canLook = false;
       return false;
@@ -3181,13 +3181,21 @@ function watchRounds(ov: HTMLElement, gameId: string, real: boolean, sess: Sess,
   }, 400);
   const tick = async () => {
     if (!ov.isConnected) return;
+    // a round shows in My Bets once the game has played it out (the balls have landed, the wheel has stopped)
+    if (!first && presenting()) {
+      setTimeout(tick, 500);
+      return;
+    }
     try {
       const bets = await state.api.call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 30 });
       let changed = false;
       for (const b of [...bets].reverse()) {
         if (seen.has(b.id)) continue;
+        // a round still in play (Chicken before the cash-out, Blackjack mid-hand) isn't settled yet: wait for it,
+        // or it would be listed as a loss and never updated
+        if (b.status !== 'closed') continue;
         seen.add(b.id);
-        if (b.gameId === gameId && b.at >= sess.since && b.status !== 'failed') {
+        if (b.gameId === gameId && b.at >= sess.since) {
           sess.rounds.push(b);
           changed = true;
         }
@@ -3569,7 +3577,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   void state.api
     .call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 200 })
     .then((bs) => {
-      pastAll = bs.filter((b) => b.gameId === gameId && b.status !== 'failed');
+      pastAll = bs.filter((b) => b.gameId === gameId && b.status === 'closed');
       if (tab === 'bets') drawTab();
     })
     .catch(() => {});

@@ -578,3 +578,6 @@ void start().catch((e) => {
   console.error(e);
   $('#boot span').textContent = 'Could not start the game. Please reload.';
 });
+
+// tell the lobby a round is still on screen, so My Bets waits for it to finish playing out
+setInterval(() => document.documentElement.toggleAttribute('data-busy', (board?.inFlight ?? 0) > 0), 150);
