@@ -27,6 +27,10 @@ Chris: "I want Dice", with advanced auto settings. References: Rainbet Dice (lay
 - **Sound**, all reused: Blackjack chip (bet, range type), Blackjack chips stack (roll), Lantern Lode gem clack (landing), Blackjack win / blackjack sting (win, 10×+), Blackjack lose, Wheel clicker (dragging). Packed in `public/sfx/pack.mp3` from `sfx-src/`.
 - Palette: graphite, green for winning, coral for losing, green Bet button (no purple, per the originals rule).
 
+## Look (refined 18 Dec)
+- Chris: "Winna looks cleaner… heavy shadows, brash glows, doesn't look refined". Flat now: a plain dark track with a hairline, flat red and green rail, five scale marks, a small white grip handle with a light shadow, a soft flat result block, flat result chips, no glow on the Bet button, no texture, no stage wash, no big faint number.
+- Your bets are no longer in the game: every game's bets show in the lobby's game page, in a My Bets tab (first tab, before Game Statistics), so the game has the full height.
+
 ## Lobby
 - `games/dice/meta.json` (mechanic `dice`, 99% RTP, max 9,900×). Dice is on `BOOKLESS_MECHANICS`, the tournaments' originals list, the back office and media lists.
-- Tile: a stand-in rendered from `tools/art/dice/tile.html` (two white dice, the bar, flat white title, Raw Studio lockup). To be replaced by Chris's painted tile (prompts sent 18 Dec: two glossy white dice tumbling, graphite background, green rim light, no text).
+- Tile: orange (Chris: so it stands out), Chris's two white dice (Gemini, keyed from green: `art-src/dice/dice.png`) with a motion-blur trail (`art-src/dice/dice_motion.png`), flat white title, Raw Studio lockup, white sparkles. Rendered from `tools/art/dice/tile.html` (tile, thumb, promo).

@@ -135,7 +135,6 @@ function render() {
       <div class="recent" data-hist aria-label="Last rolls"></div>
       <div class="toast" data-toast hidden></div>
       <div class="cashcard" data-card hidden><small>Win</small><b data-card-amt></b><span data-card-x></span></div>
-      <div class="bigroll" data-bigroll aria-hidden="true"></div>
       <div class="board">
         <div class="track-wrap" data-wrap>
           <div class="marker" data-marker hidden><span class="hex" data-die><svg viewBox="0 0 100 112" aria-hidden="true"><path class="hx-r" d="M50 56 96 29v54L50 110Z"/><path class="hx-l" d="M50 56 4 29v54l46 27Z"/><path class="hx-t" d="M50 2 96 29 50 56 4 29Z"/></svg><b data-roll>0.00</b></span></div>
@@ -154,7 +153,7 @@ function render() {
         <span class="muted" data-nonce></span>
       </div>
     </main>
-    <section class="mybets">
+    <section class="mybets" style="display:none" aria-hidden="true">
       <h3>Your bets</h3>
       <table><thead><tr><th>Roll</th><th>Bet</th><th>Range</th><th>Result</th><th>Multiplier</th><th>Profit</th></tr></thead><tbody data-bets><tr class="empty"><td colspan="6">Your bets this session show here.</td></tr></tbody></table>
     </section>
@@ -437,9 +436,6 @@ function land(value: number, won: boolean, quick: boolean, _profit: number, x: n
       label.textContent = value.toFixed(2);
       markerAt = value;
       m.classList.add(won ? 'won' : 'lost');
-      const big = $('[data-bigroll]');
-      big.textContent = value.toFixed(2);
-      big.className = `bigroll ${won ? 'won' : 'lost'}`;
       audio.play('land', { gain: quick ? 0.3 : 0.5, rate: 0.95 + Math.random() * 0.1 });
       if (!reduceMotion()) hex.animate([{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.07)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 260, easing: 'ease-out' });
       impact(value, won, quick);

@@ -538,3 +538,83 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #2a2e35 0%, #1a1d22
   .marker .hex { width: 72px; height: 81px; }
   .marker .hex b { font-size: 16.5px; margin-top: -4px; }
 }
+
+/* ================================================================ polish: calmer, cleaner */
+.bigroll { display: none !important; }
+/* room at both ends so the result block never clips at 0 or 100 */
+.board { padding-left: clamp(56px, 6vw, 80px); padding-right: clamp(56px, 6vw, 80px); }
+@media (max-width: 767px) { .board { padding-left: 42px; padding-right: 42px; } }
+/* recent results: small dark chips, the roll in green or red */
+.recent { gap: 5px; }
+.recent .chip { width: auto; min-width: 56px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); box-shadow: none; }
+.recent .chip.w { background: rgba(47,210,122,.1); border-color: rgba(47,210,122,.25); color: #6fe9a4; box-shadow: none; }
+.recent .chip.l { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.08); color: rgba(255,150,153,.9); box-shadow: none; }
+.recent .chip.new { animation: chip-in .3s ease-out; }
+/* less glow on the bar */
+.rail { box-shadow: 0 0 10px rgba(255,90,95,.15), inset 0 1px 0 rgba(255,255,255,.3), inset 0 -2px 3px rgba(0,0,0,.2); }
+.rail .win { box-shadow: 0 0 12px rgba(47,210,122,.25), inset 0 1px 0 rgba(255,255,255,.35); }
+.track::after { opacity: .14; }
+.stage.flash::after { animation-duration: .7s; }
+@keyframes stageflash { 0% { opacity: 0; } 15% { opacity: .08; } 100% { opacity: 0; } }
+.handle .grip { box-shadow: 0 5px 12px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.6) inset, 0 -2px 0 rgba(0,0,0,.08) inset; }
+.handle:hover .grip, .handle.active .grip { box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.6) inset, 0 0 0 4px rgba(255,255,255,.1); }
+.handle b { border-color: rgba(255,255,255,.1); }
+.marker .hex { filter: drop-shadow(0 10px 12px rgba(0,0,0,.4)); }
+
+/* ================================================================ refined: flat and quiet (Winna-clean) */
+/* no texture, no spotlight, no stage wash */
+.stage { background: #1a1d22; }
+.stage::before, .stage .board::before { display: none; }
+.stage.flash::after { animation: none; }
+/* the track: a plain dark well with a hairline */
+.track { height: 56px; padding: 0 18px; border-radius: 14px; background: #121418; border: 1px solid rgba(255,255,255,.06); box-shadow: none; }
+.track::after { display: none; }
+.rail { left: 18px; right: 18px; height: 10px; margin-top: -5px; background: #e5484d; box-shadow: none; }
+.rail .win { background: #30c46f; box-shadow: none; }
+.rail .win.pulse { animation: winpulse2 .6s ease-out; }
+@keyframes winpulse2 { 0%, 100% { filter: none; } 30% { filter: brightness(1.25); } }
+.rail .shine { display: none; }
+/* the scale: just the five marks and their numbers */
+.scale { margin: 10px 18px 0; height: 24px; }
+.scale::before { display: none; }
+.scale span { top: 6px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,.5); }
+.scale span::after { top: -8px; height: 5px; width: 1.5px; background: rgba(255,255,255,.25); }
+/* handles: a smaller white grip, light shadow, quiet ridges */
+.handle { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
+.handle .grip { width: 30px; height: 30px; border-radius: 8px; gap: 3px; background: #f4f5f7; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.handle .grip i { width: 2px; height: 11px; background: #b9bfc8; box-shadow: none; }
+.handle:hover .grip, .handle.active .grip { transform: none; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35), 0 0 0 3px rgba(255,255,255,.12); }
+.handle b { padding: 3px 7px; border-radius: 6px; font-size: 12.5px; font-weight: 700; background: #0f1114; border: 1px solid rgba(255,255,255,.08); color: #e8ecf0; }
+/* the result block: soft flat faces, a small shadow */
+.marker .hex { width: 80px; height: 90px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.3)); }
+.marker .hex .hx-t { fill: #ffffff; } .marker .hex .hx-l { fill: #eef0f3; } .marker .hex .hx-r { fill: #e3e6eb; }
+.marker .hex b { font-size: 18px; font-weight: 700; color: #3a4048; }
+.marker.won .hex b { color: #1fa85a; } .marker.lost .hex b { color: #d93f44; }
+.track-wrap { padding-top: 54px; }
+.marker { top: 0; }
+/* recent results: flat chips */
+.recent .chip { height: 26px; min-width: 52px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #22262c; border: 0; color: rgba(255,255,255,.6); }
+.recent .chip.w { background: #1f3a2b; color: #5fdc93; }
+.recent .chip.l { background: #22262c; color: #f08b8e; }
+/* the panel: flat surfaces, no glow on the Bet button */
+.act, .act:not(.locked):not(.ghost):not(.stop):not(.cash) { box-shadow: none; }
+.payout { background: #121418; border-color: rgba(255,255,255,.06); }
+.payout b { font-size: 20px; font-weight: 700; color: #30c46f; }
+.ranges { background: #121418; border-color: rgba(255,255,255,.06); }
+.ranges button { color: rgba(255,255,255,.45); }
+.ranges button.on { background: #232830; color: #fff; }
+.ranges svg .t { opacity: .22; }
+.num .field { background: #121418; border-color: rgba(255,255,255,.06); }
+.swap { background: #232830; }
+.profits { background: #121418; border-color: rgba(255,255,255,.06); }
+@media (max-width: 767px) {
+  .track { height: 50px; padding: 0 14px; }
+  .rail { left: 14px; right: 14px; }
+  .scale { margin: 10px 14px 0; }
+  .track-wrap { padding-top: 46px; }
+  .marker .hex { width: 64px; height: 72px; }
+  .marker .hex b { font-size: 14.5px; }
+  .handle .grip { width: 26px; height: 26px; }
+}
+.act.locked { color: rgba(255,255,255,.6); background: #232830; border-color: transparent; }
+@media (max-width: 767px) { .num .field.ro output { font-size: 12.5px; text-overflow: clip; } .num small { letter-spacing: .1em; } }

@@ -3235,7 +3235,19 @@ function winsTable(rows: WinRow[]) {
     .map((r, i) => `<tr class="${r.mine ? 'mine' : ''}"><td><span class="pl-rk">${i + 1}</span>${esc(r.name)}</td><td>${agoT(r.at)}</td><td>${amt(r.bet, r.currency)} <small>${esc(r.currency)}</small></td><td>${r.x.toFixed(2)}×</td><td class="up">${amt(r.win, r.currency)} <small>${esc(r.currency)}</small></td></tr>`)
     .join('')}</tbody></table></div>`;
 }
-function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null) {
+/** My Bets on the game page: every round of this game since it opened, newest first (the games no longer list them themselves) */
+function betsTab(g: LobbyGame, rounds: MyBet[]) {
+  if (!rounds.length) return `<p class="pl-empty">Your bets on ${esc(g.name)} show here as you play.</p>`;
+  const rows = [...rounds].reverse().slice(0, 50);
+  return `<div class="pl-tw"><table class="pl-tb mybets"><thead><tr><th>Time</th><th>Bet</th><th><span class="af-long">Multiplier</span><span class="af-short">Multi</span></th><th>Payout</th><th>Profit</th></tr></thead><tbody>${rows
+    .map((r) => {
+      const won = r.win > 0, profit = r.win - (r.free ? 0 : r.stake);
+      return `<tr><td>${new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td><td>${r.free ? 'Free spin' : amt(r.stake, r.currency)}</td><td class="${won ? 'up' : ''}">${r.payoutX.toFixed(2)}×</td><td>${amt(r.win, r.currency)}</td><td class="${profit > 0 ? 'up' : profit < 0 ? 'dn' : ''}">${profit > 0 ? '+' : profit < 0 ? '−' : ''}${amt(Math.abs(profit), r.currency)}</td></tr>`;
+    })
+    .join('')}</tbody></table></div>`;
+}
+function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null, rounds: MyBet[] = []) {
+  if (tab === 'bets') return betsTab(g, rounds);
   if (tab === 'about') {
     const facts: [string, string][] = [
       ['RTP', rtpText(g)],
@@ -3269,8 +3281,8 @@ function gameInfo(g: LobbyGame) {
     <section class="pl-card pl-main">
       <div class="pl-studio"><span class="pl-slogo">${esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
       <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP <b>${rtpText(g)}</b></span><span class="pl-chip"><b>${esc(cap(g.volatility))}</b> volatility</span><span class="pl-chip">Max <b>${mult(g.maxWinX)}</b></span>${isOriginal(g) ? VIP2 : ''}</div></div>
-      <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
-      <div class="pl-tbody" data-pl-body>${infoTab(g, 'game', 'stats', null)}</div>
+      <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="bets">My Bets</button><button data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
+      <div class="pl-tbody" data-pl-body>${infoTab(g, 'bets', 'stats', null)}</div>
     </section>
     <div class="pl-side"><aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl pl-tiles">${more.map(tile).join('')}</div></aside></div>
   </div>`;
@@ -3489,10 +3501,10 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   ping();
   if (!mini) routeGame(gamePath(gameId, mode, tourId));
   // game page: statistics load in, tournaments on this game appear when known
-  let tab = 'game', sub = 'stats';
+  let tab = 'bets', sub = 'stats';
   let stats: GameStats | null = null;
   const body = $('[data-pl-body]', ov);
-  const drawTab = () => (body.innerHTML = infoTab(g, tab, sub, stats));
+  const drawTab = () => (body.innerHTML = infoTab(g, tab, sub, stats, (ov as HTMLElement & { _sess?: Sess })._sess?.rounds ?? []));
   void state.api
     .call<GameStats>('lobby', 'gameStats', { gameId, playerId: state.player })
     .then((s) => {
@@ -3529,7 +3541,10 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   const drawLive = () => {
     if (!live.hidden) live.innerHTML = liveHtml(sess);
   };
-  watchRounds(ov, gameId, mode === 'real' && !tour, sess, drawLive);
+  watchRounds(ov, gameId, mode === 'real' && !tour, sess, () => {
+    drawLive();
+    if (tab === 'bets') drawTab();
+  });
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-x]')) return close();
