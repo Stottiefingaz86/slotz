@@ -4519,3 +4519,5 @@ body.standalone [data-get-app] { display: none !important; }
   body:not(.signed-out) .hgroup > [data-account].on .hg-chev { transform: rotate(-90deg); }
   body:not(.signed-out) .hgroup > [data-notes].on, body:not(.signed-out) .hgroup > [data-account].on { background: rgba(255, 255, 255, 0.06) !important; }
 }
+/* phones: the menu's top row is close + Home / Casino / Promotions; no logo crowding it */
+@media (max-width: 1000px) { .side .sn-top .sn-logo { display: none !important; } }
