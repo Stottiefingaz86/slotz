@@ -19,19 +19,22 @@ const PIPS: Record<number, [number, number][]> = {
   5: [[0.27, 0.27], [0.73, 0.27], [0.5, 0.5], [0.27, 0.73], [0.73, 0.73]],
   6: [[0.27, 0.25], [0.73, 0.25], [0.27, 0.5], [0.73, 0.5], [0.27, 0.75], [0.73, 0.75]],
 };
-function faceTexture(v: number) {
+function faceTexture(v: number, mask = false) {
   const N = 256, c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#f7f8fb';
+  g.fillStyle = mask ? '#fff' : '#f7f8fb';
   g.fillRect(0, 0, N, N);
   // a faint shade toward the rounded edges
+  if (!mask) {
   const sh = g.createRadialGradient(N / 2, N / 2, N * 0.3, N / 2, N / 2, N * 0.75);
   sh.addColorStop(0, 'rgba(0,0,0,0)');
   sh.addColorStop(1, 'rgba(40,50,80,.12)');
   g.fillStyle = sh;
   g.fillRect(0, 0, N, N);
-  g.fillStyle = '#0b0c0f';
+  }
+  // the mask keeps the pips matt black: no gloss, no holo in them
+  g.fillStyle = mask ? '#000' : '#0b0c0f';
   const r = v === 1 ? 0.12 : 0.085;
   for (const [x, y] of PIPS[v]!) {
     g.beginPath();
@@ -39,8 +42,35 @@ function faceTexture(v: number) {
     g.fill();
   }
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  if (!mask) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  return t;
+}
+/** a soft rainbow studio for the dice to reflect: the holo sheen along their edges */
+function holoSky() {
+  const W = 512, H = 256, c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#9aa0aa';
+  g.fillRect(0, 0, W, H);
+  const gr = g.createLinearGradient(0, 0, W, 0);
+  ['#ff8fc0', '#ffd08a', '#fff59a', '#8affc8', '#8ad8ff', '#9c9cff', '#e59cff', '#ff8fc0'].forEach((col, i, a) => gr.addColorStop(i / (a.length - 1), col));
+  g.globalAlpha = 0.85;
+  g.fillStyle = gr;
+  g.fillRect(0, 20, W, 150);
+  g.globalAlpha = 1;
+  g.fillStyle = '#fff';
+  g.fillRect(60, 30, 90, 26);
+  g.fillRect(300, 44, 120, 18);
+  const fl = g.createLinearGradient(0, 128, 0, H);
+  fl.addColorStop(0, '#3a3d44');
+  fl.addColorStop(1, '#0c0c0e');
+  g.fillStyle = fl;
+  g.fillRect(0, 170, W, H - 170);
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 /** the turn that brings face `v` to the top */
@@ -61,17 +91,18 @@ export function mountDice(host: HTMLElement): Dice3D {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.6;
+  scene.environmentIntensity = 0.45;
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   camera.position.set(0, 4.3, 4.4);
   camera.lookAt(0, 0, 0.15);
-  const key = new THREE.DirectionalLight(0xffffff, 2.3);
+  const key = new THREE.DirectionalLight(0xffffff, 1.7);
   key.position.set(-2.4, 6, 2.6);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
@@ -89,7 +120,13 @@ export function mountDice(host: HTMLElement): Dice3D {
   void W; void D;
 
   // the dice
-  const mats = FACE_VALUES.map((v) => new THREE.MeshPhysicalMaterial({ map: faceTexture(v), roughness: 0.18, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 }));
+  const holoEnv = pmrem.fromEquirectangular(holoSky()).texture;
+  const mats = FACE_VALUES.map((v) => (() => {
+    // glossy white body with a faint holo film on it; the pips stay matt black
+    const m = faceTexture(v, true);
+    return new THREE.MeshPhysicalMaterial({ map: faceTexture(v), roughness: 0.38, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.22, clearcoatMap: m, envMap: holoEnv, envMapIntensity: 0.6,
+      iridescence: 0.7, iridescenceMap: m, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 700] });
+  })());
   const geo = new RoundedBoxGeometry(S, S, S, 6, 0.1);
   const dice = [0, 1].map(() => {
     const m = new THREE.Mesh(geo, mats);
