@@ -472,6 +472,8 @@ function dropAlert() {
 function rainAlert(mm: string) {
   const rain = freeRain();
   if (!rain) return;
+  // one popup at a time: no rain alert over an open popup or sheet
+  if (document.querySelector('.modal')) return;
   alertEl?.remove();
   const a = document.createElement('div');
   a.className = 'xc-rain foil t-pack open xr-alert';

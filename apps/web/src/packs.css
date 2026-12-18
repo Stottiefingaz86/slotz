@@ -422,3 +422,29 @@ body.pk-lock { overflow: hidden; }
 
 /* no sparks on the spin */
 .pk-sparks { display: none; }
+
+/* phones: the pack page never goes wider than the screen (no sideways drag, no pinch-zoom wobble) and its prizes sit
+   two to a row with text that wraps */
+.pk-ov { overflow-x: hidden; }
+@media (max-width: 767px) {
+  .pk-ov { touch-action: pan-y; }
+  .pk-page { padding: 56px 16px calc(40px + env(safe-area-inset-bottom)); overflow-x: hidden; }
+  .pk-inside { padding: 18px 14px 4px; border-radius: 18px; }
+  .pk-inside > p { font-size: 13px; line-height: 1.5; }
+  .pk-tier-h b { font-size: 15px; }
+  .pk-tier-h span { font-size: 12px; padding: 4px 8px; }
+  .pk-ins { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 10px; margin-bottom: 20px; }
+  .pk-in { min-width: 0; }
+  .pk-in-art { position: relative; margin-bottom: 4px; border-radius: 10px; }
+  .pk-in-odds { right: 6px; top: 6px; padding: 3px 7px; font-size: 10.5px; }
+  .pk-in-k { font-size: 10px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pk-in b { font-size: 13px; line-height: 1.3; }
+  .pk-in b em { display: block; font-size: 12px; font-weight: 600; color: var(--muted); font-style: normal; }
+  .pk-in-v { flex-wrap: wrap; row-gap: 0; font-size: 13.5px; white-space: normal; }
+  .pk-in-v small { font-size: 11.5px; }
+  .pk-light { left: 0; right: 0; }
+}
+/* the prize card clips its art to its rounded corners even while it animates in (Safari drops overflow clipping on
+   transformed, rounded boxes) */
+.pk-res { clip-path: inset(0 round 26px); isolation: isolate; }
+.pk-res-art { border-radius: 26px 26px 0 0; }

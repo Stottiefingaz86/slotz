@@ -5,6 +5,7 @@ import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { PLINKO_TABLES, pathBucket, pathDirs, plinkoChance, plinkoPath, plinkoRtp, type PlinkoRisk } from '../../../packages/platform/src/plinko.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
+import { chainScroll } from '../../../packages/shell/src/scrollChain.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
 
@@ -43,6 +44,7 @@ const ic = (k: string, cls = 'ic') => `<span class="${cls}">${icons[ICON[k] ?? (
 const embedded = window.parent !== window;
 // played inside the casino, the casino's own bar has the way out: don't show a second one
 document.documentElement.classList.toggle('embedded', embedded);
+chainScroll();
 const store = {
   get: (k: string, d: string) => {
     try { return localStorage.getItem('sm.plinko.' + k) ?? d; } catch { return d; }

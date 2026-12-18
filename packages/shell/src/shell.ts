@@ -1,3 +1,4 @@
+import { chainScroll } from './scrollChain.js';
 import { sfx } from './sfx.js';
 import type { Game } from '../../engine/src/game.js';
 import { SPEEDS } from '../../engine/src/presets.js';
@@ -79,6 +80,7 @@ export class Shell {
     this.root.className = 'sm';
     this.root.innerHTML = this.template();
     document.documentElement.classList.toggle('sm-emb', window.parent !== window);
+    chainScroll();
     document.body.appendChild(this.root);
     this.bind();
     this.applySettings();

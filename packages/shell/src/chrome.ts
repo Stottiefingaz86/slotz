@@ -6,6 +6,7 @@
  * The game supplies each tab's content; settings (sound, music, reduced motion) are shared
  * with the slots through the same stored keys.
  */
+import { chainScroll } from './scrollChain.js';
 import { sfx } from './sfx.js';
 import { coin, icons } from './icons.js';
 import { css } from './styles.js';
@@ -168,6 +169,7 @@ export class GameChrome {
       </section>
       <div class="sm-toast sm-glass" role="status" aria-live="polite"></div>`;
     document.documentElement.classList.toggle('sm-emb', window.parent !== window);
+    chainScroll((t) => !!t.closest('.card, canvas'));
     document.body.appendChild(this.root);
     if (this.o.inline) {
       const top = this.q('.sm-top');

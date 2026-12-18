@@ -130,6 +130,8 @@ const CUSTOM: Record<string, string> = {
 const svg = (k: string, cls = 'ic'): string => {
   // the Casino Lobby wears the old slots icon; Slots has its own cherries
   if (k === 'lobby' || k === 'casino') return lib('slots', cls);
+  // Originals wear the Raw Studio mark (the RS lock-up), not a generic icon
+  if (k === 'originals') return `<img class="${cls} ic-raw" src="brand/raw-studio-rs2.png" alt="" aria-hidden="true" draggable="false">`;
   if (CUSTOM[k]) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${CUSTOM[k]}</svg>`;
   return lib(k, cls);
 };
@@ -2473,7 +2475,7 @@ function dashHtml() {
   const r = raceNow();
   const tile = (attrs: string, ic: string, k: string, main: string, sub: string, go: string, hot = false) =>
     `<button class="ld-t${hot ? ' hot' : ''}" ${attrs}><span class="ld-ic">${svg(ic)}</span><span class="ld-tt"><small>${k}</small><b>${main}</b><em>${sub}</em></span><span class="ld-go">${go}${svg('chev')}</span></button>`;
-  return `<div class="ld-me">${badge(v?.level.tier ?? 'none', 'lg')}<div class="ld-mt"><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b>
+  return `<div class="ld-me" data-vip-card role="link" tabindex="0" aria-label="Open the VIP Club">${badge(v?.level.tier ?? 'none', 'lg')}<div class="ld-mt"><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b>
       <span class="ld-lv"><strong>${esc(v ? (v.level.tier === 'none' ? 'Unranked' : v.level.name) : '')}</strong>${v?.next ? `<em>${pct}% to ${esc(v.next.name)}</em>` : ''}</span>
       ${v ? `<i class="lp-bar"><i style="width:${pct}%"></i></i><span class="ld-to">${v.next ? `${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} more to level up` : 'Top level'}</span>` : ''}</div></div>
     <div class="ld-tiles">
@@ -3277,6 +3279,11 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   };
   const onMsg = (e: MessageEvent) => {
     if (e.data?.type === 'slotmaker:close') close();
+    // phones: a swipe the game doesn't use scrolls the page under it (tournaments, stats, game info)
+    if (e.data?.type === 'slotmaker:scroll' && e.source === ov.querySelector('iframe')?.contentWindow && !ov.classList.contains('mini')) {
+      if (typeof e.data.dy === 'number') ov.scrollTop += e.data.dy;
+      if (typeof e.data.fling === 'number') ov.scrollBy({ top: Math.max(-900, Math.min(900, e.data.fling * 260)), behavior: 'smooth' });
+    }
     if (e.data?.type === 'slotmaker:balance' && mode === 'real' && !tour) {
       state.balance = Math.round(e.data.balance * 1_000_000);
       renderTop();
@@ -4448,6 +4455,14 @@ async function boot() {
       setSide(false);
       closePopups();
       renderContent();
+      return;
+    }
+    // the level card on Home opens the VIP Club (its own buttons, like Claim or Sign up, keep their job)
+    if (t.closest('[data-vip-card]') && !t.closest('button, a')) {
+      state.view = 'vip';
+      closePopups();
+      renderContent();
+      scrollTo(0, 0);
       return;
     }
     const mini = t.closest<HTMLElement>('[data-mini]');

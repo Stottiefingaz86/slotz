@@ -965,3 +965,25 @@ body.lu-open { overflow: hidden; }
   .vtm-row:last-child { border-bottom: 0; }
   .vtm-v { flex: none; font-weight: 800; color: var(--text); text-align: right; }
 }
+
+/* phones: Daily Missions reads top to bottom without wasted space. Days already gone (missed or claimed) shrink to one
+   slim line; today, what's ahead and the Sunday chest keep the full ticket; the level chip spans the width */
+@media (max-width: 860px) {
+  .modal-panel.ms-panel > .modal-x { top: 18px !important; right: 14px !important; }
+  .ms-head { margin: 0 0 16px; gap: 12px; }
+  .ms-head > div { padding-right: 52px; }
+  .ms-head p { font-size: 13.5px; line-height: 1.45; }
+  .ms-lv { width: 100%; }
+  .mc-row { gap: 8px !important; }
+  .mc.s-missed, .mc.s-claimed { height: 52px !important; }
+  .mc.s-missed .mc-stub, .mc.s-claimed .mc-stub { flex-direction: row; gap: 6px; }
+  .mc.s-missed .mc-stub .mc-date, .mc.s-claimed .mc-stub .mc-date { font-size: 15px; }
+  .mc.s-missed .mc-stub::after, .mc.s-claimed .mc-stub::after { top: 8px; bottom: 8px; }
+  .mc.s-missed .mc-main, .mc.s-claimed .mc-main { flex-direction: row; align-items: center; gap: 10px; padding: 0 14px; }
+  .mc.s-missed .mc-rw, .mc.s-claimed .mc-rw { flex: none; }
+  .mc.s-missed .mc-rw b, .mc.s-claimed .mc-rw b { font-size: 14px; }
+  .mc.s-missed .mc-rw small, .mc.s-claimed .mc-rw small { display: none; }
+  .mc.s-missed .mc-task, .mc.s-claimed .mc-task { flex: 1; min-width: 0; margin: 0; -webkit-line-clamp: 1; font-size: 12px; }
+  .mc.s-missed .mc-foot, .mc.s-claimed .mc-foot { flex: none; margin: 0; }
+  .mc.s-missed > i[class^="pk-"], .mc.s-missed > .mc-sweep, .mc.s-missed > .mc-perf, .mc.s-claimed > .mc-perf { display: none; }
+}
