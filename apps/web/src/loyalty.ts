@@ -168,8 +168,9 @@ export async function loadLoyalty() {
   try {
     missions = await ctx.call<Missions>('missions', {});
     vip = missions.vip;
-  } catch {
-    /* keep the last */
+  } catch (er) {
+    // keep the last; say why, so a missing VIP card can be traced from the console
+    console.warn('[loyalty] missions failed to load; the side nav shows the plain VIP Club row until it does', er);
   }
   // a mission finished since we last looked (today's, or the Sunday chest): say so once the round has played out
   if (was && missions && was !== missions && was.week === missions.week && !ctx.demo()) {
