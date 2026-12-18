@@ -32,7 +32,7 @@ const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.log
 type Player = { name: string; me?: boolean; currency: string; bet: number; usd: number; cashedX?: number; win?: number; lost?: boolean };
 type Shared = { no: number; crashX: number; hash: string; seed: string };
 type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean;
-  round?: number; roundHash?: string; roundSeed?: string; players?: Player[]; history?: Shared[] };
+  round?: number; roundHash?: string; roundSeed?: string; players?: Player[]; history?: Shared[]; last?: { no: number; crashX: number; players: Player[] } };
 type MyBet = { bet: number; auto: number; placed: boolean; cashedX?: number; win?: number; lost?: boolean };
 type Past = { nonce: number; crashX: number; serverSeedHash: string; clientSeed: string; seed?: string };
 type BetRow = { nonce: number; bet: number; x: number; win: number };
@@ -71,6 +71,8 @@ const st = {
   bets: [] as BetRow[],
   /** everyone in the shared round */
   players: [] as Player[],
+  /** the last round's results, for the leaderboard under the live table */
+  last: null as null | { no: number; crashX: number; players: Player[] },
   liveAt: 0,
   living: false,
   tab: 'manual' as 'manual' | 'auto',
@@ -123,6 +125,10 @@ function render() {
       <div class="players" data-players>
         <div class="ph"><b>Players</b><span data-pl-n>0</span><span class="grow"></span><span class="muted" data-pl-tot></span></div>
         <div class="pl-list" data-pl><p class="pl-empty">No bets yet this round</p></div>
+        <div class="lr" data-last hidden>
+          <div class="ph"><b>Last round</b><span class="lr-no" data-lr-no></span><span class="grow"></span><span class="lr-x" data-lr-x></span></div>
+          <div class="pl-list" data-lr></div>
+        </div>
       </div>
       <div class="brandmark" aria-hidden="true"><img data-brand-logo src="${brandLogo()}" alt=""></div>
     </aside>
@@ -266,6 +272,7 @@ function applyShared(r: RoundInfo) {
     st.history = r.history.map((h) => ({ nonce: h.no, crashX: h.crashX, serverSeedHash: h.hash, clientSeed: 'shared', seed: h.seed }));
     renderHistory();
   }
+  if (r.last) st.last = r.last;
   if (r.players) {
     const before = new Map(st.players.map((p) => [p.name + p.bet, p.cashedX]));
     st.players = r.players;
@@ -292,12 +299,28 @@ const short = (micros: number) => {
   const v = micros / MICRO;
   return v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v.toFixed(2);
 };
+/** a player's amount in dollars: their bet's USD value scaled to whatever we're showing */
+const usd = (p: Player, micros: number) => `$${short(p.bet ? Math.round((micros * p.usd) / p.bet) : micros)}`;
+function renderLast() {
+  const L = st.last;
+  $('[data-last]').hidden = !L;
+  if (!L) return;
+  $('[data-lr-no]').textContent = `#${L.no}`;
+  const x = $('[data-lr-x]');
+  x.textContent = `Crashed ${xfmt(L.crashX)}`;
+  x.className = `lr-x ${pillCls(L.crashX)}`;
+  // the leaderboard: who cashed out, at what, and how much, best first; then who rode it down
+  $('[data-lr]').innerHTML = L.players.length
+    ? L.players.slice(0, 40).map((p, i) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : ' lost'}"><span class="nm">${p.cashedX && i < 3 ? `<i class="rk r${i + 1}">${i + 1}</i>` : ''}${p.name}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : 'Crashed'}</span><span class="amt">${p.cashedX ? '+' + usd(p, (p.win ?? 0) - p.bet) : '-' + usd(p, p.bet)}</span></div>`).join('')
+    : '<p class="pl-empty">Nobody played that round</p>';
+}
 function renderPlayers() {
+  renderLast();
   const list = st.players;
   $('[data-pl-n]').textContent = String(list.length);
   $('[data-pl-tot]').textContent = list.length ? `$${short(list.reduce((a, p) => a + p.usd, 0))}` : '';
   $('[data-pl]').innerHTML = list.length
-    ? list.slice(0, 60).map((p) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : p.lost ? ' lost' : ''}"><span class="nm">${p.name}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : p.lost ? '—' : st.phase === 'running' ? 'Playing' : ''}</span><span class="amt">${p.cashedX ? '+' + short((p.win ?? 0) - p.bet) : short(p.bet)} <i>${p.currency}</i></span></div>`).join('')
+    ? list.slice(0, 60).map((p) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : p.lost ? ' lost' : ''}"><span class="nm">${p.name}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : p.lost ? '—' : st.phase === 'running' ? 'Playing' : ''}</span><span class="amt">${p.cashedX ? '+' + usd(p, (p.win ?? 0) - p.bet) : usd(p, p.bet)}</span></div>`).join('')
     : '<p class="pl-empty">No bets yet this round</p>';
 }
 

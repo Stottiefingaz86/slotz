@@ -109,3 +109,29 @@ describe('crash rounds', () => {
     expect((v as { crashX?: number }).crashX).toBe(crashX);
   });
 });
+
+describe('shared rounds', () => {
+  it('puts every player in the same round, shows their bets, and lists the last round after it crashes', async () => {
+    const { p, s, clock } = await setup();
+    const { sessionId: s2 } = await p.createSession({ operatorId: HOUSE, playerId: 'amy', gameId: 'crash', currency: 'USDT' });
+    const { crashX } = await roundWhere(p, s, clock, 1.5);
+    const a = (await p.crashNext(s2)) as { round: number };
+    const b = (await p.crashNext(s)) as { round: number };
+    expect(a.round).toBe(b.round);
+    await p.crashBet(s, { bet: 10 * MICRO, auto: 1.2 });
+    await p.crashBet(s2, { bet: 5 * MICRO });
+    const live = (await p.crashLive(s2)) as { players: { name: string; me: boolean }[] };
+    expect(live.players.length).toBe(2);
+    expect(live.players.filter((x) => x.me).length).toBe(1);
+    clock.add(BETTING_MS + timeTo(crashX) + AFTER_MS + 10);
+    await p.crashResult(s);
+    await p.crashResult(s2);
+    const next = (await p.crashNext(s)) as { round: number; last: { no: number; crashX: number; players: { cashedX?: number; lost?: boolean }[] } };
+    expect(next.round).toBe(b.round + 1);
+    expect(next.last.no).toBe(b.round);
+    expect(next.last.crashX).toBe(crashX);
+    expect(next.last.players.length).toBe(2);
+    expect(next.last.players[0]!.cashedX).toBe(1.2);
+    expect(next.last.players[1]!.lost).toBe(true);
+  });
+});

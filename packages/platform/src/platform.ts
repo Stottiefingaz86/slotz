@@ -3279,12 +3279,10 @@ export class Platform {
     });
   }
 
-  /** what a player sees of the shared round: everyone's bets and cash-outs, and the last crash points */
-  private async crashView(s: Session, g: CrashGlobal, extra: object = {}) {
-    const now = this.now();
-    const done = now >= g.crashAt;
-    const rounds = (await this.store.list('rounds', { where: { gameId: s.gameId } as Partial<Round>, from: g.startAt - BETTING_MS - 5000, desc: true, limit: 300 }))
-      .filter((r) => r.tags.includes(`cr:${g.no}`) && r.status !== 'rolledBack' && r.status !== 'failed');
+  /** everyone's bets in shared round `no` (bets placed from `from` on), biggest first */
+  private async crashTable(s: Session, no: number, from: number, done: boolean) {
+    const rounds = (await this.store.list('rounds', { where: { gameId: s.gameId } as Partial<Round>, from, desc: true, limit: 300 }))
+      .filter((r) => r.tags.includes(`cr:${no}`) && r.status !== 'rolledBack' && r.status !== 'failed');
     const fx = (await this.settings()).fxToUsd;
     // usernames where players have one; otherwise their id, masked
     const names = new Map<string, string>();
@@ -3292,12 +3290,12 @@ export class Platform {
       const pl = await this.store.get('players', id);
       if (pl?.name) names.set(id, pl.name);
     }
-    const players = rounds.map((r) => {
+    return rounds.map((r) => {
       const ext = r.playerId.split(':').slice(1).join(':') || r.playerId;
       const name = names.get(r.playerId) ?? (ext.length > 7 ? `${ext.slice(0, 3)}•••${ext.slice(-3)}` : ext);
       return {
         name,
-        me: r.playerId === s.playerId && r.sessionId === s.id ? true : r.playerId === s.playerId,
+        me: r.playerId === s.playerId,
         currency: r.currency,
         bet: r.bet,
         usd: Math.round(r.bet * (fx[r.currency] ?? 1)),
@@ -3306,13 +3304,24 @@ export class Platform {
         lost: done && !(r.win > 0) ? true : undefined,
       };
     }).sort((a, b) => b.usd - a.usd);
+  }
+
+  /** what a player sees of the shared round: everyone's bets and cash-outs, the last round's results, the last crash points */
+  private async crashView(s: Session, g: CrashGlobal, extra: object = {}) {
+    const done = this.now() >= g.crashAt;
+    const players = await this.crashTable(s, g.no, g.startAt - BETTING_MS - 5000, done);
+    const p = g.past[0];
+    const last = p
+      ? { no: p.no, crashX: p.crashX, players: (await this.crashTable(s, p.no, p.at - timeTo(p.crashX) - BETTING_MS - 5000, true)).sort((a, b) => (b.cashedX ?? 0) - (a.cashedX ?? 0) || b.usd - a.usd) }
+      : undefined;
     return {
       ...this.crashPublic(s.crash!, extra),
       round: g.no,
       roundHash: g.hash,
       roundSeed: done ? g.seed : undefined,
       players,
-      history: g.past.slice(0, 40).map((p) => ({ no: p.no, crashX: p.crashX, hash: p.hash, seed: p.seed })),
+      last,
+      history: g.past.slice(0, 40).map((x) => ({ no: x.no, crashX: x.crashX, hash: x.hash, seed: x.seed })),
     };
   }
 
