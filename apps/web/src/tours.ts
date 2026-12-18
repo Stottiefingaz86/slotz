@@ -126,6 +126,19 @@ export function forGame(gameId: string) {
 
 // ------------------------------------------------------------------ cards
 const art = (t: Tour) => c.game(t.art)?.promo ?? c.game(t.art)?.tile ?? '';
+/** a tournament's picture, composed: the type's colour (teal freeroll, gold cash), its games' tiles fanned, the holo trophy in front */
+function artHtml(t: Tour) {
+  const ids = [...new Set([t.art, ...t.games])].filter((id) => c.game(id)).slice(0, 3);
+  const n = ids.length;
+  const tiles = ids
+    .map((id, i) => {
+      const g = c.game(id)!;
+      const src = g.thumb ?? g.tile ?? '';
+      return src ? `<img class="tca-t" style="--i:${i - (n - 1) / 2};--z:${i === Math.floor(n / 2) ? 3 : 1}" src="${c.esc(src)}" alt="" loading="lazy" decoding="async">` : '';
+    })
+    .join('');
+  return `<div class="tca k-${t.kind}" aria-hidden="true">${tiles}<i class="tca-cup"><b></b></i></div>`;
+}
 function kindChip(t: Tour) {
   return t.kind === 'freeroll' ? '<span class="tc-kind free">Freeroll</span>' : `<span class="tc-kind">${usd(t.entryUsd)} entry</span>`;
 }
@@ -161,7 +174,7 @@ export function card(t: Tour) {
   // art (with the clock) → name → prize pool → the three facts → one action
   const img = art(t);
   return `<article class="tc2 s-${t.state}${t.me ? ' joined' : ''}" data-tour-open="${t.id}" tabindex="0">
-    <div class="tc2-art">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy" decoding="async">` : ''}
+    <div class="tc2-art">${artHtml(t)}
       <div class="tc2-tags">${stateChip(t)}${t.me ? `<span class="tc2-in">${c.svg('check')}You’re in</span>` : ''}</div>
       <span class="tc2-clock">${c.svg('recent')}${when(t)}</span></div>
     <div class="tc2-b">
@@ -178,7 +191,7 @@ export function card(t: Tour) {
 export function homeCard(t: Tour) {
   const img = art(t);
   return `<article class="th s-${t.state}" data-tour-open="${t.id}" tabindex="0">
-    <div class="th-art">${img ? `<img src="${c.esc(img)}" alt="" loading="lazy" decoding="async">` : ''}<div class="tc2-tags">${stateChip(t)}</div></div>
+    <div class="th-art">${artHtml(t)}<div class="tc2-tags">${stateChip(t)}</div></div>
     <div class="th-b">
       <div class="th-top"><span class="th-k">${t.kind === 'freeroll' ? 'Freeroll' : 'Tournament'}${t.me ? ` · <em>${c.svg('check')}You’re in</em>` : ''}</span><span class="th-clock">${c.svg('recent')}${when(t)}</span></div>
       <h3>${c.esc(t.name)}</h3>
