@@ -2640,6 +2640,44 @@ function ping(force = false) {
   void state.api.call('lobby', 'ping', { playerId: state.player, data }).catch(() => undefined);
 }
 setInterval(() => ping(), 15_000);
+/** a link from the back office: a page, a game, or an outside address (new tab) */
+function openLink(l: string) {
+  if (l.startsWith('https://')) return void window.open(l, '_blank', 'noopener');
+  if (l.startsWith('game:')) return void launch(l.slice(5), state.mode);
+  if (l.startsWith('view:')) {
+    state.view = l.slice(5);
+    renderContent();
+  }
+}
+/** messages the team sent this player from the back office: into the bell, and a pop-up when it lands while they're here */
+let inboxBusy = false;
+async function checkInbox() {
+  if (!state.player || !state.api || !signedIn() || document.hidden || inboxBusy) return;
+  inboxBusy = true;
+  try {
+    const since = Number(store.get(nk('inboxAt'), '0'));
+    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string }[] }>('lobby', 'inbox', { playerId: state.player, since });
+    if (!r.rows.length) return;
+    const goOf = (l?: string) => (!l ? undefined : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
+    for (const m of [...r.rows].reverse()) {
+      addNote({ id: m.id, kind: 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
+      // the first time it's seen here, it pops up (an https link opens in a new tab)
+      toast(m.body, 'info', {
+        title: m.title,
+        ms: 9000,
+        action: m.link ? { label: 'Open', run: () => openLink(m.link!) } : undefined,
+      });
+    }
+    store.set(nk('inboxAt'), String(Math.max(...r.rows.map((m) => m.at))));
+  } catch {
+    /* next time */
+  } finally {
+    inboxBusy = false;
+  }
+}
+setInterval(() => void checkInbox(), 12_000);
+document.addEventListener('visibilitychange', () => void checkInbox());
+setTimeout(() => void checkInbox(), 2500);
 document.addEventListener('visibilitychange', () => ping(true));
 // a click on any promotion banner, whichever way it then goes
 document.addEventListener('click', (e) => {
@@ -3708,8 +3746,8 @@ function openGetApp() {
 
 /** Notifications: Daily Missions pinned first, then news (promotions, level-ups, deposits, rain, referrals, races).
  *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
-type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins'; title: string; body: string; at: number; go?: string };
-const NOTE_IC: Record<Note['kind'], string> = { spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield' };
+type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins' | 'team'; title: string; body: string; at: number; go?: string };
+const NOTE_IC: Record<Note['kind'], string> = { spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield', team: 'support' };
 /** each account keeps its own notifications: a new account on this device starts empty */
 const nk = (k: string) => `${k}:${state.player}`;
 function notes(): Note[] {

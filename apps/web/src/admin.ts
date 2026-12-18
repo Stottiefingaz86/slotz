@@ -451,15 +451,15 @@ const forOf = (t: number) => {
   const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
   return m < 1 ? 'just arrived' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
-function liveWhoTable(rows: LiveWho[]) {
+function liveWhoTable(rows: LiveWho[], msg = false) {
   if (!rows.length) return '<div class="empty small">Nobody is on the site right now. Players show here while they have it open.</div>';
-  return `<table class="tbl live-tbl"><thead><tr><th>Player</th><th>Where</th><th>Here for</th><th>Last action</th><th class="r">This visit</th></tr></thead><tbody>
+  return `<table class="tbl live-tbl"><thead><tr><th>Player</th><th>Where</th><th>Here for</th><th>Last action</th><th class="r">This visit</th>${msg ? '<th></th>' : ''}</tr></thead><tbody>
     ${rows
       .map((w) => {
         const net = w.visit.winUsd - w.visit.stakeUsd;
         return `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(w.id)}">${esc(w.name)}</a><div class="muted small">${w.email ? 'Account' : 'Visitor'}${w.device ? ` · ${w.device === 'phone' ? 'Phone' : 'Desktop'}` : ''}</div></td>
           <td>${whereOf(w)}</td><td class="nowrap">${forOf(w.since)}</td><td>${lastOf(w)}</td>
-          <td class="r num nowrap">${w.visit.rounds ? `${$usd(w.visit.stakeUsd, false)} staked<div class="small ${net > 0 ? 'neg' : net < 0 ? 'pos' : 'muted'}">player ${net > 0 ? 'up' : net < 0 ? 'down' : 'even'}${net ? ` ${$usd(Math.abs(net), false)}` : ''} · ${num(w.visit.rounds)} round${w.visit.rounds === 1 ? '' : 's'}</div>` : '<span class="muted">No bets yet</span>'}</td></tr>`;
+          <td class="r num nowrap">${w.visit.rounds ? `${$usd(w.visit.stakeUsd, false)} staked<div class="small ${net > 0 ? 'neg' : net < 0 ? 'pos' : 'muted'}">player ${net > 0 ? 'up' : net < 0 ? 'down' : 'even'}${net ? ` ${$usd(Math.abs(net), false)}` : ''} · ${num(w.visit.rounds)} round${w.visit.rounds === 1 ? '' : 's'}</div>` : '<span class="muted">No bets yet</span>'}</td>${msg ? `<td class="r"><button class="btn ghost xs" data-ln-msg="${esc(w.id)}" data-name="${esc(w.name)}" data-email="${esc(w.email ?? '')}">Message</button></td>` : ''}</tr>`;
       })
       .join('')}</tbody></table>`;
 }
@@ -1161,6 +1161,7 @@ async function playerPage(id: string, tab = 'overview') {
     canW && d.security.tfa ? '<button class="btn ghost sm" data-sup="resetTfa">Remove 2FA</button>' : '',
     canW && p.email ? '<button class="btn ghost sm" data-sup="signOut">Sign out everywhere</button>' : '',
     canW && p.email ? '<button class="btn ghost sm" data-kyc>KYC</button>' : '',
+    canW ? '<button class="btn gold sm" data-msgp>Message</button>' : '',
     canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute in chat' : 'Mute in chat'}</button>` : '',
     canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'danger'}" data-block>${p.blocked ? 'Unblock' : 'Block'}</button>` : '',
   ].join('');
@@ -1225,6 +1226,7 @@ async function playerPage(id: string, tab = 'overview') {
   }).join('')}</tbody></table><p class="muted small">Latest ${d.txs.length}.</p>` : '<div class="empty small">No transactions yet.</div>'}</div>`;
   const chatLog = d.audit.filter((a) => a.action.startsWith('chat.'));
   const support = `<section class="cols2">
+      <div class="card"><div class="card-h"><h2>Messages from the team</h2>${canW ? '<button class="btn ghost xs" data-msgp>New message</button>' : ''}</div><div data-p3-msgs><div class="empty small">Loading…</div></div></div>
       <div class="card"><div class="card-h"><h2>Support conversations</h2><span class="pill">Intercom · coming</span></div>
         <p class="muted small">Once Intercom is connected, this player’s support chats show here, newest first, with a link to open each one in Intercom. Until then, search Intercom for this player ID:</p>
         <div class="p3-pid"><code>${esc(p.externalId)}</code><button class="btn ghost xs" data-copy="${esc(p.externalId)}">Copy</button></div>
@@ -1349,6 +1351,14 @@ async function playerPage(id: string, tab = 'overview') {
       }
     }),
   );
+  $$('[data-msgp]').forEach((b) => b.addEventListener('click', async () => {
+    const online = await call<{ players: { id: string }[] }>('liveNow').then((r) => r.players.some((x) => x.id === id)).catch(() => false);
+    void messagePlayer(id, p.name ?? p.externalId, p.email, online, () => void playerPage(id, 'support'));
+  }));
+  const msgBox = document.querySelector<HTMLElement>('[data-p3-msgs]');
+  if (msgBox) void call<{ at: number; title: string; body: string; channels: string[]; by: string; email?: { status: string } }[]>('playerMessages', { id }).then((rows) => {
+    msgBox.innerHTML = rows.length ? `<ul class="p3-notes">${rows.map((r) => `<li><small class="muted">${esc(r.by)} · ${dateTime(r.at)} · ${r.channels.map((c) => (c === 'site' ? 'On the site' : `Email${r.email?.status === 'queued' ? ' (queued)' : r.email?.status === 'no-email' ? ' (no address)' : ''}`)).join(' + ')}</small><p><b>${esc(r.title)}</b><br>${esc(r.body)}</p></li>`).join('')}</ul>` : '<div class="empty small">No messages sent yet.</div>';
+  }).catch(() => (msgBox.innerHTML = '<div class="empty small">Couldn’t load messages.</div>'));
   $$('[data-chatmute]').forEach((cb) => cb.addEventListener('click', async () => {
     if ((p.chatMute?.until ?? 0) > Date.now()) {
       try {
@@ -1599,6 +1609,43 @@ async function eventsPage(q: URLSearchParams) {
 }
 
 /**
+ * Message a player: on the site (their bell, and a pop-up if they're on), by email, or both. Intercom joins here once
+ * it's connected. Opens from Player 360 and from Live now.
+ */
+async function messagePlayer(id: string, name: string, email: string | undefined, online: boolean, after?: () => void) {
+  const games = await call<{ id: string; name: string; status: string }[]>('games').then((l) => l.filter((g) => g.status === 'live')).catch(() => []);
+  const { panel, close } = modal(`<span class="kicker">Message</span><h2>Message ${esc(name)}</h2>
+    <p class="muted small">${online ? '<b class="pos">On the site now:</b> an on-site message pops up for them straight away.' : 'Not on the site right now: an on-site message waits in their notifications (the bell) for their next visit.'}</p>
+    <form class="form msg-form" data-msg>
+      <div class="msg-ch">
+        <label class="msg-opt"><input type="checkbox" name="site" checked><span><b>On the site</b><small>Notification in their bell, and a pop-up if they're on</small></span></label>
+        <label class="msg-opt${email ? '' : ' off'}"><input type="checkbox" name="email" ${email ? '' : 'disabled'}><span><b>Email</b><small>${email ? `To ${esc(email)} · sends once the email provider is connected` : 'No email on this account'}</small></span></label>
+        <label class="msg-opt off"><input type="checkbox" disabled><span><b>Intercom chat</b><small>Opens a conversation once Intercom is connected</small></span></label>
+      </div>
+      <label>Title<input name="title" required maxlength="80" placeholder="e.g. A little something for you"></label>
+      <label>Message<textarea name="body" required maxlength="400" rows="4" placeholder="What you want to tell them"></textarea></label>
+      <label>Button <small>optional</small><select name="link"><option value="">No button</option>
+        <optgroup label="Lobby">${LINK_VIEWS.map(([k, l]) => `<option value="view:${esc(k)}">${esc(l)}</option>`).join('')}</optgroup>
+        <optgroup label="Games">${games.map((g) => `<option value="game:${esc(g.id)}">${esc(g.name)}</option>`).join('')}</optgroup></select></label>
+      <div class="row-btns"><button type="button" class="btn ghost sm" data-msg-x>Cancel</button><button class="btn gold sm">Send</button></div>
+    </form>`);
+  panel.querySelector('[data-msg-x]')!.addEventListener('click', close);
+  panel.querySelector('[data-msg]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const channels = [f.get('site') ? 'site' : '', f.get('email') ? 'email' : ''].filter(Boolean);
+    try {
+      const r = await call<{ email?: { status: string } }>('sendMessage', { id, title: f.get('title'), body: f.get('body'), link: f.get('link') || undefined, channels });
+      close();
+      toast(channels.includes('site') ? (online ? 'Sent: it pops up for them now' : 'Sent: it waits in their notifications') : r.email?.status === 'queued' ? 'Email queued: it sends once the provider is connected' : 'Sent', 'ok');
+      after?.();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+/**
  * Live now: everyone on the site this minute. Who they are, where they are (which page or game), on what, for how long,
  * how their visit is going, and what's happening across the site as it happens. Updates every 5 s, only redrawing what
  * changed; a filter keeps its place between updates.
@@ -1628,13 +1675,17 @@ async function livePage() {
     const rows = last.filter((w) =>
       (filter === 'all' || (filter === 'playing' && w.gameId) || (filter === 'browsing' && !w.gameId) || (filter === 'accounts' && w.email) || (filter === 'phone' && w.device === 'phone') || (filter === 'desktop' && w.device === 'desktop')) &&
       (!find || w.name.toLowerCase().includes(find) || (w.email ?? '').toLowerCase().includes(find) || w.id.toLowerCase().includes(find)));
-    setHtml($('[data-ln-table]'), liveWhoTable(rows));
+    setHtml($('[data-ln-table]'), liveWhoTable(rows, can('players:write')));
   };
   $$('[data-ln-f]').forEach((b) => b.addEventListener('click', () => {
     filter = b.dataset.lnF!;
     $$('[data-ln-f]').forEach((x) => x.classList.toggle('on', x === b));
     show();
   }));
+  $('[data-ln-table]').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ln-msg]');
+    if (b) void messagePlayer(b.dataset.lnMsg!, b.dataset.name!, b.dataset.email || undefined, true);
+  });
   $<HTMLInputElement>('[data-ln-find]').addEventListener('input', (e) => {
     find = (e.target as HTMLInputElement).value.trim().toLowerCase();
     show();

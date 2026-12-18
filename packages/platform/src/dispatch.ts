@@ -118,6 +118,7 @@ const lobby: Record<string, Handler> = {
   track: (p, a) => (a.playerId ? p.trackClient(HOUSE, String(a.playerId), String(a.type ?? ''), a.data) : Promise.resolve({ ok: false })),
   /** the page's heartbeat while it's open: where the player is, for the back office's 'on the site now' */
   ping: (p, a) => (a.playerId ? p.ping(HOUSE, String(a.playerId), a.data) : Promise.resolve({ ok: false })),
+  inbox: (p, a) => (a.playerId ? p.inbox(HOUSE, String(a.playerId), Number(a.since) || 0) : Promise.resolve({ rows: [] })),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   playing: (p) => p.playing(),
@@ -252,6 +253,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   }),
   eventCounts: A('read', (p, a) => p.eventCounts(Number(a.hours ?? 24))),
   addPlayerNote: A('players:write', (p, a, c) => p.addPlayerNote(String(a.id), String(a.text ?? ''), c.user!.email)),
+  sendMessage: A('players:write', (p, a, c) => p.sendMessage(String(a.id), { title: a.title, body: a.body, link: a.link, channels: a.channels }, c.user!.email)),
+  playerMessages: A('read', (p, a) => p.playerMessages(String(a.id))),
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
   chatSafety: A('read', (p, a) => p.chatSafety(Number(a.days ?? 7))),
   sharedDevices: A('read', (p) => p.sharedDevices()),

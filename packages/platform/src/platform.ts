@@ -10,7 +10,7 @@ export const SCRATCH_TYPES: Record<string, 'numbers' | 'sets' | 'match3'> = { 'e
 import type { WheelRisk } from './wheel.js';
 import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
-import type { BlackjackState, ChickenState } from './types.js';
+import type { BlackjackState, ChickenState, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
 import { BOOKLESS_MECHANICS } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
@@ -2103,6 +2103,39 @@ export class Platform {
     await this.audit(by, 'chat.report', String(about).slice(0, 40), { text: cleanChat(text, 200), why: String(why).slice(0, 40) });
     return { ok: true };
   }
+  /**
+   * Staff message a player: an on-site notification (their bell, and a pop-up if they're on the site), an email, or
+   * both. Email goes out once an email provider (Optimove) is connected; until then it waits in the outbox, marked
+   * so. Every message is in the audit log and in the player's 360.
+   */
+  async sendMessage(playerId: string, input: { title?: unknown; body?: unknown; link?: unknown; channels?: unknown }, actor: string) {
+    const p = await this.player(playerId);
+    const title = String(input.title ?? '').trim().slice(0, 80);
+    const body = String(input.body ?? '').trim().slice(0, 400);
+    if (!title) throw new PlatformError('BAD_REQUEST', 'Give the message a title');
+    if (!body) throw new PlatformError('BAD_REQUEST', 'Write the message');
+    const link = String(input.link ?? '').trim();
+    if (link && !/^(view:[a-z0-9-]{1,40}|game:[a-z0-9-]{1,60}|https:\/\/[^\s"'<>]{1,300})$/.test(link)) throw new PlatformError('BAD_REQUEST', 'Link: a lobby page, a game or an https address');
+    const want = Array.isArray(input.channels) ? input.channels.map(String) : ['site'];
+    const channels = (['site', 'email'] as const).filter((c) => want.includes(c));
+    if (!channels.length) throw new PlatformError('BAD_REQUEST', 'Pick at least one way to send it');
+    const email = channels.includes('email') ? (p.email ? { to: p.email, status: 'queued' as const } : { status: 'no-email' as const }) : undefined;
+    const msg: StaffMessage = { id: randomId('msg_'), operatorId: p.operatorId, playerId, at: this.now(), title, body, link: link || undefined, channels: [...channels], by: actor, email };
+    await this.store.put('messages', msg);
+    await this.audit(actor, 'player.message', playerId, { title, channels, email: email?.status });
+    return msg;
+  }
+  /** what staff have sent this player, newest first */
+  async playerMessages(playerId: string) {
+    return (await this.store.list('messages', { where: { playerId } as Partial<StaffMessage>, desc: true, limit: 50 })) as StaffMessage[];
+  }
+  /** the player's on-site messages from staff, newer than they've already got */
+  async inbox(operatorId: string, externalId: string, since: number) {
+    const id = `${operatorId}:${externalId}`;
+    const rows = (await this.store.list('messages', { where: { playerId: id } as Partial<StaffMessage>, from: since + 1, desc: true, limit: 20 })) as StaffMessage[];
+    return { rows: rows.filter((m) => m.channels.includes('site')).map((m) => ({ id: m.id, at: m.at, title: m.title, body: m.body, link: m.link })) };
+  }
+
   /** staff mute a player in chat for a while (0 minutes lifts it) */
   async chatMutePlayer(id: string, minutes: number, reason: string, actor: string) {
     const p = await this.player(id);

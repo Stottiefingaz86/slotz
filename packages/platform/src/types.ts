@@ -717,6 +717,22 @@ export interface Settings {
   testDeposits?: boolean;
 }
 
+/** a message staff sent a player: on the site (their bell, and a pop-up if they're on), by email, or both */
+export interface StaffMessage {
+  id: string;
+  operatorId: string;
+  playerId: string;
+  at: number;
+  title: string;
+  body: string;
+  /** where its button leads: view:<page>, game:<id> or an https address */
+  link?: string;
+  channels: ('site' | 'email')[];
+  /** the staff member who sent it */
+  by: string;
+  /** email: waiting for the email provider, or no address on the account */
+  email?: { to?: string; status: 'queued' | 'sent' | 'no-email' };
+}
 export interface Collections {
   operators: Operator;
   games: GameEntry;
@@ -745,6 +761,7 @@ export interface Collections {
   rains: RainDrop;
   creds: Credential;
   devices: DeviceSeen;
+  messages: StaffMessage;
 }
 export type Coll = keyof Collections;
 

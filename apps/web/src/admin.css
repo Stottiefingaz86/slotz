@@ -762,3 +762,15 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .ln-ev li:first-child { border-top: 0; }
 .ln-ev li > span:last-child { grid-column: 2; color: var(--muted, #8f99a6); }
 @media (max-width: 1100px) { .ln-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* message a player */
+.msg-form { gap: 14px; }
+.msg-ch { display: grid; gap: 8px; }
+.msg-form .msg-opt { flex-direction: row; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; cursor: pointer; }
+.msg-form .msg-opt input { margin-top: 2px; flex: none; width: 16px; height: 16px; accent-color: var(--acc); }
+.msg-form .msg-opt:has(input:checked) { border-color: var(--acc); background: var(--acc-soft); }
+.msg-form .msg-opt span { display: grid; gap: 2px; }
+.msg-form .msg-opt b { font-weight: 600; font-size: 13px; color: var(--text); }
+.msg-form .msg-opt small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.msg-form .msg-opt.off { opacity: .5; cursor: default; }
+.msg-form .row-btns { display: flex; justify-content: flex-end; gap: 8px; }
