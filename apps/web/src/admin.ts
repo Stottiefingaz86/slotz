@@ -113,16 +113,18 @@ const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
  */
 type Area = { id: string; label: string; icon: string; blurb: string; pages: [string, string, string][]; hidden?: boolean };
 /**
- * Four areas, for monitoring and looking after players. Casino setup (lobby content, promotions, SEO,
- * branding) is done from Claude, so those pages are off the menu; their links still open them.
+ * Five areas: monitoring, players, money, marketing (rewards, rakeback, VIP, race, free spins) and system.
+ * Site setup (lobby content, SEO, branding, media, game setup) is done from Claude, so those pages are off
+ * the menu; their links still open them.
  */
 const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'players', label: 'Players', icon: 'players', blurb: 'Find a player, their bets and activity', pages: [['players', 'Players', 'players'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Server health, team and the audit trail', pages: [['rgs', 'Server health', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
   // off the menu (set up from Claude); still open from a link
-  { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image'], ['games', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
+  { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image'], ['games', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
 ];
 const areaOf = (page: string) => AREAS.find((a) => a.pages.some(([id]) => id === page)) ?? AREAS[0]!;
