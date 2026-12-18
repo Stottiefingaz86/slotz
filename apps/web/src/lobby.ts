@@ -2374,8 +2374,10 @@ let dockMin = false;
 // bounce or a small correction never flips it back and forth. Only a real run of scrolling (or stopping) changes it.
 let dockWait: ReturnType<typeof setTimeout> | undefined;
 let dockWant = false;
-let dockAt = 0;
-const DOCK_HOLD = 420;
+let dockAt = -1e9;
+// it opens slowly and stays open a while: it never folds while still opening, and folding waits for a real run down
+const OPEN_HOLD = 1400;
+const FOLD_HOLD = 500;
 const setDock = (on: boolean, now = false) => {
   if (on === dockWant) return;
   dockWant = on;
@@ -2383,12 +2385,15 @@ const setDock = (on: boolean, now = false) => {
   const go = () => {
     if (dockWant === dockMin) return;
     const held = performance.now() - dockAt;
-    if (!now && held < DOCK_HOLD) return void (dockWait = setTimeout(go, DOCK_HOLD - held));
+    const hold = dockMin ? FOLD_HOLD : OPEN_HOLD;
+    if (!now && held < hold) return void (dockWait = setTimeout(go, hold - held));
+    // folding: only if they're still scrolling down when the wait is over
+    if (dockWant && dockRun <= 0) return void (dockWant = false);
     dockMin = dockWant;
     dockAt = performance.now();
     document.body.classList.toggle('dock-min', dockMin);
   };
-  dockWait = setTimeout(go, now ? 0 : on ? 140 : 40);
+  dockWait = setTimeout(go, now ? 0 : on ? 320 : 40);
 };
 addEventListener(
   'scroll',

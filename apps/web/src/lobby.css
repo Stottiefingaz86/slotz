@@ -4902,3 +4902,12 @@ body:has(.modal) .xr-alert { display: none !important; }
   body.dock-min .mnav .mp-seg.none .mp-ind { opacity: 0 !important; }
   body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) button.on { color: var(--bg) !important; }
 }
+/* dock weight: opening is slow and settles heavily (expo out); folding starts gently and eases in */
+@media (max-width: 767px) {
+  .mnav .mp-seg { transition: width 860ms cubic-bezier(0.19, 1, 0.22, 1) !important; }
+  .mnav .mp-seg button, body.dock-min .mnav .mp-seg button:is([data-nav-casino], [data-nav-promos]) { transition: transform 860ms cubic-bezier(0.19, 1, 0.22, 1), opacity 420ms ease 120ms, color 250ms !important; }
+  .mnav .mp-seg .mp-ind { transition: transform 860ms cubic-bezier(0.19, 1, 0.22, 1), opacity 300ms ease !important; }
+  body.dock-min .mnav .mp-seg { transition: width 640ms cubic-bezier(0.65, 0, 0.25, 1) !important; }
+  body.dock-min .mnav .mp-seg button { transition: transform 640ms cubic-bezier(0.65, 0, 0.25, 1), opacity 260ms ease, color 250ms !important; }
+  body.dock-min .mnav .mp-seg .mp-ind, body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) .mp-ind { transition: transform 640ms cubic-bezier(0.65, 0, 0.25, 1), opacity 200ms ease !important; }
+}
