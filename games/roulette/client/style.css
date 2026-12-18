@@ -641,3 +641,9 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 .wtag { position: absolute; translate: -50% -100%; padding: 3px 8px; border-radius: 7px; font-style: normal; font-size: clamp(11px, .95vw, 13px); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
   color: #8ef0b4; background: rgba(12,20,16,.88); border: 1px solid rgba(74,222,128,.45); box-shadow: 0 0 14px rgba(74,222,128,.25); }
 .stage .tablewrap { position: relative; z-index: 2; }
+/* the result: a flat, modern tile in the pocket's colour (matches the history chips), no gradient or white ring */
+.result { width: 21%; border-radius: 22%; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 12px 28px rgba(0,0,0,.45); }
+.result.red { background: #c8161f; }
+.result.black { background: #17181b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 12px 28px rgba(0,0,0,.45); }
+.result.green { background: #13a02c; }
+.result b { font-size: clamp(24px, 4vh, 42px); letter-spacing: -.02em; }
