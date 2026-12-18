@@ -178,8 +178,10 @@ export function mountDice(host: HTMLElement): Dice3D {
         let left = 2;
         [a, b].forEach((v, i) => {
           const m = dice[i]!;
-          const end = new THREE.Vector3((i ? 0.42 : -0.5) + (Math.random() - 0.5) * 0.7, S / 2, (Math.random() - 0.5) * 0.9 - 0.1);
-          const start = new THREE.Vector3((i ? 1.4 : 0.9) + Math.random() * 0.4, 1.6, 2.6);
+          // each die keeps to its own side, so they never land in each other
+          const end = new THREE.Vector3((i ? 1 : -1) * (0.5 + Math.random() * 0.35), S / 2, (Math.random() - 0.5) * 0.7);
+          // dropped from above, drifting a little as they fall
+          const start = new THREE.Vector3(end.x * 0.4 + (Math.random() - 0.5) * 0.4, 3.4, end.z - 0.6 - Math.random() * 0.4);
           const qEnd = settle(m, v, (Math.random() - 0.5) * 1.2);
           // the tumble: spin about a random axis, unwinding to exactly the final face
           const axis = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).normalize();
@@ -189,7 +191,7 @@ export function mountDice(host: HTMLElement): Dice3D {
           const bounce = (t: number) => {
             // in the air, a hit, two smaller hops, then rolling flat
             const hits = [0.22, 0.5, 0.7, 0.82];
-            if (t < hits[0]!) return 1.6 * (1 - t / hits[0]!) ** 1.6 + S / 2 * (t / hits[0]!);
+            if (t < hits[0]!) return S / 2 + (start.y - S / 2) * (1 - (t / hits[0]!) ** 2);
             const hop = (a0: number, a1: number, h: number) => S / 2 + h * Math.sin(((t - a0) / (a1 - a0)) * Math.PI);
             if (t < hits[1]!) return hop(hits[0]!, hits[1]!, 0.5);
             if (t < hits[2]!) return hop(hits[1]!, hits[2]!, 0.18);
@@ -202,7 +204,7 @@ export function mountDice(host: HTMLElement): Dice3D {
             delay: i * 0.04,
             ease: 'none',
             onUpdate: () => {
-              const t = o2.t, e = 1 - (1 - t) ** 2.4; // travel slows as it rolls out
+              const t = o2.t, e = 1 - (1 - t) ** 3; // drifts in as it falls, then rolls out a little
               m.position.set(start.x + (end.x - start.x) * e, bounce(t), start.z + (end.z - start.z) * e);
               tmp.setFromAxisAngle(axis, turns * (1 - t) ** 2);
               m.quaternion.copy(tmp).multiply(qEnd);

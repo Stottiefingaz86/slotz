@@ -66,15 +66,15 @@ const frac = (r: number) => {
   for (const d of [1, 2, 5, 6]) if (Math.abs(r * d - Math.round(r * d)) < 1e-9) return `${Math.round(r * d)}:${d}`;
   return `${r}:1`;
 };
-const PROP_LABEL: Record<string, string> = { any7: 'Any 7', anycraps: 'Any craps', two: '2', three: '3', yo: '11', twelve: '12' };
+const PROP_LABEL: Record<string, string> = { any7: 'Any 7', anycraps: 'Craps', two: '2', three: '3', yo: '11', twelve: '12' };
 const CELLS: Cell[] = [
   ...POINTS.map((n, i) => ({ key: `place:${n}`, x: i * 2, y: 0, w: 2, h: 1.5, cls: 'pl', label: n === 6 ? 'SIX' : n === 9 ? 'NINE' : String(n), sub: `Place ${frac(PLACE_PAYS[n]!)}` })),
-  { key: 'come', x: 0, y: 1.5, w: 8, h: 1, cls: 'come', label: 'COME' },
+  { key: 'come', x: 0, y: 1.5, w: 8, h: 1, cls: 'come', label: 'COME', sub: 'Pays 1:1' },
   { key: 'dontcome', x: 8, y: 1.5, w: 4, h: 1, cls: 'dk', label: "DON'T COME", sub: 'Bar 12' },
-  { key: 'field', x: 0, y: 2.5, w: 12, h: 1.1, cls: 'field', label: 'FIELD', sub: '2 · 3 · 4 · 9 · 10 · 11 · 12' },
+  { key: 'field', x: 0, y: 2.5, w: 12, h: 1.1, cls: 'fld', label: 'FIELD', sub: '2 · 3 · 4 · 9 · 10 · 11 · 12' },
   { key: 'dontpass', x: 0, y: 3.6, w: 8, h: 0.9, cls: 'dk', label: "DON'T PASS BAR", sub: 'Bar 12' },
-  { key: 'dontodds', x: 8, y: 3.6, w: 4, h: 0.9, cls: 'odds dk', label: "DON'T ODDS" },
-  { key: 'pass', x: 0, y: 4.5, w: 8, h: 1, cls: 'line', label: 'PASS LINE' },
+  { key: 'dontodds', x: 8, y: 3.6, w: 4, h: 0.9, cls: 'odds dk', label: "DON'T ODDS", sub: 'True odds' },
+  { key: 'pass', x: 0, y: 4.5, w: 8, h: 1, cls: 'line', label: 'PASS LINE', sub: 'Pays 1:1' },
   { key: 'passodds', x: 8, y: 4.5, w: 4, h: 1, cls: 'odds', label: 'ODDS', sub: 'True odds' },
   ...PROP_ROW.map((k, i) => {
     const hard = k.startsWith('hard:');
@@ -86,9 +86,9 @@ const cellOf = (key: string) => CELLS.find((c) => c.key === key);
 /** where a bet's chip sits, in table units */
 function anchor(key: string): [number, number] {
   const [k, a] = key.split(':');
-  if (k === 'come' && a) { const i = POINTS.indexOf(Number(a)); return [i * 2 + 0.42, 0.45]; }
-  if (k === 'dc' && a) { const i = POINTS.indexOf(Number(a)); return [i * 2 + 1.58, 0.45]; }
-  if (k === 'place') { const i = POINTS.indexOf(Number(a)); return [i * 2 + 1, 0.45]; }
+  if (k === 'come' && a) { const i = POINTS.indexOf(Number(a)); return [i * 2 + 0.45, 1.2]; }
+  if (k === 'dc' && a) { const i = POINTS.indexOf(Number(a)); return [i * 2 + 1.55, 1.2]; }
+  if (k === 'place') { const i = POINTS.indexOf(Number(a)); return [i * 2 + 1, 1.2]; }
   if (key === 'field') return [10.6, 3.05];
   const c = cellOf(key);
   if (!c) return [6, 3];
@@ -111,7 +111,8 @@ const NAME = (key: string) => {
 const pc = (v: number) => `${(v / W) * 100}%`;
 const pv = (v: number) => `${(v / H) * 100}%`;
 function boardHtml() {
-  const cells = CELLS.map((c) => `<div class="cell ${c.cls}" data-k="${c.key}" style="left:${pc(c.x)};top:${pv(c.y)};width:${pc(c.w)};height:${pv(c.h)}"><span>${c.label}</span>${c.sub ? `<small>${c.sub}</small>` : ''}</div>`).join('');
+  const G = 3; // px of gap round each tile
+  const cells = CELLS.map((c) => `<div class="cell ${c.cls}" data-k="${c.key}" style="left:calc(${pc(c.x)} + ${G}px);top:calc(${pv(c.y)} + ${G}px);width:calc(${pc(c.w)} - ${2 * G}px);height:calc(${pv(c.h)} - ${2 * G}px)"><span>${c.label}</span>${c.sub ? `<small>${c.sub}</small>` : ''}</div>`).join('');
   return `<div class="board cr" data-board>${cells}<div class="chips" data-chips></div><i class="puck" data-puck aria-hidden="true"><b>OFF</b></i></div>`;
 }
 function render() {
@@ -249,6 +250,11 @@ function drawChips() {
       return `<i class="bchip" data-key="${key}" style="left:${pc(x)};top:${pv(y)};--c:${c.c};--d:${c.d};--k:${c.ink}${'e' in c ? ';--e:' + c.e : ''}" title="${NAME(key)} · ${fmt(v)}"><span>${short(v)}</span></i>`;
     })
     .join('');
+  // a number box with chips in it drops its payout line, so nothing sits under a chip
+  $$<HTMLElement>('.cell.pl').forEach((c) => {
+    const n = c.dataset.k!.split(':')[1];
+    c.classList.toggle('has', [`place:${n}`, `come:${n}`, `dc:${n}`].some((k) => (bets.get(k) ?? 0) > 0));
+  });
 }
 /** the puck: ON over the point, OFF at rest; and which boxes are open */
 function drawTable() {
@@ -256,12 +262,12 @@ function drawTable() {
   if (st.point) {
     const i = POINTS.indexOf(st.point);
     puck.className = 'puck on';
-    puck.style.left = pc(i * 2 + 1.78);
-    puck.style.top = pv(0.16);
+    puck.style.left = pc(i * 2 + 1.7);
+    puck.style.top = pv(0.3);
     puck.innerHTML = '<b>ON</b>';
   } else {
     puck.className = 'puck';
-    puck.style.left = pc(0.45);
+    puck.style.left = pc(0.36);
     puck.style.top = pv(4.05);
     puck.innerHTML = '<b>OFF</b>';
   }
@@ -731,6 +737,7 @@ function wire() {
 // ------------------------------------------------------------------ start
 async function boot() {
   const mark = (window as { __brand?: { mark?: string } }).__brand?.mark;
+  document.documentElement.style.setProperty('--holo', `url("${new URL('./art/holo.jpg', location.href).href}")`);
   document.documentElement.style.setProperty('--s-img', `url("${new URL(mark ?? './art/coin_s.png', location.href).href}")`);
   render();
   wire();
