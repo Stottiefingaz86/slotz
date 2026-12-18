@@ -87,9 +87,9 @@ input { font: inherit; color: var(--sm-text); }
   box-shadow: inset 0 -2px 6px rgba(20,28,48,.08), inset 0 1px 0 #fff; }
 .card .front.red { color: #d42a3c; }
 .card .front svg { fill: currentColor; display: block; }
-/* the face: a big serif rank over its suit, on soft white stock (no printed border) */
-.card .rk { position: absolute; left: 0; right: 0; top: 13%; text-align: center; font: 600 calc(var(--cw) * .5) / 1 'Fraunces Variable', Georgia, serif; font-variation-settings: 'opsz' 144, 'SOFT' 50; letter-spacing: -.02em; }
-.card .rk.ten { font-size: calc(var(--cw) * .44); letter-spacing: -.07em; top: 15%; }
+/* the face: a big bold rank over its suit, on soft white stock (no printed border) */
+.card .rk { position: absolute; left: 0; right: 0; top: 13%; text-align: center; font: 800 calc(var(--cw) * .5) / 1 var(--sm-font); letter-spacing: -.03em; }
+.card .rk.ten { font-size: calc(var(--cw) * .42); letter-spacing: -.08em; top: 15%; }
 .card .st { position: absolute; left: 50%; top: 66%; width: calc(var(--cw) * .32); height: calc(var(--cw) * .32); translate: -50% -50%; }
 /* the back: our own, white edge, graphite with a fine silver lattice and the gold Slotzi S */
 .card .back { background: radial-gradient(120% 80% at 50% 0%, #4a4f58 0%, #2c3037 52%, #1b1e23 100%);

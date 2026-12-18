@@ -1,5 +1,4 @@
 import '@fontsource-variable/outfit';
-import '@fontsource-variable/fraunces';
 import './style.css';
 import { gsap } from 'gsap';
 import {
@@ -776,7 +775,7 @@ async function boot() {
   });
   chrome.mount();
   setBalance(a.balance);
-  await Promise.all(['800 40px "Outfit Variable"', '600 40px "Fraunces Variable"'].map((f) => document.fonts.load(f).catch(() => undefined)));
+  await Promise.all(['800 40px "Outfit Variable"'].map((f) => document.fonts.load(f).catch(() => undefined)));
   table = new Table($('[data-stage]'));
   table.sfx = tableSfx;
   table.calm = calm;
