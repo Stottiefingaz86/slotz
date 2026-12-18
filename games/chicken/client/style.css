@@ -416,3 +416,6 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .sheet.bare { position: static; width: auto; max-height: none; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; animation: none; border-radius: 0; }
 .sheet.bare > h2, .sheet.bare .x { display: none; }
 .sheet.bare p code, .sheet.bare .lead code { display: inline; padding: 0 2px; margin: 0; background: none; border: 0; white-space: normal; word-break: break-word; font-size: 12px; }
+
+/* inside the casino the lobby bar has the way out: no second exit button */
+.embedded .gb.home, .embedded [data-home], .embedded [data-c="home"] { display: none !important; }

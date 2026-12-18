@@ -263,3 +263,6 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 #boot .boot-logo { height: 34px; width: auto; margin-top: 6px; opacity: .9; }
 #boot span { margin-top: -4px; }
 @media (max-width: 767px) { .brandmark { display: none; } }
+
+/* inside the casino the lobby bar has the way out: no second exit button */
+.embedded .gb.home, .embedded [data-home], .embedded [data-c="home"] { display: none !important; }

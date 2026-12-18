@@ -51,8 +51,8 @@ let el: HTMLElement;
 let tab: 'chat' | 'foryou' = 'chat';
 let room = (() => {
   try {
-    const k = localStorage.getItem('chatRoom');
-    return k === 'es' ? 'es' : 'en';
+    const k = localStorage.getItem('chatRoom') ?? 'en';
+    return ['en', 'es', 'vip', 'hr'].includes(k) ? k : 'en';
   } catch {
     return 'en';
   }
@@ -87,7 +87,22 @@ let lastSent = 0;
 let sending = false;
 const blocked = new Set<string>();
 
-const ROOMS: [string, string, string][] = [['en', 'English', 'gb'], ['es', 'Español', 'es']];
+/** chat rooms: [id, name, flag or badge tier, lowest VIP tier that can join (none = everyone)] */
+const ROOMS: [string, string, string, string][] = [
+  ['en', 'English', 'gb', 'none'],
+  ['es', 'Español', 'es', 'none'],
+  ['vip', 'VIP Lounge', 'platinum', 'platinum'],
+  ['hr', 'High Rollers', 'diamond', 'diamond'],
+];
+const TIER_ORDER = ['none', 'bronze', 'silver', 'gold', 'platinum', 'diamond', 'black', 'obsidian'];
+const TIER_NAME: Record<string, string> = { platinum: 'Platinum', diamond: 'Diamond' };
+/** can the player in this room? VIP rooms need a tier, and an account */
+const canJoin = (r: (typeof ROOMS)[number]) => r[3] === 'none' || (c.signedIn() && TIER_ORDER.indexOf(c.me().tier) >= TIER_ORDER.indexOf(r[3]));
+const roomIc = (r: (typeof ROOMS)[number]) => (FLAGS[r[2]] ? flag(r[2]) : `<span class="xc-rb">${c.badge(r[2])}</span>`);
+const curRoom = () => {
+  const r = ROOMS.find((x) => x[0] === room)!;
+  return canJoin(r) ? r : ROOMS[0]!;
+};
 /** flags drawn as SVG (emoji flags show as letters on Windows); the span rounds and rims them */
 export const FLAGS: Record<string, string> = {
   gb: '<svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="M0 0l60 40M60 0L0 40"/><path stroke="#C8102E" stroke-width="2.6" d="M0 0l60 40M60 0L0 40"/><path stroke="#fff" stroke-width="12" d="M30 0v40M0 20h60"/><path stroke="#C8102E" stroke-width="7" d="M30 0v40M0 20h60"/></svg>',
@@ -125,6 +140,7 @@ export function initPanel(ctx: PanelCtx) {
   document.body.appendChild(el);
   el.innerHTML = `<header class="xp-h">
       <div class="xp-seg" role="tablist"><button data-xp-tab="chat">Chat</button><button data-xp-tab="foryou">For You</button></div>
+      <div class="xc-room" data-xc-roombox></div>
       <button class="xp-x" data-xp-close aria-label="Close">${c.svg('close')}</button>
     </header>
     <div class="xp-body" data-xp-body></div>`;
@@ -166,6 +182,7 @@ export const panelOpen = () => !el.hidden;
 
 function render() {
   el.querySelectorAll<HTMLElement>('[data-xp-tab]').forEach((b) => b.classList.toggle('on', b.dataset.xpTab === tab));
+  el.querySelector<HTMLElement>('[data-xc-roombox]')!.innerHTML = tab === 'chat' ? roomPicker() : '';
   const body = el.querySelector<HTMLElement>('[data-xp-body]')!;
   body.innerHTML = tab === 'chat' ? chatHtml() : forYouHtml();
   if (tab === 'chat') {
@@ -190,14 +207,22 @@ function render() {
 
 // ------------------------------------------------------------------ chat
 const history: HTMLElement[] = [];
+/** the room dropdown in the panel header: language rooms, then VIP rooms locked below their tier */
+function roomPicker() {
+  const r = curRoom();
+  const short: Record<string, string> = { vip: 'VIP', hr: 'High Rollers' };
+  return `<button type="button" class="xc-rbtn" data-xc-rbtn aria-haspopup="listbox" aria-expanded="false" aria-label="Chat room: ${r[1]}">${roomIc(r)}<b>${short[r[0]] ?? r[1]}</b>${c.svg('chev', 'ic xc-chev')}</button>
+    <div class="xc-rmenu" role="listbox" data-xc-rmenu hidden>${ROOMS.map((x) => {
+      const [k, n, , min] = x;
+      const on = k === r[0];
+      const open = canJoin(x);
+      const tail = on ? c.svg('check', 'ic xc-tick') : open ? '' : `<em class="xc-lock">${c.svg('lock', 'ic')}${TIER_NAME[min] ?? min}+</em>`;
+      return `${k === 'vip' ? '<div class="xc-rsep">VIP rooms</div>' : ''}<button type="button" role="option" aria-selected="${on}" aria-disabled="${!open}" class="${on ? 'on' : ''}${open ? '' : ' locked'}" data-xc-room="${k}">${roomIc(x)}<span>${n}</span>${tail}</button>`;
+    }).join('')}</div>`;
+}
 function chatHtml() {
-  const r = ROOMS.find((x) => x[0] === room)!;
   return `<div class="xc">
-    <div class="xc-top">
-      <div class="xc-room"><button type="button" class="xc-rbtn" data-xc-rbtn aria-haspopup="listbox" aria-expanded="false">${flag(r[2])}<b>${r[1]}</b>${c.svg('chev', 'ic xc-chev')}</button>
-        <div class="xc-rmenu" role="listbox" data-xc-rmenu hidden>${ROOMS.map(([k, n, f]) => `<button type="button" role="option" aria-selected="${k === room}" class="${k === room ? 'on' : ''}" data-xc-room="${k}">${flag(f)}<span>${n}</span>${k === room ? c.svg('check', 'ic xc-tick') : ''}</button>`).join('')}</div></div>
-      ${REAL ? '' : '<span class="xc-prev" title="The chat server isn\'t live yet: other players here are simulated">Preview</span>'}
-    </div>
+    ${REAL ? '' : '<div class="xc-top"><span class="xc-prev" title="The chat server isn\'t live yet: other players here are simulated">Preview</span></div>'}
     <div class="xc-rains"><div class="xc-rain" data-xc-rain></div><div class="xc-rain" data-xc-pot></div></div>
     <div class="xc-list" data-xc-list aria-live="polite"></div>
     <button class="xc-paused" data-xc-paused hidden>${c.svg('pip')}Chat paused due to scroll<b data-xc-new></b></button>
@@ -236,7 +261,9 @@ function msgEl(o: { name: string; tier?: string; text?: string; reply?: { to: st
     return d;
   }
   if (blocked.has(o.name)) return null;
-  const tier = o.tier ?? tierOf(o.name)[0];
+  // VIP rooms: everyone else in there is at the room's tier or above
+  const min = TIER_ORDER.indexOf(curRoom()[3]);
+  const tier = o.tier ?? (min > 0 ? TIER_ORDER[min + ([...o.name].length % (TIER_ORDER.length - min))]! : tierOf(o.name)[0]);
   d.className = `xm${o.me ? ' me' : ''}`;
   const meName = c.me().name;
   const text = c.esc(o.text ?? '').replace(/@([\w.-]+)/g, (m, n) => `<span class="xm-at${n === meName ? ' you' : ''}">${m}</span>`);
@@ -301,7 +328,7 @@ function scheduleChatter() {
   };
   setTimeout(loop, 1500);
 }
-const lines = () => (room === 'es' ? LINES_ES : LINES);
+const lines = () => (curRoom()[0] === 'es' ? LINES_ES : LINES);
 function fakeMsg(games: Game[]) {
   const name = rnd(NAMES);
   const r = Math.random();
@@ -318,9 +345,9 @@ function fakeMsg(games: Game[]) {
   }
   if (r < 0.25) {
     const to = rnd(NAMES.filter((n) => n !== name));
-    return msgEl({ name, reply: { to, text: rnd(lines()) }, text: rnd(room === 'es' ? ['igual', 'nada 😂', 'suerte!', 'sí señor', 'todavía no'] : ['same', 'nope 😂', 'gl!', 'yes sir', 'not yet']) });
+    return msgEl({ name, reply: { to, text: rnd(lines()) }, text: rnd(curRoom()[0] === 'es' ? ['igual', 'nada 😂', 'suerte!', 'sí señor', 'todavía no'] : ['same', 'nope 😂', 'gl!', 'yes sir', 'not yet']) });
   }
-  if (r < 0.33) return msgEl({ name, text: `@${rnd(NAMES.filter((n) => n !== name))} ${rnd(room === 'es' ? ['buen premio', 'gg', '¿qué juego?', 'enséñame'] : ['nice hit', 'gg', 'what game?', 'teach me'])}` });
+  if (r < 0.33) return msgEl({ name, text: `@${rnd(NAMES.filter((n) => n !== name))} ${rnd(curRoom()[0] === 'es' ? ['buen premio', 'gg', '¿qué juego?', 'enséñame'] : ['nice hit', 'gg', 'what game?', 'teach me'])}` });
   return msgEl({ name, text: rnd(lines()) });
 }
 
@@ -516,7 +543,16 @@ async function onClick(e: Event) {
     return;
   }
   const ro = t.closest<HTMLElement>('[data-xc-room]');
-  if (ro) return setRoom(ro.dataset.xcRoom!);
+  if (ro) {
+    const x = ROOMS.find((r) => r[0] === ro.dataset.xcRoom)!;
+    if (!canJoin(x)) {
+      if (menu) menu.hidden = true;
+      const need = TIER_NAME[x[3]] ?? x[3];
+      if (!c.signedIn()) return c.signIn();
+      return void c.toast(`The ${x[1]} is for ${need} members and above. Keep playing to unlock it.`, 'warn', { title: `${need} and above`, ms: 5000, action: { label: 'See VIP Club', run: () => c.go('vip') } });
+    }
+    return setRoom(x[0]);
+  }
   if (menu && !menu.hidden && !t.closest('[data-xc-rmenu]')) {
     menu.hidden = true;
     el.querySelector('[data-xc-rbtn]')?.setAttribute('aria-expanded', 'false');
@@ -771,7 +807,7 @@ function makeItRain() {
   const drops = Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 6.3 + 3) % 100}%;animation-delay:${(i * 173) % 1400}ms;animation-duration:${900 + ((i * 97) % 600)}ms"></i>`).join('');
   const { panel, close } = modal(
     `<form class="mr">
-      <div class="mr-hero"><div class="mr-sky" aria-hidden="true">${drops}</div><span class="mr-ic foil t-rain"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rain-holo" aria-hidden="true"></i></span><h2>Make it rain</h2><p>Share some of your balance with the players in the ${ROOMS.find((x) => x[0] === room)![1]} room.</p></div>
+      <div class="mr-hero"><div class="mr-sky" aria-hidden="true">${drops}</div><span class="mr-ic foil t-rain"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rain-holo" aria-hidden="true"></i></span><h2>Make it rain</h2><p>Share some of your balance with the players in the ${curRoom()[1]}${curRoom()[3] === 'none' ? ' room' : ''}.</p></div>
       <div class="mr-body">
         <div class="mr-total"><b data-mr-total>$10</b><span data-mr-each>about $1.00 each for 10 players</span></div>
         <div class="xt-amts">${[5, 10, 25, 50, 100].map((v, i) => `<label><input type="radio" name="amt" value="${v}" ${i === 1 ? 'checked' : ''}><span>$${v}</span></label>`).join('')}<label class="xt-cust"><input type="number" name="custom" min="1" max="1000" step="1" placeholder="Custom"></label></div>
@@ -812,7 +848,7 @@ function makeItRain() {
     const b = f.querySelector<HTMLButtonElement>('.mr-go')!;
     b.disabled = true;
     try {
-      const r = await c.call<{ amount: number; balance: number }>('chatSpend', { kind: 'rain', amountUsd: usd, to: `room:${room}:${seats}` });
+      const r = await c.call<{ amount: number; balance: number }>('chatSpend', { kind: 'rain', amountUsd: usd, to: `room:${curRoom()[0]}:${seats}` });
       c.setBalance(r.balance);
       close();
       c.sfx('rain_make');

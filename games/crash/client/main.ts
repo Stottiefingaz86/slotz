@@ -40,6 +40,8 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = do
 const ICON: Record<string, keyof typeof icons> = { chev: 'plus', chevl: 'minus', fair: 'shield', close: 'close', info: 'info' };
 const ic = (k: string, cls = 'ic') => `<span class="${cls}">${icons[ICON[k] ?? (k as keyof typeof icons)] ?? ''}</span>`;
 const embedded = window.parent !== window;
+// played inside the casino, the casino's own bar has the way out: don't show a second one
+document.documentElement.classList.toggle('embedded', embedded);
 const store = {
   get: (k: string, d: string) => {
     try { return localStorage.getItem('sm.crash.' + k) ?? d; } catch { return d; }

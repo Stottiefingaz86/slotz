@@ -1,3 +1,4 @@
+import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { closePanel, flag, initPanel, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
@@ -448,7 +449,7 @@ function tile(g: LobbyGame) {
 }
 
 /** a carousel's heading opens its full page (with its own address) when it has one */
-const ROW_VIEW: Record<string, string> = { originals: 'originals', slots: 'slots', scratch: 'scratch', trending: 'trending', 'sx-trend': 'trending', new: 'new', 'bonus-buy': 'bonus-buy', packs: 'packs' };
+const ROW_VIEW: Record<string, string> = { originals: 'originals', slots: 'slots', scratch: 'scratch', trending: 'trending', 'sx-trend': 'trending', new: 'new', 'bonus-buy': 'bonus-buy', packs: 'packs', recent: 'recent' };
 function row(id: string, title: string, icon: string, list: string, chip = '', source = id) {
   const view = ROW_VIEW[source];
   const head = `${svg(icon, 'ic row-ic')}${esc(title)}${svg('chev', 'ic row-chev')}`;
@@ -1207,7 +1208,8 @@ let stSec = 'account';
 const stFlags = () => JSON.parse(store.get('stFlags', '{}') || '{}') as Record<string, unknown>;
 const setFlag = (k: string, v: unknown) => store.set('stFlags', JSON.stringify({ ...stFlags(), [k]: v }));
 const COUNTRIES = ['Argentina', 'Australia', 'Brazil', 'Canada', 'Chile', 'Germany', 'India', 'Ireland', 'Japan', 'Mexico', 'New Zealand', 'Norway', 'Peru', 'Portugal', 'Spain', 'Sweden', 'Turkey', 'United Kingdom'];
-const DIAL: [string, string][] = [['+34', 'Spain'], ['+44', 'United Kingdom'], ['+1', 'Canada / United States'], ['+49', 'Germany'], ['+55', 'Brazil'], ['+52', 'Mexico'], ['+54', 'Argentina'], ['+61', 'Australia'], ['+81', 'Japan'], ['+90', 'Turkey']];
+const DIAL: [string, string, string][] = [['+34', 'Spain', 'es'], ['+44', 'United Kingdom', 'gb'], ['+1', 'Canada / United States', 'us'], ['+49', 'Germany', 'de'], ['+55', 'Brazil', 'br'], ['+52', 'Mexico', 'mx'], ['+54', 'Argentina', 'ar'], ['+61', 'Australia', 'au'], ['+81', 'Japan', 'jp'], ['+90', 'Turkey', 'tr']];
+const dialFlag = (code: string) => `<span class="flag">${flagSvg((DIAL.find((d) => d[0] === code) ?? DIAL[0]!)[2])}</span>`;
 function device() {
   const ua = navigator.userAgent;
   const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
@@ -1226,10 +1228,10 @@ function settingsPage() {
   if (stSec === 'account') {
     const emailChip = prefs.email ? (fl.emailOk ? '<em class="st-chip ok">Verified</em>' : '<em class="st-chip">Not verified</em>') : '';
     body =
-      card('Profile', `<div class="st-me"><span class="st-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} · ID <code>${esc(state.player)}</code></small></div></div>
+      card('Profile', `<div class="st-me"><span class="st-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</small><button type="button" class="st-id" data-copy-pid title="Copy player ID"><span>ID</span><code data-no-tr>${esc(state.player)}</code>${svg('copy')}</button></div></div>
         <form class="st-form" data-st-form="nick"><label class="st-f"><small>Username</small><input name="nick" maxlength="20" placeholder="Pick a name others will see" value="${esc(prefs.nick)}"></label></form>`, '<button class="st-save" data-st-submit="nick">Save</button>') +
       card('Email', `<p class="st-p">Used for receipts, security alerts and anything official.</p><form class="st-form" data-st-form="email"><label class="st-f"><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"></label></form>`, `<span class="st-note">Confirmation emails switch on with accounts.</span><button class="st-save" data-st-submit="email">Save email</button>`, emailChip) +
-      card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>');
+      card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><span class="st-dial" data-st-dial>${dialFlag(String(fl.dial ?? '+34'))}<select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></span></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>');
   } else if (stSec === 'security') {
     // the Beta's accounts keep 2FA on the server, which checks the code at sign-in; the demo keeps it in this browser
     const acct = REAL && !!me?.email;
@@ -1340,6 +1342,11 @@ function bindSettings(root: HTMLElement) {
       location.reload();
     }),
   );
+  // the country code shows its flag; swap it when the code changes
+  root.querySelector<HTMLSelectElement>('[data-st-dial] select')?.addEventListener('change', (e) => {
+    const box = (e.target as HTMLElement).closest('[data-st-dial]')!;
+    box.querySelector('.flag')!.outerHTML = dialFlag((e.target as HTMLSelectElement).value);
+  });
   root.querySelector<HTMLSelectElement>('[data-st-remind]')?.addEventListener('change', (e) => {
     prefs.remind = Number((e.currentTarget as HTMLSelectElement).value);
     store.set('remind', String(prefs.remind));
@@ -1572,7 +1579,11 @@ function txLabel(t: MyTx): [string, string] {
   return [t.amount >= 0 ? 'Balance credit' : 'Balance debit', 'wallet'];
 }
 const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const amt = (m: number, cur: string) => money(Math.abs(m), cur).replace(` ${cur}`, '');
+const amt = (m: number, cur: string) => {
+  const t = money(Math.abs(m), cur).replace(` ${cur}`, '');
+  // dollars only: demo and stablecoin amounts still read as $
+  return /^[\d.,]/.test(t) && !/^(BTC|ETH|SOL|LTC|DOGE|TRX|XRP)$/.test(cur) ? `$${t}` : t;
+};
 function accountPage(view: 'bets' | 'txs') {
   const list = view === 'bets' ? acct.bets : acct.txs;
   const f = acct.filter[view]!;
@@ -1633,7 +1644,7 @@ function friendsTable() {
   const pend = invites();
   const pendRows = pend.map((x) => `<div class="rt-row rt-pend"><span class="rt-f"><i class="rt-av">${esc(x.email[0]!.toUpperCase())}</i>${esc(x.email)}</span><span>Invited ${new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span><em class="rt-tag">Pending</em></span><span class="rt-n">—</span><span class="rt-n">—</span></div>`).join('');
   if (!friendCount && !pend.length) return `<div class="rt-empty"><span class="rp-k big">${svg('refer')}</span><b>No friends yet</b><p>Share your link and they’ll appear here as soon as they join.</p></div>`;
-  return `<div class="rt"><div class="rt-row rt-h"><span>Friend</span><span>Joined</span><span>Last active</span><span class="rt-n">Wagered</span><span class="rt-n">Your commission</span></div>${pendRows}${friendRows}</div>`;
+  return `<div class="rt"><div class="rt-row rt-h"><span>Friend</span><span>Joined</span><span>Last active</span><span class="rt-n">Wagered</span><span class="rt-n"><span class="af-long">Your commission</span><span class="af-short">Earned</span></span></div>${pendRows}${friendRows}</div>`;
 }
 function acctShell(title: string, icon: string, menu: [string, string, boolean][], body: string, attr: string) {
   return `<section class="acs">
@@ -2507,12 +2518,19 @@ function landingPage() {
   return [
     welcome,
     bars,
+    continueRow(),
     row('trending', 'Trending Games', 'spark', trending.map(tile).join('')),
     row('originals', 'Raw Originals', 'originals', originals.map(tile).join(''), VIP2),
     themeRow,
     vipBlock,
     rewardBlock,
   ].join('');
+}
+/** Continue Playing: signed in, the games you played, the last one first; nothing until you've played */
+function continueRow() {
+  if (!signedIn()) return '';
+  const games = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status === 'live');
+  return games.length ? row('recent', 'Continue Playing', 'resume', games.map(tile).join('')) : '';
 }
 /** the race card and the next tournament; filled in again when either arrives */
 function lpPromo() {
@@ -2658,10 +2676,9 @@ function renderContent() {
     return;
   }
   if (!q && (state.view === 'home' || state.view === 'start')) {
-    const recent = state.recent.map(byId).filter((g): g is LobbyGame => !!g && g.status !== 'development');
-    void recent;
-    // the Casino carousels, in the order the back office set (Lobby content); scratch cards last in the automatic ones
-    $('[data-content]').innerHTML = content.casinoRows.filter((r) => r.on).map((r) => casinoRow(r, live)).join('');
+    // Continue Playing first (signed in, once you've played), then the Casino carousels in the order the back office
+    // set (Lobby content); scratch cards last in the automatic ones
+    $('[data-content]').innerHTML = continueRow() + content.casinoRows.filter((r) => r.on).map((r) => casinoRow(r, live)).join('');
     bindShop($('[data-content]'));
     updateArrows();
     return;
@@ -3183,7 +3200,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <span class="grow"></span>
       <span class="pb-cur m-only">${tour ? `${svg('credits')}Credits` : mode === 'fun' ? (signedIn() ? `${svg('play')}Demo` : '<button class="pb-real" data-signin="up">Play for real</button>') : `<b data-pl-bal>${balText()}</b><button class="pb-dep" data-wallet aria-label="Deposit">${svg('wallet')}</button>`}</span>
       <button class="pb m-only" data-pl-stats aria-label="Live stats" title="Live stats">${svg('bars')}</button>
-      <button class="pb m-only" data-pl-info aria-label="Game info" title="Game info">${svg('info')}</button>
+      <button class="pb m-only pb-fav${state.favs.has(g.id) ? ' on' : ''}" data-pl-save aria-label="Save game" title="Save game">${svg('heart')}</button>
       <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
       <button class="pb full-only" data-fs aria-label="Full screen">${svg('expand')}</button>
       <button class="pb mini-only" data-to-full aria-label="Expand" title="Expand">${svg('full')}</button>
@@ -3331,7 +3348,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     }
     // phones: the game's stats, tournaments and details sit under the game, like on desktop; the info button
     // (or the handle under the game) glides down to them, and back up to the game
-    if (t.closest('[data-pl-info], [data-pl-more]')) {
+    if (t.closest('[data-pl-info], [data-pl-more]') || (t.closest('.pl-info') && ov.scrollTop < 40 && matchMedia('(max-width: 767px)').matches)) {
       live.hidden = true;
       const info = ov.querySelector<HTMLElement>('.pl-info');
       const down = ov.scrollTop < 40;
@@ -3376,8 +3393,13 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       else state.favs.add(g.id);
       store.set('favs', JSON.stringify([...state.favs]));
       const on = state.favs.has(g.id);
-      sv.classList.toggle('on', on);
-      sv.querySelector('span')!.textContent = on ? 'Saved' : 'Save game';
+      // the heart in the phone's game bar and the Save game button under the game stay in step
+      ov.querySelectorAll<HTMLElement>('[data-pl-save]').forEach((b) => {
+        b.classList.toggle('on', on);
+        const label = b.querySelector('span');
+        if (label) label.textContent = on ? 'Saved' : 'Save game';
+      });
+      if (!sv.querySelector('span')) toast(on ? `${g.name} saved to Favourites` : `${g.name} removed from Favourites`, 'ok');
       $$(`[data-fav="${g.id}"]`).forEach((b) => b.classList.toggle('on', on));
       return;
     }
@@ -4368,6 +4390,10 @@ async function boot() {
       }
       return;
     }
+    if (t.closest('[data-copy-pid]')) {
+      void navigator.clipboard?.writeText(state.player).then(() => toast('Support can find your account with it.', 'ok', { title: 'Player ID copied' }), () => toast(state.player, 'info', { title: 'Your player ID' }));
+      return;
+    }
     const cid = t.closest<HTMLElement>('[data-copy-id]');
     if (cid) {
       void navigator.clipboard?.writeText(cid.dataset.copyId!).then(() => toast('Player ID copied', 'ok'), () => toast(cid.dataset.copyId!, 'info', { title: 'Your player ID' }));
@@ -4461,3 +4487,35 @@ boot().catch((e) => {
   if (pl) pl.innerHTML = `<img data-brand-logo src="./brand/raw-casino-logo.png" alt="${esc(state.studio)}"><p class="err">Could not load the lobby: ${esc(errMsg(e))}</p>`;
   else $('#app').innerHTML = `<div class="boot">Could not load the lobby: ${esc(errMsg(e))}</div>`;
 });
+
+/** sideways strips (sub navs, tabs, chips) fade at whichever edge has more to scroll, in the strip's own colour */
+const STRIPS = '.tabs, .acs-nav, .af-tabs, .pl-tabs, .vtm-tabs, .tp-chips, .rw-tabs, .wl-tabs';
+const stripBg = (el: HTMLElement) => {
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
+    const c = getComputedStyle(e).backgroundColor;
+    if (c && c !== 'transparent' && !/rgba\(.*, 0\)$/.test(c)) return c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, 'rgb($1,$2,$3)');
+  }
+  return '#0f1215';
+};
+const edgeOf = (t: HTMLElement) => {
+  const more = t.scrollWidth - t.clientWidth > 2;
+  t.classList.toggle('f-l', more && t.scrollLeft > 4);
+  t.classList.toggle('f-r', more && t.scrollLeft + t.clientWidth < t.scrollWidth - 4);
+  if (!t.dataset.sbg) {
+    t.dataset.sbg = '1';
+    t.style.setProperty('--strip-bg', stripBg(t));
+    const g = parseFloat(getComputedStyle(t).columnGap) || 0;
+    t.style.setProperty('--strip-gap', `${g}px`);
+    const cs = getComputedStyle(t);
+    t.style.setProperty('--strip-p', `${parseFloat(cs.paddingRight) || 0}px`);
+    t.style.setProperty('--strip-pt', `${parseFloat(cs.paddingTop) || 0}px`);
+  }
+};
+document.addEventListener('scroll', (e) => e.target instanceof HTMLElement && e.target.matches(STRIPS) && edgeOf(e.target), true);
+let edgeRaf = 0;
+const edgeAll = () => {
+  cancelAnimationFrame(edgeRaf);
+  edgeRaf = requestAnimationFrame(() => document.querySelectorAll<HTMLElement>(STRIPS).forEach(edgeOf));
+};
+new MutationObserver(edgeAll).observe(document.body, { childList: true, subtree: true });
+addEventListener('resize', edgeAll);

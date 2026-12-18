@@ -24,6 +24,8 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = do
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document) => [...root.querySelectorAll<T>(s)];
 const ic = (k: keyof typeof icons, cls = 'ic') => `<span class="${cls}">${icons[k] ?? ''}</span>`;
 const embedded = window.parent !== window;
+// played inside the casino, the casino's own bar has the way out: don't show a second one
+document.documentElement.classList.toggle('embedded', embedded);
 const store = {
   get: (k: string, d: string) => {
     try { return localStorage.getItem('sm.blackjack.' + k) ?? d; } catch { return d; }

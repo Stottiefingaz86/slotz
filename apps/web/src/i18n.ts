@@ -127,6 +127,7 @@ const ES_PATTERNS: Pattern[] = [
   [/^(.+) pack, (\$[\d.,]+)$/, (m) => `Sobre ${m[1]}, ${m[2]}`],
   [/^VIP Club, (\w+)$/, (m, t) => `Club VIP, ${t(m[1]!)}`],
   [/^Member since (\w+) (\d{4}) · ID$/, (m) => `Miembro desde ${MONTH[m[1]!] ?? m[1]} de ${m[2]} · ID`],
+  [/^Member since (\w+) (\d{4})$/, (m) => `Miembro desde ${MONTH[m[1]!] ?? m[1]} de ${m[2]}`],
   [/^Resets in (.+)$/, (m) => `Se reinicia en ${m[1]}`],
   [/^Last updated (.+)$/, (m) => `Última actualización: ${m[1]}`],
   [/^Updated (.+)$/, (m) => `Actualizado: ${m[1]}`],

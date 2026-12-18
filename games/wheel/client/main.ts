@@ -41,6 +41,8 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = do
 const ICON: Record<string, keyof typeof icons> = { chev: 'plus', chevl: 'minus', fair: 'shield', close: 'close', info: 'info' };
 const ic = (k: string, cls = 'ic') => `<span class="${cls}">${icons[ICON[k] ?? (k as keyof typeof icons)] ?? ''}</span>`;
 const embedded = window.parent !== window;
+// played inside the casino, the casino's own bar has the way out: don't show a second one
+document.documentElement.classList.toggle('embedded', embedded);
 const store = {
   get: (k: string, d: string) => {
     try { return localStorage.getItem('sm.wheel.' + k) ?? d; } catch { return d; }
@@ -114,7 +116,7 @@ function render() {
     </aside>
     <main class="stage">
       <div class="gbar">
-        <button class="gb home" data-home aria-label="Back to lobby">${ic('close')}</button>
+        <button class="gb home" data-home aria-label="Back to lobby">${ic('home')}</button>
         <span class="grow"></span>
         <span class="bal" data-balance-pill><span class="coin" data-coin></span><b data-balance>—</b><em data-fun-tag>Fun</em></span>
         <button class="gb" data-speaker aria-label="Sound"></button>

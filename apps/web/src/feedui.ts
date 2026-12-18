@@ -156,7 +156,7 @@ function draw(host: HTMLElement, fresh: Set<string>) {
     return;
   }
   const ghost = c.ghost();
-  body.innerHTML = `<table class="af-tb"><thead><tr><th>Game</th><th>User</th><th>Time</th><th>Bet amount</th><th>Multiplier</th><th>Payout</th></tr></thead><tbody>${shown
+  body.innerHTML = `<table class="af-tb"><thead><tr><th>Game</th><th>User</th><th>Time</th><th><span class="af-long">Bet amount</span><span class="af-short">Bet</span></th><th>Multiplier</th><th>Payout</th></tr></thead><tbody>${shown
     .map((b) => {
       const g = c.game(b.gameId);
       const hidden = b.hidden || (b.mine && ghost && tab !== 'mine');

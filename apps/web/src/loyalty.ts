@@ -68,6 +68,15 @@ export function initLoyalty(c: Ctx) {
   ctx = c;
   // VIP page: one question open at a time; a band follows the row under the pointer in the tier table
   document.addEventListener('click', (e) => {
+    // phones: perks by tier, one tier at a time
+    const vt = (e.target as HTMLElement).closest<HTMLElement>('[data-vtm-tier]');
+    if (vt) {
+      const box = vt.closest('[data-vtm]')!;
+      box.querySelectorAll<HTMLElement>('[data-vtm-tier]').forEach((b) => b.classList.toggle('on', b === vt));
+      box.querySelectorAll<HTMLElement>('[data-vtm-card]').forEach((c) => (c.hidden = c.dataset.vtmCard !== vt.dataset.vtmTier));
+      vt.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     const q = (e.target as HTMLElement).closest<HTMLElement>('[data-faq]');
     if (!q) return;
     const item = q.parentElement!;
@@ -293,6 +302,8 @@ export function vipPage() {
     ['calendar', 'Daily missions', 'A mission a day and a chest on Sunday, bigger as you climb.'],
     ['user', 'Your own VIP host', 'From Platinum: a personal host, reloads and bespoke offers.'],
   ];
+  // phones show one tier's perks at a time: yours, or the next one if you haven't reached a tier yet
+  const vtmSel = (cols.find((t) => ti(t.id) === at) ?? cols.find((t) => ti(t.id) > at) ?? cols[0])?.id;
   return `<section class="vp">
     ${vipBanner(true)}
 
@@ -307,6 +318,13 @@ export function vipPage() {
       .join('')}</div>
 
     <h2 class="vp-h2">Perks by tier</h2>
+    ${''}<div class="vtm" data-vtm>
+      <div class="vtm-tabs" role="tablist">${cols.map((t, i) => `<button role="tab" class="vtm-tab t-${esc(t.id)}${t.id === vtmSel ? ' on' : ''}" data-vtm-tier="${esc(t.id)}">${badge(t.id, 'sm')}<span>${esc(t.name)}</span></button>`).join('')}</div>
+      ${cols.map((t, i) => `<div class="vtm-card t-${esc(t.id)}" data-vtm-card="${esc(t.id)}" ${t.id === vtmSel ? '' : 'hidden'}>
+        <div class="vtm-head">${badge(t.id, 'md')}<div><b>${esc(t.name)}</b><small>From ${usdShort(t.min)} wagered${ti(t.id) === at ? ' · you are here' : ''}</small></div></div>
+        ${rows.map((r) => `<div class="vtm-row"><span>${esc(r.name)}</span><span class="vtm-v">${r.cell(t)}</span></div>`).join('')}
+      </div>`).join('')}
+    </div>
     <div class="vt-scroll"><div class="vt" style="--cols:${cols.length};--rows:${rows.length}">
       <i class="vt-band" aria-hidden="true"></i>
       <div class="vt-col vt-lab"><div class="vt-head"><b>Perks</b></div>${rows.map((r, i) => `<div class="vt-c" data-r="${i}">${esc(r.name)}</div>`).join('')}</div>
