@@ -20,7 +20,7 @@ export interface RaceCtx {
   call<T>(method: string, args?: Record<string, unknown>): Promise<T>;
   esc(s: string): string;
   svg(name: string, cls?: string): string;
-  modal(html: string, opts?: { wide?: boolean; onClose?: () => void }): { panel: HTMLElement; close: () => void };
+  modal(html: string, opts?: { wide?: boolean; sheet?: boolean; onClose?: () => void }): { panel: HTMLElement; close: () => void };
   openRewards(): void;
   signedIn(): boolean;
   /** re-draw whatever shows the race (nav, page) */
@@ -160,7 +160,8 @@ export async function open() {
       ${shown < max ? `<button class="rc2-more" data-rc-more>Show more${c.svg('chev', 'ic rc2-dn')}</button>` : ''}`;
   };
   const summary = `${head(r0)}${clock(r0)}${mine(r0)}<p class="rc-about"><b>Every wager matters.</b> The top ${r0.paid} share ${usd0(r0.poolUsd)} at midnight UTC; prizes wait in Rewards.</p>`;
-  const { panel } = c.modal(`<div class="rc rc-pop rc2"><div class="rc2-sum">${summary}</div><div class="rc2-lb" data-rc-lbw>${lbHtml(r0)}</div></div>`);
+  // phones: a bottom sheet like every other popup; wider screens: the centred card
+  const { panel } = c.modal(`<div class="rc rc-pop rc2"><div class="rc2-sum">${summary}</div><div class="rc2-lb" data-rc-lbw>${lbHtml(r0)}</div></div>`, { sheet: true });
   panel.classList.add('rc-panel', 'rc-tall');
   panel.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;

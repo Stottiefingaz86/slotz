@@ -4532,9 +4532,18 @@ async function boot() {
     const first = $('[data-wlist]').querySelector<HTMLElement>('[data-c]');
     if (first) pickCurrency(first.dataset.c!);
   });
-  $('[data-q]').addEventListener('input', (e) => {
-    state.q = (e.target as HTMLInputElement).value;
-    renderContent();
+  // the search bar on Casino pages opens the full search (games for you, trending, results as you type)
+  const q = $<HTMLInputElement>('[data-q]');
+  const toSearch = (e: Event) => {
+    e.preventDefault();
+    q.blur();
+    openSearch();
+  };
+  q.readOnly = true;
+  q.addEventListener('pointerdown', toSearch);
+  q.addEventListener('focus', toSearch);
+  q.closest('label')?.addEventListener('click', (e) => {
+    if (e.target !== q) toSearch(e);
   });
 }
 

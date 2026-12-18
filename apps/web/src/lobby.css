@@ -4607,7 +4607,7 @@ body.standalone [data-get-app] { display: none !important; }
 .xp-x .ic { width: 18px; height: 18px; }
 .xc-top:empty { display: none; }
 /* every close button: a square with a background, easy to see and to tap */
-.acs-x, .sx-x, .lu-x, .xp-x, .sn-close, .modal-panel > .modal-x { flex: none; display: grid !important; place-items: center; width: 44px !important; height: 44px !important; border-radius: 12px !important; background: #232a31 !important; color: var(--text) !important; transition: background-color 150ms, transform 120ms; }
+.acs-x, .sx-x, .lu-x, .xp-x, .sn-close, .modal-panel > .modal-x { flex: none; display: grid; place-items: center; width: 44px !important; height: 44px !important; border-radius: 12px !important; background: #232a31 !important; color: var(--text) !important; transition: background-color 150ms, transform 120ms; }
 .acs-x:hover, .sx-x:hover, .lu-x:hover, .xp-x:hover, .sn-close:hover, .modal-panel > .modal-x:hover { background: #2c353d !important; }
 .acs-x:active, .sx-x:active, .lu-x:active, .xp-x:active, .sn-close:active, .modal-panel > .modal-x:active { transform: scale(0.94); }
 .acs-x .ic, .sx-x .ic, .lu-x .ic, .xp-x .ic, .sn-close .ic { width: 18px !important; height: 18px !important; }
@@ -4920,3 +4920,28 @@ body:has(.modal) .xr-alert { display: none !important; }
   .modal-panel.ms-panel > .ms { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px 4px; }
   .modal-panel.ms-panel > .modal-x { z-index: 5; }
 }
+/* ---- phones: every bottom sheet is one piece. The grip floats on the sheet's own background (no band of another
+ *      colour across the top), and the close sits in the same place on every sheet */
+@media (max-width: 767px) {
+  .modal-panel:has(> .sheet-grip) { position: relative; padding-top: 30px !important; }
+  .modal-panel > .sheet-grip { position: absolute !important; top: 0; left: 0; right: 0; height: 28px !important; margin: 0 !important; background: none !important; border-radius: 0 !important; z-index: 3; }
+  .modal-panel:has(> .sheet-grip) > .modal-x { position: absolute !important; top: 16px !important; right: 14px !important; z-index: 4; }
+  .modal-panel.ms-panel > .sheet-grip { position: absolute !important; }
+}
+.search, .search input { cursor: pointer; }
+/* phones: the race board fits the screen (Rank, Player, Wagered, Prize, all four) */
+@media (max-width: 767px) {
+  .rc-tb { width: 100%; table-layout: fixed; }
+  .rc-tb th, .rc-tb td { padding: 9px 6px !important; font-size: 12.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rc-tb th:nth-child(1), .rc-tb td:nth-child(1) { width: 44px; padding-left: 10px !important; }
+  .rc-tb th:nth-child(3), .rc-tb td:nth-child(3) { width: 30%; text-align: right; }
+  .rc-tb th:nth-child(4), .rc-tb td:nth-child(4) { width: 22%; text-align: right; padding-right: 10px !important; }
+  .rc-tb .rc-you { display: none; }
+  /* the rain sheet's sky runs to the top edge, under the grip, no band above it */
+  .modal-panel:has(> .sheet-grip) .mr-hero { margin-top: -30px; padding-top: 52px; }
+}
+
+/* the menu's close belongs to the phone menu only: never in the desktop side nav */
+@media (min-width: 768px) { .side .sn-close { display: none !important; } }
+/* VIP Match art fills its header edge to edge (no cut-out mask, no inset box) */
+.vmx .ob-spins-art.ob-foil > img { position: absolute; inset: 0; top: 0; left: 0; width: 100%; height: 100%; max-width: none; transform: none; object-fit: cover; object-position: 88% 50% !important; -webkit-mask: none; mask: none; filter: none; }
