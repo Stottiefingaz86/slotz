@@ -5380,3 +5380,10 @@ body:has(.modal) .xr-alert { display: none !important; }
 .rc4-r.m1 { background: linear-gradient(145deg, rgba(255,226,130,.8), rgba(232,170,40,.78)), var(--pk-holo) 30% 40% / 300% 300%; }
 .rc4-r.m2 { background: linear-gradient(145deg, rgba(255,255,255,.78), rgba(185,198,210,.76)), var(--pk-holo) 60% 30% / 300% 300%; }
 .rc4-r.m3 { background: linear-gradient(145deg, rgba(255,200,150,.8), rgba(196,110,52,.78)), var(--pk-holo) 20% 70% / 300% 300%; }
+/* race hero: room between the sticker, the pool and the strip; the pool in holo foil */
+.rc3-art .ob-sticker { margin-bottom: 14px; }
+.rc3-big { display: inline-block; line-height: 1 !important; padding: 2px 8px 6px 0; margin: 0 !important; color: transparent !important; text-shadow: none !important;
+  background: linear-gradient(115deg, rgba(255,255,255,.62), rgba(255,255,255,.35) 45%, rgba(255,255,255,.62)), var(--pk-holo) 30% 40% / 240% 240%;
+  -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 14px rgba(20,6,60,.55)); animation: tca-drift 8s ease-in-out infinite alternate; }
+.rc3-strip { margin-top: 22px !important; }
+@media (prefers-reduced-motion: reduce) { .rc3-big { animation: none; } }
