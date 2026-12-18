@@ -1968,14 +1968,25 @@ function bannerCard(b: Banner) {
   const inner = `<img class="gbn-art" src="${esc(b.image)}" alt="" decoding="async"><div class="gbn-copy">${badge(b.badge)}<h3>${esc(b.title)}</h3>${b.sub ? `<p>${esc(b.sub)}</p>` : ''}<span class="gbn-cta">${esc(b.cta)}</span></div>`;
   return to ? `<article class="gbn-card gbn-own" ${to} tabindex="0" aria-label="${esc(b.title)}">${inner}</article>` : `<a class="gbn-card gbn-own" href="${esc(b.link)}" target="_blank" rel="noopener" aria-label="${esc(b.title)}">${inner}</a>`;
 }
-/** VIP Match: bring your level from another casino. Support checks a screenshot and matches it, with your player ID. */
+/** VIP Match: bring your level from another casino. Built like the free-spins popup: foil art header, one line, three
+ *  short steps, your player ID, one action. Support checks the screenshot and matches the level. */
 function vipMatch() {
-  const { panel, close } = modal(`<div class="vmx"><span class="vmx-ic">${svg('crown')}</span><h2>VIP Match</h2>
-      <p>VIP at another casino? Send us a screenshot of your level there and we'll match it here, rakeback and perks included.</p>
-      <ol class="vmx-steps"><li><b>Screenshot your VIP page</b><span>Your username and level need to show.</span></li><li><b>Send it to support</b><span>With your player ID, so we find your account.</span></li><li><b>We match your level</b><span>Usually within 24 hours. It's yours to keep as you play.</span></li></ol>
-      ${signedIn() ? `<div class="rp-id"><span>Your player ID</span><code data-no-tr>${esc(state.player)}</code><button class="rp-copy" data-copy-id="${esc(state.player)}">${svg('copy')}Copy</button></div>` : ''}
-      <div class="rp-btns">${signedIn() ? '<button class="rp-ok" data-vmx-vip>See the VIP Club</button><button class="rp-go" data-support>Contact support</button>' : '<button class="rp-ok" data-signin="in">Log in</button><button class="rp-go" data-signin="up">Sign up</button>'}</div></div>`, { sheet: true });
-  panel.classList.add('vmx-panel');
+  const signed = signedIn();
+  const { panel, close } = modal(`<div class="ob-spins vmx">
+      <div class="ob-spins-art ob-foil vmx-art"><img src="art/banners/vip-match.jpg" alt=""><i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
+        <div class="ob-art-c"><span class="ob-sticker">VIP Match</span><b class="vmx-big">Bring your<br>level with you</b></div></div>
+      <div class="ob">
+        <p class="ob-sub">VIP at another casino? We'll match your level here, rakeback and perks included.</p>
+        <ol class="vmx-steps">
+          <li><i>1</i><span><b>Screenshot your VIP page</b>Your username and level showing</span></li>
+          <li><i>2</i><span><b>Send it to support</b>With your player ID</span></li>
+          <li><i>3</i><span><b>We match your level</b>Usually within 24 hours</span></li>
+        </ol>
+        ${signed ? `<button type="button" class="st-id vmx-id" data-copy-pid title="Copy player ID"><span>Player ID</span><code data-no-tr>${esc(state.player)}</code>${svg('copy')}</button>` : ''}
+        ${signed ? '<button class="ob-go" data-support>Send to support</button><button class="ob-ghost" data-vmx-vip>See the VIP Club</button>' : '<button class="ob-go" data-signin="up">Sign up to get matched</button><button class="ob-ghost" data-signin="in">I have an account</button>'}
+      </div></div>`, { sheet: true });
+  panel.classList.add('ob-panel', 'ob-panel-spins', 'vmx-panel');
+  foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
   panel.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-vmx-vip]')) {
@@ -1993,6 +2004,7 @@ const HOME_BANNERS: Banner[] = [
   { id: 'vip-match', on: true, kind: 'custom', title: 'VIP Match', sub: 'VIP elsewhere? We match it', image: 'art/banners/vip-match.jpg', cta: 'Match my level', link: 'view:vip-match' },
   { id: 'rewards', on: true, kind: 'custom', title: 'Rakeback on every bet', sub: 'Claim it any time', image: 'art/banners/rewards.jpg', cta: 'Open Rewards', link: 'view:rewards' },
   { id: 'missions', on: true, kind: 'custom', title: 'Daily Missions', sub: 'A new one every day', image: 'art/banners/missions.jpg', cta: 'Today\u2019s mission', link: 'view:missions' },
+  { id: 'packs', on: true, kind: 'custom', title: 'Booster Packs', sub: 'Free spins and bonus rounds inside, from $5', image: 'art/banners/packs.jpg', cta: 'Open a pack', link: 'view:packs' },
   { id: 'gotw', on: true, kind: 'game', gameId: 'thunder-wheel', badge: 'game-of-the-week' },
 ];
 function renderPromos() {
@@ -2003,7 +2015,8 @@ function renderPromos() {
     return paintBanners(set.filter((b) => b.on).map(bannerCard).join(''));
   }
   $('[data-promos]').hidden = false;
-  const live = state.games.filter((g) => g.status === 'live' && g.promo);
+  // the automatic banners: games, never scratch cards (they have their own row)
+  const live = state.games.filter((g) => g.status === 'live' && g.promo && kindOf(g) !== 'scratch');
   // an unknown spotlight value is ignored, never fatal
   const spot = (g: LobbyGame) => (g.spotlight && g.spotlight in SPOT ? SPOT[g.spotlight as keyof typeof SPOT] : undefined);
   const rank = (g: LobbyGame) => spot(g)?.rank ?? 3;
@@ -2022,7 +2035,10 @@ function renderPromos() {
         <span class="gbn-cta">Play now</span>
       </div></article>`;
   };
-  paintBanners(list.map(card).join(''));
+  // a tournament to join leads the Casino banners
+  const bj = byId('blackjack');
+  const tour = bj?.promo ? bannerCard({ id: 'bj-tour', on: true, kind: 'custom', title: 'Blackjack Tournament', sub: 'Climb the board, share the prize pool', image: bj.promo, cta: 'Join the tournament', link: 'view:tournaments', badge: 'hot' }) : '';
+  paintBanners(tour + list.map(card).join(''));
 }
 function paintBanners(cards: string) {
   $('[data-promos]').innerHTML = `<div class="gbn-track" data-gbn-track>${cards}</div>
