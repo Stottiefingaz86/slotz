@@ -74,11 +74,21 @@ const ICON: Record<string, string> = {
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
   vol: '<path d="M11 5 6.5 8.5H3v7h3.5L11 19z"/><path d="M15.5 9a4.5 4.5 0 010 6M18.5 6a8.5 8.5 0 010 12"/>',
   mute: '<path d="M11 5 6.5 8.5H3v7h3.5L11 19z"/><path d="m16 9.5 5 5m0-5-5 5"/>',
+  'a-phone': '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v6M9.5 11 12 13.5l2.5-2.5M10.5 18h3"/>',
+  'a-share': '<path d="M12 3.5v11M8.5 7 12 3.5 15.5 7"/><path d="M8 10.5H6.5a1.5 1.5 0 00-1.5 1.5v7a1.5 1.5 0 001.5 1.5h11a1.5 1.5 0 001.5-1.5v-7a1.5 1.5 0 00-1.5-1.5H16"/>',
+  'a-add': '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
+  'a-dots': '<circle cx="12" cy="5.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="18.5" r="1.2" fill="currentColor"/>',
+  'a-hdots': '<circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/>',
+  'a-star': '<path d="M12 4l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4 7.2 18.9l.9-5.4-3.9-3.8 5.4-.8z"/>',
+  'a-find': '<rect x="5" y="3.5" width="14" height="17" rx="2"/><circle cx="12" cy="11" r="2.6"/><path d="M14 13l2 2"/>',
+  'a-tab': '<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M12 9.5v5M9.5 12h5"/>',
+  'a-hist': '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 1.5"/>',
 };
 const ALIAS: Record<string, string> = { seven: 'slots', spark: 'new', coin: 'holdwin', crown: 'jackpot', stack: 'tumble', clock: 'recent', shield: 'fair' };
 /** filled library icons (Phosphor) first, the old line icons only as a fallback */
 /** our own filled icons, drawn for the side nav (checked before the libraries) */
 const CUSTOM: Record<string, string> = {
+  android: '<path fill="currentColor" d="M7 10h10v7a1 1 0 01-1 1h-1v2.5a1.25 1.25 0 01-2.5 0V18h-1v2.5a1.25 1.25 0 01-2.5 0V18H8a1 1 0 01-1-1zM5.25 10a1.25 1.25 0 011.25 1.25v4.5a1.25 1.25 0 01-2.5 0v-4.5A1.25 1.25 0 015.25 10zm13.5 0A1.25 1.25 0 0120 11.25v4.5a1.25 1.25 0 01-2.5 0v-4.5A1.25 1.25 0 0118.75 10zM7.1 9a5 5 0 012.4-3.6L8.6 3.8a.4.4 0 01.7-.4l.95 1.6a5.1 5.1 0 013.5 0l.95-1.6a.4.4 0 01.7.4l-.9 1.6A5 5 0 0116.9 9zm2.65-2a.6.6 0 100 1.2.6.6 0 000-1.2zm4.5 0a.6.6 0 100 1.2.6.6 0 000-1.2z"/>',
   google: '<path fill="currentColor" d="M21.6 12.2c0-.7-.06-1.36-.18-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3.02v2.5h3.24c1.9-1.75 2.96-4.33 2.96-7.32ZM12 22c2.7 0 4.97-.9 6.63-2.43l-3.24-2.5c-.9.6-2.05.96-3.39.96-2.6 0-4.81-1.76-5.6-4.12H3.05v2.58A10 10 0 0 0 12 22Zm-5.6-8.09a6 6 0 0 1 0-3.82V7.5H3.05a10 10 0 0 0 0 9ZM12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.88A9.6 9.6 0 0 0 12 2 10 10 0 0 0 3.05 7.5L6.4 10.1C7.19 7.74 9.4 5.98 12 5.98Z"/>',
   apple: '<path fill="currentColor" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5a4.3 4.3 0 0 0-3.4-1.8c-1.4-.15-2.8.84-3.5.84-.74 0-1.84-.82-3-.8a4.5 4.5 0 0 0-3.8 2.3c-1.63 2.83-.42 7 1.17 9.3.78 1.12 1.7 2.38 2.9 2.34 1.17-.05 1.6-.75 3-.75s1.8.75 3.03.73c1.25-.02 2.04-1.14 2.8-2.27a9.8 9.8 0 0 0 1.27-2.6 4 4 0 0 1-2.47-3.79ZM14.1 5.8a4 4 0 0 0 .93-2.9 4.1 4.1 0 0 0-2.66 1.37 3.8 3.8 0 0 0-.96 2.8 3.4 3.4 0 0 0 2.7-1.27Z"/>',
   gem: '<path fill="currentColor" d="M7.2 3.5h9.6a1.5 1.5 0 0 1 1.2.6l3.3 4.4a1.5 1.5 0 0 1-.07 1.9l-8.1 9.4a1.5 1.5 0 0 1-2.27 0l-8.1-9.4a1.5 1.5 0 0 1-.07-1.9L6 4.1a1.5 1.5 0 0 1 1.2-.6Zm.6 2L5.6 8.5h3.1l1.1-3H7.8Zm4.2 0-1.1 3h2.2l-1.1-3Zm2.2 0 1.1 3h3.1l-2.2-3h-2Zm4.6 5h-3.2l-2.5 6.6 5.7-6.6Zm-5.3 0h-2.98L12 17.8l1.5-7.3Zm-5.1 0H5.2l5.7 6.6-2.5-6.6Z"/>',
@@ -599,6 +609,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Community Chat', icon: 'chat', act: 'xp-open="chat"' },
       { label: 'Live Support', icon: 'support', act: 'support' },
       { label: 'For You', icon: 'fire', act: 'xp-foryou' },
+      { label: 'Get the app', icon: 'a-phone', act: 'get-app' },
     ],
   },
   promos: {
@@ -2053,7 +2064,11 @@ const until = (t: number) => {
  *  which shakes as it lands */
 sfx.preload(['count_loop', 'count_end', 'coin_land', 'nugget_fly', 'nugget_land']);
 function flyCoins(earned: number) {
-  const target = document.querySelector<HTMLElement>('.hg-btn.gift[data-rewards]');
+  // Rewards in the header on wide screens, in the dock on phones: whichever is on screen
+  const target = [...document.querySelectorAll<HTMLElement>('.hg-btn.gift[data-rewards], .mnav [data-rewards]')].find((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+  });
   if (!earned) return;
   const fmt = (m: number) => `$${money(m, state.currency).replace(` ${state.currency}`, '')}`;
   if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) return rbToast(earned);
@@ -2322,12 +2337,25 @@ function lockZoom() {
   // double-tap zoom is off through touch-action: manipulation (which also drops the 300ms tap delay)
 }
 
+/** the phone dock tucks in while the page scrolls (only Home stays) and springs back out when it stops, like Stake's */
+let dockIdle: ReturnType<typeof setTimeout> | undefined;
+addEventListener(
+  'scroll',
+  () => {
+    if (!matchMedia('(max-width: 767px)').matches || document.body.classList.contains('playing')) return;
+    document.body.classList.add('dock-min');
+    clearTimeout(dockIdle);
+    dockIdle = setTimeout(() => document.body.classList.remove('dock-min'), 240);
+  },
+  { passive: true },
+);
 /** the phone dock: the white pill slides to Home or Casino, whichever you're in (and hides on other pages) */
 function syncDock() {
   const seg = document.querySelector<HTMLElement>('[data-mseg]');
   if (!seg) return;
   const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : -1;
   seg.style.setProperty('--at', String(Math.max(0, at)));
+  seg.dataset.at = String(at);
   seg.classList.toggle('none', at < 0);
   seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === at));
 }
@@ -3484,6 +3512,75 @@ function info(gameId: string) {
   });
 }
 
+// ------------------------------------------------------------------ the app: Raw Casino on the home screen
+/** Android Chrome offers its own install prompt: keep it for our button instead of its mini bar */
+type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> };
+let installEvt: InstallPrompt | null = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvt = e as InstallPrompt;
+});
+addEventListener('appinstalled', () => {
+  installEvt = null;
+  document.querySelector('.ga-panel')?.closest('.modal')?.querySelector<HTMLElement>('.modal-x')?.click();
+  toast(`${state.studio} is on your home screen.`, 'ok', { title: 'App installed' });
+});
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+document.body.classList.toggle('standalone', isStandalone());
+function openGetApp() {
+  if (matchMedia('(max-width: 1000px)').matches) setSide(false);
+  const host = location.host || 'our site';
+  let os: 'ios' | 'android' = /Android/i.test(navigator.userAgent) ? 'android' : 'ios';
+  const { panel, close } = modal(`<div class="ga" data-ga></div>`);
+  panel.classList.add('ga-panel');
+  const root = panel.querySelector<HTMLElement>('[data-ga]')!;
+  const row = (ic: string, label: string, hi = false) => `<div class="ga-mrow${hi ? ' hi' : ''}">${svg(ic)}<span>${label}</span></div>`;
+  const step = (n: number, html: string) => `<li><i>${n}</i><span>${html}</span></li>`;
+  const render = () => {
+    const ios = os === 'ios';
+    const mock = ios
+      ? `<div class="ga-mock"><div class="ga-menu">${row('a-star', 'Add to Favourites')}${row('a-find', 'Find on Page')}${row('a-add', 'Add to Home Screen', true)}</div></div>`
+      : `<div class="ga-mock android"><div class="ga-menu">${row('a-tab', 'New tab')}${row('a-hist', 'History')}${row('a-phone', 'Install app', true)}</div></div>`;
+    const steps = ios
+      ? [
+          `Open <b>${esc(host)}</b> in Safari`,
+          `Tap ${svg('a-share', 'ic ga-i')} <b>Share</b> (on newer iPhones, tap ${svg('a-hdots', 'ic ga-i')} first, then Share)`,
+          `Scroll down and tap ${svg('a-add', 'ic ga-i')} <b>Add to Home Screen</b>`,
+          `Tap <b>Add</b>`,
+        ]
+      : [
+          `Open <b>${esc(host)}</b> in Chrome`,
+          `Tap the ${svg('a-dots', 'ic ga-i')} <b>menu</b> at the top right`,
+          `Tap <b>Install app</b> (or <b>Add to Home screen</b>)`,
+          `Tap <b>Install</b>`,
+        ];
+    root.innerHTML = `<div class="ga-head"><img class="ga-ic" src="brand/app-192.png" alt=""><div><h2>Get the ${esc(state.studio)} app</h2><p>One tap from your home screen, full screen, no app store.</p></div></div>
+      <div class="ga-tabs" role="tablist"><button role="tab" aria-selected="${ios}" class="${ios ? 'on' : ''}" data-ga-os="ios">${svg('apple')}iPhone</button><button role="tab" aria-selected="${!ios}" class="${ios ? '' : 'on'}" data-ga-os="android">${svg('android')}Android</button></div>
+      ${!ios && installEvt ? `<button class="ga-install" data-ga-install>${svg('a-phone')}Install the app</button><p class="ga-or">or add it yourself</p>` : ''}
+      ${mock}
+      <ol class="ga-steps">${steps.map((h, i) => step(i + 1, h)).join('')}</ol>
+      <button class="ga-close" data-ga-close>Close</button>`;
+  };
+  render();
+  root.addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    const b = t.closest<HTMLElement>('[data-ga-os]');
+    if (b) {
+      os = b.dataset.gaOs as typeof os;
+      return render();
+    }
+    if (t.closest('[data-ga-close]')) return close();
+    if (t.closest('[data-ga-install]') && installEvt) {
+      const ev = installEvt;
+      installEvt = null;
+      await ev.prompt();
+      const r = await ev.userChoice.catch(() => ({ outcome: 'dismissed' as const }));
+      if (r.outcome === 'accepted') close();
+      else render();
+    }
+  });
+}
+
 /** Notifications: Daily Missions pinned first, then news (promotions, level-ups, deposits, rain, referrals, races).
  *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
 type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins'; title: string; body: string; at: number; go?: string };
@@ -3623,6 +3720,7 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-view="recent">${svg('resume')}<span>Continue Playing</span></button>
         <button class="hp-row" data-refer>${svg('refer')}<span>Refer-A-Friend</span></button>
         <button class="hp-row" data-support>${svg('support')}<span>Live Support</span></button>
+        <button class="hp-row" data-get-app>${svg('a-phone')}<span>Get the app</span></button>
         <button class="hp-row" data-view="settings">${svg('settings')}<span>Settings</span></button>
         <button class="hp-row hp-out" data-logout>${svg('logout')}<span>Log out</span></button>
         <div class="hp-site" role="radiogroup" aria-label="Site"><button role="radio" aria-checked="${!REAL}" class="${REAL ? '' : 'on'}" data-site="demo">Demo</button><button role="radio" aria-checked="${REAL}" class="${REAL ? 'on' : ''}" data-site="real">Beta</button></div>
@@ -4026,6 +4124,7 @@ async function boot() {
       hp.hidden = true;
       syncHeaderPop();
     }
+    if (t.closest('[data-get-app]')) return void openGetApp();
     if (t.closest('[data-rewards]')) return void openRewards();
     if (state.view === 'settings' && t.closest('.acs')) {
       void settingsClick(t).then((done) => done && undefined);
