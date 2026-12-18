@@ -101,12 +101,12 @@ type Frame = { p: THREE.Vector3; q: THREE.Quaternion }[];
  * spin, bouncing off the felt, invisible rails and each other until they come to rest.
  * Returns every frame at 60 a second, plus when each die first lands and when they clash.
  */
-function simulate() {
+function simulateOnce() {
   const R = (x: number, y: number) => x + Math.random() * (y - x);
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -26, 0) });
   world.allowSleep = true;
   const felt = new CANNON.Material('felt'), dieM = new CANNON.Material('die');
-  world.addContactMaterial(new CANNON.ContactMaterial(felt, dieM, { friction: 0.32, restitution: 0.38 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(felt, dieM, { friction: 0.28, restitution: 0.34 }));
   world.addContactMaterial(new CANNON.ContactMaterial(dieM, dieM, { friction: 0.2, restitution: 0.45 }));
   const plane = (pos: CANNON.Vec3, axis: CANNON.Vec3, ang: number) => {
     const b = new CANNON.Body({ mass: 0, material: felt, shape: new CANNON.Plane() });
@@ -124,7 +124,7 @@ function simulate() {
   const side = Math.random() < 0.5 ? -1 : 1;
   const throwV = new CANNON.Vec3(-side * R(0.8, 2.4), R(-2.2, 0), R(1.0, 2.6));
   const bodies = [0, 1].map((i) => {
-    const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h, h, h)), linearDamping: 0.12, angularDamping: 0.18, sleepSpeedLimit: 0.1, sleepTimeLimit: 0.3 });
+    const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h, h, h)), linearDamping: 0.08, angularDamping: 0.1, sleepSpeedLimit: 0.08, sleepTimeLimit: 0.35 });
     b.position.set(side * R(0.1, 0.4) + (i ? 0.65 : -0.65), R(2.4, 3.3) + i * R(0, 0.3), R(-0.8, -0.4) + (i ? R(0.15, 0.3) : 0));
     b.quaternion.setFromEuler(R(0, 6.28), R(0, 6.28), R(0, 6.28));
     // one throw: both dice share the hand's velocity, with a little difference each
@@ -157,29 +157,22 @@ function simulate() {
     if (step % 4 === 0) frames.push(bodies.map((b) => ({ p: new THREE.Vector3(b.position.x, b.position.y, b.position.z), q: new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w) })));
     if (now > 0.6 && bodies.every((b) => b.sleepState === CANNON.Body.SLEEPING)) break;
   }
-  // a die can come to rest still rocking on an edge: ease the last moments into lying flat on a face
-  const up = new THREE.Vector3(0, 1, 0);
-  const N = Math.min(18, frames.length - 1);
-  // and never end up touching: if they came to rest closer than a clear gap, they ease apart
-  const l0 = frames[frames.length - 1]![0]!.p, l1 = frames[frames.length - 1]![1]!.p;
-  const apart = new THREE.Vector3(l1.x - l0.x, 0, l1.z - l0.z);
-  const minD = S * 1.8, d = apart.length();
-  const push = d < minD ? apart.normalize().multiplyScalar((minD - Math.max(d, 0.001)) / 2) : new THREE.Vector3();
-  if (d < 0.001) push.set((minD) / 2, 0, 0);
-  for (let i = 0; i < 2; i++) {
-    const last = frames[frames.length - 1]![i]!;
-    last.p = last.p.clone().addScaledVector(push, i ? 1 : -1);
-    const face = NORMALS[upFace(last.q)]!.clone().applyQuaternion(last.q);
-    const flatQ = new THREE.Quaternion().setFromUnitVectors(face, up).multiply(last.q);
-    const flatP = new THREE.Vector3(last.p.x, S / 2, last.p.z);
-    for (let k = 0; k <= N; k++) {
-      const f = frames[frames.length - 1 - N + k]![i]!;
-      const w = (k / N) ** 2 * (3 - 2 * (k / N)); // smoothstep
-      f.q = f.q.clone().slerp(flatQ, w);
-      f.p = f.p.clone().lerp(new THREE.Vector3(f.p.x, Math.max(S / 2, f.p.y), f.p.z), 1).lerp(flatP, w);
-    }
-  }
   return { frames, events };
+}
+
+/** a natural throw: both dice resting flat on a face, a clear gap apart, in view; otherwise throw again */
+function simulate() {
+  let best: ReturnType<typeof simulateOnce> | null = null;
+  for (let k = 0; k < 40; k++) {
+    const sim = simulateOnce();
+    const last = sim.frames[sim.frames.length - 1]!;
+    const flat = last.every((d) => NORMALS[upFace(d.q)]!.clone().applyQuaternion(d.q).y > 0.995 && d.p.y < S / 2 + 0.02);
+    const gap = Math.hypot(last[0]!.p.x - last[1]!.p.x, last[0]!.p.z - last[1]!.p.z) > S * 1.7;
+    const inView = last.every((d) => Math.abs(d.p.x) < 1.45 && d.p.z > -0.8 && d.p.z < 0.75);
+    best = sim;
+    if (flat && gap && inView) break;
+  }
+  return best!;
 }
 
 export type Dice3D = { roll(a: number, b: number, opts?: { fast?: boolean; calm?: boolean; onHit?: (die: number, speed: number) => void; onClash?: (speed: number) => void }): Promise<void>; show(a: number, b: number): void; glow(on: boolean): void };
@@ -246,12 +239,12 @@ export function mountDice(host: HTMLElement): Dice3D {
     g.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
   })();
-  const TRAIL = 16;
+  const TRAIL = 26;
   const trails = dice.map(() => {
     const pts = Array.from({ length: TRAIL }, () => new THREE.Vector3(0, -10, 0));
     const sprites = pts.map((_, k) => {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-      sp.scale.setScalar(S * (1.1 - (k / TRAIL) * 0.75));
+      sp.scale.setScalar(S * (1.5 - (k / TRAIL) * 1.1));
       scene.add(sp);
       return sp;
     });
@@ -260,13 +253,17 @@ export function mountDice(host: HTMLElement): Dice3D {
   const stepTrails = (dt: number) => {
     dice.forEach((m, i) => {
       const tr = trails[i]!;
-      const airborne = m.position.y > S / 2 + 0.12;
+      const airborne = m.position.y > S / 2 + 0.08;
       tr.a += ((airborne ? 1 : 0) - tr.a) * Math.min(1, dt * (airborne ? 12 : 5));
+      // two points a frame (the second halfway back to the last), so fast movement stays a continuous streak
+      const prev = tr.pts[0]!;
       tr.pts.pop();
+      tr.pts.pop();
+      tr.pts.unshift(prev.clone().lerp(m.position, 0.5));
       tr.pts.unshift(m.position.clone());
       tr.sprites.forEach((sp, k) => {
         sp.position.copy(tr.pts[k]!);
-        (sp.material as THREE.SpriteMaterial).opacity = tr.a * 0.34 * (1 - k / TRAIL) ** 1.5;
+        (sp.material as THREE.SpriteMaterial).opacity = tr.a * 0.55 * (1 - k / TRAIL) ** 1.3;
       });
     });
   };
