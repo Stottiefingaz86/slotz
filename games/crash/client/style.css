@@ -281,3 +281,11 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .pl .rk.r1 { background: linear-gradient(135deg, #ffe48a, #e8b13c); }
 .pl .rk.r2 { background: linear-gradient(135deg, #f2f4f8, #aab2c0); }
 .pl .rk.r3 { background: linear-gradient(135deg, #f3c19a, #c27a45); }
+
+/* VIP badge and level beside a player's name (the lobby's tier colours) */
+.t-bronze { --t1: #ffc08e; --t2: #b24c1c; --tc: #f0874a; } .t-silver { --t1: #f4f7fa; --t2: #8d99a5; --tc: #c9d3dc; } .t-gold { --t1: #ffe08a; --t2: #c98a1c; --tc: #f0c05a; }
+.t-platinum { --t1: #e6fbff; --t2: #6fb9cf; --tc: #a9e2f0; } .t-diamond { --t1: #b9d3ff; --t2: #3f6cf0; --tc: #7ea6ff; } .t-black { --t1: #f1f3f6; --t2: #15181c; --tc: #d9dee4; } .t-obsidian { --t1: #d9c9ff; --t2: #6a3df0; --tc: #b39bff; }
+.pl .nm .vm { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: linear-gradient(160deg, var(--t1), var(--t2));
+  -webkit-mask: url(/brand/raw-casino-rc.png) center / contain no-repeat; mask: url(/brand/raw-casino-rc.png) center / contain no-repeat; }
+.pl .nm b { font-weight: 600; }
+.pl .nm .lv { margin-left: 5px; font-size: 10.5px; font-weight: 700; color: var(--tc); }

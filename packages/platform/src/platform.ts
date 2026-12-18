@@ -3286,15 +3286,21 @@ export class Platform {
     const fx = (await this.settings()).fxToUsd;
     // usernames where players have one; otherwise their id, masked
     const names = new Map<string, string>();
+    const levels = new Map<string, { tier: string; level: string }>();
     for (const id of new Set(rounds.map((r) => r.playerId))) {
       const pl = await this.store.get('players', id);
       if (pl?.name) names.set(id, pl.name);
+      // their VIP level, for the badge beside their name
+      const prof = await this.store.get('profiles', id);
+      const lv = LEVELS[prof?.vipLevel ?? 0] ?? LEVELS[0]!;
+      levels.set(id, { tier: lv.tier === 'none' ? 'bronze' : lv.tier, level: lv.name });
     }
     return rounds.map((r) => {
       const ext = r.playerId.split(':').slice(1).join(':') || r.playerId;
       const name = names.get(r.playerId) ?? (ext.length > 7 ? `${ext.slice(0, 3)}•••${ext.slice(-3)}` : ext);
       return {
         name,
+        ...(levels.get(r.playerId) ?? { tier: 'bronze', level: 'Bronze' }),
         me: r.playerId === s.playerId,
         currency: r.currency,
         bet: r.bet,

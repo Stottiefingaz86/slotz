@@ -29,7 +29,7 @@ audio.song('music_wait');
 const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 // ------------------------------------------------------------------ types and state
-type Player = { name: string; me?: boolean; currency: string; bet: number; usd: number; cashedX?: number; win?: number; lost?: boolean };
+type Player = { name: string; tier?: string; level?: string; me?: boolean; currency: string; bet: number; usd: number; cashedX?: number; win?: number; lost?: boolean };
 type Shared = { no: number; crashX: number; hash: string; seed: string };
 type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean;
   round?: number; roundHash?: string; roundSeed?: string; players?: Player[]; history?: Shared[]; last?: { no: number; crashX: number; players: Player[] } };
@@ -311,7 +311,7 @@ function renderLast() {
   x.className = `lr-x ${pillCls(L.crashX)}`;
   // the leaderboard: who cashed out, at what, and how much, best first; then who rode it down
   $('[data-lr]').innerHTML = L.players.length
-    ? L.players.slice(0, 40).map((p, i) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : ' lost'}"><span class="nm">${p.cashedX && i < 3 ? `<i class="rk r${i + 1}">${i + 1}</i>` : ''}${p.name}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : 'Crashed'}</span><span class="amt">${p.cashedX ? '+' + usd(p, (p.win ?? 0) - p.bet) : '-' + usd(p, p.bet)}</span></div>`).join('')
+    ? L.players.slice(0, 40).map((p, i) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : ' lost'}"><span class="nm">${p.cashedX && i < 3 ? `<i class="rk r${i + 1}">${i + 1}</i>` : ''}${vip(p)}<b>${p.name}</b>${lvl(p)}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : 'Crashed'}</span><span class="amt">${p.cashedX ? '+' + usd(p, (p.win ?? 0) - p.bet) : '-' + usd(p, p.bet)}</span></div>`).join('')
     : '<p class="pl-empty">Nobody played that round</p>';
 }
 function renderPlayers() {
@@ -320,7 +320,7 @@ function renderPlayers() {
   $('[data-pl-n]').textContent = String(list.length);
   $('[data-pl-tot]').textContent = list.length ? `$${short(list.reduce((a, p) => a + p.usd, 0))}` : '';
   $('[data-pl]').innerHTML = list.length
-    ? list.slice(0, 60).map((p) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : p.lost ? ' lost' : ''}"><span class="nm">${p.name}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : p.lost ? '—' : st.phase === 'running' ? 'Playing' : ''}</span><span class="amt">${p.cashedX ? '+' + usd(p, (p.win ?? 0) - p.bet) : usd(p, p.bet)}</span></div>`).join('')
+    ? list.slice(0, 60).map((p) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : p.lost ? ' lost' : ''}"><span class="nm">${vip(p)}<b>${p.name}</b>${lvl(p)}${p.me ? ' <i class="you">you</i>' : ''}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : p.lost ? '—' : st.phase === 'running' ? 'Playing' : ''}</span><span class="amt">${p.cashedX ? '+' + usd(p, (p.win ?? 0) - p.bet) : usd(p, p.bet)}</span></div>`).join('')
     : '<p class="pl-empty">No bets yet this round</p>';
 }
 
@@ -692,9 +692,17 @@ function frame(graph: Graph) {
   }
   requestAnimationFrame(() => frame(graph));
 }
+/** my own cash-out on the graph: my name, VIP badge and level, profit in dollars */
+const meMark = (x: number, profit: number) => {
+  const p = st.players.find((q) => q.me);
+  return { x, label: `${p?.name ?? 'You'} +${p ? usd(p, profit) : '$' + money(profit)} @ ${xfmt(x)}`, tier: p?.tier, level: p?.level };
+};
+/** a player's VIP badge and level beside their name in the lists */
+const vip = (p: Player) => (p.tier ? `<i class="vm t-${p.tier}" title="${p.level ?? ''}"></i>` : '');
+const lvl = (p: Player) => (p.level ? `<small class="lv t-${p.tier}">${p.level}</small>` : '');
 const marks = () => [
-  ...st.players.filter((p) => !p.me && p.cashedX).slice(0, 6).map((p) => ({ x: p.cashedX!, label: `${p.name} ${xfmt(p.cashedX!)}` })),
-  ...(st.my?.cashedX ? [{ x: st.my.cashedX, label: `${st.players.find((p) => p.me)?.name ?? 'You'} +${money(st.my.win! - st.my.bet)} @ ${xfmt(st.my.cashedX)}` }] : []),
+  ...st.players.filter((p) => !p.me && p.cashedX).slice(0, 6).map((p) => ({ x: p.cashedX!, label: `${p.name} +${usd(p, (p.win ?? 0) - p.bet)} @ ${xfmt(p.cashedX!)}`, tier: p.tier, level: p.level })),
+  ...(st.my?.cashedX ? [meMark(st.my.cashedX, st.my.win! - st.my.bet)] : []),
 ];
 
 // ------------------------------------------------------------------ start

@@ -12,11 +12,41 @@ export interface Frame {
   m: number;
   countdown: number;
   secondsLeft: number;
-  marks: { x: number; label: string }[];
+  marks: { x: number; label: string; tier?: string; level?: string }[];
   /** artwork renders (lobby tile): no axes, no numbers */
   bare?: boolean;
   /** artwork renders: make the hero bigger */
   heroScale?: number;
+}
+
+/** VIP tier colours (light, dark, text), as in the lobby's VIP Club */
+const TIER_COL: Record<string, [string, string, string]> = {
+  bronze: ['#ffc08e', '#b24c1c', '#f0874a'], silver: ['#f4f7fa', '#8d99a5', '#c9d3dc'], gold: ['#ffe08a', '#c98a1c', '#f0c05a'],
+  platinum: ['#e6fbff', '#6fb9cf', '#a9e2f0'], diamond: ['#b9d3ff', '#3f6cf0', '#7ea6ff'], black: ['#f1f3f6', '#15181c', '#d9dee4'], obsidian: ['#d9c9ff', '#6a3df0', '#b39bff'],
+};
+/** the brand mark painted in a tier's gradient (the lobby's VIP badge), drawn once per tier */
+const MARK = new Image();
+MARK.src = '/brand/raw-casino-rc.png';
+const marks = new Map<string, { canvas: HTMLCanvasElement; complete: boolean }>();
+function tierMark(tier: string) {
+  let m = marks.get(tier);
+  if (m?.complete) return m;
+  if (!m) marks.set(tier, (m = { canvas: document.createElement('canvas'), complete: false }));
+  if (!MARK.complete || !MARK.naturalWidth) return m;
+  const S = 72, cv = m.canvas, g = cv.getContext('2d')!;
+  cv.width = cv.height = S;
+  const k = Math.min(S / MARK.naturalWidth, S / MARK.naturalHeight);
+  const w = MARK.naturalWidth * k, h = MARK.naturalHeight * k;
+  g.drawImage(MARK, (S - w) / 2, (S - h) / 2, w, h);
+  g.globalCompositeOperation = 'source-in';
+  const T = TIER_COL[tier] ?? TIER_COL.bronze!;
+  const gr = g.createLinearGradient(0, 0, S * 0.4, S);
+  gr.addColorStop(0, T[0]);
+  gr.addColorStop(1, T[1]);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, S, S);
+  m.complete = true;
+  return m;
 }
 
 type Cloud = { x: number; y: number; s: number; layer: number; img: number; drift: number };
@@ -478,7 +508,7 @@ export class Graph {
 
       for (const mk of f.marks) {
         const t = Math.log(mk.x) / K;
-        if (t <= f.t) this.marker(X(t), Y(mk.x), mk.label);
+        if (t <= f.t) this.marker(X(t), Y(mk.x), mk.label, mk.tier, mk.level);
       }
       if (this.cash) this.cashFx(X(Math.log(this.cash.x) / K), Y(this.cash.x), now, dt);
       // milestone pulse on the multiplier (2×, 5×, 10×, 25×, 50×, 100×…)
@@ -1111,7 +1141,7 @@ export class Graph {
     for (let v = 0; v <= secs + 1e-9; v += sStep) c.fillText(`${v}s`, X(v * 1000), A.y + A.h + 8);
   }
 
-  private marker(x: number, y: number, label: string) {
+  private marker(x: number, y: number, label: string, tier?: string, level?: string) {
     const c = this.ctx;
     c.save();
     c.fillStyle = GREEN;
@@ -1121,8 +1151,19 @@ export class Graph {
     c.arc(x, y, 5.5, 0, Math.PI * 2);
     c.fill();
     c.shadowBlur = 0;
+    // [VIP mark] name · Level  +$x @ y×  — the badge and level in the tier's colours
+    const medal = tier ? tierMark(tier) : null;
+    const T = tier ? TIER_COL[tier] ?? TIER_COL.bronze! : null;
+    const [who, ...rest] = label.split(' ');
+    const tail = ' ' + rest.join(' ');
     c.font = '700 12px "Outfit Variable", system-ui, sans-serif';
-    const w = c.measureText(label).width + 16;
+    const lv = level ? ` ${level}` : '';
+    c.font = '600 11px "Outfit Variable", system-ui, sans-serif';
+    const wl = c.measureText(lv).width;
+    c.font = '700 12px "Outfit Variable", system-ui, sans-serif';
+    const ww = c.measureText(who!).width, wt = c.measureText(tail).width;
+    const mw = medal ? 20 : 0;
+    const w = 16 + mw + ww + wl + wt;
     const bx = Math.max(8, Math.min(x - w / 2, this.w - w - 8)), by = y - 34;
     c.fillStyle = 'rgba(13,16,19,0.82)';
     c.beginPath();
@@ -1130,10 +1171,25 @@ export class Graph {
     c.fill();
     c.strokeStyle = 'rgba(62,224,143,0.5)';
     c.stroke();
-    c.fillStyle = GREEN;
+    let cx = bx + 8;
+    if (medal) {
+      if (medal.complete) c.drawImage(medal.canvas, cx - 1, by + 3, 18, 18);
+      cx += mw;
+    }
     c.textAlign = 'left';
     c.textBaseline = 'middle';
-    c.fillText(label, bx + 8, by + 12.5);
+    c.fillStyle = '#fff';
+    c.fillText(who!, cx, by + 12.5);
+    cx += ww;
+    if (lv) {
+      c.font = '600 11px "Outfit Variable", system-ui, sans-serif';
+      c.fillStyle = T?.[2] ?? GREEN;
+      c.fillText(lv, cx, by + 12.5);
+      cx += wl;
+      c.font = '700 12px "Outfit Variable", system-ui, sans-serif';
+    }
+    c.fillStyle = GREEN;
+    c.fillText(tail, cx, by + 12.5);
     c.restore();
   }
 
