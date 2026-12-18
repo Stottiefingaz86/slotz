@@ -5268,3 +5268,17 @@ body:has(.modal) .xr-alert { display: none !important; }
 .tc2-art img.tca-t, .th-art img.tca-t { position: absolute; inset: auto; width: auto; height: 78%; max-width: none; object-fit: cover; }
 .tc2-art img.tca-t, .th-art img.tca-t { left: auto; bottom: auto; top: 50%; right: calc(21% - var(--i) * 13%); transform: translate(50%, -50%) rotate(calc(var(--i) * 9deg)); }
 .tca-cup { right: 36%; width: 27%; }
+/* tournament art, holo pass: the whole picture under foil */
+.tca-foil { position: absolute; inset: 0; background: var(--pk-holo) 30% 40% / 220% 220%; mix-blend-mode: soft-light; opacity: .55; animation: tca-drift 9s ease-in-out infinite alternate; }
+.tca-foil::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.22) 45%, transparent 58%) -160% 0 / 260% 100% no-repeat; mix-blend-mode: screen; animation: tca-sweep 5s ease-in-out infinite; }
+@keyframes tca-drift { from { background-position: 10% 20%; } to { background-position: 90% 80%; } }
+@keyframes tca-sweep { 0%, 55% { background-position: 160% 0; } 100% { background-position: -160% 0; } }
+.tc2-art span.tca-t, .th-art span.tca-t { position: absolute; left: auto; bottom: auto; top: 50%; right: calc(21% - var(--i) * 13%); height: 78%; aspect-ratio: 288 / 387; border-radius: 9px; overflow: hidden; z-index: var(--z);
+  transform: translate(50%, -50%) rotate(calc(var(--i) * 9deg)); box-shadow: 0 10px 22px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.22); }
+.tc2-art span.tca-t img, .th-art span.tca-t img { position: static; width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 0; box-shadow: none; transform: none; }
+.tca-t::after { content: ''; position: absolute; inset: 0; background: var(--pk-holo) 50% 50% / 300% 300%; mix-blend-mode: color-dodge; opacity: .28; animation: tca-drift 7s ease-in-out infinite alternate; }
+.tca-cup { right: 37%; width: 32%; filter: drop-shadow(0 12px 18px rgba(0,0,0,.45)) drop-shadow(0 0 14px rgba(200,170,255,.35)); }
+.tca-cup b { background: var(--pk-holo, linear-gradient(135deg,#f0c8ff,#9fe8ff)) 40% 50% / 220% 220%; filter: saturate(1.6) contrast(1.08); animation: tca-drift 6s ease-in-out infinite alternate; }
+.tca-cup s { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.85) 48%, transparent 60%) -150% 0 / 250% 100% no-repeat; mix-blend-mode: soft-light;
+  -webkit-mask: var(--trophy-h) center / contain no-repeat; mask: var(--trophy-h) center / contain no-repeat; animation: tca-sweep 4.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tca-foil, .tca-foil::after, .tca-t::after, .tca-cup b, .tca-cup s { animation: none; } }
