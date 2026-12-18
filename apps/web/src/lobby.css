@@ -5282,3 +5282,4 @@ body:has(.modal) .xr-alert { display: none !important; }
 .tca-cup s { position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.85) 48%, transparent 60%) -150% 0 / 250% 100% no-repeat; mix-blend-mode: soft-light;
   -webkit-mask: var(--trophy-h) center / contain no-repeat; mask: var(--trophy-h) center / contain no-repeat; animation: tca-sweep 4.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .tca-foil, .tca-foil::after, .tca-t::after, .tca-cup b, .tca-cup s { animation: none; } }
+.tca-cup { width: 19%; right: 40%; top: 56%; }
