@@ -718,6 +718,10 @@ document.addEventListener('scroll', (e) => {
   if (t instanceof Element && t.matches('.sn-list')) scrollFade(t);
 }, { passive: true, capture: true });
 window.addEventListener('resize', navFade);
+/** which menu a page belongs to: Casino pages → Casino, promotions → Promotions, anything else → Home */
+function navFor(view: string): 'root' | 'casino' | 'promos' {
+  return view === 'home' || VIEWS.some((v) => v.id === view) ? 'casino' : PROMO_VIEWS.has(view) ? 'promos' : 'root';
+}
 /** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
 function navChrome() {
   navFade();
@@ -3361,6 +3365,11 @@ window.addEventListener('popstate', () => {
     state.q = '';
     renderContent();
     fromPop = false;
+    const want = navFor(state.view);
+    if (state.nav !== want) {
+      state.nav = want;
+      renderNav();
+    }
   }
   openFromPath();
   applyMeta();
@@ -4436,6 +4445,8 @@ async function boot() {
   const start = routeOf(relPath());
   if (start && 'view' in start) state.view = start.view;
   else if (start && 'game' in start) state.view = 'home';
+  // a reload lights the section you're in (Promotions stays Promotions), not always Home
+  state.nav = navFor(state.view);
   renderFooter();
   renderHero();
   renderPromos();
@@ -4783,7 +4794,7 @@ async function boot() {
       const opening = !document.body.classList.contains('side-open');
       // the menu opens on the section you're in: the Casino menu on Casino pages, Promotions on promotions, Home elsewhere
       if (opening) {
-        const want = state.view === 'home' || VIEWS.some((v) => v.id === state.view) ? 'casino' : PROMO_VIEWS.has(state.view) ? 'promos' : 'root';
+        const want = navFor(state.view);
         if (state.nav !== want) {
           state.nav = want;
           renderNav();
