@@ -1,7 +1,7 @@
 import '@fontsource-variable/outfit';
 import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
-import { AFTER_MS, BETTING_MS, MIN_CASHOUT, crashPoint, multAt } from '../../../packages/platform/src/crash.js';
+import { AFTER_MS, BETTING_MS, MIN_CASHOUT, crashFromInt, crashSharedInt, multAt } from '../../../packages/platform/src/crash.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
@@ -29,9 +29,12 @@ audio.song('music_wait');
 const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 // ------------------------------------------------------------------ types and state
-type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean };
+type Player = { name: string; me?: boolean; currency: string; bet: number; usd: number; cashedX?: number; win?: number; lost?: boolean };
+type Shared = { no: number; crashX: number; hash: string; seed: string };
+type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean;
+  round?: number; roundHash?: string; roundSeed?: string; players?: Player[]; history?: Shared[] };
 type MyBet = { bet: number; auto: number; placed: boolean; cashedX?: number; win?: number; lost?: boolean };
-type Past = { nonce: number; crashX: number; serverSeedHash: string; clientSeed: string };
+type Past = { nonce: number; crashX: number; serverSeedHash: string; clientSeed: string; seed?: string };
 type BetRow = { nonce: number; bet: number; x: number; win: number };
 type Adjust = { mode: 'reset' | 'inc'; pct: number };
 
@@ -66,6 +69,10 @@ const st = {
   queued: null as { bet: number; auto: number } | null,
   history: [] as Past[],
   bets: [] as BetRow[],
+  /** everyone in the shared round */
+  players: [] as Player[],
+  liveAt: 0,
+  living: false,
   tab: 'manual' as 'manual' | 'auto',
   busy: false,
   polling: false,
@@ -113,6 +120,10 @@ function render() {
       </div>
       <button class="act" data-act><b data-act-t>Bet</b><small data-act-s></small></button>
       <p class="hint" data-hint></p>
+      <div class="players" data-players>
+        <div class="ph"><b>Players</b><span data-pl-n>0</span><span class="grow"></span><span class="muted" data-pl-tot></span></div>
+        <div class="pl-list" data-pl><p class="pl-empty">No bets yet this round</p></div>
+      </div>
       <div class="brandmark" aria-hidden="true"><img data-brand-logo src="${brandLogo()}" alt=""></div>
     </aside>
     <main class="stage">
@@ -168,6 +179,7 @@ async function nextRound() {
     const r = await call<RoundInfo>('crashNext');
     st.offset = r.now - Date.now();
     st.round = r;
+    applyShared(r);
     st.serverSeedHash = r.serverSeedHash;
     st.clientSeed = r.clientSeed;
     st.phase = now() >= r.startAt ? 'running' : 'betting';
@@ -248,6 +260,47 @@ async function cancel() {
   }
 }
 
+/** the shared table: everyone's bets and cash-outs (polled while betting is open and while it flies) */
+function applyShared(r: RoundInfo) {
+  if (r.history) {
+    st.history = r.history.map((h) => ({ nonce: h.no, crashX: h.crashX, serverSeedHash: h.hash, clientSeed: 'shared', seed: h.seed }));
+    renderHistory();
+  }
+  if (r.players) {
+    const before = new Map(st.players.map((p) => [p.name + p.bet, p.cashedX]));
+    st.players = r.players;
+    // someone else just cashed out: a little sound, like the table reacting
+    if (st.phase === 'running' && r.players.some((p) => !p.me && p.cashedX && !before.get(p.name + p.bet))) audio.play('bet_placed', { gain: 0.25, rate: 1.4 });
+    renderPlayers();
+  }
+}
+async function live() {
+  if (st.living || st.phase === 'crashed' || !st.round) return;
+  if (performance.now() - st.liveAt < 700) return;
+  st.living = true;
+  st.liveAt = performance.now();
+  try {
+    const r = await call<RoundInfo>('crashLive');
+    if (r.round === st.round.round) applyShared({ ...r, history: undefined });
+  } catch {
+    /* next tick */
+  } finally {
+    st.living = false;
+  }
+}
+const short = (micros: number) => {
+  const v = micros / MICRO;
+  return v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v.toFixed(2);
+};
+function renderPlayers() {
+  const list = st.players;
+  $('[data-pl-n]').textContent = String(list.length);
+  $('[data-pl-tot]').textContent = list.length ? `$${short(list.reduce((a, p) => a + p.usd, 0))}` : '';
+  $('[data-pl]').innerHTML = list.length
+    ? list.slice(0, 60).map((p) => `<div class="pl${p.me ? ' me' : ''}${p.cashedX ? ' won' : p.lost ? ' lost' : ''}"><span class="nm">${p.me ? 'You' : p.name}</span><span class="x">${p.cashedX ? xfmt(p.cashedX) : p.lost ? '—' : st.phase === 'running' ? 'Playing' : ''}</span><span class="amt">${p.cashedX ? '+' + short((p.win ?? 0) - p.bet) : short(p.bet)} <i>${p.currency}</i></span></div>`).join('')
+    : '<p class="pl-empty">No bets yet this round</p>';
+}
+
 /** while flying, ask the platform whether the round has crashed (it answers only once it has) */
 async function poll() {
   if (st.polling || st.phase !== 'running') return;
@@ -271,7 +324,11 @@ function onCrash(r: RoundInfo) {
   audio.play('crash', { gain: st.my?.placed && !st.my.cashedX ? 1 : 0.6 });
   st.crashX = r.crashX!;
   st.crashSeenAt = performance.now();
-  st.history.unshift({ nonce: r.nonce, crashX: r.crashX!, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed });
+  st.history.unshift({ nonce: r.nonce, crashX: r.crashX!, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed, seed: r.roundSeed });
+  if (r.players) {
+    st.players = r.players;
+    renderPlayers();
+  }
   st.history.length = Math.min(st.history.length, 60);
   if (r.balance !== undefined) setBalance(r.balance);
   const my = st.my;
@@ -478,39 +535,32 @@ const historyHtml = () =>
     : '<div class="sm-empty">No rounds yet this session.</div>';
 function fairness(extra = fairExtra) {
   fairExtra = extra;
+  const r = st.round;
+  const rows = st.history.filter((h) => h.seed).slice(0, 12);
   showTab('fair', `<h2>${ic('fair')} Fairness</h2>
-    <p class="lead">Every crash point comes from your seeds: <code>HMAC-SHA256(server seed, client seed:nonce)</code>, first 32 bits → <code>max(1, ⌊99 × 2³² ÷ (n + 1)⌋ ÷ 100)</code>. The server seed is fixed before you bet; you see its hash now and the seed itself when you rotate.</p>
-    <label class="fl"><span>Active client seed</span></label>
-    <div class="field"><input data-cs value="${st.clientSeed}" aria-label="Client seed"><button class="txt" data-cs-save>Change</button></div>
-    <label class="fl"><span>Active server seed (hashed)</span></label>
-    <div class="field ro mono"><output>${st.serverSeedHash}</output></div>
-    <label class="fl"><span>Next round nonce</span></label>
-    <div class="field ro"><output>${(st.round?.nonce ?? 0) + 1}</output></div>
-    <button class="act ghost wide" data-rotate><b>Rotate seed pair</b><small>Reveals this server seed so you can check every round played with it</small></button>
+    <p class="lead">Everyone plays the same round. Before betting opens, the platform fixes a secret seed for the round and shows you its SHA-256 hash. Once the round crashes it reveals the seed, so anyone can check it: the hash matches, and the crash point is <code>HMAC-SHA256(seed, "raw-crash:" + round)</code>, first 32 bits → <code>max(1, ⌊99 × 2³² ÷ (n + 1)⌋ ÷ 100)</code>. Nobody, the house included, can change a crash point once its hash is out.</p>
+    <label class="fl"><span>This round</span></label>
+    <div class="field ro"><output>#${r?.round ?? '—'}</output></div>
+    <label class="fl"><span>This round's seed (hashed)</span></label>
+    <div class="field ro mono"><output>${r?.roundHash ?? ''}</output></div>
+    <button class="act ghost wide" data-verify-recent><b>Check the last ${rows.length || ''} rounds</b><small>Re-computes each crash point here from its revealed seed</small></button>
     <div data-verify-out>${extra}</div>
     <h3>Check any round</h3>
-    <div class="two"><input data-v-ss placeholder="Server seed"><input data-v-cs placeholder="Client seed"></div>
-    <div class="two"><input data-v-n placeholder="Nonce" inputmode="numeric"><button class="act wide" data-v-go><b>Calculate</b></button></div>
+    <div class="two"><input data-v-ss placeholder="Round seed"><input data-v-n placeholder="Round number" inputmode="numeric"></div>
+    <button class="act wide" data-v-go><b>Calculate</b></button>
     <p class="calc" data-v-res></p>`);
 }
-async function rotate() {
-  try {
-    const r = await st.client.call<{ revealed: { serverSeed: string; serverSeedHash: string }; next: { serverSeedHash: string; clientSeed: string } }>('game', 'rotateSeed', { session: st.session });
-    st.serverSeedHash = r.next.serverSeedHash;
-    st.clientSeed = r.next.clientSeed;
-    const seed = r.revealed.serverSeed;
-    const hashOk = (await sha256Hex(seed)) === r.revealed.serverSeedHash;
-    const rows = await Promise.all(st.history.filter((h) => h.serverSeedHash === r.revealed.serverSeedHash).map(async (h) => ({ h, x: await crashPoint(seed, h.clientSeed, h.nonce) })));
-    const ok = hashOk && rows.every((r2) => r2.x === r2.h.crashX);
-    fairness(`<div class="verified ${ok ? 'ok' : 'bad'}">
-      <b>${ok ? 'Verified' : 'Mismatch'}: ${hashOk ? 'the revealed seed matches its hash' : 'the seed does not match its hash'}${rows.length ? ` and all ${rows.length} rounds re-computed here match` : ''}.</b>
-      <div class="field ro mono"><output>${seed}</output></div>
-      ${rows.length ? `<table><thead><tr><th>Nonce</th><th>Shown</th><th>Re-computed</th></tr></thead><tbody>${rows.slice(0, 12).map((r2) => `<tr><td>${r2.h.nonce}</td><td>${xfmt(r2.h.crashX)}</td><td class="${r2.x === r2.h.crashX ? 'g' : 'r'}">${xfmt(r2.x)} ${r2.x === r2.h.crashX ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
-    </div>`);
-    ($('[data-v-ss]') as HTMLInputElement).value = seed;
-  } catch (e) {
-    toast(/wait/.test(msg(e)) ? 'Rotate between rounds, after this one crashes' : msg(e), 'err');
-  }
+async function verifyRecent() {
+  const rows = await Promise.all(st.history.filter((h) => h.seed).slice(0, 12).map(async (h) => {
+    const hashOk = (await sha256Hex(h.seed!)) === h.serverSeedHash;
+    const x = crashFromInt(await crashSharedInt(h.seed!, h.nonce));
+    return { h, x, ok: hashOk && x === h.crashX };
+  }));
+  const ok = rows.length > 0 && rows.every((r2) => r2.ok);
+  fairness(`<div class="verified ${ok ? 'ok' : 'bad'}">
+    <b>${rows.length ? (ok ? `Verified: all ${rows.length} rounds match their hash and crash point.` : 'Mismatch: a round did not check out.') : 'No revealed rounds yet: wait for one to crash.'}</b>
+    ${rows.length ? `<table><thead><tr><th>Round</th><th>Shown</th><th>Re-computed</th></tr></thead><tbody>${rows.map((r2) => `<tr><td>#${r2.h.nonce}</td><td>${xfmt(r2.h.crashX)}</td><td class="${r2.ok ? 'g' : 'r'}">${xfmt(r2.x)} ${r2.ok ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`);
 }
 function rules() {
   const rows = [1.5, 2, 3, 5, 10, 100, 1000].map((x) => `<tr><td>${xfmt(x)}</td><td>${(99 / x).toFixed(x >= 100 ? 3 : 2)}%</td><td>${(x - 1).toFixed(2)}× profit</td></tr>`).join('');
@@ -543,17 +593,10 @@ function wire() {
       return sync();
     }
     if (t.closest('[data-fair-open]')) return chrome.openMenu('fair');
-    if (t.closest('[data-rotate]')) return void rotate();
-    if (t.closest('[data-cs-save]')) {
-      const v = $<HTMLInputElement>('[data-cs]').value.trim();
-      if (!v) return;
-      const r = await st.client.call<{ clientSeed: string }>('game', 'setClientSeed', { session: st.session, clientSeed: v });
-      st.clientSeed = r.clientSeed;
-      return toast('Client seed changed: it applies from the next round', 'info');
-    }
+    if (t.closest('[data-verify-recent]')) return void verifyRecent();
     if (t.closest('[data-v-go]')) {
-      const ss = $<HTMLInputElement>('[data-v-ss]').value.trim(), cs = $<HTMLInputElement>('[data-v-cs]').value.trim(), n = parseInt($<HTMLInputElement>('[data-v-n]').value, 10);
-      $('[data-v-res]').textContent = ss && cs && n >= 0 ? `Crash point: ${xfmt(await crashPoint(ss, cs, n))}` : 'Fill in all three';
+      const ss = $<HTMLInputElement>('[data-v-ss]').value.trim(), n = parseInt($<HTMLInputElement>('[data-v-n]').value, 10);
+      $('[data-v-res]').textContent = ss && n >= 1 ? `Crash point: ${xfmt(crashFromInt(await crashSharedInt(ss, n)))} · hash ${(await sha256Hex(ss)).slice(0, 16)}…` : 'Fill in the seed and the round';
       return;
     }
   });
@@ -607,6 +650,7 @@ function frame(graph: Graph) {
         sync();
       }
       void poll();
+      void live();
       if (st.my?.placed && !st.my.cashedX) sync();
       graph.draw({ phase: 'running', t, m, countdown: 0, secondsLeft: 0, marks: marks() });
     } else if (st.phase === 'crashed') {
@@ -618,13 +662,17 @@ function frame(graph: Graph) {
       // a tick each second of the countdown; the last three climb in pitch
       const sec = Math.ceil(left / 1000);
       if (sec !== snd.sec && sec > 0) audio.play('countdown_tick', { rate: sec <= 3 ? 1 + (4 - sec) * 0.08 : 1 });
+      void live();
       snd.sec = sec;
       graph.draw({ phase: 'betting', t: 0, m: 1, countdown: left / BETTING_MS, secondsLeft: left / 1000, marks: [] });
     }
   }
   requestAnimationFrame(() => frame(graph));
 }
-const marks = () => (st.my?.cashedX ? [{ x: st.my.cashedX, label: `+${money(st.my.win! - st.my.bet)} @ ${xfmt(st.my.cashedX)}` }] : []);
+const marks = () => [
+  ...st.players.filter((p) => !p.me && p.cashedX).slice(0, 6).map((p) => ({ x: p.cashedX!, label: `${p.name} ${xfmt(p.cashedX!)}` })),
+  ...(st.my?.cashedX ? [{ x: st.my.cashedX, label: `+${money(st.my.win! - st.my.bet)} @ ${xfmt(st.my.cashedX)}` }] : []),
+];
 
 // ------------------------------------------------------------------ start
 async function start() {

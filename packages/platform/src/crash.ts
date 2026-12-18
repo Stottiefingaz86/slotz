@@ -22,6 +22,16 @@ export async function crashInt(serverSeed: string, clientSeed: string, nonce: nu
   return new DataView(h.buffer).getUint32(0);
 }
 
+/**
+ * Shared rounds: one crash point for every player in round `no`, from a seed the platform commits to
+ * (its SHA-256 is shown before betting opens) and reveals once the round has crashed.
+ * crash = crashFromInt(first 32 bits of HMAC_SHA256(roundSeed, `raw-crash:${no}`)).
+ */
+export async function crashSharedInt(roundSeed: string, no: number) {
+  const h = await hmacBytes(roundSeed, `raw-crash:${no}`);
+  return new DataView(h.buffer).getUint32(0);
+}
+
 export function crashFromInt(n: number) {
   const x = Math.floor((100 * (1 - HOUSE_EDGE) * 2 ** 32) / (n + 1)) / 100;
   return Math.min(MAX_X, Math.max(1, x));

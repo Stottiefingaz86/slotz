@@ -13,10 +13,10 @@ export const SCRATCH_TYPES: Record<string, 'numbers' | 'sets' | 'match3'> = { 'e
 import type { WheelRisk } from './wheel.js';
 import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
-import type { BlackjackState, ChickenState, StaffMessage } from './types.js';
+import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
 import { BOOKLESS_MECHANICS } from './types.js';
-import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo } from './crash.js';
+import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
@@ -3256,21 +3256,77 @@ export class Platform {
     return { s, game };
   }
 
-  /** Announce the next round (idempotent while one is still running). */
+  /**
+   * The shared round everyone plays: one crash point for all players. Its seed's SHA-256 is public from
+   * the moment betting opens; the seed itself is revealed once the round has crashed. A new round opens
+   * when the last one has crashed and its pause is over (or betting opens straight away after a quiet spell).
+   */
+  private async crashGlobal(): Promise<CrashGlobal> {
+    return this.withLock('crash:global', async () => {
+      const now = this.now();
+      const prev = (await this.store.get('settings', 'crash' as Settings['id'])) as unknown as CrashGlobal | undefined;
+      if (prev && now < prev.crashAt + AFTER_MS) return prev;
+      const past = prev ? [{ no: prev.no, hash: prev.hash, seed: prev.seed, crashX: prev.crashX, at: prev.crashAt }, ...prev.past].slice(0, 300) : [];
+      const seed = randomHex(32);
+      const no = (prev?.no ?? 0) + 1;
+      const open = prev ? Math.max(now, prev.crashAt + AFTER_MS) : now;
+      const startAt = open + BETTING_MS;
+      const ticket = await crashSharedInt(seed, no);
+      const crashX = crashFromInt(ticket);
+      const g: CrashGlobal = { id: 'crash', no, seed, hash: await sha256Hex(seed), startAt, crashX, crashAt: startAt + timeTo(crashX), ticket, past };
+      await this.store.put('settings', g as unknown as Settings);
+      return g;
+    });
+  }
+
+  /** what a player sees of the shared round: everyone's bets and cash-outs, and the last crash points */
+  private async crashView(s: Session, g: CrashGlobal, extra: object = {}) {
+    const now = this.now();
+    const done = now >= g.crashAt;
+    const rounds = (await this.store.list('rounds', { where: { gameId: s.gameId } as Partial<Round>, from: g.startAt - BETTING_MS - 5000, desc: true, limit: 300 }))
+      .filter((r) => r.tags.includes(`cr:${g.no}`) && r.status !== 'rolledBack' && r.status !== 'failed');
+    const fx = (await this.settings()).fxToUsd;
+    const players = rounds.map((r) => {
+      const ext = r.playerId.split(':').slice(1).join(':') || r.playerId;
+      const name = ext.length > 7 ? `${ext.slice(0, 3)}•••${ext.slice(-3)}` : ext;
+      return {
+        name,
+        me: r.playerId === s.playerId && r.sessionId === s.id ? true : r.playerId === s.playerId,
+        currency: r.currency,
+        bet: r.bet,
+        usd: Math.round(r.bet * (fx[r.currency] ?? 1)),
+        cashedX: r.win > 0 ? r.payoutX : undefined,
+        win: r.win > 0 ? r.win : undefined,
+        lost: done && !(r.win > 0) ? true : undefined,
+      };
+    }).sort((a, b) => b.usd - a.usd);
+    return {
+      ...this.crashPublic(s.crash!, extra),
+      round: g.no,
+      roundHash: g.hash,
+      roundSeed: done ? g.seed : undefined,
+      players,
+      history: g.past.slice(0, 40).map((p) => ({ no: p.no, crashX: p.crashX, hash: p.hash, seed: p.seed })),
+    };
+  }
+
+  /** the shared round's live table (polled while betting is open and while it flies) */
+  async crashLive(token: string) {
+    const { s } = await this.crashSession(token);
+    const g = await this.crashGlobal();
+    if (!s.crash || s.crash.nonce !== g.no) return this.crashNext(token);
+    return this.crashView(s, g);
+  }
+
+  /** Join the shared round (idempotent while it's the same round); settles this player's last one first. */
   async crashNext(token: string) {
     const { s } = await this.crashSession(token);
-    const now = this.now();
-    if (s.crash && now < s.crash.crashAt + AFTER_MS * 0.5) return this.crashPublic(s.crash);
+    const g = await this.crashGlobal();
+    if (s.crash && s.crash.nonce === g.no && s.crash.clientSeed === 'shared') return this.crashView(s, g);
     if (s.crash && !s.crash.settled) await this.crashSettle(s);
-    const seeds = await this.seeds(s);
-    seeds.nonce += 1;
-    await this.store.put('seeds', seeds);
-    const ticket = await crashInt(seeds.serverSeed, seeds.clientSeed, seeds.nonce);
-    const crashX = crashFromInt(ticket);
-    const startAt = now + BETTING_MS;
-    s.crash = { nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, startAt, crashX, crashAt: startAt + timeTo(crashX), ticket, settled: false };
+    s.crash = { nonce: g.no, serverSeedHash: g.hash, clientSeed: 'shared', startAt: g.startAt, crashX: g.crashX, crashAt: g.crashAt, ticket: g.ticket, settled: false };
     await this.store.put('sessions', s);
-    return this.crashPublic(s.crash);
+    return this.crashView(s, g);
   }
 
   /** Bet on the announced round; only before take-off. `auto` 0 = manual cash-out only. */
@@ -3295,7 +3351,7 @@ export class Platform {
     const round: Round = {
       id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: c.serverSeedHash,
-      clientSeed: c.clientSeed, nonce: c.nonce, ticket: c.ticket, status: 'open', tags: ['crash'], createdAt: this.now(),
+      clientSeed: c.clientSeed, nonce: c.nonce, ticket: c.ticket, status: 'open', tags: c.clientSeed === 'shared' ? ['crash', `cr:${c.nonce}`] : ['crash'], createdAt: this.now(),
     };
     await this.store.put('rounds', round);
     let balance: Micros;
@@ -3370,6 +3426,12 @@ export class Platform {
     if (!c) throw new PlatformError('BAD_REQUEST', 'no round');
     if (this.now() < c.crashAt) throw new PlatformError('BAD_REQUEST', 'round still running');
     if (!c.settled) await this.crashSettle(s);
+    if (c.clientSeed === 'shared') {
+      const g = (await this.store.get('settings', 'crash' as Settings['id'])) as unknown as CrashGlobal | undefined;
+      if (g && g.no === c.nonce) return this.crashView(s, g, { balance: await this.crashBalance(s) });
+      const p = g?.past.find((x) => x.no === c.nonce);
+      return this.crashPublic(c, { balance: await this.crashBalance(s), round: c.nonce, roundHash: c.serverSeedHash, roundSeed: p?.seed });
+    }
     return this.crashPublic(c, { balance: await this.crashBalance(s) });
   }
 
@@ -4313,6 +4375,17 @@ export class Platform {
    */
   async verify(roundId: string) {
     const r = await this.round(roundId);
+    const cr = r.tags.find((t) => t.startsWith('cr:'));
+    if (cr) {
+      const no = Number(cr.slice(3));
+      const g = (await this.store.get('settings', 'crash' as Settings['id'])) as unknown as CrashGlobal | undefined;
+      // the seed is public once the round has crashed (still the current round, or in the past list)
+      const p = g?.past.find((x) => x.no === no) ?? (g && g.no === no && this.now() >= g.crashAt ? { seed: g.seed } : undefined);
+      if (!p) return { ok: false, reason: g?.no === no ? 'round still running' : 'round seed no longer held', revealed: false };
+      if ((await sha256Hex(p.seed)) !== r.serverSeedHash) return { ok: false, reason: 'seed does not match its hash', revealed: true };
+      const n = await crashSharedInt(p.seed, no);
+      return { ok: n === r.ticket, ticket: n, bookId: 0, crashX: crashFromInt(n), revealed: true, serverSeed: p.seed };
+    }
     const seeds = await this.store.get('seeds', `${r.playerId}|${r.gameId}`);
     if (!seeds) return { ok: false, reason: 'no seed record', revealed: false };
     const rev = seeds.revealed.find((x) => x.serverSeedHash === r.serverSeedHash);

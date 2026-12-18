@@ -313,6 +313,20 @@ export interface ChickenState {
   capped?: boolean;
 }
 
+/** the shared Crash round (kept in the settings collection under id 'crash') */
+export interface CrashGlobal {
+  id: 'crash';
+  no: number;
+  seed: string;
+  hash: string;
+  startAt: number;
+  crashX: number;
+  crashAt: number;
+  ticket: number;
+  /** crashed rounds, newest first: their seeds are public now */
+  past: { no: number; hash: string; seed: string; crashX: number; at: number }[];
+}
+
 export interface CrashState {
   nonce: number;
   serverSeedHash: string;
