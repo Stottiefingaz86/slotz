@@ -707,3 +707,17 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .shared-dev .sd-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .shared-dev .sd-row:first-of-type { border-top: 0; }
 .shared-dev .sd-who { display: grid; gap: 4px; }
+
+/* live: who's on the site and the money today */
+.live { display: flex; flex-direction: column; gap: 12px; }
+.live-h, .range-h { display: flex; align-items: baseline; gap: 12px; }
+.live-h h2, .range-h h2 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.range-h { margin-top: 10px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #43e07f; box-shadow: 0 0 0 0 rgba(67, 224, 127, 0.6); animation: live-pulse 1.8s ease-out infinite; }
+@keyframes live-pulse { 70% { box-shadow: 0 0 0 8px rgba(67, 224, 127, 0); } 100% { box-shadow: 0 0 0 0 rgba(67, 224, 127, 0); } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.live-cols { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.live-cols [data-live-who] { overflow-x: auto; }
+.live-tbl td { vertical-align: top; }
+.kpi b.neg { color: var(--bad); }
+@media (max-width: 1100px) { .live-cols { grid-template-columns: 1fr; } }

@@ -357,6 +357,15 @@ async function dashboard() {
       ${shared.map((g) => `<div class="sd-row"><div class="sd-who">${g.players.map((x) => `<a class="lnk" href="#/player/${encodeURIComponent(x.id)}">${esc(x.name)}</a>${x.email ? ` <span class="muted small">${esc(x.email)}</span>` : ''}`).join('<span class="muted"> · </span>')}<div class="muted small">Device ${esc(g.device)}… · last seen ${esc(new Date(g.lastAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></div>${can('players:write') ? `<button class="btn ghost sm" data-dev-ok="${esc(g.players.map((x) => x.id).join(','))}">Looks fine</button>` : ''}</div>`).join('')}
     </div>` : ''}
     ${d.issues.length ? `<div class="alert"><b>${d.issues.length} round${d.issues.length > 1 ? 's' : ''} need attention</b><span>Wins waiting on an operator wallet. They retry automatically every 15 s.</span><a href="#/rounds?status=debited" class="btn sm ghost">Review</a>${can('wallet:adjust') ? '<button class="btn sm gold" data-retry>Retry now</button>' : ''}</div>` : ''}
+    <section class="live" data-live>
+      <div class="live-h"><h2><i class="live-dot"></i>Live</h2><span class="muted small" data-live-at>Loading…</span></div>
+      <div class="kpis" data-live-kpis>${'<div class="kpi"><span>&nbsp;</span><b>…</b></div>'.repeat(6)}</div>
+      <section class="cols2 live-cols">
+        <div class="card"><div class="card-h"><h2>On the site now <span class="pill" data-live-count>…</span></h2><span class="muted small">Seen in the last 2 minutes</span></div><div data-live-who><div class="empty small">Loading…</div></div></div>
+        <div class="card"><div class="card-h"><h2>The last hour</h2><span class="legend"><i style="background:${C.pos}"></i>Casino ahead<i style="background:${C.neg}"></i>Players ahead</span></div><div class="chart" data-live-hour></div><div class="muted small" data-live-pending></div></div>
+      </section>
+    </section>
+    <div class="range-h"><h2>Selected range</h2><span class="muted small">Use the filters above</span></div>
     <section class="kpis">
       <div class="kpi hero-kpi"><span>GGR</span><b>${usd(t.ggr, true)}</b>${delta(t.ggr, p.ggr)}<small class="muted">Stakes minus wins, USD-equivalent</small></div>
       <div class="kpi"><span>Turnover</span><b>${usd(t.stake, true)}</b>${delta(t.stake, p.stake)}</div>
@@ -388,6 +397,7 @@ async function dashboard() {
     ],
     { fmt: (v) => `${v.toFixed(1)}%`, name: 'RTP by day', pad: 2 },
   );
+  startLive();
   document.querySelectorAll<HTMLElement>('[data-dev-ok]').forEach((b) =>
     b.addEventListener('click', async () => {
       try {
@@ -405,6 +415,99 @@ async function dashboard() {
     void route();
   });
   bindRoundClicks();
+}
+
+// ------------------------------------------------------------------ live: who's on the site, and the money today
+
+type LiveWho = { id: string; name: string; email?: string; vipLevel: number; device: 'phone' | 'desktop' | null; view: string | null; gameId: string | null; since: number; lastAt: number; last: { type: string; label: string; at: number; data: Record<string, unknown> } | null; visit: { rounds: number; stakeUsd: number; winUsd: number } };
+type LiveDay = { stake: number; win: number; ggr: number; bonuses: number; ngr: number; deposits: number; depositCount: number; players: number; rounds: number };
+type LiveMoney = { at: number; today: LiveDay; yesterday: LiveDay; minutes: { at: number; stake: number; ggr: number; rounds: number }[]; pending: { count: number; usd: number } };
+
+const $usd = (v: number, compact = true) => usd(Math.round(v * M), compact);
+/** like delta(), but against the same point yesterday */
+function vsYesterday(cur: number, prev: number, goodUp = true) {
+  if (!prev) return '<span class="delta muted">none by now yesterday</span>';
+  const d = (cur - prev) / Math.abs(prev);
+  const up = d >= 0;
+  return `<span class="delta ${up === goodUp ? 'good' : 'bad'}">${up ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)}%<small> vs yesterday</small></span>`;
+}
+function whereOf(w: LiveWho) {
+  if (w.gameId) return `<b>Playing ${esc(gameName(w.gameId))}</b>`;
+  if (!w.view) return '<span class="muted">On the site</span>';
+  const v = w.view;
+  const label = LINK_VIEWS.find(([k]) => k === v)?.[1] ?? (v.startsWith('guide') ? 'Guides' : v === 'bets' ? 'My bets' : v === 'txs' ? 'Transactions' : v === 'settings' ? 'Settings' : v === 'favs' ? 'Favourites' : v === 'recent' ? 'Recent' : v.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+  return `Browsing <b>${esc(label)}</b>`;
+}
+function lastOf(w: LiveWho) {
+  const e = w.last;
+  if (!e) return '<span class="muted">Nothing yet</span>';
+  const d = e.data ?? {};
+  const g = typeof d.gameId === 'string' ? ` · ${esc(gameName(d.gameId))}` : '';
+  const amt = typeof d.amountUsd === 'number' ? ` · ${$usd(d.amountUsd, false)}` : typeof d.stakeUsd === 'number' ? ` · ${$usd(d.stakeUsd, false)} bet${typeof d.winUsd === 'number' && d.winUsd > 0 ? `, won ${$usd(d.winUsd, false)}` : ''}` : '';
+  return `${esc(e.label)}${g}${amt}<div class="muted small">${ago(e.at)}</div>`;
+}
+const forOf = (t: number) => {
+  const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
+  return m < 1 ? 'just arrived' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+function liveWhoTable(rows: LiveWho[]) {
+  if (!rows.length) return '<div class="empty small">Nobody is on the site right now. Players show here while they have it open.</div>';
+  return `<table class="tbl live-tbl"><thead><tr><th>Player</th><th>Where</th><th>Here for</th><th>Last action</th><th class="r">This visit</th></tr></thead><tbody>
+    ${rows
+      .map((w) => {
+        const net = w.visit.winUsd - w.visit.stakeUsd;
+        return `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(w.id)}">${esc(w.name)}</a><div class="muted small">${w.email ? 'Account' : 'Visitor'}${w.device ? ` · ${w.device === 'phone' ? 'Phone' : 'Desktop'}` : ''}</div></td>
+          <td>${whereOf(w)}</td><td class="nowrap">${forOf(w.since)}</td><td>${lastOf(w)}</td>
+          <td class="r num nowrap">${w.visit.rounds ? `${$usd(w.visit.stakeUsd, false)} staked<div class="small ${net > 0 ? 'neg' : net < 0 ? 'pos' : 'muted'}">player ${net > 0 ? 'up' : net < 0 ? 'down' : 'even'}${net ? ` ${$usd(Math.abs(net), false)}` : ''} · ${num(w.visit.rounds)} round${w.visit.rounds === 1 ? '' : 's'}</div>` : '<span class="muted">No bets yet</span>'}</td></tr>`;
+      })
+      .join('')}</tbody></table>`;
+}
+function liveKpis(m: LiveMoney) {
+  const t = m.today;
+  const y = m.yesterday;
+  const rtp = t.stake ? t.win / t.stake : 0;
+  return `<div class="kpi hero-kpi"><span>GGR today</span><b class="${t.ggr < 0 ? 'neg' : ''}">${$usd(t.ggr)}</b>${vsYesterday(t.ggr, y.ggr)}<small class="muted">Stakes minus wins</small></div>
+    <div class="kpi"><span>Net revenue today</span><b class="${t.ngr < 0 ? 'neg' : ''}">${$usd(t.ngr)}</b>${vsYesterday(t.ngr, y.ngr)}<small class="muted">After ${$usd(t.bonuses)} bonuses</small></div>
+    <div class="kpi"><span>Turnover today</span><b>${$usd(t.stake)}</b>${vsYesterday(t.stake, y.stake)}<small class="muted">${num(t.rounds, true)} rounds · RTP ${t.stake ? pct(rtp) : '–'}</small></div>
+    <div class="kpi"><span>Deposits today</span><b>${$usd(t.deposits)}</b>${vsYesterday(t.deposits, y.deposits)}<small class="muted">${num(t.depositCount)} deposit${t.depositCount === 1 ? '' : 's'}</small></div>
+    <div class="kpi"><span>Bonuses paid today</span><b>${$usd(t.bonuses)}</b>${vsYesterday(t.bonuses, y.bonuses, false)}<small class="muted">Rewards, rakeback, rain, missions</small></div>
+    <div class="kpi"><span>Players today</span><b>${num(t.players)}</b>${vsYesterday(t.players, y.players)}<small class="muted">Played for real money</small></div>`;
+}
+let liveTimer: ReturnType<typeof setInterval> | undefined;
+function startLive() {
+  if (liveTimer) clearInterval(liveTimer);
+  let busy = false;
+  const tick = async () => {
+    const host = document.querySelector('[data-live]');
+    if (!host) {
+      clearInterval(liveTimer);
+      liveTimer = undefined;
+      return;
+    }
+    if (document.hidden || busy) return;
+    busy = true;
+    try {
+      const [who, money] = await Promise.all([call<{ at: number; players: LiveWho[] }>('liveNow'), call<LiveMoney>('liveMoney')]);
+      if (!host.isConnected) return;
+      $('[data-live-kpis]').innerHTML = liveKpis(money);
+      $('[data-live-who]').innerHTML = liveWhoTable(who.players);
+      $('[data-live-count]').textContent = String(who.players.length);
+      $('[data-live-at]').textContent = `Today so far (UTC) · updated ${new Date(money.at).toLocaleTimeString('en-GB')} · every 5 s`;
+      barChart(
+        $('[data-live-hour]'),
+        money.minutes.map((x) => ({ label: new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), value: x.ggr, sub: `${num(x.rounds)} rounds · turnover ${$usd(x.stake, false)}` })),
+        { fmt: (v) => $usd(v, false), axisFmt: (v) => $usd(v), name: 'GGR a minute', height: 170 },
+      );
+      $('[data-live-pending]').innerHTML = money.pending.count ? `${num(money.pending.count)} deposit${money.pending.count === 1 ? '' : 's'} on the way (${$usd(money.pending.usd, false)}): they count once confirmed.` : '';
+    } catch (e) {
+      const at = document.querySelector('[data-live-at]');
+      if (at) at.textContent = `Couldn't update: ${errMsg(e)}`;
+    } finally {
+      busy = false;
+    }
+  };
+  void tick();
+  liveTimer = setInterval(() => void tick(), 5000);
 }
 
 function aggTable(rows: (Agg & { name: string; href: string })[], totalStake: number) {

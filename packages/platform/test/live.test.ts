@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { DemoBookSource } from '../src/books.js';
+import { dispatch, HOUSE } from '../src/dispatch.js';
+import { Platform } from '../src/platform.js';
+import { MemoryStore } from '../src/store.js';
+import { MICRO, type GameEntry } from '../src/types.js';
+
+const SLOT = (id: string): GameEntry => ({
+  id, name: id, studio: 'Raw Studio', mechanic: 'ways', tags: [], grid: '5x4', volatility: 'high', maxWinX: 5000,
+  rtpVariants: { '96': 0.96 }, url: `games/${id}/`, releasedAt: '2026-12-01', status: 'live', description: 'test',
+});
+
+async function setup(clock: { t: number }) {
+  const b = new DemoBookSource();
+  b.add('thunder-wheel', '96', { base: { cost: 1, rtp: 0.5, books: [{ id: 1, payout: 0.5, tags: [], events: [] }], weights: [1] } });
+  const p = new Platform({ store: new MemoryStore(), books: b, now: () => clock.t });
+  await p.upsertGame(SLOT('thunder-wheel'));
+  await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 1000 * MICRO, openingBalance: 0, limits: { minBet: 0.1 * MICRO, maxBet: 5000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'test');
+  await p.updateSettings({ testDeposits: true, showOtp: true }, 'test');
+  return p;
+}
+
+describe('live: who is on the site, and the money today', () => {
+  it('shows a player while their page pings, with where they are and how the visit is going, then drops them', async () => {
+    const clock = { t: Date.parse('2026-12-18T10:00:00Z') };
+    const p = await setup(clock);
+    const r = await p.registerPlayer(HOUSE, { email: 'ann@raw.test', password: 'longenough1' });
+    await p.testDeposit(HOUSE, r.playerId, 'USDT', 50);
+    await dispatch(p, 'lobby', 'ping', { playerId: r.playerId, data: { view: 'slots', device: 'phone' } });
+    clock.t += 30_000;
+    const s = await p.createSession({ operatorId: HOUSE, playerId: r.playerId, gameId: 'thunder-wheel', currency: 'USDT' });
+    for (let i = 0; i < 4; i++) await p.play(s.sessionId, { mode: 'base', bet: 2 * MICRO });
+    await dispatch(p, 'lobby', 'ping', { playerId: r.playerId, data: { view: 'slots', gameId: 'thunder-wheel', device: 'phone' } });
+    let live = await p.liveNow();
+    expect(live.players).toHaveLength(1);
+    const w = live.players[0]!;
+    expect(w).toMatchObject({ gameId: 'thunder-wheel', device: 'phone', since: Date.parse('2026-12-18T10:00:00Z') });
+    expect(w.visit).toEqual({ rounds: 4, stakeUsd: 8, winUsd: 4 });
+    expect(w.last?.type).toBe('round.settled');
+    // the ping never goes into the event stream
+    expect((await p.events({ playerId: `${HOUSE}:${r.playerId}` })).some((e) => (e.type as string) === 'ping')).toBe(false);
+    // gone for three minutes: no longer on the site
+    clock.t += 180_000;
+    live = await p.liveNow();
+    expect(live.players).toHaveLength(0);
+    // unknown players are ignored
+    expect(await dispatch(p, 'lobby', 'ping', { playerId: 'nobody', data: {} })).toEqual({ ok: false });
+  });
+
+  it('adds up today so far against the same point yesterday, and the last hour a minute at a time', async () => {
+    const clock = { t: Date.parse('2026-12-17T09:00:00Z') };
+    const p = await setup(clock);
+    const r = await p.registerPlayer(HOUSE, { email: 'bob@raw.test', password: 'longenough1' });
+    await p.testDeposit(HOUSE, r.playerId, 'USDT', 100);
+    const s1 = await p.createSession({ operatorId: HOUSE, playerId: r.playerId, gameId: 'thunder-wheel', currency: 'USDT' });
+    await p.play(s1.sessionId, { mode: 'base', bet: 10 * MICRO }); // yesterday: $10 staked, $5 back
+    clock.t = Date.parse('2026-12-18T09:30:00Z');
+    await p.testDeposit(HOUSE, r.playerId, 'USDT', 40);
+    const s2 = await p.createSession({ operatorId: HOUSE, playerId: r.playerId, gameId: 'thunder-wheel', currency: 'USDT' });
+    for (let i = 0; i < 3; i++) await p.play(s2.sessionId, { mode: 'base', bet: 4 * MICRO }); // today: $12 staked, $6 back
+    clock.t += 60_000;
+    const m = await p.liveMoney();
+    expect(m.today).toMatchObject({ stake: 12, win: 6, ggr: 6, deposits: 40, depositCount: 1, players: 1, rounds: 3 });
+    expect(m.yesterday).toMatchObject({ stake: 10, ggr: 5, deposits: 100, depositCount: 1 });
+    expect(m.today.ngr).toBeCloseTo(m.today.ggr - m.today.bonuses, 2);
+    expect(m.minutes).toHaveLength(60);
+    expect(m.minutes.reduce((a, x) => a + x.ggr, 0)).toBe(6);
+    expect(m.minutes.at(-2)!.rounds).toBe(3);
+  });
+});

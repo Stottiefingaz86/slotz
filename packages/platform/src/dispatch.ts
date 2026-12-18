@@ -116,6 +116,8 @@ const lobby: Record<string, Handler> = {
   payments: (p, a) => p.myPayments(HOUSE, String(a.playerId)),
   /** the page's own behaviour: page views and clicks, for the CRM */
   track: (p, a) => (a.playerId ? p.trackClient(HOUSE, String(a.playerId), String(a.type ?? ''), a.data) : Promise.resolve({ ok: false })),
+  /** the page's heartbeat while it's open: where the player is, for the back office's 'on the site now' */
+  ping: (p, a) => (a.playerId ? p.ping(HOUSE, String(a.playerId), a.data) : Promise.resolve({ ok: false })),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   playing: (p) => p.playing(),
@@ -176,6 +178,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     const issues = recent.filter((r) => r.status !== 'closed' && r.status !== 'failed').slice(0, 12);
     return { summary, previous: prev.totals, games, operators: operators.map(maskOp), recent: recent.slice(0, 25), bigWins, issues, settings };
   }),
+  liveNow: A('read', (p) => p.liveNow()),
+  liveMoney: A('read', (p) => p.liveMoney()),
   summary: A('read', (p, a) => p.summary(a as never)),
   dailyRows: A('read', (p, a) => p.dailyRows(a as never)),
 

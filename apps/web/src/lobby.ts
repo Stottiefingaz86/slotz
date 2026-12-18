@@ -2499,6 +2499,23 @@ function crm(type: 'page.viewed' | 'game.clicked' | 'promo.clicked', data: Recor
   if (!state.player) return;
   void state.api.call('lobby', 'track', { playerId: state.player, type, data }).catch(() => undefined);
 }
+/**
+ * The heartbeat while the page is open and in view: where the player is (page or game) and on what, so staff can
+ * see who is on the site right now. Once a minute, and straight away when they move; nothing while the tab is hidden.
+ */
+let lastPing = '';
+let lastPingAt = 0;
+function ping(force = false) {
+  if (!state.player || !state.api || document.hidden) return;
+  const data = { view: state.view, gameId: current?.gameId ?? '', device: matchMedia('(max-width: 767px)').matches ? 'phone' : 'desktop' };
+  const key = JSON.stringify(data);
+  if (!force && key === lastPing && Date.now() - lastPingAt < 55_000) return;
+  lastPing = key;
+  lastPingAt = Date.now();
+  void state.api.call('lobby', 'ping', { playerId: state.player, data }).catch(() => undefined);
+}
+setInterval(() => ping(), 15_000);
+document.addEventListener('visibilitychange', () => ping(true));
 // a click on any promotion banner, whichever way it then goes
 document.addEventListener('click', (e) => {
   const c = (e.target as Element | null)?.closest?.<HTMLElement>('.gbn-card');
@@ -2511,6 +2528,7 @@ function renderContent() {
     else if (shownView) viewTrail = [...viewTrail.filter((v) => v !== state.view), shownView].slice(-12);
     shownView = state.view;
     crm('page.viewed', { view: state.view });
+    queueMicrotask(() => ping());
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     document.querySelectorAll<HTMLElement>('[data-content], main').forEach((el) => (el.scrollTop = 0));
   }
@@ -3164,6 +3182,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     window.removeEventListener('message', onMsg);
     stopTour?.();
     if (current?.el === ov) current = null;
+    ping();
     if (tour) void loadTours(true);
     void loadRace();
     const sy = Number(ov.dataset.sy ?? 0);
@@ -3192,6 +3211,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   };
   window.addEventListener('message', onMsg);
   current = { el: ov, close, gameId, mode, tourId };
+  ping();
   if (!mini) routeGame(gamePath(gameId, mode, tourId));
   // game page: statistics load in, tournaments on this game appear when known
   let tab = 'game', sub = 'stats';

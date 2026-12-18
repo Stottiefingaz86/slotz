@@ -589,6 +589,8 @@ export interface PlayerProfile {
   source?: string;
   referrer?: string;
   updatedAt: number;
+  /** on the site right now: the lobby's heartbeat (what page or game, which kind of device, since when) */
+  live?: { at: number; since: number; view?: string; gameId?: string; device?: 'phone' | 'desktop' };
 }
 
 /**

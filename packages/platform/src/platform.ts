@@ -109,6 +109,9 @@ export const can = (role: Role, p: Permission) => ROLE_PERMS[role].includes(p);
 
 const DAY = 86_400_000;
 export const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
+/** on the site now: seen in the last two minutes; a new visit after ten minutes away */
+export const LIVE_WINDOW_MS = 120_000;
+export const LIVE_GAP_MS = 600_000;
 
 /** free spins play one set at a time per game: a set under way finishes first, then the set the player chose,
  *  then a free bonus round, then whichever expires soonest */
@@ -207,6 +210,15 @@ const CODE_ACTION: Record<string, BjAction> = Object.fromEntries(Object.entries(
 const REWARD_KEY = { 'daily-bonus': 'dailyBonus', 'daily-reload': 'dailyReload' } as const;
 /** weekly and monthly pay a share of what was wagered over the period, up to a cap */
 const WAGER_REWARD = { 'weekly-bonus': ['weeklyPct', 'weeklyCap'], 'monthly-bonus': ['monthlyPct', 'monthlyCap'] } as const;
+
+/** a bonus is any credit the casino gave: rewards, rakeback, level-ups, race prizes, missions, rain; staff adjustments are their own line */
+export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
+  if (t.type !== 'adjust') return 'other';
+  const n = t.note ?? '';
+  // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
+  if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
+  return /^(reward|rain|mission|race|commission|level|chest|tip):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+}
 
 export class Platform {
   readonly store: Store;
@@ -390,6 +402,106 @@ export class Platform {
     await this.note(p.id, type as EventType, cleanClientData(data));
     return { ok: true };
   }
+  /**
+   * The lobby's heartbeat while a signed-in player has the site open: where they are (page or game) and on what.
+   * It goes on their profile only, never into the event stream, so it costs one small write a minute.
+   */
+  async ping(operatorId: string, externalId: string, data: unknown) {
+    const id = `${operatorId}:${externalId}`;
+    if (!(await this.store.get('players', id))) return { ok: false };
+    const d = cleanClientData(data);
+    const now = this.now();
+    await this.withLock('profile:' + id, async () => {
+      const prof = (await this.store.get('profiles', id)) ?? (await this.buildProfile(id));
+      const was = prof.live;
+      // a new visit when they've been away for 10 minutes
+      const since = was && now - was.at < LIVE_GAP_MS ? was.since : now;
+      prof.live = { at: now, since, view: d.view ? String(d.view) : undefined, gameId: d.gameId ? String(d.gameId) : undefined, device: d.device === 'phone' ? 'phone' : 'desktop' };
+      prof.lastActiveAt = Math.max(prof.lastActiveAt, now);
+      await this.store.put('profiles', prof);
+    });
+    return { ok: true };
+  }
+
+  /** who is on the site right now (signed in, seen in the last two minutes): where they are, what they last did, how their visit is going */
+  async liveNow(windowMs = LIVE_WINDOW_MS) {
+    const now = this.now();
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, c: string) => Math.round(((m * (fx[c] ?? 1)) / MICRO) * 100) / 100;
+    const profs = ((await this.store.list('profiles', { from: now - windowMs, desc: true, limit: 300 })) as PlayerProfile[]).filter((x) => x.lastActiveAt >= now - windowMs);
+    const out = [];
+    for (const prof of profs) {
+      const p = await this.store.get('players', prof.playerId);
+      if (!p) continue;
+      const since = prof.live && now - prof.live.at < LIVE_GAP_MS ? prof.live.since : prof.lastActiveAt;
+      const evs = (await this.store.list('events', { where: { playerId: p.id } as Partial<PlayerEvent>, from: since - 60_000, desc: true, limit: 40 })) as PlayerEvent[];
+      const last = evs.find((e) => e.type !== 'page.viewed') ?? evs[0];
+      const rounds = ((await this.store.list('rounds', { where: { playerId: p.id } as Partial<Round>, from: since - 60_000, desc: true, limit: 2000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed');
+      const stakeUsd = rounds.reduce((a, r) => a + (r.freeRound ? 0 : usd(r.stake, r.currency)), 0);
+      const winUsd = rounds.reduce((a, r) => a + usd(r.win, r.currency), 0);
+      out.push({
+        id: p.id,
+        name: p.name ?? p.externalId,
+        email: p.email,
+        vipLevel: prof.vipLevel,
+        device: prof.live?.device ?? null,
+        view: prof.live && now - prof.live.at < windowMs ? (prof.live.view ?? null) : null,
+        gameId: prof.live && now - prof.live.at < windowMs ? (prof.live.gameId ?? null) : null,
+        since,
+        lastAt: prof.lastActiveAt,
+        last: last ? { type: last.type, label: EVENT_TYPES[last.type as EventType]?.label ?? last.type, at: last.at, data: last.data } : null,
+        visit: { rounds: rounds.length, stakeUsd: Math.round(stakeUsd * 100) / 100, winUsd: Math.round(winUsd * 100) / 100 },
+      });
+    }
+    return { at: now, windowMs, players: out };
+  }
+
+  /**
+   * The money, live: today so far (UTC day) against the same point yesterday, the last hour minute by minute,
+   * and deposits still waiting on the network or the bank. USD-equivalent; real-money rounds only.
+   */
+  async liveMoney() {
+    const now = this.now();
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, c: string) => (m * (fx[c] ?? 1)) / MICRO;
+    const dayStart = Date.parse(dayOf(now));
+    const yStart = dayStart - 86_400_000;
+    const period = async (from: number, to: number) => {
+      const rounds = ((await this.store.list('rounds', { from, to, desc: false, limit: 500_000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed');
+      const txs = ((await this.store.list('txs', { from, to, desc: false, limit: 300_000 })) as Tx[]).filter((t) => t.status === 'ok');
+      const deps = txs.filter((t) => t.type === 'deposit');
+      const stake = rounds.reduce((a, r) => a + (r.freeRound ? 0 : usd(r.stake, r.currency)), 0);
+      const win = rounds.reduce((a, r) => a + usd(r.win, r.currency), 0);
+      const bonuses = txs.filter((t) => txKind(t) === 'bonus').reduce((a, t) => a + usd(t.amount, t.currency), 0);
+      const players = new Set(rounds.map((r) => r.playerId)).size;
+      return { rounds, stake, win, ggr: stake - win, bonuses, ngr: stake - win - bonuses, deposits: deps.reduce((a, t) => a + usd(t.amount, t.currency), 0), depositCount: deps.length, players, roundCount: rounds.length };
+    };
+    const today = await period(dayStart, now);
+    const yesterday = await period(yStart, now - 86_400_000);
+    // the last hour, a bar a minute
+    const hourFrom = Math.floor((now - 3_600_000) / 60_000) * 60_000 + 60_000;
+    const hourRounds = ((await this.store.list('rounds', { from: hourFrom, to: now, desc: false, limit: 200_000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed');
+    const minutes = Array.from({ length: 60 }, (_, i) => ({ at: hourFrom + i * 60_000, stake: 0, ggr: 0, rounds: 0 }));
+    for (const r of hourRounds) {
+      const m = minutes[Math.floor((r.createdAt - hourFrom) / 60_000)];
+      if (!m) continue;
+      const s = r.freeRound ? 0 : usd(r.stake, r.currency);
+      m.stake += s;
+      m.ggr += s - usd(r.win, r.currency);
+      m.rounds++;
+    }
+    const pending = ((await this.store.list('payments', { from: now - 3 * 86_400_000, desc: true, limit: 5_000 })) as Payment[]).filter((x) => x.status === 'pending');
+    const c2 = (v: number) => Math.round(v * 100) / 100;
+    const pick = (x: Awaited<ReturnType<typeof period>>) => ({ stake: c2(x.stake), win: c2(x.win), ggr: c2(x.ggr), bonuses: c2(x.bonuses), ngr: c2(x.ngr), deposits: c2(x.deposits), depositCount: x.depositCount, players: x.players, rounds: x.roundCount });
+    return {
+      at: now,
+      today: pick(today),
+      yesterday: pick(yesterday),
+      minutes: minutes.map((m) => ({ at: m.at, stake: c2(m.stake), ggr: c2(m.ggr), rounds: m.rounds })),
+      pending: { count: pending.length, usd: c2(pending.reduce((a, x) => a + x.amountUsd, 0)) },
+    };
+  }
+
   /** keep the stream to EVENT_DAYS days (profiles keep their totals) */
   async purgeEvents() {
     const old = (await this.store.list('events', { to: this.now() - EVENT_DAYS * 86_400_000, desc: false, limit: 5_000 })) as PlayerEvent[];
@@ -1530,13 +1642,7 @@ export class Platform {
     const sum = (f: (t: Tx) => boolean) => ok.filter(f).reduce((a, t) => a + t.amount, 0);
     const count = (f: (t: Tx) => boolean) => ok.filter(f).length;
     // a bonus is any credit the casino gave: rewards, rakeback, level-ups, race prizes, missions, rain; staff adjustments are their own line
-    const kindOf = (t: Tx): 'bonus' | 'staff' | 'other' => {
-      if (t.type !== 'adjust') return 'other';
-      const n = t.note ?? '';
-      // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
-      if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
-      return /^(reward|rain|mission|race|commission|level|chest|tip):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
-    };
+    const kindOf = txKind;
     const bonusBy: Record<string, number> = {};
     for (const t of ok) if (kindOf(t) === 'bonus') {
       const k = (t.note ?? 'bonus').replace(/^reward:/, '').split(/[:\s]/)[0] || 'bonus';
