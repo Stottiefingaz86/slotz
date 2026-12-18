@@ -1232,9 +1232,31 @@ const pw = (name: string, label: string, auto = 'new-password') => `<label class
 const card = (title: string, body: string, foot = '', chip = '') => `<div class="st-card"><div class="st-ch"><h3>${esc(title)}${chip}</h3></div>${body}${foot ? `<div class="st-cf">${foot}</div>` : ''}</div>`;
 const swRow = (key: string, on: boolean, label: string, sub: string) => `<label class="st-sw-row"><input type="checkbox" class="st-sw" data-st-tog="${key}" ${on ? 'checked' : ''}><span><b>${esc(label)}</b><small>${esc(sub)}</small></span></label>`;
 
+type AiApp = { id: string; name: string; since: number; last?: number };
+const AI_APPS: [string, string, string][] = [['claude', 'Claude', 'Anthropic’s assistant'], ['chatgpt', 'ChatGPT', 'OpenAI’s assistant'], ['other', 'Other MCP app', 'Any app that can add an MCP connector']];
+const AI_URL = () => `${location.origin}/mcp`;
+function aiConnect(id: string) {
+  const name = (AI_APPS.find((a) => a[0] === id) ?? AI_APPS[2]!)[1];
+  const where = id === 'claude' ? 'In Claude, add a custom connector and paste the address.' : id === 'chatgpt' ? 'In ChatGPT, add a custom connector and paste the address.' : 'In your app, add an MCP server and paste the address.';
+  const { panel, close } = modal(`<span class="kicker">AI assistants</span><h2>Connect ${esc(name)}</h2>
+    <ol class="ai-steps"><li><b>Copy the server address</b><span class="st-key"><code data-no-tr>${esc(AI_URL())}</code><button type="button" class="st-copy" data-ai-copy>Copy</button></span></li><li><b>Add it to ${esc(name)}</b><small>${esc(where)}</small></li><li><b>Sign in to Raw Casino</b><small>${esc(name)} opens our sign-in page. Approve it and you’re connected.</small></li></ol>
+    <div class="ai-foot"><button class="st-save wide" data-ai-done>I’ve added it</button></div>`);
+  panel.querySelector('[data-ai-copy]')?.addEventListener('click', () => void aiCopy());
+  panel.querySelector('[data-ai-done]')?.addEventListener('click', () => {
+    const apps = ((stFlags().aiApps as AiApp[] | undefined) ?? []).filter((a) => a.id !== id);
+    setFlag('aiApps', [...apps, { id, name, since: Date.now() }]);
+    close();
+    toast(`${name} can now use your account, within what you’ve allowed.`, 'ok', { title: 'Connected' });
+    renderContent();
+  });
+}
+async function aiCopy() {
+  await navigator.clipboard?.writeText(AI_URL()).catch(() => undefined);
+  toast('Paste it into your assistant’s connector settings.', 'ok', { title: 'Address copied' });
+}
 function settingsPage() {
   const fl = stFlags();
-  const menu: [string, string][] = [['account', 'Account'], ['security', 'Security'], ['preferences', 'Preferences'], ['verification', 'Verification'], ['responsible', 'Responsible play']];
+  const menu: [string, string][] = [['account', 'Account'], ['security', 'Security'], ['preferences', 'Preferences'], ['assistants', 'AI assistants'], ['verification', 'Verification'], ['responsible', 'Responsible play']];
   let body = '';
   if (stSec === 'account') {
     const emailChip = prefs.email ? (fl.emailOk ? '<em class="st-chip ok">Verified</em>' : '<em class="st-chip">Not verified</em>') : '';
@@ -1283,6 +1305,18 @@ function settingsPage() {
       card('Privacy', `<p class="st-p">Choose what other players can see.</p>${swRow('ghost', !!fl.ghost, 'Ghost mode', 'Your name won’t show in the live bets feed or chat wins')}${swRow('hideStats', !!fl.hideStats, 'Hide your statistics', 'Others can’t see your wins, losses or wagered total')}${swRow('hideRace', fl.hideRace !== false, 'Hide your race statistics', 'Others can’t see where you place in races')}`) +
       card('Display and sound', `${swRow('sound', prefs.sound, 'Sound effects', 'Lobby sounds like wins and claims')}${swRow('motion', prefs.motion, 'Animations', 'Turn off to keep the lobby still')}${swRow('hideBal', prefs.hideBal, 'Hide balance', 'Show •••• in the header instead')}`) +
       card('Marketing', `${swRow('mEmail', fl.mEmail !== false, 'Email offers', 'Bonuses and news by email')}${swRow('mSms', !!fl.mSms, 'Text offers', 'Bonuses and news by text message')}`);
+  } else if (stSec === 'assistants') {
+    // players connect Claude, ChatGPT or any MCP app to their account; until the MCP server exists this is kept on this device
+    const apps = (fl.aiApps as AiApp[] | undefined) ?? [];
+    const row = ([k, n, d]: [string, string, string]) => `<div class="ai-app"><span class="ai-ic">${esc(n.slice(0, 1))}</span><span class="ai-tx"><b>${esc(n)}</b><small>${esc(d)}</small></span>${apps.some((a) => a.id === k) ? '<em class="st-chip ok">Connected</em>' : `<button class="st-ghost sm" data-ai-connect="${k}">Connect</button>`}</div>`;
+    const bet = !!fl.aiBet;
+    body =
+      card('Use Raw Casino from an AI assistant', `<p class="st-p">Ask Claude, ChatGPT or any app that supports MCP to check your balance, find a game or look up your bets. You choose what it can do and can disconnect it at any time.</p><div class="ai-apps">${AI_APPS.map(row).join('')}</div>`, '<span class="st-note">Preview: the MCP server isn’t live yet, so connections stay in this browser.</span>', '<em class="st-chip">New</em>') +
+      card('What assistants can do', `${swRow('aiRead', fl.aiRead !== false, 'Balance and history', 'See your balance, transactions and past bets')}${swRow('aiGames', fl.aiGames !== false, 'Find games', 'Search the lobby and open a game for you')}${swRow('aiBet', bet, 'Place bets', 'Play rounds for you. You confirm every bet in the assistant first')}${bet ? `<form class="st-form ai-max" data-st-form="aimax"><label class="st-f"><small>Most an assistant can bet per round</small><span class="st-cur-in"><i>$</i><input name="aiMax" inputmode="decimal" value="${esc(String(fl.aiMax ?? 10))}"></span></label></form>` : ''}`, bet ? '<button class="st-save" data-st-submit="aimax">Save</button>' : '') +
+      card('Connected assistants', apps.length
+        ? `<div class="st-tbl ai-tbl"><div class="st-tr st-th"><span>Assistant</span><span>Connected</span><span>Last used</span><span></span></div>${apps.map((a) => `<div class="st-tr"><span>${esc(a.name)}</span><span>${new Date(a.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>${a.last ? new Date(a.last).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Not yet'}</span><span class="st-cur"><button class="st-ghost sm" data-ai-revoke="${esc(a.id)}">Disconnect</button></span></div>`).join('')}</div>`
+        : '<p class="st-p ai-none">No assistants connected yet.</p>') +
+      card('Server address', `<p class="st-p">For any other MCP app, add this as a custom connector. It asks you to sign in to Raw Casino before it can do anything.</p><div class="st-f"><small>MCP server</small><span class="st-key"><code data-no-tr>${esc(AI_URL())}</code><button type="button" class="st-copy" data-ai-copy>Copy</button></span></div>`);
   } else if (stSec === 'verification') {
     const st = fl.kyc as string | undefined;
     const lvl = (n: number, t: string, d: string, done: boolean, cur: boolean) => `<div class="kv${done ? ' done' : ''}${cur ? ' cur' : ''}"><i>${done ? svg('check') : n}</i><span><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`;
@@ -1342,6 +1376,7 @@ function bindSettings(root: HTMLElement) {
         applyPrefs();
         renderTop();
       } else setFlag(k, i.checked);
+      if (k === 'aiBet') renderContent();
       toast('Your preference is saved.', 'ok', { title: 'Saved', ms: 2200 });
     }),
   );
@@ -1406,6 +1441,18 @@ async function settingsClick(t: HTMLElement) {
     renderContent();
     return true;
   }
+  const aic = t.closest<HTMLElement>('[data-ai-connect]');
+  if (aic) return aiConnect(aic.dataset.aiConnect!), true;
+  if (t.closest('[data-ai-copy]')) return void aiCopy(), true;
+  const air = t.closest<HTMLElement>('[data-ai-revoke]');
+  if (air) {
+    const apps = (stFlags().aiApps as AiApp[] | undefined) ?? [];
+    const gone = apps.find((a) => a.id === air.dataset.aiRevoke);
+    setFlag('aiApps', apps.filter((a) => a.id !== air.dataset.aiRevoke));
+    toast(`${gone?.name ?? 'The assistant'} can no longer use your account.`, 'info', { title: 'Disconnected' });
+    renderContent();
+    return true;
+  }
   if (t.closest('[data-st-kyc-reset]')) {
     setFlag('kyc', '');
     renderContent();
@@ -1433,6 +1480,12 @@ async function settingsClick(t: HTMLElement) {
   if (!form.reportValidity()) return true;
   const f = new FormData(form);
   const v = (k: string) => String(f.get(k) ?? '').trim();
+  if (kind === 'aimax') {
+    const n = Math.max(0, Math.round(Number(v('aiMax').replace(/[^0-9.]/g, '')) * 100) / 100);
+    setFlag('aiMax', n);
+    toast(n ? `An assistant can bet up to $${n} a round.` : 'Assistants can’t bet until you set an amount.', 'ok', { title: 'Saved' });
+    return true;
+  }
   if (kind === 'nick') {
     const want = v('nick').slice(0, 20);
     void state.api
@@ -4406,7 +4459,7 @@ async function boot() {
     if (t.closest('[data-rewards]')) return void openRewards();
     if (state.view === 'settings' && t.closest('.acs')) {
       void settingsClick(t).then((done) => done && undefined);
-      if (t.closest('[data-st-sec], [data-st-eye], [data-st-copykey], [data-st-tfa-off], [data-st-kyc-reset], [data-st-break], [data-st-submit]')) return;
+      if (t.closest('[data-st-sec], [data-st-eye], [data-st-copykey], [data-st-tfa-off], [data-st-kyc-reset], [data-st-break], [data-st-submit], [data-ai-connect], [data-ai-copy], [data-ai-revoke]')) return;
     }
     if (t.closest('[data-acs-close]')) {
       state.view = lastBrowse;

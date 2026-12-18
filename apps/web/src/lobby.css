@@ -5140,3 +5140,21 @@ body:has(.modal) .xr-alert { display: none !important; }
 .ac-rounds .rt-row.ac-sub .ac-th { width: 26px; height: 26px; opacity: .55; }
 .ac-rounds .rt-row.ac-sub .rt-who b { font-weight: 600; color: var(--text-2); }
 @keyframes page-in-k { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Settings → AI assistants */
+.ai-apps { display: flex; flex-direction: column; gap: 8px; }
+.ai-app { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 14px; border-radius: 14px; background: #161a1f; }
+.ai-ic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; background: #2c343c; color: #e8ecf0; font-weight: 800; font-size: 17px; }
+.ai-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-tx b { font-size: 15px; color: var(--text); }
+.ai-tx small { font-size: 13px; color: var(--text-2); }
+.ai-max { margin-top: 12px; max-width: 320px; }
+.ai-none { margin: 0; }
+.ai-tbl .st-tr { grid-template-columns: 1.4fr 1fr 1fr auto; }
+.ai-steps { list-style: none; counter-reset: ai; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.ai-steps li { counter-increment: ai; position: relative; padding-left: 40px; display: flex; flex-direction: column; gap: 6px; }
+.ai-steps li::before { content: counter(ai); position: absolute; left: 0; top: -2px; width: 26px; height: 26px; border-radius: 50%; background: #2c343c; color: #e8ecf0; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.ai-steps b { color: var(--text); font-size: 15px; }
+.ai-steps small { color: var(--text-2); font-size: 13.5px; line-height: 1.45; }
+.ai-foot { display: flex; margin-top: 22px; }
+@media (max-width: 767px) { .ai-tbl .st-tr { grid-template-columns: 1.4fr 1fr auto; } }
