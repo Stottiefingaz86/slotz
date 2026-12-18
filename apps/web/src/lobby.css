@@ -5411,3 +5411,10 @@ body:has(.modal) .xr-alert { display: none !important; }
 .ai-key code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 13px; color: var(--text-2); }
 .ai-key button { height: 36px; padding: 0 14px; border-radius: 9px; background: #232a31; color: var(--text); font-weight: 800; font-size: 13px; }
 .ai-key button:hover { background: #2c343c; }
+/* promo art: a mono glyph in holo foil on the purple topo art (Daily Race flag, Refer-A-Friend megaphone) */
+.pa-glyph { position: absolute; z-index: 1; right: 9%; top: 50%; width: 46%; max-width: 190px; aspect-ratio: 1; translate: 0 -50%; rotate: -8deg; pointer-events: none;
+  filter: drop-shadow(0 14px 22px rgba(20, 6, 60, 0.5)) drop-shadow(0 0 18px rgba(190, 160, 255, 0.3)); }
+.pa-glyph b { position: absolute; inset: 0; background: linear-gradient(125deg, rgba(255,255,255,.4), rgba(255,255,255,0) 40%, rgba(255,255,255,.25) 62%, rgba(255,255,255,0) 75%), var(--pk-holo, linear-gradient(135deg,#f0c8ff,#9fe8ff)) 40% 50% / 220% 220%;
+  filter: saturate(1.5); -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; animation: tca-drift 7s ease-in-out infinite alternate; }
+.pa-glyph.card { right: 12%; width: 38%; max-width: 150px; }
+@media (prefers-reduced-motion: reduce) { .pa-glyph b { animation: none; } }

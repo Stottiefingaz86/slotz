@@ -127,6 +127,8 @@ const CUSTOM: Record<string, string> = {
   // a card standing in front of another, a heart cut through it
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
+  // a megaphone with sound waves (Refer-A-Friend art)
+  megaphone: '<path fill="currentColor" d="M15.6 4.1c.86-.5 1.9.12 1.9 1.1v13.6c0 .98-1.04 1.6-1.9 1.1L9.9 16.6H8.8l.9 3.3c.2.76-.37 1.5-1.15 1.5H7.3c-.55 0-1.03-.37-1.16-.9L5.2 16.5a3.2 3.2 0 0 1-2.7-3.16v-2.7A3.2 3.2 0 0 1 5.7 7.45h4.2Z"/><path fill="currentColor" d="M19.5 9.1a1 1 0 0 1 1.4.2 4.5 4.5 0 0 1 0 5.4 1 1 0 1 1-1.6-1.2 2.5 2.5 0 0 0 0-3 1 1 0 0 1 .2-1.4Z"/><path fill="currentColor" d="M21.3 6.3a1 1 0 0 1 1.4.1 8.6 8.6 0 0 1 0 11.2 1 1 0 0 1-1.5-1.3 6.6 6.6 0 0 0 0-8.6 1 1 0 0 1 .1-1.4Z"/>',
   // Slots: a lucky 777 (our own drawing; Casino wears the cherries)
   reels: '<defs><mask id="r7a" maskUnits="userSpaceOnUse"><rect width="24" height="24" fill="#fff"/><path d="M7.80,4.60L16.00,4.60L16.40,6.00L15.80,8.30L12.70,19.60L9.00,19.60L12.00,8.60L7.20,8.60Z" fill="#000" stroke="#000" stroke-width="1.7" stroke-linejoin="round"/></mask><mask id="r7b" maskUnits="userSpaceOnUse"><rect width="24" height="24" fill="#fff"/><path d="M14.80,3.80L23.00,3.80L23.40,5.20L22.80,7.50L19.70,18.80L16.00,18.80L19.00,7.80L14.20,7.80Z" fill="#000" stroke="#000" stroke-width="1.7" stroke-linejoin="round"/></mask></defs><path fill="currentColor" mask="url(#r7a)" d="M0.80,5.40L9.00,5.40L9.40,6.80L8.80,9.10L5.70,20.40L2.00,20.40L5.00,9.40L0.20,9.40Z"/><path fill="currentColor" mask="url(#r7b)" d="M7.80,4.60L16.00,4.60L16.40,6.00L15.80,8.30L12.70,19.60L9.00,19.60L12.00,8.60L7.20,8.60Z"/><path fill="currentColor" d="M14.80,3.80L23.00,3.80L23.40,5.20L22.80,7.50L19.70,18.80L16.00,18.80L19.00,7.80L14.20,7.80Z"/>',
   support: '<path fill="currentColor" d="M12 2.8a8.2 8.2 0 0 0-8.2 8.2v4.6A2.6 2.6 0 0 0 6.4 18.2h1a1.2 1.2 0 0 0 1.2-1.2v-4.6a1.2 1.2 0 0 0-1.2-1.2H5.9V11a6.1 6.1 0 0 1 12.2 0v.2h-1.5a1.2 1.2 0 0 0-1.2 1.2V17a1.2 1.2 0 0 0 1.2 1.2h1.5v.1c0 .65-.53 1.2-1.2 1.2h-3.2a1.4 1.4 0 1 0 0 2.1h3.2a3.3 3.3 0 0 0 3.3-3.3V11A8.2 8.2 0 0 0 12 2.8Z"/>',
@@ -1587,7 +1589,7 @@ const nextMonday = () => {
   const day = (d.getUTCDay() + 6) % 7;
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 7);
 };
-type Promo = { id: string; title: string; sub: string; art: string; pos?: string; ends: 'week' | 'always' | 'soon' | 'day'; go: string };
+type Promo = { id: string; title: string; sub: string; art: string; pos?: string; /** a glyph in holo foil on the purple topo art, in place of a picture */ glyph?: string; ends: 'week' | 'always' | 'soon' | 'day'; go: string };
 const PROMOS: Promo[] = [
   {
     id: 'gotw',
@@ -1600,14 +1602,19 @@ const PROMOS: Promo[] = [
   { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'art/banners/missions.jpg?v=2', ends: 'week', go: 'data-missions' },
   { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'art/banners/vip-match.jpg?v=2', ends: 'always', go: 'data-view="vip"' },
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'art/banners/packs.jpg', ends: 'always', go: 'data-view="packs"' },
-  { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'art/refer/promo.jpg?v=2', pos: '90% 50%', ends: 'always', go: 'data-refer' },
+  { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'art/banners/race.jpg', glyph: 'megaphone', ends: 'always', go: 'data-refer' },
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'art/banners/rewards.jpg?v=3', ends: 'always', go: 'data-rewards' },
-  { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'crash', ends: 'day', go: 'data-view="races"' },
+  { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'art/banners/race.jpg', glyph: 'races', ends: 'day', go: 'data-view="races"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'art/banners/tournaments.jpg?v=1', ends: 'always', go: 'data-view="tournaments"' },
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
 const PROMO_VIEWS = new Set(['promos', 'races', 'tournaments', 'challenges']);
 function promoArt(p: Promo, card = false) {
+  // a mono glyph stamped in holo foil on the house purple art (as the race popup's flag)
+  if (p.glyph) {
+    const ink = svg(p.glyph, 'x').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/currentColor/g, '#000');
+    return `<img src="art/banners/race.jpg" alt="" loading="lazy" decoding="async" style="object-position:100% 50%"><i class="pa-glyph${card ? ' card' : ''}" aria-hidden="true" style="--m:url('data:image/svg+xml,${encodeURIComponent(ink)}')"><b></b></i>`;
+  }
   const src = p.art.includes('/') ? p.art : (byId(p.art)?.promo ?? '');
   // banner art leaves its left side empty for copy: on a card, zoom in on the artwork so it fills the frame
   const zoom = card && /^art\/(banners|refer)\//.test(src) ? ';transform:scale(1.35);transform-origin:86% 50%' : '';

@@ -7,7 +7,7 @@ import { DEFAULT_PAGES, PRIVATE_VIEWS, ROUTES, pathOf, renderText, slugify, type
 import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { barChart, C, lineChart } from './charts.js';
-import { $, $$, ago, dateTime, download, errMsg, esc, modal, money, mult, num, pct, shortDay, toast, usd } from './ui.js';
+import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, pct, shortDay, toast, usd } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 import { brandingPage } from './branding.js';
 import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -26,6 +26,13 @@ const daysAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString().slic
 let api: PlatformClient;
 let me: SafeUser;
 let games: GameEntry[] = [];
+/** dollars only: every amount shows in US dollars at the reporting rates in settings, whatever coin it was played in */
+let FX: Record<string, number> = {};
+let fxLoaded = false;
+const money = (micros: number, currency = 'USD') => {
+  const v = (micros * (FX[currency] ?? 1)) / 1_000_000;
+  return `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 let operators: Operator[] = [];
 
 const filters = { range: '30', from: daysAgo(29), to: today(), operatorId: '', gameId: '' };
@@ -299,6 +306,10 @@ async function route() {
     if (a.dataset.nav === page) a.scrollIntoView({ block: 'nearest' });
   });
   $('[data-filters]').style.display = 'none';
+  if (!fxLoaded) {
+    FX = (await call<Settings>('settings').catch(() => null))?.fxToUsd ?? {};
+    fxLoaded = true;
+  }
   const host = $('[data-page]');
   host.classList.add('loading');
   try {
@@ -1301,9 +1312,9 @@ async function playersPage(q: URLSearchParams) {
       ${siteMode() === 'real' ? `<a class="btn ghost sm" href="#/players?q=${encodeURIComponent(search)}&op=${op}&g=${guests ? '0' : '1'}">${guests ? 'Accounts only' : 'Include visitors'}</a>` : ''}
       ${can('players:write') ? '<button class="btn gold sm" type="button" data-newtest style="margin-left:auto">New test account</button>' : ''}
     </form>
-    <div class="card"><table class="tbl click"><thead><tr><th>Player</th><th>Email</th><th>Operator</th><th>Currency</th><th>Country</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>
-    ${r.rows.length ? '' : `<tr><td colspan="8" class="muted">No players yet. Players appear here when they register on the site, or make a test account.</td></tr>`}
-    ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}"><td class="mono">${esc(p.name ?? p.externalId)}${p.test ? ' <span class="pill">test</span>' : ''}${((p as Player & { tags?: string[] }).tags ?? []).map((t) => (t === 'shared-device' ? ' <span class="pill warn" title="Shares a browser with another account: sits out rain until checked in Player 360">Shared device</span>' : t === 'device-ok' ? '' : ` <span class="tag">#${esc(t)}</span>`)).join('')}</td><td>${esc(p.email ?? '—')}</td><td>${esc(opName(p.operatorId))}</td><td>${esc(p.currency)}</td><td>${esc(p.country ?? '—')}</td><td class="muted">${new Date(p.createdAt).toLocaleDateString('en-GB')}</td><td class="muted">${ago(p.lastSeenAt)}</td><td>${p.blocked ? statusPill('blocked') : statusPill('active')}</td></tr>`).join('')}
+    <div class="card"><table class="tbl click"><thead><tr><th>Player</th><th>Email</th><th>Operator</th><th>Country</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>
+    ${r.rows.length ? '' : `<tr><td colspan="7" class="muted">No players yet. Players appear here when they register on the site, or make a test account.</td></tr>`}
+    ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}"><td class="mono">${esc(p.name ?? p.externalId)}${p.test ? ' <span class="pill">test</span>' : ''}${((p as Player & { tags?: string[] }).tags ?? []).map((t) => (t === 'shared-device' ? ' <span class="pill warn" title="Shares a browser with another account: sits out rain until checked in Player 360">Shared device</span>' : t === 'device-ok' ? '' : ` <span class="tag">#${esc(t)}</span>`)).join('')}</td><td>${esc(p.email ?? '—')}</td><td>${esc(opName(p.operatorId))}</td><td>${esc(p.country ?? '—')}</td><td class="muted">${new Date(p.createdAt).toLocaleDateString('en-GB')}</td><td class="muted">${ago(p.lastSeenAt)}</td><td>${p.blocked ? statusPill('blocked') : statusPill('active')}</td></tr>`).join('')}
     </tbody></table>
     ${pager(r.total, off, (o) => `#/players?q=${encodeURIComponent(search)}&op=${op}&o=${o}`)}</div>`);
   $('[data-ps]').addEventListener('submit', (e) => {
@@ -1407,7 +1418,7 @@ async function playerPage(id: string, tab = 'overview') {
   const p = d.player;
   const cur = p.currency;
   // dollar coins show as $ (as players see them); anything else keeps its code
-  const m = (x: number) => (['USDT', 'USDC', 'USD'].includes(cur) ? `${x < 0 ? '−' : ''}$${(Math.abs(x) / M).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : money(x, cur));
+  const m = (x: number) => money(x, cur);
   title(p.name ?? p.externalId);
   const when = (t: number | null | undefined) => (t ? `${new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · ${ago(t)}` : '—');
   const pill = (t: string, cls = '') => `<span class="pill ${cls}">${esc(t)}</span>`;
@@ -1465,7 +1476,7 @@ async function playerPage(id: string, tab = 'overview') {
     </section>`;
   const overview = `${profileCard}<section class="cols2">
       <div class="card"><div class="card-h"><h2>Account</h2></div>
-        <dl class="dl">${p.email ? `<dt>Email</dt><dd>${esc(p.email)}</dd>` : ''}<dt>Username</dt><dd>${esc(p.name ?? '—')}</dd><dt>Player id</dt><dd class="mono">${esc(p.id)}</dd><dt>Operator</dt><dd>${esc(opName(p.operatorId))}</dd><dt>Currency</dt><dd>${esc(cur)}</dd><dt>Country</dt><dd>${esc(p.country ?? '—')}</dd>
+        <dl class="dl">${p.email ? `<dt>Email</dt><dd>${esc(p.email)}</dd>` : ''}<dt>Username</dt><dd>${esc(p.name ?? '—')}</dd><dt>Player id</dt><dd class="mono">${esc(p.id)}</dd><dt>Operator</dt><dd>${esc(opName(p.operatorId))}</dd><dt>Country</dt><dd>${esc(p.country ?? '—')}</dd>
         <dt>Joined</dt><dd>${when(p.createdAt)}</dd><dt>Last seen</dt><dd>${when(p.lastSeenAt)}</dd><dt>First deposit</dt><dd>${when(d.money.firstDepositAt)}</dd><dt>Last deposit</dt><dd>${when(d.money.lastDepositAt)}</dd><dt>Last played</dt><dd>${when(d.play.lastPlayedAt)}</dd><dt>Best win</dt><dd>${d.play.best ? mult(d.play.best) : '—'}</dd></dl>
       </div>
       <div class="card"><div class="card-h"><h2>Games played</h2><span class="muted small">real money</span></div>
@@ -1797,11 +1808,11 @@ async function reportsPage() {
   page(`
     <div class="page-h"><p class="muted">Daily rows per operator × game × currency. Amounts in each row's own currency; totals in USD-equivalent at the reporting rates in settings.</p><button class="btn ghost sm" data-csv>Export CSV</button></div>
     <section class="kpis four"><div class="kpi"><span>Turnover</span><b>${usd(tot.stake, true)}</b></div><div class="kpi"><span>Wins</span><b>${usd(tot.win, true)}</b></div><div class="kpi"><span>GGR</span><b>${usd(tot.stake - tot.win, true)}</b></div><div class="kpi"><span>RTP</span><b>${pct(tot.stake ? tot.win / tot.stake : 0)}</b></div></section>
-    <div class="card"><table class="tbl"><thead><tr><th>Day</th><th>Operator</th><th>Game</th><th>Cur.</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">Wins</th><th class="r">GGR</th><th class="r">RTP</th><th class="r">GGR (USD)</th></tr></thead><tbody>
+    <div class="card"><table class="tbl"><thead><tr><th>Day</th><th>Operator</th><th>Game</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">Wins</th><th class="r">GGR</th><th class="r">RTP</th></tr></thead><tbody>
     ${rows
       .slice(0, 400)
-      .map((r) => `<tr><td class="nowrap">${shortDay(r.day)}</td><td>${esc(opName(r.operatorId))}</td><td>${esc(gameName(r.gameId))}</td><td>${esc(r.currency)}</td><td class="r num">${num(r.rounds)}</td><td class="r num">${money(r.stake, r.currency)}</td><td class="r num">${money(r.win, r.currency)}</td><td class="r num ${r.stake - r.win < 0 ? 'neg' : ''}">${money(r.stake - r.win, r.currency)}</td><td class="r num">${pct(r.stake ? r.win / r.stake : 0)}</td><td class="r num">${usd((r.stake - r.win) * fx(r.currency))}</td></tr>`)
-      .join('') || '<tr><td colspan="10" class="muted">No activity in this range.</td></tr>'}
+      .map((r) => `<tr><td class="nowrap">${shortDay(r.day)}</td><td>${esc(opName(r.operatorId))}</td><td>${esc(gameName(r.gameId))}</td><td class="r num">${num(r.rounds)}</td><td class="r num">${money(r.stake, r.currency)}</td><td class="r num">${money(r.win, r.currency)}</td><td class="r num ${r.stake - r.win < 0 ? 'neg' : ''}">${money(r.stake - r.win, r.currency)}</td><td class="r num">${pct(r.stake ? r.win / r.stake : 0)}</td></tr>`)
+      .join('') || '<tr><td colspan="8" class="muted">No activity in this range.</td></tr>'}
     </tbody></table>${rows.length > 400 ? '<p class="muted small">Showing 400 rows; the CSV has all of them.</p>' : ''}</div>`);
   $('[data-csv]').addEventListener('click', () => {
     const head = 'day,operator,game,currency,rounds,turnover,wins,ggr,rtp,ggr_usd,players,features,bonus_buys,big_wins';
