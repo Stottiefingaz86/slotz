@@ -3,8 +3,8 @@
  * Files are fetched straight away and decoded once audio is unlocked by the first tap; a sound whose file
  * is missing simply stays silent. The game header's sound switch turns them on and off (setOn).
  */
-type Name = 'bet_up' | 'bet_down' | 'panel_open' | 'panel_close' | 'error' | 'balance_win' | 'pack_crinkle' | 'pack_start' | 'pack_tear' | 'pack_reel_start' | 'pack_reel_tick' | 'pack_reel_tension' | 'pack_land' | 'prize_epic' | 'prize_legendary' | 'rain_make' | 'rain_join' | 'rain_start' | 'rain_alert' | 'count_loop' | 'count_end' | 'coin_land' | 'nugget_fly' | 'nugget_land';
-const NAMES: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error', 'balance_win', 'pack_crinkle', 'pack_start', 'pack_tear', 'pack_reel_start', 'pack_reel_tick', 'pack_reel_tension', 'pack_land', 'prize_epic', 'prize_legendary', 'rain_make', 'rain_join', 'rain_start', 'rain_alert', 'count_loop', 'count_end', 'coin_land', 'nugget_fly', 'nugget_land'];
+type Name = 'bet_up' | 'bet_down' | 'panel_open' | 'panel_close' | 'error' | 'balance_win' | 'pack_crinkle' | 'pack_start' | 'pack_tear' | 'pack_reel_start' | 'pack_reel_tick' | 'pack_reel_tension' | 'pack_land' | 'prize_epic' | 'prize_legendary' | 'rain_make' | 'rain_join' | 'rain_start' | 'rain_alert' | 'rain_win' | 'count_loop' | 'count_end' | 'coin_land' | 'nugget_fly' | 'nugget_land';
+const NAMES: Name[] = ['bet_up', 'bet_down', 'panel_open', 'panel_close', 'error', 'balance_win', 'pack_crinkle', 'pack_start', 'pack_tear', 'pack_reel_start', 'pack_reel_tick', 'pack_reel_tension', 'pack_land', 'prize_epic', 'prize_legendary', 'rain_make', 'rain_join', 'rain_start', 'rain_alert', 'rain_win', 'count_loop', 'count_end', 'coin_land', 'nugget_fly', 'nugget_land'];
 
 // games live at <lobby>/games/<id>/, the lobby at <lobby>/
 const base = () => new URL(location.pathname.includes('/games/') ? '../../sfx/shared/' : 'sfx/shared/', document.baseURI).href;

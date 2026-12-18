@@ -44,7 +44,7 @@ export interface PanelCtx {
   openRewards: () => void;
   go: (view: string) => void;
   errMsg: (e: unknown) => string;
-  sfx: (name: 'rain_make' | 'rain_join' | 'rain_start' | 'rain_alert') => void;
+  sfx: (name: 'rain_make' | 'rain_join' | 'rain_start' | 'rain_alert' | 'rain_win') => void;
   /** the balance changed on the platform (a rain paid out): fetch it */
   refreshBalance: () => void;
 }
@@ -456,7 +456,7 @@ function rainDrawn(d: Rain) {
   if (d.winnerCount) post(rainCard(`${name} drawn`, `<b>${fmtUsd(d.potUsd)}</b> shared by <b>${d.winnerCount}</b> of ${d.entrants} players, <b>${fmtUsd(d.eachUsd ?? 0)}</b> each:`, d.winnerNames ?? [], Math.max(0, d.winnerCount - (d.winnerNames?.length ?? 0))));
   if (!d.joined) return;
   if (d.wonUsd) {
-    c.sfx('rain_join');
+    c.sfx('rain_win');
     if (!el.hidden && tab === 'chat') shower(26, 1800);
     c.refreshBalance();
     c.toast(`${fmtUsd(d.wonUsd)} from the ${name.toLowerCase()} landed in your balance.`, 'ok', { title: 'You caught the rain!', ms: 7000 });

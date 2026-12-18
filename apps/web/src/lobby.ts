@@ -462,11 +462,13 @@ const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ?
 
 /** games whose tile art carries the Raw Studio logo, in the order of art/tile-logos.png (a mask of each logo's letters,
  *  so the logo can be lit as foil exactly where it's printed) */
+/** tiles whose Raw Studio lockup sits exactly where another tile's does share its holo mask */
+const LOGO_SAME: Record<string, string> = { craps: 'roulette' };
 const TILE_LOGOS = ['blackjack', 'chicken', 'crash', 'plinko', 'wheel', 'thunder-wheel', 'lantern-lode', 'emerald-fortune', 'gold-bullion', 'tycoon-street', 'dice', 'roulette'];
 function tile(g: LobbyGame) {
   const src = g.tile ?? g.thumb;
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
-  const li = TILE_LOGOS.indexOf(g.id);
+  const li = TILE_LOGOS.indexOf(LOGO_SAME[g.id] ?? g.id);
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
     ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${isNew(g) ? `<span class="t-new">${svg('new')}New</span>` : ''}
     <div class="tile-acts">
