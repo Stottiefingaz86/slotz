@@ -116,10 +116,11 @@ function simulateOnce() {
     return b;
   };
   const ground = plane(new CANNON.Vec3(0, 0, 0), new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
-  plane(new CANNON.Vec3(-1.7, 0, 0), new CANNON.Vec3(0, 1, 0), Math.PI / 2);
-  plane(new CANNON.Vec3(1.7, 0, 0), new CANNON.Vec3(0, 1, 0), -Math.PI / 2);
-  plane(new CANNON.Vec3(0, 0, -1.0), new CANNON.Vec3(0, 1, 0), 0);
-  plane(new CANNON.Vec3(0, 0, 0.95), new CANNON.Vec3(0, 1, 0), Math.PI);
+  const rails: CANNON.Body[] = [];
+  rails.push(plane(new CANNON.Vec3(-1.7, 0, 0), new CANNON.Vec3(0, 1, 0), Math.PI / 2));
+  rails.push(plane(new CANNON.Vec3(1.7, 0, 0), new CANNON.Vec3(0, 1, 0), -Math.PI / 2));
+  rails.push(plane(new CANNON.Vec3(0, 0, -1.0), new CANNON.Vec3(0, 1, 0), 0));
+  rails.push(plane(new CANNON.Vec3(0, 0, 0.95), new CANNON.Vec3(0, 1, 0), Math.PI));
   const h = S / 2;
   const side = Math.random() < 0.5 ? -1 : 1;
   const throwV = new CANNON.Vec3(-side * R(0.8, 2.4), R(-2.2, 0), R(1.0, 2.6));
@@ -133,10 +134,11 @@ function simulateOnce() {
     world.addBody(b);
     return b;
   });
-  const events: { t: number; kind: 'land' | 'clash'; die: number; v: number }[] = [];
+  const events: { t: number; kind: 'land' | 'clash' | 'wall'; die: number; v: number; at?: THREE.Vector3 }[] = [];
   const landed = new Set<number>();
   let lastClash = -1;
   const lastHit: number[] = [];
+  const lastWall: number[] = [];
   let now = 0;
   bodies.forEach((b, i) =>
     b.addEventListener('collide', (e: { body: CANNON.Body; contact: CANNON.ContactEquation }) => {
@@ -146,7 +148,14 @@ function simulateOnce() {
         if (v > 0.9 && now - (lastHit[i] ?? -1) > 0.07) (lastHit[i] = now), events.push({ t: now, kind: 'land', die: i, v });
         landed.add(i);
       }
-      else if (bodies.includes(e.body) && v > 1.2 && now - lastClash > 0.12) (lastClash = now), events.push({ t: now, kind: 'clash', die: i, v });
+      else if (bodies.includes(e.body) && v > 1.2 && now - lastClash > 0.12) {
+        lastClash = now;
+        const o2 = bodies[1 - i]!;
+        events.push({ t: now, kind: 'clash', die: i, v, at: new THREE.Vector3((b.position.x + o2.position.x) / 2, (b.position.y + o2.position.y) / 2, (b.position.z + o2.position.z) / 2) });
+      } else if (rails.includes(e.body) && v > 1.4 && now - (lastWall[i] ?? -1) > 0.15) {
+        lastWall[i] = now;
+        events.push({ t: now, kind: 'wall', die: i, v, at: new THREE.Vector3(b.position.x, b.position.y, b.position.z) });
+      }
     }),
   );
   const frames: Frame[] = [];
@@ -226,7 +235,7 @@ export function mountDice(host: HTMLElement): Dice3D {
     scene.add(m);
     return m;
   });
-  // a soft light trail behind each die while it's in the air
+  // impacts: a quick flash where the dice clash or strike the rail, and a small shake of the view
   const glowTex = (() => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -239,33 +248,37 @@ export function mountDice(host: HTMLElement): Dice3D {
     g.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
   })();
-  const TRAIL = 26;
-  const trails = dice.map(() => {
-    const pts = Array.from({ length: TRAIL }, () => new THREE.Vector3(0, -10, 0));
-    const sprites = pts.map((_, k) => {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-      sp.scale.setScalar(S * (1.5 - (k / TRAIL) * 1.1));
-      scene.add(sp);
-      return sp;
-    });
-    return { pts, sprites, a: 0 };
-  });
-  const stepTrails = (dt: number) => {
-    dice.forEach((m, i) => {
-      const tr = trails[i]!;
-      const airborne = m.position.y > S / 2 + 0.08;
-      tr.a += ((airborne ? 1 : 0) - tr.a) * Math.min(1, dt * (airborne ? 12 : 5));
-      // two points a frame (the second halfway back to the last), so fast movement stays a continuous streak
-      const prev = tr.pts[0]!;
-      tr.pts.pop();
-      tr.pts.pop();
-      tr.pts.unshift(prev.clone().lerp(m.position, 0.5));
-      tr.pts.unshift(m.position.clone());
-      tr.sprites.forEach((sp, k) => {
-        sp.position.copy(tr.pts[k]!);
-        (sp.material as THREE.SpriteMaterial).opacity = tr.a * 0.55 * (1 - k / TRAIL) ** 1.3;
-      });
-    });
+  const flashes: { sp: THREE.Sprite; age: number; life: number; size: number }[] = [];
+  const flash = (p: THREE.Vector3, k: number) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    sp.position.copy(p);
+    scene.add(sp);
+    flashes.push({ sp, age: 0, life: 0.32, size: S * (1.4 + k * 1.6) });
+  };
+  let shakeK = 0;
+  const shake = (k: number) => void (shakeK = Math.max(shakeK, k));
+  const camBase = new THREE.Vector3();
+  const stepFx = (dt: number) => {
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const f = flashes[i]!;
+      f.age += dt;
+      const u = f.age / f.life;
+      if (u >= 1) {
+        scene.remove(f.sp);
+        f.sp.material.dispose();
+        flashes.splice(i, 1);
+        continue;
+      }
+      f.sp.scale.setScalar(f.size * (0.6 + u * 0.8));
+      f.sp.material.opacity = 0.85 * (1 - u) ** 2;
+    }
+    camera.position.copy(camBase);
+    if (shakeK > 0.002) {
+      const t = performance.now() / 1000;
+      camera.position.x += Math.sin(t * 91) * shakeK * 0.05;
+      camera.position.y += Math.sin(t * 77 + 1.3) * shakeK * 0.04;
+      shakeK *= Math.exp(-dt * 9);
+    }
   };
   const rest = (i: number) => new THREE.Vector3(i ? 0.5 : -0.45, S / 2, i ? 0.15 : -0.1);
 
@@ -275,7 +288,7 @@ export function mountDice(host: HTMLElement): Dice3D {
     last = now;
     glowO += ((glowOn ? 1 : 0) - glowO) * Math.min(1, dt * 4);
     void glowO;
-    stepTrails(dt);
+    stepFx(dt);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   };
@@ -288,6 +301,7 @@ export function mountDice(host: HTMLElement): Dice3D {
     camera.position.set(0, 4.3, 4.4).multiplyScalar(Math.max(1, 1.3 / camera.aspect));
     camera.lookAt(0, 0, 0.15);
     camera.updateProjectionMatrix();
+    camBase.copy(camera.position);
   };
   new ResizeObserver(resize).observe(host);
   resize();
@@ -336,7 +350,13 @@ export function mountDice(host: HTMLElement): Dice3D {
           for (const [k, e] of sim.events.entries()) {
             if (!fired.has(k) && t >= e.t) {
               fired.add(k);
-              e.kind === 'land' ? o.onHit?.(e.die, e.v) : o.onClash?.(e.v);
+              if (e.kind === 'land') o.onHit?.(e.die, e.v);
+              else {
+                o.onClash?.(e.v);
+                const k = Math.min(1, e.v / 6);
+                if (e.at) flash(e.at, k);
+                shake(e.kind === 'clash' ? 0.5 + k * 0.6 : 0.3 + k * 0.5);
+              }
             }
           }
           if (t * 60 >= sim.frames.length - 1) {
