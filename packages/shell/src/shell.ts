@@ -128,7 +128,7 @@ export class Shell {
     return `
       <div class="sm-top">
         <div class="sm-group sm-glass">
-          <button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button><span class="sep"></span>
+          ${window.parent !== window ? '' : `<button class="sm-ib" data-a="home" aria-label="Home">${icons.home}</button><span class="sep"></span>`}
           <button class="sm-ib" data-a="menu" aria-label="Menu, paytable and rules">${icons.menu}</button><span class="sep"></span>
           <button class="sm-ib" data-a="sound" aria-label="Sound"></button>
         </div>

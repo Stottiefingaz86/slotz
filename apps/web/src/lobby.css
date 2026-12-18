@@ -4329,14 +4329,14 @@ html:has(body > .modal) body, body.sx-open { overflow: visible !important; }
 
 /* ---- phones: sign in, sign-up and the wallet are full-screen popups (Stake-style), not bottom drawers ---- */
 @media (max-width: 767px) {
-  .modal:has(> .modal-panel:is(.ob-panel, .au-panel, .wl-panel)) { padding: 0 !important; place-items: stretch; align-items: stretch; background: #0e1114; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .modal > .modal-panel:is(.ob-panel, .au-panel, .wl-panel) { width: 100% !important; max-width: none !important; height: 100dvh !important; max-height: 100dvh !important; margin: 0 !important;
+  .modal:has(> .modal-panel:is(.ob-panel:not(.ob-panel-spins), .au-panel, .wl-panel)) { padding: 0 !important; place-items: stretch; align-items: stretch; background: #0e1114; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .modal > .modal-panel:is(.ob-panel:not(.ob-panel-spins), .au-panel, .wl-panel) { width: 100% !important; max-width: none !important; height: 100dvh !important; max-height: 100dvh !important; margin: 0 !important;
     border: 0 !important; border-top: env(safe-area-inset-top) solid transparent !important; border-radius: 0 !important; box-shadow: none !important;
     opacity: 0; transform: translateY(18px) !important; transition: transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 220ms ease !important; }
-  .modal.open > .modal-panel:is(.ob-panel, .au-panel, .wl-panel) { opacity: 1; transform: none !important; }
-  .modal-panel:is(.ob-panel, .au-panel, .wl-panel) > .sheet-grip { display: none !important; }
-  .modal-panel:is(.ob-panel, .au-panel) { padding-bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
-  .modal-panel.ob-panel > .modal-x, .modal-panel.ob-panel:has(> .sheet-grip) > .modal-x { top: 14px !important; right: 12px; }
+  .modal.open > .modal-panel:is(.ob-panel:not(.ob-panel-spins), .au-panel, .wl-panel) { opacity: 1; transform: none !important; }
+  .modal-panel:is(.ob-panel:not(.ob-panel-spins), .au-panel, .wl-panel) > .sheet-grip { display: none !important; }
+  .modal-panel:is(.ob-panel:not(.ob-panel-spins), .au-panel) { padding-bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
+  .modal-panel.ob-panel:not(.ob-panel-spins) > .modal-x, .modal-panel.ob-panel:not(.ob-panel-spins):has(> .sheet-grip) > .modal-x { top: 14px !important; right: 12px; }
   .modal-panel.au-panel > .modal-x { top: 16px !important; right: 14px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; }
   .modal-panel.au-panel { padding-top: 22px !important; }
   .modal-panel.wl-panel .wl-body { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
@@ -4742,3 +4742,59 @@ body.standalone [data-get-app] { display: none !important; }
   body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) .mp-ind { opacity: 0; transform: translateX(calc(var(--at, 0) * 44px)) !important; transition: opacity 90ms ease !important; }
   body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) button.on { color: var(--text) !important; }
 }
+/* Games For You on the game page: the same game tiles as the lobby, three to a row */
+.pl-fyl.pl-tiles { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 12px 10px !important; }
+.pl-tiles .tile { width: auto; }
+/* Games For You tiles: room under each row for its "playing" line */
+.pl-fyl.pl-tiles { row-gap: 34px !important; padding-bottom: 22px; }
+/* game page tables on phones: short headers, tighter cells, every column fits */
+@media (max-width: 767px) {
+  .pl-tb .af-long { display: none; } .pl-tb .af-short { display: inline; }
+  .pl-tb th, .pl-tb td { padding: 12px 10px; }
+  .pl-tb th:first-child, .pl-tb td:first-child { padding-left: 14px; }
+  .pl-tb th:last-child, .pl-tb td:last-child { padding-right: 14px; }
+  .pl-tb.wins th:nth-child(2), .pl-tb.wins td:nth-child(2) { display: none; }
+  .pl-tb.wins td:first-child { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+}
+/* phones: the game gets the whole screen under its bar; stats, tournaments and game info are simply further down
+ * (scroll), with no peeking tab taking height from the game */
+@media (max-width: 767px) {
+  .player:not(.mini) .player-body { height: calc(100dvh - 52px - env(safe-area-inset-top)) !important; }
+  .player:not(.mini) .pl-info .pl-info-h { display: none !important; }
+  .player:not(.mini) .pl-info { padding-top: 14px !important; border-radius: 0 !important; }
+}
+/* game details: hierarchy. Title, then a quiet meta line (not chips), then underline tabs, then small filter pills */
+.pl-meta { gap: 0; row-gap: 6px; margin-top: 6px; }
+.pl-chip { display: inline; height: auto; padding: 0; border-radius: 0; background: none; font-size: 13.5px; font-weight: 600; color: #7d8792; }
+.pl-chip b { color: #c3cad2; font-weight: 700; }
+.pl-chip + .pl-chip::before { content: ''; display: inline-block; width: 3px; height: 3px; margin: 0 10px; border-radius: 50%; background: #4a535c; vertical-align: middle; }
+.pl-meta .vip2, .pl-meta > :not(.pl-chip) { margin-left: 12px; }
+.pl-tabs { display: flex; gap: 26px; margin: 22px 0 16px; padding: 0; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07); }
+.pl-tabs button { position: relative; height: 44px; padding: 0; border-radius: 0; background: none !important; font-size: 15px; font-weight: 700; color: #7d8792; }
+.pl-tabs button.on { color: var(--text); }
+.pl-tabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--text); }
+.pl-subs { gap: 6px; margin-bottom: 14px; }
+.pl-subs button { height: 30px; padding: 0 12px; border-radius: 8px; background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 12.5px; font-weight: 700; color: #8f99a6; }
+.pl-subs button:hover { background: rgba(255, 255, 255, 0.03); color: var(--text); }
+.pl-subs button.on { background: #2c343c; box-shadow: none; color: var(--text); }
+@media (max-width: 767px) {
+  .pl-tabs { width: 100%; gap: 22px; margin: 18px 0 14px; }
+  .pl-tabs button { flex: none; height: 42px; padding: 0; font-size: 14px; }
+  .pl-subs button { height: 30px; padding: 0 11px; font-size: 12.5px; }
+  .pl-chip { font-size: 13px; }
+}
+.pl-meta { display: block; line-height: 1.9; }
+.pl-meta .vip2 { display: inline-flex; vertical-align: middle; margin-left: 10px; }
+
+/* phones: "your free spins are ready" is a popup card in the middle of the screen, not a full screen */
+@media (max-width: 767px) {
+  .modal:has(> .modal-panel.ob-panel-spins) { display: grid !important; place-items: center !important; align-items: center !important; padding: 16px !important; }
+  .modal > .modal-panel.ob-panel-spins { position: relative; inset: auto !important; width: 100% !important; max-width: 400px !important; height: auto !important; max-height: calc(100dvh - 32px) !important; margin: 0 !important;
+    border-radius: 22px !important; overflow: hidden auto; padding-bottom: 6px !important; opacity: 0; transform: scale(0.96) !important; transition: transform 300ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 200ms ease !important; }
+  .modal.open > .modal-panel.ob-panel-spins { opacity: 1; transform: none !important; }
+  .modal-panel.ob-panel-spins > .sheet-grip { display: none !important; }
+  .modal-panel.ob-panel-spins > .modal-x { top: 12px !important; right: 12px !important; }
+  .modal-panel.ob-panel-spins .ob-spins-art { height: 200px; }
+  .modal-panel.ob-panel-spins .ob-sub { font-size: 14px; line-height: 1.5; }
+}
+.seo-more:focus:not(:focus-visible) { outline: none; box-shadow: none; }

@@ -285,7 +285,9 @@ function applyMeta() {
 function renderSeo() {
   const el = document.querySelector<HTMLElement>('[data-seo]');
   if (!el) return;
-  const m = currentSeo();
+  // the copy follows the address one level up when a page has none of its own: a game (casino/games/…) shows the
+  // Casino page's copy, as games don't have their own (their tab title and search description stay per game)
+  const m = onGamePath() ? pageSeo(seo, 'home', brandName()) : currentSeo();
   const isGuide = !!guideOf(state.view) || state.view === 'guides';
   if (!m || !m.body || isGuide || state.q.trim()) {
     el.hidden = true;
@@ -3029,13 +3031,13 @@ const agoT = (t: number) => {
 };
 const usdM = (m: number) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 function periodTable(ps: GameStats['periods']) {
-  return `<div class="pl-tw"><table class="pl-tb"><thead><tr><th>Period</th><th>RTP</th><th>Total wagered</th><th>Total bets</th></tr></thead><tbody>${ps
+  return `<div class="pl-tw"><table class="pl-tb"><thead><tr><th>Period</th><th>RTP</th><th><span class="af-long">Total wagered</span><span class="af-short">Wagered</span></th><th><span class="af-long">Total bets</span><span class="af-short">Bets</span></th></tr></thead><tbody>${ps
     .map((p) => `<tr><td>${esc(p.label)}</td><td>${p.rtp == null ? '—' : `${(p.rtp * 100).toFixed(2)}%`}</td><td>${p.bets ? usdM(p.wagered) : '—'}</td><td>${p.bets.toLocaleString('en-US')}</td></tr>`)
     .join('')}</tbody></table></div>`;
 }
 function winsTable(rows: WinRow[]) {
   if (!rows.length) return `<p class="pl-empty">No wins recorded yet. Yours could be the first.</p>`;
-  return `<div class="pl-tw"><table class="pl-tb wins"><thead><tr><th>Player</th><th>Time</th><th>Bet</th><th>Multiplier</th><th>Payout</th></tr></thead><tbody>${rows
+  return `<div class="pl-tw"><table class="pl-tb wins"><thead><tr><th>Player</th><th>Time</th><th>Bet</th><th><span class="af-long">Multiplier</span><span class="af-short">Multi</span></th><th>Payout</th></tr></thead><tbody>${rows
     .map((r, i) => `<tr class="${r.mine ? 'mine' : ''}"><td><span class="pl-rk">${i + 1}</span>${esc(r.name)}</td><td>${agoT(r.at)}</td><td>${amt(r.bet, r.currency)} <small>${esc(r.currency)}</small></td><td>${r.x.toFixed(2)}×</td><td class="up">${amt(r.win, r.currency)} <small>${esc(r.currency)}</small></td></tr>`)
     .join('')}</tbody></table></div>`;
 }
@@ -3072,13 +3074,11 @@ function gameInfo(g: LobbyGame) {
   return `<div data-pl-tours></div><div class="pl-grid">
     <section class="pl-card pl-main">
       <div class="pl-studio"><span class="pl-slogo">${esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
-      <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP ${rtpText(g)}</span><span class="pl-chip">${esc(cap(g.volatility))} volatility</span><span class="pl-chip">Max ${mult(g.maxWinX)}</span>${isOriginal(g) ? VIP2 : ''}</div></div>
+      <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP <b>${rtpText(g)}</b></span><span class="pl-chip"><b>${esc(cap(g.volatility))}</b> volatility</span><span class="pl-chip">Max <b>${mult(g.maxWinX)}</b></span>${isOriginal(g) ? VIP2 : ''}</div></div>
       <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
       <div class="pl-tbody" data-pl-body>${infoTab(g, 'game', 'stats', null)}</div>
     </section>
-    <div class="pl-side"><aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl">${more
-      .map((x) => `<button class="pl-fr" data-pl-game="${esc(x.id)}"><span class="pl-fi">${x.promo || x.tile ? `<img src="${esc(x.promo ?? x.tile ?? '')}" alt="" loading="lazy">` : ''}</span><span class="pl-ft"><b>${esc(x.name)}</b><small>${esc(x.studio)}</small><em>${kindName(kindOf(x))} · RTP ${rtpText(x)}</em></span></button>`)
-      .join('')}</div></aside></div>
+    <div class="pl-side"><aside class="pl-card pl-fy"><div class="pl-ch"><h3>${svg('spark')}Games For You</h3></div><div class="pl-fyl pl-tiles">${more.map(tile).join('')}</div></aside></div>
   </div>`;
 }
 
@@ -3098,6 +3098,7 @@ function routeGame(url: string) {
     pushedGame = true;
   }
   applyMeta();
+  renderSeo();
 }
 function leaveGameRoute() {
   if (!onGamePath()) return;
@@ -3108,6 +3109,7 @@ function leaveGameRoute() {
     pushedGame = false;
     history.replaceState(null, '', urlOf(pathOf(state.view)));
     applyMeta();
+    renderSeo();
   }
 }
 function openFromPath() {
@@ -4519,3 +4521,6 @@ const edgeAll = () => {
 };
 new MutationObserver(edgeAll).observe(document.body, { childList: true, subtree: true });
 addEventListener('resize', edgeAll);
+
+// ?preview=spins shows the "free spins are ready" popup a few seconds after load, to see it without a real first deposit
+if (new URLSearchParams(location.search).get('preview') === 'spins') setTimeout(() => spinsReady(welcome.minUsd, welcome), 4000);
