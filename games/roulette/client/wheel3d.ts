@@ -115,7 +115,7 @@ function holoStudio(silver = false) {
     sk.addColorStop(1, '#6d727a');
     g.fillStyle = sk;
     g.fillRect(0, 0, W, 256);
-    for (let x = 0; x < W; x += 128) rainbow(x, 0, 90, 256, 0.7, 1);
+    for (let x = 0; x < W; x += 128) rainbow(x, 0, 90, 256, 0.42, 1);
     g.fillStyle = 'rgba(255,255,255,.9)';
     for (let x = 60; x < W; x += 256) g.fillRect(x, 0, 18, 256);
     const fl2 = g.createLinearGradient(0, 256, 0, H);
@@ -188,7 +188,8 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   const holoEnv = pmrem.fromEquirectangular(holoStudio()).texture;
   const holo = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.08, envMap: holoEnv, envMapIntensity: 1.1 });
   const bowlMat = new THREE.MeshStandardMaterial({ color: 0x141518, metalness: 0.2, roughness: 0.6 });
-  const rimTop = new THREE.MeshStandardMaterial({ color: 0xb4b9c1, metalness: 1, roughness: 0.1, envMap: pmrem.fromEquirectangular(holoStudio(true)).texture, envMapIntensity: 0.6 });
+  // the rim: glossy black lacquer that catches clean white highlights
+  const rimTop = new THREE.MeshPhysicalMaterial({ color: 0x1b1c20, metalness: 0.15, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.4 });
   const trackMat = new THREE.MeshStandardMaterial({ color: 0x15171b, metalness: 0.3, roughness: 0.38 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x0c0d10, metalness: 0.2, roughness: 0.6 });
   const face = new THREE.MeshStandardMaterial({ map: rotorTexture(), metalness: 0.05, roughness: 0.38 });
@@ -256,7 +257,8 @@ export function mountWheel(host: HTMLElement): Wheel3D {
     const t = i / 24, r = R_CONE * (1 - t);
     cone.push([r, 0.0 + 0.1 * Math.sin((t * Math.PI) / 2) ** 1.4]);
   }
-  rotor.add(lathe(cone, new THREE.MeshStandardMaterial({ color: 0x5a5b61, metalness: 0.35, roughness: 0.22 })));
+  // the cone: grey metal that catches the same rainbow reflections as the turret, turning with the rotor
+  rotor.add(lathe(cone, new THREE.MeshStandardMaterial({ color: 0x9a9ea5, metalness: 1, roughness: 0.14, envMap: pmrem.fromEquirectangular(holoStudio(true)).texture, envMapIntensity: 0.8 })));
   const coneBead = new THREE.Mesh(new THREE.TorusGeometry(R_CONE, 0.014, 10, 200), satin);
   coneBead.rotation.x = Math.PI / 2;
   rotor.add(coneBead);
@@ -340,7 +342,6 @@ export function mountWheel(host: HTMLElement): Wheel3D {
       (lightArc.material as THREE.ShaderMaterial).uniforms.o!.value = lightO;
       lightArc.visible = lightO > 0.01;
       lightArc.rotation.z -= dt * 1.6;
-      rimTop.envMapRotation.y += dt * 0.12; // the rainbow sheen slides slowly round the rim
       renderer.render(scene, camera);
     },
   };

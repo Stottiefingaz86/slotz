@@ -331,41 +331,34 @@ function spinTo(pocket: number, quick: boolean) {
     const i = ROULETTE_WHEEL.indexOf(pocket);
     const land = -90 + (Math.random() * 2 - 1) * 28; // where the ball comes to rest, near the top
     // the pocket's centre is at rotor + i·step − 90 (degrees); set the rotor so it ends under the ball
+    const r0 = rotor;
     let rf = land + 90 - i * STEP;
-    while (rf < rotor + (quick ? 360 : 720)) rf += 360;
+    while (rf < r0 + (quick ? 360 : 720)) rf += 360;
+    const dur = st.reduced ? 0.6 : quick ? 1.8 : st.fast ? 3 : 4.6;
+    // the moment the ball hits the pockets; everything (picture and sound) keys off it
+    const tc = st.reduced ? dur : dur * 0.74;
+    const rAt = (t: number) => r0 + (rf - r0) * (1 - (1 - Math.min(1, t / dur)) ** 3);
+    // the ball meets its pocket exactly at contact, then rides round with it
     const b0 = ballA;
-    let bf = land;
-    while (bf > b0 - (quick ? 720 : 1800)) bf -= 360;
-    const dur = st.reduced ? 0.6 : quick ? 1.6 : st.fast ? 2.4 : 4.6;
+    let bf = rAt(tc) + i * STEP - 90;
+    while (bf > b0 - (quick ? 720 : 1440)) bf -= 360;
+    const ride = bf - rAt(tc);
     ballR = TRACK;
-    let dropped = false, hopped = false;
-    // the wheel hums and the ball rolls round the track, both slowing as the spin runs down
+    // the ball is flicked, rolls round the track and the wheel hums, all slowing down
     audio.play('spin_launch', { gain: 0.85 });
     audio.loop('wheel_loop', 0.4);
     audio.loop('ball_loop', 0.7);
     audio.bend('wheel_loop', 0.8, dur);
-    audio.bend('ball_loop', 0.85, dur * 0.5);
-    const o = { r: rotor, b: b0, rad: TRACK };
+    audio.bend('ball_loop', 0.8, tc);
+    const o = { r: r0, b: b0, rad: TRACK };
     const tl = gsap.timeline({
       onUpdate: () => {
-        // once it settles the ball rides round with its pocket
-        if (tl.time() >= dur * 0.92) o.b = land + (o.r - rf);
+        if (tl.time() >= tc) o.b = o.r + ride;
         rotor = o.r;
         ballA = o.b;
         ballR = o.rad;
         drawBall();
         drawRotor();
-        // the ball leaves the track: the rolling stops and it rattles down into the pockets
-        if (!dropped && ballR < TRACK - 4) {
-          dropped = true;
-          audio.stop('ball_loop', 0.12);
-          audio.play('ball_drop', { gain: 0.55 });
-        }
-        // it reaches the pockets: it hits the frets and hops before it sits
-        if (!hopped && ballR < POCKET + 10) {
-          hopped = true;
-          audio.play(take('ball_hop', 3), { gain: 1, rate: 0.97 + Math.random() * 0.06 });
-        }
       },
       onComplete: () => {
         audio.stop('wheel_loop', 0.6);
@@ -373,11 +366,15 @@ function spinTo(pocket: number, quick: boolean) {
       },
     });
     tl.to(o, { r: rf, duration: dur, ease: 'power3.out' }, 0);
-    tl.to(o, { b: bf, duration: dur * 0.92, ease: 'power3.out' }, 0);
-    // the ball rides the track, then falls in with a small hop
-    tl.to(o, { rad: POCKET + 8, duration: dur * 0.22, ease: 'power2.in' }, dur * 0.5);
-    tl.to(o, { rad: POCKET + 3, duration: dur * 0.08, ease: 'power1.out' }, dur * 0.72);
-    tl.to(o, { rad: POCKET, duration: dur * 0.12, ease: 'bounce.out' }, dur * 0.8);
+    tl.to(o, { b: bf, duration: tc, ease: 'power2.out' }, 0);
+    // it slides off the track and drops down to the pockets, landing right at contact
+    tl.to(o, { rad: POCKET + 10, duration: tc * 0.3, ease: 'power2.in' }, tc * 0.7);
+    // contact: the rolling stops and the hits begin, then it hops between frets and sits
+    tl.call(() => {
+      audio.stop('ball_loop', 0.05);
+      audio.play(take('ball_hop', 3), { gain: 1, rate: 0.97 + Math.random() * 0.06 });
+    }, [], tc);
+    tl.to(o, { rad: POCKET, duration: st.reduced ? 0.01 : 0.8, ease: 'bounce.out' }, tc);
   });
 }
 /** between spins the wheel turns slowly, the ball resting in its pocket */
