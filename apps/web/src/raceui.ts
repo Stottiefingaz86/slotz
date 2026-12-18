@@ -94,7 +94,7 @@ function tick() {
 /** sits with Daily Missions and the VIP Club at the foot of the side nav */
 export function navCard() {
   const r = race;
-  const sub = !r ? 'Top 100 share $25k' : r.me.rank ? `${ord(r.me.rank)} · ${short(r.me.wageredUsd)} wagered` : 'Your first bet enters you';
+  const sub = !r ? 'Daily race' : r.me.rank ? `${ord(r.me.rank)} · ${short(r.me.wageredUsd)} wagered` : 'Your first bet enters you';
   const left = r ? parts(r.endsAt - Date.now()) : null;
   return `<button class="sn-mission sn-race" data-race data-tip="Daily Race" aria-label="Daily Race">
     <span class="snm-ic foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="snm-flag" aria-hidden="true"></i>${r?.yesterday.prizeUsd && !r.yesterday.claimed ? '<b class="snm-dot">1</b>' : ''}</span>
@@ -150,10 +150,9 @@ function hero(r: Race) {
   const ink = c.svg('races', 'x').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/currentColor/g, '#000');
   const flag = `<i class="rc3-flag" aria-hidden="true" style="--m:url('data:image/svg+xml,${encodeURIComponent(ink)}')"><b></b></i>`;
   return `<div class="ob-spins-art ob-foil rc3-art"><img src="art/banners/race.jpg" alt=""><i class="ob-art-fade" aria-hidden="true"></i>${c.foil}${flag}
-    <div class="ob-art-c"><span class="ob-sticker">Daily Race</span><b class="vmx-big rc3-big">${usd0(r.poolUsd)}</b><small class="rc3-sub">Shared by the top ${r.paid}, every day</small>
+    <div class="ob-art-c"><span class="ob-sticker">Daily Race</span><b class="vmx-big rc3-big">${usd0(r.poolUsd)}</b>
       <div class="rc3-strip"><span class="rc3-clock"><small>Ends in</small><b><span data-rc-h>${pad(p.h)}</span>:<span data-rc-m>${pad(p.m)}</span>:<span data-rc-s>${pad(p.s)}</span></b></span>
-        <span class="rc3-mid"><span class="rc3-day" aria-label="How far through today's race"><i data-rc-ring style="--p:${done}"></i></span><small>${Math.round(done * 100)}% of today's race run</small></span>
-        <span class="rc3-racers"><b>${r.racers.toLocaleString('en-US')}</b><small>racing</small></span></div></div>
+        <span class="rc3-pay"><small>Prizes paid</small><b>00:00 UTC</b></span></div></div>
   </div>`;
 }
 /** you: place, prize and wager, and exactly what it takes to move up */
@@ -201,7 +200,7 @@ function table(r: Race, from: number, n: number) {
   for (let k = from + 1; k <= Math.min(from + n, r.paid); k++) {
     const x = r.board.find((y) => y.rank === k);
     const medal = k <= 3 ? ` m${k}` : '';
-    rows.push(`<li class="${x?.mine ? 'mine' : ''}${x ? '' : ' open'}"><span class="rc4-r${medal}">${k}</span><b>${x ? c.esc(x.mine ? 'You' : x.name) : 'Open seat'}</b><span class="rc4-w">${x ? usd(x.wageredUsd) : '—'}</span><span class="rc4-z">${usd(x?.prizeUsd || prize(r, k))}</span></li>`);
+    rows.push(`<li class="${x?.mine ? 'mine' : ''}${x ? '' : ' open'}"><span class="rc4-r${medal}"><em>${k}</em></span><b>${x ? c.esc(x.mine ? 'You' : x.name) : 'Open seat'}</b><span class="rc4-w">${x ? usd(x.wageredUsd) : '—'}</span><span class="rc4-z">${usd(x?.prizeUsd || prize(r, k))}</span></li>`);
   }
   return `<div class="rc4-card"><div class="rc4-cols"><span>#</span><span>Player</span><span>Wagered</span><span>Prize</span></div><ol class="rc4-list">${rows.join('')}</ol></div>`;
 }
@@ -267,6 +266,12 @@ function ticket(r: Race) {
     const above = r.board.find((x) => x.rank === me.rank - 1);
     goal = above ? `Wager ${usd(above.wageredUsd - me.wageredUsd + 0.01)} more to pass ${c.esc(above.name)}.` : 'You’re in the money. Keep playing to climb.';
   }
+  if (!c.signedIn())
+    return `<div class="rc5-tix out"><i class="rc5-holo" aria-hidden="true"></i>
+    <div class="rc5-stub"><small>Your place</small><b>—</b></div>
+    <div class="rc5-main"><b class="rc5-t">Join the race</b><p>Every real-money bet counts. The top ${r.paid} share ${usd0(r.poolUsd)} every day.</p></div>
+    <div class="rc5-acts"><button class="rc5-reg" data-signin="up">Register</button><button class="rc5-in" data-signin="in">Log in</button></div>
+  </div>`;
   return `<div class="rc5-tix"><i class="rc5-holo" aria-hidden="true"></i>
     <div class="rc5-stub"><small>Your place</small><b>${me.rank ? ord(me.rank) : '—'}</b></div>
     <div class="rc5-main"><div class="rc5-nums"><span><small>Wagered</small><b>${usd(me.wageredUsd)}</b></span><span><small>Prize now</small><b>${me.prizeUsd ? usd(me.prizeUsd) : '$0.00'}</b></span></div><p>${goal}</p></div>

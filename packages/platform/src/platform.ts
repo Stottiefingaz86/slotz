@@ -1897,7 +1897,7 @@ export class Platform {
     // yesterday's Daily Race prize waits here until claimed
     const race = await this.raceYesterday(p);
     const racePaid = race.prizeUsd > 0 && !race.claimed;
-    out.push({ id: 'race', name: 'Daily Race prize', amount: racePaid ? await this.fromUsd(Math.round(race.prizeUsd * MICRO), currency) : 0, readyAt: racePaid ? now : 0, note: race.rank ? `Finished ${race.rank} in yesterday’s race` : 'Place in the top 100 to win', day: race.day });
+    out.push({ id: 'race', name: 'Daily Race prize', amount: racePaid ? await this.fromUsd(Math.round(race.prizeUsd * MICRO), currency) : 0, readyAt: racePaid ? now : 0, note: race.rank ? `Finished ${race.rank} in yesterday’s race` : `Place in the top ${(await this.promos()).race.paid} to win`, day: race.day });
     for (const r of Platform.REWARDS) {
       const last = p.claims?.[r.id] ?? 0;
       if ('rate' in r) {

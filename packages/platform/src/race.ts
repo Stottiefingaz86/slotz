@@ -1,12 +1,12 @@
 /**
- * The Daily Race: a leaderboard of who wagers the most in a UTC day. The top 100 share the prize pool,
+ * The Daily Race: a leaderboard of who wagers the most in a UTC day. The top 250 share the prize pool,
  * more for higher places; yesterday's prize waits in Rewards until claimed.
  *
  * Like tournaments, the demo adds a simulated field of other racers so the board has a shape; each racer's
  * day total is fixed by the date and grows through the day.
  */
 
-export const RACE = { name: '$25k Race', poolUsd: 25_000, paid: 100 } as const;
+export const RACE = { name: '$25k Race', poolUsd: 25_000, paid: 250 } as const;
 const DAY = 86_400_000;
 
 /** share of the pool by place: 1/rank, normalised over the paid places (1st ≈ 19%, 100th ≈ 0.2%) */
