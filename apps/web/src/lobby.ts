@@ -442,7 +442,7 @@ const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ?
 
 /** games whose tile art carries the Raw Studio logo, in the order of art/tile-logos.png (a mask of each logo's letters,
  *  so the logo can be lit as foil exactly where it's printed) */
-const TILE_LOGOS = ['blackjack', 'chicken', 'crash', 'plinko', 'wheel', 'thunder-wheel', 'lantern-lode', 'emerald-fortune', 'gold-bullion', 'tycoon-street'];
+const TILE_LOGOS = ['blackjack', 'chicken', 'crash', 'plinko', 'wheel', 'thunder-wheel', 'lantern-lode', 'emerald-fortune', 'gold-bullion', 'tycoon-street', 'dice'];
 function tile(g: LobbyGame) {
   const src = g.tile ?? g.thumb;
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
@@ -3406,7 +3406,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
       ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
       <span class="grow"></span>
-      <span class="pb-cur m-only">${tour ? `${svg('credits')}Credits` : mode === 'fun' ? (signedIn() ? `${svg('play')}Demo` : '<button class="pb-real" data-signin="up">Play for real</button>') : `<b data-pl-bal>${balText()}</b><button class="pb-dep" data-wallet aria-label="Deposit">${svg('wallet')}</button>`}</span>
+      <span class="pb-cur m-only">${tour ? `${svg('credits')}Credits` : mode === 'fun' ? (signedIn() ? `${svg('play')}Demo` : '<button class="pb-real foil" data-signin="up"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Play for real</span></button>') : `<b data-pl-bal>${balText()}</b><button class="pb-dep" data-wallet aria-label="Deposit">${svg('wallet')}</button>`}</span>
       <button class="pb m-only" data-pl-stats aria-label="Live stats" title="Live stats">${svg('bars')}</button>
       <button class="pb m-only pb-fav${state.favs.has(g.id) ? ' on' : ''}" data-pl-save aria-label="Save game" title="Save game">${svg('heart')}</button>
       <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
@@ -3424,7 +3424,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           <button class="pc" data-theatre title="Theatre mode" aria-label="Theatre mode">${svg('theatre')}</button>
           <button class="pc" data-pl-stats title="Live stats" aria-label="Live stats">${svg('bars')}</button>
           <button class="pc" data-to-mini title="Pop out" aria-label="Pop out">${svg('popout')}</button>
-          <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>${!tour && mode === 'fun' && !signedIn() ? '<button class="pc-real" data-signin="up" title="Sign up to play with real money">Play for real</button>' : ''}
+          <span class="pc-cur${!tour && mode === 'real' ? ' wal' : ''}">${cur}</span>${!tour && mode === 'fun' && !signedIn() ? '<button class="pc-real foil" data-signin="up" title="Sign up to play with real money"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Play for real</span></button>' : ''}
           <span class="pc-mid"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></span>
           ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
         </div>
