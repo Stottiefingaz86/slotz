@@ -1264,9 +1264,16 @@ const AI_URL = () => `${location.origin}/mcp`;
 function aiConnect(id: string) {
   const name = (AI_APPS.find((a) => a[0] === id) ?? AI_APPS[2]!)[1];
   const where = id === 'claude' ? 'In Claude, add a custom connector and paste the address.' : id === 'chatgpt' ? 'In ChatGPT, add a custom connector and paste the address.' : 'In your app, add an MCP server and paste the address.';
-  const { panel, close } = modal(`<span class="kicker">AI assistants</span><h2>Connect ${esc(name)}</h2>
-    <ol class="ai-steps"><li><b>Copy the server address</b><span class="st-key"><code data-no-tr>${esc(AI_URL())}</code><button type="button" class="st-copy" data-ai-copy>Copy</button></span></li><li><b>Add it to ${esc(name)}</b><small>${esc(where)}</small></li><li><b>Sign in to Raw Casino</b><small>${esc(name)} opens our sign-in page. Approve it and you’re connected.</small></li></ol>
-    <div class="ai-foot"><button class="st-save wide" data-ai-done>I’ve added it</button></div>`);
+  // the same pop-up as Log out: a round mark, a title, one line, then two buttons
+  const { panel, close } = modal(
+    `<div class="lo ai-lo"><span class="lo-ic ai-lo-ic">${esc(name.slice(0, 1))}</span><h2>Connect ${esc(name)}</h2>
+     <p>${esc(where)} It asks you to sign in to Raw Casino before it can do anything.</p>
+     <span class="ai-key"><code data-no-tr>${esc(AI_URL())}</code><button type="button" data-ai-copy>Copy</button></span>
+     <div class="lo-btns"><button class="lo-cancel" data-ai-no>Not now</button><button class="lo-go" data-ai-done>I’ve added it</button></div></div>`,
+    { sheet: true },
+  );
+  panel.classList.add('lo-panel');
+  panel.querySelector('[data-ai-no]')?.addEventListener('click', close);
   panel.querySelector('[data-ai-copy]')?.addEventListener('click', () => void aiCopy());
   panel.querySelector('[data-ai-done]')?.addEventListener('click', () => {
     const apps = ((stFlags().aiApps as AiApp[] | undefined) ?? []).filter((a) => a.id !== id);
