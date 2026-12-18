@@ -283,7 +283,7 @@ function ticket(r: Race) {
   if (!c.signedIn())
     return `<div class="rc5-tix out"><i class="rc5-holo" aria-hidden="true"></i>
     <div class="rc5-stub"><small>Your place</small><b>—</b></div>
-    <div class="rc5-main"><b class="rc5-t">Join the race</b><p>Every real-money bet counts. The top ${r.paid} share ${usd0(r.poolUsd)} every day.</p></div>
+    <div class="rc5-main"><b class="rc5-t">Join the race</b></div>
     <div class="rc5-acts"><button class="rc5-reg" data-signin="up">Register</button><button class="rc5-in" data-signin="in">Log in</button></div>
   </div>`;
   return `<div class="rc5-tix"><i class="rc5-holo" aria-hidden="true"></i>
