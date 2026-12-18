@@ -2375,7 +2375,7 @@ let dockMin = false;
 let dockWait: ReturnType<typeof setTimeout> | undefined;
 let dockWant = false;
 let dockAt = 0;
-const DOCK_HOLD = 900;
+const DOCK_HOLD = 420;
 const setDock = (on: boolean, now = false) => {
   if (on === dockWant) return;
   dockWant = on;
@@ -2388,7 +2388,7 @@ const setDock = (on: boolean, now = false) => {
     dockAt = performance.now();
     document.body.classList.toggle('dock-min', dockMin);
   };
-  dockWait = setTimeout(go, now ? 0 : on ? 160 : 90);
+  dockWait = setTimeout(go, now ? 0 : on ? 140 : 40);
 };
 addEventListener(
   'scroll',
@@ -2402,14 +2402,16 @@ addEventListener(
     if (y < 0 || y > max) return;
     // the run so far in one direction; turning round starts a new one
     dockRun = Math.sign(dy) === Math.sign(dockRun) ? dockRun + dy : dy;
+    // down folds it, up opens it straight away, the top always opens it; stopping opens it too, but only after a
+    // proper pause, so reading in short bursts doesn't make it open and close over and over
     if (y <= 4) setDock(false, true);
-    else if (dockRun < -48) setDock(false);
-    else if (dockRun > 72) setDock(true);
+    else if (dockRun < -24) setDock(false);
+    else if (dockRun > 64) setDock(true);
     clearTimeout(dockIdle);
     dockIdle = setTimeout(() => {
       dockRun = 0;
       setDock(false);
-    }, 700);
+    }, 1800);
   },
   { passive: true },
 );
