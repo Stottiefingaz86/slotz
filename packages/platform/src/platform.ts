@@ -8,7 +8,7 @@ import { MATCH_RTP, matchCard, matchPay } from './scratchMatch.js';
 /** which scratch card each game is */
 export const SCRATCH_TYPES: Record<string, 'numbers' | 'sets' | 'match3'> = { 'emerald-fortune': 'numbers', 'tycoon-street': 'sets', 'gold-bullion': 'match3' };
 import type { WheelRisk } from './wheel.js';
-import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
+import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
 import type { BlackjackState, ChickenState, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
@@ -26,7 +26,7 @@ import { mergeContent, validateContent, type Content } from './content.js';
 import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, type ChatRules } from './chat.js';
-import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, type ReqMeta } from './security.js';
+import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
@@ -66,6 +66,7 @@ import {
   type Round,
   type SeedPair,
   type Session,
+  type LaunchClient,
   type Settings,
   type TourEntry,
   type Tx,
@@ -121,6 +122,8 @@ export function orderGrants<T extends { id: string; used: number; expiresAt: num
 }
 
 export interface LaunchInput {
+  /** the request that opened the game (lobby launches): IP, location, browser */
+  client?: ReqMeta;
   operatorId: string;
   playerId: string;
   gameId: string;
@@ -218,6 +221,12 @@ export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
   if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
   return /^(reward|rain|mission|race|commission|level|chest|tip):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+}
+
+/** the request details worth keeping on a game session (trimmed; nothing the browser could use to inject) */
+function clientOf(m: ReqMeta): LaunchClient {
+  const t = (x: unknown, n: number) => (typeof x === 'string' && x ? x.replace(/[\u0000-\u001f<>]/g, '').slice(0, n) : undefined);
+  return { ip: t(m.ip, 64), country: t(m.country, 2), city: t(m.city, 60), region: t(m.region, 20), ua: t(m.ua, 300), deviceId: t(m.device, 64), tz: t(m.tz, 60), lang: t(m.lang, 20), screen: t(m.screen, 20) };
 }
 
 export class Platform {
@@ -2831,6 +2840,7 @@ export class Platform {
       funBalance: input.tournament ? input.tournament.credits : mode === 'fun' ? op.funBalance : undefined,
       tournamentId: input.tournament?.id,
       freeRoundId: input.freeRoundId || undefined,
+      client: input.client ? clientOf(input.client) : undefined,
     };
     if (STATEFUL.includes(game.mechanic)) await this.adoptUnfinished(s);
     await this.store.put('sessions', s);
@@ -3965,6 +3975,72 @@ export class Platform {
   }
 
   /** A replay-only session for a round (support, disputes, streamers). */
+  /**
+   * Everything staff want beside a replay: the round, who played it (account, VIP, flags) and where from (IP,
+   * location, device, system, browser). The game session records the request that opened the game; rounds from
+   * before that, or from launches that didn't say, fall back to the player's latest sign-in.
+   */
+  async roundContext(roundId: string) {
+    const r = await this.round(roundId);
+    const [p, ses, game, prof] = await Promise.all([this.store.get('players', r.playerId), this.store.get('sessions', r.sessionId), this.store.get('games', r.gameId), this.store.get('profiles', r.playerId)]);
+    const acc = p as (Player & { email?: string; name?: string; tags?: string[]; test?: boolean; sessions?: PlayerSessionInfo[] }) | undefined;
+    const c = ses?.client;
+    const signIn = !c ? [...(acc?.sessions ?? [])].sort((a, b) => b.lastAt - a.lastAt)[0] : undefined;
+    const dev = c?.deviceId ?? signIn?.deviceId;
+    const shared = dev ? ((await this.store.get('devices', dev))?.players ?? []).filter((x) => x !== r.playerId) : [];
+    const parts = uaParts(c?.ua);
+    return {
+      round: r,
+      game: game ? { id: game.id, name: game.name, studio: game.studio } : undefined,
+      player: acc
+        ? { id: acc.id, externalId: acc.externalId, name: acc.name ?? acc.externalId, email: acc.email, createdAt: acc.createdAt, lastSeenAt: acc.lastSeenAt, blocked: !!acc.blocked, test: !!acc.test, tags: acc.tags ?? [], vipLevel: prof?.vipLevel ?? 0, vipName: LEVELS[prof?.vipLevel ?? 0]?.name ?? 'Unranked', rounds: prof?.play.rounds ?? 0, stakeUsd: prof?.play.stakeUsd ?? 0, wonUsd: prof?.play.wonUsd ?? 0 }
+        : undefined,
+      where: c
+        ? { from: 'session' as const, at: ses!.createdAt, ip: c.ip, country: c.country, city: c.city, region: c.region, tz: c.tz, lang: c.lang, screen: c.screen, ...parts, label: deviceLabel(c.ua), deviceId: c.deviceId, sharedWith: shared.length }
+        : signIn
+          ? { from: 'signin' as const, at: signIn.lastAt, ip: signIn.ip, country: signIn.country, label: signIn.device, deviceId: signIn.deviceId, sharedWith: shared.length }
+          : undefined,
+      mode: ses?.mode ?? r.playMode,
+    };
+  }
+
+  /**
+   * A recorded round that staff can watch in the back office. Slots replay in the game itself (it plays the
+   * recorded book). Originals and scratch cards draw their outcome from the seeds, so the record is rebuilt from
+   * them (the same sums Verify runs) and shown as it happened: the ball's path, the segment, the crash curve, the
+   * lanes, the cards, the scratched card.
+   */
+  async roundRecord(roundId: string): Promise<{ kind: 'game'; launchUrl: string } | { kind: string; ok: boolean; [k: string]: unknown }> {
+    const r = await this.round(roundId);
+    const orig = ['plinko', 'wheel', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
+    if (!orig) return { kind: 'game', ...(await this.replaySession(roundId)) };
+    const v = (await this.verify(roundId)) as Record<string, unknown> & { ok: boolean; reason?: string };
+    const tag = (k: string) => r.tags.find((t) => t.startsWith(k + ':'))?.slice(k.length + 1);
+    const base = { kind: orig, ok: v.ok, reason: v.reason, x: r.payoutX, won: r.win > 0 };
+    if (!v.ok && v.reason) return base;
+    if (orig === 'plinko') {
+      const rows = Number(tag('rows')), risk = tag('risk') as PlinkoRisk;
+      const bits = Number(v.ticket);
+      return { ...base, rows, risk, path: Array.from({ length: rows }, (_, i) => (bits >> i) & 1), bucket: v.bookId, table: PLINKO_TABLES[risk]?.[rows] ?? [] };
+    }
+    if (orig === 'wheel') {
+      const segments = Number(tag('segments')), risk = tag('risk') as WheelRisk;
+      return { ...base, segments, risk, segment: v.bookId, table: WHEEL_TABLES[risk]?.[segments] ?? [] };
+    }
+    if (orig === 'crash') return { ...base, crashX: v.crashX, cashedAt: r.win > 0 ? r.payoutX : null };
+    if (orig === 'chicken') {
+      const d = tag('difficulty') as ChickenDifficulty;
+      return { ...base, difficulty: d, lanes: chickenLanes(d), cars: v.cars, reached: r.bookId, ladder: chickenLadder(d) };
+    }
+    if (orig === 'blackjack') {
+      const num = (k: string) => Number(tag(k) ?? 0);
+      const acts = [...(tag('a') ?? '')].map((c) => CODE_ACTION[c]!).filter(Boolean);
+      const g = bjReplay((v.blackjack as { shoe: number[] }).shoe, r.bet, num('pp'), num('t21'), acts);
+      return { ...base, dealer: g.dealer, hands: g.hands.map((h) => ({ cards: h.cards, result: h.result, doubled: !!h.doubled, split: !!h.split })), actions: acts, side: { pp: g.side.pp?.kind ?? null, t21: g.side.t21?.kind ?? null }, insurance: !!g.insurance };
+    }
+    return { ...base, card: v.card };
+  }
+
   async replaySession(roundId: string) {
     const r = await this.round(roundId);
     const game = (await this.store.get('games', r.gameId))!;

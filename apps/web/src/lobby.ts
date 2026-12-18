@@ -3267,7 +3267,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   try {
     const s = tourId
       ? await state.api.call<{ launchUrl: string }>('lobby', 'tournamentLaunch', { id: tourId, gameId, playerId: state.player, currency: state.currency, lobbyUrl: location.href })
-      : await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href, freeRoundId: grant || undefined });
+      : await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, screen: `${screen.width}×${screen.height}`, freeRoundId: grant || undefined });
     url = s.launchUrl;
   } catch (e) {
     toast(errMsg(e), 'err');
@@ -4513,9 +4513,13 @@ async function boot() {
     if (view) {
       // a category (from the sub nav, or the side menu while you're already in the Casino): stay where you are, then
       // glide down so the sub nav sits at the top with that category's games under it
+      // Every way into a category does this: the sub nav, the side menu, a row's "see all", Continue Playing. Coming
+      // from another category you stay put and glide; coming from another page (Home, Promotions…) the Casino opens at
+      // the top and glides down to the sub nav.
       const CAT = (v: string) => VIEWS.some((x) => x.id === v) || v === 'favourites' || v === 'recent';
-      const fromTabs = view.closest('.tabs') || (CAT(view.dataset.view!) && CAT(state.view) && !state.q);
-      const was = scrollY;
+      const fromTabs = CAT(view.dataset.view!);
+      const stay = CAT(state.view) && !state.q;
+      const was = stay ? scrollY : 0;
       state.view = view.dataset.view!;
       state.q = '';
       const qi = $<HTMLInputElement>('[data-q]');
@@ -4524,13 +4528,19 @@ async function boot() {
       renderContent();
       if (fromTabs) {
         window.scrollTo({ top: was, behavior: 'instant' as ScrollBehavior });
-        const tabs = document.querySelector<HTMLElement>('.tabs');
-        if (tabs) {
+        const glide = () => {
+          const tabs = document.querySelector<HTMLElement>('.tabs');
+          if (!tabs) return;
           const head = document.querySelector<HTMLElement>('.hdr')?.getBoundingClientRect().height ?? 0;
           const top = tabs.getBoundingClientRect().top + scrollY - head - 10;
-          requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }));
-          tabs.querySelector<HTMLElement>('button.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-        }
+          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+          const on = tabs.querySelector<HTMLElement>('button.on');
+          // centre the chosen tab in the strip without moving the page
+          if (on) tabs.scrollTo({ left: tabs.scrollLeft + on.getBoundingClientRect().left - tabs.getBoundingClientRect().left - (tabs.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
+        };
+        // from another page, let the Casino land first so the glide reads as one move
+        if (stay) requestAnimationFrame(glide);
+        else setTimeout(glide, 180);
       }
       return;
     }

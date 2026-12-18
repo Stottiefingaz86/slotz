@@ -17,6 +17,24 @@ export interface ReqMeta {
   device?: string;
   /** the page's origin, for passkeys */
   origin?: string;
+  /** town and region from the edge (Vercel headers), if any */
+  city?: string;
+  region?: string;
+  /** what the browser says about itself: time zone, language, screen size */
+  tz?: string;
+  lang?: string;
+  screen?: string;
+}
+
+/** the parts of a user agent staff care about: what kind of device, which system and browser (with versions) */
+export function uaParts(ua = '') {
+  const v = (re: RegExp) => re.exec(ua)?.[1]?.replace(/_/g, '.') ?? '';
+  const major = (x: string) => x.split('.').slice(0, 2).join('.');
+  const browser = /Edg\//.test(ua) ? `Edge ${major(v(/Edg\/([\d.]+)/))}` : /OPR\//.test(ua) ? `Opera ${major(v(/OPR\/([\d.]+)/))}` : /Firefox\//.test(ua) ? `Firefox ${major(v(/Firefox\/([\d.]+)/))}` : /SamsungBrowser\//.test(ua) ? `Samsung Internet ${major(v(/SamsungBrowser\/([\d.]+)/))}` : /CriOS\//.test(ua) ? `Chrome ${major(v(/CriOS\/([\d.]+)/))}` : /Chrome\//.test(ua) ? `Chrome ${major(v(/Chrome\/([\d.]+)/))}` : /Safari\//.test(ua) && /Version\//.test(ua) ? `Safari ${major(v(/Version\/([\d.]+)/))}` : ua ? 'Other browser' : '';
+  const os = /iPhone|iPad|iPod/.test(ua) ? `iOS ${v(/OS ([\d_]+)/)}`.trim() : /Android/.test(ua) ? `Android ${v(/Android ([\d.]+)/)}`.trim() : /Windows NT 10/.test(ua) ? 'Windows 10/11' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? `macOS ${v(/Mac OS X ([\d_.]+)/)}`.trim() : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '';
+  const kind = /iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua)) ? 'Tablet' : /iPhone|iPod|Mobile|Android/.test(ua) ? 'Phone' : ua ? 'Desktop' : '';
+  const model = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? (/; ([^;)]+?) Build\//.exec(ua)?.[1] ?? /Android [\d.]+; ([^;)]+)\)/.exec(ua)?.[1] ?? '').trim() : /Macintosh/.test(ua) ? 'Mac' : '';
+  return { kind, model: model === 'K' ? '' : model, os, browser };
 }
 
 /**

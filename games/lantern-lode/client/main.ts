@@ -1270,6 +1270,11 @@ async function start() {
   }
   st.betIndex = Math.max(0, st.bets.indexOf(Number(store.get('bet', '1'))));
   if (st.bets[st.betIndex] === undefined) st.betIndex = 0;
+  // a replay shows the bet the round was played at
+  if (replay) {
+    st.bets = [replay.bet];
+    st.betIndex = 0;
+  }
 
   const names = ['C', 'T', 'A', 'E', 'S', 'R', 'D', 'W', 'N'];
   // Digby and the cart are relit to the mine (warm lantern key, cool crystal rim, shadowed feet): tools/art/grade_scene.py

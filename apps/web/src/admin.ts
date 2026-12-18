@@ -618,15 +618,177 @@ async function roundModal(id: string) {
       resolveDialog(r, b.dataset.res as 'complete' | 'void', () => void route());
     }),
   );
-  panel.querySelector('[data-replay]')!.addEventListener('click', async () => {
-    const { launchUrl } = await call<{ launchUrl: string }>('replayUrl', { id });
-    window.open(launchUrl, '_blank');
-  });
+  panel.querySelector('[data-replay]')!.addEventListener('click', () => void replayModal(id));
   panel.querySelector('[data-verify]')!.addEventListener('click', async () => {
     const v = await call<{ ok: boolean; reason?: string; ticket?: number; bookId?: number; revealed: boolean; serverSeed?: string }>('verifyRound', { id });
     panel.querySelector('[data-vres]')!.innerHTML = v.ok
       ? `<div class="vres ok"><b>✓ Verified.</b> Recomputed ticket ${v.ticket} selects book #${v.bookId}, the one that was paid. ${v.revealed ? `Seed was revealed to the player: <code>${esc(v.serverSeed)}</code>` : 'Checked against the active server seed (not revealed to the player yet).'}</div>`
       : `<div class="vres bad"><b>✗ ${esc(v.reason ?? 'Mismatch')}</b></div>`;
+  });
+}
+
+// ------------------------------------------------------------------ replay: the round as it played, and who played it
+
+type RoundCtx = {
+  round: Round;
+  game?: { id: string; name: string; studio: string };
+  player?: { id: string; externalId: string; name: string; email?: string; createdAt: number; lastSeenAt: number; blocked: boolean; test: boolean; tags: string[]; vipName: string; rounds: number; stakeUsd: number; wonUsd: number };
+  where?: { from: 'session' | 'signin'; at: number; ip?: string; country?: string; city?: string; region?: string; tz?: string; lang?: string; screen?: string; kind?: string; model?: string; os?: string; browser?: string; label?: string; deviceId?: string; sharedWith: number };
+  mode: string;
+};
+type RoundRec = { kind: string; ok: boolean; reason?: string; x: number; won: boolean; launchUrl?: string; [k: string]: unknown };
+
+const countryName = (cc?: string) => {
+  if (!cc) return '';
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) ?? cc;
+  } catch {
+    return cc;
+  }
+};
+const xs = (x: number) => `${x >= 100 ? Math.round(x).toLocaleString('en-US') : +x.toFixed(2)}×`;
+
+/** what the player saw, drawn from the record (Originals and scratch cards) */
+function recordStage(rec: RoundRec) {
+  const res = `<div class="rp-res ${rec.won ? 'won' : ''}">${rec.won ? `Won <b>${xs(rec.x)}</b>` : 'No win'}</div>`;
+  if (rec.kind === 'plinko') {
+    const rows = rec.rows as number, path = rec.path as number[], table = rec.table as number[], bucket = rec.bucket as number;
+    const W = 520, top = 26, gap = 22, cw = W / (rows + 2);
+    const px = (r: number, i: number) => W / 2 + (i - r / 2) * cw;
+    let pegs = '';
+    for (let r = 0; r < rows; r++) for (let i = 0; i <= r + 2; i++) pegs += `<circle cx="${px(r + 2, i).toFixed(1)}" cy="${top + r * gap}" r="2.6" class="peg"/>`;
+    // the ball starts between the top pegs and takes one step right per 1 in its path
+    let k = 1, pts = `${W / 2},${top - 18}`;
+    path.forEach((b, r) => {
+      k += b;
+      pts += ` ${(W / 2 + (k - 1 - (r + 1) / 2) * cw + cw / 2 - cw / 2).toFixed(1)},${top + r * gap + gap / 2}`;
+    });
+    const bw = W / (table.length + 1);
+    const by = top + rows * gap + 6;
+    const buckets = table.map((x, i) => `<g class="pb ${i === bucket ? 'on' : ''}"><rect x="${(bw / 2 + i * bw + 1.5).toFixed(1)}" y="${by}" width="${(bw - 3).toFixed(1)}" height="24" rx="5"/><text x="${(bw + i * bw).toFixed(1)}" y="${by + 16}">${x >= 100 ? Math.round(x) : +x.toFixed(1)}</text></g>`).join('');
+    const ex = (bw + bucket * bw).toFixed(1);
+    return `<div class="rp-rec"><svg viewBox="0 0 ${W} ${by + 30}" class="rp-plinko">${pegs}<polyline points="${pts} ${ex},${by - 4}" class="trail"/>${buckets}<circle r="6" class="ball"><animateMotion dur="2.2s" fill="freeze" path="M${(pts + ` ${ex},${by - 4}`).split(' ').join(' L')}"/></circle></svg>
+      <p class="rp-cap">${rows} rows · ${esc(String(rec.risk))} risk · landed in bucket ${bucket + 1} of ${table.length}</p>${res}</div>`;
+  }
+  if (rec.kind === 'wheel') {
+    const n = rec.segments as number, table = rec.table as number[], seg = rec.segment as number;
+    const R = 120, r0 = 82, c = 140;
+    const arc = (i: number) => {
+      const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+      const p = (a: number, rr: number) => `${(c + rr * Math.cos(a)).toFixed(2)},${(c + rr * Math.sin(a)).toFixed(2)}`;
+      return `M${p(a0, R)} A${R},${R} 0 0 1 ${p(a1, R)} L${p(a1, r0)} A${r0},${r0} 0 0 0 ${p(a0, r0)}Z`;
+    };
+    const max = Math.max(...table);
+    const tone = (x: number) => (x === 0 ? 'z' : x >= max ? 't4' : x >= 3 ? 't3' : x >= 1.5 ? 't2' : 't1');
+    const turn = 360 * 4 - ((seg + 0.5) / n) * 360;
+    return `<div class="rp-rec"><div class="rp-wheel"><svg viewBox="0 0 280 280"><g class="spin" style="--turn:${turn}deg">${table.map((x, i) => `<path d="${arc(i)}" class="ws ${tone(x)} ${i === seg ? 'on' : ''}"/>`).join('')}</g><path d="M${c - 9},6 L${c + 9},6 L${c},26Z" class="ptr"/><text x="${c}" y="${c + 8}" class="wx">${xs(table[seg] ?? 0)}</text></svg></div>
+      <p class="rp-cap">${n} segments · ${esc(String(rec.risk))} risk · landed on segment ${seg + 1}</p>${res}</div>`;
+  }
+  if (rec.kind === 'crash') {
+    const cx = rec.crashX as number, at = rec.cashedAt as number | null;
+    const W = 520, H = 220, top = Math.max(2, cx * 1.08);
+    const y = (x: number) => H - 20 - ((Math.log(x) / Math.log(top)) * (H - 40));
+    const pts = Array.from({ length: 60 }, (_, i) => 1 + ((cx - 1) * i) / 59).map((x, i) => `${(30 + (i / 59) * (W - 50)).toFixed(1)},${y(x).toFixed(1)}`).join(' ');
+    const ax = at ? 30 + ((at - 1) / Math.max(0.0001, cx - 1)) * (W - 50) : 0;
+    return `<div class="rp-rec"><svg viewBox="0 0 ${W} ${H}" class="rp-crash"><line x1="30" y1="${H - 20}" x2="${W - 20}" y2="${H - 20}" class="ax"/><polyline points="${pts}" class="curve"/>
+      <text x="${W - 22}" y="${Math.max(16, y(cx) - 10)}" class="cp" text-anchor="end">Crashed at ${xs(cx)}</text>
+      ${at ? `<circle cx="${ax.toFixed(1)}" cy="${y(at).toFixed(1)}" r="6" class="co"/><text x="${(ax + 10).toFixed(1)}" y="${(y(at) + 18).toFixed(1)}" class="cot">Cashed out ${xs(at)}</text>` : ''}</svg>
+      <p class="rp-cap">${at ? `The player cashed out at ${xs(at)} before the crash at ${xs(cx)}.` : `The player hadn't cashed out when it crashed at ${xs(cx)}.`}</p>${res}</div>`;
+  }
+  if (rec.kind === 'chicken') {
+    const lanes = rec.lanes as number, cars = new Set(rec.cars as number[]), reached = rec.reached as number, ladder = rec.ladder as number[];
+    const died = !rec.won;
+    const cells = Array.from({ length: lanes }, (_, i) => {
+      const crossed = i < reached, hit = died && i === reached;
+      return `<div class="ln ${crossed ? 'ok' : ''} ${hit ? 'hit' : ''} ${cars.has(i) ? 'car' : ''}"><span class="lx">${xs(ladder[i] ?? 0)}</span><i>${hit ? '✕' : crossed ? '✓' : cars.has(i) ? '' : ''}</i></div>`;
+    }).join('');
+    return `<div class="rp-rec"><div class="rp-lanes">${cells}</div><p class="rp-cap">${esc(String(rec.difficulty))} · ${died ? `hit by a car in lane ${reached + 1}` : `crossed ${reached} lane${reached === 1 ? '' : 's'} and cashed out`} · cars were in the shaded lanes</p>${res}</div>`;
+  }
+  if (rec.kind === 'blackjack') {
+    const RANK = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], SUIT = ['♠', '♥', '♦', '♣'];
+    const card = (c: number, i: number) => `<span class="cd ${Math.floor(c / 13) % 4 === 1 || Math.floor(c / 13) % 4 === 2 ? 'red' : ''}" style="--i:${i}">${RANK[c % 13]}<small>${SUIT[Math.floor(c / 13) % 4]}</small></span>`;
+    const total = (cs: number[]) => {
+      let t = 0, aces = 0;
+      for (const c of cs) {
+        const v = Math.min(10, (c % 13) + 1);
+        t += v;
+        if (v === 1) aces++;
+      }
+      return aces && t + 10 <= 21 ? t + 10 : t;
+    };
+    const RES: Record<string, string> = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
+    const dealer = rec.dealer as number[], hands = rec.hands as { cards: number[]; result?: string; doubled: boolean; split: boolean }[];
+    const ACT: Record<string, string> = { hit: 'Hit', stand: 'Stand', double: 'Double', split: 'Split', insurance: 'Insurance', noInsurance: 'No insurance' };
+    return `<div class="rp-rec"><div class="rp-bj"><div class="bj-row"><span class="bj-l">Dealer <b>${total(dealer)}</b></span><div class="bj-c">${dealer.map(card).join('')}</div></div>
+      ${hands.map((h, k) => `<div class="bj-row"><span class="bj-l">${hands.length > 1 ? `Hand ${k + 1}` : 'Player'} <b>${total(h.cards)}</b>${h.doubled ? ' <em>doubled</em>' : ''}</span><div class="bj-c">${h.cards.map(card).join('')}</div>${h.result ? `<span class="pill ${h.result === 'win' || h.result === 'blackjack' ? 'ok' : h.result === 'push' ? '' : 'bad'}">${RES[h.result] ?? h.result}</span>` : ''}</div>`).join('')}</div>
+      <p class="rp-cap">${(rec.actions as string[]).length ? `Moves: ${(rec.actions as string[]).map((a) => ACT[a] ?? a).join(' → ')}` : 'No moves (settled on the deal)'}</p>${res}</div>`;
+  }
+  if (rec.kind === 'scratch') {
+    const c = rec.card as { type?: string; winning?: number[]; spots?: { kind: string; n?: number; prize: number }[]; bars?: number[]; vault?: { key: boolean; prize: number }; panels?: { colour: string; street: number }[]; mult?: number };
+    if (c.type === 'match3') {
+      const count = new Map<number, number>();
+      c.bars!.forEach((b) => count.set(b, (count.get(b) ?? 0) + 1));
+      return `<div class="rp-rec"><div class="rp-grid g3">${c.bars!.map((b) => `<div class="sc ${count.get(b)! >= 3 ? 'hit' : ''}">${xs(b)}</div>`).join('')}</div><div class="rp-vault ${c.vault!.key ? 'hit' : ''}">Vault: ${c.vault!.key ? `key, wins ${xs(c.vault!.prize)}` : 'no key'}</div><p class="rp-cap">Three matching prizes win that prize.</p>${res}</div>`;
+    }
+    if (c.type === 'sets') {
+      const have = new Map<string, number>();
+      c.panels!.forEach((p) => have.set(p.colour, (have.get(p.colour) ?? 0) + 1));
+      return `<div class="rp-rec"><div class="rp-grid g4">${c.panels!.map((p) => `<div class="sc set ${have.get(p.colour)! >= 3 ? 'hit' : ''}"><i style="background:var(--set-${p.colour})"></i>${esc(p.colour)} ${p.street + 1}</div>`).join('')}</div><p class="rp-cap">Multiplier ${xs(c.mult ?? 1)} · a full colour set wins its rent.</p>${res}</div>`;
+    }
+    const win = new Set(c.winning ?? []);
+    return `<div class="rp-rec"><div class="rp-win">Winning numbers ${(c.winning ?? []).map((n) => `<b>${n}</b>`).join('')}</div><div class="rp-grid g5">${(c.spots ?? []).map((s) => {
+      const hit = s.kind !== 'num' || win.has(s.n!);
+      return `<div class="sc ${hit ? 'hit' : ''}"><b>${s.kind === 'num' ? s.n : s.kind === 'star' ? '★' : 'ALL'}</b><small>${xs(s.prize)}</small></div>`;
+    }).join('')}</div><p class="rp-cap">A spot wins its prize when its number is a winning number (★ and ALL always win).</p>${res}</div>`;
+  }
+  return `<div class="empty">Nothing to show for this round.</div>`;
+}
+
+async function replayModal(id: string) {
+  const [ctx, rec] = await Promise.all([call<RoundCtx>('roundContext', { id }), call<RoundRec>('roundRecord', { id })]);
+  const r = ctx.round, p = ctx.player, w = ctx.where;
+  const row = (k: string, v: string | undefined | false) => (v ? `<div class="rp-kv"><span>${k}</span><b>${v}</b></div>` : '');
+  const place = w ? [w.city, w.region && w.region !== w.city ? w.region : '', countryName(w.country)].filter(Boolean).join(', ') : '';
+  const device = w ? [w.kind, w.model && w.model !== w.kind ? w.model : ''].filter(Boolean).join(' · ') || w.label : '';
+  const stage = rec.kind === 'game'
+    ? `<div class="rp-frame"><iframe src="${esc(rec.launchUrl!)}" title="Round replay" allow="autoplay; fullscreen"></iframe><span class="rp-badge"><i></i>Recorded round</span></div>
+       <p class="rp-cap">The game plays this round back exactly as it landed, then stops. Spinning again inside it doesn’t bet: it plays the same round.</p>`
+    : rec.ok ? recordStage(rec) : `<div class="vres bad"><b>Can't rebuild this round:</b> ${esc(rec.reason ?? 'the record doesn’t match')}</div>`;
+  const { panel } = modal(
+    `<span class="kicker">Replay</span><h2>${esc(ctx.game?.name ?? r.gameId)} <span class="muted mono small">${esc(r.id)}</span></h2>
+    <div class="rp">
+      <div class="rp-stage">${stage}
+        <div class="rp-sum">${[['Bet', money(r.bet, r.currency)], ['Win', money(r.win, r.currency)], ['Multiplier', mult(r.payoutX)], ['Played', dateTime(r.createdAt)], ['Mode', r.playMode === 'real' ? 'Real money' : r.playMode === 'fun' ? 'Demo' : esc(r.playMode)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+        <button class="btn ghost xs rp-again" data-rp-again>Play again</button>
+      </div>
+      <aside class="rp-side">
+        <section><h3>Player</h3>
+          ${p ? `<a class="rp-who" href="#/players/${encodeURIComponent(p.id)}"><i>${esc(p.name.slice(0, 1).toUpperCase())}</i><span><b>${esc(p.name)}</b><small>${esc(p.email ?? 'Visitor (no account)')}</small></span></a>
+          <div class="rp-tags">${[`<span class="pill">${esc(p.vipName)}</span>`, p.blocked ? '<span class="pill bad">Blocked</span>' : '', p.test ? '<span class="pill">Test account</span>' : '', ...p.tags.slice(0, 4).map((t) => `<span class="pill ${t === 'shared-device' ? 'warn' : ''}">#${esc(t)}</span>`)].join('')}</div>
+          ${row('Joined', `${new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`)}${row('Last seen', ago(p.lastSeenAt))}${row('Rounds played', num(p.rounds))}${row('Staked · won', `${$usd(p.stakeUsd, false)} · ${$usd(p.wonUsd, false)}`)}` : '<div class="empty small">Player not found.</div>'}
+        </section>
+        <section><h3>Where they played from</h3>
+          ${w ? `${row('Location', esc(place) || '<span class="muted">Not known</span>')}
+            ${row('IP address', w.ip ? `<span class="mono">${esc(w.ip)}</span> <button class="btn ghost xs" data-copy="${esc(w.ip)}">Copy</button>` : '<span class="muted">Not recorded</span>')}
+            ${row('Device', esc(device || '—'))}${row('System', w.os && esc(w.os))}${row('Browser', w.browser && esc(w.browser))}
+            ${row('Screen', w.screen && esc(w.screen))}${row('Language', w.lang && esc(w.lang))}${row('Time zone', w.tz && esc(w.tz))}
+            ${w.sharedWith ? `<div class="rp-warn">This device has also signed in to ${w.sharedWith} other account${w.sharedWith === 1 ? '' : 's'}.</div>` : ''}
+            <p class="muted small">${w.from === 'session' ? `Recorded when they opened the game, ${dateTime(w.at)}.` : `From their latest sign-in (${dateTime(w.at)}): this round's game session didn't record its own.`}${api.kind === 'browser' && !w.ip ? ' The browser demo can’t see IP addresses or locations; the live server records both.' : ''}</p>`
+            : '<div class="empty small">Not recorded for this round.</div>'}
+        </section>
+      </aside>
+    </div>`,
+    { wide: true },
+  );
+  panel.classList.add('rp-modal');
+  panel.querySelectorAll<HTMLElement>('[data-copy]').forEach((b) => b.addEventListener('click', () => void navigator.clipboard?.writeText(b.dataset.copy!).then(() => toast('Copied', 'ok'))));
+  panel.querySelector('[data-rp-again]')?.addEventListener('click', () => {
+    const fr = panel.querySelector<HTMLIFrameElement>('.rp-frame iframe');
+    if (fr) return void (fr.src = fr.src);
+    const st = panel.querySelector<HTMLElement>('.rp-rec');
+    if (!st) return;
+    const html = st.outerHTML;
+    st.outerHTML = html;
   });
 }
 

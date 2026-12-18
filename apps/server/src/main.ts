@@ -158,6 +158,14 @@ const metaOf = (req: IncomingMessage) => ({
   ua: String(req.headers['user-agent'] ?? '').slice(0, 300),
   country: String(req.headers['x-vercel-ip-country'] ?? req.headers['cf-ipcountry'] ?? '').slice(0, 2).toUpperCase() || undefined,
   device: String(req.headers['x-device'] ?? '').replace(/[^\w-]/g, '').slice(0, 64) || undefined,
+  city: (() => {
+    try {
+      return decodeURIComponent(String(req.headers['x-vercel-ip-city'] ?? req.headers['cf-ipcity'] ?? '')).slice(0, 60) || undefined;
+    } catch {
+      return undefined;
+    }
+  })(),
+  region: String(req.headers['x-vercel-ip-country-region'] ?? req.headers['cf-region-code'] ?? '').slice(0, 20) || undefined,
   origin: String(req.headers.origin ?? '') || undefined,
 });
 

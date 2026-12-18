@@ -238,9 +238,23 @@ export interface TourEntry {
   settledAt?: number;
 }
 
+/** who opened a game: where the request came from and on what (kept on the session, shown with its rounds) */
+export interface LaunchClient {
+  ip?: string;
+  country?: string;
+  city?: string;
+  region?: string;
+  ua?: string;
+  deviceId?: string;
+  tz?: string;
+  lang?: string;
+  screen?: string;
+}
 export interface Session {
   /** opaque token handed to the game client */
   id: string;
+  /** who opened it (lobby launches) */
+  client?: LaunchClient;
   operatorId: string;
   playerId: string;
   gameId: string;
