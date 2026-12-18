@@ -135,9 +135,11 @@ function render() {
       <div class="recent" data-hist aria-label="Last rolls"></div>
       <div class="toast" data-toast hidden></div>
       <div class="cashcard" data-card hidden><small>Win</small><b data-card-amt></b><span data-card-x></span></div>
+      <div class="fields" aria-hidden="true"><i></i><i></i></div>
       <div class="board">
         <div class="track-wrap" data-wrap>
-          <div class="marker" data-marker hidden><span class="hex" data-die><svg viewBox="0 0 100 112" aria-hidden="true"><path class="hx-r" d="M50 56 96 29v54L50 110Z"/><path class="hx-l" d="M50 56 4 29v54l46 27Z"/><path class="hx-t" d="M50 2 96 29 50 56 4 29Z"/></svg><b data-roll>0.00</b></span></div>
+          <div class="lanes" aria-hidden="true">${Array.from({ length: 11 }, (_, i) => `<i class="${i % 5 === 0 && i % 10 !== 0 ? 'q' : i === 5 ? 'q' : ''}${i === 0 || i === 10 ? ' e' : ''}" style="--v:${i * 10}"></i>`).join('')}</div>
+          <div class="marker" data-marker hidden><i class="guide" aria-hidden="true"></i><i class="pool" aria-hidden="true"></i><span class="hex" data-die><svg viewBox="0 0 100 112" aria-hidden="true"><path class="hx-r" d="M50 56 96 29v54L50 110Z"/><path class="hx-l" d="M50 56 4 29v54l46 27Z"/><path class="hx-t" d="M50 2 96 29 50 56 4 29Z"/></svg><b data-roll>0.00</b></span></div>
           <div class="track" data-track><div class="rail" data-rail><i class="shine" data-shine></i></div><div data-handles></div></div>
           <div class="scale">${[0, 25, 50, 75, 100].map((v) => `<span style="left:${v}%">${v}</span>`).join('')}</div>
         </div>
@@ -273,7 +275,7 @@ function drawBar() {
   }
   const box = $('[data-handles]');
   if (box.childElementCount !== p.length) {
-    box.innerHTML = p.map((_, i) => `<button type="button" class="handle" data-h="${i}" role="slider" aria-label="Point ${i + 1}" aria-valuemin="0" aria-valuemax="100"><span class="grip"><i></i><i></i><i></i></span><b></b></button>`).join('');
+    box.innerHTML = p.map((_, i) => `<button type="button" class="handle" data-h="${i}" role="slider" aria-label="Point ${i + 1}" aria-valuemin="0" aria-valuemax="100"><i class="halo" aria-hidden="true"></i><span class="grip"><i></i><i></i><i></i></span><b></b></button>`).join('');
   }
   box.querySelectorAll<HTMLElement>('[data-h]').forEach((h, i) => {
     // left of the 14px track padding, as a share of the rail's width

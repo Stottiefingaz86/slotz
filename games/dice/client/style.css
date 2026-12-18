@@ -618,3 +618,37 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #2a2e35 0%, #1a1d22
 }
 .act.locked { color: rgba(255,255,255,.6); background: #232830; border-color: transparent; }
 @media (max-width: 767px) { .num .field.ro output { font-size: 12.5px; text-overflow: clip; } .num small { letter-spacing: .1em; } }
+
+/* ================================================================ life, the Chicken way: quiet lanes, small halos, soft light */
+/* two faint colour fields drifting behind the bar */
+.fields { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.fields i { position: absolute; width: 60%; height: 70%; border-radius: 50%; filter: blur(60px); opacity: .07; animation: drift 18s ease-in-out infinite alternate; }
+.fields i:first-child { left: 8%; top: 18%; background: #30c46f; }
+.fields i:last-child { right: 6%; top: 28%; background: #3b82f6; animation-delay: -9s; opacity: .05; }
+@keyframes drift { from { transform: translate(-4%, -3%) scale(1); } to { transform: translate(5%, 4%) scale(1.08); } }
+/* lanes: dashed lines up through the stage at every 10, stronger at 25 / 50 / 75 */
+.lanes { position: absolute; left: 18px; right: 18px; top: -40px; bottom: -6px; z-index: 0; pointer-events: none;
+  -webkit-mask: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent); mask: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent); }
+.lanes i { position: absolute; top: 0; bottom: 0; left: calc(var(--v) * 1%); width: 1px; transform: translateX(-.5px);
+  background: repeating-linear-gradient(180deg, rgba(255,255,255,.07) 0 6px, transparent 6px 14px); }
+.lanes i.q { background: repeating-linear-gradient(180deg, rgba(255,255,255,.12) 0 6px, transparent 6px 14px); }
+.lanes i.e { display: none; }
+.track { position: relative; z-index: 1; }
+/* the track: a hairline highlight on top edge */
+.track { box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+/* a gentle glow on the green only */
+.rail .win { box-shadow: 0 0 10px rgba(48,196,111,.35); }
+/* handles: a soft halo that breathes, like Chicken's next lane */
+.handle .halo { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); pointer-events: none; animation: breathe 2.6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(.9); opacity: .0; } 50% { transform: scale(1.06); opacity: .8; } }
+.board.locked .handle .halo, .handle.active .halo { animation: none; opacity: 0; }
+/* the result: a dashed guide from the block to the scale, and a small pool of light under it */
+.marker .guide { position: absolute; left: -.5px; top: 86px; width: 1px; height: 64px; z-index: 0; opacity: 0;
+  background: repeating-linear-gradient(180deg, var(--gc, rgba(255,255,255,.5)) 0 4px, transparent 4px 8px); transition: opacity .25s; }
+.marker .pool { position: absolute; left: -44px; top: 62px; width: 88px; height: 34px; border-radius: 50%; z-index: 0; opacity: 0; filter: blur(10px); background: var(--pc, transparent); transition: opacity .3s; }
+.marker.won { --gc: rgba(95,220,147,.6); --pc: rgba(48,196,111,.45); }
+.marker.lost { --gc: rgba(240,120,124,.55); --pc: rgba(229,72,77,.38); }
+.marker.won .guide, .marker.lost .guide, .marker.won .pool, .marker.lost .pool { opacity: 1; }
+.marker .hex { z-index: 2; }
+@media (max-width: 767px) { .marker .guide { top: 70px; height: 56px; } .marker .pool { top: 50px; } .lanes { left: 14px; right: 14px; } }
+@media (prefers-reduced-motion: reduce) { .fields i, .handle .halo { animation: none; } }
