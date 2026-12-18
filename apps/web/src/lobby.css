@@ -5387,3 +5387,13 @@ body:has(.modal) .xr-alert { display: none !important; }
   -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 14px rgba(20,6,60,.55)); animation: tca-drift 8s ease-in-out infinite alternate; }
 .rc3-strip { margin-top: 22px !important; }
 @media (prefers-reduced-motion: reduce) { .rc3-big { animation: none; } }
+/* race clock as a centrepiece: no box, hours / minutes / seconds in glass tiles (smaller than the prize) */
+.rc3-strip { background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 0 !important; margin-top: 20px !important; }
+.rc3-clock { gap: 8px; }
+.rc3-clock small { font-size: 11px; color: rgba(255,255,255,.6); }
+.rc3-clock b { display: flex; align-items: center; gap: 6px; font-size: 26px; color: rgba(255,255,255,.45); }
+.rc3-clock b span { display: grid; place-items: center; min-width: 56px; height: 52px; padding: 0 8px; border-radius: 12px; color: #fff; font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.05)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08), 0 6px 16px rgba(10,6,30,.35); }
+@media (max-width: 600px) { .rc3-clock b span { min-width: 46px; height: 44px; font-size: 23px; } }
+.ob-spins-art.rc3-art { height: auto; } .rc3-art .ob-art-c { position: relative; padding: 30px 28px 28px; gap: 0; }
+.rc3-panel .rc3-art .ob-art-c { padding: 30px 28px 28px !important; }
