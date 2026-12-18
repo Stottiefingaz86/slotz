@@ -5312,3 +5312,46 @@ body:has(.modal) .xr-alert { display: none !important; }
 @media (max-width: 600px) { .rc4-cols, .rc4-list li { grid-template-columns: 34px 1fr 84px 76px; gap: 8px; } .rc4-list li { padding: 9px 10px; font-size: 13px; } }
 .rc3-art .pk-foil { display: none; }
 .rc3-art .pk-holo, .rc3-art .pk-gloss { display: none; }
+/* race hero, polished: the holo flag on the right, a light glass strip */
+.rc3-art { position: relative; }
+.rc3-flag { position: absolute; z-index: 1; right: 26px; top: 22px; width: 150px; height: 150px; transform: rotate(-8deg); filter: drop-shadow(0 14px 22px rgba(20,6,60,.5)) drop-shadow(0 0 18px rgba(190,160,255,.3)); }
+.rc3-flag b { position: absolute; inset: 0; background: linear-gradient(125deg, rgba(255,255,255,.4), rgba(255,255,255,0) 40%, rgba(255,255,255,.25) 62%, rgba(255,255,255,0) 75%), var(--pk-holo, linear-gradient(135deg,#f0c8ff,#9fe8ff)) 40% 50% / 220% 220%;
+  filter: saturate(1.5); -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; animation: tca-drift 7s ease-in-out infinite alternate; }
+.rc3-art .ob-art-c { z-index: 2; }
+.rc3-strip { margin-top: 16px; padding: 12px 16px; gap: 18px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.rc3-clock b { font-size: 20px; letter-spacing: .03em; }
+.rc3-mid { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rc3-mid small { font-size: 11px; font-weight: 600; color: rgba(255,255,255,.55); }
+.rc3-strip .rc3-day { height: 5px; background: rgba(255,255,255,.12); }
+.rc3-strip .rc3-day i { background: linear-gradient(90deg, #8b5cf6, #c4b5fd); box-shadow: 0 0 10px rgba(167,139,250,.6); }
+.rc3-racers b { font-size: 18px; }
+.rc3-sub { text-shadow: none; color: rgba(255,255,255,.72); }
+@media (max-width: 600px) { .rc3-flag { width: 96px; height: 96px; right: 14px; top: 56px; opacity: .9; } }
+.rc3-mid .rc3-day { display: block; width: 100%; flex: none; }
+.rc3-flag { right: 64px; top: 30px; width: 124px; height: 124px; z-index: 0; }
+/* race leaderboard: one card, a header band, hairline rows */
+.rc3-lbh { align-items: center; margin: 4px 0 12px; }
+.rc4-chips { display: flex; gap: 6px; }
+.rc4-chips em { font-style: normal; font-size: 12px; font-weight: 700; color: #c5cdd5; padding: 5px 10px; border-radius: 999px; background: #232930; }
+.rc4-card { border-radius: 14px; overflow: hidden; background: #171b20; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
+.rc4-cols { padding: 11px 16px; background: #1e2329; margin: 0; }
+.rc4-list { gap: 0; }
+.rc4-list li { border-radius: 0; background: transparent; padding: 11px 16px; border-top: 1px solid rgba(255,255,255,.05); }
+.rc4-list li:first-child { border-top: 0; }
+.rc4-list li.mine { background: rgba(124, 58, 237, .18); box-shadow: none; }
+.rc5-pager { margin-top: 12px; }
+/* you, as a white holo ticket pinned to the foot of the popup */
+.rc5-tix { position: sticky; bottom: 0; z-index: 5; margin: 16px -4px 0; display: flex; align-items: stretch; border-radius: 14px; overflow: hidden; color: #12161a;
+  background: linear-gradient(115deg, rgba(255,255,255,.92), rgba(236,232,255,.9)), var(--pk-holo) 30% 40% / 260% 260%; background-blend-mode: soft-light, normal;
+  box-shadow: 0 -14px 28px rgba(12,14,18,.85), 0 10px 24px rgba(0,0,0,.45), inset 0 1px 0 #fff; animation: tca-drift 9s ease-in-out infinite alternate; }
+.rc5-holo { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.7) 48%, transparent 60%) -150% 0 / 250% 100% no-repeat; mix-blend-mode: soft-light; animation: tca-sweep 5s ease-in-out infinite; }
+.rc5-stub { position: relative; flex: none; width: 108px; display: flex; flex-direction: column; justify-content: center; padding: 12px 16px; border-right: 2px dashed rgba(18,22,26,.22); }
+.rc5-stub::before, .rc5-stub::after { content: ''; position: absolute; right: -9px; width: 16px; height: 16px; border-radius: 50%; background: #1b2025; }
+.rc5-stub::before { top: -8px; } .rc5-stub::after { bottom: -8px; }
+.rc5-stub small, .rc5-nums small { display: block; font-size: 10px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: rgba(18,22,26,.55); }
+.rc5-stub b { font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: -.02em; }
+.rc5-main { flex: 1; min-width: 0; padding: 12px 16px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.rc5-nums { display: flex; gap: 22px; }
+.rc5-nums b { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.rc5-main p { margin: 0; font-size: 12px; font-weight: 600; color: rgba(18,22,26,.7); }
+@media (prefers-reduced-motion: reduce) { .rc5-tix, .rc5-holo { animation: none; } }

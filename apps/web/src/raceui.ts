@@ -146,10 +146,13 @@ const fine = (r: Race) =>
 function hero(r: Race) {
   const p = parts(r.endsAt - Date.now());
   const done = Math.min(1, Math.max(0, 1 - (r.endsAt - Date.now()) / (r.endsAt - r.startsAt)));
-  return `<div class="ob-spins-art ob-foil rc3-art"><img src="art/banners/race.jpg" alt=""><i class="ob-art-fade" aria-hidden="true"></i>${c.foil}
+  // the race flag, big, in holo foil (as the mission ticket and the tournaments trophy)
+  const ink = c.svg('races', 'x').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/currentColor/g, '#000');
+  const flag = `<i class="rc3-flag" aria-hidden="true" style="--m:url('data:image/svg+xml,${encodeURIComponent(ink)}')"><b></b></i>`;
+  return `<div class="ob-spins-art ob-foil rc3-art"><img src="art/banners/race.jpg" alt=""><i class="ob-art-fade" aria-hidden="true"></i>${c.foil}${flag}
     <div class="ob-art-c"><span class="ob-sticker">Daily Race</span><b class="vmx-big rc3-big">${usd0(r.poolUsd)}</b><small class="rc3-sub">Shared by the top ${r.paid}, every day</small>
       <div class="rc3-strip"><span class="rc3-clock"><small>Ends in</small><b><span data-rc-h>${pad(p.h)}</span>:<span data-rc-m>${pad(p.m)}</span>:<span data-rc-s>${pad(p.s)}</span></b></span>
-        <span class="rc3-day" aria-label="How far through today's race"><i data-rc-ring style="--p:${done}"></i></span>
+        <span class="rc3-mid"><span class="rc3-day" aria-label="How far through today's race"><i data-rc-ring style="--p:${done}"></i></span><small>${Math.round(done * 100)}% of today's race run</small></span>
         <span class="rc3-racers"><b>${r.racers.toLocaleString('en-US')}</b><small>racing</small></span></div></div>
   </div>`;
 }
@@ -193,16 +196,14 @@ function podium(r: Race) {
 }
 /** the leaderboard as one ranked table: every paid place from 1st, who holds it (or an open seat) and what it pays;
  *  your row pinned underneath while you're out of view */
-function table(r: Race, n: number) {
+function table(r: Race, from: number, n: number) {
   const rows: string[] = [];
-  for (let k = 1; k <= Math.min(n, r.paid); k++) {
+  for (let k = from + 1; k <= Math.min(from + n, r.paid); k++) {
     const x = r.board.find((y) => y.rank === k);
     const medal = k <= 3 ? ` m${k}` : '';
     rows.push(`<li class="${x?.mine ? 'mine' : ''}${x ? '' : ' open'}"><span class="rc4-r${medal}">${k}</span><b>${x ? c.esc(x.mine ? 'You' : x.name) : 'Open seat'}</b><span class="rc4-w">${x ? usd(x.wageredUsd) : '—'}</span><span class="rc4-z">${usd(x?.prizeUsd || prize(r, k))}</span></li>`);
   }
-  const meIn = !r.me.rank || r.me.rank <= n;
-  const pin = !meIn && c.signedIn() ? `<li class="mine stick"><span class="rc4-r">${r.me.rank}</span><b>You</b><span class="rc4-w">${usd(r.me.wageredUsd)}</span><span class="rc4-z">${r.me.prizeUsd ? usd(r.me.prizeUsd) : '—'}</span></li>` : '';
-  return `<div class="rc4-cols"><span>#</span><span>Player</span><span>Wagered</span><span>Prize</span></div><ol class="rc4-list">${rows.join('')}${pin}</ol>`;
+  return `<div class="rc4-card"><div class="rc4-cols"><span>#</span><span>Player</span><span>Wagered</span><span>Prize</span></div><ol class="rc4-list">${rows.join('')}</ol></div>`;
 }
 /** the board below the podium (4th down), your row pinned while you're out of view */
 function rest(r: Race, n: number) {
@@ -217,25 +218,30 @@ export async function open() {
   if (!race) await load();
   const r0 = race;
   if (!r0) return;
-  let shown = 10;
+  const PER = 10;
+  let pg = 0;
   let deep: Race | null = null;
+  const pages = (r: Race) => Math.ceil(r.paid / PER);
   const lbHtml = (r: Race) => {
-    const max = r.paid;
-    return `<div class="rc3-lbh"><b>Leaderboard</b><small>${r.racers ? `${r.racers.toLocaleString('en-US')} racing · ` : ''}Top ${r.paid} paid</small></div>
-      <div data-rc-scroll>${table(deep ?? r, shown)}</div>
-      ${shown < max ? `<button class="rc2-more" data-rc-more>Show more${c.svg('chev', 'ic rc2-dn')}</button>` : ''}
+    const n = pages(r);
+    return `<div class="rc3-lbh"><b>Leaderboard</b><span class="rc4-chips"><em>Top ${r.paid} paid</em></span></div>
+      <div data-rc-scroll>${table(deep ?? r, pg * PER, PER)}</div>
+      <div class="mb-pager rc5-pager"><span>Places ${pg * PER + 1}–${Math.min(r.paid, pg * PER + PER)}</span><button type="button" data-rc-pg="${pg - 1}" aria-label="Higher places" ${pg === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${pg + 1} / ${n}</b><button type="button" data-rc-pg="${pg + 1}" aria-label="Lower places" ${pg >= n - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
       <p class="rc3-fine">Every real-money bet on any game counts, at its value in US dollars. The race runs 00:00 to 24:00 UTC, and prizes wait in Rewards the next day.</p>`;
   };
-  const { panel } = c.modal(`<div class="ob-spins vmx rc3">${hero(r0)}<div class="rc3-body">${you(r0)}<div data-rc-lbw>${lbHtml(r0)}</div></div></div>`, { sheet: true });
+  const { panel } = c.modal(`<div class="ob-spins vmx rc3">${hero(r0)}<div class="rc3-body">${claimLine(r0)}<div data-rc-lbw>${lbHtml(r0)}</div>${ticket(r0)}</div></div>`, { sheet: true });
   panel.classList.add('ob-panel', 'ob-panel-spins', 'rc3-panel');
   c.foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
   panel.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
-    if (!t.closest('[data-rc-more]')) return;
-    shown = Math.min(r0.paid, shown + 20);
-    if (!deep && shown > (race ?? r0).board.length) {
+    const b = t.closest<HTMLButtonElement>('[data-rc-pg]');
+    if (!b || b.disabled) return;
+    const r = race ?? r0;
+    pg = Math.max(0, Math.min(pages(r) - 1, Number(b.dataset.rcPg)));
+    // the first page comes with the race; later pages need the full top places, fetched once
+    if (!deep && (pg + 1) * PER > r.board.length) {
       try {
-        deep = await c.call<Race>('race', { rows: 100 });
+        deep = await c.call<Race>('race', { rows: r.paid });
       } catch {
         /* keep what we have */
       }
@@ -243,6 +249,28 @@ export async function open() {
     const w = panel.querySelector<HTMLElement>('[data-rc-lbw]');
     if (w) w.innerHTML = lbHtml(deep ?? race ?? r0);
   });
+}
+
+/** yesterday's prize, if it's waiting */
+function claimLine(r: Race) {
+  return r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim"><span>${c.svg('gift')}You finished <b>${ord(r.yesterday.rank)}</b> yesterday: <b>${usd(r.yesterday.prizeUsd)}</b> is waiting in Rewards.</span><button data-race-claim>Claim</button></div>` : '';
+}
+/** you, always in view at the foot of the popup: a white holo ticket with your place, wager, prize and what's next */
+function ticket(r: Race) {
+  const me = r.me;
+  let goal = '';
+  if (!c.signedIn()) goal = 'Sign in and play: every real-money bet counts.';
+  else if (!me.rank) goal = `Your first bet puts you on the board. ${usd0(r.cutUsd)} wagered makes the top ${r.paid}.`;
+  else if (me.rank === 1) goal = 'You’re leading. Keep playing to hold 1st.';
+  else if (me.rank > r.paid) goal = `Wager ${usd(r.cutUsd - me.wageredUsd + 0.01)} more to reach the top ${r.paid}.`;
+  else {
+    const above = r.board.find((x) => x.rank === me.rank - 1);
+    goal = above ? `Wager ${usd(above.wageredUsd - me.wageredUsd + 0.01)} more to pass ${c.esc(above.name)}.` : 'You’re in the money. Keep playing to climb.';
+  }
+  return `<div class="rc5-tix"><i class="rc5-holo" aria-hidden="true"></i>
+    <div class="rc5-stub"><small>Your place</small><b>${me.rank ? ord(me.rank) : '—'}</b></div>
+    <div class="rc5-main"><div class="rc5-nums"><span><small>Wagered</small><b>${usd(me.wageredUsd)}</b></span><span><small>Prize now</small><b>${me.prizeUsd ? usd(me.prizeUsd) : '$0.00'}</b></span></div><p>${goal}</p></div>
+  </div>`;
 }
 
 /** the Races page: the race at full size, the top 100 and how prizes fall */
