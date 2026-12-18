@@ -125,7 +125,7 @@ function simulate() {
   const throwV = new CANNON.Vec3(-side * R(1.2, 3.0), R(-2.2, 0), R(1.3, 3.2));
   const bodies = [0, 1].map((i) => {
     const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h * 0.97, h * 0.97, h * 0.97)), linearDamping: 0.12, angularDamping: 0.18, sleepSpeedLimit: 0.25, sleepTimeLimit: 0.25 });
-    b.position.set(side * R(0.9, 1.4) + (i ? 0.75 : -0.75), R(2.4, 3.3) + i * R(0, 0.3), R(-1.0, -0.4) + (i ? R(0.2, 0.4) : 0));
+    b.position.set(side * R(0.25, 0.7) + (i ? 0.7 : -0.7), R(2.4, 3.3) + i * R(0, 0.3), R(-1.0, -0.4) + (i ? R(0.2, 0.4) : 0));
     b.quaternion.setFromEuler(R(0, 6.28), R(0, 6.28), R(0, 6.28));
     // one throw: both dice share the hand's velocity, with a little difference each
     b.velocity.set(throwV.x + R(-0.35, 0.35), throwV.y + R(-0.4, 0.4), throwV.z + R(-0.35, 0.35));
