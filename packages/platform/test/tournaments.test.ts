@@ -136,9 +136,9 @@ describe('daily race', () => {
     expect(r.me.rank).toBe(1); // no simulated field in this test
     expect(r.board[0]!.name).toBe('You');
     expect(racePrize(1)).toBeGreaterThan(racePrize(2));
-    expect(racePrize(101)).toBe(0);
+    expect(racePrize(251)).toBe(0);
     let total = 0;
-    for (let k = 1; k <= 100; k++) total += racePrize(k);
+    for (let k = 1; k <= 250; k++) total += racePrize(k);
     expect(total).toBeLessThanOrEqual(25_000);
     expect(total).toBeGreaterThan(24_990);
     // next day: yesterday's 1st place prize waits in Rewards

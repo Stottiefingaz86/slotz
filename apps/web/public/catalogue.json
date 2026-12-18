@@ -249,6 +249,30 @@
     "description": "Engine test game: 6×5 scatter pays with tumbles, free spins and multiplier symbols that add up. Placeholder art; the theme comes later."
   },
   {
+    "id": "roulette",
+    "name": "Roulette",
+    "studio": "Raw Originals",
+    "mechanic": "roulette",
+    "tags": [
+      "new",
+      "originals"
+    ],
+    "grid": "—",
+    "volatility": "you choose",
+    "maxWinX": 36,
+    "rtpVariants": {
+      "96": 0.973
+    },
+    "modes": [],
+    "url": "games/roulette/",
+    "thumb": "art/roulette/thumb.jpg?v=8fccc00f",
+    "tile": "art/roulette/tile.png?v=96aac8a7",
+    "promo": "art/roulette/promo.jpg?v=f9ef6777",
+    "releasedAt": "2026-12-18T18:00:00Z",
+    "status": "live",
+    "description": "European roulette with a single zero. Put chips on numbers, splits, streets, corners and lines, or play red or black, odd or even, dozens and columns. Up to 36× on a single number, 97.30% RTP, and provably fair: every spin comes from your own seeds."
+  },
+  {
     "id": "thunder-herd",
     "name": "Thunder Herd",
     "studio": "Raw Studio",

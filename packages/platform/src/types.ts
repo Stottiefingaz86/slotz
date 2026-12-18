@@ -29,7 +29,7 @@ export interface Limits {
 }
 
 /** games settled from the player's seeds alone, with no pre-simulated books */
-export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'dice', 'chicken', 'scratch', 'blackjack'];
+export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'chicken', 'scratch', 'blackjack'];
 
 export interface GameEntry {
   id: string;

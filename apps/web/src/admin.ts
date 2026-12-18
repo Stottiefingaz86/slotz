@@ -685,6 +685,14 @@ function recordStage(rec: RoundRec) {
     return `<div class="rp-rec"><div class="rp-wheel"><svg viewBox="0 0 280 280"><g class="spin" style="--turn:${turn}deg">${table.map((x, i) => `<path d="${arc(i)}" class="ws ${tone(x)} ${i === seg ? 'on' : ''}"/>`).join('')}</g><path d="M${c - 9},6 L${c + 9},6 L${c},26Z" class="ptr"/><text x="${c}" y="${c + 8}" class="wx">${xs(table[seg] ?? 0)}</text></svg></div>
       <p class="rp-cap">${n} segments · ${esc(String(rec.risk))} risk · landed on segment ${seg + 1}</p>${res}</div>`;
   }
+  if (rec.kind === 'roulette') {
+    // the pocket the ball landed in, then every chip on the table and whether it won
+    const n = rec.pocket as number, red = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+    const col = n === 0 ? '#1f9d5a' : red.includes(n) ? '#d23b47' : '#2a2e35';
+    const bets = (rec.bets as { key: string; amount: number }[]) ?? [];
+    return `<div class="rp-rec"><div style="display:flex;align-items:center;gap:16px;margin-bottom:12px"><span style="width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:${col};color:#fff;font-weight:900;font-size:26px;box-shadow:0 0 0 3px #fff">${n}</span><b>Landed on ${n}</b></div>
+      <table class="tb"><thead><tr><th>Bet</th><th>Stake</th></tr></thead><tbody>${bets.map((b) => `<tr><td>${esc(b.key)}</td><td>${(b.amount / 1e6).toFixed(2)}</td></tr>`).join('')}</tbody></table>${res}</div>`;
+  }
   if (rec.kind === 'dice') {
     // the bar from 0 to 100: red underneath, the winning windows green on top, the roll marked where it landed
     const roll = rec.roll as number, mode = String(rec.mode), p = (rec.points as number[]) ?? [], W = 520, x0 = 20, x1 = W - 20;
@@ -2220,7 +2228,7 @@ async function reconPage(q: URLSearchParams) {
 // ------------------------------------------------------------------ free spins
 
 function grantDialog(done: () => void, pre?: { operatorId: string; playerId: string }) {
-  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'dice', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
+  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'dice', 'roulette', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
   const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
   const { panel, close } = modal(`<span class="kicker">Free spins</span><h2>Give free spins</h2>
     <p class="muted small">The player sees them the next time they open one of the games. Spins cost them nothing; wins go to their balance tagged with the campaign, so the casino can apply its own bonus rules.</p>

@@ -42,7 +42,7 @@ export interface TourTemplate {
 
 const MIN = 60_000;
 const H = 60 * MIN;
-const ORIGINALS = ['crash', 'plinko', 'wheel', 'dice', 'chicken', 'blackjack'];
+const ORIGINALS = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'chicken', 'blackjack'];
 
 export const TOURS: TourTemplate[] = [
   { key: 'hourly-freeroll', name: 'Hourly Freeroll', kind: 'freeroll', games: ['thunder-wheel', 'lantern-lode'], entryUsd: 0, guaranteeUsd: 25, credits: 500, every: 2 * H, length: 1 * H, regOpen: 1 * H, offset: 0, art: 'lantern-lode', field: [160, 260], rebuys: 0 },

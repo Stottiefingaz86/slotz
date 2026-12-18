@@ -1,0 +1,17 @@
+{
+  "name": "Roulette",
+  "studio": "Raw Originals",
+  "tags": [
+    "new",
+    "originals"
+  ],
+  "status": "live",
+  "releasedAt": "2026-12-18T18:00:00Z",
+  "description": "European roulette with a single zero. Put chips on numbers, splits, streets, corners and lines, or play red or black, odd or even, dozens and columns. Up to 36× on a single number, 97.30% RTP, and provably fair: every spin comes from your own seeds.",
+  "original": {
+    "mechanic": "roulette",
+    "rtp": 0.973,
+    "maxWinX": 36,
+    "volatility": "you choose"
+  }
+}

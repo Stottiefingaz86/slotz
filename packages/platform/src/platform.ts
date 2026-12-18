@@ -2,6 +2,7 @@ import { rowAt, type BookSource } from './books.js';
 import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from './plinko.js';
 import type { PlinkoRisk } from './plinko.js';
 import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
+import { ROULETTE_RTP, rouletteBetsFromTag, rouletteBetsTag, rouletteInt, roulettePocket, rouletteReturn, rouletteTotal, rouletteValid, type RouletteBet } from './roulette.js';
 import { diceChanceOf, diceInt, diceMultiplier, dicePointsFromTag, dicePointsTag, diceRollK, diceValidRange, diceWinsRange, type DiceMode } from './dice.js';
 import { SCRATCH_RTP, scratchCard, scratchPay } from './scratch.js';
 import { SETS_RTP, setsCard, setsPay } from './scratchSets.js';
@@ -3673,6 +3674,19 @@ export class Platform {
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, roll: r.bookId / 100, x: r.x, win: r.win, balance: r.balance };
   }
 
+  /** Roulette: one spin settles every chip on the table; x is what they return ÷ what they cost */
+  async rouletteBet(token: string, req: { bets: RouletteBet[] }) {
+    const bets = (req.bets ?? []).map((b) => ({ key: String(b.key), amount: Math.round(Number(b.amount)) }));
+    if (!rouletteValid(bets)) throw new PlatformError('BAD_REQUEST', 'those bets are not on the table');
+    const total = rouletteTotal(bets);
+    const r = await this.instantRound(token, 'roulette', { bet: total }, async (ss, cs, nonce) => {
+      const n = await rouletteInt(ss, cs, nonce);
+      const pocket = roulettePocket(n);
+      return { x: rouletteReturn(bets, pocket) / total, ticket: n, bookId: pocket, tags: ['roulette', `bets:${rouletteBetsTag(bets)}`], rtp: ROULETTE_RTP };
+    });
+    return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, pocket: r.bookId, x: r.x, win: r.win, balance: r.balance };
+  }
+
   // ------------------------------------------------------------------ chicken (originals)
   /**
    * A crossing: chickenStart (debit; car slots fixed from the seeds) → chickenStep… → chickenCashout,
@@ -4065,7 +4079,7 @@ export class Platform {
    */
   async roundRecord(roundId: string): Promise<{ kind: 'game'; launchUrl: string } | { kind: string; ok: boolean; [k: string]: unknown }> {
     const r = await this.round(roundId);
-    const orig = ['plinko', 'wheel', 'dice', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
+    const orig = ['plinko', 'wheel', 'dice', 'roulette', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
     if (!orig) return { kind: 'game', ...(await this.replaySession(roundId)) };
     const v = (await this.verify(roundId)) as Record<string, unknown> & { ok: boolean; reason?: string };
     const tag = (k: string) => r.tags.find((t) => t.startsWith(k + ':'))?.slice(k.length + 1);
@@ -4081,6 +4095,7 @@ export class Platform {
       return { ...base, segments, risk, segment: v.bookId, table: WHEEL_TABLES[risk]?.[segments] ?? [] };
     }
     if (orig === 'dice') return { ...base, roll: Number(v.bookId) / 100, mode: tag('mode'), points: dicePointsFromTag(tag('pts') ?? ''), multiplier: v.diceX };
+    if (orig === 'roulette') return { ...base, pocket: Number(v.bookId), bets: rouletteBetsFromTag(tag('bets') ?? '') };
     if (orig === 'crash') return { ...base, crashX: v.crashX, cashedAt: r.win > 0 ? r.payoutX : null };
     if (orig === 'chicken') {
       const d = tag('difficulty') as ChickenDifficulty;
@@ -4218,6 +4233,12 @@ export class Platform {
     if (r.tags.includes('scratch')) {
       const card = await scratchCard(serverSeed, r.clientSeed, r.nonce);
       return { ok: card.ticket === r.ticket && card.x === r.bookId, ticket: card.ticket, bookId: card.x, card: { winning: card.winning, spots: card.spots }, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
+    if (r.tags.includes('roulette')) {
+      const bets = rouletteBetsFromTag(r.tags.find((t) => t.startsWith('bets:'))?.slice(5) ?? '');
+      const n = await rouletteInt(serverSeed, r.clientSeed, r.nonce);
+      const pocket = roulettePocket(n);
+      return { ok: n === r.ticket && pocket === r.bookId, ticket: n, bookId: pocket, pocket, rouletteX: bets.length ? rouletteReturn(bets, pocket) / rouletteTotal(bets) : 0, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('dice')) {
       const mode = r.tags.find((t) => t.startsWith('mode:'))?.slice(5) as DiceMode;

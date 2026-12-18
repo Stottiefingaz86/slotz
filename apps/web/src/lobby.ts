@@ -454,7 +454,7 @@ const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ?
 
 /** games whose tile art carries the Raw Studio logo, in the order of art/tile-logos.png (a mask of each logo's letters,
  *  so the logo can be lit as foil exactly where it's printed) */
-const TILE_LOGOS = ['blackjack', 'chicken', 'crash', 'plinko', 'wheel', 'thunder-wheel', 'lantern-lode', 'emerald-fortune', 'gold-bullion', 'tycoon-street', 'dice'];
+const TILE_LOGOS = ['blackjack', 'chicken', 'crash', 'plinko', 'wheel', 'thunder-wheel', 'lantern-lode', 'emerald-fortune', 'gold-bullion', 'tycoon-street', 'dice', 'roulette'];
 function tile(g: LobbyGame) {
   const src = g.tile ?? g.thumb;
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
@@ -4995,7 +4995,7 @@ boot().catch((e) => {
   else $('#app').innerHTML = `<div class="boot">Could not load the lobby: ${esc(errMsg(e))}</div>`;
 });
 
-document.documentElement.style.setProperty('--tile-logos', `url("${new URL('art/tile-logos.png?v=3', document.baseURI).href}")`);
+document.documentElement.style.setProperty('--tile-logos', `url("${new URL('art/tile-logos.png?v=4', document.baseURI).href}")`);
 /** game tiles catch the light under the pointer, like the banners' foil */
 document.addEventListener('pointermove', (e) => {
   const t = (e.target as HTMLElement).closest?.('.tile') as HTMLElement | null;
