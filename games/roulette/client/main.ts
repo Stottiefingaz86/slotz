@@ -197,7 +197,7 @@ function render() {
       <main class="stage" data-stage>
         <div class="felt" aria-hidden="true"></div>
         <div class="tablewrap">
-          <div class="wheelwrap" data-wheel><div class="w3">${Array.from({ length: 9 }, (_, i) => `<i class="lay" style="--z:${(i + 1) * 3.5}"></i>`).join('')}${wheelSvg()}<div class="turret"><svg viewBox="0 0 40 70" aria-hidden="true"><path class="tb" d="M6 66h28l-3-7H9z"/><path class="ts" d="M14 59c0-10 3-19 3-27h6c0 8 3 17 3 27z"/><rect class="tc" x="12" y="24" width="16" height="8" rx="3"/><circle class="tk" cx="20" cy="16" r="9"/></svg></div></div><div class="result" data-result hidden><b data-res-n></b></div></div>
+          <div class="wheelwrap" data-wheel><div class="w3">${Array.from({ length: 9 }, (_, i) => `<i class="lay" style="--z:${(i + 1) * 3.5}"></i>`).join('')}${wheelSvg()}<i class="wlight" aria-hidden="true"></i><div class="turret"><svg viewBox="0 0 40 70" aria-hidden="true"><path class="tb" d="M6 66h28l-3-7H9z"/><path class="ts" d="M14 59c0-10 3-19 3-27h6c0 8 3 17 3 27z"/><rect class="tc" x="12" y="24" width="16" height="8" rx="3"/><circle class="tk" cx="20" cy="16" r="9"/></svg></div></div><div class="result" data-result hidden><b data-res-n></b></div></div>
           <div class="boardwrap">${boardHtml()}<p class="tip" data-tip>Tap a number, or the line between numbers, to place a chip</p></div>
         </div>
         <div class="hud" data-hud>
