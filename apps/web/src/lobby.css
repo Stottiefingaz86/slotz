@@ -5190,3 +5190,14 @@ body:has(.modal) .xr-alert { display: none !important; }
 /* NEW lives under the tile, beside "playing": never over the logo, favourite or title */
 .t-new { left: auto; right: 2px; top: calc(100% + 5px); bottom: auto; padding: 3px 7px 2px; font-size: 9.5px; border-radius: 5px; box-shadow: none; }
 .tile:hover .t-new, .tile:focus-visible .t-new { opacity: 1; }
+/* NEW, final: top right (fades for the favourite on hover), the banner's holographic sticker with the colour turned up */
+.t-new { left: auto; bottom: auto; right: 8px; top: 8px; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 8px;
+  font-size: 10.5px; font-weight: 900; letter-spacing: .09em; color: #1b0f3d; overflow: hidden;
+  background: linear-gradient(115deg, rgba(255,255,255,.55), rgba(236,228,255,.5)), var(--pk-holo) center / 300% 300%;
+  background-blend-mode: soft-light, normal;
+  box-shadow: 0 4px 12px rgba(20,6,60,.4), inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(255,255,255,.35);
+  animation: tag-holo 6s ease-in-out infinite alternate; }
+.t-new::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.85) 48%, transparent 60%) -150% 0 / 250% 100% no-repeat; mix-blend-mode: soft-light; animation: tag-sweep 4.5s ease-in-out infinite; }
+.t-new .ic, .t-new svg { width: 12px; height: 12px; color: #1b0f3d; }
+.tile:hover .t-new, .tile:focus-visible .t-new { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .t-new, .t-new::after { animation: none; } }

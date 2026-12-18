@@ -459,7 +459,7 @@ function tile(g: LobbyGame) {
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
   const li = TILE_LOGOS.indexOf(g.id);
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${g.id === newestId() ? '<span class="t-new">New</span>' : ''}
+    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${g.id === newestId() ? `<span class="t-new">${svg('new')}New</span>` : ''}
     <div class="tile-acts">
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
     </div>
