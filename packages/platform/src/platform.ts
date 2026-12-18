@@ -4567,6 +4567,75 @@ export class Platform {
   }
 
   /** Raw daily rows (for CSV exports and reconciliation). */
+  /**
+   * Retention, Mixpanel style: players grouped by the week they joined, and the share of each group who
+   * played again in each week after (week 0 = the week they joined). Plus day 1 / 7 / 30 return rates.
+   * "Played" = any bet on that day (from the daily stats); real accounts only on the real site.
+   */
+  async retention(q: { weeks?: number; operatorId?: string } = {}) {
+    const weeks = Math.max(4, Math.min(16, q.weeks ?? 8));
+    const now = this.now();
+    const DAY = 86_400_000;
+    const today = Math.floor(now / DAY);
+    const since = today - weeks * 7 - 31;
+    const where: Partial<DailyStat> = {};
+    if (q.operatorId) where.operatorId = q.operatorId;
+    const stats = (await this.store.list('stats', { where, from: dayOf(since * DAY), to: dayOf(now), desc: false, limit: 500_000 })) as DailyStat[];
+    // player → the days they played
+    const days = new Map<string, Set<number>>();
+    for (const r of stats) {
+      const d = Math.floor(Date.parse(r.day) / DAY);
+      for (const id of r.players) {
+        let set = days.get(id);
+        if (!set) days.set(id, (set = new Set()));
+        set.add(d);
+      }
+    }
+    const pw: Partial<Player> = {};
+    if (q.operatorId) pw.operatorId = q.operatorId;
+    let players = (await this.store.list('players', { where: pw, desc: true, limit: 200_000 })) as Player[];
+    if (players.some((p) => !!p.email)) players = players.filter((p) => !!p.email || p.test);
+    // weeks start on Monday (UTC)
+    const weekStart = (day: number) => day - ((new Date(day * DAY).getUTCDay() + 6) % 7);
+    const firstWeek = weekStart(today) - (weeks - 1) * 7;
+    const cohorts = Array.from({ length: weeks }, (_, i) => ({ start: dayOf((firstWeek + i * 7) * DAY), size: 0, back: Array<number>(weeks - i).fill(0) }));
+    const ret = { d1: [0, 0], d7: [0, 0], d30: [0, 0] };
+    for (const p of players) {
+      const join = Math.floor(p.createdAt / DAY);
+      const played = days.get(p.id);
+      for (const [k, n] of [['d1', 1], ['d7', 7], ['d30', 30]] as const) {
+        if (today - join <= n) continue; // too new to tell
+        ret[k][1]!++;
+        if (played?.has(join + n)) ret[k][0]!++;
+      }
+      const c = cohorts[Math.floor((weekStart(join) - firstWeek) / 7)];
+      if (!c || join < firstWeek) continue;
+      c.size++;
+      if (!played) continue;
+      for (let w = 0; w < c.back.length; w++) {
+        for (let d = join + w * 7; d < join + w * 7 + 7; d++) {
+          if (played.has(d)) {
+            c.back[w]!++;
+            break;
+          }
+        }
+      }
+    }
+    const rate = ([a, b]: number[]) => (b ? a! / b : null);
+    return { weeks, cohorts, d1: rate(ret.d1), d7: rate(ret.d7), d30: rate(ret.d30), base: { d1: ret.d1[1], d7: ret.d7[1], d30: ret.d30[1] } };
+  }
+
+  /** deposits, newest first, for Money → Deposits */
+  async depositsList(q: { status?: string; from?: number; to?: number; playerId?: string; offset?: number; limit?: number }) {
+    const where: Partial<Payment> = {};
+    if (q.status) where.status = q.status as Payment['status'];
+    if (q.playerId) where.playerId = q.playerId;
+    const rows = (await this.store.list('payments', { where, from: q.from, to: q.to, desc: true, limit: 50_000 })) as Payment[];
+    const off = q.offset ?? 0;
+    const sumUsd = rows.filter((r) => r.status === 'completed').reduce((a, r) => a + r.amountUsd, 0);
+    return { total: rows.length, completedUsd: Math.round(sumUsd * 100) / 100, pending: rows.filter((r) => r.status === 'pending').length, rows: rows.slice(off, off + (q.limit ?? 50)) };
+  }
+
   async dailyRows(q: { from: string; to: string; operatorId?: string; gameId?: string }) {
     const where: Partial<DailyStat> = {};
     if (q.operatorId) where.operatorId = q.operatorId;

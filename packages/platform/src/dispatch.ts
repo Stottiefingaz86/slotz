@@ -190,6 +190,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   liveMoney: A('read', (p) => p.liveMoney()),
   summary: A('read', (p, a) => p.summary(a as never)),
   dailyRows: A('read', (p, a) => p.dailyRows(a as never)),
+  retention: A('read', (p, a) => p.retention({ weeks: a.weeks, operatorId: a.operatorId || undefined })),
+  deposits: A('read', (p, a) => p.depositsList({ status: a.status || undefined, from: a.fromTs, to: a.toTs, playerId: a.playerId || undefined, offset: a.offset, limit: a.limit })),
 
   games: A('read', async (p) => {
     const name = (await p.brand()).name;
@@ -216,7 +218,9 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     if (a.accountsOnly) rows = rows.filter((x) => !!x.email);
     if (a.q) {
       const q = String(a.q).toLowerCase();
-      rows = rows.filter((x) => x.id.toLowerCase().includes(q) || (x.email ?? '').includes(q) || (x.name ?? '').toLowerCase().includes(q) || (x.tags ?? []).includes(q.replace(/^#/, '')));
+      const q2 = q.trim().replace(/^@/, '');
+      // id, email or username (and #tag): whatever the player gives support
+      rows = rows.filter((x) => x.id.toLowerCase().includes(q2) || (x.externalId ?? '').toLowerCase().includes(q2) || (x.email ?? '').toLowerCase().includes(q2) || (x.name ?? '').toLowerCase().includes(q2) || (x.tags ?? []).includes(q2.replace(/^#/, '')));
     }
     return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)).map(safePlayer) };
   }),

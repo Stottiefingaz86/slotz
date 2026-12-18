@@ -104,15 +104,19 @@ const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
  * The back office in areas, by what each team comes to do. A rail on the left switches area;
  * the menu beside it shows only that area's pages.
  */
-type Area = { id: string; label: string; icon: string; blurb: string; pages: [string, string, string][] };
+type Area = { id: string; label: string; icon: string; blurb: string; pages: [string, string, string][]; hidden?: boolean };
+/**
+ * Four areas, for monitoring and looking after players. Casino setup (lobby content, promotions, SEO,
+ * branding) is done from Claude, so those pages are off the menu; their links still open them.
+ */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['live', 'Live now', 'pulse'], ['reports', 'Reports', 'reports']] },
-  { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds'], ['chatsafety', 'Chat safety', 'shield']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['bonuscost', 'Bonus cost', 'reports'], ['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
-  { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
-  { id: 'games', label: 'Games', icon: 'games', blurb: 'The games and the round server', pages: [['games', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['rgs', 'RGS health', 'rgs']] },
-  { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
-  { id: 'system', label: 'System', icon: 'team', blurb: 'Team, settings and the audit trail', pages: [['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
+  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'players', label: 'Players', icon: 'players', blurb: 'Find a player, their bets and activity', pages: [['players', 'Players', 'players'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
+  { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
+  { id: 'system', label: 'System', icon: 'team', blurb: 'Server health, team and the audit trail', pages: [['rgs', 'Server health', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
+  // off the menu (set up from Claude); still open from a link
+  { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image'], ['games', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
+  { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
 ];
 const areaOf = (page: string) => AREAS.find((a) => a.pages.some(([id]) => id === page)) ?? AREAS[0]!;
 /** each area reopens on the page last used in it */
@@ -223,7 +227,7 @@ function layout() {
   <aside class="nav">
     <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Office</span></div>
     <div class="nav-cols">
-      <div class="rail" aria-label="Areas">${AREAS.map((a) => `<a href="#/${a.pages[0]![0]}" data-area="${a.id}" title="${esc(a.blurb)}">${ic(a.icon)}<span>${a.label}</span></a>`).join('')}</div>
+      <div class="rail" aria-label="Areas">${AREAS.filter((a) => !a.hidden).map((a) => `<a href="#/${a.pages[0]![0]}" data-area="${a.id}" title="${esc(a.blurb)}">${ic(a.icon)}<span>${a.label}</span></a>`).join('')}</div>
       <nav data-area-menu></nav>
     </div>
     <div class="nav-foot">
@@ -316,6 +320,9 @@ async function route() {
     else if (page === 'content') await contentPage();
     else if (page === 'seo') await seoPage();
     else if (page === 'bonuscost') await bonusCostPage();
+    else if (page === 'gameperf') await gamePerfPage();
+    else if (page === 'retention') await retentionPage();
+    else if (page === 'deposits') await depositsPage(q);
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
     else if (page === 'developers') await developersPage(ctx, id);
@@ -1288,7 +1295,7 @@ async function playersPage(q: URLSearchParams) {
   const r = await call<{ total: number; rows: Player[] }>('players', { q: search || undefined, operatorId: op || undefined, accountsOnly: !guests || undefined, limit: 50, offset: off });
   page(`
     <form class="toolbar" data-ps>
-      <input name="q" placeholder="Search player id" value="${esc(search)}">
+      <input name="q" type="search" placeholder="Search by player id, email or username" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" value="${esc(search)}" style="min-width:300px">
       <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
       <button class="btn ghost sm">Search</button><span class="muted small">${num(r.total)} ${siteMode() === 'real' && !guests ? 'accounts' : 'players'}</span>
       ${siteMode() === 'real' ? `<a class="btn ghost sm" href="#/players?q=${encodeURIComponent(search)}&op=${op}&g=${guests ? '0' : '1'}">${guests ? 'Accounts only' : 'Include visitors'}</a>` : ''}
@@ -1755,7 +1762,7 @@ async function playerPage(id: string, tab = 'overview') {
 // ------------------------------------------------------------------ rounds
 
 async function roundsPage(q: URLSearchParams) {
-  title('Rounds');
+  title('Bets');
   const args = { id: q.get('id') || undefined, operatorId: q.get('op') || undefined, gameId: q.get('game') || undefined, status: q.get('status') || undefined, minX: q.get('minx') ? Number(q.get('minx')) : undefined, offset: Number(q.get('o') ?? 0), limit: 50 };
   const r = await call<{ total: number; rows: Round[] }>('rounds', args);
   const qs = (o: number) => `#/rounds?id=${q.get('id') ?? ''}&op=${q.get('op') ?? ''}&game=${q.get('game') ?? ''}&status=${q.get('status') ?? ''}&minx=${q.get('minx') ?? ''}&o=${o}`;
@@ -1836,7 +1843,7 @@ function eventsTable(rows: (PlayerEvent & { name?: string })[], withPlayer: bool
   }).join('')}</tbody></table>`;
 }
 async function eventsPage(q: URLSearchParams) {
-  title('Player events');
+  title('Activity');
   const group = q.get('group') ?? '';
   const type = q.get('type') ?? '';
   const [list, counts] = await Promise.all([
@@ -2986,6 +2993,120 @@ type BonusReport = {
 };
 let bonusRange = 30;
 /** What bonuses are costing: every cash bonus claimed and every free spin's win, against what the casino won */
+// ------------------------------------------------------------------ dashboard: games, retention; money: deposits
+
+const SERIES = ['#9b7bff', '#3ee08f', '#5cc8ff', '#ffb35c', '#ff5c7a', '#c9d3dc'];
+
+/** Dashboard → Games: how each game is doing over the range, Mixpanel style */
+async function gamePerfPage() {
+  title('Games');
+  filterBar({ ops: true });
+  const [rows, set] = await Promise.all([call<DailyStat[]>('dailyRows', { from: filters.from, to: filters.to, operatorId: filters.operatorId || undefined }), call<Settings>('settings')]);
+  const fx = (c: string) => set.fxToUsd[c] ?? 1;
+  const days: string[] = [];
+  for (let t = Date.parse(filters.from); t <= Date.parse(filters.to); t += DAY) days.push(new Date(t).toISOString().slice(0, 10));
+  type G = { id: string; stake: number; win: number; rounds: number; players: Set<string>; byDay: Map<string, { stake: number; ggr: number }> };
+  const by = new Map<string, G>();
+  for (const r of rows) {
+    const g = by.get(r.gameId) ?? { id: r.gameId, stake: 0, win: 0, rounds: 0, players: new Set<string>(), byDay: new Map() };
+    by.set(r.gameId, g);
+    const st = r.stake * fx(r.currency), w = r.win * fx(r.currency);
+    g.stake += st;
+    g.win += w;
+    g.rounds += r.rounds;
+    for (const p of r.players) g.players.add(p);
+    const d = g.byDay.get(r.day) ?? { stake: 0, ggr: 0 };
+    d.stake += st;
+    d.ggr += st - w;
+    g.byDay.set(r.day, d);
+  }
+  const list = [...by.values()].sort((a, b) => b.stake - a.stake);
+  const tot = list.reduce((t, g) => ({ stake: t.stake + g.stake, ggr: t.ggr + g.stake - g.win, rounds: t.rounds + g.rounds }), { stake: 0, ggr: 0, rounds: 0 });
+  const allPlayers = new Set(list.flatMap((g) => [...g.players]));
+  const top = list.slice(0, 5);
+  const spark = (g: G) => {
+    const v = days.map((d) => g.byDay.get(d)?.stake ?? 0);
+    const mx = Math.max(1, ...v);
+    const pts = v.map((x, i) => `${((i / Math.max(1, v.length - 1)) * 100).toFixed(1)},${(22 - (x / mx) * 20).toFixed(1)}`).join(' ');
+    return `<svg class="gp-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="${pts}"/></svg>`;
+  };
+  page(`
+    <section class="kpis four">
+      <div class="kpi"><span>Turnover</span><b>${usd(tot.stake, true)}</b><span class="delta muted">${num(tot.rounds)} rounds</span></div>
+      <div class="kpi"><span>GGR</span><b class="${tot.ggr < 0 ? 'neg' : 'pos'}">${usd(tot.ggr, true)}</b><span class="delta muted">stakes less wins</span></div>
+      <div class="kpi"><span>Players</span><b>${num(allPlayers.size)}</b><span class="delta muted">played at least once</span></div>
+      <div class="kpi"><span>Top game</span><b class="gp-top">${list[0] ? esc(gameName(list[0].id)) : '—'}</b><span class="delta muted">${list[0] && tot.stake ? `${pct(list[0].stake / tot.stake)} of turnover` : ''}</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Turnover by day, top games</h2><span class="legend">${top.map((g, i) => `<i style="background:${SERIES[i]}"></i>${esc(gameName(g.id))}`).join('')}</span></div><div class="chart" data-gp-chart></div></div>
+    <div class="card"><div class="card-h"><h2>Every game</h2><span class="muted small">${shortDay(filters.from)} – ${shortDay(filters.to)}</span></div>
+      ${list.length ? `<table class="tbl gp-tbl"><thead><tr><th>Game</th><th class="r">Players</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">GGR</th><th class="r">RTP</th><th>Share of turnover</th><th>Trend</th></tr></thead><tbody>
+      ${list.map((g) => `<tr><td>${esc(gameName(g.id))}</td><td class="r num">${num(g.players.size)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${usd(g.stake, true)}</td><td class="r num ${g.stake - g.win < 0 ? 'neg' : ''}">${usd(g.stake - g.win, true)}</td><td class="r num">${g.stake ? pct(g.win / g.stake) : '—'}</td><td><span class="gp-share"><i style="width:${tot.stake ? ((g.stake / tot.stake) * 100).toFixed(1) : 0}%"></i></span><small class="muted">${tot.stake ? pct(g.stake / tot.stake) : ''}</small></td><td>${spark(g)}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty small">No play in this range.</div>'}</div>`);
+  const host = $('[data-gp-chart]');
+  if (top.length) lineChart(host, days.map(shortDay), top.map((g, i) => ({ name: gameName(g.id), color: SERIES[i]!, values: days.map((d) => g.byDay.get(d)?.stake ?? 0) })), { fmt: (v) => usd(v, true), name: 'Turnover' });
+  else host.innerHTML = '<div class="empty small">No play in this range.</div>';
+}
+
+let retWeeks = 8;
+/** Dashboard → Retention: weekly cohorts and day 1 / 7 / 30 return */
+async function retentionPage() {
+  title('Retention');
+  const r = await call<{ weeks: number; cohorts: { start: string; size: number; back: number[] }[]; d1: number | null; d7: number | null; d30: number | null; base: { d1: number; d7: number; d30: number } }>('retention', { weeks: retWeeks });
+  const cell = (n: number, size: number) => {
+    if (!size) return '<td class="r muted">—</td>';
+    const v = n / size;
+    return `<td class="r num rt-c" style="--a:${Math.min(1, v * 1.6).toFixed(2)}">${pct(v)}</td>`;
+  };
+  const kpi = (k: 'd1' | 'd7' | 'd30', label: string, sub: string) => `<div class="kpi"><span>${label}</span><b>${r[k] == null ? '—' : pct(r[k]!)}</b><span class="delta muted">${sub} · ${num(r.base[k])} players</span></div>`;
+  page(`
+    <div class="page-h"><p class="muted">Players grouped by the week they joined. Each cell is the share of that group who placed a bet in that week after joining (week 0 is the week they joined).</p>
+      <div class="seg">${[8, 12, 16].map((w) => `<button data-rw="${w}" class="${w === retWeeks ? 'on' : ''}">${w} weeks</button>`).join('')}</div></div>
+    <section class="kpis three">${kpi('d1', 'Day 1 return', 'bet the day after joining')}${kpi('d7', 'Day 7 return', 'bet a week later')}${kpi('d30', 'Day 30 return', 'bet a month later')}</section>
+    <div class="card"><div class="card-h"><h2>Weekly cohorts</h2></div>
+      <div class="rt-wrap"><table class="tbl rt-tbl"><thead><tr><th>Joined (week of)</th><th class="r">Players</th>${Array.from({ length: r.weeks }, (_, i) => `<th class="r">Week ${i}</th>`).join('')}</tr></thead><tbody>
+      ${[...r.cohorts].reverse().map((c) => `<tr><td class="nowrap">${shortDay(c.start)}</td><td class="r num">${num(c.size)}</td>${Array.from({ length: r.weeks }, (_, w) => (w < c.back.length ? cell(c.back[w]!, c.size) : '<td></td>')).join('')}</tr>`).join('')}
+      </tbody></table></div></div>`);
+  $$('[data-rw]').forEach((b) =>
+    b.addEventListener('click', () => {
+      retWeeks = Number(b.dataset.rw);
+      void retentionPage();
+    }),
+  );
+}
+
+/** Money → Deposits: every deposit, with what's still waiting for confirmations */
+async function depositsPage(q: URLSearchParams) {
+  title('Deposits');
+  filterBar({});
+  const status = q.get('status') ?? '';
+  const off = Number(q.get('o') ?? 0);
+  type Pay = { id: string; playerId: string; method: string; coin?: string; network?: string; amount: number; currency: string; amountUsd: number; status: string; confirmations: number; needed: number; createdAt: number; test?: boolean };
+  const r = await call<{ total: number; completedUsd: number; pending: number; rows: Pay[] }>('deposits', { status: status || undefined, fromTs: Date.parse(filters.from), toTs: Date.parse(filters.to) + DAY - 1, offset: off, limit: 50 });
+  const qs = (o: number) => `#/deposits?status=${status}&o=${o}`;
+  const pill = (s: string) => `<span class="pill ${s === 'completed' ? 'ok' : s === 'pending' ? 'warn' : 'bad'}">${s}</span>`;
+  page(`
+    <section class="kpis three">
+      <div class="kpi"><span>Deposited</span><b>${usd(Math.round(r.completedUsd * M), true)}</b><span class="delta muted">completed, in this range</span></div>
+      <div class="kpi"><span>Deposits</span><b>${num(r.total)}</b><span class="delta muted">${status ? `${status} only` : 'all statuses'}</span></div>
+      <div class="kpi"><span>Waiting</span><b>${num(r.pending)}</b><span class="delta muted">confirmations still coming in</span></div>
+    </section>
+    <form class="toolbar" data-dp>
+      <select name="status"><option value="">All statuses</option>${['completed', 'pending', 'failed'].map((s) => `<option value="${s}" ${s === status ? 'selected' : ''}>${s[0]!.toUpperCase() + s.slice(1)}</option>`).join('')}</select>
+      <button class="btn ghost sm">Filter</button>
+    </form>
+    <div class="card">${r.rows.length ? `<table class="tbl click"><thead><tr><th>Time</th><th>Player</th><th class="r">Amount</th><th>Method</th><th class="r">Confirmations</th><th>Status</th></tr></thead><tbody>
+      ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.playerId)}"><td class="muted nowrap">${dateTime(p.createdAt)}</td><td class="mono small">${esc(p.playerId.split(':')[1] ?? p.playerId)}${p.test ? ' <span class="pill">test</span>' : ''}</td><td class="r num">${usd(Math.round(p.amountUsd * M))}</td><td>${esc(p.method === 'card' ? 'Card' : [p.coin, p.network].filter(Boolean).join(' · ') || 'Crypto')}</td><td class="r num">${num(p.confirmations)} / ${num(p.needed)}</td><td>${pill(p.status)}</td></tr>`).join('')}
+    </tbody></table>${pager(r.total, off, qs)}` : '<div class="empty small">No deposits in this range.</div>'}</div>`);
+  $('[data-dp]').addEventListener('submit', (e) => {
+    e.preventDefault();
+    location.hash = `#/deposits?status=${new FormData(e.target as HTMLFormElement).get('status')}`;
+  });
+  $('[data-page]').onclick = (e) => {
+    const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-href]');
+    if (tr) location.hash = tr.dataset.href!;
+  };
+}
+
 async function bonusCostPage() {
   title('Bonus cost');
   const to = Date.now();
