@@ -8,10 +8,10 @@ const cv = document.getElementById('b'), c = cv.getContext('2d'); c.scale(2, 2);
 const W = 960, H = 400;
 function bg() {
   const g = c.createLinearGradient(0, 0, W, 0);
-  g.addColorStop(0, '#14171b'); g.addColorStop(.36, '#15181c'); g.addColorStop(.66, '#1d3b2b'); g.addColorStop(1, '#246b43');
+  g.addColorStop(0, '#14171b'); g.addColorStop(.36, '#15181c'); g.addColorStop(.66, '#2c1766'); g.addColorStop(1, '#5a24d6');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   const r = c.createRadialGradient(740, 210, 0, 740, 210, 300);
-  r.addColorStop(0, 'rgba(255,200,90,.22)'); r.addColorStop(1, 'rgba(255,200,90,0)');
+  r.addColorStop(0, 'rgba(255,190,90,.20)'); r.addColorStop(1, 'rgba(255,200,90,0)');
   c.fillStyle = r; c.fillRect(0, 0, W, H);
 }
 function goldMark(img) {
