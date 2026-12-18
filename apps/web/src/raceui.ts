@@ -232,8 +232,7 @@ export async function open() {
     const n = pages(r);
     return `<div class="rc3-lbh"><b>Leaderboard</b><span class="rc4-chips"><em>Top ${r.paid} paid</em></span></div>
       <div data-rc-scroll>${table(deep ?? r, pg * PER, PER)}</div>
-      <div class="mb-pager rc5-pager"><span>Places ${pg * PER + 1}–${Math.min(r.paid, pg * PER + PER)}</span><button type="button" data-rc-pg="${pg - 1}" aria-label="Higher places" ${pg === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${pg + 1} / ${n}</b><button type="button" data-rc-pg="${pg + 1}" aria-label="Lower places" ${pg >= n - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
-      <p class="rc3-fine">Every real-money bet on any game counts, at its value in US dollars. The race runs 00:00 to 24:00 UTC, and prizes wait in Rewards the next day.</p>`;
+      <div class="mb-pager rc5-pager"><span>Places ${pg * PER + 1}–${Math.min(r.paid, pg * PER + PER)}</span><button type="button" data-rc-pg="${pg - 1}" aria-label="Higher places" ${pg === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${pg + 1} / ${n}</b><button type="button" data-rc-pg="${pg + 1}" aria-label="Lower places" ${pg >= n - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>`;
   };
   const { panel } = c.modal(`<div class="ob-spins vmx rc3">${hero(r0)}<div class="rc3-body">${claimLine(r0)}<div data-rc-lbw>${lbHtml(r0)}</div>${ticket(r0)}</div></div>`, { sheet: true });
   panel.classList.add('ob-panel', 'ob-panel-spins', 'rc3-panel');
