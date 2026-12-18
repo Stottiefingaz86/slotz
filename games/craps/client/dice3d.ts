@@ -126,7 +126,7 @@ function simulateOnce() {
   const throwV = new CANNON.Vec3(-side * R(0.8, 2.4), R(-2.2, 0), R(1.0, 2.6));
   const bodies = [0, 1].map((i) => {
     const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h * 0.96, h * 0.96, h * 0.96)), linearDamping: 0.08, angularDamping: 0.1, sleepSpeedLimit: 0.08, sleepTimeLimit: 0.35 });
-    b.position.set(side * R(0.1, 0.4) + (i ? 0.65 : -0.65), R(2.4, 3.3) + i * R(0, 0.3), R(-0.4, -0.2) + (i ? R(0.05, 0.2) : 0));
+    b.position.set(side * R(0.1, 0.4) + (i ? 0.65 : -0.65), R(2.9, 3.5) + i * R(0, 0.3), R(-0.4, -0.2) + (i ? R(0.05, 0.2) : 0));
     b.quaternion.setFromEuler(R(0, 6.28), R(0, 6.28), R(0, 6.28));
     // one throw: both dice share the hand's velocity, with a little difference each
     b.velocity.set(throwV.x + R(-0.35, 0.35), throwV.y + R(-0.4, 0.4), throwV.z + R(-0.35, 0.35));
@@ -294,18 +294,31 @@ export function mountDice(host: HTMLElement): Dice3D {
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   };
+  // the canvas reaches up past the tray to the top of the stage, so the dice drop in from the top of the
+  // screen instead of appearing cut off at the tray's edge; the tray itself stays framed exactly as before
+  const cv = renderer.domElement;
+  Object.assign(cv.style, { position: 'absolute', left: '0', bottom: '0', pointerEvents: 'none' });
   const resize = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false);
+    const stage = host.closest('.stage') ?? host.parentElement!;
+    const up = Math.max(0, Math.round(host.getBoundingClientRect().top - stage.getBoundingClientRect().top));
+    const H = h + up;
+    cv.style.setProperty('height', `${H}px`, 'important');
+    cv.style.setProperty('width', `${w}px`, 'important');
+    renderer.setSize(w, H, false);
     camera.aspect = w / h;
     // keep the whole tray in view on narrow hosts
     camera.position.set(0, 4.3, 4.4).multiplyScalar(Math.max(1, 1.3 / camera.aspect));
     camera.lookAt(0, 0, 0.15);
+    // the tray's view is the bottom h pixels of a taller picture
+    camera.setViewOffset(w, h, 0, -up, w, H);
     camera.updateProjectionMatrix();
     camBase.copy(camera.position);
   };
   new ResizeObserver(resize).observe(host);
+  const st = host.closest('.stage');
+  if (st) new ResizeObserver(resize).observe(st);
   resize();
   raf = requestAnimationFrame(frame);
   void raf;
