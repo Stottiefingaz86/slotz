@@ -138,7 +138,7 @@ function render() {
       <div class="bigroll" data-bigroll aria-hidden="true"></div>
       <div class="board">
         <div class="track-wrap" data-wrap>
-          <div class="marker" data-marker hidden><i class="glow" data-glow></i><i class="beam" data-beam></i><b class="val" data-die><span data-roll>0.00</span></b></div>
+          <div class="marker" data-marker hidden><span class="hex" data-die><svg viewBox="0 0 100 112" aria-hidden="true"><path class="hx-r" d="M50 56 96 29v54L50 110Z"/><path class="hx-l" d="M50 56 4 29v54l46 27Z"/><path class="hx-t" d="M50 2 96 29 50 56 4 29Z"/></svg><b data-roll>0.00</b></span></div>
           <div class="track" data-track><div class="rail" data-rail><i class="shine" data-shine></i></div><div data-handles></div></div>
           <div class="scale">${[0, 25, 50, 75, 100].map((v) => `<span style="left:${v}%">${v}</span>`).join('')}</div>
         </div>
@@ -417,30 +417,21 @@ function xOf(v: number) {
  * squashes as it lands and sends a ripple along the rail. A win lights its window, throws sparks, floats the profit
  * and (from 10×) shows the win card; a loss flashes red and the die shudders.
  */
-function land(value: number, won: boolean, quick: boolean, profit: number, x: number) {
+function land(value: number, won: boolean, quick: boolean, _profit: number, x: number) {
   return new Promise<void>((done) => {
-    const m = $('[data-marker]'), die = $('[data-die]'), label = $('[data-roll]'), glow = $('[data-glow]');  // die: the result pill
-    const ms = reduceMotion() ? 0 : quick ? 330 : 640;
+    const m = $('[data-marker]'), hex = $('[data-die]'), label = $('[data-roll]');
+    const ms = reduceMotion() ? 0 : quick ? 300 : 520;
     const from = markerAt;
     m.hidden = false;
     m.classList.remove('won', 'lost');
     m.style.setProperty('--x', `${xOf(value)}px`);
-    audio.play('chips_stack', { gain: quick ? 0.22 : 0.4, rate: 1.05 + Math.random() * 0.15 });
-    if (ms) {
-      const dist = Math.min(1, Math.abs(value - from) / 60);
-      m.animate([{ left: `${xOf(from)}px` }, { left: `${xOf(value)}px` }], { duration: ms, easing: 'cubic-bezier(.22,.9,.3,1)' });
-      const hop = quick ? 10 : 18 + 18 * dist, tilt = (value >= from ? 1 : -1) * (quick ? 4 : 8);
-      die.animate([
-        { transform: 'translate(-50%, 0) rotate(0deg) scale(1)' },
-        { transform: `translate(-50%, ${-hop}px) rotate(${tilt}deg) scale(1.06)`, offset: 0.42 },
-        { transform: `translate(-50%, 0) rotate(0deg) scale(1.14, .86)`, offset: 0.86 },
-        { transform: 'translate(-50%, 0) rotate(0deg) scale(1)' },
-      ], { duration: ms + (quick ? 40 : 120), easing: 'cubic-bezier(.3,.7,.4,1)' });
-    }
+    audio.play('chips_stack', { gain: quick ? 0.2 : 0.35, rate: 1.05 + Math.random() * 0.15 });
+    // slides along the bar and settles, like Stake's block
+    if (ms) m.animate([{ left: `${xOf(from)}px` }, { left: `${xOf(value)}px` }], { duration: ms, easing: 'cubic-bezier(.16,1,.3,1)' });
     const t0 = performance.now();
     const step = (now: number) => {
       const u = ms ? Math.min(1, (now - t0) / ms) : 1;
-      const e = 1 - Math.pow(1 - u, 3);
+      const e = 1 - Math.pow(1 - u, 4);
       label.textContent = (from + (value - from) * e).toFixed(2);
       if (u < 1) return void requestAnimationFrame(step);
       label.textContent = value.toFixed(2);
@@ -449,55 +440,28 @@ function land(value: number, won: boolean, quick: boolean, profit: number, x: nu
       const big = $('[data-bigroll]');
       big.textContent = value.toFixed(2);
       big.className = `bigroll ${won ? 'won' : 'lost'}`;
-      if (!reduceMotion()) {
-        $('[data-beam]').animate([{ transform: 'scaleY(0)', opacity: 1 }, { transform: 'scaleY(1)', opacity: 1, offset: 0.35 }, { transform: 'scaleY(1)', opacity: 0 }], { duration: quick ? 380 : 700, easing: 'ease-out' });
-        big.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.92)' }, { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' }], { duration: 420, easing: 'ease-out' });
-      }
-      audio.play('land', { gain: quick ? 0.35 : 0.55, rate: 0.95 + Math.random() * 0.1 });
+      audio.play('land', { gain: quick ? 0.3 : 0.5, rate: 0.95 + Math.random() * 0.1 });
+      if (!reduceMotion()) hex.animate([{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.07)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 260, easing: 'ease-out' });
       impact(value, won, quick);
       if (won) {
         audio.play(x >= 10 ? 'win_big' : 'win', { gain: quick ? 0.35 : x >= 10 ? 0.8 : 0.6 });
-        if (!quick) floatProfit(value, profit);
-        if (x >= 10 && !quick) winCard(profit + 0, x);
-      } else {
-        audio.play('lose', { gain: quick ? 0.12 : 0.3 });
-        if (!reduceMotion()) die.animate([{ transform: 'translate(-50%, 0)' }, { transform: 'translate(calc(-50% - 6px), 0) rotate(-4deg)' }, { transform: 'translate(calc(-50% + 5px), 0) rotate(3deg)' }, { transform: 'translate(calc(-50% - 2px), 0)' }, { transform: 'translate(-50%, 0)' }], { duration: 320 });
-      }
-      if (!reduceMotion()) glow.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)', offset: 0.25 }, { opacity: 0, transform: 'scale(1.5)' }], { duration: 700, easing: 'ease-out' });
-      setTimeout(done, quick ? 70 : 220);
+        if (x >= 10 && !quick) winCard(_profit, x);
+      } else audio.play('lose', { gain: quick ? 0.12 : 0.3 });
+      setTimeout(done, quick ? 60 : 180);
     };
     requestAnimationFrame(step);
   });
 }
 
-/** what the landing does to the bar and the stage */
-function impact(value: number, won: boolean, quick: boolean) {
-  const col = won ? 'var(--win)' : 'var(--lose)';
+/** what the landing does to the bar: the window it hit pulses on a win, and a soft wash of the result colour */
+function impact(value: number, won: boolean, _quick: boolean) {
   const stage = $('.stage');
   stage.style.setProperty('--hx', `${(xOf(value) / $('[data-wrap]').clientWidth) * 100}%`);
   stage.style.setProperty('--hc', won ? '#2fd27a' : '#ff5a5f');
   stage.classList.remove('flash');
   void stage.offsetWidth;
   stage.classList.add('flash');
-  // the sweep of light from the landing spot
-  const sh = $('[data-shine]');
-  sh.classList.remove('run');
-  sh.style.left = `${value}%`;
-  void sh.offsetWidth;
-  sh.classList.add('run');
-  if (reduceMotion()) return;
-  const track = $('[data-track]');
-  // a ripple on the rail where it landed
-  const rp = document.createElement('i');
-  rp.className = 'ripple';
-  rp.style.cssText = `left:${xOf(value)}px;--c:${col}`;
-  track.appendChild(rp);
-  rp.animate([{ transform: 'scale(.6)', opacity: 1 }, { transform: `scale(${quick ? 3 : 5})`, opacity: 0 }], { duration: quick ? 380 : 620, easing: 'cubic-bezier(.2,.8,.3,1)' }).onfinish = () => rp.remove();
-  if (!won) {
-    track.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 220 });
-    return;
-  }
-  // the window it landed in lights up
+  if (!won || reduceMotion()) return;
   $('[data-rail]').querySelectorAll<HTMLElement>('.win').forEach((w) => {
     if (value >= Number(w.dataset.a) && value < Number(w.dataset.b)) {
       w.classList.remove('pulse');
@@ -505,29 +469,8 @@ function impact(value: number, won: boolean, quick: boolean) {
       w.classList.add('pulse');
     }
   });
-  // sparks out of the die
-  const wrap = $('[data-wrap]');
-  const n = quick ? 6 : 14, cx = xOf(value), cy = 84;
-  for (let i = 0; i < n; i++) {
-    const s = document.createElement('i');
-    s.className = 'spark';
-    s.style.cssText = `left:${cx}px;top:${cy}px;--c:${i % 3 ? '#2fd27a' : '#bfffd8'}`;
-    wrap.appendChild(s);
-    const a = (Math.PI * 2 * i) / n + Math.random() * 0.5, d = (quick ? 26 : 44) + Math.random() * 40;
-    s.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d * 0.8 - 10}px) scale(.2)`, opacity: 0 }], { duration: 520 + Math.random() * 300, easing: 'cubic-bezier(.15,.8,.3,1)' }).onfinish = () => s.remove();
-  }
 }
 
-/** the profit rises out of the die and fades */
-function floatProfit(value: number, profit: number) {
-  if (reduceMotion() || profit <= 0) return;
-  const f = document.createElement('b');
-  f.className = 'float';
-  f.textContent = `+$${money(profit)}`;
-  f.style.cssText = `left:${xOf(value)}px;top:30px`;
-  $('[data-wrap]').appendChild(f);
-  f.animate([{ transform: 'translate(-50%, 10px) scale(.8)', opacity: 0 }, { transform: 'translate(-50%, -8px) scale(1.05)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%, -40px) scale(1)', opacity: 0 }], { duration: 1300, easing: 'ease-out' }).onfinish = () => f.remove();
-}
 /** from 10×: the win card in the middle of the stage for a moment */
 let cardT = 0;
 function winCard(profit: number, x: number) {

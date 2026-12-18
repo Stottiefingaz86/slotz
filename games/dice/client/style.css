@@ -516,3 +516,25 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #2a2e35 0%, #1a1d22
 .ranges button.on svg .w, .ranges button.on svg .h { stroke: var(--win); fill: var(--win); }
 .ranges button.on svg .w { fill: none; }
 .ranges svg .t { opacity: .28; }
+
+/* ================================================================ Stake-style landing: a white block on the bar */
+.marker .val, .marker .beam, .marker .glow, .marker .die, .spark, .float, .ripple { display: none !important; }
+.marker { top: 0; }
+.marker .hex { position: absolute; left: 0; top: 0; width: 92px; height: 103px; transform: translateX(-50%); display: grid; place-items: center; filter: drop-shadow(0 12px 16px rgba(0,0,0,.45)); z-index: 3; }
+.marker .hex svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.marker .hex .hx-t { fill: #ffffff; } .marker .hex .hx-l { fill: #e6eaf0; } .marker .hex .hx-r { fill: #d1d7df; }
+.marker .hex b { position: relative; margin-top: -6px; font-size: 21px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: #2b3037; transition: color .15s; }
+.marker.won .hex b { color: #17b25f; }
+.marker.lost .hex b { color: #e5484d; }
+/* the block sits on the bar: its bottom point on the rail */
+.track-wrap { padding-top: 64px; }
+.marker { top: 7px; }
+/* handle values only while you hover or drag (the fields below carry the numbers) */
+.handle b { opacity: 0; transform: translate(-50%, 4px); transition: opacity .15s, transform .15s; }
+.handle:hover b, .handle.active b, .handle:focus-visible b { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 767px) {
+  .track-wrap { padding-top: 54px; }
+  .marker { top: 6px; }
+  .marker .hex { width: 72px; height: 81px; }
+  .marker .hex b { font-size: 16.5px; margin-top: -4px; }
+}
