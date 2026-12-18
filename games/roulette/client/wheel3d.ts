@@ -283,6 +283,46 @@ export function mountWheel(host: HTMLElement): Wheel3D {
     turret.add(g);
   }
   turret.add(lathe([[0, H + 0.16], [0.15, H + 0.16], [0.16, H + 0.18], [0.16, H + 0.25], [0.15, H + 0.27], [0, H + 0.27]], holo, 64));
+  // the cap's face: a glossy black inset with our RC mark on it in holo chrome
+  const inset = new THREE.Mesh(new THREE.CircleGeometry(0.128, 64), new THREE.MeshPhysicalMaterial({ color: 0x0c0d10, metalness: 0.3, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 }));
+  inset.rotation.x = -Math.PI / 2;
+  inset.position.y = H + 0.2712;
+  turret.add(inset);
+  const markMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, alphaTest: 0.4 });
+  // the mark is printed in our holo foil, which drifts slowly so it shimmers
+  const markFoil = new THREE.TextureLoader().load('./art/holo.jpg', (t) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    markMat.map = t;
+    markMat.needsUpdate = true;
+  });
+  new THREE.TextureLoader().load('./art/rc-mark.png', (t) => {
+    // alphaMap reads the green channel: turn the mark's alpha into a white-on-black mask
+    const im = t.image as HTMLImageElement, c = document.createElement('canvas');
+    c.width = im.width;
+    c.height = im.height;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height);
+    const src = document.createElement('canvas');
+    src.width = im.width;
+    src.height = im.height;
+    const sg = src.getContext('2d')!;
+    sg.drawImage(im, 0, 0);
+    const a = sg.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < a.length; i += 4) d.data[i] = d.data[i + 1] = d.data[i + 2] = a[i + 3]!;
+    g.putImageData(d, 0, 0);
+    markMat.alphaMap = new THREE.CanvasTexture(c);
+    markMat.needsUpdate = true;
+    api.render();
+  });
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), markMat);
+  mark.rotation.x = -Math.PI / 2;
+  mark.position.y = H + 0.2722;
+  turret.add(mark);
   scene.add(turret);
   scene.add(rotor);
 
@@ -344,6 +384,8 @@ export function mountWheel(host: HTMLElement): Wheel3D {
       (lightArc.material as THREE.ShaderMaterial).uniforms.o!.value = lightO;
       lightArc.visible = lightO > 0.01;
       lightArc.rotation.z -= dt * 1.6;
+      // the foil's colours run across the mark as the turret turns (and drift a touch at rest)
+      markFoil.offset.set((-turret.rotation.y * 0.16 + now / 60000) % 1, (-turret.rotation.y * 0.07) % 1);
       renderer.render(scene, camera);
     },
   };

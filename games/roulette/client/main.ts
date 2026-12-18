@@ -211,7 +211,6 @@ function render() {
           <div class="banner" data-banner hidden><small data-bn-t></small><b data-bn-amt></b></div>
         </div>
         <canvas class="fx front" data-fx-front></canvas>
-        <div class="fly" data-fly></div>
       </main>
       <section class="ctl" data-ctl>
         <div class="floatrow has" data-float><button class="act clr" data-undo aria-label="Undo the last chip"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><b>Undo</b></button><button class="act bet" data-spin><b>Spin</b><small data-spin-s></small></button><button class="act clr" data-clear aria-label="Clear the table"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><b>Clear</b></button></div>
@@ -446,7 +445,8 @@ function lift(c: HTMLElement, dx = 0, dy = 0) {
   const k = c.cloneNode(true) as HTMLElement;
   k.classList.remove('won', 'lost');
   k.classList.add('flychip');
-  k.style.cssText += `;left:${p.x - p.w / 2 + dx}px;top:${p.y - p.h / 2 + dy}px;width:${p.w}px;height:${p.h}px`;
+  const sb = stageBox();
+  k.style.cssText += `;left:${sb.left + p.x - p.w / 2 + dx}px;top:${sb.top + p.y - p.h / 2 + dy}px;width:${p.w}px;height:${p.h}px`;
   $('[data-fly]').appendChild(k);
   return { k, x: p.x + dx, y: p.y + dy };
 }
@@ -498,7 +498,8 @@ async function payout(r: BetRes, staked: number) {
     const p = centreOf(c);
     const tag = document.createElement('em');
     tag.className = 'wtag';
-    tag.style.cssText = `left:${p.x}px;top:${p.y - p.h * 0.95}px`;
+    const sb = stageBox();
+    tag.style.cssText = `left:${sb.left + p.x}px;top:${sb.top + p.y - p.h * 0.95}px`;
     $('[data-fly]').appendChild(tag);
     const o = { v: 0 };
     gsap.fromTo(tag, { autoAlpha: 0, y: 8, scale: 0.8 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.35, delay: 0.15 + i * 0.08, ease: 'back.out(2)' });
@@ -829,6 +830,11 @@ async function boot() {
   chrome.mount();
   setBalance(a.balance);
   w3d = mountWheel($('[data-wheel]'));
+  // flying chips and win tags live above everything (the stage clips, and they fly up to the balance)
+  const flyLayer = document.createElement('div');
+  flyLayer.className = 'fly';
+  flyLayer.dataset.fly = '';
+  document.body.appendChild(flyLayer);
   fx = new Fx($('[data-fx-back]') as HTMLCanvasElement, $('[data-fx-front]') as HTMLCanvasElement);
   const fitFx = () => { const b = stageBox(); fx.resize(b.width, b.height); };
   new ResizeObserver(fitFx).observe($('[data-stage]'));
