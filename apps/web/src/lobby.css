@@ -4521,3 +4521,5 @@ body.standalone [data-get-app] { display: none !important; }
 }
 /* phones: the menu's top row is close + Home / Casino / Promotions; no logo crowding it */
 @media (max-width: 1000px) { .side .sn-top .sn-logo { display: none !important; } }
+/* phones: no Beta badge by the logo (the site switch stays in the account menu) */
+@media (max-width: 767px) { .hdr .site-tag { display: none !important; } }
