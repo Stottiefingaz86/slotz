@@ -4503,3 +4503,9 @@ body.standalone [data-get-app] { display: none !important; }
   body.dock-min .mp-seg button:is([data-nav-casino], [data-nav-promos]) { margin-left: -4px; }
   body.dock-min .mp-seg:is([data-at="1"], [data-at="2"]) .mp-ind { transform: translateX(calc(var(--at, 0) * 44px)) scale(0.6); }
 }
+/* phones: the game's close button sits in a square so it's easy to hit */
+@media (max-width: 767px) {
+  .player:not(.mini) .player-bar .pb[data-x] { width: 40px; height: 40px; margin-left: 4px; border-radius: 10px; background: #262d34 !important; color: var(--text); }
+  .player:not(.mini) .player-bar .pb[data-x] .ic { width: 18px; height: 18px; }
+  .player:not(.mini) .player-bar .pb[data-x]:active { transform: scale(0.92); background: #313a43 !important; }
+}
