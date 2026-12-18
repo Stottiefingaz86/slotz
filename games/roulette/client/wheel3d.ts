@@ -92,6 +92,63 @@ const lathe = (pts: [number, number][], mat: THREE.Material, seg = 160) => {
   return m;
 };
 
+/** a holo studio to reflect: dark, with white softboxes for the silver shine and rainbow bands for the colour */
+function holoStudio(silver = false) {
+  const W = 1024, H = 512, c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#101114';
+  g.fillRect(0, 0, W, H);
+  const rainbow = (x: number, y: number, w: number, h: number, a: number, tilt = 0) => {
+    const gr = g.createLinearGradient(x, y, x + w, y + h * tilt);
+    ['#ff5fa2', '#ffb35c', '#fff07a', '#6dffb0', '#5cd6ff', '#7a7bff', '#d86bff', '#ff5fa2'].forEach((col, i, arr) => gr.addColorStop(i / (arr.length - 1), col));
+    g.globalAlpha = a;
+    g.fillStyle = gr;
+    g.fillRect(x, y, w, h);
+    g.globalAlpha = 1;
+  };
+  if (silver) {
+    // the rim: a bright silver sky with soft rainbow streaks round it, so the colour changes along the rim
+    const sk = g.createLinearGradient(0, 0, 0, 256);
+    sk.addColorStop(0, '#d9dde3');
+    sk.addColorStop(1, '#6d727a');
+    g.fillStyle = sk;
+    g.fillRect(0, 0, W, 256);
+    for (let x = 0; x < W; x += 128) rainbow(x, 0, 90, 256, 0.7, 1);
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    for (let x = 60; x < W; x += 256) g.fillRect(x, 0, 18, 256);
+    const fl2 = g.createLinearGradient(0, 256, 0, H);
+    fl2.addColorStop(0, '#3a3d44');
+    fl2.addColorStop(1, '#0b0b0d');
+    g.fillStyle = fl2;
+    g.fillRect(0, 256, W, H - 256);
+    const t2 = new THREE.CanvasTexture(c);
+    t2.mapping = THREE.EquirectangularReflectionMapping;
+    t2.colorSpace = THREE.SRGBColorSpace;
+    return t2;
+  }
+  // sky and horizon: wide rainbow bands that wrap all the way round
+  rainbow(0, 40, W, 70, 0.85);
+  rainbow(0, 150, W, 40, 0.65);
+  rainbow(0, 215, W, 22, 0.5);
+  // white softboxes: the silver highlights
+  g.fillStyle = '#ffffff';
+  for (const [x, y, w, h] of [[120, 10, 180, 26], [560, 12, 240, 22], [380, 120, 90, 18], [860, 118, 110, 16], [40, 196, 60, 12], [690, 200, 70, 10]]) g.fillRect(x!, y!, w!, h!);
+  // a couple of vertical colour streaks
+  for (const x of [260, 610, 930]) rainbow(x, 0, 26, 260, 0.55, 1);
+  // floor: dark with a faint warm/cool glow
+  const fl = g.createLinearGradient(0, 256, 0, H);
+  fl.addColorStop(0, '#2a2c33');
+  fl.addColorStop(1, '#070709');
+  g.fillStyle = fl;
+  g.fillRect(0, 256, W, H - 256);
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export type Wheel3D = { setRotor(deg: number): void; setBall(deg: number, r: number): void; setLight(on: boolean): void; render(): void };
 
 export function mountWheel(host: HTMLElement): Wheel3D {
@@ -128,21 +185,10 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   const satin = new THREE.MeshStandardMaterial({ color: 0x9aa1aa, metalness: 1, roughness: 0.4 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x24282e, metalness: 0.55, roughness: 0.42 });
   // holographic chrome: thin-film iridescence, so the handle throws rainbow colour as it turns
-  const holo = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12, envMapIntensity: 1.25 });
+  const holoEnv = pmrem.fromEquirectangular(holoStudio()).texture;
+  const holo = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.08, envMap: holoEnv, envMapIntensity: 1.1 });
   const bowlMat = new THREE.MeshStandardMaterial({ color: 0x141518, metalness: 0.2, roughness: 0.6 });
-  const rimTop = new THREE.MeshStandardMaterial({ color: 0x1f2024, metalness: 0.3, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
-  // our holo foil, faintly lit into the rim top and slowly sliding round, like the lobby cards' sweep
-  const foil = new THREE.TextureLoader().load('./art/holo.jpg', (t) => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(3, 0.3);
-    rimTop.emissiveMap = t;
-    rimTop.emissiveIntensity = 0.22;
-    rimTop.needsUpdate = true;
-    holo.envMap = (() => { const e = t.clone(); e.mapping = THREE.EquirectangularReflectionMapping; e.repeat.set(1, 1); e.needsUpdate = true; return e; })();
-    holo.needsUpdate = true;
-    api.render();
-  });
+  const rimTop = new THREE.MeshStandardMaterial({ color: 0xb4b9c1, metalness: 1, roughness: 0.1, envMap: pmrem.fromEquirectangular(holoStudio(true)).texture, envMapIntensity: 0.6 });
   const trackMat = new THREE.MeshStandardMaterial({ color: 0x15171b, metalness: 0.3, roughness: 0.38 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x0c0d10, metalness: 0.2, roughness: 0.6 });
   const face = new THREE.MeshStandardMaterial({ map: rotorTexture(), metalness: 0.05, roughness: 0.38 });
@@ -294,7 +340,7 @@ export function mountWheel(host: HTMLElement): Wheel3D {
       (lightArc.material as THREE.ShaderMaterial).uniforms.o!.value = lightO;
       lightArc.visible = lightO > 0.01;
       lightArc.rotation.z -= dt * 1.6;
-      if (foil.image) foil.offset.x = (foil.offset.x + dt * 0.02) % 1;
+      rimTop.envMapRotation.y += dt * 0.12; // the rainbow sheen slides slowly round the rim
       renderer.render(scene, camera);
     },
   };
