@@ -3225,15 +3225,30 @@ function liveHtml(sess: Sess) {
     else losses++;
     pts.push(prof);
   }
-  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
-  const W = 260, Hh = 64;
-  const xy = pts.map((p, i) => `${((i / Math.max(1, pts.length - 1)) * W).toFixed(1)},${(Hh - 4 - ((p - lo) / span) * (Hh - 8)).toFixed(1)}`).join(' ');
-  const zero = (Hh - 4 - ((0 - lo) / span) * (Hh - 8)).toFixed(1);
+  const lo = Math.min(0, ...pts), hi = Math.max(0, ...pts), span = hi - lo || 1;
+  const W = 260, Hh = 84, pad = 6;
+  const X = (i: number) => +((i / Math.max(1, pts.length - 1)) * W).toFixed(1);
+  const Y = (v: number) => +(pad + (1 - (v - lo) / span) * (Hh - pad * 2)).toFixed(1);
+  const zero = Y(0);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i)},${Y(p)}`).join('');
+  const area = `${line}L${X(pts.length - 1)},${zero}L0,${zero}Z`;
+  const ex = X(pts.length - 1), ey = Y(pts[pts.length - 1]!);
   const m = (v: number) => `${v < 0 ? '−' : ''}${amt(Math.abs(v), cur)}`;
+  // the profit line: green above break-even, red below, each with a soft fill down (or up) to the zero line
+  const chart = rs.length
+    ? `<svg class="pll-c" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="pllU" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fd27f" stop-opacity=".38"/><stop offset="1" stop-color="#2fd27f" stop-opacity="0"/></linearGradient>
+      <linearGradient id="pllD" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff7a7a" stop-opacity=".38"/><stop offset="1" stop-color="#ff7a7a" stop-opacity="0"/></linearGradient>
+      <clipPath id="pllA"><rect x="0" y="0" width="${W}" height="${zero}"/></clipPath><clipPath id="pllB"><rect x="0" y="${zero}" width="${W}" height="${Hh - zero}"/></clipPath></defs>
+      <path d="${area}" fill="url(#pllU)" clip-path="url(#pllA)"/><path d="${area}" fill="url(#pllD)" clip-path="url(#pllB)"/>
+      <line class="pll-z" x1="0" x2="${W}" y1="${zero}" y2="${zero}"/>
+      <path class="pll-l up" d="${line}" clip-path="url(#pllA)"/><path class="pll-l dn" d="${line}" clip-path="url(#pllB)"/>
+    </svg><i class="pll-dot ${prof >= 0 ? 'up' : 'dn'}" style="left:${((ex / W) * 100).toFixed(2)}%;top:${((ey / Hh) * 100).toFixed(2)}%"></i>`
+    : `<div class="pll-empty">Play a round to start the chart</div>`;
   return `<div class="pll-h"><b>${svg('bars')}Live stats</b><button data-pl-reset title="Reset">Reset</button><button class="pll-x" data-pl-stats aria-label="Close">${svg('close')}</button></div>
     <div class="pll-g"><div><small>Profit</small><b class="${prof > 0 ? 'up' : prof < 0 ? 'dn' : ''}">${m(prof)}</b></div><div><small>Wagered</small><b>${amt(wag, cur)}</b></div><div><small>Wins</small><b class="up">${wins}</b></div><div><small>Losses</small><b class="dn">${losses}</b></div></div>
-    <svg class="pll-c" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${zero}" y2="${zero}"/><polyline points="${xy}"/></svg>
-    <p class="pll-n">${rs.length ? `${rs.length} round${rs.length === 1 ? '' : 's'} this session` : 'Play a round to start the chart'}</p>`;
+    <div class="pll-cw">${chart}</div>
+    <div class="pll-f"><span>${rs.length ? `${rs.length} round${rs.length === 1 ? '' : 's'} this session` : 'No rounds yet'}</span><button type="button" data-pl-history>Bet history${svg('down')}</button></div>`;
 }
 
 type GameStats = {
@@ -3266,6 +3281,8 @@ const BETS_PER_PAGE = 10;
 let betsPage = 0;
 /** earlier sessions on the game page the player has opened */
 const gsOpen = new Set<string>();
+const GS_PER_PAGE = 5;
+let gsPage = 0;
 const sign = (n: number, cur: string) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${amt(Math.abs(n), cur)}`;
 function roundsTable(rows: MyBet[]) {
   return `<div class="pl-tw"><table class="pl-tb mybets"><thead><tr><th>Time</th><th>Bet</th><th><span class="af-long">Multiplier</span><span class="af-short">Multi</span></th><th>Payout</th><th>Profit</th></tr></thead><tbody>${rows
@@ -3287,7 +3304,12 @@ function betsTab(g: LobbyGame, rounds: MyBet[], past: MyBet[] = []) {
     const pager = pages < 2 ? '' : `<div class="mb-pager"><span>${from + 1}–${from + rows.length} of ${rounds.length}</span><button type="button" data-bets-page="${betsPage - 1}" aria-label="Newer bets" ${betsPage === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${betsPage + 1} / ${pages}</b><button type="button" data-bets-page="${betsPage + 1}" aria-label="Older bets" ${betsPage >= pages - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>`;
     cur = `${past.length ? '<h4 class="gs-h">This session</h4>' : ''}${roundsTable(rows)}${pager}`;
   }
-  const groups = betGroups(past).slice(0, 10);
+  const all = betGroups(past);
+  const gpages = Math.ceil(all.length / GS_PER_PAGE);
+  gsPage = Math.min(Math.max(0, gsPage), Math.max(0, gpages - 1));
+  const gfrom = gsPage * GS_PER_PAGE;
+  const groups = all.slice(gfrom, gfrom + GS_PER_PAGE);
+  const gpager = gpages < 2 ? '' : `<div class="mb-pager"><span>${gfrom + 1}–${gfrom + groups.length} of ${all.length} sessions</span><button type="button" data-gs-page="${gsPage - 1}" aria-label="Newer sessions" ${gsPage === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${gsPage + 1} / ${gpages}</b><button type="button" data-gs-page="${gsPage + 1}" aria-label="Older sessions" ${gsPage >= gpages - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>`;
   const earlier = !groups.length
     ? ''
     : `<h4 class="gs-h">${rounds.length ? 'Earlier sessions' : 'Your sessions'}</h4><div class="gs-list">${groups
@@ -3299,7 +3321,7 @@ function betsTab(g: LobbyGame, rounds: MyBet[], past: MyBet[] = []) {
           const t = (x: number) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
           return `<div class="gs${open ? ' open' : ''}"><button type="button" class="gs-row" data-gs="${esc(key)}" aria-expanded="${open}"><span class="gs-when"><b>${when(first)}${t(first) !== t(g0.at) ? `–${t(g0.at)}` : ''}</b><small>${grp.length} round${grp.length === 1 ? '' : 's'}${g0.demo ? ' · Demo' : ''}</small></span><span class="gs-n"><small>Wagered</small><b>${amt(st, g0.currency)}</b></span><span class="gs-n"><small>Best</small><b class="${best >= 1 ? 'up' : ''}">${best.toFixed(2)}×</b></span><span class="gs-n"><small>Net</small><b class="${net > 0 ? 'up' : net < 0 ? 'dn' : ''}">${sign(net, g0.currency)}</b></span><i class="gs-chev">${svg('chev')}</i></button>${open ? `<div class="gs-rounds">${roundsTable(grp.slice(0, 50))}</div>` : ''}</div>`;
         })
-        .join('')}</div>`;
+        .join('')}</div>${gpager}`;
   return cur + earlier;
 }
 function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null, rounds: MyBet[] = [], past: MyBet[] = []) {
@@ -3566,6 +3588,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   let stats: GameStats | null = null;
   const body = $('[data-pl-body]', ov);
   betsPage = 0;
+  gsPage = 0;
   // this game's earlier bets (before this sitting), folded into sessions under My Bets
   let pastAll: MyBet[] = [];
   const drawTab = () => {
@@ -3653,6 +3676,14 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       ov.querySelectorAll('.pc[data-pl-stats], .pb[data-pl-stats]').forEach((b) => b.classList.toggle('on', !live.hidden));
       return drawLive();
     }
+    if (t.closest('[data-pl-history]')) {
+      // open My Bets under the game and glide down to it
+      tab = 'bets';
+      ov.querySelectorAll('[data-pl-tab]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.plTab === 'bets'));
+      drawTab();
+      ov.querySelector('.pl-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (t.closest('[data-pl-reset]')) {
       sess.since = Date.now();
       return drawLive();
@@ -3668,6 +3699,12 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       return void launch(gameId, m);
     }
     if (t.closest('[data-pl-leave]')) return void launch(gameId, state.mode === 'fun' ? 'fun' : 'real');
+    const gpb = t.closest<HTMLButtonElement>('[data-gs-page]');
+    if (gpb) {
+      if (gpb.disabled) return;
+      gsPage = Number(gpb.dataset.gsPage);
+      return drawTab();
+    }
     const gsb = t.closest<HTMLElement>('[data-gs]');
     if (gsb) {
       const k = gsb.dataset.gs!;
@@ -3685,6 +3722,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     if (tb) {
       tab = tb.dataset.plTab!;
       betsPage = 0;
+      gsPage = 0;
       ov.querySelectorAll('[data-pl-tab]').forEach((b) => b.classList.toggle('on', b === tb));
       return drawTab();
     }
