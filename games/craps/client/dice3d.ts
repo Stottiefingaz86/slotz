@@ -84,7 +84,7 @@ function faceUp(v: number) {
   return new THREE.Quaternion().setFromEuler(e);
 }
 
-export type Dice3D = { roll(a: number, b: number, opts?: { fast?: boolean; calm?: boolean; onHit?: (strength: number) => void }): Promise<void>; show(a: number, b: number): void; glow(on: boolean): void };
+export type Dice3D = { roll(a: number, b: number, opts?: { fast?: boolean; calm?: boolean; onHit?: (strength: number, rolling?: boolean) => void }): Promise<void>; show(a: number, b: number): void; glow(on: boolean): void };
 
 export function mountDice(host: HTMLElement): Dice3D {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -261,9 +261,12 @@ export function mountDice(host: HTMLElement): Dice3D {
           o.onHit && seg.forEach((x, j) => {
             if (j === 0) return;
             const fell = seg[j - 1]!.kind === 'fall' ? h0 : seg[j - 1]!.h;
-            gsap.delayedCall(delay + t0s[j]!, () => o.onHit!(Math.min(0.62, 0.18 + Math.sqrt(fell) * 0.26)));
+            gsap.delayedCall(delay + t0s[j]!, () => {
+              o.onHit!(Math.min(0.62, 0.18 + Math.sqrt(fell) * 0.26));
+              // the last landing rolls out along the felt
+              if (x.kind === 'roll') o.onHit!(0, true);
+            });
           });
-          o.onHit && gsap.delayedCall(delay + total - 0.04, () => o.onHit!(0.1));
           const st = { t: 0 };
           gsap.to(st, {
             t: total,
