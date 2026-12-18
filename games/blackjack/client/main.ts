@@ -64,7 +64,7 @@ const open = () => st.view?.status === 'open';
 
 // ------------------------------------------------------------------ markup
 const ACTIONS: { a: BjAction; label: string; key: string; icon: string }[] = [
-  { a: 'hit', label: 'Hit', key: 'H', icon: '<svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="17" rx="2.5"/><path d="M12 8v7M8.5 11.5h7"/></svg>' },
+  { a: 'hit', label: 'Hit', key: 'H', icon: '<svg viewBox="0 0 24 24"><defs><mask id="bjh-gap"><rect width="24" height="24" fill="#fff"/><circle cx="17.6" cy="17.6" r="6.4" fill="#000"/></mask><mask id="bjh-plus"><rect width="24" height="24" fill="#fff"/><path d="M17.6 15.2v4.8M15.2 17.6h4.8" stroke="#000" stroke-width="1.9" stroke-linecap="round"/></mask></defs><g mask="url(#bjh-gap)"><rect x="3" y="6.5" width="9.5" height="13.5" rx="2" transform="rotate(-12 7.75 13.25)" opacity=".45"/><rect x="8.5" y="3" width="10" height="14" rx="2" transform="rotate(7 13.5 10)" fill="currentColor" fill-opacity=".22"/></g><circle cx="17.6" cy="17.6" r="4.6" fill="currentColor" stroke="none" mask="url(#bjh-plus)"/></svg>' },
   { a: 'stand', label: 'Stand', key: 'S', icon: '<svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6a1.5 1.5 0 013 0v8.5c0 3.6-2.6 6.5-6 6.5-2.4 0-4-1.2-5.2-3.2L4.3 15a1.5 1.5 0 012.6-1.5L8 15"/></svg>' },
   { a: 'double', label: 'Double', key: 'D', icon: '<svg viewBox="0 0 24 24"><path d="M4 8l5 8M9 8l-5 8M13 9.5c0-1.6 1.3-2.5 3-2.5s3 1 3 2.6c0 2.6-6 4-6 6.9h6.2"/></svg>' },
   { a: 'split', label: 'Split', key: 'P', icon: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="8" height="12" rx="2" transform="rotate(-8 6.5 11)"/><rect x="13.5" y="5" width="8" height="12" rx="2" transform="rotate(8 17.5 11)"/></svg>' },
