@@ -84,7 +84,7 @@ function faceUp(v: number) {
   return new THREE.Quaternion().setFromEuler(e);
 }
 
-export type Dice3D = { roll(a: number, b: number, opts?: { fast?: boolean; calm?: boolean }): Promise<void>; show(a: number, b: number): void; glow(on: boolean): void };
+export type Dice3D = { roll(a: number, b: number, opts?: { fast?: boolean; calm?: boolean; onHit?: (strength: number) => void }): Promise<void>; show(a: number, b: number): void; glow(on: boolean): void };
 
 export function mountDice(host: HTMLElement): Dice3D {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -93,7 +93,7 @@ export function mountDice(host: HTMLElement): Dice3D {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.VSMShadowMap; // soft, blurred shadows
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -105,15 +105,16 @@ export function mountDice(host: HTMLElement): Dice3D {
   const key = new THREE.DirectionalLight(0xffffff, 1.7);
   key.position.set(-2.4, 6, 2.6);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 6;
-  key.shadow.bias = -0.0005;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.radius = 14;
+  key.shadow.blurSamples = 20;
+  key.shadow.bias = -0.0008;
   Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 14 });
   scene.add(key, new THREE.HemisphereLight(0xdfe6f0, 0x0a0b0d, 0.45));
 
   // no tray: the dice roll on the table itself; an invisible floor only catches their shadows
   const W = 4.4, D = 2.7;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.45 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.3 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
@@ -130,10 +131,47 @@ export function mountDice(host: HTMLElement): Dice3D {
   const geo = new RoundedBoxGeometry(S, S, S, 6, 0.1);
   const dice = [0, 1].map(() => {
     const m = new THREE.Mesh(geo, mats);
-    m.castShadow = m.receiveShadow = true;
+    m.castShadow = true;
     scene.add(m);
     return m;
   });
+  // a soft light trail behind each die while it's in the air
+  const glowTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.35, 'rgba(200,215,255,.45)');
+    gr.addColorStop(1, 'rgba(200,215,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const TRAIL = 16;
+  const trails = dice.map(() => {
+    const pts = Array.from({ length: TRAIL }, () => new THREE.Vector3(0, -10, 0));
+    const sprites = pts.map((_, k) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+      sp.scale.setScalar(S * (1.1 - (k / TRAIL) * 0.75));
+      scene.add(sp);
+      return sp;
+    });
+    return { pts, sprites, a: 0 };
+  });
+  const stepTrails = (dt: number) => {
+    dice.forEach((m, i) => {
+      const tr = trails[i]!;
+      const airborne = m.position.y > S / 2 + 0.12;
+      tr.a += ((airborne ? 1 : 0) - tr.a) * Math.min(1, dt * (airborne ? 12 : 5));
+      tr.pts.pop();
+      tr.pts.unshift(m.position.clone());
+      tr.sprites.forEach((sp, k) => {
+        sp.position.copy(tr.pts[k]!);
+        (sp.material as THREE.SpriteMaterial).opacity = tr.a * 0.34 * (1 - k / TRAIL) ** 1.5;
+      });
+    });
+  };
   const rest = (i: number) => new THREE.Vector3(i ? 0.5 : -0.45, S / 2, i ? 0.15 : -0.1);
 
   let glowOn = false, glowO = 0, last = performance.now(), raf = 0;
@@ -142,6 +180,7 @@ export function mountDice(host: HTMLElement): Dice3D {
     last = now;
     glowO += ((glowOn ? 1 : 0) - glowO) * Math.min(1, dt * 4);
     void glowO;
+    stepTrails(dt);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   };
@@ -174,40 +213,83 @@ export function mountDice(host: HTMLElement): Dice3D {
     },
     roll(a, b, o = {}) {
       return new Promise<void>((done) => {
-        const dur = o.calm ? 0.35 : o.fast ? 0.95 : 1.25;
         let left = 2;
+        const R = (x: number, y: number) => x + Math.random() * (y - x);
+        // somewhere new each roll, near the middle; the two dice always a die's width or more apart
+        const cx = R(-0.55, 0.55), cz = R(-0.3, 0.3), ang = R(-0.6, 0.6) + (Math.random() < 0.5 ? 0 : Math.PI), gap = R(0.95, 1.25);
+        const ends = [-1, 1].map((sg) => new THREE.Vector3(cx + (sg * gap * Math.cos(ang)) / 2, S / 2, cz + (sg * gap * Math.sin(ang)) / 2));
         [a, b].forEach((v, i) => {
           const m = dice[i]!;
-          // each die keeps to its own side, so they never land in each other
-          const end = new THREE.Vector3((i ? 1 : -1) * (0.5 + Math.random() * 0.35), S / 2, (Math.random() - 0.5) * 0.7);
-          // dropped from above, drifting a little as they fall
-          const start = new THREE.Vector3(end.x * 0.4 + (Math.random() - 0.5) * 0.4, 3.4, end.z - 0.6 - Math.random() * 0.4);
-          const qEnd = settle(m, v, (Math.random() - 0.5) * 1.2);
-          // the tumble: spin about a random axis, unwinding to exactly the final face
-          const axis = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).normalize();
-          const turns = (o.calm ? 0.5 : 2.2 + Math.random()) * Math.PI * 2;
-          const o2 = { t: 0 };
-          const tmp = new THREE.Quaternion();
-          const bounce = (t: number) => {
-            // in the air, a hit, two smaller hops, then rolling flat
-            const hits = [0.22, 0.5, 0.7, 0.82];
-            if (t < hits[0]!) return S / 2 + (start.y - S / 2) * (1 - (t / hits[0]!) ** 2);
-            const hop = (a0: number, a1: number, h: number) => S / 2 + h * Math.sin(((t - a0) / (a1 - a0)) * Math.PI);
-            if (t < hits[1]!) return hop(hits[0]!, hits[1]!, 0.5);
-            if (t < hits[2]!) return hop(hits[1]!, hits[2]!, 0.18);
-            if (t < hits[3]!) return hop(hits[2]!, hits[3]!, 0.05);
-            return S / 2;
-          };
-          gsap.to(o2, {
-            t: 1,
-            duration: dur + i * 0.06,
-            delay: i * 0.04,
+          const end = ends[i]!;
+          const qEnd = settle(m, v, R(-0.7, 0.7));
+          if (o.calm) {
+            gsap.to(m.position, { x: end.x, y: end.y, z: end.z, duration: 0.3, onComplete: () => void (--left === 0 && done()) });
+            m.quaternion.copy(qEnd);
+            return;
+          }
+          // a fresh throw every time: drop height, how many bounces and how high, where it drifts, how it tumbles
+          const h0 = R(2.6, 3.6);
+          const hops = [R(0.35, 0.6)];
+          const n = Math.random() < 0.45 ? 3 : 2;
+          for (let k = 1; k < n; k++) hops.push(hops[k - 1]! * R(0.3, 0.5));
+          // fall, then hop up and down, then a short roll on the felt
+          const seg: { dur: number; h: number; kind: 'fall' | 'hop' | 'roll' }[] = [{ dur: Math.sqrt(h0), h: h0, kind: 'fall' }];
+          for (const h of hops) seg.push({ dur: 2 * Math.sqrt(h), h, kind: 'hop' });
+          seg.push({ dur: R(0.45, 0.8), h: 0, kind: 'roll' });
+          const target = (o.fast ? R(0.8, 0.95) : R(1.05, 1.35)) + i * R(0, 0.08);
+          const k = target / seg.reduce((t, x) => t + x.dur, 0);
+          seg.forEach((x) => (x.dur *= k));
+          // the path in plan: starts a little behind and to the middle, drifts out to the rest spot
+          const dir = new THREE.Vector3(R(-0.6, 0.6), 0, R(-1.1, -0.5)).normalize();
+          const travel = R(0.6, 1.3);
+          const start = end.clone().addScaledVector(dir, travel);
+          start.y = S / 2 + h0;
+          // how much of the drift happens in each part (most while airborne, the last bit rolling)
+          const share = seg.map((x, j) => (x.kind === 'roll' ? 0.18 : x.kind === 'fall' ? 0.42 : 0.4 / hops.length) * (j >= 0 ? 1 : 0));
+          // tumbling: a new random axis each part, unwinding into the final face (the roll part turns like a die rolling)
+          const rollAxis = new THREE.Vector3(0, 1, 0).cross(dir.clone().negate()).normalize();
+          const spin = seg.map((x) => ({
+            axis: x.kind === 'roll' ? rollAxis : new THREE.Vector3(R(-1, 1), R(-0.4, 0.4), R(-1, 1)).normalize(),
+            angle: x.kind === 'roll' ? (Math.PI / 2) * (Math.random() < 0.5 ? 1 : 2) : R(2.2, 4.4) * (x.kind === 'fall' ? 1.3 : 1),
+          }));
+          const tmp = new THREE.Quaternion(), acc = new THREE.Quaternion();
+          const t0s: number[] = [];
+          seg.reduce((t, x) => (t0s.push(t), t + x.dur), 0);
+          const total = seg.reduce((t, x) => t + x.dur, 0);
+          const delay = i * R(0.02, 0.09);
+          // the sound of each landing, louder the higher it fell
+          o.onHit && seg.forEach((x, j) => {
+            if (j === 0) return;
+            const fell = seg[j - 1]!.kind === 'fall' ? h0 : seg[j - 1]!.h;
+            gsap.delayedCall(delay + t0s[j]!, () => o.onHit!(Math.min(0.62, 0.18 + Math.sqrt(fell) * 0.26)));
+          });
+          o.onHit && gsap.delayedCall(delay + total - 0.04, () => o.onHit!(0.1));
+          const st = { t: 0 };
+          gsap.to(st, {
+            t: total,
+            duration: total,
+            delay,
             ease: 'none',
             onUpdate: () => {
-              const t = o2.t, e = 1 - (1 - t) ** 3; // drifts in as it falls, then rolls out a little
-              m.position.set(start.x + (end.x - start.x) * e, bounce(t), start.z + (end.z - start.z) * e);
-              tmp.setFromAxisAngle(axis, turns * (1 - t) ** 2);
-              m.quaternion.copy(tmp).multiply(qEnd);
+              const t = st.t;
+              let j = seg.length - 1;
+              while (j > 0 && t < t0s[j]!) j--;
+              const x = seg[j]!, u = Math.min(1, (t - t0s[j]!) / x.dur);
+              // height
+              let y = S / 2;
+              if (x.kind === 'fall') y = S / 2 + h0 * (1 - u * u);
+              else if (x.kind === 'hop') y = S / 2 + x.h * 4 * u * (1 - u);
+              // drift: done shares plus this part's share (eased out while rolling)
+              const doneShare = share.slice(0, j).reduce((a2, b2) => a2 + b2, 0);
+              const sum = share.reduce((a2, b2) => a2 + b2, 0);
+              const f = (doneShare + share[j]! * (x.kind === 'roll' ? 1 - (1 - u) ** 2 : u)) / sum;
+              m.position.set(start.x + (end.x - start.x) * f, y, start.z + (end.z - start.z) * f);
+              // rotation: what's left of this part's turn, then every later part's, then the final face
+              acc.identity();
+              for (let q = seg.length - 1; q > j; q--) acc.premultiply(tmp.setFromAxisAngle(spin[q]!.axis, spin[q]!.angle));
+              const left2 = x.kind === 'roll' ? (1 - u) ** 2 : 1 - u;
+              acc.premultiply(tmp.setFromAxisAngle(spin[j]!.axis, spin[j]!.angle * left2));
+              m.quaternion.copy(acc).multiply(qEnd);
             },
             onComplete: () => {
               m.position.copy(end);

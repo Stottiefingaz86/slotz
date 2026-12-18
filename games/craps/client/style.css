@@ -703,3 +703,5 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 /* recent rolls sit on the left, clear of the board */
 .cp .recent { left: 16px; right: auto; top: 80px !important; }
 .cr .cell.pl.has small { opacity: 0; }
+/* recent rolls along the bottom-left of the stage, clear of the result and the board */
+.cp .recent { top: auto !important; bottom: 18px; left: 18px; right: auto; }

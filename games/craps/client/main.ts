@@ -157,7 +157,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', amb: './sfx/amb.mp3', dice_roll: './sfx/dice_roll.mp3', dice_shake: './sfx/dice_shake.mp3', push: './sfx/push.mp3' }, { sfx: 0.9, music: 0.45, amb: 0.3 });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', amb: './sfx/amb.mp3', dice_hit_1: './sfx/dice_hit_1.mp3', dice_hit_2: './sfx/dice_hit_2.mp3', dice_hit_3: './sfx/dice_hit_3.mp3', dice_hit_4: './sfx/dice_hit_4.mp3', dice_hit_5: './sfx/dice_hit_5.mp3', dice_shake: './sfx/dice_shake.mp3', push: './sfx/push.mp3' }, { sfx: 0.9, music: 0.45, amb: 0.3 });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 /** the table the player wants for the next roll (starts as what the server holds) */
@@ -306,9 +306,9 @@ async function roll() {
     st.nonce = r.nonce;
     st.serverSeedHash = r.serverSeedHash;
     setBalance(r.balance - r.win + r.refund);
-    audio.play('dice_roll', { gain: 1, rate: st.fast ? 1.2 : 1 });
     dice3.glow(false);
-    await dice3.roll(r.dice[0], r.dice[1], { fast: st.fast, calm: st.reduced });
+    // every bounce makes its own knock, timed to the dice
+    await dice3.roll(r.dice[0], r.dice[1], { fast: st.fast, calm: st.reduced, onHit: (k) => audio.play(take('dice_hit', 5), { gain: k, rate: 0.92 + Math.random() * 0.16 }) });
     st.lastDice = r.dice;
     showResult(r, pointBefore);
     await payout(r);
