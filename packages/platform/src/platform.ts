@@ -1695,7 +1695,22 @@ export class Platform {
     const audit = (await this.store.list('audit', { where: { target: id } as Partial<AuditEntry>, desc: true, limit: 100 })) as AuditEntry[];
     const grants = (await this.store.list('freeRounds', { where: { playerId: id } as Partial<FreeRoundGrant>, desc: true, limit: 50 })) as FreeRoundGrant[];
     const bonuses = sum((t) => kindOf(t) === 'bonus');
+    // the other accounts seen on this player's browsers (why rain is paused for them)
+    const devs = ((await this.store.list('devices', { limit: 5000 })) as DeviceSeen[]).filter((d) => d.players.includes(id) && d.players.length > 1);
+    const otherIds = [...new Set(devs.flatMap((d) => d.players).filter((x) => x !== id))].slice(0, 20);
+    const sharedWith = (await Promise.all(otherIds.map((x) => this.store.get('players', x)))).filter((x): x is Player => !!x).map((x) => ({ id: x.id, name: x.name ?? x.externalId, email: x.email ?? null, lastSeenAt: x.lastSeenAt }));
+    const pr = await this.promos();
+    const pending = ((await this.store.list('payments', { where: { playerId: id } as Partial<Payment>, desc: true, limit: 50 })) as Payment[]).filter((x) => x.status === 'pending');
+    // bets and pack buys staff have already refunded, so the button only shows once
+    const refunded = ok.filter((t) => t.type === 'adjust' && /^refund:/.test(t.note ?? '')).map((t) => (t.note ?? '').slice(7).split(/\s/)[0]!);
     return {
+      flags: {
+        sharedDevice: !!p.tags?.includes('shared-device'),
+        rainPaused: !!(pr.rain.oneAccountPerDevice && p.tags?.includes('shared-device')),
+        sharedWith,
+      },
+      pending: pending.map((x) => ({ id: x.id, method: x.method, coin: x.coin, network: x.network, amountUsd: x.amountUsd, createdAt: x.createdAt })),
+      refunded,
       player: p,
       walletMode: op.walletMode,
       balance,
@@ -1786,6 +1801,30 @@ export class Platform {
     await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'adjust', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note: reason });
     await this.audit(actor, 'wallet.adjust', playerId, { currency, amount, reason });
     return balanceAfter;
+  }
+
+  /**
+   * Staff give back a bet or a pack buy (a game fault, a goodwill gesture): the amount goes back to the balance as its own
+   * line, logged with who and why, and only once per transaction.
+   */
+  async refundTx(playerId: string, txId: string, reason: string, actor: string) {
+    const why = String(reason ?? '').trim().slice(0, 200);
+    if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: it goes on the transaction and in the audit log');
+    return this.withLock('refund:' + playerId, async () => {
+      const t = (await this.store.get('txs', txId)) as Tx | undefined;
+      if (!t || t.playerId !== playerId) throw new PlatformError('NOT_FOUND', 'transaction');
+      if (t.status !== 'ok' || (t.type !== 'bet' && t.type !== 'pack')) throw new PlatformError('BAD_REQUEST', 'Only a bet or a pack buy can be refunded');
+      const mine = (await this.store.list('txs', { where: { playerId } as Partial<Tx>, desc: true, limit: 5000 })) as Tx[];
+      if (mine.some((x) => x.type === 'adjust' && (x.note ?? '').startsWith(`refund:${txId}`))) throw new PlatformError('BAD_REQUEST', 'Already refunded');
+      const amount = Math.abs(t.amount);
+      const p = await this.player(playerId);
+      const op = await this.operator(p.operatorId);
+      if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'balance is held by the operator (seamless wallet)');
+      const balanceAfter = await this.internal.adjust(op, p, t.currency, amount);
+      await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId, type: 'adjust', amount, currency: t.currency, balanceAfter, status: 'ok', createdAt: this.now(), note: `refund:${txId} ${why}`, roundId: t.roundId });
+      await this.audit(actor, 'wallet.refund', playerId, { txId, amount, currency: t.currency, reason: why });
+      return { balanceAfter };
+    });
   }
 
   // ------------------------------------------------------------------ rewards

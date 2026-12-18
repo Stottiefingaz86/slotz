@@ -87,3 +87,26 @@ describe('PAR sheets on the operator API', () => {
     await expect(operatorApi(p, op, { method: 'GET', path: '/v1/games/not-mine/par', query: new URLSearchParams() })).rejects.toThrow();
   });
 });
+
+describe('staff refunds', () => {
+  it('gives a bet back once, logged, and shows who shares a device in Player 360', async () => {
+    const clock = { t: Date.parse('2026-12-18T10:00:00Z') };
+    const p = await setup(clock);
+    const r = await p.registerPlayer(HOUSE, { email: 'cat@raw.test', password: 'longenough1' });
+    const id = `${HOUSE}:${r.playerId}`;
+    await p.testDeposit(HOUSE, r.playerId, 'USDT', 20);
+    const s = await p.createSession({ operatorId: HOUSE, playerId: r.playerId, gameId: 'thunder-wheel', currency: 'USDT' });
+    await p.play(s.sessionId, { mode: 'base', bet: 4 * MICRO });
+    const before = await p.playerBalance(id);
+    const d = await p.player360(id);
+    const bet = d.txs.find((t) => t.type === 'bet')!;
+    await expect(p.refundTx(id, bet.id, '', 'staff@raw.test')).rejects.toThrow(/why/);
+    await p.refundTx(id, bet.id, 'game froze', 'staff@raw.test');
+    expect(await p.playerBalance(id)).toBe(before + 4 * MICRO);
+    await expect(p.refundTx(id, bet.id, 'again', 'staff@raw.test')).rejects.toThrow(/Already refunded/);
+    const after = await p.player360(id);
+    expect(after.refunded).toContain(bet.id);
+    expect(after.flags).toMatchObject({ sharedDevice: false, rainPaused: false, sharedWith: [] });
+    expect(after.audit.some((a) => a.action === 'wallet.refund')).toBe(true);
+  });
+});
