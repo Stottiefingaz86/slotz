@@ -191,6 +191,19 @@ function podium(r: Race) {
   };
   return `<div class="rc3-podium">${spot(2)}${spot(1)}${spot(3)}</div>`;
 }
+/** the leaderboard as one ranked table: every paid place from 1st, who holds it (or an open seat) and what it pays;
+ *  your row pinned underneath while you're out of view */
+function table(r: Race, n: number) {
+  const rows: string[] = [];
+  for (let k = 1; k <= Math.min(n, r.paid); k++) {
+    const x = r.board.find((y) => y.rank === k);
+    const medal = k <= 3 ? ` m${k}` : '';
+    rows.push(`<li class="${x?.mine ? 'mine' : ''}${x ? '' : ' open'}"><span class="rc4-r${medal}">${k}</span><b>${x ? c.esc(x.mine ? 'You' : x.name) : 'Open seat'}</b><span class="rc4-w">${x ? usd(x.wageredUsd) : '—'}</span><span class="rc4-z">${usd(x?.prizeUsd || prize(r, k))}</span></li>`);
+  }
+  const meIn = !r.me.rank || r.me.rank <= n;
+  const pin = !meIn && c.signedIn() ? `<li class="mine stick"><span class="rc4-r">${r.me.rank}</span><b>You</b><span class="rc4-w">${usd(r.me.wageredUsd)}</span><span class="rc4-z">${r.me.prizeUsd ? usd(r.me.prizeUsd) : '—'}</span></li>` : '';
+  return `<div class="rc4-cols"><span>#</span><span>Player</span><span>Wagered</span><span>Prize</span></div><ol class="rc4-list">${rows.join('')}${pin}</ol>`;
+}
 /** the board below the podium (4th down), your row pinned while you're out of view */
 function rest(r: Race, n: number) {
   const list = r.board.filter((x) => x.rank > 3).slice(0, n);
@@ -204,16 +217,14 @@ export async function open() {
   if (!race) await load();
   const r0 = race;
   if (!r0) return;
-  let shown = 12;
+  let shown = 10;
   let deep: Race | null = null;
   const lbHtml = (r: Race) => {
-    const max = Math.max(0, Math.min(r.paid, (deep ?? r).board.length + (deep ? 0 : 1000)) - 3);
-    return `<div class="rc3-lbh"><b>Leaderboard</b><small>Top ${r.paid} paid</small></div>
-      ${podium(r)}
-      <div class="rc3-cols"><span>#</span><span>Player</span><span>Wagered</span><span>Prize</span></div>
-      <div data-rc-scroll>${rest(deep ?? r, shown)}</div>
-      ${shown < max && (deep ?? r).board.length > 3 ? `<button class="rc2-more" data-rc-more>Show more${c.svg('chev', 'ic rc2-dn')}</button>` : ''}
-      <p class="rc3-fine">Every real-money bet on any game counts, at its value in US dollars. The race runs 00:00 to 24:00 UTC. Higher places win more, and prizes wait in Rewards the next day.</p>`;
+    const max = r.paid;
+    return `<div class="rc3-lbh"><b>Leaderboard</b><small>${r.racers ? `${r.racers.toLocaleString('en-US')} racing · ` : ''}Top ${r.paid} paid</small></div>
+      <div data-rc-scroll>${table(deep ?? r, shown)}</div>
+      ${shown < max ? `<button class="rc2-more" data-rc-more>Show more${c.svg('chev', 'ic rc2-dn')}</button>` : ''}
+      <p class="rc3-fine">Every real-money bet on any game counts, at its value in US dollars. The race runs 00:00 to 24:00 UTC, and prizes wait in Rewards the next day.</p>`;
   };
   const { panel } = c.modal(`<div class="ob-spins vmx rc3">${hero(r0)}<div class="rc3-body">${you(r0)}<div data-rc-lbw>${lbHtml(r0)}</div></div></div>`, { sheet: true });
   panel.classList.add('ob-panel', 'ob-panel-spins', 'rc3-panel');
@@ -221,8 +232,8 @@ export async function open() {
   panel.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (!t.closest('[data-rc-more]')) return;
-    shown += 20;
-    if (!deep && shown + 3 > (race ?? r0).board.length) {
+    shown = Math.min(r0.paid, shown + 20);
+    if (!deep && shown > (race ?? r0).board.length) {
       try {
         deep = await c.call<Race>('race', { rows: 100 });
       } catch {
