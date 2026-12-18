@@ -4466,12 +4466,25 @@ async function boot() {
       return;
     }
     if (view) {
+      // the category sub nav: stay where you are, then glide down so the sub nav sits at the top with the games under it
+      const fromTabs = view.closest('.tabs');
+      const was = scrollY;
       state.view = view.dataset.view!;
       state.q = '';
       const qi = $<HTMLInputElement>('[data-q]');
       qi.value = '';
       setSide(false);
       renderContent();
+      if (fromTabs) {
+        window.scrollTo({ top: was, behavior: 'instant' as ScrollBehavior });
+        const tabs = document.querySelector<HTMLElement>('.tabs');
+        if (tabs) {
+          const head = document.querySelector<HTMLElement>('.hdr')?.getBoundingClientRect().height ?? 0;
+          const top = tabs.getBoundingClientRect().top + scrollY - head - 10;
+          requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }));
+          tabs.querySelector<HTMLElement>('button.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+        }
+      }
       return;
     }
     const mode = t.closest<HTMLElement>('[data-mode]');

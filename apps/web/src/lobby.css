@@ -4971,3 +4971,4 @@ body:has(.modal) .xr-alert { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .t-glare::after, .t-logo { animation: none; } }
 /* banner words: clean white, no shadow */
 .gbn-copy h3 { text-shadow: none !important; }
+.tabs button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
