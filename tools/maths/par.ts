@@ -30,6 +30,9 @@ import { SCRATCH_MAX_X, SCRATCH_SERIES, SCRATCH_SERIES_SIZE, scratchWinAt } from
 import { MATCH_MAX_X, MATCH_SERIES, MATCH_SERIES_SIZE, matchWinAt } from '../../packages/platform/src/scratchMatch.js';
 import { SET_RENT, SETS_MAX_X, SETS_SERIES, SETS_SERIES_SIZE, setsWinAt } from '../../packages/platform/src/scratchSets.js';
 import { BJ_DECKS, PP_PAYS, T21_PAYS, PP_LABEL, T21_LABEL, pairKind, t21Kind, bjDeal, bjAct, basicStrategy } from '../../packages/platform/src/blackjack.js';
+import { DICE_MAX_X, diceInt, diceMultiplier, diceRollK, diceWinsRange } from '../../packages/platform/src/dice.js';
+import { ROULETTE_RTP, rouletteInt, rouletteCovers, roulettePays, roulettePocket } from '../../packages/platform/src/roulette.js';
+import { HARD_PAYS, PLACE_PAYS, PROPS, crapsDice, crapsRoll, type CrapsState } from '../../packages/platform/src/craps.js';
 import { WHEEL_RISKS, WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelSegment, type WheelRisk } from '../../packages/platform/src/wheel.js';
 
 const ROOT = join(import.meta.dirname, '../..');
@@ -219,13 +222,20 @@ async function rngEquivalence() {
     if ((await fairInt(1_000_003, seed, cli, i)) !== fairIntFast(1_000_003, seed, cli, i)) bad++;
     if ((await crashInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
     if ((await wheelInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
+    if ((await diceInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
+    if ((await rouletteInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
+    {
+      const [a, b] = await crapsDice(seed, cli, i);
+      const h = hmac(seed, `${cli}:${i}`);
+      if (a !== Math.floor((h.readUInt32BE(0) * 6) / 2 ** 32) + 1 || b !== Math.floor((h.readUInt32BE(4) * 6) / 2 ** 32) + 1) bad++;
+    }
     const bits = await plinkoPath(seed, cli, i, 16);
     let k = 0;
     for (let r = 0; r < 16; r++) k += (bits >> r) & 1;
     if (k !== plinkoFast(seed, cli, i, 16)) bad++;
     if (i < n / 4 && (await chickenCars(seed, cli, i, 'hard')) !== carsFast(seed, cli, i, 'hard')) bad++;
   }
-  return { samples: n, functions: ['fairInt (slots)', 'crashInt', 'wheelInt', 'plinkoPath', 'chickenCars'], mismatches: bad };
+  return { samples: n, functions: ['fairInt (slots)', 'crashInt', 'wheelInt', 'diceInt', 'rouletteInt', 'crapsDice', 'plinkoPath', 'chickenCars'], mismatches: bad };
 }
 
 // ------------------------------------------------------------------ slots
@@ -440,6 +450,105 @@ const scratchCards = () => [
   scratchGame('tycoon-street', 'Tycoon Street', SETS_SERIES_SIZE, SETS_MAX_X, SETS_SERIES.map((r) => ({ x: r.sets.reduce((a, c) => a + SET_RENT[c], 0) * r.mult, count: r.count, label: `${r.sets.join(' + ')} × ${r.mult}` })), (t) => { const w = setsWinAt(t); return w ? w.sets.reduce((a, c) => a + SET_RENT[c], 0) * w.mult : 0; }),
 ];
 
+// ------------------------------------------------------------------ dice, roulette, craps (each bet type as a "layout")
+function dice() {
+  const SPACE = 2 ** 32;
+  // exact: how many 32-bit values give each roll in hundredths, under floor(n·10000 / 2^32)
+  const per = Array.from({ length: 10000 }, (_, k) => (Math.ceil(((k + 1) * SPACE) / 10000) - Math.ceil((k * SPACE) / 10000)) / SPACE);
+  const configs = [];
+  for (const chance of [0.01, 1, 10, 25, 49.5, 75, 90, 98]) {
+    const x = diceMultiplier(chance);
+    let pWin = 0;
+    for (let k = 0; k < 10000; k++) if (diceWinsRange(k / 100, 'under', [chance])) pWin += per[k]!;
+    const ex = stats([{ p: pWin, x }, { p: 1 - pWin, x: 0 }]);
+    const draw = (n: number) => {
+      const mc = new MC(ex);
+      const seed = randomBytes(32).toString('hex');
+      for (let i = 0; i < n; i++) mc.add(diceWinsRange(diceRollK(u32Fast(seed, 'par-mc', i)) / 100, 'under', [chance]) ? x : 0);
+      return mc.result();
+    };
+    configs.push({ config: `${chance}% chance · pays ${x}×`, chance, table: [0, x], exact: ex, mc: confirm(draw, N(chance < 1 ? 4_000_000 : 400_000)) });
+  }
+  log(`Dice: ${configs.length} chances, RTP ${configs.map((c) => (c.exact.rtp * 100).toFixed(3)).join(' / ')}, MC fails ${configs.filter((c) => !c.mc.pass).length}`);
+  return { id: 'dice', name: 'Dice', kind: 'original', maxX: DICE_MAX_X, configs };
+}
+
+function roulette() {
+  const SPACE = 2 ** 32;
+  const per = Array.from({ length: 37 }, (_, k) => (Math.ceil(((k + 1) * SPACE) / 37) - Math.ceil((k * SPACE) / 37)) / SPACE);
+  const bets: [string, string][] = [['n:17', 'Straight up'], ['split:17-20', 'Split'], ['street:6', 'Street'], ['corner:17', 'Corner'], ['basket', 'First four'], ['line:6', 'Six line'], ['dozen:2', 'Dozen'], ['col:2', 'Column'], ['red', 'Red / black'], ['even', 'Odd / even'], ['low', 'Low / high']];
+  const configs = bets.map(([key, label]) => {
+    const covers = new Set(rouletteCovers(key)!);
+    const x = roulettePays(key);
+    const pWin = [...covers].reduce((a, n) => a + per[n]!, 0);
+    const ex = stats([{ p: pWin, x }, { p: 1 - pWin, x: 0 }]);
+    const draw = (n: number) => {
+      const mc = new MC(ex);
+      const seed = randomBytes(32).toString('hex');
+      for (let i = 0; i < n; i++) mc.add(covers.has(roulettePocket(u32Fast(seed, 'par-mc', i))) ? x : 0);
+      return mc.result();
+    };
+    return { config: `${label} · ${covers.size} number${covers.size > 1 ? 's' : ''} · pays ${x - 1} to 1`, key, table: [0, x], exact: ex, mc: confirm(draw, N(400_000)) };
+  });
+  log(`Roulette: ${configs.length} bets, RTP ${(ROULETTE_RTP * 100).toFixed(3)}% each, MC fails ${configs.filter((c) => !c.mc.pass).length}`);
+  return { id: 'roulette', name: 'Roulette', kind: 'original', maxX: 36, configs };
+}
+
+function craps() {
+  // dice odds: ways to roll each total
+  const ways = (t: number) => 6 - Math.abs(t - 7);
+  const P = (t: number) => ways(t) / 36;
+  const before7 = (n: number) => ways(n) / (ways(n) + 6);
+  const passWin = P(7) + P(11) + [4, 5, 6, 8, 9, 10].reduce((a, n) => a + P(n) * before7(n), 0);
+  // don't pass: 12 on the come-out leaves the bet up, so per bet settled the 12 drops out
+  const dpWin = (P(2) + P(3) + [4, 5, 6, 8, 9, 10].reduce((a, n) => a + P(n) * (1 - before7(n)), 0)) / (1 - P(12));
+  type Bet = { label: string; key: string; d: Dist; stays?: boolean; oneRoll?: boolean };
+  const B: Bet[] = [
+    { label: 'Pass line / Come', key: 'pass', d: [{ p: passWin, x: 2 }, { p: 1 - passWin, x: 0 }] },
+    { label: "Don't pass / Don't come", key: 'dontpass', d: [{ p: dpWin, x: 2 }, { p: 1 - dpWin, x: 0 }] },
+    { label: 'Field (2 pays 2:1, 12 pays 3:1)', key: 'field', oneRoll: true, d: [{ p: P(2), x: 3 }, { p: P(12), x: 4 }, { p: P(3) + P(4) + P(9) + P(10) + P(11), x: 2 }, { p: P(5) + P(6) + P(7) + P(8), x: 0 }] },
+    ...[4, 5, 6].map((n) => ({ label: `Place ${n} / ${14 - n} (pays ${n === 6 ? '7:6' : n === 5 ? '7:5' : '9:5'})`, key: `place:${n}`, stays: true, d: [{ p: before7(n), x: 1 + PLACE_PAYS[n]! }, { p: 1 - before7(n), x: 0 }] })),
+    ...[4, 6].map((n) => {
+      const p = 1 / (ways(n) + 6);
+      return { label: `Hard ${n} / ${n === 4 ? 10 : 8} (pays ${HARD_PAYS[n]}:1)`, key: `hard:${n}`, stays: true, d: [{ p, x: 1 + HARD_PAYS[n]! }, { p: 1 - p, x: 0 }] };
+    }),
+    ...Object.entries(PROPS).map(([k, pr]) => {
+      const p = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((t) => pr.wins(t)).reduce((a, t) => a + P(t), 0);
+      return { label: `${pr.label} (one roll, pays ${pr.pays}:1)`, key: k, oneRoll: true, d: [{ p, x: 1 + pr.pays }, { p: 1 - p, x: 0 }] };
+    }),
+  ];
+  // Monte Carlo through the RGS rules engine (crapsRoll): a shooter keeps a pass bet up so the point moves as
+  // in play; the bet under test is settled by the engine and counted once per decision
+  const ST = 1_000_000;
+  const diceFast = (seed: string, i: number): [number, number] => {
+    const h = hmac(seed, `par-mc:${i}`);
+    return [Math.floor((h.readUInt32BE(0) * 6) / 2 ** 32) + 1, Math.floor((h.readUInt32BE(4) * 6) / 2 ** 32) + 1];
+  };
+  const configs = B.map((b) => {
+    const ex = stats(b.d);
+    const draw = (n: number) => {
+      const mc = new MC(ex);
+      const seed = randomBytes(32).toString('hex');
+      let st: CrapsState = { point: 0, bets: { pass: ST } };
+      let i = 0;
+      while (mc.n < n) {
+        // put the bet under test up whenever it's down (place and hard bets only while a point is on)
+        if (!st.bets[b.key] && (!b.stays || st.point)) st = { ...st, bets: { ...st.bets, [b.key]: ST } };
+        if (!st.bets.pass && !st.point) st = { ...st, bets: { ...st.bets, pass: ST } };
+        const r = crapsRoll(st, diceFast(seed, i++));
+        for (const e of r.events) if (e.key === b.key && e.result !== 'move') mc.add(e.result === 'win' ? (b.stays ? e.paid + ST : e.paid) / ST : e.result === 'push' ? 1 : 0);
+        st = { point: r.point, bets: r.bets };
+        // a staying bet that won stays up: that's a fresh decision on the same stake
+      }
+      return mc.result();
+    };
+    const table = b.d.map((o) => o.x);
+    return { config: b.label, key: b.key, table, exact: ex, mc: confirm(draw, N(b.oneRoll ? 400_000 : 200_000)) };
+  });
+  log(`Craps: ${configs.length} bets, pass ${(configs[0]!.exact.rtp * 100).toFixed(3)}%, MC fails ${configs.filter((c) => !c.mc.pass).length}`);
+  return { id: 'craps', name: 'Craps', kind: 'original', maxX: 31, note: 'Odds behind the line pay true odds (100%). RTP per bet settled; place and hard bets stay up after a win and are counted once per decision.', configs };
+}
+
 // ------------------------------------------------------------------ blackjack
 function blackjack() {
   // side bets: exact, by counting every ordered draw from a fresh 8-deck shoe (rank 0–12, suit 0–3, 8 of each card)
@@ -575,6 +684,18 @@ const rng = await rngEquivalence();
 log(`RNG replicas vs real functions: ${rng.samples.toLocaleString()} samples each, mismatches ${rng.mismatches}`);
 if (rng.mismatches) throw new Error('fast RNG replicas disagree with the RGS: Monte Carlo would not be valid');
 const cat = JSON.parse(readFileSync(join(ROOT, 'apps/web/public/catalogue.json'), 'utf8')) as { id: string; name: string; maxWinX: number }[];
+// --only=dice,roulette: recompute just those games and merge them into the existing build/par/par.json
+const ONLY = (process.argv.find((a) => a.startsWith('--only='))?.slice(7) ?? '').split(',').filter(Boolean);
+const ORIGINALS: Record<string, () => unknown> = { crash, plinko, wheel, dice, roulette, craps, chicken, blackjack };
+if (ONLY.length) {
+  const prev = JSON.parse(readFileSync(join(OUT, 'par.json'), 'utf8')) as { games: { id: string }[]; rng: unknown };
+  const fresh = ONLY.map((id) => ORIGINALS[id]!()) as { id: string }[];
+  const order = ['thunder-wheel', 'thunder-herd', 'lantern-lode', 'crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken'];
+  const merged = [...prev.games.filter((g) => !ONLY.includes(g.id)), ...fresh].sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
+  writeFileSync(join(OUT, 'par.json'), JSON.stringify({ ...prev, rng, games: merged, updatedAt: new Date().toISOString(), updated: ONLY }, (_, v) => (v === Infinity ? 'Infinity' : v), 1));
+  log(`merged ${ONLY.join(', ')} → build/par/par.json`);
+  process.exit(0);
+}
 const games: unknown[] = [];
 for (const id of ['thunder-wheel', 'thunder-herd']) {
   const g = cat.find((c) => c.id === id)!;
@@ -584,7 +705,7 @@ for (const id of ['thunder-wheel', 'thunder-herd']) {
   const ll = cat.find((c) => c.id === 'lantern-lode');
   if (ll) games.push(await lanternLode(ll.name, ll.maxWinX));
 }
-games.push(crash(), plinko(), wheel(), chicken(), ...scratchCards(), blackjack());
+games.push(crash(), plinko(), wheel(), dice(), roulette(), craps(), chicken(), ...scratchCards(), blackjack());
 let e2e: unknown[] = [];
 try {
   e2e = await endToEnd();

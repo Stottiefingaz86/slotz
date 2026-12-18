@@ -427,6 +427,10 @@ def main():
             boards(wb, g, when, 'Board')
         elif g['id'] == 'wheel':
             boards(wb, g, when, 'Layout')
+        elif g['id'] == 'dice':
+            boards(wb, g, when, 'Chance')
+        elif g['id'] in ('roulette', 'craps'):
+            boards(wb, g, when, 'Bet')
         elif g['id'] == 'chicken':
             chicken(wb, g, when)
         else:

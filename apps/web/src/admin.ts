@@ -118,13 +118,13 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  * the menu; their links still open them.
  */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'players', label: 'Players', icon: 'players', blurb: 'Find a player, their bets and activity', pages: [['players', 'Players', 'players'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Server health, team and the audit trail', pages: [['rgs', 'Server health', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
   // off the menu (set up from Claude); still open from a link
-  { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image'], ['games', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
+  { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image'], ['games', 'Games', 'games']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
 ];
 const areaOf = (page: string) => AREAS.find((a) => a.pages.some(([id]) => id === page)) ?? AREAS[0]!;
@@ -988,7 +988,8 @@ const volOf = (sd: number) => (sd < 1.5 ? 'Low' : sd < 4 ? 'Medium' : sd < 10 ? 
 const odds = (p: number) => (p > 0 ? `1 in ${(1 / p).toLocaleString('en', { maximumFractionDigits: 1 / p >= 100 ? 0 : 1 })}` : '—');
 const range = (xs: number[], f: (x: number) => string) => {
   const lo = Math.min(...xs), hi = Math.max(...xs);
-  return Math.abs(hi - lo) < 1e-6 ? f(lo) : `${f(lo)}–${f(hi)}`;
+  // equal once formatted (e.g. 99.00% and 99.00%): one value
+  return Math.abs(hi - lo) < 1e-6 || f(lo) === f(hi) ? f(lo) : `${f(lo)}–${f(hi)}`;
 };
 const kindLabel: Record<string, string> = { slot: 'Video slot', scratch: 'Scratch card', original: 'Original', table: 'Table game' };
 
@@ -1005,7 +1006,7 @@ function parHead(g: ParGame) {
     const all = g.difficulties.flatMap((d: any) => d.ladder);
     return { rtp: range(all.map((l: any) => l.rtp), (x) => pct(x)), hit: 'By lane', vol: 'By difficulty', max: mult(Math.max(...all.map((l: any) => l.x))), ok: g.difficulties.every((d: any) => d.mc.every((m: any) => m.pass)) };
   }
-  return { rtp: range(g.configs.map((c: any) => c.exact.rtp), (x) => pct(x)), hit: range(g.configs.map((c: any) => c.exact.hitRate), (x) => pct(x, 0)), vol: 'By layout', max: mult(Math.max(...g.configs.map((c: any) => c.exact.maxX))), ok: g.configs.every((c: any) => c.mc.pass) };
+  return { rtp: range(g.configs.map((c: any) => c.exact.rtp), (x) => pct(x)), hit: range(g.configs.map((c: any) => c.exact.hitRate), (x) => pct(x, 0)), vol: g.id === 'dice' ? 'By chance' : g.id === 'roulette' || g.id === 'craps' ? 'By bet' : 'By layout', max: mult(Math.max(...g.configs.map((c: any) => c.exact.maxX))), ok: g.configs.every((c: any) => c.mc.pass) };
 }
 
 async function parPage(open?: string) {
@@ -1087,7 +1088,7 @@ function parModal(id: string, art: string) {
     for (const d of g.difficulties)
       tabs.push([d.difficulty[0].toUpperCase() + d.difficulty.slice(1), `<table class="tbl"><thead><tr><th>Cash out after</th><th class="r">Multiplier</th><th class="r">Chance</th><th class="r">RTP</th><th class="r">MC</th><th class="r">z</th><th class="r"></th></tr></thead><tbody>${d.ladder.map((l: any, i: number) => `<tr><td class="num">Lane ${l.lane}</td><td class="r num">${mult(l.x)}</td><td class="r num">${pct(l.survive, 3)}</td><td class="r num">${pct(l.rtp, 3)}</td><td class="r num">${pct(d.mc[i].rtp, 3)}</td><td class="r num">${d.mc[i].z.toFixed(2)}</td><td class="r">${d.mc[i].pass ? '<span class="pass">PASS</span>' : '<span class="fail">CHECK</span>'}</td></tr>`).join('')}</tbody></table>`]);
   } else {
-    const unit = g.id === 'plinko' ? 'Board' : 'Layout';
+    const unit = g.id === 'plinko' ? 'Board' : g.id === 'dice' ? 'Chance' : g.id === 'roulette' || g.id === 'craps' ? 'Bet' : 'Layout';
     tabs.push(['Overview', kpis([['RTP', h.rtp], ['Hit rate', h.hit], [`${unit}s`, String(g.configs.length)], ['Max win', h.max]])]);
     tabs.push([`${unit}s`, `<table class="tbl"><thead><tr><th>${unit}</th><th class="r">RTP</th><th class="r">Hit rate</th><th class="r">σ</th><th class="r">Max ×</th><th class="r">MC rounds</th><th class="r">MC</th><th class="r">z</th><th class="r"></th></tr></thead><tbody>${g.configs.map((c: any) => `<tr><td>${esc(c.config)}</td><td class="r num">${pct(c.exact.rtp, 3)}</td><td class="r num">${pct(c.exact.hitRate)}</td><td class="r num">${c.exact.sd.toFixed(2)}</td><td class="r num">${mult(c.exact.maxX)}</td>${mcRow(c.mc)}</tr>`).join('')}</tbody></table>`]);
     tabs.push(['Paytables', `<table class="tbl"><tbody>${g.configs.map((c: any) => `<tr><td>${esc(c.config)}</td><td class="num">${c.table.map((x: number) => x.toLocaleString('en', { maximumFractionDigits: 2 })).join(' · ')}</td></tr>`).join('')}</tbody></table>`]);
@@ -3052,8 +3053,8 @@ async function gamePerfPage() {
     </section>
     <div class="card"><div class="card-h"><h2>Turnover by day, top games</h2><span class="legend">${top.map((g, i) => `<i style="background:${SERIES[i]}"></i>${esc(gameName(g.id))}`).join('')}</span></div><div class="chart" data-gp-chart></div></div>
     <div class="card"><div class="card-h"><h2>Every game</h2><span class="muted small">${shortDay(filters.from)} – ${shortDay(filters.to)}</span></div>
-      ${list.length ? `<table class="tbl gp-tbl"><thead><tr><th>Game</th><th class="r">Players</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">GGR</th><th class="r">RTP</th><th>Share of turnover</th><th>Trend</th></tr></thead><tbody>
-      ${list.map((g) => `<tr><td>${esc(gameName(g.id))}</td><td class="r num">${num(g.players.size)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${usd(g.stake, true)}</td><td class="r num ${g.stake - g.win < 0 ? 'neg' : ''}">${usd(g.stake - g.win, true)}</td><td class="r num">${g.stake ? pct(g.win / g.stake) : '—'}</td><td><span class="gp-share"><i style="width:${tot.stake ? ((g.stake / tot.stake) * 100).toFixed(1) : 0}%"></i></span><small class="muted">${tot.stake ? pct(g.stake / tot.stake) : ''}</small></td><td>${spark(g)}</td></tr>`).join('')}
+      ${list.length ? `<table class="tbl gp-tbl"><thead><tr><th>Game</th><th class="r">Players</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">GGR</th><th class="r">RTP</th><th>Share of turnover</th><th>Trend</th><th></th></tr></thead><tbody>
+      ${list.map((g) => `<tr><td>${esc(gameName(g.id))}</td><td class="r num">${num(g.players.size)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${usd(g.stake, true)}</td><td class="r num ${g.stake - g.win < 0 ? 'neg' : ''}">${usd(g.stake - g.win, true)}</td><td class="r num">${g.stake ? pct(g.win / g.stake) : '—'}</td><td><span class="gp-share"><i style="width:${tot.stake ? ((g.stake / tot.stake) * 100).toFixed(1) : 0}%"></i></span><small class="muted">${tot.stake ? pct(g.stake / tot.stake) : ''}</small></td><td>${spark(g)}</td><td class="r"><a class="btn ghost sm" href="#/par/${encodeURIComponent(g.id)}">PAR sheet</a></td></tr>`).join('')}
       </tbody></table>` : '<div class="empty small">No play in this range.</div>'}</div>`);
   const host = $('[data-gp-chart]');
   if (top.length) lineChart(host, days.map(shortDay), top.map((g, i) => ({ name: gameName(g.id), color: SERIES[i]!, values: days.map((d) => g.byDay.get(d)?.stake ?? 0) })), { fmt: (v) => usd(v, true), name: 'Turnover' });
