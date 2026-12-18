@@ -667,3 +667,13 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #2a2e35 0%, #1a1d22
   .recent .chip:nth-child(n+6) { display: none; }
   .board { padding-right: 42px; }
 }
+/* history across the top, in the Plinko / Wheel chip style */
+.recent { top: 76px; right: 16px; transform: none; flex-direction: row; gap: 6px; }
+.board { padding-right: clamp(56px, 6vw, 80px); }
+@media (max-width: 767px) { .recent { top: 66px; right: 12px; gap: 5px; } .board { padding-right: 42px; } }
+/* the bar sits in the middle of the stage; the three fields settle near the bottom, above the footer line */
+@media (min-width: 768px) {
+  .board { justify-content: flex-start; gap: 0; padding-bottom: 54px; }
+  .track-wrap { margin: auto 0; }
+  .nums { margin-top: 24px; }
+}
