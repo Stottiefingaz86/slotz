@@ -35,3 +35,5 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: SENTRY_DSN        # optional: Sentry → project settings → Client Keys (DSN); errors go to Sentry when set
+        sync: false

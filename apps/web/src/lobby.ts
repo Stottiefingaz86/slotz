@@ -32,6 +32,8 @@ import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsP
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
 import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
+import { startMonitoring } from '../../../packages/shell/src/monitor.js';
+startMonitoring('lobby');
 
 type LobbyGame = GameEntry & { rtp?: number };
 

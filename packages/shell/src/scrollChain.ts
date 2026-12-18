@@ -1,3 +1,8 @@
+import { startMonitoring } from './monitor.js';
+
+// every game client loads this module: start error monitoring here, tagged with the game's folder
+startMonitoring(`game:${location.pathname.split('/').filter(Boolean)[1] ?? 'unknown'}`);
+
 /**
  * Inside the casino on a phone the game fills the screen, so a swipe on the game never reaches the page around it.
  * This hands vertical swipes the game doesn't use on to the casino: once the game's own page can't scroll any further

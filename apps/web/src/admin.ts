@@ -12,6 +12,8 @@ import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 import { brandingPage } from './branding.js';
 import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import { EVENT_TYPES } from '../../../packages/platform/src/crm.js';
+import { startMonitoring } from '../../../packages/shell/src/monitor.js';
+startMonitoring('backoffice');
 
 /** the white-label name in force */
 let brandName = 'Raw Casino';

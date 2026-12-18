@@ -31,7 +31,7 @@ for (const file of htmlFiles(dist)) {
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "media-src 'self' data: blob:",
-    `connect-src 'self' ${TURNSTILE}`,
+    `connect-src 'self' ${TURNSTILE} https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://*.ingest.us.sentry.io`,
     `frame-src 'self' ${TURNSTILE}`,
     "worker-src 'self' blob:",
     "object-src 'none'",

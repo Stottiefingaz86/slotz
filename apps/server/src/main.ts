@@ -29,6 +29,7 @@ import { BuildBookSource } from './books.js';
 import { SqliteStore } from './sqlite.js';
 import { PgStore } from './postgres.js';
 import type { Store } from '../../../packages/platform/src/store.js';
+import { report, reportJob } from './monitor.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
@@ -114,7 +115,10 @@ function startJobs() {
       busy = true;
       try {
         const r = await platform.runJob(name);
-        if (!r.ok) console.error(`[job ${name}] failed`, JSON.stringify(r.result).slice(0, 400));
+        if (!r.ok) {
+          console.error(`[job ${name}] failed`, JSON.stringify(r.result).slice(0, 400));
+          reportJob(name, r.result);
+        }
       } finally {
         busy = false;
       }
@@ -251,6 +255,7 @@ const fail = (res: ServerResponse, e: unknown) => {
   if (e instanceof PlatformError && e.code === 'RATE_LIMITED') return json(res, 429, { error: 'RATE_LIMITED', message: e.message === 'RATE_LIMITED' ? 'Too many requests. Wait a moment and try again.' : e.message });
   if (e instanceof PlatformError) return json(res, STATUS[e.code] ?? 400, { error: e.code, message: e.message });
   console.error(e);
+  report(e);
   return json(res, 500, { error: 'INTERNAL', message: 'internal error' });
 };
 
@@ -391,6 +396,8 @@ const server = createServer(async (req, res) => {
     return fail(res, e);
   }
 });
+
+process.on('unhandledRejection', (e) => { console.error('unhandled rejection', e); report(e, { kind: 'unhandledRejection' }); });
 
 await bootstrap();
 server.listen(PORT, () => console.log(`slotmaker rgs on ${PUBLIC_URL}  (web: ${WEB_DIR})`));
