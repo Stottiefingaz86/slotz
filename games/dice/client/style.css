@@ -509,3 +509,10 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #2a2e35 0%, #1a1d22
 .marker .beam { top: 62px; height: 96px; }
 .marker .glow { top: -12px; }
 @media (max-width: 767px) { .marker .val { top: 16px; } .marker .beam { top: 50px; height: 86px; } }
+/* range type, selected: just a lighter tile and a brighter icon (Winna-subtle), no border, no glow */
+.ranges { background: rgba(0,0,0,.25); }
+.ranges button { color: rgba(255,255,255,.5); }
+.ranges button.on { color: #fff; background: rgba(255,255,255,.08); border-color: transparent; box-shadow: none; }
+.ranges button.on svg .w, .ranges button.on svg .h { stroke: var(--win); fill: var(--win); }
+.ranges button.on svg .w { fill: none; }
+.ranges svg .t { opacity: .28; }
