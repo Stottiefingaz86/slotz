@@ -5283,3 +5283,7 @@ body:has(.modal) .xr-alert { display: none !important; }
   -webkit-mask: var(--trophy-h) center / contain no-repeat; mask: var(--trophy-h) center / contain no-repeat; animation: tca-sweep 4.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .tca-foil, .tca-foil::after, .tca-t::after, .tca-cup b, .tca-cup s { animation: none; } }
 .tca-cup { width: 19%; right: 40%; top: 56%; }
+/* no trophy: the games fanned in the middle, outer cards dropped a little */
+.tc2-art span.tca-t, .th-art span.tca-t { right: calc(50% - var(--i) * 15%); height: 80%; transform: translate(50%, calc(-50% + var(--i) * var(--i) * 8%)) rotate(calc(var(--i) * 10deg)); }
+.tc2-art span.tca-t, .th-art span.tca-t { height: 74%; }
+.tc2-art .tc2-clock { padding: 4px 9px; border-radius: 8px; background: rgba(12, 14, 18, .72); backdrop-filter: blur(6px); }

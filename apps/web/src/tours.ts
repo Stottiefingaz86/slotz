@@ -137,7 +137,7 @@ function artHtml(t: Tour) {
       return src ? `<span class="tca-t" style="--i:${i - (n - 1) / 2};--z:${i === Math.floor(n / 2) ? 3 : 1}"><img src="${c.esc(src)}" alt="" loading="lazy" decoding="async"></span>` : '';
     })
     .join('');
-  return `<div class="tca k-${t.kind}" aria-hidden="true"><i class="tca-foil"></i>${tiles}<i class="tca-cup"><b></b><s></s></i></div>`;
+  return `<div class="tca k-${t.kind}" aria-hidden="true"><i class="tca-foil"></i>${tiles}</div>`;
 }
 function kindChip(t: Tour) {
   return t.kind === 'freeroll' ? '<span class="tc-kind free">Freeroll</span>' : `<span class="tc-kind">${usd(t.entryUsd)} entry</span>`;
