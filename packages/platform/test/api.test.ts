@@ -27,7 +27,7 @@ describe('operator API', () => {
   it('answers every endpoint in the spec (and only those)', async () => {
     const { p, op } = await setup();
     for (const e of API_ENDPOINTS) {
-      const path = e.path.replace('{roundId}', 'rnd_x').replace('{playerId}', '88123').replace('{grantId}', 'fr_x').replace('{deliveryId}', 'wh_x').replace('{packId}', 'power-monger').replace('{openId}', 'po_x');
+      const path = e.path.replace('{gameId}', 'g1').replace('{roundId}', 'rnd_x').replace('{playerId}', '88123').replace('{grantId}', 'fr_x').replace('{deliveryId}', 'wh_x').replace('{packId}', 'power-monger').replace('{openId}', 'po_x');
       try {
         await operatorApi(p, op, { method: e.method, path, query: new URLSearchParams('day=2026-12-16&from=2026-12-16&to=2026-12-16'), body: e.body ?? {} });
       } catch (err) {

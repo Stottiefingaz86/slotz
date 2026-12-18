@@ -298,6 +298,13 @@ Body: `{ "id": "wh_…", "event": "round.settled", "createdAt": 1797400001300, "
 | `POST` | `/v1/sessions` | Launch a game for a player |
 | `GET` | `/v1/games` | List your games |
 
+### PAR sheets
+
+| | | |
+|---|---|---|
+| `GET` | `/v1/par` | The maths for all your games |
+| `GET` | `/v1/games/{gameId}/par` | One game’s PAR sheet |
+
 ### Rounds
 
 | | | |

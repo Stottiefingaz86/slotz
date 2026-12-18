@@ -1,13 +1,13 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Slotzi Operator API",
+    "title": "Raw Studio Operator API",
     "version": "1.0.0",
     "description": "Signed with HMAC-SHA256: X-Signature = hex(HMAC_SHA256(secret, X-Timestamp + \".\" + payload)), where payload is the JSON body, or the path and query for GET and DELETE. Money is integer micros (1,000,000 = 1.00)."
   },
   "servers": [
     {
-      "url": "https://rgs.slotzi.io"
+      "url": "https://rgs.example.com"
     }
   ],
   "components": {
@@ -46,7 +46,7 @@
               "application/json": {
                 "example": {
                   "sessionId": "ses_4be1…",
-                  "launchUrl": "https://rgs.slotzi.io/games/thunder-wheel/?session=ses_4be1…",
+                  "launchUrl": "https://rgs.example.com/games/thunder-wheel/?session=ses_4be1…",
                   "expiresAt": 1797443200000
                 }
               }
@@ -151,6 +151,137 @@
         ]
       }
     },
+    "/v1/par": {
+      "get": {
+        "operationId": "listPar",
+        "tags": [
+          "PAR sheets"
+        ],
+        "summary": "The maths for all your games",
+        "description": "One line per game and mode: declared and exact RTP, hit rate, volatility, and the simulation that proves it. The same numbers as the back office’s PAR library.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "generatedAt": "2026-12-15T20:20:26.174Z",
+                  "games": [
+                    {
+                      "id": "thunder-wheel",
+                      "name": "Power Monger",
+                      "kind": "slot",
+                      "maxWinX": 5000,
+                      "modes": [
+                        {
+                          "mode": "base",
+                          "declaredRtp": 0.9599999999287158,
+                          "rtp": 0.96,
+                          "hitRate": 0.2886,
+                          "volatility": "very high",
+                          "simulated": 4000000,
+                          "pass": true
+                        },
+                        {
+                          "mode": "bonusBuy",
+                          "declaredRtp": 0.9620000000323575,
+                          "rtp": 0.962,
+                          "hitRate": 1,
+                          "volatility": "medium",
+                          "simulated": 1000000,
+                          "pass": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
+    "/v1/games/{gameId}/par": {
+      "get": {
+        "operationId": "getPar",
+        "tags": [
+          "PAR sheets"
+        ],
+        "summary": "One game’s PAR sheet",
+        "description": "The full sheet, mode by mode: exact RTP from the tables the round server pays from, hit rate, max win and its odds, volatility, the win distribution, feature frequencies, the book integrity check and a 1 to 4 million round simulation through the live random functions. The Excel version downloads from the back office.",
+        "parameters": [
+          {
+            "name": "gameId",
+            "in": "path",
+            "required": true,
+            "description": "From GET /v1/games, e.g. thunder-wheel",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "par": {
+                    "id": "thunder-wheel",
+                    "name": "Power Monger",
+                    "kind": "slot",
+                    "maxWinX": 5000,
+                    "modes": [
+                      {
+                        "mode": "base",
+                        "declaredRtp": 0.96,
+                        "exact": {
+                          "rtp": 0.96,
+                          "hitRate": 0.2886,
+                          "maxOdds": 102841.4157
+                        },
+                        "volatility": "very high",
+                        "integrity": {
+                          "books": 400000,
+                          "mismatched": 0
+                        },
+                        "mc": {
+                          "rounds": 4000000,
+                          "rtp": 0.9451,
+                          "pass": true
+                        }
+                      },
+                      "…"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "{ error: CODE, message }"
+          }
+        },
+        "security": [
+          {
+            "operatorId": [],
+            "timestamp": [],
+            "signature": []
+          }
+        ]
+      }
+    },
     "/v1/rounds/{roundId}": {
       "get": {
         "operationId": "getRound",
@@ -195,7 +326,7 @@
                     "createdAt": 1797400000000,
                     "playerId": "88123"
                   },
-                  "replayUrl": "https://rgs.slotzi.io/games/thunder-wheel/?session=ses_replay…",
+                  "replayUrl": "https://rgs.example.com/games/thunder-wheel/?session=ses_replay…",
                   "verify": {
                     "ok": true,
                     "ticket": 7712093,
@@ -1179,7 +1310,7 @@
               "application/json": {
                 "example": {
                   "webhook": {
-                    "url": "https://casino.example/hooks/slotzi",
+                    "url": "https://casino.example/hooks/raw",
                     "events": [
                       "round.settled",
                       "freerounds.used"
@@ -1216,7 +1347,7 @@
               "application/json": {
                 "example": {
                   "webhook": {
-                    "url": "https://casino.example/hooks/slotzi",
+                    "url": "https://casino.example/hooks/raw",
                     "events": [
                       "round.settled",
                       "freerounds.used",
@@ -1257,7 +1388,7 @@
                 ]
               },
               "example": {
-                "url": "https://casino.example/hooks/slotzi",
+                "url": "https://casino.example/hooks/raw",
                 "events": [
                   "round.settled",
                   "freerounds.used",

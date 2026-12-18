@@ -63,6 +63,15 @@ const platform = new Platform({
 // ------------------------------------------------------------------ bootstrap
 
 async function bootstrap() {
+  // PAR sheets: shipped with the web build (par/par.json), served to operators on GET /v1/par and /v1/games/{id}/par
+  const parPath = [join(WEB_DIR, 'par', 'par.json'), join(here, '../../web/public/par/par.json')].find(existsSync);
+  if (parPath) {
+    try {
+      platform.setParSheets(JSON.parse(readFileSync(parPath, 'utf8')));
+    } catch (e) {
+      console.warn('PAR sheets not loaded:', (e as Error).message);
+    }
+  }
   // catalogue: shipped with the web build
   const catPath = [join(WEB_DIR, 'catalogue.json'), join(here, '../../web/public/catalogue.json')].find(existsSync);
   if (catPath) for (const g of JSON.parse(readFileSync(catPath, 'utf8')) as GameEntry[]) {

@@ -248,6 +248,11 @@ async function browserPlatform(base: string, opts: { maths?: { gameId: string; v
     const books = new FetchBookSource(base, store);
     if (opts.maths) books.add(opts.maths.gameId, opts.maths.variant, opts.maths.modes);
     const platform = new Platform({ store, books, launchBase: base });
+    // the PAR sheets shipped with the build, for the API console's GET /v1/par and /v1/games/{id}/par
+    void fetch(`${base}par/par.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((f) => f && platform.setParSheets(f))
+      .catch(() => undefined);
     // Real Site: no simulated players anywhere (feed, playing counts, races, tournaments)
     // (no email service or cashier in a browser yet: sign-up codes show on screen and deposits are logged test deposits)
     if (real) {

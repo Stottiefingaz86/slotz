@@ -30,7 +30,7 @@ export interface ApiEndpoint {
   sdk: string;
 }
 
-export const API_GROUPS = ['Sessions', 'Rounds', 'Reports & settlements', 'Reconciliation', 'Free spins', 'Booster packs', 'Webhooks'] as const;
+export const API_GROUPS = ['Sessions', 'PAR sheets', 'Rounds', 'Reports & settlements', 'Reconciliation', 'Free spins', 'Booster packs', 'Webhooks'] as const;
 
 const round = {
   id: 'rnd_7f3a91c2b04e', gameId: 'thunder-wheel', mode: 'base', playMode: 'real', currency: 'USDT', bet: 1_000_000, stake: 1_000_000, win: 12_500_000, payoutX: 12.5,
@@ -51,7 +51,7 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
       { name: 'country', in: 'body', type: 'string', desc: 'ISO country code, for reporting' },
     ],
     body: { playerId: '88123', gameId: 'thunder-wheel', currency: 'USDT', mode: 'real', lobbyUrl: 'https://casino.example/lobby' },
-    response: { sessionId: 'ses_4be1…', launchUrl: 'https://rgs.slotzi.io/games/thunder-wheel/?session=ses_4be1…', expiresAt: 1797443200000 },
+    response: { sessionId: 'ses_4be1…', launchUrl: 'https://rgs.example.com/games/thunder-wheel/?session=ses_4be1…', expiresAt: 1797443200000 },
   },
   {
     id: 'listGames', group: 'Sessions', method: 'GET', path: '/v1/games', sdk: 'games.list',
@@ -61,11 +61,25 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
     response: { games: [{ id: 'thunder-wheel', name: 'Power Monger', mechanic: 'wheelRespin', rtp: 0.96, maxWinX: 5000, volatility: 'very high', bonusBuy: true, thumb: 'art/thunder-wheel/thumb.jpg' }] },
   },
   {
+    id: 'listPar', group: 'PAR sheets', method: 'GET', path: '/v1/par', sdk: 'par.list',
+    summary: 'The maths for all your games',
+    desc: 'One line per game and mode: declared and exact RTP, hit rate, volatility, and the simulation that proves it. The same numbers as the back office’s PAR library.',
+    params: [],
+    response: { generatedAt: '2026-12-15T20:20:26.174Z', games: [{ id: 'thunder-wheel', name: 'Power Monger', kind: 'slot', maxWinX: 5000, modes: [{"mode": "base", "declaredRtp": 0.9599999999287158, "rtp": 0.96, "hitRate": 0.2886, "volatility": "very high", "simulated": 4000000, "pass": true}, {"mode": "bonusBuy", "declaredRtp": 0.9620000000323575, "rtp": 0.962, "hitRate": 1.0, "volatility": "medium", "simulated": 1000000, "pass": true}] }] },
+  },
+  {
+    id: 'getPar', group: 'PAR sheets', method: 'GET', path: '/v1/games/{gameId}/par', sdk: 'par.get',
+    summary: 'One game’s PAR sheet',
+    desc: 'The full sheet, mode by mode: exact RTP from the tables the round server pays from, hit rate, max win and its odds, volatility, the win distribution, feature frequencies, the book integrity check and a 1 to 4 million round simulation through the live random functions. The Excel version downloads from the back office.',
+    params: [{ name: 'gameId', in: 'path', type: 'string', required: true, desc: 'From GET /v1/games, e.g. thunder-wheel' }],
+    response: { par: { id: 'thunder-wheel', name: 'Power Monger', kind: 'slot', maxWinX: 5000, modes: [{"mode": "base", "declaredRtp": 0.96, "exact": {"rtp": 0.96, "hitRate": 0.2886, "maxOdds": 102841.4157}, "volatility": "very high", "integrity": {"books": 400000, "mismatched": 0}, "mc": {"rounds": 4000000, "rtp": 0.9451, "pass": true}}, '…'] } },
+  },
+  {
     id: 'getRound', group: 'Rounds', method: 'GET', path: '/v1/rounds/{roundId}', sdk: 'rounds.get',
     summary: 'One round, with replay and fairness check',
     desc: 'The round as settled, a link that replays it exactly as the player saw it, and the provably fair check.',
     params: [{ name: 'roundId', in: 'path', type: 'string', required: true, desc: 'e.g. rnd_7f3a91c2b04e' }],
-    response: { round: { ...round, playerId: '88123' }, replayUrl: 'https://rgs.slotzi.io/games/thunder-wheel/?session=ses_replay…', verify: { ok: true, ticket: 7712093, bookId: 48211, revealed: false } },
+    response: { round: { ...round, playerId: '88123' }, replayUrl: 'https://rgs.example.com/games/thunder-wheel/?session=ses_replay…', verify: { ok: true, ticket: 7712093, bookId: 48211, revealed: false } },
   },
   {
     id: 'playerRounds', group: 'Rounds', method: 'GET', path: '/v1/players/{playerId}/rounds', sdk: 'rounds.forPlayer',
@@ -209,7 +223,7 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
     summary: 'Your webhook settings',
     desc: 'The URL we push events to, and which events.',
     params: [],
-    response: { webhook: { url: 'https://casino.example/hooks/slotzi', events: ['round.settled', 'freerounds.used'] } },
+    response: { webhook: { url: 'https://casino.example/hooks/raw', events: ['round.settled', 'freerounds.used'] } },
   },
   {
     id: 'setWebhook', group: 'Webhooks', method: 'PUT', path: '/v1/webhook', sdk: 'webhook.set',
@@ -219,8 +233,8 @@ export const API_ENDPOINTS: ApiEndpoint[] = [
       { name: 'url', in: 'body', type: 'string', required: true, desc: 'https URL that answers 2xx' },
       { name: 'events', in: 'body', type: 'string[]', desc: 'Event names, or ["*"]' },
     ],
-    body: { url: 'https://casino.example/hooks/slotzi', events: ['round.settled', 'freerounds.used', 'freerounds.completed'] },
-    response: { webhook: { url: 'https://casino.example/hooks/slotzi', events: ['round.settled', 'freerounds.used', 'freerounds.completed'] } },
+    body: { url: 'https://casino.example/hooks/raw', events: ['round.settled', 'freerounds.used', 'freerounds.completed'] },
+    response: { webhook: { url: 'https://casino.example/hooks/raw', events: ['round.settled', 'freerounds.used', 'freerounds.completed'] } },
   },
   {
     id: 'testWebhook', group: 'Webhooks', method: 'POST', path: '/v1/webhook/test', sdk: 'webhook.test',
@@ -284,7 +298,7 @@ export const WALLET_CALLS: WalletCallDoc[] = [
 ];
 
 /** OpenAPI 3.1 for import into Postman, Insomnia or code generators. */
-export function openApi(serverUrl = 'https://rgs.slotzi.io') {
+export function openApi(serverUrl = 'https://rgs.example.com') {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const e of API_ENDPOINTS) {
     const op: Record<string, unknown> = {
@@ -305,7 +319,7 @@ export function openApi(serverUrl = 'https://rgs.slotzi.io') {
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'Slotzi Operator API', version: '1.0.0', description: 'Signed with HMAC-SHA256: X-Signature = hex(HMAC_SHA256(secret, X-Timestamp + "." + payload)), where payload is the JSON body, or the path and query for GET and DELETE. Money is integer micros (1,000,000 = 1.00).' },
+    info: { title: 'Raw Studio Operator API', version: '1.0.0', description: 'Signed with HMAC-SHA256: X-Signature = hex(HMAC_SHA256(secret, X-Timestamp + "." + payload)), where payload is the JSON body, or the path and query for GET and DELETE. Money is integer micros (1,000,000 = 1.00).' },
     servers: [{ url: serverUrl }],
     components: {
       securitySchemes: {

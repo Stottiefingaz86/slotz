@@ -130,6 +130,14 @@ class SlotziClient
     public function createSession(array $input): array { return $this->request('POST', '/v1/sessions', [], $input); }
     public function listGames(): array { return $this->request('GET', '/v1/games')['games']; }
 
+    // ------------------------------------------------------------ PAR sheets
+
+    /** ['generatedAt', 'games' => [[id, name, modes => [[mode, declaredRtp, rtp, hitRate, volatility, simulated, pass]]]]] */
+    public function listPar(): array { return $this->request('GET', '/v1/par'); }
+
+    /** one game's full PAR sheet, mode by mode */
+    public function getPar(string $gameId): array { return $this->request('GET', '/v1/games/' . rawurlencode($gameId) . '/par')['par']; }
+
     // ------------------------------------------------------------ rounds
 
     /** ['round', 'replayUrl', 'verify'] */

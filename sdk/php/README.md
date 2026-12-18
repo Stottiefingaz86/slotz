@@ -22,6 +22,8 @@ $page = $slotzi->settlementsSince($cursor);   // keep $page['next'] as your curs
 |---|---|---|
 | `createSession($input)` | `POST /v1/sessions` | Launch a game for a player |
 | `listGames()` | `GET /v1/games` | List your games |
+| `listPar()` | `GET /v1/par` | The maths for all your games |
+| `getPar($gameId)` | `GET /v1/games/{gameId}/par` | One game’s PAR sheet |
 | `getRound($roundId)` | `GET /v1/rounds/{roundId}` | One round, with replay and fairness check |
 | `playerRounds($playerId, $limit)` | `GET /v1/players/{playerId}/rounds` | A player’s recent rounds |
 | `dailyReport($from, $to)` | `GET /v1/reports/daily` | Daily totals per game and currency |

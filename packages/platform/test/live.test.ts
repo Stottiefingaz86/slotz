@@ -68,3 +68,22 @@ describe('live: who is on the site, and the money today', () => {
     expect(m.minutes.at(-2)!.rounds).toBe(3);
   });
 });
+
+describe('PAR sheets on the operator API', () => {
+  it('serves a game’s sheet and the summary, only for games the operator has', async () => {
+    const { operatorApi } = await import('../src/operatorApi.js');
+    const clock = { t: Date.parse('2026-12-18T10:00:00Z') };
+    const p = await setup(clock);
+    p.setParSheets({ generatedAt: '2026-12-17', games: [
+      { id: 'thunder-wheel', name: 'Power Monger', kind: 'slot', maxWinX: 5000, modes: [{ mode: 'base', declaredRtp: 0.96, exact: { rtp: 0.96, hitRate: 0.2886 }, volatility: 'very high', mc: { rounds: 4_000_000, pass: true } }] },
+      { id: 'not-mine', name: 'Other', modes: [] },
+    ] });
+    const op = await p.operator(HOUSE);
+    const one = (await operatorApi(p, op, { method: 'GET', path: '/v1/games/thunder-wheel/par', query: new URLSearchParams() })) as { par: { name: string; generatedAt: string } };
+    expect(one.par).toMatchObject({ name: 'Power Monger', generatedAt: '2026-12-17' });
+    const all = (await operatorApi(p, op, { method: 'GET', path: '/v1/par', query: new URLSearchParams() })) as { games: { id: string; modes: { rtp: number; pass: boolean }[] }[] };
+    expect(all.games.map((g) => g.id)).toEqual(['thunder-wheel']);
+    expect(all.games[0]!.modes[0]).toMatchObject({ rtp: 0.96, pass: true });
+    await expect(operatorApi(p, op, { method: 'GET', path: '/v1/games/not-mine/par', query: new URLSearchParams() })).rejects.toThrow();
+  });
+});

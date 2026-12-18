@@ -36,7 +36,7 @@ const json = (v: unknown) => JSON.stringify(v, null, 2);
 const groups = API_GROUPS.map((g) => ({ g, eps: API_ENDPOINTS.filter((e) => e.group === g) }));
 
 const php: Record<string, string> = {
-  createSession: 'createSession($input)', listGames: 'listGames()', getRound: 'getRound($roundId)', playerRounds: 'playerRounds($playerId, $limit)',
+  createSession: 'createSession($input)', listGames: 'listGames()', listPar: 'listPar()', getPar: 'getPar($gameId)', getRound: 'getRound($roundId)', playerRounds: 'playerRounds($playerId, $limit)',
   dailyReport: 'dailyReport($from, $to)', settlements: 'settlementsSince($after, $limit)', transactions: 'transactionsForDay($day)',
   sendReconciliation: 'sendReconciliation($day, $transactions)', getReconciliation: 'getReconciliation($day)', grantFreeRounds: 'grantFreeRounds($input)',
   listFreeRounds: 'listFreeRounds($filter)', cancelFreeRounds: 'cancelFreeRounds($grantId)', getWebhook: 'getWebhook()', setWebhook: 'setWebhook($url, $events)',

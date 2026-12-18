@@ -35,6 +35,10 @@ export async function operatorApi(p: Platform, op: Operator, r: ApiRequest): Pro
     return p.createSession({ operatorId: op.id, playerId: String(b.playerId ?? ''), gameId: String(b.gameId ?? ''), currency: String(b.currency ?? ''), mode: b.mode, country: b.country, lobbyUrl: b.lobbyUrl });
   if (method === 'GET' && path === '/v1/games') return { games: await p.catalogue(op.id) };
 
+  // the maths: PAR sheets
+  if (method === 'GET' && path === '/v1/par') return p.parSheets(op.id);
+  if (method === 'GET' && (m = /^\/v1\/games\/([\w-]+)\/par$/.exec(path))) return p.parSheet(op.id, m[1]!);
+
   // rounds
   if (method === 'GET' && (m = /^\/v1\/rounds\/([\w-]+)$/.exec(path))) {
     const round = await p.round(m[1]!);

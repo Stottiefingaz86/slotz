@@ -177,6 +177,14 @@ export class SlotziClient {
     list: async () => (await this.request<{ games: Game[] }>('GET', '/v1/games')).games,
   };
 
+  /** The maths: each game's PAR sheet, the same as the back office's PAR library. */
+  readonly par = {
+    /** one line per game and mode: declared and exact RTP, hit rate, volatility, simulation result */
+    list: () => this.request<{ generatedAt: string | null; games: { id: string; name: string; kind?: string; maxWinX?: number; modes: { mode: string; declaredRtp?: number; rtp?: number; hitRate?: number; volatility?: string; simulated?: number; pass?: boolean }[] }[] }>('GET', '/v1/par'),
+    /** the full sheet for one game, mode by mode */
+    get: async (gameId: string) => (await this.request<{ par: Record<string, unknown> & { id: string; name: string; modes: unknown[] } }>('GET', `/v1/games/${encodeURIComponent(gameId)}/par`)).par,
+  };
+
   readonly rounds = {
     /** a round, a replay link and its provably fair check */
     get: (roundId: string) => this.request<{ round: Round; replayUrl: string; verify: { ok: boolean; reason?: string } }>('GET', `/v1/rounds/${encodeURIComponent(roundId)}`),

@@ -402,6 +402,36 @@ export class Platform {
     await this.note(p.id, type as EventType, cleanClientData(data));
     return { ok: true };
   }
+  /** the PAR sheets shipped with the build (tools/maths/par.ts writes par/par.json); the server and the browser load them at start */
+  private parFile: { generatedAt?: string; rng?: unknown; games: { id: string; name: string; kind?: string; maxWinX?: number; modes: unknown[] }[] } | null = null;
+  setParSheets(file: unknown) {
+    const f = file as { games?: unknown };
+    if (f && Array.isArray(f.games)) this.parFile = file as NonNullable<Platform['parFile']>;
+  }
+  /** one game's PAR sheet, for an operator that has the game: the same sheet as the back office's PAR library */
+  async parSheet(operatorId: string, gameId: string) {
+    const mine = await this.catalogue(operatorId);
+    if (!mine.some((g) => g.id === gameId)) throw new PlatformError('NOT_FOUND', 'game');
+    const g = this.parFile?.games.find((x) => x.id === gameId);
+    if (!g) throw new PlatformError('NOT_FOUND', 'PAR sheet');
+    return { par: { ...g, generatedAt: this.parFile?.generatedAt ?? null, rng: this.parFile?.rng ?? null } };
+  }
+  /** every PAR sheet this operator's games have: a summary line per mode */
+  async parSheets(operatorId: string) {
+    const mine = new Set((await this.catalogue(operatorId)).map((g) => g.id));
+    type M = { mode: string; declaredRtp?: number; exact?: { rtp?: number; hitRate?: number; maxOdds?: number }; volatility?: string; mc?: { rounds?: number; pass?: boolean } };
+    return {
+      generatedAt: this.parFile?.generatedAt ?? null,
+      games: (this.parFile?.games ?? []).filter((g) => mine.has(g.id)).map((g) => ({
+        id: g.id,
+        name: g.name,
+        kind: g.kind,
+        maxWinX: g.maxWinX,
+        modes: (g.modes as M[]).map((m) => ({ mode: m.mode, declaredRtp: m.declaredRtp, rtp: m.exact?.rtp, hitRate: m.exact?.hitRate, volatility: m.volatility, simulated: m.mc?.rounds, pass: m.mc?.pass })),
+      })),
+    };
+  }
+
   /**
    * The lobby's heartbeat while a signed-in player has the site open: where they are (page or game) and on what.
    * It goes on their profile only, never into the event stream, so it costs one small write a minute.

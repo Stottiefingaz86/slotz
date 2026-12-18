@@ -24,6 +24,8 @@ for await (const s of slotzi.settlements.stream(cursor)) { /* s.type, s.amount, 
 |---|---|---|
 | `sessions.create(…)` | `POST /v1/sessions` | Launch a game for a player |
 | `games.list(…)` | `GET /v1/games` | List your games |
+| `par.list(…)` | `GET /v1/par` | The maths for all your games |
+| `par.get(…)` | `GET /v1/games/{gameId}/par` | One game’s PAR sheet |
 | `rounds.get(…)` | `GET /v1/rounds/{roundId}` | One round, with replay and fairness check |
 | `rounds.forPlayer(…)` | `GET /v1/players/{playerId}/rounds` | A player’s recent rounds |
 | `reports.daily(…)` | `GET /v1/reports/daily` | Daily totals per game and currency |
