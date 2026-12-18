@@ -5,7 +5,9 @@
  * back up. Taps, and swipes that start on something that drags (a scratch card, a slider), are left alone.
  */
 export function chainScroll(skip: (t: Element) => boolean = () => false) {
-  if (window.parent === window || !matchMedia('(pointer: coarse)').matches) return;
+  if (window.parent === window) return;
+  chainWheel();
+  if (!matchMedia('(pointer: coarse)').matches) return;
   let y = 0, last = 0, lastT = 0, v = 0, on = false, chained = false;
   const root = document.scrollingElement ?? document.documentElement;
   const atBottom = () => root.scrollTop + innerHeight >= root.scrollHeight - 2;
@@ -37,5 +39,31 @@ export function chainScroll(skip: (t: Element) => boolean = () => false) {
   addEventListener('touchend', () => {
     if (on && chained && Math.abs(v) > 0.2) send({ fling: v });
     on = chained = false;
+  }, { passive: true });
+}
+
+/** something between the pointer and the page that would scroll this way itself (a list, a panel) */
+function scrollsItself(t: Element | null, dy: number) {
+  for (let el = t; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollHeight <= el.clientHeight + 1) continue;
+    const oy = getComputedStyle(el).overflowY;
+    if (oy !== 'auto' && oy !== 'scroll') continue;
+    if (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0) return true;
+  }
+  return false;
+}
+
+/** mouse wheel and trackpad (a narrow window, a tablet with a mouse): scroll the casino page once the game can't */
+let wheeling = false;
+function chainWheel() {
+  if (wheeling) return;
+  wheeling = true;
+  const root = document.scrollingElement ?? document.documentElement;
+  addEventListener('wheel', (e) => {
+    if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+    if (scrollsItself(e.target as Element, dy)) return;
+    if (dy > 0 ? root.scrollTop + innerHeight < root.scrollHeight - 2 : root.scrollTop > 0) return;
+    window.parent.postMessage({ type: 'slotmaker:scroll', dy }, '*');
   }, { passive: true });
 }
