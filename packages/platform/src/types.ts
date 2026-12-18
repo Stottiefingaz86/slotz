@@ -147,6 +147,8 @@ export interface Player {
   kyc?: 'required' | 'verified';
   kycNote?: string;
   name?: string;
+  /** the username in lower case: no two players on an operator share one */
+  nameKey?: string;
   test?: boolean;
   /** email confirmed with the sign-up code; until then the account finishes sign-up on its next login */
   verified?: boolean;

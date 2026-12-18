@@ -30,29 +30,31 @@ async function setup(now: () => number) {
 
 describe('VIP levels', () => {
   it('climbs one level per tier by lifetime wager, Black after Diamond', () => {
-    expect(LEVELS.map((l) => l.name)).toEqual(['Unranked', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian']);
-    expect(levelFor(999).name).toBe('Unranked');
-    expect(levelFor(1_000).name).toBe('Bronze');
+    // everyone starts on Bronze
+    expect(LEVELS.map((l) => l.name)).toEqual(['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian']);
+    expect(levelFor(0).name).toBe('Bronze');
+    expect(levelFor(999).name).toBe('Bronze');
     expect(levelFor(19_999).name).toBe('Bronze');
     expect(levelFor(20_000).name).toBe('Silver');
     expect(levelFor(10_000_000).name).toBe('Black');
     expect(levelFor(100_000_000).name).toBe('Obsidian');
     for (let i = 1; i < LEVELS.length; i++) expect(LEVELS[i]!.min).toBeGreaterThan(LEVELS[i - 1]!.min);
-    expect(levelUpOwed(0, 2)).toBe(60); // Bronze $10 + Silver $50
+    expect(levelUpOwed(0, 2)).toBe(300); // Silver $50 + Gold $250
   });
 
   it('pays the level-up bonus once and raises rakeback', async () => {
     const t = { now: WED };
     const { p, token } = await setup(() => t.now);
-    for (let i = 0; i < 5; i++) await p.play(token, { mode: "base", bet: 1_000 * MICRO });
+    expect((await p.vip(HOUSE, 'ann', 'USDT')).level.name).toBe('Bronze');
+    for (let i = 0; i < 10; i++) await p.play(token, { mode: "base", bet: 1_000 * MICRO });
     const vip = await p.vip(HOUSE, 'ann', 'USDT');
-    // our own games (Originals) count double towards VIP: $5,000 wagered is $10,000 of progress
-    expect(vip.plainWageredUsd).toBe(5_000);
-    expect(vip.wageredUsd).toBe(10_000);
-    expect(vip.level.name).toBe('Bronze');
-    expect(vip.rakeback).toBeGreaterThan(0.005);
+    // our own games (Originals) count double towards VIP: $10,000 wagered is $20,000 of progress
+    expect(vip.plainWageredUsd).toBe(10_000);
+    expect(vip.wageredUsd).toBe(20_000);
+    expect(vip.level.name).toBe('Silver');
+    expect(vip.rakeback).toBeGreaterThan(0.006);
     const rw = await p.rewards(HOUSE, 'ann', 'USDT');
-    expect(rw.find((r) => r.id === 'level-up')!.amount).toBe(10 * MICRO);
+    expect(rw.find((r) => r.id === 'level-up')!.amount).toBe(50 * MICRO);
     await p.claimReward(HOUSE, 'ann', 'USDT', 'level-up');
     expect((await p.rewards(HOUSE, 'ann', 'USDT')).find((r) => r.id === 'level-up')!.amount).toBe(0);
   });
@@ -61,10 +63,10 @@ describe('VIP levels', () => {
 describe('weekly missions', () => {
   it('has the same seven missions all week, Sunday is the chest', () => {
     const games = [{ id: 'thunder-wheel', name: 'Power Monger', kind: 'slots' as const, spins: true }, { id: 'crash', name: 'Crash', kind: 'originals' as const, spins: false }];
-    const a = weekPlan(weekOf(WED), 'none', games);
+    const a = weekPlan(weekOf(WED), 'bronze', games);
     expect(a).toHaveLength(7);
     expect(a[6]!.goal.type).toBe('week');
-    expect(weekPlan(weekOf(WED), 'none', games)).toEqual(a);
+    expect(weekPlan(weekOf(WED), 'bronze', games)).toEqual(a);
     // a higher tier gets the same kinds of jobs, bigger
     const gold = weekPlan(weekOf(WED), 'gold', games);
     const cash = (m: (typeof a)[number]) => (m.reward.type === 'cash' ? m.reward.usd : 0);
@@ -90,7 +92,7 @@ describe('weekly missions', () => {
     }
     await expect(p.claimMission(HOUSE, 'ann', 'USDT', 4)).rejects.toThrow(/not finished/);
     // the tier is fixed for the week even after levelling up mid-week
-    expect(m.tier.id).toBe('none');
+    expect(m.tier.id).toBe('bronze');
   });
 });
 

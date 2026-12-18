@@ -24,6 +24,8 @@ export interface PanelCtx {
   svg: (k: string, cls?: string) => string;
   esc: (s: string) => string;
   toast: (msg: string, kind?: 'ok' | 'err' | 'info' | 'warn' | 'pending' | 'user', o?: { title?: string; ms?: number; action?: { label: string; run: () => void } }) => { close: () => void };
+  /** keep it in the player's notifications (the bell), for when the toast is missed */
+  note: (n: { id: string; title: string; body: string }) => void;
   call: <T>(method: string, args?: Record<string, unknown>) => Promise<T>;
   cash: (micros: number) => string;
   games: () => Game[];
@@ -119,7 +121,7 @@ const LINES_ES = [
 ];
 const LINES = [
   'any luck today?', 'gl everyone 🍀', 'lantern lode is cooking rn', 'just maxed my daily mission', 'who caught the last rain?', 'chicken road on hard is pure stress 😅',
-  'power monger bonus finally landed', 'crash went 40x and I cashed at 2 😭', 'weekly chest tomorrow 🙏', 'plinko high risk is wild', 'gm', 'need one more level for bronze',
+  'power monger bonus finally landed', 'crash went 40x and I cashed at 2 😭', 'weekly chest tomorrow 🙏', 'plinko high risk is wild', 'gm', 'need one more level for silver',
   'scratch cards hitting tonight', 'rakeback adds up ngl', 'anyone tried the mega bonus pack?', 'that 3d foil on the vip page 🤩', 'nice hit!', 'lets gooo 🚀', 'brb', 'ty for the rain ❤️',
 ];
 const tierOf = (n: string) => TIERS[[...n].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 997, 7) % TIERS.length]!;
@@ -192,9 +194,13 @@ function render() {
     if (REAL && !history.length) list.insertAdjacentHTML('beforeend', '<div class="xc-quiet" data-xc-quiet><b>It’s quiet in here</b><span>Only real players chat on the Beta. Say hi, or come back when more people have joined.</span></div>');
     paused = false;
     toEnd(list);
+    const rainsBox = body.querySelector<HTMLElement>('.xc-rains');
     list.addEventListener('scroll', () => {
+      // reading back through the chat: the rains slim down to one line each, and open again at the newest
+      const end = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      rainsBox?.classList.toggle('mini', !end);
       if (Date.now() < autoUntil) return;
-      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      const atEnd = end;
       if (atEnd && paused) resume();
       else if (!atEnd && !paused) {
         paused = true;
@@ -222,7 +228,7 @@ function roomPicker() {
 }
 function chatHtml() {
   return `<div class="xc">
-    ${REAL ? '' : '<div class="xc-top"><span class="xc-prev" title="The chat server isn\'t live yet: other players here are simulated">Preview</span></div>'}
+
     <div class="xc-rains"><div class="xc-rain" data-xc-rain></div><div class="xc-rain" data-xc-pot></div></div>
     <div class="xc-list" data-xc-list aria-live="polite"></div>
     <button class="xc-paused" data-xc-paused hidden>${c.svg('pip')}Chat paused due to scroll<b data-xc-new></b></button>
@@ -436,7 +442,7 @@ function rainBox(box: HTMLElement | null | undefined, r: Rain, open: boolean, mm
       : '';
     box.innerHTML = `<i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="xr-crimp" aria-hidden="true"></i>${drops}
       <span class="xr-plate"><i class="rain-holo" aria-hidden="true"></i></span>
-      <span class="xr-t"><small>${label}</small><b>${fmtUsd(r.potUsd)}</b><em>${sub}</em></span>
+      <span class="xr-t"><small><span class="xr-long">${label}</span><span class="xr-short">${pot ? 'Rain Pot' : open ? 'Raining' : 'Rain'}</span></small><b>${fmtUsd(r.potUsd)}</b><em>${sub}</em></span>
       <span class="xr-pill"><small>${open ? 'Draw in' : 'Opens in'}</small><b data-xr-clock>${mm}</b></span>
       ${act}`;
   }
@@ -454,6 +460,7 @@ function rainDrawn(d: Rain) {
     if (!el.hidden && tab === 'chat') shower(26, 1800);
     c.refreshBalance();
     c.toast(`${fmtUsd(d.wonUsd)} from the ${name.toLowerCase()} landed in your balance.`, 'ok', { title: 'You caught the rain!', ms: 7000 });
+    c.note({ id: `rain-${d.id}`, title: `You caught the ${name.toLowerCase()}: ${fmtUsd(d.wonUsd)}`, body: `${fmtUsd(d.wonUsd)} landed in your balance, shared by ${d.winnerCount} of ${d.entrants} players.` });
   } else {
     const next = (d.kind === 'pot' ? rains?.pot : freeRain())?.next;
     c.toast(`${d.winnerCount} of ${d.entrants} players were picked this time.${next ? ` Next ${d.kind === 'pot' ? 'Rain Pot' : 'rain'} in ${clock(next - Date.now())}.` : ''}`, 'info', { title: 'Not this time', ms: 6000 });

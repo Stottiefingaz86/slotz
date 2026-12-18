@@ -974,6 +974,38 @@ export class Platform {
 
   // ------------------------------------------------------------------ casino accounts (email + password)
   /** a new casino account; `test` marks accounts made from the back office */
+  /** is this username free on the operator (case doesn't matter)? `self` is the player asking, who may keep their own */
+  async nameFree(operatorId: string, name: string, self?: string) {
+    const key = name.trim().toLowerCase();
+    const hits = [...(await this.store.list('players', { where: { operatorId, nameKey: key } as Partial<Player> })), ...(await this.store.list('players', { where: { operatorId, name: name.trim() } as Partial<Player> }))];
+    return !hits.some((x) => x.id !== self);
+  }
+  /** a free username near `want`: itself, or with a number on the end */
+  private async freeName(operatorId: string, want: string) {
+    const base = want.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 16) || 'player';
+    if (base.length >= 3 && (await this.nameFree(operatorId, base))) return base;
+    for (let i = 0; i < 50; i++) {
+      const n = `${base.slice(0, 15)}${100 + Math.floor(Math.random() * 9900)}`;
+      if (await this.nameFree(operatorId, n)) return n;
+    }
+    return `${base.slice(0, 12)}${randomHex(4)}`;
+  }
+  /** The username other players see (chat, races, big wins). 3–20 letters, numbers, dots, dashes or underscores, and
+   *  nobody else's: two players can't share one, whatever the case. */
+  async setPlayerName(operatorId: string, externalId: string, name: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const n = String(name ?? '').trim();
+    if (!/^[A-Za-z0-9_.-]{3,20}$/.test(n)) throw new PlatformError('BAD_REQUEST', 'Use 3 to 20 letters, numbers, dots, dashes or underscores');
+    if (/^(admin|support|staff|moderator|mod|raw|rawcasino|raw-casino|official|system|house)$/i.test(n.replace(/[_.-]/g, ''))) throw new PlatformError('BAD_REQUEST', 'That name is reserved');
+    if (!(await this.nameFree(operatorId, n, p.id))) throw new PlatformError('BAD_REQUEST', 'That username is taken');
+    const was = p.name;
+    p.name = n;
+    p.nameKey = n.toLowerCase();
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.rename', p.id, { from: was, to: n });
+    return { name: n };
+  }
+
   async registerPlayer(operatorId: string, input: { email: string; password: string; name?: string; currency?: string; test?: boolean }, actor?: string, meta: ReqMeta = {}) {
     const op = await this.operator(operatorId);
     const email = String(input.email ?? '').trim().toLowerCase();
@@ -988,7 +1020,8 @@ export class Platform {
     const { hash, salt, iter } = await hashPassword(input.password);
     // test accounts (made by staff) are confirmed already; sign-ups confirm their email with a 6-digit code
     const code = this.signupCode();
-    Object.assign(p, { email, passwordHash: hash, salt, pwIter: iter, name: (input.name ?? '').trim() || email.split('@')[0], test: !!input.test, verified: !!input.test });
+    const name = await this.freeName(operatorId, (input.name ?? '').trim() || email.split('@')[0]!);
+    Object.assign(p, { email, passwordHash: hash, salt, pwIter: iter, name, nameKey: name.toLowerCase(), test: !!input.test, verified: !!input.test });
     if (!input.test) p.verify = { code, expiresAt: this.now() + 15 * 60_000, tries: 0 };
     await this.store.put('players', p);
     await this.audit(actor ?? `player:${p.id}`, input.test ? 'player.createTest' : 'player.register', p.id, { email });
@@ -1023,8 +1056,7 @@ export class Platform {
     const p = await this.player(`${operatorId}:${externalId}`);
     const name = String(username ?? '').trim();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new PlatformError('BAD_REQUEST', 'username: 3 to 16 letters, numbers or _');
-    const clash = (await this.store.list('players', { where: { operatorId } as Partial<Player> })).some((x) => x.id !== p.id && (x.name ?? '').toLowerCase() === name.toLowerCase() && x.verified);
-    if (clash) throw new PlatformError('BAD_REQUEST', 'that username is taken');
+    if (!(await this.nameFree(operatorId, name, p.id))) throw new PlatformError('BAD_REQUEST', 'that username is taken');
     const wasVerified = !!p.verified;
     if (!p.verified) {
       const v = p.verify;
@@ -1039,6 +1071,7 @@ export class Platform {
       p.verify = undefined;
     }
     p.name = name;
+    p.nameKey = name.toLowerCase();
     await this.store.put('players', p);
     await this.audit(`player:${p.id}`, 'player.verify', p.id, { name });
     if (!wasVerified) await this.note(p.id, 'account.verified');
@@ -2630,7 +2663,7 @@ export class Platform {
     const names = new Map((await this.games()).map((g) => [g.id, g.name]));
     const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(500, limit) })) as Round[];
     // a free spin costs nothing: its multiplier is on the spin's value, and it says where the spin came from
-    return rounds.map((r) => ({ id: r.id, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win,
+    return rounds.map((r) => ({ id: r.id, sessionId: r.sessionId, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win,
       payoutX: r.freeRound && r.bet ? r.win / r.bet : r.payoutX, mode: r.mode, demo: r.playMode === 'fun' && !r.tournamentId, tournament: r.tournamentId, status: r.status,
       ...(r.freeRound ? { free: { bet: r.bet, campaign: r.freeRound.campaignId } } : {}) }));
   }
@@ -4039,6 +4072,87 @@ export class Platform {
       return { ...base, dealer: g.dealer, hands: g.hands.map((h) => ({ cards: h.cards, result: h.result, doubled: !!h.doubled, split: !!h.split })), actions: acts, side: { pp: g.side.pp?.kind ?? null, t21: g.side.t21?.kind ?? null }, insurance: !!g.insurance };
     }
     return { ...base, card: v.card };
+  }
+
+  /**
+   * What bonuses cost the casino over a period, in USD: cash bonuses as they were claimed (rakeback, rewards,
+   * level-ups, missions, race prizes, rain, referral commission) and free spins at what they paid out. Against
+   * the period's GGR, so it reads as a share of what the casino won. Paid Booster Pack spins aren't a bonus (the
+   * player bought them) and show apart; a tip from another player costs the casino nothing and is left out.
+   */
+  async bonusReport(fromMs: number, toMs: number) {
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const txs = ((await this.store.list('txs', { from: fromMs, limit: 200_000 })) as Tx[]).filter((t) => t.createdAt <= toMs && t.status === 'ok');
+    const rounds = ((await this.store.list('rounds', { from: fromMs, limit: 500_000 })) as Round[]).filter((r) => r.createdAt <= toMs && r.playMode === 'real' && r.status === 'closed');
+    const grants = ((await this.store.list('freeRounds', { from: fromMs, limit: 100_000 })) as FreeRoundGrant[]).filter((g) => g.createdAt <= toMs);
+    const paidPack = (c: string) => /^pack/.test(c);
+    const types: Record<string, { usd: number; claims: number; players: Set<string> }> = {};
+    const days: Record<string, { cash: number; spins: number; ggr: number }> = {};
+    const per: Record<string, number> = {};
+    const d0 = (k: string) => (days[k] ??= { cash: 0, spins: 0, ggr: 0 });
+    for (const t of txs) {
+      if (txKind(t) !== 'bonus' || /^tip/.test(t.note ?? '')) continue;
+      const k = (t.note ?? 'bonus').replace(/^reward:/, '').split(/[:\s]/)[0] || 'bonus';
+      const v = usd(t.amount, t.currency);
+      const row = (types[k] ??= { usd: 0, claims: 0, players: new Set() });
+      row.usd += v;
+      row.claims++;
+      row.players.add(t.playerId);
+      d0(day(t.createdAt)).cash += v;
+      per[t.playerId] = (per[t.playerId] ?? 0) + v;
+    }
+    let ggr = 0, stake = 0, spinWins = 0, packWins = 0, spinsPlayed = 0;
+    for (const r of rounds) {
+      if (r.freeRound) {
+        const w = usd(r.win, r.currency);
+        if (paidPack(r.freeRound.campaignId)) packWins += w;
+        else {
+          spinWins += w;
+          spinsPlayed++;
+          d0(day(r.createdAt)).spins += w;
+          per[r.playerId] = (per[r.playerId] ?? 0) + w;
+        }
+        continue;
+      }
+      const g = usd(r.stake - r.win, r.currency);
+      ggr += g;
+      stake += usd(r.stake, r.currency);
+      d0(day(r.createdAt)).ggr += g;
+    }
+    const campaigns: Record<string, { grants: number; spins: number; used: number; valueUsd: number; wonUsd: number; players: Set<string> }> = {};
+    for (const g of grants) {
+      if (paidPack(g.campaignId)) continue;
+      const c = (campaigns[g.campaignId] ??= { grants: 0, spins: 0, used: 0, valueUsd: 0, wonUsd: 0, players: new Set() });
+      c.grants++;
+      c.spins += g.total;
+      c.used += g.used;
+      c.valueUsd += usd(g.bet * g.total, g.currency);
+      c.wonUsd += usd(g.won, g.currency);
+      c.players.add(g.playerId);
+    }
+    const cash = Object.values(types).reduce((a, x) => a + x.usd, 0);
+    // free spins cost what they paid out: the grants given in the period (their spins may land later), or the
+    // spins played in it, whichever shows more
+    const grantWon = Object.values(campaigns).reduce((a, c) => a + c.wonUsd, 0);
+    spinWins = Math.max(spinWins, grantWon);
+    spinsPlayed = Math.max(spinsPlayed, Object.values(campaigns).reduce((a, c) => a + c.used, 0));
+    const players = await Promise.all(
+      Object.entries(per).sort((a, b) => b[1] - a[1]).slice(0, 10).map(async ([id, v]) => {
+        const p = (await this.store.get('players', id)) as (Player & { name?: string; email?: string }) | undefined;
+        return { id, name: p?.name ?? id.split(':').slice(1).join(':'), usd: v };
+      }),
+    );
+    return {
+      from: fromMs, to: toMs,
+      totalUsd: cash + spinWins, cashUsd: cash, spinsUsd: spinWins, packSpinWinsUsd: packWins, ggrUsd: ggr, stakeUsd: stake,
+      byType: Object.entries(types).map(([k, x]) => ({ type: k, usd: x.usd, claims: x.claims, players: x.players.size })).sort((a, b) => b.usd - a.usd),
+      spins: { granted: Object.values(campaigns).reduce((a, c) => a + c.spins, 0), played: spinsPlayed, wonUsd: spinWins, valueUsd: Object.values(campaigns).reduce((a, c) => a + c.valueUsd, 0) },
+      campaigns: Object.entries(campaigns).map(([id, c]) => ({ id, grants: c.grants, spins: c.spins, used: c.used, valueUsd: c.valueUsd, wonUsd: c.wonUsd, players: c.players.size })).sort((a, b) => b.wonUsd - a.wonUsd),
+      days: Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).map(([d, x]) => ({ day: d, ...x })),
+      top: players,
+    };
   }
 
   async replaySession(roundId: string) {

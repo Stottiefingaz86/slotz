@@ -106,7 +106,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
 const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'How the casino is doing', pages: [['dashboard', 'Dashboard', 'dashboard'], ['live', 'Live now', 'pulse'], ['reports', 'Reports', 'reports']] },
   { id: 'players', label: 'Players', icon: 'players', blurb: 'Accounts, support and activity', pages: [['players', 'Players', 'players'], ['events', 'Player events', 'pulse'], ['rounds', 'Bets & rounds', 'rounds'], ['chatsafety', 'Chat safety', 'shield']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Bonuses, VIP and promotions', pages: [['bonuscost', 'Bonus cost', 'reports'], ['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'site', label: 'Site', icon: 'palette', blurb: 'What players see in the lobby', pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'The games and the round server', pages: [['games', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['rgs', 'RGS health', 'rgs']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
@@ -313,6 +313,7 @@ async function route() {
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
     else if (page === 'seo') await seoPage();
+    else if (page === 'bonuscost') await bonusCostPage();
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
     else if (page === 'developers') await developersPage(ctx, id);
@@ -2447,7 +2448,7 @@ type Promos = {
   refRate: number;
   originalsX: number;
 };
-const TIER_NAMES: [string, string][] = [['none', 'Unranked'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['black', 'Black'], ['obsidian', 'Obsidian']];
+const TIER_NAMES: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['black', 'Black'], ['obsidian', 'Obsidian']];
 
 /** Promotions & VIP: every bonus figure the casino pays, editable one card at a time. All bonuses pay cash. Changes are audited. */
 async function promosPage() {
@@ -2861,6 +2862,54 @@ async function rainPage() {
       toast(errMsg(er), 'err');
     }
   });
+}
+
+type BonusReport = {
+  totalUsd: number; cashUsd: number; spinsUsd: number; packSpinWinsUsd: number; ggrUsd: number; stakeUsd: number;
+  byType: { type: string; usd: number; claims: number; players: number }[];
+  spins: { granted: number; played: number; wonUsd: number; valueUsd: number };
+  campaigns: { id: string; grants: number; spins: number; used: number; valueUsd: number; wonUsd: number; players: number }[];
+  days: { day: string; cash: number; spins: number; ggr: number }[];
+  top: { id: string; name: string; usd: number }[];
+};
+let bonusRange = 30;
+/** What bonuses are costing: every cash bonus claimed and every free spin's win, against what the casino won */
+async function bonusCostPage() {
+  title('Bonus cost');
+  const to = Date.now();
+  const from = bonusRange === 1 ? new Date(new Date().toISOString().slice(0, 10)).getTime() : to - bonusRange * 86_400_000;
+  const r = await call<BonusReport>('bonusReport', { from, to });
+  const share = r.ggrUsd > 0 ? r.totalUsd / r.ggrUsd : 0;
+  const CAMP: Record<string, string> = { welcome: 'Welcome offer', mission: 'Daily missions', missions: 'Daily missions', chest: 'Mission chest' };
+  page(`<div class="page-h"><p class="muted">What bonuses cost the casino: cash bonuses as players claimed them, and free spins at what they paid out. Measured against GGR (what the casino won on real-money play) in the same period.</p>
+      <div class="seg" data-bc-range>${[[1, 'Today'], [7, '7 days'], [30, '30 days'], [90, '90 days']].map(([d, l]) => `<button class="${bonusRange === d ? 'on' : ''}" data-bc="${d}">${l}</button>`).join('')}</div></div>
+    <section class="kpis five">
+      <div class="kpi"><span>Bonus cost</span><b>${$usd(r.totalUsd, false)}</b><small class="muted">cash and free spin wins</small></div>
+      <div class="kpi"><span>Share of GGR</span><b class="${share > 0.35 ? 'neg' : ''}">${r.ggrUsd > 0 ? pct(share) : '—'}</b><small class="muted">GGR ${$usd(r.ggrUsd, false)}</small></div>
+      <div class="kpi"><span>Cash bonuses claimed</span><b>${$usd(r.cashUsd, false)}</b><small class="muted">${num(r.byType.reduce((a, x) => a + x.claims, 0))} claims</small></div>
+      <div class="kpi"><span>Free spins paid out</span><b>${$usd(r.spinsUsd, false)}</b><small class="muted">${num(r.spins.played)} of ${num(r.spins.granted)} spins played</small></div>
+      <div class="kpi"><span>NGR</span><b>${$usd(r.ggrUsd - r.totalUsd, false)}</b><small class="muted">GGR after bonuses</small></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Day by day</h2><span class="muted small">Hover a day for cash, free spins and GGR</span></div><div data-bc-chart class="chart"></div></div>
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>Cash bonuses by type</h2><b>${$usd(r.cashUsd, false)}</b></div>
+        ${r.byType.length ? `<table class="tbl"><thead><tr><th>Bonus</th><th class="r">Players</th><th class="r">Claims</th><th class="r">Average</th><th class="r">Cost</th><th class="r">Share</th></tr></thead><tbody>${r.byType.map((x) => `<tr><td><b>${esc(BONUS_NAMES[x.type] ?? x.type)}</b></td><td class="r num">${num(x.players)}</td><td class="r num">${num(x.claims)}</td><td class="r num">${$usd(x.usd / Math.max(1, x.claims), false)}</td><td class="r num">${$usd(x.usd, false)}</td><td class="r num muted">${r.cashUsd ? pct(x.usd / r.cashUsd) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No cash bonuses claimed in this period.</div>'}
+        <p class="muted small">Rakeback and rewards count when the player claims them. Tips between players cost the casino nothing and aren’t here.</p>
+      </div>
+      <div class="card"><div class="card-h"><h2>Free spins by campaign</h2><b>${$usd(r.spinsUsd, false)}</b></div>
+        ${r.campaigns.length ? `<table class="tbl"><thead><tr><th>Campaign</th><th class="r">Players</th><th class="r">Spins</th><th class="r">Played</th><th class="r">Face value</th><th class="r">Paid out</th></tr></thead><tbody>${r.campaigns.map((c) => `<tr><td><b>${esc(CAMP[c.id] ?? c.id)}</b></td><td class="r num">${num(c.players)}</td><td class="r num">${num(c.spins)}</td><td class="r num">${c.spins ? pct(c.used / c.spins) : '—'}</td><td class="r num muted">${$usd(c.valueUsd, false)}</td><td class="r num">${$usd(c.wonUsd, false)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No free spins given in this period.</div>'}
+        <p class="muted small">A free spin costs what it pays out, not its face value. Spins from Booster Packs were bought by the player, so they aren’t a bonus${r.packSpinWinsUsd ? ` (they paid out ${$usd(r.packSpinWinsUsd, false)})` : ''}.</p>
+      </div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Players who received the most</h2></div>
+      ${r.top.length ? `<table class="tbl"><tbody>${r.top.map((x, i) => `<tr><td class="muted num">${i + 1}</td><td><a class="lnk" href="#/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td class="r num">${$usd(x.usd, false)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nobody yet.</div>'}
+    </div>`);
+  $$('[data-bc]').forEach((b) => b.addEventListener('click', () => {
+    bonusRange = Number(b.dataset.bc);
+    void bonusCostPage();
+  }));
+  const host = $('[data-bc-chart]');
+  if (host) barChart(host, r.days.map((d) => ({ label: shortDay(d.day), value: d.cash + d.spins, sub: `cash ${$usd(d.cash, false)} · free spins ${$usd(d.spins, false)} · GGR ${$usd(d.ggr, false)}` })), { fmt: (v) => $usd(v, false), name: 'Bonus cost' });
 }
 
 async function freeSpinsPage() {

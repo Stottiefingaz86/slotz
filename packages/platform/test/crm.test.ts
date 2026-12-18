@@ -91,12 +91,14 @@ describe('event stream', () => {
     const p = await setup();
     await p.adjustBalance(`${HOUSE}:vip`, 'USDT', 0, 'x', 'test').catch(() => undefined);
     const s = await p.createSession({ operatorId: HOUSE, playerId: 'vip', gameId: 'thunder-wheel', currency: 'USDT' });
-    await p.adjustBalance(`${HOUSE}:vip`, 'USDT', 10_000 * MICRO, 'test', 'test');
-    await p.play(s.sessionId, { mode: 'base', bet: 600 * MICRO }); // $600 × 2 = $1,200 towards VIP: Bronze
+    await p.adjustBalance(`${HOUSE}:vip`, 'USDT', 20_000 * MICRO, 'test', 'test');
+    // $5,000 × 2 = $10,000 towards VIP per bet: two bets make Silver (everyone starts on Bronze)
+    await p.play(s.sessionId, { mode: 'base', bet: 5_000 * MICRO });
+    await p.play(s.sessionId, { mode: 'base', bet: 5_000 * MICRO });
     await settle();
     const up = await p.events({ playerId: `${HOUSE}:vip`, type: 'vip.levelup' });
     expect(up).toHaveLength(1);
-    expect(up[0]!.data).toMatchObject({ level: 'Bronze' });
+    expect(up[0]!.data).toMatchObject({ level: 'Silver' });
     expect((await p.profile(`${HOUSE}:vip`)).vipLevel).toBe(1);
   });
 

@@ -24,8 +24,7 @@ export interface Tier {
 }
 
 export const TIERS: Tier[] = [
-  { id: 'none', name: 'Unranked', mins: [0], rakeback: 0.005, levelUp: 0, missionTarget: 1, missionReward: 1 },
-  { id: 'bronze', name: 'Bronze', mins: [1_000], rakeback: 0.006, levelUp: 10, missionTarget: 2, missionReward: 2 },
+  { id: 'bronze', name: 'Bronze', mins: [0], rakeback: 0.006, levelUp: 0, missionTarget: 2, missionReward: 2 },
   { id: 'silver', name: 'Silver', mins: [20_000], rakeback: 0.007, levelUp: 50, missionTarget: 5, missionReward: 4 },
   { id: 'gold', name: 'Gold', mins: [100_000], rakeback: 0.008, levelUp: 250, missionTarget: 12, missionReward: 10 },
   { id: 'platinum', name: 'Platinum', mins: [500_000], rakeback: 0.009, levelUp: 1_000, missionTarget: 30, missionReward: 25 },
@@ -36,7 +35,7 @@ export const TIERS: Tier[] = [
 
 /** what each tier opens, for the VIP Club table (a perk opens at its tier and stays on above it) */
 export const PERKS: { name: string; from: TierId }[] = [
-  { name: 'Daily missions', from: 'none' },
+  { name: 'Daily missions', from: 'bronze' },
   { name: 'Monthly bonus', from: 'bronze' },
   { name: 'Weekly boost', from: 'silver' },
   { name: 'Weekly free spins', from: 'gold' },

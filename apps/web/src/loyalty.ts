@@ -247,7 +247,7 @@ export function vipBanner(signedIn: boolean, home = false) {
       <i class="tier-mark vp-ghost" aria-hidden="true"></i>
       ${intro}
       <div class="vp-me foil vm-empty"${home ? ' data-vip-card role="link" tabindex="0" aria-label="Open the VIP Club"' : ''}><i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
-        <div class="vm-head">${badge('none', 'lg')}<div class="vm-t"><small>Your level</small><b>${signedIn ? 'Loading…' : 'Start your climb'}</b></div></div>
+        <div class="vm-head">${badge('bronze', 'lg')}<div class="vm-t"><small>Your level</small><b>${signedIn ? 'Loading…' : 'Start your climb'}</b></div></div>
         <span class="bar"><i style="width:0%"></i></span>
         <div class="vm-sub"><span>$0 wagered</span><span>${first ? `${usdShort(first.min)} to ${esc(first.name)}` : 'Bronze from your first bets'}</span></div>
         ${signedIn ? '' : '<div class="vm-cta"><button class="vm-claim" data-signin="up">Sign up</button><button class="vm-login" data-signin="in">Log in</button></div>'}

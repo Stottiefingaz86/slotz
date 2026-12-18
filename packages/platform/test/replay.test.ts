@@ -74,3 +74,24 @@ describe('replay: every round can be watched back, with who played it', () => {
     }
   });
 });
+
+describe('bonus cost', () => {
+  it('adds up cash bonuses by type and free spins at what they paid, against GGR', async () => {
+    const t = 1_800_000_000_000;
+    const store = new MemoryStore();
+    const p = new Platform({ store, books: new DemoBookSource(), now: () => t });
+    await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 1000 * MICRO } as never, 'test');
+    const reg = await p.registerPlayer(HOUSE, { email: 'cost@raw.test', password: 'longenough1' });
+    const id = `${HOUSE}:${reg.playerId}`;
+    const tx = (n: number, note: string, amount: number) => store.put('txs', { id: `tx${n}`, operatorId: HOUSE, playerId: id, currency: 'USDT', type: 'adjust', amount, note, status: 'ok', createdAt: t - 1000 } as never);
+    await tx(1, 'reward:rakeback', 12 * MICRO);
+    await tx(2, 'reward:rakeback', 3 * MICRO);
+    await tx(3, 'race:2026-12-17', 50 * MICRO);
+    await tx(4, 'tip:from friend', 5 * MICRO);
+    const r = await p.bonusReport(t - 86_400_000, t);
+    expect(r.cashUsd).toBe(65);
+    expect(r.byType.find((x) => x.type === 'rakeback')).toMatchObject({ usd: 15, claims: 2, players: 1 });
+    expect(r.byType.some((x) => x.type === 'tip')).toBe(false);
+    expect(r.totalUsd).toBe(65);
+  });
+});

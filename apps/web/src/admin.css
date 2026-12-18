@@ -882,3 +882,4 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .rp-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 3px rgba(255, 92, 122, .2); }
 .rp-frame + .rp-cap { text-align: left; }
 .rp-stage .rp-again { z-index: 2; }
+[data-bc-range] button { white-space: nowrap; }

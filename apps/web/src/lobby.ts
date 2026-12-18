@@ -65,6 +65,7 @@ const ICON: Record<string, string> = {
   play: '<path d="M8 5l11 7-11 7z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  pen: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   office: '<path d="M4 20V8l8-4 8 4v12M9 20v-6h6v6"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
@@ -1032,7 +1033,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
       timer = window.setInterval(tick, 1000);
       root.querySelector<HTMLInputElement>(st.name ? '[data-d="0"]' : 'input[name=username]')?.focus();
     } else {
-      root.innerHTML = `${head()}<div class="ob-wel"><span class="ob-badge">${badge('none', 'lg')}</span>
+      root.innerHTML = `${head()}<div class="ob-wel"><span class="ob-badge">${badge('bronze', 'lg')}</span>
         <h2>Welcome, ${esc(st.name)}!</h2><p class="ob-sub">You're in. Here's what's waiting:</p>
         <ul class="ob-perks">
           <li class="ob-perk-hi"><i class="ob-plate">${svg('buy')}</i><span><b>${welcome.count} free spins on ${esc(welcome.gameName)}</b>Unlocked by your first deposit of $${welcome.minUsd} or more.</span></li>
@@ -1149,6 +1150,8 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
       if (typed || st.name) {
         prefs.nick = typed || st.name;
         store.set('nick', prefs.nick);
+        // the server keeps it (and checks nobody else has it); if taken, keep the one it has
+        void state.api.call<{ name: string }>('lobby', 'setName', { playerId: state.player, name: prefs.nick }).then((r) => store.set('nickSynced', r.name)).catch(() => undefined);
       }
       close();
       finish();
@@ -1237,7 +1240,7 @@ function settingsPage() {
     const emailChip = prefs.email ? (fl.emailOk ? '<em class="st-chip ok">Verified</em>' : '<em class="st-chip">Not verified</em>') : '';
     body =
       card('Profile', `<div class="st-me"><span class="st-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</small><button type="button" class="st-id" data-copy-pid title="Copy player ID"><span>ID</span><code data-no-tr>${esc(state.player)}</code>${svg('copy')}</button></div></div>
-        <form class="st-form" data-st-form="nick"><label class="st-f"><small>Username</small><input name="nick" maxlength="20" placeholder="Pick a name others will see" value="${esc(prefs.nick)}"></label></form>`, '<button class="st-save" data-st-submit="nick">Save</button>') +
+        <form class="st-form" data-st-form="nick"><label class="st-f"><small>Username</small><input name="nick" maxlength="20" minlength="3" pattern="[A-Za-z0-9_.\\-]{3,20}" placeholder="Pick a name others will see" value="${esc(prefs.nick)}" data-nick autocomplete="off" spellcheck="false"><em class="st-nick" data-nick-hint>3 to 20 letters, numbers, dots, dashes or underscores. Nobody else can have it.</em></label></form>`, '<button class="st-save" data-st-submit="nick">Save</button>') +
       card('Email', `<p class="st-p">Used for receipts, security alerts and anything official.</p><form class="st-form" data-st-form="email"><label class="st-f"><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"></label></form>`, `<span class="st-note">Confirmation emails switch on with accounts.</span><button class="st-save" data-st-submit="email">Save email</button>`, emailChip) +
       card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><span class="st-dial" data-st-dial>${dialFlag(String(fl.dial ?? '+34'))}<select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></span></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>');
   } else if (stSec === 'security') {
@@ -1431,9 +1434,16 @@ async function settingsClick(t: HTMLElement) {
   const f = new FormData(form);
   const v = (k: string) => String(f.get(k) ?? '').trim();
   if (kind === 'nick') {
-    prefs.nick = v('nick').slice(0, 20);
-    store.set('nick', prefs.nick);
-    toast('Others will see you as ' + (prefs.nick || 'your player ID') + '.', 'ok', { title: 'Username saved' });
+    const want = v('nick').slice(0, 20);
+    void state.api
+      .call<{ name: string }>('lobby', 'setName', { playerId: state.player, name: want })
+      .then((r) => {
+        prefs.nick = r.name;
+        store.set('nick', r.name);
+        toast('Others will see you as ' + r.name + '.', 'ok', { title: 'Username saved' });
+        renderContent();
+      })
+      .catch((er) => toast(errMsg(er), 'warn', { title: 'Username not saved' }));
   } else if (kind === 'email') {
     prefs.email = v('email');
     store.set('email', prefs.email);
@@ -1564,8 +1574,22 @@ function promosPage(id: string) {
 }
 
 /** My Bets and Transactions: the account's history pages */
-type MyBet = { id: string; gameId: string; game: string; at: number; currency: string; stake: number; win: number; payoutX: number; mode: string; demo: boolean; status: string; free?: { bet: number; campaign: string } };
+type MyBet = { id: string; sessionId?: string; gameId: string; game: string; at: number; currency: string; stake: number; win: number; payoutX: number; mode: string; demo: boolean; status: string; free?: { bet: number; campaign: string } };
 type MyTx = { id: string; type: string; note: string; amount: number; currency: string; balanceAfter?: number; status: string; at: number };
+/** sessions the player has opened in My Bets */
+const acctOpen = new Set<string>();
+/** a run of rounds on one game in one sitting is one session: the same game session, or the same game with no
+ *  more than 15 minutes between rounds (newest first, as the list is) */
+function betGroups(bets: MyBet[]): MyBet[][] {
+  const out: MyBet[][] = [];
+  for (const b of [...bets].sort((x, y) => y.at - x.at)) {
+    const cur = out[out.length - 1];
+    const last = cur?.[cur.length - 1];
+    if (last && last.gameId === b.gameId && last.demo === b.demo && (b.sessionId && last.sessionId ? b.sessionId === last.sessionId : true) && last.at - b.at < 15 * 60_000) cur!.push(b);
+    else out.push([b]);
+  }
+  return out;
+}
 const acct: { bets: MyBet[] | null; txs: MyTx[] | null; filter: Record<string, string> } = { bets: null, txs: null, filter: { bets: 'all', txs: 'all' } };
 async function loadAccount(view: 'bets' | 'txs') {
   try {
@@ -1609,11 +1633,26 @@ function accountPage(view: 'bets' | 'txs') {
     body = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
     ${
       bets.length
-        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Bet ID</span></div>${bets
-            .map((b) => {
+        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Bet ID</span></div>${betGroups(bets)
+            .map((grp) => {
+              const row = (b: MyBet, cls = '') => {
               const g = byId(b.gameId);
               const src = g?.thumb ?? g?.tile;
-              return `<div class="rt-row" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.free ? `<em class="ac-tag fs">${b.free.campaign === 'welcome' ? 'Welcome spin' : 'Free spin'}</em>` : b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${b.free ? `<span class="rt-free" title="A free spin worth ${amt(b.free.bet, b.currency)}">Free · ${amt(b.free.bet, b.currency)}</span>` : amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${b.payoutX >= 2 && !b.demo ? `<button class="ac-sh" data-share="${esc(b.id)}" title="Share to chat">${svg('share')}Share</button>` : esc(b.id.slice(-8).toUpperCase())}</span></div>`;
+              return `<div class="rt-row${cls}" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.free ? `<em class="ac-tag fs">${b.free.campaign === 'welcome' ? 'Welcome spin' : 'Free spin'}</em>` : b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${b.free ? `<span class="rt-free" title="A free spin worth ${amt(b.free.bet, b.currency)}">Free · ${amt(b.free.bet, b.currency)}</span>` : amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${b.payoutX >= 2 && !b.demo ? `<button class="ac-sh" data-share="${esc(b.id)}" title="Share to chat">${svg('share')}Share</button>` : esc(b.id.slice(-8).toUpperCase())}</span></div>`;
+              };
+              if (grp.length === 1) return row(grp[0]!);
+              // a session: one row with its totals, its rounds folded underneath
+              const g0 = grp[0]!;
+              const key = g0.sessionId ?? g0.id;
+              const g = byId(g0.gameId);
+              const src = g?.thumb ?? g?.tile;
+              const st = grp.reduce((a, b) => a + (b.free ? 0 : b.stake), 0);
+              const wn = grp.reduce((a, b) => a + b.win, 0);
+              const best = Math.max(...grp.map((b) => b.payoutX));
+              const first = grp[grp.length - 1]!.at;
+              const open = acctOpen.has(key);
+              const t = (x: number) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+              return `<div class="ac-sess${open ? ' open' : ''}"><div class="rt-row ac-srow" data-ac-sess="${esc(key)}" role="button" aria-expanded="${open}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(g0.game)}</b><em class="ac-tag ac-n">${grp.length} rounds</em>${g0.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(first)}${t(first) !== t(g0.at) ? `–${t(g0.at)}` : ''}</span><span class="rt-n">${amt(st, g0.currency)}</span><span class="rt-n ${best >= 1 ? 'hi' : 'lo'}">best ${best.toFixed(2)}×</span><span class="rt-n ${wn > 0 ? 'rt-c' : 'lo'}">${wn > 0 ? '+' : ''}${amt(wn, g0.currency)}</span><span class="rt-n ac-id"><i class="ac-chev">${svg('chev')}</i></span></div>${open ? `<div class="ac-rounds">${grp.map((b) => row(b, ' ac-sub')).join('')}</div>` : ''}</div>`;
             })
             .join('')}</div>`
         : `<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>No bets here yet</b><p>Your rounds show up here as soon as you play.</p></div>`
@@ -2526,7 +2565,7 @@ function dashHtml() {
   const r = raceNow();
   const tile = (attrs: string, ic: string, k: string, main: string, sub: string, go: string, hot = false) =>
     `<button class="ld-t${hot ? ' hot' : ''}" ${attrs}><span class="ld-ic">${svg(ic)}</span><span class="ld-tt"><small>${k}</small><b>${main}</b><em>${sub}</em></span><span class="ld-go">${go}${svg('chev')}</span></button>`;
-  return `<div class="ld-me" data-vip-card role="link" tabindex="0" aria-label="Open the VIP Club">${badge(v?.level.tier ?? 'none', 'lg')}<div class="ld-mt"><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b>
+  return `<div class="ld-me" data-vip-card role="link" tabindex="0" aria-label="Open the VIP Club">${badge(v?.level.tier ?? 'bronze', 'lg')}<div class="ld-mt"><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b>
       <span class="ld-lv"><strong>${esc(v ? (v.level.tier === 'none' ? 'Unranked' : v.level.name) : '')}</strong>${v?.next ? `<em>${pct}% to ${esc(v.next.name)}</em>` : ''}</span>
       ${v ? `<i class="lp-bar"><i style="width:${pct}%"></i></i><span class="ld-to">${v.next ? `${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} more to level up` : 'Top level'}</span>` : ''}</div></div>
     <div class="ld-tiles">
@@ -2640,6 +2679,15 @@ function ping(force = false) {
   void state.api.call('lobby', 'ping', { playerId: state.player, data }).catch(() => undefined);
 }
 setInterval(() => ping(), 15_000);
+/** usernames used to be kept only in this browser: send one the server hasn't got (once), so races, chat and the
+ *  back office all show the same name; if someone else has it now, keep the server's */
+setTimeout(() => {
+  if (!signedIn() || !prefs.nick || store.get('nickSynced', '') === prefs.nick || !state.api) return;
+  void state.api
+    .call<{ name: string }>('lobby', 'setName', { playerId: state.player, name: prefs.nick })
+    .then((r) => store.set('nickSynced', r.name))
+    .catch(() => store.set('nickSynced', prefs.nick));
+}, 3000);
 /** a link from the back office: a page, a game, or an outside address (new tab) */
 function openLink(l: string) {
   if (l.startsWith('https://')) return void window.open(l, '_blank', 'noopener');
@@ -3757,9 +3805,18 @@ function notes(): Note[] {
     return [];
   }
 }
+/** notifications the player cleared: they don't come back */
+const goneNotes = () => new Set<string>((store.get(nk('notesGone'), '') || '').split('|').filter(Boolean));
+function removeNotes(ids: string[]) {
+  const gone = goneNotes();
+  ids.forEach((id) => gone.add(id));
+  store.set(nk('notesGone'), [...gone].slice(-200).join('|'));
+  store.set(nk('notes'), JSON.stringify(notes().filter((n) => !gone.has(n.id))));
+  syncBell();
+}
 function addNote(n: Omit<Note, 'at'> & { at?: number }) {
   const list = notes();
-  if (list.some((x) => x.id === n.id)) return;
+  if (list.some((x) => x.id === n.id) || goneNotes().has(n.id)) return;
   list.unshift({ ...n, at: n.at ?? Date.now() });
   store.set(nk('notes'), JSON.stringify(list.slice(0, 40)));
   syncBell();
@@ -3770,7 +3827,7 @@ function seedNotes() {
   const now = Date.now();
   const back = (ms: number) => (REAL ? now : now - ms);
   addNote({ id: 'promo-gotw', kind: 'promo', title: 'Game of the Week: Power Monger', body: 'Win up to 5,000× your bet. Ends Monday.', go: 'data-play="thunder-wheel"', at: back(3_600_000) });
-  addNote({ id: 'promo-soon', kind: 'promo', title: 'Races, tournaments and challenges', body: 'They’re on the way. See what’s coming in Promotions.', go: 'data-view="promos"', at: back(7_200_000) });
+  addNote({ id: 'promo-soon', kind: 'promo', title: 'Races, tournaments and challenges', body: 'The Daily Race and tournaments are live, challenges are next. See them in Promotions.', go: 'data-view="promos"', at: back(7_200_000) });
 }
 /** news that comes from the player's own account: a new VIP level, a deposit, a friend joining */
 let lastLevel = -1;
@@ -3837,9 +3894,9 @@ function notesHtml() {
   if (ms) items.push(ms);
   const seen = seenAt();
   const list = notes();
-  if (list.length) items.push(`<div class="nt-sec">Latest</div>`);
+  if (list.length) items.push(`<div class="nt-sec"><span>Latest</span><button class="nt-clear" data-nt-clear>Clear all</button></div>`);
   for (const n of [...list].sort((a, b) => b.at - a.at).slice(0, 12)) {
-    items.push(`<button class="nt nt-row${n.at > seen ? ' new' : ''}" ${n.go ?? ''}><span class="nt-ic">${svg(NOTE_IC[n.kind])}</span><span class="nt-t"><b>${esc(n.title)}</b><em>${esc(n.body)}</em><small class="nt-when">${ago(n.at)}</small></span></button>`);
+    items.push(`<div class="nt-wrap" data-nt="${esc(n.id)}"><button class="nt nt-row${n.at > seen ? ' new' : ''}" ${n.go ?? ''}><span class="nt-ic">${svg(NOTE_IC[n.kind])}</span><span class="nt-t"><b>${esc(n.title)}</b><em>${esc(n.body)}</em><small class="nt-when">${ago(n.at)}</small></span></button><button class="nt-x" data-nt-x aria-label="Remove notification">${svg('close')}</button></div>`);
   }
   return `<div class="hp-head"><b>Notifications</b></div>${
     items.length ? `<div class="nt-list">${items.join('')}</div>` : `<div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Promotions, level-ups and deposits show up here.</small></div>`
@@ -3861,6 +3918,61 @@ function syncBell() {
   const pop = $('[data-hpop]');
   if (!pop.hidden && pop.dataset.kind === 'notes') pop.innerHTML = notesHtml();
 }
+/** the username field says straight away whether a name is free */
+let nickT: ReturnType<typeof setTimeout> | undefined;
+document.addEventListener('input', (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLInputElement>('[data-nick]');
+  if (!el) return;
+  const hint = document.querySelector<HTMLElement>('[data-nick-hint]');
+  if (!hint) return;
+  const n = el.value.trim();
+  clearTimeout(nickT);
+  hint.className = 'st-nick';
+  if (n === prefs.nick) return void (hint.textContent = 'This is your username.');
+  if (!/^[A-Za-z0-9_.-]{3,20}$/.test(n)) {
+    hint.textContent = n.length < 3 ? 'At least 3 characters.' : 'Only letters, numbers, dots, dashes or underscores.';
+    hint.classList.add('bad');
+    return;
+  }
+  hint.textContent = 'Checking…';
+  nickT = setTimeout(() => {
+    void state.api
+      .call<{ free: boolean }>('lobby', 'nameFree', { playerId: state.player, name: n })
+      .then((r) => {
+        if (el.value.trim() !== n) return;
+        hint.textContent = r.free ? `${n} is free.` : `${n} is taken. Try another.`;
+        hint.classList.toggle('ok', r.free);
+        hint.classList.toggle('bad', !r.free);
+      })
+      .catch(() => (hint.textContent = ''));
+  }, 350);
+});
+/** remove one notification (it folds away), or all of them */
+document.addEventListener(
+  'click',
+  (e) => {
+    const t = e.target as HTMLElement;
+    const x = t.closest<HTMLElement>('[data-nt-x]');
+    const all = t.closest<HTMLElement>('[data-nt-clear]');
+    if (!x && !all) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (all) {
+      const rows = [...document.querySelectorAll<HTMLElement>('[data-hpop] [data-nt]')];
+      rows.forEach((r, i) => {
+        r.style.height = `${r.offsetHeight}px`;
+        setTimeout(() => r.classList.add('out'), 20 + i * 40);
+      });
+      setTimeout(() => removeNotes(notes().map((n) => n.id)), rows.length * 40 + 260);
+      return;
+    }
+    const row = x!.closest<HTMLElement>('[data-nt]')!;
+    row.style.height = `${row.offsetHeight}px`;
+    requestAnimationFrame(() => row.classList.add('out'));
+    setTimeout(() => removeNotes([row.dataset.nt!]), 280);
+  },
+  true,
+);
 function headerPop(kind: 'notes' | 'account') {
   const pop = $('[data-hpop]');
   if (!pop.hidden && pop.dataset.kind === kind) {
@@ -3887,7 +3999,7 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-view="settings">${svg('settings')}<span>Settings</span></button>
         <button class="hp-row hp-out" data-logout>${svg('logout')}<span>Log out</span></button>
         <div class="hp-site" role="radiogroup" aria-label="Site"><button role="radio" aria-checked="${!REAL}" class="${REAL ? '' : 'on'}" data-site="demo">Demo</button><button role="radio" aria-checked="${REAL}" class="${REAL ? 'on' : ''}" data-site="real">Beta</button></div>
-        <div class="hp-foot">${esc(prefs.nick || state.player)} · ${REAL ? 'Beta · test money' : 'Demo · play money'}</div>`;
+        <button class="hp-me" data-profile-open aria-label="Edit profile"><span class="hp-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><span class="hp-mt"><b>${esc(prefs.nick || 'Set a username')}</b><small>${REAL ? 'Beta · test money' : 'Demo · play money'}</small></span><span class="hp-pen">${svg('pen')}</span></button>`;
   pop.hidden = false;
   syncHeaderPop();
   if (kind === 'notes') {
@@ -4134,13 +4246,14 @@ async function boot() {
     svg,
     esc,
     toast,
+    note: (n) => addNote({ ...n, kind: 'rain', go: 'data-xp-open="chat"' }),
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     cash: (m) => money(m, state.currency),
     games: () => state.games.map((g) => ({ id: g.id, name: g.name, thumb: g.thumb, tile: g.tile, promo: g.promo, kind: kindOf(g), status: g.status })),
     recent: () => state.recent,
     launch: (id) => void launch(id, state.mode),
     playerId: () => state.player,
-    me: () => ({ name: prefs.nick || state.player, tier: vip?.level.tier ?? 'none', tierName: vip ? (vip.level.tier === 'none' ? 'Unranked' : vip.level.name) : 'Unranked', progress: vip?.progress ?? 0, next: vip?.next ? `$${Math.max(0, Math.ceil(vip.next.min - vip.wageredUsd)).toLocaleString('en-US')} to ${vip.next.name}` : '' }),
+    me: () => ({ name: prefs.nick || state.player, tier: vip?.level.tier ?? 'bronze', tierName: vip ? vip.level.name : 'Bronze', progress: vip?.progress ?? 0, next: vip?.next ? `$${Math.max(0, Math.ceil(vip.next.min - vip.wageredUsd)).toLocaleString('en-US')} to ${vip.next.name}` : '' }),
     badge: (t) => badge(t, 'sm'),
     signedIn,
     signIn: () => signIn('in'),
@@ -4193,6 +4306,8 @@ async function boot() {
     svg,
     modal,
     openRewards: () => void openRewards(true),
+    foil: FOIL,
+    foilLight,
     signedIn,
     changed: () => {
       renderNav();
@@ -4335,6 +4450,24 @@ async function boot() {
       return;
     }
     if (t.closest('[data-logout]')) return logout();
+    const sess = t.closest<HTMLElement>('[data-ac-sess]');
+    if (sess) {
+      const k = sess.dataset.acSess!;
+      if (acctOpen.has(k)) acctOpen.delete(k);
+      else acctOpen.add(k);
+      const y = scrollY;
+      renderContent();
+      return window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+    }
+    if (t.closest('[data-profile-open]')) {
+      stSec = 'account';
+      state.view = 'settings';
+      closePopups();
+      $('[data-hpop]').hidden = true;
+      syncHeaderPop();
+      renderContent();
+      return window.scrollTo({ top: 0 });
+    }
     if (t.closest('[data-sec-open]')) {
       stSec = 'security';
       state.view = 'settings';
