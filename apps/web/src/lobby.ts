@@ -571,6 +571,7 @@ function shell() {
       <div class="sn-cluster">
         <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}<span class="sn-bl">Home</span></button>
         <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('casino')}<span class="sn-bl">Casino</span></button>
+        <button class="sn-btn" data-nav-promos aria-label="Promotions" data-tip="Promotions">${svg('promos')}<span class="sn-bl">Promotions</span></button>
       </div>
     </div>
     <div class="sn-panel" data-nav-panel></div>
@@ -589,7 +590,7 @@ function shell() {
     <footer class="foot" data-foot></footer>
   </main>
   <nav class="mnav" aria-label="Quick menu">
-    <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button></div>
+    <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('casino')}</button><button data-nav-promos aria-label="Promotions">${svg('promos')}</button></div>
     <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-acct" data-account aria-label="My account">${svg('user')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
@@ -701,6 +702,7 @@ function navChrome() {
   navFade();
   $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
+  $('.sn-cluster [data-nav-promos]').classList.toggle('on', state.nav === 'promos');
   document.body.classList.toggle('rail', state.rail);
   const t = $('[data-nav-toggle]');
   t.dataset.tip = state.rail ? 'Expand' : 'Collapse';
@@ -1979,11 +1981,11 @@ function bannerCard(b: Banner) {
     const g = state.games.find((x) => x.id === b.gameId && x.status === 'live');
     if (!g) return '';
     return `<article class="gbn-card" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-      <img class="gbn-art" src="${esc(g.promo ?? g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">
+      <img class="gbn-art" src="${esc(g.promo ?? g.tile ?? g.thumb ?? '')}" alt="" decoding="async">
       <div class="gbn-copy">${badge(b.badge)}<h3>${esc(g.name)}</h3><p>${esc(g.studio)}</p><p class="gbn-win">Win up to <b>${mult(g.maxWinX)}</b></p><span class="gbn-cta">Play now</span></div></article>`;
   }
   const to = b.link.startsWith('game:') ? `data-play="${esc(b.link.slice(5))}"` : b.link.startsWith('view:') ? `data-view="${esc(b.link.slice(5))}"` : '';
-  const inner = `<img class="gbn-art" src="${esc(b.image)}" alt="" loading="lazy"><div class="gbn-copy">${badge(b.badge)}<h3>${esc(b.title)}</h3>${b.sub ? `<p>${esc(b.sub)}</p>` : ''}<span class="gbn-cta">${esc(b.cta)}</span></div>`;
+  const inner = `<img class="gbn-art" src="${esc(b.image)}" alt="" decoding="async"><div class="gbn-copy">${badge(b.badge)}<h3>${esc(b.title)}</h3>${b.sub ? `<p>${esc(b.sub)}</p>` : ''}<span class="gbn-cta">${esc(b.cta)}</span></div>`;
   return to ? `<article class="gbn-card gbn-own" ${to} tabindex="0" aria-label="${esc(b.title)}">${inner}</article>` : `<a class="gbn-card gbn-own" href="${esc(b.link)}" target="_blank" rel="noopener" aria-label="${esc(b.title)}">${inner}</a>`;
 }
 function renderPromos() {
@@ -2005,7 +2007,7 @@ function renderPromos() {
     const sp = spot(g) ?? (isNew(g) ? { label: 'New Release', icon: 'new' } : null);
     const kind = spot(g) ? g.spotlight! : 'new';
     return `<article class="gbn-card" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-      <img class="gbn-art" src="${esc(g.promo!)}" alt="" loading="lazy">
+      <img class="gbn-art" src="${esc(g.promo!)}" alt="" decoding="async">
       <div class="gbn-copy">
         ${sp ? `<span class="gbn-badge k-${kind}">${svg(sp.icon)}${sp.label}</span>` : ''}
         <h3>${esc(g.name)}</h3>
@@ -2027,24 +2029,33 @@ function paintBanners(cards: string) {
   };
   track.addEventListener('scroll', arrows, { passive: true });
   arrows();
-  // gentle auto-advance, paused while the pointer is over the banners
+  // gentle auto-advance, paused while the pointer is over the banners, for a while after a swipe, and while the banners
+  // are off screen (so it never moves something you're not looking at)
   let hover = false;
+  let touchedAt = 0;
+  let seen = true;
   const box = $('[data-promos]');
-  box.addEventListener('pointerenter', () => (hover = true));
+  box.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && (hover = true));
   box.addEventListener('pointerleave', () => (hover = false));
+  track.addEventListener('touchstart', () => (touchedAt = Date.now()), { passive: true });
+  if ('IntersectionObserver' in window) new IntersectionObserver(([en]) => (seen = !!en?.isIntersecting), { threshold: 0.6 }).observe(track);
   clearInterval(bannerTimer);
   bannerTimer = window.setInterval(() => {
-    if (hover || document.hidden || track.scrollWidth <= track.clientWidth + 4) return;
+    if (!track.isConnected) return clearInterval(bannerTimer);
+    if (hover || !seen || document.hidden || Date.now() - touchedAt < 10_000 || track.scrollWidth <= track.clientWidth + 4) return;
     const atEnd = track.scrollLeft >= track.scrollWidth - track.clientWidth - 4;
     bannerStep(atEnd ? -99 : 1);
   }, 6000);
 }
+/** move to a card's own snap point (not by a distance), so scroll-snap never fights it and nothing jumps */
 function bannerStep(dir: number) {
   const track = $('[data-gbn-track]');
-  const card = track.querySelector<HTMLElement>('.gbn-card');
-  if (!card) return;
-  const step = card.offsetWidth + parseFloat(getComputedStyle(track).columnGap || '16');
-  track.scrollBy({ left: dir * step, behavior: 'smooth' });
+  const cards = [...track.querySelectorAll<HTMLElement>('.gbn-card')];
+  if (!cards.length) return;
+  const pad = (parseFloat(getComputedStyle(track).scrollPaddingLeft) || 0) + track.offsetLeft;
+  const at = cards.reduce((best, c, i) => (Math.abs(c.offsetLeft - pad - track.scrollLeft) < Math.abs(cards[best]!.offsetLeft - pad - track.scrollLeft) ? i : best), 0);
+  const to = Math.max(0, Math.min(cards.length - 1, at + dir));
+  track.scrollTo({ left: Math.max(0, cards[to]!.offsetLeft - pad), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
 // ------------------------------------------------------------------ rewards (header gift)
@@ -2371,7 +2382,7 @@ addEventListener(
 function syncDock() {
   const seg = document.querySelector<HTMLElement>('[data-mseg]');
   if (!seg) return;
-  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : -1;
+  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : PROMO_VIEWS.has(state.view) ? 2 : -1;
   seg.style.setProperty('--at', String(Math.max(0, at)));
   seg.dataset.at = String(at);
   seg.classList.toggle('none', at < 0);
@@ -3193,7 +3204,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
         </div>
       </div>
-      <div class="pl-info"><div class="pl-info-h m-only"><i class="pl-grip" aria-hidden="true"></i><button class="pl-info-x" data-pl-info aria-label="Close">${svg('close')}</button></div>${gameInfo(g)}</div>
+      <div class="pl-info"><button class="pl-info-h m-only" data-pl-more aria-label="More about ${esc(g.name)}"><i class="pl-grip" aria-hidden="true"></i><span>Stats, tournaments and game info</span>${svg('down', 'ic pl-more-ic')}</button>${gameInfo(g)}</div>
     </div>`;
   // the loader stays until the game's page has loaded (and a moment for its first paint)
   ov.querySelector('iframe')!.addEventListener('load', () => setTimeout(() => ov.querySelector('.pl-load')?.classList.add('done'), 350), { once: true });
@@ -3283,6 +3294,16 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   void loadTours().then(drawTours);
   drawTours();
   if (tour) stopTour = tourStrip(tourId, $('[data-pl-tour]', ov));
+  // phones: the info button lights up while you're down in the details
+  ov.addEventListener(
+    'scroll',
+    () => {
+      const below = ov.scrollTop > 40;
+      ov.classList.toggle('info-down', below);
+      ov.querySelector('.pb[data-pl-info]')?.classList.toggle('on', below);
+    },
+    { passive: true },
+  );
   // live stats: this game's rounds since it opened
   const sess: Sess = { rounds: [], since: Date.now() };
   (ov as HTMLElement & { _sess?: Sess })._sess = sess;
@@ -3308,11 +3329,13 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       ov.classList.toggle('theatre');
       return void t.closest('[data-theatre]')!.classList.toggle('on', ov.classList.contains('theatre'));
     }
-    // phones: the game's details slide up over the game
-    if (t.closest('[data-pl-info]')) {
+    // phones: the game's stats, tournaments and details sit under the game, like on desktop; the info button
+    // (or the handle under the game) glides down to them, and back up to the game
+    if (t.closest('[data-pl-info], [data-pl-more]')) {
       live.hidden = true;
-      ov.classList.toggle('info-open');
-      ov.querySelector('.pb[data-pl-info]')?.classList.toggle('on', ov.classList.contains('info-open'));
+      const info = ov.querySelector<HTMLElement>('.pl-info');
+      const down = ov.scrollTop < 40;
+      ov.scrollTo({ top: down && info ? info.offsetTop - ov.querySelector<HTMLElement>('.player-bar')!.offsetHeight + 6 : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       return;
     }
     if (t === ov && ov.classList.contains('info-open')) return void ov.classList.remove('info-open');
@@ -4274,8 +4297,15 @@ async function boot() {
       return renderNav();
     }
     if (t.closest('[data-nav-promos]')) {
+      // Promotions opens its menu and its page, like Casino
       state.nav = 'promos';
-      if (state.rail) setRail(false);
+      state.view = 'promos';
+      state.q = '';
+      $<HTMLInputElement>('[data-q]').value = '';
+      if (t.closest('.mnav')) setSide(false);
+      if (state.rail && !t.closest('.sn-top')) setRail(false);
+      renderContent();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return renderNav();
     }
     if (t.closest('[data-nav-back]')) {
