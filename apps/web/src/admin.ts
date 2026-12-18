@@ -573,6 +573,71 @@ function roundsTable(rows: Round[], compact = false) {
       .join('')}</tbody></table>`;
 }
 
+/** Player 360 → Bets: the filters, kept while you move between tabs on the same player */
+const betF = { player: '', idLike: '', game: '', from: '', to: '', result: '', mode: '', off: 0 };
+const localInput = (t: number) => {
+  const d = new Date(t - new Date(t).getTimezoneOffset() * 60_000);
+  return d.toISOString().slice(0, 16);
+};
+function bindBetFilters(playerId: string) {
+  if (betF.player !== playerId) Object.assign(betF, { player: playerId, idLike: '', game: '', from: '', to: '', result: '', mode: '', off: 0 });
+  const form = $<HTMLFormElement>('[data-bf]');
+  const read = () => {
+    const f = new FormData(form);
+    for (const k of ['idLike', 'game', 'from', 'to', 'result', 'mode'] as const) betF[k] = String(f.get(k) ?? '').trim();
+    betF.off = 0;
+  };
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    read();
+    void loadBets();
+  });
+  form.querySelector('[data-bf-reset]')!.addEventListener('click', () => {
+    Object.assign(betF, { idLike: '', game: '', from: '', to: '', result: '', mode: '', off: 0 });
+    form.reset();
+    form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select').forEach((i) => (i.value = ''));
+    void loadBets();
+  });
+  form.querySelectorAll<HTMLElement>('[data-bf-quick]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const span = { '1h': 3_600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 }[b.dataset.bfQuick as '1h' | '24h' | '7d'];
+      (form.elements.namedItem('from') as HTMLInputElement).value = localInput(Date.now() - span);
+      (form.elements.namedItem('to') as HTMLInputElement).value = '';
+      read();
+      void loadBets();
+    }),
+  );
+  void loadBets();
+}
+async function loadBets() {
+  const box = $('[data-bets]');
+  const size = 50;
+  const ts = (v: string, end = false) => (v ? new Date(v).getTime() + (end ? 59_999 : 0) : undefined);
+  const r = await call<{ total: number; rows: Round[] }>('rounds', {
+    playerId: betF.player,
+    gameId: betF.game || undefined,
+    idLike: betF.idLike || undefined,
+    result: betF.result || undefined,
+    playMode: betF.mode || undefined,
+    fromTs: ts(betF.from),
+    toTs: ts(betF.to, true),
+    offset: betF.off,
+    limit: size,
+  });
+  if (!box.isConnected) return;
+  const filtered = !!(betF.idLike || betF.game || betF.from || betF.to || betF.result || betF.mode);
+  const nav = r.total > size
+    ? `<div class="pager">${betF.off > 0 ? '<button class="btn ghost sm" data-bp="-1">← Newer</button>' : ''}<span class="muted small">${betF.off + 1}–${Math.min(r.total, betF.off + size)} of ${num(r.total)}</span>${betF.off + size < r.total ? '<button class="btn ghost sm" data-bp="1">Older →</button>' : ''}</div>`
+    : '';
+  box.innerHTML = `<div class="p3-bcount muted small">${num(r.total)} ${r.total === 1 ? 'bet' : 'bets'}${filtered ? ' match these filters' : ''}</div>${r.rows.length ? roundsTable(r.rows) : `<div class="empty small">${filtered ? 'No bets match these filters.' : 'No bets yet.'}</div>`}${nav}`;
+  box.querySelectorAll<HTMLElement>('[data-bp]').forEach((b) =>
+    b.addEventListener('click', () => {
+      betF.off = Math.max(0, betF.off + Number(b.dataset.bp) * size);
+      void loadBets();
+    }),
+  );
+}
+
 function bindRoundClicks() {
   $('[data-page]').onclick = (e) => {
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-round]');
@@ -1402,7 +1467,18 @@ async function playerPage(id: string, tab = 'overview') {
       </div>
     </section>`;
   const activity = `<div class="card">${eventsTable(d.events, false)}${d.events.length >= 200 ? '<p class="muted small">Latest 200. The full stream is in Player events.</p>' : ''}</div>`;
-  const bets = `<div class="card">${roundsTable(d.rounds)}</div>`;
+  // bets: filter by game, date and time, win or loss, or part of a round id, to find what a player is asking about
+  const bets = `<form class="toolbar p3-bf" data-bf>
+      <input name="idLike" placeholder="Round id (or part of it)" value="${esc(betF.idLike)}">
+      <select name="game"><option value="">All games</option>${games.map((g) => `<option value="${esc(g.id)}" ${g.id === betF.game ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
+      <label class="p3-dt"><span>From</span><input type="datetime-local" name="from" value="${esc(betF.from)}"></label>
+      <label class="p3-dt"><span>To</span><input type="datetime-local" name="to" value="${esc(betF.to)}"></label>
+      <select name="result"><option value="">Wins and losses</option><option value="win" ${betF.result === 'win' ? 'selected' : ''}>Wins only</option><option value="loss" ${betF.result === 'loss' ? 'selected' : ''}>Losses only</option></select>
+      <select name="mode"><option value="">Real and fun</option><option value="real" ${betF.mode === 'real' ? 'selected' : ''}>Real money</option><option value="fun" ${betF.mode === 'fun' ? 'selected' : ''}>Fun play</option></select>
+      <button class="btn ghost sm">Filter</button><button type="button" class="btn ghost sm" data-bf-reset>Reset</button>
+      <span class="p3-quick">${[['1h', 'Last hour'], ['24h', '24 hours'], ['7d', '7 days']].map(([k, l]) => `<button type="button" class="chip" data-bf-quick="${k}">${l}</button>`).join('')}</span>
+    </form>
+    <div class="card" data-bets><div class="empty small">Loading bets…</div></div>`;
   const canMoney = can('wallet:adjust') && d.walletMode === 'internal';
   const refunded = new Set(d.refunded);
   const txName = (t: P360['txs'][number]) => (t.type === 'adjust' && /^refund:/.test(t.note ?? '') ? 'Refund by staff' : TX_NAMES[t.type] ?? t.type);
@@ -1474,7 +1550,10 @@ async function playerPage(id: string, tab = 'overview') {
     </section>
     <div class="p3-tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div data-p3-body>${body[tab] ?? overview}</div>`);
-  if (tab === 'bets') bindRoundClicks();
+  if (tab === 'bets') {
+    bindRoundClicks();
+    bindBetFilters(id);
+  }
   const pg = $('[data-page]');
   pg.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => void playerPage(id, b.dataset.tab!)));
   $('[data-note]')?.addEventListener('submit', async (e) => {

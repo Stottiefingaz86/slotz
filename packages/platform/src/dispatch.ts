@@ -284,6 +284,13 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     const q: ListQuery<Round> = { where, from: a.fromTs, to: a.toTs };
     let rows = await p.rounds(q);
     if (a.minX) rows = rows.filter((r) => r.payoutX >= a.minX);
+    // support lookups: part of a round id (as a player reads it out), and wins or losses only
+    if (a.idLike) {
+      const k = String(a.idLike).trim().toLowerCase().replace(/…$/, '');
+      rows = rows.filter((r) => r.id.toLowerCase().includes(k));
+    }
+    if (a.result === 'win') rows = rows.filter((r) => r.win > 0);
+    if (a.result === 'loss') rows = rows.filter((r) => r.status === 'closed' && !(r.win > 0));
     return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)) };
   }),
   round: A('read', async (p, a) => ({ round: await p.round(a.id), txs: await p.roundTxs(a.id) })),
