@@ -1,6 +1,7 @@
 import '@fontsource-variable/outfit';
 import './style.css';
 import { gsap } from 'gsap';
+import { mountWheel, type Wheel3D } from './wheel3d';
 import {
   ROULETTE_RED, ROULETTE_RTP, ROULETTE_WHEEL, rouletteColour, rouletteCovers, rouletteInt, roulettePays, roulettePocket, rouletteReturn,
 } from '../../../packages/platform/src/roulette.js';
@@ -197,16 +198,7 @@ function render() {
       <main class="stage" data-stage>
         <div class="felt" aria-hidden="true"></div>
         <div class="tablewrap">
-          <div class="wheelwrap" data-wheel><div class="w3">${Array.from({ length: 9 }, (_, i) => `<i class="lay" style="--z:${(i + 1) * 3.5}"></i>`).join('')}${wheelSvg()}<i class="wshade" aria-hidden="true"></i><i class="wlight" aria-hidden="true"></i><div class="turret"><svg viewBox="0 0 40 72" aria-hidden="true"><defs>
-  <linearGradient id="tu-cyl" x1="0" x2="1"><stop offset="0" stop-color="#6d7681"/><stop offset=".28" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#c3c9d1"/><stop offset=".82" stop-color="#7c8590"/><stop offset="1" stop-color="#4c535c"/></linearGradient>
-  <radialGradient id="tu-ball" cx="36%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#e3e7ec"/><stop offset=".8" stop-color="#8a939e"/><stop offset="1" stop-color="#5b636d"/></radialGradient>
-  <radialGradient id="tu-base" cx="40%" cy="20%" r="90%"><stop offset="0" stop-color="#e6eaee"/><stop offset=".6" stop-color="#8d96a1"/><stop offset="1" stop-color="#454c55"/></radialGradient></defs>
-  <ellipse cx="20" cy="68" rx="17" ry="3.4" fill="rgba(0,0,0,.45)"/>
-  <path d="M5 67c0-4 7-7 15-7s15 3 15 7c0 1.8-6.7 3.2-15 3.2S5 68.8 5 67z" fill="url(#tu-base)"/>
-  <path d="M15 61c.6-9 2.4-17 2.6-26h4.8c.2 9 2 17 2.6 26z" fill="url(#tu-cyl)"/>
-  <rect x="12" y="27" width="16" height="8" rx="4" fill="url(#tu-cyl)"/>
-  <circle cx="20" cy="17" r="10" fill="url(#tu-ball)"/>
-  <ellipse cx="16.5" cy="13" rx="3.4" ry="2.2" fill="rgba(255,255,255,.85)"/></svg></div></div><div class="result" data-result hidden><b data-res-n></b></div></div>
+          <div class="wheelwrap" data-wheel><div class="result" data-result hidden><b data-res-n></b></div></div>
           <div class="boardwrap">${boardHtml()}<p class="tip" data-tip>Tap a number, or the line between numbers, to place a chip</p></div>
         </div>
         <div class="hud" data-hud>
@@ -316,14 +308,15 @@ let rotor = 0; // degrees, clockwise
 let ballA = -90; // degrees, absolute, 0 = 3 o'clock
 let ballR = 0;
 const TRACK = 158, POCKET = 108;
+let w3d: Wheel3D | null = null;
 function drawBall() {
-  const a = (ballA * Math.PI) / 180;
-  const b = $('[data-ball]');
-  b.setAttribute('cx', (ballR * Math.cos(a)).toFixed(2));
-  b.setAttribute('cy', (ballR * Math.sin(a)).toFixed(2));
+  w3d?.setBall(ballA, ballR);
 }
 function drawRotor() {
-  $('[data-rotor]').setAttribute('transform', `rotate(${rotor})`);
+  if (!w3d) return;
+  w3d.setRotor(rotor);
+  w3d.setLight(!st.busy);
+  w3d.render();
 }
 const STEP = 360 / 37;
 /** spin the rotor one way and the ball the other; the ball drops into `pocket` near the top */
@@ -349,8 +342,8 @@ function spinTo(pocket: number, quick: boolean) {
         rotor = o.r;
         ballA = o.b;
         ballR = o.rad;
-        drawRotor();
         drawBall();
+        drawRotor();
         // the ball clicks over the frets once it's down among the pockets
         if (ballR < TRACK - 6) {
           const rel = Math.floor((((ballA + 90 - rotor) % 360) + 360) % 360 / STEP);
@@ -384,8 +377,8 @@ function idle() {
   idleSince = now;
   rotor += dt * 6;
   if (ballR) ballA += dt * 6;
-  drawRotor();
   drawBall();
+  drawRotor();
 }
 
 // ------------------------------------------------------------------ a spin
@@ -708,10 +701,11 @@ async function boot() {
   });
   chrome.mount();
   setBalance(a.balance);
+  w3d = mountWheel($('[data-wheel]'));
   ballR = POCKET;
   ballA = -90 + rotor;
-  drawRotor();
   drawBall();
+  drawRotor();
   gsap.ticker.add(idle);
   sync();
   (window as unknown as { rl: unknown }).rl = { st, place, spin, keyAt, anchor, bets: () => bets };

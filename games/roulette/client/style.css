@@ -630,3 +630,7 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
 .w3 .lay:nth-of-type(n+7) { background: #15171b; }
 .wheel .ball { filter: drop-shadow(0 3px 3px rgba(0,0,0,.75)); }
 .turret { width: 15%; }
+/* the 3D wheel: a WebGL canvas, wider than tall since the wheel is seen at an angle */
+.wheelwrap { aspect-ratio: 1.12; filter: none; }
+.wheelwrap canvas { display: block; width: 100% !important; height: 100% !important; }
+.wheelwrap .result { z-index: 2; }
