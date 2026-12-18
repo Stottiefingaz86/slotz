@@ -1354,7 +1354,7 @@ async function start() {
 
   chrome = new GameChrome({
     name: 'Lantern Lode',
-    subtitle: `RTP ${(info.rtpTotal * 100).toFixed(2)}% · Max win ${info.maxWin.toLocaleString('en')}× · High volatility`,
+    subtitle: `Max win ${info.maxWin.toLocaleString('en')}× · High volatility · Provably fair`,
     currency: st.currency,
     onHome: pf.onHome ?? (() => (window.parent !== window ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back())),
     paytable,

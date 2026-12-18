@@ -127,7 +127,7 @@ function render() {
       <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div></div>
       <div class="legend" data-legend></div>
       <div class="foot">
-        <button class="net" data-fair-open><i></i>Provably fair · 99% RTP · Max 49.5×</button>
+        <button class="net" data-fair-open><i></i>Provably fair</button>
         <span class="grow"></span>
         <span class="muted" data-nonce></span>
       </div>

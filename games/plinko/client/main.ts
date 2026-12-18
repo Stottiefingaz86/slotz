@@ -95,7 +95,7 @@ function render() {
         <input data-bet inputmode="decimal" value="${store.get('bet', '1.00')}" aria-label="Bet amount">
         <button data-half aria-label="Halve bet">½</button><button data-double aria-label="Double bet">2×</button>
       </div>
-      <label class="fl"><span>Risk</span><span class="muted" data-rtp></span></label>
+      <label class="fl"><span>Risk</span></label>
       <div class="seg risk" data-risk-seg>${RISKS.map((r) => `<button data-risk="${r.id}" class="${r.id === st.risk ? 'on' : ''}">${r.label}</button>`).join('')}</div>
       <label class="fl"><span>Rows</span><span class="muted" data-max></span></label>
       <div class="field rows">
@@ -127,7 +127,7 @@ function render() {
       </div>
       <div class="graph"><canvas data-canvas></canvas><div class="recent" data-hist aria-label="Last results"></div><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small data-cc-t>BIG WIN</small><b data-cc-amt></b><span data-cc-x></span></div></div>
       <div class="foot">
-        <button class="net" data-fair-open><i></i>Provably fair · RTP 98.5–99% · Max 1,000×</button>
+        <button class="net" data-fair-open><i></i>Provably fair</button>
         <span class="grow"></span>
         <span class="muted" data-nonce></span>
       </div>
@@ -308,7 +308,6 @@ function sync() {
   });
   $('.panel').classList.toggle('board-locked', boardLocked);
   const t0 = table();
-  $('[data-rtp]').textContent = `RTP ${(plinkoRtp(st.risk, st.rows) * 100).toFixed(2)}%`;
   $('[data-max]').textContent = `Max ${xfmt(t0[0]!)}`;
   $('[data-hint]').textContent = boardLocked && st.tab === 'manual' && !locked ? 'Risk and rows unlock when the balls land' : '';
   $('[data-nonce]').textContent = st.nonce ? `Ball ${st.nonce}` : '';

@@ -431,7 +431,7 @@ async function boot() {
   document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = curSym()));
   chrome = new GameChrome({
     name: 'Tycoon Street',
-    subtitle: `Scratch card · RTP ${(SETS_RTP * 100).toFixed(0)}% · Top prize 10,000× · 1 in ${ODDS} wins`,
+    subtitle: `Scratch card · Top prize 10,000× · 1 in ${ODDS} wins · Provably fair`,
     currency: st.currency,
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
     paytable: paytableHtml,

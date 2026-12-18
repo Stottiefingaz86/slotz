@@ -754,7 +754,7 @@ async function boot() {
   $$('[data-cur]').forEach((el) => (el.textContent = sym() || st.currency));
   chrome = new GameChrome({
     name: 'Blackjack',
-    subtitle: `RTP ${(BJ_RTP * 100).toFixed(2)}% · Blackjack pays 3:2 · 8 decks`,
+    subtitle: 'Blackjack pays 3:2 · 8 decks · Provably fair',
     currency: st.currency,
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),

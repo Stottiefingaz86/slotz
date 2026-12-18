@@ -150,7 +150,7 @@ function render() {
         </div>
       </div>
       <div class="foot">
-        <button class="net" data-fair-open><i></i>Provably fair · 99% RTP · Max 9,900×</button>
+        <button class="net" data-fair-open><i></i>Provably fair</button>
         <span class="grow"></span>
         <span class="muted" data-nonce></span>
       </div>

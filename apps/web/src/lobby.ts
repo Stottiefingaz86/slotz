@@ -3373,7 +3373,6 @@ function infoTab(g: LobbyGame, tab: string, sub: string, st: GameStats | null, r
   if (tab === 'bets') return betsTab(g, rounds, past);
   if (tab === 'about') {
     const facts: [string, string][] = [
-      ['RTP', rtpText(g)],
       ['Volatility', cap(g.volatility)],
       ['Max win', mult(g.maxWinX)],
       ['Grid', g.grid],
@@ -3403,7 +3402,7 @@ function gameInfo(g: LobbyGame) {
   return `<div data-pl-tours></div><div class="pl-grid">
     <section class="pl-card pl-main">
       <div class="pl-studio"><span class="pl-slogo${/^raw\b/i.test(g.studio) ? ' raw' : ''}">${/^raw\b/i.test(g.studio) ? '<img src="/brand/raw-studio-logo3.png" alt="Raw Studio" draggable="false">' : esc(initials)}</span><div><b>${esc(g.studio)}</b><small>${studioGames} game${studioGames === 1 ? '' : 's'}</small></div><button class="pl-save${fav ? ' on' : ''}" data-pl-save>${svg('heart')}<span>${fav ? 'Saved' : 'Save game'}</span></button></div>
-      <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><span class="pl-chip">RTP <b>${rtpText(g)}</b></span><span class="pl-chip"><b>${esc(cap(g.volatility))}</b> volatility</span><span class="pl-chip">Max <b>${mult(g.maxWinX)}</b></span>${isOriginal(g) ? VIP2 : ''}</div></div>
+      <div class="pl-title"><h2>${esc(g.name)}</h2><div class="pl-meta" data-pl-meta><button class="pl-chip pl-fair" data-fair><i></i>Provably fair</button><span class="pl-chip"><b>${esc(cap(g.volatility))}</b> volatility</span><span class="pl-chip">Max <b>${mult(g.maxWinX)}</b></span>${isOriginal(g) ? VIP2 : ''}</div></div>
       <div class="pl-tabs" role="tablist"><button class="on" data-pl-tab="bets">My Bets</button><button data-pl-tab="game">Game Statistics</button><button data-pl-tab="you">Your Statistics</button><button data-pl-tab="about">Description</button></div>
       <div class="pl-tbody" data-pl-body>${infoTab(g, 'bets', 'stats', null)}</div>
     </section>
@@ -3532,7 +3531,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   const cur = tour ? `${svg('credits')}Credits` : mode === 'fun' ? `${svg('play')}Demo play` : `<b data-pl-bal>${balText()}</b><button class="pc-dep" data-wallet aria-label="Wallet" title="Deposit">${svg('wallet')}</button>`;
   ov.innerHTML = `<div class="player-bar" data-drag>
       <button class="pb full-only" data-x aria-label="Back to lobby">${svg('close')}</button>
-      ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)} · RTP ${rtpText(g)}</span>
+      ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)}</span>
       <span class="grow"></span>
       <span class="pb-cur m-only">${tour ? `${svg('credits')}Credits` : mode === 'fun' ? (signedIn() ? `${svg('play')}Demo` : '<button class="pb-real foil" data-signin="up"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Play for real</span></button>') : `<b data-pl-bal>${balText()}</b><button class="pb-dep" data-wallet aria-label="Deposit">${svg('wallet')}</button>`}</span>
       <button class="pb m-only" data-pl-stats aria-label="Live stats" title="Live stats">${svg('bars')}</button>
@@ -3805,7 +3804,7 @@ function gameTour(ov: HTMLElement, mode: 'real' | 'fun') {
   const q = (sel: string) => [...ov.querySelectorAll<HTMLElement>(sel)].filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 0);
   const phone = innerWidth < 768;
   const steps: Step[] = phone ? [
-    { at: () => q('.player-bar [data-pl-stats], .player-bar [data-pl-info]'), title: 'Stats and game info', body: '<b>Live stats</b> for this session, and the <b>game’s details</b>: RTP, volatility, max win and your own record.' },
+    { at: () => q('.player-bar [data-pl-stats], .player-bar [data-pl-info]'), title: 'Stats and game info', body: '<b>Live stats</b> for this session, and the <b>game’s details</b>: volatility, max win and your own record.' },
     { at: () => q('.player-bar .pb-cur'), title: mode === 'fun' ? 'Demo play' : 'Your balance', body: mode === 'fun' ? 'You\'re playing with play money, so there\'s nothing to lose. <b>Play for real</b> when you\'re ready.' : 'Your balance, live as you play. Deposit from here without leaving the game.' },
     { at: () => q('.player-bar [data-x]').slice(0, 1), title: 'Close the game', body: 'Close the game here any time. Your balance is saved, and a round in play finishes for you.' },
   ].filter((st) => st.at().length) : [
@@ -3941,7 +3940,6 @@ function info(gameId: string) {
   const g = byId(gameId);
   if (!g) return;
   const rows: [string, string][] = [
-    ['RTP', rtpText(g)],
     ['Volatility', cap(g.volatility)],
     ['Max win', mult(g.maxWinX)],
     ['Grid', g.grid],

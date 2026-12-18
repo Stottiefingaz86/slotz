@@ -807,7 +807,7 @@ async function boot() {
   st.nonce = a.fairness.nonce;
   chrome = new GameChrome({
     name: 'Roulette',
-    subtitle: `RTP ${(ROULETTE_RTP * 100).toFixed(2)}% · European, single zero · up to 35 to 1`,
+    subtitle: 'European, single zero · up to 35 to 1 · Provably fair',
     currency: st.currency,
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),

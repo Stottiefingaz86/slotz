@@ -243,7 +243,7 @@ export class Shell {
   private subtitle() {
     const info = this.game.data.info;
     if (!info) return '';
-    return `<div class="sub">RTP ${(info.rtp.base * 100).toFixed(2)}% · Max win ${info.maxWin.toLocaleString('en')}× · ${esc(info.volatility[0]!.toUpperCase() + info.volatility.slice(1))} volatility</div>`;
+    return `<div class="sub">Max win ${info.maxWin.toLocaleString('en')}× · ${esc(info.volatility[0]!.toUpperCase() + info.volatility.slice(1))} volatility · Provably fair</div>`;
   }
 
   // ------------------------------------------------------------------ behaviour

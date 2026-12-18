@@ -560,7 +560,7 @@ async function boot() {
   document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = st.currency === 'USDT' || st.currency === 'USD' || st.currency === 'USDC' ? '$' : st.currency));
   chrome = new GameChrome({
     name: 'Chicken',
-    subtitle: 'RTP 98.3–99% · Four difficulties · Provably fair',
+    subtitle: 'Four difficulties · Provably fair',
     currency: st.currency,
     // Raw purple (the shell's default accent is a slot orange)
     theme: { '--sm-accent': 'var(--brand, #7c5cff)', '--sm-accent-2': 'var(--brand-2, #b6a4ff)', '--sm-accent-ink': 'var(--brand-ink, #fff)' },

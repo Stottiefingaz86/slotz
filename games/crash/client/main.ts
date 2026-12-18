@@ -139,7 +139,7 @@ function render() {
       </div>
       <div class="graph"><canvas data-canvas></canvas><div class="toast" data-toast hidden></div><div class="cashcard" data-cashcard hidden><small>CASHED OUT</small><b data-cc-amt></b><span data-cc-x></span></div></div>
       <div class="foot">
-        <button class="net" data-fair-open><i></i>Provably fair · 99% RTP · Max 1,000,000×</button>
+        <button class="net" data-fair-open><i></i>Provably fair</button>
         <span class="grow"></span>
         <span class="muted" data-nonce></span>
       </div>
@@ -729,7 +729,7 @@ async function start() {
   document.querySelectorAll('[data-cur]').forEach((el) => (el.textContent = st.currency === 'USDT' || st.currency === 'USD' || st.currency === 'USDC' ? '$' : st.currency));
   chrome = new GameChrome({
     name: 'Crash',
-    subtitle: 'RTP 99% · Max win 1,000,000× · Provably fair',
+    subtitle: 'Max win 1,000,000× · Provably fair',
     currency: st.currency,
     // Raw purple (the shell's default accent is a slot orange)
     theme: { '--sm-accent': 'var(--brand, #7c5cff)', '--sm-accent-2': 'var(--brand-2, #b6a4ff)', '--sm-accent-ink': 'var(--brand-ink, #fff)' },

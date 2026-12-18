@@ -5401,3 +5401,7 @@ body:has(.modal) .xr-alert { display: none !important; }
 .rc3-tip b { display: block; margin-bottom: 6px; color: #fff; font-size: 14px; }
 .rc3-tip ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
 .rc3-art { overflow: visible !important; }
+/* the game page's Provably fair tag: like the in-game one, a green dot; opens the Provably Fair page */
+.pl-chip.pl-fair { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: #c3cad2; font-weight: 700; }
+.pl-chip.pl-fair i { width: 7px; height: 7px; border-radius: 50%; background: #3ee08f; box-shadow: 0 0 0 3px rgba(62, 224, 143, 0.16); }
+.pl-chip.pl-fair:hover { color: #fff; }

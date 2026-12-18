@@ -764,7 +764,7 @@ async function boot() {
   bets = new Map(Object.entries(t.bets));
   chrome = new GameChrome({
     name: 'Craps',
-    subtitle: `RTP ${(CRAPS_RTP * 100).toFixed(2)}% on the Pass Line · odds pay true · up to 30 to 1`,
+    subtitle: 'Odds pay true · up to 30 to 1 · Provably fair',
     currency: st.currency,
     inline: $('[data-hd]'),
     onHome: () => (embedded ? window.parent.postMessage({ type: 'slotmaker:close' }, '*') : history.back()),
