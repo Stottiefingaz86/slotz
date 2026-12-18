@@ -151,8 +151,7 @@ function hero(r: Race) {
   const flag = `<i class="rc3-flag" aria-hidden="true" style="--m:url('data:image/svg+xml,${encodeURIComponent(ink)}')"><b></b></i>`;
   return `<div class="ob-spins-art ob-foil rc3-art"><img src="art/banners/race.jpg" alt=""><i class="ob-art-fade" aria-hidden="true"></i>${c.foil}${flag}
     <div class="ob-art-c"><span class="ob-sticker">Daily Race</span><b class="vmx-big rc3-big">${usd0(r.poolUsd)}</b>
-      <div class="rc3-strip"><span class="rc3-clock"><small>Ends in</small><b><span data-rc-h>${pad(p.h)}</span>:<span data-rc-m>${pad(p.m)}</span>:<span data-rc-s>${pad(p.s)}</span></b></span>
-        <span class="rc3-pay"><small>Prizes paid</small><b>00:00 UTC</b></span></div></div>
+      <div class="rc3-strip"><span class="rc3-clock"><small>Ends in</small><b><span data-rc-h>${pad(p.h)}</span>:<span data-rc-m>${pad(p.m)}</span>:<span data-rc-s>${pad(p.s)}</span></b></span></div></div>
   </div>`;
 }
 /** you: place, prize and wager, and exactly what it takes to move up */
