@@ -43,8 +43,6 @@ const VIEWS = [
   { id: 'scratch', label: 'Scratch Cards', icon: 'scratch' },
   { id: 'new', label: 'New Releases', icon: 'new' },
   { id: 'bonus-buy', label: 'Bonus Buy', icon: 'buy' },
-  { id: 'hold-and-win', label: 'Hold & Win', icon: 'holdwin' },
-  { id: 'jackpots', label: 'Jackpots', icon: 'jackpot' },
   { id: 'wheel', label: 'Wheel Games', icon: 'wheel' },
   { id: 'tumble', label: 'Tumbles', icon: 'tumble' },
 ] as const;

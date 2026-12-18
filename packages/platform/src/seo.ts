@@ -48,8 +48,6 @@ export const ROUTES: { view: string; path: string; label: string }[] = [
   { view: 'scratch', path: 'casino/scratch-cards', label: 'Scratch Cards' },
   { view: 'new', path: 'casino/new-releases', label: 'New Releases' },
   { view: 'bonus-buy', path: 'casino/bonus-buy', label: 'Bonus Buy' },
-  { view: 'hold-and-win', path: 'casino/hold-and-win', label: 'Hold & Win' },
-  { view: 'jackpots', path: 'casino/jackpots', label: 'Jackpots' },
   { view: 'wheel', path: 'casino/wheel-games', label: 'Wheel Games' },
   { view: 'tumble', path: 'casino/tumbles', label: 'Tumbles' },
   { view: 'promos', path: 'promotions', label: 'Promotions' },
