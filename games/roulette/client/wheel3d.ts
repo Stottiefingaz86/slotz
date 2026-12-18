@@ -110,7 +110,7 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   scene.environmentIntensity = 0.55;
 
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
-  camera.position.set(0, 6.4, 5.2);
+  camera.position.set(0, 6.85, 5.55);
   camera.lookAt(0, -0.25, 0.08);
 
   const key = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -127,8 +127,8 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8ebef, metalness: 1, roughness: 0.16 });
   const satin = new THREE.MeshStandardMaterial({ color: 0x9aa1aa, metalness: 1, roughness: 0.4 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x24282e, metalness: 0.55, roughness: 0.42 });
-  const bowlMat = new THREE.MeshStandardMaterial({ color: 0x1d1e22, metalness: 0.2, roughness: 0.55 });
-  const rimTop = new THREE.MeshStandardMaterial({ color: 0x55565d, metalness: 0.25, roughness: 0.45 });
+  const bowlMat = new THREE.MeshStandardMaterial({ color: 0x141518, metalness: 0.2, roughness: 0.6 });
+  const rimTop = new THREE.MeshStandardMaterial({ color: 0x26272c, metalness: 0.3, roughness: 0.5 });
   const trackMat = new THREE.MeshStandardMaterial({ color: 0x15171b, metalness: 0.3, roughness: 0.38 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x0c0d10, metalness: 0.2, roughness: 0.6 });
   const face = new THREE.MeshStandardMaterial({ map: rotorTexture(), metalness: 0.05, roughness: 0.38 });
@@ -140,7 +140,7 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   bowl.add(lathe([[R_TRACK_OUT + 0.02, 0.255], [R_TRACK_OUT, Y_TRACK_OUT]], bowlMat));
   bowl.add(lathe([[R_TRACK_OUT, Y_TRACK_OUT], [R_TRACK_IN + 0.08, Y_TRACK_IN + 0.025], [R_TRACK_IN, Y_TRACK_IN], [R_TRACK_IN - 0.005, -0.12]], trackMat));
   // a thin chrome bead along the top of the rim
-  const bead = new THREE.Mesh(new THREE.TorusGeometry(R_RIM + 0.02, 0.006, 12, 200), satin);
+  const bead = new THREE.Mesh(new THREE.TorusGeometry(R_RIM + 0.02, 0.005, 12, 200), new THREE.MeshStandardMaterial({ color: 0x4a4c52, metalness: 0.8, roughness: 0.5 }));
   bead.rotation.x = Math.PI / 2;
   bead.position.y = 0.27;
   bowl.add(bead);
