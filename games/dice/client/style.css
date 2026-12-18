@@ -677,3 +677,14 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #2a2e35 0%, #1a1d22
   .track-wrap { margin: auto 0; }
   .nums { margin-top: 24px; }
 }
+/* × and % read as part of the value, not a stray mark at the edge */
+.num .field { justify-content: flex-start; }
+.num .field input[data-mult], .num .field input[data-chance] { flex: 0 0 auto; max-width: calc(100% - 40px); }
+.num .field input[data-mult] + .suffix, .num .field input[data-chance] + .suffix { margin-left: 3px; font-size: 18px; font-weight: 600; color: rgba(255,255,255,.45); pointer-events: none; }
+.num .field { cursor: text; }
+@media (max-width: 767px) { .num .field input[data-mult] + .suffix, .num .field input[data-chance] + .suffix { font-size: 15px; } }
+.num .field input[data-mult], .num .field input[data-chance] { padding: 0; }
+@media (max-width: 767px) {
+  .num .field input[data-mult], .num .field input[data-chance] { max-width: calc(100% - 14px); font-size: 14px; }
+  .num .field input[data-mult] + .suffix, .num .field input[data-chance] + .suffix { font-size: 13px; margin-left: 2px; }
+}

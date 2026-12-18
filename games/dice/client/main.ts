@@ -546,7 +546,16 @@ function mainAction() {
   void roll(bet);
 }
 
+// the × and % sit right after the number: each input is sized to its own text
+function fitNums(): void {
+  document.querySelectorAll<HTMLInputElement>('.num [data-mult], .num [data-chance]').forEach((el) => {
+    el.style.width = '0px';
+    el.style.width = el.scrollWidth + 1 + 'px';
+  });
+}
+
 function sync() {
+  fitNums();
   const btn = $<HTMLButtonElement>('[data-act]');
   const t = $('[data-act-t]'), sub = $('[data-act-s]');
   let label = 'Bet', small = '', cls = '';
@@ -736,10 +745,12 @@ function wire() {
   $('[data-chance]').addEventListener('blur', () => {
     setChance(parseFloat($<HTMLInputElement>('[data-chance]').value) || chance());
     $<HTMLInputElement>('[data-chance]').value = chance().toFixed(2);
+    fitNums();
   });
   $('[data-mult]').addEventListener('blur', () => {
     setChance(diceChanceFor(parseFloat($<HTMLInputElement>('[data-mult]').value) || mult()));
     $<HTMLInputElement>('[data-mult]').value = mult().toFixed(4);
+    fitNums();
   });
   $('[data-bet]').addEventListener('blur', () => setBet(betMicros()));
   document.addEventListener('keydown', (e) => {
@@ -763,7 +774,10 @@ async function start() {
   drawBar();
   $<HTMLInputElement>('[data-mult]').value = mult().toFixed(4);
   $<HTMLInputElement>('[data-chance]').value = chance().toFixed(2);
+  fitNums();
+  document.fonts?.ready.then(fitNums);
   addEventListener('resize', () => {
+    fitNums();
     drawBar();
     if (!$('[data-marker]').hidden) $('[data-marker]').style.setProperty('--x', `${xOf(markerAt)}px`);
   });
