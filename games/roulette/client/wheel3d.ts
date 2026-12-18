@@ -127,8 +127,22 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8ebef, metalness: 1, roughness: 0.16 });
   const satin = new THREE.MeshStandardMaterial({ color: 0x9aa1aa, metalness: 1, roughness: 0.4 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x24282e, metalness: 0.55, roughness: 0.42 });
+  // holographic chrome: thin-film iridescence, so the handle throws rainbow colour as it turns
+  const holo = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12, envMapIntensity: 1.25 });
   const bowlMat = new THREE.MeshStandardMaterial({ color: 0x141518, metalness: 0.2, roughness: 0.6 });
-  const rimTop = new THREE.MeshStandardMaterial({ color: 0x26272c, metalness: 0.3, roughness: 0.5 });
+  const rimTop = new THREE.MeshStandardMaterial({ color: 0x1f2024, metalness: 0.3, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
+  // our holo foil, faintly lit into the rim top and slowly sliding round, like the lobby cards' sweep
+  const foil = new THREE.TextureLoader().load('./art/holo.jpg', (t) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 0.3);
+    rimTop.emissiveMap = t;
+    rimTop.emissiveIntensity = 0.22;
+    rimTop.needsUpdate = true;
+    holo.envMap = (() => { const e = t.clone(); e.mapping = THREE.EquirectangularReflectionMapping; e.repeat.set(1, 1); e.needsUpdate = true; return e; })();
+    holo.needsUpdate = true;
+    api.render();
+  });
   const trackMat = new THREE.MeshStandardMaterial({ color: 0x15171b, metalness: 0.3, roughness: 0.38 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x0c0d10, metalness: 0.2, roughness: 0.6 });
   const face = new THREE.MeshStandardMaterial({ map: rotorTexture(), metalness: 0.05, roughness: 0.38 });
@@ -203,14 +217,14 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   // the turret: base, stem, collar, cross arms with ball ends, knob
   const turret = new THREE.Group();
   const H = 0.1; // top of the cone
-  turret.add(lathe([[0, H], [0.2, H], [0.2, H + 0.035], [0.16, H + 0.045], [0.16, H + 0.08], [0.12, H + 0.09], [0.08, H + 0.1], [0.075, H + 0.16], [0, H + 0.16]], chrome, 64));
+  turret.add(lathe([[0, H], [0.2, H], [0.2, H + 0.035], [0.16, H + 0.045], [0.16, H + 0.08], [0.12, H + 0.09], [0.08, H + 0.1], [0.075, H + 0.16], [0, H + 0.16]], holo, 64));
   for (let i = 0; i < 4; i++) {
     const g = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.04, 0.5, 20), chrome);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.04, 0.5, 20), holo);
     arm.rotation.z = Math.PI / 2;
     arm.position.x = 0.27;
     g.add(arm);
-    const end = new THREE.Mesh(new THREE.SphereGeometry(0.06, 32, 20), chrome);
+    const end = new THREE.Mesh(new THREE.SphereGeometry(0.06, 32, 20), holo);
     end.position.x = 0.54;
     g.add(end);
     g.rotation.y = (i * Math.PI) / 2 + Math.PI / 4;
@@ -218,7 +232,7 @@ export function mountWheel(host: HTMLElement): Wheel3D {
     g.traverse((o) => void ((o as THREE.Mesh).castShadow = true));
     turret.add(g);
   }
-  turret.add(lathe([[0, H + 0.16], [0.15, H + 0.16], [0.16, H + 0.18], [0.16, H + 0.25], [0.15, H + 0.27], [0, H + 0.27]], chrome, 64));
+  turret.add(lathe([[0, H + 0.16], [0.15, H + 0.16], [0.16, H + 0.18], [0.16, H + 0.25], [0.15, H + 0.27], [0, H + 0.27]], holo, 64));
   scene.add(turret);
   scene.add(rotor);
 
@@ -280,6 +294,7 @@ export function mountWheel(host: HTMLElement): Wheel3D {
       (lightArc.material as THREE.ShaderMaterial).uniforms.o!.value = lightO;
       lightArc.visible = lightO > 0.01;
       lightArc.rotation.z -= dt * 1.6;
+      if (foil.image) foil.offset.x = (foil.offset.x + dt * 0.02) % 1;
       renderer.render(scene, camera);
     },
   };
