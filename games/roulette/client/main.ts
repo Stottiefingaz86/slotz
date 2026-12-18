@@ -236,7 +236,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.mp3', ball_loop: './sfx/ball_roll.mp3', ball_drop: './sfx/ball_drop.mp3', spin_launch: './sfx/spin_launch.mp3', bounce_1: './sfx/bounce_1.mp3', bounce_2: './sfx/bounce_2.mp3', bounce_3: './sfx/bounce_3.mp3', bounce_4: './sfx/bounce_4.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3' });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.mp3', ball_loop: './sfx/ball_roll.mp3', ball_drop: './sfx/ball_drop.mp3', spin_launch: './sfx/spin_launch.mp3', bounce_1: './sfx/bounce_1.mp3', bounce_2: './sfx/bounce_2.mp3', bounce_3: './sfx/bounce_3.mp3', bounce_4: './sfx/bounce_4.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3', ball_hop_3: './sfx/ball_hop_3.mp3' });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 let bets = new Map<string, number>();
@@ -364,7 +364,7 @@ function spinTo(pocket: number, quick: boolean) {
         // it reaches the pockets: it hits the frets and hops before it sits
         if (!hopped && ballR < POCKET + 10) {
           hopped = true;
-          audio.play(take('ball_hop', 2), { gain: 1, rate: 0.97 + Math.random() * 0.06 });
+          audio.play(take('ball_hop', 3), { gain: 1, rate: 0.97 + Math.random() * 0.06 });
         }
       },
       onComplete: () => {
