@@ -1566,11 +1566,11 @@ const nextMonday = () => {
 type Promo = { id: string; title: string; sub: string; art: string; pos?: string; ends: 'week' | 'always' | 'soon' | 'day'; go: string };
 const PROMOS: Promo[] = [
   { id: 'gotw', title: 'Game of the Week: Power Monger', sub: 'Win up to 5,000× your bet', art: 'thunder-wheel', ends: 'week', go: 'data-play="thunder-wheel"' },
-  { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'chicken', ends: 'week', go: 'data-missions' },
-  { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'lantern-lode', ends: 'always', go: 'data-view="vip"' },
-  { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'packs/mega-bonus.jpg', pos: '50% 30%', ends: 'always', go: 'data-view="packs"' },
+  { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'art/banners/missions.jpg', ends: 'week', go: 'data-missions' },
+  { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'art/banners/vip-match.jpg', ends: 'always', go: 'data-view="vip"' },
+  { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'art/banners/packs.jpg', ends: 'always', go: 'data-view="packs"' },
   { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'art/refer/promo.jpg', pos: '90% 50%', ends: 'always', go: 'data-refer' },
-  { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'plinko', ends: 'always', go: 'data-rewards' },
+  { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'art/banners/rewards.jpg', ends: 'always', go: 'data-rewards' },
   { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'crash', ends: 'day', go: 'data-view="races"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'blackjack', ends: 'always', go: 'data-view="tournaments"' },
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
