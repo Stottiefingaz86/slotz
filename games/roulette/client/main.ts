@@ -236,7 +236,7 @@ function render() {
 }
 
 // ------------------------------------------------------------------ bets
-const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.mp3', ball_loop: './sfx/ball_roll.mp3', ball_drop: './sfx/ball_drop.mp3', spin_launch: './sfx/spin_launch.mp3', bounce_1: './sfx/bounce_1.mp3', bounce_2: './sfx/bounce_2.mp3', bounce_3: './sfx/bounce_3.mp3', bounce_4: './sfx/bounce_4.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3', ball_hop_3: './sfx/ball_hop_3.mp3' });
+const audio = new GameAudio({ music_base: './sfx/music_base.mp3', wheel_loop: './sfx/wheel_loop.mp3', ball_loop: './sfx/ball_roll.mp3', ball_drop: './sfx/ball_drop.mp3', spin_launch: './sfx/spin_launch.mp3', bounce_1: './sfx/bounce_1.mp3', bounce_2: './sfx/bounce_2.mp3', bounce_3: './sfx/bounce_3.mp3', bounce_4: './sfx/bounce_4.mp3', ball_hop_1: './sfx/ball_hop_1.mp3', ball_hop_2: './sfx/ball_hop_2.mp3', ball_hop_3: './sfx/ball_hop_3.mp3', push: './sfx/push.mp3' });
 audio.song('music_base');
 const take = (k: string, n: number) => `${k}_${1 + Math.floor(Math.random() * n)}`;
 let bets = new Map<string, number>();
@@ -481,7 +481,9 @@ async function payout(r: BetRes, staked: number) {
     setBalance(r.balance);
     return;
   }
-  audio.play(r.win >= staked * 10 ? 'win_big' : 'win');
+  // a win that doesn't cover the stake gets Blackjack's push sound, not a win
+  if (r.win < staked) audio.play('push', { gain: 0.8 });
+  else audio.play(r.win >= staked * 10 ? 'win_big' : 'win');
   // each winning bet: the chip glows, a tag counts up its return, and the dealer pays chips beside it
   const pays: ReturnType<typeof lift>[] = [];
   winners.forEach((c, i) => {
@@ -737,7 +739,7 @@ function wire() {
     }
     if (t.closest('[data-half]')) return scale(0.5);
     if (t.closest('[data-double]')) return scale(2);
-    if (t.closest('[data-clear]')) return bets.size && !st.busy ? setBets(new Map()) : undefined;
+    if (t.closest('[data-clear]')) return bets.size && !st.busy ? (audio.play('chips_stack', { gain: 0.75, rate: 0.92 }), setBets(new Map())) : undefined;
     if (t.closest('[data-undo]')) {
       const b = undo.pop();
       if (b && !st.busy) setBets(b, false);
