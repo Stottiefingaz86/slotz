@@ -219,7 +219,7 @@ export function mountWheel(host: HTMLElement): Wheel3D {
     turret.add(g);
   }
   turret.add(lathe([[0, H + 0.16], [0.15, H + 0.16], [0.16, H + 0.18], [0.16, H + 0.25], [0.15, H + 0.27], [0, H + 0.27]], chrome, 64));
-  rotor.add(turret);
+  scene.add(turret);
   scene.add(rotor);
 
   // ---- the ball
@@ -263,6 +263,8 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   const api: Wheel3D = {
     setRotor(deg) {
       rotor.rotation.y = (-deg * Math.PI) / 180;
+      // the turret spins on its own spindle, slower than the number ring, so the two visibly slip past each other
+      turret.rotation.y = (-deg * 0.45 * Math.PI) / 180;
     },
     setBall(deg, r) {
       const a = (deg * Math.PI) / 180, rr = r * U;
