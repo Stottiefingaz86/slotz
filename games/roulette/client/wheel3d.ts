@@ -13,8 +13,8 @@ import { ROULETTE_WHEEL, rouletteColour } from '../../../packages/platform/src/r
 
 const U = 0.01; // wheel units → world
 const STEP = (Math.PI * 2) / 37;
-const COL = { red: '#c42232', black: '#16181c', green: '#0f8a4c' } as const;
-const POCKET_COL = { red: '#7a1520', black: '#0b0c0f', green: '#0a5a32' } as const;
+const COL = { red: '#c8161f', black: '#17181b', green: '#13a02c' } as const;
+const POCKET_COL = { red: '#a3121a', black: '#111214', green: '#0f8a25' } as const;
 
 // radii (world)
 const R_CONE = 0.96, R_POCKET_OUT = 1.2, R_RING_OUT = 1.47, R_TRACK_IN = 1.5, R_TRACK_OUT = 1.84, R_RIM = 1.98;
@@ -40,6 +40,15 @@ function rotorTexture() {
     };
     wedge(R_POCKET_OUT, R_RING_OUT, COL[col]);
     wedge(R_CONE - 0.02, R_POCKET_OUT, POCKET_COL[col]);
+    g.save();
+    g.rotate(i * STEP - STEP / 2);
+    g.strokeStyle = 'rgba(255,255,255,.55)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(0, -R_POCKET_OUT * k);
+    g.lineTo(0, -R_RING_OUT * k);
+    g.stroke();
+    g.restore();
     g.save();
     g.rotate(i * STEP);
     g.fillStyle = '#fff';
@@ -118,29 +127,40 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8ebef, metalness: 1, roughness: 0.16 });
   const satin = new THREE.MeshStandardMaterial({ color: 0x9aa1aa, metalness: 1, roughness: 0.4 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x24282e, metalness: 0.55, roughness: 0.42 });
-  const bowlMat = new THREE.MeshStandardMaterial({ color: 0x1c1f24, metalness: 0.25, roughness: 0.55 });
+  const bowlMat = new THREE.MeshStandardMaterial({ color: 0x1d1e22, metalness: 0.2, roughness: 0.55 });
+  const rimTop = new THREE.MeshStandardMaterial({ color: 0x55565d, metalness: 0.25, roughness: 0.45 });
   const trackMat = new THREE.MeshStandardMaterial({ color: 0x15171b, metalness: 0.3, roughness: 0.38 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x0c0d10, metalness: 0.2, roughness: 0.6 });
   const face = new THREE.MeshStandardMaterial({ map: rotorTexture(), metalness: 0.05, roughness: 0.38 });
 
   // ---- the bowl (static): outer rim, ball track sloping in, a lip down to the rotor
   const bowl = new THREE.Group();
-  bowl.add(lathe([[1.5, -0.5], [2.06, -0.5], [2.1, -0.36], [2.1, 0.2], [R_RIM, 0.27], [R_TRACK_OUT + 0.03, 0.27], [R_TRACK_OUT, Y_TRACK_OUT]], bowlMat));
+  bowl.add(lathe([[1.5, -0.5], [2.06, -0.5], [2.1, -0.36], [2.1, 0.22], [2.1, 0.27]], bowlMat));
+  bowl.add(lathe([[2.1, 0.27], [R_TRACK_OUT + 0.04, 0.27], [R_TRACK_OUT + 0.02, 0.255]], rimTop));
+  bowl.add(lathe([[R_TRACK_OUT + 0.02, 0.255], [R_TRACK_OUT, Y_TRACK_OUT]], bowlMat));
   bowl.add(lathe([[R_TRACK_OUT, Y_TRACK_OUT], [R_TRACK_IN + 0.08, Y_TRACK_IN + 0.025], [R_TRACK_IN, Y_TRACK_IN], [R_TRACK_IN - 0.005, -0.12]], trackMat));
   // a thin chrome bead along the top of the rim
   const bead = new THREE.Mesh(new THREE.TorusGeometry(R_RIM + 0.02, 0.006, 12, 200), satin);
   bead.rotation.x = Math.PI / 2;
   bead.position.y = 0.27;
   bowl.add(bead);
-  // eight chrome deflectors on the slope, alternating upright and flat
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4 + Math.PI / 8, r = 1.66;
-    const d = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), chrome);
-    d.scale.set(i % 2 ? 0.55 : 0.5, i % 2 ? 0.45 : 0.75, 1.25);
-    d.position.set(r * Math.cos(a), Y_TRACK_IN + ((r - R_TRACK_IN) / (R_TRACK_OUT - R_TRACK_IN)) * (Y_TRACK_OUT - Y_TRACK_IN) + 0.02, r * Math.sin(a));
-    d.rotation.y = -a;
-    d.castShadow = true;
-    bowl.add(d);
+  // four flat white diamonds on the track, at the quarters
+  const dGeo = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -0.075), new THREE.Vector2(0.026, 0), new THREE.Vector2(0, 0.075), new THREE.Vector2(-0.026, 0)]));
+  const dMat = new THREE.MeshStandardMaterial({ color: 0xf2f3f5, roughness: 0.3, metalness: 0.1, side: THREE.DoubleSide });
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2, r = 1.7;
+    const slope = Math.atan2(Y_TRACK_OUT - Y_TRACK_IN, R_TRACK_OUT - R_TRACK_IN);
+    const d = new THREE.Mesh(dGeo, dMat);
+    const g = new THREE.Group();
+    g.position.set(r * Math.cos(a), Y_TRACK_IN + ((r - R_TRACK_IN) / (R_TRACK_OUT - R_TRACK_IN)) * (Y_TRACK_OUT - Y_TRACK_IN) + 0.004, r * Math.sin(a));
+    g.rotation.y = -a;
+    d.rotation.x = -Math.PI / 2;
+    d.rotation.z = Math.PI / 2;
+    const tilt = new THREE.Group();
+    tilt.rotation.z = slope;
+    tilt.add(d);
+    g.add(tilt);
+    bowl.add(g);
   }
   scene.add(bowl);
 
@@ -174,34 +194,31 @@ export function mountWheel(host: HTMLElement): Wheel3D {
   const cone: [number, number][] = [[R_CONE, Y_POCKET], [R_CONE, 0.0]];
   for (let i = 1; i <= 24; i++) {
     const t = i / 24, r = R_CONE * (1 - t);
-    cone.push([r, 0.0 + 0.26 * Math.sin((t * Math.PI) / 2) ** 1.6]);
+    cone.push([r, 0.0 + 0.1 * Math.sin((t * Math.PI) / 2) ** 1.4]);
   }
-  rotor.add(lathe(cone, darkMetal));
-  const coneBead = new THREE.Mesh(new THREE.TorusGeometry(R_CONE, 0.012, 10, 200), chrome);
+  rotor.add(lathe(cone, new THREE.MeshStandardMaterial({ color: 0x5a5b61, metalness: 0.35, roughness: 0.22 })));
+  const coneBead = new THREE.Mesh(new THREE.TorusGeometry(R_CONE, 0.014, 10, 200), satin);
   coneBead.rotation.x = Math.PI / 2;
   rotor.add(coneBead);
   // the turret: base, stem, collar, cross arms with ball ends, knob
   const turret = new THREE.Group();
-  turret.add(lathe([[0, 0.24], [0.2, 0.24], [0.2, 0.27], [0.12, 0.31], [0.07, 0.34], [0.055, 0.5], [0.05, 0.62], [0, 0.62]], chrome, 64));
-  turret.add(lathe([[0, 0.6], [0.09, 0.6], [0.095, 0.64], [0.09, 0.68], [0, 0.68]], chrome, 64));
+  const H = 0.1; // top of the cone
+  turret.add(lathe([[0, H], [0.2, H], [0.2, H + 0.035], [0.16, H + 0.045], [0.16, H + 0.08], [0.12, H + 0.09], [0.08, H + 0.1], [0.075, H + 0.16], [0, H + 0.16]], chrome, 64));
   for (let i = 0; i < 4; i++) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.42, 16), chrome);
-    arm.rotation.z = Math.PI / 2;
     const g = new THREE.Group();
-    arm.position.x = 0.21;
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.04, 0.5, 20), chrome);
+    arm.rotation.z = Math.PI / 2;
+    arm.position.x = 0.27;
     g.add(arm);
-    const end = new THREE.Mesh(new THREE.SphereGeometry(0.04, 24, 16), chrome);
-    end.position.x = 0.43;
+    const end = new THREE.Mesh(new THREE.SphereGeometry(0.06, 32, 20), chrome);
+    end.position.x = 0.54;
     g.add(end);
     g.rotation.y = (i * Math.PI) / 2 + Math.PI / 4;
-    g.position.y = 0.64;
+    g.position.y = H + 0.17;
     g.traverse((o) => void ((o as THREE.Mesh).castShadow = true));
     turret.add(g);
   }
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.085, 32, 24), chrome);
-  knob.position.y = 0.76;
-  knob.castShadow = true;
-  turret.add(knob);
+  turret.add(lathe([[0, H + 0.16], [0.15, H + 0.16], [0.16, H + 0.18], [0.16, H + 0.25], [0.15, H + 0.27], [0, H + 0.27]], chrome, 64));
   rotor.add(turret);
   scene.add(rotor);
 
