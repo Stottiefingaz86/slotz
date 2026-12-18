@@ -116,16 +116,16 @@ function simulate() {
     return b;
   };
   const ground = plane(new CANNON.Vec3(0, 0, 0), new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
-  plane(new CANNON.Vec3(-2.05, 0, 0), new CANNON.Vec3(0, 1, 0), Math.PI / 2);
-  plane(new CANNON.Vec3(2.05, 0, 0), new CANNON.Vec3(0, 1, 0), -Math.PI / 2);
-  plane(new CANNON.Vec3(0, 0, -1.25), new CANNON.Vec3(0, 1, 0), 0);
-  plane(new CANNON.Vec3(0, 0, 1.15), new CANNON.Vec3(0, 1, 0), Math.PI);
+  plane(new CANNON.Vec3(-1.7, 0, 0), new CANNON.Vec3(0, 1, 0), Math.PI / 2);
+  plane(new CANNON.Vec3(1.7, 0, 0), new CANNON.Vec3(0, 1, 0), -Math.PI / 2);
+  plane(new CANNON.Vec3(0, 0, -1.0), new CANNON.Vec3(0, 1, 0), 0);
+  plane(new CANNON.Vec3(0, 0, 0.95), new CANNON.Vec3(0, 1, 0), Math.PI);
   const h = S / 2;
   const side = Math.random() < 0.5 ? -1 : 1;
-  const throwV = new CANNON.Vec3(-side * R(1.2, 3.0), R(-2.2, 0), R(1.3, 3.2));
+  const throwV = new CANNON.Vec3(-side * R(0.8, 2.4), R(-2.2, 0), R(1.0, 2.6));
   const bodies = [0, 1].map((i) => {
-    const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h * 0.97, h * 0.97, h * 0.97)), linearDamping: 0.12, angularDamping: 0.18, sleepSpeedLimit: 0.25, sleepTimeLimit: 0.25 });
-    b.position.set(side * R(0.25, 0.7) + (i ? 0.7 : -0.7), R(2.4, 3.3) + i * R(0, 0.3), R(-1.0, -0.4) + (i ? R(0.2, 0.4) : 0));
+    const b = new CANNON.Body({ mass: 1, material: dieM, shape: new CANNON.Box(new CANNON.Vec3(h, h, h)), linearDamping: 0.12, angularDamping: 0.18, sleepSpeedLimit: 0.1, sleepTimeLimit: 0.3 });
+    b.position.set(side * R(0.1, 0.4) + (i ? 0.65 : -0.65), R(2.4, 3.3) + i * R(0, 0.3), R(-0.8, -0.4) + (i ? R(0.15, 0.3) : 0));
     b.quaternion.setFromEuler(R(0, 6.28), R(0, 6.28), R(0, 6.28));
     // one throw: both dice share the hand's velocity, with a little difference each
     b.velocity.set(throwV.x + R(-0.35, 0.35), throwV.y + R(-0.4, 0.4), throwV.z + R(-0.35, 0.35));
@@ -156,6 +156,28 @@ function simulate() {
     now += dt;
     if (step % 4 === 0) frames.push(bodies.map((b) => ({ p: new THREE.Vector3(b.position.x, b.position.y, b.position.z), q: new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w) })));
     if (now > 0.6 && bodies.every((b) => b.sleepState === CANNON.Body.SLEEPING)) break;
+  }
+  // a die can come to rest still rocking on an edge: ease the last moments into lying flat on a face
+  const up = new THREE.Vector3(0, 1, 0);
+  const N = Math.min(18, frames.length - 1);
+  // and never end up touching: if they came to rest closer than a clear gap, they ease apart
+  const l0 = frames[frames.length - 1]![0]!.p, l1 = frames[frames.length - 1]![1]!.p;
+  const apart = new THREE.Vector3(l1.x - l0.x, 0, l1.z - l0.z);
+  const minD = S * 1.8, d = apart.length();
+  const push = d < minD ? apart.normalize().multiplyScalar((minD - Math.max(d, 0.001)) / 2) : new THREE.Vector3();
+  if (d < 0.001) push.set((minD) / 2, 0, 0);
+  for (let i = 0; i < 2; i++) {
+    const last = frames[frames.length - 1]![i]!;
+    last.p = last.p.clone().addScaledVector(push, i ? 1 : -1);
+    const face = NORMALS[upFace(last.q)]!.clone().applyQuaternion(last.q);
+    const flatQ = new THREE.Quaternion().setFromUnitVectors(face, up).multiply(last.q);
+    const flatP = new THREE.Vector3(last.p.x, S / 2, last.p.z);
+    for (let k = 0; k <= N; k++) {
+      const f = frames[frames.length - 1 - N + k]![i]!;
+      const w = (k / N) ** 2 * (3 - 2 * (k / N)); // smoothstep
+      f.q = f.q.clone().slerp(flatQ, w);
+      f.p = f.p.clone().lerp(new THREE.Vector3(f.p.x, Math.max(S / 2, f.p.y), f.p.z), 1).lerp(flatP, w);
+    }
   }
   return { frames, events };
 }
