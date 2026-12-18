@@ -435,9 +435,10 @@ async function spin() {
 // ------------------------------------------------------------------ the payout: the polish from Blackjack
 let fx: Fx;
 const stageBox = () => $('[data-stage]').getBoundingClientRect();
+// positions in viewport pixels: the fly layer and the light canvases cover the whole window, above everything
 const centreOf = (el: Element) => {
-  const r = el.getBoundingClientRect(), s = stageBox();
-  return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2, w: r.width, h: r.height };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
 };
 /** a loose copy of a chip on the fly layer, at the chip's spot */
 function lift(c: HTMLElement, dx = 0, dy = 0) {
@@ -445,8 +446,7 @@ function lift(c: HTMLElement, dx = 0, dy = 0) {
   const k = c.cloneNode(true) as HTMLElement;
   k.classList.remove('won', 'lost');
   k.classList.add('flychip');
-  const sb = stageBox();
-  k.style.cssText += `;left:${sb.left + p.x - p.w / 2 + dx}px;top:${sb.top + p.y - p.h / 2 + dy}px;width:${p.w}px;height:${p.h}px`;
+  k.style.cssText += `;left:${p.x - p.w / 2 + dx}px;top:${p.y - p.h / 2 + dy}px;width:${p.w}px;height:${p.h}px`;
   $('[data-fly]').appendChild(k);
   return { k, x: p.x + dx, y: p.y + dy };
 }
@@ -498,8 +498,7 @@ async function payout(r: BetRes, staked: number) {
     const p = centreOf(c);
     const tag = document.createElement('em');
     tag.className = 'wtag';
-    const sb = stageBox();
-    tag.style.cssText = `left:${sb.left + p.x}px;top:${sb.top + p.y - p.h * 0.95}px`;
+    tag.style.cssText = `left:${p.x}px;top:${p.y - p.h * 0.95}px`;
     $('[data-fly]').appendChild(tag);
     const o = { v: 0 };
     gsap.fromTo(tag, { autoAlpha: 0, y: 8, scale: 0.8 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.35, delay: 0.15 + i * 0.08, ease: 'back.out(2)' });
@@ -836,8 +835,10 @@ async function boot() {
   flyLayer.dataset.fly = '';
   document.body.appendChild(flyLayer);
   fx = new Fx($('[data-fx-back]') as HTMLCanvasElement, $('[data-fx-front]') as HTMLCanvasElement);
-  const fitFx = () => { const b = stageBox(); fx.resize(b.width, b.height); };
-  new ResizeObserver(fitFx).observe($('[data-stage]'));
+  // the light canvases join the fly layer, so trails pass over the board on the way to the balance
+  flyLayer.prepend($('[data-fx-back]'), $('[data-fx-front]'));
+  const fitFx = () => fx.resize(window.innerWidth, window.innerHeight);
+  window.addEventListener('resize', fitFx);
   fitFx();
   ballR = POCKET;
   ballA = -90 + rotor;
