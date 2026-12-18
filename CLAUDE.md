@@ -103,11 +103,12 @@ Owner: Chris, who directs only through chat. There are no human artists, animato
    Co-Authored-By: Claude <noreply@anthropic.com>
    ```
 2. Claude makes an update bundle of the new commits, `git bundle create slotzi-update.bundle <last-deployed-commit>..master`, and puts it in Chris's Downloads.
-3. Chris tests, then runs:
+3. Chris previews it on his Mac (pulls the bundle, builds, serves http://localhost:8790):
    ```
-   cd ~/Downloads/slotz-push && git pull --ff-only ~/Downloads/slotzi-update.bundle master && git push origin main
+   cd ~/Downloads/slotz-push && bash tools/preview.sh ~/Downloads/slotzi-update.bundle
    ```
-4. Vercel deploys from `main`.
+   Claude-hosted artifact previews aren't possible for this build (675 files), and the GitHub connector isn't available to the org, so localhost is the test step.
+4. When he's happy: `git push origin main`. Vercel deploys from `main`.
 
 ## Back office (built)
 - Organised in **areas** (rail on the left, short menu per area): Home, Players, Marketing, Site, Games, Partners, System. New pages go in the area for the team that uses them (segments and triggers → Marketing).
