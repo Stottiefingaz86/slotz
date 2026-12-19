@@ -339,7 +339,7 @@ export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   const n = t.note ?? '';
   // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
   if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
-  return /^(reward|rain|mission|race|commission|level|chest|tip):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+  return /^(reward|rain|mission|race|commission|level|chest|tip|gift):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
 }
 
 /** the request details worth keeping on a game session (trimmed; nothing the browser could use to inject) */
@@ -2354,6 +2354,27 @@ export class Platform {
     await this.store.put('settings', { ...cur, approvals: [...(cur.approvals ?? []), req].slice(-200), id: 'global' });
     await this.audit(actor, 'approval.request', playerId, { kind: 'adjust', usd: usdAmt, reason: why });
     return { done: false, pending: req };
+  }
+  /**
+   * A gift to one player from Player 360: cash (a bonus on their balance; a second approval from the usual amount) or
+   * free spins / free bets on games picked. Both count as bonus cost, show in their history and in the audit log.
+   */
+  async giftPlayer(playerId: string, input: { kind?: string; amountUsd?: number; gameIds?: string[]; count?: number; betUsd?: number; expiresInDays?: number; note?: string }, actor: string) {
+    const p = await this.player(playerId);
+    const note = String(input.note ?? '').trim().slice(0, 120);
+    if (!note) throw new PlatformError('BAD_REQUEST', 'Add a note: it shows on the transaction and in the audit log');
+    if (input.kind === 'cash') {
+      const usd = Math.round(Number(input.amountUsd) * 100) / 100;
+      if (!(usd >= 0.01 && usd <= 100_000)) throw new PlatformError('BAD_REQUEST', 'Amount: $0.01 to $100,000');
+      const r = await this.requestAdjust(p.id, p.currency, await this.fromUsd(Math.round(usd * MICRO), p.currency), `gift: ${note}`, actor);
+      if (r.done) await this.note(p.id, 'reward.claimed', { rewardId: 'gift', amountUsd: usd, by: 'staff' });
+      return { kind: 'cash', ...r };
+    }
+    const betUsd = Number(input.betUsd);
+    if (!(betUsd > 0)) throw new PlatformError('BAD_REQUEST', 'Set the value of each spin');
+    const g = await this.grantFreeRounds(p.operatorId, { playerId: p.externalId, campaignId: 'gift', gameIds: (input.gameIds ?? []).map(String), currency: p.currency, bet: await this.fromUsd(Math.round(betUsd * MICRO), p.currency), count: Number(input.count), expiresInDays: Math.min(90, Math.max(1, Number(input.expiresInDays ?? 7))) }, actor);
+    await this.audit(actor, 'player.gift', p.id, { kind: 'spins', count: g.total, betUsd, note });
+    return { kind: 'spins', done: true, grant: g };
   }
   async approvals() {
     return (await this.settings()).approvals ?? [];

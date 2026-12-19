@@ -327,6 +327,55 @@ function myLoginDialog() {
   });
 }
 
+/** Player 360 → Gift: cash on their balance, or free spins / free bets on games you pick */
+async function giftDialog(id: string, name: string, after: () => void) {
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const NO_FREE = ['crash', 'chicken', 'blackjack', 'craps'];
+  const ok = games.filter((g) => g.status === 'live' && !NO_FREE.includes(g.mechanic));
+  const spinWord = (g: GameEntry) => (g.tags.includes('originals') || g.mechanic === 'scratch' ? 'free bets' : 'free spins');
+  const { panel, close } = modal(`<form class="sx" data-gf>
+      <div class="lo sx-head"><span class="lo-ic">${ic('gift')}</span><h2>Gift ${esc(name)}</h2><p>It shows in their history and counts as bonus cost. Cash from $${num(500)} needs a second person to approve it.</p></div>
+      <div class="seg gf-seg"><button type="button" class="on" data-gk="cash">Cash</button><button type="button" data-gk="spins">Free spins or bets</button></div>
+      <section class="sx-group" data-gpane="cash">
+        <label class="sx-row"><span class="sx-t"><b>Amount</b><small>Added to their balance as a bonus</small></span><span class="sx-in pre"><input name="amountUsd" type="number" min="0.01" step="1" value="10" inputmode="decimal"><i>$</i></span></label>
+      </section>
+      <section class="sx-group sx-stack" data-gpane="spins" hidden>
+        <h4>Games</h4>
+        <div class="gf-games">${ok.map((g, i) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${i === 0 ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'"><span>${esc(g.name)}<small>${spinWord(g)}</small></span></label>`).join('')}</div>
+      </section>
+      <section class="sx-group" data-gpane="spins" hidden>
+        <label class="sx-row"><span class="sx-t"><b>How many</b><small>Spins or bets</small></span><span class="sx-in"><input name="count" type="number" min="1" max="1000" step="1" value="20"><i>×</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Value of each</b><small>The bet each one plays at</small></span><span class="sx-in pre"><input name="betUsd" type="number" min="0.1" step="0.1" value="0.5" inputmode="decimal"><i>$</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Expires after</b><small>Unused ones disappear</small></span><span class="sx-in"><input name="expiresInDays" type="number" min="1" max="90" step="1" value="7"><i>days</i></span></label>
+      </section>
+      <section class="sx-group sx-stack"><label>Note <small>shows on the transaction and in the audit log</small><input name="note" required maxlength="120" placeholder="e.g. Sorry for the slow withdrawal"></label></section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go" data-gsend>Send gift</button></div>
+    </form>`);
+  panel.classList.add('sx-panel', 'gf-panel');
+  let kind: 'cash' | 'spins' = 'cash';
+  panel.querySelectorAll<HTMLElement>('[data-gk]').forEach((b) => b.addEventListener('click', () => {
+    kind = b.dataset.gk as typeof kind;
+    panel.querySelectorAll('[data-gk]').forEach((x) => x.classList.toggle('on', x === b));
+    panel.querySelectorAll<HTMLElement>('[data-gpane]').forEach((x) => (x.hidden = x.dataset.gpane !== kind));
+  }));
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector<HTMLFormElement>('[data-gf]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const gift = kind === 'cash'
+      ? { kind, amountUsd: Number(f.get('amountUsd')), note: f.get('note') }
+      : { kind, gameIds: f.getAll('g').map(String), count: Number(f.get('count')), betUsd: Number(f.get('betUsd')), expiresInDays: Number(f.get('expiresInDays')), note: f.get('note') };
+    try {
+      const r = await call<{ done: boolean }>('giftPlayer', { id, gift });
+      close();
+      toast(kind === 'cash' ? (r.done ? 'Cash gift sent' : 'Cash gift waiting for a second approval (Alerts → Approvals)') : 'Free spins sent: they’ll see them next time they open one of those games', 'ok');
+      after();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
 type RgSet = Partial<Record<'deposit' | 'wager' | 'loss', Partial<Record<'day' | 'week' | 'month', number>>>>;
 type RgStatus = { player: RgSet; staff: (RgSet & { reason?: string; by?: string; at?: number }) | null; pending: { set: RgSet; at: number } | null; effective: RgSet; used: Record<'deposit' | 'wager' | 'loss', Record<'day' | 'week' | 'month', number>> };
 const RG_KINDS: ['deposit' | 'wager' | 'loss', string, string][] = [['deposit', 'Deposits', 'Money paid in'], ['wager', 'Wagering', 'Everything bet with real money'], ['loss', 'Losses', 'Bets minus wins']];
@@ -1692,6 +1741,7 @@ async function playerPage(id: string, tab = 'overview') {
   // the header keeps two buttons; everything else sits in the tab it belongs to (Wallet, Bonuses, Security, Support)
   const acts = [
     canW ? '<button class="btn ghost sm" data-msgp>Message</button>' : '',
+    can('marketing:write') ? `<button class="btn ghost sm" data-gift>${ic('gift')}Gift</button>` : '',
     canW ? '<button class="btn ghost sm" data-viplv>VIP level</button>' : '',
     canW ? '<button class="btn ghost sm" data-rglim>Play limits</button>' : '',
     canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'ghost'}" data-block>${p.blocked ? 'Reopen account' : 'Account status'}</button>` : '',
@@ -1953,6 +2003,7 @@ async function playerPage(id: string, tab = 'overview') {
   // account status: active, suspended, self-excluded (both can end by themselves) or closed; a reason is always kept
   // VIP Match: place a player at a level they earned somewhere else; their own wagering can still take them higher
   $('[data-rglim]')?.addEventListener('click', () => void limitsDialog(p.id, p.name ?? p.externalId, () => route()));
+  $('[data-gift]')?.addEventListener('click', () => void giftDialog(p.id, p.name ?? p.externalId, () => route()));
   $('[data-viplv]')?.addEventListener('click', async () => {
     type Keep = { level: number; levelName: string; wagerUsd: number; days: number; fallback: number; fallbackName: string; wageredUsd: number; dueAt: number; kept: number } | null;
     const keep = await call<Keep>('vipKeepStatus', { id: p.id }).catch(() => null);

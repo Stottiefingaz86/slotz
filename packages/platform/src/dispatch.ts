@@ -328,6 +328,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
   vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
+  giftPlayer: A('marketing:write', (p, a, c) => p.giftPlayer(String(a.id ?? ''), (a.gift ?? {}) as never, c.user!.email)),
   playerLimits: A('read', (p, a) => p.rgStatus(String(a.id ?? ''))),
   setPlayerLimits: A('players:write', (p, a, c) => p.setStaffLimits(String(a.id ?? ''), a.limits, String(a.reason ?? ''), c.user!.email)),
   chatAllow: A('players:write', (p, a, c) => p.chatAllow(String(a.id ?? ''), !!a.always, c.user!.email)),

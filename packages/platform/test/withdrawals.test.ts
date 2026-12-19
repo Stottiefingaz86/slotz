@@ -280,3 +280,18 @@ describe('forgot password', () => {
     expect((await dispatch(p, 'lobby', 'login', { email: 'ann@raw.test', password: 'brand-new-pass-7' })) as { playerId: string }).toMatchObject({ playerId: ext });
   });
 });
+
+describe('gifts from Player 360', () => {
+  it('gives cash as a bonus (with a note) and free spins on a game', async () => {
+    const p = await setup();
+    const id = `${HOUSE}:${ext}`;
+    await expect(p.giftPlayer(id, { kind: 'cash', amountUsd: 25 }, 'boss')).rejects.toThrow(/note/);
+    const r = await p.giftPlayer(id, { kind: 'cash', amountUsd: 25, note: 'Sorry for the wait' }, 'boss');
+    expect(r).toMatchObject({ kind: 'cash', done: true });
+    expect(await bal(p)).toBe(2_025 * MICRO);
+    await p.upsertGame({ id: 'dice', name: 'Dice', studio: 'Raw Originals', mechanic: 'dice', tags: ['originals'], grid: '—', volatility: 'x', maxWinX: 9900, rtpVariants: { '96': 0.99 }, url: 'games/dice/', releasedAt: '2026-12-18', status: 'live', description: 't' });
+    const s = await p.giftPlayer(id, { kind: 'spins', gameIds: ['dice'], count: 10, betUsd: 1, note: 'Birthday' }, 'boss');
+    expect(s.kind).toBe('spins');
+    expect((s as { grant: { total: number; campaignId: string } }).grant).toMatchObject({ total: 10, campaignId: 'gift' });
+  });
+});
