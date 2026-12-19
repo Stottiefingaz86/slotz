@@ -30,6 +30,7 @@ import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatRules } from './chat.js';
 import { countryFromTz } from './tzcountry.js';
+import { cleanRules, lifecycle, segFacts, segMatch, STAGES, type Segment, type Stage } from './segments.js';
 import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, DEFAULT_TOURS, field, poolUsd, prizeFor, schedule, setTourTemplates, tourById, type TourInstance, type TourTemplate } from './tournaments.js';
@@ -51,6 +52,7 @@ import {
   type AlertDoc,
   type Visitor,
   type AffLogin,
+  type Campaign,
   type RgLimitSet,
   type RgPeriod,
   type AlertChannel,
@@ -250,10 +252,10 @@ export type BiReport = {
   partners: { operatorId: string; stake: number; ggr: number }[];
   splits: Record<'kind' | 'os' | 'browser' | 'country' | 'source' | 'vip', BiRow[]>;
   /** visitors who landed in the period, signed out or not, and how far they got */
-  funnel: { landed: number; returning: number; demo: number; registerOpen: number; signedUp: number; deposited: number; playedReal: number };
+  funnel: { landed: number; returning: number; bounced: number; demo: number; registerOpen: number; signedUp: number; deposited: number; playedReal: number };
   visits: { source: VisitRow[]; country: VisitRow[]; device: VisitRow[] };
   /** median minutes between the steps, for players who signed up in the period */
-  timing: { landToSignup: number | null; signupToFtd: number | null; ftdToPlay: number | null; signupToPlay: number | null; n: { landToSignup: number; signupToFtd: number; ftdToPlay: number; signupToPlay: number } };
+  timing: { landToSignup: number | null; signupToFtd: number | null; ftdToPlay: number | null; signupToPlay: number | null; avg: Record<'landToSignup' | 'signupToFtd' | 'ftdToPlay' | 'signupToPlay', number | null>; n: { landToSignup: number; signupToFtd: number; ftdToPlay: number; signupToPlay: number } };
 };
 type VisitRow = { key: string; visitors: number; signups: number; ftds: number };
 
@@ -342,7 +344,7 @@ export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   const n = t.note ?? '';
   // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
   if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
-  return /^(reward|rain|mission|race|commission|level|chest|tip|gift):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+  return /^(reward|rain|mission|race|commission|level|chest|tip|gift|campaign):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
 }
 
 /** the request details worth keeping on a game session (trimmed; nothing the browser could use to inject) */
@@ -419,6 +421,7 @@ export class Platform {
       if (type === 'round.settled' || type === 'deposit.made') await this.playerRules(prof, e).catch(() => undefined);
       if (type === 'round.settled' && !data.free) rgAdd(prof, at, { wager: Number(data.stakeUsd ?? 0), loss: Number(data.stakeUsd ?? 0) - Number(data.winUsd ?? 0) });
       if (type === 'deposit.made') rgAdd(prof, at, { deposit: Number(data.amountUsd ?? 0) });
+      if (type === 'deposit.made') void this.campaignsOnDeposit(playerId, prof, Number(data.amountUsd ?? 0)).catch(() => undefined);
       const lv = levelFor(prof.vipWagerUsd);
       if (lv.index > prof.vipLevel) {
         prof.vipLevel = lv.index;
@@ -5709,7 +5712,7 @@ export class Platform {
     }
     // landing to playing: every browser that landed in the period, signed in or not
     const visitors = ((await this.store.list('visitors', { from: start, limit: 2_000_000 })) as Visitor[]).filter((v) => v.firstAt >= start && v.firstAt <= now);
-    const funnel = { landed: visitors.length, returning: 0, demo: 0, registerOpen: 0, signedUp: 0, deposited: 0, playedReal: 0 };
+    const funnel = { landed: visitors.length, returning: 0, bounced: 0, demo: 0, registerOpen: 0, signedUp: 0, deposited: 0, playedReal: 0 };
     const vrow = () => new Map<string, VisitRow>();
     const vSource = vrow(), vCountry = vrow(), vDevice = vrow();
     const vbump = (m: Map<string, VisitRow>, key: string, signed: boolean, ftd: boolean) => {
@@ -5725,6 +5728,8 @@ export class Platform {
       const signed = !!v.signupAt;
       const ftd = !!pr?.deposits.firstAt;
       if (v.visits > 1) funnel.returning++;
+      // bounced: one visit, and they didn't play a demo, open sign-up or sign up
+      else if (!v.demoAt && !v.registerOpenAt && !v.signupAt) funnel.bounced++;
       if (v.demoAt) funnel.demo++;
       if (v.registerOpenAt || signed) funnel.registerOpen++;
       if (signed) (funnel.signedUp++, landToSignup.push((v.signupAt! - v.firstAt) / 60_000));
@@ -5749,6 +5754,7 @@ export class Platform {
       const m = a.length >> 1;
       return Math.round((a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2) * 10) / 10;
     };
+    const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, x) => a + x, 0) / xs.length) * 10) / 10 : null);
     const vrows = (m: Map<string, VisitRow>) => [...m.values()].sort((a, b) => b.visitors - a.visitors);
     const curK = kpis(cur, mc, bc.totalUsd, signups, ftds);
     return {
@@ -5765,7 +5771,7 @@ export class Platform {
       splits: { kind: rows(byKind), os: rows(byOs), browser: rows(byBrowser), country: rows(byCountry), source: rows(bySource), vip: rows(byVip).sort((a, b) => Number(a.key) - Number(b.key)) },
       funnel,
       visits: { source: vrows(vSource), country: vrows(vCountry), device: vrows(vDevice) },
-      timing: { landToSignup: median(landToSignup), signupToFtd: median(signupToFtd), ftdToPlay: median(ftdToPlay), signupToPlay: median(signupToPlay), n: { landToSignup: landToSignup.length, signupToFtd: signupToFtd.length, ftdToPlay: ftdToPlay.length, signupToPlay: signupToPlay.length } },
+      timing: { landToSignup: median(landToSignup), signupToFtd: median(signupToFtd), ftdToPlay: median(ftdToPlay), signupToPlay: median(signupToPlay), avg: { landToSignup: mean(landToSignup), signupToFtd: mean(signupToFtd), ftdToPlay: mean(ftdToPlay), signupToPlay: mean(signupToPlay) }, n: { landToSignup: landToSignup.length, signupToFtd: signupToFtd.length, ftdToPlay: ftdToPlay.length, signupToPlay: signupToPlay.length } },
     };
   }
 
@@ -6113,6 +6119,7 @@ export class Platform {
     if (!force && now - this.lastSweep < 120_000) return { skipped: true };
     this.lastSweep = now;
     await this.vipReview().catch(() => undefined);
+    await this.campaignsSweep().catch(() => undefined);
     const R = await this.alertRules();
     const set = await this.settings();
     const fx = set.fxToUsd;
@@ -6382,6 +6389,297 @@ export class Platform {
     if (login && login.email !== email) await this.store.put('affLogins', { ...login, email });
     await this.audit(actor, prev ? 'affiliate.update' : 'affiliate.create', code, { name, deal: a.deal, revsharePct: a.revsharePct, cpaUsd: a.cpaUsd, active: a.active });
     return a;
+  }
+
+  // ------------------------------------------------------------------ segments and campaigns
+  async segments() {
+    return (await this.settings()).segments ?? [];
+  }
+  /** every player with an account, with their profile: what segments are checked against (kept for two minutes) */
+  private segPool: { at: number; list: { p: Player; prof?: PlayerProfile }[] } | null = null;
+  private async segPlayers() {
+    if (this.segPool && this.now() - this.segPool.at < 120_000) return this.segPool.list;
+    const players = ((await this.store.list('players', { where: { operatorId: 'house' } as Partial<Player>, limit: 2_000_000 })) as Player[]).filter((p) => !p.test && !p.erasedAt);
+    const profs = new Map(((await this.store.list('profiles', { where: { operatorId: 'house' } as Partial<PlayerProfile>, limit: 2_000_000 })) as PlayerProfile[]).map((x) => [x.playerId, x]));
+    const list = players.map((p) => ({ p, prof: profs.get(p.id) }));
+    this.segPool = { at: this.now(), list };
+    return list;
+  }
+  /** who is in a segment (or in rules not saved yet): the count and a few of them */
+  async segmentMembers(seg: Pick<Segment, 'match' | 'rules'>) {
+    const now = this.now();
+    return (await this.segPlayers()).filter((x) => segMatch(seg, segFacts(x.p, x.prof, now)));
+  }
+  async segmentPreview(input: { match?: string; rules?: unknown }) {
+    let rules;
+    try {
+      rules = cleanRules(input.rules);
+    } catch (e) {
+      throw new PlatformError('BAD_REQUEST', (e as Error).message);
+    }
+    const members = await this.segmentMembers({ match: input.match === 'any' ? 'any' : 'all', rules });
+    const total = (await this.segPlayers()).length;
+    return { count: members.length, total, sample: members.slice(0, 8).map((x) => ({ id: x.p.id, name: x.p.name ?? x.p.externalId, country: x.p.country ?? null, vipLevel: x.prof?.vipLevel ?? 0 })) };
+  }
+  async saveSegment(input: { id?: string; name?: string; match?: string; rules?: unknown }, actor: string) {
+    const name = String(input.name ?? '').trim().slice(0, 60);
+    if (!name) throw new PlatformError('BAD_REQUEST', 'Give the segment a name');
+    let rules;
+    try {
+      rules = cleanRules(input.rules);
+    } catch (e) {
+      throw new PlatformError('BAD_REQUEST', (e as Error).message);
+    }
+    const cur = await this.settings();
+    const list = [...(cur.segments ?? [])];
+    const i = input.id ? list.findIndex((x) => x.id === input.id) : -1;
+    const seg: Segment = { ...(i >= 0 ? list[i]! : { id: randomId('seg_'), createdAt: this.now(), by: actor }), name, match: input.match === 'any' ? 'any' : 'all', rules, updatedAt: this.now() };
+    if (i >= 0) list[i] = seg;
+    else list.push(seg);
+    await this.store.put('settings', { ...cur, segments: list, id: 'global' });
+    await this.audit(actor, i >= 0 ? 'segment.update' : 'segment.create', seg.id, { name, rules: rules.length });
+    return seg;
+  }
+  async deleteSegment(id: string, actor: string) {
+    const cur = await this.settings();
+    const used = (cur.campaigns ?? []).filter((c) => c.segmentId === id && c.status === 'active');
+    if (used.length) throw new PlatformError('BAD_REQUEST', `Pause the campaigns that use it first: ${used.map((c) => c.name).join(', ')}`);
+    await this.store.put('settings', { ...cur, segments: (cur.segments ?? []).filter((x) => x.id !== id), id: 'global' });
+    await this.audit(actor, 'segment.delete', id);
+    return { ok: true };
+  }
+  /** all segments with how many players are in each now */
+  async segmentsWithCounts() {
+    const segs = await this.segments();
+    const pool = await this.segPlayers();
+    const now = this.now();
+    const facts = pool.map((x) => segFacts(x.p, x.prof, now));
+    return { total: pool.length, segments: segs.map((sg) => ({ ...sg, count: facts.filter((f) => segMatch(sg, f)).length })) };
+  }
+
+  /**
+   * The churn detector: every player with an account put in a stage (new, active, churning, lapsed, dormant, never
+   * deposited), what each stage is worth a month, how long players have been quiet, and the most valuable players
+   * slipping away. "Churning" is judged against each player's own pace: a daily player quiet for 4 days is churning,
+   * a weekly player isn't.
+   */
+  async churnReport() {
+    const now = this.now();
+    const pool = await this.segPlayers();
+    const stages = Object.fromEntries((Object.keys(STAGES) as Stage[]).map((k) => [k, { players: 0, depositors: 0, monthlyUsd: 0, ngrUsd: 0 }])) as Record<Stage, { players: number; depositors: number; monthlyUsd: number; ngrUsd: number }>;
+    const BUCKETS: [string, number, number][] = [['0–2 days', 0, 2], ['3–6', 3, 6], ['7–13', 7, 13], ['14–29', 14, 29], ['30–59', 30, 59], ['60–89', 60, 89], ['90+', 90, Infinity]];
+    const quiet = BUCKETS.map(([label]) => ({ label, players: 0, depositors: 0 }));
+    const slipping: { id: string; name: string; email: string; stage: Stage; quiet: number; gap: number | null; vipLevel: number; depositsUsd: number; ngrUsd: number; monthlyUsd: number; lastDepositAt: number | null; topGame: string | null; gotWinback: boolean }[] = [];
+    const cmps = (await this.settings()).campaigns ?? [];
+    for (const { p, prof } of pool) {
+      const lc = lifecycle(p, prof, now);
+      const st = stages[lc.stage];
+      const dep = (prof?.deposits.count ?? 0) > 0;
+      const ngr = prof ? prof.play.stakeUsd - prof.play.wonUsd - prof.bonusUsd : 0;
+      // what they're worth a month: net revenue spread over the months since they first deposited (at least one)
+      const since = prof?.deposits.firstAt ?? prof?.registeredAt ?? p.createdAt ?? now;
+      const monthly = Math.max(0, ngr) / Math.max(1, (now - since) / (30 * 86_400_000));
+      st.players++;
+      if (dep) st.depositors++;
+      st.monthlyUsd += monthly;
+      st.ngrUsd += ngr;
+      const b = BUCKETS.findIndex(([, lo, hi]) => lc.quiet >= lo && lc.quiet <= hi);
+      if (b >= 0) {
+        quiet[b]!.players++;
+        if (dep) quiet[b]!.depositors++;
+      }
+      if (dep && (lc.stage === 'atRisk' || lc.stage === 'lapsed' || lc.stage === 'dormant')) {
+        const top = prof ? Object.entries(prof.byGame).sort((a, z) => z[1].stakeUsd - a[1].stakeUsd)[0]?.[0] ?? null : null;
+        slipping.push({ id: p.id, name: p.name ?? p.externalId, email: p.email ?? '', stage: lc.stage, quiet: lc.quiet, gap: lc.gap, vipLevel: prof?.vipLevel ?? 0, depositsUsd: prof?.deposits.usd ?? 0, ngrUsd: Math.round(ngr * 100) / 100, monthlyUsd: Math.round(monthly * 100) / 100, lastDepositAt: prof?.deposits.lastAt ?? null, topGame: top, gotWinback: cmps.some((c) => c.kind !== 'deposit' && (p.campaigns ?? {})[c.id]) });
+      }
+    }
+    for (const k of Object.keys(stages) as Stage[]) {
+      stages[k].monthlyUsd = Math.round(stages[k].monthlyUsd);
+      stages[k].ngrUsd = Math.round(stages[k].ngrUsd);
+    }
+    slipping.sort((a, z) => z.monthlyUsd - a.monthlyUsd || z.depositsUsd - a.depositsUsd);
+    // the games churning players played most, so a win-back can offer spins on something they like
+    const games = new Map<string, number>();
+    for (const x of slipping) if (x.topGame) games.set(x.topGame, (games.get(x.topGame) ?? 0) + 1);
+    const segs = (await this.settings()).segments ?? [];
+    const stageSeg = (k: Stage) => segs.find((sg) => sg.rules.length === 1 && sg.rules[0]!.field === 'stage' && sg.rules[0]!.op === 'is' && sg.rules[0]!.value === k)?.id ?? null;
+    return {
+      total: pool.length,
+      stages,
+      quiet,
+      slipping: slipping.slice(0, 100),
+      slippingCount: slipping.length,
+      favouriteGames: [...games].sort((a, z) => z[1] - a[1]).slice(0, 3).map(([id, n]) => ({ id, players: n })),
+      stageSegments: Object.fromEntries((Object.keys(STAGES) as Stage[]).map((k) => [k, stageSeg(k)])),
+      winbacks: cmps.filter((c) => c.kind !== 'deposit' || segs.find((sg) => sg.id === c.segmentId)?.rules.some((r) => r.field === 'stage')).map((c) => ({ id: c.id, name: c.name, status: c.status, players: c.stats.players })),
+    };
+  }
+  /** the saved segment for one stage, made the first time it's needed ("Churning players", "Lapsed players"…) */
+  async stageSegment(stage: string, actor: string) {
+    if (!(stage in STAGES)) throw new PlatformError('BAD_REQUEST', 'Pick a stage');
+    const segs = (await this.settings()).segments ?? [];
+    const have = segs.find((sg) => sg.rules.length === 1 && sg.rules[0]!.field === 'stage' && sg.rules[0]!.op === 'is' && sg.rules[0]!.value === stage);
+    if (have) return have;
+    return this.saveSegment({ name: `${STAGES[stage as Stage].label} players`, match: 'all', rules: [{ field: 'stage', op: 'is', value: stage }] }, actor);
+  }
+
+  async campaigns() {
+    return (await this.settings()).campaigns ?? [];
+  }
+  /** add or change a campaign; checked and audited */
+  async saveCampaign(input: Partial<Campaign>, actor: string) {
+    const name = String(input.name ?? '').trim().slice(0, 60);
+    if (!name) throw new PlatformError('BAD_REQUEST', 'Give the campaign a name');
+    const kind = (['deposit', 'inactive', 'now'] as const).includes(input.kind as never) ? input.kind! : 'deposit';
+    const cur = await this.settings();
+    if (input.segmentId && !(cur.segments ?? []).some((x) => x.id === input.segmentId)) throw new PlatformError('BAD_REQUEST', 'That segment no longer exists');
+    const r = (input.reward ?? {}) as Campaign['reward'];
+    let reward: Campaign['reward'];
+    if (r.type === 'spins') {
+      const gameIds = [...new Set((r.gameIds ?? []).map(String))];
+      if (!gameIds.length) throw new PlatformError('BAD_REQUEST', 'Pick at least one game for the free spins');
+      const count = Math.floor(Number(r.count)), betUsd = Number(r.betUsd), days = Math.floor(Number(r.days ?? 7));
+      if (!(count >= 1 && count <= 500)) throw new PlatformError('BAD_REQUEST', 'Free spins: 1 to 500');
+      if (!(betUsd >= 0.01 && betUsd <= 100)) throw new PlatformError('BAD_REQUEST', 'Value of each spin: $0.01 to $100');
+      reward = { type: 'spins', gameIds, count, betUsd, days: Math.min(90, Math.max(1, days)) };
+    } else {
+      const usd = Number(r.usd ?? 0), pct = Number(r.pct ?? 0), capUsd = Number(r.capUsd ?? 0);
+      if (kind === 'deposit' && pct > 0) {
+        if (!(pct <= 500)) throw new PlatformError('BAD_REQUEST', 'Match: up to 500%');
+        if (!(capUsd > 0)) throw new PlatformError('BAD_REQUEST', 'Set the most a match can pay');
+        reward = { type: 'cash', pct, capUsd };
+      } else {
+        if (!(usd >= 0.5 && usd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'Cash: $0.50 to $10,000');
+        reward = { type: 'cash', usd };
+      }
+    }
+    const list = [...(cur.campaigns ?? [])];
+    const i = input.id ? list.findIndex((x) => x.id === input.id) : -1;
+    const prev = i >= 0 ? list[i] : undefined;
+    const c: Campaign = {
+      id: prev?.id ?? randomId('cmp_'), name, kind, segmentId: input.segmentId || undefined,
+      depositNo: kind === 'deposit' ? Math.min(10, Math.max(1, Math.floor(Number(input.depositNo ?? 1)))) : undefined,
+      minUsd: kind === 'deposit' ? Math.max(0, Number(input.minUsd ?? 0)) : undefined,
+      inactiveDays: kind === 'inactive' ? Math.min(365, Math.max(3, Math.floor(Number(input.inactiveDays ?? 14)))) : undefined,
+      reward, startsAt: input.startsAt ? Number(input.startsAt) : undefined, endsAt: input.endsAt ? Number(input.endsAt) : undefined,
+      status: prev?.status ?? (kind === 'now' ? 'paused' : 'active'), createdAt: prev?.createdAt ?? this.now(), by: prev?.by ?? actor, sentAt: prev?.sentAt,
+      stats: prev?.stats ?? { players: 0, cashUsd: 0, spins: 0 },
+    };
+    if (i >= 0) list[i] = c;
+    else list.push(c);
+    await this.store.put('settings', { ...cur, campaigns: list, id: 'global' });
+    await this.audit(actor, prev ? 'campaign.update' : 'campaign.create', c.id, { name, kind, segmentId: c.segmentId, reward });
+    return c;
+  }
+  async setCampaignStatus(id: string, status: 'active' | 'paused' | 'ended', actor: string) {
+    const cur = await this.settings();
+    const list = (cur.campaigns ?? []).map((c) => (c.id === id ? { ...c, status } : c));
+    await this.store.put('settings', { ...cur, campaigns: list, id: 'global' });
+    await this.audit(actor, 'campaign.status', id, { status });
+    return list.find((c) => c.id === id);
+  }
+  private campaignLive(c: Campaign) {
+    const now = this.now();
+    return c.status === 'active' && (!c.startsAt || c.startsAt <= now) && (!c.endsAt || c.endsAt > now);
+  }
+  /** gives a campaign's reward to one player, once; returns false if they already had it */
+  private async campaignGive(c: Campaign, playerId: string, depositUsd = 0) {
+    return this.withLock('cmpgive:' + playerId, async () => {
+      const p = await this.store.get('players', playerId);
+      if (!p || p.campaigns?.[c.id] || p.blocked) return false;
+      p.campaigns = { ...p.campaigns, [c.id]: this.now() };
+      await this.store.put('players', p);
+      // the cached pool still has this player without the campaign: drop it so counts and results stay true
+      this.segPool = null;
+      let cash = 0, spins = 0;
+      if (c.reward.type === 'cash') {
+        cash = c.reward.pct ? Math.min(c.reward.capUsd ?? 0, (depositUsd * c.reward.pct) / 100) : c.reward.usd ?? 0;
+        cash = Math.round(cash * 100) / 100;
+        if (cash > 0) {
+          await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(cash * MICRO), p.currency), `campaign: ${c.name}`, `system:campaign`);
+          await this.note(p.id, 'reward.claimed', { rewardId: `campaign:${c.id}`, amountUsd: cash });
+        }
+      } else {
+        await this.grantFreeRounds(p.operatorId, { playerId: p.externalId, campaignId: `cmp-${c.id}`.slice(0, 64), gameIds: c.reward.gameIds, currency: p.currency, bet: await this.fromUsd(Math.round(c.reward.betUsd * MICRO), p.currency), count: c.reward.count, expiresInDays: c.reward.days }, 'system:campaign');
+        spins = c.reward.count;
+      }
+      await this.withLock('campaigns', async () => {
+        const cur = await this.settings();
+        const list = (cur.campaigns ?? []).map((x) => (x.id === c.id ? { ...x, stats: { players: x.stats.players + 1, cashUsd: Math.round((x.stats.cashUsd + cash) * 100) / 100, spins: x.stats.spins + spins } } : x));
+        await this.store.put('settings', { ...cur, campaigns: list, id: 'global' });
+      });
+      return true;
+    });
+  }
+  /** a deposit came in: deposit campaigns for that deposit number, for players in their segment */
+  private async campaignsOnDeposit(playerId: string, prof: PlayerProfile, amountUsd: number) {
+    const cs = (await this.campaigns()).filter((c) => c.kind === 'deposit' && this.campaignLive(c) && c.depositNo === prof.deposits.count && amountUsd >= (c.minUsd ?? 0));
+    if (!cs.length) return;
+    const p = await this.store.get('players', playerId);
+    if (!p?.email || p.test) return;
+    const segs = await this.segments();
+    for (const c of cs) {
+      const seg = c.segmentId ? segs.find((x) => x.id === c.segmentId) : undefined;
+      if (c.segmentId && !seg) continue;
+      if (seg && !segMatch(seg, segFacts(p, prof, this.now()))) continue;
+      await this.campaignGive(c, playerId, amountUsd).catch(() => false);
+    }
+  }
+  /** churn campaigns: players in the segment who haven't played for the set days get the reward (a batch at a time) */
+  async campaignsSweep() {
+    const cs = (await this.campaigns()).filter((c) => c.kind === 'inactive' && this.campaignLive(c));
+    let given = 0;
+    if (!cs.length) return { given };
+    const segs = await this.segments();
+    const now = this.now();
+    const pool = await this.segPlayers();
+    for (const c of cs) {
+      const seg = c.segmentId ? segs.find((x) => x.id === c.segmentId) : undefined;
+      for (const x of pool) {
+        if (given >= 200) return { given };
+        if (x.p.campaigns?.[c.id]) continue;
+        const f = segFacts(x.p, x.prof, now);
+        if ((f.lastActiveDays as number) < (c.inactiveDays ?? 14)) continue;
+        if (seg && !segMatch(seg, f)) continue;
+        if (await this.campaignGive(c, x.p.id).catch(() => false)) given++;
+      }
+    }
+    return { given };
+  }
+  /** a one-off campaign: everyone in the segment gets it now (once each) */
+  async sendCampaign(id: string, actor: string) {
+    const c = (await this.campaigns()).find((x) => x.id === id);
+    if (!c) throw new PlatformError('NOT_FOUND', 'campaign');
+    if (c.kind !== 'now') throw new PlatformError('BAD_REQUEST', 'Only a send-now campaign is sent by hand');
+    const seg = c.segmentId ? (await this.segments()).find((x) => x.id === c.segmentId) : undefined;
+    if (c.segmentId && !seg) throw new PlatformError('BAD_REQUEST', 'Its segment no longer exists');
+    const members = seg ? await this.segmentMembers(seg) : await this.segPlayers();
+    if (members.length > 20_000) throw new PlatformError('BAD_REQUEST', `That’s ${members.length} players: narrow the segment to 20,000 or fewer`);
+    let given = 0;
+    for (const x of members) if (await this.campaignGive({ ...c, status: 'active' }, x.p.id).catch(() => false)) given++;
+    await this.setCampaignStatus(id, 'ended', actor);
+    const cur = await this.settings();
+    await this.store.put('settings', { ...cur, campaigns: (cur.campaigns ?? []).map((x) => (x.id === id ? { ...x, sentAt: this.now() } : x)), id: 'global' });
+    await this.audit(actor, 'campaign.send', id, { players: given });
+    return { given, of: members.length };
+  }
+  /** what a campaign did: who got it, what it cost, and how many have played or deposited since */
+  async campaignResults(id: string) {
+    const c = (await this.campaigns()).find((x) => x.id === id);
+    if (!c) throw new PlatformError('NOT_FOUND', 'campaign');
+    const pool = await this.segPlayers();
+    let back = 0, deposited = 0, depositsUsd = 0, n = 0;
+    for (const x of pool) {
+      const at = x.p.campaigns?.[c.id];
+      if (!at) continue;
+      n++;
+      if ((x.prof?.play.lastAt ?? 0) > at) back++;
+      if ((x.prof?.deposits.lastAt ?? 0) > at) {
+        deposited++;
+        depositsUsd += x.prof?.deposits.lastUsd ?? 0;
+      }
+    }
+    return { campaign: c, players: n, playedSince: back, depositedSince: deposited, lastDepositsUsd: Math.round(depositsUsd * 100) / 100 };
   }
 
   // ------------------------------------------------------------------ partner area (affiliates sign in)

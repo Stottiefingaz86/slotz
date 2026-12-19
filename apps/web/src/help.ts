@@ -95,6 +95,21 @@ export const HELP: Record<string, HelpPage> = {
   media: { area: 'Content', title: 'Media', what: 'Every picture the casino has: each game’s art and the promotion banners. Pickers across the back office choose from here.' },
   branding: { area: 'Content', title: 'Branding', what: 'The logo, name and colours used across the lobby and the back office.' },
 
+  churn: {
+    area: 'Marketing', title: 'Churn & win-back',
+    what: 'Every player with an account sorted into a stage: new, active, churning, lapsed, dormant or never deposited. Churning means quiet for much longer than usual for that player, so a daily player quiet for 4 days counts and a weekly player doesn’t.',
+    how: ['Revenue at risk is what churning and lapsed players were worth to you each month.', 'Each stage has a ready campaign. Set up makes a segment for the stage and opens the campaign so you can change it before it starts.', 'The table lists the most valuable depositors slipping away. Gift one directly, or open their Player 360.'],
+  },
+  campaigns: {
+    area: 'Marketing', title: 'Campaigns',
+    what: 'Rewards aimed at a segment: a bonus on a 1st, 2nd or 3rd deposit, a win-back for players quiet for a set number of days, or a one-off gift sent now. Each player gets a campaign once.',
+    how: ['Cash goes on the balance as a bonus and counts in Bonus cost; free spins appear in the game.', 'Send now campaigns wait until you press Send.', 'Results shows how many played or deposited after getting it.'],
+  },
+  segments: {
+    area: 'Marketing', title: 'Segments',
+    what: 'Saved groups of players built from rules (VIP level, country, deposits, days quiet, stage and more). Their players change by themselves as players change.',
+    how: ['The count updates as you build the rules.', 'Campaigns and gifts are aimed at a segment.', 'A segment can’t be deleted while a running campaign uses it.'],
+  },
   promos: {
     area: 'Marketing', title: 'Promotions & VIP',
     what: 'What the casino pays players and when: the welcome offer, rewards, VIP levels (lifetime wager to reach each tier, rakeback and level-up bonus), the Daily Race, chat rain and Refer-a-Friend.',

@@ -175,6 +175,8 @@ export interface Player {
   phone?: string;
   phoneAt?: number;
   phoneGift?: boolean;
+  /** campaigns this player has already had (campaign id → when): each gives once per player */
+  campaigns?: Record<string, number>;
   /**
    * Play limits (responsible gambling): the player's own, and staff's (affordability, a support request). The lower
    * of the two applies. A player lowers theirs at once; raising or removing one waits 24 hours (`pending`).
@@ -903,7 +905,35 @@ export interface AffLogin {
   lockedUntil?: number;
 }
 
+/**
+ * A campaign: a reward for players in a segment, given when something happens (their 1st, 2nd… deposit), when they've
+ * gone quiet for a number of days (churn), or straight away to everyone in the segment. Once per player.
+ */
+export interface Campaign {
+  id: string;
+  name: string;
+  kind: 'deposit' | 'inactive' | 'now';
+  /** who: a saved segment; unset is every player with an account */
+  segmentId?: string;
+  /** deposit: which deposit (1 first, 2 second…) and the least it must be */
+  depositNo?: number;
+  minUsd?: number;
+  /** inactive: days without playing */
+  inactiveDays?: number;
+  reward: { type: 'cash'; usd?: number; pct?: number; capUsd?: number } | { type: 'spins'; gameIds: string[]; count: number; betUsd: number; days: number };
+  startsAt?: number;
+  endsAt?: number;
+  status: 'active' | 'paused' | 'ended';
+  createdAt: number;
+  by: string;
+  sentAt?: number;
+  stats: { players: number; cashUsd: number; spins: number };
+}
+
 export interface Settings {
+  /** saved player segments (Marketing → Segments) and campaigns aimed at them */
+  segments?: import('./segments.js').Segment[];
+  campaigns?: Campaign[];
   /** players with a VIP keep target, checked by the alerts sweep (few: VIP Matches) */
   vipWatch?: string[];
   id: 'global';

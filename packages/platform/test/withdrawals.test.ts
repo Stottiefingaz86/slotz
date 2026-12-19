@@ -309,3 +309,46 @@ describe('mobile number', () => {
     await expect(p.setMyPhone(HOUSE, other.playerId, '+34', '600 123 457')).rejects.toThrow(/another account/);
   });
 });
+
+describe('segments and campaigns', () => {
+  it('counts a segment, gives a second-deposit bonus once, sends a one-off to a segment', async () => {
+    const p = await setup();
+    await new Promise((r) => setTimeout(r, 30));
+    const seg = await p.saveSegment({ name: 'Depositors', match: 'all', rules: [{ field: 'depositCount', op: 'gte', value: 1 }] }, 'boss');
+    await expect(p.saveSegment({ name: 'Bad', rules: [{ field: 'vipLevel', op: 'in', value: 1 }] }, 'boss')).rejects.toThrow(/comparison/);
+    const prev = await p.segmentPreview({ match: 'all', rules: seg.rules });
+    expect(prev.count).toBe(1);
+    const c = await p.saveCampaign({ name: 'Second deposit 50%', kind: 'deposit', depositNo: 2, minUsd: 20, segmentId: seg.id, reward: { type: 'cash', pct: 50, capUsd: 100 } }, 'boss');
+    expect(c.status).toBe('active');
+    await p.testDeposit(HOUSE, ext, 'USDT', 100);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await bal(p)).toBe(2_150 * MICRO);
+    await p.testDeposit(HOUSE, ext, 'USDT', 100);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await bal(p)).toBe(2_250 * MICRO);
+    const now = await p.saveCampaign({ name: 'Christmas gift', kind: 'now', segmentId: seg.id, reward: { type: 'cash', usd: 5 } }, 'boss');
+    const sent = await p.sendCampaign(now.id, 'boss');
+    expect(sent.given).toBe(1);
+    expect((await p.sendCampaign(now.id, 'boss').catch(() => ({ given: 0 }))).given).toBe(0);
+    const res = await p.campaignResults(c.id);
+    expect(res.players).toBe(1);
+    expect(res.campaign.stats.cashUsd).toBe(50);
+  });
+  it('sorts players into stages and judges churn by their own pace', async () => {
+    const { lifecycle } = await import('../src/segments.js');
+    const D = 86_400_000, now = Date.UTC(2026, 11, 19);
+    const p = { createdAt: now - 60 * D } as never;
+    const prof = (over: object) => ({ registeredAt: now - 60 * D, lastActiveAt: now, logins: 60, deposits: { count: 3, usd: 300 }, play: { lastAt: now }, ...over }) as never;
+    expect(lifecycle(p, prof({ lastActiveAt: now - 5 * D, play: {} }), now).stage).toBe('atRisk'); // daily player, quiet 5 days
+    expect(lifecycle(p, prof({ lastActiveAt: now - 5 * D, logins: 6, play: {} }), now).stage).toBe('active'); // weekly player
+    expect(lifecycle(p, prof({ lastActiveAt: now - 40 * D, play: {} }), now).stage).toBe('lapsed');
+    expect(lifecycle(p, prof({ lastActiveAt: now - 95 * D, play: {} }), now).stage).toBe('dormant');
+    expect(lifecycle(p, prof({ deposits: { count: 0, usd: 0 } }), now).stage).toBe('noDeposit');
+    const plat = await setup();
+    const rep = await plat.churnReport();
+    expect(rep.total).toBe(1);
+    const seg = await plat.stageSegment('atRisk', 'boss');
+    expect((await plat.stageSegment('atRisk', 'boss')).id).toBe(seg.id);
+    expect(seg.name).toBe('Churning players');
+  });
+});

@@ -8,6 +8,7 @@ import type { Agg, BiReport, SafeUser, Summary } from '../../../packages/platfor
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { GLOSSARY, HELP, runTour } from './help.js';
 import { recordStage, type RoundRec } from './replay.js';
+import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
 import { barChart, C, lineChart } from './charts.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, pct, shortDay, toast, usd } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
@@ -132,7 +133,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
@@ -321,6 +322,340 @@ function myLoginDialog() {
       me = { ...me, ...u };
       close();
       toast('Sign-in updated. Use the new details next time.', 'ok');
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+type ChurnRep = {
+  total: number;
+  stages: Record<Stage, { players: number; depositors: number; monthlyUsd: number; ngrUsd: number }>;
+  quiet: { label: string; players: number; depositors: number }[];
+  slipping: { id: string; name: string; email: string; stage: Stage; quiet: number; gap: number | null; vipLevel: number; depositsUsd: number; ngrUsd: number; monthlyUsd: number; lastDepositAt: number | null; topGame: string | null; gotWinback: boolean }[];
+  slippingCount: number;
+  favouriteGames: { id: string; players: number }[];
+  stageSegments: Record<Stage, string | null>;
+  winbacks: { id: string; name: string; status: string; players: number }[];
+};
+/** Marketing → Churn & win-back: who is slipping away, what they're worth, and a ready-made campaign for each stage */
+async function churnPage(filter: Stage | 'all' = 'all') {
+  title('Churn & win-back');
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const r = await call<ChurnRep>('churnReport');
+  const w = can('marketing:write');
+  const fav = r.favouriteGames[0]?.id ?? games.find((g) => g.status === 'live' && g.mechanic !== 'crash')?.id ?? '';
+  // the play we'd run for each stage; every one opens as a campaign you can change before it starts
+  const plays: Partial<Record<Stage, { title: string; why: string; pre: Partial<Cmp> }>> = {
+    atRisk: { title: '20 free spins, sent now', why: 'Catch them before the habit breaks: a small, instant reason to open the site, on the game they play most.', pre: { name: 'Churning: 20 free spins', kind: 'now', reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 20, betUsd: 0.5, days: 7 } } },
+    lapsed: { title: '$10 cash after 30 quiet days', why: 'Goes to each player the day they reach 30 days quiet, so it keeps working without you.', pre: { name: 'Lapsed: $10 win-back', kind: 'inactive', inactiveDays: 30, reward: { type: 'cash', usd: 10 } } },
+    dormant: { title: '50 free spins after 90 quiet days', why: 'A last, bigger nudge. Spins cost less than cash and show them what’s new.', pre: { name: 'Dormant: 50 free spins', kind: 'inactive', inactiveDays: 90, reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 50, betUsd: 0.2, days: 14 } } },
+    noDeposit: { title: '100% on the first deposit, up to $100', why: 'They signed up but never paid in. Doubling the first deposit is the classic way over that line.', pre: { name: 'First deposit 100%', kind: 'deposit', depositNo: 1, minUsd: 20, reward: { type: 'cash', pct: 100, capUsd: 100 } } },
+    new: { title: '50% on the second deposit, up to $100', why: 'The second deposit is where most new players are lost. A match makes it the obvious next step.', pre: { name: 'Second deposit 50%', kind: 'deposit', depositNo: 2, minUsd: 20, reward: { type: 'cash', pct: 50, capUsd: 100 } } },
+  };
+  const order: Stage[] = ['new', 'active', 'atRisk', 'lapsed', 'dormant', 'noDeposit'];
+  const risk = r.stages.atRisk.monthlyUsd + r.stages.lapsed.monthlyUsd;
+  const share = (n: number) => (r.total ? pct(n / r.total) : '—');
+  const rows = r.slipping.filter((x) => filter === 'all' || x.stage === filter);
+  page(`
+    <div class="page-h"><p class="muted">Every player with an account, sorted by where they are with us. “Churning” is judged against each player’s own pace: a daily player who’s been quiet for 4 days is churning, a weekly player isn’t. Each stage has a campaign ready to go.</p></div>
+    <section class="ch-stages">${order
+      .map((k) => {
+        const st = r.stages[k];
+        return `<button class="ch-st st-${k} ${filter === k ? 'on' : ''}" data-chf="${k}" ${['atRisk', 'lapsed', 'dormant'].includes(k) ? '' : 'data-nofilter'}><span class="ch-k">${esc(STAGES[k].label)}</span><b>${num(st.players)}</b><span class="ch-s">${share(st.players)} of players${st.depositors && k !== 'noDeposit' ? ` · ${num(st.depositors)} depositors` : ''}</span><span class="ch-v">${st.monthlyUsd ? `${usd(st.monthlyUsd, true)} a month` : '&nbsp;'}</span></button>`;
+      })
+      .join('')}</section>
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>Days since they last played</h2><span class="muted small">Players with an account</span></div><div data-chq></div></div>
+      <div class="card ch-risk"><div class="card-h"><h2>Revenue at risk</h2><span class="muted small">What churning and lapsed players were worth to us</span></div>
+        <div class="ch-big"><b>${usd(risk, true)}</b><span>a month, from ${num(r.stages.atRisk.depositors + r.stages.lapsed.depositors)} depositors who’ve gone quiet</span></div>
+        <div class="ch-split">${(['atRisk', 'lapsed', 'dormant'] as Stage[]).map((k) => `<div><span>${esc(STAGES[k].label)}</span><b>${usd(r.stages[k].monthlyUsd, true)}</b><small>${esc(STAGES[k].blurb)}</small></div>`).join('')}</div>
+        ${r.winbacks.length ? `<div class="ch-wb"><span class="muted small">Win-back campaigns</span>${r.winbacks.map((c) => `<a class="ch-wbi" href="#/campaigns"><b>${esc(c.name)}</b><span>${c.status === 'active' ? 'Running' : c.status === 'paused' ? 'Paused' : 'Ended'} · ${num(c.players)} players</span></a>`).join('')}</div>` : '<p class="muted small">No win-back campaigns yet. Start one below.</p>'}
+      </div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Campaigns for each stage</h2><span class="muted small">Opens as a campaign you can change before it starts</span></div>
+      <div class="ch-plays">${(['atRisk', 'lapsed', 'dormant', 'noDeposit', 'new'] as Stage[])
+        .map((k) => {
+          const pl = plays[k]!;
+          return `<div class="ch-play"><span class="ch-tag st-${k}">${esc(STAGES[k].label)} · ${num(r.stages[k].players)}</span><b>${esc(pl.title)}</b><p>${esc(pl.why)}</p>${w ? `<button class="btn ghost sm" data-play="${k}">Set up</button>` : ''}</div>`;
+        })
+        .join('')}</div></div>
+    <div class="card"><div class="card-h"><h2>Most valuable players slipping away</h2><div class="seg ch-f">${(['all', 'atRisk', 'lapsed', 'dormant'] as const).map((k) => `<button data-chf="${k}" class="${filter === k ? 'on' : ''}">${k === 'all' ? `All ${num(r.slippingCount)}` : `${esc(STAGES[k].label)} ${num(r.stages[k].depositors)}`}</button>`).join('')}</div></div>
+      ${rows.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Stage</th><th class="r">Quiet</th><th class="r">Usually back every</th><th>VIP</th><th class="r">Deposited</th><th class="r">Worth a month</th><th>Plays most</th><th></th></tr></thead><tbody>${rows
+        .slice(0, 50)
+        .map((x) => `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a><div class="muted small">${esc(x.email)}</div></td><td><span class="ch-tag st-${x.stage}">${esc(STAGES[x.stage].label)}</span>${x.gotWinback ? '<div class="muted small">Got a win-back</div>' : ''}</td><td class="r num">${num(x.quiet)} days</td><td class="r num">${x.gap == null ? '—' : x.gap <= 1.2 ? 'day' : `${x.gap} days`}</td><td>${esc(lvName(x.vipLevel))}</td><td class="r num">${usd(x.depositsUsd, true)}</td><td class="r num"><b>${usd(x.monthlyUsd, true)}</b></td><td class="small">${x.topGame ? esc(gameName(x.topGame)) : '—'}</td><td class="r">${can('players:write') ? `<button class="btn ghost sm" data-chgift="${esc(x.id)}" data-n="${esc(x.name)}">Gift</button>` : ''}</td></tr>`)
+        .join('')}</tbody></table>${rows.length > 50 ? `<p class="muted small">Showing the 50 most valuable of ${num(rows.length)}. Make a segment from the stage to reach them all.</p>` : ''}`
+        : '<p class="muted ch-none">No depositors are slipping away right now.</p>'}
+    </div>`);
+  barChart($('[data-chq]'), r.quiet.map((q) => ({ label: q.label, value: q.players, sub: `${num(q.depositors)} have deposited` })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'chq', height: 220 });
+  $$('[data-chf]').forEach((b) => b.addEventListener('click', () => {
+    if (b.hasAttribute('data-nofilter')) return;
+    void churnPage(b.dataset.chf as Stage | 'all');
+  }));
+  $$('[data-chgift]').forEach((b) => b.addEventListener('click', () => void giftDialog(b.dataset.chgift!, b.dataset.n ?? '', () => void churnPage(filter))));
+  $$('[data-play]').forEach((b) => b.addEventListener('click', async () => {
+    const k = b.dataset.play as Stage;
+    try {
+      const seg = await call<{ id: string }>('stageSegment', { stage: k });
+      const segs = await call<{ total: number; segments: SegRow[] }>('segments');
+      campaignDialog(null, segs, { ...plays[k]!.pre, segmentId: seg.id }, () => (location.hash = '#/campaigns'));
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+}
+
+// ------------------------------------------------------------------ Marketing: segments and campaigns
+type SegRow = { id: string; name: string; match: 'all' | 'any'; rules: SegRule[]; count: number; createdAt: number; by: string };
+const OP_WORD: Record<SegOp, string> = { gte: 'at least', lte: 'at most', eq: 'exactly', in: 'is one of', notIn: 'is not one of', is: 'is', isNot: 'is not' };
+const lvName = (i: number) => (i === 0 ? 'No level' : LEVEL_NAMES[i] ?? `Level ${i}`);
+
+async function segmentsPage() {
+  title('Segments');
+  const r = await call<{ total: number; segments: SegRow[] }>('segments');
+  const w = can('marketing:write');
+  page(`
+    <div class="page-h"><p class="muted">Saved groups of players, built from rules: how much they’ve deposited, their VIP level, country, when they last played and more. Campaigns and gifts are aimed at a segment, and its players change by themselves as players change. ${num(r.total)} players with an account.</p>${w ? '<button class="btn gold sm" data-seg-new>New segment</button>' : ''}</div>
+    ${r.segments.length ? `<div class="card"><table class="tbl"><thead><tr><th>Segment</th><th>Rules</th><th class="r">Players now</th><th class="r">Share</th><th></th></tr></thead><tbody>${r.segments
+      .map((sg) => `<tr><td><b>${esc(sg.name)}</b><div class="muted small">by ${esc(sg.by)} · ${ago(sg.createdAt)}</div></td><td class="small">${sg.rules.length ? sg.rules.map((x) => esc(ruleText(x, lvName))).join(sg.match === 'any' ? ' <em class="muted">or</em> ' : ' <em class="muted">and</em> ') : 'Everyone with an account'}</td><td class="r num"><b>${num(sg.count)}</b></td><td class="r num">${r.total ? pct(sg.count / r.total) : '—'}</td><td class="r nowrap">${w ? `<button class="btn ghost sm" data-seg-edit="${esc(sg.id)}">Edit</button> <button class="btn ghost sm" data-seg-del="${esc(sg.id)}">Delete</button>` : ''}</td></tr>`)
+      .join('')}</tbody></table></div>`
+      : `<div class="card empty-state"><h2>No segments yet</h2><p class="muted">Start with something like “VIP Gold and up”, “Deposited but quiet for 14 days” or “Players in the UK who haven’t deposited”.</p>${w ? '<button class="btn gold sm" data-seg-new>New segment</button>' : ''}</div>`}`);
+  $$('[data-seg-new]').forEach((b) => b.addEventListener('click', () => segmentDialog(null)));
+  $$('[data-seg-edit]').forEach((b) => b.addEventListener('click', () => segmentDialog(r.segments.find((x) => x.id === b.dataset.segEdit) ?? null)));
+  $$('[data-seg-del]').forEach((b) => b.addEventListener('click', async () => {
+    const sg = r.segments.find((x) => x.id === b.dataset.segDel);
+    if (!sg || !(await confirmDialog(`Delete the segment “${sg.name}”? Campaigns that used it stop finding players.`))) return;
+    try {
+      await call('deleteSegment', { id: sg.id });
+      toast('Segment deleted', 'ok');
+      void segmentsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+}
+
+/** the rule builder: what to check, how, and the value; the count of matching players updates as you type */
+function segmentDialog(sg: SegRow | null) {
+  let rules: SegRule[] = sg ? structuredClone(sg.rules) : [{ field: 'depositCount', op: 'gte', value: 1 }];
+  let match: 'all' | 'any' = sg?.match ?? 'all';
+  const valueInput = (r: SegRule, i: number) => {
+    const f = SEG_FIELDS[r.field];
+    if (f.kind === 'level') return `<select data-sv="${i}">${LEVEL_NAMES.map((n, k) => `<option value="${k}" ${Number(r.value) === k ? 'selected' : ''}>${k === 0 ? 'No level (Bronze)' : esc(n)}</option>`).join('')}</select>`;
+    if (f.kind === 'countries') return countryPicker(`sv${i}`, Array.isArray(r.value) ? r.value : []);
+    if (f.kind === 'bool') return `<select data-sv="${i}"><option value="true" ${r.value !== false ? 'selected' : ''}>Yes</option><option value="false" ${r.value === false ? 'selected' : ''}>No</option></select>`;
+    if (f.kind === 'choice') return `<select data-sv="${i}">${(f.choices ?? []).map((c) => `<option value="${c}" ${r.value === c ? 'selected' : ''}>${r.field === 'stage' ? esc(STAGES[c as Stage].label) : c === 'affiliate' ? 'An affiliate' : c === 'referral' ? 'A friend’s referral' : 'Direct'}</option>`).join('')}</select>`;
+    if (f.kind === 'text') return `<input data-sv="${i}" value="${esc(String(r.value ?? ''))}" placeholder="${r.field === 'tag' ? 'e.g. high-roller' : 'e.g. 9a8csgvf'}">`;
+    const unit = f.kind === 'money' ? '$' : f.kind === 'days' ? 'days' : '';
+    return `<span class="sx-in${unit === '$' ? ' pre' : ''}"><input data-sv="${i}" type="number" min="0" step="any" value="${esc(String(r.value ?? 0))}"><i>${unit}</i></span>`;
+  };
+  const { panel, close } = modal(`<form class="sx" data-segf>
+      <div class="lo sx-head"><span class="lo-ic">${ic('players')}</span><h2>${sg ? `Edit ${esc(sg.name)}` : 'New segment'}</h2><p>Players who match these rules are in it. It updates by itself as players play, deposit and move up levels.</p></div>
+      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(sg?.name ?? '')}" placeholder="e.g. VIP Gold and up, quiet for 14 days"></label></section>
+      <section class="sx-group seg-b"><div class="seg-match">Players who match <select data-match><option value="all" ${match === 'all' ? 'selected' : ''}>all</option><option value="any" ${match === 'any' ? 'selected' : ''}>any</option></select> of these rules</div><div data-rules></div><button type="button" class="btn ghost sm" data-addrule>Add a rule</button></section>
+      <div class="seg-count" data-count>Counting…</div>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${sg ? 'Save segment' : 'Create segment'}</button></div>
+    </form>`);
+  panel.classList.add('sx-panel', 'seg-panel');
+  const box = panel.querySelector<HTMLElement>('[data-rules]')!;
+  const countEl = panel.querySelector<HTMLElement>('[data-count]')!;
+  let seq = 0;
+  let tmr: ReturnType<typeof setTimeout> | undefined;
+  const readCountries = () => rules.forEach((r, i) => {
+    if (SEG_FIELDS[r.field].kind === 'countries') r.value = (box.querySelector<HTMLInputElement>(`input[name="sv${i}"]`)?.value ?? '').split(',').filter(Boolean);
+  });
+  const recount = () => {
+    clearTimeout(tmr);
+    tmr = setTimeout(async () => {
+      readCountries();
+      const mine = ++seq;
+      try {
+        const res = await call<{ count: number; total: number; sample: { name: string; country: string | null; vipLevel: number }[] }>('segmentPreview', { match, rules });
+        if (mine !== seq) return;
+        countEl.innerHTML = `<b>${num(res.count)}</b> of ${num(res.total)} players match now${res.sample.length ? `<span class="muted small"> · e.g. ${res.sample.slice(0, 4).map((x) => esc(x.name)).join(', ')}</span>` : ''}`;
+        countEl.classList.remove('bad');
+      } catch (er) {
+        if (mine !== seq) return;
+        countEl.textContent = errMsg(er);
+        countEl.classList.add('bad');
+      }
+    }, 300);
+  };
+  const draw = () => {
+    box.innerHTML = rules.map((r, i) => `<div class="seg-rule" data-ri="${i}">
+        <select data-sf="${i}">${(Object.entries(SEG_FIELDS) as [SegField, (typeof SEG_FIELDS)[SegField]][]).map(([k, f]) => `<option value="${k}" ${k === r.field ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>
+        <select data-so="${i}">${SEG_FIELDS[r.field].ops.map((o) => `<option value="${o}" ${o === r.op ? 'selected' : ''}>${OP_WORD[o]}</option>`).join('')}</select>
+        <div class="seg-v">${valueInput(r, i)}</div>
+        <button type="button" class="seg-x" data-rx="${i}" aria-label="Remove rule">×</button></div>`).join('') || '<p class="muted small">No rules: everyone with an account.</p>';
+    bindCountryPickers(box);
+    box.querySelectorAll<HTMLInputElement>('.cp input[type=hidden]').forEach((h) => new MutationObserver(recount).observe(h, { attributes: true }));
+    recount();
+  };
+  draw();
+  box.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    const i = Number(t.dataset.sf ?? t.dataset.so ?? t.dataset.sv ?? -1);
+    if (t.dataset.sf !== undefined) {
+      const f = SEG_FIELDS[t.value as SegField];
+      rules[i] = { field: t.value as SegField, op: f.ops[0]!, value: f.kind === 'countries' ? [] : f.kind === 'bool' ? true : f.kind === 'choice' ? f.choices![0]! : f.kind === 'text' ? '' : f.kind === 'level' ? 2 : 0 };
+      return draw();
+    }
+    if (t.dataset.so !== undefined) rules[i]!.op = t.value as SegOp;
+    if (t.dataset.sv !== undefined) {
+      const k = SEG_FIELDS[rules[i]!.field].kind;
+      rules[i]!.value = k === 'bool' ? t.value === 'true' : k === 'text' || k === 'choice' ? t.value : Number(t.value);
+    }
+    recount();
+  });
+  box.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.sv === undefined) return;
+    const i = Number(t.dataset.sv);
+    const k = SEG_FIELDS[rules[i]!.field].kind;
+    rules[i]!.value = k === 'text' ? t.value : Number(t.value);
+    recount();
+  });
+  box.addEventListener('click', (e) => {
+    const x = (e.target as HTMLElement).closest<HTMLElement>('[data-rx]');
+    if (!x) return;
+    readCountries();
+    rules.splice(Number(x.dataset.rx), 1);
+    draw();
+  });
+  panel.querySelector('[data-addrule]')!.addEventListener('click', () => {
+    readCountries();
+    rules.push({ field: 'vipLevel', op: 'gte', value: 2 });
+    draw();
+  });
+  panel.querySelector<HTMLSelectElement>('[data-match]')!.addEventListener('change', (e) => ((match = (e.target as HTMLSelectElement).value as 'all' | 'any'), recount()));
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector<HTMLFormElement>('[data-segf]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    readCountries();
+    try {
+      await call('saveSegment', { segment: { id: sg?.id, name: new FormData(e.target as HTMLFormElement).get('name'), match, rules } });
+      close();
+      toast(sg ? 'Segment saved' : 'Segment created', 'ok');
+      void segmentsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+type Cmp = { id: string; name: string; kind: 'deposit' | 'inactive' | 'now'; segmentId?: string; depositNo?: number; minUsd?: number; inactiveDays?: number; reward: { type: 'cash'; usd?: number; pct?: number; capUsd?: number } | { type: 'spins'; gameIds: string[]; count: number; betUsd: number; days: number }; startsAt?: number; endsAt?: number; status: 'active' | 'paused' | 'ended'; createdAt: number; by: string; sentAt?: number; stats: { players: number; cashUsd: number; spins: number } };
+const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+const cmpWhen = (c: Cmp) => (c.kind === 'deposit' ? `On their ${ORD[c.depositNo ?? 1]} deposit${c.minUsd ? ` of $${num(c.minUsd)}+` : ''}` : c.kind === 'inactive' ? `After ${c.inactiveDays} days without playing` : c.sentAt ? `Sent ${dateTime(c.sentAt)}` : 'Sent once, when you press Send');
+const cmpReward = (c: Cmp) => (c.reward.type === 'spins' ? `${c.reward.count} free spins at $${c.reward.betUsd} on ${c.reward.gameIds.map(gameName).join(', ')}` : c.reward.pct ? `${c.reward.pct}% match up to $${num(c.reward.capUsd ?? 0)}` : `$${num(c.reward.usd ?? 0)} cash`);
+
+async function campaignsPage() {
+  title('Campaigns');
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const [list, segs] = await Promise.all([call<Cmp[]>('campaigns'), call<{ total: number; segments: SegRow[] }>('segments')]);
+  const w = can('marketing:write');
+  const segName = (id?: string) => (id ? segs.segments.find((x) => x.id === id)?.name ?? 'Deleted segment' : 'Everyone with an account');
+  const statusPill2 = (c: Cmp) => `<span class="pill ${c.status === 'active' ? 'good' : ''}">${c.status === 'active' ? 'Running' : c.status === 'paused' ? (c.kind === 'now' && !c.sentAt ? 'Ready to send' : 'Paused') : 'Ended'}</span>`;
+  page(`
+    <div class="page-h"><p class="muted">Rewards aimed at a segment: a bonus on a player’s 1st, 2nd or 3rd deposit, a win-back for players who’ve gone quiet, or a one-off gift sent now. Each player gets a campaign once. Cash goes on their balance as a bonus; free spins appear in the game.</p>${w ? '<button class="btn gold sm" data-cmp-new>New campaign</button>' : ''}</div>
+    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Campaign</th><th>When</th><th>Who</th><th>Reward</th><th class="r">Players</th><th class="r">Cost</th><th></th></tr></thead><tbody>${list
+      .map((c) => `<tr class="${c.status === 'ended' ? 'muted' : ''}"><td><b>${esc(c.name)}</b> ${statusPill2(c)}</td><td class="small">${esc(cmpWhen(c))}</td><td class="small">${esc(segName(c.segmentId))}</td><td class="small">${esc(cmpReward(c))}</td><td class="r num">${num(c.stats.players)}</td><td class="r num">${c.stats.cashUsd ? `$${c.stats.cashUsd.toLocaleString('en-US')}` : c.stats.spins ? `${num(c.stats.spins)} spins` : '—'}</td>
+        <td class="r nowrap">${w ? `${c.kind === 'now' && !c.sentAt ? `<button class="btn gold sm" data-cmp-send="${esc(c.id)}">Send</button> ` : c.status === 'active' ? `<button class="btn ghost sm" data-cmp-st="${esc(c.id)}" data-v="paused">Pause</button> ` : c.status === 'paused' && c.kind !== 'now' ? `<button class="btn ghost sm" data-cmp-st="${esc(c.id)}" data-v="active">Resume</button> ` : ''}${c.status !== 'ended' ? `<button class="btn ghost sm" data-cmp-edit="${esc(c.id)}">Edit</button> ` : ''}` : ''}<button class="btn ghost sm" data-cmp-res="${esc(c.id)}">Results</button></td></tr>`)
+      .join('')}</tbody></table></div>`
+      : `<div class="card empty-state"><h2>No campaigns yet</h2><p class="muted">For example: 50% on the second deposit up to $100, 20 free spins for players quiet for 14 days, or a Christmas gift to VIP Gold and up.</p>${w ? '<button class="btn gold sm" data-cmp-new>New campaign</button>' : ''}</div>`}
+    ${segs.segments.length ? '' : '<p class="muted small">Tip: make a segment first (Marketing → Segments) to aim a campaign at a group of players.</p>'}`);
+  $$('[data-cmp-new]').forEach((b) => b.addEventListener('click', () => campaignDialog(null, segs)));
+  $$('[data-cmp-edit]').forEach((b) => b.addEventListener('click', () => campaignDialog(list.find((x) => x.id === b.dataset.cmpEdit) ?? null, segs)));
+  $$('[data-cmp-st]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await call('campaignStatus', { id: b.dataset.cmpSt, status: b.dataset.v });
+      toast(b.dataset.v === 'active' ? 'Campaign running' : 'Campaign paused', 'ok');
+      void campaignsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+  $$('[data-cmp-send]').forEach((b) => b.addEventListener('click', async () => {
+    const c = list.find((x) => x.id === b.dataset.cmpSend)!;
+    const n = c.segmentId ? segs.segments.find((x) => x.id === c.segmentId)?.count ?? 0 : segs.total;
+    if (!(await confirmDialog(`Send “${c.name}” to ${num(n)} player${n === 1 ? '' : 's'} now? Each gets ${cmpReward(c)}. This can’t be undone.`))) return;
+    try {
+      const r = await call<{ given: number; of: number }>('sendCampaign', { id: c.id });
+      toast(`Sent to ${num(r.given)} player${r.given === 1 ? '' : 's'}`, 'ok');
+      void campaignsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+  $$('[data-cmp-res]').forEach((b) => b.addEventListener('click', async () => {
+    const r = await call<{ campaign: Cmp; players: number; playedSince: number; depositedSince: number; lastDepositsUsd: number }>('campaignResults', { id: b.dataset.cmpRes });
+    const c = r.campaign;
+    const row = (k: string, v: string, d: string) => `<div class="sx-row"><span class="sx-t"><b>${k}</b><small>${d}</small></span><b class="num">${v}</b></div>`;
+    const { panel, close } = modal(`<div class="sx"><div class="lo sx-head"><span class="lo-ic">${ic('reports')}</span><h2>${esc(c.name)}</h2><p>${esc(cmpWhen(c))} · ${esc(segName(c.segmentId))} · ${esc(cmpReward(c))}</p></div>
+      <section class="sx-group">${row('Players who got it', num(r.players), 'Once each')}${row('Cash given', `$${c.stats.cashUsd.toLocaleString('en-US')}`, 'Counts as bonus cost')}${row('Free spins given', num(c.stats.spins), 'What they paid out shows in Bonus cost')}</section>
+      <section class="sx-group">${row('Played since', r.players ? `${num(r.playedSince)} (${pct(r.playedSince / r.players)})` : '—', 'Played a real-money round after getting it')}${row('Deposited since', r.players ? `${num(r.depositedSince)} (${pct(r.depositedSince / r.players)})` : '—', `Their latest deposits add up to $${r.lastDepositsUsd.toLocaleString('en-US')}`)}</section>
+      <div class="lo-btns one"><button class="lo-cancel" data-x>Close</button></div></div>`);
+    panel.classList.add('sx-panel');
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+  }));
+}
+
+function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[] }, pre?: Partial<Cmp>, after?: () => void) {
+  const d = (c ?? pre ?? null) as Cmp | null;
+  const NO_FREE = ['crash', 'chicken', 'blackjack', 'craps'];
+  const ok = games.filter((g) => g.status === 'live' && !NO_FREE.includes(g.mechanic));
+  const r = d?.reward;
+  const rt = r?.type === 'spins' ? 'spins' : r && 'pct' in r && r.pct ? 'match' : 'cash';
+  const sel = (r && r.type === 'spins' ? r.gameIds : [ok[0]?.id]).filter(Boolean) as string[];
+  const nrow = (k: string, t: string, d: string, unit: string, v: number | string, attrs = 'min="0" step="any"') => `<label class="sx-row"><span class="sx-t"><b>${t}</b><small>${d}</small></span><span class="sx-in${unit === '$' ? ' pre' : ''}"><input name="${k}" type="number" ${attrs} value="${v}" inputmode="decimal"><i>${unit}</i></span></label>`;
+  const day = (t?: number) => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 10) : '');
+  const { panel, close } = modal(`<form class="sx" data-cmpf>
+      <div class="lo sx-head"><span class="lo-ic">${ic('bolt')}</span><h2>${c ? `Edit ${esc(c.name)}` : 'New campaign'}</h2><p>Each player gets it once. Cash goes on their balance as a bonus and counts in Bonus cost.</p></div>
+      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(d?.name ?? '')}" placeholder="e.g. Second deposit 50% up to $100"></label></section>
+      <div class="seg cmp-kind">${([['deposit', 'On a deposit'], ['inactive', 'Win back quiet players'], ['now', 'Send now']] as const).map(([k, l]) => `<button type="button" data-ck="${k}" class="${(d?.kind ?? 'deposit') === k ? 'on' : ''}" ${c ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+      <section class="sx-group" data-kp="deposit">
+        <label class="sx-row"><span class="sx-t"><b>Which deposit</b><small>First deposit, second, third…</small></span><span class="sx-sel"><select name="depositNo">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(d?.depositNo ?? 2) === n ? 'selected' : ''}>${ORD[n]![0]!.toUpperCase() + ORD[n]!.slice(1)} deposit</option>`).join('')}</select></span></label>
+        ${nrow('minUsd', 'Smallest deposit that counts', 'Smaller deposits don’t get it', '$', d?.minUsd ?? 20)}
+      </section>
+      <section class="sx-group" data-kp="inactive" hidden>${nrow('inactiveDays', 'Quiet for', 'No real-money play for this many days', 'days', d?.inactiveDays ?? 14, 'min="3" max="365" step="1"')}</section>
+      <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Who</b><small>A saved segment (Marketing → Segments)</small></span><span class="sx-sel cmp-who"><select name="segmentId"><option value="">Everyone with an account (${num(segs.total)})</option>${segs.segments.map((sg) => `<option value="${esc(sg.id)}" ${d?.segmentId === sg.id ? 'selected' : ''}>${esc(sg.name)} (${num(sg.count)})</option>`).join('')}</select></span></label></section>
+      <div class="seg cmp-rt">${([['cash', 'Cash'], ['match', 'Deposit match'], ['spins', 'Free spins']] as const).map(([k, l]) => `<button type="button" data-rt="${k}" class="${rt === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <section class="sx-group" data-rp="cash">${nrow('usd', 'Cash', 'Paid onto their balance', '$', r && r.type === 'cash' && r.usd ? r.usd : 10)}</section>
+      <section class="sx-group" data-rp="match" hidden>${nrow('pct', 'Match', 'Of the deposit', '%', r && r.type === 'cash' && r.pct ? r.pct : 50, 'min="1" max="500" step="any"')}${nrow('capUsd', 'Up to', 'The most it pays', '$', r && r.type === 'cash' && r.capUsd ? r.capUsd : 100)}</section>
+      <section class="sx-group sx-stack" data-rp="spins" hidden><h4>Games</h4><div class="gf-games">${ok.map((g) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${sel.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}</span></label>`).join('')}</div></section>
+      <section class="sx-group" data-rp="spins" hidden>${nrow('count', 'How many', 'Spins or bets', '×', r && r.type === 'spins' ? r.count : 20, 'min="1" max="500" step="1"')}${nrow('betUsd', 'Value of each', 'The bet each one plays at', '$', r && r.type === 'spins' ? r.betUsd : 0.5)}${nrow('days', 'Expires after', 'Unused ones disappear', 'days', r && r.type === 'spins' ? r.days : 7, 'min="1" max="90" step="1"')}</section>
+      <section class="sx-group sx-stack" data-kp-dates><h4>When it runs (optional)</h4><div class="sx-two"><label>From<input type="date" name="from" value="${day(d?.startsAt)}"></label><label>Until<input type="date" name="until" value="${day(d?.endsAt)}"></label></div></section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${c ? 'Save' : 'Create campaign'}</button></div>
+    </form>`);
+  panel.classList.add('sx-panel', 'cmp-panel');
+  let kind: Cmp['kind'] = d?.kind ?? 'deposit';
+  let rtype: 'cash' | 'match' | 'spins' = rt;
+  const sync = () => {
+    panel.querySelectorAll<HTMLElement>('[data-kp]').forEach((x) => (x.hidden = x.dataset.kp !== kind));
+    panel.querySelector<HTMLElement>('[data-kp-dates]')!.hidden = kind === 'now';
+    if (kind !== 'deposit' && rtype === 'match') rtype = 'cash';
+    panel.querySelector<HTMLElement>('[data-rt="match"]')!.hidden = kind !== 'deposit';
+    panel.querySelectorAll('[data-rt]').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.rt === rtype));
+    panel.querySelectorAll<HTMLElement>('[data-rp]').forEach((x) => (x.hidden = x.dataset.rp !== rtype));
+  };
+  sync();
+  panel.querySelectorAll<HTMLElement>('[data-ck]').forEach((b) => b.addEventListener('click', () => {
+    kind = b.dataset.ck as Cmp['kind'];
+    panel.querySelectorAll('[data-ck]').forEach((x) => x.classList.toggle('on', x === b));
+    sync();
+  }));
+  panel.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => b.addEventListener('click', () => ((rtype = b.dataset.rt as typeof rtype), sync())));
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector<HTMLFormElement>('[data-cmpf]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const n = (k: string) => Number(f.get(k) ?? 0);
+    const reward = rtype === 'spins' ? { type: 'spins', gameIds: f.getAll('g').map(String), count: n('count'), betUsd: n('betUsd'), days: n('days') } : rtype === 'match' ? { type: 'cash', pct: n('pct'), capUsd: n('capUsd') } : { type: 'cash', usd: n('usd') };
+    const date = (k: string, end = false) => (f.get(k) ? new Date(`${f.get(k)}T${end ? '23:59:59' : '00:00:00'}`).getTime() : undefined);
+    try {
+      await call('saveCampaign', { campaign: { id: c?.id, name: f.get('name'), kind, segmentId: f.get('segmentId') || undefined, depositNo: n('depositNo'), minUsd: n('minUsd'), inactiveDays: n('inactiveDays'), reward, startsAt: kind === 'now' ? undefined : date('from'), endsAt: kind === 'now' ? undefined : date('until', true) } });
+      close();
+      toast(c ? 'Campaign saved' : kind === 'now' ? 'Campaign ready: press Send when you want it to go out' : 'Campaign running', 'ok');
+      void (after ? after() : campaignsPage());
     } catch (er) {
       toast(errMsg(er), 'err');
     }
@@ -566,7 +901,7 @@ function layout() {
       <nav data-area-menu aria-label="Back office"></nav>
     </div>
     <div class="nav-foot">
-      <a href="../" class="navlink">${ic('lobby')}<span>Open lobby</span></a>
+      <a href="../" class="open-site" target="_blank" rel="noopener" title="Opens the lobby in a new tab"><img src="../brand/raw-casino-logo.png" alt="">Open Raw Casino<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
       <div class="me"><button class="me-btn" data-mylogin title="Your email and password"><span class="av">${esc(me.name.slice(0, 1))}</span><span><b>${esc(me.name)}</b><small>${esc(me.email)}</small></span></button><button data-logout aria-label="Sign out" title="Sign out">${ic('logout')}</button></div>
     </div>
   </aside>
@@ -656,6 +991,9 @@ async function route() {
     else if (page === 'rgs') await rgsPage();
     else if (page === 'recon') await reconPage(q);
     else if (page === 'promos') await promosPage();
+    else if (page === 'segments') await segmentsPage();
+    else if (page === 'campaigns') await campaignsPage();
+    else if (page === 'churn') await churnPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
@@ -5315,23 +5653,33 @@ function biFunnel(r: BiReport) {
     ['Played for real', f.playedReal, ''],
   ];
   const max = Math.max(1, f.landed);
+  // each step against the one before: how many made it, and how many dropped off there
   const rows = steps
     .map(([label, n, note], i) => {
       const prev = i ? steps[i - 1]![1] : 0;
-      const step = i && prev ? `<em>${pct(n / prev)} of the step before</em>` : note ? `<em>${esc(note)}</em>` : '';
-      return `<div class="fn-row"><span class="fn-l"><b>${label}</b>${step}</span><span class="fn-bar"><i style="width:${Math.max(n ? 1.5 : 0, (n / max) * 100)}%"></i></span><span class="fn-n"><b>${num(n)}</b><small>${f.landed ? pct(n / f.landed) : '—'}</small></span></div>`;
+      const lost = i && prev ? Math.max(0, prev - n) : 0;
+      const sub = i && prev ? `<em>${pct(n / prev)} of the step before${lost ? ` · <span class="fn-drop">${num(lost)} dropped off (${pct(lost / prev)})</span>` : ''}</em>` : note ? `<em>${esc(note)}</em>` : '';
+      return `<div class="fn-row"><span class="fn-l"><b>${label}</b>${sub}</span><span class="fn-bar"><i style="width:${Math.max(n ? 1.5 : 0, (n / max) * 100)}%"></i></span><span class="fn-n"><b>${num(n)}</b><small>${f.landed ? pct(n / f.landed) : '—'}</small></span></div>`;
     })
     .join('');
-  const tm = (label: string, v: number | null, n: number, hint: string) => `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${dur(v)}</b><span class="delta muted">${n ? `median of ${num(n)} player${n === 1 ? '' : 's'}` : 'no one yet'}</span></div>`;
+  // the biggest drop between two steps: where the most players are lost
+  let worst = { at: '', lost: 0, share: 0 };
+  steps.forEach(([label, n], i) => {
+    const prev = i ? steps[i - 1]![1] : 0;
+    if (i && prev && prev - n > worst.lost) worst = { at: `${steps[i - 1]![0]} → ${label}`, lost: prev - n, share: (prev - n) / prev };
+  });
+  const tm = (label: string, k: 'landToSignup' | 'signupToFtd' | 'ftdToPlay' | 'signupToPlay', hint: string) => `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${dur(t[k])}</b><span class="delta muted">${t.n[k] ? `typical (median) of ${num(t.n[k])} · average ${dur(t.avg?.[k] ?? null)}` : 'no one yet'}</span></div>`;
   return `<section class="cols2 bi-fn">
-      <div class="card"><div class="card-h"><h2>From landing to playing</h2><span class="muted small">Everyone who first landed ${r.days === 1 ? 'today' : `in the last ${r.days} days`}, signed in or not</span></div>${rows}</div>
+      <div class="card"><div class="card-h"><h2>From landing to playing</h2><span class="muted small">Everyone who first landed ${r.days === 1 ? 'today' : `in the last ${r.days} days`}, signed in or not</span></div>${rows}
+        ${worst.lost ? `<p class="fn-worst">Biggest drop-off: <b>${esc(worst.at)}</b>, ${num(worst.lost)} players (${pct(worst.share)}).</p>` : ''}</div>
       <div class="card"><div class="card-h"><h2>Where visitors came from</h2><a class="lnk small" href="#/bigeo">Countries →</a></div>${visitTable(r.visits.source, 'Source', esc)}</div>
     </section>
-    <section class="kpis four">
-      ${tm('Landing to sign-up', t.landToSignup, t.n.landToSignup, 'How long from first landing on the site to creating an account')}
-      ${tm('Sign-up to first deposit', t.signupToFtd, t.n.signupToFtd, 'From creating an account to the first deposit')}
-      ${tm('First deposit to first real game', t.ftdToPlay, t.n.ftdToPlay, 'From the first deposit to the first real-money round')}
-      ${tm('Sign-up to first real game', t.signupToPlay, t.n.signupToPlay, 'From creating an account to the first real-money round')}
+    <section class="kpis five">
+      <div class="kpi" title="Visitors who came once and left without playing a demo, opening sign-up or signing up"><span>Bounce rate</span><b>${f.landed ? pct(f.bounced / f.landed) : '—'}</b><span class="delta muted">${f.landed ? `${num(f.bounced)} of ${num(f.landed)} left without doing anything` : 'no visitors yet'}</span></div>
+      ${tm('Landing to sign-up', 'landToSignup', 'From first landing on the site to creating an account')}
+      ${tm('Sign-up to first deposit', 'signupToFtd', 'From creating an account to the first deposit')}
+      ${tm('First deposit to first game', 'ftdToPlay', 'From the first deposit to the first real-money round')}
+      ${tm('Sign-up to first real game', 'signupToPlay', 'From creating an account to the first real-money round')}
     </section>`;
 }
 /** visitors by source, country or device: how many landed, signed up and deposited */

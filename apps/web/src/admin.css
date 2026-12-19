@@ -1519,7 +1519,7 @@ body.bo .modal-panel .kicker { color: var(--muted); font-family: inherit; text-t
 body.bo .kpi.kpi-act { position: relative; }
 body.bo .kpi.kpi-act > .btn { position: absolute; top: 14px; right: 14px; }
 body.bo .sx-sel { flex: none; width: 168px; }
-body.bo .sx-sel select { width: 100%; height: 40px; min-height: 40px; background: #232a31; border-radius: 10px; font-weight: 600; }
+body.bo .sx-sel select { width: 100%; height: 40px; min-height: 40px; background-color: #232a31; border-radius: 10px; font-weight: 600; }
 body.bo .sx-note { padding: 12px 14px; border-radius: 12px; background: #12161a; color: var(--text-2); font-size: 13px; line-height: 1.5; }
 body.bo .sx-note b { color: var(--text); }
 body.bo .sx-reason { display: grid; gap: 8px; margin: 0; font-size: 13.5px; color: var(--text); }
@@ -1617,3 +1617,67 @@ body.bo .seg .seg-live i { width: 7px; height: 7px; border-radius: 50%; backgrou
 body.bo .seg .seg-live.on i { animation: seg-pulse 1.6s ease-in-out infinite; }
 @keyframes seg-pulse { 50% { opacity: .35; } }
 body.bo .page-h .row-btns { flex-wrap: nowrap; flex: none; }
+
+/* sidebar: open the casino, a small Raw Casino lock-up */
+body.bo .open-site { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 10px; color: var(--text-2); text-decoration: none; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+body.bo .open-site img { height: 20px; width: auto; flex: none; }
+body.bo .open-site .ic { width: 14px; height: 14px; margin-left: auto; color: var(--muted); }
+body.bo .open-site:hover { background: #1a1f24; color: var(--text); }
+
+/* segments and campaigns */
+body.bo .modal-panel.sx-panel.seg-panel, body.bo .modal-panel.sx-panel.cmp-panel { width: min(720px, 100%); }
+body.bo .seg-b { padding: 12px; gap: 10px; }
+body.bo .seg-match { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); }
+body.bo .seg-match select { width: auto; height: 34px; min-height: 34px; background-color: #232a31; }
+body.bo .seg-rule { display: grid; grid-template-columns: 1.3fr 1fr 1.4fr 36px; gap: 8px; align-items: start; padding: 6px 0; }
+body.bo .seg-rule select, body.bo .seg-rule input:not([type=hidden]) { height: 40px; min-height: 40px; background-color: #232a31; border-radius: 10px; width: 100%; }
+body.bo .seg-rule .sx-in { width: 100%; }
+body.bo .seg-rule .cp-chips { background: #232a31; min-height: 40px; }
+body.bo .seg-x { height: 40px; border-radius: 10px; background: #232a31; color: var(--text-2); font-size: 18px; border: 0; cursor: pointer; }
+body.bo .seg-x:hover { background: #2c343c; color: var(--text); }
+body.bo .seg-count { padding: 12px 14px; border-radius: 12px; background: #12161a; font-size: 14px; text-align: center; }
+body.bo .seg-count.bad { color: #f47478; }
+body.bo .cmp-kind, body.bo .cmp-rt { justify-self: center; }
+body.bo .cmp-who { width: 260px; }
+body.bo .seg [hidden] { display: none !important; }
+body.bo .lo-btns.one { grid-template-columns: 1fr; }
+body.bo .empty-state { display: grid; justify-items: start; gap: 10px; padding: 28px; }
+body.bo .empty-state h2 { margin: 0; }
+@media (max-width: 640px) { body.bo .seg-rule { grid-template-columns: 1fr 36px; } body.bo .seg-rule > select, body.bo .seg-rule > .seg-v { grid-column: 1; } }
+body.bo .fn-drop { color: #f47478; }
+body.bo .fn-worst { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #12161a; font-size: 13px; color: var(--text-2); }
+body.bo .fn-worst b { color: var(--text); }
+
+/* churn & win-back */
+body.bo .ch-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+body.bo .ch-st { display: grid; gap: 4px; text-align: left; padding: 16px; border-radius: 14px; background: var(--panel, #171b1f); border: 1px solid transparent; color: var(--text); cursor: pointer; font: inherit; position: relative; overflow: hidden; }
+body.bo .ch-st[data-nofilter] { cursor: default; }
+body.bo .ch-st::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--chc, #4b5563); }
+body.bo .ch-st.on { border-color: #3a434c; background: #1d2328; }
+body.bo .ch-k { font-size: 12.5px; color: var(--text-2); }
+body.bo .ch-st b { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+body.bo .ch-s, body.bo .ch-v { font-size: 12px; color: var(--muted); }
+body.bo .ch-v { color: var(--text-2); }
+body.bo .st-new { --chc: #60a5fa; } body.bo .st-active { --chc: #34d399; } body.bo .st-atRisk { --chc: #f59e8b; }
+body.bo .st-lapsed { --chc: #f47478; } body.bo .st-dormant { --chc: #8b95a1; } body.bo .st-noDeposit { --chc: #a78bfa; }
+body.bo .ch-st span { background: none; padding: 0; border: 0; height: auto; }
+body.bo .ch-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+body.bo .ch-tag::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--chc, #4b5563); }
+body.bo .ch-big { display: grid; gap: 4px; margin: 4px 0 16px; }
+body.bo .ch-big b { font-size: 34px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+body.bo .ch-big span { color: var(--text-2); font-size: 13.5px; }
+body.bo .ch-split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+body.bo .ch-split div { display: grid; gap: 2px; padding: 12px; border-radius: 12px; background: #12161a; }
+body.bo .ch-split span { font-size: 12.5px; color: var(--text-2); }
+body.bo .ch-split b { font-size: 18px; font-variant-numeric: tabular-nums; }
+body.bo .ch-split small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+body.bo .ch-wb { display: grid; gap: 6px; margin-top: 14px; }
+body.bo .ch-wbi { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; background: #12161a; color: var(--text); text-decoration: none; font-size: 13px; }
+body.bo .ch-wbi span { color: var(--muted); }
+body.bo .ch-plays { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+body.bo .ch-play { display: grid; align-content: start; gap: 8px; padding: 14px; border-radius: 12px; background: #12161a; }
+body.bo .ch-play b { font-size: 14px; }
+body.bo .ch-play p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+body.bo .ch-play .btn { justify-self: start; margin-top: 4px; }
+body.bo .ch-none { padding: 18px 4px; }
+@media (max-width: 1200px) { body.bo .ch-stages { grid-template-columns: repeat(3, 1fr); } body.bo .ch-plays { grid-template-columns: repeat(2, 1fr); } }
