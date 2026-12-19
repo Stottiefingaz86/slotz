@@ -2324,6 +2324,7 @@ function paintBanners(cards: string) {
     <button class="gbn-arrow prev" data-gbn="-1" aria-label="Previous">${svg('chevl')}</button>
     <button class="gbn-arrow next" data-gbn="1" aria-label="Next">${svg('chev')}</button>`;
   const track = $('[data-gbn-track]');
+  zapAll(track);
   // every banner gets the promo hero's foil: a holographic sheen that follows the pointer, and a slow light sweep
   track.querySelectorAll<HTMLElement>('.gbn-card').forEach((c) => {
     c.insertAdjacentHTML('beforeend', '<i class="gbn-holo" aria-hidden="true"></i><i class="gbn-glare" aria-hidden="true"></i>');
@@ -2462,7 +2463,9 @@ function rbToast(earned: number) {
   toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards${bx ? ` (×${bx.x} ${bx.name}, ${boostWhen(bx)})` : ''}`, 'ok', { title: bx ? `Rakeback earned · ×${bx.x}` : 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
 }
 /** free spins given to the player and not yet played: Rewards lists them with Play */
-type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string; started?: boolean; queued?: boolean; gameIds?: string[]; pack?: boolean };
+type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string; started?: boolean; queued?: boolean; gameIds?: string[]; pack?: boolean; kind?: 'spins' | 'bets' };
+/** "Free Spins" on slots, "Free Bets" on roulette, blackjack, dice and the other games without reels */
+const fsWord = (f: { kind?: string }, cap = true) => (f.kind === 'bets' ? (cap ? 'Free Bets' : 'free bets') : cap ? 'Free Spins' : 'free spins');
 let spinsCache: FreeSpins[] = [];
 const spinEach = (f: { bet: number; currency: string }) => `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
 /** free spins play one set at a time per game. Before a new set is played, check for a set already under way on that game:
@@ -2477,11 +2480,11 @@ async function finishFirst(gameId: string, next: { title: string; sub: string },
     const { panel, close } = modal(
       `<div class="ob-spins ff">
         <div class="ob-spins-art ob-foil ff-art">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
-          <div class="ob-art-c"><span class="ob-sticker">One set at a time</span><b class="ob-big">${busy.left}<small>free spins left</small></b><p>on <b>${esc(g?.name ?? busy.gameName)}</b> at ${spinEach(busy)} each</p></div></div>
+          <div class="ob-art-c"><span class="ob-sticker">One set at a time</span><b class="ob-big">${busy.left}<small>${fsWord(busy, false)} left</small></b><p>on <b>${esc(g?.name ?? busy.gameName)}</b> at ${spinEach(busy)} each</p></div></div>
         <div class="ob">
           <p class="ob-sub">Finish these first. Your new ones start straight after, automatically.</p>
           <div class="ff-q">
-            <div class="ff-row now"><span class="ff-k">Playing now</span><b>${busy.left} free spins</b><small>${spinEach(busy)} each</small></div>
+            <div class="ff-row now"><span class="ff-k">Playing now</span><b>${busy.left} ${fsWord(busy, false)}</b><small>${spinEach(busy)} each</small></div>
             <div class="ff-row"><span class="ff-k">Up next</span><b>${esc(next.title)}</b><small>${esc(next.sub)}</small></div>
           </div>
           <button class="ob-go" data-ff-go>Play ${esc(g?.name ?? busy.gameName)}</button>
@@ -2515,7 +2518,7 @@ async function loadRewards() {
   // free spins awarded: a notification, once per award, that plays them
   for (const f of spinsCache) {
     const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
-    addNote({ id: `fs-${f.id}`, kind: 'spins', title: `You've been awarded ${f.total} free spins`, body: `On ${f.gameName}, ${each} each. Tap to play them.`, go: `data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}"` });
+    addNote({ id: `fs-${f.id}`, kind: 'spins', title: `You've been awarded ${f.total} ${fsWord(f, false)}`, body: `On ${f.gameName}, ${each} each. Tap to play them.`, go: `data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}"` });
   }
   // the badge counts rewards ready to claim, free spins to play and pack prizes waiting to be played
   const ready = rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()).length + spinsCache.length + unclaimed().length;
@@ -2544,8 +2547,8 @@ function renderRewards() {
         const each = `$${money(f.bet, f.currency).replace(` ${f.currency}`, '')}`;
         // a set waiting behind one under way on the same game: it starts by itself when that one is done
         return f.queued
-          ? `<div class="rw-row rw-fs"><span class="rw-ic">${svg('slots')}</span><div class="rw-t"><b>${f.left} Free Spins</b><small>${esc(f.gameName)} · ${each} each · up next, after your current spins</small></div><button class="btn-claim next" data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}">Up next</button></div>`
-          : `<div class="rw-row rw-fs"><span class="rw-ic">${svg('slots')}</span><div class="rw-t"><b>${f.left} Free Spins</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}">Play</button></div>`;
+          ? `<div class="rw-row rw-fs"><span class="rw-ic">${svg(f.kind === 'bets' ? 'buy' : 'slots')}</span><div class="rw-t"><b>${f.left} ${fsWord(f)}</b><small>${esc(f.gameName)} · ${each} each · up next, after your current spins</small></div><button class="btn-claim next" data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}">Up next</button></div>`
+          : `<div class="rw-row rw-fs"><span class="rw-ic">${svg(f.kind === 'bets' ? 'buy' : 'slots')}</span><div class="rw-t"><b>${f.left} ${fsWord(f)}</b><small>${esc(f.gameName)} · ${each} each · ${until(f.expiresAt)} left</small></div><button class="btn-claim" data-fs-play="${esc(f.gameId)}" data-fs-grant="${esc(f.id)}">Play</button></div>`;
       }).join('')}</div>`
     : '';
   if (rwTab === 'prizes') {
@@ -2997,7 +3000,139 @@ function boostArt(b: LobbyBoost) {
 const boostKindL = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-ups');
 const boostKind = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-up bonus');
 /** the multiplier as a holographic sticker (×2, ×10) */
-const boostX = (b: LobbyBoost, cls = '') => `<span class="bst-big ${cls}${String(b.x).length > 1 ? ' long' : ''}" aria-hidden="true">X${b.x}</span>`;
+let boostSvgN = 0;
+/** the multiplier: "X2" in holographic foil, with Power Monger's lightning surging around it (see zapAround) */
+function boostX(b: LobbyBoost, cls = '') {
+  const t = `X${b.x}`;
+  const k = `bz${++boostSvgN}`;
+  const w = 20 + t.length * 86;
+  return `<span class="bst-stamp ${cls}${t.length > 2 ? ' long' : ''}" data-zap="${boostLive(b) ? 1 : 0}"><svg class="bst-num" viewBox="0 0 ${w} 118" aria-hidden="true">
+    <defs><linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c7e6"/><stop offset=".3" stop-color="#c6b8ff"/><stop offset=".55" stop-color="#a9d8ff"/><stop offset=".8" stop-color="#bff3df"/><stop offset="1" stop-color="#ffd9ec"/><animateTransform attributeName="gradientTransform" type="rotate" values="0 .5 .5;40 .5 .5;0 .5 .5" dur="6s" repeatCount="indefinite"/></linearGradient></defs>
+    <text class="bz-fill" x="${w - 8}" y="96" text-anchor="end" fill="url(#${k}g)">${t}</text></svg></span>`;
+}
+/**
+ * Lightning around a boost's multiplier, the way Power Monger draws it (packages/engine/src/arcs.ts): each bolt is a
+ * midpoint-displaced zig-zag, re-randomised ~14 times a second so it crackles, stroked three times (a wide faint glow,
+ * a coloured stroke, a white-hot core) with the odd fork. Bolts surge along an ellipse around the number and jump
+ * across it. A canvas per stamp, drawn only while it's on screen; none at all with reduced motion.
+ */
+type ZP = { x: number; y: number };
+function zagged(a: ZP, b: ZP, jag: number, depth: number): ZP[] {
+  let pts = [a, b];
+  let amp = Math.hypot(b.x - a.x, b.y - a.y) * jag;
+  for (let d = 0; d < depth; d++) {
+    const next: ZP[] = [pts[0]!];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p = pts[i]!, q = pts[i + 1]!;
+      const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
+      const off = (Math.random() - 0.5) * 2 * amp;
+      next.push({ x: (p.x + q.x) / 2 + (-dy / l) * off, y: (p.y + q.y) / 2 + (dx / l) * off }, q);
+    }
+    pts = next;
+    amp *= 0.55;
+  }
+  return pts;
+}
+const ZAP_COLORS = ['#c6b8ff', '#a9d8ff', '#f6c7e6', '#bff3df'];
+function zapAround(stamp: HTMLElement) {
+  if (stamp.dataset.zapOn || stamp.dataset.zap !== '1' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  stamp.dataset.zapOn = '1';
+  const cv = document.createElement('canvas');
+  cv.className = 'bst-zapc';
+  stamp.prepend(cv);
+  const ctx = cv.getContext('2d')!;
+  type Bolt = { pts: () => ZP[]; age: number; life: number; color: string; width: number; jag: number; next: number; route: ZP[] };
+  const bolts: Bolt[] = [];
+  let W = 0, H = 0, dpr = 1, visible = true, last = performance.now(), spawn = 0;
+  const size = () => {
+    const r = cv.getBoundingClientRect();
+    dpr = Math.min(2, devicePixelRatio || 1);
+    W = r.width;
+    H = r.height;
+    cv.width = Math.max(1, Math.round(W * dpr));
+    cv.height = Math.max(1, Math.round(H * dpr));
+  };
+  // a point on the ellipse around the number (the canvas reaches past the stamp on every side)
+  const ring = (a: number, k = 1): ZP => ({ x: W / 2 + Math.cos(a) * W * 0.36 * k, y: H / 2 + Math.sin(a) * H * 0.3 * k });
+  const add = () => {
+    const color = ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]!;
+    if (Math.random() < 0.6) {
+      // a surge crawling round part of the ring
+      const a0 = Math.random() * Math.PI * 2, span = 0.9 + Math.random() * 1.6, k = 0.92 + Math.random() * 0.2;
+      const path = Array.from({ length: 6 }, (_, i) => ring(a0 + (span * i) / 5, k));
+      bolts.push({ pts: () => path, age: 0, life: 0.35 + Math.random() * 0.3, color, width: 1.6, jag: 0.08, next: 0, route: [] });
+    } else {
+      // a bolt jumping across, from one side of the ring to the other
+      const a0 = Math.random() * Math.PI * 2;
+      const from = ring(a0, 1.05), to = ring(a0 + Math.PI * (0.7 + Math.random() * 0.6), 1.05);
+      bolts.push({ pts: () => [from, to], age: 0, life: 0.25 + Math.random() * 0.2, color, width: 1.3, jag: 0.16, next: 0, route: [] });
+    }
+  };
+  const io = new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting));
+  io.observe(stamp);
+  const frame = (now: number) => {
+    if (!stamp.isConnected) return void io.disconnect();
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!visible || document.hidden) return;
+    if (!W) size();
+    spawn -= dt;
+    if (spawn <= 0) {
+      add();
+      if (Math.random() < 0.35) add();
+      spawn = 0.12 + Math.random() * 0.5;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i]!;
+      b.age += dt;
+      if (b.age >= b.life) {
+        bolts.splice(i, 1);
+        continue;
+      }
+      const k = b.age / b.life;
+      ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+      // crackle: a new zig-zag about 14 times a second
+      b.next -= dt;
+      if (b.next <= 0 || !b.route.length) {
+        b.next = 0.07;
+        const src = b.pts();
+        b.route = [];
+        for (let s = 0; s < src.length - 1; s++) {
+          const seg = zagged(src[s]!, src[s + 1]!, b.jag, 5);
+          b.route.push(...(s ? seg.slice(1) : seg));
+        }
+      }
+      const stroke = (w: number, color: string, a: number, pts = b.route) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0]!.x, pts[0]!.y);
+        for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j]!.x, pts[j]!.y);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha *= a;
+        ctx.lineWidth = w;
+        ctx.stroke();
+        ctx.globalAlpha /= a;
+      };
+      stroke(b.width * 4.5, b.color, 0.16);
+      stroke(b.width * 1.8, b.color, 0.75);
+      stroke(b.width * 0.6, '#ffffff', 1);
+      // a fork now and then
+      if (b.route.length > 8 && Math.random() < 0.3) {
+        const p0 = b.route[2 + Math.floor(Math.random() * (b.route.length - 4))]!;
+        const dir = Math.random() * Math.PI * 2, len = 8 + Math.random() * 16;
+        stroke(b.width * 0.9, b.color, 0.7, zagged(p0, { x: p0.x + Math.cos(dir) * len, y: p0.y + Math.sin(dir) * len }, 0.2, 4));
+      }
+    }
+  };
+  requestAnimationFrame(frame);
+}
+/** light up every stamp on the page that hasn't got its lightning yet */
+const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElement>('.bst-stamp[data-zap="1"]').forEach(zapAround);
 /** a banner for Home and Casino: the art (the rakeback coins), the multiplier stamped over it, the name, the countdown */
 function boostCard(b: LobbyBoost) {
   const live = boostLive(b);
@@ -3018,7 +3153,7 @@ function boostOpen(id: string) {
   const { panel, close } = modal(`<div class="ob-spins bsp">
       <div class="ob-spins-art ob-foil bsp-art${live ? ' on' : ''}"><i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
         ${boostX(b, 'bsp-x')}
-        <div class="ob-art-c"><span class="ob-sticker">${svg('bolt')}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span><b class="vmx-big">${esc(b.name)}</b></div></div>
+        <div class="ob-art-c"><span class="ob-sticker">${svg('bolt')}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span><b class="vmx-big">${esc(b.name)}</b><span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></div>
       <div class="ob">
         <p class="ob-sub">${esc(boostLine(b))}${b.games.length > 1 ? `: ${esc(b.games.map((x) => x.name).join(', '))}` : ''}.</p>
         <div class="bsp-time"><span>${live ? `Ends at ${hhmm(b.endsAt)}` : `${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}`}</span><b data-bst-t="${esc(b.id)}">${boostWhen(b)}</b><i class="bsp-bar"><i data-bst-bar="${esc(b.id)}" style="width:${100 - boostDone(b)}%"></i></i></div>
@@ -3026,6 +3161,7 @@ function boostOpen(id: string) {
       </div></div>`, { sheet: true });
   panel.classList.add('ob-panel', 'ob-panel-spins', 'bsp-panel');
   foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
+  setTimeout(() => zapAll(panel), 450);
   const art = panel.querySelector<HTMLElement>('.bsp-art')!;
   // set from code: the page's security policy drops inline style attributes
   art.style.setProperty('--art', `url("${new URL(boostArt(b), location.href).href}")`);
@@ -5617,7 +5753,7 @@ async function boot() {
       const fid = fsp.dataset.fsGrant ?? '';
       const f = spinsCache.find((x) => x.id === fid);
       // another set on this game is under way: say so first (this set plays straight after it)
-      void finishFirst(gid, f ? { title: `${f.left} free spins`, sub: `${spinEach(f)} each` } : { title: 'Your new free spins', sub: 'Straight after' }, fid).then((go) => {
+      void finishFirst(gid, f ? { title: `${f.left} ${fsWord(f, false)}`, sub: `${spinEach(f)} each` } : { title: 'Your new free spins', sub: 'Straight after' }, fid).then((go) => {
         if (!go) return;
         launchGrant = fid;
         void launch(gid, 'real');

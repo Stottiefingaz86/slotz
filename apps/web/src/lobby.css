@@ -5750,3 +5750,30 @@ body:has(.modal) .xr-alert { display: none !important; }
 .gbn-boost .gbn-copy { max-width: 56% !important; }
 .bsp-x.long { font-size: 60px; }
 .bst-big::after { content: none; display: none; }
+
+/* ---- the multiplier as lightning (SVG): holographic fill, crackling arcs around the outline */
+.bst-num { position: absolute; z-index: 2; height: 78px; width: auto; overflow: visible; pointer-events: none; filter: drop-shadow(0 6px 16px rgba(8, 10, 14, .5)); }
+.bst-num text { font-family: 'Unbounded Variable', 'Montserrat Variable', sans-serif; font-weight: 900; font-size: 112px; letter-spacing: -5px; }
+.bst-num .bz-arc { stroke-linejoin: round; filter-resolution: auto; }
+.gbn-boost .bst-num { right: 16px; bottom: 14px; }
+.gbn-boost .bst-num.long { height: 60px; bottom: 18px; }
+.bsp-x { right: 22px; bottom: 20px; height: 92px; }
+.bsp-x.long { height: 72px; }
+.bsp-art.on .bsp-x { animation: bst-pop2 .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes bst-pop2 { from { opacity: 0; scale: .4; } 65% { opacity: 1; scale: 1.12; } to { scale: 1; } }
+.bsp-clock { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; background: rgba(10, 12, 15, .55); backdrop-filter: blur(6px); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+.bsp-clock .ic { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .bst-num .bz-arc { display: none; } .bsp-art.on .bsp-x { animation: none; } }
+@media (max-width: 767px) { .gbn-boost .bst-num { height: 60px; right: 10px; bottom: 10px; } .gbn-boost .bst-num.long { height: 46px; } }
+
+/* the multiplier stamp: holographic X2 with Power Monger-style lightning on a canvas around it */
+.bst-stamp { position: absolute; z-index: 2; display: block; pointer-events: none; }
+.bst-stamp .bst-num { position: relative; display: block; height: 100%; width: auto; filter: drop-shadow(0 6px 16px rgba(8, 10, 14, .5)); z-index: 1; }
+.bst-zapc { position: absolute; left: -30%; top: -45%; width: 160%; height: 190%; z-index: 2; mix-blend-mode: screen; }
+.gbn-boost .bst-stamp { right: 18px; bottom: 16px; height: 72px; }
+.gbn-boost .bst-stamp.long { height: 56px; bottom: 20px; }
+.bsp-art .bst-stamp.bsp-x { right: 26px; bottom: 26px; top: auto; height: 86px; font-size: inherit; }
+.bsp-art .bst-stamp.bsp-x.long { height: 66px; }
+.bsp-art.on .bst-stamp.bsp-x { animation: bst-pop2 .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+@media (max-width: 767px) { .gbn-boost .bst-stamp { height: 56px; right: 12px; bottom: 12px; } .gbn-boost .bst-stamp.long { height: 44px; } }
+.bst-num text { font-style: normal; }

@@ -9064,6 +9064,8 @@ export class Platform {
         started: g.used > 0, queued: !!ahead && ahead.used > 0, gameIds: g.gameIds,
         // from a booster pack: it lives in Your prizes, not in the free spins list
         pack: !!g.externalRef?.startsWith('pack:'),
+        // roulette, blackjack, dice and the like take free bets, not free spins
+        kind: (() => { const gm = games.get(gameId); return gm && BOOKLESS_MECHANICS.includes(gm.mechanic) ? ('bets' as const) : ('spins' as const); })(),
       };
     });
   }
