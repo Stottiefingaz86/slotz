@@ -2468,7 +2468,7 @@ function flyCoins(earned: number) {
 }
 function rbToast(earned: number) {
   const bx = rakebackBoost();
-  toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards${bx ? ` (×${bx.x} ${bx.name}, ${boostWhen(bx)})` : ''}`, 'ok', { title: bx ? `Rakeback earned · ×${bx.x}` : 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
+  toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards${bx ? ` (X${bx.x} ${bx.name}, ${boostWhen(bx)})` : ''}`, 'ok', { title: bx ? `Rakeback earned · X${bx.x}` : 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
 }
 /** free spins given to the player and not yet played: Rewards lists them with Play */
 type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string; started?: boolean; queued?: boolean; gameIds?: string[]; pack?: boolean; kind?: 'spins' | 'bets' };
@@ -2574,7 +2574,7 @@ function renderRewards() {
   // (a running rakeback boost is on the rakeback card itself, so it gets no row of its own)
   const bRows = boostsNow().filter((b) => !(b.kind === 'rakeback' && rbx && b.id === rbx.id)).map((b) => {
     const live = boostLive(b);
-    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${foilBolt()}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
+    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${foilBolt()}</span><div class="rw-t"><b>X${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
   // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
   pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${rbx ? foilBolt() : svg('holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
