@@ -1583,3 +1583,17 @@ body.bo .rg-cell .sx-in { width: 100%; }
 body.bo .rg-cell input::placeholder { color: #6f7883; font-weight: 500; }
 body.bo .rg-cell small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
 @media (max-width: 640px) { body.bo .rg-h { display: none; } body.bo .rg-row { grid-template-columns: 1fr 1fr 1fr; } body.bo .rg-row .sx-t { grid-column: 1 / -1; } }
+
+/* older dialogs: every field in the grouped box lines up the same way.
+   Numbers and drop-downs sit on the right of their label; text boxes go full width under theirs. */
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label { padding: 8px 10px; margin: 0; border-radius: 10px; font-size: 14px; color: var(--text); }
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label:has(> select) { display: grid; grid-template-columns: minmax(0, 1fr) 220px; align-items: center; column-gap: 14px; }
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label:has(> select) > select { grid-column: 2; grid-row: 1 / span 2; height: 40px; min-height: 40px; background-color: #232a31; border-radius: 10px; }
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label:not(:has(> select)):not(:has(> input[type="number"])) { display: grid; gap: 8px; }
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label > input:not([type="number"]):not([type="checkbox"]) { background: #232a31; border-radius: 10px; min-height: 42px; }
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label > input[type="number"] { width: 100%; }
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label:hover { background: #1a1f24; }
+body.bo .modal-panel > h3 { margin: 2px 0 14px; font-size: 21px; }
+body.bo .modal-panel > form > label, body.bo .modal-panel form.form > label { display: grid; gap: 8px; margin: 14px 0 0; }
+body.bo .modal-panel .pgrid > label:has(> input[type="number"]) > input, body.bo .modal-panel .pgrid:has(> label > input[type="number"]) > label:has(> select) > select { grid-row: 1; align-self: center; }
+body.bo .modal-panel .pgrid > label:has(> input[type="number"]) > small, body.bo .modal-panel .pgrid > label:has(> select) > small { grid-row: 2; }
