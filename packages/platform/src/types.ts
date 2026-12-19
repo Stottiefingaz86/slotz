@@ -158,7 +158,7 @@ export interface Player {
   /** missions: the tier a week's missions were set at (fixed for the week once seen) */
   missionWeek?: { week: number; tier: string };
   /** emails the player has turned off (on unless set to false) */
-  mailPrefs?: { tours?: boolean; boosts?: boolean; rewards?: boolean; news?: boolean };
+  mailPrefs?: { tours?: boolean; boosts?: boolean; rewards?: boolean; news?: boolean; social?: boolean };
   /** survey thank-yous earned before the email was confirmed: paid the moment it is (survey id → the reward) */
   heldRewards?: Record<string, { usd?: number; spins?: { gameId: string; count: number; betUsd: number; days: number }; title: string; at: number }>;
   /** casino accounts (Real Site): login email, password hash and salt, display name; test accounts are made in the back office */
@@ -1148,8 +1148,10 @@ export interface StaffMessage {
   /** where its button leads: view:<page>, game:<id> or an https address */
   link?: string;
   channels: ('site' | 'email')[];
-  /** the staff member who sent it */
+  /** the staff member who sent it (system:tip, system:mention for player-to-player notes) */
   by: string;
+  /** what kind of note it is in the player's bell: a team message, a tip, a chat mention */
+  kind?: 'team' | 'tip' | 'mention';
   /** email: waiting for the email provider, or no address on the account */
   email?: { to?: string; status: 'queued' | 'sent' | 'failed' | 'no-email' };
 }
@@ -1183,6 +1185,8 @@ export interface ChatLine {
   text: string;
   /** removed by staff (Chat safety): no longer shown */
   deleted?: boolean;
+  /** a player made it rain: who caught it and how much each */
+  rain?: { eachUsd: number; names: string[]; more: number };
 }
 /** a promo code (Marketing → Promo codes): what it unlocks, for whom, how many times, and when */
 export interface PromoCode {

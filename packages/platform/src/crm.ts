@@ -36,6 +36,8 @@ export const EVENT_TYPES = {
   'promo.clicked': { group: 'Lobby', label: 'Promotion clicked' },
   'email.sent': { group: 'Messages', label: 'Email sent' },
   'promo.redeemed': { group: 'Loyalty', label: 'Promo code used' },
+  'tip.sent': { group: 'Money', label: 'Sent a tip' },
+  'tip.received': { group: 'Money', label: 'Got a tip' },
   'rg.break': { group: 'Account', label: 'Took a break' },
   'rg.breakEnded': { group: 'Account', label: 'Ended a break early' },
 } as const;

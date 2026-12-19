@@ -275,3 +275,48 @@ describe('invite links', () => {
     expect(await p.inviteInfo('deadbeef')).toBeNull();
   });
 });
+
+describe('tips, rain and mentions', () => {
+  it('tips need a confirmed email and a mobile, move the money, note and email the receiver; rain splits between chatters; @mentions notify', async () => {
+    const now = Date.UTC(2026, 11, 20, 12);
+    const mails: { to: string; tag: string }[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    p.setMailer(async (to, _s, _t, x) => void mails.push({ to, tag: x?.tag ?? '' }));
+    const mk = async (name: string) => {
+      const r = await p.registerPlayer('house', { email: `${name}@raw.test`, password: 'Correct-Horse-91', name });
+      await p.store.put('players', { ...(await p.store.get('players', `house:${r.playerId}`))!, verified: true });
+      return r.playerId;
+    };
+    const a = await mk('alice'), b = await mk('bob'), c = await mk('cara');
+    await p.adjustBalance(`house:${a}`, 'USDT', 100_000_000, 'seed', 'test');
+    await expect(p.sendTip('house', a, 'bob', 10)).rejects.toThrow(/mobile number/);
+    await p.store.put('players', { ...(await p.store.get('players', `house:${a}`))!, phone: '+34600000000' });
+    await expect(p.sendTip('house', a, 'alice', 10)).rejects.toThrow(/tip yourself/);
+    await expect(p.sendTip('house', a, 'nobody', 10)).rejects.toThrow(/no player called/);
+    await expect(p.sendTip('house', a, 'bob', 0.5)).rejects.toThrow(/smallest tip/);
+    const t = await p.sendTip('house', a, '@Bob', 10);
+    expect(t.to).toBe('bob');
+    expect(await p.playerBalance(`house:${a}`, 'USDT')).toBe(90_000_000);
+    expect(await p.playerBalance(`house:${b}`, 'USDT')).toBe(10_000_000);
+    expect((await p.inbox('house', b, 0)).rows[0]?.title).toBe('alice tipped you $10.00');
+    expect(mails.some((m) => m.to === 'bob@raw.test' && m.tag === 'tip-received')).toBe(true);
+    // rain: only players who chatted in the room lately
+    await expect(p.chatRain('house', a, 'en', 20, 10)).rejects.toThrow(/Nobody else has chatted/);
+    await p.chatPost('house', b, 'USDT', 'hello all', 'en');
+    await p.chatPost('house', c, 'USDT', '@alice nice one', 'en');
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await p.inbox('house', a, 0)).rows.some((m) => m.title === 'cara mentioned you in the chat')).toBe(true);
+    expect(mails.some((m) => m.to === 'alice@raw.test' && m.tag === 'chat-mention')).toBe(true);
+    const rain = await p.chatRain('house', a, 'en', 20, 10);
+    expect(rain.players).toBe(2);
+    expect(rain.eachUsd).toBe(10);
+    expect(await p.playerBalance(`house:${a}`, 'USDT')).toBe(70_000_000);
+    expect(await p.playerBalance(`house:${c}`, 'USDT')).toBe(10_000_000);
+    const feed = await p.chatFeed('house', 'en');
+    expect(feed.lines.at(-1)?.rain?.names.sort()).toEqual(['bob', 'cara']);
+    // the daily cap counts tips and rain together
+    await p.adjustBalance(`house:${a}`, 'USDT', 1_000_000_000, 'seed', 'test');
+    await expect(p.sendTip('house', a, 'bob', 480)).rejects.toThrow(/capped at \$500 a day/);
+  });
+});

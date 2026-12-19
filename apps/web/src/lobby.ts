@@ -3453,16 +3453,17 @@ async function checkInbox() {
   inboxBusy = true;
   try {
     const since = Number(store.get(nk('inboxAt'), '0'));
-    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string }[] }>('lobby', 'inbox', { playerId: state.player, since });
+    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' }[] }>('lobby', 'inbox', { playerId: state.player, since });
     if (!r.rows.length) return;
-    const goOf = (l?: string) => (!l ? undefined : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
+    const goOf = (l?: string) => (!l ? undefined : l === 'view:chat' ? 'data-xp-open="chat"' : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
     for (const m of [...r.rows].reverse()) {
-      addNote({ id: m.id, kind: 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
+      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
+      if (m.kind === 'tip') void refreshBalance();
       // the first time it's seen here, it pops up (an https link opens in a new tab)
       toast(m.body, 'info', {
         title: m.title,
         ms: 9000,
-        action: m.link ? { label: 'Open', run: () => openLink(m.link!) } : undefined,
+        action: m.link === 'view:chat' ? { label: 'Open chat', run: () => document.querySelector<HTMLElement>('[data-xp-open="chat"]')?.click() } : m.link ? { label: 'Open', run: () => openLink(m.link!) } : undefined,
       });
     }
     store.set(nk('inboxAt'), String(Math.max(...r.rows.map((m) => m.at))));
@@ -5236,6 +5237,14 @@ async function currencyPicker() {
           return r;
         }
       : undefined,
+    sendTip: REAL && signedIn()
+      ? async (to, usd) => {
+          const r = await state.api.call<{ to: string; amountUsd: number; balance: number }>('lobby', 'sendTip', { playerId: state.player, to, amountUsd: usd });
+          void refreshBalance();
+          toast(`$${r.amountUsd.toFixed(2)} sent to ${r.to}.`, 'ok', { title: 'Tip sent' });
+          return r;
+        }
+      : undefined,
     findPlayers: REAL && signedIn() ? (q) => state.api.call<{ name: string }[]>('lobby', 'findPlayers', { playerId: state.player, q }) : undefined,
     cash: cashInfo
       ? {
@@ -5577,18 +5586,19 @@ function phoneCard(card: (title: string, body: string, foot?: string, chip?: str
 }
 
 /** emails we send that a player can switch off (codes, security and money emails always go) */
-type MailKey = 'tours' | 'boosts' | 'rewards' | 'news';
+type MailKey = 'tours' | 'boosts' | 'rewards' | 'news' | 'social';
 const MAIL_ROWS: [MailKey, string, string][] = [
   ['rewards', 'Rewards and VIP', 'Free spins, gifts, level-ups and friends who join with your link.'],
   ['boosts', 'Supercharges', 'When a boost goes live, like double rakeback.'],
   ['tours', 'Tournaments', 'A heads-up before a tournament you’ve joined starts, and your result.'],
   ['news', 'Tips and news', 'Getting started, new games and what’s on.'],
+  ['social', 'Chat mentions', 'When someone @mentions you in the chat.'],
 ];
 let mailPrefs: (Record<MailKey, boolean> & { email: boolean }) | null = null;
 function mailCard(card: (title: string, body: string, foot?: string, chip?: string) => string) {
   if (!mailPrefs) {
     void state.api.call<Record<MailKey, boolean> & { email: boolean }>('lobby', 'myMailPrefs', { playerId: state.player }).then((r) => {
-      mailPrefs = { ...({ tours: true, boosts: true, rewards: true, news: true } as Record<MailKey, boolean>), ...r };
+      mailPrefs = { ...({ tours: true, boosts: true, rewards: true, news: true, social: true } as Record<MailKey, boolean>), ...r };
       if (state.view === 'settings') renderContent();
     }).catch(() => undefined);
     return card('Emails', '<p class="st-p">Loading…</p>');
@@ -5689,6 +5699,11 @@ async function boot() {
     const u = new URL(location.href);
     u.searchParams.delete('a');
     history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
+  // a chat-mention email (?chat=1): open the chat
+  if (new URLSearchParams(location.search).get('chat') === '1') {
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => document.querySelector<HTMLElement>('[data-xp-open="chat"]')?.click(), 800);
   }
   // an emailed invite (?r=CODE&inv=TOKEN): the sign-up opens with their email filled in and the friend's code kept
   const inv = new URLSearchParams(location.search).get('inv');

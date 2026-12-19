@@ -10,13 +10,14 @@
  */
 
 /** what an email is about: decides whether the player can turn it off (Settings → Emails) */
-export type MailCat = 'account' | 'money' | 'partner' | 'rewards' | 'tours' | 'boosts' | 'news';
+export type MailCat = 'account' | 'money' | 'partner' | 'rewards' | 'tours' | 'boosts' | 'news' | 'social';
 /** the kinds a player can switch off, with the words used in their settings and in each email's footer */
 export const MAIL_PREFS: { cat: Exclude<MailCat, 'account' | 'money' | 'partner'>; label: string; hint: string }[] = [
   { cat: 'tours', label: 'Tournaments', hint: 'A heads-up before a tournament you joined starts, and your result' },
   { cat: 'boosts', label: 'Supercharges', hint: 'When a rakeback or VIP boost goes live' },
   { cat: 'rewards', label: 'Rewards and VIP', hint: 'Free spins, gifts, level-ups and friends who join with your link' },
   { cat: 'news', label: 'Tips and news', hint: 'Getting started, new games and what’s on this week' },
+  { cat: 'social', label: 'Chat mentions', hint: 'When someone @mentions you in the chat' },
 ];
 /** emails players can't turn off: codes, security and money */
 export const ALWAYS_SENT: MailCat[] = ['account', 'money', 'partner'];
@@ -185,6 +186,16 @@ export const EMAILS: EmailDef[] = [
     body: 'You’ll earn a share of every bet they place, paid into your balance. The more friends, the more you earn.', cta: 'Invite more friends', link: 'refer-a-friend', sample: { friend: 'luckyfox' },
   },
   {
+    id: 'tip-received', group: 'Money', name: 'Tip received', when: 'Another player sends this player a tip', cat: 'money', hero: 'art/banners/rewards.jpg', sticker: 'Tip',
+    subject: '{{from}} sent you a ${{amount}} tip', preheader: 'It’s in your balance now.', heading: '{{from}} tipped you ${{amount}}',
+    body: 'It’s already in your balance. {{noteLine}}', cta: 'Play now', link: 'casino', sample: { from: 'luckyfox', amount: '10.00', noteLine: '' },
+  },
+  {
+    id: 'chat-mention', group: 'Rewards and VIP', name: 'Mentioned in chat', when: 'Someone @mentions the player in the chat (at most one email every 30 minutes)', cat: 'social', hero: 'art/banners/rewards.jpg', sticker: 'Chat',
+    subject: '{{from}} mentioned you in the chat', preheader: '“{{text}}”', heading: '{{from}} mentioned you',
+    body: '“{{text}}”', cta: 'Reply in the chat', link: '?chat=1', sample: { from: 'luckyfox', text: '@you nice win!' },
+  },
+  {
     id: 'refer-invite', group: 'Rewards and VIP', name: 'Invite from a friend', when: 'A player invites a friend by email from Refer a friend (to the friend, once)', cat: 'partner', hero: 'art/refer/promo.jpg', sticker: 'You’re invited',
     subject: '{{inviter}} invited you to Raw Casino', preheader: 'Join with their link: originals, slots, rakeback and a Daily Race.', heading: '{{inviter}} thinks you’ll like Raw Casino',
     body: 'Sign up with their link and you’re in: provably fair originals, our own slots, rakeback on every bet and a Daily Race with cash prizes.\n\nYou got this email because {{inviter}} entered your address. We won’t email you again unless you sign up.', cta: 'Join with their link', link: '?r={{code}}&inv={{token}}', sample: { inviter: 'luckyfox', code: 'ABC123', token: 'sample' },
@@ -310,7 +321,7 @@ export function emailContent(def: EmailDef, ov?: EmailOverride) {
 }
 
 const abs = (ctx: RenderCtx, path: string) => (/^https?:\/\//.test(path) ? path : `${ctx.site}/${path.replace(/^\/+/, '')}`);
-const catWord: Record<MailCat, string> = { account: 'account', money: 'account', partner: 'partner', rewards: 'rewards and VIP', tours: 'tournament', boosts: 'supercharge', news: 'tips and news' };
+const catWord: Record<MailCat, string> = { account: 'account', money: 'account', partner: 'partner', rewards: 'rewards and VIP', tours: 'tournament', boosts: 'supercharge', news: 'tips and news', social: 'chat mention' };
 
 /** the finished email: subject, HTML (tables and inline styles, so every inbox shows it the same) and a plain-text copy */
 export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: RenderCtx, ov?: EmailOverride): Rendered {

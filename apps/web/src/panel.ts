@@ -372,14 +372,15 @@ async function syncChat() {
   lastSync = Date.now();
   const want = room;
   try {
-    const r = await c.call<{ lines: { id: string; at: number; name: string; tier: string; text: string }[]; online: number }>('chatFeed', { room: want, since: lastAt, viewer });
+    const r = await c.call<{ lines: { id: string; at: number; name: string; tier: string; text: string; rain?: { eachUsd: number; names: string[]; more: number } }[]; online: number }>('chatFeed', { room: want, since: lastAt, viewer });
     if (want !== room) return;
     const me = c.me().name;
     for (const l of r.lines) {
       lastAt = Math.max(lastAt, l.at);
       if (seenIds.has(l.id)) continue;
       seenIds.add(l.id);
-      post(msgEl({ name: l.name, tier: l.tier, text: l.text, me: l.name === me && c.signedIn() }));
+      if (l.rain) post(rainCard('Rain', `<b>${c.esc(l.name)}</b> made it rain on ${l.rain.names.length + l.rain.more} player${l.rain.names.length + l.rain.more === 1 ? '' : 's'}, <b>${fmtUsd(l.rain.eachUsd)}</b> each:`, l.rain.names, l.rain.more));
+      else post(msgEl({ name: l.name, tier: l.tier, text: l.text, me: l.name === me && c.signedIn() }));
     }
     onlineN = r.online;
     const on = el.querySelector('[data-xc-online]');
@@ -871,7 +872,6 @@ function shower(n: number, ms: number) {
 }
 
 function makeItRain() {
-  if (REAL) return void c.toast('Nobody else is in the chat yet. Rain shares your balance with other players once they join.', 'info', { title: 'Make it rain' });
   if (!c.signedIn()) return c.signIn();
   const drops = Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 6.3 + 3) % 100}%;animation-delay:${(i * 173) % 1400}ms;animation-duration:${900 + ((i * 97) % 600)}ms"></i>`).join('');
   const { panel, close } = modal(
@@ -916,6 +916,23 @@ function makeItRain() {
     if (!(usd >= 1 && usd <= 1000)) return void c.toast('Pick between $1 and $1,000.', 'warn', { title: 'Check the amount' });
     const b = f.querySelector<HTMLButtonElement>('.mr-go')!;
     b.disabled = true;
+    // the real site: shared between real players who chatted here in the last 10 minutes; the room sees it on its next sync
+    if (REAL) {
+      try {
+        const r = await c.call<{ players: number; eachUsd: number; totalUsd: number; balance: number }>('chatRain', { room: curRoom()[0], amountUsd: usd, seats });
+        c.setBalance(r.balance);
+        close();
+        c.sfx('rain_make');
+        shower(40, 2600);
+        void syncChat();
+        c.toast(`${fmtUsd(r.totalUsd)} shared between ${r.players} player${r.players === 1 ? '' : 's'}, ${fmtUsd(r.eachUsd)} each.`, 'ok', { title: 'You made it rain' });
+      } catch (err) {
+        b.disabled = false;
+        const low = /INSUFFICIENT|not enough/i.test(c.errMsg(err));
+        c.toast(low ? 'Top up or pick a smaller amount.' : c.errMsg(err), 'warn', { title: low ? 'Not enough balance' : 'Couldn’t make it rain' });
+      }
+      return;
+    }
     try {
       const r = await c.call<{ amount: number; balance: number }>('chatSpend', { kind: 'rain', amountUsd: usd, to: `room:${curRoom()[0]}:${seats}` });
       c.setBalance(r.balance);

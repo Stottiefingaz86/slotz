@@ -441,6 +441,8 @@ const networkName = (id: string) => NET_NAMES[id.toUpperCase()] ?? id;
 const shortAddress = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
 /** a game's address in the lobby */
+/** tips between players: per tip, per day, and from how much staff get an alert (USD) */
+const TIP_MIN_USD = 1, TIP_MAX_USD = 1_000, TIP_DAY_USD = 500, TIP_ALERT_USD = 100;
 /** the Beta feedback survey's id (Marketing → Surveys): opened from the Beta tag */
 const BETA_SURVEY = 'sv-beta-feedback';
 const gamePath = (name: string, id: string) => `casino/games/${slugifyName(name) || id}`;
@@ -3341,7 +3343,131 @@ export class Platform {
       if (CHAT_ROOMS[room]! > tierIndex(tier)) return { ok: false as const, kind: 'blocked', reason: 'That room is for higher VIP levels.' };
       const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId: op.id, room, at: this.now(), playerId: p.id, name: await this.shownName(p.id, p), tier, text: String(v.text) };
       await this.store.put('chatLines', line);
+      void this.chatMentions(p, line).catch(() => undefined);
       return { ok: true as const, id: line.id, at: line.at, text: v.text, masked: v.masked, name: line.name, tier };
+    });
+  }
+  /** a note in a player's bell (and the toast when they're on the site), from the system rather than staff */
+  private async notePlayer(p: Player, kind: 'tip' | 'mention', title: string, body: string, link?: string) {
+    await this.store.put('messages', { id: randomId('msg_'), operatorId: p.operatorId, playerId: p.id, at: this.now(), title, body, link, channels: ['site'], by: `system:${kind}`, kind } as StaffMessage);
+  }
+  /**
+   * @username in a chat message: each player named gets a bell note, and an email unless they turned chat emails off
+   * (one email every 30 minutes at most, so a busy chat can't flood an inbox). Up to 3 names a message.
+   */
+  private async chatMentions(from: Player, line: ChatLine) {
+    const names = [...new Set([...line.text.matchAll(/(?:^|[\s(])@([A-Za-z0-9_.-]{2,30})/g)].map((m) => m[1]!.toLowerCase()))].slice(0, 3);
+    for (const n of names) {
+      const to = ((await this.store.list('players', { where: { operatorId: from.operatorId, nameKey: n } as Partial<Player>, limit: 1 })) as Player[])[0];
+      if (!to || to.id === from.id || to.blocked) continue;
+      const text = line.text.length > 140 ? `${line.text.slice(0, 137)}…` : line.text;
+      await this.notePlayer(to, 'mention', `${line.name} mentioned you in the chat`, text, 'view:chat');
+      const key = `mention:${to.id}`;
+      const last = (await this.store.get('heads', key)) as unknown as { at: number } | undefined;
+      if (to.email && to.verified && this.mailer && (!last || this.now() - last.at > 30 * 60_000)) {
+        await this.store.put('heads', { id: key, at: this.now() } as never);
+        await this.sendTemplate(to.email, 'chat-mention', { from: line.name, text }, { player: to }).catch(() => false);
+      }
+    }
+  }
+  /** tips and rain come from fully verified accounts only: confirmed email and a mobile number */
+  private assertCanGift(p: Player) {
+    if (!p.email || !p.verified) throw new PlatformError('BAD_REQUEST', 'Confirm your email to send tips or make it rain');
+    if (!p.phone) throw new PlatformError('BAD_REQUEST', 'Add your mobile number in Settings to send tips or make it rain');
+  }
+  /** what a player has given other players (tips and rain) in the last 24 hours, USD */
+  private async giftedToday(p: Player) {
+    const rows = ((await this.store.list('txs', { where: { playerId: p.id, type: 'adjust' } as Partial<Tx>, from: this.now() - DAY, desc: true, limit: 500 })) as Tx[]).filter((t) => t.note?.startsWith('Tip to ') || t.note?.startsWith('Rain in chat'));
+    return (await Promise.all(rows.map((t) => this.usd(-t.amount, t.currency)))).reduce((a, b) => a + b, 0);
+  }
+  /**
+   * A player makes it rain in a chat room: the amount is split evenly between players who chatted there in the last 10
+   * minutes (up to `seats`, picked at random, never the sender). Same rules as tips. Only what's actually shared leaves
+   * their balance; the room sees who caught it; each catcher gets a note.
+   */
+  async chatRain(operatorId: string, externalId: string, roomIn: string, rawUsd: number, rawSeats: number) {
+    const id = `${operatorId}:${externalId}`;
+    const usd = Math.floor(Number(rawUsd) * 100) / 100;
+    const seats = Math.max(1, Math.min(50, Math.round(Number(rawSeats) || 10)));
+    const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
+    return this.withLock(`tip:${id}`, async () => {
+      const p = await this.player(id);
+      if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+      this.assertNoBreak(p);
+      this.assertCanGift(p);
+      if (!(usd >= 1 && usd <= 1000)) throw new PlatformError('BAD_REQUEST', 'Pick between $1 and $1,000');
+      const recent = (await this.store.list('chatLines', { where: { operatorId, room } as Partial<ChatLine>, from: this.now() - 10 * 60_000, desc: true, limit: 300 })) as ChatLine[];
+      const ids = [...new Set(recent.filter((l) => !l.deleted && !l.rain && l.playerId !== p.id).map((l) => l.playerId))];
+      const pool: Player[] = [];
+      for (const x of ids) {
+        const pl = await this.store.get('players', x);
+        if (pl && pl.verified && !pl.blocked && !pl.test) pool.push(pl);
+      }
+      if (!pool.length) throw new PlatformError('BAD_REQUEST', 'Nobody else has chatted here in the last 10 minutes. Rain goes to players who are chatting.');
+      const lucky = pool.sort(() => Math.random() - 0.5).slice(0, seats);
+      const each = Math.floor((usd / lucky.length) * 100) / 100;
+      if (each < 0.01) throw new PlatformError('BAD_REQUEST', 'That’s too little to split');
+      const total = Math.round(each * lucky.length * 100) / 100;
+      if ((await this.giftedToday(p)) + total > TIP_DAY_USD) throw new PlatformError('BAD_REQUEST', `Tips and rain are capped at $${TIP_DAY_USD.toLocaleString('en-US')} a day`);
+      const op = await this.operator(operatorId);
+      const cost = await this.fromUsd(Math.round(total * MICRO), p.currency);
+      if ((await this.internal.balance(op, p, p.currency)) < cost) throw new PlatformError('INSUFFICIENT_FUNDS', 'Not enough in your balance for that rain');
+      const fromName = await this.shownName(p.id, p);
+      const balance = await this.adjustBalance(p.id, p.currency, -cost, `Rain in chat: ${lucky.length} player${lucky.length === 1 ? '' : 's'}`, 'system:rain');
+      const amt = each.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const names: string[] = [];
+      for (const to of lucky) {
+        await this.adjustBalance(to.id, to.currency, await this.fromUsd(Math.round(each * MICRO), to.currency), `Rain from ${fromName}`, 'system:rain');
+        names.push(await this.shownName(to.id, to));
+        await this.notePlayer(to, 'tip', `You caught ${fromName}’s rain: $${amt}`, 'It’s in your balance now.', 'view:chat');
+        await this.record({ id: this.eventId(this.now()), operatorId, playerId: to.id, type: 'tip.received', at: this.now(), data: { from: p.id, fromName, amountUsd: each, rain: true } }).catch(() => undefined);
+      }
+      await this.record({ id: this.eventId(this.now()), operatorId, playerId: p.id, type: 'tip.sent', at: this.now(), data: { rain: true, players: lucky.length, amountUsd: total } }).catch(() => undefined);
+      const prof = await this.store.get('profiles', p.id);
+      const tier = LEVELS[Math.min(prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier;
+      const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId, room, at: this.now(), playerId: p.id, name: fromName, tier, text: `made it rain on ${lucky.length} player${lucky.length === 1 ? '' : 's'}`, rain: { eachUsd: each, names: names.slice(0, 8), more: Math.max(0, names.length - 8) } };
+      await this.store.put('chatLines', line);
+      if (total >= TIP_ALERT_USD) await this.raiseAlert({ id: `rain:${p.id}:${this.now()}`, rule: 'tip.big', level: 'warning', area: 'Players', title: `${fromName} made it rain $${total.toFixed(2)}`, detail: 'Money moved from one player to others in the chat. Check they’re not moving money between their own accounts.', link: `#/players/${encodeURIComponent(p.id)}`, playerId: p.id }).catch(() => undefined);
+      return { ok: true, players: lucky.length, eachUsd: each, totalUsd: total, balance, names };
+    });
+  }
+  /**
+   * A tip to another player: from a fully verified account (confirmed email and a mobile number), $1 to $1,000 a tip,
+   * $500 a day in all, never during a break. The money leaves the sender's
+   * balance and lands in the other player's at once; both see it in their wallet, the receiver gets a note and an email.
+   */
+  async sendTip(operatorId: string, externalId: string, toName: string, rawUsd: number) {
+    const id = `${operatorId}:${externalId}`;
+    const usd = Math.floor(Number(rawUsd) * 100) / 100;
+    return this.withLock(`tip:${id}`, async () => {
+      const p = await this.player(id);
+      if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+      this.assertNoBreak(p);
+      this.assertCanGift(p);
+      if (!(usd >= TIP_MIN_USD)) throw new PlatformError('BAD_REQUEST', `The smallest tip is $${TIP_MIN_USD}`);
+      if (usd > TIP_MAX_USD) throw new PlatformError('BAD_REQUEST', `The biggest tip is $${TIP_MAX_USD.toLocaleString('en-US')}`);
+      const key = String(toName ?? '').trim().replace(/^@/, '').toLowerCase();
+      const to = key ? ((await this.store.list('players', { where: { operatorId, nameKey: key } as Partial<Player>, limit: 1 })) as Player[])[0] : undefined;
+      if (!to || !to.verified || to.test) throw new PlatformError('BAD_REQUEST', `There's no player called ${String(toName ?? '').trim() || 'that'}`);
+      if (to.id === p.id) throw new PlatformError('BAD_REQUEST', 'You can’t tip yourself');
+      if (to.blocked) throw new PlatformError('BAD_REQUEST', 'That player can’t get tips right now');
+      // a day's tips in all
+      const sentUsd = await this.giftedToday(p);
+      if (sentUsd + usd > TIP_DAY_USD) throw new PlatformError('BAD_REQUEST', `Tips are capped at $${TIP_DAY_USD.toLocaleString('en-US')} a day: you can send $${Math.max(0, TIP_DAY_USD - sentUsd).toFixed(2)} more today`);
+      const amount = await this.fromUsd(Math.round(usd * MICRO), p.currency);
+      const op = await this.operator(operatorId);
+      if ((await this.internal.balance(op, p, p.currency)) < amount) throw new PlatformError('INSUFFICIENT_FUNDS', 'Not enough in your balance for that tip');
+      const fromName = await this.shownName(p.id, p), toShown = await this.shownName(to.id, to);
+      const balance = await this.adjustBalance(p.id, p.currency, -amount, `Tip to ${toShown}`, 'system:tip');
+      await this.adjustBalance(to.id, to.currency, await this.fromUsd(Math.round(usd * MICRO), to.currency), `Tip from ${fromName}`, 'system:tip');
+      const amt = usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      await this.record({ id: this.eventId(this.now()), operatorId, playerId: p.id, type: 'tip.sent', at: this.now(), data: { to: to.id, toName: toShown, amountUsd: usd } }).catch(() => undefined);
+      await this.record({ id: this.eventId(this.now()), operatorId, playerId: to.id, type: 'tip.received', at: this.now(), data: { from: p.id, fromName, amountUsd: usd } }).catch(() => undefined);
+      await this.notePlayer(to, 'tip', `${fromName} tipped you $${amt}`, 'It’s in your balance now.', 'view:home');
+      if (to.email && this.mailer) void this.sendTemplate(to.email, 'tip-received', { from: fromName, amount: amt, noteLine: '' }, { player: to }).catch(() => false);
+      // big tips are worth a look (money moving between accounts)
+      if (usd >= TIP_ALERT_USD) await this.raiseAlert({ id: `tip:${p.id}:${this.now()}`, rule: 'tip.big', level: 'warning', area: 'Players', title: `${fromName} tipped ${toShown} $${amt}`, detail: 'Money moved between two players. Check they’re not the same person or moving money to dodge limits.', link: `#/players/${encodeURIComponent(p.id)}`, playerId: p.id }).catch(() => undefined);
+      return { ok: true, to: toShown, amountUsd: usd, balance };
     });
   }
   /** who's been looking at the chat lately (one server: kept in memory), for the Online count */
@@ -3356,7 +3482,7 @@ export class Platform {
     if (viewer) this.chatSeen.set(String(viewer).slice(0, 64), now);
     for (const [k, t] of this.chatSeen) if (now - t > 60_000) this.chatSeen.delete(k);
     const rows = (await this.store.list('chatLines', { where: { operatorId, room } as Partial<ChatLine>, ...(since ? { from: since + 1, desc: false } : { desc: true }), limit: 60 })) as ChatLine[];
-    const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text }));
+    const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text, ...(l.rain ? { rain: l.rain } : {}) }));
     return { lines, online: Math.max(1, this.chatSeen.size) };
   }
   /** staff take a message down (Chat safety); it disappears for everyone */
@@ -3412,7 +3538,7 @@ export class Platform {
   async inbox(operatorId: string, externalId: string, since: number) {
     const id = `${operatorId}:${externalId}`;
     const rows = (await this.store.list('messages', { where: { playerId: id } as Partial<StaffMessage>, from: since + 1, desc: true, limit: 20 })) as StaffMessage[];
-    return { rows: rows.filter((m) => m.channels.includes('site')).map((m) => ({ id: m.id, at: m.at, title: m.title, body: m.body, link: m.link })) };
+    return { rows: rows.filter((m) => m.channels.includes('site')).map((m) => ({ id: m.id, at: m.at, title: m.title, body: m.body, link: m.link, kind: m.kind ?? 'team' })) };
   }
 
   /** staff mute a player in chat for a while (0 minutes lifts it) */
@@ -8614,7 +8740,7 @@ export class Platform {
   async myMailPrefs(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`);
     const mp = (p.mailPrefs ?? {}) as Record<string, boolean | undefined>;
-    return { ...Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, mp[x.cat] !== false])), email: !!p.email } as { tours: boolean; boosts: boolean; rewards: boolean; news: boolean; email: boolean };
+    return { ...Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, mp[x.cat] !== false])), email: !!p.email } as { tours: boolean; boosts: boolean; rewards: boolean; news: boolean; social: boolean; email: boolean };
   }
   async setMailPrefs(operatorId: string, externalId: string, prefs: Record<string, unknown>) {
     return this.withLock(`cx:${operatorId}:${externalId}`, async () => {
@@ -8622,7 +8748,7 @@ export class Platform {
       const mp = (p.mailPrefs ?? {}) as Record<string, boolean | undefined>;
       p.mailPrefs = Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, prefs[x.cat] === undefined ? mp[x.cat] !== false : prefs[x.cat] !== false])) as Player['mailPrefs'];
       await this.store.put('players', p);
-      return Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, (p.mailPrefs as Record<string, boolean>)[x.cat] !== false])) as { tours: boolean; boosts: boolean; rewards: boolean; news: boolean };
+      return Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, (p.mailPrefs as Record<string, boolean>)[x.cat] !== false])) as { tours: boolean; boosts: boolean; rewards: boolean; news: boolean; social: boolean };
     });
   }
 

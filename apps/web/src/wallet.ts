@@ -72,6 +72,8 @@ export type WalletCtx = {
   };
   /** a promo code (Redeem): resolves with what it unlocked, in words */
   redeem?: (code: string) => Promise<{ what: string; kind: 'cash' | 'spins'; gameId: string | null }>;
+  /** send a tip: resolves once it's in their balance */
+  sendTip?: (to: string, usd: number) => Promise<{ to: string; amountUsd: number; balance: number }>;
   /** usernames matching what's typed (Tip): signed-in players on the real site */
   findPlayers?: (q: string) => Promise<{ name: string }[]>;
   /** the welcome offer, while the player hasn't deposited yet */
@@ -243,8 +245,10 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
       simple(
         'Send a Tip',
         `<label class="wl-who"><h3>Username</h3><input class="wl-in" data-tipto placeholder="Who are you tipping?" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="wl-who-list" aria-autocomplete="list"><div class="wl-who-list" id="wl-who-list" role="listbox" data-tiplist hidden></div></label>
-        <label><h3>Amount</h3><div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" inputmode="decimal" placeholder="0.00"><span class="wl-cur">USD</span></div></label>
-        <button class="wl-cta" data-soon="Tips">Send Tip</button>`,
+        <label><h3>Amount</h3><div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" data-tipamt inputmode="decimal" placeholder="0.00"><span class="wl-cur">USD</span></div></label>
+        <p class="wl-err" data-tip-err role="alert" hidden></p>
+        <button class="wl-cta" data-tipsend>Send Tip</button>
+        <p class="wl-note">Goes straight to their balance and can’t be undone. $1 to $1,000 a tip, up to $500 a day. You need a confirmed email and your mobile number on your account.</p>`,
       ),
     redeem: () =>
       simple(
@@ -444,6 +448,37 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
           }
           toast(er.message ?? 'Couldn’t send that', 'err');
         })
+        .finally(() => (btn.disabled = false));
+      return;
+    }
+    if (t.closest('[data-tipsend]')) {
+      const to = root.querySelector<HTMLInputElement>('[data-tipto]')!;
+      const amt = root.querySelector<HTMLInputElement>('[data-tipamt]')!;
+      const err = root.querySelector<HTMLElement>('[data-tip-err]')!;
+      const fail = (m: string, el: HTMLInputElement) => {
+        err.textContent = m;
+        err.hidden = false;
+        el.setAttribute('aria-invalid', 'true');
+        el.focus();
+      };
+      err.hidden = true;
+      to.removeAttribute('aria-invalid');
+      amt.removeAttribute('aria-invalid');
+      const who = to.value.trim().replace(/^@/, '');
+      const usd = Number(amt.value.replace(/[^0-9.]/g, ''));
+      if (!who) return fail('Who are you tipping? Type their username.', to);
+      if (!(usd >= 1)) return fail('The smallest tip is $1.', amt);
+      if (!ctx.sendTip) return fail('Sign in to send tips.', to);
+      const btn = t.closest<HTMLButtonElement>('[data-tipsend]')!;
+      btn.disabled = true;
+      void ctx
+        .sendTip(who, usd)
+        .then((r) => {
+          ctx.balance = r.balance;
+          const body = root.querySelector<HTMLElement>('.wl-simple');
+          if (body) body.innerHTML = `<div class="wl-off wl-won"><span class="wl-off-ic">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.6 16.2 5.4 12l-1.4 1.4 5.6 5.6 10.4-10.4-1.4-1.4z"/></svg>'}</span><h3>Tip sent</h3><p><b>${esc(ctx.amount(Math.round(r.amountUsd * 1_000_000)))}</b> is in ${esc(r.to)}’s balance. They’ve been told it’s from you.</p></div>`;
+        })
+        .catch((er: unknown) => fail(errMsg(er), amt))
         .finally(() => (btn.disabled = false));
       return;
     }
