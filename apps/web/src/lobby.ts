@@ -1388,6 +1388,7 @@ function settingsPage() {
       card('Profile', `<div class="st-me"><span class="st-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</small><button type="button" class="st-id" data-copy-pid title="Copy player ID"><span>ID</span><code data-no-tr>${esc(state.player)}</code>${svg('copy')}</button></div></div>
         <form class="st-form" data-st-form="nick"><label class="st-f"><small>Username</small><input name="nick" maxlength="20" minlength="3" pattern="[A-Za-z0-9_.\\-]{3,20}" placeholder="Pick a name others will see" value="${esc(prefs.nick)}" data-nick autocomplete="off" spellcheck="false"><em class="st-nick" data-nick-hint>3 to 20 letters, numbers, dots, dashes or underscores. Nobody else can have it.</em></label></form>`, '<button class="st-save" data-st-submit="nick">Save</button>') +
       card('Email', `<p class="st-p">Used for receipts, security alerts and anything official.</p><form class="st-form" data-st-form="email"><label class="st-f"><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"></label></form>`, `<span class="st-note">Confirmation emails switch on with accounts.</span><button class="st-save" data-st-submit="email">Save email</button>`, emailChip) +
+      (REAL && me?.email ? mailCard(card) : '') +
       (REAL && me?.email ? phoneCard(card) : card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><span class="st-dial" data-st-dial>${dialFlag(String(fl.dial ?? '+34'))}<select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></span></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>'));
   } else if (stSec === 'security') {
     // the Beta's accounts keep 2FA on the server, which checks the code at sign-in; the demo keeps it in this browser
@@ -2891,6 +2892,44 @@ function crm(type: 'page.viewed' | 'game.clicked' | 'promo.clicked', data: Recor
   if (!state.player) return;
   void state.api.call('lobby', 'track', { playerId: state.player, type, data }).catch(() => undefined);
 }
+/** a tournament they joined: "starts in 10 minutes", then "it's live", once each (a toast, and a note in the bell) */
+const tourNudged = new Set<string>();
+function tourNudge(t: { id: string; name: string; startsAt: number; endsAt: number }) {
+  const now = Date.now();
+  const mins = Math.round((t.startsAt - now) / 60_000);
+  const go = () => {
+    state.view = 'tournaments';
+    renderContent();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const once = (key: string, fn: () => void) => {
+    if (tourNudged.has(key)) return;
+    let seen = '';
+    try {
+      seen = sessionStorage.getItem(`slotzi.tn.${key}`) ?? '';
+    } catch {
+      /* private mode */
+    }
+    if (seen) return void tourNudged.add(key);
+    tourNudged.add(key);
+    try {
+      sessionStorage.setItem(`slotzi.tn.${key}`, '1');
+    } catch {
+      /* private mode */
+    }
+    fn();
+  };
+  if (mins > 0 && mins <= 11)
+    once(`${t.id}:soon`, () => {
+      addNote({ id: `tour-soon-${t.id}`, kind: 'race', title: `${t.name} starts in ${mins} minutes`, body: 'You’re in. Everyone starts level: the top 10 by profit share the pool.', go: 'data-view="tournaments"' });
+      syncBell();
+      toast(`You’re in. It starts at ${new Date(t.startsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: `${t.name} starts in ${mins} minutes`, action: { label: 'Go to it', run: go } });
+      // and again the moment it starts, if they're still here
+      setTimeout(() => once(`${t.id}:live`, () => toast('It’s on now: play to climb the board.', 'ok', { title: `${t.name} has started`, action: { label: 'Play', run: go } })), Math.max(0, t.startsAt - Date.now()));
+    });
+  else if (mins <= 0 && now < t.endsAt) once(`${t.id}:live`, () => toast('It’s on now: play to climb the board.', 'ok', { title: `${t.name} has started`, action: { label: 'Play', run: go } }));
+}
+
 /** what the back office last set for the lobby (content, brand, games); a change reloads them in place */
 let siteRev = '';
 let sitePending = false;
@@ -2934,8 +2973,9 @@ function ping(force = false) {
   lastPing = key;
   lastPingAt = Date.now();
   void state.api
-    .call<{ ok: boolean; survey?: string | null }>('lobby', 'ping', { playerId: state.player, data })
+    .call<{ ok: boolean; survey?: string | null; tours?: { id: string; name: string; startsAt: number; endsAt: number }[] }>('lobby', 'ping', { playerId: state.player, data })
     .then((r) => {
+      for (const t of r?.tours ?? []) tourNudge(t);
       // a survey sent while they're here: fetch it and offer it (it waits until they're out of a game)
       if (r?.survey && survey?.id !== r.survey) void loadSurvey();
       if (sitePending && !current) void refreshSite();
@@ -4288,7 +4328,7 @@ async function checkDeposits() {
 }
 // ------------------------------------------------------------------ surveys: one question at a time, from the back office
 type SvQ = { id: string; type: 'nps' | 'rating' | 'choice' | 'multi' | 'text'; text: string; choices?: string[]; required: boolean; showIf?: { q: string; is: string } };
-type MySurvey = { id: string; title: string; intro: string | null; questions: SvQ[]; rewardUsd: number; rewardSpins?: { count: number; gameId: string } | null };
+type MySurvey = { id: string; title: string; intro: string | null; questions: SvQ[]; rewardUsd: number; rewardSpins?: { count: number; gameId: string } | null; rewardNote?: 'confirm' | 'test' | null };
 let survey: MySurvey | null = null;
 let surveyWatch = false;
 /** a live survey for this player: a note in the bell, and once per visit a gentle toast a little after the lobby opens */
@@ -4362,7 +4402,7 @@ function openSurvey() {
   const draw = () => {
     if (step < 0) {
       box.innerHTML = `<div class="sv-intro"><span class="lo-ic">${svg('heart')}</span><h2>${esc(sv.title)}</h2><p>${esc(sv.intro ?? 'We read every answer. It helps us make Raw Casino better for you.')}</p>
-        <div class="sv-meta"><span>${list().length} question${list().length === 1 ? '' : 's'}</span><span>About ${Math.max(1, Math.round(list().length * 0.25))} minute${list().length > 5 ? 's' : ''}</span>${sv.rewardUsd ? `<span class="sv-gift">$${sv.rewardUsd} when you finish</span>` : ''}${sv.rewardSpins ? `<span class="sv-gift">${sv.rewardSpins.count} free spins when you finish</span>` : ''}</div>
+        <div class="sv-meta"><span>${list().length} question${list().length === 1 ? '' : 's'}</span><span>About ${Math.max(1, Math.round(list().length * 0.25))} minute${list().length > 5 ? 's' : ''}</span>${sv.rewardNote !== 'test' && sv.rewardUsd ? `<span class="sv-gift">$${sv.rewardUsd} when you finish</span>` : ''}${sv.rewardNote !== 'test' && sv.rewardSpins ? `<span class="sv-gift">${sv.rewardSpins.count} free spins when you finish</span>` : ''}${sv.rewardNote === 'confirm' ? '<span>Paid once your email is confirmed</span>' : ''}</div>
         <div class="lo-btns"><button class="lo-cancel" data-sv-later>Not now</button><button class="lo-go" data-sv-start>Start</button></div>
         <p class="sv-safe">${svg('shield')} We never ask for your password, codes, card details or seed phrase in a survey.</p></div>`;
       box.querySelector('[data-sv-start]')!.addEventListener('click', next);
@@ -4421,12 +4461,17 @@ function openSurvey() {
     const go = box.querySelector<HTMLButtonElement>('[data-sv-next]');
     if (go) go.disabled = true;
     try {
-      const r = await state.api.call<{ ok: boolean; rewardUsd: number; spins?: number; spinsGame?: string | null }>('lobby', 'answerSurvey', { playerId: state.player, id: sv.id, answers });
+      const r = await state.api.call<{ ok: boolean; rewardUsd: number; spins?: number; spinsGame?: string | null; held?: 'confirm' | 'test' | null; heldUsd?: number; heldSpins?: number }>('lobby', 'answerSurvey', { playerId: state.player, id: sv.id, answers });
       done = true;
       survey = null;
-      box.innerHTML = `<div class="sv-intro sv-done"><span class="lo-ic">${svg('heart')}</span><h2>Thank you!</h2><p>${r.rewardUsd ? `$${r.rewardUsd} is in your balance. ` : ''}${r.spins ? `${r.spins} free spins are waiting for you${r.spinsGame ? ` on ${esc(state.games.find((g) => g.id === r.spinsGame)?.name ?? 'the game')}` : ''}. ` : ''}We read every answer, and it shapes what we build next.</p><div class="lo-btns one"><button class="lo-go" data-sv-close>Back to the casino</button></div></div>`;
+      box.innerHTML = `<div class="sv-intro sv-done"><span class="lo-ic">${svg('heart')}</span><h2>Thank you!</h2><p>${r.held === 'confirm' ? `Your ${r.heldUsd ? `$${r.heldUsd}` : `${r.heldSpins} free spins`} thank-you is waiting: confirm your email and it lands in your account straight away. ` : r.held === 'test' ? 'Test accounts don’t get the thank-you. ' : ''}${r.rewardUsd ? `$${r.rewardUsd} is in your balance. ` : ''}${r.spins ? `${r.spins} free spins are waiting for you${r.spinsGame ? ` on ${esc(state.games.find((g) => g.id === r.spinsGame)?.name ?? 'the game')}` : ''}. ` : ''}We read every answer, and it shapes what we build next.</p><div class="lo-btns one"><button class="lo-go" data-sv-close>Back to the casino</button></div></div>`;
       box.querySelector('[data-sv-close]')!.addEventListener('click', close);
-      if (r.rewardUsd) void refreshBalances();
+      // the thank-you lands now and says what it is (so it's never mistaken for a round's win later)
+      if (r.rewardUsd) {
+        void refreshBalance();
+        toast(`$${r.rewardUsd.toFixed(2)} is in your balance.`, 'ok', { title: 'Thanks for your feedback' });
+      }
+      if (r.spins) toast(`${r.spins} free spins are waiting for you.`, 'ok', { title: 'Thanks for your feedback' });
     } catch (e) {
       toast(errMsg(e), 'err');
       if (go) go.disabled = false;
@@ -4890,6 +4935,19 @@ function phoneCard(card: (title: string, body: string, foot?: string, chip?: str
   );
 }
 
+/** emails we send that a player can switch off: reminders before tournaments they've joined */
+let mailPrefs: { tours: boolean; email: boolean } | null = null;
+function mailCard(card: (title: string, body: string, foot?: string, chip?: string) => string) {
+  if (!mailPrefs) {
+    void state.api.call<{ tours: boolean; email: boolean }>('lobby', 'myMailPrefs', { playerId: state.player }).then((r) => {
+      mailPrefs = r;
+      if (state.view === 'settings') renderContent();
+    }).catch(() => undefined);
+    return card('Email reminders', '<p class="st-p">Loading…</p>');
+  }
+  return card('Email reminders', `<p class="st-p">An email 10 minutes before a tournament you’ve joined starts.</p><button class="st-toggle ${mailPrefs.tours ? 'on' : ''}" data-mail-tours role="switch" aria-checked="${mailPrefs.tours}"><span></span>${mailPrefs.tours ? 'On' : 'Off'}</button>`);
+}
+
 /** play limits on a real account: deposits, wagering and losses per day, week and month, kept on the server */
 type RgSet = Partial<Record<'deposit' | 'wager' | 'loss', Partial<Record<'day' | 'week' | 'month', number>>>>;
 type RgStatus = { player: RgSet; staff: RgSet | null; pending: { set: RgSet; at: number } | null; effective: RgSet; used: Record<'deposit' | 'wager' | 'loss', Record<'day' | 'week' | 'month', number>> };
@@ -5327,6 +5385,13 @@ async function boot() {
       syncHeaderPop();
       renderContent();
       return window.scrollTo({ top: 0 });
+    }
+    if (t.closest('[data-mail-tours]') && mailPrefs) {
+      const next = !mailPrefs.tours;
+      mailPrefs = { ...mailPrefs, tours: next };
+      renderContent();
+      void state.api.call('lobby', 'setMailPrefs', { playerId: state.player, prefs: { tours: next } }).then(() => toast(next ? 'Tournament reminders are on.' : 'Tournament reminders are off.', 'ok')).catch((e) => toast(errMsg(e), 'err'));
+      return;
     }
     if (t.closest('[data-survey-open]')) {
       closePopups();

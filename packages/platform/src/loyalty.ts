@@ -107,7 +107,9 @@ export type MissionKind =
   | { type: 'wins'; count: number; minX: number; gameId: string }
   | { type: 'games'; count: number }
   | { type: 'pack'; count: number }
-  | { type: 'week'; count: number };
+  | { type: 'week'; count: number }
+  /** add a mobile number to the account (done once, counts whichever day it's claimed) */
+  | { type: 'mobile' };
 
 export type GameKind = 'slots' | 'originals' | 'scratch';
 
@@ -219,7 +221,7 @@ export function weekPlan(week: number, tier: TierId, games: GameInfo[]): Mission
 }
 
 /** how far a mission has got, from the rounds of its day (and the week's other missions for Sunday) */
-export function progressOf(m: MissionDef, rounds: RoundFact[], packsOpened: number, weekDone: number): { have: number; need: number } {
+export function progressOf(m: MissionDef, rounds: RoundFact[], packsOpened: number, weekDone: number, hasPhone = false): { have: number; need: number } {
   const g = m.goal;
   const on = (f: RoundFact, gameId?: string, kind?: GameKind) => (!gameId || f.gameId === gameId) && (!kind || f.kind === kind);
   switch (g.type) {
@@ -237,5 +239,7 @@ export function progressOf(m: MissionDef, rounds: RoundFact[], packsOpened: numb
       return { have: packsOpened, need: g.count };
     case 'week':
       return { have: weekDone, need: g.count };
+    case 'mobile':
+      return { have: hasPhone ? 1 : 0, need: 1 };
   }
 }

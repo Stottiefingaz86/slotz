@@ -135,7 +135,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['missions', 'Missions & levels', 'trophy'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -413,6 +413,201 @@ async function churnPage(filter: Stage | 'all' = 'all') {
       toast(errMsg(er), 'err');
     }
   }));
+}
+
+// ------------------------------------------------------------------ Marketing → Missions & levels
+type MGoal = { type: 'wager'; usd: number; gameId?: string; kind?: string } | { type: 'rounds'; count: number; gameId?: string; kind?: string } | { type: 'winX'; x: number; gameId?: string; kind?: string } | { type: 'wins'; count: number; minX: number; gameId: string } | { type: 'games'; count: number } | { type: 'pack'; count: number } | { type: 'week'; count: number } | { type: 'mobile' };
+type MReward = { type: 'cash'; usd: number } | { type: 'spins'; gameId: string; count: number; betUsd: number };
+type MDay = { day: number; title: string; gameId?: string; goal: MGoal; reward: MReward; set: boolean };
+type MCal = { week: number; thisWeek: number; startsAt: number; today: number; tiers: { id: string; name: string; days: MDay[] }[]; games: { id: string; name: string; kind: string; spins: boolean }[] };
+type Boost = { id: string; name: string; kind: 'levelUp' | 'progress'; x: number; from: number; to: number; minTier: number; state: 'upcoming' | 'live' | 'ended'; by: string };
+const TIER_LABELS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian'];
+const DOW_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+let msWeek: number | undefined;
+let msTier = 'bronze';
+const goalWords = (g: MGoal, games: MCal['games']) => {
+  const on = (x: { gameId?: string; kind?: string }) => (x.gameId ? ` on ${games.find((y) => y.id === x.gameId)?.name ?? x.gameId}` : x.kind ? ` on ${x.kind === 'originals' ? 'Originals' : x.kind === 'scratch' ? 'scratch cards' : 'slots'}` : '');
+  switch (g.type) {
+    case 'wager': return `Wager $${num(g.usd)}${on(g)}`;
+    case 'rounds': return `Play ${num(g.count)} rounds${on(g)}`;
+    case 'winX': return `Land a ${g.x}× win${on(g)}`;
+    case 'wins': return `Win ${g.count} times at ${g.minX}× or more${on(g)}`;
+    case 'games': return `Play ${g.count} different games`;
+    case 'pack': return `Open ${g.count} booster pack${g.count === 1 ? '' : 's'}`;
+    case 'week': return `Finish ${g.count} of the week’s missions`;
+    case 'mobile': return 'Add a mobile number';
+  }
+};
+const rewardWords = (r: MReward, games: MCal['games']) => (r.type === 'cash' ? `$${r.usd} cash` : `${r.count} free spins at $${r.betUsd}${r.gameId === 'any' ? ' on any slot' : ` on ${games.find((g) => g.id === r.gameId)?.name ?? r.gameId}`}`);
+
+async function missionsPage(tab: 'missions' | 'boosts' = 'missions') {
+  title('Missions & levels');
+  const tabs = `<div class="seg">${([['missions', 'Missions'], ['boosts', 'Level boosts']] as const).map(([k, l]) => `<button data-mstab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const bindTabs = () => $$('[data-mstab]').forEach((b) => b.addEventListener('click', () => (location.hash = b.dataset.mstab === 'boosts' ? '#/missions/boosts' : '#/missions')));
+  if (tab === 'boosts') return void boostsTab(tabs, bindTabs);
+  const c = await call<MCal>('missionCalendar', msWeek === undefined ? {} : { week: msWeek });
+  msWeek = c.week;
+  const t = c.tiers.find((x) => x.id === msTier) ?? c.tiers[0]!;
+  const w = can('marketing:write');
+  const past = c.week < c.thisWeek;
+  const dayDate = (d: number) => new Date(c.startsAt + d * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const label = c.week === c.thisWeek ? 'This week' : c.week === c.thisWeek + 1 ? 'Next week' : c.week === c.thisWeek - 1 ? 'Last week' : `Week of ${dayDate(0)}`;
+  page(`
+    <div class="page-h"><p class="muted">One mission a day, Monday to Saturday, and Sunday’s chest for finishing enough of them. Each VIP tier gets its own: missions start automatic (sized to the tier, so a Diamond isn’t asked to wager $4) and you can plan any day yourself, weeks ahead. A day you plan replaces the automatic one for the tiers you pick.</p>${tabs}</div>
+    <div class="ms-bar"><div class="ms-week"><button class="btn ghost sm" data-mswk="-1" ${c.week <= c.thisWeek - 1 ? 'disabled' : ''} aria-label="Previous week">‹</button><b>${label}</b><span class="muted small">${dayDate(0)} – ${dayDate(6)}</span><button class="btn ghost sm" data-mswk="1" aria-label="Next week">›</button>${c.week !== c.thisWeek ? '<button class="btn ghost sm" data-mswk="0">Back to this week</button>' : ''}</div>
+      <div class="seg">${c.tiers.map((x) => `<button data-mstier="${x.id}" class="${x.id === t.id ? 'on' : ''}">${esc(x.name)}${x.days.some((d) => d.set) ? ' <small>•</small>' : ''}</button>`).join('')}</div></div>
+    <div class="ms-grid">${t.days.map((d) => {
+      const state = c.today > d.day ? 'past' : c.today === d.day ? 'today' : '';
+      return `<button class="ms-day ${state} ${d.set ? 'set' : ''}" data-msday="${d.day}" ${!w || past || state === 'past' ? 'disabled' : ''}>
+        <span class="ms-dh"><b>${DOW_LONG[d.day]}</b><span class="muted small">${dayDate(d.day)}${state === 'today' ? ' · today' : ''}</span></span>
+        <span class="ms-t">${esc(d.title)}</span>
+        <span class="ms-g muted small">${esc(goalWords(d.goal, c.games))}</span>
+        <span class="ms-r">${esc(rewardWords(d.reward, c.games))}</span>
+        <span class="ms-tag ${d.set ? 'on' : ''}">${d.set ? 'Planned by you' : 'Automatic'}</span>
+      </button>`;
+    }).join('')}</div>
+    <p class="muted small">Players see the week’s missions for the tier they were at when they first opened them that week. A day already over can’t be changed. ${w ? 'Click a day to plan it.' : ''}</p>`);
+  bindTabs();
+  $$('[data-mswk]').forEach((b) => b.addEventListener('click', () => {
+    const d = Number(b.dataset.mswk);
+    msWeek = d === 0 ? c.thisWeek : c.week + d;
+    void missionsPage();
+  }));
+  $$('[data-mstier]').forEach((b) => b.addEventListener('click', () => ((msTier = b.dataset.mstier!), void missionsPage())));
+  $$('[data-msday]').forEach((b) => b.addEventListener('click', () => missionDialog(c, t, t.days[Number(b.dataset.msday)]!)));
+}
+
+function missionDialog(c: MCal, tier: MCal['tiers'][number], d: MDay) {
+  const chest = d.day === 6;
+  const g = d.goal as Record<string, unknown>;
+  const r = d.reward as Record<string, unknown>;
+  const slots = c.games.filter((x) => x.spins);
+  const gameOpts = (sel?: string, withKinds = true) => `<option value="">Any game</option>${withKinds ? `<optgroup label="Kinds">${[['kind:slots', 'Any slot'], ['kind:originals', 'Any Original'], ['kind:scratch', 'Any scratch card']].map(([k, l]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${l}</option>`).join('')}</optgroup>` : ''}<optgroup label="Games">${c.games.map((x) => `<option value="${esc(x.id)}" ${sel === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`;
+  const curGame = g.gameId ? String(g.gameId) : g.kind ? `kind:${g.kind}` : '';
+  const types: [string, string][] = chest ? [['week', 'Finish some of the week’s missions']] : [['wager', 'Wager an amount'], ['rounds', 'Play a number of rounds'], ['winX', 'Land a big win (×)'], ['wins', 'Win a number of times'], ['games', 'Play different games'], ['pack', 'Open booster packs'], ['mobile', 'Add a mobile number']];
+  const n = (k: string, v: unknown, dflt: number) => (typeof v === 'number' ? v : dflt);
+  const row = (name: string, t: string, small: string, unit: string, v: number, attrs = 'min="0" step="any"') => `<label class="sx-row" data-gf="${name}"><span class="sx-t"><b>${t}</b><small>${small}</small></span><span class="sx-in${unit === '$' ? ' pre' : ''}"><input name="${name}" type="number" ${attrs} value="${v}"><i>${unit}</i></span></label>`;
+  const { panel, close } = modal(`<form class="sx" data-msf>
+      <div class="lo sx-head"><span class="lo-ic">${ic('trophy')}</span><h2>${DOW_LONG[d.day]}’s ${chest ? 'chest' : 'mission'}</h2><p>${new Date(c.startsAt + d.day * 86_400_000).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. ${chest ? 'Opens when a player finishes enough of the week’s missions.' : 'Counts what the player does that day.'}</p></div>
+      <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>What it asks for</b></span><span class="sx-sel ms-type"><select name="type">${types.map(([k, l]) => `<option value="${k}" ${d.goal.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>
+        ${row('usd', 'Amount', 'Real-money wagers that day', '$', n('usd', g.usd, 50 * (TIER_LABELS.indexOf(tier.name) + 1)))}
+        ${row('count', chest ? 'Missions to finish' : 'How many', chest ? 'Out of the six, Monday to Saturday' : '', '×', n('count', g.count, chest ? 4 : 20), 'min="1" step="1"')}
+        ${row('x', 'Win size', 'A single win at least this many times the bet', '×', n('x', g.x, 20), 'min="2" step="any"')}
+        ${row('minX', 'Each win at least', 'Times the bet', '×', n('minX', g.minX, 2), 'min="1.01" step="any"')}
+        <label class="sx-row" data-gf="game"><span class="sx-t"><b>On</b><small>Any game, a kind of game, or one game</small></span><span class="sx-sel ms-type"><select name="game">${gameOpts(curGame)}</select></span></label>
+      </section>
+      <section class="sx-group sx-stack"><h4>Reward</h4><div class="seg">${(['cash', 'spins'] as const).map((k) => `<button type="button" data-mrt="${k}" class="${d.reward.type === k ? 'on' : ''}">${k === 'cash' ? 'Cash' : 'Free spins'}</button>`).join('')}</div>
+        <div data-mrp="cash">${row('rusd', 'Cash', 'Paid when they claim it', '$', n('rusd', r.usd, 5), 'min="0.5" step="any"').replace('data-gf="rusd"', '')}</div>
+        <div data-mrp="spins">${row('rcount', 'Free spins', '1 to 200', '×', n('rcount', r.count, 10), 'min="1" max="200" step="1"').replace('data-gf="rcount"', '')}${row('rbet', 'Value of each', 'The bet each spin plays at', '$', n('rbet', r.betUsd, 0.2), 'min="0.1" max="10" step="any"').replace('data-gf="rbet"', '')}
+          <label class="sx-row"><span class="sx-t"><b>On</b></span><span class="sx-sel ms-type"><select name="rgame"><option value="any">Any slot (the player picks)</option>${slots.map((x) => `<option value="${esc(x.id)}" ${r.gameId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></span></label></div>
+      </section>
+      <section class="sx-group sx-stack"><label>Title players see<input name="title" maxlength="80" value="${esc(d.title)}" data-mstitle></label><span class="muted small" data-msauto></span></section>
+      <section class="sx-group sx-stack"><h4>For these VIP tiers</h4><div class="ms-tiers">${c.tiers.map((x) => `<label class="gf-g"><input type="checkbox" name="tiers" value="${x.id}" ${x.id === tier.id ? 'checked' : ''}><span>${esc(x.name)}</span></label>`).join('')}</div><span class="muted small">Tip: give higher tiers bigger targets and rewards by planning them separately.</span></section>
+      <div class="lo-btns ${d.set ? 'three' : ''}">${d.set ? '<button type="button" class="lo-cancel" data-msreset>Back to automatic</button>' : ''}<button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save ${DOW_LONG[d.day]}</button></div>
+    </form>`);
+  panel.classList.add('sx-panel', 'ms-panel');
+  const f = panel.querySelector<HTMLFormElement>('[data-msf]')!;
+  let rt: 'cash' | 'spins' = d.reward.type;
+  let titleTouched = d.set;
+  const read = () => {
+    const fd = new FormData(f);
+    const type = String(fd.get('type'));
+    const gsel = String(fd.get('game') ?? '');
+    const where = gsel.startsWith('kind:') ? { kind: gsel.slice(5) } : gsel ? { gameId: gsel } : {};
+    const num2 = (k: string) => Number(fd.get(k));
+    const goal = (type === 'wager' ? { type, usd: num2('usd'), ...where } : type === 'rounds' ? { type, count: num2('count'), ...where } : type === 'winX' ? { type, x: num2('x'), ...where } : type === 'wins' ? { type, count: num2('count'), minX: num2('minX'), gameId: gsel.startsWith('kind:') ? '' : gsel } : type === 'games' || type === 'pack' || type === 'week' ? { type, count: num2('count') } : { type: 'mobile' }) as MGoal;
+    const reward = (rt === 'cash' ? { type: 'cash', usd: num2('rusd') } : { type: 'spins', gameId: String(fd.get('rgame')), count: num2('rcount'), betUsd: num2('rbet') }) as MReward;
+    return { goal, reward, gameId: !gsel.startsWith('kind:') && gsel ? gsel : undefined, tiers: fd.getAll('tiers').map(String), title: String(fd.get('title') ?? '') };
+  };
+  const sync = () => {
+    const type = String(new FormData(f).get('type'));
+    const show: Record<string, string[]> = { wager: ['usd', 'game'], rounds: ['count', 'game'], winX: ['x', 'game'], wins: ['count', 'minX', 'game'], games: ['count'], pack: ['count'], week: ['count'], mobile: [] };
+    panel.querySelectorAll<HTMLElement>('[data-gf]').forEach((el) => (el.hidden = !show[type]!.includes(el.dataset.gf!)));
+    panel.querySelectorAll<HTMLElement>('[data-mrp]').forEach((el) => (el.hidden = el.dataset.mrp !== rt));
+    panel.querySelectorAll('[data-mrt]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.mrt === rt));
+    const auto = goalWords(read().goal, c.games);
+    if (!titleTouched) (f.elements.namedItem('title') as HTMLInputElement).value = auto;
+    panel.querySelector<HTMLElement>('[data-msauto]')!.textContent = titleTouched ? `Suggested: ${auto}` : 'Written from the goal; change it if you like.';
+  };
+  f.addEventListener('input', (e) => {
+    if ((e.target as HTMLElement).hasAttribute('data-mstitle')) titleTouched = true;
+    sync();
+  });
+  f.addEventListener('change', sync);
+  panel.querySelectorAll<HTMLElement>('[data-mrt]').forEach((b) => b.addEventListener('click', () => ((rt = b.dataset.mrt as typeof rt), sync())));
+  sync();
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  const save = async (def: unknown) => {
+    const v = read();
+    try {
+      await call('saveMissionDay', { week: c.week, day: d.day, tiers: v.tiers, def });
+      close();
+      toast(def ? `${DOW_LONG[d.day]} planned for ${v.tiers.length} tier${v.tiers.length === 1 ? '' : 's'}` : `${DOW_LONG[d.day]} is automatic again`, 'ok');
+      void missionsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  };
+  panel.querySelector('[data-msreset]')?.addEventListener('click', () => void save(null));
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = read();
+    void save({ title: v.title, goal: v.goal, reward: v.reward, gameId: v.gameId });
+  });
+}
+
+async function boostsTab(tabs: string, bindTabs: () => void) {
+  const list = await call<Boost[]>('levelBoosts');
+  const w = can('marketing:write');
+  const when = (b: Boost) => `${new Date(b.from).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} – ${new Date(b.to).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  page(`
+    <div class="page-h"><p class="muted">Windows when levelling up is worth more: the <b>level-up bonus</b> pays ×2 (or any boost you set) when claimed during it, or <b>VIP progress</b> counts wagers ×1.5 towards the next level. Great for weekends, holidays and launches. When two overlap, the bigger one counts.</p><div class="row-btns">${tabs}${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div></div>
+    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${b.kind === 'levelUp' ? `Level-up bonus ×${b.x}` : `VIP progress ×${b.x}`}</div></td><td class="small">${when(b)}</td><td class="small">${b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="card empty-state"><h2>No level boosts yet</h2><p class="muted">For example: a Double level-up weekend, or VIP progress ×1.5 over Christmas.</p>${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div>`}`);
+  bindTabs();
+  $$('[data-lbnew]').forEach((b) => b.addEventListener('click', () => boostDialog(null)));
+  $$('[data-lbedit]').forEach((b) => b.addEventListener('click', () => boostDialog(list.find((x) => x.id === b.dataset.lbedit) ?? null)));
+  $$('[data-lbdel]').forEach((b) => b.addEventListener('click', async () => {
+    const x = list.find((y) => y.id === b.dataset.lbdel)!;
+    if (!(await confirmDialog(`Delete “${x.name}”?`, 'Delete'))) return;
+    await call('deleteLevelBoost', { id: x.id }).catch((er) => toast(errMsg(er), 'err'));
+    void missionsPage('boosts');
+  }));
+}
+function boostDialog(b: Boost | null) {
+  const H = 3_600_000;
+  const from = b?.from ?? (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7));
+    d.setHours(18, 0, 0, 0);
+    return d.getTime();
+  })();
+  const to = b?.to ?? from + 54 * H;
+  const { panel, close } = modal(`<form class="sx" data-lbf>
+      <div class="lo sx-head"><span class="lo-ic">${ic('trophy')}</span><h2>${b ? 'Edit boost' : 'New level boost'}</h2><p>Players see the name in the lobby while it runs.</p></div>
+      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(b?.name ?? 'Double level-up weekend')}"></label></section>
+      <section class="sx-group">
+        <label class="sx-row"><span class="sx-t"><b>What it boosts</b></span><span class="sx-sel ms-type"><select name="kind"><option value="levelUp" ${b?.kind !== 'progress' ? 'selected' : ''}>The level-up bonus</option><option value="progress" ${b?.kind === 'progress' ? 'selected' : ''}>VIP progress (wagering counts more)</option></select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Boost</b><small>×1.1 to ×5</small></span><span class="sx-in"><input name="x" type="number" min="1.1" max="5" step="0.1" value="${b?.x ?? 2}"><i>×</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>For</b></span><span class="sx-sel ms-type"><select name="minTier">${TIER_LABELS.map((n, i) => `<option value="${i}" ${(b?.minTier ?? 0) === i ? 'selected' : ''}>${i ? `${n} and up` : 'Everyone'}</option>`).join('')}</select></span></label>
+      </section>
+      <section class="sx-group sx-stack"><div class="sx-two"><label>Starts (your time)<input name="from" type="datetime-local" value="${localInput(from)}"></label><label>Ends<input name="to" type="datetime-local" value="${localInput(to)}"></label></div></section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${b ? 'Save' : 'Create boost'}</button></div>
+    </form>`);
+  panel.classList.add('sx-panel');
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector<HTMLFormElement>('[data-lbf]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    try {
+      await call('saveLevelBoost', { boost: { id: b?.id, name: f.get('name'), kind: f.get('kind'), x: Number(f.get('x')), minTier: Number(f.get('minTier')), from: new Date(String(f.get('from'))).getTime(), to: new Date(String(f.get('to'))).getTime() } });
+      close();
+      toast(b ? 'Boost saved' : 'Boost created', 'ok');
+      void missionsPage('boosts');
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
 }
 
 // ------------------------------------------------------------------ Insights → Breakdown
@@ -1392,6 +1587,7 @@ function layout() {
   <div class="body">
     <header class="bar">
       <button class="menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
+      <button class="back-btn" data-back hidden aria-label="Back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-back-to>Back</span></button>
       <h1 data-title></h1>
       <button class="hp-btn" data-help title="Help with this page" aria-label="Help with this page">?</button>
       <button class="gs-btn" data-gs title="Search everything (⌘K)">${ic('search')}<span>Search players, rounds, pages</span><kbd>⌘K</kbd></button>
@@ -1478,6 +1674,7 @@ async function route() {
     else if (page === 'segments') await segmentsPage();
     else if (page === 'campaigns') await campaignsPage();
     else if (page === 'churn') await churnPage();
+    else if (page === 'missions') await missionsPage(id === 'boosts' ? 'boosts' : 'missions');
     else if (page === 'rain') await rainPage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
@@ -6568,7 +6765,31 @@ function mfaSetupView(err = '') {
 async function start() {
   [games, operators] = await Promise.all([call<GameEntry[]>('games'), call<Operator[]>('operators')]);
   layout();
-  window.onhashchange = () => void route();
+  // where you've been in the back office, so a page you drilled into has a way back
+  const trail: string[] = [location.hash || '#/dashboard'];
+  const pageName = (h: string) => {
+    const id = h.replace(/^#\//, '').split(/[/?]/)[0] ?? '';
+    if (id === 'players' && h.split('/').length > 2) return 'player';
+    for (const a of AREAS) for (const [k, l] of a.pages) if (k === id) return l;
+    return 'previous page';
+  };
+  const syncBack = () => {
+    const b = document.querySelector<HTMLElement>('[data-back]');
+    if (!b) return;
+    b.hidden = trail.length < 2;
+    const to = b.querySelector('[data-back-to]');
+    if (to && trail.length > 1) to.textContent = pageName(trail[trail.length - 2]!);
+  };
+  document.querySelector('[data-back]')?.addEventListener('click', () => history.back());
+  window.onhashchange = () => {
+    const h = location.hash || '#/dashboard';
+    if (trail.length > 1 && trail[trail.length - 2] === h) trail.pop();
+    else if (trail[trail.length - 1] !== h) trail.push(h);
+    if (trail.length > 50) trail.splice(0, trail.length - 50);
+    syncBack();
+    void route();
+  };
+  syncBack();
   await route();
 }
 

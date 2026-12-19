@@ -181,6 +181,7 @@ function startJobs() {
   every('rain', 2_000, 1_000);
   every('alerts', 120_000, 30_000);
   every('summary', 600_000, 60_000);
+  every('reminders', 60_000, 20_000);
 }
 
 // ------------------------------------------------------------------ http helpers

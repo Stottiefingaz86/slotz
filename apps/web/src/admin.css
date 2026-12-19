@@ -1840,3 +1840,36 @@ body.bo .cx-stars i { display: block; height: 100%; background: #c9d3dc; }
 body.bo .cx-moe { font-size: 14px; color: var(--muted); font-weight: 600; margin-left: 6px; }
 body.bo .sv-if { width: 320px !important; }
 body.bo .pgrid [hidden], body.bo .form [hidden] { display: none !important; }
+
+/* missions & levels */
+body.bo .ms-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+body.bo .ms-bar .seg { margin: 0; }
+body.bo .ms-week { display: flex; align-items: center; gap: 10px; }
+body.bo .ms-week b { font-size: 15px; }
+body.bo .ms-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+body.bo .ms-day { display: grid; align-content: start; gap: 8px; min-height: 200px; padding: 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+body.bo .ms-day:not(:disabled):hover { border-color: #3a434c; background: #1d2328; }
+body.bo .ms-day:disabled { cursor: default; }
+body.bo .ms-day.past { opacity: .5; }
+body.bo .ms-day.today { border-color: #4b5563; }
+body.bo .ms-day.set { box-shadow: inset 3px 0 0 #c9d3dc; }
+body.bo .ms-dh { display: grid; gap: 1px; }
+body.bo .ms-t { font-weight: 700; font-size: 13.5px; line-height: 1.35; }
+body.bo .ms-g { line-height: 1.4; }
+body.bo .ms-r { font-size: 12.5px; color: var(--text); padding: 6px 8px; border-radius: 8px; background: #12161a; justify-self: start; }
+body.bo .ms-tag { font-size: 11.5px; color: var(--muted); margin-top: auto; }
+body.bo .ms-tag.on { color: var(--text); font-weight: 600; }
+body.bo .ms-type { width: 260px !important; }
+body.bo .ms-tiers { display: flex; flex-wrap: wrap; gap: 6px; }
+body.bo .ms-tiers .gf-g { padding: 8px 12px; }
+body.bo .modal-panel.sx-panel.ms-panel { width: min(640px, 100%); }
+body.bo .lo-btns.three { grid-template-columns: 1fr 1fr 1fr; }
+body.bo .sx [data-gf][hidden], body.bo .sx [data-mrp][hidden] { display: none !important; }
+@media (max-width: 1200px) { body.bo .ms-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* back: shown once you've moved between pages */
+body.bo .back-btn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 8px; border-radius: 9px; border: 0; background: var(--lo-field, #12161a); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; max-width: 220px; }
+body.bo .back-btn span { overflow: hidden; text-overflow: ellipsis; }
+body.bo .back-btn .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+body.bo .back-btn:hover { background: var(--lo-btn-h, #2c343c); color: var(--text); }
+body.bo .back-btn[hidden] { display: none; }

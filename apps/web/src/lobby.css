@@ -5593,3 +5593,9 @@ body:has(.modal) .xr-alert { display: none !important; }
 @media (max-width: 480px) { .sv-nps { grid-template-columns: repeat(6, 1fr); } .sv-stars button { width: 48px; height: 48px; } }
 .sv-safe { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 0 !important; font-size: 12px !important; color: var(--text-2); }
 .sv-safe .ic { width: 14px; height: 14px; flex: none; }
+.st-toggle { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 14px 0 6px; border-radius: 999px; background: #232a31; color: var(--text-2); font-weight: 700; font-size: 13px; }
+.st-toggle span { width: 38px; height: 22px; border-radius: 999px; background: #3a434c; position: relative; transition: background .15s; }
+.st-toggle span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #e8ecf0; transition: transform .15s; }
+.st-toggle.on { color: var(--text); }
+.st-toggle.on span { background: #e8ecf0; }
+.st-toggle.on span::after { transform: translateX(16px); background: #12161a; }

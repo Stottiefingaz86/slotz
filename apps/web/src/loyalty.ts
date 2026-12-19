@@ -422,7 +422,7 @@ function card(d: Day) {
   const prog = d.unit === 'usd' ? `${usd(d.have)} / ${usd(d.need)}` : `${d.have} / ${d.need}`;
   const foot =
     d.state === 'ready' ? `<button class="mc-btn claim" data-ms-claim="${d.day}">Claim</button>`
-    : d.state === 'active' ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${esc(prog)}</span>${d.gameId ? `<button class="mc-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
+    : d.state === 'active' ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${esc(prog)}</span>${(d as { goal?: string }).goal === 'mobile' ? `<button class="mc-btn" data-ms-mobile>Add mobile</button>` : d.gameId ? `<button class="mc-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
     : d.state === 'claimed' ? `<span class="mc-state">${TICK}Claimed</span>`
     : d.state === 'missed' ? '<span class="mc-state">Missed</span>'
     : big ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${d.have} / ${d.need} missions</span>`
@@ -467,7 +467,7 @@ function card3(d: Day) {
     : `<em class="mc3-chip">${LOCK}${ahead === 1 ? 'Tomorrow' : `In ${ahead} days`}</em>`;
   const foot =
     d.state === 'ready' ? `<button class="mc3-btn go" data-ms-claim="${d.day}">Claim ${esc(reward)}</button>`
-    : d.state === 'active' ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${esc(prog)}</span>${d.gameId ? `<button class="mc3-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
+    : d.state === 'active' ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${esc(prog)}</span>${(d as { goal?: string }).goal === 'mobile' ? `<button class="mc3-btn" data-ms-mobile>Add mobile</button>` : d.gameId ? `<button class="mc3-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
     : big ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${d.have} / ${d.need} missions</span>`
     : '';
   if (big) {
@@ -531,6 +531,11 @@ async function onClick(e: Event) {
   if (t.closest('[data-vip]')) {
     $$('.modal').forEach((m) => m.querySelector('.modal-x')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     return ctx.go('vip');
+  }
+  // the "add your mobile" mission: off to the account settings, where the number goes in
+  if (t.closest('[data-ms-mobile]')) {
+    $$('.modal').forEach((m) => m.querySelector('.modal-x')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    return ctx.go('settings');
   }
   const cl = t.closest<HTMLButtonElement>('[data-ms-claim]');
   if (cl) {

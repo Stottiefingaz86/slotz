@@ -138,6 +138,8 @@ const lobby: Record<string, Handler> = {
   land: (p, a, c) => p.land(c.meta, a.data),
   myPhone: (p, a) => p.myPhone(HOUSE, String(a.playerId)),
   mySurvey: (p, a) => p.mySurvey(HOUSE, String(a.playerId)),
+  myMailPrefs: (p, a) => p.myMailPrefs(HOUSE, String(a.playerId)),
+  setMailPrefs: (p, a) => p.setMailPrefs(HOUSE, String(a.playerId), (a.prefs ?? {}) as { tours?: unknown }),
   laterSurvey: (p, a) => p.laterSurvey(HOUSE, String(a.playerId), String(a.id ?? '')),
   answerSurvey: (p, a) => p.answerSurvey(HOUSE, String(a.playerId), String(a.id ?? ''), (a.answers ?? {}) as Record<string, unknown>),
   setMyPhone: (p, a) => p.setMyPhone(HOUSE, String(a.playerId), String(a.dial ?? ''), String(a.number ?? '')),
@@ -334,6 +336,11 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
   vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
   segments: A('read', (p) => p.segmentsWithCounts()),
+  missionCalendar: A('read', (p, a) => p.missionCalendar(a.week === undefined ? undefined : Number(a.week))),
+  saveMissionDay: A('marketing:write', (p, a, c) => p.saveMissionDay(a as never, c.user!.email)),
+  levelBoosts: A('read', (p) => p.levelBoosts()),
+  saveLevelBoost: A('marketing:write', (p, a, c) => p.saveLevelBoost((a.boost ?? {}) as never, c.user!.email)),
+  deleteLevelBoost: A('marketing:write', (p, a, c) => p.deleteLevelBoost(String(a.id ?? ''), c.user!.email)),
   breakdown: A('read', (p, a) => p.breakdown(Number(a.days ?? 30), String(a.by ?? 'vip'))),
   cxReport: A('read', (p, a) => p.cxReport(Number(a.days ?? 30))),
   surveys: A('read', (p) => p.surveys()),
@@ -492,7 +499,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

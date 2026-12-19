@@ -20,7 +20,7 @@ import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, 
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
-import { ANY_SLOT, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, setTierMins, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
+import { ANY_SLOT, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, setTierMins, levelUpOwed, progressOf, tierIndex, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type MissionDef, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
@@ -55,6 +55,7 @@ import {
   type AffLogin,
   type Campaign,
   type CxSignal,
+  type LevelBoost,
   type Survey,
   type SurveyAnswer,
   type SurveyQ,
@@ -205,7 +206,7 @@ const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some
 
 /** Originals where a free bet works: one bet settles the round */
 export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch'];
-export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary'] as const;
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary', 'reminders'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
 /** Events an operator can subscribe a webhook to: the round server's, then the CRM's player events */
@@ -419,7 +420,9 @@ export class Platform {
       // no profile yet: build it from everything they've done (which already includes this event)
       const prof = had ?? (await this.buildProfile(playerId));
       if (had) {
-        const vipX = type === 'round.settled' && (await this.originalIds()).has(String(data.gameId)) ? (await this.promos()).originalsX : 1;
+        let vipX = type === 'round.settled' && (await this.originalIds()).has(String(data.gameId)) ? (await this.promos()).originalsX : 1;
+        // a VIP progress boost running now (Marketing → Missions & levels) makes this wager count for more
+        if (type === 'round.settled') vipX *= this.boostX((await this.settings()).levelBoosts, 'progress', at, tierIndex(LEVELS[Math.min(prof.vipLevel ?? 0, LEVELS.length - 1)]!.tier));
         applyEvent(prof, e, vipX);
       }
       // alerts about this player (big win, a big loss today, deposit patterns), from their running totals
@@ -645,7 +648,7 @@ export class Platform {
     });
     // a survey sent since the page opened: the lobby fetches and shows it, without a reload
     const live = ((await this.settings()).surveys ?? []).some((x) => x.status === 'live');
-    return { ok: true, survey: live ? ((await this.mySurvey(operatorId, externalId).catch(() => null))?.id ?? null) : null };
+    return { ok: true, survey: live ? ((await this.mySurvey(operatorId, externalId).catch(() => null))?.id ?? null) : null, tours: await this.myToursSoon(id) };
   }
 
   /** who is on the site right now (signed in, seen in the last two minutes): where they are, what they last did, how their visit is going */
@@ -1433,6 +1436,7 @@ export class Platform {
     await this.store.put('players', p);
     await this.audit(`player:${p.id}`, 'player.verify', p.id, { name });
     if (!wasVerified) await this.note(p.id, 'account.verified');
+    if (p.verified) await this.payHeldRewards(p.id).catch(() => undefined);
     return { name, verified: true };
   }
   /** the welcome offer: free spins on a first deposit of at least `minUsd` */
@@ -2180,6 +2184,7 @@ export class Platform {
     await this.store.put('players', p);
     await this.audit(`player:${p.id}`, 'player.passwordReset', p.id, { ip: maskIp(meta.ip), via: 'email code' });
     await this.note(p.id, 'account.security', { change: 'password reset with an email code' });
+    await this.payHeldRewards(p.id).catch(() => undefined);
     return { ok: true, email };
   }
 
@@ -2456,7 +2461,9 @@ export class Platform {
     const lv = await this.vipLevelFor(p.id);
     const pr = await this.promos();
     // reaching a new VIP level pays its bonus; it waits here until claimed
-    const owed = levelUpOwed(p.vipPaid ?? 0, lv.index, (t) => pr.tiers[t].levelUp);
+    // a level-up boost running now multiplies the bonus waiting to be claimed
+    const lux = this.boostX((await this.settings()).levelBoosts, 'levelUp', now, tierIndex(lv.tier));
+    const owed = Math.round(levelUpOwed(p.vipPaid ?? 0, lv.index, (t) => pr.tiers[t].levelUp) * lux * 100) / 100;
     out.push({ id: 'level-up', name: 'Level-up bonus', amount: owed ? await this.fromUsd(owed * MICRO, currency) : 0, readyAt: owed ? now : 0, note: `Paid for every VIP level reached`, level: lv.name });
     // Refer-A-Friend commission waits here until claimed
     const ref = await this.referralTotals(p);
@@ -3330,10 +3337,12 @@ export class Platform {
     const orig = await this.originalIds();
     const ox = (await this.promos()).originalsX;
     const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, desc: false })) as Round[];
+    const boosts = ((await this.settings()).levelBoosts ?? []).filter((b) => b.kind === 'progress');
     let usd = 0;
     for (const r of rounds) {
       if (r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided' || r.freeRound) continue;
-      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? ox : 1);
+      const tierIdx = tierIndex(levelFor(usd).tier);
+      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? ox : 1) * (boosts.length ? this.boostX(boosts, 'progress', r.createdAt, tierIdx) : 1);
     }
     return usd;
   }
@@ -3393,7 +3402,9 @@ export class Platform {
     const tier = tierOf(p.missionWeek!.tier as TierId).id;
     const games = await this.missionGames(op);
     const names = new Map(games.map((g) => [g.id, g]));
-    const plan = weekPlan(week, tier, games);
+    // a day staff planned in Marketing → Missions & levels replaces the automatic one for this tier
+    const planned = (await this.settings()).missionPlans?.[String(week)]?.[tier];
+    const plan = weekPlan(week, tier, games).map((m, d) => (planned?.[d] ? { ...planned[d]!, day: d } : m));
     const fx = (await this.settings()).fxToUsd;
     const rounds = await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real', status: 'closed' } as Partial<Round>, from: start, to: start + 7 * DAY - 1, desc: false });
     const facts: RoundFact[] = rounds.map((r) => ({ gameId: r.gameId, kind: names.get(r.gameId)?.kind ?? 'slots', stakeUsd: (r.stake * (fx[r.currency] ?? 1)) / MICRO, payoutX: r.payoutX, at: r.createdAt }));
@@ -3402,7 +3413,7 @@ export class Platform {
       const t = x.at ?? x.createdAt ?? 0;
       return t >= start + d * DAY && t < start + (d + 1) * DAY;
     });
-    const prog = plan.slice(0, 6).map((m) => progressOf(m, onDay(facts, m.day), onDay(packs, m.day).length, 0));
+    const prog = plan.slice(0, 6).map((m) => progressOf(m, onDay(facts, m.day), onDay(packs, m.day).length, 0, !!p.phone));
     const done = prog.filter((x) => x.have >= x.need).length;
     const days = [];
     for (const m of plan) {
@@ -3415,6 +3426,7 @@ export class Platform {
         day: m.day,
         date: start + m.day * DAY,
         title: m.title,
+        goal: m.goal.type,
         gameId: m.gameId,
         gameName: names.get(m.gameId ?? '')?.name,
         have: Math.min(pr.have, pr.need),
@@ -7119,7 +7131,9 @@ export class Platform {
       if (seen?.done || (seen && this.now() - seen.at < 3 * 86_400_000)) continue;
       const seg = sv.segmentId ? segs.find((x) => x.id === sv.segmentId) : null;
       if (sv.segmentId && (!seg || !segMatch(seg, facts))) continue;
-      return { id: sv.id, title: sv.title, intro: sv.intro ?? null, questions: sv.questions, rewardUsd: sv.rewardUsd ?? 0, rewardSpins: sv.rewardSpins ? { count: sv.rewardSpins.count, gameId: sv.rewardSpins.gameId } : null };
+      // whether the thank-you will be paid: test accounts never; an unconfirmed email holds it until it's confirmed
+      const rewardNote = !sv.rewardUsd && !sv.rewardSpins ? null : p.test ? 'test' : p.email && !p.verified ? 'confirm' : null;
+      return { id: sv.id, title: sv.title, intro: sv.intro ?? null, questions: sv.questions, rewardUsd: sv.rewardUsd ?? 0, rewardSpins: sv.rewardSpins ? { count: sv.rewardSpins.count, gameId: sv.rewardSpins.gameId } : null, rewardNote };
     }
     return null;
   }
@@ -7179,21 +7193,211 @@ export class Platform {
       p.cx = { ...(p.cx ?? {}), surveys: { ...(p.cx?.surveys ?? {}), [sv.id]: { at: this.now(), done: true } }, ...(npsQ ? { nps: answers[npsQ.id] as number, npsAt: this.now() } : {}), ...(ratings.length ? { csat: Math.round((ratings.reduce((a, x) => a + x, 0) / ratings.length) * 10) / 10, csatAt: this.now() } : {}) };
       await this.store.put('players', p);
       let rewardUsd = 0;
-      // the thank-you goes to real accounts only: an email account must have confirmed its email (no farming with throwaways)
-      if (sv.rewardUsd && sv.rewardUsd > 0 && !p.test && (!p.email || p.verified)) {
+      // the thank-you goes to real accounts only (no farming with throwaways): an unconfirmed email holds it, paid
+      // the moment the email is confirmed; staff test accounts never get one
+      let held: 'confirm' | 'test' | null = null;
+      if ((sv.rewardUsd || sv.rewardSpins) && p.test) held = 'test';
+      else if ((sv.rewardUsd || sv.rewardSpins) && p.email && !p.verified) {
+        held = 'confirm';
+        const p2 = await this.player(p.id);
+        p2.heldRewards = { ...(p2.heldRewards ?? {}), [sv.id]: { usd: sv.rewardUsd || undefined, spins: sv.rewardSpins, title: sv.title, at: this.now() } };
+        await this.store.put('players', p2);
+      }
+      if (!held && sv.rewardUsd && sv.rewardUsd > 0) {
         rewardUsd = sv.rewardUsd;
         await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(rewardUsd * MICRO), p.currency), `survey: ${sv.title}`.slice(0, 80), 'system:survey');
         await this.note(p.id, 'reward.claimed', { rewardId: `survey:${sv.id}`, amountUsd: rewardUsd });
       }
       let spins = 0;
-      if (sv.rewardSpins && !p.test && (!p.email || p.verified)) {
+      if (!held && sv.rewardSpins) {
         const r = sv.rewardSpins;
         await this.grantFreeRounds(p.operatorId, { playerId: p.externalId, campaignId: `sv-${sv.id}`.slice(0, 64), gameIds: [r.gameId], currency: p.currency, bet: await this.fromUsd(Math.round(r.betUsd * MICRO), p.currency), count: r.count, expiresInDays: r.days }, 'system:survey');
         spins = r.count;
       }
       this.cxCache.clear();
-      return { ok: true, rewardUsd, spins, spinsGame: spins ? sv.rewardSpins!.gameId : null };
+      return { ok: true, rewardUsd, spins, spinsGame: spins ? sv.rewardSpins!.gameId : null, held, heldUsd: held ? sv.rewardUsd ?? 0 : 0, heldSpins: held ? sv.rewardSpins?.count ?? 0 : 0 };
     });
+  }
+
+  /** survey thank-yous held while the email wasn't confirmed: paid now that it is */
+  private async payHeldRewards(playerId: string) {
+    const p = await this.player(playerId);
+    const held = p.heldRewards;
+    if (!held || !Object.keys(held).length) return;
+    p.heldRewards = undefined;
+    await this.store.put('players', p);
+    for (const [id, r] of Object.entries(held)) {
+      if (r.usd) {
+        await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(r.usd * MICRO), p.currency), `survey: ${r.title}`.slice(0, 80), 'system:survey');
+        await this.note(p.id, 'reward.claimed', { rewardId: `survey:${id}`, amountUsd: r.usd });
+      }
+      if (r.spins) await this.grantFreeRounds(p.operatorId, { playerId: p.externalId, campaignId: `sv-${id}`.slice(0, 64), gameIds: [r.spins.gameId], currency: p.currency, bet: await this.fromUsd(Math.round(r.spins.betUsd * MICRO), p.currency), count: r.spins.count, expiresInDays: r.spins.days }, 'system:survey').catch(() => undefined);
+    }
+  }
+
+  /** tournaments this player joined that start within 15 minutes (or started in the last 2), for the lobby's reminder */
+  private async myToursSoon(playerId: string) {
+    const now = this.now();
+    const out: { id: string; name: string; startsAt: number; endsAt: number }[] = [];
+    for (const t of schedule(now)) {
+      if (!(t.startsAt - now <= 15 * 60_000 && now - t.startsAt <= 2 * 60_000)) continue;
+      if (await this.store.get('tourEntries', `${t.id}|${playerId}`)) out.push({ id: t.id, name: t.name, startsAt: t.startsAt, endsAt: t.endsAt });
+    }
+    return out;
+  }
+  /**
+   * Every minute: players who joined a tournament starting in about 10 minutes get an email (once), if email is
+   * connected, their address is confirmed, and they haven't turned tournament emails off. The lobby shows its own
+   * reminder to anyone on the site.
+   */
+  async tourReminders() {
+    const now = this.now();
+    let sent = 0, checked = 0;
+    for (const t of schedule(now)) {
+      if (t.state !== 'upcoming' || t.startsAt - now > 11 * 60_000) continue;
+      const entries = (await this.store.list('tourEntries', { where: { tourId: t.id } as Partial<TourEntry>, limit: 5000 })) as TourEntry[];
+      for (const e of entries) {
+        if (e.remindedAt) continue;
+        checked++;
+        await this.store.put('tourEntries', { ...e, remindedAt: now });
+        const p = await this.store.get('players', e.playerId);
+        if (!p?.email || !p.verified || p.blocked || p.mailPrefs?.tours === false) continue;
+        const mins = Math.max(1, Math.round((t.startsAt - now) / 60_000));
+        const site = this.opts.publicUrl ?? '';
+        const ok = await this.sendMail(p.email, `${t.name} starts in ${mins} minutes`, `Hi ${p.name ?? 'there'},\n\nYou’re in ${t.name}, and it starts in ${mins} minutes (${new Date(t.startsAt).toUTCString().slice(17, 22)} UTC).\n\nEveryone starts level; the top 10 by profit share the prize pool.${site ? `\n\nJump in: ${site.replace(/\/$/, '')}/#tournaments` : ''}\n\nYou can turn off tournament emails in your account settings.\n`);
+        if (ok) sent++;
+      }
+    }
+    return { checked, sent };
+  }
+  async myMailPrefs(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    return { tours: p.mailPrefs?.tours !== false, email: !!p.email };
+  }
+  async setMailPrefs(operatorId: string, externalId: string, prefs: { tours?: unknown }) {
+    return this.withLock(`cx:${operatorId}:${externalId}`, async () => {
+      const p = await this.player(`${operatorId}:${externalId}`);
+      p.mailPrefs = { ...(p.mailPrefs ?? {}), tours: prefs.tours !== false };
+      await this.store.put('players', p);
+      return { tours: p.mailPrefs.tours !== false };
+    });
+  }
+
+  // ------------------------------------------------------------------ missions calendar and level boosts
+  /** Marketing → Missions & levels: a week's missions for every VIP tier, automatic or planned by staff */
+  async missionCalendar(week?: number) {
+    const now = this.now();
+    const wk = Number.isInteger(week) ? week! : weekOf(now);
+    const op = await this.operator('house');
+    const games = await this.missionGames(op);
+    const plans = (await this.settings()).missionPlans?.[String(wk)] ?? {};
+    const tiers = TIERS.filter((t) => t.id !== 'none').map((t) => {
+      const auto = weekPlan(wk, t.id, games);
+      return { id: t.id, name: t.name, days: auto.map((m, d) => (plans[t.id]?.[d] ? { ...plans[t.id]![d]!, day: d, set: true } : { ...m, set: false })) };
+    });
+    return { week: wk, thisWeek: weekOf(now), startsAt: weekStart(wk), today: wk === weekOf(now) ? dayOfWeek(now) : wk < weekOf(now) ? 7 : -1, tiers, games };
+  }
+  /** plan one day's mission for some tiers (or put it back to automatic, with def null) */
+  async saveMissionDay(input: { week?: number; day?: number; tiers?: string[]; def?: MissionDef | null }, actor: string) {
+    const now = this.now();
+    const week = Number(input.week);
+    if (!Number.isInteger(week) || week < weekOf(now) || week > weekOf(now) + 52) throw new PlatformError('BAD_REQUEST', 'Pick this week or a week ahead (up to a year)');
+    const day = Number(input.day);
+    if (!Number.isInteger(day) || day < 0 || day > 6) throw new PlatformError('BAD_REQUEST', 'Pick a day');
+    const tierIds = TIERS.filter((t) => t.id !== 'none').map((t) => t.id as string);
+    const tiers = (input.tiers ?? []).map(String).filter((t) => tierIds.includes(t));
+    if (!tiers.length) throw new PlatformError('BAD_REQUEST', 'Pick at least one VIP tier');
+    let def: MissionDef | null = null;
+    if (input.def) {
+      const d = input.def;
+      const games = await this.missionGames(await this.operator('house'));
+      const gameOk = (id?: string) => !id || games.some((g) => g.id === id);
+      const num = (v: unknown, lo: number, hi: number, what: string) => {
+        const x = Number(v);
+        if (!Number.isFinite(x) || x < lo || x > hi) throw new PlatformError('BAD_REQUEST', `${what}: ${lo} to ${hi.toLocaleString('en-US')}`);
+        return x;
+      };
+      const g = (d.goal ?? {}) as Record<string, unknown>;
+      const kind = ['slots', 'originals', 'scratch'].includes(String(g.kind)) ? (g.kind as 'slots' | 'originals' | 'scratch') : undefined;
+      const gameId = g.gameId ? String(g.gameId) : undefined;
+      if (!gameOk(gameId)) throw new PlatformError('BAD_REQUEST', 'That game isn’t on');
+      let goal: MissionDef['goal'];
+      if (day === 6) goal = { type: 'week', count: num(g.count, 1, 6, 'Missions to finish for the chest') };
+      else if (g.type === 'wager') goal = { type: 'wager', usd: num(g.usd, 1, 1_000_000, 'Wager ($)'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
+      else if (g.type === 'rounds') goal = { type: 'rounds', count: num(g.count, 1, 10_000, 'Rounds'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
+      else if (g.type === 'winX') goal = { type: 'winX', x: num(g.x, 2, 10_000, 'Win size (×)'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
+      else if (g.type === 'wins') {
+        if (!gameId) throw new PlatformError('BAD_REQUEST', 'Pick the game the wins count on');
+        goal = { type: 'wins', count: num(g.count, 1, 1_000, 'Wins'), minX: num(g.minX, 1.01, 1_000, 'Each win at least (×)'), gameId };
+      } else if (g.type === 'games') goal = { type: 'games', count: num(g.count, 2, 20, 'Different games') };
+      else if (g.type === 'pack') goal = { type: 'pack', count: num(g.count, 1, 20, 'Booster packs') };
+      else if (g.type === 'mobile') goal = { type: 'mobile' };
+      else throw new PlatformError('BAD_REQUEST', 'Pick what the mission asks for');
+      const r = (d.reward ?? {}) as Record<string, unknown>;
+      let reward: MissionDef['reward'];
+      if (r.type === 'spins') {
+        const rg = String(r.gameId ?? ANY_SLOT);
+        if (rg !== ANY_SLOT && !games.some((x) => x.id === rg && x.spins)) throw new PlatformError('BAD_REQUEST', 'Free spins play on a slot: pick one, or any slot');
+        reward = { type: 'spins', gameId: rg, count: num(r.count, 1, 200, 'Free spins'), betUsd: num(r.betUsd, 0.1, 10, 'Value of each spin ($)') };
+      } else reward = { type: 'cash', usd: num(r.usd, 0.5, 1_000, 'Cash reward ($)') };
+      const title = String(d.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (title.length < 3) throw new PlatformError('BAD_REQUEST', 'Give the mission a title players will see');
+      this.screenSurveyText(title, 'Title');
+      def = { day, title, goal, reward, ...(gameId ? { gameId } : g.type !== 'wager' && kind ? {} : {}) };
+    }
+    const cur = await this.settings();
+    const plans = { ...(cur.missionPlans ?? {}) };
+    // weeks that are over drop off, so the plan stays small
+    for (const k of Object.keys(plans)) if (Number(k) < weekOf(now) - 1) delete plans[k];
+    const wk = { ...(plans[String(week)] ?? {}) };
+    for (const t of tiers) {
+      const days = [...(wk[t] ?? Array(7).fill(null))] as (MissionDef | null)[];
+      days[day] = def;
+      if (days.every((x) => !x)) delete wk[t];
+      else wk[t] = days;
+    }
+    plans[String(week)] = wk;
+    await this.store.put('settings', { ...cur, missionPlans: plans, id: 'global' });
+    await this.audit(actor, def ? 'mission.plan' : 'mission.reset', `week ${week}`, { day, tiers, title: def?.title });
+    return this.missionCalendar(week);
+  }
+
+  async levelBoosts() {
+    const now = this.now();
+    return ((await this.settings()).levelBoosts ?? []).slice().sort((a, z) => a.from - z.from).map((b) => ({ ...b, state: now < b.from ? 'upcoming' : now <= b.to ? 'live' : 'ended' }));
+  }
+  async saveLevelBoost(input: Partial<LevelBoost>, actor: string) {
+    const name = String(input.name ?? '').trim().slice(0, 60);
+    if (!name) throw new PlatformError('BAD_REQUEST', 'Give the boost a name players will see, e.g. Double level-up weekend');
+    this.screenSurveyText(name, 'Name');
+    const kind = input.kind === 'progress' ? 'progress' : 'levelUp';
+    const x = Number(input.x);
+    if (!(x >= 1.1 && x <= 5)) throw new PlatformError('BAD_REQUEST', 'Boost: ×1.1 to ×5');
+    const from = Number(input.from), to = Number(input.to);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) throw new PlatformError('BAD_REQUEST', 'Set when it starts and ends (end after start)');
+    if (to - from > 31 * 86_400_000) throw new PlatformError('BAD_REQUEST', 'A boost can run for 31 days at most');
+    const minTier = Math.max(0, Math.min(TIERS.length - 1, Math.floor(Number(input.minTier ?? 0))));
+    const cur = await this.settings();
+    const list = [...(cur.levelBoosts ?? [])];
+    const i = input.id ? list.findIndex((b) => b.id === input.id) : -1;
+    const b: LevelBoost = { ...(i >= 0 ? list[i]! : { id: randomId('lb_'), by: actor, createdAt: this.now() }), name, kind, x: Math.round(x * 100) / 100, from, to, minTier };
+    if (i >= 0) list[i] = b;
+    else list.push(b);
+    await this.store.put('settings', { ...cur, levelBoosts: list.filter((z) => z.to > this.now() - 90 * 86_400_000), id: 'global' });
+    await this.audit(actor, i >= 0 ? 'boost.update' : 'boost.create', b.id, { name, kind, x: b.x, from, to });
+    return b;
+  }
+  async deleteLevelBoost(id: string, actor: string) {
+    const cur = await this.settings();
+    await this.store.put('settings', { ...cur, levelBoosts: (cur.levelBoosts ?? []).filter((b) => b.id !== id), id: 'global' });
+    await this.audit(actor, 'boost.delete', id);
+    return { ok: true };
+  }
+  /** the boost multiplier at a moment, for a player at a VIP tier (the biggest one running wins) */
+  private boostX(list: LevelBoost[] | undefined, kind: LevelBoost['kind'], at: number, tierIdx: number) {
+    let x = 1;
+    for (const b of list ?? []) if (b.kind === kind && at >= b.from && at <= b.to && tierIdx >= b.minTier) x = Math.max(x, b.x);
+    return x;
   }
 
   async campaigns() {
@@ -8529,6 +8733,7 @@ export class Platform {
       else if (name === 'alerts') result = await this.alertSweep(true);
       else if (name === 'summary') result = await this.summaryDue();
       else if (name === 'rain') result = await this.drawRains();
+      else if (name === 'reminders') result = await this.tourReminders();
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

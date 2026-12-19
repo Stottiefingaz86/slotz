@@ -465,3 +465,56 @@ describe('dated tournaments', () => {
     setTourTemplates(undefined);
   });
 });
+
+describe('missions calendar, held survey rewards, tournament reminders', () => {
+  it('plans a day for chosen tiers, counts the mobile mission, and resets to automatic', async () => {
+    const p = await setup();
+    const cal = await p.missionCalendar();
+    const day = Math.min(5, cal.today < 0 ? 0 : cal.today);
+    await expect(p.saveMissionDay({ week: cal.week, day, tiers: ['bronze'], def: { day, title: 'Visit raw-bonus.net', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } }, 'boss')).rejects.toThrow(/Links/);
+    const after = await p.saveMissionDay({ week: cal.week, day, tiers: ['bronze', 'silver'], def: { day, title: 'Add your mobile number', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } }, 'boss');
+    expect(after.tiers.find((t) => t.id === 'bronze')!.days[day]).toMatchObject({ set: true, title: 'Add your mobile number' });
+    expect(after.tiers.find((t) => t.id === 'gold')!.days[day]!.set).toBe(false);
+    const m = await p.missions(HOUSE, ext, 'USDT');
+    const d = m.days.find((x) => x.day === day)!;
+    expect(d.title).toBe('Add your mobile number');
+    expect(d.have).toBe(0);
+    await p.setMyPhone(HOUSE, ext, '+34', '600123456');
+    const m2 = await p.missions(HOUSE, ext, 'USDT');
+    expect(m2.days.find((x) => x.day === day)!.have).toBe(1);
+    const reset = await p.saveMissionDay({ week: cal.week, day, tiers: ['bronze', 'silver'], def: null }, 'boss');
+    expect(reset.tiers.find((t) => t.id === 'bronze')!.days[day]!.set).toBe(false);
+  });
+  it('holds a survey thank-you until the email is confirmed', async () => {
+    const p = await setup();
+    const pl = (await p.store.get('players', `${HOUSE}:${ext}`))!;
+    await p.store.put('players', { ...pl, verified: false });
+    const sv = await p.saveSurvey({ title: 'Quick one', rewardUsd: 3, questions: [{ id: 'r', type: 'rating', text: 'Rate us', required: true }] } as never, 'boss');
+    await p.setSurveyStatus(sv.id, 'live', 'boss', true);
+    expect((await p.mySurvey(HOUSE, ext))?.rewardNote).toBe('confirm');
+    const before = await bal(p);
+    const r = await p.answerSurvey(HOUSE, ext, sv.id, { r: 5 });
+    expect(r.held).toBe('confirm');
+    expect(await bal(p)).toBe(before);
+    // confirming the email pays it
+    await (p as unknown as { payHeldRewards: (id: string) => Promise<void> }).payHeldRewards(`${HOUSE}:${ext}`);
+    expect(await bal(p)).toBe(before + 3 * MICRO);
+  });
+  it('emails joined players about 10 minutes before a tournament, once', async () => {
+    let now = Date.UTC(2027, 0, 10, 19, 49);
+    const p = new Platform({ store: new MemoryStore(), books: new DemoBookSource(), now: () => now } as never);
+    const sent: string[] = [];
+    p.setMailer(async (to, subject) => void sent.push(`${to}|${subject}`));
+    const { setTourTemplates, schedule } = await import('../src/tournaments.js');
+    const start = Date.UTC(2027, 0, 10, 20);
+    setTourTemplates([{ key: 'bj', name: 'Blackjack Evening', kind: 'freeroll', games: ['dice'], entryUsd: 0, guaranteeUsd: 100, credits: 1000, every: 86_400_000, length: 7_200_000, regOpen: 7_200_000, offset: start, art: 'dice', field: [0, 0], rebuys: 0, startAt: start, repeat: 'daily' }]);
+    const t = schedule(now)[0]!;
+    await p.store.put('players', { id: 'house:ann', operatorId: 'house', externalId: 'ann', currency: 'USDT', createdAt: now, email: 'ann@raw.test', verified: true } as never);
+    await p.store.put('tourEntries', { id: `${t.id}|house:ann`, tourId: t.id, playerId: 'house:ann', name: 'ann', currency: 'USDT', paidUsd: 0, start: 0, credits: 0, joinedAt: now } as never);
+    expect((await p.tourReminders()).sent).toBe(1);
+    expect(sent[0]).toContain('Blackjack Evening starts in 11 minutes');
+    now += 60_000;
+    expect((await p.tourReminders()).sent).toBe(0);
+    setTourTemplates(undefined);
+  });
+});

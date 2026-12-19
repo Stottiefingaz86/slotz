@@ -142,6 +142,10 @@ export interface Player {
   missionClaims?: Record<string, number>;
   /** missions: the tier a week's missions were set at (fixed for the week once seen) */
   missionWeek?: { week: number; tier: string };
+  /** emails the player has turned off (on unless set to false) */
+  mailPrefs?: { tours?: boolean };
+  /** survey thank-yous earned before the email was confirmed: paid the moment it is (survey id → the reward) */
+  heldRewards?: Record<string, { usd?: number; spins?: { gameId: string; count: number; betUsd: number; days: number }; title: string; at: number }>;
   /** casino accounts (Real Site): login email, password hash and salt, display name; test accounts are made in the back office */
   email?: string;
   passwordHash?: string;
@@ -279,6 +283,8 @@ export interface TourEntry {
   rank?: number;
   prizeUsd?: number;
   settledAt?: number;
+  /** the "starts in 10 minutes" email went out */
+  remindedAt?: number;
 }
 
 /** who opened a game: where the request came from and on what (kept on the session, shown with its rounds) */
@@ -987,6 +993,20 @@ export interface Campaign {
   stats: { players: number; cashUsd: number; spins: number };
 }
 
+/** a window when levelling up pays more (the level-up bonus ×N) or goes faster (wagering counts ×N towards VIP) */
+export interface LevelBoost {
+  id: string;
+  name: string;
+  kind: 'levelUp' | 'progress';
+  x: number;
+  from: number;
+  to: number;
+  /** only players at this VIP tier or above (index into the tiers, 0 = everyone) */
+  minTier: number;
+  by: string;
+  createdAt: number;
+}
+
 export interface Settings {
   /** saved player segments (Marketing → Segments) and campaigns aimed at them */
   segments?: import('./segments.js').Segment[];
@@ -994,6 +1014,9 @@ export interface Settings {
   segmentsSeeded?: number;
   campaigns?: Campaign[];
   surveys?: Survey[];
+  /** missions planned by staff: week number → VIP tier → the seven days (null keeps the automatic mission) */
+  missionPlans?: Record<string, Record<string, (import('./loyalty.js').MissionDef | null)[]>>;
+  levelBoosts?: LevelBoost[];
   /** players with a VIP keep target, checked by the alerts sweep (few: VIP Matches) */
   vipWatch?: string[];
   id: 'global';
