@@ -127,8 +127,8 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  * the menu; their links still open them.
  */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Intelligence', 'dashboard'], ['alerts', 'Set up alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
-  { id: 'bi', label: 'Business', icon: 'reports', blurb: 'The whole business at a glance: revenue, hold, players, devices and countries', pages: [['performance', 'Performance', 'reports'], ['bidevices', 'Players & devices', 'players'], ['bigeo', 'Countries', 'globe']] },
+  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Intelligence', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'bi', label: 'Business', icon: 'reports', blurb: 'The whole business at a glance: revenue, hold, players, devices and countries', pages: [['performance', 'Performance', 'reports'], ['retention', 'Retention', 'players'], ['bidevices', 'Players & devices', 'players'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
@@ -4435,7 +4435,7 @@ let alertOff = 0;
 const RULE_NAMES: Record<string, string> = { bigwin: 'big wins', rgloss: 'big daily losses', bigdep: 'large deposits', rgdep: 'fast repeat deposits', struct: 'deposits just under a limit', aml: 'withdrawals with little play', staffnew: 'new staff sign-ins', ipblock: 'blocked networks' };
 /** Home → Alerts: open alerts a page at a time, most serious first; where they're sent; the morning summary */
 async function alertsPage() {
-  title('Set up alerts');
+  title('Alerts');
   const PAGE = 30;
   const [r, sum, chans] = await Promise.all([
     call<{ rules: Record<string, number>; alerts: AlertRow[]; counts: { critical: number; warning: number; info: number }; areas: Record<string, number>; total: number }>('alerts', { area: alertArea || undefined, offset: alertOff, limit: PAGE }),
@@ -5181,9 +5181,21 @@ async function financePage() {
 
 // ------------------------------------------------------------------ Business (BI)
 let biDays = 30;
-const BI_RANGES: [number, string][] = [[1, 'Today'], [7, '7 days'], [30, '30 days'], [90, '90 days']];
-const biRangeBar = () => `<div class="seg">${BI_RANGES.map(([d, l]) => `<button data-bid="${d}" class="${biDays === d ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-const biBindRange = (again: () => void) => $$('[data-bid]').forEach((x) => x.addEventListener('click', () => ((biDays = Number(x.dataset.bid)), again())));
+const BI_RANGES: [number, string][] = [[0, 'Live'], [1, 'Today'], [7, '7 days'], [30, '30 days'], [90, '90 days']];
+/** Live: today so far, redrawn every 30 seconds while the page is open */
+let biLiveTimer: ReturnType<typeof setInterval> | undefined;
+function biLive(again: () => void) {
+  if (biLiveTimer) clearInterval(biLiveTimer);
+  biLiveTimer = undefined;
+  if (biDays !== 0) return;
+  const here = location.hash;
+  biLiveTimer = setInterval(() => (location.hash === here && biDays === 0 ? again() : (clearInterval(biLiveTimer), (biLiveTimer = undefined))), 30_000);
+}
+const biRangeBar = () => `<div class="seg">${BI_RANGES.map(([d, l]) => `<button data-bid="${d}" class="${biDays === d ? 'on' : ''}${d === 0 ? ' seg-live' : ''}">${d === 0 ? '<i></i>' : ''}${l}</button>`).join('')}</div>`;
+const biBindRange = (again: () => void) => {
+  $$('[data-bid]').forEach((x) => x.addEventListener('click', () => ((biDays = Number(x.dataset.bid)), again())));
+  biLive(again);
+};
 const b$ = (v: number) => usd(Math.round(v * M), true);
 const bPct = (v: number | null | undefined) => (v == null ? '—' : pct(v));
 /** change against the period before; `goodUp` says which way is good */
@@ -5199,7 +5211,7 @@ function biDelta(c: number | null, p: number | null, goodUp = true, points = fal
   return `<span class="delta ${d > 0 === goodUp ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)}%<small> vs before</small></span>`;
 }
 const biKpi = (label: string, value: string, delta: string, hint: string) => `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${value}</b>${delta}</div>`;
-const biPeriod = (r: BiReport) => (r.days === 1 ? 'Today so far, against yesterday' : `Last ${r.days} days, against the ${r.days} days before`);
+const biPeriod = (r: BiReport) => (biDays === 0 ? `Live: today so far, updated ${new Date(r.at).toLocaleTimeString('en-GB')} and every 30 seconds` : r.days === 1 ? 'Today so far, against yesterday' : `Last ${r.days} days, against the ${r.days} days before`);
 
 /** minutes as a short duration: 45 min, 3.2 h, 2.5 days */
 const dur = (m: number | null) => (m == null ? '—' : m < 90 ? `${Math.max(1, Math.round(m))} min` : m < 48 * 60 ? `${(m / 60).toFixed(1)} h` : `${(m / 1440).toFixed(1)} days`);
@@ -5207,7 +5219,7 @@ const dur = (m: number | null) => (m == null ? '—' : m < 90 ? `${Math.max(1, M
 async function ceoPage() {
   title('Performance');
   const [r, ev] = await Promise.all([
-    call<BiReport>('biReport', { days: biDays }),
+    call<BiReport>('biReport', { days: biDays === 0 ? 1 : biDays, live: biDays === 0 }),
     call<{ total: number; players: number; counts: Record<string, number>; hourly: { hour: number; groups: Record<string, number>; players: number }[] }>('eventCounts', { hours: 24 }).catch(() => null),
   ]);
   const c = r.cur, p = r.prev;
@@ -5343,7 +5355,7 @@ function biTable(rows: BiReport['splits']['kind'], head: string, label: (k: stri
 
 async function biDevicesPage() {
   title('Players & devices');
-  const r = await call<BiReport>('biReport', { days: biDays });
+  const r = await call<BiReport>('biReport', { days: biDays === 0 ? 1 : biDays, live: biDays === 0 });
   const k = r.splits.kind;
   const known = k.filter((x) => x.key !== 'Not known yet').reduce((a, x) => a + x.players, 0);
   const share = (key: string) => (known ? pct((k.find((x) => x.key === key)?.players ?? 0) / known) : '—');
@@ -5372,7 +5384,7 @@ async function biDevicesPage() {
 
 async function biGeoPage() {
   title('Countries');
-  const r = await call<BiReport>('biReport', { days: biDays });
+  const r = await call<BiReport>('biReport', { days: biDays === 0 ? 1 : biDays, live: biDays === 0 });
   const rows = r.splits.country;
   const total = rows.reduce((a, x) => a + x.players, 0);
   const dep = rows.reduce((a, x) => a + x.depositsUsd, 0);

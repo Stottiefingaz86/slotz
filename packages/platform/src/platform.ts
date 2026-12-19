@@ -5556,10 +5556,11 @@ export class Platform {
    * devices, countries, where players came from and VIP. Game figures come from the daily totals; player splits read
    * every player once, so the result is kept for five minutes.
    */
-  async biReport(days = 30): Promise<BiReport> {
+  async biReport(days = 30, live = false): Promise<BiReport> {
     const d = [1, 7, 30, 90].includes(days) ? days : 30;
     const hit = this.biCache.get(d);
-    if (hit && this.now() - hit.at < 300_000) return hit.v;
+    // Live (today, redrawn every 30 seconds) keeps figures for 25 seconds; the longer ranges for five minutes
+    if (hit && this.now() - hit.at < (live && d === 1 ? 25_000 : 300_000)) return hit.v;
     const v = await this.biBuild(d);
     this.biCache.set(d, { at: this.now(), v });
     return v;

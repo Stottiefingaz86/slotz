@@ -1612,3 +1612,8 @@ body.bo .sx-in:not(.pre) input { padding-right: 48px !important; }
 body.bo .ph-main .ph-acts { margin-top: 16px; flex: initial; }
 body.bo .ph-acts .btn { height: 38px; }
 body.bo .ph-acts .btn .ic { width: 15px; height: 15px; }
+body.bo .seg .seg-live { display: inline-flex; align-items: center; gap: 6px; }
+body.bo .seg .seg-live i { width: 7px; height: 7px; border-radius: 50%; background: #59dc9c; }
+body.bo .seg .seg-live.on i { animation: seg-pulse 1.6s ease-in-out infinite; }
+@keyframes seg-pulse { 50% { opacity: .35; } }
+body.bo .page-h .row-btns { flex-wrap: nowrap; flex: none; }
