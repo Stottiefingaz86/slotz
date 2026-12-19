@@ -2969,7 +2969,7 @@ async function loadBoosts() {
 }
 /** what the boost does, in one line */
 function boostLine(b: LobbyBoost) {
-  const x = `×${b.x}`;
+  const x = `X${b.x}`;
   const on = b.games.length === 1 ? ` on ${b.games[0]!.name}` : b.games.length ? ` on ${b.games.length} games` : '';
   return b.kind === 'rakeback' ? `Every bet earns ${x} rakeback` : b.kind === 'progress' ? `Bets count ${x} towards your next VIP level${on}` : `Level-up bonuses pay ${x}`;
 }
@@ -3014,15 +3014,20 @@ function boostX(b: LobbyBoost, cls = '') {
   const k = `bz${++boostSvgN}`;
   const w = 20 + t.length * 86;
   // little four-point sparkles that twinkle around the number
-  const spark = (x: number, y: number, sz: number, delay: number) => `<path d="M${x} ${y - sz}C${x + sz * 0.15} ${y - sz * 0.15} ${x + sz * 0.15} ${y - sz * 0.15} ${x + sz} ${y}C${x + sz * 0.15} ${y + sz * 0.15} ${x + sz * 0.15} ${y + sz * 0.15} ${x} ${y + sz}C${x - sz * 0.15} ${y + sz * 0.15} ${x - sz * 0.15} ${y + sz * 0.15} ${x - sz} ${y}C${x - sz * 0.15} ${y - sz * 0.15} ${x - sz * 0.15} ${y - sz * 0.15} ${x} ${y - sz}Z" class="bz-spark d${delay}"/>`;
-  return `<span class="bst-stamp ${cls}${t.length > 2 ? ' long' : ''}"><svg class="bst-num" viewBox="0 0 ${w} 118" aria-hidden="true">
+  const spark = (x: number, y: number, sz: number, d: number) => `<path class="bz-spark d${d}" d="M${x} ${y - sz}C${x + sz * 0.15} ${y - sz * 0.15} ${x + sz * 0.15} ${y - sz * 0.15} ${x + sz} ${y}C${x + sz * 0.15} ${y + sz * 0.15} ${x + sz * 0.15} ${y + sz * 0.15} ${x} ${y + sz}C${x - sz * 0.15} ${y + sz * 0.15} ${x - sz * 0.15} ${y + sz * 0.15} ${x - sz} ${y}C${x - sz * 0.15} ${y - sz * 0.15} ${x - sz * 0.15} ${y - sz * 0.15} ${x} ${y - sz}Z"/>`;
+  const at = `x="${w - 8}" y="96" text-anchor="end"`;
+  return `<span class="bst-stamp ${cls}${t.length > 2 ? ' long' : ''}"><svg class="bst-num" viewBox="-30 -24 ${w + 60} 166" aria-hidden="true">
     <defs>
-      <linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c7e6"/><stop offset=".3" stop-color="#c6b8ff"/><stop offset=".55" stop-color="#a9d8ff"/><stop offset=".8" stop-color="#bff3df"/><stop offset="1" stop-color="#ffd9ec"/><animateTransform attributeName="gradientTransform" type="rotate" values="0 .5 .5;50 .5 .5;0 .5 .5" dur="5s" repeatCount="indefinite"/></linearGradient>
-      <linearGradient id="${k}s" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".95"/><stop offset=".58" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/><animateTransform attributeName="gradientTransform" type="translate" values="-1 0;-1 0;1 0" keyTimes="0;.55;1" dur="2.6s" repeatCount="indefinite"/></linearGradient>
+      <!-- holographic foil: metallic bands of pink, violet, ice and mint with white highlights, drifting slowly -->
+      <linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff"/><stop offset=".14" stop-color="#ffb8ec"/><stop offset=".3" stop-color="#9d86ff"/><stop offset=".46" stop-color="#6fd0ff"/><stop offset=".6" stop-color="#c9fff0"/><stop offset=".7" stop-color="#ffffff"/><stop offset=".84" stop-color="#ff9fd8"/><stop offset="1" stop-color="#b9a4ff"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.35 .2;0 0" dur="6s" repeatCount="indefinite"/></linearGradient>
+      <linearGradient id="${k}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset=".56" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/><animateTransform attributeName="gradientTransform" type="translate" values="-1 0;-1 0;1 0" keyTimes="0;.55;1" dur="2.8s" repeatCount="indefinite"/></linearGradient>
+      <radialGradient id="${k}h"><stop offset="0" stop-color="#0c0a1c" stop-opacity=".75"/><stop offset=".6" stop-color="#0c0a1c" stop-opacity=".35"/><stop offset="1" stop-color="#0c0a1c" stop-opacity="0"/></radialGradient>
     </defs>
-    <text class="bz-fill" x="${w - 8}" y="96" text-anchor="end" fill="url(#${k}g)">${t}</text>
-    <text class="bz-shine" x="${w - 8}" y="96" text-anchor="end" fill="url(#${k}s)">${t}</text>
-    ${spark(w - 6, 14, 9, 0)}${spark(18, 30, 6, 1)}${spark(w * 0.55, 6, 5, 2)}${spark(w - 30, 112, 6, 3)}</svg></span>`;
+    <ellipse cx="${w / 2 + 6}" cy="62" rx="${w / 2 + 26}" ry="70" fill="url(#${k}h)"/>
+    <text class="bz-depth" ${at} dy="6" fill="#2a1f5c">${t}</text>
+    <text class="bz-fill" ${at} fill="url(#${k}g)" stroke="rgba(255,255,255,.7)" stroke-width="1.4">${t}</text>
+    <text class="bz-shine" ${at} fill="url(#${k}s)">${t}</text>
+    ${spark(w + 14, 0, 10, 0)}${spark(-18, 30, 7, 1)}${spark(w * 0.5, -14, 6, 2)}${spark(w + 4, 120, 7, 3)}</svg></span>`;
 }
 /**
  * A storm over a whole card while a boost is on: thin forked strikes come down from the top edge every second or two
@@ -3184,8 +3189,8 @@ function boostCard(b: LobbyBoost) {
   return `<article class="gbn-card gbn-boost k-${b.kind}" data-storm="${live ? 1 : 0}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
     <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async">${boostX(b)}
     <div class="gbn-copy"><span class="gbn-badge ${live ? 'k-boost' : 'k-soon'}">${svg('bolt')}${live ? 'Supercharged' : 'Coming up'}</span>
-      <h3>${esc(b.name)}</h3><p>${esc(boostLine(b))}</p><span class="bsp-clock bst-t">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span>
-      <span class="gbn-cta">${live ? 'Play now' : 'See the boost'}</span></div></article>`;
+      <h3>${esc(b.name)}</h3>
+      <span class="bst-foot"><span class="gbn-cta">${live ? 'Play now' : 'See the boost'}</span><span class="bsp-clock bst-t">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></span></div></article>`;
 }
 const boostBanners = () => boostsNow().map(boostCard).join('');
 /** the boost pop-up: built like the free-spins pop-up (foil art header, one line, one action), with the multiplier

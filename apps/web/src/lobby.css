@@ -5856,3 +5856,25 @@ body:has(.modal) .xr-alert { display: none !important; }
 
 /* the storm: strikes over the banner and the pop-up header only (the flash dims the art a touch, like the game's sky) */
 .bst-flash { background: radial-gradient(130% 100% at 50% 0%, rgba(207, 238, 255, .32), rgba(198, 184, 255, .1) 55%, transparent 85%); }
+
+/* the X2, final: always upright (nothing around it may slant it), deep foil over a soft dark halo, a solid depth layer */
+.bst-stamp, .bst-stamp * { font-style: normal !important; font-synthesis: none; }
+.bst-num text { font-family: 'Unbounded Variable', sans-serif; font-weight: 900; font-size: 112px; letter-spacing: -4px; }
+.bst-stamp .bst-num { filter: drop-shadow(0 10px 18px rgba(10, 8, 30, .55)); }
+.gbn-boost .bst-stamp { height: 92px; right: 6px; bottom: 4px; }
+.gbn-boost .bst-stamp.long { height: 74px; bottom: 8px; }
+.bsp-art .bst-stamp.bsp-x { height: 112px; right: 10px; bottom: 10px; }
+.bsp-art .bst-stamp.bsp-x.long { height: 88px; }
+@media (max-width: 767px) { .gbn-boost .bst-stamp { height: 74px; } .gbn-boost .bst-stamp.long { height: 60px; } }
+/* the X2 never tilts */
+.bst-stamp, .bsp-x { rotate: none !important; transform: none; }
+/* banner: name up top, then Play now with the timer beside it, at the bottom */
+.gbn-boost .gbn-copy { max-width: 58% !important; }
+.gbn-boost .gbn-copy h3 { font-size: 22px; -webkit-line-clamp: 3; }
+.bst-foot { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.bst-foot .gbn-cta { margin-top: 0; }
+.gbn-boost .bst-foot .bsp-clock.bst-t { margin-top: 0 !important; height: 36px; border-radius: 10px; padding: 0 12px 0 10px; }
+@media (max-width: 767px) { .bst-foot { gap: 6px; } .gbn-boost .bst-foot .bsp-clock.bst-t { height: 32px; padding: 0 9px 0 7px; font-size: 12px; } }
+.gbn-boost .bst-stamp { bottom: auto; top: 50%; translate: 0 -62%; right: 8px; height: 96px; }
+.gbn-boost .bst-stamp.long { height: 76px; }
+@media (max-width: 767px) { .gbn-boost .bst-stamp { height: 76px; } .gbn-boost .bst-stamp.long { height: 60px; } }
