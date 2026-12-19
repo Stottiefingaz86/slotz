@@ -236,21 +236,25 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 
 // ------------------------------------------------------------------ request checks
 
+/** the request came through the site on Vercel (its proxy leaves these marks) */
+const viaVercel = (req: IncomingMessage) => !!(req.headers['x-vercel-id'] || req.headers['x-vercel-forwarded-for'] || req.headers['x-vercel-deployment-url'] || req.headers['x-raw-country']);
 /** who's asking, for sessions, new-device alerts and passkeys */
 const metaOf = (req: IncomingMessage) => ({
   ip: ip(req),
   ua: String(req.headers['user-agent'] ?? '').slice(0, 300),
-  country: String(req.headers['x-vercel-ip-country'] ?? req.headers['cf-ipcountry'] ?? '').slice(0, 2).toUpperCase() || undefined,
+  // where the player is: from the site's Vercel middleware (it sees the player), else Vercel's own header, else the
+  // host in front of us, but only when the request didn't come through Vercel (then that's Vercel's location, not theirs)
+  country: String(req.headers['x-raw-country'] ?? req.headers['x-vercel-ip-country'] ?? (viaVercel(req) ? '' : req.headers['cf-ipcountry']) ?? '').slice(0, 2).toUpperCase() || undefined,
   device: String(req.headers['x-device'] ?? '').replace(/[^\w-]/g, '').slice(0, 64) || undefined,
   tz: String(req.headers['x-tz'] ?? '').replace(/[^\w/+-]/g, '').slice(0, 40) || undefined,
   city: (() => {
     try {
-      return decodeURIComponent(String(req.headers['x-vercel-ip-city'] ?? req.headers['cf-ipcity'] ?? '')).slice(0, 60) || undefined;
+      return decodeURIComponent(String(req.headers['x-raw-city'] ?? req.headers['x-vercel-ip-city'] ?? (viaVercel(req) ? '' : req.headers['cf-ipcity']) ?? '')).slice(0, 60) || undefined;
     } catch {
       return undefined;
     }
   })(),
-  region: String(req.headers['x-vercel-ip-country-region'] ?? req.headers['cf-region-code'] ?? '').slice(0, 20) || undefined,
+  region: String(req.headers['x-raw-region'] ?? req.headers['x-vercel-ip-country-region'] ?? (viaVercel(req) ? '' : req.headers['cf-region-code']) ?? '').slice(0, 20) || undefined,
   origin: String(req.headers.origin ?? '') || undefined,
 });
 
@@ -488,6 +492,11 @@ const server = createServer(async (req, res) => {
     // the "turn these emails off" link in a player email: a page that asks first (link checkers open links), and
     // the inbox's own one-click Unsubscribe (a POST)
     if (url.pathname === '/api/email/unsub') return await unsubRoute(req, res, url);
+    // where the server thinks you are, and why (no addresses): for checking country detection
+    if (url.pathname === '/api/whereami') {
+      const m = metaOf(req);
+      return json(res, 200, { country: m.country ?? null, region: m.region ?? null, city: m.city ?? null, viaVercel: viaVercel(req), from: req.headers['x-raw-country'] ? 'site middleware' : req.headers['x-vercel-ip-country'] ? 'vercel header' : m.country ? 'host (cloudflare)' : 'none: falls back to the browser time zone' });
+    }
     const m = /^\/api\/(game|lobby|admin)\/(\w+)$/.exec(url.pathname);
     if (m && req.method === 'POST') {
       if (m[1] === 'admin' && !adminAllowed(ip(req))) throw new PlatformError('FORBIDDEN', 'the back office isn’t available from this network');
