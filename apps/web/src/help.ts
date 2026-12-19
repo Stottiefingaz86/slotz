@@ -14,7 +14,7 @@ const HELPBTN: TourStep = { sel: '[data-help]', title: 'Help is always here', te
 
 export const HELP: Record<string, HelpPage> = {
   dashboard: {
-    area: 'Overview', title: 'Overview',
+    area: 'Overview', title: 'Intelligence',
     what: 'How the casino is doing today, against the same time yesterday: money played, what the casino won, deposits and players. It updates every few seconds.',
     how: ['Use the date filter at the top to look at another day or range.', 'A red box at the top means a win hasn’t been paid yet; it usually clears by itself.', 'Big wins and the latest rounds are listed underneath; click one to see it.'],
     tour: [KPIS('GGR is what the casino won (bets minus wins). NGR is GGR after bonuses. Each box compares with the previous period.'), { sel: '[data-filters]', title: 'Pick the dates', text: 'Change the period here; every number on the page follows.' }, SEARCH, HELPBTN],

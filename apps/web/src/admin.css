@@ -1567,3 +1567,7 @@ body.bo .af-link code { font: 500 12.5px/1.5 ui-monospace, "SF Mono", Menlo, mon
 body.bo .cp-menu.up { top: auto; bottom: calc(100% + 4px); }
 body.bo .cp-menu { box-shadow: 0 18px 40px rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.06); }
 html:has(body.bo), body.bo { background: var(--bg); min-height: 100%; }
+body.bo .nav-count[hidden] { display: none; }
+body.bo .nav-count { background: #2c343c; color: #e8ecf0; }
+body.bo .nav-count.crit { background: rgba(242, 85, 90, .18); color: #f47478; }
+body.bo .ng-h.has-alerts span::after { background: #f47478; }

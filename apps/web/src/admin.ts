@@ -125,7 +125,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  * the menu; their links still open them.
  */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Intelligence', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'bi', label: 'Business', icon: 'reports', blurb: 'The whole business at a glance: revenue, hold, players, devices and countries', pages: [['performance', 'Performance', 'reports'], ['bidevices', 'Players & devices', 'players'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
@@ -690,7 +690,7 @@ function delta(cur: number, prev: number, goodUp = true) {
 }
 
 async function dashboard() {
-  title('Overview');
+  title('Intelligence');
   filterBar({ ops: true, games: true });
   const [d, shared] = await Promise.all([
     call<{ summary: Summary; previous: Agg; games: GameEntry[]; recent: Round[]; bigWins: Round[]; issues: Round[]; settings: Settings }>('dashboard', { from: filters.from, to: filters.to, operatorId: filters.operatorId || undefined, gameId: filters.gameId || undefined }),
