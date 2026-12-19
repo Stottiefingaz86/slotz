@@ -1078,6 +1078,7 @@ export class Platform {
         art: gs.includes(String(t.art)) ? String(t.art) : gs[0]!,
         field: (Array.isArray(t.field) ? t.field : [0, 0]).map(Number).slice(0, 2) as [number, number],
         rebuys: t.kind === 'freeroll' ? 0 : n(t.rebuys ?? 0, 0, 10, 'rebuys'),
+        ...(typeof t.announce === 'boolean' ? { announce: t.announce } : {}),
       };
     });
     const cur = await this.settings();
@@ -8187,10 +8188,12 @@ export class Platform {
   /** tournaments this player joined that start within 15 minutes (or started in the last 2), for the lobby's reminder */
   private async myToursSoon(playerId: string) {
     const now = this.now();
-    const out: { id: string; name: string; startsAt: number; endsAt: number }[] = [];
+    const out: { id: string; name: string; startsAt: number; endsAt: number; joined: boolean }[] = [];
     for (const t of schedule(now)) {
       if (!(t.startsAt - now <= 15 * 60_000 && now - t.startsAt <= 2 * 60_000)) continue;
-      if (await this.store.get('tourEntries', `${t.id}|${playerId}`)) out.push({ id: t.id, name: t.name, startsAt: t.startsAt, endsAt: t.endsAt });
+      const joined = !!(await this.store.get('tourEntries', `${t.id}|${playerId}`));
+      // joined ones always; the rest when the tournament is announced to everyone (a chance to join)
+      if (joined || t.announce) out.push({ id: t.id, name: t.name, startsAt: t.startsAt, endsAt: t.endsAt, joined });
     }
     return out;
   }
@@ -8202,7 +8205,26 @@ export class Platform {
   async tourReminders() {
     const now = this.now();
     let sent = 0, checked = 0;
-    for (const t of schedule(now)) {
+    const sched = schedule(now);
+    // announced tournaments: about 30 minutes before the start, everyone who hasn't joined hears it's on (once a run)
+    for (const t of sched) {
+      if (!t.announce || t.state !== 'upcoming' || t.startsAt - now > 31 * 60_000 || t.startsAt - now < 2 * 60_000) continue;
+      const claimed = await this.withLock('tour-announce', async () => {
+        const key = `tourann:${t.id}`;
+        if (await this.store.get('heads', key)) return false;
+        await this.store.put('heads', { id: key, at: now } as never);
+        return true;
+      });
+      if (!claimed || !this.mailer) continue;
+      const pool = await this.tourBoard(t).then((b) => b.pool).catch(() => t.guaranteeUsd);
+      const starts = `${new Date(t.startsAt).toISOString().slice(11, 16)} UTC`;
+      for (const { p } of await this.segPlayers()) {
+        if (!p.email || !p.verified || p.blocked || p.mailPrefs?.tours === false) continue;
+        if (await this.store.get('tourEntries', `${t.id}|${p.id}`)) continue;
+        if (await this.sendTemplate(p.email, 'tour-open', { tour: t.name, starts, mins: String(Math.max(1, Math.round((t.startsAt - now) / 60_000))), pool: pool > 0 ? `$${Math.round(pool).toLocaleString('en-US')}` : '', entry: t.kind === 'freeroll' || !t.entryUsd ? 'Free' : `$${t.entryUsd}`, games: t.games.length > 3 ? `${t.games.length} games` : '' }, { player: p }).catch(() => false)) sent++;
+      }
+    }
+    for (const t of sched) {
       if (t.state !== 'upcoming' || t.startsAt - now > 11 * 60_000) continue;
       const entries = (await this.store.list('tourEntries', { where: { tourId: t.id } as Partial<TourEntry>, limit: 5000 })) as TourEntry[];
       for (const e of entries) {

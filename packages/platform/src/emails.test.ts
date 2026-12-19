@@ -123,3 +123,23 @@ describe('cash requests (no cashier yet)', () => {
     expect((await p.requestCash('house', ext)).request.status).toBe('given');
   });
 });
+
+describe('tournament announcements', () => {
+  it('a one-off tournament is announced to every player ~30 minutes before (once), joined or not told twice', async () => {
+    let now = Date.UTC(2026, 11, 20, 19, 0);
+    const sent: string[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now, publicUrl: 'https://raw.test/' } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    await p.upsertGame({ id: 'blackjack', name: 'Blackjack', studio: 'x', mechanic: 'blackjack', tags: [], grid: '', volatility: 'low', maxWinX: 3, rtpVariants: { '99': 0.99 }, url: '', status: 'live' } as never);
+    p.setMailer(async (_to, _s, _t, x) => void sent.push(x?.tag ?? ''));
+    const r = await p.registerPlayer('house', { email: 'bj@raw.test', password: 'Correct-Horse-91' });
+    const pl = (await p.store.get('players', `house:${r.playerId}`))!;
+    await p.store.put('players', { ...pl, verified: true });
+    const start = now + 30 * 60_000;
+    await p.saveTours([{ key: 'bj-evening', name: 'Blackjack Evening', kind: 'cash', games: ['blackjack'], entryUsd: 5, guaranteeUsd: 100, credits: 1000, every: 0, length: 2 * 3_600_000, regOpen: 3_600_000, offset: start, art: 'blackjack', field: [0, 0], rebuys: 0, startAt: start, repeat: 'none' } as never], 'owner@raw.test');
+    sent.length = 0;
+    await p.tourReminders();
+    await p.tourReminders();
+    expect(sent.filter((t) => t === 'tour-open')).toHaveLength(1);
+  });
+});

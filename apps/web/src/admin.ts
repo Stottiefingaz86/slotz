@@ -5812,7 +5812,7 @@ async function healthPage() {
   );
 }
 
-type TourT = { key: string; name: string; kind: 'cash' | 'freeroll'; games: string[]; entryUsd: number; guaranteeUsd: number; credits: number; every: number; length: number; regOpen: number; offset: number; art: string; field: [number, number]; rebuys: number; startAt?: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly' | 'hours'; until?: number };
+type TourT = { key: string; name: string; kind: 'cash' | 'freeroll'; games: string[]; entryUsd: number; guaranteeUsd: number; credits: number; every: number; length: number; regOpen: number; offset: number; art: string; field: [number, number]; rebuys: number; startAt?: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly' | 'hours'; until?: number; announce?: boolean };
 const whenLocal = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** Marketing → Tournaments: the repeating schedule. Each one runs by itself on its timetable; nothing to start by hand */
 async function toursPage() {
@@ -5881,9 +5881,10 @@ async function toursPage() {
           <label>Sign-up opens before the start (hours)<input name="regOpen" type="number" min="0" step="0.25" value="${t.regOpen / H}"></label>
         </div>
         <p class="muted small" data-tnext></p>
+        <label class="switch"><input type="checkbox" name="announce" ${(t.announce ?? (rep !== 'hours' && t.every >= 12 * H)) ? 'checked' : ''}> Tell every player before it starts <span class="muted small">(an email about 30 minutes before, and a notice on the site; best for evening or weekly events, not ones every few hours)</span></label>
         <label>Games played in it</label>
         <div class="tr-games">${live.map((g) => `<label class="tr-g"><input type="checkbox" name="games" value="${esc(g.id)}" ${t.games.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/thumb.jpg" alt=""><span>${esc(g.name)}</span></label>`).join('')}</div>
-        <p class="muted small">The first game picked fronts its card and banner. Cash pools grow past the guarantee with entries (90% of entry fees). The top 10 share the pool.</p>
+        <p class="muted small">The first game picked fronts its card and banner. Cash pools grow past the guarantee with entries (90% of entry fees). The top 10 share the pool. Players who join get a reminder 10 minutes before either way.</p>
         <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Done</button></div>
       </form>`, { wide: true });
     panel.querySelector('[data-x]')!.addEventListener('click', close);
@@ -5923,7 +5924,7 @@ async function toursPage() {
       if (repeat !== 'none' && endAt - startAt > every) return toast(`A run can’t last longer than the gap between runs (${every / H} hours)`, 'err');
       const untilDay = String(f.get('until') ?? '');
       const until = repeat !== 'none' && untilDay ? new Date(`${untilDay}T23:59:59`).getTime() : undefined;
-      const next: TourT = { ...t, name: String(f.get('name')), kind: f.get('kind') === 'freeroll' ? 'freeroll' : 'cash', entryUsd: n('entryUsd'), guaranteeUsd: n('guaranteeUsd'), credits: n('credits'), rebuys: n('rebuys'), startAt, repeat, until, every, length: endAt - startAt, regOpen: n('regOpen') * H, offset: startAt, games: gs, art: gs[0]! };
+      const next: TourT = { ...t, announce: f.get('announce') === 'on', name: String(f.get('name')), kind: f.get('kind') === 'freeroll' ? 'freeroll' : 'cash', entryUsd: n('entryUsd'), guaranteeUsd: n('guaranteeUsd'), credits: n('credits'), rebuys: n('rebuys'), startAt, repeat, until, every, length: endAt - startAt, regOpen: n('regOpen') * H, offset: startAt, games: gs, art: gs[0]! };
       if (until === undefined) delete next.until;
       // saved straight away (no second Save step): it's live for players as soon as this answers
       const cand = [...list];

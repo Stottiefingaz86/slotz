@@ -2935,7 +2935,7 @@ function crm(type: 'page.viewed' | 'game.clicked' | 'promo.clicked', data: Recor
 }
 /** a tournament they joined: "starts in 10 minutes", then "it's live", once each (a toast, and a note in the bell) */
 const tourNudged = new Set<string>();
-function tourNudge(t: { id: string; name: string; startsAt: number; endsAt: number }) {
+function tourNudge(t: { id: string; name: string; startsAt: number; endsAt: number; joined?: boolean }) {
   const now = Date.now();
   const mins = Math.round((t.startsAt - now) / 60_000);
   const go = () => {
@@ -2960,6 +2960,16 @@ function tourNudge(t: { id: string; name: string; startsAt: number; endsAt: numb
     }
     fn();
   };
+  // not in it yet (an announced tournament): a heads-up with a way in, once
+  if (t.joined === false) {
+    if (mins > 0 && mins <= 15)
+      once(`${t.id}:open`, () => {
+        addNote({ id: `tour-open-${t.id}`, kind: 'race', title: `${t.name} starts in ${mins} minutes`, body: 'There’s still time to join. Everyone starts level: the top 10 by profit share the pool.', go: 'data-view="tournaments"' });
+        syncBell();
+        toast('Everyone starts level: the top 10 by profit share the pool.', 'info', { title: `${t.name} starts in ${mins} minutes`, action: { label: 'Join', run: go } });
+      });
+    return;
+  }
   if (mins > 0 && mins <= 11)
     once(`${t.id}:soon`, () => {
       addNote({ id: `tour-soon-${t.id}`, kind: 'race', title: `${t.name} starts in ${mins} minutes`, body: 'You’re in. Everyone starts level: the top 10 by profit share the pool.', go: 'data-view="tournaments"' });

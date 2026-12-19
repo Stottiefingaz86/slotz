@@ -46,7 +46,12 @@ export interface TourTemplate {
   startAt?: number;
   repeat?: 'none' | 'daily' | 'weekly' | 'biweekly' | 'hours';
   until?: number;
+  /** tell every player before it starts (an email ~30 minutes before, a notice on the site); unset: yes for
+   *  tournaments that run at most twice a day, so the every-few-hours ones don't flood inboxes */
+  announce?: boolean;
 }
+/** whether a tournament is announced to everyone before it starts */
+export const announces = (t: Pick<TourTemplate, 'announce' | 'every'>) => t.announce ?? t.every >= 12 * 60 * 60_000;
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -93,6 +98,8 @@ export interface TourInstance {
   regClosesAt: number;
   state: TourState;
   rebuys: number;
+  /** announced to every player before it starts (see TourTemplate.announce) */
+  announce: boolean;
 }
 
 function instance(t: TourTemplate, slot: number, now: number): TourInstance {
@@ -109,6 +116,7 @@ function instance(t: TourTemplate, slot: number, now: number): TourInstance {
     credits: t.credits,
     art: t.art,
     rebuys: t.rebuys,
+    announce: announces(t),
     startsAt,
     endsAt,
     regOpensAt: startsAt - t.regOpen,

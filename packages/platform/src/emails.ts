@@ -186,6 +186,12 @@ export const EMAILS: EmailDef[] = [
     cta: 'Go to the tournament', link: 'promotions/tournaments', sample: { tour: 'Friday Night Showdown', mins: '10', starts: '20:00 UTC', pool: '$1,000' },
   },
   {
+    id: 'tour-open', group: 'Tournaments and boosts', name: 'Tournament starting (to everyone)', when: '30 minutes before a tournament that’s announced to all players (Marketing → Tournaments)', cat: 'tours', hero: 'art/banners/tournaments.jpg', sticker: 'Join now',
+    subject: '{{tour}} starts in {{mins}} minutes', preheader: 'Entry {{entry}}. Everyone starts level.', heading: '{{tour}} starts soon',
+    body: 'There’s still time to get in. Everyone starts with the same credits, and the top 10 by profit share the prize pool.', rows: [['Starts', '{{starts}}'], ['Entry', '{{entry}}'], ['Prize pool', '{{pool}}']],
+    cta: 'Join now', link: 'promotions/tournaments', sample: { tour: 'Blackjack Evening', mins: '30', starts: '20:00 UTC', entry: '$5', pool: '$500' },
+  },
+  {
     id: 'tour-won', group: 'Tournaments and boosts', name: 'Tournament prize', when: 'A tournament ends and the player finished in the prizes', cat: 'tours', hero: 'art/banners/tournaments.jpg', sticker: 'Winner',
     subject: 'You finished #{{rank}} in {{tour}}', preheader: '${{prize}} is in your balance.', heading: 'You finished #{{rank}}',
     body: 'Great playing in **{{tour}}**. Your prize of **${{prize}}** is already in your balance.', cta: 'See upcoming tournaments', link: 'promotions/tournaments',
