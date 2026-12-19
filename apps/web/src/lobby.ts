@@ -34,7 +34,7 @@ import { openWallet, setWalletPayments, type WalletCtx } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
-import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, onThisSite, pct, toast } from './ui.js';
+import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, onThisSite, pct, toast, withBusy } from './ui.js';
 import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
 import { startMonitoring } from '../../../packages/shell/src/monitor.js';
 startMonitoring('lobby');
@@ -5428,7 +5428,7 @@ async function boot() {
   applyAuth();
   applyPrefs();
   seedNotes();
-  state.api = await connect('');
+  state.api = withBusy(await connect(''));
   // the live site has no Demo: someone who had picked it is moved to the real site (once)
   if (isLiveSite() && !REAL) return location.reload();
   // and no Beta label or Demo/Beta switch

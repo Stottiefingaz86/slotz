@@ -12,7 +12,7 @@ import { recordStage, type RoundRec } from './replay.js';
 import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
 import { barChart, C, lineChart } from './charts.js';
 import { rtpVerdict } from '../../../packages/platform/src/platform.js';
-import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, onThisSite, pct, shortDay, toast, usd } from './ui.js';
+import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, onThisSite, pct, shortDay, toast, usd, withBusy } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 import { brandingPage } from './branding.js';
 import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -7493,7 +7493,7 @@ async function start() {
 }
 
 async function boot() {
-  api = await connect('../');
+  api = withBusy(await connect('../'));
   // the white-label brand, before anyone signs in (the login page shows it too)
   try {
     const b = await api.call<Brand>('lobby', 'brand');

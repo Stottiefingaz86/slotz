@@ -245,3 +245,99 @@ export function onThisSite(url: string) {
   }
   return url;
 }
+
+// ------------------------------------------------------------------ waiting for the server
+/**
+ * While the server answers, the button you pressed shows a spinner (and can't be pressed twice), and anything slower
+ * than a moment shows a thin bar across the top of the page. Every call to the platform goes through `busy`.
+ */
+let lastPress: HTMLElement | null = null;
+let lastPressAt = 0;
+/** when the person last did something (background checks that run on their own don't show the bar) */
+let lastActAt = 0;
+/** presses that change the page or a tab: the top bar covers those, not a spinner in the button */
+const NOT_ACTION = '[data-view],[role=tab],[role=radio],[role=switch],[role=menuitem],[data-nav],[data-tab],nav a,nav button,.seg button,.p3-tabs button,a[href^="#/"]';
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'click',
+    (e) => {
+      const b = (e.target as Element | null)?.closest?.<HTMLElement>('button, a.btn, [role=button]');
+      lastPress = b && !b.matches(NOT_ACTION) && !b.closest('nav') ? b : null;
+      lastPressAt = lastActAt = performance.now();
+    },
+    true,
+  );
+  document.addEventListener(
+    'submit',
+    (e) => {
+      const f = e.target as HTMLFormElement;
+      lastPress = ((e as SubmitEvent).submitter as HTMLElement | null) ?? f.querySelector<HTMLElement>('button[type=submit], button:not([type])');
+      lastPressAt = lastActAt = performance.now();
+    },
+    true,
+  );
+  for (const ev of ['popstate', 'hashchange'] as const) window.addEventListener(ev, () => (lastActAt = performance.now()));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') lastActAt = performance.now();
+  }, true);
+}
+let inFlight = 0;
+let barTimer = 0;
+function topBar(on: boolean) {
+  let bar = document.querySelector<HTMLElement>('.net-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.className = 'net-bar';
+    bar.setAttribute('aria-hidden', 'true');
+    document.body.append(bar);
+  }
+  bar.classList.toggle('on', on);
+}
+export function busy<T>(p: Promise<T>): Promise<T> {
+  if (typeof document === 'undefined') return p;
+  // the page-wide bar, once something the person asked for has taken a moment
+  const asked = performance.now() - lastActAt < 1500;
+  if (asked) {
+    inFlight++;
+    if (inFlight === 1) barTimer = window.setTimeout(() => topBar(true), 300);
+  }
+  // the button pressed just now waits with this call
+  const b = lastPress && performance.now() - lastPressAt < 400 && lastPress.isConnected ? lastPress : null;
+  let spin = 0;
+  if (b) {
+    b.dataset.busyN = String(Number(b.dataset.busyN ?? 0) + 1);
+    spin = window.setTimeout(() => {
+      if (!b.isConnected || !b.dataset.busyN) return;
+      b.style.setProperty('--busy-ink', getComputedStyle(b).color);
+      b.classList.add('is-busy');
+      b.setAttribute('aria-busy', 'true');
+    }, 120);
+  }
+  const done = () => {
+    if (asked) {
+      inFlight = Math.max(0, inFlight - 1);
+      if (!inFlight) {
+        clearTimeout(barTimer);
+        topBar(false);
+      }
+    }
+    if (b) {
+      const n = Number(b.dataset.busyN ?? 1) - 1;
+      if (n > 0) b.dataset.busyN = String(n);
+      else {
+        clearTimeout(spin);
+        delete b.dataset.busyN;
+        b.classList.remove('is-busy');
+        b.removeAttribute('aria-busy');
+      }
+    }
+  };
+  p.then(done, done);
+  return p;
+}
+/** every platform call shows that it's waiting (see `busy`) */
+export function withBusy<C extends { call: (...a: never[]) => Promise<unknown> }>(api: C): C {
+  const raw = api.call.bind(api) as (...a: unknown[]) => Promise<unknown>;
+  (api as { call: unknown }).call = (...a: unknown[]) => busy(raw(...a));
+  return api;
+}
