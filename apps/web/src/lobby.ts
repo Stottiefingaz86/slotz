@@ -2574,10 +2574,10 @@ function renderRewards() {
   // (a running rakeback boost is on the rakeback card itself, so it gets no row of its own)
   const bRows = boostsNow().filter((b) => !(b.kind === 'rakeback' && rbx && b.id === rbx.id)).map((b) => {
     const live = boostLive(b);
-    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${foilBolt()}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
+    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
   // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${rbx ? foilBolt() : svg('holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -3094,7 +3094,7 @@ function stormOn(card: HTMLElement) {
   };
   const strike = (power = 1) => {
     const segs: Seg[] = [];
-    const base = Math.max(1.1, W / 420) * (0.7 + 0.3 * power);
+    const base = Math.max(1.8, W / 220) * (0.75 + 0.35 * power);
     const bolt = (a: ZP, angle: number, length: number, width: number, alpha: number, depth: number) => {
       const b = { x: a.x + Math.cos(angle) * length, y: a.y + Math.sin(angle) * length };
       const pts = zagged(a, b, 0.13, 7);
@@ -3113,11 +3113,17 @@ function stormOn(card: HTMLElement) {
       }
     };
     const x = W * (0.08 + Math.random() * 0.84);
-    bolt({ x, y: -H * 0.02 }, Math.PI / 2 + (Math.random() - 0.5) * 0.45, H * (0.55 + Math.random() * 0.4), base, 1, 2);
+    bolt({ x, y: -H * 0.02 }, Math.PI / 2 + (Math.random() - 0.5) * 0.45, H * (0.85 + Math.random() * 0.3), base, 1, 3);
     strikes.push({ segs, x, t: 0, color: ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]! });
     flash.classList.remove('on', 'sheet');
     void flash.offsetWidth;
     flash.classList.add('on');
+    // a big strike shakes the card
+    if (power > 0.75) {
+      card.classList.remove('bst-shake');
+      void card.offsetWidth;
+      card.classList.add('bst-shake');
+    }
   };
   // the flicker: on, dip, on, dip, on, then a 0.55s fade (the same beats as the game)
   const flicker = (t: number) => (t < 0.05 ? 1 - (0.85 * t) / 0.05 : t < 0.09 ? 0.15 + (0.85 * (t - 0.05)) / 0.04 : t < 0.16 ? 1 - (0.7 * (t - 0.09)) / 0.07 : t < 0.2 ? 0.3 + (0.6 * (t - 0.16)) / 0.04 : t < 0.75 ? 0.9 * (1 - (t - 0.2) / 0.55) : 0);
@@ -3176,25 +3182,33 @@ function stormOn(card: HTMLElement) {
       const k = flicker(s.t);
       if (k <= 0) continue;
       // glow: wide and blurred
-      ctx.filter = `blur(${Math.max(3, W / 120)}px)`;
+      ctx.filter = `blur(${Math.max(4, W / 90)}px)`;
       for (const sg of s.segs) {
         path(sg.pts);
-        ctx.globalAlpha = 0.32 * sg.a * k;
+        ctx.globalAlpha = 0.5 * sg.a * k;
         ctx.strokeStyle = s.color;
-        ctx.lineWidth = sg.w * 9;
+        ctx.lineWidth = sg.w * 12;
+        ctx.stroke();
+      }
+      ctx.filter = `blur(${Math.max(1.5, W / 300)}px)`;
+      for (const sg of s.segs) {
+        path(sg.pts);
+        ctx.globalAlpha = 0.7 * sg.a * k;
+        ctx.strokeStyle = '#fff2e0';
+        ctx.lineWidth = sg.w * 4;
         ctx.stroke();
       }
       ctx.filter = 'none';
       // the bolt: a coloured stroke, then the white core
       for (const sg of s.segs) {
         path(sg.pts);
-        ctx.globalAlpha = 0.55 * sg.a * k;
+        ctx.globalAlpha = 0.8 * sg.a * k;
         ctx.strokeStyle = s.color;
-        ctx.lineWidth = sg.w * 2.4;
+        ctx.lineWidth = sg.w * 2.6;
         ctx.stroke();
-        ctx.globalAlpha = sg.a * k;
+        ctx.globalAlpha = Math.min(1, 1.2 * sg.a * k);
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = sg.w;
+        ctx.lineWidth = sg.w * 1.25;
         ctx.stroke();
       }
     }
