@@ -2399,10 +2399,8 @@ function flyCoins(earned: number) {
   pill.className = 'rb-pill';
   // during a rakeback boost the pill says so, with the time left ticking down
   const bx = rakebackBoost();
-  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg(bx ? 'bolt' : 'holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>${bx ? `<span class="rb-bst"><i>X${bx.x}</i><em>${svg('clock')}<span data-bst-clock="${esc(bx.id)}">${boostClock(bx)}</span></em></span>` : ''}`;
-  if (bx) {
-    pill.classList.add('boosted');
-  }
+  // the usual silver pill; during a boost it adds a small dark tag with the bolt, X2 and the time left
+  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg('holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>${bx ? `<span class="rb-btag">${HOLO_BOLT}<b>X${bx.x}</b><span data-bst-clock="${esc(bx.id)}">${boostClock(bx)}</span></span>` : ''}`;
   document.body.appendChild(pill);
   const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
   requestAnimationFrame(() => pill.classList.add('in'));
@@ -2571,7 +2569,7 @@ function renderRewards() {
     return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
   // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}"` : ''}><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -3007,7 +3005,7 @@ const boostKind = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kin
 /** the multiplier as a holographic sticker (×2, ×10) */
 let boostSvgN = 0;
 /** the bolt in holographic foil (the same colours as the X2) */
-const HOLO_BOLT = '<svg class="ic holo-bolt" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="hbolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c7e6"/><stop offset=".35" stop-color="#c6b8ff"/><stop offset=".65" stop-color="#a9d8ff"/><stop offset="1" stop-color="#bff3df"/></linearGradient></defs><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="url(#hbolt)" stroke="none"/></svg>';
+const HOLO_BOLT = '<svg class="ic holo-bolt" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="hbolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd08a"/><stop offset=".45" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ff4a1a"/></linearGradient></defs><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="url(#hbolt)" stroke="none"/></svg>';
 /** the multiplier: "X2" in holographic foil, a bright sweep gliding across it and sparkles twinkling round it */
 function boostX(b: LobbyBoost, cls = '') {
   const t = `X${b.x}`;
@@ -3019,12 +3017,12 @@ function boostX(b: LobbyBoost, cls = '') {
   return `<span class="bst-stamp ${cls}${t.length > 2 ? ' long' : ''}"><svg class="bst-num" viewBox="-30 -24 ${w + 60} 166" aria-hidden="true">
     <defs>
       <!-- holographic foil: metallic bands of pink, violet, ice and mint with white highlights, drifting slowly -->
-      <linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff"/><stop offset=".14" stop-color="#ffb8ec"/><stop offset=".3" stop-color="#9d86ff"/><stop offset=".46" stop-color="#6fd0ff"/><stop offset=".6" stop-color="#c9fff0"/><stop offset=".7" stop-color="#ffffff"/><stop offset=".84" stop-color="#ff9fd8"/><stop offset="1" stop-color="#b9a4ff"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.35 .2;0 0" dur="6s" repeatCount="indefinite"/></linearGradient>
+      <linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#fff4e0"/><stop offset=".16" stop-color="#ffc46b"/><stop offset=".34" stop-color="#ff8a1f"/><stop offset=".5" stop-color="#ff5a1a"/><stop offset=".62" stop-color="#ffb24d"/><stop offset=".72" stop-color="#fff1d6"/><stop offset=".86" stop-color="#ff7a1a"/><stop offset="1" stop-color="#e0321a"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.35 .2;0 0" dur="6s" repeatCount="indefinite"/></linearGradient>
       <linearGradient id="${k}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset=".56" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/><animateTransform attributeName="gradientTransform" type="translate" values="-1 0;-1 0;1 0" keyTimes="0;.55;1" dur="2.8s" repeatCount="indefinite"/></linearGradient>
-      <radialGradient id="${k}h"><stop offset="0" stop-color="#0c0a1c" stop-opacity=".75"/><stop offset=".6" stop-color="#0c0a1c" stop-opacity=".35"/><stop offset="1" stop-color="#0c0a1c" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${k}h"><stop offset="0" stop-color="#140806" stop-opacity=".75"/><stop offset=".6" stop-color="#140806" stop-opacity=".35"/><stop offset="1" stop-color="#140806" stop-opacity="0"/></radialGradient>
     </defs>
     <ellipse cx="${w / 2 + 6}" cy="62" rx="${w / 2 + 26}" ry="70" fill="url(#${k}h)"/>
-    <text class="bz-depth" ${at} dy="6" fill="#2a1f5c">${t}</text>
+    <text class="bz-depth" ${at} dy="6" fill="#5c1408">${t}</text>
     <text class="bz-fill" ${at} fill="url(#${k}g)">${t}</text>
     <text class="bz-shine" ${at} fill="url(#${k}s)">${t}</text>
     ${spark(w + 14, 0, 10, 0)}${spark(-18, 30, 7, 1)}${spark(w * 0.5, -14, 6, 2)}${spark(w + 4, 120, 7, 3)}</svg></span>`;
@@ -3052,7 +3050,7 @@ function zagged(a: ZP, b: ZP, jag: number, depth: number): ZP[] {
   }
   return pts;
 }
-const ZAP_COLORS = ['#c6b8ff', '#a9d8ff', '#f6c7e6', '#d9ccff'];
+const ZAP_COLORS = ['#ffb067', '#ff8a3d', '#ffd29a', '#ff6a2a'];
 function stormOn(card: HTMLElement) {
   if (card.dataset.stormOn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   card.dataset.stormOn = '1';
@@ -3158,8 +3156,8 @@ function stormOn(card: HTMLElement) {
       const ca = cloud(s.t);
       if (ca > 0) {
         const g = ctx.createRadialGradient(s.x, 0, 0, s.x, 0, W * 0.4);
-        g.addColorStop(0, `rgba(207, 238, 255, ${0.55 * ca})`);
-        g.addColorStop(1, 'rgba(207, 238, 255, 0)');
+        g.addColorStop(0, `rgba(255, 196, 120, ${0.5 * ca})`);
+        g.addColorStop(1, 'rgba(255, 140, 60, 0)');
         ctx.globalAlpha = 1;
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, W, H * 0.6);

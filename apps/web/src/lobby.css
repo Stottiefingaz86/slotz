@@ -5821,7 +5821,6 @@ body:has(.modal) .xr-alert { display: none !important; }
 .bst-num .bz-spark.d1 { animation-delay: .8s; } .bst-num .bz-spark.d2 { animation-delay: 1.6s; } .bst-num .bz-spark.d3 { animation-delay: 2.4s; }
 
 /* the gift button while a boost runs: a bolt and the time left, holographic edge, a little storm inside */
-.hg-btn.gift.boosted > .ic, .hg-btn.gift.boosted > .cnt, .gift-bst { position: relative; z-index: 2; }
 .gift-bst { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
 .gift-bst .ic { width: 15px; height: 15px; color: #d9ccff; }
 .hg-btn.gift.boosted .bst-storm, .hg-btn.gift.boosted .bst-flash { z-index: 1; }
@@ -5902,3 +5901,36 @@ body:has(.modal) .xr-alert { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .bst-charge { animation: none; opacity: .5; } }
 .bst-copy .ob-sticker { white-space: nowrap; }
 .bst-title { font-size: 28px; }
+
+/* gift button: the count stays in its corner above the timer tag */
+.hg-btn.gift.boosted > .cnt { z-index: 4; }
+
+/* ---- boost banner laid out like the others: tag at the top, the name under it, the timer at the bottom */
+.bst-copy { justify-content: flex-start; padding: 18px 20px; gap: 8px; }
+.bst-copy .bst-title { margin-top: 2px; }
+.bst-copy .bsp-clock { margin-top: auto; height: 36px; border-radius: 10px; padding: 0 12px 0 10px; font-size: 14px; }
+@media (max-width: 767px) { .bst-copy { padding: 14px 16px; } }
+
+/* ---- the boost in orange: deep orange into orange for power and charge, red in the shadows */
+.bst-card .ob-sticker, .bsp-art .ob-sticker { color: #2a0c00; background: linear-gradient(115deg, #ffe0a8 0%, #ffb04a 30%, #ff7a1f 65%, #f04a1c 100%); background-size: 200% 100%; animation: bst-tag-fire 5s ease-in-out infinite alternate; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7); }
+@keyframes bst-tag-fire { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+.gbn-badge.k-boost { color: #2a0c00; background: linear-gradient(115deg, #ffe0a8, #ffb04a 30%, #ff7a1f 65%, #f04a1c); animation: none; }
+.bst-shade { background: linear-gradient(90deg, rgba(20, 8, 6, .8) 0%, rgba(20, 8, 6, .45) 45%, rgba(20, 8, 6, 0) 70%), linear-gradient(0deg, rgba(14, 6, 4, .7), rgba(14, 6, 4, 0) 50%); }
+.bst-charge { background: radial-gradient(70% 55% at 30% 0%, rgba(255, 150, 60, .18), transparent 70%), radial-gradient(60% 50% at 85% 0%, rgba(255, 80, 30, .2), transparent 70%); }
+.bst-flash { background: radial-gradient(130% 100% at 50% 0%, rgba(255, 210, 150, .3), rgba(255, 120, 40, .1) 55%, transparent 85%); }
+.bst-flash.sheet { background: radial-gradient(90% 70% at 50% 0%, rgba(255, 200, 130, .38), rgba(255, 110, 40, .12) 60%, transparent 85%); }
+.bsp-bar > i { background: linear-gradient(90deg, #ffb04a, #ff7a1f, #f04a1c); }
+.rw-hero.boosted { background: linear-gradient(115deg, rgba(255, 140, 50, .22), rgba(240, 74, 28, .14) 55%, rgba(255, 176, 74, .12)), #22160f; }
+.rw-hero.boosted .rw-hero-ic, .rb-pill.boosted .rb-coin2, .bst-ic { background: conic-gradient(from 200deg, #ffe0a8, #ffb04a, #ff7a1f, #f04a1c, #ffb04a, #ffe0a8); color: #2a0c00; }
+.bst-ic::before { background: #2a1a12; }
+.bst-ic { color: #ffd08a; }
+.rw-hero.boosted .rw-hero-t b { background: linear-gradient(100deg, #fff4e0, #ffd08a 50%, #ffb04a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rw-hero-clock i, .rb-bst i { background: linear-gradient(115deg, #ffd08a, #ff8a1f, #f04a1c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rb-pill.boosted { background: linear-gradient(#1c120d, #1c120d) padding-box, linear-gradient(115deg, #ffd08a, #ff8a1f, #f04a1c) border-box; }
+.rw-bsts .rw-row.rw-bst { background: linear-gradient(90deg, rgba(255, 140, 50, .12), rgba(240, 74, 28, .05) 60%, transparent); }
+/* rakeback-earned pill during a boost: the original pill, plus a small dark tag (bolt, X2, time left) */
+.rb-btag { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; height: 30px; padding: 0 11px 0 9px; border-radius: 999px; background: #14181d; color: #fff; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; }
+.rb-btag .holo-bolt { width: 14px; height: 14px; }
+.rb-btag b { font-family: 'Unbounded Variable', sans-serif; font-weight: 900; font-size: 13px; }
+.rw-hero.boosted .bst-storm, .rw-hero.boosted .bst-flash, .rw-hero.boosted .bst-charge { position: absolute; z-index: 1; }
+.rw-hero.boosted > :not(.bst-storm):not(.bst-flash):not(.bst-charge) { position: relative; z-index: 2; }
