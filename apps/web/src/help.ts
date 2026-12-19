@@ -20,7 +20,7 @@ export const HELP: Record<string, HelpPage> = {
     tour: [KPIS('GGR is what the casino won (bets minus wins). NGR is GGR after bonuses. Each box compares with the previous period.'), { sel: '[data-filters]', title: 'Pick the dates', text: 'Change the period here; every number on the page follows.' }, SEARCH, HELPBTN],
   },
   alerts: {
-    area: 'Overview', title: 'Alerts',
+    area: 'Overview', title: 'Set up alerts',
     what: 'Everything that needs a look, worked out from live data: unpaid wins, slow withdrawals, signs of money laundering, players who may be gambling too much, games paying more than their maths, sign-in attacks and server errors.',
     how: ['Red (Act now) first, then amber (Look today), then grey (for your information).', 'Open takes you to where you can act. Done hides it for the whole team; the audit log keeps who did it.', 'Alert rules sets every threshold, e.g. what counts as a big win.', 'Balance changes waiting for a second person appear at the top.'],
     tour: [KPIS('How many alerts are waiting, by how urgent they are.'), { sel: '.p3-tabs', title: 'Filter by area', text: 'Money, Players, Games, Security, System or Marketing.' }, { sel: '.al-list', title: 'Each alert', text: 'What happened, why it matters, and buttons to open it or mark it done.' }, { sel: '[data-al-rules]', title: 'Tune the rules', text: 'Set when each alert fires so you only hear about what matters.' }, { sel: '[data-ms]', title: 'Morning summary', text: 'Yesterday’s numbers. Switch on the email and it arrives each morning once an email provider is connected.' }],

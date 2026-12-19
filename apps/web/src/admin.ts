@@ -127,7 +127,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  * the menu; their links still open them.
  */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Intelligence', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Intelligence', 'dashboard'], ['alerts', 'Set up alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'bi', label: 'Business', icon: 'reports', blurb: 'The whole business at a glance: revenue, hold, players, devices and countries', pages: [['performance', 'Performance', 'reports'], ['bidevices', 'Players & devices', 'players'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
@@ -333,19 +333,19 @@ async function giftDialog(id: string, name: string, after: () => void) {
   const NO_FREE = ['crash', 'chicken', 'blackjack', 'craps'];
   const ok = games.filter((g) => g.status === 'live' && !NO_FREE.includes(g.mechanic));
   const spinWord = (g: GameEntry) => (g.tags.includes('originals') || g.mechanic === 'scratch' ? 'free bets' : 'free spins');
-  const { panel, close } = modal(`<form class="sx" data-gf>
+  const { panel, close } = modal(`<form class="sx" data-gf novalidate>
       <div class="lo sx-head"><span class="lo-ic">${ic('gift')}</span><h2>Gift ${esc(name)}</h2><p>It shows in their history and counts as bonus cost. Cash from $${num(500)} needs a second person to approve it.</p></div>
       <div class="seg gf-seg"><button type="button" class="on" data-gk="cash">Cash</button><button type="button" data-gk="spins">Free spins or bets</button></div>
       <section class="sx-group" data-gpane="cash">
-        <label class="sx-row"><span class="sx-t"><b>Amount</b><small>Added to their balance as a bonus</small></span><span class="sx-in pre"><input name="amountUsd" type="number" min="0.01" step="1" value="10" inputmode="decimal"><i>$</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Amount</b><small>Added to their balance as a bonus</small></span><span class="sx-in pre"><input name="amountUsd" type="number" min="0.01" step="any" value="10" inputmode="decimal"><i>$</i></span></label>
       </section>
       <section class="sx-group sx-stack" data-gpane="spins" hidden>
         <h4>Games</h4>
-        <div class="gf-games">${ok.map((g, i) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${i === 0 ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'"><span>${esc(g.name)}<small>${spinWord(g)}</small></span></label>`).join('')}</div>
+        <div class="gf-games">${ok.map((g, i) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${i === 0 ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}<small>${spinWord(g)}</small></span></label>`).join('')}</div>
       </section>
       <section class="sx-group" data-gpane="spins" hidden>
         <label class="sx-row"><span class="sx-t"><b>How many</b><small>Spins or bets</small></span><span class="sx-in"><input name="count" type="number" min="1" max="1000" step="1" value="20"><i>×</i></span></label>
-        <label class="sx-row"><span class="sx-t"><b>Value of each</b><small>The bet each one plays at</small></span><span class="sx-in pre"><input name="betUsd" type="number" min="0.1" step="0.1" value="0.5" inputmode="decimal"><i>$</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Value of each</b><small>The bet each one plays at</small></span><span class="sx-in pre"><input name="betUsd" type="number" min="0.01" step="any" value="0.5" inputmode="decimal"><i>$</i></span></label>
         <label class="sx-row"><span class="sx-t"><b>Expires after</b><small>Unused ones disappear</small></span><span class="sx-in"><input name="expiresInDays" type="number" min="1" max="90" step="1" value="7"><i>days</i></span></label>
       </section>
       <section class="sx-group sx-stack"><label>Note <small>shows on the transaction and in the audit log</small><input name="note" required maxlength="120" placeholder="e.g. Sorry for the slow withdrawal"></label></section>
@@ -362,6 +362,8 @@ async function giftDialog(id: string, name: string, after: () => void) {
   panel.querySelector<HTMLFormElement>('[data-gf]')!.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
+    if (!String(f.get('note') ?? '').trim()) return toast('Add a note: it shows on the transaction and in the audit log', 'warn');
+    if (kind === 'spins' && !f.getAll('g').length) return toast('Pick at least one game', 'warn');
     const gift = kind === 'cash'
       ? { kind, amountUsd: Number(f.get('amountUsd')), note: f.get('note') }
       : { kind, gameIds: f.getAll('g').map(String), count: Number(f.get('count')), betUsd: Number(f.get('betUsd')), expiresInDays: Number(f.get('expiresInDays')), note: f.get('note') };
@@ -1875,8 +1877,8 @@ async function playerPage(id: string, tab = 'overview') {
         <div class="ph-top"><h1>${esc(p.name ?? p.externalId)}</h1><span class="ph-status">${statusLine}</span></div>
         <div class="ph-meta">${p.email ? `<span>${esc(p.email)}</span>` : '<span>Visitor, no account</span>'}<button class="ph-id" data-copy="${esc(p.externalId)}" title="Copy player ID">${esc(p.externalId)}<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><span>Joined ${ago(p.createdAt)}</span><span>Seen ${ago(p.lastSeenAt)}</span></div>
         ${(p.tags ?? []).length || canW ? `<div class="ph-tags">${tags}${canW ? `<button class="ph-tagbtn" data-tags>${(p.tags ?? []).length ? 'Edit tags' : '+ Add tag'}</button>` : ''}</div>` : ''}
+        <div class="ph-acts">${acts}</div>
       </div>
-      <div class="ph-acts">${acts}</div>
     </header>
     <div class="p3-live" data-p3-live></div>
     ${alerts.length ? `<div class="p3-alerts">${alerts.join('')}</div>` : ''}
@@ -3005,7 +3007,7 @@ async function contentPage() {
     if (r.source === 'packs') return `<div class="cv-strip cv-${st}">${packList.filter((p) => p.status === 'live').map((p) => `<div class="cv-t"><span class="cv-art cv-pack" title="${esc(p.name)}"><img src="../${esc(p.art)}" alt="${esc(p.name)}"><em>${esc(p.name)}</em></span></div>`).join('') || '<span class="muted small">No packs on sale.</span>'}</div><p class="muted small cv-note">Automatic: every pack on sale in the Booster Packs shop, in its shop order (Marketing → Booster packs).</p>`;
     const list = rowGames(r).slice(0, st === 'top10' ? 10 : 20);
     const manual = r.source === 'manual' && w;
-    const tileHtml = (g: GameEntry, k: number) => `<div class="cv-t${w ? ' cv-drag' : ''}" ${w ? `data-g="${k}" draggable="true"` : ''}>${st === 'top10' ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/tile.png" alt="${esc(g.name)}" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'">${manual ? `<button type="button" class="cv-x" data-gdel="${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`;
+    const tileHtml = (g: GameEntry, k: number) => `<div class="cv-t${w ? ' cv-drag' : ''}" ${w ? `data-g="${k}" draggable="true"` : ''}>${st === 'top10' ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/tile.png" alt="${esc(g.name)}" data-fb="../art/${esc(g.id)}/thumb.jpg">${manual ? `<button type="button" class="cv-x" data-gdel="${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`;
     const add = manual ? `<label class="cv-t cv-add"><span class="cv-art"><span class="cv-plus">+</span><em>Add a game</em><select data-gadd aria-label="Add a game"><option value=""></option>${live.filter((g) => !(r.games ?? []).includes(g.id)).map((g) => opt(g.id, g.name, '')).join('')}</select></span></label>` : '';
     return `<div class="cv-strip cv-${st}" data-strip="${i}">${list.map(tileHtml).join('')}${add}${!list.length && !manual ? '<span class="muted small">No games match right now, so the lobby hides this carousel.</span>' : ''}</div>
       <p class="muted small cv-note">${r.source === 'manual' ? (w ? 'Drag tiles to change the order. Exactly these games, in this order.' : 'Exactly these games, in this order.') : `Automatic: keeps itself up to date. ${LIVE_SRC[r.source] ?? ''}${w ? ' Drag a tile to set your own order: the carousel then keeps exactly these games.' : ''}`}${st === 'top10' ? ' Only the first ten are shown.' : ''}</p>`;
@@ -3031,7 +3033,7 @@ async function contentPage() {
     return list.map((b, i) => `<div class="ct-item${b.on ? '' : ' off'}" data-i="${i}" ${w ? 'draggable="true"' : ''}>
       <div class="ct-head">${grip}<b class="ct-n">${i + 1}</b>${onBox(i, b.on)}<select data-f="kind" ${dis}>${opt('game', 'Game banner', b.kind)}${opt('custom', 'Our own banner', b.kind)}</select>${tools(i, list.length)}</div>
       ${b.kind === 'game' ? `<div class="pgrid"><label>Game<select data-f="gameId" ${dis}>${gameOpts(b.gameId)}</select></label><label>Badge<select data-f="badge" ${dis}>${BADGE_OPTS.map(([v, l]) => opt(v, l, b.badge ?? '')).join('')}</select></label></div>`
-      : `<div class="ct-own"><img class="ct-prev" src="${esc(b.image.startsWith('https://') ? b.image : `../${b.image.replace(/^\//, '')}`)}" alt="" onerror="this.style.visibility='hidden'">
+      : `<div class="ct-own"><img class="ct-prev" src="${esc(b.image.startsWith('https://') ? b.image : `../${b.image.replace(/^\//, '')}`)}" alt="" data-hide-broken>
         <div class="pgrid">
           <label>Title<input data-f="title" value="${esc(b.title)}" maxlength="60" ${dis}></label>
           <label>Text<input data-f="sub" value="${esc(b.sub)}" maxlength="120" ${dis}></label>
@@ -4146,7 +4148,7 @@ async function footerPage() {
       ${w ? `<div class="row-btns"><span class="muted small" data-fstate>Saved</span><button class="btn ghost sm" data-freset>Reset to default</button><button class="btn gold sm" data-fsave disabled>Save footer</button></div>` : ''}</div>
     <div class="fe-site">
       <div class="fe-top">
-        <div class="fe-brand"><img src="../brand/raw-casino-logo.png" alt="" onerror="this.remove()"><textarea class="fe-txt fe-blurb" data-fblurb rows="3" maxlength="220" aria-label="About line" ${ro}>${esc(f.blurb)}</textarea></div>
+        <div class="fe-brand"><img src="../brand/raw-casino-logo.png" alt="" data-hide-broken><textarea class="fe-txt fe-blurb" data-fblurb rows="3" maxlength="220" aria-label="About line" ${ro}>${esc(f.blurb)}</textarea></div>
         <nav class="fe-cols" data-fcols></nav>
       </div>
       <div class="fe-bar"><span class="fe-age">18+</span><input class="fe-txt fe-note" data-fnote value="${esc(f.note)}" maxlength="160" aria-label="Small print" ${ro}><span class="fe-copy">© ${new Date().getFullYear()} Raw Casino</span></div>
@@ -4350,7 +4352,7 @@ async function toursPage() {
   };
   const draw = () => {
     $('[data-tl]').innerHTML = list.length ? list.map((t, i) => `<div class="tr-row">
-        <img src="../art/${esc(t.art)}/thumb.jpg" alt="" onerror="this.style.visibility='hidden'">
+        <img src="../art/${esc(t.art)}/thumb.jpg" alt="" data-hide-broken>
         <div class="tr-t"><b>${esc(t.name)}</b> ${t.kind === 'freeroll' ? '<span class="pill ok">Free to enter</span>' : `<span class="pill">$${t.entryUsd} entry</span>`}
           <span class="muted small">${t.games.map(gameName).join(', ')} · ${hrs(t.length)} long · $${t.guaranteeUsd.toLocaleString('en-US')} guaranteed</span>
           <span class="muted small">Starts ${esc(starts(t))}</span></div>
@@ -4433,7 +4435,7 @@ let alertOff = 0;
 const RULE_NAMES: Record<string, string> = { bigwin: 'big wins', rgloss: 'big daily losses', bigdep: 'large deposits', rgdep: 'fast repeat deposits', struct: 'deposits just under a limit', aml: 'withdrawals with little play', staffnew: 'new staff sign-ins', ipblock: 'blocked networks' };
 /** Home → Alerts: open alerts a page at a time, most serious first; where they're sent; the morning summary */
 async function alertsPage() {
-  title('Alerts');
+  title('Set up alerts');
   const PAGE = 30;
   const [r, sum, chans] = await Promise.all([
     call<{ rules: Record<string, number>; alerts: AlertRow[]; counts: { critical: number; warning: number; info: number }; areas: Record<string, number>; total: number }>('alerts', { area: alertArea || undefined, offset: alertOff, limit: PAGE }),

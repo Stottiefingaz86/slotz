@@ -138,6 +138,9 @@ export function modal(html: string, opts: { wide?: boolean; onClose?: () => void
     if (outsideCloses && e.target === wrap && downOnBackdrop && !String(getSelection?.() ?? '')) close();
   });
   const panel = wrap.querySelector<HTMLElement>('.modal-panel')!;
+  // back office: a button never silently does nothing because the browser disliked a field (a step, a hidden input);
+  // the server checks every value and says plainly what's wrong
+  if (!outsideCloses) panel.querySelectorAll('form').forEach((f) => (f.noValidate = true));
   if (opts.sheet) dragToClose(panel, close);
   return { panel, close };
 }
@@ -212,3 +215,18 @@ export function dragToClose(panel: HTMLElement, close: () => void, mq = '(max-wi
 
 /** the grip bar a bottom sheet is dragged by (shown on phones only) */
 export const GRIP = '<div class="sheet-grip" aria-hidden="true"><i></i></div>';
+
+/** images with a fallback (data-fb): swapped on error without inline handlers, which the Content-Security-Policy blocks */
+if (typeof document !== 'undefined')
+  document.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target as HTMLImageElement;
+      if (img?.tagName !== 'IMG') return;
+      if (img.dataset.fb && img.src !== new URL(img.dataset.fb, location.href).href) {
+        img.src = img.dataset.fb;
+        delete img.dataset.fb;
+      } else if (img.hasAttribute('data-hide-broken')) img.style.visibility = 'hidden';
+    },
+    true,
+  );
