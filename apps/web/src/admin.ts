@@ -366,7 +366,7 @@ async function churnPage(filter: Stage | 'all' = 'all') {
       })
       .join('')}</section>
     <section class="cols2">
-      <div class="card"><div class="card-h"><h2>Days since they last played</h2><span class="muted small">Players with an account</span></div><div data-chq></div></div>
+      <div class="card"><div class="card-h"><h2>Days since they last played</h2><span class="muted small">Players with an account</span></div><div class="chart" data-chq></div></div>
       <div class="card ch-risk"><div class="card-h"><h2>Revenue at risk</h2><span class="muted small">What churning and lapsed players were worth to us</span></div>
         <div class="ch-big"><b>${usd(risk, true)}</b><span>a month, from ${num(r.stages.atRisk.depositors + r.stages.lapsed.depositors)} depositors who’ve gone quiet</span></div>
         <div class="ch-split">${(['atRisk', 'lapsed', 'dormant'] as Stage[]).map((k) => `<div><span>${esc(STAGES[k].label)}</span><b>${usd(r.stages[k].monthlyUsd, true)}</b><small>${esc(STAGES[k].blurb)}</small></div>`).join('')}</div>
@@ -387,7 +387,7 @@ async function churnPage(filter: Stage | 'all' = 'all') {
         .join('')}</tbody></table>${rows.length > 50 ? `<p class="muted small">Showing the 50 most valuable of ${num(rows.length)}. Make a segment from the stage to reach them all.</p>` : ''}`
         : '<p class="muted ch-none">No depositors are slipping away right now.</p>'}
     </div>`);
-  barChart($('[data-chq]'), r.quiet.map((q) => ({ label: q.label, value: q.players, sub: `${num(q.depositors)} have deposited` })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'chq', height: 220 });
+  barChart($('[data-chq]'), r.quiet.map((q) => ({ label: q.label, value: q.players, sub: `${num(q.depositors)} have deposited` })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'Players', height: 220 });
   $$('[data-chf]').forEach((b) => b.addEventListener('click', () => {
     if (b.hasAttribute('data-nofilter')) return;
     void churnPage(b.dataset.chf as Stage | 'all');
