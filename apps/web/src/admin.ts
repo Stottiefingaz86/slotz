@@ -7042,20 +7042,51 @@ async function teamPage() {
   });
   $('[data-my-login]')?.addEventListener('click', () => myLoginDialog());
   $('[data-add]')?.addEventListener('click', () => {
-    const { panel, close } = modal(`<span class="kicker">Team</span><h2>Add member</h2><form class="form" data-nu>
-      <label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label>
-      <label>Role<select name="role">${roles.map((r) => `<option ${r === 'viewer' ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-      <label>Temporary password<input name="password" required minlength="8"></label><button class="btn gold">Add</button></form>`);
-    panel.querySelector('[data-nu]')!.addEventListener('submit', async (e) => {
+    const ROLE_INFO: Record<Role, string> = { owner: 'Everything, including the team and money settings', admin: 'Runs the casino day to day', finance: 'Money, withdrawals and reports', marketing: 'Campaigns, boosts, content and segments', risk: 'Risk, alerts and player safety', support: 'Players and their accounts', viewer: 'Can look, can’t change anything' };
+    const cap = (r: string) => r[0]!.toUpperCase() + r.slice(1);
+    // a strong temporary password: four random words and a number (easy to read out, hard to guess)
+    const WORDS = 'amber cobalt falcon granite harbor lantern meadow orbit pepper quartz river saffron timber velvet willow zephyr canyon ember glacier juniper marble nectar onyx prairie raven summit thistle urchin violet walnut'.split(' ');
+    const genPw = () => {
+      const r = crypto.getRandomValues(new Uint32Array(5));
+      return `${[0, 1, 2, 3].map((k) => WORDS[r[k]! % WORDS.length]).join('-')}-${10 + (r[4]! % 90)}`;
+    };
+    const { panel, close } = modal(`<form class="sx" data-nu>
+      <div class="lo sx-head"><span class="lo-ic">${ic('players')}</span><h2>Add a team member</h2><p>They sign in to the back office with this email and a temporary password you give them.</p></div>
+      <section class="sx-group sx-stack">
+        <label>Name<input name="name" required maxlength="60" autocomplete="off"></label>
+        <label>Email<input name="email" type="email" required autocomplete="off"></label>
+        <label>Role<select name="role">${roles.map((r) => `<option value="${r}" ${r === 'viewer' ? 'selected' : ''}>${cap(r)}</option>`).join('')}</select><small data-roleinfo>${ROLE_INFO.viewer}</small></label>
+      </section>
+      <section class="sx-group sx-stack">
+        <label>Temporary password<span class="pw-row"><input name="password" required minlength="10" autocomplete="new-password" spellcheck="false"><button type="button" class="btn ghost sm" data-pwgen>Generate</button><button type="button" class="btn ghost sm" data-pwcopy>Copy</button></span>
+          <small>At least 10 characters with a letter and a number. Not a common word with numbers added (like Test1234!!) and not their email name. Four random words work well.</small></label>
+        <p class="sx-err" data-nuerr hidden></p>
+      </section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Add member</button></div>
+    </form>`);
+    panel.classList.add('sx-panel');
+    const f = panel.querySelector<HTMLFormElement>('[data-nu]')!;
+    const pw = f.querySelector<HTMLInputElement>('input[name=password]')!;
+    const err = panel.querySelector<HTMLElement>('[data-nuerr]')!;
+    pw.value = genPw();
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector('[data-pwgen]')!.addEventListener('click', () => { pw.value = genPw(); err.hidden = true; });
+    panel.querySelector('[data-pwcopy]')!.addEventListener('click', () => void navigator.clipboard?.writeText(pw.value).then(() => toast('Password copied', 'ok')));
+    f.querySelector<HTMLSelectElement>('select[name=role]')!.addEventListener('change', (e) => (panel.querySelector<HTMLElement>('[data-roleinfo]')!.textContent = ROLE_INFO[(e.target as HTMLSelectElement).value as Role]));
+    f.addEventListener('input', () => (err.hidden = true));
+    f.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const f = new FormData(e.target as HTMLFormElement);
+      const d = new FormData(f);
       try {
-        await call('createAdmin', { input: { name: f.get('name'), email: f.get('email'), role: f.get('role'), password: f.get('password') } });
+        await call('createAdmin', { input: { name: d.get('name'), email: d.get('email'), role: d.get('role'), password: d.get('password') } });
         close();
-        toast('Member added', 'ok');
+        toast(`${String(d.get('name'))} added. Send them the email and temporary password, and ask them to change it in Team & settings → Your sign-in.`, 'ok');
         void teamPage();
       } catch (er) {
-        toast(errMsg(er), 'err');
+        // the reason, in the form, written as a sentence
+        const m = errMsg(er);
+        err.textContent = m.charAt(0).toUpperCase() + m.slice(1) + (/password/i.test(m) ? '. Press Generate for a strong one.' : '.');
+        err.hidden = false;
       }
     });
   });

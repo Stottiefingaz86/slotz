@@ -1928,3 +1928,8 @@ body.bo .sc-in:focus-within { box-shadow: 0 0 0 1px #4b5563; }
 body.bo .sx .sc-box label.sc-in { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 0 !important; }
 /* a plain select in a stacked pop-up section looks like the inputs beside it (Repeats in New boost, etc.) */
 body.bo .sx-stack label > select { width: 100%; height: 44px; min-height: 44px; padding: 0 36px 0 14px; background-color: #232a31; border: 0; border-radius: 10px; font-weight: 500; color: var(--text); }
+/* add a team member: the password field with Generate and Copy beside it, errors inside the form */
+body.bo .pw-row { display: flex; gap: 6px; align-items: center; }
+body.bo .pw-row input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13.5px; }
+body.bo .pw-row .btn { flex: none; height: 40px; }
+body.bo .sx-err { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(255, 92, 122, .1); color: #ff8fa3; font-size: 13px; line-height: 1.45; }

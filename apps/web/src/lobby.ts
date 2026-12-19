@@ -3120,12 +3120,6 @@ function stormOn(card: HTMLElement) {
     flash.classList.remove('on', 'sheet');
     void flash.offsetWidth;
     flash.classList.add('on');
-    // a big strike shakes the card
-    if (power > 0.75) {
-      card.classList.remove('bst-shake');
-      void card.offsetWidth;
-      card.classList.add('bst-shake');
-    }
   };
   // the flicker: on, dip, on, dip, on, then a 0.55s fade (the same beats as the game)
   const flicker = (t: number) => (t < 0.05 ? 1 - (0.85 * t) / 0.05 : t < 0.09 ? 0.15 + (0.85 * (t - 0.05)) / 0.04 : t < 0.16 ? 1 - (0.7 * (t - 0.09)) / 0.07 : t < 0.2 ? 0.3 + (0.6 * (t - 0.16)) / 0.04 : t < 0.75 ? 0.9 * (1 - (t - 0.2) / 0.55) : 0);
