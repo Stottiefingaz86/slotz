@@ -1470,7 +1470,7 @@ function settingsPage() {
           ));
   } else {
     const lim = (k: string, l: string) => `<label class="st-f"><small>${esc(l)}</small><span class="st-cur-in"><i>$</i><input name="${k}" inputmode="decimal" placeholder="No limit" value="${esc(String(fl[k] ?? ''))}"></span></label>`;
-    const brk = Number(fl.breakUntil ?? 0);
+    const brk = breakEnds();
     body =
       card('Session reminder', `<p class="st-p">A gentle nudge after a stretch of play.</p><select class="st-sel" data-st-remind>${[[0, 'Off'], [30, 'Every 30 minutes'], [60, 'Every hour'], [120, 'Every 2 hours']].map(([v, n]) => `<option value="${v}" ${v === prefs.remind ? 'selected' : ''}>${n}</option>`).join('')}</select>`) +
       (REAL && me?.email ? rgCard(card) : card('Deposit limits', `<p class="st-p">Cap how much you can deposit. Lowering a limit is instant; raising one waits 24 hours.</p><form class="st-form st-3" data-st-form="limits">${lim('limD', 'Daily')}${lim('limW', 'Weekly')}${lim('limM', 'Monthly')}</form>`, '<span class="st-note">Demo: kept in this browser.</span><button class="st-save" data-st-submit="limits">Save limits</button>')) +
@@ -1596,11 +1596,18 @@ async function settingsClick(t: HTMLElement) {
     const { panel, close } = modal(`<div class="lo"><span class="lo-ic">${svg('clock')}</span><h2>Take a ${d === 1 ? '24-hour' : `${d}-day`} break?</h2><p>Games close until ${new Date(Date.now() + d * 86_400_000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. This can’t be undone early.</p><div class="lo-btns"><button class="lo-cancel" data-lo-no>Not now</button><button class="lo-go" data-lo-yes>Start my break</button></div></div>`, { sheet: true });
     panel.classList.add('lo-panel');
     panel.querySelector('[data-lo-no]')!.addEventListener('click', close);
-    panel.querySelector('[data-lo-yes]')!.addEventListener('click', () => {
-      setFlag('breakUntil', Date.now() + d * 86_400_000);
+    panel.querySelector('[data-lo-yes]')!.addEventListener('click', async () => {
+      if (REAL) {
+        try {
+          breakUntil = (await state.api.call<{ until: number }>('lobby', 'takeBreak', { playerId: state.player, days: d })).until;
+        } catch (er) {
+          return void toast(errMsg(er), 'err');
+        }
+      } else setFlag('breakUntil', Date.now() + d * 86_400_000);
       close();
       renderContent();
       toast('Games are closed for the break. Look after yourself.', 'info', { title: 'Break started' });
+      breakLock();
     });
     return true;
   }
@@ -3767,6 +3774,7 @@ async function refreshBalance() {
   void checkCashOnce();
   void loadMe();
   void loadSurvey();
+  void loadBreak();
 }
 async function refreshBalances() {
   await Promise.all(
@@ -4144,8 +4152,8 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   if (!g) return;
   crm('game.clicked', { gameId, mode, from: state.view });
   if (mode === 'fun' && !signedIn()) visitStep('demo');
-  const brk = Number(stFlags().breakUntil ?? 0);
-  if (brk > Date.now()) return void toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' });
+  const brk = breakEnds();
+  if (brk > Date.now()) return void (REAL ? breakLock() : toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' }));
   if (mini && innerWidth < 768) mini = false; // phones always get the full player
   // already open: bring it back, unless a set of free spins was chosen, which needs a fresh session to load it
   if (current?.gameId === gameId && current.mode === mode && current.tourId === tourId && !grant) return setMini(current.el, mini);
@@ -4811,6 +4819,124 @@ async function loadSurvey() {
   setTimeout(offer, 3000);
 }
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.1l-5.6 3 1.1-6.3L2.9 9.4l6.3-.9z"/></svg>';
+// ------------------------------------------------------------------ Take a break: kept on the account, the site locks
+/** when this player's break ends (0: not on one). On the real site it's the server's; the demo keeps it in the browser */
+let breakUntil = 0;
+const breakEnds = () => (REAL ? breakUntil : Number(stFlags().breakUntil ?? 0));
+const longDate = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** asks the server whether they're on a break (and carries over one set on this browser before breaks were kept on the account) */
+async function loadBreak() {
+  if (!REAL || !signedIn()) return;
+  try {
+    const local = Number(stFlags().breakUntil ?? 0);
+    let b = await state.api.call<{ until: number } | null>('lobby', 'myBreak', { playerId: state.player });
+    if (!b && local > Date.now()) b = await state.api.call<{ until: number }>('lobby', 'takeBreak', { playerId: state.player, until: local });
+    if (local) setFlag('breakUntil', 0);
+    breakUntil = b?.until ?? 0;
+  } catch {
+    return;
+  }
+  breakLock();
+}
+/** the whole site locks while they're on a break: a countdown, and a way to end it early with a code sent to their email */
+function breakLock() {
+  const old = document.querySelector<HTMLElement>('.brk-lock');
+  if (!(REAL && signedIn() && breakUntil > Date.now())) return void old?.remove();
+  if (old) return;
+  current?.close();
+  const el = document.createElement('div');
+  el.className = 'brk-lock';
+  el.innerHTML = `<div class="brk-card" role="dialog" aria-modal="true" aria-labelledby="brk-h">
+    <span class="lo-ic">${svg('clock')}</span>
+    <h2 id="brk-h">You’re on a break</h2>
+    <p>You asked us to close games until <b>${esc(longDate(breakUntil))}</b>. Everything opens again by itself when the timer runs out.</p>
+    <div class="brk-timer" data-brk-t aria-live="off"></div>
+    <div class="brk-step" data-brk-step>
+      <div class="lo-btns"><button class="lo-cancel" data-brk-out>Log out</button><button class="lo-go" data-brk-ask>End it early</button></div>
+      <button class="brk-link" data-brk-help>Talk to support</button>
+    </div>
+  </div>`;
+  document.body.appendChild(el);
+  const tEl = el.querySelector<HTMLElement>('[data-brk-t]')!;
+  const tick = () => {
+    const left = breakUntil - Date.now();
+    if (left <= 0 || !el.isConnected) {
+      clearInterval(iv);
+      if (left <= 0) {
+        breakUntil = 0;
+        el.remove();
+        renderContent();
+        toast('Welcome back. Games are open again.', 'ok', { title: 'Your break is over' });
+      }
+      return;
+    }
+    const d = Math.floor(left / 86_400_000), h = Math.floor(left / 3_600_000) % 24, m = Math.floor(left / 60_000) % 60, sec = Math.floor(left / 1000) % 60;
+    const cell = (n: number, l: string) => `<span><b>${String(n).padStart(2, '0')}</b><small>${l}</small></span>`;
+    tEl.innerHTML = `${d ? cell(d, d === 1 ? 'day' : 'days') : ''}${cell(h, 'hours')}${cell(m, 'min')}${cell(sec, 'sec')}`;
+  };
+  const iv = setInterval(tick, 1000);
+  tick();
+  // support may end it (a break taken by mistake): check every 30 seconds and unlock straight away
+  const watch = setInterval(async () => {
+    if (!el.isConnected) return clearInterval(watch);
+    const b = await state.api.call<{ until: number } | null>('lobby', 'myBreak', { playerId: state.player }).catch(() => undefined);
+    if (b === null) {
+      clearInterval(watch);
+      breakUntil = 0;
+      el.remove();
+      renderContent();
+      toast('Games are open again.', 'ok', { title: 'Your break has ended' });
+    }
+  }, 30_000);
+  const step = el.querySelector<HTMLElement>('[data-brk-step]')!;
+  el.querySelector('[data-brk-out]')!.addEventListener('click', () => void logout());
+  // support opens above the lock; the lock comes back when it closes
+  el.querySelector('[data-brk-help]')!.addEventListener('click', () => {
+    el.hidden = true;
+    liveSupport();
+    const back = setInterval(() => {
+      if (document.querySelector('body > .modal')) return;
+      clearInterval(back);
+      if (el.isConnected) el.hidden = false;
+    }, 400);
+  });
+  el.querySelector('[data-brk-ask]')!.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      const r = await state.api.call<{ sent: boolean; email?: string }>('lobby', 'breakUnlockCode', { playerId: state.player });
+      if (!r.sent) return void loadBreak();
+      step.innerHTML = `<p class="brk-sent">We’ve sent a 6-digit code to <b>${esc(r.email ?? 'your email')}</b>. Enter it to end your break now.</p>
+        <form class="brk-code" data-brk-form novalidate><input inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="Code from the email" required><button class="lo-go">End my break</button></form>
+        <p class="brk-err" data-brk-err role="alert" hidden></p>
+        <button class="brk-link" data-brk-keep>Keep my break</button>`;
+      const form = step.querySelector<HTMLFormElement>('[data-brk-form]')!;
+      const inp = form.querySelector('input')!;
+      const err = step.querySelector<HTMLElement>('[data-brk-err]')!;
+      inp.focus();
+      step.querySelector('[data-brk-keep]')!.addEventListener('click', () => { el.remove(); breakLock(); });
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const code = inp.value.replace(/\D/g, '');
+        if (code.length !== 6) return void ((err.textContent = 'Enter the 6 digits from the email.'), (err.hidden = false), inp.focus());
+        try {
+          await state.api.call('lobby', 'breakUnlock', { playerId: state.player, code });
+          breakUntil = 0;
+          el.remove();
+          renderContent();
+          toast('Your break has ended. Play safe, and take another any time.', 'ok', { title: 'Break ended' });
+        } catch (er) {
+          err.textContent = errMsg(er);
+          err.hidden = false;
+          inp.select();
+        }
+      });
+    } catch (er) {
+      toast(errMsg(er), 'err');
+      b.disabled = false;
+    }
+  });
+}
 /** the Beta feedback survey (the Beta tag): the same survey pop-up, opened by the player whenever they like */
 async function openFeedback() {
   if (!signedIn()) {

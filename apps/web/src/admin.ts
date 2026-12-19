@@ -3139,7 +3139,7 @@ type ProfileView = Awaited<ReturnType<import('../../../packages/platform/src/pla
 /** what an audit entry on a player means, in plain words */
 const P_ACTIONS: Record<string, string> = {
   'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit', 'wallet.deposit': 'Deposit',
-  'wallet.adjust': 'Balance adjusted', 'player.block': 'Blocked', 'player.unblock': 'Unblocked', 'player.note': 'Note added', 'player.tags': 'Tags changed',
+  'wallet.adjust': 'Balance adjusted', 'player.break': 'Took a break', 'player.breakEnded': 'Break ended early', 'player.gift': 'Gift given', 'player.message': 'Message sent', 'player.block': 'Blocked', 'player.unblock': 'Unblocked', 'player.note': 'Note added', 'player.tags': 'Tags changed',
   'player.kyc': 'KYC changed', 'profile.rebuild': 'Profile rebuilt from history',
   'player.tfaOn': 'Turned on two-factor', 'player.tfaOff': 'Turned off two-factor', 'player.unlock': 'Sign-in lock lifted', 'player.resetTfa': 'Two-factor removed by staff',
   'player.signOut': 'Signed out everywhere by staff', 'freeRounds.grant': 'Free spins given', 'wallet.refund': 'Refunded by staff', 'player.deviceOk': 'Shared device checked: looks fine',
@@ -3196,7 +3196,9 @@ async function playerPage(id: string, tab = 'overview') {
   const tags = (p.tags ?? []).map((t) => `<span class="tag">#${esc(t)}</span>`).join('');
   // one quiet line of status: a coloured dot for anything that needs a look, plain words for the rest
   const dot = (t: string, cls = '') => `<span class="ps ${cls}"><i></i>${esc(t)}</span>`;
+  const brkOn = (p.rgBreak?.until ?? 0) > Date.now();
   const statusLine = [
+    brkOn ? dot(`On a break until ${new Date(p.rgBreak!.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, 'warn') : '',
     p.blocked ? dot(`${STATUS_NAMES[p.blockKind ?? 'suspended']}${p.blockedUntil ? ` until ${new Date(p.blockedUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`, 'bad') : dot('Active', 'ok'),
     dot(`VIP ${d.vip.level}`),
     p.email ? (d.security.verified ? '' : dot('Email not confirmed', 'warn')) : '',
@@ -3222,6 +3224,7 @@ async function playerPage(id: string, tab = 'overview') {
     alerts.push(`<div class="p3-alert warn"><b>${d.flags.rainPaused ? 'Can’t join rain' : 'Shares a device'}</b><span>This browser is also used by ${others}. ${d.flags.rainPaused ? 'Rain allows one account per device (Promotions &amp; VIP → Rain), so this account sits out until someone checks it.' : 'Rain is open to every account right now (one account per device is off).'} A household or a tester is fine; several new accounts farming bonuses is not.</span>${canW ? `<button class="btn gold sm" data-devok>Looks fine</button>` : ''}</div>`);
   }
   if (p.blocked) alerts.push(`<div class="p3-alert bad"><b>${STATUS_NAMES[p.blockKind ?? 'suspended']}</b><span>${esc(p.blockedReason || 'No reason given.')} They can’t sign in or play${p.blockedUntil ? `; it reopens by itself on ${dateTime(p.blockedUntil)}` : ' until staff reopen it'}.</span></div>`);
+  if (brkOn) alerts.push(`<div class="p3-alert warn"><b>On a break until ${dateTime(p.rgBreak!.until)}</b><span>They chose a ${p.rgBreak!.days === 1 ? '24-hour' : `${p.rgBreak!.days}-day`} break on ${dateTime(p.rgBreak!.at)}: no bets, deposits, tournaments or rain until then, and the site shows them a locked screen. They can end it early with a code we email them.${canW ? '' : ' Ask someone who can edit players to end it.'}</span>${canW ? '<button class="btn ghost xs" data-endbrk>End break</button>' : ''}</div>`);
   if (p.kyc === 'required') alerts.push(`<div class="p3-alert warn"><b>KYC required</b><span>Withdrawals wait until their documents are checked.</span></div>`);
   if (d.security.lockedUntil) alerts.push(`<div class="p3-alert warn"><b>Sign-in locked</b><span>Too many wrong passwords. It lifts by itself at ${new Date(d.security.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.</span></div>`);
   if ((p.chatMute?.until ?? 0) > Date.now()) alerts.push(`<div class="p3-alert"><b>Muted in chat</b><span>Until ${dateTime(p.chatMute!.until)}${p.chatMute!.reason ? `: ${esc(p.chatMute!.reason)}` : ''}.</span></div>`);
@@ -3479,6 +3482,26 @@ async function playerPage(id: string, tab = 'overview') {
   // account status: active, suspended, self-excluded (both can end by themselves) or closed; a reason is always kept
   // VIP Match: place a player at a level they earned somewhere else; their own wagering can still take them higher
   $('[data-rglim]')?.addEventListener('click', () => void limitsDialog(p.id, p.name ?? p.externalId, () => route()));
+  // end a break the player took (they called: taken by mistake). Logged with the reason in History
+  $('[data-endbrk]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">Responsible gambling</span><h2>End ${esc(p.name ?? p.externalId)}’s break?</h2>
+      <p class="muted">They chose this break themselves, until ${dateTime(p.rgBreak!.until)}. Only end it if they’ve asked you to. Games, deposits and rewards open for them straight away.</p>
+      <form class="form" data-ebf><label>Why (kept in their History)<input name="reason" maxlength="300" placeholder="e.g. Called support: took it by mistake" required></label>
+      <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">End break</button></div></form>`);
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-ebf]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const reason = String(new FormData(e.currentTarget as HTMLFormElement).get('reason') ?? '').trim();
+      try {
+        await call('endBreak', { id: p.id, reason });
+        close();
+        toast('Break ended: they can play again', 'ok');
+        void route();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
   $('[data-gift]')?.addEventListener('click', () => void giftDialog(p.id, p.name ?? p.externalId, () => route()));
   $('[data-viplv]')?.addEventListener('click', async () => {
     type Keep = { level: number; levelName: string; wagerUsd: number; days: number; fallback: number; fallbackName: string; wageredUsd: number; dueAt: number; kept: number } | null;

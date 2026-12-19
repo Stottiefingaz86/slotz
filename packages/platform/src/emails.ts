@@ -81,6 +81,12 @@ export const EMAILS: EmailDef[] = [
     code: true, codeNote: 'Works for 24 hours', cta: 'Finish signing up', link: '', sample: { ...ME, code: '207 664', offerLine: 'Your welcome offer is waiting: **50 free spins on Thunder Herd** with your first deposit.' },
   },
   {
+    id: 'break-unlock', group: 'Sign-up and sign-in', name: 'End a break early: code', when: 'A player on a break asks to end it early', cat: 'account', locked: true,
+    subject: '{{code}} ends your break early', preheader: 'It works for 15 minutes.',
+    heading: 'End your break early?', body: 'You took a break until {{until}}. Enter this code on the site only if you’re sure you want to play again now.', code: true, codeNote: 'Works for 15 minutes',
+    note: 'Didn’t ask for this? Ignore it: your break carries on. If gambling doesn’t feel fun any more, talk to someone: support is here around the clock.', sample: { code: '482 913', until: 'Sun 20 Dec, 22:56' },
+  },
+  {
     id: 'reset-code', group: 'Sign-up and sign-in', name: 'Password reset code', when: 'A player asks to reset their password', cat: 'account', locked: true,
     subject: '{{code}} is your password reset code', preheader: 'It works for 15 minutes.',
     heading: 'Reset your password', body: 'Enter this code to choose a new password.', code: true, codeNote: 'Works for 15 minutes',

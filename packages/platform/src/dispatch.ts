@@ -154,6 +154,10 @@ const lobby: Record<string, Handler> = {
   affUpdate: (p, a) => p.affUpdate(a.affToken, (a.patch ?? {}) as never),
   visitStep: (p, a, c) => p.visitStep(c.meta, a.step),
   inbox: (p, a) => (a.playerId ? p.inbox(HOUSE, String(a.playerId), Number(a.since) || 0) : Promise.resolve({ rows: [] })),
+  myBreak: (p, a) => p.myBreak(HOUSE, String(a.playerId)),
+  takeBreak: (p, a, c) => p.takeBreak(HOUSE, String(a.playerId), Number(a.days ?? 0), a.until ? Number(a.until) : undefined, c.meta),
+  breakUnlockCode: (p, a) => p.breakUnlockCode(HOUSE, String(a.playerId)),
+  breakUnlock: (p, a, c) => p.breakUnlock(HOUSE, String(a.playerId), String(a.code ?? ''), c.meta),
   feedbackSurvey: (p, a) => p.feedbackSurvey(HOUSE, String(a.playerId)),
   referralInvite: (p, a) => p.referralInvite(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.email ?? '')),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
@@ -335,6 +339,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   sendMessage: A('players:write', (p, a, c) => p.sendMessage(String(a.id), { title: a.title, body: a.body, link: a.link, channels: a.channels }, c.user!.email)),
   playerMessages: A('read', (p, a) => p.playerMessages(String(a.id))),
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
+  endBreak: A('players:write', (p, a, c) => p.endBreak(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
   vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
   segments: A('read', (p) => p.segmentsWithCounts()),
@@ -511,12 +516,12 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
 
 /** a player as staff see it: never the password hash or salt */
 function safePlayer(p: Player): Player {
-  const { passwordHash: _h, salt: _s, verify: _v, pwIter: _i, tokenVer: _t, tfaSecret: _ts, tfaPending: _tp, loginFails: _f, lockedUntil: _l, resetHash: _rh, ...rest } = p;
+  const { passwordHash: _h, salt: _s, verify: _v, pwIter: _i, tokenVer: _t, tfaSecret: _ts, tfaPending: _tp, loginFails: _f, lockedUntil: _l, resetHash: _rh, breakUnlock: _bu, ...rest } = p;
   return { ...rest, tfa: !!p.tfaSecret } as Player;
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey']);
+const ACCOUNT_ONLY = new Set(['myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

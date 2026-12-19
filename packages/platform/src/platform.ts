@@ -1734,6 +1734,7 @@ export class Platform {
     return this.withLock('cashreq:' + id, async () => {
       const p = await this.player(id);
       if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+      this.assertNoBreak(p);
       if (!p.email) throw new PlatformError('BAD_REQUEST', 'Sign up first');
       const mine = await this.myCashRequest(operatorId, externalId);
       if (mine.last?.status === 'pending') throw new PlatformError('BAD_REQUEST', 'You’ve already asked: our team will add it soon');
@@ -3451,6 +3452,7 @@ export class Platform {
   async rainJoin(operatorId: string, externalId: string, currency: string, id: string) {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
+    this.assertNoBreak(p);
     const pr = await this.promos();
     const elig = await this.rainEligible(p, pr);
     if (!elig.ok) throw new PlatformError('BAD_REQUEST', elig.why);
@@ -3853,6 +3855,7 @@ export class Platform {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
     if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    this.assertNoBreak(p);
     const now = this.now();
     const t = tourById(id, now);
     if (!t) throw new PlatformError('NOT_FOUND', 'tournament');
@@ -4190,8 +4193,94 @@ export class Platform {
       }
     return out;
   }
+  // ------------------------------------------------------------------ Take a break (self-imposed, on the account)
+  private onBreak(p: Player) {
+    return (p.rgBreak?.until ?? 0) > this.now() ? p.rgBreak! : null;
+  }
+  /** no bets, deposits, tournaments or rain while a player is on a break */
+  private assertNoBreak(p: Player) {
+    const b = this.onBreak(p);
+    if (b) throw new PlatformError('FORBIDDEN', `You’re on a break until ${mailTime(b.until)}. Games, deposits and rewards open again then.`);
+  }
+  async myBreak(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`).catch(() => null);
+    const b = p ? this.onBreak(p) : null;
+    return b ? { until: b.until, at: b.at, days: b.days, email: !!p?.email } : null;
+  }
+  /** start a break: 1, 7 or 30 days (or carry over a break set on this browser before breaks were kept on the account) */
+  async takeBreak(operatorId: string, externalId: string, days: number, until?: number, meta: ReqMeta = {}) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const now = this.now();
+    let end: number;
+    if (until !== undefined) {
+      if (!(until > now && until <= now + 31 * DAY)) throw new PlatformError('BAD_REQUEST', 'pick 24 hours, 7 days or 30 days');
+      end = Math.round(until);
+    } else {
+      if (![1, 7, 30].includes(days)) throw new PlatformError('BAD_REQUEST', 'pick 24 hours, 7 days or 30 days');
+      end = now + days * DAY;
+    }
+    // a break only ever gets longer from the player's side
+    if (p.rgBreak && p.rgBreak.until > end && p.rgBreak.until > now) return { until: p.rgBreak.until };
+    p.rgBreak = { until: end, at: now, days: Math.round((end - now) / DAY) || 1 };
+    p.breakUnlock = undefined;
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.break', p.id, { until: new Date(end).toISOString(), days: p.rgBreak.days, ip: meta.ip });
+    await this.record({ id: this.eventId(now), operatorId: p.operatorId, playerId: p.id, type: 'rg.break', at: now, data: { until: end, days: p.rgBreak.days } }).catch(() => undefined);
+    return { until: end };
+  }
+  /** "end it early": a 6-digit code to their email (15 minutes); they type it to end the break */
+  async breakUnlockCode(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const b = this.onBreak(p);
+    if (!b) return { sent: false, onBreak: false };
+    if (!p.email) throw new PlatformError('BAD_REQUEST', 'Add an email to your account, or ask support to end your break');
+    if (p.breakUnlock && p.breakUnlock.expiresAt - 14 * 60_000 > this.now()) throw new PlatformError('RATE_LIMITED', 'We’ve just sent a code: check your inbox (and spam), or ask again in a minute');
+    const code = this.signupCode();
+    p.breakUnlock = { hash: await sha256Hex(`${p.id}:${code}`), expiresAt: this.now() + 15 * 60_000, tries: 0 };
+    await this.store.put('players', p);
+    const ok = await this.sendTemplate(p.email, 'break-unlock', { code: spacedCode(code), until: mailTime(b.until) }, { player: p });
+    if (!ok) throw new PlatformError('BAD_REQUEST', 'The email didn’t send: try again in a minute, or ask support');
+    return { sent: true, email: p.email.replace(/^(.).*(@.*)$/, '$1•••$2') };
+  }
+  async breakUnlock(operatorId: string, externalId: string, rawCode: string, meta: ReqMeta = {}) {
+    return this.withLock(`brk:${operatorId}:${externalId}`, async () => {
+      const p = await this.player(`${operatorId}:${externalId}`);
+      if (!this.onBreak(p)) return { ok: true };
+      const u = p.breakUnlock;
+      if (!u || u.expiresAt < this.now()) throw new PlatformError('BAD_REQUEST', 'That code has expired: ask for a new one');
+      if (u.tries >= 5) throw new PlatformError('RATE_LIMITED', 'Too many wrong codes: ask for a new one');
+      const code = String(rawCode ?? '').replace(/\D/g, '');
+      if (!safeEqual(await sha256Hex(`${p.id}:${code}`), u.hash)) {
+        p.breakUnlock = { ...u, tries: u.tries + 1 };
+        await this.store.put('players', p);
+        throw new PlatformError('BAD_REQUEST', 'That code isn’t right: check the email and try again');
+      }
+      const was = p.rgBreak!;
+      p.rgBreak = undefined;
+      p.breakUnlock = undefined;
+      await this.store.put('players', p);
+      await this.audit(`player:${p.id}`, 'player.breakEnded', p.id, { by: 'player (email code)', was: new Date(was.until).toISOString(), ip: meta.ip });
+      await this.record({ id: this.eventId(this.now()), operatorId: p.operatorId, playerId: p.id, type: 'rg.breakEnded', at: this.now(), data: { by: 'player', was: was.until } }).catch(() => undefined);
+      return { ok: true };
+    });
+  }
+  /** staff end a break (the player asked, e.g. took one by mistake): logged with the reason */
+  async endBreak(id: string, reason: string, actor: string) {
+    const why = String(reason ?? '').trim().slice(0, 300);
+    if (!why) throw new PlatformError('BAD_REQUEST', 'say why the break is ending (for the record)');
+    const p = await this.player(id);
+    const was = p.rgBreak;
+    if (!was || was.until <= this.now()) return { ok: true };
+    p.rgBreak = undefined;
+    p.breakUnlock = undefined;
+    await this.store.put('players', p);
+    await this.audit(actor, 'player.breakEnded', p.id, { by: actor, reason: why, was: new Date(was.until).toISOString() });
+    await this.record({ id: this.eventId(this.now()), operatorId: p.operatorId, playerId: p.id, type: 'rg.breakEnded', at: this.now(), data: { by: actor, reason: why, was: was.until } }).catch(() => undefined);
+    return { ok: true };
+  }
   /** stops a bet or deposit that would go past a limit, with a plain reason and when it resets */
   private async assertRg(p: Player, kind: 'bet' | 'deposit', usd: number) {
+    this.assertNoBreak(p);
     const lim = await this.rgEffective(p);
     if (!Object.keys(lim).length) return;
     const prof = await this.store.get('profiles', p.id);

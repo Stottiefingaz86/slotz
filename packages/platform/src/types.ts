@@ -207,6 +207,10 @@ export interface Player {
   vipKeep?: { level: number; wagerUsd: number; days: number; fallback: number; since: number; startWagerUsd: number; kept: number };
   kycNote?: string;
   name?: string;
+  /** a break the player took (Take a break): no bets, deposits, tournaments or rain until `until` */
+  rgBreak?: { until: number; at: number; days: number };
+  /** an emailed code to end a break early (hashed; 15 minutes, 5 tries) */
+  breakUnlock?: { hash: string; expiresAt: number; tries: number };
   /** friends invited by email from Refer a friend (newest first): pending until they join */
   invites?: { email: string; at: number }[];
   /** the username in lower case: no two players on an operator share one */

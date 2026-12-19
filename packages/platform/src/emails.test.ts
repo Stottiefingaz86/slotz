@@ -185,3 +185,33 @@ describe('beta feedback survey', () => {
     expect(((await p.settings()).surveys ?? []).some((x) => x.id === sv.id)).toBe(true);
   });
 });
+
+describe('take a break', () => {
+  it('is kept on the account, stops deposits and play, ends early with an emailed code or by staff, and is logged', async () => {
+    let now = Date.UTC(2026, 11, 20, 12);
+    const mails: { to: string; text: string; tag: string }[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    p.setMailer(async (to, _s, text, x) => void mails.push({ to, text, tag: x?.tag ?? '' }));
+    const r = await p.registerPlayer('house', { email: 'brk@raw.test', password: 'Correct-Horse-91', name: 'brk' });
+    const id = `house:${r.playerId}`;
+    await p.store.put('players', { ...(await p.store.get('players', id))!, verified: true });
+    await p.takeBreak('house', r.playerId, 1);
+    expect((await p.myBreak('house', r.playerId))?.until).toBe(now + 86_400_000);
+    await expect(p.requestCash('house', r.playerId)).rejects.toThrow(/on a break/);
+    // the player ends it with the emailed code
+    await p.breakUnlockCode('house', r.playerId);
+    const code = mails.find((m) => m.tag === 'break-unlock')!.text.match(/(\d{3})\D{0,3}(\d{3})/)!.slice(1).join('');
+    await expect(p.breakUnlock('house', r.playerId, '000000')).rejects.toThrow(/isn’t right/);
+    await p.breakUnlock('house', r.playerId, code);
+    expect(await p.myBreak('house', r.playerId)).toBeNull();
+    // staff end one, with a reason
+    await p.takeBreak('house', r.playerId, 7);
+    await expect(p.endBreak(id, '', 'staff@raw.test')).rejects.toThrow(/say why/);
+    await p.endBreak(id, 'took it by mistake (phone call)', 'staff@raw.test');
+    expect(await p.myBreak('house', r.playerId)).toBeNull();
+    const log = (await p.store.list('audit', {})).map((a) => (a as { action: string }).action);
+    expect(log.filter((a) => a === 'player.break')).toHaveLength(2);
+    expect(log.filter((a) => a === 'player.breakEnded')).toHaveLength(2);
+  });
+});

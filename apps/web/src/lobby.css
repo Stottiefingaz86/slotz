@@ -6035,3 +6035,26 @@ body:has(.modal) .xr-alert { display: none !important; }
 .rw-skel .rw-sk-hero { height: 128px; }
 @keyframes rw-sk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .rw-skel i { animation: none; } }
+
+/* Take a break: the site locks with a countdown until it ends (or the player ends it with an emailed code) */
+.brk-lock[hidden] { display: none; }
+.brk-lock { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 20px; background: rgba(10, 13, 16, 0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: brk-in .25s ease-out; }
+@keyframes brk-in { from { opacity: 0; } }
+.brk-card { width: min(440px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 28px 24px; border-radius: 24px; background: #1a1f24; text-align: center; }
+.brk-card h2 { margin: 6px 0 0; font-size: 24px; }
+.brk-card > p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.brk-card > p b { color: var(--text); }
+.brk-timer { display: flex; gap: 8px; margin: 10px 0 6px; }
+.brk-timer span { display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 10px 6px 8px; border-radius: 14px; background: #232a31; }
+.brk-timer b { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.brk-timer small { font-size: 11px; color: #8f99a6; font-weight: 700; }
+.brk-step { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.brk-link { margin-top: 4px; padding: 6px 10px; color: var(--text-2); font-size: 13.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.brk-sent { margin: 4px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.brk-sent b { color: var(--text); }
+.brk-code { display: grid; grid-template-columns: 1fr auto; gap: 8px; width: 100%; }
+.brk-code input { height: 48px; padding: 0 14px; border-radius: 12px; border: 0; outline: 0; background: #232a31; color: var(--text); font-size: 20px; font-weight: 800; letter-spacing: .18em; text-align: center; font-variant-numeric: tabular-nums; }
+.brk-code input:focus-visible { box-shadow: inset 0 0 0 2px #e8ecf0; }
+.brk-code button { height: 48px; padding: 0 18px; border-radius: 12px; font-weight: 800; }
+.brk-err { margin: 0; color: #ff8b8f; font-size: 13px; font-weight: 700; }
+@media (max-width: 480px) { .brk-timer span { min-width: 56px; } .brk-timer b { font-size: 22px; } }
