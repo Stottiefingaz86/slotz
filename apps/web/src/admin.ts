@@ -6,6 +6,7 @@ import { mountHumanCheck, passkeysSupported } from './acctsec.js';
 import { DEFAULT_PAGES, PRIVATE_VIEWS, ROUTES, pathOf, renderText, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 import type { Agg, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
+import { GLOSSARY, HELP, runTour } from './help.js';
 import { barChart, C, lineChart } from './charts.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, pct, shortDay, toast, usd } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
@@ -128,7 +129,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home hero', 'image'], ['content', 'Lobby layout', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
-  { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
+  { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
@@ -357,6 +358,7 @@ function layout() {
     <header class="bar">
       <button class="menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
       <h1 data-title></h1>
+      <button class="hp-btn" data-help title="Help with this page" aria-label="Help with this page">?</button>
       <button class="gs-btn" data-gs title="Search everything (⌘K)">${ic('search')}<span>Search players, rounds, pages</span><kbd>⌘K</kbd></button>
       ${api.kind !== 'browser' ? '<span class="demo-flag live">Live</span>' : siteMode() === 'real' ? '<span class="demo-flag" title="Real accounts, saved in this browser only until the server is set up">Saved in this browser</span>' : '<span class="demo-flag" title="Made-up players and bets for trying things out">Demo data</span>'}
     </header>
@@ -364,6 +366,7 @@ function layout() {
     <main class="page" data-page></main>
   </div>`;
   $('[data-gs]').addEventListener('click', () => globalSearch());
+  $('[data-help]').addEventListener('click', () => openHelp());
   addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -461,15 +464,95 @@ async function route() {
     else if (page === 'media') await mediaPage(ctx);
     else if (page === 'branding') await brandingPage(ctx);
     else if (page === 'team') await teamPage();
+    else if (page === 'help') await helpCentrePage();
     else await dashboard();
   } catch (e) {
     host.innerHTML = `<div class="card empty">Could not load: ${esc(errMsg(e))}</div>`;
   } finally {
     host.classList.remove('loading');
   }
+  helpPage = page!;
+  let next = '';
+  try {
+    next = sessionStorage.getItem('slotzi.tourNext') ?? '';
+    sessionStorage.removeItem('slotzi.tourNext');
+  } catch {
+    /* no tour */
+  }
+  if (next === page && HELP[page!]?.tour) setTimeout(() => runTour(HELP[page!]!.tour!), 300);
+  else firstVisitHint(page!);
 }
 
 const title = (t: string) => ($('[data-title]').textContent = t);
+
+// ------------------------------------------------------------------ help: the ? button, tours and the Help centre
+let helpPage = 'dashboard';
+/** the ? button: what this page is for, how to use it, the tour and the Help centre */
+function openHelp() {
+  const h = HELP[helpPage];
+  const { panel, close } = modal(`<span class="kicker">Help · ${esc(h?.area ?? '')}</span><h3>${esc(h?.title ?? 'This page')}</h3>
+    <p>${esc(h?.what ?? 'No help for this page yet.')}</p>
+    ${h?.how?.length ? `<ul class="hp-how">${h.how.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <div class="row-btns">${h?.tour?.length ? '<button class="btn gold sm" data-tour-go>Take the tour</button>' : ''}<a class="btn ghost sm" href="#/help" data-hp-all>Help centre</a></div>`);
+  panel.querySelector('[data-tour-go]')?.addEventListener('click', () => {
+    close();
+    setTimeout(() => runTour(h!.tour!), 150);
+  });
+  panel.querySelector('[data-hp-all]')?.addEventListener('click', () => close());
+}
+/** the first time someone opens a page with a tour, a small offer to take it (once per page, per browser) */
+function firstVisitHint(page: string) {
+  document.querySelector('.tour-hint')?.remove();
+  const h = HELP[page];
+  if (!h?.tour?.length) return;
+  const key = 'slotzi.toured.' + page;
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+  } catch {
+    return;
+  }
+  const el = document.createElement('div');
+  el.className = 'tour-hint';
+  el.innerHTML = `<span>New to <b>${esc(h.title)}</b>? A 30-second tour shows what's where.</span><button class="btn gold sm" data-th-go>Show me</button><button class="btn ghost sm" data-th-x>No thanks</button>`;
+  document.body.append(el);
+  el.querySelector('[data-th-go]')!.addEventListener('click', () => (el.remove(), runTour(h.tour!)));
+  el.querySelector('[data-th-x]')!.addEventListener('click', () => el.remove());
+  setTimeout(() => el.remove(), 15_000);
+}
+/** System → Help centre: every page explained, searchable, and the glossary */
+async function helpCentrePage() {
+  title('Help centre');
+  const groups = [...new Set(Object.values(HELP).map((h) => h.area))];
+  page(`
+    <div class="page-h"><p class="muted">Every page of the back office explained, and the words and numbers you'll meet. On any page, the ? button at the top explains that page and can show you around it.</p></div>
+    <input class="hp-q" data-hpq placeholder="Search help, e.g. withdrawal, GGR, VIP Match" autocomplete="off">
+    <div data-hpbody></div>`);
+  const draw = (q: string) => {
+    const m = (t: string) => !q || t.toLowerCase().includes(q.toLowerCase());
+    const pages = Object.entries(HELP).filter(([, h]) => m(h.title) || m(h.what) || (h.how ?? []).some(m));
+    const gl = GLOSSARY.filter(([t, d]) => m(t) || m(d));
+    $('[data-hpbody]').innerHTML = `${groups.map((g) => {
+      const list = pages.filter(([, h]) => h.area === g);
+      return list.length ? `<h2 class="hp-g">${esc(g)}</h2><div class="hp-grid">${list.map(([id, h]) => `<article class="hp-card"><b>${esc(h.title)}</b><p>${esc(h.what)}</p>${h.how?.length ? `<ul class="hp-how">${h.how.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<div class="row-btns"><a class="btn ghost sm" href="#/${id}">Open the page</a>${h.tour?.length ? `<button class="btn ghost sm" data-hp-tour="${id}">Take the tour</button>` : ''}</div></article>`).join('')}</div>` : '';
+    }).join('')}
+      ${gl.length ? `<h2 class="hp-g">Words and numbers</h2><dl class="hp-gl">${gl.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>` : ''}
+      ${!pages.length && !gl.length ? '<div class="card"><div class="empty small">Nothing matches. Try another word.</div></div>' : ''}`;
+    $$('[data-hp-tour]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = b.dataset.hpTour!;
+        try {
+          sessionStorage.setItem('slotzi.tourNext', id);
+        } catch {
+          /* the tour just won't start */
+        }
+        location.hash = `#/${id}`;
+      }),
+    );
+  };
+  draw('');
+  $<HTMLInputElement>('[data-hpq]').addEventListener('input', (e) => draw((e.target as HTMLInputElement).value.trim()));
+}
 const page = (html: string) => ($('[data-page]').innerHTML = html);
 /** what the Developers and Media pages need from here */
 const ctx: Ctx = { get api() { return api; }, call, can, operators: () => operators, games: () => games, title, page, icon: ic };

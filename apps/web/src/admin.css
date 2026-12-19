@@ -1265,3 +1265,31 @@ body.bo .gs-none { padding: 10px 12px; }
 body.bo .gs-tip { margin: 10px 0 0; }
 @media (max-width: 760px) { body.bo .gs-btn span, body.bo .gs-btn kbd { display: none; } body.bo .gs-btn { flex: none; } }
 body.bo .tr-t > .pill { justify-self: start; }
+
+/* help: the ? button, tours and the Help centre */
+body.bo .hp-btn { flex: none; width: 30px; height: 30px; margin-left: 12px; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--text-2); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+body.bo .hp-btn:hover { border-color: var(--line-2); color: var(--text); }
+body.bo .gs-btn { margin-left: 10px; }
+body.bo .hp-how { margin: 10px 0 14px; padding-left: 18px; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+body.bo .hp-how li + li { margin-top: 4px; }
+body.bo .hp-q { width: 100%; max-width: 520px; height: 42px; margin-bottom: 8px; }
+body.bo .hp-g { font-size: 13px; font-weight: 600; color: var(--muted); margin: 24px 0 10px; }
+body.bo .hp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+body.bo .hp-card { display: flex; flex-direction: column; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+body.bo .hp-card b { font-weight: 600; }
+body.bo .hp-card p { margin: 6px 0 0; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+body.bo .hp-card .row-btns { margin-top: auto; padding-top: 12px; }
+body.bo .hp-gl { display: grid; grid-template-columns: 200px 1fr; gap: 10px 20px; margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13.5px; }
+body.bo .hp-gl dt { font-weight: 600; }
+body.bo .hp-gl dd { margin: 0; color: var(--text-2); line-height: 1.5; }
+.tour-veil { position: fixed; inset: 0; z-index: 900; }
+.tour-ring { position: fixed; z-index: 901; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(5, 7, 10, .62), 0 0 0 2px #8b6cff; pointer-events: none; transition: all .22s ease; }
+.tour-tip { position: fixed; z-index: 902; width: 340px; max-width: calc(100vw - 24px); padding: 16px 18px; border-radius: 12px; background: #1b1e24; border: 1px solid rgba(255,255,255,.1); color: #e8ebef; font-size: 13.5px; line-height: 1.5; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.tour-tip b { display: block; font-size: 15px; margin: 2px 0 4px; }
+.tour-tip p { margin: 0; color: #b9c0c9; }
+.tour-n { font-size: 11.5px; color: #8f99a6; }
+.tour-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.tour-hint { position: fixed; z-index: 800; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 40px); padding: 12px 14px; border-radius: 12px; background: #1b1e24; border: 1px solid rgba(255,255,255,.1); color: #e8ebef; font-size: 13px; box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+@media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }
+@media (max-width: 760px) { body.bo .hp-gl { grid-template-columns: 1fr; } }
+body.bo a.btn { text-decoration: none; }
