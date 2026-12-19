@@ -5848,7 +5848,7 @@ async function toursPage() {
   };
   page(`
     <div class="page-h"><p class="muted">Tournaments run by themselves: set when one starts and ends, and whether it repeats (every day, every week or every few hours) until a date you choose. Each opens for sign-up before it starts, and pays the top 10 when it ends. Banners and the lobby show only what's really on. Changes apply to the next tournaments, never to one already running.</p>
-      ${w ? `<div class="row-btns"><span class="muted small" data-tstate>${r.tours ? 'Your schedule' : 'The launch schedule'}</span><button class="btn ghost sm" data-tadd>Add tournament</button><button class="btn gold sm" data-tsave disabled>Save schedule</button></div>` : ''}</div>
+      ${w ? `<div class="row-btns"><span class="muted small" data-tstate>${r.tours ? 'Your schedule' : 'The launch schedule'}</span><button class="btn gold sm" data-tadd>Add tournament</button></div>` : ''}</div>
     <div class="card"><div class="tr-list" data-tl></div></div>`);
   draw();
   const mark = () => {
@@ -5925,12 +5925,26 @@ async function toursPage() {
       const until = repeat !== 'none' && untilDay ? new Date(`${untilDay}T23:59:59`).getTime() : undefined;
       const next: TourT = { ...t, name: String(f.get('name')), kind: f.get('kind') === 'freeroll' ? 'freeroll' : 'cash', entryUsd: n('entryUsd'), guaranteeUsd: n('guaranteeUsd'), credits: n('credits'), rebuys: n('rebuys'), startAt, repeat, until, every, length: endAt - startAt, regOpen: n('regOpen') * H, offset: startAt, games: gs, art: gs[0]! };
       if (until === undefined) delete next.until;
-      if (i >= 0) list[i] = next;
-      else list.push(next);
-      close();
-      draw();
-      mark();
+      // saved straight away (no second Save step): it's live for players as soon as this answers
+      const cand = [...list];
+      if (i >= 0) cand[i] = next;
+      else cand.push(next);
+      void persist(cand, i >= 0 ? `${next.name} saved` : `${next.name} added: players see it now`).then((ok) => ok && close());
     });
+  };
+  /** save the whole schedule; true when the server took it */
+  const persist = async (cand: TourT[], msg: string) => {
+    try {
+      list = await call<TourT[]>('saveTours', { tours: cand });
+      const st = document.querySelector('[data-tstate]');
+      if (st) st.textContent = 'Your schedule';
+      toast(msg, 'ok');
+      draw();
+      return true;
+    } catch (er) {
+      toast(errMsg(er), 'err');
+      return false;
+    }
   };
   $('[data-tl]').addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -5938,9 +5952,11 @@ async function toursPage() {
     if (ed) return edit(Number(ed.dataset.te));
     const del = t.closest<HTMLElement>('[data-td]');
     if (del) {
-      list.splice(Number(del.dataset.td), 1);
-      draw();
-      mark();
+      const x = list[Number(del.dataset.td)];
+      void (async () => {
+        if (!x || !(await confirmDialog(`Delete ${x.name}? Its upcoming runs are cancelled.`, 'Delete'))) return;
+        await persist(list.filter((_, k) => k !== Number(del.dataset.td)), `${x.name} deleted`);
+      })();
     }
   });
   document.querySelector('[data-tadd]')?.addEventListener('click', () => edit(-1));
