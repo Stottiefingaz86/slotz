@@ -161,6 +161,9 @@ export const siteMode = (): SiteMode => {
     return 'real';
   }
 };
+/** the server says this is the live site (SITE_STAGE=live): no Demo, no Beta label */
+let liveSite = false;
+export const isLiveSite = () => liveSite;
 export function setSiteMode(m: SiteMode) {
   try {
     globalThis.localStorage?.setItem('slotzi.site', m);
@@ -178,17 +181,25 @@ export function setSiteMode(m: SiteMode) {
 export function connect(base: string, opts: { maths?: { gameId: string; variant: string; modes: Partial<Record<Mode, DemoModeData>> } } = {}): Promise<PlatformClient> {
   shared ??= (async () => {
     const rgsOnly = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_RGS_ONLY === '1';
-    // the demo is a full, busy casino that lives in this browser: it never uses the shared server (the Beta does)
-    if (!rgsOnly && siteMode() === 'demo') return browserPlatform(base, opts);
+    // the demo is a full, busy casino that lives in this browser: it never uses the shared server (the Beta does).
+    // A live site has no demo: its server says so, and everyone is on the real site.
     try {
       const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 1500);
+      const t = setTimeout(() => ctl.abort(), siteMode() === 'demo' ? 800 : 1500);
       const res = await fetch(`${base}api/health`, { signal: ctl.signal });
       clearTimeout(t);
-      if (res.ok && (await res.json()).ok) return new HttpClient(base);
+      const h = res.ok ? ((await res.json()) as { ok?: boolean; stage?: string }) : null;
+      if (h?.ok && h.stage === 'live') {
+        liveSite = true;
+        if (siteMode() === 'demo') setSiteMode('real');
+        return new HttpClient(base);
+      }
+      if (!rgsOnly && siteMode() === 'demo') return browserPlatform(base, opts);
+      if (h?.ok) return new HttpClient(base);
     } catch {
       /* no server: browser demo */
     }
+    if (!rgsOnly && siteMode() === 'demo') return browserPlatform(base, opts);
     // a production build (VITE_RGS_ONLY=1) never runs the platform in the browser:
     // outcomes and money only ever come from the RGS
     if (rgsOnly) throw new PlatformError('WALLET_ERROR', 'The game server is unreachable. Please try again in a moment.');

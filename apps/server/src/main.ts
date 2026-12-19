@@ -10,7 +10,8 @@
  *      ADMIN_EMAIL / ADMIN_PASSWORD (first owner account), PUBLIC_URL (launch URLs),
  *      DATABASE_URL (Postgres; SQLite in DATA_DIR when unset),
  *      JOBS=off (run background jobs on another instance), MOCK_OPERATOR=off (production),
- *      SITE_STAGE=beta|live (beta: on-screen sign-up codes and test deposits)
+ *      SITE_STAGE=beta|live (beta: a sign-up code shows on screen if its email didn't send, and the Demo/Beta switch;
+ *      live: neither: one real site, codes only by email)
  *
  * Background jobs: payment retry (15 s), webhook delivery (5 s), interrupted-round recovery (30 s),
  * reconciliation (hourly), audit/ledger chain verification (every 6 h).
@@ -470,7 +471,7 @@ const server = createServer(async (req, res) => {
     res.on('finish', () => track(res.statusCode, performance.now() - t0));
   }
   try {
-    if (url.pathname === '/api/health' || url.pathname === '/v1/health') return json(res, 200, { ok: true, service: 'slotzi-rgs', store: store.kind, mail: MAIL_KIND, uptimeSec: Math.round((Date.now() - STARTED) / 1000), time: Date.now() });
+    if (url.pathname === '/api/health' || url.pathname === '/v1/health') return json(res, 200, { ok: true, service: 'slotzi-rgs', store: store.kind, stage: process.env.SITE_STAGE === 'live' ? 'live' : 'beta', mail: MAIL_KIND, uptimeSec: Math.round((Date.now() - STARTED) / 1000), time: Date.now() });
     // readiness for the load balancer: the database answers
     if (url.pathname === '/api/ready') {
       await store.count('settings');

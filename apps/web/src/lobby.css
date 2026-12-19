@@ -6009,3 +6009,5 @@ body:has(.modal) .xr-alert { display: none !important; }
 .wl-cash-st small { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
 .wl-cash-st.ok .wl-pay-ic { color: var(--win); }
 .wl-cash-st.bad .wl-pay-ic { color: #ff6b6b; }
+/* the live site: no Beta label, no Demo/Beta switch */
+.live-site .site-tag, .live-site .hp-site { display: none !important; }

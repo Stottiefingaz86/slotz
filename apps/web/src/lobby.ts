@@ -16,7 +16,7 @@ import '@fontsource-variable/unbounded/wght.css';
 import './lobby.css';
 import './replay.css';
 import { recordStage, type RoundRec } from './replay.js';
-import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
+import { connect, isLiveSite, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { gotwOf, type GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
 import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, DEFAULT_HOME, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
@@ -1122,7 +1122,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
       if (REAL) void mountHumanCheck(root.querySelector('[data-human]'));
     } else if (st.step === 2) {
       root.innerHTML = `${head()}<h2>Pick a username, confirm your email</h2><p class="ob-sub">We sent a 6-digit code to <b>${esc(st.email)}</b>.</p>
-        ${st.code ? `<div class="ob-test"><span>Test mode, no email service yet. Your code is <code>${esc(st.code)}</code></span><button type="button" data-ob-fill>Fill in</button></div>` : !REAL ? '<div class="ob-test"><span>Demo: any 6 digits work.</span></div>' : ''}
+        ${st.code ? `<div class="ob-test"><span>Beta: we couldn’t email your code, so here it is: <code>${esc(st.code)}</code></span><button type="button" data-ob-fill>Fill in</button></div>` : !REAL ? '<div class="ob-test"><span>Demo: any 6 digits work.</span></div>' : ''}
         <form class="ob-form" data-ob2>
           <label class="ob-f"><span>Username</span><span class="ob-at"><i>@</i><input name="username" required pattern="[A-Za-z0-9_]{3,16}" maxlength="16" autocomplete="username" value="${esc(st.name)}" placeholder="3–16 letters, numbers or _" data-v="user"></span><small class="ob-hint" data-hint="user">3–16 letters, numbers or _. Shown in chat, races and leaderboards.</small></label>
           <div class="ob-f"><span>Email code</span><div class="ob-otp" data-otp>${Array.from({ length: 6 }, (_, i) => `<input inputmode="numeric" maxlength="1" aria-label="Digit ${i + 1}" data-d="${i}">`).join('')}</div></div>
@@ -5411,6 +5411,10 @@ async function boot() {
   applyPrefs();
   seedNotes();
   state.api = await connect('');
+  // the live site has no Demo: someone who had picked it is moved to the real site (once)
+  if (isLiveSite() && !REAL) return location.reload();
+  // and no Beta label or Demo/Beta switch
+  document.body.classList.toggle('live-site', isLiveSite());
   // on the shared server an account needs its session key: none here (expired, or signed in on the old browser Beta)
   // means signed out, and a key the server turns down mid-visit signs this browser out too
   const signOutHere = () => {
