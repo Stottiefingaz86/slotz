@@ -640,6 +640,27 @@ export class Platform {
       const was = prof.live;
       // a new visit when they've been away for 10 minutes
       const since = was && now - was.at < LIVE_GAP_MS ? was.since : now;
+      // time on the site: the gap since the last beat goes to where they were (at most 3 minutes, so a tab left
+      // open in the background doesn't count as playing); a visit that ended is recorded with where it ended
+      const area = (l?: { view?: string; gameId?: string }) => (l?.gameId ? `game:${l.gameId}` : `view:${l?.view || 'lobby'}`);
+      const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
+      if (was && now - was.at < LIVE_GAP_MS) {
+        const dt = Math.min(now - was.at, 180_000);
+        const k = dayKey(now);
+        const day = (prof.time ??= {})[k] ?? (prof.time[k] = {});
+        day[area(was)] = (day[area(was)] ?? 0) + dt;
+      } else if (was) {
+        const k = dayKey(was.since);
+        const v = (prof.visitDays ??= {})[k] ?? { n: 0, ms: 0 };
+        prof.visitDays[k] = { n: v.n + 1, ms: v.ms + Math.max(0, was.at - was.since) };
+        (prof.exits ??= {})[area(was)] = (prof.exits[area(was)] ?? 0) + 1;
+      }
+      // the last 90 days only
+      const cut = dayKey(now - 90 * 86_400_000);
+      for (const k of Object.keys(prof.time ?? {})) if (k < cut) delete prof.time![k];
+      for (const k of Object.keys(prof.visitDays ?? {})) if (k < cut) delete prof.visitDays![k];
+      if (meta.city) prof.city = String(meta.city).slice(0, 60);
+      if (meta.region) prof.region = String(meta.region).slice(0, 20);
       prof.live = { at: now, since, view: d.view ? String(d.view) : undefined, gameId: d.gameId ? String(d.gameId) : undefined, device: d.device === 'phone' ? 'phone' : 'desktop' };
       prof.lastActiveAt = Math.max(prof.lastActiveAt, now);
       const cc = countryOf(meta);
@@ -6726,8 +6747,9 @@ export class Platform {
     const fx = (await this.settings()).fxToUsd;
     const per = new Map<string, { rounds: number; stakeUsd: number; games: Map<string, number> }>();
     let freeRounds = 0;
+    const known = new Set(pool.map((x) => x.p.id));
     for (const r of rs) {
-      if (r.playMode !== 'real' || !keep(r.playerId)) continue;
+      if (r.playMode !== 'real' || !keep(r.playerId) || !known.has(r.playerId)) continue;
       const e = per.get(r.playerId) ?? { rounds: 0, stakeUsd: 0, games: new Map<string, number>() };
       e.rounds++;
       e.stakeUsd += (r.stake / MICRO) * (fx[r.currency] ?? 1);
@@ -6958,6 +6980,192 @@ export class Platform {
       rows,
       total: row('Total', total),
       source: { rounds: rs.length, payments: pays.length, sampled: rs.length >= LIMIT, chatMessages: sig.length, surveyAnswers: ans.length },
+    };
+  }
+
+  /**
+   * Insights → Audience: who the players are and what they do. Where they are (country, region, town), what they
+   * play and for how long, where they spend their time on the site, how often they come back and where visits end.
+   * Play figures come from real-money rounds; time and visits from the lobby's heartbeat (counted since it began).
+   */
+  private audCache = new Map<number, { at: number; v: unknown }>();
+  async audience(days = 30) {
+    days = [1, 7, 30, 90].includes(days) ? days : 30;
+    const hit = this.audCache.get(days);
+    if (hit && this.now() - hit.at < 60_000) return hit.v as Awaited<ReturnType<Platform['audienceBuild']>>;
+    const v = await this.audienceBuild(days);
+    this.audCache.set(days, { at: this.now(), v });
+    return v;
+  }
+  private async audienceBuild(days: number) {
+    const now = this.now();
+    const from = now - days * 86_400_000;
+    const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const fromDay = dayKey(from);
+    const pool = await this.segPlayers();
+    const keep = (id: string) => !this.segSkip.has(id);
+    const fx = (await this.settings()).fxToUsd;
+    const rs = (await this.store.list('rounds', { from, limit: 1_000_000 })) as Round[];
+    const pays = ((await this.store.list('payments', { from, limit: 500_000 })) as Payment[]).filter((x) => x.status === 'completed' && x.kind === 'deposit' && keep(x.playerId));
+    const gameDocs = new Map(((await this.store.list('games', { limit: 1000 })) as { id: string; name: string; mechanic: string; tags?: string[]; volatility?: string }[]).map((g) => [g.id, g]));
+    const catOf = (id: string) => {
+      const g = gameDocs.get(id);
+      if (!g) return 'Other';
+      if (g.tags?.includes('scratch')) return 'Scratch cards';
+      if (['blackjack', 'roulette', 'craps'].includes(g.mechanic)) return 'Table games';
+      if (g.tags?.includes('originals')) return 'Originals';
+      return 'Slots';
+    };
+    // per player: rounds, stake, games and the days they played
+    type PP = { rounds: number; stake: number; win: number; games: Map<string, { rounds: number; stake: number; win: number; days: Set<string> }>; days: Set<string>; dep: number };
+    const per = new Map<string, PP>();
+    const getP = (id: string) => per.get(id) ?? (per.set(id, { rounds: 0, stake: 0, win: 0, games: new Map(), days: new Set(), dep: 0 }), per.get(id)!);
+    // players with an account only (a demo's simulated crowd, or a round with no account behind it, isn't audience)
+    const known = new Set(pool.map((x) => x.p.id));
+    for (const r of rs) {
+      if (r.playMode !== 'real' || !known.has(r.playerId)) continue;
+      const e = getP(r.playerId);
+      const st = (r.stake / MICRO) * (fx[r.currency] ?? 1), wn = ((r.win ?? 0) / MICRO) * (fx[r.currency] ?? 1);
+      const d = dayKey(r.createdAt);
+      e.rounds++;
+      e.stake += st;
+      e.win += wn;
+      e.days.add(d);
+      const g = e.games.get(r.gameId) ?? { rounds: 0, stake: 0, win: 0, days: new Set<string>() };
+      g.rounds++;
+      g.stake += st;
+      g.win += wn;
+      g.days.add(d);
+      e.games.set(r.gameId, g);
+    }
+    for (const x of pays) if (known.has(x.playerId)) getP(x.playerId).dep += x.amountUsd;
+    const active = pool.filter((x) => per.has(x.p.id) || Math.max(x.p.lastSeenAt ?? 0, x.prof?.lastActiveAt ?? 0) >= from);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+
+    // where: country, then region and town inside it
+    const countries = new Map<string, { players: number; depositors: number; depositUsd: number; ggrUsd: number; regions: Map<string, number>; cities: Map<string, number> }>();
+    const cities = new Map<string, { city: string; region: string; country: string; players: number; depositUsd: number }>();
+    for (const x of active) {
+      const cc = (x.p.country ?? x.prof?.country ?? '').toUpperCase() || '??';
+      const c = countries.get(cc) ?? (countries.set(cc, { players: 0, depositors: 0, depositUsd: 0, ggrUsd: 0, regions: new Map(), cities: new Map() }), countries.get(cc)!);
+      const e = per.get(x.p.id);
+      c.players++;
+      if (e?.dep) (c.depositors++, (c.depositUsd += e.dep));
+      if (e) c.ggrUsd += e.stake - e.win;
+      const region = x.prof?.region ?? '';
+      const city = x.prof?.city ?? '';
+      if (region) c.regions.set(region, (c.regions.get(region) ?? 0) + 1);
+      if (city) {
+        const k = `${cc}|${region}|${city}`;
+        const ct = cities.get(k) ?? { city, region, country: cc, players: 0, depositUsd: 0 };
+        ct.players++;
+        ct.depositUsd += e?.dep ?? 0;
+        cities.set(k, ct);
+      }
+    }
+    const located = active.filter((x) => x.prof?.city).length;
+
+    // games: who plays what, how much, for how long, and whether they come back to it
+    const gameRows = new Map<string, { players: number; rounds: number; stake: number; win: number; back: number; ms: number }>();
+    for (const [, e] of per) for (const [gid, g] of e.games) {
+      const row = gameRows.get(gid) ?? { players: 0, rounds: 0, stake: 0, win: 0, back: 0, ms: 0 };
+      row.players++;
+      row.rounds += g.rounds;
+      row.stake += g.stake;
+      row.win += g.win;
+      if (g.days.size >= 2) row.back++;
+      gameRows.set(gid, row);
+    }
+    // time on the site, from the heartbeat: by area and by game
+    const areaMs = new Map<string, number>();
+    let totalMs = 0;
+    const timePlayers = new Set<string>();
+    const activeDays = new Map<string, Set<string>>();
+    let visits = 0, visitMs = 0;
+    const exits = new Map<string, number>();
+    for (const x of active) {
+      for (const [d, m] of Object.entries(x.prof?.time ?? {})) {
+        if (d < fromDay) continue;
+        for (const [a, ms] of Object.entries(m)) {
+          totalMs += ms;
+          timePlayers.add(x.p.id);
+          if (a.startsWith('game:')) {
+            const gid = a.slice(5);
+            const row = gameRows.get(gid);
+            if (row) row.ms += ms;
+            areaMs.set('In games', (areaMs.get('In games') ?? 0) + ms);
+          } else {
+            const v = a.slice(5);
+            const label = v === 'lobby' || v === 'home' ? 'Home' : v === 'casino' || v === 'slots' ? 'Casino lobby' : v === 'originals' ? 'Originals lobby' : ['promos', 'races', 'tournaments', 'challenges'].includes(v) ? 'Promotions & tournaments' : ['vip', 'rewards', 'missions'].includes(v) ? 'VIP & rewards' : ['settings', 'wallet', 'cashier', 'account'].includes(v) ? 'Account & cashier' : v === 'packs' ? 'Booster packs' : 'Other pages';
+            areaMs.set(label, (areaMs.get(label) ?? 0) + ms);
+          }
+        }
+        const set = activeDays.get(x.p.id) ?? new Set<string>();
+        set.add(d);
+        activeDays.set(x.p.id, set);
+      }
+      for (const [d, v] of Object.entries(x.prof?.visitDays ?? {})) if (d >= fromDay) (visits += v.n, (visitMs += v.ms));
+      for (const [a, n] of Object.entries(x.prof?.exits ?? {})) {
+        const label = a.startsWith('game:') ? `In ${gameDocs.get(a.slice(5))?.name ?? 'a game'}` : a.slice(5) === 'lobby' ? 'Home' : a.slice(5);
+        exits.set(label, (exits.get(label) ?? 0) + n);
+      }
+      // play days count as active days too (for players before the heartbeat began)
+      const pd = per.get(x.p.id)?.days;
+      if (pd) {
+        const set = activeDays.get(x.p.id) ?? new Set<string>();
+        for (const d of pd) set.add(d);
+        activeDays.set(x.p.id, set);
+      }
+    }
+    // how often they come back: active days in the period, and the gap between them
+    const freqB: [string, number, number][] = [['1 day', 1, 1], ['2–3 days', 2, 3], ['4–7 days', 4, 7], ['8–14 days', 8, 14], ['15+ days', 15, 999]];
+    const freq = freqB.map(([label]) => ({ label, players: 0 }));
+    const gaps: number[] = [];
+    for (const [, set] of activeDays) {
+      const n = set.size;
+      const i = freqB.findIndex(([, lo, hi]) => n >= lo && n <= hi);
+      if (i >= 0) freq[i]!.players++;
+      const ds = [...set].sort().map((d) => Date.parse(d));
+      for (let k = 1; k < ds.length; k++) gaps.push((ds[k]! - ds[k - 1]!) / 86_400_000);
+    }
+    gaps.sort((a, z) => a - z);
+    const cats = new Map<string, { players: Set<string>; rounds: number; stake: number; ms: number }>();
+    for (const [pid, e] of per) for (const [gid, g] of e.games) {
+      const c = cats.get(catOf(gid)) ?? (cats.set(catOf(gid), { players: new Set(), rounds: 0, stake: 0, ms: 0 }), cats.get(catOf(gid))!);
+      c.players.add(pid);
+      c.rounds += g.rounds;
+      c.stake += g.stake;
+    }
+    for (const [gid, row] of gameRows) {
+      const c = cats.get(catOf(gid));
+      if (c) c.ms += row.ms;
+    }
+    const playing = per.size || 1;
+    return {
+      days,
+      active: active.length,
+      where: {
+        located,
+        countries: [...countries].map(([cc, c]) => ({ country: cc, players: c.players, depositors: c.depositors, depositUsd: r2(c.depositUsd), ggrUsd: r2(c.ggrUsd), regions: [...c.regions].sort((a, z) => z[1] - a[1]).slice(0, 6).map(([region, players]) => ({ region, players })) })).sort((a, z) => z.players - a.players).slice(0, 60),
+        cities: [...cities.values()].sort((a, z) => z.players - a.players || z.depositUsd - a.depositUsd).slice(0, 25).map((c) => ({ ...c, depositUsd: r2(c.depositUsd) })),
+      },
+      games: [...gameRows].map(([gid, g]) => ({ gameId: gid, name: gameDocs.get(gid)?.name ?? gid, category: catOf(gid), volatility: gameDocs.get(gid)?.volatility ?? '', players: g.players, share: g.players / playing, rounds: g.rounds, turnoverUsd: r2(g.stake), ggrUsd: r2(g.stake - g.win), avgBetUsd: g.rounds ? r2(g.stake / g.rounds) : 0, returnRate: g.players ? g.back / g.players : null, minutes: Math.round(g.ms / 60_000), minutesPerPlayer: g.players && g.ms ? Math.round((g.ms / 60_000 / g.players) * 10) / 10 : null })).sort((a, z) => z.players - a.players || z.turnoverUsd - a.turnoverUsd),
+      categories: [...cats].map(([k, c]) => ({ category: k, players: c.players.size, share: c.players.size / playing, rounds: c.rounds, turnoverUsd: r2(c.stake), minutes: Math.round(c.ms / 60_000) })).sort((a, z) => z.turnoverUsd - a.turnoverUsd),
+      time: {
+        players: timePlayers.size,
+        hours: Math.round(totalMs / 3_600_000),
+        minutesPerPlayerDay: timePlayers.size ? Math.round((totalMs / 60_000 / Math.max(1, [...activeDays.values()].reduce((a, s2) => a + s2.size, 0))) * 10) / 10 : null,
+        areas: [...areaMs].map(([label, ms]) => ({ label, minutes: Math.round(ms / 60_000), share: totalMs ? ms / totalMs : 0 })).sort((a, z) => z.minutes - a.minutes),
+      },
+      visits: {
+        count: visits,
+        avgMinutes: visits ? Math.round((visitMs / visits / 60_000) * 10) / 10 : null,
+        perPlayer: active.length && visits ? Math.round((visits / active.length) * 10) / 10 : null,
+        frequency: freq,
+        gapDays: gaps.length ? Math.round(gaps[gaps.length >> 1]! * 10) / 10 : null,
+        exits: [...exits].map(([label, n]) => ({ label, visits: n })).sort((a, z) => z.visits - a.visits).slice(0, 10),
+      },
+      source: { rounds: rs.length, sampled: rs.length >= 1_000_000 },
     };
   }
 

@@ -677,6 +677,15 @@ export interface PlayerProfile {
   rg?: { day: string; week: string; month: string; wager: Record<RgPeriod, number>; loss: Record<RgPeriod, number>; deposit: Record<RgPeriod, number> };
   /** on the site right now: the lobby's heartbeat (what page or game, which kind of device, since when) */
   live?: { at: number; since: number; view?: string; gameId?: string; device?: 'phone' | 'desktop' };
+  /** where they are (from the edge: region and town), kept up to date while they're on the site */
+  region?: string;
+  city?: string;
+  /** time on the site by day and area (lobby views, or a game as `game:<id>`), in ms; the last 90 days */
+  time?: Record<string, Record<string, number>>;
+  /** visits by day: how many, and how long in total (ms) */
+  visitDays?: Record<string, { n: number; ms: number }>;
+  /** where visits ended: the area they were in when they left */
+  exits?: Record<string, number>;
 }
 
 /**

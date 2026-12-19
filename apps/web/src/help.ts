@@ -71,6 +71,11 @@ export const HELP: Record<string, HelpPage> = {
     what: 'Are players happy, and what do they do? Happiness (0–100) combines NPS and satisfaction from surveys with the mood of what players say in chat. Below it: scores by VIP level, how players play, when they play and their favourite games.',
     how: ['Chat mood: every message gets a mood as it’s sent, and a topic when it’s about payments, games, bonuses, support or the site working. Unhappy players are listed with a Gift button.', 'Surveys: build one from a template or from scratch, aim it at a segment, add an optional cash thank-you, then Send. Players see it in the lobby one question at a time.', 'NPS runs from −100 to +100; above +30 is good. Satisfied is the share of 1–5 ratings that are 4 or 5.'],
   },
+  audience: {
+    area: 'Insights', title: 'Audience',
+    what: 'Who your players are and what they do: where they are (country, region, town), what they use, what they play and for how long, where their time on the site goes, how often they come back and where visits end.',
+    how: ['Location comes from the network players connect through (a VPN shows where the VPN is). Towns and regions are recorded from players’ visits from now on.', 'Time on site counts while the page is open and in view; a background tab stops counting after 3 minutes.', 'Came back: players who played a game on two or more days in the period.'],
+  },
   bidevices: {
     area: 'Insights', title: 'Devices',
     what: 'What players use: phone, computer or tablet, the operating system and the browser, with deposits and value for each.',

@@ -518,3 +518,24 @@ describe('missions calendar, held survey rewards, tournament reminders', () => {
     setTourTemplates(undefined);
   });
 });
+
+describe('audience', () => {
+  it('records town, time on site and where a visit ended from the heartbeat', async () => {
+    let now = Date.UTC(2027, 1, 1, 12);
+    const p = new Platform({ store: new MemoryStore(), books: new DemoBookSource(), now: () => now } as never);
+    await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 0.1 * MICRO, maxBet: 5000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'test');
+    await p.store.put('players', { id: 'house:ann', operatorId: 'house', externalId: 'ann', currency: 'USDT', createdAt: now, country: 'ES' } as never);
+    const meta = { city: 'Madrid', region: 'MD', country: 'ES' };
+    await p.ping('house', 'ann', { view: 'casino' }, meta);
+    now += 60_000;
+    await p.ping('house', 'ann', { view: 'casino', gameId: 'dice' }, meta);
+    now += 120_000;
+    await p.ping('house', 'ann', { view: 'casino', gameId: 'dice' }, meta);
+    now += 30 * 60_000; // away: the next beat starts a new visit, closing the last one in Dice
+    await p.ping('house', 'ann', { view: 'lobby' }, meta);
+    const a = await p.audience(7);
+    expect(a.where.cities[0]).toMatchObject({ city: 'Madrid', region: 'MD', country: 'ES' });
+    expect(a.time.areas.find((x) => x.label === 'In games')?.minutes).toBe(2);
+    expect(a.visits.exits[0]?.label).toBe('In a game');
+  });
+});

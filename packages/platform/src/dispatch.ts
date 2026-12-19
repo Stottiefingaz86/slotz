@@ -341,6 +341,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   levelBoosts: A('read', (p) => p.levelBoosts()),
   saveLevelBoost: A('marketing:write', (p, a, c) => p.saveLevelBoost((a.boost ?? {}) as never, c.user!.email)),
   deleteLevelBoost: A('marketing:write', (p, a, c) => p.deleteLevelBoost(String(a.id ?? ''), c.user!.email)),
+  audience: A('read', (p, a) => p.audience(Number(a.days ?? 30))),
   breakdown: A('read', (p, a) => p.breakdown(Number(a.days ?? 30), String(a.by ?? 'vip'))),
   cxReport: A('read', (p, a) => p.cxReport(Number(a.days ?? 30))),
   surveys: A('read', (p) => p.surveys()),

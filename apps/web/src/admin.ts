@@ -131,7 +131,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  */
 const AREAS: Area[] = [
   { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Snapshot', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['reports', 'Daily reports', 'reports']] },
-  { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['breakdown', 'Breakdown', 'par'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['bidevices', 'Devices', 'device'], ['bigeo', 'Countries', 'globe']] },
+  { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['breakdown', 'Breakdown', 'par'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['audience', 'Audience', 'device'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
@@ -608,6 +608,94 @@ function boostDialog(b: Boost | null) {
       toast(errMsg(er), 'err');
     }
   });
+}
+
+// ------------------------------------------------------------------ Insights → Audience
+type AudTab = 'where' | 'devices' | 'games' | 'time' | 'visits';
+type AudRep = {
+  days: number; active: number;
+  where: { located: number; countries: { country: string; players: number; depositors: number; depositUsd: number; ggrUsd: number; regions: { region: string; players: number }[] }[]; cities: { city: string; region: string; country: string; players: number; depositUsd: number }[] };
+  games: { gameId: string; name: string; category: string; volatility: string; players: number; share: number; rounds: number; turnoverUsd: number; ggrUsd: number; avgBetUsd: number; returnRate: number | null; minutes: number; minutesPerPlayer: number | null }[];
+  categories: { category: string; players: number; share: number; rounds: number; turnoverUsd: number; minutes: number }[];
+  time: { players: number; hours: number; minutesPerPlayerDay: number | null; areas: { label: string; minutes: number; share: number }[] };
+  visits: { count: number; avgMinutes: number | null; perPlayer: number | null; frequency: { label: string; players: number }[]; gapDays: number | null; exits: { label: string; visits: number }[] };
+  source: { rounds: number; sampled: boolean };
+};
+const AUD_TABS: [AudTab, string][] = [['where', 'Where they are'], ['devices', 'Devices'], ['games', 'What they play'], ['time', 'Time on site'], ['visits', 'Comings & goings']];
+const audTabs = (tab: AudTab) => `<div class="seg">${AUD_TABS.map(([k, l]) => `<button data-audtab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const audTabsBind = () => $$('[data-audtab]').forEach((b) => b.addEventListener('click', () => (location.hash = `#/audience/${b.dataset.audtab}`)));
+const barRows = (rows: { label: string; value: number; sub?: string }[], fmt: (v: number) => string) => {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return rows.length ? `<div class="cx-bars">${rows.map((r) => `<div><span title="${esc(r.label)}">${r.label}</span><i style="width:${(r.value / max) * 100}%"></i><b>${fmt(r.value)}${r.sub ? ` <small class="muted">${r.sub}</small>` : ''}</b></div>`).join('')}</div>` : '<p class="muted cx-empty">Nothing yet in this period.</p>';
+};
+const mins = (m: number | null) => (m == null ? '—' : m >= 120 ? `${Math.round((m / 60) * 10) / 10} h` : `${Math.round(m * 10) / 10} min`);
+
+async function audiencePage(tab: AudTab = 'where') {
+  title('Audience');
+  if (tab === 'devices') return biDevicesPage(audTabs(tab));
+  if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
+  const days = biDays === 0 ? 1 : biDays;
+  const r = await call<AudRep>('audience', { days });
+  const head = `${audTabs(tab)}<div class="page-h"><p class="muted">${
+    tab === 'where' ? 'Where active players are: country, then region and town. Location comes from the network they connect through, the same way every site sees it; a VPN shows where the VPN is.'
+    : tab === 'games' ? 'What players play, how much, for how long, and whether they come back to it. From every real-money round in the period.'
+    : tab === 'time' ? 'Where players spend their time on the site. Counted from the lobby’s heartbeat while the page is open and in view (a tab left in the background stops counting after 3 minutes).'
+    : 'How often players come back, how long visits last, and where visits end. A visit ends after 10 minutes away.'
+  } ${biDays === 0 || days === 1 ? 'Today so far' : `Last ${days} days`}.</p>${biRangeBar()}</div>`;
+  let body = '';
+  if (tab === 'where') {
+    const w = r.where;
+    const top = w.countries.slice(0, 12);
+    body = `<section class="kpis four">
+        ${biKpi('Active players', num(r.active), '<span class="delta muted">played or visited</span>', 'In the period')}
+        ${biKpi('Countries', num(w.countries.filter((c) => c.country !== '??').length), `<span class="delta muted">${w.countries[0] && w.countries[0].country !== '??' ? `most from ${esc(countryName(w.countries[0].country))}` : '—'}</span>`, 'Countries with active players')}
+        ${biKpi('Towns known', num(w.located), `<span class="delta muted">${r.active ? pct(w.located / r.active) : '—'} of active players</span>`, 'Players whose town we have (from their visits since this started)')}
+        ${biKpi('Top town', w.cities[0] ? esc(w.cities[0].city) : '—', `<span class="delta muted">${w.cities[0] ? `${num(w.cities[0].players)} players` : 'counting from today'}</span>`, 'The town with the most active players')}
+      </section>
+      <section class="cols2">
+        <div class="card"><div class="card-h"><h2>Players by country</h2></div>${barRows(top.map((c) => ({ label: c.country === '??' ? 'Not known' : `${flagOf(c.country)} ${esc(countryName(c.country))}`, value: c.players, sub: c.depositUsd ? usd(Math.round(c.depositUsd * M), true) : '' })), num)}</div>
+        <div class="card"><div class="card-h"><h2>Top towns and cities</h2><span class="muted small">With region</span></div>${w.cities.length ? barRows(w.cities.slice(0, 12).map((c) => ({ label: `${flagOf(c.country)} ${esc(c.city)}${c.region ? `, ${esc(c.region)}` : ''}`, value: c.players, sub: c.depositUsd ? usd(Math.round(c.depositUsd * M), true) : '' })), num) : '<p class="muted cx-empty">Towns are recorded from players’ visits from today on: they’ll fill in as players come back.</p>'}</div>
+      </section>
+      <div class="card"><div class="card-h"><h2>Every country</h2><span class="muted small">Regions are the biggest few inside each</span></div>
+        <table class="tbl"><thead><tr><th>Country</th><th class="r">Active</th><th class="r">Depositors</th><th class="r">Deposited</th><th class="r">GGR</th><th>Regions</th></tr></thead><tbody>${w.countries.map((c) => `<tr><td>${c.country === '??' ? 'Not known' : `${flagOf(c.country)} ${esc(countryName(c.country))}`}</td><td class="r num">${num(c.players)}</td><td class="r num">${num(c.depositors)}</td><td class="r num">${usd(Math.round(c.depositUsd * M), true)}</td><td class="r num ${c.ggrUsd < 0 ? 'neg' : ''}">${usd(Math.round(c.ggrUsd * M), true)}</td><td class="small muted">${c.regions.map((g) => `${esc(g.region)} ${num(g.players)}`).join(' · ') || '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No active players in this period.</td></tr>'}</tbody></table></div>`;
+  } else if (tab === 'games') {
+    body = `<section class="cols2 cx-wide">
+        <div class="card"><div class="card-h"><h2>Kind of game</h2><span class="muted small">Share of players who played each</span></div>
+          <table class="tbl"><thead><tr><th>Kind</th><th class="r">Players</th><th class="r">Share</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">Time</th></tr></thead><tbody>${r.categories.map((c) => `<tr><td>${esc(c.category)}</td><td class="r num">${num(c.players)}</td><td class="r num">${pct(c.share)}</td><td class="r num">${num(c.rounds)}</td><td class="r num">${usd(Math.round(c.turnoverUsd * M), true)}</td><td class="r num">${mins(c.minutes)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No real-money play in this period.</td></tr>'}</tbody></table></div>
+        <div class="card"><div class="card-h"><h2>Most played</h2><span class="muted small">Players per game</span></div>${barRows(r.games.slice(0, 10).map((g) => ({ label: esc(g.name), value: g.players, sub: pct(g.share) })), num)}</div>
+      </section>
+      <div class="card"><div class="card-h"><h2>Every game</h2><span class="muted small">Came back: played it on two or more days</span></div>
+        <div class="bd-scroll"><table class="tbl bd"><thead><tr><th>Game</th><th>Kind</th><th class="r">Players</th><th class="r">Share</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">Average bet</th><th class="r">GGR</th><th class="r">Came back</th><th class="r">Time</th><th class="r">Time each</th></tr></thead><tbody>${r.games.map((g) => `<tr><td><b>${esc(g.name)}</b><div class="muted small">${esc(g.volatility)} volatility</div></td><td class="small">${esc(g.category)}</td><td class="r num">${num(g.players)}</td><td class="r num">${pct(g.share)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${usd(Math.round(g.turnoverUsd * M), true)}</td><td class="r num">$${g.avgBetUsd.toFixed(2)}</td><td class="r num ${g.ggrUsd < 0 ? 'neg' : ''}">${usd(Math.round(g.ggrUsd * M), true)}</td><td class="r num">${bPct(g.returnRate)}</td><td class="r num">${mins(g.minutes || null)}</td><td class="r num">${mins(g.minutesPerPlayer)}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">No real-money play in this period.</td></tr>'}</tbody></table></div></div>`;
+  } else if (tab === 'time') {
+    const t = r.time;
+    body = `<section class="kpis four">
+        ${biKpi('Time on site', t.hours ? `${num(t.hours)} h` : '—', `<span class="delta muted">from ${num(t.players)} players</span>`, 'Total time with the site open and in view')}
+        ${biKpi('A day, each', mins(t.minutesPerPlayerDay), '<span class="delta muted">per player, on days they came</span>', 'Average minutes per player per active day')}
+        ${biKpi('In games', t.areas.find((a) => a.label === 'In games') ? pct(t.areas.find((a) => a.label === 'In games')!.share) : '—', '<span class="delta muted">of all time</span>', 'Share of time spent playing')}
+        ${biKpi('Visit length', mins(r.visits.avgMinutes), `<span class="delta muted">${num(r.visits.count)} visits ended</span>`, 'Average length of a visit')}
+      </section>
+      <section class="cols2">
+        <div class="card"><div class="card-h"><h2>Where the time goes</h2></div>${barRows(t.areas.map((a) => ({ label: esc(a.label), value: a.minutes, sub: pct(a.share) })), (v) => mins(v))}</div>
+        <div class="card"><div class="card-h"><h2>Time in each game</h2></div>${barRows(r.games.filter((g) => g.minutes).sort((a, z) => z.minutes - a.minutes).slice(0, 10).map((g) => ({ label: esc(g.name), value: g.minutes, sub: g.minutesPerPlayer ? `${mins(g.minutesPerPlayer)} each` : '' })), (v) => mins(v))}</div>
+      </section>
+      ${t.hours ? '' : '<p class="muted small">Time is counted from today on: these fill in as players use the site.</p>'}`;
+  } else {
+    const v = r.visits;
+    body = `<section class="kpis four">
+        ${biKpi('Visits each', v.perPlayer == null ? '—' : String(v.perPlayer), '<span class="delta muted">per active player</span>', 'Visits per active player in the period')}
+        ${biKpi('Usually back after', v.gapDays == null ? '—' : v.gapDays <= 1 ? 'a day' : `${v.gapDays} days`, '<span class="delta muted">typical gap between active days</span>', 'The median gap between the days a player is active')}
+        ${biKpi('Visit length', mins(v.avgMinutes), `<span class="delta muted">${num(v.count)} visits</span>`, 'Average length of a visit')}
+        ${biKpi('Came back 4+ days', r.active ? pct(v.frequency.slice(2).reduce((a, x) => a + x.players, 0) / Math.max(1, v.frequency.reduce((a, x) => a + x.players, 0))) : '—', '<span class="delta muted">of active players</span>', 'Active on 4 or more days in the period')}
+      </section>
+      <section class="cols2">
+        <div class="card"><div class="card-h"><h2>How often they come back</h2><span class="muted small">Days active in the period</span></div>${barRows(v.frequency.map((f) => ({ label: f.label, value: f.players })), num)}</div>
+        <div class="card"><div class="card-h"><h2>Where visits end</h2><span class="muted small">The page or game they were on when they left</span></div>${v.exits.length ? barRows(v.exits.map((e) => ({ label: esc(e.label), value: e.visits })), num) : '<p class="muted cx-empty">Counted from today on: visits are recorded when they end.</p>'}</div>
+      </section>
+      <p class="muted small">For who is slipping away and what they’re worth, see <a class="lnk" href="#/churn">Churn &amp; win-back</a>; for week-by-week return rates, <a class="lnk" href="#/retention">Retention</a>.</p>`;
+  }
+  page(`${head}${body}${r.source.sampled ? '<p class="muted small">This period has more rounds than one read takes: play figures cover the most recent million.</p>' : ''}`);
+  audTabsBind();
+  biBindRange(() => void audiencePage(tab));
 }
 
 // ------------------------------------------------------------------ Insights → Breakdown
@@ -1695,7 +1783,8 @@ async function route() {
     else if (page === 'withdrawals') await withdrawalsPage(q);
     else if (page === 'finance') await financePage();
     else if (page === 'performance' || page === 'ceo') await ceoPage();
-    else if (page === 'bidevices') await biDevicesPage();
+    else if (page === 'bidevices') location.hash = '#/audience/devices';
+    else if (page === 'audience') await audiencePage((['where', 'devices', 'games', 'time', 'visits'].includes(id ?? '') ? id : 'where') as AudTab);
     else if (page === 'breakdown') await breakdownPage();
     else if (page === 'cx') await cxPage(id === 'mood' || id === 'surveys' ? id : 'overview');
     else if (page === 'bigeo') await biGeoPage();
@@ -6441,14 +6530,14 @@ function biTable(rows: BiReport['splits']['kind'], head: string, label: (k: stri
     .join('')}</tbody></table>`;
 }
 
-async function biDevicesPage() {
-  title('Devices');
+async function biDevicesPage(tabs = '') {
+  title('Audience');
   const r = await call<BiReport>('biReport', { days: biDays === 0 ? 1 : biDays, live: biDays === 0 });
   const k = r.splits.kind;
   const known = k.filter((x) => x.key !== 'Not known yet').reduce((a, x) => a + x.players, 0);
   const share = (key: string) => (known ? pct((k.find((x) => x.key === key)?.players ?? 0) / known) : '—');
   page(`
-    <div class="page-h"><p class="muted">What players use: phone, computer or tablet, the system and the browser. Active players only: anyone who played or visited in the period (${biPeriod(r).toLowerCase()}). “Value” is each group’s net revenue, all time.</p>${biRangeBar()}</div>
+    ${tabs}<div class="page-h"><p class="muted">What players use: phone, computer or tablet, the system and the browser. Active players only: anyone who played or visited in the period (${biPeriod(r).toLowerCase()}). “Value” is each group’s net revenue, all time.</p>${biRangeBar()}</div>
     <section class="kpis four">
       ${biKpi('Active players', num(r.active), `<span class="delta muted">of ${num(r.players)} accounts</span>`, 'Played or visited in the period')}
       ${biKpi('On a phone', share('Phone'), '<span class="delta muted">of players we know the device for</span>', 'From the device they last signed in on')}
@@ -6462,7 +6551,8 @@ async function biDevicesPage() {
       <div class="card"><div class="card-h"><h2>Browser</h2></div>${biTable(r.splits.browser, 'Browser', esc)}</div>
     </section>
     <p class="muted small">The device comes from each player’s most recent sign-in, or from the lobby while they have it open. Players who haven’t signed in since this started show as “Not known yet”.</p>`);
-  biBindRange(() => void biDevicesPage());
+  biBindRange(() => void biDevicesPage(tabs));
+  audTabsBind();
 }
 
 async function biGeoPage() {
