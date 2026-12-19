@@ -21,6 +21,9 @@ RUN npm ci
 # production front end: games never fall back to the in-browser platform
 ENV VITE_RGS_ONLY=1 VITE_CONFIG_NATIVE_IGNORE_WARNING=true
 RUN bash tools/platform/build.sh
+# the slots' maths (lookup tables and books, from each game's spec): not kept in git, so built here. The seeds are fixed,
+# so every build gives the same tables (the PAR sheets match). About 90 seconds.
+RUN for d in games/*/; do if [ -f "$d/spec.ts" ]; then npx tsx packages/math/src/cli/build.ts "$d" || exit 1; fi; done
 
 FROM node:24-slim
 WORKDIR /app
