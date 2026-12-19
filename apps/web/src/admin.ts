@@ -4433,6 +4433,89 @@ const BADGE_OPTS: [string, string][] = [['', 'No badge'], ['game-of-the-week', '
 const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['home', 'Casino'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs']];
 const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 
+/**
+ * Game tiles you drag into a new order (Casino and Home carousels): the dragged game leaves an empty landing slot that
+ * travels through the strip as you move, the other tiles slide aside, Top 10 numbers renumber as you go, long strips
+ * scroll at the edges. Tiles are `[data-g]` (their index in the list shown) inside a `[data-strip]`. `done` gets the
+ * new order as those indexes, or null when nothing changed or it was let go outside the strip (redraw to restore).
+ * Register before any other drag listeners on `root`: it stops them seeing tile drags.
+ */
+function sortableTiles(root: HTMLElement, done: (strip: HTMLElement, order: number[] | null) => void) {
+  let s: { strip: HTMLElement; el: HTMLElement; done: boolean; busyTill: number; inside: boolean } | null = null;
+  const slide = (strip: HTMLElement, change: () => void) => {
+    const tiles = [...strip.querySelectorAll<HTMLElement>('[data-g]')];
+    const was = new Map(tiles.map((t) => [t, t.getBoundingClientRect().left]));
+    change();
+    for (const t of tiles) {
+      const dx = (was.get(t) ?? 0) - t.getBoundingClientRect().left;
+      if (Math.abs(dx) > 0.5) t.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+    strip.querySelectorAll<HTMLElement>('[data-g] .cv-rank').forEach((r, n) => (r.textContent = String(n + 1)));
+  };
+  // some browsers skip the drop once the dragged tile has moved, so letting go over the strip counts as a drop too
+  const finish = (x: NonNullable<typeof s>, keep: boolean) => {
+    if (x.done) return;
+    x.done = true;
+    x.el.classList.remove('slot');
+    x.strip.classList.remove('sorting');
+    const order = [...x.strip.querySelectorAll<HTMLElement>('[data-g]')].map((t) => Number(t.dataset.g));
+    if (!keep || order.every((v, n) => v === n)) return done(x.strip, null);
+    x.el.querySelector('.cv-art')?.animate([{ transform: 'scale(.94)' }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    done(x.strip, order);
+  };
+  root.addEventListener('dragstart', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-g]');
+    const strip = chip?.closest<HTMLElement>('[data-strip]');
+    if (!chip || !strip || !root.contains(strip)) return;
+    e.stopImmediatePropagation();
+    const de = e as DragEvent;
+    s = { strip, el: chip, done: false, busyTill: 0, inside: true };
+    de.dataTransfer?.setData('text/plain', 'x');
+    if (de.dataTransfer) de.dataTransfer.effectAllowed = 'move';
+    // the picture under the cursor is the tile's art; the slot appears a frame later, once the browser has taken it
+    const art = chip.querySelector<HTMLElement>('.cv-art');
+    if (art && de.dataTransfer) { const r = art.getBoundingClientRect(); de.dataTransfer.setDragImage(art, de.clientX - r.left, de.clientY - r.top); }
+    requestAnimationFrame(() => { if (s?.el === chip && !s.done) { chip.classList.add('slot'); strip.classList.add('sorting'); } });
+  });
+  document.addEventListener('dragover', (e) => { if (s) s.inside = s.strip.contains(e.target as Node); });
+  root.addEventListener('dragover', (e) => {
+    if (!s) return;
+    e.stopImmediatePropagation();
+    if (!s.strip.contains(e.target as Node)) return;
+    e.preventDefault();
+    const de = e as DragEvent;
+    if (de.dataTransfer) de.dataTransfer.dropEffect = 'move';
+    const sr = s.strip.getBoundingClientRect();
+    if (de.clientX < sr.left + 56) s.strip.scrollLeft -= 12;
+    else if (de.clientX > sr.right - 56) s.strip.scrollLeft += 12;
+    const over = (e.target as HTMLElement).closest<HTMLElement>('[data-g]');
+    if (!over || over === s.el || !s.strip.contains(over) || performance.now() < s.busyTill) return;
+    const r = over.getBoundingClientRect();
+    const after = de.clientX > r.left + r.width / 2;
+    const tiles = [...s.strip.querySelectorAll<HTMLElement>('[data-g]')];
+    const from = tiles.indexOf(s.el), to = tiles.indexOf(over);
+    // only move once the pointer is past the middle of the tile in the direction of travel
+    if ((to > from && !after) || (to < from && after)) return;
+    s.busyTill = performance.now() + 140;
+    const el = s.el;
+    slide(s.strip, () => over.insertAdjacentElement(after ? 'afterend' : 'beforebegin', el));
+  });
+  root.addEventListener('drop', (e) => {
+    if (!s) return;
+    e.stopImmediatePropagation();
+    if (!s.strip.contains(e.target as Node)) return;
+    e.preventDefault();
+    finish(s, true);
+  });
+  root.addEventListener('dragend', (e) => {
+    if (!s) return;
+    e.stopImmediatePropagation();
+    const x = s;
+    s = null;
+    finish(x, x.inside);
+  });
+}
+
 /** Lobby content: the banners on Home and Casino, and the Casino carousels (which, in what order, with which games) */
 async function contentPage() {
   title('Lobby layout');
@@ -4561,61 +4644,30 @@ async function contentPage() {
       if (t.closest('[data-gdown]')) { move(gk('data-gdown'), gk('data-gdown') + 1, r.games!); return redraw(k); }
       if (t.closest('[data-gdel]')) { r.games!.splice(gk('data-gdel'), 1); return redraw(k); }
     });
-    // drag and drop: whole carousels or banners by their grip; games within a carousel sort live (see below)
-    let drag: { i: number; g: number | null } | null = null;
-    // a game being dragged: its tile turns into an empty landing slot that travels through the strip as you move,
-    // and the other tiles slide aside to make room, so where it will land is always on screen
-    let sort: { strip: HTMLElement; el: HTMLElement; i: number; dropped: boolean; busyTill: number; inside: boolean } | null = null;
-    /** keep the order the slot ended up in (on drop, or when let go over the strip: some browsers skip the drop once the dragged tile has moved) */
-    const commitSort = (s: NonNullable<typeof sort>) => {
+    // games within a carousel: dragged into a new order, live (an automatic carousel becomes a hand-picked one)
+    sortableTiles(form, (strip, order) => {
       const list = listOf(k);
-      if (s.dropped || !list) return;
-      s.dropped = true;
-      const row = list[s.i] as CRow;
+      if (!order || !list) return redraw(k);
+      const row = list[Number(strip.dataset.strip)] as CRow | undefined;
+      if (!row) return redraw(k);
       const shown = rowGames(row).slice(0, styleOf(row) === 'top10' ? 10 : 20).map((g) => g.id);
-      const order = [...s.strip.querySelectorAll<HTMLElement>('[data-g]')].map((t) => shown[Number(t.dataset.g)]).filter((x): x is string => !!x);
-      if (order.join() === shown.join()) return;
-      // an automatic carousel dragged into a new order becomes a hand-picked one, starting from what it shows now
+      const ids = order.map((n) => shown[n]).filter((x): x is string => !!x);
       if (row.source !== 'manual') {
         row.source = 'manual';
         toast('This carousel now keeps your order. Add or remove games on it by hand.', 'info');
-        row.games = order;
-      } else row.games = [...order, ...(row.games ?? []).filter((id) => !order.includes(id))];
-      // the slot fills back in where it landed, then the strip redraws with the new numbering
-      s.el.classList.remove('slot');
-      s.el.querySelector('.cv-art')?.animate([{ transform: 'scale(.94)' }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        row.games = ids;
+      } else row.games = [...ids, ...(row.games ?? []).filter((id) => !ids.includes(id))];
       setTimeout(() => redraw(k), 170);
-    };
-    document.addEventListener('dragover', (e) => { if (sort) sort.inside = sort.strip.contains(e.target as Node); });
-    const slide = (strip: HTMLElement, change: () => void) => {
-      const tiles = [...strip.querySelectorAll<HTMLElement>('[data-g]')];
-      const was = new Map(tiles.map((t) => [t, t.getBoundingClientRect().left]));
-      change();
-      for (const t of tiles) {
-        const dx = (was.get(t) ?? 0) - t.getBoundingClientRect().left;
-        if (Math.abs(dx) > 0.5) t.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      }
-      strip.querySelectorAll<HTMLElement>('[data-g] .cv-rank').forEach((r, n) => (r.textContent = String(n + 1)));
-    };
+    });
+    // drag and drop: whole carousels or banners by their grip
+    let drag: { i: number; g: number | null } | null = null;
     form.addEventListener('dragstart', (e) => {
       const t = e.target as HTMLElement;
       const chip = t.closest<HTMLElement>('[data-g]');
       const item = t.closest<HTMLElement>('[data-i]');
       if (!item) return;
       const de = e as DragEvent;
-      if (chip) {
-        e.stopPropagation();
-        const strip = chip.closest<HTMLElement>('[data-strip]');
-        if (!strip) return;
-        sort = { strip, el: chip, i: Number(item.dataset.i), dropped: false, busyTill: 0, inside: true };
-        de.dataTransfer?.setData('text/plain', 'x');
-        if (de.dataTransfer) de.dataTransfer.effectAllowed = 'move';
-        // the picture under the cursor is the tile's art; the slot appears a frame later, once the browser has taken it
-        const art = chip.querySelector<HTMLElement>('.cv-art');
-        if (art && de.dataTransfer) { const r = art.getBoundingClientRect(); de.dataTransfer.setDragImage(art, de.clientX - r.left, de.clientY - r.top); }
-        requestAnimationFrame(() => { chip.classList.add('slot'); strip.classList.add('sorting'); });
-        return;
-      }
+      if (chip) return;
       if (!t.closest('.ct-item')) return;
       drag = { i: Number(item.dataset.i), g: null };
       item.classList.add('dragging');
@@ -4624,14 +4676,6 @@ async function contentPage() {
     form.addEventListener('dragend', () => {
       form.querySelectorAll('.dragging, .drop-before, .drop-after').forEach((x) => x.classList.remove('dragging', 'drop-before', 'drop-after'));
       drag = null;
-      if (sort) {
-        const s = sort;
-        sort = null;
-        s.strip.classList.remove('sorting');
-        if (!s.dropped && s.inside) commitSort(s);
-        if (!s.dropped) { s.el.classList.remove('slot'); redraw(k); } // let go outside the strip: back to how it was
-        else s.el.classList.remove('slot');
-      }
     });
     const target = (e: DragEvent) => {
       const t = e.target as HTMLElement;
@@ -4642,27 +4686,6 @@ async function contentPage() {
       return { el, after: e.clientY > r.top + r.height / 2 };
     };
     form.addEventListener('dragover', (e) => {
-      if (sort) {
-        const s = sort;
-        if (!s.strip.contains(e.target as Node)) return;
-        e.preventDefault();
-        if ((e as DragEvent).dataTransfer) (e as DragEvent).dataTransfer!.dropEffect = 'move';
-        // near either end of a long strip: scroll it along
-        const sr = s.strip.getBoundingClientRect();
-        if (e.clientX < sr.left + 56) s.strip.scrollLeft -= 12;
-        else if (e.clientX > sr.right - 56) s.strip.scrollLeft += 12;
-        const over = (e.target as HTMLElement).closest<HTMLElement>('[data-g]');
-        if (!over || over === s.el || performance.now() < s.busyTill) return;
-        const r = over.getBoundingClientRect();
-        const after = e.clientX > r.left + r.width / 2;
-        const tiles = [...s.strip.querySelectorAll<HTMLElement>('[data-g]')];
-        const from = tiles.indexOf(s.el), to = tiles.indexOf(over);
-        // only move once the pointer is past the middle of the tile in the direction of travel
-        if ((to > from && !after) || (to < from && after)) return;
-        s.busyTill = performance.now() + 140;
-        slide(s.strip, () => over.insertAdjacentElement(after ? 'afterend' : 'beforebegin', s.el));
-        return;
-      }
       const tg = target(e as DragEvent);
       if (!tg) return;
       e.preventDefault();
@@ -4671,12 +4694,6 @@ async function contentPage() {
     });
     form.addEventListener('drop', (e) => {
       const list = listOf(k);
-      if (sort) {
-        if (!sort.strip.contains(e.target as Node)) return;
-        e.preventDefault();
-        commitSort(sort);
-        return;
-      }
       const tg = target(e as DragEvent);
       if (!tg || !drag || !list) return;
       e.preventDefault();
@@ -5578,9 +5595,16 @@ async function heroPage() {
   if (!games.length) games = await call<GameEntry[]>('games');
   const liveG = games.filter((g) => g.status === 'live');
   const SRC = ROW_SRC.filter(([v]) => v !== 'packs');
-  const thumbs = (r: CRow) => {
+  /** the games a Home carousel shows, in order (as the lobby picks them) */
+  const shownOf = (r: CRow) => {
     const list = r.source === 'manual' ? (r.games ?? []).map((id) => games.find((g) => g.id === id)).filter((g): g is GameEntry => !!g) : r.source === 'originals' ? liveG.filter((g) => g.tags.includes('originals')) : r.source === 'scratch' ? liveG.filter((g) => g.tags.includes('scratch')) : r.source === 'slots' ? liveG.filter((g) => !g.tags.includes('originals') && !g.tags.includes('scratch')) : liveG;
-    return list.slice(0, 10).map((g) => `<img src="../art/${esc(g.id)}/thumb.jpg" alt="" title="${esc(g.name)}">`).join('');
+    return list.slice(0, (r.style ?? (r.source === 'top10' ? 'top10' : 'standard')) === 'top10' ? 10 : 20);
+  };
+  /** its games as tiles: drag to reorder (an automatic one then becomes hand-picked), × to take one out */
+  const thumbs = (r: CRow, i: number) => {
+    const top = (r.style ?? (r.source === 'top10' ? 'top10' : 'standard')) === 'top10';
+    const manual = r.source === 'manual' && w;
+    return `<div class="cv-strip hs-strip" data-strip="${i}">${shownOf(r).map((g, k) => `<div class="cv-t${w ? ' cv-drag' : ''}" ${w ? `data-g="${k}" draggable="true"` : ''}>${top ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/thumb.jpg" alt="${esc(g.name)}" draggable="false">${manual ? `<button type="button" class="cv-x" data-hs-gdel="${i}:${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`).join('')}</div>`;
   };
   const secHtml = () =>
     secs.map((x, i) => `<div class="hs ${x.kind === 'block' ? (x.on ? '' : 'off') : x.row.on ? '' : 'off'}" data-hs="${i}" ${w ? 'draggable="true"' : ''}>
@@ -5588,7 +5612,7 @@ async function heroPage() {
       ${x.kind === 'block'
         ? `<div class="hs-t"><b>${esc(BLOCKS[x.id]?.[0] ?? x.id)}</b><span class="muted small">${esc(BLOCKS[x.id]?.[1] ?? '')}</span></div>`
         : `<div class="hs-t"><input class="hs-title" data-hs-title="${i}" value="${esc(x.row.title)}" maxlength="40" ${ro}><span class="hs-meta"><select data-hs-src="${i}" ${w ? '' : 'disabled'}>${SRC.map(([v, l]) => `<option value="${v}" ${v === x.row.source ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-hs-style="${i}" ${w ? '' : 'disabled'}>${ROW_STYLES.map(([v, l]) => `<option value="${v}" ${(x.row.style ?? (x.row.source === 'top10' ? 'top10' : 'standard')) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${x.row.source === 'manual' && w ? `<select data-hs-add="${i}"><option value="">+ Add a game</option>${liveG.filter((g) => !(x.row.games ?? []).includes(g.id)).map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : ''}</span>
-            <div class="hs-thumbs">${thumbs(x.row)}${x.row.source === 'manual' && !(x.row.games ?? []).length ? '<span class="muted small">Add games with “+ Add a game”</span>' : ''}</div></div>`}
+            ${thumbs(x.row, i)}${x.row.source === 'manual' && !(x.row.games ?? []).length ? '<span class="muted small">Add games with “+ Add a game”</span>' : w ? '<span class="muted small hs-hint">Drag games to change their order.</span>' : ''}</div>`}
       <div class="hs-acts"><label class="tgl"><input type="checkbox" data-hs-on="${i}" ${(x.kind === 'block' ? x.on : x.row.on) ? 'checked' : ''} ${w ? '' : 'disabled'}><span>${(x.kind === 'block' ? x.on : x.row.on) ? 'Shown' : 'Hidden'}</span></label>${w ? `<button class="btn ghost xs" data-hs-up="${i}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost xs" data-hs-down="${i}" ${i < secs.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>${x.kind === 'row' ? `<button class="btn ghost xs" data-hs-del="${i}">Remove</button>` : ''}` : ''}</div>
     </div>`).join('');
   $('[data-page]').insertAdjacentHTML('beforeend', `<div class="card hs-card"><div class="card-h"><h2>Under the hero, top to bottom</h2>${w ? '<span class="row-btns"><span class="muted small" data-hs-state>Saved</span><button class="btn ghost sm" data-hs-addrow>+ Carousel</button><button class="btn gold sm" data-hs-save disabled>Save order</button></span>' : ''}</div>
@@ -5612,6 +5636,11 @@ async function heroPage() {
     if (t.closest('[data-hs-up]')) mv(n('data-hs-up'), n('data-hs-up') - 1);
     else if (t.closest('[data-hs-down]')) mv(n('data-hs-down'), n('data-hs-down') + 1);
     else if (t.closest('[data-hs-del]')) (secs.splice(n('data-hs-del'), 1), redraw());
+    else if (t.closest('[data-hs-gdel]')) {
+      const [si, gk] = (t.closest<HTMLElement>('[data-hs-gdel]')!.dataset.hsGdel ?? '').split(':').map(Number);
+      const x = secs[si!];
+      if (x?.kind === 'row') { const id = shownOf(x.row)[gk!]?.id; x.row.games = (x.row.games ?? []).filter((g) => g !== id); redraw(); }
+    }
   });
   box.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement & HTMLSelectElement;
@@ -5631,6 +5660,19 @@ async function heroPage() {
       x.row.title = t.value;
       $('[data-hs-save]')?.removeAttribute('disabled');
     }
+  });
+  // games within a carousel, in a new order (an automatic one becomes hand-picked, starting from what it shows now)
+  sortableTiles(box, (strip, order) => {
+    const x = secs[Number(strip.dataset.strip)];
+    if (!order || x?.kind !== 'row') return redraw();
+    const shown = shownOf(x.row).map((g) => g.id);
+    const ids = order.map((n) => shown[n]).filter((v): v is string => !!v);
+    if (x.row.source !== 'manual') {
+      x.row.source = 'manual';
+      toast('This carousel now keeps your order. Add or remove games on it by hand.', 'info');
+      x.row.games = ids;
+    } else x.row.games = [...ids, ...(x.row.games ?? []).filter((id) => !ids.includes(id))];
+    setTimeout(redraw, 170);
   });
   let drag = -1;
   box.addEventListener('dragstart', (e) => (drag = Number((e.target as HTMLElement).closest<HTMLElement>('[data-hs]')?.dataset.hs ?? -1)));

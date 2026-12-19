@@ -1401,8 +1401,12 @@ body.bo .hs-t b { font-weight: 600; }
 body.bo .hs-title { max-width: 320px; height: 34px; font-weight: 600; }
 body.bo .hs-meta { display: flex; flex-wrap: wrap; gap: 8px; }
 body.bo .hs-meta select { width: auto; height: 32px; font-size: 13px; }
-body.bo .hs-thumbs { display: flex; gap: 6px; overflow: hidden; }
-body.bo .hs-thumbs img { width: 46px; height: 62px; object-fit: cover; border-radius: 6px; flex: none; }
+body.bo .hs-strip { grid-auto-columns: 64px; gap: 8px; padding: 4px 2px 6px; }
+body.bo .hs-strip .cv-art { width: 64px; border-radius: 6px; }
+body.bo .hs-strip .cv-rank { width: 26px; margin-right: -4px; font-size: 40px; letter-spacing: -4px; }
+body.bo .hs-strip:has(.cv-rank) { grid-auto-columns: 86px; }
+body.bo .hs-strip .cv-x { width: 18px; height: 18px; font-size: 12px; top: 3px; right: 3px; }
+body.bo .hs-hint { margin-top: -2px; }
 body.bo .hs-acts { display: flex; align-items: center; gap: 6px; }
 
 /* ===== The look of the lobby's Log out pop-up, across the whole back office =====
