@@ -14,31 +14,31 @@ const HELPBTN: TourStep = { sel: '[data-help]', title: 'Help is always here', te
 
 export const HELP: Record<string, HelpPage> = {
   dashboard: {
-    area: 'Home', title: 'Overview',
+    area: 'Overview', title: 'Overview',
     what: 'How the casino is doing today, against the same time yesterday: money played, what the casino won, deposits and players. It updates every few seconds.',
     how: ['Use the date filter at the top to look at another day or range.', 'A red box at the top means a win hasn’t been paid yet; it usually clears by itself.', 'Big wins and the latest rounds are listed underneath; click one to see it.'],
     tour: [KPIS('GGR is what the casino won (bets minus wins). NGR is GGR after bonuses. Each box compares with the previous period.'), { sel: '[data-filters]', title: 'Pick the dates', text: 'Change the period here; every number on the page follows.' }, SEARCH, HELPBTN],
   },
   alerts: {
-    area: 'Home', title: 'Alerts',
+    area: 'Overview', title: 'Alerts',
     what: 'Everything that needs a look, worked out from live data: unpaid wins, slow withdrawals, signs of money laundering, players who may be gambling too much, games paying more than their maths, sign-in attacks and server errors.',
     how: ['Red (Act now) first, then amber (Look today), then grey (for your information).', 'Open takes you to where you can act. Done hides it for the whole team; the audit log keeps who did it.', 'Alert rules sets every threshold, e.g. what counts as a big win.', 'Balance changes waiting for a second person appear at the top.'],
     tour: [KPIS('How many alerts are waiting, by how urgent they are.'), { sel: '.p3-tabs', title: 'Filter by area', text: 'Money, Players, Games, Security, System or Marketing.' }, { sel: '.al-list', title: 'Each alert', text: 'What happened, why it matters, and buttons to open it or mark it done.' }, { sel: '[data-al-rules]', title: 'Tune the rules', text: 'Set when each alert fires so you only hear about what matters.' }, { sel: '[data-ms]', title: 'Morning summary', text: 'Yesterday’s numbers. Switch on the email and it arrives each morning once an email provider is connected.' }],
   },
   live: {
-    area: 'Home', title: 'Live now',
+    area: 'Overview', title: 'Live now',
     what: 'Everyone on the site this minute: who they are, which page or game they’re on, on what device, and how their visit is going.',
     how: ['Click a player to open their Player 360.', 'Message lets you send them an on-site message that pops up straight away.'],
   },
   gameperf: {
-    area: 'Home', title: 'Games',
+    area: 'Overview', title: 'Games',
     what: 'How each game is doing: players, rounds, money played (turnover), what the casino won (GGR) and the real return to players (RTP). Below that, who can play each game.',
     how: ['A game’s RTP moves around day to day; over thousands of rounds it settles near its PAR sheet.', '“Who can play each game” lets you switch a game off, close it for maintenance, hide it in some countries, keep it for some VIP levels, or cap the biggest bet.'],
     tour: [KPIS('Totals across all games for the period.'), { sel: '[data-gp-chart]', title: 'Turnover by day', text: 'The top games day by day, so a game that suddenly drops stands out.' }, { sel: '[data-ga]', title: 'Who can play', text: 'Per game: on, off or maintenance; countries; VIP levels; biggest bet. Changes apply straight away.' }],
   },
-  par: { area: 'Home', title: 'PAR sheets', what: 'The maths of every game: its expected return to players (RTP), how often it pays, the biggest win, and how far results swing. Download the spreadsheet for any game.' },
-  retention: { area: 'Home', title: 'Retention', what: 'Of the players who joined in a given week, how many came back the next day, after 7 days and after 30 days. Rising numbers mean the casino keeps players better.' },
-  reports: { area: 'Home', title: 'Daily reports', what: 'Day-by-day numbers per game and currency, with a CSV download for accounts.' },
+  par: { area: 'Overview', title: 'PAR sheets', what: 'The maths of every game: its expected return to players (RTP), how often it pays, the biggest win, and how far results swing. Download the spreadsheet for any game.' },
+  retention: { area: 'Overview', title: 'Retention', what: 'Of the players who joined in a given week, how many came back the next day, after 7 days and after 30 days. Rising numbers mean the casino keeps players better.' },
+  reports: { area: 'Overview', title: 'Daily reports', what: 'Day-by-day numbers per game and currency, with a CSV download for accounts.' },
 
   players: {
     area: 'Player 360', title: 'Players',

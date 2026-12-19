@@ -1371,3 +1371,74 @@ body.bo .seo-tools button:hover { color: var(--text); border-color: var(--line-2
 body.bo .seo-page { padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: #14181c; max-height: 320px; overflow: auto; }
 body.bo .seo-page h2 { margin: 0 0 8px; font-size: 18px; }
 body.bo .seo-page .seo-prev { border: 0; padding: 0; background: none; }
+
+/* forms everywhere: one consistent pattern. Labels on one line with any hint beside them in grey; fields line up
+   along the bottom; pop-ups hold at most two columns; buttons sit at the bottom right */
+body.bo .form label, body.bo .modal-panel label { font-size: 13px; color: var(--text-2); }
+body.bo .form label > small, body.bo .modal-panel label > small { display: inline; margin-left: 6px; font-size: 12px; color: var(--muted); font-weight: 400; }
+body.bo .pgrid { align-items: end; gap: 14px 16px; }
+body.bo .modal-panel:not(.pk-panel) .pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.bo .modal-panel .form { display: grid; gap: 14px; }
+body.bo .modal-panel .row-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+body.bo .modal-panel .kicker { display: block; font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--muted); margin-bottom: 4px; }
+body.bo .modal-panel h2, body.bo .modal-panel h3 { margin: 0 0 14px; font-size: 18px; font-weight: 600; }
+body.bo .modal-panel.wide:not(.pk-panel) { width: min(760px, 94vw); }
+body.bo .modal-panel textarea { min-height: 84px; }
+@media (max-width: 640px) { body.bo .modal-panel .pgrid { grid-template-columns: 1fr; } }
+
+/* Content → Home page: sections under the hero */
+body.bo .hs-list { display: grid; gap: 8px; }
+body.bo .hs { display: grid; grid-template-columns: 20px 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2, rgba(255,255,255,.02)); }
+body.bo .hs.off { opacity: .55; }
+body.bo .hs[draggable="true"] { cursor: grab; }
+body.bo .hs-t { display: grid; gap: 6px; min-width: 0; }
+body.bo .hs-t b { font-weight: 600; }
+body.bo .hs-title { max-width: 320px; height: 34px; font-weight: 600; }
+body.bo .hs-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+body.bo .hs-meta select { width: auto; height: 32px; font-size: 13px; }
+body.bo .hs-thumbs { display: flex; gap: 6px; overflow: hidden; }
+body.bo .hs-thumbs img { width: 46px; height: 62px; object-fit: cover; border-radius: 6px; flex: none; }
+body.bo .hs-acts { display: flex; align-items: center; gap: 6px; }
+
+/* ===== The look of the lobby's Log out pop-up, across the whole back office =====
+   Flat graphite surfaces with no outlines, soft rounded corners, filled inputs, and big rounded buttons: a light one
+   for the main action, a dark one for everything else. */
+body.bo { --lo-bg: #1a1f24; --lo-field: #12161a; --lo-btn: #232a31; --lo-btn-h: #2c343c; --lo-hi: #e8ecf0; }
+body.bo .card { background: var(--lo-bg); border: 0; border-radius: 16px; box-shadow: none; }
+body.bo .kpi { background: var(--lo-bg); border: 0; border-radius: 16px; }
+body.bo .modal-panel { background: var(--lo-bg); border: 0; border-radius: 20px; box-shadow: 0 30px 80px rgba(0, 0, 0, .55); padding: 28px; }
+body.bo .modal-x { background: var(--lo-btn); border-radius: 50%; }
+body.bo input, body.bo select, body.bo textarea { background: var(--lo-field); border: 1px solid transparent; border-radius: 12px; color: var(--text); }
+body.bo input:not([type="checkbox"]):not([type="radio"]), body.bo select { min-height: 44px; padding: 0 14px; }
+body.bo textarea { padding: 12px 14px; }
+body.bo input:hover, body.bo select:hover, body.bo textarea:hover { border-color: rgba(255,255,255,.08); }
+body.bo input:focus, body.bo select:focus, body.bo textarea:focus { border-color: #4a535e; box-shadow: none; }
+body.bo .btn { border-radius: 12px; font-weight: 700; border: 0; }
+body.bo .btn.sm { height: 38px; padding: 0 16px; font-size: 13.5px; }
+body.bo .btn.xs { height: 30px; padding: 0 10px; border-radius: 9px; }
+body.bo .btn.ghost { background: var(--lo-btn); color: var(--text); border: 0; }
+body.bo .btn.ghost:hover { background: var(--lo-btn-h); }
+body.bo .btn.gold { background: var(--lo-hi); color: #12161a; }
+body.bo .btn.gold:hover { background: #fff; }
+body.bo .btn.gold:disabled { background: var(--lo-btn); color: var(--muted); }
+body.bo .modal-panel .row-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 10px; }
+body.bo .modal-panel .row-btns .btn { height: 48px; font-size: 14.5px; }
+body.bo .modal-panel .row-btns .grow { display: none; }
+body.bo .seg { background: var(--lo-field); border: 0; border-radius: 12px; padding: 4px; }
+body.bo .seg button { border-radius: 9px; }
+body.bo .seg button.on { background: var(--lo-btn-h); }
+body.bo .ng-h:focus { outline: none; }
+body.bo .ng-h:focus-visible { outline: 2px solid #4a535e; outline-offset: 2px; }
+body.bo .al, body.bo .hs, body.bo .tr-row { border: 0; background: var(--lo-bg); }
+body.bo .al-critical { box-shadow: inset 3px 0 0 #f47478; }
+body.bo .al-warning { box-shadow: inset 3px 0 0 #f5b54a; }
+body.bo .cp-chips { background: var(--lo-field); border: 1px solid transparent; border-radius: 12px; }
+body.bo .cp-menu { max-height: 280px; overflow: auto; background: var(--lo-bg, #1a1f24); border: 0; }
+body.bo .cp-chips::after { content: ''; width: 10px; height: 10px; margin-left: auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translate(-3px, -3px); }
+body.bo .card.form { display: flex; flex-direction: column; gap: 14px; }
+body.bo .card.form > .card-h { margin: 0; min-height: 0; }
+body.bo .card.form > p.muted { margin: -6px 0 2px; }
+body.bo .card.form label > small { margin: -2px 0 0; padding: 0; color: var(--muted); font-weight: 500; font-size: 12px; }
+body.bo .card.form .pgrid { margin: 0; }
+body.bo .card.form .row-btns { margin-top: 4px; }
+body.bo .ss-state { border: 0; background: #1a1f24; border-radius: 16px; }

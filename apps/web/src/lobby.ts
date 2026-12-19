@@ -15,7 +15,7 @@ import './lobby.css';
 import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
-import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
+import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, DEFAULT_HOME, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
 import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, mergeSeo, pageSeo, pathOf, plain, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 /** the lobby content the back office set (banners, Casino carousels); the launch layout until it loads */
 let content: Content = DEFAULT_CONTENT;
@@ -2733,16 +2733,12 @@ function landingPage() {
   ];
   const rewardBlock = `<section class="row"><div class="row-h"><h2>${svg('gift', 'ic row-ic')}Rewards we give you</h2></div>
     <div class="lp-rw">${rewards.map(([ic, t, d, go]) => `<button class="lp-r" ${go}><span class="lp-r-ic">${svg(ic)}</span><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>`;
-  return [
-    welcome,
-    bars,
-    continueRow(),
-    row('trending', 'Trending Games', 'spark', trending.map(tile).join('')),
-    row('originals', 'Raw Originals', 'originals', originals.map(tile).join(''), VIP2),
-    themeRow,
-    vipBlock,
-    rewardBlock,
-  ].join('');
+  void trending;
+  void originals;
+  // the order and carousels are set in the back office (Content → Home page)
+  const BLOCK: Record<string, () => string> = { categories: () => bars, continue: continueRow, themes: () => themeRow, vip: () => vipBlock, rewards: () => rewardBlock };
+  const secs = content.homeSections ?? DEFAULT_HOME;
+  return [welcome, ...secs.map((sct) => (sct.kind === 'block' ? (sct.on ? BLOCK[sct.id]?.() ?? '' : '') : sct.row.on ? casinoRow(sct.row, live) : ''))].join('');
 }
 /** Continue Playing: signed in, the games you played, the last one first; nothing until you've played */
 function continueRow() {
@@ -4421,11 +4417,35 @@ type SiteStatus = { blocked?: boolean; needTerms?: boolean; maintenance: { title
 /** the whole site closed for maintenance (System → Site status in the back office) */
 function maintenancePage(m: NonNullable<SiteStatus['maintenance']>) {
   document.body.classList.add('maint-on');
-  const back = m.backAt ? new Date(m.backAt).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' }) : '';
-  $('#app').innerHTML = `<main class="maint"><img class="maint-logo" src="${esc(state.logo)}" alt="${esc(state.studio)}">
-    <h1>${esc(m.title)}</h1><p>${esc(m.message)}</p>${back ? `<p class="maint-back">Back around ${esc(back)}</p>` : ''}
-    <button class="maint-retry" data-maint-retry>Try again</button></main>`;
+  // a slow-drifting wall of our own game art behind a dark veil; the foil logo, the message and a live countdown in front
+  const ART = ['thunder-wheel', 'lantern-lode', 'crash', 'plinko', 'roulette', 'dice', 'blackjack', 'chicken', 'wheel', 'craps', 'tycoon-street', 'emerald-fortune'];
+  const col = (k: number) => `<div class="mt-col" style="--d:${46 + k * 7}s;--o:${k % 2 ? '-50%' : '0%'}">${[...ART.slice(k * 3), ...ART.slice(0, k * 3), ...ART].slice(0, 8).map((g) => `<img src="art/${g}/tile.png" alt="" loading="lazy">`).join('').repeat(2)}</div>`;
+  const logo = new URL(state.logo, document.baseURI).href;
+  $('#app').innerHTML = `<main class="maint" role="main">
+      <div class="mt-wall" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map(col).join('')}</div><i class="mt-veil" aria-hidden="true"></i>
+      <section class="mt-card">
+        <span class="mt-logo ob-logo" style="--lg:url('${esc(logo)}')" aria-label="${esc(state.studio)}"><img src="${esc(state.logo)}" alt="${esc(state.studio)}"><i class="ob-logo-silver"></i><i class="ob-logo-holo"></i></span>
+        <span class="mt-chip"><i></i>Maintenance in progress</span>
+        <h1>${esc(m.title)}</h1>
+        <p>${esc(m.message)}</p>
+        ${m.backAt ? `<div class="mt-count" data-mt-count aria-live="polite"></div><p class="mt-back">Back around ${esc(new Date(m.backAt).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' }))}</p>` : ''}
+        <ul class="mt-safe"><li>Unfinished rounds finish when we’re back</li><li>Rewards and rakeback keep counting</li><li>This page opens the casino by itself</li></ul>
+        <div class="mt-btns"><button class="lo-go" data-maint-retry>Try again</button></div>
+      </section>
+    </main>`;
   document.querySelector('[data-maint-retry]')?.addEventListener('click', () => location.reload());
+  const cd = document.querySelector<HTMLElement>('[data-mt-count]');
+  if (cd && m.backAt) {
+    const tick = () => {
+      const left = Math.max(0, m.backAt! - Date.now());
+      const h = Math.floor(left / 3_600_000), mi = Math.floor((left % 3_600_000) / 60_000), se = Math.floor((left % 60_000) / 1000);
+      cd.innerHTML = left ? [[h, 'hours'], [mi, 'minutes'], [se, 'seconds']].map(([v, l]) => `<span><b>${String(v).padStart(2, '0')}</b><em>${l}</em></span>`).join('') : '<span class="mt-soon">Any moment now</span>';
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+  // the lobby never finishes loading behind this page, so the logo loader goes now
+  hidePreload();
   // reopens by itself once staff switch maintenance off
   setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => !x.maintenance && location.reload()).catch(() => undefined), 30_000);
 }

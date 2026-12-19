@@ -124,10 +124,10 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  * the menu; their links still open them.
  */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
-  { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home hero', 'image'], ['content', 'Lobby layout', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
+  { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -149,7 +149,7 @@ const flagOf = (c: string) => String.fromCodePoint(...[...c].map((ch) => 127397 
 /** a country picker: type to find a country, click to add it; each one shows as a chip with × to take it out */
 function countryPicker(name: string, selected: string[], disabled = false) {
   return `<div class="cp" data-cp="${esc(name)}"><input type="hidden" name="${esc(name)}" value="${esc(selected.join(','))}">
-    <div class="cp-chips">${selected.map((c) => `<span class="cp-chip" data-c="${esc(c)}">${flagOf(c)} ${esc(countryName(c))}${disabled ? '' : '<button type="button" aria-label="Remove">×</button>'}</span>`).join('')}${disabled ? '' : '<input class="cp-in" placeholder="Add a country…" autocomplete="off">'}</div>
+    <div class="cp-chips">${selected.map((c) => `<span class="cp-chip" data-c="${esc(c)}">${flagOf(c)} ${esc(countryName(c))}${disabled ? '' : '<button type="button" aria-label="Remove">×</button>'}</span>`).join('')}${disabled ? '' : '<input class="cp-in" placeholder="Choose countries…" autocomplete="off">'}</div>
     <div class="cp-menu" hidden></div></div>`;
 }
 /** wire up every country picker inside `root` (call after the html is on the page) */
@@ -166,11 +166,13 @@ function bindCountryPickers(root: ParentNode) {
     };
     const list = (q: string) => {
       const sel = new Set(get());
-      const hits = ISO2.filter((c) => !sel.has(c) && (c.toLowerCase() === q.toLowerCase() || countryName(c).toLowerCase().includes(q.toLowerCase()))).slice(0, 8);
+      const hits = ISO2.filter((c) => !sel.has(c) && (!q || c.toLowerCase() === q.toLowerCase() || countryName(c).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => countryName(a).localeCompare(countryName(b)));
       menu.innerHTML = hits.map((c) => `<button type="button" data-add="${c}">${flagOf(c)} ${esc(countryName(c))} <span class="muted">${c}</span></button>`).join('') || '<span class="muted small cp-none">No country found</span>';
-      menu.hidden = !q;
+      menu.hidden = false;
     };
+    // a drop-down of every country as soon as the box is clicked; typing narrows it
     inp?.addEventListener('input', () => list(inp.value.trim()));
+    inp?.addEventListener('focus', () => list(inp.value.trim()));
     inp?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -630,7 +632,7 @@ function delta(cur: number, prev: number, goodUp = true) {
 }
 
 async function dashboard() {
-  title('Dashboard');
+  title('Overview');
   filterBar({ ops: true, games: true });
   const [d, shared] = await Promise.all([
     call<{ summary: Summary; previous: Agg; games: GameEntry[]; recent: Round[]; bigWins: Round[]; issues: Round[]; settings: Settings }>('dashboard', { from: filters.from, to: filters.to, operatorId: filters.operatorId || undefined, gameId: filters.gameId || undefined }),
@@ -2891,7 +2893,8 @@ type CBanner = { id: string; on: boolean; kind: 'game'; gameId: string; badge?: 
 type CRow = { id: string; on: boolean; title: string; icon: string; source: string; style?: string; games?: string[] };
 type CFooter = { blurb: string; cols: { title: string; links: { label: string; to: string }[] }[]; note: string };
 type CHero = { kicker: string; title: string; text: string; cta: string; image: string };
-type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[]; footer?: CFooter | null; hero?: CHero | null; feed?: { on: boolean } };
+type HomeSec = { kind: 'block'; id: string; on: boolean } | { kind: 'row'; row: CRow };
+type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[]; footer?: CFooter | null; hero?: CHero | null; feed?: { on: boolean }; homeSections?: HomeSec[] | null };
 const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Most played now'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
 /** how a carousel looks in the lobby. New looks get added here and in the lobby's casinoRow */
 const ROW_STYLES: [string, string, string][] = [['standard', 'Standard', 'Eight tiles across'], ['top10', 'Top 10', 'Big foil rank numbers beside the first ten'], ['big', 'Big tiles', 'Five larger tiles across']];
@@ -3887,7 +3890,7 @@ async function pickImage(current: string, wideOnly = true): Promise<string | nul
 }
 /** Content → Home hero, edited as it looks: the words in place, the picture from the media library */
 async function heroPage() {
-  title('Home hero');
+  title('Home page');
   const ct = await call<LobbyContent>('content');
   const DEF: CHero = { kicker: '', title: 'Every wager\nmatters.', text: 'Our own Originals, rakeback on every bet and a {race} race every day. Play free, or sign up and play for real.', cta: 'Register', image: '' };
   const h: CHero = { ...DEF, ...(ct.hero ?? {}) };
@@ -3935,6 +3938,103 @@ async function heroPage() {
     await call('updateContent', { patch: { hero: null } });
     toast('Hero reset', 'ok');
     void heroPage();
+  });
+  // ------------------------------------------------------------------ everything under the hero, in order
+  const BLOCKS: Record<string, [string, string]> = {
+    categories: ['Casino and Promotions buttons', 'The two big buttons into the Casino and Promotions, with how many are playing'],
+    continue: ['Continue playing', 'The games this player played last; only for signed-in players who have played'],
+    themes: ['Themes', 'Games grouped by theme, each opening its own page'],
+    vip: ['VIP Club', 'The VIP tiers and the player’s progress'],
+    rewards: ['Rewards we give you', 'Rakeback, Daily Race, tournaments and more, each opening its page'],
+  };
+  const DEF_SECS: HomeSec[] = [
+    { kind: 'block', id: 'categories', on: true }, { kind: 'block', id: 'continue', on: true },
+    { kind: 'row', row: { id: 'home-trending', on: true, title: 'Trending Games', icon: 'spark', source: 'trending' } },
+    { kind: 'row', row: { id: 'home-originals', on: true, title: 'Raw Originals', icon: 'originals', source: 'originals' } },
+    { kind: 'block', id: 'themes', on: true }, { kind: 'block', id: 'vip', on: true }, { kind: 'block', id: 'rewards', on: true },
+  ];
+  const secs: HomeSec[] = JSON.parse(JSON.stringify(ct.homeSections ?? DEF_SECS));
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const liveG = games.filter((g) => g.status === 'live');
+  const SRC = ROW_SRC.filter(([v]) => v !== 'packs');
+  const thumbs = (r: CRow) => {
+    const list = r.source === 'manual' ? (r.games ?? []).map((id) => games.find((g) => g.id === id)).filter((g): g is GameEntry => !!g) : r.source === 'originals' ? liveG.filter((g) => g.tags.includes('originals')) : r.source === 'scratch' ? liveG.filter((g) => g.tags.includes('scratch')) : r.source === 'slots' ? liveG.filter((g) => !g.tags.includes('originals') && !g.tags.includes('scratch')) : liveG;
+    return list.slice(0, 10).map((g) => `<img src="../art/${esc(g.id)}/thumb.jpg" alt="" title="${esc(g.name)}">`).join('');
+  };
+  const secHtml = () =>
+    secs.map((x, i) => `<div class="hs ${x.kind === 'block' ? (x.on ? '' : 'off') : x.row.on ? '' : 'off'}" data-hs="${i}" ${w ? 'draggable="true"' : ''}>
+      <span class="ct-grip" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
+      ${x.kind === 'block'
+        ? `<div class="hs-t"><b>${esc(BLOCKS[x.id]?.[0] ?? x.id)}</b><span class="muted small">${esc(BLOCKS[x.id]?.[1] ?? '')}</span></div>`
+        : `<div class="hs-t"><input class="hs-title" data-hs-title="${i}" value="${esc(x.row.title)}" maxlength="40" ${ro}><span class="hs-meta"><select data-hs-src="${i}" ${w ? '' : 'disabled'}>${SRC.map(([v, l]) => `<option value="${v}" ${v === x.row.source ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-hs-style="${i}" ${w ? '' : 'disabled'}>${ROW_STYLES.map(([v, l]) => `<option value="${v}" ${(x.row.style ?? (x.row.source === 'top10' ? 'top10' : 'standard')) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${x.row.source === 'manual' && w ? `<select data-hs-add="${i}"><option value="">+ Add a game</option>${liveG.filter((g) => !(x.row.games ?? []).includes(g.id)).map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : ''}</span>
+            <div class="hs-thumbs">${thumbs(x.row)}${x.row.source === 'manual' && !(x.row.games ?? []).length ? '<span class="muted small">Add games with “+ Add a game”</span>' : ''}</div></div>`}
+      <div class="hs-acts"><label class="tgl"><input type="checkbox" data-hs-on="${i}" ${(x.kind === 'block' ? x.on : x.row.on) ? 'checked' : ''} ${w ? '' : 'disabled'}><span>${(x.kind === 'block' ? x.on : x.row.on) ? 'Shown' : 'Hidden'}</span></label>${w ? `<button class="btn ghost xs" data-hs-up="${i}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost xs" data-hs-down="${i}" ${i < secs.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>${x.kind === 'row' ? `<button class="btn ghost xs" data-hs-del="${i}">Remove</button>` : ''}` : ''}</div>
+    </div>`).join('');
+  $('[data-page]').insertAdjacentHTML('beforeend', `<div class="card hs-card"><div class="card-h"><h2>Under the hero, top to bottom</h2>${w ? '<span class="row-btns"><span class="muted small" data-hs-state>Saved</span><button class="btn ghost sm" data-hs-addrow>+ Carousel</button><button class="btn gold sm" data-hs-save disabled>Save order</button></span>' : ''}</div>
+    <p class="muted small">Drag sections or use the arrows to change the order. Carousels work like the Casino page ones: pick where the games come from and the style. Signed-in players also see their own summary at the very top.</p>
+    <div class="hs-list" data-hs-list>${secHtml()}</div></div>`);
+  const box = $('[data-hs-list]');
+  const redraw = () => {
+    box.innerHTML = secHtml();
+    $('[data-hs-save]')?.removeAttribute('disabled');
+    const st = document.querySelector('[data-hs-state]');
+    if (st) st.textContent = 'Unsaved changes';
+  };
+  const mv = (from: number, to: number) => {
+    const [x] = secs.splice(from, 1);
+    secs.splice(to, 0, x!);
+    redraw();
+  };
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const n = (a: string) => Number(t.closest<HTMLElement>(`[${a}]`)?.getAttribute(a));
+    if (t.closest('[data-hs-up]')) mv(n('data-hs-up'), n('data-hs-up') - 1);
+    else if (t.closest('[data-hs-down]')) mv(n('data-hs-down'), n('data-hs-down') + 1);
+    else if (t.closest('[data-hs-del]')) (secs.splice(n('data-hs-del'), 1), redraw());
+  });
+  box.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement & HTMLSelectElement;
+    const i = Number(t.dataset.hsOn ?? t.dataset.hsSrc ?? t.dataset.hsStyle ?? t.dataset.hsAdd);
+    const x = secs[i];
+    if (!x) return;
+    if (t.dataset.hsOn !== undefined) x.kind === 'block' ? (x.on = t.checked) : (x.row.on = t.checked);
+    else if (x.kind === 'row' && t.dataset.hsSrc !== undefined) (x.row.source = t.value), t.value === 'manual' && !x.row.games && (x.row.games = []);
+    else if (x.kind === 'row' && t.dataset.hsStyle !== undefined) x.row.style = t.value;
+    else if (x.kind === 'row' && t.dataset.hsAdd !== undefined && t.value) x.row.games = [...(x.row.games ?? []), t.value];
+    redraw();
+  });
+  box.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    const x = secs[Number(t.dataset.hsTitle)];
+    if (x?.kind === 'row') {
+      x.row.title = t.value;
+      $('[data-hs-save]')?.removeAttribute('disabled');
+    }
+  });
+  let drag = -1;
+  box.addEventListener('dragstart', (e) => (drag = Number((e.target as HTMLElement).closest<HTMLElement>('[data-hs]')?.dataset.hs ?? -1)));
+  box.addEventListener('dragover', (e) => {
+    if (drag < 0) return;
+    e.preventDefault();
+  });
+  box.addEventListener('drop', (e) => {
+    const to = Number((e.target as HTMLElement).closest<HTMLElement>('[data-hs]')?.dataset.hs ?? -1);
+    if (drag >= 0 && to >= 0 && to !== drag) mv(drag, to);
+    drag = -1;
+  });
+  document.querySelector('[data-hs-addrow]')?.addEventListener('click', () => {
+    secs.push({ kind: 'row', row: { id: `home-${Math.random().toString(36).slice(2, 8)}`, on: true, title: 'New carousel', icon: 'spark', source: 'new', style: 'standard' } });
+    redraw();
+  });
+  document.querySelector('[data-hs-save]')?.addEventListener('click', async () => {
+    try {
+      await call('updateContent', { patch: { homeSections: secs.map((x) => (x.kind === 'row' && x.row.source !== 'manual' ? { kind: 'row', row: (({ games: _g, ...rest }) => rest)(x.row) } : x)) } });
+      $('[data-hs-save]')?.setAttribute('disabled', '');
+      document.querySelector('[data-hs-state]')!.textContent = 'Saved: it’s live';
+      toast('Home saved: it’s live', 'ok');
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
 }
 

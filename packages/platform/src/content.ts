@@ -52,12 +52,28 @@ export interface Content {
   footer: Footer | null;
   /** the big block at the top of Home for visitors; null: the launch hero */
   hero?: Hero | null;
+  /** Home below the hero, top to bottom: fixed blocks and carousels; unset is the launch order */
+  homeSections?: HomeSection[] | null;
   /** the activity feed under the carousels (live bets, big wins, race board); unset is shown */
   feed?: { on: boolean };
 }
 
 /** Home's hero: a small line above, the headline (a new line where you press Enter), the text, the button and the art.
  *  {race} in the text becomes the Daily Race pool, so it stays right when the pool changes */
+/** the fixed blocks Home can show (a carousel is a Row of its own) */
+export const HOME_BLOCKS = ['categories', 'continue', 'themes', 'vip', 'rewards'] as const;
+export type HomeBlock = (typeof HOME_BLOCKS)[number];
+export type HomeSection = { kind: 'block'; id: HomeBlock; on: boolean } | { kind: 'row'; row: Row };
+export const DEFAULT_HOME: HomeSection[] = [
+  { kind: 'block', id: 'categories', on: true },
+  { kind: 'block', id: 'continue', on: true },
+  { kind: 'row', row: { id: 'home-trending', on: true, title: 'Trending Games', icon: 'spark', source: 'trending' } },
+  { kind: 'row', row: { id: 'home-originals', on: true, title: 'Raw Originals', icon: 'originals', source: 'originals' } },
+  { kind: 'block', id: 'themes', on: true },
+  { kind: 'block', id: 'vip', on: true },
+  { kind: 'block', id: 'rewards', on: true },
+];
+
 export interface Hero {
   kicker: string;
   title: string;
@@ -96,6 +112,7 @@ export function mergeContent(stored?: Partial<Content>): Content {
     footer: stored?.footer ?? null,
     hero: stored?.hero ?? null,
     feed: stored?.feed ?? { on: true },
+    homeSections: stored?.homeSections?.length ? stored.homeSections : null,
   };
 }
 
@@ -147,6 +164,27 @@ export function validateContent(c: Content, gameIds: Set<string>): Content {
     if (r.source === 'manual') {
       if (!Array.isArray(r.games) || !r.games.length || r.games.length > 60) bad(`${r.title}: pick 1 to 60 games`);
       for (const g of r.games ?? []) if (!gameIds.has(g)) bad(`${r.title}: game ${g} not found`);
+    }
+  }
+  if (c.homeSections) {
+    if (!Array.isArray(c.homeSections) || c.homeSections.length > 30) bad('Home: up to 30 sections');
+    const ids = new Set<string>();
+    for (const sct of c.homeSections) {
+      if (sct.kind === 'block') {
+        if (!HOME_BLOCKS.includes(sct.id) || typeof sct.on !== 'boolean') bad('Home: unknown block');
+      } else if (sct.kind === 'row') {
+        const r = sct.row;
+        if (!ID.test(r.id) || ids.has(r.id)) bad('Home: every carousel needs its own id');
+        ids.add(r.id);
+        text(r.title, 40, 'Home carousel title');
+        text(r.icon, 30, 'Home carousel icon');
+        if (!ROW_SOURCES.includes(r.source)) bad('Home carousel: unknown source');
+        if (r.style !== undefined && !ROW_STYLES.includes(r.style)) bad('Home carousel: unknown style');
+        if (r.source === 'manual') {
+          if (!Array.isArray(r.games) || !r.games.length || r.games.length > 60) bad(`${r.title}: pick 1 to 60 games`);
+          for (const g of r.games ?? []) if (!gameIds.has(g)) bad(`${r.title}: game ${g} not found`);
+        }
+      } else bad('Home: unknown section');
     }
   }
   if (c.feed !== undefined && (typeof c.feed !== 'object' || typeof c.feed.on !== 'boolean')) bad('Activity feed: on or off');

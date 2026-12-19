@@ -5437,13 +5437,33 @@ body:has(.modal) .xr-alert { display: none !important; }
 .site-notice a { color: inherit; text-decoration: underline; text-underline-offset: 3px; margin-left: 6px; }
 .site-notice button { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); color: inherit; font-size: 16px; cursor: pointer; }
 
-/* closed for maintenance */
-.maint { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px; gap: 10px; }
-.maint-logo { height: 54px; margin-bottom: 18px; }
-.maint h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 800; margin: 0; }
-.maint p { max-width: 460px; color: var(--text-2); font-size: 15px; line-height: 1.55; margin: 0; }
-.maint .maint-back { color: var(--text); font-weight: 600; margin-top: 6px; }
-.maint-retry { margin-top: 22px; height: 46px; padding: 0 26px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+/* closed for maintenance: our game art drifting behind a dark veil, the foil logo, a countdown */
+.maint { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; overflow: hidden; background: #0c0f12; }
+.mt-wall { position: absolute; inset: -10% -5%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; transform: rotate(-8deg) scale(1.15); opacity: .55; }
+.mt-col { display: flex; flex-direction: column; gap: 14px; animation: mt-drift var(--d) linear infinite; transform: translateY(var(--o)); }
+.mt-col:nth-child(even) { animation-direction: reverse; }
+.mt-col img { width: 100%; aspect-ratio: 288 / 387; object-fit: cover; border-radius: 14px; }
+@keyframes mt-drift { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+.mt-veil { position: absolute; inset: 0; background: radial-gradient(60% 60% at 50% 45%, rgba(12,15,18,.55), rgba(12,15,18,.96) 75%), linear-gradient(180deg, rgba(12,15,18,.4), #0c0f12); }
+.mt-card { position: relative; z-index: 1; width: min(460px, 100%); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px 28px 28px; border-radius: 24px; background: rgba(26, 31, 36, .9); backdrop-filter: blur(14px); text-align: center; box-shadow: 0 40px 100px rgba(0,0,0,.6); }
+.mt-logo.ob-logo { position: relative; left: auto; top: auto; rotate: -6deg; width: 128px; margin-bottom: 6px; display: block !important; }
+.mt-chip { text-transform: none; letter-spacing: 0; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #232a31; color: #cfd6dd; font-size: 12.5px; font-weight: 700; }
+.mt-chip i { width: 8px; height: 8px; border-radius: 50%; background: #e8ecf0; animation: mt-pulse 1.6s ease-in-out infinite; }
+@keyframes mt-pulse { 50% { opacity: .3; } }
+.mt-card h1 { margin: 6px 0 0; font-size: clamp(28px, 5vw, 38px); font-weight: 900; font-style: italic; letter-spacing: -.02em; line-height: 1.05; }
+.mt-card > p { margin: 0; color: var(--text-2, #b1bac4); font-size: 15px; line-height: 1.55; }
+.mt-count { display: flex; gap: 10px; margin-top: 8px; }
+.mt-count span { display: grid; gap: 2px; min-width: 76px; padding: 12px 8px; border-radius: 14px; background: #12161a; }
+.mt-count b { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.mt-count em { font-style: normal; font-size: 11.5px; color: #8f99a6; font-weight: 700; }
+.mt-count .mt-soon { min-width: 0; padding: 12px 18px; font-weight: 800; }
+.mt-back { color: #e8ecf0 !important; font-weight: 700; font-size: 14px !important; }
+.mt-safe { list-style: none; display: grid; gap: 6px; margin: 8px 0 0; padding: 0; color: #b1bac4; font-size: 13.5px; }
+.mt-safe li::before { content: '✓'; margin-right: 8px; color: #59dc9c; font-weight: 800; }
+.mt-btns { display: grid; width: 100%; margin-top: 12px; }
+.mt-btns button { height: 50px; border-radius: 12px; font-weight: 800; font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { .mt-col, .mt-chip i { animation: none; } }
+@media (max-width: 640px) { .mt-wall { grid-template-columns: repeat(3, 1fr); } .mt-count span { min-width: 64px; } }
 /* a game closed for maintenance on its own (set in the back office) */
 .t-maint { position: absolute; inset: auto 8px 8px 8px; z-index: 4; padding: 6px 8px; border-radius: 8px; background: rgba(10, 12, 16, .82); color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
 .tile:has(.t-maint) .art { filter: grayscale(.8) brightness(.6); }
