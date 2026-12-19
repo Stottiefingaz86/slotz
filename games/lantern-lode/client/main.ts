@@ -224,9 +224,12 @@ async function spin() {
   audio.play('spin_start', { gain: 0.4 });
   gsap.globalTimeline.timeScale(speed());
   let r: Played;
+  // the old gems fall away on the press, while the server deals the round (the wait hides in the drop)
+  const prev = board.clearOut();
   try {
     r = await playRound();
   } catch (e) {
+    if (prev) void board.reveal(prev, false);
     st.busy = false;
     spinBet = undefined;
     stopAuto();

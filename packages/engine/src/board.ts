@@ -182,6 +182,10 @@ interface Body {
   killY?: number;
 }
 
+type ReelItem = { v: SymbolView; base: number };
+type ReelCol = { strip: ReelItem[]; st: { off: number }; spinning: boolean; tick: () => void; started: Promise<void> };
+type ReelSpin = { cols: ReelCol[]; t0: number };
+
 export class Board extends Container {
   readonly symbols = new Container();
   readonly highlight = new Graphics();
@@ -835,6 +839,8 @@ export class Board extends Container {
     anticipationFrom = -1,
   ) {
     if (this.spinStyle === 'reels') return this.spinReels(cells, speed, hooks, anticipationFrom);
+    // the old board already fell away while we waited for the result (prespin)
+    this.pre = null;
     const H = this.pixelHeight;
     const g = speed.gravity;
     for (const v of this.grid.flat()) {
@@ -872,6 +878,85 @@ export class Board extends Container {
     this.colLights.forEach((l) => gsap.to(l, { alpha: 0, duration: 0.3 }));
   }
 
+  /**
+   * Start the spin the moment the player presses, before the server has answered: drop boards let the old symbols fall
+   * away, reels wind up and spin. `drop()` then lands the result (reels keep spinning until it arrives, so the wait
+   * for the server is hidden in the spin). `abortPrespin()` puts the old board back if the round never starts.
+   */
+  prespin(speed: SpeedPreset) {
+    if (this.pre || !this.grid.length) return;
+    const prev = this.grid.map((col) => col.map((v) => v.cell));
+    if (this.spinStyle === 'reels') {
+      this.pre = { prev, reels: this.startReels(speed) };
+      return;
+    }
+    const H = this.pixelHeight;
+    const g = speed.gravity;
+    for (const v of this.grid.flat()) {
+      const col = Math.floor(v.x / this.cellSize);
+      this.bodies.push({ v, col, target: Infinity, vy: 0, delay: col * speed.columnStagger * 0.5, g: g * 1.1, bounces: 0, landed: true, settled: false, killY: H + this.cellSize });
+    }
+    this.clearHighlight();
+    this.grid = [];
+    this.pre = { prev };
+  }
+  /** the round didn't start (an error, not enough balance): the board as it was */
+  async abortPrespin(speed: SpeedPreset) {
+    const pre = this.pre;
+    if (!pre) return;
+    if (pre.reels) return void (await this.spinReels(pre.prev, speed, {}, -1));
+    this.pre = null;
+    await this.drop(pre.prev, speed);
+  }
+  private pre: { prev: string[][]; reels?: ReelSpin } | null = null;
+
+  /** every column winds up and spins on fillers, until spinReels() gives it a result to stop on */
+  private startReels(speed: SpeedPreset): ReelSpin {
+    const S = this.cellSize;
+    const H = this.pixelHeight;
+    const V = S * 11;
+    const ids = this.streamIds.filter((id) => this.assets.get(id)) as string[];
+    const filler = () => ids[Math.floor(Math.random() * ids.length)] ?? this.grid[0]?.[0]?.cell ?? '';
+    this.clearHighlight();
+    gsap.to(this, { lampSpeed: 3.5, duration: 0.25, overwrite: 'auto' });
+    // self-heal: anything left on the reels that isn't part of the board (a spin cut short) goes now
+    const live = new Set(this.grid.flat());
+    for (const ch of [...this.symbols.children]) if (ch instanceof SymbolView && !live.has(ch)) { gsap.killTweensOf(ch); gsap.killTweensOf(ch.scale); this.recycle(ch); }
+    for (const v of live) { gsap.killTweensOf(v.scale); v.filters = []; }
+    const kick = 0.22;
+    const t0 = performance.now();
+    const cols: ReelCol[] = Array.from({ length: this.cols }, (_, c) => {
+      const strip: ReelItem[] = (this.grid[c] ?? []).map((v, r) => { v.reset(); return { v, base: this.cellY(r) }; });
+      if (!strip.length) for (let r = 0; r < this.rows; r++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(r) }); }
+      for (let i = 1; i <= 2; i++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(0) - i * S }); }
+      const n = strip.length;
+      const col: ReelCol = { strip, st: { off: 0 }, spinning: true, tick: () => undefined, started: Promise.resolve() };
+      const place = () => { for (const it of strip) it.v.y = it.base + col.st.off; };
+      const wrap = () => {
+        for (const it of strip) if (it.base + col.st.off > H + S * 0.5 + 16) { it.base -= n * S; it.v.setCell(filler()); }
+      };
+      let vel = 0;
+      let blurred = false;
+      col.tick = () => {
+        if (!col.spinning) return;
+        const dt = Math.min(0.05, gsap.ticker.deltaRatio() / 60);
+        vel = Math.min(V, vel + V * dt * 5);
+        if (!blurred && vel > V * 0.45) { blurred = true; for (const it of strip) it.v.filters = [this.stripBlur]; }
+        col.st.off += vel * dt;
+        wrap();
+        place();
+      };
+      // 1. wind-up: the strip pulls back up before it lets go; 2. then it spins until it's told where to stop
+      col.started = (async () => {
+        await wait(c * speed.columnStagger * 0.6);
+        await new Promise<void>((res) => gsap.to(col.st, { off: -S * kick, duration: 0.16, ease: 'power2.out', onUpdate: place, onComplete: res }));
+        if (col.spinning) gsap.ticker.add(col.tick);
+      })();
+      return col;
+    });
+    return { cols, t0 };
+  }
+
   /** 'drop' = falling stacks (Hacksaw style); 'reels' = classic spinning reel strips (BGaming style) */
   spinStyle: 'drop' | 'reels' = 'drop';
   private stripBlur = new BlurFilter({ strengthX: 0, strengthY: 9, quality: 2 });
@@ -888,77 +973,46 @@ export class Board extends Container {
     anticipationFrom: number,
   ) {
     const S = this.cellSize;
-    const H = this.pixelHeight;
     const ids = this.streamIds.filter((id) => this.assets.get(id)) as string[];
     const filler = () => ids[Math.floor(Math.random() * ids.length)] ?? cells[0]![0]!;
     const V = S * 11; // strip speed, px/s: fast, but symbols still read as they stream
-    const kick = 0.22; // wind-up, in cells
     const firstStop = 0.1 + speed.dropDuration * 2;
     const stagger = speed.columnStagger * 2.6;
-    this.clearHighlight();
-    gsap.to(this, { lampSpeed: 3.5, duration: 0.25, overwrite: 'auto' });
-    // self-heal: anything left on the reels that isn't part of the board (a spin cut short) goes now
-    const live = new Set(this.grid.flat());
-    for (const ch of [...this.symbols.children]) if (ch instanceof SymbolView && !live.has(ch)) { gsap.killTweensOf(ch); gsap.killTweensOf(ch.scale); this.recycle(ch); }
-    for (const v of live) { gsap.killTweensOf(v.scale); v.filters = []; }
+    // spinning already (the player pressed while we asked the server), or start now
+    const spin = this.pre?.reels ?? this.startReels(speed);
+    this.pre = null;
+    // when the result is here: each column stops at its usual time from the press, or a beat after now if the
+    // answer took longer (so a slow server just means a longer spin, never a pause)
+    const since = (performance.now() - spin.t0) / 1000;
+    const late = Math.max(0, since - firstStop + 0.25);
     // a landing hook that throws must not leave a reel half stopped
     const safe = (f: () => void) => { try { f(); } catch (e) { console.error('[board] reel hook failed', e); } };
 
-    type Item = { v: SymbolView; base: number };
+    type Item = ReelItem;
     let antDelay = 0;
     const done = cells.map(async (col, c) => {
-      // the strip: what is on screen now plus two fillers above
-      const strip: Item[] = (this.grid[c] ?? []).map((v, r) => { v.reset(); return { v, base: this.cellY(r) }; });
-      if (!strip.length) for (let r = 0; r < this.rows; r++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(r) }); }
-      for (let i = 1; i <= 2; i++) { const v = this.make(filler()); v.x = this.cellX(c); strip.push({ v, base: this.cellY(0) - i * S }); }
-      const n = strip.length;
-      const st = { off: 0 };
-      const place = () => { for (const it of strip) it.v.y = it.base + st.off; };
-      const wrap = () => {
-        for (const it of strip) {
-          if (it.base + st.off > H + S * 0.5 + 16) { it.base -= n * S; it.v.setCell(filler()); }
-        }
-      };
+      const rc = spin.cols[c]!;
+      const strip: Item[] = rc.strip;
+      const st = rc.st;
       const anticipating = anticipationFrom >= 0 && c >= anticipationFrom && speed.anticipation > 0;
       if (anticipating) antDelay += speed.anticipation;
-      const stopAt = firstStop + c * stagger + antDelay;
-      const delay = c * speed.columnStagger * 0.6;
-
-      // 1. wind-up: the strip pulls back up before it lets go
-      await wait(delay);
-      await new Promise<void>((res) => gsap.to(st, { off: -S * kick, duration: 0.16, ease: 'power2.out', onUpdate: place, onComplete: res }));
-
-      // 2. accelerate down to full speed (~0.2s), then spin until this column's stop time
-      let spinning = true;
-      let vel = 0;
-      let blurred = false;
-      const t0 = performance.now();
-      const tick = () => {
-        if (!spinning) return;
-        const dt = Math.min(0.05, gsap.ticker.deltaRatio() / 60);
-        vel = Math.min(V, vel + V * dt * 5);
-        if (!blurred && vel > V * 0.45) { blurred = true; for (const it of strip) it.v.filters = [this.stripBlur]; }
-        st.off += vel * dt;
-        wrap();
-        place();
-      };
-      gsap.ticker.add(tick);
+      const stopAt = firstStop + late + c * stagger + antDelay;
+      await rc.started;
       if (anticipating) {
         const light = this.colLights[c]!;
         light.tint = 0xffc400;
-        const hot = Math.max(0, stopAt - speed.anticipation - delay - 0.16);
+        const hot = Math.max(0, stopAt - speed.anticipation - (performance.now() - spin.t0) / 1000);
         gsap.delayedCall(hot, () => {
           safe(() => hooks.onAnticipate?.(c));
           gsap.to(light, { alpha: 0.3, duration: 0.2 });
           gsap.to(light, { alpha: 0.18, duration: 0.2, yoyo: true, repeat: -1, ease: 'sine.inOut', delay: 0.2 });
-          for (let i = 0; i < 6; i++) gsap.delayedCall(i * 0.16, () => this.fx.sparkle(this.cellX(c) + (i % 2 ? -1 : 1) * S * 0.46, H * (0.15 + 0.7 * Math.random()), 0xffc400, 1, 20, 0.8));
+          for (let i = 0; i < 6; i++) gsap.delayedCall(i * 0.16, () => this.fx.sparkle(this.cellX(c) + (i % 2 ? -1 : 1) * S * 0.46, this.pixelHeight * (0.15 + 0.7 * Math.random()), 0xffc400, 1, 20, 0.8));
         });
       }
-      const elapsed = (performance.now() - t0) / 1000 + delay + 0.16;
+      const elapsed = (performance.now() - spin.t0) / 1000;
       await wait(Math.max(0.05, stopAt - elapsed));
-      spinning = false;
-      gsap.ticker.remove(tick);
-
+      rc.spinning = false;
+      gsap.ticker.remove(rc.tick);
       // 3. stop: re-base the strip to offset 0, stack the result right above it, ride everything down
       for (const it of strip) it.base += st.off;
       st.off = 0;

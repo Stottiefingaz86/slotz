@@ -635,10 +635,14 @@ export class Game {
       this.backdrop.holdOff(1.6);
     }
     let res: Awaited<ReturnType<RgsLike['play']>>;
+    // the reels start moving on the press; the server's answer lands them (base spins: buys open with their own intro)
+    const pre = mode === 'base';
+    if (pre) this.scene.board.prespin(this.speed);
     try {
       res = await this.rgs.play(mode, this.force, bet);
     } catch (e) {
-      // the round never started: give the stake back on screen and say why
+      // the round never started: the board as it was, the stake back on screen, and why
+      if (pre) void this.scene.board.abortPrespin(this.speed);
       this.balance += price;
       this.bus.emit('balance', { balance: this.balance });
       this.bus.emit('notice', { message: friendlyError(e) });

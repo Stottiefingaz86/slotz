@@ -284,6 +284,24 @@ export class Board {
   }
 
   /** a new spin: the old gems drop out of the board together, the new set falls in column by column and lands with a squash; free-spin lanterns stay put */
+  /**
+   * The old gems fall away the moment the player presses spin, while the server is asked for the result; reveal()
+   * then drops the new board straight in. Returns the board as it was (to put back if the round never starts).
+   */
+  clearOut(): string[] | null {
+    if (!this.cells.some(Boolean)) return null;
+    const prev = Array.from({ length: N }, (_, c) => Array.from({ length: N }, (_, r) => this.cells[posOf(c, r)]?.sym ?? 'A').join(''));
+    this.clearGiant();
+    this.cells.forEach((v, p) => {
+      if (!v) return;
+      const c = colOf(p);
+      this.cells[p] = null;
+      v.bob = 0;
+      gsap.to(v, { y: v.y + this.size + this.cs * 2, duration: 0.26, delay: c * 0.018, ease: 'power2.in', onComplete: () => this.kill(v) });
+    });
+    return prev;
+  }
+
   async reveal(grid: string[], keepLanterns: boolean) {
     this.clearGiant();
     let outEnd = 0;
