@@ -1938,7 +1938,6 @@ const ago = (t: number) => {
   if (d < 86_400_000) return `${Math.round(d / 3_600_000)}h ago`;
   return `${Math.round(d / 86_400_000)}d ago`;
 };
-const maskName = (n: string) => (n.length <= 5 ? n : `${n.slice(0, 3)}•••${n.slice(-2)}`);
 async function loadRefs() {
   try {
     refs = await state.api.call<Referrals>('lobby', 'referrals', { playerId: state.player, currency: state.currency });
@@ -1974,7 +1973,7 @@ function referPage() {
   ];
   const rows = r.friends
     .map(
-      (f) => `<div class="rt-row"><span class="rt-who"><i class="rt-av" style="--h:${[...f.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)}">${svg('user')}</i><b>${esc(maskName(f.name))}</b></span><span>${new Date(f.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>${ago(f.lastSeenAt)}</span><span class="rt-n">${usd0(f.wageredUsd)}</span><span class="rt-n rt-c">${usd2(f.commissionUsd)}</span></div>`,
+      (f) => `<div class="rt-row"><span class="rt-who"><i class="rt-av" style="--h:${[...f.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)}">${svg('user')}</i><b>${esc(f.name)}</b></span><span>${new Date(f.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span>${ago(f.lastSeenAt)}</span><span class="rt-n">${usd0(f.wageredUsd)}</span><span class="rt-n rt-c">${usd2(f.commissionUsd)}</span></div>`,
     )
     .join('');
   const wagered = r.friends.reduce((a, f) => a + f.wageredUsd, 0);

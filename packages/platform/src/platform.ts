@@ -3162,7 +3162,7 @@ export class Platform {
     const rows = [];
     for (const f of friends) {
       const wageredUsd = await this.wageredUsd(f.id);
-      rows.push({ id: f.id, name: f.externalId, joinedAt: f.referredAt ?? f.createdAt, lastSeenAt: f.lastSeenAt, wageredUsd, commissionUsd: wageredUsd * refRate });
+      rows.push({ id: f.id, name: await this.shownName(f.id, f), joinedAt: f.referredAt ?? f.createdAt, lastSeenAt: f.lastSeenAt, wageredUsd, commissionUsd: wageredUsd * refRate });
     }
     rows.sort((a, b) => b.commissionUsd - a.commissionUsd);
     const commissionUsd = rows.reduce((a, r) => a + r.commissionUsd, 0);
@@ -4866,7 +4866,7 @@ export class Platform {
     }
     return rounds.map((r) => {
       const ext = r.playerId.split(':').slice(1).join(':') || r.playerId;
-      const name = names.get(r.playerId) ?? (ext.length > 7 ? `${ext.slice(0, 3)}•••${ext.slice(-3)}` : ext);
+      const name = names.get(r.playerId) ?? (/^(u|guest)-/.test(ext) ? `Player ${r.playerId.replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase()}` : ext);
       return {
         name,
         ...(levels.get(r.playerId) ?? { tier: 'bronze', level: 'Bronze' }),
