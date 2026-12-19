@@ -55,7 +55,7 @@ const game: Record<string, Handler> = {
 };
 
 const lobby: Record<string, Handler> = {
-  async games(p) {
+  async games(p, a, c) {
     const set = await p.settings();
     const all = await p.games();
     const op = await p.operator(HOUSE);
@@ -66,9 +66,9 @@ const lobby: Record<string, Handler> = {
       studio: brand.name ?? set.studioName,
       brand,
       currencies: op.currencies,
-      games: all
-        .filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true))
-        .map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, set.studioName || brand.name), rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant], original: orig.has(g.id) })),
+      games: (await Promise.all(all.filter((g) => g.status !== 'disabled' && (op.games[g.id]?.enabled ?? true)).map(async (g) => ((await p.gameVisible(op, g, String(c?.meta?.country ?? ''), a?.playerId ? String(a.playerId) : undefined)) ? g : null))))
+        .filter((g): g is NonNullable<typeof g> => !!g)
+        .map((g) => ({ ...g, studio: g.studio.replace(/^Slotzi\b/, set.studioName || brand.name), rtp: g.rtpVariants[p.gameCfg(op, g).rtpVariant], original: orig.has(g.id), maintenance: !!p.gameCfg(op, g).maintenance })),
     };
   },
   /** public: the lobby's and the back office's look, before anyone signs in */
@@ -92,12 +92,13 @@ const lobby: Record<string, Handler> = {
   rainJoin: (p, a) => p.rainJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   content: async (p) => p.content(),
   siteStatus: async (p) => p.siteStatus(),
+  affClick: async (p, a) => p.affiliateClick(String(a.code ?? '')),
   seo: async (p) => p.seo(),
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
-  register: (p, a, c) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }, undefined, c.meta),
+  register: (p, a, c) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), affiliate: a.affiliate ? String(a.affiliate) : undefined, name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }, undefined, c.meta),
   login: (p, a, c) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? ''), a.code ? String(a.code) : undefined, c.meta),
   passkeyLoginOptions: (p, _a, c) => p.passkeyLoginOptions(c.meta),
   passkeyLogin: (p, a, c) => p.passkeyLogin(HOUSE, a.response, c.meta),
@@ -268,6 +269,9 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   profitLoss: A('read', (p, a) => p.profitLoss(Number(a.fromTs), Number(a.toTs))),
   siteSettings: A('read', async (p) => ({ site: (await p.settings()).site ?? {}, status: await p.siteStatus() })),
   updateSite: A('settings:write', (p, a, c) => p.updateSite((a.patch ?? {}) as never, c.user!.email)),
+  affiliates: A('read', (p) => p.affiliates()),
+  saveAffiliate: A('settings:write', (p, a, c) => p.saveAffiliate((a.affiliate ?? {}) as never, c.user!.email)),
+  affiliateReport: A('read', (p, a) => p.affiliateReport(Number(a.fromTs), Number(a.toTs))),
   riskOverview: A('read', (p, a) => p.riskOverview({ bigWinUsd: a.bigWinUsd ? Number(a.bigWinUsd) : undefined, days: a.days ? Number(a.days) : undefined })),
   playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
   /** Player 360: the whole account on one page */
@@ -447,7 +451,7 @@ const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = {
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
 /** what the lobby may still ask while the casino is closed for maintenance */
-const LOBBY_READ_IN_MAINTENANCE = new Set(['siteStatus', 'content', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
+const LOBBY_READ_IN_MAINTENANCE = new Set(['affClick', 'siteStatus', 'content', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
 /** staff whose session still needs a second factor can only reach these */
 const MFA_SETUP = new Set(['me', 'tfa', 'passkeys', 'passkeyOptions', 'passkeyAdd', 'logout']);
 

@@ -15,7 +15,7 @@ import './lobby.css';
 import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
-import { DEFAULT_CONTENT, DEFAULT_FOOTER, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
+import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
 import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, mergeSeo, pageSeo, pathOf, plain, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 /** the lobby content the back office set (banners, Casino carousels); the launch layout until it loads */
 let content: Content = DEFAULT_CONTENT;
@@ -473,7 +473,7 @@ function tile(g: LobbyGame) {
   const art = src ? `<img class="art" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : `<div class="art gen"><b>${esc(g.name)}</b></div>`;
   const li = TILE_LOGOS.indexOf(LOGO_SAME[g.id] ?? g.id);
   return `<article class="tile" data-game="${esc(g.id)}" tabindex="0" aria-label="${esc(g.name)}">
-    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${isNew(g) ? `<span class="t-new">${svg('new')}New</span>` : ''}
+    ${art}<i class="t-holo" aria-hidden="true"></i><i class="t-glare" aria-hidden="true"></i>${li >= 0 ? `<i class="t-logo" style="--li:${li}" aria-hidden="true"></i>` : ''}${isNew(g) ? `<span class="t-new">${svg('new')}New</span>` : ''}${(g as LobbyGame & { maintenance?: boolean }).maintenance ? '<span class="t-maint">Back soon</span>' : ''}
     <div class="tile-acts">
       <button class="fav${state.favs.has(g.id) ? ' on' : ''}" data-fav="${esc(g.id)}" aria-label="Favourite ${esc(g.name)}">${svg('heart')}</button>
     </div>
@@ -1207,7 +1207,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
         st.email = String(f.get('email')).trim();
         const ref = String(f.get('ref') ?? '').trim();
         if (REAL) {
-          const r = await state.api.call<{ playerId: string; testCode?: string }>('lobby', 'register', { email: st.email, password: String(f.get('password')), currency: state.currency });
+          const r = await state.api.call<{ playerId: string; testCode?: string }>('lobby', 'register', { email: st.email, password: String(f.get('password')), currency: state.currency, affiliate: store.get('affIn', '') || undefined });
           st.playerId = r.playerId;
           st.code = r.testCode ?? '';
           state.player = r.playerId;
@@ -2076,14 +2076,17 @@ let bannerTimer = 0;
  *  Register, or continue with Google / Apple / a wallet. Signed in it's gone: the dashboard takes its place. */
 function renderHero() {
   const box = $('[data-hero]');
-  const art = byId('thunder-wheel')?.promo ?? state.games.find((g) => g.status === 'live' && g.promo)?.promo ?? '';
+  // set in the back office (Content → Home hero); unset, the launch hero
+  const h = content.hero ?? DEFAULT_HERO;
+  const img = h.image ? (/^https:\/\//.test(h.image) ? h.image : h.image.replace(/^\//, '')) : '';
+  const art = img || (byId('thunder-wheel')?.promo ?? state.games.find((g) => g.status === 'live' && g.promo)?.promo ?? '');
   box.innerHTML = `<div class="hj">
       ${art ? `<img class="hj-art" src="${esc(art)}" alt="" fetchpriority="high">` : ''}<i class="hj-fade" aria-hidden="true"></i>
       <div class="hj-c">
-        <span class="hj-k">${svg('spark')}${esc(state.studio)}</span>
-        <h1>Every wager<br>matters.</h1>
-        <p>Our own Originals, rakeback on every bet and a ${raceShort()} race every day. Play free, or sign up and play for real.</p>
-        <div class="hj-acts"><button class="lp-btn go big" data-signin="up">Register</button>
+        <span class="hj-k">${svg('spark')}${esc(h.kicker || state.studio)}</span>
+        <h1>${h.title.split('\n').map(esc).join('<br>')}</h1>
+        ${h.text ? `<p>${esc(h.text).replace('{race}', raceShort())}</p>` : ''}
+        <div class="hj-acts"><button class="lp-btn go big" data-signin="up">${esc(h.cta || 'Register')}</button>
           <span>Or continue with</span>
           <div class="lp-soc"><button data-signin="up" aria-label="Google">${svg('google')}</button><button data-signin="up" aria-label="Apple">${svg('apple')}</button><button data-signin="up" aria-label="Wallet">${svg('wallet')}</button></div></div>
       </div>
@@ -4474,12 +4477,21 @@ async function boot() {
   // arrived through a friend's referral link: link this player to them (once), then tidy the address bar
   const ref = new URLSearchParams(location.search).get('r');
   if (ref) store.set('refIn', ref);
+  // arrived through an affiliate's link (?a=CODE): remember it for sign-up and count the visit once per browser
+  const aff = new URLSearchParams(location.search).get('a')?.trim().toLowerCase();
+  if (aff && /^[a-z0-9-]{2,30}$/.test(aff)) {
+    if (store.get('affIn', '') !== aff) void state.api.call('lobby', 'affClick', { code: aff }).catch(() => undefined);
+    store.set('affIn', aff);
+    const u = new URL(location.href);
+    u.searchParams.delete('a');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
   if (ref) {
     void state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
     history.replaceState(null, '', location.pathname);
   }
   const [d, ct, so] = await Promise.all([
-    state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games'),
+    state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games', { playerId: state.player }),
     state.api.call<Content>('lobby', 'content').catch(() => null),
     state.api.call<Seo>('lobby', 'seo').catch(() => null),
   ]);

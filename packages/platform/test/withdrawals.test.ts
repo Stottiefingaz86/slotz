@@ -85,3 +85,33 @@ describe('site status', () => {
     expect((await p.siteStatus()).notice?.text).toBe('Down Tuesday 2am');
   });
 });
+
+describe('who can play a game', () => {
+  it('blocks by country and VIP level, and a game can close for maintenance', async () => {
+    const p = await setup();
+    await p.upsertGame({ id: 'dice', name: 'Dice', studio: 'Raw Originals', mechanic: 'dice', tags: ['originals'], grid: '—', volatility: 'x', maxWinX: 9900, rtpVariants: { '96': 0.99 }, url: 'games/dice/', releasedAt: '2026-12-18', status: 'live', description: 't' });
+    await p.setOperatorGame(HOUSE, 'dice', { blockedCountries: ['gb'], minVipLevel: 2 }, 'boss');
+    await expect(p.createSession({ operatorId: HOUSE, playerId: ext, gameId: 'dice', currency: 'USDT', country: 'GB' } as never)).rejects.toThrow(/country/);
+    await expect(p.createSession({ operatorId: HOUSE, playerId: ext, gameId: 'dice', currency: 'USDT', country: 'ES' } as never)).rejects.toThrow(/opens at Gold/);
+    await p.setVipLevel(`${HOUSE}:${ext}`, 2, 'VIP Match', 'boss');
+    await expect(p.createSession({ operatorId: HOUSE, playerId: ext, gameId: 'dice', currency: 'USDT', country: 'ES' } as never)).resolves.toBeTruthy();
+    await p.setOperatorGame(HOUSE, 'dice', { maintenance: true }, 'boss');
+    await expect(p.createSession({ operatorId: HOUSE, playerId: ext, gameId: 'dice', currency: 'USDT' } as never)).rejects.toThrow(/maintenance/);
+  });
+});
+
+describe('affiliates', () => {
+  it('tracks clicks, sign-ups and first deposits, and works out commission', async () => {
+    const p = await setup();
+    await p.saveAffiliate({ code: 'Streamer', name: 'Slot Streamer', deal: 'hybrid', revsharePct: 30, cpaUsd: 50, cpaMinUsd: 20 }, 'boss');
+    await expect(p.saveAffiliate({ code: 'bad code!', name: 'x' }, 'boss')).rejects.toThrow(/Code/);
+    await p.affiliateClick('streamer');
+    const r = await p.registerPlayer(HOUSE, { email: 'bob@raw.test', password: 'longenough1', affiliate: 'streamer' });
+    await p.testDeposit(HOUSE, r.playerId, 'USDT', 100);
+    const rep = await p.affiliateReport(Date.now() - 86_400_000, Date.now() + 1000);
+    const row = rep.rows.find((x) => x.code === 'streamer')!;
+    expect(row).toMatchObject({ clicks: 1, signups: 1, ftds: 1, cpaFtds: 1, depositsUsd: 100 });
+    expect(row.commissionUsd).toBe(50);
+    expect(rep.sources.affiliate).toBe(1);
+  });
+});

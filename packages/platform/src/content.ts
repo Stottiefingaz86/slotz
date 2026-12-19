@@ -50,7 +50,20 @@ export interface Content {
   casinoRows: Row[];
   /** null: the launch footer */
   footer: Footer | null;
+  /** the big block at the top of Home for visitors; null: the launch hero */
+  hero?: Hero | null;
 }
+
+/** Home's hero: a small line above, the headline (a new line where you press Enter), the text, the button and the art.
+ *  {race} in the text becomes the Daily Race pool, so it stays right when the pool changes */
+export interface Hero {
+  kicker: string;
+  title: string;
+  text: string;
+  cta: string;
+  image: string;
+}
+export const DEFAULT_HERO: Hero = { kicker: '', title: 'Every wager\nmatters.', text: 'Our own Originals, rakeback on every bet and a {race} race every day. Play free, or sign up and play for real.', cta: 'Register', image: '' };
 
 export const DEFAULT_FOOTER: Footer = {
   blurb: 'Slots, Originals and scratch cards made by Raw Studio, with rakeback on every bet and cash rewards with no wagering.',
@@ -79,6 +92,7 @@ export function mergeContent(stored?: Partial<Content>): Content {
     casinoBanners: stored?.casinoBanners === undefined ? null : stored.casinoBanners,
     casinoRows: stored?.casinoRows?.length ? stored.casinoRows : DEFAULT_ROWS,
     footer: stored?.footer ?? null,
+    hero: stored?.hero ?? null,
   };
 }
 
@@ -131,6 +145,15 @@ export function validateContent(c: Content, gameIds: Set<string>): Content {
       if (!Array.isArray(r.games) || !r.games.length || r.games.length > 60) bad(`${r.title}: pick 1 to 60 games`);
       for (const g of r.games ?? []) if (!gameIds.has(g)) bad(`${r.title}: game ${g} not found`);
     }
+  }
+  if (c.hero) {
+    const h = c.hero;
+    text(h.kicker, 40, 'Hero: small line', false);
+    text(h.title, 80, 'Hero: headline');
+    text(h.text, 240, 'Hero: text', false);
+    text(h.cta, 24, 'Hero: button');
+    if (h.image && !/^(https:\/\/|\/|media\/|art\/|packs\/)[^\s"'<>]*$/.test(h.image)) bad('Hero image: pick one from the media library or use an https address');
+    c.hero = { kicker: h.kicker, title: h.title, text: h.text, cta: h.cta, image: h.image };
   }
   if (c.footer !== null && c.footer !== undefined) {
     const f = c.footer;

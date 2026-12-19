@@ -45,6 +45,7 @@ import {
   type HookDelivery,
   type Payment,
   type Account,
+  type Affiliate,
   type Credential,
   type AdminSession,
   type DeviceSeen,
@@ -905,6 +906,14 @@ export class Platform {
     return Math.max(1, cap);
   }
 
+  /** may this player (and this country) see the game in the lobby */
+  async gameVisible(op: Operator, g: GameEntry, country: string, playerId?: string) {
+    const cfg = this.gameCfg(op, g);
+    if (country && cfg.blockedCountries?.includes(country.toUpperCase())) return false;
+    if (!cfg.minVipLevel && cfg.maxVipLevel === undefined) return true;
+    const lv = playerId && (await this.store.get('players', `${op.id}:${playerId}`)) ? (await this.vipLevelFor(`${op.id}:${playerId}`)).index : 0;
+    return !(cfg.minVipLevel && lv < cfg.minVipLevel) && !(cfg.maxVipLevel !== undefined && lv > cfg.maxVipLevel);
+  }
   gameCfg(op: Operator, g: GameEntry): OperatorGameConfig {
     return op.games[g.id] ?? { enabled: true, rtpVariant: Object.keys(g.rtpVariants).sort().reverse()[0] ?? '96', bonusBuy: true };
   }
@@ -955,7 +964,14 @@ export class Platform {
     if (!g) throw new PlatformError('NOT_FOUND', 'game');
     const cur = this.gameCfg(op, g);
     if (cfg.rtpVariant && !(cfg.rtpVariant in g.rtpVariants)) throw new PlatformError('BAD_REQUEST', 'unknown RTP variant');
+    if (cfg.blockedCountries) {
+      cfg.blockedCountries = [...new Set(cfg.blockedCountries.map((c) => String(c).trim().toUpperCase()).filter(Boolean))];
+      if (cfg.blockedCountries.some((c) => !/^[A-Z]{2}$/.test(c))) throw new PlatformError('BAD_REQUEST', 'Countries: two-letter codes like GB, US, ES');
+    }
+    for (const k of ['minVipLevel', 'maxVipLevel'] as const) if (cfg[k] !== undefined && cfg[k] !== null && !(Number.isInteger(cfg[k]) && cfg[k]! >= 0 && cfg[k]! < LEVELS.length)) throw new PlatformError('BAD_REQUEST', 'VIP level');
+    if (cfg.maxBetUsd !== undefined && cfg.maxBetUsd !== null && !(Number(cfg.maxBetUsd) > 0)) throw new PlatformError('BAD_REQUEST', 'Most a player can bet: more than $0');
     op.games[gameId] = { ...cur, ...cfg };
+    for (const k of ['maxVipLevel', 'maxBetUsd', 'minVipLevel'] as const) if (op.games[gameId]![k] === null) delete op.games[gameId]![k];
     await this.store.put('operators', op);
     await this.audit(actor, 'operator.game', `${id}/${gameId}`, cfg);
     return op;
@@ -1056,7 +1072,7 @@ export class Platform {
     return { name: n };
   }
 
-  async registerPlayer(operatorId: string, input: { email: string; password: string; name?: string; currency?: string; test?: boolean }, actor?: string, meta: ReqMeta = {}) {
+  async registerPlayer(operatorId: string, input: { email: string; password: string; name?: string; currency?: string; test?: boolean; affiliate?: string }, actor?: string, meta: ReqMeta = {}) {
     const op = await this.operator(operatorId);
     const email = String(input.email ?? '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new PlatformError('BAD_REQUEST', 'enter a valid email');
@@ -1072,6 +1088,9 @@ export class Platform {
     const code = this.signupCode();
     const name = await this.freeName(operatorId, (input.name ?? '').trim() || email.split('@')[0]!);
     Object.assign(p, { email, passwordHash: hash, salt, pwIter: iter, name, nameKey: name.toLowerCase(), test: !!input.test, verified: !!input.test });
+    // sent by an affiliate: theirs from now on (an unknown or switched-off code is ignored)
+    const aff = String(input.affiliate ?? '').trim().toLowerCase();
+    if (aff && !p.affiliate && ((await this.settings()).affiliates ?? []).some((a) => a.code === aff && a.active)) p.affiliate = aff;
     if (!input.test) p.verify = { code, expiresAt: this.now() + 15 * 60_000, tries: 0 };
     await this.store.put('players', p);
     await this.audit(actor ?? `player:${p.id}`, input.test ? 'player.createTest' : 'player.register', p.id, { email });
@@ -3020,10 +3039,19 @@ export class Platform {
     if (!game) throw new PlatformError('NOT_FOUND', 'game');
     const cfg = this.gameCfg(op, game);
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
+    if (cfg.maintenance) throw new PlatformError('GAME_DISABLED', `${game.name} is closed for maintenance. Back soon.`);
     if (!op.currencies.includes(input.currency)) throw new PlatformError('BAD_REQUEST', `currency ${input.currency} not enabled`);
     const mode = input.mode ?? 'real';
     const player = await this.ensurePlayer(op, input.playerId, input.currency, input.country);
     if (player.blocked && mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    // who may play it: by country, and by VIP level (set per game in Games)
+    const country = (input.client?.country ?? input.country ?? player.country ?? '').toUpperCase();
+    if (country && cfg.blockedCountries?.includes(country)) throw new PlatformError('GAME_DISABLED', `${game.name} isn’t available in your country`);
+    if (cfg.minVipLevel || cfg.maxVipLevel !== undefined) {
+      const lv = (await this.vipLevelFor(player.id)).index;
+      if (cfg.minVipLevel && lv < cfg.minVipLevel) throw new PlatformError('GAME_DISABLED', `${game.name} opens at ${LEVELS[cfg.minVipLevel]?.name ?? 'a higher'} VIP level`);
+      if (cfg.maxVipLevel !== undefined && lv > cfg.maxVipLevel) throw new PlatformError('GAME_DISABLED', `${game.name} isn’t available at your VIP level`);
+    }
     const s: Session = {
       id: 'ses_' + randomHex(16),
       operatorId: op.id,
@@ -3237,6 +3265,7 @@ export class Platform {
     const betUsd = bet * fx;
     // limits are set in USD-equivalent so one setting covers every currency (small tolerance for rounding)
     if (!grant && (!(bet > 0) || betUsd < op.limits.minBet * 0.98 || betUsd > op.limits.maxBet * 1.02)) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    { const mb = this.gameCfg(op, game).maxBetUsd; if (!grant && mb && betUsd > mb * MICRO * 1.02) throw new PlatformError('LIMIT_EXCEEDED', `The most you can bet on ${game.name} is $${mb}`); }
 
     const table = await this.books.table(game.id, req.mode, s.rtpVariant);
     if (!table) throw new PlatformError('BAD_REQUEST', 'mode not available');
@@ -3795,6 +3824,7 @@ export class Platform {
     const bet = Math.round(req.bet);
     const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
     if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    if (cfg.maxBetUsd && bet * fx > cfg.maxBetUsd * MICRO * 1.02) throw new PlatformError('LIMIT_EXCEEDED', `The most you can bet on ${game.name} is $${cfg.maxBetUsd}`);
 
     const seeds = await this.seeds(s);
     seeds.nonce += 1;
@@ -5214,6 +5244,120 @@ export class Platform {
 
   async logout(token: string) {
     await this.store.del('adminSessions', token);
+  }
+
+  // ------------------------------------------------------------------ affiliates
+  async affiliates() {
+    return (await this.settings()).affiliates ?? [];
+  }
+  /** add or change an affiliate (by code); checked and audited */
+  async saveAffiliate(input: Partial<Affiliate> & { code: string }, actor: string) {
+    const code = String(input.code ?? '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,30}$/.test(code)) throw new PlatformError('BAD_REQUEST', 'Code: 2–30 letters, numbers or dashes (it goes in their link)');
+    const cur = await this.settings();
+    const list = [...(cur.affiliates ?? [])];
+    const i = list.findIndex((a) => a.code === code);
+    const prev = i >= 0 ? list[i]! : undefined;
+    const name = String(input.name ?? prev?.name ?? '').trim().slice(0, 60);
+    if (!name) throw new PlatformError('BAD_REQUEST', 'Give the affiliate a name');
+    const deal = (['revshare', 'cpa', 'hybrid'] as const).includes(input.deal as never) ? input.deal! : prev?.deal ?? 'revshare';
+    const n = (v: unknown, d: number, lo: number, hi: number, what: string) => {
+      const x = v === undefined || v === null || v === '' ? d : Number(v);
+      if (!Number.isFinite(x) || x < lo || x > hi) throw new PlatformError('BAD_REQUEST', `${what}: ${lo} to ${hi}`);
+      return x;
+    };
+    const a: Affiliate = {
+      code, name, email: String(input.email ?? prev?.email ?? '').trim().slice(0, 120) || undefined, deal,
+      revsharePct: n(input.revsharePct, prev?.revsharePct ?? 25, 0, 60, 'Revenue share %'),
+      cpaUsd: n(input.cpaUsd, prev?.cpaUsd ?? 0, 0, 5_000, 'CPA'),
+      cpaMinUsd: n(input.cpaMinUsd, prev?.cpaMinUsd ?? 20, 0, 10_000, 'CPA minimum deposit'),
+      active: input.active === undefined ? prev?.active ?? true : !!input.active,
+      clicks: prev?.clicks ?? 0, createdAt: prev?.createdAt ?? this.now(), note: String(input.note ?? prev?.note ?? '').slice(0, 300) || undefined,
+    };
+    if (i >= 0) list[i] = a;
+    else list.push(a);
+    await this.store.put('settings', { ...cur, affiliates: list, id: 'global' });
+    await this.audit(actor, prev ? 'affiliate.update' : 'affiliate.create', code, { deal: a.deal, revsharePct: a.revsharePct, cpaUsd: a.cpaUsd, active: a.active });
+    return a;
+  }
+  /** someone opened an affiliate's link (the lobby sends this once per browser per code) */
+  async affiliateClick(code: string) {
+    const c = String(code ?? '').trim().toLowerCase();
+    return this.withLock('affiliates', async () => {
+      const cur = await this.settings();
+      const list = cur.affiliates ?? [];
+      const a = list.find((x) => x.code === c && x.active);
+      if (!a) return { ok: false };
+      a.clicks++;
+      await this.store.put('settings', { ...cur, affiliates: list, id: 'global' });
+      return { ok: true };
+    });
+  }
+  /**
+   * Affiliates report for a period: per affiliate, their sign-ups, first deposits, deposits, what their players made the
+   * casino (NGR) and the commission owed; plus where all new players came from (affiliates, friends' referrals, direct).
+   */
+  async affiliateReport(fromMs: number, toMs: number) {
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
+    const affs = await this.affiliates();
+    const [players, rounds, txs] = await Promise.all([
+      this.store.list('players', { limit: 500_000 }) as Promise<Player[]>,
+      this.store.list('rounds', { from: fromMs, limit: 2_000_000 }) as Promise<Round[]>,
+      this.store.list('txs', { from: fromMs, limit: 500_000 }) as Promise<Tx[]>,
+    ]);
+    const real = players.filter((p) => !p.test && p.email);
+    const byPlayer = new Map(real.map((p) => [p.id, p]));
+    type Row = { code: string; name: string; deal: string; active: boolean; clicks: number; signups: number; ftds: number; cpaFtds: number; depositsUsd: number; ggrUsd: number; bonusUsd: number; ngrUsd: number; commissionUsd: number; players: number };
+    const rows = new Map<string, Row>(affs.map((a) => [a.code, { code: a.code, name: a.name, deal: a.deal, active: a.active, clicks: a.clicks, signups: 0, ftds: 0, cpaFtds: 0, depositsUsd: 0, ggrUsd: 0, bonusUsd: 0, ngrUsd: 0, commissionUsd: 0, players: 0 }]));
+    const inRange = (t?: number) => !!t && t >= fromMs && t <= toMs;
+    const sources = { affiliate: 0, referral: 0, direct: 0 };
+    const firstDep = new Map<string, number>();
+    for (const t of txs) if (t.type === 'deposit' && t.status === 'ok' && t.createdAt <= toMs) {
+      const p = byPlayer.get(t.playerId);
+      if (!p) continue;
+      const v = usd(t.amount, t.currency);
+      if (p.firstDepositAt && Math.abs(t.createdAt - p.firstDepositAt) < 60_000 && !firstDep.has(p.id)) firstDep.set(p.id, v);
+      const r = p.affiliate ? rows.get(p.affiliate) : undefined;
+      if (r) r.depositsUsd += v;
+    }
+    for (const p of real) {
+      if (inRange(p.createdAt)) sources[p.affiliate ? 'affiliate' : p.referredBy ? 'referral' : 'direct']++;
+      const r = p.affiliate ? rows.get(p.affiliate) : undefined;
+      if (!r) continue;
+      r.players++;
+      if (inRange(p.createdAt)) r.signups++;
+      if (inRange(p.firstDepositAt)) {
+        r.ftds++;
+        const a = affs.find((x) => x.code === r.code)!;
+        if ((firstDep.get(p.id) ?? 0) >= a.cpaMinUsd) r.cpaFtds++;
+      }
+    }
+    for (const x of rounds) {
+      if (x.createdAt > toMs || x.playMode !== 'real' || x.status !== 'closed') continue;
+      const p = byPlayer.get(x.playerId);
+      const r = p?.affiliate ? rows.get(p.affiliate) : undefined;
+      if (!r) continue;
+      if (x.freeRound) r.bonusUsd += usd(x.win, x.currency);
+      else r.ggrUsd += usd(x.stake - x.win, x.currency);
+    }
+    for (const t of txs) {
+      if (t.createdAt > toMs || t.status !== 'ok' || txKind(t) !== 'bonus') continue;
+      const p = byPlayer.get(t.playerId);
+      const r = p?.affiliate ? rows.get(p.affiliate) : undefined;
+      if (r) r.bonusUsd += usd(t.amount, t.currency);
+    }
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const out = [...rows.values()].map((r) => {
+      const a = affs.find((x) => x.code === r.code)!;
+      r.ngrUsd = r.ggrUsd - r.bonusUsd;
+      // revenue share is paid on a positive month only: a losing period isn't charged back to the affiliate
+      const rev = a.deal !== 'cpa' ? Math.max(0, r.ngrUsd) * (a.revsharePct / 100) : 0;
+      const cpa = a.deal !== 'revshare' ? r.cpaFtds * a.cpaUsd : 0;
+      r.commissionUsd = rev + cpa;
+      return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' && !['clicks', 'signups', 'ftds', 'cpaFtds', 'players'].includes(k) ? r2(v) : v])) as Row;
+    });
+    return { rows: out.sort((a, b) => b.ngrUsd - a.ngrUsd), sources };
   }
 
   /** what players see right now: is the casino closed for maintenance, and is there a notice to show */

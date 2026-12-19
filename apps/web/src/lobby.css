@@ -5444,3 +5444,6 @@ body:has(.modal) .xr-alert { display: none !important; }
 .maint p { max-width: 460px; color: var(--text-2); font-size: 15px; line-height: 1.55; margin: 0; }
 .maint .maint-back { color: var(--text); font-weight: 600; margin-top: 6px; }
 .maint-retry { margin-top: 22px; height: 46px; padding: 0 26px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+/* a game closed for maintenance on its own (set in the back office) */
+.t-maint { position: absolute; inset: auto 8px 8px 8px; z-index: 4; padding: 6px 8px; border-radius: 8px; background: rgba(10, 12, 16, .82); color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
+.tile:has(.t-maint) .art { filter: grayscale(.8) brightness(.6); }

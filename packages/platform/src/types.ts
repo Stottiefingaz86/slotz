@@ -74,6 +74,16 @@ export interface OperatorGameConfig {
   enabled: boolean;
   rtpVariant: string;
   bonusBuy: boolean;
+  /** countries (ISO codes) where the game isn't offered: hidden from the lobby and refused at launch */
+  blockedCountries?: string[];
+  /** only players at this VIP level (index) or above see and play it; 0 or unset is everyone */
+  minVipLevel?: number;
+  /** a VIP game: only players up to this level index see it (e.g. a low-stakes game kept from high rollers); unset is everyone */
+  maxVipLevel?: number;
+  /** closed for maintenance on its own: shown as "Back soon", can't be opened */
+  maintenance?: boolean;
+  /** largest single bet allowed in this game (USD); unset uses the site limit */
+  maxBetUsd?: number;
 }
 
 export interface Operator {
@@ -151,6 +161,8 @@ export interface Player {
   blockedReason?: string;
   /** KYC: 'required' holds withdrawals until the documents are checked; 'verified' once they are */
   kyc?: 'required' | 'verified';
+  /** the affiliate who sent them (their code), set once at sign-up */
+  affiliate?: string;
   /** VIP level staff placed them at (VIP Match); their real level is never lower than this */
   vipFloor?: number;
   kycNote?: string;
@@ -737,6 +749,22 @@ export interface RgsPolicy {
 }
 
 /** Platform-wide settings (one record, id 'global') */
+export interface Affiliate {
+  /** the code in their link: ?a=CODE */
+  code: string;
+  name: string;
+  email?: string;
+  /** revshare: share of the NGR their players make; cpa: a fixed amount per first deposit of at least cpaMinUsd; hybrid: both */
+  deal: 'revshare' | 'cpa' | 'hybrid';
+  revsharePct: number;
+  cpaUsd: number;
+  cpaMinUsd: number;
+  active: boolean;
+  clicks: number;
+  createdAt: number;
+  note?: string;
+}
+
 export interface Settings {
   id: 'global';
   /** sign-in protection for the back office: staff may only sign in from these addresses (empty: anywhere), and how long an idle session lasts */
@@ -746,6 +774,8 @@ export interface Settings {
    * sign-ins, bets, deposits or withdrawals) from `from` (now if unset) until it's switched off. A notice is a strip
    * across the top of every page between its start and end, e.g. planned downtime.
    */
+  /** affiliates: partners who send players, their deal and the clicks on their links */
+  affiliates?: Affiliate[];
   site?: {
     maintenance?: { on: boolean; title: string; message: string; from?: number; backAt?: number };
     notice?: { on: boolean; text: string; tone: 'info' | 'warning' | 'success'; startsAt?: number; endsAt?: number; link?: string };
