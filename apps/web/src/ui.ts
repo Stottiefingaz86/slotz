@@ -230,3 +230,18 @@ if (typeof document !== 'undefined')
     },
     true,
   );
+
+/**
+ * A game's address on the site you're on. The server builds launch links from its PUBLIC_URL; while the casino moves to
+ * a new domain (or is open on two), a link to the other address would be refused inside our frame, so the game opens
+ * from this site instead (same server, same session).
+ */
+export function onThisSite(url: string) {
+  try {
+    const u = new URL(url, location.href);
+    if (u.origin !== location.origin && /\/games\//.test(u.pathname)) return location.origin + u.pathname + u.search + u.hash;
+  } catch {
+    /* not a full address: leave it */
+  }
+  return url;
+}

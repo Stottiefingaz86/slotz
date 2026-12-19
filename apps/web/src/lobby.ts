@@ -34,7 +34,7 @@ import { openWallet, setWalletPayments, type WalletCtx } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
-import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, pct, toast } from './ui.js';
+import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, onThisSite, pct, toast } from './ui.js';
 import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
 import { startMonitoring } from '../../../packages/shell/src/monitor.js';
 startMonitoring('lobby');
@@ -4127,7 +4127,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     const s = tourId
       ? await state.api.call<{ launchUrl: string }>('lobby', 'tournamentLaunch', { id: tourId, gameId, playerId: state.player, currency: state.currency, lobbyUrl: location.href })
       : await state.api.call<{ launchUrl: string }>('lobby', 'launch', { gameId, playerId: state.player, currency: state.currency, mode, lobbyUrl: location.href, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, screen: `${screen.width}×${screen.height}`, freeRoundId: grant || undefined });
-    url = s.launchUrl;
+    url = onThisSite(s.launchUrl);
   } catch (e) {
     toast(errMsg(e), 'err');
     return;
@@ -5242,7 +5242,7 @@ async function myRoundModal(id: string) {
   const src = g?.thumb ?? g?.tile;
   const stage =
     rec.kind === 'game'
-      ? `<div class="rp-frame"><iframe src="${esc(rec.launchUrl!)}" title="Round replay" allow="autoplay; fullscreen"></iframe><span class="rp-badge"><i></i>Replay</span></div>`
+      ? `<div class="rp-frame"><iframe src="${esc(onThisSite(rec.launchUrl!))}" title="Round replay" allow="autoplay; fullscreen"></iframe><span class="rp-badge"><i></i>Replay</span></div>`
       : rec.ok
         ? recordStage(rec)
         : `<div class="mr-none">This round can’t be drawn again${rec.reason ? ` (${esc(String(rec.reason))})` : ''}. Its result stands, and the proof below still checks it.</div>`;

@@ -12,7 +12,7 @@ import { recordStage, type RoundRec } from './replay.js';
 import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
 import { barChart, C, lineChart } from './charts.js';
 import { rtpVerdict } from '../../../packages/platform/src/platform.js';
-import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, pct, shortDay, toast, usd } from './ui.js';
+import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, onThisSite, pct, shortDay, toast, usd } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 import { brandingPage } from './branding.js';
 import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -2629,7 +2629,7 @@ async function replayModal(id: string) {
   const place = w ? [w.city, w.region && w.region !== w.city ? w.region : '', countryName(w.country)].filter(Boolean).join(', ') : '';
   const device = w ? [w.kind, w.model && w.model !== w.kind ? w.model : ''].filter(Boolean).join(' · ') || w.label : '';
   const stage = rec.kind === 'game'
-    ? `<div class="rp-frame"><iframe src="${esc(rec.launchUrl!)}" title="Round replay" allow="autoplay; fullscreen"></iframe><span class="rp-badge"><i></i>Recorded round</span></div>
+    ? `<div class="rp-frame"><iframe src="${esc(onThisSite(rec.launchUrl!))}" title="Round replay" allow="autoplay; fullscreen"></iframe><span class="rp-badge"><i></i>Recorded round</span></div>
        <p class="rp-cap">The game plays this round back exactly as it landed, then stops. Spinning again inside it doesn’t bet: it plays the same round.</p>`
     : rec.ok ? recordStage(rec) : `<div class="vres bad"><b>Can't rebuild this round:</b> ${esc(rec.reason ?? 'the record doesn’t match')}</div>`;
   const { panel } = modal(
