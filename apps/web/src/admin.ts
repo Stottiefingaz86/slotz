@@ -547,7 +547,7 @@ async function surveysTab(tabs: (live: number) => string) {
   }));
   $$('[data-sv-send]').forEach((b) => b.addEventListener('click', async () => {
     const x = r.surveys.find((y) => y.id === b.dataset.svSend)!;
-    if (!(await confirmDialog(`Send “${x.title}” to ${num(x.target)} player${x.target === 1 ? '' : 's'} (${x.segmentName})? It shows in their lobby from their next visit. Once sent, its questions can’t be changed.`, 'Send survey'))) return;
+    if (!(await confirmDialog(`Send “${x.title}” to ${num(x.target)} player${x.target === 1 ? '' : 's'} (${x.segmentName})? It shows in their lobby from their next visit.${x.rewardUsd ? ` Each gets $${x.rewardUsd} for finishing: up to $${(x.rewardUsd * x.target).toLocaleString('en-US')} if they all answer.` : ''} Once sent, its questions can’t be changed, and your alert channels are told it went out.`, 'Send survey'))) return;
     try {
       await call('surveyStatus', { id: x.id, status: 'live' });
       toast('Survey sent', 'ok');
@@ -617,7 +617,7 @@ function surveyDialog(sv: SvRow | null, segs: { total: number; segments: SegRow[
       ${editing || sv ? '' : `<div class="sv-tpl"><span class="muted small">Start from a template</span><div>${SV_TEMPLATES.map((t) => `<button type="button" data-tpl="${t.key}"><b>${esc(t.label)}</b><small>${esc(t.blurb)}</small></button>`).join('')}</div></div>`}
       <section class="sx-group sx-stack"><label>Title<input name="title" maxlength="80" value="${esc(sv?.title ?? '')}" placeholder="e.g. How are we doing?"></label><label>Intro (optional)<input name="intro" maxlength="240" value="${esc(sv?.intro ?? '')}" placeholder="e.g. Two quick questions. It takes 30 seconds."></label></section>
       <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Who</b><small>A segment (Marketing → Segments)</small></span><span class="sx-sel cmp-who"><select name="segmentId">${segOpts(sv?.segmentId)}</select></span></label>
-        <label class="sx-row"><span class="sx-t"><b>Thank-you reward</b><small>Cash when they finish. Leave at 0 for none</small></span><span class="sx-in pre"><input name="rewardUsd" type="number" min="0" max="100" step="any" value="${sv?.rewardUsd ?? 0}"><i>$</i></span></label></section>
+        <label class="sx-row"><span class="sx-t"><b>Thank-you reward</b><small>Cash when they finish, up to $50 (confirmed accounts only). An owner or admin sends surveys that pay</small></span><span class="sx-in pre"><input name="rewardUsd" type="number" min="0" max="50" step="any" value="${sv?.rewardUsd ?? 0}"><i>$</i></span></label></section>
       <div class="sv-qs" data-qs></div>
       <div class="sv-add"><span class="muted small">Add a question</span><div>${(Object.keys(SV_TYPES) as SvQ['type'][]).map((t) => `<button type="button" class="btn ghost sm" data-addq="${t}">${esc(SV_TYPES[t])}</button>`).join('')}</div></div>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${editing ? 'Save draft' : 'Save as draft'}</button></div>

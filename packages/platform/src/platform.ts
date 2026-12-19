@@ -349,7 +349,7 @@ export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   const n = t.note ?? '';
   // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
   if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
-  return /^(reward|rain|mission|race|commission|level|chest|tip|gift|campaign):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+  return /^(reward|rain|mission|race|commission|level|chest|tip|gift|campaign|survey):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
 }
 
 /** the request details worth keeping on a game session (trimmed; nothing the browser could use to inject) */
@@ -6737,6 +6737,20 @@ export class Platform {
       ),
     };
   }
+  /**
+   * Survey words go to players as if from the casino, so a hijacked staff account must not be able to use one for
+   * phishing: no links, emails, phone numbers or wallet addresses (the chat filter), and nothing asking for
+   * passwords, codes, card or bank details, seed phrases or for money to be sent somewhere.
+   */
+  private screenSurveyText(text: string, where: string) {
+    if (!text) return;
+    const v = screenChat(text, { ...DEFAULT_CHAT_RULES, maxLen: 300, maxMentions: 0 });
+    if (v.verdict === 'block') throw new PlatformError('BAD_REQUEST', `${where}: ${String(v.reason ?? 'not allowed').replace(/ in chat/g, ' in surveys').replace('so it wasn’t sent', 'so it can’t be used')}`);
+    if (/\b(pass ?words?|pass ?codes?|pins?|2fa|otp|one[- ]time code|verification code|security code|auth(entication)? code|log ?in details|sign[- ]in details|card (number|details)|cvv|cvc|expiry date|bank (details|account)|account number|iban|sort code|routing number|seed phrase|recovery phrase|secret phrase|private key|mnemonic|social security|ssn|passport number)\b/i.test(text))
+      throw new PlatformError('BAD_REQUEST', `${where}: surveys can’t ask for passwords, codes, card or bank details, seed phrases or ID numbers. Players are told we never ask for these.`);
+    if (/\b(send|transfer|move)\b[^?]{0,40}\b(btc|eth|usdt|usdc|sol|ltc|doge|crypto|coins?|tokens?|funds|money)\b/i.test(text) || /\b(to|into)\s+(this|our|my|that|the following)\s+(wallet|address)\b/i.test(text))
+      throw new PlatformError('BAD_REQUEST', `${where}: surveys can’t ask players to send money anywhere.`);
+  }
   async saveSurvey(input: Partial<Survey>, actor: string) {
     const cur = await this.settings();
     const list = [...(cur.surveys ?? [])];
@@ -6755,15 +6769,19 @@ export class Platform {
       const text = String(q?.text ?? '').trim().slice(0, 200);
       if (!text) throw new PlatformError('BAD_REQUEST', `Question ${n + 1}: write the question`);
       const out: SurveyQ = { id: String(q?.id || randomId('q_')).slice(0, 24), type, text, required: q?.required !== false };
+      this.screenSurveyText(text, `Question ${n + 1}`);
       if (type === 'choice' || type === 'multi') {
-        const ch = [...new Set((Array.isArray(q?.choices) ? q.choices : []).map((c) => String(c).trim().slice(0, 60)).filter(Boolean))];
+        const ch = [...new Set((Array.isArray(q?.choices) ? q.choices : []).map((c) => String(c).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60)).filter(Boolean))];
         if (ch.length < 2) throw new PlatformError('BAD_REQUEST', `Question ${n + 1}: give at least two answers to choose from`);
+        ch.forEach((c) => this.screenSurveyText(c, `Question ${n + 1}, answer “${c}”`));
         out.choices = ch.slice(0, 8);
       }
       return out;
     });
+    this.screenSurveyText(title, 'Title');
+    this.screenSurveyText(String(input.intro ?? '').trim(), 'Intro');
     const rewardUsd = Number(input.rewardUsd ?? 0);
-    if (!(rewardUsd >= 0 && rewardUsd <= 100)) throw new PlatformError('BAD_REQUEST', 'Thank-you reward: $0 to $100');
+    if (!(rewardUsd >= 0 && rewardUsd <= 50)) throw new PlatformError('BAD_REQUEST', 'Thank-you reward: $0 to $50');
     const segmentId = input.segmentId ? String(input.segmentId) : undefined;
     if (segmentId && !(cur.segments ?? []).some((x) => x.id === segmentId)) throw new PlatformError('BAD_REQUEST', 'That segment no longer exists');
     const sv: Survey = { ...(prev ?? { id: randomId('sv_'), createdAt: this.now(), by: actor, status: 'draft' as const }), title, intro: String(input.intro ?? '').trim().slice(0, 240) || undefined, questions, segmentId, rewardUsd: rewardUsd ? Math.round(rewardUsd * 100) / 100 : undefined, updatedAt: this.now() };
@@ -6773,14 +6791,27 @@ export class Platform {
     await this.audit(actor, i >= 0 ? 'survey.update' : 'survey.create', sv.id, { title });
     return sv;
   }
-  async setSurveyStatus(id: string, status: string, actor: string) {
+  async setSurveyStatus(id: string, status: string, actor: string, canPay = false) {
     if (!['live', 'closed'].includes(status)) throw new PlatformError('BAD_REQUEST', 'status');
     const cur = await this.settings();
     const sv = (cur.surveys ?? []).find((x) => x.id === id);
     if (!sv) throw new PlatformError('NOT_FOUND', 'survey');
+    // a survey that pays a reward moves money: only staff who can adjust balances (owner, admin) may send it
+    if (status === 'live' && sv.rewardUsd && !canPay) throw new PlatformError('FORBIDDEN', 'This survey pays a thank-you reward, so an owner or admin has to send it.');
+    // the words are checked again on send, in case the rules have tightened since it was saved
+    if (status === 'live') {
+      this.screenSurveyText(sv.title, 'Title');
+      if (sv.intro) this.screenSurveyText(sv.intro, 'Intro');
+      sv.questions.forEach((q, n) => (this.screenSurveyText(q.text, `Question ${n + 1}`), (q.choices ?? []).forEach((c) => this.screenSurveyText(c, `Question ${n + 1}`))));
+    }
     const next: Survey = { ...sv, status: status as Survey['status'], ...(status === 'live' ? { sentAt: sv.sentAt ?? this.now(), closedAt: undefined } : { closedAt: this.now() }) };
     await this.store.put('settings', { ...cur, surveys: (cur.surveys ?? []).map((x) => (x.id === id ? next : x)), id: 'global' });
     await this.audit(actor, status === 'live' ? 'survey.send' : 'survey.close', id, { title: sv.title });
+    // every survey going live is announced to the alert channels, so a send nobody expected is seen at once
+    if (status === 'live') {
+      const target = (await this.surveys()).surveys.find((x) => x.id === id)?.target ?? 0;
+      await this.raiseAlert({ id: `survey:${id}:${this.now()}`, rule: 'surveySent', level: 'info', area: 'Marketing', title: `Survey “${sv.title}” sent by ${actor}`, detail: `${target.toLocaleString('en-US')} players will see it in the lobby${sv.rewardUsd ? `, with a $${sv.rewardUsd} thank-you (up to $${(sv.rewardUsd * target).toLocaleString('en-US')} in total)` : ''}. Not expected? Close it in Insights → Player experience → Surveys.`, link: '#/cx/surveys' }).catch(() => undefined);
+    }
     return next;
   }
   async deleteSurvey(id: string, actor: string) {
@@ -6860,6 +6891,13 @@ export class Platform {
       const p = await this.player(`${operatorId}:${externalId}`);
       const sv = ((await this.settings()).surveys ?? []).find((x) => x.id === id && x.status === 'live');
       if (!sv) throw new PlatformError('BAD_REQUEST', 'This survey has closed. Thanks anyway!');
+      if (p.blocked || p.test) throw new PlatformError('FORBIDDEN', 'This survey isn’t for this account.');
+      // only players the survey is aimed at may answer it, even by calling the API directly
+      const profNow = (await this.store.get('profiles', p.id)) as PlayerProfile | undefined;
+      if (sv.segmentId) {
+        const seg = ((await this.settings()).segments ?? []).find((x) => x.id === sv.segmentId);
+        if (!seg || !segMatch(seg, segFacts(p, profNow, this.now()))) throw new PlatformError('FORBIDDEN', 'This survey isn’t for this account.');
+      }
       const aid = `${sv.id}:${p.id}`;
       if (p.cx?.surveys?.[sv.id]?.done || (await this.store.get('surveyAnswers', aid))) throw new PlatformError('BAD_REQUEST', 'You’ve already answered this one. Thank you!');
       const answers: SurveyAnswer['answers'] = {};
@@ -6881,10 +6919,10 @@ export class Platform {
           const list = (Array.isArray(v) ? v : [v]).map(String).filter((c) => q.choices?.includes(c));
           if (!list.length) throw new PlatformError('BAD_REQUEST', `Pick at least one answer for: ${q.text}`);
           answers[q.id] = [...new Set(list)];
-        } else answers[q.id] = String(v).replace(/\s+/g, ' ').trim().slice(0, 1000);
+        } else answers[q.id] = String(v).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1000);
       }
       const words = sv.questions.filter((q) => q.type === 'text' && answers[q.id]).map((q) => String(answers[q.id])).join('. ');
-      const prof = (await this.store.get('profiles', p.id)) as PlayerProfile | undefined;
+      const prof = profNow;
       const rec: SurveyAnswer = { id: aid, campaignId: sv.id, playerId: p.id, operatorId: p.operatorId, at: this.now(), answers, vipLevel: prof?.vipLevel ?? 0, ...(words ? { textScore: sentiment(words).score } : {}) };
       await this.store.put('surveyAnswers', rec);
       // their latest scores, shown on their Player 360 and used by segments later
@@ -6893,7 +6931,8 @@ export class Platform {
       p.cx = { ...(p.cx ?? {}), surveys: { ...(p.cx?.surveys ?? {}), [sv.id]: { at: this.now(), done: true } }, ...(npsQ ? { nps: answers[npsQ.id] as number, npsAt: this.now() } : {}), ...(ratings.length ? { csat: Math.round((ratings.reduce((a, x) => a + x, 0) / ratings.length) * 10) / 10, csatAt: this.now() } : {}) };
       await this.store.put('players', p);
       let rewardUsd = 0;
-      if (sv.rewardUsd && sv.rewardUsd > 0) {
+      // the thank-you goes to real accounts only: an email account must have confirmed its email (no farming with throwaways)
+      if (sv.rewardUsd && sv.rewardUsd > 0 && (!p.email || p.verified)) {
         rewardUsd = sv.rewardUsd;
         await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(rewardUsd * MICRO), p.currency), `survey: ${sv.title}`.slice(0, 80), 'system:survey');
         await this.note(p.id, 'reward.claimed', { rewardId: `survey:${sv.id}`, amountUsd: rewardUsd });

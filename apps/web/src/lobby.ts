@@ -4312,7 +4312,8 @@ function openSurvey() {
     if (step < 0) {
       box.innerHTML = `<div class="sv-intro"><span class="lo-ic">${svg('heart')}</span><h2>${esc(sv.title)}</h2><p>${esc(sv.intro ?? 'We read every answer. It helps us make Raw Casino better for you.')}</p>
         <div class="sv-meta"><span>${n} question${n === 1 ? '' : 's'}</span><span>About ${Math.max(1, Math.round(n * 0.3))} minute${n > 4 ? 's' : ''}</span>${sv.rewardUsd ? `<span class="sv-gift">$${sv.rewardUsd} when you finish</span>` : ''}</div>
-        <div class="lo-btns"><button class="lo-cancel" data-sv-later>Not now</button><button class="lo-go" data-sv-start>Start</button></div></div>`;
+        <div class="lo-btns"><button class="lo-cancel" data-sv-later>Not now</button><button class="lo-go" data-sv-start>Start</button></div>
+        <p class="sv-safe">${svg('shield')} We never ask for your password, codes, card details or seed phrase in a survey.</p></div>`;
       box.querySelector('[data-sv-start]')!.addEventListener('click', next);
       box.querySelector('[data-sv-later]')!.addEventListener('click', close);
       return;

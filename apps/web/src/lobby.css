@@ -5591,3 +5591,5 @@ body:has(.modal) .xr-alert { display: none !important; }
 .sv .lo-btns.one { grid-template-columns: 1fr; }
 .sv .lo-go:disabled { opacity: .4; cursor: default; }
 @media (max-width: 480px) { .sv-nps { grid-template-columns: repeat(6, 1fr); } .sv-stars button { width: 48px; height: 48px; } }
+.sv-safe { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 0 !important; font-size: 12px !important; color: var(--text-2); }
+.sv-safe .ic { width: 14px; height: 14px; flex: none; }

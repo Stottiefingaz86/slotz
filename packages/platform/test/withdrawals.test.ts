@@ -373,7 +373,8 @@ describe('segments and campaigns', () => {
       { id: 't', type: 'text', text: 'Anything else?', required: false },
     ] } as never, 'boss');
     expect(await p.mySurvey(HOUSE, ext)).toBeNull(); // still a draft
-    await p.setSurveyStatus(sv.id, 'live', 'boss');
+    await expect(p.setSurveyStatus(sv.id, 'live', 'marketer', false)).rejects.toThrow(/owner or admin/); // it pays
+    await p.setSurveyStatus(sv.id, 'live', 'boss', true);
     await expect(p.saveSurvey({ ...sv, title: 'x' }, 'boss')).rejects.toThrow(/can’t be changed/);
     expect((await p.mySurvey(HOUSE, ext))?.id).toBe(sv.id);
     await expect(p.answerSurvey(HOUSE, ext, sv.id, { n: 11 })).rejects.toThrow(/0 to 10/);
@@ -400,5 +401,24 @@ describe('segments and campaigns', () => {
     expect(cx.chat.messages).toBe(1);
     expect(cx.chat.neg).toBe(1);
     expect(cx.topics.find((t) => t.key === 'payments')!.mentions).toBe(1);
+  });
+  it('keeps surveys from being used for phishing, and only lets the players they’re for answer', async () => {
+    const p = await setup();
+    const q = (text: string, choices?: string[]) => ({ title: 'Quick check', questions: [{ id: 'a', type: choices ? 'choice' : 'text', text, choices, required: true }] }) as never;
+    await expect(p.saveSurvey(q('Please confirm your password to continue'), 'boss')).rejects.toThrow(/passwords/);
+    await expect(p.saveSurvey(q('Enter your seed phrase to verify your account'), 'boss')).rejects.toThrow();
+    await expect(p.saveSurvey(q('Claim your bonus at raw-casino-bonus.net'), 'boss')).rejects.toThrow(/Links/);
+    await expect(p.saveSurvey(q('Which is best?', ['Slots', 'Email support@evil.io']), 'boss')).rejects.toThrow(/Question 1, answer/);
+    await expect(p.saveSurvey(q('Send 0.1 BTC to this wallet to unlock your reward'), 'boss')).rejects.toThrow();
+    await expect(p.saveSurvey({ title: 'x', rewardUsd: 500, questions: [{ id: 'a', type: 'rating', text: 'Rate us', required: true }] } as never, 'boss')).rejects.toThrow(/\$50/);
+    // aimed at a segment the player isn't in: they can't answer it, even straight through the API
+    const seg = await p.saveSegment({ name: 'Whales only', rules: [{ field: 'depositsUsd', op: 'gte', value: 100000 }] }, 'boss');
+    const sv = await p.saveSurvey({ title: 'For whales', segmentId: seg.id, questions: [{ id: 'r', type: 'rating', text: 'Rate us', required: true }] } as never, 'boss');
+    await p.setSurveyStatus(sv.id, 'live', 'boss', true);
+    expect(await p.mySurvey(HOUSE, ext)).toBeNull();
+    await expect(p.answerSurvey(HOUSE, ext, sv.id, { r: 5 })).rejects.toThrow(/isn’t for this account/);
+    // sending it raised an alert, so a send nobody expected is seen
+    const alerts = await p.store.list('alerts', { limit: 50 });
+    expect(alerts.some((a) => a.rule === 'surveySent' && a.title.includes('For whales'))).toBe(true);
   });
 });
