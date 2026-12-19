@@ -5068,4 +5068,42 @@ new MutationObserver(edgeAll).observe(document.body, { childList: true, subtree:
 addEventListener('resize', edgeAll);
 
 // ?preview=spins shows the "free spins are ready" popup a few seconds after load, to see it without a real first deposit
+// a password reset link from support (?reset=…): pick a new password, then sign in with it
+{
+  const token = new URLSearchParams(location.search).get('reset');
+  if (token) {
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => {
+      const { panel, close } = modal(
+        `<div class="lo"><span class="lo-ic">${svg('lock')}</span><h2>Choose a new password</h2><p>Support sent you this link. Your new password signs you out on every other device.</p>
+         <form class="lo-form" data-rp><input type="password" name="next" autocomplete="new-password" placeholder="New password" minlength="8" required><input type="password" name="again" autocomplete="new-password" placeholder="Type it again" minlength="8" required><p class="lo-err" data-rp-err hidden></p>
+         <div class="lo-btns"><button type="button" class="lo-cancel" data-lo-no>Not now</button><button class="lo-go">Save password</button></div></form></div>`,
+        { sheet: true },
+      );
+      panel.classList.add('lo-panel');
+      panel.querySelector('[data-lo-no]')!.addEventListener('click', close);
+      const form = panel.querySelector<HTMLFormElement>('[data-rp]')!;
+      const err = panel.querySelector<HTMLElement>('[data-rp-err]')!;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = new FormData(form);
+        const next = String(f.get('next') ?? '');
+        err.hidden = true;
+        if (next !== String(f.get('again') ?? '')) {
+          err.textContent = 'The two passwords don’t match.';
+          err.hidden = false;
+          return;
+        }
+        try {
+          await state.api.call('lobby', 'resetPassword', { token, next });
+          close();
+          toast('Password saved. Sign in with your new password.', 'ok');
+        } catch (er) {
+          err.textContent = (er as Error).message || 'That didn’t work. Ask support for a new link.';
+          err.hidden = false;
+        }
+      });
+    }, 600);
+  }
+}
 if (new URLSearchParams(location.search).get('preview') === 'spins') setTimeout(() => spinsReady(welcome.minUsd, welcome), 4000);

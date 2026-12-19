@@ -593,6 +593,8 @@ function roundsTable(rows: Round[], compact = false) {
       .join('')}</tbody></table>`;
 }
 
+const STATUS_NAMES: Record<'suspended' | 'excluded' | 'closed', string> = { suspended: 'Suspended', excluded: 'Self-excluded', closed: 'Closed' };
+
 /** Player 360 → Bets: the filters, kept while you move between tabs on the same player */
 const betF = { player: '', idLike: '', game: '', from: '', to: '', result: '', mode: '', off: 0 };
 const localInput = (t: number) => {
@@ -1428,7 +1430,7 @@ async function playerPage(id: string, tab = 'overview') {
   const pills = [
     p.email ? (d.security.verified ? pill('Email confirmed', 'ok') : pill('Email not confirmed', 'warn')) : pill('Visitor (no account)'),
     p.test ? pill('Test account') : '',
-    p.blocked ? pill(`Blocked${p.blockedReason ? `: ${p.blockedReason}` : ''}`, 'bad') : '',
+    p.blocked ? pill(`${STATUS_NAMES[p.blockKind ?? 'suspended']}${p.blockedUntil ? ` until ${new Date(p.blockedUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`, 'bad') : pill('Active', 'ok'),
     d.security.lockedUntil ? pill(`Sign-in locked until ${new Date(d.security.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, 'warn') : '',
     p.email ? (d.security.tfa ? pill('2FA on', 'ok') : pill('2FA off')) : '',
     pill(`VIP ${d.vip.level}`),
@@ -1436,25 +1438,19 @@ async function playerPage(id: string, tab = 'overview') {
   ].join('');
   const tags = (p.tags ?? []).map((t) => `<span class="tag">#${esc(t)}</span>`).join('');
   const canW = can('players:write');
+  // the header keeps two buttons; everything else sits in the tab it belongs to (Wallet, Bonuses, Security, Support)
   const acts = [
-    can('wallet:adjust') && d.walletMode === 'internal' ? '<button class="btn ghost sm" data-adjust>Give or take cash</button>' : '',
-    can('rgs:write') ? '<button class="btn ghost sm" data-give>Give free spins</button>' : '',
-    canW && d.security.lockedUntil ? '<button class="btn ghost sm" data-sup="unlock">Lift sign-in lock</button>' : '',
-    canW && d.security.tfa ? '<button class="btn ghost sm" data-sup="resetTfa">Remove 2FA</button>' : '',
-    canW && p.email ? '<button class="btn ghost sm" data-sup="signOut">Sign out everywhere</button>' : '',
-    canW && p.email ? '<button class="btn ghost sm" data-kyc>KYC</button>' : '',
-    canW ? '<button class="btn gold sm" data-msgp>Message</button>' : '',
-    canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute in chat' : 'Mute in chat'}</button>` : '',
-    canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'danger'}" data-block>${p.blocked ? 'Unblock' : 'Block'}</button>` : '',
+    canW ? '<button class="btn ghost sm" data-msgp>Message</button>' : '',
+    canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'ghost'}" data-block>${p.blocked ? 'Reopen account' : 'Account status'}</button>` : '',
   ].join('');
-  const TABS: [string, string][] = [['overview', 'Overview'], ['txs', 'Wallet'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['bonuses', 'Bonuses'], ['activity', `Activity <small>${num(d.events.length)}</small>`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['support', 'Support &amp; chat'], ['history', 'History']];
+  const TABS: [string, string][] = [['overview', 'Overview'], ['txs', 'Wallet'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['bonuses', 'Bonuses'], ['security', `Security${d.security.lockedUntil ? ' <small class="warn">locked</small>' : ''}`], ['activity', `Activity <small>${num(d.events.length)}</small>`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['support', 'Support &amp; chat'], ['history', 'History']];
   // what needs a look, in plain words, with the fix next to it
   const alerts: string[] = [];
   if (d.flags.sharedDevice) {
     const others = d.flags.sharedWith.map((o) => `<a href="#/players/${encodeURIComponent(o.id)}">${esc(o.name)}</a>`).join(', ') || 'another account';
     alerts.push(`<div class="p3-alert warn"><b>${d.flags.rainPaused ? 'Can’t join rain' : 'Shares a device'}</b><span>This browser is also used by ${others}. ${d.flags.rainPaused ? 'Rain allows one account per device (Promotions &amp; VIP → Rain), so this account sits out until someone checks it.' : 'Rain is open to every account right now (one account per device is off).'} A household or a tester is fine; several new accounts farming bonuses is not.</span>${canW ? `<button class="btn gold sm" data-devok>Looks fine</button>` : ''}</div>`);
   }
-  if (p.blocked) alerts.push(`<div class="p3-alert bad"><b>Blocked</b><span>${esc(p.blockedReason || 'No reason given.')} They can’t sign in or play.</span></div>`);
+  if (p.blocked) alerts.push(`<div class="p3-alert bad"><b>${STATUS_NAMES[p.blockKind ?? 'suspended']}</b><span>${esc(p.blockedReason || 'No reason given.')} They can’t sign in or play${p.blockedUntil ? `; it reopens by itself on ${dateTime(p.blockedUntil)}` : ' until staff reopen it'}.</span></div>`);
   if (p.kyc === 'required') alerts.push(`<div class="p3-alert warn"><b>KYC required</b><span>Withdrawals wait until their documents are checked.</span></div>`);
   if (d.security.lockedUntil) alerts.push(`<div class="p3-alert warn"><b>Sign-in locked</b><span>Too many wrong passwords. It lifts by itself at ${new Date(d.security.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.</span></div>`);
   if ((p.chatMute?.until ?? 0) > Date.now()) alerts.push(`<div class="p3-alert"><b>Muted in chat</b><span>Until ${dateTime(p.chatMute!.until)}${p.chatMute!.reason ? `: ${esc(p.chatMute!.reason)}` : ''}.</span></div>`);
@@ -1536,7 +1532,7 @@ async function playerPage(id: string, tab = 'overview') {
         ${bonusRows.length ? `<table class="tbl"><tbody>${bonusRows.map(([k, v]) => `<tr><td>${esc(BONUS_NAMES[k] ?? k)}</td><td class="r num">${m(v)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No bonuses claimed yet.</div>'}
         ${d.money.staffAdjust ? `<p class="muted small">Staff adjustments (not bonuses): ${m(d.money.staffAdjust)}</p>` : ''}
       </div>
-      <div class="card"><div class="card-h"><h2>Free spins</h2><span class="muted small">won ${m(d.money.freeSpinWins)}</span></div>
+      <div class="card"><div class="card-h"><h2>Free spins</h2><span class="muted small">won ${m(d.money.freeSpinWins)}</span>${can('rgs:write') ? '<button class="btn ghost xs" data-give>Give free spins</button>' : ''}</div>
         ${d.grants.length ? `<table class="tbl"><thead><tr><th>Given</th><th>Campaign</th><th>Games</th><th class="r">Played</th><th class="r">Won</th><th>Status</th></tr></thead><tbody>${d.grants.map((g) => `<tr><td class="nowrap muted">${ago(g.createdAt)}</td><td>${esc(g.campaignId)}</td><td class="small">${g.gameIds.map((x) => esc(gameName(x))).join(', ')}</td><td class="r num">${g.used} / ${g.total}</td><td class="r num">${money(g.won, g.currency)}</td><td>${pill(g.status)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No free spins given.</div>'}
       </div>
     </section>`;
@@ -1548,13 +1544,29 @@ async function playerPage(id: string, tab = 'overview') {
     const det = a.detail ? Object.entries(a.detail).filter(([, v]) => v !== undefined && typeof v !== 'object').map(([k, v]) => `${k}: ${k === 'amount' ? m(Number(v)) : v}`).join(' · ') : '';
     return `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(P_ACTIONS[a.action] ?? a.action)}</td><td class="small">${esc(a.actor.startsWith('player:') ? 'the player' : a.actor)}</td><td class="small muted">${esc(det)}</td></tr>`;
   }).join('')}</tbody></table>` : '<div class="empty small">Nothing recorded yet.</div>'}</div>`;
-  const body: Record<string, string> = { overview, bets, txs, bonuses, activity, notes, support, history };
+  const secRow = (t: string, sub: string, btn: string) => `<div class="p3-srow"><div><b>${t}</b><span class="muted small">${sub}</span></div>${btn}</div>`;
+  const security = `<section class="cols2">
+      <div class="card"><div class="card-h"><h2>Sign-in</h2></div>
+        ${secRow('Sign-in lock', d.security.lockedUntil ? `Locked after too many wrong passwords or 2FA codes. Lifts by itself at ${new Date(d.security.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : 'Not locked. 8 wrong passwords or codes lock the account for 15 minutes.', canW && d.security.lockedUntil ? '<button class="btn gold sm" data-sup="unlock">Unlock now</button>' : '<span class="pill ok">Open</span>')}
+        ${secRow('Password reset', p.resetUntil && p.resetUntil > Date.now() ? `A reset link is open until ${dateTime(p.resetUntil)}.` : 'Make a one-time link (24 hours) for a player who can’t sign in, and send it to them yourself.', canW && p.email ? '<button class="btn ghost sm" data-reset>Make reset link</button>' : '')}
+        ${secRow('Two-factor (2FA)', d.security.tfa ? 'On: an authenticator code is asked at sign-in.' : 'Off.', canW && d.security.tfa ? '<button class="btn ghost sm" data-sup="resetTfa">Remove 2FA</button>' : '')}
+        ${secRow('Devices', 'Sign them out on every device, e.g. if they think someone else has their password.', canW && p.email ? '<button class="btn ghost sm" data-sup="signOut">Sign out everywhere</button>' : '')}
+      </div>
+      <div class="card"><div class="card-h"><h2>Account</h2></div>
+        ${secRow('Status', p.blocked ? `${STATUS_NAMES[p.blockKind ?? 'suspended']}: ${esc(p.blockedReason ?? '')}${p.blockedUntil ? ` · reopens ${dateTime(p.blockedUntil)}` : ''}` : 'Active: can sign in, deposit and play.', canW ? `<button class="btn ${p.blocked ? 'gold' : 'ghost'} sm" data-block>${p.blocked ? 'Reopen' : 'Change'}</button>` : '')}
+        ${secRow('Identity (KYC)', p.kyc === 'verified' ? 'Verified.' : p.kyc === 'required' ? 'Required: withdrawals wait for documents.' : 'Not asked for.', canW && p.email ? '<button class="btn ghost sm" data-kyc>Change</button>' : '')}
+        ${secRow('Email', p.email ? `${esc(p.email)} · ${d.security.verified ? 'confirmed' : 'not confirmed'}` : 'Visitor without an account.', '')}
+        ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
+      </div>
+    </section>`;
+  const body: Record<string, string> = { overview, bets, txs, bonuses, security, activity, notes, support, history };
 
   page(`
     <a href="#/players" class="back muted">← Players</a>
     <div class="card p3-head">
       <div class="p3-who"><span class="p3-av">${esc((p.name ?? p.externalId).slice(0, 1).toUpperCase())}</span>
-        <div><h1>${esc(p.name ?? p.externalId)}</h1><p class="muted small">${esc(p.email ?? p.externalId)} · joined ${ago(p.createdAt)} · last seen ${ago(p.lastSeenAt)}</p>
+        <div><h1>${esc(p.name ?? p.externalId)}</h1>
+        <p class="p3-idline"><button class="p3-id" data-copy="${esc(p.externalId)}" title="Copy player ID"><span>ID</span>${esc(p.externalId)}<i>Copy</i></button>${p.email ? `<span class="muted small">${esc(p.email)}</span>` : ''}<span class="muted small">joined ${ago(p.createdAt)} · last seen ${ago(p.lastSeenAt)}</span></p>
         <div class="p3-pills">${pills}</div>
         <div class="p3-tags">${tags}${canW ? `<button class="btn ghost xs" data-tags>${(p.tags ?? []).length ? 'Edit tags' : '+ Tag'}</button>` : ''}</div></div></div>
       <div class="p3-acts">${acts}</div>
@@ -1682,27 +1694,63 @@ async function playerPage(id: string, tab = 'overview') {
       }
     });
   }));
-  $('[data-block]')?.addEventListener('click', () => {
+  // account status: active, suspended, self-excluded (both can end by themselves) or closed; a reason is always kept
+  $$('[data-block]').forEach((bb) => bb.addEventListener('click', async () => {
     if (p.blocked) {
-      void call('setPlayerBlocked', { id, blocked: false }).then(() => {
-        toast('Player unblocked', 'ok');
+      if (!(await confirmDialog(`Reopen ${p.name ?? p.externalId}’s account? They can sign in and play again straight away.`))) return;
+      try {
+        await call('setPlayerBlocked', { id, blocked: false, reason: 'reopened by staff' });
+        toast('Account reopened', 'ok');
         void playerPage(id, tab);
-      });
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
       return;
     }
-    const { panel, close } = modal(`<span class="kicker">Player</span><h2>Block ${esc(p.name ?? p.externalId)}?</h2><p class="muted small">No more real-money play, and they're signed out everywhere. Their balance stays as it is.</p>
-      <form class="form" data-bl><label>Reason <small>shown to staff</small><input name="reason" required maxlength="200" placeholder="e.g. self-exclusion request, ticket #123"></label><button class="btn danger sm">Block player</button></form>`);
-    panel.querySelector('[data-bl]')!.addEventListener('submit', async (e) => {
+    const { panel, close } = modal(`<span class="kicker">Account status</span><h2>${esc(p.name ?? p.externalId)}</h2>
+      <form class="form st-form" data-bl>
+        <div class="st-opts">${(['suspended', 'excluded', 'closed'] as const).map((k, i) => `<label class="st-opt"><input type="radio" name="kind" value="${k}" ${i === 0 ? 'checked' : ''}><b>${STATUS_NAMES[k]}</b><span class="muted small">${{ suspended: 'Staff pause, e.g. while checking something. Signed out everywhere; balance kept.', excluded: 'The player asked to stop gambling. No sign-in or play until the end date.', closed: 'Closed for good. Only staff can reopen it.' }[k]}</span></label>`).join('')}</div>
+        <label data-for>For <select name="for"><option value="1">24 hours</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="182">6 months</option><option value="365">1 year</option><option value="0">Until staff reopen it</option></select></label>
+        <label>Reason <small>kept in the audit log</small><input name="reason" required maxlength="200" placeholder="e.g. self-exclusion request in ticket #123"></label>
+        <div class="st-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn danger sm">Set status</button></div>
+      </form>`);
+    const form = panel.querySelector<HTMLFormElement>('[data-bl]')!;
+    const sync = () => (form.querySelector<HTMLElement>('[data-for]')!.style.display = (new FormData(form).get('kind') === 'closed' ? 'none' : ''));
+    form.addEventListener('change', sync);
+    sync();
+    form.querySelector('[data-x]')!.addEventListener('click', close);
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const f = new FormData(form);
+      const kind = String(f.get('kind'));
+      const days = Number(f.get('for'));
       try {
-        await call('setPlayerBlocked', { id, blocked: true, reason: new FormData(e.target as HTMLFormElement).get('reason') });
+        await call('setPlayerBlocked', { id, blocked: true, kind, reason: f.get('reason'), until: kind !== 'closed' && days ? Date.now() + days * 86_400_000 : undefined });
         close();
-        toast('Player blocked', 'ok');
+        toast(`Account ${STATUS_NAMES[kind as 'closed'].toLowerCase()}`, 'ok');
         void playerPage(id, tab);
       } catch (er) {
         toast(errMsg(er), 'err');
       }
     });
+  }));
+  // a one-time reset link for a player who can't sign in: support sends it themselves (no email service yet)
+  $('[data-reset]')?.addEventListener('click', async () => {
+    try {
+      const r = await call<{ token: string; expiresAt: number }>('playerResetLink', { id });
+      const url = `${location.origin}/?reset=${r.token}`;
+      const { panel, close } = modal(`<span class="kicker">Password reset</span><h2>Link for ${esc(p.name ?? p.externalId)}</h2>
+        <p class="muted small">Send this to the player through a channel you trust (the email on the account${p.email ? `, ${esc(p.email)}` : ''}). It works once, until ${dateTime(r.expiresAt)}, and signs them out everywhere when used. Making a new link cancels this one.</p>
+        <div class="p3-pid"><code>${esc(url)}</code><button class="btn ghost xs" data-copy="${esc(url)}">Copy</button></div>
+        <div class="st-btns"><button class="btn gold sm" data-x>Done</button></div>`);
+      panel.querySelector('[data-x]')!.addEventListener('click', () => {
+        close();
+        void playerPage(id, 'security');
+      });
+      panel.querySelector<HTMLElement>('[data-copy]')!.addEventListener('click', () => void navigator.clipboard?.writeText(url).then(() => toast('Link copied', 'ok')));
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
   $('[data-give]')?.addEventListener('click', () => grantDialog(() => void playerPage(id, 'bonuses'), { operatorId: p.operatorId, playerId: p.externalId }));
   // give cash or take it back: one dialog, a reason from a short list plus the detail, all logged

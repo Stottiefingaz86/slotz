@@ -5418,3 +5418,8 @@ body:has(.modal) .xr-alert { display: none !important; }
   filter: saturate(1.5); -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; animation: tca-drift 7s ease-in-out infinite alternate; }
 .pa-glyph.card { right: 12%; width: 38%; max-width: 150px; }
 @media (prefers-reduced-motion: reduce) { .pa-glyph b { animation: none; } }
+/* the Log out pop-up with a short form (password reset from a support link) */
+.lo-form { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 6px; }
+.lo-form input { width: 100%; height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: #12161a; color: var(--text); font: inherit; font-size: 15px; }
+.lo-form input:focus { outline: none; border-color: rgba(155, 123, 255, 0.6); }
+.lo-err { margin: 0; color: #ff8a9a; font-size: 13px; text-align: center; }

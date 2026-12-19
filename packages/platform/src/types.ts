@@ -111,6 +111,12 @@ export interface Player {
   createdAt: number;
   lastSeenAt: number;
   blocked?: boolean;
+  /** why the account is shut: staff suspension, closed for good, or self-excluded at the player's request; and when it reopens by itself (none = until staff reopen it) */
+  blockKind?: 'suspended' | 'closed' | 'excluded';
+  blockedUntil?: number;
+  /** a one-time password reset link support created: its hash and when it stops working */
+  resetHash?: string;
+  resetUntil?: number;
   /** chat: spam limits and strikes (see chat.ts), and any mute staff set */
   chat?: import('./chat.js').ChatState;
   chatMute?: { until: number; reason: string; by: string };

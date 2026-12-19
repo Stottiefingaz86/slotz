@@ -963,6 +963,12 @@ export class Platform {
   async player(id: string) {
     const p = await this.store.get('players', id);
     if (!p) throw new PlatformError('NOT_FOUND', 'player');
+    // a suspension or self-exclusion with an end date lifts by itself
+    if (p.blocked && p.blockedUntil && p.blockedUntil <= this.now()) {
+      Object.assign(p, { blocked: false, blockedReason: undefined, blockKind: undefined, blockedUntil: undefined });
+      await this.store.put('players', p);
+      await this.audit('system', 'player.unblock', p.id, { reason: 'end date reached' });
+    }
     return p;
   }
 
@@ -1690,15 +1696,45 @@ export class Platform {
     return this.login(input.email, input.password);
   }
 
-  async setPlayerBlocked(id: string, blocked: boolean, actor: string, reason = '') {
+  async setPlayerBlocked(id: string, blocked: boolean, actor: string, reason = '', kind: 'suspended' | 'closed' | 'excluded' = 'suspended', untilTs?: number) {
     const p = await this.player(id);
+    if (blocked && !reason.trim()) throw new PlatformError('BAD_REQUEST', 'give a reason: it goes in the audit log');
     p.blocked = blocked;
     p.blockedReason = blocked ? reason.trim().slice(0, 200) || undefined : undefined;
+    p.blockKind = blocked ? kind : undefined;
+    p.blockedUntil = blocked && kind !== 'closed' && untilTs && untilTs > this.now() ? untilTs : undefined;
     // a blocked account is signed out everywhere straight away
     if (blocked) p.tokenVer = (p.tokenVer ?? 0) + 1;
     await this.store.put('players', p);
-    await this.audit(actor, blocked ? 'player.block' : 'player.unblock', id, reason ? { reason } : undefined);
+    await this.audit(actor, blocked ? 'player.block' : 'player.unblock', id, reason ? { reason, ...(blocked ? { kind, until: p.blockedUntil } : {}) } : undefined);
     return p;
+  }
+
+  /** support: a one-time link that lets the player set a new password (lasts 24 hours; a new one replaces the old) */
+  async playerResetLink(id: string, actor: string) {
+    const p = await this.player(id);
+    if (!p.email) throw new PlatformError('BAD_REQUEST', 'this visitor has no account to reset');
+    const token = randomHex(24);
+    p.resetHash = await sha256Hex(token);
+    p.resetUntil = this.now() + 24 * 3600_000;
+    await this.store.put('players', p);
+    await this.audit(actor, 'player.resetLink', id);
+    await this.note(p.id, 'account.security', { change: 'reset link created by support' });
+    return { token, expiresAt: p.resetUntil };
+  }
+  /** the player opens the link and picks a new password: every device is signed out and any sign-in lock lifts */
+  async resetPassword(operatorId: string, token: string, next: string, meta: ReqMeta = {}) {
+    const h = await sha256Hex(String(token ?? ''));
+    const p = ((await this.store.list('players', { where: { operatorId }, limit: 200_000 })) as Player[]).find((x) => x.resetHash && safeEqual(x.resetHash, h));
+    if (!p || !p.resetUntil || p.resetUntil < this.now()) throw new PlatformError('BAD_REQUEST', 'this reset link has expired or was already used: ask support for a new one');
+    await this.newPasswordOk(String(next ?? ''), p.email ?? '');
+    const { hash, salt, iter } = await hashPassword(String(next));
+    Object.assign(p, { passwordHash: hash, salt, pwIter: iter, pwBreached: false, passwordChangedAt: this.now(), tokenVer: (p.tokenVer ?? 0) + 1, sessions: [], loginFails: 0, lockedUntil: undefined, resetHash: undefined, resetUntil: undefined });
+    this.secAlert(p, 'password', 'Your password was reset with a link from support, and every device was signed out');
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.passwordReset', p.id, { ip: maskIp(meta.ip) });
+    await this.note(p.id, 'account.security', { change: 'password reset with support link' });
+    return { ok: true, email: p.email };
   }
 
   // ------------------------------------------------------------------ Player 360 (back office)

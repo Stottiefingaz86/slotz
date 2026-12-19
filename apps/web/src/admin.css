@@ -906,3 +906,21 @@ h3.sub { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-s
 .rt-c { background: rgba(155, 123, 255, calc(var(--a) * 0.55)); color: #fff; }
 @media (max-width: 900px) { .kpis.three { grid-template-columns: 1fr; } }
 .page-h .seg button { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- Player 360: header ID, Security tab, status dialog */
+.p3-idline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 10px; }
+.p3-id { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text); font: 600 13px var(--mono, ui-monospace, monospace); cursor: pointer; }
+.p3-id span { font: 700 10px var(--sans, inherit); letter-spacing: 0.08em; color: var(--text-3, #7d8590); }
+.p3-id i { font: 600 11px var(--sans, inherit); font-style: normal; padding: 3px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); color: var(--text-2); }
+.p3-id:hover i { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+.p3-srow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.p3-srow:first-of-type { border-top: 0; }
+.p3-srow > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.p3-srow .btn, .p3-srow .pill { flex: none; }
+.p3-tabs small.warn { color: #ffb35c; }
+.st-form { gap: 14px; }
+.st-opts { display: flex; flex-direction: column; gap: 8px; }
+.st-opt { display: grid !important; grid-template-columns: 20px 1fr; column-gap: 10px; row-gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); cursor: pointer; }
+.st-opt input { grid-row: span 2; margin-top: 2px; accent-color: #9b7bff; }
+.st-opt:has(input:checked) { border-color: rgba(155, 123, 255, 0.55); background: rgba(155, 123, 255, 0.07); }
+.st-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

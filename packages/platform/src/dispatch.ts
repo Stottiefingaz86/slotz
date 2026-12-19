@@ -106,6 +106,7 @@ const lobby: Record<string, Handler> = {
   securityAlertsSeen: (p, a) => p.securityAlertsSeen(`${HOUSE}:${a.playerId}`),
   revokeSession: (p, a) => p.revokeSession(`${HOUSE}:${a.playerId}`, String(a.sessionId ?? '')),
   signOutOthers: (p, a, c) => p.signOutOthers(`${HOUSE}:${a.playerId}`, c.token, { password: a.password, code: a.code }, c.meta),
+  resetPassword: (p, a, c) => p.resetPassword(HOUSE, String(a.token ?? ''), String(a.next ?? ''), c.meta),
   changePassword: (p, a, c) => p.changePassword(`${HOUSE}:${a.playerId}`, c.token, { password: a.password, code: a.code, next: a.next }, c.meta),
   passkeyOptions: (p, a, c) => p.passkeyOptions(`${HOUSE}:${a.playerId}`, { password: a.password, code: a.code }, c.meta),
   passkeyAdd: (p, a, c) => p.passkeyAdd(`${HOUSE}:${a.playerId}`, a.response, String(a.name ?? ''), c.meta),
@@ -246,7 +247,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     if (amount > 0) await p.adjustBalance(id, String(a.currency ?? 'USDT'), amount, 'test account opening balance', c.user!.email);
     return { id, ...r };
   }),
-  setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email, String(a.reason ?? ''))),
+  setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email, String(a.reason ?? ''), a.kind === 'closed' || a.kind === 'excluded' ? a.kind : 'suspended', a.until ? Number(a.until) : undefined)),
+  playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
   /** Player 360: the whole account on one page */
   player360: A('read', async (p, a) => {
     const id = String(a.id);
@@ -387,7 +389,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
 
 /** a player as staff see it: never the password hash or salt */
 function safePlayer(p: Player): Player {
-  const { passwordHash: _h, salt: _s, verify: _v, pwIter: _i, tokenVer: _t, tfaSecret: _ts, tfaPending: _tp, loginFails: _f, lockedUntil: _l, ...rest } = p;
+  const { passwordHash: _h, salt: _s, verify: _v, pwIter: _i, tokenVer: _t, tfaSecret: _ts, tfaPending: _tp, loginFails: _f, lockedUntil: _l, resetHash: _rh, ...rest } = p;
   return { ...rest, tfa: !!p.tfaSecret } as Player;
 }
 
