@@ -3025,7 +3025,7 @@ function boostX(b: LobbyBoost, cls = '') {
     </defs>
     <ellipse cx="${w / 2 + 6}" cy="62" rx="${w / 2 + 26}" ry="70" fill="url(#${k}h)"/>
     <text class="bz-depth" ${at} dy="6" fill="#2a1f5c">${t}</text>
-    <text class="bz-fill" ${at} fill="url(#${k}g)" stroke="rgba(255,255,255,.7)" stroke-width="1.4">${t}</text>
+    <text class="bz-fill" ${at} fill="url(#${k}g)">${t}</text>
     <text class="bz-shine" ${at} fill="url(#${k}s)">${t}</text>
     ${spark(w + 14, 0, 10, 0)}${spark(-18, 30, 7, 1)}${spark(w * 0.5, -14, 6, 2)}${spark(w + 4, 120, 7, 3)}</svg></span>`;
 }
@@ -3063,6 +3063,10 @@ function stormOn(card: HTMLElement) {
   const flash = document.createElement('i');
   flash.className = 'bst-flash';
   card.prepend(flash);
+  // the charged sky between strikes: a slow electric pulse
+  const charge = document.createElement('i');
+  charge.className = 'bst-charge';
+  card.prepend(charge);
   const ctx = cv.getContext('2d')!;
   // Power Monger's strike (packages/engine/src/backdrop.ts): a fractal bolt that tapers as it falls in five chunks,
   // forks into thinner fading branches (two levels deep), glows through a blur, lights the cloud where it leaves it,
@@ -3102,7 +3106,7 @@ function stormOn(card: HTMLElement) {
     const x = W * (0.08 + Math.random() * 0.84);
     bolt({ x, y: -H * 0.02 }, Math.PI / 2 + (Math.random() - 0.5) * 0.45, H * (0.55 + Math.random() * 0.4), base, 1, 2);
     strikes.push({ segs, x, t: 0, color: ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]! });
-    flash.classList.remove('on');
+    flash.classList.remove('on', 'sheet');
     void flash.offsetWidth;
     flash.classList.add('on');
   };
@@ -3125,10 +3129,18 @@ function stormOn(card: HTMLElement) {
     if (!W || Math.abs(card.getBoundingClientRect().width - W) > 1) size();
     next -= dt;
     if (next <= 0) {
-      strike(0.8 + Math.random() * 0.2);
-      // a storm: sometimes a second strike right behind the first
-      if (Math.random() < 0.3) setTimeout(() => strike(0.6), 160 + Math.random() * 200);
-      next = 2 + Math.random() * 3.5;
+      if (Math.random() < 0.25) {
+        // sheet lightning: the cloud lights up with no bolt to be seen
+        flash.classList.remove('on', 'sheet');
+        void flash.offsetWidth;
+        flash.classList.add('on', 'sheet');
+      } else {
+        strike(0.85 + Math.random() * 0.15);
+        // a storm: often a second strike right behind the first, sometimes a third
+        if (Math.random() < 0.45) setTimeout(() => strike(0.7), 140 + Math.random() * 220);
+        if (Math.random() < 0.15) setTimeout(() => strike(0.55), 420 + Math.random() * 300);
+      }
+      next = 0.9 + Math.random() * 2.2;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -3186,11 +3198,12 @@ const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElemen
 /** a banner for Home and Casino: the art (the rakeback coins), the multiplier stamped over it, the name, the countdown */
 function boostCard(b: LobbyBoost) {
   const live = boostLive(b);
-  return `<article class="gbn-card gbn-boost k-${b.kind}" data-storm="${live ? 1 : 0}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
-    <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async">${boostX(b)}
-    <div class="gbn-copy"><span class="gbn-badge ${live ? 'k-boost' : 'k-soon'}">${svg('bolt')}${live ? 'Supercharged' : 'Coming up'}</span>
-      <h3>${esc(b.name)}</h3>
-      <span class="bst-foot"><span class="gbn-cta">${live ? 'Play now' : 'See the boost'}</span><span class="bsp-clock bst-t">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></span></div></article>`;
+  // the same as the boost pop-up's header: holographic sticker, the name big, the clock, X2 on the art, and a storm
+  return `<article class="gbn-card gbn-boost bst-card k-${b.kind}" data-storm="${live ? 1 : 0}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}: ${esc(boostLine(b))}">
+    <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async"><i class="bst-shade" aria-hidden="true"></i>${boostX(b)}
+    <div class="bst-copy"><span class="ob-sticker">${svg('bolt')}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span>
+      <b class="bst-title">${esc(b.name)}</b>
+      <span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></article>`;
 }
 const boostBanners = () => boostsNow().map(boostCard).join('');
 /** the boost pop-up: built like the free-spins pop-up (foil art header, one line, one action), with the multiplier
