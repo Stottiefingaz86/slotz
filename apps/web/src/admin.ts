@@ -418,106 +418,182 @@ async function churnPage(filter: Stage | 'all' = 'all') {
 // ------------------------------------------------------------------ Marketing → Missions & levels
 type MGoal = { type: 'wager'; usd: number; gameId?: string; kind?: string } | { type: 'rounds'; count: number; gameId?: string; kind?: string } | { type: 'winX'; x: number; gameId?: string; kind?: string } | { type: 'wins'; count: number; minX: number; gameId: string } | { type: 'games'; count: number } | { type: 'pack'; count: number } | { type: 'week'; count: number } | { type: 'mobile' };
 type MReward = { type: 'cash'; usd: number } | { type: 'spins'; gameId: string; count: number; betUsd: number };
-type MDay = { day: number; title: string; gameId?: string; goal: MGoal; reward: MReward; set: boolean };
-type MCal = { week: number; thisWeek: number; startsAt: number; today: number; tiers: { id: string; name: string; days: MDay[] }[]; games: { id: string; name: string; kind: string; spins: boolean }[] };
-type Boost = { id: string; name: string; kind: 'levelUp' | 'progress'; x: number; from: number; to: number; minTier: number; state: 'upcoming' | 'live' | 'ended'; by: string };
+type MDef = { day: number; title: string; gameId?: string; goal: MGoal; reward: MReward; source?: 'auto' | 'planned' | 'scaled' | 'set' };
+type MScale = { target: number; count: number; reward: number };
+type MMonth = { month: string; today: string; tiers: { id: string; name: string }[]; days: { date: string; day: number; inMonth: boolean; past: boolean; today: boolean; tiers: Record<string, MDef> }[]; boosts: { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; from: number; to: number; minTier: number; repeat?: 'none' | 'daily' | 'weekly'; until?: number }[]; scale: Record<string, MScale>; games: { id: string; name: string; kind: string; spins: boolean }[] };
+type Boost = { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; from: number; to: number; minTier: number; state: 'upcoming' | 'live' | 'ended'; by: string };
 const TIER_LABELS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian'];
 const DOW_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-let msWeek: number | undefined;
-let msTier = 'bronze';
-const goalWords = (g: MGoal, games: MCal['games']) => {
-  const on = (x: { gameId?: string; kind?: string }) => (x.gameId ? ` on ${games.find((y) => y.id === x.gameId)?.name ?? x.gameId}` : x.kind ? ` on ${x.kind === 'originals' ? 'Originals' : x.kind === 'scratch' ? 'scratch cards' : 'slots'}` : '');
+let msMonth: string | undefined;
+let msView = 'bronze';
+/** the same tidy rounding the server uses, so a scaled preview matches what players get */
+const niceN = (n: number) => {
+  if (n < 1) return Math.max(0.1, Math.round(n * 10) / 10);
+  const p = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1);
+  return Math.max(1, Math.round(n / p) * p);
+};
+const goalWords = (g: MGoal, games: MMonth['games']) => {
+  const on = (x: { gameId?: string; kind?: string }) => (x.gameId ? ` on ${games.find((y) => y.id === x.gameId)?.name ?? x.gameId}` : x.kind ? ` on ${x.kind === 'originals' ? 'Originals' : x.kind === 'scratch' ? 'scratch cards' : 'any slot'}` : ' on any game');
   switch (g.type) {
-    case 'wager': return `Wager $${num(g.usd)}${on(g)}`;
-    case 'rounds': return `Play ${num(g.count)} rounds${on(g)}`;
+    case 'wager': return `Wager $${g.usd.toLocaleString('en-US')}${on(g)}`;
+    case 'rounds': return `Play ${g.count} rounds${on(g)}`;
     case 'winX': return `Land a ${g.x}× win${on(g)}`;
-    case 'wins': return `Win ${g.count} times at ${g.minX}× or more${on(g)}`;
+    case 'wins': return `Win ${g.count} times at ${g.minX}× or more on ${games.find((y) => y.id === g.gameId)?.name ?? g.gameId}`;
     case 'games': return `Play ${g.count} different games`;
-    case 'pack': return `Open ${g.count} booster pack${g.count === 1 ? '' : 's'}`;
-    case 'week': return `Finish ${g.count} of the week’s missions`;
-    case 'mobile': return 'Add a mobile number';
+    case 'pack': return g.count === 1 ? 'Open a booster pack' : `Open ${g.count} booster packs`;
+    case 'week': return `Weekly chest: finish ${g.count} of this week’s missions`;
+    case 'mobile': return 'Add your mobile number';
   }
 };
-const rewardWords = (r: MReward, games: MCal['games']) => (r.type === 'cash' ? `$${r.usd} cash` : `${r.count} free spins at $${r.betUsd}${r.gameId === 'any' ? ' on any slot' : ` on ${games.find((g) => g.id === r.gameId)?.name ?? r.gameId}`}`);
+const rewardWords = (r: MReward, games: MMonth['games']) => (r.type === 'cash' ? `$${r.usd.toLocaleString('en-US')} cash` : `${r.count} free spins at $${r.betUsd}${r.gameId === 'any' ? '' : ` on ${games.find((g) => g.id === r.gameId)?.name ?? r.gameId}`}`);
+const scaleDef = (m: MDef, sc: MScale, games: MMonth['games']): MDef => {
+  const g = m.goal;
+  const cnt = (n: number) => Math.max(1, Math.round(n * sc.count));
+  const goal = (g.type === 'wager' ? { ...g, usd: niceN(g.usd * sc.target) } : g.type === 'rounds' || g.type === 'wins' ? { ...g, count: cnt(g.count) } : g) as MGoal;
+  const r = m.reward;
+  const reward = (r.type === 'cash' ? { type: 'cash', usd: niceN(r.usd * sc.reward) } : { ...r, betUsd: Math.max(0.1, niceN(r.betUsd * sc.reward)) }) as MReward;
+  return { ...m, goal, reward, title: goalWords(goal, games) };
+};
 
 async function missionsPage(tab: 'missions' | 'boosts' = 'missions') {
   title('Missions & levels');
-  const tabs = `<div class="seg">${([['missions', 'Missions'], ['boosts', 'Level boosts']] as const).map(([k, l]) => `<button data-mstab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg">${([['missions', 'Missions calendar'], ['boosts', 'Boosts']] as const).map(([k, l]) => `<button data-mstab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const bindTabs = () => $$('[data-mstab]').forEach((b) => b.addEventListener('click', () => (location.hash = b.dataset.mstab === 'boosts' ? '#/missions/boosts' : '#/missions')));
   if (tab === 'boosts') return void boostsTab(tabs, bindTabs);
-  const c = await call<MCal>('missionCalendar', msWeek === undefined ? {} : { week: msWeek });
-  msWeek = c.week;
-  const t = c.tiers.find((x) => x.id === msTier) ?? c.tiers[0]!;
+  if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
+  const c = await call<MMonth>('missionMonth', msMonth ? { month: msMonth } : {});
+  msMonth = c.month;
   const w = can('marketing:write');
-  const past = c.week < c.thisWeek;
-  const dayDate = (d: number) => new Date(c.startsAt + d * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  const label = c.week === c.thisWeek ? 'This week' : c.week === c.thisWeek + 1 ? 'Next week' : c.week === c.thisWeek - 1 ? 'Last week' : `Week of ${dayDate(0)}`;
+  const [yy, mm] = c.month.split('-').map(Number) as [number, number];
+  const monthName = new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const shift = (d: number) => {
+    const t = new Date(Date.UTC(yy, mm - 1 + d, 1));
+    return t.toISOString().slice(0, 7);
+  };
+  const thisMonth = c.today.slice(0, 7);
+  // a boost shows on each day one of its windows touches (repeating ones on every day or week they run)
+  const boostOn = (date: string) => c.boosts.filter((b) => {
+    const t0 = Date.parse(`${date}T00:00:00Z`), t1 = t0 + 86_400_000;
+    if (!b.repeat || b.repeat === 'none') return b.from < t1 && b.to >= t0;
+    const P = b.repeat === 'daily' ? 86_400_000 : 7 * 86_400_000;
+    if (t1 <= b.from || (b.until !== undefined && t0 > b.until + (b.to - b.from))) return false;
+    const k = Math.max(0, Math.floor((t0 - b.from) / P));
+    return [k, k + 1].some((i) => b.from + i * P < t1 && b.to + i * P >= t0);
+  });
+  const SRC: Record<string, string> = { planned: 'Planned', scaled: 'From Bronze', set: 'Set by hand', auto: 'Automatic' };
   page(`
-    <div class="page-h"><p class="muted">One mission a day, Monday to Saturday, and Sunday’s chest for finishing enough of them. Each VIP tier gets its own: missions start automatic (sized to the tier, so a Diamond isn’t asked to wager $4) and you can plan any day yourself, weeks ahead. A day you plan replaces the automatic one for the tiers you pick.</p>${tabs}</div>
-    <div class="ms-bar"><div class="ms-week"><button class="btn ghost sm" data-mswk="-1" ${c.week <= c.thisWeek - 1 ? 'disabled' : ''} aria-label="Previous week">‹</button><b>${label}</b><span class="muted small">${dayDate(0)} – ${dayDate(6)}</span><button class="btn ghost sm" data-mswk="1" aria-label="Next week">›</button>${c.week !== c.thisWeek ? '<button class="btn ghost sm" data-mswk="0">Back to this week</button>' : ''}</div>
-      <div class="seg">${c.tiers.map((x) => `<button data-mstier="${x.id}" class="${x.id === t.id ? 'on' : ''}">${esc(x.name)}${x.days.some((d) => d.set) ? ' <small>•</small>' : ''}</button>`).join('')}</div></div>
-    <div class="ms-grid">${t.days.map((d) => {
-      const state = c.today > d.day ? 'past' : c.today === d.day ? 'today' : '';
-      return `<button class="ms-day ${state} ${d.set ? 'set' : ''}" data-msday="${d.day}" ${!w || past || state === 'past' ? 'disabled' : ''}>
-        <span class="ms-dh"><b>${DOW_LONG[d.day]}</b><span class="muted small">${dayDate(d.day)}${state === 'today' ? ' · today' : ''}</span></span>
-        <span class="ms-t">${esc(d.title)}</span>
-        <span class="ms-g muted small">${esc(goalWords(d.goal, c.games))}</span>
-        <span class="ms-r">${esc(rewardWords(d.reward, c.games))}</span>
-        <span class="ms-tag ${d.set ? 'on' : ''}">${d.set ? 'Planned by you' : 'Automatic'}</span>
-      </button>`;
-    }).join('')}</div>
-    <p class="muted small">Players see the week’s missions for the tier they were at when they first opened them that week. A day already over can’t be changed. ${w ? 'Click a day to plan it.' : ''}</p>`);
+    <div class="page-h"><p class="muted">Plan a day once, at Bronze: every other tier gets the same mission scaled up by its multipliers (a bigger wager target, a bigger reward), and you can set any tier by hand. Days you don’t plan are automatic. Sunday is the weekly chest.</p><div class="row-btns">${tabs}${w ? '<button class="btn ghost sm" data-msscale>Tier scaling</button>' : ''}</div></div>
+    <div class="ms-bar"><div class="ms-week"><button class="btn ghost sm" data-msm="-1" aria-label="Previous month">‹</button><b>${monthName}</b><button class="btn ghost sm" data-msm="1" aria-label="Next month">›</button>${c.month !== thisMonth ? '<button class="btn ghost sm" data-msm="0">This month</button>' : ''}</div>
+      <div class="ms-view"><span class="muted small">Show as</span><div class="seg">${c.tiers.map((t) => `<button data-msview="${t.id}" class="${msView === t.id ? 'on' : ''}">${esc(t.name)}</button>`).join('')}</div></div></div>
+    <div class="mc-cal">
+      ${DOW_LONG.map((d) => `<span class="mc-dow">${d.slice(0, 3)}</span>`).join('')}
+      ${c.days.map((d) => {
+        const m = d.tiers[msView] ?? d.tiers.bronze!;
+        const bs = boostOn(d.date);
+        const can2 = w && !d.past;
+        return `<button class="mc-cell ${d.inMonth ? '' : 'out'} ${d.past ? 'past' : ''} ${d.today ? 'today' : ''} src-${m.source}" data-mcd="${d.date}" ${can2 ? '' : 'disabled'}>
+          <span class="mc-top"><b>${Number(d.date.slice(8))}</b>${m.source !== 'auto' ? `<span class="mc-src">${SRC[m.source ?? 'auto']}</span>` : ''}</span>
+          <span class="mc-t">${esc(m.title)}</span>
+          <span class="mc-rw">${esc(rewardWords(m.reward, c.games))}</span>
+          ${bs.map((b) => `<span class="mc-boost">${b.kind === 'levelUp' ? 'Level-up' : b.kind === 'rakeback' ? 'Rakeback' : 'VIP progress'} ×${b.x}</span>`).join('')}
+        </button>`;
+      }).join('')}
+    </div>
+    <p class="muted small ms-legend"><span class="lg planned"></span>Planned by you <span class="lg scaled"></span>Scaled from Bronze <span class="lg set"></span>Set by hand for this tier <span class="lg auto"></span>Automatic · Players see the missions for the tier they were at when they first opened the week. ${w ? 'Click a day to plan it.' : ''}</p>`);
   bindTabs();
-  $$('[data-mswk]').forEach((b) => b.addEventListener('click', () => {
-    const d = Number(b.dataset.mswk);
-    msWeek = d === 0 ? c.thisWeek : c.week + d;
+  $$('[data-msm]').forEach((b) => b.addEventListener('click', () => {
+    const d = Number(b.dataset.msm);
+    msMonth = d === 0 ? thisMonth : shift(d);
     void missionsPage();
   }));
-  $$('[data-mstier]').forEach((b) => b.addEventListener('click', () => ((msTier = b.dataset.mstier!), void missionsPage())));
-  $$('[data-msday]').forEach((b) => b.addEventListener('click', () => missionDialog(c, t, t.days[Number(b.dataset.msday)]!)));
+  $$('[data-msview]').forEach((b) => b.addEventListener('click', () => ((msView = b.dataset.msview!), void missionsPage())));
+  $$('[data-mcd]').forEach((b) => b.addEventListener('click', () => missionDialog(c, c.days.find((x) => x.date === b.dataset.mcd)!)));
+  $('[data-msscale]')?.addEventListener('click', () => scaleDialog(c));
 }
 
-function missionDialog(c: MCal, tier: MCal['tiers'][number], d: MDay) {
+/** a day: the Bronze mission, every tier's numbers (scaled, or set by hand), and the reward */
+function missionDialog(c: MMonth, d: MMonth['days'][number]) {
   const chest = d.day === 6;
-  const g = d.goal as Record<string, unknown>;
-  const r = d.reward as Record<string, unknown>;
+  const planned = d.tiers.bronze!.source === 'planned' || Object.values(d.tiers).some((x) => x.source === 'set');
+  const b0 = d.tiers.bronze!;
+  const g = b0.goal as Record<string, unknown>;
+  const r = b0.reward as Record<string, unknown>;
   const slots = c.games.filter((x) => x.spins);
-  const gameOpts = (sel?: string, withKinds = true) => `<option value="">Any game</option>${withKinds ? `<optgroup label="Kinds">${[['kind:slots', 'Any slot'], ['kind:originals', 'Any Original'], ['kind:scratch', 'Any scratch card']].map(([k, l]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${l}</option>`).join('')}</optgroup>` : ''}<optgroup label="Games">${c.games.map((x) => `<option value="${esc(x.id)}" ${sel === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`;
   const curGame = g.gameId ? String(g.gameId) : g.kind ? `kind:${g.kind}` : '';
+  const gameOpts = `<option value="">Any game</option><optgroup label="Kinds">${[['kind:slots', 'Any slot'], ['kind:originals', 'Any Original'], ['kind:scratch', 'Any scratch card']].map(([k, l]) => `<option value="${k}" ${curGame === k ? 'selected' : ''}>${l}</option>`).join('')}</optgroup><optgroup label="Games">${c.games.map((x) => `<option value="${esc(x.id)}" ${curGame === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`;
   const types: [string, string][] = chest ? [['week', 'Finish some of the week’s missions']] : [['wager', 'Wager an amount'], ['rounds', 'Play a number of rounds'], ['winX', 'Land a big win (×)'], ['wins', 'Win a number of times'], ['games', 'Play different games'], ['pack', 'Open booster packs'], ['mobile', 'Add a mobile number']];
-  const n = (k: string, v: unknown, dflt: number) => (typeof v === 'number' ? v : dflt);
+  const n = (v: unknown, dflt: number) => (typeof v === 'number' ? v : dflt);
   const row = (name: string, t: string, small: string, unit: string, v: number, attrs = 'min="0" step="any"') => `<label class="sx-row" data-gf="${name}"><span class="sx-t"><b>${t}</b><small>${small}</small></span><span class="sx-in${unit === '$' ? ' pre' : ''}"><input name="${name}" type="number" ${attrs} value="${v}"><i>${unit}</i></span></label>`;
+  // tiers already set by hand on this day
+  const hand = new Set(Object.entries(d.tiers).filter(([, x]) => x.source === 'set').map(([k]) => k));
+  const dateLong = new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   const { panel, close } = modal(`<form class="sx" data-msf>
-      <div class="lo sx-head"><span class="lo-ic">${ic('trophy')}</span><h2>${DOW_LONG[d.day]}’s ${chest ? 'chest' : 'mission'}</h2><p>${new Date(c.startsAt + d.day * 86_400_000).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. ${chest ? 'Opens when a player finishes enough of the week’s missions.' : 'Counts what the player does that day.'}</p></div>
-      <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>What it asks for</b></span><span class="sx-sel ms-type"><select name="type">${types.map(([k, l]) => `<option value="${k}" ${d.goal.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>
-        ${row('usd', 'Amount', 'Real-money wagers that day', '$', n('usd', g.usd, 50 * (TIER_LABELS.indexOf(tier.name) + 1)))}
-        ${row('count', chest ? 'Missions to finish' : 'How many', chest ? 'Out of the six, Monday to Saturday' : '', '×', n('count', g.count, chest ? 4 : 20), 'min="1" step="1"')}
-        ${row('x', 'Win size', 'A single win at least this many times the bet', '×', n('x', g.x, 20), 'min="2" step="any"')}
-        ${row('minX', 'Each win at least', 'Times the bet', '×', n('minX', g.minX, 2), 'min="1.01" step="any"')}
-        <label class="sx-row" data-gf="game"><span class="sx-t"><b>On</b><small>Any game, a kind of game, or one game</small></span><span class="sx-sel ms-type"><select name="game">${gameOpts(curGame)}</select></span></label>
-      </section>
-      <section class="sx-group sx-stack"><h4>Reward</h4><div class="seg">${(['cash', 'spins'] as const).map((k) => `<button type="button" data-mrt="${k}" class="${d.reward.type === k ? 'on' : ''}">${k === 'cash' ? 'Cash' : 'Free spins'}</button>`).join('')}</div>
-        <div data-mrp="cash">${row('rusd', 'Cash', 'Paid when they claim it', '$', n('rusd', r.usd, 5), 'min="0.5" step="any"').replace('data-gf="rusd"', '')}</div>
-        <div data-mrp="spins">${row('rcount', 'Free spins', '1 to 200', '×', n('rcount', r.count, 10), 'min="1" max="200" step="1"').replace('data-gf="rcount"', '')}${row('rbet', 'Value of each', 'The bet each spin plays at', '$', n('rbet', r.betUsd, 0.2), 'min="0.1" max="10" step="any"').replace('data-gf="rbet"', '')}
+      <div class="lo sx-head"><span class="lo-ic">${ic('trophy')}</span><h2>${dateLong}</h2><p>${chest ? 'The weekly chest: opens when a player finishes enough of the week’s missions.' : 'Set it for Bronze. Every other tier is scaled from it; set any tier by hand below.'}</p></div>
+      <section class="sx-group"><h4 class="ms-h">Bronze</h4>
+        <label class="sx-row"><span class="sx-t"><b>What it asks for</b></span><span class="sx-sel ms-type"><select name="type">${types.map(([k, l]) => `<option value="${k}" ${b0.goal.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>
+        ${row('usd', 'Amount', 'Real-money wagers that day', '$', n(g.usd, 20))}
+        ${row('count', chest ? 'Missions to finish' : 'How many', chest ? 'Out of the six, Monday to Saturday' : '', '×', n(g.count, chest ? 4 : 20), 'min="1" step="1"')}
+        ${row('x', 'Win size', 'A single win at least this many times the bet', '×', n(g.x, 20), 'min="2" step="any"')}
+        ${row('minX', 'Each win at least', 'Times the bet', '×', n(g.minX, 2), 'min="1.01" step="any"')}
+        <label class="sx-row" data-gf="game"><span class="sx-t"><b>On</b><small>Any game, a kind, or one game</small></span><span class="sx-sel ms-type"><select name="game">${gameOpts}</select></span></label>
+        <div class="ms-rwrow"><span class="sx-t"><b>Reward</b></span><div class="seg">${(['cash', 'spins'] as const).map((k) => `<button type="button" data-mrt="${k}" class="${b0.reward.type === k ? 'on' : ''}">${k === 'cash' ? 'Cash' : 'Free spins'}</button>`).join('')}</div></div>
+        <div data-mrp="cash">${row('rusd', 'Cash', 'Paid when they claim it', '$', n(r.usd, 5), 'min="0.5" step="any"').replace('data-gf="rusd"', '')}</div>
+        <div data-mrp="spins">${row('rcount', 'Free spins', 'The same number at every tier', '×', n(r.count, 10), 'min="1" max="500" step="1"').replace('data-gf="rcount"', '')}${row('rbet', 'Value of each', 'Scaled up for higher tiers', '$', n(r.betUsd, 0.2), 'min="0.1" step="any"').replace('data-gf="rbet"', '')}
           <label class="sx-row"><span class="sx-t"><b>On</b></span><span class="sx-sel ms-type"><select name="rgame"><option value="any">Any slot (the player picks)</option>${slots.map((x) => `<option value="${esc(x.id)}" ${r.gameId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></span></label></div>
+        <label class="sx-row"><span class="sx-t"><b>Title</b><small data-msauto></small></span><span class="ms-title"><input name="title" maxlength="80" value="${esc(b0.source === 'auto' ? '' : b0.title)}" placeholder="Written from the goal"></span></label>
       </section>
-      <section class="sx-group sx-stack"><label>Title players see<input name="title" maxlength="80" value="${esc(d.title)}" data-mstitle></label><span class="muted small" data-msauto></span></section>
-      <section class="sx-group sx-stack"><h4>For these VIP tiers</h4><div class="ms-tiers">${c.tiers.map((x) => `<label class="gf-g"><input type="checkbox" name="tiers" value="${x.id}" ${x.id === tier.id ? 'checked' : ''}><span>${esc(x.name)}</span></label>`).join('')}</div><span class="muted small">Tip: give higher tiers bigger targets and rewards by planning them separately.</span></section>
-      <div class="lo-btns ${d.set ? 'three' : ''}">${d.set ? '<button type="button" class="lo-cancel" data-msreset>Back to automatic</button>' : ''}<button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save ${DOW_LONG[d.day]}</button></div>
+      <section class="sx-group sx-stack"><h4 class="ms-h">Every tier <span class="muted small">scaled from Bronze by <a class="lnk" href="#" data-msscale2>Tier scaling</a>; tick a tier to set its numbers by hand</span></h4><div data-mstiers></div></section>
+      <div class="lo-btns ${planned ? 'three' : ''}">${planned ? '<button type="button" class="lo-cancel" data-msreset>Back to automatic</button>' : ''}<button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save ${DOW_LONG[d.day]}</button></div>
     </form>`);
   panel.classList.add('sx-panel', 'ms-panel');
   const f = panel.querySelector<HTMLFormElement>('[data-msf]')!;
-  let rt: 'cash' | 'spins' = d.reward.type;
-  let titleTouched = d.set;
-  const read = () => {
+  let rt: 'cash' | 'spins' = b0.reward.type;
+  const manual: Record<string, { target?: number; reward?: number }> = {};
+  for (const t of hand) {
+    const x = d.tiers[t]!;
+    manual[t] = { target: (x.goal as { usd?: number; count?: number; x?: number }).usd ?? (x.goal as { count?: number }).count ?? (x.goal as { x?: number }).x, reward: x.reward.type === 'cash' ? x.reward.usd : x.reward.betUsd };
+  }
+  const readBase = (): MDef => {
     const fd = new FormData(f);
     const type = String(fd.get('type'));
     const gsel = String(fd.get('game') ?? '');
     const where = gsel.startsWith('kind:') ? { kind: gsel.slice(5) } : gsel ? { gameId: gsel } : {};
-    const num2 = (k: string) => Number(fd.get(k));
-    const goal = (type === 'wager' ? { type, usd: num2('usd'), ...where } : type === 'rounds' ? { type, count: num2('count'), ...where } : type === 'winX' ? { type, x: num2('x'), ...where } : type === 'wins' ? { type, count: num2('count'), minX: num2('minX'), gameId: gsel.startsWith('kind:') ? '' : gsel } : type === 'games' || type === 'pack' || type === 'week' ? { type, count: num2('count') } : { type: 'mobile' }) as MGoal;
-    const reward = (rt === 'cash' ? { type: 'cash', usd: num2('rusd') } : { type: 'spins', gameId: String(fd.get('rgame')), count: num2('rcount'), betUsd: num2('rbet') }) as MReward;
-    return { goal, reward, gameId: !gsel.startsWith('kind:') && gsel ? gsel : undefined, tiers: fd.getAll('tiers').map(String), title: String(fd.get('title') ?? '') };
+    const v = (k: string) => Number(fd.get(k));
+    const goal = (type === 'wager' ? { type, usd: v('usd'), ...where } : type === 'rounds' ? { type, count: v('count'), ...where } : type === 'winX' ? { type, x: v('x'), ...where } : type === 'wins' ? { type, count: v('count'), minX: v('minX'), gameId: gsel.startsWith('kind:') ? '' : gsel } : type === 'games' || type === 'pack' || type === 'week' ? { type, count: v('count') } : { type: 'mobile' }) as MGoal;
+    const reward = (rt === 'cash' ? { type: 'cash', usd: v('rusd') } : { type: 'spins', gameId: String(fd.get('rgame')), count: v('rcount'), betUsd: v('rbet') }) as MReward;
+    const titleIn = String(fd.get('title') ?? '').trim();
+    return { day: d.day, goal, reward, title: titleIn || goalWords(goal, c.games), gameId: !gsel.startsWith('kind:') && gsel ? gsel : undefined };
+  };
+  // a tier's mission: scaled from Bronze, with any numbers set by hand
+  const tierDef = (tier: string, base: MDef): MDef => {
+    if (tier === 'bronze') return base;
+    const sc = scaleDef(base, c.scale[tier] ?? { target: 1, count: 1, reward: 1 }, c.games);
+    const m = manual[tier];
+    if (!m) return sc;
+    const goal = { ...sc.goal } as Record<string, unknown>;
+    if (m.target !== undefined) {
+      if (goal.type === 'wager') goal.usd = m.target;
+      else if (goal.type === 'winX') goal.x = m.target;
+      else if ('count' in goal) goal.count = m.target;
+    }
+    const reward = { ...sc.reward } as Record<string, unknown>;
+    if (m.reward !== undefined) reward[sc.reward.type === 'cash' ? 'usd' : 'betUsd'] = m.reward;
+    return { ...sc, goal: goal as MGoal, reward: reward as MReward, title: goalWords(goal as MGoal, c.games) };
+  };
+  const drawTiers = () => {
+    const base = readBase();
+    const unitOf = (g: MGoal) => (g.type === 'wager' ? '$' : g.type === 'winX' ? '×' : 'count' in g ? '#' : '');
+    panel.querySelector<HTMLElement>('[data-mstiers]')!.innerHTML = `<table class="tbl ms-tt"><thead><tr><th>Tier</th><th>Asks</th><th>Reward</th><th class="r">By hand</th></tr></thead><tbody>${c.tiers.map((t) => {
+      const m = tierDef(t.id, base);
+      const on = !!manual[t.id];
+      const tv = (m.goal as { usd?: number }).usd ?? (m.goal as { x?: number }).x ?? (m.goal as { count?: number }).count;
+      const rv = m.reward.type === 'cash' ? m.reward.usd : m.reward.betUsd;
+      const unit = unitOf(m.goal);
+      return `<tr data-trow="${t.id}"><td><b>${esc(t.name)}</b></td>
+        <td>${on && unit ? `<span class="sx-in ${unit === '$' ? 'pre' : ''} ms-mini"><input data-mt type="number" min="0" step="any" value="${tv}"><i>${unit === '#' ? '×' : unit}</i></span>` : `<span class="small">${esc(m.title)}</span>`}</td>
+        <td>${on ? `<span class="sx-in pre ms-mini"><input data-mr type="number" min="0.1" step="any" value="${rv}"><i>$</i></span>${m.reward.type === 'spins' ? ' <span class="muted small">a spin</span>' : ''}` : `<span class="small">${esc(rewardWords(m.reward, c.games))}</span>`}</td>
+        <td class="r">${t.id === 'bronze' ? '<span class="muted small">set above</span>' : `<label class="ms-hand"><input type="checkbox" data-mh ${on ? 'checked' : ''}></label>`}</td></tr>`;
+    }).join('')}</tbody></table>`;
   };
   const sync = () => {
     const type = String(new FormData(f).get('type'));
@@ -525,24 +601,43 @@ function missionDialog(c: MCal, tier: MCal['tiers'][number], d: MDay) {
     panel.querySelectorAll<HTMLElement>('[data-gf]').forEach((el) => (el.hidden = !show[type]!.includes(el.dataset.gf!)));
     panel.querySelectorAll<HTMLElement>('[data-mrp]').forEach((el) => (el.hidden = el.dataset.mrp !== rt));
     panel.querySelectorAll('[data-mrt]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.mrt === rt));
-    const auto = goalWords(read().goal, c.games);
-    if (!titleTouched) (f.elements.namedItem('title') as HTMLInputElement).value = auto;
-    panel.querySelector<HTMLElement>('[data-msauto]')!.textContent = titleTouched ? `Suggested: ${auto}` : 'Written from the goal; change it if you like.';
+    panel.querySelector<HTMLElement>('[data-msauto]')!.textContent = `Leave blank for: ${goalWords(readBase().goal, c.games)}`;
+    drawTiers();
   };
   f.addEventListener('input', (e) => {
-    if ((e.target as HTMLElement).hasAttribute('data-mstitle')) titleTouched = true;
+    const el = e.target as HTMLInputElement;
+    const tr = el.closest<HTMLElement>('[data-trow]');
+    if (tr) {
+      const t = tr.dataset.trow!;
+      if (el.hasAttribute('data-mt')) manual[t] = { ...manual[t], target: Number(el.value) };
+      if (el.hasAttribute('data-mr')) manual[t] = { ...manual[t], reward: Number(el.value) };
+      return;
+    }
     sync();
   });
-  f.addEventListener('change', sync);
+  f.addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.hasAttribute('data-mh')) {
+      const t = el.closest<HTMLElement>('[data-trow]')!.dataset.trow!;
+      if (el.checked) {
+        const m = tierDef(t, readBase());
+        manual[t] = { target: (m.goal as { usd?: number }).usd ?? (m.goal as { x?: number }).x ?? (m.goal as { count?: number }).count, reward: m.reward.type === 'cash' ? m.reward.usd : m.reward.betUsd };
+      } else delete manual[t];
+      return drawTiers();
+    }
+    if (!el.closest('[data-trow]')) sync();
+  });
   panel.querySelectorAll<HTMLElement>('[data-mrt]').forEach((b) => b.addEventListener('click', () => ((rt = b.dataset.mrt as typeof rt), sync())));
+  panel.querySelector('[data-msscale2]')?.addEventListener('click', (e) => (e.preventDefault(), close(), scaleDialog(c)));
   sync();
   panel.querySelector('[data-x]')!.addEventListener('click', close);
-  const save = async (def: unknown) => {
-    const v = read();
+  const save = async (base: MDef | null) => {
     try {
-      await call('saveMissionDay', { week: c.week, day: d.day, tiers: v.tiers, def });
+      const overrides = base ? Object.fromEntries(Object.keys(manual).map((t) => [t, tierDef(t, base)])) : undefined;
+      const r2 = await call<MMonth>('saveMissionDate', { date: d.date, base, overrides });
       close();
-      toast(def ? `${DOW_LONG[d.day]} planned for ${v.tiers.length} tier${v.tiers.length === 1 ? '' : 's'}` : `${DOW_LONG[d.day]} is automatic again`, 'ok');
+      toast(base ? `${DOW_LONG[d.day]} ${Number(d.date.slice(8))} planned for every tier` : `${DOW_LONG[d.day]} ${Number(d.date.slice(8))} is automatic again`, 'ok');
+      msMonth = r2.month;
       void missionsPage();
     } catch (er) {
       toast(errMsg(er), 'err');
@@ -551,19 +646,70 @@ function missionDialog(c: MCal, tier: MCal['tiers'][number], d: MDay) {
   panel.querySelector('[data-msreset]')?.addEventListener('click', () => void save(null));
   f.addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = read();
-    void save({ title: v.title, goal: v.goal, reward: v.reward, gameId: v.gameId });
+    const base = readBase();
+    if (!String(new FormData(f).get('title') ?? '').trim()) base.title = '';
+    void save(base);
+  });
+}
+
+/** how each tier scales from Bronze: wager targets, rounds and wins, rewards */
+function scaleDialog(c: MMonth) {
+  const ex = (t: string) => {
+    const sc = c.scale[t]!;
+    return `Wager $20 → $${niceN(20 * sc.target).toLocaleString('en-US')} · 20 rounds → ${Math.max(1, Math.round(20 * sc.count))} · $5 → $${niceN(5 * sc.reward).toLocaleString('en-US')}`;
+  };
+  const { panel, close } = modal(`<form class="sx" data-scf>
+      <div class="lo sx-head"><span class="lo-ic">${ic('trophy')}</span><h2>Tier scaling</h2><p>How much bigger each tier’s missions are than Bronze’s. A day planned at Bronze uses these for every other tier.</p></div>
+      <section class="sx-group sx-stack"><table class="tbl ms-sc"><thead><tr><th>Tier</th><th class="r">Wager targets</th><th class="r">Rounds &amp; wins</th><th class="r">Rewards</th></tr></thead><tbody>${c.tiers.map((t) => `<tr><td><b>${esc(t.name)}</b><div class="muted small" data-scex="${t.id}">${t.id === 'bronze' ? 'The base everything scales from' : ex(t.id)}</div></td>${(['target', 'count', 'reward'] as const).map((k) => `<td class="r">${t.id === 'bronze' ? '×1' : `<span class="sx-in ms-mini"><input name="${t.id}.${k}" type="number" min="0.1" max="1000" step="any" value="${c.scale[t.id]![k]}"><i>×</i></span>`}</td>`).join('')}</tr>`).join('')}</tbody></table></section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save scaling</button></div>
+    </form>`);
+  panel.classList.add('sx-panel', 'ms-panel');
+  const f = panel.querySelector<HTMLFormElement>('[data-scf]')!;
+  const read = () => {
+    const fd = new FormData(f);
+    const out: Record<string, MScale> = {};
+    for (const t of c.tiers) if (t.id !== 'bronze') out[t.id] = { target: Number(fd.get(`${t.id}.target`)), count: Number(fd.get(`${t.id}.count`)), reward: Number(fd.get(`${t.id}.reward`)) };
+    return out;
+  };
+  f.addEventListener('input', () => {
+    const sc = read();
+    for (const [t, v] of Object.entries(sc)) {
+      c.scale[t] = v;
+      const el = panel.querySelector<HTMLElement>(`[data-scex="${t}"]`);
+      if (el) el.textContent = ex(t);
+    }
+  });
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await call('saveMissionScale', { scale: read() });
+      close();
+      toast('Tier scaling saved: planned days use it now', 'ok');
+      void missionsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
 }
 
 async function boostsTab(tabs: string, bindTabs: () => void) {
-  const list = await call<Boost[]>('levelBoosts');
+  if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
+  const list = await call<(Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly'; until?: number })[]>('levelBoosts');
   const w = can('marketing:write');
-  const when = (b: Boost) => `${new Date(b.from).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} – ${new Date(b.to).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  const hm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const dm = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const when = (b: (typeof list)[number]) => {
+    const until = b.until ? ` until ${new Date(b.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '';
+    if (b.repeat === 'daily') return `Every day ${hm(b.from)}–${hm(b.to)} from ${dm(b.from)}${until}`;
+    if (b.repeat === 'weekly') return `Every ${new Date(b.from).toLocaleDateString('en-GB', { weekday: 'long' })} ${hm(b.from)}–${hm(b.to)} from ${dm(b.from)}${until}`;
+    return `${dm(b.from)}, ${hm(b.from)} – ${dm(b.to)}, ${hm(b.to)}`;
+  };
+  const what = (b: (typeof list)[number]) => (b.kind === 'progress' ? `VIP progress ×${b.x}${b.games?.length ? ` on ${b.games.map(gameName).join(', ')}` : ' on every game'}` : b.kind === 'rakeback' ? `Rakeback ×${b.x}` : `Level-up bonus ×${b.x}`);
   page(`
-    <div class="page-h"><p class="muted">Windows when levelling up is worth more: the <b>level-up bonus</b> pays ×2 (or any boost you set) when claimed during it, or <b>VIP progress</b> counts wagers ×1.5 towards the next level. Great for weekends, holidays and launches. When two overlap, the bigger one counts.</p><div class="row-btns">${tabs}${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div></div>
-    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${b.kind === 'levelUp' ? `Level-up bonus ×${b.x}` : `VIP progress ×${b.x}`}</div></td><td class="small">${when(b)}</td><td class="small">${b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-      : `<div class="card empty-state"><h2>No level boosts yet</h2><p class="muted">For example: a Double level-up weekend, or VIP progress ×1.5 over Christmas.</p>${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div>`}`);
+    <div class="page-h"><p class="muted">Short windows that make playing worth more. <b>VIP progress</b>: wagers count ×N towards the next VIP level (on every game, or only the games you pick), e.g. ×10 progress for an evening. <b>Rakeback</b>: bets placed during the window earn ×N rakeback, e.g. double rakeback for an hour every Saturday. They can repeat every day or every week. When two overlap, the bigger one counts.</p><div class="row-btns">${tabs}${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div></div>
+    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${esc(what(b))}</div></td><td class="small">${esc(when(b))}</td><td class="small">${b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="card empty-state"><h2>No boosts yet</h2><p class="muted">For example: ×10 VIP progress on every game this Friday evening, or double rakeback for one hour every Saturday.</p>${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div>`}`);
   bindTabs();
   $$('[data-lbnew]').forEach((b) => b.addEventListener('click', () => boostDialog(null)));
   $$('[data-lbedit]').forEach((b) => b.addEventListener('click', () => boostDialog(list.find((x) => x.id === b.dataset.lbedit) ?? null)));
@@ -574,33 +720,57 @@ async function boostsTab(tabs: string, bindTabs: () => void) {
     void missionsPage('boosts');
   }));
 }
-function boostDialog(b: Boost | null) {
+function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly'; until?: number }) | null) {
   const H = 3_600_000;
   const from = b?.from ?? (() => {
     const d = new Date();
-    d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7));
-    d.setHours(18, 0, 0, 0);
+    d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
+    d.setHours(20, 0, 0, 0);
     return d.getTime();
   })();
-  const to = b?.to ?? from + 54 * H;
+  const to = b?.to ?? from + H;
+  const kind0 = b?.kind ?? 'rakeback';
+  const live = games.filter((g) => g.status === 'live');
   const { panel, close } = modal(`<form class="sx" data-lbf>
-      <div class="lo sx-head"><span class="lo-ic">${ic('trophy')}</span><h2>${b ? 'Edit boost' : 'New level boost'}</h2><p>Players see the name in the lobby while it runs.</p></div>
-      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(b?.name ?? 'Double level-up weekend')}"></label></section>
+      <div class="lo sx-head"><span class="lo-ic">${ic('bolt')}</span><h2>${b ? 'Edit boost' : 'New boost'}</h2><p>Players see the name in the lobby while it runs.</p></div>
+      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(b?.name ?? 'Saturday rakeback hour')}"></label></section>
       <section class="sx-group">
-        <label class="sx-row"><span class="sx-t"><b>What it boosts</b></span><span class="sx-sel ms-type"><select name="kind"><option value="levelUp" ${b?.kind !== 'progress' ? 'selected' : ''}>The level-up bonus</option><option value="progress" ${b?.kind === 'progress' ? 'selected' : ''}>VIP progress (wagering counts more)</option></select></span></label>
-        <label class="sx-row"><span class="sx-t"><b>Boost</b><small>×1.1 to ×5</small></span><span class="sx-in"><input name="x" type="number" min="1.1" max="5" step="0.1" value="${b?.x ?? 2}"><i>×</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>What it boosts</b></span><span class="sx-sel ms-type"><select name="kind" data-lbk><option value="rakeback" ${kind0 === 'rakeback' ? 'selected' : ''}>Rakeback</option><option value="progress" ${kind0 === 'progress' ? 'selected' : ''}>VIP progress</option>${kind0 === 'levelUp' ? '<option value="levelUp" selected>Level-up bonus</option>' : ''}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Boost</b><small data-lbxh>×1.1 to ×5</small></span><span class="sx-in"><input name="x" type="number" min="1.1" max="20" step="0.1" value="${b?.x ?? 2}"><i>×</i></span></label>
         <label class="sx-row"><span class="sx-t"><b>For</b></span><span class="sx-sel ms-type"><select name="minTier">${TIER_LABELS.map((n, i) => `<option value="${i}" ${(b?.minTier ?? 0) === i ? 'selected' : ''}>${i ? `${n} and up` : 'Everyone'}</option>`).join('')}</select></span></label>
       </section>
-      <section class="sx-group sx-stack"><div class="sx-two"><label>Starts (your time)<input name="from" type="datetime-local" value="${localInput(from)}"></label><label>Ends<input name="to" type="datetime-local" value="${localInput(to)}"></label></div></section>
+      <section class="sx-group sx-stack" data-lbgames><h4>Games <span class="muted small">leave all unticked for every game</span></h4><div class="gf-games">${live.map((g) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${b?.games?.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}</span></label>`).join('')}</div></section>
+      <section class="sx-group sx-stack"><div class="sx-two"><label>Starts (your time)<input name="from" type="datetime-local" value="${localInput(from)}"></label><label>Ends<input name="to" type="datetime-local" value="${localInput(to)}"></label></div>
+        <div class="sx-two"><label>Repeats<select name="repeat" data-lbrep><option value="none" ${!b?.repeat || b.repeat === 'none' ? 'selected' : ''}>Doesn’t repeat</option><option value="daily" ${b?.repeat === 'daily' ? 'selected' : ''}>Every day, same hours</option><option value="weekly" ${b?.repeat === 'weekly' ? 'selected' : ''}>Every week, same day and hours</option></select></label><label data-lbuntil>Until (optional)<input name="until" type="date" value="${b?.until ? localInput(b.until).slice(0, 10) : ''}"></label></div>
+        <span class="muted small" data-lbsum></span></section>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${b ? 'Save' : 'Create boost'}</button></div>
     </form>`);
-  panel.classList.add('sx-panel');
+  panel.classList.add('sx-panel', 'ms-panel');
+  const f = panel.querySelector<HTMLFormElement>('[data-lbf]')!;
+  const sync = () => {
+    const fd = new FormData(f);
+    const k = String(fd.get('kind'));
+    panel.querySelector<HTMLElement>('[data-lbgames]')!.hidden = k !== 'progress';
+    panel.querySelector<HTMLElement>('[data-lbxh]')!.textContent = k === 'progress' ? '×1.1 to ×20' : '×1.1 to ×5';
+    const rep = String(fd.get('repeat'));
+    panel.querySelector<HTMLElement>('[data-lbuntil]')!.hidden = rep === 'none';
+    const s0 = new Date(String(fd.get('from'))).getTime(), e0 = new Date(String(fd.get('to'))).getTime();
+    const x = Number(fd.get('x'));
+    const hrs = (e0 - s0) / H;
+    const what = k === 'progress' ? `wagers count ×${x} towards the next VIP level` : k === 'rakeback' ? `bets earn ×${x} rakeback` : `the level-up bonus pays ×${x}`;
+    panel.querySelector<HTMLElement>('[data-lbsum]')!.textContent = Number.isFinite(hrs) && hrs > 0 ? `For ${hrs < 1 ? `${Math.round(hrs * 60)} minutes` : hrs === 1 ? "an hour" : `${Math.round(hrs * 10) / 10} hours`}${rep === 'daily' ? ' every day' : rep === 'weekly' ? ` every ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : ''}, ${what}.` : 'Set a start, and an end after it.';
+  };
+  f.addEventListener('input', sync);
+  f.addEventListener('change', sync);
+  sync();
   panel.querySelector('[data-x]')!.addEventListener('click', close);
-  panel.querySelector<HTMLFormElement>('[data-lbf]')!.addEventListener('submit', async (e) => {
+  f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = new FormData(e.target as HTMLFormElement);
+    const fd = new FormData(f);
+    const rep = String(fd.get('repeat'));
+    const ud = String(fd.get('until') ?? '');
     try {
-      await call('saveLevelBoost', { boost: { id: b?.id, name: f.get('name'), kind: f.get('kind'), x: Number(f.get('x')), minTier: Number(f.get('minTier')), from: new Date(String(f.get('from'))).getTime(), to: new Date(String(f.get('to'))).getTime() } });
+      await call('saveLevelBoost', { boost: { id: b?.id, name: fd.get('name'), kind: fd.get('kind'), x: Number(fd.get('x')), minTier: Number(fd.get('minTier')), from: new Date(String(fd.get('from'))).getTime(), to: new Date(String(fd.get('to'))).getTime(), repeat: rep, until: rep !== 'none' && ud ? new Date(`${ud}T23:59:59`).getTime() : undefined, games: fd.getAll('g').map(String) } });
       close();
       toast(b ? 'Boost saved' : 'Boost created', 'ok');
       void missionsPage('boosts');
@@ -6377,7 +6547,52 @@ function biDelta(c: number | null, p: number | null, goodUp = true, points = fal
   const d = (c - p) / Math.abs(p);
   return `<span class="delta ${d > 0 === goodUp ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)}%<small> vs before</small></span>`;
 }
-const biKpi = (label: string, value: string, delta: string, hint: string) => `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${value}</b>${delta}</div>`;
+/** stats that open a deep dive (trend, splits, spread, top players) when clicked */
+const DD_BY_LABEL: Record<string, string> = { 'Average deposit': 'avgDeposit', 'Average bet': 'avgBet', GGR: 'ggr', Turnover: 'turnover', 'Net deposits': 'netDeposits', 'Active players': 'active', 'Players a day': 'active', 'New sign-ups': 'newPlayers', 'First deposits': 'firstDeposits', 'Sign-up to deposit': 'conversion', 'Rounds per player': 'rounds', 'Games tried': 'games', 'Have deposited': 'depositors', Deposits: 'deposits', 'Have played': 'active' };
+const biKpi = (label: string, value: string, delta: string, hint: string, dd = DD_BY_LABEL[label]) =>
+  dd ? `<div class="kpi kpi-dd" title="${esc(hint)} · click for the detail" data-dd="${dd}" role="button" tabindex="0"><span>${label}<i class="dd-ic" aria-hidden="true">↗</i></span><b>${value}</b>${delta}</div>` : `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${value}</b>${delta}</div>`;
+type DeepDive = { metric: string; label: string; fmt: 'usd' | 'usd2' | 'num' | 'pct'; days: number; value: number | null; series: { day: string; value: number | null }[]; splits: Record<string, { key: string; value: number | null; players: number }[]>; dist: { label: string; count: number }[] | null; top: { playerId: string; name: string; value: number; depositUsd: number; turnoverUsd: number; rounds: number; vipLevel: number }[]; bottom: { playerId: string; name: string; value: number }[] };
+/** a stat opened up in a pop-up: trend by day, splits, the spread behind it, and the players who make it */
+async function deepDive(metric: string) {
+  const days = biDays === 0 ? 1 : biDays;
+  const { panel, close } = modal(`<div class="dd"><p class="muted">Loading…</p></div>`, { wide: true });
+  panel.classList.add('dd-panel');
+  let r: DeepDive;
+  try {
+    r = await call<DeepDive>('deepDive', { metric, days });
+  } catch (er) {
+    close();
+    return toast(errMsg(er), 'err');
+  }
+  const f = (v: number | null) => (v == null ? '—' : r.fmt === 'usd' ? usd(Math.round(v * M), true) : r.fmt === 'usd2' ? `$${v.toFixed(2)}` : r.fmt === 'pct' ? pct(v) : Number.isInteger(v) ? num(v) : String(Math.round(v * 10) / 10));
+  const splitName = (by: string, k: string) => (by === 'vip' ? lvName(Number(k)) : by === 'country' ? (k === '??' ? 'Not known' : `${flagOf(k)} ${esc(countryName(k))}`) : esc(k));
+  const split = (by: string, label: string) => {
+    const rows = (r.splits[by] ?? []).filter((x) => x.value != null);
+    const max = Math.max(1e-9, ...rows.map((x) => Math.abs(x.value ?? 0)));
+    return `<div class="dd-split"><h4>${label}</h4>${rows.length ? `<div class="cx-bars">${rows.map((x) => `<div><span>${splitName(by, x.key)}</span><i style="width:${(Math.abs(x.value ?? 0) / max) * 100}%"></i><b>${f(x.value)} <small class="muted">${num(x.players)}</small></b></div>`).join('')}</div>` : '<p class="muted small">No data yet.</p>'}</div>`;
+  };
+  panel.querySelector('.dd')!.innerHTML = `
+    <div class="dd-head"><span class="muted small">${days === 1 ? 'Today so far' : `Last ${days} days`}</span><h2>${esc(r.label)}</h2><b class="dd-big">${f(r.value)}</b></div>
+    <div class="card dd-card"><div class="card-h"><h3>By day</h3></div><div class="chart" data-ddc></div></div>
+    <div class="dd-grid">${split('vip', 'By VIP level')}${split('device', 'By device')}${split('country', 'By country')}${split('source', 'By where they came from')}</div>
+    ${r.dist ? `<div class="card dd-card"><div class="card-h"><h3>${r.metric === 'avgDeposit' ? 'Deposit sizes' : r.metric === 'avgBet' ? 'Bet sizes' : r.metric === 'rounds' ? 'Rounds per player' : 'Games per player'}</h3><span class="muted small">How many fall in each band</span></div><div class="chart" data-ddd></div></div>` : ''}
+    <div class="card dd-card"><div class="card-h"><h3>${r.metric === 'ggr' ? 'Players bringing in the most' : 'The players behind it'}</h3></div>${r.top.length ? `<table class="tbl"><thead><tr><th>Player</th><th>VIP</th><th class="r">${esc(r.label)}</th><th class="r">Deposited</th><th class="r">Turnover</th><th class="r">Rounds</th></tr></thead><tbody>${r.top.map((x) => `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.playerId)}" data-ddclose>${esc(x.name)}</a></td><td>${esc(lvName(x.vipLevel))}</td><td class="r num"><b>${f(x.value)}</b></td><td class="r num">${usd(Math.round(x.depositUsd * M), true)}</td><td class="r num">${usd(Math.round(x.turnoverUsd * M), true)}</td><td class="r num">${num(x.rounds)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted cx-empty">No players in this period yet.</p>'}
+      ${r.bottom.length ? `<h4 class="dd-sub">Biggest winners (cost the casino)</h4><table class="tbl"><tbody>${r.bottom.map((x) => `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.playerId)}" data-ddclose>${esc(x.name)}</a></td><td class="r num neg">${f(x.value)}</td></tr>`).join('')}</tbody></table>` : ''}</div>
+    <div class="lo-btns"><a class="lo-cancel dd-link" href="#/breakdown" data-ddclose>Open in Breakdown</a><button class="lo-go" data-x>Close</button></div>`;
+  lineChart(panel.querySelector<HTMLElement>('[data-ddc]')!, r.series.map((x) => shortDay(x.day)), [{ name: r.label, values: r.series.map((x) => x.value), color: SERIES[0]! }], { fmt: (v) => f(v), height: 200, name: r.label });
+  if (r.dist) barChart(panel.querySelector<HTMLElement>('[data-ddd]')!, r.dist.map((x) => ({ label: x.label, value: x.count })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'Count', height: 180 });
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelectorAll('[data-ddclose]').forEach((a) => a.addEventListener('click', () => close()));
+}
+// any stat card with data-dd opens its deep dive
+document.addEventListener('click', (e) => {
+  const k = (e.target as HTMLElement).closest<HTMLElement>('[data-dd]');
+  if (k) void deepDive(k.dataset.dd!);
+});
+document.addEventListener('keydown', (e) => {
+  const k = (e.target as HTMLElement).closest?.<HTMLElement>('[data-dd]');
+  if (k && (e.key === 'Enter' || e.key === ' ')) (e.preventDefault(), void deepDive(k.dataset.dd!));
+});
 const biPeriod = (r: BiReport) => (biDays === 0 ? `Live: today so far, updated ${new Date(r.at).toLocaleTimeString('en-GB')} and every 30 seconds` : r.days === 1 ? 'Today so far, against yesterday' : `Last ${r.days} days, against the ${r.days} days before`);
 
 /** minutes as a short duration: 45 min, 3.2 h, 2.5 days */

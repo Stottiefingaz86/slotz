@@ -156,7 +156,7 @@ function rng(seed: number) {
 }
 
 const money = (usd: number) => `$${usd.toLocaleString('en', { maximumFractionDigits: 2 })}`;
-const nice = (n: number) => {
+export const nice = (n: number) => {
   if (n < 1) return Math.max(0.1, Math.round(n * 10) / 10);
   const p = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1);
   return Math.max(1, Math.round(n / p) * p);
@@ -242,4 +242,46 @@ export function progressOf(m: MissionDef, rounds: RoundFact[], packsOpened: numb
     case 'mobile':
       return { have: hasPhone ? 1 : 0, need: 1 };
   }
+}
+
+/**
+ * Planning missions once: staff set a day at Bronze, and every other tier gets the same mission scaled by its
+ * multipliers (bigger wager targets, a few more rounds, bigger rewards). Any tier can still be set by hand.
+ */
+export type MissionScale = { target: number; count: number; reward: number };
+export const DEFAULT_MISSION_SCALE: Record<string, MissionScale> = {
+  bronze: { target: 1, count: 1, reward: 1 },
+  silver: { target: 2.5, count: 1.25, reward: 2 },
+  gold: { target: 6, count: 1.5, reward: 5 },
+  platinum: { target: 15, count: 1.75, reward: 12 },
+  diamond: { target: 40, count: 2, reward: 30 },
+  black: { target: 60, count: 2.25, reward: 50 },
+  obsidian: { target: 100, count: 2.5, reward: 75 },
+};
+/** a mission's goal in words, for the title players see */
+export function missionWords(g: MissionKind, gameName: (id: string) => string) {
+  const on = (x: { gameId?: string; kind?: GameKind }) => (x.gameId ? ` on ${gameName(x.gameId)}` : x.kind ? ` on ${x.kind === 'originals' ? 'Originals' : x.kind === 'scratch' ? 'scratch cards' : 'any slot'}` : ' on any game');
+  switch (g.type) {
+    case 'wager': return `Wager ${money(g.usd)}${on(g)}`;
+    case 'rounds': return `Play ${g.count} rounds${on(g)}`;
+    case 'winX': return `Land a ${g.x}× win${on(g)}`;
+    case 'wins': return `Win ${g.count} times at ${g.minX}× or more on ${gameName(g.gameId)}`;
+    case 'games': return `Play ${g.count} different games`;
+    case 'pack': return g.count === 1 ? 'Open a booster pack' : `Open ${g.count} booster packs`;
+    case 'week': return `Weekly chest: finish ${g.count} of this week’s missions`;
+    case 'mobile': return 'Add your mobile number';
+  }
+}
+/** a Bronze mission sized for another tier: targets and rewards multiplied, rounded to tidy numbers */
+export function scaleMission(m: MissionDef, sc: MissionScale, gameName: (id: string) => string): MissionDef {
+  const g = m.goal;
+  const cnt = (n: number) => Math.max(1, Math.round(n * sc.count));
+  const goal: MissionKind =
+    g.type === 'wager' ? { ...g, usd: nice(g.usd * sc.target) }
+    : g.type === 'rounds' ? { ...g, count: cnt(g.count) }
+    : g.type === 'wins' ? { ...g, count: cnt(g.count) }
+    : g;
+  const r = m.reward;
+  const reward: MissionReward = r.type === 'cash' ? { type: 'cash', usd: nice(r.usd * sc.reward) } : { ...r, betUsd: Math.max(0.1, nice(r.betUsd * sc.reward)) };
+  return { ...m, goal, reward, title: missionWords(goal, gameName) };
 }

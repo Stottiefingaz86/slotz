@@ -467,23 +467,34 @@ describe('dated tournaments', () => {
 });
 
 describe('missions calendar, held survey rewards, tournament reminders', () => {
-  it('plans a day for chosen tiers, counts the mobile mission, and resets to automatic', async () => {
+  it('plans a date at Bronze, scales it for every tier, takes a hand-set tier, and counts the mobile mission', async () => {
     const p = await setup();
-    const cal = await p.missionCalendar();
-    const day = Math.min(5, cal.today < 0 ? 0 : cal.today);
-    await expect(p.saveMissionDay({ week: cal.week, day, tiers: ['bronze'], def: { day, title: 'Visit raw-bonus.net', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } }, 'boss')).rejects.toThrow(/Links/);
-    const after = await p.saveMissionDay({ week: cal.week, day, tiers: ['bronze', 'silver'], def: { day, title: 'Add your mobile number', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } }, 'boss');
-    expect(after.tiers.find((t) => t.id === 'bronze')!.days[day]).toMatchObject({ set: true, title: 'Add your mobile number' });
-    expect(after.tiers.find((t) => t.id === 'gold')!.days[day]!.set).toBe(false);
+    const today = new Date(Date.now()).toISOString().slice(0, 10);
+    await expect(p.saveMissionDate({ date: today, base: { title: 'Visit raw-bonus.net', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } as never }, 'boss')).rejects.toThrow(/Links/);
+    const sunday = new Date(Date.now()).getUTCDay() === 0;
+    const goal = sunday ? { type: 'week', count: 3 } : { type: 'wager', usd: 20, kind: 'slots' };
+    const month = await p.saveMissionDate({ date: today, base: { title: '', goal, reward: { type: 'cash', usd: 5 } } as never, overrides: { obsidian: { title: 'Obsidian special', goal: sunday ? { type: 'week', count: 2 } : { type: 'wager', usd: 5000, kind: 'slots' }, reward: { type: 'cash', usd: 900 } } as never } }, 'boss');
+    const d = month.days.find((x) => x.date === today)!;
+    expect(d.tiers.bronze).toMatchObject({ source: 'planned', reward: { usd: 5 } });
+    expect(d.tiers.silver).toMatchObject({ source: 'scaled', reward: { usd: 10 } });
+    if (!sunday) expect((d.tiers.gold!.goal as { usd: number }).usd).toBe(120);
+    expect(d.tiers.obsidian).toMatchObject({ source: 'set', title: 'Obsidian special', reward: { usd: 900 } });
+    // the player (Bronze) sees the planned mission
     const m = await p.missions(HOUSE, ext, 'USDT');
-    const d = m.days.find((x) => x.day === day)!;
-    expect(d.title).toBe('Add your mobile number');
-    expect(d.have).toBe(0);
-    await p.setMyPhone(HOUSE, ext, '+34', '600123456');
-    const m2 = await p.missions(HOUSE, ext, 'USDT');
-    expect(m2.days.find((x) => x.day === day)!.have).toBe(1);
-    const reset = await p.saveMissionDay({ week: cal.week, day, tiers: ['bronze', 'silver'], def: null }, 'boss');
-    expect(reset.tiers.find((t) => t.id === 'bronze')!.days[day]!.set).toBe(false);
+    const mine = m.days.find((x) => new Date(x.date).toISOString().slice(0, 10) === today)!;
+    expect(mine.reward).toMatchObject({ usd: 5 });
+    // the mobile mission counts once a number is on the account
+    if (!sunday) {
+      await p.saveMissionDate({ date: today, base: { title: 'Add your mobile number', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } as never }, 'boss');
+      expect((await p.missions(HOUSE, ext, 'USDT')).days.find((x) => x.title === 'Add your mobile number')!.have).toBe(0);
+      await p.setMyPhone(HOUSE, ext, '+34', '600123456');
+      expect((await p.missions(HOUSE, ext, 'USDT')).days.find((x) => x.title === 'Add your mobile number')!.have).toBe(1);
+    }
+    const reset = await p.saveMissionDate({ date: today, base: null }, 'boss');
+    expect(reset.days.find((x) => x.date === today)!.tiers.bronze!.source).toBe('auto');
+    // the tier multipliers can be changed
+    const sc = await p.saveMissionScale({ silver: { target: 3, count: 1.5, reward: 2.5 }, gold: { target: 6, count: 1.5, reward: 5 }, platinum: { target: 15, count: 1.75, reward: 12 }, diamond: { target: 40, count: 2, reward: 30 }, black: { target: 60, count: 2.25, reward: 50 }, obsidian: { target: 100, count: 2.5, reward: 75 } }, 'boss');
+    expect(sc.silver).toEqual({ target: 3, count: 1.5, reward: 2.5 });
   });
   it('holds a survey thank-you until the email is confirmed', async () => {
     const p = await setup();
@@ -537,5 +548,30 @@ describe('audience', () => {
     expect(a.where.cities[0]).toMatchObject({ city: 'Madrid', region: 'MD', country: 'ES' });
     expect(a.time.areas.find((x) => x.label === 'In games')?.minutes).toBe(2);
     expect(a.visits.exits[0]?.label).toBe('In a game');
+  });
+});
+
+describe('boosts and deep dives', () => {
+  it('repeats weekly, limits progress boosts to chosen games, and opens any stat', async () => {
+    const { boostRunning } = await import('../src/platform.js');
+    const sat = Date.UTC(2027, 0, 2, 20); // a Saturday, 20:00 UTC
+    const b = { from: sat, to: sat + 3_600_000, repeat: 'weekly' as const, until: sat + 14 * 86_400_000 };
+    expect(boostRunning(b, sat + 30 * 60_000)).toBe(true);
+    expect(boostRunning(b, sat + 2 * 3_600_000)).toBe(false);
+    expect(boostRunning(b, sat + 7 * 86_400_000 + 60_000)).toBe(true); // next Saturday
+    expect(boostRunning(b, sat + 21 * 86_400_000 + 60_000)).toBe(false); // after the last day
+    const p = await setup();
+    await p.upsertGame({ id: 'dice', name: 'Dice', studio: 'Raw Originals', mechanic: 'dice', tags: ['originals'], grid: '—', volatility: 'x', maxWinX: 9900, rtpVariants: { '96': 0.99 }, url: 'games/dice/', releasedAt: '2026-12-18', status: 'live', description: 't' });
+    const saved = await p.saveLevelBoost({ name: 'Dice night', kind: 'progress', x: 10, from: sat, to: sat + 3_600_000, games: ['dice', 'nope'], repeat: 'weekly' }, 'boss');
+    expect(saved.games).toEqual(['dice']);
+    await expect(p.saveLevelBoost({ name: 'Too long', kind: 'rakeback', x: 2, from: sat, to: sat + 2 * 86_400_000, repeat: 'daily' }, 'boss')).rejects.toThrow(/before the next one/);
+    const rb = await p.saveLevelBoost({ name: 'Saturday rakeback hour', kind: 'rakeback', x: 2, from: sat, to: sat + 3_600_000, repeat: 'weekly', games: ['dice'] }, 'boss');
+    expect(rb.games).toBeUndefined();
+    const dd = await p.deepDive('avgDeposit', 30);
+    expect(dd.label).toBe('Average deposit');
+    expect(dd.series.length).toBe(30);
+    expect(dd.splits.vip!.length).toBeGreaterThan(0);
+    expect(dd.dist?.length).toBeGreaterThan(0);
+    await expect(p.deepDive('nope', 30)).rejects.toThrow(/Unknown/);
   });
 });

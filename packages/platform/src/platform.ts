@@ -20,7 +20,7 @@ import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, 
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
-import { ANY_SLOT, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, setTierMins, levelUpOwed, progressOf, tierIndex, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type MissionDef, type RoundFact, type TierId } from './loyalty.js';
+import { ANY_SLOT, DEFAULT_MISSION_SCALE, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, missionWords, scaleMission, setTierMins, levelUpOwed, progressOf, tierIndex, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type MissionDef, type MissionScale, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
@@ -359,6 +359,15 @@ function clientOf(m: ReqMeta): LaunchClient {
   return { ip: t(m.ip, 64), country: t(m.country, 2), city: t(m.city, 60), region: t(m.region, 20), ua: t(m.ua, 300), deviceId: t(m.device, 64), tz: t(m.tz, 60), lang: t(m.lang, 20), screen: t(m.screen, 20) };
 }
 
+/** whether a boost is running at a moment: its window, or (repeating daily or weekly) the same window that day or week */
+export function boostRunning(b: { from: number; to: number; repeat?: 'none' | 'daily' | 'weekly'; until?: number }, at: number) {
+  if (at < b.from) return false;
+  if (!b.repeat || b.repeat === 'none') return at <= b.to;
+  const period = b.repeat === 'daily' ? DAY : 7 * DAY;
+  const start = b.from + Math.floor((at - b.from) / period) * period;
+  return at <= start + (b.to - b.from) && (b.until === undefined || start <= b.until);
+}
+
 export class Platform {
   readonly store: Store;
   readonly books: BookSource;
@@ -422,7 +431,7 @@ export class Platform {
       if (had) {
         let vipX = type === 'round.settled' && (await this.originalIds()).has(String(data.gameId)) ? (await this.promos()).originalsX : 1;
         // a VIP progress boost running now (Marketing → Missions & levels) makes this wager count for more
-        if (type === 'round.settled') vipX *= this.boostX((await this.settings()).levelBoosts, 'progress', at, tierIndex(LEVELS[Math.min(prof.vipLevel ?? 0, LEVELS.length - 1)]!.tier));
+        if (type === 'round.settled') vipX *= this.boostX((await this.settings()).levelBoosts, 'progress', at, tierIndex(LEVELS[Math.min(prof.vipLevel ?? 0, LEVELS.length - 1)]!.tier), String(data.gameId ?? ''));
         applyEvent(prof, e, vipX);
       }
       // alerts about this player (big win, a big loss today, deposit patterns), from their running totals
@@ -2497,10 +2506,11 @@ export class Platform {
       const last = p.claims?.[r.id] ?? 0;
       if ('rate' in r) {
         const bets = await this.store.list('txs', { where: { playerId: p.id, type: 'bet', currency }, from: last + 1, desc: false });
-        const wagered = bets.reduce((a, t) => a + (t.status === 'ok' ? t.amount : 0), 0);
-        // rakeback grows with the VIP level
+        // rakeback grows with the VIP level; a rakeback boost running when a bet was placed multiplies that bet's share
         const rate = pr.tiers[lv.tier].rakeback;
-        const amount = Math.floor(wagered * rate);
+        const rbBoosts = ((await this.settings()).levelBoosts ?? []).filter((b) => b.kind === 'rakeback');
+        const ti = tierIndex(lv.tier);
+        const amount = Math.floor(bets.reduce((a, t) => a + (t.status === 'ok' ? t.amount * (rbBoosts.length ? this.boostX(rbBoosts, 'rakeback', t.createdAt, ti, (t as { gameId?: string }).gameId) : 1) : 0), 0) * rate);
         out.push({ id: r.id, name: r.name, amount, readyAt: amount > 0 ? now : 0, note: 'Back on every bet', rate });
       } else if (p.email && !p.firstDepositAt) {
         // casino accounts: the timed bonuses open with the first deposit, not on sign-up
@@ -3363,7 +3373,7 @@ export class Platform {
     for (const r of rounds) {
       if (r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided' || r.freeRound) continue;
       const tierIdx = tierIndex(levelFor(usd).tier);
-      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? ox : 1) * (boosts.length ? this.boostX(boosts, 'progress', r.createdAt, tierIdx) : 1);
+      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? ox : 1) * (boosts.length ? this.boostX(boosts, 'progress', r.createdAt, tierIdx, r.gameId) : 1);
     }
     return usd;
   }
@@ -3423,9 +3433,13 @@ export class Platform {
     const tier = tierOf(p.missionWeek!.tier as TierId).id;
     const games = await this.missionGames(op);
     const names = new Map(games.map((g) => [g.id, g]));
-    // a day staff planned in Marketing → Missions & levels replaces the automatic one for this tier
-    const planned = (await this.settings()).missionPlans?.[String(week)]?.[tier];
-    const plan = weekPlan(week, tier, games).map((m, d) => (planned?.[d] ? { ...planned[d]!, day: d } : m));
+    // a day staff planned in Marketing → Missions & levels (Bronze, scaled for this tier, or set by hand) replaces the automatic one
+    const set = await this.settings();
+    const scale = await this.missionScale();
+    const plan: MissionDef[] = weekPlan(week, tier, games).map((m, d) => {
+      const { source: _s, ...def } = this.resolveMission(set, scale, new Date(start + d * DAY).toISOString().slice(0, 10), d, tier, m, (id) => names.get(id)?.name ?? id);
+      return def;
+    });
     const fx = (await this.settings()).fxToUsd;
     const rounds = await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real', status: 'closed' } as Partial<Round>, from: start, to: start + 7 * DAY - 1, desc: false });
     const facts: RoundFact[] = rounds.map((r) => ({ gameId: r.gameId, kind: names.get(r.gameId)?.kind ?? 'slots', stakeUsd: (r.stake * (fx[r.currency] ?? 1)) / MICRO, payoutX: r.payoutX, at: r.createdAt }));
@@ -7169,6 +7183,115 @@ export class Platform {
     };
   }
 
+  /**
+   * A stat, opened up: its trend by day, how it splits by VIP level, device, country and where players came from,
+   * the spread behind an average (deposit sizes, bet sizes…), and the players who make it. From the same records as
+   * Breakdown.
+   */
+  async deepDive(metric: string, days = 30) {
+    days = [1, 7, 30, 90].includes(days) ? days : 30;
+    const M: Record<string, { field: string; label: string; fmt: 'usd' | 'usd2' | 'num' | 'pct'; dist?: 'deposit' | 'bet' | 'rounds' | 'games' }> = {
+      deposits: { field: 'depositUsd', label: 'Deposited', fmt: 'usd' },
+      avgDeposit: { field: 'avgDepositUsd', label: 'Average deposit', fmt: 'usd2', dist: 'deposit' },
+      avgBet: { field: 'avgBetUsd', label: 'Average bet', fmt: 'usd2', dist: 'bet' },
+      turnover: { field: 'turnoverUsd', label: 'Turnover', fmt: 'usd' },
+      ggr: { field: 'ggrUsd', label: 'GGR', fmt: 'usd' },
+      active: { field: 'players', label: 'Active players', fmt: 'num' },
+      depositors: { field: 'depositors', label: 'Depositors', fmt: 'num' },
+      conversion: { field: 'conversion', label: 'Converted', fmt: 'pct' },
+      firstDeposits: { field: 'firstDeposits', label: 'First deposits', fmt: 'num' },
+      newPlayers: { field: 'newPlayers', label: 'New players', fmt: 'num' },
+      rounds: { field: 'roundsPerPlayer', label: 'Rounds per player', fmt: 'num', dist: 'rounds' },
+      games: { field: 'gamesPerPlayer', label: 'Games per player', fmt: 'num', dist: 'games' },
+      netDeposits: { field: 'netDepositUsd', label: 'Net deposits', fmt: 'usd' },
+    };
+    const m = M[metric];
+    if (!m) throw new PlatformError('BAD_REQUEST', 'Unknown stat');
+    const splits: Record<string, { key: string; value: number | null; players: number }[]> = {};
+    for (const by of ['vip', 'device', 'source', 'country'] as const) {
+      const b = await this.breakdown(days, by);
+      splits[by] = b.rows.map((r) => ({ key: r.key, value: (r as unknown as Record<string, number | null>)[m.field] ?? null, players: r.players })).slice(0, by === 'country' ? 12 : 20);
+    }
+    // the trend by day, and the spread and the players behind it, from the rounds and payments themselves
+    const now = this.now();
+    const from = now - days * 86_400_000;
+    const pool = await this.segPlayers();
+    const known = new Map(pool.map((x) => [x.p.id, x]));
+    const fx = (await this.settings()).fxToUsd;
+    const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const dayList = Array.from({ length: days }, (_, i) => dayKey(now - (days - 1 - i) * 86_400_000));
+    const byDay = new Map(dayList.map((d) => [d, { dep: 0, depN: 0, stake: 0, win: 0, rounds: 0, players: new Set<string>(), depositors: new Set<string>(), first: 0, newP: 0, wd: 0, games: new Map<string, Set<string>>() }]));
+    const per = new Map<string, { dep: number; depN: number; stake: number; win: number; rounds: number; games: Set<string> }>();
+    const P = (id: string) => per.get(id) ?? (per.set(id, { dep: 0, depN: 0, stake: 0, win: 0, rounds: 0, games: new Set() }), per.get(id)!);
+    const bets: number[] = [], deps: number[] = [];
+    const rs = (await this.store.list('rounds', { from, limit: 1_000_000 })) as Round[];
+    for (const r of rs) {
+      if (r.playMode !== 'real' || !known.has(r.playerId)) continue;
+      const st = (r.stake / MICRO) * (fx[r.currency] ?? 1), wn = ((r.win ?? 0) / MICRO) * (fx[r.currency] ?? 1);
+      const d = byDay.get(dayKey(r.createdAt));
+      if (d) (d.stake += st, (d.win += wn), d.rounds++, d.players.add(r.playerId));
+      const e = P(r.playerId);
+      e.stake += st;
+      e.win += wn;
+      e.rounds++;
+      e.games.add(r.gameId);
+      if (st > 0) bets.push(st);
+    }
+    const pays = ((await this.store.list('payments', { from, limit: 500_000 })) as Payment[]).filter((x) => x.status === 'completed' && known.has(x.playerId));
+    for (const x of pays) {
+      const d = byDay.get(dayKey(x.completedAt ?? x.createdAt));
+      if (x.kind === 'deposit') {
+        deps.push(x.amountUsd);
+        const e = P(x.playerId);
+        e.dep += x.amountUsd;
+        e.depN++;
+        if (d) (d.dep += x.amountUsd, d.depN++, d.depositors.add(x.playerId));
+      } else if (d) d.wd += x.amountUsd;
+    }
+    for (const x of pool) {
+      const reg = x.prof?.registeredAt ?? x.p.createdAt;
+      const d = byDay.get(dayKey(reg));
+      if (d && reg >= from) d.newP++;
+      const fd = x.prof?.deposits.firstAt ?? x.p.firstDepositAt;
+      const d2 = fd ? byDay.get(dayKey(fd)) : undefined;
+      if (d2 && fd! >= from) d2.first++;
+    }
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const series = dayList.map((day) => {
+      const d = byDay.get(day)!;
+      const v: Record<string, number | null> = {
+        deposits: d.dep, avgDeposit: d.depN ? d.dep / d.depN : null, avgBet: d.rounds ? d.stake / d.rounds : null, turnover: d.stake, ggr: d.stake - d.win,
+        active: d.players.size, depositors: d.depositors.size, conversion: d.players.size ? d.depositors.size / d.players.size : null, firstDeposits: d.first, newPlayers: d.newP,
+        rounds: d.players.size ? d.rounds / d.players.size : null, games: null, netDeposits: d.dep - d.wd,
+      };
+      const val = v[metric];
+      return { day, value: val == null ? null : m.fmt === 'pct' ? val : r2(val) };
+    });
+    // the spread behind an average
+    const bucket = (xs: number[], edges: number[], label: (lo: number, hi: number) => string) => edges.map((lo, i) => {
+      const hi = edges[i + 1] ?? Infinity;
+      return { label: label(lo, hi), count: xs.filter((x) => x >= lo && x < hi).length };
+    });
+    const money = (lo: number, hi: number) => (hi === Infinity ? `$${lo.toLocaleString('en-US')}+` : `$${lo.toLocaleString('en-US')}–${hi.toLocaleString('en-US')}`);
+    const dist = m.dist === 'deposit' ? bucket(deps, [0, 20, 50, 100, 250, 500, 1000, 5000], money)
+      : m.dist === 'bet' ? bucket(bets, [0, 0.5, 1, 2, 5, 10, 25, 100, 500], money)
+      : m.dist === 'rounds' ? bucket([...per.values()].filter((e) => e.rounds).map((e) => e.rounds), [1, 10, 50, 100, 500, 1000, 5000], (lo, hi) => (hi === Infinity ? `${lo}+` : `${lo}–${hi - 1}`))
+      : m.dist === 'games' ? bucket([...per.values()].filter((e) => e.rounds).map((e) => e.games.size), [1, 2, 3, 5, 8], (lo, hi) => (hi === Infinity ? `${lo}+ games` : hi - lo === 1 ? `${lo} game${lo === 1 ? '' : 's'}` : `${lo}–${hi - 1} games`))
+      : null;
+    // the players who make the number
+    const valueOf = (e: { dep: number; depN: number; stake: number; win: number; rounds: number; games: Set<string> }) =>
+      metric === 'deposits' || metric === 'netDeposits' || metric === 'depositors' || metric === 'firstDeposits' || metric === 'conversion' ? e.dep
+      : metric === 'avgDeposit' ? (e.depN ? e.dep / e.depN : 0)
+      : metric === 'avgBet' ? (e.rounds ? e.stake / e.rounds : 0)
+      : metric === 'ggr' ? e.stake - e.win
+      : metric === 'games' ? e.games.size
+      : metric === 'rounds' || metric === 'active' ? e.rounds
+      : e.stake;
+    const top = [...per].map(([id, e]) => ({ playerId: id, name: known.get(id)?.p.name ?? id.split(':').pop() ?? id, value: r2(valueOf(e)), depositUsd: r2(e.dep), turnoverUsd: r2(e.stake), rounds: e.rounds, vipLevel: known.get(id)?.prof?.vipLevel ?? 0 })).filter((x) => x.value).sort((a, z) => z.value - a.value).slice(0, 10);
+    const total = (await this.breakdown(days, 'vip')).total as unknown as Record<string, number | null>;
+    return { metric, label: m.label, fmt: m.fmt, days, value: total[m.field] ?? null, series, splits, dist, top, bottom: metric === 'ggr' ? [...per].map(([id, e]) => ({ playerId: id, name: known.get(id)?.p.name ?? id, value: r2(e.stake - e.win) })).filter((x) => x.value < 0).sort((a, z) => a.value - z.value).slice(0, 5) : [] };
+  }
+
   /** surveys with how many players they're aimed at and how many answered */
   async surveys() {
     const list = (await this.settings()).surveys ?? [];
@@ -7492,106 +7615,180 @@ export class Platform {
   }
 
   // ------------------------------------------------------------------ missions calendar and level boosts
-  /** Marketing → Missions & levels: a week's missions for every VIP tier, automatic or planned by staff */
-  async missionCalendar(week?: number) {
-    const now = this.now();
-    const wk = Number.isInteger(week) ? week! : weekOf(now);
-    const op = await this.operator('house');
-    const games = await this.missionGames(op);
-    const plans = (await this.settings()).missionPlans?.[String(wk)] ?? {};
-    const tiers = TIERS.filter((t) => t.id !== 'none').map((t) => {
-      const auto = weekPlan(wk, t.id, games);
-      return { id: t.id, name: t.name, days: auto.map((m, d) => (plans[t.id]?.[d] ? { ...plans[t.id]![d]!, day: d, set: true } : { ...m, set: false })) };
-    });
-    return { week: wk, thisWeek: weekOf(now), startsAt: weekStart(wk), today: wk === weekOf(now) ? dayOfWeek(now) : wk < weekOf(now) ? 7 : -1, tiers, games };
+  /** how each tier's missions scale from Bronze (staff can change it; the launch figures otherwise) */
+  async missionScale() {
+    return { ...DEFAULT_MISSION_SCALE, ...((await this.settings()).missionScale ?? {}) } as Record<string, MissionScale>;
   }
-  /** plan one day's mission for some tiers (or put it back to automatic, with def null) */
-  async saveMissionDay(input: { week?: number; day?: number; tiers?: string[]; def?: MissionDef | null }, actor: string) {
-    const now = this.now();
-    const week = Number(input.week);
-    if (!Number.isInteger(week) || week < weekOf(now) || week > weekOf(now) + 52) throw new PlatformError('BAD_REQUEST', 'Pick this week or a week ahead (up to a year)');
-    const day = Number(input.day);
-    if (!Number.isInteger(day) || day < 0 || day > 6) throw new PlatformError('BAD_REQUEST', 'Pick a day');
-    const tierIds = TIERS.filter((t) => t.id !== 'none').map((t) => t.id as string);
-    const tiers = (input.tiers ?? []).map(String).filter((t) => tierIds.includes(t));
-    if (!tiers.length) throw new PlatformError('BAD_REQUEST', 'Pick at least one VIP tier');
-    let def: MissionDef | null = null;
-    if (input.def) {
-      const d = input.def;
-      const games = await this.missionGames(await this.operator('house'));
-      const gameOk = (id?: string) => !id || games.some((g) => g.id === id);
-      const num = (v: unknown, lo: number, hi: number, what: string) => {
-        const x = Number(v);
-        if (!Number.isFinite(x) || x < lo || x > hi) throw new PlatformError('BAD_REQUEST', `${what}: ${lo} to ${hi.toLocaleString('en-US')}`);
-        return x;
+  async saveMissionScale(input: Record<string, Partial<MissionScale>>, actor: string) {
+    const out: Record<string, MissionScale> = {};
+    for (const t of TIERS) {
+      if (t.id === 'none') continue;
+      const x = input?.[t.id] ?? {};
+      const n = (v: unknown, what: string) => {
+        const k = Number(v);
+        if (!Number.isFinite(k) || k < 0.1 || k > 1000) throw new PlatformError('BAD_REQUEST', `${t.name} ${what}: ×0.1 to ×1,000`);
+        return Math.round(k * 100) / 100;
       };
-      const g = (d.goal ?? {}) as Record<string, unknown>;
-      const kind = ['slots', 'originals', 'scratch'].includes(String(g.kind)) ? (g.kind as 'slots' | 'originals' | 'scratch') : undefined;
-      const gameId = g.gameId ? String(g.gameId) : undefined;
-      if (!gameOk(gameId)) throw new PlatformError('BAD_REQUEST', 'That game isn’t on');
-      let goal: MissionDef['goal'];
-      if (day === 6) goal = { type: 'week', count: num(g.count, 1, 6, 'Missions to finish for the chest') };
-      else if (g.type === 'wager') goal = { type: 'wager', usd: num(g.usd, 1, 1_000_000, 'Wager ($)'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
-      else if (g.type === 'rounds') goal = { type: 'rounds', count: num(g.count, 1, 10_000, 'Rounds'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
-      else if (g.type === 'winX') goal = { type: 'winX', x: num(g.x, 2, 10_000, 'Win size (×)'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
-      else if (g.type === 'wins') {
-        if (!gameId) throw new PlatformError('BAD_REQUEST', 'Pick the game the wins count on');
-        goal = { type: 'wins', count: num(g.count, 1, 1_000, 'Wins'), minX: num(g.minX, 1.01, 1_000, 'Each win at least (×)'), gameId };
-      } else if (g.type === 'games') goal = { type: 'games', count: num(g.count, 2, 20, 'Different games') };
-      else if (g.type === 'pack') goal = { type: 'pack', count: num(g.count, 1, 20, 'Booster packs') };
-      else if (g.type === 'mobile') goal = { type: 'mobile' };
-      else throw new PlatformError('BAD_REQUEST', 'Pick what the mission asks for');
-      const r = (d.reward ?? {}) as Record<string, unknown>;
-      let reward: MissionDef['reward'];
-      if (r.type === 'spins') {
-        const rg = String(r.gameId ?? ANY_SLOT);
-        if (rg !== ANY_SLOT && !games.some((x) => x.id === rg && x.spins)) throw new PlatformError('BAD_REQUEST', 'Free spins play on a slot: pick one, or any slot');
-        reward = { type: 'spins', gameId: rg, count: num(r.count, 1, 200, 'Free spins'), betUsd: num(r.betUsd, 0.1, 10, 'Value of each spin ($)') };
-      } else reward = { type: 'cash', usd: num(r.usd, 0.5, 1_000, 'Cash reward ($)') };
-      const title = String(d.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-      if (title.length < 3) throw new PlatformError('BAD_REQUEST', 'Give the mission a title players will see');
-      this.screenSurveyText(title, 'Title');
-      def = { day, title, goal, reward, ...(gameId ? { gameId } : g.type !== 'wager' && kind ? {} : {}) };
+      out[t.id] = t.id === 'bronze' ? { target: 1, count: 1, reward: 1 } : { target: n(x.target, 'wager targets'), count: n(x.count, 'rounds and wins'), reward: n(x.reward, 'rewards') };
     }
     const cur = await this.settings();
-    const plans = { ...(cur.missionPlans ?? {}) };
-    // weeks that are over drop off, so the plan stays small
-    for (const k of Object.keys(plans)) if (Number(k) < weekOf(now) - 1) delete plans[k];
-    const wk = { ...(plans[String(week)] ?? {}) };
-    for (const t of tiers) {
-      const days = [...(wk[t] ?? Array(7).fill(null))] as (MissionDef | null)[];
-      days[day] = def;
-      if (days.every((x) => !x)) delete wk[t];
-      else wk[t] = days;
+    await this.store.put('settings', { ...cur, missionScale: out, id: 'global' });
+    await this.audit(actor, 'mission.scale', 'settings', out);
+    return out;
+  }
+  /** one day's mission for a tier: planned by date (Bronze, scaled, or set by hand), an older week plan, or automatic */
+  private resolveMission(set: Settings, scale: Record<string, MissionScale>, date: string, day: number, tier: string, auto: MissionDef, gameName: (id: string) => string): MissionDef & { source: 'auto' | 'planned' | 'scaled' | 'set' } {
+    const md = set.missionDays?.[date];
+    if (md) {
+      const o = md.overrides?.[tier];
+      if (o) return { ...o, day, source: 'set' };
+      if (tier === 'bronze') return { ...md.base, day, source: 'planned' };
+      return { ...scaleMission(md.base, scale[tier] ?? DEFAULT_MISSION_SCALE[tier]!, gameName), day, source: 'scaled' };
     }
-    plans[String(week)] = wk;
-    await this.store.put('settings', { ...cur, missionPlans: plans, id: 'global' });
-    await this.audit(actor, def ? 'mission.plan' : 'mission.reset', `week ${week}`, { day, tiers, title: def?.title });
-    return this.missionCalendar(week);
+    const wk = weekOf(Date.parse(`${date}T12:00:00Z`));
+    const legacy = set.missionPlans?.[String(wk)]?.[tier]?.[day];
+    if (legacy) return { ...legacy, day, source: 'set' };
+    return { ...auto, source: 'auto' };
+  }
+  /** Marketing → Missions & levels: a month of missions for every tier, with the level boosts running */
+  async missionMonth(month?: string) {
+    const now = this.now();
+    const m = /^\d{4}-\d{2}$/.test(String(month)) ? String(month) : new Date(now).toISOString().slice(0, 7);
+    const first = Date.parse(`${m}-01T00:00:00Z`);
+    const next = new Date(first);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    // the grid runs Monday to Sunday, from the week the month starts in to the week it ends in
+    const from = weekStart(weekOf(first));
+    const to = weekStart(weekOf(next.getTime() - 1)) + 7 * DAY;
+    const games = await this.missionGames(await this.operator('house'));
+    const name = (id: string) => games.find((g) => g.id === id)?.name ?? id;
+    const set = await this.settings();
+    const scale = await this.missionScale();
+    const tiers = TIERS.filter((t) => t.id !== 'none');
+    const autoCache = new Map<string, MissionDef[]>();
+    const auto = (week: number, tier: TierId) => {
+      const k = `${week}|${tier}`;
+      if (!autoCache.has(k)) autoCache.set(k, weekPlan(week, tier, games));
+      return autoCache.get(k)!;
+    };
+    const today = new Date(now).toISOString().slice(0, 10);
+    const days = [];
+    for (let t = from; t < to; t += DAY) {
+      const date = new Date(t).toISOString().slice(0, 10);
+      const day = dayOfWeek(t);
+      const week = weekOf(t);
+      days.push({
+        date,
+        day,
+        inMonth: date.startsWith(m),
+        past: date < today,
+        today: date === today,
+        tiers: Object.fromEntries(tiers.map((tr) => [tr.id, this.resolveMission(set, scale, date, day, tr.id, auto(week, tr.id)[day]!, name)])),
+      });
+    }
+    const boosts = (set.levelBoosts ?? []).filter((b) => b.to >= from && b.from < to).map((b) => ({ id: b.id, name: b.name, kind: b.kind, x: b.x, from: b.from, to: b.to, minTier: b.minTier }));
+    return { month: m, today, tiers: tiers.map((t) => ({ id: t.id, name: t.name })), days, boosts, scale, games };
+  }
+  /** a mission as staff set it, checked: what it asks for, its reward and its title */
+  private async cleanMission(d: Partial<MissionDef>, day: number, games: GameInfo[]): Promise<MissionDef> {
+    const gameOk = (id?: string) => !id || games.some((g) => g.id === id);
+    const num = (v: unknown, lo: number, hi: number, what: string) => {
+      const x = Number(v);
+      if (!Number.isFinite(x) || x < lo || x > hi) throw new PlatformError('BAD_REQUEST', `${what}: ${lo} to ${hi.toLocaleString('en-US')}`);
+      return x;
+    };
+    const g = (d.goal ?? {}) as Record<string, unknown>;
+    const kind = ['slots', 'originals', 'scratch'].includes(String(g.kind)) ? (g.kind as 'slots' | 'originals' | 'scratch') : undefined;
+    const gameId = g.gameId ? String(g.gameId) : undefined;
+    if (!gameOk(gameId)) throw new PlatformError('BAD_REQUEST', 'That game isn’t on');
+    let goal: MissionDef['goal'];
+    if (day === 6) goal = { type: 'week', count: num(g.count, 1, 6, 'Missions to finish for the chest') };
+    else if (g.type === 'wager') goal = { type: 'wager', usd: num(g.usd, 1, 10_000_000, 'Wager ($)'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
+    else if (g.type === 'rounds') goal = { type: 'rounds', count: num(g.count, 1, 100_000, 'Rounds'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
+    else if (g.type === 'winX') goal = { type: 'winX', x: num(g.x, 2, 10_000, 'Win size (×)'), ...(gameId ? { gameId } : kind ? { kind } : {}) };
+    else if (g.type === 'wins') {
+      if (!gameId) throw new PlatformError('BAD_REQUEST', 'Pick the game the wins count on');
+      goal = { type: 'wins', count: num(g.count, 1, 10_000, 'Wins'), minX: num(g.minX, 1.01, 1_000, 'Each win at least (×)'), gameId };
+    } else if (g.type === 'games') goal = { type: 'games', count: num(g.count, 2, 20, 'Different games') };
+    else if (g.type === 'pack') goal = { type: 'pack', count: num(g.count, 1, 20, 'Booster packs') };
+    else if (g.type === 'mobile') goal = { type: 'mobile' };
+    else throw new PlatformError('BAD_REQUEST', 'Pick what the mission asks for');
+    const r = (d.reward ?? {}) as Record<string, unknown>;
+    let reward: MissionDef['reward'];
+    if (r.type === 'spins') {
+      const rg = String(r.gameId ?? ANY_SLOT);
+      if (rg !== ANY_SLOT && !games.some((x) => x.id === rg && x.spins)) throw new PlatformError('BAD_REQUEST', 'Free spins play on a slot: pick one, or any slot');
+      reward = { type: 'spins', gameId: rg, count: num(r.count, 1, 500, 'Free spins'), betUsd: num(r.betUsd, 0.1, 100, 'Value of each spin ($)') };
+    } else reward = { type: 'cash', usd: num(r.usd, 0.5, 100_000, 'Cash reward ($)') };
+    const name = (id: string) => games.find((x) => x.id === id)?.name ?? id;
+    const title = String(d.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || missionWords(goal, name);
+    this.screenSurveyText(title, 'Title');
+    return { day, title, goal, reward, ...(gameId ? { gameId } : {}) };
+  }
+  /** plan a date: the Bronze mission (every tier scales from it) and any tier set by hand; null puts it back to automatic */
+  async saveMissionDate(input: { date?: string; base?: Partial<MissionDef> | null; overrides?: Record<string, Partial<MissionDef> | null> }, actor: string) {
+    const date = String(input.date ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new PlatformError('BAD_REQUEST', 'Pick a day');
+    const t = Date.parse(`${date}T12:00:00Z`);
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    if (date < today) throw new PlatformError('BAD_REQUEST', 'That day is over');
+    if (t > this.now() + 366 * DAY) throw new PlatformError('BAD_REQUEST', 'Plan up to a year ahead');
+    const day = dayOfWeek(t);
+    const cur = await this.settings();
+    const all = { ...(cur.missionDays ?? {}) };
+    // days that are over drop off, so the plan stays small
+    for (const k of Object.keys(all)) if (k < new Date(this.now() - 14 * DAY).toISOString().slice(0, 10)) delete all[k];
+    if (!input.base) delete all[date];
+    else {
+      const games = await this.missionGames(await this.operator('house'));
+      const base = await this.cleanMission(input.base, day, games);
+      const overrides: Record<string, MissionDef> = {};
+      for (const [tier, def] of Object.entries(input.overrides ?? {})) {
+        if (!def || tier === 'bronze' || !TIERS.some((x) => x.id === tier)) continue;
+        overrides[tier] = await this.cleanMission(def, day, games);
+      }
+      all[date] = { base, ...(Object.keys(overrides).length ? { overrides } : {}) };
+    }
+    await this.store.put('settings', { ...cur, missionDays: all, id: 'global' });
+    await this.audit(actor, input.base ? 'mission.plan' : 'mission.reset', date, { title: all[date]?.base.title, overrides: Object.keys(all[date]?.overrides ?? {}) });
+    return this.missionMonth(date.slice(0, 7));
   }
 
   async levelBoosts() {
     const now = this.now();
-    return ((await this.settings()).levelBoosts ?? []).slice().sort((a, z) => a.from - z.from).map((b) => ({ ...b, state: now < b.from ? 'upcoming' : now <= b.to ? 'live' : 'ended' }));
+    return ((await this.settings()).levelBoosts ?? []).slice().sort((a, z) => a.from - z.from).map((b) => {
+      const rep = b.repeat && b.repeat !== 'none';
+      const over = rep ? b.until !== undefined && now > b.until + (b.to - b.from) : now > b.to;
+      return { ...b, state: boostRunning(b, now) ? 'live' : over ? 'ended' : 'upcoming' };
+    });
   }
   async saveLevelBoost(input: Partial<LevelBoost>, actor: string) {
     const name = String(input.name ?? '').trim().slice(0, 60);
     if (!name) throw new PlatformError('BAD_REQUEST', 'Give the boost a name players will see, e.g. Double level-up weekend');
     this.screenSurveyText(name, 'Name');
-    const kind = input.kind === 'progress' ? 'progress' : 'levelUp';
+    const kind = input.kind === 'rakeback' ? 'rakeback' : input.kind === 'levelUp' ? 'levelUp' : 'progress';
     const x = Number(input.x);
-    if (!(x >= 1.1 && x <= 5)) throw new PlatformError('BAD_REQUEST', 'Boost: ×1.1 to ×5');
+    const maxX = kind === 'progress' ? 20 : 5;
+    if (!(x >= 1.1 && x <= maxX)) throw new PlatformError('BAD_REQUEST', `Boost: ×1.1 to ×${maxX}`);
     const from = Number(input.from), to = Number(input.to);
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) throw new PlatformError('BAD_REQUEST', 'Set when it starts and ends (end after start)');
-    if (to - from > 31 * 86_400_000) throw new PlatformError('BAD_REQUEST', 'A boost can run for 31 days at most');
+    const repeat = input.repeat === 'daily' || input.repeat === 'weekly' ? input.repeat : 'none';
+    const period = repeat === 'daily' ? 86_400_000 : repeat === 'weekly' ? 7 * 86_400_000 : 31 * 86_400_000;
+    if (to - from > period) throw new PlatformError('BAD_REQUEST', repeat === 'none' ? 'A boost can run for 31 days at most' : `A ${repeat} boost has to end before the next one starts`);
+    const until = repeat !== 'none' && input.until ? Number(input.until) : undefined;
+    if (until !== undefined && !(until >= from)) throw new PlatformError('BAD_REQUEST', 'The last day has to be after the first');
+    const known = new Set(((await this.store.list('games', { limit: 1000 })) as { id: string }[]).map((g) => g.id));
+    const gamesSel = kind !== 'progress' ? [] : [...new Set((input.games ?? []).map(String))].filter((g) => known.has(g));
     const minTier = Math.max(0, Math.min(TIERS.length - 1, Math.floor(Number(input.minTier ?? 0))));
     const cur = await this.settings();
     const list = [...(cur.levelBoosts ?? [])];
     const i = input.id ? list.findIndex((b) => b.id === input.id) : -1;
-    const b: LevelBoost = { ...(i >= 0 ? list[i]! : { id: randomId('lb_'), by: actor, createdAt: this.now() }), name, kind, x: Math.round(x * 100) / 100, from, to, minTier };
+    const b: LevelBoost = { ...(i >= 0 ? list[i]! : { id: randomId('lb_'), by: actor, createdAt: this.now() }), name, kind, x: Math.round(x * 100) / 100, from, to, minTier, repeat, ...(until ? { until } : {}), ...(gamesSel.length ? { games: gamesSel } : {}) };
+    if (!until) delete b.until;
+    if (!gamesSel.length) delete b.games;
     if (i >= 0) list[i] = b;
     else list.push(b);
-    await this.store.put('settings', { ...cur, levelBoosts: list.filter((z) => z.to > this.now() - 90 * 86_400_000), id: 'global' });
+    await this.store.put('settings', { ...cur, levelBoosts: list.filter((z) => (z.repeat && z.repeat !== 'none' ? (z.until ?? Infinity) : z.to) > this.now() - 90 * 86_400_000), id: 'global' });
     await this.audit(actor, i >= 0 ? 'boost.update' : 'boost.create', b.id, { name, kind, x: b.x, from, to });
     return b;
   }
@@ -7602,9 +7799,9 @@ export class Platform {
     return { ok: true };
   }
   /** the boost multiplier at a moment, for a player at a VIP tier (the biggest one running wins) */
-  private boostX(list: LevelBoost[] | undefined, kind: LevelBoost['kind'], at: number, tierIdx: number) {
+  private boostX(list: LevelBoost[] | undefined, kind: LevelBoost['kind'], at: number, tierIdx: number, gameId?: string) {
     let x = 1;
-    for (const b of list ?? []) if (b.kind === kind && at >= b.from && at <= b.to && tierIdx >= b.minTier) x = Math.max(x, b.x);
+    for (const b of list ?? []) if (b.kind === kind && tierIdx >= b.minTier && (!b.games?.length || (gameId && b.games.includes(gameId))) && boostRunning(b, at)) x = Math.max(x, b.x);
     return x;
   }
 

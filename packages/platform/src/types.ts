@@ -1006,10 +1006,16 @@ export interface Campaign {
 export interface LevelBoost {
   id: string;
   name: string;
-  kind: 'levelUp' | 'progress';
+  /** progress: wagers count ×N towards the next VIP level; rakeback: bets earn ×N rakeback; levelUp: the bonus for reaching a level pays ×N */
+  kind: 'levelUp' | 'progress' | 'rakeback';
   x: number;
   from: number;
   to: number;
+  /** only these games (none = every game) */
+  games?: string[];
+  /** repeats every day or week from the first window, until `until` (if set) */
+  repeat?: 'none' | 'daily' | 'weekly';
+  until?: number;
   /** only players at this VIP tier or above (index into the tiers, 0 = everyone) */
   minTier: number;
   by: string;
@@ -1025,6 +1031,10 @@ export interface Settings {
   surveys?: Survey[];
   /** missions planned by staff: week number → VIP tier → the seven days (null keeps the automatic mission) */
   missionPlans?: Record<string, Record<string, (import('./loyalty.js').MissionDef | null)[]>>;
+  /** missions planned by date (YYYY-MM-DD, UTC): the Bronze mission, and any tier set by hand */
+  missionDays?: Record<string, { base: import('./loyalty.js').MissionDef; overrides?: Record<string, import('./loyalty.js').MissionDef> }>;
+  /** how each tier's missions scale from Bronze: wager targets, counts (rounds, wins) and rewards */
+  missionScale?: Record<string, import('./loyalty.js').MissionScale>;
   levelBoosts?: LevelBoost[];
   /** players with a VIP keep target, checked by the alerts sweep (few: VIP Matches) */
   vipWatch?: string[];
