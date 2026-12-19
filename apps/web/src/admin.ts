@@ -2743,6 +2743,48 @@ async function promosPage() {
       ${recent.length ? `<table class="tbl"><tbody>${recent.map((r) => `<tr><td class="nowrap muted">${ago(r.at)}</td><td>${esc(r.actor)}</td><td class="small">${esc(Object.keys((r as { detail?: object }).detail ?? {}).join(', ') || 'promotions')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No changes yet: these are the launch figures.</div>'}
     </div>`);
   const pg = $('[data-page]');
+  // each section folds into one row: its name, what it's set to now, and a chevron; open one to change it
+  {
+    const money0 = (v: number) => `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const t = pr.tiers;
+    const SUM: Record<string, string> = {
+      welcome: pr.welcome.enabled ? `${pr.welcome.count} free spins on ${gameName(pr.welcome.gameId)} at ${money0(pr.welcome.betUsd)} · first deposit ${money0(pr.welcome.minUsd)}+` : 'Off',
+      rewards: `Daily ${money0(pr.rewards.dailyBonus)} + reload ${money0(pr.rewards.dailyReload)} · weekly ${+(pr.rewards.weeklyPct * 100).toFixed(3)}% · monthly ${+(pr.rewards.monthlyPct * 100).toFixed(3)}%`,
+      tiers: `Rakeback ${+((t.bronze?.rakeback ?? 0) * 100).toFixed(2)}% → ${+((t.obsidian?.rakeback ?? 0) * 100).toFixed(2)}% · level-up ${money0(t.bronze?.levelUp ?? 0)} → ${money0(t.obsidian?.levelUp ?? 0)}`,
+      race: `${money0(pr.race.poolUsd)} a day · top ${pr.race.paid} paid`,
+      rain: `${money0(pr.rain.poolUsd)} every ${pr.rain.everyMin} min · ${pr.rain.seats} seats`,
+      rainPot: pr.rainPot.enabled ? `Every ${pr.rainPot.everyMin} min · ${money0(pr.rainPot.entryUsd)} entry · ${money0(pr.rainPot.seedUsd)} seed` : 'Off',
+      refRate: `${+(pr.refRate * 100).toFixed(2)}% of friends' wagers`,
+      originalsX: `Originals count ${pr.originalsX}× towards VIP`,
+    };
+    pg.querySelectorAll<HTMLElement>('section.cols2').forEach((sec) => sec.classList.add('acc-list'));
+    pg.querySelectorAll<HTMLFormElement>('form.card[data-pf]').forEach((f) => {
+      const key = f.dataset.pf!;
+      const head = f.querySelector<HTMLElement>(':scope > .card-h');
+      if (!head) return;
+      f.classList.add('acc');
+      const sum = document.createElement('span');
+      sum.className = 'acc-sum';
+      sum.textContent = SUM[key] ?? '';
+      const chev = document.createElement('span');
+      chev.className = 'acc-chev';
+      chev.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+      head.querySelector('h2')?.after(sum);
+      head.append(chev);
+      const body = document.createElement('div');
+      body.className = 'acc-body';
+      while (head.nextSibling) body.append(head.nextSibling);
+      f.append(body);
+      head.setAttribute('role', 'button');
+      head.tabIndex = 0;
+      const flip = (e: Event) => {
+        if ((e.target as HTMLElement).closest('label, input, select, button:not(.acc-head)')) return;
+        f.classList.toggle('open');
+      };
+      head.addEventListener('click', flip);
+      head.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), f.classList.toggle('open')));
+    });
+  }
   // what a change costs, roughly, so the number in the box means something
   const costs = () => {
     const f = (k: string) => pg.querySelector<HTMLFormElement>(`[data-pf="${k}"]`)!;
