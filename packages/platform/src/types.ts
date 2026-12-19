@@ -933,6 +933,8 @@ export interface Campaign {
 export interface Settings {
   /** saved player segments (Marketing → Segments) and campaigns aimed at them */
   segments?: import('./segments.js').Segment[];
+  /** when the standard segments were first added (so a deleted one isn't added back by itself) */
+  segmentsSeeded?: number;
   campaigns?: Campaign[];
   /** players with a VIP keep target, checked by the alerts sweep (few: VIP Matches) */
   vipWatch?: string[];

@@ -30,7 +30,7 @@ import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatRules } from './chat.js';
 import { countryFromTz } from './tzcountry.js';
-import { cleanRules, lifecycle, segFacts, segMatch, STAGES, type Segment, type Stage } from './segments.js';
+import { cleanRules, lifecycle, segFacts, segMatch, STAGES, STARTER_SEGMENTS, type Segment, type Stage } from './segments.js';
 import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, DEFAULT_TOURS, field, poolUsd, prizeFor, schedule, setTourTemplates, tourById, type TourInstance, type TourTemplate } from './tournaments.js';
@@ -6448,8 +6448,22 @@ export class Platform {
     await this.audit(actor, 'segment.delete', id);
     return { ok: true };
   }
-  /** all segments with how many players are in each now */
+  /**
+   * Add the standard segments (VIP levels, lifecycle, value…). Runs once by itself; after that, only the ones
+   * missing by name are added, when staff ask for them back.
+   */
+  async seedSegments(actor: string) {
+    const cur = await this.settings();
+    const have = new Set((cur.segments ?? []).map((x) => x.name.toLowerCase()));
+    const now = this.now();
+    const add = STARTER_SEGMENTS.filter((x) => !have.has(x.name.toLowerCase())).map((x, i) => ({ id: randomId('seg_'), name: x.name, note: x.note, group: x.group, match: x.match ?? 'all', rules: x.rules, createdAt: now + i, by: actor }) as Segment);
+    await this.store.put('settings', { ...cur, segments: [...(cur.segments ?? []), ...add], segmentsSeeded: cur.segmentsSeeded ?? now, id: 'global' });
+    if (add.length) await this.audit(actor, 'segment.seed', 'segments', { added: add.length });
+    return { added: add.length };
+  }
+  /** all segments with how many players are in each now (the standard ones are added the first time) */
   async segmentsWithCounts() {
+    if (!(await this.settings()).segmentsSeeded) await this.seedSegments('system');
     const segs = await this.segments();
     const pool = await this.segPlayers();
     const now = this.now();

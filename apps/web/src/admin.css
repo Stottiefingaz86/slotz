@@ -1681,3 +1681,18 @@ body.bo .ch-play p { margin: 0; font-size: 12.5px; color: var(--muted); line-hei
 body.bo .ch-play .btn { justify-self: start; margin-top: 4px; }
 body.bo .ch-none { padding: 18px 4px; }
 @media (max-width: 1200px) { body.bo .ch-stages { grid-template-columns: repeat(3, 1fr); } body.bo .ch-plays { grid-template-columns: repeat(2, 1fr); } }
+body.bo .seg-groups { margin: 0 0 14px; flex-wrap: wrap; }
+body.bo .seg-card { margin-bottom: 14px; }
+body.bo .seg-card .tbl { table-layout: fixed; width: 100%; }
+body.bo .seg-card .tbl th:nth-child(1) { width: 30%; }
+body.bo .seg-card .tbl th:nth-child(3) { width: 96px; }
+body.bo .seg-card .tbl th:nth-child(4) { width: 150px; }
+body.bo .seg-card .tbl th:nth-child(5) { width: 150px; }
+body.bo .seg-card .tbl td { overflow-wrap: anywhere; white-space: normal; }
+body.bo .seg-card .tbl td:last-child { white-space: nowrap; }
+body.bo .seg-card .tbl td .small { white-space: normal; }
+body.bo .seg-rules { color: var(--text-2); }
+body.bo .seg-share { white-space: nowrap; }
+body.bo .seg-bar { display: inline-block; width: 60px; height: 4px; border-radius: 2px; background: #232a31; margin-right: 8px; vertical-align: middle; overflow: hidden; }
+body.bo .seg-bar i { display: block; height: 100%; background: #8b95a1; border-radius: 2px; }
+body.bo .row-btns { display: flex; gap: 8px; flex: none; }

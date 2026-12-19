@@ -123,17 +123,18 @@ const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
  */
 type Area = { id: string; label: string; icon: string; blurb: string; pages: [string, string, string][]; hidden?: boolean };
 /**
- * Five areas: monitoring, players, money, marketing (rewards, rakeback, VIP, race, free spins) and system.
+ * Areas: monitoring, business, players, money, content, marketing, games (performance and PAR sheets) and system.
  * Site setup (lobby content, SEO, branding, media, game setup) is done from Claude, so those pages are off
  * the menu; their links still open them.
  */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Intelligence', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Intelligence', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['reports', 'Daily reports', 'reports']] },
   { id: 'bi', label: 'Business', icon: 'reports', blurb: 'The whole business at a glance: revenue, hold, players, devices and countries', pages: [['performance', 'Performance', 'reports'], ['retention', 'Retention', 'players'], ['bidevices', 'Players & devices', 'players'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
@@ -406,20 +407,35 @@ async function churnPage(filter: Stage | 'all' = 'all') {
 }
 
 // ------------------------------------------------------------------ Marketing: segments and campaigns
-type SegRow = { id: string; name: string; match: 'all' | 'any'; rules: SegRule[]; count: number; createdAt: number; by: string };
+type SegRow = { id: string; name: string; match: 'all' | 'any'; rules: SegRule[]; count: number; createdAt: number; by: string; group?: string; note?: string };
 const OP_WORD: Record<SegOp, string> = { gte: 'at least', lte: 'at most', eq: 'exactly', in: 'is one of', notIn: 'is not one of', is: 'is', isNot: 'is not' };
-const lvName = (i: number) => (i === 0 ? 'No level' : LEVEL_NAMES[i] ?? `Level ${i}`);
+const lvName = (i: number) => LEVEL_NAMES[i] ?? `Level ${i}`;
 
-async function segmentsPage() {
+async function segmentsPage(show = 'all') {
   title('Segments');
   const r = await call<{ total: number; segments: SegRow[] }>('segments');
   const w = can('marketing:write');
+  const ORDER = ['VIP levels', 'Lifecycle', 'Activity', 'Deposits', 'Value', 'Acquisition', 'Contact'];
+  const groupOf = (sg: SegRow) => sg.group ?? 'Your segments';
+  const groups = [...ORDER.filter((g) => r.segments.some((sg) => sg.group === g)), ...(r.segments.some((sg) => !sg.group) ? ['Your segments'] : [])];
+  const rulesText = (sg: SegRow) => (sg.rules.length ? sg.rules.map((x) => esc(ruleText(x, lvName))).join(sg.match === 'any' ? ' <em class="muted">or</em> ' : ' <em class="muted">and</em> ') : 'Everyone with an account');
+  const row = (sg: SegRow) => `<tr><td><b>${esc(sg.name)}</b><div class="muted small">${sg.note ? esc(sg.note) : `by ${esc(sg.by)} · ${ago(sg.createdAt)}`}</div></td><td class="small seg-rules">${rulesText(sg)}</td><td class="r num"><b>${num(sg.count)}</b></td><td class="r num seg-share"><span class="seg-bar"><i style="width:${r.total ? Math.max(sg.count ? 2 : 0, (sg.count / r.total) * 100) : 0}%"></i></span>${r.total ? pct(sg.count / r.total) : '—'}</td><td class="r nowrap">${w ? `<button class="btn ghost sm" data-seg-edit="${esc(sg.id)}">Edit</button> <button class="btn ghost sm" data-seg-del="${esc(sg.id)}">Delete</button>` : ''}</td></tr>`;
+  const shown = groups.filter((g) => show === 'all' || g === show);
   page(`
-    <div class="page-h"><p class="muted">Saved groups of players, built from rules: how much they’ve deposited, their VIP level, country, when they last played and more. Campaigns and gifts are aimed at a segment, and its players change by themselves as players change. ${num(r.total)} players with an account.</p>${w ? '<button class="btn gold sm" data-seg-new>New segment</button>' : ''}</div>
-    ${r.segments.length ? `<div class="card"><table class="tbl"><thead><tr><th>Segment</th><th>Rules</th><th class="r">Players now</th><th class="r">Share</th><th></th></tr></thead><tbody>${r.segments
-      .map((sg) => `<tr><td><b>${esc(sg.name)}</b><div class="muted small">by ${esc(sg.by)} · ${ago(sg.createdAt)}</div></td><td class="small">${sg.rules.length ? sg.rules.map((x) => esc(ruleText(x, lvName))).join(sg.match === 'any' ? ' <em class="muted">or</em> ' : ' <em class="muted">and</em> ') : 'Everyone with an account'}</td><td class="r num"><b>${num(sg.count)}</b></td><td class="r num">${r.total ? pct(sg.count / r.total) : '—'}</td><td class="r nowrap">${w ? `<button class="btn ghost sm" data-seg-edit="${esc(sg.id)}">Edit</button> <button class="btn ghost sm" data-seg-del="${esc(sg.id)}">Delete</button>` : ''}</td></tr>`)
-      .join('')}</tbody></table></div>`
-      : `<div class="card empty-state"><h2>No segments yet</h2><p class="muted">Start with something like “VIP Gold and up”, “Deposited but quiet for 14 days” or “Players in the UK who haven’t deposited”.</p>${w ? '<button class="btn gold sm" data-seg-new>New segment</button>' : ''}</div>`}`);
+    <div class="page-h"><p class="muted">Saved groups of players, built from rules. Campaigns and gifts are aimed at a segment, and its players change by themselves as players change. ${num(r.total)} players with an account.</p><div class="row-btns">${w ? '<button class="btn ghost sm" data-seg-seed title="Adds back any of the standard segments that were deleted">Restore standard segments</button> <button class="btn gold sm" data-seg-new>New segment</button>' : ''}</div></div>
+    ${groups.length > 1 ? `<div class="seg seg-groups"><button data-sg="all" class="${show === 'all' ? 'on' : ''}">All ${num(r.segments.length)}</button>${groups.map((g) => `<button data-sg="${esc(g)}" class="${show === g ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>` : ''}
+    ${r.segments.length ? shown.map((g) => `<div class="card seg-card"><div class="card-h"><h2>${esc(g)}</h2><span class="muted small">${num(r.segments.filter((sg) => groupOf(sg) === g).length)} segments</span></div><table class="tbl"><thead><tr><th>Segment</th><th>Rules</th><th class="r">Players now</th><th class="r">Share</th><th></th></tr></thead><tbody>${r.segments.filter((sg) => groupOf(sg) === g).map(row).join('')}</tbody></table></div>`).join('')
+      : `<div class="card empty-state"><h2>No segments yet</h2><p class="muted">Add the standard set (VIP levels, churning and lapsed players, value bands and more) or build your own.</p>${w ? '<button class="btn gold sm" data-seg-seed>Add standard segments</button>' : ''}</div>`}`);
+  $$('[data-sg]').forEach((b) => b.addEventListener('click', () => void segmentsPage(b.dataset.sg!)));
+  $$('[data-seg-seed]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      const res = await call<{ added: number }>('seedSegments');
+      toast(res.added ? `Added ${res.added} segment${res.added === 1 ? '' : 's'}` : 'All the standard segments are already here', 'ok');
+      void segmentsPage(show);
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
   $$('[data-seg-new]').forEach((b) => b.addEventListener('click', () => segmentDialog(null)));
   $$('[data-seg-edit]').forEach((b) => b.addEventListener('click', () => segmentDialog(r.segments.find((x) => x.id === b.dataset.segEdit) ?? null)));
   $$('[data-seg-del]').forEach((b) => b.addEventListener('click', async () => {
@@ -428,7 +444,7 @@ async function segmentsPage() {
     try {
       await call('deleteSegment', { id: sg.id });
       toast('Segment deleted', 'ok');
-      void segmentsPage();
+      void segmentsPage(show);
     } catch (er) {
       toast(errMsg(er), 'err');
     }
@@ -617,7 +633,7 @@ function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[]
         ${nrow('minUsd', 'Smallest deposit that counts', 'Smaller deposits don’t get it', '$', d?.minUsd ?? 20)}
       </section>
       <section class="sx-group" data-kp="inactive" hidden>${nrow('inactiveDays', 'Quiet for', 'No real-money play for this many days', 'days', d?.inactiveDays ?? 14, 'min="3" max="365" step="1"')}</section>
-      <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Who</b><small>A saved segment (Marketing → Segments)</small></span><span class="sx-sel cmp-who"><select name="segmentId"><option value="">Everyone with an account (${num(segs.total)})</option>${segs.segments.map((sg) => `<option value="${esc(sg.id)}" ${d?.segmentId === sg.id ? 'selected' : ''}>${esc(sg.name)} (${num(sg.count)})</option>`).join('')}</select></span></label></section>
+      <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Who</b><small>A saved segment (Marketing → Segments)</small></span><span class="sx-sel cmp-who"><select name="segmentId"><option value="">Everyone with an account (${num(segs.total)})</option>${[...new Set(segs.segments.map((sg) => sg.group ?? 'Your segments'))].map((g) => `<optgroup label="${esc(g)}">${segs.segments.filter((sg) => (sg.group ?? 'Your segments') === g).map((sg) => `<option value="${esc(sg.id)}" ${d?.segmentId === sg.id ? 'selected' : ''}>${esc(sg.name)} (${num(sg.count)})</option>`).join('')}</optgroup>`).join('')}</select></span></label></section>
       <div class="seg cmp-rt">${([['cash', 'Cash reward'], ['spins', 'Free spins']] as const).map(([k, l]) => `<button type="button" data-rt="${k}" class="${rt === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <section class="sx-group" data-rp="cash">${nrow('usd', 'Cash', 'Paid onto their balance', '$', r && r.type === 'cash' && r.usd ? r.usd : 10)}</section>
       <section class="sx-group sx-stack" data-rp="spins" hidden><h4>Games</h4><div class="gf-games">${ok.map((g) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${sel.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}</span></label>`).join('')}</div></section>

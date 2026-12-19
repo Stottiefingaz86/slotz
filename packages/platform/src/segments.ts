@@ -10,7 +10,7 @@ export type SegField =
   | 'wageredUsd' | 'ngrUsd' | 'source' | 'affiliate' | 'hasPhone' | 'verified' | 'tag' | 'stage';
 export type SegOp = 'gte' | 'lte' | 'eq' | 'in' | 'notIn' | 'is' | 'isNot';
 export interface SegRule { field: SegField; op: SegOp; value: string | number | boolean | string[] }
-export interface Segment { id: string; name: string; match: 'all' | 'any'; rules: SegRule[]; createdAt: number; by: string; updatedAt?: number }
+export interface Segment { id: string; name: string; match: 'all' | 'any'; rules: SegRule[]; createdAt: number; by: string; updatedAt?: number; /** where it's listed: VIP levels, Lifecycle, Value… (staff-made ones have none) */ group?: string; /** what it's for, shown under the name */ note?: string }
 
 /** every field staff can build a rule on: its label, kind (what the value is) and the ways to compare it */
 /** where a player is in their life with us; the churn detector and campaigns use these */
@@ -134,3 +134,56 @@ export function ruleText(r: SegRule, levelName: (i: number) => string) {
   const v = f.kind === 'level' ? levelName(Number(r.value)) : f.kind === 'money' ? `$${Number(r.value).toLocaleString('en-US')}` : Array.isArray(r.value) ? r.value.join(', ') : f.kind === 'bool' ? (r.value ? 'yes' : 'no') : r.field === 'stage' ? STAGES[r.value as Stage]?.label ?? String(r.value) : String(r.value);
   return `${f.label} ${opWord[r.op]} ${v}`;
 }
+
+/** the VIP tiers, lowest first (level 0 is Bronze, where every player starts) */
+export const VIP_NAMES = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian'];
+
+type Starter = { group: string; name: string; note: string; match?: 'all' | 'any'; rules: SegRule[] };
+const r = (field: SegField, op: SegOp, value: SegRule['value']): SegRule => ({ field, op, value });
+/**
+ * The segments a casino needs from day one, so staff don't have to build them: one per VIP level, each lifecycle
+ * stage, value bands, deposit habits, where players came from and missing contact details. Added once (and any
+ * that were deleted can be added back from the Segments page).
+ */
+export const STARTER_SEGMENTS: Starter[] = [
+  ...VIP_NAMES.map((n, i) => ({ group: 'VIP levels', name: `VIP ${n}`, note: `Players at ${n} right now`, rules: [r('vipLevel', 'eq', i)] })),
+  { group: 'VIP levels', name: 'VIP Gold and up', note: 'Gold and every level above it', rules: [r('vipLevel', 'gte', 2)] },
+  { group: 'VIP levels', name: 'VIP Diamond and up', note: 'Your top tiers: give them bigger rewards', rules: [r('vipLevel', 'gte', 4)] },
+  { group: 'VIP levels', name: 'Below Gold', note: 'Bronze and Silver: keep their rewards small', rules: [r('vipLevel', 'lte', 1)] },
+
+  { group: 'Lifecycle', name: 'New players', note: STAGES.new.blurb, rules: [r('stage', 'is', 'new')] },
+  { group: 'Lifecycle', name: 'Active players', note: STAGES.active.blurb, rules: [r('stage', 'is', 'active')] },
+  { group: 'Lifecycle', name: 'Churning players', note: STAGES.atRisk.blurb, rules: [r('stage', 'is', 'atRisk')] },
+  { group: 'Lifecycle', name: 'Lapsed players', note: STAGES.lapsed.blurb, rules: [r('stage', 'is', 'lapsed')] },
+  { group: 'Lifecycle', name: 'Dormant players', note: STAGES.dormant.blurb, rules: [r('stage', 'is', 'dormant')] },
+  { group: 'Lifecycle', name: 'Never deposited players', note: STAGES.noDeposit.blurb, rules: [r('stage', 'is', 'noDeposit')] },
+  { group: 'Lifecycle', name: 'Lapsed VIPs', note: 'Gold and up, 30 to 89 days without playing', rules: [r('stage', 'is', 'lapsed'), r('vipLevel', 'gte', 2)] },
+  { group: 'Lifecycle', name: 'Churning high value', note: 'Deposited $1,000+ and quiet for longer than usual', rules: [r('stage', 'is', 'atRisk'), r('depositsUsd', 'gte', 1000)] },
+
+  { group: 'Activity', name: 'Played today', note: 'Played or visited today', rules: [r('lastActiveDays', 'lte', 0)] },
+  { group: 'Activity', name: 'Active this week', note: 'Played or visited in the last 7 days', rules: [r('lastActiveDays', 'lte', 7)] },
+  { group: 'Activity', name: 'Signed up this week', note: 'Joined in the last 7 days', rules: [r('joinedDays', 'lte', 7)] },
+  { group: 'Activity', name: 'Signed up this month', note: 'Joined in the last 30 days', rules: [r('joinedDays', 'lte', 30)] },
+
+  { group: 'Deposits', name: 'Signed up, no deposit yet', note: 'Every account that has never deposited', rules: [r('depositCount', 'eq', 0)] },
+  { group: 'Deposits', name: 'One deposit only', note: 'Made a first deposit but never a second', rules: [r('depositCount', 'eq', 1)] },
+  { group: 'Deposits', name: 'New depositors, no second deposit', note: 'One deposit, joined in the last 14 days: the second-deposit push', rules: [r('depositCount', 'eq', 1), r('joinedDays', 'lte', 14)] },
+  { group: 'Deposits', name: 'Repeat depositors', note: 'Three deposits or more', rules: [r('depositCount', 'gte', 3)] },
+  { group: 'Deposits', name: 'Deposited this week', note: 'A deposit in the last 7 days', rules: [r('lastDepositDays', 'lte', 7)] },
+  { group: 'Deposits', name: 'No deposit in 30 days', note: 'Depositors whose last deposit was 30+ days ago', rules: [r('depositCount', 'gte', 1), r('lastDepositDays', 'gte', 30)] },
+
+  { group: 'Value', name: 'Whales', note: 'Deposited $10,000 or more in total', rules: [r('depositsUsd', 'gte', 10000)] },
+  { group: 'Value', name: 'High value', note: 'Deposited $1,000 or more in total', rules: [r('depositsUsd', 'gte', 1000)] },
+  { group: 'Value', name: 'Mid value', note: 'Deposited $100 to $999 in total', rules: [r('depositsUsd', 'gte', 100), r('depositsUsd', 'lte', 999)] },
+  { group: 'Value', name: 'Low value', note: 'Deposited, but under $100 in total', rules: [r('depositCount', 'gte', 1), r('depositsUsd', 'lte', 99)] },
+  { group: 'Value', name: 'Top revenue', note: 'Brought in $1,000+ net revenue', rules: [r('ngrUsd', 'gte', 1000)] },
+  { group: 'Value', name: 'Big wagerers', note: 'Wagered $50,000 or more in total', rules: [r('wageredUsd', 'gte', 50000)] },
+
+  { group: 'Acquisition', name: 'From affiliates', note: 'Signed up through an affiliate link', rules: [r('source', 'is', 'affiliate')] },
+  { group: 'Acquisition', name: 'Referred by a friend', note: 'Signed up through Refer-a-Friend', rules: [r('source', 'is', 'referral')] },
+  { group: 'Acquisition', name: 'Direct sign-ups', note: 'Came straight to the site', rules: [r('source', 'is', 'direct')] },
+
+  { group: 'Contact', name: 'No mobile number', note: 'Who to ask for a mobile (and the mobile gift)', rules: [r('hasPhone', 'is', false)] },
+  { group: 'Contact', name: 'Depositors without a mobile', note: 'Paying players we can’t text yet', rules: [r('depositCount', 'gte', 1), r('hasPhone', 'is', false)] },
+  { group: 'Contact', name: 'Email not confirmed', note: 'Haven’t confirmed their email address', rules: [r('verified', 'is', false)] },
+];

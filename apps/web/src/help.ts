@@ -31,12 +31,12 @@ export const HELP: Record<string, HelpPage> = {
     how: ['Click a player to open their Player 360.', 'Message lets you send them an on-site message that pops up straight away.'],
   },
   gameperf: {
-    area: 'Overview', title: 'Games',
+    area: 'Games', title: 'Games',
     what: 'How each game is doing: players, rounds, money played (turnover), what the casino won (GGR) and the real return to players (RTP). Below that, who can play each game.',
     how: ['A game’s RTP moves around day to day; over thousands of rounds it settles near its PAR sheet.', '“Who can play each game” lets you switch a game off, close it for maintenance, hide it in some countries, keep it for some VIP levels, or cap the biggest bet.'],
     tour: [KPIS('Totals across all games for the period.'), { sel: '[data-gp-chart]', title: 'Turnover by day', text: 'The top games day by day, so a game that suddenly drops stands out.' }, { sel: '[data-ga]', title: 'Who can play', text: 'Per game: on, off or maintenance; countries; VIP levels; biggest bet. Changes apply straight away.' }],
   },
-  par: { area: 'Overview', title: 'PAR sheets', what: 'The maths of every game: its expected return to players (RTP), how often it pays, the biggest win, and how far results swing. Download the spreadsheet for any game.' },
+  par: { area: 'Games', title: 'PAR sheets', what: 'The maths of every game: its expected return to players (RTP), how often it pays, the biggest win, and how far results swing. Download the spreadsheet for any game.' },
   retention: { area: 'Business', title: 'Retention', what: 'Of the players who joined in a given week, how many came back the next day, after 7 days and after 30 days. Rising numbers mean the casino keeps players better.' },
   reports: { area: 'Overview', title: 'Daily reports', what: 'Day-by-day numbers per game and currency, with a CSV download for accounts.' },
 

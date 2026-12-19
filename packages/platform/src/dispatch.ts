@@ -331,6 +331,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
   vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
   segments: A('read', (p) => p.segmentsWithCounts()),
+  seedSegments: A('marketing:write', (p, a, c) => p.seedSegments(c.user!.email)),
   churnReport: A('read', (p) => p.churnReport()),
   stageSegment: A('marketing:write', (p, a, c) => p.stageSegment(String(a.stage ?? ''), c.user!.email)),
   segmentPreview: A('read', (p, a) => p.segmentPreview({ match: a.match as string, rules: a.rules })),

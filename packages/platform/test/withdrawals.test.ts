@@ -352,4 +352,16 @@ describe('segments and campaigns', () => {
     expect((await plat.stageSegment('atRisk', 'boss')).id).toBe(seg.id);
     expect(seg.name).toBe('Churning players');
   });
+  it('adds the standard segments once, and only missing ones after that', async () => {
+    const p = await setup();
+    const first = await p.segmentsWithCounts();
+    expect(first.segments.some((x) => x.name === 'VIP Gold' && x.group === 'VIP levels')).toBe(true);
+    expect(first.segments.some((x) => x.name === 'Churning players')).toBe(true);
+    const n = first.segments.length;
+    expect((await p.seedSegments('boss')).added).toBe(0);
+    await p.deleteSegment(first.segments.find((x) => x.name === 'Whales')!.id, 'boss');
+    expect((await p.segmentsWithCounts()).segments.length).toBe(n - 1); // not added back by itself
+    expect((await p.seedSegments('boss')).added).toBe(1);
+    expect((await p.stageSegment('lapsed', 'boss')).name).toBe('Lapsed players');
+  });
 });
