@@ -60,6 +60,17 @@ export const LEVELS: Level[] = TIERS.flatMap((t) =>
   t.id === 'none' ? [{ index: 0, tier: t.id, sub: 0, name: t.name, min: 0 }] : t.mins.map((min, i) => ({ index: 0, tier: t.id, sub: i + 1, name: t.mins.length > 1 ? `${t.name} ${i + 1}` : t.name, min })),
 ).map((l, i) => ({ ...l, index: i }));
 
+/**
+ * The lifetime wager for each tier comes from the back office (Promotions → VIP levels); the platform applies it here
+ * whenever it reads the promotions, so every level check uses the current thresholds.
+ */
+export function setTierMins(mins: Partial<Record<TierId, number>>) {
+  for (const l of LEVELS) {
+    const m = mins[l.tier];
+    if (typeof m === 'number' && Number.isFinite(m) && l.sub === 1) l.min = m;
+  }
+}
+
 /** a tier by id; the old 'Unranked' ('none', from before everyone started on Bronze) reads as Bronze */
 export const tierOf = (id: TierId) => TIERS.find((t) => t.id === id) ?? TIERS[0]!;
 export const tierIndex = (id: TierId) => Math.max(0, TIERS.findIndex((t) => t.id === id));

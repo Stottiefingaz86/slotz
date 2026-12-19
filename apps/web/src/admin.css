@@ -1148,3 +1148,21 @@ body.bo .fe-note { flex: 1; }
 body.bo .fe-copy { flex: none; }
 body.bo .fe-form { display: grid; gap: 12px; min-width: 340px; }
 @media (max-width: 900px) { body.bo .fe-top { grid-template-columns: 1fr; } }
+
+/* Money: withdrawals and profit and loss */
+body.bo .wd-flag { margin: 0 4px 4px 0; display: inline-block; }
+body.bo .wd-tbl td { vertical-align: top; }
+body.bo .pl-tbl td { padding-top: 10px; padding-bottom: 10px; }
+body.bo .pl-tbl .pl-sum td { border-top: 1px solid var(--line-2); font-weight: 600; }
+body.bo .pl-tbl .pl-total td { border-top: 2px solid var(--line-2); font-weight: 700; font-size: 15px; }
+body.bo .pl-h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
+
+/* Promotions → Rewards: every reward and where it's set */
+body.bo .rw-map { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+body.bo .rw-map li { display: flex; gap: 10px; align-items: baseline; }
+body.bo .rw-map b { font-weight: 600; min-width: 0; }
+body.bo .rw-map span { color: var(--muted); }
+
+/* number boxes: no browser up/down arrows (type the number; arrow keys still step it) */
+body.bo input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+body.bo input[type="number"]::-webkit-inner-spin-button, body.bo input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

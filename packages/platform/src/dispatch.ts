@@ -122,6 +122,8 @@ const lobby: Record<string, Handler> = {
   /** a deposit that waits for the network's confirmations (crypto) or the bank's approval (card) before it lands */
   deposit: (p, a) => p.startDeposit(HOUSE, String(a.playerId), a.currency ?? 'USDT', { amountUsd: Number(a.amountUsd), method: a.method ? String(a.method) : undefined, coin: a.coin ? String(a.coin) : undefined, network: a.network ? String(a.network) : undefined }),
   payments: (p, a) => p.myPayments(HOUSE, String(a.playerId)),
+  withdraw: (p, a) => p.requestWithdrawal(HOUSE, String(a.playerId), a.currency ?? 'USDT', { amountUsd: Number(a.amountUsd), coin: a.coin ? String(a.coin) : undefined, network: a.network ? String(a.network) : undefined, address: String(a.address ?? ''), code: a.code ? String(a.code) : undefined }),
+  cancelWithdrawal: (p, a) => p.cancelWithdrawal(HOUSE, String(a.playerId), String(a.id ?? '')),
   /** the page's own behaviour: page views and clicks, for the CRM */
   track: (p, a) => (a.playerId ? p.trackClient(HOUSE, String(a.playerId), String(a.type ?? ''), a.data) : Promise.resolve({ ok: false })),
   /** the page's heartbeat while it's open: where the player is, for the back office's 'on the site now' */
@@ -184,7 +186,11 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
       p.settings(),
     ]);
     const bigWins = recent.filter((r) => r.payoutX >= settings.bigWinX).slice(0, 12);
-    const issues = recent.filter((r) => r.status !== 'closed' && r.status !== 'failed').slice(0, 12);
+    // only rounds that are really stuck: a win the wallet hasn't taken yet, or a bet taken over 10 minutes ago and never
+    // settled. A hand still being played (Blackjack, Craps, Chicken, Crash) is open on purpose and isn't a problem;
+    // refunded and cancelled rounds are finished.
+    const stuckAt = Date.now() - 10 * 60_000;
+    const issues = recent.filter((r) => r.error === 'WIN_PENDING' || (r.status === 'debited' && r.createdAt < stuckAt)).slice(0, 12);
     return { summary, previous: prev.totals, games, operators: operators.map(maskOp), recent: recent.slice(0, 25), bigWins, issues, settings };
   }),
   liveNow: A('read', (p) => p.liveNow()),
@@ -253,6 +259,12 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   revokeStaffSession: A('settings:write', (p, a, c) => p.revokeStaffSession(String(a.key ?? ''), c.token, c.user!.email)),
   unblockIp: A('settings:write', (p, a, c) => p.unblockIp(String(a.key ?? ''), c.user!.email)),
   updateSecurity: A('settings:write', (p, a, c) => p.updateSecurity({ staffIps: Array.isArray(a.staffIps) ? a.staffIps : undefined, idleMin: a.idleMin }, c.user!.email, c.meta)),
+  withdrawals: A('read', (p, a) => p.withdrawalsList({ status: a.status ? String(a.status) : undefined, offset: Number(a.offset ?? 0), limit: Number(a.limit ?? 50) })),
+  approveWithdrawal: A('wallet:adjust', (p, a, c) => p.approveWithdrawal(String(a.id ?? ''), c.user!.email)),
+  rejectWithdrawal: A('wallet:adjust', (p, a, c) => p.rejectWithdrawal(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
+  moneyRules: A('settings:write', (p, a, c) => p.updateMoneyRules((a.patch ?? {}) as Record<string, number>, c.user!.email)),
+  liability: A('read', (p) => p.liability()),
+  profitLoss: A('read', (p, a) => p.profitLoss(Number(a.fromTs), Number(a.toTs))),
   riskOverview: A('read', (p, a) => p.riskOverview({ bigWinUsd: a.bigWinUsd ? Number(a.bigWinUsd) : undefined, days: a.days ? Number(a.days) : undefined })),
   playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
   /** Player 360: the whole account on one page */
@@ -275,6 +287,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   sendMessage: A('players:write', (p, a, c) => p.sendMessage(String(a.id), { title: a.title, body: a.body, link: a.link, channels: a.channels }, c.user!.email)),
   playerMessages: A('read', (p, a) => p.playerMessages(String(a.id))),
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
+  setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email)),
   chatAllow: A('players:write', (p, a, c) => p.chatAllow(String(a.id ?? ''), !!a.always, c.user!.email)),
   chatSafety: A('read', (p, a) => p.chatSafety(Number(a.days ?? 7))),
   sharedDevices: A('read', (p) => p.sharedDevices()),
@@ -409,7 +422,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

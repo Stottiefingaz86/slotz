@@ -130,3 +130,23 @@ describe('dice range types', () => {
     }
   });
 });
+
+describe('free bets on dice', () => {
+  it('a bet of exactly the free bet value is on the casino, one used each time', async () => {
+    const store = new MemoryStore();
+    const p = new Platform({ store, books: new DemoBookSource() });
+    await p.upsertGame(DICE);
+    await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 10 * MICRO }, 'test');
+    await p.grantFreeRounds(HOUSE, { playerId: 'bob', campaignId: 'welcome', gameIds: ['dice'], currency: 'USDT', bet: 0.2 * MICRO, count: 2, expiresInDays: 7 }, 'test');
+    const { sessionId } = await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'dice', currency: 'USDT', mode: 'real' } as never);
+    const before = await p.playerBalance(`${HOUSE}:bob`, 'USDT');
+    const r = await p.diceBet(sessionId, { bet: 0.2 * MICRO, target: 50, over: true });
+    expect(r.balance - before).toBe(r.win);
+    await p.diceBet(sessionId, { bet: 0.2 * MICRO, target: 50, over: true });
+    const r3 = await p.diceBet(sessionId, { bet: 0.2 * MICRO, target: 50, over: true });
+    // the third one is paid for: both free bets are used
+    const grants = await p.store.list('freeRounds', {});
+    expect(grants[0]!.status).toBe('used');
+    expect(r3.balance).toBeLessThan(10 * MICRO + 10 * MICRO);
+  });
+});

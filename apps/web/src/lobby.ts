@@ -988,8 +988,11 @@ function signIn(mode: 'in' | 'up') {
  *   1 email + password (and 18+), 2 username + the 6-digit email code, 3 welcome, then deposit, then pick a game.
  * On the Real Site every step is checked by the platform; the demo walks the same screens with play money.
  */
-type Welcome = { gameId: string; gameName: string; count: number; betUsd: number; minUsd: number };
+type Welcome = { gameId: string; gameName: string; count: number; betUsd: number; minUsd: number; kind?: 'spins' | 'bets' };
 let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', count: 50, betUsd: 0.2, minUsd: 20 };
+/** a slot gives free spins, an Original (Roulette, Plinko …) free bets */
+const wWord = (w: { kind?: string }) => (w.kind === 'bets' ? 'free bets' : 'free spins');
+const wOne = (w: { kind?: string }) => (w.kind === 'bets' ? 'a bet' : 'a spin');
 /** the welcome offer, art-led: the left of sign-up (a banner on phones) */
 /** the welcome offer, printed on pack foil: the game's art, the crimped seal across the top, foil, holo and glare under the pointer */
 const FOIL = '<i class="ob-crimp" aria-hidden="true"></i><i class="ob-seal" aria-hidden="true"></i><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-gloss"></div>';
@@ -997,9 +1000,9 @@ const offerArt = (w: Welcome) => {
   const g = byId(w.gameId);
   return `<aside class="ob-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}${state.logo ? `<span class="ob-logo" style="--lg:url('${esc(new URL(state.logo, document.baseURI).href)}')" aria-hidden="true"><img src="${esc(state.logo)}" alt="" draggable="false"><i class="ob-logo-silver"></i><i class="ob-logo-holo"></i></span>` : ''}
     <div class="ob-art-c"><span class="ob-sticker">Welcome offer</span>
-      <b class="ob-big">${w.count}<small>free spins</small></b>
+      <b class="ob-big">${w.count}<small>${wWord(w)}</small></b>
       <p>on <b>${esc(w.gameName)}</b> with your first deposit of $${w.minUsd} or more</p>
-      <ul class="ob-mini"><li>$${w.betUsd.toFixed(2)} a spin</li><li>Wins go to your balance</li></ul></div></aside>`;
+      <ul class="ob-mini"><li>$${w.betUsd.toFixed(2)} ${wOne(w)}</li><li>Wins go to your balance</li></ul></div></aside>`;
 };
 /** the light on the foil follows the pointer, as on the packs */
 function foilLight(el: HTMLElement | null) {
@@ -1070,11 +1073,11 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
       root.innerHTML = `${head()}<div class="ob-wel"><span class="ob-badge">${badge('bronze', 'lg')}</span>
         <h2>Welcome, ${esc(st.name)}!</h2><p class="ob-sub">You're in. Here's what's waiting:</p>
         <ul class="ob-perks">
-          <li class="ob-perk-hi"><i class="ob-plate">${svg('buy')}</i><span><b>${welcome.count} free spins on ${esc(welcome.gameName)}</b>Unlocked by your first deposit of $${welcome.minUsd} or more.</span></li>
+          <li class="ob-perk-hi"><i class="ob-plate">${svg('buy')}</i><span><b>${welcome.count} ${wWord(welcome)} on ${esc(welcome.gameName)}</b>Unlocked by your first deposit of $${welcome.minUsd} or more.</span></li>
           <li><i class="ob-plate">${svg('gift')}</i><span><b>Rakeback from your first bet</b>Every wager pays some back, claim it any time.</span></li>
           <li><i class="ob-plate">${svg('races')}</i><span><b>The daily ${raceShort()} race</b>Your first bet enters you.</span></li>
         </ul>
-        <button class="ob-go" data-ob-dep>Deposit $${welcome.minUsd}+ and get ${welcome.count} free spins</button>
+        <button class="ob-go" data-ob-dep>Deposit $${welcome.minUsd}+ and get ${welcome.count} ${wWord(welcome)}</button>
         <button class="ob-ghost" data-ob-skip>Look around first</button></div>`;
     }
     validate();
@@ -2163,9 +2166,15 @@ const HOME_BANNERS: Banner[] = [
   { id: 'packs', on: true, kind: 'custom', title: 'Booster Packs', sub: 'Free spins and bonus rounds inside, from $5', image: 'art/banners/packs.jpg', cta: 'Open a pack', link: 'view:packs' },
   { id: 'gotw', on: true, kind: 'game', gameId: 'thunder-wheel', badge: 'game-of-the-week' },
 ];
+/** the welcome banner says what the offer is today (count, free spins or free bets, the deposit) and shows its game */
+function welcomeBanner(b: Banner): Banner {
+  if (b.kind !== 'custom' || b.id !== 'welcome') return b;
+  const g = byId(welcome.gameId);
+  return { ...b, title: `${welcome.count} ${wWord(welcome)}`, sub: `On ${g?.name ?? welcome.gameName} with your first $${welcome.minUsd} deposit`, image: g?.promo ?? b.image };
+}
 function renderPromos() {
   bannerKey = state.view === 'start' ? 'home' : 'casino';
-  const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => (b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
+  const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => welcomeBanner(b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
     $('[data-promos]').hidden = !set.some((b) => b.on);
     return paintBanners(set.filter((b) => b.on).map(bannerCard).join(''));
@@ -4277,8 +4286,24 @@ function syncHeaderPop() {
 async function currencyPicker() {
   walletDrop(false);
   const w = REAL && signedIn() ? await state.api.call<Welcome & { eligible: boolean }>('lobby', 'welcomeOffer', { playerId: state.player }).catch(() => undefined) : undefined;
+  const mine = REAL && signedIn() ? await state.api.call<{ withdrawals?: { id: string; amountUsd: number; status: string; createdAt: number; rejectReason?: string }[] }>('lobby', 'payments', { playerId: state.player }).catch(() => undefined) : undefined;
   openWallet({
     offer: w?.eligible ? w : undefined,
+    withdrawals: mine?.withdrawals,
+    withdraw: REAL && signedIn()
+      ? async (usd, to) => {
+          const r = await state.api.call<{ balance: number }>('lobby', 'withdraw', { playerId: state.player, currency: state.currency, amountUsd: usd, ...to });
+          rollBalance(r.balance);
+          toast('Our team checks it, then it’s sent to your wallet. You can cancel it until then.', 'ok', { title: `$${usd.toFixed(2)} withdrawal requested` });
+        }
+      : undefined,
+    cancelWithdrawal: REAL && signedIn()
+      ? async (id) => {
+          const r = await state.api.call<{ balance: number }>('lobby', 'cancelWithdrawal', { playerId: state.player, id });
+          rollBalance(r.balance);
+          toast('The money is back in your balance.', 'ok', { title: 'Withdrawal cancelled' });
+        }
+      : undefined,
     player: state.player, balance: state.balance, logo: state.logo, brandName: state.studio,
     amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     deposit: REAL && signedIn()
@@ -4346,10 +4371,10 @@ function spinsReady(usd: number, w: Welcome) {
   const g = byId(w.gameId);
   const { panel, close } = modal(`<div class="ob-spins">
       <div class="ob-spins-art ob-foil">${g?.promo ? `<img src="${esc(g.promo)}" alt="">` : ''}<i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
-        <div class="ob-art-c"><span class="ob-sticker">First deposit · $${usd}</span><b class="ob-big">${w.count}<small>free spins</small></b><p>on <b>${esc(w.gameName)}</b> are ready</p></div></div>
+        <div class="ob-art-c"><span class="ob-sticker">First deposit · $${usd}</span><b class="ob-big">${w.count}<small>${wWord(w)}</small></b><p>on <b>${esc(w.gameName)}</b> are ready</p></div></div>
       <div class="ob">
-        <p class="ob-sub">$${usd} is in your balance and your free spins are waiting. They play at $${w.betUsd.toFixed(2)} each, and every win lands in your balance.</p>
-        <button class="ob-go" data-ob-play="${esc(w.gameId)}">Play your free spins</button>
+        <p class="ob-sub">$${usd} is in your balance and your ${wWord(w)} are waiting. ${w.kind === 'bets' ? `Set your bet to $${w.betUsd.toFixed(2)} and each one is on us` : `They play at $${w.betUsd.toFixed(2)} each`}, and every win lands in your balance.</p>
+        <button class="ob-go" data-ob-play="${esc(w.gameId)}">Play your ${wWord(w)}</button>
         <button class="ob-ghost" data-ob-all>See all games</button></div></div>`, { sheet: true });
   panel.classList.add('ob-panel', 'ob-panel-spins');
   foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
@@ -4608,6 +4633,12 @@ async function boot() {
   renderHero();
   renderPromos();
   renderContent();
+  // the welcome banner and sign-up show today's offer (count, game, free spins or free bets) as set in the back office
+  void state.api.call<Welcome>('lobby', 'welcomeOffer').then((w) => {
+    if (!w || (w.count === welcome.count && w.gameId === welcome.gameId && w.minUsd === welcome.minUsd && w.kind === welcome.kind)) return;
+    welcome = w;
+    renderPromos();
+  }).catch(() => undefined);
   if (onGamePath()) {
     routed = true;
     openFromPath();

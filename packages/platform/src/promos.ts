@@ -12,7 +12,8 @@ export interface Promos {
   /** the timed cash bonuses in Rewards: daily ones are fixed USD; weekly and monthly pay a share of what was wagered in the period, up to a cap */
   rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
   /** per VIP tier: share of every bet paid back as rakeback, and the cash paid for each level reached in the tier */
-  tiers: Record<TierId, { rakeback: number; levelUp: number }>;
+  /** per tier: rakeback, level-up cash, and the lifetime wager (USD) that reaches it */
+  tiers: Record<TierId, { rakeback: number; levelUp: number; min?: number }>;
   /** the Daily Race: pool shared by the top `paid` places */
   race: { poolUsd: number; paid: number };
   /** chat rain, free: every `everyMin` minutes, open to join for `windowSec`, then up to `seats` random winners share the pool equally.
@@ -32,7 +33,7 @@ export interface Promos {
 export const DEFAULT_PROMOS: Promos = {
   welcome: { enabled: true, gameId: 'thunder-wheel', count: 50, betUsd: 0.2, minUsd: 20, days: 7 },
   rewards: { dailyBonus: 5, dailyReload: 10, weeklyPct: 0.001, weeklyCap: 1_000, monthlyPct: 0.001, monthlyCap: 5_000 },
-  tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp }])) as Promos['tiers'],
+  tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp, min: t.mins[0] }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 250 },
   rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
   rainPot: { enabled: true, everyMin: 60, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
@@ -90,6 +91,15 @@ export function validatePromos(p: Promos): Promos {
   for (const [id, t] of Object.entries(p.tiers)) {
     num(t.rakeback, 0, 0.05, `${id} rakeback`);
     num(t.levelUp, 0, 1_000_000, `${id} level-up bonus`);
+    if (t.min !== undefined) num(t.min, 0, 10_000_000_000, `${id} lifetime wager`);
+  }
+  // each tier needs more lifetime wager than the one below; the first starts at 0
+  let prevMin = -1;
+  for (const t of TIERS) {
+    const m = p.tiers[t.id]?.min ?? t.mins[0]!;
+    if (t.id === 'bronze' && m !== 0) bad('Bronze starts at $0');
+    if (m <= prevMin) bad(`${t.name} must need more lifetime wager than the tier below it`);
+    prevMin = m;
   }
   num(p.race.poolUsd, 0, 10_000_000, 'Race pool');
   num(p.race.paid, 1, 500, 'Race paid places');

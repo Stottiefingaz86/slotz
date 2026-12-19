@@ -4008,7 +4008,7 @@ body.playing .xc-rain.foil.xr-alert { top: 20px; }
   .ob-wrap > .ob-art.ob-foil > img { top: 40px; }
 }
 /* the logo, foiled: silver over the white, a holo sheen drifting across, the pack's tilt */
-.ob-logo { position: absolute; left: 26px; top: 56px; width: 116px; z-index: 3; rotate: -9deg; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4)); }
+.ob-logo { position: absolute; left: 28px; top: 34px; width: 74px; z-index: 3; rotate: -6deg; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4)); }
 .ob-logo img { display: block; width: 100%; height: auto; }
 .ob-logo i { position: absolute; inset: 0; -webkit-mask: var(--lg) center / 100% 100% no-repeat; mask: var(--lg) center / 100% 100% no-repeat; }
 .ob-logo-silver { background: linear-gradient(115deg, #ffffff 0%, #d3dae1 28%, #8f99a4 48%, #f3f6f9 66%, #aeb8c2 84%, #ffffff 100%); mix-blend-mode: multiply; }
@@ -5428,3 +5428,4 @@ body:has(.modal) .xr-alert { display: none !important; }
 .row-big .track { grid-auto-columns: calc((100% - 4 * 12px) / 5); }
 @media (max-width: 1023px) { .row-big .track { grid-auto-columns: calc((100% - 2 * 12px) / 3); } }
 @media (max-width: 767px) { .row-big .track { grid-auto-columns: 46%; } }
+.wl-code[hidden] { display: none; }

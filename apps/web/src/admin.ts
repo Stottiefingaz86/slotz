@@ -120,7 +120,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
 const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
-  { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
+  { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['content', 'Lobby layout', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
@@ -348,6 +348,8 @@ async function route() {
     else if (page === 'footer') await footerPage();
     else if (page === 'retention') await retentionPage();
     else if (page === 'deposits') await depositsPage(q);
+    else if (page === 'withdrawals') await withdrawalsPage(q);
+    else if (page === 'finance') await financePage();
     else if (page === 'freespins') await freeSpinsPage();
     else if (page === 'packs') await packsAdminPage();
     else if (page === 'developers') await developersPage(ctx, id);
@@ -392,7 +394,7 @@ async function dashboard() {
     ${shared.length ? `<div class="card shared-dev"><div class="card-h"><h2>Accounts sharing a device</h2><span class="muted small">They sit out rains until you look (Promotions &amp; VIP → Rain)</span></div>
       ${shared.map((g) => `<div class="sd-row"><div class="sd-who">${g.players.map((x) => `<a class="lnk" href="#/player/${encodeURIComponent(x.id)}">${esc(x.name)}</a>${x.email ? ` <span class="muted small">${esc(x.email)}</span>` : ''}`).join('<span class="muted"> · </span>')}<div class="muted small">Device ${esc(g.device)}… · last seen ${esc(new Date(g.lastAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></div>${can('players:write') ? `<button class="btn ghost sm" data-dev-ok="${esc(g.players.map((x) => x.id).join(','))}">Looks fine</button>` : ''}</div>`).join('')}
     </div>` : ''}
-    ${d.issues.length ? `<div class="alert"><b>${d.issues.length} round${d.issues.length > 1 ? 's' : ''} need attention</b><span>Wins waiting on an operator wallet. They retry automatically every 15 s.</span><a href="#/rounds?status=debited" class="btn sm ghost">Review</a>${can('wallet:adjust') ? '<button class="btn sm gold" data-retry>Retry now</button>' : ''}</div>` : ''}
+    ${d.issues.length ? `<div class="alert"><b>${d.issues.length} win${d.issues.length > 1 ? 's' : ''} not paid yet</b><span>The player won, but the wallet didn't confirm the payment. The casino retries every 15 seconds by itself, so this usually clears on its own. If it stays, press Retry now or open them to check.</span><a href="#/rounds?status=debited" class="btn sm ghost">Review</a>${can('wallet:adjust') ? '<button class="btn sm gold" data-retry>Retry now</button>' : ''}</div>` : ''}
     <section class="live" data-live>
       <div class="live-h"><h2><i class="live-dot"></i>Live</h2><span class="muted small" data-live-at>Loading…</span></div>
       <div class="kpis" data-live-kpis>${'<div class="kpi"><span>&nbsp;</span><b>…</b></div>'.repeat(6)}</div>
@@ -1453,6 +1455,7 @@ async function playerPage(id: string, tab = 'overview') {
   // the header keeps two buttons; everything else sits in the tab it belongs to (Wallet, Bonuses, Security, Support)
   const acts = [
     canW ? '<button class="btn ghost sm" data-msgp>Message</button>' : '',
+    canW ? '<button class="btn ghost sm" data-viplv>VIP level</button>' : '',
     canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'ghost'}" data-block>${p.blocked ? 'Reopen account' : 'Account status'}</button>` : '',
   ].join('');
   const TABS: [string, string][] = [['overview', 'Overview'], ['txs', 'Wallet'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['bonuses', 'Bonuses'], ['security', `Security${d.security.lockedUntil ? ' <small class="warn">locked</small>' : ''}`], ['activity', `Activity <small>${num(d.events.length)}</small>`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['support', 'Support &amp; chat'], ['history', 'History']];
@@ -1707,6 +1710,29 @@ async function playerPage(id: string, tab = 'overview') {
     });
   }));
   // account status: active, suspended, self-excluded (both can end by themselves) or closed; a reason is always kept
+  // VIP Match: place a player at a level they earned somewhere else; their own wagering can still take them higher
+  $('[data-viplv]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">VIP level</span><h3>Set ${esc(p.name ?? p.externalId)}'s VIP level</h3>
+      <p class="muted small">For VIP Match: a player who reached a level at another casino starts here at that level. They keep it even if they haven't wagered enough yet, and move up as they play. The level-up bonuses below it aren't paid. Now: <b>${esc(d.vip.level)}</b>.</p>
+      <form class="form" data-vl>
+        <label>Level<select name="level">${LEVEL_NAMES.map((n, i) => `<option value="${i}" ${i === d.vip.index ? 'selected' : ''}>${i === 0 ? 'Back to what they’ve wagered' : esc(n)}</option>`).join('')}</select></label>
+        <label>Reason <small>kept in the audit log</small><input name="reason" maxlength="200" required placeholder="e.g. VIP Match: Platinum at another casino, proof checked"></label>
+        <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Set level</button></div>
+      </form>`);
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-vl]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target as HTMLFormElement);
+      try {
+        const r = await call<{ name?: string }>('setVipLevel', { id: p.id, level: Number(f.get('level')), reason: f.get('reason') });
+        close();
+        toast(`VIP level set: ${r.name ?? 'by wager'}`, 'ok');
+        route();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
   $$('[data-block]').forEach((bb) => bb.addEventListener('click', async () => {
     if (p.blocked) {
       if (!(await confirmDialog(`Reopen ${p.name ?? p.externalId}’s account? They can sign in and play again straight away.`))) return;
@@ -2793,13 +2819,14 @@ async function contentPage() {
 type Promos = {
   welcome: { enabled: boolean; gameId: string; count: number; betUsd: number; minUsd: number; days: number };
   rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
-  tiers: Record<string, { rakeback: number; levelUp: number }>;
+  tiers: Record<string, { rakeback: number; levelUp: number; min?: number }>;
   race: { poolUsd: number; paid: number };
   rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   refRate: number;
   originalsX: number;
 };
+const LEVEL_NAMES = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian'];
 const TIER_NAMES: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['black', 'Black'], ['obsidian', 'Obsidian']];
 
 /** Promotions & VIP: every bonus figure the casino pays, editable one card at a time. All bonuses pay cash. Changes are audited. */
@@ -2813,26 +2840,40 @@ async function promosPage() {
   const n = (name: string, v: number, step = '0.01', extra = '') => `<input name="${name}" type="number" step="${step}" value="${v}" ${dis} ${extra}>`;
   const pctIn = (name: string, v: number) => `<input name="${name}" type="number" step="0.01" min="0" max="5" value="${+(v * 100).toFixed(3)}" ${dis}>`;
   const save = (k: string) => (w ? `<button class="btn gold sm" type="submit" data-save="${k}">Save</button>` : '');
-  const live = games.filter((g) => g.status === 'live' || g.id === pr.welcome.gameId);
+  // a welcome offer works on slots (free spins) and on Originals that settle in one bet (free bets)
+  const FREE_BET = ['plinko', 'wheel', 'dice', 'roulette', 'scratch'];
+  const ORIGINAL = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'];
+  const offerOk = (g: GameEntry) => !ORIGINAL.includes(g.mechanic) || FREE_BET.includes(g.mechanic);
+  const isBets = (id: string) => ORIGINAL.includes(games.find((g) => g.id === id)?.mechanic ?? '');
+  const live = games.filter((g) => (g.status === 'live' || g.id === pr.welcome.gameId) && offerOk(g));
+  const wb = isBets(pr.welcome.gameId);
   page(`
     <div class="page-h"><p class="muted">What the casino pays players, and when. Every bonus pays cash into the balance. Changes take effect straight away and are recorded in the audit log.</p></div>
     <section class="cols2">
       <form class="card form" data-pf="welcome">
         <div class="card-h"><h2>Welcome offer</h2><label class="tgl"><input type="checkbox" name="enabled" ${pr.welcome.enabled ? 'checked' : ''} ${dis}><span>${pr.welcome.enabled ? 'On' : 'Off'}</span></label></div>
-        <p class="muted small">Free spins granted with a player's first deposit.</p>
-        <label>Game<select name="gameId" ${dis}>${live.map((g) => `<option value="${esc(g.id)}" ${g.id === pr.welcome.gameId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+        <p class="muted small">Given with a player's first deposit: free spins on a slot, or free bets on an Original (Roulette, Plinko, Dice, Wheel, scratch cards). A free bet covers one bet of exactly its value. Crash, Blackjack, Craps and Chicken can't take free bets yet.</p>
+        <label>Game<select name="gameId" data-wgame ${dis}><optgroup label="Slots: free spins">${live.filter((g) => !isBets(g.id)).map((g) => `<option value="${esc(g.id)}" ${g.id === pr.welcome.gameId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</optgroup><optgroup label="Originals: free bets">${live.filter((g) => isBets(g.id)).map((g) => `<option value="${esc(g.id)}" ${g.id === pr.welcome.gameId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</optgroup></select></label>
         <div class="pgrid">
-          <label>Free spins${n('count', pr.welcome.count, '1')}</label>
-          <label>Spin value (USD)${n('betUsd', pr.welcome.betUsd)}</label>
+          <label><span data-wword>${wb ? 'Free bets' : 'Free spins'}</span>${n('count', pr.welcome.count, '1')}</label>
+          <label><span data-wval>${wb ? 'Value of each bet' : 'Value of each spin'}</span> (USD)${n('betUsd', pr.welcome.betUsd)}</label>
           <label>Minimum first deposit (USD)${n('minUsd', pr.welcome.minUsd, '1')}</label>
-          <label>Spins expire after (days)${n('days', pr.welcome.days, '1')}</label>
+          <label>Expire after (days)${n('days', pr.welcome.days, '1')}</label>
         </div>
         <p class="muted small" data-cost="welcome"></p>
         ${save('welcome')}
       </form>
       <form class="card form" data-pf="rewards">
         <div class="card-h"><h2>Rewards</h2></div>
-        <p class="muted small">Cash bonuses in the Rewards drawer, open from the first deposit. Daily ones are a fixed amount; weekly and monthly pay a share of what the player wagered in that week or month, up to a cap. Set one to 0 to switch it off.</p>
+        <p class="muted small">Everything in the players' Rewards drawer, and where each is set:</p>
+        <ul class="rw-map">
+          <li><b>Rakeback</b><span>a share of every bet, by VIP tier: set in <a class="lnk" href="#" data-goto="tiers">VIP levels</a></span></li>
+          <li><b>Level-up bonus</b><span>paid at every VIP level: also in <a class="lnk" href="#" data-goto="tiers">VIP levels</a></span></li>
+          <li><b>Daily Bonus, Daily Reload, Weekly, Monthly</b><span>set here</span></li>
+          <li><b>Daily Race</b><span>set in <a class="lnk" href="#" data-goto="race">Daily Race</a></span></li>
+          <li><b>Refer-a-Friend commission</b><span>set in Refer a friend, below</span></li>
+        </ul>
+        <p class="muted small">Daily ones are a fixed amount; weekly and monthly pay a share of what the player wagered in that week or month, up to a cap. Set one to 0 to switch it off.</p>
         <div class="pgrid">
           <label>Daily Bonus (USD)${n('dailyBonus', pr.rewards.dailyBonus)}</label>
           <label>Daily Reload (USD)${n('dailyReload', pr.rewards.dailyReload)}</label>
@@ -2850,9 +2891,9 @@ async function promosPage() {
       </form>
     </section>
     <form class="card form" data-pf="tiers">
-      <div class="card-h"><h2>VIP levels</h2><span class="muted small">Each tier has 5 levels; the level-up bonus is paid for every level reached</span></div>
-      <table class="tbl"><thead><tr><th>Tier</th><th class="r">Rakeback (% of every bet)</th><th class="r">Level-up bonus (USD per level)</th></tr></thead><tbody>
-        ${TIER_NAMES.map(([id, name]) => `<tr><td><b>${esc(name)}</b></td><td class="r"><span class="inl">${pctIn(`${id}.rakeback`, pr.tiers[id]?.rakeback ?? 0)}<em>%</em></span></td><td class="r">${id === 'none' ? '<span class="muted small">no levels</span>' : `<span class="inl"><em>$</em>${n(`${id}.levelUp`, pr.tiers[id]?.levelUp ?? 0, '1')}</span>`}</td></tr>`).join('')}
+      <div class="card-h"><h2>VIP levels</h2><span class="muted small">How much a player has to wager in total to reach each tier, its rakeback and its level-up bonus. To place a player at a level by hand (VIP Match), open them in Player 360 → VIP level.</span></div>
+      <table class="tbl"><thead><tr><th>Tier</th><th class="r">Lifetime wager to reach (USD)</th><th class="r">Rakeback (% of every bet)</th><th class="r">Level-up bonus (USD per level)</th></tr></thead><tbody>
+        ${TIER_NAMES.map(([id, name]) => `<tr><td><b>${esc(name)}</b></td><td class="r">${id === 'bronze' ? '<span class="muted small">everyone starts here</span><input type="hidden" name="bronze.min" value="0">' : `<span class="inl"><em>$</em>${n(`${id}.min`, pr.tiers[id]?.min ?? 0, '1000', 'min="0"')}</span>`}</td><td class="r"><span class="inl">${pctIn(`${id}.rakeback`, pr.tiers[id]?.rakeback ?? 0)}<em>%</em></span></td><td class="r">${id === 'none' ? '<span class="muted small">no levels</span>' : `<span class="inl"><em>$</em>${n(`${id}.levelUp`, pr.tiers[id]?.levelUp ?? 0, '1')}</span>`}</td></tr>`).join('')}
       </tbody></table>
       ${save('tiers')}
     </form>
@@ -2918,9 +2959,9 @@ async function promosPage() {
     const money0 = (v: number) => `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
     const t = pr.tiers;
     const SUM: Record<string, string> = {
-      welcome: pr.welcome.enabled ? `${pr.welcome.count} free spins on ${gameName(pr.welcome.gameId)} at ${money0(pr.welcome.betUsd)} · first deposit ${money0(pr.welcome.minUsd)}+` : 'Off',
+      welcome: pr.welcome.enabled ? `${pr.welcome.count} ${wb ? 'free bets' : 'free spins'} on ${gameName(pr.welcome.gameId)} at ${money0(pr.welcome.betUsd)} · first deposit ${money0(pr.welcome.minUsd)}+` : 'Off',
       rewards: `Daily ${money0(pr.rewards.dailyBonus)} + reload ${money0(pr.rewards.dailyReload)} · weekly ${+(pr.rewards.weeklyPct * 100).toFixed(3)}% · monthly ${+(pr.rewards.monthlyPct * 100).toFixed(3)}%`,
-      tiers: `Rakeback ${+((t.bronze?.rakeback ?? 0) * 100).toFixed(2)}% → ${+((t.obsidian?.rakeback ?? 0) * 100).toFixed(2)}% · level-up ${money0(t.bronze?.levelUp ?? 0)} → ${money0(t.obsidian?.levelUp ?? 0)}`,
+      tiers: `Silver from ${money0(t.silver?.min ?? 0)} · Obsidian from ${money0(t.obsidian?.min ?? 0)} · rakeback ${+((t.bronze?.rakeback ?? 0) * 100).toFixed(2)}% → ${+((t.obsidian?.rakeback ?? 0) * 100).toFixed(2)}% · level-up ${money0(t.bronze?.levelUp ?? 0)} → ${money0(t.obsidian?.levelUp ?? 0)}`,
       race: `${money0(pr.race.poolUsd)} a day · top ${pr.race.paid} paid`,
       rain: `${money0(pr.rain.poolUsd)} every ${pr.rain.everyMin} min · ${pr.rain.seats} seats`,
       rainPot: pr.rainPot.enabled ? `Every ${pr.rainPot.everyMin} min · ${money0(pr.rainPot.entryUsd)} entry · ${money0(pr.rainPot.seedUsd)} seed` : 'Off',
@@ -2955,12 +2996,28 @@ async function promosPage() {
       head.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), f.classList.toggle('open')));
     });
   }
+  // links in the Rewards list open the section that sets them
+  pg.querySelectorAll<HTMLElement>('[data-goto]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const f = pg.querySelector<HTMLElement>(`[data-pf="${a.dataset.goto}"]`);
+      if (!f) return;
+      f.classList.add('open');
+      f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }),
+  );
+  // picking an Original turns the offer into free bets, a slot into free spins
+  pg.querySelector<HTMLSelectElement>('[data-wgame]')?.addEventListener('change', (e) => {
+    const b = isBets((e.target as HTMLSelectElement).value);
+    pg.querySelector('[data-wword]')!.textContent = b ? 'Free bets' : 'Free spins';
+    pg.querySelector('[data-wval]')!.textContent = b ? 'Value of each bet' : 'Value of each spin';
+  });
   // what a change costs, roughly, so the number in the box means something
   const costs = () => {
     const f = (k: string) => pg.querySelector<HTMLFormElement>(`[data-pf="${k}"]`)!;
     const v = (k: string, name: string) => Number((f(k).elements.namedItem(name) as HTMLInputElement)?.value || 0);
     const set = (k: string, t: string) => { const el = pg.querySelector(`[data-cost="${k}"]`); if (el) el.textContent = t; };
-    set('welcome', `Up to $${(v('welcome', 'count') * v('welcome', 'betUsd')).toFixed(2)} of spins per new depositor.`);
+    set('welcome', `Up to $${(v('welcome', 'count') * v('welcome', 'betUsd')).toFixed(2)} of ${isBets((f('welcome').elements.namedItem('gameId') as HTMLSelectElement).value) ? 'free bets' : 'spins'} per new depositor.`);
     set('rewards', `A player who claims every day pays out $${(v('rewards', 'dailyBonus') * 30 + v('rewards', 'dailyReload') * 30).toFixed(0)} a month in daily bonuses. Someone wagering $10,000 a week gets $${Math.min(v('rewards', 'weeklyCap'), (10_000 * v('rewards', 'weeklyPct')) / 100).toFixed(2)} weekly and $${Math.min(v('rewards', 'monthlyCap'), (43_000 * v('rewards', 'monthlyPct')) / 100).toFixed(2)} monthly.`);
     set('race', `1st place wins about $${(() => { const p = v('race', 'paid'); let h = 0; for (let i = 1; i <= p; i++) h += 1 / i; return h ? Math.floor(v('race', 'poolUsd') / h) : 0; })().toLocaleString('en-US')} a day; $${(v('race', 'poolUsd') * 30).toLocaleString('en-US')} a month in total.`);
     set('rain', `$${((v('rain', 'poolUsd') * 1440) / Math.max(5, v('rain', 'everyMin'))).toFixed(0)} a day. With every seat filled each winner gets $${(v('rain', 'poolUsd') / Math.max(1, v('rain', 'seats'))).toFixed(2)}.`);
@@ -2983,7 +3040,7 @@ async function promosPage() {
       let patch: Partial<Promos>;
       if (k === 'welcome') patch = { welcome: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, gameId: String(fd.get('gameId')), count: num('count'), betUsd: num('betUsd'), minUsd: num('minUsd'), days: num('days') } };
       else if (k === 'rewards') patch = { rewards: { dailyBonus: num('dailyBonus'), dailyReload: num('dailyReload'), weeklyPct: num('weeklyPct') / 100, weeklyCap: num('weeklyCap'), monthlyPct: num('monthlyPct') / 100, monthlyCap: num('monthlyCap') } };
-      else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`) }])) };
+      else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`), min: num(`${id}.min`) }])) };
       else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
       else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on', oneAccountPerDevice: fd.get('oneAccountPerDevice') === 'on' } };
       else if (k === 'rainPot') patch = { rainPot: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowMin: num('windowMin'), entryUsd: num('entryUsd'), seedUsd: num('seedUsd'), winPct: num('winPct') / 100, maxWinners: num('maxWinners') } };
@@ -3783,6 +3840,161 @@ async function depositsPage(q: URLSearchParams) {
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-href]');
     if (tr) location.hash = tr.dataset.href!;
   };
+}
+
+type MoneyRules = { twoApprovalUsd: number; minWithdrawUsd: number; cardFeePct: number; cryptoFeePct: number; bonusBudgetMonthUsd: number };
+type Wd = { id: string; playerId: string; amountUsd: number; coin?: string; network?: string; address?: string; status: string; createdAt: number; completedAt?: number; approvals?: { by: string; at: number }[]; needsTwo?: boolean; flags?: string[]; rejectReason?: string; decidedBy?: string; txHash?: string; player: { id: string; name: string; email: string | null; kyc: string | null } | null };
+/** Money → Withdrawals: the queue to approve or reject, what to check first, and what's been decided */
+async function withdrawalsPage(q: URLSearchParams) {
+  title('Withdrawals');
+  const status = q.get('status') ?? 'pending';
+  const off = Number(q.get('o') ?? 0);
+  const r = await call<{ rules: MoneyRules; summary: { pending: number; pendingUsd: number; second: number; flagged: number; sentToday: number; sentTodayUsd: number }; total: number; rows: Wd[] }>('withdrawals', { status: status === 'all' ? undefined : status, offset: off, limit: 50 });
+  const w = can('wallet:adjust');
+  const S = r.summary;
+  const TABS: [string, string, number | null][] = [['pending', 'To review', S.pending], ['second', 'Needs a second approval', S.second], ['completed', 'Sent', null], ['rejected', 'Rejected', null], ['cancelled', 'Cancelled by player', null], ['all', 'All', null]];
+  const stPill = (x: Wd) => x.status === 'completed' ? '<span class="pill ok">Sent</span>' : x.status === 'rejected' ? '<span class="pill bad">Rejected</span>' : x.status === 'cancelled' ? '<span class="pill">Cancelled</span>' : x.approvals?.length ? '<span class="pill warn">1 of 2 approvals</span>' : '<span class="pill warn">To review</span>';
+  const short = (a = '') => (a.length > 16 ? `${a.slice(0, 8)}…${a.slice(-6)}` : a);
+  page(`
+    <div class="page-h"><p class="muted">Money leaves the player's balance when they ask, and waits here. Approve to send it, or reject with a reason and it goes back to their balance. From ${usd(r.rules.twoApprovalUsd * M, true)} it needs two different people to approve.</p>
+      ${can('settings:write') ? '<button class="btn ghost sm" data-wrules>Withdrawal rules</button>' : ''}</div>
+    <section class="kpis four">
+      <div class="kpi"><span>Waiting</span><b class="${S.pending ? 'neg' : ''}">${num(S.pending)}</b><span class="delta muted">${usd(Math.round(S.pendingUsd * M), true)} to send</span></div>
+      <div class="kpi"><span>With something to check</span><b>${num(S.flagged)}</b><span class="delta muted">see the notes on each one</span></div>
+      <div class="kpi"><span>Needs a second approval</span><b>${num(S.second)}</b><span class="delta muted">from ${usd(r.rules.twoApprovalUsd * M, true)}</span></div>
+      <div class="kpi"><span>Sent today</span><b>${num(S.sentToday)}</b><span class="delta muted">${usd(Math.round(S.sentTodayUsd * M), true)}</span></div>
+    </section>
+    X
+    <div class="card">${r.rows.length ? `<table class="tbl wd-tbl"><thead><tr><th>Asked</th><th>Player</th><th class="r">Amount</th><th>To</th><th>Check first</th><th>Status</th><th></th></tr></thead><tbody>
+      ${r.rows.map((x) => `<tr>
+        <td class="muted nowrap">${dateTime(x.createdAt)}<div class="small">${ago(x.createdAt)}</div></td>
+        <td>${x.player ? `<a class="lnk" href="#/players/${encodeURIComponent(x.player.id)}">${esc(x.player.name)}</a><div class="muted small">${esc(x.player.email ?? '')}</div>` : esc(x.playerId)}</td>
+        <td class="r num"><b>${usd(Math.round(x.amountUsd * M))}</b></td>
+        <td><span class="small">${esc([x.coin, x.network].filter(Boolean).join(' on '))}</span><div class="mono small muted" title="${esc(x.address ?? '')}">${esc(short(x.address))}</div></td>
+        <td>${x.flags?.length ? x.flags.map((f) => `<span class="pill warn wd-flag">${esc(f)}</span>`).join(' ') : '<span class="muted small">Nothing unusual</span>'}</td>
+        <td>${stPill(x)}${x.rejectReason ? `<div class="muted small">${esc(x.rejectReason)}</div>` : ''}${x.approvals?.length ? `<div class="muted small">Approved by ${x.approvals.map((a) => esc(a.by.split('@')[0]!)).join(', ')}</div>` : ''}</td>
+        <td class="r nowrap">${w && x.status === 'pending' ? `<button class="btn ghost sm" data-wrej="${esc(x.id)}">Reject</button> <button class="btn gold sm" data-wok="${esc(x.id)}" data-amt="${x.amountUsd}" data-two="${x.needsTwo && !x.approvals?.length ? 1 : ''}">${x.needsTwo && !x.approvals?.length ? 'Approve (1 of 2)' : 'Approve and send'}</button>` : ''}</td>
+      </tr>`).join('')}
+    </tbody></table>${pager(r.total, off, (o) => `#/withdrawals?status=${status}&o=${o}`)}` : `<div class="empty small">${status === 'pending' ? 'Nothing waiting. New withdrawals show up here.' : 'None here yet.'}</div>`}</div>
+    <p class="muted small">No payout provider is connected yet: “Approve and send” records it as sent. Once the cashier is connected it pays out to the address shown.</p>`);
+  $$('[data-wok]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const amt = usd(Math.round(Number(b.dataset.amt) * M));
+      if (!(await confirmDialog(b.dataset.two ? `Approve ${amt}? A second person then has to approve it before it's sent.` : `Send ${amt} to this player?`, b.dataset.two ? 'Approve' : 'Send'))) return;
+      try {
+        const res = await call<{ status: string }>('approveWithdrawal', { id: b.dataset.wok });
+        toast(res.status === 'completed' ? 'Sent' : 'Approved: it needs one more person', 'ok');
+        void withdrawalsPage(q);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
+  $$('[data-wrej]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const { panel, close } = modal(`<span class="kicker">Reject withdrawal</span><h3>Why are you rejecting it?</h3>
+        <p class="muted small">The money goes back to their balance. They see this reason.</p>
+        <form class="form" data-rj><select name="pre"><option value="">Pick a reason…</option>${['We need to check your ID first', 'The address is for a different network', 'Please play through your deposit first', 'Your account is under review'].map((x) => `<option>${x}</option>`).join('')}</select>
+        <textarea name="reason" rows="3" maxlength="200" placeholder="Or write your own"></textarea>
+        <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Reject and refund</button></div></form>`);
+      const f = panel.querySelector<HTMLFormElement>('[data-rj]')!;
+      f.pre.addEventListener('change', () => (f.reason.value = f.pre.value));
+      panel.querySelector('[data-x]')!.addEventListener('click', close);
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await call('rejectWithdrawal', { id: b.dataset.wrej, reason: f.reason.value });
+          close();
+          toast('Rejected: the money is back in their balance', 'ok');
+          void withdrawalsPage(q);
+        } catch (er) {
+          toast(errMsg(er), 'err');
+        }
+      });
+    }),
+  );
+  $('[data-wrules]')?.addEventListener('click', () => moneyRulesDialog(r.rules, () => void withdrawalsPage(q)));
+}
+function moneyRulesDialog(m: MoneyRules, after: () => void) {
+  const { panel, close } = modal(`<span class="kicker">Money rules</span><h3>Withdrawals, fees and budget</h3>
+    <form class="form pgrid" data-mr>
+      <label>Two people approve from ($)<input name="twoApprovalUsd" type="number" min="0" step="50" value="${m.twoApprovalUsd}"></label>
+      <label>Smallest withdrawal ($)<input name="minWithdrawUsd" type="number" min="1" step="1" value="${m.minWithdrawUsd}"></label>
+      <label>Card fee (%)<input name="cardFeePct" type="number" min="0" max="15" step="0.1" value="${m.cardFeePct}"></label>
+      <label>Crypto fee (%)<input name="cryptoFeePct" type="number" min="0" max="10" step="0.1" value="${m.cryptoFeePct}"></label>
+      <label>Bonus budget per month ($) <small>0 means no budget</small><input name="bonusBudgetMonthUsd" type="number" min="0" step="100" value="${m.bonusBudgetMonthUsd}"></label>
+      <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save</button></div>
+    </form>`);
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector<HTMLFormElement>('[data-mr]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    try {
+      await call('moneyRules', { patch: Object.fromEntries([...f.entries()].map(([k, v]) => [k, Number(v)])) });
+      close();
+      toast('Money rules saved', 'ok');
+      after();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+let plRange = 30;
+/** Money → Profit & loss: GGR down to real profit, day by day; what the casino owes players right now; the bonus budget */
+async function financePage() {
+  title('Profit & loss');
+  const to = Date.now();
+  const from = new Date(new Date(to - (plRange - 1) * DAY).toISOString().slice(0, 10)).getTime();
+  type PL = { rules: MoneyRules; rows: { day: string; stake: number; win: number; ggr: number; bonus: number; ngr: number; fees: number; profit: number; deposits: number; withdrawals: number }[]; total: Record<string, number>; games: { gameId: string; stake: number; ggr: number; rounds: number }[]; budget: { monthUsd: number; spentUsd: number } };
+  type Owe = { balancesUsd: number; holders: number; pendingWithdrawalsUsd: number; pendingWithdrawals: number; unclaimedPrizesUsd: number; totalUsd: number; top: { id: string; name: string; usd: number }[] };
+  const [pl, owe] = await Promise.all([call<PL>('profitLoss', { fromTs: from, toTs: to }), call<Owe>('liability')]);
+  const T = pl.total;
+  const $ = (v: number) => usd(Math.round(v * M), true);
+  const line = (label: string, v: number, sub: string, cls = '') => `<tr class="${cls}"><td>${label}<div class="muted small">${sub}</div></td><td class="r num ${v < 0 ? 'neg' : ''}">${$(v)}</td></tr>`;
+  const b = pl.budget;
+  const used = b.monthUsd ? b.spentUsd / b.monthUsd : 0;
+  page(`
+    <div class="page-h"><p class="muted">What the casino actually made: players' bets minus their wins (GGR), minus bonuses (NGR), minus payment fees. Real money only. Our own games cost nothing per bet.</p>
+      <div class="row-btns"><div class="seg">${[[7, '7 days'], [30, '30 days'], [90, '90 days']].map(([d, l]) => `<button data-pl="${d}" class="${plRange === d ? 'on' : ''}">${l}</button>`).join('')}</div>${can('settings:write') ? '<button class="btn ghost sm" data-mrules>Fees and budget</button>' : ''}<button class="btn ghost sm" data-plcsv>Download CSV</button></div></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Profit</span><b class="${T.profit! < 0 ? 'neg' : ''}">${$(T.profit!)}</b><span class="delta muted">after bonuses and fees</span></div>
+      <div class="kpi"><span>GGR</span><b>${$(T.ggr!)}</b><span class="delta muted">${T.stake ? pct(T.ggr! / T.stake!) : '—'} of ${$(T.stake!)} wagered</span></div>
+      <div class="kpi"><span>You owe players now</span><b>${$(owe.totalUsd)}</b><span class="delta muted">if everyone cashed out today</span></div>
+      <div class="kpi"><span>Bonus budget this month</span><b class="${used > 1 ? 'neg' : ''}">${b.monthUsd ? pct(used) : 'No budget'}</b><span class="delta muted">${$(b.spentUsd)}${b.monthUsd ? ` of ${$(b.monthUsd)}` : ' spent'}</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Profit day by day</h2><span class="legend"><i style="background:${SERIES[0]}"></i>GGR<i style="background:${SERIES[1]}"></i>Profit<i style="background:${SERIES[3]}"></i>Bonuses</span></div><div class="chart" data-plc></div></div>
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>From bets to profit</h2><span class="muted small">Last ${plRange} days</span></div>
+        <table class="tbl pl-tbl"><tbody>
+          ${line('Wagered', T.stake!, 'Every real-money bet')}
+          ${line('Paid out', -T.win!, 'What players won back')}
+          ${line('GGR', T.ggr!, 'Gross gaming revenue', 'pl-sum')}
+          ${line('Bonuses', -T.bonus!, 'Rakeback, rewards, races, rain and free spin wins')}
+          ${line('NGR', T.ngr!, 'Net gaming revenue', 'pl-sum')}
+          ${line('Payment fees', -T.fees!, `Card ${pl.rules.cardFeePct}%, crypto ${pl.rules.cryptoFeePct}%`)}
+          ${line('Profit', T.profit!, 'What the casino keeps', 'pl-total')}
+        </tbody></table>
+        <p class="muted small">Cash in: ${$(T.deposits!)} deposited, ${$(T.withdrawals!)} withdrawn.</p></div>
+      <div class="card"><div class="card-h"><h2>What you owe players</h2><span class="muted small">Right now</span></div>
+        <table class="tbl pl-tbl"><tbody>
+          ${line('Player balances', owe.balancesUsd, `${num(owe.holders)} players with money in their balance`)}
+          ${line('Withdrawals waiting', owe.pendingWithdrawalsUsd, `${num(owe.pendingWithdrawals)} to approve`)}
+          ${line('Prizes not collected', owe.unclaimedPrizesUsd, 'Booster Pack prizes won but not yet redeemed')}
+          ${line('Total', owe.totalUsd, 'Keep at least this much in the bank and wallets', 'pl-total')}
+        </tbody></table>
+        ${owe.top.length ? `<h3 class="pl-h3">Biggest balances</h3><table class="tbl"><tbody>${owe.top.map((x) => `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td class="r num">${$(x.usd)}</td></tr>`).join('')}</tbody></table>` : ''}</div>
+    </section>
+    <div class="card"><div class="card-h"><h2>By game</h2><span class="muted small">GGR, last ${plRange} days</span></div>
+      ${pl.games.length ? `<table class="tbl"><thead><tr><th>Game</th><th class="r">Rounds</th><th class="r">Wagered</th><th class="r">GGR</th><th class="r">Hold</th></tr></thead><tbody>${pl.games.map((g) => `<tr><td>${esc(gameName(g.gameId))}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${$(g.stake)}</td><td class="r num ${g.ggr < 0 ? 'neg' : ''}">${$(g.ggr)}</td><td class="r num muted">${g.stake ? pct(g.ggr / g.stake) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No real-money play in this range.</div>'}</div>`);
+  const host = document.querySelector<HTMLElement>('[data-plc]');
+  if (host) lineChart(host, pl.rows.map((d) => shortDay(d.day)), [{ name: 'GGR', values: pl.rows.map((d) => d.ggr * M), color: SERIES[0]! }, { name: 'Profit', values: pl.rows.map((d) => d.profit * M), color: SERIES[1]! }, { name: 'Bonuses', values: pl.rows.map((d) => d.bonus * M), color: SERIES[3]! }], { fmt: (v) => usd(v, true), name: 'pl' });
+  $$('[data-pl]').forEach((x) => x.addEventListener('click', () => ((plRange = Number(x.dataset.pl)), void financePage())));
+  document.querySelector('[data-mrules]')?.addEventListener('click', () => moneyRulesDialog(pl.rules, () => void financePage()));
+  document.querySelector('[data-plcsv]')?.addEventListener('click', () => {
+    const head = 'day,wagered,paid_out,ggr,bonuses,ngr,fees,profit,deposits,withdrawals';
+    download(`profit-and-loss-${plRange}d.csv`, [head, ...pl.rows.map((d) => [d.day, d.stake, d.win, d.ggr, d.bonus, d.ngr, d.fees, d.profit, d.deposits, d.withdrawals].join(','))].join('\n'));
+  });
 }
 
 async function bonusCostPage() {

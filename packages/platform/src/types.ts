@@ -151,6 +151,8 @@ export interface Player {
   blockedReason?: string;
   /** KYC: 'required' holds withdrawals until the documents are checked; 'verified' once they are */
   kyc?: 'required' | 'verified';
+  /** VIP level staff placed them at (VIP Match); their real level is never lower than this */
+  vipFloor?: number;
   kycNote?: string;
   name?: string;
   /** the username in lower case: no two players on an operator share one */

@@ -20,7 +20,7 @@ import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, 
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
-import { ANY_SLOT, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
+import { ANY_SLOT, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, setTierMins, levelUpOwed, progressOf, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
@@ -44,6 +44,7 @@ import {
   type FreeRoundGrant,
   type HookDelivery,
   type Payment,
+  type Account,
   type Credential,
   type AdminSession,
   type DeviceSeen,
@@ -180,6 +181,8 @@ const STATEFUL = ['blackjack', 'chicken'];
 /** a book's tags that mark a feature round (free spins, holds, bonus) the client should be able to replay */
 const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
 
+/** Originals where a free bet works: one bet settles the round */
+export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch'];
 export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
@@ -680,7 +683,36 @@ export class Platform {
 
   /** promotions and VIP figures: what the back office set, over the launch defaults */
   async promos(): Promise<Promos> {
-    return mergePromos((await this.settings()).promos);
+    const pr = mergePromos((await this.settings()).promos);
+    setTierMins(Object.fromEntries(Object.entries(pr.tiers).map(([k, v]) => [k, v.min])) as Partial<Record<TierId, number>>);
+    return pr;
+  }
+  /**
+   * The VIP level a player is at: their lifetime wager's level, or higher where staff placed them (VIP Match: a high
+   * roller from another site starts at the level they had there).
+   */
+  private async vipLevelFor(id: string, wagerUsd?: number) {
+    await this.promos();
+    const w = wagerUsd ?? (await this.vipWagerUsd(id));
+    const byWager = levelFor(w);
+    const p = await this.store.get('players', id);
+    const floor = p?.vipFloor ? LEVELS[Math.min(p.vipFloor, LEVELS.length - 1)] : undefined;
+    return floor && floor.index > byWager.index ? floor : byWager;
+  }
+  /** staff place a player at a VIP level (or back to what they've wagered, with 0); reason kept in the audit log */
+  async setVipLevel(id: string, level: number, reason: string, actor: string) {
+    const why = String(reason ?? '').trim().slice(0, 200);
+    if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: e.g. VIP Match from another casino');
+    if (!Number.isInteger(level) || level < 0 || level >= LEVELS.length) throw new PlatformError('BAD_REQUEST', 'level');
+    const p = await this.player(id);
+    p.vipFloor = level || undefined;
+    // a matched level doesn't pay the level-up bonuses below it: those are for wagering through the levels
+    if (level && (p.vipPaid ?? 0) < level) p.vipPaid = level;
+    await this.store.put('players', p);
+    const prof = await this.store.get('profiles', id);
+    if (prof && level > prof.vipLevel) await this.store.put('profiles', { ...prof, vipLevel: level });
+    await this.audit(actor, 'vip.setLevel', id, { level, name: LEVELS[level]?.name, reason: why });
+    return { level, name: LEVELS[level]?.name };
   }
   /** change part of the promotions (one section at a time from the back office); checked, saved and audited */
   async updatePromos(patch: Partial<Promos>, actor: string) {
@@ -1102,7 +1134,8 @@ export class Platform {
     const g = await this.store.get('games', w.gameId);
     // still open to this player until their first deposit
     const p = operatorId && externalId ? await this.store.get('players', `${operatorId}:${externalId}`) : undefined;
-    return { ...w, gameName: g?.name ?? w.gameId, eligible: w.enabled && !p?.firstDepositAt };
+    // an Original takes free bets, a slot free spins: the offer says which
+    return { ...w, gameName: g?.name ?? w.gameId, kind: g && BOOKLESS_MECHANICS.includes(g.mechanic) ? ('bets' as const) : ('spins' as const), eligible: w.enabled && !p?.firstDepositAt };
   }
   /** first deposit made: grant the welcome spins (once per player) */
   private async grantWelcome(op: Operator, p: Player, currency: string, amountUsd: number) {
@@ -1110,7 +1143,8 @@ export class Platform {
     if (!w.enabled || amountUsd < w.minUsd) return undefined;
     try {
       const grant = await this.grantFreeRounds(op.id, { playerId: p.externalId, campaignId: 'welcome', gameIds: [w.gameId], currency, bet: await this.fromUsd(Math.round(w.betUsd * MICRO), currency), count: w.count, expiresInDays: w.days, externalRef: `welcome:${p.id}` }, 'welcome');
-      return { grantId: grant.id, count: w.count, gameId: w.gameId, gameName: (await this.store.get('games', w.gameId))?.name ?? w.gameId, betUsd: w.betUsd };
+      const g = await this.store.get('games', w.gameId);
+      return { grantId: grant.id, count: w.count, gameId: w.gameId, gameName: g?.name ?? w.gameId, betUsd: w.betUsd, kind: g && BOOKLESS_MECHANICS.includes(g.mechanic) ? ('bets' as const) : ('spins' as const) };
     } catch {
       return undefined; // the game is off or limits changed: the deposit still stands
     }
@@ -1835,7 +1869,7 @@ export class Platform {
       g.stake += r.stake;
       g.win += r.win;
     }
-    const level = levelFor(await this.vipWagerUsd(id));
+    const level = await this.vipLevelFor(id);
     const audit = (await this.store.list('audit', { where: { target: id } as Partial<AuditEntry>, desc: true, limit: 100 })) as AuditEntry[];
     const grants = (await this.store.list('freeRounds', { where: { playerId: id } as Partial<FreeRoundGrant>, desc: true, limit: 50 })) as FreeRoundGrant[];
     const bonuses = sum((t) => kindOf(t) === 'bonus');
@@ -1988,7 +2022,7 @@ export class Platform {
     const p = await this.ensurePlayer(op, externalId, currency);
     const now = this.now();
     const out = [];
-    const lv = levelFor(await this.vipWagerUsd(p.id));
+    const lv = await this.vipLevelFor(p.id);
     const pr = await this.promos();
     // reaching a new VIP level pays its bonus; it waits here until claimed
     const owed = levelUpOwed(p.vipPaid ?? 0, lv.index, (t) => pr.tiers[t].levelUp);
@@ -2043,7 +2077,7 @@ export class Platform {
     const id = `${operatorId}:${externalId}`;
     const balance = await this.adjustBalance(id, currency, r.amount as Micros, `reward:${rewardId}`, 'rewards');
     const p = await this.player(id);
-    if (rewardId === 'level-up') p.vipPaid = levelFor(await this.vipWagerUsd(p.id)).index;
+    if (rewardId === 'level-up') p.vipPaid = (await this.vipLevelFor(p.id)).index;
     else if (rewardId === 'commission') p.refPaidUsd = (await this.referralTotals(p)).commissionUsd;
     else if (rewardId === 'race') p.claims = { ...(p.claims ?? {}), [`race:${(r as { day?: string }).day}`]: this.now() };
     else p.claims = { ...(p.claims ?? {}), [rewardId]: this.now() };
@@ -2851,7 +2885,7 @@ export class Platform {
     const p = await this.ensurePlayer(op, externalId, currency);
     // progress: Originals count double; the plain wager is shown alongside
     const wageredUsd = await this.vipWagerUsd(p.id);
-    const level = levelFor(wageredUsd);
+    const level = await this.vipLevelFor(p.id, wageredUsd);
     const next = LEVELS[level.index + 1] ?? null;
     const pr = await this.promos();
     return {
@@ -2863,7 +2897,7 @@ export class Platform {
       progress: next ? Math.min(1, (wageredUsd - level.min) / (next.min - level.min)) : 1,
       rakeback: pr.tiers[level.tier].rakeback,
       levelUpOwedUsd: levelUpOwed(p.vipPaid ?? 0, level.index, (t) => pr.tiers[t].levelUp),
-      tiers: TIERS.map((t) => ({ id: t.id, name: t.name, min: t.mins[0], rakeback: pr.tiers[t.id].rakeback, levelUp: pr.tiers[t.id].levelUp })),
+      tiers: TIERS.map((t) => ({ id: t.id, name: t.name, min: pr.tiers[t.id].min ?? t.mins[0], rakeback: pr.tiers[t.id].rakeback, levelUp: pr.tiers[t.id].levelUp })),
       perks: PERKS,
     };
   }
@@ -3786,6 +3820,19 @@ export class Platform {
       balance = s.funBalance;
       await this.store.put('sessions', s);
     } else {
+      // a free bet (welcome offer, a campaign): a bet of exactly its value is on the casino, one used per bet
+      const now = this.now();
+      const fb = s.tournamentId ? undefined : (((await this.store.list('freeRounds', { where: { playerId: p.id, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[])
+        .filter((g) => g.expiresAt > now && g.used < g.total && g.currency === s.currency && g.gameIds.includes(game.id) && Math.abs(g.bet - bet) <= 1)
+        .sort((a, b) => a.expiresAt - b.expiresAt)[0]);
+      if (fb) {
+        fb.used += 1;
+        if (fb.used >= fb.total) fb.status = 'used';
+        fb.won += win;
+        await this.store.put('freeRounds', fb);
+        round.freeRound = { grantId: fb.id, campaignId: fb.campaignId };
+        balance = await this.wallet(op).balance(op, p, s.currency);
+      } else {
       const debit: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
       try {
         balance = await this.wallet(op).debit(op, p, debit);
@@ -3795,6 +3842,7 @@ export class Platform {
         await this.tx(debit, op, p, 'failed', undefined, code);
         await this.store.put('rounds', { ...round, status: 'failed', error: code });
         throw e;
+      }
       }
       round.status = 'debited';
       await this.store.put('rounds', round);
@@ -4763,6 +4811,288 @@ export class Platform {
     return { total: rows.length, completedUsd: Math.round(sumUsd * 100) / 100, pending: rows.filter((r) => r.status === 'pending').length, rows: rows.slice(off, off + (q.limit ?? 50)) };
   }
 
+  // ------------------------------------------------------------------ withdrawals
+  private async moneyRules() {
+    const m = (await this.settings()).money ?? {};
+    return { twoApprovalUsd: m.twoApprovalUsd ?? 1_000, minWithdrawUsd: m.minWithdrawUsd ?? 10, cardFeePct: m.cardFeePct ?? 3, cryptoFeePct: m.cryptoFeePct ?? 0.5, bonusBudgetMonthUsd: m.bonusBudgetMonthUsd ?? 0 };
+  }
+  /** what staff should look at before paying: worked out when the player asks, kept on the withdrawal */
+  private async withdrawalFlags(p: Player, amountUsd: number, address: string, twoApprovalUsd: number) {
+    const flags: string[] = [];
+    const pays = (await this.store.list('payments', { where: { playerId: p.id } as Partial<Payment>, desc: true, limit: 500 })) as Payment[];
+    const outs = pays.filter((x) => x.kind === 'withdrawal' && x.status === 'completed');
+    // deposits from the ledger: every way money came in (cashier, card, test) lands there
+    const fx0 = (await this.settings()).fxToUsd;
+    const deps = ((await this.store.list('txs', { where: { playerId: p.id, type: 'deposit' } as Partial<Tx>, desc: true, limit: 500 })) as Tx[])
+      .filter((t) => t.status === 'ok')
+      .map((t) => ({ amountUsd: (t.amount / MICRO) * (fx0[t.currency] ?? 1), at: t.createdAt }));
+    if (!outs.length) flags.push('First withdrawal');
+    if (amountUsd >= twoApprovalUsd) flags.push('Large amount');
+    if (p.kyc === 'required') flags.push('ID not checked');
+    if (outs.length && !outs.some((x) => x.address === address)) flags.push('New wallet address');
+    if (p.tags?.includes('shared-device')) flags.push('Shares a device with another account');
+    if (this.now() - p.createdAt < 86_400_000) flags.push('Account less than a day old');
+    const depUsd = deps.reduce((a, x) => a + x.amountUsd, 0);
+    if (depUsd > 0 && amountUsd > depUsd * 5) flags.push('More than 5× what they deposited');
+    // money in and straight out: little played since the last deposit (a money-laundering sign)
+    const lastDep = deps[0];
+    if (lastDep) {
+      const fx = (await this.settings()).fxToUsd;
+      const rounds = (await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real' } as Partial<Round>, from: lastDep.at, limit: 20_000 })) as Round[];
+      const played = rounds.reduce((a, r) => a + (r.stake / MICRO) * (fx[r.currency] ?? 1), 0);
+      if (played < lastDep.amountUsd) flags.push('Played less than their last deposit');
+    }
+    return flags;
+  }
+  /**
+   * A player asks to withdraw: the money leaves their balance straight away (so it can't be played or asked for
+   * twice) and waits for staff. Rejected or cancelled, it goes back.
+   */
+  async requestWithdrawal(operatorId: string, externalId: string, currency: string, input: { amountUsd: number; coin?: string; network?: string; address?: string; code?: string }) {
+    const rules = await this.moneyRules();
+    const amountUsd = Math.floor(Number(input.amountUsd) * 100) / 100;
+    if (!(amountUsd >= rules.minWithdrawUsd)) throw new PlatformError('BAD_REQUEST', `The smallest withdrawal is $${rules.minWithdrawUsd}`);
+    const op = await this.operator(operatorId);
+    if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'withdrawals go through the operator’s cashier');
+    const coin = String(input.coin || 'USDT');
+    const net = network(coin, String(input.network || (coin === 'USDT' ? 'TRX' : coin)));
+    if (!net) throw new PlatformError('BAD_REQUEST', 'Pick a network');
+    const address = String(input.address ?? '').trim();
+    if (!/^[A-Za-z0-9:_-]{20,110}$/.test(address)) throw new PlatformError('BAD_REQUEST', `That doesn’t look like a ${coin} address`);
+    return this.withLock('wallet:' + `${operatorId}:${externalId}`, async () => {
+      const p = await this.player(`${operatorId}:${externalId}`);
+      if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+      if (p.email && !p.verified) throw new PlatformError('FORBIDDEN', 'Confirm your email before you withdraw');
+      // two-step on: every withdrawal asks for a code
+      if (p.tfaSecret && !(input.code && (await checkCode(p.tfaSecret, String(input.code), this.now())))) throw new PlatformError('TFA_REQUIRED', input.code ? 'That code didn’t match. Try the newest one.' : 'Enter the code from your authenticator app');
+      const amount = await this.fromUsd(Math.round(amountUsd * MICRO), currency);
+      const bal = await this.internal.balance(op, p, currency);
+      if (amount > bal) throw new PlatformError('INSUFFICIENT_FUNDS', 'That’s more than your balance');
+      const open = ((await this.store.list('payments', { where: { playerId: p.id, status: 'pending' } as Partial<Payment>, limit: 50 })) as Payment[]).filter((x) => x.kind === 'withdrawal');
+      if (open.length >= 3) throw new PlatformError('BAD_REQUEST', 'You have 3 withdrawals waiting already: wait for those first');
+      const now = this.now();
+      const flags = await this.withdrawalFlags(p, amountUsd, address, rules.twoApprovalUsd);
+      const w: Payment = {
+        id: 'wd_' + this.eventId(now).slice(3), operatorId: op.id, playerId: p.id, kind: 'withdrawal', method: 'crypto', coin, network: net.id, address,
+        amount, currency, amountUsd, status: 'pending', confirmations: 0, needed: 0, createdAt: now, updatedAt: now,
+        approvals: [], needsTwo: amountUsd >= rules.twoApprovalUsd, flags,
+      };
+      const balanceAfter = await this.internal.adjust(op, p, currency, -amount);
+      await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'withdraw', amount: -amount, currency, balanceAfter, status: 'ok', createdAt: now, note: `withdraw:${w.id}` });
+      await this.store.put('payments', w);
+      await this.audit(`player:${p.id}`, 'wallet.withdrawRequest', p.id, { id: w.id, amountUsd, coin, network: net.id, flags });
+      await this.note(p.id, 'withdraw.requested', { amountUsd, coin, network: net.id });
+      return { withdrawal: this.publicWithdrawal(w), balance: balanceAfter };
+    });
+  }
+  private publicWithdrawal(w: Payment) {
+    return { id: w.id, amountUsd: w.amountUsd, coin: w.coin, network: w.network, address: w.address, status: w.status, createdAt: w.createdAt, completedAt: w.completedAt, txHash: w.txHash, rejectReason: w.rejectReason };
+  }
+  /** money back to the balance for a withdrawal that won't be sent */
+  private async refundWithdrawal(w: Payment, why: string) {
+    const op = await this.operator(w.operatorId);
+    const p = await this.player(w.playerId);
+    const balanceAfter = await this.internal.adjust(op, p, w.currency, w.amount);
+    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'withdraw', amount: w.amount, currency: w.currency, balanceAfter, status: 'ok', createdAt: this.now(), note: `withdraw:${w.id} ${why}` });
+    return balanceAfter;
+  }
+  /** the player takes back a withdrawal nobody has approved yet */
+  async cancelWithdrawal(operatorId: string, externalId: string, id: string) {
+    return this.withLock('wd:' + id, async () => {
+      const w = await this.store.get('payments', id);
+      if (!w || w.kind !== 'withdrawal' || w.playerId !== `${operatorId}:${externalId}`) throw new PlatformError('NOT_FOUND', 'withdrawal');
+      if (w.status !== 'pending' || (w.approvals?.length ?? 0) > 0) throw new PlatformError('BAD_REQUEST', 'It’s already being sent');
+      const balance = await this.refundWithdrawal(w, 'cancelled');
+      Object.assign(w, { status: 'cancelled', updatedAt: this.now() });
+      await this.store.put('payments', w);
+      await this.audit(`player:${w.playerId}`, 'wallet.withdrawCancel', w.playerId, { id });
+      return { withdrawal: this.publicWithdrawal(w), balance };
+    });
+  }
+  /**
+   * Staff approve a withdrawal. At or above the two-approval amount it needs two different people; the last approval
+   * sends it. No payout provider is connected yet, so sending is recorded with a test transaction id.
+   */
+  async approveWithdrawal(id: string, actor: string) {
+    return this.withLock('wd:' + id, async () => {
+      const w = await this.store.get('payments', id);
+      if (!w || w.kind !== 'withdrawal') throw new PlatformError('NOT_FOUND', 'withdrawal');
+      if (w.status !== 'pending') throw new PlatformError('BAD_REQUEST', `Already ${w.status}`);
+      const p = await this.player(w.playerId);
+      if (p.kyc === 'required') throw new PlatformError('BAD_REQUEST', 'Check their ID first (Player 360 → Account status)');
+      if (p.blocked) throw new PlatformError('BAD_REQUEST', 'Their account is blocked: reject it instead');
+      const approvals = w.approvals ?? [];
+      if (approvals.some((a) => a.by === actor)) throw new PlatformError('BAD_REQUEST', 'You’ve approved it already: a second person has to approve it too');
+      approvals.push({ by: actor, at: this.now() });
+      w.approvals = approvals;
+      w.updatedAt = this.now();
+      const done = !w.needsTwo || approvals.length >= 2;
+      if (done) Object.assign(w, { status: 'completed', completedAt: this.now(), decidedBy: actor, txHash: randomHex(32) });
+      await this.store.put('payments', w);
+      await this.audit(actor, done ? 'wallet.withdrawSent' : 'wallet.withdrawApprove', w.playerId, { id, amountUsd: w.amountUsd, approvals: approvals.length });
+      if (done) await this.note(w.playerId, 'withdraw.sent', { amountUsd: w.amountUsd, coin: w.coin });
+      return w;
+    });
+  }
+  async rejectWithdrawal(id: string, reason: string, actor: string) {
+    const why = String(reason ?? '').trim().slice(0, 200);
+    if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: the player sees it');
+    return this.withLock('wd:' + id, async () => {
+      const w = await this.store.get('payments', id);
+      if (!w || w.kind !== 'withdrawal') throw new PlatformError('NOT_FOUND', 'withdrawal');
+      if (w.status !== 'pending') throw new PlatformError('BAD_REQUEST', `Already ${w.status}`);
+      await this.refundWithdrawal(w, 'rejected');
+      Object.assign(w, { status: 'rejected', rejectReason: why, decidedBy: actor, updatedAt: this.now() });
+      await this.store.put('payments', w);
+      await this.audit(actor, 'wallet.withdrawReject', w.playerId, { id, amountUsd: w.amountUsd, reason: why });
+      await this.note(w.playerId, 'withdraw.rejected', { amountUsd: w.amountUsd });
+      return w;
+    });
+  }
+  /** Money → Withdrawals: the queue and what's been decided, with who the player is */
+  async withdrawalsList(q: { status?: string; offset?: number; limit?: number } = {}) {
+    const all = ((await this.store.list('payments', { desc: true, limit: 50_000 })) as Payment[]).filter((x) => x.kind === 'withdrawal');
+    const rows = q.status ? all.filter((x) => (q.status === 'second' ? x.status === 'pending' && (x.approvals?.length ?? 0) > 0 : x.status === q.status)) : all;
+    const off = q.offset ?? 0;
+    const page = rows.slice(off, off + (q.limit ?? 50));
+    const players = await Promise.all(page.map((w) => this.store.get('players', w.playerId)));
+    const day = this.now() - 86_400_000;
+    const pend = all.filter((x) => x.status === 'pending');
+    const sum = (l: Payment[]) => Math.round(l.reduce((a, x) => a + x.amountUsd, 0) * 100) / 100;
+    return {
+      rules: await this.moneyRules(),
+      summary: {
+        pending: pend.length, pendingUsd: sum(pend), second: pend.filter((x) => (x.approvals?.length ?? 0) > 0).length, flagged: pend.filter((x) => x.flags?.length).length,
+        sentToday: all.filter((x) => x.status === 'completed' && (x.completedAt ?? 0) > day).length, sentTodayUsd: sum(all.filter((x) => x.status === 'completed' && (x.completedAt ?? 0) > day)),
+      },
+      total: rows.length,
+      rows: page.map((w, i) => ({ ...w, player: players[i] ? { id: players[i]!.id, externalId: players[i]!.externalId, name: players[i]!.name ?? players[i]!.externalId, email: players[i]!.email ?? null, kyc: players[i]!.kyc ?? null } : null })),
+    };
+  }
+  async updateMoneyRules(patch: Partial<NonNullable<Settings['money']>>, actor: string) {
+    const cur = await this.settings();
+    const m = { ...(cur.money ?? {}) };
+    const n = (k: keyof typeof m, lo: number, hi: number, what: string) => {
+      if (patch[k] === undefined) return;
+      const v = Number(patch[k]);
+      if (!Number.isFinite(v) || v < lo || v > hi) throw new PlatformError('BAD_REQUEST', `${what}: ${lo} to ${hi}`);
+      m[k] = v;
+    };
+    n('twoApprovalUsd', 0, 1_000_000, 'Two approvals from');
+    n('minWithdrawUsd', 1, 1_000, 'Smallest withdrawal');
+    n('cardFeePct', 0, 15, 'Card fee %');
+    n('cryptoFeePct', 0, 10, 'Crypto fee %');
+    n('bonusBudgetMonthUsd', 0, 10_000_000, 'Monthly bonus budget');
+    await this.store.put('settings', { ...cur, money: m, id: 'global' });
+    await this.audit(actor, 'money.rules', 'settings', m);
+    return this.moneyRules();
+  }
+
+  /**
+   * What the casino owes players right now: every real balance, withdrawals waiting to go out and prizes won but not
+   * collected. This is what must be on hand if everyone cashed out today.
+   */
+  async liability() {
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
+    const [accounts, players, pays, opens, ops] = await Promise.all([
+      this.store.list('accounts', { limit: 500_000 }) as Promise<Account[]>,
+      this.store.list('players', { limit: 500_000 }) as Promise<Player[]>,
+      this.store.list('payments', { where: { status: 'pending' } as Partial<Payment>, limit: 50_000 }) as Promise<Payment[]>,
+      this.store.list('packOpens', { limit: 200_000 }) as Promise<PackOpen[]>,
+      this.store.list('operators', {}) as Promise<Operator[]>,
+    ]);
+    const internal = new Set(ops.filter((o) => o.walletMode === 'internal').map((o) => o.id));
+    const pl = new Map(players.map((p) => [p.id, p]));
+    let balances = 0;
+    let holders = 0;
+    const top: { id: string; name: string; usd: number }[] = [];
+    const per = new Map<string, number>();
+    for (const a of accounts) {
+      const p = pl.get(a.playerId);
+      if (!p || p.test || !internal.has(a.operatorId) || a.balance <= 0 || /^guest-/.test(p.externalId)) continue;
+      const v = usd(a.balance, a.currency);
+      balances += v;
+      per.set(a.playerId, (per.get(a.playerId) ?? 0) + v);
+    }
+    for (const [id, v] of per) {
+      holders++;
+      top.push({ id, name: pl.get(id)?.name ?? pl.get(id)?.externalId ?? id, usd: Math.round(v * 100) / 100 });
+    }
+    top.sort((a, b) => b.usd - a.usd);
+    const outs = pays.filter((x) => x.kind === 'withdrawal');
+    const pendingOut = outs.reduce((a, x) => a + x.amountUsd, 0);
+    const unclaimed = opens.filter((o) => o.status === 'unclaimed' && !pl.get(o.playerId)?.test).reduce((a, o) => a + usd(o.worth ?? 0, o.currency), 0);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    return { at: this.now(), balancesUsd: r2(balances), holders, pendingWithdrawalsUsd: r2(pendingOut), pendingWithdrawals: outs.length, unclaimedPrizesUsd: r2(unclaimed), totalUsd: r2(balances + pendingOut + unclaimed), top: top.slice(0, 10) };
+  }
+
+  /**
+   * Profit and loss, day by day: what players bet and won (GGR), minus bonuses (NGR), minus payment fees, gives the
+   * casino's profit. Our own games cost nothing to run per bet. Deposits and withdrawals show the cash moving.
+   */
+  async profitLoss(fromMs: number, toMs: number): Promise<{ rules: Awaited<ReturnType<Platform['moneyRules']>>; rows: Record<string, number | string>[]; total: Record<string, number>; games: { gameId: string; stake: number; ggr: number; rounds: number }[]; budget: { monthUsd: number; spentUsd: number } }> {
+    const rules = await this.moneyRules();
+    const fx = (await this.settings()).fxToUsd;
+    const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const [rounds, txs, pays] = await Promise.all([
+      this.store.list('rounds', { from: fromMs, limit: 2_000_000 }) as Promise<Round[]>,
+      this.store.list('txs', { from: fromMs, limit: 500_000 }) as Promise<Tx[]>,
+      this.store.list('payments', { from: fromMs, limit: 200_000 }) as Promise<Payment[]>,
+    ]);
+    type D = { day: string; stake: number; win: number; ggr: number; bonus: number; ngr: number; fees: number; profit: number; deposits: number; withdrawals: number };
+    const days = new Map<string, D>();
+    for (let t = fromMs; t <= toMs; t += 86_400_000) days.set(day(t), { day: day(t), stake: 0, win: 0, ggr: 0, bonus: 0, ngr: 0, fees: 0, profit: 0, deposits: 0, withdrawals: 0 });
+    const at = (t: number) => days.get(day(t));
+    const byGame = new Map<string, { gameId: string; stake: number; ggr: number; rounds: number }>();
+    for (const r of rounds) {
+      if (r.createdAt > toMs || r.playMode !== 'real' || r.status !== 'closed') continue;
+      const d = at(r.createdAt);
+      if (!d) continue;
+      const w = usd(r.win, r.currency);
+      if (r.freeRound) {
+        d.bonus += w; // free spin wins are paid by the casino
+        continue;
+      }
+      const st = usd(r.stake, r.currency);
+      d.stake += st;
+      d.win += w;
+      const g = byGame.get(r.gameId) ?? { gameId: r.gameId, stake: 0, ggr: 0, rounds: 0 };
+      g.stake += st;
+      g.ggr += st - w;
+      g.rounds++;
+      byGame.set(r.gameId, g);
+    }
+    for (const t of txs) if (t.createdAt <= toMs && t.status === 'ok' && txKind(t) === 'bonus') at(t.createdAt) && (at(t.createdAt)!.bonus += usd(t.amount, t.currency));
+    for (const p of pays) {
+      if (p.createdAt > toMs) continue;
+      const d = at(p.completedAt ?? p.createdAt);
+      if (!d || p.status !== 'completed') continue;
+      d.fees += (p.amountUsd * (p.method === 'card' ? rules.cardFeePct : rules.cryptoFeePct)) / 100;
+      if (p.kind === 'withdrawal') d.withdrawals += p.amountUsd;
+    }
+    for (const t of txs) if (t.type === 'deposit' && t.status === 'ok' && t.createdAt <= toMs) at(t.createdAt) && (at(t.createdAt)!.deposits += usd(t.amount, t.currency));
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const rows = [...days.values()].map((d) => {
+      d.ggr = d.stake - d.win;
+      d.ngr = d.ggr - d.bonus;
+      d.profit = d.ngr - d.fees;
+      return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v])) as D;
+    });
+    const tot = rows.reduce((a, d) => ({ stake: a.stake + d.stake, win: a.win + d.win, ggr: a.ggr + d.ggr, bonus: a.bonus + d.bonus, ngr: a.ngr + d.ngr, fees: a.fees + d.fees, profit: a.profit + d.profit, deposits: a.deposits + d.deposits, withdrawals: a.withdrawals + d.withdrawals }), { stake: 0, win: 0, ggr: 0, bonus: 0, ngr: 0, fees: 0, profit: 0, deposits: 0, withdrawals: 0 });
+    // the bonus budget for this calendar month so far
+    const mStart = new Date(new Date(this.now()).toISOString().slice(0, 7) + '-01T00:00:00Z').getTime();
+    const monthBonus: number = mStart >= fromMs ? rows.filter((d) => Date.parse(d.day) >= mStart).reduce((a, d) => a + d.bonus, 0) : (await this.profitLoss(mStart, this.now())).total.bonus!;
+    return {
+      rules,
+      rows,
+      total: Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, r2(v)])) as typeof tot,
+      games: [...byGame.values()].map((g) => ({ ...g, stake: r2(g.stake), ggr: r2(g.ggr) })).sort((a, b) => b.ggr - a.ggr),
+      budget: { monthUsd: rules.bonusBudgetMonthUsd, spentUsd: r2(monthBonus) },
+    };
+  }
+
   async dailyRows(q: { from: string; to: string; operatorId?: string; gameId?: string }) {
     const where: Partial<DailyStat> = {};
     if (q.operatorId) where.operatorId = q.operatorId;
@@ -5288,7 +5618,8 @@ export class Platform {
     for (const id of gameIds) {
       const g = await this.store.get('games', id);
       if (!g) throw new PlatformError('NOT_FOUND', `game ${id}`);
-      if (BOOKLESS_MECHANICS.includes(g.mechanic)) throw new PlatformError('BAD_REQUEST', `${g.name}: free spins are for slots`);
+      // Originals that settle in one go (Plinko, Wheel, Dice, Roulette, scratch cards) take free bets; the multi-step ones don't yet
+      if (BOOKLESS_MECHANICS.includes(g.mechanic) && !FREE_BET_MECHANICS.includes(g.mechanic)) throw new PlatformError('BAD_REQUEST', `${g.name}: free bets aren’t available on this game yet`);
       if (g.status === 'disabled' || !this.gameCfg(op, g).enabled) throw new PlatformError('GAME_DISABLED', g.name);
     }
     if (!op.currencies.includes(input.currency)) throw new PlatformError('BAD_REQUEST', `currency ${input.currency} not enabled`);

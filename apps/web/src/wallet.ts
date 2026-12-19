@@ -58,8 +58,13 @@ export type WalletCtx = {
   amount: (micros: number) => string;
   /** Real Site with no cashier yet: start a test deposit; it waits for its confirmations like a real one */
   deposit?: (usd: number, how: { method: 'crypto' | 'card'; coin: string; network: string }) => Promise<void>;
+  /** real withdrawals (signed in on the Real Site): resolves once the request is in; a code is asked for when two-step is on */
+  withdraw?: (usd: number, to: { coin: string; network: string; address: string; code?: string }) => Promise<void>;
+  /** withdrawals asked for: waiting ones can be cancelled */
+  withdrawals?: { id: string; amountUsd: number; status: string; createdAt: number; rejectReason?: string }[];
+  cancelWithdrawal?: (id: string) => Promise<void>;
   /** the welcome offer, while the player hasn't deposited yet */
-  offer?: { count: number; gameName: string; minUsd: number };
+  offer?: { count: number; gameName: string; minUsd: number; kind?: string };
 };
 
 /** deposits on their way (and ones that just landed), kept current by the lobby while it watches them */
@@ -123,7 +128,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const tn = netOf(tc, st.net) ?? netOf(tc, tc === 'USDT' ? 'TRX' : tc) ?? (NETS[tc] ?? [])[0];
     const how = st.how === 'card' ? 'A card deposit waits for your bank to approve it.' : `Test ${esc(tc)} on ${esc(tn?.name ?? '')}: it waits for ${tn?.conf ?? 1} network confirmation${tn?.conf === 1 ? '' : 's'}, like a real one.`;
     const test = ctx.deposit
-      ? `${ctx.offer ? `<div class="wl-offer"><span class="wl-offer-k">Welcome offer</span><span>Deposit <b>$${ctx.offer.minUsd}+</b> and get <b>${ctx.offer.count} free spins</b> on ${esc(ctx.offer.gameName)}</span></div>` : ''}<div class="wl-test"><div class="wl-test-t"><b>Test deposit</b><small>No cashier is connected yet. ${how}</small></div>
+      ? `${ctx.offer ? `<div class="wl-offer"><span class="wl-offer-k">Welcome offer</span><span>Deposit <b>$${ctx.offer.minUsd}+</b> and get <b>${ctx.offer.count} ${ctx.offer.kind === 'bets' ? 'free bets' : 'free spins'}</b> on ${esc(ctx.offer.gameName)}</span></div>` : ''}<div class="wl-test"><div class="wl-test-t"><b>Test deposit</b><small>No cashier is connected yet. ${how}</small></div>
           <div class="wl-how" role="radiogroup" aria-label="Pay with"><button role="radio" aria-checked="${st.how === 'crypto'}" data-how="crypto">Crypto</button><button role="radio" aria-checked="${st.how === 'card'}" data-how="card">Card</button></div>
           <div class="wl-test-amts">${[20, 50, 100, 250].map((v) => `<button data-td="${v}">$${v}</button>`).join('')}</div></div>`
       : '';
@@ -169,8 +174,10 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
             <label><h3>Amount <small>Balance ${ctx.amount(bal)}</small></h3>
               <div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" data-wamt inputmode="decimal" placeholder="0.00"><button data-max>Max</button></div></label>
             <p class="wl-note">Paid out in ${esc(st.wcur)} at the rate when it's sent.</p>
+            <label class="wl-code" data-wcode hidden><h3>Code from your authenticator app</h3><input class="wl-in" data-wcodein inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
             <button class="wl-cta" data-wsend>Withdraw</button>
-            <p class="wl-note">Withdrawals go through the operator's cashier. This demo wallet doesn't send funds.</p>
+            <p class="wl-note">${ctx.withdraw ? 'Our team checks every withdrawal before it’s sent. You can cancel it until then.' : 'Withdrawals go through the operator’s cashier. This demo wallet doesn’t send funds.'}</p>
+            ${(ctx.withdrawals ?? []).length ? `<div class="wl-pend"><div class="wl-pend-h"><h3>Your withdrawals</h3></div>${ctx.withdrawals!.slice(0, 4).map((x) => `<div class="wl-pay${x.status === 'completed' ? ' done' : x.status === 'rejected' ? ' bad' : ''}"><span class="wl-pay-ic">${x.status === 'completed' ? tick : x.status === 'rejected' ? '!' : '…'}</span><div class="wl-pay-t"><b>${usd(x.amountUsd)}<span>${x.status === 'pending' ? 'Being checked' : x.status === 'completed' ? 'Sent' : x.status === 'rejected' ? 'Not sent: back in your balance' : 'Cancelled'}</span></b><small>${x.rejectReason ? esc(x.rejectReason) : new Date(x.createdAt).toLocaleString()}</small></div>${x.status === 'pending' && ctx.cancelWithdrawal ? `<button class="wl-hist" data-wcancel="${esc(x.id)}">Cancel</button>` : ''}</div>`).join('')}</div>` : ''}
           </div>
         </div>
       </div>`;
@@ -290,10 +297,33 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
       if (i) i.value = (ctx.balance / 1_000_000).toFixed(2);
       return;
     }
+    const wc = t.closest<HTMLElement>('[data-wcancel]');
+    if (wc && ctx.cancelWithdrawal) {
+      void ctx.cancelWithdrawal(wc.dataset.wcancel!).then(() => close()).catch((er) => toast(String((er as Error).message ?? er), 'err'));
+      return;
+    }
     if (t.closest('[data-wsend]')) {
       if (!st.wnet) return toast('Pick a network first', 'err');
-      if (!root.querySelector<HTMLInputElement>('[data-waddr]')!.value.trim()) return toast(`Paste a ${st.wcur} address`, 'err');
-      return toast('This is a play-money wallet.', 'info', { title: 'Withdrawals are off' });
+      const address = root.querySelector<HTMLInputElement>('[data-waddr]')!.value.trim();
+      if (!address) return toast(`Paste a ${st.wcur} address`, 'err');
+      if (!ctx.withdraw) return toast('This is a play-money wallet.', 'info', { title: 'Withdrawals are off' });
+      const amt = Number(root.querySelector<HTMLInputElement>('[data-wamt]')!.value.replace(',', '.'));
+      if (!(amt > 0)) return toast('Enter an amount', 'err');
+      const codeBox = root.querySelector<HTMLElement>('[data-wcode]')!;
+      const code = codeBox.hidden ? undefined : root.querySelector<HTMLInputElement>('[data-wcodein]')!.value.trim();
+      const btn = t.closest<HTMLButtonElement>('[data-wsend]')!;
+      btn.disabled = true;
+      void ctx.withdraw(amt, { coin: st.wcur, network: st.wnet, address, code })
+        .then(() => close())
+        .catch((er: { code?: string; message?: string }) => {
+          if (er.code === 'TFA_REQUIRED') {
+            codeBox.hidden = false;
+            root.querySelector<HTMLInputElement>('[data-wcodein]')!.focus();
+          }
+          toast(er.message ?? 'Couldn’t send that', 'err');
+        })
+        .finally(() => (btn.disabled = false));
+      return;
     }
     const soon = t.closest<HTMLElement>('[data-soon]');
     if (soon) return toast(`${soon.dataset.soon} come from the operator's cashier (demo)`, 'info');
