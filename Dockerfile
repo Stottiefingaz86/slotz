@@ -9,11 +9,14 @@
 
 FROM node:24-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages ./packages
 COPY apps ./apps
 COPY games ./games
 COPY tools ./tools
+# the operator SDK and API docs are packed into the site by the build
+COPY sdk ./sdk
+COPY docs ./docs
 RUN npm ci
 # production front end: games never fall back to the in-browser platform
 ENV VITE_RGS_ONLY=1 VITE_CONFIG_NATIVE_IGNORE_WARNING=true
@@ -22,7 +25,7 @@ RUN bash tools/platform/build.sh
 FROM node:24-slim
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/app/apps/web/dist GAMES_DIR=/app/games MOCK_OPERATOR=off
-COPY --from=build /app/package.json /app/package-lock.json ./
+COPY --from=build /app/package.json /app/package-lock.json /app/tsconfig.base.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages ./packages
 COPY --from=build /app/apps/server ./apps/server

@@ -46,7 +46,14 @@ const STARTED = Date.now();
 let store: Store;
 if (DATABASE_URL) {
   const { default: pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString: DATABASE_URL, max: Number(process.env.PG_POOL ?? 20), ssl: /sslmode=require/.test(DATABASE_URL) ? { rejectUnauthorized: false } : undefined });
+  // TLS to the database. The driver reads ?sslmode= from the address itself and then insists on a certificate chain
+  // it can verify, which Supabase's pooler (signed by Supabase's own CA) fails: so the mode is taken out of the
+  // address and set here. With DATABASE_CA (Supabase → Database settings → SSL certificate) the chain is verified;
+  // without it the connection is still encrypted, the certificate just isn't checked.
+  const wantsTls = /[?&]sslmode=(require|verify-ca|verify-full|prefer)/.test(DATABASE_URL);
+  const dbUrl = DATABASE_URL.replace(/([?&])sslmode=[^&]*&?/, '$1').replace(/[?&]$/, '');
+  const ca = process.env.DATABASE_CA?.replace(/\\n/g, '\n');
+  const pool = new pg.Pool({ connectionString: dbUrl, max: Number(process.env.PG_POOL ?? 20), ssl: wantsTls ? (ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false }) : undefined });
   store = await new PgStore(pool).init();
 } else store = new SqliteStore(join(DATA_DIR, 'rgs.sqlite'));
 const books = new BuildBookSource(GAMES_DIR, join(DATA_DIR, 'books-cache'));
