@@ -648,6 +648,8 @@ export interface PlayerProfile {
   source?: string;
   referrer?: string;
   updatedAt: number;
+  /** today's running totals (UTC day), kept as play happens so alerts never need to re-read rounds */
+  today?: { day: string; netUsd: number; depUsd: number; depAt: number[]; nearLimit: number; lossAlerted?: boolean };
   /** on the site right now: the lobby's heartbeat (what page or game, which kind of device, since when) */
   live?: { at: number; since: number; view?: string; gameId?: string; device?: 'phone' | 'desktop' };
 }
@@ -753,6 +755,45 @@ export interface RgsPolicy {
 }
 
 /** Platform-wide settings (one record, id 'global') */
+/**
+ * An alert, stored when it's raised (as the thing happens, or by the sweep every couple of minutes), so the list is
+ * read page by page like any other table and never re-worked out from millions of rounds. The id is a key that
+ * repeats for the same thing (the same player and rule on the same day), so it's raised once and counted after that.
+ */
+export interface AlertDoc {
+  id: string;
+  at: number;
+  firstAt: number;
+  rule: string;
+  level: 'critical' | 'warning' | 'info';
+  area: 'Money' | 'Players' | 'Games' | 'Security' | 'System' | 'Marketing';
+  title: string;
+  detail: string;
+  link: string;
+  playerId?: string;
+  /** open until someone marks it done; resolved when the sweep sees it's no longer true */
+  status: 'open' | 'done' | 'resolved';
+  count: number;
+  /** raised by the sweep: it closes by itself when the condition clears */
+  auto?: boolean;
+  doneBy?: string;
+  doneAt?: number;
+}
+
+export interface AlertChannel {
+  id: string;
+  kind: 'slack' | 'mattermost' | 'email';
+  name: string;
+  /** the incoming webhook address (a secret), or the email addresses */
+  target: string;
+  on: boolean;
+  /** which alerts go there: by how serious, and optionally only some areas */
+  levels: ('critical' | 'warning' | 'info')[];
+  areas?: string[];
+  /** the morning summary goes there too */
+  summary?: boolean;
+}
+
 export interface AlertRules {
   /** a single win this big (USD) */
   bigWinUsd: number;
@@ -802,8 +843,10 @@ export interface Settings {
   /** alert thresholds (Alerts → Rules) and alerts staff have dealt with (key → when) */
   alertRules?: Partial<AlertRules>;
   alertsDone?: Record<string, number>;
+  /** where alerts go: Slack or Mattermost channels (incoming webhook) and email groups */
+  alertChannels?: AlertChannel[];
   /** the morning summary: on, who it goes to, at what hour (UTC) */
-  summary?: { on: boolean; to: string[]; hourUtc: number };
+  summary?: { on: boolean; to: string[]; hourUtc: number; lastSent?: string };
   /** tournaments set in the back office; unset, the launch schedule */
   tours?: import('./tournaments.js').TourTemplate[];
   /** affiliates: partners who send players, their deal and the clicks on their links */
@@ -895,6 +938,7 @@ export interface Collections {
   creds: Credential;
   devices: DeviceSeen;
   messages: StaffMessage;
+  alerts: AlertDoc;
 }
 export type Coll = keyof Collections;
 

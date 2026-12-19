@@ -4513,6 +4513,8 @@ async function boot() {
     content = ct;
     renderFooter();
   }
+  // the activity feed can be hidden from the back office (Content → Lobby layout)
+  if (content.feed?.on === false) $('[data-feed]').hidden = true;
   seo = mergeSeo(so ?? undefined);
   state.studio = d.brand?.name ?? d.studio;
   if (d.brand) {

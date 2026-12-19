@@ -47,6 +47,8 @@ import {
   type Account,
   type Affiliate,
   type AlertRules,
+  type AlertDoc,
+  type AlertChannel,
   type Credential,
   type AdminSession,
   type DeviceSeen,
@@ -189,7 +191,7 @@ const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some
 
 /** Originals where a free bet works: one bet settles the round */
 export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch'];
-export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain'] as const;
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
 /** Events an operator can subscribe a webhook to: the round server's, then the CRM's player events */
@@ -305,6 +307,8 @@ export class Platform {
         const vipX = type === 'round.settled' && (await this.originalIds()).has(String(data.gameId)) ? (await this.promos()).originalsX : 1;
         applyEvent(prof, e, vipX);
       }
+      // alerts about this player (big win, a big loss today, deposit patterns), from their running totals
+      if (type === 'round.settled' || type === 'deposit.made') await this.playerRules(prof, e).catch(() => undefined);
       const lv = levelFor(prof.vipWagerUsd);
       if (lv.index > prof.vipLevel) {
         prof.vipLevel = lv.index;
@@ -1757,7 +1761,10 @@ export class Platform {
     const seenKey = `${maskIp(meta.ip)}|${device}`;
     const seen = (u as AdminUser & { seenSignIns?: string[] }).seenSignIns ?? [];
     if (!seen.includes(seenKey)) {
-      if (seen.length) await this.audit(u.email, 'admin.newSignIn', u.email, { ip: maskIp(meta.ip), device });
+      if (seen.length) {
+        await this.audit(u.email, 'admin.newSignIn', u.email, { ip: maskIp(meta.ip), device });
+        await this.raiseAlert({ id: `staffnew:${u.id}:${now}`, rule: 'staffnew', level: 'warning', area: 'Security', title: `${u.email} signed in from a new browser or network`, detail: `${device}, ${maskIp(meta.ip)}. If that wasn’t them, sign them out and change their password.`, link: '#/security' }).catch(() => undefined);
+      }
       (u as AdminUser & { seenSignIns?: string[] }).seenSignIns = [...seen, seenKey].slice(-12);
     }
     Object.assign(u, { loginFails: 0, lockedUntil: undefined });
@@ -4994,6 +5001,7 @@ export class Platform {
       await this.store.put('payments', w);
       await this.audit(`player:${p.id}`, 'wallet.withdrawRequest', p.id, { id: w.id, amountUsd, coin, network: net.id, flags });
       await this.note(p.id, 'withdraw.requested', { amountUsd, coin, network: net.id });
+      if (flags.includes('Played less than their last deposit')) await this.raiseAlert({ id: `aml:${w.id}`, rule: 'aml', level: 'warning', area: 'Players', title: `${p.name ?? p.externalId} is withdrawing with little play`, detail: `$${amountUsd.toLocaleString('en-US')} asked for after playing less than their last deposit: money in and straight out (anti-money-laundering).`, link: '#/withdrawals?status=pending', playerId: p.id }).catch(() => undefined);
       return { withdrawal: this.publicWithdrawal(w), balance: balanceAfter };
     });
   }
@@ -5275,6 +5283,7 @@ export class Platform {
       this.blockedIps.set(ip, { until: now + 3_600_000, fails: list.length, accounts });
       this.authFails.delete(ip);
       await this.audit('system', 'security.ipBlocked', maskIp(ip), { fails: list.length, accounts });
+      await this.raiseAlert({ id: `ipblock:${maskIp(ip)}:${Math.floor(now / 3_600_000)}`, rule: 'ipblock', level: 'warning', area: 'Security', title: `A network was blocked for attacking sign-in`, detail: `${maskIp(ip)}: ${list.length} wrong passwords across ${accounts} accounts in 10 minutes. Blocked for an hour.`, link: '#/security' }).catch(() => undefined);
     }
   }
   /** staff may only sign in from the listed addresses (exact, or a prefix ending in . or *) */
@@ -5289,6 +5298,7 @@ export class Platform {
     this.ipGate(meta);
     if (!(await this.staffIpOk(meta))) {
       await this.audit('system', 'security.staffIpRefused', email.trim().toLowerCase(), { ip: maskIp(meta.ip) });
+      await this.raiseAlert({ id: `staffip:${email.trim().toLowerCase()}:${Math.floor(this.now() / 3_600_000)}`, rule: 'staffip', level: 'critical', area: 'Security', title: `Back-office sign-in refused for ${email.trim().toLowerCase()}`, detail: `Someone tried from a network that isn’t allowed (${maskIp(meta.ip)}).`, link: '#/security' }).catch(() => undefined);
       throw new PlatformError('FORBIDDEN', 'the back office can’t be reached from this network');
     }
     const [u] = await this.store.list('admins', { where: { email: email.trim().toLowerCase() } as Partial<AdminUser> });
@@ -5346,120 +5356,255 @@ export class Platform {
     await this.audit(actor, 'alerts.rules', 'settings', next);
     return next;
   }
-  /**
-   * Everything that needs a look right now, worked out from the live data each time it's asked (no background job
-   * needed): money, players' safety, the games' maths, attacks on sign-in, and the server. Each alert says what
-   * happened, how serious it is and where to act; one staff member marking it done hides it for everyone.
-   */
-  async alerts() {
+  // Alerts are stored, not re-worked out on every look. Two ways in:
+  //  - as things happen (a round settles, a deposit lands, a withdrawal is asked for, a sign-in attack, a staff
+  //    sign-in): the rule is checked against that one player's running totals, so it costs nothing extra at any scale;
+  //  - a sweep every couple of minutes for conditions on the whole site (stuck wins, slow withdrawals, a game paying
+  //    more than its maths, GGR down, the bonus budget, server errors). It reads the daily totals and indexed
+  //    queues, never every round. Sweep alerts close by themselves once the condition clears.
+  // The list is read a page at a time and counted with indexed counts, so a million alerts don't slow the page.
+  private notifier: ((a: AlertDoc, channels: AlertChannel[]) => void) | null = null;
+  /** the server sends new alerts on to Slack, Mattermost and email (the browser demo can't reach those) */
+  setNotifier(fn: (a: AlertDoc, channels: AlertChannel[]) => void) {
+    this.notifier = fn;
+  }
+  async raiseAlert(a: Omit<AlertDoc, 'status' | 'count' | 'firstAt' | 'at'> & { at?: number }) {
+    const now = a.at ?? this.now();
+    return this.withLock('alert:' + a.id, async () => {
+      const cur = await this.store.get('alerts', a.id);
+      if (cur && cur.status === 'done') return cur;
+      const fresh = !cur || cur.status === 'resolved';
+      const doc: AlertDoc = { ...(cur ?? {}), ...a, at: now, firstAt: fresh ? now : cur!.firstAt, status: 'open', count: fresh ? 1 : cur!.count + 1 };
+      await this.store.put('alerts', doc);
+      // only new alerts go out to channels, so a busy player doesn't flood Slack
+      if (fresh) void this.sendAlert(doc).catch(() => undefined);
+      return doc;
+    });
+  }
+  private async sendAlert(a: AlertDoc) {
+    const chans = ((await this.settings()).alertChannels ?? []).filter((c) => c.on && c.levels.includes(a.level) && (!c.areas?.length || c.areas.includes(a.area)));
+    if (chans.length && this.notifier) this.notifier(a, chans);
+  }
+  /** a player's running totals for today move on; the player rules are checked on just this player */
+  private async playerRules(prof: PlayerProfile, e: PlayerEvent) {
+    const R = await this.alertRules();
+    const day = new Date(e.at).toISOString().slice(0, 10);
+    const t = prof.today && prof.today.day === day ? prof.today : { day, netUsd: 0, depUsd: 0, depAt: [], nearLimit: 0 };
+    prof.today = t;
+    const d = e.data as Record<string, number | string | boolean | undefined>;
+    const name = async () => {
+      const p = await this.store.get('players', e.playerId);
+      return p?.test ? null : p?.name ?? p?.externalId ?? e.playerId.split(':')[1] ?? e.playerId;
+    };
+    const link = `#/players/${encodeURIComponent(e.playerId)}`;
+    const $ = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
+    if (e.type === 'round.settled') {
+      const stake = Number(d.stakeUsd ?? 0), win = Number(d.winUsd ?? 0);
+      if (!d.free) t.netUsd += stake - win;
+      if (win >= R.bigWinUsd) {
+        const n = await name();
+        if (n) await this.raiseAlert({ id: `bigwin:${d.roundId}`, rule: 'bigwin', level: 'info', area: 'Players', title: `Big win: ${$(win)} on ${d.gameId} by ${n}`, detail: `${Math.round(Number(d.payoutX ?? 0) * 100) / 100}× their bet. Worth a look if it’s unusual for them.`, link: `#/rounds/${encodeURIComponent(String(d.roundId))}`, playerId: e.playerId, at: e.at });
+      }
+      if (t.netUsd >= R.playerLossUsd && !t.lossAlerted) {
+        t.lossAlerted = true;
+        const n = await name();
+        if (n) await this.raiseAlert({ id: `rgloss:${e.playerId}:${day}`, rule: 'rgloss', level: 'warning', area: 'Players', title: `${n} has lost ${$(t.netUsd)} today`, detail: 'A big loss for one day. Consider a check-in or offering limits (responsible gambling).', link, playerId: e.playerId, at: e.at });
+      }
+    } else if (e.type === 'deposit.made') {
+      const v = Number(d.amountUsd ?? 0);
+      t.depUsd += v;
+      t.depAt = [...t.depAt.filter((x) => e.at - x < 3_600_000), e.at].slice(-20);
+      if ([1_000, 2_000, 5_000, 10_000].some((cap) => v >= cap * 0.9 && v < cap)) t.nearLimit++;
+      const n = v >= R.bigDepositUsd || t.depAt.length >= R.depositsPerHour || t.nearLimit >= 3 ? await name() : null;
+      if (n && v >= R.bigDepositUsd) await this.raiseAlert({ id: `bigdep:${e.id}`, rule: 'bigdep', level: 'warning', area: 'Players', title: `Large deposit: ${$(v)} from ${n}`, detail: 'Check where the money comes from if it’s unusual for them (anti-money-laundering).', link, playerId: e.playerId, at: e.at });
+      if (n && t.depAt.length >= R.depositsPerHour) await this.raiseAlert({ id: `rgdep:${e.playerId}:${day}`, rule: 'rgdep', level: 'warning', area: 'Players', title: `${n}: ${t.depAt.length} deposits in an hour`, detail: 'Quick repeat deposits can be a sign of chasing losses. Consider a check-in message or a limit (responsible gambling).', link, playerId: e.playerId, at: e.at });
+      if (n && t.nearLimit >= 3) await this.raiseAlert({ id: `struct:${e.playerId}:${day}`, rule: 'struct', level: 'warning', area: 'Players', title: `${n}: ${t.nearLimit} deposits just under a round limit today`, detail: 'Splitting money into amounts just below a limit can be a way to avoid checks (anti-money-laundering).', link, playerId: e.playerId, at: e.at });
+    }
+  }
+  /** the site-wide checks, at most every 2 minutes (the server runs it as a job; the back office nudges it too) */
+  private lastSweep = 0;
+  async alertSweep(force = false) {
+    const now = this.now();
+    if (!force && now - this.lastSweep < 120_000) return { skipped: true };
+    this.lastSweep = now;
     const R = await this.alertRules();
     const set = await this.settings();
     const fx = set.fxToUsd;
     const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
-    const now = this.now();
-    const DAYMS = 86_400_000;
-    type A = { key: string; level: 'critical' | 'warning' | 'info'; area: 'Money' | 'Players' | 'Games' | 'Security' | 'System' | 'Marketing'; title: string; detail: string; link: string; at: number };
-    const out: A[] = [];
     const $ = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
-    const [rounds, pays, players, stats, txs, lastWeekRounds] = await Promise.all([
-      this.store.list('rounds', { from: now - DAYMS, limit: 300_000 }) as Promise<Round[]>,
-      this.store.list('payments', { from: now - 14 * DAYMS, limit: 50_000 }) as Promise<Payment[]>,
-      this.store.list('players', { limit: 500_000 }) as Promise<Player[]>,
-      this.store.list('stats', { from: new Date(now - 7 * DAYMS).toISOString().slice(0, 10), desc: false, limit: 50_000 }) as Promise<DailyStat[]>,
-      this.store.list('txs', { from: now - DAYMS, limit: 300_000 }) as Promise<Tx[]>,
-      this.store.list('rounds', { from: now - 7 * DAYMS - DAYMS, to: now - 7 * DAYMS, limit: 300_000 }) as Promise<Round[]>,
-    ]);
-    const pl = new Map(players.map((p) => [p.id, p]));
-    const who = (id: string) => pl.get(id)?.name ?? pl.get(id)?.externalId ?? id.split(':')[1] ?? id;
-    const real = rounds.filter((r) => r.playMode === 'real' && r.status === 'closed' && !pl.get(r.playerId)?.test);
-    // money
-    const stuck = rounds.filter((r) => r.error === 'WIN_PENDING');
-    if (stuck.length) out.push({ key: `stuck:${stuck.length}:${stuck[0]!.id}`, level: 'critical', area: 'Money', title: `${stuck.length} win${stuck.length > 1 ? 's' : ''} not paid yet`, detail: 'The wallet didn’t confirm the payment. It retries every 15 seconds; if it stays, retry or check the round.', link: '#/rounds?status=debited', at: stuck[0]!.createdAt });
-    const waiting = pays.filter((p) => p.kind === 'withdrawal' && p.status === 'pending');
+    const live = new Set<string>();
+    const up = async (a: Parameters<Platform['raiseAlert']>[0]) => {
+      live.add(a.id);
+      await this.raiseAlert({ ...a, auto: true });
+    };
+    const today = new Date(now).toISOString().slice(0, 10);
+    // stuck wins and slow withdrawals: indexed queues (status), never the whole table
+    const stuck = ((await this.store.list('rounds', { where: { status: 'debited' } as Partial<Round>, limit: 1_000 })) as Round[]).filter((r) => r.error === 'WIN_PENDING');
+    if (stuck.length) await up({ id: 'stuck', rule: 'stuck', level: 'critical', area: 'Money', title: `${stuck.length} win${stuck.length > 1 ? 's' : ''} not paid yet`, detail: 'The wallet didn’t confirm the payment. It retries every 15 seconds; if it stays, retry or check the rounds.', link: '#/rounds?status=debited' });
+    const waiting = ((await this.store.list('payments', { where: { status: 'pending' } as Partial<Payment>, limit: 5_000 })) as Payment[]).filter((p) => p.kind === 'withdrawal');
     const old = waiting.filter((p) => now - p.createdAt > R.withdrawalWaitH * 3_600_000);
-    if (old.length) out.push({ key: `wdold:${old[0]!.id}:${old.length}`, level: 'warning', area: 'Money', title: `${old.length} withdrawal${old.length > 1 ? 's' : ''} waiting over ${R.withdrawalWaitH} hours`, detail: `${$(old.reduce((a, p) => a + p.amountUsd, 0))} in total. Players notice slow withdrawals first.`, link: '#/withdrawals?status=pending', at: old[0]!.createdAt });
-    else if (waiting.length) out.push({ key: `wd:${waiting[0]!.id}:${waiting.length}`, level: 'info', area: 'Money', title: `${waiting.length} withdrawal${waiting.length > 1 ? 's' : ''} to review`, detail: `${$(waiting.reduce((a, p) => a + p.amountUsd, 0))} in total.`, link: '#/withdrawals?status=pending', at: waiting[0]!.createdAt });
-    const budget = set.money?.bonusBudgetMonthUsd ?? 0;
-    if (budget > 0) {
-      const mStart = Date.parse(new Date(now).toISOString().slice(0, 7) + '-01T00:00:00Z');
-      const spent = (await this.profitLoss(mStart, now)).total.bonus ?? 0;
-      if (spent >= budget * 0.8) out.push({ key: `budget:${new Date(now).toISOString().slice(0, 7)}:${spent >= budget ? 'over' : '80'}`, level: spent >= budget ? 'critical' : 'warning', area: 'Marketing', title: spent >= budget ? 'Bonus budget used up this month' : 'Bonus budget 80% used', detail: `${$(spent)} of ${$(budget)} spent on bonuses so far this month.`, link: '#/bonuscost', at: now });
-    }
-    // anti-money-laundering signs: big deposits, many deposits just under a round number, in and straight out
-    const deps = txs.filter((t) => t.type === 'deposit' && t.status === 'ok' && !pl.get(t.playerId)?.test);
-    for (const t of deps) {
-      const v = usd(t.amount, t.currency);
-      if (v >= R.bigDepositUsd) out.push({ key: `bigdep:${t.id}`, level: 'warning', area: 'Players', title: `Large deposit: ${$(v)} from ${who(t.playerId)}`, detail: 'Check where the money comes from if it’s unusual for them (anti-money-laundering).', link: `#/players/${encodeURIComponent(t.playerId)}`, at: t.createdAt });
-    }
-    const depBy = new Map<string, Tx[]>();
-    for (const t of deps) depBy.set(t.playerId, [...(depBy.get(t.playerId) ?? []), t]);
-    for (const [id, list] of depBy) {
-      const under = list.filter((t) => { const v = usd(t.amount, t.currency); return [1_000, 2_000, 5_000, 10_000].some((cap) => v >= cap * 0.9 && v < cap); });
-      if (under.length >= 3) out.push({ key: `struct:${id}:${under.length}`, level: 'warning', area: 'Players', title: `${who(id)}: ${under.length} deposits just under a round limit`, detail: 'Splitting money into amounts just below a limit can be a way to avoid checks (anti-money-laundering).', link: `#/players/${encodeURIComponent(id)}`, at: under[0]!.createdAt });
-      const hourly = list.filter((t) => now - t.createdAt < 3_600_000);
-      if (hourly.length >= R.depositsPerHour) out.push({ key: `rgdep:${id}:${hourly.length}`, level: 'warning', area: 'Players', title: `${who(id)}: ${hourly.length} deposits in the last hour`, detail: 'Quick repeat deposits can be a sign of chasing losses. Consider a check-in message or a limit (responsible gambling).', link: `#/players/${encodeURIComponent(id)}`, at: hourly[0]!.createdAt });
-    }
-    for (const w of waiting) if (w.flags?.includes('Played less than their last deposit')) out.push({ key: `aml:${w.id}`, level: 'warning', area: 'Players', title: `${who(w.playerId)} is withdrawing with little play`, detail: `${$(w.amountUsd)} asked for after playing less than their last deposit: money in and straight out (anti-money-laundering).`, link: '#/withdrawals?status=pending', at: w.createdAt });
-    // players: big wins, heavy losses, late-night play
-    const net = new Map<string, number>();
-    for (const r of real) {
-      const win = usd(r.win, r.currency);
-      if (win >= R.bigWinUsd) out.push({ key: `bigwin:${r.id}`, level: 'info', area: 'Players', title: `Big win: ${$(win)} on ${r.gameId} by ${who(r.playerId)}`, detail: `${Math.round(r.payoutX * 100) / 100}× their bet. Worth a look if it’s unusual for them.`, link: `#/rounds/${encodeURIComponent(r.id)}`, at: r.createdAt });
-      if (!r.freeRound) net.set(r.playerId, (net.get(r.playerId) ?? 0) + usd(r.stake - r.win, r.currency));
-    }
-    for (const [id, loss] of net) if (loss >= R.playerLossUsd) out.push({ key: `rgloss:${id}:${new Date(now).toISOString().slice(0, 10)}`, level: 'warning', area: 'Players', title: `${who(id)} lost ${$(loss)} in 24 hours`, detail: 'A big loss for one day. Consider a check-in or offering limits (responsible gambling).', link: `#/players/${encodeURIComponent(id)}`, at: now });
-    // games: the casino losing on one game, a game returning more than its maths
-    const byGame = new Map<string, number>();
-    for (const r of real) if (!r.freeRound) byGame.set(r.gameId, (byGame.get(r.gameId) ?? 0) + usd(r.stake - r.win, r.currency));
-    for (const [g, ggr] of byGame) if (ggr <= -R.gameLossUsd) out.push({ key: `gameloss:${g}:${new Date(now).toISOString().slice(0, 10)}`, level: 'warning', area: 'Games', title: `${g}: the casino lost ${$(-ggr)} in 24 hours`, detail: 'Usually just luck on a few big wins; check the big wins and that the game’s maths look right.', link: '#/gameperf', at: now });
+    if (old.length) await up({ id: 'wdold', rule: 'wdold', level: 'warning', area: 'Money', title: `${old.length} withdrawal${old.length > 1 ? 's' : ''} waiting over ${R.withdrawalWaitH} hours`, detail: `${$(old.reduce((a, p) => a + p.amountUsd, 0))} in total. Players notice slow withdrawals first.`, link: '#/withdrawals?status=pending' });
+    if (waiting.length) await up({ id: 'wd', rule: 'wd', level: 'info', area: 'Money', title: `${waiting.length} withdrawal${waiting.length > 1 ? 's' : ''} to review`, detail: `${$(waiting.reduce((a, p) => a + p.amountUsd, 0))} in total.`, link: '#/withdrawals?status=pending' });
+    for (const ap of set.approvals ?? []) await up({ id: `apr:${ap.id}`, rule: 'approval', level: 'warning', area: 'Money', title: `Balance change waiting for a second person: ${$(ap.usd)}`, detail: `“${ap.reason}”, asked by ${ap.by}. Someone else must approve it.`, link: '#/alerts', playerId: ap.playerId, at: ap.at });
+    // the games and revenue: from the daily totals (one row per game per day), however many rounds there were
+    const stats = (await this.store.list('stats', { from: new Date(now - 8 * 86_400_000).toISOString().slice(0, 10), desc: false, limit: 20_000 })) as DailyStat[];
+    const day = (d: DailyStat) => d.day;
+    const byGameToday = new Map<string, number>();
     const drift = new Map<string, { stake: number; win: number; expected: number; rounds: number }>();
+    let ggrToday = 0, ggrWeekAgo = 0;
+    const weekAgo = new Date(now - 7 * 86_400_000).toISOString().slice(0, 10);
     for (const d of stats) {
-      const k = drift.get(d.gameId) ?? { stake: 0, win: 0, expected: 0, rounds: 0 };
-      k.stake += usd(d.stake, d.currency);
-      k.win += usd(d.win, d.currency);
-      k.expected += usd(d.expected, d.currency);
-      k.rounds += d.rounds;
-      drift.set(d.gameId, k);
+      const g = usd(d.stake - d.win, d.currency);
+      if (day(d) === today) {
+        byGameToday.set(d.gameId, (byGameToday.get(d.gameId) ?? 0) + g);
+        ggrToday += g;
+      }
+      if (day(d) === weekAgo) ggrWeekAgo += g;
+      if (day(d) >= weekAgo) {
+        const k = drift.get(d.gameId) ?? { stake: 0, win: 0, expected: 0, rounds: 0 };
+        k.stake += usd(d.stake, d.currency);
+        k.win += usd(d.win, d.currency);
+        k.expected += usd(d.expected, d.currency);
+        k.rounds += d.rounds;
+        drift.set(d.gameId, k);
+      }
     }
+    for (const [g, ggr] of byGameToday) if (ggr <= -R.gameLossUsd) await up({ id: `gameloss:${g}:${today}`, rule: 'gameloss', level: 'warning', area: 'Games', title: `${g}: the casino is down ${$(-ggr)} today`, detail: 'Usually luck on a few big wins; check the big wins and that the game’s maths look right.', link: '#/gameperf' });
     for (const [g, k] of drift) {
       if (k.rounds < 2_000 || k.stake <= 0) continue;
       const actual = (k.win / k.stake) * 100, exp = (k.expected / k.stake) * 100;
-      if (actual - exp >= R.rtpDriftPts) out.push({ key: `drift:${g}:${Math.round(actual)}`, level: 'critical', area: 'Games', title: `${g} is paying back ${actual.toFixed(1)}% against ${exp.toFixed(1)}% expected`, detail: `Over 7 days and ${k.rounds.toLocaleString('en-US')} rounds. That’s more than luck usually explains: check the game for a bug or someone exploiting it.`, link: '#/par', at: now });
+      if (actual - exp >= R.rtpDriftPts) await up({ id: `drift:${g}`, rule: 'drift', level: 'critical', area: 'Games', title: `${g} is paying back ${actual.toFixed(1)}% against ${exp.toFixed(1)}% expected`, detail: `Over 7 days and ${k.rounds.toLocaleString('en-US')} rounds: more than luck usually explains. Check the game for a bug or someone exploiting it.`, link: '#/par' });
     }
-    // revenue against the same time last week
-    const ggrNow = real.filter((r) => !r.freeRound).reduce((a, r) => a + usd(r.stake - r.win, r.currency), 0);
-    const ggrThen = lastWeekRounds.filter((r) => r.playMode === 'real' && r.status === 'closed' && !r.freeRound).reduce((a, r) => a + usd(r.stake - r.win, r.currency), 0);
-    if (ggrThen > 200 && ggrNow < ggrThen * (1 - R.ggrDropPct / 100)) out.push({ key: `ggrdrop:${new Date(now).toISOString().slice(0, 13)}`, level: 'warning', area: 'Money', title: `GGR down ${Math.round((1 - ggrNow / ggrThen) * 100)}% on the same 24 hours last week`, detail: `${$(ggrNow)} against ${$(ggrThen)}. Check Live now and Site health for a drop in players or a problem.`, link: '#/health', at: now });
-    // security: sign-in attacks
+    // today so far against the whole of the same day last week, scaled to the share of the day gone
+    const share = Math.max(0.05, (now - Date.parse(today + 'T00:00:00Z')) / 86_400_000);
+    if (ggrWeekAgo > 200 && share > 0.25 && ggrToday < ggrWeekAgo * share * (1 - R.ggrDropPct / 100)) await up({ id: `ggrdrop:${today}`, rule: 'ggrdrop', level: 'warning', area: 'Money', title: `GGR down ${Math.round((1 - ggrToday / (ggrWeekAgo * share)) * 100)}% on the same time last week`, detail: `${$(ggrToday)} so far today. Check Live now and Site health for fewer players or a problem.`, link: '#/health' });
+    const budget = set.money?.bonusBudgetMonthUsd ?? 0;
+    if (budget > 0) {
+      const mStart = Date.parse(today.slice(0, 7) + '-01T00:00:00Z');
+      const spent = (await this.profitLoss(mStart, now)).total.bonus ?? 0;
+      if (spent >= budget * 0.8) await up({ id: `budget:${today.slice(0, 7)}`, rule: 'budget', level: spent >= budget ? 'critical' : 'warning', area: 'Marketing', title: spent >= budget ? 'Bonus budget used up this month' : 'Bonus budget 80% used', detail: `${$(spent)} of ${$(budget)} spent on bonuses so far this month.`, link: '#/bonuscost' });
+    }
+    // sign-in attacks and the server
     const hour = Math.floor(now / 3_600_000) * 3_600_000;
     const fails = (this.failHours.get(hour) ?? 0) + (this.failHours.get(hour - 3_600_000) ?? 0);
-    if (fails >= R.failedSignins) out.push({ key: `fails:${hour}`, level: 'critical', area: 'Security', title: `${fails} failed sign-ins in the last hour`, detail: 'Far more than normal: someone may be trying stolen passwords. Attack blocking is on; check Security.', link: '#/security', at: now });
-    const blocked = [...this.blockedIps.values()].filter((b) => b.until > now).length;
-    if (blocked) out.push({ key: `blockedips:${blocked}:${hour}`, level: 'info', area: 'Security', title: `${blocked} network${blocked > 1 ? 's' : ''} blocked for attacking sign-in`, detail: 'They’re blocked for an hour by themselves.', link: '#/security', at: now });
-    const staffNew = ((await this.store.list('audit', { from: now - DAYMS, limit: 2000 })) as AuditEntry[]).filter((a) => a.action === 'admin.newSignIn' || a.action === 'security.staffIpRefused');
-    for (const a of staffNew) out.push({ key: `staff:${a.id}`, level: a.action === 'security.staffIpRefused' ? 'critical' : 'warning', area: 'Security', title: a.action === 'security.staffIpRefused' ? `Back-office sign-in refused for ${a.target}` : `${a.target} signed in from a new browser or network`, detail: a.action === 'security.staffIpRefused' ? 'Someone with their password tried from a network that isn’t allowed.' : 'If that wasn’t them, sign them out and change their password.', link: '#/security', at: a.at });
-    // system
+    if (fails >= R.failedSignins) await up({ id: `fails:${hour}`, rule: 'fails', level: 'critical', area: 'Security', title: `${fails} failed sign-ins in the last hour`, detail: 'Far more than normal: someone may be trying stolen passwords. Attack blocking is on; check Security.', link: '#/security' });
     const srv = this.serverStats ? ((await this.serverStats(2)) as { rows?: { requests: number; errors: number }[] } | null) : null;
     const rq = srv?.rows?.reduce((a, r) => a + r.requests, 0) ?? 0, er = srv?.rows?.reduce((a, r) => a + r.errors, 0) ?? 0;
-    if (rq > 100 && er / rq > 0.01) out.push({ key: `errors:${hour}`, level: 'critical', area: 'System', title: `${((er / rq) * 100).toFixed(1)}% of requests failing`, detail: `${er} errors in the last 2 hours. Details are in Sentry.`, link: '#/health', at: now });
-    if ((await this.siteStatus()).maintenance) out.push({ key: `maint:${set.site?.maintenance?.from ?? 0}`, level: 'info', area: 'System', title: 'The casino is closed for maintenance', detail: 'Players see the maintenance page.', link: '#/sitestatus', at: now });
-    for (const a of set.approvals ?? []) out.push({ key: `apr:${a.id}`, level: 'warning', area: 'Money', title: `Balance change waiting for a second person: $${Math.round(a.usd).toLocaleString('en-US')}`, detail: `${a.amount > 0 ? 'Add to' : 'Take from'} ${who(a.playerId)}: “${a.reason}”. Asked by ${a.by}; someone else must approve it.`, link: '#/alerts', at: a.at });
-    const done = set.alertsDone ?? {};
+    if (rq > 100 && er / rq > 0.01) await up({ id: 'errors', rule: 'errors', level: 'critical', area: 'System', title: `${((er / rq) * 100).toFixed(1)}% of requests failing`, detail: `${er} errors in the last 2 hours. Details are in Sentry.`, link: '#/health' });
+    if ((await this.siteStatus()).maintenance) await up({ id: 'maint', rule: 'maint', level: 'info', area: 'System', title: 'The casino is closed for maintenance', detail: 'Players see the maintenance page.', link: '#/sitestatus' });
+    // sweep alerts that are no longer true close by themselves
+    for (const a of (await this.store.list('alerts', { where: { status: 'open' } as Partial<AlertDoc>, limit: 2_000 })) as AlertDoc[]) if (a.auto && !live.has(a.id)) await this.store.put('alerts', { ...a, status: 'resolved' });
+    return { ok: true };
+  }
+  /** Home → Alerts: open alerts a page at a time, newest first, with counts by level and area */
+  async alerts(q: { area?: string; level?: string; offset?: number; limit?: number } = {}) {
+    await this.alertSweep().catch(() => undefined);
+    const where: Partial<AlertDoc> = { status: 'open' };
+    if (q.area) where.area = q.area as AlertDoc['area'];
+    if (q.level) where.level = q.level as AlertDoc['level'];
+    const limit = Math.min(100, Math.max(1, q.limit ?? 50));
     const rank = { critical: 0, warning: 1, info: 2 };
-    const live = out.filter((a) => !done[a.key]).sort((a, b) => rank[a.level] - rank[b.level] || b.at - a.at);
-    return { rules: R, alerts: live.slice(0, 200), counts: { critical: live.filter((a) => a.level === 'critical').length, warning: live.filter((a) => a.level === 'warning').length, info: live.filter((a) => a.level === 'info').length }, done: Object.keys(done).length };
+    // the most serious first: one indexed page per level
+    const rows: AlertDoc[] = [];
+    const lvls = q.level ? [q.level as AlertDoc['level']] : (['critical', 'warning', 'info'] as const);
+    let skip = q.offset ?? 0;
+    const counts = { critical: 0, warning: 0, info: 0 } as Record<AlertDoc['level'], number>;
+    for (const l of ['critical', 'warning', 'info'] as const) counts[l] = await this.store.count('alerts', { where: { status: 'open', level: l, ...(q.area ? { area: q.area } : {}) } as Partial<AlertDoc> });
+    for (const l of lvls) {
+      if (rows.length >= limit) break;
+      const n = counts[l];
+      if (skip >= n) {
+        skip -= n;
+        continue;
+      }
+      rows.push(...((await this.store.list('alerts', { where: { ...where, level: l }, desc: true, offset: skip, limit: limit - rows.length })) as AlertDoc[]));
+      skip = 0;
+    }
+    const areas: Record<string, number> = {};
+    for (const a of ['Money', 'Players', 'Games', 'Security', 'System', 'Marketing']) areas[a] = await this.store.count('alerts', { where: { status: 'open', area: a } as Partial<AlertDoc> });
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    return { rules: await this.alertRules(), alerts: rows.sort((a, b) => rank[a.level] - rank[b.level] || b.at - a.at), counts, areas, total, offset: q.offset ?? 0 };
   }
   /** staff mark an alert dealt with: it's hidden for everyone and the note goes in the audit log */
   async alertDone(key: string, actor: string, note = '') {
-    const cur = await this.settings();
-    const done = { ...(cur.alertsDone ?? {}) };
-    done[String(key).slice(0, 200)] = this.now();
-    // keep the last 2,000 only
-    const keys = Object.keys(done).sort((a, b) => done[b]! - done[a]!).slice(0, 2000);
-    await this.store.put('settings', { ...cur, alertsDone: Object.fromEntries(keys.map((k) => [k, done[k]!])), id: 'global' });
-    await this.audit(actor, 'alert.done', String(key).slice(0, 200), note ? { note: String(note).slice(0, 200) } : undefined);
+    const a = await this.store.get('alerts', String(key));
+    if (!a) throw new PlatformError('NOT_FOUND', 'alert');
+    await this.store.put('alerts', { ...a, status: 'done', doneBy: actor, doneAt: this.now() });
+    await this.audit(actor, 'alert.done', a.id, { title: a.title, ...(note ? { note: String(note).slice(0, 200) } : {}) });
     return { ok: true };
   }
+  /** mark every open alert of one kind done at once (e.g. all of today's big wins) */
+  async alertDoneRule(rule: string, actor: string) {
+    let n = 0;
+    for (;;) {
+      const batch = ((await this.store.list('alerts', { where: { status: 'open', rule } as Partial<AlertDoc>, limit: 500 })) as AlertDoc[]);
+      if (!batch.length) break;
+      for (const a of batch) await this.store.put('alerts', { ...a, status: 'done', doneBy: actor, doneAt: this.now() });
+      n += batch.length;
+    }
+    await this.audit(actor, 'alert.doneAll', rule, { count: n });
+    return { done: n };
+  }
+
+  // ------------------------------------------------------------------ where alerts go: Slack, Mattermost, email
+  /** a webhook address must be a public https address (never this server's own network) */
+  private webhookOk(url: string) {
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return false;
+    }
+    const h = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || u.username || u.password) return false;
+    if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || /^\[|^\d+\.\d+\.\d+\.\d+$/.test(h)) return false;
+    return true;
+  }
+  /** the channels, with webhook addresses hidden (they're secrets: anyone with one can post) */
+  async alertChannels() {
+    return ((await this.settings()).alertChannels ?? []).map((c) => ({ ...c, target: c.kind === 'email' ? c.target : c.target.replace(/^(https:\/\/[^/]+\/).*(.{4})$/, '$1…$2') }));
+  }
+  async saveAlertChannel(input: Partial<AlertChannel> & { id?: string }, actor: string) {
+    const cur = await this.settings();
+    const list = [...(cur.alertChannels ?? [])];
+    const i = input.id ? list.findIndex((c) => c.id === input.id) : -1;
+    const prev = i >= 0 ? list[i] : undefined;
+    const kind = (['slack', 'mattermost', 'email'] as const).includes(input.kind as never) ? input.kind! : prev?.kind ?? 'slack';
+    const name = String(input.name ?? prev?.name ?? '').trim().slice(0, 40);
+    if (!name) throw new PlatformError('BAD_REQUEST', 'Give the channel a name, e.g. #casino-alerts');
+    // the stored webhook stays unless a new one is typed (the list only shows a hidden version)
+    let target = String(input.target ?? '').trim();
+    if (!target || target.includes('…')) target = prev?.target ?? '';
+    if (kind === 'email') {
+      const emails = target.split(/[,\s]+/).filter(Boolean);
+      if (!emails.length || emails.some((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) throw new PlatformError('BAD_REQUEST', 'Emails, separated by commas');
+      target = emails.join(', ');
+    } else if (!this.webhookOk(target)) throw new PlatformError('BAD_REQUEST', 'Paste the incoming webhook address (https://…) from Slack or Mattermost');
+    const levels = (input.levels ?? prev?.levels ?? ['critical', 'warning']).filter((l) => ['critical', 'warning', 'info'].includes(l));
+    const c: AlertChannel = { id: prev?.id ?? randomId('ch_'), kind, name, target, on: input.on ?? prev?.on ?? true, levels, areas: (input.areas ?? prev?.areas ?? []).slice(0, 6), summary: input.summary ?? prev?.summary ?? false };
+    if (i >= 0) list[i] = c;
+    else list.push(c);
+    await this.store.put('settings', { ...cur, alertChannels: list.slice(0, 20), id: 'global' });
+    await this.audit(actor, prev ? 'alertChannel.update' : 'alertChannel.create', c.name, { kind, levels, on: c.on });
+    return (await this.alertChannels()).find((x) => x.id === c.id);
+  }
+  async deleteAlertChannel(id: string, actor: string) {
+    const cur = await this.settings();
+    const c = (cur.alertChannels ?? []).find((x) => x.id === id);
+    await this.store.put('settings', { ...cur, alertChannels: (cur.alertChannels ?? []).filter((x) => x.id !== id), id: 'global' });
+    await this.audit(actor, 'alertChannel.delete', c?.name ?? id);
+    return { ok: true };
+  }
+  /** send a test message to one channel */
+  async testAlertChannel(id: string, actor: string) {
+    const c = ((await this.settings()).alertChannels ?? []).find((x) => x.id === id);
+    if (!c) throw new PlatformError('NOT_FOUND', 'channel');
+    if (!this.notifier) throw new PlatformError('BAD_REQUEST', 'Alerts are sent by the casino server; this preview runs in your browser. It works once the server is on Render.');
+    this.notifier({ id: 'test', at: this.now(), firstAt: this.now(), rule: 'test', level: 'info', area: 'System', title: 'Test from the Raw Casino back office', detail: `Sent by ${actor}. Alerts will arrive here.`, link: '#/alerts', status: 'open', count: 1 }, [c]);
+    await this.audit(actor, 'alertChannel.test', c.name);
+    return { ok: true };
+  }
+
   /**
    * The morning summary: yesterday's numbers (UTC day) and what needs a look. It's sent by email at the set hour once
    * an email provider is connected; the back office shows the same summary any time.
@@ -5472,6 +5617,24 @@ export class Platform {
     const signups = players.filter((p) => p.email && !p.test && p.createdAt >= from && p.createdAt <= to).length;
     const ftds = ((await this.store.list('players', { limit: 500_000 })) as Player[]).filter((p) => !p.test && p.firstDepositAt && p.firstDepositAt >= from && p.firstDepositAt <= to).length;
     return { day: d, ggr: pl.total.ggr, ggrLastWeek: plPrev.total.ggr, ngr: pl.total.ngr, profit: pl.total.profit, wagered: pl.total.stake, bonus: pl.total.bonus, deposits: pl.total.deposits, withdrawals: pl.total.withdrawals, signups, ftds, topGames: pl.games.slice(0, 3), alerts: al.alerts.filter((a) => a.level !== 'info').slice(0, 8), settings: (await this.settings()).summary ?? { on: false, to: [], hourUtc: 7 } };
+  }
+  /** the morning summary goes out once a day at its hour (UTC), to the email list and to channels that take it */
+  async summaryDue() {
+    const set = await this.settings();
+    const sm = set.summary;
+    const now = new Date(this.now());
+    const today = now.toISOString().slice(0, 10);
+    if (!sm?.on || now.getUTCHours() < sm.hourUtc || sm.lastSent === today || !this.notifier) return { sent: false };
+    const d0 = await this.dailySummary();
+    const d = { ...d0, ggr: d0.ggr ?? 0, ggrLastWeek: d0.ggrLastWeek ?? 0, profit: d0.profit ?? 0, wagered: d0.wagered ?? 0, deposits: d0.deposits ?? 0 };
+    const $ = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
+    const detail = `GGR ${$(d.ggr)}${d.ggrLastWeek ? ` (${d.ggr >= d.ggrLastWeek ? '+' : ''}${Math.round(((d.ggr - d.ggrLastWeek) / Math.abs(d.ggrLastWeek)) * 100)}% on last week)` : ''} · profit ${$(d.profit)} · wagered ${$(d.wagered)} · deposits ${$(d.deposits)} · ${d.signups} new players, ${d.ftds} first deposits${d.alerts.length ? `\n${d.alerts.length} alerts need a look: ${d.alerts.slice(0, 3).map((a) => a.title).join('; ')}` : ''}`;
+    const doc: AlertDoc = { id: `summary:${today}`, at: this.now(), firstAt: this.now(), rule: 'summary', level: 'info', area: 'System', title: `Morning summary for ${d.day}`, detail, link: '#/alerts', status: 'open', count: 1 };
+    const chans = (set.alertChannels ?? []).filter((c) => c.on && c.summary);
+    if (sm.to.length) chans.push({ id: 'summary-email', kind: 'email', name: 'Morning summary', target: sm.to.join(', '), on: true, levels: ['info'] });
+    if (chans.length) this.notifier(doc, chans);
+    await this.store.put('settings', { ...set, summary: { ...sm, lastSent: today }, id: 'global' });
+    return { sent: true };
   }
   async updateSummary(patch: { on?: boolean; to?: string[]; hourUtc?: number }, actor: string) {
     const cur = await this.settings();
@@ -6527,6 +6690,8 @@ export class Platform {
       else if (name === 'webhooks') result = await this.deliverHooks({ force: actor !== 'system' });
       else if (name === 'events') result = await this.purgeEvents();
       else if (name === 'payments') result = await this.settlePayments();
+      else if (name === 'alerts') result = await this.alertSweep(true);
+      else if (name === 'summary') result = await this.summaryDue();
       else if (name === 'rain') result = await this.drawRains();
       else {
         const audit = await this.verifyChain('audit');

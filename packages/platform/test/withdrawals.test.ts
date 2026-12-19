@@ -121,10 +121,10 @@ describe('alerts', () => {
     const p = await setup();
     await p.testDeposit(HOUSE, ext, 'USDT', 6_000);
     const a = await p.alerts();
-    const big = a.alerts.find((x) => x.key.startsWith('bigdep:'));
+    const big = a.alerts.find((x) => x.id.startsWith('bigdep:'));
     expect(big?.title).toMatch(/Large deposit: \$6,000/);
-    await p.alertDone(big!.key, 'boss');
-    expect((await p.alerts()).alerts.some((x) => x.key === big!.key)).toBe(false);
+    await p.alertDone(big!.id, 'boss');
+    expect((await p.alerts()).alerts.some((x) => x.id === big!.id)).toBe(false);
     const sum = await p.dailySummary(new Date().toISOString().slice(0, 10));
     expect(sum.deposits).toBe(8_000);
   });
@@ -176,5 +176,26 @@ describe('second approval', () => {
     await expect(p.decideApproval(r.pending!.id, true, 'a@raw.test')).rejects.toThrow(/Someone else/);
     await p.decideApproval(r.pending!.id, true, 'b@raw.test');
     expect(await p.playerBalance(id, 'USDT')).toBe(3_100 * MICRO);
+  });
+});
+
+describe('alerts at scale', () => {
+  it('raises one alert per player per rule per day and counts repeats; channels keep webhooks secret', async () => {
+    const p = await setup();
+    const rules = await p.alertRules();
+    await p.updateAlertRules({ ...rules, depositsPerHour: 2 }, 'boss');
+    for (let i = 0; i < 4; i++) await p.testDeposit(HOUSE, ext, 'USDT', 50);
+    const a = await p.alerts({ area: 'Players' });
+    const rg = a.alerts.filter((x) => x.rule === 'rgdep');
+    expect(rg.length).toBe(1);
+    expect(rg[0]!.count).toBeGreaterThanOrEqual(2);
+    await expect(p.saveAlertChannel({ kind: 'slack', name: '#ops', target: 'http://10.0.0.1/hook', levels: ['critical'] }, 'boss')).rejects.toThrow(/webhook/);
+    const c = await p.saveAlertChannel({ kind: 'slack', name: '#ops', target: 'https://hooks.slack.com/services/T000/B000/abcdefghijkl', levels: ['critical', 'warning'] }, 'boss');
+    expect(c!.target).not.toContain('abcdefgh');
+    const sent: string[] = [];
+    p.setNotifier((al, ch) => sent.push(`${ch[0]!.name}:${al.rule}`));
+    await p.testDeposit(HOUSE, ext, 'USDT', 9_000);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toContain('#ops:bigdep');
   });
 });

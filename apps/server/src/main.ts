@@ -63,6 +63,35 @@ const platform = new Platform({
 });
 platform.setServerStats(serverStats);
 platform.setBotCheck(!!process.env.TURNSTILE_SECRET);
+/**
+ * New alerts go out to the channels set in Home → Alerts: Slack and Mattermost by incoming webhook, email groups through
+ * the email provider (Resend, when RESEND_API_KEY is set on Render). Sent in the background with a short timeout, so a
+ * slow channel never holds up the casino; failures are reported to Sentry and dropped.
+ */
+const SITE_URL = (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
+platform.setNotifier((a, channels) => {
+  const icon = a.level === 'critical' ? '🔴' : a.level === 'warning' ? '🟠' : '⚪';
+  const link = SITE_URL ? `${SITE_URL}/admin/${a.link}` : '';
+  const text = `${icon} *${a.title}*\n${a.detail}${link ? `\n<${link}|Open in the back office>` : ''}`;
+  for (const c of channels) {
+    const send = async () => {
+      const ctl = AbortSignal.timeout(8_000);
+      if (c.kind === 'email') {
+        const key = process.env.RESEND_API_KEY;
+        if (!key) return;
+        await fetch('https://api.resend.com/emails', {
+          method: 'POST', signal: ctl, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ from: process.env.ALERTS_FROM ?? 'Raw Casino alerts <alerts@rawcasino.com>', to: c.target.split(/,\s*/), subject: `${icon} ${a.title}`, text: `${a.title}\n\n${a.detail}${link ? `\n\n${link}` : ''}` }),
+        });
+      } else {
+        // Slack and Mattermost take the same incoming-webhook message; redirects are refused so a webhook can't be bounced elsewhere
+        const r = await fetch(c.target, { method: 'POST', signal: ctl, redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, username: 'Raw Casino', ...(c.kind === 'mattermost' ? { icon_emoji: ':rotating_light:' } : {}) }) });
+        if (!r.ok) throw new Error(`${c.kind} webhook ${r.status}`);
+      }
+    };
+    void send().catch((e) => report(e, { where: 'alert channel', kind: c.kind, name: c.name }));
+  }
+});
 
 // ------------------------------------------------------------------ bootstrap
 
@@ -139,6 +168,8 @@ function startJobs() {
   every('events', 6 * 3600_000, 300_000);
   every('payments', 3_000, 2_000);
   every('rain', 2_000, 1_000);
+  every('alerts', 120_000, 30_000);
+  every('summary', 600_000, 60_000);
 }
 
 // ------------------------------------------------------------------ http helpers

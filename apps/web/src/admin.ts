@@ -143,6 +143,68 @@ const navOpen = new Set<string>();
  * One sidebar: each area is a group heading with its pages under it. The group you're in is open;
  * click any heading to open or close it.
  */
+/** every country (ISO codes), named in English by the browser, for the country pickers */
+const ISO2 = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
+const flagOf = (c: string) => String.fromCodePoint(...[...c].map((ch) => 127397 + ch.charCodeAt(0)));
+/** a country picker: type to find a country, click to add it; each one shows as a chip with × to take it out */
+function countryPicker(name: string, selected: string[], disabled = false) {
+  return `<div class="cp" data-cp="${esc(name)}"><input type="hidden" name="${esc(name)}" value="${esc(selected.join(','))}">
+    <div class="cp-chips">${selected.map((c) => `<span class="cp-chip" data-c="${esc(c)}">${flagOf(c)} ${esc(countryName(c))}${disabled ? '' : '<button type="button" aria-label="Remove">×</button>'}</span>`).join('')}${disabled ? '' : '<input class="cp-in" placeholder="Add a country…" autocomplete="off">'}</div>
+    <div class="cp-menu" hidden></div></div>`;
+}
+/** wire up every country picker inside `root` (call after the html is on the page) */
+function bindCountryPickers(root: ParentNode) {
+  root.querySelectorAll<HTMLElement>('[data-cp]').forEach((box) => {
+    const hidden = box.querySelector<HTMLInputElement>('input[type=hidden]')!;
+    const inp = box.querySelector<HTMLInputElement>('.cp-in');
+    const menu = box.querySelector<HTMLElement>('.cp-menu')!;
+    const get = () => hidden.value.split(',').filter(Boolean);
+    const draw = () => {
+      const sel = get();
+      box.querySelector('.cp-chips')!.querySelectorAll('.cp-chip').forEach((x) => x.remove());
+      inp?.insertAdjacentHTML('beforebegin', sel.map((c) => `<span class="cp-chip" data-c="${esc(c)}">${flagOf(c)} ${esc(countryName(c))}<button type="button" aria-label="Remove">×</button></span>`).join(''));
+    };
+    const list = (q: string) => {
+      const sel = new Set(get());
+      const hits = ISO2.filter((c) => !sel.has(c) && (c.toLowerCase() === q.toLowerCase() || countryName(c).toLowerCase().includes(q.toLowerCase()))).slice(0, 8);
+      menu.innerHTML = hits.map((c) => `<button type="button" data-add="${c}">${flagOf(c)} ${esc(countryName(c))} <span class="muted">${c}</span></button>`).join('') || '<span class="muted small cp-none">No country found</span>';
+      menu.hidden = !q;
+    };
+    inp?.addEventListener('input', () => list(inp.value.trim()));
+    inp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        menu.querySelector<HTMLElement>('[data-add]')?.click();
+      } else if (e.key === 'Backspace' && !inp.value) {
+        hidden.value = get().slice(0, -1).join(',');
+        draw();
+      }
+    });
+    box.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const add = t.closest<HTMLElement>('[data-add]');
+      if (add) {
+        hidden.value = [...get(), add.dataset.add!].join(',');
+        inp!.value = '';
+        menu.hidden = true;
+        draw();
+        inp!.focus();
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      const chip = t.closest<HTMLElement>('.cp-chip');
+      if (chip && t.closest('button')) {
+        hidden.value = get().filter((c) => c !== chip.dataset.c).join(',');
+        draw();
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      inp?.focus();
+    });
+    inp?.addEventListener('blur', () => setTimeout(() => (menu.hidden = true), 150));
+  });
+}
+
 /**
  * Search everything from anywhere (⌘K): players by ID, username or email; a round, deposit or withdrawal by its ID;
  * and any page of the back office by name. Arrow keys move, Enter opens.
@@ -211,7 +273,7 @@ function globalSearch() {
 let alertTimer: ReturnType<typeof setInterval> | undefined;
 async function refreshAlertCount() {
   try {
-    const r = await call<{ counts: { critical: number; warning: number } }>('alerts');
+    const r = await call<{ counts: { critical: number; warning: number } }>('alerts', { limit: 1 });
     const n = r.counts.critical + r.counts.warning;
     document.querySelectorAll<HTMLElement>('[data-alert-count]').forEach((el) => {
       el.hidden = !n;
@@ -1639,6 +1701,17 @@ async function playerPage(id: string, tab = 'overview') {
     p.kyc === 'required' ? pill('KYC required', 'warn') : p.kyc === 'verified' ? pill('KYC verified', 'ok') : '',
   ].join('');
   const tags = (p.tags ?? []).map((t) => `<span class="tag">#${esc(t)}</span>`).join('');
+  // one quiet line of status: a coloured dot for anything that needs a look, plain words for the rest
+  const dot = (t: string, cls = '') => `<span class="ps ${cls}"><i></i>${esc(t)}</span>`;
+  const statusLine = [
+    p.blocked ? dot(`${STATUS_NAMES[p.blockKind ?? 'suspended']}${p.blockedUntil ? ` until ${new Date(p.blockedUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`, 'bad') : dot('Active', 'ok'),
+    dot(`VIP ${d.vip.level}`),
+    p.email ? (d.security.verified ? '' : dot('Email not confirmed', 'warn')) : '',
+    p.email ? dot(d.security.tfa ? '2FA on' : '2FA off', d.security.tfa ? 'ok' : '') : '',
+    d.security.lockedUntil ? dot('Sign-in locked', 'warn') : '',
+    p.kyc === 'required' ? dot('ID check needed', 'warn') : p.kyc === 'verified' ? dot('ID checked', 'ok') : '',
+    p.test ? dot('Test account') : '',
+  ].filter(Boolean).join('');
   const canW = can('players:write');
   // the header keeps two buttons; everything else sits in the tab it belongs to (Wallet, Bonuses, Security, Support)
   const acts = [
@@ -1768,14 +1841,15 @@ async function playerPage(id: string, tab = 'overview') {
 
   page(`
     <a href="#/players" class="back muted">← Players</a>
-    <div class="card p3-head">
-      <div class="p3-who"><span class="p3-av">${esc((p.name ?? p.externalId).slice(0, 1).toUpperCase())}</span>
-        <div><h1>${esc(p.name ?? p.externalId)}</h1>
-        <p class="p3-idline"><button class="p3-id" data-copy="${esc(p.externalId)}" title="Copy player ID"><span>ID</span>${esc(p.externalId)}<i>Copy</i></button>${p.email ? `<span class="muted small">${esc(p.email)}</span>` : ''}<span class="muted small">joined ${ago(p.createdAt)} · last seen ${ago(p.lastSeenAt)}</span></p>
-        <div class="p3-pills">${pills}</div>
-        <div class="p3-tags">${tags}${canW ? `<button class="btn ghost xs" data-tags>${(p.tags ?? []).length ? 'Edit tags' : '+ Tag'}</button>` : ''}</div></div></div>
-      <div class="p3-acts">${acts}</div>
-    </div>
+    <header class="ph">
+      <span class="ph-av">${esc((p.name ?? p.externalId).slice(0, 1).toUpperCase())}</span>
+      <div class="ph-main">
+        <div class="ph-top"><h1>${esc(p.name ?? p.externalId)}</h1><span class="ph-status">${statusLine}</span></div>
+        <div class="ph-meta">${p.email ? `<span>${esc(p.email)}</span>` : '<span>Visitor, no account</span>'}<button class="ph-id" data-copy="${esc(p.externalId)}" title="Copy player ID">${esc(p.externalId)}<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><span>Joined ${ago(p.createdAt)}</span><span>Seen ${ago(p.lastSeenAt)}</span></div>
+        ${(p.tags ?? []).length || canW ? `<div class="ph-tags">${tags}${canW ? `<button class="ph-tagbtn" data-tags>${(p.tags ?? []).length ? 'Edit tags' : '+ Add tag'}</button>` : ''}</div>` : ''}
+      </div>
+      <div class="ph-acts">${acts}</div>
+    </header>
     <div class="p3-live" data-p3-live></div>
     ${alerts.length ? `<div class="p3-alerts">${alerts.join('')}</div>` : ''}
     <section class="kpis six">
@@ -2817,7 +2891,7 @@ type CBanner = { id: string; on: boolean; kind: 'game'; gameId: string; badge?: 
 type CRow = { id: string; on: boolean; title: string; icon: string; source: string; style?: string; games?: string[] };
 type CFooter = { blurb: string; cols: { title: string; links: { label: string; to: string }[] }[]; note: string };
 type CHero = { kicker: string; title: string; text: string; cta: string; image: string };
-type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[]; footer?: CFooter | null; hero?: CHero | null };
+type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[]; footer?: CFooter | null; hero?: CHero | null; feed?: { on: boolean } };
 const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Most played now'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
 /** how a carousel looks in the lobby. New looks get added here and in the lobby's casinoRow */
 const ROW_STYLES: [string, string, string][] = [['standard', 'Standard', 'Eight tiles across'], ['top10', 'Top 10', 'Big foil rank numbers beside the first ten'], ['big', 'Big tiles', 'Five larger tiles across']];
@@ -2831,6 +2905,7 @@ async function contentPage() {
   title('Lobby layout');
   if (!games.length) games = await call<GameEntry[]>('games');
   const ct = await call<LobbyContent>('content');
+  const packList = await call<{ id: string; name: string; art: string; status: string }[]>('packs').catch(() => []);
   const media = await fetch('../media/index.json').then((r) => r.json()).catch(() => ({ games: {} })) as { games: Record<string, { path: string; label: string; w: number; h: number }[]> };
   const wide = Object.entries(media.games ?? {}).flatMap(([gid, list]) => list.filter((m) => m.w / m.h >= 1.6).map((m) => ({ path: m.path, label: `${gameName(gid)} · ${m.label}` })));
   const w = can('marketing:write');
@@ -2869,7 +2944,7 @@ async function contentPage() {
   const LIVE_SRC: Record<string, string> = { trending: 'Order changes with what players are playing right now.', top10: 'Ranked by what players are playing right now.', new: 'Games released in the last 30 days.' };
   const preview = (r: CRow, i: number) => {
     const st = styleOf(r);
-    if (r.source === 'packs') return `<div class="cv-strip cv-packs"><span class="muted small">Shows the Booster Packs shop: every pack on sale.</span></div>`;
+    if (r.source === 'packs') return `<div class="cv-strip cv-${st}">${packList.filter((p) => p.status === 'live').map((p) => `<div class="cv-t"><span class="cv-art cv-pack" title="${esc(p.name)}"><img src="../${esc(p.art)}" alt="${esc(p.name)}"><em>${esc(p.name)}</em></span></div>`).join('') || '<span class="muted small">No packs on sale.</span>'}</div><p class="muted small cv-note">Automatic: every pack on sale in the Booster Packs shop, in its shop order (Marketing → Booster packs).</p>`;
     const list = rowGames(r).slice(0, st === 'top10' ? 10 : 20);
     const manual = r.source === 'manual' && w;
     const tileHtml = (g: GameEntry, k: number) => `<div class="cv-t${manual ? ' cv-drag' : ''}" ${manual ? `data-g="${k}" draggable="true"` : ''}>${st === 'top10' ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/tile.png" alt="${esc(g.name)}" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'">${manual ? `<button type="button" class="cv-x" data-gdel="${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`;
@@ -2887,6 +2962,11 @@ async function contentPage() {
       ${preview(r, i)}
     </div>`).join('');
 
+  // the activity feed sits under the carousels on every lobby page: live bets, big wins and the race board
+  const feedOn = ct.feed?.on !== false;
+  const feedHtml = () => `<div class="ct-item cv cv-feed${feedOn ? '' : ' off'}"><div class="ct-head"><b class="ct-n">${ct.casinoRows.length + 1}</b><b class="cv-title cv-fixed">Activity feed</b><label class="tgl"><input type="checkbox" data-feed-on ${feedOn ? 'checked' : ''} ${dis}><span>${feedOn ? 'Shown' : 'Hidden'}</span></label></div>
+      <div class="cv-feedmock"><div class="cvf-tabs"><span class="on">All bets</span><span>High rollers</span><span>Race leaderboard</span></div>${['Power Monger', 'Plinko', 'Roulette'].map((g, i) => `<div class="cvf-row"><span>${g}</span><span class="muted">player${i + 1}</span><span class="muted">$${[2, 10, 5][i]}.00</span><span class="${i === 1 ? 'pos' : 'muted'}">${['0.00×', '3.20×', '0.00×'][i]}</span></div>`).join('')}</div>
+      <p class="muted small cv-note">Always last, under the carousels on every lobby page: everyone's bets as they happen, the big wins and the Daily Race leaderboard. It can’t be moved, only shown or hidden.</p></div>`;
   const bannersHtml = (key: 'homeBanners' | 'casinoBanners') => {
     const list = ct[key];
     if (!list) return `<div class="ct-auto"><p class="muted small">Automatic: every live game with promo art, spotlight games first, newest next, scratch cards last.</p>${w ? `<button type="button" class="btn ghost sm" data-custom="${key}">Choose and order them myself</button>` : ''}</div>`;
@@ -2905,7 +2985,7 @@ async function contentPage() {
     </div>`).join('') + (w ? `<div class="ct-add"><button type="button" class="btn ghost sm" data-addb="game">+ Game banner</button><button type="button" class="btn ghost sm" data-addb="custom">+ Our own banner</button><button type="button" class="btn ghost sm" data-auto="${key}">Back to automatic</button></div>` : '');
   };
 
-  const section = (k: keyof LobbyContent, h: string, p: string) => `<form class="card form ct" data-ct="${k}"><div class="card-h"><h2>${h}</h2>${w ? '<button class="btn gold sm" type="submit">Save</button>' : ''}</div><p class="muted small">${p}</p><div class="ct-list" data-list>${k === 'casinoRows' ? rowsHtml() : bannersHtml(k as 'homeBanners' | 'casinoBanners')}</div>${k === 'casinoRows' && w ? '<div class="ct-add"><button type="button" class="btn ghost sm" data-addrow>+ New carousel</button></div>' : ''}</form>`;
+  const section = (k: keyof LobbyContent, h: string, p: string) => `<form class="card form ct" data-ct="${k}"><div class="card-h"><h2>${h}</h2>${w ? '<button class="btn gold sm" type="submit">Save</button>' : ''}</div><p class="muted small">${p}</p><div class="ct-list" data-list>${k === 'casinoRows' ? rowsHtml() : bannersHtml(k as 'homeBanners' | 'casinoBanners')}</div>${k === 'casinoRows' && w ? '<div class="ct-add"><button type="button" class="btn ghost sm" data-addrow>+ New carousel</button></div>' : ''}${k === 'casinoRows' ? feedHtml() : ''}</form>`;
   page(`<div class="page-h"><p class="muted">What players see in the lobby: the banners at the top of Home and Casino, and the carousels on the Casino page. Save a section and it's live straight away.</p></div>
     ${section('casinoRows', 'Casino carousels', 'Top to bottom, as they appear on the Casino page. Automatic carousels keep themselves up to date; hand-picked ones show exactly the games you choose, in your order.')}
     <section class="cols2">
@@ -2998,6 +3078,11 @@ async function contentPage() {
     });
     form.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement | HTMLSelectElement;
+      if (t.matches('[data-feed-on]')) {
+        ct.feed = { on: (t as HTMLInputElement).checked };
+        void call('updateContent', { patch: { feed: ct.feed } }).then(() => (toast(ct.feed!.on ? 'Activity feed shown' : 'Activity feed hidden', 'ok'), void contentPage()), (er) => toast(errMsg(er), 'err'));
+        return;
+      }
       const item = t.closest<HTMLElement>('[data-i]');
       const list = listOf(k);
       if (!item || !list) return;
@@ -3295,7 +3380,7 @@ async function seoPage() {
   const socUrl = (id: string) => seo.socials.find((x) => x.id === id)?.url ?? '';
   const site = seo.siteUrl || location.origin;
   page(`
-    <div class="page-h"><p class="muted">Every page has its own address, search title and description, and a block of copy above the footer (with See more). Guides are pages of their own that the copy links to. Write links as <code>[text](/casino/slots)</code>, headings with <code>##</code>, lists with <code>-</code> and bold with <code>**</code>; <code>{brand}</code> becomes the casino’s name. Changes show in the lobby straight away; the pages built for search engines pick them up at the next deploy (Sanity can take over this editor later).</p></div>
+    <div class="page-h"><p class="muted">How each page shows up in Google (its title and description), and the short text at the bottom of each page. Guides are help articles of their own (terms, privacy, how VIP works). Open a page to edit it with a Google preview and a live preview of the page.</p></div>
     <form class="card form" data-seo-site>
       <div class="card-h"><h2>Site and social links</h2></div>
       <div class="pgrid">
@@ -3305,9 +3390,9 @@ async function seoPage() {
       <p class="muted small">Sitemap: <a class="lnk" href="${esc(site)}/sitemap.xml" target="_blank" rel="noopener">${esc(site)}/sitemap.xml</a> · robots: <a class="lnk" href="${esc(site)}/robots.txt" target="_blank" rel="noopener">${esc(site)}/robots.txt</a>. Socials without a link show greyed out in the footer.</p>
       ${w ? '<button class="btn gold sm" type="submit">Save</button>' : ''}
     </form>
-    <div class="card"><div class="card-h"><h2>Pages</h2><span class="muted small">${pages.length} addresses</span></div>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Page</th><th>Address</th><th>Search title</th><th></th></tr></thead><tbody>
-        ${pages.map((p) => { const d = DEFAULT_PAGES[p.key]; const t = seo.pages[p.key]?.title || d?.title || (p.key.startsWith('game-') ? `${p.label} | Play online at {brand}` : `${p.label} | {brand}`); return `<tr><td><b>${esc(p.label)}</b>${isSet(p.key) ? ' <span class="pill s-open">edited</span>' : ''}</td><td class="mono small">/${esc(p.path)}</td><td class="small">${esc(fill(t))}</td><td class="r">${w ? `<button class="btn ghost sm" data-seo-edit="${esc(p.key)}">Edit</button>` : ''}</td></tr>`; }).join('')}
+    <div class="card"><div class="card-h"><h2>Pages</h2><input class="seo-find" data-seo-find placeholder="Find a page…"></div>
+      <div class="tbl-wrap"><table class="tbl" data-seo-tbl><thead><tr><th>Page</th><th>Address</th><th>In Google</th><th></th></tr></thead><tbody>
+        ${pages.map((p, i) => (i === 0 ? '<tr class="seo-grp"><td colspan="4">Lobby pages</td></tr>' : p.key.startsWith('game-') && !pages[i - 1]!.key.startsWith('game-') ? '<tr class="seo-grp"><td colspan="4">Game pages</td></tr>' : '') + (() => { const d = DEFAULT_PAGES[p.key]; const t = seo.pages[p.key]?.title || d?.title || (p.key.startsWith('game-') ? `${p.label} | Play online at {brand}` : `${p.label} | {brand}`); return `<tr data-seo-row="${esc(p.label.toLowerCase())} ${esc(p.path)}"><td><b>${esc(p.label)}</b>${isSet(p.key) ? ' <span class="pill s-open">edited</span>' : ''}</td><td class="mono small">/${esc(p.path)}</td><td class="small seo-tt">${esc(fill(t))}</td><td class="r">${w ? `<button class="btn ghost sm" data-seo-edit="${esc(p.key)}">Edit</button>` : ''}</td></tr>`; })()).join('')}
       </tbody></table></div>
     </div>
     <div class="card"><div class="card-h"><h2>Guides</h2>${w ? '<button class="btn gold sm" data-guide-new>New guide</button>' : ''}</div>
@@ -3316,6 +3401,11 @@ async function seoPage() {
       </tbody></table></div>
     </div>`);
   const pg = $('[data-page]');
+  pg.querySelector<HTMLInputElement>('[data-seo-find]')?.addEventListener('input', (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    pg.querySelectorAll<HTMLElement>('[data-seo-row]').forEach((r) => (r.hidden = !!q && !r.dataset.seoRow!.includes(q)));
+    pg.querySelectorAll<HTMLElement>('.seo-grp').forEach((r) => (r.hidden = !!q));
+  });
   const save = async (patch: Partial<Seo>, msg: string) => {
     try {
       await call('updateSeo', { patch });
@@ -3345,18 +3435,51 @@ async function seoPage() {
       const p = pages.find((x) => x.key === key)!;
       const d: Partial<SeoPage> = DEFAULT_PAGES[key] ?? {};
       const cur = { ...d, ...Object.fromEntries(Object.entries(seo.pages[key] ?? {}).filter(([, v]) => v)) } as Partial<SeoPage>;
-      const { panel, close } = modal(`<span class="kicker">SEO · /${esc(p.path)}</span><h2>${esc(p.label)}</h2>
-        <form class="form" data-seo-f>
-          <label>Search title <small data-count-of="title"></small><input name="title" maxlength="90" data-count="60" value="${esc(cur.title ?? '')}" placeholder="${esc(p.label)} | {brand}"></label>
-          <label>Search description <small data-count-of="description"></small><textarea name="description" rows="2" maxlength="200" data-count="155">${esc(cur.description ?? '')}</textarea></label>
-          <label>Heading above the footer<input name="heading" maxlength="120" value="${esc(cur.heading ?? '')}"></label>
-          <label>Copy above the footer<textarea name="body" rows="10" maxlength="20000">${esc(cur.body ?? '')}</textarea></label>
-          <div class="seo-prev" data-seo-prev></div>
-          <div class="row-btns"><button class="btn gold sm">Save</button>${isSet(key) ? '<button type="button" class="btn ghost sm" data-seo-reset>Back to the launch copy</button>' : ''}</div>
-        </form>`);
+      const { panel, close } = modal(`<span class="kicker">SEO · ${esc(p.label)}</span><h2>${esc(p.label)}</h2>
+        <form class="form seo-ed" data-seo-f>
+          <section class="seo-sec"><h3>How it looks in Google</h3>
+            <div class="serp" data-serp><span class="serp-url">${esc(site.replace(/^https?:\/\//, ''))} › ${esc(p.path.split('/').join(' › ') || 'home')}</span><b class="serp-t" data-serp-t></b><span class="serp-d" data-serp-d></span></div>
+            <label>Title <small class="seo-c" data-count-of="title"></small><input name="title" maxlength="90" data-count="60" value="${esc(cur.title ?? '')}" placeholder="${esc(p.label)} | {brand}"></label>
+            <label>Description <small class="seo-c" data-count-of="description"></small><textarea name="description" rows="3" maxlength="200" data-count="155">${esc(cur.description ?? '')}</textarea></label>
+            <p class="muted small">Google shows about 60 characters of the title and 155 of the description. {brand} becomes the casino’s name.</p>
+          </section>
+          <section class="seo-sec"><h3>Text on the page</h3>
+            <p class="muted small">A short block at the bottom of the page, above the footer, for players and search engines. Players see the first lines and a “See more” button.</p>
+            <label>Heading<input name="heading" maxlength="120" value="${esc(cur.heading ?? '')}"></label>
+            <div class="seo-tools" role="toolbar" aria-label="Formatting"><button type="button" data-md="##">Heading</button><button type="button" data-md="**">Bold</button><button type="button" data-md="link">Link</button><button type="button" data-md="-">List</button></div>
+            <textarea name="body" rows="12" maxlength="20000" aria-label="Text">${esc(cur.body ?? '')}</textarea>
+          </section>
+          <section class="seo-sec seo-look"><h3>Preview</h3><div class="seo-page"><h2 data-seo-h></h2><div class="seo-prev" data-seo-prev></div></div></section>
+          <div class="row-btns">${isSet(key) ? '<button type="button" class="btn ghost sm" data-seo-reset>Back to the original text</button>' : ''}<span class="grow"></span><button class="btn gold sm">Save</button></div>
+        </form>`, { wide: true });
       const f = panel.querySelector<HTMLFormElement>('[data-seo-f]')!;
       counter(f);
-      const prev = () => (f.querySelector<HTMLElement>('[data-seo-prev]')!.innerHTML = renderText(fill((f.elements.namedItem('body') as HTMLTextAreaElement).value)));
+      const val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
+      const prev = () => {
+        f.querySelector<HTMLElement>('[data-seo-prev]')!.innerHTML = renderText(fill(val('body')));
+        f.querySelector<HTMLElement>('[data-seo-h]')!.textContent = fill(val('heading'));
+        const t = fill(val('title') || `${p.label} | {brand}`);
+        f.querySelector<HTMLElement>('[data-serp-t]')!.textContent = t.length > 60 ? t.slice(0, 59) + '…' : t;
+        const dsc = fill(val('description'));
+        f.querySelector<HTMLElement>('[data-serp-d]')!.textContent = dsc.length > 155 ? dsc.slice(0, 154) + '…' : dsc || 'Add a description: Google may make one up otherwise.';
+        f.querySelectorAll<HTMLElement>('.seo-c').forEach((c) => {
+          const [n, max] = (c.textContent ?? '0/0').split('/').map(Number);
+          c.classList.toggle('over', n! > max!);
+        });
+      };
+      // formatting buttons write the markdown for you, around what's selected
+      f.querySelectorAll<HTMLElement>('[data-md]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const ta = f.elements.namedItem('body') as HTMLTextAreaElement;
+          const [a, z] = [ta.selectionStart, ta.selectionEnd];
+          const sel = ta.value.slice(a, z) || (b.dataset.md === 'link' ? 'link text' : 'text');
+          const md = b.dataset.md!;
+          const out = md === '**' ? `**${sel}**` : md === 'link' ? `[${sel}](/casino/slots)` : md === '##' ? `\n## ${sel}\n` : `\n- ${sel}`;
+          ta.setRangeText(out, a, z, 'end');
+          ta.focus();
+          prev();
+        }),
+      );
       f.addEventListener('input', prev);
       prev();
       f.addEventListener('submit', async (e) => {
@@ -3580,7 +3703,7 @@ async function gameAccessHtml() {
   };
   return `<div class="card" data-ga data-op="${esc(op.id)}"><div class="card-h"><h2>Who can play each game</h2><span class="muted small">Switch a game off, close it for maintenance, hide it in some countries or keep it for some VIP levels</span></div>
     <table class="tbl"><thead><tr><th>Game</th><th>Status</th><th>VIP levels</th><th>Not offered in</th><th class="r">Biggest bet</th><th></th></tr></thead><tbody>
-    ${rows.map((g) => { const c = cfg(g.id); const st = c.enabled === false ? '<span class="pill">Off</span>' : c.maintenance ? '<span class="pill warn">Maintenance</span>' : '<span class="pill ok">On</span>'; return `<tr><td>${esc(g.name)}</td><td>${st}</td><td>${esc(who(c))}</td><td>${c.blockedCountries?.length ? esc(c.blockedCountries.join(', ')) : '<span class="muted">Nowhere</span>'}</td><td class="r num">${c.maxBetUsd ? usd(c.maxBetUsd * M) : '<span class="muted">Site limit</span>'}</td><td class="r">${can('operators:write') ? `<button class="btn ghost sm" data-ga-edit="${esc(g.id)}">Change</button>` : ''}</td></tr>`; }).join('')}
+    ${rows.map((g) => { const c = cfg(g.id); const st = c.enabled === false ? '<span class="pill">Off</span>' : c.maintenance ? '<span class="pill warn">Maintenance</span>' : '<span class="pill ok">On</span>'; return `<tr><td>${esc(g.name)}</td><td>${st}</td><td>${esc(who(c))}</td><td>${c.blockedCountries?.length ? c.blockedCountries.map((x) => `<span title="${esc(countryName(x))}">${flagOf(x)} ${esc(x)}</span>`).join(' ') : '<span class="muted">Nowhere</span>'}</td><td class="r num">${c.maxBetUsd ? usd(c.maxBetUsd * M) : '<span class="muted">Site limit</span>'}</td><td class="r">${can('operators:write') ? `<button class="btn ghost sm" data-ga-edit="${esc(g.id)}">Change</button>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
 function bindGameAccess(after: () => void) {
@@ -3602,18 +3725,19 @@ function bindGameAccess(after: () => void) {
           <label>Only from VIP level<select name="min">${lvOpts(c.minVipLevel || undefined, 'Everyone')}</select></label>
           <label>Only up to VIP level<select name="max">${lvOpts(c.maxVipLevel, 'No limit')}</select></label>
         </div>
-        <label>Not offered in <small>two-letter country codes, comma separated, e.g. GB, US, FR</small><input name="countries" value="${esc((c.blockedCountries ?? []).join(', '))}" placeholder="None"></label>
+        <label>Not offered in <small>players there don’t see it and can’t open it</small></label>${countryPicker('countries', c.blockedCountries ?? [])}
         <label>Biggest bet in this game ($) <small>empty uses the site limit</small><input name="maxBet" type="number" min="0" step="1" value="${c.maxBetUsd ?? ''}"></label>
         <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save</button></div>
       </form>`);
     panel.querySelector('[data-x]')!.addEventListener('click', close);
+    bindCountryPickers(panel);
     panel.querySelector<HTMLFormElement>('[data-gaf]')!.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = new FormData(ev.target as HTMLFormElement);
       const s2 = String(f.get('st'));
       const opt = (k: string) => (f.get(k) === '' ? null : Number(f.get(k)));
       try {
-        await call('setOperatorGame', { id: op.id, gameId: g.id, cfg: { enabled: s2 !== 'off', maintenance: s2 === 'maint', minVipLevel: opt('min') ?? 0, maxVipLevel: opt('max'), maxBetUsd: opt('maxBet') || null, blockedCountries: String(f.get('countries') ?? '').split(/[,\s]+/).filter(Boolean) } });
+        await call('setOperatorGame', { id: op.id, gameId: g.id, cfg: { enabled: s2 !== 'off', maintenance: s2 === 'maint', minVipLevel: opt('min') ?? 0, maxVipLevel: opt('max'), maxBetUsd: opt('maxBet') || null, blockedCountries: String(f.get('countries') ?? '').split(',').filter(Boolean) } });
         close();
         toast(`${g.name} saved`, 'ok');
         after();
@@ -3693,9 +3817,9 @@ async function riskPage(q: URLSearchParams) {
   const D = (v: number) => usd(Math.round(v * M));
   const TABS: [string, string, number][] = [['review', 'Big wins', r.bigWins.length], ['shared', 'Shared devices', r.shared.length], ['kyc', 'KYC waiting', r.kyc.length], ['status', 'Closed & excluded', r.status.length], ['locked', 'Locked out', r.locked.length]];
   const body: Record<string, string> = {
-    review: `<form class="toolbar" data-rk><label class="p3-dt"><span>Wins of at least</span><select name="b">${[100, 500, 1000, 5000].map((v) => `<option value="${v}" ${v === big ? 'selected' : ''}>$${num(v)}</option>`).join('')}</select></label>
+    review: `<div class="card rk-card"><form class="rk-bar" data-rk><b>Big wins</b><label class="p3-dt"><span>Wins of at least</span><select name="b">${[100, 500, 1000, 5000].map((v) => `<option value="${v}" ${v === big ? 'selected' : ''}>$${num(v)}</option>`).join('')}</select></label>
         <label class="p3-dt"><span>in the last</span><select name="d">${[1, 7, 30].map((v) => `<option value="${v}" ${v === days ? 'selected' : ''}>${v === 1 ? '24 hours' : `${v} days`}</option>`).join('')}</select></label></form>
-      <div class="card">${r.bigWins.length ? `<table class="tbl click"><thead><tr><th>When</th><th>Player</th><th>Game</th><th class="r">Bet</th><th class="r">Won</th><th class="r">×</th><th>Round</th></tr></thead><tbody>${r.bigWins.map((b) => `<tr><td class="muted nowrap">${dateTime(b.at)}</td><td>${link(b.player)}</td><td>${esc(gameName(b.gameId))}</td><td class="r num">${D(b.stakeUsd)}</td><td class="r num pos">${D(b.winUsd)}</td><td class="r num">${mult(b.x)}</td><td class="mono small"><a href="#/rounds?id=${encodeURIComponent(b.id)}">${esc(b.id.slice(0, 14))}…</a></td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No wins that big in this period.</div>'}</div>`,
+      <div>${r.bigWins.length ? `<table class="tbl click"><thead><tr><th>When</th><th>Player</th><th>Game</th><th class="r">Bet</th><th class="r">Won</th><th class="r">×</th><th>Round</th></tr></thead><tbody>${r.bigWins.map((b) => `<tr><td class="muted nowrap">${dateTime(b.at)}</td><td>${link(b.player)}</td><td>${esc(gameName(b.gameId))}</td><td class="r num">${D(b.stakeUsd)}</td><td class="r num pos">${D(b.winUsd)}</td><td class="r num">${mult(b.x)}</td><td class="mono small"><a href="#/rounds?id=${encodeURIComponent(b.id)}">${esc(b.id.slice(0, 14))}…</a></td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No wins that big in this period.</div>'}</div></div>`,
     shared: `<p class="muted small rk-note">Several accounts signing in from the same browser: often family or friends, sometimes one person with extra accounts for bonuses. Rain allows one account per device.</p>
       <div class="card">${r.shared.length ? `<table class="tbl"><thead><tr><th>Browser</th><th class="r">Accounts</th><th>Players</th><th>Last seen</th></tr></thead><tbody>${r.shared.map((d) => `<tr><td class="mono small">${esc(d.device)}…</td><td class="r num">${d.count}</td><td>${d.players.map(link).join(', ')}${d.count > d.players.length ? ` and ${d.count - d.players.length} more` : ''}</td><td class="muted nowrap">${d.lastAt ? ago(d.lastAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No shared browsers.</div>'}</div>`,
     kyc: `<p class="muted small rk-note">Players marked “KYC required”: withdrawals wait until their documents are checked. Open a player and use Security → Identity to mark them verified.</p>
@@ -4130,66 +4254,69 @@ async function toursPage() {
   });
 }
 
-type AlertRow = { key: string; level: 'critical' | 'warning' | 'info'; area: string; title: string; detail: string; link: string; at: number };
+type AlertRow = { id: string; rule: string; level: 'critical' | 'warning' | 'info'; area: string; title: string; detail: string; link: string; at: number; firstAt: number; count: number };
+type Channel = { id: string; kind: 'slack' | 'mattermost' | 'email'; name: string; target: string; on: boolean; levels: string[]; areas?: string[]; summary?: boolean };
 let alertArea = '';
-/** Home → Alerts: what needs a look now, most serious first, each with where to act; plus the morning summary */
+let alertOff = 0;
+const RULE_NAMES: Record<string, string> = { bigwin: 'big wins', rgloss: 'big daily losses', bigdep: 'large deposits', rgdep: 'fast repeat deposits', struct: 'deposits just under a limit', aml: 'withdrawals with little play', staffnew: 'new staff sign-ins', ipblock: 'blocked networks' };
+/** Home → Alerts: open alerts a page at a time, most serious first; where they're sent; the morning summary */
 async function alertsPage() {
   title('Alerts');
-  const [r, sum] = await Promise.all([
-    call<{ rules: Record<string, number>; alerts: AlertRow[]; counts: { critical: number; warning: number; info: number }; done: number }>('alerts'),
+  const PAGE = 30;
+  const [r, sum, chans] = await Promise.all([
+    call<{ rules: Record<string, number>; alerts: AlertRow[]; counts: { critical: number; warning: number; info: number }; areas: Record<string, number>; total: number }>('alerts', { area: alertArea || undefined, offset: alertOff, limit: PAGE }),
     call<{ day: string; ggr: number; ggrLastWeek: number; ngr: number; profit: number; wagered: number; bonus: number; deposits: number; withdrawals: number; signups: number; ftds: number; topGames: { gameId: string; ggr: number }[]; settings: { on: boolean; to: string[]; hourUtc: number } }>('dailySummary'),
+    can('settings:write') ? call<Channel[]>('alertChannels').catch(() => [] as Channel[]) : Promise.resolve([] as Channel[]),
   ]);
-  const AREAS_ = ['Money', 'Players', 'Games', 'Security', 'System', 'Marketing'];
   const apr = await call<{ id: string; playerId: string; amount: number; usd: number; reason: string; by: string; at: number }[]>('approvals').catch(() => []);
-  const list = r.alerts.filter((a) => !alertArea || a.area === alertArea);
+  const AREAS_ = ['Money', 'Players', 'Games', 'Security', 'System', 'Marketing'];
   const LV: Record<string, string> = { critical: 'Act now', warning: 'Look today', info: 'For your information' };
   const $u = (v: number) => usd(Math.round(v * M), true);
   const chg = sum.ggrLastWeek ? (sum.ggr - sum.ggrLastWeek) / Math.abs(sum.ggrLastWeek) : 0;
+  const shown = r.counts.critical + r.counts.warning + r.counts.info;
+  // the same kind of alert many times on this page: offer to clear them all at once
+  const kinds = new Map<string, number>();
+  for (const a of r.alerts) if (RULE_NAMES[a.rule]) kinds.set(a.rule, (kinds.get(a.rule) ?? 0) + 1);
+  const chanLine = (c: Channel) => `<div class="ch-row"><span class="ch-k ch-${c.kind}">${c.kind === 'email' ? 'Email' : c.kind === 'slack' ? 'Slack' : 'Mattermost'}</span><div><b>${esc(c.name)}</b><span class="muted small">${c.levels.map((l) => LV[l]).join(', ')}${c.areas?.length ? ` · ${c.areas.join(', ')}` : ' · every area'}${c.summary ? ' · morning summary' : ''}${c.on ? '' : ' · paused'}</span></div><div class="row-btns"><button class="btn ghost sm" data-ch-test="${esc(c.id)}">Send a test</button><button class="btn ghost sm" data-ch-edit="${esc(c.id)}">Edit</button></div></div>`;
   page(`
-    <div class="page-h"><p class="muted">Everything that needs a look, worked out from live data: money, players' safety (anti-money-laundering and responsible gambling), the games' maths, sign-in attacks and the server. Mark one done once you've dealt with it; it's hidden for the whole team.</p>
+    <div class="page-h"><p class="muted">What needs a look, raised as it happens: money, players' safety (anti-money-laundering and responsible gambling), the games' maths, sign-in attacks and the server. The same thing for the same player is raised once a day and counted after that, so the list stays readable however busy the casino gets.</p>
       ${can('settings:write') ? '<button class="btn ghost sm" data-al-rules>Alert rules</button>' : ''}</div>
     <section class="kpis three">
       <div class="kpi"><span>Act now</span><b class="${r.counts.critical ? 'neg' : ''}">${num(r.counts.critical)}</b><span class="delta muted">critical</span></div>
       <div class="kpi"><span>Look today</span><b>${num(r.counts.warning)}</b><span class="delta muted">warnings</span></div>
-      <div class="kpi"><span>For your information</span><b>${num(r.counts.info)}</b><span class="delta muted">${num(r.done)} dealt with</span></div>
+      <div class="kpi"><span>For your information</span><b>${num(r.counts.info)}</b><span class="delta muted">open</span></div>
     </section>
     ${apr.length ? `<div class="card"><div class="card-h"><h2>Waiting for a second person</h2><span class="muted small">Balance changes from the set amount need someone other than the person who asked</span></div>
       <table class="tbl"><tbody>${apr.map((a) => `<tr><td><b>${a.amount > 0 ? 'Add' : 'Take'} ${usd(Math.abs(Math.round(a.usd * M)))}</b><div class="muted small">“${esc(a.reason)}”</div></td><td><a class="lnk" href="#/players/${encodeURIComponent(a.playerId)}">${esc(a.playerId.split(':')[1] ?? a.playerId)}</a></td><td class="muted">Asked by ${esc(a.by)} · ${ago(a.at)}</td><td class="r nowrap">${can('wallet:adjust') ? `<button class="btn ghost sm" data-apr-no="${esc(a.id)}">Turn down</button> <button class="btn gold sm" data-apr-ok="${esc(a.id)}" ${a.by === me.email ? 'disabled title="Someone else has to approve your own request"' : ''}>Approve</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div class="p3-tabs" role="tablist">${['', ...AREAS_].map((a) => `<button role="tab" data-al-area="${a}" class="${a === alertArea ? 'on' : ''}">${a || 'All'} <small>${a ? r.alerts.filter((x) => x.area === a).length : r.alerts.length}</small></button>`).join('')}</div>
-    <div class="al-list">${list.length ? list.map((a) => `<div class="al al-${a.level}"><i class="al-dot" aria-hidden="true"></i>
-        <div class="al-t"><span class="al-meta">${LV[a.level]} · ${esc(a.area)} · ${ago(a.at)}</span><b>${esc(a.title)}</b><p>${esc(a.detail)}</p></div>
-        <div class="al-acts"><a class="btn ghost sm" href="${esc(a.link)}">Open</a>${can('players:write') ? `<button class="btn ghost sm" data-al-done="${esc(a.key)}">Done</button>` : ''}</div></div>`).join('') : `<div class="card"><div class="empty small">Nothing needs a look${alertArea ? ` in ${esc(alertArea)}` : ''}. New alerts appear here, and as a number next to Alerts in the menu.</div></div>`}</div>
+    <div class="p3-tabs" role="tablist">${['', ...AREAS_].map((a) => `<button role="tab" data-al-area="${a}" class="${a === alertArea ? 'on' : ''}">${a || 'All'} <small>${num(a ? r.areas[a] ?? 0 : Object.values(r.areas).reduce((x, y) => x + y, 0))}</small></button>`).join('')}</div>
+    ${[...kinds].filter(([, n]) => n >= 3).map(([k, n]) => `<div class="al-bulk"><span>${n}+ ${esc(RULE_NAMES[k]!)} open.</span><button class="btn ghost sm" data-al-rule="${esc(k)}">Mark all ${esc(RULE_NAMES[k]!)} done</button></div>`).join('')}
+    <div class="al-list">${r.alerts.length ? r.alerts.map((a) => `<div class="al al-${a.level}"><i class="al-dot" aria-hidden="true"></i>
+        <div class="al-t"><span class="al-meta">${LV[a.level]} · ${esc(a.area)} · ${ago(a.at)}${a.count > 1 ? ` · ${num(a.count)} times since ${ago(a.firstAt)}` : ''}</span><b>${esc(a.title)}</b><p>${esc(a.detail)}</p></div>
+        <div class="al-acts"><a class="btn ghost sm" href="${esc(a.link)}">Open</a>${can('players:write') ? `<button class="btn ghost sm" data-al-done="${esc(a.id)}">Done</button>` : ''}</div></div>`).join('') : `<div class="card"><div class="empty small">Nothing needs a look${alertArea ? ` in ${esc(alertArea)}` : ''}. New alerts appear here, and as a number next to Alerts in the menu.</div></div>`}</div>
+    ${shown > PAGE ? `<div class="al-pager"><button class="btn ghost sm" data-al-pg="-1" ${alertOff ? '' : 'disabled'}>Newer</button><span class="muted small">${num(alertOff + 1)}–${num(Math.min(shown, alertOff + PAGE))} of ${num(shown)}</span><button class="btn ghost sm" data-al-pg="1" ${alertOff + PAGE < shown ? '' : 'disabled'}>Older</button></div>` : ''}
+    ${can('settings:write') ? `<div class="card"><div class="card-h"><h2>Send alerts to</h2><button class="btn ghost sm" data-ch-add>Add a channel</button></div>
+      <p class="muted small">Slack or Mattermost channels, and email groups. Each gets the alerts you choose, by how serious and by area. Only new alerts are sent, not every repeat.</p>
+      ${chans.length ? `<div class="ch-list">${chans.map(chanLine).join('')}</div>` : '<div class="empty small">No channels yet. Add your team’s Slack or Mattermost channel, or an email group.</div>'}</div>` : ''}
     <div class="card"><div class="card-h"><h2>Morning summary</h2><span class="muted small">Yesterday, ${esc(new Date(sum.day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }))} (UTC)</span></div>
       <div class="ms-grid">
-        <div><span>GGR</span><b>${$u(sum.ggr)}</b><small class="${chg < 0 ? 'neg' : 'pos'}">${sum.ggrLastWeek ? `${chg >= 0 ? '+' : ''}${Math.round(chg * 100)}% on last week` : '—'}</small></div>
-        <div><span>Profit</span><b>${$u(sum.profit)}</b><small>after ${$u(sum.bonus)} bonuses</small></div>
+        <div><span>GGR</span><b>${$u(sum.ggr)}</b><small class="${chg < 0 ? 'neg' : 'pos'}">${sum.ggrLastWeek ? `${chg >= 0 ? '+' : ''}${Math.round(chg * 100)}% on last week` : 'No week-earlier figure yet'}</small></div>
+        <div><span>Profit</span><b class="${sum.profit < 0 ? 'neg' : ''}">${$u(sum.profit)}</b><small>after ${$u(sum.bonus)} bonuses</small></div>
         <div><span>Wagered</span><b>${$u(sum.wagered)}</b><small>&nbsp;</small></div>
         <div><span>Deposits</span><b>${$u(sum.deposits)}</b><small>${$u(sum.withdrawals)} withdrawn</small></div>
         <div><span>New players</span><b>${num(sum.signups)}</b><small>${num(sum.ftds)} first deposits</small></div>
         <div><span>Top game</span><b>${sum.topGames[0] ? esc(gameName(sum.topGames[0].gameId)) : '—'}</b><small>${sum.topGames[0] ? `${$u(sum.topGames[0].ggr)} GGR` : '&nbsp;'}</small></div>
       </div>
       <form class="ms-set" data-ms>
-        <label class="tgl"><input type="checkbox" name="on" ${sum.settings.on ? 'checked' : ''} ${can('settings:write') ? '' : 'disabled'}><span>Email it each morning</span></label>
-        <input name="to" value="${esc(sum.settings.to.join(', '))}" placeholder="you@rawcasino.com, partner@…" ${can('settings:write') ? '' : 'disabled'}>
-        <label class="ms-h">at <select name="hour" ${can('settings:write') ? '' : 'disabled'}>${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sum.settings.hourUtc ? 'selected' : ''}>${String(h).padStart(2, '0')}:00 UTC</option>`).join('')}</select></label>
+        <label class="tgl"><input type="checkbox" name="on" ${sum.settings.on ? 'checked' : ''} ${can('settings:write') ? '' : 'disabled'}><span>Send it each morning at</span></label>
+        <select name="hour" ${can('settings:write') ? '' : 'disabled'}>${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sum.settings.hourUtc ? 'selected' : ''}>${String(h).padStart(2, '0')}:00 UTC</option>`).join('')}</select>
+        <input name="to" value="${esc(sum.settings.to.join(', '))}" placeholder="Also email: you@rawcasino.com" ${can('settings:write') ? '' : 'disabled'}>
         ${can('settings:write') ? '<button class="btn ghost sm">Save</button>' : ''}
       </form>
-      <p class="muted small">The email goes out once an email provider is connected (Resend or Postmark, on Render). Until then the summary is always here.</p>
+      <p class="muted small">It goes to these emails and to every channel above with “morning summary” ticked. Sending needs the casino server on Render (and an email provider for email).</p>
     </div>`);
-  $$('[data-apr-ok],[data-apr-no]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      const ok = b.hasAttribute('data-apr-ok');
-      try {
-        await call('decideApproval', { id: b.dataset.aprOk ?? b.dataset.aprNo, approve: ok });
-        toast(ok ? 'Approved: the balance has changed' : 'Turned down', 'ok');
-        void alertsPage();
-        void refreshAlertCount();
-      } catch (er) {
-        toast(errMsg(er), 'err');
-      }
-    }),
-  );
-  $$('[data-al-area]').forEach((b) => b.addEventListener('click', () => ((alertArea = b.dataset.alArea!), void alertsPage())));
+  const reload = () => void alertsPage();
+  $$('[data-al-area]').forEach((b) => b.addEventListener('click', () => ((alertArea = b.dataset.alArea!), (alertOff = 0), reload())));
+  $$('[data-al-pg]').forEach((b) => b.addEventListener('click', () => ((alertOff = Math.max(0, alertOff + Number(b.dataset.alPg) * PAGE)), reload())));
   $$('[data-al-done]').forEach((b) =>
     b.addEventListener('click', async () => {
       try {
@@ -4197,6 +4324,28 @@ async function alertsPage() {
         b.closest('.al')?.remove();
         void refreshAlertCount();
         toast('Marked done', 'ok');
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
+  $$('[data-al-rule]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (!(await confirmDialog(`Mark every open alert about ${RULE_NAMES[b.dataset.alRule!]} done?`, 'Mark all done'))) return;
+      const res = await call<{ done: number }>('alertDoneRule', { rule: b.dataset.alRule });
+      toast(`${num(res.done)} marked done`, 'ok');
+      void refreshAlertCount();
+      reload();
+    }),
+  );
+  $$('[data-apr-ok],[data-apr-no]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const ok = b.hasAttribute('data-apr-ok');
+      try {
+        await call('decideApproval', { id: b.dataset.aprOk ?? b.dataset.aprNo, approve: ok });
+        toast(ok ? 'Approved: the balance has changed' : 'Turned down', 'ok');
+        reload();
+        void refreshAlertCount();
       } catch (er) {
         toast(errMsg(er), 'err');
       }
@@ -4212,9 +4361,63 @@ async function alertsPage() {
       toast(errMsg(er), 'err');
     }
   });
+  const editChan = (c?: Channel) => {
+    const LVL: [string, string][] = [['critical', 'Act now'], ['warning', 'Look today'], ['info', 'For your information']];
+    const { panel, close } = modal(`<span class="kicker">Alerts</span><h3>${c ? `Edit ${esc(c.name)}` : 'Add a channel'}</h3>
+      <form class="form" data-chf>
+        <div class="pgrid">
+          <label>Where<select name="kind">${[['slack', 'Slack channel'], ['mattermost', 'Mattermost channel'], ['email', 'Email group']].map(([v, l]) => `<option value="${v}" ${(c?.kind ?? 'slack') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Name<input name="name" value="${esc(c?.name ?? '')}" maxlength="40" required placeholder="#casino-alerts"></label>
+        </div>
+        <label><span data-ch-lbl>${c?.kind === 'email' ? 'Email addresses' : 'Incoming webhook address'}</span> <small data-ch-hint>${c?.kind === 'email' ? 'separated by commas' : 'In Slack: Apps → Incoming Webhooks → Add to a channel. In Mattermost: Integrations → Incoming Webhooks. It’s a secret, so it’s never shown again.'}</small><input name="target" value="${c ? esc(c.target) : ''}" placeholder="${c?.kind === 'email' ? 'ops@rawcasino.com, you@…' : 'https://hooks.slack.com/services/…'}" ${c ? '' : 'required'}></label>
+        <label>Which alerts</label>
+        <div class="chk">${LVL.map(([v, l]) => `<label><input type="checkbox" name="levels" value="${v}" ${(c?.levels ?? ['critical', 'warning']).includes(v) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+        <label>Only these areas <small>none ticked: every area</small></label>
+        <div class="chk">${AREAS_.map((a) => `<label><input type="checkbox" name="areas" value="${a}" ${(c?.areas ?? []).includes(a) ? 'checked' : ''}> ${a}</label>`).join('')}</div>
+        <div class="chk"><label><input type="checkbox" name="summary" ${c?.summary ? 'checked' : ''}> Also send the morning summary here</label><label><input type="checkbox" name="on" ${c?.on !== false ? 'checked' : ''}> On</label></div>
+        <div class="row-btns">${c ? '<button type="button" class="btn ghost sm" data-ch-del>Remove</button>' : ''}<span class="grow"></span><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save</button></div>
+      </form>`, { wide: true });
+    const f = panel.querySelector<HTMLFormElement>('[data-chf]')!;
+    f.kind.addEventListener('change', () => {
+      const em = f.kind.value === 'email';
+      panel.querySelector('[data-ch-lbl]')!.textContent = em ? 'Email addresses' : 'Incoming webhook address';
+      panel.querySelector('[data-ch-hint]')!.textContent = em ? 'separated by commas' : 'In Slack: Apps → Incoming Webhooks → Add to a channel. In Mattermost: Integrations → Incoming Webhooks.';
+    });
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector('[data-ch-del]')?.addEventListener('click', async () => {
+      await call('deleteAlertChannel', { id: c!.id });
+      close();
+      toast('Channel removed', 'ok');
+      reload();
+    });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const d = new FormData(f);
+      try {
+        await call('saveAlertChannel', { channel: { id: c?.id, kind: d.get('kind'), name: d.get('name'), target: d.get('target'), levels: d.getAll('levels'), areas: d.getAll('areas'), summary: d.has('summary'), on: d.has('on') } });
+        close();
+        toast('Channel saved', 'ok');
+        reload();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  };
+  document.querySelector('[data-ch-add]')?.addEventListener('click', () => editChan());
+  $$('[data-ch-edit]').forEach((b) => b.addEventListener('click', () => editChan(chans.find((x) => x.id === b.dataset.chEdit))));
+  $$('[data-ch-test]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        await call('testAlertChannel', { id: b.dataset.chTest });
+        toast('Test sent: check the channel', 'ok');
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
   document.querySelector('[data-al-rules]')?.addEventListener('click', () => {
     const R = r.rules;
-    const F: [string, string][] = [['bigWinUsd', 'A single win of at least ($)'], ['gameLossUsd', 'The casino losing on one game in 24 hours ($)'], ['ggrDropPct', 'GGR down on the same time last week (%)'], ['rtpDriftPts', 'A game paying back more than its maths by (points, over 7 days)'], ['bigDepositUsd', 'A deposit of at least ($)'], ['playerLossUsd', 'A player losing in 24 hours ($)'], ['depositsPerHour', 'Deposits in one hour by one player'], ['withdrawalWaitH', 'Withdrawals waiting longer than (hours)'], ['failedSignins', 'Failed sign-ins in an hour']];
+    const F: [string, string][] = [['bigWinUsd', 'A single win of at least ($)'], ['gameLossUsd', 'The casino down on one game today ($)'], ['ggrDropPct', 'GGR down on the same time last week (%)'], ['rtpDriftPts', 'A game paying back more than its maths by (points, over 7 days)'], ['bigDepositUsd', 'A deposit of at least ($)'], ['playerLossUsd', 'A player losing in one day ($)'], ['depositsPerHour', 'Deposits in one hour by one player'], ['withdrawalWaitH', 'Withdrawals waiting longer than (hours)'], ['failedSignins', 'Failed sign-ins in an hour']];
     const { panel, close } = modal(`<span class="kicker">Alerts</span><h3>When to alert</h3><form class="form pgrid" data-ar>${F.map(([k, l]) => `<label>${l}<input name="${k}" type="number" min="0" step="any" value="${R[k]}"></label>`).join('')}<div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save</button></div></form>`, { wide: true });
     panel.querySelector('[data-x]')!.addEventListener('click', close);
     panel.querySelector<HTMLFormElement>('[data-ar]')!.addEventListener('submit', async (e) => {
@@ -4223,7 +4426,7 @@ async function alertsPage() {
         await call('alertRules', { patch: Object.fromEntries([...new FormData(e.target as HTMLFormElement).entries()].map(([k, v]) => [k, Number(v)])) });
         close();
         toast('Alert rules saved', 'ok');
-        void alertsPage();
+        reload();
       } catch (er) {
         toast(errMsg(er), 'err');
       }
@@ -4347,8 +4550,8 @@ async function siteStatusPage() {
     <section class="cols2">
       <form class="card form" data-ssc>
         <div class="card-h"><h2>Countries you don't serve</h2></div>
-        <p class="muted small">Visitors from these countries see a page saying the casino isn't available there, and can't sign up, sign in or play. Two-letter codes, e.g. US, FR, NL. For one game only, use Games → Who can play.</p>
-        <label>Countries<input name="countries" value="${esc((r.site.blockedCountries ?? []).join(', '))}" placeholder="None" ${dis}></label>
+        <p class="muted small">Visitors from these countries see a page saying the casino isn't available there, and can't sign up, sign in or play. For one game only, use Games → Who can play.</p>
+        ${countryPicker('countries', r.site.blockedCountries ?? [], !w)}
         ${w ? '<div class="row-btns"><button class="btn gold sm">Save countries</button></div>' : ''}
       </form>
       <form class="card form" data-sst>
@@ -4373,10 +4576,11 @@ async function siteStatusPage() {
   };
   fm.addEventListener('submit', (e) => (e.preventDefault(), void saveM((e.submitter as HTMLElement | null)?.hasAttribute('data-ssm-on') ? true : !!m.on)));
   fm.querySelector('[data-ssm-off]')?.addEventListener('click', () => void saveM(false));
+  bindCountryPickers($('[data-ssc]'));
   $('[data-ssc]').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await call('updateSite', { patch: { blockedCountries: String(new FormData(e.target as HTMLFormElement).get('countries') ?? '').split(/[,\s]+/).filter(Boolean) } });
+      await call('updateSite', { patch: { blockedCountries: String(new FormData(e.target as HTMLFormElement).get('countries') ?? '').split(',').filter(Boolean) } });
       toast('Countries saved', 'ok');
       void siteStatusPage();
     } catch (er) {

@@ -52,6 +52,8 @@ export interface Content {
   footer: Footer | null;
   /** the big block at the top of Home for visitors; null: the launch hero */
   hero?: Hero | null;
+  /** the activity feed under the carousels (live bets, big wins, race board); unset is shown */
+  feed?: { on: boolean };
 }
 
 /** Home's hero: a small line above, the headline (a new line where you press Enter), the text, the button and the art.
@@ -93,6 +95,7 @@ export function mergeContent(stored?: Partial<Content>): Content {
     casinoRows: stored?.casinoRows?.length ? stored.casinoRows : DEFAULT_ROWS,
     footer: stored?.footer ?? null,
     hero: stored?.hero ?? null,
+    feed: stored?.feed ?? { on: true },
   };
 }
 
@@ -146,6 +149,7 @@ export function validateContent(c: Content, gameIds: Set<string>): Content {
       for (const g of r.games ?? []) if (!gameIds.has(g)) bad(`${r.title}: game ${g} not found`);
     }
   }
+  if (c.feed !== undefined && (typeof c.feed !== 'object' || typeof c.feed.on !== 'boolean')) bad('Activity feed: on or off');
   if (c.hero) {
     const h = c.hero;
     text(h.kicker, 40, 'Hero: small line', false);
