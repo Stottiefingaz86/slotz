@@ -444,6 +444,59 @@ const gamePath = (name: string, id: string) => `casino/games/${slugifyName(name)
 const slugifyName = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
 /**
+ * Reads that every spin makes but that rarely change (the site's settings, the operator, the games) are kept in
+ * memory for a few seconds. A write through the platform updates the copy at once; other servers see it within the
+ * few seconds. Each read hands out its own copy, so a caller changing it can't change the cache.
+ */
+type Coll = import('./types.js').Coll;
+const CACHED: ReadonlySet<string> = new Set(['settings', 'operators', 'games']);
+const CACHE_MS = 10_000;
+function cachedReads(store: Store): Store {
+  const one = new Map<string, { at: number; v: unknown }>();
+  let allGames: { at: number; v: unknown } | null = null;
+  const copy = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
+  return new Proxy(store, {
+    get(t, k) {
+      const real = (t as unknown as Record<string | symbol, unknown>)[k];
+      if (k === 'get')
+        return async (c: Coll, id: string) => {
+          if (!CACHED.has(c)) return (real as Store['get']).call(t, c, id);
+          const key = `${c}:${id}`;
+          const hit = one.get(key);
+          if (hit && Date.now() - hit.at < CACHE_MS) return copy(hit.v);
+          const v = await (real as Store['get']).call(t, c, id);
+          one.set(key, { at: Date.now(), v: copy(v) });
+          return v;
+        };
+      if (k === 'put')
+        return async (c: Coll, v: { id: string }) => {
+          await (real as Store['put']).call(t, c, v as never);
+          if (CACHED.has(c)) one.set(`${c}:${v.id}`, { at: Date.now(), v: copy(v) });
+          if (c === 'games') allGames = null;
+        };
+      if (k === 'del')
+        return async (c: Coll, id: string) => {
+          await (real as (c: Coll, id: string) => Promise<void>).call(t, c, id);
+          one.delete(`${c}:${id}`);
+          if (c === 'games') allGames = null;
+        };
+      if (k === 'list')
+        return async (c: Coll, q?: Record<string, unknown>) => {
+          // the whole game list (no filter) is read on every spin
+          if (c === 'games' && (!q || Object.keys(q).length === 0)) {
+            if (allGames && Date.now() - allGames.at < CACHE_MS) return copy(allGames.v);
+            const v = await (real as Store['list']).call(t, c, q as never);
+            allGames = { at: Date.now(), v: copy(v) };
+            return v;
+          }
+          return (real as Store['list']).call(t, c, q as never);
+        };
+      return typeof real === 'function' ? (real as (...a: unknown[]) => unknown).bind(t) : real;
+    },
+  });
+}
+
+/**
  * Is a game's payout explained by luck? Given turnover, wins, the maths' expected wins, rounds and the game's per-round
  * standard deviation (in multiples of the bet), the RTP's standard error is about sd / sqrt(rounds). Returns the RTPs,
  * the range luck usually covers (±2 standard errors), how many standard errors over it is, and a verdict:
@@ -474,7 +527,7 @@ export class Platform {
 
   private opts: { publicUrl?: string; playerAuth?: boolean; sessionSecret?: string; breachCheck?: boolean; webauthn?: { rpId?: string; origins?: string[] }; requireStaffMfa?: boolean };
   constructor(deps: PlatformDeps) {
-    this.store = deps.store;
+    this.store = cachedReads(deps.store);
     this.books = deps.books;
     this.internal = new InternalWallet(deps.store);
     this.seamless = deps.seamless;
