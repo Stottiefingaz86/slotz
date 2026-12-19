@@ -1504,7 +1504,29 @@ export class Platform {
     // still open to this player until their first deposit
     const p = operatorId && externalId ? await this.store.get('players', `${operatorId}:${externalId}`) : undefined;
     // an Original takes free bets, a slot free spins: the offer says which
-    return { ...w, gameName: g?.name ?? w.gameId, kind: g && BOOKLESS_MECHANICS.includes(g.mechanic) ? ('bets' as const) : ('spins' as const), eligible: w.enabled && !p?.firstDepositAt };
+    return { ...w, gameName: g?.name ?? w.gameId, kind: g && BOOKLESS_MECHANICS.includes(g.mechanic) ? ('bets' as const) : ('spins' as const), eligible: w.enabled && !p?.firstDepositAt, deposited: !!p?.firstDepositAt, next: p?.firstDepositAt ? await this.nextDepositOffer(p).catch(() => null) : null };
+  }
+  /** after the first deposit, the welcome offer is gone: what's on offer for this player's next deposit (a running
+   *  deposit campaign for that deposit number that they qualify for), or null */
+  private async nextDepositOffer(p: Player) {
+    const prof = (await this.store.get('profiles', p.id)) ?? undefined;
+    const n = (prof?.deposits.count ?? 1) + 1;
+    const segs = await this.segments();
+    const c = (await this.campaigns()).find((x) => {
+      if (x.kind !== 'deposit' || !this.campaignLive(x) || x.depositNo !== n || p.campaigns?.[x.id]) return false;
+      const seg = x.segmentId ? segs.find((s) => s.id === x.segmentId) : undefined;
+      if (x.segmentId && !seg) return false;
+      return !seg || segMatch(seg, segFacts(p, prof, this.now()));
+    });
+    if (!c) return null;
+    const ord = n === 2 ? 'second' : n === 3 ? 'third' : `${n}th`;
+    if (c.reward.type === 'spins') {
+      const g = await this.store.get('games', c.reward.gameIds[0] ?? '');
+      const bets = !!g && BOOKLESS_MECHANICS.includes(g.mechanic);
+      return { campaignId: c.id, depositNo: n, ord, minUsd: c.minUsd ?? 0, title: `${c.reward.count} free ${bets ? 'bets' : 'spins'}`, sub: `On ${g?.name ?? 'our games'} with your ${ord} deposit${c.minUsd ? ` of $${c.minUsd}+` : ''}`, gameId: g?.id ?? null };
+    }
+    const title = c.reward.pct ? `${c.reward.pct}% back` : `$${c.reward.usd ?? 0} cash`;
+    return { campaignId: c.id, depositNo: n, ord, minUsd: c.minUsd ?? 0, title, sub: `${c.reward.pct ? `Up to $${c.reward.capUsd ?? 0} on` : 'With'} your ${ord} deposit${c.minUsd ? ` of $${c.minUsd}+` : ''}`, gameId: null };
   }
   /** first deposit made: grant the welcome spins (once per player) */
   private async grantWelcome(op: Operator, p: Player, currency: string, amountUsd: number) {

@@ -5934,3 +5934,33 @@ body:has(.modal) .xr-alert { display: none !important; }
 .rb-btag b { font-family: 'Unbounded Variable', sans-serif; font-weight: 900; font-size: 13px; }
 .rw-hero.boosted .bst-storm, .rw-hero.boosted .bst-flash, .rw-hero.boosted .bst-charge { position: absolute; z-index: 1; }
 .rw-hero.boosted > :not(.bst-storm):not(.bst-flash):not(.bst-charge) { position: relative; z-index: 2; }
+
+/* ---- orange + hot red, with foil: a holographic sheen runs across the boost's surfaces */
+.bst-card .ob-sticker, .bsp-art .ob-sticker, .gbn-badge.k-boost {
+  color: #2a0008;
+  background: linear-gradient(115deg, rgba(255, 196, 120, .92), rgba(255, 110, 40, .9) 35%, rgba(255, 40, 80, .9) 70%, rgba(255, 150, 200, .9)), var(--pk-holo, linear-gradient(115deg, #ffd1e8, #d9c8ff, #c8ecff)) center / 300% 300%;
+  background-blend-mode: hard-light, normal; animation: tag-holo 7s ease-in-out infinite alternate; }
+.rw-hero.boosted { background: linear-gradient(115deg, #3a1410 0%, #4a1214 45%, #2c0e18 100%); }
+.rw-hero.boosted::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgba(255, 170, 210, .14) 42%, rgba(200, 220, 255, .12) 50%, rgba(255, 200, 120, .14) 58%, transparent 70%); background-size: 260% 100%; animation: bst-foil 4.5s ease-in-out infinite; }
+@keyframes bst-foil { 0% { background-position: 120% 0; } 100% { background-position: -40% 0; } }
+.rw-hero.boosted .rw-hero-ic, .rb-pill.boosted .rb-coin2, .bst-ic { background: conic-gradient(from 210deg, #ffc46b, #ff6a1f, #ff1f4b, #ff7ab8, #d9b8ff, #ffc46b); color: #2a0008; }
+.rw-hero.boosted .rw-hero-t b { background: linear-gradient(100deg, #fff1e6, #ffc46b 45%, #ff7a8c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rw-hero-clock i, .rb-bst i { background: linear-gradient(115deg, #ffc46b, #ff6a1f 45%, #ff1f4b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bsp-bar > i { background: linear-gradient(90deg, #ffb14d, #ff6a1f, #ff1f4b, #ff7ab8); }
+.bst-charge { background: radial-gradient(70% 55% at 30% 0%, rgba(255, 120, 50, .2), transparent 70%), radial-gradient(60% 50% at 85% 0%, rgba(255, 40, 90, .2), transparent 70%); }
+.bst-shade { background: linear-gradient(90deg, rgba(24, 6, 10, .8) 0%, rgba(24, 6, 10, .45) 45%, rgba(24, 6, 10, 0) 70%), linear-gradient(0deg, rgba(16, 4, 8, .7), rgba(16, 4, 8, 0) 50%); }
+.rw-bsts .rw-row.rw-bst { background: linear-gradient(90deg, rgba(255, 90, 50, .12), rgba(255, 30, 75, .06) 60%, transparent); }
+@media (prefers-reduced-motion: reduce) { .rw-hero.boosted::before { animation: none; } }
+
+/* Rewards card while supercharged: vibrant hot red into orange, a strong foil sheen, white text */
+.rw-hero.boosted { background: linear-gradient(115deg, #c8102e 0%, #ee2a24 38%, #ff5a1a 70%, #ff8a1f 100%); }
+.rw-hero.boosted::before { background: linear-gradient(105deg, transparent 28%, rgba(255, 190, 230, .32) 40%, rgba(210, 225, 255, .28) 50%, rgba(255, 230, 170, .3) 60%, transparent 72%); background-size: 260% 100%; }
+.rw-hero.boosted .rw-hero-t b { background: none; -webkit-text-fill-color: #fff; color: #fff; }
+.rw-hero.boosted .rw-hero-t small, .rw-hero.boosted s { color: rgba(255, 255, 255, .85); -webkit-text-fill-color: rgba(255, 255, 255, .8); }
+.rw-hero.boosted .rw-hero-ic { background: #2a0a10; }
+.rw-hero.boosted .rw-hero-ic .holo-bolt { width: 24px; height: 24px; }
+.rw-hero.boosted .rw-hero-clock { background: rgba(40, 6, 12, .55); }
+.rw-hero.boosted .rw-amt { color: #fff; }
+.bst-ic { background: #2a0a10 !important; }
+.bst-ic::before { display: none; }
+.ob-sticker .holo-bolt { width: 15px; height: 15px; }

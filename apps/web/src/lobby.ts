@@ -1070,7 +1070,7 @@ function signIn(mode: 'in' | 'up') {
  *   1 email + password (and 18+), 2 username + the 6-digit email code, 3 welcome, then deposit, then pick a game.
  * On the Real Site every step is checked by the platform; the demo walks the same screens with play money.
  */
-type Welcome = { gameId: string; gameName: string; count: number; betUsd: number; minUsd: number; kind?: 'spins' | 'bets' };
+type Welcome = { gameId: string; gameName: string; count: number; betUsd: number; minUsd: number; kind?: 'spins' | 'bets'; deposited?: boolean; next?: { title: string; sub: string; gameId: string | null; depositNo: number } | null };
 let welcome: Welcome = { gameId: 'thunder-wheel', gameName: 'Power Monger', count: 50, betUsd: 0.2, minUsd: 20 };
 /** a slot gives free spins, an Original (Roulette, Plinko …) free bets */
 const wWord = (w: { kind?: string }) => (w.kind === 'bets' ? 'free bets' : 'free spins');
@@ -2279,6 +2279,14 @@ const HOME_BANNERS: Banner[] = [
 /** the welcome banner says what the offer is today (count, free spins or free bets, the deposit) and shows its game */
 function welcomeBanner(b: Banner): Banner {
   if (b.kind !== 'custom' || b.id !== 'welcome') return b;
+  // already deposited: the first-deposit offer makes no sense. Show the next deposit's offer if one is running,
+  // otherwise no banner at all
+  if (signedIn() && welcome.deposited) {
+    const nx = welcome.next;
+    if (!nx) return { ...b, on: false };
+    const g = nx.gameId ? byId(nx.gameId) : undefined;
+    return { ...b, title: nx.title, sub: nx.sub, image: g?.promo ?? b.image, cta: 'Deposit' };
+  }
   const g = byId(welcome.gameId);
   return { ...b, title: `${welcome.count} ${wWord(welcome)}`, sub: `On ${g?.name ?? welcome.gameName} with your first $${welcome.minUsd} deposit`, image: g?.promo ?? b.image };
 }
@@ -2400,7 +2408,7 @@ function flyCoins(earned: number) {
   // during a rakeback boost the pill says so, with the time left ticking down
   const bx = rakebackBoost();
   // the usual silver pill; during a boost it adds a small dark tag with the bolt, X2 and the time left
-  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg('holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>${bx ? `<span class="rb-btag">${HOLO_BOLT}<b>X${bx.x}</b><span data-bst-clock="${esc(bx.id)}">${boostClock(bx)}</span></span>` : ''}`;
+  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg('holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>${bx ? `<span class="rb-btag">${foilBolt()}<b>X${bx.x}</b><span data-bst-clock="${esc(bx.id)}">${boostClock(bx)}</span></span>` : ''}`;
   document.body.appendChild(pill);
   const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
   requestAnimationFrame(() => pill.classList.add('in'));
@@ -2566,10 +2574,10 @@ function renderRewards() {
   // (a running rakeback boost is on the rakeback card itself, so it gets no row of its own)
   const bRows = boostsNow().filter((b) => !(b.kind === 'rakeback' && rbx && b.id === rbx.id)).map((b) => {
     const live = boostLive(b);
-    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
+    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${foilBolt()}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
   // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${rbx ? foilBolt() : svg('holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -2998,14 +3006,17 @@ function rakebackBoost(now = Date.now()) {
 /** the art behind a boost: one game's own art when it's on that game, else the rakeback coins or the VIP cards */
 function boostArt(b: LobbyBoost) {
   const g = b.games.length === 1 ? byId(b.games[0]!.id) : undefined;
-  return g?.promo ?? (b.kind === 'rakeback' ? 'art/banners/rewards.jpg?v=3' : 'art/banners/vip-match.jpg?v=2');
+  return g?.promo ?? (b.kind === 'rakeback' ? 'art/banners/rewards-hot.jpg' : 'art/banners/vip-match.jpg?v=2');
 }
 const boostKindL = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-ups');
 const boostKind = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-up bonus');
 /** the multiplier as a holographic sticker (×2, ×10) */
 let boostSvgN = 0;
 /** the bolt in holographic foil (the same colours as the X2) */
-const HOLO_BOLT = '<svg class="ic holo-bolt" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="hbolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd08a"/><stop offset=".45" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ff4a1a"/></linearGradient></defs><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="url(#hbolt)" stroke="none"/></svg>';
+let foilBoltN = 0;
+/** the bolt in foil: a shimmering holographic gradient (white, pink, lilac, ice) that drifts across it */
+const foilBolt = (cls = '') => { const k = `fb${++foilBoltN}`; return `<svg class="ic holo-bolt ${cls}" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="${k}" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#ffb8e6"/><stop offset=".5" stop-color="#b9a4ff"/><stop offset=".75" stop-color="#9fe2ff"/><stop offset="1" stop-color="#ffffff"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.6 .6;0 0" dur="3s" repeatCount="indefinite"/></linearGradient></defs><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="url(#${k})" stroke="rgba(60,10,20,.55)" stroke-width=".8" stroke-linejoin="round"/></svg>`; };
+const HOLO_BOLT = foilBolt();
 /** the multiplier: "X2" in holographic foil, a bright sweep gliding across it and sparkles twinkling round it */
 function boostX(b: LobbyBoost, cls = '') {
   const t = `X${b.x}`;
@@ -3017,12 +3028,12 @@ function boostX(b: LobbyBoost, cls = '') {
   return `<span class="bst-stamp ${cls}${t.length > 2 ? ' long' : ''}"><svg class="bst-num" viewBox="-30 -24 ${w + 60} 166" aria-hidden="true">
     <defs>
       <!-- holographic foil: metallic bands of pink, violet, ice and mint with white highlights, drifting slowly -->
-      <linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#fff4e0"/><stop offset=".16" stop-color="#ffc46b"/><stop offset=".34" stop-color="#ff8a1f"/><stop offset=".5" stop-color="#ff5a1a"/><stop offset=".62" stop-color="#ffb24d"/><stop offset=".72" stop-color="#fff1d6"/><stop offset=".86" stop-color="#ff7a1a"/><stop offset="1" stop-color="#e0321a"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.35 .2;0 0" dur="6s" repeatCount="indefinite"/></linearGradient>
+      <linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#fff1e6"/><stop offset=".12" stop-color="#ffb14d"/><stop offset=".26" stop-color="#ff6a1f"/><stop offset=".38" stop-color="#ff1f4b"/><stop offset=".48" stop-color="#ff7ab8"/><stop offset=".56" stop-color="#fff0f6"/><stop offset=".66" stop-color="#ffa13d"/><stop offset=".8" stop-color="#ff2a45"/><stop offset=".9" stop-color="#d9b8ff"/><stop offset="1" stop-color="#ff5a1f"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.35 .2;0 0" dur="6s" repeatCount="indefinite"/></linearGradient>
       <linearGradient id="${k}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset=".56" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/><animateTransform attributeName="gradientTransform" type="translate" values="-1 0;-1 0;1 0" keyTimes="0;.55;1" dur="2.8s" repeatCount="indefinite"/></linearGradient>
       <radialGradient id="${k}h"><stop offset="0" stop-color="#140806" stop-opacity=".75"/><stop offset=".6" stop-color="#140806" stop-opacity=".35"/><stop offset="1" stop-color="#140806" stop-opacity="0"/></radialGradient>
     </defs>
     <ellipse cx="${w / 2 + 6}" cy="62" rx="${w / 2 + 26}" ry="70" fill="url(#${k}h)"/>
-    <text class="bz-depth" ${at} dy="6" fill="#5c1408">${t}</text>
+    <text class="bz-depth" ${at} dy="6" fill="#5a0a1c">${t}</text>
     <text class="bz-fill" ${at} fill="url(#${k}g)">${t}</text>
     <text class="bz-shine" ${at} fill="url(#${k}s)">${t}</text>
     ${spark(w + 14, 0, 10, 0)}${spark(-18, 30, 7, 1)}${spark(w * 0.5, -14, 6, 2)}${spark(w + 4, 120, 7, 3)}</svg></span>`;
@@ -3050,7 +3061,7 @@ function zagged(a: ZP, b: ZP, jag: number, depth: number): ZP[] {
   }
   return pts;
 }
-const ZAP_COLORS = ['#ffb067', '#ff8a3d', '#ffd29a', '#ff6a2a'];
+const ZAP_COLORS = ['#ffb067', '#ff5a3d', '#ffd29a', '#ff3d6e'];
 function stormOn(card: HTMLElement) {
   if (card.dataset.stormOn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   card.dataset.stormOn = '1';
@@ -3199,7 +3210,7 @@ function boostCard(b: LobbyBoost) {
   // the same as the boost pop-up's header: holographic sticker, the name big, the clock, X2 on the art, and a storm
   return `<article class="gbn-card gbn-boost bst-card k-${b.kind}" data-storm="${live ? 1 : 0}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}: ${esc(boostLine(b))}">
     <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async"><i class="bst-shade" aria-hidden="true"></i>${boostX(b)}
-    <div class="bst-copy"><span class="ob-sticker">${svg('bolt')}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span>
+    <div class="bst-copy"><span class="ob-sticker">${foilBolt()}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span>
       <b class="bst-title">${esc(b.name)}</b>
       <span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></article>`;
 }
@@ -3214,7 +3225,7 @@ function boostOpen(id: string) {
   const { panel, close } = modal(`<div class="ob-spins bsp">
       <div class="ob-spins-art ob-foil bsp-art${live ? ' on' : ''}" data-storm="${live ? 1 : 0}"><i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
         ${boostX(b, 'bsp-x')}
-        <div class="ob-art-c"><span class="ob-sticker">${svg('bolt')}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span><b class="vmx-big">${esc(b.name)}</b><span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></div>
+        <div class="ob-art-c"><span class="ob-sticker">${foilBolt()}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span><b class="vmx-big">${esc(b.name)}</b><span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></div>
       <div class="ob">
         <p class="ob-sub">${esc(boostLine(b))}${b.games.length > 1 ? `: ${esc(b.games.map((x) => x.name).join(', '))}` : ''}.</p>
         <div class="bsp-time"><span>${live ? `Ends at ${hhmm(b.endsAt)}` : `${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}`}</span><b data-bst-t="${esc(b.id)}">${boostWhen(b)}</b><i class="bsp-bar"><i data-bst-bar="${esc(b.id)}" style="width:${100 - boostDone(b)}%"></i></i></div>
@@ -3311,7 +3322,7 @@ function boostTick(force = false) {
       return;
     }
     if (!tag) {
-      g.insertAdjacentHTML('beforeend', `<span class="gift-bst">${HOLO_BOLT}<b></b></span>`);
+      g.insertAdjacentHTML('beforeend', `<span class="gift-bst">${foilBolt()}<b></b></span>`);
       tag = g.querySelector<HTMLElement>('.gift-bst')!;
       g.classList.add('boosted');
     }
@@ -5650,8 +5661,8 @@ async function boot() {
   renderContent();
   void loadBoosts();
   // the welcome banner and sign-up show today's offer (count, game, free spins or free bets) as set in the back office
-  void state.api.call<Welcome>('lobby', 'welcomeOffer').then((w) => {
-    if (!w || (w.count === welcome.count && w.gameId === welcome.gameId && w.minUsd === welcome.minUsd && w.kind === welcome.kind)) return;
+  void state.api.call<Welcome>('lobby', 'welcomeOffer', signedIn() ? { playerId: state.player } : {}).then((w) => {
+    if (!w || (w.count === welcome.count && w.gameId === welcome.gameId && w.minUsd === welcome.minUsd && w.kind === welcome.kind && w.deposited === welcome.deposited && JSON.stringify(w.next) === JSON.stringify(welcome.next))) return;
     welcome = w;
     renderPromos();
   }).catch(() => undefined);

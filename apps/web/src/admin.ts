@@ -6,6 +6,7 @@ import { mountHumanCheck, passkeysSupported } from './acctsec.js';
 import { DEFAULT_PAGES, PRIVATE_VIEWS, ROUTES, pathOf, renderText, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 import type { Agg, BiReport, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
+import { BOOKLESS_MECHANICS } from '../../../packages/platform/src/types.js';
 import { GLOSSARY, HELP, runTour } from './help.js';
 import { recordStage, type RoundRec } from './replay.js';
 import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
@@ -1555,7 +1556,7 @@ function segmentDialog(sg: SegRow | null) {
 type Cmp = { id: string; name: string; kind: 'deposit' | 'inactive' | 'now'; segmentId?: string; depositNo?: number; minUsd?: number; inactiveDays?: number; reward: { type: 'cash'; usd?: number; pct?: number; capUsd?: number } | { type: 'spins'; gameIds: string[]; count: number; betUsd: number; days: number }; startsAt?: number; endsAt?: number; status: 'active' | 'paused' | 'ended'; createdAt: number; by: string; sentAt?: number; stats: { players: number; cashUsd: number; spins: number } };
 const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 const cmpWhen = (c: Cmp) => (c.kind === 'deposit' ? `On their ${ORD[c.depositNo ?? 1]} deposit${c.minUsd ? ` of $${num(c.minUsd)}+` : ''}` : c.kind === 'inactive' ? `After ${c.inactiveDays} days without playing` : c.sentAt ? `Sent ${dateTime(c.sentAt)}` : 'Sent once, when you press Send');
-const cmpReward = (c: Cmp) => (c.reward.type === 'spins' ? `${c.reward.count} free spins at $${c.reward.betUsd} on ${c.reward.gameIds.map(gameName).join(', ')}` : c.reward.pct ? `${c.reward.pct}% match up to $${num(c.reward.capUsd ?? 0)}` : `$${num(c.reward.usd ?? 0)} cash`);
+const cmpReward = (c: Cmp) => (c.reward.type === 'spins' ? `${c.reward.count} free ${c.reward.gameIds.every((id) => BOOKLESS_MECHANICS.includes(games.find((g) => g.id === id)?.mechanic ?? '')) ? 'bets' : 'spins'} at $${c.reward.betUsd} on ${c.reward.gameIds.map(gameName).join(', ')}` : c.reward.pct ? `${c.reward.pct}% match up to $${num(c.reward.capUsd ?? 0)}` : `$${num(c.reward.usd ?? 0)} cash`);
 
 async function campaignsPage() {
   title('Campaigns');
