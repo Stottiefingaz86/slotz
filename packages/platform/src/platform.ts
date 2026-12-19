@@ -5408,6 +5408,62 @@ export class Platform {
   // ------------------------------------------------------------------ health and jobs
 
   /** Everything the back office needs to see that the RGS is healthy. */
+  /** the casino server registers its traffic numbers here (requests, errors, response times by hour) */
+  private serverStats: ((hours: number) => unknown) | null = null;
+  setServerStats(fn: (hours: number) => unknown) {
+    this.serverStats = fn;
+  }
+  /**
+   * Site health, hour by hour: players on, bets, sign-ins, sign-ups, deposits and casino win, so peaks show;
+   * plus the server's own requests, errors and response times when it's running.
+   */
+  async siteHealth(hours = 24) {
+    hours = Math.max(6, Math.min(168, Math.round(hours)));
+    const HOUR = 3_600_000;
+    const now = this.now();
+    const first = Math.floor(now / HOUR) * HOUR - (hours - 1) * HOUR;
+    const fx = (await this.settings()).fxToUsd;
+    const slot = (t: number) => Math.floor((t - first) / HOUR);
+    const rows = Array.from({ length: hours }, (_, i) => ({ hour: first + i * HOUR, players: new Set<string>(), bets: 0, stakeUsd: 0, ggrUsd: 0, logins: 0, signups: 0, deposits: 0, depositUsd: 0, games: 0 }));
+    const [rounds, events, pays] = await Promise.all([
+      this.store.list('rounds', { from: first, desc: false, limit: 2_000_000 }) as Promise<Round[]>,
+      this.store.list('events', { from: first, desc: false, limit: 500_000 }) as Promise<PlayerEvent[]>,
+      this.store.list('payments', { from: first, desc: false, limit: 200_000 }) as Promise<Payment[]>,
+    ]);
+    for (const r of rounds) {
+      const row = rows[slot(r.createdAt)];
+      if (!row || r.playMode === 'fun') continue;
+      const k = fx[r.currency] ?? 1;
+      row.bets++;
+      row.players.add(r.playerId);
+      row.stakeUsd += (r.stake * k) / 1e6;
+      row.ggrUsd += ((r.stake - r.win) * k) / 1e6;
+    }
+    for (const e of events) {
+      const row = rows[slot(e.at)];
+      if (!row) continue;
+      row.players.add(e.playerId);
+      if (e.type === 'account.login') row.logins++;
+      else if (e.type === 'account.registered') row.signups++;
+      else if (e.type === 'game.opened') row.games++;
+    }
+    for (const p of pays) {
+      const row = rows[slot(p.createdAt)];
+      if (!row || p.status !== 'completed') continue;
+      row.deposits++;
+      row.depositUsd += p.amountUsd;
+    }
+    const live = await this.liveNow().catch(() => null);
+    return {
+      hours,
+      now,
+      onlineNow: (live as { players?: unknown[] } | null)?.players?.length ?? null,
+      rows: rows.map((r) => ({ ...r, players: r.players.size, stakeUsd: Math.round(r.stakeUsd * 100) / 100, ggrUsd: Math.round(r.ggrUsd * 100) / 100, depositUsd: Math.round(r.depositUsd * 100) / 100 })),
+      server: this.serverStats ? this.serverStats(hours) : null,
+      store: this.store.kind ?? 'unknown',
+    };
+  }
+
   async rgsHealth() {
     const now = this.now();
     const [unfinished, pending, heads, recons, activeGrants, policy, failed24h] = await Promise.all([

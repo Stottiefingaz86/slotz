@@ -30,6 +30,7 @@ import { SqliteStore } from './sqlite.js';
 import { PgStore } from './postgres.js';
 import type { Store } from '../../../packages/platform/src/store.js';
 import { report, reportJob } from './monitor.js';
+import { serverStats, track } from './metrics.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
@@ -60,6 +61,7 @@ const platform = new Platform({
   // staff must use a second factor (2-step code or passkey); STAFF_MFA=off only for a local test server
   requireStaffMfa: process.env.STAFF_MFA !== 'off',
 });
+platform.setServerStats(serverStats);
 
 // ------------------------------------------------------------------ bootstrap
 
@@ -359,6 +361,11 @@ async function mockWallet(req: IncomingMessage, res: ServerResponse, action: str
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
+  // Site health: count every API call, its status and how long it took (health checks excluded)
+  if (url.pathname !== '/api/health' && url.pathname !== '/api/ready') {
+    const t0 = performance.now();
+    res.on('finish', () => track(res.statusCode, performance.now() - t0));
+  }
   try {
     if (url.pathname === '/api/health' || url.pathname === '/v1/health') return json(res, 200, { ok: true, service: 'slotzi-rgs', store: store.kind, uptimeSec: Math.round((Date.now() - STARTED) / 1000), time: Date.now() });
     // readiness for the load balancer: the database answers

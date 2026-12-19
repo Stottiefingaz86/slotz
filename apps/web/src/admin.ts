@@ -122,7 +122,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Players', icon: 'players', blurb: 'Find a player, their bets and activity', pages: [['players', 'Players', 'players'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
-  { id: 'system', label: 'System', icon: 'team', blurb: 'Server health, team and the audit trail', pages: [['rgs', 'Server health', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
+  { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image'], ['games', 'Games', 'games']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
@@ -334,6 +334,7 @@ async function route() {
     else if (page === 'seo') await seoPage();
     else if (page === 'bonuscost') await bonusCostPage();
     else if (page === 'gameperf') await gamePerfPage();
+    else if (page === 'health') await healthPage();
     else if (page === 'retention') await retentionPage();
     else if (page === 'deposits') await depositsPage(q);
     else if (page === 'freespins') await freeSpinsPage();
@@ -3107,6 +3108,70 @@ async function gamePerfPage() {
   const host = $('[data-gp-chart]');
   if (top.length) lineChart(host, days.map(shortDay), top.map((g, i) => ({ name: gameName(g.id), color: SERIES[i]!, values: days.map((d) => g.byDay.get(d)?.stake ?? 0) })), { fmt: (v) => usd(v, true), name: 'Turnover' });
   else host.innerHTML = '<div class="empty small">No play in this range.</div>';
+}
+
+let healthHours = 24;
+/** System → Site health: hour by hour, so peaks and dips show; the server's speed and errors next to it */
+async function healthPage() {
+  title('Site health');
+  type Row = { hour: number; players: number; bets: number; stakeUsd: number; ggrUsd: number; logins: number; signups: number; deposits: number; depositUsd: number; games: number };
+  type Srv = { startedAt: number; uptimeSec: number; memoryMb: number; rows: { hour: number; requests: number; errors: number; p50: number | null; p95: number | null }[] };
+  const h = await call<{ hours: number; onlineNow: number | null; rows: Row[]; server: Srv | null; store: string }>('siteHealth', { hours: healthHours });
+  const lab = (t: number) => {
+    const d = new Date(t);
+    return h.hours > 48 ? `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${String(d.getHours()).padStart(2, '0')}h` : `${String(d.getHours()).padStart(2, '0')}:00`;
+  };
+  const labels = h.rows.map((r) => lab(r.hour));
+  const peak = h.rows.reduce((a, r) => (r.players > a.players ? r : a), h.rows[0]!);
+  const last = h.rows.at(-1)!;
+  const sum = (k: keyof Row) => h.rows.reduce((a, r) => a + (r[k] as number), 0);
+  const srv = h.server;
+  const srvErr = srv ? srv.rows.reduce((a, r) => a + r.errors, 0) : 0;
+  const srvReq = srv ? srv.rows.reduce((a, r) => a + r.requests, 0) : 0;
+  const p95now = srv ? [...srv.rows].reverse().find((r) => r.p95 != null)?.p95 ?? null : null;
+  const up = (sec: number) => (sec > 86400 ? `${Math.floor(sec / 86400)}d ${Math.floor((sec % 86400) / 3600)}h` : sec > 3600 ? `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m` : `${Math.floor(sec / 60)}m`);
+  const card = (t: string, key: string, legend = '') => `<div class="card"><div class="card-h"><h2>${t}</h2>${legend}</div><div class="chart" data-hc="${key}"></div></div>`;
+  const lg = (items: [string, string][]) => `<span class="legend">${items.map(([n, c]) => `<i style="background:${c}"></i>${n}`).join('')}</span>`;
+  page(`
+    <div class="page-h"><p class="muted">Hour by hour, so you can see the peaks. Real-money play only. Times are your local time.</p>
+      <div class="seg">${[24, 48, 168].map((n) => `<button data-hh="${n}" class="${n === healthHours ? 'on' : ''}">${n === 168 ? '7 days' : `${n} hours`}</button>`).join('')}</div></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Online now</span><b>${h.onlineNow == null ? '—' : num(h.onlineNow)}</b><span class="delta muted">${num(last.players)} played this hour</span></div>
+      <div class="kpi"><span>Busiest hour</span><b>${peak && peak.players ? lab(peak.hour) : '—'}</b><span class="delta muted">${peak ? `${num(peak.players)} players · ${num(peak.bets)} bets` : ''}</span></div>
+      <div class="kpi"><span>Bets</span><b>${num(sum('bets'))}</b><span class="delta muted">${usd(Math.round(sum('stakeUsd') * M), true)} wagered</span></div>
+      <div class="kpi"><span>Server</span><b class="${srv && srvErr ? 'neg' : ''}">${srv ? (srvReq ? pct(1 - srvErr / srvReq) : '100%') : '—'}</b><span class="delta muted">${srv ? `ok responses · up ${up(srv.uptimeSec)}${p95now != null ? ` · ${p95now} ms p95` : ''}` : 'shows when the casino server runs'}</span></div>
+    </section>
+    <section class="cols2">
+      ${card('Players', 'pl', lg([['Players who bet or signed in', SERIES[0]!]]))}
+      ${card('Bets', 'bt', lg([['Bets', SERIES[2]!]]))}
+      ${card('Sign-ins and sign-ups', 'ls', lg([['Sign-ins', SERIES[1]!], ['Sign-ups', SERIES[3]!]]))}
+      ${card('Deposits', 'dep', lg([['Deposited', SERIES[1]!]]))}
+      ${card('Casino win (GGR)', 'ggr', lg([['GGR', SERIES[0]!]]))}
+      ${card('Wagered', 'stk', lg([['Wagered', SERIES[2]!]]))}
+    </section>
+    ${srv ? `<section class="cols2">${card('Server requests and errors', 'req', lg([['Requests', SERIES[2]!], ['Errors', SERIES[4]!]]))}${card('Response time', 'lat', lg([['Typical (p50)', SERIES[1]!], ['Slowest 5% (p95)', SERIES[3]!]]))}</section>
+      <p class="muted small">Server: up ${up(srv.uptimeSec)} (since ${dateTime(srv.startedAt)}), ${num(srv.memoryMb)} MB memory, ${esc(h.store)} database. Traffic numbers restart with the server. Errors go to Sentry once it's connected.</p>`
+      : `<div class="card"><div class="empty small">Server speed, errors and uptime appear here once the casino server is running (Render). This preview runs in your browser.</div></div>`}`);
+  const draw = (key: string, series: { name: string; values: (number | null)[]; color: string }[], fmt: (v: number) => string) => {
+    const host = document.querySelector<HTMLElement>(`[data-hc="${key}"]`);
+    if (host) lineChart(host, labels, series, { fmt, name: key });
+  };
+  draw('pl', [{ name: 'Players', values: h.rows.map((r) => r.players), color: SERIES[0]! }], (v) => num(v));
+  draw('bt', [{ name: 'Bets', values: h.rows.map((r) => r.bets), color: SERIES[2]! }], (v) => num(v));
+  draw('stk', [{ name: 'Wagered', values: h.rows.map((r) => r.stakeUsd * M), color: SERIES[2]! }], (v) => usd(v, true));
+  draw('ls', [{ name: 'Sign-ins', values: h.rows.map((r) => r.logins), color: SERIES[1]! }, { name: 'Sign-ups', values: h.rows.map((r) => r.signups), color: SERIES[3]! }], (v) => num(v));
+  draw('dep', [{ name: 'Deposited', values: h.rows.map((r) => r.depositUsd * M), color: SERIES[1]! }], (v) => usd(v, true));
+  draw('ggr', [{ name: 'GGR', values: h.rows.map((r) => r.ggrUsd * M), color: SERIES[0]! }], (v) => usd(v, true));
+  if (srv) {
+    draw('req', [{ name: 'Requests', values: srv.rows.map((r) => r.requests), color: SERIES[2]! }, { name: 'Errors', values: srv.rows.map((r) => r.errors), color: SERIES[4]! }], (v) => num(v));
+    draw('lat', [{ name: 'p50', values: srv.rows.map((r) => r.p50), color: SERIES[1]! }, { name: 'p95', values: srv.rows.map((r) => r.p95), color: SERIES[3]! }], (v) => `${Math.round(v)} ms`);
+  }
+  $$('[data-hh]').forEach((b) =>
+    b.addEventListener('click', () => {
+      healthHours = Number(b.dataset.hh);
+      void healthPage();
+    }),
+  );
 }
 
 let retWeeks = 8;

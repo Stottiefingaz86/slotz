@@ -191,6 +191,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   liveMoney: A('read', (p) => p.liveMoney()),
   summary: A('read', (p, a) => p.summary(a as never)),
   dailyRows: A('read', (p, a) => p.dailyRows(a as never)),
+  siteHealth: A('read', (p, a) => p.siteHealth(Number(a.hours) || 24)),
   retention: A('read', (p, a) => p.retention({ weeks: a.weeks, operatorId: a.operatorId || undefined })),
   deposits: A('read', (p, a) => p.depositsList({ status: a.status || undefined, from: a.fromTs, to: a.toTs, playerId: a.playerId || undefined, offset: a.offset, limit: a.limit })),
 
