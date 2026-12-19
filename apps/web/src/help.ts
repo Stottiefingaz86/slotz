@@ -55,8 +55,8 @@ export const HELP: Record<string, HelpPage> = {
   events: { area: 'Player 360', title: 'Activity', what: 'Everything players do as it happens: sign-ups, deposits, games opened, rounds, rewards and clicks, with charts by hour. Segments and the CRM read from this stream.' },
   chatsafety: { area: 'Player 360', title: 'Chat safety', what: 'Chat rules, player reports, blocked messages and mutes. Links, contact details, wallet addresses, scams and hate are blocked; swearing is bleeped. If a blocked message was fine, press “It’s fine” (the player’s strike is taken back) or “Always allow”.' },
 
-  ceo: {
-    area: 'Business', title: 'CEO view',
+  performance: {
+    area: 'Business', title: 'Performance',
     what: 'The whole business on one page: revenue (GGR and NGR), hold, turnover, money in and out, players, sign-ups and first deposits, each against the period before.',
     how: ['Hold is GGR as a share of everything wagered. Over time it should sit close to “Expected” (100% minus the games’ RTP).', 'Unit economics shows what each player is worth: per active player (ARPU), per paying player (ARPPU) and per depositor over their lifetime (LTV).', 'Health checks flag what needs a look in red: RTP running hot, bonuses above 35% of GGR, or a few players carrying most of the revenue.'],
     tour: [KPIS('Revenue and money first, players and growth below. Arrows compare with the period before.'), { sel: '[data-bi-hold]', title: 'Hold', text: 'Day by day against what the games are set to keep. Short spikes are normal; a long gap is worth a look.' }],

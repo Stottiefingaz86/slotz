@@ -126,7 +126,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  */
 const AREAS: Area[] = [
   { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
-  { id: 'bi', label: 'Business', icon: 'reports', blurb: 'The whole business at a glance: revenue, hold, players, devices and countries', pages: [['ceo', 'CEO view', 'reports'], ['bidevices', 'Players & devices', 'players'], ['bigeo', 'Countries', 'globe']] },
+  { id: 'bi', label: 'Business', icon: 'reports', blurb: 'The whole business at a glance: revenue, hold, players, devices and countries', pages: [['performance', 'Performance', 'reports'], ['bidevices', 'Players & devices', 'players'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
@@ -227,7 +227,7 @@ function globalSearch() {
   const inp = panel.querySelector<HTMLInputElement>('[data-gsin]')!;
   const res = panel.querySelector<HTMLElement>('[data-gsres]')!;
   // before typing: the pages people open most
-  const JUMP = ['dashboard', 'ceo', 'players', 'withdrawals', 'alerts', 'live'];
+  const JUMP = ['dashboard', 'performance', 'players', 'withdrawals', 'alerts', 'live'];
   const jump = () => JUMP.map((id) => AREAS.flatMap((a) => a.pages.map((pg) => ({ pg, a }))).find((x) => x.pg[0] === id)).filter(Boolean).map((x) => ({ label: x!.pg[1], sub: x!.a.label, href: `#/${x!.pg[0]}`, icon: x!.pg[2] }));
   let items: { label: string; sub: string; href: string; icon?: string }[] = jump();
   let sel = 0;
@@ -574,7 +574,7 @@ async function route() {
     else if (page === 'deposits') await depositsPage(q);
     else if (page === 'withdrawals') await withdrawalsPage(q);
     else if (page === 'finance') await financePage();
-    else if (page === 'ceo') await ceoPage();
+    else if (page === 'performance' || page === 'ceo') await ceoPage();
     else if (page === 'bidevices') await biDevicesPage();
     else if (page === 'bigeo') await biGeoPage();
     else if (page === 'freespins') await freeSpinsPage();
@@ -5033,7 +5033,7 @@ const biKpi = (label: string, value: string, delta: string, hint: string) => `<d
 const biPeriod = (r: BiReport) => (r.days === 1 ? 'Today so far, against yesterday' : `Last ${r.days} days, against the ${r.days} days before`);
 
 async function ceoPage() {
-  title('CEO view');
+  title('Performance');
   const r = await call<BiReport>('biReport', { days: biDays });
   const c = r.cur, p = r.prev;
   const kindRows = r.splits.kind;
