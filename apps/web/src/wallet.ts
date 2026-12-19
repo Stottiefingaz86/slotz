@@ -77,6 +77,11 @@ export type WalletCtx = {
 /** deposits on their way (and ones that just landed), kept current by the lobby while it watches them */
 let payments: Payment[] = [];
 let redrawPending: (() => void) | undefined;
+/** the open wallet's cash request changed (staff gave it, or turned it down): show the new state */
+let redrawCash: ((info: CashInfo) => void) | undefined;
+export function setCashInfo(info: CashInfo) {
+  redrawCash?.(info);
+}
 export function setWalletPayments(list: Payment[]) {
   payments = list;
   redrawPending?.();
@@ -172,7 +177,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const t = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     const last = c.last;
     const state = last?.status === 'pending'
-      ? `<div class="wl-cash-st wait"><span class="wl-pay-ic spin"></span><span><b>Requested ${usd(last.amountUsd)}</b><small>Asked ${t(last.createdAt)}. Our team adds it soon, and we’ll email you when it’s in.</small></span></div>`
+      ? `<div class="wl-cash-st wait"><span class="wl-pay-ic spin"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span><b>Requested ${usd(last.amountUsd)}</b><small>Asked ${t(last.createdAt)}. Our team adds it soon, and we’ll email you when it’s in.</small></span></div>`
       : last?.status === 'given' && c.nextAt
         ? `<div class="wl-cash-st ok"><span class="wl-pay-ic">${tick}</span><span><b>${usd(last.givenUsd ?? last.amountUsd)} added to your balance</b><small>You can ask again ${t(c.nextAt)}.</small></span></div>`
         : last?.status === 'declined'
@@ -255,8 +260,13 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const el = root.querySelector('[data-wl-pend]');
     if (el) el.innerHTML = pendingBlock();
   };
+  redrawCash = (info) => {
+    if (!document.body.contains(panel) || !ctx.cash) return;
+    ctx.cash.info = info;
+    if (st.tab === 'deposit') draw();
+  };
   panel.closest('.modal')?.addEventListener('transitionend', () => {
-    if (!document.body.contains(panel)) redrawPending = undefined;
+    if (!document.body.contains(panel)) redrawPending = redrawCash = undefined;
   });
 
   root.addEventListener('click', (e) => {

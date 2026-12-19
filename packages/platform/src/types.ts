@@ -1160,6 +1160,20 @@ export interface CashRequest {
   givenUsd?: number;
   reason?: string;
 }
+/** a message in the community chat, kept so everyone sees it and it's still there after a refresh */
+export interface ChatLine {
+  id: string;
+  operatorId: string;
+  room: string;
+  at: number;
+  playerId: string;
+  name: string;
+  /** the VIP tier's badge shown beside the name */
+  tier: string;
+  text: string;
+  /** removed by staff (Chat safety): no longer shown */
+  deleted?: boolean;
+}
 /** how cash requests work (Money → Cash requests) */
 export interface CashRequestSettings {
   /** players can ask (the Deposit tab shows it while there's no cashier) */
@@ -1206,6 +1220,7 @@ export interface Collections {
   cxSignals: CxSignal;
   surveyAnswers: SurveyAnswer;
   cashRequests: CashRequest;
+  chatLines: ChatLine;
 }
 export type Coll = keyof Collections;
 

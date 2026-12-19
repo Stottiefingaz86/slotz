@@ -2,7 +2,8 @@
  * The right-hand panel (Stake's "extensions"): community Chat and For You.
  * Chat follows the Onsite Chat PRD: rooms by language, @mentions, replies, emoji, rules, online count,
  * paused-on-scroll, rain drops with a countdown, Make it rain, tips, profiles, big-win sharing.
- * Until the chat server exists the other players are simulated, and the panel says so.
+ * On the real site messages are kept on the server: everyone in a room sees them, and they're still there after a
+ * refresh. The Demo's room is simulated.
  * Money (rain, tips) only ever moves through the platform.
  */
 import { screenChat } from '../../../packages/platform/src/chat.js';
@@ -169,7 +170,11 @@ export function initPanel(ctx: PanelCtx) {
 export function openPanel(which: 'chat' | 'foryou') {
   if (which === 'foryou' && !c.signedIn()) return c.signUp();
   tab = which;
-  if (which === 'chat') dropAlert();
+  if (which === 'chat') {
+    dropAlert();
+    // catch up straight away
+    void syncChat();
+  }
   el.hidden = false;
   document.body.classList.add('xp-open');
   render();
@@ -191,7 +196,7 @@ function render() {
     const list = body.querySelector<HTMLElement>('[data-xc-list]')!;
     for (const m of history) list.appendChild(m.cloneNode(true));
     // the Beta's room is real people only: say so while it's quiet
-    if (REAL && !history.length) list.insertAdjacentHTML('beforeend', '<div class="xc-quiet" data-xc-quiet><b>It’s quiet in here</b><span>Only real players chat on the Beta. Say hi, or come back when more people have joined.</span></div>');
+    if (REAL && !history.length) list.insertAdjacentHTML('beforeend', '<div class="xc-quiet" data-xc-quiet><b>It’s quiet in here</b><span>Be the first to say hi.</span></div>');
     paused = false;
     toEnd(list);
     const rainsBox = body.querySelector<HTMLElement>('.xc-rains');
@@ -320,6 +325,13 @@ function resume() {
 function scheduleChatter() {
   if (REAL) {
     onlineN = 1;
+    // the real room: what's been said (kept on the server), then new messages every few seconds while chat is open
+    void syncChat();
+    // every 3 seconds while the chat is open and on screen; every 20 seconds otherwise
+    setInterval(() => {
+      const open = !el.hidden && tab === 'chat' && document.visibilityState === 'visible';
+      if (open || Date.now() - lastSync > 20_000) void syncChat();
+    }, 3000);
     return;
   }
   const games = () => c.games().filter((g) => g.status === 'live');
@@ -333,6 +345,50 @@ function scheduleChatter() {
     setTimeout(loop, 1400 + Math.random() * 2600);
   };
   setTimeout(loop, 1500);
+}
+// ------------------------------------------------------------------ the real room (kept on the server)
+/** messages already shown (ours included), and the newest one's time */
+const seenIds = new Set<string>();
+let lastAt = 0;
+let syncing = false;
+let lastSync = 0;
+/** this browser, for the Online count (no personal data: a random id kept here) */
+const viewer = (() => {
+  try {
+    let v = localStorage.getItem('chatViewer');
+    if (!v) localStorage.setItem('chatViewer', (v = Math.random().toString(36).slice(2, 12)));
+    return v;
+  } catch {
+    return Math.random().toString(36).slice(2, 12);
+  }
+})();
+function resetFeed() {
+  seenIds.clear();
+  lastAt = 0;
+}
+async function syncChat() {
+  if (!REAL || syncing) return;
+  syncing = true;
+  lastSync = Date.now();
+  const want = room;
+  try {
+    const r = await c.call<{ lines: { id: string; at: number; name: string; tier: string; text: string }[]; online: number }>('chatFeed', { room: want, since: lastAt, viewer });
+    if (want !== room) return;
+    const me = c.me().name;
+    for (const l of r.lines) {
+      lastAt = Math.max(lastAt, l.at);
+      if (seenIds.has(l.id)) continue;
+      seenIds.add(l.id);
+      post(msgEl({ name: l.name, tier: l.tier, text: l.text, me: l.name === me && c.signedIn() }));
+    }
+    onlineN = r.online;
+    const on = el.querySelector('[data-xc-online]');
+    if (on) on.textContent = onlineN.toLocaleString('en-US');
+  } catch {
+    /* next time */
+  } finally {
+    syncing = false;
+  }
 }
 const lines = () => (curRoom()[0] === 'es' ? LINES_ES : LINES);
 function fakeMsg(games: Game[]) {
@@ -633,9 +689,9 @@ async function onSubmit(e: Event) {
   // quick check here so a slow message doesn't wait on the network; the server applies the same rules and has the final say
   if (Date.now() - lastSent < 2000) return void c.toast('One message every couple of seconds keeps the chat readable.', 'warn', { title: 'Slow down', ms: 2500 });
   sending = true;
-  let r: { ok: true; text: string; masked: boolean } | { ok: false; kind: string; reason: string; mutedUntil?: number };
+  let r: { ok: true; id?: string; at?: number; text: string; masked: boolean } | { ok: false; kind: string; reason: string; mutedUntil?: number };
   try {
-    r = await c.call('chatPost', { text: raw });
+    r = await c.call('chatPost', { text: raw, room });
   } catch (err) {
     sending = false;
     return void c.toast((err as Error).message || 'Message not sent. Try again.', 'warn', { title: 'Not sent', ms: 3000 });
@@ -647,6 +703,8 @@ async function onSubmit(e: Event) {
   }
   lastSent = Date.now();
   const me = c.me();
+  if (r.id) seenIds.add(r.id);
+  if (r.at) lastAt = Math.max(lastAt, r.at);
   post(msgEl({ name: me.name, tier: me.tier, text: r.text, me: true }));
   i.value = '';
   el.querySelector('[data-xc-left]')!.textContent = '160';
@@ -662,9 +720,11 @@ function setRoom(k: string) {
     /* fine */
   }
   history.length = 0;
-  // the Beta has no simulated room: only real people
+  // the Beta has no simulated room: only real people, from the server
   if (!REAL) for (let i = 0; i < 10; i++) post(fakeMsg(c.games().filter((g) => g.status === 'live')));
+  else resetFeed();
   render();
+  if (REAL) void syncChat();
 }
 
 /**

@@ -341,6 +341,16 @@ CREATE INDEX IF NOT EXISTS "cashRequests_status" ON "cashRequests" ("status", sk
 CREATE INDEX IF NOT EXISTS "cashRequests_day" ON "cashRequests" ("day", sk);
 CREATE INDEX IF NOT EXISTS "cashRequests_roundId" ON "cashRequests" ("roundId", sk);
 CREATE INDEX IF NOT EXISTS "cashRequests_campaignId" ON "cashRequests" ("campaignId", sk);
+CREATE TABLE IF NOT EXISTS "chatLines" (id TEXT PRIMARY KEY, sk DOUBLE PRECISION, "operatorId" TEXT, "playerId" TEXT, "gameId" TEXT, "status" TEXT, "day" TEXT, "roundId" TEXT, "campaignId" TEXT, doc JSONB NOT NULL);
+CREATE INDEX IF NOT EXISTS "chatLines_sk" ON "chatLines" (sk);
+ALTER TABLE "chatLines" ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS "chatLines_operatorId" ON "chatLines" ("operatorId", sk);
+CREATE INDEX IF NOT EXISTS "chatLines_playerId" ON "chatLines" ("playerId", sk);
+CREATE INDEX IF NOT EXISTS "chatLines_gameId" ON "chatLines" ("gameId", sk);
+CREATE INDEX IF NOT EXISTS "chatLines_status" ON "chatLines" ("status", sk);
+CREATE INDEX IF NOT EXISTS "chatLines_day" ON "chatLines" ("day", sk);
+CREATE INDEX IF NOT EXISTS "chatLines_roundId" ON "chatLines" ("roundId", sk);
+CREATE INDEX IF NOT EXISTS "chatLines_campaignId" ON "chatLines" ("campaignId", sk);
 CREATE OR REPLACE FUNCTION slotzi_append_only() RETURNS trigger AS $$
   BEGIN RAISE EXCEPTION 'append-only table: %', TG_TABLE_NAME; END; $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS "ledger_append_only" ON "ledger";

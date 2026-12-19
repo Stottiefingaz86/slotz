@@ -15,7 +15,7 @@ import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes,
 import type { ChickenDifficulty } from './chicken.js';
 import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
-import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings } from './types.js';
+import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings, type ChatLine } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
@@ -405,6 +405,8 @@ export function boostRuns(b: { from: number; to: number; repeat?: 'none' | 'dail
   return out;
 }
 
+/** chat rooms and the VIP tier each needs (index into the tiers: 0 = anyone) */
+const CHAT_ROOMS: Record<string, number> = { en: 0, es: 0, vip: 3, hr: 4 };
 /** player events that send an email as they happen */
 const MAIL_EVENTS = new Set<string>(['account.verified', 'account.newDevice', 'account.security', 'account.kyc', 'withdraw.requested', 'withdraw.sent', 'withdraw.rejected', 'vip.levelup', 'freespins.granted', 'referral.joined']);
 /** a security change, as the email's heading (changes not listed don't send one) */
@@ -3224,7 +3226,8 @@ export class Platform {
    * Post a chat message: who may chat, staff mutes, spam limits, then the words (chat.ts). Returns the text to show
    * (swearing bleeped), or why it wasn't sent. Two rule breaks in a day bring a mute that gets longer each time.
    */
-  async chatPost(operatorId: string, externalId: string, currency: string, raw: string) {
+  async chatPost(operatorId: string, externalId: string, currency: string, raw: string, roomIn = 'en') {
+    const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
     const op = await this.operator(operatorId);
     const pr = await this.promos();
     if (!pr.chat.enabled) throw new PlatformError('BAD_REQUEST', 'Chat is closed right now.');
@@ -3256,8 +3259,37 @@ export class Platform {
         if (v.kind === 'blocked') await this.audit('system', 'chat.blocked', p.id, { text: cleanChat(raw, 200) });
         return { ok: false as const, kind: v.kind, reason: v.reason, mutedUntil: v.mutedUntil };
       }
-      return { ok: true as const, text: v.text, masked: v.masked, name: p.name ?? externalId };
+      // kept, so everyone in the room sees it and it's still there after a refresh
+      const prof = await this.store.get('profiles', p.id);
+      const tier = LEVELS[Math.min(prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier;
+      if (CHAT_ROOMS[room]! > tierIndex(tier)) return { ok: false as const, kind: 'blocked', reason: 'That room is for higher VIP levels.' };
+      const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId: op.id, room, at: this.now(), playerId: p.id, name: p.name ?? externalId, tier, text: String(v.text) };
+      await this.store.put('chatLines', line);
+      return { ok: true as const, id: line.id, at: line.at, text: v.text, masked: v.masked, name: line.name, tier };
     });
+  }
+  /** who's been looking at the chat lately (one server: kept in memory), for the Online count */
+  private chatSeen = new Map<string, number>();
+  /**
+   * The room's messages: the latest 60, or the ones after `since`. Anyone can read the chat; reading counts you as
+   * online for a minute (signed in or not, by the viewer id the page keeps).
+   */
+  async chatFeed(operatorId: string, roomIn: string, since = 0, viewer = '') {
+    const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
+    const now = this.now();
+    if (viewer) this.chatSeen.set(String(viewer).slice(0, 64), now);
+    for (const [k, t] of this.chatSeen) if (now - t > 60_000) this.chatSeen.delete(k);
+    const rows = (await this.store.list('chatLines', { where: { operatorId, room } as Partial<ChatLine>, ...(since ? { from: since + 1, desc: false } : { desc: true }), limit: 60 })) as ChatLine[];
+    const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text }));
+    return { lines, online: Math.max(1, this.chatSeen.size) };
+  }
+  /** staff take a message down (Chat safety); it disappears for everyone */
+  async chatDelete(id: string, actor: string) {
+    const l = await this.store.get('chatLines', id);
+    if (!l) throw new PlatformError('NOT_FOUND', 'message');
+    await this.store.put('chatLines', { ...l, deleted: true });
+    await this.audit(actor, 'chat.delete', l.playerId, { id, text: l.text });
+    return { ok: true };
   }
   /** a player reports a chat message; staff see reports in Chat safety */
   async chatReport(operatorId: string, externalId: string, about: string, text: string, why: string) {

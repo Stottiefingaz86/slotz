@@ -30,7 +30,7 @@ const raceShort = () => raceName(racePool()).replace(' Race', '');
 const raceFull = () => `$${racePool().toLocaleString('en-US')}`;
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
-import { openWallet, setWalletPayments, type WalletCtx } from './wallet.js';
+import { openWallet, setCashInfo, setWalletPayments, type CashInfo as WalletCashInfo, type WalletCtx } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
@@ -2388,6 +2388,8 @@ type Reward = { id: string; name: string; amount: number; readyAt: number; note:
 const GO_FOR: Record<string, string> = { commission: 'data-refer', 'level-up': 'data-view="vip"', race: 'data-race', rakeback: 'data-view="home"' };
 const RW_ICON: Record<string, string> = { commission: 'refer', 'level-up': 'trophy', rakeback: 'holdwin', 'daily-bonus': 'gift', 'daily-reload': 'reload', 'weekly-bonus': 'calendar', 'monthly-bonus': 'trophy' };
 let rewardsCache: Reward[] = [];
+/** the rewards have loaded at least once this visit (so the drawer can open on them while it refreshes) */
+let rewardsLoaded = false;
 /** which list the Rewards popover shows: the claimable rewards (default) or pack prizes waiting to be played */
 let rwTab: 'rewards' | 'prizes' = 'rewards';
 const until = (t: number) => {
@@ -2525,6 +2527,7 @@ async function loadRewards() {
     signedIn() ? loadPrizes() : Promise.resolve(),
   ]);
   rewardsCache = rw;
+  rewardsLoaded = true;
   // pack prizes live in Your prizes; this list is the other free spins (welcome, campaigns)
   spinsCache = fs.filter((f) => !f.pack);
   // free spins awarded: a notification, once per award, that plays them
@@ -2608,9 +2611,14 @@ async function openRewards(open = $('[data-rw-pop]').hidden) {
   closePopups();
   $('[data-hpop]').hidden = true;
   rwTab = 'rewards';
-  await loadRewards();
-  renderRewards();
+  // open straight away: what we already have (refreshed underneath), or a placeholder while the first load runs
+  if (rewardsLoaded) renderRewards();
+  else pop.innerHTML = `${GRIP}<div class="rw-skel" aria-busy="true" aria-label="Loading your rewards"><i class="rw-sk-tabs"></i><i class="rw-sk-hero"></i><i></i><i></i><i></i></div>`;
   pop.hidden = false;
+  if (rewardsLoaded) zapAll(pop);
+  await loadRewards();
+  if (pop.hidden) return;
+  renderRewards();
   zapAll(pop);
 }
 async function claim(id: string, btn: HTMLElement) {
@@ -3743,6 +3751,7 @@ async function refreshBalance() {
   renderTop();
   void loadLoyalty();
   void checkDeposits();
+  void checkCashOnce();
   void loadMe();
   void loadSurvey();
 }
@@ -5066,6 +5075,7 @@ async function currencyPicker() {
   // test deposits (the site's switch) or, with no cashier, asking for cash
   const testDepositsOn = !cashAll || !!cashAll.testDeposits;
   const cashInfo = testDepositsOn ? undefined : cashAll;
+  if (cashInfo?.last?.status === 'pending') watchCash();
   openWallet({
     cash: cashInfo
       ? {
@@ -5075,7 +5085,10 @@ async function currencyPicker() {
             if (r.request.status === 'given') {
               await refreshBalance();
               toast('It’s in your balance. Have fun!', 'ok', { title: `$${(r.request.givenUsd ?? r.request.amountUsd).toLocaleString('en-US')} added` });
-            } else toast('Our team adds it soon, and we’ll email you when it’s in.', 'ok', { title: 'Cash requested' });
+            } else {
+              toast('Our team adds it soon, and we’ll email you when it’s in.', 'ok', { title: 'Cash requested' });
+              watchCash();
+            }
             return state.api.call<CashInfo>('lobby', 'myCashRequest', { playerId: state.player });
           },
         }
@@ -5109,6 +5122,38 @@ async function currencyPicker() {
         }
       : undefined,
   });
+}
+
+// ------------------------------------------------------------------ a cash request waiting for the team
+/** while the player's cash request waits, check every few seconds; once it's given the balance goes up, a message
+ *  says so and an open wallet shows it (turned down: the wallet shows why) */
+let cashTimer = 0;
+let cashChecked = false;
+/** once a visit (after the balance first loads): a request still waiting from before is watched too */
+async function checkCashOnce() {
+  if (cashChecked || !REAL || !signedIn()) return;
+  cashChecked = true;
+  const info = await state.api.call<WalletCashInfo>('lobby', 'myCashRequest', { playerId: state.player }).catch(() => null);
+  if (info?.last?.status === 'pending') watchCash();
+}
+function watchCash() {
+  if (cashTimer || !REAL || !signedIn()) return;
+  const tick = async () => {
+    cashTimer = 0;
+    if (!signedIn()) return;
+    const info = await state.api.call<WalletCashInfo & { testDeposits?: boolean }>('lobby', 'myCashRequest', { playerId: state.player }).catch(() => null);
+    if (!info?.last) return;
+    if (info.last.status === 'pending') {
+      cashTimer = window.setTimeout(() => void tick(), 6000);
+      return;
+    }
+    setCashInfo(info);
+    if (info.last.status === 'given') {
+      await refreshBalance();
+      toast('It’s in your balance. Have fun!', 'ok', { title: `$${(info.last.givenUsd ?? info.last.amountUsd).toLocaleString('en-US')} added` });
+    } else toast(info.last.reason ?? 'You can ask again.', 'warn', { title: 'Cash request not given' });
+  };
+  cashTimer = window.setTimeout(() => void tick(), 6000);
 }
 
 // ------------------------------------------------------------------ deposits on their way

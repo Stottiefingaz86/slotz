@@ -255,8 +255,8 @@ let lastPress: HTMLElement | null = null;
 let lastPressAt = 0;
 /** when the person last did something (background checks that run on their own don't show the bar) */
 let lastActAt = 0;
-/** presses that change the page or a tab: the top bar covers those, not a spinner in the button */
-const NOT_ACTION = '[data-view],[role=tab],[role=radio],[role=switch],[role=menuitem],[data-nav],[data-tab],nav a,nav button,.seg button,.p3-tabs button,a[href^="#/"]';
+/** presses that change the page or a tab, or open a panel at once: the top bar covers those, not a spinner in the button */
+const NOT_ACTION = '[data-no-busy],.hg-btn,.mpill button,[data-rewards],[data-notes],[data-view],[role=tab],[role=radio],[role=switch],[role=menuitem],[data-nav],[data-tab],nav a,nav button,.seg button,.p3-tabs button,a[href^="#/"]';
 if (typeof document !== 'undefined') {
   document.addEventListener(
     'click',
