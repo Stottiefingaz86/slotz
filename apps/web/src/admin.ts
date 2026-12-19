@@ -3864,7 +3864,7 @@ async function withdrawalsPage(q: URLSearchParams) {
       <div class="kpi"><span>Needs a second approval</span><b>${num(S.second)}</b><span class="delta muted">from ${usd(r.rules.twoApprovalUsd * M, true)}</span></div>
       <div class="kpi"><span>Sent today</span><b>${num(S.sentToday)}</b><span class="delta muted">${usd(Math.round(S.sentTodayUsd * M), true)}</span></div>
     </section>
-    X
+    <div class="p3-tabs" role="tablist">${TABS.map(([k, l, n]) => `<button role="tab" data-wtab="${k}" class="${k === status ? 'on' : ''}">${l}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
     <div class="card">${r.rows.length ? `<table class="tbl wd-tbl"><thead><tr><th>Asked</th><th>Player</th><th class="r">Amount</th><th>To</th><th>Check first</th><th>Status</th><th></th></tr></thead><tbody>
       ${r.rows.map((x) => `<tr>
         <td class="muted nowrap">${dateTime(x.createdAt)}<div class="small">${ago(x.createdAt)}</div></td>
@@ -3877,6 +3877,7 @@ async function withdrawalsPage(q: URLSearchParams) {
       </tr>`).join('')}
     </tbody></table>${pager(r.total, off, (o) => `#/withdrawals?status=${status}&o=${o}`)}` : `<div class="empty small">${status === 'pending' ? 'Nothing waiting. New withdrawals show up here.' : 'None here yet.'}</div>`}</div>
     <p class="muted small">No payout provider is connected yet: “Approve and send” records it as sent. Once the cashier is connected it pays out to the address shown.</p>`);
+  $$('[data-wtab]').forEach((b) => b.addEventListener('click', () => (location.hash = `#/withdrawals?status=${b.dataset.wtab}`)));
   $$('[data-wok]').forEach((b) =>
     b.addEventListener('click', async () => {
       const amt = usd(Math.round(Number(b.dataset.amt) * M));
