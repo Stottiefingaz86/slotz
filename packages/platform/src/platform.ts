@@ -1710,6 +1710,42 @@ export class Platform {
     return p;
   }
 
+  /**
+   * Risk & safety: what needs a look today, in one place. Shared devices (several accounts on one browser),
+   * big wins to review, players waiting on KYC, and accounts suspended, self-excluded or closed.
+   */
+  async riskOverview(q: { bigWinUsd?: number; days?: number } = {}) {
+    const now = this.now();
+    const days = Math.max(1, Math.min(30, q.days ?? 7));
+    const fx = (await this.settings()).fxToUsd;
+    const players = (await this.store.list('players', { limit: 200_000 })) as Player[];
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const who = (id: string) => {
+      const p = byId.get(id);
+      return { id, name: p?.name ?? p?.externalId ?? id.split(':')[1] ?? id, email: p?.email ?? null, lastSeenAt: p?.lastSeenAt ?? null, blocked: !!p?.blocked };
+    };
+    // several accounts on one browser
+    const devs = ((await this.store.list('devices', { limit: 20_000 })) as DeviceSeen[]).filter((d) => d.players.length > 1);
+    const shared = devs
+      .map((d) => ({ device: d.id.slice(0, 10), lastAt: d.lastAt ?? null, players: d.players.slice(0, 8).map(who), count: d.players.length }))
+      .sort((a, b) => b.count - a.count || (b.lastAt ?? 0) - (a.lastAt ?? 0))
+      .slice(0, 50);
+    // big wins in the last `days`
+    const minUsd = q.bigWinUsd ?? 500;
+    const rounds = (await this.store.list('rounds', { from: now - days * 86_400_000, desc: true, limit: 500_000 })) as Round[];
+    const bigWins = rounds
+      .filter((r) => r.playMode !== 'fun' && ((r.win - r.stake) * (fx[r.currency] ?? 1)) / 1e6 >= minUsd)
+      .slice(0, 100)
+      .map((r) => ({ id: r.id, at: r.createdAt, gameId: r.gameId, player: who(r.playerId), stakeUsd: (r.stake * (fx[r.currency] ?? 1)) / 1e6, winUsd: (r.win * (fx[r.currency] ?? 1)) / 1e6, x: r.payoutX }));
+    const kyc = players.filter((p) => p.kyc === 'required').map((p) => who(p.id));
+    const status = players
+      .filter((p) => p.blocked)
+      .map((p) => ({ ...who(p.id), kind: p.blockKind ?? 'suspended', reason: p.blockedReason ?? '', until: p.blockedUntil ?? null }))
+      .sort((a, b) => (a.until ?? Infinity) - (b.until ?? Infinity));
+    const locked = players.filter((p) => p.lockedUntil && p.lockedUntil > now).map((p) => ({ ...who(p.id), until: p.lockedUntil! }));
+    return { days, bigWinUsd: minUsd, shared, bigWins, kyc, status, locked };
+  }
+
   /** support: a one-time link that lets the player set a new password (lasts 24 hours; a new one replaces the old) */
   async playerResetLink(id: string, actor: string) {
     const p = await this.player(id);

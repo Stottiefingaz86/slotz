@@ -119,7 +119,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  */
 const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
-  { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
+  { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
@@ -342,6 +342,7 @@ async function route() {
     else if (page === 'bonuscost') await bonusCostPage();
     else if (page === 'gameperf') await gamePerfPage();
     else if (page === 'health') await healthPage();
+    else if (page === 'risk') await riskPage(q);
     else if (page === 'retention') await retentionPage();
     else if (page === 'deposits') await depositsPage(q);
     else if (page === 'freespins') await freeSpinsPage();
@@ -1833,12 +1834,13 @@ async function playerPage(id: string, tab = 'overview') {
 
 async function roundsPage(q: URLSearchParams) {
   title('Bets');
-  const args = { id: q.get('id') || undefined, operatorId: q.get('op') || undefined, gameId: q.get('game') || undefined, status: q.get('status') || undefined, minX: q.get('minx') ? Number(q.get('minx')) : undefined, offset: Number(q.get('o') ?? 0), limit: 50 };
+  const args = { id: q.get('id') || undefined, player: q.get('player') || undefined, operatorId: q.get('op') || undefined, gameId: q.get('game') || undefined, status: q.get('status') || undefined, minX: q.get('minx') ? Number(q.get('minx')) : undefined, offset: Number(q.get('o') ?? 0), limit: 50 };
   const r = await call<{ total: number; rows: Round[] }>('rounds', args);
-  const qs = (o: number) => `#/rounds?id=${q.get('id') ?? ''}&op=${q.get('op') ?? ''}&game=${q.get('game') ?? ''}&status=${q.get('status') ?? ''}&minx=${q.get('minx') ?? ''}&o=${o}`;
+  const qs = (o: number) => `#/rounds?id=${q.get('id') ?? ''}&player=${encodeURIComponent(q.get('player') ?? '')}&op=${q.get('op') ?? ''}&game=${q.get('game') ?? ''}&status=${q.get('status') ?? ''}&minx=${q.get('minx') ?? ''}&o=${o}`;
   page(`
     <form class="toolbar" data-rs>
       <input name="id" placeholder="Round id" value="${esc(q.get('id') ?? '')}">
+      <input name="player" placeholder="Player id, username or email" autocomplete="off" data-1p-ignore data-lpignore="true" value="${esc(q.get('player') ?? '')}">
       <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === q.get('op') ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
       <select name="game"><option value="">All games</option>${games.map((g) => `<option value="${esc(g.id)}" ${g.id === q.get('game') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
       <select name="status"><option value="">Any status</option>${['closed', 'open', 'debited', 'voided', 'rolledBack', 'failed'].map((s) => `<option value="${s}" ${s === q.get('status') ? 'selected' : ''}>${s === 'debited' ? 'in progress' : s === 'rolledBack' ? 'refunded' : s}</option>`).join('')}</select>
@@ -1849,7 +1851,7 @@ async function roundsPage(q: URLSearchParams) {
   $('[data-rs]').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
-    location.hash = `#/rounds?id=${encodeURIComponent(String(f.get('id')).trim())}&op=${f.get('op')}&game=${f.get('game')}&status=${f.get('status')}&minx=${f.get('minx')}`;
+    location.hash = `#/rounds?id=${encodeURIComponent(String(f.get('id')).trim())}&player=${encodeURIComponent(String(f.get('player') ?? '').trim())}&op=${f.get('op')}&game=${f.get('game')}&status=${f.get('status')}&minx=${f.get('minx')}`;
   });
   bindRoundClicks();
 }
@@ -3213,6 +3215,48 @@ async function gamePerfPage() {
   const host = $('[data-gp-chart]');
   if (top.length) lineChart(host, days.map(shortDay), top.map((g, i) => ({ name: gameName(g.id), color: SERIES[i]!, values: days.map((d) => g.byDay.get(d)?.stake ?? 0) })), { fmt: (v) => usd(v, true), name: 'Turnover' });
   else host.innerHTML = '<div class="empty small">No play in this range.</div>';
+}
+
+/** Player 360 → Risk & safety: everything that needs a look, each list linking to the player */
+async function riskPage(q: URLSearchParams) {
+  title('Risk & safety');
+  const tab = q.get('t') ?? 'review';
+  const days = Number(q.get('d') ?? 7);
+  const big = Number(q.get('b') ?? 500);
+  type W = { id: string; name: string; email: string | null; lastSeenAt: number | null; blocked: boolean };
+  const r = await call<{
+    shared: { device: string; lastAt: number | null; count: number; players: W[] }[];
+    bigWins: { id: string; at: number; gameId: string; player: W; stakeUsd: number; winUsd: number; x: number }[];
+    kyc: W[];
+    status: (W & { kind: 'suspended' | 'excluded' | 'closed'; reason: string; until: number | null })[];
+    locked: (W & { until: number })[];
+  }>('riskOverview', { days, bigWinUsd: big });
+  const link = (w: W) => `<a href="#/players/${encodeURIComponent(w.id)}">${esc(w.name)}</a>${w.blocked ? ' <span class="pill bad">shut</span>' : ''}`;
+  const D = (v: number) => usd(Math.round(v * M));
+  const TABS: [string, string, number][] = [['review', 'Big wins', r.bigWins.length], ['shared', 'Shared devices', r.shared.length], ['kyc', 'KYC waiting', r.kyc.length], ['status', 'Closed & excluded', r.status.length], ['locked', 'Locked out', r.locked.length]];
+  const body: Record<string, string> = {
+    review: `<form class="toolbar" data-rk><label class="p3-dt"><span>Wins of at least</span><select name="b">${[100, 500, 1000, 5000].map((v) => `<option value="${v}" ${v === big ? 'selected' : ''}>$${num(v)}</option>`).join('')}</select></label>
+        <label class="p3-dt"><span>in the last</span><select name="d">${[1, 7, 30].map((v) => `<option value="${v}" ${v === days ? 'selected' : ''}>${v === 1 ? '24 hours' : `${v} days`}</option>`).join('')}</select></label></form>
+      <div class="card">${r.bigWins.length ? `<table class="tbl click"><thead><tr><th>When</th><th>Player</th><th>Game</th><th class="r">Bet</th><th class="r">Won</th><th class="r">×</th><th>Round</th></tr></thead><tbody>${r.bigWins.map((b) => `<tr><td class="muted nowrap">${dateTime(b.at)}</td><td>${link(b.player)}</td><td>${esc(gameName(b.gameId))}</td><td class="r num">${D(b.stakeUsd)}</td><td class="r num pos">${D(b.winUsd)}</td><td class="r num">${mult(b.x)}</td><td class="mono small"><a href="#/rounds?id=${encodeURIComponent(b.id)}">${esc(b.id.slice(0, 14))}…</a></td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No wins that big in this period.</div>'}</div>`,
+    shared: `<p class="muted small rk-note">Several accounts signing in from the same browser: often family or friends, sometimes one person with extra accounts for bonuses. Rain allows one account per device.</p>
+      <div class="card">${r.shared.length ? `<table class="tbl"><thead><tr><th>Browser</th><th class="r">Accounts</th><th>Players</th><th>Last seen</th></tr></thead><tbody>${r.shared.map((d) => `<tr><td class="mono small">${esc(d.device)}…</td><td class="r num">${d.count}</td><td>${d.players.map(link).join(', ')}${d.count > d.players.length ? ` and ${d.count - d.players.length} more` : ''}</td><td class="muted nowrap">${d.lastAt ? ago(d.lastAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No shared browsers.</div>'}</div>`,
+    kyc: `<p class="muted small rk-note">Players marked “KYC required”: withdrawals wait until their documents are checked. Open a player and use Security → Identity to mark them verified.</p>
+      <div class="card">${r.kyc.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Email</th><th>Last seen</th></tr></thead><tbody>${r.kyc.map((w) => `<tr><td>${link(w)}</td><td>${esc(w.email ?? '—')}</td><td class="muted">${w.lastSeenAt ? ago(w.lastSeenAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nobody is waiting on KYC.</div>'}</div>`,
+    status: `<p class="muted small rk-note">Accounts that can't sign in or play. Suspensions and self-exclusions with an end date reopen by themselves.</p>
+      <div class="card">${r.status.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Status</th><th>Reason</th><th>Reopens</th></tr></thead><tbody>${r.status.map((w) => `<tr><td>${link(w)}</td><td><span class="pill ${w.kind === 'closed' ? 'bad' : 'warn'}">${STATUS_NAMES[w.kind]}</span></td><td class="small">${esc(w.reason)}</td><td class="muted nowrap">${w.until ? dateTime(w.until) : 'when staff reopen it'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No accounts are shut.</div>'}</div>`,
+    locked: `<p class="muted small rk-note">Locked after 8 wrong passwords or 2FA codes; each lock lifts by itself after 15 minutes. Open a player to unlock them now or make a password reset link.</p>
+      <div class="card">${r.locked.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Email</th><th>Lifts at</th></tr></thead><tbody>${r.locked.map((w) => `<tr><td>${link(w)}</td><td>${esc(w.email ?? '—')}</td><td class="muted">${new Date(w.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nobody is locked out right now.</div>'}</div>`,
+  };
+  page(`
+    <div class="page-h"><p class="muted">What needs a look: big wins, accounts sharing a browser, KYC waiting, and accounts that are shut or locked. Every name opens the player.</p></div>
+    <div class="p3-tabs" role="tablist">${TABS.map(([k, l, n]) => `<button role="tab" data-rt="${k}" class="${k === tab ? 'on' : ''}">${l} <small>${n}</small></button>`).join('')}</div>
+    <div>${body[tab] ?? body.review}</div>`);
+  const go = (t: string, d = days, b = big) => (location.hash = `#/risk?t=${t}&d=${d}&b=${b}`);
+  $$('[data-rt]').forEach((b) => b.addEventListener('click', () => go(b.dataset.rt!)));
+  document.querySelector<HTMLFormElement>('[data-rk]')?.addEventListener('change', (e) => {
+    const f = new FormData(e.currentTarget as HTMLFormElement);
+    go('review', Number(f.get('d')), Number(f.get('b')));
+  });
 }
 
 let healthHours = 24;

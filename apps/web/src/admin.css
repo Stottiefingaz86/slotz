@@ -965,3 +965,4 @@ form.card.acc.open .acc-sum { visibility: hidden; }
 .ng-b a { display: flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--text-2); font-size: 13.5px; text-decoration: none; }
 .ng-b a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
 .ng-b a.on { color: #fff; background: rgba(155, 123, 255, 0.14); font-weight: 600; }
+.rk-note { margin: 0 0 12px; max-width: 760px; }

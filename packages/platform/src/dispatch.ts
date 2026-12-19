@@ -249,6 +249,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     return { id, ...r };
   }),
   setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email, String(a.reason ?? ''), a.kind === 'closed' || a.kind === 'excluded' ? a.kind : 'suspended', a.until ? Number(a.until) : undefined)),
+  riskOverview: A('read', (p, a) => p.riskOverview({ bigWinUsd: a.bigWinUsd ? Number(a.bigWinUsd) : undefined, days: a.days ? Number(a.days) : undefined })),
   playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
   /** Player 360: the whole account on one page */
   player360: A('read', async (p, a) => {
@@ -279,6 +280,14 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   adjustBalance: A('wallet:adjust', (p, a, c) => p.adjustBalance(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
 
   rounds: A('read', async (p, a) => {
+    // a player named the way support hears it: their id, username or email
+    if (a.player && !a.playerId) {
+      const k = String(a.player).trim().toLowerCase().replace(/^@/, '');
+      const all = (await p.store.list('players', { limit: 200_000 })) as Player[];
+      const hit = all.find((x) => x.id.toLowerCase() === k || x.externalId.toLowerCase() === k || (x.name ?? '').toLowerCase() === k || (x.email ?? '').toLowerCase() === k);
+      if (!hit) return { total: 0, rows: [] };
+      a.playerId = hit.id;
+    }
     if (a.id) {
       try {
         return { total: 1, rows: [await p.round(a.id)] };
