@@ -5821,8 +5821,6 @@ body:has(.modal) .xr-alert { display: none !important; }
 .bst-num .bz-spark.d1 { animation-delay: .8s; } .bst-num .bz-spark.d2 { animation-delay: 1.6s; } .bst-num .bz-spark.d3 { animation-delay: 2.4s; }
 
 /* the gift button while a boost runs: a bolt and the time left, holographic edge, a little storm inside */
-.hg-btn.gift.boosted { position: relative; width: auto; padding: 0 12px 0 10px; gap: 8px; display: inline-flex; align-items: center; overflow: hidden; isolation: isolate;
-  background: linear-gradient(#1d2129, #1d2129) padding-box, linear-gradient(115deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df) border-box; border: 1.5px solid transparent; }
 .hg-btn.gift.boosted > .ic, .hg-btn.gift.boosted > .cnt, .gift-bst { position: relative; z-index: 2; }
 .gift-bst { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
 .gift-bst .ic { width: 15px; height: 15px; color: #d9ccff; }
@@ -5840,3 +5838,21 @@ body:has(.modal) .xr-alert { display: none !important; }
 .rb-bst i { font-style: normal; font-family: 'Unbounded Variable', sans-serif; font-weight: 900; font-size: 22px; line-height: 1; background: linear-gradient(115deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .rb-bst em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
 .rb-bst em .ic { width: 13px; height: 13px; }
+/* boosted rakeback card: timer is a chip under the rate, so Claim keeps its room */
+.rw-hero.boosted .rw-hero-t b { white-space: nowrap; }
+.rw-hero.boosted .rw-hero-t small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rw-hero-clock { display: inline-flex; margin-top: 6px; height: 26px; font-size: 13px; padding: 0 9px 0 7px; gap: 5px; }
+.rw-hero-clock i { font-style: normal; font-family: 'Unbounded Variable', sans-serif; font-weight: 900; font-size: 12px; margin-right: 3px; background: linear-gradient(115deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rw-hero-clock .ic { width: 13px; height: 13px; }
+.rw-hero.boosted .btn-claim { flex: none; }
+/* gift button while boosted: no outline, just the holographic bolt and the time */
+.gift-bst .holo-bolt { width: 16px; height: 16px; }
+
+/* gift button while boosted: the button stays as it is; the time left sits in a small tag under it, overlapping its
+   bottom edge (like a badge), with the holographic bolt */
+.hg-btn.gift.boosted { overflow: visible; }
+.gift-bst { position: absolute; left: 50%; bottom: -9px; translate: -50% 0; z-index: 3; display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px 0 5px; border-radius: 999px; background: #2a3039; box-shadow: 0 0 0 2px var(--bg, #12161a); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; pointer-events: none; }
+.gift-bst .holo-bolt { width: 12px; height: 12px; }
+
+/* the storm: strikes over the banner and the pop-up header only (the flash dims the art a touch, like the game's sky) */
+.bst-flash { background: radial-gradient(130% 100% at 50% 0%, rgba(207, 238, 255, .32), rgba(198, 184, 255, .1) 55%, transparent 85%); }

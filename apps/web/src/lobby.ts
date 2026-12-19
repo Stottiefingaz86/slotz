@@ -2402,8 +2402,6 @@ function flyCoins(earned: number) {
   pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg(bx ? 'bolt' : 'holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>${bx ? `<span class="rb-bst"><i>X${bx.x}</i><em>${svg('clock')}<span data-bst-clock="${esc(bx.id)}">${boostClock(bx)}</span></em></span>` : ''}`;
   if (bx) {
     pill.classList.add('boosted');
-    pill.dataset.storm = '1';
-    stormOn(pill);
   }
   document.body.appendChild(pill);
   const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
@@ -2573,7 +2571,7 @@ function renderRewards() {
     return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
   // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `Supercharged ×${rbx.x} · ${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbBoost}</div>${rbx ? `<span class="rw-hero-clock">${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}"` : ''}><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -3008,6 +3006,8 @@ const boostKindL = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.ki
 const boostKind = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-up bonus');
 /** the multiplier as a holographic sticker (×2, ×10) */
 let boostSvgN = 0;
+/** the bolt in holographic foil (the same colours as the X2) */
+const HOLO_BOLT = '<svg class="ic holo-bolt" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="hbolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c7e6"/><stop offset=".35" stop-color="#c6b8ff"/><stop offset=".65" stop-color="#a9d8ff"/><stop offset="1" stop-color="#bff3df"/></linearGradient></defs><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="url(#hbolt)" stroke="none"/></svg>';
 /** the multiplier: "X2" in holographic foil, a bright sweep gliding across it and sparkles twinkling round it */
 function boostX(b: LobbyBoost, cls = '') {
   const t = `X${b.x}`;
@@ -3059,9 +3059,13 @@ function stormOn(card: HTMLElement) {
   flash.className = 'bst-flash';
   card.prepend(flash);
   const ctx = cv.getContext('2d')!;
-  type Strike = { main: ZP[]; forks: ZP[][]; age: number; life: number; color: string; a: ZP; b: ZP };
+  // Power Monger's strike (packages/engine/src/backdrop.ts): a fractal bolt that tapers as it falls in five chunks,
+  // forks into thinner fading branches (two levels deep), glows through a blur, lights the cloud where it leaves it,
+  // and flickers on a fixed beat before fading
+  type Seg = { pts: ZP[]; w: number; a: number };
+  type Strike = { segs: Seg[]; x: number; t: number; color: string };
   const strikes: Strike[] = [];
-  let W = 0, H = 0, dpr = 1, visible = true, last = performance.now(), next = 0.4;
+  let W = 0, H = 0, dpr = 1, visible = true, last = performance.now(), next = 0.6;
   const size = () => {
     const rc = card.getBoundingClientRect();
     dpr = Math.min(2, devicePixelRatio || 1);
@@ -3070,37 +3074,42 @@ function stormOn(card: HTMLElement) {
     cv.width = Math.max(1, Math.round(W * dpr));
     cv.height = Math.max(1, Math.round(H * dpr));
   };
-  const build = (s: Strike) => {
-    s.main = zagged(s.a, s.b, 0.13, 6);
-    s.forks = [];
-    for (let f = 0; f < 3; f++) {
-      if (Math.random() < 0.35) continue;
-      const i0 = 4 + Math.floor(Math.random() * (s.main.length - 10));
-      const p0 = s.main[i0]!;
-      const dir = Math.PI / 2 + (Math.random() - 0.5) * 1.8;
-      const len = H * (0.15 + Math.random() * 0.3);
-      s.forks.push(zagged(p0, { x: p0.x + Math.cos(dir) * len, y: p0.y + Math.sin(dir) * len }, 0.18, 4));
-    }
-  };
-  const strike = () => {
-    const x0 = W * (0.15 + Math.random() * 0.8);
-    const s: Strike = { main: [], forks: [], age: 0, life: 0.22 + Math.random() * 0.18, color: ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]!, a: { x: x0, y: -4 }, b: { x: x0 + (Math.random() - 0.5) * W * 0.35, y: H * (0.55 + Math.random() * 0.5) } };
-    build(s);
-    strikes.push(s);
+  const strike = (power = 1) => {
+    const segs: Seg[] = [];
+    const base = Math.max(1.1, W / 420) * (0.7 + 0.3 * power);
+    const bolt = (a: ZP, angle: number, length: number, width: number, alpha: number, depth: number) => {
+      const b = { x: a.x + Math.cos(angle) * length, y: a.y + Math.sin(angle) * length };
+      const pts = zagged(a, b, 0.13, 7);
+      const n = pts.length, chunks = 5;
+      for (let k = 0; k < chunks; k++) {
+        const t = 1 - k / chunks;
+        segs.push({ pts: pts.slice(Math.floor((k * (n - 1)) / chunks), Math.floor(((k + 1) * (n - 1)) / chunks) + 1), w: width * (0.35 + 0.65 * t), a: alpha * (0.45 + 0.55 * t) });
+      }
+      if (depth <= 0) return;
+      const forks = 1 + Math.floor(Math.random() * (depth > 1 ? 3 : 2));
+      for (let f = 0; f < forks; f++) {
+        const at = 0.12 + Math.random() * 0.6;
+        const p = pts[Math.floor(at * (n - 1))]!;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        bolt(p, angle + side * (0.3 + Math.random() * 0.55), length * (0.2 + Math.random() * 0.3) * (1 - at * 0.5), width * 0.5, alpha * 0.65, depth - 1);
+      }
+    };
+    const x = W * (0.08 + Math.random() * 0.84);
+    bolt({ x, y: -H * 0.02 }, Math.PI / 2 + (Math.random() - 0.5) * 0.45, H * (0.55 + Math.random() * 0.4), base, 1, 2);
+    strikes.push({ segs, x, t: 0, color: ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]! });
     flash.classList.remove('on');
     void flash.offsetWidth;
     flash.classList.add('on');
   };
+  // the flicker: on, dip, on, dip, on, then a 0.55s fade (the same beats as the game)
+  const flicker = (t: number) => (t < 0.05 ? 1 - (0.85 * t) / 0.05 : t < 0.09 ? 0.15 + (0.85 * (t - 0.05)) / 0.04 : t < 0.16 ? 1 - (0.7 * (t - 0.09)) / 0.07 : t < 0.2 ? 0.3 + (0.6 * (t - 0.16)) / 0.04 : t < 0.75 ? 0.9 * (1 - (t - 0.2) / 0.55) : 0);
+  const cloud = (t: number) => (t < 0.06 ? 0.9 - (0.6 * t) / 0.06 : t < 0.11 ? 0.3 + (0.5 * (t - 0.06)) / 0.05 : t < 0.91 ? 0.8 * (1 - (t - 0.11) / 0.8) ** 2 : 0);
   const io = new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting));
   io.observe(card);
-  const draw = (pts: ZP[], w: number, color: string, alpha: number) => {
+  const path = (pts: ZP[]) => {
     ctx.beginPath();
     ctx.moveTo(pts[0]!.x, pts[0]!.y);
     for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j]!.x, pts[j]!.y);
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = w;
-    ctx.stroke();
   };
   const frame = (now: number) => {
     if (!card.isConnected) return void io.disconnect();
@@ -3111,10 +3120,10 @@ function stormOn(card: HTMLElement) {
     if (!W || Math.abs(card.getBoundingClientRect().width - W) > 1) size();
     next -= dt;
     if (next <= 0) {
-      strike();
-      // now and then a second strike right behind the first
-      if (Math.random() < 0.35) setTimeout(strike, 90 + Math.random() * 120);
-      next = 0.9 + Math.random() * 1.8;
+      strike(0.8 + Math.random() * 0.2);
+      // a storm: sometimes a second strike right behind the first
+      if (Math.random() < 0.3) setTimeout(() => strike(0.6), 160 + Math.random() * 200);
+      next = 2 + Math.random() * 3.5;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -3123,20 +3132,44 @@ function stormOn(card: HTMLElement) {
     ctx.lineCap = 'round';
     for (let i = strikes.length - 1; i >= 0; i--) {
       const s = strikes[i]!;
-      s.age += dt;
-      if (s.age >= s.life) {
+      s.t += dt;
+      if (s.t > 0.95) {
         strikes.splice(i, 1);
         continue;
       }
-      const k = s.age / s.life;
-      // a lightning flicker: on, a blink off, on again, then fade
-      const a = k < 0.25 ? 1 : k < 0.35 ? 0.15 : k < 0.55 ? 0.95 : 1 - (k - 0.55) / 0.45;
-      if (k > 0.3 && k < 0.36 && Math.random() < 0.5) build(s);
-      for (const p of [s.main, ...s.forks]) {
-        const thin = p === s.main ? 1 : 0.6;
-        draw(p, 5 * thin, s.color, 0.14 * a);
-        draw(p, 1.6 * thin, s.color, 0.8 * a);
-        draw(p, 0.7 * thin, '#ffffff', a);
+      // the cloud lights up where the bolt leaves it
+      const ca = cloud(s.t);
+      if (ca > 0) {
+        const g = ctx.createRadialGradient(s.x, 0, 0, s.x, 0, W * 0.4);
+        g.addColorStop(0, `rgba(207, 238, 255, ${0.55 * ca})`);
+        g.addColorStop(1, 'rgba(207, 238, 255, 0)');
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H * 0.6);
+      }
+      const k = flicker(s.t);
+      if (k <= 0) continue;
+      // glow: wide and blurred
+      ctx.filter = `blur(${Math.max(3, W / 120)}px)`;
+      for (const sg of s.segs) {
+        path(sg.pts);
+        ctx.globalAlpha = 0.32 * sg.a * k;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = sg.w * 9;
+        ctx.stroke();
+      }
+      ctx.filter = 'none';
+      // the bolt: a coloured stroke, then the white core
+      for (const sg of s.segs) {
+        path(sg.pts);
+        ctx.globalAlpha = 0.55 * sg.a * k;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = sg.w * 2.4;
+        ctx.stroke();
+        ctx.globalAlpha = sg.a * k;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = sg.w;
+        ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;
@@ -3262,11 +3295,9 @@ function boostTick(force = false) {
       return;
     }
     if (!tag) {
-      g.insertAdjacentHTML('beforeend', `<span class="gift-bst">${svg('bolt')}<b></b></span>`);
+      g.insertAdjacentHTML('beforeend', `<span class="gift-bst">${HOLO_BOLT}<b></b></span>`);
       tag = g.querySelector<HTMLElement>('.gift-bst')!;
       g.classList.add('boosted');
-      g.dataset.storm = '1';
-      stormOn(g);
     }
     tag.querySelector('b')!.textContent = boostLeft(on.endsAt - now);
     g.setAttribute('aria-label', `Rewards. ${on.name}: ${boostLine(on)}, ${boostWhen(on, now)}`);
