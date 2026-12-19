@@ -1914,7 +1914,7 @@ function eventsTable(rows: (PlayerEvent & { name?: string })[], withPlayer: bool
   if (!rows.length) return '<div class="empty small">No events yet.</div>';
   return `<table class="tbl ev-tbl"><thead><tr><th>When</th>${withPlayer ? '<th>Player</th>' : ''}<th>Event</th><th>Detail</th></tr></thead><tbody>${rows.map((e) => {
     const t = eventTypes[e.type];
-    return `<tr><td class="nowrap muted" title="${esc(dateTime(e.at))}">${ago(e.at)}</td>${withPlayer ? `<td><a href="#/players/${encodeURIComponent(e.playerId)}">${esc(e.name ?? e.playerId)}</a></td>` : ''}<td><span class="ev-k g-${esc((t?.group ?? 'other').toLowerCase())}">${esc(t?.label ?? e.type)}</span></td><td class="small">${esc(eventDetail(e))}</td></tr>`;
+    return `<tr><td class="nowrap muted" data-at="${e.at}" title="${esc(dateTime(e.at))}">${ago(e.at)}</td>${withPlayer ? `<td><a href="#/players/${encodeURIComponent(e.playerId)}">${esc(e.name ?? e.playerId)}</a></td>` : ''}<td><span class="ev-k g-${esc((t?.group ?? 'other').toLowerCase())}">${esc(t?.label ?? e.type)}</span></td><td class="small">${esc(eventDetail(e))}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
 async function eventsPage(q: URLSearchParams) {
@@ -1923,7 +1923,7 @@ async function eventsPage(q: URLSearchParams) {
   const type = q.get('type') ?? '';
   const [list, counts] = await Promise.all([
     call<{ rows: (PlayerEvent & { name?: string })[]; types: typeof eventTypes }>('events', { group: group || undefined, type: type || undefined, limit: 150 }),
-    call<{ total: number; players: number; counts: Record<string, number> }>('eventCounts', { hours: 24 }),
+    call<{ total: number; players: number; counts: Record<string, number>; hourly: { hour: number; groups: Record<string, number>; players: number }[] }>('eventCounts', { hours: 24 }),
   ]);
   const by = (g: string) => Object.entries(counts.counts).filter(([k]) => eventTypes[k]?.group === g).reduce((a, [, n]) => a + n, 0);
   const top = Object.entries(counts.counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -1932,11 +1932,20 @@ async function eventsPage(q: URLSearchParams) {
       <div class="kpi"><span>Events, last 24 h</span><b>${num(counts.total)}</b><span class="delta muted">${num(counts.players)} players</span></div>
       ${EVENT_GROUPS.slice(0, 5).map((g) => `<div class="kpi"><span>${g}</span><b>${num(by(g))}</b><span class="delta muted">${esc(top.filter(([k]) => eventTypes[k]?.group === g).slice(0, 2).map(([k, n]) => `${eventTypes[k]!.label.toLowerCase()} ${num(n)}`).join(' · ') || '—')}</span></div>`).join('')}
     </section>
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>Activity by hour</h2><span class="legend">${['Play', 'Money', 'Account', 'Loyalty'].map((g, i) => `<i style="background:${SERIES[i]}"></i>${g}`).join('')}</span></div><div class="chart" data-ev-chart></div></div>
+      <div class="card"><div class="card-h"><h2>Active players by hour</h2><span class="muted small">Last 24 hours</span></div><div class="chart" data-ev-players></div></div>
+    </section>
     <div class="ev-filters">
       <div class="seg">${['', ...EVENT_GROUPS].map((g) => `<button data-ev-group="${g}" class="${g === group && !type ? 'on' : ''}">${g || 'All'}</button>`).join('')}</div>
       <select data-ev-type><option value="">Every kind</option>${Object.entries(eventTypes).filter(([, t]) => !group || t.group === group).map(([k, t]) => `<option value="${esc(k)}" ${k === type ? 'selected' : ''}>${esc(t.group)} · ${esc(t.label)}</option>`).join('')}</select>
     </div>
     <div class="card" data-ev-body>${eventsTable(list.rows, true)}</div>`);
+  const hl = counts.hourly.map((h) => `${String(new Date(h.hour).getHours()).padStart(2, '0')}:00`);
+  const evc = document.querySelector<HTMLElement>('[data-ev-chart]');
+  if (evc) lineChart(evc, hl, ['Play', 'Money', 'Account', 'Loyalty'].map((g, i) => ({ name: g, values: counts.hourly.map((h) => h.groups[g] ?? 0), color: SERIES[i]! })), { fmt: (v) => num(v), name: 'evh' });
+  const evp = document.querySelector<HTMLElement>('[data-ev-players]');
+  if (evp) barChart(evp, counts.hourly.map((h, i) => ({ label: hl[i]!, value: h.players })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'evp', height: 200 });
   const go = (g: string, t: string) => {
     const u = new URLSearchParams();
     if (g) u.set('group', g);
@@ -1952,18 +1961,29 @@ async function eventsPage(q: URLSearchParams) {
     live = !live;
     btn.textContent = `Live: ${live ? 'on' : 'off'}`;
   });
-  const timer = setInterval(async () => {
-    const body = document.querySelector('[data-ev-body]');
-    if (!body) return clearInterval(timer);
+  // one live timer for the page: a new filter replaces it, so an old one can't draw the wrong list over this one.
+  // The table is only rebuilt when new events arrive; otherwise just the "3m ago" times move on.
+  if (evTimer) clearInterval(evTimer);
+  const sig = (rows: PlayerEvent[]) => `${rows.length}|${rows[0]?.id ?? ''}`;
+  let last = sig(list.rows);
+  const myHash = location.hash;
+  evTimer = setInterval(async () => {
+    const body = document.querySelector<HTMLElement>('[data-ev-body]');
+    if (!body || location.hash !== myHash) return void (clearInterval(evTimer), (evTimer = undefined));
     if (!live || document.hidden) return;
     try {
       const r = await call<{ rows: (PlayerEvent & { name?: string })[] }>('events', { group: group || undefined, type: type || undefined, limit: 150 });
-      setHtml(body, eventsTable(r.rows, true));
+      if (location.hash !== myHash) return;
+      if (sig(r.rows) !== last) {
+        last = sig(r.rows);
+        body.innerHTML = eventsTable(r.rows, true);
+      } else body.querySelectorAll<HTMLElement>('td[data-at]').forEach((td) => (td.textContent = ago(Number(td.dataset.at))));
     } catch {
       /* next tick */
     }
   }, 5000);
 }
+let evTimer: ReturnType<typeof setInterval> | undefined;
 
 /**
  * Message a player: on the site (their bell, and a pop-up if they're on), by email, or both. Intercom joins here once
@@ -2550,10 +2570,12 @@ async function packsAdminPage() {
 }
 
 type CBanner = { id: string; on: boolean; kind: 'game'; gameId: string; badge?: string } | { id: string; on: boolean; kind: 'custom'; title: string; sub: string; image: string; cta: string; link: string; badge?: string };
-type CRow = { id: string; on: boolean; title: string; icon: string; source: string; games?: string[] };
+type CRow = { id: string; on: boolean; title: string; icon: string; source: string; style?: string; games?: string[] };
 type CFooter = { blurb: string; cols: { title: string; links: { label: string; to: string }[] }[]; note: string };
 type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[]; footer?: CFooter | null };
-const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Top 10 (ranked, foil numbers)'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
+const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Most played now'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
+/** how a carousel looks in the lobby. New looks get added here and in the lobby's casinoRow */
+const ROW_STYLES: [string, string, string][] = [['standard', 'Standard', 'Eight tiles across'], ['top10', 'Top 10', 'Big foil rank numbers beside the first ten'], ['big', 'Big tiles', 'Five larger tiles across']];
 const ROW_ICONS = ['originals', 'slots', 'scratch', 'spark', 'trending', 'fire', 'trophy', 'new', 'buy', 'gift', 'heart', 'races', 'target', 'coin'];
 const BADGE_OPTS: [string, string][] = [['', 'No badge'], ['game-of-the-week', 'Game of the Week'], ['hot', 'Hot'], ['popular', 'Popular'], ['new', 'New Release']];
 const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['home', 'Casino'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs']];
@@ -2581,15 +2603,43 @@ async function contentPage() {
   const onBox = (i: number, on: boolean) => `<label class="tgl"><input type="checkbox" data-on="${i}" ${on ? 'checked' : ''} ${dis}><span>${on ? 'Shown' : 'Hidden'}</span></label>`;
 
   const grip = w ? '<span class="ct-grip" title="Drag to reorder" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>' : '';
-  const rowsHtml = () => ct.casinoRows.map((r, i) => `<div class="ct-item${r.on ? '' : ' off'}" data-i="${i}" ${w ? 'draggable="true"' : ''}>
-      <div class="ct-head">${grip}<b class="ct-n">${i + 1}</b>${onBox(i, r.on)}${tools(i, ct.casinoRows.length, ct.casinoRows.length > 1)}</div>
-      <div class="pgrid">
-        <label>Title<input data-f="title" value="${esc(r.title)}" maxlength="40" ${dis}></label>
-        <label>Icon<select data-f="icon" ${dis}>${ROW_ICONS.map((ic) => opt(ic, ic, r.icon)).join('')}</select></label>
+  // the games a carousel will show, worked out the way the lobby does, so the preview matches
+  const NEW_MS = 30 * 86_400_000;
+  const isScratch = (g: GameEntry) => g.tags.includes('scratch');
+  const onSite = live.filter((g) => g.status === 'live');
+  const rowGames = (r: CRow): GameEntry[] => {
+    const byNew = (a: GameEntry, b: GameEntry) => Number(isScratch(a)) - Number(isScratch(b)) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt);
+    switch (r.source) {
+      case 'manual': return (r.games ?? []).map((id) => games.find((g) => g.id === id)).filter((g): g is GameEntry => !!g);
+      case 'originals': return onSite.filter((g) => g.tags.includes('originals'));
+      case 'scratch': return onSite.filter(isScratch);
+      case 'slots': return onSite.filter((g) => !g.tags.includes('originals') && !isScratch(g));
+      case 'new': return onSite.filter((g) => Date.now() - Date.parse(g.releasedAt) < NEW_MS).sort(byNew);
+      case 'bonus-buy': return onSite.filter((g) => !!(g as GameEntry & { bonusBuyCost?: number }).bonusBuyCost);
+      case 'trending': case 'top10': return [...onSite].sort(byNew).slice(0, r.source === 'top10' ? 10 : 20);
+      default: return [];
+    }
+  };
+  const styleOf = (r: CRow) => r.style ?? (r.source === 'top10' ? 'top10' : 'standard');
+  const LIVE_SRC: Record<string, string> = { trending: 'Order changes with what players are playing right now.', top10: 'Ranked by what players are playing right now.', new: 'Games released in the last 30 days.' };
+  const preview = (r: CRow, i: number) => {
+    const st = styleOf(r);
+    if (r.source === 'packs') return `<div class="cv-strip cv-packs"><span class="muted small">Shows the Booster Packs shop: every pack on sale.</span></div>`;
+    const list = rowGames(r).slice(0, st === 'top10' ? 10 : 20);
+    const manual = r.source === 'manual' && w;
+    const tileHtml = (g: GameEntry, k: number) => `<div class="cv-t${manual ? ' cv-drag' : ''}" ${manual ? `data-g="${k}" draggable="true"` : ''}>${st === 'top10' ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/tile.png" alt="${esc(g.name)}" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'">${manual ? `<button type="button" class="cv-x" data-gdel="${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`;
+    const add = manual ? `<label class="cv-t cv-add"><span class="cv-art"><span class="cv-plus">+</span><em>Add a game</em><select data-gadd aria-label="Add a game"><option value=""></option>${live.filter((g) => !(r.games ?? []).includes(g.id)).map((g) => opt(g.id, g.name, '')).join('')}</select></span></label>` : '';
+    return `<div class="cv-strip cv-${st}" data-strip="${i}">${list.map(tileHtml).join('')}${add}${!list.length && !manual ? '<span class="muted small">No games match right now, so the lobby hides this carousel.</span>' : ''}</div>
+      <p class="muted small cv-note">${r.source === 'manual' ? (w ? 'Drag tiles to change the order. Exactly these games, in this order.' : 'Exactly these games, in this order.') : `Automatic: keeps itself up to date. ${LIVE_SRC[r.source] ?? ''}`}${st === 'top10' ? ' Only the first ten are shown.' : ''}</p>`;
+  };
+  const rowsHtml = () => ct.casinoRows.map((r, i) => `<div class="ct-item cv${r.on ? '' : ' off'}" data-i="${i}" ${w ? 'draggable="true"' : ''}>
+      <div class="ct-head">${grip}<b class="ct-n">${i + 1}</b><input class="cv-title" data-f="title" value="${esc(r.title)}" maxlength="40" aria-label="Carousel title" ${dis}>${onBox(i, r.on)}${tools(i, ct.casinoRows.length, ct.casinoRows.length > 1)}</div>
+      <div class="cv-opts">
+        <div class="cv-style" role="radiogroup" aria-label="Style">${ROW_STYLES.map(([v, l, hint]) => `<button type="button" role="radio" aria-checked="${styleOf(r) === v}" data-style="${v}" title="${esc(hint)}" ${dis}><i class="cv-ico cv-ico-${v}" aria-hidden="true"></i>${esc(l)}</button>`).join('')}</div>
         <label>Games<select data-f="source" ${dis}>${ROW_SRC.map(([v, l]) => opt(v, l, r.source)).join('')}</select></label>
+        <label>Icon<select data-f="icon" ${dis}>${ROW_ICONS.map((ic) => opt(ic, ic, r.icon)).join('')}</select></label>
       </div>
-      ${r.source === 'manual' ? `<div class="ct-games">${(r.games ?? []).map((g, k) => `<span class="ct-chip" data-g="${k}" ${w ? 'draggable="true"' : ''}><img src="../art/${esc(g)}/thumb.jpg" alt="" onerror="this.remove()">${esc(gameName(g))}${w ? `<button type="button" data-gup="${k}" ${k === 0 ? 'disabled' : ''} aria-label="Earlier">‹</button><button type="button" data-gdown="${k}" ${k === (r.games ?? []).length - 1 ? 'disabled' : ''} aria-label="Later">›</button><button type="button" data-gdel="${k}" aria-label="Remove">×</button>` : ''}</span>`).join('') || '<span class="muted small">No games yet</span>'}
-        ${w ? `<select data-gadd><option value="">+ Add a game</option>${live.filter((g) => !(r.games ?? []).includes(g.id)).map((g) => opt(g.id, g.name, '')).join('')}</select>` : ''}</div>` : ''}
+      ${preview(r, i)}
     </div>`).join('');
 
   const bannersHtml = (key: 'homeBanners' | 'casinoBanners') => {
@@ -2646,6 +2696,8 @@ async function contentPage() {
       if (t.closest('[data-down]')) { move(i, i + 1, list); return redraw(k); }
       if (t.closest('[data-del]')) { list.splice(i, 1); return redraw(k); }
       const r = list[i] as CRow;
+      const sb = t.closest<HTMLElement>('[data-style]');
+      if (sb) { r.style = sb.dataset.style; return redraw(k); }
       const gk = (a: string) => Number(t.closest<HTMLElement>(`[${a}]`)?.getAttribute(a));
       if (t.closest('[data-gup]')) { move(gk('data-gup'), gk('data-gup') - 1, r.games!); return redraw(k); }
       if (t.closest('[data-gdown]')) { move(gk('data-gdown'), gk('data-gdown') + 1, r.games!); return redraw(k); }
@@ -3087,11 +3139,11 @@ async function seoPage() {
   void pathOf;
 }
 
-type ChatLog = { at: number; actor: string; target: string; action: string; detail?: Record<string, unknown> };
+type ChatLog = { id?: string; at: number; actor: string; target: string; action: string; detail?: Record<string, unknown> };
 /** Chat safety: the spam limits, staff word lists, and what the filters and players flagged this week */
 async function chatSafetyPage() {
   title('Chat safety');
-  const [d, pr] = await Promise.all([call<{ reports: ChatLog[]; blocked: ChatLog[]; mutes: ChatLog[]; counts: { reports: number; blocked: number; mutes: number } }>('chatSafety', { days: 7 }), call<{ chat: { enabled: boolean; minGapSec: number; burst: number; burstSec: number; maxLen: number; needVerified: boolean; needWager: boolean; blocked: string[]; masked: string[] } }>('promos')]);
+  const [d, pr] = await Promise.all([call<{ reports: ChatLog[]; blocked: ChatLog[]; mutes: ChatLog[]; counts: { reports: number; blocked: number; mutes: number } }>('chatSafety', { days: 7 }), call<{ chat: { enabled: boolean; minGapSec: number; burst: number; burstSec: number; maxLen: number; needVerified: boolean; needWager: boolean; blocked: string[]; masked: string[]; allowed?: string[] } }>('promos')]);
   const ch = pr.chat;
   const w = can('settings:write');
   const dis = w ? '' : 'disabled';
@@ -3123,6 +3175,7 @@ async function chatSafetyPage() {
       <div class="pgrid">
         <label>Also blocked <small>one per line; on top of the built-in hate and scam lists</small><textarea name="blocked" rows="5" ${dis} placeholder="rival-casino">${esc(ch.blocked.join('\n'))}</textarea></label>
         <label>Also bleeped <small>one per line; shown as f***</small><textarea name="masked" rows="5" ${dis}>${esc(ch.masked.join('\n'))}</textarea></label>
+        <label>Always allowed <small>one message per line; goes through even if a filter would stop it</small><textarea name="allowed" rows="5" ${dis}>${esc((ch.allowed ?? []).join('\n'))}</textarea></label>
       </div>
       ${w ? '<button class="btn gold sm" type="submit">Save rules</button>' : ''}
     </form>
@@ -3131,9 +3184,9 @@ async function chatSafetyPage() {
         ${d.reports.map((r) => `<tr><td class="nowrap">${when(r.at)}</td><td>${esc(r.target)}</td><td>${WHY[String(r.detail?.why)] ?? esc(String(r.detail?.why ?? ''))}</td><td>${esc(String(r.detail?.text ?? '')) || '<span class="muted">—</span>'}</td><td>${who(r.actor)}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty small">No reports this week.</div>'}
     </div>
-    <div class="card"><div class="card-h"><h2>Blocked messages</h2><span class="muted small">Never shown in chat</span></div>
-      ${d.blocked.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Player</th><th>Message</th></tr></thead><tbody>
-        ${d.blocked.map((r) => `<tr><td class="nowrap">${when(r.at)}</td><td>${who(r.target)}</td><td>${esc(String(r.detail?.text ?? ''))}</td></tr>`).join('')}
+    <div class="card"><div class="card-h"><h2>Blocked messages</h2><span class="muted small">Not shown in chat. If one was fine, allow it: the player's strike is taken back.</span></div>
+      ${d.blocked.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Player</th><th>Message</th><th></th></tr></thead><tbody>
+        ${d.blocked.map((r) => `<tr><td class="nowrap">${when(r.at)}</td><td>${who(r.target)}</td><td>${esc(String(r.detail?.text ?? ''))}</td><td class="nowrap right">${w ? `<button class="btn ghost sm" data-allow="${esc(r.id ?? '')}">It's fine</button> <button class="btn ghost sm" data-allow-always="${esc(r.id ?? '')}">Always allow</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty small">Nothing blocked this week.</div>'}
     </div>
     <div class="card"><div class="card-h"><h2>Mutes</h2></div>
@@ -3146,13 +3199,25 @@ async function chatSafetyPage() {
     const f = new FormData(e.target as HTMLFormElement);
     const lines = (k: string) => String(f.get(k) ?? '').split(/\n|,/).map((x) => x.trim()).filter(Boolean);
     try {
-      await call('updatePromos', { patch: { chat: { enabled: f.has('enabled'), needVerified: f.has('needVerified'), needWager: f.has('needWager'), minGapSec: Number(f.get('minGapSec')), burst: Number(f.get('burst')), burstSec: Number(f.get('burstSec')), maxLen: Number(f.get('maxLen')), blocked: lines('blocked'), masked: lines('masked') } } });
+      await call('updatePromos', { patch: { chat: { enabled: f.has('enabled'), needVerified: f.has('needVerified'), needWager: f.has('needWager'), minGapSec: Number(f.get('minGapSec')), burst: Number(f.get('burst')), burstSec: Number(f.get('burstSec')), maxLen: Number(f.get('maxLen')), blocked: lines('blocked'), masked: lines('masked'), allowed: String(f.get('allowed') ?? '').split('\n').map((x) => x.trim()).filter(Boolean) } } });
       toast('Chat rules saved', 'ok');
       void chatSafetyPage();
     } catch (er) {
       toast(errMsg(er), 'err');
     }
   });
+  $$('[data-allow],[data-allow-always]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const always = b.hasAttribute('data-allow-always');
+      try {
+        await call('chatAllow', { id: b.dataset.allow ?? b.dataset.allowAlways, always });
+        toast(always ? 'Allowed: that message always goes through now' : 'Allowed: the strike is taken back', 'ok');
+        void chatSafetyPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
 }
 
 /** Chat rain: every draw (who joined, who won, the fair seed) and a button to start one now */
@@ -3322,45 +3387,110 @@ const FOOTER_DEFAULT: CFooter = {
   ],
   note: 'Play responsibly. Every round can be checked from its seeds.',
 };
-/** Content → Footer: the about line, link columns (drag to reorder) and the small print; links go to a lobby page, Live Support or an https address */
+/**
+ * Content → Footer, edited as it looks on the site: click any words to change them, click a link to pick where it goes
+ * (a page from a list, Live Support or another website), drag links to reorder or move them between columns.
+ */
 async function footerPage() {
   title('Footer');
-  const ct = await call<LobbyContent>('content');
+  const [ct, seo] = await Promise.all([call<LobbyContent>('content'), call<Seo>('seo').catch(() => null)]);
   const f: CFooter = JSON.parse(JSON.stringify(ct.footer ?? FOOTER_DEFAULT));
   const w = can('settings:write');
-  const dis = w ? '' : 'disabled';
+  const ro = w ? '' : 'readonly';
+  const guides = (seo?.guides ?? []).map((g) => ({ path: `guides/${g.slug}`, label: g.title.replace('{brand}', 'Raw Casino') }));
+  // every place a link can go, in words
+  const DEST: { group: string; items: { to: string; label: string }[] }[] = [
+    { group: 'Pages', items: ROUTES.filter((r) => r.path && !PRIVATE_VIEWS.has(r.view)).map((r) => ({ to: r.path, label: r.label })) },
+    { group: 'Help & guides', items: guides.map((g) => ({ to: g.path, label: g.label })) },
+    { group: 'Other', items: [{ to: 'support', label: 'Live Support (opens the chat)' }] },
+  ];
+  const destLabel = (to: string) => (/^https:\/\//.test(to) ? to.replace(/^https:\/\//, '') : DEST.flatMap((d) => d.items).find((d) => d.to === to)?.label ?? to);
+  let dirty = false;
+  const mark = () => {
+    dirty = true;
+    $('[data-fsave]')?.removeAttribute('disabled');
+    $('[data-fstate]')!.textContent = 'Unsaved changes';
+  };
   const draw = () => {
-    $('[data-fcols]').innerHTML = f.cols.map((c, ci) => `<div class="card fcol" data-ci="${ci}">
-        <div class="fcol-h"><input data-ct="${ci}" value="${esc(c.title)}" maxlength="30" ${dis} aria-label="Column title">${w ? `<button type="button" class="btn ghost xs" data-cdel="${ci}">Remove</button>` : ''}</div>
-        ${c.links.map((l, li) => `<div class="flink" data-li="${li}" ${w ? 'draggable="true"' : ''}><span class="ct-grip" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
-          <input data-ll="${li}" value="${esc(l.label)}" maxlength="40" placeholder="Label" ${dis}><input data-lt="${li}" value="${esc(l.to)}" maxlength="200" placeholder="casino/slots, support or https://…" ${dis}>${w ? `<button type="button" class="btn ghost xs" data-ldel="${li}" aria-label="Remove link">✕</button>` : ''}</div>`).join('')}
-        ${w && c.links.length < 8 ? `<button type="button" class="btn ghost xs fadd" data-ladd>+ Link</button>` : ''}
-      </div>`).join('') + (w && f.cols.length < 5 ? '<button type="button" class="fcol-add" data-cadd>+ Column</button>' : '');
+    $('[data-fcols]').innerHTML = f.cols.map((c, ci) => `<div class="fe-col" data-ci="${ci}">
+        <div class="fe-colh"><input class="fe-txt fe-h4" data-ct="${ci}" value="${esc(c.title)}" maxlength="30" aria-label="Column heading" ${ro}>${w ? `<button type="button" class="fe-del" data-cdel="${ci}" title="Remove this column" aria-label="Remove column">×</button>` : ''}</div>
+        ${c.links.map((l, li) => `<div class="fe-link" data-li="${li}" ${w ? 'draggable="true"' : ''}><button type="button" class="fe-a" data-edit="${li}" title="Goes to: ${esc(destLabel(l.to))}">${esc(l.label)}</button>${w ? `<button type="button" class="fe-del" data-ldel="${li}" aria-label="Remove ${esc(l.label)}">×</button>` : ''}</div>`).join('')}
+        ${w && c.links.length < 8 ? `<button type="button" class="fe-add" data-ladd>+ Add link</button>` : ''}
+      </div>`).join('') + (w && f.cols.length < 5 ? '<button type="button" class="fe-addcol" data-cadd>+ Add column</button>' : '');
   };
   page(`
-    <div class="page-h"><p class="muted">The footer on every page. Links go to a lobby page (its address, e.g. <code>casino/slots</code>), Live Support (<code>support</code>) or an https address. Drag links to reorder them.</p>
-      ${w ? '<div class="row-btns"><button class="btn ghost sm" data-freset>Back to the launch footer</button><button class="btn gold sm" data-fsave>Save footer</button></div>' : ''}</div>
-    <div class="card form"><label>About line <small>under the logo</small><textarea data-fblurb rows="2" maxlength="220" ${dis}>${esc(f.blurb)}</textarea></label>
-      <label>Small print <small>next to 18+</small><input data-fnote value="${esc(f.note)}" maxlength="160" ${dis}></label></div>
-    <div class="fcols" data-fcols></div>`);
+    <div class="page-h"><p class="muted">This is the footer as players see it at the bottom of every page. Click any words to change them. Click a link to choose where it goes. Drag links to reorder them.</p>
+      ${w ? `<div class="row-btns"><span class="muted small" data-fstate>Saved</span><button class="btn ghost sm" data-freset>Reset to default</button><button class="btn gold sm" data-fsave disabled>Save footer</button></div>` : ''}</div>
+    <div class="fe-site">
+      <div class="fe-top">
+        <div class="fe-brand"><img src="../brand/raw-casino-logo.png" alt="" onerror="this.remove()"><textarea class="fe-txt fe-blurb" data-fblurb rows="3" maxlength="220" aria-label="About line" ${ro}>${esc(f.blurb)}</textarea></div>
+        <nav class="fe-cols" data-fcols></nav>
+      </div>
+      <div class="fe-bar"><span class="fe-age">18+</span><input class="fe-txt fe-note" data-fnote value="${esc(f.note)}" maxlength="160" aria-label="Small print" ${ro}><span class="fe-copy">© ${new Date().getFullYear()} Raw Casino</span></div>
+    </div>`);
   draw();
   const box = $('[data-fcols]');
+  $('[data-fblurb]').addEventListener('input', (e) => ((f.blurb = (e.target as HTMLTextAreaElement).value), mark()));
+  $('[data-fnote]').addEventListener('input', (e) => ((f.note = (e.target as HTMLInputElement).value), mark()));
   box.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
-    const ci = Number(t.closest<HTMLElement>('[data-ci]')?.dataset.ci);
-    if (t.dataset.ct !== undefined) f.cols[ci]!.title = t.value;
-    if (t.dataset.ll !== undefined) f.cols[ci]!.links[Number(t.dataset.ll)]!.label = t.value;
-    if (t.dataset.lt !== undefined) f.cols[ci]!.links[Number(t.dataset.lt)]!.to = t.value.trim();
+    if (t.dataset.ct === undefined) return;
+    f.cols[Number(t.dataset.ct)]!.title = t.value;
+    mark();
   });
+  /** the small pop-up for one link: its words and where it goes */
+  const editLink = (ci: number, li: number, isNew = false) => {
+    const l = f.cols[ci]!.links[li]!;
+    const ext = /^https:\/\//.test(l.to);
+    const { panel, close } = modal(`<span class="kicker">${isNew ? 'New link' : 'Link'}</span><h3>${isNew ? 'Add a link' : 'Edit link'}</h3>
+      <form class="form fe-form" data-lf>
+        <label>Text<input name="label" value="${esc(l.label)}" maxlength="40" required ${ro}></label>
+        <label>Goes to<select name="dest" ${w ? '' : 'disabled'}>${DEST.map((d) => `<optgroup label="${esc(d.group)}">${d.items.map((it) => `<option value="${esc(it.to)}" ${!ext && it.to === l.to ? 'selected' : ''}>${esc(it.label)}</option>`).join('')}</optgroup>`).join('')}<option value="__web" ${ext ? 'selected' : ''}>Another website…</option></select></label>
+        <label class="fe-web" ${ext ? '' : 'hidden'}>Website address<input name="url" value="${ext ? esc(l.to) : ''}" placeholder="https://" ${ro}></label>
+        ${w ? `<div class="row-btns"><button type="button" class="btn ghost sm" data-lx>Cancel</button><button class="btn gold sm">${isNew ? 'Add link' : 'Done'}</button></div>` : ''}
+      </form>`);
+    const form = panel.querySelector<HTMLFormElement>('[data-lf]')!;
+    const web = panel.querySelector<HTMLElement>('.fe-web')!;
+    form.dest.addEventListener('change', () => (web.hidden = form.dest.value !== '__web'));
+    let done = false;
+    panel.querySelector('[data-lx]')?.addEventListener('click', () => {
+      if (isNew) f.cols[ci]!.links.splice(li, 1), draw();
+      done = true;
+      close();
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const to = form.dest.value === '__web' ? String(form.url.value).trim() : form.dest.value;
+      if (form.dest.value === '__web' && !/^https:\/\/[^\s]+\.[^\s]+/.test(to)) return toast('Enter a full website address starting with https://', 'err');
+      Object.assign(l, { label: String(form.label.value).trim() || l.label, to });
+      done = true;
+      close();
+      draw();
+      mark();
+    });
+    // closed any other way while adding: the empty link goes
+    new MutationObserver((_, o) => {
+      if (panel.isConnected) return;
+      o.disconnect();
+      if (isNew && !done) (f.cols[ci]!.links.splice(li, 1), draw());
+    }).observe(document.body, { childList: true, subtree: true });
+  };
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const ci = Number(t.closest<HTMLElement>('[data-ci]')?.dataset.ci);
+    const ed = t.closest<HTMLElement>('[data-edit]');
+    if (ed) return editLink(ci, Number(ed.dataset.edit));
+    if (!w) return;
     if (t.closest('[data-cadd]')) f.cols.push({ title: 'New column', links: [] });
     else if (t.closest('[data-cdel]')) f.cols.splice(ci, 1);
-    else if (t.closest('[data-ladd]')) f.cols[ci]!.links.push({ label: 'New link', to: 'casino' });
-    else if (t.closest('[data-ldel]')) f.cols[ci]!.links.splice(Number(t.closest<HTMLElement>('[data-ldel]')!.dataset.ldel), 1);
+    else if (t.closest('[data-ladd]')) {
+      f.cols[ci]!.links.push({ label: '', to: 'casino' });
+      draw();
+      return editLink(ci, f.cols[ci]!.links.length - 1, true);
+    } else if (t.closest('[data-ldel]')) f.cols[ci]!.links.splice(Number(t.closest<HTMLElement>('[data-ldel]')!.dataset.ldel), 1);
     else return;
     draw();
+    mark();
   });
   let drag: { ci: number; li: number } | null = null;
   box.addEventListener('dragstart', (e) => {
@@ -3372,11 +3502,11 @@ async function footerPage() {
   });
   box.addEventListener('dragover', (e) => {
     if (!drag) return;
-    const l = (e.target as HTMLElement).closest<HTMLElement>('[data-li], [data-ci]');
-    if (!l) return;
+    const col = (e.target as HTMLElement).closest<HTMLElement>('[data-ci]');
+    if (!col) return;
     e.preventDefault();
     box.querySelectorAll('.drop-before').forEach((x) => x.classList.remove('drop-before'));
-    l.closest('[data-li]')?.classList.add('drop-before');
+    (e.target as HTMLElement).closest('[data-li]')?.classList.add('drop-before');
   });
   box.addEventListener('drop', (e) => {
     if (!drag) return;
@@ -3391,24 +3521,27 @@ async function footerPage() {
     f.cols[to]!.links.splice(idx, 0, link!);
     drag = null;
     draw();
+    mark();
   });
   box.addEventListener('dragend', () => (drag = null));
   $('[data-freset]')?.addEventListener('click', async () => {
-    if (!(await confirmDialog('Go back to the launch footer? Your columns and links here are replaced.'))) return;
+    if (!(await confirmDialog('Go back to the default footer? Your columns and links here are replaced.', 'Reset'))) return;
     await call('updateContent', { patch: { footer: null } });
     toast('Footer reset', 'ok');
     void footerPage();
   });
   $('[data-fsave]')?.addEventListener('click', async () => {
-    f.blurb = $<HTMLTextAreaElement>('[data-fblurb]').value;
-    f.note = $<HTMLInputElement>('[data-fnote]').value;
     try {
       await call('updateContent', { patch: { footer: f } });
+      dirty = false;
+      $('[data-fsave]')?.setAttribute('disabled', '');
+      $('[data-fstate]')!.textContent = 'Saved: it’s live';
       toast('Footer saved: it’s live', 'ok');
     } catch (er) {
       toast(errMsg(er), 'err');
     }
   });
+  void dirty;
 }
 
 let healthHours = 24;

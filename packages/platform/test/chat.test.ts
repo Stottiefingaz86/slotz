@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DemoBookSource } from '../src/books.js';
-import { cleanChat, moderateChat, screenChat, type ChatState } from '../src/chat.js';
+import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatState } from '../src/chat.js';
 import { HOUSE } from '../src/dispatch.js';
 import { Platform } from '../src/platform.js';
 import { MemoryStore } from '../src/store.js';
@@ -120,5 +120,16 @@ describe('seo', () => {
   it('checks what staff save', () => {
     expect(() => validateSeo({ ...mergeSeo(), siteUrl: 'http://x.com/path' })).toThrow(/Site address/);
     expect(() => validateSeo({ ...mergeSeo(), guides: [{ slug: 'Bad Slug', title: 't', description: '', body: '', updatedAt: 1, published: true }] })).toThrow(/Guide address/);
+  });
+});
+
+describe('emoji and staff-allowed messages', () => {
+  it('lets a message of just emoji through, and still blocks 1488', () => {
+    for (const t of ['❤️', '😂😂', '🔥']) expect(screenChat(t).verdict).toBe('ok');
+    expect(screenChat('1488').verdict).toBe('block');
+  });
+  it('always lets through a message staff allowed', () => {
+    expect(screenChat('dm me').verdict).toBe('block');
+    expect(screenChat('dm me', { ...DEFAULT_CHAT_RULES, extraAllowed: ['dm me'] }).verdict).toBe('ok');
   });
 });

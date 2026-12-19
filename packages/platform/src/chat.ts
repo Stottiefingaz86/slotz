@@ -36,6 +36,8 @@ export interface ChatRules {
   /** staff additions */
   extraBlocked?: string[];
   extraMasked?: string[];
+  /** messages staff have said are fine: an exact match always goes through */
+  extraAllowed?: string[];
 }
 
 export const DEFAULT_CHAT_RULES: ChatRules = {
@@ -108,16 +110,19 @@ const SCAM = [
 export type Screen = { verdict: 'ok' | 'mask' | 'block'; reason?: string; text: string };
 
 /** what the words say (no rate limits): pass, bleep or block, with the reason shown to the sender */
-export function screenChat(raw: string, rules: Pick<ChatRules, 'maxLen' | 'maxMentions' | 'extraBlocked' | 'extraMasked'> = DEFAULT_CHAT_RULES): Screen {
+export function screenChat(raw: string, rules: Pick<ChatRules, 'maxLen' | 'maxMentions' | 'extraBlocked' | 'extraMasked' | 'extraAllowed'> = DEFAULT_CHAT_RULES): Screen {
   const text = cleanChat(raw, rules.maxLen);
   if (!text) return { verdict: 'block', reason: 'Type a message first.', text };
+  if ((rules.extraAllowed ?? []).includes(text.toLowerCase())) return { verdict: 'ok', text };
   const { words, squashed } = fold(text);
   const wordList = words.split(' ');
   const has = (stem: string) => {
     const s = stem.replace(/[^a-z]/g, '');
+    // a stem with no letters ("1488") would match an emoji-only message, whose words are empty: never block on nothing
+    if (!s || !squashed) return false;
     return s.length >= 5 ? squashed.includes(s) : wordList.includes(s) || words.includes(` ${stem} `) || words === stem;
   };
-  if (HATE_STEMS.some(has) || wordList.some((w) => HATE_WHOLE.has(w)) || THREATS.some((re) => re.test(words)) || (rules.extraBlocked ?? []).some((w) => has(w.toLowerCase())))
+  if (HATE_STEMS.some(has) || /\b1488\b/.test(text) || wordList.some((w) => HATE_WHOLE.has(w)) || THREATS.some((re) => re.test(words)) || (rules.extraBlocked ?? []).some((w) => has(w.toLowerCase())))
     return { verdict: 'block', reason: 'That breaks the chat rules: no hate, slurs or threats.', text };
   if (URL.test(text) || /\b(t\.me|discord\.gg|bit\.ly|tinyurl)\b/i.test(text)) return { verdict: 'block', reason: 'Links aren’t allowed in chat. It keeps everyone safe from scams.', text };
   if (EMAIL.test(text) || PHONE.test(text.replace(/\b(19|20)\d{2}\b/g, ''))) return { verdict: 'block', reason: 'Don’t share contact details in chat: yours or anyone else’s.', text };

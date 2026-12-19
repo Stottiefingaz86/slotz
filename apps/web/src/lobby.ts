@@ -516,10 +516,10 @@ function rankSvg(n: number) {
 }
 
 /** Top 10, like Netflix's: a big silver-foil rank beside each tile. Ranked by who's playing now; scratch cards still come last */
-function top10Row(live: LobbyGame[], title = 'Top 10', icon = 'trophy') {
-  const games = live
+function top10Row(live: LobbyGame[], title = 'Top 10', icon = 'trophy', picked?: LobbyGame[]) {
+  const games = (picked ?? live
     .filter((g) => g.status === 'live')
-    .sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || b.releasedAt.localeCompare(a.releasedAt))
+    .sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0) || b.releasedAt.localeCompare(a.releasedAt)))
     .slice(0, 10);
   if (games.length < 3) return '';
   const items = games.map((g, i) => `<div class="t10${i === 0 ? ' t10-1' : ''}">${rankSvg(i + 1)}${tile(g)}</div>`).join('');
@@ -539,7 +539,9 @@ function casinoRow(r: ContentRow, live: LobbyGame[]) {
   let games: LobbyGame[];
   switch (r.source) {
     case 'top10':
-      return top10Row(live, title, r.icon);
+      if (!r.style || r.style === 'top10') return top10Row(live, title, r.icon);
+      games = live.filter((g) => g.status === 'live').sort((a, b) => scratchLast(a) - scratchLast(b) || (playing[b.id] ?? 0) - (playing[a.id] ?? 0)).slice(0, 10);
+      break;
     case 'packs':
       return shop.length ? row(r.id, title, r.icon, shop.map(packCard).join(''), '', r.source) : '';
     case 'originals':
@@ -561,7 +563,10 @@ function casinoRow(r: ContentRow, live: LobbyGame[]) {
     default:
       games = (r.games ?? []).map((id) => live.find((g) => g.id === id)).filter((g): g is LobbyGame => !!g);
   }
-  return games.length ? row(r.id, title, r.icon, games.map(tile).join(''), r.source === 'originals' ? VIP2 : '', r.source) : '';
+  // the look the back office picked: Top 10 ranks any list; big tiles are the same carousel, larger
+  if (r.style === 'top10') return top10Row(live, title, r.icon, games);
+  const html = games.length ? row(r.id, title, r.icon, games.map(tile).join(''), r.source === 'originals' ? VIP2 : '', r.source) : '';
+  return r.style === 'big' ? html.replace('<section class="row"', '<section class="row row-big"') : html;
 }
 
 function shell() {

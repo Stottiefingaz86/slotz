@@ -22,7 +22,7 @@ export interface Promos {
   /** Rain Pot, paid entry: the casino seeds the pot, every entry adds `entryUsd` to it, and `winPct` of entrants win an equal share */
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   /** chat safety: spam limits, who may chat, and staff's own blocked (never shown) and bleeped (f***) words */
-  chat: { enabled: boolean; minGapSec: number; burst: number; burstSec: number; maxLen: number; needVerified: boolean; needWager: boolean; blocked: string[]; masked: string[] };
+  chat: { enabled: boolean; minGapSec: number; burst: number; burstSec: number; maxLen: number; needVerified: boolean; needWager: boolean; blocked: string[]; masked: string[]; allowed: string[] };
   /** Refer-A-Friend: share of a referred friend's wager paid as commission */
   refRate: number;
   /** Originals count this many times towards VIP progress */
@@ -36,7 +36,7 @@ export const DEFAULT_PROMOS: Promos = {
   race: { poolUsd: 25_000, paid: 250 },
   rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
   rainPot: { enabled: true, everyMin: 60, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
-  chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [] },
+  chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [], allowed: [] },
   refRate: 0.003,
   originalsX: 2,
 };
@@ -122,5 +122,6 @@ export function validatePromos(p: Promos): Promos {
   words(ch.masked, 'Bleeped words');
   ch.blocked = [...new Set(ch.blocked.map((w) => w.trim().toLowerCase()).filter(Boolean))];
   ch.masked = [...new Set(ch.masked.map((w) => w.trim().toLowerCase()).filter(Boolean))];
+  ch.allowed = Array.isArray(ch.allowed) ? [...new Set(ch.allowed.map((w) => String(w).trim().toLowerCase().slice(0, 160)).filter(Boolean))].slice(0, 500) : [];
   return p;
 }

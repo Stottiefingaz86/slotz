@@ -404,7 +404,7 @@ export interface Round {
   seen?: boolean;
 }
 
-export type TxType = 'bet' | 'win' | 'rollback' | 'deposit' | 'adjust' | 'pack' | 'packSell';
+export type TxType = 'bet' | 'win' | 'rollback' | 'deposit' | 'withdraw' | 'adjust' | 'pack' | 'packSell';
 
 export interface Tx {
   /** stable across retries */
@@ -669,7 +669,8 @@ export interface Payment {
   id: string;
   operatorId: string;
   playerId: string;
-  kind: 'deposit';
+  /** deposits come in; withdrawals go out (held from the balance the moment they're asked for) */
+  kind: 'deposit' | 'withdrawal';
   method: 'crypto' | 'card';
   /** crypto: the coin and network it was sent on */
   coin?: string;
@@ -677,7 +678,15 @@ export interface Payment {
   amount: Micros;
   currency: string;
   amountUsd: number;
-  status: 'pending' | 'completed' | 'failed';
+  /** withdrawals: pending until staff approve (completed = sent), or rejected by staff, or cancelled by the player */
+  status: 'pending' | 'completed' | 'failed' | 'rejected' | 'cancelled';
+  /** withdrawals: where it goes, the staff who approved it (two above the limit), why it was stopped, and what to check */
+  address?: string;
+  approvals?: { by: string; at: number }[];
+  needsTwo?: boolean;
+  rejectReason?: string;
+  decidedBy?: string;
+  flags?: string[];
   /** confirmations seen and needed (a card needs one: the bank's approval) */
   confirmations: number;
   needed: number;
@@ -730,6 +739,8 @@ export interface Settings {
   id: 'global';
   /** sign-in protection for the back office: staff may only sign in from these addresses (empty: anywhere), and how long an idle session lasts */
   security?: { staffIps?: string[]; idleMin?: number };
+  /** money rules: withdrawals at or above twoApprovalUsd need two different staff; payment fees for profit and loss */
+  money?: { twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;
   /** signs player session keys when the host doesn't set SESSION_SECRET; never sent to the back office */

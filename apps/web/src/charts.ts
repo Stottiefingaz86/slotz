@@ -14,7 +14,8 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
 }
 
 function niceTicks(min: number, max: number, n = 4) {
-  if (min === max) max = min + 1;
+  // nothing to show yet (all equal): a plain 0–4 scale rather than quarter steps like 0.25 on a count
+  if (min === max) max = min + 4;
   const span = max - min;
   const step0 = Math.pow(10, Math.floor(Math.log10(span / n)));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * step0).find((s) => span / s <= n) ?? step0 * 10;

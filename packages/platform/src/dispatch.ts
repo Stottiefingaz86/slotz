@@ -275,6 +275,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   sendMessage: A('players:write', (p, a, c) => p.sendMessage(String(a.id), { title: a.title, body: a.body, link: a.link, channels: a.channels }, c.user!.email)),
   playerMessages: A('read', (p, a) => p.playerMessages(String(a.id))),
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
+  chatAllow: A('players:write', (p, a, c) => p.chatAllow(String(a.id ?? ''), !!a.always, c.user!.email)),
   chatSafety: A('read', (p, a) => p.chatSafety(Number(a.days ?? 7))),
   sharedDevices: A('read', (p) => p.sharedDevices()),
   clearSharedDevice: A('players:write', (p, a, c) => p.clearSharedDevice(Array.isArray(a.ids) ? a.ids.map(String) : [], c.user!.email)),

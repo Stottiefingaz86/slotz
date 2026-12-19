@@ -5423,3 +5423,8 @@ body:has(.modal) .xr-alert { display: none !important; }
 .lo-form input { width: 100%; height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: #12161a; color: var(--text); font: inherit; font-size: 15px; }
 .lo-form input:focus { outline: none; border-color: rgba(155, 123, 255, 0.6); }
 .lo-err { margin: 0; color: #ff8a9a; font-size: 13px; text-align: center; }
+
+/* big-tile carousels (set in the back office): five across instead of eight */
+.row-big .track { grid-auto-columns: calc((100% - 4 * 12px) / 5); }
+@media (max-width: 1023px) { .row-big .track { grid-auto-columns: calc((100% - 2 * 12px) / 3); } }
+@media (max-width: 767px) { .row-big .track { grid-auto-columns: 46%; } }

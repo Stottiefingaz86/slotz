@@ -28,7 +28,7 @@ import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } fr
 import { mergeContent, validateContent, type Content } from './content.js';
 import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
-import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, type ChatRules } from './chat.js';
+import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatRules } from './chat.js';
 import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
@@ -400,11 +400,20 @@ export class Platform {
     const rows = (await this.store.list('events', { from: this.now() - hours * 3600_000, desc: true, limit: 50_000 })) as PlayerEvent[];
     const counts: Record<string, number> = {};
     const players = new Set<string>();
+    // hour by hour, per group, for the Activity chart
+    const top = Math.floor(this.now() / 3_600_000) * 3_600_000;
+    const hourly = Array.from({ length: hours }, (_, i) => ({ hour: top - (hours - 1 - i) * 3_600_000, groups: {} as Record<string, number>, players: new Set<string>() }));
     for (const e of rows) {
       counts[e.type] = (counts[e.type] ?? 0) + 1;
       players.add(e.playerId);
+      const h = hourly[hours - 1 - Math.floor((top - Math.floor(e.at / 3_600_000) * 3_600_000) / 3_600_000)];
+      if (h) {
+        const g = EVENT_TYPES[e.type as EventType]?.group ?? 'Other';
+        h.groups[g] = (h.groups[g] ?? 0) + 1;
+        h.players.add(e.playerId);
+      }
     }
-    return { hours, total: rows.length, players: players.size, counts };
+    return { hours, total: rows.length, players: players.size, counts, hourly: hourly.map((h) => ({ hour: h.hour, groups: h.groups, players: h.players.size })) };
   }
   /** what the lobby page reports about itself (page views and clicks); anything else is refused */
   async trackClient(operatorId: string, externalId: string, type: string, data: unknown) {
@@ -532,7 +541,7 @@ export class Platform {
       m.ggr += s - usd(r.win, r.currency);
       m.rounds++;
     }
-    const pending = ((await this.store.list('payments', { from: now - 3 * 86_400_000, desc: true, limit: 5_000 })) as Payment[]).filter((x) => x.status === 'pending');
+    const pending = ((await this.store.list('payments', { from: now - 3 * 86_400_000, desc: true, limit: 5_000 })) as Payment[]).filter((x) => x.status === 'pending' && x.kind !== 'withdrawal');
     const c2 = (v: number) => Math.round(v * 100) / 100;
     const pick = (x: Awaited<ReturnType<typeof period>>) => ({ stake: c2(x.stake), win: c2(x.win), ggr: c2(x.ggr), bonuses: c2(x.bonuses), ngr: c2(x.ngr), deposits: c2(x.deposits), depositCount: x.depositCount, players: x.players, rounds: x.roundCount });
     return {
@@ -1165,7 +1174,7 @@ export class Platform {
   async settlePayments(playerId?: string) {
     const where: Partial<Payment> = { status: 'pending' };
     if (playerId) where.playerId = playerId;
-    const due = (await this.store.list('payments', { where, desc: false, limit: 500 })) as Payment[];
+    const due = ((await this.store.list('payments', { where, desc: false, limit: 500 })) as Payment[]).filter((x) => x.kind !== 'withdrawal');
     let completed = 0;
     for (const d of due) {
       if (!d.test) continue; // real ones move when their provider reports
@@ -1179,7 +1188,7 @@ export class Platform {
   async confirmPayment(id: string, confirmations: number, txHash?: string) {
     return this.withLock('pay:' + id, async () => {
       const d = await this.store.get('payments', id);
-      if (!d) throw new PlatformError('NOT_FOUND', 'payment');
+      if (!d || d.kind === 'withdrawal') throw new PlatformError('NOT_FOUND', 'payment');
       if (d.status !== 'pending') return d;
       d.confirmations = Math.max(d.confirmations, Math.min(d.needed, Math.floor(confirmations)));
       if (txHash) d.txHash = txHash;
@@ -1199,9 +1208,12 @@ export class Platform {
   async myPayments(operatorId: string, externalId: string) {
     const playerId = `${operatorId}:${externalId}`;
     await this.settlePayments(playerId);
-    const rows = (await this.store.list('payments', { where: { playerId } as Partial<Payment>, from: this.now() - 86_400_000, limit: 20 })) as Payment[];
+    const all = (await this.store.list('payments', { where: { playerId } as Partial<Payment>, from: this.now() - 7 * 86_400_000, limit: 60 })) as Payment[];
+    const rows = all.filter((x) => x.kind !== 'withdrawal' && x.createdAt > this.now() - 86_400_000).slice(0, 20);
+    // withdrawals: the ones still waiting, and the last few decided (no staff names or internal checks)
+    const withdrawals = all.filter((x) => x.kind === 'withdrawal').slice(0, 10).map((w) => ({ id: w.id, amountUsd: w.amountUsd, coin: w.coin, network: w.network, address: w.address, status: w.status, createdAt: w.createdAt, completedAt: w.completedAt, txHash: w.txHash, rejectReason: w.rejectReason }));
     const balance = await this.playerBalance(playerId).catch(() => undefined);
-    return { payments: rows.map(({ stepMs: _s, ...d }) => d), balance };
+    return { payments: rows.map(({ stepMs: _s, ...d }) => d), withdrawals, balance };
   }
   async loginPlayer(operatorId: string, email: string, password: string, code?: string, meta: ReqMeta = {}) {
     this.ipGate(meta);
@@ -1832,7 +1844,8 @@ export class Platform {
     const otherIds = [...new Set(devs.flatMap((d) => d.players).filter((x) => x !== id))].slice(0, 20);
     const sharedWith = (await Promise.all(otherIds.map((x) => this.store.get('players', x)))).filter((x): x is Player => !!x).map((x) => ({ id: x.id, name: x.name ?? x.externalId, email: x.email ?? null, lastSeenAt: x.lastSeenAt }));
     const pr = await this.promos();
-    const pending = ((await this.store.list('payments', { where: { playerId: id } as Partial<Payment>, desc: true, limit: 50 })) as Payment[]).filter((x) => x.status === 'pending');
+    const pays = (await this.store.list('payments', { where: { playerId: id } as Partial<Payment>, desc: true, limit: 50 })) as Payment[];
+    const pending = pays.filter((x) => x.status === 'pending' && x.kind !== 'withdrawal');
     // bets and pack buys staff have already refunded, so the button only shows once
     const refunded = ok.filter((t) => t.type === 'adjust' && /^refund:/.test(t.note ?? '')).map((t) => (t.note ?? '').slice(7).split(/\s/)[0]!);
     return {
@@ -2195,7 +2208,7 @@ export class Platform {
   /** the chat rules from settings, in the shape chat.ts reads */
   private chatRules(pr: Promos): ChatRules {
     const c = pr.chat;
-    return { ...DEFAULT_CHAT_RULES, maxLen: c.maxLen, minGapMs: c.minGapSec * 1000, burst: { count: c.burst, windowMs: c.burstSec * 1000 }, extraBlocked: c.blocked, extraMasked: c.masked };
+    return { ...DEFAULT_CHAT_RULES, maxLen: c.maxLen, minGapMs: c.minGapSec * 1000, burst: { count: c.burst, windowMs: c.burstSec * 1000 }, extraBlocked: c.blocked, extraMasked: c.masked, extraAllowed: c.allowed };
   }
   /**
    * Post a chat message: who may chat, staff mutes, spam limits, then the words (chat.ts). Returns the text to show
@@ -2278,14 +2291,41 @@ export class Platform {
     await this.audit(actor, minutes > 0 ? 'chat.mute' : 'chat.unmute', id, minutes > 0 ? { minutes, reason } : undefined);
     return { chatMute: p.chatMute ?? null };
   }
+  /**
+   * Staff say a blocked message was fine: the player's strike for it is taken back, it leaves the blocked list, and
+   * with `always` the same message always goes through from now on.
+   */
+  async chatAllow(auditId: string, always: boolean, actor: string) {
+    const a = (await this.store.get('audit', auditId)) as AuditEntry | undefined;
+    if (!a || a.action !== 'chat.blocked') throw new PlatformError('NOT_FOUND', 'blocked message');
+    const text = String((a.detail as { text?: string } | undefined)?.text ?? '');
+    const p = (await this.store.get('players', a.target)) as Player | undefined;
+    if (p?.chat?.strikes?.length) {
+      const strikes = [...p.chat.strikes];
+      const i = strikes.findIndex((t) => Math.abs(t - a.at) < 5_000);
+      strikes.splice(i >= 0 ? i : strikes.length - 1, 1);
+      p.chat = { ...p.chat, strikes };
+      await this.store.put('players', p);
+    }
+    if (always && text) {
+      const pr = await this.promos();
+      if (!pr.chat.allowed.includes(text.toLowerCase())) await this.updatePromos({ chat: { ...pr.chat, allowed: [...pr.chat.allowed, text.toLowerCase()] } } as never, actor);
+    }
+    await this.audit(actor, 'chat.allowed', a.target, { ref: auditId, text, always });
+    return { ok: true };
+  }
   /** for the back office: reports, blocked messages and mutes over the last week */
   async chatSafety(days = 7) {
     const list = (await this.store.list('audit', { from: this.now() - days * 86_400_000, limit: 2000 })) as AuditEntry[];
     const pick = (a: AuditEntry) => ({ at: a.at, actor: a.actor, target: a.target, action: a.action, detail: a.detail });
-    const chat = list.filter((a) => a.action.startsWith('chat.')).sort((x, y) => y.at - x.at);
+    const all = list.filter((a) => a.action.startsWith('chat.')).sort((x, y) => y.at - x.at);
+    // a blocked message staff have allowed, or one today's rules would let through (a filter mistake since fixed), drops off
+    const rules = this.chatRules(await this.promos());
+    const allowedIds = new Set(all.filter((a) => a.action === 'chat.allowed').map((a) => String((a.detail as { ref?: string } | undefined)?.ref ?? '')));
+    const chat = all.filter((a) => a.action !== 'chat.blocked' || (!allowedIds.has(a.id) && screenChat(String((a.detail as { text?: string } | undefined)?.text ?? ''), rules).verdict === 'block'));
     return {
       reports: chat.filter((a) => a.action === 'chat.report').slice(0, 100).map(pick),
-      blocked: chat.filter((a) => a.action === 'chat.blocked').slice(0, 100).map(pick),
+      blocked: chat.filter((a) => a.action === 'chat.blocked').slice(0, 100).map((a) => ({ ...pick(a), id: a.id })),
       mutes: chat.filter((a) => /^chat\.(autoMute|mute|unmute)$/.test(a.action)).slice(0, 100).map(pick),
       counts: { reports: chat.filter((a) => a.action === 'chat.report').length, blocked: chat.filter((a) => a.action === 'chat.blocked').length, mutes: chat.filter((a) => a.action === 'chat.autoMute' || a.action === 'chat.mute').length },
     };
@@ -4717,7 +4757,7 @@ export class Platform {
     const where: Partial<Payment> = {};
     if (q.status) where.status = q.status as Payment['status'];
     if (q.playerId) where.playerId = q.playerId;
-    const rows = (await this.store.list('payments', { where, from: q.from, to: q.to, desc: true, limit: 50_000 })) as Payment[];
+    const rows = ((await this.store.list('payments', { where, from: q.from, to: q.to, desc: true, limit: 50_000 })) as Payment[]).filter((x) => x.kind !== 'withdrawal');
     const off = q.offset ?? 0;
     const sumUsd = rows.filter((r) => r.status === 'completed').reduce((a, r) => a + r.amountUsd, 0);
     return { total: rows.length, completedUsd: Math.round(sumUsd * 100) / 100, pending: rows.filter((r) => r.status === 'pending').length, rows: rows.slice(off, off + (q.limit ?? 50)) };
@@ -5596,7 +5636,7 @@ export class Platform {
     const [rounds, events, pays] = await Promise.all([
       this.store.list('rounds', { from: first, desc: false, limit: 2_000_000 }) as Promise<Round[]>,
       this.store.list('events', { from: first, desc: false, limit: 500_000 }) as Promise<PlayerEvent[]>,
-      this.store.list('payments', { from: first, desc: false, limit: 200_000 }) as Promise<Payment[]>,
+      (this.store.list('payments', { from: first, desc: false, limit: 200_000 }) as Promise<Payment[]>).then((l) => l.filter((x) => x.kind !== 'withdrawal')),
     ]);
     for (const r of rounds) {
       const row = rows[slot(r.createdAt)];

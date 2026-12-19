@@ -17,12 +17,17 @@ export type Banner =
 /** where a carousel's games come from: a list the lobby keeps up to date, or games picked by hand */
 export const ROW_SOURCES = ['originals', 'slots', 'scratch', 'trending', 'new', 'bonus-buy', 'top10', 'packs', 'manual'] as const;
 export type RowSource = (typeof ROW_SOURCES)[number];
+/** how a carousel looks: standard tiles, Top 10 (big foil rank numbers beside the first ten), or big tiles. More can join this list */
+export const ROW_STYLES = ['standard', 'top10', 'big'] as const;
+export type RowStyle = (typeof ROW_STYLES)[number];
 export interface Row {
   id: string;
   on: boolean;
   title: string;
   icon: string;
   source: RowSource;
+  /** the look; unset is standard (a Top 10 source on its own is shown as Top 10) */
+  style?: RowStyle;
   /** manual rows: the games, in order */
   games?: string[];
 }
@@ -121,6 +126,7 @@ export function validateContent(c: Content, gameIds: Set<string>): Content {
     text(r.title, 40, 'Carousel title');
     text(r.icon, 30, 'Carousel icon');
     if (!ROW_SOURCES.includes(r.source)) bad('Carousel: unknown source');
+    if (r.style !== undefined && !ROW_STYLES.includes(r.style)) bad('Carousel: unknown style');
     if (r.source === 'manual') {
       if (!Array.isArray(r.games) || !r.games.length || r.games.length > 60) bad(`${r.title}: pick 1 to 60 games`);
       for (const g of r.games ?? []) if (!gameIds.has(g)) bad(`${r.title}: game ${g} not found`);
