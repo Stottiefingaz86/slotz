@@ -1839,3 +1839,4 @@ body.bo .cx-stars { display: inline-block; width: 60px; height: 5px; border-radi
 body.bo .cx-stars i { display: block; height: 100%; background: #c9d3dc; }
 body.bo .cx-moe { font-size: 14px; color: var(--muted); font-weight: 600; margin-left: 6px; }
 body.bo .sv-if { width: 320px !important; }
+body.bo .pgrid [hidden], body.bo .form [hidden] { display: none !important; }

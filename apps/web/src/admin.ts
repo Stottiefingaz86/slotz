@@ -5164,7 +5164,8 @@ async function healthPage() {
   );
 }
 
-type TourT = { key: string; name: string; kind: 'cash' | 'freeroll'; games: string[]; entryUsd: number; guaranteeUsd: number; credits: number; every: number; length: number; regOpen: number; offset: number; art: string; field: [number, number]; rebuys: number };
+type TourT = { key: string; name: string; kind: 'cash' | 'freeroll'; games: string[]; entryUsd: number; guaranteeUsd: number; credits: number; every: number; length: number; regOpen: number; offset: number; art: string; field: [number, number]; rebuys: number; startAt?: number; repeat?: 'none' | 'daily' | 'weekly' | 'hours'; until?: number };
+const whenLocal = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** Marketing → Tournaments: the repeating schedule. Each one runs by itself on its timetable; nothing to start by hand */
 async function toursPage() {
   title('Tournaments');
@@ -5181,16 +5182,24 @@ async function toursPage() {
     for (let k = t.offset; k < 24 * H && out.length < 8; k += t.every) out.push(utc(k));
     return t.every >= 24 * H ? `${utc(t.offset)}${t.every > 24 * H ? `, every ${t.every / (24 * H)} days` : ' every day'}` : out.join(', ') + (24 * H / t.every > 8 ? '…' : '');
   };
+  // a dated tournament in words: "Sat 20 Dec, 20:00 – 22:00 · every day until 31 Jan"
+  const datedText = (t: TourT) => {
+    const s0 = t.startAt!;
+    const end = new Date(s0 + t.length).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const rep = t.repeat === 'daily' ? 'every day' : t.repeat === 'weekly' ? `every ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : t.repeat === 'hours' ? `every ${t.every / H} hours` : 'once';
+    const until = t.until ? ` until ${new Date(t.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : t.repeat && t.repeat !== 'none' ? ', no end date' : '';
+    return `${s0 > Date.now() ? 'From' : 'Since'} ${whenLocal(s0)}–${end} · ${rep}${until}`;
+  };
   const draw = () => {
     $('[data-tl]').innerHTML = list.length ? list.map((t, i) => `<div class="tr-row">
         <img src="../art/${esc(t.art)}/thumb.jpg" alt="" data-hide-broken>
         <div class="tr-t"><b>${esc(t.name)}</b> ${t.kind === 'freeroll' ? '<span class="pill ok">Free to enter</span>' : `<span class="pill">$${t.entryUsd} entry</span>`}
           <span class="muted small">${t.games.map(gameName).join(', ')} · ${hrs(t.length)} long · $${t.guaranteeUsd.toLocaleString('en-US')} guaranteed</span>
-          <span class="muted small">Starts ${esc(starts(t))}</span></div>
+          <span class="muted small">${t.startAt !== undefined ? esc(datedText(t)) : `Starts ${esc(starts(t))}`}</span></div>
         ${w ? `<div class="row-btns"><button class="btn ghost sm" data-te="${i}">Edit</button><button class="btn ghost sm" data-td="${i}">Remove</button></div>` : ''}</div>`).join('') : '<div class="empty small">No tournaments. Add one and it starts running on its timetable.</div>';
   };
   page(`
-    <div class="page-h"><p class="muted">Tournaments run by themselves: each repeats on its timetable, opens for sign-up before it starts, and pays the top 10 when it ends. Banners and the lobby show only what's really on. Changes apply to the next tournaments, never to one already running.</p>
+    <div class="page-h"><p class="muted">Tournaments run by themselves: set when one starts and ends, and whether it repeats (every day, every week or every few hours) until a date you choose. Each opens for sign-up before it starts, and pays the top 10 when it ends. Banners and the lobby show only what's really on. Changes apply to the next tournaments, never to one already running.</p>
       ${w ? `<div class="row-btns"><span class="muted small" data-tstate>${r.tours ? 'Your schedule' : 'The launch schedule'}</span><button class="btn ghost sm" data-tadd>Add tournament</button><button class="btn gold sm" data-tsave disabled>Save schedule</button></div>` : ''}</div>
     <div class="card"><div class="tr-list" data-tl></div></div>`);
   draw();
@@ -5200,6 +5209,13 @@ async function toursPage() {
   };
   const edit = (i: number) => {
     const t: TourT = i >= 0 ? list[i]! : { key: `t-${Date.now().toString(36)}`, name: 'New tournament', kind: 'cash', games: [live[0]?.id ?? ''], entryUsd: 5, guaranteeUsd: 100, credits: 1000, every: 6 * H, length: 2 * H, regOpen: 2 * H, offset: 0, art: live[0]?.id ?? '', field: [0, 0], rebuys: 2 };
+    // the start to show: its own date, or (for the launch timetable) its next run from now
+    const nextRun = () => {
+      const k = Math.ceil((Date.now() - t.offset) / t.every);
+      return t.offset + k * t.every;
+    };
+    const st = t.startAt ?? (i >= 0 ? nextRun() : Math.ceil(Date.now() / H) * H + H);
+    const rep: NonNullable<TourT['repeat']> = t.repeat ?? (i < 0 ? 'daily' : t.every === 24 * H ? 'daily' : t.every === 7 * 24 * H ? 'weekly' : 'hours');
     const { panel, close } = modal(`<span class="kicker">Tournament</span><h3>${i >= 0 ? `Edit ${esc(t.name)}` : 'Add a tournament'}</h3>
       <form class="form" data-tf>
         <div class="pgrid">
@@ -5209,24 +5225,58 @@ async function toursPage() {
           <label>Guaranteed prize pool ($)<input name="guaranteeUsd" type="number" min="0" step="5" value="${t.guaranteeUsd}"></label>
           <label>Starting credits<input name="credits" type="number" min="100" step="100" value="${t.credits}"></label>
           <label>Rebuys allowed<input name="rebuys" type="number" min="0" max="10" step="1" value="${t.rebuys}"></label>
-          <label>Repeats every (hours)<input name="every" type="number" min="0.5" step="0.5" value="${t.every / H}"></label>
-          <label>Lasts (hours)<input name="length" type="number" min="0.25" step="0.25" value="${t.length / H}"></label>
+          <label>Starts (your time)<input name="startAt" type="datetime-local" value="${localInput(st)}" required></label>
+          <label>Ends<input name="endAt" type="datetime-local" value="${localInput(st + t.length)}" required></label>
+          <label>Repeats<select name="repeat" data-trep>${([['none', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['hours', 'Every few hours']] as const).map(([k, l]) => `<option value="${k}" ${rep === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label data-tevery ${rep === 'hours' ? '' : 'hidden'}>Every (hours)<input name="every" type="number" min="0.5" max="168" step="0.5" value="${rep === 'hours' ? t.every / H : 6}"></label>
+          <label data-tuntil ${rep === 'none' ? 'hidden' : ''}>Keep repeating until (optional)<input name="until" type="date" value="${t.until ? localInput(t.until).slice(0, 10) : ''}"></label>
           <label>Sign-up opens before the start (hours)<input name="regOpen" type="number" min="0" step="0.25" value="${t.regOpen / H}"></label>
-          <label>First start of the day (UTC hour)<input name="offset" type="number" min="0" max="23.75" step="0.25" value="${t.offset / H}"></label>
         </div>
+        <p class="muted small" data-tnext></p>
         <label>Games played in it</label>
         <div class="tr-games">${live.map((g) => `<label class="tr-g"><input type="checkbox" name="games" value="${esc(g.id)}" ${t.games.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/thumb.jpg" alt=""><span>${esc(g.name)}</span></label>`).join('')}</div>
         <p class="muted small">The first game picked fronts its card and banner. Cash pools grow past the guarantee with entries (90% of entry fees). The top 10 share the pool.</p>
         <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Done</button></div>
       </form>`, { wide: true });
     panel.querySelector('[data-x]')!.addEventListener('click', close);
-    panel.querySelector<HTMLFormElement>('[data-tf]')!.addEventListener('submit', (e) => {
+    const tf = panel.querySelector<HTMLFormElement>('[data-tf]')!;
+    // the next few runs, so the timetable can be checked at a glance
+    const preview = () => {
+      const f = new FormData(tf);
+      const s0 = new Date(String(f.get('startAt'))).getTime();
+      const e0 = new Date(String(f.get('endAt'))).getTime();
+      const r = String(f.get('repeat'));
+      panel.querySelector<HTMLElement>('[data-tevery]')!.hidden = r !== 'hours';
+      panel.querySelector<HTMLElement>('[data-tuntil]')!.hidden = r === 'none';
+      const box = panel.querySelector<HTMLElement>('[data-tnext]')!;
+      if (!Number.isFinite(s0) || !Number.isFinite(e0) || e0 <= s0) return void (box.textContent = 'Set a start, and an end after it.');
+      const gap = r === 'daily' ? 24 * H : r === 'weekly' ? 7 * 24 * H : r === 'hours' ? Number(f.get('every')) * H : 0;
+      const ud = String(f.get('until') ?? '');
+      const until = ud ? new Date(`${ud}T23:59:59`).getTime() : Infinity;
+      const runs: number[] = [];
+      for (let t0 = s0; runs.length < 4 && t0 <= until; t0 += gap || Infinity) if (t0 + (e0 - s0) > Date.now()) runs.push(t0);
+      box.textContent = runs.length ? `Next: ${runs.map(whenLocal).join(' · ')}${gap && runs.length === 4 ? ' …' : ''}` : 'No runs left: every date is in the past.';
+    };
+    tf.addEventListener('input', preview);
+    tf.addEventListener('change', preview);
+    preview();
+    tf.addEventListener('submit', (e) => {
       e.preventDefault();
       const f = new FormData(e.target as HTMLFormElement);
       const gs = f.getAll('games').map(String);
       if (!gs.length) return toast('Pick at least one game', 'err');
       const n = (k: string) => Number(f.get(k));
-      const next: TourT = { ...t, name: String(f.get('name')), kind: f.get('kind') === 'freeroll' ? 'freeroll' : 'cash', entryUsd: n('entryUsd'), guaranteeUsd: n('guaranteeUsd'), credits: n('credits'), rebuys: n('rebuys'), every: n('every') * H, length: n('length') * H, regOpen: n('regOpen') * H, offset: n('offset') * H, games: gs, art: gs[0]! };
+      const startAt = new Date(String(f.get('startAt'))).getTime();
+      const endAt = new Date(String(f.get('endAt'))).getTime();
+      if (!Number.isFinite(startAt) || !Number.isFinite(endAt)) return toast('Set when it starts and ends', 'err');
+      if (endAt <= startAt) return toast('It has to end after it starts', 'err');
+      const repeat = String(f.get('repeat')) as NonNullable<TourT['repeat']>;
+      const every = repeat === 'daily' ? 24 * H : repeat === 'weekly' ? 7 * 24 * H : repeat === 'hours' ? n('every') * H : 100 * 365 * 24 * H;
+      if (repeat !== 'none' && endAt - startAt > every) return toast(`A run can’t last longer than the gap between runs (${every / H} hours)`, 'err');
+      const untilDay = String(f.get('until') ?? '');
+      const until = repeat !== 'none' && untilDay ? new Date(`${untilDay}T23:59:59`).getTime() : undefined;
+      const next: TourT = { ...t, name: String(f.get('name')), kind: f.get('kind') === 'freeroll' ? 'freeroll' : 'cash', entryUsd: n('entryUsd'), guaranteeUsd: n('guaranteeUsd'), credits: n('credits'), rebuys: n('rebuys'), startAt, repeat, until, every, length: endAt - startAt, regOpen: n('regOpen') * H, offset: startAt, games: gs, art: gs[0]! };
+      if (until === undefined) delete next.until;
       if (i >= 0) list[i] = next;
       else list.push(next);
       close();

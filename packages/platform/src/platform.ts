@@ -873,14 +873,20 @@ export class Platform {
         if (!Number.isFinite(x) || x < lo || x > hi) throw new PlatformError('BAD_REQUEST', `${name}: ${what} ${lo}–${hi}`);
         return x;
       };
-      const every = n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every');
-      const length = n(t.length, 0.25 * H, every, 'length');
+      // set by date: a first start, how it repeats, and (optionally) the last day it may start
+      const dated = t.startAt !== undefined && t.startAt !== null;
+      const repeat = dated ? (['none', 'daily', 'weekly', 'hours'].includes(String(t.repeat)) ? (t.repeat as NonNullable<TourTemplate['repeat']>) : 'none') : undefined;
+      const startAt = dated ? n(t.startAt, Date.UTC(2025, 0, 1), Date.UTC(2100, 0, 1), 'start date') : undefined;
+      const every = !dated ? n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every') : repeat === 'daily' ? 24 * H : repeat === 'weekly' ? 7 * 24 * H : repeat === 'hours' ? n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every') : 100 * 365 * 24 * H;
+      const length = n(t.length, 0.25 * H, repeat === 'none' ? 30 * 24 * H : every, repeat === 'none' ? 'length (up to 30 days)' : 'length (no longer than the gap between runs)');
+      const until = dated && repeat !== 'none' && t.until ? n(t.until, startAt!, Date.UTC(2100, 0, 1), 'last day') : undefined;
       return {
         key, name, kind: t.kind === 'freeroll' ? ('freeroll' as const) : ('cash' as const), games: gs,
         entryUsd: t.kind === 'freeroll' ? 0 : n(t.entryUsd, 0.1, 1_000, 'entry ($)'),
         guaranteeUsd: n(t.guaranteeUsd, 0, 1_000_000, 'guaranteed pool ($)'),
         credits: n(t.credits, 100, 100_000, 'starting credits'),
-        every, length, regOpen: n(t.regOpen ?? length, 0, every, 'registration window'), offset: n(t.offset ?? 0, 0, 24 * H, 'first start'),
+        every, length, regOpen: n(t.regOpen ?? length, 0, Math.min(every, 7 * 24 * H), 'registration window'), offset: dated ? startAt! : n(t.offset ?? 0, 0, 24 * H, 'first start'),
+        ...(dated ? { startAt, repeat, ...(until ? { until } : {}) } : {}),
         art: gs.includes(String(t.art)) ? String(t.art) : gs[0]!,
         field: (Array.isArray(t.field) ? t.field : [0, 0]).map(Number).slice(0, 2) as [number, number],
         rebuys: t.kind === 'freeroll' ? 0 : n(t.rebuys ?? 0, 0, 10, 'rebuys'),

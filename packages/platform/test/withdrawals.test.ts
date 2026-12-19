@@ -442,3 +442,26 @@ describe('segments and campaigns', () => {
     expect(cx.basis.enough).toBe(false); // one answer is an early read
   });
 });
+
+describe('dated tournaments', () => {
+  it('runs from a start date, repeats daily, and stops after the last day', async () => {
+    const { setTourTemplates, schedule, tourById } = await import('../src/tournaments.js');
+    const H = 3_600_000, D = 24 * H;
+    const start = Date.UTC(2027, 0, 10, 20);
+    setTourTemplates([{ key: 'bj', name: 'Blackjack Evening', kind: 'cash', games: ['blackjack'], entryUsd: 10, guaranteeUsd: 500, credits: 1000, every: D, length: 2 * H, regOpen: 2 * H, offset: start, art: 'blackjack', field: [0, 0], rebuys: 2, startAt: start, repeat: 'daily', until: start + 2 * D + H }]);
+    // before the first start: only the first run, upcoming
+    const before = schedule(start - 5 * D);
+    expect(before.map((t) => t.id)).toEqual(['bj-0']);
+    expect(before[0]!.startsAt).toBe(start);
+    // during the second run
+    expect(schedule(start + D + H).find((t) => t.state === 'live')?.id).toBe('bj-1');
+    // the last run is the third day; nothing after
+    expect(tourById('bj-2', start)).toBeTruthy();
+    expect(tourById('bj-3', start)).toBeUndefined();
+    expect(schedule(start + 10 * D).every((t) => t.state === 'finished')).toBe(true);
+    // a one-off runs once
+    setTourTemplates([{ key: 'xmas', name: 'Christmas Special', kind: 'freeroll', games: ['dice'], entryUsd: 0, guaranteeUsd: 100, credits: 500, every: 100 * 365 * D, length: 3 * H, regOpen: H, offset: start, art: 'dice', field: [0, 0], rebuys: 0, startAt: start, repeat: 'none' }]);
+    expect(schedule(start + H).map((t) => t.id)).toEqual(['xmas-0']);
+    setTourTemplates(undefined);
+  });
+});

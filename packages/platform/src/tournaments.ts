@@ -38,6 +38,14 @@ export interface TourTemplate {
   field: [number, number];
   /** how many times one player may rebuy after running out of credits (cash tournaments; 0 = none) */
   rebuys: number;
+  /**
+   * Set by date (the back office's calendar): the first start (epoch ms), how it repeats, and the last day a run may
+   * start. With these, `offset` is the first start and `every` the gap; a one-off runs once. Templates without them
+   * (the launch schedule) run on the old "every N hours from an hour of the UTC day" timetable.
+   */
+  startAt?: number;
+  repeat?: 'none' | 'daily' | 'weekly' | 'hours';
+  until?: number;
 }
 
 const MIN = 60_000;
@@ -110,14 +118,26 @@ function instance(t: TourTemplate, slot: number, now: number): TourInstance {
 }
 
 /** what the lobby shows: for each template the one running or next up, the one after, and the last one that finished */
+/** a dated tournament's run exists: not before its first start, not after its last day, once for a one-off */
+function validSlot(t: TourTemplate, slot: number) {
+  if (t.startAt === undefined) return true;
+  if (slot < 0) return false;
+  if (t.repeat === 'none') return slot === 0;
+  return t.until === undefined || t.offset + slot * t.every <= t.until;
+}
 export function schedule(now: number): TourInstance[] {
   const out: TourInstance[] = [];
   for (const t of TOURS) {
+    // a dated tournament that hasn't started yet: its first run, upcoming
+    if (t.startAt !== undefined && now < t.offset) {
+      out.push(instance(t, 0, now));
+      continue;
+    }
     const k = Math.floor((now - t.offset) / t.every);
     const cur = instance(t, k, now);
     // k's run may already be over (gap before the next start): then the next one is "current"
-    if (cur.state === 'finished') out.push(cur, instance(t, k + 1, now));
-    else out.push(instance(t, k - 1, now), cur, instance(t, k + 1, now));
+    const slots = cur.state === 'finished' ? [k, k + 1] : [k - 1, k, k + 1];
+    for (const sl of slots) if (validSlot(t, sl)) out.push(sl === k ? cur : instance(t, sl, now));
   }
   return out;
 }
@@ -126,7 +146,7 @@ export function tourById(id: string, now: number): TourInstance | undefined {
   const m = /^(.+)-(\d+)$/.exec(id);
   if (!m) return undefined;
   const t = TOURS.find((x) => x.key === m[1]);
-  return t ? instance(t, Number(m[2]), now) : undefined;
+  return t && validSlot(t, Number(m[2])) ? instance(t, Number(m[2]), now) : undefined;
 }
 
 export function template(key: string) {
