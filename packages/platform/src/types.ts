@@ -1014,7 +1014,7 @@ export interface LevelBoost {
   /** only these games (none = every game) */
   games?: string[];
   /** repeats every day or week from the first window, until `until` (if set) */
-  repeat?: 'none' | 'daily' | 'weekly';
+  repeat?: 'none' | 'daily' | 'weekly' | 'biweekly';
   until?: number;
   /** only players at this VIP tier or above (index into the tiers, 0 = everyone) */
   minTier: number;

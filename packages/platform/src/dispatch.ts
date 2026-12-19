@@ -92,6 +92,7 @@ const lobby: Record<string, Handler> = {
   chatReport: (p, a) => p.chatReport(HOUSE, String(a.playerId), String(a.about ?? ''), String(a.text ?? ''), String(a.why ?? '')),
   rainJoin: (p, a) => p.rainJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   content: async (p) => p.content(),
+  boosts: (p, a) => p.lobbyBoosts(HOUSE, a?.playerId ? String(a.playerId) : undefined),
   siteStatus: async (p, a, c) => ({ ...(await p.siteStatus()), blocked: await p.assertOpen(c.meta).then(() => false, (e) => (e as PlatformError).code === 'FORBIDDEN'), termsVersion: (await p.settings()).site?.termsVersion ?? 1, needTerms: await (async () => { if (!a?.playerId) return false; const pl = await p.store.get('players', `${HOUSE}:${String(a.playerId)}`); return !!pl?.email && (pl.terms?.version ?? 0) < ((await p.settings()).site?.termsVersion ?? 1); })() }),
   acceptTerms: (p, a) => p.acceptTerms(HOUSE, String(a.playerId)),
   affClick: async (p, a) => p.affiliateClick(String(a.code ?? '')),
@@ -524,7 +525,7 @@ const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = {
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
 /** what the lobby may still ask while the casino is closed for maintenance */
-const LOBBY_READ_IN_MAINTENANCE = new Set(['land', 'affClick', 'siteStatus', 'content', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
+const LOBBY_READ_IN_MAINTENANCE = new Set(['land', 'affClick', 'siteStatus', 'content', 'boosts', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
 /** staff whose session still needs a second factor can only reach these */
 const MFA_SETUP = new Set(['me', 'tfa', 'passkeys', 'passkeyOptions', 'passkeyAdd', 'logout']);
 

@@ -11,6 +11,8 @@ import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import '@fontsource-variable/montserrat';
+// the display face for boost multipliers (×2, ×10): only loaded where it's used
+import '@fontsource-variable/unbounded/wght.css';
 import './lobby.css';
 import './replay.css';
 import { recordStage, type RoundRec } from './replay.js';
@@ -594,6 +596,7 @@ function shell() {
       </div>
     </div>
     <div class="hdr-r">
+      <button class="bst-chip" data-boost-chip hidden></button>
       <button class="hbtn" data-search aria-label="Search">${svg('search')}</button>
       <div class="hgroup">
         <button class="hg-btn gift" data-rewards aria-label="Rewards">${svg('gift')}<i class="cnt" data-rw-dot hidden></i></button>
@@ -2283,8 +2286,8 @@ function renderPromos() {
   bannerKey = state.view === 'start' ? 'home' : 'casino';
   const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => welcomeBanner(b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
-    $('[data-promos]').hidden = !set.some((b) => b.on);
-    return paintBanners(set.filter((b) => b.on).map(bannerCard).join(''));
+    $('[data-promos]').hidden = !set.some((b) => b.on) && !boostsNow().length;
+    return paintBanners(boostBanners() + set.filter((b) => b.on).map(bannerCard).join(''));
   }
   $('[data-promos]').hidden = false;
   // the automatic banners: games, never scratch cards (they have their own row)
@@ -2314,7 +2317,7 @@ function renderPromos() {
   const pool = open ? `$${Math.max(open.poolUsd, open.guaranteeUsd).toLocaleString('en-US')}` : '';
   const tour = open && art ? bannerCard({ id: 'tour-now', on: true, kind: 'custom', title: open.name, sub: `${pool} prize pool · ${open.kind === 'freeroll' ? 'free to enter' : `$${open.entryUsd} to enter`}${open.state === 'live' ? ' · playing now' : ''}`, image: art, cta: open.kind === 'freeroll' ? 'Join for free' : 'Join the tournament', link: 'view:tournaments', badge: open.state === 'live' ? 'hot' : undefined }) : '';
   if (!tours()?.length) void loadTours().then(() => tours()?.length && renderPromos()).catch(() => undefined);
-  paintBanners(tour + list.map(card).join(''));
+  paintBanners(boostBanners() + tour + list.map(card).join(''));
 }
 function paintBanners(cards: string) {
   $('[data-promos]').innerHTML = `<div class="gbn-track" data-gbn-track>${cards}</div>
@@ -2393,7 +2396,10 @@ function flyCoins(earned: number) {
   if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) return rbToast(earned);
   const pill = document.createElement('div');
   pill.className = 'rb-pill';
-  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg('holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>`;
+  // during a rakeback boost the pill says so, with the time left ticking down
+  const bx = rakebackBoost();
+  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg(bx ? 'bolt' : 'holdwin')}</span><span class="rb-t"><small>${bx ? `Rakeback earned · ×${bx.x}` : 'Rakeback earned'}</small><b data-rb-n>${fmt(0)}</b>${bx ? `<span class="rb-bst">${esc(bx.name)} · <em data-bst-t="${esc(bx.id)}">${boostWhen(bx)}</em></span>` : ''}</span>`;
+  if (bx) pill.classList.add('boosted');
   document.body.appendChild(pill);
   const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
   requestAnimationFrame(() => pill.classList.add('in'));
@@ -2452,7 +2458,8 @@ function flyCoins(earned: number) {
   };
 }
 function rbToast(earned: number) {
-  toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards`, 'ok', { title: 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
+  const bx = rakebackBoost();
+  toast(`$${money(earned, state.currency).replace(` ${state.currency}`, '')} rakeback is waiting in Rewards${bx ? ` (×${bx.x} ${bx.name}, ${boostWhen(bx)})` : ''}`, 'ok', { title: bx ? `Rakeback earned · ×${bx.x}` : 'Rakeback earned', ms: 5000, action: { label: 'Claim', run: () => void openRewards() } });
 }
 /** free spins given to the player and not yet played: Rewards lists them with Play */
 type FreeSpins = { id: string; gameId: string; gameName: string; left: number; total: number; bet: number; currency: string; won: number; expiresAt: number; mode?: string; started?: boolean; queued?: boolean; gameIds?: string[]; pack?: boolean };
@@ -2549,7 +2556,10 @@ function renderRewards() {
   const rb = rewardsCache.find((r) => r.id === 'rakeback');
   const rbReady = !!rb && rb.amount > 0;
   const rbAmt = rb ? `$${money(rb.amount, state.currency).replace(` ${state.currency}`, '')}` : '';
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero"><span class="rw-hero-ic">${svg('holdwin')}</span><div class="rw-hero-t"><b>${(rate * 100).toFixed(1)}% Rakeback</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small></div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  // a rakeback boost running now: the boosted rate, the usual one struck through, and how long it lasts
+  const rbx = rakebackBoost();
+  const rbBoost = rbx ? `<span class="rw-boost" data-boost-open="${esc(rbx.id)}">${svg('bolt')}<b>×${rbx.x} ${esc(rbx.name)}</b><span><em data-bst-t="${esc(rbx.id)}">${boostWhen(rbx)}</em></span></span>` : '';
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     <div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -2930,6 +2940,142 @@ function tourNudge(t: { id: string; name: string; startsAt: number; endsAt: numb
   else if (mins <= 0 && now < t.endsAt) once(`${t.id}:live`, () => toast('It’s on now: play to climb the board.', 'ok', { title: `${t.name} has started`, action: { label: 'Play', run: go } }));
 }
 
+// ------------------------------------------------------------------ boosts: set in the back office (Marketing → Boosts)
+/** a boost running now or starting within a day, for this player's VIP tier: its window comes with it, so the lobby
+ *  counts down and switches from "coming up" to "live" to gone by itself */
+type LobbyBoost = { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; games: { id: string; name: string }[]; startsAt: number; endsAt: number; live: boolean };
+let boosts: LobbyBoost[] = [];
+let boostSig = '';
+async function loadBoosts() {
+  try {
+    boosts = await state.api.call<LobbyBoost[]>('lobby', 'boosts', { playerId: signedIn() ? state.player : undefined });
+  } catch {
+    return;
+  }
+  boostTick(true);
+}
+/** what the boost does, in one line */
+function boostLine(b: LobbyBoost) {
+  const x = `×${b.x}`;
+  const on = b.games.length === 1 ? ` on ${b.games[0]!.name}` : b.games.length ? ` on ${b.games.length} games` : '';
+  return b.kind === 'rakeback' ? `Every bet earns ${x} rakeback` : b.kind === 'progress' ? `Bets count ${x} towards your next VIP level${on}` : `Level-up bonuses pay ${x}`;
+}
+const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+function boostLeft(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+/** "41:12 left" while it runs; "Starts at 20:00" (or "Starts Sat 20:00") before */
+function boostWhen(b: LobbyBoost, now = Date.now()) {
+  if (now >= b.startsAt) return `${boostLeft(b.endsAt - now)} left`;
+  if (b.startsAt - now < 3_600_000) return `Starts in ${boostLeft(b.startsAt - now)}`;
+  const sameDay = new Date(b.startsAt).toDateString() === new Date(now).toDateString();
+  return `Starts ${sameDay ? 'at' : new Date(b.startsAt).toLocaleDateString('en-GB', { weekday: 'short' })} ${hhmm(b.startsAt)}`;
+}
+/** how long a window lasts, in words: "an hour", "90 minutes", "3 hours" */
+function boostFor(ms: number) {
+  const m = Math.round(ms / 60_000);
+  return m === 60 ? 'an hour' : m < 120 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+const boostsNow = (now = Date.now()) => boosts.filter((b) => b.endsAt > now);
+const boostLive = (b: LobbyBoost, now = Date.now()) => b.startsAt <= now && now < b.endsAt;
+/** the biggest rakeback boost running now (for the Rewards card) */
+function rakebackBoost(now = Date.now()) {
+  return boostsNow(now).filter((b) => b.kind === 'rakeback' && boostLive(b, now)).sort((a, z) => z.x - a.x)[0] ?? null;
+}
+/** a banner for Home and Casino: the multiplier big, the name, what it does, and the countdown */
+function boostCard(b: LobbyBoost) {
+  const live = boostLive(b);
+  const g = b.games.length === 1 ? byId(b.games[0]!.id) : undefined;
+  const art = g?.promo ?? '';
+  return `<article class="gbn-card gbn-boost${art ? '' : ' no-art'}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
+    ${art ? `<img class="gbn-art" src="${esc(art)}" alt="" decoding="async">` : `<span class="bst-big" aria-hidden="true"><i>×</i>${b.x}</span>`}
+    <div class="gbn-copy"><span class="gbn-badge ${live ? 'k-boost' : 'k-soon'}">${svg('bolt')}${live ? 'Boost on now' : 'Coming up'}</span>
+      <h3>${esc(b.name)}</h3><p>${esc(boostLine(b))}</p><p class="bst-t" data-bst-t="${esc(b.id)}">${boostWhen(b)}</p>
+      <span class="gbn-cta">${live ? 'Play now' : 'See the boost'}</span></div></article>`;
+}
+const boostBanners = () => boostsNow().map(boostCard).join('');
+/** the boost pop-up (Log out style): what it does, for how long, and a way to play */
+function boostOpen(id: string) {
+  const b = boosts.find((x) => x.id === id);
+  if (!b) return;
+  const live = boostLive(b);
+  const one = b.games.length === 1 ? b.games[0]! : null;
+  const { panel, close } = modal(
+    `<div class="lo bst-pop"><span class="lo-ic">${svg('bolt')}</span><span class="bst-pop-x"><i>×</i>${b.x}</span><h2>${esc(b.name)}</h2>
+     <p>${esc(boostLine(b))}${b.games.length > 1 ? `: ${esc(b.games.map((x) => x.name).join(', '))}` : ''}. ${live ? `It ends at ${hhmm(b.endsAt)}.` : `It runs ${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}.`}</p>
+     <p class="bst-pop-t" data-bst-t="${esc(b.id)}">${boostWhen(b)}</p>
+     <div class="lo-btns"><button class="lo-cancel" data-bst-no>Close</button><button class="lo-go" data-bst-go>${one ? `Play ${esc(one.name)}` : 'Play now'}</button></div></div>`,
+    { sheet: true },
+  );
+  panel.classList.add('lo-panel');
+  const px = panel.querySelector<HTMLElement>('.bst-pop-x')!;
+  panel.addEventListener('pointermove', (e) => {
+    const r = panel.getBoundingClientRect();
+    px.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+    px.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+  });
+  panel.querySelector('[data-bst-no]')!.addEventListener('click', close);
+  panel.querySelector('[data-bst-go]')!.addEventListener('click', () => {
+    close();
+    if (one) return void launch(one.id, state.mode);
+    if (state.view !== 'home') {
+      state.view = 'home';
+      state.nav = navFor('home');
+      renderContent();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+/** once per boost window: a note in the bell, and a toast when it starts (or when they arrive while it's on) */
+function boostNotify(b: LobbyBoost) {
+  if (!signedIn()) return;
+  const key = `slotzi.bst.${b.id}.${b.startsAt}`;
+  if (boostLive(b)) {
+    addNote({ id: `boost-${b.id}-${b.startsAt}`, kind: 'promo', title: `${b.name} is on`, body: `${boostLine(b)} until ${hhmm(b.endsAt)}.`, go: `data-boost-open="${b.id}"` });
+    let seen = '';
+    try {
+      seen = sessionStorage.getItem(key) ?? '';
+      sessionStorage.setItem(key, '1');
+    } catch {
+      /* private mode */
+    }
+    if (!seen) toast(`${boostLine(b)} until ${hhmm(b.endsAt)}.`, 'ok', { title: `${b.name} is on`, action: { label: 'See it', run: () => boostOpen(b.id) } });
+  } else if (b.startsAt - Date.now() < 2 * 3_600_000) {
+    addNote({ id: `boost-soon-${b.id}-${b.startsAt}`, kind: 'promo', title: `${b.name} starts at ${hhmm(b.startsAt)}`, body: `${boostLine(b)} for ${boostFor(b.endsAt - b.startsAt)}.`, go: `data-boost-open="${b.id}"` });
+  }
+}
+/** every second: countdowns; when a boost starts or ends, the banners, the header chip and Rewards catch up */
+function boostTick(force = false) {
+  const now = Date.now();
+  const list = boostsNow(now);
+  const sig = list.map((b) => `${b.id}:${b.startsAt}:${boostLive(b, now) ? 1 : 0}`).join('|');
+  if (force || sig !== boostSig) {
+    boostSig = sig;
+    list.forEach(boostNotify);
+    if (!current) renderPromos();
+    const pop = document.querySelector<HTMLElement>('[data-rw-pop]');
+    if (pop && !pop.hidden) renderRewards();
+  }
+  document.querySelectorAll<HTMLElement>('[data-bst-t]').forEach((el) => {
+    const b = boosts.find((x) => x.id === el.dataset.bstT);
+    if (b) el.textContent = boostWhen(b, now);
+  });
+  // the header chip: the boost running now (the biggest), with its time left
+  const chip = document.querySelector<HTMLElement>('[data-boost-chip]');
+  const on = list.filter((b) => boostLive(b, now)).sort((a, z) => z.x - a.x)[0];
+  if (chip) {
+    chip.hidden = !on;
+    if (on) {
+      chip.dataset.boostOpen = on.id;
+      chip.setAttribute('aria-label', `${on.name}: ${boostLine(on)}, ${boostWhen(on, now)}`);
+      chip.innerHTML = `${svg('bolt')}<b>×${on.x}</b><span class="bst-chip-k">${on.kind === 'rakeback' ? 'Rakeback' : on.kind === 'progress' ? 'VIP progress' : 'Level-up'}</span><span class="bst-chip-t">${boostLeft(on.endsAt - now)}</span>`;
+    }
+  }
+}
+setInterval(() => boostTick(), 1000);
+
 /** what the back office last set for the lobby (content, brand, games); a change reloads them in place */
 let siteRev = '';
 let sitePending = false;
@@ -2943,6 +3089,7 @@ async function refreshSite() {
       state.api.call<Content>('lobby', 'content').catch(() => null),
     ]);
     if (ct) content = ct;
+    void loadBoosts();
     if (d.brand) {
       applyBrand(d.brand, './');
       const mk = d.brand.mark ?? d.brand.logo;
@@ -5254,6 +5401,7 @@ async function boot() {
   renderHero();
   renderPromos();
   renderContent();
+  void loadBoosts();
   // the welcome banner and sign-up show today's offer (count, game, free spins or free bets) as set in the back office
   void state.api.call<Welcome>('lobby', 'welcomeOffer').then((w) => {
     if (!w || (w.count === welcome.count && w.gameId === welcome.gameId && w.minUsd === welcome.minUsd && w.kind === welcome.kind)) return;
@@ -5639,6 +5787,11 @@ async function boot() {
       closePopups();
       renderContent();
       return;
+    }
+    const bo = t.closest<HTMLElement>('[data-boost-open]');
+    if (bo) {
+      closePopups();
+      return void boostOpen(bo.dataset.boostOpen!);
     }
     if (t.closest('[data-vip-match]')) return void vipMatch();
     // the level card on Home opens the VIP Club (its own buttons, like Claim or Sign up, keep their job)

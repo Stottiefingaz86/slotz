@@ -44,7 +44,7 @@ export interface TourTemplate {
    * (the launch schedule) run on the old "every N hours from an hour of the UTC day" timetable.
    */
   startAt?: number;
-  repeat?: 'none' | 'daily' | 'weekly' | 'hours';
+  repeat?: 'none' | 'daily' | 'weekly' | 'biweekly' | 'hours';
   until?: number;
 }
 

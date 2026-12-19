@@ -360,12 +360,23 @@ function clientOf(m: ReqMeta): LaunchClient {
 }
 
 /** whether a boost is running at a moment: its window, or (repeating daily or weekly) the same window that day or week */
-export function boostRunning(b: { from: number; to: number; repeat?: 'none' | 'daily' | 'weekly'; until?: number }, at: number) {
+export function boostRunning(b: { from: number; to: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }, at: number) {
   if (at < b.from) return false;
   if (!b.repeat || b.repeat === 'none') return at <= b.to;
-  const period = b.repeat === 'daily' ? DAY : 7 * DAY;
+  const period = b.repeat === 'daily' ? DAY : b.repeat === 'biweekly' ? 14 * DAY : 7 * DAY;
   const start = b.from + Math.floor((at - b.from) / period) * period;
   return at <= start + (b.to - b.from) && (b.until === undefined || start <= b.until);
+}
+
+/** a boost's window running now, or else its next one (null once it's over for good) */
+export function boostWindow(b: { from: number; to: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }, at: number): { startsAt: number; endsAt: number } | null {
+  const dur = b.to - b.from;
+  if (!b.repeat || b.repeat === 'none') return at <= b.to ? { startsAt: b.from, endsAt: b.to } : null;
+  const period = b.repeat === 'daily' ? DAY : b.repeat === 'biweekly' ? 14 * DAY : 7 * DAY;
+  let start = at < b.from ? b.from : b.from + Math.floor((at - b.from) / period) * period;
+  if (at > start + dur) start += period;
+  if (b.until !== undefined && start > b.until) return null;
+  return { startsAt: start, endsAt: start + dur };
 }
 
 export class Platform {
@@ -908,9 +919,9 @@ export class Platform {
       };
       // set by date: a first start, how it repeats, and (optionally) the last day it may start
       const dated = t.startAt !== undefined && t.startAt !== null;
-      const repeat = dated ? (['none', 'daily', 'weekly', 'hours'].includes(String(t.repeat)) ? (t.repeat as NonNullable<TourTemplate['repeat']>) : 'none') : undefined;
+      const repeat = dated ? (['none', 'daily', 'weekly', 'biweekly', 'hours'].includes(String(t.repeat)) ? (t.repeat as NonNullable<TourTemplate['repeat']>) : 'none') : undefined;
       const startAt = dated ? n(t.startAt, Date.UTC(2025, 0, 1), Date.UTC(2100, 0, 1), 'start date') : undefined;
-      const every = !dated ? n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every') : repeat === 'daily' ? 24 * H : repeat === 'weekly' ? 7 * 24 * H : repeat === 'hours' ? n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every') : 100 * 365 * 24 * H;
+      const every = !dated ? n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every') : repeat === 'daily' ? 24 * H : repeat === 'weekly' ? 7 * 24 * H : repeat === 'biweekly' ? 14 * 24 * H : repeat === 'hours' ? n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every') : 100 * 365 * 24 * H;
       const length = n(t.length, 0.25 * H, repeat === 'none' ? 30 * 24 * H : every, repeat === 'none' ? 'length (up to 30 days)' : 'length (no longer than the gap between runs)');
       const until = dated && repeat !== 'none' && t.until ? n(t.until, startAt!, Date.UTC(2100, 0, 1), 'last day') : undefined;
       return {
@@ -7772,9 +7783,9 @@ export class Platform {
     if (!(x >= 1.1 && x <= maxX)) throw new PlatformError('BAD_REQUEST', `Boost: ×1.1 to ×${maxX}`);
     const from = Number(input.from), to = Number(input.to);
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) throw new PlatformError('BAD_REQUEST', 'Set when it starts and ends (end after start)');
-    const repeat = input.repeat === 'daily' || input.repeat === 'weekly' ? input.repeat : 'none';
-    const period = repeat === 'daily' ? 86_400_000 : repeat === 'weekly' ? 7 * 86_400_000 : 31 * 86_400_000;
-    if (to - from > period) throw new PlatformError('BAD_REQUEST', repeat === 'none' ? 'A boost can run for 31 days at most' : `A ${repeat} boost has to end before the next one starts`);
+    const repeat = input.repeat === 'daily' || input.repeat === 'weekly' || input.repeat === 'biweekly' ? input.repeat : 'none';
+    const period = repeat === 'daily' ? 86_400_000 : repeat === 'weekly' ? 7 * 86_400_000 : repeat === 'biweekly' ? 14 * 86_400_000 : 31 * 86_400_000;
+    if (to - from > period) throw new PlatformError('BAD_REQUEST', repeat === 'none' ? 'A boost can run for 31 days at most' : `A ${repeat === 'biweekly' ? 'fortnightly' : repeat} boost has to end before the next one starts`);
     const until = repeat !== 'none' && input.until ? Number(input.until) : undefined;
     if (until !== undefined && !(until >= from)) throw new PlatformError('BAD_REQUEST', 'The last day has to be after the first');
     const known = new Set(((await this.store.list('games', { limit: 1000 })) as { id: string }[]).map((g) => g.id));
@@ -7789,14 +7800,35 @@ export class Platform {
     if (i >= 0) list[i] = b;
     else list.push(b);
     await this.store.put('settings', { ...cur, levelBoosts: list.filter((z) => (z.repeat && z.repeat !== 'none' ? (z.until ?? Infinity) : z.to) > this.now() - 90 * 86_400_000), id: 'global' });
+    this.revCache = null;
     await this.audit(actor, i >= 0 ? 'boost.update' : 'boost.create', b.id, { name, kind, x: b.x, from, to });
     return b;
   }
   async deleteLevelBoost(id: string, actor: string) {
     const cur = await this.settings();
     await this.store.put('settings', { ...cur, levelBoosts: (cur.levelBoosts ?? []).filter((b) => b.id !== id), id: 'global' });
+    this.revCache = null;
     await this.audit(actor, 'boost.delete', id);
     return { ok: true };
+  }
+  /** the boosts a player can see in the lobby: running now or starting within a day, for their VIP tier (signed out:
+   *  the ones for everyone). Each comes with its current or next window, so the lobby counts down by itself. */
+  async lobbyBoosts(operatorId: string, externalId?: string) {
+    const now = this.now();
+    let tier = 0;
+    if (externalId) {
+      const pl = await this.store.get('players', `${operatorId}:${externalId}`);
+      if (pl) tier = tierIndex((await this.vipLevelFor(pl.id)).tier);
+    }
+    const games = new Map(((await this.store.list('games', { limit: 1000 })) as { id: string; name?: string }[]).map((g) => [g.id, g.name ?? g.id]));
+    const out: { id: string; name: string; kind: LevelBoost['kind']; x: number; games: { id: string; name: string }[]; startsAt: number; endsAt: number; live: boolean }[] = [];
+    for (const b of (await this.settings()).levelBoosts ?? []) {
+      if (tier < b.minTier) continue;
+      const win = boostWindow(b, now);
+      if (!win || win.startsAt - now > DAY) continue;
+      out.push({ id: b.id, name: b.name, kind: b.kind, x: b.x, games: (b.games ?? []).filter((g) => games.has(g)).map((g) => ({ id: g, name: games.get(g)! })), ...win, live: win.startsAt <= now });
+    }
+    return out.sort((a, z) => Number(z.live) - Number(a.live) || a.startsAt - z.startsAt);
   }
   /** the boost multiplier at a moment, for a player at a VIP tier (the biggest one running wins) */
   private boostX(list: LevelBoost[] | undefined, kind: LevelBoost['kind'], at: number, tierIdx: number, gameId?: string) {
@@ -8199,7 +8231,7 @@ export class Platform {
     const set = await this.settings();
     const games = ((await this.store.list('games', { limit: 1000 })) as { id: string; status?: string }[]).map((g) => `${g.id}:${g.status ?? ''}`).join(',');
     const ops = (await this.store.get('operators', 'house')) as unknown;
-    const src = JSON.stringify([set.content ?? null, set.brand ?? null, set.studioName ?? null, games, (ops as { games?: unknown } | undefined)?.games ?? null]);
+    const src = JSON.stringify([set.levelBoosts ?? null, set.content ?? null, set.brand ?? null, set.studioName ?? null, games, (ops as { games?: unknown } | undefined)?.games ?? null]);
     let h = 2166136261;
     for (let i = 0; i < src.length; i++) h = Math.imul(h ^ src.charCodeAt(i), 16777619);
     const rev = (h >>> 0).toString(36);

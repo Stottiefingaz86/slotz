@@ -135,7 +135,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['missions', 'Missions & levels', 'trophy'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -420,7 +420,7 @@ type MGoal = { type: 'wager'; usd: number; gameId?: string; kind?: string } | { 
 type MReward = { type: 'cash'; usd: number } | { type: 'spins'; gameId: string; count: number; betUsd: number };
 type MDef = { day: number; title: string; gameId?: string; goal: MGoal; reward: MReward; source?: 'auto' | 'planned' | 'scaled' | 'set' };
 type MScale = { target: number; count: number; reward: number };
-type MMonth = { month: string; today: string; tiers: { id: string; name: string }[]; days: { date: string; day: number; inMonth: boolean; past: boolean; today: boolean; tiers: Record<string, MDef> }[]; boosts: { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; from: number; to: number; minTier: number; repeat?: 'none' | 'daily' | 'weekly'; until?: number }[]; scale: Record<string, MScale>; games: { id: string; name: string; kind: string; spins: boolean }[] };
+type MMonth = { month: string; today: string; tiers: { id: string; name: string }[]; days: { date: string; day: number; inMonth: boolean; past: boolean; today: boolean; tiers: Record<string, MDef> }[]; boosts: { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; from: number; to: number; minTier: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }[]; scale: Record<string, MScale>; games: { id: string; name: string; kind: string; spins: boolean }[] };
 type Boost = { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; from: number; to: number; minTier: number; state: 'upcoming' | 'live' | 'ended'; by: string };
 const TIER_LABELS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian'];
 const DOW_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -455,11 +455,8 @@ const scaleDef = (m: MDef, sc: MScale, games: MMonth['games']): MDef => {
   return { ...m, goal, reward, title: goalWords(goal, games) };
 };
 
-async function missionsPage(tab: 'missions' | 'boosts' = 'missions') {
-  title('Missions & levels');
-  const tabs = `<div class="seg">${([['missions', 'Missions calendar'], ['boosts', 'Boosts']] as const).map(([k, l]) => `<button data-mstab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  const bindTabs = () => $$('[data-mstab]').forEach((b) => b.addEventListener('click', () => (location.hash = b.dataset.mstab === 'boosts' ? '#/missions/boosts' : '#/missions')));
-  if (tab === 'boosts') return void boostsTab(tabs, bindTabs);
+async function missionsPage() {
+  title('Missions');
   if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
   const c = await call<MMonth>('missionMonth', msMonth ? { month: msMonth } : {});
   msMonth = c.month;
@@ -475,14 +472,14 @@ async function missionsPage(tab: 'missions' | 'boosts' = 'missions') {
   const boostOn = (date: string) => c.boosts.filter((b) => {
     const t0 = Date.parse(`${date}T00:00:00Z`), t1 = t0 + 86_400_000;
     if (!b.repeat || b.repeat === 'none') return b.from < t1 && b.to >= t0;
-    const P = b.repeat === 'daily' ? 86_400_000 : 7 * 86_400_000;
+    const P = b.repeat === 'daily' ? 86_400_000 : b.repeat === 'biweekly' ? 14 * 86_400_000 : 7 * 86_400_000;
     if (t1 <= b.from || (b.until !== undefined && t0 > b.until + (b.to - b.from))) return false;
     const k = Math.max(0, Math.floor((t0 - b.from) / P));
     return [k, k + 1].some((i) => b.from + i * P < t1 && b.to + i * P >= t0);
   });
   const SRC: Record<string, string> = { planned: 'Planned', scaled: 'From Bronze', set: 'Set by hand', auto: 'Automatic' };
   page(`
-    <div class="page-h"><p class="muted">Plan a day once, at Bronze: every other tier gets the same mission scaled up by its multipliers (a bigger wager target, a bigger reward), and you can set any tier by hand. Days you don’t plan are automatic. Sunday is the weekly chest.</p><div class="row-btns">${tabs}${w ? '<button class="btn ghost sm" data-msscale>Tier scaling</button>' : ''}</div></div>
+    <div class="page-h"><p class="muted">Plan a day once, at Bronze: every other tier gets the same mission scaled up by its multipliers (a bigger wager target, a bigger reward), and you can set any tier by hand. Days you don’t plan are automatic. Sunday is the weekly chest.</p><div class="row-btns">${w ? '<button class="btn ghost sm" data-msscale>Tier scaling</button>' : ''}</div></div>
     <div class="ms-bar"><div class="ms-week"><button class="btn ghost sm" data-msm="-1" aria-label="Previous month">‹</button><b>${monthName}</b><button class="btn ghost sm" data-msm="1" aria-label="Next month">›</button>${c.month !== thisMonth ? '<button class="btn ghost sm" data-msm="0">This month</button>' : ''}</div>
       <div class="ms-view"><span class="muted small">Show as</span><div class="seg">${c.tiers.map((t) => `<button data-msview="${t.id}" class="${msView === t.id ? 'on' : ''}">${esc(t.name)}</button>`).join('')}</div></div></div>
     <div class="mc-cal">
@@ -500,7 +497,7 @@ async function missionsPage(tab: 'missions' | 'boosts' = 'missions') {
       }).join('')}
     </div>
     <p class="muted small ms-legend"><span class="lg planned"></span>Planned by you <span class="lg scaled"></span>Scaled from Bronze <span class="lg set"></span>Set by hand for this tier <span class="lg auto"></span>Automatic · Players see the missions for the tier they were at when they first opened the week. ${w ? 'Click a day to plan it.' : ''}</p>`);
-  bindTabs();
+  
   $$('[data-msm]').forEach((b) => b.addEventListener('click', () => {
     const d = Number(b.dataset.msm);
     msMonth = d === 0 ? thisMonth : shift(d);
@@ -696,9 +693,11 @@ function scaleDialog(c: MMonth) {
   });
 }
 
-async function boostsTab(tabs: string, bindTabs: () => void) {
+/** Marketing → Boosts: short windows of bigger rakeback or faster VIP progress (a page of its own, not part of Missions) */
+async function boostsPage() {
+  title('Boosts');
   if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
-  const list = await call<(Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly'; until?: number })[]>('levelBoosts');
+  const list = await call<(Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number })[]>('levelBoosts');
   const w = can('marketing:write');
   const hm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const dm = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -706,24 +705,24 @@ async function boostsTab(tabs: string, bindTabs: () => void) {
     const until = b.until ? ` until ${new Date(b.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '';
     if (b.repeat === 'daily') return `Every day ${hm(b.from)}–${hm(b.to)} from ${dm(b.from)}${until}`;
     if (b.repeat === 'weekly') return `Every ${new Date(b.from).toLocaleDateString('en-GB', { weekday: 'long' })} ${hm(b.from)}–${hm(b.to)} from ${dm(b.from)}${until}`;
+    if (b.repeat === 'biweekly') return `Every other ${new Date(b.from).toLocaleDateString('en-GB', { weekday: 'long' })} ${hm(b.from)}–${hm(b.to)} from ${dm(b.from)}${until}`;
     return `${dm(b.from)}, ${hm(b.from)} – ${dm(b.to)}, ${hm(b.to)}`;
   };
   const what = (b: (typeof list)[number]) => (b.kind === 'progress' ? `VIP progress ×${b.x}${b.games?.length ? ` on ${b.games.map(gameName).join(', ')}` : ' on every game'}` : b.kind === 'rakeback' ? `Rakeback ×${b.x}` : `Level-up bonus ×${b.x}`);
   page(`
-    <div class="page-h"><p class="muted">Short windows that make playing worth more. <b>VIP progress</b>: wagers count ×N towards the next VIP level (on every game, or only the games you pick), e.g. ×10 progress for an evening. <b>Rakeback</b>: bets placed during the window earn ×N rakeback, e.g. double rakeback for an hour every Saturday. They can repeat every day or every week. When two overlap, the bigger one counts.</p><div class="row-btns">${tabs}${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div></div>
+    <div class="page-h"><p class="muted">Short windows that make playing worth more. <b>VIP progress</b>: wagers count ×N towards the next VIP level (on every game, or only the games you pick), e.g. ×10 progress for an evening. <b>Rakeback</b>: bets placed during the window earn ×N rakeback, e.g. double rakeback for an hour every Saturday. They can repeat every day, every week or every two weeks. Players see a live boost in the lobby: a banner on Home and Casino, a badge by their balance, a notification, and the boosted rate in Rewards. When two overlap, the bigger one counts.</p><div class="row-btns">${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div></div>
     ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${esc(what(b))}</div></td><td class="small">${esc(when(b))}</td><td class="small">${b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="card empty-state"><h2>No boosts yet</h2><p class="muted">For example: ×10 VIP progress on every game this Friday evening, or double rakeback for one hour every Saturday.</p>${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div>`}`);
-  bindTabs();
   $$('[data-lbnew]').forEach((b) => b.addEventListener('click', () => boostDialog(null)));
   $$('[data-lbedit]').forEach((b) => b.addEventListener('click', () => boostDialog(list.find((x) => x.id === b.dataset.lbedit) ?? null)));
   $$('[data-lbdel]').forEach((b) => b.addEventListener('click', async () => {
     const x = list.find((y) => y.id === b.dataset.lbdel)!;
     if (!(await confirmDialog(`Delete “${x.name}”?`, 'Delete'))) return;
     await call('deleteLevelBoost', { id: x.id }).catch((er) => toast(errMsg(er), 'err'));
-    void missionsPage('boosts');
+    void boostsPage();
   }));
 }
-function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly'; until?: number }) | null) {
+function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }) | null) {
   const H = 3_600_000;
   const from = b?.from ?? (() => {
     const d = new Date();
@@ -744,7 +743,7 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
       </section>
       <section class="sx-group sx-stack" data-lbgames><h4>Games <span class="muted small">leave all unticked for every game</span></h4><div class="gf-games">${live.map((g) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${b?.games?.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}</span></label>`).join('')}</div></section>
       <section class="sx-group sx-stack"><div class="sx-two"><label>Starts (your time)<input name="from" type="datetime-local" value="${localInput(from)}"></label><label>Ends<input name="to" type="datetime-local" value="${localInput(to)}"></label></div>
-        <div class="sx-two"><label>Repeats<select name="repeat" data-lbrep><option value="none" ${!b?.repeat || b.repeat === 'none' ? 'selected' : ''}>Doesn’t repeat</option><option value="daily" ${b?.repeat === 'daily' ? 'selected' : ''}>Every day, same hours</option><option value="weekly" ${b?.repeat === 'weekly' ? 'selected' : ''}>Every week, same day and hours</option></select></label><label data-lbuntil>Until (optional)<input name="until" type="date" value="${b?.until ? localInput(b.until).slice(0, 10) : ''}"></label></div>
+        <div class="sx-two"><label>Repeats<select name="repeat" data-lbrep><option value="none" ${!b?.repeat || b.repeat === 'none' ? 'selected' : ''}>Doesn’t repeat</option><option value="daily" ${b?.repeat === 'daily' ? 'selected' : ''}>Every day, same hours</option><option value="weekly" ${b?.repeat === 'weekly' ? 'selected' : ''}>Every week, same day and hours</option><option value="biweekly" ${b?.repeat === 'biweekly' ? 'selected' : ''}>Every two weeks, same day and hours</option></select></label><label data-lbuntil>Until (optional)<input name="until" type="date" value="${b?.until ? localInput(b.until).slice(0, 10) : ''}"></label></div>
         <span class="muted small" data-lbsum></span></section>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${b ? 'Save' : 'Create boost'}</button></div>
     </form>`);
@@ -761,7 +760,7 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
     const x = Number(fd.get('x'));
     const hrs = (e0 - s0) / H;
     const what = k === 'progress' ? `wagers count ×${x} towards the next VIP level` : k === 'rakeback' ? `bets earn ×${x} rakeback` : `the level-up bonus pays ×${x}`;
-    panel.querySelector<HTMLElement>('[data-lbsum]')!.textContent = Number.isFinite(hrs) && hrs > 0 ? `For ${hrs < 1 ? `${Math.round(hrs * 60)} minutes` : hrs === 1 ? "an hour" : `${Math.round(hrs * 10) / 10} hours`}${rep === 'daily' ? ' every day' : rep === 'weekly' ? ` every ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : ''}, ${what}.` : 'Set a start, and an end after it.';
+    panel.querySelector<HTMLElement>('[data-lbsum]')!.textContent = Number.isFinite(hrs) && hrs > 0 ? `For ${hrs < 1 ? `${Math.round(hrs * 60)} minutes` : hrs === 1 ? "an hour" : `${Math.round(hrs * 10) / 10} hours`}${rep === 'daily' ? ' every day' : rep === 'weekly' ? ` every ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : rep === 'biweekly' ? ` every other ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : ''}, ${what}.` : 'Set a start, and an end after it.';
   };
   f.addEventListener('input', sync);
   f.addEventListener('change', sync);
@@ -776,7 +775,7 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
       await call('saveLevelBoost', { boost: { id: b?.id, name: fd.get('name'), kind: fd.get('kind'), x: Number(fd.get('x')), minTier: Number(fd.get('minTier')), from: new Date(String(fd.get('from'))).getTime(), to: new Date(String(fd.get('to'))).getTime(), repeat: rep, until: rep !== 'none' && ud ? new Date(`${ud}T23:59:59`).getTime() : undefined, games: fd.getAll('g').map(String) } });
       close();
       toast(b ? 'Boost saved' : 'Boost created', 'ok');
-      void missionsPage('boosts');
+      void boostsPage();
     } catch (er) {
       toast(errMsg(er), 'err');
     }
@@ -1935,7 +1934,9 @@ async function route() {
     else if (page === 'segments') await segmentsPage();
     else if (page === 'campaigns') await campaignsPage();
     else if (page === 'churn') await churnPage();
-    else if (page === 'missions') await missionsPage(id === 'boosts' ? 'boosts' : 'missions');
+    else if (page === 'missions' && id === 'boosts') location.hash = '#/boosts';
+    else if (page === 'missions') await missionsPage();
+    else if (page === 'boosts') await boostsPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
@@ -5623,7 +5624,7 @@ async function healthPage() {
   );
 }
 
-type TourT = { key: string; name: string; kind: 'cash' | 'freeroll'; games: string[]; entryUsd: number; guaranteeUsd: number; credits: number; every: number; length: number; regOpen: number; offset: number; art: string; field: [number, number]; rebuys: number; startAt?: number; repeat?: 'none' | 'daily' | 'weekly' | 'hours'; until?: number };
+type TourT = { key: string; name: string; kind: 'cash' | 'freeroll'; games: string[]; entryUsd: number; guaranteeUsd: number; credits: number; every: number; length: number; regOpen: number; offset: number; art: string; field: [number, number]; rebuys: number; startAt?: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly' | 'hours'; until?: number };
 const whenLocal = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** Marketing → Tournaments: the repeating schedule. Each one runs by itself on its timetable; nothing to start by hand */
 async function toursPage() {
@@ -5645,7 +5646,7 @@ async function toursPage() {
   const datedText = (t: TourT) => {
     const s0 = t.startAt!;
     const end = new Date(s0 + t.length).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    const rep = t.repeat === 'daily' ? 'every day' : t.repeat === 'weekly' ? `every ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : t.repeat === 'hours' ? `every ${t.every / H} hours` : 'once';
+    const rep = t.repeat === 'daily' ? 'every day' : t.repeat === 'weekly' ? `every ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : t.repeat === 'biweekly' ? `every other ${new Date(s0).toLocaleDateString('en-GB', { weekday: 'long' })}` : t.repeat === 'hours' ? `every ${t.every / H} hours` : 'once';
     const until = t.until ? ` until ${new Date(t.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : t.repeat && t.repeat !== 'none' ? ', no end date' : '';
     return `${s0 > Date.now() ? 'From' : 'Since'} ${whenLocal(s0)}–${end} · ${rep}${until}`;
   };
@@ -5674,7 +5675,7 @@ async function toursPage() {
       return t.offset + k * t.every;
     };
     const st = t.startAt ?? (i >= 0 ? nextRun() : Math.ceil(Date.now() / H) * H + H);
-    const rep: NonNullable<TourT['repeat']> = t.repeat ?? (i < 0 ? 'daily' : t.every === 24 * H ? 'daily' : t.every === 7 * 24 * H ? 'weekly' : 'hours');
+    const rep: NonNullable<TourT['repeat']> = t.repeat ?? (i < 0 ? 'daily' : t.every === 24 * H ? 'daily' : t.every === 7 * 24 * H ? 'weekly' : t.every === 14 * 24 * H ? 'biweekly' : 'hours');
     const { panel, close } = modal(`<span class="kicker">Tournament</span><h3>${i >= 0 ? `Edit ${esc(t.name)}` : 'Add a tournament'}</h3>
       <form class="form" data-tf>
         <div class="pgrid">
@@ -5686,7 +5687,7 @@ async function toursPage() {
           <label>Rebuys allowed<input name="rebuys" type="number" min="0" max="10" step="1" value="${t.rebuys}"></label>
           <label>Starts (your time)<input name="startAt" type="datetime-local" value="${localInput(st)}" required></label>
           <label>Ends<input name="endAt" type="datetime-local" value="${localInput(st + t.length)}" required></label>
-          <label>Repeats<select name="repeat" data-trep>${([['none', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['hours', 'Every few hours']] as const).map(([k, l]) => `<option value="${k}" ${rep === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Repeats<select name="repeat" data-trep>${([['none', 'Doesn’t repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['biweekly', 'Every two weeks'], ['hours', 'Every few hours']] as const).map(([k, l]) => `<option value="${k}" ${rep === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label data-tevery ${rep === 'hours' ? '' : 'hidden'}>Every (hours)<input name="every" type="number" min="0.5" max="168" step="0.5" value="${rep === 'hours' ? t.every / H : 6}"></label>
           <label data-tuntil ${rep === 'none' ? 'hidden' : ''}>Keep repeating until (optional)<input name="until" type="date" value="${t.until ? localInput(t.until).slice(0, 10) : ''}"></label>
           <label>Sign-up opens before the start (hours)<input name="regOpen" type="number" min="0" step="0.25" value="${t.regOpen / H}"></label>
@@ -5709,7 +5710,7 @@ async function toursPage() {
       panel.querySelector<HTMLElement>('[data-tuntil]')!.hidden = r === 'none';
       const box = panel.querySelector<HTMLElement>('[data-tnext]')!;
       if (!Number.isFinite(s0) || !Number.isFinite(e0) || e0 <= s0) return void (box.textContent = 'Set a start, and an end after it.');
-      const gap = r === 'daily' ? 24 * H : r === 'weekly' ? 7 * 24 * H : r === 'hours' ? Number(f.get('every')) * H : 0;
+      const gap = r === 'daily' ? 24 * H : r === 'weekly' ? 7 * 24 * H : r === 'biweekly' ? 14 * 24 * H : r === 'hours' ? Number(f.get('every')) * H : 0;
       const ud = String(f.get('until') ?? '');
       const until = ud ? new Date(`${ud}T23:59:59`).getTime() : Infinity;
       const runs: number[] = [];
@@ -5730,7 +5731,7 @@ async function toursPage() {
       if (!Number.isFinite(startAt) || !Number.isFinite(endAt)) return toast('Set when it starts and ends', 'err');
       if (endAt <= startAt) return toast('It has to end after it starts', 'err');
       const repeat = String(f.get('repeat')) as NonNullable<TourT['repeat']>;
-      const every = repeat === 'daily' ? 24 * H : repeat === 'weekly' ? 7 * 24 * H : repeat === 'hours' ? n('every') * H : 100 * 365 * 24 * H;
+      const every = repeat === 'daily' ? 24 * H : repeat === 'weekly' ? 7 * 24 * H : repeat === 'biweekly' ? 14 * 24 * H : repeat === 'hours' ? n('every') * H : 100 * 365 * 24 * H;
       if (repeat !== 'none' && endAt - startAt > every) return toast(`A run can’t last longer than the gap between runs (${every / H} hours)`, 'err');
       const untilDay = String(f.get('until') ?? '');
       const until = repeat !== 'none' && untilDay ? new Date(`${untilDay}T23:59:59`).getTime() : undefined;

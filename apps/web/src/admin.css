@@ -1926,3 +1926,5 @@ body.bo .sc-in i { font-style: normal; color: var(--muted); margin-left: 4px; fo
 body.bo .sc-in:focus-within { box-shadow: 0 0 0 1px #4b5563; }
 @media (max-width: 560px) { body.bo .sc-row { grid-template-columns: minmax(0, 1fr) 72px 72px 72px; } }
 body.bo .sx .sc-box label.sc-in { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 0 !important; }
+/* a plain select in a stacked pop-up section looks like the inputs beside it (Repeats in New boost, etc.) */
+body.bo .sx-stack label > select { width: 100%; height: 44px; min-height: 44px; padding: 0 36px 0 14px; background-color: #232a31; border: 0; border-radius: 10px; font-weight: 500; color: var(--text); }
