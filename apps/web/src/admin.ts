@@ -656,14 +656,17 @@ function missionDialog(c: MMonth, d: MMonth['days'][number]) {
 function scaleDialog(c: MMonth) {
   const ex = (t: string) => {
     const sc = c.scale[t]!;
-    return `Wager $20 → $${niceN(20 * sc.target).toLocaleString('en-US')} · 20 rounds → ${Math.max(1, Math.round(20 * sc.count))} · $5 → $${niceN(5 * sc.reward).toLocaleString('en-US')}`;
+    return `$20 bet → $${niceN(20 * sc.target).toLocaleString('en-US')} · 20 rounds → ${Math.max(1, Math.round(20 * sc.count))} · $5 reward → $${niceN(5 * sc.reward).toLocaleString('en-US')}`;
   };
   const { panel, close } = modal(`<form class="sx" data-scf>
       <div class="lo sx-head"><span class="lo-ic">${ic('trophy')}</span><h2>Tier scaling</h2><p>How much bigger each tier’s missions are than Bronze’s. A day planned at Bronze uses these for every other tier.</p></div>
-      <section class="sx-group sx-stack"><table class="tbl ms-sc"><thead><tr><th>Tier</th><th class="r">Wager targets</th><th class="r">Rounds &amp; wins</th><th class="r">Rewards</th></tr></thead><tbody>${c.tiers.map((t) => `<tr><td><b>${esc(t.name)}</b><div class="muted small" data-scex="${t.id}">${t.id === 'bronze' ? 'The base everything scales from' : ex(t.id)}</div></td>${(['target', 'count', 'reward'] as const).map((k) => `<td class="r">${t.id === 'bronze' ? '×1' : `<span class="sx-in ms-mini"><input name="${t.id}.${k}" type="number" min="0.1" max="1000" step="any" value="${c.scale[t.id]![k]}"><i>×</i></span>`}</td>`).join('')}</tr>`).join('')}</tbody></table></section>
+      <section class="sx-group sx-stack sc-box">
+        <div class="sc-row sc-head"><span>Tier</span><span>Wager target</span><span>Rounds &amp; wins</span><span>Reward</span></div>
+        ${c.tiers.map((t) => `<div class="sc-row"><span class="sc-t"><b>${esc(t.name)}</b><small class="muted" data-scex="${t.id}">${t.id === 'bronze' ? 'The base: everything scales from Bronze' : ex(t.id)}</small></span>${(['target', 'count', 'reward'] as const).map((k) => (t.id === 'bronze' ? '<span class="sc-one">×1</span>' : `<label class="sc-in"><input name="${t.id}.${k}" type="number" min="0.1" max="1000" step="any" value="${c.scale[t.id]![k]}" aria-label="${esc(t.name)} ${k === 'target' ? 'wager target' : k === 'count' ? 'rounds and wins' : 'reward'}"><i>×</i></label>`)).join('')}</div>`).join('')}
+      </section>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save scaling</button></div>
     </form>`);
-  panel.classList.add('sx-panel', 'ms-panel');
+  panel.classList.add('sx-panel', 'sc-panel');
   const f = panel.querySelector<HTMLFormElement>('[data-scf]')!;
   const read = () => {
     const fd = new FormData(f);
