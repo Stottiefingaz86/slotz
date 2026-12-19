@@ -154,6 +154,7 @@ const lobby: Record<string, Handler> = {
   affUpdate: (p, a) => p.affUpdate(a.affToken, (a.patch ?? {}) as never),
   visitStep: (p, a, c) => p.visitStep(c.meta, a.step),
   inbox: (p, a) => (a.playerId ? p.inbox(HOUSE, String(a.playerId), Number(a.since) || 0) : Promise.resolve({ rows: [] })),
+  findPlayers: (p, a) => p.findPlayers(HOUSE, String(a.playerId), String(a.q ?? '')),
   myBreak: (p, a) => p.myBreak(HOUSE, String(a.playerId)),
   takeBreak: (p, a, c) => p.takeBreak(HOUSE, String(a.playerId), Number(a.days ?? 0), a.until ? Number(a.until) : undefined, c.meta),
   breakUnlockCode: (p, a) => p.breakUnlockCode(HOUSE, String(a.playerId)),
@@ -521,7 +522,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock']);
+const ACCOUNT_ONLY = new Set(['myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

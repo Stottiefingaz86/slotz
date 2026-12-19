@@ -6707,7 +6707,7 @@ type Wd = { id: string; playerId: string; amountUsd: number; coin?: string; netw
 /** Money → Withdrawals: the queue to approve or reject, what to check first, and what's been decided */
 // ------------------------------------------------------------------ Money → Cash requests (no cashier yet)
 type CashReq = { id: string; playerId: string; amountUsd: number; status: 'pending' | 'given' | 'declined'; createdAt: number; decidedAt?: number; by?: string; givenUsd?: number; reason?: string; player?: { name: string; email: string } };
-type CashCfg = { on: boolean; mode: 'manual' | 'auto'; amountUsd: number; everyHours: number };
+type CashCfg = { on: boolean; mode: 'manual' | 'auto'; amountUsd: number; everyHours: number; withdrawalsOff?: boolean };
 async function cashRequestsPage(q: URLSearchParams) {
   title('Cash requests');
   const status = q.get('status') ?? 'pending';
@@ -6792,6 +6792,7 @@ async function cashRequestsPage(q: URLSearchParams) {
         <label class="sx-row"><span class="sx-t"><b>How it’s given</b><small>Automatic needs no one in the back office</small></span><span class="sx-sel"><select name="mode"><option value="manual" ${cfg.mode === 'manual' ? 'selected' : ''}>I approve each one</option><option value="auto" ${cfg.mode === 'auto' ? 'selected' : ''}>Give it automatically</option></select></span></label>
         <label class="sx-row"><span class="sx-t"><b>Amount</b><small>What they ask for (you can give a different amount)</small></span><span class="sx-in pre"><input name="amountUsd" type="number" min="1" max="10000" step="any" value="${cfg.amountUsd}"><i>$</i></span></label>
         <label class="sx-row"><span class="sx-t"><b>Ask again after</b><small>Hours since their last request (0: any time)</small></span><span class="sx-in"><input name="everyHours" type="number" min="0" max="2160" step="1" value="${cfg.everyHours}"><i>h</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Withdrawals open</b><small>Keep off until a cashier is connected: players see why, and none can be asked for</small></span><span class="sw"><input type="checkbox" name="wdOpen" ${cfg.withdrawalsOff ? '' : 'checked'}><i></i></span></label>
       </section>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save</button></div></form>`);
     panel.classList.add('sx-panel');
@@ -6800,7 +6801,7 @@ async function cashRequestsPage(q: URLSearchParams) {
       e.preventDefault();
       const f = e.currentTarget as HTMLFormElement;
       try {
-        await call('saveCashRequestSettings', { settings: { on: f.on.checked, mode: f.mode.value, amountUsd: Number(f.amountUsd.value), everyHours: Number(f.everyHours.value) } });
+        await call('saveCashRequestSettings', { settings: { on: f.on.checked, mode: f.mode.value, amountUsd: Number(f.amountUsd.value), everyHours: Number(f.everyHours.value), withdrawalsOff: !f.wdOpen.checked } });
         close();
         toast('Saved', 'ok');
         void cashRequestsPage(q);

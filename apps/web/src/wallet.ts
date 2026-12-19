@@ -49,7 +49,7 @@ const warnIc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 2
 export const DEPOSIT_COINS = ['USDT', 'USDC', 'BTC', 'ETH', 'LTC', 'SOL', 'DOGE', 'BCH', 'XRP', 'TRX'];
 
 /** the player's cash-request state, as the wallet shows it */
-export type CashInfo = { on: boolean; mode: 'manual' | 'auto'; amountUsd: number; nextAt: number; last: { status: 'pending' | 'given' | 'declined'; amountUsd: number; givenUsd?: number; reason?: string; createdAt: number } | null };
+export type CashInfo = { on: boolean; withdrawalsOff?: boolean; mode: 'manual' | 'auto'; amountUsd: number; nextAt: number; last: { status: 'pending' | 'given' | 'declined'; amountUsd: number; givenUsd?: number; reason?: string; createdAt: number } | null };
 export type WalletCtx = {
   player: string;
   /** the dollar balance, in micros */
@@ -70,6 +70,8 @@ export type WalletCtx = {
     info: CashInfo;
     request: () => Promise<CashInfo>;
   };
+  /** usernames matching what's typed (Tip): signed-in players on the real site */
+  findPlayers?: (q: string) => Promise<{ name: string }[]>;
   /** the welcome offer, while the player hasn't deposited yet */
   offer?: { count: number; gameName: string; minUsd: number; kind?: string };
 };
@@ -109,14 +111,13 @@ function pendingBlock() {
 }
 
 export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' | 'tip' | 'redeem' = 'deposit') {
-  const st = { tab, cur: '' as string, net: '' as string, wcur: 'USDT', wnet: 'TRX', how: 'crypto' as 'crypto' | 'card' };
+  const st = { tab: (tab === 'buy' ? 'deposit' : tab) as typeof tab, cur: '' as string, net: '' as string, wcur: 'USDT', wnet: 'TRX', how: 'crypto' as 'crypto' | 'card' };
   const { panel, close } = modal(`<div class="wl" data-wl></div>`, { wide: true });
   panel.classList.add('wl-panel');
   const root = panel.querySelector<HTMLElement>('[data-wl]')!;
   const tabs = [
     ['deposit', 'Deposit'],
     ['withdraw', 'Withdraw'],
-    ['buy', 'Buy'],
     ['tip', 'Tip'],
     ['redeem', 'Redeem'],
   ] as const;
@@ -197,6 +198,11 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
   function withdraw() {
     const n = netOf(st.wcur, st.wnet);
     const bal = ctx.balance;
+    // no cashier yet: nothing to pay out with, so the tab says so plainly instead of offering a form that can't work
+    if (ctx.cash?.info.withdrawalsOff)
+      return `<div class="wl-off"><span class="wl-off-ic">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>'}</span>
+        <h3>Withdrawals aren’t open yet</h3>
+        <p>We’re connecting our cashier. Until then you can play with your balance of <b>${ctx.amount(bal)}</b>, and it stays safe in your account.</p></div>`;
     return `
       <div class="wl-steps">
         <div class="wl-step"><i class="wl-n on">1</i>
@@ -234,7 +240,7 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     tip: () =>
       simple(
         'Send a Tip',
-        `<label><h3>Username</h3><input class="wl-in" placeholder="Who are you tipping?" autocomplete="off"></label>
+        `<label class="wl-who"><h3>Username</h3><input class="wl-in" data-tipto placeholder="Who are you tipping?" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="wl-who-list" aria-autocomplete="list"><div class="wl-who-list" id="wl-who-list" role="listbox" data-tiplist hidden></div></label>
         <label><h3>Amount</h3><div class="wl-amt"><span class="wl-usd">$</span><input class="wl-in" inputmode="decimal" placeholder="0.00"><span class="wl-cur">USD</span></div></label>
         <button class="wl-cta" data-soon="Tips">Send Tip</button>`,
       ),
@@ -265,6 +271,62 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     ctx.cash.info = info;
     if (st.tab === 'deposit') draw();
   };
+  // Tip: usernames show as you type (a short pause between keystrokes, so it doesn't ask on every letter)
+  let whoTimer = 0, whoSeq = 0, whoPick = -1;
+  const whoList = () => root.querySelector<HTMLElement>('[data-tiplist]');
+  const whoClose = () => {
+    const l = whoList();
+    if (l) l.hidden = true;
+    root.querySelector('[data-tipto]')?.setAttribute('aria-expanded', 'false');
+    whoPick = -1;
+  };
+  const whoMark = () => whoList()?.querySelectorAll<HTMLElement>('[data-who]').forEach((b, n) => b.setAttribute('aria-selected', String(n === whoPick)));
+  root.addEventListener('input', (e) => {
+    const inp = e.target as HTMLInputElement;
+    if (!inp.matches('[data-tipto]')) return;
+    clearTimeout(whoTimer);
+    const q = inp.value.trim().replace(/^@/, '');
+    if (q.length < 2 || !ctx.findPlayers) return whoClose();
+    whoTimer = window.setTimeout(async () => {
+      const seq = ++whoSeq;
+      const hits = await ctx.findPlayers!(q).catch(() => [] as { name: string }[]);
+      const l = whoList();
+      if (seq !== whoSeq || !l || inp.value.trim().replace(/^@/, '') !== q) return;
+      const mark = (n: string) => {
+        const i = n.toLowerCase().indexOf(q.toLowerCase());
+        return i < 0 ? esc(n) : `${esc(n.slice(0, i))}<b>${esc(n.slice(i, i + q.length))}</b>${esc(n.slice(i + q.length))}`;
+      };
+      l.innerHTML = hits.length
+        ? hits.map((h) => `<button type="button" role="option" aria-selected="false" data-who="${esc(h.name)}"><i>${esc(h.name[0]!.toUpperCase())}</i><span>${mark(h.name)}</span></button>`).join('')
+        : `<p class="wl-who-none">No player called “${esc(q)}”</p>`;
+      l.hidden = false;
+      whoPick = -1;
+      inp.setAttribute('aria-expanded', 'true');
+    }, 160);
+  });
+  root.addEventListener('keydown', (e) => {
+    const inp = e.target as HTMLInputElement;
+    if (!inp.matches('[data-tipto]')) return;
+    const opts = [...(whoList()?.querySelectorAll<HTMLElement>('[data-who]') ?? [])];
+    if (whoList()?.hidden || !opts.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      whoPick = (whoPick + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+      whoMark();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      inp.value = (opts[Math.max(0, whoPick)] ?? opts[0]!).dataset.who!;
+      whoClose();
+    } else if (e.key === 'Escape') whoClose();
+  });
+  root.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
+    if (b) {
+      const inp = root.querySelector<HTMLInputElement>('[data-tipto]');
+      if (inp) inp.value = b.dataset.who!;
+      whoClose();
+    } else if (!(e.target as HTMLElement).closest('.wl-who')) whoClose();
+  });
   panel.closest('.modal')?.addEventListener('transitionend', () => {
     if (!document.body.contains(panel)) redrawPending = redrawCash = undefined;
   });

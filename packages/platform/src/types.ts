@@ -1191,8 +1191,10 @@ export interface CashRequestSettings {
   amountUsd: number;
   /** a player can ask again this many hours after their last request */
   everyHours: number;
+  /** withdrawals are closed (no cashier to pay them out yet): the Withdraw tab says so and the server refuses them */
+  withdrawalsOff: boolean;
 }
-export const CASH_REQUEST_DEFAULTS: CashRequestSettings = { on: true, mode: 'manual', amountUsd: 100, everyHours: 24 };
+export const CASH_REQUEST_DEFAULTS: CashRequestSettings = { on: true, mode: 'manual', amountUsd: 100, everyHours: 24, withdrawalsOff: true };
 export interface Collections {
   operators: Operator;
   games: GameEntry;

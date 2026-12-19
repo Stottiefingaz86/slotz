@@ -6058,3 +6058,20 @@ body:has(.modal) .xr-alert { display: none !important; }
 .brk-code button { height: 48px; padding: 0 18px; border-radius: 12px; font-weight: 800; }
 .brk-err { margin: 0; color: #ff8b8f; font-size: 13px; font-weight: 700; }
 @media (max-width: 480px) { .brk-timer span { min-width: 56px; } .brk-timer b { font-size: 22px; } }
+/* Withdraw tab while no cashier is connected: a plain notice instead of a form that can't pay out */
+.wl-off { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 28px 44px; text-align: center; }
+.wl-off-ic { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #2c343c; color: #e8ecf0; }
+.wl-off-ic svg { width: 24px; height: 24px; }
+.wl-off h3 { margin: 6px 0 0; font-size: 20px; }
+.wl-off p { max-width: 440px; margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.wl-off p b { color: var(--text); }
+
+/* Tip: usernames as you type */
+.wl-who { position: relative; }
+.wl-who-list { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 5; display: flex; flex-direction: column; padding: 6px; border-radius: 14px; background: #232a31; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.wl-who-list[hidden] { display: none; }
+.wl-who-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; text-align: left; color: var(--text-2); font-size: 14px; font-weight: 600; }
+.wl-who-list button:hover, .wl-who-list button[aria-selected='true'] { background: #2c343c; color: var(--text); }
+.wl-who-list button b { color: var(--text); font-weight: 800; }
+.wl-who-list i { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: #39424b; color: #e8ecf0; font-style: normal; font-size: 12.5px; font-weight: 800; }
+.wl-who-none { margin: 0; padding: 10px; color: var(--muted); font-size: 13.5px; }

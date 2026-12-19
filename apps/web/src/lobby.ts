@@ -5229,6 +5229,7 @@ async function currencyPicker() {
   const cashInfo = testDepositsOn ? undefined : cashAll;
   if (cashInfo?.last?.status === 'pending') watchCash();
   openWallet({
+    findPlayers: REAL && signedIn() ? (q) => state.api.call<{ name: string }[]>('lobby', 'findPlayers', { playerId: state.player, q }) : undefined,
     cash: cashInfo
       ? {
           info: cashInfo,

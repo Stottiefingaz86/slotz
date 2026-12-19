@@ -10,6 +10,8 @@ async function setup() {
   const p = new Platform({ store: new MemoryStore(), books: new DemoBookSource() });
   await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 0.1 * MICRO, maxBet: 5000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'test');
   await p.updateSettings({ testDeposits: true, showOtp: true }, 'test');
+  // withdrawals start closed (no cashier yet): these tests are about how they work once open
+  await p.saveCashRequestSettings({ withdrawalsOff: false }, 'test');
   const r = await p.registerPlayer(HOUSE, { email: 'ann@raw.test', password: 'longenough1' });
   ext = r.playerId;
   const pl = (await p.store.get('players', `${HOUSE}:${ext}`))!;

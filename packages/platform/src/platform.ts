@@ -1517,6 +1517,21 @@ export class Platform {
   // ------------------------------------------------------------------ casino accounts (email + password)
   /** a new casino account; `test` marks accounts made from the back office */
   /** is this username free on the operator (case doesn't matter)? `self` is the player asking, who may keep their own */
+  /** usernames that start with (then contain) what's typed, for tipping: confirmed, open accounts only, never you (cached 30 s) */
+  private nameIndex: { at: number; op: string; rows: { id: string; name: string; key: string }[] } | null = null;
+  async findPlayers(operatorId: string, externalId: string, raw: string) {
+    const q = String(raw ?? '').trim().toLowerCase().replace(/^@/, '').slice(0, 30);
+    if (q.length < 2) return [];
+    if (!this.nameIndex || this.nameIndex.op !== operatorId || this.now() - this.nameIndex.at > 30_000) {
+      const all = (await this.store.list('players', { where: { operatorId } as Partial<Player> })) as Player[];
+      this.nameIndex = { at: this.now(), op: operatorId, rows: all.filter((p) => p.name && p.verified && !p.blocked && !p.test).map((p) => ({ id: p.id, name: p.name!, key: (p.nameKey ?? p.name!).toLowerCase() })) };
+    }
+    const me = `${operatorId}:${externalId}`;
+    const rows = this.nameIndex.rows.filter((r) => r.id !== me);
+    const starts = rows.filter((r) => r.key.startsWith(q)).sort((a, b) => a.key.length - b.key.length || a.key.localeCompare(b.key));
+    const has = rows.filter((r) => !r.key.startsWith(q) && r.key.includes(q)).sort((a, b) => a.key.localeCompare(b.key));
+    return [...starts, ...has].slice(0, 6).map((r) => ({ name: r.name }));
+  }
   async nameFree(operatorId: string, name: string, self?: string) {
     const key = name.trim().toLowerCase();
     const hits = [...(await this.store.list('players', { where: { operatorId, nameKey: key } as Partial<Player> })), ...(await this.store.list('players', { where: { operatorId, name: name.trim() } as Partial<Player> }))];
@@ -1714,7 +1729,7 @@ export class Platform {
     const everyHours = Number(input.everyHours ?? cur.everyHours);
     if (!(amountUsd >= 1 && amountUsd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'Amount: $1 to $10,000');
     if (!(everyHours >= 0 && everyHours <= 24 * 90)) throw new PlatformError('BAD_REQUEST', 'How often: 0 to 2,160 hours');
-    const next: CashRequestSettings = { on: input.on === undefined ? cur.on : input.on !== false, mode: input.mode === 'auto' ? 'auto' : input.mode === 'manual' ? 'manual' : cur.mode, amountUsd: Math.round(amountUsd * 100) / 100, everyHours: Math.round(everyHours) };
+    const next: CashRequestSettings = { on: input.on === undefined ? cur.on : input.on !== false, mode: input.mode === 'auto' ? 'auto' : input.mode === 'manual' ? 'manual' : cur.mode, amountUsd: Math.round(amountUsd * 100) / 100, everyHours: Math.round(everyHours), withdrawalsOff: input.withdrawalsOff === undefined ? cur.withdrawalsOff : input.withdrawalsOff !== false };
     await this.updateSettings({ cashRequests: next }, actor);
     return next;
   }
@@ -1724,7 +1739,7 @@ export class Platform {
     const id = `${operatorId}:${externalId}`;
     const last = ((await this.store.list('cashRequests', { where: { playerId: id } as Partial<CashRequest>, desc: true, limit: 1 })) as CashRequest[])[0];
     const nextAt = last && last.status !== 'declined' ? last.createdAt + cfg.everyHours * 3_600_000 : 0;
-    return { on: cfg.on, testDeposits: !!(await this.settings()).testDeposits, mode: cfg.mode, amountUsd: cfg.amountUsd, last: last ? { id: last.id, status: last.status, amountUsd: last.amountUsd, givenUsd: last.givenUsd, reason: last.reason, createdAt: last.createdAt } : null, nextAt: last?.status === 'pending' ? 0 : nextAt > this.now() ? nextAt : 0 };
+    return { on: cfg.on, withdrawalsOff: cfg.withdrawalsOff, testDeposits: !!(await this.settings()).testDeposits, mode: cfg.mode, amountUsd: cfg.amountUsd, last: last ? { id: last.id, status: last.status, amountUsd: last.amountUsd, givenUsd: last.givenUsd, reason: last.reason, createdAt: last.createdAt } : null, nextAt: last?.status === 'pending' ? 0 : nextAt > this.now() ? nextAt : 0 };
   }
   /** a player asks for cash: straight in (auto), or an alert for staff to give it */
   async requestCash(operatorId: string, externalId: string) {
@@ -6225,6 +6240,7 @@ export class Platform {
    * twice) and waits for staff. Rejected or cancelled, it goes back.
    */
   async requestWithdrawal(operatorId: string, externalId: string, currency: string, input: { amountUsd: number; coin?: string; network?: string; address?: string; code?: string }) {
+    if ((await this.cashRequestSettings()).withdrawalsOff) throw new PlatformError('FORBIDDEN', 'Withdrawals open when our cashier goes live. Your balance is safe in the meantime.');
     const rules = await this.moneyRules();
     const amountUsd = Math.floor(Number(input.amountUsd) * 100) / 100;
     if (!(amountUsd >= rules.minWithdrawUsd)) throw new PlatformError('BAD_REQUEST', `The smallest withdrawal is $${rules.minWithdrawUsd}`);

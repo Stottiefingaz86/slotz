@@ -215,3 +215,15 @@ describe('take a break', () => {
     expect(log.filter((a) => a === 'player.breakEnded')).toHaveLength(2);
   });
 });
+
+describe('withdrawals while no cashier is connected', () => {
+  it('are closed by default and refused, and open with the switch', async () => {
+    const p = new Platform({ store: new MemoryStore() } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    const r = await p.registerPlayer('house', { email: 'wd@raw.test', password: 'Correct-Horse-91', name: 'wd' });
+    await expect(p.requestWithdrawal('house', r.playerId, 'USDT', { amountUsd: 20, address: 'TXYZ' })).rejects.toThrow(/cashier goes live/);
+    expect((await p.myCashRequest('house', r.playerId)).withdrawalsOff).toBe(true);
+    await p.saveCashRequestSettings({ withdrawalsOff: false }, 'owner');
+    expect((await p.myCashRequest('house', r.playerId)).withdrawalsOff).toBe(false);
+  });
+});
