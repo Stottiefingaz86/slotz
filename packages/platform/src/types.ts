@@ -212,7 +212,7 @@ export interface Player {
   /** an emailed code to end a break early (hashed; 15 minutes, 5 tries) */
   breakUnlock?: { hash: string; expiresAt: number; tries: number };
   /** friends invited by email from Refer a friend (newest first): pending until they join */
-  invites?: { email: string; at: number }[];
+  invites?: { email: string; at: number; openedAt?: number }[];
   /** the username in lower case: no two players on an operator share one */
   nameKey?: string;
   test?: boolean;

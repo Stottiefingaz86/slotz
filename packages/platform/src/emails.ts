@@ -187,7 +187,7 @@ export const EMAILS: EmailDef[] = [
   {
     id: 'refer-invite', group: 'Rewards and VIP', name: 'Invite from a friend', when: 'A player invites a friend by email from Refer a friend (to the friend, once)', cat: 'partner', hero: 'art/refer/promo.jpg', sticker: 'You’re invited',
     subject: '{{inviter}} invited you to Raw Casino', preheader: 'Join with their link: originals, slots, rakeback and a Daily Race.', heading: '{{inviter}} thinks you’ll like Raw Casino',
-    body: 'Sign up with their link and you’re in: provably fair originals, our own slots, rakeback on every bet and a Daily Race with cash prizes.\n\nYou got this email because {{inviter}} entered your address. We won’t email you again unless you sign up.', cta: 'Join with their link', link: '?r={{code}}', sample: { inviter: 'luckyfox', code: 'ABC123' },
+    body: 'Sign up with their link and you’re in: provably fair originals, our own slots, rakeback on every bet and a Daily Race with cash prizes.\n\nYou got this email because {{inviter}} entered your address. We won’t email you again unless you sign up.', cta: 'Join with their link', link: '?r={{code}}&inv={{token}}', sample: { inviter: 'luckyfox', code: 'ABC123', token: 'sample' },
   },
   // ------------------------------------------------------------------ tournaments and boosts
   {

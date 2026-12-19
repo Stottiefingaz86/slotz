@@ -257,3 +257,21 @@ describe('promo codes', () => {
     expect(codes.find((x) => x.code === 'XMAS10')?.cashUsd).toBe(10);
   });
 });
+
+describe('invite links', () => {
+  it('carry the referral code and a token that fills in the friend’s email, and mark the invite opened', async () => {
+    const now = Date.UTC(2026, 11, 20, 12);
+    const mails: { to: string; html: string }[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now, publicUrl: 'https://raw.test/' } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    p.setMailer(async (to, _s, _t, x) => void mails.push({ to, html: x?.html ?? '' }));
+    const r = await p.registerPlayer('house', { email: 'host@raw.test', password: 'Correct-Horse-91', name: 'host' });
+    await p.store.put('players', { ...(await p.store.get('players', `house:${r.playerId}`))!, verified: true });
+    await p.referralInvite('house', r.playerId, 'USDT', 'pal@gmail.com');
+    const link = mails.find((m) => m.to === 'pal@gmail.com')!.html.match(/https:\/\/raw\.test\/\?r=([A-Za-z0-9]+)&(?:amp;)?inv=([a-f0-9]+)/)!;
+    expect(link[1]).toBe((await p.referrals('house', r.playerId, 'USDT')).code);
+    expect(await p.inviteInfo(link[2]!)).toEqual({ email: 'pal@gmail.com', registered: false });
+    expect((await p.referrals('house', r.playerId, 'USDT')).invites[0]?.openedAt).toBe(now);
+    expect(await p.inviteInfo('deadbeef')).toBeNull();
+  });
+});

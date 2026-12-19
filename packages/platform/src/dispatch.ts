@@ -154,6 +154,7 @@ const lobby: Record<string, Handler> = {
   affUpdate: (p, a) => p.affUpdate(a.affToken, (a.patch ?? {}) as never),
   visitStep: (p, a, c) => p.visitStep(c.meta, a.step),
   inbox: (p, a) => (a.playerId ? p.inbox(HOUSE, String(a.playerId), Number(a.since) || 0) : Promise.resolve({ rows: [] })),
+  inviteInfo: (p, a) => p.inviteInfo(String(a.token ?? '')),
   redeemCode: (p, a) => p.redeemCode(HOUSE, String(a.playerId), String(a.code ?? '')),
   findPlayers: (p, a) => p.findPlayers(HOUSE, String(a.playerId), String(a.q ?? '')),
   myBreak: (p, a) => p.myBreak(HOUSE, String(a.playerId)),

@@ -4016,7 +4016,10 @@ export class Platform {
     const last = (await this.store.get('heads', key)) as { at?: number } | null;
     const recent = !!last?.at && this.now() - last.at < 30 * DAY;
     if (!recent) {
-      const ok = await this.sendTemplate(email, 'refer-invite', { inviter: await this.shownName(p.id, p), code: Platform.refCode(p.id) });
+      // the link carries the referral code (who gets the credit) and a one-off token, so the sign-up opens with their email filled in
+      const token = randomHex(12);
+      await this.store.put('heads', { id: `refinvt:${token}`, email, by: p.id, at: this.now() } as never);
+      const ok = await this.sendTemplate(email, 'refer-invite', { inviter: await this.shownName(p.id, p), code: Platform.refCode(p.id), token });
       if (!ok) throw new PlatformError('BAD_REQUEST', 'The invite didn’t send: try again in a minute, or copy your link and send it to them');
       await this.store.put('heads', { id: key, at: this.now() } as never);
     }
@@ -4279,6 +4282,20 @@ export class Platform {
       await this.record({ id: this.eventId(this.now()), operatorId: p.operatorId, playerId: p.id, type: 'rg.breakEnded', at: this.now(), data: { by: 'player', was: was.until } }).catch(() => undefined);
       return { ok: true };
     });
+  }
+  /** an invite link was opened: the email to fill in on the sign-up, and the inviter sees it was opened (30 days) */
+  async inviteInfo(rawToken: string) {
+    const token = String(rawToken ?? '').replace(/[^a-f0-9]/gi, '').slice(0, 40);
+    if (!token) return null;
+    const t = (await this.store.get('heads', `refinvt:${token}`)) as unknown as { email: string; by: string; at: number; opened?: number } | undefined;
+    if (!t || this.now() - t.at > 30 * DAY) return null;
+    if ((await this.store.list('players', { where: { email: t.email } as Partial<Player>, limit: 1 })).length) return { email: t.email, registered: true };
+    if (!t.opened) {
+      await this.store.put('heads', { ...t, id: `refinvt:${token}`, opened: this.now() } as never);
+      const by = await this.store.get('players', t.by);
+      if (by?.invites?.some((x) => x.email === t.email && !x.openedAt)) await this.store.put('players', { ...by, invites: by.invites.map((x) => (x.email === t.email ? { ...x, openedAt: this.now() } : x)) });
+    }
+    return { email: t.email, registered: false };
   }
   /** staff end a break (the player asked, e.g. took one by mistake): logged with the reason */
   async endBreak(id: string, reason: string, actor: string) {

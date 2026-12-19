@@ -1085,7 +1085,7 @@ function foilLight(el: HTMLElement | null) {
     el.style.setProperty('--my', '20%');
   });
 }
-function onboard(resume?: { playerId: string; email: string; testCode?: string; verifyOnly?: boolean }) {
+function onboard(resume?: { playerId: string; email: string; testCode?: string; verifyOnly?: boolean }, prefill?: string) {
   if (!resume) visitStep('register');
   const { panel, close } = modal(`<div class="ob-wrap">${offerArt(welcome)}<div class="ob" data-ob></div></div>`, { sheet: true });
   panel.classList.add('ob-panel');
@@ -1098,7 +1098,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
     bindPack();
   }).catch(() => undefined);
   const root = panel.querySelector<HTMLElement>('[data-ob]')!;
-  const st = { step: resume ? 2 : 1, email: resume?.email ?? '', playerId: resume?.playerId ?? '', code: resume?.testCode ?? '', name: resume ? (me?.name || prefs.nick || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) : '', resendAt: Date.now() + 30_000, err: '' };
+  const st = { step: resume ? 2 : 1, email: resume?.email ?? prefill ?? '', playerId: resume?.playerId ?? '', code: resume?.testCode ?? '', name: resume ? (me?.name || prefs.nick || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) : '', resendAt: Date.now() + 30_000, err: '' };
   const steps = ['Account', 'Verify', 'Welcome'];
   const head = () => `<div class="ob-prog">${steps.map((l, i) => `<span class="${i + 1 < st.step ? 'done' : i + 1 === st.step ? 'on' : ''}"><i></i>${l}</span>`).join('')}</div>`;
   const errHtml = () => (st.err ? `<p class="ob-err" role="alert">${esc(st.err)}</p>` : '');
@@ -1111,8 +1111,8 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
           <label class="ob-f"><span>Email</span><input name="email" type="email" required autocomplete="email" value="${esc(st.email)}" placeholder="you@example.com" data-v="email"><small class="ob-hint" data-hint="email"></small></label>
           <label class="ob-f"><span>Password</span><span class="ob-pw"><input name="password" type="password" required minlength="10" autocomplete="new-password" placeholder="10+ characters" data-v="pw"><button type="button" data-ob-eye aria-label="Show password">${svg('eye')}</button></span>
             <ul class="ob-rules" data-rules><li data-r="len">10+ characters</li><li data-r="let">A letter</li><li data-r="num">A number</li></ul></label>
-          <button type="button" class="ob-ref" data-ob-ref>+ Add a referral code</button>
-          <label class="ob-f" data-ob-refbox hidden><span>Referral code</span><input name="ref" autocomplete="off" value="${esc(store.get('refIn', ''))}"></label>
+          ${store.get('refIn', '') ? '' : '<button type="button" class="ob-ref" data-ob-ref>+ Add a referral code</button>'}
+          <label class="ob-f" data-ob-refbox ${store.get('refIn', '') ? '' : 'hidden'}><span>${store.get('refIn', '') ? 'Invited by a friend: their code' : 'Referral code'}</span><input name="ref" autocomplete="off" value="${esc(store.get('refIn', ''))}"></label>
           <label class="ob-check"><input type="checkbox" name="age" required><span>I'm 18 or older and accept the <a href="#" data-ob-terms>Terms</a> and <a href="#" data-ob-terms>Privacy Policy</a>.</span></label>
           ${errHtml()}
           ${REAL ? '<div class="au-human" data-human hidden></div>' : ''}
@@ -1907,12 +1907,12 @@ function accountPage(view: 'bets' | 'txs') {
 
 /** the account pages' frame (Stake's): title with its icon and a close, a sub-menu on the left, the content in a card */
 /** friends invited by email from the Refer page (kept on the account, emailed by the server) until they join */
-const invites = (): { email: string; at: number }[] => refs?.invites ?? [];
+const invites = (): { email: string; at: number; openedAt?: number }[] => refs?.invites ?? [];
 let friendRows = '';
 let friendCount = 0;
 function friendsTable() {
   const pend = invites();
-  const pendRows = pend.map((x) => `<div class="rt-row rt-pend"><span class="rt-f"><i class="rt-av">${esc(x.email[0]!.toUpperCase())}</i>${esc(x.email)}</span><span>Invited ${new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span><em class="rt-tag">Pending</em></span><span class="rt-n">—</span><span class="rt-n">—</span></div>`).join('');
+  const pendRows = pend.map((x) => `<div class="rt-row rt-pend"><span class="rt-f"><i class="rt-av">${esc(x.email[0]!.toUpperCase())}</i>${esc(x.email)}</span><span>Invited ${new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span><span><em class="rt-tag">${(x as { openedAt?: number }).openedAt ? 'Opened' : 'Pending'}</em></span><span class="rt-n">—</span><span class="rt-n">—</span></div>`).join('');
   if (!friendCount && !pend.length) return `<div class="rt-empty"><span class="rp-k big">${svg('refer')}</span><b>No friends yet</b><p>Share your link and they’ll appear here as soon as they join.</p></div>`;
   return `<div class="rt"><div class="rt-row rt-h"><span>Friend</span><span>Joined</span><span>Last active</span><span class="rt-n">Wagered</span><span class="rt-n"><span class="af-long">Your commission</span><span class="af-short">Earned</span></span></div>${pendRows}${friendRows}</div>`;
 }
@@ -1927,7 +1927,7 @@ function acctShell(title: string, icon: string, menu: [string, string, boolean][
 }
 
 /** Refer-A-Friend: a page like the VIP Club. Your link and how to share it, what you have earned, your friends, how it works */
-type Referrals = { code: string; rate: number; invites?: { email: string; at: number }[]; friends: { id: string; name: string; joinedAt: number; lastSeenAt: number; wageredUsd: number; commissionUsd: number }[]; commissionUsd: number; paidUsd: number; availableUsd: number; available: number };
+type Referrals = { code: string; rate: number; invites?: { email: string; at: number; openedAt?: number }[]; friends: { id: string; name: string; joinedAt: number; lastSeenAt: number; wageredUsd: number; commissionUsd: number }[]; commissionUsd: number; paidUsd: number; availableUsd: number; available: number };
 let refs: Referrals | null = null;
 const refLink = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?r=${refs?.code ?? ''}`;
 const usd2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -5691,10 +5691,18 @@ async function boot() {
     u.searchParams.delete('a');
     history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
+  // an emailed invite (?r=CODE&inv=TOKEN): the sign-up opens with their email filled in and the friend's code kept
+  const inv = new URLSearchParams(location.search).get('inv');
   if (ref) {
     void state.api.call('lobby', 'useReferral', { playerId: state.player, currency: state.currency, code: ref }).catch(() => undefined);
     history.replaceState(null, '', location.pathname);
   }
+  if ((ref || inv) && !signedIn())
+    setTimeout(async () => {
+      const info = inv ? await state.api.call<{ email: string; registered: boolean } | null>('lobby', 'inviteInfo', { token: inv }).catch(() => null) : null;
+      if (info?.registered) return void toast('You already have an account with this email: sign in to play.', 'info', { title: 'Welcome back' });
+      onboard(undefined, info?.email);
+    }, 600);
   const [d, ct, so] = await Promise.all([
     state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games', { playerId: state.player }),
     state.api.call<Content>('lobby', 'content').catch(() => null),
