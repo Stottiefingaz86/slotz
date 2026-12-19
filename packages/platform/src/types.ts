@@ -1018,6 +1018,8 @@ export interface LevelBoost {
   until?: number;
   /** only players at this VIP tier or above (index into the tiers, 0 = everyone) */
   minTier: number;
+  /** or only the players in this saved segment (Marketing → Segments) */
+  segmentId?: string;
   by: string;
   createdAt: number;
 }

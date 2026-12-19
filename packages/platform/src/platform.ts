@@ -442,7 +442,7 @@ export class Platform {
       if (had) {
         let vipX = type === 'round.settled' && (await this.originalIds()).has(String(data.gameId)) ? (await this.promos()).originalsX : 1;
         // a VIP progress boost running now (Marketing → Missions & levels) makes this wager count for more
-        if (type === 'round.settled') vipX *= this.boostX((await this.settings()).levelBoosts, 'progress', at, tierIndex(LEVELS[Math.min(prof.vipLevel ?? 0, LEVELS.length - 1)]!.tier), String(data.gameId ?? ''));
+        if (type === 'round.settled') vipX *= this.boostX(await this.boostsFor((await this.settings()).levelBoosts, playerId), 'progress', at, tierIndex(LEVELS[Math.min(prof.vipLevel ?? 0, LEVELS.length - 1)]!.tier), String(data.gameId ?? ''));
         applyEvent(prof, e, vipX);
       }
       // alerts about this player (big win, a big loss today, deposit patterns), from their running totals
@@ -2487,10 +2487,10 @@ export class Platform {
   /** what each reward pays (in the player's coin) and how often; rakeback pays back a share of real bets */
   static REWARDS = [
     { id: 'rakeback', name: 'Rakeback', every: 0, rate: 0.005 },
-    { id: 'daily-bonus', name: 'Daily Bonus', every: 86_400_000, amount: 5 },
-    { id: 'daily-reload', name: 'Daily Reload', every: 86_400_000, amount: 10 },
-    { id: 'weekly-bonus', name: 'Weekly Bonus', every: 7 * 86_400_000, amount: 25 },
-    { id: 'monthly-bonus', name: 'Monthly Bonus', every: 30 * 86_400_000, amount: 100 },
+    // no daily cash: the weekly and monthly cash drops are a share of what the player wagered (like rakeback).
+    // (a Daily Spin the Wheel is planned; old daily-bonus / daily-reload claims stay in the books under their names)
+    { id: 'weekly-bonus', name: 'Weekly Cash Drop', every: 7 * 86_400_000, amount: 0 },
+    { id: 'monthly-bonus', name: 'Monthly Cash Drop', every: 30 * 86_400_000, amount: 0 },
   ] as const;
 
   /** each reward with what it would pay now and when it is next claimable */
@@ -2503,7 +2503,7 @@ export class Platform {
     const pr = await this.promos();
     // reaching a new VIP level pays its bonus; it waits here until claimed
     // a level-up boost running now multiplies the bonus waiting to be claimed
-    const lux = this.boostX((await this.settings()).levelBoosts, 'levelUp', now, tierIndex(lv.tier));
+    const lux = this.boostX(await this.boostsFor((await this.settings()).levelBoosts, p.id), 'levelUp', now, tierIndex(lv.tier));
     const owed = Math.round(levelUpOwed(p.vipPaid ?? 0, lv.index, (t) => pr.tiers[t].levelUp) * lux * 100) / 100;
     out.push({ id: 'level-up', name: 'Level-up bonus', amount: owed ? await this.fromUsd(owed * MICRO, currency) : 0, readyAt: owed ? now : 0, note: `Paid for every VIP level reached`, level: lv.name });
     // Refer-A-Friend commission waits here until claimed
@@ -2519,7 +2519,7 @@ export class Platform {
         const bets = await this.store.list('txs', { where: { playerId: p.id, type: 'bet', currency }, from: last + 1, desc: false });
         // rakeback grows with the VIP level; a rakeback boost running when a bet was placed multiplies that bet's share
         const rate = pr.tiers[lv.tier].rakeback;
-        const rbBoosts = ((await this.settings()).levelBoosts ?? []).filter((b) => b.kind === 'rakeback');
+        const rbBoosts = (await this.boostsFor((await this.settings()).levelBoosts, p.id)).filter((b) => b.kind === 'rakeback');
         const ti = tierIndex(lv.tier);
         const amount = Math.floor(bets.reduce((a, t) => a + (t.status === 'ok' ? t.amount * (rbBoosts.length ? this.boostX(rbBoosts, 'rakeback', t.createdAt, ti, (t as { gameId?: string }).gameId) : 1) : 0), 0) * rate);
         out.push({ id: r.id, name: r.name, amount, readyAt: amount > 0 ? now : 0, note: 'Back on every bet', rate });
@@ -3379,7 +3379,7 @@ export class Platform {
     const orig = await this.originalIds();
     const ox = (await this.promos()).originalsX;
     const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, desc: false })) as Round[];
-    const boosts = ((await this.settings()).levelBoosts ?? []).filter((b) => b.kind === 'progress');
+    const boosts = (await this.boostsFor((await this.settings()).levelBoosts, playerId)).filter((b) => b.kind === 'progress');
     let usd = 0;
     for (const r of rounds) {
       if (r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided' || r.freeRound) continue;
@@ -7792,10 +7792,13 @@ export class Platform {
     const gamesSel = kind !== 'progress' ? [] : [...new Set((input.games ?? []).map(String))].filter((g) => known.has(g));
     const minTier = Math.max(0, Math.min(TIERS.length - 1, Math.floor(Number(input.minTier ?? 0))));
     const cur = await this.settings();
+    const segId = input.segmentId ? String(input.segmentId) : '';
+    if (segId && !(cur.segments ?? []).some((x) => x.id === segId)) throw new PlatformError('BAD_REQUEST', 'That segment no longer exists: pick another, or Everyone');
     const list = [...(cur.levelBoosts ?? [])];
     const i = input.id ? list.findIndex((b) => b.id === input.id) : -1;
-    const b: LevelBoost = { ...(i >= 0 ? list[i]! : { id: randomId('lb_'), by: actor, createdAt: this.now() }), name, kind, x: Math.round(x * 100) / 100, from, to, minTier, repeat, ...(until ? { until } : {}), ...(gamesSel.length ? { games: gamesSel } : {}) };
+    const b: LevelBoost = { ...(i >= 0 ? list[i]! : { id: randomId('lb_'), by: actor, createdAt: this.now() }), name, kind, x: Math.round(x * 100) / 100, from, to, minTier, repeat, ...(until ? { until } : {}), ...(gamesSel.length ? { games: gamesSel } : {}), ...(segId ? { segmentId: segId, minTier: 0 } : {}) };
     if (!until) delete b.until;
+    if (!segId) delete b.segmentId;
     if (!gamesSel.length) delete b.games;
     if (i >= 0) list[i] = b;
     else list.push(b);
@@ -7816,19 +7819,41 @@ export class Platform {
   async lobbyBoosts(operatorId: string, externalId?: string) {
     const now = this.now();
     let tier = 0;
+    let pid = '';
     if (externalId) {
       const pl = await this.store.get('players', `${operatorId}:${externalId}`);
-      if (pl) tier = tierIndex((await this.vipLevelFor(pl.id)).tier);
+      if (pl) {
+        tier = tierIndex((await this.vipLevelFor(pl.id)).tier);
+        pid = pl.id;
+      }
     }
     const games = new Map(((await this.store.list('games', { limit: 1000 })) as { id: string; name?: string }[]).map((g) => [g.id, g.name ?? g.id]));
     const out: { id: string; name: string; kind: LevelBoost['kind']; x: number; games: { id: string; name: string }[]; startsAt: number; endsAt: number; live: boolean }[] = [];
     for (const b of (await this.settings()).levelBoosts ?? []) {
       if (tier < b.minTier) continue;
+      // aimed at a segment: only its members see it (signed out, nobody)
+      if (b.segmentId && !(pid && (await this.inSegment(b.segmentId, pid)))) continue;
       const win = boostWindow(b, now);
       if (!win || win.startsAt - now > DAY) continue;
       out.push({ id: b.id, name: b.name, kind: b.kind, x: b.x, games: (b.games ?? []).filter((g) => games.has(g)).map((g) => ({ id: g, name: games.get(g)! })), ...win, live: win.startsAt <= now });
     }
     return out.sort((a, z) => Number(z.live) - Number(a.live) || a.startsAt - z.startsAt);
+  }
+  /** segment members for boosts, kept for five minutes (a boost aimed at a segment is checked against who's in it now) */
+  private boostSegs = new Map<string, { at: number; ids: Set<string> }>();
+  private async inSegment(segId: string, playerId: string) {
+    const c = this.boostSegs.get(segId);
+    if (c && this.now() - c.at < 5 * 60_000) return c.ids.has(playerId);
+    const seg = (await this.segments()).find((x) => x.id === segId);
+    const ids = new Set(seg ? (await this.segmentMembers(seg)).map((x) => x.p.id) : []);
+    this.boostSegs.set(segId, { at: this.now(), ids });
+    return ids.has(playerId);
+  }
+  /** the boosts that apply to this player: those for everyone (or their VIP tier), and those aimed at a segment they're in */
+  private async boostsFor(list: LevelBoost[] | undefined, playerId: string) {
+    const out: LevelBoost[] = [];
+    for (const b of list ?? []) if (!b.segmentId || (await this.inSegment(b.segmentId, playerId))) out.push(b);
+    return out;
   }
   /** the boost multiplier at a moment, for a player at a VIP tier (the biggest one running wins) */
   private boostX(list: LevelBoost[] | undefined, kind: LevelBoost['kind'], at: number, tierIdx: number, gameId?: string) {

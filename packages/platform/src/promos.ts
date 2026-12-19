@@ -34,7 +34,7 @@ export interface Promos {
 
 export const DEFAULT_PROMOS: Promos = {
   welcome: { enabled: true, gameId: 'thunder-wheel', count: 50, betUsd: 0.2, minUsd: 20, days: 7 },
-  rewards: { dailyBonus: 5, dailyReload: 10, weeklyPct: 0.001, weeklyCap: 1_000, monthlyPct: 0.001, monthlyCap: 5_000 },
+  rewards: { dailyBonus: 0, dailyReload: 0, weeklyPct: 0.001, weeklyCap: 1_000, monthlyPct: 0.001, monthlyCap: 5_000 },
   tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp, min: t.mins[0] }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 250 },
   rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },

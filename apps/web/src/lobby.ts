@@ -1818,7 +1818,7 @@ async function loadAccount(view: 'bets' | 'txs') {
   }
   if (state.view === view) renderContent();
 }
-const REWARD_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'level-up': 'Level-up bonus', commission: 'Referral commission', 'daily-bonus': 'Daily bonus', 'daily-reload': 'Daily reload', 'weekly-bonus': 'Weekly bonus', 'monthly-bonus': 'Monthly bonus' };
+const REWARD_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'level-up': 'Level-up bonus', commission: 'Referral commission', 'daily-bonus': 'Daily bonus', 'daily-reload': 'Daily reload', 'weekly-bonus': 'Weekly Cash Drop', 'monthly-bonus': 'Monthly Cash Drop' };
 function txLabel(t: MyTx): [string, string] {
   if (t.type === 'deposit') return ['Deposit', 'wallet'];
   if (t.type === 'pack') return ['Booster Pack bought', 'buy'];
@@ -2558,9 +2558,14 @@ function renderRewards() {
   const rbAmt = rb ? `$${money(rb.amount, state.currency).replace(` ${state.currency}`, '')}` : '';
   // a rakeback boost running now: the boosted rate, the usual one struck through, and how long it lasts
   const rbx = rakebackBoost();
-  const rbBoost = rbx ? `<span class="rw-boost" data-boost-open="${esc(rbx.id)}">${svg('bolt')}<b>×${rbx.x} ${esc(rbx.name)}</b><span><em data-bst-t="${esc(rbx.id)}">${boostWhen(rbx)}</em></span></span>` : '';
+  const rbBoost = '';
+  // every boost running now (or starting soon) gets a row of its own: what it is, a clock ticking down, and (i)
+  const bRows = boostsNow().map((b) => {
+    const live = boostLive(b);
+    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>${boostKindL(b)} supercharged ×${b.x}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
+  }).join('');
   pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
-    <div class="rw-list">${rewardsCache
+    ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
       .map((r) => {
@@ -2984,37 +2989,50 @@ const boostLive = (b: LobbyBoost, now = Date.now()) => b.startsAt <= now && now 
 function rakebackBoost(now = Date.now()) {
   return boostsNow(now).filter((b) => b.kind === 'rakeback' && boostLive(b, now)).sort((a, z) => z.x - a.x)[0] ?? null;
 }
-/** a banner for Home and Casino: the multiplier big, the name, what it does, and the countdown */
+/** the art behind a boost: one game's own art when it's on that game, else the rakeback coins or the VIP cards */
+function boostArt(b: LobbyBoost) {
+  const g = b.games.length === 1 ? byId(b.games[0]!.id) : undefined;
+  return g?.promo ?? (b.kind === 'rakeback' ? 'art/banners/rewards.jpg?v=3' : 'art/banners/vip-match.jpg?v=2');
+}
+const boostKindL = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-ups');
+const boostKind = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-up bonus');
+/** the multiplier as a holographic sticker (×2, ×10) */
+const boostX = (b: LobbyBoost, cls = '') => `<span class="bst-big ${cls}${String(b.x).length > 1 ? ' long' : ''}" aria-hidden="true">X${b.x}</span>`;
+/** a banner for Home and Casino: the art (the rakeback coins), the multiplier stamped over it, the name, the countdown */
 function boostCard(b: LobbyBoost) {
   const live = boostLive(b);
-  const g = b.games.length === 1 ? byId(b.games[0]!.id) : undefined;
-  const art = g?.promo ?? '';
-  return `<article class="gbn-card gbn-boost${art ? '' : ' no-art'}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
-    ${art ? `<img class="gbn-art" src="${esc(art)}" alt="" decoding="async">` : `<span class="bst-big" aria-hidden="true"><i>×</i>${b.x}</span>`}
-    <div class="gbn-copy"><span class="gbn-badge ${live ? 'k-boost' : 'k-soon'}">${svg('bolt')}${live ? 'Boost on now' : 'Coming up'}</span>
-      <h3>${esc(b.name)}</h3><p>${esc(boostLine(b))}</p><p class="bst-t" data-bst-t="${esc(b.id)}">${boostWhen(b)}</p>
+  return `<article class="gbn-card gbn-boost k-${b.kind}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
+    <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async">${boostX(b)}
+    <div class="gbn-copy"><span class="gbn-badge ${live ? 'k-boost' : 'k-soon'}">${svg('bolt')}${live ? 'Supercharged' : 'Coming up'}</span>
+      <h3>${esc(b.name)}</h3><p>${esc(boostLine(b))}</p><p class="bst-t">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></p>
       <span class="gbn-cta">${live ? 'Play now' : 'See the boost'}</span></div></article>`;
 }
 const boostBanners = () => boostsNow().map(boostCard).join('');
-/** the boost pop-up (Log out style): what it does, for how long, and a way to play */
+/** the boost pop-up: built like the free-spins pop-up (foil art header, one line, one action), with the multiplier
+ *  stamped on the coins and a bar that runs down with the time left */
 function boostOpen(id: string) {
   const b = boosts.find((x) => x.id === id);
   if (!b) return;
   const live = boostLive(b);
   const one = b.games.length === 1 ? b.games[0]! : null;
-  const { panel, close } = modal(
-    `<div class="lo bst-pop"><span class="lo-ic">${svg('bolt')}</span><span class="bst-pop-x"><i>×</i>${b.x}</span><h2>${esc(b.name)}</h2>
-     <p>${esc(boostLine(b))}${b.games.length > 1 ? `: ${esc(b.games.map((x) => x.name).join(', '))}` : ''}. ${live ? `It ends at ${hhmm(b.endsAt)}.` : `It runs ${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}.`}</p>
-     <p class="bst-pop-t" data-bst-t="${esc(b.id)}">${boostWhen(b)}</p>
-     <div class="lo-btns"><button class="lo-cancel" data-bst-no>Close</button><button class="lo-go" data-bst-go>${one ? `Play ${esc(one.name)}` : 'Play now'}</button></div></div>`,
-    { sheet: true },
-  );
-  panel.classList.add('lo-panel');
-  const px = panel.querySelector<HTMLElement>('.bst-pop-x')!;
-  panel.addEventListener('pointermove', (e) => {
-    const r = panel.getBoundingClientRect();
-    px.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-    px.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+  const { panel, close } = modal(`<div class="ob-spins bsp">
+      <div class="ob-spins-art ob-foil bsp-art${live ? ' on' : ''}"><i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
+        ${boostX(b, 'bsp-x')}
+        <div class="ob-art-c"><span class="ob-sticker">${svg('bolt')}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span><b class="vmx-big">${esc(b.name)}</b></div></div>
+      <div class="ob">
+        <p class="ob-sub">${esc(boostLine(b))}${b.games.length > 1 ? `: ${esc(b.games.map((x) => x.name).join(', '))}` : ''}.</p>
+        <div class="bsp-time"><span>${live ? `Ends at ${hhmm(b.endsAt)}` : `${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}`}</span><b data-bst-t="${esc(b.id)}">${boostWhen(b)}</b><i class="bsp-bar"><i data-bst-bar="${esc(b.id)}" style="width:${100 - boostDone(b)}%"></i></i></div>
+        <button class="ob-go" data-bst-go>${one ? `Play ${esc(one.name)}` : 'Play now'}</button><button class="ob-ghost" data-bst-no>Close</button>
+      </div></div>`, { sheet: true });
+  panel.classList.add('ob-panel', 'ob-panel-spins', 'bsp-panel');
+  foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
+  const art = panel.querySelector<HTMLElement>('.bsp-art')!;
+  // set from code: the page's security policy drops inline style attributes
+  art.style.setProperty('--art', `url("${new URL(boostArt(b), location.href).href}")`);
+  art.addEventListener('pointermove', (e) => {
+    const r = art.getBoundingClientRect();
+    art.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+    art.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
   });
   panel.querySelector('[data-bst-no]')!.addEventListener('click', close);
   panel.querySelector('[data-bst-go]')!.addEventListener('click', () => {
@@ -3028,6 +3046,14 @@ function boostOpen(id: string) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 }
+/** 23:57:26 to the end (running) or to the start (coming up) */
+function boostClock(b: LobbyBoost, now = Date.now()) {
+  const s = Math.max(0, Math.floor(((now < b.startsAt ? b.startsAt : b.endsAt) - now) / 1000));
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+}
+/** how much of a running boost has gone (0 before it starts) */
+const boostDone = (b: LobbyBoost, now = Date.now()) => (now < b.startsAt ? 0 : Math.min(100, ((now - b.startsAt) / (b.endsAt - b.startsAt)) * 100));
 /** once per boost window: a note in the bell, and a toast when it starts (or when they arrive while it's on) */
 function boostNotify(b: LobbyBoost) {
   if (!signedIn()) return;
@@ -3058,6 +3084,14 @@ function boostTick(force = false) {
     const pop = document.querySelector<HTMLElement>('[data-rw-pop]');
     if (pop && !pop.hidden) renderRewards();
   }
+  document.querySelectorAll<HTMLElement>('[data-bst-clock]').forEach((el) => {
+    const b = boosts.find((x) => x.id === el.dataset.bstClock);
+    if (b) el.textContent = boostClock(b, now);
+  });
+  document.querySelectorAll<HTMLElement>('[data-bst-bar]').forEach((el) => {
+    const b = boosts.find((x) => x.id === el.dataset.bstBar);
+    if (b) el.style.width = `${100 - boostDone(b, now)}%`;
+  });
   document.querySelectorAll<HTMLElement>('[data-bst-t]').forEach((el) => {
     const b = boosts.find((x) => x.id === el.dataset.bstT);
     if (b) el.textContent = boostWhen(b, now);

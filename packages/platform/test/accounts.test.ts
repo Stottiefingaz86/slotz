@@ -97,13 +97,14 @@ describe('casino accounts (Real Site)', () => {
     await p.updateSettings({ testDeposits: true }, 'test');
     const r = await dispatch(p, 'lobby', 'register', { email: 'new@raw.test', password: 'longenough1' }) as { playerId: string };
     const before = await dispatch(p, 'lobby', 'rewards', { playerId: r.playerId }) as { id: string; amount: number; locked?: string }[];
-    expect(before.find((x) => x.id === 'daily-bonus')).toMatchObject({ amount: 0, locked: 'deposit' });
+    expect(before.find((x) => x.id === 'weekly-bonus')).toMatchObject({ amount: 0, locked: 'deposit' });
+    expect(before.some((x) => x.id === 'daily-bonus' || x.id === 'daily-reload')).toBe(false);
     await expect(dispatch(p, 'lobby', 'claim', { playerId: r.playerId, rewardId: 'monthly-bonus' })).rejects.toThrow(/not ready/);
     await dispatch(p, 'lobby', 'testDeposit', { playerId: r.playerId, amountUsd: 20 });
     const after = await dispatch(p, 'lobby', 'rewards', { playerId: r.playerId }) as { id: string; readyAt: number; locked?: string }[];
-    const daily = after.find((x) => x.id === 'daily-bonus')!;
-    expect(daily.locked).toBeUndefined();
-    expect(daily.readyAt).toBeGreaterThan(Date.now() + 23 * 3600_000); // a day after the deposit
+    const weekly = after.find((x) => x.id === 'weekly-bonus')!;
+    expect(weekly.locked).toBeUndefined();
+    expect(weekly.readyAt).toBeGreaterThan(Date.now() + 6 * 24 * 3600_000); // a week after the deposit
   });
 
   it('counts each player once, on the game they played last', async () => {

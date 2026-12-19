@@ -694,10 +694,13 @@ function scaleDialog(c: MMonth) {
 }
 
 /** Marketing → Boosts: short windows of bigger rakeback or faster VIP progress (a page of its own, not part of Missions) */
+/** saved segments, for a boost's "For" (loaded with the Boosts page) */
+let boostSegList: SegRow[] = [];
 async function boostsPage() {
   title('Boosts');
+  boostSegList = (await call<{ total: number; segments: SegRow[] }>('segments').catch(() => ({ total: 0, segments: [] as SegRow[] }))).segments;
   if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
-  const list = await call<(Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number })[]>('levelBoosts');
+  const list = await call<(Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number; segmentId?: string })[]>('levelBoosts');
   const w = can('marketing:write');
   const hm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const dm = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -711,7 +714,7 @@ async function boostsPage() {
   const what = (b: (typeof list)[number]) => (b.kind === 'progress' ? `VIP progress ×${b.x}${b.games?.length ? ` on ${b.games.map(gameName).join(', ')}` : ' on every game'}` : b.kind === 'rakeback' ? `Rakeback ×${b.x}` : `Level-up bonus ×${b.x}`);
   page(`
     <div class="page-h"><p class="muted">Short windows that make playing worth more. <b>VIP progress</b>: wagers count ×N towards the next VIP level (on every game, or only the games you pick), e.g. ×10 progress for an evening. <b>Rakeback</b>: bets placed during the window earn ×N rakeback, e.g. double rakeback for an hour every Saturday. They can repeat every day, every week or every two weeks. Players see a live boost in the lobby: a banner on Home and Casino, a badge by their balance, a notification, and the boosted rate in Rewards. When two overlap, the bigger one counts.</p><div class="row-btns">${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div></div>
-    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${esc(what(b))}</div></td><td class="small">${esc(when(b))}</td><td class="small">${b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${esc(what(b))}</div></td><td class="small">${esc(when(b))}</td><td class="small">${b.segmentId ? esc(boostSegList.find((x) => x.id === b.segmentId)?.name ?? 'A deleted segment') : b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="card empty-state"><h2>No boosts yet</h2><p class="muted">For example: ×10 VIP progress on every game this Friday evening, or double rakeback for one hour every Saturday.</p>${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div>`}`);
   $$('[data-lbnew]').forEach((b) => b.addEventListener('click', () => boostDialog(null)));
   $$('[data-lbedit]').forEach((b) => b.addEventListener('click', () => boostDialog(list.find((x) => x.id === b.dataset.lbedit) ?? null)));
@@ -722,7 +725,7 @@ async function boostsPage() {
     void boostsPage();
   }));
 }
-function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }) | null) {
+function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number; segmentId?: string }) | null) {
   const H = 3_600_000;
   const from = b?.from ?? (() => {
     const d = new Date();
@@ -739,7 +742,15 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
       <section class="sx-group">
         <label class="sx-row"><span class="sx-t"><b>What it boosts</b></span><span class="sx-sel ms-type"><select name="kind" data-lbk><option value="rakeback" ${kind0 === 'rakeback' ? 'selected' : ''}>Rakeback</option><option value="progress" ${kind0 === 'progress' ? 'selected' : ''}>VIP progress</option>${kind0 === 'levelUp' ? '<option value="levelUp" selected>Level-up bonus</option>' : ''}</select></span></label>
         <label class="sx-row"><span class="sx-t"><b>Boost</b><small data-lbxh>×1.1 to ×5</small></span><span class="sx-in"><input name="x" type="number" min="1.1" max="20" step="0.1" value="${b?.x ?? 2}"><i>×</i></span></label>
-        <label class="sx-row"><span class="sx-t"><b>For</b></span><span class="sx-sel ms-type"><select name="minTier">${TIER_LABELS.map((n, i) => `<option value="${i}" ${(b?.minTier ?? 0) === i ? 'selected' : ''}>${i ? `${n} and up` : 'Everyone'}</option>`).join('')}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>For</b><small data-lbforn></small></span><span class="sx-sel ms-type"><select name="for">${(() => {
+          const cur = b?.segmentId ? `s:${b.segmentId}` : `t:${b?.minTier ?? 0}`;
+          const opt = (v: string, l: string) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
+          const groups = new Map<string, SegRow[]>();
+          for (const sg of boostSegList) groups.set(sg.group ?? 'Your segments', [...(groups.get(sg.group ?? 'Your segments') ?? []), sg]);
+          return opt('t:0', 'Everyone')
+            + `<optgroup label="VIP level">${TIER_LABELS.slice(1).map((n, i) => opt(`t:${i + 1}`, `${n} and up`)).join('')}</optgroup>`
+            + [...groups].map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((sg) => opt(`s:${sg.id}`, `${sg.name} (${sg.count.toLocaleString('en-US')})`)).join('')}</optgroup>`).join('');
+        })()}</select></span></label>
       </section>
       <section class="sx-group sx-stack" data-lbgames><h4>Games <span class="muted small">leave all unticked for every game</span></h4><div class="gf-games">${live.map((g) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${b?.games?.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}</span></label>`).join('')}</div></section>
       <section class="sx-group sx-stack"><div class="sx-two"><label>Starts (your time)<input name="from" type="datetime-local" value="${localInput(from)}"></label><label>Ends<input name="to" type="datetime-local" value="${localInput(to)}"></label></div>
@@ -755,6 +766,9 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
     panel.querySelector<HTMLElement>('[data-lbgames]')!.hidden = k !== 'progress';
     panel.querySelector<HTMLElement>('[data-lbxh]')!.textContent = k === 'progress' ? '×1.1 to ×20' : '×1.1 to ×5';
     const rep = String(fd.get('repeat'));
+    const fv = String(fd.get('for'));
+    const sg = fv.startsWith('s:') ? boostSegList.find((x) => x.id === fv.slice(2)) : null;
+    panel.querySelector<HTMLElement>('[data-lbforn]')!.textContent = sg ? `${sg.count.toLocaleString('en-US')} players in this segment now` : fv === 't:0' ? 'Every player' : 'Players at this VIP level or above';
     panel.querySelector<HTMLElement>('[data-lbuntil]')!.hidden = rep === 'none';
     const s0 = new Date(String(fd.get('from'))).getTime(), e0 = new Date(String(fd.get('to'))).getTime();
     const x = Number(fd.get('x'));
@@ -772,7 +786,7 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
     const rep = String(fd.get('repeat'));
     const ud = String(fd.get('until') ?? '');
     try {
-      await call('saveLevelBoost', { boost: { id: b?.id, name: fd.get('name'), kind: fd.get('kind'), x: Number(fd.get('x')), minTier: Number(fd.get('minTier')), from: new Date(String(fd.get('from'))).getTime(), to: new Date(String(fd.get('to'))).getTime(), repeat: rep, until: rep !== 'none' && ud ? new Date(`${ud}T23:59:59`).getTime() : undefined, games: fd.getAll('g').map(String) } });
+      await call('saveLevelBoost', { boost: { id: b?.id, name: fd.get('name'), kind: fd.get('kind'), x: Number(fd.get('x')), minTier: String(fd.get('for')).startsWith('t:') ? Number(String(fd.get('for')).slice(2)) : 0, segmentId: String(fd.get('for')).startsWith('s:') ? String(fd.get('for')).slice(2) : undefined, from: new Date(String(fd.get('from'))).getTime(), to: new Date(String(fd.get('to'))).getTime(), repeat: rep, until: rep !== 'none' && ud ? new Date(`${ud}T23:59:59`).getTime() : undefined, games: fd.getAll('g').map(String) } });
       close();
       toast(b ? 'Boost saved' : 'Boost created', 'ok');
       void boostsPage();
@@ -2963,7 +2977,7 @@ const P_ACTIONS: Record<string, string> = {
   'player.signOut': 'Signed out everywhere by staff', 'freeRounds.grant': 'Free spins given', 'wallet.refund': 'Refunded by staff', 'player.deviceOk': 'Shared device checked: looks fine',
   'chat.mute': 'Muted in chat', 'chat.unmute': 'Unmuted in chat', 'chat.autoMute': 'Muted in chat automatically (spam)', 'chat.blocked': 'Chat message stopped',
 };
-const BONUS_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'daily-bonus': 'Daily Bonus', 'daily-reload': 'Daily Reload', 'weekly-bonus': 'Weekly Bonus', 'monthly-bonus': 'Monthly Bonus', 'level-up': 'Level-up', commission: 'Referral commission', race: 'Daily Race', rain: 'Chat rain', mission: 'Missions', chest: 'Mission chest' };
+const BONUS_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'daily-bonus': 'Daily Bonus', 'daily-reload': 'Daily Reload', 'weekly-bonus': 'Weekly Cash Drop', 'monthly-bonus': 'Monthly Cash Drop', 'level-up': 'Level-up', commission: 'Referral commission', race: 'Daily Race', rain: 'Chat rain', mission: 'Missions', chest: 'Mission chest' };
 const TX_NAMES: Record<string, string> = { bet: 'Bet', win: 'Win', rollback: 'Refund', deposit: 'Deposit', adjust: 'Credit / adjustment', pack: 'Booster pack', packSell: 'Pack sold back' };
 
 /** a yes/no question in the back office's own dialog (never the browser's) */
@@ -4534,21 +4548,18 @@ async function promosPage() {
         <ul class="rw-map">
           <li><b>Rakeback</b><span>a share of every bet, by VIP tier: set in <a class="lnk" href="#" data-goto="tiers">VIP levels</a></span></li>
           <li><b>Level-up bonus</b><span>paid at every VIP level: also in <a class="lnk" href="#" data-goto="tiers">VIP levels</a></span></li>
-          <li><b>Daily Bonus, Daily Reload, Weekly, Monthly</b><span>set here</span></li>
+          <li><b>Weekly and Monthly Cash Drop</b><span>a share of what the player wagered, set here</span></li>
           <li><b>Daily Race</b><span>set in <a class="lnk" href="#" data-goto="race">Daily Race</a></span></li>
           <li><b>Refer-a-Friend commission</b><span>set in Refer a friend, below</span></li>
+          <li><b>Daily Spin the Wheel</b><span>coming later</span></li>
         </ul>
-        <p class="muted small">Daily ones are a fixed amount; weekly and monthly pay a share of what the player wagered in that week or month, up to a cap. Set one to 0 to switch it off.</p>
+        <p class="muted small">Each pays a share of what the player wagered that week or month, up to a cap, like rakeback. There’s no daily cash. Set a share to 0 to switch it off.</p>
         <div class="pgrid">
-          <label>Daily Bonus (USD)${n('dailyBonus', pr.rewards.dailyBonus)}</label>
-          <label>Daily Reload (USD)${n('dailyReload', pr.rewards.dailyReload)}</label>
-        </div>
-        <div class="pgrid">
-          <label>Weekly Bonus (% of the week's wager)<span class="inl">${pctIn('weeklyPct', pr.rewards.weeklyPct)}<em>%</em></span></label>
+          <label>Weekly Cash Drop (% of the week's wager)<span class="inl">${pctIn('weeklyPct', pr.rewards.weeklyPct)}<em>%</em></span></label>
           <label>Weekly cap (USD)${n('weeklyCap', pr.rewards.weeklyCap, '1')}</label>
         </div>
         <div class="pgrid">
-          <label>Monthly Bonus (% of the month's wager)<span class="inl">${pctIn('monthlyPct', pr.rewards.monthlyPct)}<em>%</em></span></label>
+          <label>Monthly Cash Drop (% of the month's wager)<span class="inl">${pctIn('monthlyPct', pr.rewards.monthlyPct)}<em>%</em></span></label>
           <label>Monthly cap (USD)${n('monthlyCap', pr.rewards.monthlyCap, '1')}</label>
         </div>
         <p class="muted small" data-cost="rewards"></p>
@@ -4631,7 +4642,7 @@ async function promosPage() {
     const t = pr.tiers;
     const SUM: Record<string, string> = {
       welcome: pr.welcome.enabled ? `${pr.welcome.count} ${wb ? 'free bets' : 'free spins'} on ${gameName(pr.welcome.gameId)} at ${money0(pr.welcome.betUsd)} · first deposit ${money0(pr.welcome.minUsd)}+` : 'Off',
-      rewards: `Daily ${money0(pr.rewards.dailyBonus)} + reload ${money0(pr.rewards.dailyReload)} · weekly ${+(pr.rewards.weeklyPct * 100).toFixed(3)}% · monthly ${+(pr.rewards.monthlyPct * 100).toFixed(3)}%`,
+      rewards: `Weekly cash drop ${+(pr.rewards.weeklyPct * 100).toFixed(3)}% · monthly ${+(pr.rewards.monthlyPct * 100).toFixed(3)}%`,
       tiers: `Silver from ${money0(t.silver?.min ?? 0)} · Obsidian from ${money0(t.obsidian?.min ?? 0)} · rakeback ${+((t.bronze?.rakeback ?? 0) * 100).toFixed(2)}% → ${+((t.obsidian?.rakeback ?? 0) * 100).toFixed(2)}% · level-up ${money0(t.bronze?.levelUp ?? 0)} → ${money0(t.obsidian?.levelUp ?? 0)}`,
       race: `${money0(pr.race.poolUsd)} a day · top ${pr.race.paid} paid`,
       rain: `${money0(pr.rain.poolUsd)} every ${pr.rain.everyMin} min · ${pr.rain.seats} seats`,
@@ -4689,7 +4700,7 @@ async function promosPage() {
     const v = (k: string, name: string) => Number((f(k).elements.namedItem(name) as HTMLInputElement)?.value || 0);
     const set = (k: string, t: string) => { const el = pg.querySelector(`[data-cost="${k}"]`); if (el) el.textContent = t; };
     set('welcome', `Up to $${(v('welcome', 'count') * v('welcome', 'betUsd')).toFixed(2)} of ${isBets((f('welcome').elements.namedItem('gameId') as HTMLSelectElement).value) ? 'free bets' : 'spins'} per new depositor.`);
-    set('rewards', `A player who claims every day pays out $${(v('rewards', 'dailyBonus') * 30 + v('rewards', 'dailyReload') * 30).toFixed(0)} a month in daily bonuses. Someone wagering $10,000 a week gets $${Math.min(v('rewards', 'weeklyCap'), (10_000 * v('rewards', 'weeklyPct')) / 100).toFixed(2)} weekly and $${Math.min(v('rewards', 'monthlyCap'), (43_000 * v('rewards', 'monthlyPct')) / 100).toFixed(2)} monthly.`);
+    set('rewards', `Someone wagering $10,000 a week gets $${Math.min(v('rewards', 'weeklyCap'), (10_000 * v('rewards', 'weeklyPct')) / 100).toFixed(2)} weekly and $${Math.min(v('rewards', 'monthlyCap'), (43_000 * v('rewards', 'monthlyPct')) / 100).toFixed(2)} monthly.`);
     set('race', `1st place wins about $${(() => { const p = v('race', 'paid'); let h = 0; for (let i = 1; i <= p; i++) h += 1 / i; return h ? Math.floor(v('race', 'poolUsd') / h) : 0; })().toLocaleString('en-US')} a day; $${(v('race', 'poolUsd') * 30).toLocaleString('en-US')} a month in total.`);
     set('rain', `$${((v('rain', 'poolUsd') * 1440) / Math.max(5, v('rain', 'everyMin'))).toFixed(0)} a day. With every seat filled each winner gets $${(v('rain', 'poolUsd') / Math.max(1, v('rain', 'seats'))).toFixed(2)}.`);
     {
@@ -4710,7 +4721,7 @@ async function promosPage() {
       const num = (name: string) => Number(fd.get(name));
       let patch: Partial<Promos>;
       if (k === 'welcome') patch = { welcome: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, gameId: String(fd.get('gameId')), count: num('count'), betUsd: num('betUsd'), minUsd: num('minUsd'), days: num('days') } };
-      else if (k === 'rewards') patch = { rewards: { dailyBonus: num('dailyBonus'), dailyReload: num('dailyReload'), weeklyPct: num('weeklyPct') / 100, weeklyCap: num('weeklyCap'), monthlyPct: num('monthlyPct') / 100, monthlyCap: num('monthlyCap') } };
+      else if (k === 'rewards') patch = { rewards: { dailyBonus: 0, dailyReload: 0, weeklyPct: num('weeklyPct') / 100, weeklyCap: num('weeklyCap'), monthlyPct: num('monthlyPct') / 100, monthlyCap: num('monthlyCap') } };
       else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`), min: num(`${id}.min`) }])) };
       else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
       else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on', oneAccountPerDevice: fd.get('oneAccountPerDevice') === 'on' } };

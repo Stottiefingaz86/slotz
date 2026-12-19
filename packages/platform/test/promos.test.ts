@@ -35,7 +35,8 @@ describe('promotions & VIP settings', () => {
     const p = await setup();
     await p.updatePromos({ rewards: { ...DEFAULT_PROMOS.rewards, dailyBonus: 7 }, tiers: { ...DEFAULT_PROMOS.tiers, bronze: { rakeback: 0.01, levelUp: 0 } }, race: { poolUsd: 50_000, paid: 50 }, rain: { ...DEFAULT_PROMOS.rain, everyMin: 30, poolUsd: 80, seats: 20 } }, 'owner@raw.test');
     const rw = await p.rewards('house', 'p1', 'USDT');
-    expect(rw.find((r) => r.id === 'daily-bonus')!.amount).toBe(7 * MICRO);
+    // no daily cash rewards any more, whatever the old settings say
+    expect(rw.find((r) => r.id === 'daily-bonus')).toBeUndefined();
     expect(rw.find((r) => r.id === 'rakeback')!.rate).toBe(0.01);
     const race = await p.race('house', 'p1', 'USDT');
     expect(race).toMatchObject({ name: '$50k Race', poolUsd: 50_000, paid: 50 });
