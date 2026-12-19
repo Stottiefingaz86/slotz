@@ -41,3 +41,21 @@ describe('supercharge announcements', () => {
     expect(mails).toEqual([]); // no players with confirmed emails here
   });
 });
+
+import { rtpVerdict } from './platform.js';
+
+describe('country blocking and RTP checks', () => {
+  it('blocks a country from the time zone when the host gives no country (browser mode)', async () => {
+    const p = new Platform({ store: new MemoryStore() } as never);
+    await p.store.put('settings', { ...(await p.settings()), site: { blockedCountries: ['ES'] }, id: 'global' } as never);
+    await expect(p.assertOpen({ tz: 'Europe/Madrid' })).rejects.toThrow(/available/);
+    await expect(p.assertOpen({ tz: 'Europe/London' })).resolves.toBeUndefined();
+    await expect(p.assertOpen({ country: 'GB', tz: 'Europe/Madrid' })).resolves.toBeUndefined(); // the host's country wins
+  });
+  it('judges RTP against luck for the game and the number of rounds', () => {
+    // a swingy slot 20 points over on 330 rounds: luck
+    expect(rtpVerdict(330, 330 * 1.13, 330 * 0.96, 330, 17)!.status).toBe('normal');
+    // a low-swing game 2 points over on 200,000 rounds: not luck
+    expect(rtpVerdict(200_000, 200_000 * 0.99, 200_000 * 0.97, 200_000, 1)!.status).toBe('check');
+  });
+});

@@ -11,6 +11,7 @@ import { GLOSSARY, HELP, runTour } from './help.js';
 import { recordStage, type RoundRec } from './replay.js';
 import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
 import { barChart, C, lineChart } from './charts.js';
+import { rtpVerdict } from '../../../packages/platform/src/platform.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, pct, shortDay, toast, usd } from './ui.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 import { brandingPage } from './branding.js';
@@ -5185,18 +5186,19 @@ function bindGameAccess(after: () => void) {
 async function gamePerfPage() {
   title('Games');
   filterBar({ ops: true });
-  const [rows, set] = await Promise.all([call<DailyStat[]>('dailyRows', { from: filters.from, to: filters.to, operatorId: filters.operatorId || undefined }), call<Settings>('settings')]);
+  const [rows, set, sds] = await Promise.all([call<DailyStat[]>('dailyRows', { from: filters.from, to: filters.to, operatorId: filters.operatorId || undefined }), call<Settings>('settings'), call<Record<string, number>>('gameSds').catch(() => ({}) as Record<string, number>)]);
   const fx = (c: string) => set.fxToUsd[c] ?? 1;
   const days: string[] = [];
   for (let t = Date.parse(filters.from); t <= Date.parse(filters.to); t += DAY) days.push(new Date(t).toISOString().slice(0, 10));
-  type G = { id: string; stake: number; win: number; rounds: number; players: Set<string>; byDay: Map<string, { stake: number; ggr: number }> };
+  type G = { id: string; stake: number; win: number; expected: number; rounds: number; players: Set<string>; byDay: Map<string, { stake: number; ggr: number }> };
   const by = new Map<string, G>();
   for (const r of rows) {
-    const g = by.get(r.gameId) ?? { id: r.gameId, stake: 0, win: 0, rounds: 0, players: new Set<string>(), byDay: new Map() };
+    const g = by.get(r.gameId) ?? { id: r.gameId, stake: 0, win: 0, expected: 0, rounds: 0, players: new Set<string>(), byDay: new Map() };
     by.set(r.gameId, g);
     const st = r.stake * fx(r.currency), w = r.win * fx(r.currency);
     g.stake += st;
     g.win += w;
+    g.expected += (r.expected ?? 0) * fx(r.currency);
     g.rounds += r.rounds;
     for (const p of r.players) g.players.add(p);
     const d = g.byDay.get(r.day) ?? { stake: 0, ggr: 0 };
@@ -5205,6 +5207,14 @@ async function gamePerfPage() {
     g.byDay.set(r.day, d);
   }
   const list = [...by.values()].sort((a, b) => b.stake - a.stake);
+  // RTP against the game's maths: is the difference luck, worth watching, or worth checking?
+  const rtpCell = (g: G) => {
+    const v = rtpVerdict(g.stake, g.win, g.expected, g.rounds, sds[g.id] ?? 6);
+    if (!v) return '—';
+    const words = { normal: 'Normal', watch: 'Watch', check: 'Check' }[v.status];
+    const why = v.status === 'normal' ? `Within luck for ${num(g.rounds)} rounds: the maths pay ${v.expected.toFixed(1)}%, and anything from ${Math.max(0, v.low).toFixed(0)}% to ${v.high.toFixed(0)}% is normal at this many rounds.` : `The maths pay ${v.expected.toFixed(1)}%. Luck would be this far over about 1 time in ${num(v.odds)} at ${num(g.rounds)} rounds.${v.status === 'check' ? ' Check the game.' : ''}`;
+    return `${pct(g.win / g.stake)}<span class="rtp-tag k-${v.status}" title="${esc(why)}">${words}</span><div class="muted small">maths ${v.expected.toFixed(1)}%</div>`;
+  };
   const tot = list.reduce((t, g) => ({ stake: t.stake + g.stake, ggr: t.ggr + g.stake - g.win, rounds: t.rounds + g.rounds }), { stake: 0, ggr: 0, rounds: 0 });
   const allPlayers = new Set(list.flatMap((g) => [...g.players]));
   const top = list.slice(0, 5);
@@ -5224,7 +5234,7 @@ async function gamePerfPage() {
     <div class="card"><div class="card-h"><h2>Turnover by day, top games</h2><span class="legend">${top.map((g, i) => `<i style="background:${SERIES[i]}"></i>${esc(gameName(g.id))}`).join('')}</span></div><div class="chart" data-gp-chart></div></div>
     <div class="card"><div class="card-h"><h2>Every game</h2><span class="muted small">${shortDay(filters.from)} – ${shortDay(filters.to)}</span></div>
       ${list.length ? `<table class="tbl gp-tbl"><thead><tr><th>Game</th><th class="r">Players</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">GGR</th><th class="r">RTP</th><th>Share of turnover</th><th>Trend</th><th></th></tr></thead><tbody>
-      ${list.map((g) => `<tr><td>${esc(gameName(g.id))}</td><td class="r num">${num(g.players.size)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${usd(g.stake, true)}</td><td class="r num ${g.stake - g.win < 0 ? 'neg' : ''}">${usd(g.stake - g.win, true)}</td><td class="r num">${g.stake ? pct(g.win / g.stake) : '—'}</td><td><span class="gp-share"><i style="width:${tot.stake ? ((g.stake / tot.stake) * 100).toFixed(1) : 0}%"></i></span><small class="muted">${tot.stake ? pct(g.stake / tot.stake) : ''}</small></td><td>${spark(g)}</td><td class="r"><a class="btn ghost sm" href="#/par/${encodeURIComponent(g.id)}">PAR sheet</a></td></tr>`).join('')}
+      ${list.map((g) => `<tr><td>${esc(gameName(g.id))}</td><td class="r num">${num(g.players.size)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${usd(g.stake, true)}</td><td class="r num ${g.stake - g.win < 0 ? 'neg' : ''}">${usd(g.stake - g.win, true)}</td><td class="r num">${rtpCell(g)}</td><td><span class="gp-share"><i style="width:${tot.stake ? ((g.stake / tot.stake) * 100).toFixed(1) : 0}%"></i></span><small class="muted">${tot.stake ? pct(g.stake / tot.stake) : ''}</small></td><td>${spark(g)}</td><td class="r"><a class="btn ghost sm" href="#/par/${encodeURIComponent(g.id)}">PAR sheet</a></td></tr>`).join('')}
       </tbody></table>` : '<div class="empty small">No play in this range.</div>'}</div>`);
   $('[data-page]').insertAdjacentHTML('beforeend', await gameAccessHtml());
   bindGameAccess(() => void gamePerfPage());

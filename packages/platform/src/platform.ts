@@ -395,6 +395,23 @@ export function boostRuns(b: { from: number; to: number; repeat?: 'none' | 'dail
   return out;
 }
 
+/**
+ * Is a game's payout explained by luck? Given turnover, wins, the maths' expected wins, rounds and the game's per-round
+ * standard deviation (in multiples of the bet), the RTP's standard error is about sd / sqrt(rounds). Returns the RTPs,
+ * the range luck usually covers (±2 standard errors), how many standard errors over it is, and a verdict:
+ * normal (inside the range), watch (over by 2.5–3.3, about 1 in 160–2,000 by chance), check (over by 3.3+).
+ */
+export function rtpVerdict(stake: number, win: number, expected: number, rounds: number, sd: number) {
+  if (!(stake > 0) || !(rounds > 0)) return null;
+  const actual = (win / stake) * 100, exp = (expected / stake) * 100;
+  const se = (sd / Math.sqrt(rounds)) * 100;
+  const z = se > 0 ? (actual - exp) / se : 0;
+  // one-sided tail odds, 1 in N (normal approximation)
+  const tail = (x: number) => { const t = 1 / (1 + 0.2316419 * x); const d = 0.3989423 * Math.exp((-x * x) / 2); return d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); };
+  const odds = z > 0 ? Math.max(1, Math.round(1 / Math.max(1e-12, tail(z)))) : 1;
+  return { actual, expected: exp, low: exp - 2 * se, high: exp + 2 * se, z, odds, status: (z >= 3.3 ? 'check' : z >= 2.5 ? 'watch' : 'normal') as 'normal' | 'watch' | 'check' };
+}
+
 export class Platform {
   readonly store: Store;
   readonly books: BookSource;
@@ -607,10 +624,18 @@ export class Platform {
     if (!g) throw new PlatformError('NOT_FOUND', 'PAR sheet');
     return { par: { ...g, generatedAt: this.parFile?.generatedAt ?? null, rng: this.parFile?.rng ?? null } };
   }
+  /** how much one round's payout swings for a game (its PAR sheet's standard deviation, base game), for drift checks */
+  gameSd(gameId: string) {
+    const g = this.parFile?.games.find((x) => x.id === gameId);
+    const m = (g?.modes as { mode?: string; exact?: { sd?: number }; volatility?: string }[] | undefined)?.find((x) => x.mode === 'base') ?? (g?.modes as { exact?: { sd?: number }; volatility?: string }[] | undefined)?.[0];
+    if (m?.exact?.sd) return m.exact.sd;
+    const vol = String(m?.volatility ?? '').toLowerCase();
+    return vol.includes('low') ? 2 : vol.includes('high') ? 15 : 6;
+  }
   /** every PAR sheet this operator's games have: a summary line per mode */
   async parSheets(operatorId: string) {
     const mine = new Set((await this.catalogue(operatorId)).map((g) => g.id));
-    type M = { mode: string; declaredRtp?: number; exact?: { rtp?: number; hitRate?: number; maxOdds?: number }; volatility?: string; mc?: { rounds?: number; pass?: boolean } };
+    type M = { mode: string; declaredRtp?: number; exact?: { rtp?: number; hitRate?: number; maxOdds?: number; sd?: number }; volatility?: string; mc?: { rounds?: number; pass?: boolean } };
     return {
       generatedAt: this.parFile?.generatedAt ?? null,
       games: (this.parFile?.games ?? []).filter((g) => mine.has(g.id)).map((g) => ({
@@ -618,7 +643,7 @@ export class Platform {
         name: g.name,
         kind: g.kind,
         maxWinX: g.maxWinX,
-        modes: (g.modes as M[]).map((m) => ({ mode: m.mode, declaredRtp: m.declaredRtp, rtp: m.exact?.rtp, hitRate: m.exact?.hitRate, volatility: m.volatility, simulated: m.mc?.rounds, pass: m.mc?.pass })),
+        modes: (g.modes as M[]).map((m) => ({ mode: m.mode, declaredRtp: m.declaredRtp, rtp: m.exact?.rtp, hitRate: m.exact?.hitRate, sd: m.exact?.sd, volatility: m.volatility, simulated: m.mc?.rounds, pass: m.mc?.pass })),
       })),
     };
   }
@@ -6281,10 +6306,18 @@ export class Platform {
       }
     }
     for (const [g, ggr] of byGameToday) if (ggr <= -R.gameLossUsd) await up({ id: `gameloss:${g}:${today}`, rule: 'gameloss', level: 'warning', area: 'Games', title: `${g}: the casino is down ${$(-ggr)} today`, detail: 'Usually luck on a few big wins; check the big wins and that the game’s maths look right.', link: '#/gameperf' });
+    // a game paying back more than its maths: judged against what luck can explain for that game's spread (its PAR
+    // sheet's standard deviation) and that many rounds, not a flat line (a swingy slot is +20 points on a few hundred
+    // rounds by luck alone; a dice game 1 point over on 100,000 rounds is a real problem)
     for (const [g, k] of drift) {
-      if (k.rounds < 2_000 || k.stake <= 0) continue;
-      const actual = (k.win / k.stake) * 100, exp = (k.expected / k.stake) * 100;
-      if (actual - exp >= R.rtpDriftPts) await up({ id: `drift:${g}`, rule: 'drift', level: 'critical', area: 'Games', title: `${g} is paying back ${actual.toFixed(1)}% against ${exp.toFixed(1)}% expected`, detail: `Over 7 days and ${k.rounds.toLocaleString('en-US')} rounds: more than luck usually explains. Check the game for a bug or someone exploiting it.`, link: '#/par' });
+      const v = rtpVerdict(k.stake, k.win, k.expected, k.rounds, this.gameSd(g));
+      if (!v || k.rounds < 300) continue;
+      const name = (await this.store.get('games', g))?.name ?? g;
+      const minPts = Math.min(R.rtpDriftPts, 1);
+      if (v.status === 'check' && v.actual - v.expected >= minPts)
+        await up({ id: `drift:${g}`, rule: 'drift', level: 'critical', area: 'Games', title: `${name} is paying back ${v.actual.toFixed(1)}% against ${v.expected.toFixed(1)}% expected`, detail: `Over 7 days and ${k.rounds.toLocaleString('en-US')} rounds, luck alone would almost never be this far over (about 1 chance in ${v.odds.toLocaleString('en-US')}). Check the PAR sheet against the game, look for one player winning most of it, and pause the game if it's a bug.`, link: '#/gameperf' });
+      else if (v.status === 'watch' && v.actual - v.expected >= minPts && k.rounds >= 1_000)
+        await up({ id: `drift-watch:${g}`, rule: 'drift', level: 'warning', area: 'Games', title: `${name}: paying back ${v.actual.toFixed(1)}% against ${v.expected.toFixed(1)}% expected`, detail: `Over 7 days and ${k.rounds.toLocaleString('en-US')} rounds: unusual, but can still be luck (about 1 chance in ${v.odds.toLocaleString('en-US')}). Worth watching; it raises a critical alert if it keeps going.`, link: '#/gameperf' });
     }
     // today so far against the whole of the same day last week, scaled to the share of the day gone
     const share = Math.max(0.05, (now - Date.parse(today + 'T00:00:00Z')) / 86_400_000);
@@ -8517,7 +8550,9 @@ export class Platform {
   /** during maintenance players can't sign in, play or move money */
   async assertOpen(meta: ReqMeta = {}) {
     if ((await this.siteStatus()).maintenance) throw new PlatformError('MAINTENANCE', 'The casino is closed for maintenance. Please try again soon.');
-    const c = String(meta.country ?? '').toUpperCase();
+    // the host's country (Vercel or Cloudflare, from the visitor's address); without a server (browser mode) the
+    // browser's time zone is the best guess there is
+    const c = String(countryOf(meta) ?? '').toUpperCase();
     if (c && ((await this.settings()).site?.blockedCountries ?? []).includes(c)) throw new PlatformError('FORBIDDEN', 'Raw Casino isn’t available in your country.');
   }
   /** a player accepts the current terms (asked again whenever the version goes up) */
