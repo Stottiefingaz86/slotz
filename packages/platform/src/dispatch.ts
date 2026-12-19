@@ -199,7 +199,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
       p.summary({ from: dayOf(Date.parse(from) - prevSpan), to: dayOf(Date.parse(from) - 86_400_000), operatorId: a.operatorId, gameId: a.gameId }),
       p.games(),
       p.operators(),
-      p.rounds({ where: { playMode: 'real' } as Partial<Round>, limit: 400 }),
+      p.rounds({ where: { playMode: 'real', ...(a.operatorId ? { operatorId: String(a.operatorId) } : {}), ...(a.gameId ? { gameId: String(a.gameId) } : {}) } as Partial<Round>, limit: 400 }),
       p.settings(),
     ]);
     const bigWins = recent.filter((r) => r.payoutX >= settings.bigWinX).slice(0, 12);

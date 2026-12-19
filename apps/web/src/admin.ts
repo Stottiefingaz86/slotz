@@ -37,7 +37,9 @@ const money = (micros: number, currency = 'USD') => {
 };
 let operators: Operator[] = [];
 
-const filters = { range: '30', from: daysAgo(29), to: today(), operatorId: '', gameId: '' };
+/** one casino for now: operator pickers, operator tables and partner casinos are hidden, and figures are Raw Casino's only */
+const ONE_OP = true;
+const filters = { range: '30', from: daysAgo(29), to: today(), operatorId: ONE_OP ? 'house' : '', gameId: '' };
 const RANGES: [string, string][] = [
   ['1', 'Today'],
   ['7', '7 days'],
@@ -506,7 +508,7 @@ function filterBar(show: { ops?: boolean; games?: boolean }) {
   const host = $('[data-filters]');
   host.innerHTML = `
     <div class="seg">${RANGES.map(([k, l]) => `<button data-range="${k}" class="${filters.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${show.ops ? `<select data-f="operatorId" aria-label="Operator"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${filters.operatorId === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : ''}
+    ${show.ops && !ONE_OP ? `<select data-f="operatorId" aria-label="Operator"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${filters.operatorId === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : ''}
     ${show.games ? `<select data-f="gameId" aria-label="Game"><option value="">All games</option>${games.map((g) => `<option value="${esc(g.id)}" ${filters.gameId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
     <span class="range-label muted">${shortDay(filters.from)} – ${shortDay(filters.to)}</span>`;
   host.style.display = '';
@@ -726,9 +728,9 @@ async function dashboard() {
       <div class="card"><div class="card-h"><h2>GGR by day</h2><span class="legend"><i style="background:${C.pos}"></i>Operator profit<i style="background:${C.neg}"></i>Player profit</span></div><div class="chart" data-ggr></div></div>
       <div class="card"><div class="card-h"><h2>RTP by day</h2><span class="legend"><i class="ln" style="border-color:${C.pos}"></i>Realised<i class="ln dash" style="border-color:${C.ref}"></i>Theoretical</span></div><div class="chart" data-rtp></div></div>
     </section>
-    <section class="cols2">
+    <section class="${ONE_OP ? '' : 'cols2'}">
       <div class="card"><div class="card-h"><h2>By game</h2><a href="#/reports" class="muted small">Full report →</a></div>${aggTable(d.summary.byGame.map((g) => ({ ...g, name: gameName(g.gameId), href: `#/games` })), t.stake)}</div>
-      <div class="card"><div class="card-h"><h2>By operator</h2><a href="#/operators" class="muted small">Operators →</a></div>${aggTable(d.summary.byOperator.map((o) => ({ ...o, name: opName(o.operatorId), href: `#/operators/${o.operatorId}` })), t.stake)}</div>
+      ${ONE_OP ? '' : `<div class="card"><div class="card-h"><h2>By operator</h2><a href="#/operators" class="muted small">Operators →</a></div>${aggTable(d.summary.byOperator.map((o) => ({ ...o, name: opName(o.operatorId), href: `#/operators/${o.operatorId}` })), t.stake)}</div>`}
     </section>
     <section class="cols2">
       <div class="card"><div class="card-h"><h2>Live rounds</h2><a href="#/rounds" class="muted small">All rounds →</a></div>${roundsTable(d.recent.slice(0, 10), true)}</div>
@@ -1501,11 +1503,11 @@ async function playersPage(q: URLSearchParams) {
   const off = Number(q.get('o') ?? 0);
   // the Real Site lists accounts (registered and test); visitors who only tried games are behind a toggle
   const guests = q.get('g') === '1' || siteMode() !== 'real';
-  const r = await call<{ total: number; rows: Player[] }>('players', { q: search || undefined, operatorId: op || undefined, accountsOnly: !guests || undefined, limit: 50, offset: off });
+  const r = await call<{ total: number; rows: Player[] }>('players', { q: search || undefined, operatorId: op || (ONE_OP ? 'house' : undefined), accountsOnly: !guests || undefined, limit: 50, offset: off });
   page(`
     <form class="toolbar" data-ps>
       <input name="q" type="search" placeholder="Search by player id, email or username" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" value="${esc(search)}" style="min-width:300px">
-      <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
+      ${ONE_OP ? '' : `<select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`}
       <button class="btn ghost sm">Search</button><span class="muted small">${num(r.total)} ${siteMode() === 'real' && !guests ? 'accounts' : 'players'}</span>
       ${siteMode() === 'real' ? `<a class="btn ghost sm" href="#/players?q=${encodeURIComponent(search)}&op=${op}&g=${guests ? '0' : '1'}">${guests ? 'Accounts only' : 'Include visitors'}</a>` : ''}
       ${can('players:write') ? '<button class="btn gold sm" type="button" data-newtest style="margin-left:auto">New test account</button>' : ''}
@@ -2111,14 +2113,14 @@ async function playerPage(id: string, tab = 'overview') {
 
 async function roundsPage(q: URLSearchParams) {
   title('Bets');
-  const args = { id: q.get('id') || undefined, player: q.get('player') || undefined, operatorId: q.get('op') || undefined, gameId: q.get('game') || undefined, status: q.get('status') || undefined, minX: q.get('minx') ? Number(q.get('minx')) : undefined, offset: Number(q.get('o') ?? 0), limit: 50 };
+  const args = { id: q.get('id') || undefined, player: q.get('player') || undefined, operatorId: q.get('op') || (ONE_OP ? 'house' : undefined), gameId: q.get('game') || undefined, status: q.get('status') || undefined, minX: q.get('minx') ? Number(q.get('minx')) : undefined, offset: Number(q.get('o') ?? 0), limit: 50 };
   const r = await call<{ total: number; rows: Round[] }>('rounds', args);
   const qs = (o: number) => `#/rounds?id=${q.get('id') ?? ''}&player=${encodeURIComponent(q.get('player') ?? '')}&op=${q.get('op') ?? ''}&game=${q.get('game') ?? ''}&status=${q.get('status') ?? ''}&minx=${q.get('minx') ?? ''}&o=${o}`;
   page(`
     <form class="toolbar" data-rs>
       <input name="id" placeholder="Round id" value="${esc(q.get('id') ?? '')}">
       <input name="player" placeholder="Player id, username or email" autocomplete="off" data-1p-ignore data-lpignore="true" value="${esc(q.get('player') ?? '')}">
-      <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === q.get('op') ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
+      ${ONE_OP ? '' : `<select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === q.get('op') ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`}
       <select name="game"><option value="">All games</option>${games.map((g) => `<option value="${esc(g.id)}" ${g.id === q.get('game') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
       <select name="status"><option value="">Any status</option>${['closed', 'open', 'debited', 'voided', 'rolledBack', 'failed'].map((s) => `<option value="${s}" ${s === q.get('status') ? 'selected' : ''}>${s === 'debited' ? 'in progress' : s === 'rolledBack' ? 'refunded' : s}</option>`).join('')}</select>
       <input name="minx" type="number" min="0" step="1" placeholder="Min ×" value="${esc(q.get('minx') ?? '')}" style="width:90px">
@@ -2652,12 +2654,12 @@ async function reconModal(id: string, refresh: () => void) {
 async function reconPage(q: URLSearchParams) {
   title('Reconciliation');
   const op = q.get('op') ?? '';
-  const rows = await call<Recon[]>('recons', { operatorId: op || undefined, limit: 120 });
+  const rows = await call<Recon[]>('recons', { operatorId: op || (ONE_OP ? 'house' : undefined), limit: 120 });
   const cur = (r: Recon) => Object.entries(r.totals)[0];
   page(`
     <div class="page-h"><p class="muted">Each operator’s day, balanced against the money ledger. The job runs hourly; operators can push their own report to match it line by line.</p></div>
     <form class="toolbar" data-rf>
-      <select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
+      ${ONE_OP ? '' : `<select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`}
       ${can('rgs:write') ? `<input name="day" type="date" value="${today()}" max="${today()}"><button class="btn gold sm" data-run>Run for this day</button>` : '<button class="btn ghost sm">Filter</button>'}
     </form>
     <div class="card">${rows.length ? `<table class="tbl click"><thead><tr><th>Day</th><th>Operator</th><th>Status</th><th class="r">Bets</th><th class="r">Staked</th><th class="r">Paid</th><th class="r">Net</th><th class="r">Pending</th><th class="r">Unfinished</th><th class="r">Issues</th><th>Operator report</th></tr></thead><tbody>
@@ -5149,7 +5151,7 @@ async function ceoPage() {
     </section>` : ''}
     <div class="card"><div class="card-h"><h2>Games</h2><span class="muted small">Real money, ${r.days === 1 ? 'today' : `last ${r.days} days`}</span></div>
       ${r.games.length ? `<table class="tbl"><thead><tr><th>Game</th><th class="r">Players</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">GGR</th><th class="r">Hold</th><th class="r">Share of GGR</th></tr></thead><tbody>${r.games.map((g) => `<tr><td>${esc(gameName(g.gameId))}</td><td class="r num">${num(g.players)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${b$(g.stake)}</td><td class="r num ${g.ggr < 0 ? 'neg' : ''}">${b$(g.ggr)}</td><td class="r num">${bPct(g.hold)}</td><td class="r num">${bPct(g.share)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted empty">No real-money play in this period yet.</p>'}</div>
-    ${r.partners.length ? `<div class="card"><div class="card-h"><h2>Our games on partner casinos</h2><span class="muted small">Their players' play; their revenue, not ours</span></div><table class="tbl"><thead><tr><th>Partner</th><th class="r">Turnover</th><th class="r">Their GGR</th></tr></thead><tbody>${r.partners.map((x) => `<tr><td>${esc(x.operatorId)}</td><td class="r num">${b$(x.stake)}</td><td class="r num">${b$(x.ggr)}</td></tr>`).join('')}</tbody></table></div>` : ''}`);
+    ${!ONE_OP && r.partners.length ? `<div class="card"><div class="card-h"><h2>Our games on partner casinos</h2><span class="muted small">Their players' play; their revenue, not ours</span></div><table class="tbl"><thead><tr><th>Partner</th><th class="r">Turnover</th><th class="r">Their GGR</th></tr></thead><tbody>${r.partners.map((x) => `<tr><td>${esc(x.operatorId)}</td><td class="r num">${b$(x.stake)}</td><td class="r num">${b$(x.ggr)}</td></tr>`).join('')}</tbody></table></div>` : ''}`);
   const labels = r.series.map((d) => shortDay(d.day));
   const h1 = document.querySelector<HTMLElement>('[data-bi-rev]');
   if (h1) lineChart(h1, labels, [{ name: 'GGR', values: r.series.map((d) => d.ggr * M), color: SERIES[0]! }, { name: 'NGR', values: r.series.map((d) => d.ngr * M), color: SERIES[1]! }], { fmt: (v) => usd(v, true), name: 'Revenue by day' });
