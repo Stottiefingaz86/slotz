@@ -5546,3 +5546,48 @@ body:has(.modal) .xr-alert { display: none !important; }
 .st-rg-used { font-style: normal; font-size: 11.5px; color: var(--text-2); margin-top: 4px; }
 .st-gift { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #232a31; font-size: 13.5px; }
 .st-gift .ic { width: 18px; height: 18px; flex: none; }
+
+/* survey: one question at a time, in the Log out sheet's style */
+.modal-panel.sv-panel { width: min(520px, 100%); background: #1a1f24; border: 0; }
+.sv { display: grid; gap: 18px; }
+.sv-intro { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding-top: 6px; }
+.sv-intro .lo-ic .ic { width: 26px; height: 26px; color: #e8ecf0; }
+.sv-intro h2 { margin: 6px 0 0; font-size: 22px; }
+.sv-intro p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; max-width: 380px; }
+.sv-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+.sv-meta span { padding: 6px 10px; border-radius: 999px; background: #232a31; font-size: 12.5px; color: var(--text-2); }
+.sv-meta .sv-gift { color: #e8ecf0; font-weight: 700; }
+.sv-top { display: flex; align-items: center; gap: 12px; padding-right: 36px; }
+.sv-bar { flex: 1; height: 4px; border-radius: 2px; background: #232a31; overflow: hidden; }
+.sv-bar i { display: block; height: 100%; background: #e8ecf0; border-radius: 2px; transition: width .25s ease; }
+.sv-count { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.sv-q { display: grid; gap: 16px; animation: sv-in .22s ease; }
+.sv-q h2 { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 700; }
+.sv-q h2 small { font-size: 13px; color: var(--text-2); font-weight: 500; }
+@keyframes sv-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sv-q { animation: none; } .sv-bar i { transition: none; } }
+.sv-nps { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
+.sv-nps button { height: 44px; border-radius: 10px; background: #232a31; color: var(--text); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sv-nps button:hover { background: #2c343c; }
+.sv-nps button.on { background: #e8ecf0; color: #12161a; }
+.sv-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin-top: -8px; }
+.sv-stars { display: flex; gap: 8px; justify-content: center; }
+.sv-stars button { width: 56px; height: 56px; border-radius: 14px; background: #232a31; color: #4b5563; display: grid; place-items: center; }
+.sv-stars button svg { width: 30px; height: 30px; }
+.sv-stars button:hover { background: #2c343c; }
+.sv-stars button.on { color: #e8ecf0; background: #2c343c; }
+.sv-ch { display: grid; gap: 8px; }
+.sv-ch button { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 10px 14px; border-radius: 12px; background: #232a31; color: var(--text); font-size: 15px; font-weight: 600; text-align: left; border: 1px solid transparent; }
+.sv-ch button:hover { background: #2c343c; }
+.sv-ch button.on { border-color: #e8ecf0; background: #2c343c; }
+.sv-ch kbd { width: 24px; height: 24px; border-radius: 6px; background: #1a1f24; display: grid; place-items: center; font: 700 12px/1 var(--font, inherit); color: var(--text-2); flex: none; }
+.sv-ch button.on kbd { background: #e8ecf0; color: #12161a; }
+.sv-tick { margin-left: auto; width: 18px; height: 18px; border-radius: 5px; border: 2px solid #4b5563; flex: none; }
+.sv-ch button.on .sv-tick { background: #e8ecf0; border-color: #e8ecf0; box-shadow: inset 0 0 0 3px #2c343c; }
+.sv-hint { margin: -6px 0 0; font-size: 12.5px; color: var(--text-2); }
+.sv textarea { width: 100%; padding: 12px 14px; border-radius: 12px; background: #232a31; color: var(--text); border: 1px solid transparent; font: inherit; font-size: 15px; resize: vertical; }
+.sv textarea:focus { outline: none; border-color: #4b5563; }
+.sv .lo-btns { margin-top: 0; }
+.sv .lo-btns.one { grid-template-columns: 1fr; }
+.sv .lo-go:disabled { opacity: .4; cursor: default; }
+@media (max-width: 480px) { .sv-nps { grid-template-columns: repeat(6, 1fr); } .sv-stars button { width: 48px; height: 48px; } }

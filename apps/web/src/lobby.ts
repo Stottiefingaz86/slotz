@@ -3250,6 +3250,7 @@ async function refreshBalance() {
   void loadLoyalty();
   void checkDeposits();
   void loadMe();
+  void loadSurvey();
 }
 async function refreshBalances() {
   await Promise.all(
@@ -4249,6 +4250,137 @@ async function checkDeposits() {
     /* next time */
   }
 }
+// ------------------------------------------------------------------ surveys: one question at a time, from the back office
+type SvQ = { id: string; type: 'nps' | 'rating' | 'choice' | 'multi' | 'text'; text: string; choices?: string[]; required: boolean };
+type MySurvey = { id: string; title: string; intro: string | null; questions: SvQ[]; rewardUsd: number };
+let survey: MySurvey | null = null;
+/** a live survey for this player: a note in the bell, and once per visit a gentle toast a little after the lobby opens */
+async function loadSurvey() {
+  if (!signedIn()) return;
+  try {
+    survey = await state.api.call<MySurvey | null>('lobby', 'mySurvey', { playerId: state.player });
+  } catch {
+    survey = null;
+  }
+  if (!survey) return;
+  const sv = survey;
+  const gift = sv.rewardUsd ? ` and get $${sv.rewardUsd}` : '';
+  addNote({ id: `survey-${sv.id}`, kind: 'promo', title: sv.title, body: `${sv.questions.length} quick question${sv.questions.length === 1 ? '' : 's'}${gift ? `. Answer${gift}` : ''}.`, go: 'data-survey-open' });
+  syncBell();
+  let shown = '';
+  try {
+    shown = sessionStorage.getItem('slotzi.survey') ?? '';
+  } catch {
+    /* private mode */
+  }
+  if (shown === sv.id) return;
+  try {
+    sessionStorage.setItem('slotzi.survey', sv.id);
+  } catch {
+    /* private mode */
+  }
+  setTimeout(() => toast(`${sv.questions.length} quick question${sv.questions.length === 1 ? '' : 's'}${gift}. It takes a minute.`, 'info', { title: sv.title, action: { label: 'Start', run: () => openSurvey() } }), 6000);
+}
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.1l-5.6 3 1.1-6.3L2.9 9.4l6.3-.9z"/></svg>';
+function openSurvey() {
+  const sv = survey;
+  if (!sv) return;
+  const answers: Record<string, number | string | string[]> = {};
+  let step = -1; // -1 is the intro
+  let done = false;
+  const { panel, close } = modal(`<div class="sv" data-sv></div>`, {
+    sheet: true,
+    onClose: () => {
+      // closed before the end: it comes back in a few days
+      if (!done) void state.api.call('lobby', 'laterSurvey', { playerId: state.player, id: sv.id }).catch(() => undefined);
+    },
+  });
+  panel.classList.add('sv-panel');
+  const box = panel.querySelector<HTMLElement>('[data-sv]')!;
+  const n = sv.questions.length;
+  const has = (q: SvQ) => {
+    const v = answers[q.id];
+    return !(v === undefined || v === '' || (Array.isArray(v) && !v.length));
+  };
+  const next = () => {
+    if (step < n - 1) {
+      step++;
+      draw();
+    } else void submit();
+  };
+  const draw = () => {
+    if (step < 0) {
+      box.innerHTML = `<div class="sv-intro"><span class="lo-ic">${svg('heart')}</span><h2>${esc(sv.title)}</h2><p>${esc(sv.intro ?? 'We read every answer. It helps us make Raw Casino better for you.')}</p>
+        <div class="sv-meta"><span>${n} question${n === 1 ? '' : 's'}</span><span>About ${Math.max(1, Math.round(n * 0.3))} minute${n > 4 ? 's' : ''}</span>${sv.rewardUsd ? `<span class="sv-gift">$${sv.rewardUsd} when you finish</span>` : ''}</div>
+        <div class="lo-btns"><button class="lo-cancel" data-sv-later>Not now</button><button class="lo-go" data-sv-start>Start</button></div></div>`;
+      box.querySelector('[data-sv-start]')!.addEventListener('click', next);
+      box.querySelector('[data-sv-later]')!.addEventListener('click', close);
+      return;
+    }
+    const q = sv.questions[step]!;
+    const v = answers[q.id];
+    let field = '';
+    if (q.type === 'nps')
+      field = `<div class="sv-nps">${Array.from({ length: 11 }, (_, k) => `<button data-v="${k}" class="${v === k ? 'on' : ''}">${k}</button>`).join('')}</div><div class="sv-ends"><span>Not likely</span><span>Very likely</span></div>`;
+    else if (q.type === 'rating') field = `<div class="sv-stars">${[1, 2, 3, 4, 5].map((k) => `<button data-v="${k}" class="${typeof v === 'number' && k <= v ? 'on' : ''}" aria-label="${k} out of 5">${STAR}</button>`).join('')}</div>`;
+    else if (q.type === 'choice' || q.type === 'multi')
+      field = `<div class="sv-ch">${(q.choices ?? []).map((c, k) => `<button data-c="${esc(c)}" class="${(Array.isArray(v) ? v.includes(c) : v === c) ? 'on' : ''}"><kbd>${String.fromCharCode(65 + k)}</kbd>${esc(c)}${q.type === 'multi' ? '<i class="sv-tick"></i>' : ''}</button>`).join('')}</div>${q.type === 'multi' ? '<p class="sv-hint">Pick as many as you like</p>' : ''}`;
+    else field = `<textarea data-sv-text rows="4" maxlength="1000" placeholder="Type your answer">${esc(typeof v === 'string' ? v : '')}</textarea>`;
+    const auto = q.type === 'nps' || q.type === 'rating' || q.type === 'choice';
+    box.innerHTML = `<div class="sv-top"><span class="sv-bar"><i style="width:${(step / n) * 100}%"></i></span><span class="sv-count">${step + 1} of ${n}</span></div>
+      <div class="sv-q" data-q><h2>${esc(q.text)}${q.required ? '' : ' <small>(optional)</small>'}</h2>${field}</div>
+      <div class="lo-btns"><button class="lo-cancel" data-sv-back>${step ? 'Back' : 'Close'}</button><button class="lo-go" data-sv-next ${(q.required && !has(q)) || auto ? (q.required && !has(q) ? 'disabled' : '') : ''}>${step === n - 1 ? 'Send answers' : q.required || has(q) ? 'Next' : 'Skip'}</button></div>`;
+    const go = box.querySelector<HTMLButtonElement>('[data-sv-next]')!;
+    const refresh = () => {
+      go.disabled = q.required && !has(q);
+      go.textContent = step === n - 1 ? 'Send answers' : q.required || has(q) ? 'Next' : 'Skip';
+    };
+    box.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => b.addEventListener('click', () => {
+      answers[q.id] = Number(b.dataset.v);
+      box.querySelectorAll<HTMLElement>('[data-v]').forEach((x) => x.classList.toggle('on', q.type === 'rating' ? Number(x.dataset.v) <= Number(b.dataset.v) : x === b));
+      refresh();
+      setTimeout(next, 280);
+    }));
+    box.querySelectorAll<HTMLElement>('[data-c]').forEach((b) => b.addEventListener('click', () => {
+      const c = b.dataset.c!;
+      if (q.type === 'multi') {
+        const cur = Array.isArray(answers[q.id]) ? (answers[q.id] as string[]) : [];
+        answers[q.id] = cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c];
+        b.classList.toggle('on');
+        refresh();
+      } else {
+        answers[q.id] = c;
+        box.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b));
+        refresh();
+        setTimeout(next, 280);
+      }
+    }));
+    const ta = box.querySelector<HTMLTextAreaElement>('[data-sv-text]');
+    if (ta) {
+      ta.addEventListener('input', () => ((answers[q.id] = ta.value.trim()), refresh()));
+      setTimeout(() => ta.focus(), 60);
+    }
+    go.addEventListener('click', next);
+    box.querySelector('[data-sv-back]')!.addEventListener('click', () => (step ? (step--, draw()) : close()));
+  };
+  const submit = async () => {
+    const go = box.querySelector<HTMLButtonElement>('[data-sv-next]');
+    if (go) go.disabled = true;
+    try {
+      const r = await state.api.call<{ ok: boolean; rewardUsd: number }>('lobby', 'answerSurvey', { playerId: state.player, id: sv.id, answers });
+      done = true;
+      survey = null;
+      box.innerHTML = `<div class="sv-intro sv-done"><span class="lo-ic">${svg('heart')}</span><h2>Thank you!</h2><p>${r.rewardUsd ? `$${r.rewardUsd} is in your balance. ` : ''}We read every answer, and it shapes what we build next.</p><div class="lo-btns one"><button class="lo-go" data-sv-close>Back to the casino</button></div></div>`;
+      box.querySelector('[data-sv-close]')!.addEventListener('click', close);
+      if (r.rewardUsd) void refreshBalances();
+    } catch (e) {
+      toast(errMsg(e), 'err');
+      if (go) go.disabled = false;
+    }
+  };
+  draw();
+}
+
 /** the Real Site account: unconfirmed email shows as a pinned alert in Notifications until it's confirmed */
 let me: { email: string | null; name: string; verified: boolean; tfa?: boolean } | null = null;
 async function loadMe() {
@@ -5127,6 +5259,10 @@ async function boot() {
       syncHeaderPop();
       renderContent();
       return window.scrollTo({ top: 0 });
+    }
+    if (t.closest('[data-survey-open]')) {
+      closePopups();
+      return void (survey ? openSurvey() : loadSurvey().then(() => survey && openSurvey()));
     }
     if (t.closest('[data-sec-open]')) {
       stSec = 'security';

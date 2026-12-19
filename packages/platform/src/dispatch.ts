@@ -137,6 +137,9 @@ const lobby: Record<string, Handler> = {
   ping: (p, a, c) => (a.playerId ? p.ping(HOUSE, String(a.playerId), a.data, c.meta) : Promise.resolve({ ok: false })),
   land: (p, a, c) => p.land(c.meta, a.data),
   myPhone: (p, a) => p.myPhone(HOUSE, String(a.playerId)),
+  mySurvey: (p, a) => p.mySurvey(HOUSE, String(a.playerId)),
+  laterSurvey: (p, a) => p.laterSurvey(HOUSE, String(a.playerId), String(a.id ?? '')),
+  answerSurvey: (p, a) => p.answerSurvey(HOUSE, String(a.playerId), String(a.id ?? ''), (a.answers ?? {}) as Record<string, unknown>),
   setMyPhone: (p, a) => p.setMyPhone(HOUSE, String(a.playerId), String(a.dial ?? ''), String(a.number ?? '')),
   myLimits: (p, a) => p.rgStatus(`${HOUSE}:${String(a.playerId)}`),
   setMyLimits: (p, a) => p.setMyLimits(HOUSE, String(a.playerId), a.limits),
@@ -331,6 +334,12 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
   vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
   segments: A('read', (p) => p.segmentsWithCounts()),
+  cxReport: A('read', (p, a) => p.cxReport(Number(a.days ?? 30))),
+  surveys: A('read', (p) => p.surveys()),
+  saveSurvey: A('marketing:write', (p, a, c) => p.saveSurvey((a.survey ?? {}) as never, c.user!.email)),
+  surveyStatus: A('marketing:write', (p, a, c) => p.setSurveyStatus(String(a.id ?? ''), String(a.status ?? ''), c.user!.email)),
+  deleteSurvey: A('marketing:write', (p, a, c) => p.deleteSurvey(String(a.id ?? ''), c.user!.email)),
+  surveyResults: A('read', (p, a) => p.surveyResults(String(a.id ?? ''))),
   seedSegments: A('marketing:write', (p, a, c) => p.seedSegments(c.user!.email)),
   churnReport: A('read', (p) => p.churnReport()),
   stageSegment: A('marketing:write', (p, a, c) => p.stageSegment(String(a.stage ?? ''), c.user!.email)),
@@ -482,7 +491,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

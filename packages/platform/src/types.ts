@@ -177,6 +177,8 @@ export interface Player {
   phoneGift?: boolean;
   /** campaigns this player has already had (campaign id → when): each gives once per player */
   campaigns?: Record<string, number>;
+  /** how happy they seem: their chat mood (rolling, -1 to 1), their latest survey scores, and surveys answered or put off */
+  cx?: { chat?: { avg: number; n: number; at: number }; nps?: number; npsAt?: number; csat?: number; csatAt?: number; surveys?: Record<string, { at: number; done: boolean }> };
   /**
    * Play limits (responsible gambling): the player's own, and staff's (affordability, a support request). The lower
    * of the two applies. A player lowers theirs at once; raising or removing one waits 24 hours (`pending`).
@@ -909,6 +911,55 @@ export interface AffLogin {
  * A campaign: a reward for players in a segment, given when something happens (their 1st, 2nd… deposit), when they've
  * gone quiet for a number of days (churn), or straight away to everyone in the segment. Once per player.
  */
+/** a survey question: NPS (0 to 10, how likely to recommend), a 1-to-5 rating, one or several choices, or words */
+export interface SurveyQ {
+  id: string;
+  type: 'nps' | 'rating' | 'choice' | 'multi' | 'text';
+  text: string;
+  choices?: string[];
+  required: boolean;
+}
+/** a survey sent to a segment: players in it see it in the lobby, one question at a time, until they answer it */
+export interface Survey {
+  id: string;
+  title: string;
+  intro?: string;
+  questions: SurveyQ[];
+  segmentId?: string;
+  /** cash given for finishing it, if any */
+  rewardUsd?: number;
+  status: 'draft' | 'live' | 'closed';
+  createdAt: number;
+  by: string;
+  sentAt?: number;
+  closedAt?: number;
+  updatedAt?: number;
+}
+/** one player's answers to one survey (campaignId holds the survey id, so answers can be listed by survey) */
+export interface SurveyAnswer {
+  id: string;
+  campaignId: string;
+  playerId: string;
+  operatorId: string;
+  at: number;
+  answers: Record<string, number | string | string[]>;
+  /** the mood of what they wrote in words (-1 to 1), if they wrote anything */
+  textScore?: number;
+  vipLevel: number;
+}
+/** something a player said in chat, with its mood and what it was about (for Player experience) */
+export interface CxSignal {
+  id: string;
+  at: number;
+  playerId: string;
+  operatorId: string;
+  kind: 'chat';
+  score: number;
+  topics: string[];
+  text: string;
+  vipLevel: number;
+}
+
 export interface Campaign {
   id: string;
   name: string;
@@ -936,6 +987,7 @@ export interface Settings {
   /** when the standard segments were first added (so a deleted one isn't added back by itself) */
   segmentsSeeded?: number;
   campaigns?: Campaign[];
+  surveys?: Survey[];
   /** players with a VIP keep target, checked by the alerts sweep (few: VIP Matches) */
   vipWatch?: string[];
   id: 'global';
@@ -1047,6 +1099,8 @@ export interface Collections {
   alerts: AlertDoc;
   visitors: Visitor;
   affLogins: AffLogin;
+  cxSignals: CxSignal;
+  surveyAnswers: SurveyAnswer;
 }
 export type Coll = keyof Collections;
 

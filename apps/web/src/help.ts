@@ -14,7 +14,7 @@ const HELPBTN: TourStep = { sel: '[data-help]', title: 'Help is always here', te
 
 export const HELP: Record<string, HelpPage> = {
   dashboard: {
-    area: 'Overview', title: 'Intelligence',
+    area: 'Overview', title: 'Snapshot',
     what: 'How the casino is doing today, against the same time yesterday: money played, what the casino won, deposits and players. It updates every few seconds.',
     how: ['Use the date filter at the top to look at another day or range.', 'A red box at the top means a win hasn’t been paid yet; it usually clears by itself.', 'Big wins and the latest rounds are listed underneath; click one to see it.'],
     tour: [KPIS('GGR is what the casino won (bets minus wins). NGR is GGR after bonuses. Each box compares with the previous period.'), { sel: '[data-filters]', title: 'Pick the dates', text: 'Change the period here; every number on the page follows.' }, SEARCH, HELPBTN],
@@ -37,7 +37,7 @@ export const HELP: Record<string, HelpPage> = {
     tour: [KPIS('Totals across all games for the period.'), { sel: '[data-gp-chart]', title: 'Turnover by day', text: 'The top games day by day, so a game that suddenly drops stands out.' }, { sel: '[data-ga]', title: 'Who can play', text: 'Per game: on, off or maintenance; countries; VIP levels; biggest bet. Changes apply straight away.' }],
   },
   par: { area: 'Games', title: 'PAR sheets', what: 'The maths of every game: its expected return to players (RTP), how often it pays, the biggest win, and how far results swing. Download the spreadsheet for any game.' },
-  retention: { area: 'Business', title: 'Retention', what: 'Of the players who joined in a given week, how many came back the next day, after 7 days and after 30 days. Rising numbers mean the casino keeps players better.' },
+  retention: { area: 'Insights', title: 'Retention', what: 'Of the players who joined in a given week, how many came back the next day, after 7 days and after 30 days. Rising numbers mean the casino keeps players better.' },
   reports: { area: 'Overview', title: 'Daily reports', what: 'Day-by-day numbers per game and currency, with a CSV download for accounts.' },
 
   players: {
@@ -56,19 +56,24 @@ export const HELP: Record<string, HelpPage> = {
   chatsafety: { area: 'Player 360', title: 'Chat safety', what: 'Chat rules, player reports, blocked messages and mutes. Links, contact details, wallet addresses, scams and hate are blocked; swearing is bleeped. If a blocked message was fine, press “It’s fine” (the player’s strike is taken back) or “Always allow”.' },
 
   performance: {
-    area: 'Business', title: 'Performance',
+    area: 'Insights', title: 'Performance',
     what: 'The whole business on one page: revenue (GGR and NGR), hold, turnover, money in and out, players, sign-ups and first deposits, each against the period before.',
     how: ['Hold is GGR as a share of everything wagered. Over time it should sit close to “Expected” (100% minus the games’ RTP).', 'Unit economics shows what each player is worth: per active player (ARPU), per paying player (ARPPU) and per depositor over their lifetime (LTV).', 'Health checks flag what needs a look in red: RTP running hot, bonuses above 35% of GGR, or a few players carrying most of the revenue.'],
     tour: [KPIS('Revenue and money first, players and growth below. Arrows compare with the period before.'), { sel: '[data-bi-hold]', title: 'Hold', text: 'Day by day against what the games are set to keep. Short spikes are normal; a long gap is worth a look.' }],
   },
+  cx: {
+    area: 'Insights', title: 'Player experience',
+    what: 'Are players happy, and what do they do? Happiness (0–100) combines NPS and satisfaction from surveys with the mood of what players say in chat. Below it: scores by VIP level, how players play, when they play and their favourite games.',
+    how: ['Chat mood: every message gets a mood as it’s sent, and a topic when it’s about payments, games, bonuses, support or the site working. Unhappy players are listed with a Gift button.', 'Surveys: build one from a template or from scratch, aim it at a segment, add an optional cash thank-you, then Send. Players see it in the lobby one question at a time.', 'NPS runs from −100 to +100; above +30 is good. Satisfied is the share of 1–5 ratings that are 4 or 5.'],
+  },
   bidevices: {
-    area: 'Business', title: 'Players & devices',
-    what: 'Who plays and on what: phone, computer or tablet, the operating system and browser, where they came from and their VIP level, with deposits and value for each group.',
+    area: 'Insights', title: 'Devices',
+    what: 'What players use: phone, computer or tablet, the operating system and the browser, with deposits and value for each.',
     how: ['The device comes from each player’s latest sign-in.', '“Value” is the group’s net revenue, all time; “Deposits” is money deposited in the period.'],
     tour: [KPIS('How your active players split by device.')],
   },
   bigeo: {
-    area: 'Business', title: 'Countries',
+    area: 'Insights', title: 'Countries',
     what: 'Where active players are, how many are new, how many deposited and what they’re worth, by country.',
     how: ['Download CSV gives every country for a spreadsheet.', 'To stop serving a country, use System → Site status.'],
     tour: [KPIS('Your biggest markets by players and by deposits.')],

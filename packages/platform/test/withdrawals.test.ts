@@ -364,4 +364,41 @@ describe('segments and campaigns', () => {
     expect((await p.seedSegments('boss')).added).toBe(1);
     expect((await p.stageSegment('lapsed', 'boss')).name).toBe('Lapsed players');
   });
+  it('runs a survey: sent to a segment, answered once, rewarded, scored', async () => {
+    const p = await setup();
+    const sv = await p.saveSurvey({ title: 'How are we doing?', rewardUsd: 2, questions: [
+      { id: 'n', type: 'nps', text: 'Would you recommend us?', required: true },
+      { id: 'r', type: 'rating', text: 'Rate the games', required: true },
+      { id: 'c', type: 'choice', text: 'What do you play most?', choices: ['Slots', 'Originals'], required: true },
+      { id: 't', type: 'text', text: 'Anything else?', required: false },
+    ] } as never, 'boss');
+    expect(await p.mySurvey(HOUSE, ext)).toBeNull(); // still a draft
+    await p.setSurveyStatus(sv.id, 'live', 'boss');
+    await expect(p.saveSurvey({ ...sv, title: 'x' }, 'boss')).rejects.toThrow(/can’t be changed/);
+    expect((await p.mySurvey(HOUSE, ext))?.id).toBe(sv.id);
+    await expect(p.answerSurvey(HOUSE, ext, sv.id, { n: 11 })).rejects.toThrow(/0 to 10/);
+    const before = await bal(p);
+    const res = await p.answerSurvey(HOUSE, ext, sv.id, { n: 10, r: 4, c: 'Slots', t: 'love the fast payouts' });
+    expect(res.rewardUsd).toBe(2);
+    expect(await bal(p)).toBe(before + 2 * MICRO);
+    await expect(p.answerSurvey(HOUSE, ext, sv.id, { n: 9, r: 5, c: 'Slots' })).rejects.toThrow(/already/);
+    expect(await p.mySurvey(HOUSE, ext)).toBeNull();
+    const out = await p.surveyResults(sv.id);
+    expect(out.answers).toBe(1);
+    expect((out.questions[0] as { nps: number }).nps).toBe(100);
+    expect((out.questions[3] as { avgMood: number }).avgMood).toBeGreaterThan(0);
+    const cx = await p.cxReport(30);
+    expect(cx.nps).toBe(100);
+    expect(cx.csat).toBe(1);
+    expect(cx.happiness).toBe(100);
+  });
+  it('scores chat messages for Player experience', async () => {
+    const p = await setup();
+    const sent = await p.chatPost(HOUSE, ext, 'USD', 'this site is rigged, withdrawals never pay');
+    expect(sent.ok).toBe(true);
+    const cx = await p.cxReport(7);
+    expect(cx.chat.messages).toBe(1);
+    expect(cx.chat.neg).toBe(1);
+    expect(cx.topics.find((t) => t.key === 'payments')!.mentions).toBe(1);
+  });
 });

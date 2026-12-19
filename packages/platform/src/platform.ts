@@ -30,6 +30,7 @@ import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatRules } from './chat.js';
 import { countryFromTz } from './tzcountry.js';
+import { sentiment, TOPICS, type Topic } from './sentiment.js';
 import { cleanRules, lifecycle, segFacts, segMatch, STAGES, STARTER_SEGMENTS, type Segment, type Stage } from './segments.js';
 import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
@@ -53,6 +54,10 @@ import {
   type Visitor,
   type AffLogin,
   type Campaign,
+  type CxSignal,
+  type Survey,
+  type SurveyAnswer,
+  type SurveyQ,
   type RgLimitSet,
   type RgPeriod,
   type AlertChannel,
@@ -2680,7 +2685,16 @@ export class Platform {
       const v = moderateChat(raw, p.chat ?? {}, this.now(), this.chatRules(pr));
       const wasMuted = (p.chat?.mutedUntil ?? 0) > this.now();
       p.chat = v.state;
+      // the message's mood, for Player experience: a rolling average on the player, and the message itself
+      const mood = v.ok ? sentiment(cleanChat(raw, 200)) : null;
+      if (mood && v.ok) {
+        const c = p.cx?.chat;
+        const n = (c?.n ?? 0) + 1;
+        const avg = c ? (n <= 10 ? c.avg + (mood.score - c.avg) / n : c.avg * 0.9 + mood.score * 0.1) : mood.score;
+        p.cx = { ...(p.cx ?? {}), chat: { avg: Math.round(avg * 1000) / 1000, n, at: this.now() } };
+      }
       await this.store.put('players', p);
+      if (mood && v.ok) await this.store.put('cxSignals', { id: randomId('cx_'), at: this.now(), playerId: p.id, operatorId: op.id, kind: 'chat', score: mood.score, topics: mood.topics, text: String(v.text).slice(0, 200), vipLevel: 0 });
       if (!v.ok && v.kind === 'muted' && !wasMuted) {
         await this.audit('system', 'chat.autoMute', p.id, { until: v.mutedUntil, reason: v.state.muteReason });
         await this.emit(op.id, 'account.security', { playerId: externalId, at: this.now(), what: 'chat.muted', until: v.mutedUntil });
@@ -6397,9 +6411,13 @@ export class Platform {
   }
   /** every player with an account, with their profile: what segments are checked against (kept for two minutes) */
   private segPool: { at: number; list: { p: Player; prof?: PlayerProfile }[] } | null = null;
+  /** staff test accounts and erased players: left out of segments and reports */
+  private segSkip = new Set<string>();
   private async segPlayers() {
     if (this.segPool && this.now() - this.segPool.at < 120_000) return this.segPool.list;
-    const players = ((await this.store.list('players', { where: { operatorId: 'house' } as Partial<Player>, limit: 2_000_000 })) as Player[]).filter((p) => !p.test && !p.erasedAt);
+    const all = (await this.store.list('players', { where: { operatorId: 'house' } as Partial<Player>, limit: 2_000_000 })) as Player[];
+    this.segSkip = new Set(all.filter((p) => p.test || p.erasedAt).map((p) => p.id));
+    const players = all.filter((p) => !p.test && !p.erasedAt);
     const profs = new Map(((await this.store.list('profiles', { where: { operatorId: 'house' } as Partial<PlayerProfile>, limit: 2_000_000 })) as PlayerProfile[]).map((x) => [x.playerId, x]));
     const list = players.map((p) => ({ p, prof: profs.get(p.id) }));
     this.segPool = { at: this.now(), list };
@@ -6535,6 +6553,354 @@ export class Platform {
     const have = segs.find((sg) => sg.rules.length === 1 && sg.rules[0]!.field === 'stage' && sg.rules[0]!.op === 'is' && sg.rules[0]!.value === stage);
     if (have) return have;
     return this.saveSegment({ name: `${STAGES[stage as Stage].label} players`, match: 'all', rules: [{ field: 'stage', op: 'is', value: stage }] }, actor);
+  }
+
+  // ------------------------------------------------------------------ player experience: mood, surveys, behaviour
+  private cxCache = new Map<number, { at: number; v: unknown }>();
+  /**
+   * Player experience for the last `days`: how happy players are (chat mood, NPS and satisfaction from surveys, and
+   * one happiness score made of them), what they talk about, who's unhappy, and how they play.
+   */
+  async cxReport(days = 30) {
+    days = [1, 7, 30, 90].includes(days) ? days : 30;
+    const hit = this.cxCache.get(days);
+    if (hit && this.now() - hit.at < 60_000) return hit.v as Awaited<ReturnType<Platform['cxBuild']>>;
+    const v = await this.cxBuild(days);
+    this.cxCache.set(days, { at: this.now(), v });
+    return v;
+  }
+  private async cxBuild(days: number) {
+    const now = this.now();
+    const from = now - days * 86_400_000;
+    const pool = await this.segPlayers();
+    const byId = new Map(pool.map((x) => [x.p.id, x]));
+    const name = (id: string) => byId.get(id)?.p.name ?? byId.get(id)?.p.externalId ?? id.split(':').pop() ?? id;
+    const lvl = (id: string) => byId.get(id)?.prof?.vipLevel ?? 0;
+    const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const dayList = Array.from({ length: days }, (_, i) => dayKey(now - (days - 1 - i) * 86_400_000));
+    const r1 = (x: number) => Math.round(x * 10) / 10;
+
+    // chat mood
+    // everyone but staff test accounts (a player who joined in the last couple of minutes counts too)
+    const keep = (id: string) => !this.segSkip.has(id);
+    const sig = ((await this.store.list('cxSignals', { from, limit: 300_000 })) as CxSignal[]).filter((x) => keep(x.playerId));
+    const lab = (x: number) => (x >= 0.15 ? 'pos' : x <= -0.15 ? 'neg' : 'neu');
+    const chat = { messages: sig.length, players: new Set(sig.map((x) => x.playerId)).size, avg: sig.length ? sig.reduce((a, x) => a + x.score, 0) / sig.length : null, pos: 0, neu: 0, neg: 0 };
+    for (const x of sig) chat[lab(x.score)]++;
+    const chatDay = new Map(dayList.map((d) => [d, { sum: 0, n: 0, neg: 0 }]));
+    for (const x of sig) {
+      const d = chatDay.get(dayKey(x.at));
+      if (d) (d.sum += x.score), d.n++, (d.neg += x.score <= -0.15 ? 1 : 0);
+    }
+    const topics = (Object.keys(TOPICS) as Topic[]).map((k) => {
+      const m = sig.filter((x) => x.topics.includes(k));
+      return { key: k, label: TOPICS[k].label, mentions: m.length, avg: m.length ? r1((m.reduce((a, x) => a + x.score, 0) / m.length) * 100) / 100 : null, negShare: m.length ? m.filter((x) => x.score <= -0.15).length / m.length : 0 };
+    }).sort((a, z) => z.mentions - a.mentions);
+    const msg = (x: CxSignal) => ({ at: x.at, playerId: x.playerId, name: name(x.playerId), text: x.text, score: x.score, topics: x.topics });
+    const sorted = [...sig].sort((a, z) => z.at - a.at);
+    const perPlayer = new Map<string, { sum: number; n: number; last: number }>();
+    for (const x of sig) {
+      const e = perPlayer.get(x.playerId) ?? { sum: 0, n: 0, last: 0 };
+      e.sum += x.score;
+      e.n++;
+      e.last = Math.max(e.last, x.at);
+      perPlayer.set(x.playerId, e);
+    }
+    const unhappy = [...perPlayer].filter(([, e]) => e.n >= 3 && e.sum / e.n <= -0.2).map(([id, e]) => ({ playerId: id, name: name(id), avg: Math.round((e.sum / e.n) * 100) / 100, messages: e.n, lastAt: e.last, vipLevel: lvl(id), depositsUsd: byId.get(id)?.prof?.deposits.usd ?? 0 })).sort((a, z) => a.avg - z.avg || z.depositsUsd - a.depositsUsd).slice(0, 15);
+
+    // surveys
+    const surveys = (await this.settings()).surveys ?? [];
+    const qType = new Map<string, SurveyQ['type']>();
+    for (const sv of surveys) for (const q of sv.questions) qType.set(`${sv.id}:${q.id}`, q.type);
+    const ans = ((await this.store.list('surveyAnswers', { from, limit: 300_000 })) as SurveyAnswer[]).filter((x) => keep(x.playerId));
+    const nps: number[] = [], rating: number[] = [];
+    const npsDay = new Map(dayList.map((d) => [d, [] as number[]]));
+    for (const a of ans)
+      for (const [qid, v] of Object.entries(a.answers)) {
+        const t = qType.get(`${a.campaignId}:${qid}`);
+        if (t === 'nps' && typeof v === 'number') nps.push(v), npsDay.get(dayKey(a.at))?.push(v);
+        if (t === 'rating' && typeof v === 'number') rating.push(v);
+      }
+    const npsOf = (xs: number[]) => (xs.length ? Math.round(((xs.filter((v) => v >= 9).length - xs.filter((v) => v <= 6).length) / xs.length) * 100) : null);
+    const npsScore = npsOf(nps);
+    const csat = rating.length ? rating.filter((v) => v >= 4).length / rating.length : null;
+    const chatScore = chat.avg == null ? null : (chat.avg + 1) * 50;
+    // the happiness score: NPS, satisfaction and chat mood on one 0-100 scale, averaged over the ones we have
+    const parts = [npsScore == null ? null : (npsScore + 100) / 2, csat == null ? null : csat * 100, chatScore].filter((x): x is number => x != null);
+    const happiness = parts.length ? Math.round(parts.reduce((a, x) => a + x, 0) / parts.length) : null;
+
+    // by VIP level: mood and survey scores
+    const vip = new Map<number, { players: number; chatSum: number; chatN: number; nps: number[]; rating: number[] }>();
+    const vrow = (l: number) => vip.get(l) ?? (vip.set(l, { players: 0, chatSum: 0, chatN: 0, nps: [], rating: [] }), vip.get(l)!);
+    // active: played in the period, or visited (the same as the rest of Insights)
+    const rs = (await this.store.list('rounds', { from: now - Math.min(days, 28) * 86_400_000, limit: 150_000 })) as Round[];
+    const playedIds = new Set(rs.filter((r) => r.playMode === 'real').map((r) => r.playerId));
+    const isActive = (x: (typeof pool)[number]) => playedIds.has(x.p.id) || Math.max(x.p.lastSeenAt ?? 0, x.prof?.lastActiveAt ?? 0) >= from;
+    for (const x of pool) if (isActive(x)) vrow(x.prof?.vipLevel ?? 0).players++;
+    for (const x of sig) {
+      const r = vrow(lvl(x.playerId));
+      r.chatSum += x.score;
+      r.chatN++;
+    }
+    for (const a of ans)
+      for (const [qid, v] of Object.entries(a.answers)) {
+        const t = qType.get(`${a.campaignId}:${qid}`);
+        if (typeof v !== 'number') continue;
+        if (t === 'nps') vrow(lvl(a.playerId)).nps.push(v);
+        if (t === 'rating') vrow(lvl(a.playerId)).rating.push(v);
+      }
+    const byVip = [...vip].sort((a, z) => a[0] - z[0]).map(([l, r]) => ({ level: l, players: r.players, chat: r.chatN ? Math.round((r.chatSum / r.chatN) * 100) / 100 : null, chatN: r.chatN, nps: npsOf(r.nps), npsN: r.nps.length, csat: r.rating.length ? r.rating.filter((v) => v >= 4).length / r.rating.length : null }));
+
+    // behaviour: how active players play, from their real-money rounds in the period (four weeks at most)
+    const active = pool.filter((x) => isActive(x));
+    const fx = (await this.settings()).fxToUsd;
+    const per = new Map<string, { rounds: number; stakeUsd: number; games: Map<string, number> }>();
+    let freeRounds = 0;
+    for (const r of rs) {
+      if (r.playMode !== 'real' || !keep(r.playerId)) continue;
+      const e = per.get(r.playerId) ?? { rounds: 0, stakeUsd: 0, games: new Map<string, number>() };
+      e.rounds++;
+      e.stakeUsd += (r.stake / MICRO) * (fx[r.currency] ?? 1);
+      e.games.set(r.gameId, (e.games.get(r.gameId) ?? 0) + 1);
+      if (!r.stake) freeRounds++;
+      per.set(r.playerId, e);
+    }
+    const playedN = per.size;
+    const rounds = [...per.values()].reduce((a, e) => a + e.rounds, 0);
+    const stake = [...per.values()].reduce((a, e) => a + e.stakeUsd, 0);
+    const topGame = new Map<string, number>();
+    for (const e of per.values()) {
+      const g = [...e.games].sort((x, z) => z[1] - x[1])[0]?.[0];
+      if (g) topGame.set(g, (topGame.get(g) ?? 0) + 1);
+    }
+    // when they play: rounds by weekday and hour (UTC)
+    const heat = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
+    for (const r of rs) {
+      if (r.playMode !== 'real' || !keep(r.playerId)) continue;
+      const d = new Date(r.createdAt);
+      const row = heat[(d.getUTCDay() + 6) % 7]!;
+      row[d.getUTCHours()] = (row[d.getUTCHours()] ?? 0) + 1;
+    }
+    // visits: sign-ins from their profile, where we have one
+    const withLogins = active.filter((x) => (x.prof?.logins ?? 0) > 0);
+    const visits = withLogins.reduce((a, x) => a + x.prof!.logins, 0);
+    const visitRounds = withLogins.reduce((a, x) => a + (per.get(x.p.id)?.rounds ?? 0), 0);
+    const behaviour = {
+      active: active.length,
+      sessions: withLogins.length ? r1(visits / withLogins.length) : 0,
+      roundsPerPlayer: playedN ? Math.round(rounds / playedN) : 0,
+      roundsPerSession: visits ? Math.round(visitRounds / visits) : 0,
+      gamesTried: playedN ? r1([...per.values()].reduce((a, e) => a + e.games.size, 0) / playedN) : 0,
+      multiGame: playedN ? [...per.values()].filter((e) => e.games.size >= 2).length / playedN : null,
+      avgBetUsd: rounds ? Math.round((stake / rounds) * 100) / 100 : 0,
+      playedShare: active.length ? active.filter((x) => per.has(x.p.id)).length / active.length : null,
+      depositedShare: active.length ? active.filter((x) => (x.prof?.deposits.count ?? 0) > 0 || !!x.p.firstDepositAt).length / active.length : null,
+      freeShare: rounds ? freeRounds / rounds : 0,
+      favourites: [...topGame].sort((a, z) => z[1] - a[1]).slice(0, 8).map(([gameId, players]) => ({ gameId, players })),
+      heat,
+    };
+    return {
+      days,
+      happiness,
+      nps: npsScore,
+      npsN: nps.length,
+      npsSplit: { promoters: nps.filter((v) => v >= 9).length, passives: nps.filter((v) => v >= 7 && v <= 8).length, detractors: nps.filter((v) => v <= 6).length },
+      csat,
+      csatN: rating.length,
+      responses: ans.length,
+      chat: { ...chat, avg: chat.avg == null ? null : Math.round(chat.avg * 1000) / 1000 },
+      series: dayList.map((d) => {
+        const c = chatDay.get(d)!;
+        return { day: d, mood: c.n ? Math.round((c.sum / c.n) * 100) / 100 : null, messages: c.n, negative: c.neg, nps: npsOf(npsDay.get(d) ?? []) };
+      }),
+      topics,
+      recentNegative: sorted.filter((x) => x.score <= -0.15).slice(0, 12).map(msg),
+      recentPositive: sorted.filter((x) => x.score >= 0.15).slice(0, 8).map(msg),
+      unhappy,
+      byVip,
+      behaviour,
+      liveSurveys: surveys.filter((x) => x.status === 'live').length,
+    };
+  }
+
+  /** surveys with how many players they're aimed at and how many answered */
+  async surveys() {
+    const list = (await this.settings()).surveys ?? [];
+    const segs = await this.segmentsWithCounts();
+    return {
+      total: segs.total,
+      surveys: await Promise.all(
+        list
+          .slice()
+          .sort((a, z) => z.createdAt - a.createdAt)
+          .map(async (sv) => ({ ...sv, target: sv.segmentId ? segs.segments.find((x) => x.id === sv.segmentId)?.count ?? 0 : segs.total, segmentName: sv.segmentId ? segs.segments.find((x) => x.id === sv.segmentId)?.name ?? 'Deleted segment' : 'Everyone with an account', answers: await this.store.count('surveyAnswers', { where: { campaignId: sv.id } as Partial<SurveyAnswer> }) })),
+      ),
+    };
+  }
+  async saveSurvey(input: Partial<Survey>, actor: string) {
+    const cur = await this.settings();
+    const list = [...(cur.surveys ?? [])];
+    const i = input.id ? list.findIndex((x) => x.id === input.id) : -1;
+    const prev = i >= 0 ? list[i] : undefined;
+    if (prev && prev.status !== 'draft') throw new PlatformError('BAD_REQUEST', 'A survey that’s been sent can’t be changed (its answers would no longer match). Close it and make a new one.');
+    const title = String(input.title ?? '').trim().slice(0, 80);
+    if (!title) throw new PlatformError('BAD_REQUEST', 'Give the survey a title');
+    const qs = Array.isArray(input.questions) ? input.questions : [];
+    if (!qs.length) throw new PlatformError('BAD_REQUEST', 'Add at least one question');
+    if (qs.length > 15) throw new PlatformError('BAD_REQUEST', 'Keep it to 15 questions or fewer: long surveys don’t get finished');
+    const TYPES = ['nps', 'rating', 'choice', 'multi', 'text'];
+    const questions: SurveyQ[] = qs.map((q, n) => {
+      const type = String(q?.type ?? '') as SurveyQ['type'];
+      if (!TYPES.includes(type)) throw new PlatformError('BAD_REQUEST', `Question ${n + 1}: pick a type`);
+      const text = String(q?.text ?? '').trim().slice(0, 200);
+      if (!text) throw new PlatformError('BAD_REQUEST', `Question ${n + 1}: write the question`);
+      const out: SurveyQ = { id: String(q?.id || randomId('q_')).slice(0, 24), type, text, required: q?.required !== false };
+      if (type === 'choice' || type === 'multi') {
+        const ch = [...new Set((Array.isArray(q?.choices) ? q.choices : []).map((c) => String(c).trim().slice(0, 60)).filter(Boolean))];
+        if (ch.length < 2) throw new PlatformError('BAD_REQUEST', `Question ${n + 1}: give at least two answers to choose from`);
+        out.choices = ch.slice(0, 8);
+      }
+      return out;
+    });
+    const rewardUsd = Number(input.rewardUsd ?? 0);
+    if (!(rewardUsd >= 0 && rewardUsd <= 100)) throw new PlatformError('BAD_REQUEST', 'Thank-you reward: $0 to $100');
+    const segmentId = input.segmentId ? String(input.segmentId) : undefined;
+    if (segmentId && !(cur.segments ?? []).some((x) => x.id === segmentId)) throw new PlatformError('BAD_REQUEST', 'That segment no longer exists');
+    const sv: Survey = { ...(prev ?? { id: randomId('sv_'), createdAt: this.now(), by: actor, status: 'draft' as const }), title, intro: String(input.intro ?? '').trim().slice(0, 240) || undefined, questions, segmentId, rewardUsd: rewardUsd ? Math.round(rewardUsd * 100) / 100 : undefined, updatedAt: this.now() };
+    if (i >= 0) list[i] = sv;
+    else list.push(sv);
+    await this.store.put('settings', { ...cur, surveys: list, id: 'global' });
+    await this.audit(actor, i >= 0 ? 'survey.update' : 'survey.create', sv.id, { title });
+    return sv;
+  }
+  async setSurveyStatus(id: string, status: string, actor: string) {
+    if (!['live', 'closed'].includes(status)) throw new PlatformError('BAD_REQUEST', 'status');
+    const cur = await this.settings();
+    const sv = (cur.surveys ?? []).find((x) => x.id === id);
+    if (!sv) throw new PlatformError('NOT_FOUND', 'survey');
+    const next: Survey = { ...sv, status: status as Survey['status'], ...(status === 'live' ? { sentAt: sv.sentAt ?? this.now(), closedAt: undefined } : { closedAt: this.now() }) };
+    await this.store.put('settings', { ...cur, surveys: (cur.surveys ?? []).map((x) => (x.id === id ? next : x)), id: 'global' });
+    await this.audit(actor, status === 'live' ? 'survey.send' : 'survey.close', id, { title: sv.title });
+    return next;
+  }
+  async deleteSurvey(id: string, actor: string) {
+    const cur = await this.settings();
+    const sv = (cur.surveys ?? []).find((x) => x.id === id);
+    if (!sv) throw new PlatformError('NOT_FOUND', 'survey');
+    if (sv.status !== 'draft') throw new PlatformError('BAD_REQUEST', 'Only drafts can be deleted; close a sent survey instead, so its answers stay');
+    await this.store.put('settings', { ...cur, surveys: (cur.surveys ?? []).filter((x) => x.id !== id), id: 'global' });
+    await this.audit(actor, 'survey.delete', id, { title: sv.title });
+    return { ok: true };
+  }
+  /** a survey's results: per question (NPS, ratings, choices, written answers with their mood) */
+  async surveyResults(id: string) {
+    const sv = ((await this.settings()).surveys ?? []).find((x) => x.id === id);
+    if (!sv) throw new PlatformError('NOT_FOUND', 'survey');
+    const ans = ((await this.store.list('surveyAnswers', { where: { campaignId: id } as Partial<SurveyAnswer>, limit: 300_000 })) as SurveyAnswer[]).sort((a, z) => z.at - a.at);
+    const names = new Map((await this.segPlayers()).map((x) => [x.p.id, x.p.name ?? x.p.externalId]));
+    const row = (await this.surveys()).surveys.find((x) => x.id === id);
+    const target = row?.target ?? 0;
+    const questions = sv.questions.map((q) => {
+      const vals = ans.map((a) => a.answers[q.id]).filter((v) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length));
+      if (q.type === 'nps') {
+        const xs = vals.filter((v): v is number => typeof v === 'number');
+        const dist = Array(11).fill(0) as number[];
+        xs.forEach((v) => dist[v]!++);
+        const pro = xs.filter((v) => v >= 9).length, det = xs.filter((v) => v <= 6).length;
+        return { ...q, n: xs.length, nps: xs.length ? Math.round(((pro - det) / xs.length) * 100) : null, promoters: pro, passives: xs.length - pro - det, detractors: det, dist };
+      }
+      if (q.type === 'rating') {
+        const xs = vals.filter((v): v is number => typeof v === 'number');
+        const dist = Array(5).fill(0) as number[];
+        xs.forEach((v) => dist[v - 1]!++);
+        return { ...q, n: xs.length, avg: xs.length ? Math.round((xs.reduce((a, v) => a + v, 0) / xs.length) * 100) / 100 : null, csat: xs.length ? xs.filter((v) => v >= 4).length / xs.length : null, dist };
+      }
+      if (q.type === 'choice' || q.type === 'multi') {
+        const counts = (q.choices ?? []).map((c) => ({ choice: c, n: vals.filter((v) => (Array.isArray(v) ? v.includes(c) : v === c)).length }));
+        return { ...q, n: vals.length, counts };
+      }
+      const texts = ans.filter((a) => typeof a.answers[q.id] === 'string' && a.answers[q.id]).map((a) => {
+        const t = String(a.answers[q.id]);
+        return { at: a.at, playerId: a.playerId, name: names.get(a.playerId) ?? a.playerId.split(':').pop(), text: t, score: sentiment(t).score };
+      });
+      return { ...q, n: texts.length, avgMood: texts.length ? Math.round((texts.reduce((a, x) => a + x.score, 0) / texts.length) * 100) / 100 : null, texts: texts.slice(0, 100) };
+    });
+    return { survey: { ...sv, segmentName: row?.segmentName ?? 'Everyone with an account' }, answers: ans.length, target, rate: target ? ans.length / target : null, questions };
+  }
+
+  /** the survey to show this player now, if any: live, aimed at them, not answered and not put off in the last 3 days */
+  async mySurvey(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`).catch(() => null);
+    if (!p || p.test) return null;
+    const live = ((await this.settings()).surveys ?? []).filter((x) => x.status === 'live');
+    if (!live.length) return null;
+    const prof = (await this.store.get('profiles', p.id)) as PlayerProfile | undefined;
+    const facts = segFacts(p, prof, this.now());
+    const segs = (await this.settings()).segments ?? [];
+    for (const sv of live.sort((a, z) => (a.sentAt ?? 0) - (z.sentAt ?? 0))) {
+      const seen = p.cx?.surveys?.[sv.id];
+      if (seen?.done || (seen && this.now() - seen.at < 3 * 86_400_000)) continue;
+      const seg = sv.segmentId ? segs.find((x) => x.id === sv.segmentId) : null;
+      if (sv.segmentId && (!seg || !segMatch(seg, facts))) continue;
+      return { id: sv.id, title: sv.title, intro: sv.intro ?? null, questions: sv.questions, rewardUsd: sv.rewardUsd ?? 0 };
+    }
+    return null;
+  }
+  /** "not now": the survey comes back in three days */
+  async laterSurvey(operatorId: string, externalId: string, id: string) {
+    return this.withLock(`cx:${operatorId}:${externalId}`, async () => {
+      const p = await this.player(`${operatorId}:${externalId}`);
+      p.cx = { ...(p.cx ?? {}), surveys: { ...(p.cx?.surveys ?? {}), [String(id).slice(0, 40)]: { at: this.now(), done: false } } };
+      await this.store.put('players', p);
+      return { ok: true };
+    });
+  }
+  async answerSurvey(operatorId: string, externalId: string, id: string, input: Record<string, unknown>) {
+    return this.withLock(`cx:${operatorId}:${externalId}`, async () => {
+      const p = await this.player(`${operatorId}:${externalId}`);
+      const sv = ((await this.settings()).surveys ?? []).find((x) => x.id === id && x.status === 'live');
+      if (!sv) throw new PlatformError('BAD_REQUEST', 'This survey has closed. Thanks anyway!');
+      const aid = `${sv.id}:${p.id}`;
+      if (p.cx?.surveys?.[sv.id]?.done || (await this.store.get('surveyAnswers', aid))) throw new PlatformError('BAD_REQUEST', 'You’ve already answered this one. Thank you!');
+      const answers: SurveyAnswer['answers'] = {};
+      for (const q of sv.questions) {
+        const v = (input ?? {})[q.id];
+        const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+        if (empty) {
+          if (q.required) throw new PlatformError('BAD_REQUEST', `Please answer: ${q.text}`);
+          continue;
+        }
+        if (q.type === 'nps' || q.type === 'rating') {
+          const n = Number(v), max = q.type === 'nps' ? 10 : 5, min = q.type === 'nps' ? 0 : 1;
+          if (!Number.isInteger(n) || n < min || n > max) throw new PlatformError('BAD_REQUEST', `Pick ${min} to ${max} for: ${q.text}`);
+          answers[q.id] = n;
+        } else if (q.type === 'choice') {
+          if (!q.choices?.includes(String(v))) throw new PlatformError('BAD_REQUEST', `Pick one of the answers for: ${q.text}`);
+          answers[q.id] = String(v);
+        } else if (q.type === 'multi') {
+          const list = (Array.isArray(v) ? v : [v]).map(String).filter((c) => q.choices?.includes(c));
+          if (!list.length) throw new PlatformError('BAD_REQUEST', `Pick at least one answer for: ${q.text}`);
+          answers[q.id] = [...new Set(list)];
+        } else answers[q.id] = String(v).replace(/\s+/g, ' ').trim().slice(0, 1000);
+      }
+      const words = sv.questions.filter((q) => q.type === 'text' && answers[q.id]).map((q) => String(answers[q.id])).join('. ');
+      const prof = (await this.store.get('profiles', p.id)) as PlayerProfile | undefined;
+      const rec: SurveyAnswer = { id: aid, campaignId: sv.id, playerId: p.id, operatorId: p.operatorId, at: this.now(), answers, vipLevel: prof?.vipLevel ?? 0, ...(words ? { textScore: sentiment(words).score } : {}) };
+      await this.store.put('surveyAnswers', rec);
+      // their latest scores, shown on their Player 360 and used by segments later
+      const npsQ = sv.questions.find((q) => q.type === 'nps' && typeof answers[q.id] === 'number');
+      const ratings = sv.questions.filter((q) => q.type === 'rating' && typeof answers[q.id] === 'number').map((q) => answers[q.id] as number);
+      p.cx = { ...(p.cx ?? {}), surveys: { ...(p.cx?.surveys ?? {}), [sv.id]: { at: this.now(), done: true } }, ...(npsQ ? { nps: answers[npsQ.id] as number, npsAt: this.now() } : {}), ...(ratings.length ? { csat: Math.round((ratings.reduce((a, x) => a + x, 0) / ratings.length) * 10) / 10, csatAt: this.now() } : {}) };
+      await this.store.put('players', p);
+      let rewardUsd = 0;
+      if (sv.rewardUsd && sv.rewardUsd > 0) {
+        rewardUsd = sv.rewardUsd;
+        await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(rewardUsd * MICRO), p.currency), `survey: ${sv.title}`.slice(0, 80), 'system:survey');
+        await this.note(p.id, 'reward.claimed', { rewardId: `survey:${sv.id}`, amountUsd: rewardUsd });
+      }
+      this.cxCache.clear();
+      return { ok: true, rewardUsd };
+    });
   }
 
   async campaigns() {
