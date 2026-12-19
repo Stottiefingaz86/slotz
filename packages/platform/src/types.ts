@@ -492,6 +492,9 @@ export interface AdminSession {
   /** signed in without a second factor where one is required: only setting up 2-step or a passkey is allowed */
   limited?: boolean;
   ip?: string;
+  /** when it was opened, and the browser it was opened in */
+  createdAt?: number;
+  device?: string;
 }
 
 export interface AuditEntry {
@@ -725,6 +728,8 @@ export interface RgsPolicy {
 /** Platform-wide settings (one record, id 'global') */
 export interface Settings {
   id: 'global';
+  /** sign-in protection for the back office: staff may only sign in from these addresses (empty: anywhere), and how long an idle session lasts */
+  security?: { staffIps?: string[]; idleMin?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;
   /** signs player session keys when the host doesn't set SESSION_SECRET; never sent to the back office */

@@ -1204,14 +1204,21 @@ export class Platform {
     return { payments: rows.map(({ stepMs: _s, ...d }) => d), balance };
   }
   async loginPlayer(operatorId: string, email: string, password: string, code?: string, meta: ReqMeta = {}) {
+    this.ipGate(meta);
     const [p] = await this.store.list('players', { where: { operatorId, email: String(email ?? '').trim().toLowerCase() } as Partial<Player> });
     if (!p?.passwordHash || !p.salt) {
       // the same work and the same answer as a wrong password, so bots can't tell which emails have accounts
       await verifyPassword(String(password ?? ''), { passwordHash: 'x', salt: '00', pwIter: PW_ITER }).catch(() => undefined);
+      await this.noteAuthFail(meta, String(email ?? ''));
       throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
     }
     if (p.blocked) throw new PlatformError('PLAYER_BLOCKED', 'this account is closed: contact support');
-    await this.signIn(p, String(password ?? ''), code, (x) => this.store.put('players', x as Player));
+    try {
+      await this.signIn(p, String(password ?? ''), code, (x) => this.store.put('players', x as Player));
+    } catch (e) {
+      if (e instanceof PlatformError && e.code === 'UNAUTHORIZED') await this.noteAuthFail(meta, String(email ?? ''));
+      throw e;
+    }
     p.lastSeenAt = this.now();
     // a password found in a public breach: still signs in, but the player is asked to change it
     p.pwBreached = await this.breached(String(password ?? ''));
@@ -1630,8 +1637,16 @@ export class Platform {
   private async startAdminSession(u: AdminUser, meta: ReqMeta, limited: boolean, via: string) {
     const token = 'adm_' + randomHex(24);
     const now = this.now();
-    await this.store.put('adminSessions', { id: token, userId: u.id, expiresAt: now + 12 * 3600_000, lastAt: now, limited, ip: maskIp(meta.ip) });
+    const device = deviceLabel(meta.ua);
+    await this.store.put('adminSessions', { id: token, userId: u.id, expiresAt: now + 12 * 3600_000, lastAt: now, limited, ip: maskIp(meta.ip), createdAt: now, device });
     u.lastLoginAt = now;
+    // a sign-in from a network and browser this staff member hasn't used before: flagged in Security
+    const seenKey = `${maskIp(meta.ip)}|${device}`;
+    const seen = (u as AdminUser & { seenSignIns?: string[] }).seenSignIns ?? [];
+    if (!seen.includes(seenKey)) {
+      if (seen.length) await this.audit(u.email, 'admin.newSignIn', u.email, { ip: maskIp(meta.ip), device });
+      (u as AdminUser & { seenSignIns?: string[] }).seenSignIns = [...seen, seenKey].slice(-12);
+    }
     Object.assign(u, { loginFails: 0, lockedUntil: undefined });
     await this.store.put('admins', u);
     await this.audit(u.email, 'admin.login', u.email, { via, ip: maskIp(meta.ip), device: deviceLabel(meta.ua) });
@@ -4743,13 +4758,68 @@ export class Platform {
     return (await this.store.list('admins', { desc: false })).map(safeUser);
   }
 
+  // ------------------------------------------------------------------ sign-in protection
+  /**
+   * Attacks on sign-in: wrong passwords from one address across many accounts (credential stuffing) block
+   * that address for an hour. Counted in memory per server; the totals by hour feed Security in the back office.
+   */
+  private authFails = new Map<string, { at: number; who: string }[]>();
+  private blockedIps = new Map<string, { until: number; fails: number; accounts: number }>();
+  private failHours = new Map<number, number>();
+  private botCheck = false;
+  setBotCheck(on: boolean) {
+    this.botCheck = on;
+  }
+  private ipGate(meta: ReqMeta) {
+    const ip = meta.ip ?? '';
+    const b = ip ? this.blockedIps.get(ip) : undefined;
+    if (b && b.until > this.now()) throw new PlatformError('RATE_LIMITED', 'too many failed sign-ins from your network: try again later');
+    if (b) this.blockedIps.delete(ip);
+  }
+  private async noteAuthFail(meta: ReqMeta, who: string) {
+    const now = this.now();
+    const hour = Math.floor(now / 3_600_000) * 3_600_000;
+    this.failHours.set(hour, (this.failHours.get(hour) ?? 0) + 1);
+    for (const k of this.failHours.keys()) if (k < hour - 7 * 86_400_000) this.failHours.delete(k);
+    const ip = meta.ip ?? '';
+    if (!ip) return;
+    const list = (this.authFails.get(ip) ?? []).filter((x) => x.at > now - 600_000);
+    list.push({ at: now, who: who.toLowerCase() });
+    this.authFails.set(ip, list);
+    const accounts = new Set(list.map((x) => x.who)).size;
+    // 20 wrong tries in 10 minutes, or 6 different accounts tried: an attack, not a forgetful player
+    if (list.length >= 20 || accounts >= 6) {
+      this.blockedIps.set(ip, { until: now + 3_600_000, fails: list.length, accounts });
+      this.authFails.delete(ip);
+      await this.audit('system', 'security.ipBlocked', maskIp(ip), { fails: list.length, accounts });
+    }
+  }
+  /** staff may only sign in from the listed addresses (exact, or a prefix ending in . or *) */
+  private async staffIpOk(meta: ReqMeta) {
+    const allow = (await this.settings()).security?.staffIps ?? [];
+    if (!allow.length) return true;
+    const ip = (meta.ip ?? '').replace(/^::ffff:/, '');
+    return allow.some((a) => (a.endsWith('*') || a.endsWith('.') ? ip.startsWith(a.replace(/\*$/, '')) : ip === a));
+  }
+
   async login(email: string, password: string, code?: string, meta: ReqMeta = {}) {
+    this.ipGate(meta);
+    if (!(await this.staffIpOk(meta))) {
+      await this.audit('system', 'security.staffIpRefused', email.trim().toLowerCase(), { ip: maskIp(meta.ip) });
+      throw new PlatformError('FORBIDDEN', 'the back office can’t be reached from this network');
+    }
     const [u] = await this.store.list('admins', { where: { email: email.trim().toLowerCase() } as Partial<AdminUser> });
     if (!u || u.disabled) {
       await verifyPassword(String(password ?? ''), { passwordHash: 'x', salt: '00', pwIter: PW_ITER }).catch(() => undefined);
+      await this.noteAuthFail(meta, email);
       throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
     }
-    await this.signIn(u, password, code, (x) => this.store.put('admins', x as AdminUser));
+    try {
+      await this.signIn(u, password, code, (x) => this.store.put('admins', x as AdminUser));
+    } catch (e) {
+      if (e instanceof PlatformError && e.code === 'UNAUTHORIZED') await this.noteAuthFail(meta, email);
+      throw e;
+    }
     // staff must have a second factor: without one, the session can only set one up
     const limited = !!this.opts.requireStaffMfa && !u.tfaSecret && (await this.credsOf('admin', u.id)).length === 0;
     return this.startAdminSession(u, meta, limited, 'password');
@@ -4760,7 +4830,8 @@ export class Platform {
     if (!token) throw new PlatformError('UNAUTHORIZED');
     const s = await this.store.get('adminSessions', token);
     const now = this.now();
-    if (!s || s.expiresAt < now || (s.lastAt && now - s.lastAt > 3600_000)) {
+    const idleMs = ((await this.settings()).security?.idleMin ?? 60) * 60_000;
+    if (!s || s.expiresAt < now || (s.lastAt && now - s.lastAt > idleMs)) {
       if (s) await this.store.del('adminSessions', token);
       throw new PlatformError('UNAUTHORIZED', 'your session ended: sign in again');
     }
@@ -4773,6 +4844,67 @@ export class Platform {
 
   async logout(token: string) {
     await this.store.del('adminSessions', token);
+  }
+
+  /** System → Security: who can get in, from where, and who's been trying */
+  async securityOverview(myToken?: string, meta: ReqMeta = {}) {
+    const now = this.now();
+    const sec = (await this.settings()).security ?? {};
+    const admins = (await this.store.list('admins', { desc: false })) as AdminUser[];
+    const sessions = ((await this.store.list('adminSessions', { limit: 1000 })) as AdminSession[]).filter((x) => x.expiresAt > now);
+    const creds = await Promise.all(admins.map((a) => this.credsOf('admin', a.id).then((c) => c.length)));
+    const audit = (await this.store.list('audit', { from: now - 14 * 86_400_000, desc: true, limit: 5000 })) as AuditEntry[];
+    const signIns = audit.filter((a) => a.action === 'admin.login' || a.action === 'admin.newSignIn' || a.action === 'security.staffIpRefused').slice(0, 60);
+    const blocks = audit.filter((a) => a.action === 'security.ipBlocked').slice(0, 40);
+    const hour = Math.floor(now / 3_600_000) * 3_600_000;
+    const fails = Array.from({ length: 24 }, (_, i) => ({ hour: hour - (23 - i) * 3_600_000, fails: this.failHours.get(hour - (23 - i) * 3_600_000) ?? 0 }));
+    const blocked = [...this.blockedIps.entries()].filter(([, b]) => b.until > now).map(([ip, b]) => ({ key: encodeURIComponent(ip), ip: maskIp(ip), ...b }));
+    return {
+      myIp: maskIp(meta.ip),
+      myIpRaw: (meta.ip ?? '').replace(/^::ffff:/, ''),
+      settings: { staffIps: sec.staffIps ?? [], idleMin: sec.idleMin ?? 60 },
+      botCheck: this.botCheck,
+      staffMfaRequired: !!this.opts.requireStaffMfa,
+      staff: admins.map((a, i) => ({ id: a.id, name: a.name, email: a.email, role: a.role, disabled: !!a.disabled, tfa: !!a.tfaSecret, passkeys: creds[i] ?? 0, lastLoginAt: a.lastLoginAt ?? null })),
+      sessions: sessions.map((x) => ({ key: x.id.slice(-8), mine: x.id === myToken, who: admins.find((a) => a.id === x.userId)?.email ?? '?', ip: x.ip ?? '', device: x.device ?? '', createdAt: x.createdAt ?? null, lastAt: x.lastAt ?? null, limited: !!x.limited })),
+      signIns: signIns.map((a) => ({ at: a.at, action: a.action, who: a.target, detail: a.detail })),
+      blocks: blocks.map((a) => ({ at: a.at, ip: a.target, detail: a.detail })),
+      fails,
+      blocked,
+    };
+  }
+  async revokeStaffSession(key: string, myToken: string | undefined, actor: string) {
+    const all = (await this.store.list('adminSessions', { limit: 1000 })) as AdminSession[];
+    const hit = key === 'all' ? all.filter((x) => x.id !== myToken) : all.filter((x) => x.id.slice(-8) === key && x.id !== myToken);
+    for (const x of hit) await this.store.del('adminSessions', x.id);
+    await this.audit(actor, 'security.sessionsRevoked', key === 'all' ? 'all other sessions' : key, { count: hit.length });
+    return { revoked: hit.length };
+  }
+  async unblockIp(key: string, actor: string) {
+    const ip = decodeURIComponent(key);
+    this.blockedIps.delete(ip);
+    await this.audit(actor, 'security.ipUnblocked', maskIp(ip));
+    return { ok: true };
+  }
+  async updateSecurity(patch: { staffIps?: string[]; idleMin?: number }, actor: string, meta: ReqMeta = {}) {
+    const cur = await this.settings();
+    const sec = { ...(cur.security ?? {}) };
+    if (patch.staffIps) {
+      const list = patch.staffIps.map((x) => String(x).trim()).filter(Boolean).slice(0, 50);
+      for (const a of list) if (!/^[0-9a-f:.]+\*?$/i.test(a)) throw new PlatformError('BAD_REQUEST', `"${a}" isn’t an IP address or prefix`);
+      const ip = (meta.ip ?? '').replace(/^::ffff:/, '');
+      // never lock yourself out: the list must include where you're signed in from now
+      if (list.length && !list.some((a) => (a.endsWith('*') || a.endsWith('.') ? ip.startsWith(a.replace(/\*$/, '')) : ip === a))) throw new PlatformError('BAD_REQUEST', 'add the address you’re using now first, or you’d lock yourself out');
+      sec.staffIps = list;
+    }
+    if (patch.idleMin !== undefined) {
+      const m = Math.round(Number(patch.idleMin));
+      if (![15, 30, 60, 120].includes(m)) throw new PlatformError('BAD_REQUEST', 'idle time: 15, 30, 60 or 120 minutes');
+      sec.idleMin = m;
+    }
+    await this.store.put('settings', { ...cur, security: sec, id: 'global' });
+    await this.audit(actor, 'security.update', 'settings', { staffIps: sec.staffIps?.length ?? 0, idleMin: sec.idleMin });
+    return sec;
   }
 
   // ------------------------------------------------------------------ interrupted rounds

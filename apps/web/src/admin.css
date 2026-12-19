@@ -1071,3 +1071,13 @@ body.bo .empty { padding: 22px 18px; text-align: left; color: var(--text-2); fon
 body.bo form.card.acc > .card-h { padding: 16px 20px; }
 body.bo textarea { font-family: inherit; font-size: 13.5px; line-height: 1.5; }
 body.bo .fcols { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+
+/* System → Security */
+body.bo .sc-list { list-style: none; margin: 0; padding: 0; }
+body.bo .sc-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+body.bo .sc-row:first-child { border-top: 0; }
+body.bo .sc-row .pill { justify-self: start; }
+body.bo .sc-row b { display: block; font-weight: 500; }
+body.bo .sc-row .small { display: block; margin-top: 2px; }
+body.bo .sc-note { margin: 12px 0 0; }
+body.bo textarea.inp { width: 100%; min-height: 120px; resize: vertical; margin: 10px 0 4px; }

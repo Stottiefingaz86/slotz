@@ -123,7 +123,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['content', 'Lobby layout', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
-  { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
+  { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
@@ -343,6 +343,7 @@ async function route() {
     else if (page === 'bonuscost') await bonusCostPage();
     else if (page === 'gameperf') await gamePerfPage();
     else if (page === 'health') await healthPage();
+    else if (page === 'security') await securityPage();
     else if (page === 'risk') await riskPage(q);
     else if (page === 'footer') await footerPage();
     else if (page === 'retention') await retentionPage();
@@ -3472,6 +3473,123 @@ async function healthPage() {
       void healthPage();
     }),
   );
+}
+
+/** System → Security: who can get into the back office, from where, and who's been trying to get in */
+async function securityPage() {
+  title('Security');
+  type Sec = {
+    myIp: string; myIpRaw: string; settings: { staffIps: string[]; idleMin: number }; botCheck: boolean; staffMfaRequired: boolean;
+    staff: { id: string; name: string; email: string; role: string; disabled: boolean; tfa: boolean; passkeys: number; lastLoginAt: number | null }[];
+    sessions: { key: string; mine: boolean; who: string; ip: string; device: string; createdAt: number | null; lastAt: number | null; limited: boolean }[];
+    signIns: { at: number; action: string; who: string; detail?: Record<string, unknown> }[];
+    blocks: { at: number; ip: string; detail?: Record<string, unknown> }[];
+    fails: { hour: number; fails: number }[];
+    blocked: { key: string; ip: string; until: number; fails: number; accounts: number }[];
+  };
+  const d = await call<Sec>('securityOverview');
+  const active = d.staff.filter((x) => !x.disabled);
+  const no2fa = active.filter((x) => !x.tfa && !x.passkeys);
+  const fails24 = d.fails.reduce((a, r) => a + r.fails, 0);
+  const allow = d.settings.staffIps;
+  const check = (ok: boolean, t: string, sub: string, fix = '') =>
+    `<li class="sc-row"><span class="pill ${ok ? 'ok' : 'warn'}">${ok ? 'On' : 'Off'}</span><div><b>${t}</b><span class="muted small">${sub}</span></div>${fix}</li>`;
+  const factor = (x: Sec['staff'][number]) => (x.passkeys ? `Passkey${x.passkeys > 1 ? ` ×${x.passkeys}` : ''}${x.tfa ? ' + app' : ''}` : x.tfa ? 'Authenticator app' : '');
+  page(`
+    <div class="page-h"><p class="muted">Who can sign in to the back office, from where, and who's been trying. Players get the same lockouts and attack blocking.</p></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Staff with 2-step</span><b class="${no2fa.length ? 'neg' : ''}">${active.length - no2fa.length} of ${active.length}</b><span class="delta muted">${no2fa.length ? `${no2fa.length} can only set it up until they do` : 'everyone is protected'}</span></div>
+      <div class="kpi"><span>Signed in now</span><b>${num(d.sessions.length)}</b><span class="delta muted">staff sessions open</span></div>
+      <div class="kpi"><span>Failed sign-ins</span><b class="${fails24 > 50 ? 'neg' : ''}">${num(fails24)}</b><span class="delta muted">last 24 hours, players and staff</span></div>
+      <div class="kpi"><span>Networks blocked</span><b class="${d.blocked.length ? 'neg' : ''}">${num(d.blocked.length)}</b><span class="delta muted">${d.blocks.length} blocks in 14 days</span></div>
+    </section>
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>Protection</h2></div>
+        <ul class="sc-list">
+          ${check(d.staffMfaRequired, '2-step sign-in required for staff', 'Authenticator app or passkey. Without one, staff can only set it up.')}
+          ${check(true, 'Account lockout', '8 wrong passwords locks the account for 15 minutes.')}
+          ${check(true, 'Attack blocking', 'A network with 20 wrong tries in 10 minutes, or tries on 6 different accounts, is blocked for an hour.')}
+          ${check(d.botCheck, 'Robot check on sign-in and sign-up', d.botCheck ? 'Cloudflare Turnstile.' : 'Add a free Cloudflare Turnstile key to the server settings on Render (TURNSTILE_SECRET and TURNSTILE_SITE_KEY).')}
+          ${check(true, 'Leaked password check', 'New passwords found in known data breaches are refused.')}
+          ${check(allow.length > 0, 'Staff sign-in from your networks only', allow.length ? `${allow.length} address${allow.length > 1 ? 'es' : ''} allowed.` : 'Anyone with a staff password and 2-step can sign in from anywhere.', '<button class="btn ghost sm" data-ips>Edit</button>')}
+          ${check(true, `Idle sign-out after ${d.settings.idleMin} minutes`, 'Staff are signed out when they stop using the back office.', `<select class="sel sm" data-idle>${[15, 30, 60, 120].map((m) => `<option value="${m}" ${m === d.settings.idleMin ? 'selected' : ''}>${m} min</option>`).join('')}</select>`)}
+        </ul></div>
+      <div class="card"><div class="card-h"><h2>Failed sign-ins</h2><span class="muted small">Last 24 hours</span></div><div class="chart" data-fails></div>
+        ${d.blocked.length ? `<table class="tbl"><thead><tr><th>Blocked network</th><th>Tries</th><th>Accounts</th><th>Until</th><th></th></tr></thead><tbody>${d.blocked.map((b) => `<tr><td class="mono">${esc(b.ip)}</td><td>${num(b.fails)}</td><td>${num(b.accounts)}</td><td>${dateTime(b.until)}</td><td><button class="btn ghost sm" data-unblock="${esc(b.key)}">Unblock</button></td></tr>`).join('')}</tbody></table>` : `<p class="muted small sc-note">No network is blocked right now.</p>`}
+      </div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Staff</h2><span class="muted small">Change roles or remove staff in Team & settings</span></div>
+      <table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>2-step</th><th>Last sign-in</th></tr></thead><tbody>
+      ${d.staff.map((x) => `<tr class="${x.disabled ? 'muted' : ''}"><td>${esc(x.name || x.email)}<div class="muted small">${esc(x.email)}</div></td><td>${esc(x.role)}</td><td>${x.disabled ? '<span class="pill">Removed</span>' : factor(x) ? `<span class="pill ok">${esc(factor(x))}</span>` : '<span class="pill bad">Not set up</span>'}</td><td class="muted">${x.lastLoginAt ? dateTime(x.lastLoginAt) : 'Never'}</td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="card"><div class="card-h"><h2>Signed in now</h2>${d.sessions.filter((x) => !x.mine).length ? '<button class="btn ghost sm" data-revoke="all">Sign out everyone else</button>' : ''}</div>
+      <table class="tbl"><thead><tr><th>Who</th><th>Browser</th><th>Network</th><th>Signed in</th><th>Last active</th><th></th></tr></thead><tbody>
+      ${d.sessions.map((x) => `<tr><td>${esc(x.who)}${x.mine ? ' <span class="pill">You</span>' : ''}${x.limited ? ' <span class="pill warn">Setting up 2-step</span>' : ''}</td><td>${esc(x.device || '—')}</td><td class="mono">${esc(x.ip || '—')}</td><td class="muted">${x.createdAt ? dateTime(x.createdAt) : '—'}</td><td class="muted">${x.lastAt ? ago(x.lastAt) : '—'}</td><td>${x.mine ? '' : `<button class="btn ghost sm" data-revoke="${esc(x.key)}">Sign out</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="empty small">Nobody is signed in.</td></tr>'}
+      </tbody></table></div>
+    <div class="card"><div class="card-h"><h2>Staff sign-ins</h2><span class="muted small">Last 14 days</span></div>
+      <table class="tbl"><thead><tr><th>When</th><th>Who</th><th>What happened</th><th>Where</th></tr></thead><tbody>
+      ${d.signIns.map((a) => {
+        const what = a.action === 'admin.newSignIn' ? '<span class="pill warn">New browser or network</span>' : a.action === 'security.staffIpRefused' ? '<span class="pill bad">Refused: network not allowed</span>' : 'Signed in';
+        const det = a.detail ?? {};
+        return `<tr><td class="muted nowrap">${dateTime(a.at)}</td><td>${esc(a.who)}</td><td>${what}</td><td class="muted">${esc([det.device, det.ip].filter(Boolean).join(', '))}</td></tr>`;
+      }).join('') || '<tr><td colspan="4" class="empty small">No staff sign-ins yet.</td></tr>'}
+      </tbody></table></div>`);
+  const host = document.querySelector<HTMLElement>('[data-fails]');
+  if (host) barChart(host, d.fails.map((r) => ({ label: `${String(new Date(r.hour).getHours()).padStart(2, '0')}:00`, value: r.fails })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'fails', height: 160 });
+  $$('[data-revoke]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const all = b.dataset.revoke === 'all';
+      if (!(await confirmDialog(all ? 'Sign out every other staff session now?' : 'Sign out this session now?', 'Sign out'))) return;
+      try {
+        const r = await call<{ revoked: number }>('revokeStaffSession', { key: b.dataset.revoke });
+        toast(`${r.revoked} session${r.revoked === 1 ? '' : 's'} signed out`, 'ok');
+        void securityPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
+  $$('[data-unblock]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        await call('unblockIp', { key: b.dataset.unblock });
+        toast('Network unblocked', 'ok');
+        void securityPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
+  $('[data-idle]')?.addEventListener('change', async (e) => {
+    try {
+      await call('updateSecurity', { idleMin: Number((e.target as HTMLSelectElement).value) });
+      toast('Idle sign-out saved', 'ok');
+      void securityPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+  $('[data-ips]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">Staff sign-in</span><h3>Allowed networks</h3>
+      <p class="muted small">One IP address per line, or a prefix ending in * for a whole office range. Leave empty to allow anywhere. Your address now is <b class="mono">${esc(d.myIpRaw || 'unknown')}</b>, and it must be on the list.</p>
+      <textarea class="inp mono" rows="6" data-iplist placeholder="203.0.113.10&#10;198.51.100.*">${esc(allow.join('\n'))}</textarea>
+      <div class="row-btns">${d.myIpRaw ? '<button class="btn ghost sm" data-addme>Add my address</button>' : ''}<span class="grow"></span><button class="btn ghost sm" data-no>Cancel</button><button class="btn gold sm" data-save>Save</button></div>`);
+    const ta = panel.querySelector<HTMLTextAreaElement>('[data-iplist]')!;
+    panel.querySelector('[data-addme]')?.addEventListener('click', () => {
+      if (!ta.value.split('\n').map((x) => x.trim()).includes(d.myIpRaw)) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + d.myIpRaw;
+    });
+    panel.querySelector('[data-no]')!.addEventListener('click', close);
+    panel.querySelector('[data-save]')!.addEventListener('click', async () => {
+      try {
+        await call('updateSecurity', { staffIps: ta.value.split('\n').map((x) => x.trim()).filter(Boolean) });
+        close();
+        toast('Allowed networks saved', 'ok');
+        void securityPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
 }
 
 let retWeeks = 8;

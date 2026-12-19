@@ -62,6 +62,7 @@ const platform = new Platform({
   requireStaffMfa: process.env.STAFF_MFA !== 'off',
 });
 platform.setServerStats(serverStats);
+platform.setBotCheck(!!process.env.TURNSTILE_SECRET);
 
 // ------------------------------------------------------------------ bootstrap
 

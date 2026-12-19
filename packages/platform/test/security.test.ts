@@ -145,3 +145,24 @@ describe('Player 360', () => {
     await expect(dispatch(p, 'lobby', 'testDeposit', { amountUsd: 5 }, back.playerToken)).rejects.toThrow(/Sign in/);
   });
 });
+
+describe('sign-in attacks and staff networks', () => {
+  it('blocks a network trying many accounts, and only that network', async () => {
+    const p = await server();
+    await reg(p, 'ann@raw.test');
+    const bad = { ip: '203.0.113.9' };
+    for (let i = 0; i < 6; i++) await expect(p.loginPlayer(HOUSE, `x${i}@raw.test`, 'wrongwrong1', undefined, bad)).rejects.toThrow(/wrong email or password/);
+    // the right password from that network is refused now; another network still gets in
+    await expect(p.loginPlayer(HOUSE, 'ann@raw.test', 'longenough1', undefined, bad)).rejects.toThrow(/too many failed sign-ins/);
+    await expect(p.loginPlayer(HOUSE, 'ann@raw.test', 'longenough1', undefined, { ip: '198.51.100.4' })).resolves.toBeTruthy();
+  });
+
+  it('lets staff sign in only from allowed networks, and never locks out the person setting it', async () => {
+    const p = await server();
+    await p.setupOwner({ email: 'boss@raw.test', name: 'Boss', password: 'longenough-pass1' });
+    await expect(p.updateSecurity({ staffIps: ['10.0.0.1'] }, 'boss@raw.test', { ip: '192.0.2.7' })).rejects.toThrow(/lock yourself out/);
+    await p.updateSecurity({ staffIps: ['192.0.2.*'] }, 'boss@raw.test', { ip: '192.0.2.7' });
+    await expect(p.login('boss@raw.test', 'longenough-pass1', undefined, { ip: '198.51.100.4' })).rejects.toThrow(/this network/);
+    await expect(p.login('boss@raw.test', 'longenough-pass1', undefined, { ip: '192.0.2.50' })).resolves.toBeTruthy();
+  });
+});

@@ -249,6 +249,10 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     return { id, ...r };
   }),
   setPlayerBlocked: A('players:write', (p, a, c) => p.setPlayerBlocked(a.id, !!a.blocked, c.user!.email, String(a.reason ?? ''), a.kind === 'closed' || a.kind === 'excluded' ? a.kind : 'suspended', a.until ? Number(a.until) : undefined)),
+  securityOverview: A('settings:write', (p, _a, c) => p.securityOverview(c.token, c.meta)),
+  revokeStaffSession: A('settings:write', (p, a, c) => p.revokeStaffSession(String(a.key ?? ''), c.token, c.user!.email)),
+  unblockIp: A('settings:write', (p, a, c) => p.unblockIp(String(a.key ?? ''), c.user!.email)),
+  updateSecurity: A('settings:write', (p, a, c) => p.updateSecurity({ staffIps: Array.isArray(a.staffIps) ? a.staffIps : undefined, idleMin: a.idleMin }, c.user!.email, c.meta)),
   riskOverview: A('read', (p, a) => p.riskOverview({ bigWinUsd: a.bigWinUsd ? Number(a.bigWinUsd) : undefined, days: a.days ? Number(a.days) : undefined })),
   playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
   /** Player 360: the whole account on one page */
