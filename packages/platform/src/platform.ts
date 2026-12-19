@@ -7087,8 +7087,10 @@ export class Platform {
   private async segPlayers() {
     if (this.segPool && this.now() - this.segPool.at < 120_000) return this.segPool.list;
     const all = (await this.store.list('players', { where: { operatorId: 'house' } as Partial<Player>, limit: 2_000_000 })) as Player[];
-    this.segSkip = new Set(all.filter((p) => p.test || p.erasedAt).map((p) => p.id));
-    const players = all.filter((p) => !p.test && !p.erasedAt);
+    // visitors who only played for fun (a guest id, no account) aren't players for marketing
+    const out = (p: Player) => !!(p.test || p.erasedAt || (p.externalId.startsWith('guest-') && !p.email));
+    this.segSkip = new Set(all.filter(out).map((p) => p.id));
+    const players = all.filter((p) => !out(p));
     const profs = new Map(((await this.store.list('profiles', { where: { operatorId: 'house' } as Partial<PlayerProfile>, limit: 2_000_000 })) as PlayerProfile[]).map((x) => [x.playerId, x]));
     const list = players.map((p) => ({ p, prof: profs.get(p.id) }));
     this.segPool = { at: this.now(), list };
