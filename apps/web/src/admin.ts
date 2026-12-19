@@ -171,6 +171,9 @@ function bindCountryPickers(root: ParentNode) {
       const hits = ISO2.filter((c) => !sel.has(c) && (!q || c.toLowerCase() === q.toLowerCase() || countryName(c).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => countryName(a).localeCompare(countryName(b)));
       menu.innerHTML = hits.map((c) => `<button type="button" data-add="${c}">${flagOf(c)} ${esc(countryName(c))} <span class="muted">${c}</span></button>`).join('') || '<span class="muted small cp-none">No country found</span>';
       menu.hidden = false;
+      // opens upward when there isn't room below, so it never hangs off the page
+      const r = box.getBoundingClientRect();
+      menu.classList.toggle('up', innerHeight - r.bottom < 300 && r.top > 300);
     };
     // a drop-down of every country as soon as the box is clicked; typing narrows it
     inp?.addEventListener('input', () => list(inp.value.trim()));
@@ -375,7 +378,7 @@ function renderAreaMenu(page: string) {
 function setupView(err = '') {
   $('#app').innerHTML = `<div class="login">
     <form class="login-card" data-setup>
-      <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Back office</span></div>
+      <div class="brand"><img class="logo" src="../brand/raw-studio-logo3.png" alt="Raw Studio"><span class="tag">Back office</span></div>
       <h1>Set up your back office</h1>
       <p class="lede">This is the Beta: no demo staff, players or activity. Create the owner account; you can add your team after.</p>
       <label>Your name<input name="name" autocomplete="name" required></label>
@@ -409,7 +412,7 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
       .catch(() => undefined);
   $('#app').innerHTML = `<div class="login">
     <form class="login-card" data-login>
-      <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Back office</span></div>
+      <div class="brand"><img class="logo" src="../brand/raw-studio-logo3.png" alt="Raw Studio"><span class="tag">Back office</span></div>
       <h1>Sign in</h1>
       <p class="lede">Games, operators, players and maths in one place.</p>
       <label>Email<input name="email" type="email" autocomplete="username" required value="${esc(keep?.email ?? (demo ? 'owner@slotzi.dev' : ''))}"></label>
@@ -460,7 +463,7 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
 function layout() {
   $('#app').innerHTML = `
   <aside class="nav">
-    <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Office</span></div>
+    <div class="brand"><img class="logo" src="../brand/raw-studio-logo3.png" alt="Raw Studio"><span class="tag">Office</span></div>
     <div class="nav-cols">
       <nav data-area-menu aria-label="Back office"></nav>
     </div>
@@ -4499,7 +4502,7 @@ async function alertsPage() {
 }
 
 let affRange = 30;
-type Aff = { code: string; name: string; email?: string; deal: 'revshare' | 'cpa' | 'hybrid'; revsharePct: number; cpaUsd: number; cpaMinUsd: number; active: boolean; clicks: number; createdAt: number; note?: string };
+type Aff = { code: string; name: string; email?: string; deal: 'revshare' | 'cpa' | 'hybrid'; revsharePct: number; cpaUsd: number; cpaMinUsd: number; active: boolean; clicks: number; createdAt: number; note?: string; contact?: string; company?: string; website?: string; country?: string; regNo?: string; taxId?: string; address?: string; media?: { label: string; url: string }[]; payout?: { method: string; currency: string; details: string }; portal?: { status: 'invited' | 'active'; invitedAt?: number; lastLoginAt?: number } };
 /** Marketing → Affiliates: partners who send players, their deals, and what each one brings in and is owed */
 async function affiliatesPage() {
   title('Affiliates');
@@ -4528,7 +4531,7 @@ async function affiliatesPage() {
       <div class="card"><div class="card-h"><h2>Commission by affiliate</h2></div><div class="chart" data-af-chart></div></div>
     </section>
     <div class="card">${list.length ? `<table class="tbl"><thead><tr><th>Affiliate</th><th>Deal</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">First deposits</th><th class="r">Deposits</th><th class="r">NGR</th><th class="r">Commission</th><th></th></tr></thead><tbody>
-      ${rep.rows.map((r) => { const a = list.find((x) => x.code === r.code)!; return `<tr class="${a.active ? '' : 'muted'}"><td><b>${esc(a.name)}</b>${a.active ? '' : ' <span class="pill">Paused</span>'}<div class="muted small mono">${esc(site)}/?a=${esc(a.code)}</div></td><td class="small">${esc(dealTxt(a))}</td><td class="r num">${num(a.clicks)}</td><td class="r num">${num(r.signups)}</td><td class="r num">${num(r.ftds)}</td><td class="r num">${$u(r.depositsUsd)}</td><td class="r num ${r.ngrUsd < 0 ? 'neg' : ''}">${$u(r.ngrUsd)}</td><td class="r num"><b>${$u(r.commissionUsd)}</b></td><td class="r nowrap"><button class="btn ghost sm" data-aff-copy="${esc(`${site}/?a=${a.code}`)}">Copy link</button>${w ? ` <button class="btn ghost sm" data-aff-edit="${esc(a.code)}">Edit</button>` : ''}</td></tr>`; }).join('')}
+      ${rep.rows.map((r) => { const a = list.find((x) => x.code === r.code)!; return `<tr class="${a.active ? '' : 'muted'}"><td><b>${esc(a.name)}</b>${a.active ? '' : ' <span class="pill">Paused</span>'}<div class="muted small">ID <span class="mono">${esc(a.code)}</span> · ${a.portal?.status === 'active' ? `partner area: last in ${a.portal.lastLoginAt ? ago(a.portal.lastLoginAt) : '—'}` : a.portal?.status === 'invited' ? 'invited, not signed in yet' : 'not invited yet'}</div></td><td class="small">${esc(dealTxt(a))}</td><td class="r num">${num(a.clicks)}</td><td class="r num">${num(r.signups)}</td><td class="r num">${num(r.ftds)}</td><td class="r num">${$u(r.depositsUsd)}</td><td class="r num ${r.ngrUsd < 0 ? 'neg' : ''}">${$u(r.ngrUsd)}</td><td class="r num"><b>${$u(r.commissionUsd)}</b></td><td class="r nowrap"><button class="btn ghost sm" data-aff-copy="${esc(`${site}/?a=${a.code}`)}">Copy link</button>${w ? ` <button class="btn ghost sm" data-aff-invite="${esc(a.code)}">${a.portal ? 'Re-invite' : 'Invite'}</button> <button class="btn ghost sm" data-aff-edit="${esc(a.code)}">Edit</button>` : ''}</td></tr>`; }).join('')}
     </tbody></table><p class="muted small">Clicks count once per browser. Sign-ups and first deposits are in the period; their players' NGR is everything they played in it.</p>` : `<div class="empty small">No affiliates yet. Add one to get their link.</div>`}</div>`);
   const host = document.querySelector<HTMLElement>('[data-af-chart]');
   if (host && !rep.rows.length) host.innerHTML = '<div class="empty small">Commission shows here once you add affiliates.</div>';
@@ -4536,35 +4539,81 @@ async function affiliatesPage() {
   $$('[data-afr]').forEach((b) => b.addEventListener('click', () => ((affRange = Number(b.dataset.afr)), void affiliatesPage())));
   $$('[data-aff-copy]').forEach((b) => b.addEventListener('click', () => void navigator.clipboard?.writeText(b.dataset.affCopy!).then(() => toast('Link copied', 'ok'))));
   const edit = (a?: Aff) => {
-    const { panel, close } = modal(`<span class="kicker">Affiliate</span><h3>${a ? `Edit ${esc(a.name)}` : 'Add an affiliate'}</h3>
-      <form class="form" data-aff-f>
-        <div class="pgrid">
-          <label>Name<input name="name" value="${esc(a?.name ?? '')}" maxlength="60" required></label>
-          <label>Code <small>goes in their link</small><input name="code" value="${esc(a?.code ?? '')}" maxlength="30" pattern="[a-zA-Z0-9-]{2,30}" required ${a ? 'readonly' : ''} placeholder="e.g. slotstreamer"></label>
-          <label>Email <small>optional</small><input name="email" type="email" value="${esc(a?.email ?? '')}"></label>
-          <label>Deal<select name="deal">${[['revshare', 'Revenue share'], ['cpa', 'CPA: per first deposit'], ['hybrid', 'Both']].map(([v, l]) => `<option value="${v}" ${(a?.deal ?? 'revshare') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label>Revenue share (% of NGR)<input name="revsharePct" type="number" min="0" max="60" step="0.5" value="${a?.revsharePct ?? 25}"></label>
-          <label>CPA ($ per first deposit)<input name="cpaUsd" type="number" min="0" step="5" value="${a?.cpaUsd ?? 0}"></label>
-          <label>CPA counts from a first deposit of ($)<input name="cpaMinUsd" type="number" min="0" step="5" value="${a?.cpaMinUsd ?? 20}"></label>
-          <label>Status<select name="active"><option value="1" ${a?.active !== false ? 'selected' : ''}>Active</option><option value="0" ${a?.active === false ? 'selected' : ''}>Paused: link stops counting</option></select></label>
-        </div>
-        <label>Notes<textarea name="note" rows="2" maxlength="300">${esc(a?.note ?? '')}</textarea></label>
-        <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save</button></div>
-      </form>`, { wide: true });
+    const nrow = (k: string, t: string, d: string, unit: string, v: number, attrs: string) => `<label class="sx-row"><span class="sx-t"><b>${t}</b><small>${d}</small></span><span class="sx-in${unit === '$' ? ' pre' : ''}"><input name="${k}" type="number" ${attrs} value="${v}" inputmode="decimal"><i>${unit}</i></span></label>`;
+    const media = a?.media?.length ? a.media : [{ label: '', url: '' }];
+    const mrow = (m: { label: string; url: string }) => `<div class="af-m"><input name="mlabel" placeholder="Twitch, YouTube, X, site…" maxlength="40" value="${esc(m.label)}"><input name="murl" placeholder="https://…" value="${esc(m.url)}"><button type="button" class="af-mx" data-af-mx aria-label="Remove">×</button></div>`;
+    const { panel, close } = modal(`<form class="sx" data-aff-f>
+        <div class="lo sx-head"><span class="lo-ic">${ic('players')}</span><h2>${a ? esc(a.name) : 'Add an affiliate'}</h2><p>${a ? `Affiliate ID <b class="mono">${esc(a.code)}</b>: it goes in every link of theirs.` : 'They get a generated affiliate ID for their links, and an invite to the partner area where they see their players, earnings and banners.'}</p></div>
+        <section class="sx-group sx-stack"><h4>Who they are</h4>
+          <div class="sx-two"><label>Name or brand<input name="name" value="${esc(a?.name ?? '')}" maxlength="60" required placeholder="e.g. Slot Streamer"></label><label>Contact person<input name="contact" value="${esc(a?.contact ?? '')}" maxlength="80"></label></div>
+          <label>Email <small>they sign in to the partner area with it</small><input name="email" type="email" required value="${esc(a?.email ?? '')}"></label>
+        </section>
+        <section class="sx-group sx-stack"><h4>Business details</h4>
+          <div class="sx-two"><label>Company<input name="company" value="${esc(a?.company ?? '')}" maxlength="120"></label><label>Website<input name="website" value="${esc(a?.website ?? '')}" placeholder="https://"></label></div>
+          <div class="sx-two"><label>Registration number<input name="regNo" value="${esc(a?.regNo ?? '')}" maxlength="60"></label><label>VAT / tax ID<input name="taxId" value="${esc(a?.taxId ?? '')}" maxlength="60"></label></div>
+          <div class="sx-two"><label>Country<select name="country"><option value="">—</option>${ISO2.map((c) => `<option value="${c}" ${a?.country === c ? 'selected' : ''}>${flagOf(c)} ${esc(countryName(c))}</option>`).sort((x, y) => x.replace(/<[^>]+>/g, '').slice(3).localeCompare(y.replace(/<[^>]+>/g, '').slice(3))).join('')}</select></label><label>Address<input name="address" value="${esc(a?.address ?? '')}" maxlength="300"></label></div>
+        </section>
+        <section class="sx-group sx-stack"><h4>Where they promote us</h4>
+          <div class="af-ms" data-af-ms>${media.map(mrow).join('')}</div>
+          <button type="button" class="btn ghost sm af-madd" data-af-madd>Add a link</button>
+        </section>
+        <section class="sx-group"><h4>Deal</h4>
+          <label class="sx-row"><span class="sx-t"><b>Type</b><small>How they earn</small></span><span class="sx-sel"><select name="deal" data-af-deal>${[['revshare', 'Revenue share'], ['cpa', 'CPA'], ['hybrid', 'Both']].map(([v, l]) => `<option value="${v}" ${(a?.deal ?? 'revshare') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>
+          <div data-af-rev>${nrow('revsharePct', 'Revenue share', 'Of the NGR their players make; a losing month isn’t charged back', '%', a?.revsharePct ?? 25, 'min="0" max="60" step="0.5"')}</div>
+          <div data-af-cpa>${nrow('cpaUsd', 'CPA', 'Paid for each first deposit', '$', a?.cpaUsd ?? 0, 'min="0" step="5"')}${nrow('cpaMinUsd', 'Counts from a first deposit of', 'Smaller first deposits don’t earn CPA', '$', a?.cpaMinUsd ?? 20, 'min="0" step="5"')}</div>
+          <label class="sx-row"><span class="sx-t"><b>Status</b><small>Paused links stop counting</small></span><span class="sx-sel"><select name="active"><option value="1" ${a?.active !== false ? 'selected' : ''}>Active</option><option value="0" ${a?.active === false ? 'selected' : ''}>Paused</option></select></span></label>
+        </section>
+        ${a?.payout ? `<div class="sx-note"><b>Payout details (set by them):</b> ${esc(a.payout.method === 'bank' ? 'Bank' : 'Crypto')} · ${esc(a.payout.currency)} · <span class="mono">${esc(a.payout.details)}</span></div>` : ''}
+        <section class="sx-group sx-stack"><h4>Notes</h4><label>Only staff see these<textarea name="note" rows="2" maxlength="300">${esc(a?.note ?? '')}</textarea></label></section>
+        <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${a ? 'Save' : 'Add affiliate'}</button></div>
+      </form>`);
+    panel.classList.add('sx-panel', 'af-panel');
+    const box = panel.querySelector<HTMLElement>('[data-af-ms]')!;
+    panel.querySelector('[data-af-madd]')!.addEventListener('click', () => box.querySelectorAll('.af-m').length < 12 && box.insertAdjacentHTML('beforeend', mrow({ label: '', url: '' })));
+    box.addEventListener('click', (e) => {
+      const x = (e.target as HTMLElement).closest('[data-af-mx]');
+      if (x) box.querySelectorAll('.af-m').length > 1 ? x.parentElement!.remove() : x.parentElement!.querySelectorAll('input').forEach((i) => (i.value = ''));
+    });
+    const deal = panel.querySelector<HTMLSelectElement>('[data-af-deal]')!;
+    const syncDeal = () => {
+      panel.querySelector<HTMLElement>('[data-af-rev]')!.hidden = deal.value === 'cpa';
+      panel.querySelector<HTMLElement>('[data-af-cpa]')!.hidden = deal.value === 'revshare';
+    };
+    syncDeal();
+    deal.addEventListener('change', syncDeal);
     panel.querySelector('[data-x]')!.addEventListener('click', close);
     panel.querySelector<HTMLFormElement>('[data-aff-f]')!.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target as HTMLFormElement).entries()) as Record<string, string>;
+      const fd = new FormData(e.target as HTMLFormElement);
+      const labels = fd.getAll('mlabel').map(String), urls = fd.getAll('murl').map(String);
+      const f = Object.fromEntries([...fd.entries()].filter(([k]) => k !== 'mlabel' && k !== 'murl')) as Record<string, string>;
       try {
-        await call('saveAffiliate', { affiliate: { ...f, code: String(f.code ?? '').toLowerCase(), active: f.active === '1', revsharePct: Number(f.revsharePct), cpaUsd: Number(f.cpaUsd), cpaMinUsd: Number(f.cpaMinUsd) } });
+        const saved = await call<Aff>('saveAffiliate', { affiliate: { ...f, code: a?.code, active: f.active === '1', revsharePct: Number(f.revsharePct ?? a?.revsharePct ?? 25), cpaUsd: Number(f.cpaUsd ?? a?.cpaUsd ?? 0), cpaMinUsd: Number(f.cpaMinUsd ?? a?.cpaMinUsd ?? 20), media: urls.map((u, i) => ({ label: labels[i] ?? '', url: u })).filter((m) => m.url.trim()) } });
         close();
-        toast('Affiliate saved', 'ok');
-        void affiliatesPage();
+        toast(a ? 'Affiliate saved' : `Affiliate added: ID ${saved.code}`, 'ok');
+        if (!a) void invite(saved.code);
+        else void affiliatesPage();
       } catch (er) {
         toast(errMsg(er), 'err');
       }
     });
   };
+  /** an invite to the partner area: emailed when email is set up; the link is shown to copy either way */
+  const invite = async (code: string) => {
+    try {
+      const r = await call<{ path: string; mailed: boolean; expiresAt: number }>('affiliateInvite', { code });
+      const link = new URL(`../${r.path}`, location.href).href;
+      const { panel, close } = modal(`<div class="lo"><span class="lo-ic">${ic('players')}</span><h2>Partner area invite</h2><p>${r.mailed ? 'We emailed them this link.' : 'Send them this link.'} It lets them set a password and works for 7 days, once.</p>
+        <div class="af-link"><code>${esc(link)}</code></div>
+        <div class="lo-btns"><button class="lo-cancel" data-x>Done</button><button class="lo-go" data-copy>Copy link</button></div></div>`);
+      panel.classList.add('sx-panel');
+      panel.querySelector('[data-x]')!.addEventListener('click', () => (close(), void affiliatesPage()));
+      panel.querySelector('[data-copy]')!.addEventListener('click', () => void navigator.clipboard?.writeText(link).then(() => toast('Invite link copied', 'ok')));
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  };
+  $$('[data-aff-invite]').forEach((b) => b.addEventListener('click', () => void invite(b.dataset.affInvite!)));
   $('[data-aff-new]')?.addEventListener('click', () => edit());
   $$('[data-aff-edit]').forEach((b) => b.addEventListener('click', () => edit(list.find((x) => x.code === b.dataset.affEdit))));
 }
@@ -5032,9 +5081,15 @@ function biDelta(c: number | null, p: number | null, goodUp = true, points = fal
 const biKpi = (label: string, value: string, delta: string, hint: string) => `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${value}</b>${delta}</div>`;
 const biPeriod = (r: BiReport) => (r.days === 1 ? 'Today so far, against yesterday' : `Last ${r.days} days, against the ${r.days} days before`);
 
+/** minutes as a short duration: 45 min, 3.2 h, 2.5 days */
+const dur = (m: number | null) => (m == null ? '—' : m < 90 ? `${Math.max(1, Math.round(m))} min` : m < 48 * 60 ? `${(m / 60).toFixed(1)} h` : `${(m / 1440).toFixed(1)} days`);
+
 async function ceoPage() {
   title('Performance');
-  const r = await call<BiReport>('biReport', { days: biDays });
+  const [r, ev] = await Promise.all([
+    call<BiReport>('biReport', { days: biDays }),
+    call<{ total: number; players: number; counts: Record<string, number>; hourly: { hour: number; groups: Record<string, number>; players: number }[] }>('eventCounts', { hours: 24 }).catch(() => null),
+  ]);
   const c = r.cur, p = r.prev;
   const kindRows = r.splits.kind;
   const phone = kindRows.find((x) => x.key === 'Phone')?.players ?? 0;
@@ -5057,6 +5112,7 @@ async function ceoPage() {
       ${biKpi('First deposits', num(c.ftds), biDelta(c.ftds, p.ftds), 'Players who deposited for the first time (FTDs)')}
       ${biKpi('Sign-up to deposit', bPct(r.conversion), '<span class="delta muted">new players who deposited</span>', 'Of this period’s sign-ups, how many have deposited')}
     </section>
+    ${biFunnel(r)}
     <section class="cols2">
       <div class="card"><div class="card-h"><h2>Revenue by day</h2><span class="legend"><i style="background:${SERIES[0]}"></i>GGR<i style="background:${SERIES[1]}"></i>NGR</span></div><div class="chart" data-bi-rev></div></div>
       <div class="card"><div class="card-h"><h2>Hold by day</h2><span class="legend"><i style="background:${SERIES[2]}"></i>Hold<i style="background:${SERIES[5]}"></i>Expected</span></div><div class="chart" data-bi-hold></div></div>
@@ -5087,6 +5143,10 @@ async function ceoPage() {
       <div class="card"><div class="card-h"><h2>Where players came from</h2><a class="lnk small" href="#/bidevices">Players & devices →</a></div>
         ${biTable(r.splits.source, 'Source', (k) => esc(k))}</div>
     </section>
+    ${ev ? `<section class="cols2">
+      <div class="card"><div class="card-h"><h2>Activity, last 24 hours</h2><span class="legend">${['Play', 'Money', 'Account', 'Loyalty'].map((g, i) => `<i style="background:${SERIES[i]}"></i>${g}`).join('')}</span></div><div class="chart" data-bi-ev></div><p class="muted small">${num(ev.total)} things players did, by ${num(ev.players)} players. <a class="lnk" href="#/events">Open Activity →</a></p></div>
+      <div class="card"><div class="card-h"><h2>Players on the site by hour</h2><span class="muted small">Last 24 hours</span></div><div class="chart" data-bi-evp></div></div>
+    </section>` : ''}
     <div class="card"><div class="card-h"><h2>Games</h2><span class="muted small">Real money, ${r.days === 1 ? 'today' : `last ${r.days} days`}</span></div>
       ${r.games.length ? `<table class="tbl"><thead><tr><th>Game</th><th class="r">Players</th><th class="r">Rounds</th><th class="r">Turnover</th><th class="r">GGR</th><th class="r">Hold</th><th class="r">Share of GGR</th></tr></thead><tbody>${r.games.map((g) => `<tr><td>${esc(gameName(g.gameId))}</td><td class="r num">${num(g.players)}</td><td class="r num">${num(g.rounds)}</td><td class="r num">${b$(g.stake)}</td><td class="r num ${g.ggr < 0 ? 'neg' : ''}">${b$(g.ggr)}</td><td class="r num">${bPct(g.hold)}</td><td class="r num">${bPct(g.share)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted empty">No real-money play in this period yet.</p>'}</div>
     ${r.partners.length ? `<div class="card"><div class="card-h"><h2>Our games on partner casinos</h2><span class="muted small">Their players' play; their revenue, not ours</span></div><table class="tbl"><thead><tr><th>Partner</th><th class="r">Turnover</th><th class="r">Their GGR</th></tr></thead><tbody>${r.partners.map((x) => `<tr><td>${esc(x.operatorId)}</td><td class="r num">${b$(x.stake)}</td><td class="r num">${b$(x.ggr)}</td></tr>`).join('')}</tbody></table></div>` : ''}`);
@@ -5097,11 +5157,58 @@ async function ceoPage() {
   if (h2) lineChart(h2, labels, [{ name: 'Hold', values: r.series.map((d) => (d.hold == null ? null : d.hold * 100)), color: SERIES[2]! }, { name: 'Expected', values: r.series.map(() => (c.theo == null ? null : (1 - c.theo) * 100)), color: SERIES[5]!, dashed: true }], { fmt: (v) => `${v.toFixed(1)}%`, name: 'Hold by day' });
   const h3 = document.querySelector<HTMLElement>('[data-bi-dau]');
   if (h3) barChart(h3, r.series.map((d) => ({ label: shortDay(d.day), value: d.dau, sub: `deposits ${b$(d.deposits)}` })), { fmt: (v) => num(v), name: 'Players by day' });
+  if (ev) {
+    const hl = ev.hourly.map((h) => `${String(new Date(h.hour).getHours()).padStart(2, '0')}:00`);
+    const e1 = document.querySelector<HTMLElement>('[data-bi-ev]');
+    if (e1) lineChart(e1, hl, ['Play', 'Money', 'Account', 'Loyalty'].map((g, i) => ({ name: g, values: ev.hourly.map((h) => h.groups[g] ?? 0), color: SERIES[i]! })), { fmt: (v) => num(v), name: 'Activity by hour' });
+    const e2 = document.querySelector<HTMLElement>('[data-bi-evp]');
+    if (e2) barChart(e2, ev.hourly.map((h, i) => ({ label: hl[i]!, value: h.players })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'Players by hour' });
+  }
   biBindRange(() => void ceoPage());
   document.querySelector('[data-bicsv]')?.addEventListener('click', () => {
     const head = 'day,turnover,ggr,ngr,hold,players,deposits';
     download(`business-${r.days}d.csv`, [head, ...r.series.map((d) => [d.day, d.stake, d.ggr, d.ngr, d.hold == null ? '' : (d.hold * 100).toFixed(2), d.dau, d.deposits].join(','))].join('\n'));
   });
+}
+
+/** landing to playing: each step with how many got there, the share of everyone who landed, and the drop from the step before */
+function biFunnel(r: BiReport) {
+  const f = r.funnel, t = r.timing;
+  const steps: [string, number, string][] = [
+    ['Landed on the site', f.landed, `${num(f.returning)} came back more than once`],
+    ['Played a demo game', f.demo, 'Signed out, play money'],
+    ['Opened sign-up', f.registerOpen, ''],
+    ['Signed up', f.signedUp, ''],
+    ['First deposit', f.deposited, ''],
+    ['Played for real', f.playedReal, ''],
+  ];
+  const max = Math.max(1, f.landed);
+  const rows = steps
+    .map(([label, n, note], i) => {
+      const prev = i ? steps[i - 1]![1] : 0;
+      const step = i && prev ? `<em>${pct(n / prev)} of the step before</em>` : note ? `<em>${esc(note)}</em>` : '';
+      return `<div class="fn-row"><span class="fn-l"><b>${label}</b>${step}</span><span class="fn-bar"><i style="width:${Math.max(n ? 1.5 : 0, (n / max) * 100)}%"></i></span><span class="fn-n"><b>${num(n)}</b><small>${f.landed ? pct(n / f.landed) : '—'}</small></span></div>`;
+    })
+    .join('');
+  const tm = (label: string, v: number | null, n: number, hint: string) => `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${dur(v)}</b><span class="delta muted">${n ? `median of ${num(n)} player${n === 1 ? '' : 's'}` : 'no one yet'}</span></div>`;
+  return `<section class="cols2 bi-fn">
+      <div class="card"><div class="card-h"><h2>From landing to playing</h2><span class="muted small">Everyone who first landed ${r.days === 1 ? 'today' : `in the last ${r.days} days`}, signed in or not</span></div>${rows}</div>
+      <div class="card"><div class="card-h"><h2>Where visitors came from</h2><a class="lnk small" href="#/bigeo">Countries →</a></div>${visitTable(r.visits.source, 'Source', esc)}</div>
+    </section>
+    <section class="kpis four">
+      ${tm('Landing to sign-up', t.landToSignup, t.n.landToSignup, 'How long from first landing on the site to creating an account')}
+      ${tm('Sign-up to first deposit', t.signupToFtd, t.n.signupToFtd, 'From creating an account to the first deposit')}
+      ${tm('First deposit to first real game', t.ftdToPlay, t.n.ftdToPlay, 'From the first deposit to the first real-money round')}
+      ${tm('Sign-up to first real game', t.signupToPlay, t.n.signupToPlay, 'From creating an account to the first real-money round')}
+    </section>`;
+}
+/** visitors by source, country or device: how many landed, signed up and deposited */
+function visitTable(rows: BiReport['visits']['source'], head: string, label: (k: string) => string, limit = 12) {
+  if (!rows.length) return '<p class="muted empty">No visitors in this period yet. Visits are counted from today on.</p>';
+  return `<table class="tbl bi-tbl"><thead><tr><th>${head}</th><th class="r">Visitors</th><th class="r">Signed up</th><th class="r">Deposited</th><th class="r">Converted</th></tr></thead><tbody>${rows
+    .slice(0, limit)
+    .map((x) => `<tr><td>${label(x.key)}</td><td class="r num">${num(x.visitors)}</td><td class="r num">${num(x.signups)}</td><td class="r num">${num(x.ftds)}</td><td class="r num">${x.visitors ? pct(x.ftds / x.visitors) : '—'}</td></tr>`)
+    .join('')}</tbody></table>`;
 }
 
 /** one split as a table: players, share, new, depositors, deposits in the period, lifetime value */
@@ -5133,6 +5240,7 @@ async function biDevicesPage() {
       <div class="card"><div class="card-h"><h2>Device</h2></div>${biTable(k, 'Device', esc)}</div>
       <div class="card"><div class="card-h"><h2>Where they came from</h2></div>${biTable(r.splits.source, 'Source', esc)}</div>
     </section>
+    <div class="card"><div class="card-h"><h2>Visitors by device</h2><span class="muted small">Everyone who landed, signed in or not</span></div>${visitTable(r.visits.device, 'Device', esc)}</div>
     <section class="cols2">
       <div class="card"><div class="card-h"><h2>Operating system</h2></div>${biTable(r.splits.os, 'System', esc)}</div>
       <div class="card"><div class="card-h"><h2>Browser</h2></div>${biTable(r.splits.browser, 'Browser', esc)}</div>
@@ -5158,7 +5266,10 @@ async function biGeoPage() {
       ${biKpi('Most deposits', top && top.depositsUsd ? cname(top.key) : '—', `<span class="delta muted">${top && dep ? `${pct(top.depositsUsd / dep)} of deposits` : 'no deposits yet'}</span>`, 'By money deposited in the period')}
       ${biKpi('Deposits', b$(dep), `<span class="delta muted">${num(rows.reduce((a, x) => a + x.depositors, 0))} players deposited</span>`, '')}
     </section>
-    <div class="card"><div class="card-h"><h2>Top 12 by players</h2></div><div class="chart" data-bi-geo></div></div>
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>Top 12 by players</h2></div><div class="chart" data-bi-geo></div></div>
+      <div class="card"><div class="card-h"><h2>Visitors by country</h2><span class="muted small">Everyone who landed, signed in or not</span></div>${visitTable(r.visits.country, 'Country', cname)}</div>
+    </section>
     <div class="card"><div class="card-h"><h2>Every country</h2><button class="btn ghost sm" data-bigeocsv>${ic('download')}Download CSV</button></div>${biTable(rows, 'Country', cname, 300)}</div>`);
   const h = document.querySelector<HTMLElement>('[data-bi-geo]');
   if (h) barChart(h, rows.slice(0, 12).map((x) => ({ label: x.key === '??' ? '?' : x.key, value: x.players, sub: `${x.key === '??' ? 'Not known' : countryName(x.key)} · ${num(x.depositors)} deposited · ${b$(x.depositsUsd)}` })), { fmt: (v) => num(v), name: 'Players by country' });
@@ -5254,10 +5365,10 @@ async function teamPage() {
             (u) => `<tr><td><b>${esc(u.name)}</b><div class="muted small">${esc(u.email)}</div></td>
             <td>${can('admins:write') && u.id !== me.id ? `<select data-role="${esc(u.id)}">${roles.map((r) => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('')}</select>` : `<span class="pill">${esc(u.role)}</span>`}</td>
             <td class="muted">${u.lastLoginAt ? ago(u.lastLoginAt) : 'never'}</td>
-            <td>${can('admins:write') && u.id !== me.id ? `<button class="btn ghost sm" data-dis="${esc(u.id)}" data-v="${u.disabled ? '0' : '1'}">${u.disabled ? 'Enable' : 'Disable'}</button>` : ''}</td></tr>`,
+            <td>${u.id === me.id ? '<button class="btn ghost sm" data-my-login>Change email or password</button>' : can('admins:write') ? `<button class="btn ghost sm" data-dis="${esc(u.id)}" data-v="${u.disabled ? '0' : '1'}">${u.disabled ? 'Enable' : 'Disable'}</button>` : ''}</td></tr>`,
           )
           .join('')}</tbody></table>
-        <div class="roles muted small"><b>owner</b> everything · <b>admin</b> everything except team · <b>finance</b> reports and balance adjustments · <b>support</b> players and rounds · <b>viewer</b> read only</div>
+        <div class="roles muted small"><b>owner</b> everything · <b>admin</b> everything except team · <b>finance</b> reports and balance adjustments · <b>marketing</b> promotions, affiliates and content · <b>risk</b> players and safety · <b>support</b> players and rounds · <b>viewer</b> read only</div>
       </div>
       <div class="stack">
       <div class="card form" data-tfa-card>
@@ -5339,6 +5450,7 @@ async function teamPage() {
       toast(errMsg(er), 'err');
     }
   });
+  $('[data-my-login]')?.addEventListener('click', () => myLoginDialog());
   $('[data-add]')?.addEventListener('click', () => {
     const { panel, close } = modal(`<span class="kicker">Team</span><h2>Add member</h2><form class="form" data-nu>
       <label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label>
@@ -5385,7 +5497,7 @@ async function teamPage() {
  */
 function mfaSetupView(err = '') {
   $('#app').innerHTML = `<div class="login"><div class="login-card">
-      <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Back office</span></div>
+      <div class="brand"><img class="logo" src="../brand/raw-studio-logo3.png" alt="Raw Studio"><span class="tag">Back office</span></div>
       <h1>Secure your sign-in</h1>
       <p class="lede">The back office moves money, so every staff account needs a second step. Pick one; it takes a minute.</p>
       ${passkeysSupported() ? '<button class="btn gold" data-mfa-pk>Add a passkey (Face ID, fingerprint or PIN)</button>' : ''}

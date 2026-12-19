@@ -5,7 +5,7 @@ const COLLS = Object.keys(SORT_KEY) as Coll[];
 /** fields pulled out of the document into indexed columns */
 const INDEXED = ['operatorId', 'playerId', 'gameId', 'status', 'day', 'roundId', 'campaignId'] as const;
 /** collections whose sort key is text (dates, ids); the rest sort on epoch milliseconds / sequence numbers */
-const TEXT_SK = new Set<Coll>(['games', 'seeds', 'accounts', 'stats', 'settings', 'heads', 'recons']);
+const TEXT_SK = new Set<Coll>(['games', 'seeds', 'accounts', 'stats', 'settings', 'heads', 'recons', 'affLogins']);
 
 /** Anything with pg's `query(text, params) → { rows }`: a pg Pool, or PGlite in tests. */
 export interface SqlRunner {

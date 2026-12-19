@@ -640,7 +640,7 @@ export interface PlayerProfile {
   lastLoginAt?: number;
   logins: number;
   deposits: { count: number; usd: number; firstAt?: number; lastAt?: number; lastUsd?: number };
-  play: { rounds: number; stakeUsd: number; wonUsd: number; freeRounds: number; bestX: number; lastAt?: number };
+  play: { rounds: number; stakeUsd: number; wonUsd: number; freeRounds: number; bestX: number; lastAt?: number; firstAt?: number };
   /** VIP progress (Originals counted at the promos multiplier) and the level it has reached */
   vipWagerUsd: number;
   vipLevel: number;
@@ -764,6 +764,30 @@ export interface RgsPolicy {
  * read page by page like any other table and never re-worked out from millions of rounds. The id is a key that
  * repeats for the same thing (the same player and rule on the same day), so it's raised once and counted after that.
  */
+/**
+ * One browser that landed on the site (keyed by its device id): where it came from, and how far it got. Signed-out
+ * visitors are counted here; once they sign up it links to the player, so the funnel runs from landing to playing.
+ */
+export interface Visitor {
+  id: string;
+  firstAt: number;
+  lastAt: number;
+  visits: number;
+  /** utm_source, an affiliate, a referring site, or "direct" */
+  source: string;
+  referrer?: string;
+  landing?: string;
+  country?: string;
+  device?: 'phone' | 'tablet' | 'desktop';
+  /** milestones: played a demo round, opened sign-up, signed up, first deposit, first real-money round */
+  demoAt?: number;
+  registerOpenAt?: number;
+  signupAt?: number;
+  ftdAt?: number;
+  realPlayAt?: number;
+  playerId?: string;
+}
+
 export interface AlertDoc {
   id: string;
   at: number;
@@ -833,6 +857,35 @@ export interface Affiliate {
   clicks: number;
   createdAt: number;
   note?: string;
+  /** the person to talk to, and the business they invoice from */
+  contact?: string;
+  company?: string;
+  website?: string;
+  country?: string;
+  regNo?: string;
+  taxId?: string;
+  address?: string;
+  /** where they promote us: their channels and sites */
+  media?: { label: string; url: string }[];
+  /** how they want commission paid (they keep this up to date in the partner area) */
+  payout?: { method: 'crypto' | 'bank'; currency: string; details: string };
+  /** the partner area: invited, or signed in at least once */
+  portal?: { status: 'invited' | 'active'; invitedAt?: number; lastLoginAt?: number };
+}
+
+/** an affiliate's sign-in to the partner area (kept apart from the affiliate list, which staff can read) */
+export interface AffLogin {
+  id: string;
+  email: string;
+  passwordHash?: string;
+  salt?: string;
+  pwIter?: number;
+  tokenVer?: number;
+  inviteHash?: string;
+  inviteUntil?: number;
+  resetCode?: { hash: string; until: number; tries: number; sentAt: number };
+  loginFails?: number;
+  lockedUntil?: number;
 }
 
 export interface Settings {
@@ -945,6 +998,8 @@ export interface Collections {
   devices: DeviceSeen;
   messages: StaffMessage;
   alerts: AlertDoc;
+  visitors: Visitor;
+  affLogins: AffLogin;
 }
 export type Coll = keyof Collections;
 

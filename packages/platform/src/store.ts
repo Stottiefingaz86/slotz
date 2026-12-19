@@ -43,6 +43,8 @@ export const SORT_KEY: { [K in Coll]: keyof Collections[K] & string } = {
   devices: 'lastAt',
   messages: 'at',
   alerts: 'at',
+  visitors: 'firstAt',
+  affLogins: 'id',
 };
 
 /**

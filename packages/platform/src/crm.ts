@@ -114,6 +114,7 @@ export function applyEvent(p: PlayerProfile, e: PlayerEvent, vipX = 1) {
       p.play.wonUsd = cents(p.play.wonUsd + won);
       p.play.bestX = Math.max(p.play.bestX, num(d.payoutX));
       p.play.lastAt = e.at;
+      if (!d.free) p.play.firstAt ??= e.at;
       if (d.free) p.play.freeRounds++;
       else {
         p.play.stakeUsd = cents(p.play.stakeUsd + stake);

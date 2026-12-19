@@ -5431,11 +5431,20 @@ body:has(.modal) .xr-alert { display: none !important; }
 .wl-code[hidden] { display: none; }
 
 /* a notice from staff across the top of the site (planned downtime, news) */
-.site-notice { position: relative; z-index: 40; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 9px 48px; font-size: 13.5px; font-weight: 600; text-align: center; color: #fff; background: #2a2f38; }
-.site-notice.t-warning { background: #5a3d12; color: #ffe1b0; }
-.site-notice.t-success { background: #144a32; color: #c9f5de; }
-.site-notice a { color: inherit; text-decoration: underline; text-underline-offset: 3px; margin-left: 6px; }
-.site-notice button { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); color: inherit; font-size: 16px; cursor: pointer; }
+.site-notice { position: relative; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 8px 52px; background: #1a1f24; color: #e8ecf0; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13.5px; }
+.site-notice .sn-in { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; max-width: 1100px; }
+.site-notice .sn-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: #2c343c; flex: none; }
+.site-notice .sn-ic .ic { width: 14px; height: 14px; }
+.site-notice .sn-t { font-weight: 700; }
+.site-notice .sn-when { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #232a31; color: #cfd6dd; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.site-notice .sn-when .ic { width: 13px; height: 13px; }
+.site-notice .sn-when b:not(:empty) { margin-left: 4px; padding-left: 8px; border-left: 1px solid rgba(255,255,255,.12); color: #fff; font-weight: 800; }
+.site-notice.t-success .sn-ic { background: rgba(89,220,156,.16); color: #59dc9c; }
+.site-notice a { color: #e8ecf0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.site-notice button { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: #232a31; color: #cfd6dd; cursor: pointer; }
+.site-notice button .ic { width: 12px; height: 12px; }
+.site-notice button:hover { background: #2c343c; color: #fff; }
+@media (max-width: 640px) { .site-notice { padding: 8px 44px 8px 12px; justify-content: flex-start; font-size: 13px; } .site-notice .sn-in { justify-content: flex-start; } }
 
 /* closed for maintenance: our game art drifting behind a dark veil, the foil logo, a countdown */
 .maint { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; overflow: hidden; background: #0c0f12; }

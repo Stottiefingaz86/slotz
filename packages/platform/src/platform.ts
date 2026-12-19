@@ -29,6 +29,7 @@ import { mergeContent, validateContent, type Content } from './content.js';
 import { mergeSeo, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatRules } from './chat.js';
+import { countryFromTz } from './tzcountry.js';
 import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, DEFAULT_TOURS, field, poolUsd, prizeFor, schedule, setTourTemplates, tourById, type TourInstance, type TourTemplate } from './tournaments.js';
@@ -48,6 +49,8 @@ import {
   type Affiliate,
   type AlertRules,
   type AlertDoc,
+  type Visitor,
+  type AffLogin,
   type AlertChannel,
   type Credential,
   type AdminSession,
@@ -88,6 +91,8 @@ export interface PlatformDeps {
   /** seamless wallet transport; the internal ledger is built in */
   seamless?: Wallet;
   now?: () => number;
+  /** the site's address (https://…/), for links in emails */
+  publicUrl?: string;
   /** base URL games are launched from (default: relative) */
   launchBase?: string;
   /** HTTP for webhook deliveries (default: global fetch) */
@@ -242,7 +247,59 @@ export type BiReport = {
   games: { gameId: string; stake: number; ggr: number; rounds: number; players: number; hold: number | null; share: number | null }[];
   partners: { operatorId: string; stake: number; ggr: number }[];
   splits: Record<'kind' | 'os' | 'browser' | 'country' | 'source' | 'vip', BiRow[]>;
+  /** visitors who landed in the period, signed out or not, and how far they got */
+  funnel: { landed: number; returning: number; demo: number; registerOpen: number; signedUp: number; deposited: number; playedReal: number };
+  visits: { source: VisitRow[]; country: VisitRow[]; device: VisitRow[] };
+  /** median minutes between the steps, for players who signed up in the period */
+  timing: { landToSignup: number | null; signupToFtd: number | null; ftdToPlay: number | null; signupToPlay: number | null; n: { landToSignup: number; signupToFtd: number; ftdToPlay: number; signupToPlay: number } };
 };
+type VisitRow = { key: string; visitors: number; signups: number; ftds: number };
+
+/** a fresh affiliate ID: 8 letters and digits, none easy to misread (no 0/o, 1/l/i) */
+export function affiliateId() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const b = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(b);
+  return [...b].map((x) => abc[x % abc.length]).join('');
+}
+/** the business, channel and payout fields, checked (links must be https) */
+function cleanAffProfile(input: Partial<Affiliate>, prev?: Affiliate): Partial<Affiliate> {
+  const t = (v: unknown, old: string | undefined, max: number) => (v === undefined ? old : String(v ?? '').trim().slice(0, max) || undefined);
+  const url = (v: string) => {
+    try {
+      const u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+      return u.href.slice(0, 200);
+    } catch {
+      return null;
+    }
+  };
+  const out: Partial<Affiliate> = {
+    contact: t(input.contact, prev?.contact, 80),
+    company: t(input.company, prev?.company, 120),
+    website: input.website === undefined ? prev?.website : (input.website ? url(String(input.website)) ?? undefined : undefined),
+    country: t(input.country, prev?.country, 2)?.toUpperCase(),
+    regNo: t(input.regNo, prev?.regNo, 60),
+    taxId: t(input.taxId, prev?.taxId, 60),
+    address: t(input.address, prev?.address, 300),
+  };
+  if (input.media !== undefined) {
+    const list = (Array.isArray(input.media) ? input.media : []).slice(0, 12).map((m) => ({ label: String(m?.label ?? '').trim().slice(0, 40), url: url(String(m?.url ?? '').trim()) })).filter((m) => m.url);
+    out.media = list.map((m) => ({ label: m.label || new URL(m.url!).hostname.replace(/^www\./, ''), url: m.url! }));
+  } else out.media = prev?.media;
+  if (input.payout !== undefined) {
+    const p = input.payout as Affiliate['payout'];
+    out.payout = p && p.details ? { method: p.method === 'bank' ? 'bank' : 'crypto', currency: String(p.currency ?? '').trim().slice(0, 12).toUpperCase() || 'USDT', details: String(p.details).trim().slice(0, 300) } : undefined;
+  } else out.payout = prev?.payout;
+  return out;
+}
+/** what the affiliate sees of their own record (no staff notes) */
+const affPublic = (a: Affiliate) => {
+  const { note: _note, ...rest } = a;
+  return rest;
+};
+/** the visitor's country: the edge's header, or a guess from the browser's time zone */
+export const countryOf = (meta: ReqMeta) => (meta.country || countryFromTz(meta.tz))?.toUpperCase();
 
 export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   if (t.type !== 'adjust') return 'other';
@@ -270,7 +327,7 @@ export class Platform {
   /** listeners for live events (big wins, rounds) */
   private listeners = new Set<(e: { type: 'round'; round: Round }) => void>();
 
-  private opts: { playerAuth?: boolean; sessionSecret?: string; breachCheck?: boolean; webauthn?: { rpId?: string; origins?: string[] }; requireStaffMfa?: boolean };
+  private opts: { publicUrl?: string; playerAuth?: boolean; sessionSecret?: string; breachCheck?: boolean; webauthn?: { rpId?: string; origins?: string[] }; requireStaffMfa?: boolean };
   constructor(deps: PlatformDeps) {
     this.store = deps.store;
     this.books = deps.books;
@@ -279,7 +336,7 @@ export class Platform {
     this.now = deps.now ?? Date.now;
     this.launchBase = deps.launchBase ?? '';
     this.fetchImpl = deps.fetch ?? ((...a: Parameters<typeof fetch>) => globalThis.fetch(...a));
-    this.opts = { playerAuth: deps.playerAuth, sessionSecret: deps.sessionSecret, breachCheck: deps.breachCheck, webauthn: deps.webauthn, requireStaffMfa: deps.requireStaffMfa };
+    this.opts = { publicUrl: deps.publicUrl, playerAuth: deps.playerAuth, sessionSecret: deps.sessionSecret, breachCheck: deps.breachCheck, webauthn: deps.webauthn, requireStaffMfa: deps.requireStaffMfa };
     // every settled real-money round becomes a webhook event (and a big-win event when it is one)
     this.onEvent((e) => void this.onRound(e.round).catch(() => undefined));
   }
@@ -482,10 +539,49 @@ export class Platform {
   }
 
   /**
+   * A browser landed on the site (once per visit): where it came from, on what, and from which country. Keyed by
+   * the browser's device id, so a returning visitor is one visitor; a new visit counts after 30 minutes away.
+   */
+  async land(meta: ReqMeta, data: unknown) {
+    const id = String(meta.device ?? '').replace(/[^\w-]/g, '').slice(0, 64);
+    if (!id) return { ok: false };
+    const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const clean = (v: unknown, n: number) => String(v ?? '').replace(/[^\w .:/@?=&%+-]/g, '').slice(0, n) || undefined;
+    const now = this.now();
+    await this.withLock('visit:' + id, async () => {
+      const v = (await this.store.get('visitors', id)) ?? { id, firstAt: now, lastAt: 0, visits: 0, source: clean(d.source, 60) ?? 'direct', referrer: clean(d.referrer, 120), landing: clean(d.landing, 120) };
+      if (now - v.lastAt > 30 * 60_000) v.visits++;
+      v.lastAt = now;
+      const cc = countryOf(meta);
+      if (cc && (meta.country || !v.country)) v.country = cc;
+      if (d.device === 'phone' || d.device === 'tablet' || d.device === 'desktop') v.device = d.device;
+      await this.store.put('visitors', v);
+    });
+    return { ok: true };
+  }
+  /** a visitor's step on the way in (played a demo round, opened sign-up); only the first time counts */
+  async visitStep(meta: ReqMeta, step: unknown) {
+    const key = step === 'demo' ? 'demoAt' : step === 'register' ? 'registerOpenAt' : null;
+    if (!key || !meta.device) return { ok: false };
+    await this.visitMark(meta.device, key);
+    return { ok: true };
+  }
+  private async visitMark(device: string, key: 'demoAt' | 'registerOpenAt' | 'signupAt', playerId?: string) {
+    const id = device.replace(/[^\w-]/g, '').slice(0, 64);
+    await this.withLock('visit:' + id, async () => {
+      const v = await this.store.get('visitors', id);
+      if (!v) return;
+      v[key] ??= this.now();
+      if (playerId) v.playerId ??= playerId;
+      await this.store.put('visitors', v);
+    });
+  }
+
+  /**
    * The lobby's heartbeat while a signed-in player has the site open: where they are (page or game) and on what.
    * It goes on their profile only, never into the event stream, so it costs one small write a minute.
    */
-  async ping(operatorId: string, externalId: string, data: unknown) {
+  async ping(operatorId: string, externalId: string, data: unknown, meta: ReqMeta = {}) {
     const id = `${operatorId}:${externalId}`;
     if (!(await this.store.get('players', id))) return { ok: false };
     const d = cleanClientData(data);
@@ -497,6 +593,8 @@ export class Platform {
       const since = was && now - was.at < LIVE_GAP_MS ? was.since : now;
       prof.live = { at: now, since, view: d.view ? String(d.view) : undefined, gameId: d.gameId ? String(d.gameId) : undefined, device: d.device === 'phone' ? 'phone' : 'desktop' };
       prof.lastActiveAt = Math.max(prof.lastActiveAt, now);
+      const cc = countryOf(meta);
+      if (cc && !prof.country) prof.country = cc;
       await this.store.put('profiles', prof);
     });
     return { ok: true };
@@ -1495,8 +1593,12 @@ export class Platform {
       const live = (fresh.sessions ?? []).filter((x) => x.lastAt > now - 30 * 86_400_000);
       fresh.sessions = [...live, { id: sid, device, ip: maskIp(meta.ip), country: meta.country, deviceId: meta.device, createdAt: now, lastAt: now, via }].slice(-10);
     }
+    // where they are: the edge's country, or a guess from the browser's time zone; kept up to date at each sign-in
+    const cc = countryOf(meta);
+    if (cc && fresh.country !== cc && (meta.country || !fresh.country)) fresh.country = cc;
     await this.store.put('players', fresh);
-    Object.assign(p, { sessions: fresh.sessions, devices: fresh.devices, secAlerts: fresh.secAlerts, tags: fresh.tags });
+    Object.assign(p, { sessions: fresh.sessions, devices: fresh.devices, secAlerts: fresh.secAlerts, tags: fresh.tags, country: fresh.country });
+    if (via === 'signup' && meta.device) await this.visitMark(meta.device, 'signupAt', p.id).catch(() => undefined);
     const body = b64u(JSON.stringify({ i: p.id, v: fresh.tokenVer ?? 0, e: now + 30 * 86_400_000, s: sid }));
     return `pt.${body}.${await hmacHex(await this.sessionSecret(), body)}`;
   }
@@ -5405,7 +5507,7 @@ export class Platform {
       const [browser, os] = last ? last.split(' on ') : [];
       bump(byOs, os || 'Not known yet', f);
       bump(byBrowser, browser || 'Not known yet', f);
-      bump(byCountry, (p.country ?? prof?.country ?? '').toUpperCase() || '??', f);
+      bump(byCountry, (p.country ?? prof?.country ?? [...(p.sessions ?? [])].reverse().find((x) => x.country)?.country ?? '').toUpperCase() || '??', f);
       bump(bySource, p.affiliate ? 'Affiliates' : p.referredBy ? 'Refer-A-Friend' : 'Direct', f);
       bump(byVip, String(prof?.vipLevel ?? 0), f);
     }
@@ -5433,6 +5535,49 @@ export class Platform {
       const win = g.reduce((a, x) => a + u(x.win, x.currency), 0);
       series.push({ day: k, ggr: r2(stake - win), ngr: r2(stake - win - (bonusDay.get(k) ?? 0)), stake: r2(stake), hold: stake ? (stake - win) / stake : null, dau: cur.dau.get(k)?.size ?? 0, deposits: r2(depDay.get(k) ?? 0) });
     }
+    // landing to playing: every browser that landed in the period, signed in or not
+    const visitors = ((await this.store.list('visitors', { from: start, limit: 2_000_000 })) as Visitor[]).filter((v) => v.firstAt >= start && v.firstAt <= now);
+    const funnel = { landed: visitors.length, returning: 0, demo: 0, registerOpen: 0, signedUp: 0, deposited: 0, playedReal: 0 };
+    const vrow = () => new Map<string, VisitRow>();
+    const vSource = vrow(), vCountry = vrow(), vDevice = vrow();
+    const vbump = (m: Map<string, VisitRow>, key: string, signed: boolean, ftd: boolean) => {
+      const r = m.get(key) ?? { key, visitors: 0, signups: 0, ftds: 0 };
+      r.visitors++;
+      if (signed) r.signups++;
+      if (ftd) r.ftds++;
+      m.set(key, r);
+    };
+    const landToSignup: number[] = [];
+    for (const v of visitors) {
+      const pr = v.playerId ? profs.get(v.playerId) : undefined;
+      const signed = !!v.signupAt;
+      const ftd = !!pr?.deposits.firstAt;
+      if (v.visits > 1) funnel.returning++;
+      if (v.demoAt) funnel.demo++;
+      if (v.registerOpenAt || signed) funnel.registerOpen++;
+      if (signed) (funnel.signedUp++, landToSignup.push((v.signupAt! - v.firstAt) / 60_000));
+      if (ftd) funnel.deposited++;
+      if (pr?.play.firstAt || (pr && pr.play.stakeUsd > 0)) funnel.playedReal++;
+      vbump(vSource, v.source.replace(/^affiliate:/, 'Affiliate: ').replace(/^campaign:/, 'Campaign: ').replace(/^direct$/, 'Direct').replace(/^refer-a-friend$/, 'Refer-A-Friend'), signed, ftd);
+      vbump(vCountry, v.country ?? '??', signed, ftd);
+      vbump(vDevice, v.device ? v.device[0]!.toUpperCase() + v.device.slice(1) : 'Not known yet', signed, ftd);
+    }
+    const signupToFtd: number[] = [], ftdToPlay: number[] = [], signupToPlay: number[] = [];
+    for (const pr of profs.values()) {
+      const reg = pr.registeredAt;
+      if (!reg || reg < start) continue;
+      const ftdAt = pr.deposits.firstAt, playAt = pr.play.firstAt;
+      if (ftdAt && ftdAt >= reg) signupToFtd.push((ftdAt - reg) / 60_000);
+      if (playAt && playAt >= reg) signupToPlay.push((playAt - reg) / 60_000);
+      if (ftdAt && playAt && playAt >= ftdAt) ftdToPlay.push((playAt - ftdAt) / 60_000);
+    }
+    const median = (xs: number[]) => {
+      if (!xs.length) return null;
+      const a = [...xs].sort((x, y) => x - y);
+      const m = a.length >> 1;
+      return Math.round((a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2) * 10) / 10;
+    };
+    const vrows = (m: Map<string, VisitRow>) => [...m.values()].sort((a, b) => b.visitors - a.visitors);
     const curK = kpis(cur, mc, bc.totalUsd, signups, ftds);
     return {
       days, from: start, to: now, at: now,
@@ -5446,6 +5591,9 @@ export class Platform {
       games: [...games.entries()].map(([id, g]) => ({ gameId: id, stake: r2(g.stake), ggr: r2(g.ggr), rounds: g.rounds, players: g.players.size, hold: g.stake ? g.ggr / g.stake : null, share: curK.ggr > 0 ? g.ggr / curK.ggr : null })).sort((a, b) => b.ggr - a.ggr),
       partners: [...partners.entries()].map(([id, x]) => ({ operatorId: id, stake: r2(x.stake), ggr: r2(x.ggr) })).sort((a, b) => b.stake - a.stake),
       splits: { kind: rows(byKind), os: rows(byOs), browser: rows(byBrowser), country: rows(byCountry), source: rows(bySource), vip: rows(byVip).sort((a, b) => Number(a.key) - Number(b.key)) },
+      funnel,
+      visits: { source: vrows(vSource), country: vrows(vCountry), device: vrows(vDevice) },
+      timing: { landToSignup: median(landToSignup), signupToFtd: median(signupToFtd), ftdToPlay: median(ftdToPlay), signupToPlay: median(signupToPlay), n: { landToSignup: landToSignup.length, signupToFtd: signupToFtd.length, ftdToPlay: ftdToPlay.length, signupToPlay: signupToPlay.length } },
     };
   }
 
@@ -6020,15 +6168,24 @@ export class Platform {
     return (await this.settings()).affiliates ?? [];
   }
   /** add or change an affiliate (by code); checked and audited */
-  async saveAffiliate(input: Partial<Affiliate> & { code: string }, actor: string) {
-    const code = String(input.code ?? '').trim().toLowerCase();
-    if (!/^[a-z0-9-]{2,30}$/.test(code)) throw new PlatformError('BAD_REQUEST', 'Code: 2–30 letters, numbers or dashes (it goes in their link)');
+  async saveAffiliate(input: Partial<Affiliate> & { code?: string }, actor: string) {
     const cur = await this.settings();
     const list = [...(cur.affiliates ?? [])];
+    // a new affiliate gets a generated ID: it's their code in every link and how they're known everywhere
+    let code = String(input.code ?? '').trim().toLowerCase();
+    if (!code) {
+      do code = affiliateId();
+      while (list.some((a) => a.code === code));
+    }
+    if (!/^[a-z0-9-]{2,30}$/.test(code)) throw new PlatformError('BAD_REQUEST', 'That affiliate ID isn’t valid');
     const i = list.findIndex((a) => a.code === code);
     const prev = i >= 0 ? list[i]! : undefined;
-    const name = String(input.name ?? prev?.name ?? '').trim().slice(0, 60);
+    const t = (v: unknown, old: string | undefined, max: number) => (v === undefined ? old : String(v ?? '').trim().slice(0, max) || undefined);
+    const name = t(input.name, prev?.name, 60) ?? '';
     if (!name) throw new PlatformError('BAD_REQUEST', 'Give the affiliate a name');
+    const email = (t(input.email, prev?.email, 120) ?? '').toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PlatformError('BAD_REQUEST', 'Add their email: it’s how they sign in to the partner area');
+    if (list.some((a) => a.code !== code && a.email?.toLowerCase() === email)) throw new PlatformError('BAD_REQUEST', 'Another affiliate already uses that email');
     const deal = (['revshare', 'cpa', 'hybrid'] as const).includes(input.deal as never) ? input.deal! : prev?.deal ?? 'revshare';
     const n = (v: unknown, d: number, lo: number, hi: number, what: string) => {
       const x = v === undefined || v === null || v === '' ? d : Number(v);
@@ -6036,19 +6193,172 @@ export class Platform {
       return x;
     };
     const a: Affiliate = {
-      code, name, email: String(input.email ?? prev?.email ?? '').trim().slice(0, 120) || undefined, deal,
+      ...prev,
+      code, name, email, deal,
       revsharePct: n(input.revsharePct, prev?.revsharePct ?? 25, 0, 60, 'Revenue share %'),
       cpaUsd: n(input.cpaUsd, prev?.cpaUsd ?? 0, 0, 5_000, 'CPA'),
       cpaMinUsd: n(input.cpaMinUsd, prev?.cpaMinUsd ?? 20, 0, 10_000, 'CPA minimum deposit'),
       active: input.active === undefined ? prev?.active ?? true : !!input.active,
-      clicks: prev?.clicks ?? 0, createdAt: prev?.createdAt ?? this.now(), note: String(input.note ?? prev?.note ?? '').slice(0, 300) || undefined,
+      clicks: prev?.clicks ?? 0, createdAt: prev?.createdAt ?? this.now(), note: t(input.note, prev?.note, 300),
+      ...cleanAffProfile(input, prev),
     };
     if (i >= 0) list[i] = a;
     else list.push(a);
     await this.store.put('settings', { ...cur, affiliates: list, id: 'global' });
-    await this.audit(actor, prev ? 'affiliate.update' : 'affiliate.create', code, { deal: a.deal, revsharePct: a.revsharePct, cpaUsd: a.cpaUsd, active: a.active });
+    // their sign-in follows the email staff set
+    const login = await this.store.get('affLogins', code);
+    if (login && login.email !== email) await this.store.put('affLogins', { ...login, email });
+    await this.audit(actor, prev ? 'affiliate.update' : 'affiliate.create', code, { name, deal: a.deal, revsharePct: a.revsharePct, cpaUsd: a.cpaUsd, active: a.active });
     return a;
   }
+
+  // ------------------------------------------------------------------ partner area (affiliates sign in)
+  /** staff invite an affiliate to the partner area: a one-time link to set their password (7 days; a new one replaces it) */
+  async affiliateInvite(code: string, actor: string) {
+    const a = (await this.affiliates()).find((x) => x.code === code);
+    if (!a?.email) throw new PlatformError('BAD_REQUEST', 'Add the affiliate’s email first');
+    const token = randomHex(24);
+    const login: AffLogin = { ...((await this.store.get('affLogins', code)) ?? { id: code, email: a.email }), email: a.email, inviteHash: await sha256Hex(token), inviteUntil: this.now() + 7 * 86_400_000 };
+    await this.store.put('affLogins', login);
+    await this.setAffPortal(code, { status: a.portal?.status === 'active' ? 'active' : 'invited', invitedAt: this.now() });
+    await this.audit(actor, 'affiliate.invite', code);
+    const link = `${this.opts.publicUrl ?? ''}partners/?invite=${token}`;
+    const mailed = await this.sendMail(a.email, 'Your Raw Casino partner area', `Hi ${a.contact ?? a.name},\n\nSet your password to open your partner area: your links, players, earnings and banners.\n\n${link}\n\nThe link works for 7 days.`);
+    return { token, path: `partners/?invite=${token}`, mailed, expiresAt: login.inviteUntil };
+  }
+  private async setAffPortal(code: string, portal: Partial<NonNullable<Affiliate['portal']>>) {
+    const cur = await this.settings();
+    const list = (cur.affiliates ?? []).map((a) => (a.code === code ? { ...a, portal: { status: 'invited' as const, ...a.portal, ...portal } } : a));
+    await this.store.put('settings', { ...cur, affiliates: list, id: 'global' });
+  }
+  private async affToken(login: AffLogin) {
+    const body = b64u(JSON.stringify({ c: login.id, v: login.tokenVer ?? 0, e: this.now() + 7 * 86_400_000 }));
+    return `af.${body}.${await hmacHex(await this.sessionSecret(), 'aff:' + body)}`;
+  }
+  private async affFromToken(token: unknown) {
+    const m = /^af\.([\w-]+)\.([0-9a-f]+)$/.exec(String(token ?? ''));
+    const bad = new PlatformError('UNAUTHORIZED', 'Please sign in again');
+    if (!m || !safeEqual(m[2]!, await hmacHex(await this.sessionSecret(), 'aff:' + m[1]!))) throw bad;
+    const b = JSON.parse(unb64u(m[1]!)) as { c: string; v: number; e: number };
+    const login = await this.store.get('affLogins', b.c);
+    const a = (await this.affiliates()).find((x) => x.code === b.c);
+    if (!login || !a || b.e < this.now() || (login.tokenVer ?? 0) !== b.v) throw bad;
+    if (!a.active) throw new PlatformError('FORBIDDEN', 'This partner account is paused. Contact your account manager.');
+    return { a, login };
+  }
+  /** the affiliate opens their invite and sets a password; signed in straight away */
+  async affAcceptInvite(token: string, password: string) {
+    const h = await sha256Hex(String(token ?? ''));
+    const login = ((await this.store.list('affLogins', { limit: 100_000 })) as AffLogin[]).find((x) => x.inviteHash && safeEqual(x.inviteHash, h));
+    if (!login || !login.inviteUntil || login.inviteUntil < this.now()) throw new PlatformError('BAD_REQUEST', 'This invite has expired or was already used. Ask your account manager for a new one.');
+    await this.newPasswordOk(String(password ?? ''), login.email);
+    const { hash, salt, iter } = await hashPassword(String(password));
+    Object.assign(login, { passwordHash: hash, salt, pwIter: iter, tokenVer: (login.tokenVer ?? 0) + 1, inviteHash: undefined, inviteUntil: undefined, loginFails: 0, lockedUntil: undefined });
+    await this.store.put('affLogins', login);
+    await this.setAffPortal(login.id, { status: 'active', lastLoginAt: this.now() });
+    await this.audit(`affiliate:${login.id}`, 'affiliate.passwordSet', login.id);
+    return { affToken: await this.affToken(login) };
+  }
+  async affLogin(email: string, password: string, meta: ReqMeta = {}) {
+    await this.ipGate(meta);
+    const em = String(email ?? '').trim().toLowerCase();
+    const login = ((await this.store.list('affLogins', { where: { email: em } as Partial<AffLogin>, limit: 1 })) as AffLogin[])[0];
+    if (!login?.passwordHash) {
+      await verifyPassword(String(password ?? ''), { passwordHash: 'x', salt: '00', pwIter: PW_ITER }).catch(() => undefined);
+      await this.noteAuthFail(meta, em);
+      throw new PlatformError('UNAUTHORIZED', 'wrong email or password');
+    }
+    try {
+      await this.signIn(login, String(password ?? ''), undefined, (x) => this.store.put('affLogins', x as AffLogin));
+    } catch (e) {
+      if (e instanceof PlatformError && e.code === 'UNAUTHORIZED') await this.noteAuthFail(meta, em);
+      throw e;
+    }
+    await this.store.put('affLogins', login);
+    await this.setAffPortal(login.id, { status: 'active', lastLoginAt: this.now() });
+    return { affToken: await this.affToken(login) };
+  }
+  /** forgot password in the partner area: a code by email, the same answer for any email */
+  async affRequestReset(email: string, meta: ReqMeta = {}) {
+    await this.ipGate(meta);
+    const em = String(email ?? '').trim().toLowerCase();
+    const login = ((await this.store.list('affLogins', { where: { email: em } as Partial<AffLogin>, limit: 1 })) as AffLogin[])[0];
+    const out: { ok: true; testCode?: string } = { ok: true };
+    if (!login?.passwordHash || (login.resetCode && this.now() - login.resetCode.sentAt < 60_000)) return out;
+    const code = this.signupCode();
+    login.resetCode = { hash: await sha256Hex(`${login.id}:${code}`), until: this.now() + 15 * 60_000, tries: 0, sentAt: this.now() };
+    await this.store.put('affLogins', login);
+    const sent = await this.sendMail(em, 'Your partner area reset code', `Your code is ${code}\n\nIt works for 15 minutes.`);
+    if (!sent && (await this.settings()).showOtp) out.testCode = code;
+    return out;
+  }
+  async affResetWithCode(email: string, code: string, next: string, meta: ReqMeta = {}) {
+    await this.ipGate(meta);
+    const em = String(email ?? '').trim().toLowerCase();
+    const login = ((await this.store.list('affLogins', { where: { email: em } as Partial<AffLogin>, limit: 1 })) as AffLogin[])[0];
+    const bad = new PlatformError('BAD_REQUEST', 'That code is wrong or has expired. Ask for a new one.');
+    if (!login?.resetCode || login.resetCode.until < this.now() || login.resetCode.tries >= 5) throw bad;
+    if (!safeEqual(login.resetCode.hash, await sha256Hex(`${login.id}:${String(code ?? '').trim()}`))) {
+      login.resetCode.tries++;
+      await this.store.put('affLogins', login);
+      await this.noteAuthFail(meta, em);
+      throw bad;
+    }
+    await this.newPasswordOk(String(next ?? ''), em);
+    const { hash, salt, iter } = await hashPassword(String(next));
+    Object.assign(login, { passwordHash: hash, salt, pwIter: iter, tokenVer: (login.tokenVer ?? 0) + 1, resetCode: undefined, loginFails: 0, lockedUntil: undefined });
+    await this.store.put('affLogins', login);
+    await this.audit(`affiliate:${login.id}`, 'affiliate.passwordReset', login.id);
+    return { ok: true };
+  }
+  private affReportCache = new Map<number, { at: number; v: Awaited<ReturnType<Platform['affiliateReport']>> }>();
+  /**
+   * The partner area: the affiliate's own figures, link, players (no names or contact details) and our brand assets.
+   * Figures are shared with the back office and kept for five minutes.
+   */
+  async affPortal(token: unknown, days = 30) {
+    const { a } = await this.affFromToken(token);
+    const d = [7, 30, 90].includes(days) ? days : 30;
+    const now = this.now();
+    let rep = this.affReportCache.get(d);
+    if (!rep || now - rep.at > 300_000) {
+      rep = { at: now, v: await this.affiliateReport(now - d * 86_400_000, now) };
+      this.affReportCache.set(d, rep);
+    }
+    const row = rep.v.rows.find((r) => r.code === a.code);
+    const players = (await this.store.list('players', { where: { affiliate: a.code } as Partial<Player>, limit: 5_000 })) as Player[];
+    const profs = await Promise.all(players.map((p) => this.store.get('profiles', p.id)));
+    const list = players
+      .filter((p) => p.email && !p.test)
+      .map((p, i) => {
+        const pr = profs[i];
+        return { ref: p.id.slice(-6).toUpperCase(), joined: p.createdAt, country: p.country ?? null, deposited: !!(p.firstDepositAt ?? pr?.deposits.firstAt), lastSeen: p.lastSeenAt ?? null, ngrUsd: pr ? Math.round((pr.play.stakeUsd - pr.play.wonUsd - pr.bonusUsd) * 100) / 100 : 0 };
+      })
+      .sort((x, y) => y.joined - x.joined)
+      .slice(0, 500);
+    const brand = (await this.settings()).brand;
+    const content = await this.content();
+    const custom = [...(content.homeBanners ?? []), ...(content.casinoBanners ?? [])].flatMap((b) => (b.kind === 'custom' && b.on && b.image ? [{ title: b.title, image: b.image }] : []));
+    const gameArt = (await this.games()).filter((g) => g.status === 'live').flatMap((g) => [g.promo, g.tile].filter((x): x is string => !!x).slice(0, 1).map((image) => ({ title: g.name, image })));
+    const banners = [...custom, ...gameArt];
+    return {
+      affiliate: affPublic(a),
+      days: d,
+      stats: row ?? { clicks: a.clicks, signups: 0, ftds: 0, cpaFtds: 0, depositsUsd: 0, ngrUsd: 0, commissionUsd: 0, players: 0 },
+      players: list,
+      kit: { logo: brand?.logo ?? null, mark: brand?.mark ?? null, banners: banners.slice(0, 24) },
+    };
+  }
+  /** the affiliate keeps their own business, channel and payout details up to date (deal and status stay with staff) */
+  async affUpdate(token: unknown, patch: Partial<Affiliate>) {
+    const { a } = await this.affFromToken(token);
+    const cur = await this.settings();
+    const next = { ...a, ...cleanAffProfile(patch, a) };
+    await this.store.put('settings', { ...cur, affiliates: (cur.affiliates ?? []).map((x) => (x.code === a.code ? next : x)), id: 'global' });
+    await this.audit(`affiliate:${a.code}`, 'affiliate.selfUpdate', a.code, { fields: Object.keys(patch ?? {}) });
+    return affPublic(next);
+  }
+
   /** someone opened an affiliate's link (the lobby sends this once per browser per code) */
   async affiliateClick(code: string) {
     const c = String(code ?? '').trim().toLowerCase();
@@ -6140,6 +6450,8 @@ export class Platform {
     return {
       maintenance: closed ? { title: m!.title, message: m!.message, backAt: m!.backAt ?? null } : null,
       notice: showNotice ? { text: n!.text, tone: n!.tone, link: n!.link ?? null, endsAt: n!.endsAt ?? null } : null,
+      // maintenance booked for later (within two days): the lobby counts down to it
+      upcoming: m?.on && m.from && m.from > now && m.from - now < 48 * 3_600_000 ? { from: m.from, backAt: m.backAt ?? null } : null,
     };
   }
   /** System → Site status: maintenance and the notice strip; saved, checked and audited */

@@ -53,7 +53,7 @@ const books = new BuildBookSource(GAMES_DIR, join(DATA_DIR, 'books-cache'));
 // account calls from the lobby carry the player's session key; SESSION_SECRET signs them (one is kept in settings if unset)
 const list = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const platform = new Platform({
-  store, books, seamless: new SeamlessWallet(), launchBase: PUBLIC_URL, playerAuth: true, sessionSecret: process.env.SESSION_SECRET || undefined,
+  store, books, seamless: new SeamlessWallet(), launchBase: PUBLIC_URL, publicUrl: PUBLIC_URL, playerAuth: true, sessionSecret: process.env.SESSION_SECRET || undefined,
   // new passwords are checked against public breaches (Have I Been Pwned, k-anonymity); BREACH_CHECK=off to skip
   breachCheck: process.env.BREACH_CHECK !== 'off',
   // passkeys: the site's domain and the pages allowed to use them, e.g. WEBAUTHN_RP_ID=rawcasino.com, WEBAUTHN_ORIGINS=https://rawcasino.com
@@ -207,6 +207,7 @@ const metaOf = (req: IncomingMessage) => ({
   ua: String(req.headers['user-agent'] ?? '').slice(0, 300),
   country: String(req.headers['x-vercel-ip-country'] ?? req.headers['cf-ipcountry'] ?? '').slice(0, 2).toUpperCase() || undefined,
   device: String(req.headers['x-device'] ?? '').replace(/[^\w-]/g, '').slice(0, 64) || undefined,
+  tz: String(req.headers['x-tz'] ?? '').replace(/[^\w/+-]/g, '').slice(0, 40) || undefined,
   city: (() => {
     try {
       return decodeURIComponent(String(req.headers['x-vercel-ip-city'] ?? req.headers['cf-ipcity'] ?? '')).slice(0, 60) || undefined;
@@ -286,11 +287,12 @@ setInterval(() => {
 const LIMITS: [RegExp, number, number][] = [
   [/^\/api\/admin\/login$/, 0.2, 8], // 8 tries, then one every 5 s
   // signing in and up, email codes and 2FA: slow per address (accounts also lock after 8 wrong passwords or codes)
-  [/^\/api\/lobby\/(login|register|resendCode|finishSignup|tfa|changePassword|signOutOthers|passkey\w*|requestPasswordReset|resetWithCode|resetPassword)$/, 0.2, 10],
+  [/^\/api\/lobby\/(login|register|resendCode|finishSignup|tfa|changePassword|signOutOthers|passkey\w*|requestPasswordReset|resetWithCode|resetPassword|affLogin|affAcceptInvite|affRequestReset|affResetWithCode)$/, 0.2, 10],
   [/^\/api\/admin\/passkey\w*$/, 0.2, 10],
   [/^\/api\/admin\/tfa$/, 0.2, 10],
   // chat: the platform also holds each player to one message every 2 s; this stops floods before they reach it
   [/^\/api\/lobby\/chatPost$/, 1, 5],
+  [/^\/api\/lobby\/(land|visitStep)$/, 0.1, 6],
   [/^\/api\/lobby\/chatReport$/, 0.1, 5],
   [/^\/api\/game\//, 20, 60],
   [/^\/api\//, 10, 40],

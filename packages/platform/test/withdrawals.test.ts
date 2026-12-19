@@ -139,8 +139,9 @@ describe('who can play a game', () => {
 describe('affiliates', () => {
   it('tracks clicks, sign-ups and first deposits, and works out commission', async () => {
     const p = await setup();
-    await p.saveAffiliate({ code: 'Streamer', name: 'Slot Streamer', deal: 'hybrid', revsharePct: 30, cpaUsd: 50, cpaMinUsd: 20 }, 'boss');
-    await expect(p.saveAffiliate({ code: 'bad code!', name: 'x' }, 'boss')).rejects.toThrow(/Code/);
+    await p.saveAffiliate({ code: 'Streamer', name: 'Slot Streamer', email: 'ss@aff.test', deal: 'hybrid', revsharePct: 30, cpaUsd: 50, cpaMinUsd: 20 }, 'boss');
+    await expect(p.saveAffiliate({ code: 'bad code!', name: 'x', email: 'x@aff.test' }, 'boss')).rejects.toThrow(/ID/);
+    await expect(p.saveAffiliate({ name: 'No email' }, 'boss')).rejects.toThrow(/email/);
     await p.affiliateClick('streamer');
     const r = await p.registerPlayer(HOUSE, { email: 'bob@raw.test', password: 'longenough1', affiliate: 'streamer' });
     await p.testDeposit(HOUSE, r.playerId, 'USDT', 100);
@@ -149,6 +150,32 @@ describe('affiliates', () => {
     expect(row).toMatchObject({ clicks: 1, signups: 1, ftds: 1, cpaFtds: 1, depositsUsd: 100 });
     expect(row.commissionUsd).toBe(50);
     expect(rep.sources.affiliate).toBe(1);
+  });
+});
+
+describe('partner area', () => {
+  it('generates an ID, invites the affiliate, and shows them their own figures and players without names', async () => {
+    const p = await setup();
+    const a = await p.saveAffiliate({ name: 'Big Streams', email: 'Boss@Streams.test', company: 'Streams Ltd', media: [{ label: 'Twitch', url: 'twitch.tv/bigstreams' }, { label: 'bad', url: 'javascript:alert(1)' }] }, 'boss');
+    expect(a.code).toMatch(/^[a-z2-9]{8}$/);
+    expect(a.media).toEqual([{ label: 'Twitch', url: 'https://twitch.tv/bigstreams' }]);
+    const inv = await p.affiliateInvite(a.code, 'boss');
+    await expect(p.affLogin('boss@streams.test', 'whatever-pass-1')).rejects.toThrow(/wrong/);
+    const { affToken } = await p.affAcceptInvite(inv.token, 'partner-pass-123');
+    await expect(p.affAcceptInvite(inv.token, 'partner-pass-123')).rejects.toThrow(/expired/);
+    const r = await p.registerPlayer(HOUSE, { email: 'pat@raw.test', password: 'longenough1', affiliate: a.code });
+    await p.testDeposit(HOUSE, r.playerId, 'USDT', 50);
+    const view = await p.affPortal(affToken, 30);
+    expect(view.affiliate.code).toBe(a.code);
+    expect(view.stats).toMatchObject({ signups: 1, ftds: 1 });
+    expect(view.players).toHaveLength(1);
+    expect(JSON.stringify(view.players)).not.toMatch(/pat@raw|u-/);
+    const signed = await p.affLogin('boss@streams.test', 'partner-pass-123');
+    expect(signed.affToken).toMatch(/^af\./);
+    const upd = await p.affUpdate(affToken, { payout: { method: 'crypto', currency: 'usdt', details: 'TXYZ' }, deal: 'cpa', revsharePct: 60 } as never);
+    expect(upd.payout).toEqual({ method: 'crypto', currency: 'USDT', details: 'TXYZ' });
+    expect(upd.deal).toBe('revshare');
+    await expect(p.affPortal('af.bogus.00', 30)).rejects.toThrow(/sign in/);
   });
 });
 

@@ -128,8 +128,14 @@ export function modal(html: string, opts: { wide?: boolean; onClose?: () => void
   openPopup = { wrap, close };
   const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
   document.addEventListener('keydown', key);
+  // in the back office only the close button (or Esc) closes a pop-up, so selecting text or a stray click never loses
+  // what's typed; in the lobby a tap outside closes it too, but only a real tap: a text selection dragged outside doesn't
+  const outsideCloses = !document.body.classList.contains('bo');
+  let downOnBackdrop = false;
+  wrap.addEventListener('pointerdown', (e) => (downOnBackdrop = e.target === wrap));
   wrap.addEventListener('click', (e) => {
-    if (e.target === wrap || (e.target as HTMLElement).closest('.modal-x')) close();
+    if ((e.target as HTMLElement).closest('.modal-x')) return close();
+    if (outsideCloses && e.target === wrap && downOnBackdrop && !String(getSelection?.() ?? '')) close();
   });
   const panel = wrap.querySelector<HTMLElement>('.modal-panel')!;
   if (opts.sheet) dragToClose(panel, close);

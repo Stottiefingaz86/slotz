@@ -20,6 +20,7 @@ const fallback = (up: string) => {
 const pages: [string, string[], string][] = [
   [join(root, 'apps/web/index.html'), ['sz.brand'], './'],
   [join(root, 'apps/web/admin/index.html'), ['sz.brand'], '../'],
+  [join(root, 'apps/web/partners/index.html'), ['sz.brand'], '../'],
   ...readdirSync(join(root, 'games'))
     .map((g) => join(root, 'games', g, 'client/index.html'))
     .filter(existsSync)

@@ -134,7 +134,16 @@ const lobby: Record<string, Handler> = {
   /** the page's own behaviour: page views and clicks, for the CRM */
   track: (p, a) => (a.playerId ? p.trackClient(HOUSE, String(a.playerId), String(a.type ?? ''), a.data) : Promise.resolve({ ok: false })),
   /** the page's heartbeat while it's open: where the player is, for the back office's 'on the site now' */
-  ping: (p, a) => (a.playerId ? p.ping(HOUSE, String(a.playerId), a.data) : Promise.resolve({ ok: false })),
+  ping: (p, a, c) => (a.playerId ? p.ping(HOUSE, String(a.playerId), a.data, c.meta) : Promise.resolve({ ok: false })),
+  land: (p, a, c) => p.land(c.meta, a.data),
+  // the partner area (affiliates): its own sign-in, carried as affToken
+  affLogin: (p, a, c) => p.affLogin(String(a.email ?? ''), String(a.password ?? ''), c.meta),
+  affAcceptInvite: (p, a) => p.affAcceptInvite(String(a.token ?? ''), String(a.password ?? '')),
+  affRequestReset: (p, a, c) => p.affRequestReset(String(a.email ?? ''), c.meta),
+  affResetWithCode: (p, a, c) => p.affResetWithCode(String(a.email ?? ''), String(a.code ?? ''), String(a.next ?? ''), c.meta),
+  affPortal: (p, a) => p.affPortal(a.affToken, Number(a.days ?? 30)),
+  affUpdate: (p, a) => p.affUpdate(a.affToken, (a.patch ?? {}) as never),
+  visitStep: (p, a, c) => p.visitStep(c.meta, a.step),
   inbox: (p, a) => (a.playerId ? p.inbox(HOUSE, String(a.playerId), Number(a.since) || 0) : Promise.resolve({ rows: [] })),
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
@@ -291,6 +300,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   updateSummary: A('settings:write', (p, a, c) => p.updateSummary((a.patch ?? {}) as never, c.user!.email)),
   affiliates: A('read', (p) => p.affiliates()),
   saveAffiliate: A('marketing:write', (p, a, c) => p.saveAffiliate((a.affiliate ?? {}) as never, c.user!.email)),
+  affiliateInvite: A('marketing:write', (p, a, c) => p.affiliateInvite(String(a.code ?? ''), c.user!.email)),
   affiliateReport: A('read', (p, a) => p.affiliateReport(Number(a.fromTs), Number(a.toTs))),
   riskOverview: A('read', (p, a) => p.riskOverview({ bigWinUsd: a.bigWinUsd ? Number(a.bigWinUsd) : undefined, days: a.days ? Number(a.days) : undefined })),
   playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
@@ -475,7 +485,7 @@ const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = {
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
 /** what the lobby may still ask while the casino is closed for maintenance */
-const LOBBY_READ_IN_MAINTENANCE = new Set(['affClick', 'siteStatus', 'content', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
+const LOBBY_READ_IN_MAINTENANCE = new Set(['land', 'affClick', 'siteStatus', 'content', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
 /** staff whose session still needs a second factor can only reach these */
 const MFA_SETUP = new Set(['me', 'tfa', 'passkeys', 'passkeyOptions', 'passkeyAdd', 'logout']);
 
@@ -490,7 +500,7 @@ export async function dispatch(p: Platform, scope: Scope, method: string, args: 
   if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
   // maintenance: the lobby can still read what it shows (content, the status itself); nothing that signs in, plays or moves money
   if ((scope === 'lobby' && !LOBBY_READ_IN_MAINTENANCE.has(method)) || scope === 'game') await p.assertOpen(meta);
-  if (scope === 'lobby' && p.playerAuth && !['register', 'login', 'passkeyLogin', 'passkeyLoginOptions', 'requestPasswordReset', 'resetWithCode', 'resetPassword'].includes(method)) args = await lobbyAuth(p, method, args, token);
+  if (scope === 'lobby' && p.playerAuth && !['register', 'login', 'passkeyLogin', 'passkeyLoginOptions', 'requestPasswordReset', 'resetWithCode', 'resetPassword', 'affLogin', 'affAcceptInvite', 'affRequestReset', 'affResetWithCode', 'affPortal', 'affUpdate'].includes(method)) args = await lobbyAuth(p, method, args, token);
   const ctx: { user?: SafeUser; token?: string; meta: ReqMeta } = { token, meta };
   if (scope === 'admin') {
     ctx.user = await p.adminFromToken(token, MFA_SETUP.has(method));

@@ -62,6 +62,8 @@ const ICON: Record<string, string> = {
   stack: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/>',
   wheel: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="M12 3.5V10M12 14v6.5M3.5 12H10M14 12h6.5M6 6l4.5 4.5M13.5 13.5L18 18M18 6l-4.5 4.5M10.5 13.5L6 18"/>',
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/>',
+  wrench: '<path d="M14.5 5.5a4 4 0 0 0 4.9 4.9l1.1-1.1-2.3-2.3 1.1-1.1-2.3-2.3-1.1 1.1A4 4 0 0 0 14.5 5.5Z"/><path d="M14.7 9.3 4.5 19.5a1.4 1.4 0 0 0 2 2L16.7 11.3"/>',
+  bell: '<path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
@@ -1095,6 +1097,7 @@ function foilLight(el: HTMLElement | null) {
   });
 }
 function onboard(resume?: { playerId: string; email: string; testCode?: string; verifyOnly?: boolean }) {
+  if (!resume) visitStep('register');
   const { panel, close } = modal(`<div class="ob-wrap">${offerArt(welcome)}<div class="ob" data-ob></div></div>`, { sheet: true });
   panel.classList.add('ob-panel');
   const bindPack = () => foilLight(panel.querySelector<HTMLElement>('.ob-foil'));
@@ -3588,12 +3591,19 @@ let launching = '';
  *  Phones get the game full screen. `mini` floats it in a small draggable window over the lobby.
  *  All are the same element, so switching between them never reloads the game.
  *  `tourId`: play on that tournament's credits instead of your balance. */
+/** a signed-out visitor's step on the way in (first demo round, opening sign-up), once per browser */
+function visitStep(step: 'demo' | 'register') {
+  if (store.get(`step:${step}`, '')) return;
+  store.set(`step:${step}`, '1');
+  void state.api?.call('lobby', 'visitStep', { step }).catch(() => undefined);
+}
 async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId = '') {
   const grant = mode === 'real' && !tourId ? launchGrant : '';
   launchGrant = '';
   const g = byId(gameId);
   if (!g) return;
   crm('game.clicked', { gameId, mode, from: state.view });
+  if (mode === 'fun' && !signedIn()) visitStep('demo');
   const brk = Number(stFlags().breakUntil ?? 0);
   if (brk > Date.now()) return void toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' });
   if (mini && innerWidth < 768) mini = false; // phones always get the full player
@@ -4490,7 +4500,7 @@ function hidePreload() {
   }, wait);
 }
 
-type SiteStatus = { blocked?: boolean; needTerms?: boolean; maintenance: { title: string; message: string; backAt: number | null } | null; notice: { text: string; tone: 'info' | 'warning' | 'success'; link: string | null; endsAt: number | null } | null };
+type SiteStatus = { blocked?: boolean; needTerms?: boolean; maintenance: { title: string; message: string; backAt: number | null } | null; notice: { text: string; tone: 'info' | 'warning' | 'success'; link: string | null; endsAt: number | null } | null; upcoming?: { from: number; backAt: number | null } | null };
 /** the whole site closed for maintenance (System → Site status in the back office) */
 function maintenancePage(m: NonNullable<SiteStatus['maintenance']>) {
   document.body.classList.add('maint-on');
@@ -4594,10 +4604,16 @@ function termsPrompt() {
   });
 }
 /** a notice across the top of every page: planned downtime, a new game, anything staff want everyone to see */
-function siteNotice(n: SiteStatus['notice']) {
+/**
+ * The strip across the top: staff's notice, and planned maintenance with a live countdown to when it starts. Same calm
+ * graphite as the rest of the site; players can hide it until the message changes.
+ */
+let noticeTimer: ReturnType<typeof setInterval> | undefined;
+function siteNotice(n: SiteStatus['notice'], up: SiteStatus['upcoming'] = null) {
   let bar = document.querySelector<HTMLElement>('[data-site-notice]');
-  const key = n ? `${n.text}|${n.endsAt ?? ''}` : '';
-  if (!n || store.get('noticeHidden', '') === key) {
+  const key = `${n ? `${n.text}|${n.endsAt ?? ''}` : ''}|${up?.from ?? ''}`;
+  if (noticeTimer) clearInterval(noticeTimer);
+  if ((!n && !up) || store.get('noticeHidden', '') === key) {
     bar?.remove();
     document.body.classList.remove('has-notice');
     return;
@@ -4605,12 +4621,28 @@ function siteNotice(n: SiteStatus['notice']) {
   if (!bar) {
     bar = document.createElement('div');
     bar.dataset.siteNotice = '';
+    bar.setAttribute('role', 'status');
     document.body.prepend(bar);
   }
-  bar.className = `site-notice t-${n.tone}`;
-  const link = n.link ? (n.link.startsWith('/') ? ` <a href="${esc(n.link)}">See more</a>` : ` <a href="${esc(n.link)}" target="_blank" rel="noopener">See more</a>`) : '';
-  bar.innerHTML = `<span>${esc(n.text)}${link}</span><button aria-label="Hide this notice" data-notice-x>×</button>`;
+  bar.className = `site-notice t-${n?.tone ?? 'info'}`;
+  const at = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const hm = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const link = n?.link ? (n.link.startsWith('/') ? `<a href="${esc(n.link)}">See more</a>` : `<a href="${esc(n.link)}" target="_blank" rel="noopener">See more</a>`) : '';
+  const text = n ? esc(n.text) : 'Planned maintenance';
+  const when = up ? `<span class="sn-when">${svg('clock')}${esc(at(up.from))}${up.backAt ? `–${esc(hm(up.backAt))}` : ''}<b data-sn-left></b></span>` : n?.endsAt ? `<span class="sn-when">${svg('clock')}until ${esc(at(n.endsAt))}</span>` : '';
+  bar.innerHTML = `<div class="sn-in"><span class="sn-ic">${svg(up ? 'wrench' : 'bell')}</span><span class="sn-t">${text}</span>${when}${link}</div><button aria-label="Hide this notice" data-notice-x>${svg('x')}</button>`;
   document.body.classList.add('has-notice');
+  const left = bar.querySelector<HTMLElement>('[data-sn-left]');
+  if (up && left) {
+    const tick = () => {
+      const ms = up.from - Date.now();
+      if (ms <= 0) return void location.reload();
+      const h = Math.floor(ms / 3_600_000), m = Math.floor((ms % 3_600_000) / 60_000), sec = Math.floor((ms % 60_000) / 1000);
+      left.textContent = `starts in ${h ? `${h}h ` : ''}${h || m ? `${m}m ` : ''}${h ? '' : `${sec}s`}`.trim();
+    };
+    tick();
+    noticeTimer = setInterval(tick, 1000);
+  }
   bar.querySelector('[data-notice-x]')!.addEventListener('click', () => {
     store.set('noticeHidden', key);
     siteNotice(null);
@@ -4642,6 +4674,27 @@ async function boot() {
     renderTop();
     toast('Please sign in again.', 'info', { title: 'Signed out' });
   });
+  // a landing: where this browser came from (campaign, affiliate, referring site), once per visit
+  try {
+    if (!sessionStorage.getItem('slotzi.landed')) {
+      sessionStorage.setItem('slotzi.landed', '1');
+      const q = new URLSearchParams(location.search);
+      const affIn = q.get('a')?.trim().toLowerCase();
+      let refHost = '';
+      try {
+        refHost = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : '';
+      } catch {
+        /* no referrer */
+      }
+      if (refHost === location.hostname.replace(/^www\./, '')) refHost = '';
+      const source = q.get('utm_source') ? `campaign:${q.get('utm_source')}` : affIn ? `affiliate:${affIn}` : q.get('r') ? 'refer-a-friend' : refHost || 'direct';
+      const w = innerWidth;
+      const device = /iPad|Tablet/.test(navigator.userAgent) || (w >= 768 && w < 1024 && 'ontouchstart' in window) ? 'tablet' : w < 768 ? 'phone' : 'desktop';
+      void state.api.call('lobby', 'land', { data: { source, referrer: refHost, landing: location.pathname, device } }).catch(() => undefined);
+    }
+  } catch {
+    /* storage off: skip */
+  }
   // arrived through a friend's referral link: link this player to them (once), then tidy the address bar
   const ref = new URLSearchParams(location.search).get('r');
   if (ref) store.set('refIn', ref);
@@ -4682,8 +4735,8 @@ async function boot() {
   if (site?.maintenance) return maintenancePage(site.maintenance);
   if (site?.blocked) return maintenancePage({ title: 'Not available where you are', message: `${state.studio} isn’t available in your country. If you think this is wrong, contact support.`, backAt: null });
   if (site?.needTerms) setTimeout(termsPrompt, 800);
-  siteNotice(site?.notice ?? null);
-  setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => (x.maintenance ? location.reload() : siteNotice(x.notice))).catch(() => undefined), 60_000);
+  siteNotice(site?.notice ?? null, site?.upcoming ?? null);
+  setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => (x.maintenance ? location.reload() : siteNotice(x.notice, x.upcoming ?? null))).catch(() => undefined), 60_000);
   // scratch cards always come last in every row
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
   // one balance, in dollars: players can deposit in crypto, but the balance (and every bet) is shown in $
