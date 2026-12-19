@@ -1899,14 +1899,8 @@ function accountPage(view: 'bets' | 'txs') {
 }
 
 /** the account pages' frame (Stake's): title with its icon and a close, a sub-menu on the left, the content in a card */
-/** invites sent from the Refer page, kept per player until the friend joins */
-const invites = (): { email: string; at: number }[] => {
-  try {
-    return JSON.parse(store.get(`invites:${state.player}`, '[]'));
-  } catch {
-    return [];
-  }
-};
+/** friends invited by email from the Refer page (kept on the account, emailed by the server) until they join */
+const invites = (): { email: string; at: number }[] => refs?.invites ?? [];
 let friendRows = '';
 let friendCount = 0;
 function friendsTable() {
@@ -1926,7 +1920,7 @@ function acctShell(title: string, icon: string, menu: [string, string, boolean][
 }
 
 /** Refer-A-Friend: a page like the VIP Club. Your link and how to share it, what you have earned, your friends, how it works */
-type Referrals = { code: string; rate: number; friends: { id: string; name: string; joinedAt: number; lastSeenAt: number; wageredUsd: number; commissionUsd: number }[]; commissionUsd: number; paidUsd: number; availableUsd: number; available: number };
+type Referrals = { code: string; rate: number; invites?: { email: string; at: number }[]; friends: { id: string; name: string; joinedAt: number; lastSeenAt: number; wageredUsd: number; commissionUsd: number }[]; commissionUsd: number; paidUsd: number; availableUsd: number; available: number };
 let refs: Referrals | null = null;
 const refLink = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?r=${refs?.code ?? ''}`;
 const usd2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1989,7 +1983,7 @@ function referPage() {
           <small>Your referral link</small>
           <div class="rp-link"><span>${esc(link.replace(/^https?:\/\//, ''))}</span><button class="rp-copy" data-rp-copy>Copy</button></div>
           <div class="rp-meta"><span class="rp-code" title="Friends who sign up without your link can type this code on the Register screen">Or share your code <b>${esc(r.code)}</b><button type="button" class="rp-cc" data-rp-code aria-label="Copy code">${svg('copy')}</button></span><div class="rp-soc">${share.map(([n, u, ic]) => `<a class="rp-sb" href="${esc(u)}" target="_blank" rel="noopener" aria-label="Share on ${n}" title="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></a>`).join('')}<button class="rp-sb" data-rp-native aria-label="More ways to share" title="Share">${svg('ext')}</button></div></div>
-          <form class="rp-mail" data-rp-mail><input type="email" required placeholder="Friend’s email" aria-label="Friend’s email"><button>Send invite</button></form>
+          <form class="rp-mail" data-rp-mail novalidate><input type="email" placeholder="Friend’s email" aria-label="Friend’s email" autocomplete="off"><button>Send invite</button></form><p class="rp-err" data-rp-err role="alert" hidden></p>
         </div>
       </div>
     </div>
@@ -2038,26 +2032,35 @@ function bindRefer(root: HTMLElement) {
       toast('Share it anywhere.', 'ok', { title: 'Link copied' });
     }
   });
-  root.querySelector<HTMLFormElement>('[data-rp-mail]')?.addEventListener('submit', (e) => {
+  root.querySelector<HTMLFormElement>('[data-rp-mail]')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.currentTarget as HTMLFormElement;
     const inp = form.querySelector('input')!;
+    const err = form.parentElement?.querySelector<HTMLElement>('[data-rp-err]');
+    const fail = (msg: string) => {
+      if (err) (err.textContent = msg), (err.hidden = false);
+      inp.setAttribute('aria-invalid', 'true');
+      inp.focus();
+    };
+    if (err) err.hidden = true;
+    inp.removeAttribute('aria-invalid');
     const email = inp.value.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void inp.focus();
-    const list = invites();
-    if (list.some((x) => x.email === email)) {
-      toast(`${email} already has an invite from you.`, 'info', { title: 'Already invited' });
-      return;
+    if (!email) return fail('Enter your friend’s email.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail('That doesn’t look like an email address.');
+    if (invites().some((x) => x.email === email)) return fail(`You’ve already invited ${email}.`);
+    try {
+      const r = await state.api.call<{ invites: { email: string; at: number }[] }>('lobby', 'referralInvite', { playerId: state.player, currency: state.currency, email });
+      if (refs) refs.invites = r.invites;
+    } catch (er) {
+      return fail(er instanceof Error ? er.message.replace(/^[A-Z_]+:\s*/, '') : 'The invite didn’t send. Try again.');
     }
-    list.unshift({ email, at: Date.now() });
-    store.set(`invites:${state.player}`, JSON.stringify(list.slice(0, 50)));
     inp.value = '';
     // the card confirms in place: a tick, who it went to, and the pending row appears below
     const card = form.closest<HTMLElement>('.rp-share');
     card?.classList.add('sent');
     const note = document.createElement('div');
     note.className = 'rp-sent';
-    note.innerHTML = `<span class="rp-sent-ic">${svg('check')}</span><div><b>Invite sent</b><small>${esc(email)} will get your link. They’ll show as pending below until they join.</small></div>`;
+    note.innerHTML = `<span class="rp-sent-ic">${svg('check')}</span><div><b>Invite sent</b><small>We’ve emailed ${esc(email)} your link. They’ll show as pending below until they join.</small></div>`;
     form.after(note);
     setTimeout(() => {
       note.classList.add('out');
@@ -5790,6 +5793,7 @@ async function boot() {
     if (!t.closest('.pk-ov') && packClick(t)) return;
     if (t.closest('[data-site-pick]')) {
       e.preventDefault();
+      if (isLiveSite()) return;
       const { panel, close } = modal(`<div class="lo lo-site"><span class="site-tag lo-tag">Beta</span><h2>You're on the Beta</h2><p>Real accounts and real activity only. The demo is a full, busy casino to look around.</p>
         <div class="lo-btns"><button class="lo-cancel" data-x>Stay here</button><button class="lo-go" data-site="demo">Open the demo</button></div></div>`, { sheet: true });
       panel.classList.add('lo-panel');

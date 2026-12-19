@@ -2535,6 +2535,9 @@ export class Platform {
       }
       case 'referral.joined': {
         const owner = d.referrer ? await this.store.get('players', `${p.operatorId}:${String(d.referrer)}`) : undefined;
+        // they were invited by email: no longer pending, they're a friend now
+        const mine = (p.email ?? '').toLowerCase();
+        if (owner && mine && owner.invites?.some((x) => x.email === mine)) await this.store.put('players', { ...owner, invites: owner.invites.filter((x) => x.email !== mine) });
         if (owner?.email) await this.sendTemplate(owner.email, 'friend-joined', { friend: p.name ?? 'A friend' }, { player: owner });
         return;
       }
@@ -3317,7 +3320,7 @@ export class Platform {
       const prof = await this.store.get('profiles', p.id);
       const tier = LEVELS[Math.min(prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier;
       if (CHAT_ROOMS[room]! > tierIndex(tier)) return { ok: false as const, kind: 'blocked', reason: 'That room is for higher VIP levels.' };
-      const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId: op.id, room, at: this.now(), playerId: p.id, name: p.name ?? externalId, tier, text: String(v.text) };
+      const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId: op.id, room, at: this.now(), playerId: p.id, name: await this.shownName(p.id, p), tier, text: String(v.text) };
       await this.store.put('chatLines', line);
       return { ok: true as const, id: line.id, at: line.at, text: v.text, masked: v.masked, name: line.name, tier };
     });
@@ -3468,7 +3471,7 @@ export class Platform {
         if ((await this.internal.balance(op, p, currency)) < cost) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance');
         balance = await this.adjustBalance(p.id, currency, -cost, `entry:rain:${cur.id}`, 'chat');
       }
-      const next: RainDrop = { ...cur, entrants: [...cur.entrants, { playerId: p.id, name: p.name ?? p.externalId, currency, at: this.now() }] };
+      const next: RainDrop = { ...cur, entrants: [...cur.entrants, { playerId: p.id, name: await this.shownName(p.id, p), currency, at: this.now() }] };
       await this.store.put('rains', next);
       await this.note(p.id, 'rain.joined', { rainId: cur.id, kind: cur.kind, entryUsd: cur.entryUsd });
       return { joined: true, balance, entrants: next.entrants.length, potUsd: this.rainPotUsd(next) };
@@ -3557,7 +3560,7 @@ export class Platform {
     const names = new Map<string, string>();
     for (const id of new Set(rounds.map((r) => r.playerId))) {
       const pl = await this.store.get('players', id);
-      names.set(id, pl?.name ?? id.split(':')[1] ?? 'player');
+      names.set(id, await this.shownName(id, pl));
     }
     const real = rounds
       .filter((r) => (r.status === 'closed' || r.status === 'debited') && live.has(r.gameId))
@@ -3605,6 +3608,19 @@ export class Platform {
   }
 
   // ------------------------------------------------------------------ Daily Race
+  /** the names players show as on leaderboards, chat and feeds: their username, never their account id (cached a minute) */
+  private shownNames = new Map<string, { name: string; at: number }>();
+  async shownName(playerId: string, known?: Player | null) {
+    const hit = this.shownNames.get(playerId);
+    if (!known && hit && this.now() - hit.at < 60_000) return hit.name;
+    const p = known ?? (await this.store.get('players', playerId));
+    // no username: our own made-up ids (u-…, guest-…) become "Player 3F9A"; an operator's own player handle shows as it is
+    const ext = p?.externalId ?? playerId.split(':').slice(1).join(':');
+    const name = p?.name?.trim() || (!ext || /^(u|guest)-/.test(ext) ? `Player ${playerId.replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase()}` : ext);
+    this.shownNames.set(playerId, { name, at: this.now() });
+    if (this.shownNames.size > 5000) this.shownNames.clear();
+    return name;
+  }
   /** everyone's wager on `day` (USD), best first: real players and, in the demo, the simulated field */
   private async raceBoard(day: string) {
     const start = raceStart(day);
@@ -3613,7 +3629,8 @@ export class Platform {
     const bets = await this.store.list('txs', { where: { type: 'bet' } as Partial<Tx>, from: start, to: Math.min(raceEnd(day) - 1, now), desc: false });
     const sums = new Map<string, number>();
     for (const t of bets) if (t.status === 'ok') sums.set(t.playerId, (sums.get(t.playerId) ?? 0) + (t.amount * (fx[t.currency] ?? 1)) / MICRO);
-    const rows: { name: string; wageredUsd: number; playerId?: string }[] = [...sums].map(([playerId, w]) => ({ playerId, name: playerId.split(':')[1] ?? 'player', wageredUsd: Math.round(w * 100) / 100 }));
+    const rows: { name: string; wageredUsd: number; playerId?: string }[] = [];
+    for (const [playerId, w] of sums) rows.push({ playerId, name: await this.shownName(playerId), wageredUsd: Math.round(w * 100) / 100 });
     if ((await this.settings()).demoTournaments !== false) rows.push(...raceField(day, now));
     rows.sort((a, b) => b.wageredUsd - a.wageredUsd);
     return rows;
@@ -3684,9 +3701,14 @@ export class Platform {
     ];
     const today = new Set(stats.filter((s) => s.day === dayOf(now)).flatMap((s) => s.players));
     const playing = new Set(live.filter((r) => r.createdAt >= now - 15 * 60_000).map((r) => r.playerId)).size;
+    const winners = [...live].filter((r) => r.win > 0);
+    const big = [...winners].sort((a, b) => usd(b.win, b.currency) - usd(a.win, a.currency)).slice(0, 10);
+    const lucky = [...winners].sort((a, b) => b.payoutX - a.payoutX).slice(0, 10);
+    const names = new Map<string, string>();
+    for (const id of new Set([...big, ...lucky].map((r) => r.playerId))) names.set(id, await this.shownName(id));
     const show = (r: Round) => ({
       id: r.id,
-      name: r.playerId === me ? 'You' : (r.playerId.split(':')[1] ?? 'player').slice(0, 3) + '•••',
+      name: r.playerId === me ? 'You' : names.get(r.playerId) ?? 'Player',
       mine: r.playerId === me,
       at: r.createdAt,
       currency: r.currency,
@@ -3695,8 +3717,8 @@ export class Platform {
       x: r.payoutX,
       winUsd: usd(r.win, r.currency),
     });
-    const bigWins = [...live].filter((r) => r.win > 0).sort((a, b) => usd(b.win, b.currency) - usd(a.win, a.currency)).slice(0, 10).map(show);
-    const luckyWins = [...live].filter((r) => r.win > 0).sort((a, b) => b.payoutX - a.payoutX).slice(0, 10).map(show);
+    const bigWins = big.map(show);
+    const luckyWins = lucky.map(show);
     const mine = live.filter((r) => r.playerId === me);
     const myAll = (await this.store.list('rounds', { where: { playerId: me, gameId, playMode: 'real', status: 'closed' } as Partial<Round>, limit: 5000 })) as Round[];
     const within = (n: number) => myAll.filter((r) => r.createdAt >= now - n * DAY);
@@ -3738,7 +3760,7 @@ export class Platform {
     const rows: { name: string; profit: number; joinedAt: number; playerId?: string; entry?: TourEntry }[] = [];
     for (const e of entries) {
       const credits = e.settledAt ? e.credits : await this.entryCredits(e);
-      rows.push({ name: e.name, profit: Math.round(((credits - e.start) / MICRO) * 100) / 100, joinedAt: e.joinedAt, playerId: e.playerId, entry: { ...e, credits } });
+      rows.push({ name: await this.shownName(e.playerId), profit: Math.round(((credits - e.start) / MICRO) * 100) / 100, joinedAt: e.joinedAt, playerId: e.playerId, entry: { ...e, credits } });
     }
     for (const f of await this.tourField(t)) rows.push(f);
     rows.sort((a, b) => b.profit - a.profit || a.joinedAt - b.joinedAt);
@@ -3842,7 +3864,7 @@ export class Platform {
       if ((await this.internal.balance(op, p, currency)) < fee) throw new PlatformError('INSUFFICIENT_FUNDS', 'not enough balance for the entry fee');
       balance = await this.adjustBalance(p.id, currency, -fee, `tournament:${t.id}`, 'tournament');
     }
-    const e: TourEntry = { id: key, tourId: t.id, playerId: p.id, name: p.externalId, currency, paidUsd: t.entryUsd, start: t.credits * MICRO, credits: t.credits * MICRO, joinedAt: now };
+    const e: TourEntry = { id: key, tourId: t.id, playerId: p.id, name: await this.shownName(p.id, p), currency, paidUsd: t.entryUsd, start: t.credits * MICRO, credits: t.credits * MICRO, joinedAt: now };
     await this.store.put('tourEntries', e);
     return { ok: true, credits: t.credits, balance };
   }
@@ -3948,7 +3970,39 @@ export class Platform {
     const op = await this.operator(operatorId);
     const p = await this.ensurePlayer(op, externalId, currency);
     const t = await this.referralTotals(p);
-    return { code: Platform.refCode(p.id), rate: (await this.promos()).refRate, ...t, available: t.availableUsd > 0 ? await this.fromUsd(Math.floor(t.availableUsd * MICRO), currency) : 0 };
+    return { code: Platform.refCode(p.id), rate: (await this.promos()).refRate, ...t, available: t.availableUsd > 0 ? await this.fromUsd(Math.floor(t.availableUsd * MICRO), currency) : 0, invites: (p.invites ?? []).slice(0, 50) };
+  }
+  /**
+   * Invite a friend by email (Refer a friend): checked, then the friend gets one email with the player's link. Not your
+   * own address, not someone who already has an account, not a throwaway inbox; 10 invites a day; the same address is
+   * emailed at most once a month whoever invites it.
+   */
+  async referralInvite(operatorId: string, externalId: string, currency: string, rawEmail: string) {
+    const op = await this.operator(operatorId);
+    const p = await this.ensurePlayer(op, externalId, currency);
+    const email = String(rawEmail ?? '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 200) throw new PlatformError('BAD_REQUEST', 'Enter a valid email address');
+    if (email === (p.email ?? '').toLowerCase()) throw new PlatformError('BAD_REQUEST', 'That’s your own email: this is your account. Invite a friend’s address instead.');
+    if (isDisposableEmail(email)) throw new PlatformError('BAD_REQUEST', 'That looks like a throwaway inbox: use your friend’s real email');
+    if (!p.email || !p.verified) throw new PlatformError('BAD_REQUEST', 'Confirm your email first, then invite friends');
+    const list = p.invites ?? [];
+    if (list.some((x) => x.email === email)) throw new PlatformError('BAD_REQUEST', `You’ve already invited ${email}`);
+    if (list.filter((x) => this.now() - x.at < DAY).length >= 10) throw new PlatformError('RATE_LIMITED', 'That’s 10 invites today: you can send more tomorrow');
+    if ((await this.store.list('players', { where: { operatorId: op.id, email } as Partial<Player>, limit: 1 })).length) throw new PlatformError('BAD_REQUEST', 'That friend already has an account, so they can’t join with your link');
+    if (!this.mailer) throw new PlatformError('BAD_REQUEST', 'We can’t send emails right now: copy your link and send it to them instead');
+    // one invite email per address a month, whoever sends it: friends can't be spammed through us
+    const key = `refinv:${(await sha256Hex(email)).slice(0, 32)}`;
+    const last = (await this.store.get('heads', key)) as { at?: number } | null;
+    const recent = !!last?.at && this.now() - last.at < 30 * DAY;
+    if (!recent) {
+      const ok = await this.sendTemplate(email, 'refer-invite', { inviter: await this.shownName(p.id, p), code: Platform.refCode(p.id) });
+      if (!ok) throw new PlatformError('BAD_REQUEST', 'The invite didn’t send: try again in a minute, or copy your link and send it to them');
+      await this.store.put('heads', { id: key, at: this.now() } as never);
+    }
+    p.invites = [{ email, at: this.now() }, ...list].slice(0, 50);
+    await this.store.put('players', p);
+    await this.record({ id: this.eventId(this.now()), operatorId: p.operatorId, playerId: p.id, type: 'email.sent', at: this.now(), data: { template: 'refer-invite', ...(recent ? { skipped: 'invited this month' } : {}) } }).catch(() => undefined);
+    return { email, sent: !recent, invites: p.invites };
   }
 
   // ------------------------------------------------------------------ VIP and missions

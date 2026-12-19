@@ -143,3 +143,27 @@ describe('tournament announcements', () => {
     expect(sent.filter((t) => t === 'tour-open')).toHaveLength(1);
   });
 });
+
+describe('refer a friend invites', () => {
+  it('checks the address, emails the friend once, and refuses your own email', async () => {
+    const now = Date.UTC(2026, 11, 20, 12);
+    const sent: { to: string; tag: string }[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now, publicUrl: 'https://raw.test/' } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    p.setMailer(async (to, _s, _t, x) => void sent.push({ to, tag: x?.tag ?? '' }));
+    const r = await p.registerPlayer('house', { email: 'me@raw.test', password: 'Correct-Horse-91', name: 'chris' });
+    const pl = (await p.store.get('players', `house:${r.playerId}`))!;
+    await p.store.put('players', { ...pl, verified: true });
+    await p.registerPlayer('house', { email: 'taken@raw.test', password: 'Correct-Horse-91' });
+    const inv = (e: string) => p.referralInvite('house', r.playerId, 'USDT', e);
+    await expect(inv('ME@raw.test')).rejects.toThrow(/your own email/);
+    await expect(inv('nope')).rejects.toThrow(/valid email/);
+    await expect(inv('taken@raw.test')).rejects.toThrow(/already has an account/);
+    sent.length = 0;
+    const ok = await inv('friend@gmail.com');
+    expect(ok.sent).toBe(true);
+    expect(sent).toEqual([{ to: 'friend@gmail.com', tag: 'refer-invite' }]);
+    await expect(inv('friend@gmail.com')).rejects.toThrow(/already invited/);
+    expect((await p.referrals('house', r.playerId, 'USDT')).invites[0]?.email).toBe('friend@gmail.com');
+  });
+});

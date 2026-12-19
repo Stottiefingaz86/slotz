@@ -161,7 +161,7 @@ export const siteMode = (): SiteMode => {
     return 'real';
   }
 };
-/** the server says this is the live site (SITE_STAGE=live): no Demo, no Beta label */
+/** the live site (SITE_STAGE=live, or any deployed address): no Demo, no Beta label */
 let liveSite = false;
 export const isLiveSite = () => liveSite;
 export function setSiteMode(m: SiteMode) {
@@ -189,7 +189,11 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
       const res = await fetch(`${base}api/health`, { signal: ctl.signal });
       clearTimeout(t);
       const h = res.ok ? ((await res.json()) as { ok?: boolean; stage?: string }) : null;
-      if (h?.ok && h.stage === 'live') {
+      // a deployed site (rawcasino.io, its Vercel address) is live whatever stage the server is on: no Demo there.
+      // Only a computer running it locally keeps the Demo/Beta switch, for building and testing.
+      const host = globalThis.location?.hostname ?? '';
+      const local = !host || /^(localhost|127\.|0\.0\.0\.0|\[::1\]|192\.168\.|10\.)/.test(host) || host.endsWith('.local');
+      if (h?.ok && (h.stage === 'live' || !local)) {
         liveSite = true;
         if (siteMode() === 'demo') setSiteMode('real');
         return new HttpClient(base);

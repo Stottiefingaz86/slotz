@@ -1207,6 +1207,10 @@ body.rail .sn-label { margin: 14px 0; padding: 0; }
 .rp-mail { display: flex; gap: 8px; }
 .rp-mail input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 12px; border: 0; outline: 0; background: rgba(255, 255, 255, 0.55); color: #12161a; font-size: 14px; font-weight: 600; }
 .rp-mail input::placeholder { color: rgba(18, 22, 26, 0.55); }
+.rp-mail input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px #e5484d; }
+.rp-err { margin: 8px 2px 0; font-size: 13px; font-weight: 700; color: #fff; display: flex; gap: 6px; align-items: center; }
+.rp-err::before { content: '!'; display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 50%; background: #e5484d; color: #fff; font-size: 11px; font-weight: 900; }
+.rp-err[hidden] { display: none; }
 .rp-mail button { flex: none; height: 44px; padding: 0 16px; border-radius: 12px; background: #12161a; color: #fff !important; font-weight: 800; font-size: 14px; }
 .rp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 40px; }
 .rp-stats > div { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 20px 22px; border-radius: 20px; background: #1d2329; }

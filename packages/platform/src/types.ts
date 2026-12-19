@@ -207,6 +207,8 @@ export interface Player {
   vipKeep?: { level: number; wagerUsd: number; days: number; fallback: number; since: number; startWagerUsd: number; kept: number };
   kycNote?: string;
   name?: string;
+  /** friends invited by email from Refer a friend (newest first): pending until they join */
+  invites?: { email: string; at: number }[];
   /** the username in lower case: no two players on an operator share one */
   nameKey?: string;
   test?: boolean;
