@@ -51,6 +51,8 @@ import {
   type AlertDoc,
   type Visitor,
   type AffLogin,
+  type RgLimitSet,
+  type RgPeriod,
   type AlertChannel,
   type Credential,
   type AdminSession,
@@ -255,6 +257,37 @@ export type BiReport = {
 };
 type VisitRow = { key: string; visitors: number; signups: number; ftds: number };
 
+/** the periods a total belongs to (UTC): day, ISO week (Monday start) and month */
+function rgKeys(t: number) {
+  const d = new Date(t);
+  const day = d.toISOString().slice(0, 10);
+  const mon = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)));
+  return { day, week: mon.toISOString().slice(0, 10), month: day.slice(0, 7) };
+}
+const rgZero = () => ({ day: 0, week: 0, month: 0 });
+/** this period's totals (a total from an earlier day, week or month counts as 0) */
+function rgCurrent(rg: PlayerProfile['rg'], now: number) {
+  const k = rgKeys(now);
+  const pick = (m?: Record<RgPeriod, number>) => ({ day: rg && rg.day === k.day ? m?.day ?? 0 : 0, week: rg && rg.week === k.week ? m?.week ?? 0 : 0, month: rg && rg.month === k.month ? m?.month ?? 0 : 0 });
+  return { wager: pick(rg?.wager), loss: pick(rg?.loss), deposit: pick(rg?.deposit) };
+}
+function rgAdd(prof: PlayerProfile, at: number, add: Partial<Record<'wager' | 'loss' | 'deposit', number>>) {
+  const k = rgKeys(at);
+  const cur = rgCurrent(prof.rg, at);
+  for (const [key, v] of Object.entries(add) as ['wager' | 'loss' | 'deposit', number][]) for (const per of ['day', 'week', 'month'] as const) cur[key][per] = Math.round((cur[key][per] + v) * 100) / 100;
+  prof.rg = { ...k, ...cur };
+}
+/** limits as typed: whole dollars above 0 kept, anything else means no limit */
+function cleanRg(input: unknown): RgLimitSet {
+  const src = (input && typeof input === 'object' ? input : {}) as Record<string, Record<string, unknown>>;
+  const out: RgLimitSet = {};
+  for (const k of ['deposit', 'wager', 'loss'] as const)
+    for (const per of ['day', 'week', 'month'] as const) {
+      const v = Math.round(Number(src[k]?.[per] ?? 0) * 100) / 100;
+      if (Number.isFinite(v) && v > 0 && v <= 10_000_000) (out[k] ??= {})[per] = v;
+    }
+  return out;
+}
 /** a fresh affiliate ID: 8 letters and digits, none easy to misread (no 0/o, 1/l/i) */
 export function affiliateId() {
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -381,6 +414,8 @@ export class Platform {
       }
       // alerts about this player (big win, a big loss today, deposit patterns), from their running totals
       if (type === 'round.settled' || type === 'deposit.made') await this.playerRules(prof, e).catch(() => undefined);
+      if (type === 'round.settled' && !data.free) rgAdd(prof, at, { wager: Number(data.stakeUsd ?? 0), loss: Number(data.stakeUsd ?? 0) - Number(data.winUsd ?? 0) });
+      if (type === 'deposit.made') rgAdd(prof, at, { deposit: Number(data.amountUsd ?? 0) });
       const lv = levelFor(prof.vipWagerUsd);
       if (lv.index > prof.vipLevel) {
         prof.vipLevel = lv.index;
@@ -1409,6 +1444,7 @@ export class Platform {
     if (!(amountUsd >= 1 && amountUsd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'amount must be between $1 and $10,000');
     const op = await this.operator(operatorId);
     const p = await this.player(`${operatorId}:${externalId}`);
+    await this.assertRg(p, 'deposit', amountUsd);
     const amount = await this.fromUsd(Math.round(amountUsd * MICRO), currency);
     return this.creditDeposit(op, p, currency, amount, amountUsd, 'test deposit', 'test');
   }
@@ -1441,6 +1477,7 @@ export class Platform {
     const op = await this.operator(operatorId);
     const p = await this.player(`${operatorId}:${externalId}`);
     if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    await this.assertRg(p, 'deposit', amountUsd);
     const method = input.method === 'card' ? 'card' : 'crypto';
     const coin = method === 'crypto' ? String(input.coin || 'USDT') : undefined;
     const net = method === 'crypto' ? network(coin!, String(input.network || (coin === 'USDT' ? 'TRX' : coin))) : undefined;
@@ -3376,6 +3413,82 @@ export class Platform {
     return this.wallet(op).balance(op, p, currency ?? p.currency);
   }
 
+  /** a real-money bet: play limits first (house players), then the wallet */
+  private async betDebit(op: Operator, p: Player, call: WalletCall) {
+    if (op.id === 'house' && call.amount > 0) await this.assertRg(p, 'bet', await this.usd(call.amount, call.currency));
+    return this.wallet(op).debit(op, p, call);
+  }
+  /** the limits that apply now: the lower of the player's and staff's; a player's pending raise counts once its 24 hours pass */
+  private async rgEffective(p: Player) {
+    const L = p.rgLimits;
+    if (L?.pending && L.pending.at <= this.now()) {
+      L.player = L.pending.set;
+      L.pending = undefined;
+      await this.store.put('players', p);
+    }
+    const out: RgLimitSet = {};
+    for (const k of ['deposit', 'wager', 'loss'] as const)
+      for (const per of ['day', 'week', 'month'] as const) {
+        const vals = [L?.player?.[k]?.[per], L?.staff?.[k]?.[per]].filter((x): x is number => typeof x === 'number' && x > 0);
+        if (vals.length) (out[k] ??= {})[per] = Math.min(...vals);
+      }
+    return out;
+  }
+  /** stops a bet or deposit that would go past a limit, with a plain reason and when it resets */
+  private async assertRg(p: Player, kind: 'bet' | 'deposit', usd: number) {
+    const lim = await this.rgEffective(p);
+    if (!Object.keys(lim).length) return;
+    const prof = await this.store.get('profiles', p.id);
+    const used = rgCurrent(prof?.rg, this.now());
+    const name: Record<RgPeriod, string> = { day: 'daily', week: 'weekly', month: 'monthly' };
+    const resets: Record<RgPeriod, string> = { day: 'at midnight (UTC)', week: 'on Monday (UTC)', month: 'on the 1st (UTC)' };
+    for (const per of ['day', 'week', 'month'] as const) {
+      if (kind === 'deposit') {
+        const cap = lim.deposit?.[per];
+        if (cap && used.deposit[per] + usd > cap + 1e-9) throw new PlatformError('LIMIT_EXCEEDED', `This deposit would go past your ${name[per]} deposit limit of $${cap}. You can deposit $${Math.max(0, Math.floor((cap - used.deposit[per]) * 100) / 100)} more; it resets ${resets[per]}.`);
+        continue;
+      }
+      const w = lim.wager?.[per];
+      if (w && used.wager[per] + usd > w + 1e-9) throw new PlatformError('LIMIT_EXCEEDED', `You’ve reached your ${name[per]} wager limit of $${w}. It resets ${resets[per]}.`);
+      const l = lim.loss?.[per];
+      if (l && used.loss[per] + usd > l + 1e-9) throw new PlatformError('LIMIT_EXCEEDED', `This bet could take you past your ${name[per]} loss limit of $${l}. It resets ${resets[per]}.`);
+    }
+  }
+  /** a player's limits, what applies now, and how much of each is used (the account page and Player 360) */
+  async rgStatus(playerId: string) {
+    const p = await this.player(playerId);
+    const prof = await this.store.get('profiles', p.id);
+    return { player: p.rgLimits?.player ?? {}, staff: p.rgLimits?.staff ?? null, pending: p.rgLimits?.pending ?? null, effective: await this.rgEffective(p), used: rgCurrent(prof?.rg, this.now()) };
+  }
+  /** the player sets their own limits: lower (or new) ones apply now; a raise or removal waits 24 hours */
+  async setMyLimits(operatorId: string, externalId: string, input: unknown) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const next = cleanRg(input);
+    const cur = p.rgLimits?.player ?? {};
+    let looser = false;
+    for (const k of ['deposit', 'wager', 'loss'] as const)
+      for (const per of ['day', 'week', 'month'] as const) {
+        const a = cur[k]?.[per], b = next[k]?.[per];
+        if (a && (!b || b > a)) looser = true;
+      }
+    p.rgLimits = { ...p.rgLimits, ...(looser ? { pending: { set: next, at: this.now() + 24 * 3_600_000 } } : { player: next, pending: undefined }) };
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.limits', p.id, { limits: next, waits: looser });
+    await this.note(p.id, 'account.security', { change: looser ? 'limits raised (waits 24 hours)' : 'limits set' });
+    return { ...(await this.rgStatus(p.id)), waits: looser };
+  }
+  /** staff set limits on a player (affordability, a request through support); the player can't raise past these */
+  async setStaffLimits(playerId: string, input: unknown, reason: string, actor: string) {
+    const why = String(reason ?? '').trim().slice(0, 200);
+    if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: it’s kept in the audit log');
+    const p = await this.player(playerId);
+    const set = cleanRg(input);
+    p.rgLimits = { ...p.rgLimits, staff: Object.keys(set).length ? { ...set, reason: why, by: actor, at: this.now() } : undefined };
+    await this.store.put('players', p);
+    await this.audit(actor, 'player.staffLimits', p.id, { limits: set, reason: why });
+    return this.rgStatus(p.id);
+  }
+
   private wallet(op: Operator): Wallet {
     if (op.walletMode === 'seamless') {
       if (!this.seamless) throw new PlatformError('WALLET_ERROR', 'seamless wallet not available here');
@@ -3930,7 +4043,7 @@ export class Platform {
     } else {
       const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
       try {
-        balance = await this.wallet(op).debit(op, p, call);
+        balance = await this.betDebit(op, p, call);
         await this.tx(call, op, p, 'ok', balance);
       } catch (e) {
         const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
@@ -4219,7 +4332,7 @@ export class Platform {
       } else {
       const debit: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
       try {
-        balance = await this.wallet(op).debit(op, p, debit);
+        balance = await this.betDebit(op, p, debit);
         await this.tx(debit, op, p, 'ok', balance);
       } catch (e) {
         const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
@@ -4400,7 +4513,7 @@ export class Platform {
       if (bet > 0) {
         const debit: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
         try {
-          balance = await this.wallet(op).debit(op, p, debit);
+          balance = await this.betDebit(op, p, debit);
           await this.tx(debit, op, p, 'ok', balance);
         } catch (e) {
           const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
@@ -4503,7 +4616,7 @@ export class Platform {
     } else {
       const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
       try {
-        balance = await this.wallet(op).debit(op, p, call);
+        balance = await this.betDebit(op, p, call);
         await this.tx(call, op, p, 'ok', balance);
       } catch (e) {
         const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
@@ -4651,7 +4764,7 @@ export class Platform {
     b.debits += 1;
     const call: WalletCall = { txId: `${b.roundId}:${what}`, roundId: b.roundId, gameId: s.gameId, sessionId: s.id, currency: s.currency, amount, type: 'bet' };
     try {
-      const balance = await this.wallet(op).debit(op, p, call);
+      const balance = await this.betDebit(op, p, call);
       await this.tx(call, op, p, 'ok', balance);
       return balance;
     } catch (e) {
@@ -4703,7 +4816,7 @@ export class Platform {
     } else {
       const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: stake, type: 'bet' };
       try {
-        balance = await this.wallet(op).debit(op, p, call);
+        balance = await this.betDebit(op, p, call);
         await this.tx(call, op, p, 'ok', balance);
       } catch (e) {
         const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';

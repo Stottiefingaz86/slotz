@@ -171,6 +171,11 @@ export interface Player {
   affiliate?: string;
   /** VIP level staff placed them at (VIP Match); their real level is never lower than this */
   vipFloor?: number;
+  /**
+   * Play limits (responsible gambling): the player's own, and staff's (affordability, a support request). The lower
+   * of the two applies. A player lowers theirs at once; raising or removing one waits 24 hours (`pending`).
+   */
+  rgLimits?: { player?: RgLimitSet; staff?: RgLimitSet & { reason?: string; by?: string; at?: number }; pending?: { set: RgLimitSet; at: number } };
   /** a target to keep the level staff placed them at: wager this much every so many days, or move to `fallback` */
   vipKeep?: { level: number; wagerUsd: number; days: number; fallback: number; since: number; startWagerUsd: number; kept: number };
   kycNote?: string;
@@ -654,6 +659,8 @@ export interface PlayerProfile {
   updatedAt: number;
   /** today's running totals (UTC day), kept as play happens so alerts never need to re-read rounds */
   today?: { day: string; netUsd: number; depUsd: number; depAt: number[]; nearLimit: number; lossAlerted?: boolean };
+  /** running totals for play limits: this day, ISO week and month (UTC), in USD */
+  rg?: { day: string; week: string; month: string; wager: Record<RgPeriod, number>; loss: Record<RgPeriod, number>; deposit: Record<RgPeriod, number> };
   /** on the site right now: the lobby's heartbeat (what page or game, which kind of device, since when) */
   live?: { at: number; since: number; view?: string; gameId?: string; device?: 'phone' | 'desktop' };
 }
@@ -874,6 +881,10 @@ export interface Affiliate {
 }
 
 /** an affiliate's sign-in to the partner area (kept apart from the affiliate list, which staff can read) */
+/** limits in USD per day, week and month; unset means no limit */
+export type RgPeriod = 'day' | 'week' | 'month';
+export type RgLimitSet = Partial<Record<'deposit' | 'wager' | 'loss', Partial<Record<RgPeriod, number>>>>;
+
 export interface AffLogin {
   id: string;
   email: string;

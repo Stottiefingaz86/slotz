@@ -327,6 +327,51 @@ function myLoginDialog() {
   });
 }
 
+type RgSet = Partial<Record<'deposit' | 'wager' | 'loss', Partial<Record<'day' | 'week' | 'month', number>>>>;
+type RgStatus = { player: RgSet; staff: (RgSet & { reason?: string; by?: string; at?: number }) | null; pending: { set: RgSet; at: number } | null; effective: RgSet; used: Record<'deposit' | 'wager' | 'loss', Record<'day' | 'week' | 'month', number>> };
+const RG_KINDS: ['deposit' | 'wager' | 'loss', string, string][] = [['deposit', 'Deposits', 'Money paid in'], ['wager', 'Wagering', 'Everything bet with real money'], ['loss', 'Losses', 'Bets minus wins']];
+const RG_PERS: ['day' | 'week' | 'month', string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
+/** Player 360 → Play limits: staff set deposit, wager and loss limits; the lower of theirs and the player's applies */
+async function limitsDialog(id: string, name: string, after: () => void) {
+  const r = await call<RgStatus>('playerLimits', { id });
+  const $d = (v: number) => `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  const cell = (k: 'deposit' | 'wager' | 'loss', per: 'day' | 'week' | 'month') => {
+    const mine = r.player[k]?.[per];
+    const used = r.used[k][per];
+    const eff = r.effective[k]?.[per];
+    return `<label class="rg-cell"><span class="sx-in pre"><input name="${k}.${per}" type="number" min="0" step="10" placeholder="No limit" value="${r.staff?.[k]?.[per] ?? ''}" inputmode="decimal"><i>$</i></span><small>${eff ? `${$d(used)} of ${$d(eff)} used` : `${$d(used)} so far`}${mine ? ` · player’s own ${$d(mine)}` : ''}</small></label>`;
+  };
+  const { panel, close } = modal(`<form class="sx" data-rgf>
+      <div class="lo sx-head"><span class="lo-ic">${ic('shield')}</span><h2>Play limits for ${esc(name)}</h2><p>Limits you set here can’t be raised by the player. Where they’ve set their own, the lower one applies. Bets and deposits past a limit are stopped with a plain message saying when it resets. Days start at midnight UTC, weeks on Monday.</p></div>
+      ${r.pending ? `<div class="sx-note"><b>Player’s raise waiting:</b> applies ${dateTime(r.pending.at)} (24-hour cool-off).</div>` : ''}
+      <section class="sx-group rg-grid"><div class="rg-h"><span></span>${RG_PERS.map(([, l]) => `<b>${l}</b>`).join('')}</div>
+        ${RG_KINDS.map(([k, t, d]) => `<div class="rg-row"><span class="sx-t"><b>${t}</b><small>${d}</small></span>${RG_PERS.map(([per]) => cell(k, per)).join('')}</div>`).join('')}
+      </section>
+      <section class="sx-group sx-stack"><label>Reason <small>kept in the audit log</small><input name="reason" required maxlength="200" value="" placeholder="e.g. Affordability check, or the player asked support"></label></section>
+      ${r.staff?.reason ? `<p class="muted small">Last set by ${esc(r.staff.by ?? 'staff')}${r.staff.at ? `, ${dateTime(r.staff.at)}` : ''}: ${esc(r.staff.reason)}</p>` : ''}
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save limits</button></div>
+    </form>`);
+  panel.classList.add('sx-panel', 'rg-panel');
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector<HTMLFormElement>('[data-rgf]')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    const limits: RgSet = {};
+    for (const [k] of RG_KINDS) for (const [per] of RG_PERS) {
+      const v = Number(f.get(`${k}.${per}`) || 0);
+      if (v > 0) (limits[k] ??= {})[per] = v;
+    }
+    try {
+      await call('setPlayerLimits', { id, limits, reason: f.get('reason') });
+      close();
+      toast(Object.keys(limits).length ? 'Play limits saved' : 'Staff limits removed', 'ok');
+      after();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
 /** how many alerts need a look, on the Alerts link and the Home group; checked every minute */
 let alertTimer: ReturnType<typeof setInterval> | undefined;
 async function refreshAlertCount() {
@@ -1648,6 +1693,7 @@ async function playerPage(id: string, tab = 'overview') {
   const acts = [
     canW ? '<button class="btn ghost sm" data-msgp>Message</button>' : '',
     canW ? '<button class="btn ghost sm" data-viplv>VIP level</button>' : '',
+    canW ? '<button class="btn ghost sm" data-rglim>Play limits</button>' : '',
     canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'ghost'}" data-block>${p.blocked ? 'Reopen account' : 'Account status'}</button>` : '',
   ].join('');
   const TABS: [string, string][] = [['overview', 'Overview'], ['txs', 'Wallet'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['bonuses', 'Bonuses'], ['security', `Security${d.security.lockedUntil ? ' <small class="warn">locked</small>' : ''}`], ['activity', `Activity <small>${num(d.events.length)}</small>`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['support', 'Support &amp; chat'], ['history', 'History']];
@@ -1906,6 +1952,7 @@ async function playerPage(id: string, tab = 'overview') {
   }));
   // account status: active, suspended, self-excluded (both can end by themselves) or closed; a reason is always kept
   // VIP Match: place a player at a level they earned somewhere else; their own wagering can still take them higher
+  $('[data-rglim]')?.addEventListener('click', () => void limitsDialog(p.id, p.name ?? p.externalId, () => route()));
   $('[data-viplv]')?.addEventListener('click', async () => {
     type Keep = { level: number; levelName: string; wagerUsd: number; days: number; fallback: number; fallbackName: string; wageredUsd: number; dueAt: number; kept: number } | null;
     const keep = await call<Keep>('vipKeepStatus', { id: p.id }).catch(() => null);
@@ -2906,10 +2953,10 @@ async function contentPage() {
     if (r.source === 'packs') return `<div class="cv-strip cv-${st}">${packList.filter((p) => p.status === 'live').map((p) => `<div class="cv-t"><span class="cv-art cv-pack" title="${esc(p.name)}"><img src="../${esc(p.art)}" alt="${esc(p.name)}"><em>${esc(p.name)}</em></span></div>`).join('') || '<span class="muted small">No packs on sale.</span>'}</div><p class="muted small cv-note">Automatic: every pack on sale in the Booster Packs shop, in its shop order (Marketing → Booster packs).</p>`;
     const list = rowGames(r).slice(0, st === 'top10' ? 10 : 20);
     const manual = r.source === 'manual' && w;
-    const tileHtml = (g: GameEntry, k: number) => `<div class="cv-t${manual ? ' cv-drag' : ''}" ${manual ? `data-g="${k}" draggable="true"` : ''}>${st === 'top10' ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/tile.png" alt="${esc(g.name)}" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'">${manual ? `<button type="button" class="cv-x" data-gdel="${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`;
+    const tileHtml = (g: GameEntry, k: number) => `<div class="cv-t${w ? ' cv-drag' : ''}" ${w ? `data-g="${k}" draggable="true"` : ''}>${st === 'top10' ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/tile.png" alt="${esc(g.name)}" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'">${manual ? `<button type="button" class="cv-x" data-gdel="${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`;
     const add = manual ? `<label class="cv-t cv-add"><span class="cv-art"><span class="cv-plus">+</span><em>Add a game</em><select data-gadd aria-label="Add a game"><option value=""></option>${live.filter((g) => !(r.games ?? []).includes(g.id)).map((g) => opt(g.id, g.name, '')).join('')}</select></span></label>` : '';
     return `<div class="cv-strip cv-${st}" data-strip="${i}">${list.map(tileHtml).join('')}${add}${!list.length && !manual ? '<span class="muted small">No games match right now, so the lobby hides this carousel.</span>' : ''}</div>
-      <p class="muted small cv-note">${r.source === 'manual' ? (w ? 'Drag tiles to change the order. Exactly these games, in this order.' : 'Exactly these games, in this order.') : `Automatic: keeps itself up to date. ${LIVE_SRC[r.source] ?? ''}`}${st === 'top10' ? ' Only the first ten are shown.' : ''}</p>`;
+      <p class="muted small cv-note">${r.source === 'manual' ? (w ? 'Drag tiles to change the order. Exactly these games, in this order.' : 'Exactly these games, in this order.') : `Automatic: keeps itself up to date. ${LIVE_SRC[r.source] ?? ''}${w ? ' Drag a tile to set your own order: the carousel then keeps exactly these games.' : ''}`}${st === 'top10' ? ' Only the first ten are shown.' : ''}</p>`;
   };
   const rowsHtml = () => ct.casinoRows.map((r, i) => `<div class="ct-item cv${r.on ? '' : ' off'}" data-i="${i}" ${w ? 'draggable="true"' : ''}>
       <div class="ct-head">${grip}<b class="ct-n">${i + 1}</b><input class="cv-title" data-f="title" value="${esc(r.title)}" maxlength="40" aria-label="Carousel title" ${dis}>${onBox(i, r.on)}${tools(i, ct.casinoRows.length, ct.casinoRows.length > 1)}</div>
@@ -3031,7 +3078,16 @@ async function contentPage() {
         arr.splice(from < to ? to - 1 : to, 0, x);
       };
       if (drag.g === null) mv(list, drag.i, Number(tg.el.dataset.i) + (tg.after ? 1 : 0));
-      else mv((list[drag.i] as CRow).games!, drag.g, Number(tg.el.dataset.g) + (tg.after ? 1 : 0));
+      else {
+        const row = list[drag.i] as CRow;
+        // an automatic carousel dragged into a new order becomes a hand-picked one, starting from what it shows now
+        if (row.source !== 'manual') {
+          row.games = rowGames(row).slice(0, styleOf(row) === 'top10' ? 10 : 20).map((g) => g.id);
+          row.source = 'manual';
+          toast('This carousel now keeps your order. Add or remove games on it by hand.', 'info');
+        }
+        mv(row.games!, drag.g, Number(tg.el.dataset.g) + (tg.after ? 1 : 0));
+      }
       drag = null;
       redraw(k);
     });

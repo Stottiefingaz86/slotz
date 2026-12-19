@@ -136,6 +136,8 @@ const lobby: Record<string, Handler> = {
   /** the page's heartbeat while it's open: where the player is, for the back office's 'on the site now' */
   ping: (p, a, c) => (a.playerId ? p.ping(HOUSE, String(a.playerId), a.data, c.meta) : Promise.resolve({ ok: false })),
   land: (p, a, c) => p.land(c.meta, a.data),
+  myLimits: (p, a) => p.rgStatus(`${HOUSE}:${String(a.playerId)}`),
+  setMyLimits: (p, a) => p.setMyLimits(HOUSE, String(a.playerId), a.limits),
   // the partner area (affiliates): its own sign-in, carried as affToken
   affLogin: (p, a, c) => p.affLogin(String(a.email ?? ''), String(a.password ?? ''), c.meta),
   affAcceptInvite: (p, a) => p.affAcceptInvite(String(a.token ?? ''), String(a.password ?? '')),
@@ -326,6 +328,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
   vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
+  playerLimits: A('read', (p, a) => p.rgStatus(String(a.id ?? ''))),
+  setPlayerLimits: A('players:write', (p, a, c) => p.setStaffLimits(String(a.id ?? ''), a.limits, String(a.reason ?? ''), c.user!.email)),
   chatAllow: A('players:write', (p, a, c) => p.chatAllow(String(a.id ?? ''), !!a.always, c.user!.email)),
   chatSafety: A('read', (p, a) => p.chatSafety(Number(a.days ?? 7))),
   sharedDevices: A('read', (p) => p.sharedDevices()),
@@ -463,7 +467,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

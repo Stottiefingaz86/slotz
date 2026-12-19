@@ -1465,7 +1465,7 @@ function settingsPage() {
     const brk = Number(fl.breakUntil ?? 0);
     body =
       card('Session reminder', `<p class="st-p">A gentle nudge after a stretch of play.</p><select class="st-sel" data-st-remind>${[[0, 'Off'], [30, 'Every 30 minutes'], [60, 'Every hour'], [120, 'Every 2 hours']].map(([v, n]) => `<option value="${v}" ${v === prefs.remind ? 'selected' : ''}>${n}</option>`).join('')}</select>`) +
-      card('Deposit limits', `<p class="st-p">Cap how much you can deposit. Lowering a limit is instant; raising one waits 24 hours.</p><form class="st-form st-3" data-st-form="limits">${lim('limD', 'Daily')}${lim('limW', 'Weekly')}${lim('limM', 'Monthly')}</form>`, '<span class="st-note">Applies once real-money play is on.</span><button class="st-save" data-st-submit="limits">Save limits</button>') +
+      (REAL && me?.email ? rgCard(card) : card('Deposit limits', `<p class="st-p">Cap how much you can deposit. Lowering a limit is instant; raising one waits 24 hours.</p><form class="st-form st-3" data-st-form="limits">${lim('limD', 'Daily')}${lim('limW', 'Weekly')}${lim('limM', 'Monthly')}</form>`, '<span class="st-note">Demo: kept in this browser.</span><button class="st-save" data-st-submit="limits">Save limits</button>')) +
       card('Take a break', brk > Date.now()
         ? `<div class="st-ok pend">${svg('clock')}<span><b>On a break until ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><small>Games stay closed until then. You can still browse and contact support.</small></span></div>`
         : `<p class="st-p">Step away from play for a while. Games close for the whole break and it can’t be undone early.</p><div class="st-brk">${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([d, l]) => `<button class="st-ghost" data-st-break="${d}">${l}</button>`).join('')}</div>`);
@@ -1662,6 +1662,20 @@ async function settingsClick(t: HTMLElement) {
     setFlag('kyc', 'review');
     addNote({ id: `kyc-${Date.now()}`, kind: 'account', title: 'Documents received', body: 'We’re checking them. This usually takes a few hours.', go: 'data-view="settings"' });
     toast('We’ll let you know when it’s checked.', 'ok', { title: 'Submitted for review' });
+  } else if (kind === 'rglimits') {
+    const limits: RgSet = {};
+    for (const k of ['deposit', 'wager', 'loss'] as const) for (const per of ['day', 'week', 'month'] as const) {
+      const n = Number(v(`${k}.${per}`).replace(/[^\d.]/g, '') || 0);
+      if (n > 0) (limits[k] ??= {})[per] = n;
+    }
+    try {
+      const r = await state.api.call<RgStatus & { waits: boolean }>('lobby', 'setMyLimits', { playerId: state.player, limits });
+      rgInfo = r;
+      toast(r.waits ? 'Raising or removing a limit waits 24 hours. Lower limits already apply.' : 'Your limits apply now.', 'ok', { title: 'Limits saved' });
+    } catch (e) {
+      toast(errMsg(e), 'err');
+      return false;
+    }
   } else if (kind === 'limits') {
     for (const k of ['limD', 'limW', 'limM']) setFlag(k, v(k).replace(/[^\d.]/g, ''));
     toast('Your deposit limits are saved.', 'ok', { title: 'Limits saved' });
@@ -4648,6 +4662,36 @@ function siteNotice(n: SiteStatus['notice'], up: SiteStatus['upcoming'] = null) 
     siteNotice(null);
   });
 }
+/** play limits on a real account: deposits, wagering and losses per day, week and month, kept on the server */
+type RgSet = Partial<Record<'deposit' | 'wager' | 'loss', Partial<Record<'day' | 'week' | 'month', number>>>>;
+type RgStatus = { player: RgSet; staff: RgSet | null; pending: { set: RgSet; at: number } | null; effective: RgSet; used: Record<'deposit' | 'wager' | 'loss', Record<'day' | 'week' | 'month', number>> };
+let rgInfo: RgStatus | null = null;
+function rgCard(card: (title: string, body: string, foot?: string, chip?: string) => string) {
+  if (!rgInfo) {
+    void state.api.call<RgStatus>('lobby', 'myLimits', { playerId: state.player }).then((r) => {
+      rgInfo = r;
+      if (state.view === 'settings') renderContent();
+    }).catch(() => undefined);
+    return card('Play limits', '<p class="st-p">Loading your limits…</p>');
+  }
+  const r = rgInfo;
+  const $d = (v: number) => `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  const rows: ['deposit' | 'wager' | 'loss', string][] = [['deposit', 'Deposits'], ['wager', 'Wagering'], ['loss', 'Losses']];
+  const pers: ['day' | 'week' | 'month', string][] = [['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly']];
+  const field = (k: 'deposit' | 'wager' | 'loss', per: 'day' | 'week' | 'month', l: string) => {
+    const staff = r.staff?.[k]?.[per];
+    const eff = r.effective[k]?.[per];
+    return `<label class="st-f"><small>${l}</small><span class="st-cur-in"><i>$</i><input name="${k}.${per}" inputmode="decimal" placeholder="No limit" value="${r.player[k]?.[per] ?? ''}"></span><em class="st-rg-used">${eff ? `${$d(r.used[k][per])} of ${$d(eff)} used` : `${$d(r.used[k][per])} so far`}${staff ? ` · set by us: ${$d(staff)}` : ''}</em></label>`;
+  };
+  return card(
+    'Play limits',
+    `<p class="st-p">Cap what you deposit, bet or lose. Lowering a limit works straight away; raising or removing one waits 24 hours. Days reset at midnight UTC, weeks on Monday.</p>
+     ${r.pending ? `<div class="st-ok pend">${svg('clock')}<span><b>Your change applies ${new Date(r.pending.at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b> (24-hour cool-off).</span></div>` : ''}
+     <form class="st-form st-rg" data-st-form="rglimits">${rows.map(([k, t]) => `<div class="st-rg-row"><b>${t}</b><div class="st-3">${pers.map(([per, l]) => field(k, per, l)).join('')}</div></div>`).join('')}</form>`,
+    '<button class="st-save" data-st-submit="rglimits">Save limits</button>',
+  );
+}
+
 async function boot() {
   lockZoom();
   pressFeedback();

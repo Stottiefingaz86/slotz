@@ -168,3 +168,23 @@ describe('a player checks their own round (My Bets)', () => {
     expect(after.fair.verified).toBe(true);
   });
 });
+
+describe('play limits', () => {
+  it('stops bets past a wager limit staff set, and a player can lower theirs at once but raises wait', async () => {
+    const { p, s } = await setup();
+    const id = `${HOUSE}:bob`;
+    await expect(p.setStaffLimits(id, { wager: { day: 5 } }, '', 'boss')).rejects.toThrow(/Say why/);
+    await p.setStaffLimits(id, { wager: { day: 5 } }, 'Affordability check', 'boss');
+    for (let i = 0; i < 2; i++) await dispatch(p, 'game', 'diceBet', { session: s, bet: 2 * MICRO, target: 50.5, over: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await p.rgStatus(id)).used.wager.day).toBe(4);
+    await expect(dispatch(p, 'game', 'diceBet', { session: s, bet: 2 * MICRO, target: 50.5, over: true })).rejects.toThrow(/daily wager limit of \$5/);
+    await p.setStaffLimits(id, {}, 'Lifted after review', 'boss');
+    const low = await p.setMyLimits(HOUSE, 'bob', { loss: { week: 100 } });
+    expect(low.waits).toBe(false);
+    expect(low.effective.loss?.week).toBe(100);
+    const up = await p.setMyLimits(HOUSE, 'bob', { loss: { week: 500 } });
+    expect(up.waits).toBe(true);
+    expect(up.effective.loss?.week).toBe(100);
+  });
+});
