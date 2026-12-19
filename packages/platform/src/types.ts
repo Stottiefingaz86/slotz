@@ -967,6 +967,8 @@ export interface Survey {
   /** free spins given for finishing it, if any (instead of, or as well as, cash) */
   rewardSpins?: { gameId: string; count: number; betUsd: number; days: number };
   status: 'draft' | 'live' | 'closed';
+  /** opened by the player when they choose (the Beta tag), never popped up; can be answered again (once an hour) */
+  onDemand?: boolean;
   createdAt: number;
   by: string;
   sentAt?: number;

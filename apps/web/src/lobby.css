@@ -6014,7 +6014,8 @@ body:has(.modal) .xr-alert { display: none !important; }
 .wl-cash-st.ok .wl-pay-ic { color: var(--win); }
 .wl-cash-st.bad .wl-pay-ic { color: #ff6b6b; }
 /* the live site: no Beta label, no Demo/Beta switch */
-.live-site .site-tag, .live-site .hp-site { display: none !important; }
+.live-site .hp-site { display: none !important; }
+.live-site .site-tag { cursor: pointer; }
 
 /* ---------------------------------------------------------------- waiting for the server: the pressed button spins, a thin bar on top */
 .is-busy { position: relative !important; color: transparent !important; pointer-events: none !important; }

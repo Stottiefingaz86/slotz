@@ -2030,7 +2030,7 @@ function layout() {
       <h1 data-title></h1>
       <button class="hp-btn" data-help title="Help with this page" aria-label="Help with this page">?</button>
       <button class="gs-btn" data-gs title="Search everything (⌘K)">${ic('search')}<span>Search players, rounds, pages</span><kbd>⌘K</kbd></button>
-      ${api.kind !== 'browser' ? '<span class="demo-flag live">Live</span>' : siteMode() === 'real' ? '<span class="demo-flag" title="Real accounts, saved in this browser only until the server is set up">Saved in this browser</span>' : '<span class="demo-flag" title="Made-up players and bets for trying things out">Demo data</span>'}
+      ${api.kind !== 'browser' ? '<span class="demo-flag is-live" title="Connected to the live site: changes here reach players straight away"><i class="lf-dot" aria-hidden="true"></i>Live</span>' : siteMode() === 'real' ? '<span class="demo-flag" title="Real accounts, saved in this browser only until the server is set up">Saved in this browser</span>' : '<span class="demo-flag" title="Made-up players and bets for trying things out">Demo data</span>'}
     </header>
     <div class="filters" data-filters></div>
     <main class="page" data-page></main>

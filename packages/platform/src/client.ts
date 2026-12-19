@@ -161,6 +161,20 @@ export const siteMode = (): SiteMode => {
     return 'real';
   }
 };
+/** a small banner while the site waits for its server to come back (a deploy or restart), so nothing looks lost */
+function serverWait(on: boolean) {
+  const d = globalThis.document;
+  if (!d?.body) return;
+  let el = d.getElementById('server-wait');
+  if (!on) return void el?.remove();
+  if (el) return;
+  el = d.createElement('div');
+  el.id = 'server-wait';
+  el.setAttribute('role', 'status');
+  el.textContent = 'Connecting to Raw Casino… the site is updating, this takes a moment.';
+  el.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:99999;padding:10px 16px;border-radius:12px;background:#22272e;color:#e8ecf0;font:600 14px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+  d.body.appendChild(el);
+}
 /** the live site (SITE_STAGE=live, or any deployed address): no Demo, no Beta label */
 let liveSite = false;
 export const isLiveSite = () => liveSite;
@@ -183,25 +197,44 @@ export function connect(base: string, opts: { maths?: { gameId: string; variant:
     const rgsOnly = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_RGS_ONLY === '1';
     // the demo is a full, busy casino that lives in this browser: it never uses the shared server (the Beta does).
     // A live site has no demo: its server says so, and everyone is on the real site.
-    try {
+    // a deployed site (rawcasino.io, its Vercel address) is live whatever stage the server is on: no Demo there, and it
+    // never falls back to an empty copy in the browser while the server restarts (that looked like everything was reset):
+    // it waits for the server instead. Only a computer running it locally keeps the Demo/Beta switch.
+    const host = globalThis.location?.hostname ?? '';
+    const local = !host || /^(localhost|127\.|0\.0\.0\.0|\[::1\]|192\.168\.|10\.)/.test(host) || host.endsWith('.local');
+    const health = async (ms: number) => {
       const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), siteMode() === 'demo' ? 800 : 1500);
-      const res = await fetch(`${base}api/health`, { signal: ctl.signal });
-      clearTimeout(t);
-      const h = res.ok ? ((await res.json()) as { ok?: boolean; stage?: string }) : null;
-      // a deployed site (rawcasino.io, its Vercel address) is live whatever stage the server is on: no Demo there.
-      // Only a computer running it locally keeps the Demo/Beta switch, for building and testing.
-      const host = globalThis.location?.hostname ?? '';
-      const local = !host || /^(localhost|127\.|0\.0\.0\.0|\[::1\]|192\.168\.|10\.)/.test(host) || host.endsWith('.local');
-      if (h?.ok && (h.stage === 'live' || !local)) {
+      const t = setTimeout(() => ctl.abort(), ms);
+      try {
+        const res = await fetch(`${base}api/health`, { signal: ctl.signal });
+        return res.ok ? ((await res.json()) as { ok?: boolean; stage?: string }) : null;
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(t);
+      }
+    };
+    if (!local) {
+      liveSite = true;
+      if (siteMode() === 'demo') setSiteMode('real');
+      // a server mid-restart (a deploy, a cold start): keep asking for up to a minute and a half, saying so on screen
+      for (let i = 0; i < 18; i++) {
+        if ((await health(i ? 6000 : 4000))?.ok) break;
+        if (i === 0) serverWait(true);
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      serverWait(false);
+      return new HttpClient(base);
+    }
+    {
+      const h = await health(siteMode() === 'demo' ? 800 : 1500);
+      if (h?.ok && h.stage === 'live') {
         liveSite = true;
         if (siteMode() === 'demo') setSiteMode('real');
         return new HttpClient(base);
       }
       if (!rgsOnly && siteMode() === 'demo') return browserPlatform(base, opts);
       if (h?.ok) return new HttpClient(base);
-    } catch {
-      /* no server: browser demo */
     }
     if (!rgsOnly && siteMode() === 'demo') return browserPlatform(base, opts);
     // a production build (VITE_RGS_ONLY=1) never runs the platform in the browser:

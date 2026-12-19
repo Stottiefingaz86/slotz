@@ -167,3 +167,21 @@ describe('refer a friend invites', () => {
     expect((await p.referrals('house', r.playerId, 'USDT')).invites[0]?.email).toBe('friend@gmail.com');
   });
 });
+
+describe('beta feedback survey', () => {
+  it('opens on demand, never pops up, can be sent again after an hour, and lands in Surveys', async () => {
+    let now = Date.UTC(2026, 11, 20, 12);
+    const p = new Platform({ store: new MemoryStore(), now: () => now } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    const r = await p.registerPlayer('house', { email: 'fb@raw.test', password: 'Correct-Horse-91', name: 'fb' });
+    const sv = await p.feedbackSurvey('house', r.playerId);
+    expect(sv.questions.length).toBe(3);
+    expect(await p.mySurvey('house', r.playerId)).toBeNull();
+    await p.answerSurvey('house', r.playerId, sv.id, { q1: 4, q3: 'love the slots' });
+    await expect(p.answerSurvey('house', r.playerId, sv.id, { q1: 5 })).rejects.toThrow(/in an hour/);
+    now += 3_700_000;
+    await p.answerSurvey('house', r.playerId, sv.id, { q1: 5 });
+    expect((await p.store.list('surveyAnswers', {})).length).toBe(2);
+    expect(((await p.settings()).surveys ?? []).some((x) => x.id === sv.id)).toBe(true);
+  });
+});

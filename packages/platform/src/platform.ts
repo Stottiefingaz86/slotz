@@ -440,6 +440,8 @@ const networkName = (id: string) => NET_NAMES[id.toUpperCase()] ?? id;
 const shortAddress = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
 /** a game's address in the lobby */
+/** the Beta feedback survey's id (Marketing → Surveys): opened from the Beta tag */
+const BETA_SURVEY = 'sv-beta-feedback';
 const gamePath = (name: string, id: string) => `casino/games/${slugifyName(name) || id}`;
 const slugifyName = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
@@ -8120,12 +8122,36 @@ export class Platform {
     return { survey: { ...sv, segmentName: row?.segmentName ?? 'Everyone with an account' }, answers: ans.length, target, rate: target ? ans.length / target : null, questions };
   }
 
+  /**
+   * The Beta feedback survey, opened from the Beta tag next to the logo: always there for signed-in players, answered as
+   * often as they like (once an hour). It sits in Marketing → Surveys like any other, so staff can change its questions
+   * and read the answers; made with these questions the first time it's asked for.
+   */
+  async feedbackSurvey(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`).catch(() => null);
+    if (!p || p.blocked) throw new PlatformError('FORBIDDEN', 'Sign in to send us feedback');
+    const cur = await this.settings();
+    let sv = (cur.surveys ?? []).find((x) => x.id === BETA_SURVEY);
+    if (!sv) {
+      sv = {
+        id: BETA_SURVEY, title: 'How’s the Beta?', intro: 'You’re one of the first to play Raw Casino. Tell us what works and what doesn’t: it takes a minute, and we read every answer.', onDemand: true, status: 'live', createdAt: this.now(), sentAt: this.now(), by: 'system',
+        questions: [
+          { id: 'q1', type: 'rating', text: 'How’s Raw Casino so far?', required: true, topic: 'site' },
+          { id: 'q2', type: 'multi', text: 'What should we improve first?', choices: ['Games', 'Speed', 'Rewards and bonuses', 'Design', 'Deposits and withdrawals', 'Something else'], required: false },
+          { id: 'q3', type: 'text', text: 'Anything broken, confusing or missing? Tell us', required: false },
+        ],
+      };
+      await this.updateSettings({ surveys: [...(cur.surveys ?? []), sv] }, 'system');
+    }
+    if (sv.status !== 'live') throw new PlatformError('BAD_REQUEST', 'Feedback is closed for now. Thanks for checking!');
+    return { id: sv.id, title: sv.title, intro: sv.intro ?? null, questions: sv.questions, rewardUsd: 0, rewardSpins: null, rewardNote: null };
+  }
   /** the survey to show this player now, if any: live, aimed at them, not answered and not put off in the last 3 days */
   async mySurvey(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`).catch(() => null);
     // staff test accounts see surveys too (to check them), but their answers stay out of the reports and aren't paid
     if (!p || p.blocked) return null;
-    const live = ((await this.settings()).surveys ?? []).filter((x) => x.status === 'live');
+    const live = ((await this.settings()).surveys ?? []).filter((x) => x.status === 'live' && !x.onDemand);
     if (!live.length) return null;
     const prof = (await this.store.get('profiles', p.id)) as PlayerProfile | undefined;
     const facts = segFacts(p, prof, this.now());
@@ -8162,8 +8188,11 @@ export class Platform {
         const seg = ((await this.settings()).segments ?? []).find((x) => x.id === sv.segmentId);
         if (!seg || !segMatch(seg, segFacts(p, profNow, this.now()))) throw new PlatformError('FORBIDDEN', 'This survey isn’t for this account.');
       }
-      const aid = `${sv.id}:${p.id}`;
-      if (p.cx?.surveys?.[sv.id]?.done || (await this.store.get('surveyAnswers', aid))) throw new PlatformError('BAD_REQUEST', 'You’ve already answered this one. Thank you!');
+      // feedback they open themselves can be sent again (once an hour); a sent survey is answered once
+      const last = p.cx?.surveys?.[sv.id];
+      if (sv.onDemand && last?.done && this.now() - last.at < 3_600_000) throw new PlatformError('RATE_LIMITED', 'Thanks, we’ve got your feedback. You can send more in an hour.');
+      const aid = sv.onDemand ? `${sv.id}:${p.id}:${this.now()}` : `${sv.id}:${p.id}`;
+      if (!sv.onDemand && (p.cx?.surveys?.[sv.id]?.done || (await this.store.get('surveyAnswers', aid)))) throw new PlatformError('BAD_REQUEST', 'You’ve already answered this one. Thank you!');
       const answers: SurveyAnswer['answers'] = {};
       for (const q of sv.questions) {
         // a follow-up whose condition wasn't met isn't asked, so isn't required (and any answer to it is dropped)
@@ -8196,6 +8225,8 @@ export class Platform {
       const ratings = sv.questions.filter((q) => q.type === 'rating' && typeof answers[q.id] === 'number').map((q) => answers[q.id] as number);
       p.cx = { ...(p.cx ?? {}), surveys: { ...(p.cx?.surveys ?? {}), [sv.id]: { at: this.now(), done: true } }, ...(npsQ ? { nps: answers[npsQ.id] as number, npsAt: this.now() } : {}), ...(ratings.length ? { csat: Math.round((ratings.reduce((a, x) => a + x, 0) / ratings.length) * 10) / 10, csatAt: this.now() } : {}) };
       await this.store.put('players', p);
+      // feedback they open themselves never pays (it can be sent again)
+      if (sv.onDemand) return { ok: true, rewardUsd: 0, spins: 0, spinsGame: null, held: null, heldUsd: 0, heldSpins: 0 };
       let rewardUsd = 0;
       // the thank-you goes to real accounts only (no farming with throwaways): an unconfirmed email holds it, paid
       // the moment the email is confirmed; staff test accounts never get one

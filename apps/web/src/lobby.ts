@@ -568,7 +568,7 @@ function shell() {
   if (/^[abc]$/.test(navStyle)) document.body.classList.add(`nav-${navStyle}`);
   $('#app').innerHTML = `
   <header class="hdr">
-    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">${REAL ? '<span class="site-tag" role="button" tabindex="0" data-site-pick title="Real Site (beta): real accounts and activity only">Beta</span>' : ''}</a>
+    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">${REAL ? '<span class="site-tag" role="button" tabindex="0" data-site-pick title="We’re in Beta: tell us what you think">Beta</span>' : ''}</a>
     <div class="hdr-c">
       <div class="wbar" data-wbar>
         <button class="wb-coin" data-wdrop aria-label="Choose currency" aria-haspopup="listbox" aria-expanded="false"><span data-coin></span></button>
@@ -4811,9 +4811,22 @@ async function loadSurvey() {
   setTimeout(offer, 3000);
 }
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.1l-5.6 3 1.1-6.3L2.9 9.4l6.3-.9z"/></svg>';
-function openSurvey() {
-  const sv = survey;
+/** the Beta feedback survey (the Beta tag): the same survey pop-up, opened by the player whenever they like */
+async function openFeedback() {
+  if (!signedIn()) {
+    toast('Sign in and tell us what you think of the Beta.', 'info', { title: 'We’d love your feedback' });
+    return;
+  }
+  try {
+    openSurvey(await state.api.call<MySurvey>('lobby', 'feedbackSurvey', { playerId: state.player }));
+  } catch (er) {
+    toast(errMsg(er), 'err');
+  }
+}
+function openSurvey(given?: MySurvey) {
+  const sv = given ?? survey;
   if (!sv) return;
+  const onDemand = !!given;
   const answers: Record<string, number | string | string[]> = {};
   let step = -1; // -1 is the intro
   let done = false;
@@ -4821,7 +4834,7 @@ function openSurvey() {
     sheet: true,
     onClose: () => {
       // closed before the end: it comes back in a few days
-      if (!done) void state.api.call('lobby', 'laterSurvey', { playerId: state.player, id: sv.id }).catch(() => undefined);
+      if (!done && !onDemand) void state.api.call('lobby', 'laterSurvey', { playerId: state.player, id: sv.id }).catch(() => undefined);
     },
   });
   panel.classList.add('sv-panel');
@@ -4903,7 +4916,7 @@ function openSurvey() {
     try {
       const r = await state.api.call<{ ok: boolean; rewardUsd: number; spins?: number; spinsGame?: string | null; held?: 'confirm' | 'test' | null; heldUsd?: number; heldSpins?: number }>('lobby', 'answerSurvey', { playerId: state.player, id: sv.id, answers });
       done = true;
-      survey = null;
+      if (!onDemand) survey = null;
       box.innerHTML = `<div class="sv-intro sv-done"><span class="lo-ic">${svg('heart')}</span><h2>Thank you!</h2><p>${r.held === 'confirm' ? `Your ${r.heldUsd ? `$${r.heldUsd}` : `${r.heldSpins} free spins`} thank-you is waiting: confirm your email and it lands in your account straight away. ` : r.held === 'test' ? 'Test accounts don’t get the thank-you. ' : ''}${r.rewardUsd ? `$${r.rewardUsd} is in your balance. ` : ''}${r.spins ? `${r.spins} free spins are waiting for you${r.spinsGame ? ` on ${esc(state.games.find((g) => g.id === r.spinsGame)?.name ?? 'the game')}` : ''}. ` : ''}We read every answer, and it shapes what we build next.</p><div class="lo-btns one"><button class="lo-go" data-sv-close>Back to the casino</button></div></div>`;
       box.querySelector('[data-sv-close]')!.addEventListener('click', close);
       // the thank-you lands now and says what it is (so it's never mistaken for a round's win later)
@@ -5063,7 +5076,7 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-view="settings">${svg('settings')}<span>Settings</span></button>
         <button class="hp-row hp-out" data-logout>${svg('logout')}<span>Log out</span></button>
         <div class="hp-site" role="radiogroup" aria-label="Site"><button role="radio" aria-checked="${!REAL}" class="${REAL ? '' : 'on'}" data-site="demo">Demo</button><button role="radio" aria-checked="${REAL}" class="${REAL ? 'on' : ''}" data-site="real">Beta</button></div>
-        <button class="hp-me" data-profile-open aria-label="Edit profile"><span class="hp-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><span class="hp-mt"><b>${esc(prefs.nick || 'Set a username')}</b><small>${REAL ? 'Beta · test money' : 'Demo · play money'}</small></span><span class="hp-pen">${svg('pen')}</span></button>`;
+        <button class="hp-me" data-profile-open aria-label="Edit profile"><span class="hp-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><span class="hp-mt"><b>${esc(prefs.nick || 'Set a username')}</b><small>${REAL ? 'Your account' : 'Demo · play money'}</small></span><span class="hp-pen">${svg('pen')}</span></button>`;
   pop.hidden = false;
   syncHeaderPop();
   if (kind === 'notes') {
@@ -5793,7 +5806,8 @@ async function boot() {
     if (!t.closest('.pk-ov') && packClick(t)) return;
     if (t.closest('[data-site-pick]')) {
       e.preventDefault();
-      if (isLiveSite()) return;
+      // on the live site the Beta tag asks for feedback: a short survey, any time
+      if (isLiveSite()) return void openFeedback();
       const { panel, close } = modal(`<div class="lo lo-site"><span class="site-tag lo-tag">Beta</span><h2>You're on the Beta</h2><p>Real accounts and real activity only. The demo is a full, busy casino to look around.</p>
         <div class="lo-btns"><button class="lo-cancel" data-x>Stay here</button><button class="lo-go" data-site="demo">Open the demo</button></div></div>`, { sheet: true });
       panel.classList.add('lo-panel');
