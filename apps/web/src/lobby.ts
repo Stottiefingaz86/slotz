@@ -1388,7 +1388,7 @@ function settingsPage() {
       card('Profile', `<div class="st-me"><span class="st-av">${esc((prefs.nick || state.player.replace(/^guest-/, '')).slice(0, 1).toUpperCase())}</span><div><b>${esc(prefs.nick || 'Set a username')}</b><small>Member since ${new Date(prefs.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</small><button type="button" class="st-id" data-copy-pid title="Copy player ID"><span>ID</span><code data-no-tr>${esc(state.player)}</code>${svg('copy')}</button></div></div>
         <form class="st-form" data-st-form="nick"><label class="st-f"><small>Username</small><input name="nick" maxlength="20" minlength="3" pattern="[A-Za-z0-9_.\\-]{3,20}" placeholder="Pick a name others will see" value="${esc(prefs.nick)}" data-nick autocomplete="off" spellcheck="false"><em class="st-nick" data-nick-hint>3 to 20 letters, numbers, dots, dashes or underscores. Nobody else can have it.</em></label></form>`, '<button class="st-save" data-st-submit="nick">Save</button>') +
       card('Email', `<p class="st-p">Used for receipts, security alerts and anything official.</p><form class="st-form" data-st-form="email"><label class="st-f"><small>Email</small><input name="email" type="email" placeholder="you@example.com" value="${esc(prefs.email)}"></label></form>`, `<span class="st-note">Confirmation emails switch on with accounts.</span><button class="st-save" data-st-submit="email">Save email</button>`, emailChip) +
-      card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><span class="st-dial" data-st-dial>${dialFlag(String(fl.dial ?? '+34'))}<select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></span></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>');
+      (REAL && me?.email ? phoneCard(card) : card('Phone number', `<p class="st-p">For account recovery and two-step checks by text.</p><form class="st-form st-2" data-st-form="phone"><label class="st-f"><small>Country code <i>*</i></small><span class="st-dial" data-st-dial>${dialFlag(String(fl.dial ?? '+34'))}<select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${fl.dial === c ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></span></label><label class="st-f"><small>Phone number <i>*</i></small><input name="phone" inputmode="tel" required placeholder="600 000 000" value="${esc(String(fl.phone ?? ''))}"></label></form>`, '<button class="st-save" data-st-submit="phone">Submit</button>'));
   } else if (stSec === 'security') {
     // the Beta's accounts keep 2FA on the server, which checks the code at sign-in; the demo keeps it in this browser
     const acct = REAL && !!me?.email;
@@ -1662,6 +1662,15 @@ async function settingsClick(t: HTMLElement) {
     setFlag('kyc', 'review');
     addNote({ id: `kyc-${Date.now()}`, kind: 'account', title: 'Documents received', body: 'We’re checking them. This usually takes a few hours.', go: 'data-view="settings"' });
     toast('We’ll let you know when it’s checked.', 'ok', { title: 'Submitted for review' });
+  } else if (kind === 'mobile') {
+    try {
+      const r = await state.api.call<{ phone: string; giftUsd: number }>('lobby', 'setMyPhone', { playerId: state.player, dial: v('dial'), number: v('number') });
+      phoneInfo = { phone: r.phone, giftUsd: 0 };
+      toast(r.giftUsd ? `$${r.giftUsd} is in your balance. Thanks!` : 'Your mobile number is saved.', 'ok', { title: r.giftUsd ? 'Gift added' : 'Mobile saved' });
+    } catch (e) {
+      toast(errMsg(e), 'err');
+      return false;
+    }
   } else if (kind === 'rglimits') {
     const limits: RgSet = {};
     for (const k of ['deposit', 'wager', 'loss'] as const) for (const per of ['day', 'week', 'month'] as const) {
@@ -4249,6 +4258,18 @@ async function loadMe() {
     me = a.exists ? a : null;
     // security events (a sign-in on a new device, a password change) also land in the bell, once each
     if (me?.email) {
+      // no mobile yet and a gift for adding one: a nudge in the bell, and once a day a toast
+      void state.api.call<{ phone: string | null; giftUsd: number }>('lobby', 'myPhone', { playerId: state.player }).then((r) => {
+        phoneInfo = r;
+        if (r.phone || !r.giftUsd) return;
+        const go = () => { stSec = 'account'; state.view = 'settings'; renderContent(); };
+        addNote({ id: 'mobile-gift', kind: 'account', title: `Add your mobile, get $${r.giftUsd}`, body: 'For account recovery and security checks. A one-time cash gift.', go: 'data-view="settings"' });
+        const day = new Date().toISOString().slice(0, 10);
+        if (store.get('mobileNudge', '') !== day) {
+          store.set('mobileNudge', day);
+          setTimeout(() => toast(`Add your mobile number and get $${r.giftUsd} in cash.`, 'info', { title: 'A small gift', action: { label: 'Add mobile', run: go } }), 4000);
+        }
+      }).catch(() => undefined);
       const sec = await loadSecurity();
       for (const x of sec?.alerts ?? []) addNote({ id: `sec-${x.id}`, kind: 'account', title: 'Security alert', body: `${x.text}. Not you? Change your password and sign out other devices.`, go: 'data-sec-open' });
     }
@@ -4662,6 +4683,27 @@ function siteNotice(n: SiteStatus['notice'], up: SiteStatus['upcoming'] = null) 
     siteNotice(null);
   });
 }
+/** the mobile number on a real account: kept on the server; the first one can pay a small gift (Promotions) */
+let phoneInfo: { phone: string | null; giftUsd: number } | null = null;
+function phoneCard(card: (title: string, body: string, foot?: string, chip?: string) => string) {
+  if (!phoneInfo) {
+    void state.api.call<{ phone: string | null; giftUsd: number }>('lobby', 'myPhone', { playerId: state.player }).then((r) => {
+      phoneInfo = r;
+      if (state.view === 'settings') renderContent();
+    }).catch(() => undefined);
+    return card('Mobile number', '<p class="st-p">Loading…</p>');
+  }
+  const pi = phoneInfo;
+  const gift = pi.giftUsd > 0 ? `<div class="st-gift">${svg('gift')}<span><b>Add your mobile and get $${pi.giftUsd}</b> in cash, once.</span></div>` : '';
+  return card(
+    'Mobile number',
+    `<p class="st-p">For account recovery and security checks by text.${pi.phone ? ` On file: <b>${esc(pi.phone)}</b>.` : ''}</p>${gift}
+     <form class="st-form st-2" data-st-form="mobile"><label class="st-f"><small>Country code <i>*</i></small><span class="st-dial" data-st-dial>${dialFlag('+34')}<select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${c === '+34' ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></span></label><label class="st-f"><small>Mobile number <i>*</i></small><input name="number" inputmode="tel" required placeholder="600 000 000"></label></form>`,
+    `<button class="st-save" data-st-submit="mobile">${pi.phone ? 'Change number' : pi.giftUsd > 0 ? `Save and get $${pi.giftUsd}` : 'Save number'}</button>`,
+    pi.phone ? '<em class="st-chip ok">Added</em>' : '',
+  );
+}
+
 /** play limits on a real account: deposits, wagering and losses per day, week and month, kept on the server */
 type RgSet = Partial<Record<'deposit' | 'wager' | 'loss', Partial<Record<'day' | 'week' | 'month', number>>>>;
 type RgStatus = { player: RgSet; staff: RgSet | null; pending: { set: RgSet; at: number } | null; effective: RgSet; used: Record<'deposit' | 'wager' | 'loss', Record<'day' | 'week' | 'month', number>> };

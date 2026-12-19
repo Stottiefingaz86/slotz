@@ -295,3 +295,17 @@ describe('gifts from Player 360', () => {
     expect((s as { grant: { total: number; campaignId: string } }).grant).toMatchObject({ total: 10, campaignId: 'gift' });
   });
 });
+
+describe('mobile number', () => {
+  it('pays the mobile gift once, and a number can only be on one account', async () => {
+    const p = await setup();
+    expect(await p.myPhone(HOUSE, ext)).toEqual({ phone: null, giftUsd: 2 });
+    await expect(p.setMyPhone(HOUSE, ext, '+34', '12')).rejects.toThrow(/doesn’t look right/);
+    const r = await p.setMyPhone(HOUSE, ext, '+34', '600 123 456');
+    expect(r.giftUsd).toBe(2);
+    expect(await bal(p)).toBe(2_002 * MICRO);
+    expect((await p.setMyPhone(HOUSE, ext, '+34', '600 123 457')).giftUsd).toBe(0);
+    const other = await p.registerPlayer(HOUSE, { email: 'zed@raw.test', password: 'longenough1' });
+    await expect(p.setMyPhone(HOUSE, other.playerId, '+34', '600 123 457')).rejects.toThrow(/another account/);
+  });
+});

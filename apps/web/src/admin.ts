@@ -1861,6 +1861,7 @@ async function playerPage(id: string, tab = 'overview') {
         ${secRow('Terms of Service', p.terms ? `Accepted version ${p.terms.version} on ${dateTime(p.terms.at)}.` : 'No record (signed up before terms were tracked).', '')}
         ${secRow('Their data (GDPR)', p.erasedAt ? `Personal data erased on ${dateTime(p.erasedAt)}.` : 'Download everything we hold about them, or erase their personal details if they ask. Money and play records are kept, without their name.', canW && !p.erasedAt ? `<span class="row-btns"><button class="btn ghost sm" data-gdpr-x>Download</button>${can('admins:write') ? '<button class="btn ghost sm" data-gdpr-del>Erase</button>' : ''}</span>` : '')}
         ${secRow('Email', p.email ? `${esc(p.email)} · ${d.security.verified ? 'confirmed' : 'not confirmed'}` : 'Visitor without an account.', '')}
+        ${secRow('Mobile number', (p as Player & { phone?: string; phoneAt?: number }).phone ? `${esc((p as Player & { phone?: string }).phone!)}${(p as Player & { phoneAt?: number }).phoneAt ? ` · added ${ago((p as Player & { phoneAt?: number }).phoneAt!)}` : ''}` : 'Not added yet. Players are asked for it in their account (with a gift, if one is set in Promotions).', '')}
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
       </div>
     </section>`;
@@ -3195,6 +3196,7 @@ type Promos = {
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   refRate: number;
   originalsX: number;
+  phone: { enabled: boolean; amountUsd: number };
 };
 const LEVEL_NAMES = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Black', 'Obsidian'];
 const TIER_NAMES: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['platinum', 'Platinum'], ['diamond', 'Diamond'], ['black', 'Black'], ['obsidian', 'Obsidian']];
@@ -3277,6 +3279,12 @@ async function promosPage() {
         </div>
         <p class="muted small" data-cost="race"></p>
         ${save('race')}
+      </form>
+      <form class="card form" data-pf="phone">
+        <div class="card-h"><h2>Mobile number gift</h2><label class="tgl"><input type="checkbox" name="enabled" ${pr.phone.enabled ? 'checked' : ''} ${dis}><span>${pr.phone.enabled ? 'On' : 'Off'}</span></label></div>
+        <p class="muted small">Players without a mobile number are asked for it in their account. With this on, adding one pays this much cash, once per account (a later change doesn’t pay again). A number can only be on one account.</p>
+        <div class="pgrid"><label>Gift (USD)${n('amountUsd', pr.phone.amountUsd, '0.5', 'min="0" max="100"')}</label></div>
+        ${save('phone')}
       </form>
       <form class="card form" data-pf="rain">
         <div class="card-h"><h2>Chat rain</h2><a class="lnk small" href="#/rain">Draws</a></div>
@@ -3415,6 +3423,7 @@ async function promosPage() {
       else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on', oneAccountPerDevice: fd.get('oneAccountPerDevice') === 'on' } };
       else if (k === 'rainPot') patch = { rainPot: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowMin: num('windowMin'), entryUsd: num('entryUsd'), seedUsd: num('seedUsd'), winPct: num('winPct') / 100, maxWinners: num('maxWinners') } };
       else if (k === 'refRate') patch = { refRate: num('refRate') / 100 };
+      else if (k === 'phone') patch = { phone: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, amountUsd: num('amountUsd') } };
       else patch = { originalsX: num('originalsX') };
       try {
         await call('updatePromos', { patch });

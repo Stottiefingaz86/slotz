@@ -136,6 +136,8 @@ const lobby: Record<string, Handler> = {
   /** the page's heartbeat while it's open: where the player is, for the back office's 'on the site now' */
   ping: (p, a, c) => (a.playerId ? p.ping(HOUSE, String(a.playerId), a.data, c.meta) : Promise.resolve({ ok: false })),
   land: (p, a, c) => p.land(c.meta, a.data),
+  myPhone: (p, a) => p.myPhone(HOUSE, String(a.playerId)),
+  setMyPhone: (p, a) => p.setMyPhone(HOUSE, String(a.playerId), String(a.dial ?? ''), String(a.number ?? '')),
   myLimits: (p, a) => p.rgStatus(`${HOUSE}:${String(a.playerId)}`),
   setMyLimits: (p, a) => p.setMyLimits(HOUSE, String(a.playerId), a.limits),
   // the partner area (affiliates): its own sign-in, carried as affToken
@@ -468,7 +470,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

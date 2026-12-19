@@ -28,6 +28,8 @@ export interface Promos {
   refRate: number;
   /** Originals count this many times towards VIP progress */
   originalsX: number;
+  /** a cash gift for adding a mobile number (once per account); 0 or off: no gift, the number is still asked for */
+  phone: { enabled: boolean; amountUsd: number };
 }
 
 export const DEFAULT_PROMOS: Promos = {
@@ -40,6 +42,7 @@ export const DEFAULT_PROMOS: Promos = {
   chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [], allowed: [] },
   refRate: 0.003,
   originalsX: 2,
+  phone: { enabled: true, amountUsd: 2 },
 };
 
 /** stored settings over the defaults, one section at a time */
@@ -57,6 +60,7 @@ export function mergePromos(stored?: Partial<Promos>): Promos {
     chat: { ...DEFAULT_PROMOS.chat, ...s.chat },
     refRate: s.refRate ?? DEFAULT_PROMOS.refRate,
     originalsX: s.originalsX ?? DEFAULT_PROMOS.originalsX,
+    phone: { ...DEFAULT_PROMOS.phone, ...s.phone },
   };
 }
 
@@ -74,6 +78,8 @@ export function validatePromos(p: Promos): Promos {
   const num = (v: unknown, lo: number, hi: number, what: string) => {
     if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) bad(`${what} must be between ${lo} and ${hi}`);
   };
+  if (typeof p.phone.enabled !== 'boolean') bad('mobile gift on/off');
+  num(p.phone.amountUsd, 0, 100, 'Mobile number gift');
   const w = p.welcome;
   if (typeof w.enabled !== 'boolean') bad('welcome on/off');
   if (typeof w.gameId !== 'string' || !w.gameId) bad('welcome game');

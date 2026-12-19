@@ -171,6 +171,10 @@ export interface Player {
   affiliate?: string;
   /** VIP level staff placed them at (VIP Match); their real level is never lower than this */
   vipFloor?: number;
+  /** mobile number (+ country code), when it was added, and whether the add-your-mobile gift was paid */
+  phone?: string;
+  phoneAt?: number;
+  phoneGift?: boolean;
   /**
    * Play limits (responsible gambling): the player's own, and staff's (affordability, a support request). The lower
    * of the two applies. A player lowers theirs at once; raising or removing one waits 24 hours (`pending`).

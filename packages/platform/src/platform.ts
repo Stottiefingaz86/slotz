@@ -257,6 +257,9 @@ export type BiReport = {
 };
 type VisitRow = { key: string; visitors: number; signups: number; ftds: number };
 
+/** a phone number shown without giving it all away: +44 •••• ••12 34 */
+const maskPhone = (p: string) => `${p.slice(0, 3)} •••• ${p.slice(-4)}`;
+
 /** the periods a total belongs to (UTC): day, ISO week (Monday start) and month */
 function rgKeys(t: number) {
   const d = new Date(t);
@@ -3474,6 +3477,40 @@ export class Platform {
       const l = lim.loss?.[per];
       if (l && used.loss[per] + usd > l + 1e-9) throw new PlatformError('LIMIT_EXCEEDED', `This bet could take you past your ${name[per]} loss limit of $${l}. It resets ${resets[per]}.`);
     }
+  }
+  /**
+   * The player adds or changes their mobile number. The first time, if the mobile gift is on, a small cash bonus
+   * is paid (once per account, whatever number they add later).
+   */
+  async setMyPhone(operatorId: string, externalId: string, dial: string, number: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const cc = String(dial ?? '').replace(/[^\d]/g, '').slice(0, 4);
+    const digits = String(number ?? '').replace(/[^\d]/g, '').replace(/^0+/, '');
+    if (!cc || digits.length < 6 || digits.length + cc.length > 15) throw new PlatformError('BAD_REQUEST', 'That number doesn’t look right. Check the country code and the number.');
+    const phone = `+${cc}${digits}`;
+    const taken = ((await this.store.list('players', { where: { operatorId, phone } as Partial<Player>, limit: 2 })) as Player[]).some((x) => x.id !== p.id);
+    if (taken) throw new PlatformError('BAD_REQUEST', 'That number is already on another account.');
+    p.phone = phone;
+    p.phoneAt = this.now();
+    const promo = (await this.promos()).phone;
+    let giftUsd = 0;
+    if (!p.phoneGift && promo.enabled && promo.amountUsd > 0 && p.email) {
+      p.phoneGift = true;
+      giftUsd = promo.amountUsd;
+    }
+    await this.store.put('players', p);
+    await this.note(p.id, 'account.security', { change: 'mobile number added' });
+    if (giftUsd) {
+      await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(giftUsd * MICRO), p.currency), 'gift: added a mobile number', 'system:mobile-gift');
+      await this.note(p.id, 'reward.claimed', { rewardId: 'mobile', amountUsd: giftUsd });
+    }
+    return { phone: maskPhone(phone), giftUsd };
+  }
+  /** what the account page shows about the mobile number, and the gift on offer if none yet */
+  async myPhone(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const promo = (await this.promos()).phone;
+    return { phone: p.phone ? maskPhone(p.phone) : null, giftUsd: !p.phoneGift && promo.enabled ? promo.amountUsd : 0 };
   }
   /** a player's limits, what applies now, and how much of each is used (the account page and Player 360) */
   async rgStatus(playerId: string) {
