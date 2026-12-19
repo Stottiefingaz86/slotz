@@ -143,6 +143,17 @@ export const EMAILS: EmailDef[] = [
     heading: 'Your withdrawal wasn’t sent', body: 'We couldn’t send your ${{amount}} withdrawal, so the money is back in your balance.\n\n**Why:** {{reason}}',
     cta: 'Contact support', link: 'settings', sample: { amount: '250.00', reason: 'The address is on a network we don’t support.' },
   },
+  {
+    id: 'cash-given', group: 'Money', name: 'Cash added', when: 'Staff give a player the cash they asked for (Money → Cash requests)', cat: 'money', hero: 'art/banners/rewards.jpg', sticker: 'Cash added',
+    subject: '${{amount}} is in your balance', preheader: 'Ready to play now.', heading: '${{amount}} is in your balance',
+    body: 'We’ve added **${{amount}}** to your account, so you’re ready to play.\n\n{{welcomeLine}}', cta: 'Play now', link: 'casino',
+    sample: { amount: '100.00', welcomeLine: 'Your welcome gift is ready too: **50 free spins on Thunder Herd**.' },
+  },
+  {
+    id: 'cash-declined', group: 'Money', name: 'Cash request not given', when: 'Staff turn down a cash request', cat: 'money',
+    subject: 'About your cash request', preheader: 'We couldn’t add it this time.', heading: 'We couldn’t add cash this time',
+    body: 'Thanks for asking. We couldn’t add cash to your account this time.\n\n**Why:** {{reason}}', cta: 'Open the casino', link: 'casino', sample: { reason: 'You asked very recently. Try again tomorrow.' },
+  },
   // ------------------------------------------------------------------ rewards and VIP
   {
     id: 'level-up', group: 'Rewards and VIP', name: 'VIP level up', when: 'A player reaches a new VIP level', cat: 'rewards', hero: 'art/banners/vip-match.jpg?v=2', sticker: 'Level up',

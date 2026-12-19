@@ -15,7 +15,7 @@ import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes,
 import type { ChickenDifficulty } from './chicken.js';
 import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
-import { BOOKLESS_MECHANICS, gotwOf } from './types.js';
+import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
@@ -1636,7 +1636,7 @@ export class Platform {
     await this.audit(`player:${p.id}`, method.startsWith('test') ? 'wallet.testDeposit' : 'wallet.deposit', p.id, { currency, amount, first, method });
     await this.note(p.id, 'deposit.made', { amountUsd: Math.round(amountUsd * 100) / 100, currency, first, method });
     const welcome = first ? await this.grantWelcome(op, fresh, currency, amountUsd) : undefined;
-    if (fresh.email && this.mailer)
+    if (fresh.email && this.mailer && method !== 'test cash')
       void this.sendTemplate(fresh.email, 'deposit', {
         amount: amountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
         method: note.replace(/^test /, '').replace(/ on (\w+)$/, (_, n: string) => ` on ${networkName(n)}`).replace(/^card deposit$/, 'Card'),
@@ -1644,6 +1644,105 @@ export class Platform {
         welcomeLine: welcome ? `It’s your first deposit, so your welcome gift is ready too: **${welcome.count} free ${welcome.kind} on ${welcome.gameName}**.` : '',
       }, { player: fresh }).catch(() => false);
     return { balance: balanceAfter, first, ...(welcome ? { welcome } : {}) };
+  }
+
+  // ------------------------------------------------------------------ cash requests (no cashier yet)
+  async cashRequestSettings(): Promise<CashRequestSettings> {
+    return { ...CASH_REQUEST_DEFAULTS, ...((await this.settings()).cashRequests ?? {}) };
+  }
+  async saveCashRequestSettings(input: Partial<CashRequestSettings>, actor: string) {
+    const cur = await this.cashRequestSettings();
+    const amountUsd = Number(input.amountUsd ?? cur.amountUsd);
+    const everyHours = Number(input.everyHours ?? cur.everyHours);
+    if (!(amountUsd >= 1 && amountUsd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'Amount: $1 to $10,000');
+    if (!(everyHours >= 0 && everyHours <= 24 * 90)) throw new PlatformError('BAD_REQUEST', 'How often: 0 to 2,160 hours');
+    const next: CashRequestSettings = { on: input.on === undefined ? cur.on : input.on !== false, mode: input.mode === 'auto' ? 'auto' : input.mode === 'manual' ? 'manual' : cur.mode, amountUsd: Math.round(amountUsd * 100) / 100, everyHours: Math.round(everyHours) };
+    await this.updateSettings({ cashRequests: next }, actor);
+    return next;
+  }
+  /** the player's side: whether they can ask, what they'd get, and their last request */
+  async myCashRequest(operatorId: string, externalId: string) {
+    const cfg = await this.cashRequestSettings();
+    const id = `${operatorId}:${externalId}`;
+    const last = ((await this.store.list('cashRequests', { where: { playerId: id } as Partial<CashRequest>, desc: true, limit: 1 })) as CashRequest[])[0];
+    const nextAt = last && last.status !== 'declined' ? last.createdAt + cfg.everyHours * 3_600_000 : 0;
+    return { on: cfg.on, testDeposits: !!(await this.settings()).testDeposits, mode: cfg.mode, amountUsd: cfg.amountUsd, last: last ? { id: last.id, status: last.status, amountUsd: last.amountUsd, givenUsd: last.givenUsd, reason: last.reason, createdAt: last.createdAt } : null, nextAt: last?.status === 'pending' ? 0 : nextAt > this.now() ? nextAt : 0 };
+  }
+  /** a player asks for cash: straight in (auto), or an alert for staff to give it */
+  async requestCash(operatorId: string, externalId: string) {
+    const cfg = await this.cashRequestSettings();
+    if (!cfg.on) throw new PlatformError('FORBIDDEN', 'Cash requests are closed');
+    const id = `${operatorId}:${externalId}`;
+    return this.withLock('cashreq:' + id, async () => {
+      const p = await this.player(id);
+      if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+      if (!p.email) throw new PlatformError('BAD_REQUEST', 'Sign up first');
+      const mine = await this.myCashRequest(operatorId, externalId);
+      if (mine.last?.status === 'pending') throw new PlatformError('BAD_REQUEST', 'You’ve already asked: our team will add it soon');
+      if (mine.nextAt) throw new PlatformError('BAD_REQUEST', `You can ask again ${new Date(mine.nextAt).toUTCString().slice(5, 22)} UTC`);
+      const now = this.now();
+      const req: CashRequest = { id: 'cr_' + this.eventId(now).slice(3), operatorId, playerId: id, amountUsd: cfg.amountUsd, status: 'pending', createdAt: now };
+      await this.store.put('cashRequests', req);
+      await this.audit(`player:${id}`, 'cash.request', id, { amountUsd: cfg.amountUsd });
+      if (cfg.mode === 'auto') return { request: await this.giveCash(req.id, cfg.amountUsd, 'auto') };
+      await this.raiseAlert({ id: `cashreq:${req.id}`, rule: 'cash.request', level: 'warning', area: 'Money', title: `${p.name ?? p.externalId} asked for $${cfg.amountUsd.toLocaleString('en-US')}`, detail: `${p.email} wants cash to play with. Give it or turn it down in Money → Cash requests.`, link: '#/cashrequests', playerId: id }).catch(() => undefined);
+      return { request: req };
+    });
+  }
+  /** staff (or the auto setting) give the cash: into the balance like a deposit, so the welcome offer and deposit campaigns work */
+  async giveCash(reqId: string, amountUsd: number, actor: string) {
+    const usd = Math.round(Number(amountUsd) * 100) / 100;
+    if (!(usd >= 1 && usd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'Amount: $1 to $10,000');
+    return this.withLock('cashgive:' + reqId, async () => {
+      const r = await this.store.get('cashRequests', reqId);
+      if (!r) throw new PlatformError('NOT_FOUND', 'cash request');
+      if (r.status !== 'pending') throw new PlatformError('BAD_REQUEST', r.status === 'given' ? 'Already given' : 'Already turned down');
+      const op = await this.operator(r.operatorId);
+      const p = await this.player(r.playerId);
+      const res = await this.creditDeposit(op, p, p.currency, await this.fromUsd(Math.round(usd * MICRO), p.currency), usd, 'Cash from Raw Casino', 'test cash');
+      const done: CashRequest = { ...r, status: 'given', givenUsd: usd, decidedAt: this.now(), by: actor };
+      await this.store.put('cashRequests', done);
+      await this.audit(actor === 'auto' ? `player:${p.id}` : actor, 'cash.give', p.id, { id: reqId, amountUsd: usd });
+      await this.closeAlert(`cashreq:${reqId}`, actor);
+      if (p.email && this.mailer) void this.sendTemplate(p.email, 'cash-given', { amount: usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), welcomeLine: res.welcome ? `Your welcome gift is ready too: **${res.welcome.count} free ${res.welcome.kind} on ${res.welcome.gameName}**.` : '' }, { player: p }).catch(() => false);
+      return done;
+    });
+  }
+  async declineCash(reqId: string, reason: string, actor: string) {
+    const why = String(reason ?? '').trim().slice(0, 200);
+    return this.withLock('cashgive:' + reqId, async () => {
+      const r = await this.store.get('cashRequests', reqId);
+      if (!r) throw new PlatformError('NOT_FOUND', 'cash request');
+      if (r.status !== 'pending') throw new PlatformError('BAD_REQUEST', 'Already decided');
+      const done: CashRequest = { ...r, status: 'declined', reason: why || undefined, decidedAt: this.now(), by: actor };
+      await this.store.put('cashRequests', done);
+      await this.audit(actor, 'cash.decline', r.playerId, { id: reqId, reason: why });
+      await this.closeAlert(`cashreq:${reqId}`, actor);
+      const p = await this.store.get('players', r.playerId);
+      if (p?.email && this.mailer) void this.sendTemplate(p.email, 'cash-declined', { reason: why }, { player: p }).catch(() => false);
+      return done;
+    });
+  }
+  /** Money → Cash requests: waiting ones first, then the latest decided */
+  async cashRequests(q: { status?: string; limit?: number } = {}) {
+    const rows = (await this.store.list('cashRequests', { ...(q.status ? { where: { status: q.status } as Partial<CashRequest> } : {}), desc: true, limit: Math.min(500, q.limit ?? 200) })) as CashRequest[];
+    const ids = [...new Set(rows.map((r) => r.playerId))];
+    const who = new Map<string, { name: string; email: string; deposits: number }>();
+    for (const id of ids) {
+      const p = await this.store.get('players', id);
+      who.set(id, { name: p?.name ?? id.split(':')[1] ?? id, email: p?.email ?? '', deposits: 0 });
+    }
+    const given = await this.store.list('cashRequests', { where: { status: 'given' } as Partial<CashRequest>, limit: 20_000 }) as CashRequest[];
+    return {
+      settings: await this.cashRequestSettings(),
+      pending: await this.store.count('cashRequests', { where: { status: 'pending' } as Partial<CashRequest> }),
+      givenUsd: Math.round(given.reduce((a, r) => a + (r.givenUsd ?? 0), 0) * 100) / 100,
+      rows: rows.map((r) => ({ ...r, player: who.get(r.playerId) })),
+    };
+  }
+  /** how many are waiting (the back office checks this often, and plays a sound when it goes up) */
+  async cashRequestCount() {
+    return { pending: await this.store.count('cashRequests', { where: { status: 'pending' } as Partial<CashRequest> }) };
   }
 
   // ------------------------------------------------------------------ deposits on their way
@@ -6715,6 +6814,11 @@ export class Platform {
     return { rules: await this.alertRules(), alerts: rows.sort((a, b) => rank[a.level] - rank[b.level] || b.at - a.at), counts, areas, total, offset: q.offset ?? 0 };
   }
   /** staff mark an alert dealt with: it's hidden for everyone and the note goes in the audit log */
+  /** an alert whose job is done (a cash request decided): closed, if it's still open */
+  private async closeAlert(id: string, actor: string) {
+    const a = await this.store.get('alerts', id);
+    if (a && a.status === 'open') await this.store.put('alerts', { ...a, status: 'done', doneBy: actor, doneAt: this.now() });
+  }
   async alertDone(key: string, actor: string, note = '') {
     const a = await this.store.get('alerts', String(key));
     if (!a) throw new PlatformError('NOT_FOUND', 'alert');

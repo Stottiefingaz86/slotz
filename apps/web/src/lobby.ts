@@ -30,7 +30,7 @@ const raceShort = () => raceName(racePool()).replace(' Race', '');
 const raceFull = () => `$${racePool().toLocaleString('en-US')}`;
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
-import { openWallet, setWalletPayments } from './wallet.js';
+import { openWallet, setWalletPayments, type WalletCtx } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
@@ -5043,7 +5043,25 @@ async function currencyPicker() {
   walletDrop(false);
   const w = REAL && signedIn() ? await state.api.call<Welcome & { eligible: boolean }>('lobby', 'welcomeOffer', { playerId: state.player }).catch(() => undefined) : undefined;
   const mine = REAL && signedIn() ? await state.api.call<{ withdrawals?: { id: string; amountUsd: number; status: string; createdAt: number; rejectReason?: string }[] }>('lobby', 'payments', { playerId: state.player }).catch(() => undefined) : undefined;
+  type CashInfo = NonNullable<WalletCtx['cash']>['info'];
+  const cashAll = REAL && signedIn() ? await state.api.call<CashInfo & { testDeposits?: boolean }>('lobby', 'myCashRequest', { playerId: state.player }).catch(() => undefined) : undefined;
+  // test deposits (the site's switch) or, with no cashier, asking for cash
+  const testDepositsOn = !cashAll || !!cashAll.testDeposits;
+  const cashInfo = testDepositsOn ? undefined : cashAll;
   openWallet({
+    cash: cashInfo
+      ? {
+          info: cashInfo,
+          request: async () => {
+            const r = await state.api.call<{ request: { status: string; givenUsd?: number; amountUsd: number } }>('lobby', 'requestCash', { playerId: state.player });
+            if (r.request.status === 'given') {
+              await refreshBalance();
+              toast('It’s in your balance. Have fun!', 'ok', { title: `$${(r.request.givenUsd ?? r.request.amountUsd).toLocaleString('en-US')} added` });
+            } else toast('Our team adds it soon, and we’ll email you when it’s in.', 'ok', { title: 'Cash requested' });
+            return state.api.call<CashInfo>('lobby', 'myCashRequest', { playerId: state.player });
+          },
+        }
+      : undefined,
     offer: w?.eligible ? w : undefined,
     withdrawals: mine?.withdrawals,
     withdraw: REAL && signedIn()
@@ -5062,7 +5080,7 @@ async function currencyPicker() {
       : undefined,
     player: state.player, balance: state.balance, logo: state.logo, brandName: state.studio,
     amount: (m) => `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-    deposit: REAL && signedIn()
+    deposit: REAL && signedIn() && testDepositsOn
       ? async (usd, how) => {
           const d = await state.api.call<Payment>('lobby', 'deposit', { playerId: state.player, currency: state.currency, amountUsd: usd, ...how });
           payments = [d, ...payments.filter((x) => x.id !== d.id)];

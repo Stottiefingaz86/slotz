@@ -130,6 +130,8 @@ const lobby: Record<string, Handler> = {
   /** a deposit that waits for the network's confirmations (crypto) or the bank's approval (card) before it lands */
   deposit: (p, a) => p.startDeposit(HOUSE, String(a.playerId), a.currency ?? 'USDT', { amountUsd: Number(a.amountUsd), method: a.method ? String(a.method) : undefined, coin: a.coin ? String(a.coin) : undefined, network: a.network ? String(a.network) : undefined }),
   payments: (p, a) => p.myPayments(HOUSE, String(a.playerId)),
+  myCashRequest: (p, a) => p.myCashRequest(HOUSE, String(a.playerId)),
+  requestCash: (p, a) => p.requestCash(HOUSE, String(a.playerId)),
   withdraw: (p, a) => p.requestWithdrawal(HOUSE, String(a.playerId), a.currency ?? 'USDT', { amountUsd: Number(a.amountUsd), coin: a.coin ? String(a.coin) : undefined, network: a.network ? String(a.network) : undefined, address: String(a.address ?? ''), code: a.code ? String(a.code) : undefined }),
   cancelWithdrawal: (p, a) => p.cancelWithdrawal(HOUSE, String(a.playerId), String(a.id ?? '')),
   /** the page's own behaviour: page views and clicks, for the CRM */
@@ -364,6 +366,11 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   saveCampaign: A('marketing:write', (p, a, c) => p.saveCampaign((a.campaign ?? {}) as never, c.user!.email)),
   campaignStatus: A('marketing:write', (p, a, c) => p.setCampaignStatus(String(a.id ?? ''), a.status === 'active' ? 'active' : a.status === 'ended' ? 'ended' : 'paused', c.user!.email)),
   emailTemplates: A('read', (p) => p.emailTemplates()),
+  cashRequests: A('read', (p, a) => p.cashRequests({ status: a.status ? String(a.status) : undefined })),
+  cashRequestCount: A('read', (p) => p.cashRequestCount()),
+  giveCash: A('wallet:adjust', (p, a, c) => p.giveCash(String(a.id ?? ''), Number(a.amountUsd), c.user!.email)),
+  declineCash: A('wallet:adjust', (p, a, c) => p.declineCash(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
+  saveCashRequestSettings: A('settings:write', (p, a, c) => p.saveCashRequestSettings((a.settings ?? {}) as never, c.user!.email)),
   emailPreview: A('read', (p, a) => p.emailPreview(String(a.id ?? ''), a.override, String(a.site ?? ''))),
   saveEmail: A('marketing:write', (p, a, c) => p.saveEmail(String(a.id ?? ''), a.override, c.user!.email)),
   testEmail: A('marketing:write', (p, a, c) => p.testEmail(String(a.id ?? ''), c.user!.email, a.override, c.user!.email)),
@@ -509,7 +516,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

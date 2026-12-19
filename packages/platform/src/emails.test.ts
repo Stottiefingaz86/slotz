@@ -86,3 +86,40 @@ describe('sending', () => {
     expect((await p.emailTemplates()).emails.find((e) => e.id === 'series-rewards')!.on).toBe(false);
   });
 });
+
+describe('cash requests (no cashier yet)', () => {
+  const setup = async () => {
+    let now = Date.UTC(2026, 11, 20, 12);
+    const sent: string[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now, publicUrl: 'https://raw.test/', sessionSecret: 's3cret' } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    p.setMailer(async (_to, _s, _t, x) => void sent.push(x?.tag ?? ''));
+    const r = await p.registerPlayer('house', { email: 'cash@raw.test', password: 'Correct-Horse-91' });
+    return { p, sent, ext: r.playerId, tick: (ms: number) => (now += ms) };
+  };
+  it('manual: an alert for staff, then the cash goes in like a deposit (FTD) with an email', async () => {
+    const { p, sent, ext } = await setup();
+    const { request } = await p.requestCash('house', ext);
+    expect(request.status).toBe('pending');
+    await expect(p.requestCash('house', ext)).rejects.toThrow(/already asked/);
+    const alerts = (await p.store.list('alerts', {})) as { rule: string; status: string }[];
+    expect(alerts.some((a) => a.rule === 'cash.request' && a.status === 'open')).toBe(true);
+    expect((await p.cashRequestCount()).pending).toBe(1);
+    await p.giveCash(request.id, 50, 'owner@raw.test');
+    expect(await p.playerBalance(`house:${ext}`, 'USDT')).toBe(50_000_000);
+    expect((await p.store.get('players', `house:${ext}`))!.firstDepositAt).toBeTruthy();
+    expect(sent).toContain('cash-given');
+    expect(sent).not.toContain('deposit');
+    expect(((await p.store.list('alerts', {})) as { rule: string; status: string }[]).find((a) => a.rule === 'cash.request')!.status).toBe('done');
+    expect((await p.myCashRequest('house', ext)).nextAt).toBeGreaterThan(0);
+  });
+  it('auto: the set amount goes straight in; asking again waits for the gap', async () => {
+    const { p, ext, tick } = await setup();
+    await p.saveCashRequestSettings({ mode: 'auto', amountUsd: 100, everyHours: 24 }, 'owner@raw.test');
+    expect((await p.requestCash('house', ext)).request.status).toBe('given');
+    expect(await p.playerBalance(`house:${ext}`, 'USDT')).toBe(100_000_000);
+    await expect(p.requestCash('house', ext)).rejects.toThrow(/ask again/);
+    tick(25 * 3_600_000);
+    expect((await p.requestCash('house', ext)).request.status).toBe('given');
+  });
+});

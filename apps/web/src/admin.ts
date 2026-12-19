@@ -136,7 +136,7 @@ const AREAS: Area[] = [
   { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Snapshot', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['reports', 'Daily reports', 'reports']] },
   { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['breakdown', 'Breakdown', 'par'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['audience', 'Audience', 'device'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
-  { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
+  { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
@@ -1873,10 +1873,14 @@ async function limitsDialog(id: string, name: string, after: () => void) {
 
 /** how many alerts need a look, on the Alerts link and the Home group; checked every minute */
 let alertTimer: ReturnType<typeof setInterval> | undefined;
+let critSeen = -1;
 async function refreshAlertCount() {
   try {
     const r = await call<{ counts: { critical: number; warning: number } }>('alerts', { limit: 1 });
     const n = r.counts.critical + r.counts.warning;
+    // a new critical alert rings (the first check after signing in only counts them)
+    if (critSeen >= 0 && r.counts.critical > critSeen) chime();
+    critSeen = r.counts.critical;
     document.querySelectorAll<HTMLElement>('[data-alert-count]').forEach((el) => {
       el.hidden = !n;
       el.textContent = String(n);
@@ -1888,6 +1892,7 @@ async function refreshAlertCount() {
   }
 }
 function watchAlerts() {
+  watchCash();
   if (alertTimer) return;
   void refreshAlertCount();
   alertTimer = setInterval(() => void refreshAlertCount(), 60_000);
@@ -2131,6 +2136,7 @@ async function route() {
     else if (page === 'retention') await retentionPage();
     else if (page === 'deposits') await depositsPage(q);
     else if (page === 'withdrawals') await withdrawalsPage(q);
+    else if (page === 'cashrequests') await cashRequestsPage(q);
     else if (page === 'finance') await financePage();
     else if (page === 'performance' || page === 'ceo') await ceoPage();
     else if (page === 'bidevices') location.hash = '#/audience/devices';
@@ -6549,6 +6555,177 @@ async function depositsPage(q: URLSearchParams) {
 type MoneyRules = { adjustApprovalUsd?: number; twoApprovalUsd: number; minWithdrawUsd: number; cardFeePct: number; cryptoFeePct: number; bonusBudgetMonthUsd: number };
 type Wd = { id: string; playerId: string; amountUsd: number; coin?: string; network?: string; address?: string; status: string; createdAt: number; completedAt?: number; approvals?: { by: string; at: number }[]; needsTwo?: boolean; flags?: string[]; rejectReason?: string; decidedBy?: string; txHash?: string; player: { id: string; name: string; email: string | null; kyc: string | null } | null };
 /** Money → Withdrawals: the queue to approve or reject, what to check first, and what's been decided */
+// ------------------------------------------------------------------ Money → Cash requests (no cashier yet)
+type CashReq = { id: string; playerId: string; amountUsd: number; status: 'pending' | 'given' | 'declined'; createdAt: number; decidedAt?: number; by?: string; givenUsd?: number; reason?: string; player?: { name: string; email: string } };
+type CashCfg = { on: boolean; mode: 'manual' | 'auto'; amountUsd: number; everyHours: number };
+async function cashRequestsPage(q: URLSearchParams) {
+  title('Cash requests');
+  const status = q.get('status') ?? 'pending';
+  const r = await call<{ settings: CashCfg; pending: number; givenUsd: number; rows: CashReq[] }>('cashRequests', { status: status === 'all' ? undefined : status });
+  const w = can('wallet:adjust');
+  const cfg = r.settings;
+  const TABS: [string, string, number | null][] = [['pending', 'Waiting', r.pending], ['given', 'Given', null], ['declined', 'Turned down', null], ['all', 'All', null]];
+  const pill = (x: CashReq) => (x.status === 'given' ? `<span class="pill ok">Given ${usd(Math.round((x.givenUsd ?? x.amountUsd) * M))}</span>` : x.status === 'declined' ? '<span class="pill bad">Turned down</span>' : '<span class="pill warn">Waiting</span>');
+  page(`
+    <div class="page-h"><p class="muted">Until a cashier is connected, players can’t deposit. Instead, the Deposit tab lets them ask for cash. Each request rings here and shows as an alert, and you give it (any amount) or turn it down. It goes in like a deposit, so their welcome offer and deposit campaigns work. They get an email either way.</p>
+      <div class="row-btns"><button class="btn ghost sm" data-crsound>${alertSoundOn() ? 'Sound on' : 'Sound off'}</button>${can('settings:write') ? '<button class="btn ghost sm" data-crset>Settings</button>' : ''}</div></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Waiting</span><b class="${r.pending ? 'neg' : ''}">${num(r.pending)}</b><span class="delta muted">${r.pending ? 'give or turn down' : 'all done'}</span></div>
+      <div class="kpi"><span>How it works</span><b>${cfg.on ? (cfg.mode === 'auto' ? 'Automatic' : 'You approve') : 'Off'}</b><span class="delta muted">${cfg.on ? (cfg.mode === 'auto' ? `${usd(cfg.amountUsd * M, true)} goes straight in` : `players ask for ${usd(cfg.amountUsd * M, true)}`) : 'players can’t ask'}</span></div>
+      <div class="kpi"><span>A player can ask</span><b>${cfg.everyHours ? `Every ${cfg.everyHours % 24 === 0 ? `${cfg.everyHours / 24} day${cfg.everyHours === 24 ? '' : 's'}` : `${cfg.everyHours} h`}` : 'Any time'}</b><span class="delta muted">after their last one</span></div>
+      <div class="kpi"><span>Given so far</span><b>${usd(Math.round(r.givenUsd * M), true)}</b><span class="delta muted">test money, all players</span></div>
+    </section>
+    <div class="p3-tabs" role="tablist">${TABS.map(([k, l, n]) => `<button role="tab" data-crtab="${k}" class="${k === status ? 'on' : ''}">${l}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
+    <div class="card">${r.rows.length ? `<table class="tbl"><thead><tr><th>Asked</th><th>Player</th><th class="r">Asked for</th><th>Status</th><th></th></tr></thead><tbody>
+      ${r.rows.map((x) => `<tr>
+        <td class="muted nowrap">${dateTime(x.createdAt)}<div class="small">${ago(x.createdAt)}</div></td>
+        <td><a class="lnk" href="#/players/${encodeURIComponent(x.playerId)}">${esc(x.player?.name ?? x.playerId)}</a><div class="muted small">${esc(x.player?.email ?? '')}</div></td>
+        <td class="r num"><b>${usd(Math.round(x.amountUsd * M))}</b></td>
+        <td>${pill(x)}${x.reason ? `<div class="muted small">${esc(x.reason)}</div>` : ''}${x.by ? `<div class="muted small">${x.by === 'auto' ? 'Given automatically' : `By ${esc(x.by.split('@')[0]!)}`}${x.decidedAt ? `, ${ago(x.decidedAt)}` : ''}</div>` : ''}</td>
+        <td class="r nowrap">${w && x.status === 'pending' ? `<button class="btn ghost sm" data-crno="${esc(x.id)}">Turn down</button> <button class="btn gold sm" data-crgive="${esc(x.id)}" data-amt="${x.amountUsd}">Give cash</button>` : ''}</td>
+      </tr>`).join('')}</tbody></table>` : `<div class="empty small">${status === 'pending' ? 'Nothing waiting. New requests ring and show up here.' : 'None here yet.'}</div>`}</div>`);
+  $$('[data-crtab]').forEach((b) => b.addEventListener('click', () => (location.hash = `#/cashrequests?status=${b.dataset.crtab}`)));
+  $('[data-crsound]')?.addEventListener('click', (ev) => {
+    const on = !alertSoundOn();
+    try { localStorage.setItem('slotzi.alertSound', on ? '1' : '0'); } catch { /* private mode */ }
+    (ev.currentTarget as HTMLElement).textContent = on ? 'Sound on' : 'Sound off';
+    if (on) chime();
+  });
+  $$<HTMLButtonElement>('[data-crgive]').forEach((b) => b.addEventListener('click', () => {
+    const { panel, close } = modal(`<form class="sx" data-crg>
+      <div class="lo sx-head"><span class="lo-ic">${ic('gift')}</span><h2>Give cash</h2><p>It goes into their balance like a deposit. They get an email.</p></div>
+      <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Amount</b><small>$1 to $10,000</small></span><span class="sx-in pre"><input name="amt" type="number" min="1" max="10000" step="any" value="${Number(b.dataset.amt)}" inputmode="decimal"><i>$</i></span></label></section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Give cash</button></div></form>`);
+    panel.classList.add('sx-panel');
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-crg]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const amountUsd = Number((e.currentTarget as HTMLFormElement).amt.value);
+      try {
+        await call('giveCash', { id: b.dataset.crgive, amountUsd });
+        close();
+        toast(`${usd(Math.round(amountUsd * M))} given`, 'ok');
+        void refreshCashCount(false);
+        void cashRequestsPage(q);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  }));
+  $$<HTMLButtonElement>('[data-crno]').forEach((b) => b.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">Turn down</span><h3>Why not this time?</h3>
+      <p class="muted small">They see this reason in their email and wallet.</p>
+      <form class="form" data-crn><select name="pre"><option value="">Pick a reason…</option>${['You asked very recently. Try again tomorrow.', 'Please confirm your email first.', 'Your account is under review.'].map((x) => `<option>${x}</option>`).join('')}</select>
+      <textarea name="reason" rows="3" maxlength="200" placeholder="Or write your own"></textarea>
+      <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Turn down</button></div></form>`);
+    const f = panel.querySelector<HTMLFormElement>('[data-crn]')!;
+    f.pre.addEventListener('change', () => (f.reason.value = f.pre.value));
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await call('declineCash', { id: b.dataset.crno, reason: f.reason.value });
+        close();
+        toast('Turned down', 'ok');
+        void refreshCashCount(false);
+        void cashRequestsPage(q);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  }));
+  $('[data-crset]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<form class="sx" data-crs>
+      <div class="lo sx-head"><span class="lo-ic">${ic('gift')}</span><h2>Cash requests</h2><p>While there’s no cashier, this is how players get money to play with.</p></div>
+      <section class="sx-group">
+        <label class="sx-row"><span class="sx-t"><b>Players can ask</b><small>Off hides it from the Deposit tab</small></span><span class="sw"><input type="checkbox" name="on" ${cfg.on ? 'checked' : ''}><i></i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>How it’s given</b><small>Automatic needs no one in the back office</small></span><span class="sx-sel"><select name="mode"><option value="manual" ${cfg.mode === 'manual' ? 'selected' : ''}>I approve each one</option><option value="auto" ${cfg.mode === 'auto' ? 'selected' : ''}>Give it automatically</option></select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Amount</b><small>What they ask for (you can give a different amount)</small></span><span class="sx-in pre"><input name="amountUsd" type="number" min="1" max="10000" step="any" value="${cfg.amountUsd}"><i>$</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Ask again after</b><small>Hours since their last request (0: any time)</small></span><span class="sx-in"><input name="everyHours" type="number" min="0" max="2160" step="1" value="${cfg.everyHours}"><i>h</i></span></label>
+      </section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save</button></div></form>`);
+    panel.classList.add('sx-panel');
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-crs]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget as HTMLFormElement;
+      try {
+        await call('saveCashRequestSettings', { settings: { on: f.on.checked, mode: f.mode.value, amountUsd: Number(f.amountUsd.value), everyHours: Number(f.everyHours.value) } });
+        close();
+        toast('Saved', 'ok');
+        void cashRequestsPage(q);
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+}
+
+/** a short two-note chime (no sound file), for a new cash request or a new critical alert */
+let audioCtx: AudioContext | undefined;
+const alertSoundOn = () => {
+  try {
+    return localStorage.getItem('slotzi.alertSound') !== '0';
+  } catch {
+    return true;
+  }
+};
+function chime() {
+  if (!alertSoundOn()) return;
+  try {
+    audioCtx ??= new AudioContext();
+    if (audioCtx.state === 'suspended') void audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    for (const [f, at] of [[880, 0], [1318.5, 0.14]] as const) {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(0.25, t0 + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.55);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + at);
+      o.stop(t0 + at + 0.6);
+    }
+  } catch {
+    /* no audio here */
+  }
+}
+/** waiting cash requests on the nav link; a chime and a toast when a new one comes in (checked every 15 seconds) */
+let cashSeen = -1;
+let cashTimer: ReturnType<typeof setInterval> | undefined;
+async function refreshCashCount(ring = true) {
+  try {
+    const r = await call<{ pending: number }>('cashRequestCount');
+    const link = document.querySelector<HTMLElement>('[data-nav="cashrequests"]');
+    if (link) {
+      let b = link.querySelector<HTMLElement>('[data-cash-count]');
+      if (!b) {
+        b = document.createElement('b');
+        b.className = 'nav-count crit';
+        b.dataset.cashCount = '';
+        link.append(b);
+      }
+      b.hidden = !r.pending;
+      b.textContent = String(r.pending);
+    }
+    if (ring && cashSeen >= 0 && r.pending > cashSeen) {
+      chime();
+      toast(`${r.pending - cashSeen === 1 ? 'A player' : `${r.pending - cashSeen} players`} asked for cash`, 'info', { title: 'Cash request', action: { label: 'Open', run: () => (location.hash = '#/cashrequests') } } as never);
+      if (location.hash.startsWith('#/cashrequests')) void cashRequestsPage(new URLSearchParams(location.hash.split('?')[1] ?? ''));
+    }
+    cashSeen = r.pending;
+  } catch {
+    /* next time */
+  }
+}
+function watchCash() {
+  if (cashTimer) return;
+  void refreshCashCount();
+  cashTimer = setInterval(() => void refreshCashCount(), 15_000);
+}
+
 async function withdrawalsPage(q: URLSearchParams) {
   title('Withdrawals');
   const status = q.get('status') ?? 'pending';

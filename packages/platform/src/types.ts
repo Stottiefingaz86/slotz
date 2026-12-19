@@ -1124,6 +1124,7 @@ export interface Settings {
   showOtp?: boolean;
   /** no cashier yet (Real Site in the browser): players can make logged test deposits. Never on in production */
   testDeposits?: boolean;
+  cashRequests?: Partial<CashRequestSettings>;
 }
 
 /** a message staff sent a player: on the site (their bell, and a pop-up if they're on), by email, or both */
@@ -1142,6 +1143,34 @@ export interface StaffMessage {
   /** email: waiting for the email provider, or no address on the account */
   email?: { to?: string; status: 'queued' | 'sent' | 'failed' | 'no-email' };
 }
+/**
+ * A player asking for cash to play with, while no cashier is connected (Money → Cash requests). Staff give it
+ * (any amount) or turn it down; or the site gives a set amount straight away.
+ */
+export interface CashRequest {
+  id: string;
+  operatorId: string;
+  playerId: string;
+  amountUsd: number;
+  status: 'pending' | 'given' | 'declined';
+  createdAt: number;
+  decidedAt?: number;
+  /** staff email, or "auto" */
+  by?: string;
+  givenUsd?: number;
+  reason?: string;
+}
+/** how cash requests work (Money → Cash requests) */
+export interface CashRequestSettings {
+  /** players can ask (the Deposit tab shows it while there's no cashier) */
+  on: boolean;
+  /** manual: staff give each one; auto: the set amount goes straight in */
+  mode: 'manual' | 'auto';
+  amountUsd: number;
+  /** a player can ask again this many hours after their last request */
+  everyHours: number;
+}
+export const CASH_REQUEST_DEFAULTS: CashRequestSettings = { on: true, mode: 'manual', amountUsd: 100, everyHours: 24 };
 export interface Collections {
   operators: Operator;
   games: GameEntry;
@@ -1176,6 +1205,7 @@ export interface Collections {
   affLogins: AffLogin;
   cxSignals: CxSignal;
   surveyAnswers: SurveyAnswer;
+  cashRequests: CashRequest;
 }
 export type Coll = keyof Collections;
 

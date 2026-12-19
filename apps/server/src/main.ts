@@ -159,10 +159,11 @@ async function bootstrap() {
   if (!(await store.get('operators', HOUSE)))
     await platform.createOperator({ id: HOUSE, name: 'Slotzi Lobby', currencies: ['USDT'], funBalance: 5000 * MICRO, openingBalance: 0, limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'system');
   // the Beta (SITE_STAGE=beta, the default): no email service or cashier yet, so sign-up codes show on screen
-  // and deposits are logged test deposits; no simulated tournaments. SITE_STAGE=live turns both off.
+  // (when no email is connected); no simulated tournaments. SITE_STAGE=live turns codes on screen off.
   const stage = process.env.SITE_STAGE ?? 'beta';
   const st = await platform.settings();
-  const want = stage === 'live' ? { showOtp: false, testDeposits: false, demoTournaments: false } : { showOtp: true, testDeposits: true, demoTournaments: false };
+  // no test deposits on either: until a cashier is connected, players ask for cash (Money → Cash requests)
+  const want = stage === 'live' ? { showOtp: false, testDeposits: false, demoTournaments: false } : { showOtp: true, testDeposits: false, demoTournaments: false };
   if (st.showOtp !== want.showOtp || st.testDeposits !== want.testDeposits || st.demoTournaments !== want.demoTournaments) await platform.updateSettings(want, 'system');
   if (MOCK && !(await store.get('operators', 'mock')))
     await platform.createOperator({ id: 'mock', name: 'Mock Operator (wallet test)', walletMode: 'seamless', walletUrl: `${PUBLIC_URL}mock-operator/wallet`, currencies: ['USDT'] }, 'system');

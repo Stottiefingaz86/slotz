@@ -222,7 +222,7 @@ async function browserPlatform(base: string, opts: { maths?: { gameId: string; v
       const set = (seed?.settings?.[0] ?? undefined) as unknown as Record<string, unknown> | undefined;
       if (set && !have) {
         const { seededAt: _a, seedVersion: _b, ...keep } = set;
-        await store.put('settings', { ...keep, id: 'global', demoTournaments: false, showOtp: true, testDeposits: true } as never);
+        await store.put('settings', { ...keep, id: 'global', demoTournaments: false, showOtp: true, testDeposits: false } as never);
       }
     }
     if (seed && !real && stamp !== seed.version) {
@@ -262,10 +262,10 @@ async function browserPlatform(base: string, opts: { maths?: { gameId: string; v
       .then((f) => f && platform.setParSheets(f))
       .catch(() => undefined);
     // Real Site: no simulated players anywhere (feed, playing counts, races, tournaments)
-    // (no email service or cashier in a browser yet: sign-up codes show on screen and deposits are logged test deposits)
+    // (no email service or cashier in a browser: sign-up codes show on screen, and players ask for cash, like the Beta server)
     if (real) {
       const st = await platform.settings();
-      if (st.demoTournaments !== false || !st.showOtp || !st.testDeposits) await platform.updateSettings({ demoTournaments: false, showOtp: true, testDeposits: true }, 'system');
+      if (st.demoTournaments !== false || !st.showOtp || st.testDeposits) await platform.updateSettings({ demoTournaments: false, showOtp: true, testDeposits: false }, 'system');
     }
     if (idb && !real) void idb.prune();
     return new LocalClient(platform, base);

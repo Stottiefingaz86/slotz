@@ -48,6 +48,8 @@ const warnIc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 2
 /** coins the cashier takes; the wallet itself is kept in US dollars */
 export const DEPOSIT_COINS = ['USDT', 'USDC', 'BTC', 'ETH', 'LTC', 'SOL', 'DOGE', 'BCH', 'XRP', 'TRX'];
 
+/** the player's cash-request state, as the wallet shows it */
+export type CashInfo = { on: boolean; mode: 'manual' | 'auto'; amountUsd: number; nextAt: number; last: { status: 'pending' | 'given' | 'declined'; amountUsd: number; givenUsd?: number; reason?: string; createdAt: number } | null };
 export type WalletCtx = {
   player: string;
   /** the dollar balance, in micros */
@@ -63,6 +65,11 @@ export type WalletCtx = {
   /** withdrawals asked for: waiting ones can be cancelled */
   withdrawals?: { id: string; amountUsd: number; status: string; createdAt: number; rejectReason?: string }[];
   cancelWithdrawal?: (id: string) => Promise<void>;
+  /** no cashier yet: the player asks for cash and staff add it (or the site does, straight away) */
+  cash?: {
+    info: CashInfo;
+    request: () => Promise<CashInfo>;
+  };
   /** the welcome offer, while the player hasn't deposited yet */
   offer?: { count: number; gameName: string; minUsd: number; kind?: string };
 };
@@ -132,6 +139,8 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
           <div class="wl-how" role="radiogroup" aria-label="Pay with"><button role="radio" aria-checked="${st.how === 'crypto'}" data-how="crypto">Crypto</button><button role="radio" aria-checked="${st.how === 'card'}" data-how="card">Card</button></div>
           <div class="wl-test-amts">${[20, 50, 100, 250].map((v) => `<button data-td="${v}">$${v}</button>`).join('')}</div></div>`
       : '';
+    // no cashier yet and cash requests on: ask for cash instead of a deposit address
+    if (ctx.cash?.info.on && !ctx.deposit) return cashBlock();
     return `<div data-wl-pend>${pendingBlock()}</div>${test}
       <div class="wl-steps">
         <div class="wl-step"><i class="wl-n${st.cur ? ' on' : ''}">1</i>
@@ -154,6 +163,29 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
             </div>
           </div>
         </div>
+      </div>`;
+  }
+
+  function cashBlock() {
+    const c = ctx.cash!.info;
+    const amt = `$${c.amountUsd.toLocaleString('en-US')}`;
+    const t = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const last = c.last;
+    const state = last?.status === 'pending'
+      ? `<div class="wl-cash-st wait"><span class="wl-pay-ic spin"></span><span><b>Requested ${usd(last.amountUsd)}</b><small>Asked ${t(last.createdAt)}. Our team adds it soon, and we’ll email you when it’s in.</small></span></div>`
+      : last?.status === 'given' && c.nextAt
+        ? `<div class="wl-cash-st ok"><span class="wl-pay-ic">${tick}</span><span><b>${usd(last.givenUsd ?? last.amountUsd)} added to your balance</b><small>You can ask again ${t(c.nextAt)}.</small></span></div>`
+        : last?.status === 'declined'
+          ? `<div class="wl-cash-st bad"><span class="wl-pay-ic">!</span><span><b>Your last request wasn’t given</b><small>${esc(last.reason ?? 'You can ask again.')}</small></span></div>`
+          : '';
+    const can = !(last?.status === 'pending') && !c.nextAt;
+    return `${ctx.offer ? `<div class="wl-offer"><span class="wl-offer-k">Welcome offer</span><span>Your first <b>$${ctx.offer.minUsd}+</b> gets <b>${ctx.offer.count} ${ctx.offer.kind === 'bets' ? 'free bets' : 'free spins'}</b> on ${esc(ctx.offer.gameName)}</span></div>` : ''}
+      <div class="wl-cash">
+        <div class="wl-cash-coin" aria-hidden="true">$</div>
+        <h3>Get ${amt} to play with</h3>
+        <p>Deposits open soon. Until then, ${c.mode === 'auto' ? `tap below and ${amt} goes straight into your balance.` : `ask and our team adds ${amt} to your balance.`}</p>
+        ${state}
+        <button class="wl-cta" data-cash ${can ? '' : 'disabled'}>${last?.status === 'pending' ? 'Requested' : `Request ${amt}`}</button>
       </div>`;
   }
 
@@ -235,6 +267,21 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     if (hw) {
       st.how = hw.dataset.how === 'card' ? 'card' : 'crypto';
       return draw();
+    }
+    const cb = t.closest<HTMLButtonElement>('[data-cash]');
+    if (cb && ctx.cash) {
+      cb.disabled = true;
+      void ctx.cash
+        .request()
+        .then((info) => {
+          ctx.cash!.info = info;
+          draw();
+        })
+        .catch((er) => {
+          cb.disabled = false;
+          toast(errMsg(er), 'err');
+        });
+      return;
     }
     const td = t.closest<HTMLButtonElement>('[data-td]');
     if (td && ctx.deposit) {

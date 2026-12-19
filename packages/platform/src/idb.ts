@@ -25,7 +25,9 @@ const ALR: Coll[] = ['alerts'];
 const VIS: Coll[] = ['visitors', 'affLogins'];
 /** player experience (chat mood, survey answers): their own database too */
 const CX: Coll[] = ['cxSignals', 'surveyAnswers'];
-const MAIN = COLLS.filter((c) => !SIDE.includes(c) && !CRM.includes(c) && !PAY.includes(c) && !RAIN.includes(c) && !SEC.includes(c) && !MSG.includes(c) && !ALR.includes(c) && !VIS.includes(c) && !CX.includes(c));
+/** players asking for cash while no cashier is connected: their own database too */
+const CASH: Coll[] = ['cashRequests'];
+const MAIN = COLLS.filter((c) => !SIDE.includes(c) && !CRM.includes(c) && !PAY.includes(c) && !RAIN.includes(c) && !SEC.includes(c) && !MSG.includes(c) && !ALR.includes(c) && !VIS.includes(c) && !CX.includes(c) && !CASH.includes(c));
 
 /**
  * IndexedDB store for the in-browser platform demo. Every page of the demo
@@ -44,8 +46,9 @@ export class IdbStore implements Store {
   private alr!: IDBDatabase;
   private vis!: IDBDatabase;
   private cx!: IDBDatabase;
+  private cash!: IDBDatabase;
   private dbFor(c: Coll) {
-    return SIDE.includes(c) ? this.side : CRM.includes(c) ? this.crm : PAY.includes(c) ? this.pay : RAIN.includes(c) ? this.rain : SEC.includes(c) ? this.sec : MSG.includes(c) ? this.msg : ALR.includes(c) ? this.alr : VIS.includes(c) ? this.vis : CX.includes(c) ? this.cx : this.db;
+    return SIDE.includes(c) ? this.side : CRM.includes(c) ? this.crm : PAY.includes(c) ? this.pay : RAIN.includes(c) ? this.rain : SEC.includes(c) ? this.sec : MSG.includes(c) ? this.msg : ALR.includes(c) ? this.alr : VIS.includes(c) ? this.vis : CX.includes(c) ? this.cx : CASH.includes(c) ? this.cash : this.db;
   }
   constructor(private name = 'slotmaker-platform') {}
 
@@ -127,6 +130,15 @@ export class IdbStore implements Store {
       const r = indexedDB.open(`${s.name}-cx`, 1);
       r.onupgradeneeded = () => {
         for (const c of CX) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('IndexedDB blocked'));
+    });
+    s.cash = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(`${s.name}-cash`, 1);
+      r.onupgradeneeded = () => {
+        for (const c of CASH) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
