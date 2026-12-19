@@ -5777,3 +5777,29 @@ body:has(.modal) .xr-alert { display: none !important; }
 .bsp-art.on .bst-stamp.bsp-x { animation: bst-pop2 .7s cubic-bezier(.2, 1.5, .4, 1) both; }
 @media (max-width: 767px) { .gbn-boost .bst-stamp { height: 56px; right: 12px; bottom: 12px; } .gbn-boost .bst-stamp.long { height: 44px; } }
 .bst-num text { font-style: normal; }
+/* the banner's Supercharged tag: the same holographic sticker as the pop-up's */
+.gbn-badge.k-boost { color: #1b0f3d; letter-spacing: .08em; background: linear-gradient(115deg, rgba(255, 255, 255, 0.82), rgba(236, 228, 255, 0.82)), var(--pk-holo, linear-gradient(115deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df)) center / 300% 300%; background-blend-mode: multiply, normal; box-shadow: inset 0 1px 0 #fff; animation: tag-holo 7s ease-in-out infinite alternate; }
+.gbn-badge.k-soon { letter-spacing: .08em; }
+/* a surge: the number flashes as the big arcs hit */
+.bst-stamp.surge .bst-num { animation: bst-surge .32s ease-out; }
+@keyframes bst-surge { 0% { filter: brightness(2.4) drop-shadow(0 0 10px rgba(198, 184, 255, .9)); } 100% { filter: brightness(1) drop-shadow(0 6px 16px rgba(8, 10, 14, .5)); } }
+.bst-zapc { left: -40%; top: -60%; width: 180%; height: 220%; }
+/* lightning sits behind the number */
+.bst-zapc { z-index: 0; }
+.bst-stamp .bst-num { z-index: 1; }
+
+/* Rewards: the rakeback card goes from green to supercharged while a rakeback boost runs */
+.rw-hero.boosted { position: relative; overflow: hidden; isolation: isolate; cursor: pointer;
+  background: linear-gradient(115deg, rgba(198, 184, 255, .22), rgba(169, 216, 255, .14) 45%, rgba(246, 199, 230, .16) 100%), #1b1d2a; }
+.rw-hero.boosted .rw-hero-ic { position: relative; background: conic-gradient(from 200deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df, #f3f0c8, #f6c7e6); color: #1b0f3d; z-index: 1; }
+.rw-hero.boosted .rw-hero-t { position: relative; z-index: 1; flex: 1; min-width: 0; }
+.rw-hero.boosted .rw-hero-t b { background: linear-gradient(100deg, #ffffff, #e9e4ff 40%, #cfe8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rw-hero.boosted s { -webkit-text-fill-color: var(--text-2); }
+.rw-hero-clock { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; border-radius: 9px; background: rgba(10, 12, 15, .5); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; flex: none; }
+.rw-hero-clock .ic { width: 15px; height: 15px; }
+.rw-zap { position: absolute; inset: 0; z-index: 0; opacity: .55; }
+.rw-zap .bst-zapc { left: 0; top: 0; width: 100%; height: 100%; }
+/* the banner's timer: the same glass chip as the pop-up's */
+.gbn-boost .bsp-clock.bst-t { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin-top: 10px !important; padding: 0 10px 0 8px; border-radius: 8px; background: rgba(10, 12, 15, .55); backdrop-filter: blur(6px); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
+.gbn-boost .bsp-clock.bst-t .ic { width: 14px; height: 14px; flex: none; }
+.gbn-boost .gbn-copy h3 { -webkit-line-clamp: 3; font-size: 20px; }

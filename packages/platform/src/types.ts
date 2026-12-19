@@ -143,7 +143,7 @@ export interface Player {
   /** missions: the tier a week's missions were set at (fixed for the week once seen) */
   missionWeek?: { week: number; tier: string };
   /** emails the player has turned off (on unless set to false) */
-  mailPrefs?: { tours?: boolean };
+  mailPrefs?: { tours?: boolean; boosts?: boolean };
   /** survey thank-yous earned before the email was confirmed: paid the moment it is (survey id → the reward) */
   heldRewards?: Record<string, { usd?: number; spins?: { gameId: string; count: number; betUsd: number; days: number }; title: string; at: number }>;
   /** casino accounts (Real Site): login email, password hash and salt, display name; test accounts are made in the back office */
@@ -1020,6 +1020,8 @@ export interface LevelBoost {
   minTier: number;
   /** or only the players in this saved segment (Marketing → Segments) */
   segmentId?: string;
+  /** the start of the last window players were told about (email, alert), so each window is announced once */
+  announcedAt?: number;
   by: string;
   createdAt: number;
 }

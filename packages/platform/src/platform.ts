@@ -7612,16 +7612,56 @@ export class Platform {
     }
     return { checked, sent };
   }
+  /**
+   * A supercharge (boost) just started: a back-office alert, and an email to every player it's for who has a confirmed
+   * email and hasn't turned boost emails off. Once per window (the window's start is kept on the boost), so a restart
+   * or a second server doesn't send twice. SMS goes the same way once an SMS provider is connected.
+   */
+  async boostAnnouncements() {
+    const now = this.now();
+    let sent = 0, started = 0;
+    const set = await this.settings();
+    for (const b of set.levelBoosts ?? []) {
+      const win = boostWindow(b, now);
+      if (!win || win.startsAt > now || (b.announcedAt ?? 0) >= win.startsAt) continue;
+      // claim this window first (under the settings lock), so only one server sends it
+      const claimed = await this.withLock('boost-announce', async () => {
+        const cur = await this.settings();
+        const list = [...(cur.levelBoosts ?? [])];
+        const i = list.findIndex((x) => x.id === b.id);
+        if (i < 0 || (list[i]!.announcedAt ?? 0) >= win.startsAt) return false;
+        list[i] = { ...list[i]!, announcedAt: win.startsAt };
+        await this.store.put('settings', { ...cur, levelBoosts: list, id: 'global' });
+        return true;
+      });
+      if (!claimed) continue;
+      started++;
+      const what = b.kind === 'rakeback' ? `every bet earns ×${b.x} rakeback` : b.kind === 'progress' ? `bets count ×${b.x} towards the next VIP level` : `level-up bonuses pay ×${b.x}`;
+      const ends = new Date(win.endsAt).toUTCString().slice(17, 22);
+      const who = b.segmentId ? (set.segments ?? []).find((x) => x.id === b.segmentId)?.name ?? 'a segment' : b.minTier ? `${TIERS[b.minTier]} and up` : 'everyone';
+      await this.raiseAlert({ id: `boost:${b.id}:${win.startsAt}`, rule: 'boost.started', level: 'info', area: 'Marketing', title: `${b.name} is on`, detail: `Supercharged until ${ends} UTC: ${what}. For ${who}.`, link: '#/boosts' }).catch(() => undefined);
+      // the players it's for, with a confirmed email (staff test accounts and erased players are left out)
+      const site = (this.opts.publicUrl ?? '').replace(/\/$/, '');
+      for (const { p, prof } of await this.segPlayers()) {
+        if (!p.email || !p.verified || p.blocked || p.mailPrefs?.boosts === false) continue;
+        if (b.minTier && tierIndex(LEVELS[Math.min(prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier) < b.minTier) continue;
+        if (b.segmentId && !(await this.inSegment(b.segmentId, p.id))) continue;
+        const ok = await this.sendMail(p.email, `${b.name}: supercharged now`, `Hi ${p.name ?? 'there'},\n\n${b.name} is on: ${what}, until ${ends} UTC.${site ? `\n\nPlay now: ${site}/` : ''}\n\nYou can turn off boost emails in your account settings.\n`).catch(() => false);
+        if (ok) sent++;
+      }
+    }
+    return { started, sent };
+  }
   async myMailPrefs(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`);
-    return { tours: p.mailPrefs?.tours !== false, email: !!p.email };
+    return { tours: p.mailPrefs?.tours !== false, boosts: p.mailPrefs?.boosts !== false, email: !!p.email };
   }
-  async setMailPrefs(operatorId: string, externalId: string, prefs: { tours?: unknown }) {
+  async setMailPrefs(operatorId: string, externalId: string, prefs: { tours?: unknown; boosts?: unknown }) {
     return this.withLock(`cx:${operatorId}:${externalId}`, async () => {
       const p = await this.player(`${operatorId}:${externalId}`);
-      p.mailPrefs = { ...(p.mailPrefs ?? {}), tours: prefs.tours !== false };
+      p.mailPrefs = { tours: prefs.tours === undefined ? p.mailPrefs?.tours !== false : prefs.tours !== false, boosts: prefs.boosts === undefined ? p.mailPrefs?.boosts !== false : prefs.boosts !== false };
       await this.store.put('players', p);
-      return { tours: p.mailPrefs.tours !== false };
+      return { tours: p.mailPrefs.tours !== false, boosts: p.mailPrefs.boosts !== false };
     });
   }
 
@@ -9197,7 +9237,7 @@ export class Platform {
       else if (name === 'alerts') result = await this.alertSweep(true);
       else if (name === 'summary') result = await this.summaryDue();
       else if (name === 'rain') result = await this.drawRains();
-      else if (name === 'reminders') result = await this.tourReminders();
+      else if (name === 'reminders') result = { ...(await this.tourReminders()), boosts: await this.boostAnnouncements() };
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

@@ -2563,11 +2563,13 @@ function renderRewards() {
   const rbx = rakebackBoost();
   const rbBoost = '';
   // every boost running now (or starting soon) gets a row of its own: what it is, a clock ticking down, and (i)
-  const bRows = boostsNow().map((b) => {
+  // (a running rakeback boost is on the rakeback card itself, so it gets no row of its own)
+  const bRows = boostsNow().filter((b) => !(b.kind === 'rakeback' && rbx && b.id === rbx.id)).map((b) => {
     const live = boostLive(b);
-    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>${boostKindL(b)} supercharged ×${b.x}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
+    return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}"` : ''}>${rbx ? '<span class="bst-stamp rw-zap" data-zap="1" aria-hidden="true"></span>' : ''}<span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `Supercharged ×${rbx.x} · ${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbBoost}</div>${rbx ? `<span class="rw-hero-clock">${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -2597,6 +2599,7 @@ async function openRewards(open = $('[data-rw-pop]').hidden) {
   await loadRewards();
   renderRewards();
   pop.hidden = false;
+  zapAll(pop);
 }
 async function claim(id: string, btn: HTMLElement) {
   btn.setAttribute('disabled', '');
@@ -3053,19 +3056,22 @@ function zapAround(stamp: HTMLElement) {
     cv.height = Math.max(1, Math.round(H * dpr));
   };
   // a point on the ellipse around the number (the canvas reaches past the stamp on every side)
-  const ring = (a: number, k = 1): ZP => ({ x: W / 2 + Math.cos(a) * W * 0.36 * k, y: H / 2 + Math.sin(a) * H * 0.3 * k });
+  // the ellipse just outside the number: the canvas is 180% × 220% of the stamp, so the number fills ~56% × 45% of it
+  const ring = (a: number, k = 1): ZP => ({ x: W / 2 + Math.cos(a) * W * 0.32 * k, y: H / 2 + Math.sin(a) * H * 0.27 * k });
+  // bolt width follows the size of the number (bigger on the pop-up than on a banner)
+  let bw = 2;
   const add = () => {
     const color = ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]!;
-    if (Math.random() < 0.6) {
-      // a surge crawling round part of the ring
-      const a0 = Math.random() * Math.PI * 2, span = 0.9 + Math.random() * 1.6, k = 0.92 + Math.random() * 0.2;
+    if (Math.random() < 0.75) {
+      // a surge crawling round part of the ring, outside the number
+      const a0 = Math.random() * Math.PI * 2, span = 0.8 + Math.random() * 1.4, k = 1 + Math.random() * 0.12;
       const path = Array.from({ length: 6 }, (_, i) => ring(a0 + (span * i) / 5, k));
-      bolts.push({ pts: () => path, age: 0, life: 0.35 + Math.random() * 0.3, color, width: 1.6, jag: 0.08, next: 0, route: [] });
+      bolts.push({ pts: () => path, age: 0, life: 0.4 + Math.random() * 0.35, color, width: bw * (1 + Math.random() * 0.5), jag: 0.09, next: 0, route: [] });
     } else {
-      // a bolt jumping across, from one side of the ring to the other
+      // a spark flying off the ring, outwards (never across the number)
       const a0 = Math.random() * Math.PI * 2;
-      const from = ring(a0, 1.05), to = ring(a0 + Math.PI * (0.7 + Math.random() * 0.6), 1.05);
-      bolts.push({ pts: () => [from, to], age: 0, life: 0.25 + Math.random() * 0.2, color, width: 1.3, jag: 0.16, next: 0, route: [] });
+      const from = ring(a0, 1.02), to = ring(a0 + (Math.random() - 0.5) * 0.4, 1.35 + Math.random() * 0.25);
+      bolts.push({ pts: () => [from, to], age: 0, life: 0.3 + Math.random() * 0.25, color, width: bw * (0.9 + Math.random() * 0.4), jag: 0.17, next: 0, route: [] });
     }
   };
   const io = new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting));
@@ -3076,12 +3082,22 @@ function zapAround(stamp: HTMLElement) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (!visible || document.hidden) return;
-    if (!W) size();
+    if (!W) {
+      size();
+      bw = Math.max(1.8, Math.min(3.4, H / 90));
+    }
     spawn -= dt;
     if (spawn <= 0) {
       add();
-      if (Math.random() < 0.35) add();
-      spawn = 0.12 + Math.random() * 0.5;
+      // every few seconds a surge: four arcs at once and the number flashes
+      if (Math.random() < 0.16) {
+        add();
+        add();
+        stamp.classList.remove('surge');
+        void stamp.offsetWidth;
+        stamp.classList.add('surge');
+      }
+      spawn = 0.14 + Math.random() * 0.36;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -3118,13 +3134,13 @@ function zapAround(stamp: HTMLElement) {
         ctx.stroke();
         ctx.globalAlpha /= a;
       };
-      stroke(b.width * 4.5, b.color, 0.16);
-      stroke(b.width * 1.8, b.color, 0.75);
-      stroke(b.width * 0.6, '#ffffff', 1);
+      stroke(b.width * 6, b.color, 0.22);
+      stroke(b.width * 2.2, b.color, 0.85);
+      stroke(b.width * 0.8, '#ffffff', 1);
       // a fork now and then
-      if (b.route.length > 8 && Math.random() < 0.3) {
+      if (b.route.length > 8 && Math.random() < 0.55) {
         const p0 = b.route[2 + Math.floor(Math.random() * (b.route.length - 4))]!;
-        const dir = Math.random() * Math.PI * 2, len = 8 + Math.random() * 16;
+        const dir = Math.random() * Math.PI * 2, len = (8 + Math.random() * 18) * (bw / 2);
         stroke(b.width * 0.9, b.color, 0.7, zagged(p0, { x: p0.x + Math.cos(dir) * len, y: p0.y + Math.sin(dir) * len }, 0.2, 4));
       }
     }
@@ -3139,7 +3155,7 @@ function boostCard(b: LobbyBoost) {
   return `<article class="gbn-card gbn-boost k-${b.kind}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
     <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async">${boostX(b)}
     <div class="gbn-copy"><span class="gbn-badge ${live ? 'k-boost' : 'k-soon'}">${svg('bolt')}${live ? 'Supercharged' : 'Coming up'}</span>
-      <h3>${esc(b.name)}</h3><p>${esc(boostLine(b))}</p><p class="bst-t">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></p>
+      <h3>${esc(b.name)}</h3><p>${esc(boostLine(b))}</p><span class="bsp-clock bst-t">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span>
       <span class="gbn-cta">${live ? 'Play now' : 'See the boost'}</span></div></article>`;
 }
 const boostBanners = () => boostsNow().map(boostCard).join('');
@@ -3218,7 +3234,10 @@ function boostTick(force = false) {
     list.forEach(boostNotify);
     if (!current) renderPromos();
     const pop = document.querySelector<HTMLElement>('[data-rw-pop]');
-    if (pop && !pop.hidden) renderRewards();
+    if (pop && !pop.hidden) {
+      renderRewards();
+      zapAll(pop);
+    }
   }
   document.querySelectorAll<HTMLElement>('[data-bst-clock]').forEach((el) => {
     const b = boosts.find((x) => x.id === el.dataset.bstClock);
@@ -5253,16 +5272,17 @@ function phoneCard(card: (title: string, body: string, foot?: string, chip?: str
 }
 
 /** emails we send that a player can switch off: reminders before tournaments they've joined */
-let mailPrefs: { tours: boolean; email: boolean } | null = null;
+let mailPrefs: { tours: boolean; boosts: boolean; email: boolean } | null = null;
 function mailCard(card: (title: string, body: string, foot?: string, chip?: string) => string) {
   if (!mailPrefs) {
-    void state.api.call<{ tours: boolean; email: boolean }>('lobby', 'myMailPrefs', { playerId: state.player }).then((r) => {
+    void state.api.call<{ tours: boolean; boosts: boolean; email: boolean }>('lobby', 'myMailPrefs', { playerId: state.player }).then((r) => {
       mailPrefs = r;
       if (state.view === 'settings') renderContent();
     }).catch(() => undefined);
     return card('Email reminders', '<p class="st-p">Loading…</p>');
   }
-  return card('Email reminders', `<p class="st-p">An email 10 minutes before a tournament you’ve joined starts.</p><button class="st-toggle ${mailPrefs.tours ? 'on' : ''}" data-mail-tours role="switch" aria-checked="${mailPrefs.tours}"><span></span>${mailPrefs.tours ? 'On' : 'Off'}</button>`);
+  const row = (key: 'tours' | 'boosts', title: string, text: string) => `<div class="st-mrow"><span><b>${title}</b><small>${text}</small></span><button class="st-toggle ${mailPrefs![key] ? 'on' : ''}" data-mail-pref="${key}" role="switch" aria-checked="${mailPrefs![key]}"><span></span>${mailPrefs![key] ? 'On' : 'Off'}</button></div>`;
+  return card('Email reminders', row('tours', 'Tournaments', 'An email 10 minutes before a tournament you’ve joined starts.') + row('boosts', 'Supercharged', 'An email when a boost starts, like double rakeback.'));
 }
 
 /** play limits on a real account: deposits, wagering and losses per day, week and month, kept on the server */
@@ -5704,11 +5724,14 @@ async function boot() {
       renderContent();
       return window.scrollTo({ top: 0 });
     }
-    if (t.closest('[data-mail-tours]') && mailPrefs) {
-      const next = !mailPrefs.tours;
-      mailPrefs = { ...mailPrefs, tours: next };
+    const mp = t.closest<HTMLElement>('[data-mail-pref]');
+    if (mp && mailPrefs) {
+      const key = mp.dataset.mailPref as 'tours' | 'boosts';
+      const next = !mailPrefs[key];
+      mailPrefs = { ...mailPrefs, [key]: next };
       renderContent();
-      void state.api.call('lobby', 'setMailPrefs', { playerId: state.player, prefs: { tours: next } }).then(() => toast(next ? 'Tournament reminders are on.' : 'Tournament reminders are off.', 'ok')).catch((e) => toast(errMsg(e), 'err'));
+      const what = key === 'tours' ? 'Tournament reminders' : 'Boost emails';
+      void state.api.call('lobby', 'setMailPrefs', { playerId: state.player, prefs: { [key]: next } }).then(() => toast(`${what} are ${next ? 'on' : 'off'}.`, 'ok')).catch((e) => toast(errMsg(e), 'err'));
       return;
     }
     if (t.closest('[data-survey-open]')) {

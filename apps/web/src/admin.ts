@@ -738,7 +738,7 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
   const live = games.filter((g) => g.status === 'live');
   const { panel, close } = modal(`<form class="sx" data-lbf>
       <div class="lo sx-head"><span class="lo-ic">${ic('bolt')}</span><h2>${b ? 'Edit boost' : 'New boost'}</h2><p>Players see the name in the lobby while it runs.</p></div>
-      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(b?.name ?? 'Saturday rakeback hour')}"></label></section>
+      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(b?.name ?? 'Saturday Rakeback Hour')}"></label></section>
       <section class="sx-group">
         <label class="sx-row"><span class="sx-t"><b>What it boosts</b></span><span class="sx-sel ms-type"><select name="kind" data-lbk><option value="rakeback" ${kind0 === 'rakeback' ? 'selected' : ''}>Rakeback</option><option value="progress" ${kind0 === 'progress' ? 'selected' : ''}>VIP progress</option>${kind0 === 'levelUp' ? '<option value="levelUp" selected>Level-up bonus</option>' : ''}</select></span></label>
         <label class="sx-row"><span class="sx-t"><b>Boost</b><small data-lbxh>×1.1 to ×5</small></span><span class="sx-in"><input name="x" type="number" min="1.1" max="20" step="0.1" value="${b?.x ?? 2}"><i>×</i></span></label>

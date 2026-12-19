@@ -23,3 +23,21 @@ describe('boost windows', () => {
     expect(boostWindow({ from, to, repeat: 'daily', until: from + 2 * D }, from + 2 * D + 2 * H)).toBeNull();
   });
 });
+
+import { Platform } from './platform.js';
+import { MemoryStore } from './store.js';
+
+describe('supercharge announcements', () => {
+  it('announce each window once: an alert, and emails only to opted-in confirmed players', async () => {
+    let now = Date.UTC(2026, 11, 26, 19);
+    const mails: string[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now } as never);
+    (p as unknown as { sendMail: (to: string) => Promise<boolean> }).sendMail = async (to: string) => (mails.push(to), true);
+    await p.saveLevelBoost({ name: 'Saturday Rakeback Hour', kind: 'rakeback', x: 2, from: now + 3_600_000, to: now + 7_200_000, minTier: 0 }, 'owner@raw.test');
+    expect((await p.boostAnnouncements()).started).toBe(0);
+    now += 3_600_000 + 60_000;
+    expect((await p.boostAnnouncements()).started).toBe(1);
+    expect((await p.boostAnnouncements()).started).toBe(0);
+    expect(mails).toEqual([]); // no players with confirmed emails here
+  });
+});
