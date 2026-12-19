@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { EMAILS, renderEmail } from './emails.js';
+import { Platform } from './platform.js';
+import { MemoryStore } from './store.js';
+
+describe('email templates', () => {
+  it('every email renders from its sample: no leftover {{variables}}, a subject, html and text', () => {
+    for (const d of EMAILS) {
+      const r = renderEmail(d, d.sample, { site: 'https://raw.test', unsubUrl: 'https://raw.test/u' });
+      expect(r.subject, d.id).not.toMatch(/\{\{|\}\}/);
+      expect(r.html.split('</style>')[1], d.id).not.toMatch(/\{\{|\}\}/);
+      expect(r.text, d.id).not.toMatch(/\{\{|\}\}/);
+      expect(r.subject.length, d.id).toBeGreaterThan(5);
+      expect(r.html).toContain('https://raw.test/brand/raw-casino-logo.png');
+    }
+  });
+  it('leaves out lines whose details are missing, and escapes what players typed', () => {
+    const d = EMAILS.find((x) => x.id === 'deposit')!;
+    const r = renderEmail(d, { amount: '20.00', method: '<b>x</b>', when: 'now', welcomeLine: '' }, { site: '' });
+    expect(r.text).not.toContain('welcome gift');
+    expect(r.html).toContain('&lt;b&gt;x&lt;/b&gt;');
+  });
+  it('codes show in full; marketing emails carry a turn-off link, account emails don’t', () => {
+    const code = renderEmail(EMAILS.find((x) => x.id === 'signup-code')!, { code: '482 913' }, { site: 'https://raw.test', unsubUrl: 'https://raw.test/u' });
+    expect(code.subject).toBe('482 913 is your Raw Casino code');
+    expect(code.html).toContain('482913');
+    expect(code.html).not.toContain('Turn these off');
+    const promo = renderEmail(EMAILS.find((x) => x.id === 'series-rewards')!, {}, { site: 'https://raw.test', unsubUrl: 'https://raw.test/u' });
+    expect(promo.html).toContain('https://raw.test/u');
+  });
+});
+
+describe('sending', () => {
+  const setup = async () => {
+    let now = Date.UTC(2026, 11, 20, 12);
+    const sent: { to: string; subject: string; tag?: string; html?: string }[] = [];
+    const p = new Platform({ store: new MemoryStore(), now: () => now, publicUrl: 'https://raw.test/', sessionSecret: 's3cret' } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    p.setMailer(async (to, subject, _t, x) => void sent.push({ to, subject, tag: x?.tag, html: x?.html }));
+    return { p, sent, tick: (ms: number) => (now += ms) };
+  };
+  it('sign-up sends the branded code email', async () => {
+    const { p, sent } = await setup();
+    await p.registerPlayer('house', { email: 'new@raw.test', password: 'Correct-Horse-91' });
+    expect(sent.map((s) => s.tag)).toEqual(['signup-code']);
+    expect(sent[0]!.html).toContain('Confirm your email');
+  });
+  it('reminds unconfirmed sign-ups after an hour with a fresh code, once per step', async () => {
+    const { p, sent, tick } = await setup();
+    await p.registerPlayer('house', { email: 'slow@raw.test', password: 'Correct-Horse-91' });
+    sent.length = 0;
+    tick(61 * 60_000);
+    expect((await p.lifecycleMail(true)).nudged).toBe(1);
+    expect((await p.lifecycleMail(true)).nudged).toBe(0);
+    expect(sent.map((s) => s.tag)).toEqual(['verify-reminder']);
+  });
+  it('a provider refusal raises a back-office alert with its reason', async () => {
+    const { p } = await setup();
+    p.setMailer(async () => ({ ok: false, error: '403: testing domain restriction' }));
+    await p.registerPlayer('house', { email: 'x@raw.test', password: 'Correct-Horse-91' });
+    const alerts = (await p.store.list('alerts', {})) as { title: string; detail: string }[];
+    expect(alerts.some((a) => a.title.includes('aren’t sending') && a.detail.includes('403'))).toBe(true);
+  });
+  it('the turn-off link turns that kind of email off, and only with a valid signature', async () => {
+    const { p, sent } = await setup();
+    const r = await p.registerPlayer('house', { email: 'u@raw.test', password: 'Correct-Horse-91' });
+    const pl = (await p.store.get('players', `house:${r.playerId}`))!;
+    await p.store.put('players', { ...pl, verified: true });
+    await p.sendTemplate('u@raw.test', 'series-rewards', {}, { player: { ...pl, verified: true } });
+    const link = /https:\/\/raw\.test\/api\/email\/unsub\?t=([^"&]+)/.exec(sent.at(-1)!.html!)![1]!;
+    const t = link.replace(/&amp;/g, '&');
+    expect((await p.unsubInfo(t)).off).toBe(false);
+    await p.unsubscribe(t);
+    expect((await p.myMailPrefs('house', r.playerId)).news).toBe(false);
+    await expect(p.unsubscribe(t.slice(0, -2) + 'zz')).rejects.toThrow(/valid/);
+    sent.length = 0;
+    expect(await p.sendTemplate('u@raw.test', 'series-rewards', {}, { player: (await p.store.get('players', `house:${r.playerId}`))! })).toBe(false);
+  });
+  it('staff can switch an email off and change its words', async () => {
+    const { p, sent } = await setup();
+    await p.saveEmail('signup-code', { on: false, subject: 'Your code: {{code}}' }, 'owner@raw.test');
+    await p.registerPlayer('house', { email: 'w@raw.test', password: 'Correct-Horse-91' });
+    // codes can't be switched off; the new subject is used
+    expect(sent.map((s) => s.subject)).toEqual([expect.stringMatching(/^Your code: \d{3} \d{3}$/)]);
+    await p.saveEmail('series-rewards', { on: false }, 'owner@raw.test');
+    expect((await p.emailTemplates()).emails.find((e) => e.id === 'series-rewards')!.on).toBe(false);
+  });
+});

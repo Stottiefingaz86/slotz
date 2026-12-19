@@ -15,7 +15,7 @@ import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes,
 import type { ChickenDifficulty } from './chicken.js';
 import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
-import { BOOKLESS_MECHANICS } from './types.js';
+import { BOOKLESS_MECHANICS, gotwOf } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
@@ -26,13 +26,14 @@ import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
 import { DEFAULT_PROMOS, mergePromos, raceName, validatePromos, type Promos } from './promos.js';
 import { mergeContent, validateContent, type Content } from './content.js';
-import { mergeSeo, validateSeo, type Seo } from './seo.js';
+import { mergeSeo, pathOf, validateSeo, type Seo } from './seo.js';
 import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatRules } from './chat.js';
 import { countryFromTz } from './tzcountry.js';
 import { sentiment, TOPICS, type Topic } from './sentiment.js';
 import { cleanRules, lifecycle, segFacts, segMatch, STAGES, STARTER_SEGMENTS, type Segment, type Stage } from './segments.js';
 import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
+import { ALWAYS_SENT, EDITABLE, EMAILS, MAIL_PREFS, emailDef, renderEmail, spacedCode, type EmailOverride } from './emails.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
 import { BUST_SHARE, DEFAULT_TOURS, field, poolUsd, prizeFor, schedule, setTourTemplates, tourById, type TourInstance, type TourTemplate } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
@@ -213,6 +214,15 @@ const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.gr
 export const WEBHOOK_EVENTS: string[] = [...RGS_EVENTS, ...Object.keys(EVENT_TYPES).filter((e) => !RGS_EVENTS.includes(e))];
 const extId = (playerId: string) => playerId.split(':').slice(1).join(':');
 export type JobName = (typeof JOBS)[number];
+/** what the server's email service is given, and what it reports back (nothing, from older mailers, counts as sent) */
+export interface MailExtra {
+  html?: string;
+  headers?: Record<string, string>;
+  /** which email (Marketing → Emails) */
+  tag?: string;
+}
+export type MailResult = { ok: boolean; error?: string };
+export type Mailer = (to: string, subject: string, text: string, extra?: MailExtra) => Promise<void | MailResult>;
 
 /**
  * The RGS: operators launch sessions, game clients play rounds, money moves
@@ -395,6 +405,42 @@ export function boostRuns(b: { from: number; to: number; repeat?: 'none' | 'dail
   return out;
 }
 
+/** player events that send an email as they happen */
+const MAIL_EVENTS = new Set<string>(['account.verified', 'account.newDevice', 'account.security', 'account.kyc', 'withdraw.requested', 'withdraw.sent', 'withdraw.rejected', 'vip.levelup', 'freespins.granted', 'referral.joined']);
+/** a security change, as the email's heading (changes not listed don't send one) */
+const SECURITY_WORDS: Record<string, string> = {
+  password: 'Your password was changed',
+  'password reset with an email code': 'Your password was reset',
+  'password reset with support link': 'Your password was reset',
+  signOutOthers: 'Your other devices were signed out',
+  passkeyAdd: 'A passkey was added to your account',
+  tfaOn: '2-step sign-in is on',
+  tfaOff: '2-step sign-in was turned off',
+  'mobile number added': 'A mobile number was added to your account',
+  'limits set': 'Your play limits were updated',
+  'limits raised (waits 24 hours)': 'Your play limits go up in 24 hours',
+};
+/** "19 Dec, 19:42 UTC" */
+const mailTime = (at: number) => {
+  const d = new Date(at);
+  return `${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}, ${d.toISOString().slice(11, 16)} UTC`;
+};
+const countryName = (code: string) => {
+  if (!/^[A-Z]{2}$/i.test(code)) return '';
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) ?? code;
+  } catch {
+    return code.toUpperCase();
+  }
+};
+const NET_NAMES: Record<string, string> = { TRX: 'Tron', ETH: 'Ethereum', BTC: 'Bitcoin', SOL: 'Solana', BSC: 'BNB Chain', LTC: 'Litecoin', POLYGON: 'Polygon', MATIC: 'Polygon' };
+const networkName = (id: string) => NET_NAMES[id.toUpperCase()] ?? id;
+const shortAddress = (a: string) => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
+const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
+/** a game's address in the lobby */
+const gamePath = (name: string, id: string) => `casino/games/${slugifyName(name) || id}`;
+const slugifyName = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
 /**
  * Is a game's payout explained by luck? Given turnover, wins, the maths' expected wins, rounds and the game's per-round
  * standard deviation (in multiples of the bet), the RTP's standard error is about sd / sqrt(rounds). Returns the RTPs,
@@ -508,6 +554,8 @@ export class Platform {
   }
   private async record(e: PlayerEvent) {
     await this.store.put('events', e);
+    // what players are told about by email as it happens (Marketing → Emails)
+    if (this.mailer && MAIL_EVENTS.has(e.type)) void this.mailOnEvent(e).catch(() => undefined);
     // rounds and big wins already go out with their full round data
     if (e.type !== 'round.settled' && e.type !== 'win.big') await this.emit(e.operatorId, e.type, { playerId: extId(e.playerId), at: e.at, ...e.data });
   }
@@ -1468,7 +1516,7 @@ export class Platform {
     await this.audit(actor ?? `player:${p.id}`, input.test ? 'player.createTest' : 'player.register', p.id, { email });
     await this.note(p.id, 'account.registered', { source: input.test ? 'staff' : 'email' });
     // with no email service the code is shown on screen, and only when the site says so (Real Site in a browser)
-    const mailed = !input.test && (await this.sendMail(email, 'Your Raw Casino sign-up code', `Your code is ${code}\n\nEnter it to finish signing up. It works for 15 minutes.`));
+    const mailed = !input.test && (await this.sendTemplate(email, 'signup-code', { code: spacedCode(code), name: p.name ?? '' }));
     const show = !input.test && !mailed && (await this.settings()).showOtp;
     return { playerId: externalId, name: p.name, verified: !!p.verified, ...(show ? { testCode: code } : {}), ...(input.test ? {} : { playerToken: await this.playerToken(p, meta, 'signup') }) };
   }
@@ -1484,7 +1532,7 @@ export class Platform {
     const code = this.signupCode();
     p.verify = { code, expiresAt: this.now() + 15 * 60_000, tries: 0 };
     await this.store.put('players', p);
-    const mailed = !!p.email && (await this.sendMail(p.email, 'Your Raw Casino sign-up code', `Your code is ${code}\n\nEnter it to finish signing up. It works for 15 minutes.`));
+    const mailed = !!p.email && (await this.sendTemplate(p.email, 'signup-code', { code: spacedCode(code), name: p.name ?? '' }));
     const show = !mailed && (await this.settings()).showOtp;
     return { verified: false, ...(show ? { testCode: code } : {}) };
   }
@@ -1588,6 +1636,13 @@ export class Platform {
     await this.audit(`player:${p.id}`, method.startsWith('test') ? 'wallet.testDeposit' : 'wallet.deposit', p.id, { currency, amount, first, method });
     await this.note(p.id, 'deposit.made', { amountUsd: Math.round(amountUsd * 100) / 100, currency, first, method });
     const welcome = first ? await this.grantWelcome(op, fresh, currency, amountUsd) : undefined;
+    if (fresh.email && this.mailer)
+      void this.sendTemplate(fresh.email, 'deposit', {
+        amount: amountUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        method: note.replace(/^test /, '').replace(/ on (\w+)$/, (_, n: string) => ` on ${networkName(n)}`).replace(/^card deposit$/, 'Card'),
+        when: mailTime(this.now()),
+        welcomeLine: welcome ? `It’s your first deposit, so your welcome gift is ready too: **${welcome.count} free ${welcome.kind} on ${welcome.gameName}**.` : '',
+      }, { player: fresh }).catch(() => false);
     return { balance: balanceAfter, first, ...(welcome ? { welcome } : {}) };
   }
 
@@ -2233,14 +2288,293 @@ export class Platform {
   }
 
   /** email out (set by the server: Resend); without it, codes show on screen only where settings allow (test sites) */
-  private mailer: ((to: string, subject: string, text: string) => Promise<void>) | null = null;
-  setMailer(fn: (to: string, subject: string, text: string) => Promise<void>) {
+  private mailer: Mailer | null = null;
+  private mailFrom = '';
+  setMailer(fn: Mailer, info: { from?: string } = {}) {
     this.mailer = fn;
+    this.mailFrom = info.from ?? '';
   }
-  private async sendMail(to: string, subject: string, text: string) {
+  /** one email out. False when there's no email service or the provider turned it down (staff get an alert with its reason) */
+  private async sendMail(to: string, subject: string, text: string, extra?: MailExtra) {
     if (!this.mailer) return false;
-    await this.mailer(to, subject, text).catch(() => undefined);
+    let r: void | MailResult;
+    try {
+      r = await this.mailer(to, subject, text, extra);
+    } catch (e) {
+      r = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+    if (r && !r.ok) {
+      await this.mailFailed(r.error ?? 'no reason given', extra?.tag).catch(() => undefined);
+      return false;
+    }
     return true;
+  }
+  private async mailFailed(error: string, tag?: string) {
+    const hour = new Date(this.now()).toISOString().slice(0, 13);
+    await this.raiseAlert({ id: `mail-fail:${hour}`, rule: 'mail.failed', level: 'critical', area: 'System', title: 'Player emails aren’t sending', detail: `The email provider turned down ${tag ? `“${emailDef(tag)?.name ?? tag}”` : 'an email'}: ${error.slice(0, 300)}`, link: '#/emails' });
+  }
+  /**
+   * A player email from Marketing → Emails: staff wording, the house layout, sent once. Emails a player can turn off
+   * (rewards, tournaments, boosts, tips) skip test accounts, closed or excluded accounts, unconfirmed emails and anyone
+   * who turned that kind off, and carry a one-click link to turn them off. Sends are kept in the player's timeline.
+   */
+  async sendTemplate(to: string | undefined, id: string, vars: Record<string, string>, o: { player?: Player; step?: string } = {}) {
+    const def = emailDef(id);
+    if (!def || !to || !this.mailer) return false;
+    const ov = (await this.settings()).emails?.[id];
+    if (!def.locked && ov?.on === false) return false;
+    const p = o.player;
+    const optional = !ALWAYS_SENT.includes(def.cat);
+    if (p && optional && (p.blocked || p.test || !p.verified || (p.mailPrefs as Record<string, boolean | undefined> | undefined)?.[def.cat] === false)) return false;
+    const site = (this.opts.publicUrl ?? '').replace(/\/$/, '');
+    const unsubUrl = p && optional && site ? `${site}/api/email/unsub?t=${await this.unsubToken(p.id, def.cat)}` : undefined;
+    const r = renderEmail(def, { name: p?.name ?? 'there', ...vars }, { site, unsubUrl }, ov);
+    const ok = await this.sendMail(to, r.subject, r.text, { html: r.html, tag: id, headers: unsubUrl ? { 'List-Unsubscribe': `<${unsubUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined });
+    if (ok && p) await this.record({ id: this.eventId(this.now()), operatorId: p.operatorId, playerId: p.id, type: 'email.sent', at: this.now(), data: { template: id, ...(o.step ? { step: o.step } : {}) } }).catch(() => undefined);
+    return ok;
+  }
+  /** an email for something that just happened to a player (every bell notification has its email) */
+  private async mailOnEvent(e: PlayerEvent) {
+    const d = (e.data ?? {}) as Record<string, unknown>;
+    const p = await this.store.get('players', e.playerId);
+    if (!p?.email) return;
+    const usd = (n: unknown) => Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    switch (e.type) {
+      case 'account.verified':
+        return void (await this.sendWelcome(p));
+      case 'account.newDevice':
+        return void (await this.sendTemplate(p.email, 'new-device', { device: String(d.device ?? 'A new device'), where: countryName(String(d.country ?? '')), when: mailTime(e.at) }, { player: p }));
+      case 'account.security': {
+        const what = SECURITY_WORDS[String(d.change ?? '')];
+        if (what) await this.sendTemplate(p.email, 'security-change', { what, when: mailTime(e.at) }, { player: p });
+        return;
+      }
+      case 'account.kyc':
+        if (d.status === 'required') await this.sendTemplate(p.email, 'kyc-required', {}, { player: p });
+        else if (d.status === 'verified') await this.sendTemplate(p.email, 'kyc-verified', {}, { player: p });
+        return;
+      case 'withdraw.requested':
+        return void (await this.sendTemplate(p.email, 'withdrawal-requested', { amount: usd(d.amountUsd), coin: String(d.coin ?? ''), network: networkName(String(d.network ?? '')), address: shortAddress(String(d.address ?? '')) }, { player: p }));
+      case 'withdraw.sent':
+        return void (await this.sendTemplate(p.email, 'withdrawal-sent', { amount: usd(d.amountUsd), coin: String(d.coin ?? ''), network: networkName(String(d.network ?? '')) }, { player: p }));
+      case 'withdraw.rejected':
+        return void (await this.sendTemplate(p.email, 'withdrawal-rejected', { amount: usd(d.amountUsd), reason: String(d.reason ?? '') }, { player: p }));
+      case 'vip.levelup': {
+        // a fast run of levels sends one email, not one each
+        if (await this.mailedSince(p.id, 'level-up', e.at - 30 * 60_000)) return;
+        const pr = await this.promos();
+        const tier = String(d.tier ?? 'bronze') as TierId;
+        const bonus = pr.tiers[tier]?.levelUp ?? 0;
+        return void (await this.sendTemplate(p.email, 'level-up', { level: String(d.level ?? ''), bonusLine: bonus > 0 ? `Your **$${bonus.toLocaleString('en-US')} level-up bonus** is waiting in Rewards.` : '', rakeback: pct(pr.tiers[tier]?.rakeback ?? 0) }, { player: p }));
+      }
+      case 'freespins.granted': {
+        // the welcome gift is in the deposit email, campaigns send their own, missions and packs are claimed on the site
+        const cid = String(d.campaignId ?? '');
+        if (cid === 'welcome' || cid.startsWith('cmp-') || cid.startsWith('mission') || cid.startsWith('pack') || cid.startsWith('tour')) return;
+        const gid = (d.gameIds as string[] | undefined)?.[0] ?? '';
+        const g = gid ? await this.store.get('games', gid) : undefined;
+        const grant = d.grantId ? await this.store.get('freeRounds', String(d.grantId)) : undefined;
+        const days = grant?.expiresAt ? Math.max(1, Math.round((grant.expiresAt - e.at) / 86_400_000)) : 7;
+        const bets = g && BOOKLESS_MECHANICS.includes(g.mechanic);
+        return void (await this.sendTemplate(p.email, 'free-spins', { count: String(d.count ?? ''), spinWord: bets ? 'bets' : 'spins', game: g?.name ?? 'our games', bet: usd(d.betUsd), days: String(days), art: g?.promo ?? 'art/banners/rewards.jpg', gameLink: g ? gamePath(g.name, g.id) : 'casino' }, { player: p }));
+      }
+      case 'referral.joined': {
+        const owner = d.referrer ? await this.store.get('players', `${p.operatorId}:${String(d.referrer)}`) : undefined;
+        if (owner?.email) await this.sendTemplate(owner.email, 'friend-joined', { friend: p.name ?? 'A friend' }, { player: owner });
+        return;
+      }
+    }
+  }
+  /** the welcome offer as one line for an email, or '' when there's none */
+  private async offerLine(short = false) {
+    const w = (await this.promos()).welcome;
+    if (!w?.enabled) return '';
+    const g = await this.store.get('games', w.gameId);
+    const word = g && BOOKLESS_MECHANICS.includes(g.mechanic) ? 'bets' : 'spins';
+    const min = w.minUsd > 0 ? ` of $${w.minUsd}+` : '';
+    return short ? `${w.count} free ${word} with your first deposit.` : `Make your first deposit${min} and get **${w.count} free ${word} on ${g?.name ?? 'our games'}**.`;
+  }
+  /** day 0 of the first week: straight after the email is confirmed (once) */
+  private async sendWelcome(p: Player) {
+    if (await this.mailedSince(p.id, 'welcome', 0)) return false;
+    const offer = p.firstDepositAt ? '' : await this.offerLine();
+    return this.sendTemplate(p.email, 'welcome', { offerLine: offer, ctaLabel: offer ? 'Make my first deposit' : 'Start playing' }, { player: p });
+  }
+  private lifecycleAt = 0;
+  /**
+   * The first week, by email (every few minutes, from the reminders job):
+   * - sign-ups who haven't confirmed their email get a fresh code after 1 hour, 1 day and 3 days;
+   * - confirmed players get the welcome series: Originals (day 1), rewards (2), VIP (3), tournaments (5), and on day 7
+   *   either their welcome offer again (no deposit yet) or how their first week went.
+   * Each step goes once, and only within a day of being due (so nobody gets a pile of them at once).
+   */
+  async lifecycleMail(force = false) {
+    const now = this.now();
+    if (!this.mailer || (!force && now - this.lifecycleAt < 5 * 60_000)) return { nudged: 0, series: 0 };
+    this.lifecycleAt = now;
+    const H = 3_600_000, D = 24 * H;
+    let nudged = 0, series = 0;
+    // ---- confirm your email
+    const regs = (await this.store.list('events', { where: { type: 'account.registered' } as Partial<PlayerEvent>, from: now - 4 * D, limit: 5000 })) as PlayerEvent[];
+    for (const e of regs) {
+      const age = now - e.at;
+      const step = [72 * H, 24 * H, 1 * H].find((s) => age >= s && age < s + D);
+      if (!step) continue;
+      const tag = `${step / H}h`;
+      const p = await this.store.get('players', e.playerId);
+      if (!p?.email || p.verified || p.test || p.blocked) continue;
+      if (await this.mailedSince(p.id, 'verify-reminder', e.at, tag)) continue;
+      // a fresh code that lasts a day (the one on screen at sign-up has long run out)
+      const code = this.signupCode();
+      await this.withLock(`cx:${p.id}`, async () => {
+        const cur = await this.player(p.id);
+        cur.verify = { code, expiresAt: now + D, tries: 0 };
+        await this.store.put('players', cur);
+      });
+      if (await this.sendTemplate(p.email, 'verify-reminder', { code: spacedCode(code), offerLine: await this.offerLine() }, { player: p, step: tag })) nudged++;
+    }
+    // ---- the welcome series
+    const STEPS: [number, string][] = [[7 * D, 'day7'], [5 * D, 'series-compete'], [3 * D, 'series-vip'], [2 * D, 'series-rewards'], [1 * D, 'series-originals']];
+    const confirmed = (await this.store.list('events', { where: { type: 'account.verified' } as Partial<PlayerEvent>, from: now - 8 * D, limit: 5000 })) as PlayerEvent[];
+    for (const e of confirmed) {
+      const age = now - e.at;
+      const hit = STEPS.find(([at]) => age >= at && age < at + D);
+      if (!hit) continue;
+      const p = await this.store.get('players', e.playerId);
+      if (!p?.email || !p.verified || p.test || p.blocked || p.mailPrefs?.news === false) continue;
+      const id = hit[1] === 'day7' ? (p.firstDepositAt ? 'series-week' : 'series-nudge') : hit[1];
+      if (await this.mailedSince(p.id, id, e.at)) continue;
+      if (await this.sendTemplate(p.email, id, await this.seriesVars(id, p), { player: p })) series++;
+    }
+    return { nudged, series };
+  }
+  /** what each welcome-series email fills in for this player */
+  private async seriesVars(id: string, p: Player): Promise<Record<string, string>> {
+    if (id === 'series-originals') {
+      const orig = await this.originalIds();
+      const all = (await this.store.list('games', { limit: 200 })) as GameEntry[];
+      const games = all.filter((g) => orig.has(g.id) && g.status === 'live');
+      const gotwId = gotwOf(all as never, this.now());
+      const top = all.find((g) => g.id === gotwId) ?? games.find((g) => !!g.promo) ?? games[0];
+      const maxX = top?.maxWinX ?? 5000;
+      return { gotw: top?.name ?? 'our Originals', games: games.slice(0, 4).map((g) => g.name).join(', '), maxWin: `${Math.round(maxX).toLocaleString('en-US')}×`, art: top?.promo ?? 'art/banners/welcome.jpg', gameLink: top ? gamePath(top.name, top.id) : 'casino/originals' };
+    }
+    if (id === 'series-nudge') return { offerLine: await this.offerLine(), offerShort: await this.offerLine(true) };
+    if (id === 'series-vip' || id === 'series-week') {
+      const prof = await this.store.get('profiles', p.id);
+      const lv = levelFor(prof?.vipWagerUsd ?? 0);
+      const next = LEVELS[lv.index + 1];
+      const progress = next ? Math.max(0, Math.min(1, ((prof?.vipWagerUsd ?? 0) - lv.min) / (next.min - lv.min))) : 1;
+      const pr = await this.promos();
+      const nextLine = next ? `${Math.round(progress * 100)}% of the way to ${next.name}` : 'You’re at the top';
+      return { level: lv.name, rakeback: pct(pr.tiers[lv.tier]?.rakeback ?? 0), nextLine, levelLine: next ? `You’re at **${lv.name}** right now, **${Math.round(progress * 100)}%** of the way to ${next.name}.` : '' };
+    }
+    return {};
+  }
+  // ---------------------------------------------------------------- Marketing → Emails (back office)
+  /** every email, what it says now, whether it's on, and how many went out in the last 7 days */
+  async emailTemplates() {
+    const set = await this.settings();
+    const since = this.now() - 7 * 86_400_000;
+    const sent: Record<string, number> = {};
+    for (const e of (await this.store.list('events', { where: { type: 'email.sent' } as Partial<PlayerEvent>, from: since, limit: 50_000 })) as PlayerEvent[]) {
+      const t = String(e.data?.template ?? '');
+      sent[t] = (sent[t] ?? 0) + 1;
+    }
+    return {
+      connected: !!this.mailer,
+      from: this.mailFrom,
+      prefs: MAIL_PREFS,
+      emails: EMAILS.map((d) => {
+        const ov = set.emails?.[d.id] ?? {};
+        return {
+          id: d.id, group: d.group, name: d.name, when: d.when, cat: d.cat, locked: !!d.locked, optional: !ALWAYS_SENT.includes(d.cat),
+          on: d.locked || ov.on !== false, edited: EDITABLE.some((k) => (ov[k] ?? '') !== ''),
+          defaults: { subject: d.subject, preheader: d.preheader, heading: d.heading, body: d.body, cta: d.cta ?? '' },
+          override: ov, vars: [...new Set([...`${d.subject} ${d.preheader} ${d.heading} ${d.body} ${d.cta ?? ''}`.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!))],
+          hasCta: d.cta !== undefined, sent7d: sent[d.id] ?? 0,
+        };
+      }),
+    };
+  }
+  private cleanOverride(id: string, input: unknown): EmailOverride {
+    const d = emailDef(id);
+    if (!d) throw new PlatformError('NOT_FOUND', 'email');
+    const a = (input ?? {}) as Record<string, unknown>;
+    const out: EmailOverride = {};
+    const lim = { subject: 120, preheader: 160, heading: 100, body: 3000, cta: 40 } as const;
+    for (const k of EDITABLE) {
+      const v = String(a[k] ?? '').replace(/\r/g, '').trim();
+      if (v && v !== (d[k] ?? '')) out[k] = v.slice(0, lim[k]);
+    }
+    if (a.on === false && !d.locked) out.on = false;
+    return out;
+  }
+  /** an email as players see it, with made-up details (the back office's preview) */
+  async emailPreview(id: string, override: unknown, site: string) {
+    const d = emailDef(id);
+    if (!d) throw new PlatformError('NOT_FOUND', 'email');
+    const base = /^https?:\/\/[\w.:-]+$/.test(String(site ?? '')) ? String(site) : (this.opts.publicUrl ?? '').replace(/\/$/, '');
+    return renderEmail(d, d.sample, { site: base, unsubUrl: ALWAYS_SENT.includes(d.cat) ? undefined : `${base}/settings` }, override === undefined ? (await this.settings()).emails?.[id] : this.cleanOverride(id, override));
+  }
+  /** save staff's wording (blank fields go back to ours) and whether it's on */
+  async saveEmail(id: string, input: unknown, actor: string) {
+    const ov = this.cleanOverride(id, input);
+    return this.withLock('settings-emails', async () => {
+      const cur = await this.settings();
+      const emails = { ...(cur.emails ?? {}) };
+      if (Object.keys(ov).length) emails[id] = ov;
+      else delete emails[id];
+      await this.store.put('settings', { ...cur, emails, id: 'global' });
+      await this.audit(actor, 'email.save', id, ov);
+      return { id, override: ov };
+    });
+  }
+  /** send an email to a member of staff with made-up details, marked as a test */
+  async testEmail(id: string, to: string, override: unknown, actor: string) {
+    const d = emailDef(id);
+    if (!d) throw new PlatformError('NOT_FOUND', 'email');
+    if (!this.mailer) throw new PlatformError('BAD_REQUEST', 'Email isn’t connected yet: add the email settings in Render (see Settings → Email)');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new PlatformError('BAD_REQUEST', 'Your account has no email address');
+    const r = await this.emailPreview(id, override, '');
+    const ok = await this.sendMail(to, `[Test] ${r.subject}`, r.text, { html: r.html, tag: id });
+    await this.audit(actor, 'email.test', id, { to, ok });
+    if (!ok) throw new PlatformError('BAD_REQUEST', 'The email provider didn’t take it: see the alert in Home for its reason');
+    return { sent: true, to };
+  }
+  /** has this player had this email (optionally this step of it) since `since`? */
+  private async mailedSince(playerId: string, template: string, since: number, step?: string) {
+    const rows = (await this.store.list('events', { where: { playerId, type: 'email.sent' } as Partial<PlayerEvent>, from: since, limit: 200 })) as PlayerEvent[];
+    return rows.some((e) => e.data?.template === template && (step === undefined || e.data?.step === step));
+  }
+  private async unsubToken(playerId: string, cat: string) {
+    const sig = (await hmacHex(await this.sessionSecret(), `unsub:${playerId}:${cat}`)).slice(0, 32);
+    return `${encodeURIComponent(playerId)}.${cat}.${sig}`;
+  }
+  private async unsubCheck(token: string) {
+    const [pid, cat, sig] = String(token ?? '').split('.');
+    const playerId = decodeURIComponent(pid ?? '');
+    const pref = MAIL_PREFS.find((x) => x.cat === cat);
+    if (!playerId || !pref || !sig || !safeEqual((await hmacHex(await this.sessionSecret(), `unsub:${playerId}:${cat}`)).slice(0, 32), sig)) throw new PlatformError('BAD_REQUEST', 'That link isn’t valid');
+    const p = await this.store.get('players', playerId);
+    if (!p) throw new PlatformError('BAD_REQUEST', 'That link isn’t valid');
+    return { p, pref };
+  }
+  /** the one-click link in an email's footer: what it would turn off (the page asks before it does) */
+  async unsubInfo(token: string) {
+    const { p, pref } = await this.unsubCheck(token);
+    return { label: pref.label, off: (p.mailPrefs as Record<string, boolean | undefined> | undefined)?.[pref.cat] === false };
+  }
+  /** turn that kind of email off for the player (from the link, or the inbox's own Unsubscribe button) */
+  async unsubscribe(token: string) {
+    const { p: p0, pref } = await this.unsubCheck(token);
+    return this.withLock(`cx:${p0.id}`, async () => {
+      const p = await this.player(p0.id);
+      p.mailPrefs = { ...p.mailPrefs, [pref.cat]: false };
+      await this.store.put('players', p);
+      await this.audit(`player:${p.id}`, 'player.unsubscribe', p.id, { cat: pref.cat });
+      return { label: pref.label, off: true };
+    });
   }
   /**
    * Forgot password, step one: a 6-digit code to the account's email, good for 15 minutes. The answer is the same
@@ -2259,7 +2593,7 @@ export class Platform {
     p.resetCode = { hash: await sha256Hex(`${p.id}:${code}`), until: now + 15 * 60_000, tries: 0, sentAt: now };
     await this.store.put('players', p);
     await this.audit(`player:${p.id}`, 'player.resetRequested', p.id, { ip: maskIp(meta.ip) });
-    const sent = await this.sendMail(email, 'Your Raw Casino password reset code', `Your code is ${code}\n\nIt works for 15 minutes. If you didn't ask to reset your password, ignore this email: your password hasn't changed.`);
+    const sent = await this.sendTemplate(email, 'reset-code', { code: spacedCode(code), name: p.name ?? '' });
     if (!sent && (await this.settings()).showOtp) out.testCode = code;
     return out;
   }
@@ -2852,8 +3186,15 @@ export class Platform {
     if (!channels.length) throw new PlatformError('BAD_REQUEST', 'Pick at least one way to send it');
     const email = channels.includes('email') ? (p.email ? { to: p.email, status: 'queued' as const } : { status: 'no-email' as const }) : undefined;
     const msg: StaffMessage = { id: randomId('msg_'), operatorId: p.operatorId, playerId, at: this.now(), title, body, link: link || undefined, channels: [...channels], by: actor, email };
+    // email goes out now when an email service is connected; otherwise it waits, marked queued
+    if (email?.status === 'queued' && this.mailer) {
+      const site = (this.opts.publicUrl ?? '').replace(/\/$/, '');
+      const href = link.startsWith('https://') ? link : link.startsWith('view:') ? pathOf(link.slice(5)) : link.startsWith('game:') ? `casino/games/${link.slice(5)}` : '';
+      const ok = await this.sendTemplate(p.email, 'team-message', { title, body, link: href.startsWith('https://') ? href : site ? `${site}/${href}` : href }, { player: p });
+      msg.email = { to: p.email!, status: ok ? 'sent' : 'failed' };
+    }
     await this.store.put('messages', msg);
-    await this.audit(actor, 'player.message', playerId, { title, channels, email: email?.status });
+    await this.audit(actor, 'player.message', playerId, { title, channels, email: msg.email?.status });
     return msg;
   }
   /** what staff have sent this player, newest first */
@@ -3232,7 +3573,11 @@ export class Platform {
       const prizeUsd = prizeFor(i + 1, pool);
       const done: TourEntry = { ...e, rank: i + 1, prizeUsd, settledAt: this.now() };
       await this.store.put('tourEntries', done);
-      if (prizeUsd > 0) await this.adjustBalance(e.playerId, e.currency, await this.fromUsd(Math.round(prizeUsd * MICRO), e.currency), `tournament-prize:${t.id}`, 'tournament');
+      if (prizeUsd > 0) {
+        await this.adjustBalance(e.playerId, e.currency, await this.fromUsd(Math.round(prizeUsd * MICRO), e.currency), `tournament-prize:${t.id}`, 'tournament');
+        const p = await this.store.get('players', e.playerId);
+        if (p?.email) void this.sendTemplate(p.email, 'tour-won', { tour: t.name, rank: String(i + 1), prize: prizeUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }, { player: p }).catch(() => false);
+      }
     }
   }
   private tourRow(r: { name: string; profit: number; playerId?: string }, rank: number, pool: number, me: string) {
@@ -5582,7 +5927,7 @@ export class Platform {
       await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'withdraw', amount: -amount, currency, balanceAfter, status: 'ok', createdAt: now, note: `withdraw:${w.id}` });
       await this.store.put('payments', w);
       await this.audit(`player:${p.id}`, 'wallet.withdrawRequest', p.id, { id: w.id, amountUsd, coin, network: net.id, flags });
-      await this.note(p.id, 'withdraw.requested', { amountUsd, coin, network: net.id });
+      await this.note(p.id, 'withdraw.requested', { amountUsd, coin, network: net.id, address: w.address });
       if (flags.includes('Played less than their last deposit')) await this.raiseAlert({ id: `aml:${w.id}`, rule: 'aml', level: 'warning', area: 'Players', title: `${p.name ?? p.externalId} is withdrawing with little play`, detail: `$${amountUsd.toLocaleString('en-US')} asked for after playing less than their last deposit: money in and straight out (anti-money-laundering).`, link: '#/withdrawals?status=pending', playerId: p.id }).catch(() => undefined);
       return { withdrawal: this.publicWithdrawal(w), balance: balanceAfter };
     });
@@ -5632,7 +5977,7 @@ export class Platform {
       if (done) Object.assign(w, { status: 'completed', completedAt: this.now(), decidedBy: actor, txHash: randomHex(32) });
       await this.store.put('payments', w);
       await this.audit(actor, done ? 'wallet.withdrawSent' : 'wallet.withdrawApprove', w.playerId, { id, amountUsd: w.amountUsd, approvals: approvals.length });
-      if (done) await this.note(w.playerId, 'withdraw.sent', { amountUsd: w.amountUsd, coin: w.coin });
+      if (done) await this.note(w.playerId, 'withdraw.sent', { amountUsd: w.amountUsd, coin: w.coin, network: w.network });
       return w;
     });
   }
@@ -5647,7 +5992,7 @@ export class Platform {
       Object.assign(w, { status: 'rejected', rejectReason: why, decidedBy: actor, updatedAt: this.now() });
       await this.store.put('payments', w);
       await this.audit(actor, 'wallet.withdrawReject', w.playerId, { id, amountUsd: w.amountUsd, reason: why });
-      await this.note(w.playerId, 'withdraw.rejected', { amountUsd: w.amountUsd });
+      await this.note(w.playerId, 'withdraw.rejected', { amountUsd: w.amountUsd, reason: why });
       return w;
     });
   }
@@ -7676,8 +8021,8 @@ export class Platform {
         const p = await this.store.get('players', e.playerId);
         if (!p?.email || !p.verified || p.blocked || p.mailPrefs?.tours === false) continue;
         const mins = Math.max(1, Math.round((t.startsAt - now) / 60_000));
-        const site = this.opts.publicUrl ?? '';
-        const ok = await this.sendMail(p.email, `${t.name} starts in ${mins} minutes`, `Hi ${p.name ?? 'there'},\n\nYou’re in ${t.name}, and it starts in ${mins} minutes (${new Date(t.startsAt).toUTCString().slice(17, 22)} UTC).\n\nEveryone starts level; the top 10 by profit share the prize pool.${site ? `\n\nJump in: ${site.replace(/\/$/, '')}/#tournaments` : ''}\n\nYou can turn off tournament emails in your account settings.\n`);
+        const pool = await this.tourBoard(t).then((b) => b.pool).catch(() => 0);
+        const ok = await this.sendTemplate(p.email, 'tour-soon', { tour: t.name, mins: String(mins), starts: `${new Date(t.startsAt).toISOString().slice(11, 16)} UTC`, pool: pool > 0 ? `$${Math.round(pool).toLocaleString('en-US')}` : '' }, { player: p });
         if (ok) sent++;
       }
     }
@@ -7713,12 +8058,12 @@ export class Platform {
       const who = b.segmentId ? (set.segments ?? []).find((x) => x.id === b.segmentId)?.name ?? 'a segment' : b.minTier ? `${TIERS[b.minTier]} and up` : 'everyone';
       await this.raiseAlert({ id: `boost:${b.id}:${win.startsAt}`, rule: 'boost.started', level: 'info', area: 'Marketing', title: `${b.name} is on`, detail: `Supercharged until ${ends} UTC: ${what}. For ${who}.`, link: '#/boosts' }).catch(() => undefined);
       // the players it's for, with a confirmed email (staff test accounts and erased players are left out)
-      const site = (this.opts.publicUrl ?? '').replace(/\/$/, '');
+      const boostGame = b.games?.length === 1 ? await this.store.get('games', b.games[0]!) : undefined;
       for (const { p, prof } of await this.segPlayers()) {
-        if (!p.email || !p.verified || p.blocked || p.mailPrefs?.boosts === false) continue;
+        if (!p.email || !p.verified || p.blocked || p.test || p.mailPrefs?.boosts === false) continue;
         if (b.minTier && tierIndex(LEVELS[Math.min(prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier) < b.minTier) continue;
         if (b.segmentId && !(await this.inSegment(b.segmentId, p.id))) continue;
-        const ok = await this.sendMail(p.email, `${b.name}: supercharged now`, `Hi ${p.name ?? 'there'},\n\n${b.name} is on: ${what}, until ${ends} UTC.${site ? `\n\nPlay now: ${site}/` : ''}\n\nYou can turn off boost emails in your account settings.\n`).catch(() => false);
+        const ok = await this.sendTemplate(p.email, 'boost-live', { boost: b.name, what: what.replace(/×/g, 'X'), whatCap: what.replace(/×/g, 'X').replace(/^./, (c) => c.toUpperCase()), ends: `${ends} UTC`, x: String(b.x), art: boostGame?.promo ?? (b.kind === 'rakeback' ? 'art/banners/rewards-hot.jpg' : 'art/banners/vip-match.jpg?v=2') }, { player: p }).catch(() => false);
         if (ok) {
           sent++;
           winSent++;
@@ -7847,14 +8192,16 @@ export class Platform {
   }
   async myMailPrefs(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`);
-    return { tours: p.mailPrefs?.tours !== false, boosts: p.mailPrefs?.boosts !== false, email: !!p.email };
+    const mp = (p.mailPrefs ?? {}) as Record<string, boolean | undefined>;
+    return { ...Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, mp[x.cat] !== false])), email: !!p.email } as { tours: boolean; boosts: boolean; rewards: boolean; news: boolean; email: boolean };
   }
-  async setMailPrefs(operatorId: string, externalId: string, prefs: { tours?: unknown; boosts?: unknown }) {
+  async setMailPrefs(operatorId: string, externalId: string, prefs: Record<string, unknown>) {
     return this.withLock(`cx:${operatorId}:${externalId}`, async () => {
       const p = await this.player(`${operatorId}:${externalId}`);
-      p.mailPrefs = { tours: prefs.tours === undefined ? p.mailPrefs?.tours !== false : prefs.tours !== false, boosts: prefs.boosts === undefined ? p.mailPrefs?.boosts !== false : prefs.boosts !== false };
+      const mp = (p.mailPrefs ?? {}) as Record<string, boolean | undefined>;
+      p.mailPrefs = Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, prefs[x.cat] === undefined ? mp[x.cat] !== false : prefs[x.cat] !== false])) as Player['mailPrefs'];
       await this.store.put('players', p);
-      return { tours: p.mailPrefs.tours !== false, boosts: p.mailPrefs.boosts !== false };
+      return Object.fromEntries(MAIL_PREFS.map((x) => [x.cat, (p.mailPrefs as Record<string, boolean>)[x.cat] !== false])) as { tours: boolean; boosts: boolean; rewards: boolean; news: boolean };
     });
   }
 
@@ -8171,13 +8518,25 @@ export class Platform {
         await this.grantFreeRounds(p.operatorId, { playerId: p.externalId, campaignId: `cmp-${c.id}`.slice(0, 64), gameIds: c.reward.gameIds, currency: p.currency, bet: await this.fromUsd(Math.round(c.reward.betUsd * MICRO), p.currency), count: c.reward.count, expiresInDays: c.reward.days }, 'system:campaign');
         spins = c.reward.count;
       }
+      // the player hears about it (unless the campaign is set to stay quiet, or they turned reward emails off)
+      let emailed = 0;
+      if (!c.emailOff && p.email && this.mailer) emailed = (await this.sendTemplate(p.email, 'campaign', await this.campaignVars(c, cash), { player: p }).catch(() => false)) ? 1 : 0;
       await this.withLock('campaigns', async () => {
         const cur = await this.settings();
-        const list = (cur.campaigns ?? []).map((x) => (x.id === c.id ? { ...x, stats: { players: x.stats.players + 1, cashUsd: Math.round((x.stats.cashUsd + cash) * 100) / 100, spins: x.stats.spins + spins } } : x));
+        const list = (cur.campaigns ?? []).map((x) => (x.id === c.id ? { ...x, stats: { players: x.stats.players + 1, cashUsd: Math.round((x.stats.cashUsd + cash) * 100) / 100, spins: x.stats.spins + spins, emailed: (x.stats.emailed ?? 0) + emailed } } : x));
         await this.store.put('settings', { ...cur, campaigns: list, id: 'global' });
       });
       return true;
     });
+  }
+  /** a campaign's reward, in words, for its email */
+  private async campaignVars(c: Campaign, cash: number) {
+    if (c.reward.type === 'spins') {
+      const g = await this.store.get('games', c.reward.gameIds[0] ?? '');
+      const word = g && BOOKLESS_MECHANICS.includes(g.mechanic) ? 'bets' : 'spins';
+      return { reward: `${c.reward.count} free ${word}${g ? ` on ${g.name}` : ''}`, art: g?.promo ?? 'art/banners/rewards.jpg', gameLink: g ? gamePath(g.name, g.id) : 'casino', expiryLine: `Use them within ${c.reward.days} day${c.reward.days === 1 ? '' : 's'}.` };
+    }
+    return { reward: `$${cash.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} cash`, art: 'art/banners/rewards.jpg', gameLink: 'casino', expiryLine: 'It’s real cash in your balance: play it or withdraw it.' };
   }
   /** a deposit came in: deposit campaigns for that deposit number, for players in their segment */
   private async campaignsOnDeposit(playerId: string, prof: PlayerProfile, amountUsd: number) {
@@ -8261,7 +8620,7 @@ export class Platform {
     await this.setAffPortal(code, { status: a.portal?.status === 'active' ? 'active' : 'invited', invitedAt: this.now() });
     await this.audit(actor, 'affiliate.invite', code);
     const link = `${this.opts.publicUrl ?? ''}partners/?invite=${token}`;
-    const mailed = await this.sendMail(a.email, 'Your Raw Casino partner area', `Hi ${a.contact ?? a.name},\n\nSet your password to open your partner area: your links, players, earnings and banners.\n\n${link}\n\nThe link works for 7 days.`);
+    const mailed = await this.sendTemplate(a.email, 'partner-invite', { name: a.contact ?? a.name, link });
     return { token, path: `partners/?invite=${token}`, mailed, expiresAt: login.inviteUntil };
   }
   private async setAffPortal(code: string, portal: Partial<NonNullable<Affiliate['portal']>>) {
@@ -8326,7 +8685,7 @@ export class Platform {
     const code = this.signupCode();
     login.resetCode = { hash: await sha256Hex(`${login.id}:${code}`), until: this.now() + 15 * 60_000, tries: 0, sentAt: this.now() };
     await this.store.put('affLogins', login);
-    const sent = await this.sendMail(em, 'Your partner area reset code', `Your code is ${code}\n\nIt works for 15 minutes.`);
+    const sent = await this.sendTemplate(em, 'partner-code', { code: spacedCode(code) });
     if (!sent && (await this.settings()).showOtp) out.testCode = code;
     return out;
   }
@@ -9432,7 +9791,7 @@ export class Platform {
       else if (name === 'alerts') result = await this.alertSweep(true);
       else if (name === 'summary') result = await this.summaryDue();
       else if (name === 'rain') result = await this.drawRains();
-      else if (name === 'reminders') result = { ...(await this.tourReminders()), boosts: await this.boostAnnouncements() };
+      else if (name === 'reminders') result = { ...(await this.tourReminders()), boosts: await this.boostAnnouncements(), lifecycle: await this.lifecycleMail() };
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

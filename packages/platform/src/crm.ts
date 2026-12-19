@@ -34,6 +34,7 @@ export const EVENT_TYPES = {
   'page.viewed': { group: 'Lobby', label: 'Page viewed' },
   'game.clicked': { group: 'Lobby', label: 'Game tile clicked' },
   'promo.clicked': { group: 'Lobby', label: 'Promotion clicked' },
+  'email.sent': { group: 'Messages', label: 'Email sent' },
 } as const;
 export type EventType = keyof typeof EVENT_TYPES;
 

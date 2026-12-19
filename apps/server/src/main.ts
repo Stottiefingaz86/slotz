@@ -76,6 +76,7 @@ platform.setBotCheck(!!process.env.TURNSTILE_SECRET);
  * slow channel never holds up the casino; failures are reported to Sentry and dropped.
  */
 const SITE_URL = (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
+const MAIL_FROM_ALERTS = process.env.MAIL_FROM ?? 'Raw Casino alerts <alerts@rawcasino.com>';
 platform.setNotifier((a, channels) => {
   const icon = a.level === 'critical' ? '🔴' : a.level === 'warning' ? '🟠' : '⚪';
   const link = SITE_URL ? `${SITE_URL}/admin/${a.link}` : '';
@@ -88,7 +89,7 @@ platform.setNotifier((a, channels) => {
         if (!key) return;
         await fetch('https://api.resend.com/emails', {
           method: 'POST', signal: ctl, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ from: process.env.ALERTS_FROM ?? 'Raw Casino alerts <alerts@rawcasino.com>', to: c.target.split(/,\s*/), subject: `${icon} ${a.title}`, text: `${a.title}\n\n${a.detail}${link ? `\n\n${link}` : ''}` }),
+          body: JSON.stringify({ from: process.env.ALERTS_FROM ?? MAIL_FROM_ALERTS, to: c.target.split(/,\s*/), subject: `${icon} ${a.title}`, text: `${a.title}\n\n${a.detail}${link ? `\n\n${link}` : ''}` }),
         });
       } else {
         // Slack and Mattermost take the same incoming-webhook message; redirects are refused so a webhook can't be bounced elsewhere
@@ -100,15 +101,39 @@ platform.setNotifier((a, channels) => {
   }
 });
 
-/** player emails (sign-up and password reset codes) through Resend; MAIL_FROM is the sender, e.g. Raw Casino <hello@rawcasino.com> */
-if (process.env.RESEND_API_KEY) {
-  platform.setMailer(async (to, subject, text) => {
+/**
+ * Player emails (Marketing → Emails). Two ways out, set only in Render's environment:
+ * - SMTP (SMTP_HOST, SMTP_USER, SMTP_PASS, optional SMTP_PORT): any mail server, e.g. a Gmail account with an app
+ *   password (smtp.gmail.com, 465). Good for a beta: Gmail sends as that account and caps at ~500 a day.
+ * - Resend (RESEND_API_KEY): for real traffic, from a domain verified in Resend.
+ * MAIL_FROM is the sender, e.g. Raw Casino <hello@mail.rawcasino.com>. A provider's refusal comes back to the platform,
+ * which raises a back-office alert with the reason.
+ */
+const MAIL_FROM = process.env.MAIL_FROM ?? process.env.ALERTS_FROM ?? 'Raw Casino <hello@rawcasino.com>';
+if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+  const nodemailer = (await import('nodemailer')).default;
+  const port = Number(process.env.SMTP_PORT ?? 465);
+  const smtp = nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }, connectionTimeout: 10_000, socketTimeout: 15_000 });
+  platform.setMailer(async (to, subject, text, extra) => {
+    try {
+      await smtp.sendMail({ from: process.env.MAIL_FROM ?? `Raw Casino <${process.env.SMTP_USER}>`, to, subject, text, html: extra?.html, headers: extra?.headers });
+      return { ok: true };
+    } catch (e) {
+      report(e, { where: 'player email (smtp)', tag: extra?.tag });
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, { from: process.env.MAIL_FROM ?? process.env.SMTP_USER });
+} else if (process.env.RESEND_API_KEY) {
+  platform.setMailer(async (to, subject, text, extra) => {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', signal: AbortSignal.timeout(8_000), headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: process.env.MAIL_FROM ?? process.env.ALERTS_FROM ?? 'Raw Casino <hello@rawcasino.com>', to: [to], subject, text }),
+      body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text, ...(extra?.html ? { html: extra.html } : {}), ...(extra?.headers ? { headers: extra.headers } : {}), ...(extra?.tag ? { tags: [{ name: 'email', value: extra.tag.replace(/[^\w-]/g, '_') }] } : {}) }),
     });
-    if (!r.ok) report(new Error(`email ${r.status}`), { where: 'player email' });
-  });
+    if (r.ok) return { ok: true };
+    const why = await r.json().then((j: { message?: string }) => j.message ?? '').catch(() => '');
+    report(new Error(`email ${r.status}`), { where: 'player email', tag: extra?.tag });
+    return { ok: false, error: `${r.status}${why ? `: ${why}` : ''}` };
+  }, { from: MAIL_FROM });
 }
 
 // ------------------------------------------------------------------ bootstrap
@@ -411,6 +436,29 @@ async function mockWallet(req: IncomingMessage, res: ServerResponse, action: str
   return json(res, 200, { balance: next });
 }
 
+const MAIL_KIND = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS ? 'smtp' : process.env.RESEND_API_KEY ? 'resend' : null;
+
+/** the unsubscribe page: plain, in the house colours, no scripts */
+async function unsubRoute(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const t = url.searchParams.get('t') ?? '';
+  const page = (title: string, text: string, form = '') => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+    res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="robots" content="noindex"></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0e1318;color:#f0f2f4;font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"><main style="max-width:420px;margin:24px;padding:32px;background:#191f24;border:1px solid #2a333b;border-radius:16px"><img src="${SITE_URL}/brand/raw-casino-logo.png" width="78" height="48" alt="Raw Casino" style="display:block;margin-bottom:20px"><h1 style="margin:0 0 8px;font-size:22px">${title}</h1><p style="margin:0;color:#abbdcb">${text}</p>${form}<p style="margin:24px 0 0;font-size:13px;color:#7a8f9e">You can change which emails you get any time in <a href="${SITE_URL}/settings" style="color:#abbdcb">Settings</a>.</p></main></body></html>`);
+  };
+  const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  try {
+    if (req.method === 'POST') {
+      const r = await platform.unsubscribe(t);
+      return page('You’re unsubscribed', `You won’t get ${esc(r.label.toLowerCase())} emails from us any more. Emails about your account and money still come through.`);
+    }
+    const r = await platform.unsubInfo(t);
+    if (r.off) return page('Already off', `You don’t get ${esc(r.label.toLowerCase())} emails from us.`);
+    return page(`Turn off ${esc(r.label.toLowerCase())} emails?`, 'We’ll stop sending these. Emails about your account and money still come through.', `<form method="post" action="/api/email/unsub?t=${encodeURIComponent(t)}" style="margin-top:24px"><button style="height:46px;padding:0 22px;border:0;border-radius:10px;background:#7b5cff;color:#fff;font:700 15px/1 inherit;cursor:pointer">Turn them off</button></form>`);
+  } catch {
+    return page('That link has expired', 'Open Settings on the site to choose which emails you get.');
+  }
+}
+
 // ------------------------------------------------------------------ router
 
 const server = createServer(async (req, res) => {
@@ -421,7 +469,7 @@ const server = createServer(async (req, res) => {
     res.on('finish', () => track(res.statusCode, performance.now() - t0));
   }
   try {
-    if (url.pathname === '/api/health' || url.pathname === '/v1/health') return json(res, 200, { ok: true, service: 'slotzi-rgs', store: store.kind, uptimeSec: Math.round((Date.now() - STARTED) / 1000), time: Date.now() });
+    if (url.pathname === '/api/health' || url.pathname === '/v1/health') return json(res, 200, { ok: true, service: 'slotzi-rgs', store: store.kind, mail: MAIL_KIND, uptimeSec: Math.round((Date.now() - STARTED) / 1000), time: Date.now() });
     // readiness for the load balancer: the database answers
     if (url.pathname === '/api/ready') {
       await store.count('settings');
@@ -435,6 +483,9 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/v1/')) return await operatorRoute(req, res, url);
     // what the page needs to know before signing in (the bot-check widget's public key)
     if (url.pathname === '/api/config') return json(res, 200, { turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || null });
+    // the "turn these emails off" link in a player email: a page that asks first (link checkers open links), and
+    // the inbox's own one-click Unsubscribe (a POST)
+    if (url.pathname === '/api/email/unsub') return await unsubRoute(req, res, url);
     const m = /^\/api\/(game|lobby|admin)\/(\w+)$/.exec(url.pathname);
     if (m && req.method === 'POST') {
       if (m[1] === 'admin' && !adminAllowed(ip(req))) throw new PlatformError('FORBIDDEN', 'the back office isn’t available from this network');

@@ -1,0 +1,388 @@
+/**
+ * Player emails: one house layout (the lobby's look: dark grey, white headings, purple only on the button) and every
+ * email the casino sends, written as plain content with {{variables}}. Staff can change the wording and switch most
+ * of them off in the back office (Marketing → Emails); sign-in and money emails always go.
+ *
+ * Writing rules for the content below:
+ * - a paragraph, list line or detail row that uses a variable with no value is left out, so one email covers
+ *   "first deposit" and "any deposit" without branching;
+ * - **bold** works in body text; a line starting "- " is a list item, and an emoji at its start becomes its icon.
+ */
+
+/** what an email is about: decides whether the player can turn it off (Settings → Emails) */
+export type MailCat = 'account' | 'money' | 'partner' | 'rewards' | 'tours' | 'boosts' | 'news';
+/** the kinds a player can switch off, with the words used in their settings and in each email's footer */
+export const MAIL_PREFS: { cat: Exclude<MailCat, 'account' | 'money' | 'partner'>; label: string; hint: string }[] = [
+  { cat: 'tours', label: 'Tournaments', hint: 'A heads-up before a tournament you joined starts, and your result' },
+  { cat: 'boosts', label: 'Supercharges', hint: 'When a rakeback or VIP boost goes live' },
+  { cat: 'rewards', label: 'Rewards and VIP', hint: 'Free spins, gifts, level-ups and friends who join with your link' },
+  { cat: 'news', label: 'Tips and news', hint: 'Getting started, new games and what’s on this week' },
+];
+/** emails players can't turn off: codes, security and money */
+export const ALWAYS_SENT: MailCat[] = ['account', 'money', 'partner'];
+
+export interface EmailDef {
+  id: string;
+  group: string;
+  name: string;
+  /** when it goes out, in staff words */
+  when: string;
+  cat: MailCat;
+  /** can't be switched off (sign-in codes) */
+  locked?: boolean;
+  /** banner art behind the heading (a site path); a variable like {{art}} for per-email art */
+  hero?: string;
+  /** small label on the banner */
+  sticker?: string;
+  subject: string;
+  /** the grey line inboxes show after the subject */
+  preheader: string;
+  heading: string;
+  body: string;
+  /** a 6-digit code block */
+  code?: boolean;
+  codeNote?: string;
+  rows?: [string, string][];
+  cta?: string;
+  /** where the button goes: a lobby path (vip-club, casino/originals) or a variable holding a full link */
+  link?: string;
+  note?: string;
+  /** made-up values for the preview and test sends */
+  sample: Record<string, string>;
+}
+
+/** what staff can change on an email (Marketing → Emails) */
+export interface EmailOverride {
+  on?: boolean;
+  subject?: string;
+  preheader?: string;
+  heading?: string;
+  body?: string;
+  cta?: string;
+}
+export const EDITABLE = ['subject', 'preheader', 'heading', 'body', 'cta'] as const;
+
+const ME = { name: 'Chris', email: 'chris@example.com' };
+const site = 'Raw Casino';
+
+export const EMAILS: EmailDef[] = [
+  // ------------------------------------------------------------------ sign-in and codes
+  {
+    id: 'signup-code', group: 'Sign-up and sign-in', name: 'Sign-up code', when: 'Someone signs up, or asks for a new code', cat: 'account', locked: true,
+    subject: '{{code}} is your Raw Casino code', preheader: 'Enter it to finish signing up. It works for 15 minutes.',
+    heading: 'Confirm your email', body: 'Enter this code to finish signing up.', code: true, codeNote: 'Works for 15 minutes',
+    note: 'Didn’t sign up? You can ignore this email, and nobody can use the account without this code.', sample: { code: '482 913' },
+  },
+  {
+    id: 'verify-reminder', group: 'Sign-up and sign-in', name: 'Confirm your email (reminder)', when: '1 hour, 1 day and 3 days after sign-up, until the email is confirmed', cat: 'account',
+    hero: 'art/banners/welcome.jpg', sticker: 'One step left',
+    subject: 'You’re one step away, {{name}}', preheader: 'Here’s a fresh code to finish signing up.',
+    heading: 'Finish signing up', body: 'You signed up but haven’t confirmed your email yet. Enter this code on the site and your account is ready to play.\n\n{{offerLine}}',
+    code: true, codeNote: 'Works for 24 hours', cta: 'Finish signing up', link: '', sample: { ...ME, code: '207 664', offerLine: 'Your welcome offer is waiting: **50 free spins on Thunder Herd** with your first deposit.' },
+  },
+  {
+    id: 'reset-code', group: 'Sign-up and sign-in', name: 'Password reset code', when: 'A player asks to reset their password', cat: 'account', locked: true,
+    subject: '{{code}} is your password reset code', preheader: 'It works for 15 minutes.',
+    heading: 'Reset your password', body: 'Enter this code to choose a new password.', code: true, codeNote: 'Works for 15 minutes',
+    note: 'Didn’t ask for this? Ignore it: your password hasn’t changed.', sample: { code: '915 302' },
+  },
+  // ------------------------------------------------------------------ account and security
+  {
+    id: 'new-device', group: 'Account and security', name: 'New sign-in', when: 'An account is signed in on a device we haven’t seen before', cat: 'account',
+    subject: 'New sign-in to your Raw Casino account', preheader: '{{device}}, {{where}}. Was this you?',
+    heading: 'New sign-in to your account', body: 'Your account was just signed in on a new device. If this was you, there’s nothing to do.',
+    rows: [['Device', '{{device}}'], ['Where', '{{where}}'], ['When', '{{when}}']], cta: 'Check my account', link: 'settings',
+    note: 'Not you? Change your password now and sign out your other devices in Settings → Security.', sample: { device: 'Chrome on Mac', where: 'Spain', when: '19 Dec, 19:42 UTC' },
+  },
+  {
+    id: 'security-change', group: 'Account and security', name: 'Security change', when: 'Password, 2-step, passkey, mobile number or limits change', cat: 'account',
+    subject: '{{what}}', preheader: 'A change to your Raw Casino account security.',
+    heading: '{{what}}', body: 'We’re letting you know about a change to your account’s security.', rows: [['When', '{{when}}']], cta: 'Review my security', link: 'settings',
+    note: 'Didn’t make this change? Reset your password right away and contact support.', sample: { what: 'Your password was changed', when: '19 Dec, 19:42 UTC' },
+  },
+  {
+    id: 'kyc-required', group: 'Account and security', name: 'Verify your identity', when: 'Staff ask a player for ID documents', cat: 'account',
+    subject: 'We need to verify your identity', preheader: 'Upload your documents to keep withdrawing.',
+    heading: 'Please verify your identity', body: 'To keep your account safe and to send withdrawals, we need to check who you are. It takes a couple of minutes: a photo of your ID and proof of address.',
+    cta: 'Upload documents', link: 'settings', note: 'We only use your documents to check your identity, as the law requires.', sample: {},
+  },
+  {
+    id: 'kyc-verified', group: 'Account and security', name: 'Identity verified', when: 'A player’s documents are approved', cat: 'account',
+    subject: 'You’re verified', preheader: 'Withdrawals are open on your account.',
+    heading: 'You’re verified', body: 'Thanks, {{name}}. Your documents are approved and withdrawals are open on your account.', cta: 'Open the casino', link: 'casino', sample: { ...ME },
+  },
+  {
+    id: 'team-message', group: 'Account and security', name: 'Message from the team', when: 'Staff send a player a message with Email ticked', cat: 'account',
+    subject: '{{title}}', preheader: '{{body}}', heading: '{{title}}', body: '{{body}}', cta: 'Open the casino', link: '{{link}}',
+    sample: { title: 'Your withdrawal limit is now higher', body: 'Good news: we’ve raised your daily withdrawal limit to $25,000.', link: '' },
+  },
+  // ------------------------------------------------------------------ money
+  {
+    id: 'deposit', group: 'Money', name: 'Deposit arrived', when: 'A deposit lands in a player’s balance', cat: 'money',
+    subject: 'Your ${{amount}} deposit has arrived', preheader: 'It’s in your balance and ready to play.',
+    heading: '${{amount}} is in your balance', body: 'Your deposit has arrived and it’s ready to play.\n\n{{welcomeLine}}',
+    rows: [['Amount', '${{amount}}'], ['Paid with', '{{method}}'], ['When', '{{when}}']], cta: 'Play now', link: 'casino',
+    sample: { amount: '100.00', method: 'USDT on Tron', when: '19 Dec, 19:42 UTC', welcomeLine: 'It’s your first deposit, so your welcome gift is ready too: **50 free spins on Thunder Herd**.' },
+  },
+  {
+    id: 'withdrawal-requested', group: 'Money', name: 'Withdrawal requested', when: 'A player asks to withdraw', cat: 'money',
+    subject: 'We’ve got your ${{amount}} withdrawal', preheader: 'We’ll email you as soon as it’s sent.',
+    heading: 'Withdrawal requested', body: 'We’ve got your request and we’re processing it now. We’ll email you as soon as it’s sent.',
+    rows: [['Amount', '${{amount}}'], ['Coin', '{{coin}}'], ['Network', '{{network}}'], ['To', '{{address}}']], cta: 'See my transactions', link: 'transactions',
+    note: 'Didn’t ask for this? Contact support straight away.', sample: { amount: '250.00', coin: 'USDT', network: 'Tron', address: 'TXa4…9f2Q' },
+  },
+  {
+    id: 'withdrawal-sent', group: 'Money', name: 'Withdrawal sent', when: 'A withdrawal is approved and sent', cat: 'money',
+    subject: 'Your ${{amount}} is on its way', preheader: 'Sent to your wallet.',
+    heading: 'Your withdrawal is on its way', body: 'We’ve sent it. Depending on the network it should reach your wallet in a few minutes.',
+    rows: [['Amount', '${{amount}}'], ['Coin', '{{coin}}'], ['Network', '{{network}}']], cta: 'See my transactions', link: 'transactions', sample: { amount: '250.00', coin: 'USDT', network: 'Tron' },
+  },
+  {
+    id: 'withdrawal-rejected', group: 'Money', name: 'Withdrawal not sent', when: 'Staff turn down a withdrawal', cat: 'money',
+    subject: 'Your withdrawal wasn’t sent', preheader: 'The money is back in your balance.',
+    heading: 'Your withdrawal wasn’t sent', body: 'We couldn’t send your ${{amount}} withdrawal, so the money is back in your balance.\n\n**Why:** {{reason}}',
+    cta: 'Contact support', link: 'settings', sample: { amount: '250.00', reason: 'The address is on a network we don’t support.' },
+  },
+  // ------------------------------------------------------------------ rewards and VIP
+  {
+    id: 'level-up', group: 'Rewards and VIP', name: 'VIP level up', when: 'A player reaches a new VIP level', cat: 'rewards', hero: 'art/banners/vip-match.jpg?v=2', sticker: 'Level up',
+    subject: 'You reached {{level}}', preheader: '{{bonusLine}}', heading: 'You reached {{level}}',
+    body: 'Nice play, {{name}}. Every level makes your rewards better.\n\n{{bonusLine}}\n\n- 💸 **{{rakeback}} rakeback** on every bet you place', cta: 'See my rewards', link: 'vip-club',
+    sample: { ...ME, level: 'Silver 2', bonusLine: 'Your **$50 level-up bonus** is waiting in Rewards.', rakeback: '0.7%' },
+  },
+  {
+    id: 'free-spins', group: 'Rewards and VIP', name: 'Free spins added', when: 'The team gives a player free spins or free bets', cat: 'rewards', hero: '{{art}}', sticker: 'Free {{spinWord}}',
+    subject: '{{count}} free {{spinWord}} on {{game}}', preheader: 'Ready to play now. They last {{days}} days.',
+    heading: '{{count}} free {{spinWord}} on {{game}}', body: 'They’re in your account and ready to play, worth **${{bet}} each**. Use them within {{days}} days.',
+    cta: 'Play them now', link: '{{gameLink}}', sample: { count: '25', spinWord: 'spins', game: 'Thunder Wheel', bet: '0.20', days: '7', art: 'art/thunder-wheel/promo.jpg', gameLink: 'casino/games/thunder-wheel' },
+  },
+  {
+    id: 'campaign', group: 'Rewards and VIP', name: 'Campaign gift', when: 'A player gets a campaign reward (Marketing → Campaigns)', cat: 'rewards', hero: '{{art}}', sticker: 'A gift for you',
+    subject: '{{reward}} for you, {{name}}', preheader: 'It’s already in your account.', heading: '{{reward}} is yours',
+    body: 'We’ve added **{{reward}}** to your account. No code, nothing to claim: it’s ready now.\n\n{{expiryLine}}', cta: 'Use it now', link: '{{gameLink}}',
+    sample: { ...ME, reward: '25 free spins', art: 'art/banners/rewards.jpg', gameLink: 'casino', expiryLine: 'Use them within 7 days.' },
+  },
+  {
+    id: 'friend-joined', group: 'Rewards and VIP', name: 'A friend joined', when: 'Someone signs up with a player’s referral link', cat: 'rewards', hero: 'art/refer/promo.jpg', sticker: 'Refer a friend',
+    subject: '{{friend}} joined with your link', preheader: 'You earn on every bet they place.', heading: '{{friend}} joined with your link',
+    body: 'You’ll earn a share of every bet they place, paid into your balance. The more friends, the more you earn.', cta: 'Invite more friends', link: 'refer-a-friend', sample: { friend: 'luckyfox' },
+  },
+  // ------------------------------------------------------------------ tournaments and boosts
+  {
+    id: 'tour-soon', group: 'Tournaments and boosts', name: 'Tournament starting', when: '10 minutes before a tournament the player joined', cat: 'tours', hero: 'art/banners/tournaments.jpg', sticker: 'Starting soon',
+    subject: '{{tour}} starts in {{mins}} minutes', preheader: 'You’re in. Everyone starts level.', heading: '{{tour}} starts in {{mins}} minutes',
+    body: 'You’re in. Everyone starts level, and the top 10 by profit share the prize pool.', rows: [['Starts', '{{starts}}'], ['Prize pool', '{{pool}}']],
+    cta: 'Go to the tournament', link: 'promotions/tournaments', sample: { tour: 'Friday Night Showdown', mins: '10', starts: '20:00 UTC', pool: '$1,000' },
+  },
+  {
+    id: 'tour-won', group: 'Tournaments and boosts', name: 'Tournament prize', when: 'A tournament ends and the player finished in the prizes', cat: 'tours', hero: 'art/banners/tournaments.jpg', sticker: 'Winner',
+    subject: 'You finished #{{rank}} in {{tour}}', preheader: '${{prize}} is in your balance.', heading: 'You finished #{{rank}}',
+    body: 'Great playing in **{{tour}}**. Your prize of **${{prize}}** is already in your balance.', cta: 'See upcoming tournaments', link: 'promotions/tournaments',
+    sample: { tour: 'Friday Night Showdown', rank: '3', prize: '120.00' },
+  },
+  {
+    id: 'boost-live', group: 'Tournaments and boosts', name: 'Supercharge live', when: 'A boost window starts (Marketing → Boosts)', cat: 'boosts', hero: '{{art}}', sticker: 'Supercharged',
+    subject: '{{boost}} is on now', preheader: '{{what}} until {{ends}}.', heading: '{{boost}} is on',
+    body: '{{whatCap}}, right now. It ends at **{{ends}}**, so don’t miss it.', rows: [['Boost', 'X{{x}}'], ['Ends', '{{ends}}']], cta: 'Play now', link: 'casino',
+    sample: { boost: 'Saturday Rakeback Hour', what: 'every bet earns X3 rakeback', whatCap: 'Every bet earns X3 rakeback', ends: '21:00 UTC', x: '3', art: 'art/banners/rewards-hot.jpg' },
+  },
+  // ------------------------------------------------------------------ the first week
+  {
+    id: 'welcome', group: 'First week', name: 'Day 0: Welcome', when: 'Straight after a player confirms their email', cat: 'news', hero: 'art/banners/welcome.jpg', sticker: 'Welcome',
+    subject: 'Welcome to Raw Casino, {{name}}', preheader: 'Here’s what makes us different.', heading: 'Welcome, {{name}}',
+    body: 'You’re in. Here’s what you get at Raw Casino:\n\n- 🎰 **Originals** you won’t find anywhere else, made by our own studio\n- 💸 **Rakeback on every bet**, win or lose, paid any time\n- ⚡ **Fast crypto withdrawals**, no waiting around\n- 🔒 **Provably fair** results you can check yourself\n\n{{offerLine}}',
+    cta: '{{ctaLabel}}', link: 'casino', sample: { ...ME, offerLine: 'Make your first deposit and get **50 free spins on Thunder Herd**.', ctaLabel: 'Make my first deposit' },
+  },
+  {
+    id: 'series-originals', group: 'First week', name: 'Day 1: Our Originals', when: 'One day after sign-up', cat: 'news', hero: '{{art}}', sticker: 'Raw Originals',
+    subject: 'Games you won’t find anywhere else', preheader: 'Made in-house: {{games}}.', heading: 'Meet the Originals',
+    body: 'Our studio makes its own games, and they only live here. Start with **{{gotw}}**, this week’s Game of the Week.\n\n- ⚡ **Slots** with big features and max wins up to {{maxWin}}\n- 📈 **Crash, Plinko, Dice and Wheel** for fast rounds\n- ✅ Every result is **provably fair**\n\nOriginals also count **double** towards your VIP level.',
+    cta: 'Play {{gotw}}', link: '{{gameLink}}', sample: { games: 'Power Monger, Thunder Herd, Crash and more', gotw: 'Power Monger', maxWin: '5,000×', art: 'art/banners/welcome.jpg', gameLink: 'casino/originals' },
+  },
+  {
+    id: 'series-rewards', group: 'First week', name: 'Day 2: Rewards', when: 'Two days after sign-up', cat: 'news', hero: 'art/banners/rewards.jpg', sticker: 'Rewards',
+    subject: 'Every bet pays you back', preheader: 'Rakeback, cash drops and daily missions.', heading: 'Every bet pays you back',
+    body: 'At Raw Casino you earn on every bet, win or lose.\n\n- 💸 **Rakeback**: a share of every bet, claim it whenever you like\n- 🗓️ **Weekly and Monthly Cash Drops**: a percentage of what you play, paid out in cash\n- 🎯 **Daily missions**: hit the target, collect the reward\n- ⚡ **Supercharges**: boosted rakeback hours, we’ll email you when one is live',
+    cta: 'See my rewards', link: 'vip-club', sample: {},
+  },
+  {
+    id: 'series-vip', group: 'First week', name: 'Day 3: VIP Club', when: 'Three days after sign-up', cat: 'news', hero: 'art/banners/vip-match.jpg?v=2', sticker: 'VIP Club',
+    subject: 'Your VIP journey starts now', preheader: 'Level up for bigger rewards.', heading: 'Level up, earn more',
+    body: 'Every bet moves you up the VIP Club. Each level pays a **level-up bonus** and each tier raises your rakeback, from Bronze all the way to Obsidian.\n\n{{levelLine}}',
+    cta: 'See the VIP Club', link: 'vip-club', sample: { levelLine: 'You’re at **Bronze 2** right now, **38%** of the way to the next level.' },
+  },
+  {
+    id: 'series-compete', group: 'First week', name: 'Day 5: Tournaments', when: 'Five days after sign-up', cat: 'news', hero: 'art/banners/race.jpg', sticker: 'Compete',
+    subject: 'Play against everyone else', preheader: 'Tournaments, the Daily Race and chat rains.', heading: 'Play against everyone else',
+    body: 'Some of the best prizes come from competing.\n\n- 🏆 **Tournaments**: everyone starts level, the top 10 by profit share the pool\n- 🏁 **The Daily Race**: climb the leaderboard just by playing\n- 🌧️ **Chat rains**: free money dropped in chat, just join in',
+    cta: 'See what’s on', link: 'promotions', sample: {},
+  },
+  {
+    id: 'series-nudge', group: 'First week', name: 'Day 7: Welcome offer (no deposit yet)', when: 'A week after sign-up, if they haven’t deposited', cat: 'news', hero: 'art/banners/welcome.jpg', sticker: 'Still waiting',
+    subject: 'Your welcome offer is still here, {{name}}', preheader: '{{offerShort}}', heading: 'Your welcome offer is still here',
+    body: 'You haven’t made your first deposit yet, so your welcome offer is still waiting.\n\n{{offerLine}}\n\nDeposit in crypto in a minute, and your rakeback starts with your very first bet.',
+    cta: 'Claim my offer', link: 'casino', sample: { ...ME, offerShort: '50 free spins with your first deposit.', offerLine: 'Make your first deposit and get **50 free spins on Thunder Herd**.' },
+  },
+  {
+    id: 'series-week', group: 'First week', name: 'Day 7: Your first week', when: 'A week after sign-up, if they have deposited', cat: 'news', hero: 'art/banners/vip-match.jpg?v=2', sticker: 'Week one',
+    subject: 'Your first week at Raw Casino', preheader: 'Here’s where you are, and what’s next.', heading: 'Your first week',
+    body: 'Thanks for playing with us, {{name}}. Here’s where you are:', rows: [['VIP level', '{{level}}'], ['Rakeback rate', '{{rakeback}}'], ['Next level', '{{nextLine}}']],
+    cta: 'Keep playing', link: 'casino', note: 'Tip: Originals count double towards your next level.', sample: { ...ME, level: 'Bronze 3', rakeback: '0.6%', nextLine: '62% of the way there' },
+  },
+  // ------------------------------------------------------------------ partners
+  {
+    id: 'partner-invite', group: 'Partners', name: 'Partner invite', when: 'Staff invite an affiliate to the partner area', cat: 'partner',
+    subject: 'Your Raw Casino partner area', preheader: 'Set your password to see your links, players and earnings.', heading: 'Welcome aboard, {{name}}',
+    body: 'Set your password to open your partner area: your links, players, earnings and banners.', cta: 'Set my password', link: '{{link}}', note: 'The link works for 7 days.',
+    sample: { name: 'Crypto Reviews', link: '' },
+  },
+  {
+    id: 'partner-code', group: 'Partners', name: 'Partner reset code', when: 'A partner asks to reset their password', cat: 'partner', locked: true,
+    subject: '{{code}} is your partner area code', preheader: 'It works for 15 minutes.', heading: 'Reset your partner password', body: 'Enter this code to choose a new password.',
+    code: true, codeNote: 'Works for 15 minutes', sample: { code: '731 058' },
+  },
+];
+export const emailDef = (id: string) => EMAILS.find((e) => e.id === id);
+void site;
+
+// ------------------------------------------------------------------ rendering
+
+/** the house look (the lobby's tokens) */
+const C = { bg: '#0e1318', card: '#191f24', s2: '#222a31', line: '#2a333b', text: '#f0f2f4', text2: '#abbdcb', muted: '#7a8f9e', cta: '#7b5cff' };
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const VAR = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+/** true when every variable the text uses has a value (a line with an empty one is left out) */
+const filled = (s: string, v: Record<string, string>) => [...s.matchAll(VAR)].every((m) => (v[m[1]!] ?? '').trim() !== '');
+const fill = (s: string, v: Record<string, string>) => s.replace(VAR, (_, k: string) => v[k] ?? '');
+/** **bold** to <strong>, after escaping */
+const inline = (s: string, v: Record<string, string>) =>
+  escHtml(fill(s, v)).replace(/\*\*(.+?)\*\*/g, `<strong style="color:${C.text};font-weight:700">$1</strong>`);
+const plain = (s: string, v: Record<string, string>) => fill(s, v).replace(/\*\*(.+?)\*\*/g, '$1');
+const EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s*/u;
+
+export interface RenderCtx {
+  /** the site's address, for links and images (no trailing slash); empty: relative (back-office preview) */
+  site: string;
+  /** a one-click link that turns this kind of email off (marketing emails) */
+  unsubUrl?: string;
+}
+export interface Rendered {
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/** an email's content with staff changes applied */
+export function emailContent(def: EmailDef, ov?: EmailOverride) {
+  const pick = (k: (typeof EDITABLE)[number]) => (ov?.[k] !== undefined && String(ov[k]).trim() !== '' ? String(ov[k]) : (def[k] ?? ''));
+  return { ...def, subject: pick('subject'), preheader: pick('preheader'), heading: pick('heading'), body: pick('body'), cta: pick('cta') };
+}
+
+const abs = (ctx: RenderCtx, path: string) => (/^https?:\/\//.test(path) ? path : `${ctx.site}/${path.replace(/^\/+/, '')}`);
+const catWord: Record<MailCat, string> = { account: 'account', money: 'account', partner: 'partner', rewards: 'rewards and VIP', tours: 'tournament', boosts: 'supercharge', news: 'tips and news' };
+
+/** the finished email: subject, HTML (tables and inline styles, so every inbox shows it the same) and a plain-text copy */
+export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: RenderCtx, ov?: EmailOverride): Rendered {
+  const d = emailContent(defIn, ov);
+  const v = { ...vars };
+  const subject = plain(d.subject, v).replace(/\s+/g, ' ').trim();
+  const pre = plain(d.preheader, v).replace(/\s+/g, ' ').trim();
+  const heading = plain(d.heading, v);
+  const heroPath = d.hero ? fill(d.hero, v) : '';
+  const sticker = d.sticker ? plain(d.sticker, v) : '';
+  const linkRaw = d.link === undefined ? undefined : fill(d.link, v);
+  const href = linkRaw === undefined ? '' : abs(ctx, linkRaw);
+  const cta = d.cta && filled(d.cta, v) ? plain(d.cta, v) : '';
+  const settings = abs(ctx, 'settings');
+
+  // body blocks: paragraphs, and runs of "- " lines as a list
+  const blocks: ({ p: string } | { li: string[] })[] = [];
+  for (const para of d.body.split(/\n\s*\n/)) {
+    const lines = para.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    if (lines.every((l) => l.startsWith('- '))) {
+      const li = lines.map((l) => l.slice(2)).filter((l) => filled(l, v));
+      if (li.length) blocks.push({ li });
+    } else if (filled(para, v)) blocks.push({ p: lines.join(' ') });
+  }
+  const rows = (d.rows ?? []).filter(([, val]) => filled(val, v));
+
+  // ---- HTML
+  const p = (s: string, mt = 0) => `<p style="margin:${mt}px 0 0;font:16px/1.6 ${FONT};color:${C.text2}">${s}</p>`;
+  const bodyHtml = blocks
+    .map((b, i) => {
+      if ('p' in b) return p(inline(b.p, v), i ? 16 : 0);
+      const items = b.li
+        .map((l) => {
+          const m = EMOJI.exec(l);
+          const icon = m ? m[1]! : '•';
+          const rest = m ? l.slice(m[0].length) : l;
+          return `<tr><td width="44" valign="top" style="padding:0 14px 12px 0"><div style="width:40px;height:40px;line-height:40px;text-align:center;border-radius:10px;background:${C.s2};font-size:${m ? 20 : 18}px;color:${C.text2}">${escHtml(icon)}</div></td><td valign="middle" style="padding:0 0 12px;font:15px/1.5 ${FONT};color:${C.text2}">${inline(rest, v)}</td></tr>`;
+        })
+        .join('');
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${i ? 20 : 0}px">${items}</table>`;
+    })
+    .join('');
+  const codeHtml = d.code
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td align="center" style="padding:24px 16px;background:${C.bg};border:1px solid ${C.line};border-radius:14px">
+        <div style="font:600 12px/1 ${FONT};color:${C.muted};letter-spacing:.4px">Your code</div>
+        <div style="margin-top:12px;font:800 40px/1 'SF Mono',Menlo,Consolas,'Roboto Mono',monospace;letter-spacing:10px;color:${C.text}">${escHtml(String(v.code ?? '').replace(/\s+/g, ''))}</div>
+        ${d.codeNote ? `<div style="margin-top:12px;font:13px/1 ${FONT};color:${C.muted}">${escHtml(d.codeNote)}</div>` : ''}
+      </td></tr></table>`
+    : '';
+  const rowsHtml = rows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;background:${C.bg};border:1px solid ${C.line};border-radius:14px">${rows
+        .map(([k, val], i) => `<tr><td style="padding:14px 18px;${i ? `border-top:1px solid ${C.line};` : ''}font:14px/1.4 ${FONT};color:${C.muted}">${escHtml(k)}</td><td align="right" style="padding:14px 18px;${i ? `border-top:1px solid ${C.line};` : ''}font:600 14px/1.4 ${FONT};color:${C.text}">${inline(val, v)}</td></tr>`)
+        .join('')}</table>`
+    : '';
+  const ctaHtml =
+    cta && linkRaw !== undefined
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px"><tr><td align="center" bgcolor="${C.cta}" style="border-radius:10px;background:${C.cta}"><a href="${escHtml(href)}" target="_blank" style="display:inline-block;padding:15px 30px;font:700 15px/1 ${FONT};color:#ffffff;text-decoration:none;border-radius:10px">${escHtml(cta)}</a></td></tr></table>`
+      : '';
+  const noteHtml = d.note && filled(d.note, v) ? `<p style="margin:24px 0 0;padding-top:20px;border-top:1px solid ${C.line};font:13px/1.55 ${FONT};color:${C.muted}">${inline(d.note, v)}</p>` : '';
+  const stickerHtml = sticker
+    ? `<span style="display:inline-block;padding:6px 11px;border-radius:999px;background:rgba(14,19,24,.72);border:1px solid rgba(240,242,244,.18);font:700 12px/1 ${FONT};color:${C.text}">${escHtml(sticker)}</span>`
+    : '';
+  const head = heroPath
+    ? // the lobby banner: art behind, words on its dark left side (inboxes without background images get the plain card colour)
+      `<tr><td class="hero" background="${escHtml(abs(ctx, heroPath))}" bgcolor="${C.card}" valign="bottom" style="height:240px;padding:0;background-color:${C.card};background-image:url('${escHtml(abs(ctx, heroPath))}');background-size:cover;background-position:right center;border-radius:16px 16px 0 0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="hero-in" style="padding:28px 32px">${stickerHtml}
+          <h1 class="hero-h" style="margin:${sticker ? 14 : 0}px 0 0;max-width:330px;font:800 30px/1.15 ${FONT};color:#ffffff;letter-spacing:-.3px;text-shadow:0 2px 14px rgba(0,0,0,.55)">${escHtml(heading)}</h1>
+        </td></tr></table></td></tr>`
+    : `<tr><td style="padding:32px 32px 0">${stickerHtml}<h1 style="margin:${sticker ? 14 : 0}px 0 0;font:800 26px/1.2 ${FONT};color:${C.text};letter-spacing:-.2px">${escHtml(heading)}</h1></td></tr>`;
+  const optOut = ALWAYS_SENT.includes(d.cat)
+    ? `You’re getting this because it’s about your Raw Casino ${catWord[d.cat]}.`
+    : `You’re getting ${catWord[d.cat]} emails from Raw Casino. <a href="${escHtml(ctx.unsubUrl ?? settings)}" style="color:${C.text2};text-decoration:underline">Turn these off</a> or <a href="${escHtml(settings)}" style="color:${C.text2};text-decoration:underline">choose your emails</a>.`;
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escHtml(subject)}</title>
+<style>body{margin:0;padding:0;background:${C.bg}}a{color:${C.text2}}@media (max-width:520px){.wrap{padding:16px 8px!important}.pad{padding:24px 20px!important}.hero{height:200px!important;background-position:72% center!important}.hero-in{padding:22px 20px!important}.hero-h{font-size:25px!important;max-width:230px!important}}</style></head>
+<body style="margin:0;padding:0;background:${C.bg}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.bg}">${escHtml(pre)}${'&#8204;&nbsp;'.repeat(40)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.bg}" style="background:${C.bg}"><tr><td class="wrap" align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+<tr><td style="padding:0 4px 20px"><a href="${escHtml(abs(ctx, ''))}" target="_blank"><img src="${escHtml(abs(ctx, 'brand/raw-casino-logo.png'))}" width="78" height="48" alt="Raw Casino" style="display:block;border:0;width:78px;height:48px"></a></td></tr>
+<tr><td bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${head}
+<tr><td class="pad" style="padding:${heroPath ? 28 : 16}px 32px 32px">${bodyHtml}${codeHtml}${rowsHtml}${ctaHtml}${noteHtml}</td></tr>
+</table></td></tr>
+<tr><td style="padding:24px 8px 0;font:12px/1.6 ${FONT};color:${C.muted}">${optOut}<br><br>18+ only. Please play responsibly. <a href="${escHtml(abs(ctx, 'guides'))}" style="color:${C.text2};text-decoration:underline">Help and guides</a></td></tr>
+</table></td></tr></table></body></html>`;
+
+  // ---- text
+  const t: string[] = [heading, ''];
+  for (const b of blocks) {
+    if ('p' in b) t.push(plain(b.p, v), '');
+    else t.push(...b.li.map((l) => `• ${plain(l, v).replace(EMOJI, '')}`), '');
+  }
+  if (d.code) t.push(`Your code: ${String(v.code ?? '').replace(/\s+/g, '')}${d.codeNote ? ` (${d.codeNote.toLowerCase()})` : ''}`, '');
+  for (const [k, val] of rows) t.push(`${k}: ${plain(val, v)}`);
+  if (rows.length) t.push('');
+  if (cta && linkRaw !== undefined) t.push(`${cta}: ${href}`, '');
+  if (d.note && filled(d.note, v)) t.push(plain(d.note, v), '');
+  t.push('—', ALWAYS_SENT.includes(d.cat) ? `Raw Casino · 18+ · Play responsibly` : `Turn these emails off: ${ctx.unsubUrl ?? settings}`);
+  return { subject, html, text: t.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n' };
+}
+
+/** "482913" → "482 913" (easier to read in the subject line) */
+export const spacedCode = (c: string) => (c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c);

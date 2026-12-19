@@ -3335,7 +3335,7 @@ async function playerPage(id: string, tab = 'overview') {
   }));
   const msgBox = document.querySelector<HTMLElement>('[data-p3-msgs]');
   if (msgBox) void call<{ at: number; title: string; body: string; channels: string[]; by: string; email?: { status: string } }[]>('playerMessages', { id }).then((rows) => {
-    msgBox.innerHTML = rows.length ? `<ul class="p3-notes">${rows.map((r) => `<li><small class="muted">${esc(r.by)} · ${dateTime(r.at)} · ${r.channels.map((c) => (c === 'site' ? 'On the site' : `Email${r.email?.status === 'queued' ? ' (queued)' : r.email?.status === 'no-email' ? ' (no address)' : ''}`)).join(' + ')}</small><p><b>${esc(r.title)}</b><br>${esc(r.body)}</p></li>`).join('')}</ul>` : '<div class="empty small">No messages sent yet.</div>';
+    msgBox.innerHTML = rows.length ? `<ul class="p3-notes">${rows.map((r) => `<li><small class="muted">${esc(r.by)} · ${dateTime(r.at)} · ${r.channels.map((c) => (c === 'site' ? 'On the site' : `Email${r.email?.status === 'queued' ? ' (queued)' : r.email?.status === 'failed' ? ' (didn’t send)' : r.email?.status === 'no-email' ? ' (no address)' : ''}`)).join(' + ')}</small><p><b>${esc(r.title)}</b><br>${esc(r.body)}</p></li>`).join('')}</ul>` : '<div class="empty small">No messages sent yet.</div>';
   }).catch(() => (msgBox.innerHTML = '<div class="empty small">Couldn’t load messages.</div>'));
   $$('[data-chatmute]').forEach((cb) => cb.addEventListener('click', async () => {
     if ((p.chatMute?.until ?? 0) > Date.now()) {
@@ -3752,7 +3752,7 @@ async function messagePlayer(id: string, name: string, email: string | undefined
     try {
       const r = await call<{ email?: { status: string } }>('sendMessage', { id, title: f.get('title'), body: f.get('body'), link: f.get('link') || undefined, channels });
       close();
-      toast(channels.includes('site') ? (online ? 'Sent: it pops up for them now' : 'Sent: it waits in their notifications') : r.email?.status === 'queued' ? 'Email queued: it sends once the provider is connected' : 'Sent', 'ok');
+      toast(channels.includes('site') ? (online ? 'Sent: it pops up for them now' : 'Sent: it waits in their notifications') : r.email?.status === 'queued' ? 'Email queued: it sends once the provider is connected' : r.email?.status === 'failed' ? 'Saved, but the email didn’t send: see the alert in Home' : 'Sent', 'ok');
       after?.();
     } catch (er) {
       toast(errMsg(er), 'err');

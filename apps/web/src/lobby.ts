@@ -17,7 +17,7 @@ import './lobby.css';
 import './replay.css';
 import { recordStage, type RoundRec } from './replay.js';
 import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
-import type { GameEntry } from '../../../packages/platform/src/types.js';
+import { gotwOf, type GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
 import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, DEFAULT_HOME, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
 import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, mergeSeo, pageSeo, pathOf, plain, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
@@ -204,21 +204,7 @@ if (!state.player) {
 
 /** a game is NEW for its first 7 days after release */
 const NEW_DAYS = 7;
-/**
- * Game of the Week: a different game every 7 days (weeks start Monday, UTC), round-robin through this list.
- * Games that aren't live, or have no banner art, are skipped.
- */
-const GOTW_ROTA = ['thunder-wheel', 'lantern-lode', 'roulette', 'blackjack', 'crash', 'chicken', 'craps', 'plinko', 'dice', 'wheel'];
-const GOTW_FROM = Date.UTC(2026, 11, 14); // a Monday: the week Power Monger opened the rota
-function gotwId(at = Date.now()): string {
-  const pool = GOTW_ROTA.filter((id) => {
-    const g = state.games.find((x) => x.id === id);
-    return g && g.status === 'live' && (g.promo || g.hero || g.banner);
-  });
-  if (!pool.length) return 'thunder-wheel';
-  const week = Math.floor((at - GOTW_FROM) / (7 * 86_400_000));
-  return pool[((week % pool.length) + pool.length) % pool.length]!;
-}
+const gotwId = (at = Date.now()): string => gotwOf(state.games as never, at);
 const isNew = (g: { releasedAt?: string; status?: string }) => g.status !== 'disabled' && Date.now() - (Date.parse(String(g.releasedAt ?? '')) || 0) < NEW_DAYS * 86_400_000;
 const byId = (id: string) => state.games.find((g) => g.id === id);
 
@@ -5349,18 +5335,25 @@ function phoneCard(card: (title: string, body: string, foot?: string, chip?: str
   );
 }
 
-/** emails we send that a player can switch off: reminders before tournaments they've joined */
-let mailPrefs: { tours: boolean; boosts: boolean; email: boolean } | null = null;
+/** emails we send that a player can switch off (codes, security and money emails always go) */
+type MailKey = 'tours' | 'boosts' | 'rewards' | 'news';
+const MAIL_ROWS: [MailKey, string, string][] = [
+  ['rewards', 'Rewards and VIP', 'Free spins, gifts, level-ups and friends who join with your link.'],
+  ['boosts', 'Supercharges', 'When a boost goes live, like double rakeback.'],
+  ['tours', 'Tournaments', 'A heads-up before a tournament you’ve joined starts, and your result.'],
+  ['news', 'Tips and news', 'Getting started, new games and what’s on.'],
+];
+let mailPrefs: (Record<MailKey, boolean> & { email: boolean }) | null = null;
 function mailCard(card: (title: string, body: string, foot?: string, chip?: string) => string) {
   if (!mailPrefs) {
-    void state.api.call<{ tours: boolean; boosts: boolean; email: boolean }>('lobby', 'myMailPrefs', { playerId: state.player }).then((r) => {
-      mailPrefs = r;
+    void state.api.call<Record<MailKey, boolean> & { email: boolean }>('lobby', 'myMailPrefs', { playerId: state.player }).then((r) => {
+      mailPrefs = { ...({ tours: true, boosts: true, rewards: true, news: true } as Record<MailKey, boolean>), ...r };
       if (state.view === 'settings') renderContent();
     }).catch(() => undefined);
-    return card('Email reminders', '<p class="st-p">Loading…</p>');
+    return card('Emails', '<p class="st-p">Loading…</p>');
   }
-  const row = (key: 'tours' | 'boosts', title: string, text: string) => `<div class="st-mrow"><span><b>${title}</b><small>${text}</small></span><button class="st-toggle ${mailPrefs![key] ? 'on' : ''}" data-mail-pref="${key}" role="switch" aria-checked="${mailPrefs![key]}"><span></span>${mailPrefs![key] ? 'On' : 'Off'}</button></div>`;
-  return card('Email reminders', row('tours', 'Tournaments', 'An email 10 minutes before a tournament you’ve joined starts.') + row('boosts', 'Supercharged', 'An email when a boost starts, like double rakeback.'));
+  const row = (key: MailKey, title: string, text: string) => `<div class="st-mrow"><span><b>${title}</b><small>${text}</small></span><button class="st-toggle ${mailPrefs![key] ? 'on' : ''}" data-mail-pref="${key}" role="switch" aria-checked="${mailPrefs![key]}"><span></span>${mailPrefs![key] ? 'On' : 'Off'}</button></div>`;
+  return card('Emails', MAIL_ROWS.map(([k, t, x]) => row(k, t, x)).join(''), '<span class="st-note">Emails about your account, security and money always come through.</span>');
 }
 
 /** play limits on a real account: deposits, wagering and losses per day, week and month, kept on the server */
@@ -5804,11 +5797,11 @@ async function boot() {
     }
     const mp = t.closest<HTMLElement>('[data-mail-pref]');
     if (mp && mailPrefs) {
-      const key = mp.dataset.mailPref as 'tours' | 'boosts';
+      const key = mp.dataset.mailPref as MailKey;
       const next = !mailPrefs[key];
       mailPrefs = { ...mailPrefs, [key]: next };
       renderContent();
-      const what = key === 'tours' ? 'Tournament reminders' : 'Boost emails';
+      const what = `${MAIL_ROWS.find((r) => r[0] === key)?.[1] ?? 'These'} emails`;
       void state.api.call('lobby', 'setMailPrefs', { playerId: state.player, prefs: { [key]: next } }).then(() => toast(`${what} are ${next ? 'on' : 'off'}.`, 'ok')).catch((e) => toast(errMsg(e), 'err'));
       return;
     }

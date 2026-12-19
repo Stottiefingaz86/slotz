@@ -31,6 +31,21 @@ export interface Limits {
 /** games settled from the player's seeds alone, with no pre-simulated books */
 export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'];
 
+/**
+ * Game of the Week: a different game every 7 days (weeks start Monday, UTC), round-robin through this list.
+ * Games that aren't live, or have no banner art, are skipped.
+ */
+export const GOTW_ROTA = ['thunder-wheel', 'lantern-lode', 'roulette', 'blackjack', 'crash', 'chicken', 'craps', 'plinko', 'dice', 'wheel'];
+const GOTW_FROM = Date.UTC(2026, 11, 14); // a Monday: the week Power Monger opened the rota
+export function gotwOf(games: { id: string; status?: string; promo?: string; hero?: string; banner?: string }[], at = Date.now()): string {
+  const pool = GOTW_ROTA.filter((id) => {
+    const g = games.find((x) => x.id === id);
+    return g && g.status === 'live' && (g.promo || g.hero || g.banner);
+  });
+  if (!pool.length) return 'thunder-wheel';
+  const week = Math.floor((at - GOTW_FROM) / (7 * 86_400_000));
+  return pool[((week % pool.length) + pool.length) % pool.length]!;
+}
 export interface GameEntry {
   id: string;
   name: string;
@@ -143,7 +158,7 @@ export interface Player {
   /** missions: the tier a week's missions were set at (fixed for the week once seen) */
   missionWeek?: { week: number; tier: string };
   /** emails the player has turned off (on unless set to false) */
-  mailPrefs?: { tours?: boolean; boosts?: boolean };
+  mailPrefs?: { tours?: boolean; boosts?: boolean; rewards?: boolean; news?: boolean };
   /** survey thank-yous earned before the email was confirmed: paid the moment it is (survey id → the reward) */
   heldRewards?: Record<string, { usd?: number; spins?: { gameId: string; count: number; betUsd: number; days: number }; title: string; at: number }>;
   /** casino accounts (Real Site): login email, password hash and salt, display name; test accounts are made in the back office */
@@ -999,7 +1014,9 @@ export interface Campaign {
   createdAt: number;
   by: string;
   sentAt?: number;
-  stats: { players: number; cashUsd: number; spins: number };
+  /** players are emailed about their reward unless this is set (Marketing → Emails → Campaign gift has the wording) */
+  emailOff?: boolean;
+  stats: { players: number; cashUsd: number; spins: number; emailed?: number };
 }
 
 /** a window when levelling up pays more (the level-up bonus ×N) or goes faster (wagering counts ×N towards VIP) */
@@ -1044,6 +1061,8 @@ export interface Settings {
   /** how each tier's missions scale from Bronze: wager targets, counts (rounds, wins) and rewards */
   missionScale?: Record<string, import('./loyalty.js').MissionScale>;
   levelBoosts?: LevelBoost[];
+  /** player emails as staff changed them (Marketing → Emails): wording, and off for the ones that can be switched off */
+  emails?: Record<string, import('./emails.js').EmailOverride>;
   /** players with a VIP keep target, checked by the alerts sweep (few: VIP Matches) */
   vipWatch?: string[];
   id: 'global';
@@ -1121,7 +1140,7 @@ export interface StaffMessage {
   /** the staff member who sent it */
   by: string;
   /** email: waiting for the email provider, or no address on the account */
-  email?: { to?: string; status: 'queued' | 'sent' | 'no-email' };
+  email?: { to?: string; status: 'queued' | 'sent' | 'failed' | 'no-email' };
 }
 export interface Collections {
   operators: Operator;
