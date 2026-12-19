@@ -421,4 +421,24 @@ describe('segments and campaigns', () => {
     const alerts = await p.store.list('alerts', { limit: 50 });
     expect(alerts.some((a) => a.rule === 'surveySent' && a.title.includes('For whales'))).toBe(true);
   });
+  it('asks follow-ups only when their answer was given, and can thank players with free spins', async () => {
+    const p = await setup();
+    await p.upsertGame({ id: 'dice', name: 'Dice', studio: 'Raw Originals', mechanic: 'dice', tags: ['originals'], grid: '—', volatility: 'x', maxWinX: 9900, rtpVariants: { '96': 0.99 }, url: 'games/dice/', releasedAt: '2026-12-18', status: 'live', description: 't' });
+    const sv = await p.saveSurvey({ title: 'Deep dive', rewardSpins: { gameId: 'dice', count: 10, betUsd: 0.2, days: 7 }, questions: [
+      { id: 'bad', type: 'choice', text: 'Had a bad experience?', choices: ['Yes', 'No'], required: true },
+      { id: 'what', type: 'text', text: 'What happened?', required: true, showIf: { q: 'bad', is: 'Yes' } },
+      { id: 'trust', type: 'rating', text: 'How much do you trust us?', required: true, topic: 'trust' },
+    ] } as never, 'boss');
+    expect(sv.questions[1]!.showIf).toEqual({ q: 'bad', is: 'Yes' });
+    await expect(p.saveSurvey({ title: 'x', questions: [{ id: 'a', type: 'text', text: 'Why?', required: true, showIf: { q: 'nope', is: 'Yes' } }] } as never, 'boss')).rejects.toThrow(/follows up/);
+    await p.setSurveyStatus(sv.id, 'live', 'boss', true);
+    // "No": the follow-up isn't asked, so it isn't required
+    const r = await p.answerSurvey(HOUSE, ext, sv.id, { bad: 'No', trust: 4 });
+    expect(r.spins).toBe(10);
+    const out = await p.surveyResults(sv.id);
+    expect(out.questions[1]!.n).toBe(0);
+    const cx = await p.cxReport(30);
+    expect(cx.drivers.find((d) => d.key === 'trust')?.avg).toBe(4);
+    expect(cx.basis.enough).toBe(false); // one answer is an early read
+  });
 });

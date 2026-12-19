@@ -334,6 +334,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
   vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
   segments: A('read', (p) => p.segmentsWithCounts()),
+  breakdown: A('read', (p, a) => p.breakdown(Number(a.days ?? 30), String(a.by ?? 'vip'))),
   cxReport: A('read', (p, a) => p.cxReport(Number(a.days ?? 30))),
   surveys: A('read', (p) => p.surveys()),
   saveSurvey: A('marketing:write', (p, a, c) => p.saveSurvey((a.survey ?? {}) as never, c.user!.email)),

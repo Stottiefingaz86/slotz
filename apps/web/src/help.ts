@@ -61,6 +61,11 @@ export const HELP: Record<string, HelpPage> = {
     how: ['Hold is GGR as a share of everything wagered. Over time it should sit close to “Expected” (100% minus the games’ RTP).', 'Unit economics shows what each player is worth: per active player (ARPU), per paying player (ARPPU) and per depositor over their lifetime (LTV).', 'Health checks flag what needs a look in red: RTP running hot, bonuses above 35% of GGR, or a few players carrying most of the revenue.'],
     tour: [KPIS('Revenue and money first, players and growth below. Arrows compare with the period before.'), { sel: '[data-bi-hold]', title: 'Hold', text: 'Day by day against what the games are set to keep. Short spikes are normal; a long gap is worth a look.' }],
   },
+  breakdown: {
+    area: 'Insights', title: 'Breakdown',
+    what: 'Every number split by VIP level, device, country, where players came from, or lifecycle stage: deposits (count, total, average size, per depositor), play (rounds, turnover, average and typical bet, biggest bet, games per player), revenue (GGR, hold, per player and per depositor) and happiness (chat mood, NPS).',
+    how: ['Pick the split on the left and the view on the right. Hover a column name to see how it’s worked out.', 'Average bet is pulled up by a few big bets; Typical bet (the median) shows what most bets look like.', 'Every figure is added up from the real-money rounds and completed payments themselves, refreshed every minute. Test accounts are left out.'],
+  },
   cx: {
     area: 'Insights', title: 'Player experience',
     what: 'Are players happy, and what do they do? Happiness (0–100) combines NPS and satisfaction from surveys with the mood of what players say in chat. Below it: scores by VIP level, how players play, when they play and their favourite games.',

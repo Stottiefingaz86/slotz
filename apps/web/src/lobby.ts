@@ -2891,6 +2891,35 @@ function crm(type: 'page.viewed' | 'game.clicked' | 'promo.clicked', data: Recor
   if (!state.player) return;
   void state.api.call('lobby', 'track', { playerId: state.player, type, data }).catch(() => undefined);
 }
+/** what the back office last set for the lobby (content, brand, games); a change reloads them in place */
+let siteRev = '';
+let sitePending = false;
+async function refreshSite() {
+  // never under a player's feet: in a game, the lobby catches up when they come back
+  if (current) return void (sitePending = true);
+  sitePending = false;
+  try {
+    const [d, ct] = await Promise.all([
+      state.api.call<{ studio: string; brand?: Brand; currencies: string[]; games: LobbyGame[] }>('lobby', 'games', { playerId: state.player }),
+      state.api.call<Content>('lobby', 'content').catch(() => null),
+    ]);
+    if (ct) content = ct;
+    if (d.brand) {
+      applyBrand(d.brand, './');
+      const mk = d.brand.mark ?? d.brand.logo;
+      state.mark = /^(data:|https?:)/.test(mk) ? mk : `./${mk}`;
+      state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
+    }
+    state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
+    $('[data-feed]').hidden = content.feed?.on === false;
+    renderFooter();
+    renderTop();
+    if (!document.querySelector('body > .modal')) renderContent();
+  } catch {
+    /* next minute */
+  }
+}
+
 /**
  * The heartbeat while the page is open and in view: where the player is (page or game) and on what, so staff can
  * see who is on the site right now. Once a minute, and straight away when they move; nothing while the tab is hidden.
@@ -2904,7 +2933,14 @@ function ping(force = false) {
   if (!force && key === lastPing && Date.now() - lastPingAt < 55_000) return;
   lastPing = key;
   lastPingAt = Date.now();
-  void state.api.call('lobby', 'ping', { playerId: state.player, data }).catch(() => undefined);
+  void state.api
+    .call<{ ok: boolean; survey?: string | null }>('lobby', 'ping', { playerId: state.player, data })
+    .then((r) => {
+      // a survey sent while they're here: fetch it and offer it (it waits until they're out of a game)
+      if (r?.survey && survey?.id !== r.survey) void loadSurvey();
+      if (sitePending && !current) void refreshSite();
+    })
+    .catch(() => undefined);
 }
 setInterval(() => ping(), 15_000);
 /** usernames used to be kept only in this browser: send one the server hasn't got (once), so races, chat and the
@@ -4251,11 +4287,18 @@ async function checkDeposits() {
   }
 }
 // ------------------------------------------------------------------ surveys: one question at a time, from the back office
-type SvQ = { id: string; type: 'nps' | 'rating' | 'choice' | 'multi' | 'text'; text: string; choices?: string[]; required: boolean };
-type MySurvey = { id: string; title: string; intro: string | null; questions: SvQ[]; rewardUsd: number };
+type SvQ = { id: string; type: 'nps' | 'rating' | 'choice' | 'multi' | 'text'; text: string; choices?: string[]; required: boolean; showIf?: { q: string; is: string } };
+type MySurvey = { id: string; title: string; intro: string | null; questions: SvQ[]; rewardUsd: number; rewardSpins?: { count: number; gameId: string } | null };
 let survey: MySurvey | null = null;
+let surveyWatch = false;
 /** a live survey for this player: a note in the bell, and once per visit a gentle toast a little after the lobby opens */
 async function loadSurvey() {
+  // a survey sent while the lobby is open turns up without a reload: checked again every few minutes and on coming back to the tab
+  if (!surveyWatch) {
+    surveyWatch = true;
+    setInterval(() => !survey && document.visibilityState === 'visible' && void loadSurvey(), 3 * 60_000);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && !survey && void loadSurvey());
+  }
   if (!signedIn()) return;
   try {
     survey = await state.api.call<MySurvey | null>('lobby', 'mySurvey', { playerId: state.player });
@@ -4264,7 +4307,7 @@ async function loadSurvey() {
   }
   if (!survey) return;
   const sv = survey;
-  const gift = sv.rewardUsd ? ` and get $${sv.rewardUsd}` : '';
+  const gift = sv.rewardUsd ? ` and get $${sv.rewardUsd}` : sv.rewardSpins ? ` and get ${sv.rewardSpins.count} free spins` : '';
   addNote({ id: `survey-${sv.id}`, kind: 'promo', title: sv.title, body: `${sv.questions.length} quick question${sv.questions.length === 1 ? '' : 's'}${gift ? `. Answer${gift}` : ''}.`, go: 'data-survey-open' });
   syncBell();
   let shown = '';
@@ -4279,7 +4322,13 @@ async function loadSurvey() {
   } catch {
     /* private mode */
   }
-  setTimeout(() => toast(`${sv.questions.length} quick question${sv.questions.length === 1 ? '' : 's'}${gift}. It takes a minute.`, 'info', { title: sv.title, action: { label: 'Start', run: () => openSurvey() } }), 6000);
+  // a pop-up of its own, once per visit, but never over a game or another pop-up: it waits for a quiet moment
+  const offer = (tries = 0) => {
+    if (survey?.id !== sv.id) return;
+    if (current || document.querySelector('body > .modal') || document.hidden) return void (tries < 40 && setTimeout(() => offer(tries + 1), 15_000));
+    openSurvey();
+  };
+  setTimeout(offer, 3000);
 }
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.1l-5.6 3 1.1-6.3L2.9 9.4l6.3-.9z"/></svg>';
 function openSurvey() {
@@ -4297,13 +4346,15 @@ function openSurvey() {
   });
   panel.classList.add('sv-panel');
   const box = panel.querySelector<HTMLElement>('[data-sv]')!;
-  const n = sv.questions.length;
+  // follow-ups only count when their answer was given: the progress and the questions shown follow what they picked
+  const asked = (q: SvQ) => !q.showIf || answers[q.showIf.q] === q.showIf.is;
+  const list = () => sv.questions.filter(asked);
   const has = (q: SvQ) => {
     const v = answers[q.id];
     return !(v === undefined || v === '' || (Array.isArray(v) && !v.length));
   };
   const next = () => {
-    if (step < n - 1) {
+    if (step < list().length - 1) {
       step++;
       draw();
     } else void submit();
@@ -4311,14 +4362,16 @@ function openSurvey() {
   const draw = () => {
     if (step < 0) {
       box.innerHTML = `<div class="sv-intro"><span class="lo-ic">${svg('heart')}</span><h2>${esc(sv.title)}</h2><p>${esc(sv.intro ?? 'We read every answer. It helps us make Raw Casino better for you.')}</p>
-        <div class="sv-meta"><span>${n} question${n === 1 ? '' : 's'}</span><span>About ${Math.max(1, Math.round(n * 0.3))} minute${n > 4 ? 's' : ''}</span>${sv.rewardUsd ? `<span class="sv-gift">$${sv.rewardUsd} when you finish</span>` : ''}</div>
+        <div class="sv-meta"><span>${list().length} question${list().length === 1 ? '' : 's'}</span><span>About ${Math.max(1, Math.round(list().length * 0.25))} minute${list().length > 5 ? 's' : ''}</span>${sv.rewardUsd ? `<span class="sv-gift">$${sv.rewardUsd} when you finish</span>` : ''}${sv.rewardSpins ? `<span class="sv-gift">${sv.rewardSpins.count} free spins when you finish</span>` : ''}</div>
         <div class="lo-btns"><button class="lo-cancel" data-sv-later>Not now</button><button class="lo-go" data-sv-start>Start</button></div>
         <p class="sv-safe">${svg('shield')} We never ask for your password, codes, card details or seed phrase in a survey.</p></div>`;
       box.querySelector('[data-sv-start]')!.addEventListener('click', next);
       box.querySelector('[data-sv-later]')!.addEventListener('click', close);
       return;
     }
-    const q = sv.questions[step]!;
+    const qs = list();
+    const n = qs.length;
+    const q = qs[step]!;
     const v = answers[q.id];
     let field = '';
     if (q.type === 'nps')
@@ -4368,10 +4421,10 @@ function openSurvey() {
     const go = box.querySelector<HTMLButtonElement>('[data-sv-next]');
     if (go) go.disabled = true;
     try {
-      const r = await state.api.call<{ ok: boolean; rewardUsd: number }>('lobby', 'answerSurvey', { playerId: state.player, id: sv.id, answers });
+      const r = await state.api.call<{ ok: boolean; rewardUsd: number; spins?: number; spinsGame?: string | null }>('lobby', 'answerSurvey', { playerId: state.player, id: sv.id, answers });
       done = true;
       survey = null;
-      box.innerHTML = `<div class="sv-intro sv-done"><span class="lo-ic">${svg('heart')}</span><h2>Thank you!</h2><p>${r.rewardUsd ? `$${r.rewardUsd} is in your balance. ` : ''}We read every answer, and it shapes what we build next.</p><div class="lo-btns one"><button class="lo-go" data-sv-close>Back to the casino</button></div></div>`;
+      box.innerHTML = `<div class="sv-intro sv-done"><span class="lo-ic">${svg('heart')}</span><h2>Thank you!</h2><p>${r.rewardUsd ? `$${r.rewardUsd} is in your balance. ` : ''}${r.spins ? `${r.spins} free spins are waiting for you${r.spinsGame ? ` on ${esc(state.games.find((g) => g.id === r.spinsGame)?.name ?? 'the game')}` : ''}. ` : ''}We read every answer, and it shapes what we build next.</p><div class="lo-btns one"><button class="lo-go" data-sv-close>Back to the casino</button></div></div>`;
       box.querySelector('[data-sv-close]')!.addEventListener('click', close);
       if (r.rewardUsd) void refreshBalances();
     } catch (e) {
@@ -4668,7 +4721,7 @@ function hidePreload() {
   }, wait);
 }
 
-type SiteStatus = { blocked?: boolean; needTerms?: boolean; maintenance: { title: string; message: string; backAt: number | null } | null; notice: { text: string; tone: 'info' | 'warning' | 'success'; link: string | null; endsAt: number | null } | null; upcoming?: { from: number; backAt: number | null } | null };
+type SiteStatus = { rev?: string; blocked?: boolean; needTerms?: boolean; maintenance: { title: string; message: string; backAt: number | null } | null; notice: { text: string; tone: 'info' | 'warning' | 'success'; link: string | null; endsAt: number | null } | null; upcoming?: { from: number; backAt: number | null } | null };
 /** the whole site closed for maintenance (System → Site status in the back office) */
 function maintenancePage(m: NonNullable<SiteStatus['maintenance']>) {
   document.body.classList.add('maint-on');
@@ -4955,7 +5008,21 @@ async function boot() {
   if (site?.blocked) return maintenancePage({ title: 'Not available where you are', message: `${state.studio} isn’t available in your country. If you think this is wrong, contact support.`, backAt: null });
   if (site?.needTerms) setTimeout(termsPrompt, 800);
   siteNotice(site?.notice ?? null, site?.upcoming ?? null);
-  setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => (x.maintenance ? location.reload() : siteNotice(x.notice, x.upcoming ?? null))).catch(() => undefined), 60_000);
+  siteRev = site?.rev ?? '';
+  // once a minute: maintenance, the notice strip, and whether anything players see was changed in the back office
+  setInterval(
+    () =>
+      void state.api
+        .call<SiteStatus>('lobby', 'siteStatus')
+        .then((x) => {
+          if (x.maintenance) return location.reload();
+          siteNotice(x.notice, x.upcoming ?? null);
+          if (x.rev && siteRev && x.rev !== siteRev) void refreshSite();
+          if (x.rev) siteRev = x.rev;
+        })
+        .catch(() => undefined),
+    60_000,
+  );
   // scratch cards always come last in every row
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
   // one balance, in dollars: players can deposit in crypto, but the balance (and every bet) is shown in $

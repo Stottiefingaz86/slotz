@@ -38,12 +38,13 @@ const EMOJI: [RegExp, number][] = [
   [/[😡🤬😠😤😭😢😞😔👎💩🤮😒🙄]/gu, -2],
 ];
 
-export type Topic = 'payments' | 'games' | 'bonuses' | 'support' | 'site';
+export type Topic = 'payments' | 'games' | 'bonuses' | 'support' | 'site' | 'trust';
 export const TOPICS: Record<Topic, { label: string; words: RegExp }> = {
   payments: { label: 'Deposits & withdrawals', words: /\b(withdraw\w*|deposit\w*|cash ?out|payout\w*|paid|pays?|payment\w*|crypto|wallet|usdt|btc|eth|kyc|verif\w*)\b/i },
   games: { label: 'Games', words: /\b(slots?|games?|spins?|rigged|rtp|bonus buy|reels?|blackjack|roulette|plinko|dice|chicken|crash game|wheel|scratch|thunder|power monger|lantern|hit rate|max win)\b/i },
   bonuses: { label: 'Bonuses & rewards', words: /\b(bonus\w*|free ?spins?|rakeback|rewards?|vip|missions?|race|rain|promo\w*|cashback|level ?up|tournaments?)\b/i },
   support: { label: 'Support', words: /\b(support|help|agent|ticket|live chat|admin|mods?|staff|respon\w*|email)\b/i },
+  trust: { label: 'Trust & fairness', words: /\b(trust\w*|fair|unfair|rigged|scam\w*|legit|honest|licen[cs]\w*|safe|safety|secure|cheat\w*|robbed|provably)\b/i },
   site: { label: 'Site working', words: /\b(lag\w*|bug\w*|glitch\w*|crash(ed|ing)|freez\w*|frozen|error|loading|slow site|broken|down|not working)\b/i },
 };
 

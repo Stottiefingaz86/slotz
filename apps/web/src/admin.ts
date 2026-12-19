@@ -131,7 +131,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  */
 const AREAS: Area[] = [
   { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Snapshot', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['reports', 'Daily reports', 'reports']] },
-  { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['bidevices', 'Devices', 'device'], ['bigeo', 'Countries', 'globe']] },
+  { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['breakdown', 'Breakdown', 'par'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['bidevices', 'Devices', 'device'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
@@ -338,6 +338,7 @@ type ChurnRep = {
   slipping: { id: string; name: string; email: string; stage: Stage; quiet: number; gap: number | null; vipLevel: number; depositsUsd: number; ngrUsd: number; monthlyUsd: number; lastDepositAt: number | null; topGame: string | null; gotWinback: boolean }[];
   slippingCount: number;
   favouriteGames: { id: string; players: number }[];
+  stickyGames: { id: string; name: string; volatility: string; players: number; returnRate: number | null }[];
   stageSegments: Record<Stage, string | null>;
   winbacks: { id: string; name: string; status: string; players: number }[];
 };
@@ -347,14 +348,17 @@ async function churnPage(filter: Stage | 'all' = 'all') {
   if (!games.length) games = await call<GameEntry[]>('games');
   const r = await call<ChurnRep>('churnReport');
   const w = can('marketing:write');
-  const fav = r.favouriteGames[0]?.id ?? games.find((g) => g.status === 'live' && g.mechanic !== 'crash')?.id ?? '';
+  // win-back spins go on the game that brings players back most, never a high-volatility one
+  const stick = r.stickyGames[0];
+  const fav = stick?.id ?? '';
+  const favWhy = stick ? `${stick.name}${stick.returnRate != null && stick.players >= 5 ? `, where ${pct(stick.returnRate)} of players come back another day` : ''} (${stick.volatility.toLowerCase()} volatility)` : 'a low-volatility game';
   // the play we'd run for each stage; every one opens as a campaign you can change before it starts
   const plays: Partial<Record<Stage, { title: string; why: string; pre: Partial<Cmp> }>> = {
-    atRisk: { title: '20 free spins, sent now', why: 'Catch them before the habit breaks: a small, instant reason to open the site, on the game they play most.', pre: { name: 'Churning: 20 free spins', kind: 'now', reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 20, betUsd: 0.5, days: 7 } } },
+    atRisk: { title: '20 free spins, sent now', why: `Catch them before the habit breaks: a small, instant reason to come back, on ${favWhy}.`, pre: { name: 'Churning: 20 free spins', kind: 'now', reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 20, betUsd: 0.5, days: 7 } } },
     lapsed: { title: '$10 cash after 30 quiet days', why: 'Goes to each player the day they reach 30 days quiet, so it keeps working without you.', pre: { name: 'Lapsed: $10 win-back', kind: 'inactive', inactiveDays: 30, reward: { type: 'cash', usd: 10 } } },
-    dormant: { title: '50 free spins after 90 quiet days', why: 'A last, bigger nudge. Spins cost less than cash and show them what’s new.', pre: { name: 'Dormant: 50 free spins', kind: 'inactive', inactiveDays: 90, reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 50, betUsd: 0.2, days: 14 } } },
+    dormant: { title: '50 free spins after 90 quiet days', why: `A last, bigger nudge. Spins cost less than cash. On ${favWhy}.`, pre: { name: 'Dormant: 50 free spins', kind: 'inactive', inactiveDays: 90, reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 50, betUsd: 0.2, days: 14 } } },
     noDeposit: { title: '$10 cash on their first deposit', why: 'They signed up but never paid in. A cash reward waiting on the first deposit gives them a reason to.', pre: { name: 'First deposit: $10 cash', kind: 'deposit', depositNo: 1, minUsd: 20, reward: { type: 'cash', usd: 10 } } },
-    new: { title: '25 free spins on their second deposit', why: 'The second deposit is where most new players are lost. Free spins make it the obvious next step.', pre: { name: 'Second deposit: 25 free spins', kind: 'deposit', depositNo: 2, minUsd: 20, reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 25, betUsd: 0.4, days: 7 } } },
+    new: { title: '25 free spins on their second deposit', why: `The second deposit is where most new players are lost. Free spins on ${stick?.name ?? 'a low-volatility game'} make it the obvious next step.`, pre: { name: 'Second deposit: 25 free spins', kind: 'deposit', depositNo: 2, minUsd: 20, reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 25, betUsd: 0.4, days: 7 } } },
   };
   const order: Stage[] = ['new', 'active', 'atRisk', 'lapsed', 'dormant', 'noDeposit'];
   const risk = r.stages.atRisk.monthlyUsd + r.stages.lapsed.monthlyUsd;
@@ -383,6 +387,9 @@ async function churnPage(filter: Stage | 'all' = 'all') {
           return `<div class="ch-play"><span class="ch-tag st-${k}">${esc(STAGES[k].label)} · ${num(r.stages[k].players)}</span><b>${esc(pl.title)}</b><p>${esc(pl.why)}</p>${w ? `<button class="btn ghost sm" data-play="${k}">Set up</button>` : ''}</div>`;
         })
         .join('')}</div></div>
+    <div class="card"><div class="card-h"><h2>Games that bring players back</h2><span class="muted small">Used for win-back spins. High-volatility games are left out: they can empty a returning player’s balance fast</span></div>
+      ${r.stickyGames.length ? `<table class="tbl"><thead><tr><th>Game</th><th>Volatility</th><th class="r">Players, 30 days</th><th class="r">Came back another day</th></tr></thead><tbody>${r.stickyGames.map((g, i) => `<tr><td><b>${esc(g.name)}</b>${i === 0 ? ' <span class="pill good">Used for win-backs</span>' : ''}</td><td>${esc(g.volatility)}</td><td class="r num">${num(g.players)}</td><td class="r num">${g.returnRate == null ? '—' : `${pct(g.returnRate)}${g.players < 5 ? ' <span class="muted small">(few players)</span>' : ''}`}</td></tr>`).join('')}</tbody></table>` : '<p class="muted cx-empty">No low or medium-volatility games are on yet.</p>'}
+    </div>
     <div class="card"><div class="card-h"><h2>Most valuable players slipping away</h2><div class="seg ch-f">${(['all', 'atRisk', 'lapsed', 'dormant'] as const).map((k) => `<button data-chf="${k}" class="${filter === k ? 'on' : ''}">${k === 'all' ? `All ${num(r.slippingCount)}` : `${esc(STAGES[k].label)} ${num(r.stages[k].depositors)}`}</button>`).join('')}</div></div>
       ${rows.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Stage</th><th class="r">Quiet</th><th class="r">Usually back every</th><th>VIP</th><th class="r">Deposited</th><th class="r">Worth a month</th><th>Plays most</th><th></th></tr></thead><tbody>${rows
         .slice(0, 50)
@@ -408,22 +415,102 @@ async function churnPage(filter: Stage | 'all' = 'all') {
   }));
 }
 
+// ------------------------------------------------------------------ Insights → Breakdown
+type BdRow = { key: string; players: number; newPlayers: number; playing: number; depositors: number; firstDeposits: number; conversion: number | null; deposits: number; depositUsd: number; avgDepositUsd: number | null; depositsPerDepositor: number | null; depositPerDepositorUsd: number | null; withdrawUsd: number; netDepositUsd: number; rounds: number; turnoverUsd: number; avgBetUsd: number | null; medianBetUsd: number | null; maxBetUsd: number | null; roundsPerPlayer: number | null; turnoverPerPlayerUsd: number | null; gamesPerPlayer: number | null; topGame: string | null; ggrUsd: number; holdPct: number | null; ggrPerPlayerUsd: number | null; ggrPerDepositorUsd: number | null; mood: number | null; moodMessages: number; nps: number | null; npsAnswers: number };
+type BdRep = { days: number; by: string; from: number; to: number; rows: BdRow[]; total: BdRow; source: { rounds: number; payments: number; sampled: boolean; chatMessages: number; surveyAnswers: number } };
+let bdBy = 'vip';
+let bdView = 'money';
+const BD_BY: [string, string][] = [['vip', 'VIP level'], ['device', 'Device'], ['country', 'Country'], ['source', 'Came from'], ['stage', 'Stage']];
+const $2 = (v: number | null) => (v == null ? '—' : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const $0 = (v: number | null) => (v == null ? '—' : usd(Math.round(v * M), true));
+/** each view: its columns (label, value, the number behind the bar if it gets one, what it means) */
+const BD_COLS: Record<string, { label: string; cols: [string, (r: BdRow) => string, ((r: BdRow) => number) | null, string][] }> = {
+  money: { label: 'Players & deposits', cols: [
+    ['Active', (r) => num(r.players), (r) => r.players, 'Played or visited in the period'],
+    ['New', (r) => num(r.newPlayers), null, 'Signed up in the period'],
+    ['Depositors', (r) => num(r.depositors), null, 'Made a deposit in the period'],
+    ['Converted', (r) => bPct(r.conversion), null, 'Depositors ÷ active players'],
+    ['First deposits', (r) => num(r.firstDeposits), null, 'Made their first ever deposit in the period'],
+    ['Deposits', (r) => num(r.deposits), null, 'Completed deposits'],
+    ['Deposited', (r) => $0(r.depositUsd), (r) => r.depositUsd, 'Total completed deposits'],
+    ['Average deposit', (r) => $2(r.avgDepositUsd), null, 'Deposited ÷ number of deposits'],
+    ['Per depositor', (r) => (r.depositsPerDepositor == null ? '—' : `${r.depositsPerDepositor} · ${$0(r.depositPerDepositorUsd)}`), null, 'Deposits each, and dollars each'],
+    ['Withdrawn', (r) => $0(r.withdrawUsd), null, 'Completed withdrawals'],
+    ['Net deposits', (r) => $0(r.netDepositUsd), null, 'Deposited − withdrawn'],
+  ] },
+  play: { label: 'Play', cols: [
+    ['Playing', (r) => num(r.playing), null, 'Played a real-money round in the period'],
+    ['Rounds', (r) => num(r.rounds), (r) => r.rounds, 'Real-money rounds'],
+    ['Turnover', (r) => $0(r.turnoverUsd), null, 'Total staked'],
+    ['Average bet', (r) => $2(r.avgBetUsd), (r) => r.avgBetUsd ?? 0, 'Turnover ÷ rounds'],
+    ['Typical bet', (r) => $2(r.medianBetUsd), null, 'The median bet: half are smaller, half bigger (not pulled up by a few big bets)'],
+    ['Biggest bet', (r) => $2(r.maxBetUsd), null, 'The largest single bet'],
+    ['Rounds each', (r) => (r.roundsPerPlayer == null ? '—' : num(r.roundsPerPlayer)), null, 'Rounds per player who played'],
+    ['Turnover each', (r) => $0(r.turnoverPerPlayerUsd), null, 'Turnover per player who played'],
+    ['Games each', (r) => (r.gamesPerPlayer == null ? '—' : String(r.gamesPerPlayer)), null, 'Different games per player who played'],
+    ['Most played', (r) => (r.topGame ? esc(gameName(r.topGame)) : '—'), null, 'The game with the most rounds'],
+  ] },
+  revenue: { label: 'Revenue', cols: [
+    ['Turnover', (r) => $0(r.turnoverUsd), null, 'Total staked'],
+    ['GGR', (r) => `<span class="${r.ggrUsd < 0 ? 'neg' : ''}">${$0(r.ggrUsd)}</span>`, (r) => Math.max(0, r.ggrUsd), 'Staked − won (before bonuses)'],
+    ['Hold', (r) => bPct(r.holdPct), null, 'GGR ÷ turnover'],
+    ['GGR per player', (r) => $2(r.ggrPerPlayerUsd), null, 'GGR ÷ active players (ARPU)'],
+    ['GGR per depositor', (r) => $2(r.ggrPerDepositorUsd), null, 'GGR ÷ depositors (ARPPU)'],
+    ['Net deposits', (r) => $0(r.netDepositUsd), null, 'Deposited − withdrawn'],
+  ] },
+  cx: { label: 'Happiness', cols: [
+    ['Active', (r) => num(r.players), null, 'Played or visited in the period'],
+    ['Chat mood', (r) => (r.mood == null ? '—' : `<span class="cx-score ${moodCls(r.mood)}">${r.mood}</span>`), (r) => r.mood ?? 0, '0 angry · 50 neutral · 100 delighted'],
+    ['Messages', (r) => num(r.moodMessages), null, 'Chat messages sent'],
+    ['NPS', (r) => (r.nps == null ? '—' : `<span class="cx-score ${npsCls(r.nps)}">${r.nps > 0 ? '+' : ''}${r.nps}</span>`), null, '−100 to +100, from survey answers'],
+    ['NPS answers', (r) => num(r.npsAnswers), null, 'Players who answered an NPS question'],
+  ] },
+};
+async function breakdownPage() {
+  title('Breakdown');
+  if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
+  const days = biDays === 0 ? 1 : biDays;
+  const r = await call<BdRep>('breakdown', { days, by: bdBy });
+  const view = BD_COLS[bdView]!;
+  const label = (k: string) => (bdBy === 'vip' ? lvName(Number(k)) : bdBy === 'stage' ? STAGES[k as Stage]?.label ?? k : bdBy === 'country' ? (k === '??' ? 'Not known' : `${flagOf(k)} ${esc(countryName(k))}`) : esc(k));
+  const barCol = view.cols.findIndex((c) => c[2]);
+  const max = barCol >= 0 ? Math.max(1, ...r.rows.map((x) => view.cols[barCol]![2]!(x))) : 1;
+  page(`
+    <div class="page-h"><p class="muted">Every number split the way you choose, ${biDays === 0 || days === 1 ? 'today so far' : `over the last ${days} days`}. Worked out from the records themselves, not estimates: each real-money round and each completed deposit and withdrawal. Test accounts are left out.</p><div class="row-btns">${biRangeBar()}<button class="btn ghost sm" data-bdcsv>${ic('download')}Download CSV</button></div></div>
+    <div class="bd-bar"><div class="seg">${BD_BY.map(([k, l]) => `<button data-bdby="${k}" class="${bdBy === k ? 'on' : ''}">${l}</button>`).join('')}</div><div class="seg">${Object.entries(BD_COLS).map(([k, v]) => `<button data-bdv="${k}" class="${bdView === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></div>
+    <div class="card bd-card">${r.rows.length ? `<div class="bd-scroll"><table class="tbl bd"><thead><tr><th>${esc(BD_BY.find((x) => x[0] === bdBy)![1])}</th>${view.cols.map((c) => `<th class="r" title="${esc(c[3])}">${c[0]}</th>`).join('')}</tr></thead><tbody>
+      ${r.rows.map((x) => `<tr><td><b>${label(x.key)}</b></td>${view.cols.map((c, i) => `<td class="r num">${i === barCol ? `<span class="bd-bar-c"><i style="width:${(c[2]!(x) / max) * 100}%"></i></span>` : ''}${c[1](x)}</td>`).join('')}</tr>`).join('')}
+      </tbody><tfoot><tr><td><b>All players</b></td>${view.cols.map((c) => `<td class="r num"><b>${c[1](r.total)}</b></td>`).join('')}</tr></tfoot></table></div>` : '<p class="muted cx-empty">No active players in this period yet.</p>'}</div>
+    <div class="bd-src"><b>Where these numbers come from</b><span>${num(r.source.rounds)} real-money rounds · ${num(r.source.payments)} completed payments · ${num(r.source.chatMessages)} chat messages · ${num(r.source.surveyAnswers)} survey answers, between ${dateTime(r.from)} and ${dateTime(r.to)}.${r.source.sampled ? ' <b class="warn">This period has more rounds than one read takes, so play figures cover the most recent million rounds.</b>' : ''} Each figure is added up from these records each time you open the page (refreshed every minute), so it always matches the ledger.</span></div>`);
+  $$('[data-bdby]').forEach((b) => b.addEventListener('click', () => ((bdBy = b.dataset.bdby!), void breakdownPage())));
+  $$('[data-bdv]').forEach((b) => b.addEventListener('click', () => ((bdView = b.dataset.bdv!), void breakdownPage())));
+  $('[data-bdcsv]')?.addEventListener('click', () => {
+    const cols = Object.keys(r.total).filter((k) => k !== 'key') as (keyof BdRow)[];
+    const lines = [[BD_BY.find((x) => x[0] === bdBy)![1], ...cols].join(','), ...[...r.rows, r.total].map((x) => [x.key === 'Total' ? 'All players' : bdBy === 'vip' ? lvName(Number(x.key)) : x.key, ...cols.map((c) => (x[c] == null ? '' : String(x[c])))].map((v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(','))];
+    download(`breakdown-${bdBy}-${days}d.csv`, lines.join('\n'), 'text/csv');
+  });
+  biBindRange(() => void breakdownPage());
+}
+
 // ------------------------------------------------------------------ Insights → Player experience
 type CxRep = {
   days: number; happiness: number | null; nps: number | null; npsN: number; npsSplit: { promoters: number; passives: number; detractors: number };
-  csat: number | null; csatN: number; responses: number;
+  csat: number | null; csatN: number; responses: number; basis: { answers: number; messages: number; enough: boolean }; npsMoe: number | null;
+  drivers: { key: string; label: string; n: number; avg: number | null; satisfied: number | null; promoters: number | null; detractors: number | null; gap: number | null }[];
   chat: { messages: number; players: number; avg: number | null; pos: number; neu: number; neg: number };
   series: { day: string; mood: number | null; messages: number; negative: number; nps: number | null }[];
   topics: { key: string; label: string; mentions: number; avg: number | null; negShare: number }[];
   recentNegative: CxMsg[]; recentPositive: CxMsg[];
   unhappy: { playerId: string; name: string; avg: number; messages: number; lastAt: number; vipLevel: number; depositsUsd: number }[];
   byVip: { level: number; players: number; chat: number | null; chatN: number; nps: number | null; npsN: number; csat: number | null }[];
-  behaviour: { active: number; sessions: number; roundsPerPlayer: number; roundsPerSession: number; gamesTried: number; multiGame: number | null; avgBetUsd: number; playedShare: number | null; depositedShare: number | null; freeShare: number; favourites: { gameId: string; players: number }[]; heat: number[][] };
+  behaviour: { active: number; sessions: number; roundsPerPlayer: number; roundsPerSession: number; gamesTried: number; multiGame: number | null; avgBetUsd: number; avgDepositUsd: number; deposits: number; playedShare: number | null; depositedShare: number | null; freeShare: number; favourites: { gameId: string; players: number }[]; heat: number[][] };
   liveSurveys: number;
 };
 type CxMsg = { at: number; playerId: string; name: string; text: string; score: number; topics: string[] };
-type SvQ = { id: string; type: 'nps' | 'rating' | 'choice' | 'multi' | 'text'; text: string; choices?: string[]; required: boolean };
-type SvRow = { id: string; title: string; intro?: string; questions: SvQ[]; segmentId?: string; rewardUsd?: number; status: 'draft' | 'live' | 'closed'; createdAt: number; by: string; sentAt?: number; closedAt?: number; target: number; segmentName: string; answers: number };
+type SvQ = { id: string; type: 'nps' | 'rating' | 'choice' | 'multi' | 'text'; text: string; choices?: string[]; required: boolean; topic?: string; showIf?: { q: string; is: string } };
+const qid = () => `q_${Math.random().toString(36).slice(2, 9)}`;
+const SV_TOPICS: [string, string][] = [['', 'General'], ['games', 'Games'], ['payments', 'Deposits & withdrawals'], ['bonuses', 'Bonuses & rewards'], ['support', 'Support'], ['site', 'Site speed & working'], ['trust', 'Trust & fairness']];
+type SvRow = { id: string; title: string; intro?: string; questions: SvQ[]; segmentId?: string; rewardUsd?: number; rewardSpins?: { gameId: string; count: number; betUsd: number; days: number }; status: 'draft' | 'live' | 'closed'; createdAt: number; by: string; sentAt?: number; closedAt?: number; target: number; segmentName: string; answers: number };
 
 /** a 0-100 score in words, so the number means something at a glance */
 const moodWord = (v: number | null) => (v == null ? 'No data yet' : v >= 75 ? 'Very happy' : v >= 60 ? 'Happy' : v >= 45 ? 'Mixed' : v >= 30 ? 'Unhappy' : 'Very unhappy');
@@ -485,9 +572,9 @@ async function cxPage(tab: 'overview' | 'mood' | 'surveys' = 'overview') {
   const ns = r.npsSplit, nn = Math.max(1, r.npsN);
   page(`${head}
     <section class="cx-top">
-      <div class="card cx-happy"><span class="cx-lbl">Happiness</span><div class="cx-ring ${moodCls(r.happiness)}" style="--v:${r.happiness ?? 0}"><b>${r.happiness ?? '—'}</b><small>of 100</small></div><span class="cx-word ${moodCls(r.happiness)}">${moodWord(r.happiness)}</span><p class="muted small">${r.happiness == null ? 'Send a survey or open chat to start measuring.' : 'NPS, satisfaction and chat mood on one 0–100 scale, averaged.'}</p></div>
+      <div class="card cx-happy"><span class="cx-lbl">Happiness</span><div class="cx-ring ${r.basis.enough ? moodCls(r.happiness) : 'mid'}" style="--v:${r.happiness ?? 0}"><b>${r.happiness ?? '—'}</b><small>of 100</small></div><span class="cx-word ${r.basis.enough ? moodCls(r.happiness) : ''}">${r.happiness != null && !r.basis.enough ? 'Early read' : moodWord(r.happiness)}</span><p class="muted small">${r.happiness == null ? 'Send a survey or open chat to start measuring.' : `From ${num(r.basis.answers)} survey answer${r.basis.answers === 1 ? '' : 's'} and ${num(r.basis.messages)} chat message${r.basis.messages === 1 ? '' : 's'}.${r.basis.enough ? '' : ' Too few to be reliable yet: aim for 30+ answers.'}`}</p></div>
       <div class="cx-scores">
-        ${biKpi('NPS', r.nps == null ? '—' : `${r.nps > 0 ? '+' : ''}${r.nps}`, r.npsN ? `<span class="cx-np"><i class="good" style="width:${(ns.promoters / nn) * 100}%"></i><i style="width:${(ns.passives / nn) * 100}%"></i><i class="bad" style="width:${(ns.detractors / nn) * 100}%"></i></span><span class="delta muted">${num(ns.promoters)} would recommend · ${num(ns.detractors)} wouldn’t</span>` : '<span class="delta muted">Add an NPS question to a survey</span>', 'Net Promoter Score, −100 to +100: the share who’d recommend you (9–10) minus those who wouldn’t (0–6). Above +30 is good.')}
+        ${biKpi('NPS', r.nps == null ? '—' : `${r.nps > 0 ? '+' : ''}${r.nps}${r.npsMoe != null && r.npsN >= 10 ? `<small class="cx-moe">±${r.npsMoe}</small>` : ''}`, r.npsN ? `<span class="cx-np"><i class="good" style="width:${(ns.promoters / nn) * 100}%"></i><i style="width:${(ns.passives / nn) * 100}%"></i><i class="bad" style="width:${(ns.detractors / nn) * 100}%"></i></span><span class="delta muted">${num(ns.promoters)} would recommend · ${num(ns.detractors)} wouldn’t · ${num(r.npsN)} answer${r.npsN === 1 ? '' : 's'}${r.npsN < 30 ? ' (early read)' : ''}</span>` : '<span class="delta muted">Add an NPS question to a survey</span>', 'Net Promoter Score, −100 to +100: the share who’d recommend you (9–10) minus those who wouldn’t (0–6). Above +30 is good.')}
         ${biKpi('Satisfied', r.csat == null ? '—' : pct(r.csat), `<span class="delta muted">${r.csatN ? `rated 4 or 5 of ${num(r.csatN)} ratings` : 'Add a rating question to a survey'}</span>`, 'CSAT: the share of 1–5 ratings that are 4 or 5')}
         ${biKpi('Chat mood', r.chat.avg == null ? '—' : `${mood100(r.chat.avg)}`, `<span class="delta ${moodCls(mood100(r.chat.avg))}">${r.chat.messages ? `${moodWord(mood100(r.chat.avg))} · ${num(r.chat.messages)} messages` : 'No chat yet'}</span>`, 'The mood of what players say in chat, 0 to 100')}
         ${biKpi('Survey answers', num(r.responses), `<span class="delta muted">${r.liveSurveys ? `${r.liveSurveys} survey${r.liveSurveys === 1 ? '' : 's'} live` : '<a class="lnk" href="#/cx/surveys">Send a survey →</a>'}</span>`, 'Surveys finished in the period')}
@@ -498,14 +585,23 @@ async function cxPage(tab: 'overview' | 'mood' | 'surveys' = 'overview') {
       <div class="card"><div class="card-h"><h2>By VIP level</h2><span class="muted small">Are your best players your happiest?</span></div>
         <table class="tbl"><thead><tr><th>Level</th><th class="r">Active</th><th class="r">Chat mood</th><th class="r">NPS</th><th class="r">Satisfied</th></tr></thead><tbody>${r.byVip.map((v) => `<tr><td>${esc(lvName(v.level))}</td><td class="r num">${num(v.players)}</td><td class="r num">${v.chat == null ? '—' : `<span class="cx-score ${moodCls(mood100(v.chat))}">${mood100(v.chat)}</span>`}</td><td class="r num">${v.nps == null ? '—' : `<span class="cx-score ${npsCls(v.nps)}">${v.nps > 0 ? '+' : ''}${v.nps}</span>`}</td><td class="r num">${v.csat == null ? '—' : pct(v.csat)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No active players in this period.</td></tr>'}</tbody></table></div>
     </section>
+    <div class="card"><div class="card-h"><h2>What drives the score</h2><span class="muted small">Ratings (1–5) for each part of the casino, and how players who’d recommend you rate it against those who wouldn’t</span></div>
+      ${r.drivers.length ? (() => {
+        const fix = r.drivers.filter((d) => d.gap != null).sort((a, z) => (z.gap ?? 0) - (a.gap ?? 0))[0] ?? r.drivers[0]!;
+        return `<p class="cx-fix">Fix first: <b>${esc(fix.label)}</b>. ${fix.gap != null ? `Players who wouldn’t recommend you rate it ${fix.detractors}/5, against ${fix.promoters}/5 from those who would: the biggest gap, so it moves the score most.` : `It has the lowest rating, ${fix.avg}/5.`}</p>
+        <table class="tbl"><thead><tr><th>Area</th><th class="r">Rating</th><th class="r">Satisfied</th><th class="r">Would recommend (9–10)</th><th class="r">Wouldn’t (0–6)</th><th class="r">Gap</th><th class="r">Ratings</th></tr></thead><tbody>${r.drivers.map((d) => `<tr><td>${esc(d.label)}</td><td class="r num"><span class="cx-stars"><i style="width:${((d.avg ?? 0) / 5) * 100}%"></i></span> <b>${d.avg ?? '—'}</b></td><td class="r num">${bPct(d.satisfied)}</td><td class="r num">${d.promoters ?? '—'}</td><td class="r num">${d.detractors ?? '—'}</td><td class="r num">${d.gap == null ? '—' : `<b class="${d.gap >= 1 ? 'cx-score bad' : ''}">${d.gap.toFixed(1)}</b>`}</td><td class="r num muted">${num(d.n)}</td></tr>`).join('')}</tbody></table>`;
+      })() : '<p class="muted cx-empty">Send the <b>Experience check</b> survey (or tag rating questions with an area) to see which parts of the casino make players recommend you, and which hold the score back.</p>'}
+    </div>
     <h3 class="cx-h">How they play</h3>
-    <section class="kpis six">
+    <section class="kpis four">
       ${biKpi('Visits per player', b.sessions ? String(b.sessions) : '—', `<span class="delta muted">${num(b.active)} active players</span>`, 'Sign-ins per active player, all time')}
-      ${biKpi('Rounds per visit', num(b.roundsPerSession), '<span class="delta muted">real money</span>', 'Rounds played per sign-in')}
-      ${biKpi('Games tried', b.gamesTried ? String(b.gamesTried) : '—', `<span class="delta muted">${b.multiGame == null ? '—' : pct(b.multiGame)} play 2 or more</span>`, 'Different games each player has played')}
-      ${biKpi('Average bet', b.avgBetUsd ? `$${b.avgBetUsd.toFixed(2)}` : '—', `<span class="delta muted">${num(b.roundsPerPlayer)} rounds per player</span>`, 'Turnover ÷ rounds')}
-      ${biKpi('Have played', bPct(b.playedShare), '<span class="delta muted">of active players</span>', 'Active players who have played a real-money round')}
-      ${biKpi('Have deposited', bPct(b.depositedShare), '<span class="delta muted">of active players</span>', 'Active players who have made a deposit')}
+      ${biKpi('Rounds per visit', b.roundsPerSession ? num(b.roundsPerSession) : '—', '<span class="delta muted">real money</span>', 'Real-money rounds per sign-in')}
+      ${biKpi('Rounds per player', b.roundsPerPlayer ? num(b.roundsPerPlayer) : '—', '<span class="delta muted">players who played</span>', 'Real-money rounds per player who played in the period')}
+      ${biKpi('Games tried', b.gamesTried ? String(b.gamesTried) : '—', `<span class="delta muted">${b.multiGame == null ? '—' : pct(b.multiGame)} play 2 or more</span>`, 'Different games each player played in the period')}
+      ${biKpi('Average bet', b.avgBetUsd ? `$${b.avgBetUsd.toFixed(2)}` : '—', '<span class="delta muted"><a class="lnk" href="#/breakdown">By VIP level →</a></span>', 'Turnover ÷ real-money rounds')}
+      ${biKpi('Average deposit', b.avgDepositUsd ? `$${b.avgDepositUsd.toFixed(2)}` : '—', `<span class="delta muted">${num(b.deposits)} deposits</span>`, 'Completed deposits in the period ÷ how many there were')}
+      ${biKpi('Have played', bPct(b.playedShare), '<span class="delta muted">of active players</span>', 'Active players who played a real-money round in the period')}
+      ${biKpi('Have deposited', bPct(b.depositedShare), '<span class="delta muted">of active players, ever</span>', 'Active players who have ever made a deposit')}
     </section>
     <section class="cols2 cx-wide">
       <div class="card"><div class="card-h"><h2>When they play</h2><span class="muted small">Real-money rounds by day and hour (UTC)</span></div>
@@ -528,13 +624,14 @@ function cxMsgs(list: CxMsg[], empty: string) {
 }
 
 async function surveysTab(tabs: (live: number) => string) {
+  if (!games.length) games = await call<GameEntry[]>('games').catch(() => []);
   const r = await call<{ total: number; surveys: SvRow[] }>('surveys');
   const w = can('marketing:write');
   const live = r.surveys.filter((x) => x.status === 'live').length;
   const st = (x: SvRow) => `<span class="pill ${x.status === 'live' ? 'good' : ''}">${x.status === 'live' ? 'Live' : x.status === 'draft' ? 'Draft' : 'Closed'}</span>`;
   page(`<div class="page-h"><p class="muted">Ask players what they think. A live survey shows in the lobby to the players in its segment, one question at a time, until they answer it. “Not now” brings it back three days later. Answers update the happiness scores as they arrive.</p>${w ? '<button class="btn gold sm" data-sv-new>New survey</button>' : ''}</div>${tabs(live)}
     ${r.surveys.length ? `<div class="card"><table class="tbl"><thead><tr><th>Survey</th><th>Who</th><th class="r">Questions</th><th class="r">Answers</th><th class="r">Answered</th><th></th></tr></thead><tbody>${r.surveys
-      .map((x) => `<tr><td><b>${esc(x.title)}</b> ${st(x)}<div class="muted small">${x.sentAt ? `Sent ${dateTime(x.sentAt)}` : `Made ${ago(x.createdAt)} by ${esc(x.by)}`}${x.rewardUsd ? ` · $${x.rewardUsd} thank-you` : ''}</div></td><td class="small">${esc(x.segmentName)}<div class="muted small">${num(x.target)} players</div></td><td class="r num">${x.questions.length}</td><td class="r num"><b>${num(x.answers)}</b></td><td class="r num">${x.target && x.status !== 'draft' ? pct(Math.min(1, x.answers / x.target)) : '—'}</td>
+      .map((x) => `<tr><td><b>${esc(x.title)}</b> ${st(x)}<div class="muted small">${x.sentAt ? `Sent ${dateTime(x.sentAt)}` : `Made ${ago(x.createdAt)} by ${esc(x.by)}`}${x.rewardUsd ? ` · $${x.rewardUsd} thank-you` : ''}${x.rewardSpins ? ` · ${x.rewardSpins.count} free spins thank-you` : ''}</div></td><td class="small">${esc(x.segmentName)}<div class="muted small">${num(x.target)} players</div></td><td class="r num">${x.questions.length}</td><td class="r num"><b>${num(x.answers)}</b></td><td class="r num">${x.target && x.status !== 'draft' ? pct(Math.min(1, x.answers / x.target)) : '—'}</td>
         <td class="r nowrap">${w ? (x.status === 'draft' ? `<button class="btn gold sm" data-sv-send="${esc(x.id)}">Send</button> <button class="btn ghost sm" data-sv-edit="${esc(x.id)}">Edit</button> <button class="btn ghost sm" data-sv-del="${esc(x.id)}">Delete</button>` : x.status === 'live' ? `<button class="btn ghost sm" data-sv-st="${esc(x.id)}" data-v="closed">Close</button> ` : `<button class="btn ghost sm" data-sv-st="${esc(x.id)}" data-v="live">Reopen</button> `) : ''}${x.status !== 'draft' ? `<button class="btn ghost sm" data-sv-copy="${esc(x.id)}">Copy</button> <button class="btn ghost sm" data-sv-res="${esc(x.id)}">Results</button>` : ''}</td></tr>`)
       .join('')}</tbody></table></div>`
       : `<div class="card empty-state"><h2>No surveys yet</h2><p class="muted">Start from a template: an NPS check-in, game feedback, why lapsed players left, or how a new player’s first week went.</p>${w ? '<button class="btn gold sm" data-sv-new>New survey</button>' : ''}</div>`}`);
@@ -547,7 +644,7 @@ async function surveysTab(tabs: (live: number) => string) {
   }));
   $$('[data-sv-send]').forEach((b) => b.addEventListener('click', async () => {
     const x = r.surveys.find((y) => y.id === b.dataset.svSend)!;
-    if (!(await confirmDialog(`Send “${x.title}” to ${num(x.target)} player${x.target === 1 ? '' : 's'} (${x.segmentName})? It shows in their lobby from their next visit.${x.rewardUsd ? ` Each gets $${x.rewardUsd} for finishing: up to $${(x.rewardUsd * x.target).toLocaleString('en-US')} if they all answer.` : ''} Once sent, its questions can’t be changed, and your alert channels are told it went out.`, 'Send survey'))) return;
+    if (!(await confirmDialog(`Send “${x.title}” to ${num(x.target)} player${x.target === 1 ? '' : 's'} (${x.segmentName})? It shows in their lobby from their next visit.${x.rewardUsd ? ` Each gets $${x.rewardUsd} for finishing: up to $${(x.rewardUsd * x.target).toLocaleString('en-US')} if they all answer.` : ''}${x.rewardSpins ? ` Each gets ${x.rewardSpins.count} free spins at $${x.rewardSpins.betUsd} on ${gameName(x.rewardSpins.gameId)} for finishing.` : ''} Once sent, its questions can’t be changed, and your alert channels are told it went out.`, 'Send survey'))) return;
     try {
       await call('surveyStatus', { id: x.id, status: 'live' });
       toast('Survey sent', 'ok');
@@ -580,10 +677,44 @@ async function surveysTab(tabs: (live: number) => string) {
 }
 
 /** ready-made surveys to start from */
-const SV_TEMPLATES: { key: string; label: string; blurb: string; title: string; intro: string; questions: Omit<SvQ, 'id'>[] }[] = [
-  { key: 'nps', label: 'NPS check-in', blurb: 'The classic: would they recommend us, and why', title: 'How are we doing?', intro: 'Two quick questions. It takes 30 seconds.', questions: [
+const SV_TEMPLATES: { key: string; label: string; blurb: string; title: string; intro: string; questions: (Omit<SvQ, 'id'> & { id?: string })[] }[] = [
+  { key: 'deep', label: 'Deep dive', blurb: 'Trust, fairness, bad experiences, what makes a good casino, what they’d change', title: 'Help us build a better casino', intro: 'About three minutes. Tell us honestly: the good and the bad. Every answer is read by the team.', questions: [
+    { id: 'nps', type: 'nps', text: 'How likely are you to recommend Raw Casino to a friend?', required: true },
+    { id: 'why', type: 'text', text: 'What’s the main reason for your score?', required: false },
+    { id: 'trust', type: 'rating', text: 'How much do you trust us with your money?', required: true, topic: 'trust' },
+    { id: 'fair', type: 'choice', text: 'Do you believe our games are fair?', choices: ['Yes', 'Not sure', 'No'], required: true },
+    { id: 'fairwhy', type: 'text', text: 'What makes you unsure? What would help you trust them?', required: false, showIf: { q: 'fair', is: 'Not sure' } },
+    { id: 'fairno', type: 'text', text: 'What makes you feel they aren’t fair?', required: false, showIf: { q: 'fair', is: 'No' } },
+    { id: 'good', type: 'multi', text: 'What makes a casino good, for you? Pick up to three that matter most', choices: ['Fast withdrawals', 'Fair games I can check', 'Big bonuses', 'Lots of games', 'Helpful support', 'Licence and security', 'VIP treatment', 'A friendly community', 'Low wagering on bonuses'], required: true },
+    { id: 'rg', type: 'rating', text: 'How do you rate our games?', required: true, topic: 'games' },
+    { id: 'rp', type: 'rating', text: 'How do you rate deposits and withdrawals?', required: true, topic: 'payments' },
+    { id: 'rb', type: 'rating', text: 'How do you rate our bonuses and rewards?', required: true, topic: 'bonuses' },
+    { id: 'rs', type: 'rating', text: 'How do you rate our support?', required: false, topic: 'support' },
+    { id: 'bad', type: 'choice', text: 'Have you had a bad experience with us?', choices: ['Yes', 'No'], required: true },
+    { id: 'badwhat', type: 'text', text: 'We’re sorry. What happened?', required: false, showIf: { q: 'bad', is: 'Yes' } },
+    { id: 'badfix', type: 'choice', text: 'Was it put right?', choices: ['Yes', 'Partly', 'No', 'I didn’t tell anyone'], required: false, showIf: { q: 'bad', is: 'Yes' } },
+    { id: 'cmp', type: 'choice', text: 'How do we compare with other casinos you play at?', choices: ['Much better', 'A bit better', 'About the same', 'A bit worse', 'Much worse', 'I only play here'], required: true },
+    { id: 'change', type: 'text', text: 'If you could change one thing about Raw Casino, what would it be?', required: false },
+  ] },
+  { key: 'xp', label: 'Experience check', blurb: 'NPS plus a rating for each part of the casino: shows what drives the score', title: 'How are we doing?', intro: 'Eight quick questions. It takes about two minutes, and every answer is read.', questions: [
     { type: 'nps', text: 'How likely are you to recommend Raw Casino to a friend?', required: true },
     { type: 'text', text: 'What’s the main reason for your score?', required: false },
+    { type: 'rating', text: 'How do you rate our games?', required: true, topic: 'games' },
+    { type: 'rating', text: 'How do you rate deposits and withdrawals: speed and ease?', required: true, topic: 'payments' },
+    { type: 'rating', text: 'How do you rate our bonuses and rewards?', required: true, topic: 'bonuses' },
+    { type: 'rating', text: 'How do you rate the site: speed, and how it works on your device?', required: true, topic: 'site' },
+    { type: 'choice', text: 'What should we fix first?', choices: ['Faster withdrawals', 'Better bonuses', 'More games', 'Better support', 'The site on my phone', 'Nothing, it’s great'], required: true },
+    { type: 'text', text: 'What would make it a 10 for you?', required: false },
+  ] },
+  { key: 'nps', label: 'NPS check-in', blurb: 'Short: would they recommend us, why, and what would make it a 10', title: 'How are we doing?', intro: 'Three quick questions. It takes a minute.', questions: [
+    { type: 'nps', text: 'How likely are you to recommend Raw Casino to a friend?', required: true },
+    { type: 'choice', text: 'What’s the main reason for your score?', choices: ['The games', 'Bonuses and rewards', 'Deposits and withdrawals', 'Support', 'The site and app', 'Something else'], required: true },
+    { type: 'text', text: 'What would make it a 10 for you?', required: false },
+  ] },
+  { key: 'support', label: 'Support check', blurb: 'After a player talks to support', title: 'How did we do?', intro: 'Two questions about your chat with our team.', questions: [
+    { type: 'rating', text: 'How happy are you with the help you got?', required: true, topic: 'support' },
+    { type: 'choice', text: 'Was your problem solved?', choices: ['Yes', 'Partly', 'No'], required: true },
+    { type: 'text', text: 'Anything we could have done better?', required: false },
   ] },
   { key: 'games', label: 'Game feedback', blurb: 'What they play, what they want more of', title: 'Tell us about our games', intro: 'Help us choose what to build next.', questions: [
     { type: 'rating', text: 'How would you rate our games overall?', required: true },
@@ -610,25 +741,49 @@ const SV_TEMPLATES: { key: string; label: string; blurb: string; title: string; 
 
 function surveyDialog(sv: SvRow | null, segs: { total: number; segments: SegRow[] }) {
   const editing = !!sv?.id;
-  let qs: SvQ[] = sv ? structuredClone(sv.questions).map((q) => ({ ...q, id: editing ? q.id : '' })) : [];
+  let rwt: 'none' | 'cash' | 'spins' = sv?.rewardSpins ? 'spins' : sv?.rewardUsd ? 'cash' : 'none';
+  const slotGames = games.filter((g) => g.status === 'live' && !['crash', 'chicken', 'blackjack', 'craps'].includes(g.mechanic));
+  let qs: SvQ[] = sv ? structuredClone(sv.questions).map((q) => ({ ...q, id: q.id || qid() })) : [];
   const segOpts = (sel?: string) => `<option value="">Everyone with an account (${num(segs.total)})</option>${[...new Set(segs.segments.map((x) => x.group ?? 'Your segments'))].map((g) => `<optgroup label="${esc(g)}">${segs.segments.filter((x) => (x.group ?? 'Your segments') === g).map((x) => `<option value="${esc(x.id)}" ${sel === x.id ? 'selected' : ''}>${esc(x.name)} (${num(x.count)})</option>`).join('')}</optgroup>`).join('')}`;
   const { panel, close } = modal(`<form class="sx sv-b" data-svf>
       <div class="lo sx-head"><span class="lo-ic">${ic('smile')}</span><h2>${editing ? 'Edit survey' : 'New survey'}</h2><p>Players see one question at a time. Keep it short: three or four questions get the most answers.</p></div>
       ${editing || sv ? '' : `<div class="sv-tpl"><span class="muted small">Start from a template</span><div>${SV_TEMPLATES.map((t) => `<button type="button" data-tpl="${t.key}"><b>${esc(t.label)}</b><small>${esc(t.blurb)}</small></button>`).join('')}</div></div>`}
       <section class="sx-group sx-stack"><label>Title<input name="title" maxlength="80" value="${esc(sv?.title ?? '')}" placeholder="e.g. How are we doing?"></label><label>Intro (optional)<input name="intro" maxlength="240" value="${esc(sv?.intro ?? '')}" placeholder="e.g. Two quick questions. It takes 30 seconds."></label></section>
       <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Who</b><small>A segment (Marketing → Segments)</small></span><span class="sx-sel cmp-who"><select name="segmentId">${segOpts(sv?.segmentId)}</select></span></label>
-        <label class="sx-row"><span class="sx-t"><b>Thank-you reward</b><small>Cash when they finish, up to $50 (confirmed accounts only). An owner or admin sends surveys that pay</small></span><span class="sx-in pre"><input name="rewardUsd" type="number" min="0" max="50" step="any" value="${sv?.rewardUsd ?? 0}"><i>$</i></span></label></section>
+      </section>
+      <section class="sx-group sx-stack sv-rw"><h4>Thank-you reward <span class="muted small">for finishing it · confirmed accounts only · an owner or admin sends surveys that pay</span></h4>
+        <div class="seg">${(['none', 'cash', 'spins'] as const).map((k) => `<button type="button" data-rwt="${k}" class="${rwt === k ? 'on' : ''}">${k === 'none' ? 'No reward' : k === 'cash' ? 'Cash' : 'Free spins'}</button>`).join('')}</div>
+        <div data-rwp="cash" ${rwt === 'cash' ? '' : 'hidden'}><label class="sx-row"><span class="sx-t"><b>Cash</b><small>Up to $50, paid the moment they finish</small></span><span class="sx-in pre"><input name="rewardUsd" type="number" min="0" max="50" step="any" value="${sv?.rewardUsd ?? 5}"><i>$</i></span></label></div>
+        <div data-rwp="spins" ${rwt === 'spins' ? '' : 'hidden'}>
+          <label class="sx-row"><span class="sx-t"><b>Game</b><small>Slots only</small></span><span class="sx-sel"><select name="spinGame">${slotGames.map((g) => `<option value="${esc(g.id)}" ${sv?.rewardSpins?.gameId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></span></label>
+          <label class="sx-row"><span class="sx-t"><b>How many</b><small>1 to 100</small></span><span class="sx-in"><input name="spinCount" type="number" min="1" max="100" step="1" value="${sv?.rewardSpins?.count ?? 10}"><i>×</i></span></label>
+          <label class="sx-row"><span class="sx-t"><b>Value of each</b><small>The bet each spin plays at</small></span><span class="sx-in pre"><input name="spinBet" type="number" min="0.01" max="5" step="any" value="${sv?.rewardSpins?.betUsd ?? 0.2}"><i>$</i></span></label>
+          <label class="sx-row"><span class="sx-t"><b>Expires after</b><small>Unused spins disappear</small></span><span class="sx-in"><input name="spinDays" type="number" min="1" max="30" step="1" value="${sv?.rewardSpins?.days ?? 7}"><i>days</i></span></label>
+        </div></section>
       <div class="sv-qs" data-qs></div>
       <div class="sv-add"><span class="muted small">Add a question</span><div>${(Object.keys(SV_TYPES) as SvQ['type'][]).map((t) => `<button type="button" class="btn ghost sm" data-addq="${t}">${esc(SV_TYPES[t])}</button>`).join('')}</div></div>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${editing ? 'Save draft' : 'Save as draft'}</button></div>
     </form>`);
   panel.classList.add('sx-panel', 'sv-panel');
+  panel.querySelectorAll<HTMLElement>('[data-rwt]').forEach((b) => b.addEventListener('click', () => {
+    rwt = b.dataset.rwt as typeof rwt;
+    panel.querySelectorAll('[data-rwt]').forEach((x) => x.classList.toggle('on', x === b));
+    panel.querySelectorAll<HTMLElement>('[data-rwp]').forEach((x) => (x.hidden = x.dataset.rwp !== rwt));
+  }));
   const box = panel.querySelector<HTMLElement>('[data-qs]')!;
   const draw = () => {
     box.innerHTML = qs.length
       ? qs.map((q, i) => `<div class="sv-q" data-qi="${i}">
-          <div class="sv-qh"><span class="sv-n">${i + 1}</span><span class="muted small">${esc(SV_TYPES[q.type])}</span><span class="sv-qa"><label class="sv-req"><input type="checkbox" data-qreq ${q.required ? 'checked' : ''}> Must answer</label><button type="button" data-qmv="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button type="button" data-qmv="1" ${i < qs.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button type="button" data-qx aria-label="Remove">×</button></span></div>
+          <div class="sv-qh"><span class="sv-n">${i + 1}</span><span class="muted small">${esc(SV_TYPES[q.type])}${q.showIf ? ' · follow-up' : ''}</span><span class="sv-qa"><label class="sv-req"><input type="checkbox" data-qreq ${q.required ? 'checked' : ''}> Must answer</label><button type="button" data-qmv="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button type="button" data-qmv="1" ${i < qs.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button type="button" data-qx aria-label="Remove">×</button></span></div>
           <input data-qt maxlength="200" value="${esc(q.text)}" placeholder="Write the question">
+          ${(() => {
+            // a follow-up: only ask this when an earlier one-choice question got a certain answer
+            const prior = qs.slice(0, i).map((x, k) => ({ x, k })).filter(({ x }) => x.type === 'choice' && (x.choices ?? []).length);
+            if (!prior.length) return '';
+            const cur = q.showIf ? `${q.showIf.q}|${q.showIf.is}` : '';
+            return `<label class="sv-about"><span class="muted small">Ask</span><span class="sx-sel sv-if"><select data-qif><option value="">Always</option>${prior.map(({ x, k }) => (x.choices ?? []).map((c) => `<option value="${esc(x.id)}|${esc(c)}" ${cur === `${x.id}|${c}` ? 'selected' : ''}>Only if ${k + 1} is “${esc(c)}”</option>`).join('')).join('')}</select></span></label>`;
+          })()}
+          ${q.type === 'rating' ? `<label class="sv-about"><span class="muted small">About</span><span class="sx-sel"><select data-qtopic>${SV_TOPICS.map(([k, l]) => `<option value="${k}" ${(q.topic ?? '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span><span class="muted small">Tag it to see how this area moves the NPS score</span></label>` : ''}
           ${q.type === 'choice' || q.type === 'multi' ? `<textarea data-qc rows="${Math.max(3, (q.choices ?? []).length)}" placeholder="One answer per line">${esc((q.choices ?? []).join('\n'))}</textarea>` : `<div class="sv-prev">${q.type === 'nps' ? Array.from({ length: 11 }, (_, n) => `<i>${n}</i>`).join('') : q.type === 'rating' ? '<i>1</i><i>2</i><i>3</i><i>4</i><i>5</i>' : '<em>A text box for their answer</em>'}</div>`}
         </div>`).join('')
       : '<p class="muted small sv-none">No questions yet. Pick a template above or add one below.</p>';
@@ -639,6 +794,13 @@ function surveyDialog(sv: SvRow | null, segs: { total: number; segments: SegRow[
     q.required = el.querySelector<HTMLInputElement>('[data-qreq]')!.checked;
     const c = el.querySelector<HTMLTextAreaElement>('[data-qc]');
     if (c) q.choices = c.value.split('\n').map((x) => x.trim()).filter(Boolean);
+    const tp = el.querySelector<HTMLSelectElement>('[data-qtopic]');
+    if (tp) q.topic = tp.value || undefined;
+    const ifs = el.querySelector<HTMLSelectElement>('[data-qif]');
+    if (ifs) {
+      const [ref, ...is] = ifs.value.split('|');
+      q.showIf = ref ? { q: ref, is: is.join('|') } : undefined;
+    }
   });
   draw();
   box.addEventListener('click', (e) => {
@@ -658,7 +820,7 @@ function surveyDialog(sv: SvRow | null, segs: { total: number; segments: SegRow[
   panel.querySelectorAll<HTMLElement>('[data-addq]').forEach((b) => b.addEventListener('click', () => {
     read();
     const type = b.dataset.addq as SvQ['type'];
-    qs.push({ id: '', type, text: '', required: type !== 'text', ...(type === 'choice' || type === 'multi' ? { choices: [] } : {}) });
+    qs.push({ id: qid(), type, text: '', required: type !== 'text', ...(type === 'choice' || type === 'multi' ? { choices: [] } : {}) });
     draw();
     box.querySelector<HTMLInputElement>(`[data-qi="${qs.length - 1}"] [data-qt]`)?.focus();
   }));
@@ -667,7 +829,7 @@ function surveyDialog(sv: SvRow | null, segs: { total: number; segments: SegRow[
     const f = panel.querySelector<HTMLFormElement>('[data-svf]')!;
     (f.elements.namedItem('title') as HTMLInputElement).value = t.title;
     (f.elements.namedItem('intro') as HTMLInputElement).value = t.intro;
-    qs = t.questions.map((q) => ({ ...q, id: '', choices: q.choices ? [...q.choices] : undefined }));
+    qs = t.questions.map((q) => ({ ...q, id: q.id ?? qid(), choices: q.choices ? [...q.choices] : undefined, showIf: q.showIf ? { ...q.showIf } : undefined }));
     panel.querySelectorAll('[data-tpl]').forEach((x) => x.classList.toggle('on', x === b));
     draw();
   }));
@@ -677,7 +839,7 @@ function surveyDialog(sv: SvRow | null, segs: { total: number; segments: SegRow[
     read();
     const f = new FormData(e.target as HTMLFormElement);
     try {
-      await call('saveSurvey', { survey: { id: editing ? sv!.id : undefined, title: f.get('title'), intro: f.get('intro'), segmentId: f.get('segmentId') || undefined, rewardUsd: Number(f.get('rewardUsd') || 0), questions: qs.map((q) => ({ ...q, id: q.id || undefined })) } });
+      await call('saveSurvey', { survey: { id: editing ? sv!.id : undefined, title: f.get('title'), intro: f.get('intro'), segmentId: f.get('segmentId') || undefined, rewardUsd: rwt === 'cash' ? Number(f.get('rewardUsd') || 0) : 0, rewardSpins: rwt === 'spins' ? { gameId: f.get('spinGame'), count: Number(f.get('spinCount')), betUsd: Number(f.get('spinBet')), days: Number(f.get('spinDays')) } : undefined, questions: qs } });
       close();
       toast('Survey saved as a draft. Press Send when it’s ready', 'ok');
       void cxPage('surveys');
@@ -705,7 +867,8 @@ async function surveyResults(id: string) {
       const max = Math.max(1, ...(x.counts ?? []).map((c) => c.n));
       body = `<div class="cx-bars">${(x.counts ?? []).sort((a, z) => z.n - a.n).map((c) => `<div><span>${esc(c.choice)}</span><i style="width:${(c.n / max) * 100}%"></i><b>${num(c.n)} <small class="muted">${pct(c.n / Math.max(1, x.n))}</small></b></div>`).join('')}</div>${x.type === 'multi' ? '<p class="muted small">Players could pick more than one.</p>' : ''}`;
     } else body = `<p class="muted small">Mood of these answers: <span class="cx-score ${moodCls(mood100(x.avgMood ?? null))}">${mood100(x.avgMood ?? null) ?? '—'}</span></p><div class="cx-msgs">${(x.texts ?? []).map((t) => `<div class="cx-msg">${dot(t.score)}<div><p>${esc(t.text)}</p><span class="muted small"><a class="lnk" href="#/players/${encodeURIComponent(t.playerId)}">${esc(t.name ?? '')}</a> · ${ago(t.at)}</span></div></div>`).join('')}</div>`;
-    return `<section class="sx-group sx-stack svr-q"><h4>${i + 1}. ${esc(x.text)} <span class="muted small">${num(x.n)} answer${x.n === 1 ? '' : 's'}</span></h4>${body}</section>`;
+    const about = x.topic ? SV_TOPICS.find((t) => t[0] === x.topic)?.[1] : '';
+    return `<section class="sx-group sx-stack svr-q"><h4>${i + 1}. ${esc(x.text)} <span class="muted small">${about ? `${esc(about)} · ` : ''}${num(x.n)} answer${x.n === 1 ? '' : 's'}</span></h4>${body}</section>`;
   };
   const { panel, close } = modal(`<div class="sx"><div class="lo sx-head"><span class="lo-ic">${ic('reports')}</span><h2>${esc(r.survey.title)}</h2><p>${num(r.answers)} answer${r.answers === 1 ? '' : 's'} from ${num(r.target)} players in ${esc(r.survey.segmentName ?? 'the segment')}${r.rate != null ? ` · ${pct(Math.min(1, r.rate))} answered` : ''}</p></div>
     ${r.questions.map(q).join('')}
@@ -1336,6 +1499,7 @@ async function route() {
     else if (page === 'finance') await financePage();
     else if (page === 'performance' || page === 'ceo') await ceoPage();
     else if (page === 'bidevices') await biDevicesPage();
+    else if (page === 'breakdown') await breakdownPage();
     else if (page === 'cx') await cxPage(id === 'mood' || id === 'surveys' ? id : 'overview');
     else if (page === 'bigeo') await biGeoPage();
     else if (page === 'freespins') await freeSpinsPage();

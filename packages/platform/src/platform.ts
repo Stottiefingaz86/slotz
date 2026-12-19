@@ -643,7 +643,9 @@ export class Platform {
       if (cc && !prof.country) prof.country = cc;
       await this.store.put('profiles', prof);
     });
-    return { ok: true };
+    // a survey sent since the page opened: the lobby fetches and shows it, without a reload
+    const live = ((await this.settings()).surveys ?? []).some((x) => x.status === 'live');
+    return { ok: true, survey: live ? ((await this.mySurvey(operatorId, externalId).catch(() => null))?.id ?? null) : null };
   }
 
   /** who is on the site right now (signed in, seen in the last two minutes): where they are, what they last did, how their visit is going */
@@ -6533,6 +6535,31 @@ export class Platform {
     // the games churning players played most, so a win-back can offer spins on something they like
     const games = new Map<string, number>();
     for (const x of slipping) if (x.topGame) games.set(x.topGame, (games.get(x.topGame) ?? 0) + 1);
+    // games that keep players coming back, for win-back spins: of the players who played each game in the last 30
+    // days, how many played on another day too. High-volatility games are left out: they can empty a returning
+    // player's balance fast, which is the opposite of what a win-back is for.
+    const VOL: Record<string, number> = { low: 1, medium: 2, 'you choose': 2, high: 3, 'very high': 4 };
+    const NO_FREE = ['crash', 'chicken', 'blackjack', 'craps'];
+    const gameDocs = (await this.store.list('games', { limit: 1000 })) as { id: string; name: string; status?: string; mechanic: string; volatility: string }[];
+    const okGames = new Map(gameDocs.filter((g) => g.status !== 'disabled' && !NO_FREE.includes(g.mechanic) && (VOL[String(g.volatility).toLowerCase()] ?? 3) < 3).map((g) => [g.id, g]));
+    const days30 = (await this.store.list('rounds', { from: now - 30 * 86_400_000, limit: 300_000 })) as Round[];
+    const gp = new Map<string, Map<string, Set<string>>>();
+    for (const r of days30) {
+      if (r.playMode !== 'real' || !okGames.has(r.gameId) || this.segSkip.has(r.playerId)) continue;
+      const m = gp.get(r.gameId) ?? (gp.set(r.gameId, new Map()), gp.get(r.gameId)!);
+      const d = m.get(r.playerId) ?? (m.set(r.playerId, new Set()), m.get(r.playerId)!);
+      d.add(new Date(r.createdAt).toISOString().slice(0, 10));
+    }
+    const sticky = [...okGames.values()]
+      .map((g) => {
+        const m = gp.get(g.id);
+        const players = m?.size ?? 0;
+        const back = m ? [...m.values()].filter((d) => d.size >= 2).length : 0;
+        return { id: g.id, name: g.name, volatility: g.volatility, players, returnRate: players ? back / players : null };
+      })
+      // games with at least 5 players are ranked by how many come back; the rest after, lowest volatility first
+      .sort((a, z) => Number(z.players >= 5) - Number(a.players >= 5) || (z.returnRate ?? -1) - (a.returnRate ?? -1) || (VOL[a.volatility.toLowerCase()] ?? 3) - (VOL[z.volatility.toLowerCase()] ?? 3) || z.players - a.players)
+      .slice(0, 5);
     const segs = (await this.settings()).segments ?? [];
     const stageSeg = (k: Stage) => segs.find((sg) => sg.rules.length === 1 && sg.rules[0]!.field === 'stage' && sg.rules[0]!.op === 'is' && sg.rules[0]!.value === k)?.id ?? null;
     return {
@@ -6542,6 +6569,7 @@ export class Platform {
       slipping: slipping.slice(0, 100),
       slippingCount: slipping.length,
       favouriteGames: [...games].sort((a, z) => z[1] - a[1]).slice(0, 3).map(([id, n]) => ({ id, players: n })),
+      stickyGames: sticky,
       stageSegments: Object.fromEntries((Object.keys(STAGES) as Stage[]).map((k) => [k, stageSeg(k)])),
       winbacks: cmps.filter((c) => c.kind !== 'deposit' || segs.find((sg) => sg.id === c.segmentId)?.rules.some((r) => r.field === 'stage')).map((c) => ({ id: c.id, name: c.name, status: c.status, players: c.stats.players })),
     };
@@ -6621,13 +6649,37 @@ export class Platform {
         if (t === 'nps' && typeof v === 'number') nps.push(v), npsDay.get(dayKey(a.at))?.push(v);
         if (t === 'rating' && typeof v === 'number') rating.push(v);
       }
+    // what drives the score: each area's 1-5 ratings, and how promoters (9-10) and detractors (0-6) rated it in the same survey
+    const qTopic = new Map<string, string>();
+    for (const sv of surveys) for (const q of sv.questions) if (q.type === 'rating' && q.topic) qTopic.set(`${sv.id}:${q.id}`, q.topic);
+    const drv = new Map<string, { all: number[]; pro: number[]; det: number[] }>();
+    for (const a of ans) {
+      const npsV = Object.entries(a.answers).find(([qid, v]) => qType.get(`${a.campaignId}:${qid}`) === 'nps' && typeof v === 'number')?.[1] as number | undefined;
+      for (const [qid, v] of Object.entries(a.answers)) {
+        const t = qTopic.get(`${a.campaignId}:${qid}`);
+        if (!t || typeof v !== 'number') continue;
+        const d = drv.get(t) ?? (drv.set(t, { all: [], pro: [], det: [] }), drv.get(t)!);
+        d.all.push(v);
+        if (npsV !== undefined && npsV >= 9) d.pro.push(v);
+        if (npsV !== undefined && npsV <= 6) d.det.push(v);
+      }
+    }
+    const avgN = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s2, x) => s2 + x, 0) / xs.length) * 100) / 100 : null);
+    const drivers = [...drv].map(([k, d]) => ({ key: k, label: TOPICS[k as Topic]?.label ?? k, n: d.all.length, avg: avgN(d.all), satisfied: d.all.length ? d.all.filter((x) => x >= 4).length / d.all.length : null, promoters: avgN(d.pro), detractors: avgN(d.det), gap: d.pro.length && d.det.length ? Math.round((avgN(d.pro)! - avgN(d.det)!) * 100) / 100 : null })).sort((a, z) => (a.avg ?? 9) - (z.avg ?? 9));
     const npsOf = (xs: number[]) => (xs.length ? Math.round(((xs.filter((v) => v >= 9).length - xs.filter((v) => v <= 6).length) / xs.length) * 100) : null);
     const npsScore = npsOf(nps);
+    // how sure we can be: the NPS margin of error at 95% (±), and under 30 answers it's only an early read
+    const npsMoe = nps.length ? (() => {
+      const P = nps.filter((v) => v >= 9).length / nps.length, D = nps.filter((v) => v <= 6).length / nps.length;
+      return Math.round(1.96 * Math.sqrt(Math.max(0, P + D - (P - D) ** 2) / nps.length) * 100);
+    })() : null;
     const csat = rating.length ? rating.filter((v) => v >= 4).length / rating.length : null;
     const chatScore = chat.avg == null ? null : (chat.avg + 1) * 50;
     // the happiness score: NPS, satisfaction and chat mood on one 0-100 scale, averaged over the ones we have
     const parts = [npsScore == null ? null : (npsScore + 100) / 2, csat == null ? null : csat * 100, chatScore].filter((x): x is number => x != null);
     const happiness = parts.length ? Math.round(parts.reduce((a, x) => a + x, 0) / parts.length) : null;
+    // the answers behind it: under 30 survey answers and 100 chat messages, it's an early read, not a verdict
+    const basis = { answers: ans.length, messages: sig.length, enough: ans.length >= 30 || sig.length >= 100 };
 
     // by VIP level: mood and survey scores
     const vip = new Map<number, { players: number; chatSum: number; chatN: number; nps: number[]; rating: number[] }>();
@@ -6666,6 +6718,7 @@ export class Platform {
       per.set(r.playerId, e);
     }
     const playedN = per.size;
+    const deps = ((await this.store.list('payments', { from, limit: 500_000 })) as Payment[]).filter((x) => x.kind === 'deposit' && x.status === 'completed' && keep(x.playerId));
     const rounds = [...per.values()].reduce((a, e) => a + e.rounds, 0);
     const stake = [...per.values()].reduce((a, e) => a + e.stakeUsd, 0);
     const topGame = new Map<string, number>();
@@ -6693,6 +6746,8 @@ export class Platform {
       gamesTried: playedN ? r1([...per.values()].reduce((a, e) => a + e.games.size, 0) / playedN) : 0,
       multiGame: playedN ? [...per.values()].filter((e) => e.games.size >= 2).length / playedN : null,
       avgBetUsd: rounds ? Math.round((stake / rounds) * 100) / 100 : 0,
+      avgDepositUsd: deps.length ? Math.round((deps.reduce((a, x) => a + x.amountUsd, 0) / deps.length) * 100) / 100 : 0,
+      deposits: deps.length,
       playedShare: active.length ? active.filter((x) => per.has(x.p.id)).length / active.length : null,
       depositedShare: active.length ? active.filter((x) => (x.prof?.deposits.count ?? 0) > 0 || !!x.p.firstDepositAt).length / active.length : null,
       freeShare: rounds ? freeRounds / rounds : 0,
@@ -6702,11 +6757,14 @@ export class Platform {
     return {
       days,
       happiness,
+      basis,
+      npsMoe,
       nps: npsScore,
       npsN: nps.length,
       npsSplit: { promoters: nps.filter((v) => v >= 9).length, passives: nps.filter((v) => v >= 7 && v <= 8).length, detractors: nps.filter((v) => v <= 6).length },
       csat,
       csatN: rating.length,
+      drivers,
       responses: ans.length,
       chat: { ...chat, avg: chat.avg == null ? null : Math.round(chat.avg * 1000) / 1000 },
       series: dayList.map((d) => {
@@ -6720,6 +6778,168 @@ export class Platform {
       byVip,
       behaviour,
       liveSurveys: surveys.filter((x) => x.status === 'live').length,
+    };
+  }
+
+  /**
+   * Insights → Breakdown: every number split by VIP level, device, country, where players came from or lifecycle
+   * stage. Read straight from the records that move money (real-money rounds and completed payments), never
+   * estimated. If the period holds more rounds than one read allows, `sampled` says so.
+   */
+  private bdCache = new Map<string, { at: number; v: unknown }>();
+  async breakdown(days = 30, by = 'vip') {
+    days = [1, 7, 30, 90].includes(days) ? days : 30;
+    by = ['vip', 'device', 'country', 'source', 'stage'].includes(by) ? by : 'vip';
+    const key = `${days}|${by}`;
+    const hit = this.bdCache.get(key);
+    if (hit && this.now() - hit.at < 60_000) return hit.v as Awaited<ReturnType<Platform['breakdownBuild']>>;
+    const v = await this.breakdownBuild(days, by as 'vip' | 'device' | 'country' | 'source' | 'stage');
+    this.bdCache.set(key, { at: this.now(), v });
+    return v;
+  }
+  private async breakdownBuild(days: number, by: 'vip' | 'device' | 'country' | 'source' | 'stage') {
+    const now = this.now();
+    const from = now - days * 86_400_000;
+    const pool = await this.segPlayers();
+    const keep = (id: string) => !this.segSkip.has(id);
+    const fx = (await this.settings()).fxToUsd;
+    const usdOf = (m: number, c: string) => (m / MICRO) * (fx[c] ?? 1);
+    const LIMIT = 1_000_000;
+    const rs = (await this.store.list('rounds', { from, limit: LIMIT })) as Round[];
+    const pays = ((await this.store.list('payments', { from, limit: 500_000 })) as Payment[]).filter((x) => x.status === 'completed' && keep(x.playerId));
+    const sig = ((await this.store.list('cxSignals', { from, limit: 300_000 })) as CxSignal[]).filter((x) => keep(x.playerId));
+    const surveys = (await this.settings()).surveys ?? [];
+    const npsQ = new Set(surveys.flatMap((sv) => sv.questions.filter((q) => q.type === 'nps').map((q) => `${sv.id}:${q.id}`)));
+    const ans = ((await this.store.list('surveyAnswers', { from, limit: 300_000 })) as SurveyAnswer[]).filter((x) => keep(x.playerId));
+
+    type Per = { rounds: number; stake: number; win: number; bets: number[]; games: Map<string, number>; dep: number; depN: number; wd: number };
+    const per = new Map<string, Per>();
+    const get = (id: string) => per.get(id) ?? (per.set(id, { rounds: 0, stake: 0, win: 0, bets: [], games: new Map(), dep: 0, depN: 0, wd: 0 }), per.get(id)!);
+    for (const r of rs) {
+      if (r.playMode !== 'real' || !keep(r.playerId)) continue;
+      const e = get(r.playerId);
+      const st = usdOf(r.stake, r.currency);
+      e.rounds++;
+      e.stake += st;
+      e.win += usdOf(r.win ?? 0, r.currency);
+      if (st > 0) e.bets.push(st);
+      e.games.set(r.gameId, (e.games.get(r.gameId) ?? 0) + 1);
+    }
+    for (const x of pays) {
+      const e = get(x.playerId);
+      if (x.kind === 'deposit') (e.dep += x.amountUsd, e.depN++);
+      else e.wd += x.amountUsd;
+    }
+    const mood = new Map<string, { sum: number; n: number }>();
+    for (const x of sig) {
+      const m = mood.get(x.playerId) ?? { sum: 0, n: 0 };
+      m.sum += x.score;
+      m.n++;
+      mood.set(x.playerId, m);
+    }
+    const npsBy = new Map<string, number>();
+    for (const a of ans) for (const [qid, v] of Object.entries(a.answers)) if (npsQ.has(`${a.campaignId}:${qid}`) && typeof v === 'number') npsBy.set(a.playerId, v);
+
+    const kindOf = (label: string) => (/iPhone|Android/.test(label) ? 'Phone' : /iPad/.test(label) ? 'Tablet' : label ? 'Computer' : '');
+    const groupOf = (x: (typeof pool)[number]): string => {
+      const { p, prof } = x;
+      if (by === 'vip') return String(prof?.vipLevel ?? 0);
+      if (by === 'device') {
+        const last = [...(p.sessions ?? [])].sort((a, z) => z.lastAt - a.lastAt)[0]?.device ?? '';
+        return kindOf(last) || (prof?.live?.device === 'phone' ? 'Phone' : prof?.live?.device === 'desktop' ? 'Computer' : 'Not known yet');
+      }
+      if (by === 'country') return (p.country ?? prof?.country ?? '').toUpperCase() || '??';
+      if (by === 'source') return p.affiliate ? 'Affiliate' : p.referredBy ? 'Refer-a-Friend' : 'Direct';
+      return lifecycle(p, prof, now).stage;
+    };
+    type G = { players: number; new: number; playing: number; depositors: number; firstDep: number; depN: number; dep: number; wd: number; rounds: number; stake: number; win: number; bets: number[]; games: number; gameCount: Map<string, number>; moodSum: number; moodN: number; nps: number[] };
+    const groups = new Map<string, G>();
+    const blank = (): G => ({ players: 0, new: 0, playing: 0, depositors: 0, firstDep: 0, depN: 0, dep: 0, wd: 0, rounds: 0, stake: 0, win: 0, bets: [], games: 0, gameCount: new Map(), moodSum: 0, moodN: 0, nps: [] });
+    const total = blank();
+    for (const x of pool) {
+      const e = per.get(x.p.id);
+      const seen = Math.max(x.p.lastSeenAt ?? 0, x.prof?.lastActiveAt ?? 0) >= from;
+      if (!e && !seen) continue;
+      const k = groupOf(x);
+      const g = groups.get(k) ?? (groups.set(k, blank()), groups.get(k)!);
+      for (const t of [g, total]) {
+        t.players++;
+        const reg = x.prof?.registeredAt ?? x.p.createdAt;
+        if (reg >= from) t.new++;
+        if (e?.rounds) (t.playing++, (t.games += e.games.size));
+        if (e?.depN) t.depositors++;
+        const first = x.prof?.deposits.firstAt ?? x.p.firstDepositAt;
+        if (first && first >= from) t.firstDep++;
+        if (e) {
+          t.depN += e.depN;
+          t.dep += e.dep;
+          t.wd += e.wd;
+          t.rounds += e.rounds;
+          t.stake += e.stake;
+          t.win += e.win;
+          for (const b of e.bets) t.bets.push(b);
+          for (const [gid, n] of e.games) t.gameCount.set(gid, (t.gameCount.get(gid) ?? 0) + n);
+        }
+        const m = mood.get(x.p.id);
+        if (m) (t.moodSum += m.sum, (t.moodN += m.n));
+        const n = npsBy.get(x.p.id);
+        if (n !== undefined) t.nps.push(n);
+      }
+    }
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const med = (xs: number[]) => {
+      if (!xs.length) return null;
+      const a = xs.slice().sort((x, z) => x - z);
+      const m = a.length >> 1;
+      return r2(a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2);
+    };
+    const row = (key: string, g: G) => {
+      const ggr = g.stake - g.win;
+      const nps = g.nps.length ? Math.round(((g.nps.filter((v) => v >= 9).length - g.nps.filter((v) => v <= 6).length) / g.nps.length) * 100) : null;
+      return {
+        key,
+        players: g.players,
+        newPlayers: g.new,
+        playing: g.playing,
+        depositors: g.depositors,
+        firstDeposits: g.firstDep,
+        conversion: g.players ? g.depositors / g.players : null,
+        deposits: g.depN,
+        depositUsd: r2(g.dep),
+        avgDepositUsd: g.depN ? r2(g.dep / g.depN) : null,
+        depositsPerDepositor: g.depositors ? Math.round((g.depN / g.depositors) * 10) / 10 : null,
+        depositPerDepositorUsd: g.depositors ? r2(g.dep / g.depositors) : null,
+        withdrawUsd: r2(g.wd),
+        netDepositUsd: r2(g.dep - g.wd),
+        rounds: g.rounds,
+        turnoverUsd: r2(g.stake),
+        avgBetUsd: g.rounds ? r2(g.stake / g.rounds) : null,
+        medianBetUsd: med(g.bets),
+        maxBetUsd: g.bets.length ? r2(Math.max(...g.bets)) : null,
+        roundsPerPlayer: g.playing ? Math.round(g.rounds / g.playing) : null,
+        turnoverPerPlayerUsd: g.playing ? r2(g.stake / g.playing) : null,
+        gamesPerPlayer: g.playing ? Math.round((g.games / g.playing) * 10) / 10 : null,
+        topGame: [...g.gameCount].sort((a, z) => z[1] - a[1])[0]?.[0] ?? null,
+        ggrUsd: r2(ggr),
+        holdPct: g.stake ? ggr / g.stake : null,
+        ggrPerPlayerUsd: g.players ? r2(ggr / g.players) : null,
+        ggrPerDepositorUsd: g.depositors ? r2(ggr / g.depositors) : null,
+        mood: g.moodN ? Math.round((g.moodSum / g.moodN + 1) * 50) : null,
+        moodMessages: g.moodN,
+        nps,
+        npsAnswers: g.nps.length,
+      };
+    };
+    const order = (k: string) => (by === 'vip' ? Number(k) : by === 'stage' ? ['new', 'active', 'atRisk', 'lapsed', 'dormant', 'noDeposit'].indexOf(k) : 0);
+    const rows = [...groups].map(([k, g]) => row(k, g)).sort((a, z) => (by === 'vip' || by === 'stage' ? order(a.key) - order(z.key) : z.players - a.players || z.turnoverUsd - a.turnoverUsd));
+    return {
+      days,
+      by,
+      from,
+      to: now,
+      rows,
+      total: row('Total', total),
+      source: { rounds: rs.length, payments: pays.length, sampled: rs.length >= LIMIT, chatMessages: sig.length, surveyAnswers: ans.length },
     };
   }
 
@@ -6761,7 +6981,7 @@ export class Platform {
     if (!title) throw new PlatformError('BAD_REQUEST', 'Give the survey a title');
     const qs = Array.isArray(input.questions) ? input.questions : [];
     if (!qs.length) throw new PlatformError('BAD_REQUEST', 'Add at least one question');
-    if (qs.length > 15) throw new PlatformError('BAD_REQUEST', 'Keep it to 15 questions or fewer: long surveys don’t get finished');
+    if (qs.length > 20) throw new PlatformError('BAD_REQUEST', 'Keep it to 20 questions or fewer (follow-ups included): long surveys don’t get finished');
     const TYPES = ['nps', 'rating', 'choice', 'multi', 'text'];
     const questions: SurveyQ[] = qs.map((q, n) => {
       const type = String(q?.type ?? '') as SurveyQ['type'];
@@ -6769,6 +6989,7 @@ export class Platform {
       const text = String(q?.text ?? '').trim().slice(0, 200);
       if (!text) throw new PlatformError('BAD_REQUEST', `Question ${n + 1}: write the question`);
       const out: SurveyQ = { id: String(q?.id || randomId('q_')).slice(0, 24), type, text, required: q?.required !== false };
+      if (type === 'rating' && q?.topic && q.topic in TOPICS) out.topic = q.topic;
       this.screenSurveyText(text, `Question ${n + 1}`);
       if (type === 'choice' || type === 'multi') {
         const ch = [...new Set((Array.isArray(q?.choices) ? q.choices : []).map((c) => String(c).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60)).filter(Boolean))];
@@ -6778,13 +6999,31 @@ export class Platform {
       }
       return out;
     });
+    // follow-ups point back at an earlier one-choice question and one of its answers
+    questions.forEach((q, n) => {
+      const raw = (qs[n] as { showIf?: { q?: string; is?: string } }).showIf;
+      if (!raw?.q) return;
+      const ref = questions.slice(0, n).find((x) => x.id === raw.q);
+      if (!ref || ref.type !== 'choice' || !ref.choices?.includes(String(raw.is))) throw new PlatformError('BAD_REQUEST', `Question ${n + 1}: it follows up an answer that isn’t there any more. Pick the question and answer again.`);
+      q.showIf = { q: ref.id, is: String(raw.is) };
+    });
     this.screenSurveyText(title, 'Title');
     this.screenSurveyText(String(input.intro ?? '').trim(), 'Intro');
     const rewardUsd = Number(input.rewardUsd ?? 0);
     if (!(rewardUsd >= 0 && rewardUsd <= 50)) throw new PlatformError('BAD_REQUEST', 'Thank-you reward: $0 to $50');
     const segmentId = input.segmentId ? String(input.segmentId) : undefined;
     if (segmentId && !(cur.segments ?? []).some((x) => x.id === segmentId)) throw new PlatformError('BAD_REQUEST', 'That segment no longer exists');
-    const sv: Survey = { ...(prev ?? { id: randomId('sv_'), createdAt: this.now(), by: actor, status: 'draft' as const }), title, intro: String(input.intro ?? '').trim().slice(0, 240) || undefined, questions, segmentId, rewardUsd: rewardUsd ? Math.round(rewardUsd * 100) / 100 : undefined, updatedAt: this.now() };
+    let rewardSpins: Survey['rewardSpins'];
+    if (input.rewardSpins && input.rewardSpins.count) {
+      const r = input.rewardSpins;
+      const g = (await this.store.get('games', String(r.gameId ?? ''))) as { id: string; status?: string } | undefined;
+      if (!g || g.status === 'disabled') throw new PlatformError('BAD_REQUEST', 'Pick a game for the free spins');
+      const count = Math.floor(Number(r.count)), betUsd = Number(r.betUsd), days = Math.floor(Number(r.days ?? 7));
+      if (!(count >= 1 && count <= 100)) throw new PlatformError('BAD_REQUEST', 'Free spins: 1 to 100');
+      if (!(betUsd >= 0.01 && betUsd <= 5)) throw new PlatformError('BAD_REQUEST', 'Value of each spin: $0.01 to $5');
+      rewardSpins = { gameId: g.id, count, betUsd, days: Math.min(30, Math.max(1, days)) };
+    }
+    const sv: Survey = { ...(prev ?? { id: randomId('sv_'), createdAt: this.now(), by: actor, status: 'draft' as const }), title, intro: String(input.intro ?? '').trim().slice(0, 240) || undefined, questions, segmentId, rewardUsd: rewardUsd ? Math.round(rewardUsd * 100) / 100 : undefined, rewardSpins, updatedAt: this.now() };
     if (i >= 0) list[i] = sv;
     else list.push(sv);
     await this.store.put('settings', { ...cur, surveys: list, id: 'global' });
@@ -6797,7 +7036,7 @@ export class Platform {
     const sv = (cur.surveys ?? []).find((x) => x.id === id);
     if (!sv) throw new PlatformError('NOT_FOUND', 'survey');
     // a survey that pays a reward moves money: only staff who can adjust balances (owner, admin) may send it
-    if (status === 'live' && sv.rewardUsd && !canPay) throw new PlatformError('FORBIDDEN', 'This survey pays a thank-you reward, so an owner or admin has to send it.');
+    if (status === 'live' && (sv.rewardUsd || sv.rewardSpins) && !canPay) throw new PlatformError('FORBIDDEN', 'This survey pays a thank-you reward, so an owner or admin has to send it.');
     // the words are checked again on send, in case the rules have tightened since it was saved
     if (status === 'live') {
       this.screenSurveyText(sv.title, 'Title');
@@ -6810,7 +7049,7 @@ export class Platform {
     // every survey going live is announced to the alert channels, so a send nobody expected is seen at once
     if (status === 'live') {
       const target = (await this.surveys()).surveys.find((x) => x.id === id)?.target ?? 0;
-      await this.raiseAlert({ id: `survey:${id}:${this.now()}`, rule: 'surveySent', level: 'info', area: 'Marketing', title: `Survey “${sv.title}” sent by ${actor}`, detail: `${target.toLocaleString('en-US')} players will see it in the lobby${sv.rewardUsd ? `, with a $${sv.rewardUsd} thank-you (up to $${(sv.rewardUsd * target).toLocaleString('en-US')} in total)` : ''}. Not expected? Close it in Insights → Player experience → Surveys.`, link: '#/cx/surveys' }).catch(() => undefined);
+      await this.raiseAlert({ id: `survey:${id}:${this.now()}`, rule: 'surveySent', level: 'info', area: 'Marketing', title: `Survey “${sv.title}” sent by ${actor}`, detail: `${target.toLocaleString('en-US')} players will see it in the lobby${sv.rewardUsd ? `, with a $${sv.rewardUsd} thank-you (up to $${(sv.rewardUsd * target).toLocaleString('en-US')} in total)` : ''}${sv.rewardSpins ? `, with ${sv.rewardSpins.count} free spins at $${sv.rewardSpins.betUsd}` : ''}. Not expected? Close it in Insights → Player experience → Surveys.`, link: '#/cx/surveys' }).catch(() => undefined);
     }
     return next;
   }
@@ -6862,7 +7101,8 @@ export class Platform {
   /** the survey to show this player now, if any: live, aimed at them, not answered and not put off in the last 3 days */
   async mySurvey(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`).catch(() => null);
-    if (!p || p.test) return null;
+    // staff test accounts see surveys too (to check them), but their answers stay out of the reports and aren't paid
+    if (!p || p.blocked) return null;
     const live = ((await this.settings()).surveys ?? []).filter((x) => x.status === 'live');
     if (!live.length) return null;
     const prof = (await this.store.get('profiles', p.id)) as PlayerProfile | undefined;
@@ -6873,7 +7113,7 @@ export class Platform {
       if (seen?.done || (seen && this.now() - seen.at < 3 * 86_400_000)) continue;
       const seg = sv.segmentId ? segs.find((x) => x.id === sv.segmentId) : null;
       if (sv.segmentId && (!seg || !segMatch(seg, facts))) continue;
-      return { id: sv.id, title: sv.title, intro: sv.intro ?? null, questions: sv.questions, rewardUsd: sv.rewardUsd ?? 0 };
+      return { id: sv.id, title: sv.title, intro: sv.intro ?? null, questions: sv.questions, rewardUsd: sv.rewardUsd ?? 0, rewardSpins: sv.rewardSpins ? { count: sv.rewardSpins.count, gameId: sv.rewardSpins.gameId } : null };
     }
     return null;
   }
@@ -6891,7 +7131,7 @@ export class Platform {
       const p = await this.player(`${operatorId}:${externalId}`);
       const sv = ((await this.settings()).surveys ?? []).find((x) => x.id === id && x.status === 'live');
       if (!sv) throw new PlatformError('BAD_REQUEST', 'This survey has closed. Thanks anyway!');
-      if (p.blocked || p.test) throw new PlatformError('FORBIDDEN', 'This survey isn’t for this account.');
+      if (p.blocked) throw new PlatformError('FORBIDDEN', 'This survey isn’t for this account.');
       // only players the survey is aimed at may answer it, even by calling the API directly
       const profNow = (await this.store.get('profiles', p.id)) as PlayerProfile | undefined;
       if (sv.segmentId) {
@@ -6902,6 +7142,8 @@ export class Platform {
       if (p.cx?.surveys?.[sv.id]?.done || (await this.store.get('surveyAnswers', aid))) throw new PlatformError('BAD_REQUEST', 'You’ve already answered this one. Thank you!');
       const answers: SurveyAnswer['answers'] = {};
       for (const q of sv.questions) {
+        // a follow-up whose condition wasn't met isn't asked, so isn't required (and any answer to it is dropped)
+        if (q.showIf && answers[q.showIf.q] !== q.showIf.is) continue;
         const v = (input ?? {})[q.id];
         const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
         if (empty) {
@@ -6932,13 +7174,19 @@ export class Platform {
       await this.store.put('players', p);
       let rewardUsd = 0;
       // the thank-you goes to real accounts only: an email account must have confirmed its email (no farming with throwaways)
-      if (sv.rewardUsd && sv.rewardUsd > 0 && (!p.email || p.verified)) {
+      if (sv.rewardUsd && sv.rewardUsd > 0 && !p.test && (!p.email || p.verified)) {
         rewardUsd = sv.rewardUsd;
         await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(rewardUsd * MICRO), p.currency), `survey: ${sv.title}`.slice(0, 80), 'system:survey');
         await this.note(p.id, 'reward.claimed', { rewardId: `survey:${sv.id}`, amountUsd: rewardUsd });
       }
+      let spins = 0;
+      if (sv.rewardSpins && !p.test && (!p.email || p.verified)) {
+        const r = sv.rewardSpins;
+        await this.grantFreeRounds(p.operatorId, { playerId: p.externalId, campaignId: `sv-${sv.id}`.slice(0, 64), gameIds: [r.gameId], currency: p.currency, bet: await this.fromUsd(Math.round(r.betUsd * MICRO), p.currency), count: r.count, expiresInDays: r.days }, 'system:survey');
+        spins = r.count;
+      }
       this.cxCache.clear();
-      return { ok: true, rewardUsd };
+      return { ok: true, rewardUsd, spins, spinsGame: spins ? sv.rewardSpins!.gameId : null };
     });
   }
 
@@ -7325,6 +7573,24 @@ export class Platform {
   }
 
   /** what players see right now: is the casino closed for maintenance, and is there a notice to show */
+  /**
+   * A short fingerprint of everything players see that the back office can change (lobby content, brand, which
+   * games are on and how they're set up). Open lobbies compare it once a minute and refresh themselves when it moves,
+   * so a change shows without anyone reloading. Worked out at most every 10 seconds.
+   */
+  private revCache: { at: number; rev: string } | null = null;
+  async contentRev() {
+    if (this.revCache && this.now() - this.revCache.at < 10_000) return this.revCache.rev;
+    const set = await this.settings();
+    const games = ((await this.store.list('games', { limit: 1000 })) as { id: string; status?: string }[]).map((g) => `${g.id}:${g.status ?? ''}`).join(',');
+    const ops = (await this.store.get('operators', 'house')) as unknown;
+    const src = JSON.stringify([set.content ?? null, set.brand ?? null, set.studioName ?? null, games, (ops as { games?: unknown } | undefined)?.games ?? null]);
+    let h = 2166136261;
+    for (let i = 0; i < src.length; i++) h = Math.imul(h ^ src.charCodeAt(i), 16777619);
+    const rev = (h >>> 0).toString(36);
+    this.revCache = { at: this.now(), rev };
+    return rev;
+  }
   async siteStatus() {
     const site = (await this.settings()).site ?? {};
     const now = this.now();
@@ -7337,6 +7603,7 @@ export class Platform {
       notice: showNotice ? { text: n!.text, tone: n!.tone, link: n!.link ?? null, endsAt: n!.endsAt ?? null } : null,
       // maintenance booked for later (within two days): the lobby counts down to it
       upcoming: m?.on && m.from && m.from > now && m.from - now < 48 * 3_600_000 ? { from: m.from, backAt: m.backAt ?? null } : null,
+      rev: await this.contentRev(),
     };
   }
   /** System → Site status: maintenance and the notice strip; saved, checked and audited */

@@ -918,6 +918,10 @@ export interface SurveyQ {
   text: string;
   choices?: string[];
   required: boolean;
+  /** a rating about one part of the casino (games, payments…), so the score can be split by what drives it */
+  topic?: 'payments' | 'games' | 'bonuses' | 'support' | 'site' | 'trust';
+  /** a follow-up: only asked when an earlier one-choice question got this answer */
+  showIf?: { q: string; is: string };
 }
 /** a survey sent to a segment: players in it see it in the lobby, one question at a time, until they answer it */
 export interface Survey {
@@ -928,6 +932,8 @@ export interface Survey {
   segmentId?: string;
   /** cash given for finishing it, if any */
   rewardUsd?: number;
+  /** free spins given for finishing it, if any (instead of, or as well as, cash) */
+  rewardSpins?: { gameId: string; count: number; betUsd: number; days: number };
   status: 'draft' | 'live' | 'closed';
   createdAt: number;
   by: string;
