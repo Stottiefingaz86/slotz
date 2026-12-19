@@ -318,7 +318,8 @@ describe('segments and campaigns', () => {
     await expect(p.saveSegment({ name: 'Bad', rules: [{ field: 'vipLevel', op: 'in', value: 1 }] }, 'boss')).rejects.toThrow(/comparison/);
     const prev = await p.segmentPreview({ match: 'all', rules: seg.rules });
     expect(prev.count).toBe(1);
-    const c = await p.saveCampaign({ name: 'Second deposit 50%', kind: 'deposit', depositNo: 2, minUsd: 20, segmentId: seg.id, reward: { type: 'cash', pct: 50, capUsd: 100 } }, 'boss');
+    await expect(p.saveCampaign({ name: 'Match', kind: 'deposit', depositNo: 2, reward: { type: 'cash', pct: 50, capUsd: 100 } }, 'boss')).rejects.toThrow(/matches/);
+    const c = await p.saveCampaign({ name: 'Second deposit $50', kind: 'deposit', depositNo: 2, minUsd: 20, segmentId: seg.id, reward: { type: 'cash', usd: 50 } }, 'boss');
     expect(c.status).toBe('active');
     await p.testDeposit(HOUSE, ext, 'USDT', 100);
     await new Promise((r) => setTimeout(r, 30));

@@ -350,8 +350,8 @@ async function churnPage(filter: Stage | 'all' = 'all') {
     atRisk: { title: '20 free spins, sent now', why: 'Catch them before the habit breaks: a small, instant reason to open the site, on the game they play most.', pre: { name: 'Churning: 20 free spins', kind: 'now', reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 20, betUsd: 0.5, days: 7 } } },
     lapsed: { title: '$10 cash after 30 quiet days', why: 'Goes to each player the day they reach 30 days quiet, so it keeps working without you.', pre: { name: 'Lapsed: $10 win-back', kind: 'inactive', inactiveDays: 30, reward: { type: 'cash', usd: 10 } } },
     dormant: { title: '50 free spins after 90 quiet days', why: 'A last, bigger nudge. Spins cost less than cash and show them what’s new.', pre: { name: 'Dormant: 50 free spins', kind: 'inactive', inactiveDays: 90, reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 50, betUsd: 0.2, days: 14 } } },
-    noDeposit: { title: '100% on the first deposit, up to $100', why: 'They signed up but never paid in. Doubling the first deposit is the classic way over that line.', pre: { name: 'First deposit 100%', kind: 'deposit', depositNo: 1, minUsd: 20, reward: { type: 'cash', pct: 100, capUsd: 100 } } },
-    new: { title: '50% on the second deposit, up to $100', why: 'The second deposit is where most new players are lost. A match makes it the obvious next step.', pre: { name: 'Second deposit 50%', kind: 'deposit', depositNo: 2, minUsd: 20, reward: { type: 'cash', pct: 50, capUsd: 100 } } },
+    noDeposit: { title: '$10 cash on their first deposit', why: 'They signed up but never paid in. A cash reward waiting on the first deposit gives them a reason to.', pre: { name: 'First deposit: $10 cash', kind: 'deposit', depositNo: 1, minUsd: 20, reward: { type: 'cash', usd: 10 } } },
+    new: { title: '25 free spins on their second deposit', why: 'The second deposit is where most new players are lost. Free spins make it the obvious next step.', pre: { name: 'Second deposit: 25 free spins', kind: 'deposit', depositNo: 2, minUsd: 20, reward: { type: 'spins', gameIds: fav ? [fav] : [], count: 25, betUsd: 0.4, days: 7 } } },
   };
   const order: Stage[] = ['new', 'active', 'atRisk', 'lapsed', 'dormant', 'noDeposit'];
   const risk = r.stages.atRisk.monthlyUsd + r.stages.lapsed.monthlyUsd;
@@ -561,7 +561,7 @@ async function campaignsPage() {
       .map((c) => `<tr class="${c.status === 'ended' ? 'muted' : ''}"><td><b>${esc(c.name)}</b> ${statusPill2(c)}</td><td class="small">${esc(cmpWhen(c))}</td><td class="small">${esc(segName(c.segmentId))}</td><td class="small">${esc(cmpReward(c))}</td><td class="r num">${num(c.stats.players)}</td><td class="r num">${c.stats.cashUsd ? `$${c.stats.cashUsd.toLocaleString('en-US')}` : c.stats.spins ? `${num(c.stats.spins)} spins` : '—'}</td>
         <td class="r nowrap">${w ? `${c.kind === 'now' && !c.sentAt ? `<button class="btn gold sm" data-cmp-send="${esc(c.id)}">Send</button> ` : c.status === 'active' ? `<button class="btn ghost sm" data-cmp-st="${esc(c.id)}" data-v="paused">Pause</button> ` : c.status === 'paused' && c.kind !== 'now' ? `<button class="btn ghost sm" data-cmp-st="${esc(c.id)}" data-v="active">Resume</button> ` : ''}${c.status !== 'ended' ? `<button class="btn ghost sm" data-cmp-edit="${esc(c.id)}">Edit</button> ` : ''}` : ''}<button class="btn ghost sm" data-cmp-res="${esc(c.id)}">Results</button></td></tr>`)
       .join('')}</tbody></table></div>`
-      : `<div class="card empty-state"><h2>No campaigns yet</h2><p class="muted">For example: 50% on the second deposit up to $100, 20 free spins for players quiet for 14 days, or a Christmas gift to VIP Gold and up.</p>${w ? '<button class="btn gold sm" data-cmp-new>New campaign</button>' : ''}</div>`}
+      : `<div class="card empty-state"><h2>No campaigns yet</h2><p class="muted">For example: $20 cash on the second deposit, 20 free spins for players quiet for 14 days, or a Christmas gift to VIP Gold and up.</p>${w ? '<button class="btn gold sm" data-cmp-new>New campaign</button>' : ''}</div>`}
     ${segs.segments.length ? '' : '<p class="muted small">Tip: make a segment first (Marketing → Segments) to aim a campaign at a group of players.</p>'}`);
   $$('[data-cmp-new]').forEach((b) => b.addEventListener('click', () => campaignDialog(null, segs)));
   $$('[data-cmp-edit]').forEach((b) => b.addEventListener('click', () => campaignDialog(list.find((x) => x.id === b.dataset.cmpEdit) ?? null, segs)));
@@ -604,13 +604,13 @@ function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[]
   const NO_FREE = ['crash', 'chicken', 'blackjack', 'craps'];
   const ok = games.filter((g) => g.status === 'live' && !NO_FREE.includes(g.mechanic));
   const r = d?.reward;
-  const rt = r?.type === 'spins' ? 'spins' : r && 'pct' in r && r.pct ? 'match' : 'cash';
+  const rt = r?.type === 'spins' ? 'spins' : 'cash';
   const sel = (r && r.type === 'spins' ? r.gameIds : [ok[0]?.id]).filter(Boolean) as string[];
   const nrow = (k: string, t: string, d: string, unit: string, v: number | string, attrs = 'min="0" step="any"') => `<label class="sx-row"><span class="sx-t"><b>${t}</b><small>${d}</small></span><span class="sx-in${unit === '$' ? ' pre' : ''}"><input name="${k}" type="number" ${attrs} value="${v}" inputmode="decimal"><i>${unit}</i></span></label>`;
   const day = (t?: number) => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 10) : '');
   const { panel, close } = modal(`<form class="sx" data-cmpf>
       <div class="lo sx-head"><span class="lo-ic">${ic('bolt')}</span><h2>${c ? `Edit ${esc(c.name)}` : 'New campaign'}</h2><p>Each player gets it once. Cash goes on their balance as a bonus and counts in Bonus cost.</p></div>
-      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(d?.name ?? '')}" placeholder="e.g. Second deposit 50% up to $100"></label></section>
+      <section class="sx-group sx-stack"><label>Name<input name="name" maxlength="60" value="${esc(d?.name ?? '')}" placeholder="e.g. Second deposit: $20 cash"></label></section>
       <div class="seg cmp-kind">${([['deposit', 'On a deposit'], ['inactive', 'Win back quiet players'], ['now', 'Send now']] as const).map(([k, l]) => `<button type="button" data-ck="${k}" class="${(d?.kind ?? 'deposit') === k ? 'on' : ''}" ${c ? 'disabled' : ''}>${l}</button>`).join('')}</div>
       <section class="sx-group" data-kp="deposit">
         <label class="sx-row"><span class="sx-t"><b>Which deposit</b><small>First deposit, second, third…</small></span><span class="sx-sel"><select name="depositNo">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(d?.depositNo ?? 2) === n ? 'selected' : ''}>${ORD[n]![0]!.toUpperCase() + ORD[n]!.slice(1)} deposit</option>`).join('')}</select></span></label>
@@ -618,9 +618,8 @@ function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[]
       </section>
       <section class="sx-group" data-kp="inactive" hidden>${nrow('inactiveDays', 'Quiet for', 'No real-money play for this many days', 'days', d?.inactiveDays ?? 14, 'min="3" max="365" step="1"')}</section>
       <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Who</b><small>A saved segment (Marketing → Segments)</small></span><span class="sx-sel cmp-who"><select name="segmentId"><option value="">Everyone with an account (${num(segs.total)})</option>${segs.segments.map((sg) => `<option value="${esc(sg.id)}" ${d?.segmentId === sg.id ? 'selected' : ''}>${esc(sg.name)} (${num(sg.count)})</option>`).join('')}</select></span></label></section>
-      <div class="seg cmp-rt">${([['cash', 'Cash'], ['match', 'Deposit match'], ['spins', 'Free spins']] as const).map(([k, l]) => `<button type="button" data-rt="${k}" class="${rt === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="seg cmp-rt">${([['cash', 'Cash reward'], ['spins', 'Free spins']] as const).map(([k, l]) => `<button type="button" data-rt="${k}" class="${rt === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <section class="sx-group" data-rp="cash">${nrow('usd', 'Cash', 'Paid onto their balance', '$', r && r.type === 'cash' && r.usd ? r.usd : 10)}</section>
-      <section class="sx-group" data-rp="match" hidden>${nrow('pct', 'Match', 'Of the deposit', '%', r && r.type === 'cash' && r.pct ? r.pct : 50, 'min="1" max="500" step="any"')}${nrow('capUsd', 'Up to', 'The most it pays', '$', r && r.type === 'cash' && r.capUsd ? r.capUsd : 100)}</section>
       <section class="sx-group sx-stack" data-rp="spins" hidden><h4>Games</h4><div class="gf-games">${ok.map((g) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${sel.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}</span></label>`).join('')}</div></section>
       <section class="sx-group" data-rp="spins" hidden>${nrow('count', 'How many', 'Spins or bets', '×', r && r.type === 'spins' ? r.count : 20, 'min="1" max="500" step="1"')}${nrow('betUsd', 'Value of each', 'The bet each one plays at', '$', r && r.type === 'spins' ? r.betUsd : 0.5)}${nrow('days', 'Expires after', 'Unused ones disappear', 'days', r && r.type === 'spins' ? r.days : 7, 'min="1" max="90" step="1"')}</section>
       <section class="sx-group sx-stack" data-kp-dates><h4>When it runs (optional)</h4><div class="sx-two"><label>From<input type="date" name="from" value="${day(d?.startsAt)}"></label><label>Until<input type="date" name="until" value="${day(d?.endsAt)}"></label></div></section>
@@ -628,12 +627,10 @@ function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[]
     </form>`);
   panel.classList.add('sx-panel', 'cmp-panel');
   let kind: Cmp['kind'] = d?.kind ?? 'deposit';
-  let rtype: 'cash' | 'match' | 'spins' = rt;
+  let rtype: 'cash' | 'spins' = rt;
   const sync = () => {
     panel.querySelectorAll<HTMLElement>('[data-kp]').forEach((x) => (x.hidden = x.dataset.kp !== kind));
     panel.querySelector<HTMLElement>('[data-kp-dates]')!.hidden = kind === 'now';
-    if (kind !== 'deposit' && rtype === 'match') rtype = 'cash';
-    panel.querySelector<HTMLElement>('[data-rt="match"]')!.hidden = kind !== 'deposit';
     panel.querySelectorAll('[data-rt]').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.rt === rtype));
     panel.querySelectorAll<HTMLElement>('[data-rp]').forEach((x) => (x.hidden = x.dataset.rp !== rtype));
   };
@@ -649,7 +646,7 @@ function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[]
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
     const n = (k: string) => Number(f.get(k) ?? 0);
-    const reward = rtype === 'spins' ? { type: 'spins', gameIds: f.getAll('g').map(String), count: n('count'), betUsd: n('betUsd'), days: n('days') } : rtype === 'match' ? { type: 'cash', pct: n('pct'), capUsd: n('capUsd') } : { type: 'cash', usd: n('usd') };
+    const reward = rtype === 'spins' ? { type: 'spins', gameIds: f.getAll('g').map(String), count: n('count'), betUsd: n('betUsd'), days: n('days') } : { type: 'cash', usd: n('usd') };
     const date = (k: string, end = false) => (f.get(k) ? new Date(`${f.get(k)}T${end ? '23:59:59' : '00:00:00'}`).getTime() : undefined);
     try {
       await call('saveCampaign', { campaign: { id: c?.id, name: f.get('name'), kind, segmentId: f.get('segmentId') || undefined, depositNo: n('depositNo'), minUsd: n('minUsd'), inactiveDays: n('inactiveDays'), reward, startsAt: kind === 'now' ? undefined : date('from'), endsAt: kind === 'now' ? undefined : date('until', true) } });

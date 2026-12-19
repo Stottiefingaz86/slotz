@@ -6543,15 +6543,11 @@ export class Platform {
       if (!(betUsd >= 0.01 && betUsd <= 100)) throw new PlatformError('BAD_REQUEST', 'Value of each spin: $0.01 to $100');
       reward = { type: 'spins', gameIds, count, betUsd, days: Math.min(90, Math.max(1, days)) };
     } else {
-      const usd = Number(r.usd ?? 0), pct = Number(r.pct ?? 0), capUsd = Number(r.capUsd ?? 0);
-      if (kind === 'deposit' && pct > 0) {
-        if (!(pct <= 500)) throw new PlatformError('BAD_REQUEST', 'Match: up to 500%');
-        if (!(capUsd > 0)) throw new PlatformError('BAD_REQUEST', 'Set the most a match can pay');
-        reward = { type: 'cash', pct, capUsd };
-      } else {
-        if (!(usd >= 0.5 && usd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'Cash: $0.50 to $10,000');
-        reward = { type: 'cash', usd };
-      }
+      // rewards are cash or free spins only: we don't run deposit matches
+      if (Number(r.pct ?? 0) > 0) throw new PlatformError('BAD_REQUEST', 'Deposit matches aren’t offered: give a cash reward or free spins');
+      const usd = Number(r.usd ?? 0);
+      if (!(usd >= 0.5 && usd <= 10_000)) throw new PlatformError('BAD_REQUEST', 'Cash: $0.50 to $10,000');
+      reward = { type: 'cash', usd };
     }
     const list = [...(cur.campaigns ?? [])];
     const i = input.id ? list.findIndex((x) => x.id === input.id) : -1;
