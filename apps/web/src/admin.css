@@ -938,3 +938,30 @@ form.card.acc.open .acc-chev { transform: rotate(180deg); }
 form.card.acc.open .acc-body { display: flex; padding-top: 18px; }
 form.card.acc.open .acc-sum { visibility: hidden; }
 @media (max-width: 760px) { form.card.acc > .card-h { grid-template-columns: 1fr auto auto; } .acc-sum { grid-column: 1 / -1; grid-row: 2; white-space: normal; } }
+/* booster pack editor */
+.modal-panel.pk-panel { width: min(980px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; }
+.pk-form { width: 100%; }
+.pk-tbl { width: 100%; }
+.pk-h { margin: 6px 0 0; font-size: 14px; }
+.pk-tbl input.pk-n { width: 86px; text-align: right; }
+.pk-sum { display: flex; gap: 22px; align-items: center; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); }
+.pk-sum b { margin-left: 6px; }
+
+/* ---- one sidebar: each area a heading with its pages under it; the current one open ---- */
+.bo #app { grid-template-columns: 248px 1fr; }
+.nav-cols { display: block !important; overflow-y: auto; scrollbar-width: thin; margin: 0 -4px; padding: 0 4px; }
+.nav-cols .rail { display: none !important; }
+[data-area-menu] { display: flex; flex-direction: column; gap: 2px; }
+.ng-h { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text-2); font: 600 13.5px var(--sans, inherit); cursor: pointer; text-align: left; }
+.ng-h .ic { width: 18px; height: 18px; flex: none; opacity: 0.8; }
+.ng-h span { flex: 1; }
+.ng-h:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+.ng.cur > .ng-h { color: #fff; }
+.ng.cur > .ng-h .ic { color: var(--acc-2); opacity: 1; }
+.ng-chev { color: var(--muted); transition: transform 0.18s ease; }
+.ng.open .ng-chev { transform: rotate(180deg); }
+.ng-b { display: none; flex-direction: column; gap: 1px; margin: 2px 0 8px 19px; padding-left: 12px; border-left: 1px solid var(--line); }
+.ng.open .ng-b { display: flex; }
+.ng-b a { display: flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--text-2); font-size: 13.5px; text-decoration: none; }
+.ng-b a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+.ng-b a.on { color: #fff; background: rgba(155, 123, 255, 0.14); font-weight: 600; }

@@ -119,7 +119,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  */
 const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
-  { id: 'players', label: 'Players', icon: 'players', blurb: 'Find a player, their bets and activity', pages: [['players', 'Players', 'players'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
+  { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
@@ -130,17 +130,34 @@ const AREAS: Area[] = [
 const areaOf = (page: string) => AREAS.find((a) => a.pages.some(([id]) => id === page)) ?? AREAS[0]!;
 /** each area reopens on the page last used in it */
 const areaLast: Record<string, string> = {};
+/** groups opened by hand stay open; the current page's group is always open */
+const navOpen = new Set<string>();
+/**
+ * One sidebar: each area is a group heading with its pages under it. The group you're in is open;
+ * click any heading to open or close it.
+ */
 function renderAreaMenu(page: string) {
   const a = areaOf(page);
-  $$('[data-area]').forEach((el) => {
-    el.classList.toggle('on', el.dataset.area === a.id);
-    const to = areaLast[el.dataset.area!];
-    if (to) el.setAttribute('href', `#/${to}`);
-  });
   const menu = $('[data-area-menu]');
-  if (menu.dataset.for === a.id) return;
-  menu.dataset.for = a.id;
-  menu.innerHTML = `<div class="nav-area"><b>${a.label}</b><small>${a.blurb}</small></div>${a.pages.map(([id, label, i]) => `<a href="#/${id}" data-nav="${id}">${ic(i)}<span>${label}</span></a>`).join('')}`;
+  const shown = AREAS.filter((x) => !x.hidden || x.id === a.id);
+  menu.innerHTML = shown
+    .map((g) => {
+      const open = g.id === a.id || navOpen.has(g.id);
+      return `<div class="ng${open ? ' open' : ''}${g.id === a.id ? ' cur' : ''}"><button class="ng-h" data-ng="${g.id}" aria-expanded="${open}">${ic(g.icon)}<span>${g.label}</span><svg class="ng-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="ng-b">${g.pages.map(([id, label]) => `<a href="#/${id}" data-nav="${id}">${label}</a>`).join('')}</div></div>`;
+    })
+    .join('');
+  menu.querySelectorAll<HTMLElement>('[data-ng]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.ng!;
+      const g = b.parentElement!;
+      const open = !g.classList.contains('open');
+      g.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', String(open));
+      if (open) navOpen.add(id);
+      else navOpen.delete(id);
+    }),
+  );
 }
 
 // ------------------------------------------------------------------ login
@@ -236,8 +253,7 @@ function layout() {
   <aside class="nav">
     <div class="brand"><img class="logo" data-brand-logo src="../brand/raw-casino-logo.png" alt="Raw Casino"><span class="tag">Office</span></div>
     <div class="nav-cols">
-      <div class="rail" aria-label="Areas">${AREAS.filter((a) => !a.hidden).map((a) => `<a href="#/${a.pages[0]![0]}" data-area="${a.id}" title="${esc(a.blurb)}">${ic(a.icon)}<span>${a.label}</span></a>`).join('')}</div>
-      <nav data-area-menu></nav>
+      <nav data-area-menu aria-label="Back office"></nav>
     </div>
     <div class="nav-foot">
       <a href="../" class="navlink">${ic('lobby')}<span>Open lobby</span></a>
@@ -261,15 +277,6 @@ function layout() {
   });
   $('[data-menu]').addEventListener('click', () => document.body.classList.toggle('nav-open'));
   // phones: the menu is a drawer, so tapping an area shows its pages there instead of leaving straight away
-  $('.rail').addEventListener('click', (e) => {
-    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-area]');
-    if (!a || innerWidth > 900) return;
-    e.preventDefault();
-    const area = AREAS.find((x) => x.id === a.dataset.area)!;
-    renderAreaMenu(area.pages[0]![0]);
-    const cur = (location.hash.slice(2) || 'dashboard').split(/[/?]/)[0]!;
-    $$('[data-nav]').forEach((x) => x.classList.toggle('on', x.dataset.nav === cur));
-  });
 }
 
 function filterBar(show: { ops?: boolean; games?: boolean }) {
@@ -2436,7 +2443,7 @@ async function packsAdminPage() {
   const tot = rows.reduce((t, r) => ({ opened: t.opened + r.opened, sales: t.sales + r.sales, value: t.value + r.prizeValue, sold: t.sold + r.soldBack }), { opened: 0, sales: 0, value: 0, sold: 0 });
   const tier = ['', 'Legendary', 'Epic', 'Rare', 'Common'];
   page(`
-    <div class="page-h"><p class="muted">Packs players buy in the lobby (or casinos sell through the API). Each holds one prize, free spins or a bonus round, picked provably fair; redeeming it opens the game with the bonus on. Prices are in USD; RTP is the average prize value over the price.</p></div>
+    <div class="page-h"><p class="muted">Packs players buy in the lobby (or casinos sell through the API). Each holds one prize, free spins or a bonus round, picked provably fair; redeeming it opens the game with the bonus on. Prices are in USD; RTP is the average prize value over the price. Use Edit pack to change the price, the prizes and how often each comes up.</p></div>
     <section class="kpis four">
       <div class="kpi"><span>Packs opened</span><b>${num(tot.opened)}</b></div>
       <div class="kpi"><span>Sales</span><b>${usd(tot.sales, true)}</b></div>
@@ -2447,29 +2454,85 @@ async function packsAdminPage() {
       .map(
         (r) => `<div class="card pack-card"><div class="card-h"><h2><img class="pack-thumb" src="../${esc(r.pack.art)}" alt="">${esc(r.pack.name)} <span class="muted small">${esc(r.pack.label.toLowerCase())}</span></h2>
           <div class="row-btns">${r.pack.status === 'live' ? '<span class="pill s-ok">on sale</span>' : '<span class="pill">hidden</span>'}
-          ${can('games:write') ? `<button class="btn ghost sm" data-pack-edit="${esc(r.pack.id)}">Edit</button>` : ''}</div></div>
+          ${can('games:write') ? `<button class="btn gold sm" data-pack-edit="${esc(r.pack.id)}">Edit pack</button>` : ''}</div></div>
           <div class="pack-facts small"><span>Price <b>${usd(r.pack.price)}</b></span><span>RTP <b>${pct(r.rtp)}</b></span><span>Top prize <b>${usd(r.top)}</b></span><span>Sell back <b>${Math.round(r.pack.sellBack * 100)}%</b></span><span>Opened <b>${num(r.opened)}</b></span><span>Sales <b>${usd(r.sales)}</b></span><span>Redeemed <b>${num(r.redeemed)}</b></span><span>Sold back <b>${num(r.sold)}</b></span><span>Waiting <b>${num(r.unclaimed)}</b></span></div>
           <table class="tbl"><thead><tr><th>Tier</th><th>Prize</th><th>Game</th><th class="r">Bet</th><th class="r">Worth</th><th class="r">Avg win</th><th class="r">Weight</th><th class="r">Chance</th></tr></thead><tbody>
           ${[...r.prizes].sort((a, b) => b.worth - a.worth).map((x) => `<tr><td>${tier[x.tier]}</td><td>${x.kind === 'spins' ? `${x.count} free spins` : esc(x.mode)}</td><td>${esc(gameName(x.gameId))}</td><td class="r num">${usd(x.bet)}</td><td class="r num">${usd(x.worth)}</td><td class="r num">${usd(x.value)}</td><td class="r num">${num(x.weight)}</td><td class="r num">${pct(x.chance)}</td></tr>`).join('')}
           </tbody></table></div>`,
       )
       .join('')}`);
+  // edit a pack: its name, price, sell-back and status, and every prize's spins, bet and weight, with the RTP
+  // worked out as you type (a prize's average win scales with its spins × bet)
   $$<HTMLButtonElement>('[data-pack-edit]').forEach((b) =>
     b.addEventListener('click', () => {
       const r = rows.find((x) => x.pack.id === b.dataset.packEdit)!;
-      const m = modal(`<h2>${esc(r.pack.name)}</h2>
-        <form class="form" data-pack-form>
-          <label>Price (USD)<input name="price" type="number" min="0.1" step="0.01" value="${(r.pack.price / 1e6).toFixed(2)}"></label>
-          <label>Sell back (% of a prize's average win)<input name="sellBack" type="number" min="0" max="100" step="1" value="${Math.round(r.pack.sellBack * 100)}"></label>
-          <label>Status<select name="status"><option value="live" ${r.pack.status === 'live' ? 'selected' : ''}>On sale</option><option value="hidden" ${r.pack.status === 'hidden' ? 'selected' : ''}>Hidden</option></select></label>
-          <p class="muted small">Changing the price changes the RTP: the prizes stay the same. RTP now ${pct(r.rtp)}.</p>
-          <div class="row-btns"><button class="btn gold sm">Save</button></div>
-        </form>`);
-      m.panel.querySelector<HTMLFormElement>('[data-pack-form]')!.addEventListener('submit', async (e: SubmitEvent) => {
+      const P = [...r.prizes].sort((a, b) => b.worth - a.worth);
+      const m = modal(`<span class="kicker">Booster pack</span><h2>${esc(r.pack.name)}</h2>
+        <form class="form pk-form" data-pack-form>
+          <div class="pgrid">
+            <label>Name<input name="name" maxlength="40" value="${esc(r.pack.name)}" required></label>
+            <label>Price (USD)<input name="price" type="number" min="0.1" step="0.01" value="${(r.pack.price / 1e6).toFixed(2)}" required></label>
+            <label>Sell back (% of a prize’s average win)<input name="sellBack" type="number" min="0" max="100" step="1" value="${Math.round(r.pack.sellBack * 100)}"></label>
+            <label>Status<select name="status"><option value="live" ${r.pack.status === 'live' ? 'selected' : ''}>On sale</option><option value="hidden" ${r.pack.status === 'hidden' ? 'selected' : ''}>Hidden</option></select></label>
+          </div>
+          <h3 class="pk-h">Prizes <small class="muted">weight = how often it comes up; 0 takes it out</small></h3>
+          <table class="tbl pk-tbl"><thead><tr><th>Prize</th><th>Game</th><th class="r">Spins</th><th class="r">Bet (USD)</th><th class="r">Weight</th><th class="r">Chance</th><th class="r">Avg win</th></tr></thead><tbody>
+          ${P.map((x, i) => `<tr data-i="${i}"><td>${x.kind === 'spins' ? 'Free spins' : esc(x.mode)}</td><td>${esc(gameName(x.gameId))}</td>
+            <td class="r">${x.kind === 'spins' ? `<input class="pk-n" name="count" type="number" min="1" step="1" value="${x.count}">` : '1'}</td>
+            <td class="r"><input class="pk-n" name="bet" type="number" min="0.01" step="0.01" value="${(x.bet / 1e6).toFixed(2)}"></td>
+            <td class="r"><input class="pk-n" name="weight" type="number" min="0" step="1" value="${x.weight}"></td>
+            <td class="r num" data-ch></td><td class="r num" data-av></td></tr>`).join('')}
+          </tbody></table>
+          <div class="pk-sum"><span>RTP <b data-rtp></b></span><span>Top prize <b data-top></b></span><span class="muted small" data-warn></span></div>
+          <div class="st-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save pack</button></div>
+        </form>`, { wide: true });
+      m.panel.classList.add('pk-panel');
+      const form = m.panel.querySelector<HTMLFormElement>('[data-pack-form]')!;
+      const read = () => {
+        const price = Number((form.elements.namedItem('price') as HTMLInputElement).value) || 0;
+        const rowsEl = [...form.querySelectorAll<HTMLTableRowElement>('tr[data-i]')];
+        const vals = rowsEl.map((tr) => {
+          const x = P[Number(tr.dataset.i)]!;
+          const g = (n: string) => Number(tr.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value ?? NaN);
+          const count = x.kind === 'spins' ? Math.max(1, Math.round(g('count'))) : 1;
+          const bet = Math.round(g('bet') * 1e6);
+          const weight = Math.max(0, Math.round(g('weight')));
+          const scale = x.bet * x.count ? (bet * count) / (x.bet * x.count) : 1;
+          return { tr, x, count, bet, weight, value: x.value * scale, worth: x.worth * scale };
+        });
+        return { price, vals };
+      };
+      const recalc = () => {
+        const { price, vals } = read();
+        const W = vals.reduce((a, v) => a + v.weight, 0);
+        const ev = W ? vals.reduce((a, v) => a + (v.weight / W) * v.value, 0) : 0;
+        for (const v of vals) {
+          v.tr.querySelector('[data-ch]')!.textContent = W && v.weight ? pct(v.weight / W) : '—';
+          v.tr.querySelector('[data-av]')!.textContent = usd(Math.round(v.value));
+        }
+        const rtp = price ? ev / (price * 1e6) : 0;
+        form.querySelector('[data-rtp]')!.textContent = pct(rtp);
+        form.querySelector('[data-top]')!.textContent = usd(Math.round(Math.max(0, ...vals.filter((v) => v.weight).map((v) => v.worth))));
+        form.querySelector('[data-warn]')!.textContent = !W ? 'Give at least one prize a weight.' : rtp > 1 ? 'Over 100%: the pack pays out more than it costs on average.' : rtp < 0.85 ? 'Under 85%: players may find it poor value.' : '';
+      };
+      form.addEventListener('input', recalc);
+      recalc();
+      form.querySelector('[data-x]')!.addEventListener('click', m.close);
+      form.addEventListener('submit', async (e: SubmitEvent) => {
         e.preventDefault();
-        const f = new FormData(e.target as HTMLFormElement);
+        const f = new FormData(form);
+        const { vals } = read();
         try {
-          await call('updatePack', { id: r.pack.id, patch: { price: Math.round(Number(f.get('price')) * 1e6), sellBack: Number(f.get('sellBack')) / 100, status: f.get('status') } });
+          await call('updatePack', {
+            id: r.pack.id,
+            patch: {
+              name: String(f.get('name') ?? '').trim(),
+              price: Math.round(Number(f.get('price')) * 1e6),
+              sellBack: Number(f.get('sellBack')) / 100,
+              status: f.get('status'),
+              prizes: vals.map((v) => ({ id: v.x.id, gameId: v.x.gameId, kind: v.x.kind, mode: v.x.mode, count: v.count, bet: v.bet, weight: v.weight })),
+            },
+          });
           m.close();
           toast('Pack saved', 'ok');
           void packsAdminPage();
