@@ -99,6 +99,7 @@ const lobby: Record<string, Handler> = {
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
+  myRound: (p, a) => p.myRound(HOUSE, String(a.playerId), String(a.roundId ?? '')),
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
   register: (p, a, c) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), affiliate: a.affiliate ? String(a.affiliate) : undefined, name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }, undefined, c.meta),
   login: (p, a, c) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? ''), a.code ? String(a.code) : undefined, c.meta),
@@ -111,6 +112,8 @@ const lobby: Record<string, Handler> = {
   revokeSession: (p, a) => p.revokeSession(`${HOUSE}:${a.playerId}`, String(a.sessionId ?? '')),
   signOutOthers: (p, a, c) => p.signOutOthers(`${HOUSE}:${a.playerId}`, c.token, { password: a.password, code: a.code }, c.meta),
   resetPassword: (p, a, c) => p.resetPassword(HOUSE, String(a.token ?? ''), String(a.next ?? ''), c.meta),
+  requestPasswordReset: (p, a, c) => p.requestPasswordReset(HOUSE, String(a.email ?? ''), c.meta),
+  resetWithCode: (p, a, c) => p.resetWithCode(HOUSE, String(a.email ?? ''), String(a.code ?? ''), String(a.next ?? ''), c.meta),
   changePassword: (p, a, c) => p.changePassword(`${HOUSE}:${a.playerId}`, c.token, { password: a.password, code: a.code, next: a.next }, c.meta),
   passkeyOptions: (p, a, c) => p.passkeyOptions(`${HOUSE}:${a.playerId}`, { password: a.password, code: a.code }, c.meta),
   passkeyAdd: (p, a, c) => p.passkeyAdd(`${HOUSE}:${a.playerId}`, a.response, String(a.name ?? ''), c.meta),
@@ -171,6 +174,7 @@ const A = (perm: Permission, fn: Handler): Handler & { perm: Permission } => Obj
 
 const admin: Record<string, Handler & { perm?: Permission }> = {
   me: async (_p, _a, ctx) => ctx.user,
+  updateMyLogin: async (p, a, c) => p.updateMyLogin(c.user!.id, c.token, { current: a.current as string, email: a.email as string, password: a.password as string, code: a.code as string }),
   passkeys: async (p, _a, c) => p.adminPasskeys(c.user!.id),
   passkeyOptions: async (p, _a, c) => p.adminPasskeyOptions(c.user!.id, c.meta),
   passkeyAdd: async (p, a, c) => p.adminPasskeyAdd(c.user!.id, a.response, String(a.name ?? ''), c.meta),
@@ -310,7 +314,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   sendMessage: A('players:write', (p, a, c) => p.sendMessage(String(a.id), { title: a.title, body: a.body, link: a.link, channels: a.channels }, c.user!.email)),
   playerMessages: A('read', (p, a) => p.playerMessages(String(a.id))),
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
-  setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email)),
+  setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),
+  vipKeepStatus: A('read', (p, a) => p.vipKeepStatus(String(a.id ?? ''))),
   chatAllow: A('players:write', (p, a, c) => p.chatAllow(String(a.id ?? ''), !!a.always, c.user!.email)),
   chatSafety: A('read', (p, a) => p.chatSafety(Number(a.days ?? 7))),
   sharedDevices: A('read', (p) => p.sharedDevices()),
@@ -356,6 +361,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   verifyRound: A('read', (p, a) => p.verify(a.id)),
   replayUrl: A('read', (p, a) => p.replaySession(a.id)),
   bonusReport: A('read', (p, a) => p.bonusReport(Number(a.from), Number(a.to ?? Date.now()))),
+  biReport: A('read', (p, a) => p.biReport(Number(a.days ?? 30))),
   roundRecord: A('read', (p, a) => p.roundRecord(String(a.id))),
   roundContext: A('read', (p, a) => p.roundContext(String(a.id))),
   retryPending: A('wallet:adjust', (p) => p.retryPending()),
@@ -484,7 +490,7 @@ export async function dispatch(p: Platform, scope: Scope, method: string, args: 
   if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
   // maintenance: the lobby can still read what it shows (content, the status itself); nothing that signs in, plays or moves money
   if ((scope === 'lobby' && !LOBBY_READ_IN_MAINTENANCE.has(method)) || scope === 'game') await p.assertOpen(meta);
-  if (scope === 'lobby' && p.playerAuth && !['register', 'login', 'passkeyLogin', 'passkeyLoginOptions'].includes(method)) args = await lobbyAuth(p, method, args, token);
+  if (scope === 'lobby' && p.playerAuth && !['register', 'login', 'passkeyLogin', 'passkeyLoginOptions', 'requestPasswordReset', 'resetWithCode', 'resetPassword'].includes(method)) args = await lobbyAuth(p, method, args, token);
   const ctx: { user?: SafeUser; token?: string; meta: ReqMeta } = { token, meta };
   if (scope === 'admin') {
     ctx.user = await p.adminFromToken(token, MFA_SETUP.has(method));

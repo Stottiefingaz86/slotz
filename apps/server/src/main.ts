@@ -65,7 +65,7 @@ platform.setServerStats(serverStats);
 platform.setBotCheck(!!process.env.TURNSTILE_SECRET);
 /**
  * New alerts go out to the channels set in Home → Alerts: Slack and Mattermost by incoming webhook, email groups through
- * the email provider (Resend, when RESEND_API_KEY is set on Render). Sent in the background with a short timeout, so a
+ * the email provider (Resend, when RESEND_API_KEY is set on Render; MAIL_FROM is the sender for player emails). Sent in the background with a short timeout, so a
  * slow channel never holds up the casino; failures are reported to Sentry and dropped.
  */
 const SITE_URL = (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
@@ -92,6 +92,17 @@ platform.setNotifier((a, channels) => {
     void send().catch((e) => report(e, { where: 'alert channel', kind: c.kind, name: c.name }));
   }
 });
+
+/** player emails (sign-up and password reset codes) through Resend; MAIL_FROM is the sender, e.g. Raw Casino <hello@rawcasino.com> */
+if (process.env.RESEND_API_KEY) {
+  platform.setMailer(async (to, subject, text) => {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST', signal: AbortSignal.timeout(8_000), headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: process.env.MAIL_FROM ?? process.env.ALERTS_FROM ?? 'Raw Casino <hello@rawcasino.com>', to: [to], subject, text }),
+    });
+    if (!r.ok) report(new Error(`email ${r.status}`), { where: 'player email' });
+  });
+}
 
 // ------------------------------------------------------------------ bootstrap
 
@@ -275,7 +286,7 @@ setInterval(() => {
 const LIMITS: [RegExp, number, number][] = [
   [/^\/api\/admin\/login$/, 0.2, 8], // 8 tries, then one every 5 s
   // signing in and up, email codes and 2FA: slow per address (accounts also lock after 8 wrong passwords or codes)
-  [/^\/api\/lobby\/(login|register|resendCode|finishSignup|tfa|changePassword|signOutOthers|passkey\w*)$/, 0.2, 10],
+  [/^\/api\/lobby\/(login|register|resendCode|finishSignup|tfa|changePassword|signOutOthers|passkey\w*|requestPasswordReset|resetWithCode|resetPassword)$/, 0.2, 10],
   [/^\/api\/admin\/passkey\w*$/, 0.2, 10],
   [/^\/api\/admin\/tfa$/, 0.2, 10],
   // chat: the platform also holds each player to one message every 2 s; this stops floods before they reach it

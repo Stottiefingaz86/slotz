@@ -12,6 +12,8 @@ import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
 import '@fontsource-variable/montserrat';
 import './lobby.css';
+import './replay.css';
+import { recordStage, type RoundRec } from './replay.js';
 import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
@@ -841,6 +843,77 @@ function logout() {
     toast('Demo play is still on. Sign in any time.', 'info', { title: 'Logged out' });
   });
 }
+/**
+ * Forgot password: the email, then the 6-digit code sent to it with a new password. Same look as the Log out pop-up.
+ * The site answers the same for any email, so it never says whether someone has an account.
+ */
+function forgotPassword(email0 = '') {
+  const { panel, close } = modal(
+    `<div class="lo fp">
+      <span class="lo-ic">${svg('shield')}</span><h2>Reset your password</h2>
+      <p data-fp-msg>Enter the email you signed up with and we’ll send you a 6-digit code.</p>
+      <form class="fp-form" data-fp1>
+        <input type="email" name="email" required placeholder="Email" autocomplete="email" value="${esc(email0)}">
+        <p class="au-err" data-fp-err hidden></p>
+        <div class="lo-btns"><button type="button" class="lo-cancel" data-fp-back>Back to sign in</button><button class="lo-go">Send code</button></div>
+      </form>
+      <form class="fp-form" data-fp2 hidden>
+        <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
+        <input type="password" name="next" required minlength="10" autocomplete="new-password" placeholder="New password">
+        <input type="password" name="again" required minlength="10" autocomplete="new-password" placeholder="New password again">
+        <p class="au-err" data-fp-err2 hidden></p>
+        <button type="button" class="au-forgot fp-resend" data-fp-resend>Send a new code</button>
+        <div class="lo-btns"><button type="button" class="lo-cancel" data-fp-back>Back to sign in</button><button class="lo-go">Save password</button></div>
+      </form>
+    </div>`,
+    { sheet: true },
+  );
+  panel.classList.add('lo-panel');
+  const f1 = panel.querySelector<HTMLFormElement>('[data-fp1]')!;
+  const f2 = panel.querySelector<HTMLFormElement>('[data-fp2]')!;
+  const msg = panel.querySelector<HTMLElement>('[data-fp-msg]')!;
+  const err = (form: HTMLFormElement, text: string) => {
+    const el = form.querySelector<HTMLElement>('.au-err')!;
+    el.textContent = text;
+    el.hidden = !text;
+  };
+  let email = email0;
+  const send = async () => {
+    const r = await state.api.call<{ ok: boolean; testCode?: string }>('lobby', 'requestPasswordReset', { email });
+    msg.innerHTML = `If <b>${esc(email)}</b> has an account, a code is on its way. It works for 15 minutes.${r.testCode ? ` <span class="fp-test">Test site: your code is <b>${esc(r.testCode)}</b></span>` : ''}`;
+  };
+  panel.querySelectorAll('[data-fp-back]').forEach((b) => b.addEventListener('click', () => (close(), signIn('in'))));
+  f1.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    email = String(new FormData(f1).get('email') ?? '').trim();
+    err(f1, '');
+    try {
+      await send();
+      f1.hidden = true;
+      f2.hidden = false;
+      f2.querySelector<HTMLInputElement>('[name=code]')?.focus();
+    } catch (er) {
+      err(f1, errMsg(er));
+    }
+  });
+  panel.querySelector('[data-fp-resend]')!.addEventListener('click', () => void send().then(() => toast('New code sent', 'ok')).catch((er) => err(f2, errMsg(er))));
+  f2.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(f2);
+    const next = String(f.get('next') ?? '');
+    if (next !== String(f.get('again') ?? '')) return err(f2, 'The two passwords don’t match.');
+    err(f2, '');
+    try {
+      await state.api.call('lobby', 'resetWithCode', { email, code: String(f.get('code') ?? ''), next });
+      prefs.email = email;
+      close();
+      toast('Password saved. Sign in with your new password.', 'ok');
+      signIn('in');
+    } catch (er) {
+      err(f2, errMsg(er));
+    }
+  });
+}
 function signIn(mode: 'in' | 'up') {
   const W3 = '<path fill="currentColor" d="M4 7.5A3.5 3.5 0 0 1 7.5 4h9A3.5 3.5 0 0 1 20 7.5V8h-3.5a4 4 0 1 0 0 8H20v.5a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9Zm12.5 2.5a2 2 0 1 0 0 4H21a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-4.5Z"/>';
   const G = '<path fill="#EA4335" d="M12 10.2v3.9h5.5a4.7 4.7 0 0 1-2 3.1l3.3 2.5c1.9-1.8 3-4.4 3-7.5 0-.7-.1-1.4-.2-2H12Z"/><path fill="#34A853" d="M6.5 14.3l-.7.6-2.6 2A10 10 0 0 0 12 22c2.7 0 5-.9 6.7-2.4l-3.3-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1Z"/><path fill="#4A90E2" d="M3.2 7.1A10 10 0 0 0 2 12c0 1.8.4 3.4 1.2 4.9l3.3-2.6a6 6 0 0 1 0-4.6L3.2 7.1Z"/><path fill="#FBBC05" d="M12 6c1.5 0 2.8.5 3.8 1.4l2.9-2.9A10 10 0 0 0 3.2 7.1l3.3 2.6C7.2 7.6 9.4 6 12 6Z"/>';
@@ -858,15 +931,14 @@ function signIn(mode: 'in' | 'up') {
       <form class="au-form" data-au-form>
         <input type="email" required placeholder="Email" autocomplete="email" value="${esc(prefs.email)}">
         <input type="password" required placeholder="Password" autocomplete="current-password">
+        ${REAL ? `<button type="button" class="au-forgot" data-au-forgot ${mode === 'up' ? 'hidden' : ''}>Forgot password?</button>` : ''}
         ${REAL ? '<input class="au-tfa" name="tfa" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code from your authenticator app" hidden><p class="au-err" data-au-err hidden></p>' : ''}
         <input class="au-ref" name="ref" placeholder="Referral code (optional)" autocomplete="off" value="${esc(store.get('refIn', ''))}" ${mode === 'up' ? '' : 'hidden'}>
         ${REAL ? '<div class="au-human" data-human hidden></div>' : ''}
         <button class="au-go">${mode === 'in' ? 'Sign in' : 'Create account'}</button>
       </form>
       ${REAL && passkeysSupported() ? `<button type="button" class="au-pk" data-au-pk>${svg('shield')}Sign in with a passkey</button>` : ''}
-      ${REAL
-        ? `<p class="au-note">Beta: your account is checked by email and password. <button class="au-link" data-site="demo">Switch to the demo</button></p>`
-        : '<p class="au-note">Demo: any of these signs you back in to your play-money account.</p>'}
+      ${REAL ? '' : '<p class="au-note">Demo: any of these signs you back in to your play-money account.</p>'}
     </div>`,
     { sheet: true },
   );
@@ -883,6 +955,11 @@ function signIn(mode: 'in' | 'up') {
   };
   panel.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    if (t.closest('[data-au-forgot]')) {
+      const em = panel.querySelector<HTMLInputElement>('.au-form input[type=email]')?.value ?? '';
+      close();
+      return forgotPassword(em);
+    }
     const tab = t.closest<HTMLElement>('[data-au-t]');
     if (tab?.dataset.auT === 'up') {
       close();
@@ -1744,12 +1821,12 @@ function accountPage(view: 'bets' | 'txs') {
     body = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
     ${
       bets.length
-        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Bet ID</span></div>${betGroups(bets)
+        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Round</span></div>${betGroups(bets)
             .map((grp) => {
               const row = (b: MyBet, cls = '') => {
               const g = byId(b.gameId);
               const src = g?.thumb ?? g?.tile;
-              return `<div class="rt-row${cls}" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.free ? `<em class="ac-tag fs">${b.free.campaign === 'welcome' ? 'Welcome spin' : 'Free spin'}</em>` : b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${b.free ? `<span class="rt-free" title="A free spin worth ${amt(b.free.bet, b.currency)}">Free · ${amt(b.free.bet, b.currency)}</span>` : amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id">${b.payoutX >= 2 && !b.demo ? `<button class="ac-sh" data-share="${esc(b.id)}" title="Share to chat">${svg('share')}Share</button>` : esc(b.id.slice(-8).toUpperCase())}</span></div>`;
+              return `<div class="rt-row${cls}" data-play="${esc(b.gameId)}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(b.game)}</b>${b.free ? `<em class="ac-tag fs">${b.free.campaign === 'welcome' ? 'Welcome spin' : 'Free spin'}</em>` : b.mode !== 'base' ? '<em class="ac-tag">Bonus buy</em>' : ''}${b.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(b.at)}</span><span class="rt-n">${b.free ? `<span class="rt-free" title="A free spin worth ${amt(b.free.bet, b.currency)}">Free · ${amt(b.free.bet, b.currency)}</span>` : amt(b.stake, b.currency)}</span><span class="rt-n ${b.payoutX >= 1 ? 'hi' : 'lo'}">${b.payoutX.toFixed(2)}×</span><span class="rt-n ${b.win > 0 ? 'rt-c' : 'lo'}">${b.win > 0 ? '+' : ''}${amt(b.win, b.currency)}</span><span class="rt-n ac-id"><button class="ac-rp" data-ac-replay="${esc(b.id)}" title="Watch this round again and check it">${svg('play')}Replay</button>${b.payoutX >= 2 && !b.demo ? `<button class="ac-sh ac-sh-i" data-share="${esc(b.id)}" title="Share to chat" aria-label="Share to chat">${svg('share')}</button>` : ''}</span></div>`;
               };
               if (grp.length === 1) return row(grp[0]!);
               // a session: one row with its totals, its rounds folded underneath
@@ -4450,6 +4527,63 @@ function maintenancePage(m: NonNullable<SiteStatus['maintenance']>) {
   setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => !x.maintenance && location.reload()).catch(() => undefined), 30_000);
 }
 /** the terms changed since this player accepted them: they accept the new ones to carry on (Log out pop-up style) */
+type MyRound = {
+  round: { id: string; gameId: string; game: string; at: number; currency: string; stake: number; bet: number; win: number; payoutX: number; free: boolean; demo: boolean };
+  record: RoundRec;
+  fair: { serverSeedHash: string; clientSeed: string; nonce: number; serverSeed: string | null; verified: boolean };
+};
+/**
+ * One of the player's own rounds, from My Bets: played back as it landed (slots in the game itself, Originals and
+ * scratch cards drawn from the record), with the provably fair proof to check it. Nothing about the account shows.
+ */
+async function myRoundModal(id: string) {
+  let d: MyRound;
+  try {
+    d = await state.api.call<MyRound>('lobby', 'myRound', { playerId: state.player, roundId: id });
+  } catch (e) {
+    return toast(errMsg(e), 'err');
+  }
+  const r = d.round, rec = d.record, f = d.fair;
+  const g = byId(r.gameId);
+  const src = g?.thumb ?? g?.tile;
+  const stage =
+    rec.kind === 'game'
+      ? `<div class="rp-frame"><iframe src="${esc(rec.launchUrl!)}" title="Round replay" allow="autoplay; fullscreen"></iframe><span class="rp-badge"><i></i>Replay</span></div>`
+      : rec.ok
+        ? recordStage(rec)
+        : `<div class="mr-none">This round can’t be drawn again${rec.reason ? ` (${esc(String(rec.reason))})` : ''}. Its result stands, and the proof below still checks it.</div>`;
+  const row = (k: string, v: string, copy = true) => `<div class="mr-kv"><span>${k}</span><code>${esc(v)}</code>${copy ? `<button type="button" data-mr-copy="${esc(v)}" aria-label="Copy ${k}">${svg('copy')}</button>` : ''}</div>`;
+  const stat = (k: string, v: string, cls = '') => `<div><small>${k}</small><b class="${cls}">${v}</b></div>`;
+  const { panel, close } = modal(
+    `<div class="mr">
+      <div class="mr-h"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="">` : ''}</i><div><h2>${esc(r.game)}</h2><span>${when(r.at)} · Round ${esc(r.id.slice(-8).toUpperCase())}${r.demo ? ' · Demo' : ''}</span></div></div>
+      <div class="mr-stage">${stage}</div>
+      <div class="mr-sum">${stat(r.free ? 'Free spin' : 'Bet', amt(r.free ? r.bet : r.stake, r.currency))}${stat('Multiplier', `${r.payoutX.toFixed(2)}×`, r.payoutX >= 1 ? 'hi' : '')}${stat('Payout', amt(r.win, r.currency), r.win > 0 ? 'up' : '')}</div>
+      <details class="mr-fair">
+        <summary><span class="mr-ic">${svg('shield')}</span><b>Provably fair</b><em class="${f.verified ? 'ok' : ''}">${f.verified ? 'Checked: this result came from these seeds' : 'Change your seed to check this round'}</em></summary>
+        <div class="mr-fb">
+          ${row('Server seed (hashed)', f.serverSeedHash)}
+          ${f.serverSeed ? row('Server seed', f.serverSeed) : '<div class="mr-kv"><span>Server seed</span><code class="muted">Hidden until you change your seed</code></div>'}
+          ${row('Client seed', f.clientSeed)}
+          ${row('Nonce', String(f.nonce), false)}
+          <p>The result comes from the server seed, your client seed and the nonce. We showed you the hashed server seed before you played; once you change your seed, the real one appears here so you can check it matches. <a href="${esc(urlOf('guides/provably-fair'))}" data-mr-guide>How to check a round</a></p>
+        </div>
+      </details>
+      <div class="lo-btns"><button class="lo-cancel" data-mr-close>Close</button><button class="lo-go" data-mr-play>Play ${esc(r.game)}</button></div>
+    </div>`,
+    { wide: true },
+  );
+  panel.classList.add('mr-panel');
+  panel.querySelector('[data-mr-close]')?.addEventListener('click', close);
+  panel.querySelector('[data-mr-play]')?.addEventListener('click', () => (close(), void launch(r.gameId, state.mode)));
+  panel.querySelector('[data-mr-guide]')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    close();
+    state.view = 'guide-provably-fair';
+    renderContent();
+  });
+  panel.querySelectorAll<HTMLElement>('[data-mr-copy]').forEach((b) => b.addEventListener('click', () => void navigator.clipboard?.writeText(b.dataset.mrCopy!).then(() => toast('Copied', 'ok'))));
+}
 function termsPrompt() {
   const { panel, close } = modal(`<div class="lo"><span class="lo-ic">${svg('shield')}</span><h2>Our terms have changed</h2><p>Please read and accept the updated <a href="${esc(urlOf('guides/terms'))}" target="_blank" rel="noopener">Terms of Service</a> to keep playing.</p>
     <div class="lo-btns"><button class="lo-go" data-terms-ok>I accept</button></div></div>`, { sheet: true });
@@ -4828,6 +4962,8 @@ async function boot() {
       xm.hidden = true;
       return openPanel(xo.dataset.xpOpen as 'chat' | 'foryou');
     }
+    const rp = t.closest<HTMLElement>('[data-ac-replay]');
+    if (rp) return void myRoundModal(rp.dataset.acReplay!);
     const sh = t.closest<HTMLElement>('[data-share]');
     if (sh) {
       const b = acct.bets?.find((x) => x.id === sh.dataset.share);

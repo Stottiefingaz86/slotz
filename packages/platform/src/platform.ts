@@ -229,6 +229,21 @@ const REWARD_KEY = { 'daily-bonus': 'dailyBonus', 'daily-reload': 'dailyReload' 
 const WAGER_REWARD = { 'weekly-bonus': ['weeklyPct', 'weeklyCap'], 'monthly-bonus': ['monthlyPct', 'monthlyCap'] } as const;
 
 /** a bonus is any credit the casino gave: rewards, rakeback, level-ups, race prizes, missions, rain; staff adjustments are their own line */
+type BiKpis = { ggr: number; ngr: number; stake: number; bonus: number; hold: number | null; rtp: number | null; theo: number | null; rounds: number; avgBet: number; bigWins: number; dau: number; actives: number; stickiness: number | null; arpu: number; arppu: number; bonusShare: number | null; deposits: number; depositsN: number; withdrawals: number; withdrawalsN: number; netDeposits: number; depositors: number; avgDeposit: number; cardShare: number | null; signups: number; ftds: number };
+type BiRow = { key: string; players: number; newPlayers: number; depositors: number; depositsUsd: number; valueUsd: number };
+/** the back office's business view (see Platform.biReport) */
+export type BiReport = {
+  days: number; from: number; to: number; at: number;
+  cur: BiKpis; prev: BiKpis; conversion: number | null; ltv: number; depositorsEver: number; players: number; active: number;
+  retention: { d1: number | null; d7: number | null; d30: number | null };
+  concentration: { top10: number; top1pct: number; payers: number };
+  owe: { totalUsd: number; balancesUsd: number; pendingWithdrawalsUsd: number };
+  series: { day: string; ggr: number; ngr: number; stake: number; hold: number | null; dau: number; deposits: number }[];
+  games: { gameId: string; stake: number; ggr: number; rounds: number; players: number; hold: number | null; share: number | null }[];
+  partners: { operatorId: string; stake: number; ggr: number }[];
+  splits: Record<'kind' | 'os' | 'browser' | 'country' | 'source' | 'vip', BiRow[]>;
+};
+
 export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   if (t.type !== 'adjust') return 'other';
   const n = t.note ?? '';
@@ -751,19 +766,87 @@ export class Platform {
     return floor && floor.index > byWager.index ? floor : byWager;
   }
   /** staff place a player at a VIP level (or back to what they've wagered, with 0); reason kept in the audit log */
-  async setVipLevel(id: string, level: number, reason: string, actor: string) {
+  async setVipLevel(id: string, level: number, reason: string, actor: string, keep?: { wagerUsd?: number; days?: number; fallback?: number }) {
     const why = String(reason ?? '').trim().slice(0, 200);
     if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: e.g. VIP Match from another casino');
     if (!Number.isInteger(level) || level < 0 || level >= LEVELS.length) throw new PlatformError('BAD_REQUEST', 'level');
     const p = await this.player(id);
     p.vipFloor = level || undefined;
+    // a target to keep it: wager this much every N days, checked automatically; missed, they move to the fallback level
+    const kw = Math.max(0, Number(keep?.wagerUsd ?? 0));
+    if (level && kw > 0) {
+      const days = Math.round(Number(keep?.days ?? 7));
+      const fallback = Math.round(Number(keep?.fallback ?? Math.max(0, level - 1)));
+      if (![7, 14, 30].includes(days)) throw new PlatformError('BAD_REQUEST', 'Check every 7, 14 or 30 days');
+      if (!Number.isInteger(fallback) || fallback < 0 || fallback >= level) throw new PlatformError('BAD_REQUEST', 'The level they drop to must be below the one you set');
+      p.vipKeep = { level, wagerUsd: kw, days, fallback, since: this.now(), startWagerUsd: await this.vipWagerUsd(id), kept: 0 };
+      await this.watchVip(id, true);
+    } else if (p.vipKeep) {
+      p.vipKeep = undefined;
+      await this.watchVip(id, false);
+    }
     // a matched level doesn't pay the level-up bonuses below it: those are for wagering through the levels
     if (level && (p.vipPaid ?? 0) < level) p.vipPaid = level;
     await this.store.put('players', p);
     const prof = await this.store.get('profiles', id);
     if (prof && level > prof.vipLevel) await this.store.put('profiles', { ...prof, vipLevel: level });
-    await this.audit(actor, 'vip.setLevel', id, { level, name: LEVELS[level]?.name, reason: why });
-    return { level, name: LEVELS[level]?.name };
+    await this.audit(actor, 'vip.setLevel', id, { level, name: LEVELS[level]?.name, reason: why, keep: p.vipKeep ? { wagerUsd: p.vipKeep.wagerUsd, days: p.vipKeep.days, fallback: LEVELS[p.vipKeep.fallback]?.name } : undefined });
+    return { level, name: LEVELS[level]?.name, keep: p.vipKeep ?? null };
+  }
+  private async watchVip(id: string, on: boolean) {
+    const set = await this.settings();
+    const list = new Set(set.vipWatch ?? []);
+    if (on) list.add(id);
+    else list.delete(id);
+    await this.store.put('settings', { ...set, vipWatch: [...list], id: 'global' });
+  }
+  /** where a player stands against their VIP keep target (Player 360) */
+  async vipKeepStatus(id: string) {
+    const p = await this.player(id);
+    const k = p.vipKeep;
+    if (!k) return null;
+    const wagered = Math.max(0, (await this.vipWagerUsd(id)) - k.startWagerUsd);
+    return { ...k, levelName: LEVELS[k.level]?.name, fallbackName: LEVELS[k.fallback]?.name ?? 'what they’ve wagered', wageredUsd: Math.round(wagered * 100) / 100, dueAt: k.since + k.days * 86_400_000 };
+  }
+  /**
+   * The keep-target check: each player whose period has ended either kept their level (a new period starts) or
+   * moves to the fallback level staff chose, by itself. Both are audited and raise an alert.
+   */
+  async vipReview() {
+    const ids = (await this.settings()).vipWatch ?? [];
+    const now = this.now();
+    let kept = 0, moved = 0;
+    for (const id of ids) {
+      const p = await this.store.get('players', id);
+      const k = p?.vipKeep;
+      if (!p || !k) {
+        await this.watchVip(id, false);
+        continue;
+      }
+      if (now < k.since + k.days * 86_400_000) continue;
+      const total = await this.vipWagerUsd(id);
+      const wagered = total - k.startWagerUsd;
+      const name = p.name ?? p.externalId;
+      const $ = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
+      if (wagered >= k.wagerUsd) {
+        p.vipKeep = { ...k, since: now, startWagerUsd: total, kept: k.kept + 1 };
+        await this.store.put('players', p);
+        await this.audit('system:vip', 'vip.kept', id, { level: LEVELS[k.level]?.name, wageredUsd: Math.round(wagered), targetUsd: k.wagerUsd });
+        kept++;
+        continue;
+      }
+      p.vipFloor = k.fallback || undefined;
+      p.vipKeep = undefined;
+      await this.store.put('players', p);
+      await this.watchVip(id, false);
+      const level = await this.vipLevelFor(id, total);
+      const prof = await this.store.get('profiles', id);
+      if (prof) await this.store.put('profiles', { ...prof, vipLevel: level.index });
+      await this.audit('system:vip', 'vip.dropped', id, { from: LEVELS[k.level]?.name, to: level.name, wageredUsd: Math.round(wagered), targetUsd: k.wagerUsd, days: k.days });
+      await this.raiseAlert({ id: `vipdrop:${id}:${dayOf(now)}`, rule: 'vipKeep', level: 'info', area: 'Players', title: `${name} moved from ${LEVELS[k.level]?.name} to ${level.name}`, detail: `Wagered ${$(wagered)} of the ${$(k.wagerUsd)} needed in ${k.days} days to keep ${LEVELS[k.level]?.name}.`, link: `#/players/${encodeURIComponent(id)}`, playerId: id, auto: false } as Parameters<Platform['raiseAlert']>[0]).catch(() => undefined);
+      moved++;
+    }
+    return { checked: ids.length, kept, moved };
   }
   /** change part of the promotions (one section at a time from the back office); checked, saved and audited */
   async updatePromos(patch: Partial<Promos>, actor: string) {
@@ -1148,7 +1231,8 @@ export class Platform {
     await this.audit(actor ?? `player:${p.id}`, input.test ? 'player.createTest' : 'player.register', p.id, { email });
     await this.note(p.id, 'account.registered', { source: input.test ? 'staff' : 'email' });
     // with no email service the code is shown on screen, and only when the site says so (Real Site in a browser)
-    const show = !input.test && (await this.settings()).showOtp;
+    const mailed = !input.test && (await this.sendMail(email, 'Your Raw Casino sign-up code', `Your code is ${code}\n\nEnter it to finish signing up. It works for 15 minutes.`));
+    const show = !input.test && !mailed && (await this.settings()).showOtp;
     return { playerId: externalId, name: p.name, verified: !!p.verified, ...(show ? { testCode: code } : {}), ...(input.test ? {} : { playerToken: await this.playerToken(p, meta, 'signup') }) };
   }
   private signupCode() {
@@ -1163,7 +1247,8 @@ export class Platform {
     const code = this.signupCode();
     p.verify = { code, expiresAt: this.now() + 15 * 60_000, tries: 0 };
     await this.store.put('players', p);
-    const show = (await this.settings()).showOtp;
+    const mailed = !!p.email && (await this.sendMail(p.email, 'Your Raw Casino sign-up code', `Your code is ${code}\n\nEnter it to finish signing up. It works for 15 minutes.`));
+    const show = !mailed && (await this.settings()).showOtp;
     return { verified: false, ...(show ? { testCode: code } : {}) };
   }
   /** the signed-in player's account, as they see it */
@@ -1879,6 +1964,65 @@ export class Platform {
       .sort((a, b) => (a.until ?? Infinity) - (b.until ?? Infinity));
     const locked = players.filter((p) => p.lockedUntil && p.lockedUntil > now).map((p) => ({ ...who(p.id), until: p.lockedUntil! }));
     return { days, bigWinUsd: minUsd, shared, bigWins, kyc, status, locked };
+  }
+
+  /** email out (set by the server: Resend); without it, codes show on screen only where settings allow (test sites) */
+  private mailer: ((to: string, subject: string, text: string) => Promise<void>) | null = null;
+  setMailer(fn: (to: string, subject: string, text: string) => Promise<void>) {
+    this.mailer = fn;
+  }
+  private async sendMail(to: string, subject: string, text: string) {
+    if (!this.mailer) return false;
+    await this.mailer(to, subject, text).catch(() => undefined);
+    return true;
+  }
+  /**
+   * Forgot password, step one: a 6-digit code to the account's email, good for 15 minutes. The answer is the same
+   * whether or not the email has an account, so nobody can use it to find out who plays here. One code a minute.
+   */
+  async requestPasswordReset(operatorId: string, emailIn: string, meta: ReqMeta = {}) {
+    const email = String(emailIn ?? '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PlatformError('BAD_REQUEST', 'Enter the email you signed up with');
+    await this.ipGate(meta);
+    const p = ((await this.store.list('players', { where: { operatorId, email } as Partial<Player>, limit: 1 })) as Player[])[0];
+    const out: { ok: true; testCode?: string } = { ok: true };
+    if (!p || !p.passwordHash) return out;
+    const now = this.now();
+    if (p.resetCode && now - p.resetCode.sentAt < 60_000) return out;
+    const code = this.signupCode();
+    p.resetCode = { hash: await sha256Hex(`${p.id}:${code}`), until: now + 15 * 60_000, tries: 0, sentAt: now };
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.resetRequested', p.id, { ip: maskIp(meta.ip) });
+    const sent = await this.sendMail(email, 'Your Raw Casino password reset code', `Your code is ${code}\n\nIt works for 15 minutes. If you didn't ask to reset your password, ignore this email: your password hasn't changed.`);
+    if (!sent && (await this.settings()).showOtp) out.testCode = code;
+    return out;
+  }
+  /** forgot password, step two: the code and a new password; every device is signed out and any lock lifts */
+  async resetWithCode(operatorId: string, emailIn: string, code: string, next: string, meta: ReqMeta = {}) {
+    const email = String(emailIn ?? '').trim().toLowerCase();
+    await this.ipGate(meta);
+    const p = ((await this.store.list('players', { where: { operatorId, email } as Partial<Player>, limit: 1 })) as Player[])[0];
+    const bad = new PlatformError('BAD_REQUEST', 'That code is wrong or has expired. Ask for a new one.');
+    if (!p?.resetCode || p.resetCode.until < this.now() || p.resetCode.tries >= 5) {
+      if (!p) await this.noteAuthFail(meta, email);
+      throw bad;
+    }
+    if (!safeEqual(p.resetCode.hash, await sha256Hex(`${p.id}:${String(code ?? '').trim()}`))) {
+      p.resetCode.tries++;
+      await this.store.put('players', p);
+      await this.noteAuthFail(meta, email);
+      throw bad;
+    }
+    await this.newPasswordOk(String(next ?? ''), email);
+    const { hash, salt, iter } = await hashPassword(String(next));
+    Object.assign(p, { passwordHash: hash, salt, pwIter: iter, pwBreached: false, passwordChangedAt: this.now(), tokenVer: (p.tokenVer ?? 0) + 1, sessions: [], loginFails: 0, lockedUntil: undefined, resetCode: undefined, resetHash: undefined, resetUntil: undefined });
+    // a code that reached their inbox also proves the email is theirs
+    if (!p.verified) p.verified = true;
+    this.secAlert(p, 'password', 'Your password was reset with a code sent to your email, and every device was signed out');
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.passwordReset', p.id, { ip: maskIp(meta.ip), via: 'email code' });
+    await this.note(p.id, 'account.security', { change: 'password reset with an email code' });
+    return { ok: true, email };
   }
 
   /** support: a one-time link that lets the player set a new password (lasts 24 hours; a new one replaces the old) */
@@ -2930,6 +3074,25 @@ export class Platform {
   }
 
   /** My Bets: the player's own rounds, newest first */
+  /**
+   * One of the player's own rounds, to watch again and check: the picture rebuilt from the record, and the
+   * fairness proof. The server seed only shows once the player has rotated it (until then, only its hash).
+   * Nothing about the player or where they played from goes back.
+   */
+  async myRound(operatorId: string, externalId: string, roundId: string) {
+    const r = await this.store.get('rounds', String(roundId));
+    if (!r || r.playerId !== `${operatorId}:${externalId}`) throw new PlatformError('NOT_FOUND', 'round');
+    if (r.status !== 'closed') throw new PlatformError('BAD_REQUEST', 'This round is still being played');
+    const game = await this.store.get('games', r.gameId);
+    const record = await this.roundRecord(r.id);
+    const v = (await this.verify(r.id).catch(() => ({ ok: false, revealed: false }))) as { ok: boolean; revealed?: boolean; serverSeed?: string };
+    return {
+      round: { id: r.id, gameId: r.gameId, game: game?.name ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.freeRound ? 0 : r.stake, bet: r.bet, win: r.win, payoutX: r.payoutX, free: !!r.freeRound, demo: r.playMode === 'fun' },
+      record,
+      fair: { serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed, nonce: r.nonce, serverSeed: v.revealed ? (v.serverSeed ?? null) : null, verified: !!(v.revealed && v.ok) },
+    };
+  }
+
   async myBets(operatorId: string, externalId: string, limit = 100) {
     const id = `${operatorId}:${externalId}`;
     const names = new Map((await this.games()).map((g) => [g.id, g.name]));
@@ -5113,6 +5276,179 @@ export class Platform {
    * What the casino owes players right now: every real balance, withdrawals waiting to go out and prizes won but not
    * collected. This is what must be on hand if everyone cashed out today.
    */
+  // ------------------------------------------------------------------ business view (BI)
+  private biCache = new Map<number, { at: number; v: BiReport }>();
+  /**
+   * The business view for the last `days` days against the same stretch before it: money, play, players,
+   * devices, countries, where players came from and VIP. Game figures come from the daily totals; player splits read
+   * every player once, so the result is kept for five minutes.
+   */
+  async biReport(days = 30): Promise<BiReport> {
+    const d = [1, 7, 30, 90].includes(days) ? days : 30;
+    const hit = this.biCache.get(d);
+    if (hit && this.now() - hit.at < 300_000) return hit.v;
+    const v = await this.biBuild(d);
+    this.biCache.set(d, { at: this.now(), v });
+    return v;
+  }
+
+  private async biBuild(days: number): Promise<BiReport> {
+    const DAYMS = 86_400_000;
+    const now = this.now();
+    const dayStr = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const start = Date.parse(dayStr(now - (days - 1) * DAYMS) + 'T00:00:00Z');
+    const prevStart = start - days * DAYMS;
+    const fx = (await this.settings()).fxToUsd;
+    const u = (m: number, c: string) => (m / MICRO) * (fx[c] ?? 1);
+    const HOUSE_OP = 'house';
+    type P = { stake: number; win: number; expected: number; rounds: number; bigWins: number; dau: Map<string, Set<string>>; all: Set<string> };
+    const emptyP = (): P => ({ stake: 0, win: 0, expected: 0, rounds: 0, bigWins: 0, dau: new Map(), all: new Set() });
+    const cur = emptyP();
+    const prev = emptyP();
+    const games = new Map<string, { stake: number; ggr: number; rounds: number; players: Set<string> }>();
+    const partners = new Map<string, { stake: number; ggr: number }>();
+    const stats = (await this.store.list('stats', { from: dayStr(prevStart), to: dayStr(now), desc: false, limit: 500_000 })) as DailyStat[];
+    for (const st of stats) {
+      const t = Date.parse(st.day + 'T00:00:00Z');
+      const stake = u(st.stake, st.currency);
+      const win = u(st.win, st.currency);
+      if (st.operatorId !== HOUSE_OP) {
+        if (t >= start) {
+          const x = partners.get(st.operatorId) ?? { stake: 0, ggr: 0 };
+          x.stake += stake;
+          x.ggr += stake - win;
+          partners.set(st.operatorId, x);
+        }
+        continue;
+      }
+      const P = t >= start ? cur : prev;
+      P.stake += stake;
+      P.win += win;
+      P.expected += u(st.expected, st.currency);
+      P.rounds += st.rounds;
+      P.bigWins += st.bigWins;
+      const set = P.dau.get(st.day) ?? new Set<string>();
+      for (const id of st.players) (set.add(id), P.all.add(id));
+      P.dau.set(st.day, set);
+      if (P === cur) {
+        const g = games.get(st.gameId) ?? { stake: 0, ggr: 0, rounds: 0, players: new Set<string>() };
+        g.stake += stake;
+        g.ggr += stake - win;
+        g.rounds += st.rounds;
+        st.players.forEach((x) => g.players.add(x));
+        games.set(st.gameId, g);
+      }
+    }
+    // money in and out
+    const pays = ((await this.store.list('payments', { from: prevStart, limit: 500_000 })) as Payment[]).filter((x) => x.status === 'completed');
+    type M = { dep: number; depN: number; wd: number; wdN: number; depositors: Set<string>; card: number; crypto: number };
+    const m0 = (): M => ({ dep: 0, depN: 0, wd: 0, wdN: 0, depositors: new Set(), card: 0, crypto: 0 });
+    const mc = m0();
+    const mp = m0();
+    const depDay = new Map<string, number>();
+    const depByPlayer = new Map<string, number>();
+    for (const x of pays) {
+      const t = x.completedAt ?? x.createdAt;
+      if (t < prevStart || t > now) continue;
+      const M = t >= start ? mc : mp;
+      if (x.kind === 'withdrawal') {
+        M.wd += x.amountUsd;
+        M.wdN++;
+        continue;
+      }
+      M.dep += x.amountUsd;
+      M.depN++;
+      M.depositors.add(x.playerId);
+      M[x.method === 'card' ? 'card' : 'crypto'] += x.amountUsd;
+      if (M === mc) {
+        depDay.set(dayStr(t), (depDay.get(dayStr(t)) ?? 0) + x.amountUsd);
+        depByPlayer.set(x.playerId, (depByPlayer.get(x.playerId) ?? 0) + x.amountUsd);
+      }
+    }
+    const [bc, bp, owe, ret] = await Promise.all([this.bonusReport(start, now), this.bonusReport(prevStart, start - 1), this.liability(), this.retention({ weeks: 8, operatorId: HOUSE_OP })]);
+    const bonusDay = new Map(bc.days.map((x) => [x.day, x.cash + x.spins]));
+    // every player of the casino once: device, country, where they came from, VIP, lifetime value
+    const players = (await this.store.list('players', { where: { operatorId: HOUSE_OP } as Partial<Player>, limit: 2_000_000 })) as Player[];
+    const profs = new Map(((await this.store.list('profiles', { where: { operatorId: HOUSE_OP } as Partial<PlayerProfile>, limit: 2_000_000 })) as PlayerProfile[]).map((x) => [x.playerId, x]));
+    type Row = { key: string; players: number; newPlayers: number; depositors: number; depositsUsd: number; valueUsd: number };
+    const split = () => new Map<string, Row>();
+    const bump = (m: Map<string, Row>, key: string, f: { isNew: boolean; dep: number; value: number }) => {
+      const r = m.get(key) ?? { key, players: 0, newPlayers: 0, depositors: 0, depositsUsd: 0, valueUsd: 0 };
+      r.players++;
+      if (f.isNew) r.newPlayers++;
+      if (f.dep) (r.depositors++, (r.depositsUsd += f.dep));
+      r.valueUsd += f.value;
+      m.set(key, r);
+    };
+    const byKind = split(), byOs = split(), byBrowser = split(), byCountry = split(), bySource = split(), byVip = split();
+    let signups = 0, signupsPrev = 0, ftds = 0, ftdsPrev = 0, cohortFtd = 0, ltvSum = 0, ltvN = 0, active = 0;
+    const values: number[] = [];
+    const kindOf = (label: string) => (/iPhone|Android/.test(label) ? 'Phone' : /iPad/.test(label) ? 'Tablet' : label ? 'Desktop' : '');
+    for (const p of players) {
+      const prof = profs.get(p.id);
+      const reg = prof?.registeredAt ?? (p.email ? p.createdAt : undefined);
+      if (reg && reg >= start) signups++;
+      else if (reg && reg >= prevStart) signupsPrev++;
+      const ftd = prof?.deposits.firstAt ?? p.firstDepositAt;
+      if (ftd && ftd >= start) (ftds++, reg && reg >= start && cohortFtd++);
+      else if (ftd && ftd >= prevStart) ftdsPrev++;
+      const value = prof ? prof.play.stakeUsd - prof.play.wonUsd - prof.bonusUsd : 0;
+      if (prof?.deposits.count) (ltvSum += value, ltvN++);
+      if (value > 0) values.push(value);
+      const isActive = cur.all.has(p.id) || (p.lastSeenAt ?? 0) >= start;
+      if (!isActive) continue;
+      active++;
+      const f = { isNew: !!reg && reg >= start, dep: depByPlayer.get(p.id) ?? 0, value };
+      const last = [...(p.sessions ?? [])].sort((a, b) => b.lastAt - a.lastAt)[0]?.device ?? '';
+      const kind = kindOf(last) || (prof?.live?.device === 'phone' ? 'Phone' : prof?.live?.device === 'desktop' ? 'Desktop' : 'Not known yet');
+      bump(byKind, kind, f);
+      const [browser, os] = last ? last.split(' on ') : [];
+      bump(byOs, os || 'Not known yet', f);
+      bump(byBrowser, browser || 'Not known yet', f);
+      bump(byCountry, (p.country ?? prof?.country ?? '').toUpperCase() || '??', f);
+      bump(bySource, p.affiliate ? 'Affiliates' : p.referredBy ? 'Refer-A-Friend' : 'Direct', f);
+      bump(byVip, String(prof?.vipLevel ?? 0), f);
+    }
+    values.sort((a, b) => b - a);
+    const totalValue = values.reduce((a, v) => a + v, 0);
+    const topShare = (n: number) => (totalValue > 0 ? values.slice(0, n).reduce((a, v) => a + v, 0) / totalValue : 0);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const rows = (m: Map<string, Row>) => [...m.values()].map((r) => ({ ...r, depositsUsd: r2(r.depositsUsd), valueUsd: r2(r.valueUsd) })).sort((a, b) => b.players - a.players);
+    const avg = (P: P) => (P.dau.size ? [...P.dau.values()].reduce((a, x) => a + x.size, 0) / days : 0);
+    const kpis = (P: P, M: M, bonus: number, sign: number, ftd: number) => {
+      const ggr = P.stake - P.win;
+      return {
+        ggr: r2(ggr), ngr: r2(ggr - bonus), stake: r2(P.stake), bonus: r2(bonus), hold: P.stake ? ggr / P.stake : null, rtp: P.stake ? P.win / P.stake : null, theo: P.stake ? P.expected / P.stake : null,
+        rounds: P.rounds, avgBet: P.rounds ? r2(P.stake / P.rounds) : 0, bigWins: P.bigWins, dau: Math.round(avg(P)), actives: P.all.size, stickiness: P.all.size ? avg(P) / P.all.size : null,
+        arpu: P.all.size ? r2(ggr / P.all.size) : 0, arppu: M.depositors.size ? r2(ggr / M.depositors.size) : 0, bonusShare: ggr > 0 ? bonus / ggr : null,
+        deposits: r2(M.dep), depositsN: M.depN, withdrawals: r2(M.wd), withdrawalsN: M.wdN, netDeposits: r2(M.dep - M.wd), depositors: M.depositors.size, avgDeposit: M.depN ? r2(M.dep / M.depN) : 0,
+        cardShare: M.dep ? M.card / M.dep : null, signups: sign, ftds: ftd,
+      };
+    };
+    const series: BiReport['series'] = [];
+    for (let t = start; t <= now; t += DAYMS) {
+      const k = dayStr(t);
+      const g = stats.filter((x) => x.day === k && x.operatorId === HOUSE_OP);
+      const stake = g.reduce((a, x) => a + u(x.stake, x.currency), 0);
+      const win = g.reduce((a, x) => a + u(x.win, x.currency), 0);
+      series.push({ day: k, ggr: r2(stake - win), ngr: r2(stake - win - (bonusDay.get(k) ?? 0)), stake: r2(stake), hold: stake ? (stake - win) / stake : null, dau: cur.dau.get(k)?.size ?? 0, deposits: r2(depDay.get(k) ?? 0) });
+    }
+    const curK = kpis(cur, mc, bc.totalUsd, signups, ftds);
+    return {
+      days, from: start, to: now, at: now,
+      cur: curK, prev: kpis(prev, mp, bp.totalUsd, signupsPrev, ftdsPrev),
+      conversion: signups ? cohortFtd / signups : null,
+      ltv: ltvN ? r2(ltvSum / ltvN) : 0, depositorsEver: ltvN, players: players.length, active,
+      retention: { d1: ret.d1, d7: ret.d7, d30: ret.d30 },
+      concentration: { top10: topShare(10), top1pct: topShare(Math.max(1, Math.ceil(values.length / 100))), payers: values.length },
+      owe: { totalUsd: owe.totalUsd, balancesUsd: owe.balancesUsd, pendingWithdrawalsUsd: owe.pendingWithdrawalsUsd },
+      series,
+      games: [...games.entries()].map(([id, g]) => ({ gameId: id, stake: r2(g.stake), ggr: r2(g.ggr), rounds: g.rounds, players: g.players.size, hold: g.stake ? g.ggr / g.stake : null, share: curK.ggr > 0 ? g.ggr / curK.ggr : null })).sort((a, b) => b.ggr - a.ggr),
+      partners: [...partners.entries()].map(([id, x]) => ({ operatorId: id, stake: r2(x.stake), ggr: r2(x.ggr) })).sort((a, b) => b.stake - a.stake),
+      splits: { kind: rows(byKind), os: rows(byOs), browser: rows(byBrowser), country: rows(byCountry), source: rows(bySource), vip: rows(byVip).sort((a, b) => Number(a.key) - Number(b.key)) },
+    };
+  }
+
   async liability() {
     const fx = (await this.settings()).fxToUsd;
     const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
@@ -5242,6 +5578,35 @@ export class Platform {
     Object.assign(u, patch);
     await this.store.put('admins', u);
     await this.audit(actor, 'admin.update', u.email, patch);
+    return safeUser(u);
+  }
+
+  /**
+   * Staff change their own sign-in email or password. Their current password (and 2FA code, when it's on) proves
+   * it's them; a new password follows the same rules as everyone's; every other session of theirs is signed out.
+   */
+  async updateMyLogin(adminId: string, token: string | undefined, a: { current?: string; email?: string; password?: string; code?: string }) {
+    const u = await this.store.get('admins', adminId);
+    if (!u) throw new PlatformError('NOT_FOUND', 'account');
+    await this.signIn(u, String(a.current ?? ''), a.code ? String(a.code) : undefined, (x) => this.store.put('admins', x as AdminUser));
+    const email = String(a.email ?? '').trim().toLowerCase();
+    const changes: string[] = [];
+    if (email && email !== u.email) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new PlatformError('BAD_REQUEST', 'That email doesn’t look right');
+      if ((await this.store.list('admins', { where: { email } as Partial<AdminUser> })).length) throw new PlatformError('BAD_REQUEST', 'Another staff account uses that email');
+      u.email = email;
+      changes.push('email');
+    }
+    if (a.password) {
+      await this.newPasswordOk(String(a.password), u.email);
+      const h = await hashPassword(String(a.password));
+      Object.assign(u, { passwordHash: h.hash, salt: h.salt, pwIter: h.iter });
+      changes.push('password');
+    }
+    if (!changes.length) throw new PlatformError('BAD_REQUEST', 'Nothing to change');
+    await this.store.put('admins', u);
+    for (const s of (await this.store.list('adminSessions', {})) as AdminSession[]) if (s.userId === u.id && s.id !== token) await this.store.del('adminSessions', s.id);
+    await this.audit(u.email, 'admin.updateLogin', u.email, { changed: changes });
     return safeUser(u);
   }
 
@@ -5427,6 +5792,7 @@ export class Platform {
     const now = this.now();
     if (!force && now - this.lastSweep < 120_000) return { skipped: true };
     this.lastSweep = now;
+    await this.vipReview().catch(() => undefined);
     const R = await this.alertRules();
     const set = await this.settings();
     const fx = set.fxToUsd;

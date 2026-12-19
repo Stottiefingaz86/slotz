@@ -126,6 +126,8 @@ export interface Player {
   blockedUntil?: number;
   /** a one-time password reset link support created: its hash and when it stops working */
   resetHash?: string;
+  /** forgot password: a 6-digit code sent by email (kept hashed), its expiry and wrong tries */
+  resetCode?: { hash: string; until: number; tries: number; sentAt: number };
   resetUntil?: number;
   /** chat: spam limits and strikes (see chat.ts), and any mute staff set */
   chat?: import('./chat.js').ChatState;
@@ -169,6 +171,8 @@ export interface Player {
   affiliate?: string;
   /** VIP level staff placed them at (VIP Match); their real level is never lower than this */
   vipFloor?: number;
+  /** a target to keep the level staff placed them at: wager this much every so many days, or move to `fallback` */
+  vipKeep?: { level: number; wagerUsd: number; days: number; fallback: number; since: number; startWagerUsd: number; kept: number };
   kycNote?: string;
   name?: string;
   /** the username in lower case: no two players on an operator share one */
@@ -832,6 +836,8 @@ export interface Affiliate {
 }
 
 export interface Settings {
+  /** players with a VIP keep target, checked by the alerts sweep (few: VIP Matches) */
+  vipWatch?: string[];
   id: 'global';
   /** sign-in protection for the back office: staff may only sign in from these addresses (empty: anywhere), and how long an idle session lasts */
   security?: { staffIps?: string[]; idleMin?: number };

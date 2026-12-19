@@ -1442,3 +1442,96 @@ body.bo .card.form label > small { margin: -2px 0 0; padding: 0; color: var(--mu
 body.bo .card.form .pgrid { margin: 0; }
 body.bo .card.form .row-btns { margin-top: 4px; }
 body.bo .ss-state { border: 0; background: #1a1f24; border-radius: 16px; }
+
+/* ===== ⌘K search: a command bar near the top, no boxes inside boxes ===== */
+body.bo .modal.gs-wrap { align-items: flex-start; padding-top: 12vh; }
+body.bo .modal-panel.gs-panel { width: min(640px, 94vw); padding: 0; border-radius: 18px; overflow: hidden; background: #1a1f24; }
+body.bo .gs-panel > .modal-x { display: none; }
+body.bo .gs-bar { display: flex; align-items: center; gap: 12px; padding: 0 18px; height: 60px; border-bottom: 1px solid rgba(255,255,255,.06); }
+body.bo .gs-bar > .ic { width: 20px; height: 20px; color: var(--muted); flex: none; }
+body.bo .gs-panel .gs-in, body.bo .gs-panel .gs-in:hover, body.bo .gs-panel .gs-in:focus { flex: 1; height: 58px; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: none; font-size: 17px; color: var(--text); }
+body.bo .gs-panel .gs-in::placeholder { color: #6f7883; }
+body.bo .gs-panel kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; background: #232a31; color: #aab3bd; font: 600 11.5px/1 inherit; border: 0; }
+body.bo .gs-esc { flex: none; }
+body.bo .gs-res { display: grid; gap: 2px; margin: 0; padding: 8px; max-height: 52vh; overflow: auto; }
+body.bo .gs-group { margin: 6px 10px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+body.bo .gs-it { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
+body.bo .gs-it b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.bo .gs-it span { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+body.bo .gs-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: #232a31; }
+body.bo .gs-ic .ic { width: 16px; height: 16px; color: #cfd6dd; }
+body.bo .gs-it.on, body.bo .gs-it:hover { background: #232a31; }
+body.bo .gs-it.on .gs-ic, body.bo .gs-it:hover .gs-ic { background: #2c343c; }
+body.bo .gs-none { margin: 0; padding: 22px 12px; color: var(--muted); text-align: center; font-size: 13.5px; }
+body.bo .gs-foot { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-top: 1px solid rgba(255,255,255,.06); color: var(--muted); font-size: 12px; }
+body.bo .gs-foot span { display: inline-flex; align-items: center; gap: 4px; }
+body.bo .gs-foot .gs-hint { margin-left: auto; }
+@media (max-width: 640px) { body.bo .gs-foot .gs-hint { display: none; } }
+
+/* ===== Business (BI) ===== */
+body.bo .bi-tbl td:first-child { white-space: nowrap; }
+body.bo .bi-share-h { width: 22%; }
+body.bo .bi-share { position: relative; }
+body.bo .bi-share i { display: block; height: 6px; border-radius: 3px; background: #9b7bff; opacity: .8; max-width: calc(100% - 52px); }
+body.bo .bi-share span { position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+body.bo .kpis + .kpis { margin-top: -4px; }
+body.bo .pl-tbl { table-layout: fixed; width: 100%; }
+body.bo .pl-tbl td:first-child { white-space: normal; }
+body.bo .pl-tbl td:first-child .small { white-space: normal; line-height: 1.45; }
+body.bo .pl-tbl td.r { width: 34%; white-space: nowrap; }
+
+/* ===== Settings dialogs (Log out pop-up style): grouped rows, the number and its unit on the right ===== */
+body.bo .modal-panel.sx-panel { width: min(520px, 100%); padding: 28px 24px 24px; }
+body.bo .sx { display: grid; gap: 18px; }
+body.bo .lo { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+body.bo .lo-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #2c343c; }
+body.bo .lo-ic .ic { width: 24px; height: 24px; color: #e8ecf0; }
+body.bo .lo h2 { margin: 6px 0 0; font-size: 21px; }
+body.bo .lo p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+body.bo .sx-group { display: grid; gap: 2px; padding: 6px; border-radius: 14px; background: #12161a; }
+body.bo .sx-group h4 { margin: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+body.bo .sx-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 8px 8px 10px; border-radius: 10px; cursor: text; margin: 0; }
+body.bo .sx-row:hover { background: #1a1f24; }
+body.bo .sx-t { display: grid; gap: 1px; min-width: 0; }
+body.bo .sx-t b { font-size: 14px; font-weight: 600; color: var(--text); }
+body.bo .sx-t small { font-size: 12.5px; color: var(--muted); font-weight: 400; }
+body.bo .sx-in { position: relative; flex: none; width: 128px; }
+body.bo .sx-in input, body.bo .sx-in input:not([type="checkbox"]) { width: 100%; min-height: 40px; height: 40px; padding: 0 36px 0 12px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; background: #232a31; border-radius: 10px; }
+body.bo .sx-in i { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 12.5px; color: var(--muted); pointer-events: none; }
+body.bo .sx-in.pre input { padding: 0 12px 0 26px; }
+body.bo .sx-in.pre i { right: auto; left: 12px; }
+body.bo .lo-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+body.bo .lo-btns button { height: 48px; border-radius: 12px; font-weight: 800; font-size: 14.5px; border: 0; }
+body.bo .lo-cancel { background: #232a31; color: var(--text); }
+body.bo .lo-cancel:hover { background: #2c343c; }
+body.bo .lo-go { background: #e8ecf0; color: #12161a; }
+body.bo .lo-go:hover { background: #fff; }
+@media (max-width: 520px) { body.bo .sx-in { width: 108px; } }
+
+/* every other dialog full of numbers: the same row layout (label left, field right), buttons full width */
+body.bo .modal-panel .pgrid:has(> label > input[type="number"]) { grid-template-columns: 1fr !important; gap: 2px; padding: 6px; border-radius: 14px; background: #12161a; }
+body.bo .modal-panel .pgrid > label:has(> input[type="number"]) { display: grid; grid-template-columns: minmax(0, 1fr) 128px; align-items: center; column-gap: 14px; padding: 8px 8px 8px 10px; border-radius: 10px; margin: 0; font-size: 14px; color: var(--text); }
+body.bo .modal-panel .pgrid > label:has(> input[type="number"]) > input { grid-column: 2; grid-row: 1 / span 2; height: 40px; min-height: 40px; text-align: right; background: #232a31; border-radius: 10px; }
+body.bo .modal-panel .pgrid > label:has(> input[type="number"]) > small { grid-column: 1; margin: 0; }
+body.bo .modal-panel .pgrid > label:has(> input[type="number"]):hover { background: #1a1f24; }
+body.bo .modal-panel .pgrid > .row-btns { grid-column: 1 / -1; margin: 12px -6px -6px; padding: 0; background: var(--lo-bg, #1a1f24); }
+body.bo .modal-panel .kicker { color: var(--muted); font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; }
+body.bo .kpi.kpi-act { position: relative; }
+body.bo .kpi.kpi-act > .btn { position: absolute; top: 14px; right: 14px; }
+body.bo .sx-sel { flex: none; width: 168px; }
+body.bo .sx-sel select { width: 100%; height: 40px; min-height: 40px; background: #232a31; border-radius: 10px; font-weight: 600; }
+body.bo .sx-note { padding: 12px 14px; border-radius: 12px; background: #12161a; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+body.bo .sx-note b { color: var(--text); }
+body.bo .sx-reason { display: grid; gap: 8px; margin: 0; font-size: 13.5px; color: var(--text); }
+body.bo .sx-reason small { color: var(--muted); }
+body.bo .sx-group[hidden] { display: none; }
+body.bo .me-btn { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+body.bo .me-btn > span:last-child { display: grid; min-width: 0; }
+body.bo .me-btn small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.bo .me-btn:hover b { text-decoration: underline; }
+body.bo .sx-stack { padding: 12px 14px 14px; gap: 12px; }
+body.bo .sx-stack h4 { margin: 0; }
+body.bo .sx-stack label { display: grid; gap: 7px; margin: 0; font-size: 13.5px; color: var(--text); }
+body.bo .sx-stack label small { color: var(--muted); }
+body.bo .sx-stack input { background: #232a31; }
+body.bo .sx-stack label > small { margin: -3px 0 0; padding: 0; }

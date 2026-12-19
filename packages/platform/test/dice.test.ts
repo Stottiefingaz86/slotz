@@ -150,3 +150,21 @@ describe('free bets on dice', () => {
     expect(r3.balance).toBeLessThan(10 * MICRO + 10 * MICRO);
   });
 });
+
+describe('a player checks their own round (My Bets)', () => {
+  it('shows the round and its proof to its player only; the server seed only after rotating', async () => {
+    const { p, s } = await setup();
+    const r = (await dispatch(p, 'game', 'diceBet', { session: s, bet: 2 * MICRO, target: 75, over: true })) as { roundId: string };
+    const mine = (await dispatch(p, 'lobby', 'myRound', { playerId: 'bob', roundId: r.roundId })) as { round: { gameId: string }; record: { kind: string; ok: boolean }; fair: { serverSeed: string | null; verified: boolean; serverSeedHash: string } };
+    expect(mine.round.gameId).toBe('dice');
+    expect(mine.record.kind).toBe('dice');
+    expect(mine.fair.serverSeed).toBeNull();
+    expect(mine.fair.serverSeedHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(mine)).not.toMatch(/email|ip"/);
+    await expect(dispatch(p, 'lobby', 'myRound', { playerId: 'eve', roundId: r.roundId })).rejects.toThrow(/round/);
+    await p.rotateSeed(s);
+    const after = (await dispatch(p, 'lobby', 'myRound', { playerId: 'bob', roundId: r.roundId })) as { fair: { serverSeed: string | null; verified: boolean } };
+    expect(after.fair.serverSeed).toMatch(/^[0-9a-f]+$/);
+    expect(after.fair.verified).toBe(true);
+  });
+});

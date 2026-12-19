@@ -73,6 +73,42 @@ describe('VIP levels set by staff', () => {
   });
 });
 
+describe('VIP keep targets', () => {
+  it('keeps the level while the target is met, and moves the player to the fallback when it isn’t', async () => {
+    const p = await setup();
+    const id = `${HOUSE}:${ext}`;
+    let t = Date.now();
+    (p as unknown as { now: () => number }).now = () => t;
+    await expect(p.setVipLevel(id, 5, 'VIP Match: Black', 'boss', { wagerUsd: 10_000, days: 7, fallback: 5 })).rejects.toThrow(/below/);
+    const r = await p.setVipLevel(id, 5, 'VIP Match: Black elsewhere', 'boss', { wagerUsd: 10_000, days: 7, fallback: 2 });
+    expect(r.keep).toMatchObject({ level: 5, fallback: 2, days: 7 });
+    // still inside the week: nothing happens
+    t += 3 * 86_400_000;
+    expect(await p.vipReview()).toMatchObject({ checked: 1, kept: 0, moved: 0 });
+    // the week ends with nothing wagered: down to Gold, by itself
+    t += 5 * 86_400_000;
+    expect(await p.vipReview()).toMatchObject({ moved: 1 });
+    const p360 = (await p.player360(id)) as { vip: { level: string } };
+    expect(p360.vip.level).toBe('Gold');
+    expect((await p.store.get('players', id))!.vipKeep).toBeUndefined();
+    expect((await p.settings()).vipWatch ?? []).not.toContain(id);
+    // setting it again without a target clears any watch
+    await p.setVipLevel(id, 4, 'VIP Match again', 'boss');
+    expect((await p.store.get('players', id))!.vipKeep).toBeUndefined();
+  });
+});
+
+describe('staff sign-in', () => {
+  it('changes their own email and password only with the current password', async () => {
+    const p = await setup();
+    const u = await p.createAdmin({ email: 'boss@raw.test', name: 'Boss', role: 'owner', password: 'old-password-1' }, 'setup');
+    await expect(p.updateMyLogin(u.id, undefined, { current: 'wrong', email: 'new@raw.test' })).rejects.toThrow(/wrong/);
+    await p.updateMyLogin(u.id, undefined, { current: 'old-password-1', email: 'New@Raw.test', password: 'a-new-long-pass-9' });
+    await expect(p.login('boss@raw.test', 'a-new-long-pass-9')).rejects.toThrow();
+    expect((await p.login('new@raw.test', 'a-new-long-pass-9')).user.email).toBe('new@raw.test');
+  });
+});
+
 describe('site status', () => {
   it('maintenance closes play and money but not the lobby’s pages; a notice shows only in its window', async () => {
     const p = await setup();
@@ -197,5 +233,23 @@ describe('alerts at scale', () => {
     await p.testDeposit(HOUSE, ext, 'USDT', 9_000);
     await new Promise((r) => setTimeout(r, 20));
     expect(sent).toContain('#ops:bigdep');
+  });
+});
+
+describe('forgot password', () => {
+  it('sends a code by email, answers the same for unknown emails, and the code sets a new password', async () => {
+    const p = await setup();
+    const sent: { to: string; text: string }[] = [];
+    p.setMailer(async (to, _s, text) => void sent.push({ to, text }));
+    expect(await p.requestPasswordReset(HOUSE, 'nobody@raw.test')).toEqual({ ok: true });
+    expect(sent).toHaveLength(0);
+    expect(await p.requestPasswordReset(HOUSE, 'ANN@raw.test')).toEqual({ ok: true });
+    expect(sent[0]!.to).toBe('ann@raw.test');
+    const code = /(\d{6})/.exec(sent[0]!.text)![1]!;
+    const wrong = code === '000000' ? '111111' : '000000';
+    await expect(p.resetWithCode(HOUSE, 'ann@raw.test', wrong, 'brand-new-pass-7')).rejects.toThrow(/wrong or has expired/);
+    await p.resetWithCode(HOUSE, 'ann@raw.test', code, 'brand-new-pass-7');
+    await expect(p.resetWithCode(HOUSE, 'ann@raw.test', code, 'another-pass-77')).rejects.toThrow(/wrong or has expired/);
+    expect((await dispatch(p, 'lobby', 'login', { email: 'ann@raw.test', password: 'brand-new-pass-7' })) as { playerId: string }).toMatchObject({ playerId: ext });
   });
 });
