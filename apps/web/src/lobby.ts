@@ -4665,7 +4665,7 @@ function siteNotice(n: SiteStatus['notice'], up: SiteStatus['upcoming'] = null) 
   const link = n?.link ? (n.link.startsWith('/') ? `<a href="${esc(n.link)}">See more</a>` : `<a href="${esc(n.link)}" target="_blank" rel="noopener">See more</a>`) : '';
   const text = n ? esc(n.text) : 'Planned maintenance';
   const when = up ? `<span class="sn-when">${svg('clock')}${esc(at(up.from))}${up.backAt ? `–${esc(hm(up.backAt))}` : ''}<b data-sn-left></b></span>` : n?.endsAt ? `<span class="sn-when">${svg('clock')}until ${esc(at(n.endsAt))}</span>` : '';
-  bar.innerHTML = `<div class="sn-in"><span class="sn-ic">${svg(up ? 'wrench' : 'bell')}</span><span class="sn-t">${text}</span>${when}${link}</div><button aria-label="Hide this notice" data-notice-x>${svg('x')}</button>`;
+  bar.innerHTML = `<div class="sn-in"><span class="sn-ic">${svg(up ? 'wrench' : 'bell')}</span><span class="sn-t">${text}</span>${when}${link}</div><button aria-label="Hide this notice" data-notice-x>${svg('close')}</button>`;
   document.body.classList.add('has-notice');
   const left = bar.querySelector<HTMLElement>('[data-sn-left]');
   if (up && left) {
