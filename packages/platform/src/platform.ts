@@ -379,6 +379,22 @@ export function boostWindow(b: { from: number; to: number; repeat?: 'none' | 'da
   return { startsAt: start, endsAt: start + dur };
 }
 
+/** the windows a boost has run so far (started before `at`), newest last; at most the last `max` */
+export function boostRuns(b: { from: number; to: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }, at: number, max = 26) {
+  const dur = b.to - b.from;
+  if (at < b.from) return [];
+  if (!b.repeat || b.repeat === 'none') return [{ startsAt: b.from, endsAt: b.to }];
+  const period = b.repeat === 'daily' ? DAY : b.repeat === 'biweekly' ? 14 * DAY : 7 * DAY;
+  let k = Math.floor((at - b.from) / period);
+  const out: { startsAt: number; endsAt: number }[] = [];
+  for (; k >= 0 && out.length < max; k--) {
+    const s = b.from + k * period;
+    if (b.until !== undefined && s > b.until) continue;
+    out.unshift({ startsAt: s, endsAt: s + dur });
+  }
+  return out;
+}
+
 export class Platform {
   readonly store: Store;
   readonly books: BookSource;
@@ -7636,6 +7652,7 @@ export class Platform {
       });
       if (!claimed) continue;
       started++;
+      let winSent = 0;
       const what = b.kind === 'rakeback' ? `every bet earns ×${b.x} rakeback` : b.kind === 'progress' ? `bets count ×${b.x} towards the next VIP level` : `level-up bonuses pay ×${b.x}`;
       const ends = new Date(win.endsAt).toUTCString().slice(17, 22);
       const who = b.segmentId ? (set.segments ?? []).find((x) => x.id === b.segmentId)?.name ?? 'a segment' : b.minTier ? `${TIERS[b.minTier]} and up` : 'everyone';
@@ -7647,10 +7664,131 @@ export class Platform {
         if (b.minTier && tierIndex(LEVELS[Math.min(prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier) < b.minTier) continue;
         if (b.segmentId && !(await this.inSegment(b.segmentId, p.id))) continue;
         const ok = await this.sendMail(p.email, `${b.name}: supercharged now`, `Hi ${p.name ?? 'there'},\n\n${b.name} is on: ${what}, until ${ends} UTC.${site ? `\n\nPlay now: ${site}/` : ''}\n\nYou can turn off boost emails in your account settings.\n`).catch(() => false);
-        if (ok) sent++;
+        if (ok) {
+          sent++;
+          winSent++;
+        }
       }
+      // how many were emailed for this window (for the boost's report)
+      await this.withLock('boost-announce', async () => {
+        const cur = await this.settings();
+        const list = [...(cur.levelBoosts ?? [])];
+        const i = list.findIndex((x) => x.id === b.id);
+        if (i < 0) return;
+        list[i] = { ...list[i]!, sentLog: [...(list[i]!.sentLog ?? []).filter((x) => x.startsAt !== win.startsAt), { startsAt: win.startsAt, sent: winSent }].slice(-30) };
+        await this.store.put('settings', { ...cur, levelBoosts: list, id: 'global' });
+      });
+    }
+    // a window that just finished (in the last two hours): an alert with the headline and a link to its report
+    for (const b of (await this.settings()).levelBoosts ?? []) {
+      const last = boostRuns(b, now).filter((r) => r.endsAt <= now).pop();
+      if (!last || now - last.endsAt > 2 * 3_600_000 || (b.reportedAt ?? 0) >= last.startsAt) continue;
+      const claimed = await this.withLock('boost-announce', async () => {
+        const cur = await this.settings();
+        const list = [...(cur.levelBoosts ?? [])];
+        const i = list.findIndex((x) => x.id === b.id);
+        if (i < 0 || (list[i]!.reportedAt ?? 0) >= last.startsAt) return false;
+        list[i] = { ...list[i]!, reportedAt: last.startsAt };
+        await this.store.put('settings', { ...cur, levelBoosts: list, id: 'global' });
+        return true;
+      });
+      if (!claimed) continue;
+      const r = await this.boostReport(b.id, last.startsAt).catch(() => null);
+      const up = (a: number, z: number) => (z > 0 ? ` (${a >= z ? '+' : ''}${Math.round(((a - z) / z) * 100)}% on the week before)` : '');
+      await this.raiseAlert({ id: `boost-done:${b.id}:${last.startsAt}`, rule: 'boost.finished', level: 'info', area: 'Marketing', title: `${b.name} finished: report ready`, detail: r ? `Turnover $${Math.round(r.cur.turnoverUsd).toLocaleString('en-US')}${up(r.cur.turnoverUsd, r.base.turnoverUsd)}, ${r.cur.players} players, boost cost $${Math.round(r.cur.costUsd).toLocaleString('en-US')}.` : 'See the report.', link: `#/boosts/${b.id}` }).catch(() => undefined);
     }
     return { started, sent };
+  }
+
+  /**
+   * What a boost did in one of its windows, from real rounds and deposits: turnover, GGR, players, deposits, what the
+   * boost cost (extra rakeback, or extra VIP progress), the same figures for the same time a week before, a timeline
+   * across the window, and the games and players that made it. Who it applied to is checked against today's VIP
+   * levels and segments.
+   */
+  async boostReport(id: string, startsAt?: number) {
+    const now = this.now();
+    const set = await this.settings();
+    const b = (set.levelBoosts ?? []).find((x) => x.id === id);
+    if (!b) throw new PlatformError('NOT_FOUND', 'boost');
+    const runs = boostRuns(b, now);
+    const next = boostWindow(b, now);
+    if (!runs.length) return { boost: { id: b.id, name: b.name, kind: b.kind, x: b.x, minTier: b.minTier, segmentId: b.segmentId ?? null, games: b.games ?? [] }, runs: [], run: null, next, cur: null, base: null, timeline: null, topGames: [], topPlayers: [], emailed: null, eligible: 0 } as never;
+    const run = runs.find((r) => r.startsAt === Number(startsAt)) ?? runs[runs.length - 1]!;
+    const WEEK = 7 * DAY;
+    const base = { startsAt: run.startsAt - WEEK, endsAt: run.endsAt - WEEK };
+    const fx = set.fxToUsd;
+    const pr = await this.promos();
+    const pool = new Map((await this.segPlayers()).map((x) => [x.p.id, x]));
+    const tierOfP = (pid: string) => tierIndex(LEVELS[Math.min(pool.get(pid)?.prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier);
+    const segIds = b.segmentId ? new Set((await this.segmentMembers((set.segments ?? []).find((x) => x.id === b.segmentId) ?? { match: 'all', rules: [] })).map((x) => x.p.id)) : null;
+    const applies = (pid: string) => pool.has(pid) && (!b.minTier || tierOfP(pid) >= b.minTier) && (!segIds || segIds.has(pid));
+    const eligible = [...pool.keys()].filter(applies).length;
+    const games = new Map(((await this.store.list('games', { limit: 1000 })) as { id: string; name: string }[]).map((g) => [g.id, g.name]));
+    const BUCKETS = 12;
+    const measure = async (w: { startsAt: number; endsAt: number }) => {
+      const end = Math.min(w.endsAt, now);
+      const rounds = (await this.store.list('rounds', { from: w.startsAt, to: end, desc: false, limit: 2_000_000 })) as Round[];
+      const players = new Set<string>(), inBoost = new Set<string>();
+      let n = 0, turnoverUsd = 0, ggrUsd = 0, boostedUsd = 0, costUsd = 0;
+      const byGame = new Map<string, { rounds: number; turnoverUsd: number; ggrUsd: number; players: Set<string> }>();
+      const byPlayer = new Map<string, { rounds: number; turnoverUsd: number; ggrUsd: number }>();
+      const line = new Array<number>(BUCKETS).fill(0);
+      for (const r of rounds) {
+        if (r.playMode !== 'real' || r.freeRound || r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided') continue;
+        if (!pool.has(r.playerId)) continue; // staff test accounts and erased players are left out
+        const k = fx[r.currency] ?? 1;
+        const stake = (r.stake * k) / MICRO, win = (r.win * k) / MICRO;
+        n++;
+        turnoverUsd += stake;
+        ggrUsd += stake - win;
+        players.add(r.playerId);
+        const bi = Math.min(BUCKETS - 1, Math.floor(((r.createdAt - w.startsAt) / (w.endsAt - w.startsAt)) * BUCKETS));
+        if (bi >= 0) line[bi]! += stake;
+        const g = byGame.get(r.gameId) ?? { rounds: 0, turnoverUsd: 0, ggrUsd: 0, players: new Set<string>() };
+        g.rounds++;
+        g.turnoverUsd += stake;
+        g.ggrUsd += stake - win;
+        g.players.add(r.playerId);
+        byGame.set(r.gameId, g);
+        const pp = byPlayer.get(r.playerId) ?? { rounds: 0, turnoverUsd: 0, ggrUsd: 0 };
+        pp.rounds++;
+        pp.turnoverUsd += stake;
+        pp.ggrUsd += stake - win;
+        byPlayer.set(r.playerId, pp);
+        // what the boost added for this bet: the extra rakeback paid, or the extra VIP progress given
+        if (applies(r.playerId) && (b.kind !== 'progress' || !b.games?.length || b.games.includes(r.gameId))) {
+          inBoost.add(r.playerId);
+          boostedUsd += stake;
+          if (b.kind === 'rakeback') costUsd += stake * pr.tiers[LEVELS[Math.min(pool.get(r.playerId)?.prof?.vipLevel ?? 0, LEVELS.length - 1)]!.tier].rakeback * (b.x - 1);
+        }
+      }
+      const pays = (await this.store.list('payments', { where: { status: 'completed' } as Partial<Payment>, from: w.startsAt, to: end, desc: false, limit: 200_000 })) as Payment[];
+      const deps = pays.filter((x) => x.kind === 'deposit' && pool.has(x.playerId));
+      return {
+        rounds: n, turnoverUsd, ggrUsd, players: players.size, boostedPlayers: inBoost.size, boostedTurnoverUsd: boostedUsd, costUsd,
+        extraProgressUsd: b.kind === 'progress' ? boostedUsd * (b.x - 1) : 0,
+        avgBetUsd: n ? turnoverUsd / n : 0, perPlayerUsd: players.size ? turnoverUsd / players.size : 0,
+        deposits: deps.length, depositUsd: deps.reduce((a, x) => a + (x.amountUsd ?? 0), 0), depositors: new Set(deps.map((x) => x.playerId)).size,
+        line, byGame, byPlayer, sampled: rounds.length >= 2_000_000,
+      };
+    };
+    const cur = await measure(run);
+    const before = await measure(base);
+    const strip = (m: Awaited<ReturnType<typeof measure>>) => { const { line: _l, byGame: _g, byPlayer: _p, ...rest } = m; return rest; };
+    const dur = run.endsAt - run.startsAt;
+    const labels = Array.from({ length: BUCKETS }, (_, i) => run.startsAt + (dur * i) / BUCKETS);
+    const name = (pid: string) => { const p = pool.get(pid)?.p; return p?.name ?? p?.externalId ?? pid.split(':').pop()!; };
+    return {
+      boost: { id: b.id, name: b.name, kind: b.kind, x: b.x, minTier: b.minTier, segmentId: b.segmentId ?? null, games: b.games ?? [] },
+      runs, run, live: now < run.endsAt, next,
+      cur: strip(cur), base: { ...strip(before), ...base },
+      timeline: { at: labels, cur: cur.line, base: before.line },
+      topGames: [...cur.byGame].map(([gid, g]) => ({ gameId: gid, name: games.get(gid) ?? gid, rounds: g.rounds, turnoverUsd: g.turnoverUsd, ggrUsd: g.ggrUsd, players: g.players.size, beforeUsd: before.byGame.get(gid)?.turnoverUsd ?? 0 })).sort((a, z) => z.turnoverUsd - a.turnoverUsd).slice(0, 10),
+      topPlayers: [...cur.byPlayer].map(([pid, x]) => ({ playerId: pid, name: name(pid), ...x, beforeUsd: before.byPlayer.get(pid)?.turnoverUsd ?? 0, inBoost: applies(pid) })).sort((a, z) => z.turnoverUsd - a.turnoverUsd).slice(0, 10),
+      emailed: (b.sentLog ?? []).find((x) => x.startsAt === run.startsAt)?.sent ?? null,
+      eligible,
+    };
   }
   async myMailPrefs(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`);

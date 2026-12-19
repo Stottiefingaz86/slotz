@@ -341,6 +341,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   saveMissionDate: A('marketing:write', (p, a, c) => p.saveMissionDate(a as never, c.user!.email)),
   saveMissionScale: A('marketing:write', (p, a, c) => p.saveMissionScale((a.scale ?? {}) as never, c.user!.email)),
   levelBoosts: A('read', (p) => p.levelBoosts()),
+  boostReport: A('read', (p, a) => p.boostReport(String(a.id ?? ''), a.startsAt === undefined ? undefined : Number(a.startsAt))),
   saveLevelBoost: A('marketing:write', (p, a, c) => p.saveLevelBoost((a.boost ?? {}) as never, c.user!.email)),
   deleteLevelBoost: A('marketing:write', (p, a, c) => p.deleteLevelBoost(String(a.id ?? ''), c.user!.email)),
   deepDive: A('read', (p, a) => p.deepDive(String(a.metric ?? ''), Number(a.days ?? 30))),

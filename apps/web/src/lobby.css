@@ -5803,3 +5803,40 @@ body:has(.modal) .xr-alert { display: none !important; }
 .gbn-boost .bsp-clock.bst-t { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin-top: 10px !important; padding: 0 10px 0 8px; border-radius: 8px; background: rgba(10, 12, 15, .55); backdrop-filter: blur(6px); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
 .gbn-boost .bsp-clock.bst-t .ic { width: 14px; height: 14px; flex: none; }
 .gbn-boost .gbn-copy h3 { -webkit-line-clamp: 3; font-size: 20px; }
+
+/* ---- the storm over a boosted card, and the shimmer on its number (replaces the ring lightning) */
+.bst-zapc { display: none; }
+.bst-storm { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+.bst-flash { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(120% 90% at 60% 0%, rgba(214, 204, 255, .28), rgba(169, 216, 255, .08) 55%, transparent 80%); }
+.bst-flash.on { animation: bst-flash .45s ease-out; }
+@keyframes bst-flash { 0% { opacity: 1; } 12% { opacity: .2; } 22% { opacity: .85; } 100% { opacity: 0; } }
+.gbn-boost .gbn-copy, .gbn-boost .bst-stamp { z-index: 2; }
+.rw-hero.boosted > :not(.bst-storm):not(.bst-flash) { position: relative; z-index: 2; }
+.bsp-art .ob-art-c, .bsp-art .bst-stamp { z-index: 4; }
+.bsp-art .bst-storm, .bsp-art .bst-flash { z-index: 3; }
+.bst-num .bz-shine { mix-blend-mode: screen; }
+.bst-num .bz-spark { fill: #fff; transform-box: fill-box; transform-origin: center; opacity: 0; animation: bz-twinkle 3.2s ease-in-out infinite; }
+@keyframes bz-twinkle { 0%, 70%, 100% { opacity: 0; scale: .2; } 80% { opacity: 1; scale: 1; } 90% { opacity: .2; scale: .6; } }
+@media (prefers-reduced-motion: reduce) { .bst-num .bz-spark { animation: none; } .bst-flash { display: none; } }
+.bst-num .bz-spark.d1 { animation-delay: .8s; } .bst-num .bz-spark.d2 { animation-delay: 1.6s; } .bst-num .bz-spark.d3 { animation-delay: 2.4s; }
+
+/* the gift button while a boost runs: a bolt and the time left, holographic edge, a little storm inside */
+.hg-btn.gift.boosted { position: relative; width: auto; padding: 0 12px 0 10px; gap: 8px; display: inline-flex; align-items: center; overflow: hidden; isolation: isolate;
+  background: linear-gradient(#1d2129, #1d2129) padding-box, linear-gradient(115deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df) border-box; border: 1.5px solid transparent; }
+.hg-btn.gift.boosted > .ic, .hg-btn.gift.boosted > .cnt, .gift-bst { position: relative; z-index: 2; }
+.gift-bst { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+.gift-bst .ic { width: 15px; height: 15px; color: #d9ccff; }
+.hg-btn.gift.boosted .bst-storm, .hg-btn.gift.boosted .bst-flash { z-index: 1; }
+[data-boost-chip] { display: none !important; }
+@media (max-width: 767px) { .gift-bst b { font-size: 12px; } }
+
+/* the rakeback-earned pill during a boost: dark and holographic, the amount, X2 and the time left */
+.rb-pill.boosted { overflow: hidden; isolation: isolate; color: #fff; background: linear-gradient(#171a22, #171a22) padding-box, linear-gradient(115deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df) border-box; border: 2px solid transparent; }
+.rb-pill.boosted .rb-t small { color: rgba(255, 255, 255, .6); }
+.rb-pill.boosted .rb-t b { color: #fff; }
+.rb-pill.boosted .rb-coin2 { background: conic-gradient(from 200deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df, #f6c7e6); color: #1b0f3d; box-shadow: none; }
+.rb-pill.boosted > :not(.bst-storm):not(.bst-flash) { position: relative; z-index: 2; }
+.rb-bst { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 0 0 6px; }
+.rb-bst i { font-style: normal; font-family: 'Unbounded Variable', sans-serif; font-weight: 900; font-size: 22px; line-height: 1; background: linear-gradient(115deg, #f6c7e6, #c6b8ff, #a9d8ff, #bff3df); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rb-bst em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+.rb-bst em .ic { width: 13px; height: 13px; }

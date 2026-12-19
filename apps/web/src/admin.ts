@@ -714,7 +714,7 @@ async function boostsPage() {
   const what = (b: (typeof list)[number]) => (b.kind === 'progress' ? `VIP progress ×${b.x}${b.games?.length ? ` on ${b.games.map(gameName).join(', ')}` : ' on every game'}` : b.kind === 'rakeback' ? `Rakeback ×${b.x}` : `Level-up bonus ×${b.x}`);
   page(`
     <div class="page-h"><p class="muted">Short windows that make playing worth more. <b>VIP progress</b>: wagers count ×N towards the next VIP level (on every game, or only the games you pick), e.g. ×10 progress for an evening. <b>Rakeback</b>: bets placed during the window earn ×N rakeback, e.g. double rakeback for an hour every Saturday. They can repeat every day, every week or every two weeks. Players see a live boost in the lobby: a banner on Home and Casino, a badge by their balance, a notification, and the boosted rate in Rewards. When two overlap, the bigger one counts.</p><div class="row-btns">${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div></div>
-    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${esc(what(b))}</div></td><td class="small">${esc(when(b))}</td><td class="small">${b.segmentId ? esc(boostSegList.find((x) => x.id === b.segmentId)?.name ?? 'A deleted segment') : b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+    ${list.length ? `<div class="card"><table class="tbl"><thead><tr><th>Boost</th><th>When (your time)</th><th>For</th><th></th></tr></thead><tbody>${list.map((b) => `<tr class="${b.state === 'ended' ? 'muted' : ''}"><td><b>${esc(b.name)}</b> <span class="pill ${b.state === 'live' ? 'good' : ''}">${b.state === 'live' ? 'Live now' : b.state === 'upcoming' ? 'Upcoming' : 'Ended'}</span><div class="muted small">${esc(what(b))}</div></td><td class="small">${esc(when(b))}</td><td class="small">${b.segmentId ? esc(boostSegList.find((x) => x.id === b.segmentId)?.name ?? 'A deleted segment') : b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone'}</td><td class="r nowrap">${b.state !== 'upcoming' || b.repeat && b.repeat !== 'none' && Date.now() > b.to ? `<a class="btn ghost sm" href="#/boosts/${esc(b.id)}">Report</a> ` : ''}${w && b.state !== 'ended' ? `<button class="btn ghost sm" data-lbedit="${esc(b.id)}">Edit</button> <button class="btn ghost sm" data-lbdel="${esc(b.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="card empty-state"><h2>No boosts yet</h2><p class="muted">For example: ×10 VIP progress on every game this Friday evening, or double rakeback for one hour every Saturday.</p>${w ? '<button class="btn gold sm" data-lbnew>New boost</button>' : ''}</div>`}`);
   $$('[data-lbnew]').forEach((b) => b.addEventListener('click', () => boostDialog(null)));
   $$('[data-lbedit]').forEach((b) => b.addEventListener('click', () => boostDialog(list.find((x) => x.id === b.dataset.lbedit) ?? null)));
@@ -794,6 +794,59 @@ function boostDialog(b: (Boost & { games?: string[]; repeat?: 'none' | 'daily' |
       toast(errMsg(er), 'err');
     }
   });
+}
+
+// ------------------------------------------------------------------ Marketing → Boosts → a boost's report
+type BoostM = { rounds: number; turnoverUsd: number; ggrUsd: number; players: number; boostedPlayers: number; boostedTurnoverUsd: number; costUsd: number; extraProgressUsd: number; avgBetUsd: number; perPlayerUsd: number; deposits: number; depositUsd: number; depositors: number; sampled: boolean };
+type BoostRep = {
+  boost: { id: string; name: string; kind: 'rakeback' | 'progress' | 'levelUp'; x: number; minTier: number; segmentId: string | null; games: string[] };
+  runs: { startsAt: number; endsAt: number }[]; run: { startsAt: number; endsAt: number } | null; live: boolean; next: { startsAt: number; endsAt: number } | null;
+  cur: BoostM | null; base: (BoostM & { startsAt: number; endsAt: number }) | null;
+  timeline: { at: number[]; cur: number[]; base: number[] } | null;
+  topGames: { gameId: string; name: string; rounds: number; turnoverUsd: number; ggrUsd: number; players: number; beforeUsd: number }[];
+  topPlayers: { playerId: string; name: string; rounds: number; turnoverUsd: number; ggrUsd: number; beforeUsd: number; inBoost: boolean }[];
+  emailed: number | null; eligible: number;
+};
+/** what one window of a boost did, against the same time a week before: from real rounds and deposits */
+async function boostReportPage(id: string, startsAt?: number) {
+  const r = await call<BoostRep>('boostReport', { id, ...(startsAt ? { startsAt } : {}) });
+  const b = r.boost;
+  // dollars (the shared usd() takes micro-units)
+  const dol = (v: number, compact = false) => usd(Math.round(v * 1_000_000), compact);
+  title(`${b.name}: report`);
+  const hm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const dm = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const what = b.kind === 'rakeback' ? `Rakeback ×${b.x}` : b.kind === 'progress' ? `VIP progress ×${b.x}${b.games.length ? ` on ${b.games.map(gameName).join(', ')}` : ''}` : `Level-up bonus ×${b.x}`;
+  const forWho = b.segmentId ? 'a segment' : b.minTier ? `${TIER_LABELS[b.minTier]} and up` : 'Everyone';
+  if (!r.run || !r.cur || !r.base) {
+    page(`<div class="page-h"><p class="muted">${esc(what)} · for ${esc(forWho)}</p></div><div class="card empty-state"><h2>It hasn’t run yet</h2><p class="muted">${r.next ? `The first window is ${dm(r.next.startsAt)}, ${hm(r.next.startsAt)}–${hm(r.next.endsAt)}. The report fills in as it runs.` : 'There’s no window coming up.'}</p></div>`);
+    return;
+  }
+  const c = r.cur, z = r.base;
+  const net = c.ggrUsd - z.ggrUsd - c.costUsd;
+  const pills = r.runs.length > 1 ? `<div class="seg">${r.runs.slice(-8).map((w) => `<button data-brun="${w.startsAt}" class="${w.startsAt === r.run!.startsAt ? 'on' : ''}">${dm(w.startsAt)}</button>`).join('')}</div>` : '';
+  page(`
+    <div class="page-h"><p class="muted">${esc(what)} · for ${esc(forWho)} (${num(r.eligible)} players today) · ${dm(r.run.startsAt)}, ${hm(r.run.startsAt)}–${hm(r.run.endsAt)} ${r.live ? '<span class="pill good">Live now: figures so far</span>' : '<span class="pill">Finished</span>'}<br>Compared with the same time a week before (${dm(z.startsAt)}, ${hm(z.startsAt)}–${hm(z.endsAt)}).</p><div class="row-btns">${pills}<a class="btn ghost sm" href="#/boosts">All boosts</a></div></div>
+    <div class="kpis bi-kpis">
+      ${biKpi('Turnover', dol(c.turnoverUsd, true), delta(c.turnoverUsd, z.turnoverUsd), 'Real-money bets placed in the window')}
+      ${biKpi('GGR', dol(c.ggrUsd, true), delta(c.ggrUsd, z.ggrUsd), 'Bets minus wins in the window')}
+      ${biKpi('Players', num(c.players), delta(c.players, z.players), 'Players who placed a real-money bet in the window')}
+      ${biKpi('Got the boost', num(c.boostedPlayers), `<span class="delta muted">${c.players ? pct(c.boostedPlayers / c.players) : '—'} of players</span>`, 'Players it applied to who played in the window')}
+      ${biKpi('Avg bet', dol(c.avgBetUsd), delta(c.avgBetUsd, z.avgBetUsd), 'Turnover ÷ rounds')}
+      ${biKpi('Per player', dol(c.perPlayerUsd, true), delta(c.perPlayerUsd, z.perPlayerUsd), 'Turnover ÷ players')}
+      ${biKpi('Deposits', dol(c.depositUsd, true), delta(c.depositUsd, z.depositUsd), `${num(c.deposits)} deposits from ${num(c.depositors)} players in the window`)}
+      ${b.kind === 'progress' ? biKpi('Extra VIP progress', dol(c.extraProgressUsd, true), '<span class="delta muted">wager credited on top</span>', 'What the multiplier added to VIP progress') : biKpi('Boost cost', dol(c.costUsd, true), `<span class="delta muted">${c.turnoverUsd ? pct(c.costUsd / c.turnoverUsd) : '—'} of turnover</span>`, 'The extra rakeback the boost adds (it is paid when players claim)')}
+      ${biKpi('Net effect', `${net >= 0 ? '+' : '−'}${dol(Math.abs(net), true)}`, `<span class="delta ${net >= 0 ? 'good' : 'bad'}">GGR change minus the boost cost</span>`, 'GGR this window − GGR the week before − what the boost cost')}
+      ${biKpi('Emailed', r.emailed == null ? '—' : num(r.emailed), `<span class="delta muted">${r.emailed == null ? 'no emails for this window' : 'when it started'}</span>`, 'Players emailed when the window started')}
+    </div>
+    <div class="card"><div class="card-h"><h2>Turnover through the window</h2><span class="muted small">This window against the same time a week before</span></div><div class="chart" data-btl></div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-h"><h2>Games</h2></div>${r.topGames.length ? `<table class="tbl"><thead><tr><th>Game</th><th class="r">Turnover</th><th class="r">Week before</th><th class="r">GGR</th><th class="r">Players</th></tr></thead><tbody>${r.topGames.map((g) => `<tr><td>${esc(g.name)}</td><td class="r num"><b>${dol(g.turnoverUsd, true)}</b></td><td class="r num muted">${dol(g.beforeUsd, true)}</td><td class="r num">${dol(g.ggrUsd, true)}</td><td class="r num">${num(g.players)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No real-money play in this window yet.</p>'}</div>
+      <div class="card"><div class="card-h"><h2>Players</h2></div>${r.topPlayers.length ? `<table class="tbl"><thead><tr><th>Player</th><th class="r">Turnover</th><th class="r">Week before</th><th class="r">GGR</th></tr></thead><tbody>${r.topPlayers.map((x) => `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.playerId)}">${esc(x.name)}</a>${x.inBoost ? '' : ' <span class="muted small">not in the boost</span>'}</td><td class="r num"><b>${dol(x.turnoverUsd, true)}</b></td><td class="r num muted">${dol(x.beforeUsd, true)}</td><td class="r num">${dol(x.ggrUsd, true)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No real-money play in this window yet.</p>'}</div>
+    </div>
+    <p class="muted small">From real-money rounds and completed deposits in the window (free spins, demo play and staff test accounts are left out). Who the boost applies to is checked against today’s VIP levels and segment members.${c.sampled ? ' This window had over two million rounds: the figures are from the first two million.' : ''}</p>`);
+  if (r.timeline) lineChart($('[data-btl]'), r.timeline.at.map(hm), [{ name: 'This window', values: r.timeline.cur.map((v, i) => (r.timeline!.at[i]! > Date.now() ? null : Math.round(v * 100) / 100)), color: SERIES[0]! }, { name: 'Week before', values: r.timeline.base.map((v) => Math.round(v * 100) / 100), color: C.ref, dashed: true }], { fmt: (v) => dol(v, true), height: 240, name: 'Turnover' });
+  $$('[data-brun]').forEach((x) => x.addEventListener('click', () => void boostReportPage(id, Number(x.dataset.brun))));
 }
 
 // ------------------------------------------------------------------ Insights → Audience
@@ -1950,6 +2003,7 @@ async function route() {
     else if (page === 'churn') await churnPage();
     else if (page === 'missions' && id === 'boosts') location.hash = '#/boosts';
     else if (page === 'missions') await missionsPage();
+    else if (page === 'boosts' && id) await boostReportPage(id);
     else if (page === 'boosts') await boostsPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'chatsafety') await chatSafetyPage();

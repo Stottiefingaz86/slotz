@@ -2399,8 +2399,12 @@ function flyCoins(earned: number) {
   pill.className = 'rb-pill';
   // during a rakeback boost the pill says so, with the time left ticking down
   const bx = rakebackBoost();
-  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg(bx ? 'bolt' : 'holdwin')}</span><span class="rb-t"><small>${bx ? `Rakeback earned · ×${bx.x}` : 'Rakeback earned'}</small><b data-rb-n>${fmt(0)}</b>${bx ? `<span class="rb-bst">${esc(bx.name)} · <em data-bst-t="${esc(bx.id)}">${boostWhen(bx)}</em></span>` : ''}</span>`;
-  if (bx) pill.classList.add('boosted');
+  pill.innerHTML = `<span class="rb-coin2" aria-hidden="true">${svg(bx ? 'bolt' : 'holdwin')}</span><span class="rb-t"><small>Rakeback earned</small><b data-rb-n>${fmt(0)}</b></span>${bx ? `<span class="rb-bst"><i>X${bx.x}</i><em>${svg('clock')}<span data-bst-clock="${esc(bx.id)}">${boostClock(bx)}</span></em></span>` : ''}`;
+  if (bx) {
+    pill.classList.add('boosted');
+    pill.dataset.storm = '1';
+    stormOn(pill);
+  }
   document.body.appendChild(pill);
   const n = pill.querySelector<HTMLElement>('[data-rb-n]')!;
   requestAnimationFrame(() => pill.classList.add('in'));
@@ -2569,7 +2573,7 @@ function renderRewards() {
     return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${svg('bolt')}</span><div class="rw-t"><b>×${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
   // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}"` : ''}>${rbx ? '<span class="bst-stamp rw-zap" data-zap="1" aria-hidden="true"></span>' : ''}<span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `Supercharged ×${rbx.x} · ${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbBoost}</div>${rbx ? `<span class="rw-hero-clock">${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${svg(rbx ? 'bolt' : 'holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `Supercharged ×${rbx.x} · ${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbBoost}</div>${rbx ? `<span class="rw-hero-clock">${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -3004,20 +3008,27 @@ const boostKindL = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.ki
 const boostKind = (b: LobbyBoost) => (b.kind === 'rakeback' ? 'Rakeback' : b.kind === 'progress' ? 'VIP progress' : 'Level-up bonus');
 /** the multiplier as a holographic sticker (×2, ×10) */
 let boostSvgN = 0;
-/** the multiplier: "X2" in holographic foil, with Power Monger's lightning surging around it (see zapAround) */
+/** the multiplier: "X2" in holographic foil, a bright sweep gliding across it and sparkles twinkling round it */
 function boostX(b: LobbyBoost, cls = '') {
   const t = `X${b.x}`;
   const k = `bz${++boostSvgN}`;
   const w = 20 + t.length * 86;
-  return `<span class="bst-stamp ${cls}${t.length > 2 ? ' long' : ''}" data-zap="${boostLive(b) ? 1 : 0}"><svg class="bst-num" viewBox="0 0 ${w} 118" aria-hidden="true">
-    <defs><linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c7e6"/><stop offset=".3" stop-color="#c6b8ff"/><stop offset=".55" stop-color="#a9d8ff"/><stop offset=".8" stop-color="#bff3df"/><stop offset="1" stop-color="#ffd9ec"/><animateTransform attributeName="gradientTransform" type="rotate" values="0 .5 .5;40 .5 .5;0 .5 .5" dur="6s" repeatCount="indefinite"/></linearGradient></defs>
-    <text class="bz-fill" x="${w - 8}" y="96" text-anchor="end" fill="url(#${k}g)">${t}</text></svg></span>`;
+  // little four-point sparkles that twinkle around the number
+  const spark = (x: number, y: number, sz: number, delay: number) => `<path d="M${x} ${y - sz}C${x + sz * 0.15} ${y - sz * 0.15} ${x + sz * 0.15} ${y - sz * 0.15} ${x + sz} ${y}C${x + sz * 0.15} ${y + sz * 0.15} ${x + sz * 0.15} ${y + sz * 0.15} ${x} ${y + sz}C${x - sz * 0.15} ${y + sz * 0.15} ${x - sz * 0.15} ${y + sz * 0.15} ${x - sz} ${y}C${x - sz * 0.15} ${y - sz * 0.15} ${x - sz * 0.15} ${y - sz * 0.15} ${x} ${y - sz}Z" class="bz-spark d${delay}"/>`;
+  return `<span class="bst-stamp ${cls}${t.length > 2 ? ' long' : ''}"><svg class="bst-num" viewBox="0 0 ${w} 118" aria-hidden="true">
+    <defs>
+      <linearGradient id="${k}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c7e6"/><stop offset=".3" stop-color="#c6b8ff"/><stop offset=".55" stop-color="#a9d8ff"/><stop offset=".8" stop-color="#bff3df"/><stop offset="1" stop-color="#ffd9ec"/><animateTransform attributeName="gradientTransform" type="rotate" values="0 .5 .5;50 .5 .5;0 .5 .5" dur="5s" repeatCount="indefinite"/></linearGradient>
+      <linearGradient id="${k}s" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".95"/><stop offset=".58" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/><animateTransform attributeName="gradientTransform" type="translate" values="-1 0;-1 0;1 0" keyTimes="0;.55;1" dur="2.6s" repeatCount="indefinite"/></linearGradient>
+    </defs>
+    <text class="bz-fill" x="${w - 8}" y="96" text-anchor="end" fill="url(#${k}g)">${t}</text>
+    <text class="bz-shine" x="${w - 8}" y="96" text-anchor="end" fill="url(#${k}s)">${t}</text>
+    ${spark(w - 6, 14, 9, 0)}${spark(18, 30, 6, 1)}${spark(w * 0.55, 6, 5, 2)}${spark(w - 30, 112, 6, 3)}</svg></span>`;
 }
 /**
- * Lightning around a boost's multiplier, the way Power Monger draws it (packages/engine/src/arcs.ts): each bolt is a
- * midpoint-displaced zig-zag, re-randomised ~14 times a second so it crackles, stroked three times (a wide faint glow,
- * a coloured stroke, a white-hot core) with the odd fork. Bolts surge along an ellipse around the number and jump
- * across it. A canvas per stamp, drawn only while it's on screen; none at all with reduced motion.
+ * A storm over a whole card while a boost is on: thin forked strikes come down from the top edge every second or two
+ * (sometimes two in quick succession), flicker, and light the card for a moment. Bolts are built like Power Monger's
+ * (packages/engine/src/arcs.ts): midpoint-displaced zig-zags with forks, stroked as a soft glow, a colour and a white
+ * core. One canvas per card, drawn only while it's on screen; none with reduced motion.
  */
 type ZP = { x: number; y: number };
 function zagged(a: ZP, b: ZP, jag: number, depth: number): ZP[] {
@@ -3036,123 +3047,108 @@ function zagged(a: ZP, b: ZP, jag: number, depth: number): ZP[] {
   }
   return pts;
 }
-const ZAP_COLORS = ['#c6b8ff', '#a9d8ff', '#f6c7e6', '#bff3df'];
-function zapAround(stamp: HTMLElement) {
-  if (stamp.dataset.zapOn || stamp.dataset.zap !== '1' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  stamp.dataset.zapOn = '1';
+const ZAP_COLORS = ['#c6b8ff', '#a9d8ff', '#f6c7e6', '#d9ccff'];
+function stormOn(card: HTMLElement) {
+  if (card.dataset.stormOn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  card.dataset.stormOn = '1';
   const cv = document.createElement('canvas');
-  cv.className = 'bst-zapc';
-  stamp.prepend(cv);
+  cv.className = 'bst-storm';
+  cv.setAttribute('aria-hidden', 'true');
+  card.prepend(cv);
+  const flash = document.createElement('i');
+  flash.className = 'bst-flash';
+  card.prepend(flash);
   const ctx = cv.getContext('2d')!;
-  type Bolt = { pts: () => ZP[]; age: number; life: number; color: string; width: number; jag: number; next: number; route: ZP[] };
-  const bolts: Bolt[] = [];
-  let W = 0, H = 0, dpr = 1, visible = true, last = performance.now(), spawn = 0;
+  type Strike = { main: ZP[]; forks: ZP[][]; age: number; life: number; color: string; a: ZP; b: ZP };
+  const strikes: Strike[] = [];
+  let W = 0, H = 0, dpr = 1, visible = true, last = performance.now(), next = 0.4;
   const size = () => {
-    const r = cv.getBoundingClientRect();
+    const rc = card.getBoundingClientRect();
     dpr = Math.min(2, devicePixelRatio || 1);
-    W = r.width;
-    H = r.height;
+    W = rc.width;
+    H = rc.height;
     cv.width = Math.max(1, Math.round(W * dpr));
     cv.height = Math.max(1, Math.round(H * dpr));
   };
-  // a point on the ellipse around the number (the canvas reaches past the stamp on every side)
-  // the ellipse just outside the number: the canvas is 180% × 220% of the stamp, so the number fills ~56% × 45% of it
-  const ring = (a: number, k = 1): ZP => ({ x: W / 2 + Math.cos(a) * W * 0.32 * k, y: H / 2 + Math.sin(a) * H * 0.27 * k });
-  // bolt width follows the size of the number (bigger on the pop-up than on a banner)
-  let bw = 2;
-  const add = () => {
-    const color = ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]!;
-    if (Math.random() < 0.75) {
-      // a surge crawling round part of the ring, outside the number
-      const a0 = Math.random() * Math.PI * 2, span = 0.8 + Math.random() * 1.4, k = 1 + Math.random() * 0.12;
-      const path = Array.from({ length: 6 }, (_, i) => ring(a0 + (span * i) / 5, k));
-      bolts.push({ pts: () => path, age: 0, life: 0.4 + Math.random() * 0.35, color, width: bw * (1 + Math.random() * 0.5), jag: 0.09, next: 0, route: [] });
-    } else {
-      // a spark flying off the ring, outwards (never across the number)
-      const a0 = Math.random() * Math.PI * 2;
-      const from = ring(a0, 1.02), to = ring(a0 + (Math.random() - 0.5) * 0.4, 1.35 + Math.random() * 0.25);
-      bolts.push({ pts: () => [from, to], age: 0, life: 0.3 + Math.random() * 0.25, color, width: bw * (0.9 + Math.random() * 0.4), jag: 0.17, next: 0, route: [] });
+  const build = (s: Strike) => {
+    s.main = zagged(s.a, s.b, 0.13, 6);
+    s.forks = [];
+    for (let f = 0; f < 3; f++) {
+      if (Math.random() < 0.35) continue;
+      const i0 = 4 + Math.floor(Math.random() * (s.main.length - 10));
+      const p0 = s.main[i0]!;
+      const dir = Math.PI / 2 + (Math.random() - 0.5) * 1.8;
+      const len = H * (0.15 + Math.random() * 0.3);
+      s.forks.push(zagged(p0, { x: p0.x + Math.cos(dir) * len, y: p0.y + Math.sin(dir) * len }, 0.18, 4));
     }
   };
+  const strike = () => {
+    const x0 = W * (0.15 + Math.random() * 0.8);
+    const s: Strike = { main: [], forks: [], age: 0, life: 0.22 + Math.random() * 0.18, color: ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]!, a: { x: x0, y: -4 }, b: { x: x0 + (Math.random() - 0.5) * W * 0.35, y: H * (0.55 + Math.random() * 0.5) } };
+    build(s);
+    strikes.push(s);
+    flash.classList.remove('on');
+    void flash.offsetWidth;
+    flash.classList.add('on');
+  };
   const io = new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting));
-  io.observe(stamp);
+  io.observe(card);
+  const draw = (pts: ZP[], w: number, color: string, alpha: number) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0]!.x, pts[0]!.y);
+    for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j]!.x, pts[j]!.y);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.stroke();
+  };
   const frame = (now: number) => {
-    if (!stamp.isConnected) return void io.disconnect();
+    if (!card.isConnected) return void io.disconnect();
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (!visible || document.hidden) return;
-    if (!W) {
-      size();
-      bw = Math.max(1.8, Math.min(3.4, H / 90));
-    }
-    spawn -= dt;
-    if (spawn <= 0) {
-      add();
-      // every few seconds a surge: four arcs at once and the number flashes
-      if (Math.random() < 0.16) {
-        add();
-        add();
-        stamp.classList.remove('surge');
-        void stamp.offsetWidth;
-        stamp.classList.add('surge');
-      }
-      spawn = 0.14 + Math.random() * 0.36;
+    if (!W || Math.abs(card.getBoundingClientRect().width - W) > 1) size();
+    next -= dt;
+    if (next <= 0) {
+      strike();
+      // now and then a second strike right behind the first
+      if (Math.random() < 0.35) setTimeout(strike, 90 + Math.random() * 120);
+      next = 0.9 + Math.random() * 1.8;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    for (let i = bolts.length - 1; i >= 0; i--) {
-      const b = bolts[i]!;
-      b.age += dt;
-      if (b.age >= b.life) {
-        bolts.splice(i, 1);
+    for (let i = strikes.length - 1; i >= 0; i--) {
+      const s = strikes[i]!;
+      s.age += dt;
+      if (s.age >= s.life) {
+        strikes.splice(i, 1);
         continue;
       }
-      const k = b.age / b.life;
-      ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
-      // crackle: a new zig-zag about 14 times a second
-      b.next -= dt;
-      if (b.next <= 0 || !b.route.length) {
-        b.next = 0.07;
-        const src = b.pts();
-        b.route = [];
-        for (let s = 0; s < src.length - 1; s++) {
-          const seg = zagged(src[s]!, src[s + 1]!, b.jag, 5);
-          b.route.push(...(s ? seg.slice(1) : seg));
-        }
-      }
-      const stroke = (w: number, color: string, a: number, pts = b.route) => {
-        ctx.beginPath();
-        ctx.moveTo(pts[0]!.x, pts[0]!.y);
-        for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j]!.x, pts[j]!.y);
-        ctx.strokeStyle = color;
-        ctx.globalAlpha *= a;
-        ctx.lineWidth = w;
-        ctx.stroke();
-        ctx.globalAlpha /= a;
-      };
-      stroke(b.width * 6, b.color, 0.22);
-      stroke(b.width * 2.2, b.color, 0.85);
-      stroke(b.width * 0.8, '#ffffff', 1);
-      // a fork now and then
-      if (b.route.length > 8 && Math.random() < 0.55) {
-        const p0 = b.route[2 + Math.floor(Math.random() * (b.route.length - 4))]!;
-        const dir = Math.random() * Math.PI * 2, len = (8 + Math.random() * 18) * (bw / 2);
-        stroke(b.width * 0.9, b.color, 0.7, zagged(p0, { x: p0.x + Math.cos(dir) * len, y: p0.y + Math.sin(dir) * len }, 0.2, 4));
+      const k = s.age / s.life;
+      // a lightning flicker: on, a blink off, on again, then fade
+      const a = k < 0.25 ? 1 : k < 0.35 ? 0.15 : k < 0.55 ? 0.95 : 1 - (k - 0.55) / 0.45;
+      if (k > 0.3 && k < 0.36 && Math.random() < 0.5) build(s);
+      for (const p of [s.main, ...s.forks]) {
+        const thin = p === s.main ? 1 : 0.6;
+        draw(p, 5 * thin, s.color, 0.14 * a);
+        draw(p, 1.6 * thin, s.color, 0.8 * a);
+        draw(p, 0.7 * thin, '#ffffff', a);
       }
     }
+    ctx.globalAlpha = 1;
   };
   requestAnimationFrame(frame);
 }
-/** light up every stamp on the page that hasn't got its lightning yet */
-const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElement>('.bst-stamp[data-zap="1"]').forEach(zapAround);
+/** start the storm on every boosted card on the page that hasn't got one yet */
+const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElement>('[data-storm="1"]').forEach(stormOn);
 /** a banner for Home and Casino: the art (the rakeback coins), the multiplier stamped over it, the name, the countdown */
 function boostCard(b: LobbyBoost) {
   const live = boostLive(b);
-  return `<article class="gbn-card gbn-boost k-${b.kind}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
+  return `<article class="gbn-card gbn-boost k-${b.kind}" data-storm="${live ? 1 : 0}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}">
     <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async">${boostX(b)}
     <div class="gbn-copy"><span class="gbn-badge ${live ? 'k-boost' : 'k-soon'}">${svg('bolt')}${live ? 'Supercharged' : 'Coming up'}</span>
       <h3>${esc(b.name)}</h3><p>${esc(boostLine(b))}</p><span class="bsp-clock bst-t">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span>
@@ -3167,7 +3163,7 @@ function boostOpen(id: string) {
   const live = boostLive(b);
   const one = b.games.length === 1 ? b.games[0]! : null;
   const { panel, close } = modal(`<div class="ob-spins bsp">
-      <div class="ob-spins-art ob-foil bsp-art${live ? ' on' : ''}"><i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
+      <div class="ob-spins-art ob-foil bsp-art${live ? ' on' : ''}" data-storm="${live ? 1 : 0}"><i class="ob-art-fade" aria-hidden="true"></i>${FOIL}
         ${boostX(b, 'bsp-x')}
         <div class="ob-art-c"><span class="ob-sticker">${svg('bolt')}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span><b class="vmx-big">${esc(b.name)}</b><span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></div>
       <div class="ob">
@@ -3251,17 +3247,31 @@ function boostTick(force = false) {
     const b = boosts.find((x) => x.id === el.dataset.bstT);
     if (b) el.textContent = boostWhen(b, now);
   });
-  // the header chip: the boost running now (the biggest), with its time left
-  const chip = document.querySelector<HTMLElement>('[data-boost-chip]');
+  // the Rewards (gift) button: while a boost runs it shows a bolt and the time left, with a little storm in it
   const on = list.filter((b) => boostLive(b, now)).sort((a, z) => z.x - a.x)[0];
-  if (chip) {
-    chip.hidden = !on;
-    if (on) {
-      chip.dataset.boostOpen = on.id;
-      chip.setAttribute('aria-label', `${on.name}: ${boostLine(on)}, ${boostWhen(on, now)}`);
-      chip.innerHTML = `${svg('bolt')}<b>×${on.x}</b><span class="bst-chip-k">${on.kind === 'rakeback' ? 'Rakeback' : on.kind === 'progress' ? 'VIP progress' : 'Level-up'}</span><span class="bst-chip-t">${boostLeft(on.endsAt - now)}</span>`;
+  document.querySelectorAll<HTMLElement>('.hg-btn.gift[data-rewards]').forEach((g) => {
+    let tag = g.querySelector<HTMLElement>('.gift-bst');
+    if (!on) {
+      if (tag) {
+        tag.remove();
+        g.classList.remove('boosted');
+        g.querySelectorAll('.bst-storm, .bst-flash').forEach((x) => x.remove());
+        delete g.dataset.stormOn;
+        delete g.dataset.storm;
+      }
+      return;
     }
-  }
+    if (!tag) {
+      g.insertAdjacentHTML('beforeend', `<span class="gift-bst">${svg('bolt')}<b></b></span>`);
+      tag = g.querySelector<HTMLElement>('.gift-bst')!;
+      g.classList.add('boosted');
+      g.dataset.storm = '1';
+      stormOn(g);
+    }
+    tag.querySelector('b')!.textContent = boostLeft(on.endsAt - now);
+    g.setAttribute('aria-label', `Rewards. ${on.name}: ${boostLine(on)}, ${boostWhen(on, now)}`);
+  });
+  document.querySelectorAll<HTMLElement>('[data-boost-chip]').forEach((c) => (c.hidden = true));
 }
 setInterval(() => boostTick(), 1000);
 

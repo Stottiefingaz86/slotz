@@ -1022,6 +1022,10 @@ export interface LevelBoost {
   segmentId?: string;
   /** the start of the last window players were told about (email, alert), so each window is announced once */
   announcedAt?: number;
+  /** how many were emailed for each window */
+  sentLog?: { startsAt: number; sent: number }[];
+  /** the start of the last finished window whose report alert went out */
+  reportedAt?: number;
   by: string;
   createdAt: number;
 }
