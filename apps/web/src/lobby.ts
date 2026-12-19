@@ -1125,7 +1125,7 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
         ${st.code ? `<div class="ob-test"><span>Beta: we couldn’t email your code, so here it is: <code>${esc(st.code)}</code></span><button type="button" data-ob-fill>Fill in</button></div>` : !REAL ? '<div class="ob-test"><span>Demo: any 6 digits work.</span></div>' : ''}
         <form class="ob-form" data-ob2>
           <label class="ob-f"><span>Username</span><span class="ob-at"><i>@</i><input name="username" required pattern="[A-Za-z0-9_]{3,16}" maxlength="16" autocomplete="username" value="${esc(st.name)}" placeholder="3–16 letters, numbers or _" data-v="user"></span><small class="ob-hint" data-hint="user">3–16 letters, numbers or _. Shown in chat, races and leaderboards.</small></label>
-          <div class="ob-f"><span>Email code</span><div class="ob-otp" data-otp>${Array.from({ length: 6 }, (_, i) => `<input inputmode="numeric" maxlength="1" aria-label="Digit ${i + 1}" data-d="${i}">`).join('')}</div></div>
+          <div class="ob-f"><span>Email code</span><div class="ob-otp" data-otp>${Array.from({ length: 6 }, (_, i) => `<input inputmode="numeric" ${i === 0 ? 'autocomplete="one-time-code"' : 'autocomplete="off"'} aria-label="Digit ${i + 1}" data-d="${i}">`).join('')}</div></div>
           ${errHtml()}
           <button class="ob-go">Verify and continue</button>
         </form>
@@ -1197,15 +1197,33 @@ function onboard(resume?: { playerId: string; email: string; testCode?: string; 
       validate();
     }
   });
+  // a code pasted (or filled in by the phone) into any box fills them all: spaces, dashes and other text are ignored
+  const fillCode = (raw: string, from = 0) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 6 - from);
+    if (!digits) return false;
+    const boxes = root.querySelectorAll<HTMLInputElement>('[data-otp] input');
+    digits.split('').forEach((d, i) => (boxes[from + i]!.value = d));
+    boxes[Math.min(5, from + digits.length - (from + digits.length >= 6 ? 1 : 0))]!.focus();
+    validate();
+    return true;
+  };
+  root.addEventListener('paste', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.d === undefined) return;
+    e.preventDefault();
+    const text = e.clipboardData?.getData('text') ?? '';
+    // a whole code starts from the first box, wherever it was pasted
+    fillCode(text, text.replace(/\D/g, '').length >= 6 ? 0 : Number(t.dataset.d));
+  });
   root.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.d === undefined) return;
-    const digits = t.value.replace(/\D/g, '');
-    // a pasted code fills every box
+    let digits = t.value.replace(/\D/g, '');
+    // typing into a box that already has a digit replaces it
+    if ((e as InputEvent).inputType === 'insertText' && digits.length > 1) digits = digits.slice(-1);
+    // more than one digit at once (autofill, or a paste the browser handled itself): spread them over the boxes
     if (digits.length > 1) {
-      const boxes = root.querySelectorAll<HTMLInputElement>('[data-otp] input');
-      digits.slice(0, 6).split('').forEach((d, i) => (boxes[i]!.value = d));
-      boxes[Math.min(5, digits.length - 1)]!.focus();
+      fillCode(digits, digits.length >= 6 ? 0 : Number(t.dataset.d));
       return;
     }
     t.value = digits;
