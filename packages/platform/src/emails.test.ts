@@ -227,3 +227,33 @@ describe('withdrawals while no cashier is connected', () => {
     expect((await p.myCashRequest('house', r.playerId)).withdrawalsOff).toBe(false);
   });
 });
+
+describe('promo codes', () => {
+  it('unlock cash or free spins once per player, respect limits and windows, and refuse wrong codes', async () => {
+    let now = Date.UTC(2026, 11, 20, 12);
+    const p = new Platform({ store: new MemoryStore(), now: () => now } as never);
+    await p.createOperator({ id: 'house', name: 'House', currencies: ['USDT'], funBalance: 0, openingBalance: 0, limits: { minBet: 100_000, maxBet: 1e9, maxWinX: 0, maxWin: 1e12 } } as never, 'test');
+    await p.upsertGame({ id: 'dice', name: 'Dice', studio: 'x', mechanic: 'dice', tags: ['originals'], grid: '', volatility: 'low', maxWinX: 99, rtpVariants: { '99': 0.99 }, url: '', status: 'live' } as never);
+    const mk = async (email: string) => {
+      const r = await p.registerPlayer('house', { email, password: 'Correct-Horse-91' });
+      await p.store.put('players', { ...(await p.store.get('players', `house:${r.playerId}`))!, verified: true });
+      return r.playerId;
+    };
+    const a = await mk('a@raw.test'), b = await mk('b@raw.test');
+    await p.savePromoCode({ code: 'xmas10', reward: { kind: 'cash', usd: 10 }, maxUses: 1 }, 'mk@raw.test');
+    await p.savePromoCode({ code: 'SPIN20', reward: { kind: 'spins', gameId: 'dice', count: 20, betUsd: 0.2, days: 7 }, maxUses: 0, endsAt: now + 3_600_000 }, 'mk@raw.test');
+    await expect(p.savePromoCode({ code: 'XMAS10', reward: { kind: 'cash', usd: 5 } }, 'mk')).rejects.toThrow(/already a code/);
+    expect((await p.redeemCode('house', a, ' xmas10 ')).what).toBe('$10.00 cash');
+    expect(await p.playerBalance(`house:${a}`, 'USDT')).toBe(10_000_000);
+    await expect(p.redeemCode('house', a, 'XMAS10')).rejects.toThrow(/fully used|already used/);
+    await expect(p.redeemCode('house', b, 'XMAS10')).rejects.toThrow(/fully used/);
+    await expect(p.redeemCode('house', b, 'NOPE')).rejects.toThrow(/isn’t a valid code/);
+    expect((await p.redeemCode('house', b, 'spin20')).what).toBe('20 free bets on Dice');
+    await expect(p.redeemCode('house', b, 'SPIN20')).rejects.toThrow(/already used/);
+    now += 2 * 3_600_000;
+    await expect(p.redeemCode('house', a, 'SPIN20')).rejects.toThrow(/expired/);
+    const codes = await p.promoCodes();
+    expect(codes.find((x) => x.code === 'XMAS10')?.uses).toBe(1);
+    expect(codes.find((x) => x.code === 'XMAS10')?.cashUsd).toBe(10);
+  });
+});

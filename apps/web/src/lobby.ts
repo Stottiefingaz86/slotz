@@ -5229,6 +5229,14 @@ async function currencyPicker() {
   const cashInfo = testDepositsOn ? undefined : cashAll;
   if (cashInfo?.last?.status === 'pending') watchCash();
   openWallet({
+    redeem: REAL && signedIn()
+      ? async (code) => {
+          const r = await state.api.call<{ what: string; kind: 'cash' | 'spins'; gameId: string | null }>('lobby', 'redeemCode', { playerId: state.player, code });
+          if (r.kind === 'cash') void refreshBalance();
+          toast(r.kind === 'cash' ? 'It’s in your balance. Have fun!' : 'Find them in Rewards, or open the game.', 'ok', { title: `${r.what} unlocked` });
+          return r;
+        }
+      : undefined,
     findPlayers: REAL && signedIn() ? (q) => state.api.call<{ name: string }[]>('lobby', 'findPlayers', { playerId: state.player, q }) : undefined,
     cash: cashInfo
       ? {

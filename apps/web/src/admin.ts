@@ -5,7 +5,7 @@ import { connect, siteMode, type PlatformClient } from '../../../packages/platfo
 import { mountHumanCheck, passkeysSupported } from './acctsec.js';
 import { DEFAULT_PAGES, PRIVATE_VIEWS, ROUTES, pathOf, renderText, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 import type { Agg, BiReport, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
-import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
+import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, PromoCode, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { BOOKLESS_MECHANICS } from '../../../packages/platform/src/types.js';
 import { GLOSSARY, HELP, runTour } from './help.js';
 import { recordStage, type RoundRec } from './replay.js';
@@ -138,7 +138,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -2118,6 +2118,7 @@ async function route() {
     else if (page === 'boosts' && id) await boostReportPage(id);
     else if (page === 'boosts') await boostsPage();
     else if (page === 'emails') await emailsPage(id);
+    else if (page === 'promocodes') await promoCodesPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
@@ -6708,6 +6709,106 @@ type Wd = { id: string; playerId: string; amountUsd: number; coin?: string; netw
 // ------------------------------------------------------------------ Money → Cash requests (no cashier yet)
 type CashReq = { id: string; playerId: string; amountUsd: number; status: 'pending' | 'given' | 'declined'; createdAt: number; decidedAt?: number; by?: string; givenUsd?: number; reason?: string; player?: { name: string; email: string } };
 type CashCfg = { on: boolean; mode: 'manual' | 'auto'; amountUsd: number; everyHours: number; withdrawalsOff?: boolean };
+// ------------------------------------------------------------------ Marketing → Promo codes
+/** codes players type in the wallet's Redeem tab: what each unlocks, for whom, how many times, and when */
+async function promoCodesPage() {
+  title('Promo codes');
+  const r = await call<{ codes: PromoCode[]; segments: { id: string; name: string }[] }>('promoCodes');
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const live = games.filter((g) => g.status === 'live');
+  const w = can('marketing:write');
+  const gname = (id: string) => games.find((g) => g.id === id)?.name ?? id;
+  const unlocks = (c: PromoCode) => (c.reward.kind === 'cash' ? `<b>$${c.reward.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> cash` : `<b>${c.reward.count} free spins</b> on ${esc(gname(c.reward.gameId))}<div class="muted small">$${c.reward.betUsd.toFixed(2)} each · use within ${c.reward.days} day${c.reward.days === 1 ? '' : 's'}</div>`);
+  const state = (c: PromoCode) => {
+    const now = Date.now();
+    if (!c.on) return '<span class="pill">Off</span>';
+    if (c.startsAt && now < c.startsAt) return `<span class="pill">Starts ${dateTime(c.startsAt)}</span>`;
+    if (c.endsAt && now >= c.endsAt) return '<span class="pill bad">Ended</span>';
+    if (c.maxUses && c.uses >= c.maxUses) return '<span class="pill warn">Used up</span>';
+    return '<span class="pill ok">Live</span>';
+  };
+  const who = (c: PromoCode) => [c.newDays ? `New players (joined in the last ${c.newDays} day${c.newDays === 1 ? '' : 's'})` : '', c.segmentId ? `Segment: ${esc(r.segments.find((x) => x.id === c.segmentId)?.name ?? 'deleted segment')}` : ''].filter(Boolean).join('<br>') || 'Anyone with a confirmed account';
+  page(`
+    <div class="page-h"><p class="muted">Players type a code in the wallet’s <b>Redeem</b> tab and get what it unlocks straight away: cash in their balance or free spins on a game. Each player can use a code once. Codes aren’t case-sensitive.</p>
+      ${w ? '<div class="row-btns"><button class="btn gold sm" data-pcnew>New promo code</button></div>' : ''}</div>
+    <div class="card">${r.codes.length ? `<table class="tbl"><thead><tr><th>Code</th><th>Unlocks</th><th>Who can use it</th><th class="r">Used</th><th>When</th><th>Status</th><th></th></tr></thead><tbody>
+      ${r.codes.map((c) => `<tr>
+        <td><code class="pc-code">${esc(c.code)}</code>${c.note ? `<div class="muted small">${esc(c.note)}</div>` : ''}</td>
+        <td>${unlocks(c)}</td>
+        <td class="small">${who(c)}</td>
+        <td class="r num"><b>${num(c.uses)}</b>${c.maxUses ? ` <span class="muted">of ${num(c.maxUses)}</span>` : ''}${c.cashUsd ? `<div class="muted small">$${c.cashUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} given</div>` : ''}</td>
+        <td class="small muted nowrap">${c.startsAt ? `From ${dateTime(c.startsAt)}<br>` : ''}${c.endsAt ? `Until ${dateTime(c.endsAt)}` : c.startsAt ? '' : 'No end date'}</td>
+        <td>${state(c)}</td>
+        <td class="r nowrap">${w ? `<button class="btn ghost sm" data-pcedit="${esc(c.id)}">Edit</button> <button class="btn ghost sm" data-pcdel="${esc(c.id)}">Delete</button>` : ''}</td>
+      </tr>`).join('')}</tbody></table>` : `<div class="empty small">No promo codes yet.${w ? ' Make one with <b>New promo code</b>: pick what it unlocks, and share the code anywhere.' : ''}</div>`}</div>`);
+  const local = (t?: number) => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '');
+  const edit = (c?: PromoCode) => {
+    const rw = c?.reward;
+    const spins = rw?.kind === 'spins' ? rw : null;
+    const { panel, close } = modal(`<form class="sx" data-pcf novalidate>
+      <div class="lo sx-head"><span class="lo-ic">${ic('gift')}</span><h2>${c ? `Edit ${esc(c.code)}` : 'New promo code'}</h2><p>Players type it in the wallet’s Redeem tab.</p></div>
+      <section class="sx-group">
+        <label class="sx-row"><span class="sx-t"><b>Code</b><small>3 to 24 letters or numbers</small></span><span class="pc-codein"><input name="code" value="${esc(c?.code ?? '')}" maxlength="24" placeholder="XMAS25" autocomplete="off" spellcheck="false" required><button type="button" class="btn ghost xs" data-pcgen>Make one</button></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Unlocks</b><small>What the player gets</small></span><span class="sx-sel"><select name="kind"><option value="cash" ${!spins ? 'selected' : ''}>Cash</option><option value="spins" ${spins ? 'selected' : ''}>Free spins</option></select></span></label>
+        <label class="sx-row" data-pccash ${spins ? 'hidden' : ''}><span class="sx-t"><b>Cash</b><small>Goes straight into their balance</small></span><span class="sx-in pre"><input name="usd" type="number" min="0.5" max="5000" step="any" value="${rw?.kind === 'cash' ? rw.usd : 10}"><i>$</i></span></label>
+        <div data-pcspins ${spins ? '' : 'hidden'}>
+          <label class="sx-row"><span class="sx-t"><b>Game</b></span><span class="sx-sel"><select name="gameId">${live.map((g) => `<option value="${esc(g.id)}" ${spins?.gameId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></span></label>
+          <label class="sx-row"><span class="sx-t"><b>Free spins</b></span><span class="sx-in"><input name="count" type="number" min="1" max="500" step="1" value="${spins?.count ?? 20}"><i>×</i></span></label>
+          <label class="sx-row"><span class="sx-t"><b>Bet per spin</b></span><span class="sx-in pre"><input name="betUsd" type="number" min="0.1" max="100" step="any" value="${spins?.betUsd ?? 0.2}"><i>$</i></span></label>
+          <label class="sx-row"><span class="sx-t"><b>Use within</b></span><span class="sx-in"><input name="days" type="number" min="1" max="90" step="1" value="${spins?.days ?? 7}"><i>days</i></span></label>
+        </div>
+      </section>
+      <section class="sx-group">
+        <label class="sx-row"><span class="sx-t"><b>How many players</b><small>In all; each player once (blank: no limit)</small></span><span class="sx-in"><input name="maxUses" type="number" min="0" step="1" value="${c?.maxUses || ''}" placeholder="Any"></span></label>
+        <label class="sx-row"><span class="sx-t"><b>New players only</b><small>Accounts made in the last N days (blank: anyone)</small></span><span class="sx-in"><input name="newDays" type="number" min="0" max="365" step="1" value="${c?.newDays || ''}" placeholder="Any"><i>days</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Segment</b><small>Only players in it (optional)</small></span><span class="sx-sel"><select name="segmentId"><option value="">Everyone</option>${r.segments.map((x) => `<option value="${esc(x.id)}" ${c?.segmentId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Starts</b><small>Blank: now</small></span><input class="pc-date" name="startsAt" type="datetime-local" value="${local(c?.startsAt)}"></label>
+        <label class="sx-row"><span class="sx-t"><b>Ends</b><small>Blank: no end date</small></span><input class="pc-date" name="endsAt" type="datetime-local" value="${local(c?.endsAt)}"></label>
+        <label class="sx-row"><span class="sx-t"><b>Note</b><small>For the team, e.g. where it’s shared</small></span><input class="pc-note" name="note" maxlength="200" value="${esc(c?.note ?? '')}" placeholder="Twitter giveaway"></label>
+        <label class="sx-row"><span class="sx-t"><b>On</b><small>Off: players get “isn’t a valid code”</small></span><span class="sw"><input type="checkbox" name="on" ${c?.on === false ? '' : 'checked'}><i></i></span></label>
+      </section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${c ? 'Save' : 'Create code'}</button></div></form>`);
+    panel.classList.add('sx-panel');
+    const f = panel.querySelector<HTMLFormElement>('[data-pcf]')!;
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    f.kind.addEventListener('change', () => {
+      panel.querySelector<HTMLElement>('[data-pccash]')!.hidden = f.kind.value !== 'cash';
+      panel.querySelector<HTMLElement>('[data-pcspins]')!.hidden = f.kind.value !== 'spins';
+    });
+    panel.querySelector('[data-pcgen]')!.addEventListener('click', () => {
+      const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      f.code.value = 'RAW' + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => A[b % A.length]).join('');
+    });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
+      const when = (n: string) => (v(n) ? new Date(v(n)).getTime() : undefined);
+      const reward = f.kind.value === 'spins' ? { kind: 'spins', gameId: v('gameId'), count: Number(v('count')), betUsd: Number(v('betUsd')), days: Number(v('days')) } : { kind: 'cash', usd: Number(v('usd')) };
+      try {
+        const saved = await call<PromoCode>('savePromoCode', { code: { id: c?.id, code: v('code'), reward, maxUses: Number(v('maxUses') || 0), newDays: Number(v('newDays') || 0), segmentId: v('segmentId') || undefined, startsAt: when('startsAt'), endsAt: when('endsAt'), note: v('note'), on: (f.elements.namedItem('on') as HTMLInputElement).checked } });
+        close();
+        toast(c ? `${saved.code} saved` : `${saved.code} is ready: players can redeem it now`, 'ok');
+        void promoCodesPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  };
+  $('[data-pcnew]')?.addEventListener('click', () => edit());
+  $$('[data-pcedit]').forEach((b) => b.addEventListener('click', () => edit(r.codes.find((x) => x.id === b.dataset.pcedit))));
+  $$('[data-pcdel]').forEach((b) => b.addEventListener('click', async () => {
+    const c = r.codes.find((x) => x.id === b.dataset.pcdel);
+    if (!c || !(await confirmDialog(`Delete ${c.code}? Players who already used it keep what they got.`, 'Delete'))) return;
+    try {
+      await call('deletePromoCode', { id: c.id });
+      toast(`${c.code} deleted`, 'ok');
+      void promoCodesPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+}
+
 async function cashRequestsPage(q: URLSearchParams) {
   title('Cash requests');
   const status = q.get('status') ?? 'pending';

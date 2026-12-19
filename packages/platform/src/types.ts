@@ -1061,6 +1061,8 @@ export interface Settings {
   /** when the standard segments were first added (so a deleted one isn't added back by itself) */
   segmentsSeeded?: number;
   campaigns?: Campaign[];
+  /** promo codes players type in the wallet's Redeem tab (Marketing → Promo codes) */
+  promoCodes?: PromoCode[];
   surveys?: Survey[];
   /** missions planned by staff: week number → VIP tier → the seven days (null keeps the automatic mission) */
   missionPlans?: Record<string, Record<string, (import('./loyalty.js').MissionDef | null)[]>>;
@@ -1181,6 +1183,29 @@ export interface ChatLine {
   text: string;
   /** removed by staff (Chat safety): no longer shown */
   deleted?: boolean;
+}
+/** a promo code (Marketing → Promo codes): what it unlocks, for whom, how many times, and when */
+export interface PromoCode {
+  id: string;
+  /** what players type: letters and numbers, kept in capitals */
+  code: string;
+  on: boolean;
+  /** cash into their balance, or free spins on a game */
+  reward: { kind: 'cash'; usd: number } | { kind: 'spins'; gameId: string; count: number; betUsd: number; days: number };
+  /** how many players can use it in all (0: no limit); each player once */
+  maxUses: number;
+  uses: number;
+  cashUsd: number;
+  /** only accounts made in the last N days (0: anyone) */
+  newDays?: number;
+  /** only players in this segment */
+  segmentId?: string;
+  startsAt?: number;
+  endsAt?: number;
+  note?: string;
+  createdAt: number;
+  by: string;
+  updatedAt?: number;
 }
 /** how cash requests work (Money → Cash requests) */
 export interface CashRequestSettings {

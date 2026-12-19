@@ -55,6 +55,7 @@ import {
   type Visitor,
   type AffLogin,
   type Campaign,
+  type PromoCode,
   type CxSignal,
   type LevelBoost,
   type Survey,
@@ -8930,6 +8931,114 @@ export class Platform {
         await this.store.put('settings', { ...cur, campaigns: list, id: 'global' });
       });
       return true;
+    });
+  }
+  // ------------------------------------------------------------------ promo codes (Marketing → Promo codes)
+  async promoCodes() {
+    return ((await this.settings()).promoCodes ?? []).slice().sort((a, b) => b.createdAt - a.createdAt);
+  }
+  /** create or change a code: what it unlocks, the limits and the window */
+  async savePromoCode(input: Partial<PromoCode>, actor: string) {
+    const code = String(input.code ?? '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new PlatformError('BAD_REQUEST', 'Code: 3 to 24 letters, numbers, - or _');
+    const r = input.reward as PromoCode['reward'] | undefined;
+    let reward: PromoCode['reward'];
+    if (r?.kind === 'spins') {
+      const g = await this.store.get('games', String(r.gameId ?? ''));
+      if (!g || g.status !== 'live') throw new PlatformError('BAD_REQUEST', 'Pick a live game for the free spins');
+      const count = Math.round(Number(r.count)), betUsd = Math.round(Number(r.betUsd) * 100) / 100, days = Math.round(Number(r.days));
+      if (!(count >= 1 && count <= 500)) throw new PlatformError('BAD_REQUEST', 'Free spins: 1 to 500');
+      if (!(betUsd >= 0.1 && betUsd <= 100)) throw new PlatformError('BAD_REQUEST', 'Bet per spin: $0.10 to $100');
+      if (!(days >= 1 && days <= 90)) throw new PlatformError('BAD_REQUEST', 'Use within: 1 to 90 days');
+      reward = { kind: 'spins', gameId: g.id, count, betUsd, days };
+    } else {
+      const usd = Math.round(Number(r?.usd) * 100) / 100;
+      if (!(usd >= 0.5 && usd <= 5_000)) throw new PlatformError('BAD_REQUEST', 'Cash: $0.50 to $5,000');
+      reward = { kind: 'cash', usd };
+    }
+    const maxUses = Math.max(0, Math.round(Number(input.maxUses ?? 0)));
+    const newDays = Math.max(0, Math.min(365, Math.round(Number(input.newDays ?? 0))));
+    const startsAt = input.startsAt ? Number(input.startsAt) : undefined;
+    const endsAt = input.endsAt ? Number(input.endsAt) : undefined;
+    if (startsAt && endsAt && endsAt <= startsAt) throw new PlatformError('BAD_REQUEST', 'It has to end after it starts');
+    const segmentId = input.segmentId ? String(input.segmentId) : undefined;
+    if (segmentId && !(await this.segments()).some((x) => x.id === segmentId)) throw new PlatformError('BAD_REQUEST', 'That segment no longer exists');
+    return this.withLock('promocodes', async () => {
+      const cur = await this.settings();
+      const list = cur.promoCodes ?? [];
+      const old = input.id ? list.find((x) => x.id === input.id) : undefined;
+      if (list.some((x) => x.code === code && x.id !== old?.id)) throw new PlatformError('BAD_REQUEST', `There's already a code ${code}`);
+      const next: PromoCode = { id: old?.id ?? `pc-${randomHex(5)}`, code, on: input.on !== false, reward, maxUses, uses: old?.uses ?? 0, cashUsd: old?.cashUsd ?? 0, ...(newDays ? { newDays } : {}), ...(segmentId ? { segmentId } : {}), ...(startsAt ? { startsAt } : {}), ...(endsAt ? { endsAt } : {}), ...(input.note ? { note: String(input.note).slice(0, 200) } : {}), createdAt: old?.createdAt ?? this.now(), by: old?.by ?? actor, ...(old ? { updatedAt: this.now() } : {}) };
+      await this.store.put('settings', { ...cur, promoCodes: old ? list.map((x) => (x.id === old.id ? next : x)) : [next, ...list], id: 'global' });
+      await this.audit(actor, old ? 'promo.update' : 'promo.create', next.id, { code, reward, maxUses });
+      return next;
+    });
+  }
+  async deletePromoCode(id: string, actor: string) {
+    return this.withLock('promocodes', async () => {
+      const cur = await this.settings();
+      const c = (cur.promoCodes ?? []).find((x) => x.id === id);
+      if (!c) return { ok: true };
+      await this.store.put('settings', { ...cur, promoCodes: (cur.promoCodes ?? []).filter((x) => x.id !== id), id: 'global' });
+      await this.audit(actor, 'promo.delete', id, { code: c.code });
+      return { ok: true };
+    });
+  }
+  /** a player types a code in the wallet: checked, then what it unlocks goes straight in (once per player) */
+  async redeemCode(operatorId: string, externalId: string, raw: string) {
+    const code = String(raw ?? '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!code) throw new PlatformError('BAD_REQUEST', 'Enter a code');
+    const id = `${operatorId}:${externalId}`;
+    return this.withLock(`promo:${id}`, async () => {
+      const p = await this.player(id);
+      if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+      this.assertNoBreak(p);
+      // a few wrong guesses an hour, so codes can't be found by trying them all
+      const tries = ((await this.store.get('heads', `pctry:${id}`)) as unknown as { n: number; at: number } | undefined) ?? { n: 0, at: this.now() };
+      const fresh = this.now() - tries.at > 3_600_000 ? { n: 0, at: this.now() } : tries;
+      if (fresh.n >= 10) throw new PlatformError('RATE_LIMITED', 'Too many codes tried: try again in an hour');
+      const c = (await this.promoCodes()).find((x) => x.code === code);
+      const wrong = async (msg: string) => {
+        await this.store.put('heads', { id: `pctry:${id}`, ...fresh, n: fresh.n + 1 } as never);
+        return new PlatformError('BAD_REQUEST', msg);
+      };
+      if (!c || !c.on) throw await wrong(`“${code}” isn’t a valid code`);
+      if (c.startsAt && this.now() < c.startsAt) throw new PlatformError('BAD_REQUEST', 'This code isn’t active yet');
+      if (c.endsAt && this.now() >= c.endsAt) throw new PlatformError('BAD_REQUEST', 'This code has expired');
+      if (c.maxUses && c.uses >= c.maxUses) throw new PlatformError('BAD_REQUEST', 'This code has been fully used');
+      if (p.claims?.[`promo:${c.id}`]) throw new PlatformError('BAD_REQUEST', 'You’ve already used this code');
+      if (!p.email || !p.verified) throw new PlatformError('BAD_REQUEST', 'Confirm your email first, then use the code');
+      if (p.test) throw new PlatformError('BAD_REQUEST', 'Test accounts can’t use promo codes');
+      if (c.newDays && this.now() - p.createdAt > c.newDays * DAY) throw new PlatformError('BAD_REQUEST', 'This code is for new players only');
+      if (c.segmentId) {
+        const seg = (await this.segments()).find((x) => x.id === c.segmentId);
+        const prof = (await this.store.get('profiles', p.id)) ?? undefined;
+        if (!seg || !segMatch(seg, segFacts(p, prof, this.now()))) throw new PlatformError('BAD_REQUEST', 'This code isn’t available on your account');
+      }
+      // count the use first (under the codes' lock), so a limited code can't be used past its limit
+      const ok = await this.withLock('promocodes', async () => {
+        const cur = await this.settings();
+        const now = (cur.promoCodes ?? []).find((x) => x.id === c.id);
+        if (!now || (now.maxUses && now.uses >= now.maxUses)) return false;
+        const cash = now.reward.kind === 'cash' ? now.reward.usd : 0;
+        await this.store.put('settings', { ...cur, promoCodes: (cur.promoCodes ?? []).map((x) => (x.id === c.id ? { ...x, uses: x.uses + 1, cashUsd: Math.round((x.cashUsd + cash) * 100) / 100 } : x)), id: 'global' });
+        return true;
+      });
+      if (!ok) throw new PlatformError('BAD_REQUEST', 'This code has been fully used');
+      p.claims = { ...(p.claims ?? {}), [`promo:${c.id}`]: this.now() };
+      await this.store.put('players', p);
+      let what = '';
+      if (c.reward.kind === 'cash') {
+        await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(c.reward.usd * MICRO), p.currency), `promo code ${c.code}`, 'system:promo');
+        what = `$${c.reward.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} cash`;
+      } else {
+        const g = await this.store.get('games', c.reward.gameId);
+        await this.grantFreeRounds(p.operatorId, { playerId: p.externalId, campaignId: `promo-${c.id}`.slice(0, 64), gameIds: [c.reward.gameId], currency: p.currency, bet: await this.fromUsd(Math.round(c.reward.betUsd * MICRO), p.currency), count: c.reward.count, expiresInDays: c.reward.days }, 'system:promo');
+        what = `${c.reward.count} free ${g && BOOKLESS_MECHANICS.includes(g.mechanic) ? 'bets' : 'spins'}${g ? ` on ${g.name}` : ''}`;
+      }
+      await this.audit('system:promo', 'promo.redeem', p.id, { code: c.code, reward: what });
+      await this.record({ id: this.eventId(this.now()), operatorId: p.operatorId, playerId: p.id, type: 'promo.redeemed', at: this.now(), data: { code: c.code, reward: what } }).catch(() => undefined);
+      return { ok: true, what, kind: c.reward.kind, gameId: c.reward.kind === 'spins' ? c.reward.gameId : null };
     });
   }
   /** a campaign's reward, in words, for its email */

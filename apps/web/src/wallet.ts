@@ -70,6 +70,8 @@ export type WalletCtx = {
     info: CashInfo;
     request: () => Promise<CashInfo>;
   };
+  /** a promo code (Redeem): resolves with what it unlocked, in words */
+  redeem?: (code: string) => Promise<{ what: string; kind: 'cash' | 'spins'; gameId: string | null }>;
   /** usernames matching what's typed (Tip): signed-in players on the real site */
   findPlayers?: (q: string) => Promise<{ name: string }[]>;
   /** the welcome offer, while the player hasn't deposited yet */
@@ -248,7 +250,8 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
       simple(
         'Redeem a Code',
         `<p class="wl-note">Got a bonus or promo code? Enter it here.</p>
-        <input class="wl-in" data-code placeholder="Enter code" autocomplete="off" spellcheck="false">
+        <input class="wl-in" data-code placeholder="Enter code" autocomplete="off" spellcheck="false" autocapitalize="characters">
+        <p class="wl-err" data-code-err role="alert" hidden></p>
         <button class="wl-cta" data-redeem>Redeem</button>`,
       ),
   };
@@ -447,8 +450,30 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const soon = t.closest<HTMLElement>('[data-soon]');
     if (soon) return toast(`${soon.dataset.soon} come from the operator's cashier (demo)`, 'info');
     if (t.closest('[data-redeem]')) {
-      const v = root.querySelector<HTMLInputElement>('[data-code]')!.value.trim();
-      return toast(v ? `Code "${v}" isn't valid` : 'Enter a code', 'err');
+      const inp = root.querySelector<HTMLInputElement>('[data-code]')!;
+      const err = root.querySelector<HTMLElement>('[data-code-err]');
+      const v = inp.value.trim();
+      const fail = (m: string) => {
+        if (err) (err.textContent = m), (err.hidden = false);
+        inp.setAttribute('aria-invalid', 'true');
+        inp.focus();
+      };
+      if (err) err.hidden = true;
+      inp.removeAttribute('aria-invalid');
+      if (!v) return fail('Enter a code.');
+      if (!ctx.redeem) return fail('Sign in to use a promo code.');
+      const btn = t.closest<HTMLButtonElement>('[data-redeem]')!;
+      btn.disabled = true;
+      void ctx
+        .redeem(v)
+        .then((r) => {
+          inp.value = '';
+          const body = root.querySelector<HTMLElement>('.wl-simple');
+          if (body) body.innerHTML = `<div class="wl-off wl-won"><span class="wl-off-ic">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.6 16.2 5.4 12l-1.4 1.4 5.6 5.6 10.4-10.4-1.4-1.4z"/></svg>'}</span><h3>Code applied</h3><p><b>${esc(r.what)}</b> ${r.kind === 'cash' ? 'is in your balance.' : 'are waiting for you in Rewards.'}</p></div>`;
+        })
+        .catch((er: unknown) => fail(errMsg(er)))
+        .finally(() => (btn.disabled = false));
+      return;
     }
     if (!t.closest('.wl-sel')) {
       root.querySelectorAll<HTMLElement>('.wl-menu').forEach((m) => (m.hidden = true));
