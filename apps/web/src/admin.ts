@@ -121,10 +121,11 @@ const AREAS: Area[] = [
   { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Deposits and bonus cost', pages: [['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
+  { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['content', 'Lobby layout', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
   // off the menu (set up from Claude); still open from a link
-  { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['content', 'Lobby content', 'lobby'], ['seo', 'SEO & guides', 'globe'], ['branding', 'Branding', 'palette'], ['media', 'Media', 'image'], ['games', 'Games', 'games']] },
+  { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
 ];
 const areaOf = (page: string) => AREAS.find((a) => a.pages.some(([id]) => id === page)) ?? AREAS[0]!;
@@ -343,6 +344,7 @@ async function route() {
     else if (page === 'gameperf') await gamePerfPage();
     else if (page === 'health') await healthPage();
     else if (page === 'risk') await riskPage(q);
+    else if (page === 'footer') await footerPage();
     else if (page === 'retention') await retentionPage();
     else if (page === 'deposits') await depositsPage(q);
     else if (page === 'freespins') await freeSpinsPage();
@@ -2548,7 +2550,8 @@ async function packsAdminPage() {
 
 type CBanner = { id: string; on: boolean; kind: 'game'; gameId: string; badge?: string } | { id: string; on: boolean; kind: 'custom'; title: string; sub: string; image: string; cta: string; link: string; badge?: string };
 type CRow = { id: string; on: boolean; title: string; icon: string; source: string; games?: string[] };
-type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[] };
+type CFooter = { blurb: string; cols: { title: string; links: { label: string; to: string }[] }[]; note: string };
+type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[]; footer?: CFooter | null };
 const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Top 10 (ranked, foil numbers)'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
 const ROW_ICONS = ['originals', 'slots', 'scratch', 'spark', 'trending', 'fire', 'trophy', 'new', 'buy', 'gift', 'heart', 'races', 'target', 'coin'];
 const BADGE_OPTS: [string, string][] = [['', 'No badge'], ['game-of-the-week', 'Game of the Week'], ['hot', 'Hot'], ['popular', 'Popular'], ['new', 'New Release']];
@@ -2557,7 +2560,7 @@ const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Lobby content: the banners on Home and Casino, and the Casino carousels (which, in what order, with which games) */
 async function contentPage() {
-  title('Lobby content');
+  title('Lobby layout');
   if (!games.length) games = await call<GameEntry[]>('games');
   const ct = await call<LobbyContent>('content');
   const media = await fetch('../media/index.json').then((r) => r.json()).catch(() => ({ games: {} })) as { games: Record<string, { path: string; label: string; w: number; h: number }[]> };
@@ -2576,22 +2579,23 @@ async function contentPage() {
   const tools = (i: number, n: number, del = true) => w ? `<span class="ct-tools"><button type="button" class="btn ghost xs" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button type="button" class="btn ghost xs" data-down="${i}" ${i === n - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>${del ? `<button type="button" class="btn ghost xs" data-del="${i}" aria-label="Remove">Remove</button>` : ''}</span>` : '';
   const onBox = (i: number, on: boolean) => `<label class="tgl"><input type="checkbox" data-on="${i}" ${on ? 'checked' : ''} ${dis}><span>${on ? 'Shown' : 'Hidden'}</span></label>`;
 
-  const rowsHtml = () => ct.casinoRows.map((r, i) => `<div class="ct-item${r.on ? '' : ' off'}" data-i="${i}">
-      <div class="ct-head"><b class="ct-n">${i + 1}</b>${onBox(i, r.on)}${tools(i, ct.casinoRows.length, ct.casinoRows.length > 1)}</div>
+  const grip = w ? '<span class="ct-grip" title="Drag to reorder" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>' : '';
+  const rowsHtml = () => ct.casinoRows.map((r, i) => `<div class="ct-item${r.on ? '' : ' off'}" data-i="${i}" ${w ? 'draggable="true"' : ''}>
+      <div class="ct-head">${grip}<b class="ct-n">${i + 1}</b>${onBox(i, r.on)}${tools(i, ct.casinoRows.length, ct.casinoRows.length > 1)}</div>
       <div class="pgrid">
         <label>Title<input data-f="title" value="${esc(r.title)}" maxlength="40" ${dis}></label>
         <label>Icon<select data-f="icon" ${dis}>${ROW_ICONS.map((ic) => opt(ic, ic, r.icon)).join('')}</select></label>
         <label>Games<select data-f="source" ${dis}>${ROW_SRC.map(([v, l]) => opt(v, l, r.source)).join('')}</select></label>
       </div>
-      ${r.source === 'manual' ? `<div class="ct-games">${(r.games ?? []).map((g, k) => `<span class="ct-chip">${esc(gameName(g))}${w ? `<button type="button" data-gup="${k}" ${k === 0 ? 'disabled' : ''} aria-label="Earlier">‹</button><button type="button" data-gdown="${k}" ${k === (r.games ?? []).length - 1 ? 'disabled' : ''} aria-label="Later">›</button><button type="button" data-gdel="${k}" aria-label="Remove">×</button>` : ''}</span>`).join('') || '<span class="muted small">No games yet</span>'}
+      ${r.source === 'manual' ? `<div class="ct-games">${(r.games ?? []).map((g, k) => `<span class="ct-chip" data-g="${k}" ${w ? 'draggable="true"' : ''}><img src="../art/${esc(g)}/thumb.jpg" alt="" onerror="this.remove()">${esc(gameName(g))}${w ? `<button type="button" data-gup="${k}" ${k === 0 ? 'disabled' : ''} aria-label="Earlier">‹</button><button type="button" data-gdown="${k}" ${k === (r.games ?? []).length - 1 ? 'disabled' : ''} aria-label="Later">›</button><button type="button" data-gdel="${k}" aria-label="Remove">×</button>` : ''}</span>`).join('') || '<span class="muted small">No games yet</span>'}
         ${w ? `<select data-gadd><option value="">+ Add a game</option>${live.filter((g) => !(r.games ?? []).includes(g.id)).map((g) => opt(g.id, g.name, '')).join('')}</select>` : ''}</div>` : ''}
     </div>`).join('');
 
   const bannersHtml = (key: 'homeBanners' | 'casinoBanners') => {
     const list = ct[key];
     if (!list) return `<div class="ct-auto"><p class="muted small">Automatic: every live game with promo art, spotlight games first, newest next, scratch cards last.</p>${w ? `<button type="button" class="btn ghost sm" data-custom="${key}">Choose and order them myself</button>` : ''}</div>`;
-    return list.map((b, i) => `<div class="ct-item${b.on ? '' : ' off'}" data-i="${i}">
-      <div class="ct-head"><b class="ct-n">${i + 1}</b>${onBox(i, b.on)}<select data-f="kind" ${dis}>${opt('game', 'Game banner', b.kind)}${opt('custom', 'Our own banner', b.kind)}</select>${tools(i, list.length)}</div>
+    return list.map((b, i) => `<div class="ct-item${b.on ? '' : ' off'}" data-i="${i}" ${w ? 'draggable="true"' : ''}>
+      <div class="ct-head">${grip}<b class="ct-n">${i + 1}</b>${onBox(i, b.on)}<select data-f="kind" ${dis}>${opt('game', 'Game banner', b.kind)}${opt('custom', 'Our own banner', b.kind)}</select>${tools(i, list.length)}</div>
       ${b.kind === 'game' ? `<div class="pgrid"><label>Game<select data-f="gameId" ${dis}>${gameOpts(b.gameId)}</select></label><label>Badge<select data-f="badge" ${dis}>${BADGE_OPTS.map(([v, l]) => opt(v, l, b.badge ?? '')).join('')}</select></label></div>`
       : `<div class="ct-own"><img class="ct-prev" src="${esc(b.image.startsWith('https://') ? b.image : `../${b.image.replace(/^\//, '')}`)}" alt="" onerror="this.style.visibility='hidden'">
         <div class="pgrid">
@@ -2605,7 +2609,7 @@ async function contentPage() {
     </div>`).join('') + (w ? `<div class="ct-add"><button type="button" class="btn ghost sm" data-addb="game">+ Game banner</button><button type="button" class="btn ghost sm" data-addb="custom">+ Our own banner</button><button type="button" class="btn ghost sm" data-auto="${key}">Back to automatic</button></div>` : '');
   };
 
-  const section = (k: keyof LobbyContent, h: string, p: string) => `<form class="card form ct" data-ct="${k}"><div class="card-h"><h2>${h}</h2>${w ? '<button class="btn gold sm" type="submit">Save</button>' : ''}</div><p class="muted small">${p}</p><div class="ct-list" data-list>${k === 'casinoRows' ? rowsHtml() : bannersHtml(k)}</div>${k === 'casinoRows' && w ? '<div class="ct-add"><button type="button" class="btn ghost sm" data-addrow>+ New carousel</button></div>' : ''}</form>`;
+  const section = (k: keyof LobbyContent, h: string, p: string) => `<form class="card form ct" data-ct="${k}"><div class="card-h"><h2>${h}</h2>${w ? '<button class="btn gold sm" type="submit">Save</button>' : ''}</div><p class="muted small">${p}</p><div class="ct-list" data-list>${k === 'casinoRows' ? rowsHtml() : bannersHtml(k as 'homeBanners' | 'casinoBanners')}</div>${k === 'casinoRows' && w ? '<div class="ct-add"><button type="button" class="btn ghost sm" data-addrow>+ New carousel</button></div>' : ''}</form>`;
   page(`<div class="page-h"><p class="muted">What players see in the lobby: the banners at the top of Home and Casino, and the carousels on the Casino page. Save a section and it's live straight away.</p></div>
     ${section('casinoRows', 'Casino carousels', 'Top to bottom, as they appear on the Casino page. Automatic carousels keep themselves up to date; hand-picked ones show exactly the games you choose, in your order.')}
     <section class="cols2">
@@ -2616,7 +2620,7 @@ async function contentPage() {
   const pg = $('[data-page]');
   const redraw = (k: keyof LobbyContent) => {
     const f = pg.querySelector<HTMLElement>(`[data-ct="${k}"] [data-list]`)!;
-    f.innerHTML = k === 'casinoRows' ? rowsHtml() : bannersHtml(k);
+    f.innerHTML = k === 'casinoRows' ? rowsHtml() : bannersHtml(k as 'homeBanners' | 'casinoBanners');
   };
   const listOf = (k: keyof LobbyContent) => (k === 'casinoRows' ? ct.casinoRows : ct[k]) as (CRow | CBanner)[] | null;
   pg.querySelectorAll<HTMLFormElement>('[data-ct]').forEach((form) => {
@@ -2645,6 +2649,54 @@ async function contentPage() {
       if (t.closest('[data-gup]')) { move(gk('data-gup'), gk('data-gup') - 1, r.games!); return redraw(k); }
       if (t.closest('[data-gdown]')) { move(gk('data-gdown'), gk('data-gdown') + 1, r.games!); return redraw(k); }
       if (t.closest('[data-gdel]')) { r.games!.splice(gk('data-gdel'), 1); return redraw(k); }
+    });
+    // drag and drop: whole carousels or banners by their grip, and games within a hand-picked carousel
+    let drag: { i: number; g: number | null } | null = null;
+    form.addEventListener('dragstart', (e) => {
+      const t = e.target as HTMLElement;
+      const chip = t.closest<HTMLElement>('[data-g]');
+      const item = t.closest<HTMLElement>('[data-i]');
+      if (!item) return;
+      if (!chip && !(e as DragEvent & { target: HTMLElement }).target.closest('.ct-item')) return;
+      drag = { i: Number(item.dataset.i), g: chip ? Number(chip.dataset.g) : null };
+      (chip ?? item).classList.add('dragging');
+      (e as DragEvent).dataTransfer?.setData('text/plain', 'x');
+      if (chip) e.stopPropagation();
+    });
+    form.addEventListener('dragend', () => {
+      form.querySelectorAll('.dragging, .drop-before, .drop-after').forEach((x) => x.classList.remove('dragging', 'drop-before', 'drop-after'));
+      drag = null;
+    });
+    const target = (e: DragEvent) => {
+      const t = e.target as HTMLElement;
+      if (!drag) return null;
+      const el = drag.g === null ? t.closest<HTMLElement>('.ct-item') : t.closest<HTMLElement>('[data-g]');
+      if (!el) return null;
+      if (drag.g !== null && Number(el.closest<HTMLElement>('[data-i]')?.dataset.i) !== drag.i) return null;
+      const r = el.getBoundingClientRect();
+      const after = drag.g === null ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
+      return { el, after };
+    };
+    form.addEventListener('dragover', (e) => {
+      const tg = target(e);
+      if (!tg) return;
+      e.preventDefault();
+      form.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+      tg.el.classList.add(tg.after ? 'drop-after' : 'drop-before');
+    });
+    form.addEventListener('drop', (e) => {
+      const tg = target(e);
+      const list = listOf(k);
+      if (!tg || !drag || !list) return;
+      e.preventDefault();
+      const mv = (arr: unknown[], from: number, to: number) => {
+        const [x] = arr.splice(from, 1);
+        arr.splice(from < to ? to - 1 : to, 0, x);
+      };
+      if (drag.g === null) mv(list, drag.i, Number(tg.el.dataset.i) + (tg.after ? 1 : 0));
+      else mv((list[drag.i] as CRow).games!, drag.g, Number(tg.el.dataset.g) + (tg.after ? 1 : 0));
+      drag = null;
+      redraw(k);
     });
     form.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement | HTMLSelectElement;
@@ -3243,7 +3295,7 @@ async function riskPage(q: URLSearchParams) {
     kyc: `<p class="muted small rk-note">Players marked “KYC required”: withdrawals wait until their documents are checked. Open a player and use Security → Identity to mark them verified.</p>
       <div class="card">${r.kyc.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Email</th><th>Last seen</th></tr></thead><tbody>${r.kyc.map((w) => `<tr><td>${link(w)}</td><td>${esc(w.email ?? '—')}</td><td class="muted">${w.lastSeenAt ? ago(w.lastSeenAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nobody is waiting on KYC.</div>'}</div>`,
     status: `<p class="muted small rk-note">Accounts that can't sign in or play. Suspensions and self-exclusions with an end date reopen by themselves.</p>
-      <div class="card">${r.status.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Status</th><th>Reason</th><th>Reopens</th></tr></thead><tbody>${r.status.map((w) => `<tr><td>${link(w)}</td><td><span class="pill ${w.kind === 'closed' ? 'bad' : 'warn'}">${STATUS_NAMES[w.kind]}</span></td><td class="small">${esc(w.reason)}</td><td class="muted nowrap">${w.until ? dateTime(w.until) : 'when staff reopen it'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No accounts are shut.</div>'}</div>`,
+      <div class="card">${r.status.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Status</th><th>Reason</th><th>Reopens</th></tr></thead><tbody>${r.status.map((w) => `<tr><td>${link({ ...w, blocked: false })}</td><td><span class="pill ${w.kind === 'closed' ? 'bad' : 'warn'}">${STATUS_NAMES[w.kind]}</span></td><td class="small">${esc(w.reason)}</td><td class="muted nowrap">${w.until ? dateTime(w.until) : 'when staff reopen it'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No accounts are shut.</div>'}</div>`,
     locked: `<p class="muted small rk-note">Locked after 8 wrong passwords or 2FA codes; each lock lifts by itself after 15 minutes. Open a player to unlock them now or make a password reset link.</p>
       <div class="card">${r.locked.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Email</th><th>Lifts at</th></tr></thead><tbody>${r.locked.map((w) => `<tr><td>${link(w)}</td><td>${esc(w.email ?? '—')}</td><td class="muted">${new Date(w.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nobody is locked out right now.</div>'}</div>`,
   };
@@ -3256,6 +3308,105 @@ async function riskPage(q: URLSearchParams) {
   document.querySelector<HTMLFormElement>('[data-rk]')?.addEventListener('change', (e) => {
     const f = new FormData(e.currentTarget as HTMLFormElement);
     go('review', Number(f.get('d')), Number(f.get('b')));
+  });
+}
+
+const FOOTER_DEFAULT: CFooter = {
+  blurb: 'Slots, Originals and scratch cards made by Raw Studio, with rakeback on every bet and cash rewards with no wagering.',
+  cols: [
+    { title: 'Casino', links: [{ label: 'Casino Lobby', to: 'casino' }, { label: 'Slots', to: 'casino/slots' }, { label: 'Originals', to: 'casino/originals' }, { label: 'Scratch Cards', to: 'casino/scratch-cards' }, { label: 'New Releases', to: 'casino/new-releases' }] },
+    { title: 'Promotions', links: [{ label: 'All Promotions', to: 'promotions' }, { label: 'VIP Club', to: 'vip-club' }, { label: 'Booster Packs', to: 'booster-packs' }, { label: 'Tournaments', to: 'promotions/tournaments' }, { label: 'Refer a Friend', to: 'refer-a-friend' }] },
+    { title: 'Support', links: [{ label: 'Live Support', to: 'support' }, { label: 'Provably Fair', to: 'guides/provably-fair' }, { label: 'Responsible Gambling', to: 'guides/responsible-gambling' }, { label: 'Help & Guides', to: 'guides' }] },
+    { title: 'About', links: [{ label: 'How VIP Works', to: 'guides/vip-club' }, { label: 'What is RTP?', to: 'guides/what-is-rtp' }, { label: 'Terms of Service', to: 'guides/terms' }, { label: 'Privacy Policy', to: 'guides/privacy' }] },
+  ],
+  note: 'Play responsibly. Every round can be checked from its seeds.',
+};
+/** Content → Footer: the about line, link columns (drag to reorder) and the small print; links go to a lobby page, Live Support or an https address */
+async function footerPage() {
+  title('Footer');
+  const ct = await call<LobbyContent>('content');
+  const f: CFooter = JSON.parse(JSON.stringify(ct.footer ?? FOOTER_DEFAULT));
+  const w = can('settings:write');
+  const dis = w ? '' : 'disabled';
+  const draw = () => {
+    $('[data-fcols]').innerHTML = f.cols.map((c, ci) => `<div class="card fcol" data-ci="${ci}">
+        <div class="fcol-h"><input data-ct="${ci}" value="${esc(c.title)}" maxlength="30" ${dis} aria-label="Column title">${w ? `<button type="button" class="btn ghost xs" data-cdel="${ci}">Remove</button>` : ''}</div>
+        ${c.links.map((l, li) => `<div class="flink" data-li="${li}" ${w ? 'draggable="true"' : ''}><span class="ct-grip" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
+          <input data-ll="${li}" value="${esc(l.label)}" maxlength="40" placeholder="Label" ${dis}><input data-lt="${li}" value="${esc(l.to)}" maxlength="200" placeholder="casino/slots, support or https://…" ${dis}>${w ? `<button type="button" class="btn ghost xs" data-ldel="${li}" aria-label="Remove link">✕</button>` : ''}</div>`).join('')}
+        ${w && c.links.length < 8 ? `<button type="button" class="btn ghost xs fadd" data-ladd>+ Link</button>` : ''}
+      </div>`).join('') + (w && f.cols.length < 5 ? '<button type="button" class="fcol-add" data-cadd>+ Column</button>' : '');
+  };
+  page(`
+    <div class="page-h"><p class="muted">The footer on every page. Links go to a lobby page (its address, e.g. <code>casino/slots</code>), Live Support (<code>support</code>) or an https address. Drag links to reorder them.</p>
+      ${w ? '<div class="row-btns"><button class="btn ghost sm" data-freset>Back to the launch footer</button><button class="btn gold sm" data-fsave>Save footer</button></div>' : ''}</div>
+    <div class="card form"><label>About line <small>under the logo</small><textarea data-fblurb rows="2" maxlength="220" ${dis}>${esc(f.blurb)}</textarea></label>
+      <label>Small print <small>next to 18+</small><input data-fnote value="${esc(f.note)}" maxlength="160" ${dis}></label></div>
+    <div class="fcols" data-fcols></div>`);
+  draw();
+  const box = $('[data-fcols]');
+  box.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    const ci = Number(t.closest<HTMLElement>('[data-ci]')?.dataset.ci);
+    if (t.dataset.ct !== undefined) f.cols[ci]!.title = t.value;
+    if (t.dataset.ll !== undefined) f.cols[ci]!.links[Number(t.dataset.ll)]!.label = t.value;
+    if (t.dataset.lt !== undefined) f.cols[ci]!.links[Number(t.dataset.lt)]!.to = t.value.trim();
+  });
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const ci = Number(t.closest<HTMLElement>('[data-ci]')?.dataset.ci);
+    if (t.closest('[data-cadd]')) f.cols.push({ title: 'New column', links: [] });
+    else if (t.closest('[data-cdel]')) f.cols.splice(ci, 1);
+    else if (t.closest('[data-ladd]')) f.cols[ci]!.links.push({ label: 'New link', to: 'casino' });
+    else if (t.closest('[data-ldel]')) f.cols[ci]!.links.splice(Number(t.closest<HTMLElement>('[data-ldel]')!.dataset.ldel), 1);
+    else return;
+    draw();
+  });
+  let drag: { ci: number; li: number } | null = null;
+  box.addEventListener('dragstart', (e) => {
+    const l = (e.target as HTMLElement).closest<HTMLElement>('[data-li]');
+    if (!l) return;
+    drag = { ci: Number(l.closest<HTMLElement>('[data-ci]')!.dataset.ci), li: Number(l.dataset.li) };
+    l.classList.add('dragging');
+    (e as DragEvent).dataTransfer?.setData('text/plain', 'x');
+  });
+  box.addEventListener('dragover', (e) => {
+    if (!drag) return;
+    const l = (e.target as HTMLElement).closest<HTMLElement>('[data-li], [data-ci]');
+    if (!l) return;
+    e.preventDefault();
+    box.querySelectorAll('.drop-before').forEach((x) => x.classList.remove('drop-before'));
+    l.closest('[data-li]')?.classList.add('drop-before');
+  });
+  box.addEventListener('drop', (e) => {
+    if (!drag) return;
+    e.preventDefault();
+    const col = (e.target as HTMLElement).closest<HTMLElement>('[data-ci]');
+    if (!col) return;
+    const to = Number(col.dataset.ci);
+    const at = (e.target as HTMLElement).closest<HTMLElement>('[data-li]');
+    const [link] = f.cols[drag.ci]!.links.splice(drag.li, 1);
+    let idx = at ? Number(at.dataset.li) : f.cols[to]!.links.length;
+    if (drag.ci === to && at && drag.li < idx) idx--;
+    f.cols[to]!.links.splice(idx, 0, link!);
+    drag = null;
+    draw();
+  });
+  box.addEventListener('dragend', () => (drag = null));
+  $('[data-freset]')?.addEventListener('click', async () => {
+    if (!(await confirmDialog('Go back to the launch footer? Your columns and links here are replaced.'))) return;
+    await call('updateContent', { patch: { footer: null } });
+    toast('Footer reset', 'ok');
+    void footerPage();
+  });
+  $('[data-fsave]')?.addEventListener('click', async () => {
+    f.blurb = $<HTMLTextAreaElement>('[data-fblurb]').value;
+    f.note = $<HTMLInputElement>('[data-fnote]').value;
+    try {
+      await call('updateContent', { patch: { footer: f } });
+      toast('Footer saved: it’s live', 'ok');
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
 }
 

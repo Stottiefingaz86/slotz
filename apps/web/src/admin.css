@@ -966,3 +966,108 @@ form.card.acc.open .acc-sum { visibility: hidden; }
 .ng-b a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
 .ng-b a.on { color: #fff; background: rgba(155, 123, 255, 0.14); font-weight: 600; }
 .rk-note { margin: 0 0 12px; max-width: 760px; }
+/* CMS: drag and drop */
+.ct-grip { display: grid; place-items: center; width: 24px; height: 28px; margin-right: 2px; border-radius: 6px; color: var(--muted); cursor: grab; }
+.ct-grip:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.ct-item.dragging, .ct-chip.dragging { opacity: 0.4; }
+.ct-item.drop-before { box-shadow: 0 -3px 0 0 #9b7bff; }
+.ct-item.drop-after { box-shadow: 0 3px 0 0 #9b7bff; }
+.ct-chip { cursor: grab; }
+.ct-chip img { width: 26px; height: 26px; margin: -2px 6px -2px -4px; border-radius: 6px; object-fit: cover; vertical-align: middle; }
+.ct-chip.drop-before { box-shadow: -3px 0 0 0 #9b7bff; }
+.ct-chip.drop-after { box-shadow: 3px 0 0 0 #9b7bff; }
+/* CMS: footer editor */
+.fcols { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
+.fcol { display: flex; flex-direction: column; gap: 6px; }
+.fcol-h { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.fcol-h input { flex: 1; font-weight: 600; }
+.flink { display: grid; grid-template-columns: 22px 1fr 1.2fr auto; gap: 6px; align-items: center; }
+.flink input { min-width: 0; height: 34px; font-size: 13px; }
+.flink.dragging { opacity: 0.4; }
+.flink.drop-before { box-shadow: 0 -2px 0 0 #9b7bff; }
+.fadd { align-self: flex-start; margin-top: 4px; }
+.fcol-add { min-height: 120px; border: 1px dashed var(--line-2, rgba(255,255,255,.14)); border-radius: 16px; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.fcol-add:hover { color: var(--text); background: rgba(255, 255, 255, 0.02); }
+
+/* =====================================================================================
+   Operator skin (Dec 2026): calm graphite, one quiet surface per section, words not chrome.
+   Purple is kept for real actions only; labels are sentence case; numbers use tabular figures.
+   ===================================================================================== */
+body.bo {
+  --bg: #0f1114;
+  --panel: #16191d;
+  --panel-2: #1b1f24;
+  --panel-3: #22272d;
+  --line: #24292f;
+  --line-2: #2f353c;
+  --text: #e9ecef;
+  --text-2: #a2abb5;
+  --muted: #747e89;
+  --r: 12px;
+  background: var(--bg);
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+body.bo::before { display: none; }
+
+/* sidebar: one flat column */
+body.bo .nav { background: #121418; border-right: 1px solid var(--line); }
+body.bo .ng-h { color: var(--text-2); }
+body.bo .ng.cur > .ng-h { color: var(--text); }
+body.bo .ng.cur > .ng-h .ic { color: var(--text); }
+body.bo .ng-b { border-left-color: var(--line); }
+body.bo .ng-b a.on { background: #262b32; color: #fff; }
+
+/* header bar: the page title is the page's headline */
+body.bo .bar { height: 64px; background: rgba(15, 17, 20, 0.86); border-bottom: 1px solid var(--line); }
+body.bo .bar h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
+body.bo .page { padding: 24px 32px 64px; gap: 18px; max-width: 1440px; }
+body.bo .page-h p { color: var(--text-2); font-size: 13.5px; max-width: 72ch; line-height: 1.5; }
+
+/* surfaces: flat, one border, no gradient wash */
+body.bo .card, body.bo .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: none; }
+body.bo .card-h h2 { font-size: 14px; font-weight: 600; letter-spacing: -0.005em; }
+
+/* numbers: big, sans, tabular; their labels plain sentence case */
+body.bo .kpi { padding: 16px 18px; gap: 6px; }
+body.bo .kpi > span:first-child { font-family: inherit; font-size: 12.5px; letter-spacing: 0; text-transform: none; color: var(--text-2); font-weight: 500; }
+body.bo .kpi b { font-family: inherit; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+body.bo .kpi .delta, body.bo .kpi small { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+/* tables: quiet headers, roomy rows, a row lights up under the pointer */
+body.bo .tbl th { font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+body.bo .tbl td { padding: 12px; border-bottom: 1px solid var(--line); }
+body.bo .tbl tbody tr:last-child td { border-bottom: 0; }
+body.bo .tbl tbody tr:hover td { background: rgba(255, 255, 255, 0.022); }
+body.bo .tbl .num, body.bo .tbl td.num, body.bo .num { font-family: inherit; font-variant-numeric: tabular-nums; }
+body.bo .mono { font-family: var(--mono); font-size: 12.5px; color: var(--text-2); }
+
+/* status chips: sentence case, a dot for colour */
+body.bo .pill { font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; padding: 3px 9px; border-radius: 999px; background: #232830; color: var(--text-2); border: 0; }
+body.bo .pill.ok, body.bo .pill.s-ok { background: rgba(61, 214, 140, 0.12); color: #59dc9c; }
+body.bo .pill.warn { background: rgba(245, 165, 36, 0.12); color: #f5b54a; }
+body.bo .pill.bad { background: rgba(242, 85, 90, 0.12); color: #f47478; }
+
+/* tabs: underline, no boxes */
+body.bo .p3-tabs { gap: 4px; border-bottom: 1px solid var(--line); }
+body.bo .p3-tabs button { padding: 10px 12px; font-size: 13.5px; font-weight: 500; color: var(--text-2); }
+body.bo .p3-tabs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
+body.bo .p3-tabs small { color: var(--muted); font-size: 12px; margin-left: 4px; }
+
+/* toolbars: one row of controls, same height */
+body.bo .toolbar { gap: 8px; }
+body.bo .toolbar input, body.bo .toolbar select, body.bo .toolbar .btn { height: 36px; }
+body.bo input, body.bo select, body.bo textarea { background: #111418; border-color: var(--line-2); border-radius: 8px; }
+body.bo input:focus, body.bo select:focus, body.bo textarea:focus { border-color: #5b6470; outline: none; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06); }
+
+/* buttons: secondary ones are plain; purple only where it really acts */
+body.bo .btn.ghost { background: #1c2026; border: 1px solid var(--line-2); color: var(--text); }
+body.bo .btn.ghost:hover { background: #232830; }
+body.bo .btn.gold { box-shadow: none; }
+
+/* empty states: say what goes here, left aligned, no big box */
+body.bo .empty { padding: 22px 18px; text-align: left; color: var(--text-2); font-size: 13.5px; }
+
+/* section summaries that fold (Marketing) */
+body.bo form.card.acc > .card-h { padding: 16px 20px; }
+body.bo textarea { font-family: inherit; font-size: 13.5px; line-height: 1.5; }
+body.bo .fcols { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }

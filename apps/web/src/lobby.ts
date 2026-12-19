@@ -15,7 +15,7 @@ import './lobby.css';
 import { connect, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import type { GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
-import { DEFAULT_CONTENT, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
+import { DEFAULT_CONTENT, DEFAULT_FOOTER, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
 import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, mergeSeo, pageSeo, pathOf, plain, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 /** the lobby content the back office set (banners, Casino carousels); the launch layout until it loads */
 let content: Content = DEFAULT_CONTENT;
@@ -367,20 +367,19 @@ function footerHtml() {
     .join('');
   const lang = prefs.lang || 'en';
   const cur = LANGS.find(([k]) => k === lang) ?? LANGS[0]!;
+  // the footer is managed in the back office (Content → Footer); unset, the launch footer
+  const ft = content.footer ?? DEFAULT_FOOTER;
   return `<div class="ft-top">
       <div class="ft-brand"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">
-        <p>Slots, Originals and scratch cards made by Raw Studio, with rakeback on every bet and cash rewards with no wagering.</p>
+        <p>${esc(ft.blurb)}</p>
         <div class="ft-socs">${socials}</div></div>
       <nav class="ft-cols" aria-label="Footer">
-        <div><h4>Casino</h4>${a('casino', 'Casino Lobby')}${a('casino/slots', 'Slots')}${a('casino/originals', 'Originals')}${a('casino/scratch-cards', 'Scratch Cards')}${a('casino/new-releases', 'New Releases')}${a('casino/bonus-buy', 'Bonus Buy')}</div>
-        <div><h4>Promotions</h4>${a('promotions', 'All Promotions')}${a('vip-club', 'VIP Club')}${a('booster-packs', 'Booster Packs')}${a('promotions/tournaments', 'Tournaments')}${a('refer-a-friend', 'Refer a Friend')}</div>
-        <div><h4>Support</h4>${b('data-support', 'Live Support')}${a('guides/provably-fair', 'Provably Fair')}${a('guides/responsible-gambling', 'Responsible Gambling')}${a('guides', 'Help & Guides')}</div>
-        <div><h4>About</h4>${a('guides/vip-club', 'How VIP Works')}${a('guides/what-is-rtp', 'What is RTP?')}${a('guides/terms', 'Terms of Service')}${a('guides/privacy', 'Privacy Policy')}</div>
+        ${ft.cols.map((c) => `<div><h4>${esc(c.title)}</h4>${c.links.map((l) => (l.to === 'support' ? b('data-support', l.label) : /^https:\/\//.test(l.to) ? `<a href="${esc(l.to)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : a(l.to, l.label))).join('')}</div>`).join('')}
       </nav>
     </div>
     <div class="ft-bar">
       <label class="ft-lang">${flag(cur[2])}<select data-ft-lang aria-label="Language">${LANGS.map(([k, n]) => `<option value="${k}" ${k === lang ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-      <p class="foot-note"><span class="age">18+</span> Play responsibly. Every round can be checked from its seeds.${REAL ? '' : ' Demo: balances are play money.'}</p>
+      <p class="foot-note"><span class="age">18+</span> ${esc(ft.note)}${REAL ? '' : ' Demo: balances are play money.'}</p>
       <span class="ft-copy">© ${new Date().getFullYear()} ${esc(state.studio)}</span>
     </div>`;
 }
@@ -4419,7 +4418,10 @@ async function boot() {
     state.api.call<Content>('lobby', 'content').catch(() => null),
     state.api.call<Seo>('lobby', 'seo').catch(() => null),
   ]);
-  if (ct) content = ct;
+  if (ct) {
+    content = ct;
+    renderFooter();
+  }
   seo = mergeSeo(so ?? undefined);
   state.studio = d.brand?.name ?? d.studio;
   if (d.brand) {

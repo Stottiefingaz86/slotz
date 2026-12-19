@@ -27,12 +27,36 @@ export interface Row {
   games?: string[];
 }
 
+/** the site footer: a line about us, link columns and the small print. A link goes to a lobby page (its path), Live Support (`support`) or an https address */
+export interface FooterLink {
+  label: string;
+  to: string;
+}
+export interface Footer {
+  blurb: string;
+  cols: { title: string; links: FooterLink[] }[];
+  note: string;
+}
+
 export interface Content {
   /** null: automatic (games with promo art, by spotlight, newest first, scratch cards last) */
   homeBanners: Banner[] | null;
   casinoBanners: Banner[] | null;
   casinoRows: Row[];
+  /** null: the launch footer */
+  footer: Footer | null;
 }
+
+export const DEFAULT_FOOTER: Footer = {
+  blurb: 'Slots, Originals and scratch cards made by Raw Studio, with rakeback on every bet and cash rewards with no wagering.',
+  cols: [
+    { title: 'Casino', links: [{ label: 'Casino Lobby', to: 'casino' }, { label: 'Slots', to: 'casino/slots' }, { label: 'Originals', to: 'casino/originals' }, { label: 'Scratch Cards', to: 'casino/scratch-cards' }, { label: 'New Releases', to: 'casino/new-releases' }] },
+    { title: 'Promotions', links: [{ label: 'All Promotions', to: 'promotions' }, { label: 'VIP Club', to: 'vip-club' }, { label: 'Booster Packs', to: 'booster-packs' }, { label: 'Tournaments', to: 'promotions/tournaments' }, { label: 'Refer a Friend', to: 'refer-a-friend' }] },
+    { title: 'Support', links: [{ label: 'Live Support', to: 'support' }, { label: 'Provably Fair', to: 'guides/provably-fair' }, { label: 'Responsible Gambling', to: 'guides/responsible-gambling' }, { label: 'Help & Guides', to: 'guides' }] },
+    { title: 'About', links: [{ label: 'How VIP Works', to: 'guides/vip-club' }, { label: 'What is RTP?', to: 'guides/what-is-rtp' }, { label: 'Terms of Service', to: 'guides/terms' }, { label: 'Privacy Policy', to: 'guides/privacy' }] },
+  ],
+  note: 'Play responsibly. Every round can be checked from its seeds.',
+};
 
 export const DEFAULT_ROWS: Row[] = [
   { id: 'originals', on: true, title: 'Originals', icon: 'originals', source: 'originals' },
@@ -42,13 +66,14 @@ export const DEFAULT_ROWS: Row[] = [
   { id: 'top10', on: true, title: 'Top 10', icon: 'trophy', source: 'top10' },
 ];
 
-export const DEFAULT_CONTENT: Content = { homeBanners: null, casinoBanners: null, casinoRows: DEFAULT_ROWS };
+export const DEFAULT_CONTENT: Content = { homeBanners: null, casinoBanners: null, casinoRows: DEFAULT_ROWS, footer: null };
 
 export function mergeContent(stored?: Partial<Content>): Content {
   return {
     homeBanners: stored?.homeBanners === undefined ? null : stored.homeBanners,
     casinoBanners: stored?.casinoBanners === undefined ? null : stored.casinoBanners,
     casinoRows: stored?.casinoRows?.length ? stored.casinoRows : DEFAULT_ROWS,
+    footer: stored?.footer ?? null,
   };
 }
 
@@ -99,6 +124,21 @@ export function validateContent(c: Content, gameIds: Set<string>): Content {
     if (r.source === 'manual') {
       if (!Array.isArray(r.games) || !r.games.length || r.games.length > 60) bad(`${r.title}: pick 1 to 60 games`);
       for (const g of r.games ?? []) if (!gameIds.has(g)) bad(`${r.title}: game ${g} not found`);
+    }
+  }
+  if (c.footer !== null && c.footer !== undefined) {
+    const f = c.footer;
+    text(f.blurb, 220, 'Footer: about line', false);
+    text(f.note, 160, 'Footer: small print', false);
+    if (!Array.isArray(f.cols) || f.cols.length > 5) bad('Footer: up to 5 columns');
+    for (const col of f.cols) {
+      text(col.title, 30, 'Footer column title');
+      if (!Array.isArray(col.links) || col.links.length > 8) bad(`${col.title}: up to 8 links`);
+      for (const l of col.links) {
+        text(l.label, 40, 'Footer link');
+        // a lobby page path, Live Support, or an https address: nothing else (no scripts, no other schemes)
+        if (!(l.to === 'support' || /^[a-z0-9][a-z0-9/-]{0,60}$/.test(l.to) || /^https:\/\/[^\s"'<>]{1,200}$/.test(l.to))) bad(`Footer link "${l.label}": a lobby page, support, or an https address`);
+      }
     }
   }
   return c;
