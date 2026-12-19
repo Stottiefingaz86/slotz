@@ -115,3 +115,66 @@ describe('affiliates', () => {
     expect(rep.sources.affiliate).toBe(1);
   });
 });
+
+describe('alerts', () => {
+  it('raises a big-deposit alert that one staff member can mark done for everyone', async () => {
+    const p = await setup();
+    await p.testDeposit(HOUSE, ext, 'USDT', 6_000);
+    const a = await p.alerts();
+    const big = a.alerts.find((x) => x.key.startsWith('bigdep:'));
+    expect(big?.title).toMatch(/Large deposit: \$6,000/);
+    await p.alertDone(big!.key, 'boss');
+    expect((await p.alerts()).alerts.some((x) => x.key === big!.key)).toBe(false);
+    const sum = await p.dailySummary(new Date().toISOString().slice(0, 10));
+    expect(sum.deposits).toBe(8_000);
+  });
+});
+
+describe('compliance', () => {
+  it('blocks a country, asks for new terms, exports and erases a player', async () => {
+    const p = await setup();
+    await p.updateSite({ blockedCountries: ['us'] } as never, 'boss');
+    await expect(dispatch(p, 'lobby', 'payments', { playerId: ext }, undefined, { country: 'US' })).rejects.toThrow(/country/);
+    expect(((await dispatch(p, 'lobby', 'siteStatus', { playerId: ext }, undefined, { country: 'US' })) as { blocked: boolean }).blocked).toBe(true);
+    await p.updateSite({ termsVersion: 2 } as never, 'boss');
+    expect(((await dispatch(p, 'lobby', 'siteStatus', { playerId: ext })) as { needTerms: boolean }).needTerms).toBe(true);
+    await p.acceptTerms(HOUSE, ext);
+    expect(((await dispatch(p, 'lobby', 'siteStatus', { playerId: ext })) as { needTerms: boolean }).needTerms).toBe(false);
+    const id = `${HOUSE}:${ext}`;
+    const data = (await p.exportPlayer(id, 'boss')) as { account: Record<string, unknown> };
+    expect(data.account.email).toBe('ann@raw.test');
+    expect(data.account.passwordHash).toBeUndefined();
+    await expect(p.erasePlayer(id, 'asked', 'boss')).rejects.toThrow(/balance/);
+    await p.adjustBalance(id, 'USDT', -2_000 * MICRO, 'pay out', 'boss');
+    await p.erasePlayer(id, 'asked by email', 'boss');
+    const after = await p.player(id);
+    expect(after.email).toBeUndefined();
+    expect(after.blocked).toBe(true);
+  });
+});
+
+describe('tournament schedule', () => {
+  it('runs what the back office set', async () => {
+    const p = await setup();
+    await p.upsertGame({ id: 'dice', name: 'Dice', studio: 'Raw Originals', mechanic: 'dice', tags: ['originals'], grid: '—', volatility: 'x', maxWinX: 9900, rtpVariants: { '96': 0.99 }, url: 'games/dice/', releasedAt: '2026-12-18', status: 'live', description: 't' });
+    const H = 3_600_000;
+    await p.saveTours([{ key: 'dice-dash', name: 'Dice Dash', kind: 'freeroll', games: ['dice'], entryUsd: 0, guaranteeUsd: 50, credits: 500, every: 2 * H, length: H, regOpen: H, offset: 0, art: 'dice', field: [0, 0], rebuys: 0 }] as never, 'boss');
+    const list = (await p.tournaments(HOUSE, ext, 'USDT')) as { name: string }[];
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((t) => t.name === 'Dice Dash')).toBe(true);
+    await p.saveTours([] as never, 'boss');
+  });
+});
+
+describe('second approval', () => {
+  it('a big balance change waits for someone else', async () => {
+    const p = await setup();
+    const id = `${HOUSE}:${ext}`;
+    expect((await p.requestAdjust(id, 'USDT', 100 * MICRO, 'goodwill', 'a@raw.test')).done).toBe(true);
+    const r = await p.requestAdjust(id, 'USDT', 1_000 * MICRO, 'VIP gift', 'a@raw.test');
+    expect(r.done).toBe(false);
+    await expect(p.decideApproval(r.pending!.id, true, 'a@raw.test')).rejects.toThrow(/Someone else/);
+    await p.decideApproval(r.pending!.id, true, 'b@raw.test');
+    expect(await p.playerBalance(id, 'USDT')).toBe(3_100 * MICRO);
+  });
+});

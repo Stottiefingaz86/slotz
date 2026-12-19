@@ -31,7 +31,7 @@ import { network, testStepMs } from './payments.js';
 import { DEFAULT_CHAT_RULES, cleanChat, moderateChat, screenChat, type ChatRules } from './chat.js';
 import { RAIN_SHARED_DEVICE, checkPasswordRules, deviceLabel, isBreachedPassword, isDisposableEmail, maskIp, uaParts, type ReqMeta } from './security.js';
 import { CLIENT_EVENTS, EVENT_DAYS, EVENT_TYPES, applyEvent, cleanClientData, emptyProfile, profileView, type EventType } from './crm.js';
-import { BUST_SHARE, field, poolUsd, prizeFor, schedule, tourById, type TourInstance } from './tournaments.js';
+import { BUST_SHARE, DEFAULT_TOURS, field, poolUsd, prizeFor, schedule, setTourTemplates, tourById, type TourInstance, type TourTemplate } from './tournaments.js';
 import type { ListQuery, Store } from './store.js';
 import { GENESIS, chainHash, verifyEntries, type ChainCheck } from './chain.js';
 import { resolveBrand, validateBrand, type Brand } from './brand.js';
@@ -46,6 +46,7 @@ import {
   type Payment,
   type Account,
   type Affiliate,
+  type AlertRules,
   type Credential,
   type AdminSession,
   type DeviceSeen,
@@ -101,12 +102,16 @@ export interface PlatformDeps {
   requireStaffMfa?: boolean;
 }
 
-export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write' | 'rgs:write';
+export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write' | 'rgs:write' | 'marketing:write';
 
 const ROLE_PERMS: Record<Role, Permission[]> = {
-  owner: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write', 'rgs:write'],
-  admin: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write', 'rgs:write'],
+  owner: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write', 'rgs:write', 'marketing:write'],
+  admin: ['read', 'operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write', 'rgs:write', 'marketing:write'],
   finance: ['read', 'wallet:adjust', 'rgs:write'],
+  /** promotions, VIP, tournaments, affiliates, lobby content and SEO; no players' money or site settings */
+  marketing: ['read', 'marketing:write'],
+  /** fraud and safety: players' accounts and checks, no money moves */
+  risk: ['read', 'players:write'],
   support: ['read', 'players:write'],
   viewer: ['read'],
 };
@@ -679,7 +684,48 @@ export class Platform {
   // ------------------------------------------------------------------ settings
 
   async settings(): Promise<Settings> {
-    return (await this.store.get('settings', 'global')) ?? DEFAULT_SETTINGS;
+    const s = (await this.store.get('settings', 'global')) ?? DEFAULT_SETTINGS;
+    // the tournament schedule follows what the back office set (a cheap check when nothing changed)
+    setTourTemplates(s.tours);
+    return s;
+  }
+  /** Marketing → Tournaments: the repeating schedule; checked, saved and audited */
+  async saveTours(list: TourTemplate[], actor: string) {
+    if (!Array.isArray(list) || list.length > 20) throw new PlatformError('BAD_REQUEST', 'Up to 20 tournaments');
+    const games = new Set(((await this.store.list('games', {})) as GameEntry[]).map((g) => g.id));
+    const H = 3_600_000;
+    const seen = new Set<string>();
+    const clean = list.map((t) => {
+      const key = String(t.key ?? '').trim().toLowerCase();
+      if (!/^[a-z0-9-]{2,30}$/.test(key) || seen.has(key)) throw new PlatformError('BAD_REQUEST', `Tournament id "${key}": 2–30 letters, numbers or dashes, each different`);
+      seen.add(key);
+      const name = String(t.name ?? '').trim().slice(0, 40);
+      if (!name) throw new PlatformError('BAD_REQUEST', 'Every tournament needs a name');
+      const gs = (t.games ?? []).map(String).filter((g) => games.has(g));
+      if (!gs.length) throw new PlatformError('BAD_REQUEST', `${name}: pick at least one game`);
+      const n = (v: unknown, lo: number, hi: number, what: string) => {
+        const x = Number(v);
+        if (!Number.isFinite(x) || x < lo || x > hi) throw new PlatformError('BAD_REQUEST', `${name}: ${what} ${lo}–${hi}`);
+        return x;
+      };
+      const every = n(t.every, 0.5 * H, 7 * 24 * H, 'repeats every');
+      const length = n(t.length, 0.25 * H, every, 'length');
+      return {
+        key, name, kind: t.kind === 'freeroll' ? ('freeroll' as const) : ('cash' as const), games: gs,
+        entryUsd: t.kind === 'freeroll' ? 0 : n(t.entryUsd, 0.1, 1_000, 'entry ($)'),
+        guaranteeUsd: n(t.guaranteeUsd, 0, 1_000_000, 'guaranteed pool ($)'),
+        credits: n(t.credits, 100, 100_000, 'starting credits'),
+        every, length, regOpen: n(t.regOpen ?? length, 0, every, 'registration window'), offset: n(t.offset ?? 0, 0, 24 * H, 'first start'),
+        art: gs.includes(String(t.art)) ? String(t.art) : gs[0]!,
+        field: (Array.isArray(t.field) ? t.field : [0, 0]).map(Number).slice(0, 2) as [number, number],
+        rebuys: t.kind === 'freeroll' ? 0 : n(t.rebuys ?? 0, 0, 10, 'rebuys'),
+      };
+    });
+    const cur = await this.settings();
+    await this.store.put('settings', { ...cur, tours: clean, id: 'global' });
+    setTourTemplates(clean);
+    await this.audit(actor, 'tours.update', 'settings', { count: clean.length, names: clean.map((t) => t.name) });
+    return clean;
   }
 
   /** promotions and VIP figures: what the back office set, over the launch defaults */
@@ -1088,6 +1134,8 @@ export class Platform {
     const code = this.signupCode();
     const name = await this.freeName(operatorId, (input.name ?? '').trim() || email.split('@')[0]!);
     Object.assign(p, { email, passwordHash: hash, salt, pwIter: iter, name, nameKey: name.toLowerCase(), test: !!input.test, verified: !!input.test });
+    // signing up accepts the terms as they stand
+    p.terms = { version: (await this.settings()).site?.termsVersion ?? 1, at: this.now() };
     // sent by an affiliate: theirs from now on (an unknown or switched-off code is ignored)
     const aff = String(input.affiliate ?? '').trim().toLowerCase();
     if (aff && !p.affiliate && ((await this.settings()).affiliates ?? []).some((a) => a.code === aff && a.active)) p.affiliate = aff;
@@ -1999,6 +2047,40 @@ export class Platform {
     await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'adjust', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note: reason });
     await this.audit(actor, 'wallet.adjust', playerId, { currency, amount, reason });
     return balanceAfter;
+  }
+
+  /**
+   * A balance change from staff. Small ones happen straight away; from the set amount (Money rules) a second person
+   * must approve it, so no single staff member can move a lot of money alone.
+   */
+  async requestAdjust(playerId: string, currency: string, amount: Micros, reason: string, actor: string) {
+    const why = String(reason ?? '').trim().slice(0, 200);
+    if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: it goes on the transaction and in the audit log');
+    const limit = (await this.settings()).money?.adjustApprovalUsd ?? 500;
+    const usdAmt = Math.abs(await this.usd(amount, currency));
+    if (usdAmt < limit) return { done: true, balance: await this.adjustBalance(playerId, currency, amount, why, actor) };
+    const cur = await this.settings();
+    const req = { id: randomId('apr_'), kind: 'adjust' as const, playerId, currency, amount, usd: usdAmt, reason: why, by: actor, at: this.now() };
+    await this.store.put('settings', { ...cur, approvals: [...(cur.approvals ?? []), req].slice(-200), id: 'global' });
+    await this.audit(actor, 'approval.request', playerId, { kind: 'adjust', usd: usdAmt, reason: why });
+    return { done: false, pending: req };
+  }
+  async approvals() {
+    return (await this.settings()).approvals ?? [];
+  }
+  /** a second staff member approves (it happens now) or turns it down */
+  async decideApproval(id: string, approve: boolean, actor: string) {
+    return this.withLock('approvals', async () => {
+      const cur = await this.settings();
+      const list = cur.approvals ?? [];
+      const req = list.find((a) => a.id === id);
+      if (!req) throw new PlatformError('NOT_FOUND', 'That request was already dealt with');
+      if (approve && req.by === actor) throw new PlatformError('BAD_REQUEST', 'Someone else has to approve your own request');
+      await this.store.put('settings', { ...cur, approvals: list.filter((a) => a.id !== id), id: 'global' });
+      if (approve) await this.adjustBalance(req.playerId, req.currency, req.amount, `${req.reason} (approved by ${actor})`, req.by);
+      await this.audit(actor, approve ? 'approval.approve' : 'approval.reject', req.playerId, { kind: req.kind, usd: req.usd, requestedBy: req.by });
+      return { ok: true };
+    });
   }
 
   /**
@@ -4844,7 +4926,7 @@ export class Platform {
   // ------------------------------------------------------------------ withdrawals
   private async moneyRules() {
     const m = (await this.settings()).money ?? {};
-    return { twoApprovalUsd: m.twoApprovalUsd ?? 1_000, minWithdrawUsd: m.minWithdrawUsd ?? 10, cardFeePct: m.cardFeePct ?? 3, cryptoFeePct: m.cryptoFeePct ?? 0.5, bonusBudgetMonthUsd: m.bonusBudgetMonthUsd ?? 0 };
+    return { adjustApprovalUsd: m.adjustApprovalUsd ?? 500, twoApprovalUsd: m.twoApprovalUsd ?? 1_000, minWithdrawUsd: m.minWithdrawUsd ?? 10, cardFeePct: m.cardFeePct ?? 3, cryptoFeePct: m.cryptoFeePct ?? 0.5, bonusBudgetMonthUsd: m.bonusBudgetMonthUsd ?? 0 };
   }
   /** what staff should look at before paying: worked out when the player asks, kept on the withdrawal */
   private async withdrawalFlags(p: Player, amountUsd: number, address: string, twoApprovalUsd: number) {
@@ -5009,6 +5091,7 @@ export class Platform {
       m[k] = v;
     };
     n('twoApprovalUsd', 0, 1_000_000, 'Two approvals from');
+    n('adjustApprovalUsd', 0, 1_000_000, 'Balance changes need a second person from');
     n('minWithdrawUsd', 1, 1_000, 'Smallest withdrawal');
     n('cardFeePct', 0, 15, 'Card fee %');
     n('cryptoFeePct', 0, 10, 'Crypto fee %');
@@ -5246,6 +5329,163 @@ export class Platform {
     await this.store.del('adminSessions', token);
   }
 
+  // ------------------------------------------------------------------ alerts
+  async alertRules(): Promise<AlertRules> {
+    return { bigWinUsd: 2_500, gameLossUsd: 2_000, ggrDropPct: 40, rtpDriftPts: 5, bigDepositUsd: 5_000, playerLossUsd: 2_000, depositsPerHour: 4, withdrawalWaitH: 24, failedSignins: 50, ...((await this.settings()).alertRules ?? {}) };
+  }
+  async updateAlertRules(patch: Partial<AlertRules>, actor: string) {
+    const cur = await this.settings();
+    const next = { ...(await this.alertRules()) };
+    for (const [k, v] of Object.entries(patch ?? {})) {
+      if (!(k in next)) continue;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 100_000_000) throw new PlatformError('BAD_REQUEST', `${k}: a number`);
+      (next as Record<string, number>)[k] = n;
+    }
+    await this.store.put('settings', { ...cur, alertRules: next, id: 'global' });
+    await this.audit(actor, 'alerts.rules', 'settings', next);
+    return next;
+  }
+  /**
+   * Everything that needs a look right now, worked out from the live data each time it's asked (no background job
+   * needed): money, players' safety, the games' maths, attacks on sign-in, and the server. Each alert says what
+   * happened, how serious it is and where to act; one staff member marking it done hides it for everyone.
+   */
+  async alerts() {
+    const R = await this.alertRules();
+    const set = await this.settings();
+    const fx = set.fxToUsd;
+    const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
+    const now = this.now();
+    const DAYMS = 86_400_000;
+    type A = { key: string; level: 'critical' | 'warning' | 'info'; area: 'Money' | 'Players' | 'Games' | 'Security' | 'System' | 'Marketing'; title: string; detail: string; link: string; at: number };
+    const out: A[] = [];
+    const $ = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
+    const [rounds, pays, players, stats, txs, lastWeekRounds] = await Promise.all([
+      this.store.list('rounds', { from: now - DAYMS, limit: 300_000 }) as Promise<Round[]>,
+      this.store.list('payments', { from: now - 14 * DAYMS, limit: 50_000 }) as Promise<Payment[]>,
+      this.store.list('players', { limit: 500_000 }) as Promise<Player[]>,
+      this.store.list('stats', { from: new Date(now - 7 * DAYMS).toISOString().slice(0, 10), desc: false, limit: 50_000 }) as Promise<DailyStat[]>,
+      this.store.list('txs', { from: now - DAYMS, limit: 300_000 }) as Promise<Tx[]>,
+      this.store.list('rounds', { from: now - 7 * DAYMS - DAYMS, to: now - 7 * DAYMS, limit: 300_000 }) as Promise<Round[]>,
+    ]);
+    const pl = new Map(players.map((p) => [p.id, p]));
+    const who = (id: string) => pl.get(id)?.name ?? pl.get(id)?.externalId ?? id.split(':')[1] ?? id;
+    const real = rounds.filter((r) => r.playMode === 'real' && r.status === 'closed' && !pl.get(r.playerId)?.test);
+    // money
+    const stuck = rounds.filter((r) => r.error === 'WIN_PENDING');
+    if (stuck.length) out.push({ key: `stuck:${stuck.length}:${stuck[0]!.id}`, level: 'critical', area: 'Money', title: `${stuck.length} win${stuck.length > 1 ? 's' : ''} not paid yet`, detail: 'The wallet didn’t confirm the payment. It retries every 15 seconds; if it stays, retry or check the round.', link: '#/rounds?status=debited', at: stuck[0]!.createdAt });
+    const waiting = pays.filter((p) => p.kind === 'withdrawal' && p.status === 'pending');
+    const old = waiting.filter((p) => now - p.createdAt > R.withdrawalWaitH * 3_600_000);
+    if (old.length) out.push({ key: `wdold:${old[0]!.id}:${old.length}`, level: 'warning', area: 'Money', title: `${old.length} withdrawal${old.length > 1 ? 's' : ''} waiting over ${R.withdrawalWaitH} hours`, detail: `${$(old.reduce((a, p) => a + p.amountUsd, 0))} in total. Players notice slow withdrawals first.`, link: '#/withdrawals?status=pending', at: old[0]!.createdAt });
+    else if (waiting.length) out.push({ key: `wd:${waiting[0]!.id}:${waiting.length}`, level: 'info', area: 'Money', title: `${waiting.length} withdrawal${waiting.length > 1 ? 's' : ''} to review`, detail: `${$(waiting.reduce((a, p) => a + p.amountUsd, 0))} in total.`, link: '#/withdrawals?status=pending', at: waiting[0]!.createdAt });
+    const budget = set.money?.bonusBudgetMonthUsd ?? 0;
+    if (budget > 0) {
+      const mStart = Date.parse(new Date(now).toISOString().slice(0, 7) + '-01T00:00:00Z');
+      const spent = (await this.profitLoss(mStart, now)).total.bonus ?? 0;
+      if (spent >= budget * 0.8) out.push({ key: `budget:${new Date(now).toISOString().slice(0, 7)}:${spent >= budget ? 'over' : '80'}`, level: spent >= budget ? 'critical' : 'warning', area: 'Marketing', title: spent >= budget ? 'Bonus budget used up this month' : 'Bonus budget 80% used', detail: `${$(spent)} of ${$(budget)} spent on bonuses so far this month.`, link: '#/bonuscost', at: now });
+    }
+    // anti-money-laundering signs: big deposits, many deposits just under a round number, in and straight out
+    const deps = txs.filter((t) => t.type === 'deposit' && t.status === 'ok' && !pl.get(t.playerId)?.test);
+    for (const t of deps) {
+      const v = usd(t.amount, t.currency);
+      if (v >= R.bigDepositUsd) out.push({ key: `bigdep:${t.id}`, level: 'warning', area: 'Players', title: `Large deposit: ${$(v)} from ${who(t.playerId)}`, detail: 'Check where the money comes from if it’s unusual for them (anti-money-laundering).', link: `#/players/${encodeURIComponent(t.playerId)}`, at: t.createdAt });
+    }
+    const depBy = new Map<string, Tx[]>();
+    for (const t of deps) depBy.set(t.playerId, [...(depBy.get(t.playerId) ?? []), t]);
+    for (const [id, list] of depBy) {
+      const under = list.filter((t) => { const v = usd(t.amount, t.currency); return [1_000, 2_000, 5_000, 10_000].some((cap) => v >= cap * 0.9 && v < cap); });
+      if (under.length >= 3) out.push({ key: `struct:${id}:${under.length}`, level: 'warning', area: 'Players', title: `${who(id)}: ${under.length} deposits just under a round limit`, detail: 'Splitting money into amounts just below a limit can be a way to avoid checks (anti-money-laundering).', link: `#/players/${encodeURIComponent(id)}`, at: under[0]!.createdAt });
+      const hourly = list.filter((t) => now - t.createdAt < 3_600_000);
+      if (hourly.length >= R.depositsPerHour) out.push({ key: `rgdep:${id}:${hourly.length}`, level: 'warning', area: 'Players', title: `${who(id)}: ${hourly.length} deposits in the last hour`, detail: 'Quick repeat deposits can be a sign of chasing losses. Consider a check-in message or a limit (responsible gambling).', link: `#/players/${encodeURIComponent(id)}`, at: hourly[0]!.createdAt });
+    }
+    for (const w of waiting) if (w.flags?.includes('Played less than their last deposit')) out.push({ key: `aml:${w.id}`, level: 'warning', area: 'Players', title: `${who(w.playerId)} is withdrawing with little play`, detail: `${$(w.amountUsd)} asked for after playing less than their last deposit: money in and straight out (anti-money-laundering).`, link: '#/withdrawals?status=pending', at: w.createdAt });
+    // players: big wins, heavy losses, late-night play
+    const net = new Map<string, number>();
+    for (const r of real) {
+      const win = usd(r.win, r.currency);
+      if (win >= R.bigWinUsd) out.push({ key: `bigwin:${r.id}`, level: 'info', area: 'Players', title: `Big win: ${$(win)} on ${r.gameId} by ${who(r.playerId)}`, detail: `${Math.round(r.payoutX * 100) / 100}× their bet. Worth a look if it’s unusual for them.`, link: `#/rounds/${encodeURIComponent(r.id)}`, at: r.createdAt });
+      if (!r.freeRound) net.set(r.playerId, (net.get(r.playerId) ?? 0) + usd(r.stake - r.win, r.currency));
+    }
+    for (const [id, loss] of net) if (loss >= R.playerLossUsd) out.push({ key: `rgloss:${id}:${new Date(now).toISOString().slice(0, 10)}`, level: 'warning', area: 'Players', title: `${who(id)} lost ${$(loss)} in 24 hours`, detail: 'A big loss for one day. Consider a check-in or offering limits (responsible gambling).', link: `#/players/${encodeURIComponent(id)}`, at: now });
+    // games: the casino losing on one game, a game returning more than its maths
+    const byGame = new Map<string, number>();
+    for (const r of real) if (!r.freeRound) byGame.set(r.gameId, (byGame.get(r.gameId) ?? 0) + usd(r.stake - r.win, r.currency));
+    for (const [g, ggr] of byGame) if (ggr <= -R.gameLossUsd) out.push({ key: `gameloss:${g}:${new Date(now).toISOString().slice(0, 10)}`, level: 'warning', area: 'Games', title: `${g}: the casino lost ${$(-ggr)} in 24 hours`, detail: 'Usually just luck on a few big wins; check the big wins and that the game’s maths look right.', link: '#/gameperf', at: now });
+    const drift = new Map<string, { stake: number; win: number; expected: number; rounds: number }>();
+    for (const d of stats) {
+      const k = drift.get(d.gameId) ?? { stake: 0, win: 0, expected: 0, rounds: 0 };
+      k.stake += usd(d.stake, d.currency);
+      k.win += usd(d.win, d.currency);
+      k.expected += usd(d.expected, d.currency);
+      k.rounds += d.rounds;
+      drift.set(d.gameId, k);
+    }
+    for (const [g, k] of drift) {
+      if (k.rounds < 2_000 || k.stake <= 0) continue;
+      const actual = (k.win / k.stake) * 100, exp = (k.expected / k.stake) * 100;
+      if (actual - exp >= R.rtpDriftPts) out.push({ key: `drift:${g}:${Math.round(actual)}`, level: 'critical', area: 'Games', title: `${g} is paying back ${actual.toFixed(1)}% against ${exp.toFixed(1)}% expected`, detail: `Over 7 days and ${k.rounds.toLocaleString('en-US')} rounds. That’s more than luck usually explains: check the game for a bug or someone exploiting it.`, link: '#/par', at: now });
+    }
+    // revenue against the same time last week
+    const ggrNow = real.filter((r) => !r.freeRound).reduce((a, r) => a + usd(r.stake - r.win, r.currency), 0);
+    const ggrThen = lastWeekRounds.filter((r) => r.playMode === 'real' && r.status === 'closed' && !r.freeRound).reduce((a, r) => a + usd(r.stake - r.win, r.currency), 0);
+    if (ggrThen > 200 && ggrNow < ggrThen * (1 - R.ggrDropPct / 100)) out.push({ key: `ggrdrop:${new Date(now).toISOString().slice(0, 13)}`, level: 'warning', area: 'Money', title: `GGR down ${Math.round((1 - ggrNow / ggrThen) * 100)}% on the same 24 hours last week`, detail: `${$(ggrNow)} against ${$(ggrThen)}. Check Live now and Site health for a drop in players or a problem.`, link: '#/health', at: now });
+    // security: sign-in attacks
+    const hour = Math.floor(now / 3_600_000) * 3_600_000;
+    const fails = (this.failHours.get(hour) ?? 0) + (this.failHours.get(hour - 3_600_000) ?? 0);
+    if (fails >= R.failedSignins) out.push({ key: `fails:${hour}`, level: 'critical', area: 'Security', title: `${fails} failed sign-ins in the last hour`, detail: 'Far more than normal: someone may be trying stolen passwords. Attack blocking is on; check Security.', link: '#/security', at: now });
+    const blocked = [...this.blockedIps.values()].filter((b) => b.until > now).length;
+    if (blocked) out.push({ key: `blockedips:${blocked}:${hour}`, level: 'info', area: 'Security', title: `${blocked} network${blocked > 1 ? 's' : ''} blocked for attacking sign-in`, detail: 'They’re blocked for an hour by themselves.', link: '#/security', at: now });
+    const staffNew = ((await this.store.list('audit', { from: now - DAYMS, limit: 2000 })) as AuditEntry[]).filter((a) => a.action === 'admin.newSignIn' || a.action === 'security.staffIpRefused');
+    for (const a of staffNew) out.push({ key: `staff:${a.id}`, level: a.action === 'security.staffIpRefused' ? 'critical' : 'warning', area: 'Security', title: a.action === 'security.staffIpRefused' ? `Back-office sign-in refused for ${a.target}` : `${a.target} signed in from a new browser or network`, detail: a.action === 'security.staffIpRefused' ? 'Someone with their password tried from a network that isn’t allowed.' : 'If that wasn’t them, sign them out and change their password.', link: '#/security', at: a.at });
+    // system
+    const srv = this.serverStats ? ((await this.serverStats(2)) as { rows?: { requests: number; errors: number }[] } | null) : null;
+    const rq = srv?.rows?.reduce((a, r) => a + r.requests, 0) ?? 0, er = srv?.rows?.reduce((a, r) => a + r.errors, 0) ?? 0;
+    if (rq > 100 && er / rq > 0.01) out.push({ key: `errors:${hour}`, level: 'critical', area: 'System', title: `${((er / rq) * 100).toFixed(1)}% of requests failing`, detail: `${er} errors in the last 2 hours. Details are in Sentry.`, link: '#/health', at: now });
+    if ((await this.siteStatus()).maintenance) out.push({ key: `maint:${set.site?.maintenance?.from ?? 0}`, level: 'info', area: 'System', title: 'The casino is closed for maintenance', detail: 'Players see the maintenance page.', link: '#/sitestatus', at: now });
+    for (const a of set.approvals ?? []) out.push({ key: `apr:${a.id}`, level: 'warning', area: 'Money', title: `Balance change waiting for a second person: $${Math.round(a.usd).toLocaleString('en-US')}`, detail: `${a.amount > 0 ? 'Add to' : 'Take from'} ${who(a.playerId)}: “${a.reason}”. Asked by ${a.by}; someone else must approve it.`, link: '#/alerts', at: a.at });
+    const done = set.alertsDone ?? {};
+    const rank = { critical: 0, warning: 1, info: 2 };
+    const live = out.filter((a) => !done[a.key]).sort((a, b) => rank[a.level] - rank[b.level] || b.at - a.at);
+    return { rules: R, alerts: live.slice(0, 200), counts: { critical: live.filter((a) => a.level === 'critical').length, warning: live.filter((a) => a.level === 'warning').length, info: live.filter((a) => a.level === 'info').length }, done: Object.keys(done).length };
+  }
+  /** staff mark an alert dealt with: it's hidden for everyone and the note goes in the audit log */
+  async alertDone(key: string, actor: string, note = '') {
+    const cur = await this.settings();
+    const done = { ...(cur.alertsDone ?? {}) };
+    done[String(key).slice(0, 200)] = this.now();
+    // keep the last 2,000 only
+    const keys = Object.keys(done).sort((a, b) => done[b]! - done[a]!).slice(0, 2000);
+    await this.store.put('settings', { ...cur, alertsDone: Object.fromEntries(keys.map((k) => [k, done[k]!])), id: 'global' });
+    await this.audit(actor, 'alert.done', String(key).slice(0, 200), note ? { note: String(note).slice(0, 200) } : undefined);
+    return { ok: true };
+  }
+  /**
+   * The morning summary: yesterday's numbers (UTC day) and what needs a look. It's sent by email at the set hour once
+   * an email provider is connected; the back office shows the same summary any time.
+   */
+  async dailySummary(day?: string) {
+    const d = day ?? new Date(this.now() - 86_400_000).toISOString().slice(0, 10);
+    const from = Date.parse(d + 'T00:00:00Z'), to = from + 86_400_000 - 1;
+    const prev = Date.parse(new Date(from - 7 * 86_400_000).toISOString().slice(0, 10) + 'T00:00:00Z');
+    const [pl, plPrev, players, al] = await Promise.all([this.profitLoss(from, to), this.profitLoss(prev, prev + 86_400_000 - 1), this.store.list('players', { from, to, limit: 100_000 }) as Promise<Player[]>, this.alerts()]);
+    const signups = players.filter((p) => p.email && !p.test && p.createdAt >= from && p.createdAt <= to).length;
+    const ftds = ((await this.store.list('players', { limit: 500_000 })) as Player[]).filter((p) => !p.test && p.firstDepositAt && p.firstDepositAt >= from && p.firstDepositAt <= to).length;
+    return { day: d, ggr: pl.total.ggr, ggrLastWeek: plPrev.total.ggr, ngr: pl.total.ngr, profit: pl.total.profit, wagered: pl.total.stake, bonus: pl.total.bonus, deposits: pl.total.deposits, withdrawals: pl.total.withdrawals, signups, ftds, topGames: pl.games.slice(0, 3), alerts: al.alerts.filter((a) => a.level !== 'info').slice(0, 8), settings: (await this.settings()).summary ?? { on: false, to: [], hourUtc: 7 } };
+  }
+  async updateSummary(patch: { on?: boolean; to?: string[]; hourUtc?: number }, actor: string) {
+    const cur = await this.settings();
+    const s0 = cur.summary ?? { on: false, to: [], hourUtc: 7 };
+    const to = Array.isArray(patch.to) ? patch.to.map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 10) : s0.to;
+    if (to.some((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) throw new PlatformError('BAD_REQUEST', 'One of the emails doesn’t look right');
+    const hourUtc = patch.hourUtc === undefined ? s0.hourUtc : Math.round(Number(patch.hourUtc));
+    if (!(hourUtc >= 0 && hourUtc <= 23)) throw new PlatformError('BAD_REQUEST', 'Hour: 0 to 23');
+    const next = { on: patch.on ?? s0.on, to, hourUtc };
+    await this.store.put('settings', { ...cur, summary: next, id: 'global' });
+    await this.audit(actor, 'summary.update', 'settings', next);
+    return next;
+  }
+
   // ------------------------------------------------------------------ affiliates
   async affiliates() {
     return (await this.settings()).affiliates ?? [];
@@ -5395,13 +5635,64 @@ export class Platform {
       if (link && !/^(https:\/\/|\/)[^\s"'<>]*$/.test(link)) throw new PlatformError('BAD_REQUEST', 'Link: an https address or a page like /promotions');
       next.notice = { on: !!n.on, text, tone: (['info', 'warning', 'success'] as const).includes(n.tone) ? n.tone : 'info', startsAt: ts(n.startsAt), endsAt: ts(n.endsAt), link: link || undefined };
     }
+    if (Array.isArray(patch.blockedCountries)) {
+      const list = [...new Set(patch.blockedCountries.map((c) => String(c).trim().toUpperCase()).filter(Boolean))];
+      if (list.some((c) => !/^[A-Z]{2}$/.test(c))) throw new PlatformError('BAD_REQUEST', 'Countries: two-letter codes like US, FR');
+      next.blockedCountries = list;
+    }
+    if (patch.termsVersion !== undefined) {
+      const v = Math.round(Number(patch.termsVersion));
+      if (!(v >= 1 && v <= 1000)) throw new PlatformError('BAD_REQUEST', 'Terms version');
+      next.termsVersion = v;
+    }
     await this.store.put('settings', { ...cur, site: next, id: 'global' });
-    await this.audit(actor, 'site.update', 'settings', { maintenance: next.maintenance?.on, notice: next.notice?.on });
+    await this.audit(actor, 'site.update', 'settings', { maintenance: next.maintenance?.on, notice: next.notice?.on, blockedCountries: next.blockedCountries?.length, termsVersion: next.termsVersion });
     return { site: next, status: await this.siteStatus() };
   }
   /** during maintenance players can't sign in, play or move money */
-  async assertOpen() {
+  async assertOpen(meta: ReqMeta = {}) {
     if ((await this.siteStatus()).maintenance) throw new PlatformError('MAINTENANCE', 'The casino is closed for maintenance. Please try again soon.');
+    const c = String(meta.country ?? '').toUpperCase();
+    if (c && ((await this.settings()).site?.blockedCountries ?? []).includes(c)) throw new PlatformError('FORBIDDEN', 'Raw Casino isn’t available in your country.');
+  }
+  /** a player accepts the current terms (asked again whenever the version goes up) */
+  async acceptTerms(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const version = (await this.settings()).site?.termsVersion ?? 1;
+    p.terms = { version, at: this.now() };
+    await this.store.put('players', p);
+    await this.audit(`player:${p.id}`, 'player.terms', p.id, { version });
+    return { version };
+  }
+  /** GDPR: everything we hold about a player, as one file for them */
+  async exportPlayer(id: string, actor: string) {
+    const p = await this.player(id);
+    const [txs, rounds, events, pays, messages] = await Promise.all([
+      this.store.list('txs', { where: { playerId: id } as Partial<Tx>, limit: 100_000 }),
+      this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: 100_000 }),
+      this.store.list('events', { where: { playerId: id } as Partial<PlayerEvent>, limit: 100_000 }),
+      this.store.list('payments', { where: { playerId: id } as Partial<Payment>, limit: 10_000 }),
+      this.store.list('messages', { where: { playerId: id } as Partial<StaffMessage>, limit: 10_000 }),
+    ]);
+    const { passwordHash: _h, salt: _s, tfaSecret: _t, tfaPending: _tp, resetHash: _r, verify: _v, ...account } = p as Player & Record<string, unknown>;
+    await this.audit(actor, 'player.export', id);
+    return { exportedAt: new Date(this.now()).toISOString(), account, transactions: txs, rounds: (rounds as Round[]).map(({ ticket: _k, ...r }) => r), activity: events, payments: pays, messages };
+  }
+  /**
+   * GDPR: remove a player's personal details at their request. Money and play records stay (the law requires them),
+   * but no longer say who it was: email, name, devices and notes go, and the account is closed.
+   */
+  async erasePlayer(id: string, reason: string, actor: string) {
+    const why = String(reason ?? '').trim();
+    if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: e.g. the player asked by email on 19 Dec');
+    const p = await this.player(id);
+    const bal = await this.playerBalance(id).catch(() => 0);
+    if (typeof bal === 'number' && bal > 0) throw new PlatformError('BAD_REQUEST', 'They still have money in their balance: pay it out first');
+    const erased = { ...p, email: undefined, name: `Erased ${p.id.slice(-6)}`, nameKey: undefined, passwordHash: undefined, salt: undefined, tfaSecret: undefined, notes: [], tags: [], country: undefined, blocked: true, blockKind: 'closed' as const, blockedReason: 'Personal data erased on request', erasedAt: this.now(), tokenVer: (p.tokenVer ?? 0) + 1 };
+    await this.store.put('players', erased as Player);
+    for (const d of (await this.store.list('devices', { where: { playerId: id } as never, limit: 1000 })) as { id: string }[]) await this.store.del('devices', d.id);
+    await this.audit(actor, 'player.erase', id, { reason: why });
+    return { ok: true };
   }
 
   /** System → Security: who can get in, from where, and who's been trying */

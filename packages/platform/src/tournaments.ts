@@ -53,6 +53,18 @@ export const TOURS: TourTemplate[] = [
 ];
 
 /** share of the pool for 1st..10th */
+/** the schedule as launched; the back office can replace it (Marketing → Tournaments) */
+export const DEFAULT_TOURS: TourTemplate[] = TOURS.map((t) => ({ ...t, games: [...t.games], field: [...t.field] as [number, number] }));
+let applied = '';
+/** use the tournaments set in the back office (or the launch schedule when none are set) */
+export function setTourTemplates(list: TourTemplate[] | undefined) {
+  const next = list?.length ? list : DEFAULT_TOURS;
+  const sig = JSON.stringify(next);
+  if (sig === applied) return;
+  applied = sig;
+  TOURS.splice(0, TOURS.length, ...next.map((t) => ({ ...t, games: [...t.games], field: [...t.field] as [number, number] })));
+}
+
 export const PAYOUT = [0.3, 0.18, 0.12, 0.09, 0.07, 0.06, 0.05, 0.045, 0.045, 0.04];
 /** registration closes this long before the end */
 export const LATE_REG_CLOSE = 10 * MIN;

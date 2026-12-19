@@ -2203,9 +2203,13 @@ function renderPromos() {
         <span class="gbn-cta">Play now</span>
       </div></article>`;
   };
-  // a tournament to join leads the Casino banners
-  const bj = byId('blackjack');
-  const tour = bj?.promo ? bannerCard({ id: 'bj-tour', on: true, kind: 'custom', title: 'Blackjack Tournament', sub: 'Climb the board, share the prize pool', image: bj.promo, cta: 'Join the tournament', link: 'view:tournaments', badge: 'hot' }) : '';
+  // the tournament open to join right now leads the Casino banners: its real name, game art and prize pool, from the
+  // schedule (nothing made up; no banner when none is open)
+  const open = (tours() ?? []).filter((t) => t.regOpen && t.state !== 'finished').sort((a, b) => Number(b.state === 'live') - Number(a.state === 'live') || b.poolUsd - a.poolUsd)[0];
+  const art = open ? byId(open.art)?.promo : undefined;
+  const pool = open ? `$${Math.max(open.poolUsd, open.guaranteeUsd).toLocaleString('en-US')}` : '';
+  const tour = open && art ? bannerCard({ id: 'tour-now', on: true, kind: 'custom', title: open.name, sub: `${pool} prize pool · ${open.kind === 'freeroll' ? 'free to enter' : `$${open.entryUsd} to enter`}${open.state === 'live' ? ' · playing now' : ''}`, image: art, cta: open.kind === 'freeroll' ? 'Join for free' : 'Join the tournament', link: 'view:tournaments', badge: open.state === 'live' ? 'hot' : undefined }) : '';
+  if (!tours()?.length) void loadTours().then(() => tours()?.length && renderPromos()).catch(() => undefined);
   paintBanners(tour + list.map(card).join(''));
 }
 function paintBanners(cards: string) {
@@ -4413,7 +4417,7 @@ function hidePreload() {
   }, wait);
 }
 
-type SiteStatus = { maintenance: { title: string; message: string; backAt: number | null } | null; notice: { text: string; tone: 'info' | 'warning' | 'success'; link: string | null; endsAt: number | null } | null };
+type SiteStatus = { blocked?: boolean; needTerms?: boolean; maintenance: { title: string; message: string; backAt: number | null } | null; notice: { text: string; tone: 'info' | 'warning' | 'success'; link: string | null; endsAt: number | null } | null };
 /** the whole site closed for maintenance (System → Site status in the back office) */
 function maintenancePage(m: NonNullable<SiteStatus['maintenance']>) {
   document.body.classList.add('maint-on');
@@ -4424,6 +4428,16 @@ function maintenancePage(m: NonNullable<SiteStatus['maintenance']>) {
   document.querySelector('[data-maint-retry]')?.addEventListener('click', () => location.reload());
   // reopens by itself once staff switch maintenance off
   setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => !x.maintenance && location.reload()).catch(() => undefined), 30_000);
+}
+/** the terms changed since this player accepted them: they accept the new ones to carry on (Log out pop-up style) */
+function termsPrompt() {
+  const { panel, close } = modal(`<div class="lo"><span class="lo-ic">${svg('shield')}</span><h2>Our terms have changed</h2><p>Please read and accept the updated <a href="${esc(urlOf('guides/terms'))}" target="_blank" rel="noopener">Terms of Service</a> to keep playing.</p>
+    <div class="lo-btns"><button class="lo-go" data-terms-ok>I accept</button></div></div>`, { sheet: true });
+  panel.classList.add('lo-panel');
+  panel.querySelector('[data-terms-ok]')!.addEventListener('click', async () => {
+    await state.api.call('lobby', 'acceptTerms', { playerId: state.player }).catch(() => undefined);
+    close();
+  });
 }
 /** a notice across the top of every page: planned downtime, a new game, anything staff want everyone to see */
 function siteNotice(n: SiteStatus['notice']) {
@@ -4508,8 +4522,10 @@ async function boot() {
     state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
   }
   // closed for maintenance: a page of its own and nothing else; a notice shows as a strip across the top
-  const site = await state.api.call<SiteStatus>('lobby', 'siteStatus').catch(() => null);
+  const site = await state.api.call<SiteStatus>('lobby', 'siteStatus', { playerId: state.player }).catch(() => null);
   if (site?.maintenance) return maintenancePage(site.maintenance);
+  if (site?.blocked) return maintenancePage({ title: 'Not available where you are', message: `${state.studio} isn’t available in your country. If you think this is wrong, contact support.`, backAt: null });
+  if (site?.needTerms) setTimeout(termsPrompt, 800);
   siteNotice(site?.notice ?? null);
   setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => (x.maintenance ? location.reload() : siteNotice(x.notice))).catch(() => undefined), 60_000);
   // scratch cards always come last in every row

@@ -13,6 +13,7 @@ import { PlatformError, type GameEntry, type Operator, type Player, type Round, 
 export type Scope = 'game' | 'lobby' | 'admin';
 
 /** the house operator our own lobby launches games for */
+import { DEFAULT_TOURS } from './tournaments.js';
 export const HOUSE = 'house';
 
 type Args = Record<string, any>;
@@ -91,7 +92,8 @@ const lobby: Record<string, Handler> = {
   chatReport: (p, a) => p.chatReport(HOUSE, String(a.playerId), String(a.about ?? ''), String(a.text ?? ''), String(a.why ?? '')),
   rainJoin: (p, a) => p.rainJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   content: async (p) => p.content(),
-  siteStatus: async (p) => p.siteStatus(),
+  siteStatus: async (p, a, c) => ({ ...(await p.siteStatus()), blocked: await p.assertOpen(c.meta).then(() => false, (e) => (e as PlatformError).code === 'FORBIDDEN'), termsVersion: (await p.settings()).site?.termsVersion ?? 1, needTerms: await (async () => { if (!a?.playerId) return false; const pl = await p.store.get('players', `${HOUSE}:${String(a.playerId)}`); return !!pl?.email && (pl.terms?.version ?? 0) < ((await p.settings()).site?.termsVersion ?? 1); })() }),
+  acceptTerms: (p, a) => p.acceptTerms(HOUSE, String(a.playerId)),
   affClick: async (p, a) => p.affiliateClick(String(a.code ?? '')),
   seo: async (p) => p.seo(),
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
@@ -269,8 +271,17 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   profitLoss: A('read', (p, a) => p.profitLoss(Number(a.fromTs), Number(a.toTs))),
   siteSettings: A('read', async (p) => ({ site: (await p.settings()).site ?? {}, status: await p.siteStatus() })),
   updateSite: A('settings:write', (p, a, c) => p.updateSite((a.patch ?? {}) as never, c.user!.email)),
+  tourTemplates: A('read', async (p) => ({ tours: (await p.settings()).tours ?? null, defaults: DEFAULT_TOURS })),
+  saveTours: A('marketing:write', (p, a, c) => p.saveTours((a.tours ?? []) as never, c.user!.email)),
+  alerts: A('read', (p) => p.alerts()),
+  exportPlayer: A('players:write', (p, a, c) => p.exportPlayer(String(a.id ?? ''), c.user!.email)),
+  erasePlayer: A('admins:write', (p, a, c) => p.erasePlayer(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
+  alertDone: A('players:write', (p, a, c) => p.alertDone(String(a.key ?? ''), c.user!.email, String(a.note ?? ''))),
+  alertRules: A('settings:write', (p, a, c) => p.updateAlertRules((a.patch ?? {}) as never, c.user!.email)),
+  dailySummary: A('read', (p, a) => p.dailySummary(a.day ? String(a.day) : undefined)),
+  updateSummary: A('settings:write', (p, a, c) => p.updateSummary((a.patch ?? {}) as never, c.user!.email)),
   affiliates: A('read', (p) => p.affiliates()),
-  saveAffiliate: A('settings:write', (p, a, c) => p.saveAffiliate((a.affiliate ?? {}) as never, c.user!.email)),
+  saveAffiliate: A('marketing:write', (p, a, c) => p.saveAffiliate((a.affiliate ?? {}) as never, c.user!.email)),
   affiliateReport: A('read', (p, a) => p.affiliateReport(Number(a.fromTs), Number(a.toTs))),
   riskOverview: A('read', (p, a) => p.riskOverview({ bigWinUsd: a.bigWinUsd ? Number(a.bigWinUsd) : undefined, days: a.days ? Number(a.days) : undefined })),
   playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
@@ -302,7 +313,9 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   setPlayerTags: A('players:write', (p, a, c) => p.setPlayerTags(String(a.id), Array.isArray(a.tags) ? a.tags : [], c.user!.email)),
   playerSupport: A('players:write', (p, a, c) => p.playerSupport(String(a.id), a.action === 'resetTfa' ? 'resetTfa' : a.action === 'signOut' ? 'signOut' : 'unlock', c.user!.email)),
   refundTx: A('wallet:adjust', (p, a, c) => p.refundTx(String(a.id), String(a.txId), String(a.reason ?? ''), c.user!.email)),
-  adjustBalance: A('wallet:adjust', (p, a, c) => p.adjustBalance(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
+  adjustBalance: A('wallet:adjust', (p, a, c) => p.requestAdjust(a.id, a.currency, Math.round(a.amount), String(a.reason ?? ''), c.user!.email)),
+  approvals: A('read', (p) => p.approvals()),
+  decideApproval: A('wallet:adjust', (p, a, c) => p.decideApproval(String(a.id ?? ''), !!a.approve, c.user!.email)),
 
   rounds: A('read', async (p, a) => {
     // a player named the way support hears it: their id, username or email
@@ -379,7 +392,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   grantFreeRounds: A('rgs:write', (p, a, c) => p.grantFreeRounds(String(a.operatorId), a.input, c.user!.email)),
   cancelFreeRounds: A('rgs:write', (p, a, c) => p.cancelFreeRounds(String(a.id), c.user!.email)),
   rains: A('read', (p, a) => p.rainList(Number(a.limit ?? 100))),
-  startRain: A('settings:write', (p, a, c) => p.startRain(a.input ?? {}, c.user!.email)),
+  startRain: A('marketing:write', (p, a, c) => p.startRain(a.input ?? {}, c.user!.email)),
 
   // developers: webhooks and the API console
   setWebhook: A('operators:write', (p, a, c) => p.setWebhook(String(a.operatorId), { url: a.url, events: a.events }, c.user!.email)),
@@ -415,11 +428,11 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   tfa: async (p, a, c) => p.adminTfa(c.user!.id, a.action === 'confirm' ? 'confirm' : a.action === 'off' ? 'off' : 'begin', String(a.code ?? '')),
   updateSettings: A('settings:write', (p, a, c) => p.updateSettings(a.patch, c.user!.email)),
   promos: A('read', (p) => p.promos()),
-  updatePromos: A('settings:write', (p, a, c) => p.updatePromos(a.patch ?? {}, c.user!.email)),
+  updatePromos: A('marketing:write', (p, a, c) => p.updatePromos(a.patch ?? {}, c.user!.email)),
   content: A('read', (p) => p.content()),
   seo: A('read', (p) => p.seo()),
-  updateSeo: A('settings:write', (p, a, c) => p.updateSeo(a.patch ?? {}, c.user!.email)),
-  updateContent: A('settings:write', (p, a, c) => p.updateContent(a.patch ?? {}, c.user!.email)),
+  updateSeo: A('marketing:write', (p, a, c) => p.updateSeo(a.patch ?? {}, c.user!.email)),
+  updateContent: A('marketing:write', (p, a, c) => p.updateContent(a.patch ?? {}, c.user!.email)),
 };
 
 /** a player as staff see it: never the password hash or salt */
@@ -429,7 +442,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
+const ACCOUNT_ONLY = new Set(['chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests
@@ -465,7 +478,7 @@ export async function dispatch(p: Platform, scope: Scope, method: string, args: 
   const h = SCOPES[scope]?.[method];
   if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
   // maintenance: the lobby can still read what it shows (content, the status itself); nothing that signs in, plays or moves money
-  if ((scope === 'lobby' && !LOBBY_READ_IN_MAINTENANCE.has(method)) || scope === 'game') await p.assertOpen();
+  if ((scope === 'lobby' && !LOBBY_READ_IN_MAINTENANCE.has(method)) || scope === 'game') await p.assertOpen(meta);
   if (scope === 'lobby' && p.playerAuth && !['register', 'login', 'passkeyLogin', 'passkeyLoginOptions'].includes(method)) args = await lobbyAuth(p, method, args, token);
   const ctx: { user?: SafeUser; token?: string; meta: ReqMeta } = { token, meta };
   if (scope === 'admin') {

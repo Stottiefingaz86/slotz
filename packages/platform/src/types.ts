@@ -161,6 +161,10 @@ export interface Player {
   blockedReason?: string;
   /** KYC: 'required' holds withdrawals until the documents are checked; 'verified' once they are */
   kyc?: 'required' | 'verified';
+  /** the version of the terms they accepted, and when */
+  terms?: { version: number; at: number };
+  /** personal data removed at their request (GDPR): the account stays for the money records only */
+  erasedAt?: number;
   /** the affiliate who sent them (their code), set once at sign-up */
   affiliate?: string;
   /** VIP level staff placed them at (VIP Match); their real level is never lower than this */
@@ -477,7 +481,7 @@ export interface DailyStat {
   bigWins: number;
 }
 
-export type Role = 'owner' | 'admin' | 'finance' | 'support' | 'viewer';
+export type Role = 'owner' | 'admin' | 'finance' | 'marketing' | 'risk' | 'support' | 'viewer';
 
 export interface AdminUser {
   id: string;
@@ -749,6 +753,27 @@ export interface RgsPolicy {
 }
 
 /** Platform-wide settings (one record, id 'global') */
+export interface AlertRules {
+  /** a single win this big (USD) */
+  bigWinUsd: number;
+  /** the casino losing this much (USD) on one game in 24 hours */
+  gameLossUsd: number;
+  /** today's GGR this far (%) below the same time last week */
+  ggrDropPct: number;
+  /** a game paying back this many points more than its maths over 7 days (with enough play) */
+  rtpDriftPts: number;
+  /** a deposit this big (USD) */
+  bigDepositUsd: number;
+  /** a player losing this much (USD) in 24 hours (responsible gambling) */
+  playerLossUsd: number;
+  /** deposits in one hour by one player (responsible gambling) */
+  depositsPerHour: number;
+  /** withdrawals waiting longer than this (hours) */
+  withdrawalWaitH: number;
+  /** failed sign-ins in the last hour across the site */
+  failedSignins: number;
+}
+
 export interface Affiliate {
   /** the code in their link: ?a=CODE */
   code: string;
@@ -774,14 +799,27 @@ export interface Settings {
    * sign-ins, bets, deposits or withdrawals) from `from` (now if unset) until it's switched off. A notice is a strip
    * across the top of every page between its start and end, e.g. planned downtime.
    */
+  /** alert thresholds (Alerts → Rules) and alerts staff have dealt with (key → when) */
+  alertRules?: Partial<AlertRules>;
+  alertsDone?: Record<string, number>;
+  /** the morning summary: on, who it goes to, at what hour (UTC) */
+  summary?: { on: boolean; to: string[]; hourUtc: number };
+  /** tournaments set in the back office; unset, the launch schedule */
+  tours?: import('./tournaments.js').TourTemplate[];
   /** affiliates: partners who send players, their deal and the clicks on their links */
   affiliates?: Affiliate[];
   site?: {
     maintenance?: { on: boolean; title: string; message: string; from?: number; backAt?: number };
     notice?: { on: boolean; text: string; tone: 'info' | 'warning' | 'success'; startsAt?: number; endsAt?: number; link?: string };
+    /** countries (ISO codes) the casino doesn't serve: a page saying so, and no sign-ups, sign-ins or play */
+    blockedCountries?: string[];
+    /** the terms players accept: raise the version and everyone accepts again on their next visit */
+    termsVersion?: number;
   };
   /** money rules: withdrawals at or above twoApprovalUsd need two different staff; payment fees for profit and loss */
-  money?: { twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
+  /** staff requests waiting for a second person (balance changes from the set amount) */
+  approvals?: { id: string; kind: 'adjust'; playerId: string; currency: string; amount: number; usd: number; reason: string; by: string; at: number }[];
+  money?: { adjustApprovalUsd?: number; twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;
   /** signs player session keys when the host doesn't set SESSION_SECRET; never sent to the back office */

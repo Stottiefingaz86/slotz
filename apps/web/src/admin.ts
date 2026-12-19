@@ -44,9 +44,11 @@ const RANGES: [string, string][] = [
 ];
 
 const PERMS: Record<Role, string[]> = {
-  owner: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write', 'rgs:write'],
-  admin: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write', 'rgs:write'],
+  owner: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'admins:write', 'settings:write', 'rgs:write', 'marketing:write'],
+  admin: ['operators:write', 'games:write', 'players:write', 'wallet:adjust', 'settings:write', 'rgs:write', 'marketing:write'],
   finance: ['wallet:adjust', 'rgs:write'],
+  marketing: ['marketing:write'],
+  risk: ['players:write'],
   support: ['players:write'],
   viewer: [],
 };
@@ -100,6 +102,9 @@ const ICON: Record<string, string> = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   palette: '<path d="M12 3a9 9 0 100 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 004-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   rain: '<path d="M4 12a8 8 0 0116 0z"/><path d="M12 12v6a2 2 0 01-4 0M7 21l-1 1M17 17l-1 2M20 13l-1 2"/>',
   pulse: '<circle cx="12" cy="12" r="2.2"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9M4.6 4.6a10.5 10.5 0 000 14.8M19.4 4.6a10.5 10.5 0 010 14.8"/>',
@@ -118,11 +123,11 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  * the menu; their links still open them.
  */
 const AREAS: Area[] = [
-  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
+  { id: 'home', label: 'Home', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Overview', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par'], ['retention', 'Retention', 'players'], ['reports', 'Daily reports', 'reports']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home hero', 'image'], ['content', 'Lobby layout', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
@@ -137,6 +142,91 @@ const navOpen = new Set<string>();
  * One sidebar: each area is a group heading with its pages under it. The group you're in is open;
  * click any heading to open or close it.
  */
+/**
+ * Search everything from anywhere (⌘K): players by ID, username or email; a round, deposit or withdrawal by its ID;
+ * and any page of the back office by name. Arrow keys move, Enter opens.
+ */
+let gsOpen = false;
+function globalSearch() {
+  if (gsOpen) return;
+  gsOpen = true;
+  const { panel, close } = modal(`<div class="gs"><input class="gs-in" data-gsin placeholder="Player ID, username, email, round ID or a page…" autocomplete="off" spellcheck="false"><div class="gs-res" data-gsres></div><p class="gs-tip muted small">Enter to open · Esc to close</p></div>`);
+  panel.classList.add('gs-panel');
+  const inp = panel.querySelector<HTMLInputElement>('[data-gsin]')!;
+  const res = panel.querySelector<HTMLElement>('[data-gsres]')!;
+  let items: { label: string; sub: string; href: string }[] = [];
+  let sel = 0;
+  let seq = 0;
+  const draw = () => {
+    res.innerHTML = items.length ? items.map((it, i) => `<a href="${esc(it.href)}" class="gs-it${i === sel ? ' on' : ''}" data-i="${i}"><b>${esc(it.label)}</b><span>${esc(it.sub)}</span></a>`).join('') : inp.value.trim() ? '<p class="muted small gs-none">Nothing found.</p>' : '';
+  };
+  const go = (i: number) => {
+    const it = items[i];
+    if (!it) return;
+    close();
+    location.hash = it.href;
+  };
+  const run = async () => {
+    const q = inp.value.trim();
+    const mine = ++seq;
+    const pages = AREAS.flatMap((a) => a.pages.map(([id, label]) => ({ label, sub: `Page · ${a.label}`, href: `#/${id}` }))).filter((p) => q && p.label.toLowerCase().includes(q.toLowerCase())).slice(0, 5);
+    const out = [...pages];
+    if (q.length >= 2) {
+      if (/^rnd_/.test(q)) out.unshift({ label: q, sub: 'Round', href: `#/rounds/${encodeURIComponent(q)}` });
+      if (/^(pay|wd)_/.test(q)) out.unshift({ label: q, sub: q.startsWith('wd_') ? 'Withdrawal' : 'Deposit', href: q.startsWith('wd_') ? '#/withdrawals?status=all' : '#/deposits' });
+      const r = await call<{ rows: Player[] }>('players', { q, accountsOnly: true, limit: 8 }).catch(() => ({ rows: [] as Player[] }));
+      if (mine !== seq) return;
+      out.unshift(...r.rows.map((p) => ({ label: p.name ?? p.externalId, sub: `Player · ${p.email ?? p.externalId}`, href: `#/players/${encodeURIComponent(p.id)}` })));
+    }
+    items = out.slice(0, 12);
+    sel = 0;
+    draw();
+  };
+  let t: ReturnType<typeof setTimeout> | undefined;
+  inp.addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(() => void run(), 160);
+  });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') (sel = Math.min(items.length - 1, sel + 1)), draw(), e.preventDefault();
+    else if (e.key === 'ArrowUp') (sel = Math.max(0, sel - 1)), draw(), e.preventDefault();
+    else if (e.key === 'Enter') go(sel);
+  });
+  res.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
+    if (!a) return;
+    e.preventDefault();
+    go(Number(a.dataset.i));
+  });
+  new MutationObserver((_, o) => {
+    if (panel.isConnected) return;
+    o.disconnect();
+    gsOpen = false;
+  }).observe(document.body, { childList: true, subtree: true });
+  setTimeout(() => inp.focus(), 30);
+}
+
+/** how many alerts need a look, on the Alerts link and the Home group; checked every minute */
+let alertTimer: ReturnType<typeof setInterval> | undefined;
+async function refreshAlertCount() {
+  try {
+    const r = await call<{ counts: { critical: number; warning: number } }>('alerts');
+    const n = r.counts.critical + r.counts.warning;
+    document.querySelectorAll<HTMLElement>('[data-alert-count]').forEach((el) => {
+      el.hidden = !n;
+      el.textContent = String(n);
+      el.classList.toggle('crit', r.counts.critical > 0);
+    });
+    document.querySelector('[data-ng="home"]')?.classList.toggle('has-alerts', n > 0);
+  } catch {
+    /* next time */
+  }
+}
+function watchAlerts() {
+  if (alertTimer) return;
+  void refreshAlertCount();
+  alertTimer = setInterval(() => void refreshAlertCount(), 60_000);
+}
 function renderAreaMenu(page: string) {
   const a = areaOf(page);
   const menu = $('[data-area-menu]');
@@ -145,9 +235,11 @@ function renderAreaMenu(page: string) {
     .map((g) => {
       const open = g.id === a.id || navOpen.has(g.id);
       return `<div class="ng${open ? ' open' : ''}${g.id === a.id ? ' cur' : ''}"><button class="ng-h" data-ng="${g.id}" aria-expanded="${open}">${ic(g.icon)}<span>${g.label}</span><svg class="ng-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="ng-b">${g.pages.map(([id, label]) => `<a href="#/${id}" data-nav="${id}">${label}</a>`).join('')}</div></div>`;
+        <div class="ng-b">${g.pages.map(([id, label]) => `<a href="#/${id}" data-nav="${id}">${label}${id === 'alerts' ? '<b class="nav-count" data-alert-count hidden></b>' : ''}</a>`).join('')}</div></div>`;
     })
     .join('');
+  void refreshAlertCount();
+  watchAlerts();
   menu.querySelectorAll<HTMLElement>('[data-ng]').forEach((b) =>
     b.addEventListener('click', () => {
       const id = b.dataset.ng!;
@@ -265,11 +357,19 @@ function layout() {
     <header class="bar">
       <button class="menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
       <h1 data-title></h1>
+      <button class="gs-btn" data-gs title="Search everything (⌘K)">${ic('search')}<span>Search players, rounds, pages</span><kbd>⌘K</kbd></button>
       ${api.kind !== 'browser' ? '<span class="demo-flag live">Live</span>' : siteMode() === 'real' ? '<span class="demo-flag" title="Real accounts, saved in this browser only until the server is set up">Saved in this browser</span>' : '<span class="demo-flag" title="Made-up players and bets for trying things out">Demo data</span>'}
     </header>
     <div class="filters" data-filters></div>
     <main class="page" data-page></main>
   </div>`;
+  $('[data-gs]').addEventListener('click', () => globalSearch());
+  addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      globalSearch();
+    }
+  });
   $('[data-logout]').addEventListener('click', async () => {
     await call('logout').catch(() => undefined);
     ss.set('sm.adm', null);
@@ -346,6 +446,8 @@ async function route() {
     else if (page === 'security') await securityPage();
     else if (page === 'sitestatus') await siteStatusPage();
     else if (page === 'affiliates') await affiliatesPage();
+    else if (page === 'alerts') await alertsPage();
+    else if (page === 'tournaments') await toursPage();
     else if (page === 'risk') await riskPage(q);
     else if (page === 'footer') await footerPage();
     else if (page === 'hero') await heroPage();
@@ -1573,6 +1675,8 @@ async function playerPage(id: string, tab = 'overview') {
       <div class="card"><div class="card-h"><h2>Account</h2></div>
         ${secRow('Status', p.blocked ? `${STATUS_NAMES[p.blockKind ?? 'suspended']}: ${esc(p.blockedReason ?? '')}${p.blockedUntil ? ` · reopens ${dateTime(p.blockedUntil)}` : ''}` : 'Active: can sign in, deposit and play.', canW ? `<button class="btn ${p.blocked ? 'gold' : 'ghost'} sm" data-block>${p.blocked ? 'Reopen' : 'Change'}</button>` : '')}
         ${secRow('Identity (KYC)', p.kyc === 'verified' ? 'Verified.' : p.kyc === 'required' ? 'Required: withdrawals wait for documents.' : 'Not asked for.', canW && p.email ? '<button class="btn ghost sm" data-kyc>Change</button>' : '')}
+        ${secRow('Terms of Service', p.terms ? `Accepted version ${p.terms.version} on ${dateTime(p.terms.at)}.` : 'No record (signed up before terms were tracked).', '')}
+        ${secRow('Their data (GDPR)', p.erasedAt ? `Personal data erased on ${dateTime(p.erasedAt)}.` : 'Download everything we hold about them, or erase their personal details if they ask. Money and play records are kept, without their name.', canW && !p.erasedAt ? `<span class="row-btns"><button class="btn ghost sm" data-gdpr-x>Download</button>${can('admins:write') ? '<button class="btn ghost sm" data-gdpr-del>Erase</button>' : ''}</span>` : '')}
         ${secRow('Email', p.email ? `${esc(p.email)} · ${d.security.verified ? 'confirmed' : 'not confirmed'}` : 'Visitor without an account.', '')}
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
       </div>
@@ -1775,6 +1879,33 @@ async function playerPage(id: string, tab = 'overview') {
       }
     });
   }));
+  // GDPR: everything we hold, as a file; or their personal details removed (owner only)
+  $('[data-gdpr-x]')?.addEventListener('click', async () => {
+    try {
+      const r = await call<unknown>('exportPlayer', { id });
+      download(`player-${(p.externalId ?? id).replace(/[^\w-]/g, '')}-data.json`, JSON.stringify(r, null, 2));
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+  $('[data-gdpr-del]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">Their data (GDPR)</span><h3>Erase ${esc(p.name ?? p.externalId)}'s personal details?</h3>
+      <p class="muted small">Their email, name, devices and notes are removed and the account is closed. Bets, payments and the audit log stay (the law requires them) but no longer say who it was. This can't be undone. Their balance must be $0 first.</p>
+      <form class="form" data-er><label>Reason<input name="reason" required maxlength="200" placeholder="e.g. Player asked by email on 19 Dec"></label>
+      <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn sm danger">Erase personal details</button></div></form>`);
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-er]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await call('erasePlayer', { id, reason: new FormData(e.target as HTMLFormElement).get('reason') });
+        close();
+        toast('Personal details erased', 'ok');
+        route();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
   // a one-time reset link for a player who can't sign in: support sends it themselves (no email service yet)
   $('[data-reset]')?.addEventListener('click', async () => {
     try {
@@ -1820,9 +1951,10 @@ async function playerPage(id: string, tab = 'overview') {
       if (!amt) return toast('Enter an amount', 'err');
       if (dir === 'take' && d.balance != null && amt > d.balance) return toast(`They only have ${m(d.balance)}`, 'err');
       try {
-        await call('adjustBalance', { id, currency: cur, amount: dir === 'give' ? amt : -amt, reason: `${f.get('why')}: ${f.get('reason')}` });
+        const res = await call<{ done: boolean }>('adjustBalance', { id, currency: cur, amount: dir === 'give' ? amt : -amt, reason: `${f.get('why')}: ${f.get('reason')}` });
         close();
-        toast(dir === 'give' ? `${m(amt)} given and logged` : `${m(amt)} taken back and logged`, 'ok');
+        if (!res.done) toast('This amount needs a second person: it’s waiting in Alerts for someone else to approve', 'info', { ms: 6000 });
+        else toast(dir === 'give' ? `${m(amt)} given and logged` : `${m(amt)} taken back and logged`, 'ok');
         void playerPage(id, 'txs');
       } catch (er) {
         toast(errMsg(er), 'err');
@@ -2618,7 +2750,7 @@ async function contentPage() {
   const ct = await call<LobbyContent>('content');
   const media = await fetch('../media/index.json').then((r) => r.json()).catch(() => ({ games: {} })) as { games: Record<string, { path: string; label: string; w: number; h: number }[]> };
   const wide = Object.entries(media.games ?? {}).flatMap(([gid, list]) => list.filter((m) => m.w / m.h >= 1.6).map((m) => ({ path: m.path, label: `${gameName(gid)} · ${m.label}` })));
-  const w = can('settings:write');
+  const w = can('marketing:write');
   const dis = w ? '' : 'disabled';
   const live = games.filter((g) => g.status !== 'development');
   const opt = (v: string, l: string, sel: string) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`;
@@ -2839,7 +2971,7 @@ async function promosPage() {
   if (!games.length) games = await call<GameEntry[]>('games');
   const [pr, log] = await Promise.all([call<Promos>('promos'), call<{ rows: { at: number; actor: string; action: string; detail?: Record<string, unknown> }[] } | { at: number; actor: string; action: string }[]>('audit', { action: 'promos.update', limit: 8 }).catch(() => [])]);
   const recent = (Array.isArray(log) ? log : (log as { rows: { at: number; actor: string; action: string; detail?: Record<string, unknown> }[] }).rows ?? []).filter((r) => r.action === 'promos.update').slice(0, 8);
-  const w = can('settings:write');
+  const w = can('marketing:write');
   const dis = w ? '' : 'disabled';
   const n = (name: string, v: number, step = '0.01', extra = '') => `<input name="${name}" type="number" step="${step}" value="${v}" ${dis} ${extra}>`;
   const pctIn = (name: string, v: number) => `<input name="${name}" type="number" step="0.01" min="0" max="5" value="${+(v * 100).toFixed(3)}" ${dis}>`;
@@ -3067,7 +3199,7 @@ const RAIN_KIND: Record<string, string> = { house: 'Free rain', pot: 'Rain Pot',
 async function seoPage() {
   title('SEO & guides');
   const [seo, games] = await Promise.all([call<Seo>('seo'), call<{ id: string; name: string; studio: string; status: string }[]>('games').then((l) => l.filter((g) => g.status === 'live')).catch(() => [] as { id: string; name: string; studio: string; status: string }[])]);
-  const w = can('settings:write');
+  const w = can('marketing:write');
   const dis = w ? '' : 'disabled';
   const brand = brandName;
   const fill = (x: string) => x.replace(/\{brand\}/g, brand);
@@ -3285,7 +3417,7 @@ async function chatSafetyPage() {
 async function rainPage() {
   title('Chat rain');
   const rows = await call<RainRow[]>('rains', { limit: 100 });
-  const w = can('settings:write');
+  const w = can('marketing:write');
   const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   const drawn = rows.filter((r) => r.status === 'drawn');
   const paid = drawn.reduce((a, r) => a + (r.winners?.length ?? 0) * (r.eachUsd ?? 0), 0);
@@ -3552,7 +3684,7 @@ async function heroPage() {
   const ct = await call<LobbyContent>('content');
   const DEF: CHero = { kicker: '', title: 'Every wager\nmatters.', text: 'Our own Originals, rakeback on every bet and a {race} race every day. Play free, or sign up and play for real.', cta: 'Register', image: '' };
   const h: CHero = { ...DEF, ...(ct.hero ?? {}) };
-  const w = can('settings:write');
+  const w = can('marketing:write');
   const ro = w ? '' : 'readonly';
   const src = (p: string) => (p ? (/^https:/.test(p) ? p : `../${p.replace(/^\//, '')}`) : '../art/thunder-wheel/promo.jpg');
   page(`
@@ -3607,7 +3739,7 @@ async function footerPage() {
   title('Footer');
   const [ct, seo] = await Promise.all([call<LobbyContent>('content'), call<Seo>('seo').catch(() => null)]);
   const f: CFooter = JSON.parse(JSON.stringify(ct.footer ?? FOOTER_DEFAULT));
-  const w = can('settings:write');
+  const w = can('marketing:write');
   const ro = w ? '' : 'readonly';
   const guides = (seo?.guides ?? []).map((g) => ({ path: `guides/${g.slug}`, label: g.title.replace('{brand}', 'Raw Casino') }));
   // every place a link can go, in words
@@ -3820,6 +3952,202 @@ async function healthPage() {
   );
 }
 
+type TourT = { key: string; name: string; kind: 'cash' | 'freeroll'; games: string[]; entryUsd: number; guaranteeUsd: number; credits: number; every: number; length: number; regOpen: number; offset: number; art: string; field: [number, number]; rebuys: number };
+/** Marketing → Tournaments: the repeating schedule. Each one runs by itself on its timetable; nothing to start by hand */
+async function toursPage() {
+  title('Tournaments');
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const r = await call<{ tours: TourT[] | null; defaults: TourT[] }>('tourTemplates');
+  let list: TourT[] = JSON.parse(JSON.stringify(r.tours ?? r.defaults));
+  const w = can('marketing:write');
+  const H = 3_600_000;
+  const hrs = (ms: number) => (ms % H ? `${Math.round((ms / H) * 10) / 10} h` : `${ms / H} h`);
+  const live = games.filter((g) => g.status === 'live');
+  const utc = (ms: number) => `${String(Math.floor(ms / H) % 24).padStart(2, '0')}:${String(Math.round((ms % H) / 60_000)).padStart(2, '0')} UTC`;
+  const starts = (t: TourT) => {
+    const out: string[] = [];
+    for (let k = t.offset; k < 24 * H && out.length < 8; k += t.every) out.push(utc(k));
+    return t.every >= 24 * H ? `${utc(t.offset)}${t.every > 24 * H ? `, every ${t.every / (24 * H)} days` : ' every day'}` : out.join(', ') + (24 * H / t.every > 8 ? '…' : '');
+  };
+  const draw = () => {
+    $('[data-tl]').innerHTML = list.length ? list.map((t, i) => `<div class="tr-row">
+        <img src="../art/${esc(t.art)}/thumb.jpg" alt="" onerror="this.style.visibility='hidden'">
+        <div class="tr-t"><b>${esc(t.name)}</b> ${t.kind === 'freeroll' ? '<span class="pill ok">Free to enter</span>' : `<span class="pill">$${t.entryUsd} entry</span>`}
+          <span class="muted small">${t.games.map(gameName).join(', ')} · ${hrs(t.length)} long · $${t.guaranteeUsd.toLocaleString('en-US')} guaranteed</span>
+          <span class="muted small">Starts ${esc(starts(t))}</span></div>
+        ${w ? `<div class="row-btns"><button class="btn ghost sm" data-te="${i}">Edit</button><button class="btn ghost sm" data-td="${i}">Remove</button></div>` : ''}</div>`).join('') : '<div class="empty small">No tournaments. Add one and it starts running on its timetable.</div>';
+  };
+  page(`
+    <div class="page-h"><p class="muted">Tournaments run by themselves: each repeats on its timetable, opens for sign-up before it starts, and pays the top 10 when it ends. Banners and the lobby show only what's really on. Changes apply to the next tournaments, never to one already running.</p>
+      ${w ? `<div class="row-btns"><span class="muted small" data-tstate>${r.tours ? 'Your schedule' : 'The launch schedule'}</span><button class="btn ghost sm" data-tadd>Add tournament</button><button class="btn gold sm" data-tsave disabled>Save schedule</button></div>` : ''}</div>
+    <div class="card"><div class="tr-list" data-tl></div></div>`);
+  draw();
+  const mark = () => {
+    $('[data-tsave]')?.removeAttribute('disabled');
+    document.querySelector('[data-tstate]')!.textContent = 'Unsaved changes';
+  };
+  const edit = (i: number) => {
+    const t: TourT = i >= 0 ? list[i]! : { key: `t-${Date.now().toString(36)}`, name: 'New tournament', kind: 'cash', games: [live[0]?.id ?? ''], entryUsd: 5, guaranteeUsd: 100, credits: 1000, every: 6 * H, length: 2 * H, regOpen: 2 * H, offset: 0, art: live[0]?.id ?? '', field: [0, 0], rebuys: 2 };
+    const { panel, close } = modal(`<span class="kicker">Tournament</span><h3>${i >= 0 ? `Edit ${esc(t.name)}` : 'Add a tournament'}</h3>
+      <form class="form" data-tf>
+        <div class="pgrid">
+          <label>Name<input name="name" value="${esc(t.name)}" maxlength="40" required></label>
+          <label>Type<select name="kind"><option value="cash" ${t.kind === 'cash' ? 'selected' : ''}>Cash: players pay to enter</option><option value="freeroll" ${t.kind === 'freeroll' ? 'selected' : ''}>Freeroll: free to enter</option></select></label>
+          <label>Entry ($)<input name="entryUsd" type="number" min="0.1" step="0.1" value="${t.entryUsd || 1}"></label>
+          <label>Guaranteed prize pool ($)<input name="guaranteeUsd" type="number" min="0" step="5" value="${t.guaranteeUsd}"></label>
+          <label>Starting credits<input name="credits" type="number" min="100" step="100" value="${t.credits}"></label>
+          <label>Rebuys allowed<input name="rebuys" type="number" min="0" max="10" step="1" value="${t.rebuys}"></label>
+          <label>Repeats every (hours)<input name="every" type="number" min="0.5" step="0.5" value="${t.every / H}"></label>
+          <label>Lasts (hours)<input name="length" type="number" min="0.25" step="0.25" value="${t.length / H}"></label>
+          <label>Sign-up opens before the start (hours)<input name="regOpen" type="number" min="0" step="0.25" value="${t.regOpen / H}"></label>
+          <label>First start of the day (UTC hour)<input name="offset" type="number" min="0" max="23.75" step="0.25" value="${t.offset / H}"></label>
+        </div>
+        <label>Games played in it</label>
+        <div class="tr-games">${live.map((g) => `<label class="tr-g"><input type="checkbox" name="games" value="${esc(g.id)}" ${t.games.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/thumb.jpg" alt=""><span>${esc(g.name)}</span></label>`).join('')}</div>
+        <p class="muted small">The first game picked fronts its card and banner. Cash pools grow past the guarantee with entries (90% of entry fees). The top 10 share the pool.</p>
+        <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Done</button></div>
+      </form>`, { wide: true });
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-tf]')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target as HTMLFormElement);
+      const gs = f.getAll('games').map(String);
+      if (!gs.length) return toast('Pick at least one game', 'err');
+      const n = (k: string) => Number(f.get(k));
+      const next: TourT = { ...t, name: String(f.get('name')), kind: f.get('kind') === 'freeroll' ? 'freeroll' : 'cash', entryUsd: n('entryUsd'), guaranteeUsd: n('guaranteeUsd'), credits: n('credits'), rebuys: n('rebuys'), every: n('every') * H, length: n('length') * H, regOpen: n('regOpen') * H, offset: n('offset') * H, games: gs, art: gs[0]! };
+      if (i >= 0) list[i] = next;
+      else list.push(next);
+      close();
+      draw();
+      mark();
+    });
+  };
+  $('[data-tl]').addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const ed = t.closest<HTMLElement>('[data-te]');
+    if (ed) return edit(Number(ed.dataset.te));
+    const del = t.closest<HTMLElement>('[data-td]');
+    if (del) {
+      list.splice(Number(del.dataset.td), 1);
+      draw();
+      mark();
+    }
+  });
+  document.querySelector('[data-tadd]')?.addEventListener('click', () => edit(-1));
+  document.querySelector('[data-tsave]')?.addEventListener('click', async () => {
+    try {
+      list = await call<TourT[]>('saveTours', { tours: list });
+      document.querySelector('[data-tsave]')?.setAttribute('disabled', '');
+      document.querySelector('[data-tstate]')!.textContent = 'Saved: next tournaments use it';
+      toast('Schedule saved', 'ok');
+      draw();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+
+type AlertRow = { key: string; level: 'critical' | 'warning' | 'info'; area: string; title: string; detail: string; link: string; at: number };
+let alertArea = '';
+/** Home → Alerts: what needs a look now, most serious first, each with where to act; plus the morning summary */
+async function alertsPage() {
+  title('Alerts');
+  const [r, sum] = await Promise.all([
+    call<{ rules: Record<string, number>; alerts: AlertRow[]; counts: { critical: number; warning: number; info: number }; done: number }>('alerts'),
+    call<{ day: string; ggr: number; ggrLastWeek: number; ngr: number; profit: number; wagered: number; bonus: number; deposits: number; withdrawals: number; signups: number; ftds: number; topGames: { gameId: string; ggr: number }[]; settings: { on: boolean; to: string[]; hourUtc: number } }>('dailySummary'),
+  ]);
+  const AREAS_ = ['Money', 'Players', 'Games', 'Security', 'System', 'Marketing'];
+  const apr = await call<{ id: string; playerId: string; amount: number; usd: number; reason: string; by: string; at: number }[]>('approvals').catch(() => []);
+  const list = r.alerts.filter((a) => !alertArea || a.area === alertArea);
+  const LV: Record<string, string> = { critical: 'Act now', warning: 'Look today', info: 'For your information' };
+  const $u = (v: number) => usd(Math.round(v * M), true);
+  const chg = sum.ggrLastWeek ? (sum.ggr - sum.ggrLastWeek) / Math.abs(sum.ggrLastWeek) : 0;
+  page(`
+    <div class="page-h"><p class="muted">Everything that needs a look, worked out from live data: money, players' safety (anti-money-laundering and responsible gambling), the games' maths, sign-in attacks and the server. Mark one done once you've dealt with it; it's hidden for the whole team.</p>
+      ${can('settings:write') ? '<button class="btn ghost sm" data-al-rules>Alert rules</button>' : ''}</div>
+    <section class="kpis three">
+      <div class="kpi"><span>Act now</span><b class="${r.counts.critical ? 'neg' : ''}">${num(r.counts.critical)}</b><span class="delta muted">critical</span></div>
+      <div class="kpi"><span>Look today</span><b>${num(r.counts.warning)}</b><span class="delta muted">warnings</span></div>
+      <div class="kpi"><span>For your information</span><b>${num(r.counts.info)}</b><span class="delta muted">${num(r.done)} dealt with</span></div>
+    </section>
+    ${apr.length ? `<div class="card"><div class="card-h"><h2>Waiting for a second person</h2><span class="muted small">Balance changes from the set amount need someone other than the person who asked</span></div>
+      <table class="tbl"><tbody>${apr.map((a) => `<tr><td><b>${a.amount > 0 ? 'Add' : 'Take'} ${usd(Math.abs(Math.round(a.usd * M)))}</b><div class="muted small">“${esc(a.reason)}”</div></td><td><a class="lnk" href="#/players/${encodeURIComponent(a.playerId)}">${esc(a.playerId.split(':')[1] ?? a.playerId)}</a></td><td class="muted">Asked by ${esc(a.by)} · ${ago(a.at)}</td><td class="r nowrap">${can('wallet:adjust') ? `<button class="btn ghost sm" data-apr-no="${esc(a.id)}">Turn down</button> <button class="btn gold sm" data-apr-ok="${esc(a.id)}" ${a.by === me.email ? 'disabled title="Someone else has to approve your own request"' : ''}>Approve</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="p3-tabs" role="tablist">${['', ...AREAS_].map((a) => `<button role="tab" data-al-area="${a}" class="${a === alertArea ? 'on' : ''}">${a || 'All'} <small>${a ? r.alerts.filter((x) => x.area === a).length : r.alerts.length}</small></button>`).join('')}</div>
+    <div class="al-list">${list.length ? list.map((a) => `<div class="al al-${a.level}"><i class="al-dot" aria-hidden="true"></i>
+        <div class="al-t"><span class="al-meta">${LV[a.level]} · ${esc(a.area)} · ${ago(a.at)}</span><b>${esc(a.title)}</b><p>${esc(a.detail)}</p></div>
+        <div class="al-acts"><a class="btn ghost sm" href="${esc(a.link)}">Open</a>${can('players:write') ? `<button class="btn ghost sm" data-al-done="${esc(a.key)}">Done</button>` : ''}</div></div>`).join('') : `<div class="card"><div class="empty small">Nothing needs a look${alertArea ? ` in ${esc(alertArea)}` : ''}. New alerts appear here, and as a number next to Alerts in the menu.</div></div>`}</div>
+    <div class="card"><div class="card-h"><h2>Morning summary</h2><span class="muted small">Yesterday, ${esc(new Date(sum.day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }))} (UTC)</span></div>
+      <div class="ms-grid">
+        <div><span>GGR</span><b>${$u(sum.ggr)}</b><small class="${chg < 0 ? 'neg' : 'pos'}">${sum.ggrLastWeek ? `${chg >= 0 ? '+' : ''}${Math.round(chg * 100)}% on last week` : '—'}</small></div>
+        <div><span>Profit</span><b>${$u(sum.profit)}</b><small>after ${$u(sum.bonus)} bonuses</small></div>
+        <div><span>Wagered</span><b>${$u(sum.wagered)}</b><small>&nbsp;</small></div>
+        <div><span>Deposits</span><b>${$u(sum.deposits)}</b><small>${$u(sum.withdrawals)} withdrawn</small></div>
+        <div><span>New players</span><b>${num(sum.signups)}</b><small>${num(sum.ftds)} first deposits</small></div>
+        <div><span>Top game</span><b>${sum.topGames[0] ? esc(gameName(sum.topGames[0].gameId)) : '—'}</b><small>${sum.topGames[0] ? `${$u(sum.topGames[0].ggr)} GGR` : '&nbsp;'}</small></div>
+      </div>
+      <form class="ms-set" data-ms>
+        <label class="tgl"><input type="checkbox" name="on" ${sum.settings.on ? 'checked' : ''} ${can('settings:write') ? '' : 'disabled'}><span>Email it each morning</span></label>
+        <input name="to" value="${esc(sum.settings.to.join(', '))}" placeholder="you@rawcasino.com, partner@…" ${can('settings:write') ? '' : 'disabled'}>
+        <label class="ms-h">at <select name="hour" ${can('settings:write') ? '' : 'disabled'}>${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sum.settings.hourUtc ? 'selected' : ''}>${String(h).padStart(2, '0')}:00 UTC</option>`).join('')}</select></label>
+        ${can('settings:write') ? '<button class="btn ghost sm">Save</button>' : ''}
+      </form>
+      <p class="muted small">The email goes out once an email provider is connected (Resend or Postmark, on Render). Until then the summary is always here.</p>
+    </div>`);
+  $$('[data-apr-ok],[data-apr-no]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const ok = b.hasAttribute('data-apr-ok');
+      try {
+        await call('decideApproval', { id: b.dataset.aprOk ?? b.dataset.aprNo, approve: ok });
+        toast(ok ? 'Approved: the balance has changed' : 'Turned down', 'ok');
+        void alertsPage();
+        void refreshAlertCount();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
+  $$('[data-al-area]').forEach((b) => b.addEventListener('click', () => ((alertArea = b.dataset.alArea!), void alertsPage())));
+  $$('[data-al-done]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        await call('alertDone', { key: b.dataset.alDone });
+        b.closest('.al')?.remove();
+        void refreshAlertCount();
+        toast('Marked done', 'ok');
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
+  $('[data-ms]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
+    try {
+      await call('updateSummary', { patch: { on: f.has('on'), to: String(f.get('to') ?? '').split(/[,\s]+/).filter(Boolean), hourUtc: Number(f.get('hour')) } });
+      toast('Morning summary saved', 'ok');
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+  document.querySelector('[data-al-rules]')?.addEventListener('click', () => {
+    const R = r.rules;
+    const F: [string, string][] = [['bigWinUsd', 'A single win of at least ($)'], ['gameLossUsd', 'The casino losing on one game in 24 hours ($)'], ['ggrDropPct', 'GGR down on the same time last week (%)'], ['rtpDriftPts', 'A game paying back more than its maths by (points, over 7 days)'], ['bigDepositUsd', 'A deposit of at least ($)'], ['playerLossUsd', 'A player losing in 24 hours ($)'], ['depositsPerHour', 'Deposits in one hour by one player'], ['withdrawalWaitH', 'Withdrawals waiting longer than (hours)'], ['failedSignins', 'Failed sign-ins in an hour']];
+    const { panel, close } = modal(`<span class="kicker">Alerts</span><h3>When to alert</h3><form class="form pgrid" data-ar>${F.map(([k, l]) => `<label>${l}<input name="${k}" type="number" min="0" step="any" value="${R[k]}"></label>`).join('')}<div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save</button></div></form>`, { wide: true });
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-ar]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await call('alertRules', { patch: Object.fromEntries([...new FormData(e.target as HTMLFormElement).entries()].map(([k, v]) => [k, Number(v)])) });
+        close();
+        toast('Alert rules saved', 'ok');
+        void alertsPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+}
+
 let affRange = 30;
 type Aff = { code: string; name: string; email?: string; deal: 'revshare' | 'cpa' | 'hybrid'; revsharePct: number; cpaUsd: number; cpaMinUsd: number; active: boolean; clicks: number; createdAt: number; note?: string };
 /** Marketing → Affiliates: partners who send players, their deals, and what each one brings in and is owed */
@@ -3829,7 +4157,7 @@ async function affiliatesPage() {
   const from = to - affRange * DAY;
   const [list, rep, seo] = await Promise.all([call<Aff[]>('affiliates'), call<{ rows: { code: string; name: string; deal: string; active: boolean; clicks: number; signups: number; ftds: number; cpaFtds: number; depositsUsd: number; ggrUsd: number; bonusUsd: number; ngrUsd: number; commissionUsd: number; players: number }[]; sources: { affiliate: number; referral: number; direct: number } }>('affiliateReport', { fromTs: from, toTs: to }), call<{ siteUrl?: string }>('seo').catch(() => ({ siteUrl: '' }))]);
   const site = (seo.siteUrl || location.origin.replace(/\/admin.*$/, '')).replace(/\/$/, '');
-  const w = can('settings:write');
+  const w = can('marketing:write');
   const $u = (v: number) => usd(Math.round(v * M), true);
   const T = rep.rows.reduce((t, r) => ({ signups: t.signups + r.signups, ftds: t.ftds + r.ftds, ngr: t.ngr + r.ngrUsd, com: t.com + r.commissionUsd }), { signups: 0, ftds: 0, ngr: 0, com: 0 });
   const src = rep.sources;
@@ -3894,7 +4222,7 @@ async function affiliatesPage() {
 /** System → Site status: close the casino for maintenance, or post a notice across the top of every page */
 async function siteStatusPage() {
   title('Site status');
-  type Site = { maintenance?: { on: boolean; title: string; message: string; from?: number; backAt?: number }; notice?: { on: boolean; text: string; tone: string; startsAt?: number; endsAt?: number; link?: string } };
+  type Site = { blockedCountries?: string[]; termsVersion?: number; maintenance?: { on: boolean; title: string; message: string; from?: number; backAt?: number }; notice?: { on: boolean; text: string; tone: string; startsAt?: number; endsAt?: number; link?: string } };
   const r = await call<{ site: Site; status: { maintenance: unknown; notice: unknown } }>('siteSettings');
   const m = r.site.maintenance ?? { on: false, title: 'We’ll be right back', message: 'The casino is closed for a short while for maintenance. Your balance and bets are safe.' };
   const n = r.site.notice ?? { on: false, text: '', tone: 'warning' };
@@ -3932,6 +4260,20 @@ async function siteStatusPage() {
         </div>
         ${w ? '<div class="row-btns"><button class="btn gold sm">Save notice</button></div>' : ''}
       </form>
+    </section>
+    <section class="cols2">
+      <form class="card form" data-ssc>
+        <div class="card-h"><h2>Countries you don't serve</h2></div>
+        <p class="muted small">Visitors from these countries see a page saying the casino isn't available there, and can't sign up, sign in or play. Two-letter codes, e.g. US, FR, NL. For one game only, use Games → Who can play.</p>
+        <label>Countries<input name="countries" value="${esc((r.site.blockedCountries ?? []).join(', '))}" placeholder="None" ${dis}></label>
+        ${w ? '<div class="row-btns"><button class="btn gold sm">Save countries</button></div>' : ''}
+      </form>
+      <form class="card form" data-sst>
+        <div class="card-h"><h2>Terms of Service</h2></div>
+        <p class="muted small">Players accept the terms when they sign up. After you change them (Content → SEO &amp; guides → Terms), raise the version: every player is asked to accept the new terms on their next visit. Player 360 shows which version each player accepted.</p>
+        <p>Current version: <b>${r.site.termsVersion ?? 1}</b></p>
+        ${w ? `<div class="row-btns"><button class="btn ghost sm" data-terms-up>Ask everyone to accept again (version ${(r.site.termsVersion ?? 1) + 1})</button></div>` : ''}
+      </form>
     </section>`);
   const fm = $<HTMLFormElement>('[data-ssm]');
   const fn = $<HTMLFormElement>('[data-ssn]');
@@ -3948,6 +4290,23 @@ async function siteStatusPage() {
   };
   fm.addEventListener('submit', (e) => (e.preventDefault(), void saveM((e.submitter as HTMLElement | null)?.hasAttribute('data-ssm-on') ? true : !!m.on)));
   fm.querySelector('[data-ssm-off]')?.addEventListener('click', () => void saveM(false));
+  $('[data-ssc]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await call('updateSite', { patch: { blockedCountries: String(new FormData(e.target as HTMLFormElement).get('countries') ?? '').split(/[,\s]+/).filter(Boolean) } });
+      toast('Countries saved', 'ok');
+      void siteStatusPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+  $('[data-terms-up]')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    if (!(await confirmDialog('Every signed-in player will be asked to accept the terms again. Go ahead?', 'Ask everyone'))) return;
+    await call('updateSite', { patch: { termsVersion: (r.site.termsVersion ?? 1) + 1 } });
+    toast('Players will be asked on their next visit', 'ok');
+    void siteStatusPage();
+  });
   const prev = $('[data-ssprev]');
   fn.addEventListener('input', () => {
     const f = new FormData(fn);
@@ -4144,7 +4503,7 @@ async function depositsPage(q: URLSearchParams) {
   };
 }
 
-type MoneyRules = { twoApprovalUsd: number; minWithdrawUsd: number; cardFeePct: number; cryptoFeePct: number; bonusBudgetMonthUsd: number };
+type MoneyRules = { adjustApprovalUsd?: number; twoApprovalUsd: number; minWithdrawUsd: number; cardFeePct: number; cryptoFeePct: number; bonusBudgetMonthUsd: number };
 type Wd = { id: string; playerId: string; amountUsd: number; coin?: string; network?: string; address?: string; status: string; createdAt: number; completedAt?: number; approvals?: { by: string; at: number }[]; needsTwo?: boolean; flags?: string[]; rejectReason?: string; decidedBy?: string; txHash?: string; player: { id: string; name: string; email: string | null; kyc: string | null } | null };
 /** Money → Withdrawals: the queue to approve or reject, what to check first, and what's been decided */
 async function withdrawalsPage(q: URLSearchParams) {
@@ -4221,7 +4580,8 @@ async function withdrawalsPage(q: URLSearchParams) {
 function moneyRulesDialog(m: MoneyRules, after: () => void) {
   const { panel, close } = modal(`<span class="kicker">Money rules</span><h3>Withdrawals, fees and budget</h3>
     <form class="form pgrid" data-mr>
-      <label>Two people approve from ($)<input name="twoApprovalUsd" type="number" min="0" step="50" value="${m.twoApprovalUsd}"></label>
+      <label>Withdrawals: two people approve from ($)<input name="twoApprovalUsd" type="number" min="0" step="50" value="${m.twoApprovalUsd}"></label>
+      <label>Balance changes by staff: a second person approves from ($)<input name="adjustApprovalUsd" type="number" min="0" step="50" value="${m.adjustApprovalUsd ?? 500}"></label>
       <label>Smallest withdrawal ($)<input name="minWithdrawUsd" type="number" min="1" step="1" value="${m.minWithdrawUsd}"></label>
       <label>Card fee (%)<input name="cardFeePct" type="number" min="0" max="15" step="0.1" value="${m.cardFeePct}"></label>
       <label>Crypto fee (%)<input name="cryptoFeePct" type="number" min="0" max="10" step="0.1" value="${m.cryptoFeePct}"></label>
@@ -4378,7 +4738,7 @@ async function freeSpinsPage() {
 async function teamPage() {
   title('Team & settings');
   const [admins, set] = await Promise.all([call<SafeUser[]>('admins'), call<Settings>('settings')]);
-  const roles: Role[] = ['owner', 'admin', 'finance', 'support', 'viewer'];
+  const roles: Role[] = ['owner', 'admin', 'finance', 'marketing', 'risk', 'support', 'viewer'];
   page(`
     <section class="cols2">
       <div class="card"><div class="card-h"><h2>Team</h2>${can('admins:write') ? '<button class="btn gold sm" data-add>Add member</button>' : ''}</div>
