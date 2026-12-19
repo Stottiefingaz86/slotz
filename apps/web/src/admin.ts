@@ -101,6 +101,7 @@ const ICON: Record<string, string> = {
   lobby: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.4 3.5 8.5s-1.1 5.9-3.5 8.5c-2.4-2.6-3.5-5.4-3.5-8.5s1.1-5.9 3.5-8.5z"/>',
   bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   par: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 17v-3M12 17v-6M15 17v-4"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
@@ -137,7 +138,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -698,6 +699,109 @@ function scaleDialog(c: MMonth) {
 /** Marketing → Boosts: short windows of bigger rakeback or faster VIP progress (a page of its own, not part of Missions) */
 /** saved segments, for a boost's "For" (loaded with the Boosts page) */
 let boostSegList: SegRow[] = [];
+// ------------------------------------------------------------------ Marketing → Emails
+type EmailRow = { id: string; group: string; name: string; when: string; cat: string; locked: boolean; optional: boolean; on: boolean; edited: boolean; defaults: Record<'subject' | 'preheader' | 'heading' | 'body' | 'cta', string>; override: Partial<Record<'subject' | 'preheader' | 'heading' | 'body' | 'cta', string>> & { on?: boolean }; vars: string[]; hasCta: boolean; sent7d: number };
+const EM_FIELDS: ['subject' | 'preheader' | 'heading' | 'body' | 'cta', string, string][] = [
+  ['subject', 'Subject', 'What players see in their inbox'],
+  ['preheader', 'Preview text', 'The grey line after the subject'],
+  ['heading', 'Heading', 'Big text at the top of the email'],
+  ['body', 'Message', 'A blank line starts a new paragraph. **bold** for bold. Lines starting “- ” make a list; an emoji at the start becomes its icon'],
+  ['cta', 'Button', 'The purple button'],
+];
+let emDevice: 'desktop' | 'phone' = 'desktop';
+async function emailsPage(sel?: string) {
+  title('Emails');
+  const r = await call<{ connected: boolean; from: string; emails: EmailRow[] }>('emailTemplates');
+  const w = can('marketing:write');
+  const cur = r.emails.find((e) => e.id === sel) ?? r.emails[0]!;
+  const groups = [...new Set(r.emails.map((e) => e.group))];
+  const status = r.connected
+    ? `<div class="em-status ok">${ic('mail')}<span>Sending as <b>${esc(r.from || 'your email account')}</b>. Every notification players get in the lobby also goes out as an email.</span></div>`
+    : `<div class="em-status warn">${ic('mail')}<span><b>Email isn’t connected yet</b>, so nothing goes out. In Render → Environment add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> (a Gmail app password works), or <code>RESEND_API_KEY</code> with a verified domain.</span></div>`;
+  const rowHtml = (e: EmailRow) => `<a class="em-row ${e.id === cur.id ? 'on' : ''} ${e.on ? '' : 'off'}" href="#/emails/${esc(e.id)}"><span class="em-row-t"><b>${esc(e.name)}</b>${e.edited ? '<span class="pill">Edited</span>' : ''}<small>${esc(e.when)}</small></span><span class="em-row-r">${e.sent7d ? `<span class="muted small num">${e.sent7d.toLocaleString('en-US')} this week</span>` : ''}${e.on ? '' : '<span class="pill">Off</span>'}</span></a>`;
+  page(`
+    <div class="page-h"><p class="muted">Every email players get, in the Raw Casino look. Pick one to see it, change the words, or send yourself a test. Codes always go; players choose rewards, supercharge, tournament and tips emails in their Settings.</p></div>
+    ${status}
+    <div class="em-grid">
+      <nav class="em-list card">${groups.map((g) => `<h4>${esc(g)}</h4>${r.emails.filter((e) => e.group === g).map(rowHtml).join('')}`).join('')}</nav>
+      <section class="em-main">
+        <div class="card em-head"><div><h2>${esc(cur.name)}</h2><p class="muted small">${esc(cur.when)}${cur.sent7d ? ` · ${cur.sent7d.toLocaleString('en-US')} sent in the last 7 days` : ''}</p></div>
+          <div class="row-btns">${cur.locked ? '<span class="pill">Always sent</span>' : `<label class="em-on"><span>${cur.on ? 'On' : 'Off'}</span><span class="sw"><input type="checkbox" data-em-on ${cur.on ? 'checked' : ''} ${w ? '' : 'disabled'}><i></i></span></label>`}</div></div>
+        <div class="em-work">
+          <form class="card em-form" data-em-form>
+            ${EM_FIELDS.filter(([k]) => k !== 'cta' || cur.hasCta).map(([k, label, hint]) => `<label class="em-f"><span>${label}<small>${esc(hint)}</small></span>${k === 'body' ? `<textarea name="${k}" rows="9" ${w ? '' : 'disabled'}>${esc(cur.override[k] ?? cur.defaults[k])}</textarea>` : `<input name="${k}" value="${esc(cur.override[k] ?? cur.defaults[k])}" ${w ? '' : 'disabled'}>`}</label>`).join('')}
+            ${cur.vars.length ? `<div class="em-vars"><span class="muted small">Filled in for each player:</span>${cur.vars.map((v) => `<button type="button" class="em-var" data-em-var="${esc(v)}">{{${esc(v)}}}</button>`).join('')}</div>` : ''}
+            ${w ? `<div class="em-actions"><button class="btn gold sm" type="submit">Save</button><button class="btn ghost sm" type="button" data-em-test>Send me a test</button>${cur.edited ? '<button class="btn ghost sm" type="button" data-em-reset>Use our words</button>' : ''}</div>` : ''}
+          </form>
+          <div class="card em-prev"><div class="em-prev-h"><div class="em-inbox"><b data-em-subj></b><span data-em-pre></span></div><div class="seg" data-em-dev><button type="button" data-d="desktop" class="${emDevice === 'desktop' ? 'on' : ''}">Desktop</button><button type="button" data-d="phone" class="${emDevice === 'phone' ? 'on' : ''}">Phone</button></div></div>
+            <div class="em-frame ${emDevice}"><iframe title="Email preview" sandbox="allow-same-origin" data-em-frame></iframe></div></div>
+        </div>
+      </section>
+    </div>`);
+  const form = $<HTMLFormElement>('[data-em-form]')!;
+  const frame = $<HTMLIFrameElement>('[data-em-frame]')!;
+  const values = () => Object.fromEntries(EM_FIELDS.map(([k]) => [k, String((form.elements.namedItem(k) as HTMLInputElement | null)?.value ?? '')]));
+  let seq = 0;
+  const preview = async () => {
+    const n = ++seq;
+    const out = await call<{ subject: string; preheader: string; html: string; text: string }>('emailPreview', { id: cur.id, override: values(), site: location.origin }).catch((er) => ({ subject: errMsg(er), preheader: '', html: '', text: '' }));
+    if (n !== seq) return;
+    $('[data-em-subj]')!.textContent = out.subject;
+    $('[data-em-pre]')!.textContent = out.preheader ? ` – ${out.preheader}` : '';
+    frame.srcdoc = out.html;
+  };
+  frame.addEventListener('load', () => {
+    const d = frame.contentDocument;
+    if (d) frame.style.height = `${Math.max(480, d.documentElement.scrollHeight)}px`;
+  });
+  let t = 0;
+  form.addEventListener('input', () => {
+    clearTimeout(t);
+    t = window.setTimeout(() => void preview(), 250);
+  });
+  void preview();
+  let lastField: HTMLInputElement | HTMLTextAreaElement | null = form.querySelector('textarea');
+  form.addEventListener('focusin', (ev) => {
+    if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) lastField = ev.target;
+  });
+  $$('[data-em-var]').forEach((b) => b.addEventListener('click', () => {
+    if (!lastField || lastField.disabled) return;
+    const v = `{{${b.dataset.emVar}}}`;
+    const a = lastField.selectionStart ?? lastField.value.length, z = lastField.selectionEnd ?? a;
+    lastField.value = lastField.value.slice(0, a) + v + lastField.value.slice(z);
+    lastField.focus();
+    lastField.setSelectionRange(a + v.length, a + v.length);
+    form.dispatchEvent(new Event('input'));
+  }));
+  $$<HTMLButtonElement>('[data-em-dev] button').forEach((b) => b.addEventListener('click', () => {
+    emDevice = b.dataset.d as 'desktop' | 'phone';
+    $$('[data-em-dev] button').forEach((x) => x.classList.toggle('on', x === b));
+    const box = $('.em-frame')!;
+    box.classList.toggle('phone', emDevice === 'phone');
+    box.classList.toggle('desktop', emDevice === 'desktop');
+    void preview();
+  }));
+  const save = async (override: Record<string, unknown>, msg: string) => {
+    await call('saveEmail', { id: cur.id, override }).then(() => toast(msg, 'ok')).catch((er) => toast(errMsg(er), 'err'));
+    void emailsPage(cur.id);
+  };
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void save({ ...values(), on: cur.on }, 'Saved: new emails use these words');
+  });
+  $('[data-em-on]')?.addEventListener('change', (ev) => void save({ ...cur.override, on: (ev.target as HTMLInputElement).checked }, (ev.target as HTMLInputElement).checked ? `${cur.name}: on` : `${cur.name}: off, players won’t get it`));
+  $('[data-em-reset]')?.addEventListener('click', async () => {
+    if (!(await confirmDialog('Go back to our wording for this email?', 'Use our words'))) return;
+    void save({ on: cur.on }, 'Back to our wording');
+  });
+  $('[data-em-test]')?.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    await call<{ to: string }>('testEmail', { id: cur.id, override: values() }).then((x) => toast(`Test sent to ${x.to}`, 'ok')).catch((er) => toast(errMsg(er), 'err'));
+    b.disabled = false;
+  });
+}
+
 async function boostsPage() {
   title('Boosts');
   boostSegList = (await call<{ total: number; segments: SegRow[] }>('segments').catch(() => ({ total: 0, segments: [] as SegRow[] }))).segments;
@@ -1554,7 +1658,7 @@ function segmentDialog(sg: SegRow | null) {
   });
 }
 
-type Cmp = { id: string; name: string; kind: 'deposit' | 'inactive' | 'now'; segmentId?: string; depositNo?: number; minUsd?: number; inactiveDays?: number; reward: { type: 'cash'; usd?: number; pct?: number; capUsd?: number } | { type: 'spins'; gameIds: string[]; count: number; betUsd: number; days: number }; startsAt?: number; endsAt?: number; status: 'active' | 'paused' | 'ended'; createdAt: number; by: string; sentAt?: number; stats: { players: number; cashUsd: number; spins: number } };
+type Cmp = { id: string; name: string; kind: 'deposit' | 'inactive' | 'now'; segmentId?: string; depositNo?: number; minUsd?: number; inactiveDays?: number; reward: { type: 'cash'; usd?: number; pct?: number; capUsd?: number } | { type: 'spins'; gameIds: string[]; count: number; betUsd: number; days: number }; startsAt?: number; endsAt?: number; status: 'active' | 'paused' | 'ended'; createdAt: number; by: string; sentAt?: number; emailOff?: boolean; stats: { players: number; cashUsd: number; spins: number; emailed?: number } };
 const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 const cmpWhen = (c: Cmp) => (c.kind === 'deposit' ? `On their ${ORD[c.depositNo ?? 1]} deposit${c.minUsd ? ` of $${num(c.minUsd)}+` : ''}` : c.kind === 'inactive' ? `After ${c.inactiveDays} days without playing` : c.sentAt ? `Sent ${dateTime(c.sentAt)}` : 'Sent once, when you press Send');
 const cmpReward = (c: Cmp) => (c.reward.type === 'spins' ? `${c.reward.count} free ${c.reward.gameIds.every((id) => BOOKLESS_MECHANICS.includes(games.find((g) => g.id === id)?.mechanic ?? '')) ? 'bets' : 'spins'} at $${c.reward.betUsd} on ${c.reward.gameIds.map(gameName).join(', ')}` : c.reward.pct ? `${c.reward.pct}% match up to $${num(c.reward.capUsd ?? 0)}` : `$${num(c.reward.usd ?? 0)} cash`);
@@ -1602,7 +1706,7 @@ async function campaignsPage() {
     const c = r.campaign;
     const row = (k: string, v: string, d: string) => `<div class="sx-row"><span class="sx-t"><b>${k}</b><small>${d}</small></span><b class="num">${v}</b></div>`;
     const { panel, close } = modal(`<div class="sx"><div class="lo sx-head"><span class="lo-ic">${ic('reports')}</span><h2>${esc(c.name)}</h2><p>${esc(cmpWhen(c))} · ${esc(segName(c.segmentId))} · ${esc(cmpReward(c))}</p></div>
-      <section class="sx-group">${row('Players who got it', num(r.players), 'Once each')}${row('Cash given', `$${c.stats.cashUsd.toLocaleString('en-US')}`, 'Counts as bonus cost')}${row('Free spins given', num(c.stats.spins), 'What they paid out shows in Bonus cost')}</section>
+      <section class="sx-group">${row('Players who got it', num(r.players), 'Once each')}${row('Cash given', `$${c.stats.cashUsd.toLocaleString('en-US')}`, 'Counts as bonus cost')}${row('Free spins given', num(c.stats.spins), 'What they paid out shows in Bonus cost')}${row('Emailed', num(c.stats.emailed ?? 0), c.emailOff ? 'Email is off for this campaign' : 'Players who turned reward emails off are skipped')}</section>
       <section class="sx-group">${row('Played since', r.players ? `${num(r.playedSince)} (${pct(r.playedSince / r.players)})` : '—', 'Played a real-money round after getting it')}${row('Deposited since', r.players ? `${num(r.depositedSince)} (${pct(r.depositedSince / r.players)})` : '—', `Their latest deposits add up to $${r.lastDepositsUsd.toLocaleString('en-US')}`)}</section>
       <div class="lo-btns one"><button class="lo-cancel" data-x>Close</button></div></div>`);
     panel.classList.add('sx-panel');
@@ -1633,6 +1737,7 @@ function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[]
       <section class="sx-group" data-rp="cash">${nrow('usd', 'Cash', 'Paid onto their balance', '$', r && r.type === 'cash' && r.usd ? r.usd : 10)}</section>
       <section class="sx-group sx-stack" data-rp="spins" hidden><h4>Games</h4><div class="gf-games">${ok.map((g) => `<label class="gf-g"><input type="checkbox" name="g" value="${esc(g.id)}" ${sel.includes(g.id) ? 'checked' : ''}><img src="../art/${esc(g.id)}/tile.png" alt="" data-fb="../art/${esc(g.id)}/thumb.jpg"><span>${esc(g.name)}</span></label>`).join('')}</div></section>
       <section class="sx-group" data-rp="spins" hidden>${nrow('count', 'How many', 'Spins or bets', '×', r && r.type === 'spins' ? r.count : 20, 'min="1" max="500" step="1"')}${nrow('betUsd', 'Value of each', 'The bet each one plays at', '$', r && r.type === 'spins' ? r.betUsd : 0.5)}${nrow('days', 'Expires after', 'Unused ones disappear', 'days', r && r.type === 'spins' ? r.days : 7, 'min="1" max="90" step="1"')}</section>
+      <section class="sx-group"><label class="sx-row"><span class="sx-t"><b>Email them about it</b><small>Uses the Campaign gift email (Marketing → Emails). Players who turned reward emails off don’t get it</small></span><span class="sw"><input type="checkbox" name="email" ${d?.emailOff ? '' : 'checked'}><i></i></span></label></section>
       <section class="sx-group sx-stack" data-kp-dates><h4>When it runs (optional)</h4><div class="sx-two"><label>From<input type="date" name="from" value="${day(d?.startsAt)}"></label><label>Until<input type="date" name="until" value="${day(d?.endsAt)}"></label></div></section>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${c ? 'Save' : 'Create campaign'}</button></div>
     </form>`);
@@ -1660,7 +1765,7 @@ function campaignDialog(c: Cmp | null, segs: { total: number; segments: SegRow[]
     const reward = rtype === 'spins' ? { type: 'spins', gameIds: f.getAll('g').map(String), count: n('count'), betUsd: n('betUsd'), days: n('days') } : { type: 'cash', usd: n('usd') };
     const date = (k: string, end = false) => (f.get(k) ? new Date(`${f.get(k)}T${end ? '23:59:59' : '00:00:00'}`).getTime() : undefined);
     try {
-      await call('saveCampaign', { campaign: { id: c?.id, name: f.get('name'), kind, segmentId: f.get('segmentId') || undefined, depositNo: n('depositNo'), minUsd: n('minUsd'), inactiveDays: n('inactiveDays'), reward, startsAt: kind === 'now' ? undefined : date('from'), endsAt: kind === 'now' ? undefined : date('until', true) } });
+      await call('saveCampaign', { campaign: { id: c?.id, name: f.get('name'), kind, segmentId: f.get('segmentId') || undefined, depositNo: n('depositNo'), minUsd: n('minUsd'), inactiveDays: n('inactiveDays'), reward, emailOff: !f.get('email'), startsAt: kind === 'now' ? undefined : date('from'), endsAt: kind === 'now' ? undefined : date('until', true) } });
       close();
       toast(c ? 'Campaign saved' : kind === 'now' ? 'Campaign ready: press Send when you want it to go out' : 'Campaign running', 'ok');
       void (after ? after() : campaignsPage());
@@ -2007,6 +2112,7 @@ async function route() {
     else if (page === 'missions') await missionsPage();
     else if (page === 'boosts' && id) await boostReportPage(id);
     else if (page === 'boosts') await boostsPage();
+    else if (page === 'emails') await emailsPage(id);
     else if (page === 'rain') await rainPage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();

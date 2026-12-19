@@ -270,6 +270,7 @@ export interface RenderCtx {
 }
 export interface Rendered {
   subject: string;
+  preheader: string;
   html: string;
   text: string;
 }
@@ -356,7 +357,7 @@ export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: 
     ? `You’re getting this because it’s about your Raw Casino ${catWord[d.cat]}.`
     : `You’re getting ${catWord[d.cat]} emails from Raw Casino. <a href="${escHtml(ctx.unsubUrl ?? settings)}" style="color:${C.text2};text-decoration:underline">Turn these off</a> or <a href="${escHtml(settings)}" style="color:${C.text2};text-decoration:underline">choose your emails</a>.`;
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escHtml(subject)}</title>
-<style>body{margin:0;padding:0;background:${C.bg}}a{color:${C.text2}}@media (max-width:520px){.wrap{padding:16px 8px!important}.pad{padding:24px 20px!important}.hero{height:200px!important;background-position:72% center!important}.hero-in{padding:22px 20px!important}.hero-h{font-size:25px!important;max-width:230px!important}}</style></head>
+<style>body{margin:0;padding:0;background:${C.bg}}a{color:${C.text2}}@media (max-width:520px){.wrap{padding:16px 8px!important}.pad{padding:24px 20px!important}.hero{height:200px!important;background-position:72% center!important${heroPath ? `;background-image:linear-gradient(90deg,rgba(14,19,24,.92),rgba(14,19,24,.6) 55%,rgba(14,19,24,.05)),url('${escHtml(abs(ctx, heroPath))}')!important` : ''}}.hero-in{padding:22px 20px!important}.hero-h{font-size:25px!important;max-width:230px!important}}</style></head>
 <body style="margin:0;padding:0;background:${C.bg}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.bg}">${escHtml(pre)}${'&#8204;&nbsp;'.repeat(40)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.bg}" style="background:${C.bg}"><tr><td class="wrap" align="center" style="padding:32px 12px">
@@ -381,7 +382,7 @@ export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: 
   if (cta && linkRaw !== undefined) t.push(`${cta}: ${href}`, '');
   if (d.note && filled(d.note, v)) t.push(plain(d.note, v), '');
   t.push('—', ALWAYS_SENT.includes(d.cat) ? `Raw Casino · 18+ · Play responsibly` : `Turn these emails off: ${ctx.unsubUrl ?? settings}`);
-  return { subject, html, text: t.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n' };
+  return { subject, preheader: pre, html, text: t.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n' };
 }
 
 /** "482913" → "482 913" (easier to read in the subject line) */

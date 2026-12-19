@@ -8476,7 +8476,7 @@ export class Platform {
       depositNo: kind === 'deposit' ? Math.min(10, Math.max(1, Math.floor(Number(input.depositNo ?? 1)))) : undefined,
       minUsd: kind === 'deposit' ? Math.max(0, Number(input.minUsd ?? 0)) : undefined,
       inactiveDays: kind === 'inactive' ? Math.min(365, Math.max(3, Math.floor(Number(input.inactiveDays ?? 14)))) : undefined,
-      reward, startsAt: input.startsAt ? Number(input.startsAt) : undefined, endsAt: input.endsAt ? Number(input.endsAt) : undefined,
+      reward, emailOff: input.emailOff === true ? true : undefined, startsAt: input.startsAt ? Number(input.startsAt) : undefined, endsAt: input.endsAt ? Number(input.endsAt) : undefined,
       status: prev?.status ?? (kind === 'now' ? 'paused' : 'active'), createdAt: prev?.createdAt ?? this.now(), by: prev?.by ?? actor, sentAt: prev?.sentAt,
       stats: prev?.stats ?? { players: 0, cashUsd: 0, spins: 0 },
     };
