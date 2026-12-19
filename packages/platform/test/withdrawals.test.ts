@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DemoBookSource } from '../src/books.js';
-import { HOUSE } from '../src/dispatch.js';
+import { dispatch, HOUSE } from '../src/dispatch.js';
 import { Platform } from '../src/platform.js';
 import { MemoryStore } from '../src/store.js';
 import { MICRO } from '../src/types.js';
@@ -70,5 +70,18 @@ describe('VIP levels set by staff', () => {
     expect(r.name).toBe('Platinum');
     const p360 = (await p.player360(id)) as { vip: { level: string } };
     expect(p360.vip.level).toBe('Platinum');
+  });
+});
+
+describe('site status', () => {
+  it('maintenance closes play and money but not the lobby’s pages; a notice shows only in its window', async () => {
+    const p = await setup();
+    await p.updateSite({ maintenance: { on: true, title: '', message: '' } }, 'boss');
+    await expect(dispatch(p, 'lobby', 'withdraw', { playerId: ext, amountUsd: 20, address: ADDR })).rejects.toThrow(/maintenance/);
+    expect((await dispatch(p, 'lobby', 'siteStatus', {})) as { maintenance: unknown }).toMatchObject({ maintenance: { title: 'We’ll be right back' } });
+    await p.updateSite({ maintenance: { on: false, title: '', message: '' }, notice: { on: true, text: 'Down Tuesday 2am', tone: 'warning', startsAt: Date.now() + 3_600_000 } }, 'boss');
+    expect((await p.siteStatus()).notice).toBeNull();
+    await p.updateSite({ notice: { on: true, text: 'Down Tuesday 2am', tone: 'warning' } }, 'boss');
+    expect((await p.siteStatus()).notice?.text).toBe('Down Tuesday 2am');
   });
 });

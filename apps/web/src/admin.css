@@ -1166,3 +1166,22 @@ body.bo .rw-map span { color: var(--muted); }
 /* number boxes: no browser up/down arrows (type the number; arrow keys still step it) */
 body.bo input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 body.bo input[type="number"]::-webkit-inner-spin-button, body.bo input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* where the data comes from: a small quiet label, one line */
+body.bo .demo-flag { flex: none; flex-wrap: nowrap; white-space: nowrap; font-family: inherit; font-size: 12px; letter-spacing: 0; padding: 4px 10px; color: var(--muted); border-color: var(--line); background: none; }
+body.bo .demo-flag::before { width: 6px; height: 6px; box-shadow: none; background: var(--muted); }
+body.bo .demo-flag.live { color: var(--text-2); border-color: var(--line); }
+body.bo .demo-flag.live::before { background: #59dc9c; box-shadow: none; }
+
+/* System → Site status */
+body.bo .ss-state { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 18px; }
+body.bo .ss-state i { width: 10px; height: 10px; border-radius: 50%; background: #59dc9c; flex: none; }
+body.bo .ss-state.down { border-color: rgba(242, 85, 90, .35); background: rgba(242, 85, 90, .06); }
+body.bo .ss-state.down i { background: #f47478; }
+body.bo .ss-state b { display: block; font-weight: 600; }
+body.bo .ss-state span { color: var(--muted); font-size: 13px; }
+body.bo .ss-prev { padding: 10px 14px; border-radius: 8px; text-align: center; font-size: 13px; font-weight: 600; background: #2a2f38; color: #fff; margin: 4px 0 6px; }
+body.bo .ss-prev.t-warning { background: #5a3d12; color: #ffe1b0; }
+body.bo .ss-prev.t-success { background: #144a32; color: #c9f5de; }
+body.bo .btn.danger { background: rgba(242, 85, 90, .14); color: #f47478; border: 1px solid rgba(242, 85, 90, .35); }
+body.bo [data-ssn] .pgrid, body.bo [data-ssm] .pgrid { grid-template-columns: 1fr 1fr; }

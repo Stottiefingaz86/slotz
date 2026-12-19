@@ -123,7 +123,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['content', 'Lobby layout', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, rakeback, VIP, race and free spins', pages: [['promos', 'Promotions & VIP', 'gift'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
-  { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
+  { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
   { id: 'partners', label: 'Partners', icon: 'operators', blurb: 'Casinos running our games', hidden: true, pages: [['operators', 'Operators', 'operators'], ['recon', 'Reconciliation', 'recon'], ['developers', 'API & SDKs', 'code']] },
@@ -265,7 +265,7 @@ function layout() {
     <header class="bar">
       <button class="menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
       <h1 data-title></h1>
-      ${api.kind !== 'browser' ? '<span class="demo-flag live">Live · RGS server</span>' : siteMode() === 'real' ? '<span class="demo-flag live" title="Real accounts and real activity only, stored in this browser until the server is hosted">Beta · in this browser</span>' : '<span class="demo-flag" title="Seeded demo activity, stored in this browser">Demo data · in-browser RGS</span>'}
+      ${api.kind !== 'browser' ? '<span class="demo-flag live">Live</span>' : siteMode() === 'real' ? '<span class="demo-flag" title="Real accounts, saved in this browser only until the server is set up">Saved in this browser</span>' : '<span class="demo-flag" title="Made-up players and bets for trying things out">Demo data</span>'}
     </header>
     <div class="filters" data-filters></div>
     <main class="page" data-page></main>
@@ -344,6 +344,7 @@ async function route() {
     else if (page === 'gameperf') await gamePerfPage();
     else if (page === 'health') await healthPage();
     else if (page === 'security') await securityPage();
+    else if (page === 'sitestatus') await siteStatusPage();
     else if (page === 'risk') await riskPage(q);
     else if (page === 'footer') await footerPage();
     else if (page === 'retention') await retentionPage();
@@ -3663,6 +3664,82 @@ async function healthPage() {
       void healthPage();
     }),
   );
+}
+
+/** System → Site status: close the casino for maintenance, or post a notice across the top of every page */
+async function siteStatusPage() {
+  title('Site status');
+  type Site = { maintenance?: { on: boolean; title: string; message: string; from?: number; backAt?: number }; notice?: { on: boolean; text: string; tone: string; startsAt?: number; endsAt?: number; link?: string } };
+  const r = await call<{ site: Site; status: { maintenance: unknown; notice: unknown } }>('siteSettings');
+  const m = r.site.maintenance ?? { on: false, title: 'We’ll be right back', message: 'The casino is closed for a short while for maintenance. Your balance and bets are safe.' };
+  const n = r.site.notice ?? { on: false, text: '', tone: 'warning' };
+  const w = can('settings:write');
+  const dis = w ? '' : 'disabled';
+  // datetime-local wants local time without a zone
+  const dt = (t?: number) => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '');
+  const parse = (v: FormDataEntryValue | null) => (v ? new Date(String(v)).getTime() : undefined);
+  const live = !!r.status.maintenance;
+  page(`
+    <div class="page-h"><p class="muted">Close the casino for maintenance, or show everyone a notice at the top of every page, like planned downtime. Changes reach players within a minute.</p></div>
+    <div class="ss-state ${live ? 'down' : 'up'}"><i></i><div><b>${live ? 'The casino is closed for maintenance' : 'The casino is open'}</b><span>${live ? 'Players see the maintenance page. They can’t sign in, play, deposit or withdraw. The back office still works.' : r.status.notice ? 'A notice is showing at the top of every page.' : 'No notice is showing.'}</span></div></div>
+    <section class="cols2">
+      <form class="card form" data-ssm>
+        <div class="card-h"><h2>Maintenance</h2></div>
+        <p class="muted small">Closes the whole casino and shows this page instead. Balances aren't touched; anyone mid-game finishes their round when it reopens.</p>
+        <label>Title<input name="title" value="${esc(m.title)}" maxlength="80" ${dis}></label>
+        <label>Message<textarea name="message" rows="3" maxlength="400" ${dis}>${esc(m.message)}</textarea></label>
+        <div class="pgrid">
+          <label>Start <small>leave empty to close now</small><input type="datetime-local" name="from" value="${dt(m.from)}" ${dis}></label>
+          <label>Back around <small>shown to players</small><input type="datetime-local" name="backAt" value="${dt(m.backAt)}" ${dis}></label>
+        </div>
+        ${w ? `<div class="row-btns">${m.on ? '<button type="button" class="btn gold sm" data-ssm-off>Open the casino again</button><button class="btn ghost sm">Save changes</button>' : '<button class="btn sm danger" data-ssm-on>Close for maintenance</button>'}</div>` : ''}
+      </form>
+      <form class="card form" data-ssn>
+        <div class="card-h"><h2>Notice</h2><label class="tgl"><input type="checkbox" name="on" ${n.on ? 'checked' : ''} ${dis}><span>${n.on ? 'Showing' : 'Off'}</span></label></div>
+        <p class="muted small">A strip across the top of every page. Players can hide it.</p>
+        <div class="ss-prev t-${esc(n.tone)}" data-ssprev>${esc(n.text || 'Your notice shows here')}</div>
+        <label>Text<input name="text" value="${esc(n.text)}" maxlength="200" placeholder="e.g. Scheduled maintenance on Tuesday 02:00–03:00 UTC" ${dis}></label>
+        <div class="pgrid">
+          <label>Colour<select name="tone" ${dis}>${[['warning', 'Amber: a warning'], ['info', 'Grey: information'], ['success', 'Green: good news']].map(([v, l]) => `<option value="${v}" ${n.tone === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Link <small>optional</small><input name="link" value="${esc(n.link ?? '')}" placeholder="/promotions or https://…" ${dis}></label>
+          <label>Show from <small>empty: now</small><input type="datetime-local" name="startsAt" value="${dt(n.startsAt)}" ${dis}></label>
+          <label>Until <small>empty: until switched off</small><input type="datetime-local" name="endsAt" value="${dt(n.endsAt)}" ${dis}></label>
+        </div>
+        ${w ? '<div class="row-btns"><button class="btn gold sm">Save notice</button></div>' : ''}
+      </form>
+    </section>`);
+  const fm = $<HTMLFormElement>('[data-ssm]');
+  const fn = $<HTMLFormElement>('[data-ssn]');
+  const saveM = async (on: boolean) => {
+    const f = new FormData(fm);
+    if (on && !(await confirmDialog(parse(f.get('from')) ? 'Schedule maintenance? The casino closes at the start time.' : 'Close the casino now? Players see the maintenance page straight away.', on ? 'Close it' : 'Save'))) return;
+    try {
+      await call('updateSite', { patch: { maintenance: { on, title: f.get('title'), message: f.get('message'), from: parse(f.get('from')), backAt: parse(f.get('backAt')) } } });
+      toast(on ? 'Maintenance is set' : 'The casino is open again', 'ok');
+      void siteStatusPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  };
+  fm.addEventListener('submit', (e) => (e.preventDefault(), void saveM((e.submitter as HTMLElement | null)?.hasAttribute('data-ssm-on') ? true : !!m.on)));
+  fm.querySelector('[data-ssm-off]')?.addEventListener('click', () => void saveM(false));
+  const prev = $('[data-ssprev]');
+  fn.addEventListener('input', () => {
+    const f = new FormData(fn);
+    prev.textContent = String(f.get('text') || 'Your notice shows here');
+    prev.className = `ss-prev t-${f.get('tone')}`;
+  });
+  fn.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(fn);
+    try {
+      await call('updateSite', { patch: { notice: { on: f.has('on'), text: f.get('text'), tone: f.get('tone'), link: f.get('link'), startsAt: parse(f.get('startsAt')), endsAt: parse(f.get('endsAt')) } } });
+      toast(f.has('on') ? 'Notice saved: players see it within a minute' : 'Notice saved (off)', 'ok');
+      void siteStatusPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
 }
 
 /** System → Security: who can get into the back office, from where, and who's been trying to get in */

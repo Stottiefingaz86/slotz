@@ -219,6 +219,7 @@ const STATUS: Record<string, number> = {
   WALLET_ERROR: 502,
   RATE_LIMITED: 429,
   TFA_REQUIRED: 401,
+  MAINTENANCE: 503,
   REAUTH_REQUIRED: 401,
 };
 

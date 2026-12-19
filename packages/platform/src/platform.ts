@@ -5216,6 +5216,50 @@ export class Platform {
     await this.store.del('adminSessions', token);
   }
 
+  /** what players see right now: is the casino closed for maintenance, and is there a notice to show */
+  async siteStatus() {
+    const site = (await this.settings()).site ?? {};
+    const now = this.now();
+    const m = site.maintenance;
+    const n = site.notice;
+    const closed = !!m?.on && (!m.from || m.from <= now);
+    const showNotice = !!n?.on && !!n.text && (!n.startsAt || n.startsAt <= now) && (!n.endsAt || n.endsAt > now);
+    return {
+      maintenance: closed ? { title: m!.title, message: m!.message, backAt: m!.backAt ?? null } : null,
+      notice: showNotice ? { text: n!.text, tone: n!.tone, link: n!.link ?? null, endsAt: n!.endsAt ?? null } : null,
+    };
+  }
+  /** System → Site status: maintenance and the notice strip; saved, checked and audited */
+  async updateSite(patch: NonNullable<Settings['site']>, actor: string) {
+    const cur = await this.settings();
+    const next = { ...(cur.site ?? {}) };
+    const t = (v: unknown, max: number, what: string) => {
+      const x = String(v ?? '').trim();
+      if (x.length > max) throw new PlatformError('BAD_REQUEST', `${what}: ${max} characters at most`);
+      return x;
+    };
+    const ts = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : Number.isFinite(Number(v)) ? Number(v) : undefined);
+    if (patch.maintenance) {
+      const m = patch.maintenance;
+      next.maintenance = { on: !!m.on, title: t(m.title, 80, 'Title') || 'We’ll be right back', message: t(m.message, 400, 'Message') || 'The casino is closed for maintenance. Your balance is safe.', from: ts(m.from), backAt: ts(m.backAt) };
+    }
+    if (patch.notice) {
+      const n = patch.notice;
+      const text = t(n.text, 200, 'Notice');
+      if (n.on && !text) throw new PlatformError('BAD_REQUEST', 'Write the notice first');
+      const link = t(n.link, 300, 'Link');
+      if (link && !/^(https:\/\/|\/)[^\s"'<>]*$/.test(link)) throw new PlatformError('BAD_REQUEST', 'Link: an https address or a page like /promotions');
+      next.notice = { on: !!n.on, text, tone: (['info', 'warning', 'success'] as const).includes(n.tone) ? n.tone : 'info', startsAt: ts(n.startsAt), endsAt: ts(n.endsAt), link: link || undefined };
+    }
+    await this.store.put('settings', { ...cur, site: next, id: 'global' });
+    await this.audit(actor, 'site.update', 'settings', { maintenance: next.maintenance?.on, notice: next.notice?.on });
+    return { site: next, status: await this.siteStatus() };
+  }
+  /** during maintenance players can't sign in, play or move money */
+  async assertOpen() {
+    if ((await this.siteStatus()).maintenance) throw new PlatformError('MAINTENANCE', 'The casino is closed for maintenance. Please try again soon.');
+  }
+
   /** System → Security: who can get in, from where, and who's been trying */
   async securityOverview(myToken?: string, meta: ReqMeta = {}) {
     const now = this.now();

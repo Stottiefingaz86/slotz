@@ -91,6 +91,7 @@ const lobby: Record<string, Handler> = {
   chatReport: (p, a) => p.chatReport(HOUSE, String(a.playerId), String(a.about ?? ''), String(a.text ?? ''), String(a.why ?? '')),
   rainJoin: (p, a) => p.rainJoin(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   content: async (p) => p.content(),
+  siteStatus: async (p) => p.siteStatus(),
   seo: async (p) => p.seo(),
   rainClaim: (p, a) => p.rainClaim(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.id ?? '')),
   chatSpend: (p, a) => p.chatSpend(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.kind === 'tip' ? 'tip' : 'rain', Number(a.amountUsd), String(a.to ?? 'chat')),
@@ -265,6 +266,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   moneyRules: A('settings:write', (p, a, c) => p.updateMoneyRules((a.patch ?? {}) as Record<string, number>, c.user!.email)),
   liability: A('read', (p) => p.liability()),
   profitLoss: A('read', (p, a) => p.profitLoss(Number(a.fromTs), Number(a.toTs))),
+  siteSettings: A('read', async (p) => ({ site: (await p.settings()).site ?? {}, status: await p.siteStatus() })),
+  updateSite: A('settings:write', (p, a, c) => p.updateSite((a.patch ?? {}) as never, c.user!.email)),
   riskOverview: A('read', (p, a) => p.riskOverview({ bigWinUsd: a.bigWinUsd ? Number(a.bigWinUsd) : undefined, days: a.days ? Number(a.days) : undefined })),
   playerResetLink: A('players:write', (p, a, c) => p.playerResetLink(String(a.id), c.user!.email)),
   /** Player 360: the whole account on one page */
@@ -443,6 +446,8 @@ async function lobbyAuth(p: Platform, method: string, args: Args, token: string 
 const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = { game, lobby, admin };
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
+/** what the lobby may still ask while the casino is closed for maintenance */
+const LOBBY_READ_IN_MAINTENANCE = new Set(['siteStatus', 'content', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
 /** staff whose session still needs a second factor can only reach these */
 const MFA_SETUP = new Set(['me', 'tfa', 'passkeys', 'passkeyOptions', 'passkeyAdd', 'logout']);
 
@@ -455,6 +460,8 @@ export async function dispatch(p: Platform, scope: Scope, method: string, args: 
   if (scope === 'admin' && method === 'setupOwner') return p.setupOwner({ email: String(args.email ?? ''), name: String(args.name ?? ''), password: String(args.password ?? '') });
   const h = SCOPES[scope]?.[method];
   if (!h) throw new PlatformError('NOT_FOUND', `${scope}.${method}`);
+  // maintenance: the lobby can still read what it shows (content, the status itself); nothing that signs in, plays or moves money
+  if ((scope === 'lobby' && !LOBBY_READ_IN_MAINTENANCE.has(method)) || scope === 'game') await p.assertOpen();
   if (scope === 'lobby' && p.playerAuth && !['register', 'login', 'passkeyLogin', 'passkeyLoginOptions'].includes(method)) args = await lobbyAuth(p, method, args, token);
   const ctx: { user?: SafeUser; token?: string; meta: ReqMeta } = { token, meta };
   if (scope === 'admin') {

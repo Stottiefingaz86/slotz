@@ -4410,6 +4410,41 @@ function hidePreload() {
   }, wait);
 }
 
+type SiteStatus = { maintenance: { title: string; message: string; backAt: number | null } | null; notice: { text: string; tone: 'info' | 'warning' | 'success'; link: string | null; endsAt: number | null } | null };
+/** the whole site closed for maintenance (System → Site status in the back office) */
+function maintenancePage(m: NonNullable<SiteStatus['maintenance']>) {
+  document.body.classList.add('maint-on');
+  const back = m.backAt ? new Date(m.backAt).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  $('#app').innerHTML = `<main class="maint"><img class="maint-logo" src="${esc(state.logo)}" alt="${esc(state.studio)}">
+    <h1>${esc(m.title)}</h1><p>${esc(m.message)}</p>${back ? `<p class="maint-back">Back around ${esc(back)}</p>` : ''}
+    <button class="maint-retry" data-maint-retry>Try again</button></main>`;
+  document.querySelector('[data-maint-retry]')?.addEventListener('click', () => location.reload());
+  // reopens by itself once staff switch maintenance off
+  setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => !x.maintenance && location.reload()).catch(() => undefined), 30_000);
+}
+/** a notice across the top of every page: planned downtime, a new game, anything staff want everyone to see */
+function siteNotice(n: SiteStatus['notice']) {
+  let bar = document.querySelector<HTMLElement>('[data-site-notice]');
+  const key = n ? `${n.text}|${n.endsAt ?? ''}` : '';
+  if (!n || store.get('noticeHidden', '') === key) {
+    bar?.remove();
+    document.body.classList.remove('has-notice');
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.dataset.siteNotice = '';
+    document.body.prepend(bar);
+  }
+  bar.className = `site-notice t-${n.tone}`;
+  const link = n.link ? (n.link.startsWith('/') ? ` <a href="${esc(n.link)}">See more</a>` : ` <a href="${esc(n.link)}" target="_blank" rel="noopener">See more</a>`) : '';
+  bar.innerHTML = `<span>${esc(n.text)}${link}</span><button aria-label="Hide this notice" data-notice-x>×</button>`;
+  document.body.classList.add('has-notice');
+  bar.querySelector('[data-notice-x]')!.addEventListener('click', () => {
+    store.set('noticeHidden', key);
+    siteNotice(null);
+  });
+}
 async function boot() {
   lockZoom();
   pressFeedback();
@@ -4460,6 +4495,11 @@ async function boot() {
     state.mark = /^(data:|https?:)/.test(mk) ? mk : `./${mk}`;
     state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
   }
+  // closed for maintenance: a page of its own and nothing else; a notice shows as a strip across the top
+  const site = await state.api.call<SiteStatus>('lobby', 'siteStatus').catch(() => null);
+  if (site?.maintenance) return maintenancePage(site.maintenance);
+  siteNotice(site?.notice ?? null);
+  setInterval(() => void state.api.call<SiteStatus>('lobby', 'siteStatus').then((x) => (x.maintenance ? location.reload() : siteNotice(x.notice))).catch(() => undefined), 60_000);
   // scratch cards always come last in every row
   state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
   // one balance, in dollars: players can deposit in crypto, but the balance (and every bet) is shown in $

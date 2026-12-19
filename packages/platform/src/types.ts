@@ -741,6 +741,15 @@ export interface Settings {
   id: 'global';
   /** sign-in protection for the back office: staff may only sign in from these addresses (empty: anywhere), and how long an idle session lasts */
   security?: { staffIps?: string[]; idleMin?: number };
+  /**
+   * The site's status, set in System → Site status. Maintenance closes the casino to players (a maintenance page; no
+   * sign-ins, bets, deposits or withdrawals) from `from` (now if unset) until it's switched off. A notice is a strip
+   * across the top of every page between its start and end, e.g. planned downtime.
+   */
+  site?: {
+    maintenance?: { on: boolean; title: string; message: string; from?: number; backAt?: number };
+    notice?: { on: boolean; text: string; tone: 'info' | 'warning' | 'success'; startsAt?: number; endsAt?: number; link?: string };
+  };
   /** money rules: withdrawals at or above twoApprovalUsd need two different staff; payment fees for profit and loss */
   money?: { twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
@@ -838,6 +847,7 @@ export class PlatformError extends Error {
       | 'BAD_SIGNATURE'
       /** signing in needs the code from the authenticator app */
       | 'TFA_REQUIRED'
+      | 'MAINTENANCE'
       /** a sensitive change: confirm with your password (and 2-step code), or a passkey */
       | 'REAUTH_REQUIRED'
       | 'RATE_LIMITED',
