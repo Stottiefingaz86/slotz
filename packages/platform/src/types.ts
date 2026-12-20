@@ -762,8 +762,10 @@ export interface RaffleDraw {
   serverSeed: string;
   serverSeedHash: string;
   /** five minutes before the draw: players were told it's about to happen */
-  /** when the "draws in an hour" email went to ticket holders */
+  /** when the "draws in an hour" reminder went to ticket holders, to how many, and how many of them got the email */
   soonAt?: number;
+  soonHolders?: number;
+  soonSent?: number;
   calledAt?: number;
   results?: { ticket: number; playerId: string; name: string; amountUsd: number; paid: boolean }[];
   players?: number;

@@ -3548,8 +3548,8 @@ async function checkInbox() {
       if (m.kind === 'tip') void refreshBalance();
       if (m.kind === 'raffle') {
         void loadRaffle();
-        // the 5-minute call has its own toast; a win rolls the balance up
-        if (/draws in/.test(m.title)) continue;
+        // the 5-minute call has its own toast (the hour-before reminder shows as a normal one); a win rolls the balance up
+        if (/draws in 5 minutes/.test(m.title)) continue;
         if (/won/.test(m.title)) void refreshBalance();
       }
       // the first time it's seen here, it pops up (an https link opens in a new tab)

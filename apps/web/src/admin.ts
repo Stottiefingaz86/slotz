@@ -5360,7 +5360,7 @@ async function rainPage() {
   });
 }
 
-type RaffleRow = { id: string; no: number; day: string; opensAt: number; drawAt: number; status: 'open' | 'drawn'; prizeUsd: number; winners: number; perTicketUsd: number; sold: number; players?: number; serverSeedHash: string; serverSeed?: string; results?: { ticket: number; playerId: string; name: string; amountUsd: number; paid: boolean }[]; drawnAt?: number };
+type RaffleRow = { soonAt?: number; soonHolders?: number; soonSent?: number; id: string; no: number; day: string; opensAt: number; drawAt: number; status: 'open' | 'drawn'; prizeUsd: number; winners: number; perTicketUsd: number; sold: number; players?: number; serverSeedHash: string; serverSeed?: string; results?: { ticket: number; playerId: string; name: string; amountUsd: number; paid: boolean }[]; drawnAt?: number };
 const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Marketing → Weekly Raffle: on or off, the settings, this week's draw and who holds the most tickets, and past draws */
 /** the raffle's draw slot is kept as a UTC weekday and hour; staff see and pick it in their own time zone */
@@ -5392,11 +5392,19 @@ async function rafflePage() {
   const drawn = rows.filter((r) => r.status === 'drawn');
   const paid = drawn.reduce((a, r) => a + (r.results ?? []).filter((x) => x.paid).reduce((b, x) => b + x.amountUsd, 0), 0);
   const each = rf.winners ? Math.floor((rf.prizeUsd / rf.winners) * 100) / 100 : 0;
+  // the hour-before reminder: when it goes, or what went (a bell note to every holder; the email where they take emails)
+  const hm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const leftMs = d.drawAt - Date.now();
+  const remind = d.status !== 'open' ? '' : d.soonAt
+    ? `Reminder sent ${hm(d.soonAt)}${d.soonHolders != null ? ` to ${d.soonHolders} ticket holder${d.soonHolders === 1 ? '' : 's'}, ${d.soonSent ?? 0} by email` : ''}`
+    : leftMs > 60 * 60_000 ? `Reminder email goes out at ${hm(d.drawAt - 60 * 60_000)}`
+    : leftMs > 10 * 60_000 ? 'Reminder going out now'
+    : 'Too close to the draw for a reminder email';
   page(`
     <div class="page-h"><p class="muted">Every player gets a free ticket a week${rf.freeTicket ? '' : ' (off)'} and one more for every <b>${usd(rf.perTicketUsd)}</b> they wager. <b>${rf.winners}</b> tickets are drawn every <b>${DOW[slotLocal(rf.drawDow, rf.drawHour).dow]}</b> at <b>${String(slotLocal(rf.drawDow, rf.drawHour).hour).padStart(2, '0')}:00</b> (${esc(MY_ZONE)} time) and win <b>${usd(each)}</b> each, paid to their balance. An hour before, ticket holders get an email. Five minutes before, players get a note and a toast to watch it live; winners and ticket holders get a notification and an email after. Provably fair.</p>
       <div class="row-btns">${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-rf-on ${rf.enabled ? 'checked' : ''}><i></i></span><span>${rf.enabled ? 'On' : 'Off'}</span></label><button class="btn sm" data-rf-set>Settings</button>` : `<span class="pill ${rf.enabled ? 's-open' : ''}">${rf.enabled ? 'On' : 'Off'}</span>`}</div></div>
     <section class="kpis kpis4">
-      <div class="kpi"><span>Draw #${d.no}</span><b>${at(d.drawAt)}</b></div>
+      <div class="kpi"><span>Draw #${d.no}</span><b>${at(d.drawAt)}</b><small class="muted">${remind}</small></div>
       <div class="kpi"><span>Tickets this week</span><b>${d.sold.toLocaleString('en-US')}</b></div>
       <div class="kpi"><span>Players in</span><b>${now.players.toLocaleString('en-US')}</b><small class="muted">${now.free} claimed the free ticket</small></div>
       <div class="kpi"><span>Paid to winners</span><b>${usd(Math.round(paid * 100) / 100)}</b><small class="muted">${drawn.length} draw${drawn.length === 1 ? '' : 's'}</small></div>
@@ -5466,7 +5474,9 @@ async function rafflePage() {
       try {
         await call('updatePromos', { patch: { raffle: { ...rf, prizeUsd: n('prizeUsd'), winners: n('winners'), perTicketUsd: n('perTicketUsd'), maxTickets: n('maxTickets'), freeTicket: (f.elements.namedItem('freeTicket') as HTMLInputElement).checked, drawDow: utc.dow, drawHour: utc.hour } } });
         close();
-        toast('Saved', 'ok');
+        // say what the draw is now, in this browser's time, so a changed day or time is plain to see
+        const now2 = await call<{ draw: RaffleRow }>('raffleNow').catch(() => null);
+        toast(now2 ? `Draw #${now2.draw.no} is on ${at(now2.draw.drawAt)} (${MY_ZONE} time).` : 'Saved', 'ok', now2 ? { title: 'Saved' } : undefined);
         void rafflePage();
       } catch (er) {
         toast(errMsg(er), 'err');

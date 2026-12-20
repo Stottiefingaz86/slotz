@@ -149,8 +149,13 @@ describe('weekly raffle', () => {
     expect((await p.store.get('raffles', id))!.soonAt).toBeUndefined();
     clock.t = Date.parse('2026-12-20T19:00:30Z');
     await p.drawRaffles(true);
-    const at = (await p.store.get('raffles', id))!.soonAt;
+    const rem = (await p.store.get('raffles', id))!;
+    const at = rem.soonAt;
     expect(at).toBe(clock.t);
+    // one ticket holder told (a note in their bell); no email here, as this test has no mailer
+    expect([rem.soonHolders, rem.soonSent]).toEqual([1, 0]);
+    const inbox = (await p.inbox(HOUSE, 'a', 0)) as { rows: { title: string; link?: string }[] };
+    expect(inbox.rows.some((m) => m.title === 'Raffle #1 draws in 1 hour' && m.link === 'view:raffle')).toBe(true);
     clock.t += 60_000;
     await p.drawRaffles(true);
     expect((await p.store.get('raffles', id))!.soonAt).toBe(at);

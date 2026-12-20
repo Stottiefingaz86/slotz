@@ -1220,7 +1220,7 @@ export class Platform {
         if (r.status !== 'open' || r.drawAt <= now) return;
         const drawAt = this.raffleSlot(pr, now).drawAt;
         if (drawAt === r.drawAt) return;
-        const { calledAt: _c, soonAt: _s, ...rest } = r;
+        const { calledAt: _c, soonAt: _s, soonHolders: _h, soonSent: _n, ...rest } = r;
         await this.store.put('raffles', { ...rest, drawAt });
         await this.audit(actor, 'raffle.rescheduled', r.id, { from: r.drawAt, to: drawAt });
       });
@@ -3913,12 +3913,23 @@ export class Platform {
           const each = r0.winners ? Math.floor((r0.prizeUsd / r0.winners) * 100) / 100 : 0;
           const mins = Math.max(1, Math.round((r0.drawAt - now) / 60_000));
           const entries = (await this.store.list('raffleEntries', { where: { operatorId: r0.operatorId, day: r0.day } as Partial<RaffleEntry>, limit: 100_000 })) as RaffleEntry[];
+          // a note in the bell (and a toast on the site) for every holder, and the email where they take emails
+          let holders = 0, sent = 0;
           for (const e of entries) {
             if (!e.tickets.length) continue;
             const p = await this.store.get('players', e.playerId);
-            if (!p?.email || p.blocked) continue;
-            await this.sendTemplate(p.email, 'raffle-soon', { no: String(r0.no), tickets: String(e.tickets.length), winners: String(r0.winners), each: each.toFixed(2), prize: String(r0.prizeUsd), when: mins >= 55 ? 'in 1 hour' : `in ${mins} minutes` }, { player: p }).catch(() => false);
+            if (!p || p.blocked) continue;
+            holders++;
+            const word = mins >= 55 ? 'in 1 hour' : `in ${mins} minutes`;
+            await this.notePlayer(p, 'raffle', `Raffle #${r0.no} draws ${word}`, `You have ${e.tickets.length} ticket${e.tickets.length === 1 ? '' : 's'} in. ${r0.winners} winning tickets win $${each.toFixed(2)} each, drawn live.`, 'view:raffle').catch(() => undefined);
+            if (p.email && (await this.sendTemplate(p.email, 'raffle-soon', { no: String(r0.no), tickets: String(e.tickets.length), winners: String(r0.winners), each: each.toFixed(2), prize: String(r0.prizeUsd), when: word }, { player: p }).catch(() => false))) sent++;
           }
+          // what went out, for the back office (an email is skipped for an unconfirmed address, a test account or emails turned off)
+          await this.withLock('raffle:' + r0.id, async () => {
+            const r = (await this.store.get('raffles', r0.id))!;
+            if (r.soonAt === now) await this.store.put('raffles', { ...r, soonHolders: holders, soonSent: sent });
+          });
+          await this.audit('system:raffle', 'raffle.reminded', r0.id, { holders, emails: sent });
         }
       }
       // five minutes to go: a bell note to everyone holding a ticket (the lobby shows its own toast)
