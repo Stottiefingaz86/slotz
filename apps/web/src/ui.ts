@@ -350,3 +350,87 @@ export function withBusy<C extends { call: (...a: never[]) => Promise<unknown> }
   (api as { call: unknown }).call = (...a: unknown[]) => busy(raw(...a));
   return api;
 }
+
+// ------------------------------------------------------------------ show password
+const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.6 5.6A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.2 4M6.6 6.7C3.9 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+/** every password field gets an eye to show what was typed (fields that already have one are left alone) */
+function eyeUp(root: ParentNode) {
+  root.querySelectorAll<HTMLInputElement>('input[type="password"]:not([data-pw])').forEach((inp) => {
+    inp.dataset.pw = '1';
+    // already has its own eye (sign-up, settings): an eye button right after it
+    const nx = inp.nextElementSibling;
+    if (inp.parentElement?.matches('.ob-pw, .st-pw, .pw-eye') || (nx?.tagName === 'BUTTON' && /password/i.test(nx.getAttribute('aria-label') ?? ''))) return;
+    const wrap = document.createElement('span');
+    wrap.className = 'pw-eye';
+    inp.replaceWith(wrap);
+    wrap.appendChild(inp);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pw-eye-b';
+    b.setAttribute('aria-label', 'Show password');
+    b.innerHTML = EYE;
+    b.addEventListener('click', () => {
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      b.innerHTML = show ? EYE_OFF : EYE;
+      b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      inp.focus({ preventScroll: true });
+      const n = inp.value.length;
+      try { inp.setSelectionRange(n, n); } catch { /* not a text field */ }
+    });
+    wrap.appendChild(b);
+  });
+}
+// ------------------------------------------------------------------ form errors in the site's own style
+/** a required field left empty (or too short) says so under itself, not in the browser's grey bubble */
+function onInvalid(e: Event) {
+  const el = e.target as Element;
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) || el.closest('[data-native-errors]')) return;
+  const inp = el as HTMLInputElement;
+  e.preventDefault();
+  const v = inp.validity;
+  // the field's name: its label, else its aria-label, else a worded placeholder (not an example like "600 000 000")
+  const lab = inp.closest('label')?.querySelector('small, span:not(.pw-eye)')?.textContent ?? '';
+  const ph = inp.getAttribute('placeholder') ?? '';
+  const label = (lab || inp.getAttribute('aria-label') || (/[a-z]{3}/i.test(ph) && ph.length < 30 ? ph : '')).replace(/\s*\*\s*$/, '').trim();
+  const msg = v.valueMissing ? 'Fill this in to continue.'
+    : v.tooShort ? `At least ${(inp as HTMLInputElement).minLength} characters.`
+      : v.typeMismatch && (inp as HTMLInputElement).type === 'email' ? 'That doesn’t look like an email address.'
+        : v.patternMismatch ? (inp.title || 'That isn’t in the right format.')
+          : v.rangeUnderflow || v.rangeOverflow ? `Between ${(inp as HTMLInputElement).min || '…'} and ${(inp as HTMLInputElement).max || '…'}.`
+            : inp.validationMessage;
+  const host = (inp.closest('.pw-eye, .ob-pw, .st-pw') as HTMLElement | null) ?? inp;
+  let tip = host.nextElementSibling as HTMLElement | null;
+  if (!tip?.classList.contains('f-err')) {
+    tip = document.createElement('span');
+    tip.className = 'f-err';
+    tip.setAttribute('role', 'alert');
+    host.after(tip);
+  }
+  tip.textContent = label && v.valueMissing ? `${label}: fill this in to continue.` : msg;
+  inp.classList.add('f-bad');
+  inp.setAttribute('aria-invalid', 'true');
+  // the first bad field in the form takes focus, once
+  const form = inp.form;
+  if (form && form.querySelector(':invalid') === inp) inp.focus({ preventScroll: false });
+  const clear = () => {
+    if (!inp.checkValidity()) return;
+    tip?.remove();
+    inp.classList.remove('f-bad');
+    inp.removeAttribute('aria-invalid');
+    inp.removeEventListener('input', clear);
+  };
+  inp.addEventListener('input', clear);
+}
+if (typeof document !== 'undefined') {
+  const start = () => {
+    eyeUp(document);
+    new MutationObserver((list) => {
+      for (const m of list) for (const n of m.addedNodes) if (n instanceof HTMLElement) n.matches('input[type="password"]') ? eyeUp(n.parentElement ?? document) : eyeUp(n);
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('invalid', onInvalid, true);
+  };
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start, { once: true });
+}

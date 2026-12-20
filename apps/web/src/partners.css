@@ -98,3 +98,15 @@ body.pa .pa-m button { border-radius: 12px; background: var(--btn); color: var(-
   .pa-tbl { font-size: 12.5px; }
   .pa-tbl th:nth-child(5), .pa-tbl td:nth-child(5) { display: none; }
 }
+
+/* show password: an eye inside the field */
+.pw-eye { position: relative; display: block; width: 100%; }
+.pw-eye > input { width: 100%; padding-right: 46px !important; }
+.pw-eye-b { position: absolute; top: 0; bottom: 0; right: 6px; margin: auto 0; transform: none !important; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: #8f99a6; background: none; border: 0; cursor: pointer; transition: color 120ms, background-color 120ms; }
+.pw-eye-b:hover { color: #e8ecf0; background: rgba(255, 255, 255, 0.06); }
+.pw-eye-b svg { width: 20px; height: 20px; }
+/* a field that needs fixing, in the site's style */
+.f-err { display: flex; align-items: center; gap: 6px; margin: 6px 2px 0; color: #ff8a8a; font-size: 12.5px; font-weight: 600; line-height: 1.35; text-align: left; animation: f-err-in 160ms ease-out; }
+.f-err::before { content: ''; flex: none; width: 14px; height: 14px; border-radius: 50%; background: #ff6b6b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2312161a' d='M11 6h2v8h-2zM11 16h2v2h-2z'/%3E%3C/svg%3E") center / 12px no-repeat; }
+@keyframes f-err-in { from { opacity: 0; transform: translateY(-3px); } }
+input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 107, 107, 0.75) !important; }

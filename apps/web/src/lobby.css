@@ -2616,6 +2616,11 @@ body.page-start .tabs { display: none; }
 .lp-soc button { display: grid; place-items: center; height: 42px; border-radius: 11px; background: #252c33; color: #dfe5ea; transition: background-color 150ms; }
 .lp-soc button:hover { background: #2c343c; }
 .lp-soc .ic { width: 20px; height: 20px; }
+/* not connected yet: greyed out with a Soon tag, like Challenges */
+.lp-soc.soon button { background: #1d2328; color: #59636e; cursor: not-allowed; }
+.lp-soc.soon button:hover { background: #1d2328; }
+.lp-soc.soon .ic { opacity: 0.55; filter: grayscale(1); }
+.lp-or { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .lp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 12px; background: #252c33; color: var(--text); font-weight: 800; font-size: 14px; transition: background-color 150ms, filter 150ms; }
 .lp-btn:hover { background: #2c343c; }
 .lp-btn .ic { width: 18px; height: 18px; }
@@ -6297,3 +6302,15 @@ body.rail .sn-row.is-soon .soon-tag { display: none; }
 @media (prefers-reduced-motion: reduce) { .modal.open .modal-panel.wn-panel, .wn-art img, .wn-art::after { animation: none; } }
 /* phones: the live stats card is solid (no blur behind it on phones, so a see-through card showed the game through its chart) */
 @media (max-width: 767px) { .player:not(.mini) .pl-live:not([hidden]) { background: #14181c !important; } }
+
+/* show password: an eye inside the field */
+.pw-eye { position: relative; display: block; width: 100%; }
+.pw-eye > input { width: 100%; padding-right: 46px !important; }
+.pw-eye-b { position: absolute; top: 0; bottom: 0; right: 6px; margin: auto 0; transform: none !important; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: #8f99a6; background: none; border: 0; cursor: pointer; transition: color 120ms, background-color 120ms; }
+.pw-eye-b:hover { color: #e8ecf0; background: rgba(255, 255, 255, 0.06); }
+.pw-eye-b svg { width: 20px; height: 20px; }
+/* a field that needs fixing, in the site's style */
+.f-err { display: flex; align-items: center; gap: 6px; margin: 6px 2px 0; color: #ff8a8a; font-size: 12.5px; font-weight: 600; line-height: 1.35; text-align: left; animation: f-err-in 160ms ease-out; }
+.f-err::before { content: ''; flex: none; width: 14px; height: 14px; border-radius: 50%; background: #ff6b6b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2312161a' d='M11 6h2v8h-2zM11 16h2v2h-2z'/%3E%3C/svg%3E") center / 12px no-repeat; }
+@keyframes f-err-in { from { opacity: 0; transform: translateY(-3px); } }
+input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 107, 107, 0.75) !important; }

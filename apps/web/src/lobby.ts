@@ -992,7 +992,7 @@ function signIn(mode: 'in' | 'up') {
     if (REAL) {
       // a real account: register or sign in against the platform, then this browser plays as that account
       const up = panel.querySelector('[data-au-t="up"]')!.classList.contains('on');
-      const pw = (panel.querySelector('input[type=password]') as HTMLInputElement).value;
+      const pw = (panel.querySelector('input[autocomplete="current-password"], input[type=password]') as HTMLInputElement).value;
       const err = panel.querySelector<HTMLElement>('[data-au-err]')!;
       const go = panel.querySelector<HTMLButtonElement>('.au-go')!;
       go.disabled = true;
@@ -2222,8 +2222,8 @@ function renderHero() {
         <h1>${h.title.split('\n').map(esc).join('<br>')}</h1>
         ${h.text ? `<p>${esc(h.text).replace('{race}', raceShort())}</p>` : ''}
         <div class="hj-acts"><button class="lp-btn go big" data-signin="up">${esc(h.cta || 'Register')}</button>
-          <span>Or continue with</span>
-          <div class="lp-soc"><button data-signin="up" aria-label="Google">${svg('google')}</button><button data-signin="up" aria-label="Apple">${svg('apple')}</button><button data-signin="up" aria-label="Wallet">${svg('wallet')}</button></div></div>
+          <span class="lp-or">Or continue with <em class="soon-tag">Soon</em></span>
+          <div class="lp-soc soon" title="Google, Apple and wallet sign-in are coming soon">${([['google', 'Google'], ['apple', 'Apple'], ['wallet', 'Wallet']] as const).map(([k, n]) => `<button type="button" disabled aria-label="${n} sign-in, coming soon">${svg(k)}</button>`).join('')}</div></div>
       </div>
     </div>`;
   syncHero();
