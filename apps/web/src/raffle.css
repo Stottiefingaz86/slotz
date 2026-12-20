@@ -436,3 +436,16 @@ body.rz-on .toasts { opacity: 0; pointer-events: none; }
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent !important;
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
 @media (max-width: 767px) { .pk-reel-wrap.resulted .rz-head { opacity: 0; } }
+/* the words sit inside the printed frame: it starts clear of the notch (--nt + 7px), the text a step further in */
+.rmc.mc .mc-main, .rf-grid .rmc.sm .mc-main { padding: 12px calc(var(--sc) + 14px) 12px calc(var(--nt) + 17px) !important; }
+.rmc.sm .mc-main, .rf-grid .rmc.sm .mc-main { padding: 8px calc(var(--sc) + 10px) 8px calc(var(--nt) + 14px) !important; }
+/* your tickets: wide enough for the whole number, which scales with the ticket (a container) so it always fits */
+.rf-grid { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)) !important; }
+.rf-grid .rmc.sm { container-type: inline-size; --stub: 54px; }
+.rf-grid .rmc.sm .mc-main .mc-rw b.rtk-no { font-size: clamp(14px, 9.5cqi, 23px) !important; }
+@media (max-width: 767px) {
+  .rf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .rf-grid .rmc.sm { --stub: 42px; --nt: 7px; --sc: 7px; }
+  .rf-grid .rmc.sm .mc-stub .mc-date { font-size: 16px; }
+  .rf-grid .rmc.sm .mc-stub .mc-dow, .rf-grid .rmc.sm .mc-kick { font-size: 9px; letter-spacing: 0.08em; }
+}
