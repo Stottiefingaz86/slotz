@@ -2361,7 +2361,7 @@ body.rail .snm-flag { width: 26px; height: 26px; }
    (no side nav or header beside it): back row, the 16:9 game and its bar, then statistics, all in one scroll */
 @media (min-width: 768px) {
   body.playing .hdr, body.playing .mnav { visibility: hidden; }
-  body.on-game .xp { display: none; }
+  body.on-game:not(.xp-over) .xp { display: none; }
   .player:not(.mini) { inset: 0 !important; left: 0 !important; top: 0 !important; right: 0 !important; z-index: 100; background: #0f1215; }
   .player:not(.mini) .pl-page { max-width: 1320px; padding-top: 14px; }
   .player:not(.mini) .pl-top { position: relative; height: 44px; margin-bottom: 12px; }
@@ -6088,3 +6088,6 @@ body:has(.modal) .xr-alert { display: none !important; }
 .chat-on { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 13px; font-weight: 700; color: #a9b2bc; font-variant-numeric: tabular-nums; }
 .chat-on i { width: 7px; height: 7px; border-radius: 50%; background: #2fd27f; flex: none; }
 body.rail .chat-on { display: none; }
+
+/* in a game (full-screen game page), the chat opens over the game, not behind it */
+body.playing .xp { z-index: 120; }

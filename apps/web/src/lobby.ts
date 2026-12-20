@@ -6024,6 +6024,12 @@ async function boot() {
     const av = t.closest<HTMLElement>('[data-view="bets"], [data-view="txs"]');
     if (av) void loadAccount(av.dataset.view as 'bets' | 'txs');
     const xm = $('[data-xpm]');
+    // the chat button (or any way into the chat) closes Rewards and the other header pop-ups first: one pop-up at a time
+    if (t.closest('[data-xp-menu], [data-xp-chat], [data-xp-foryou], [data-xp-open]')) {
+      $('[data-rw-pop]').hidden = true;
+      $('[data-hpop]').hidden = true;
+      syncHeaderPop();
+    }
     if (t.closest('[data-xp-menu]')) {
       // phones: straight into the drawer (its tabs switch between Chat and For You)
       if (innerWidth < 768) {

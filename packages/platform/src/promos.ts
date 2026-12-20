@@ -19,7 +19,8 @@ export interface Promos {
   /** chat rain, free: every `everyMin` minutes, open to join for `windowSec`, then up to `seats` random winners share the pool equally.
    *  Who can join: players who wagered in the last 24 hours (`activeOnly`) with a verified email (`verifiedOnly`) */
   /** `oneAccountPerDevice`: accounts that share a device with another account sit out rains until staff clear them (bonus abuse) */
-  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
+  /** the free Chat Rain on a timer (`enabled` false turns it off; unset means on) */
+  rain: { enabled?: boolean; everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
   /** Rain Pot, paid entry: the casino seeds the pot, every entry adds `entryUsd` to it, and `winPct` of entrants win an equal share */
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   /** chat safety: spam limits, who may chat, and staff's own blocked (never shown) and bleeped (f***) words */
@@ -37,7 +38,7 @@ export const DEFAULT_PROMOS: Promos = {
   rewards: { dailyBonus: 0, dailyReload: 0, weeklyPct: 0.001, weeklyCap: 1_000, monthlyPct: 0.001, monthlyCap: 5_000 },
   tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp, min: t.mins[0] }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 250 },
-  rain: { everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
+  rain: { enabled: true, everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
   rainPot: { enabled: true, everyMin: 60, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
   chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [], allowed: [] },
   refRate: 0.003,

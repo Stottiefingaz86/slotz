@@ -472,7 +472,9 @@ describe('missions calendar, held survey rewards, tournament reminders', () => {
   it('plans a date at Bronze, scales it for every tier, takes a hand-set tier, and counts the mobile mission', async () => {
     const p = await setup();
     const today = new Date(Date.now()).toISOString().slice(0, 10);
-    await expect(p.saveMissionDate({ date: today, base: { title: 'Visit raw-bonus.net', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } as never }, 'boss')).rejects.toThrow(/Links/);
+    // links are checked on a weekday (Sunday is the chest day, which checks its missions first)
+    const weekday = new Date(Date.now() + (new Date(Date.now()).getUTCDay() === 0 ? 86_400_000 : 0)).toISOString().slice(0, 10);
+    await expect(p.saveMissionDate({ date: weekday, base: { title: 'Visit raw-bonus.net', goal: { type: 'mobile' }, reward: { type: 'cash', usd: 5 } } as never }, 'boss')).rejects.toThrow(/Links/);
     const sunday = new Date(Date.now()).getUTCDay() === 0;
     const goal = sunday ? { type: 'week', count: 3 } : { type: 'wager', usd: 20, kind: 'slots' };
     const month = await p.saveMissionDate({ date: today, base: { title: '', goal, reward: { type: 'cash', usd: 5 } } as never, overrides: { obsidian: { title: 'Obsidian special', goal: sunday ? { type: 'week', count: 2 } : { type: 'wager', usd: 5000, kind: 'slots' }, reward: { type: 'cash', usd: 900 } } as never } }, 'boss');

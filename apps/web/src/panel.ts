@@ -177,12 +177,14 @@ export function openPanel(which: 'chat' | 'foryou') {
   }
   el.hidden = false;
   document.body.classList.add('xp-open');
+  // opened from a game (a rain alert, the menu): it shows over the game page instead of behind it
+  document.body.classList.toggle('xp-over', document.body.classList.contains('on-game'));
   render();
   requestAnimationFrame(() => el.classList.add('in'));
 }
 export function closePanel() {
   el.classList.remove('in');
-  document.body.classList.remove('xp-open');
+  document.body.classList.remove('xp-open', 'xp-over');
   setTimeout(() => (el.hidden = true), 220);
 }
 export const panelOpen = () => !el.hidden;

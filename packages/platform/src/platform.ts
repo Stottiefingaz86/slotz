@@ -3215,9 +3215,8 @@ export class Platform {
     const h = pr.rain;
     const every = h.everyMin * 60_000;
     const slot = Math.floor(at / every);
-    const out: { id: string; kind: 'house' | 'pot'; opensAt: number; closesAt: number; next: number; seedUsd: number; entryUsd: number; seats: number; winShare?: number }[] = [
-      { id: `rain-${slot}`, kind: 'house', opensAt: slot * every, closesAt: slot * every + h.windowSec * 1000, next: (slot + 1) * every, seedUsd: h.poolUsd, entryUsd: 0, seats: h.seats },
-    ];
+    const out: { id: string; kind: 'house' | 'pot'; opensAt: number; closesAt: number; next: number; seedUsd: number; entryUsd: number; seats: number; winShare?: number }[] = [];
+    if (h.enabled !== false) out.push({ id: `rain-${slot}`, kind: 'house', opensAt: slot * every, closesAt: slot * every + h.windowSec * 1000, next: (slot + 1) * every, seedUsd: h.poolUsd, entryUsd: 0, seats: h.seats });
     const rp = pr.rainPot;
     if (rp.enabled) {
       const pe = rp.everyMin * 60_000;

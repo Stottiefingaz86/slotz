@@ -2017,3 +2017,9 @@ body.bo .pc-codein input { width: 150px; height: 40px; padding: 0 12px; border-r
 body.bo .pc-date { flex: none; width: 210px; height: 40px; padding: 0 10px; border-radius: 10px; background: #232a31; }
 body.bo .pc-note { flex: none; width: 210px; height: 40px; padding: 0 12px; border-radius: 10px; background: #232a31; }
 body.bo .sx [hidden] { display: none !important; }
+
+/* Chat rain page: what's running now */
+body.bo .rn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+body.bo .rn-now { margin-top: 10px; font-size: 14px; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) { body.bo .rn-grid { grid-template-columns: 1fr; } }
+body.bo .rn-sw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }

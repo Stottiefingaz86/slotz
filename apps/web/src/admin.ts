@@ -4776,7 +4776,7 @@ type Promos = {
   rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
   tiers: Record<string, { rakeback: number; levelUp: number; min?: number }>;
   race: { poolUsd: number; paid: number };
-  rain: { everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
+  rain: { enabled?: boolean; everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
   rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   refRate: number;
   originalsX: number;
@@ -4868,7 +4868,7 @@ async function promosPage() {
         ${save('phone')}
       </form>
       <form class="card form" data-pf="rain">
-        <div class="card-h"><h2>Chat rain</h2><a class="lnk small" href="#/rain">Draws</a></div>
+        <div class="card-h"><h2>Chat rain</h2><span class="row-btns"><a class="lnk small" href="#/rain">Draws</a><label class="tgl"><input type="checkbox" name="enabled" ${pr.rain.enabled !== false ? 'checked' : ''} ${dis}><span>${pr.rain.enabled !== false ? 'On' : 'Off'}</span></label></span></div>
         <p class="muted small">Free. Players join while it's open; when the timer ends, up to this many are picked at random and share the pool equally.</p>
         <div class="pgrid">
           <label>Every (minutes)${n('everyMin', pr.rain.everyMin, '1')}</label>
@@ -5001,7 +5001,7 @@ async function promosPage() {
       else if (k === 'rewards') patch = { rewards: { dailyBonus: 0, dailyReload: 0, weeklyPct: num('weeklyPct') / 100, weeklyCap: num('weeklyCap'), monthlyPct: num('monthlyPct') / 100, monthlyCap: num('monthlyCap') } };
       else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`), min: num(`${id}.min`) }])) };
       else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
-      else if (k === 'rain') patch = { rain: { everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on', oneAccountPerDevice: fd.get('oneAccountPerDevice') === 'on' } };
+      else if (k === 'rain') patch = { rain: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on', oneAccountPerDevice: fd.get('oneAccountPerDevice') === 'on' } };
       else if (k === 'rainPot') patch = { rainPot: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowMin: num('windowMin'), entryUsd: num('entryUsd'), seedUsd: num('seedUsd'), winPct: num('winPct') / 100, maxWinners: num('maxWinners') } };
       else if (k === 'refRate') patch = { refRate: num('refRate') / 100 };
       else if (k === 'phone') patch = { phone: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, amountUsd: num('amountUsd') } };
@@ -5278,14 +5278,28 @@ async function chatSafetyPage() {
 /** Chat rain: every draw (who joined, who won, the fair seed) and a button to start one now */
 async function rainPage() {
   title('Chat rain');
-  const rows = await call<RainRow[]>('rains', { limit: 100 });
+  const [rows, pr] = await Promise.all([call<RainRow[]>('rains', { limit: 100 }), call<Promos>('promos')]);
   const w = can('marketing:write');
+  const houseOn = pr.rain.enabled !== false, potOn = pr.rainPot.enabled;
+  // what players see in the chat right now: the two rains on a timer, each with its schedule and a switch
+  const nextAt = (everyMin: number) => Math.ceil(Date.now() / (everyMin * 60_000)) * everyMin * 60_000;
+  const openOf = (kind: string) => rows.find((r) => r.kind === kind && r.status === 'open' && r.closesAt > Date.now());
+  const running = (kind: 'house' | 'pot', on: boolean, title: string, what: string) => {
+    const o = openOf(kind);
+    return `<div class="card rn-card"><div class="card-h"><h2>${title}</h2>${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-rain-on="${kind}" ${on ? 'checked' : ''}><i></i></span><span>${on ? 'On' : 'Off'}</span></label>` : `<span class="pill ${on ? 's-open' : ''}">${on ? 'On' : 'Off'}</span>`}</div>
+      <p class="muted small">${what}</p>
+      <p class="rn-now">${!on ? 'Off: players don’t see it.' : o ? `<span class="pill s-open">open now</span> ${o.entrants.length} joined, closes ${new Date(o.closesAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : `Next one opens at <b>${new Date(nextAt(kind === 'pot' ? pr.rainPot.everyMin : pr.rain.everyMin)).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</b>`}</p></div>`;
+  };
   const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   const drawn = rows.filter((r) => r.status === 'drawn');
   const paid = drawn.reduce((a, r) => a + (r.winners?.length ?? 0) * (r.eachUsd ?? 0), 0);
   const entries = rows.filter((r) => r.kind === 'pot').reduce((a, r) => a + r.entrants.length * r.entryUsd, 0);
   page(`
-    <div class="page-h"><p class="muted">Players join a rain while it's open; when the timer ends, winners are picked at random and share the pot equally. Each draw is provably fair: the seed's hash is shown while the rain is open, and the seed after the draw. Amounts and timing are on <a class="lnk" href="#/promos">Promotions &amp; VIP</a>.</p></div>
+    <div class="page-h"><p class="muted">Two rains run in the chat on their own timers: the free <b>Chat Rain</b> and the paid <b>Rain Pot</b>. Players join while one is open; when the timer ends, winners are picked at random and share the pot. Each draw is provably fair. Change amounts and timing on <a class="lnk" href="#/promos">Promotions &amp; VIP</a>.</p></div>
+    <div class="rn-grid">
+      ${running('house', houseOn, 'Chat Rain', `Free to join. <b>$${pr.rain.poolUsd}</b> every <b>${pr.rain.everyMin} minutes</b>, open for ${pr.rain.windowSec} seconds, up to <b>${pr.rain.seats}</b> winners share it.`)}
+      ${running('pot', potOn, 'Rain Pot', `<b>$${pr.rainPot.entryUsd}</b> to enter. We seed <b>$${pr.rainPot.seedUsd}</b> every <b>${pr.rainPot.everyMin} minutes</b> and every entry adds to it; open for ${pr.rainPot.windowMin} minutes, 1 in ${Math.round(1 / pr.rainPot.winPct)} entrants win.`)}
+    </div>
     <section class="kpis kpis4">
       <div class="kpi"><span>Draws</span><b>${drawn.length}</b></div>
       <div class="kpi"><span>Paid to winners</span><b>${usd(Math.round(paid * 100) / 100)}</b></div>
@@ -5313,6 +5327,20 @@ async function rainPage() {
           <td class="mono small" title="Hash ${esc(r.serverSeedHash)}">${r.serverSeed ? esc(r.serverSeed.slice(0, 12)) + '…' : esc(r.serverSeedHash.slice(0, 12)) + '… (hash)'}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty small">No rains yet. One is made the first time a player sees it open in chat.</div>'}
     </div>`);
+  $$('[data-rain-on]').forEach((cb) =>
+    cb.addEventListener('change', async () => {
+      const kind = (cb as HTMLInputElement).dataset.rainOn as 'house' | 'pot';
+      const on = (cb as HTMLInputElement).checked;
+      try {
+        await call('updatePromos', { patch: kind === 'house' ? { rain: { ...pr.rain, enabled: on } } : { rainPot: { ...pr.rainPot, enabled: on } } });
+        toast(`${kind === 'house' ? 'Chat Rain' : 'Rain Pot'} is ${on ? 'on' : 'off'}`, 'ok');
+        void rainPage();
+      } catch (er) {
+        (cb as HTMLInputElement).checked = !on;
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
   $('[data-page]').querySelector<HTMLFormElement>('[data-start-rain]')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target as HTMLFormElement);
