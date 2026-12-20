@@ -136,6 +136,8 @@ const CUSTOM: Record<string, string> = {
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
   // a raffle ticket: notched either side, a star cut through it, a perforated stub
   ticket: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v2.2a2.3 2.3 0 0 0 0 4.6v2.2a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-2.2a2.3 2.3 0 0 0 0-4.6V7.5A2.5 2.5 0 0 1 4.5 5Zm4.8 4 .82 2.17 2.32.11-1.81 1.45.61 2.24-1.94-1.27-1.94 1.27.61-2.24-1.81-1.45 2.32-.11L9.3 9Zm6.2-1.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Z"/>',
+  // the menu: a side panel (the drawer it opens)
+  burger: '<path fill="currentColor" fill-rule="evenodd" d="M7.5 4h9A4.5 4.5 0 0 1 21 8.5v7a4.5 4.5 0 0 1-4.5 4.5h-9A4.5 4.5 0 0 1 3 15.5v-7A4.5 4.5 0 0 1 7.5 4Zm7 3.4h1.6c.6 0 1 .45 1 1v7.2c0 .55-.4 1-1 1h-1.6c-.55 0-1-.45-1-1V8.4c0-.55.45-1 1-1Z"/>',
   // a megaphone with sound waves (Refer-A-Friend art)
   megaphone: '<path fill="currentColor" d="M15.6 4.1c.86-.5 1.9.12 1.9 1.1v13.6c0 .98-1.04 1.6-1.9 1.1L9.9 16.6H8.8l.9 3.3c.2.76-.37 1.5-1.15 1.5H7.3c-.55 0-1.03-.37-1.16-.9L5.2 16.5a3.2 3.2 0 0 1-2.7-3.16v-2.7A3.2 3.2 0 0 1 5.7 7.45h4.2Z"/><path fill="currentColor" d="M19.5 9.1a1 1 0 0 1 1.4.2 4.5 4.5 0 0 1 0 5.4 1 1 0 1 1-1.6-1.2 2.5 2.5 0 0 0 0-3 1 1 0 0 1 .2-1.4Z"/><path fill="currentColor" d="M21.3 6.3a1 1 0 0 1 1.4.1 8.6 8.6 0 0 1 0 11.2 1 1 0 0 1-1.5-1.3 6.6 6.6 0 0 0 0-8.6 1 1 0 0 1 .1-1.4Z"/>',
   // Slots: a lucky 777 (our own drawing; Casino wears the cherries)
@@ -610,6 +612,7 @@ function shell() {
         <button class="sn-btn" data-nav-promos aria-label="Promotions" data-tip="Promotions">${svg('promos')}<span class="sn-bl">Promotions</span></button>
       </div>
     </div>
+    <button class="sn-search" data-search aria-label="Search ${esc(state.studio)}">${svg('search')}<span>Search ${esc(state.studio)}</span></button>
     <div class="sn-panel" data-nav-panel></div>
   </aside>
   <div class="scrim" data-side></div>
@@ -620,6 +623,7 @@ function shell() {
       <label class="search">${svg('search')}<input type="search" placeholder="Search ${esc(state.studio)}" data-q aria-label="Search games"><kbd>Cmd + K</kbd></label>
     </div>
     <nav class="tabs" aria-label="Categories">${VIEWS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
+    <nav class="tabs ptabs" aria-label="Promotions">${PROMO_TABS.map((v) => ('soon' in v ? `<span class="pt-soon" aria-disabled="true">${svg(v.icon)}<span>${v.label}</span><i class="soon-tag">Soon</i></span>` : `<button ${v.view === 'refer' ? 'data-refer data-view-tab="refer"' : `data-view="${v.view}"`}>${svg(v.icon)}<span>${v.label}</span></button>`)).join('')}</nav>
     <div data-content></div>
     <section data-feed></section>
     <section class="seo" data-seo hidden></section>
@@ -627,11 +631,11 @@ function shell() {
   </main>
   <nav class="mnav" aria-label="Quick menu">
     <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('slots')}</button><button data-nav-promos aria-label="Promotions">${svg('promos')}</button></div>
-    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-chat" data-xp-open="chat" aria-label="Chat">${svg('chat')}</button><button data-search aria-label="Search">${svg('search')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
+    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-chat" data-xp-open="chat" aria-label="Chat">${svg('chat')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
 
-type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean } | { section: string } | { last: true };
+type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean; /** not open yet: a Soon tag, can't be tapped */ soon?: boolean } | { section: string } | { last: true };
 const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] }> = {
   root: {
     title: 'Home',
@@ -658,7 +662,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Races', icon: 'races', view: 'races' },
       { label: 'Tournaments', icon: 'trophy', view: 'tournaments' },
       { label: 'Weekly Raffle', icon: 'ticket', view: 'raffle' },
-      { label: 'Challenges', icon: 'target', view: 'challenges' },
+      { label: 'Challenges', icon: 'target', view: 'challenges', soon: true },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
     ],
   },
@@ -687,6 +691,7 @@ function renderNav() {
       // the VIP Club waits for its art (?missions previews it)
       if ('last' in r) return lastRow();
       const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.act === 'xp-open="chat"' ? onlineBadge() : ''}${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
+      if (r.soon) return `<span class="sn-row is-soon" aria-disabled="true">${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span><span class="soon-tag">Soon</span></span>`;
       const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
       if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
       const act = r.view ? `data-view="${r.view}"` : r.act === 'fair' ? 'data-fair' : `data-${r.act}`;
@@ -1740,6 +1745,15 @@ const PROMOS: Promo[] = [
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
 const PROMO_VIEWS = new Set(['promos', 'races', 'tournaments', 'challenges']);
+/** phones: the Promotions pages get a pill bar like the Casino's, to hop between them */
+const PROMO_TABS = [
+  { view: 'promos', label: 'All Promotions', icon: 'promos' },
+  { view: 'races', label: 'Races', icon: 'races' },
+  { view: 'tournaments', label: 'Tournaments', icon: 'trophy' },
+  { view: 'raffle', label: 'Weekly Raffle', icon: 'ticket' },
+  { view: 'challenges', label: 'Challenges', icon: 'target', soon: true },
+  { view: 'refer', label: 'Refer-A-Friend', icon: 'refer' },
+];
 function promoArt(p: Promo, card = false) {
   // a mono glyph stamped in holo foil on the house purple art (as the race popup's flag)
   if (p.glyph) {
@@ -2733,7 +2747,9 @@ let dockAt = -1e9;
 // it opens slowly and stays open a while: it never folds while still opening, and folding waits for a real run down
 const OPEN_HOLD = 1400;
 const FOLD_HOLD = 500;
+const DOCK_FOLDS = false;
 const setDock = (on: boolean, now = false) => {
+  if (!DOCK_FOLDS) return;
   if (on === dockWant) return;
   dockWant = on;
   clearTimeout(dockWait);
@@ -2779,7 +2795,7 @@ addEventListener(
 function syncDock() {
   const seg = document.querySelector<HTMLElement>('[data-mseg]');
   if (!seg) return;
-  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : PROMO_VIEWS.has(state.view) ? 2 : -1;
+  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : PROMO_VIEWS.has(state.view) || state.view === 'raffle' || state.view === 'refer' ? 2 : -1;
   seg.style.setProperty('--at', String(Math.max(0, at)));
   seg.dataset.at = String(at);
   seg.classList.toggle('none', at < 0);
@@ -2812,7 +2828,10 @@ async function loadPlaying() {
       const line = el.closest<HTMLElement>('.t-play');
       if (line) line.hidden = !(n && n > 0);
     });
-    document.querySelectorAll<HTMLElement>('[data-playing-total]').forEach((el) => (el.textContent = playingTotal.toLocaleString('en-US')));
+    document.querySelectorAll<HTMLElement>('[data-playing-total]').forEach((el) => {
+      el.textContent = playingTotal.toLocaleString('en-US');
+      if (playingTotal && el.parentElement) el.parentElement.hidden = false;
+    });
   } catch {
     /* next time */
   }
@@ -2857,7 +2876,7 @@ function dashHtml() {
   const r = raceNow();
   const tile = (attrs: string, ic: string, k: string, main: string, sub: string, go: string, hot = false) =>
     `<button class="ld-t${hot ? ' hot' : ''}" ${attrs}><span class="ld-ic">${svg(ic)}</span><span class="ld-tt"><small>${k}</small><b>${main}</b><em>${sub}</em></span><span class="ld-go">${go}${svg('chev')}</span></button>`;
-  return `<div class="ld-me" data-vip-card role="link" tabindex="0" aria-label="Open the VIP Club">${badge(v?.level.tier ?? 'bronze', 'lg')}<div class="ld-mt"><small>Welcome back</small><b>${esc(prefs.nick || state.player)}</b>
+  return `<div class="ld-me" data-vip-card role="link" tabindex="0" aria-label="Open the VIP Club">${badge(v?.level.tier ?? 'bronze', 'lg')}<div class="ld-mt"><small>Welcome back</small><b>${esc(prefs.nick || 'player')}</b>
       <span class="ld-lv"><strong>${esc(v ? (v.level.tier === 'none' ? 'Unranked' : v.level.name) : '')}</strong>${v?.next ? `<em>${pct}% to ${esc(v.next.name)}</em>` : ''}</span>
       ${v ? `<i class="lp-bar"><i style="width:${pct}%"></i></i><span class="ld-to">${v.next ? `${usdShortL(Math.max(0, v.next.min - v.wageredUsd))} more to level up` : 'Top level'}</span>` : ''}</div></div>
     <div class="ld-tiles">
@@ -2873,7 +2892,7 @@ function landingPage() {
   const v = vip;
   const welcome = signedIn() ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>` : '';
   const bars = `<div class="lp-bars">
-      <button class="lp-cat" data-view="home">${svg('slots')}<b>Casino</b><span><i></i><em data-playing-total>${playingTotal ? playingTotal.toLocaleString('en-US') : '–'}</em> playing</span></button>
+      <button class="lp-cat" data-view="home">${svg('slots')}<b>Casino</b><span${playingTotal ? '' : ' hidden'}><i></i><em data-playing-total>${playingTotal ? playingTotal.toLocaleString('en-US') : ''}</em> playing</span></button>
       <button class="lp-cat" data-view="promos">${svg('promos')}<b>Promotions</b><span>Race, tournaments &amp; more</span></button>
     </div>`;
   const themes = THEMES.map((t) => ({ t, games: themeGames(t.key) })).filter((x) => x.games.length >= 2);
@@ -3548,6 +3567,10 @@ function renderContent() {
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
   const promo = PROMO_VIEWS.has(state.view);
+  document.body.classList.toggle('page-promo', !q && (promo || state.view === 'raffle' || state.view === 'refer'));
+  $$('.ptabs [data-view-tab]').forEach((b) => b.classList.toggle('on', !q && b.dataset.viewTab === state.view));
+  // the pill for this page in view (the bar scrolls sideways)
+  requestAnimationFrame(() => document.querySelector('.ptabs .on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' as ScrollBehavior }));
   document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
   if (!q && state.view === 'settings') {
     document.body.classList.add('page-vip');
@@ -3717,6 +3740,25 @@ function balText() {
 /** money coming in (a claim, a reward, rain): the header balance counts up to the new total with the
  *  money counter sound, then the wallet pulses */
 let rolling = 0;
+/**
+ * Phones: the lobby is full of endless shimmer and foil animations (tiles, banners, badges). Only the ones on screen
+ * run; anything scrolled away pauses, so scrolling and transitions stay smooth.
+ */
+const offscreen = 'IntersectionObserver' in window
+  ? new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('anim-off', !e.isIntersecting)), { rootMargin: '120px 0px' })
+  : null;
+function watchAnims() {
+  if (!offscreen || !matchMedia('(max-width: 767px)').matches) return;
+  document.querySelectorAll('.tile, .gbn-card, .lp-cat, .ld-me, .vbn, .xr-card, .rtk, .sn-mission').forEach((el) => {
+    if ((el as HTMLElement).dataset.aw) return;
+    (el as HTMLElement).dataset.aw = '1';
+    offscreen.observe(el);
+  });
+}
+new MutationObserver(() => {
+  clearTimeout((watchAnims as unknown as { t?: number }).t);
+  (watchAnims as unknown as { t?: number }).t = window.setTimeout(watchAnims, 120);
+}).observe(document.documentElement, { childList: true, subtree: true });
 function rollBalance(to: number, o: { down?: boolean } = {}) {
   const from = state.balance;
   state.balance = to;
@@ -4252,6 +4294,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       ${ico}<b>${esc(g.name)}</b><span class="muted full-only">${tour ? 'Tournament' : mode === 'fun' ? 'Fun Play' : esc(state.currency)}</span>
       <span class="grow"></span>
       <span class="pb-cur m-only">${tour ? `${svg('credits')}Credits` : mode === 'fun' ? (signedIn() ? `${svg('play')}Demo` : '<button class="pb-real foil" data-signin="up"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Play for real</span></button>') : `<b data-pl-bal>${balText()}</b><button class="pb-dep" data-wallet aria-label="Deposit">${svg('wallet')}</button>`}</span>
+      <button class="pb m-only" data-pl-info aria-label="Game info, bets and tournaments" title="Game info">${svg('info')}</button>
       <button class="pb m-only" data-pl-stats aria-label="Live stats" title="Live stats">${svg('bars')}</button>
       <button class="pb m-only pb-fav${state.favs.has(g.id) ? ' on' : ''}" data-pl-save aria-label="Save game" title="Save game">${svg('heart')}</button>
       <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
@@ -4329,7 +4372,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   const onMsg = (e: MessageEvent) => {
     if (e.data?.type === 'slotmaker:close') close();
     // phones: a swipe the game doesn't use scrolls the page under it (tournaments, stats, game info)
-    if (e.data?.type === 'slotmaker:scroll' && e.source === ov.querySelector('iframe')?.contentWindow && !ov.classList.contains('mini')) {
+    if (e.data?.type === 'slotmaker:scroll' && e.source === ov.querySelector('iframe')?.contentWindow && !ov.classList.contains('mini') && !matchMedia('(max-width: 767px)').matches) {
       if (typeof e.data.dy === 'number') ov.scrollTop += e.data.dy;
       if (typeof e.data.fling === 'number') ov.scrollBy({ top: Math.max(-900, Math.min(900, e.data.fling * 260)), behavior: 'smooth' });
     }
@@ -4385,6 +4428,33 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   void loadTours().then(drawTours);
   drawTours();
   if (tour) stopTour = tourStrip(tourId, $('[data-pl-tour]', ov));
+  // phones: the info sheet slides down when dragged by its handle
+  ov.insertAdjacentHTML('beforeend', '<i class="pl-scrim" data-pl-scrim aria-hidden="true"></i>');
+  {
+    const sheet = ov.querySelector<HTMLElement>('.pl-info')!;
+    let y0 = 0, dy = 0, drag = false;
+    sheet.addEventListener('touchstart', (e) => {
+      drag = ov.classList.contains('info-up') && (!!(e.target as Element).closest('.pl-info-h') || sheet.scrollTop <= 0);
+      y0 = e.touches[0]!.clientY;
+      dy = 0;
+    }, { passive: true });
+    sheet.addEventListener('touchmove', (e) => {
+      if (!drag) return;
+      dy = e.touches[0]!.clientY - y0;
+      sheet.classList.add('dragging');
+      sheet.style.setProperty('--drag', `${Math.max(0, dy)}px`);
+    }, { passive: true });
+    sheet.addEventListener('touchend', () => {
+      if (!drag) return;
+      drag = false;
+      sheet.classList.remove('dragging');
+      sheet.style.removeProperty('--drag');
+      if (dy > 80) {
+        ov.classList.remove('info-up');
+        ov.querySelector('.pb[data-pl-info]')?.classList.remove('on');
+      }
+    });
+  }
   // phones: the info button lights up while you're down in the details
   ov.addEventListener(
     'scroll',
@@ -4425,7 +4495,16 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     }
     // phones: the game's stats, tournaments and details sit under the game, like on desktop; the info button
     // (or the handle under the game) glides down to them, and back up to the game
-    if (t.closest('[data-pl-info], [data-pl-more]') || (t.closest('.pl-info') && ov.scrollTop < 40 && matchMedia('(max-width: 767px)').matches)) {
+    // phones: the game never moves; its stats, tournaments and details open as a sheet over it
+    if (matchMedia('(max-width: 767px)').matches && (t.closest('[data-pl-info], [data-pl-more]') || t.closest('[data-pl-scrim]'))) {
+      live.hidden = true;
+      const up = !ov.classList.contains('info-up') && !t.closest('[data-pl-scrim]');
+      ov.classList.toggle('info-up', up);
+      ov.querySelector('.pb[data-pl-info]')?.classList.toggle('on', up);
+      if (up) ov.querySelector<HTMLElement>('.pl-info')!.scrollTop = 0;
+      return;
+    }
+    if (t.closest('[data-pl-info], [data-pl-more]')) {
       live.hidden = true;
       const info = ov.querySelector<HTMLElement>('.pl-info');
       const down = ov.scrollTop < 40;
@@ -5117,6 +5196,12 @@ async function loadMe() {
   try {
     const a = await state.api.call<{ exists: boolean; email: string | null; name: string; verified: boolean; tfa?: boolean }>('lobby', 'account', { playerId: state.player });
     me = a.exists ? a : null;
+    // this device may not know the username yet (signed in elsewhere, storage cleared): take it from the account
+    if (me?.name && me.name !== prefs.nick) {
+      prefs.nick = me.name;
+      store.set('nick', me.name);
+      document.querySelectorAll('.ld-mt > b').forEach((el) => (el.textContent = me!.name));
+    }
     // security events (a sign-in on a new device, a password change) also land in the bell, once each
     if (me?.email) {
       // no mobile yet and a gift for adding one: a nudge in the bell, and once a day a toast
@@ -6399,7 +6484,11 @@ async function boot() {
       }
       return setSide(opening);
     }
-    if (t.closest('[data-search]')) return openSearch();
+    if (t.closest('[data-search]')) {
+      // from the phone menu: the menu steps aside for search
+      if (t.closest('.side') && document.body.classList.contains('side-open')) setSide(false);
+      return openSearch();
+    }
     if (t.closest('[data-wallet]')) return currencyPicker();
     // Provably Fair is a page of its own (with Back), not a popup: better for players and for search
     if (t.closest('[data-fair]')) {

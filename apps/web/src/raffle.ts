@@ -1,7 +1,7 @@
 /**
  * The Weekly Raffle in the lobby: its page (Promotions → Weekly Raffle), the pop-up that reveals a ticket the
  * moment it's unlocked, the 5-minute toast before the draw, and the live draw, where the winning tickets come
- * out one by one as golden tickets (Gold Bullion's gold leaf). The server hands out tickets and draws them.
+ * out one by one as winning tickets (Gold Bullion's gold leaf). The server hands out tickets and draws them.
  */
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
@@ -60,6 +60,16 @@ export function initRaffle(ctx: RaffleCtx) {
     if (t.closest('[data-rf-watch]')) return void openDraw();
     if (t.closest('[data-rf-claim]')) return void claimFree(t.closest<HTMLButtonElement>('[data-rf-claim]')!);
     if (t.closest('[data-rf-join]')) return void c.signUp();
+    const pg = t.closest<HTMLElement>('[data-rf-res]');
+    if (pg) {
+      resAt = Math.max(0, Math.min((info?.last.length ?? 1) - 1, resAt + Number(pg.dataset.rfRes)));
+      resAll = false;
+      return c.changed();
+    }
+    if (t.closest('[data-rf-all]')) {
+      resAll = !resAll;
+      return c.changed();
+    }
     if (t.closest('[data-rf-fair]')) {
       const box = document.querySelector<HTMLElement>('[data-rf-fairbox]');
       if (box) box.hidden = !box.hidden;
@@ -89,24 +99,24 @@ export function load(): Promise<void> {
 
 // ------------------------------------------------------------------ the ticket
 /**
- * A raffle ticket: gold leaf for a winning (golden) ticket, platinum for the player's own. A notched card with a
- * perforated stub, Art Deco hairlines and debossed ink; the number as reels so it can roll into place.
+ * A raffle ticket, built like the mission tickets (notched either side of a perforated stub) and finished in the
+ * casino's white holo foil (the banner tags' finish); a winning ticket says so. The light follows the pointer
+ * (the shared .foil handler). The number can be reels, to roll into place.
  */
-export function ticket(n: number | null, o: { gold?: boolean; size?: 'sm' | 'md' | 'lg'; no?: number; prize?: number; reels?: boolean; cls?: string } = {}) {
-  const digits = n == null ? '······' : pad(n);
+export function ticket(n: number | null, o: { gold?: boolean; win?: boolean; size?: 'sm' | 'md' | 'lg'; no?: number; prize?: number; reels?: boolean; cls?: string } = {}) {
+  o = { ...o, win: o.win ?? o.gold, gold: true };
+  const digits = n == null ? '000000' : pad(n);
   const num = o.reels
-    ? `<span class="sr">${digits}</span><span class="rtk-reels" aria-hidden="true">${[...digits].map((d) => `<span class="rd"><i class="rd-s" style="--to:${d === '·' ? 0 : Number(d)}">${'0123456789'.repeat(4).split('').map((x) => `<b>${x}</b>`).join('')}</i></span>`).join('')}</span>`
-    : `<span class="rtk-n">${digits}</span>`;
-  return `<div class="rtk ${o.gold ? 'gold' : 'plat'} ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
-    <i class="rtk-sheen" aria-hidden="true"></i>
-    <div class="rtk-main">
-      <span class="rtk-brand">Raw Casino</span>
-      <span class="rtk-t">${o.gold ? 'Golden Ticket' : 'Weekly Raffle'}</span>
-      <span class="rtk-no"><em>Nº</em>${num}</span>
-    </div>
-    <div class="rtk-stub"><small>Draw</small><b>${o.no != null ? `#${o.no}` : '·'}</b>${o.prize != null ? `<small class="rtk-pz">${usd(o.prize)}</small>` : ''}</div>
+    ? `<span class="sr">${n == null ? '' : digits}</span><span class="rtk-reels" aria-hidden="true">${[...digits].map((d) => `<span class="rd"><i class="rd-s" style="--to:${Number(d)}">${'0123456789'.repeat(4).split('').map((x) => `<b>${x}</b>`).join('')}</i></span>`).join('')}</span>`
+    : digits;
+  return `<div class="rtk foil ${o.gold ? 'gold' : 'plat'} ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
+    <i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rtk-sweep" aria-hidden="true"></i>
+    <span class="rtk-stub">${c.svg('ticket')}</span>
+    <span class="rtk-main"><small>${o.win ? 'Winning ticket' : 'Draw'}${o.no != null ? ` ${o.win ? '· ' : ''}#${o.no}` : ''}</small><b class="rtk-no">#${num}</b>${o.prize != null ? `<em>${usd(o.prize)}</em>` : ''}</span>
   </div>`;
 }
+/** an empty place in the ticket grid (the next one shows what it takes) */
+const slot = (next?: string) => `<div class="rtk-slot${next ? ' next' : ''}"><span class="rtk-stub">${c.svg('ticket')}</span><span class="rtk-main">${next ? `<small>Next ticket</small><b>${next}</b>` : ''}</span></div>`;
 
 /** roll a ticket's reels to its number: each digit lands a beat after the last, with a tick; resolves when done */
 function rollTo(el: HTMLElement, n: number, o: { fast?: boolean } = {}) {
@@ -175,7 +185,7 @@ async function openUnlock(fresh: number[]) {
     `<div class="lo rfu">
       <div class="rfu-stage">${n > 1 ? `<span class="rfu-back" aria-hidden="true">${ticket(null, { size: 'md', no: d.no })}</span>` : ''}${ticket(fresh[0]!, { size: 'md', no: d.no, reels: true, cls: 'rfu-tk' })}</div>
       <h2>${n === 1 ? 'You unlocked a ticket' : `You unlocked ${n} tickets`}</h2>
-      <p>${n === 1 ? 'It’s' : 'They’re'} in Raffle #${d.no}, drawn ${c.esc(when(d.drawAt))}. ${d.winners} golden tickets win ${usd(d.eachUsd)} each.</p>
+      <p>${n === 1 ? 'It’s' : 'They’re'} in Raffle #${d.no}, drawn ${c.esc(when(d.drawAt))}. ${d.winners} winning tickets win ${usd(d.eachUsd)} each.</p>
       ${n > 1 ? `<div class="rfu-more" data-rfu-more hidden>${fresh.slice(1, 9).map((t) => `<span>Nº ${pad(t)}</span>`).join('')}${n > 9 ? `<span>+${n - 9} more</span>` : ''}</div>` : ''}
       <div class="lo-btns"><button class="lo-cancel" data-rfu-see>See my tickets</button><button class="lo-go" data-rfu-ok>Done</button></div>
     </div>`,
@@ -222,6 +232,7 @@ function tick() {
   const left = d.drawAt - Date.now();
   // the page's countdown
   document.querySelectorAll<HTMLElement>('[data-rf-cd]').forEach((el) => (el.innerHTML = countdown(left)));
+  document.querySelectorAll<HTMLElement>('[data-rf-cdt]').forEach((el) => (el.textContent = shortLeft(left)));
   // five minutes before: a toast that opens the draw (once per draw on this device)
   if (d.status === 'open' && left > 0 && left <= 5 * 60_000) {
     let done = '1';
@@ -235,7 +246,7 @@ function tick() {
     }
     if (!done && !drawOpen) {
       play('rain_alert', { gain: 0.8 });
-      c.toast(`${d.winners} golden tickets, ${usd(d.eachUsd)} each. ${info.me?.tickets.length ? `You have ${info.me.tickets.length} in.` : 'Watch them come out live.'}`, 'info', {
+      c.toast(`${d.winners} winning tickets, ${usd(d.eachUsd)} each. ${info.me?.tickets.length ? `You have ${info.me.tickets.length} in.` : 'Watch them come out live.'}`, 'info', {
         title: `Raffle #${d.no} draws in 5 minutes`,
         ms: 20_000,
         action: { label: 'Watch live', run: () => void openDraw() },
@@ -254,7 +265,7 @@ function countdown(ms: number) {
 
 let drawOpen = false;
 /**
- * The draw: before it, a spinning golden ticket and the countdown; once drawn, the winning tickets come out one
+ * The draw: before it, a spinning winning ticket and the countdown; once drawn, the winning tickets come out one
  * by one (who won, how much), each landing in the list below. Opened after a draw, it replays the last one.
  */
 export async function openDraw() {
@@ -268,7 +279,7 @@ export async function openDraw() {
     `<div class="rfd">
       <span class="rfd-k">${c.svg('ticket')}Raffle #${target.no}</span>
       <h2 data-rfd-h>${target.status === 'drawn' ? 'The winning tickets' : 'Live draw'}</h2>
-      <p class="rfd-sub" data-rfd-sub>${target.status === 'drawn' ? `${target.results?.length ?? 0} golden tickets, ${usd(target.results?.[0]?.amountUsd ?? target.eachUsd)} each` : `${target.winners} golden tickets, ${usd(target.eachUsd)} each`}</p>
+      <p class="rfd-sub" data-rfd-sub>${target.status === 'drawn' ? `${target.results?.length ?? 0} winning tickets, ${usd(target.results?.[0]?.amountUsd ?? target.eachUsd)} each` : `${target.winners} winning tickets, ${usd(target.eachUsd)} each`}</p>
       <div class="rfd-stage">${ticket(null, { gold: true, size: 'lg', no: target.no, prize: target.eachUsd, reels: true, cls: 'rfd-tk' })}</div>
       <p class="rfd-who" data-rfd-who>${target.status === 'drawn' ? '' : `<span class="rf-cd sm" data-rf-cd>${countdown(target.drawAt - Date.now())}</span>`}</p>
       <div class="rfd-list" data-rfd-list></div>
@@ -306,7 +317,7 @@ export async function openDraw() {
     return;
   }
   const add = (x: (typeof res)[number], i: number) =>
-    list.insertAdjacentHTML('beforeend', `<div class="rfd-w${mine.has(x.ticket) ? ' me' : ''}" style="--i:${i}">${ticket(x.ticket, { gold: true, size: 'sm', no: d.no })}<span><b>${c.esc(x.name)}</b><small>${mine.has(x.ticket) ? 'Your ticket · ' : ''}${usd(x.amountUsd)}</small></span></div>`);
+    list.insertAdjacentHTML('beforeend', `<div class="rfd-w${mine.has(x.ticket) ? ' me' : ''}" style="--i:${i}">${ticket(x.ticket, { win: true, size: 'sm', no: d.no })}<span><b>${c.esc(x.name)}</b><small>${mine.has(x.ticket) ? 'Your ticket · ' : ''}${usd(x.amountUsd)}</small></span></div>`);
   let wonMine = 0;
   for (let i = 0; i < res.length; i++) {
     if (!drawOpen) return;
@@ -340,18 +351,38 @@ export async function openDraw() {
 }
 
 // ------------------------------------------------------------------ the page
+let resAt = 0;
+let resAll = false;
+const usdK = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : usd(n));
+const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+/** a banner timer: 2d 4h, 4h 05m, 4m 09s */
+function shortLeft(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(x).padStart(2, '0')}s`;
+}
+function cdCells(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return ([[Math.floor(s / 86400), 'Days'], [Math.floor((s % 86400) / 3600), 'Hours'], [Math.floor((s % 3600) / 60), 'Min'], [s % 60, 'Sec']] as [number, string][])
+    .map(([v, u]) => `<span><b>${String(v).padStart(2, '0')}</b><small>${u}</small></span>`)
+    .join('');
+}
+/**
+ * Promotions → Weekly Raffle: a gold hero (the draw, the prize, the claim, the countdown), three lines on how it
+ * works, the player's tickets with what's left to the next one, and past results, a draw at a time.
+ */
 export function page() {
   if (!info) {
     void load();
     return `<section class="vp rf"><div class="rf-hero skel-block"></div></section>`;
   }
   const { draw: d, me } = info;
-  const signedIn = !!me && c.real();
+  const real = c.real();
   const left = d.drawAt - Date.now();
   const cta = !info.enabled
-    ? '<span class="rf-chip">The raffle is paused</span>'
-    : !c.real()
-      ? `<button class="lp-btn go" data-rf-join>Register for a free ticket</button>`
+    ? '<span class="rf-chip">Paused</span>'
+    : !real
+      ? `<button class="lp-btn go" data-rf-join>Get a free ticket</button>`
       : me?.canClaimFree
         ? `<button class="lp-btn go" data-rf-claim>Claim free ticket</button>`
         : me?.free
@@ -359,51 +390,65 @@ export function page() {
           : me?.needsVerify && info.freeTicket
             ? '<span class="rf-chip">Confirm your email for a free ticket</span>'
             : '';
-  const watch = left <= 5 * 60_000 || info.last.length ? `<button class="lp-btn ghost" data-rf-watch>${left <= 5 * 60_000 ? 'Watch live' : 'Replay last draw'}</button>` : '';
+  const watch = left <= 5 * 60_000 || info.last.length ? `<button class="rf-watch" data-rf-watch>${c.svg('play')}${left <= 5 * 60_000 ? 'Watch live' : 'Last draw'}</button>` : '';
   const tickets = me?.tickets ?? [];
-  const pct = me && !me.capped ? Math.max(0, Math.min(100, ((d.perTicketUsd - me.toNextUsd) / d.perTicketUsd) * 100)) : 100;
-  const last = info.last[0];
-  const mineLast = new Set(info.lastMine);
-  const steps: [string, string, string][] = [
-    ['gift', 'A free ticket', info.freeTicket ? 'Claim one every week. No deposit needed.' : 'Tickets come from playing this week.'],
-    ['ticket', 'More as you play', `Every ${usd(d.perTicketUsd)} you wager adds a ticket, automatically.`],
-    ['trophy', 'Golden tickets win', `${d.winners} tickets are drawn ${c.esc(whenShort(d.drawAt))}. Each wins ${usd(d.eachUsd)}.`],
+  const got = tickets.length;
+  const wagered = me ? Math.max(0, d.perTicketUsd - me.toNextUsd) : 0;
+  const pct = me && !me.capped ? Math.max(0, Math.min(100, (wagered / d.perTicketUsd) * 100)) : me?.capped ? 100 : 0;
+  // the grid: your tickets, the next one, then empty places to a full row (two rows at least)
+  const cols = 5;
+  const shown = tickets.slice(-14);
+  const total = Math.max(10, Math.ceil((shown.length + 1) / cols) * cols);
+  const grid = [
+    ...shown.map((t) => ticket(t, { size: 'sm', no: d.no })),
+    me?.capped ? '' : slot(real ? `${usd(Math.ceil(me?.toNextUsd ?? d.perTicketUsd))} to go` : 'Free with an account'),
+    ...Array.from({ length: Math.max(0, total - shown.length - 1) }, () => slot()),
+  ].join('');
+  const past = info.last;
+  const r = past[Math.min(resAt, past.length - 1)];
+  const mine = new Set(r && r.id === past[0]?.id ? info.lastMine : []);
+  const rows = r?.results ?? [];
+  const show = resAll ? rows : rows.slice(0, 10);
+  const info3: [string, string, string][] = [
+    ['ticket', 'Free entry ticket', info.freeTicket ? 'Every player gets one free ticket each draw.' : 'Tickets come from playing this week.'],
+    ['holdwin', 'Earn tickets as you play', `One extra ticket for every ${usd(d.perTicketUsd)} wagered.`],
+    ['calendar', 'Weekly draw', `${d.winners} tickets drawn ${c.esc(whenShort(d.drawAt))}. ${usd(d.eachUsd)} each.`],
   ];
   return `<section class="vp rf">
-    <div class="rf-hero">
-      <div class="rf-intro">
-        <span class="vp-kicker"><i class="rp-k">${c.svg('ticket')}</i>Weekly Raffle · Draw #${d.no}</span>
-        <h1>${usd(d.prizeUsd)}<br>every week</h1>
-        <p>${d.winners} golden tickets win ${usd(d.eachUsd)} each.</p>
-        <div class="rf-cd" data-rf-cd>${countdown(left)}</div>
-        <div class="rf-acts">${cta}${watch}</div>
+    <div class="pr-lead3 rf-banner foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+      <div class="pl3-t">
+        <span class="gbn-badge k-popular pl3-badge">${c.svg('ticket')}Weekly Raffle · Draw #${d.no}</span>
+        <h2>${usdK(d.prizeUsd)} Weekly Raffle</h2><p>${d.winners} winning tickets win ${usd(d.eachUsd)} each</p>
+        <div class="pl3-acts">${cta}<span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span><small>${left > 0 ? 'Draw in' : 'Drawing'}</small> <b data-rf-cdt>${shortLeft(left)}</b></span></span>${watch}</div>
       </div>
-      <div class="rf-art" aria-hidden="true">
-        <span class="rf-a2">${ticket(tickets[0] ?? null, { size: 'lg', no: d.no })}</span>
-        <span class="rf-a1">${ticket(last?.results?.[0]?.ticket ?? null, { gold: true, size: 'lg', no: d.no, prize: d.eachUsd })}</span>
+      <div class="pl3-art rf-art" aria-hidden="true"><img src="art/banners/race.jpg" alt="" decoding="async" style="object-position:100% 50%">
+        <span class="rf-a3">${ticket(null, { size: 'lg', no: d.no })}</span><span class="rf-a2">${ticket(null, { size: 'lg', no: d.no })}</span><span class="rf-a1">${ticket(info.last[0]?.results?.[0]?.ticket ?? 7, { win: true, size: 'lg', no: d.no, prize: d.eachUsd })}</span>
       </div>
     </div>
 
-    <div class="rp-stats rf-stats">
-      <div><small>Your tickets</small><b>${signedIn ? tickets.length : '·'}</b></div>
-      <div><small>Wagered this week</small><b>${signedIn ? usd(Math.floor(me!.wagerUsd)) : '·'}</b></div>
-      <div class="rf-next"><small>${me?.capped ? 'Ticket limit reached' : 'Next ticket'}</small><b>${signedIn ? (me!.capped ? 'Max' : `${usd(me!.toNextUsd)} to go`) : `Every ${usd(d.perTicketUsd)}`}</b><i class="rf-bar"><i style="width:${signedIn ? pct : 0}%"></i></i></div>
-      <div><small>Tickets in the draw</small><b>${d.sold.toLocaleString('en-US')}</b></div>
+    <div class="rf-info">${info3.map(([ic, t, s]) => `<div><span class="rf-ic">${c.svg(ic)}</span><span><b>${t}</b><small>${s}</small></span></div>`).join('')}</div>
+
+    <div class="rf-card">
+      <div class="rf-card-h">
+        <h2>Your tickets <i class="rf-count">${real ? got : 0}</i></h2>
+        ${real && me ? `<div class="rf-next"><span><small>${me.capped ? 'Ticket limit reached' : 'Next ticket'}</small><b>${me.capped ? '' : `${usd(Math.floor(wagered))} / ${usd(d.perTicketUsd)} wagered`}</b></span><i class="rf-bar"><i style="width:${pct}%"></i></i></div>` : ''}
+      </div>
+      <div class="rf-grid">${grid}</div>
+      ${got > shown.length ? `<p class="rf-note">Showing your latest ${shown.length} of ${got} tickets.</p>` : ''}
     </div>
 
-    <h2 class="vp-h2">Your tickets</h2>
-    ${tickets.length
-      ? `<div class="rf-mine">${tickets.slice(-24).reverse().map((t) => ticket(t, { size: 'sm', no: d.no })).join('')}</div>${tickets.length > 24 ? `<p class="rf-note">and ${tickets.length - 24} more</p>` : ''}`
-      : `<div class="rf-empty">${ticket(null, { size: 'sm', no: d.no })}<p>${!c.real() ? 'Register to get your free ticket.' : me?.canClaimFree ? 'Claim your free ticket, then every ' + usd(d.perTicketUsd) + ' you wager adds one.' : `Every ${usd(d.perTicketUsd)} you wager adds a ticket.`}</p></div>`}
-
-    <h2 class="vp-h2">How it works</h2>
-    <div class="rp-steps rf-steps">${steps.map(([ic, t, s], i) => `<div class="vbn"><span class="vbn-ic">${c.svg(ic)}</span><em class="rp-step">${i + 1}</em><b>${c.esc(t)}</b><p>${s}</p></div>`).join('')}</div>
-
-    ${last ? `<h2 class="vp-h2">Last draw <span class="rf-h-sub">Raffle #${last.no}</span></h2>
-    <div class="rf-res">${(last.results ?? []).map((x) => `<div class="rfd-w${mineLast.has(x.ticket) ? ' me' : ''}">${ticket(x.ticket, { gold: true, size: 'sm', no: last.no })}<span><b>${c.esc(x.name)}</b><small>${mineLast.has(x.ticket) ? 'Your ticket · ' : ''}${usd(x.amountUsd)}</small></span></div>`).join('') || '<p class="rf-note">No tickets in that draw.</p>'}</div>
-    <p class="rf-fair"><button class="lnk" data-rf-fair>${c.svg('fair')}Provably fair</button></p>
-    <div class="rf-fairbox" data-rf-fairbox hidden><p>Winning tickets are the ones with the lowest HMAC-SHA256(server seed, “${c.esc(last.id)}:ticket number”). The seed’s hash was shown all week; check it matches.</p><dl><dt>Server seed hash</dt><dd>${c.esc(last.serverSeedHash)}</dd><dt>Server seed</dt><dd>${c.esc(last.serverSeed ?? '')}</dd></dl></div>` : ''}
-    <p class="rf-note">This week’s seed hash: <code>${c.esc(d.serverSeedHash.slice(0, 24))}…</code></p>
+    <div class="rf-card rf-results">
+      <div class="rf-card-h">
+        <h2>Results</h2>
+        ${r ? `<div class="rf-pager"><button data-rf-res="1" aria-label="Earlier draw" ${resAt >= past.length - 1 ? 'disabled' : ''}>${c.svg('chevl')}</button><span><b>Draw #${r.no}</b><small>${day(r.drawAt)}</small></span><button data-rf-res="-1" aria-label="Later draw" ${resAt <= 0 ? 'disabled' : ''}>${c.svg('chev')}</button></div>` : ''}
+      </div>
+      ${r ? `<table class="rf-tbl"><thead><tr><th>Ticket</th><th>Player</th><th class="r">Prize</th></tr></thead><tbody>
+        ${show.map((x) => `<tr${mine.has(x.ticket) ? ' class="me"' : ''}><td class="rf-tn">#${pad(x.ticket)}</td><td>${c.esc(x.name)}${mine.has(x.ticket) ? ' <i class="rf-you">You</i>' : ''}</td><td class="r">${usd(x.amountUsd)}</td></tr>`).join('') || '<tr><td colspan="3" class="rf-empty-row">No tickets in this draw.</td></tr>'}
+      </tbody></table>
+      <div class="rf-res-f"><span>Showing ${show.length} of ${rows.length} winners</span>${rows.length > 10 ? `<button class="lnk" data-rf-all>${resAll ? 'Show fewer' : 'Show all'}</button>` : ''}<span class="grow"></span><button class="lnk" data-rf-fair>${c.svg('fair')}Provably fair</button></div>
+      <div class="rf-fairbox" data-rf-fairbox hidden><p>Winning tickets are the ones with the lowest HMAC-SHA256(server seed, “${c.esc(r.id)}:ticket number”). The seed’s hash was shown all week before the draw.</p><dl><dt>Server seed hash</dt><dd>${c.esc(r.serverSeedHash)}</dd><dt>Server seed</dt><dd>${c.esc(r.serverSeed ?? '')}</dd></dl></div>`
+      : `<p class="rf-empty-row">The first draw is ${c.esc(when(d.drawAt))}. Winners show here.</p>`}
+    </div>
   </section>`;
 }
 

@@ -13,6 +13,7 @@ import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { balanceTarget } from '../../../packages/shell/src/balanceTarget.js';
 import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 import { CHIPS } from '../../blackjack/client/cards.js';
 
@@ -463,10 +464,11 @@ async function payout(r: RollRes) {
   await Promise.all([...sweep, ...travel]);
   await wait(calm ? 0.5 : 1.15);
   // the winnings fly up into the balance: each chip that lands nudges the pill
-  const pill = document.querySelector<HTMLElement>('.hd .sm-balance');
+  const bt = balanceTarget();
+  const pill = bt?.el;
   flock.reverse();
   if (pill) {
-    const to = centreOf(pill);
+    const to = { x: bt!.rect.left + bt!.rect.width / 2, y: bt!.rect.top + bt!.rect.height / 2, w: bt!.rect.width };
     const tx = to.x - to.w / 2 + Math.min(26, to.w * 0.25), ty = to.y;
     let first = true;
     await Promise.all(flock.map((f, i) => new Promise<void>((done) => {

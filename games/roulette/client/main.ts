@@ -14,6 +14,7 @@ import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { balanceTarget } from '../../../packages/shell/src/balanceTarget.js';
 import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 import { CHIPS } from '../../blackjack/client/cards.js';
 
@@ -138,18 +139,33 @@ const NAME = (key: string) => {
   return `${nice[kind!] ?? kind}${what ? ` ${what}` : ''} · pays ${roulettePays(key) - 1} to 1`;
 };
 
+// ------------------------------------------------------------------ portrait phones: the table turned sideways
+/**
+ * On a phone held upright the 14 × 5 table is drawn turned: zero at the top, the numbers running down in three
+ * columns (1 2 3 across, like a real table seen from its end), dozens and the even-money bets down the left. Only the
+ * drawing turns: every bet, split and corner is still worked out in table units, so the rules never change.
+ * Table point (x, y) → board fractions: across = (5 − y) / 5, down = x / 14.
+ */
+const tallQ = matchMedia('(max-width: 767px) and (orientation: portrait)');
+let TALL = tallQ.matches;
+/** a table point as left/top percentages on the board */
+const pct = (x: number, y: number): [number, number] => (TALL ? [((5 - y) / 5) * 100, (x / 14) * 100] : [(x / 14) * 100, (y / 5) * 100]);
+/** a table rectangle as left/top/width/height percentages */
+const rectPct = (x: number, y: number, w: number, h: number) =>
+  TALL ? [((5 - y - h) / 5) * 100, (x / 14) * 100, (h / 5) * 100, (w / 14) * 100] : [(x / 14) * 100, (y / 5) * 100, (w / 14) * 100, (h / 5) * 100];
+
 // ------------------------------------------------------------------ markup
 const DIAMOND = '<svg viewBox="0 0 24 14" aria-hidden="true"><path d="M12 1 23 7 12 13 1 7z"/></svg>';
 function boardHtml() {
   const cells: string[] = [];
   const cell = (x: number, y: number, w: number, h: number, cls: string, label: string, data = '') =>
-    cells.push(`<div class="cell ${cls}" style="left:${(x / 14) * 100}%;top:${(y / 5) * 100}%;width:${(w / 14) * 100}%;height:${(h / 5) * 100}%" ${data}><span>${label}</span></div>`);
+    cells.push(((r) => `<div class="cell ${cls}" style="left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%" ${data}><span>${label}</span></div>`)(rectPct(x, y, w, h)));
   cell(0, 0, 1, 3, 'num g zero', '0', 'data-n="0"');
   for (let n = 1; n <= 36; n++) cell(colOf(n), rowOf(n), 1, 1, `num ${ROULETTE_RED.has(n) ? 'r' : 'b'}`, String(n), `data-n="${n}"`);
   for (let c = 1; c <= 3; c++) cell(13, 3 - c, 1, 1, 'out col', '2:1', `data-k="col:${c}"`);
   for (let d = 1; d <= 3; d++) cell(1 + (d - 1) * 4, 3, 4, 1, 'out', ['1st 12', '2nd 12', '3rd 12'][d - 1]!, `data-k="dozen:${d}"`);
   OUTSIDE.forEach((k, i) => cell(1 + i * 2, 4, 2, 1, `out ${k === 'red' ? 'dr' : k === 'black' ? 'db' : ''}`, k === 'red' || k === 'black' ? DIAMOND : OUT_LABEL[k]!, `data-k="${k}"`));
-  return `<div class="board" data-board>${cells.join('')}<div class="chips" data-chips></div><div class="ghost" data-ghost hidden></div></div>`;
+  return `<div class="board${TALL ? ' tall' : ''}" data-board>${cells.join('')}<div class="chips" data-chips></div><div class="ghost" data-ghost hidden></div></div>`;
 }
 function wheelSvg() {
   const R = 180, step = 360 / 37;
@@ -210,6 +226,7 @@ function render() {
           <div class="toast" data-toast hidden></div>
           <div class="banner" data-banner hidden><small data-bn-t></small><b data-bn-amt></b></div>
         </div>
+        <div class="aim" data-aim hidden></div>
         <canvas class="fx front" data-fx-front></canvas>
       </main>
       <section class="ctl" data-ctl>
@@ -296,9 +313,9 @@ const short = (micros: number) => {
 function drawChips() {
   $('[data-chips]').innerHTML = [...bets]
     .map(([key, v]) => {
-      const [x, y] = anchor(key);
+      const [l, t] = pct(...anchor(key));
       const c = chipFor(v);
-      return `<i class="bchip" data-key="${key}" style="left:${(x / 14) * 100}%;top:${(y / 5) * 100}%;--c:${c.c};--d:${c.d};--k:${c.ink}${'e' in c ? ';--e:' + c.e : ''}" title="${NAME(key)} · ${fmt(v)}"><span>${short(v)}</span></i>`;
+      return `<i class="bchip" data-key="${key}" style="left:${l}%;top:${t}%;--c:${c.c};--d:${c.d};--k:${c.ink}${'e' in c ? ';--e:' + c.e : ''}" title="${NAME(key)} · ${fmt(v)}"><span>${short(v)}</span></i>`;
     })
     .join('');
 }
@@ -525,10 +542,11 @@ async function payout(r: BetRes, staked: number) {
   await Promise.all(sweep);
   await wait(calm ? 0.5 : 1.15);
   // the winnings fly up into the balance: each chip that lands nudges the pill
-  const pill = document.querySelector<HTMLElement>('.hd .sm-balance');
+  const bt = balanceTarget();
+  const pill = bt?.el;
   const flock = [...winners.map((c) => lift(c)), ...pays].reverse();
   if (pill) {
-    const to = centreOf(pill);
+    const to = { x: bt!.rect.left + bt!.rect.width / 2, y: bt!.rect.top + bt!.rect.height / 2, w: bt!.rect.width };
     const tx = to.x - to.w / 2 + Math.min(26, to.w * 0.25), ty = to.y;
     let first = true;
     await Promise.all(flock.map((f, i) => new Promise<void>((done) => {
@@ -700,37 +718,103 @@ function wireFair(body: HTMLElement) {
 }
 
 // ------------------------------------------------------------------ events
-function boardPoint(e: PointerEvent | MouseEvent) {
+function boardPoint(e: { clientX: number; clientY: number }) {
   const b = $('[data-board]').getBoundingClientRect();
-  return keyAt(((e.clientX - b.left) / b.width) * 14, ((e.clientY - b.top) / b.height) * 5);
+  const fx = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height;
+  return TALL ? keyAt(fy * 14, 5 - fx * 5) : keyAt(fx * 14, fy * 5);
+}
+/** the dashed ring where a chip would go */
+function showGhost(k: string | null) {
+  const g = $('[data-ghost]');
+  if (!k) return void (g.hidden = true);
+  const [l, t] = pct(...anchor(k));
+  g.hidden = false;
+  g.style.left = `${l}%`;
+  g.style.top = `${t}%`;
+  g.title = NAME(k);
+}
+/**
+ * Touch: while the finger is down the bet under it lights up, a ghost chip shows where it will sit and a label above
+ * the finger names it (the finger hides the table, so the label floats clear of it). Lifting places the chip; sliding
+ * off the table cancels. Moving between numbers is how you aim at a split or a corner.
+ */
+let aim: { id: number; key: string | null; x: number; y: number } | null = null;
+function aimAt(e: PointerEvent) {
+  const k = boardPoint(e);
+  if (aim && k !== aim.key) audio.play('ui_tap', { gain: 0.18, rate: 1.4 });
+  aim = { id: e.pointerId, key: k, x: e.clientX, y: e.clientY };
+  highlight(k);
+  showGhost(k);
+  const lab = $('[data-aim]');
+  if (!k) return void (lab.hidden = true);
+  const stage = $('[data-stage]').getBoundingClientRect();
+  lab.hidden = false;
+  lab.innerHTML = `<i class="aim-chip" style="--c:${CHIPS[chip]!.c};--d:${CHIPS[chip]!.d};--k:${CHIPS[chip]!.ink}"><span>${CHIPS[chip]!.label}</span></i><span>${NAME(k)}</span>`;
+  const w = lab.offsetWidth;
+  lab.style.left = `${Math.max(8, Math.min(stage.width - w - 8, e.clientX - stage.left - w / 2))}px`;
+  lab.style.top = `${Math.max(8, e.clientY - stage.top - 78)}px`;
+}
+function endAim(place_: boolean) {
+  const a = aim;
+  aim = null;
+  highlight(null);
+  $('[data-ghost]').hidden = true;
+  $('[data-aim]').hidden = true;
+  if (place_ && a?.key) place(a.key);
 }
 function wire() {
-  const board = $('[data-board]');
-  board.addEventListener('pointermove', (e) => {
-    if (st.busy || e.pointerType === 'touch') return;
-    const k = boardPoint(e);
-    highlight(k);
-    const g = $('[data-ghost]');
-    if (k) {
-      const [x, y] = anchor(k);
-      g.hidden = false;
-      g.style.left = `${(x / 14) * 100}%`;
-      g.style.top = `${(y / 5) * 100}%`;
-      g.title = NAME(k);
-    } else g.hidden = true;
+  // the board is redrawn when a phone turns, so its events are taken on the wrap around it
+  const wrap = $('.boardwrap');
+  const onBoard = (e: Event) => !!(e.target as Element).closest('[data-board]');
+  wrap.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || st.busy || !onBoard(e)) return;
+    e.preventDefault();
+    // a finger normally keeps its first element; let it slide across the table (aiming at a split or corner)
+    try {
+      (e.target as Element).releasePointerCapture?.(e.pointerId);
+    } catch {
+      /* not captured */
+    }
+    aimAt(e);
   });
-  board.addEventListener('pointerleave', () => {
+  wrap.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+      if (aim && aim.id === e.pointerId) aimAt(e);
+      return;
+    }
+    if (st.busy) return;
+    const k = onBoard(e) ? boardPoint(e) : null;
+    highlight(k);
+    showGhost(k);
+  });
+  addEventListener('pointerup', (e) => {
+    if (aim && aim.id === e.pointerId) endAim(!st.busy && !!aim.key);
+  });
+  addEventListener('pointercancel', (e) => {
+    if (aim && aim.id === e.pointerId) endAim(false);
+  });
+  wrap.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'touch') return;
     highlight(null);
     $('[data-ghost]').hidden = true;
   });
-  board.addEventListener('click', (e) => {
+  wrap.addEventListener('click', (e) => {
+    if (!onBoard(e) || (e as PointerEvent).pointerType === 'touch' || aim) return;
     const k = boardPoint(e);
     if (k) place(k);
   });
-  board.addEventListener('contextmenu', (e) => {
+  wrap.addEventListener('contextmenu', (e) => {
+    if (!onBoard(e)) return;
     e.preventDefault();
     const k = boardPoint(e);
     if (k) place(k, -1);
+  });
+  // a phone turned: the table is redrawn the other way round, chips and all
+  tallQ.addEventListener('change', () => {
+    TALL = tallQ.matches;
+    endAim(false);
+    $('[data-board]').outerHTML = boardHtml();
+    drawChips();
   });
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;

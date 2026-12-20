@@ -11,6 +11,7 @@ import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
+import { balanceTarget } from '../../../packages/shell/src/balanceTarget.js';
 import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
 import { CHIPS, cardEl, chipHtml, chipsFor, setFace, suitSvg } from './cards.js';
 import { Table } from './table.js';
@@ -375,10 +376,11 @@ async function settleOrContinue(v: View) {
 /** winnings fly into the balance: each chip that lands nudges the pill, then the total counts up */
 async function payIn() {
   if (heldBalance === null) return;
-  const pill = document.querySelector<HTMLElement>('.hd .sm-balance');
+  const bt = balanceTarget();
+  const pill = bt?.el;
   if (pill) {
     let first = true;
-    await table.collect(pill.getBoundingClientRect(), () => {
+    await table.collect(bt!.rect, () => {
       tableSfx('chip');
       if (first) {
         first = false;

@@ -3828,7 +3828,7 @@ export class Platform {
       };
     }
     // the last draws (the newest first), and anything this player won in them
-    const past = ((await this.store.list('raffles', { where: { operatorId, status: 'drawn' } as Partial<RaffleDraw>, desc: true, limit: 4 })) as RaffleDraw[]);
+    const past = ((await this.store.list('raffles', { where: { operatorId, status: 'drawn' } as Partial<RaffleDraw>, desc: true, limit: 8 })) as RaffleDraw[]);
     const won = p ? past.flatMap((r) => (r.results ?? []).filter((x) => x.playerId === p.id).map((x) => ({ drawId: r.id, no: r.no, ticket: x.ticket, amountUsd: x.amountUsd }))) : [];
     let lastMine: number[] | undefined;
     if (p && past[0]) lastMine = (await this.store.get('raffleEntries', `${past[0].id}:${p.id}`))?.tickets;
@@ -3955,10 +3955,10 @@ export class Platform {
             const usd = mine.reduce((a, x) => a + x.amountUsd, 0);
             const nums = mine.map((x) => `#${String(x.ticket).padStart(6, '0')}`).join(', ');
             await this.note(p.id, 'raffle.won', { drawId: r.id, amountUsd: usd, tickets: mine.map((x) => x.ticket) });
-            await this.notePlayer(p, 'raffle', `Your golden ticket won $${usd.toFixed(2)}`, `Ticket ${nums} came out in Raffle #${r.no}. It’s in your balance now.`, 'view:raffle-draw');
+            await this.notePlayer(p, 'raffle', `Your raffle ticket won $${usd.toFixed(2)}`, `Ticket ${nums} came out in Raffle #${r.no}. It’s in your balance now.`, 'view:raffle-draw');
             await this.sendTemplate(p.email, 'raffle-won', { amount: usd.toFixed(2), tickets: nums, no: String(r.no) }, { player: p }).catch(() => false);
           } else {
-            await this.notePlayer(p, 'raffle', `Raffle #${r.no} is drawn`, `${out.length} golden ticket${out.length === 1 ? '' : 's'} won $${(out[0]?.amountUsd ?? 0).toFixed(2)} each. Not yours this time: next week’s draw is open now.`, 'view:raffle-draw');
+            await this.notePlayer(p, 'raffle', `Raffle #${r.no} is drawn`, `${out.length} ticket${out.length === 1 ? '' : 's'} won $${(out[0]?.amountUsd ?? 0).toFixed(2)} each. Not yours this time: next week’s draw is open now.`, 'view:raffle-draw');
             await this.sendTemplate(p.email, 'raffle-drawn', { no: String(r.no), winners: String(out.length), each: (out[0]?.amountUsd ?? 0).toFixed(2), tickets: String(e.tickets.length) }, { player: p }).catch(() => false);
           }
         } catch {

@@ -6094,3 +6094,85 @@ body.rail .chat-on { display: none; }
 
 /* in a game (full-screen game page), the chat opens over the game, not behind it */
 body.playing .xp { z-index: 120; }
+
+/* ==== phones, the game page (final): the game fills the screen under its bar and never moves; nothing scrolls behind
+   it. Stats, tournaments and game info open as a sheet from the info button in the bar; drag it down or tap above it to
+   close. Replaces the earlier "scroll down past the game" layout, which moved the game and could leave it black. */
+@media (max-width: 767px) {
+  html:has(body.on-game), body.on-game { overflow: hidden !important; overscroll-behavior: none; }
+  .player:not(.mini) { overflow: hidden !important; overscroll-behavior: none; display: flex !important; flex-direction: column; }
+  .player:not(.mini) .player-bar { position: relative; flex: none; touch-action: none; }
+  .player:not(.mini) .pl-page { flex: 1; min-height: 0; display: flex !important; flex-direction: column; }
+  .player:not(.mini) .pl-frame { flex: 1; min-height: 0; display: flex !important; flex-direction: column; }
+  .player:not(.mini) .player-body { height: auto !important; flex: 1; min-height: 0 !important; }
+  .player:not(.mini) .pl-info { position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 86dvh; min-height: 0 !important; margin: 0 !important;
+    overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border-radius: 22px 22px 0 0 !important; background: #14181c;
+    padding: 0 14px calc(24px + env(safe-area-inset-bottom)) !important; box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.45);
+    transform: translateY(104%) !important; transition: transform 300ms cubic-bezier(0.2, 0.9, 0.25, 1) !important; visibility: hidden; }
+  .player.info-up:not(.mini) .pl-info { transform: translateY(var(--drag, 0px)) !important; visibility: visible; }
+  .player.info-up:not(.mini) .pl-info.dragging { transition: none !important; }
+  .player:not(.mini) .pl-info .pl-info-h { display: flex !important; position: sticky !important; top: 0; z-index: 2; height: 44px !important; margin: 0 -14px 4px !important; width: calc(100% + 28px) !important;
+    padding: 0 !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 0 !important; background: #14181c !important; touch-action: none; }
+  .player:not(.mini) .pl-info .pl-info-h > span, .player:not(.mini) .pl-info .pl-info-h .pl-more-ic { display: none !important; }
+  .player:not(.mini) .pl-info .pl-info-h .pl-grip { display: block !important; width: 40px; height: 5px; border-radius: 3px; background: rgba(240, 242, 244, 0.28); }
+  .pl-scrim { position: fixed; inset: 0; z-index: 29; background: rgba(4, 6, 10, 0.5); opacity: 0; pointer-events: none; transition: opacity 250ms ease; }
+  .player.info-up:not(.mini) .pl-scrim { opacity: 1; pointer-events: auto; }
+  .player:not(.mini) .pb[data-pl-info].on { background: var(--s2); color: var(--text); }
+}
+@media (min-width: 768px) { .pl-scrim, .player .pb[data-pl-info] { display: none; } }
+
+/* ==== phones: smooth first (Dec 20). Live blurs are expensive to redraw while scrolling: none on phones (solid,
+   near-opaque fills instead). Endless animations pause off screen (.anim-off, set by the lobby). The dock folds fast,
+   on its own layer, and banner titles scale with the screen so they never cut off. */
+@media (max-width: 767px) {
+  .fav, .gbn-arrow, .mpill, .mp-seg, .mnav::before, .gbn-badge, .t-new, .hd-glass, .sm-glass, .wbtn, .hgroup > * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .mpill { background: rgb(28, 33, 39) !important; }
+  .mnav::before { background: linear-gradient(to top, rgba(14, 17, 20, 0.97) 0%, rgba(14, 17, 20, 0.88) 45%, rgba(14, 17, 20, 0) 100%) !important; }
+  .fav { background: rgba(14, 17, 20, 0.72) !important; }
+  .mnav { contain: layout style; transform: translateZ(0); }
+  .mnav .mp-seg { transition: width 300ms cubic-bezier(0.2, 0.9, 0.25, 1) !important; will-change: width; }
+  body.dock-min .mnav .mp-seg { transition-duration: 260ms !important; }
+  .mnav .mp-seg button, body.dock-min .mnav .mp-seg button:is([data-nav-casino], [data-nav-promos]) { transition-duration: 260ms, 180ms, 200ms !important; transition-delay: 0ms !important; }
+  .anim-off, .anim-off *, .anim-off::before, .anim-off::after, .anim-off *::before, .anim-off *::after { animation-play-state: paused !important; }
+  .gbn-copy h3, .gbn-own .gbn-copy h3 { font-size: clamp(19px, 6.4vw, 26px) !important; line-height: 1.08 !important; -webkit-line-clamp: 3 !important; }
+  .lp-cat span[hidden] { display: none !important; }
+}
+
+/* ==== phones: the dock (final). A touch taller, still (it no longer folds while scrolling), on solid fills, with the
+   page fading out behind it so content slips under rather than ending at a hard edge. The white bubble slides
+   between Home, Casino and Promotions. Search moved into the menu. */
+@media (max-width: 767px) {
+  .mnav { left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .mnav::before { display: block !important; content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(108px + env(safe-area-inset-bottom)); z-index: -1; pointer-events: none;
+    background: linear-gradient(to top, rgb(14, 17, 20) 0%, rgba(14, 17, 20, 0.94) 38%, rgba(14, 17, 20, 0.6) 66%, rgba(14, 17, 20, 0) 100%) !important;
+    -webkit-mask: none !important; mask: none !important; }
+  .mnav .mpill { gap: 4px !important; padding: 5px !important; border-radius: 999px; background: rgb(28, 33, 39) !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important; }
+  .mnav .mpill button, .mnav .mp-seg button, body.dock-min .mnav .mp-seg button:is([data-nav-casino], [data-nav-promos]) {
+    width: 44px !important; height: 44px !important; margin: 0 !important; opacity: 1 !important; transform: none !important; pointer-events: auto !important; transition: color 200ms ease, transform 120ms ease !important; }
+  .mnav .mpill button .ic { width: 22px; height: 22px; }
+  .mnav .mp-seg, body.dock-min .mnav .mp-seg { width: auto !important; overflow: visible !important; transition: none !important; }
+  .mnav .mp-seg .mp-ind, body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) .mp-ind { top: 5px !important; left: 5px !important; width: 44px !important; height: 44px !important; opacity: 1 !important;
+    box-shadow: none !important; transform: translateX(calc(var(--at, 0) * 48px)) !important; transition: transform 320ms cubic-bezier(0.25, 0.9, 0.3, 1), opacity 180ms ease !important; }
+  .mnav .mp-seg.none .mp-ind { opacity: 0 !important; transform: translateX(calc(var(--at, 0) * 48px)) scale(0.6) !important; }
+  .mnav .mpill button.is-pressed { transform: scale(0.9) !important; }
+  .main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  /* search, at the top of the menu */
+  .side .sn-search { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; margin: 2px 0 10px; padding: 0 16px; border-radius: 14px; background: var(--s2, #232a31);
+    color: var(--text-2, #9aa3ab); font-size: 14.5px; font-weight: 600; text-align: left; flex: none; }
+  .side .sn-search .ic { width: 20px; height: 20px; }
+  /* Promotions: a pill bar to hop between its pages, like the Casino's */
+  body.page-promo .ptabs { display: flex !important; margin: 0 0 18px; }
+}
+.ptabs { display: none !important; }
+@media (max-width: 767px) { body.page-promo .ptabs { display: flex !important; } }
+.side .sn-search { display: none; }
+@media (max-width: 767px) { .side .sn-search { display: flex; } }
+/* not open yet: dimmed, can't be tapped, a small Soon tag */
+.sn-row.is-soon, .ptabs .pt-soon { cursor: default; opacity: 0.55; pointer-events: none; }
+.sn-row.is-soon .soon-tag { margin-left: auto; }
+.soon-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--text-2, #9aa3ab);
+  font-size: 10.5px; font-style: normal; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.ptabs .pt-soon { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 40px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.ptabs .pt-soon .ic { width: 18px; height: 18px; }
+body.rail .sn-row.is-soon .soon-tag { display: none; }
