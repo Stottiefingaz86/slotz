@@ -282,7 +282,17 @@ function rainCard(title: string, body: string, names: string[] = [], more = 0) {
     ${names.length ? `<div class="rm-n">${names.map((n) => `<button class="rm-u" data-xc-user="${c.esc(n)}">${c.esc(n)}</button>`).join('')}${more ? `<em>+${more} more</em>` : ''}</div>` : ''}`;
   return d;
 }
-function msgEl(o: { name: string; tier?: string; text?: string; reply?: { to: string; text: string }; win?: { game: Game | undefined; x: number; win: string; bet: string }; me?: boolean; system?: string }) {
+/** when a message was sent: the time today, the day and time this week, the date before that (the full date on hover) */
+function stamp(at: number) {
+  const d = new Date(at);
+  const now = new Date();
+  const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
+  const txt = days <= 0 ? hm : days === 1 ? `Yesterday ${hm}` : days < 7 ? `${d.toLocaleDateString([], { weekday: 'short' })} ${hm}` : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const full = d.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return `<time class="xm-time" datetime="${d.toISOString()}" title="${c.esc(full)}">${c.esc(txt)}</time>`;
+}
+function msgEl(o: { name: string; tier?: string; text?: string; reply?: { to: string; text: string }; win?: { game: Game | undefined; x: number; win: string; bet: string }; me?: boolean; system?: string; at?: number }) {
   const d = document.createElement('div');
   if (o.system) {
     d.className = 'xm sys';
@@ -299,7 +309,7 @@ function msgEl(o: { name: string; tier?: string; text?: string; reply?: { to: st
   const winCard = o.win
     ? `<div class="xw"><span class="xw-th">${o.win.game?.thumb ? `<img src="${c.esc(o.win.game.thumb)}" alt="">` : ''}</span><span class="xw-t"><small>Big win</small><b>${c.esc(o.win.game?.name ?? '')}</b><em>${o.win.x.toFixed(2)}× · ${c.esc(o.win.win)}</em></span>${o.win.game ? `<button class="xw-go" data-xc-play="${c.esc(o.win.game.id)}">Play</button>` : ''}</div>`
     : '';
-  d.innerHTML = `${o.reply ? `<div class="xm-re">Replying to <span class="xm-at">@${c.esc(o.reply.to)}</span><span>${c.esc(o.reply.text)}</span></div>` : ''}
+  d.innerHTML = `${stamp(o.at ?? Date.now())}${o.reply ? `<div class="xm-re">Replying to <span class="xm-at">@${c.esc(o.reply.to)}</span><span>${c.esc(o.reply.text)}</span></div>` : ''}
     <div class="xm-l"><span class="xm-b">${c.badge(tier)}</span><button class="xm-u" data-xc-user="${c.esc(o.name)}" data-xc-tier="${c.esc(tier)}">${c.esc(o.name)}</button>:${text ? ` <span class="xm-t">${text}</span>` : ''}</div>${winCard}
     ${o.me ? '' : `<button class="xm-more" data-xc-reply="${c.esc(o.name)}" aria-label="Reply">${c.svg('chev')}</button>`}`;
   return d;
@@ -397,7 +407,7 @@ async function syncChat() {
       if (seenIds.has(l.id)) continue;
       seenIds.add(l.id);
       if (l.rain) post(rainCard('Rain', `<b>${c.esc(l.name)}</b> made it rain on ${l.rain.names.length + l.rain.more} player${l.rain.names.length + l.rain.more === 1 ? '' : 's'}, <b>${fmtUsd(l.rain.eachUsd)}</b> each:`, l.rain.names, l.rain.more));
-      else post(msgEl({ name: l.name, tier: l.tier, text: l.text, me: l.name === me && c.signedIn() }));
+      else post(msgEl({ name: l.name, tier: l.tier, text: l.text, at: l.at, me: l.name === me && c.signedIn() }));
     }
     onlineN = r.online;
     showOnline();
@@ -728,7 +738,7 @@ async function onSubmit(e: Event) {
   const me = c.me();
   if (r.id) seenIds.add(r.id);
   if (r.at) lastAt = Math.max(lastAt, r.at);
-  post(msgEl({ name: me.name, tier: me.tier, text: r.text, me: true }));
+  post(msgEl({ name: me.name, tier: me.tier, text: r.text, me: true, at: r.at }));
   i.value = '';
   el.querySelector('[data-xc-left]')!.textContent = '160';
   el.querySelector('[data-xc-emoji]')?.setAttribute('hidden', '');
