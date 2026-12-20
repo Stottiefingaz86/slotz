@@ -113,8 +113,8 @@ export function ticket(n: number | null, o: { gold?: boolean; win?: boolean; siz
     ? `<span class="sr">${n == null ? '' : digits}</span><span class="rtk-reels" aria-hidden="true">${[...digits].map((d) => `<span class="rd"><i class="rd-s" style="--to:${Number(d)}">${'0123456789'.repeat(4).split('').map((x) => `<b>${x}</b>`).join('')}</i></span>`).join('')}</span>`
     : digits;
   // the mission ticket itself (loyalty.css .mc, the active silver foil): the draw on the stub, the number as the prize
-  return `<div class="mc s-active rmc foil t-none ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" data-mc aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
-    <i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="mc-sweep"></i>
+  return `<div class="mc s-active rmc rz-metal ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" data-mc aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
+    <i class="pk-foil" aria-hidden="true"></i><i class="pk-holo" aria-hidden="true"></i><i class="pk-gloss" aria-hidden="true"></i><i class="mc-sweep" aria-hidden="true"></i>
     <div class="mc-stub"><span class="mc-dow">Draw</span><span class="mc-date">${o.no ?? '–'}</span></div>
     <div class="mc-main"><span class="mc-kick">${win ? 'Winner' : 'Ticket'}</span><div class="mc-rw"><b class="rtk-no">#${num}</b></div>${o.prize != null ? `<p class="mc-task">${usd(o.prize)} prize</p>` : ''}</div>
   </div>`;
