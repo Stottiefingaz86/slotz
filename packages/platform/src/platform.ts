@@ -3881,6 +3881,26 @@ export class Platform {
     let drawn = 0, called = 0;
     const pr = await this.promos();
     for (const r0 of open) {
+      // an hour to go: an email to everyone holding a ticket (once; not when the draw is already minutes away)
+      if (!r0.soonAt && r0.drawAt - now <= 60 * 60_000 && r0.drawAt - now > 10 * 60_000) {
+        const done = await this.withLock('raffle:' + r0.id, async () => {
+          const r = (await this.store.get('raffles', r0.id))!;
+          if (r.soonAt || r.status !== 'open') return false;
+          await this.store.put('raffles', { ...r, soonAt: now });
+          return true;
+        });
+        if (done) {
+          const each = r0.winners ? Math.floor((r0.prizeUsd / r0.winners) * 100) / 100 : 0;
+          const mins = Math.max(1, Math.round((r0.drawAt - now) / 60_000));
+          const entries = (await this.store.list('raffleEntries', { where: { operatorId: r0.operatorId, day: r0.day } as Partial<RaffleEntry>, limit: 100_000 })) as RaffleEntry[];
+          for (const e of entries) {
+            if (!e.tickets.length) continue;
+            const p = await this.store.get('players', e.playerId);
+            if (!p?.email || p.blocked) continue;
+            await this.sendTemplate(p.email, 'raffle-soon', { no: String(r0.no), tickets: String(e.tickets.length), winners: String(r0.winners), each: each.toFixed(2), prize: String(r0.prizeUsd), when: mins >= 55 ? 'in 1 hour' : `in ${mins} minutes` }, { player: p }).catch(() => false);
+          }
+        }
+      }
       // five minutes to go: a bell note to everyone holding a ticket (the lobby shows its own toast)
       if (!r0.calledAt && r0.drawAt - now <= 5 * 60_000 && r0.drawAt > now) {
         const done = await this.withLock('raffle:' + r0.id, async () => {

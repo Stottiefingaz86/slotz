@@ -128,4 +128,23 @@ describe('weekly raffle', () => {
     await p.updatePromos({ raffle: { ...pr.raffle, drawHour: 9 } }, 'boss');
     expect(((await p.raffleInfo(HOUSE, 'a')) as typeof next).draw.id).toBe(before.id);
   });
+  it('marks the hour-before email once, and still draws on time', async () => {
+    const { p, clock, bet } = await setup();
+    await bet('a', 2);
+    await p.raffleInfo(HOUSE, 'a');
+    const id = `${HOUSE}:raffle-2026-12-20`;
+    clock.t = Date.parse('2026-12-20T18:30:00Z');
+    await p.drawRaffles(true);
+    expect((await p.store.get('raffles', id))!.soonAt).toBeUndefined();
+    clock.t = Date.parse('2026-12-20T19:00:30Z');
+    await p.drawRaffles(true);
+    const at = (await p.store.get('raffles', id))!.soonAt;
+    expect(at).toBe(clock.t);
+    clock.t += 60_000;
+    await p.drawRaffles(true);
+    expect((await p.store.get('raffles', id))!.soonAt).toBe(at);
+    clock.t = Date.parse('2026-12-20T20:00:01Z');
+    await p.drawRaffles(true);
+    expect((await p.store.get('raffles', id))!.status).toBe('drawn');
+  });
 });
