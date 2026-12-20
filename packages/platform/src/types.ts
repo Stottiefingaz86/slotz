@@ -528,6 +528,9 @@ export interface DailyStat {
   bonusBuys: number;
   /** players seen that day (approximate: distinct ids kept up to 5000) */
   players: string[];
+  /** the day hour by hour (UTC): real stakes (free rounds not counted), wins and rounds, so "today so far" and
+   *  "the same point yesterday" read 24 numbers, not every round */
+  hours?: { stake: number[]; win: number[]; rounds: number[] };
   bigWins: number;
 }
 
@@ -703,7 +706,9 @@ export interface PlayerProfile {
   /** running totals for play limits: this day, ISO week and month (UTC), in USD */
   rg?: { day: string; week: string; month: string; wager: Record<RgPeriod, number>; loss: Record<RgPeriod, number>; deposit: Record<RgPeriod, number> };
   /** on the site right now: the lobby's heartbeat (what page or game, which kind of device, since when) */
-  live?: { at: number; since: number; view?: string; gameId?: string; device?: 'phone' | 'desktop' };
+  live?: { at: number; since: number; view?: string; gameId?: string; device?: 'phone' | 'desktop'; name?: string; acct?: boolean };
+  /** this visit's real-money play, kept as it happens (so Live now never re-reads rounds): reset when a new visit starts */
+  visit?: { since: number; rounds: number; stakeUsd: number; winUsd: number };
   /** where they are (from the edge: region and town), kept up to date while they're on the site */
   region?: string;
   city?: string;

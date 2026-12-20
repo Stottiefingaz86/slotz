@@ -809,7 +809,8 @@ export class Platform {
    */
   async ping(operatorId: string, externalId: string, data: unknown, meta: ReqMeta = {}) {
     const id = `${operatorId}:${externalId}`;
-    if (!(await this.store.get('players', id))) return { ok: false };
+    const pl = await this.store.get('players', id);
+    if (!pl) return { ok: false };
     const d = cleanClientData(data);
     const now = this.now();
     await this.withLock('profile:' + id, async () => {
@@ -838,7 +839,9 @@ export class Platform {
       for (const k of Object.keys(prof.visitDays ?? {})) if (k < cut) delete prof.visitDays![k];
       if (meta.city) prof.city = String(meta.city).slice(0, 60);
       if (meta.region) prof.region = String(meta.region).slice(0, 20);
-      prof.live = { at: now, since, view: d.view ? String(d.view) : undefined, gameId: d.gameId ? String(d.gameId) : undefined, device: d.device === 'phone' ? 'phone' : 'desktop' };
+      // name and account kept here too, so Live now can count, filter and search without reading every player
+      prof.live = { at: now, since, view: d.view ? String(d.view) : undefined, gameId: d.gameId ? String(d.gameId) : undefined, device: d.device === 'phone' ? 'phone' : 'desktop', name: pl.name ?? pl.externalId, acct: !!pl.email };
+      if (prof.visit?.since !== since) prof.visit = { since, rounds: 0, stakeUsd: 0, winUsd: 0 };
       prof.lastActiveAt = Math.max(prof.lastActiveAt, now);
       const cc = countryOf(meta);
       if (cc && !prof.country) prof.country = cc;
@@ -849,37 +852,89 @@ export class Platform {
     return { ok: true, survey: live ? ((await this.mySurvey(operatorId, externalId).catch(() => null))?.id ?? null) : null, tours: await this.myToursSoon(id) };
   }
 
-  /** who is on the site right now (signed in, seen in the last two minutes): where they are, what they last did, how their visit is going */
-  async liveNow(windowMs = LIVE_WINDOW_MS) {
+  /**
+   * Who is on the site right now (signed in, seen in the last two minutes): counts for everyone, and one page of
+   * players, filtered, searched and sorted. Built to scale: everything it filters and sorts on is kept on the profile
+   * (where they are, device, name, this visit's stake), so only the page shown reads players and events.
+   */
+  async liveNow(q: { windowMs?: number; filter?: string; q?: string; sort?: string; offset?: number; limit?: number } = {}) {
     const now = this.now();
-    const fx = (await this.settings()).fxToUsd;
-    const usd = (m: number, c: string) => Math.round(((m * (fx[c] ?? 1)) / MICRO) * 100) / 100;
-    const profs = ((await this.store.list('profiles', { from: now - windowMs, desc: true, limit: 300 })) as PlayerProfile[]).filter((x) => x.lastActiveAt >= now - windowMs);
+    const windowMs = q.windowMs ?? LIVE_WINDOW_MS;
+    // everyone seen in the window (a store with an index on lastActiveAt reads just these)
+    const profs = ((await this.store.list('profiles', { from: now - windowMs, desc: true, limit: 200_000 })) as PlayerProfile[]).filter((x) => x.lastActiveAt >= now - windowMs);
+    const here = (p: PlayerProfile) => !!p.live && now - p.live.at < windowMs;
+    const gameOf = (p: PlayerProfile) => (here(p) ? (p.live!.gameId ?? null) : null);
+    const visitOf = (p: PlayerProfile) => (p.visit && p.live && p.visit.since === p.live.since ? p.visit : { since: p.live?.since ?? p.lastActiveAt, rounds: 0, stakeUsd: 0, winUsd: 0 });
+    const counts = { all: profs.length, playing: 0, browsing: 0, accounts: 0, visitors: 0, phone: 0, desktop: 0, stakeUsd: 0, houseUsd: 0 };
+    const games = new Map<string, number>();
+    const pages = new Map<string, number>();
+    for (const p of profs) {
+      const g = gameOf(p);
+      if (g) {
+        counts.playing++;
+        games.set(g, (games.get(g) ?? 0) + 1);
+      } else {
+        counts.browsing++;
+        const v = (here(p) ? p.live!.view : undefined) || 'lobby';
+        pages.set(v, (pages.get(v) ?? 0) + 1);
+      }
+      if (p.live?.acct !== false) counts.accounts++;
+      else counts.visitors++;
+      if (p.live?.device === 'phone') counts.phone++;
+      else counts.desktop++;
+      const v = visitOf(p);
+      counts.stakeUsd += v.stakeUsd;
+      counts.houseUsd += v.stakeUsd - v.winUsd;
+    }
+    counts.stakeUsd = Math.round(counts.stakeUsd * 100) / 100;
+    counts.houseUsd = Math.round(counts.houseUsd * 100) / 100;
+    // the list: filter, search, sort, then one page
+    const f = q.filter ?? 'all';
+    const term = String(q.q ?? '').trim().toLowerCase().slice(0, 60);
+    let list = profs.filter((p) =>
+      (f === 'all' || (f === 'playing' && gameOf(p)) || (f === 'browsing' && !gameOf(p)) || (f === 'accounts' && p.live?.acct !== false) || (f === 'phone' && p.live?.device === 'phone') || (f === 'desktop' && p.live?.device !== 'phone')) &&
+      (!term || (p.live?.name ?? '').toLowerCase().includes(term) || p.playerId.toLowerCase().includes(term)));
+    const sort = q.sort ?? 'stake';
+    const key: Record<string, (p: PlayerProfile) => number | string> = {
+      stake: (p) => -visitOf(p).stakeUsd,
+      house: (p) => -(visitOf(p).stakeUsd - visitOf(p).winUsd),
+      player: (p) => visitOf(p).stakeUsd - visitOf(p).winUsd,
+      time: (p) => p.live?.since ?? p.lastActiveAt,
+      recent: (p) => -p.lastActiveAt,
+      name: (p) => (p.live?.name ?? '').toLowerCase(),
+      vip: (p) => -(p.vipLevel ?? 0),
+    };
+    const k = key[sort] ?? key.stake!;
+    list = list.sort((a, b) => {
+      const x = k(a), y = k(b);
+      return x < y ? -1 : x > y ? 1 : b.lastActiveAt - a.lastActiveAt;
+    });
+    const total = list.length;
+    const limit = Math.max(1, Math.min(100, Math.floor(q.limit ?? 50)));
+    const offset = Math.max(0, Math.min(Math.floor(q.offset ?? 0), Math.max(0, total - 1)));
     const out = [];
-    for (const prof of profs) {
+    for (const prof of list.slice(offset, offset + limit)) {
       const p = await this.store.get('players', prof.playerId);
       if (!p) continue;
-      const since = prof.live && now - prof.live.at < LIVE_GAP_MS ? prof.live.since : prof.lastActiveAt;
-      const evs = (await this.store.list('events', { where: { playerId: p.id } as Partial<PlayerEvent>, from: since - 60_000, desc: true, limit: 40 })) as PlayerEvent[];
+      const v = visitOf(prof);
+      const evs = (await this.store.list('events', { where: { playerId: p.id } as Partial<PlayerEvent>, from: v.since - 60_000, desc: true, limit: 20 })) as PlayerEvent[];
       const last = evs.find((e) => e.type !== 'page.viewed') ?? evs[0];
-      const rounds = ((await this.store.list('rounds', { where: { playerId: p.id } as Partial<Round>, from: since - 60_000, desc: true, limit: 2000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed');
-      const stakeUsd = rounds.reduce((a, r) => a + (r.freeRound ? 0 : usd(r.stake, r.currency)), 0);
-      const winUsd = rounds.reduce((a, r) => a + usd(r.win, r.currency), 0);
       out.push({
         id: p.id,
         name: p.name ?? p.externalId,
         email: p.email,
         vipLevel: prof.vipLevel,
         device: prof.live?.device ?? null,
-        view: prof.live && now - prof.live.at < windowMs ? (prof.live.view ?? null) : null,
-        gameId: prof.live && now - prof.live.at < windowMs ? (prof.live.gameId ?? null) : null,
-        since,
+        view: here(prof) ? (prof.live!.view ?? null) : null,
+        gameId: gameOf(prof),
+        since: v.since,
         lastAt: prof.lastActiveAt,
         last: last ? { type: last.type, label: EVENT_TYPES[last.type as EventType]?.label ?? last.type, at: last.at, data: last.data } : null,
-        visit: { rounds: rounds.length, stakeUsd: Math.round(stakeUsd * 100) / 100, winUsd: Math.round(winUsd * 100) / 100 },
+        visit: { rounds: v.rounds, stakeUsd: v.stakeUsd, winUsd: v.winUsd },
       });
     }
-    return { at: now, windowMs, players: out };
+    const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    return { at: now, windowMs, total, offset, limit, counts, games: top(games), pages: top(pages), players: out };
   }
 
   /**
@@ -892,15 +947,44 @@ export class Platform {
     const usd = (m: number, c: string) => (m * (fx[c] ?? 1)) / MICRO;
     const dayStart = Date.parse(dayOf(now));
     const yStart = dayStart - 86_400_000;
+    // play from the day's hour-by-hour stats (24 numbers a game, whatever the traffic); rounds are read only for a
+    // day whose stats started before hours were kept
+    const play = async (from: number, to: number) => {
+      const day = dayOf(from);
+      const stats = (await this.store.list('stats', { from: day, to: day, desc: false })) as DailyStat[];
+      if (stats.length && stats.every((x) => x.hours)) {
+        // whole hours from the stats; the hour we're in from its rounds (under an hour's worth), so it's exact
+        const H = Math.floor((to - Date.parse(day)) / 3_600_000);
+        let stake = 0, win = 0, rounds = 0;
+        const players = new Set<string>();
+        for (const x of stats) {
+          const f = fx[x.currency] ?? 1;
+          for (let h = 0; h < H && h < 24; h++) {
+            stake += ((x.hours!.stake[h] ?? 0) * f) / MICRO;
+            win += ((x.hours!.win[h] ?? 0) * f) / MICRO;
+            rounds += x.hours!.rounds[h] ?? 0;
+          }
+          if (x.hours!.rounds.some((n, h) => n > 0 && h < H)) x.players.forEach((p) => players.add(p));
+        }
+        const hourStart = Date.parse(day) + H * 3_600_000;
+        const rs = ((await this.store.list('rounds', { from: hourStart, to, desc: false, limit: 200_000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed');
+        for (const r of rs) {
+          stake += r.freeRound ? 0 : usd(r.stake, r.currency);
+          win += usd(r.win, r.currency);
+          rounds++;
+          players.add(r.playerId);
+        }
+        return { stake, win, rounds, players: players.size };
+      }
+      const rs = ((await this.store.list('rounds', { from, to, desc: false, limit: 500_000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed');
+      return { stake: rs.reduce((a, r) => a + (r.freeRound ? 0 : usd(r.stake, r.currency)), 0), win: rs.reduce((a, r) => a + usd(r.win, r.currency), 0), rounds: rs.length, players: new Set(rs.map((r) => r.playerId)).size };
+    };
     const period = async (from: number, to: number) => {
-      const rounds = ((await this.store.list('rounds', { from, to, desc: false, limit: 500_000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed');
+      const { stake, win, rounds, players } = await play(from, to);
       const txs = ((await this.store.list('txs', { from, to, desc: false, limit: 300_000 })) as Tx[]).filter((t) => t.status === 'ok');
       const deps = txs.filter((t) => t.type === 'deposit');
-      const stake = rounds.reduce((a, r) => a + (r.freeRound ? 0 : usd(r.stake, r.currency)), 0);
-      const win = rounds.reduce((a, r) => a + usd(r.win, r.currency), 0);
       const bonuses = txs.filter((t) => txKind(t) === 'bonus').reduce((a, t) => a + usd(t.amount, t.currency), 0);
-      const players = new Set(rounds.map((r) => r.playerId)).size;
-      return { rounds, stake, win, ggr: stake - win, bonuses, ngr: stake - win - bonuses, deposits: deps.reduce((a, t) => a + usd(t.amount, t.currency), 0), depositCount: deps.length, players, roundCount: rounds.length };
+      return { stake, win, ggr: stake - win, bonuses, ngr: stake - win - bonuses, deposits: deps.reduce((a, t) => a + usd(t.amount, t.currency), 0), depositCount: deps.length, players, roundCount: rounds };
     };
     const today = await period(dayStart, now);
     const yesterday = await period(yStart, now - 86_400_000);
@@ -6671,7 +6755,31 @@ export class Platform {
     if (r.mode !== 'base') st.bonusBuys++;
     if (r.payoutX >= set.bigWinX) st.bigWins++;
     if (!st.players.includes(r.playerId) && st.players.length < 5000) st.players.push(r.playerId);
+    // hour by hour, for the live money view (a row started before hours were kept never gets them, so it can't half-count)
+    if (st.rounds === 1) st.hours = { stake: Array(24).fill(0), win: Array(24).fill(0), rounds: Array(24).fill(0) };
+    if (st.hours) {
+      const h = new Date(r.createdAt).getUTCHours();
+      st.hours.stake[h] = (st.hours.stake[h] ?? 0) + (r.freeRound ? 0 : r.stake);
+      st.hours.win[h] = (st.hours.win[h] ?? 0) + r.win;
+      st.hours.rounds[h] = (st.hours.rounds[h] ?? 0) + 1;
+    }
     await this.store.put('stats', st);
+    await this.visitAdd(r, set.fxToUsd[r.currency] ?? 1);
+  }
+  /** a settled real round adds to the player's visit on their profile (Live now reads it, never the rounds) */
+  private async visitAdd(r: Round, fx: number) {
+    await this.withLock('profile:' + r.playerId, async () => {
+      const prof = await this.store.get('profiles', r.playerId);
+      if (!prof?.live) return;
+      // the visit the round belongs to: the current one, started (or restarted) by the heartbeat
+      if (!prof.visit || prof.visit.since !== prof.live.since) prof.visit = { since: prof.live.since, rounds: 0, stakeUsd: 0, winUsd: 0 };
+      if (r.createdAt < prof.visit.since - 60_000) return;
+      const v = prof.visit;
+      v.rounds++;
+      v.stakeUsd = Math.round((v.stakeUsd + (r.freeRound ? 0 : (r.stake * fx) / MICRO)) * 100) / 100;
+      v.winUsd = Math.round((v.winUsd + (r.win * fx) / MICRO) * 100) / 100;
+      await this.store.put('profiles', prof);
+    }).catch(() => undefined);
   }
 
   /** GGR / turnover / RTP for a day range, in USD-equivalent micros. */
@@ -10836,11 +10944,11 @@ export class Platform {
       row.deposits++;
       row.depositUsd += p.amountUsd;
     }
-    const live = await this.liveNow().catch(() => null);
+    const live = await this.liveNow({ limit: 1 }).catch(() => null);
     return {
       hours,
       now,
-      onlineNow: (live as { players?: unknown[] } | null)?.players?.length ?? null,
+      onlineNow: live?.counts.all ?? null,
       rows: rows.map((r) => ({ ...r, players: r.players.size, stakeUsd: Math.round(r.stakeUsd * 100) / 100, ggrUsd: Math.round(r.ggrUsd * 100) / 100, depositUsd: Math.round(r.depositUsd * 100) / 100 })),
       server: this.serverStats ? this.serverStats(hours) : null,
       store: this.store.kind ?? 'unknown',

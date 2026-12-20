@@ -123,6 +123,8 @@ const ICON: Record<string, string> = {
   pulse: '<circle cx="12" cy="12" r="2.2"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9M4.6 4.6a10.5 10.5 0 000 14.8M19.4 4.6a10.5 10.5 0 010 14.8"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
 };
+ICON.phone = '<rect x="7" y="2.5" width="10" height="19" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+ICON.monitor = '<rect x="2.5" y="4" width="19" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 20h7M12 16.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
 const ic = (k: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ''}</svg>`;
 
 /**
@@ -2368,17 +2370,32 @@ const forOf = (t: number) => {
   const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
   return m < 1 ? 'just arrived' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
-function liveWhoTable(rows: LiveWho[], msg = false) {
-  if (!rows.length) return '<div class="empty small">Nobody is on the site right now. Players show here while they have it open.</div>';
-  return `<table class="tbl live-tbl"><thead><tr><th>Player</th><th>Where</th><th>Here for</th><th>Last action</th><th class="r">This visit</th>${msg ? '<th></th>' : ''}</tr></thead><tbody>
+function liveWhoTable(rows: LiveWho[], msg = false, filtered = false) {
+  if (!rows.length) return `<div class="empty small">${filtered ? 'No one on the site matches.' : 'Nobody is on the site right now. Players show here while they have it open.'}</div>`;
+  // one line per player, fixed columns: long text is cut with … and shown in full on hover, so rows never grow
+  // the last thing they did, short: a bet reads "$5 bet, won $9.90" (the game is already under Where)
+  const lastText = (w: LiveWho) => {
+    const e = w.last;
+    if (!e) return '';
+    const d = e.data ?? {};
+    if (e.type === 'round.settled' && typeof d.stakeUsd === 'number') return `${$usd(d.stakeUsd)} bet, ${typeof d.winUsd === 'number' && d.winUsd > 0 ? `won ${$usd(d.winUsd)}` : 'lost'}`;
+    return lastOf(w).replace(/<div class="muted small">.*<\/div>$/, '').replace(/<[^>]+>/g, '');
+  };
+  return `<div class="tbl-wrap"><table class="tbl live-tbl"><colgroup><col class="c-who"><col class="c-where"><col class="c-for"><col class="c-last"><col class="c-visit">${msg ? '<col class="c-act">' : ''}</colgroup>
+    <thead><tr><th>Player</th><th>Where</th><th>Here for</th><th>Last action</th><th class="r" title="Staked this visit, and how the player stands (▲ up, ▼ down)">This visit</th>${msg ? '<th></th>' : ''}</tr></thead><tbody>
     ${rows
       .map((w) => {
         const net = w.visit.winUsd - w.visit.stakeUsd;
-        return `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(w.id)}">${esc(w.name)}</a><div class="muted small">${w.email ? 'Account' : 'Visitor'}${w.device ? ` · ${w.device === 'phone' ? 'Phone' : 'Desktop'}` : ''}</div></td>
-          <td>${whereOf(w)}</td><td class="nowrap">${forOf(w.since)}</td><td>${lastOf(w)}</td>
-          <td class="r num nowrap">${w.visit.rounds ? `${$usd(w.visit.stakeUsd, false)} staked<div class="small ${net > 0 ? 'neg' : net < 0 ? 'pos' : 'muted'}">player ${net > 0 ? 'up' : net < 0 ? 'down' : 'even'}${net ? ` ${$usd(Math.abs(net), false)}` : ''} · ${num(w.visit.rounds)} round${w.visit.rounds === 1 ? '' : 's'}</div>` : '<span class="muted">No bets yet</span>'}</td>${msg ? `<td class="r"><button class="btn ghost xs" data-ln-msg="${esc(w.id)}" data-name="${esc(w.name)}" data-email="${esc(w.email ?? '')}">Message</button></td>` : ''}</tr>`;
+        const where = whereOf(w).replace(/<[^>]+>/g, '');
+        const lt = lastText(w);
+        return `<tr><td><div class="lv-who"><span class="lv-dev" title="${w.device === 'phone' ? 'Phone' : 'Desktop'}">${ic(w.device === 'phone' ? 'phone' : 'monitor')}</span><a class="lnk lv-name" href="#/players/${encodeURIComponent(w.id)}" title="${esc(w.name)}">${esc(w.name)}</a>${w.email ? '' : '<span class="pill">Visitor</span>'}</div></td>
+          <td><span class="lv-cut" title="${esc(where)}">${whereOf(w)}</span></td>
+          <td class="nowrap muted">${forOf(w.since)}</td>
+          <td><span class="lv-cut" title="${w.last ? `${esc(lt)}, ${ago(w.last.at)}` : ''}">${w.last ? esc(lt) : '<span class="muted">Nothing yet</span>'}</span></td>
+          <td class="r num nowrap">${w.visit.rounds ? `<b>${$usd(w.visit.stakeUsd, false)}</b> <span class="small ${net > 0 ? 'neg' : net < 0 ? 'pos' : 'muted'}" title="Player ${net > 0 ? 'up' : net < 0 ? 'down' : 'even'} ${$usd(Math.abs(net), false)} this visit">${net > 0 ? '▲' : net < 0 ? '▼' : '='} ${$usd(Math.abs(net), false)}</span>` : '<span class="muted">No bets</span>'}</td>
+          ${msg ? `<td class="r"><button class="lv-msg" data-ln-msg="${esc(w.id)}" data-name="${esc(w.name)}" data-email="${esc(w.email ?? '')}" title="Message ${esc(w.name)}" aria-label="Message ${esc(w.name)}">${ic('mail')}</button></td>` : ''}</tr>`;
       })
-      .join('')}</tbody></table>`;
+      .join('')}</tbody></table></div>`;
 }
 function liveKpis(m: LiveMoney) {
   const t = m.today;
@@ -2435,12 +2452,13 @@ function startLive() {
     if (document.hidden || busy) return;
     busy = true;
     try {
-      const [who, money] = await Promise.all([call<{ at: number; players: LiveWho[] }>('liveNow'), call<LiveMoney>('liveMoney')]);
+      // the 10 biggest visits on the dashboard; Live now has everyone
+      const [who, money] = await Promise.all([call<{ at: number; total: number; players: LiveWho[] }>('liveNow', { sort: 'stake', limit: 10 }), call<LiveMoney>('liveMoney')]);
       if (!host.isConnected) return;
       // only redraw what changed, so nothing flickers between updates
       setHtml($('[data-live-kpis]'), liveKpis(money));
       setHtml($('[data-live-who]'), liveWhoTable(who.players));
-      $('[data-live-count]').textContent = String(who.players.length);
+      $('[data-live-count]').textContent = num(who.total ?? who.players.length);
       $('[data-live-at]').textContent = `Today so far (UTC) · updated ${new Date(money.at).toLocaleTimeString('en-GB')} · every 5 s`;
       const hourKey = JSON.stringify(money.minutes.map((x) => [x.ggr, x.rounds]));
       const hourEl = $('[data-live-hour]');
@@ -3907,18 +3925,24 @@ async function messagePlayer(id: string, name: string, email: string | undefined
  * changed; a filter keeps its place between updates.
  */
 let liveNowTimer: ReturnType<typeof setInterval> | undefined;
+type LiveRes = { at: number; total: number; offset: number; limit: number; counts: { all: number; playing: number; browsing: number; accounts: number; visitors: number; phone: number; desktop: number; stakeUsd: number; houseUsd: number }; games: [string, number][]; pages: [string, number][]; players: LiveWho[] };
 async function livePage() {
   title('Live now');
-  let filter = 'all';
-  let find = '';
+  // the list is worked out on the server (filter, search, sort, one page at a time), so it holds at a million players
+  const st = { filter: 'all', q: '', sort: 'stake', offset: 0 };
+  const PAGE = 50;
+  const SEGS: [string, string, keyof LiveRes['counts']][] = [['all', 'Everyone', 'all'], ['playing', 'Playing', 'playing'], ['browsing', 'Browsing', 'browsing'], ['accounts', 'Accounts', 'accounts'], ['phone', 'Phone', 'phone'], ['desktop', 'Desktop', 'desktop']];
+  const SORTS: [string, string][] = [['stake', 'Most staked this visit'], ['house', 'House up most'], ['player', 'Player up most'], ['time', 'Here longest'], ['recent', 'Most recent'], ['vip', 'Highest VIP level'], ['name', 'Name']];
   page(`<div class="page-h"><p class="muted">Everyone on the site right now, where they are and how their visit is going, and the site's activity as it happens. Updates every 5 seconds.</p></div>
     <section class="kpis six" data-ln-kpis></section>
     <div class="ln-grid">
       <section class="card ln-who">
         <div class="ln-h"><h3><i class="live-dot"></i>On the site <b data-ln-count>–</b></h3>
-          <div class="seg" data-ln-seg>${[['all', 'Everyone'], ['playing', 'Playing'], ['browsing', 'Browsing'], ['accounts', 'Accounts'], ['phone', 'Phone'], ['desktop', 'Desktop']].map(([k, l]) => `<button data-ln-f="${k}" class="${k === 'all' ? 'on' : ''}">${l}</button>`).join('')}</div>
-          <input class="ln-find" data-ln-find placeholder="Find a player" autocomplete="off"></div>
+          <label class="ln-search">${ic('search')}<input class="ln-find" data-ln-find type="search" placeholder="Find a player by name" autocomplete="off"></label>
+          <label class="ln-sort"><span class="muted small">Sort</span><select data-ln-sort>${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
+        <div class="seg ln-seg" data-ln-seg>${SEGS.map(([k, l]) => `<button data-ln-f="${k}" class="${k === 'all' ? 'on' : ''}">${l}<em data-ln-n="${k}"></em></button>`).join('')}</div>
         <div data-ln-table><div class="empty small">Loading…</div></div>
+        <div class="ln-pager" data-ln-pager></div>
       </section>
       <aside class="ln-side">
         <section class="card"><h3>Being played now</h3><div data-ln-games></div></section>
@@ -3926,70 +3950,87 @@ async function livePage() {
         <section class="card ln-feed"><h3>As it happens</h3><div data-ln-feed></div></section>
       </aside>
     </div>`);
-  let last: LiveWho[] = [];
-  const show = () => {
-    const rows = last.filter((w) =>
-      (filter === 'all' || (filter === 'playing' && w.gameId) || (filter === 'browsing' && !w.gameId) || (filter === 'accounts' && w.email) || (filter === 'phone' && w.device === 'phone') || (filter === 'desktop' && w.device === 'desktop')) &&
-      (!find || w.name.toLowerCase().includes(find) || (w.email ?? '').toLowerCase().includes(find) || w.id.toLowerCase().includes(find)));
-    setHtml($('[data-ln-table]'), liveWhoTable(rows, can('players:write')));
-  };
-  $$('[data-ln-f]').forEach((b) => b.addEventListener('click', () => {
-    filter = b.dataset.lnF!;
-    $$('[data-ln-f]').forEach((x) => x.classList.toggle('on', x === b));
-    show();
-  }));
-  $('[data-ln-table]').addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ln-msg]');
-    if (b) void messagePlayer(b.dataset.lnMsg!, b.dataset.name!, b.dataset.email || undefined, true);
-  });
-  $<HTMLInputElement>('[data-ln-find]').addEventListener('input', (e) => {
-    find = (e.target as HTMLInputElement).value.trim().toLowerCase();
-    show();
-  });
   const bars = (list: [string, number][], total: number) =>
-    list.length ? `<div class="ln-bars">${list.map(([k, n]) => `<div class="ln-bar"><span>${k}</span><b>${num(n)}</b><i style="width:${Math.max(4, (n / Math.max(1, total)) * 100)}%"></i></div>`).join('')}</div>` : '<div class="empty small">Nobody yet.</div>';
+    list.length ? `<div class="ln-bars">${list.map(([k, n]) => `<div class="ln-bar"><span>${esc(k)}</span><b>${num(n)}</b><i style="width:${Math.max(4, (n / Math.max(1, total)) * 100)}%"></i></div>`).join('')}</div>` : '<div class="empty small">Nobody right now</div>';
+  const pageName = (v: string) => whereOf({ view: v, gameId: null } as LiveWho).replace(/<[^>]+>/g, '').replace(/^Browsing /, '');
   if (liveNowTimer) clearInterval(liveNowTimer);
-  let busy = false;
-  const tick = async () => {
+  let busy = false, again = false, seq = 0;
+  const tick = async (moneyToo = true) => {
     if (!document.querySelector('[data-ln-table]')) return void (clearInterval(liveNowTimer), (liveNowTimer = undefined));
-    if (document.hidden || busy) return;
+    if (document.hidden) return;
+    if (busy) return void (again = true);
     busy = true;
+    const my = ++seq;
     try {
       const [who, money, ev] = await Promise.all([
-        call<{ at: number; players: LiveWho[] }>('liveNow'),
-        call<LiveMoney>('liveMoney'),
-        call<{ rows: (PlayerEvent & { name?: string })[] }>('events', { limit: 30 }),
+        call<LiveRes>('liveNow', { filter: st.filter, q: st.q || undefined, sort: st.sort, offset: st.offset, limit: PAGE }),
+        moneyToo ? call<LiveMoney>('liveMoney') : Promise.resolve(null),
+        moneyToo ? call<{ rows: (PlayerEvent & { name?: string })[] }>('events', { limit: 30 }) : Promise.resolve(null),
       ]);
-      last = who.players;
-      const playing = last.filter((w) => w.gameId).length;
-      const phones = last.filter((w) => w.device === 'phone').length;
-      const accounts = last.filter((w) => w.email).length;
-      const staked = last.reduce((a, w) => a + w.visit.stakeUsd, 0);
-      const net = last.reduce((a, w) => a + w.visit.stakeUsd - w.visit.winUsd, 0);
-      setHtml($('[data-ln-kpis]'), `
-        <div class="kpi hero-kpi"><span>On the site now</span><b>${num(last.length)}</b><small class="muted">${num(accounts)} signed in · ${num(last.length - accounts)} visitors</small></div>
-        <div class="kpi"><span>Playing a game</span><b>${num(playing)}</b><small class="muted">${num(last.length - playing)} browsing</small></div>
-        <div class="kpi"><span>On phones</span><b>${num(phones)}</b><small class="muted">${num(last.length - phones)} on desktop</small></div>
-        <div class="kpi"><span>Staked this visit</span><b>${$usd(staked)}</b><small class="muted">by the players on now</small></div>
-        <div class="kpi"><span>House this visit</span><b class="${net < 0 ? 'neg' : ''}">${$usd(net)}</b><small class="muted">their stakes minus wins</small></div>
-        <div class="kpi"><span>GGR today</span><b class="${money.today.ggr < 0 ? 'neg' : ''}">${$usd(money.today.ggr)}</b>${vsYesterday(money.today.ggr, money.yesterday.ggr)}</div>`);
-      $('[data-ln-count]').textContent = num(last.length);
-      show();
-      const games = new Map<string, number>();
-      const pages = new Map<string, number>();
-      for (const w of last) {
-        if (w.gameId) games.set(gameName(w.gameId), (games.get(gameName(w.gameId)) ?? 0) + 1);
-        else pages.set(whereOf(w).replace(/<[^>]+>/g, ''), (pages.get(whereOf(w).replace(/<[^>]+>/g, '')) ?? 0) + 1);
+      if (my !== seq) return;
+      const c = who.counts;
+      if (money) setHtml($('[data-ln-kpis]'), `
+        <div class="kpi hero-kpi"><span>On the site now</span><b>${num(c.all)}</b><small class="muted">${num(c.accounts)} signed in · ${num(c.visitors)} visitors</small></div>
+        <div class="kpi"><span>Playing a game</span><b>${num(c.playing)}</b><small class="muted">${num(c.browsing)} browsing</small></div>
+        <div class="kpi"><span>On phones</span><b>${num(c.phone)}</b><small class="muted">${num(c.desktop)} on desktop</small></div>
+        <div class="kpi"><span>Staked this visit</span><b>${$usd(c.stakeUsd)}</b><small class="muted">by the players on now</small></div>
+        <div class="kpi"><span>House this visit</span><b class="${c.houseUsd < 0 ? 'neg' : ''}">${$usd(c.houseUsd)}</b><small class="muted">their stakes minus wins</small></div>
+        <div class="kpi"><span>Net revenue today</span><b class="${money.today.ngr < 0 ? 'neg' : ''}">${$usd(money.today.ngr)}</b>${vsYesterday(money.today.ngr, money.yesterday.ngr)}</div>`);
+      $('[data-ln-count]').textContent = num(c.all);
+      for (const [k, , n] of SEGS) {
+        const el = document.querySelector(`[data-ln-n="${k}"]`);
+        if (el) el.textContent = num(c[n]);
       }
-      setHtml($('[data-ln-games]'), bars([...games].sort((a, b) => b[1] - a[1]).slice(0, 8), playing));
-      setHtml($('[data-ln-pages]'), bars([...pages].sort((a, b) => b[1] - a[1]).slice(0, 8), last.length - playing));
-      setHtml($('[data-ln-feed]'), ev.rows.length ? `<ul class="ln-ev">${ev.rows.slice(0, 30).map((e) => `<li><span class="muted nowrap">${ago(e.at)}</span><a class="lnk" href="#/players/${encodeURIComponent(e.playerId)}">${esc(e.name ?? e.playerId)}</a><span>${esc(eventTypes[e.type]?.label ?? e.type)}</span></li>`).join('')}</ul>` : '<div class="empty small">Quiet for now.</div>');
+      setHtml($('[data-ln-table]'), liveWhoTable(who.players, can('players:write'), !!st.q || st.filter !== 'all'));
+      const from = who.total ? who.offset + 1 : 0, to = who.offset + who.players.length;
+      setHtml($('[data-ln-pager]'), who.total > PAGE
+        ? `<span class="muted small">${num(from)}–${num(to)} of ${num(who.total)}</span><div class="row-btns"><button class="btn ghost sm" data-ln-pg="-1" ${who.offset <= 0 ? 'disabled' : ''}>Previous</button><button class="btn ghost sm" data-ln-pg="1" ${to >= who.total ? 'disabled' : ''}>Next</button></div>`
+        : who.total ? `<span class="muted small">${num(who.total)} ${who.total === 1 ? 'player' : 'players'}</span>` : '');
+      setHtml($('[data-ln-games]'), bars(who.games.map(([g, n]) => [gameName(g), n]), c.playing));
+      setHtml($('[data-ln-pages]'), bars(who.pages.map(([v, n]) => [pageName(v), n]), c.browsing));
+      if (ev) setHtml($('[data-ln-feed]'), ev.rows.length ? `<ul class="ln-ev">${ev.rows.slice(0, 30).map((e) => `<li><span class="muted nowrap">${ago(e.at)}</span><a class="lnk" href="#/players/${encodeURIComponent(e.playerId)}">${esc(e.name ?? e.playerId)}</a><span>${esc(eventTypes[e.type]?.label ?? e.type)}</span></li>`).join('')}</ul>` : '<div class="empty small">Quiet for now.</div>');
     } catch (e) {
       setHtml($('[data-ln-table]'), `<div class="empty small">Couldn't update: ${esc(errMsg(e))}</div>`);
     } finally {
       busy = false;
+      if (again) {
+        again = false;
+        void tick(false);
+      }
     }
   };
+  const refetch = () => void tick(false);
+  $$('[data-ln-f]').forEach((b) => b.addEventListener('click', () => {
+    st.filter = b.dataset.lnF!;
+    st.offset = 0;
+    $$('[data-ln-f]').forEach((x) => x.classList.toggle('on', x === b));
+    refetch();
+  }));
+  $<HTMLSelectElement>('[data-ln-sort]').addEventListener('change', (e) => {
+    st.sort = (e.target as HTMLSelectElement).value;
+    st.offset = 0;
+    refetch();
+  });
+  let findT = 0;
+  $<HTMLInputElement>('[data-ln-find]').addEventListener('input', (e) => {
+    clearTimeout(findT);
+    findT = window.setTimeout(() => {
+      st.q = (e.target as HTMLInputElement).value.trim();
+      st.offset = 0;
+      refetch();
+    }, 250);
+  });
+  $('[data-ln-pager]').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ln-pg]');
+    if (!b || b.disabled) return;
+    st.offset = Math.max(0, st.offset + Number(b.dataset.lnPg) * PAGE);
+    refetch();
+    $('[data-ln-table]').scrollIntoView({ block: 'nearest' });
+  });
+  $('[data-ln-table]').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ln-msg]');
+    if (b) void messagePlayer(b.dataset.lnMsg!, b.dataset.name!, b.dataset.email || undefined, true);
+  });
   await tick();
   liveNowTimer = setInterval(() => void tick(), 5000);
 }

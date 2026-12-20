@@ -234,7 +234,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     const issues = recent.filter((r) => r.error === 'WIN_PENDING' || (r.status === 'debited' && r.createdAt < stuckAt)).slice(0, 12);
     return { summary, previous: prev.totals, games, operators: operators.map(maskOp), recent: recent.slice(0, 25), bigWins, issues, settings };
   }),
-  liveNow: A('read', (p) => p.liveNow()),
+  liveNow: A('read', (p, a) => p.liveNow({ filter: a.filter ? String(a.filter) : undefined, q: a.q ? String(a.q) : undefined, sort: a.sort ? String(a.sort) : undefined, offset: Number(a.offset ?? 0), limit: Number(a.limit ?? 50) })),
   liveMoney: A('read', (p) => p.liveMoney()),
   summary: A('read', (p, a) => p.summary(a as never)),
   dailyRows: A('read', (p, a) => p.dailyRows(a as never)),

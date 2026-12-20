@@ -47,6 +47,33 @@ describe('live: who is on the site, and the money today', () => {
     expect(await dispatch(p, 'lobby', 'ping', { playerId: 'nobody', data: {} })).toEqual({ ok: false });
   });
 
+  it('counts everyone on, and pages, searches and sorts the list without reading every player', async () => {
+    const clock = { t: Date.parse('2026-12-18T10:00:00Z') };
+    const p = await setup(clock);
+    const ids: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const r = await p.registerPlayer(HOUSE, { email: `p${i}@raw.test`, password: 'longenough1' });
+      ids.push(r.playerId);
+      await p.testDeposit(HOUSE, r.playerId, 'USDT', 50);
+      await dispatch(p, 'lobby', 'ping', { playerId: r.playerId, data: { view: i % 2 ? 'slots' : 'promos', gameId: i < 3 ? 'thunder-wheel' : undefined, device: i < 4 ? 'phone' : 'desktop' } });
+    }
+    // the fourth player bets the most this visit
+    const s = await p.createSession({ operatorId: HOUSE, playerId: ids[3]!, gameId: 'thunder-wheel', currency: 'USDT' });
+    for (let i = 0; i < 3; i++) await p.play(s.sessionId, { mode: 'base', bet: 5 * MICRO });
+    const live = await p.liveNow({ limit: 3 });
+    expect(live.counts).toMatchObject({ all: 7, playing: 3, browsing: 4, phone: 4, desktop: 3, accounts: 7, stakeUsd: 15 });
+    expect(live.total).toBe(7);
+    expect(live.players).toHaveLength(3);
+    expect(live.players[0]!.visit).toEqual({ rounds: 3, stakeUsd: 15, winUsd: 7.5 });
+    expect(live.games).toEqual([['thunder-wheel', 3]]);
+    const page2 = await p.liveNow({ limit: 3, offset: 3 });
+    expect(page2.players.map((x) => x.id)).not.toContain(live.players[0]!.id);
+    expect((await p.liveNow({ filter: 'playing' })).total).toBe(3);
+    expect((await p.liveNow({ filter: 'phone' })).total).toBe(4);
+    const name = live.players[1]!.name;
+    expect((await p.liveNow({ q: name.slice(0, 6) })).players.map((x) => x.name)).toContain(name);
+  });
+
   it('adds up today so far against the same point yesterday, and the last hour a minute at a time', async () => {
     const clock = { t: Date.parse('2026-12-17T09:00:00Z') };
     const p = await setup(clock);
