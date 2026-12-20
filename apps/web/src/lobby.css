@@ -6083,3 +6083,8 @@ body:has(.modal) .xr-alert { display: none !important; }
 .wl-err[hidden] { display: none; }
 .wl-in[aria-invalid='true'] { box-shadow: inset 0 0 0 2px #e5484d; }
 .wl-won .wl-off-ic { background: rgba(61, 220, 151, .14); color: #3ddc97; }
+
+/* players in the chat, beside chat links in the menus */
+.chat-on { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 13px; font-weight: 700; color: #a9b2bc; font-variant-numeric: tabular-nums; }
+.chat-on i { width: 7px; height: 7px; border-radius: 50%; background: #2fd27f; flex: none; }
+body.rail .chat-on { display: none; }

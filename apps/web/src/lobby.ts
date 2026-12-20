@@ -1,7 +1,7 @@
 import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
-import { closePanel, flag, initPanel, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
+import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
 import { initSecurity, loadSecurity, mountHumanCheck, passkeyError, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
@@ -594,7 +594,7 @@ function shell() {
     </div>
     <div class="rw-pop" data-rw-pop hidden></div>
     <div class="hpop" data-hpop hidden></div>
-    <div class="xpm" data-xpm hidden role="menu"><button data-xp-open="chat" role="menuitem">${svg('chat')}<span>Chat</span></button><button data-xp-open="foryou" role="menuitem">${svg('fire')}<span>For You</span></button></div>
+    <div class="xpm" data-xpm hidden role="menu"><button data-xp-open="chat" role="menuitem">${svg('chat')}<span>Chat</span>${onlineBadge()}</button><button data-xp-open="foryou" role="menuitem">${svg('fire')}<span>For You</span></button></div>
   </header>
   <aside class="side" data-sidebar>
     <div class="sn-top">
@@ -640,7 +640,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
       { section: `Inside ${state.studio}` },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
-      { label: 'Community Chat', icon: 'chat', act: 'xp-open="chat"' },
+      { label: 'Chat', icon: 'chat', act: 'xp-open="chat"' },
       { label: 'Live Support', icon: 'support', act: 'support' },
       { label: 'For You', icon: 'fire', act: 'xp-foryou' },
       { label: 'Add to home screen', icon: 'a-phone', act: 'get-app' },
@@ -681,7 +681,7 @@ function renderNav() {
       if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
       // the VIP Club waits for its art (?missions previews it)
       if ('last' in r) return lastRow();
-      const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
+      const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.act === 'xp-open="chat"' ? onlineBadge() : ''}${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
       const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
       if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
       const act = r.view ? `data-view="${r.view}"` : r.act === 'fair' ? 'data-fair' : `data-${r.act}`;

@@ -253,6 +253,21 @@ function chatHtml() {
 const RAIN_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5a8.5 8.5 0 0 1 8.47 7.8c.05.6-.43 1.1-1.03 1.1H13v7.1a3 3 0 0 1-6 0 1 1 0 1 1 2 0 1 1 0 0 0 2 0v-7.1H4.56c-.6 0-1.08-.5-1.03-1.1A8.5 8.5 0 0 1 12 2.5Z"/></svg>';
 let onlineN = 1180 + Math.floor(Math.random() * 300);
 const online = () => onlineN;
+/** players in the chat, short: 7, 950, 1k, 2.7k, 12k, 1.2m */
+export function shortCount(n: number) {
+  const t = (v: number, u: string) => `${(Math.floor(v * 10) / 10).toFixed(1).replace(/\.0$/, '')}${u}`;
+  return n < 1000 ? String(Math.max(0, Math.round(n))) : n < 10_000 ? t(n / 1000, 'k') : n < 1_000_000 ? `${Math.floor(n / 1000)}k` : t(n / 1_000_000, 'm');
+}
+/** the online badge for chat links in the menus (green dot and the short count); filled in as the count changes */
+export const onlineBadge = () => `<em class="chat-on" data-chat-online aria-label="${onlineN.toLocaleString('en-US')} online"><i></i>${shortCount(onlineN)}</em>`;
+function showOnline() {
+  const on = el?.querySelector('[data-xc-online]');
+  if (on) on.textContent = onlineN.toLocaleString('en-US');
+  document.querySelectorAll<HTMLElement>('[data-chat-online]').forEach((b) => {
+    b.innerHTML = `<i></i>${shortCount(onlineN)}`;
+    b.setAttribute('aria-label', `${onlineN.toLocaleString('en-US')} online`);
+  });
+}
 
 /** a rain message: a foil card like the VIP plates (blue for rain), the names as chips */
 function rainCard(title: string, body: string, names: string[] = [], more = 0) {
@@ -340,8 +355,7 @@ function scheduleChatter() {
   const loop = () => {
     post(fakeMsg(games()));
     onlineN = Math.max(900, onlineN + Math.round((Math.random() - 0.5) * 14));
-    const on = el.querySelector('[data-xc-online]');
-    if (on) on.textContent = onlineN.toLocaleString('en-US');
+    showOnline();
     setTimeout(loop, 1400 + Math.random() * 2600);
   };
   setTimeout(loop, 1500);
@@ -383,8 +397,7 @@ async function syncChat() {
       else post(msgEl({ name: l.name, tier: l.tier, text: l.text, me: l.name === me && c.signedIn() }));
     }
     onlineN = r.online;
-    const on = el.querySelector('[data-xc-online]');
-    if (on) on.textContent = onlineN.toLocaleString('en-US');
+    showOnline();
   } catch {
     /* next time */
   } finally {
