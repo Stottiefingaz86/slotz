@@ -31,7 +31,7 @@ const raceShort = () => raceName(racePool()).replace(' Race', '');
 const raceFull = () => `$${racePool().toLocaleString('en-US')}`;
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
-import { checkInAfterSignIn, checkInOnLoad, initCheckIn } from './checkin.js';
+import { checkInAfterSignIn, checkInOnLoad, initCheckIn, openCheckIn } from './checkin.js';
 import { openWallet, setCashInfo, setWalletPayments, type CashInfo as WalletCashInfo, type WalletCtx } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
@@ -792,9 +792,11 @@ function armReminder() {
 /** a heads-up when the balance runs low (once, until it's topped up again) */
 let lowShown = false;
 let balLoaded = false;
+/** whose balance was last loaded: straight after signing in, the one on screen is still the last account's (or none) */
+let balFor = '';
 function lowBalance() {
   // not mid sign-up or on the way to a deposit: the onboarding is already taking them there
-  if (!balLoaded || !signedIn() || state.mode === 'fun' || document.querySelector('.ob-panel, .wl-panel')) return;
+  if (!balLoaded || balFor !== state.player || !signedIn() || state.mode === 'fun' || document.querySelector('.ob-panel, .wl-panel')) return;
   const low = state.balance < 1_000_000;
   if (low && !lowShown) {
     lowShown = true;
@@ -2314,7 +2316,7 @@ function renderHero() {
   box.innerHTML = `<div class="hj">
       ${art ? `<img class="hj-art" src="${esc(art)}" alt="" fetchpriority="high">` : ''}<i class="hj-fade" aria-hidden="true"></i>${art ? '<div class="hj-sky" data-hero-storm aria-hidden="true"></div>' : ''}
       <div class="hj-c">
-        <span class="hj-k"><img class="hj-logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">${h.kicker && h.kicker.trim().toLowerCase() !== state.studio.toLowerCase() ? `<em>${esc(h.kicker)}</em>` : ''}</span>
+        <span class="hj-k"><img class="hj-logo" src="brand/raw-casino-rc.png" alt="${esc(state.studio)}" width="256" height="256">${h.kicker && h.kicker.trim().toLowerCase() !== state.studio.toLowerCase() ? `<em>${esc(h.kicker)}</em>` : ''}</span>
         <h1>${h.title.split('\n').map(esc).join('<br>')}</h1>
         ${h.text ? `<p>${esc(h.text).replace('{race}', raceShort())}</p>` : ''}
         <div class="hj-acts"><button class="lp-btn go big" data-signin="up">${esc(h.cta || 'Register')}</button>
@@ -4028,9 +4030,11 @@ function renderTop() {
 
 async function refreshBalance() {
   try {
-    state.balance = (await state.api.call<{ balance: number }>('lobby', 'balance', { playerId: state.player, currency: state.currency })).balance;
+    const who = state.player;
+    state.balance = (await state.api.call<{ balance: number }>('lobby', 'balance', { playerId: who, currency: state.currency })).balance;
     balances[state.currency] = state.balance;
     balLoaded = true;
+    balFor = who;
   } catch {
     /* keep last */
   }
@@ -5020,8 +5024,8 @@ function openGetApp() {
 
 /** Notifications: Daily Missions pinned first, then news (promotions, level-ups, deposits, rain, referrals, races).
  *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
-type Note = { id: string; kind: 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins' | 'team'; title: string; body: string; at: number; go?: string };
-const NOTE_IC: Record<Note['kind'], string> = { spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield', team: 'support' };
+type Note = { id: string; kind: 'raffle' | 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins' | 'team'; title: string; body: string; at: number; go?: string };
+const NOTE_IC: Record<Note['kind'], string> = { raffle: 'ticket', spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield', team: 'support' };
 /** each account keeps its own notifications: a new account on this device starts empty */
 const nk = (k: string) => `${k}:${state.player}`;
 function notes(): Note[] {
@@ -5419,13 +5423,16 @@ function notesHtml() {
   const items: string[] = [];
   if (needsVerify())
     items.push(`<div class="nt nt-verify"><span class="nt-ic">${svg('bell')}</span><span class="nt-t"><b>Confirm your email</b><em>We sent a 6-digit code to ${esc(me!.email!)}. Confirm it to keep your account safe and to withdraw.</em><button class="nt-go" data-verify>Enter code</button></span></div>`);
+  // the welcome-back check-in, any time: closing it doesn't lose it
+  if (REAL && signedIn() && state.mode !== 'fun')
+    items.push(`<button class="nt nt-ms nt-ci" data-ci-open><span class="nt-ic nt-ci-ic">${vip ? badge(vip.level.tier, 'md') : svg('spark')}</span><span class="nt-t"><small>Welcome back</small><b>Your check-in</b><em>Where you stand today and what's new since your last visit</em></span>${svg('chev')}</button>`);
   const ms = noteHtml();
   if (ms) items.push(ms);
   const seen = seenAt();
   const list = notes();
   if (list.length) items.push(`<div class="nt-sec"><span>Latest</span><button class="nt-clear" data-nt-clear>Clear all</button></div>`);
   for (const n of [...list].sort((a, b) => b.at - a.at).slice(0, 12)) {
-    items.push(`<div class="nt-wrap" data-nt="${esc(n.id)}"><button class="nt nt-row${n.at > seen ? ' new' : ''}" ${n.go ?? ''}><span class="nt-ic">${svg(NOTE_IC[n.kind])}</span><span class="nt-t"><b>${esc(n.title)}</b><em>${esc(n.body)}</em><small class="nt-when">${ago(n.at)}</small></span></button><button class="nt-x" data-nt-x aria-label="Remove notification">${svg('close')}</button></div>`);
+    items.push(`<div class="nt-wrap" data-nt="${esc(n.id)}"><button class="nt nt-row${n.at > seen ? ' new' : ''}" ${n.go ?? ''}><span class="nt-ic">${svg(NOTE_IC[n.id.startsWith('raffle-') ? 'raffle' : n.kind])}</span><span class="nt-t"><b>${esc(n.title)}</b><em>${esc(n.body)}</em><small class="nt-when">${ago(n.at)}</small></span></button><button class="nt-x" data-nt-x aria-label="Remove notification">${svg('close')}</button></div>`);
   }
   return `<div class="hp-head"><b>Notifications</b></div>${
     items.length ? `<div class="nt-list">${items.join('')}</div>` : `<div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Promotions, level-ups and deposits show up here.</small></div>`
@@ -6111,6 +6118,7 @@ async function boot() {
   store.set('currency', dollar);
   if (!state.currencies.includes(state.currency)) state.currency = state.currencies[0]!;
   initLoyalty({
+    who: () => state.player,
     shareLevel,
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     svg,
@@ -6252,7 +6260,7 @@ async function boot() {
       else if (state.view === 'promos' && !state.q) renderContent();
     },
     playing: () => document.body.classList.contains('playing'),
-    note: (id, title, body) => addNote({ id, kind: 'promo', title, body, go: 'data-view="raffle"' }),
+    note: (id, title, body) => addNote({ id, kind: 'raffle', title, body, go: 'data-view="raffle"' }),
   });
   initCheckIn({
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
@@ -6518,6 +6526,11 @@ async function boot() {
     if (t.closest('[data-missions]')) {
       setSide(false);
       return void openMissions();
+    }
+    if (t.closest('[data-ci-open]')) {
+      $('[data-hpop]').hidden = true;
+      setSide(false);
+      return openCheckIn();
     }
     const fsp = t.closest<HTMLElement>('[data-fs-play]');
     if (fsp) {

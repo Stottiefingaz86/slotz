@@ -19,7 +19,7 @@ type Res = {
 type Game = { id: string; name: string; thumb?: string; tile?: string };
 type Note = { id: string; kind?: string; title: string; body: string; at: number; go?: string };
 // each notification wears the icon of what it's about, not a bell for everything
-const NOTE_ICON: Record<string, string> = { promo: 'promos', level: 'crown', deposit: 'wallet', rain: 'coin', friend: 'refer', race: 'races', account: 'shield', spins: 'slots', team: 'users' };
+const NOTE_ICON: Record<string, string> = { raffle: 'ticket', promo: 'promos', level: 'crown', deposit: 'wallet', rain: 'coin', friend: 'refer', race: 'races', account: 'shield', spins: 'slots', team: 'users' };
 export interface CheckInCtx {
   call<T>(method: string, args?: Record<string, unknown>): Promise<T>;
   esc: (s: string) => string;
@@ -101,21 +101,34 @@ const awayFor = (t: number) => {
 };
 const ord = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] ?? ['th', 'st', 'nd', 'rd'][n % 100] ?? 'th'}`;
 
-async function showCheckIn(since: number, delay: number) {
+/** from the bell: the check-in again, from the same "since" as the last one */
+export function openCheckIn() {
+  if (!c?.signedIn()) return;
+  void showCheckIn(get('since') || Date.now() - 86_400_000, 0, true);
+}
+
+async function showCheckIn(since: number, delay: number, asked = false) {
   if (openNow) return;
   openNow = true;
   await new Promise((r) => setTimeout(r, delay));
-  // one pop-up at a time: wait for the game or the other pop-up to close
-  for (let i = 0; i < 120 && c.busy(); i++) await new Promise((r) => setTimeout(r, 2000));
-  let d: Res;
-  try {
-    d = await c.call<Res>('checkIn', { since });
-  } catch {
-    openNow = false;
-    return;
+  // one pop-up at a time: wait for the game or the other pop-up to close (unless they asked for it)
+  for (let i = 0; !asked && i < 120 && c.busy(); i++) await new Promise((r) => setTimeout(r, 2000));
+  let d: Res | undefined;
+  // a slow or redeploying server shouldn't lose the welcome: try again a few times
+  for (let i = 0; i < 4 && !d; i++) {
+    try {
+      d = await c.call<Res>('checkIn', { since });
+    } catch {
+      if (i < 3) await new Promise((r) => setTimeout(r, 15_000 * (i + 1)));
+    }
+    if (!c.signedIn()) break;
   }
-  if (!c.signedIn() || c.busy()) return void (openNow = false);
-  set('shown', Date.now());
+  if (!d) return void (openNow = false);
+  if (!c.signedIn() || (!asked && c.busy())) return void (openNow = false);
+  if (!asked) {
+    set('shown', Date.now());
+    set('since', since);
+  }
   set('active', Date.now());
   render(d, since);
 }
@@ -189,7 +202,7 @@ function render(d: Res, since: number) {
   }
   for (const n of notes.slice(0, 6)) {
     const m = /^(data-[\w-]+)(?:="([^"]*)")?$/.exec(n.go ?? '');
-    items.push({ at: n.at, act: m ? m[1] : 'data-notes', val: m ? m[2] : undefined, html: `${m?.[1] === 'data-play' && byId(m[2] ?? '') ? `<span class="ci-dot img">${art(byId(m[2] ?? '')!)}</span>` : `<span class="ci-dot k-${esc(n.kind ?? 'note')}">${svg(NOTE_ICON[n.kind ?? ''] ?? 'bell')}</span>`}<span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>` });
+    items.push({ at: n.at, act: m ? m[1] : 'data-notes', val: m ? m[2] : undefined, html: `${m?.[1] === 'data-play' && byId(m[2] ?? '') ? `<span class="ci-dot img">${art(byId(m[2] ?? '')!)}</span>` : `<span class="ci-dot k-${esc(n.kind ?? 'note')}">${svg(NOTE_ICON[n.id.startsWith('raffle-') ? 'raffle' : n.kind ?? ''] ?? 'bell')}</span>`}<span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>` });
   }
   const since2 = items.length
     ? `<ul class="ci-feed">${items.map((x) => `<li><button type="button" ${x.act ? `data-ci-go="${esc(x.act)}"` : ''} ${x.val ? `data-ci-val="${esc(x.val)}"` : ''}>${x.html}</button></li>`).join('')}</ul>`

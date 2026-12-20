@@ -996,3 +996,10 @@ body.lu-open { overflow: hidden; }
 /* the Missions popup tickets grow to fit the job too */
 .mc-row { grid-auto-rows: minmax(132px, auto) !important; }
 .mc-main .mc-task { -webkit-line-clamp: 3 !important; }
+/* Black: a black-chrome rim, deep black enamel and the RC struck in bright polished silver (it was dark grey on black) */
+.medal.t-black { background: conic-gradient(from 210deg, #2b3036, #8f98a3 9%, #f4f6f8 15%, #a3acb6 21%, #3a4047 36%, #1b1f24 46%, #9aa3ad 56%, #eef1f4 61%, #8a939d 67%, #2a2f35 82%, #6e7782 92%, #2b3036);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 calc(var(--s) * 0.3) rgba(220, 226, 232, 0.16); }
+.medal.t-black::before { background: radial-gradient(circle at 50% 24%, #3b4149 0%, #171a1e 52%, #08090b 100%);
+  box-shadow: inset 0 calc(var(--s) * 0.05) calc(var(--s) * 0.1) rgba(0, 0, 0, 0.85), 0 0 0 calc(var(--s) * 0.014) rgba(255, 255, 255, 0.3); }
+.medal.t-black .tier-mark { background: linear-gradient(115deg, #a7b0ba 0%, #f6f8fa 30%, #ffffff 42%, #d4dae0 52%, #949da7 70%, #eef1f4 100%); background-size: 260% 100%;
+  filter: drop-shadow(0 calc(var(--s) * 0.022) 0 rgba(0, 0, 0, 0.85)); }

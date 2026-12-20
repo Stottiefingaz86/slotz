@@ -57,8 +57,12 @@ interface Ctx {
   tile: (gameId: string) => string | undefined;
   /** the level changed: redraw what shows it */
   changed: () => void;
+  /** the account on screen */
+  who: () => string;
 }
 let ctx: Ctx;
+/** whose VIP level `vip` is: signing in swaps a guest's (or another account's) level for yours, which is not a level up */
+let vipWho = '';
 /** the Missions and VIP Club screens stay hidden until their painted art is in (?missions previews them) */
 export const LOYALTY_UI = true;
 export let missions: Missions | null = null;
@@ -163,11 +167,14 @@ if (typeof window !== 'undefined' && 'IntersectionObserver' in window) {
   }).observe(document.documentElement, { childList: true, subtree: true });
 }
 export async function loadLoyalty() {
-  const before = vip;
-  const was = missions;
+  const who = ctx.who();
+  const same = vipWho === who;
+  const before = same ? vip : null;
+  const was = same ? missions : null;
   try {
     missions = await ctx.call<Missions>('missions', {});
     vip = missions.vip;
+    vipWho = who;
   } catch (er) {
     // keep the last; say why, so a missing VIP card can be traced from the console
     console.warn('[loyalty] missions failed to load; the side nav shows the plain VIP Club row until it does', er);

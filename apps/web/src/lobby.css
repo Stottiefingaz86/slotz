@@ -6467,3 +6467,12 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 .ci-dot.k-deposit, .ci-dot.k-rain, .ci-dot.k-spins { background: rgba(61, 220, 151, 0.12); color: #3ddc97; }
 .ci-dot.k-level { background: rgba(240, 192, 90, 0.14); color: #f0c05a; }
 @media (max-width: 767px) { .ci-feed small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; } }
+/* the hero wears the RC lock-up (square mark), a touch larger than the wordmark was */
+.hj-logo { height: 64px; width: 64px; object-fit: contain; margin-left: -6px; }
+@media (max-width: 767px) { .hj-logo { height: 46px; width: 46px; margin-left: -4px; } }
+/* Notifications: the check-in, any time */
+.nt-ci { align-items: center; }
+.nt-ci .nt-ci-ic { background: none; }
+.nt-ci .nt-ci-ic .medal { --s: 44px; }
+.nt-ci > .ic { flex: none; width: 16px; height: 16px; color: #6b7580; }
+.nt-ci:hover > .ic { color: #c9d3de; }
