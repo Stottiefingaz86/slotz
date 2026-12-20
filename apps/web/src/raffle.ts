@@ -543,7 +543,7 @@ function countUp(el: HTMLElement, to: number, ms: number) {
       el.textContent = usd(k < 1 ? Math.floor(v) : to);
       if (k < 1) requestAnimationFrame(step);
       else {
-        stop?.(80);
+        stop?.(0.08);
         play('count_end', { gain: 0.9 });
         el.classList.add('done');
         done();
