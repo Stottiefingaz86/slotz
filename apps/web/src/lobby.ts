@@ -5890,6 +5890,13 @@ async function boot() {
     svg,
     modal,
     openRewards: () => void openRewards(true),
+    claimRace: async (btn) => {
+      const r = await state.api.call<{ amount: number; balance: number }>('lobby', 'claim', { playerId: state.player, currency: state.currency, rewardId: 'race' });
+      rollBalance(r.balance);
+      confetti(btn);
+      rewardsLoaded = false;
+      void loadRace();
+    },
     foil: FOIL,
     foilLight,
     signedIn,

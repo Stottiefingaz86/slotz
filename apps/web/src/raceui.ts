@@ -22,6 +22,8 @@ export interface RaceCtx {
   svg(name: string, cls?: string): string;
   modal(html: string, opts?: { wide?: boolean; sheet?: boolean; onClose?: () => void }): { panel: HTMLElement; close: () => void };
   openRewards(): void;
+  /** claim yesterday's prize straight from the banner (balance, confetti); rejects with a message */
+  claimRace(btn: HTMLElement): Promise<void>;
   /** the house foil (crimp, seal, sheen) and the pointer light that drives it */
   foil: string;
   foilLight(el: HTMLElement | null): void;
@@ -47,7 +49,29 @@ export function initRace(ctx: RaceCtx) {
       e.preventDefault();
       void open();
     }
-    if (t.closest('[data-race-claim]')) c.openRewards();
+    const cb = t.closest<HTMLButtonElement>('[data-race-claim]');
+    if (cb && !cb.disabled) {
+      e.preventDefault();
+      cb.disabled = true;
+      cb.textContent = 'Claiming…';
+      void c
+        .claimRace(cb)
+        .then(() => {
+          // the banner says so in place; everywhere else it goes on the next draw
+          const box = cb.closest<HTMLElement>('.rc-claim');
+          if (box) box.innerHTML = `<span>${c.svg('gift')}<span>Claimed: <b>${box.dataset.prize ?? 'your prize'}</b> is in your balance.</span></span>`;
+          if (race) race.yesterday.claimed = true;
+          if (full) full.yesterday.claimed = true;
+          setTimeout(() => c.changed(), 2500);
+        })
+        .catch((er: unknown) => {
+          cb.disabled = false;
+          cb.textContent = 'Claim';
+          const box = cb.closest<HTMLElement>('.rc-claim');
+          box?.querySelector('.rc-err')?.remove();
+          box?.insertAdjacentHTML('beforeend', `<p class="rc-err" role="alert">${c.esc(er instanceof Error ? er.message.replace(/^[A-Z_]+:\s*/, '') : 'That didn’t work. Try again.')}</p>`);
+        });
+    }
   });
 }
 export async function load() {
@@ -128,7 +152,7 @@ function mine(r: Race) {
         : 'Everyone’s in: your first bet on any game puts you on the board.';
   return `<div class="rc-me"><div><small>Your position</small><b>${me.rank ? ord(me.rank) : '—'}</b></div><div><small>Your current prize</small><b>${me.prizeUsd ? usd(me.prizeUsd) : '$0.00'}</b></div><div><small>Your wagered</small><b>${usd(me.wageredUsd)}</b></div></div>
     <p class="rc-line">${line}</p>
-    ${r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim"><span>${c.svg('gift')}You finished <b>${ord(r.yesterday.rank)}</b> yesterday: <b>${usd(r.yesterday.prizeUsd)}</b> is waiting in Rewards.</span><button data-race-claim>Claim</button></div>` : ''}`;
+    ${r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim" data-prize="${usd(r.yesterday.prizeUsd)}"><span>${c.svg('gift')}<span>You finished <b>${ord(r.yesterday.rank)}</b> in yesterday’s race and won <b>${usd(r.yesterday.prizeUsd)}</b>.</span></span><button data-race-claim>Claim</button></div>` : ''}`;
 }
 function board(r: Race, n = 10) {
   const rows = r.board
@@ -189,7 +213,7 @@ function you(r: Race) {
       <div class="rc3-stat"><small>Wagered</small><b>${usd(me.wageredUsd)}</b></div>
     </div>
     <div class="rc3-goal">${pct ? `<span class="rc3-bar"><i style="width:${Math.round(Math.min(1, pct) * 100)}%"></i></span>` : ''}<p>${goal}</p></div>
-    ${r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim"><span>${c.svg('gift')}You finished <b>${ord(r.yesterday.rank)}</b> yesterday: <b>${usd(r.yesterday.prizeUsd)}</b> is waiting in Rewards.</span><button data-race-claim>Claim</button></div>` : ''}`;
+    ${r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim" data-prize="${usd(r.yesterday.prizeUsd)}"><span>${c.svg('gift')}<span>You finished <b>${ord(r.yesterday.rank)}</b> in yesterday’s race and won <b>${usd(r.yesterday.prizeUsd)}</b>.</span></span><button data-race-claim>Claim</button></div>` : ''}`;
 }
 /** the top three, as a podium: who's there now and what the place pays */
 function podium(r: Race) {
@@ -265,7 +289,7 @@ export async function open() {
 
 /** yesterday's prize, if it's waiting */
 function claimLine(r: Race) {
-  return r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim"><span>${c.svg('gift')}You finished <b>${ord(r.yesterday.rank)}</b> yesterday: <b>${usd(r.yesterday.prizeUsd)}</b> is waiting in Rewards.</span><button data-race-claim>Claim</button></div>` : '';
+  return r.yesterday.prizeUsd && !r.yesterday.claimed ? `<div class="rc-claim" data-prize="${usd(r.yesterday.prizeUsd)}"><span>${c.svg('gift')}<span>You finished <b>${ord(r.yesterday.rank)}</b> in yesterday’s race and won <b>${usd(r.yesterday.prizeUsd)}</b>.</span></span><button data-race-claim>Claim</button></div>` : '';
 }
 /** you, always in view at the foot of the popup: a white holo ticket with your place, wager, prize and what's next */
 function ticket(r: Race) {
