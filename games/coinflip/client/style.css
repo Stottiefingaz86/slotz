@@ -363,7 +363,8 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 
 /* the action: a struck-gold bar */
 .act { background: linear-gradient(180deg, #ffd96b 0%, #ffc23d 55%, #f0a51a 100%); color: var(--sm-accent-ink); }
-.act:not(.locked):not(.ghost):not(.stop):not(.cash) { box-shadow: 0 8px 28px rgba(255,194,61,.32), inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(150,90,0,.35); }
+/* refined, not brash: no glow under the button, just the strike of the metal */
+.act:not(.locked):not(.ghost):not(.stop):not(.cash) { box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(150,90,0,.35); }
 .act.locked { background: rgba(255,255,255,.07); }
 .bal em { background: var(--gold); color: var(--sm-accent-ink); }
 .sheet h2 .ic, .sheet code { color: var(--gold-2); }
@@ -392,8 +393,8 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 .side .mini.spin img { animation: mini-spin .6s cubic-bezier(.3,1.3,.5,1); }
 @keyframes mini-spin { from { transform: rotateX(-360deg) scale(.8); } }
 .side.on { color: #fff; }
-.side.on.h { border-color: rgba(255,200,70,.75); background: linear-gradient(180deg, rgba(255,194,61,.16), rgba(255,194,61,.06)); box-shadow: 0 0 22px rgba(255,194,61,.16), inset 0 1px 0 rgba(255,240,200,.12); }
-.side.on.t { border-color: rgba(222,230,240,.7); background: linear-gradient(180deg, rgba(210,220,232,.14), rgba(210,220,232,.04)); box-shadow: 0 0 22px rgba(210,220,232,.12), inset 0 1px 0 rgba(255,255,255,.12); }
+.side.on.h { border-color: rgba(255,200,70,.7); background: linear-gradient(180deg, rgba(255,194,61,.14), rgba(255,194,61,.05)); box-shadow: inset 0 1px 0 rgba(255,240,200,.12); }
+.side.on.t { border-color: rgba(222,230,240,.65); background: linear-gradient(180deg, rgba(210,220,232,.12), rgba(210,220,232,.04)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
 .side:disabled { opacity: .6; }
 /* coins: a gold slider */
 .field.rows { gap: 12px; }
@@ -450,10 +451,10 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 .cf.land::after { animation: dust .55s ease-out; }
 @keyframes dust { 0% { opacity: .9; transform: scale(.92, .82) translateY(4%); } 100% { opacity: 0; transform: scale(1.5, 1.25) translateY(4%); } }
 /* on your side: a gold ring pulses out and a soft halo stays; not: the coin dims */
-.cf-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; border: 3px solid var(--gold-2); box-shadow: 0 0 24px rgba(255,194,61,.7), inset 0 0 18px rgba(255,194,61,.45); }
+.cf-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; border: 3px solid var(--gold-2); box-shadow: 0 0 10px rgba(255,194,61,.3); }
 .cf-ring.go { animation: ring .8s cubic-bezier(.2,.8,.3,1); }
 @keyframes ring { 0% { opacity: 1; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.55); } }
-.cf.hit::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(255,194,61,.3), transparent); animation: halo .5s ease-out both; }
+.cf.hit::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(255,194,61,.16), transparent); animation: halo .5s ease-out both; }
 @keyframes halo { from { opacity: 0; transform: scale(.7); } }
 .cf.miss { --dim: 1; }
 /* arriving: dropped onto the table from above */
@@ -471,19 +472,19 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 .tl-bar i.need { background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1px rgba(255,214,120,.22); }
 .is-t .tl-bar i.need { box-shadow: inset 0 0 0 1px rgba(225,232,240,.22); }
 /* the target: a notch after the k-th pip */
-.tl-bar i.goal::after { content: ''; position: absolute; right: -4px; top: -6px; bottom: -6px; width: 3px; border-radius: 2px; background: var(--gold-2); box-shadow: 0 0 10px rgba(255,194,61,.6); }
+.tl-bar i.goal::after { content: ''; position: absolute; right: -4px; top: -6px; bottom: -6px; width: 3px; border-radius: 2px; background: var(--gold-2); }
 .tl-bar i.goal:last-child::after { right: -5px; }
-.tl-bar i.on { background: linear-gradient(180deg, #ffe892, #ffbe2e); box-shadow: 0 0 12px rgba(255,194,61,.55); }
-.is-t .tl-bar i.on { background: linear-gradient(180deg, #ffffff, #b9c3ce); box-shadow: 0 0 12px rgba(220,230,240,.5); }
+.tl-bar i.on { background: linear-gradient(180deg, #ffe892, #ffbe2e); }
+.is-t .tl-bar i.on { background: linear-gradient(180deg, #ffffff, #b9c3ce); }
 .tl-bar i.pop { animation: pip .45s cubic-bezier(.2,1.7,.4,1); }
 @keyframes pip { from { transform: scaleY(2.2) scaleX(.6); } }
 .tl-read { display: flex; align-items: baseline; gap: 8px; color: var(--sm-muted); font-size: 14px; font-weight: 500; min-height: 34px; }
 .tl-read b { font-size: 28px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
 .tl-read b.bump { animation: bump .35s cubic-bezier(.2,1.8,.4,1); }
 @keyframes bump { from { transform: scale(1.45); } }
-.tally.won .tl-read b { color: var(--gold-2); text-shadow: 0 0 18px rgba(255,194,61,.55); }
+.tally.won .tl-read b { color: var(--gold-2); }
 .tally.won .tl-read span { color: var(--gold-2); }
-.tally.won .tl-bar i.goal::after { background: #fff; box-shadow: 0 0 16px rgba(255,220,130,.9); }
+.tally.won .tl-bar i.goal::after { background: #fff; }
 .tally.lost .tl-read b, .tally.lost .tl-read span { color: var(--lose-2); }
 .tally.lost .tl-bar i.need:not(.on) { box-shadow: inset 0 0 0 1px rgba(255,107,107,.35); }
 
@@ -504,14 +505,14 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 @keyframes chip-in { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
 
 /* the profit, rising off the table */
-.float { position: absolute; left: 50%; top: 42%; z-index: 5; font-size: 30px; font-weight: 800; color: var(--gold-2); text-shadow: 0 0 22px rgba(255,194,61,.6), 0 2px 0 rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; transform: translate(-50%, -50%); }
+.float { position: absolute; left: 50%; top: 42%; z-index: 5; font-size: 30px; font-weight: 800; color: var(--gold-2); text-shadow: 0 2px 0 rgba(0,0,0,.3); pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; transform: translate(-50%, -50%); }
 .float[hidden] { display: none; }
 .float.go { animation: rise 1.4s cubic-bezier(.2,.9,.3,1) both; }
 @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.06); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
 
 /* the big-win card: gold glass in the middle */
-.cashcard { top: 46%; bottom: auto; transform: translate(-50%, -50%); border-color: rgba(255,210,58,.6); box-shadow: 0 20px 60px rgba(0,0,0,.45), 0 0 60px rgba(255,194,61,.35); z-index: 5; }
-.cashcard b { color: var(--gold-2); text-shadow: 0 0 24px rgba(255,194,61,.55); }
+.cashcard { top: 46%; bottom: auto; transform: translate(-50%, -50%); border-color: rgba(255,210,58,.45); box-shadow: 0 16px 40px rgba(0,0,0,.35); z-index: 5; }
+.cashcard b { color: var(--gold-2); text-shadow: none; }
 .cashcard small { color: rgba(255,240,200,.8); }
 .cashcard.in { animation: card-in2 .5s cubic-bezier(.2,1.5,.35,1) both; }
 .cashcard.out { animation: card-out2 .3s ease-in both; }
