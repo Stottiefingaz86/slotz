@@ -2023,3 +2023,18 @@ body.bo .rn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; mar
 body.bo .rn-now { margin-top: 10px; font-size: 14px; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 900px) { body.bo .rn-grid { grid-template-columns: 1fr; } }
 body.bo .rn-sw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
+
+/* What's new */
+.wn-list { display: flex; flex-direction: column; gap: 12px; }
+.wn-item { display: grid; grid-template-columns: 200px 1fr auto; align-items: center; gap: 18px; padding: 14px; }
+.wn-item.off { opacity: 0.6; }
+.wn-thumb { width: 200px; aspect-ratio: 2.1 / 1; object-fit: cover; object-position: 68% 50%; border-radius: 10px; background: #12161a; }
+.wn-meta b { font-size: 16px; }
+.wn-meta p { margin: 4px 0 8px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.wn-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.wn-ed-art { margin: 0 0 12px; border-radius: 12px; overflow: hidden; aspect-ratio: 2.1 / 1; background: #12161a; }
+.wn-ed-art img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; display: block; }
+.sx-row.sx-col { flex-direction: column; align-items: stretch; gap: 8px; }
+.sx-row.sx-col input, .sx-row.sx-col textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08); background: #12161a; color: inherit; font: inherit; font-size: 14px; resize: vertical; }
+@media (max-width: 800px) { .wn-item { grid-template-columns: 1fr; } .wn-thumb { width: 100%; } }
+[data-wns] .sx-in input[name="cta"] { width: 190px; text-align: left; }

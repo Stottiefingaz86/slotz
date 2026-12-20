@@ -6195,3 +6195,24 @@ body.rail .sn-row.is-soon .soon-tag { display: none; }
   body.dock-min .mnav .mp-seg button.on { color: var(--bg) !important; }
 }
 @media (prefers-reduced-motion: reduce) { .mnav .mp-seg, .mnav .mp-seg button, .mnav .mp-seg .mp-ind { transition: none !important; } }
+
+/* ==== What's new: the house pop-up (Log out panel, button pair) led by the announcement's art ==== */
+.modal-panel.lo-panel.wn-panel { width: min(440px, 100%); padding: 0; overflow: hidden; text-align: center; }
+.modal.open .modal-panel.wn-panel { animation: wn-in 0.6s cubic-bezier(0.2, 1.25, 0.35, 1) both; }
+@keyframes wn-in { from { transform: translateY(22px) scale(0.94); opacity: 0; } }
+.wn-panel .modal-x { z-index: 3; background: rgba(10, 12, 15, 0.45); color: #fff; }
+.wn-art { position: relative; aspect-ratio: 2.1 / 1; overflow: hidden; }
+.wn-art img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; animation: wn-zoom 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes wn-zoom { from { transform: scale(1.1); } }
+/* the light crossing the art once as it opens, and the art fading into the panel */
+.wn-art::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(0deg, #1a1f24 0%, rgba(26, 31, 36, 0) 42%), linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.42) 48%, transparent 62%) -120% 0 / 250% 100% no-repeat;
+  animation: wn-shine 1.3s 0.35s ease-out forwards; }
+@keyframes wn-shine { to { background-position: 0 0, 220% 0; } }
+.wn-badge { position: absolute !important; left: 16px; top: 16px; z-index: 2; }
+.wn-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 2px 24px 24px; margin-top: -10px; }
+.wn-body h2 { margin: 0; font: 900 clamp(24px, 6vw, 28px)/1.1 'Montserrat Variable', 'Montserrat', system-ui, sans-serif; letter-spacing: -0.02em; }
+.wn-body p { margin: 0; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+.wn-body .lo-btns { margin-top: 8px; }
+@media (max-width: 767px) { .modal-panel.wn-panel:has(> .sheet-grip) { padding-top: 0 !important; } .wn-panel > .sheet-grip { position: absolute; top: 0; left: 0; right: 0; z-index: 3; background: transparent !important; } }
+@media (prefers-reduced-motion: reduce) { .modal.open .modal-panel.wn-panel, .wn-art img, .wn-art::after { animation: none; } }

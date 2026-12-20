@@ -56,6 +56,25 @@ export interface Content {
   homeSections?: HomeSection[] | null;
   /** the activity feed under the carousels (live bets, big wins, race board); unset is shown */
   feed?: { on: boolean };
+  /** What's new: announcements shown once to each player as a pop-up (newest first) */
+  news?: News[];
+}
+
+/** who a What's new pop-up is for */
+export const NEWS_AUDIENCES = ['all', 'players', 'visitors'] as const;
+export type NewsAudience = (typeof NEWS_AUDIENCES)[number];
+/** a What's new announcement: art, a headline, a few words and where its button leads */
+export interface News {
+  id: string;
+  on: boolean;
+  title: string;
+  body: string;
+  image: string;
+  cta: string;
+  link: string;
+  audience: NewsAudience;
+  /** when it was published (newest shows first) */
+  at: number;
 }
 
 /** Home's hero: a small line above, the headline (a new line where you press Enter), the text, the button and the art.
@@ -113,6 +132,7 @@ export function mergeContent(stored?: Partial<Content>): Content {
     hero: stored?.hero ?? null,
     feed: stored?.feed ?? { on: true },
     homeSections: stored?.homeSections?.length ? stored.homeSections : null,
+    news: stored?.news ?? [],
   };
 }
 
@@ -188,6 +208,23 @@ export function validateContent(c: Content, gameIds: Set<string>): Content {
     }
   }
   if (c.feed !== undefined && (typeof c.feed !== 'object' || typeof c.feed.on !== 'boolean')) bad('Activity feed: on or off');
+  if (c.news !== undefined) {
+    if (!Array.isArray(c.news) || c.news.length > 20) bad("What's new: up to 20 announcements");
+    const ids = new Set<string>();
+    c.news = c.news.map((n) => {
+      if (!ID.test(n.id) || ids.has(n.id)) bad("What's new: every announcement needs its own id");
+      ids.add(n.id);
+      if (typeof n.on !== 'boolean') bad("What's new: on or off");
+      text(n.title, 60, "What's new: headline");
+      text(n.body, 240, "What's new: text");
+      text(n.cta, 24, "What's new: button");
+      if (!/^(https:\/\/|\/|media\/|art\/|packs\/)[^\s"'<>]*$/.test(n.image)) bad("What's new image: pick one from the list or use an https address");
+      if (!validLink(n.link, gameIds)) bad("What's new: the button leads to a game, a lobby page or an https address");
+      if (!NEWS_AUDIENCES.includes(n.audience)) bad("What's new: who it's for");
+      if (!Number.isFinite(n.at) || n.at <= 0) bad("What's new: published date");
+      return { id: n.id, on: n.on, title: n.title, body: n.body, image: n.image, cta: n.cta, link: n.link, audience: n.audience, at: n.at };
+    });
+  }
   if (c.hero) {
     const h = c.hero;
     text(h.kicker, 40, 'Hero: small line', false);

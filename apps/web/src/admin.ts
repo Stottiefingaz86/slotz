@@ -138,7 +138,7 @@ const AREAS: Area[] = [
   { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['breakdown', 'Breakdown', 'par'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['audience', 'Audience', 'device'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
-  { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
+  { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['news', 'What\'s new', 'bolt'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
@@ -2122,6 +2122,7 @@ async function route() {
     else if (page === 'promocodes') await promoCodesPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'raffle') await rafflePage();
+    else if (page === 'news') await newsPage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
     else if (page === 'seo') await seoPage();
@@ -4456,7 +4457,7 @@ const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['s
 const ROW_STYLES: [string, string, string][] = [['standard', 'Standard', 'Eight tiles across'], ['top10', 'Top 10', 'Big foil rank numbers beside the first ten'], ['big', 'Big tiles', 'Five larger tiles across']];
 const ROW_ICONS = ['originals', 'slots', 'scratch', 'spark', 'trending', 'fire', 'trophy', 'new', 'buy', 'gift', 'heart', 'races', 'target', 'coin'];
 const BADGE_OPTS: [string, string][] = [['', 'No badge'], ['game-of-the-week', 'Game of the Week'], ['hot', 'Hot'], ['popular', 'Popular'], ['new', 'New Release']];
-const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['home', 'Casino'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs']];
+const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['home', 'Casino'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs'], ['raffle', 'Weekly Raffle'], ['refer', 'Refer-A-Friend']];
 const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 
 /**
@@ -5456,6 +5457,92 @@ async function rafflePage() {
       }
     });
   });
+}
+
+type NewsItem = { id: string; on: boolean; title: string; body: string; image: string; cta: string; link: string; audience: 'all' | 'players' | 'visitors'; at: number };
+/** What's new: announcements players see once as a pop-up (new features, new releases) */
+async function newsPage() {
+  title('What’s new');
+  if (!games.length) games = await call<GameEntry[]>('games');
+  const [ct, media] = await Promise.all([
+    call<{ news?: NewsItem[] }>('content'),
+    fetch('../media/index.json').then((r) => r.json()).catch(() => ({ games: {} })) as Promise<{ games: Record<string, { path: string; label: string; w: number; h: number }[]> }>,
+  ]);
+  const w = can('marketing:write');
+  const news = [...(ct.news ?? [])].sort((a, b) => b.at - a.at);
+  const AUD: Record<NewsItem['audience'], string> = { all: 'Everyone', players: 'Signed-in players', visitors: 'Visitors (not signed in)' };
+  const ARTS: [string, string][] = [
+    ['art/banners/missions.jpg', 'Banner: Missions'], ['art/banners/rewards.jpg', 'Banner: Rewards'], ['art/banners/rewards-hot.jpg', 'Banner: Rewards (hot)'], ['art/banners/race.jpg', 'Banner: Race'],
+    ['art/banners/tournaments.jpg', 'Banner: Tournaments'], ['art/banners/packs.jpg', 'Banner: Booster Packs'], ['art/banners/vip-match.jpg', 'Banner: VIP'], ['art/banners/welcome.jpg', 'Banner: Welcome'],
+    ...Object.entries(media.games ?? {}).flatMap(([gid, l]) => l.filter((m) => m.w / m.h >= 1.6).map((m): [string, string] => [m.path, `${gameName(gid)}: ${m.label}`])),
+  ];
+  const live = games.filter((g) => g.status === 'live');
+  const src = (img: string) => (img.startsWith('https://') ? img : `../${img.replace(/^\//, '')}`);
+  const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const fresh = (n: NewsItem) => Date.now() - n.at < 30 * 86_400_000;
+  const save = async (next: NewsItem[], msg: string) => {
+    try {
+      await call('updateContent', { patch: { news: next } });
+      toast(msg, 'ok');
+      void newsPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  };
+  page(`
+    <div class="page-h"><p class="muted">A pop-up for new features and releases. Each player sees an announcement once: the newest one for them, from the last 30 days, never over a game or another pop-up.</p>
+      <div class="row-btns">${w ? '<button class="btn gold sm" data-wn-new>New announcement</button>' : ''}</div></div>
+    ${news.length ? `<div class="wn-list">${news.map((n) => `<div class="card wn-item${n.on ? '' : ' off'}" data-id="${esc(n.id)}">
+        <img class="wn-thumb" src="${esc(src(n.image))}" alt="" data-hide-broken>
+        <div class="wn-meta"><b>${esc(n.title)}</b><p>${esc(n.body)}</p>
+          <div class="wn-tags"><span class="pill ${n.on && fresh(n) ? 's-open' : ''}">${!n.on ? 'Off' : fresh(n) ? 'Showing' : 'Older than 30 days'}</span><span class="muted small">${esc(AUD[n.audience])}</span><span class="muted small">Published ${day(n.at)}</span><span class="muted small">Button: ${esc(n.cta)}</span></div></div>
+        <div class="row-btns">${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-wn-on ${n.on ? 'checked' : ''}><i></i></span></label>` : ''}<a class="btn sm ghost" href="../?news=${encodeURIComponent(n.id)}" target="_blank" rel="noopener">Preview</a>${w ? '<button class="btn sm" data-wn-edit>Edit</button><button class="btn sm ghost" data-wn-del>Delete</button>' : ''}</div>
+      </div>`).join('')}</div>` : `<div class="card"><div class="empty">No announcements yet. Add one for your next launch, like the Weekly Raffle.</div></div>`}`);
+  const idOf = (el: Element) => (el.closest('[data-id]') as HTMLElement).dataset.id!;
+  $$('[data-wn-on]').forEach((el) => el.addEventListener('change', () => {
+    const id = idOf(el);
+    void save(news.map((n) => (n.id === id ? { ...n, on: (el as HTMLInputElement).checked } : n)), (el as HTMLInputElement).checked ? 'Announcement on' : 'Announcement off');
+  }));
+  $$('[data-wn-del]').forEach((el) => el.addEventListener('click', () => {
+    const id = idOf(el);
+    if (confirm('Delete this announcement? Players who haven’t seen it won’t get it.')) void save(news.filter((n) => n.id !== id), 'Deleted');
+  }));
+  const edit = (n?: NewsItem) => {
+    const v: NewsItem = n ?? { id: uid('news'), on: true, title: '', body: '', image: 'art/banners/missions.jpg', cta: 'Take a look', link: 'view:promos', audience: 'all', at: Date.now() };
+    const opt = (val: string, l: string, sel: string) => `<option value="${esc(val)}" ${val === sel ? 'selected' : ''}>${esc(l)}</option>`;
+    const { panel, close } = modal(`<form class="sx" data-wns>
+      <div class="lo sx-head"><span class="lo-ic">${ic('bolt')}</span><h2>${n ? 'Edit announcement' : 'New announcement'}</h2><p>Shown once to each player as a pop-up with this art, headline and button.</p></div>
+      <div class="wn-ed-art"><img data-wn-img src="${esc(src(v.image))}" alt=""></div>
+      <section class="sx-group">
+        <label class="sx-row sx-col"><span class="sx-t"><b>Headline</b></span><input name="title" maxlength="60" required value="${esc(v.title)}" placeholder="Weekly Raffle is here"></label>
+        <label class="sx-row sx-col"><span class="sx-t"><b>Text</b><small>A sentence or two, up to 240 characters</small></span><textarea name="body" maxlength="240" rows="3" required placeholder="A free ticket every week, and one more for every $100 you play. Ten winning tickets every Sunday.">${esc(v.body)}</textarea></label>
+        <label class="sx-row"><span class="sx-t"><b>Button</b></span><span class="sx-in"><input name="cta" maxlength="24" required value="${esc(v.cta)}"></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Leads to</b></span><span class="sx-sel"><select name="link"><optgroup label="A page">${LINK_VIEWS.map(([k, l]) => opt(`view:${k}`, l, v.link)).join('')}</optgroup><optgroup label="A game">${live.map((g) => opt(`game:${g.id}`, g.name, v.link)).join('')}</optgroup></select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Art</b></span><span class="sx-sel"><select name="image" data-wn-pick>${ARTS.map(([pth, l]) => opt(pth, l, v.image)).join('')}${ARTS.some(([pth]) => pth === v.image) ? '' : opt(v.image, v.image, v.image)}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Who sees it</b></span><span class="sx-sel"><select name="audience">${(Object.keys(AUD) as NewsItem['audience'][]).map((k) => opt(k, AUD[k], v.audience)).join('')}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Show it</b><small>Off keeps it here without showing it</small></span><span class="sw"><input type="checkbox" name="on" ${v.on ? 'checked' : ''}><i></i></span></label>
+        ${n ? '<label class="sx-row"><span class="sx-t"><b>Show it again to everyone</b><small>Players who closed it see it once more</small></span><span class="sw"><input type="checkbox" name="again"><i></i></span></label>' : ''}
+      </section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${n ? 'Save' : 'Publish'}</button></div></form>`);
+    panel.classList.add('sx-panel');
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLSelectElement>('[data-wn-pick]')!.addEventListener('change', (e) => {
+      panel.querySelector<HTMLImageElement>('[data-wn-img]')!.src = src((e.target as HTMLSelectElement).value);
+    });
+    panel.querySelector<HTMLFormElement>('[data-wns]')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.currentTarget as HTMLFormElement;
+      const val = (k: string) => (f.elements.namedItem(k) as HTMLInputElement).value.trim();
+      const chk = (k: string) => !!(f.elements.namedItem(k) as HTMLInputElement | null)?.checked;
+      // showing it again: a new id, so every player's "seen" no longer covers it
+      const again = chk('again');
+      const next: NewsItem = { ...v, id: again ? uid('news') : v.id, at: again ? Date.now() : v.at, title: val('title'), body: val('body'), cta: val('cta'), link: val('link'), image: val('image'), audience: val('audience') as NewsItem['audience'], on: chk('on') };
+      close();
+      void save(n ? news.map((x) => (x.id === v.id ? next : x)) : [next, ...news], n ? 'Saved' : 'Published');
+    });
+  };
+  $('[data-wn-new]')?.addEventListener('click', () => edit());
+  $$('[data-wn-edit]').forEach((el) => el.addEventListener('click', () => edit(news.find((n) => n.id === idOf(el)))));
 }
 
 type BonusReport = {

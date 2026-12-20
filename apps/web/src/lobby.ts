@@ -2792,6 +2792,13 @@ addEventListener(
   },
   { passive: true },
 );
+/** a tap on the phone dock answers at once: the bubble moves and paints first, the page is built right after
+ *  (building it first held the whole screen still for a moment on slower phones) */
+function dockGo(t: HTMLElement, build: () => void) {
+  if (!t.closest('.mnav')) return build();
+  syncDock();
+  requestAnimationFrame(() => setTimeout(build, 0));
+}
 /** the phone dock: the white pill slides to Home or Casino, whichever you're in (and hides on other pages) */
 function syncDock() {
   const seg = document.querySelector<HTMLElement>('[data-mseg]');
@@ -3403,6 +3410,63 @@ function boostTick(force = false) {
 }
 setInterval(() => boostTick(), 1000);
 
+// ------------------------------------------------------------------ What's new
+// Announcements from the back office (Content → What's new): the newest one this player hasn't seen, for their
+// audience, from the last 30 days, shown once as a pop-up. Never over a game, another pop-up or a reveal.
+// `?news=<id>` previews one from the back office (shown even if seen, and not marked seen).
+const NEWS_KEY = 'slotzi.news.seen';
+const newsSeen = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(NEWS_KEY) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+};
+let newsTimer: ReturnType<typeof setTimeout> | undefined;
+let newsShown = '';
+function nextNews(force?: string) {
+  const all = content.news ?? [];
+  if (force) return all.find((n) => n.id === force);
+  const seen = new Set(newsSeen());
+  const who = signedIn() ? 'players' : 'visitors';
+  return all
+    .filter((n) => n.on && !seen.has(n.id) && n.id !== newsShown && (n.audience === 'all' || n.audience === who) && Date.now() - n.at < 30 * 86_400_000)
+    .sort((a, b) => b.at - a.at)[0];
+}
+function maybeNews(delay = 4000) {
+  clearTimeout(newsTimer);
+  newsTimer = setTimeout(() => {
+    const force = new URLSearchParams(location.search).get('news') ?? undefined;
+    const n = nextNews(force);
+    if (!n || (force && newsShown === n.id)) return;
+    // one pop-up at a time: wait for the game, the open pop-up, the pack or raffle stage, or a tour to finish
+    if (current || document.querySelector('body > .modal, .pk-ov, .gt') || document.body.classList.contains('rz-on')) return maybeNews(15_000);
+    showNews(n, !!force);
+  }, delay);
+}
+function showNews(n: NonNullable<Content['news']>[number], preview: boolean) {
+  newsShown = n.id;
+  const img = /^https:/.test(n.image) ? n.image : `./${n.image.replace(/^\//, '')}`;
+  const markSeen = () => {
+    if (!preview) localStorage.setItem(NEWS_KEY, JSON.stringify([...new Set([...newsSeen(), n.id])].slice(-50)));
+  };
+  const { panel, close } = modal(
+    `<div class="wn">
+      <div class="wn-art"><img src="${esc(img)}" alt=""><span class="gbn-badge k-new wn-badge">${svg('new')}New</span></div>
+      <div class="wn-body"><h2>${esc(n.title)}</h2><p>${esc(n.body)}</p>
+        <div class="lo-btns"><button class="lo-cancel" data-wn-later>Later</button><button class="lo-go" data-wn-go>${esc(n.cta)}</button></div>
+      </div>
+    </div>`,
+    { sheet: true, onClose: markSeen },
+  );
+  panel.classList.add('lo-panel', 'wn-panel');
+  panel.querySelector('[data-wn-later]')!.addEventListener('click', close);
+  panel.querySelector('[data-wn-go]')!.addEventListener('click', () => {
+    close();
+    openLink(n.link);
+  });
+}
+
 /** what the back office last set for the lobby (content, brand, games); a change reloads them in place */
 let siteRev = '';
 let sitePending = false;
@@ -3416,6 +3480,7 @@ async function refreshSite() {
       state.api.call<Content>('lobby', 'content').catch(() => null),
     ]);
     if (ct) content = ct;
+    maybeNews();
     void loadBoosts();
     if (d.brand) {
       applyBrand(d.brand, './');
@@ -5874,6 +5939,7 @@ async function boot() {
   if (ct) {
     content = ct;
     renderFooter();
+    maybeNews(5000);
   }
   // the activity feed can be hidden from the back office (Content → Lobby layout)
   if (content.feed?.on === false) $('[data-feed]').hidden = true;
@@ -6336,17 +6402,21 @@ async function boot() {
       // the bottom bar's Casino goes straight to the Casino page; the menu stays closed
       if (t.closest('.mnav')) setSide(false);
       if (state.rail && !t.closest('.sn-top')) setRail(false);
-      renderContent();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return renderNav();
+      return dockGo(t, () => {
+        renderContent();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderNav();
+      });
     }
     if (t.closest('[data-nav-root]')) {
       state.nav = 'root';
       setSide(false);
       state.view = 'start';
       state.q = '';
-      renderContent();
-      return renderNav();
+      return dockGo(t, () => {
+        renderContent();
+        renderNav();
+      });
     }
     const ctf = t.closest<HTMLElement>('[data-ct-f]');
     if (ctf) {
@@ -6361,9 +6431,11 @@ async function boot() {
       $<HTMLInputElement>('[data-q]').value = '';
       if (t.closest('.mnav')) setSide(false);
       if (state.rail && !t.closest('.sn-top')) setRail(false);
-      renderContent();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return renderNav();
+      return dockGo(t, () => {
+        renderContent();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderNav();
+      });
     }
     if (t.closest('[data-nav-back]')) {
       if (state.nav !== 'root') {
