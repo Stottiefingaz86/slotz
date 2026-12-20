@@ -301,7 +301,7 @@ describe('gifts from Player 360', () => {
 describe('mobile number', () => {
   it('pays the mobile gift once, and a number can only be on one account', async () => {
     const p = await setup();
-    expect(await p.myPhone(HOUSE, ext)).toEqual({ phone: null, giftUsd: 2 });
+    expect(await p.myPhone(HOUSE, ext)).toMatchObject({ phone: null, giftUsd: 2, sms: false });
     await expect(p.setMyPhone(HOUSE, ext, '+34', '12')).rejects.toThrow(/doesn’t look right/);
     const r = await p.setMyPhone(HOUSE, ext, '+34', '600 123 456');
     expect(r.giftUsd).toBe(2);

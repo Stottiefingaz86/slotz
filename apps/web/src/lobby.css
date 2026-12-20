@@ -6334,3 +6334,7 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 .hj-logo { display: block; height: 40px; width: auto; }
 .hj-k em { font-style: normal; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.14); }
 @media (max-width: 767px) { .hj-logo { height: 28px; } }
+/* Settings: small text buttons under a card's form (text a new code, use a different number) */
+.st-link { padding: 0; border: 0; background: none; color: #c9d3de; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(201, 211, 222, 0.35); cursor: pointer; }
+.st-link:hover { color: #fff; text-decoration-color: currentColor; }
+.st-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: #8f99a6; }

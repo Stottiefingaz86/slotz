@@ -504,3 +504,10 @@ body.rz-on .toasts { opacity: 0; pointer-events: none; }
   .rz-wins .rz-slot.in small { font-size: 9px; max-width: 100%; }
 }
 @media (max-width: 767px) { .rz-skip { bottom: calc(128px + env(safe-area-inset-bottom)) !important; } }
+
+/* Show all tickets: a real button, the site's grey pill, on the right */
+.rf-tk-f { justify-content: space-between; }
+.rf-tk-all { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 18px; border-radius: 999px; background: #2a3138; color: #e8ecf0; font-size: 14px; font-weight: 800; white-space: nowrap; transition: background-color 140ms; }
+.rf-tk-all:hover { background: #333b43; }
+.rf-tk-all svg { width: 16px; height: 16px; }
+@media (max-width: 767px) { .rf-tk-f > span { flex: 1 1 100%; } .rf-tk-all { width: 100%; justify-content: center; } }

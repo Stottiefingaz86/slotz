@@ -196,6 +196,16 @@ export interface Player {
   phone?: string;
   phoneAt?: number;
   phoneGift?: boolean;
+  /** the number on file was confirmed with a code texted to it */
+  phoneVerified?: boolean;
+  /** a number being added or changed, waiting for its code */
+  phonePending?: string;
+  /** two-step sign-in by text message (to the verified number) */
+  smsTfa?: boolean;
+  /** when codes were last texted (the last hour), to keep sends in check */
+  smsSent?: number[];
+  /** a code made here when no SMS provider is connected (test servers only): its hash, number, expiry and tries */
+  smsLocal?: { to: string; hash: string; until: number; tries: number };
   /** campaigns this player has already had (campaign id → when): each gives once per player */
   campaigns?: Record<string, number>;
   /** how happy they seem: their chat mood (rolling, -1 to 1), their latest survey scores, and surveys answered or put off */

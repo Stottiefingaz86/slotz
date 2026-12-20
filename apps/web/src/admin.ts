@@ -4843,6 +4843,7 @@ const TIER_NAMES: [string, string][] = [['bronze', 'Bronze'], ['silver', 'Silver
 async function promosPage() {
   title('Promotions & VIP');
   if (!games.length) games = await call<GameEntry[]>('games');
+  const sms = await call<{ connected: boolean }>('smsStatus').catch(() => ({ connected: false }));
   const [pr, log] = await Promise.all([call<Promos>('promos'), call<{ rows: { at: number; actor: string; action: string; detail?: Record<string, unknown> }[] } | { at: number; actor: string; action: string }[]>('audit', { action: 'promos.update', limit: 8 }).catch(() => [])]);
   const recent = (Array.isArray(log) ? log : (log as { rows: { at: number; actor: string; action: string; detail?: Record<string, unknown> }[] }).rows ?? []).filter((r) => r.action === 'promos.update').slice(0, 8);
   const w = can('marketing:write');
@@ -4918,6 +4919,7 @@ async function promosPage() {
       <form class="card form" data-pf="phone">
         <div class="card-h"><h2>Mobile number gift</h2><label class="tgl"><input type="checkbox" name="enabled" ${pr.phone.enabled ? 'checked' : ''} ${dis}><span>${pr.phone.enabled ? 'On' : 'Off'}</span></label></div>
         <p class="muted small">Players without a mobile number are asked for it in their account. With this on, adding one pays this much cash, once per account (a later change doesn’t pay again). A number can only be on one account.</p>
+        ${sms.connected ? `<div class="em-status ok">${ic('shield')}<span>Text messages are on (Twilio): each number is confirmed with a code before it's saved, and the gift is paid once it is. Players can also turn on sign-in codes by text.</span></div>` : `<div class="em-status warn">${ic('shield')}<span><b>Text messages aren’t connected</b>, so numbers are saved without a code. In Render → Environment add <code>TWILIO_ACCOUNT_SID</code>, <code>TWILIO_AUTH_TOKEN</code> and <code>TWILIO_VERIFY_SID</code> (a Twilio Verify service) to confirm numbers and offer sign-in codes by text.</span></div>`}
         <div class="pgrid"><label>Gift (USD)${n('amountUsd', pr.phone.amountUsd, '0.5', 'min="0" max="100"')}</label></div>
         ${save('phone')}
       </form>

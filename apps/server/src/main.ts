@@ -139,6 +139,45 @@ if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
   }, { from: MAIL_FROM });
 }
 
+/**
+ * Text-message codes (verifying a mobile number, 2-step sign-in by text, withdrawals): Twilio Verify, set only in
+ * Render's environment: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_VERIFY_SID (the Verify service, "VA…").
+ * Twilio makes, sends and checks each code; nothing about it is stored here. Without the keys, codes can't be texted
+ * (a local test server shows them on screen instead).
+ */
+if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_VERIFY_SID) {
+  const auth = 'Basic ' + Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
+  const base = `https://verify.twilio.com/v2/Services/${encodeURIComponent(process.env.TWILIO_VERIFY_SID)}`;
+  const post = (path: string, form: Record<string, string>) =>
+    fetch(`${base}/${path}`, { method: 'POST', signal: AbortSignal.timeout(10_000), headers: { authorization: auth, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form) });
+  platform.setSms({
+    async send(to) {
+      try {
+        const r = await post('Verifications', { To: to, Channel: 'sms' });
+        if (r.ok) return { ok: true };
+        const j = (await r.json().catch(() => ({}))) as { message?: string; code?: number };
+        report(new Error(`sms ${r.status}`), { where: 'sms send', code: j.code });
+        // Twilio's own words for a bad or unsupported number; nothing internal goes back to the player
+        return { ok: false, error: r.status === 400 && j.message ? j.message.replace(/\s*https?:\S+/g, '').slice(0, 120) : undefined };
+      } catch (e) {
+        report(e, { where: 'sms send' });
+        return { ok: false };
+      }
+    },
+    async check(to, code) {
+      try {
+        const r = await post('VerificationCheck', { To: to, Code: code });
+        if (!r.ok) return false;
+        const j = (await r.json()) as { status?: string };
+        return j.status === 'approved';
+      } catch (e) {
+        report(e, { where: 'sms check' });
+        return false;
+      }
+    },
+  });
+}
+
 // ------------------------------------------------------------------ bootstrap
 
 async function bootstrap() {

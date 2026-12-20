@@ -1044,7 +1044,10 @@ function signIn(mode: 'in' | 'up') {
           tfaIn.hidden = false;
           tfaIn.required = true;
           tfaIn.focus();
-          err.textContent = first ? 'Two-factor is on for this account: enter the code from your authenticator app.' : errMsg(er);
+          // a code by text: the server says where it went; the app's code otherwise
+          const byText = /texted/i.test(errMsg(er));
+          if (byText) tfaIn.placeholder = '6-digit code from the text';
+          err.textContent = byText || !first ? errMsg(er) : 'Two-factor is on for this account: enter the code from your authenticator app.';
           return;
         }
         err.textContent = errMsg(er) === 'UNAUTHORIZED' ? 'Wrong email or password' : errMsg(er);
@@ -1434,7 +1437,26 @@ function settingsPage() {
       const parts = securityCards(card, pw);
       // order: password, passkeys, 2-step, devices, activity
       const at = parts.indexOf('<div class="st-card"', parts.indexOf('<div class="st-card"', 1) + 1);
-      body = at > 0 ? parts.slice(0, at) + t2 + parts.slice(at) : parts + t2;
+      // codes by text: another second step, for players without an authenticator app (the app wins when both are on)
+      const pi = phoneInfo;
+      if (!pi) void state.api.call<PhoneInfo>('lobby', 'myPhone', { playerId: state.player }).then((r) => { phoneInfo = r; if (state.view === 'settings' && stSec === 'security') renderContent(); }).catch(() => undefined);
+      const t3 = !pi || !pi.sms ? '' : card(
+        'Codes by text',
+        !pi.phone || !pi.verified
+          ? `<p class="st-p">Get a code by text when you sign in or withdraw. First add and confirm your mobile number.</p>`
+          : smsTfaSent
+            ? `<p class="st-p">We texted a code to <b>${esc(smsTfaSent)}</b>. Enter it to turn codes by text ${pi.smsTfa ? 'off' : 'on'}.</p><form class="st-form" data-st-form="smstfa"><label class="st-f"><small>Code from the text <i>*</i></small><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="123456"></label></form>`
+            : pi.smsTfa
+              ? `<div class="st-ok">${svg('shield')}<span><b>Codes by text are on</b><small>Signing in and withdrawing ask for a code we text to ${esc(pi.phone)}.${on ? ' Your authenticator app is used first while it’s on.' : ''}</small></span></div>`
+              : `<p class="st-p">Signing in and withdrawing ask for a code we text to <b>${esc(pi.phone)}</b>. An authenticator app or a passkey is safer: a phone number can be moved to another SIM, an app can’t.</p>`,
+        !pi.phone || !pi.verified
+          ? '<button class="st-ghost" data-st-sec="account">Add your number</button>'
+          : smsTfaSent
+            ? '<span class="row-btns"><button class="st-ghost" data-st-sms-cancel>Cancel</button><button class="st-save" data-st-submit="smstfa">Confirm</button></span>'
+            : pi.smsTfa ? '<button class="st-ghost" data-st-sms-start>Turn off</button>' : '<button class="st-save" data-st-sms-start>Turn on</button>',
+        pi.smsTfa ? '<em class="st-chip ok">On</em>' : '',
+      );
+      body = at > 0 ? parts.slice(0, at) + t2 + t3 + parts.slice(at) : parts + t2 + t3;
       return acctShell('Settings', 'settings', menu.map(([k, l]) => [k, l, k === stSec]), `<div class="st-stack">${body}</div>`, 'data-st-sec');
     }
     body =
@@ -1548,6 +1570,41 @@ async function settingsClick(t: HTMLElement) {
   const sec = t.closest<HTMLElement>('[data-st-sec]');
   if (sec) {
     stSec = sec.dataset.stSec!;
+    renderContent();
+    return true;
+  }
+  // the mobile number: text a code (again, or to confirm a number saved before texts were on), or start over
+  if (t.closest('[data-st-resend]')) {
+    try {
+      const r = await state.api.call<{ pending: string; testCode?: string }>('lobby', 'resendPhoneCode', { playerId: state.player });
+      phoneInfo = { ...(phoneInfo ?? { phone: null, giftUsd: 0 }), pending: r.pending };
+      toast(`We texted a code to ${r.pending}.`, 'ok', { title: 'Check your messages' });
+      testCodeToast(r.testCode);
+      renderContent();
+    } catch (e) {
+      toast(errMsg(e), 'err');
+    }
+    return true;
+  }
+  if (t.closest('[data-st-phone-redo]')) {
+    if (phoneInfo) phoneInfo = { ...phoneInfo, pending: null };
+    renderContent();
+    return true;
+  }
+  // sign-in codes by text: step one texts a code to the verified number, then the card asks for it
+  if (t.closest('[data-st-sms-start]')) {
+    try {
+      const r = await state.api.call<{ sent: string; testCode?: string }>('lobby', 'setMySmsTfa', { playerId: state.player, on: !phoneInfo?.smsTfa });
+      smsTfaSent = r.sent;
+      testCodeToast(r.testCode);
+      renderContent();
+    } catch (e) {
+      toast(errMsg(e), 'err');
+    }
+    return true;
+  }
+  if (t.closest('[data-st-sms-cancel]')) {
+    smsTfaSent = '';
     renderContent();
     return true;
   }
@@ -1689,9 +1746,37 @@ async function settingsClick(t: HTMLElement) {
     toast('We’ll let you know when it’s checked.', 'ok', { title: 'Submitted for review' });
   } else if (kind === 'mobile') {
     try {
-      const r = await state.api.call<{ phone: string; giftUsd: number }>('lobby', 'setMyPhone', { playerId: state.player, dial: v('dial'), number: v('number') });
-      phoneInfo = { phone: r.phone, giftUsd: 0 };
-      toast(r.giftUsd ? `$${r.giftUsd} is in your balance. Thanks!` : 'Your mobile number is saved.', 'ok', { title: r.giftUsd ? 'Gift added' : 'Mobile saved' });
+      const r = await state.api.call<{ phone: string | null; pending?: string; verified?: boolean; giftUsd: number; testCode?: string }>('lobby', 'setMyPhone', { playerId: state.player, dial: v('dial'), number: v('number') });
+      if (r.pending) {
+        // texts are on: the number waits for its code
+        phoneInfo = { ...(phoneInfo ?? { phone: null, giftUsd: 0 }), pending: r.pending };
+        toast(`We texted a code to ${r.pending}.`, 'ok', { title: 'Check your messages' });
+        testCodeToast(r.testCode);
+      } else {
+        phoneInfo = { ...(phoneInfo ?? { phone: null, giftUsd: 0 }), phone: r.phone, verified: !!r.verified, pending: null, giftUsd: 0 };
+        toast(r.giftUsd ? `$${r.giftUsd} is in your balance. Thanks!` : 'Your mobile number is saved.', 'ok', { title: r.giftUsd ? 'Gift added' : 'Mobile saved' });
+      }
+    } catch (e) {
+      toast(errMsg(e), 'err');
+      return false;
+    }
+  } else if (kind === 'mobilecode') {
+    try {
+      const r = await state.api.call<{ phone: string; verified: boolean; giftUsd: number }>('lobby', 'verifyMyPhone', { playerId: state.player, code: v('code') });
+      phoneInfo = { ...(phoneInfo ?? { phone: null, giftUsd: 0 }), phone: r.phone, verified: true, pending: null, giftUsd: 0 };
+      if (r.giftUsd) void refreshBalance();
+      toast(r.giftUsd ? `Number confirmed, and $${r.giftUsd} is in your balance.` : 'Your mobile number is confirmed.', 'ok', { title: r.giftUsd ? 'Gift added' : 'Number confirmed' });
+    } catch (e) {
+      toast(errMsg(e), 'err');
+      return false;
+    }
+  } else if (kind === 'smstfa') {
+    try {
+      const want = !phoneInfo?.smsTfa;
+      const r = await state.api.call<{ on: boolean }>('lobby', 'setMySmsTfa', { playerId: state.player, on: want, code: v('code') });
+      phoneInfo = { ...(phoneInfo ?? { phone: null, giftUsd: 0 }), smsTfa: r.on };
+      smsTfaSent = '';
+      toast(r.on ? 'Signing in now asks for a code we text to your phone.' : 'Sign-in codes by text are off.', 'ok', { title: r.on ? 'Text codes on' : 'Text codes off' });
     } catch (e) {
       toast(errMsg(e), 'err');
       return false;
@@ -5307,7 +5392,7 @@ async function loadMe() {
     // security events (a sign-in on a new device, a password change) also land in the bell, once each
     if (me?.email) {
       // no mobile yet and a gift for adding one: a nudge in the bell, and once a day a toast
-      void state.api.call<{ phone: string | null; giftUsd: number }>('lobby', 'myPhone', { playerId: state.player }).then((r) => {
+      void state.api.call<PhoneInfo>('lobby', 'myPhone', { playerId: state.player }).then((r) => {
         phoneInfo = r;
         if (r.phone || !r.giftUsd) return;
         const go = () => { stSec = 'account'; state.view = 'settings'; renderContent(); };
@@ -5804,10 +5889,15 @@ function siteNotice(n: SiteStatus['notice'], up: SiteStatus['upcoming'] = null) 
   });
 }
 /** the mobile number on a real account: kept on the server; the first one can pay a small gift (Promotions) */
-let phoneInfo: { phone: string | null; giftUsd: number } | null = null;
+type PhoneInfo = { phone: string | null; verified?: boolean; pending?: string | null; giftUsd: number; smsTfa?: boolean; sms?: boolean };
+let phoneInfo: PhoneInfo | null = null;
+/** sign-in codes by text: the number a code was just sent to (the card then asks for it) */
+let smsTfaSent = '';
+/** a test server's code, shown so the flow can be tried without a text */
+const testCodeToast = (c?: string) => c && toast(`Test server: the code is ${c}.`, 'info', { title: 'No SMS provider', ms: 12_000 });
 function phoneCard(card: (title: string, body: string, foot?: string, chip?: string) => string) {
   if (!phoneInfo) {
-    void state.api.call<{ phone: string | null; giftUsd: number }>('lobby', 'myPhone', { playerId: state.player }).then((r) => {
+    void state.api.call<PhoneInfo>('lobby', 'myPhone', { playerId: state.player }).then((r) => {
       phoneInfo = r;
       if (state.view === 'settings') renderContent();
     }).catch(() => undefined);
@@ -5815,12 +5905,24 @@ function phoneCard(card: (title: string, body: string, foot?: string, chip?: str
   }
   const pi = phoneInfo;
   const gift = pi.giftUsd > 0 ? `<div class="st-gift">${svg('gift')}<span><b>Add your mobile and get $${pi.giftUsd}</b> in cash, once.</span></div>` : '';
+  // a code texted and waiting: the card asks for it
+  if (pi.pending)
+    return card(
+      'Mobile number',
+      `<p class="st-p">We texted a 6-digit code to <b>${esc(pi.pending)}</b>. Enter it to confirm the number${pi.giftUsd > 0 ? ` and get your $${pi.giftUsd}` : ''}.</p>
+       <form class="st-form" data-st-form="mobilecode"><label class="st-f"><small>Code from the text <i>*</i></small><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="123456"></label></form>
+       <p class="st-p st-alt"><button type="button" class="st-link" data-st-resend>Text me a new code</button><span aria-hidden="true">·</span><button type="button" class="st-link" data-st-phone-redo>Use a different number</button></p>`,
+      '<button class="st-save" data-st-submit="mobilecode">Confirm number</button>',
+      '<em class="st-chip">Waiting for code</em>',
+    );
+  const chip = pi.phone ? (pi.verified ? '<em class="st-chip ok">Verified</em>' : pi.sms ? '<em class="st-chip">Not verified</em>' : '<em class="st-chip ok">Added</em>') : '';
+  const confirm = pi.phone && !pi.verified && pi.sms ? ` <button type="button" class="st-link" data-st-resend>Confirm it by text</button>` : '';
   return card(
     'Mobile number',
-    `<p class="st-p">For account recovery and security checks by text.${pi.phone ? ` On file: <b>${esc(pi.phone)}</b>.` : ''}</p>${gift}
+    `<p class="st-p">For account recovery and security checks by text.${pi.phone ? ` On file: <b>${esc(pi.phone)}</b>.${confirm}` : ''}</p>${gift}
      <form class="st-form st-2" data-st-form="mobile"><label class="st-f"><small>Country code <i>*</i></small><span class="st-dial" data-st-dial>${dialFlag('+34')}<select name="dial">${DIAL.map(([c, n]) => `<option value="${c}" ${c === '+34' ? 'selected' : ''}>${c} ${esc(n)}</option>`).join('')}</select></span></label><label class="st-f"><small>Mobile number <i>*</i></small><input name="number" inputmode="tel" required placeholder="600 000 000"></label></form>`,
-    `<button class="st-save" data-st-submit="mobile">${pi.phone ? 'Change number' : pi.giftUsd > 0 ? `Save and get $${pi.giftUsd}` : 'Save number'}</button>`,
-    pi.phone ? '<em class="st-chip ok">Added</em>' : '',
+    `<button class="st-save" data-st-submit="mobile">${pi.phone ? 'Change number' : pi.sms ? 'Text me a code' : pi.giftUsd > 0 ? `Save and get $${pi.giftUsd}` : 'Save number'}</button>`,
+    chip,
   );
 }
 
@@ -6276,7 +6378,7 @@ async function boot() {
     if (t.closest('[data-rewards]')) return void openRewards();
     if (state.view === 'settings' && t.closest('.acs')) {
       void settingsClick(t).then((done) => done && undefined);
-      if (t.closest('[data-st-sec], [data-st-eye], [data-st-copykey], [data-st-tfa-off], [data-st-kyc-reset], [data-st-break], [data-st-submit], [data-ai-connect], [data-ai-copy], [data-ai-revoke]')) return;
+      if (t.closest('[data-st-sec], [data-st-eye], [data-st-copykey], [data-st-tfa-off], [data-st-kyc-reset], [data-st-break], [data-st-submit], [data-ai-connect], [data-ai-copy], [data-ai-revoke], [data-st-resend], [data-st-phone-redo], [data-st-sms-start], [data-st-sms-cancel]')) return;
     }
     if (t.closest('[data-acs-close]')) {
       state.view = lastBrowse;

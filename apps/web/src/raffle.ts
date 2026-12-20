@@ -689,7 +689,7 @@ export function page() {
         ${real && me ? `<div class="rf-next"><span><small>${me.capped ? 'Ticket limit reached' : 'Next ticket'}</small><b>${me.capped ? '' : `${usd(Math.floor(wagered))} / ${usd(d.perTicketUsd)} wagered`}</b></span><i class="rf-bar"><i style="width:${pct}%"></i></i></div>` : ''}
       </div>
       <div class="rf-grid">${grid}</div>
-      ${got > 14 ? `<div class="rf-res-f rf-tk-f"><span>Showing ${shown.length === got ? `all ${got}` : `your latest ${shown.length} of ${got}`} tickets</span><button class="lnk" data-rf-tk-all>${tkAll ? 'Show fewer' : `Show all ${got > 500 ? 'latest 500' : got}`}</button></div>` : ''}
+      ${got > 14 ? `<div class="rf-res-f rf-tk-f"><span>Showing ${shown.length === got ? `all ${got}` : `your latest ${shown.length} of ${got}`} tickets</span><button class="rf-tk-all" data-rf-tk-all aria-expanded="${tkAll}">${tkAll ? 'Show fewer' : `Show all ${got > 500 ? 'latest 500' : got}`}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${tkAll ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ''}
     </div>
 
     <div class="rf-card rf-results">

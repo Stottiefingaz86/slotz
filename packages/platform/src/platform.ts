@@ -227,6 +227,8 @@ export interface MailExtra {
 }
 export type MailResult = { ok: boolean; error?: string };
 export type Mailer = (to: string, subject: string, text: string, extra?: MailExtra) => Promise<void | MailResult>;
+/** text-message codes: the provider sends a code to a number and checks the one typed back (Twilio Verify) */
+export type SmsVerifier = { send(to: string): Promise<{ ok: boolean; error?: string }>; check(to: string, code: string): Promise<boolean> };
 
 /**
  * The RGS: operators launch sessions, game clients play rounds, money moves
@@ -2040,6 +2042,8 @@ export class Platform {
       if (e instanceof PlatformError && e.code === 'UNAUTHORIZED') await this.noteAuthFail(meta, String(email ?? ''));
       throw e;
     }
+    // text-message codes on (and no authenticator app): the password was right, now the code texted to them
+    await this.smsGate(p, code, 'sign in');
     p.lastSeenAt = this.now();
     // a password found in a public breach: still signs in, but the player is asked to change it
     p.pwBreached = await this.breached(String(password ?? ''));
@@ -2215,6 +2219,7 @@ export class Platform {
     if (!a.password) throw new PlatformError('REAUTH_REQUIRED', 'Confirm it’s you: enter your password');
     try {
       await this.signIn(p, String(a.password), a.code ? String(a.code) : undefined, (x) => this.store.put('players', x as Player));
+      await this.smsGate(p, a.code ? String(a.code) : undefined, 'confirm this change');
     } catch (e) {
       // not "signed out": the page keeps its session, the change just doesn't happen
       if (e instanceof PlatformError && e.code === 'UNAUTHORIZED') throw new PlatformError('REAUTH_REQUIRED', 'that password isn’t right');
@@ -2591,6 +2596,50 @@ export class Platform {
 
   /** email out (set by the server: Resend); without it, codes show on screen only where settings allow (test sites) */
   private mailer: Mailer | null = null;
+  /** SMS codes (Twilio Verify on the server, when its keys are set): send a code to a number, and check one */
+  private sms: SmsVerifier | null = null;
+  setSms(s: SmsVerifier | null) {
+    this.sms = s;
+  }
+  /** the back office: is a text-message provider connected? */
+  smsStatus() {
+    return { connected: !!this.sms, test: !this.sms && !!this.opts.testTools };
+  }
+  /** can codes be texted? A provider, or a local test server (TEST_TOOLS) that shows its codes on screen */
+  async smsReady() {
+    // never on a live server without a provider: a code on screen would confirm nothing
+    return !!this.sms || !!this.opts.testTools;
+  }
+  /** text a code to `to` for player `p` (mutates p; the caller saves): at most 5 an hour and one every 30 seconds */
+  private async smsSend(p: Player, to: string): Promise<{ testCode?: string }> {
+    const now = this.now();
+    const sent = (p.smsSent ?? []).filter((t) => now - t < 3_600_000);
+    if (sent.length && now - sent[sent.length - 1]! < 30_000) throw new PlatformError('RATE_LIMITED', 'We just sent a code. Wait 30 seconds before asking for another.');
+    if (sent.length >= 5) throw new PlatformError('RATE_LIMITED', 'That’s 5 codes this hour. Try again later.');
+    p.smsSent = [...sent, now];
+    if (this.sms) {
+      const r = await this.sms.send(to);
+      if (!r.ok) throw new PlatformError('BAD_REQUEST', `We couldn’t text ${maskPhone(to)}${r.error ? ` (${r.error})` : ''}. Check the number and try again.`);
+      return {};
+    }
+    if (!(await this.smsReady())) throw new PlatformError('BAD_REQUEST', 'Text messages aren’t set up yet.');
+    // no provider: a test server makes the code itself and shows it
+    const code = this.signupCode();
+    p.smsLocal = { to, hash: await sha256Hex(`${p.id}:${to}:${code}`), until: now + 10 * 60_000, tries: 0 };
+    return { testCode: code };
+  }
+  /** is `code` the one texted to `to`? (mutates p on a local code's tries) */
+  private async smsCheck(p: Player, to: string, code: string) {
+    const c = String(code ?? '').replace(/\s/g, '');
+    if (!/^\d{4,8}$/.test(c)) return false;
+    if (this.sms) return this.sms.check(to, c);
+    const l = p.smsLocal;
+    if (!l || l.to !== to || l.until < this.now() || l.tries >= 5) return false;
+    l.tries++;
+    if (!safeEqual(l.hash, await sha256Hex(`${p.id}:${to}:${c}`))) return false;
+    p.smsLocal = undefined;
+    return true;
+  }
   private mailFrom = '';
   setMailer(fn: Mailer, info: { from?: string } = {}) {
     this.mailer = fn;
@@ -5011,8 +5060,49 @@ export class Platform {
     const phone = `+${cc}${digits}`;
     const taken = ((await this.store.list('players', { where: { operatorId, phone } as Partial<Player>, limit: 2 })) as Player[]).some((x) => x.id !== p.id);
     if (taken) throw new PlatformError('BAD_REQUEST', 'That number is already on another account.');
+    // with texts set up, the number is saved only once the code sent to it comes back (and the gift waits for that)
+    if (await this.smsReady()) {
+      const out = await this.smsSend(p, phone);
+      p.phonePending = phone;
+      await this.store.put('players', p);
+      return { phone: p.phone ? maskPhone(p.phone) : null, pending: maskPhone(phone), giftUsd: 0, ...out };
+    }
+    return this.phoneSave(p, phone, false);
+  }
+  /** the code texted to the new number: it's confirmed and saved (and the mobile gift paid, the first time) */
+  async verifyMyPhone(operatorId: string, externalId: string, code: string) {
+    return this.withLock('phone:' + `${operatorId}:${externalId}`, async () => {
+      const p = await this.player(`${operatorId}:${externalId}`);
+      const to = p.phonePending;
+      if (!to) throw new PlatformError('BAD_REQUEST', 'Add your number first.');
+      if (!(await this.smsCheck(p, to, code))) {
+        await this.store.put('players', p);
+        throw new PlatformError('BAD_REQUEST', 'That code didn’t match. Check the text and try again.');
+      }
+      const taken = ((await this.store.list('players', { where: { operatorId, phone: to } as Partial<Player>, limit: 2 })) as Player[]).some((x) => x.id !== p.id);
+      if (taken) throw new PlatformError('BAD_REQUEST', 'That number is already on another account.');
+      p.phonePending = undefined;
+      p.smsLocal = undefined;
+      return this.phoneSave(p, to, true);
+    });
+  }
+  /** text the code again to the number waiting for it */
+  async resendPhoneCode(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    // a number saved before texts were set up: confirm that one
+    if (!p.phonePending && p.phone && !p.phoneVerified) p.phonePending = p.phone;
+    if (!p.phonePending) throw new PlatformError('BAD_REQUEST', 'Add your number first.');
+    const out = await this.smsSend(p, p.phonePending);
+    await this.store.put('players', p);
+    return { pending: maskPhone(p.phonePending), ...out };
+  }
+  private async phoneSave(p: Player, phone: string, verified: boolean) {
+    const changed = p.phone && p.phone !== phone;
     p.phone = phone;
     p.phoneAt = this.now();
+    p.phoneVerified = verified;
+    // a new number can't carry on sign-in codes meant for the old one
+    if (changed && p.smsTfa) p.smsTfa = false;
     const promo = (await this.promos()).phone;
     let giftUsd = 0;
     if (!p.phoneGift && promo.enabled && promo.amountUsd > 0 && p.email) {
@@ -5025,13 +5115,57 @@ export class Platform {
       await this.adjustBalance(p.id, p.currency, await this.fromUsd(Math.round(giftUsd * MICRO), p.currency), 'gift: added a mobile number', 'system:mobile-gift');
       await this.note(p.id, 'reward.claimed', { rewardId: 'mobile', amountUsd: giftUsd });
     }
-    return { phone: maskPhone(phone), giftUsd };
+    return { phone: maskPhone(phone), verified, giftUsd };
   }
   /** what the account page shows about the mobile number, and the gift on offer if none yet */
   async myPhone(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`);
     const promo = (await this.promos()).phone;
-    return { phone: p.phone ? maskPhone(p.phone) : null, giftUsd: !p.phoneGift && promo.enabled ? promo.amountUsd : 0 };
+    return {
+      phone: p.phone ? maskPhone(p.phone) : null,
+      verified: !!p.phoneVerified,
+      pending: p.phonePending ? maskPhone(p.phonePending) : null,
+      giftUsd: !p.phoneGift && promo.enabled ? promo.amountUsd : 0,
+      smsTfa: !!p.smsTfa,
+      sms: await this.smsReady(),
+    };
+  }
+  /**
+   * Two-step sign-in by text: turning it on or off texts a code to the verified number first (step one, no code),
+   * then takes that code (step two).
+   */
+  async setMySmsTfa(operatorId: string, externalId: string, on: boolean, code?: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    if (on && !(p.phone && p.phoneVerified)) throw new PlatformError('BAD_REQUEST', 'Confirm your mobile number first.');
+    if (!p.phone) throw new PlatformError('BAD_REQUEST', 'Add your mobile number first.');
+    if (!code) {
+      const out = await this.smsSend(p, p.phone);
+      await this.store.put('players', p);
+      return { sent: maskPhone(p.phone), on: !!p.smsTfa, ...out };
+    }
+    if (!(await this.smsCheck(p, p.phone, code))) {
+      await this.store.put('players', p);
+      throw new PlatformError('BAD_REQUEST', 'That code didn’t match. Check the text and try again.');
+    }
+    p.smsTfa = on;
+    await this.store.put('players', p);
+    await this.note(p.id, 'account.security', { change: on ? 'text-message sign-in codes on' : 'text-message sign-in codes off' });
+    this.secAlert(p, 'tfa', on ? '2-step sign-in by text was turned on' : '2-step sign-in by text was turned off');
+    return { on: p.smsTfa };
+  }
+  /** a sign-in (or withdrawal) on an account with text codes and no authenticator app: text a code, then check it */
+  private async smsGate(p: Player, code: string | undefined, what: string) {
+    if (p.tfaSecret || !p.smsTfa || !p.phone) return;
+    if (!code) {
+      const out = await this.smsSend(p, p.phone);
+      await this.store.put('players', p);
+      throw new PlatformError('TFA_REQUIRED', `We texted a code to ${maskPhone(p.phone)}. Enter it to ${what}.${out.testCode ? ` (Test code: ${out.testCode})` : ''}`);
+    }
+    if (!(await this.smsCheck(p, p.phone, code))) {
+      p.loginFails = (p.loginFails ?? 0) + 1;
+      await this.store.put('players', p);
+      throw new PlatformError('TFA_REQUIRED', 'That code didn’t match. Check the text and try again.');
+    }
   }
   /** a player's limits, what applies now, and how much of each is used (the account page and Player 360) */
   async rgStatus(playerId: string) {
@@ -6980,6 +7114,7 @@ export class Platform {
       if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
       if (p.email && !p.verified) throw new PlatformError('FORBIDDEN', 'Confirm your email before you withdraw');
       // two-step on: every withdrawal asks for a code
+      await this.smsGate(p, input.code ? String(input.code) : undefined, 'confirm this withdrawal');
       if (p.tfaSecret && !(input.code && (await checkCode(p.tfaSecret, String(input.code), this.now())))) throw new PlatformError('TFA_REQUIRED', input.code ? 'That code didn’t match. Try the newest one.' : 'Enter the code from your authenticator app');
       const amount = await this.fromUsd(Math.round(amountUsd * MICRO), currency);
       const bal = await this.internal.balance(op, p, currency);

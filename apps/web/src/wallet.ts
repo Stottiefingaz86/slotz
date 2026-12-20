@@ -484,6 +484,8 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
         .catch((er: { code?: string; message?: string }) => {
           if (er.code === 'TFA_REQUIRED') {
             codeBox.hidden = false;
+            // a code by text says where it went; the label follows
+            if (/texted/i.test(er.message ?? '')) codeBox.querySelector('h3')!.textContent = 'Code from the text we sent';
             root.querySelector<HTMLInputElement>('[data-wcodein]')!.focus();
           }
           toast(er.message ?? 'Couldn’t send that', 'err');

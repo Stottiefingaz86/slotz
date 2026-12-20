@@ -147,6 +147,9 @@ const lobby: Record<string, Handler> = {
   laterSurvey: (p, a) => p.laterSurvey(HOUSE, String(a.playerId), String(a.id ?? '')),
   answerSurvey: (p, a) => p.answerSurvey(HOUSE, String(a.playerId), String(a.id ?? ''), (a.answers ?? {}) as Record<string, unknown>),
   setMyPhone: (p, a) => p.setMyPhone(HOUSE, String(a.playerId), String(a.dial ?? ''), String(a.number ?? '')),
+  verifyMyPhone: (p, a) => p.verifyMyPhone(HOUSE, String(a.playerId), String(a.code ?? '')),
+  resendPhoneCode: (p, a) => p.resendPhoneCode(HOUSE, String(a.playerId)),
+  setMySmsTfa: (p, a) => p.setMySmsTfa(HOUSE, String(a.playerId), a.on !== false, a.code ? String(a.code) : undefined),
   myLimits: (p, a) => p.rgStatus(`${HOUSE}:${String(a.playerId)}`),
   setMyLimits: (p, a) => p.setMyLimits(HOUSE, String(a.playerId), a.limits),
   // the partner area (affiliates): its own sign-in, carried as affToken
@@ -236,6 +239,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     return { summary, previous: prev.totals, games, operators: operators.map(maskOp), recent: recent.slice(0, 25), bigWins, issues, settings };
   }),
   gameRanks: A('read', (p) => p.gameRanks()),
+  smsStatus: A('read', async (p) => p.smsStatus()),
   liveNow: A('read', (p, a) => p.liveNow({ filter: a.filter ? String(a.filter) : undefined, q: a.q ? String(a.q) : undefined, sort: a.sort ? String(a.sort) : undefined, offset: Number(a.offset ?? 0), limit: Number(a.limit ?? 50) })),
   liveMoney: A('read', (p) => p.liveMoney()),
   summary: A('read', (p, a) => p.summary(a as never)),
@@ -539,7 +543,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
+const ACCOUNT_ONLY = new Set(['myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests
