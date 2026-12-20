@@ -662,8 +662,8 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Races', icon: 'races', view: 'races' },
       { label: 'Tournaments', icon: 'trophy', view: 'tournaments' },
       { label: 'Weekly Raffle', icon: 'ticket', view: 'raffle' },
-      { label: 'Challenges', icon: 'target', view: 'challenges', soon: true },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
+      { label: 'Challenges', icon: 'target', view: 'challenges', soon: true },
     ],
   },
   casino: {
@@ -1751,8 +1751,8 @@ const PROMO_TABS = [
   { view: 'races', label: 'Races', icon: 'races' },
   { view: 'tournaments', label: 'Tournaments', icon: 'trophy' },
   { view: 'raffle', label: 'Weekly Raffle', icon: 'ticket' },
-  { view: 'challenges', label: 'Challenges', icon: 'target', soon: true },
   { view: 'refer', label: 'Refer-A-Friend', icon: 'refer' },
+  { view: 'challenges', label: 'Challenges', icon: 'target', soon: true },
 ];
 function promoArt(p: Promo, card = false) {
   // a mono glyph stamped in holo foil on the house purple art (as the race popup's flag)
@@ -2744,27 +2744,24 @@ let dockMin = false;
 let dockWait: ReturnType<typeof setTimeout> | undefined;
 let dockWant = false;
 let dockAt = -1e9;
-// it opens slowly and stays open a while: it never folds while still opening, and folding waits for a real run down
-const OPEN_HOLD = 1400;
-const FOLD_HOLD = 500;
-const DOCK_FOLDS = false;
-const setDock = (on: boolean, now = false) => {
-  if (!DOCK_FOLDS) return;
-  if (on === dockWant) return;
-  dockWant = on;
+// The dock slides away while you scroll down and comes back as soon as you scroll up, reach the top or stop for a
+// moment. Only the pills slide (one GPU translate); nothing inside them changes size, which is what made the old
+// folding dock jitter. A short hold stops the end of a flick or iOS's bounce from flipping it straight back.
+const AWAY_HOLD = 350;
+const setDock = (away: boolean, now = false) => {
+  if (away === dockWant) return;
+  dockWant = away;
   clearTimeout(dockWait);
   const go = () => {
     if (dockWant === dockMin) return;
     const held = performance.now() - dockAt;
-    const hold = dockMin ? FOLD_HOLD : OPEN_HOLD;
-    if (!now && held < hold) return void (dockWait = setTimeout(go, hold - held));
-    // folding: only if they're still scrolling down when the wait is over
-    if (dockWant && dockRun <= 0) return void (dockWant = false);
+    if (!now && !dockWant && held < AWAY_HOLD) return void (dockWait = setTimeout(go, AWAY_HOLD - held));
     dockMin = dockWant;
     dockAt = performance.now();
-    document.body.classList.toggle('dock-min', dockMin);
+    document.body.classList.toggle('dock-away', dockMin);
   };
-  dockWait = setTimeout(go, now ? 0 : on ? 320 : 40);
+  if (now || !away) go();
+  else dockWait = setTimeout(go, 60);
 };
 addEventListener(
   'scroll',
@@ -2781,13 +2778,13 @@ addEventListener(
     // down folds it, up opens it straight away, the top always opens it; stopping opens it too, but only after a
     // proper pause, so reading in short bursts doesn't make it open and close over and over
     if (y <= 4) setDock(false, true);
-    else if (dockRun < -24) setDock(false);
-    else if (dockRun > 64) setDock(true);
+    else if (dockRun < -16) setDock(false);
+    else if (dockRun > 48 && !document.body.classList.contains('side-open')) setDock(true);
     clearTimeout(dockIdle);
     dockIdle = setTimeout(() => {
       dockRun = 0;
       setDock(false);
-    }, 1800);
+    }, 1400);
   },
   { passive: true },
 );

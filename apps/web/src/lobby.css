@@ -6177,3 +6177,13 @@ body.playing .xp { z-index: 120; }
 .ptabs .pt-soon { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 40px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
 .ptabs .pt-soon .ic { width: 18px; height: 18px; }
 body.rail .sn-row.is-soon .soon-tag { display: none; }
+
+/* phones: the dock slides off the bottom while scrolling down (body.dock-away), back on scrolling up or pausing */
+@media (max-width: 767px) {
+  .mnav > .mpill { translate: 0 0; transition: translate 300ms cubic-bezier(0.2, 0.8, 0.2, 1); will-change: translate; }
+  .mnav::before { transition: opacity 300ms ease; }
+  body.dock-away .mnav > .mpill { translate: 0 calc(100% + 26px + env(safe-area-inset-bottom)); pointer-events: none !important; }
+  body.dock-away .mnav::before { opacity: 0; }
+  body.playing .mnav > .mpill, body.on-game .mnav > .mpill { translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mnav > .mpill, .mnav::before { transition: none !important; } }
