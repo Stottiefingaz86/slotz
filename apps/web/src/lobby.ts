@@ -2729,7 +2729,8 @@ const buzz = (ms = 8) => {
 function lockZoom() {
   const stop = (e: Event) => e.preventDefault();
   for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, stop, { passive: false });
-  document.addEventListener('touchmove', (e) => { if ((e as TouchEvent & { scale?: number }).scale !== undefined && (e as TouchEvent & { scale: number }).scale !== 1) e.preventDefault(); }, { passive: false });
+  // no touchmove listener here: a non-passive one on the document makes the phone wait on the page's script before
+  // every scroll frame, which is what made scrolling feel heavy. The gesture events above already stop the pinch.
   // double-tap zoom is off through touch-action: manipulation (which also drops the 300ms tap delay)
 }
 
@@ -4522,6 +4523,17 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       tab = 'bets';
       ov.querySelectorAll('[data-pl-tab]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.plTab === 'bets'));
       drawTab();
+      // phones: the game page doesn't scroll, so My Bets opens in the info sheet over the game instead
+      if (matchMedia('(max-width: 767px)').matches) {
+        live.hidden = true;
+        ov.querySelectorAll('.pc[data-pl-stats], .pb[data-pl-stats]').forEach((b) => b.classList.remove('on'));
+        ov.classList.add('info-up');
+        ov.querySelector('.pb[data-pl-info]')?.classList.add('on');
+        const sheet = ov.querySelector<HTMLElement>('.pl-info')!;
+        const tabs = ov.querySelector<HTMLElement>('.pl-tabs');
+        requestAnimationFrame(() => (sheet.scrollTop = tabs ? tabs.offsetTop - 8 : 0));
+        return;
+      }
       ov.querySelector('.pl-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }

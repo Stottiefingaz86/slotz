@@ -6,6 +6,8 @@
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import './raffle.css';
+import fireConfetti from 'canvas-confetti';
+import { closeStage, drumHtml, spinDrum, stage } from './packs.js';
 
 type Draw = {
   id: string; no: number; opensAt: number; drawAt: number; status: 'open' | 'drawn'; prizeUsd: number; winners: number; eachUsd: number;
@@ -120,46 +122,6 @@ export function ticket(n: number | null, o: { gold?: boolean; win?: boolean; siz
 /** an empty place in the ticket grid (the next one shows what it takes) */
 const slot = (next?: string) => `<div class="rtk-slot${next ? ' next' : ''}"><span class="rtk-stub">${c.svg('ticket')}</span><span class="rtk-main">${next ? `<small>Next ticket</small><b>${next}</b>` : ''}</span></div>`;
 
-/** roll a ticket's reels to its number: each digit lands a beat after the last, with a tick; resolves when done */
-function rollTo(el: HTMLElement, n: number, o: { fast?: boolean } = {}) {
-  const ds = [...pad(n)].map(Number);
-  const strips = [...el.querySelectorAll<HTMLElement>('.rd-s')];
-  const base = o.fast ? 380 : 900, step = o.fast ? 120 : 330;
-  strips.forEach((s) => {
-    s.classList.remove('spin');
-    s.style.transition = 'none';
-    s.style.setProperty('--to', '0');
-  });
-  void el.offsetWidth;
-  const stopLoop = o.fast ? undefined : play('pack_reel_tension', { gain: 0.35 });
-  strips.forEach((s, i) => {
-    const t = base + i * step;
-    s.style.transition = `transform ${t}ms cubic-bezier(.12,.72,.18,1)`;
-    // land on the digit in the last full run of 0–9, so every reel spins a few times first
-    s.style.setProperty('--to', String(30 + ds[i]!));
-    setTimeout(() => play('pack_reel_tick', { gain: 0.5, rate: 0.9 + i * 0.04 }), t - 40);
-  });
-  const total = base + (strips.length - 1) * step;
-  return new Promise<void>((res) =>
-    setTimeout(() => {
-      stopLoop?.(0.1);
-      el.classList.add('landed');
-      res();
-    }, total + 60),
-  );
-}
-/** reels spinning while a number is still to come */
-function spin(el: HTMLElement) {
-  el.classList.remove('landed');
-  el.querySelectorAll<HTMLElement>('.rd-s').forEach((s, i) => {
-    s.style.transition = 'none';
-    s.style.setProperty('--to', '0');
-    s.style.animationDelay = `${-i * 0.11}s`;
-    s.classList.add('spin');
-  });
-}
-
-// ------------------------------------------------------------------ a ticket unlocked: the reveal
 let revealing = false;
 let toastedFresh = '';
 function revealSoon(fresh: number[]) {
@@ -178,37 +140,107 @@ function revealSoon(fresh: number[]) {
   }
   void openUnlock(fresh);
 }
+// ------------------------------------------------------------------ the reveals, on the booster packs' stage
+/** the drum's length and where the real ticket sits (as the packs' reel) */
+const DRUM = 40;
+const AT = 32;
+/** the stage light: the tickets' silver */
+const SILVER = '#c9d3de';
+/** a drum of tickets from this draw with `win` at AT: the others are other numbers sold, so it reads as the real pot */
+function drumOf(win: number, sold: number, no: number) {
+  const top = Math.max(sold, win, 40);
+  const nums: number[] = [];
+  for (let k = 0; k < DRUM; k++) {
+    if (k === AT) {
+      nums.push(win);
+      continue;
+    }
+    let n = 0;
+    do n = 1 + Math.floor(Math.random() * top);
+    while (n === win || n === nums[k - 1] || (k === AT + 1 && n === nums[AT - 1]));
+    nums.push(n);
+  }
+  return nums.map((n, k) => `<div class="pz rz-c${k === AT ? ' rz-win-c' : ''}">${ticket(n, { size: 'lg', no })}</div>`).join('');
+}
+/** watches a stage: `gone()` is true once it's closing or closed (its ✕, Escape, or our own buttons) */
+function watch(el: HTMLElement, after: () => void) {
+  let isGone = false;
+  let opened = false;
+  const mo = new MutationObserver(() => {
+    if (el.classList.contains('open')) opened = true;
+    if (!el.isConnected || (opened && !el.classList.contains('open'))) {
+      isGone = true;
+      mo.disconnect();
+      after();
+    }
+  });
+  mo.observe(document.body, { childList: true });
+  mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+  return () => isGone;
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * A ticket unlocked: the packs' stage and drum, landing on the new ticket's number, then its card.
+ */
 async function openUnlock(fresh: number[]) {
-  if (!info || revealing) return;
+  if (!info || revealing || !fresh.length) return;
   revealing = true;
   const d = info.draw;
   const n = fresh.length;
-  const { panel, close } = c.modal(
-    `<div class="lo rfu">
-      <div class="rfu-stage">${n > 1 ? `<span class="rfu-back" aria-hidden="true">${ticket(null, { size: 'md', no: d.no })}</span>` : ''}${ticket(fresh[0]!, { size: 'md', no: d.no, reels: true, cls: 'rfu-tk' })}</div>
-      <h2>${n === 1 ? 'You unlocked a ticket' : `You unlocked ${n} tickets`}</h2>
-      <p>${n === 1 ? 'It’s' : 'They’re'} in Raffle #${d.no}, drawn ${c.esc(when(d.drawAt))}. ${d.winners} winning tickets win ${usd(d.eachUsd)} each.</p>
-      ${n > 1 ? `<div class="rfu-more" data-rfu-more hidden>${fresh.slice(1, 9).map((t) => `<span>Nº ${pad(t)}</span>`).join('')}${n > 9 ? `<span>+${n - 9} more</span>` : ''}</div>` : ''}
-      <div class="lo-btns"><button class="lo-cancel" data-rfu-see>See my tickets</button><button class="lo-go" data-rfu-ok>Done</button></div>
+  const el = stage(
+    `<div class="pk-reel-wrap rz">
+      <div class="rz-head"><h2>You’re in this week’s raffle</h2><p>${n === 1 ? 'Your ticket for' : `${n} tickets for`} the ${usdK(d.prizeUsd)} draw, ${c.esc(when(d.drawAt))}</p></div>
+      ${drumHtml(drumOf(fresh[0]!, d.sold, d.no))}
+      <div class="pk-result" hidden></div>
     </div>`,
-    { sheet: true, onClose: () => (revealing = false) },
+    SILVER,
   );
-  const tk = panel.querySelector<HTMLElement>('.rfu-tk')!;
-  panel.querySelector('[data-rfu-ok]')!.addEventListener('click', close);
-  panel.querySelector('[data-rfu-see]')!.addEventListener('click', () => {
-    close();
-    c.go();
+  document.body.classList.add('rz-on');
+  const gone = watch(el, () => {
+    revealing = false;
+    document.body.classList.remove('rz-on');
   });
-  play('pack_reel_start', { gain: 0.5 });
-  await new Promise((r) => setTimeout(r, 350));
-  await rollTo(tk, fresh[0]!);
-  play('pack_land', { gain: 0.7 });
-  const more = panel.querySelector<HTMLElement>('[data-rfu-more]');
-  if (more) more.hidden = false;
-  // seen: it won't pop up again
+  // seen: it won't come up again
   const upTo = info.me?.tickets.length ?? 0;
   void c.call('raffleSeen', { upTo }).then(() => {
     if (info?.me) info.me.fresh = [];
+  });
+  spinDrum(el, {
+    at: AT,
+    run: 3600,
+    color: SILVER,
+    tension: false,
+    land: ({ wrap, items, sparks }) => {
+      items[AT]!.classList.add('won');
+      play('pack_land');
+      play('prize_epic', { gain: 1.1 });
+      wrap.classList.add('landed');
+      sparks.burst('#eef2f6', 44);
+      setTimeout(() => {
+        if (gone()) return;
+        const box = el.querySelector<HTMLElement>('.pk-result')!;
+        box.className = 'pk-result rz-result';
+        box.innerHTML = `<div class="pk-res rz-res">
+            <div class="rz-res-tk">${ticket(fresh[0]!, { size: 'lg', no: d.no })}</div>
+            <div class="pk-res-body">
+              <span class="pk-kicker">${n === 1 ? 'Your ticket' : 'Your tickets'}</span>
+              <h3>#${pad(fresh[0]!)}${n > 1 ? ` <small>+${n - 1}</small>` : ''}</h3>
+              <p class="pk-res-sub">${d.winners} tickets are drawn ${c.esc(when(d.drawAt))} and win ${usd(d.eachUsd)} each. Watch it live from the raffle page.</p>
+              ${n > 1 ? `<div class="rz-more">${fresh.slice(1, 9).map((t) => `<span>#${pad(t)}</span>`).join('')}${n > 9 ? `<span>+${n - 9} more</span>` : ''}</div>` : ''}
+              <div class="pk-acts"><button class="pk-try" data-rz-see>See my tickets</button><button class="pk-try rz-done" data-rz-done>Done</button></div>
+            </div>
+          </div>`;
+        box.hidden = false;
+        el.querySelector('.pk-reel-wrap')?.classList.add('resulted');
+        requestAnimationFrame(() => box.classList.add('in'));
+        box.querySelector('[data-rz-done]')!.addEventListener('click', () => closeStage());
+        box.querySelector('[data-rz-see]')!.addEventListener('click', () => {
+          closeStage();
+          c.go();
+        });
+      }, 900);
+    },
   });
 }
 
@@ -267,89 +299,263 @@ function countdown(ms: number) {
 
 let drawOpen = false;
 /**
- * The draw: before it, a spinning winning ticket and the countdown; once drawn, the winning tickets come out one
- * by one (who won, how much), each landing in the list below. Opened after a draw, it replays the last one.
+ * The draw, on the packs' stage. Before it: the countdown under a face-down ticket. Then each winning ticket comes
+ * off the drum in turn (the packs' reel: the pull, the blur, the climbing ticks), lands, and drops into the row of
+ * winners; yours gets the legendary sting and confetti. Opened after a draw, it replays the last one, quicker.
  */
 export async function openDraw() {
   if (drawOpen) return;
   if (!info) await load();
   if (!info) return;
+  const isLive = info.draw.status === 'open' && info.draw.drawAt - Date.now() <= 5 * 60_000;
+  const first = isLive ? info.draw : info.last[0];
+  if (!first) return;
+  let d: Draw = first;
   drawOpen = true;
-  const live = info.draw.drawAt - Date.now() <= 5 * 60_000;
-  const target = live ? info.draw : info.last[0] ?? info.draw;
-  const { panel, close } = c.modal(
-    `<div class="rfd">
-      <span class="rfd-k">${c.svg('ticket')}Raffle #${target.no}</span>
-      <h2 data-rfd-h>${target.status === 'drawn' ? 'The winning tickets' : 'Live draw'}</h2>
-      <p class="rfd-sub" data-rfd-sub>${target.status === 'drawn' ? `${target.results?.length ?? 0} winning tickets, ${usd(target.results?.[0]?.amountUsd ?? target.eachUsd)} each` : `${target.winners} winning tickets, ${usd(target.eachUsd)} each`}</p>
-      <div class="rfd-stage">${ticket(null, { gold: true, size: 'lg', no: target.no, prize: target.eachUsd, reels: true, cls: 'rfd-tk' })}</div>
-      <p class="rfd-who" data-rfd-who>${target.status === 'drawn' ? '' : `<span class="rf-cd sm" data-rf-cd>${countdown(target.drawAt - Date.now())}</span>`}</p>
-      <div class="rfd-list" data-rfd-list></div>
-      <div class="lo-btns"><button class="lo-cancel" data-rfd-all>Show all</button><button class="lo-go" data-rfd-close>Close</button></div>
+  const show = Math.min(d.winners, 10);
+  const el = stage(
+    `<div class="pk-reel-wrap rz rz-draw">
+      <div class="rz-head">${isLive ? '<span class="rz-live"><i></i>Live draw</span>' : '<span class="rz-live rz-replay">Replay</span>'}<h2>Weekly Raffle</h2><p data-rz-sub>${usdK(d.prizeUsd)} prize pot, ${d.winners} winning tickets of ${usd(d.eachUsd)}</p></div>
+      <div class="rz-stage" data-rz-stage>
+        <div class="rz-idle">${ticket(null, { size: 'lg', no: d.no, cls: 'rz-face' }).replace('#000000', '#??????')}</div>
+        <div class="rz-count" data-rz-count hidden></div>
+      </div>
+      <div class="rz-win" data-rz-win aria-live="polite"></div>
+      <p class="rz-status" data-rz-status>${isLive ? `Drawing in <b data-rz-cd>${clock(d.drawAt - Date.now())}</b>` : 'Replaying the draw'}</p>
+      <div class="rz-wins" data-rz-wins>${Array.from({ length: show }, () => '<span class="rz-slot"></span>').join('')}${d.winners > show ? `<span class="rz-slot rz-plus">+${d.winners - show}</span>` : ''}</div>
+      <button class="rz-skip" data-rz-skip hidden>Skip to the winners</button>
+      <div class="pk-result" hidden></div>
     </div>`,
-    { wide: true, sheet: true, onClose: () => (drawOpen = false) },
+    SILVER,
   );
-  const tk = panel.querySelector<HTMLElement>('.rfd-tk')!;
-  panel.querySelector('[data-rfd-close]')!.addEventListener('click', close);
+  document.body.classList.add('rz-on');
+  const gone = watch(el, () => {
+    drawOpen = false;
+    document.body.classList.remove('rz-on');
+  });
+  const status = el.querySelector<HTMLElement>('[data-rz-status]')!;
+  const stageEl = el.querySelector<HTMLElement>('[data-rz-stage]')!;
+  const slots = [...el.querySelectorAll<HTMLElement>('.rz-slot:not(.rz-plus)')];
+  const skipBtn = el.querySelector<HTMLButtonElement>('[data-rz-skip]')!;
   let skip = false;
-  panel.querySelector('[data-rfd-all]')!.addEventListener('click', () => (skip = true));
-  spin(tk);
-  // live: wait for the result
-  let d = target;
+  skipBtn.addEventListener('click', () => (skip = true));
+  const count = el.querySelector<HTMLElement>('[data-rz-count]')!;
+  const winEl = el.querySelector<HTMLElement>('[data-rz-win]')!;
+  let lastSec = -1;
+  // live: count down, then wait for the server's result
   if (d.status !== 'drawn') {
-    while (drawOpen) {
-      await new Promise((r) => setTimeout(r, 2500));
-      if (Date.now() >= d.drawAt) await load();
+    while (!gone()) {
+      const left = d.drawAt - Date.now();
+      const cd = el.querySelector<HTMLElement>('[data-rz-cd]');
+      if (left > 0) {
+        if (cd) cd.textContent = clock(left);
+        else status.innerHTML = `Drawing in <b data-rz-cd>${clock(left)}</b>`;
+        // the last ten seconds, big in the middle, a tick on each
+        const sec = Math.ceil(left / 1000);
+        if (sec <= 10 && sec !== lastSec) {
+          lastSec = sec;
+          count.innerHTML = `<b style="--k:${sec}">${sec}</b>`;
+          count.hidden = false;
+          play('pack_reel_tick', { rate: 0.8 + (10 - sec) * 0.05, gain: 0.5 + (10 - sec) * 0.06 });
+        }
+        await wait(100);
+        continue;
+      }
+      count.hidden = true;
+      status.innerHTML = '<b>Drawing the winners</b>';
+      el.querySelector('.rz-face')?.classList.add('rz-pulse');
+      await load();
       const got = info?.last.find((x) => x.id === d.id);
-      if (got) {
+      if (got?.results) {
         d = got;
         break;
       }
+      await wait(2000);
     }
-    if (!drawOpen) return;
   }
+  if (gone()) return;
   const res = d.results ?? [];
   const mine = new Set(info?.lastMine ?? []);
-  const list = panel.querySelector<HTMLElement>('[data-rfd-list]')!;
-  const who = panel.querySelector<HTMLElement>('[data-rfd-who]')!;
-  panel.querySelector<HTMLElement>('[data-rfd-h]')!.textContent = 'The winning tickets';
   if (!res.length) {
-    who.innerHTML = 'No tickets in this draw.';
-    tk.classList.add('landed');
+    status.textContent = 'No tickets were in this draw.';
     return;
   }
-  const add = (x: (typeof res)[number], i: number) =>
-    list.insertAdjacentHTML('beforeend', `<div class="rfd-w${mine.has(x.ticket) ? ' me' : ''}" style="--i:${i}">${ticket(x.ticket, { win: true, size: 'sm', no: d.no })}<span><b>${c.esc(x.name)}</b><small>${mine.has(x.ticket) ? 'Your ticket · ' : ''}${usd(x.amountUsd)}</small></span></div>`);
+  skipBtn.hidden = res.length < 2;
   let wonMine = 0;
-  for (let i = 0; i < res.length; i++) {
-    if (!drawOpen) return;
+  const fill = (i: number) => {
     const x = res[i]!;
-    if (skip) {
-      for (const y of res.slice(i)) {
-        add(y, res.indexOf(y));
-        if (mine.has(y.ticket)) wonMine += y.amountUsd;
-      }
-      const last = res[res.length - 1]!;
-      await rollTo(tk, last.ticket, { fast: true });
-      who.innerHTML = `<b>${c.esc(last.name)}</b> won ${usd(last.amountUsd)}`;
-      break;
-    }
-    who.innerHTML = `<span class="rfd-n">Ticket ${i + 1} of ${res.length}</span>`;
-    if (i) spin(tk);
-    await new Promise((r) => setTimeout(r, i ? 500 : 250));
-    await rollTo(tk, x.ticket, { fast: res.length > 12 });
+    const s = slots[i];
+    if (!s) return;
+    s.classList.add('in');
+    if (mine.has(x.ticket)) s.classList.add('me');
+    s.innerHTML = `<b>#${pad(x.ticket)}</b><small>${mine.has(x.ticket) ? 'You' : c.esc(x.name)}</small>`;
+  };
+  for (let i = 0; i < res.length && !gone() && !skip; i++) {
+    const x = res[i]!;
     const isMine = mine.has(x.ticket);
-    who.innerHTML = isMine ? `<b class="rfd-me">That’s your ticket!</b> You won ${usd(x.amountUsd)}` : `<b>${c.esc(x.name)}</b> won ${usd(x.amountUsd)}`;
-    play(isMine ? 'prize_epic' : 'coin_land', { gain: isMine ? 0.9 : 0.6 });
+    // the call: which ticket is coming out
+    winEl.classList.remove('in');
+    status.innerHTML = '';
+    stageEl.innerHTML = `<div class="rz-call"><span>Winning ticket</span><b>${i + 1}<small> of ${res.length}</small></b></div>`;
+    play('pack_start', { gain: 0.6 });
+    await wait(isLive ? 1300 : 800);
+    if (gone() || skip) break;
+    stageEl.innerHTML = drumHtml(drumOf(x.ticket, d.sold, d.no));
+    status.innerHTML = `Winning ticket <b>${i + 1}</b> of ${res.length}`;
+    // the first is the full run with the swell; the rest quicker; a replay quicker again
+    const run = isLive ? (i === 0 ? 5600 : res.length > 5 ? 2800 : 3800) : i === 0 ? 3200 : 2400;
+    const card = await new Promise<HTMLElement>((landed) =>
+      spinDrum(el, {
+        at: AT,
+        run,
+        color: SILVER,
+        tension: isLive && (i === 0 || i === res.length - 1),
+        land: ({ wrap, items, sparks }) => {
+          const won = items[AT]!;
+          won.classList.add('won');
+          won.querySelector('.mc-kick')!.textContent = 'Winner';
+          wrap.classList.add('landed', 'rz-held');
+          play('pack_land');
+          if (isMine) {
+            play('prize_legendary', { gain: 1.4, rate: 1.06 });
+            sparks.burst('#ffffff', 80);
+          } else {
+            play('prize_epic', { gain: 1 });
+            sparks.burst('#eef2f6', 36);
+          }
+          landed(won);
+        },
+      }),
+    );
+    // the reveal: the winner's name resolves letter by letter, then the prize counts up
+    status.innerHTML = '';
+    winEl.className = `rz-win${isMine ? ' me' : ''}`;
+    winEl.innerHTML = `<span class="rz-win-k">${isMine ? 'That’s your ticket' : 'The winner is'}</span><b class="rz-win-name" data-rz-name></b><em class="rz-win-amt" data-rz-amt>$0</em>`;
+    requestAnimationFrame(() => winEl.classList.add('in'));
+    // a name resolves from scrambled letters; yours just lands
+    if (isMine) winEl.querySelector<HTMLElement>('[data-rz-name]')!.textContent = 'You won';
+    else await scramble(winEl.querySelector<HTMLElement>('[data-rz-name]')!, x.name, isLive ? 900 : 500);
+    await countUp(winEl.querySelector<HTMLElement>('[data-rz-amt]')!, x.amountUsd, isLive ? 900 : 500);
     if (isMine) {
       wonMine += x.amountUsd;
-      c.confetti(tk);
+      void fireConfetti({ particleCount: 180, spread: 90, startVelocity: 46, origin: { y: 0.55 }, colors: ['#ffffff', '#dfe6ee', getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#8b5cf6'], zIndex: 90 });
     }
-    add(x, i);
-    await new Promise((r) => setTimeout(r, isMine ? 2200 : 1100));
+    await wait(isMine ? 2400 : isLive ? 1500 : 800);
+    if (gone()) break;
+    // the ticket flies down into its place in the row of winners
+    await flyTo(card, slots[i], () => fill(i));
   }
-  if (wonMine) panel.querySelector<HTMLElement>('[data-rfd-sub]')!.innerHTML = `You won <b>${usd(wonMine)}</b>. It’s in your balance.`;
-  panel.querySelector<HTMLElement>('[data-rfd-all]')?.remove();
+  if (gone()) return;
+  if (skip) {
+    for (let i = 0; i < res.length; i++) fill(i);
+    wonMine = res.filter((x) => mine.has(x.ticket)).reduce((a, x) => a + x.amountUsd, 0);
+  }
+  skipBtn.hidden = true;
+  winEl.classList.remove('in');
+  setTimeout(() => (winEl.innerHTML = ''), 350);
+  // the winners, as the packs' result card
+  const box = el.querySelector<HTMLElement>('.pk-result')!;
+  box.className = 'pk-result rz-result';
+  box.innerHTML = `<div class="pk-res rz-res">
+      <div class="pk-res-body">
+        <span class="pk-kicker">Raffle #${d.no}</span>
+        <h3>${wonMine ? `You won ${usd(wonMine)}` : `${res.length} winning tickets`}</h3>
+        <p class="pk-res-sub">${wonMine ? 'It’s in your balance.' : `${usd(res[0]!.amountUsd)} each, paid to their balance.`}</p>
+        <div class="rz-list">${res.map((x) => `<div class="rz-row${mine.has(x.ticket) ? ' me' : ''}"><span>#${pad(x.ticket)}</span><b>${mine.has(x.ticket) ? 'You' : c.esc(x.name)}</b><em>${usd(x.amountUsd)}</em></div>`).join('')}</div>
+        <div class="pk-acts rz-one"><button class="pk-try rz-done" data-rz-done>Done</button></div>
+        ${d.serverSeed ? `<p class="pk-proof">Provably fair: seed ${c.esc(d.serverSeed.slice(0, 12))}…</p>` : ''}
+      </div>
+    </div>`;
+  box.hidden = false;
+  el.querySelector('.pk-reel-wrap')?.classList.add('resulted');
+  requestAnimationFrame(() => box.classList.add('in'));
+  box.querySelector('[data-rz-done]')!.addEventListener('click', () => closeStage());
+  c.changed();
+}
+/** a name resolving from random letters, left to right */
+function scramble(el: HTMLElement, name: string, ms: number) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz0123456789';
+  return new Promise<void>((done) => {
+    const t0 = performance.now();
+    let lastTick = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      const fixed = Math.floor(k * name.length);
+      el.textContent = name.slice(0, fixed) + [...name.slice(fixed)].map((ch) => (ch === ' ' ? ' ' : A[Math.floor(Math.random() * A.length)])).join('');
+      if (t - lastTick > 70 && k < 1) {
+        lastTick = t;
+        play('pack_reel_tick', { rate: 1.3 + k * 0.4, gain: 0.25 });
+      }
+      if (k < 1) requestAnimationFrame(step);
+      else {
+        el.textContent = name;
+        done();
+      }
+    };
+    requestAnimationFrame(step);
+  });
+}
+/** the prize counting up from $0, easing out, with the coin sound as it lands */
+function countUp(el: HTMLElement, to: number, ms: number) {
+  return new Promise<void>((done) => {
+    const t0 = performance.now();
+    const stop = play('count_loop', { gain: 0.5 });
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      const v = to * (1 - (1 - k) ** 3);
+      el.textContent = usd(k < 1 ? Math.floor(v) : to);
+      if (k < 1) requestAnimationFrame(step);
+      else {
+        stop?.(80);
+        play('count_end', { gain: 0.9 });
+        el.classList.add('done');
+        done();
+      }
+    };
+    requestAnimationFrame(step);
+  });
+}
+/** a landed ticket flies into a slot (a copy of it, so the drum is untouched), then the slot fills */
+function flyTo(card: HTMLElement, slot: HTMLElement | undefined, fill: () => void) {
+  return new Promise<void>((done) => {
+    if (!slot || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fill();
+      return done();
+    }
+    const a = card.getBoundingClientRect();
+    const b = slot.getBoundingClientRect();
+    const ghost = card.cloneNode(true) as HTMLElement;
+    ghost.className += ' rz-ghost';
+    Object.assign(ghost.style, { position: 'fixed', left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`, margin: '0', transform: 'none', zIndex: '6' });
+    document.body.appendChild(ghost);
+    card.style.visibility = 'hidden';
+    play('pack_reel_start', { gain: 0.35, rate: 1.3 });
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const sc = Math.min(b.width / a.width, b.height / a.height) * 1.05;
+    const anim = ghost.animate(
+      [
+        { transform: 'translate(0,0) scale(1)', opacity: 1 },
+        { transform: `translate(${dx * 0.35}px, ${dy * 0.2 - 40}px) scale(${0.6 + sc * 0.4})`, opacity: 1, offset: 0.4 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0.2 },
+      ],
+      { duration: 700, easing: 'cubic-bezier(0.5, 0, 0.2, 1)' },
+    );
+    anim.onfinish = () => {
+      ghost.remove();
+      fill();
+      play('pack_land', { gain: 0.5, rate: 1.2 });
+      done();
+    };
+  });
+}
+/** 4:59, or 1:02:03 when over an hour */
+function clock(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
 // ------------------------------------------------------------------ the page

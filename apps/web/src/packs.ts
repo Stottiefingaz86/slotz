@@ -218,6 +218,9 @@ function closeOverlay() {
   setTimeout(() => el.remove(), 260);
   window.removeEventListener('keydown', onKey);
 }
+/** the packs' full-screen stage, shared with the raffle's reveals */
+export const stage = (html: string, color: string) => overlay(html, color);
+export const closeStage = () => closeOverlay();
 const onKey = (e: KeyboardEvent) => {
   if (e.key === 'Escape') closeOverlay();
 };
@@ -636,20 +639,12 @@ function warpField(host: HTMLElement, color: string) {
   };
 }
 
-function reel(p: ShopPack, opens: Opened[], i: number) {
-  const o = opens[i]!;
-  const N = 40;
-  const AT = 32;
-  const cards = reelCards(p, o, N, AT);
-  const el = overlay(
-    `<div class="pk-reel-wrap">
-      ${o.demo ? '<div class="pk-demo"><b>DEMO</b>Nothing is charged or kept</div>' : ''}
-      ${thumbs(p, opens, i)}
-      <div class="pk-reel"><svg class="pk-svg" width="0" height="0" aria-hidden="true"><filter id="pk-mb" x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0"/></filter></svg><div class="pk-rays"></div><div class="pk-centre"></div><div class="pk-track"><div class="pk-strip-r">${cards.map((x) => prizeCard(x, p.currency)).join('')}</div></div><div class="pk-streaks"></div><canvas class="pk-sparks"></canvas><div class="pk-pointer"><i></i><i></i></div><div class="pk-flash"></div></div>
-      <div class="pk-result" hidden></div>
-    </div>`,
-    p.color,
-  );
+/**
+ * The pack reel's drum, shared: spins the cards in `.pk-strip-r` (inside an overlay built with drumHtml) and lands
+ * card `at` under the pointer, with the pull back, motion blur, coverflow, warp light, sparks and climbing ticks.
+ * `land` runs after the beat of stillness, with the sparks to burst. Packs and the raffle draw both use it.
+ */
+export function spinDrum(el: HTMLElement, o: { at: number; run?: number; color: string; tension?: boolean; land: (x: { wrap: HTMLElement; items: HTMLElement[]; sparks: ReturnType<typeof sparkLayer> }) => void }) {
   const strip = el.querySelector<HTMLElement>('.pk-strip-r')!;
   const items = [...strip.children] as HTMLElement[];
   const wrap = el.querySelector<HTMLElement>('.pk-reel')!;
@@ -667,11 +662,11 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   window.addEventListener('resize', measure);
   const card = () => cw;
   const gap = () => gw;
-  const target = () => vw / 2 - (AT * (card() + gap()) + card() / 2);
+  const target = () => vw / 2 - (o.at * (card() + gap()) + card() / 2);
   // the run, as a speed curve: a short pull back, a smooth launch, a moment at full speed, then a long even slowdown
   // that ends with no speed and no jolt. Position is that curve added up, so it lands exactly on the prize.
   const PULL = 320;
-  const RUN = 6200;
+  const RUN = o.run ?? 6200;
   const prof = (() => {
     const n = 800;
     const out = new Float32Array(n + 1);
@@ -702,8 +697,10 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
   const pointer = el.querySelector<HTMLElement>('.pk-pointer')!;
   const blurEl = el.querySelector('#pk-mb feGaussianBlur')!;
   const track = el.querySelector<HTMLElement>('.pk-track')!;
-  const warp = warpField(el.querySelector<HTMLElement>('.pk-reel-wrap')!, p.color);
-  const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, p.color, () => items[0]!.offsetHeight);
+  // one warp field per stage, reused by every spin on it (the raffle draw spins once per winner)
+  const host = el.querySelector<HTMLElement>('.pk-reel-wrap')! as HTMLElement & { _warp?: ReturnType<typeof warpField> };
+  const warp = (host._warp ??= warpField(host, o.color));
+  const sparks = sparkLayer(wrap, el.querySelector<HTMLCanvasElement>('.pk-sparks')!, o.color, () => items[0]!.offsetHeight);
   let near = -1;
   let lastTick = 0;
   /** how far through the run the reel is (0 → 1): the ticks climb in pitch and weight as it slows */
@@ -751,7 +748,7 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     const pull = e < PULL ? Math.sin((e / PULL) * Math.PI) * 0.16 * card() : 0;
     // the tension swell starts so that it peaks right as the reel stops
     const swell = sfx.duration('pack_reel_tension') * 1000;
-    if (!tensed && swell && e >= PULL * 0.55 + RUN - swell) {
+    if (!tensed && o.tension !== false && swell && e >= PULL * 0.55 + RUN - swell) {
       tensed = true;
       sfx.play('pack_reel_tension', { gain: 1.3 });
     }
@@ -779,8 +776,33 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
     wrap.style.setProperty('--speed', '0');
     sparks.speed(0);
     window.removeEventListener('resize', measure);
-    // a beat of stillness, then the reveal
-    setTimeout(() => {
+    setTimeout(() => o.land({ wrap, items, sparks }), 180);
+  };
+  requestAnimationFrame(frame);
+}
+/** the drum's markup around a row of cards */
+export function drumHtml(cards: string) {
+  return `<div class="pk-reel"><svg class="pk-svg" width="0" height="0" aria-hidden="true"><filter id="pk-mb" x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0"/></filter></svg><div class="pk-rays"></div><div class="pk-centre"></div><div class="pk-track"><div class="pk-strip-r">${cards}</div></div><div class="pk-streaks"></div><canvas class="pk-sparks"></canvas><div class="pk-pointer"><i></i><i></i></div><div class="pk-flash"></div></div>`;
+}
+
+function reel(p: ShopPack, opens: Opened[], i: number) {
+  const o = opens[i]!;
+  const N = 40;
+  const AT = 32;
+  const cards = reelCards(p, o, N, AT);
+  const el = overlay(
+    `<div class="pk-reel-wrap">
+      ${o.demo ? '<div class="pk-demo"><b>DEMO</b>Nothing is charged or kept</div>' : ''}
+      ${thumbs(p, opens, i)}
+      ${drumHtml(cards.map((x) => prizeCard(x, p.currency)).join(''))}
+      <div class="pk-result" hidden></div>
+    </div>`,
+    p.color,
+  );
+  spinDrum(el, {
+    at: AT,
+    color: p.color,
+    land: ({ wrap, items, sparks }) => {
       items[AT]!.classList.add('won');
       sfx.play('pack_land');
       // one reveal sting for every tier, and its own for a legendary (Chris, 16 Dec); rarer is bigger and brighter
@@ -788,9 +810,8 @@ function reel(p: ShopPack, opens: Opened[], i: number) {
       wrap.classList.add('landed', `t${o.tier}`);
       sparks.burst(TIER_COLOR[o.tier] ?? '#fff', o.tier <= 2 ? 60 : 22);
       setTimeout(() => showResult(p, opens, i), 1000);
-    }, 180);
-  };
-  requestAnimationFrame(frame);
+    },
+  });
 }
 
 function showResult(p: ShopPack, opens: Opened[], i: number) {
