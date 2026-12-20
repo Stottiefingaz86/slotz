@@ -574,7 +574,7 @@ function clock(ms: number) {
 
 // ------------------------------------------------------------------ the page
 /** the banner's painted art (art/banners, 960 × 400, art on the right) */
-const RAFFLE_ART = 'art/banners/raffle.jpg';
+const RAFFLE_ART = 'art/banners/raffle.jpg?v=4';
 let resAt = 0;
 /** Your tickets: every ticket, not just the latest few */
 let tkAll = false;
