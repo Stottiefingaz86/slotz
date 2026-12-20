@@ -447,17 +447,17 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
    light it passes through, a soft glow trailing it), a light passes across the face and a warm pool stays under it.
    Not on your side: it dims. */
 @property --w { syntax: '<percentage>'; inherits: false; initial-value: 22%; }
-.cf-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; --reach: 1.75;
-  background: radial-gradient(closest-side, transparent calc(100% - var(--w)), rgba(255,240,205,.42) calc(100% - var(--w) * .45), rgba(255,206,110,.14) calc(100% - var(--w) * .2), transparent 100%); }
-.coins:not(.one) .cf-ring { --reach: 1.45; }
+.cf-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; --reach: 1.5;
+  background: radial-gradient(closest-side, transparent calc(100% - var(--w)), rgba(255,240,205,.22) calc(100% - var(--w) * .45), rgba(255,206,110,.06) calc(100% - var(--w) * .2), transparent 100%); }
+.coins:not(.one) .cf-ring { --reach: 1.32; }
 /* the air it passes through: a ring of bent, brightened background */
-.cf-ring::before { content: ''; position: absolute; inset: -4%; border-radius: 50%; backdrop-filter: blur(1.2px) brightness(1.1); -webkit-backdrop-filter: blur(1.2px) brightness(1.1);
+.cf-ring::before { content: ''; position: absolute; inset: -4%; border-radius: 50%; backdrop-filter: blur(.8px) brightness(1.05); -webkit-backdrop-filter: blur(.8px) brightness(1.05);
   -webkit-mask: radial-gradient(closest-side, transparent 72%, #000 88%, transparent 100%); mask: radial-gradient(closest-side, transparent 72%, #000 88%, transparent 100%); }
 /* a softer, wider wave a beat behind */
-.cf-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, transparent 60%, rgba(255,200,90,.08) 84%, transparent 100%); }
-.cf-ring.go { animation: cf-shock .6s cubic-bezier(.1,.7,.25,1); }
+.cf-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, transparent 60%, rgba(255,200,90,.04) 84%, transparent 100%); }
+.cf-ring.go { animation: cf-shock .55s cubic-bezier(.1,.7,.25,1); }
 .cf-ring.go::after { animation: cf-wake .95s .06s cubic-bezier(.12,.7,.3,1); }
-@keyframes cf-shock { 0% { opacity: 1; transform: scale(.97); --w: 14%; } 45% { opacity: .6; } 100% { opacity: 0; transform: scale(var(--reach)); --w: 2%; } }
+@keyframes cf-shock { 0% { opacity: .9; transform: scale(.98); --w: 9%; } 45% { opacity: .5; } 100% { opacity: 0; transform: scale(var(--reach)); --w: 2%; } }
 @keyframes cf-wake { 0% { opacity: .8; transform: scale(.98); } 100% { opacity: 0; transform: scale(1.3); } }
 .cf-glint { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none; }
 .cf-glint::before { content: ''; position: absolute; top: -30%; bottom: -30%; left: -70%; width: 46%; transform: rotate(22deg); opacity: 0; mix-blend-mode: screen;
