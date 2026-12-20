@@ -24,10 +24,10 @@ export interface Promos {
   /** Rain Pot, paid entry: the casino seeds the pot, every entry adds `entryUsd` to it, and `winPct` of entrants win an equal share */
   /**
    * The Weekly Raffle: one free ticket a week, one more for every `perTicketUsd` wagered. Drawn weekly on `drawDow`
-   * (0 Sunday … 6 Saturday) at `drawHour` (UTC); `winners` tickets share `prizeUsd` equally. `maxTickets` caps
+   * (0 Sunday … 6 Saturday) at `drawHour`:`drawMinute` (UTC); `winners` tickets share `prizeUsd` equally. `maxTickets` caps
    * wagered tickets a player can hold in one draw (0: no cap).
    */
-  raffle: { enabled: boolean; prizeUsd: number; winners: number; perTicketUsd: number; freeTicket: boolean; drawDow: number; drawHour: number; maxTickets: number };
+  raffle: { enabled: boolean; prizeUsd: number; winners: number; perTicketUsd: number; freeTicket: boolean; drawDow: number; drawHour: number; /** minutes past the hour, 0–59 (unset in older settings: on the hour) */ drawMinute: number; maxTickets: number };
   /** `atMin`: minutes past its interval that the pot opens (30 = half past the hour), so it sits between the free rains */
   rainPot: { enabled: boolean; everyMin: number; atMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   /** chat safety: spam limits, who may chat, and staff's own blocked (never shown) and bleeped (f***) words */
@@ -46,7 +46,7 @@ export const DEFAULT_PROMOS: Promos = {
   tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp, min: t.mins[0] }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 250 },
   rain: { enabled: true, everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
-  raffle: { enabled: true, prizeUsd: 1000, winners: 10, perTicketUsd: 500, freeTicket: true, drawDow: 0, drawHour: 20, maxTickets: 0 },
+  raffle: { enabled: true, prizeUsd: 1000, winners: 10, perTicketUsd: 500, freeTicket: true, drawDow: 0, drawHour: 20, drawMinute: 0, maxTickets: 0 },
   rainPot: { enabled: true, everyMin: 60, atMin: 30, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
   chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [], allowed: [] },
   refRate: 0.003,
@@ -132,8 +132,9 @@ export function validatePromos(p: Promos): Promos {
   num(rf.perTicketUsd, 1, 1_000_000, 'Raffle wager per ticket');
   num(rf.drawDow, 0, 6, 'Raffle draw day');
   num(rf.drawHour, 0, 23, 'Raffle draw hour');
+  num(rf.drawMinute, 0, 59, 'Raffle draw minute');
   num(rf.maxTickets, 0, 100_000, 'Raffle ticket cap');
-  if (![rf.winners, rf.drawDow, rf.drawHour, rf.maxTickets].every(Number.isInteger)) bad('Raffle winners, draw day, hour and cap must be whole numbers');
+  if (![rf.winners, rf.drawDow, rf.drawHour, rf.drawMinute, rf.maxTickets].every(Number.isInteger)) bad('Raffle winners, draw day, time and cap must be whole numbers');
   const rp = p.rainPot;
   if (typeof rp.enabled !== 'boolean') bad('Rain Pot on/off');
   num(rp.everyMin, 15, 1440, 'Rain Pot interval');

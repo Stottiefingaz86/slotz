@@ -3718,7 +3718,7 @@ export class Platform {
     const D = 86_400_000, W = 7 * D;
     const next = (t: number) => {
       const d = new Date(t);
-      let drawAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), rf.drawHour) + ((rf.drawDow - d.getUTCDay() + 7) % 7) * D;
+      let drawAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), rf.drawHour, rf.drawMinute ?? 0) + ((rf.drawDow - d.getUTCDay() + 7) % 7) * D;
       if (drawAt <= t) drawAt += W;
       return drawAt;
     };

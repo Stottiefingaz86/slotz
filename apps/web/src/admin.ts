@@ -4779,7 +4779,7 @@ type Promos = {
   rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
   tiers: Record<string, { rakeback: number; levelUp: number; min?: number }>;
   race: { poolUsd: number; paid: number };
-  raffle: { enabled: boolean; prizeUsd: number; winners: number; perTicketUsd: number; freeTicket: boolean; drawDow: number; drawHour: number; maxTickets: number };
+  raffle: { enabled: boolean; prizeUsd: number; winners: number; perTicketUsd: number; freeTicket: boolean; drawDow: number; drawHour: number; drawMinute?: number; maxTickets: number };
   rain: { enabled?: boolean; everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
   rainPot: { enabled: boolean; everyMin: number; atMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   refRate: number;
@@ -5364,18 +5364,19 @@ type RaffleRow = { soonAt?: number; soonHolders?: number; soonSent?: number; id:
 const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Marketing → Weekly Raffle: on or off, the settings, this week's draw and who holds the most tickets, and past draws */
 /** the raffle's draw slot is kept as a UTC weekday and hour; staff see and pick it in their own time zone */
-const slotLocal = (dowUtc: number, hourUtc: number) => {
+const slotLocal = (dowUtc: number, hourUtc: number, minUtc = 0) => {
   const d = new Date();
-  d.setUTCHours(hourUtc, 0, 0, 0);
+  d.setUTCHours(hourUtc, minUtc, 0, 0);
   d.setUTCDate(d.getUTCDate() + ((dowUtc - d.getUTCDay() + 7) % 7));
-  return { dow: d.getDay(), hour: d.getHours() };
+  return { dow: d.getDay(), hour: d.getHours(), minute: d.getMinutes() };
 };
-const slotUtc = (dowLocal: number, hourLocal: number) => {
+const slotUtc = (dowLocal: number, hourLocal: number, minLocal = 0) => {
   const d = new Date();
-  d.setHours(hourLocal, 0, 0, 0);
+  d.setHours(hourLocal, minLocal, 0, 0);
   d.setDate(d.getDate() + ((dowLocal - d.getDay() + 7) % 7));
-  return { dow: d.getUTCDay(), hour: d.getUTCHours() };
+  return { dow: d.getUTCDay(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
 };
+const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 const MY_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'your time';
 async function rafflePage() {
   title('Weekly Raffle');
@@ -5401,7 +5402,7 @@ async function rafflePage() {
     : leftMs > 10 * 60_000 ? 'Reminder going out now'
     : 'Too close to the draw for a reminder email';
   page(`
-    <div class="page-h"><p class="muted">Every player gets a free ticket a week${rf.freeTicket ? '' : ' (off)'} and one more for every <b>${usd(rf.perTicketUsd)}</b> they wager. <b>${rf.winners}</b> tickets are drawn every <b>${DOW[slotLocal(rf.drawDow, rf.drawHour).dow]}</b> at <b>${String(slotLocal(rf.drawDow, rf.drawHour).hour).padStart(2, '0')}:00</b> (${esc(MY_ZONE)} time) and win <b>${usd(each)}</b> each, paid to their balance. An hour before, ticket holders get an email. Five minutes before, players get a note and a toast to watch it live; winners and ticket holders get a notification and an email after. Provably fair.</p>
+    <div class="page-h"><p class="muted">Every player gets a free ticket a week${rf.freeTicket ? '' : ' (off)'} and one more for every <b>${usd(rf.perTicketUsd)}</b> they wager. <b>${rf.winners}</b> tickets are drawn every <b>${DOW[slotLocal(rf.drawDow, rf.drawHour, rf.drawMinute ?? 0).dow]}</b> at <b>${hhmm(slotLocal(rf.drawDow, rf.drawHour, rf.drawMinute ?? 0).hour, slotLocal(rf.drawDow, rf.drawHour, rf.drawMinute ?? 0).minute)}</b> (${esc(MY_ZONE)} time) and win <b>${usd(each)}</b> each, paid to their balance. An hour before, ticket holders get an email. Five minutes before, players get a note and a toast to watch it live; winners and ticket holders get a notification and an email after. Provably fair.</p>
       <div class="row-btns">${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-rf-on ${rf.enabled ? 'checked' : ''}><i></i></span><span>${rf.enabled ? 'On' : 'Off'}</span></label><button class="btn sm" data-rf-set>Settings</button>` : `<span class="pill ${rf.enabled ? 's-open' : ''}">${rf.enabled ? 'On' : 'Off'}</span>`}</div></div>
     <section class="kpis kpis4">
       <div class="kpi"><span>Draw #${d.no}</span><b>${at(d.drawAt)}</b><small class="muted">${remind}</small></div>
@@ -5449,7 +5450,7 @@ async function rafflePage() {
     }
   });
   $('[data-rf-set]')?.addEventListener('click', () => {
-    const loc = slotLocal(rf.drawDow, rf.drawHour);
+    const loc = slotLocal(rf.drawDow, rf.drawHour, rf.drawMinute ?? 0);
     const { panel, close } = modal(`<form class="sx" data-rfs>
       <div class="lo sx-head"><span class="lo-ic">${ic('ticket')}</span><h2>Weekly Raffle</h2><p>Everything here changes this week’s draw straight away, including the draw day and time.</p></div>
       <section class="sx-group">
@@ -5461,7 +5462,7 @@ async function rafflePage() {
       </section>
       <section class="sx-group">
         <label class="sx-row"><span class="sx-t"><b>Draw day</b></span><span class="sx-sel"><select name="drawDow">${DOW.map((n, i) => `<option value="${i}" ${loc.dow === i ? 'selected' : ''}>${n}</option>`).join('')}</select></span></label>
-        <label class="sx-row"><span class="sx-t"><b>Draw time</b><small>Your time (${esc(MY_ZONE)}), the same time players in your zone see. Now set to ${String(rf.drawHour).padStart(2, '0')}:00 UTC</small></span><span class="sx-sel"><select name="drawHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${loc.hour === h ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Draw time</b><small>To the minute, in your time (${esc(MY_ZONE)}). Now ${hhmm(rf.drawHour, rf.drawMinute ?? 0)} UTC</small></span><span class="sx-in"><input name="drawTime" type="time" step="60" required value="${hhmm(loc.hour, loc.minute)}"></span></label>
       </section>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save</button></div></form>`);
     panel.classList.add('sx-panel');
@@ -5470,9 +5471,11 @@ async function rafflePage() {
       e.preventDefault();
       const f = e.currentTarget as HTMLFormElement;
       const n = (k: string) => Number((f.elements.namedItem(k) as HTMLInputElement).value);
-      const utc = slotUtc(n('drawDow'), n('drawHour'));
+      const [hh, mm] = (f.elements.namedItem('drawTime') as HTMLInputElement).value.split(':').map(Number);
+      if (!Number.isInteger(hh) || !Number.isInteger(mm)) return void toast('Pick a draw time, like 20:30', 'err');
+      const utc = slotUtc(n('drawDow'), hh!, mm!);
       try {
-        await call('updatePromos', { patch: { raffle: { ...rf, prizeUsd: n('prizeUsd'), winners: n('winners'), perTicketUsd: n('perTicketUsd'), maxTickets: n('maxTickets'), freeTicket: (f.elements.namedItem('freeTicket') as HTMLInputElement).checked, drawDow: utc.dow, drawHour: utc.hour } } });
+        await call('updatePromos', { patch: { raffle: { ...rf, prizeUsd: n('prizeUsd'), winners: n('winners'), perTicketUsd: n('perTicketUsd'), maxTickets: n('maxTickets'), freeTicket: (f.elements.namedItem('freeTicket') as HTMLInputElement).checked, drawDow: utc.dow, drawHour: utc.hour, drawMinute: utc.minute } } });
         close();
         // say what the draw is now, in this browser's time, so a changed day or time is plain to see
         const now2 = await call<{ draw: RaffleRow }>('raffleNow').catch(() => null);

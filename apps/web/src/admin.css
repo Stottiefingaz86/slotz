@@ -2038,3 +2038,4 @@ body.bo .rn-sw { display: inline-flex; align-items: center; gap: 10px; cursor: p
 .sx-row.sx-col input, .sx-row.sx-col textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08); background: #12161a; color: inherit; font: inherit; font-size: 14px; resize: vertical; }
 @media (max-width: 800px) { .wn-item { grid-template-columns: 1fr; } .wn-thumb { width: 100%; } }
 [data-wns] .sx-in input[name="cta"] { width: 190px; text-align: left; }
+[data-rfs] .sx-in input[type="time"] { width: 130px; padding: 0 10px; text-align: center; color-scheme: dark; }

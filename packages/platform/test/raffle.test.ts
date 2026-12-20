@@ -134,6 +134,11 @@ describe('weekly raffle', () => {
     const after = ((await p.raffleInfo(HOUSE, 'a')) as Info).draw;
     expect(new Date(after.drawAt).toISOString()).toBe('2026-12-20T19:00:00.000Z');
     expect([after.id, after.no, after.sold]).toEqual([before.id, before.no, before.sold]);
+    // to the minute: 19:25 UTC
+    await p.updatePromos({ raffle: { ...(await p.promos()).raffle, drawHour: 19, drawMinute: 25 } }, 'boss');
+    expect(new Date(((await p.raffleInfo(HOUSE, 'a')) as Info).draw.drawAt).toISOString()).toBe('2026-12-20T19:25:00.000Z');
+    await p.updatePromos({ raffle: { ...(await p.promos()).raffle, drawMinute: 0 } }, 'boss');
+    await expect(p.updatePromos({ raffle: { ...(await p.promos()).raffle, drawMinute: 60 } }, 'boss')).rejects.toThrow(/minute/);
     // it then draws at the new time, not the old one
     clock.t = Date.parse('2026-12-20T19:00:05Z');
     await p.drawRaffles(true);
