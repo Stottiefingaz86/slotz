@@ -49,7 +49,7 @@ const warnIc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 2
 export const DEPOSIT_COINS = ['USDT', 'USDC', 'BTC', 'ETH', 'LTC', 'SOL', 'DOGE', 'BCH', 'XRP', 'TRX'];
 
 /** the player's cash-request state, as the wallet shows it */
-export type CashInfo = { on: boolean; withdrawalsOff?: boolean; mode: 'manual' | 'auto'; amountUsd: number; nextAt: number; last: { status: 'pending' | 'given' | 'declined'; amountUsd: number; givenUsd?: number; reason?: string; createdAt: number } | null };
+export type CashInfo = { on: boolean; withdrawalsOff?: boolean; mode: 'manual' | 'auto'; amountUsd: number; everyHours?: number; nextAt: number; last: { status: 'pending' | 'given' | 'declined'; amountUsd: number; givenUsd?: number; reason?: string; createdAt: number } | null };
 export type WalletCtx = {
   player: string;
   /** the dollar balance, in micros */
@@ -176,28 +176,66 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
       </div>`;
   }
 
+  /** the play-cash voucher: a printed note with a foil amount and a holographic strip; its stamp says where the request is */
+  let justAsked = false;
   function cashBlock() {
     const c = ctx.cash!.info;
     const amt = `$${c.amountUsd.toLocaleString('en-US')}`;
-    const t = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const when = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     const last = c.last;
-    const state = last?.status === 'pending'
-      ? `<div class="wl-cash-st wait"><span class="wl-pay-ic spin"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span><b>Requested ${usd(last.amountUsd)}</b><small>Asked ${t(last.createdAt)}. Our team adds it soon, and we’ll email you when it’s in.</small></span></div>`
-      : last?.status === 'given' && c.nextAt
-        ? `<div class="wl-cash-st ok"><span class="wl-pay-ic">${tick}</span><span><b>${usd(last.givenUsd ?? last.amountUsd)} added to your balance</b><small>You can ask again ${t(c.nextAt)}.</small></span></div>`
-        : last?.status === 'declined'
-          ? `<div class="wl-cash-st bad"><span class="wl-pay-ic">!</span><span><b>Your last request wasn’t given</b><small>${esc(last.reason ?? 'You can ask again.')}</small></span></div>`
-          : '';
-    const can = !(last?.status === 'pending') && !c.nextAt;
+    const s = last?.status === 'pending' ? 'wait' : last?.status === 'given' && c.nextAt ? 'given' : last?.status === 'declined' ? 'bad' : 'ready';
+    const shown = s === 'given' ? usd(last!.givenUsd ?? last!.amountUsd).replace(/\.00$/, '') : amt;
+    const stamp = s === 'wait' ? 'Requested' : s === 'given' ? 'Added' : s === 'bad' ? 'Not given' : '';
+    const slam = justAsked && s !== 'ready' ? ' slam' : '';
+    justAsked = false;
+    const line = s === 'wait'
+      ? `Asked ${when(last!.createdAt)}. ${c.mode === 'auto' ? 'It’s on its way.' : 'Our team adds it soon, and we’ll email you when it’s in.'}`
+      : s === 'given'
+        ? `${usd(last!.givenUsd ?? last!.amountUsd)} went into your balance ${when(last!.createdAt)}.`
+        : s === 'bad'
+          ? esc(last!.reason ?? 'Your last request wasn’t given. You can ask again.')
+          : c.mode === 'auto' ? `Deposits open soon. Until then, tap below and ${amt} goes straight into your balance.` : `Deposits open soon. Until then, ask and our team adds ${amt} to your balance.`;
+    const span = c.everyHours;
+    const btn = s === 'given'
+      ? `<button class="wl-cta vch-wait" disabled data-vch-next="${c.nextAt}" ${span ? `data-vch-span="${span * 3_600_000}"` : ''}><span>Ask again in <b data-vch-left>${left(c.nextAt)}</b></span><i class="vch-bar"><i data-vch-fill></i></i></button>`
+      : s === 'wait'
+        ? '<button class="wl-cta" disabled>Requested</button>'
+        : `<button class="wl-cta" data-cash>Request ${amt}</button>`;
     return `${ctx.offer ? `<div class="wl-offer"><span class="wl-offer-k">Welcome offer</span><span>Your first <b>$${ctx.offer.minUsd}+</b> gets <b>${ctx.offer.count} ${ctx.offer.kind === 'bets' ? 'free bets' : 'free spins'}</b> on ${esc(ctx.offer.gameName)}</span></div>` : ''}
       <div class="wl-cash">
-        <div class="wl-cash-coin" aria-hidden="true">$</div>
-        <h3>Get ${amt} to play with</h3>
-        <p>Deposits open soon. Until then, ${c.mode === 'auto' ? `tap below and ${amt} goes straight into your balance.` : `ask and our team adds ${amt} to your balance.`}</p>
-        ${state}
-        <button class="wl-cta" data-cash ${can ? '' : 'disabled'}>${last?.status === 'pending' ? 'Requested' : `Request ${amt}`}</button>
+        <div class="vch s-${s}${slam}" data-vch aria-hidden="true">
+          <i class="vch-sweep"></i>
+          <div class="vch-l"><span class="vch-k">Play cash</span><b class="vch-amt">${shown}</b><span class="vch-by">${esc(ctx.brandName ?? 'Raw Casino')}</span></div>
+          <div class="vch-strip"><span>${Array(8).fill(esc((ctx.brandName ?? 'Raw Casino').toUpperCase())).join(' · ')}</span></div>
+          ${stamp ? `<span class="vch-stamp">${stamp}</span>` : ''}
+        </div>
+        <h3>${s === 'given' ? 'It’s in your balance' : s === 'wait' ? 'Request sent' : `Get ${amt} to play with`}</h3>
+        <p>${line}</p>
+        ${btn}
       </div>`;
   }
+  /** "58:12" or "2h 05m" until the next ask */
+  function left(at: number) {
+    const ms = Math.max(0, at - Date.now());
+    const h = Math.floor(ms / 3_600_000), m = Math.floor((ms % 3_600_000) / 60_000), sec = Math.floor((ms % 60_000) / 1000);
+    return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(sec).padStart(2, '0')}`;
+  }
+  // the countdown on the button ticks while the wallet is open; at zero the voucher is ready again
+  const cashTick = window.setInterval(() => {
+    if (!document.body.contains(panel)) return window.clearInterval(cashTick);
+    const b = root.querySelector<HTMLElement>('[data-vch-next]');
+    if (!b) return;
+    const at = Number(b.dataset.vchNext);
+    if (Date.now() >= at && ctx.cash) {
+      ctx.cash.info = { ...ctx.cash.info, nextAt: 0, last: null };
+      return draw();
+    }
+    const l = b.querySelector('[data-vch-left]');
+    if (l) l.textContent = left(at);
+    const span = Number(b.dataset.vchSpan || 0);
+    const f = b.querySelector<HTMLElement>('[data-vch-fill]');
+    if (f && span) f.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 - (at - Date.now()) / span))})`;
+  }, 1000);
 
   function withdraw() {
     const n = netOf(st.wcur, st.wnet);
@@ -350,10 +388,12 @@ export function openWallet(ctx: WalletCtx, tab: 'deposit' | 'withdraw' | 'buy' |
     const cb = t.closest<HTMLButtonElement>('[data-cash]');
     if (cb && ctx.cash) {
       cb.disabled = true;
+      root.querySelector('[data-vch]')?.classList.add('asking');
       void ctx.cash
         .request()
         .then((info) => {
           ctx.cash!.info = info;
+          justAsked = true;
           draw();
         })
         .catch((er) => {

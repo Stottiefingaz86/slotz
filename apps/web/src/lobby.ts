@@ -833,7 +833,7 @@ function logout() {
     state.view = 'start';
     renderContent();
     renderTop();
-    toast('Demo play is still on. Sign in any time.', 'info', { title: 'Logged out' });
+    toast(REAL ? 'Your balance and tickets are safe in your account. See you soon.' : 'Demo play is still on. Sign in any time.', 'ok', { title: 'Signed out' });
   });
 }
 /**

@@ -52,12 +52,31 @@ export const PLINKO_TABLES: Record<PlinkoRisk, Record<number, number[]>> = {
 
 export const PLINKO_MAX_X = 1000;
 
-/** exact return of one table: Σ C(n,k)/2^n × multiplier */
-export function plinkoRtp(risk: PlinkoRisk, rows: number) {
-  const t = PLINKO_TABLES[risk][rows];
+/** the return of a list of multipliers on `rows` rows: Σ C(n,k)/2^n × multiplier */
+const tableRtp = (t: number[], rows: number) => {
   let sum = 0;
-  for (let k = 0; k <= rows; k++) sum += plinkoChance(rows, k) * t![k]!;
+  for (let k = 0; k <= rows; k++) sum += plinkoChance(rows, k) * t[k]!;
   return sum;
+};
+/**
+ * A table at the casino's RTP: at 99% the tables above; lower, each one is scaled down to the RTP with every
+ * multiplier on 2 decimals, so it returns just under it (never more).
+ */
+export function plinkoTable(risk: PlinkoRisk, rows: number, rtp = 0.99) {
+  const t = PLINKO_TABLES[risk][rows]!;
+  if (rtp >= 0.99) return t;
+  let f = rtp / tableRtp(t, rows);
+  if (f >= 1) return t;
+  // scale, round to 2 decimals, and step down until it's at or just under the RTP (closer than flooring every bucket)
+  for (let i = 0; i < 400; i++, f -= 0.0002) {
+    const out = t.map((x) => Math.round(x * f * 100) / 100);
+    if (tableRtp(out, rows) <= rtp + 1e-12) return out;
+  }
+  return t.map((x) => Math.floor(x * f * 100) / 100);
+}
+/** exact return of one table */
+export function plinkoRtp(risk: PlinkoRisk, rows: number, rtp = 0.99) {
+  return tableRtp(plinkoTable(risk, rows, rtp), rows);
 }
 
 /** chance of landing in bucket k */

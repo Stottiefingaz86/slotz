@@ -82,7 +82,9 @@ const st = {
 };
 const points = () => st.pts[st.mode];
 const chance = () => diceChanceOf(st.mode, points());
-const mult = () => diceMultiplier(chance());
+/** the RTP the casino set for Dice (99% unless lower): every multiplier is worked out from it */
+let RTP = 0.99;
+const mult = () => diceMultiplier(chance(), RTP);
 const money = (micros: number) => (micros / MICRO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = (micros: number) => `${micros >= 0 ? '+' : '−'}$${money(Math.abs(micros))}`;
 const call = <T>(method: string, args: Record<string, unknown> = {}) => st.client.call<T>('game', method, { session: st.session, ...args });
@@ -665,12 +667,13 @@ async function rotate() {
   }
 }
 function rules() {
-  const rows = [[2, 49.5], [5, 19.8], [10, 9.9], [100, 0.99], [1000, 0.099]].map(([x, c]) => `<tr><td>${fmtX(x!)}</td><td>${c}%</td></tr>`).join('');
+  const pc = Math.round(RTP * 100);
+  const rows = [2, 5, 10, 100, 1000].map((x) => `<tr><td>${fmtX(x)}</td><td>${+(pc / x).toFixed(3)}%</td></tr>`).join('');
   openModal(`<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Pick a <b>range type</b>: roll under, roll over, between two numbers, outside them, or inside either of two windows.</li><li>Drag the diamonds, or type a <b>multiplier</b> or <b>win chance</b>, to size the green.</li><li>Hit <b>Bet</b>. A roll from 0.00 to 99.99 lands on the bar: on green you win your bet × the multiplier.</li></ol>
-    <div class="facts"><span><b>99%</b>RTP</span><span><b>9,900×</b>Max</span><span><b>0.01%</b>Min chance</span><span><b>98%</b>Max chance</span></div>
+    <div class="facts"><span><b>${pc}%</b>RTP</span><span><b>${diceMultiplier(DICE_MIN_CHANCE, RTP).toLocaleString('en-US')}×</b>Max</span><span><b>0.01%</b>Min chance</span><span><b>98%</b>Max chance</span></div>
     <table><thead><tr><th>Multiplier</th><th>Win chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">Multiplier = 99 ÷ win chance, so every number you pick returns 99%. Each green window includes its left number and stops just short of its right one, so the win chance is exactly the green share of the bar. Shortcuts: Space bets, A halves and S doubles the bet, Q switches to the opposite range.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
+    <p class="muted small">Multiplier = ${pc} ÷ win chance, so every number you pick returns ${pc}%. Each green window includes its left number and stops just short of its right one, so the win chance is exactly the green share of the bar. Shortcuts: Space bets, A halves and S doubles the bet, Q switches to the opposite range.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -737,7 +740,7 @@ function wire() {
     }
     if (t.matches('[data-mult]')) {
       const x = parseFloat(t.value);
-      if (x >= diceMultiplier(DICE_MAX_CHANCE) && x <= diceMultiplier(DICE_MIN_CHANCE)) setChance(diceChanceFor(x), 'mult');
+      if (x >= diceMultiplier(DICE_MAX_CHANCE, RTP) && x <= diceMultiplier(DICE_MIN_CHANCE, RTP)) setChance(diceChanceFor(x, RTP), 'mult');
     }
     sync();
   });
@@ -748,7 +751,7 @@ function wire() {
     fitNums();
   });
   $('[data-mult]').addEventListener('blur', () => {
-    setChance(diceChanceFor(parseFloat($<HTMLInputElement>('[data-mult]').value) || mult()));
+    setChance(diceChanceFor(parseFloat($<HTMLInputElement>('[data-mult]').value) || mult(), RTP));
     $<HTMLInputElement>('[data-mult]').value = mult().toFixed(4);
     fitNums();
   });
@@ -791,8 +794,9 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
+  RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

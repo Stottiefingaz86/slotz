@@ -61,7 +61,7 @@ import { Road, fmtX } from './road.js';
 const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.logo ?? './art/raw-casino.png';
 
 // ------------------------------------------------------------------ types and state
-type Pub = { roundId: string; nonce: number; serverSeedHash: string; clientSeed: string; difficulty: ChickenDifficulty; bet: number; lane: number; lanes: number; status: 'open' | 'cashed' | 'hit' | 'crossed' | 'none'; x: number; win?: number; cars?: number[]; balance?: number; hitLane?: number; capped?: boolean };
+type Pub = { roundId: string; rtp?: number; nonce: number; serverSeedHash: string; clientSeed: string; difficulty: ChickenDifficulty; bet: number; lane: number; lanes: number; status: 'open' | 'cashed' | 'hit' | 'crossed' | 'none'; x: number; win?: number; cars?: number[]; balance?: number; hitLane?: number; capped?: boolean };
 type Done = { nonce: number; bet: number; difficulty: ChickenDifficulty; lane: number; x: number; win: number; status: string; serverSeedHash: string; clientSeed: string; cars: number[] };
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document) => root.querySelector<T>(s)!;
@@ -99,7 +99,10 @@ const st = {
 let road: Road;
 const money = (micros: number) => (micros / MICRO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const call = <T>(method: string, args: Record<string, unknown> = {}) => st.client.call<T>('game', method, { session: st.session, ...args });
-const ladder = () => chickenLadder(st.round?.difficulty ?? st.difficulty);
+/** the RTP the casino set for Chicken (99% unless lower); a crossing keeps the one it started at */
+let RTP = 0.99;
+const rtpOf = (r?: { rtp?: number } | null) => r?.rtp ?? RTP;
+const ladder = () => chickenLadder(st.round?.difficulty ?? st.difficulty, rtpOf(st.round));
 const open = () => st.round?.status === 'open';
 
 // ------------------------------------------------------------------ markup
@@ -166,7 +169,7 @@ function setDifficulty(d: ChickenDifficulty) {
   st.difficulty = d;
   store.set('difficulty', d);
   $<HTMLSelectElement>('[data-diff]').value = d;
-  road.reset(chickenLadder(d));
+  road.reset(chickenLadder(d, RTP));
   sync();
 }
 
@@ -190,7 +193,7 @@ async function start(bet: number) {
     st.nonce = r.nonce;
     st.serverSeedHash = r.serverSeedHash;
     setBalance(r.balance!);
-    road.reset(chickenLadder(r.difficulty));
+    road.reset(chickenLadder(r.difficulty, rtpOf(r)));
     return true;
   } catch (e) {
     toast(msg(e), 'err');
@@ -304,7 +307,7 @@ function sync() {
   const r = st.round;
   const live = open();
   const d = r?.difficulty ?? st.difficulty;
-  const lad = chickenLadder(d);
+  const lad = chickenLadder(d, live ? rtpOf(r) : RTP);
   const lane = live ? r!.lane : 0;
   let label = 'Bet', small = 'Start a crossing', cls = 'bet';
   if (st.tab === 'auto') {
@@ -470,14 +473,14 @@ async function rotate() {
 }
 function rules() {
   const d = st.difficulty;
-  const lad = chickenLadder(d);
+  const lad = chickenLadder(d, RTP);
   const show = [1, 2, 3, 5, 8, 10, 15, 20, lad.length].filter((k, i, a) => k <= lad.length && a.indexOf(k) === i);
   const rows = show.map((k) => `<tr><td>${k}</td><td>${fmtX(lad[k - 1]!)}</td><td>${(chickenSurvival(d, k) * 100).toFixed(chickenSurvival(d, k) < 0.001 ? 5 : 2)}%</td></tr>`).join('');
   showTab('rules', `<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Pick a <b>difficulty</b> and hit <b>Bet</b>. The cars are fixed before you start.</li><li>Hit <b>Go</b> (or tap the next lane) to hop one lane. Each safe lane raises the multiplier.</li><li><b>Cash out</b> any time after the first lane, or reach the <b>golden egg</b> for the top prize. A car ends the round.</li></ol>
-    <div class="facts"><span><b>98.3–99%</b>RTP</span><span><b>${CHICKEN_CARS[d]}</b>Cars</span><span><b>${lad.length}</b>Lanes</span><span><b>${fmtX(lad[lad.length - 1]!)}</b>Golden egg</span></div>
+    <div class="facts"><span><b>${RTP >= 0.99 ? '98.3–99%' : `up to ${Math.round(RTP * 100)}%`}</b>RTP</span><span><b>${CHICKEN_CARS[d]}</b>Cars</span><span><b>${lad.length}</b>Lanes</span><span><b>${fmtX(lad[lad.length - 1]!)}</b>Golden egg</span></div>
     <table><thead><tr><th>Lanes crossed</th><th>Pays</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">Easy hides 1 car in 25 slots, Medium 3, Hard 5, Daredevil 10. Every cash-out point returns between 98.3% and 99% (multipliers are rounded down to two decimals). Shortcuts: Space hops, C cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
+    <p class="muted small">Easy hides 1 car in 25 slots, Medium 3, Hard 5, Daredevil 10. Every cash-out point returns ${RTP >= 0.99 ? 'between 98.3% and 99%' : `just under ${Math.round(RTP * 100)}%`} (multipliers are rounded down to two decimals). Shortcuts: Space hops, C cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -550,8 +553,9 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
+  RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;
@@ -595,7 +599,7 @@ async function boot() {
   road.setSprites({ idle, hop, ko, egg, mark, brand, cars: cars.filter((c) => c.naturalWidth > 0) });
   // resume a crossing left open (reload, lost connection)
   const s = await call<Pub>('chickenState');
-  road.reset(chickenLadder(s.status === 'open' ? s.difficulty : st.difficulty));
+  road.reset(chickenLadder(s.status === 'open' ? s.difficulty : st.difficulty, s.status === 'open' ? rtpOf(s) : RTP));
   if (s.status === 'open') {
     st.round = s;
     st.difficulty = s.difficulty;

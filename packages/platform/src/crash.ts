@@ -4,7 +4,7 @@
  *
  * Crash point: first 32 bits of HMAC_SHA256(serverSeed, `${clientSeed}:${nonce}`) → n,
  *   crash = max(1, floor(100 × (1 − edge) × 2^32 / (n + 1)) / 100), capped at MAX_X.
- * So P(crash ≥ x) = 0.99 / x and any cash-out target returns 99% (Stake's Limbo formula).
+ * So P(crash ≥ x) = rtp / x and any cash-out target returns the RTP, 99% unless set lower (Stake's Limbo formula).
  */
 import { hmacBytes } from './crypto.js';
 
@@ -32,13 +32,14 @@ export async function crashSharedInt(roundSeed: string, no: number) {
   return new DataView(h.buffer).getUint32(0);
 }
 
-export function crashFromInt(n: number) {
-  const x = Math.floor((100 * (1 - HOUSE_EDGE) * 2 ** 32) / (n + 1)) / 100;
+/** the crash point from the round's number; `rtp` is the return the casino set (99% unless lower) */
+export function crashFromInt(n: number, rtp = 1 - HOUSE_EDGE) {
+  const x = Math.floor((100 * rtp * 2 ** 32) / (n + 1)) / 100;
   return Math.min(MAX_X, Math.max(1, x));
 }
 
-export async function crashPoint(serverSeed: string, clientSeed: string, nonce: number) {
-  return crashFromInt(await crashInt(serverSeed, clientSeed, nonce));
+export async function crashPoint(serverSeed: string, clientSeed: string, nonce: number, rtp = 1 - HOUSE_EDGE) {
+  return crashFromInt(await crashInt(serverSeed, clientSeed, nonce), rtp);
 }
 
 /** multiplier shown t ms after take-off (two decimals, floored like every crash game) */

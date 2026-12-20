@@ -29,12 +29,12 @@ export function chickenSurvival(d: ChickenDifficulty, k: number) {
 }
 
 /** multiplier after k safe lanes (k = 1 … lanes), floored to 2 decimals */
-export function chickenMultiplier(d: ChickenDifficulty, k: number) {
+export function chickenMultiplier(d: ChickenDifficulty, k: number, rtp = CHICKEN_RTP) {
   if (k <= 0) return 1;
-  return Math.floor((CHICKEN_RTP / chickenSurvival(d, k)) * 100 + 1e-9) / 100;
+  return Math.floor((rtp / chickenSurvival(d, k)) * 100 + 1e-9) / 100;
 }
 
-export const chickenLadder = (d: ChickenDifficulty) => Array.from({ length: chickenLanes(d) }, (_, i) => chickenMultiplier(d, i + 1));
+export const chickenLadder = (d: ChickenDifficulty, rtp = CHICKEN_RTP) => Array.from({ length: chickenLanes(d) }, (_, i) => chickenMultiplier(d, i + 1, rtp));
 
 /** the car slots for a round, as a 25-bit mask (bit i = a car in lane i) */
 export async function chickenCars(serverSeed: string, clientSeed: string, nonce: number, d: ChickenDifficulty) {

@@ -3,7 +3,7 @@ import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
-import { WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, type WheelRisk } from '../../../packages/platform/src/wheel.js';
+import { WHEEL_SEGMENTS, wheelInt, wheelRtp, wheelSegment, wheelTable, type WheelRisk } from '../../../packages/platform/src/wheel.js';
 import { icons } from '../../../packages/shell/src/icons.js';
 import { chainScroll } from '../../../packages/shell/src/scrollChain.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
@@ -77,7 +77,9 @@ const st = {
 let view: WheelView;
 const money = (micros: number) => (micros / MICRO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const call = <T>(method: string, args: Record<string, unknown> = {}) => st.client.call<T>('game', method, { session: st.session, ...args });
-const table = () => WHEEL_TABLES[st.risk][st.segments]!;
+/** the RTP the casino set for Wheel (99% unless lower): every layout's multipliers come from it */
+let RTP = 0.99;
+const table = () => wheelTable(st.risk, st.segments, RTP);
 
 // ------------------------------------------------------------------ markup
 function render() {
@@ -289,7 +291,7 @@ function sync() {
     else el.disabled = locked;
   });
   $('.panel').classList.toggle('board-locked', wheelLocked);
-  $('[data-rtp]').textContent = `RTP ${(wheelRtp(st.risk, st.segments) * 100).toFixed(2)}%`;
+  $('[data-rtp]').textContent = `RTP ${(wheelRtp(st.risk, st.segments, RTP) * 100).toFixed(2)}%`;
   $('[data-max]').textContent = `Max ${fmtX(Math.max(...table()))}`;
   $('[data-hint]').textContent = '';
   $('[data-nonce]').textContent = st.nonce ? `Spin ${st.nonce}` : '';
@@ -388,7 +390,7 @@ async function rotate() {
     const mine = st.spins.filter((d) => d.serverSeedHash === r.revealed.serverSeedHash);
     const rows = await Promise.all(mine.map(async (d) => {
       const seg = wheelSegment(await wheelInt(seed, d.clientSeed, d.nonce), d.segments);
-      return { d, x: WHEEL_TABLES[d.risk][d.segments]![seg]!, ok: seg === d.segment };
+      return { d, x: wheelTable(d.risk, d.segments, RTP)[seg]!, ok: seg === d.segment };
     }));
     const ok = hashOk && rows.every((q) => q.ok);
     fairness(`<div class="verified ${ok ? 'ok' : 'bad'}">
@@ -408,9 +410,9 @@ function rules() {
   const rows = [...counts.entries()].sort((a, b) => b[0] - a[0]).map(([x, n]) => `<tr><td><span class="sw" style="background:${rgb(segColor(x))}"></span>${fmtX(x)}</td><td>${n} of ${t.length}</td><td>${((n / t.length) * 100).toFixed(n / t.length < 0.1 ? 1 : 0)}%</td></tr>`).join('');
   openModal(`<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Pick your <b>risk</b> and how many <b>segments</b> the wheel has (10 to 50).</li><li>Hit <b>Bet</b> to spin. The segment under the pointer when it stops is your result.</li><li>You win your bet × that segment's multiplier. Grey segments pay nothing.</li></ol>
-    <div class="facts"><span><b>99%</b>RTP</span><span><b>${fmtX(Math.max(...t))}</b>Max</span><span><b>${t.length}</b>Segments</span><span><b>${st.risk[0]!.toUpperCase() + st.risk.slice(1)}</b>Risk</span></div>
+    <div class="facts"><span><b>${(wheelRtp(st.risk, st.segments, RTP) * 100).toFixed(2)}%</b>RTP</span><span><b>${fmtX(Math.max(...t))}</b>Max</span><span><b>${t.length}</b>Segments</span><span><b>${st.risk[0]!.toUpperCase() + st.risk.slice(1)}</b>Risk</span></div>
     <table><thead><tr><th>Multiplier</th><th>Segments</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">Low risk wins often at 1.2× and 1.3×. Medium covers half the wheel with 1.5×–2× and one big segment. High is a single segment worth 0.99 × the segment count, up to 49.5×. Every layout returns exactly 99%. Shortcuts: Space spins, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
+    <p class="muted small">Low risk wins often at 1.2× and 1.3×. Medium covers half the wheel with 1.5×–2× and one big segment. High is a single segment worth ${RTP >= 0.99 ? '0.99' : `about ${RTP.toFixed(2)}`} × the segment count, up to ${fmtX(wheelTable('high', 50, RTP)[49]!)}. ${RTP >= 0.99 ? 'Every layout returns exactly 99%.' : `Every layout returns just under ${Math.round(RTP * 100)}%.`} Shortcuts: Space spins, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -455,7 +457,7 @@ function wire() {
         return;
       }
       const seg = wheelSegment(await wheelInt(ss, cs, n), sg);
-      $('[data-v-res]').textContent = `Segment ${seg + 1} of ${sg}: ${fmtX(WHEEL_TABLES[rk][sg]![seg]!)}`;
+      $('[data-v-res]').textContent = `Segment ${seg + 1} of ${sg}: ${fmtX(wheelTable(rk, sg, RTP)[seg]!)}`;
       return;
     }
     if (t.closest('[data-home]')) {
@@ -496,8 +498,9 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
+  RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

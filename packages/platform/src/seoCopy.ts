@@ -86,7 +86,7 @@ Whatever you play, each real-money bet earns rakeback, moves you up the [VIP Clu
 
 ## Casino games FAQ
 ### Which casino game has the highest RTP?
-Blackjack, at 99.51% with the best play. Crash, Dice and Wheel run at 99%.
+Blackjack, at 99.51% with the best play. Our Originals (Crash, Dice, Plinko, Wheel and Chicken) pay up to 99%, and each game's info panel shows its exact RTP.
 
 ### Can I play these casino games on mobile?
 Yes. Every game runs in your phone’s browser and fills the screen, with no app to install.
@@ -135,17 +135,17 @@ Yes. Every real-money spin earns rakeback and counts towards your [VIP level](/v
     body: `Originals are our own fast casino games: simple rules, quick rounds and the highest returns in the lobby, from 97.3% to 99.5% RTP. Every Original is provably fair, and bets on them count double towards your VIP level.
 
 ## The Originals
-- [Crash](/casino/games/crash): ride the rocket and cash out before it crashes. 99% RTP, up to 1,000,000x.
+- [Crash](/casino/games/crash): ride the rocket and cash out before it crashes, up to 1,000,000x.
 - [Plinko](/casino/games/plinko): drop a ball through 8 to 16 rows of pegs at low, medium or high risk. Up to 1,000x.
-- [Dice](/casino/games/dice): roll over or under a number you choose, with a win chance from 0.01% to 98%. 99% RTP.
-- [Wheel](/casino/games/wheel): pick the risk and the number of segments, then spin for the multiplier. 99% RTP.
+- [Dice](/casino/games/dice): roll over or under a number you choose, with a win chance from 0.01% to 98%.
+- [Wheel](/casino/games/wheel): pick the risk and the number of segments, then spin for the multiplier.
 - [Chicken](/casino/games/chicken): cross the road one lane at a time and cash out when you like. Four difficulties.
 - [Roulette](/casino/games/roulette): European roulette with a single zero. 97.3% RTP.
 - [Blackjack](/casino/games/blackjack): eight decks, blackjack pays 3:2, with Perfect Pairs and 21+3 side bets. 99.51% RTP with the best play.
 - [Craps](/casino/games/craps): the full table with 3D dice, the Pass Line and true odds.
 
 ## Why play Originals
-- **High RTP**: most Originals return about 99% of stakes over the long run.
+- **Clear RTP**: every Original shows its exact return in the game's info panel, and every result can be checked.
 - **You set the risk**: choose your win chance, difficulty or risk level, so the same game can be steady or swingy.
 - **Fast rounds**: a round takes seconds, with auto-bet where it fits.
 - **Double VIP progress**: every bet on an Original counts twice towards your [VIP level](/vip-club).
@@ -155,7 +155,7 @@ Each result is produced from a server seed, your client seed and a counter, usin
 
 ## Originals FAQ
 ### Which Original has the best odds?
-Blackjack returns 99.51% with the best play. Crash, Dice and Wheel return 99%.
+Blackjack returns 99.51% with the best play. Each Original shows its exact RTP in its info panel, and it applies to every bet.
 
 ### Can I try Originals without betting?
 Yes. Each Original has a demo mode with play credits.
@@ -274,11 +274,11 @@ Yes. The price of the buy counts as a bet for rakeback, your [VIP level](/vip-cl
     body: `Wheel games come down to one moment: the wheel slows, and the pointer picks your prize. At {brand} you can spin a pure wheel game or play a slot with a prize wheel as its bonus.
 
 ## Wheel games to play
-- [Wheel](/casino/games/wheel): our provably fair Original. Choose low, medium or high risk and 10 to 50 segments, then spin for the multiplier under the pointer. 99% RTP, up to 49.5x.
+- [Wheel](/casino/games/wheel): our provably fair Original. Choose low, medium or high risk and 10 to 50 segments, then spin for the multiplier under the pointer. Up to 49.5x.
 - [Power Monger](/casino/games/power-monger): a 3×3 slot with a wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel, for up to 5,000x.
 
 ## How risk changes the wheel
-On the Wheel Original, low risk fills the wheel with small, frequent multipliers. High risk leaves most segments empty and puts large multipliers on a few. The RTP stays at 99% either way; only the swings change.
+On the Wheel Original, low risk fills the wheel with small, frequent multipliers. High risk leaves most segments empty and puts large multipliers on a few. The RTP stays the same either way; only the swings change.
 
 ## Wheel games FAQ
 ### Is the wheel random?
@@ -660,8 +660,7 @@ A **low-volatility** game pays small wins often, so your balance moves gently. A
 
 ## RTP and house edge of common games
 - **Blackjack**: 99.51% with the best play (0.49% edge).
-- **Crash, Dice and Wheel**: 99% (1% edge).
-- **Plinko and Chicken**: about 98.3% to 99%, depending on the settings.
+- **Crash, Dice, Plinko, Wheel and Chicken**: up to 99%; the exact figure is in each game's info panel.
 - **Craps**: 98.59% on the Pass Line, and odds bets with no house edge.
 - **European roulette**: 97.3% (2.7% edge).
 - **Slots**: 96% (4% edge).

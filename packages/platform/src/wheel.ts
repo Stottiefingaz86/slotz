@@ -46,8 +46,22 @@ export async function wheelInt(serverSeed: string, clientSeed: string, nonce: nu
 }
 export const wheelSegment = (n: number, segments: number) => Math.floor((n * segments) / 2 ** 32);
 
-export function wheelRtp(risk: WheelRisk, segments: number) {
+/** a layout at the casino's RTP: the 99% layout scaled down, multipliers on 2 decimals (never above the RTP) */
+export function wheelTable(risk: WheelRisk, segments: number, rtp = 0.99) {
   const t = WHEEL_TABLES[risk][segments]!;
+  if (rtp >= 0.99) return t;
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  let f = rtp / (sum(t) / segments);
+  // scale, round to 2 decimals, and step down until it's at or just under the RTP
+  for (let i = 0; i < 400; i++, f -= 0.0002) {
+    const out = t.map((x) => Math.round(x * f * 100) / 100);
+    if (sum(out) / segments <= rtp + 1e-12) return out;
+  }
+  return t.map((x) => Math.floor(x * f * 100) / 100);
+}
+
+export function wheelRtp(risk: WheelRisk, segments: number, rtp = 0.99) {
+  const t = wheelTable(risk, segments, rtp);
   return t.reduce((a, b) => a + b, 0) / segments;
 }
 

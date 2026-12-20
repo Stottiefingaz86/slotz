@@ -88,6 +88,8 @@ export interface GameEntry {
 export interface OperatorGameConfig {
   enabled: boolean;
   rtpVariant: string;
+  /** Originals (dice, plinko, wheel, crash, chicken): the RTP they pay at, 0.94–0.99; unset is 0.99 */
+  originalRtp?: number;
   bonusBuy: boolean;
   /** countries (ISO codes) where the game isn't offered: hidden from the lobby and refused at launch */
   blockedCountries?: string[];
@@ -370,6 +372,8 @@ export interface ChickenState {
   clientSeed: string;
   difficulty: 'easy' | 'medium' | 'hard' | 'daredevil';
   bet: Micros;
+  /** the RTP the crossing pays at, fixed when it starts (unset: 99%) */
+  rtp?: number;
   /** 25-bit mask of the car slots */
   cars: number;
   /** lanes crossed so far */
@@ -391,8 +395,10 @@ export interface CrashGlobal {
   crashX: number;
   crashAt: number;
   ticket: number;
+  /** the RTP the round was drawn at (unset: 99%) */
+  rtp?: number;
   /** crashed rounds, newest first: their seeds are public now */
-  past: { no: number; hash: string; seed: string; crashX: number; at: number }[];
+  past: { no: number; hash: string; seed: string; crashX: number; at: number; rtp?: number }[];
 }
 
 export interface CrashState {

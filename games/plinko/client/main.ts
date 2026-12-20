@@ -2,7 +2,7 @@ import '@fontsource-variable/outfit';
 import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { sha256Hex } from '../../../packages/platform/src/crypto.js';
-import { PLINKO_TABLES, pathBucket, pathDirs, plinkoChance, plinkoPath, plinkoRtp, type PlinkoRisk } from '../../../packages/platform/src/plinko.js';
+import { pathBucket, pathDirs, plinkoChance, plinkoPath, plinkoRtp, plinkoTable, type PlinkoRisk } from '../../../packages/platform/src/plinko.js';
 import { MICRO } from '../../../packages/platform/src/types.js';
 import { icons } from '../../../packages/shell/src/icons.js';
 import { chainScroll } from '../../../packages/shell/src/scrollChain.js';
@@ -77,7 +77,9 @@ let board: Board;
 const money = (micros: number) => (micros / MICRO).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const xfmt = (x: number) => `${fmtX(x)}×`;
 const call = <T>(method: string, args: Record<string, unknown> = {}) => st.client.call<T>('game', method, { session: st.session, ...args });
-const table = () => PLINKO_TABLES[st.risk][st.rows]!;
+/** the RTP the casino set for Plinko (99% unless lower): every board's multipliers come from it */
+let RTP = 0.99;
+const table = () => plinkoTable(st.risk, st.rows, RTP);
 const RISKS: { id: PlinkoRisk; label: string }[] = [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }];
 
 // ------------------------------------------------------------------ markup
@@ -417,7 +419,7 @@ async function rotate() {
     const mine = st.drops.filter((d) => d.serverSeedHash === r.revealed.serverSeedHash);
     const rows = await Promise.all(mine.map(async (d) => {
       const bits = await plinkoPath(seed, d.clientSeed, d.nonce, d.rows);
-      return { d, x: PLINKO_TABLES[d.risk][d.rows]![pathBucket(bits, d.rows)]!, ok: bits === d.path };
+      return { d, x: plinkoTable(d.risk, d.rows, RTP)[pathBucket(bits, d.rows)]!, ok: bits === d.path };
     }));
     const ok = hashOk && rows.every((q) => q.ok);
     fairness(`<div class="verified ${ok ? 'ok' : 'bad'}">
@@ -443,9 +445,9 @@ function rules() {
   const rows = lines.map(({ x, k, p }) => `<tr><td><span class="sw" style="background:${rgb(bucketRgb(k, st.rows))}"></span>${xfmt(x)}</td><td>${p * 100 >= 0.01 ? (p * 100).toFixed(2) + '%' : '1 in ' + Math.round(1 / p).toLocaleString('en-US')}</td></tr>`).join('');
   openModal(`<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Pick your <b>risk</b> and how many <b>rows</b> of pegs (8 to 16).</li><li>Hit <b>Bet</b> to drop a ball. It bounces left or right at every peg and lands in a bucket.</li><li>You win your bet × the bucket's multiplier. Drop as many balls as you like at once.</li></ol>
-    <div class="facts"><span><b>${(plinkoRtp(st.risk, st.rows) * 100).toFixed(2)}%</b>RTP</span><span><b>${xfmt(t[0]!)}</b>Max</span><span><b>${st.rows}</b>Rows</span><span><b>${st.risk[0]!.toUpperCase() + st.risk.slice(1)}</b>Risk</span></div>
+    <div class="facts"><span><b>${(plinkoRtp(st.risk, st.rows, RTP) * 100).toFixed(2)}%</b>RTP</span><span><b>${xfmt(t[0]!)}</b>Max</span><span><b>${st.rows}</b>Rows</span><span><b>${st.risk[0]!.toUpperCase() + st.risk.slice(1)}</b>Risk</span></div>
     <table><thead><tr><th>Bucket (either side)</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">More rows and higher risk mean bigger edge multipliers and smaller centre ones. Every board returns between 98.5% and 99%; the exact figure for the board you pick shows next to Risk. Shortcuts: Space drops a ball, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
+    <p class="muted small">More rows and higher risk mean bigger edge multipliers and smaller centre ones. ${RTP >= 0.99 ? 'Every board returns between 98.5% and 99%' : `Every board returns just under ${Math.round(RTP * 100)}%`}; the exact figure for the board you pick shows above. Shortcuts: Space drops a ball, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -491,7 +493,7 @@ function wire() {
       }
       const bits = await plinkoPath(ss, cs, n, rw);
       const k = pathBucket(bits, rw);
-      $('[data-v-res]').textContent = `Path ${pathDirs(bits, rw).map((d) => (d ? 'R' : 'L')).join('')} → bucket ${k + 1} of ${rw + 1}: ${xfmt(PLINKO_TABLES[rk][rw]![k]!)}`;
+      $('[data-v-res]').textContent = `Path ${pathDirs(bits, rw).map((d) => (d ? 'R' : 'L')).join('')} → bucket ${k + 1} of ${rw + 1}: ${xfmt(plinkoTable(rk, rw, RTP)[k]!)}`;
       return;
     }
     if (t.closest('[data-home]')) {
@@ -532,8 +534,9 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
+  RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

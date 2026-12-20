@@ -12,7 +12,7 @@
  *   outside  [a, b]        wins on roll < a or roll ≥ b
  *   double   [a, b, c, d]  wins on a ≤ roll < b or c ≤ roll < d (b ≤ c)
  * Every window is half-open, so the win chance is exactly the share of 0–100 that wins.
- * Multiplier = 99 ÷ chance, rounded down to 4 decimals: every choice returns 99% (never more).
+ * Multiplier = RTP ÷ chance (99% unless the casino sets it lower), rounded down to 4 decimals: every choice returns the RTP (never more).
  * Win chance 0.01% to 98%, so 1.0102× to 9,900×.
  */
 import { hmacBytes } from './crypto.js';
@@ -40,9 +40,9 @@ export function diceWindows(mode: DiceMode, p: number[]): [number, number][] {
 /** the win chance (%) of a choice */
 export const diceChanceOf = (mode: DiceMode, p: number[]) => diceRound2(diceWindows(mode, p).reduce((s, [a, b]) => s + (b - a), 0));
 /** the multiplier paid for a win chance (%), rounded down to 4 decimals */
-export const diceMultiplier = (chance: number) => Math.floor(((DICE_EDGE * 100) / chance) * 10000 + 1e-7) / 10000;
+export const diceMultiplier = (chance: number, rtp = DICE_EDGE) => Math.floor(((rtp * 100) / chance) * 10000 + 1e-7) / 10000;
 /** the win chance (%) for a multiplier, to 2 decimals (the nearest offered) */
-export const diceChanceFor = (x: number) => Math.min(DICE_MAX_CHANCE, Math.max(DICE_MIN_CHANCE, diceRound2((DICE_EDGE * 100) / x)));
+export const diceChanceFor = (x: number, rtp = DICE_EDGE) => Math.min(DICE_MAX_CHANCE, Math.max(DICE_MIN_CHANCE, diceRound2((rtp * 100) / x)));
 export const diceWinsRange = (roll: number, mode: DiceMode, p: number[]) => diceWindows(mode, p).some(([a, b]) => roll >= a - 1e-9 && roll < b - 1e-9);
 
 export function diceValidRange(mode: unknown, p: unknown): p is number[] {
@@ -72,8 +72,8 @@ export async function diceInt(serverSeed: string, clientSeed: string, nonce: num
 export const diceRollK = (n: number) => Math.floor((n * 10000) / 2 ** 32);
 export const diceRoll = (n: number) => diceRollK(n) / 100;
 /** the exact return of a choice: chance × multiplier */
-export const diceRtpOf = (mode: DiceMode, p: number[]) => (diceChanceOf(mode, p) / 100) * diceMultiplier(diceChanceOf(mode, p));
-export const diceRtp = (target: number, over: boolean) => diceRtpOf(over ? 'over' : 'under', [target]);
+export const diceRtpOf = (mode: DiceMode, p: number[], rtp = DICE_EDGE) => (diceChanceOf(mode, p) / 100) * diceMultiplier(diceChanceOf(mode, p), rtp);
+export const diceRtp = (target: number, over: boolean, rtp = DICE_EDGE) => diceRtpOf(over ? 'over' : 'under', [target], rtp);
 /** tag form of the points: hundredths joined by '-' */
 export const dicePointsTag = (p: number[]) => p.map((v) => Math.round(v * 100)).join('-');
 export const dicePointsFromTag = (s: string) => s.split('-').map((v) => Number(v) / 100);

@@ -30,11 +30,13 @@ const brandLogo = () => (window as { __brand?: { logo?: string } }).__brand?.log
 
 // ------------------------------------------------------------------ types and state
 type Player = { name: string; tier?: string; level?: string; me?: boolean; currency: string; bet: number; usd: number; cashedX?: number; win?: number; lost?: boolean };
-type Shared = { no: number; crashX: number; hash: string; seed: string };
+type Shared = { no: number; crashX: number; hash: string; seed: string; rtp?: number };
 type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean;
-  round?: number; roundHash?: string; roundSeed?: string; players?: Player[]; history?: Shared[]; last?: { no: number; crashX: number; players: Player[] } };
+  round?: number; roundHash?: string; roundSeed?: string; rtp?: number; players?: Player[]; history?: Shared[]; last?: { no: number; crashX: number; players: Player[] } };
 type MyBet = { bet: number; auto: number; placed: boolean; cashedX?: number; win?: number; lost?: boolean };
-type Past = { nonce: number; crashX: number; serverSeedHash: string; clientSeed: string; seed?: string };
+type Past = { nonce: number; crashX: number; serverSeedHash: string; clientSeed: string; seed?: string; rtp?: number };
+/** the RTP the casino set for Crash (99% unless lower); each round keeps the one it was drawn at */
+let RTP = 0.99;
 type BetRow = { nonce: number; bet: number; x: number; win: number };
 type Adjust = { mode: 'reset' | 'inc'; pct: number };
 
@@ -269,7 +271,8 @@ async function cancel() {
 /** the shared table: everyone's bets and cash-outs (polled while betting is open and while it flies) */
 function applyShared(r: RoundInfo) {
   if (r.history) {
-    st.history = r.history.map((h) => ({ nonce: h.no, crashX: h.crashX, serverSeedHash: h.hash, clientSeed: 'shared', seed: h.seed }));
+    st.history = r.history.map((h) => ({ nonce: h.no, crashX: h.crashX, serverSeedHash: h.hash, clientSeed: 'shared', seed: h.seed, rtp: h.rtp }));
+    if (r.rtp) RTP = r.rtp;
     renderHistory();
   }
   if (r.last) st.last = r.last;
@@ -347,7 +350,7 @@ function onCrash(r: RoundInfo) {
   audio.play('crash', { gain: st.my?.placed && !st.my.cashedX ? 1 : 0.6 });
   st.crashX = r.crashX!;
   st.crashSeenAt = performance.now();
-  st.history.unshift({ nonce: r.nonce, crashX: r.crashX!, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed, seed: r.roundSeed });
+  st.history.unshift({ nonce: r.nonce, crashX: r.crashX!, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed, seed: r.roundSeed, rtp: r.rtp });
   if (r.players) {
     st.players = r.players;
     renderPlayers();
@@ -576,7 +579,7 @@ function fairness(extra = fairExtra) {
 async function verifyRecent() {
   const rows = await Promise.all(st.history.filter((h) => h.seed).slice(0, 12).map(async (h) => {
     const hashOk = (await sha256Hex(h.seed!)) === h.serverSeedHash;
-    const x = crashFromInt(await crashSharedInt(h.seed!, h.nonce));
+    const x = crashFromInt(await crashSharedInt(h.seed!, h.nonce), h.rtp ?? 0.99);
     return { h, x, ok: hashOk && x === h.crashX };
   }));
   const ok = rows.length > 0 && rows.every((r2) => r2.ok);
@@ -586,12 +589,13 @@ async function verifyRecent() {
   </div>`);
 }
 function rules() {
-  const rows = [1.5, 2, 3, 5, 10, 100, 1000].map((x) => `<tr><td>${xfmt(x)}</td><td>${(99 / x).toFixed(x >= 100 ? 3 : 2)}%</td><td>${(x - 1).toFixed(2)}× profit</td></tr>`).join('');
+  const pc = Math.round(RTP * 100);
+  const rows = [1.5, 2, 3, 5, 10, 100, 1000].map((x) => `<tr><td>${xfmt(x)}</td><td>${(pc / x).toFixed(x >= 100 ? 3 : 2)}%</td><td>${(x - 1).toFixed(2)}× profit</td></tr>`).join('');
   showTab('rules', `<h2>${ic('info')} How to play</h2>
     <ol class="steps"><li>Place a bet in the 5-second window before take-off. In <b>Auto</b> mode, <b>Cashout At</b> cashes out for you.</li><li>The multiplier climbs from 1.00×. Hit <b>Cash Out</b> any time to win your bet × the multiplier.</li><li>If the rocket crashes before you cash out, the bet is lost.</li></ol>
-    <div class="facts"><span><b>99%</b>RTP</span><span><b>1%</b>House edge</span><span><b>1,000,000×</b>Max</span><span><b>1.01×</b>Min cash out</span></div>
+    <div class="facts"><span><b>${pc}%</b>RTP</span><span><b>${100 - pc}%</b>House edge</span><span><b>1,000,000×</b>Max</span><span><b>1.01×</b>Min cash out</span></div>
     <table><thead><tr><th>Cash out at</th><th>Chance</th><th>Pays</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small">The return is 99% whatever target you pick: a higher target pays more but is reached less often. About 1 round in 100 crashes at 1.00×. Shortcuts: Space bets or cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
+    <p class="muted small">The return is ${pc}% whatever target you pick: a higher target pays more but is reached less often. About ${Math.round((1 - RTP / 1.01) * 100)} rounds in 100 crash at 1.00×. Shortcuts: Space bets or cashes out, A halves and S doubles the bet.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
 }
 
 // ------------------------------------------------------------------ events
@@ -619,7 +623,7 @@ function wire() {
     if (t.closest('[data-verify-recent]')) return void verifyRecent();
     if (t.closest('[data-v-go]')) {
       const ss = $<HTMLInputElement>('[data-v-ss]').value.trim(), n = parseInt($<HTMLInputElement>('[data-v-n]').value, 10);
-      $('[data-v-res]').textContent = ss && n >= 1 ? `Crash point: ${xfmt(crashFromInt(await crashSharedInt(ss, n)))} · hash ${(await sha256Hex(ss)).slice(0, 16)}…` : 'Fill in the seed and the round';
+      $('[data-v-res]').textContent = ss && n >= 1 ? `Crash point: ${xfmt(crashFromInt(await crashSharedInt(ss, n), st.history.find((h) => h.nonce === n)?.rtp ?? RTP))} · hash ${(await sha256Hex(ss)).slice(0, 16)}…` : 'Fill in the seed and the round';
       return;
     }
   });
@@ -720,8 +724,9 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
+  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
+  RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

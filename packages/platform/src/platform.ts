@@ -1,7 +1,8 @@
 import { rowAt, type BookSource } from './books.js';
-import { PLINKO_TABLES, pathBucket, plinkoPath, plinkoRtp, plinkoValid } from './plinko.js';
+import { pathBucket, plinkoPath, plinkoRtp, plinkoTable, plinkoValid } from './plinko.js';
+import { DEFAULT_ORIGINAL_RTP, rtpAdjustable, rtpFromTags, rtpTag, validOriginalRtp } from './originalRtp.js';
 import type { PlinkoRisk } from './plinko.js';
-import { WHEEL_TABLES, wheelInt, wheelRtp, wheelSegment, wheelValid } from './wheel.js';
+import { wheelInt, wheelRtp, wheelSegment, wheelTable, wheelValid } from './wheel.js';
 import { CRAPS_RTP, crapsChange, crapsDice, crapsRoll, crapsTableFromTag, crapsTableTag, crapsTotal, type CrapsTable } from './craps.js';
 import { ROULETTE_RTP, rouletteBetsFromTag, rouletteBetsTag, rouletteInt, roulettePocket, rouletteReturn, rouletteTotal, rouletteValid, type RouletteBet } from './roulette.js';
 import { diceChanceOf, diceInt, diceMultiplier, dicePointsFromTag, dicePointsTag, diceRollK, diceValidRange, diceWinsRange, type DiceMode } from './dice.js';
@@ -16,7 +17,7 @@ import type { ChickenDifficulty } from './chicken.js';
 import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
 import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings, type ChatLine, type RaffleDraw, type RaffleEntry } from './types.js';
-import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
+import { AFTER_MS, BETTING_MS, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
@@ -1395,7 +1396,11 @@ export class Platform {
     const games = await this.games();
     return games
       .filter((g) => g.status === 'live' && (op.games[g.id]?.enabled ?? true))
-      .map((g) => ({ ...g, rtp: g.rtpVariants[this.gameCfg(op, g).rtpVariant] ?? Object.values(g.rtpVariants)[0], bonusBuy: this.gameCfg(op, g).bonusBuy && !!g.bonusBuyCost }));
+      .map((g) => {
+        // Originals set below 99%: the lobby shows that RTP, not the catalogue's 99% range
+        const orig = rtpAdjustable(g.mechanic) && this.origRtp(op, g) < DEFAULT_ORIGINAL_RTP;
+        return { ...g, rtp: orig ? this.origRtp(op, g) : g.rtpVariants[this.gameCfg(op, g).rtpVariant] ?? Object.values(g.rtpVariants)[0], ...(orig ? { rtpRange: undefined } : {}), bonusBuy: this.gameCfg(op, g).bonusBuy && !!g.bonusBuyCost };
+      });
   }
 
   /**
@@ -1422,6 +1427,12 @@ export class Platform {
   }
   gameCfg(op: Operator, g: GameEntry): OperatorGameConfig {
     return op.games[g.id] ?? { enabled: true, rtpVariant: Object.keys(g.rtpVariants).sort().reverse()[0] ?? '96', bonusBuy: true };
+  }
+  /** the RTP an Original plays at for this operator (Back office → Games); 99% unless set lower */
+  origRtp(op: Operator, g: GameEntry) {
+    if (!rtpAdjustable(g.mechanic)) return DEFAULT_ORIGINAL_RTP;
+    const v = this.gameCfg(op, g).originalRtp;
+    return validOriginalRtp(v) ? v : DEFAULT_ORIGINAL_RTP;
   }
 
   // ------------------------------------------------------------------ operators
@@ -1470,6 +1481,10 @@ export class Platform {
     if (!g) throw new PlatformError('NOT_FOUND', 'game');
     const cur = this.gameCfg(op, g);
     if (cfg.rtpVariant && !(cfg.rtpVariant in g.rtpVariants)) throw new PlatformError('BAD_REQUEST', 'unknown RTP variant');
+    if (cfg.originalRtp !== undefined) {
+      if (!rtpAdjustable(g.mechanic)) throw new PlatformError('BAD_REQUEST', `${g.name}'s RTP comes from its own rules or maths and can't be changed here`);
+      if (!validOriginalRtp(cfg.originalRtp)) throw new PlatformError('BAD_REQUEST', 'RTP: 94%, 95%, 96%, 97%, 98% or 99%');
+    }
     if (cfg.blockedCountries) {
       cfg.blockedCountries = [...new Set(cfg.blockedCountries.map((c) => String(c).trim().toUpperCase()).filter(Boolean))];
       if (cfg.blockedCountries.some((c) => !/^[A-Z]{2}$/.test(c))) throw new PlatformError('BAD_REQUEST', 'Countries: two-letter codes like GB, US, ES');
@@ -1769,7 +1784,7 @@ export class Platform {
     const id = `${operatorId}:${externalId}`;
     const last = ((await this.store.list('cashRequests', { where: { playerId: id } as Partial<CashRequest>, desc: true, limit: 1 })) as CashRequest[])[0];
     const nextAt = last && last.status !== 'declined' ? last.createdAt + cfg.everyHours * 3_600_000 : 0;
-    return { on: cfg.on, withdrawalsOff: cfg.withdrawalsOff, testDeposits: !!(await this.settings()).testDeposits, mode: cfg.mode, amountUsd: cfg.amountUsd, last: last ? { id: last.id, status: last.status, amountUsd: last.amountUsd, givenUsd: last.givenUsd, reason: last.reason, createdAt: last.createdAt } : null, nextAt: last?.status === 'pending' ? 0 : nextAt > this.now() ? nextAt : 0 };
+    return { on: cfg.on, withdrawalsOff: cfg.withdrawalsOff, testDeposits: !!(await this.settings()).testDeposits, mode: cfg.mode, amountUsd: cfg.amountUsd, everyHours: cfg.everyHours, last: last ? { id: last.id, status: last.status, amountUsd: last.amountUsd, givenUsd: last.givenUsd, reason: last.reason, createdAt: last.createdAt } : null, nextAt: last?.status === 'pending' ? 0 : nextAt > this.now() ? nextAt : 0 };
   }
   /** a player asks for cash: straight in (auto), or an alert for staff to give it */
   async requestCash(operatorId: string, externalId: string) {
@@ -5066,6 +5081,8 @@ export class Platform {
       tables: totals,
       balance,
       game: { id: game.id, name: game.name, rtp: game.rtpVariants[s.rtpVariant], bonusBuy: cfg.bonusBuy && !!game.bonusBuyCost, maxWinX: game.maxWinX },
+      /** Originals: the RTP their payouts are worked out at (multipliers, tables, the fairness check) */
+      originalRtp: this.origRtp(op, game),
       limits: op.limits,
       /** largest payout of one round in the session currency (micros), 0 = no amount cap */
       maxWinAmount: op.limits.maxWin ? Math.floor(op.limits.maxWin / ((await this.settings()).fxToUsd[s.currency] ?? 1)) : 0,
@@ -5367,7 +5384,7 @@ export class Platform {
     if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
     const game = await this.store.get('games', s.gameId);
     if (!game || game.mechanic !== 'crash') throw new PlatformError('BAD_REQUEST', 'not a crash game');
-    return { s, game };
+    return { s, game, rtp: this.origRtp(await this.operator(s.operatorId), game) };
   }
 
   /**
@@ -5375,19 +5392,20 @@ export class Platform {
    * the moment betting opens; the seed itself is revealed once the round has crashed. A new round opens
    * when the last one has crashed and its pause is over (or betting opens straight away after a quiet spell).
    */
-  private async crashGlobal(): Promise<CrashGlobal> {
+  private async crashGlobal(rtp = DEFAULT_ORIGINAL_RTP): Promise<CrashGlobal> {
     return this.withLock('crash:global', async () => {
       const now = this.now();
       const prev = (await this.store.get('settings', 'crash' as Settings['id'])) as unknown as CrashGlobal | undefined;
       if (prev && now < prev.crashAt + AFTER_MS) return prev;
-      const past = prev ? [{ no: prev.no, hash: prev.hash, seed: prev.seed, crashX: prev.crashX, at: prev.crashAt }, ...prev.past].slice(0, 300) : [];
+      const past = prev ? [{ no: prev.no, hash: prev.hash, seed: prev.seed, crashX: prev.crashX, at: prev.crashAt, ...(prev.rtp ? { rtp: prev.rtp } : {}) }, ...prev.past].slice(0, 300) : [];
       const seed = randomHex(32);
       const no = (prev?.no ?? 0) + 1;
       const open = prev ? Math.max(now, prev.crashAt + AFTER_MS) : now;
       const startAt = open + BETTING_MS;
       const ticket = await crashSharedInt(seed, no);
-      const crashX = crashFromInt(ticket);
-      const g: CrashGlobal = { id: 'crash', no, seed, hash: await sha256Hex(seed), startAt, crashX, crashAt: startAt + timeTo(crashX), ticket, past };
+      // the casino's RTP when the round is drawn; a change applies from the next round
+      const crashX = crashFromInt(ticket, rtp);
+      const g: CrashGlobal = { id: 'crash', no, seed, hash: await sha256Hex(seed), startAt, crashX, crashAt: startAt + timeTo(crashX), ticket, ...(rtp < DEFAULT_ORIGINAL_RTP ? { rtp } : {}), past };
       await this.store.put('settings', g as unknown as Settings);
       return g;
     });
@@ -5441,22 +5459,29 @@ export class Platform {
       roundSeed: done ? g.seed : undefined,
       players,
       last,
-      history: g.past.slice(0, 40).map((x) => ({ no: x.no, crashX: x.crashX, hash: x.hash, seed: x.seed })),
+      history: g.past.slice(0, 40).map((x) => ({ no: x.no, crashX: x.crashX, hash: x.hash, seed: x.seed, rtp: x.rtp ?? DEFAULT_ORIGINAL_RTP })),
+      rtp: g.rtp ?? DEFAULT_ORIGINAL_RTP,
     };
   }
 
+  /** a bet on shared round `no` carries the RTP that round was drawn at */
+  private async crashRtpTag(no: number) {
+    const g = (await this.store.get('settings', 'crash' as Settings['id'])) as unknown as CrashGlobal | undefined;
+    const rtp = g?.no === no ? g.rtp : g?.past.find((x) => x.no === no)?.rtp;
+    return rtp && rtp < DEFAULT_ORIGINAL_RTP ? [rtpTag(rtp)] : [];
+  }
   /** the shared round's live table (polled while betting is open and while it flies) */
   async crashLive(token: string) {
-    const { s } = await this.crashSession(token);
-    const g = await this.crashGlobal();
+    const { s, rtp } = await this.crashSession(token);
+    const g = await this.crashGlobal(rtp);
     if (!s.crash || s.crash.nonce !== g.no) return this.crashNext(token);
     return this.crashView(s, g);
   }
 
   /** Join the shared round (idempotent while it's the same round); settles this player's last one first. */
   async crashNext(token: string) {
-    const { s } = await this.crashSession(token);
-    const g = await this.crashGlobal();
+    const { s, rtp } = await this.crashSession(token);
+    const g = await this.crashGlobal(rtp);
     if (s.crash && s.crash.nonce === g.no && s.crash.clientSeed === 'shared') return this.crashView(s, g);
     if (s.crash && !s.crash.settled) await this.crashSettle(s);
     s.crash = { nonce: g.no, serverSeedHash: g.hash, clientSeed: 'shared', startAt: g.startAt, crashX: g.crashX, crashAt: g.crashAt, ticket: g.ticket, settled: false };
@@ -5486,7 +5511,7 @@ export class Platform {
     const round: Round = {
       id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: c.serverSeedHash,
-      clientSeed: c.clientSeed, nonce: c.nonce, ticket: c.ticket, status: 'open', tags: c.clientSeed === 'shared' ? ['crash', `cr:${c.nonce}`] : ['crash'], createdAt: this.now(),
+      clientSeed: c.clientSeed, nonce: c.nonce, ticket: c.ticket, status: 'open', tags: c.clientSeed === 'shared' ? ['crash', `cr:${c.nonce}`, ...(await this.crashRtpTag(c.nonce))] : ['crash'], createdAt: this.now(),
     };
     await this.store.put('rounds', round);
     let balance: Micros;
@@ -5585,7 +5610,7 @@ export class Platform {
         const round = await this.round(b.roundId);
         const closed = { ...round, status: 'closed' as const, closedAt: this.now() };
         await this.store.put('rounds', closed);
-        await this.rollup(closed, 1 - HOUSE_EDGE);
+        await this.rollup(closed, rtpFromTags(closed.tags));
         for (const l of this.listeners) l({ type: 'round', round: closed });
       }
     }
@@ -5629,7 +5654,7 @@ export class Platform {
     round.closedAt = this.now();
     await this.store.put('rounds', round);
     await this.store.put('sessions', s);
-    await this.rollup(round, 1 - HOUSE_EDGE);
+    await this.rollup(round, rtpFromTags(round.tags));
     for (const l of this.listeners) l({ type: 'round', round });
     return balance;
   }
@@ -5733,7 +5758,7 @@ export class Platform {
     token: string,
     mechanic: string,
     req: { bet: Micros },
-    outcome: (serverSeed: string, clientSeed: string, nonce: number) => Promise<{ x: number; ticket: number; bookId: number; tags: string[]; rtp: number }>,
+    outcome: (serverSeed: string, clientSeed: string, nonce: number, rtp: number) => Promise<{ x: number; ticket: number; bookId: number; tags: string[]; rtp: number }>,
   ) {
     const s = await this.session(token);
     if (s.mode === 'replay') throw new PlatformError('BAD_REQUEST', 'replay session');
@@ -5753,7 +5778,10 @@ export class Platform {
     const seeds = await this.seeds(s);
     seeds.nonce += 1;
     await this.store.put('seeds', seeds);
-    const o = await outcome(seeds.serverSeed, seeds.clientSeed, seeds.nonce);
+    // the casino's RTP for this game (Originals with a setting): it shapes the payouts and is kept on the round
+    const rtp = this.origRtp(op, game);
+    const o = await outcome(seeds.serverSeed, seeds.clientSeed, seeds.nonce, rtp);
+    if (rtp < DEFAULT_ORIGINAL_RTP) o.tags = [...o.tags, rtpTag(rtp)];
     const cap = await this.winCap(op, game, bet, s.currency);
     const payX = Math.min(o.x, cap);
     const win = Math.round(bet * payX);
@@ -5828,10 +5856,10 @@ export class Platform {
   /** One Plinko ball: path from the seeds, one byte per row. */
   async plinkoBet(token: string, req: { bet: Micros; risk: PlinkoRisk; rows: number }) {
     if (!plinkoValid(req.risk, req.rows)) throw new PlatformError('BAD_REQUEST', 'risk or rows not offered');
-    const r = await this.instantRound(token, 'plinko', req, async (ss, cs, nonce) => {
+    const r = await this.instantRound(token, 'plinko', req, async (ss, cs, nonce, rtp) => {
       const bits = await plinkoPath(ss, cs, nonce, req.rows);
       const bucket = pathBucket(bits, req.rows);
-      return { x: PLINKO_TABLES[req.risk][req.rows]![bucket]!, ticket: bits, bookId: bucket, tags: ['plinko', `risk:${req.risk}`, `rows:${req.rows}`], rtp: plinkoRtp(req.risk, req.rows) };
+      return { x: plinkoTable(req.risk, req.rows, rtp)[bucket]!, ticket: bits, bookId: bucket, tags: ['plinko', `risk:${req.risk}`, `rows:${req.rows}`], rtp: plinkoRtp(req.risk, req.rows, rtp) };
     });
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, path: r.ticket, bucket: r.bookId, x: r.x, win: r.win, balance: r.balance };
   }
@@ -5869,10 +5897,10 @@ export class Platform {
   /** One Wheel spin: segment = ⌊first 32 bits × N / 2³²⌋. */
   async wheelBet(token: string, req: { bet: Micros; risk: WheelRisk; segments: number }) {
     if (!wheelValid(req.risk, req.segments)) throw new PlatformError('BAD_REQUEST', 'risk or segments not offered');
-    const r = await this.instantRound(token, 'wheel', req, async (ss, cs, nonce) => {
+    const r = await this.instantRound(token, 'wheel', req, async (ss, cs, nonce, rtp) => {
       const n = await wheelInt(ss, cs, nonce);
       const seg = wheelSegment(n, req.segments);
-      return { x: WHEEL_TABLES[req.risk][req.segments]![seg]!, ticket: n, bookId: seg, tags: ['wheel', `risk:${req.risk}`, `segments:${req.segments}`], rtp: wheelRtp(req.risk, req.segments) };
+      return { x: wheelTable(req.risk, req.segments, rtp)[seg]!, ticket: n, bookId: seg, tags: ['wheel', `risk:${req.risk}`, `segments:${req.segments}`], rtp: wheelRtp(req.risk, req.segments, rtp) };
     });
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, segment: r.bookId, x: r.x, win: r.win, balance: r.balance };
   }
@@ -5885,8 +5913,9 @@ export class Platform {
     const mode: DiceMode = req.mode ?? (req.over ? 'over' : 'under');
     const points = (req.points ?? [req.target]).map(Number);
     if (!diceValidRange(mode, points)) throw new PlatformError('BAD_REQUEST', 'range outside 0.01%–98% win chance');
-    const chance = diceChanceOf(mode, points), mult = diceMultiplier(chance);
-    const r = await this.instantRound(token, 'dice', req, async (ss, cs, nonce) => {
+    const chance = diceChanceOf(mode, points);
+    const r = await this.instantRound(token, 'dice', req, async (ss, cs, nonce, rtp) => {
+      const mult = diceMultiplier(chance, rtp);
       const n = await diceInt(ss, cs, nonce);
       const k = diceRollK(n);
       const tags = ['dice', `mode:${mode}`, `pts:${dicePointsTag(points)}`];
@@ -6017,7 +6046,7 @@ export class Platform {
     const over = c.status !== 'open';
     return {
       roundId: c.roundId, nonce: c.nonce, serverSeedHash: c.serverSeedHash, clientSeed: c.clientSeed, difficulty: c.difficulty, bet: c.bet,
-      lane: c.lane, lanes: chickenLanes(c.difficulty), status: c.status, x: c.x ?? chickenMultiplier(c.difficulty, c.lane), win: c.win,
+      lane: c.lane, lanes: chickenLanes(c.difficulty), status: c.status, x: c.x ?? chickenMultiplier(c.difficulty, c.lane, c.rtp), win: c.win, ladder: chickenLadder(c.difficulty, c.rtp), rtp: c.rtp ?? DEFAULT_ORIGINAL_RTP,
       cars: over ? carLanes(c.cars).filter((l) => l < chickenLanes(c.difficulty)) : undefined,
       capped: c.capped || undefined,
       ...extra,
@@ -6059,7 +6088,7 @@ export class Platform {
     const round: Round = {
       id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
-      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: cars, status: 'open', tags: ['chicken', `difficulty:${req.difficulty}`], createdAt: this.now(),
+      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: cars, status: 'open', tags: ['chicken', `difficulty:${req.difficulty}`, ...(this.origRtp(op, game) < DEFAULT_ORIGINAL_RTP ? [rtpTag(this.origRtp(op, game))] : [])], createdAt: this.now(),
     };
     await this.store.put('rounds', round);
     let balance: Micros;
@@ -6084,7 +6113,8 @@ export class Platform {
     }
     round.status = 'debited';
     await this.store.put('rounds', round);
-    s.chicken = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, difficulty: req.difficulty, bet, cars, lane: 0, status: 'open' };
+    const rtp = this.origRtp(op, game);
+    s.chicken = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, difficulty: req.difficulty, bet, cars, lane: 0, status: 'open', ...(rtp < DEFAULT_ORIGINAL_RTP ? { rtp } : {}) };
     await this.store.put('sessions', s);
     return this.chickenPublic(s.chicken, { balance });
   }
@@ -6103,7 +6133,7 @@ export class Platform {
       const closed = { ...round, status: 'closed' as const, closedAt: this.now() };
       await this.store.put('rounds', closed);
       await this.store.put('sessions', s);
-      await this.rollup(closed, CHICKEN_RTP);
+      await this.rollup(closed, c.rtp ?? CHICKEN_RTP);
       for (const l of this.listeners) l({ type: 'round', round: closed });
       return this.chickenPublic(c, { balance: await this.crashBalance(s), hitLane: c.lane });
     }
@@ -6116,7 +6146,7 @@ export class Platform {
     // max win reached: the crossing pays out here (it could never pay more)
     const op = await this.operator(s.operatorId);
     const game = (await this.store.get('games', s.gameId))!;
-    if (chickenMultiplier(c.difficulty, c.lane) >= (await this.winCap(op, game, c.bet, s.currency))) {
+    if (chickenMultiplier(c.difficulty, c.lane, c.rtp) >= (await this.winCap(op, game, c.bet, s.currency))) {
       const balance = await this.chickenPay(s, 'cashed');
       return this.chickenPublic(c, { balance });
     }
@@ -6138,8 +6168,8 @@ export class Platform {
     const op = await this.operator(s.operatorId);
     const game = (await this.store.get('games', s.gameId))!;
     const cap = await this.winCap(op, game, c.bet, s.currency);
-    const x = Math.min(chickenMultiplier(c.difficulty, c.lane), cap);
-    if (chickenMultiplier(c.difficulty, c.lane) >= cap) c.capped = true;
+    const x = Math.min(chickenMultiplier(c.difficulty, c.lane, c.rtp), cap);
+    if (chickenMultiplier(c.difficulty, c.lane, c.rtp) >= cap) c.capped = true;
     const win = Math.round(c.bet * x);
     c.status = status;
     c.x = x;
@@ -6170,7 +6200,7 @@ export class Platform {
     round.closedAt = this.now();
     await this.store.put('rounds', round);
     await this.store.put('sessions', s);
-    await this.rollup(round, CHICKEN_RTP);
+    await this.rollup(round, c.rtp ?? CHICKEN_RTP);
     for (const l of this.listeners) l({ type: 'round', round });
     return balance;
   }
@@ -6408,11 +6438,11 @@ export class Platform {
     if (orig === 'plinko') {
       const rows = Number(tag('rows')), risk = tag('risk') as PlinkoRisk;
       const bits = Number(v.ticket);
-      return { ...base, rows, risk, path: Array.from({ length: rows }, (_, i) => (bits >> i) & 1), bucket: v.bookId, table: PLINKO_TABLES[risk]?.[rows] ?? [] };
+      return { ...base, rows, risk, path: Array.from({ length: rows }, (_, i) => (bits >> i) & 1), bucket: v.bookId, table: plinkoValid(risk, rows) ? plinkoTable(risk, rows, rtpFromTags(r.tags)) : [] };
     }
     if (orig === 'wheel') {
       const segments = Number(tag('segments')), risk = tag('risk') as WheelRisk;
-      return { ...base, segments, risk, segment: v.bookId, table: WHEEL_TABLES[risk]?.[segments] ?? [] };
+      return { ...base, segments, risk, segment: v.bookId, table: wheelValid(risk, segments) ? wheelTable(risk, segments, rtpFromTags(r.tags)) : [] };
     }
     if (orig === 'dice') return { ...base, roll: Number(v.bookId) / 100, mode: tag('mode'), points: dicePointsFromTag(tag('pts') ?? ''), multiplier: v.diceX };
     if (orig === 'roulette') return { ...base, pocket: Number(v.bookId), bets: rouletteBetsFromTag(tag('bets') ?? '') };
@@ -6420,7 +6450,7 @@ export class Platform {
     if (orig === 'crash') return { ...base, crashX: v.crashX, cashedAt: r.win > 0 ? r.payoutX : null };
     if (orig === 'chicken') {
       const d = tag('difficulty') as ChickenDifficulty;
-      return { ...base, difficulty: d, lanes: chickenLanes(d), cars: v.cars, reached: r.bookId, ladder: chickenLadder(d) };
+      return { ...base, difficulty: d, lanes: chickenLanes(d), cars: v.cars, reached: r.bookId, ladder: chickenLadder(d, rtpFromTags(r.tags)) };
     }
     if (orig === 'blackjack') {
       const num = (k: string) => Number(tag(k) ?? 0);
@@ -6534,7 +6564,7 @@ export class Platform {
       if (!p) return { ok: false, reason: g?.no === no ? 'round still running' : 'round seed no longer held', revealed: false };
       if ((await sha256Hex(p.seed)) !== r.serverSeedHash) return { ok: false, reason: 'seed does not match its hash', revealed: true };
       const n = await crashSharedInt(p.seed, no);
-      return { ok: n === r.ticket, ticket: n, bookId: 0, crashX: crashFromInt(n), revealed: true, serverSeed: p.seed };
+      return { ok: n === r.ticket, ticket: n, bookId: 0, crashX: crashFromInt(n, rtpFromTags(r.tags)), revealed: true, serverSeed: p.seed };
     }
     const seeds = await this.store.get('seeds', `${r.playerId}|${r.gameId}`);
     if (!seeds) return { ok: false, reason: 'no seed record', revealed: false };
@@ -6584,25 +6614,25 @@ export class Platform {
       const pts = dicePointsFromTag(r.tags.find((t) => t.startsWith('pts:'))?.slice(4) ?? '');
       const n = await diceInt(serverSeed, r.clientSeed, r.nonce);
       const k = diceRollK(n);
-      return { ok: n === r.ticket && k === r.bookId, ticket: n, bookId: k, roll: k / 100, diceX: diceMultiplier(diceChanceOf(mode, pts)), won: diceWinsRange(k / 100, mode, pts), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+      return { ok: n === r.ticket && k === r.bookId, ticket: n, bookId: k, roll: k / 100, diceX: diceMultiplier(diceChanceOf(mode, pts), rtpFromTags(r.tags)), won: diceWinsRange(k / 100, mode, pts), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('wheel')) {
       const segments = Number(r.tags.find((t) => t.startsWith('segments:'))?.slice(9));
       const risk = r.tags.find((t) => t.startsWith('risk:'))?.slice(5) as WheelRisk;
       const n = await wheelInt(serverSeed, r.clientSeed, r.nonce);
       const seg = wheelSegment(n, segments);
-      return { ok: n === r.ticket && seg === r.bookId, ticket: n, bookId: seg, wheelX: WHEEL_TABLES[risk]?.[segments]?.[seg], revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+      return { ok: n === r.ticket && seg === r.bookId, ticket: n, bookId: seg, wheelX: wheelValid(risk, segments) ? wheelTable(risk, segments, rtpFromTags(r.tags))[seg] : undefined, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('plinko')) {
       const rows = Number(r.tags.find((t) => t.startsWith('rows:'))?.slice(5));
       const risk = r.tags.find((t) => t.startsWith('risk:'))?.slice(5) as PlinkoRisk;
       const bits = await plinkoPath(serverSeed, r.clientSeed, r.nonce, rows);
       const bucket = pathBucket(bits, rows);
-      return { ok: bits === r.ticket && bucket === r.bookId, ticket: bits, bookId: bucket, plinkoX: PLINKO_TABLES[risk]?.[rows]?.[bucket], revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+      return { ok: bits === r.ticket && bucket === r.bookId, ticket: bits, bookId: bucket, plinkoX: plinkoValid(risk, rows) ? plinkoTable(risk, rows, rtpFromTags(r.tags))[bucket] : undefined, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('crash')) {
       const n = await crashInt(serverSeed, r.clientSeed, r.nonce);
-      return { ok: n === r.ticket, ticket: n, bookId: 0, crashX: crashFromInt(n), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+      return { ok: n === r.ticket, ticket: n, bookId: 0, crashX: crashFromInt(n, rtpFromTags(r.tags)), revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     const table = await this.books.table(r.gameId, r.mode, r.rtpVariant);
     if (!table) return { ok: false, reason: 'maths not loaded', revealed: !!rev };

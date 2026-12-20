@@ -5627,12 +5627,48 @@ async function gameAccessHtml() {
     if (c.maxVipLevel !== undefined && c.maxVipLevel !== null) bits.push(`up to ${VIP_NAMES[c.maxVipLevel]}`);
     return bits.join(', ') || 'Everyone';
   };
-  return `<div class="card" data-ga data-op="${esc(op.id)}"><div class="card-h"><h2>Who can play each game</h2><span class="muted small">Switch a game off, close it for maintenance, hide it in some countries or keep it for some VIP levels</span></div>
+  // the Originals' RTP: the casino picks how much of every bet it keeps (table games keep their standard rules)
+  const ADJ = ['dice', 'plinko', 'wheel', 'crash', 'chicken'];
+  const RTPS = [0.99, 0.98, 0.97, 0.96, 0.95, 0.94];
+  const origs = all.filter((g) => ADJ.includes(g.mechanic) && g.status !== 'development').sort((a, b) => a.name.localeCompare(b.name));
+  const rtpOf = (id: string) => ((op.games as Record<string, { originalRtp?: number }>)[id]?.originalRtp ?? 0.99);
+  const canSet = can('operators:write');
+  const rtpCard = origs.length ? `<div class="card" data-ortp data-op="${esc(op.id)}"><div class="card-h"><h2>Originals RTP</h2><span class="muted small">What each Original pays back. Lower keeps more of every bet; a change applies from the next bet</span></div>
+    <table class="tbl ortp"><thead><tr><th>Game</th><th>Pays back</th><th class="r">House edge</th><th class="r">Casino keeps on $10,000 wagered</th></tr></thead><tbody>
+    ${origs.map((g) => { const v = rtpOf(g.id); return `<tr><td><b>${esc(g.name)}</b></td>
+      <td><div class="ortp-seg" role="radiogroup" aria-label="${esc(g.name)} RTP">${RTPS.map((r) => `<button type="button" role="radio" aria-checked="${Math.abs(r - v) < 1e-9}" class="${Math.abs(r - v) < 1e-9 ? 'on' : ''}" data-ortp-g="${esc(g.id)}" data-ortp-v="${r}" ${canSet ? '' : 'disabled'}>${Math.round(r * 100)}%</button>`).join('')}</div></td>
+      <td class="r num">${(100 - v * 100).toFixed(0)}%</td><td class="r num">${usd((1 - v) * 10_000 * M)}</td></tr>`; }).join('')}
+    </tbody></table>
+    <p class="muted small ortp-note">99% is what Stake, Rainbet and most crypto casinos run their Originals at; players compare multipliers (Dice at 50% pays 1.98× at 99%, 1.94× at 97%). Roulette, Blackjack and Craps keep their standard rules; slots and scratch cards have their own maths.</p></div>` : '';
+  return `${rtpCard}<div class="card" data-ga data-op="${esc(op.id)}"><div class="card-h"><h2>Who can play each game</h2><span class="muted small">Switch a game off, close it for maintenance, hide it in some countries or keep it for some VIP levels</span></div>
     <table class="tbl"><thead><tr><th>Game</th><th>Status</th><th>VIP levels</th><th>Not offered in</th><th class="r">Biggest bet</th><th></th></tr></thead><tbody>
     ${rows.map((g) => { const c = cfg(g.id); const st = c.enabled === false ? '<span class="pill">Off</span>' : c.maintenance ? '<span class="pill warn">Maintenance</span>' : '<span class="pill ok">On</span>'; return `<tr><td>${esc(g.name)}</td><td>${st}</td><td>${esc(who(c))}</td><td>${c.blockedCountries?.length ? c.blockedCountries.map((x) => `<span title="${esc(countryName(x))}">${flagOf(x)} ${esc(x)}</span>`).join(' ') : '<span class="muted">Nowhere</span>'}</td><td class="r num">${c.maxBetUsd ? usd(c.maxBetUsd * M) : '<span class="muted">Site limit</span>'}</td><td class="r">${can('operators:write') ? `<button class="btn ghost sm" data-ga-edit="${esc(g.id)}">Change</button>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
 function bindGameAccess(after: () => void) {
+  // Originals RTP: pick a level, confirm, saved for the next bet
+  document.querySelector<HTMLElement>('[data-ortp]')?.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ortp-v]');
+    if (!b || b.classList.contains('on') || b.disabled) return;
+    const g = games.find((x) => x.id === b.dataset.ortpG)!;
+    const v = Number(b.dataset.ortpV);
+    const opId = (b.closest('[data-ortp]') as HTMLElement).dataset.op!;
+    const pc = Math.round(v * 100);
+    const { panel, close } = modal(`<span class="kicker">${esc(g.name)}</span><h3>Pay back ${pc}% on ${esc(g.name)}?</h3>
+      <p class="muted">From the next bet, ${esc(g.name)} returns ${pc}% of what's wagered and the casino keeps ${100 - pc}%: about ${usd((1 - v) * 10_000 * M)} on every $10,000. Multipliers in the game, its rules and the fairness check all change to match. Rounds already played keep the RTP they were played at.</p>
+      <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button type="button" class="btn gold sm" data-go>Set ${pc}%</button></div>`);
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector('[data-go]')!.addEventListener('click', async () => {
+      try {
+        await call('setOperatorGame', { id: opId, gameId: g.id, cfg: { originalRtp: v } });
+        close();
+        toast(`${g.name} now pays back ${pc}%`, 'ok');
+        after();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
   const box = document.querySelector<HTMLElement>('[data-ga]');
   if (!box) return;
   box.addEventListener('click', async (e) => {
