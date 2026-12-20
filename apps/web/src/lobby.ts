@@ -3404,7 +3404,7 @@ function boostTick(force = false) {
 setInterval(() => boostTick(), 1000);
 
 // ------------------------------------------------------------------ What's new
-// Announcements from the back office (Content → What's new): the newest one this player hasn't seen, for their
+// Announcements from the back office (Marketing → What's new): the newest one this player hasn't seen, for their
 // audience, from the last 30 days, shown once as a pop-up. Never over a game, another pop-up or a reveal.
 // `?news=<id>` previews one from the back office (shown even if seen, and not marked seen).
 const NEWS_KEY = 'slotzi.news.seen';
