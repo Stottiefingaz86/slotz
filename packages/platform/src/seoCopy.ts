@@ -629,7 +629,7 @@ Yes. Open it in demo mode to play with credits.
 More games like this in [${list[0]}](/${list[1]}).`;
   return {
     title: `${g.name} ${kind === 'Slot' ? 'Slot' : kind === 'Scratch card' ? 'Scratch Card' : ''}`.trim() + `: Play Online, ${rtp} RTP | ${brand}`,
-    description: `Play ${g.name}, a ${k} by ${g.studio} with ${rtp} RTP${g.maxWinX ? ` and wins up to ${times(g.maxWinX)}` : ''}. Free demo, provably fair, on ${brand}.`.slice(0, 160),
+    description: `Play ${g.name}, ${kind === 'Original' ? 'an Original' : `a ${k}`} by ${g.studio} with ${rtp} RTP${g.maxWinX ? ` and wins up to ${times(g.maxWinX)}` : ''}. Free demo, provably fair, on ${brand}.`.slice(0, 160),
     heading: `${g.name}: ${kind === 'Original' ? 'provably fair Original' : kind === 'Scratch card' ? 'online scratch card' : 'online slot'} by ${g.studio}`,
     body,
   };
