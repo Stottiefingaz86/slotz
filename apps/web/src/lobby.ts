@@ -394,6 +394,8 @@ const scratchLast = (g: { tags: string[] }) => (g.tags.includes('scratch') ? 1 :
 const kindOf = (g: LobbyGame): Kind => (g.tags.includes('originals') ? 'originals' : g.tags.includes('scratch') ? 'scratch' : 'slots');
 /** the Originals (Crash, Plinko …): the games tagged originals, not every game from our studios */
 const isOriginalGame = (g: LobbyGame) => kindOf(g) === 'originals';
+/** everything in the lobby is ours, so Raw Originals shows every game: the house games first, then the slots, scratch cards last */
+const allOriginals = (list: LobbyGame[]) => [...list.filter(isOriginalGame), ...list.filter((g) => kindOf(g) === 'slots'), ...list.filter((g) => kindOf(g) === 'scratch')];
 /**
  * Trending: Game of the Week leads, then what most people are playing right now, then Hot and Popular,
  * then the newest; kinds take turns (slot, Original, slot …) so it never mirrors another row. Scratch cards last.
@@ -424,7 +426,7 @@ function inView(g: LobbyGame, v: string) {
     case 'start':
       return true;
     case 'originals':
-      return isOriginalGame(g);
+      return true;
     case 'trending':
       return true;
     case 'slots':
@@ -535,7 +537,7 @@ function casinoRow(r: ContentRow, live: LobbyGame[]) {
     case 'packs':
       return shop.length ? row(r.id, title, r.icon, shop.map(packCard).join(''), '', r.source) : '';
     case 'originals':
-      games = by(isOriginalGame);
+      games = allOriginals(live);
       break;
     case 'slots':
     case 'scratch':
@@ -3000,7 +3002,7 @@ function dashHtml() {
 function landingPage() {
   const live = state.games.filter((g) => g.status === 'live');
   const trending = trendingOrder(live);
-  const originals = live.filter(isOriginalGame);
+  const originals = allOriginals(live);
   const v = vip;
   const welcome = signedIn() ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>` : '';
   const bars = `<div class="lp-bars">

@@ -3648,7 +3648,7 @@ async function playerPage(id: string, tab = 'overview') {
     });
   });
   $('[data-pdel]')?.addEventListener('click', () => {
-    const who = p.externalId ?? p.name ?? id;
+    const who = p.name ?? p.externalId ?? id;
     const { panel, close } = modal(`<form class="sx" data-pd autocomplete="off">
         <div class="lo"><span class="lo-ic danger">${ic('trash')}</span><h2>Delete ${esc(who)}?</h2><p>They disappear from Players and search, can't sign in again, and their email, name, devices and notes are erased. Bets, payments and the audit log stay, as the money records must, without their name. This can't be undone.</p></div>
         <section class="sx-group sx-stack"><h4>Why</h4><label>Reason<input name="reason" required maxlength="200" placeholder="e.g. Test account"></label></section>
