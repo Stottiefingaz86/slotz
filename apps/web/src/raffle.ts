@@ -68,6 +68,10 @@ export function initRaffle(ctx: RaffleCtx) {
       resAll = false;
       return c.changed();
     }
+    if (t.closest('[data-rf-tk-all]')) {
+      tkAll = !tkAll;
+      return c.changed();
+    }
     if (t.closest('[data-rf-all]')) {
       resAll = !resAll;
       return c.changed();
@@ -572,6 +576,8 @@ function clock(ms: number) {
 /** the banner's painted art (art/banners, 960 × 400, art on the right) */
 const RAFFLE_ART = 'art/banners/raffle.jpg';
 let resAt = 0;
+/** Your tickets: every ticket, not just the latest few */
+let tkAll = false;
 let resAll = false;
 const usdK = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : usd(n));
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -624,7 +630,8 @@ export function page() {
   const pct = me && !me.capped ? Math.max(0, Math.min(100, (wagered / d.perTicketUsd) * 100)) : me?.capped ? 100 : 0;
   // the grid: your tickets, the next one, then empty places to a full row (two rows at least)
   const cols = 5;
-  const shown = tickets.slice(-14);
+  // the latest few, or every one of them (up to 500 on screen) when asked
+  const shown = tkAll ? tickets.slice(-500) : tickets.slice(-14);
   const total = Math.max(10, Math.ceil((shown.length + 1) / cols) * cols);
   const grid = [
     ...shown.map((t) => ticket(t, { size: 'sm', no: d.no })),
@@ -659,7 +666,7 @@ export function page() {
         ${real && me ? `<div class="rf-next"><span><small>${me.capped ? 'Ticket limit reached' : 'Next ticket'}</small><b>${me.capped ? '' : `${usd(Math.floor(wagered))} / ${usd(d.perTicketUsd)} wagered`}</b></span><i class="rf-bar"><i style="width:${pct}%"></i></i></div>` : ''}
       </div>
       <div class="rf-grid">${grid}</div>
-      ${got > shown.length ? `<p class="rf-note">Showing your latest ${shown.length} of ${got} tickets.</p>` : ''}
+      ${got > 14 ? `<div class="rf-res-f rf-tk-f"><span>Showing ${shown.length === got ? `all ${got}` : `your latest ${shown.length} of ${got}`} tickets</span><button class="lnk" data-rf-tk-all>${tkAll ? 'Show fewer' : `Show all ${got > 500 ? 'latest 500' : got}`}</button></div>` : ''}
     </div>
 
     <div class="rf-card rf-results">

@@ -46,7 +46,7 @@ export const DEFAULT_PROMOS: Promos = {
   tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp, min: t.mins[0] }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 250 },
   rain: { enabled: true, everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
-  raffle: { enabled: true, prizeUsd: 1000, winners: 10, perTicketUsd: 100, freeTicket: true, drawDow: 0, drawHour: 20, maxTickets: 0 },
+  raffle: { enabled: true, prizeUsd: 1000, winners: 10, perTicketUsd: 500, freeTicket: true, drawDow: 0, drawHour: 20, maxTickets: 0 },
   rainPot: { enabled: true, everyMin: 60, atMin: 30, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
   chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [], allowed: [] },
   refRate: 0.003,

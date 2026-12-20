@@ -5363,6 +5363,20 @@ async function rainPage() {
 type RaffleRow = { id: string; no: number; day: string; opensAt: number; drawAt: number; status: 'open' | 'drawn'; prizeUsd: number; winners: number; perTicketUsd: number; sold: number; players?: number; serverSeedHash: string; serverSeed?: string; results?: { ticket: number; playerId: string; name: string; amountUsd: number; paid: boolean }[]; drawnAt?: number };
 const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Marketing → Weekly Raffle: on or off, the settings, this week's draw and who holds the most tickets, and past draws */
+/** the raffle's draw slot is kept as a UTC weekday and hour; staff see and pick it in their own time zone */
+const slotLocal = (dowUtc: number, hourUtc: number) => {
+  const d = new Date();
+  d.setUTCHours(hourUtc, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + ((dowUtc - d.getUTCDay() + 7) % 7));
+  return { dow: d.getDay(), hour: d.getHours() };
+};
+const slotUtc = (dowLocal: number, hourLocal: number) => {
+  const d = new Date();
+  d.setHours(hourLocal, 0, 0, 0);
+  d.setDate(d.getDate() + ((dowLocal - d.getDay() + 7) % 7));
+  return { dow: d.getUTCDay(), hour: d.getUTCHours() };
+};
+const MY_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'your time';
 async function rafflePage() {
   title('Weekly Raffle');
   const [rows, pr, now] = await Promise.all([
@@ -5379,7 +5393,7 @@ async function rafflePage() {
   const paid = drawn.reduce((a, r) => a + (r.results ?? []).filter((x) => x.paid).reduce((b, x) => b + x.amountUsd, 0), 0);
   const each = rf.winners ? Math.floor((rf.prizeUsd / rf.winners) * 100) / 100 : 0;
   page(`
-    <div class="page-h"><p class="muted">Every player gets a free ticket a week${rf.freeTicket ? '' : ' (off)'} and one more for every <b>${usd(rf.perTicketUsd)}</b> they wager. <b>${rf.winners}</b> tickets are drawn every <b>${DOW[rf.drawDow]}</b> at <b>${String(rf.drawHour).padStart(2, '0')}:00 UTC</b> and win <b>${usd(each)}</b> each, paid to their balance. An hour before, ticket holders get an email. Five minutes before, players get a note and a toast to watch it live; winners and ticket holders get a notification and an email after. Provably fair.</p>
+    <div class="page-h"><p class="muted">Every player gets a free ticket a week${rf.freeTicket ? '' : ' (off)'} and one more for every <b>${usd(rf.perTicketUsd)}</b> they wager. <b>${rf.winners}</b> tickets are drawn every <b>${DOW[slotLocal(rf.drawDow, rf.drawHour).dow]}</b> at <b>${String(slotLocal(rf.drawDow, rf.drawHour).hour).padStart(2, '0')}:00</b> (${esc(MY_ZONE)} time) and win <b>${usd(each)}</b> each, paid to their balance. An hour before, ticket holders get an email. Five minutes before, players get a note and a toast to watch it live; winners and ticket holders get a notification and an email after. Provably fair.</p>
       <div class="row-btns">${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-rf-on ${rf.enabled ? 'checked' : ''}><i></i></span><span>${rf.enabled ? 'On' : 'Off'}</span></label><button class="btn sm" data-rf-set>Settings</button>` : `<span class="pill ${rf.enabled ? 's-open' : ''}">${rf.enabled ? 'On' : 'Off'}</span>`}</div></div>
     <section class="kpis kpis4">
       <div class="kpi"><span>Draw #${d.no}</span><b>${at(d.drawAt)}</b></div>
@@ -5427,6 +5441,7 @@ async function rafflePage() {
     }
   });
   $('[data-rf-set]')?.addEventListener('click', () => {
+    const loc = slotLocal(rf.drawDow, rf.drawHour);
     const { panel, close } = modal(`<form class="sx" data-rfs>
       <div class="lo sx-head"><span class="lo-ic">${ic('ticket')}</span><h2>Weekly Raffle</h2><p>Everything here changes this week’s draw straight away, including the draw day and time.</p></div>
       <section class="sx-group">
@@ -5437,8 +5452,8 @@ async function rafflePage() {
         <label class="sx-row"><span class="sx-t"><b>Free ticket every week</b><small>Players with a confirmed email claim it</small></span><span class="sw"><input type="checkbox" name="freeTicket" ${rf.freeTicket ? 'checked' : ''}><i></i></span></label>
       </section>
       <section class="sx-group">
-        <label class="sx-row"><span class="sx-t"><b>Draw day</b></span><span class="sx-sel"><select name="drawDow">${DOW.map((n, i) => `<option value="${i}" ${rf.drawDow === i ? 'selected' : ''}>${n}</option>`).join('')}</select></span></label>
-        <label class="sx-row"><span class="sx-t"><b>Draw time</b><small>UTC (${String((rf.drawHour + 1) % 24).padStart(2, '0')}:00 in Madrid in winter)</small></span><span class="sx-sel"><select name="drawHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${rf.drawHour === h ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Draw day</b></span><span class="sx-sel"><select name="drawDow">${DOW.map((n, i) => `<option value="${i}" ${loc.dow === i ? 'selected' : ''}>${n}</option>`).join('')}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Draw time</b><small>Your time (${esc(MY_ZONE)}), the same time players in your zone see. Now set to ${String(rf.drawHour).padStart(2, '0')}:00 UTC</small></span><span class="sx-sel"><select name="drawHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${loc.hour === h ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></span></label>
       </section>
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save</button></div></form>`);
     panel.classList.add('sx-panel');
@@ -5447,8 +5462,9 @@ async function rafflePage() {
       e.preventDefault();
       const f = e.currentTarget as HTMLFormElement;
       const n = (k: string) => Number((f.elements.namedItem(k) as HTMLInputElement).value);
+      const utc = slotUtc(n('drawDow'), n('drawHour'));
       try {
-        await call('updatePromos', { patch: { raffle: { ...rf, prizeUsd: n('prizeUsd'), winners: n('winners'), perTicketUsd: n('perTicketUsd'), maxTickets: n('maxTickets'), freeTicket: (f.elements.namedItem('freeTicket') as HTMLInputElement).checked, drawDow: n('drawDow'), drawHour: n('drawHour') } } });
+        await call('updatePromos', { patch: { raffle: { ...rf, prizeUsd: n('prizeUsd'), winners: n('winners'), perTicketUsd: n('perTicketUsd'), maxTickets: n('maxTickets'), freeTicket: (f.elements.namedItem('freeTicket') as HTMLInputElement).checked, drawDow: utc.dow, drawHour: utc.hour } } });
         close();
         toast('Saved', 'ok');
         void rafflePage();

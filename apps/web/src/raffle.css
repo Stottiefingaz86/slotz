@@ -449,3 +449,17 @@ body.rz-on .toasts { opacity: 0; pointer-events: none; }
   .rf-grid .rmc.sm .mc-stub .mc-date { font-size: 16px; }
   .rf-grid .rmc.sm .mc-stub .mc-dow, .rf-grid .rmc.sm .mc-kick { font-size: 9px; letter-spacing: 0.08em; }
 }
+
+.rf-tk-f { margin-top: 14px; }
+
+/* ==== holo foil tickets: the house hologram (the banner tags' foil) under a pale silver wash, drifting with the light ==== */
+.rmc.rz-metal { background: linear-gradient(118deg, rgba(255, 255, 255, 0.62), rgba(214, 222, 232, 0.5) 30%, rgba(255, 255, 255, 0.66) 48%, rgba(190, 200, 214, 0.5) 70%, rgba(244, 247, 250, 0.6)),
+  var(--pk-holo) var(--rz-fx) var(--rz-fy) / 260% 260% !important; background-blend-mode: normal !important; }
+/* Your tickets can be a long list: only the first few shimmer by themselves; the rest hold a still foil, each at its own
+   angle, and shimmer under the pointer */
+.rf-grid .rmc.rz-metal:nth-child(n + 6) { animation: none; }
+.rf-grid .rmc.rz-metal:nth-child(n + 6) > .mc-sweep { display: none; }
+.rf-grid .rmc.rz-metal:nth-child(3n) { --rz-fx: 72%; --rz-fy: 30%; }
+.rf-grid .rmc.rz-metal:nth-child(3n + 1) { --rz-fx: 22%; --rz-fy: 64%; }
+.rf-grid .rmc.rz-metal:nth-child(3n + 2) { --rz-fx: 48%; --rz-fy: 12%; }
+@media (hover: hover) { .rf-grid .rmc.rz-metal:nth-child(n + 6):hover { animation: rz-foil 3s ease-in-out infinite alternate; } }
