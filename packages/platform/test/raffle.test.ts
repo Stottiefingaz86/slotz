@@ -11,12 +11,12 @@ const SLOT: GameEntry = {
   rtpVariants: { '96': 0.96 }, bonusBuyCost: 50, url: 'games/g1/', releasedAt: '2026-12-01', status: 'live', description: 'test',
 };
 
-async function setup() {
+async function setup(o: { testTools?: boolean } = {}) {
   // Wednesday 16 Dec: the week's draw is Sunday 20 Dec at 20:00 UTC (draw #1)
   const clock = { t: Date.parse('2026-12-16T10:00:00Z') };
   const b = new DemoBookSource();
   b.add('g1', '96', { base: { cost: 1, rtp: 0, books: [{ id: 1, payout: 0, tags: [], events: [] }], weights: [1] } });
-  const p = new Platform({ store: new MemoryStore(), books: b, now: () => clock.t });
+  const p = new Platform({ store: new MemoryStore(), books: b, now: () => clock.t, testTools: o.testTools });
   await p.upsertGame(SLOT);
   await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 1000 * MICRO }, 'test');
   const bet = async (id: string, n: number) => {
@@ -107,5 +107,25 @@ describe('weekly raffle', () => {
     await p.updatePromos({ raffle: { ...pr.raffle, enabled: false } }, 'boss');
     expect(((await p.raffleInfo(HOUSE, 'a')) as { enabled: boolean; me?: unknown }).me).toBeUndefined();
     await expect(p.updatePromos({ raffle: { ...pr.raffle, drawDow: 9 } }, 'boss')).rejects.toThrow(/draw day/);
+  });
+
+  it('a local test server can draw early; the next draw then opens with its own id', async () => {
+    const off = await setup();
+    await expect(off.p.raffleTestDraw(0, 'boss')).rejects.toThrow(/local test server/);
+    const { p, bet } = await setup({ testTools: true });
+    await bet('a', 2);
+    await p.raffleInfo(HOUSE, 'a');
+    await p.raffleTestDraw(0, 'boss');
+    const d = (await p.store.get('raffles', `${HOUSE}:raffle-2026-12-20`))!;
+    expect(d.status).toBe('drawn');
+    expect(d.results!.length).toBe(2);
+    const next = (await p.raffleInfo(HOUSE, 'a')) as { draw: { id: string; no: number; sold: number } };
+    expect(next.draw.id).toBe(`${HOUSE}:raffle-2026-12-20-2`);
+    expect(next.draw.no).toBe(2);
+    // a new draw time waits for the next draw: the open one keeps its time
+    const pr = await p.promos();
+    const before = next.draw;
+    await p.updatePromos({ raffle: { ...pr.raffle, drawHour: 9 } }, 'boss');
+    expect(((await p.raffleInfo(HOUSE, 'a')) as typeof next).draw.id).toBe(before.id);
   });
 });

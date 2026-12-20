@@ -68,6 +68,8 @@ const platform = new Platform({
   webauthn: { rpId: process.env.WEBAUTHN_RP_ID || undefined, origins: list(process.env.WEBAUTHN_ORIGINS) },
   // staff must use a second factor (2-step code or passkey); STAFF_MFA=off only for a local test server
   requireStaffMfa: process.env.STAFF_MFA !== 'off',
+  // TEST_TOOLS=on: a local preview server only (e.g. the back office can draw the raffle now)
+  testTools: process.env.TEST_TOOLS === 'on' && process.env.NODE_ENV !== 'production',
 });
 platform.setServerStats(serverStats);
 platform.setBotCheck(!!process.env.TURNSTILE_SECRET);

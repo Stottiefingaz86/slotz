@@ -5367,7 +5367,7 @@ async function rafflePage() {
   const [rows, pr, now] = await Promise.all([
     call<RaffleRow[]>('raffles', { limit: 30 }),
     call<Promos>('promos'),
-    call<{ draw: RaffleRow; players: number; free: number; top: { playerId: string; name: string; tickets: number; free: boolean }[] }>('raffleNow'),
+    call<{ testTools?: boolean; draw: RaffleRow; players: number; free: number; top: { playerId: string; name: string; tickets: number; free: boolean }[] }>('raffleNow'),
   ]);
   const w = can('marketing:write');
   const rf = pr.raffle;
@@ -5386,6 +5386,9 @@ async function rafflePage() {
       <div class="kpi"><span>Players in</span><b>${now.players.toLocaleString('en-US')}</b><small class="muted">${now.free} claimed the free ticket</small></div>
       <div class="kpi"><span>Paid to winners</span><b>${usd(Math.round(paid * 100) / 100)}</b><small class="muted">${drawn.length} draw${drawn.length === 1 ? '' : 's'}</small></div>
     </section>
+    ${now.testTools && w && d.status === 'open' ? `<div class="card rf-test"><div class="card-h"><h2>Test the draw</h2><span class="muted small">Local test server only</span></div>
+      <p class="muted small">Players get the 5-minute toast, then watch the golden tickets come out live. Winners are paid and emailed as normal.</p>
+      <div class="row-btns"><button class="btn sm" data-rf-test="5">Draw in 5 minutes</button><button class="btn sm ghost" data-rf-test="0">Draw now</button></div></div>` : ''}
     <div class="card"><div class="card-h"><h2>Most tickets this week</h2><span class="muted small">Draw #${d.no}, ${usd(d.prizeUsd)} across ${d.winners} tickets</span></div>
       ${now.top.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Player</th><th class="r">Tickets</th><th>Free ticket</th></tr></thead><tbody>
         ${now.top.map((x) => `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.playerId)}">${esc(x.name)}</a></td><td class="r">${x.tickets}</td><td>${x.free ? 'Claimed' : '<span class="muted">No</span>'}</td></tr>`).join('')}
@@ -5399,6 +5402,18 @@ async function rafflePage() {
           <td class="mono small" title="Hash ${esc(r.serverSeedHash)}">${r.serverSeed ? esc(r.serverSeed.slice(0, 12)) + '…' : esc(r.serverSeedHash.slice(0, 12)) + '… (hash)'}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty small">No draws yet. This week’s is made the first time a player opens the raffle.</div>'}
     </div>`);
+  $$('[data-rf-test]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const minutes = Number((b as HTMLElement).dataset.rfTest);
+      try {
+        const r = await call<{ drawAt: number }>('raffleTestDraw', { minutes });
+        toast(minutes ? `Draw #${d.no} at ${new Date(r.drawAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : `Draw #${d.no} is drawn`, 'ok');
+        void rafflePage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    }),
+  );
   $('[data-rf-on]')?.addEventListener('change', async (e) => {
     const on = (e.target as HTMLInputElement).checked;
     try {
@@ -5412,7 +5427,7 @@ async function rafflePage() {
   });
   $('[data-rf-set]')?.addEventListener('click', () => {
     const { panel, close } = modal(`<form class="sx" data-rfs>
-      <div class="lo sx-head"><span class="lo-ic">${ic('ticket')}</span><h2>Weekly Raffle</h2><p>Changes apply to this week’s draw straight away.</p></div>
+      <div class="lo sx-head"><span class="lo-ic">${ic('ticket')}</span><h2>Weekly Raffle</h2><p>Prize, winners and tickets change this week’s draw straight away. A new draw day or time starts from the next draw.</p></div>
       <section class="sx-group">
         <label class="sx-row"><span class="sx-t"><b>Prize pool</b><small>Shared equally by the winning tickets</small></span><span class="sx-in pre"><input name="prizeUsd" type="number" min="0" step="1" value="${rf.prizeUsd}"><i>$</i></span></label>
         <label class="sx-row"><span class="sx-t"><b>Winning tickets</b><small>How many tickets are drawn</small></span><span class="sx-in"><input name="winners" type="number" min="1" max="1000" step="1" value="${rf.winners}"></span></label>

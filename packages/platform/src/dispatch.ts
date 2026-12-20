@@ -484,6 +484,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   rains: A('read', (p, a) => p.rainList(Number(a.limit ?? 100))),
   raffles: A('read', (p, a) => p.raffleList(Number(a.limit ?? 30))),
   raffleNow: A('read', (p) => p.raffleNow(HOUSE)),
+  raffleTestDraw: A('settings:write', (p, a, c) => p.raffleTestDraw(Number(a.minutes ?? 0), c.user!.email)),
   rainNow: A('read', (p) => p.rainInfo(HOUSE)),
   startRain: A('marketing:write', (p, a, c) => p.startRain(a.input ?? {}, c.user!.email)),
 

@@ -119,6 +119,8 @@ export interface PlatformDeps {
   webauthn?: { rpId?: string; origins?: string[] };
   /** staff must use a second factor (2-step code or passkey) to use the back office */
   requireStaffMfa?: boolean;
+  /** a local test server (TEST_TOOLS=on): back office tools that bend time, like drawing the raffle now. Never on a public server. */
+  testTools?: boolean;
 }
 
 export type Permission = 'read' | 'operators:write' | 'games:write' | 'players:write' | 'wallet:adjust' | 'admins:write' | 'settings:write' | 'rgs:write' | 'marketing:write';
@@ -530,7 +532,7 @@ export class Platform {
   /** listeners for live events (big wins, rounds) */
   private listeners = new Set<(e: { type: 'round'; round: Round }) => void>();
 
-  private opts: { publicUrl?: string; playerAuth?: boolean; sessionSecret?: string; breachCheck?: boolean; webauthn?: { rpId?: string; origins?: string[] }; requireStaffMfa?: boolean };
+  private opts: { publicUrl?: string; playerAuth?: boolean; sessionSecret?: string; breachCheck?: boolean; webauthn?: { rpId?: string; origins?: string[] }; requireStaffMfa?: boolean; testTools?: boolean };
   constructor(deps: PlatformDeps) {
     this.store = cachedReads(deps.store);
     this.books = deps.books;
@@ -539,7 +541,7 @@ export class Platform {
     this.now = deps.now ?? Date.now;
     this.launchBase = deps.launchBase ?? '';
     this.fetchImpl = deps.fetch ?? ((...a: Parameters<typeof fetch>) => globalThis.fetch(...a));
-    this.opts = { publicUrl: deps.publicUrl, playerAuth: deps.playerAuth, sessionSecret: deps.sessionSecret, breachCheck: deps.breachCheck, webauthn: deps.webauthn, requireStaffMfa: deps.requireStaffMfa };
+    this.opts = { publicUrl: deps.publicUrl, playerAuth: deps.playerAuth, sessionSecret: deps.sessionSecret, breachCheck: deps.breachCheck, webauthn: deps.webauthn, requireStaffMfa: deps.requireStaffMfa, testTools: deps.testTools };
     // every settled real-money round becomes a webhook event (and a big-win event when it is one)
     this.onEvent((e) => void this.onRound(e.round).catch(() => undefined));
   }
@@ -3704,29 +3706,61 @@ export class Platform {
     const no = Math.round((drawAt - next(Platform.RAFFLE_EPOCH)) / W) + 1;
     return { drawAt, opensAt: drawAt - W, no, day: new Date(drawAt).toISOString().slice(0, 10) };
   }
-  /** this week's draw, made the first time it's looked at (its seed fixed then); an open draw follows the settings */
+  /**
+   * The current draw: the open one if there is one (it keeps its time: a new draw day or time applies from the
+   * next draw), else the next draw after the last one, made the first time it's looked at (its seed fixed then).
+   * An open draw follows the prize, winners and wager-per-ticket settings.
+   */
   private async raffleRecord(operatorId: string, pr: Promos, at = this.now()): Promise<RaffleDraw> {
-    const slot = this.raffleSlot(pr, at);
-    const id = `${operatorId}:raffle-${slot.day}`;
     const rf = pr.raffle;
-    const have = await this.store.get('raffles', id);
-    if (have && (have.status === 'drawn' || (have.prizeUsd === rf.prizeUsd && have.winners === rf.winners && have.perTicketUsd === rf.perTicketUsd))) return have;
-    return this.withLock('raffle:' + id, async () => {
-      const again = await this.store.get('raffles', id);
-      if (again) {
-        if (again.status === 'drawn') return again;
+    const sync = async (r: RaffleDraw) => {
+      if (r.prizeUsd === rf.prizeUsd && r.winners === rf.winners && r.perTicketUsd === rf.perTicketUsd) return r;
+      return this.withLock('raffle:' + r.id, async () => {
+        const again = (await this.store.get('raffles', r.id))!;
+        if (again.status !== 'open') return again;
         const synced = { ...again, prizeUsd: rf.prizeUsd, winners: rf.winners, perTicketUsd: rf.perTicketUsd };
         await this.store.put('raffles', synced);
         return synced;
-      }
+      });
+    };
+    const open = ((await this.store.list('raffles', { where: { operatorId, status: 'open' } as Partial<RaffleDraw>, limit: 5 })) as RaffleDraw[]).sort((a, b) => a.drawAt - b.drawAt);
+    if (open[0]) return sync(open[0]);
+    return this.withLock('raffle:new:' + operatorId, async () => {
+      const again = ((await this.store.list('raffles', { where: { operatorId, status: 'open' } as Partial<RaffleDraw>, limit: 5 })) as RaffleDraw[]).sort((a, b) => a.drawAt - b.drawAt);
+      if (again[0]) return again[0];
+      const last = ((await this.store.list('raffles', { where: { operatorId } as Partial<RaffleDraw>, desc: true, limit: 1 })) as RaffleDraw[])[0];
+      const slot = this.raffleSlot(pr, Math.max(at, last?.drawAt ?? 0));
+      // a draw already made for that day (a test draw run early): the next one that day gets its own id
+      let day = slot.day;
+      for (let i = 2; await this.store.get('raffles', `${operatorId}:raffle-${day}`); i++) day = `${slot.day}-${i}`;
       const serverSeed = randomHex(32);
       const r: RaffleDraw = {
-        id, operatorId, no: slot.no, day: slot.day, opensAt: slot.opensAt, drawAt: slot.drawAt, status: 'open',
+        id: `${operatorId}:raffle-${day}`, operatorId, no: Math.max(slot.no, (last?.no ?? 0) + 1), day, opensAt: Math.max(slot.opensAt, last?.drawAt ?? 0), drawAt: slot.drawAt, status: 'open',
         prizeUsd: rf.prizeUsd, winners: rf.winners, perTicketUsd: rf.perTicketUsd, sold: 0, serverSeed, serverSeedHash: await sha256Hex(serverSeed),
       };
       await this.store.put('raffles', r);
       return r;
     });
+  }
+  /**
+   * A local test server only: draw this week's raffle in `minutes` (0 = now, 5 = after the 5-minute call), so the
+   * whole flow can be watched without waiting for the real draw time.
+   */
+  async raffleTestDraw(minutes: number, by: string) {
+    if (!this.opts.testTools) throw new PlatformError('FORBIDDEN', 'Only on a local test server (TEST_TOOLS=on)');
+    const pr = await this.promos();
+    const r = await this.raffleRecord('house', pr);
+    const drawAt = this.now() + Math.max(0, Math.min(60, Number(minutes) || 0)) * 60_000 + (minutes > 0 ? 2_000 : 0);
+    await this.withLock('raffle:' + r.id, async () => {
+      const again = (await this.store.get('raffles', r.id))!;
+      if (again.status !== 'open') throw new PlatformError('BAD_REQUEST', 'That draw is already drawn');
+      const { calledAt: _c, ...rest } = again;
+      await this.store.put('raffles', { ...rest, drawAt });
+    });
+    await this.audit(by, 'raffle.testDraw', r.id, { minutes });
+    if (!minutes) await this.drawRaffles(true);
+    else this.raffleLook = 0;
+    return { drawAt };
   }
   /** what a player wagered with real money between two moments, in USD */
   private async wagerUsdBetween(playerId: string, from: number, to: number) {
@@ -3946,6 +3980,7 @@ export class Platform {
     const entries = (await this.store.list('raffleEntries', { where: { operatorId, day: r.day } as Partial<RaffleEntry>, limit: 100_000 })) as RaffleEntry[];
     const top = entries.sort((a, b) => b.tickets.length - a.tickets.length).slice(0, 50);
     return {
+      testTools: !!this.opts.testTools,
       draw: { ...r, serverSeed: undefined }, players: entries.length, free: entries.filter((e) => e.free).length,
       top: await Promise.all(top.map(async (e) => ({ playerId: e.playerId, name: await this.shownName(e.playerId), tickets: e.tickets.length, free: e.free }))),
     };
