@@ -4042,6 +4042,47 @@ export class Platform {
     if (p && past[0]) lastMine = (await this.store.get('raffleEntries', `${past[0].id}:${p.id}`))?.tickets;
     return { enabled: rf.enabled, freeTicket: rf.freeTicket, draw: this.raffleView(draw), me, last: past.map((r) => this.raffleView(r)), won, lastMine: lastMine ?? [] };
   }
+  /**
+   * The welcome-back check-in: where the player stands now (VIP, today's race, raffle tickets, today's mission, what
+   * they can claim) and what happened since `since` (their last visit): a raffle drawn, yesterday's race, tips in,
+   * new games. One call, so the pop-up opens with everything at once.
+   */
+  async checkIn(operatorId: string, externalId: string, currency: string, since: number) {
+    const now = this.now();
+    const from = Number.isFinite(since) && since > 0 && since < now ? Math.max(since, now - 30 * 86_400_000) : now - 86_400_000;
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const fx = (await this.settings()).fxToUsd[currency] ?? 1;
+    const usd = (m: number) => Math.round(((m * fx) / MICRO) * 100) / 100;
+    const [vip, race, raffle, missions, rewards] = await Promise.all([
+      this.vip(operatorId, externalId, currency),
+      this.race(operatorId, externalId, currency, 1).catch(() => null),
+      this.raffleInfo(operatorId, externalId).catch(() => null),
+      this.missions(operatorId, externalId, currency).catch(() => null),
+      this.rewards(operatorId, externalId, currency).catch(() => []),
+    ]);
+    const today = missions?.days.find((d) => d.day === missions.today);
+    const claim = (rewards as { id: string; name: string; amount: number; readyAt: number; locked?: string }[]).filter((r) => r.amount > 0 && r.readyAt <= now && !r.locked);
+    // since the last visit
+    const drawn = raffle?.last.filter((d) => (d.drawnAt ?? d.drawAt) > from) ?? [];
+    const tips = ((await this.store.list('events', { where: { playerId: p.id, type: 'tip.received' } as Partial<PlayerEvent>, from, desc: true, limit: 20 })) as PlayerEvent[])
+      .map((e) => ({ from: String((e.data as { fromName?: string }).fromName ?? 'Someone'), amountUsd: Number((e.data as { amountUsd?: number }).amountUsd ?? 0), at: e.at }));
+    const games = (await this.games()).filter((g) => g.status === 'live' && Date.parse(g.releasedAt) > from).map((g) => g.id);
+    return {
+      name: p.name ?? p.externalId,
+      since: from,
+      vip: { level: vip.level.name, tier: vip.level.tier, next: vip.next?.name ?? null, progress: vip.progress, rakeback: vip.rakeback },
+      race: race ? { name: race.name, poolUsd: race.poolUsd, paid: race.paid, racers: race.racers, endsAt: race.endsAt, cutUsd: race.cutUsd, rank: race.me.rank, wageredUsd: race.me.wageredUsd, prizeUsd: race.me.prizeUsd, yesterday: race.yesterday ?? null } : null,
+      raffle: raffle?.enabled ? { no: raffle.draw.no, drawAt: raffle.draw.drawAt, prizeUsd: raffle.draw.prizeUsd, tickets: (raffle.me?.tickets as number[] | undefined)?.length ?? 0, canClaimFree: !!raffle.me?.canClaimFree, toNextUsd: Number(raffle.me?.toNextUsd ?? 0) } : null,
+      mission: today ? { title: today.title, have: today.have, need: today.need, unit: today.unit, state: today.state, gameId: today.gameId ?? null, reward: today.reward.type === 'cash' ? { type: 'cash' as const, usd: today.reward.usd } : { type: 'spins' as const, count: today.reward.count, gameName: today.reward.gameName } } : null,
+      claim: claim.map((r) => ({ id: r.id, name: r.name, usd: usd(r.amount) })),
+      claimUsd: Math.round(claim.reduce((a, r) => a + usd(r.amount), 0) * 100) / 100,
+      happened: {
+        draws: drawn.map((d) => ({ no: d.no, winners: d.winners, prizeUsd: d.prizeUsd, won: raffle!.won.filter((w) => w.no === d.no).reduce((a, w) => a + w.amountUsd, 0) })),
+        tips,
+        games,
+      },
+    };
+  }
   /** claim this week's free ticket (signed-in, email confirmed, not on a break) */
   async raffleClaimFree(operatorId: string, externalId: string) {
     const pr = await this.promos();

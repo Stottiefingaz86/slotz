@@ -150,7 +150,12 @@ def collage(bg, color, items):
     return c
 
 
+SKIP: set = set()
+
+
 def save(c, name):
+    if name in SKIP:
+        return
     OUT.mkdir(parents=True, exist_ok=True)
     c.convert('RGB').save(OUT / f'{name}.jpg', quality=88)
     print('wrote', name)
@@ -159,10 +164,39 @@ def save(c, name):
 KING = {'src': LOBBY / 'thunder-wheel/banner.png', 'crop': (0.4, 0, 1, 1), 'fade': (0.62, 0.98), 'hfade': 0.16}
 DIGBY = {'src': LL / 'digby_cheer.png'}
 
+# painted pack fronts (art/booster-pack-prompts.md): drop the Gemini image at tools/art/packs_src/<id>.png|jpg
+SRC = Path(__file__).resolve().parent / 'packs_src'
+
+
+def painted(pid, focus=(0.5, 0.42)):
+    """a painted 2:3 front, cropped to the pack (hero kept in the upper part) with the bottom darkened for the title"""
+    for ext in ('png', 'jpg', 'jpeg', 'webp'):
+        f = SRC / f'{pid}.{ext}'
+        if f.exists():
+            im = cover(Image.open(f).convert('RGB'), W, H, focus)
+            # the name and label sit in the bottom third: a soft dark ramp keeps them readable on any art
+            ramp = Image.new('L', (1, H))
+            for y in range(H):
+                t = max(0.0, (y / H - 0.58) / 0.42)
+                ramp.putpixel((0, y), int(150 * t * t))
+            ramp = ramp.resize((W, H))
+            dark = Image.new('RGB', (W, H), (8, 9, 12))
+            return Image.composite(dark, im, ramp).convert('RGBA')
+    return None
+
+
 if __name__ == '__main__':
     save(game_pack(LOBBY / 'thunder-wheel/tile.png', PM / 'logo.png', PM / 'bg_tall.jpg', (38, 18, 70), 470, 520), 'power-monger')
     save(game_pack(LOBBY / 'lantern-lode/tile.png', LL / 'logo.png', LL / 'bg_portrait.jpg', (40, 24, 14), 480, 520), 'lantern-lode')
 
+    # painted fronts win where they exist (Power Monger keeps its own)
+    done = set()
+    for pid in ('starter', 'lantern-lode', 'bonus-buy', 'mega-bonus'):
+        im = painted(pid)
+        if im is not None:
+            save(im, pid)
+            done.add(pid)
+    SKIP.update(done)
     # mixed packs: both heroes with their treasure, title set by the page
     save(collage(LL / 'bg_portrait.jpg', (20, 184, 166), [
         {'src': PM / 'H1.png', 'w': 250, 'x': 0.29, 'y': 0.31, 'rot': -8},

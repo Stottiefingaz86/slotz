@@ -31,6 +31,7 @@ const raceShort = () => raceName(racePool()).replace(' Race', '');
 const raceFull = () => `$${racePool().toLocaleString('en-US')}`;
 import { PH, PH_VIEWBOX } from './icons.gen';
 import { SOLAR } from './icons.solar';
+import { checkInAfterSignIn, checkInOnLoad, initCheckIn } from './checkin.js';
 import { openWallet, setCashInfo, setWalletPayments, type CashInfo as WalletCashInfo, type WalletCtx } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
@@ -952,7 +953,9 @@ function signIn(mode: 'in' | 'up') {
     renderContent();
     renderTop();
     void refreshBalance();
-    toast(`Welcome back${prefs.nick ? `, ${prefs.nick}` : ''}!`, 'user', { title: 'Welcome' });
+    // the check-in pop-up says welcome back, with where they stand; the toast only where there's no account to show
+    if (REAL) checkInAfterSignIn();
+    else toast(`Welcome back${prefs.nick ? `, ${prefs.nick}` : ''}!`, 'user', { title: 'Welcome' });
   };
   panel.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -6251,6 +6254,32 @@ async function boot() {
     playing: () => document.body.classList.contains('playing'),
     note: (id, title, body) => addNote({ id, kind: 'promo', title, body, go: 'data-view="raffle"' }),
   });
+  initCheckIn({
+    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    esc,
+    svg,
+    badge: (t) => badge(t, 'md'),
+    modal,
+    who: () => state.player,
+    signedIn: () => REAL && signedIn(),
+    busy: () => !!current || !!document.querySelector('body > .modal, .pk-ov, .gt') || document.body.classList.contains('rz-on'),
+    games: () => state.games.filter((g) => g.status === 'live').map((g) => ({ id: g.id, name: g.name, thumb: g.thumb, tile: g.tile })),
+    recent: () => state.recent,
+    picks: () => trendingOrder(state.games.filter((g) => g.status === 'live')).map((g) => g.id),
+    notesSince: (t) => notes().filter((n) => n.at > t).map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, at: n.at, go: n.go })),
+    unread: () => notes().filter((n) => n.at > seenAt()).length,
+    // a lobby link, done the way the page does it: a stand-in element with the same attribute, clicked
+    act: (attr, value) => {
+      const b = document.createElement('button');
+      b.hidden = true;
+      b.setAttribute(attr, value ?? '');
+      document.body.appendChild(b);
+      b.click();
+      b.remove();
+    },
+  });
+  // back after a while: the check-in (it waits for anything else on screen)
+  checkInOnLoad();
   initRace({
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     esc,
