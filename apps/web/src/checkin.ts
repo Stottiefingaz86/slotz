@@ -14,7 +14,7 @@ type Res = {
   mission: { title: string; have: number; need: number; unit: 'usd' | 'count'; state: string; gameId: string | null; reward: { type: 'cash'; usd: number } | { type: 'spins'; count: number; gameName: string } } | null;
   claim: { id: string; name: string; usd: number }[];
   claimUsd: number;
-  happened: { draws: { no: number; winners: number; prizeUsd: number; won: number }[]; tips: { from: string; amountUsd: number; at: number }[]; games: string[] };
+  happened: { draws: { no: number; winners: number; prizeUsd: number; won: number }[]; tips: { from: string; amountUsd: number; at: number }[]; games: string[]; tours?: { name: string; rank: number; prizeUsd: number; at: number }[] };
 };
 type Game = { id: string; name: string; thumb?: string; tile?: string };
 type Note = { id: string; kind?: string; title: string; body: string; at: number; go?: string };
@@ -195,13 +195,17 @@ function render(d: Res, since: number) {
   const y = d.race?.yesterday;
   if (y && y.rank && Date.now() - since > 3_600_000)
     items.push({ at: Date.now() - 2, act: 'data-view', val: 'races', html: `<span class="ci-dot ${y.prizeUsd ? 'win' : ''}">${svg('races')}</span><span><b>Yesterday’s race: ${ord(y.rank)}</b><small>${y.prizeUsd ? `You won ${usd(y.prizeUsd, true)}` : 'Outside the prizes this time'}</small></span>` });
+  // tournaments they played that finished while they were away: where they came, and the prize if they won one
+  for (const t of d.happened.tours ?? [])
+    items.push({ at: t.at, act: 'data-view', val: 'tournaments', html: `<span class="ci-dot ${t.prizeUsd ? 'win' : ''}">${svg('trophy')}</span><span><b>${t.prizeUsd ? `You won ${usd(t.prizeUsd, true)} in ${esc(t.name)}` : `${esc(t.name)}: you finished ${ord(t.rank)}`}</b><small>${t.prizeUsd ? `Finished ${ord(t.rank)}. It’s in your balance.` : 'The top 10 share the pool. See the next one'}</small></span>` });
   for (const t of d.happened.tips) items.push({ at: t.at, html: `<span class="ci-dot win">${svg('gift')}</span><span><b>${esc(t.from)} tipped you ${usd(t.amountUsd, true)}</b><small>${ago(t.at)}</small></span>` });
   for (const id of d.happened.games.slice(0, 4)) {
     const g = byId(id);
     if (g) items.push({ at: Date.now() - 3, act: 'data-play', val: id, html: `<span class="ci-dot img">${art(g)}</span><span><b>New game: ${esc(g.name)}</b><small>Out while you were away. Tap to play</small></span>` });
   }
   // a new game's bell note is the same news as the "New" line above: show it once
-  for (const n of notes.filter((x) => !x.id.startsWith('launch-')).slice(0, 6)) {
+  // a tournament result's bell note is the same news as its line above: show it once
+  for (const n of notes.filter((x) => !x.id.startsWith('launch-') && x.kind !== 'tour').slice(0, 6)) {
     const m = /^(data-[\w-]+)(?:="([^"]*)")?$/.exec(n.go ?? '');
     items.push({ at: n.at, act: m ? m[1] : 'data-notes', val: m ? m[2] : undefined, html: `${m?.[1] === 'data-play' && byId(m[2] ?? '') ? `<span class="ci-dot img">${art(byId(m[2] ?? '')!)}</span>` : `<span class="ci-dot k-${esc(n.kind ?? 'note')}">${svg(NOTE_ICON[n.id.startsWith('raffle-') ? 'raffle' : n.kind ?? ''] ?? 'bell')}</span>`}<span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>` });
   }

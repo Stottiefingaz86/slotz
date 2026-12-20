@@ -2614,6 +2614,93 @@ function bindBetFilters(playerId: string) {
   );
   void loadBets();
 }
+/** 1st, 2nd, 3rd, 11th, 21st */
+const ordinalOf = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+
+// ---------------------------------------------------------------- Player 360 → Timeline
+type TlRow = { id: string; at: number; group: string; label: string; detail: string; amount?: number; currency?: string; roundId?: string; by?: string; e?: PlayerEvent };
+const TL_GROUPS: [string, string][] = [['', 'Everything'], ['Money', 'Money'], ['Play', 'Play'], ['Loyalty', 'Rewards'], ['Account', 'Account'], ['Messages', 'Messages'], ['Chat', 'Chat'], ['Staff', 'Staff'], ['Lobby', 'Browsing']];
+const tlF = { player: '', q: '', from: '', to: '', group: '', rounds: false };
+let tlRows: TlRow[] = [];
+let tlNext: number | null = null;
+function bindTimeline(id: string, name: string) {
+  if (tlF.player !== id) Object.assign(tlF, { player: id, q: '', from: '', to: '', group: '', rounds: false });
+  const form = $<HTMLFormElement>('[data-tlf]');
+  const read = () => {
+    const f = new FormData(form);
+    tlF.q = String(f.get('q') ?? '').trim();
+    tlF.from = String(f.get('from') ?? '');
+    tlF.to = String(f.get('to') ?? '');
+    tlF.rounds = f.get('rounds') === 'on';
+  };
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    read();
+    void loadTimeline(id, false);
+  });
+  form.querySelector<HTMLInputElement>('[name="rounds"]')!.addEventListener('change', () => {
+    read();
+    void loadTimeline(id, false);
+  });
+  $('[data-page]').querySelectorAll<HTMLElement>('[data-tlg]').forEach((b) =>
+    b.addEventListener('click', () => {
+      tlF.group = b.dataset.tlg ?? '';
+      $('[data-page]').querySelectorAll<HTMLElement>('[data-tlg]').forEach((x) => x.classList.toggle('on', x === b));
+      read();
+      void loadTimeline(id, false);
+    }),
+  );
+  $('[data-tl-csv]').addEventListener('click', () => {
+    const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [['When', 'Group', 'What', 'Detail', 'Amount', 'Round', 'By'].join(',')].concat(
+      tlRows.map((r) => [new Date(r.at).toISOString(), r.group, tlLabel(r), tlDetail(r), r.amount != null ? (r.amount / M).toFixed(2) : '', r.roundId ?? '', r.by ?? ''].map((x) => cell(String(x))).join(',')),
+    );
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    a.download = `${slugify(name) || 'player'}-timeline.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  void loadTimeline(id, false);
+}
+const tlLabel = (r: TlRow) => (r.e ? eventTypes[r.e.type]?.label ?? r.e.type : r.group === 'Staff' || r.group === 'Account' ? actionName(r.label) : r.label);
+const tlDetail = (r: TlRow) => (r.e ? eventDetail(r.e) : r.detail);
+async function loadTimeline(id: string, more: boolean) {
+  const box = $('[data-tl]');
+  const ts = (v: string, end = false) => (v ? new Date(v).getTime() + (end ? 59_999 : 0) : undefined);
+  if (!more) box.innerHTML = '<div class="empty small">Loading the timeline…</div>';
+  let r: { rows: TlRow[]; next: number | null };
+  try {
+    const to = ts(tlF.to, true);
+    r = await call('playerTimeline', { id, group: tlF.group || undefined, q: tlF.q || undefined, from: ts(tlF.from), before: more ? tlNext ?? undefined : to ? to + 1 : undefined, rounds: tlF.rounds, limit: 150 });
+  } catch (er) {
+    box.innerHTML = `<div class="empty small">${esc(errMsg(er))}</div>`;
+    return;
+  }
+  if (!box.isConnected) return;
+  tlRows = more ? tlRows.concat(r.rows) : r.rows;
+  tlNext = r.next;
+  const filtered = !!(tlF.q || tlF.from || tlF.to || tlF.group);
+  // one row per thing that happened; a day line whenever the date changes, so "what happened on Tuesday night" is a scroll away
+  let lastDay = '';
+  const body = tlRows
+    .map((x) => {
+      const day = new Date(x.at).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const head = day !== lastDay ? `<tr class="tl-day"><td colspan="5">${esc(day)}</td></tr>` : '';
+      lastDay = day;
+      const amt = x.amount != null ? `<span class="${x.amount < 0 ? 'neg' : 'pos'}">${x.amount < 0 ? '−' : '+'}${money(Math.abs(x.amount), x.currency ?? 'USD')}</span>` : '';
+      const round = x.roundId ? `<button type="button" class="btn ghost xs" data-round="${esc(x.roundId)}">Round</button>` : '';
+      return `${head}<tr><td class="nowrap muted" title="${esc(dateTime(x.at))}">${new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td><td><span class="ev-k g-${esc(x.group.toLowerCase())}">${esc(tlLabel(x))}</span></td><td class="small">${esc(tlDetail(x))}${x.by ? ` <span class="muted">· by ${esc(x.by)}</span>` : ''}</td><td class="r num">${amt}</td><td class="r">${round}</td></tr>`;
+    })
+    .join('');
+  box.innerHTML = tlRows.length
+    ? `<table class="tbl tl-tbl"><thead><tr><th>Time</th><th>What</th><th>Detail</th><th class="r">Amount</th><th></th></tr></thead><tbody>${body}</tbody></table>
+      <div class="pager"><span class="muted small">${num(tlRows.length)} ${tlRows.length === 1 ? 'entry' : 'entries'}${filtered ? ' match' : ''}${tlF.rounds ? '' : '. Rounds are hidden: tick “Every round too”, or use the Bets tab'}</span>${tlNext ? '<button type="button" class="btn ghost sm" data-tl-more>Load older</button>' : ''}</div>`
+    : `<div class="empty small">${filtered ? 'Nothing matches. Try fewer words, or clear the dates.' : 'Nothing recorded yet.'}</div>`;
+  box.querySelector('[data-tl-more]')?.addEventListener('click', () => void loadTimeline(id, true));
+  bindRoundClicks();
+}
+
 async function loadBets() {
   const box = $('[data-bets]');
   const size = 50;
@@ -3153,31 +3240,77 @@ X-Signature: hex(HMAC_SHA256(secret, ts + "." + body))
 
 // ------------------------------------------------------------------ players
 
+/** Players: the views staff ask for, each with what the account is worth and how it's going */
+const PLAYER_VIEWS: [string, string, string][] = [
+  ['recent', 'Recently seen', 'Everyone, the most recently active first.'],
+  ['newest', 'Newest', 'Latest sign-ups first.'],
+  ['oldest', 'Oldest', 'The longest-standing accounts first.'],
+  ['valuable', 'Most valuable', 'What the casino has made from them after bonuses (NGR), highest first.'],
+  ['winning', 'Doing well', 'Up overall, bonuses counted: biggest winners first. Worth a look for bonus abuse or advantage play.'],
+  ['struggling', 'Having a hard time', 'Lost the most over the last 7 days. Check in on them: suggest play limits or a break. Never send them bonuses to keep them playing.'],
+  ['churning', 'Churning', 'Deposited before, quiet for 7 to 90 days. The most they deposited first.'],
+];
+type BoardRow = Player & { tags?: string[]; stats: { depositsUsd: number; deposits: number; lastDepositAt: number | null; wageredUsd: number; rounds: number; playerNetUsd: number; ngrUsd: number; vip: string; lastSeenAt: number | null; quietDays: number | null; lost7Usd: number; deposits7: number; trend: number[]; country?: string } };
 async function playersPage(q: URLSearchParams) {
   title('Players');
   const search = q.get('q') ?? '';
   const op = q.get('op') ?? '';
   const off = Number(q.get('o') ?? 0);
+  const view = PLAYER_VIEWS.some(([k]) => k === q.get('v')) ? q.get('v')! : 'recent';
   // the Real Site lists accounts (registered and test); visitors who only tried games are behind a toggle
   const guests = q.get('g') === '1' || siteMode() !== 'real';
-  const r = await call<{ total: number; rows: Player[] }>('players', { q: search || undefined, operatorId: op || (ONE_OP ? 'house' : undefined), accountsOnly: !guests || undefined, limit: 50, offset: off });
+  const r = await call<{ total: number; counts: Record<string, number>; kpis: { accounts: number; active7: number; depositors: number; ngrUsd: number }; rows: BoardRow[]; days: number[] }>('playersBoard', { q: search || undefined, operatorId: op || (ONE_OP ? 'house' : undefined), accountsOnly: !guests || undefined, view, limit: 50, offset: off });
+  const href = (o: { v?: string; o?: number; g?: boolean } = {}) => `#/players?v=${o.v ?? view}&q=${encodeURIComponent(search)}&op=${op}&g=${(o.g ?? guests) ? '1' : '0'}${o.o ? `&o=${o.o}` : ''}`;
+  const signed = (v: number) => `<span class="${v < 0 ? 'neg' : v > 0 ? 'pos' : 'muted'}">${v < 0 ? '−' : v > 0 ? '+' : ''}${usd(Math.abs(v) * M, true)}</span>`;
+  const spark = (v: number[]) => {
+    if (!v.some((x) => x > 0)) return '<span class="plr-flat"></span>';
+    const mx = Math.max(...v);
+    const pts = v.map((x, i) => `${((i / Math.max(1, v.length - 1)) * 100).toFixed(1)},${(22 - (x / mx) * 20).toFixed(1)}`).join(' ');
+    return `<svg class="gp-spark plr-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-label="Turnover, last 14 days"><polyline points="${pts}"/></svg>`;
+  };
+  // the one figure a view is about, shown beside the rest
+  const extra = view === 'struggling' ? ['Lost, 7 days', (x: BoardRow) => `<b class="neg">${usd(x.stats.lost7Usd * M, true)}</b>${x.stats.deposits7 ? `<small class="muted">${x.stats.deposits7} deposit${x.stats.deposits7 === 1 ? '' : 's'}</small>` : ''}`] as const
+    : view === 'churning' ? ['Quiet for', (x: BoardRow) => `<b>${x.stats.quietDays} days</b><small class="muted">last deposit ${x.stats.lastDepositAt ? ago(x.stats.lastDepositAt) : '—'}</small>`] as const
+    : null;
+  const cur = PLAYER_VIEWS.find(([k]) => k === view)!;
+  const tag = (t: string) => (t === 'shared-device' ? ' <span class="pill warn" title="Shares a browser with another account: sits out rain until checked in Player 360">Shared device</span>' : t === 'device-ok' ? '' : ` <span class="tag">#${esc(t)}</span>`);
   page(`
+    <section class="kpis four">
+      <div class="kpi"><span>${guests ? 'Players' : 'Accounts'}</span><b>${num(r.kpis.accounts)}</b><span class="delta muted">${num(r.kpis.depositors)} have deposited</span></div>
+      <div class="kpi"><span>Active this week</span><b>${num(r.kpis.active7)}</b><span class="delta muted">seen in the last 7 days</span></div>
+      <div class="kpi"><span>Having a hard time</span><b class="${r.counts.struggling ? 'warn' : ''}">${num(r.counts.struggling ?? 0)}</b><span class="delta muted">lost money in the last 7 days</span></div>
+      <div class="kpi"><span>Casino net (NGR)</span><b class="${r.kpis.ngrUsd < 0 ? 'neg' : 'pos'}">${usd(r.kpis.ngrUsd * M, true)}</b><span class="delta muted">all accounts, after bonuses</span></div>
+    </section>
     <form class="toolbar" data-ps>
-      <input name="q" type="search" placeholder="Search by player id, email or username" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" value="${esc(search)}" style="min-width:300px">
+      <input name="q" type="search" placeholder="Search by username, email, player id or #tag" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" value="${esc(search)}" style="min-width:300px">
       ${ONE_OP ? '' : `<select name="op"><option value="">All operators</option>${operators.map((o) => `<option value="${esc(o.id)}" ${o.id === op ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`}
-      <button class="btn ghost sm">Search</button><span class="muted small">${num(r.total)} ${siteMode() === 'real' && !guests ? 'accounts' : 'players'}</span>
-      ${siteMode() === 'real' ? `<a class="btn ghost sm" href="#/players?q=${encodeURIComponent(search)}&op=${op}&g=${guests ? '0' : '1'}">${guests ? 'Accounts only' : 'Include visitors'}</a>` : ''}
+      <button class="btn ghost sm">Search</button>
+      ${siteMode() === 'real' ? `<a class="btn ghost sm" href="${href({ g: !guests, o: 0 })}">${guests ? 'Accounts only' : 'Include visitors'}</a>` : ''}
       ${can('players:write') ? '<button class="btn gold sm" type="button" data-newtest style="margin-left:auto">New test account</button>' : ''}
     </form>
-    <div class="card"><table class="tbl click"><thead><tr><th>Player</th><th>Email</th><th>Operator</th><th>Country</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>
-    ${r.rows.length ? '' : `<tr><td colspan="7" class="muted">No players yet. Players appear here when they register on the site, or make a test account.</td></tr>`}
-    ${r.rows.map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}"><td class="mono">${esc(p.name ?? p.externalId)}${p.test ? ' <span class="pill">test</span>' : ''}${((p as Player & { tags?: string[] }).tags ?? []).map((t) => (t === 'shared-device' ? ' <span class="pill warn" title="Shares a browser with another account: sits out rain until checked in Player 360">Shared device</span>' : t === 'device-ok' ? '' : ` <span class="tag">#${esc(t)}</span>`)).join('')}</td><td>${esc(p.email ?? '—')}</td><td>${esc(opName(p.operatorId))}</td><td>${esc(p.country ?? '—')}</td><td class="muted">${new Date(p.createdAt).toLocaleDateString('en-GB')}</td><td class="muted">${ago(p.lastSeenAt)}</td><td>${p.blocked ? statusPill('blocked') : statusPill('active')}</td></tr>`).join('')}
+    <div class="plr-head"><div class="seg plr-views">${PLAYER_VIEWS.map(([k, l]) => `<a href="${href({ v: k, o: 0 })}" class="${k === view ? 'on' : ''}">${l} <small>${num(r.counts[k] ?? 0)}</small></a>`).join('')}</div>
+    <p class="muted small plr-why">${esc(cur[2])}</p></div>
+    <div class="card"><table class="tbl click plr-tbl"><thead><tr><th>Player</th><th>Joined</th><th>Last seen</th>${extra ? `<th class="r">${extra[0]}</th>` : ''}<th class="r">Deposited</th><th class="r">Wagered</th><th class="r">Player is</th><th class="r">Casino net</th><th>VIP</th><th>Last 14 days</th></tr></thead><tbody>
+    ${r.rows.length ? '' : `<tr><td colspan="${extra ? 9 : 8}" class="muted">${search ? 'No players match that search.' : view === 'recent' ? 'No players yet. Players appear here when they register on the site, or make a test account.' : 'Nobody in this view right now.'}</td></tr>`}
+    ${r.rows
+      .map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}">
+        <td><div class="plr-who"><b>${esc(p.name ?? p.externalId ?? p.id.split(':').slice(1).join(':'))}</b>${p.blocked ? ' <span class="pill bad">Blocked</span>' : ''}${p.test ? ' <span class="pill">test</span>' : ''}${(p.tags ?? []).map(tag).join('')}<small class="muted">${esc([p.email ?? 'Visitor, no account', p.country ?? p.stats.country].filter(Boolean).join(' · '))}</small></div></td>
+        <td class="nowrap muted">${new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+        <td class="nowrap muted">${p.stats.lastSeenAt ? ago(p.stats.lastSeenAt) : '—'}</td>
+        ${extra ? `<td class="r num plr-x">${extra[1](p)}</td>` : ''}
+        <td class="r num">${p.stats.depositsUsd ? `${usd(p.stats.depositsUsd * M, true)}<small class="muted">${p.stats.deposits}×</small>` : '<span class="muted">—</span>'}</td>
+        <td class="r num">${p.stats.wageredUsd ? usd(p.stats.wageredUsd * M, true) : '<span class="muted">—</span>'}</td>
+        <td class="r num" title="What they're up or down, bonuses counted">${p.stats.wageredUsd || p.stats.playerNetUsd ? signed(p.stats.playerNetUsd) : '<span class="muted">—</span>'}</td>
+        <td class="r num" title="What the casino has made from them, after bonuses">${p.stats.wageredUsd || p.stats.ngrUsd ? signed(p.stats.ngrUsd) : '<span class="muted">—</span>'}</td>
+        <td class="nowrap ${p.stats.wageredUsd ? '' : 'muted'}">${esc(p.stats.vip)}</td>
+        <td>${spark(p.stats.trend)}</td></tr>`)
+      .join('')}
     </tbody></table>
-    ${pager(r.total, off, (o) => `#/players?q=${encodeURIComponent(search)}&op=${op}&o=${o}`)}</div>`);
+    ${pager(r.total, off, (o) => href({ o }))}</div>`);
   $('[data-ps]').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
-    location.hash = `#/players?q=${encodeURIComponent(String(f.get('q')))}&op=${f.get('op')}`;
+    location.hash = `#/players?v=${view}&q=${encodeURIComponent(String(f.get('q')))}&op=${f.get('op') ?? ''}&g=${guests ? '1' : '0'}`;
   });
   $('[data-newtest]')?.addEventListener('click', () => {
     const { panel, close } = modal(`<span class="kicker">Players</span><h2>New test account</h2>
@@ -3220,7 +3353,9 @@ type P360 = {
   money: { deposits: number; depositCount: number; firstDepositAt: number | null; lastDepositAt: number | null; bonuses: number; bonusBy: Record<string, number>; staffAdjust: number; freeSpinWins: number };
   play: { rounds: number; stake: number; won: number; ggr: number; ngr: number; best: number; lastPlayedAt: number | null; byGame: { gameId: string; rounds: number; stake: number; win: number }[] };
   security: { tfa: boolean; lockedUntil: number | null; verified: boolean };
-  txs: { id: string; type: string; amount: number; currency: string; balanceAfter?: number; status: string; createdAt: number; note?: string; roundId?: string }[];
+  txs: P360Tx[];
+  moneyTxs: P360Tx[];
+  tours: { id: string; name: string; kind: string; state: string; startsAt: number | null; endsAt: number | null; joinedAt: number; paidUsd: number; rebuys: number; rank: number | null; prizeUsd: number | null; settledAt: number | null }[];
   rounds: Round[];
   grants: FreeRoundGrant[];
   audit: { id: string; at: number; actor: string; action: string; detail?: Record<string, unknown> }[];
@@ -3230,6 +3365,9 @@ type P360 = {
   pending: { id: string; method: string; coin?: string; network?: string; amountUsd: number; createdAt: number }[];
   refunded: string[];
 };
+type P360Tx = { id: string; type: string; amount: number; currency: string; balanceAfter?: number; status: string; createdAt: number; note?: string; roundId?: string; label?: string; detail?: string };
+/** Player 360 → Wallet: money in and out only (the default), or every bet and win as well */
+let walletAll = false;
 type ProfileView = Awaited<ReturnType<import('../../../packages/platform/src/platform.js').Platform['profile']>>;
 /** what an audit entry on a player means, in plain words */
 const P_ACTIONS: Record<string, string> = {
@@ -3239,8 +3377,15 @@ const P_ACTIONS: Record<string, string> = {
   'player.tfaOn': 'Turned on two-factor', 'player.tfaOff': 'Turned off two-factor', 'player.unlock': 'Sign-in lock lifted', 'player.resetTfa': 'Two-factor removed by staff',
   'player.signOut': 'Signed out everywhere by staff', 'freeRounds.grant': 'Free spins given', 'wallet.refund': 'Refunded by staff', 'player.deviceOk': 'Shared device checked: looks fine',
   'chat.mute': 'Muted in chat', 'chat.unmute': 'Unmuted in chat', 'chat.autoMute': 'Muted in chat automatically (spam)', 'chat.blocked': 'Chat message stopped',
+  'player.rename': 'Changed their username', 'player.limits': 'Set play limits', 'player.staffLimits': 'Play limits set by staff', 'player.passwordChange': 'Changed their password', 'player.passwordReset': 'Reset their password',
+  'player.resetRequested': 'Asked for a password reset', 'player.resetLink': 'Password reset link sent', 'player.passkeyAdd': 'Added a passkey', 'player.passkeyRemove': 'Removed a passkey', 'player.signOutDevice': 'Signed out a device',
+  'player.signOutOthers': 'Signed out of other devices', 'player.terms': 'Accepted the terms', 'player.unsubscribe': 'Unsubscribed from emails', 'player.export': 'Downloaded their data', 'player.erase': 'Account erased', 'player.delete': 'Account deleted',
+  'vip.setLevel': 'VIP level set by staff', 'wallet.withdrawRequest': 'Asked to withdraw', 'wallet.withdrawCancel': 'Cancelled a withdrawal', 'wallet.withdrawReject': 'Withdrawal rejected', 'cash.request': 'Asked for cash', 'cash.decline': 'Cash request declined',
+  'chat.delete': 'Chat message removed', 'chat.report': 'Reported in chat', 'chat.allowed': 'Chat message allowed', 'round.void': 'Round voided', 'round.complete': 'Round completed by staff', 'raffle.free': 'Free raffle ticket',
 };
-const BONUS_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'daily-bonus': 'Daily Bonus', 'daily-reload': 'Daily Reload', 'weekly-bonus': 'Weekly Cash Drop', 'monthly-bonus': 'Monthly Cash Drop', 'level-up': 'Level-up', commission: 'Referral commission', race: 'Daily Race', rain: 'Chat rain', raffle: 'Weekly Raffle', mission: 'Missions', chest: 'Mission chest' };
+/** an action with no plain name yet: "player.signOutOthers" → "Sign out others" */
+const actionName = (a: string) => P_ACTIONS[a] ?? (a.split(/[.:]/).pop() ?? a).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+const BONUS_NAMES: Record<string, string> = { 'tournament-prize': 'Tournament prizes', rakeback: 'Rakeback', 'daily-bonus': 'Daily Bonus', 'daily-reload': 'Daily Reload', 'weekly-bonus': 'Weekly Cash Drop', 'monthly-bonus': 'Monthly Cash Drop', 'level-up': 'Level-up', commission: 'Referral commission', race: 'Daily Race', rain: 'Chat rain', raffle: 'Weekly Raffle', mission: 'Missions', chest: 'Mission chest' };
 const TX_NAMES: Record<string, string> = { bet: 'Bet', win: 'Win', rollback: 'Refund', deposit: 'Deposit', adjust: 'Credit / adjustment', pack: 'Booster pack', packSell: 'Pack sold back' };
 
 /** a yes/no question in the back office's own dialog (never the browser's) */
@@ -3271,6 +3416,8 @@ function confirmDialog(text: string, yes = 'Confirm') {
 
 /** Player 360: the whole account on one page, with what support and finance can do about it */
 async function playerPage(id: string, tab = 'overview') {
+  // the old Activity tab is part of the Timeline now
+  if (tab === 'activity') tab = 'timeline';
   const d = await call<P360>('player360', { id });
   const p = d.player;
   const cur = p.currency;
@@ -3311,7 +3458,7 @@ async function playerPage(id: string, tab = 'overview') {
     canW ? '<button class="btn ghost sm" data-rglim>Play limits</button>' : '',
     canW ? `<button class="btn sm ${p.blocked ? 'gold' : 'ghost'}" data-block>${p.blocked ? 'Reopen account' : 'Account status'}</button>` : '',
   ].join('');
-  const TABS: [string, string][] = [['overview', 'Overview'], ['txs', 'Wallet'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['bonuses', 'Bonuses'], ['security', `Security${d.security.lockedUntil ? ' <small class="warn">locked</small>' : ''}`], ['activity', `Activity <small>${num(d.events.length)}</small>`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['support', 'Support &amp; chat'], ['history', 'History']];
+  const TABS: [string, string][] = [['overview', 'Overview'], ['timeline', 'Timeline'], ['txs', 'Wallet'], ['bets', `Bets <small>${num(d.play.rounds)}</small>`], ['bonuses', `Bonuses${d.tours.length ? ` <small>${num(d.tours.length)}</small>` : ''}`], ['security', `Security${d.security.lockedUntil ? ' <small class="warn">locked</small>' : ''}`], ['notes', `Notes <small>${(p.notes ?? []).length}</small>`], ['support', 'Support &amp; chat'], ['history', 'History']];
   // what needs a look, in plain words, with the fix next to it
   const alerts: string[] = [];
   if (d.flags.sharedDevice) {
@@ -3359,7 +3506,16 @@ async function playerPage(id: string, tab = 'overview') {
         ${(p.notes ?? []).length ? `<div class="p3-lastnote"><small class="muted">Latest note · ${esc(p.notes!.at(-1)!.by)} · ${ago(p.notes!.at(-1)!.at)}</small><p>${esc(p.notes!.at(-1)!.text)}</p></div>` : ''}
       </div>
     </section>`;
-  const activity = `<div class="card">${eventsTable(d.events, false)}${d.events.length >= 200 ? '<p class="muted small">Latest 200. The full stream is in Player events.</p>' : ''}</div>`;
+  // everything they did and everything that happened to the account, in one list: find what a complaint is about
+  const timeline = `<form class="toolbar tl-bar" data-tlf>
+      <input name="q" type="search" placeholder="Search: a game, a tournament, an amount, a round id…" value="${esc(tlF.q)}" autocomplete="off">
+      <label class="p3-dt"><span>From</span><input type="datetime-local" name="from" value="${esc(tlF.from)}"></label>
+      <label class="p3-dt"><span>To</span><input type="datetime-local" name="to" value="${esc(tlF.to)}"></label>
+      <label class="tl-sw"><input type="checkbox" name="rounds" ${tlF.rounds ? 'checked' : ''}><span>Every round too</span></label>
+      <button class="btn ghost sm">Search</button>
+    </form>
+    <div class="tl-row"><div class="seg tl-groups">${TL_GROUPS.map(([g, l]) => `<button type="button" data-tlg="${g}" class="${g === tlF.group ? 'on' : ''}">${l}</button>`).join('')}</div><button type="button" class="btn ghost sm" data-tl-csv>Download CSV</button></div>
+    <div class="card" data-tl><div class="empty small">Loading the timeline…</div></div>`;
   // bets: filter by game, date and time, win or loss, or part of a round id, to find what a player is asking about
   const bets = `<form class="toolbar p3-bf" data-bf>
       <input name="idLike" placeholder="Round id (or part of it)" value="${esc(betF.idLike)}">
@@ -3374,8 +3530,9 @@ async function playerPage(id: string, tab = 'overview') {
     <div class="card" data-bets><div class="empty small">Loading bets…</div></div>`;
   const canMoney = can('wallet:adjust') && d.walletMode === 'internal';
   const refunded = new Set(d.refunded);
-  const txName = (t: P360['txs'][number]) => (t.type === 'adjust' && /^refund:/.test(t.note ?? '') ? 'Refund by staff' : TX_NAMES[t.type] ?? t.type);
-  const txNote = (t: P360['txs'][number]) => (t.type === 'adjust' && /^refund:/.test(t.note ?? '') ? (t.note ?? '').replace(/^refund:\S+\s*/, '') : t.note ?? (t.roundId ? `round ${t.roundId}` : ''));
+  const txName = (t: P360Tx) => t.label ?? TX_NAMES[t.type] ?? t.type;
+  const txNote = (t: P360Tx) => t.detail ?? t.note ?? (t.roundId ? `round ${t.roundId}` : '');
+  const wRows = walletAll ? d.txs : d.moneyTxs;
   const txs = `<section class="kpis four p3-wallet">
       <div class="kpi"><span>Balance</span><b>${d.balance == null ? '—' : m(d.balance)}</b><span class="delta muted">${d.walletMode === 'seamless' ? 'held by the operator' : 'cash, withdrawable'}</span></div>
       <div class="kpi"><span>On the way</span><b>${usd(d.pending.reduce((a, x) => a + x.amountUsd, 0) * M)}</b><span class="delta muted">${d.pending.length ? `${d.pending.length} deposit${d.pending.length === 1 ? '' : 's'} confirming` : 'nothing pending'}</span></div>
@@ -3383,12 +3540,13 @@ async function playerPage(id: string, tab = 'overview') {
       <div class="kpi"><span>Given by staff</span><b>${m(d.money.staffAdjust)}</b><span class="delta muted">credits, refunds and corrections</span></div>
     </section>
     ${canMoney ? '<div class="p3-wacts"><button class="btn gold sm" data-adjust="give">Give cash</button><button class="btn ghost sm" data-adjust="take">Take cash back</button><span class="muted small">Refund a single bet or pack buy from its row below. Everything is logged with your name and the reason.</span></div>' : d.walletMode === 'seamless' ? '<p class="muted small">This player’s money is held by their casino’s wallet, so changes are made there.</p>' : ''}
-    <div class="card">${d.txs.length ? `<table class="tbl"><thead><tr><th>When</th><th>Type</th><th class="r">Amount</th><th class="r">Balance after</th><th>Note</th><th></th></tr></thead><tbody>${d.txs.map((t) => {
+    <div class="card"><div class="card-h"><h2>${walletAll ? 'Everything, bets and wins included' : 'Money in and out'}</h2><span class="muted small">${walletAll ? 'Latest 200 rows' : 'Deposits, withdrawals, prizes, entry fees, packs and staff changes. Bets and wins are in the Bets tab'}</span><button type="button" class="btn ghost xs" data-wall>${walletAll ? 'Money only' : 'Show bets and wins too'}</button></div>
+    ${wRows.length ? `<table class="tbl"><thead><tr><th>When</th><th>Type</th><th class="r">Amount</th><th class="r">Balance after</th><th>Note</th><th></th></tr></thead><tbody>${wRows.map((t) => {
     const out = t.type === 'bet' || t.type === 'pack' || (t.type === 'adjust' && t.amount < 0);
     const canRefund = canMoney && t.status === 'ok' && (t.type === 'bet' || t.type === 'pack');
     const act = refunded.has(t.id) ? '<span class="pill ok">Refunded</span>' : canRefund ? `<button class="btn ghost xs" data-refund="${esc(t.id)}" data-amt="${Math.abs(t.amount)}">Refund</button>` : t.status === 'ok' ? '' : pill(t.status, 'warn');
     return `<tr><td class="nowrap muted">${dateTime(t.createdAt)}</td><td>${esc(txName(t))}</td><td class="r num ${out ? 'neg' : 'pos'}">${out ? '−' : '+'}${m(Math.abs(t.amount))}</td><td class="r num muted">${t.balanceAfter != null ? m(t.balanceAfter) : '—'}</td><td class="small">${esc(txNote(t))}</td><td class="r">${act}</td></tr>`;
-  }).join('')}</tbody></table><p class="muted small">Latest ${d.txs.length}.</p>` : '<div class="empty small">No transactions yet.</div>'}</div>`;
+  }).join('')}</tbody></table><p class="muted small">Latest ${num(wRows.length)}. Older rows are in the Timeline.</p>` : '<div class="empty small">No money has moved yet.</div>'}</div>`;
   const chatLog = d.audit.filter((a) => a.action.startsWith('chat.'));
   const support = `<section class="cols2">
       <div class="card"><div class="card-h"><h2>Messages from the team</h2>${canW ? '<button class="btn ghost xs" data-msgp>New message</button>' : ''}</div><div data-p3-msgs><div class="empty small">Loading…</div></div></div>
@@ -3398,7 +3556,7 @@ async function playerPage(id: string, tab = 'overview') {
         <p class="muted small">The player sees the same ID in the site’s Live Support panel, so they can read it out.</p>
       </div>
       <div class="card"><div class="card-h"><h2>Community chat</h2>${canW ? `<button class="btn ghost xs" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : ''}</div>
-        ${chatLog.length ? `<table class="tbl"><tbody>${chatLog.map((a) => `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(P_ACTIONS[a.action] ?? a.action)}</td><td class="small muted">${esc(a.detail && typeof a.detail.text === 'string' ? `“${a.detail.text}”` : a.detail && a.detail.reason ? String(a.detail.reason) : '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nothing on record: no mutes, stopped messages or strikes.</div>'}
+        ${chatLog.length ? `<table class="tbl"><tbody>${chatLog.map((a) => `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(actionName(a.action))}</td><td class="small muted">${esc(a.detail && typeof a.detail.text === 'string' ? `“${a.detail.text}”` : a.detail && a.detail.reason ? String(a.detail.reason) : '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nothing on record: no mutes, stopped messages or strikes.</div>'}
         <p class="muted small">Chat messages themselves aren’t kept yet; mutes, stopped messages and reports are. The full message history arrives with the chat server.</p>
       </div>
     </section>`;
@@ -3407,6 +3565,9 @@ async function playerPage(id: string, tab = 'overview') {
       <div class="card"><div class="card-h"><h2>Cash bonuses paid</h2><b>${m(d.money.bonuses)}</b></div>
         ${bonusRows.length ? `<table class="tbl"><tbody>${bonusRows.map(([k, v]) => `<tr><td>${esc(BONUS_NAMES[k] ?? k)}</td><td class="r num">${m(v)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No bonuses claimed yet.</div>'}
         ${d.money.staffAdjust ? `<p class="muted small">Staff adjustments (not bonuses): ${m(d.money.staffAdjust)}</p>` : ''}
+      </div>
+      <div class="card p3-tours"><div class="card-h"><h2>Tournaments</h2><span class="muted small">${d.tours.length ? `${num(d.tours.length)} entered · paid ${usd(d.tours.reduce((a, t) => a + t.paidUsd, 0) * M)} · won ${usd(d.tours.reduce((a, t) => a + (t.prizeUsd ?? 0), 0) * M)}` : ''}</span></div>
+        ${d.tours.length ? `<table class="tbl"><thead><tr><th>Tournament</th><th>Played</th><th class="r">Paid</th><th class="r">Finished</th><th class="r">Prize</th><th>Status</th></tr></thead><tbody>${d.tours.map((t) => `<tr><td>${esc(t.name)}${t.rebuys ? ` <span class="muted small">${t.rebuys} rebuy${t.rebuys === 1 ? '' : 's'}</span>` : ''}</td><td class="nowrap muted">${t.startsAt ? dateTime(t.startsAt) : dateTime(t.joinedAt)}</td><td class="r num">${t.paidUsd ? usd(t.paidUsd * M) : 'Free'}</td><td class="r num">${t.rank ? ordinalOf(t.rank) : '—'}</td><td class="r num ${t.prizeUsd ? 'pos' : ''}">${t.prizeUsd ? usd(t.prizeUsd * M) : '—'}</td><td>${t.settledAt ? pill(t.prizeUsd ? 'Paid' : 'Finished', t.prizeUsd ? 'ok' : '') : t.state === 'finished' ? pill('Paying out', 'warn') : t.state === 'live' ? pill('Playing', 'ok') : pill('Starts soon')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Hasn’t entered a tournament yet.</div>'}
       </div>
       <div class="card"><div class="card-h"><h2>Free spins</h2><span class="muted small">won ${m(d.money.freeSpinWins)}</span>${can('rgs:write') ? '<button class="btn ghost xs" data-give>Give free spins</button>' : ''}</div>
         ${d.grants.length ? `<table class="tbl"><thead><tr><th>Given</th><th>Campaign</th><th>Games</th><th class="r">Played</th><th class="r">Won</th><th>Status</th></tr></thead><tbody>${d.grants.map((g) => `<tr><td class="nowrap muted">${ago(g.createdAt)}</td><td>${esc(g.campaignId)}</td><td class="small">${g.gameIds.map((x) => esc(gameName(x))).join(', ')}</td><td class="r num">${g.used} / ${g.total}</td><td class="r num">${money(g.won, g.currency)}</td><td>${pill(g.status)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No free spins given.</div>'}
@@ -3439,7 +3600,7 @@ async function playerPage(id: string, tab = 'overview') {
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
       </div>
     </section>`;
-  const body: Record<string, string> = { overview, bets, txs, bonuses, security, activity, notes, support, history };
+  const body: Record<string, string> = { overview, timeline, bets, txs, bonuses, security, notes, support, history };
 
   page(`
     <a href="#/players" class="back muted">← Players</a>
@@ -3468,6 +3629,11 @@ async function playerPage(id: string, tab = 'overview') {
     bindRoundClicks();
     bindBetFilters(id);
   }
+  if (tab === 'timeline') bindTimeline(id, d.player.name ?? d.player.externalId);
+  $('[data-wall]')?.addEventListener('click', () => {
+    walletAll = !walletAll;
+    void playerPage(id, 'txs');
+  });
   const pg = $('[data-page]');
   pg.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => void playerPage(id, b.dataset.tab!)));
   $('[data-note]')?.addEventListener('submit', async (e) => {
@@ -3881,16 +4047,36 @@ async function reportsPage() {
 
 const EVENT_GROUPS = ['Account', 'Money', 'Play', 'Loyalty', 'Social', 'Lobby'];
 const eventTypes: Record<string, { group: string; label: string }> = EVENT_TYPES;
-const USD_KEYS = new Set(['amountUsd', 'stakeUsd', 'winUsd', 'costUsd', 'betUsd', 'wonUsd']);
+const USD_KEYS = new Set(['amountUsd', 'stakeUsd', 'winUsd', 'costUsd', 'betUsd', 'wonUsd', 'prizeUsd', 'entryUsd']);
 /** one event's data in a line staff can read */
 function eventDetail(e: PlayerEvent) {
   const d = e.data ?? {};
   const bits: string[] = [];
   for (const [k, v] of Object.entries(d)) {
-    if (v === undefined || v === null || k === 'roundId' || k === 'grantId') continue;
+    if (v === undefined || v === null || k === 'roundId' || k === 'grantId' || k === 'tourId' || k === 'of') continue;
+    if (k === 'tour') {
+      bits.push(String(v));
+      continue;
+    }
+    if (k === 'rank') {
+      bits.push(`${ordinalOf(Number(v))}${d.of ? ` of ${d.of}` : ''}`);
+      continue;
+    }
+    if (k === 'view') {
+      bits.push(`${String(v).replace(/[-_]/g, ' ')} page`);
+      continue;
+    }
+    if (k === 'credits') {
+      bits.push(`${num(Number(v))} credits`);
+      continue;
+    }
+    if (k === 'entryUsd' && !v) {
+      bits.push('free entry');
+      continue;
+    }
     if (USD_KEYS.has(k)) {
-      if (k === 'stakeUsd' && !v) continue;
-      bits.push(`${{ amountUsd: '', stakeUsd: 'bet ', winUsd: 'won ', costUsd: 'cost ', betUsd: 'per spin ', wonUsd: 'won ' }[k] ?? ''}${usd(Number(v) * M)}`);
+      if ((k === 'stakeUsd' || k === 'prizeUsd') && !v) continue;
+      bits.push(`${{ amountUsd: '', stakeUsd: 'bet ', winUsd: 'won ', costUsd: 'cost ', betUsd: 'per spin ', wonUsd: 'won ', prizeUsd: 'won ', entryUsd: 'entry ' }[k] ?? ''}${usd(Number(v) * M)}`);
     } else if (k === 'gameId') bits.push(gameName(String(v)));
     else if (k === 'gameIds' && Array.isArray(v)) bits.push(v.map((x) => gameName(String(x))).join(', '));
     else if (k === 'payoutX') Number(v) > 0 && bits.push(mult(Number(v)));

@@ -374,8 +374,56 @@ export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   const n = t.note ?? '';
   // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
   if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
-  return /^(reward|rain|raffle|mission|race|commission|level|chest|tip|gift|campaign|survey):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+  if (/^tournament(-rebuy)?:/.test(n)) return 'other';
+  return /^(reward|rain|raffle|mission|race|commission|level|chest|tip|gift|campaign|survey|tournament-prize):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
 }
+
+/** what a money row was, in plain words (Player 360 and the player's own Transactions) */
+export function moneyLabel(t: Tx): string {
+  const n = t.note ?? '';
+  if (t.type === 'deposit') return 'Deposit';
+  if (t.type === 'withdraw') return 'Withdrawal';
+  if (t.type === 'pack') return 'Booster pack bought';
+  if (t.type === 'packSell') return 'Booster pack sold back';
+  if (t.type === 'rollback') return 'Bet refunded';
+  if (t.type === 'bet') return 'Bet';
+  if (t.type === 'win') return 'Win';
+  if (/^tournament-prize:/.test(n)) return 'Tournament prize';
+  if (/^tournament-rebuy:/.test(n)) return 'Tournament rebuy';
+  if (/^tournament:/.test(n)) return 'Tournament entry';
+  if (/^refund:/.test(n)) return 'Refund by staff';
+  if (/^raffle:/.test(n)) return 'Raffle prize';
+  if (/^rain:/.test(n)) return t.amount < 0 ? 'Made it rain' : 'Rain';
+  if (/^entry:/.test(n)) return 'Rain entry';
+  if (/^tip/i.test(n)) return t.amount < 0 ? 'Tip sent' : 'Tip received';
+  if (/^mission:/.test(n)) return 'Mission reward';
+  if (/^chest:/.test(n)) return 'Mission chest';
+  if (/^race:/.test(n)) return 'Race prize';
+  if (/^level/.test(n)) return 'Level-up reward';
+  if (/^commission/.test(n)) return 'Referral commission';
+  if (/^reward:/.test(n)) return 'Reward claimed';
+  if (/^gift/.test(n)) return 'Gift from the team';
+  if (/^campaign/.test(n)) return 'Campaign bonus';
+  if (/^survey/.test(n)) return 'Survey reward';
+  if (/test account opening balance/.test(n)) return 'Test account opening balance';
+  return t.amount < 0 ? 'Taken back by staff' : 'Given by staff';
+}
+/** the useful part of a money row's note: the tournament's name rather than its id, a staff member's reason */
+export function moneyDetail(t: Tx, now: number): string {
+  const n = t.note ?? '';
+  const tour = /^tournament(?:-prize|-rebuy)?:(\S+)/.exec(n);
+  if (tour) return tourById(tour[1]!, now)?.name ?? tour[1]!;
+  if (/^refund:/.test(n)) return n.replace(/^refund:\S+\s*/, '');
+  if (/^(raffle|rain|entry|mission|chest|race|reward):/.test(n)) return '';
+  return t.roundId ? `round ${t.roundId}` : n;
+}
+const auditDetail = (d: unknown) =>
+  d && typeof d === 'object'
+    ? Object.entries(d as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined && v !== null && typeof v !== 'object')
+        .map(([k, v]) => `${k}: ${String(v)}`)
+        .join(' · ')
+    : '';
 
 /** the request details worth keeping on a game session (trimmed; nothing the browser could use to inject) */
 function clientOf(m: ReqMeta): LaunchClient {
@@ -463,6 +511,8 @@ const launchLine = (d?: string) => {
   const s = (d ?? '').split(/(?<=[.!?])\s+/).filter(Boolean);
   return s[0] && s[0].length < 40 && s[1] ? `${s[0]} ${s[1]}` : s[0] ?? '';
 };
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st */
+export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 const gamePath = (name: string, id: string) => `casino/games/${slugifyName(name) || id}`;
 const slugifyName = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
@@ -3102,11 +3152,178 @@ export class Platform {
         byGame: Object.entries(byGame).map(([gameId, v]) => ({ gameId, ...v })).sort((a, b) => b.stake - a.stake),
       },
       security: { tfa: !!p.tfaSecret, lockedUntil: p.lockedUntil && p.lockedUntil > this.now() ? p.lockedUntil : null, verified: p.email ? !!p.verified : true },
-      txs: txs.slice(0, 200),
+      txs: txs.slice(0, 200).map((t) => ({ ...t, label: moneyLabel(t), detail: moneyDetail(t, this.now()) })),
+      /** money in and out that isn't a bet or a win: deposits, withdrawals, prizes, entries, packs, staff changes */
+      moneyTxs: txs.filter((t) => t.type !== 'bet' && t.type !== 'win').slice(0, 300).map((t) => ({ ...t, label: moneyLabel(t), detail: moneyDetail(t, this.now()) })),
+      tours: await this.playerTours(id),
       rounds: rounds.slice(0, 200),
       grants,
       audit,
     };
+  }
+  /**
+   * Players (back office): every account with what it's worth and how it's going, in views staff ask for:
+   * recently seen, newest, oldest, most valuable, doing well, having a hard time (losing heavily this week: look after them),
+   * and churning (deposited, then went quiet). Amounts in USD; `trend` is real-money turnover by day, last 14 days.
+   */
+  async playersBoard(q: { operatorId?: string; accountsOnly?: boolean; q?: string; view?: string; offset?: number; limit?: number }) {
+    const now = this.now();
+    const where: Partial<Player> = q.operatorId ? { operatorId: q.operatorId } : {};
+    let players = ((await this.store.list('players', { where, desc: true })) as Player[]).filter((x) => !x.deletedAt);
+    if (q.accountsOnly) players = players.filter((x) => !!x.email);
+    if (q.q) {
+      const n = q.q.toLowerCase().trim().replace(/^@/, '');
+      players = players.filter((x) => x.id.toLowerCase().includes(n) || (x.externalId ?? '').toLowerCase().includes(n) || (x.email ?? '').toLowerCase().includes(n) || (x.name ?? '').toLowerCase().includes(n) || (x.tags ?? []).includes(n.replace(/^#/, '')));
+    }
+    const profs = new Map(((await this.store.list('profiles', { limit: 200_000 })) as PlayerProfile[]).map((x) => [x.id, x]));
+    // the last 14 days of real-money play, by player and day (the trend line, and this week's losses)
+    const day0 = Math.floor(now / DAY) * DAY - 13 * DAY;
+    const fx = (await this.settings()).fxToUsd;
+    const by = new Map<string, { days: number[]; stake7: number; win7: number }>();
+    for (const r of (await this.store.list('rounds', { from: day0, limit: 500_000 })) as Round[]) {
+      if (r.playMode !== 'real' || r.status !== 'closed') continue;
+      const f = fx[r.currency] ?? 1;
+      const row = by.get(r.playerId) ?? { days: Array(14).fill(0), stake7: 0, win7: 0 };
+      const d = Math.floor((r.createdAt - day0) / DAY);
+      if (d >= 0 && d < 14) row.days[d] += (r.stake * f) / MICRO;
+      if (r.createdAt >= now - 7 * DAY) {
+        row.stake7 += (r.stake * f) / MICRO;
+        row.win7 += (r.win * f) / MICRO;
+      }
+      by.set(r.playerId, row);
+    }
+    const deps7 = new Map<string, number>();
+    for (const t of (await this.store.list('txs', { from: now - 7 * DAY, limit: 200_000 })) as Tx[]) if (t.type === 'deposit' && t.status === 'ok') deps7.set(t.playerId, (deps7.get(t.playerId) ?? 0) + 1);
+    const c2 = (x: number) => Math.round(x * 100) / 100;
+    const rows = players.map((pl) => {
+      const pr = profs.get(pl.id);
+      const w = by.get(pl.id);
+      const stake = pr?.play.stakeUsd ?? 0;
+      const won = pr?.play.wonUsd ?? 0;
+      const bonus = pr?.bonusUsd ?? 0;
+      const seen = Math.max(pl.lastSeenAt ?? 0, pr?.lastActiveAt ?? 0);
+      return {
+        player: pl,
+        stats: {
+          depositsUsd: c2(pr?.deposits.usd ?? 0),
+          deposits: pr?.deposits.count ?? 0,
+          lastDepositAt: pr?.deposits.lastAt ?? null,
+          wageredUsd: c2(stake),
+          rounds: pr?.play.rounds ?? 0,
+          /** what the player is up (+) or down (−), bonuses counted */
+          playerNetUsd: c2(won + bonus - stake),
+          /** what the casino has made from them after bonuses */
+          ngrUsd: c2(stake - won - bonus),
+          vip: levelFor(pr?.vipWagerUsd ?? 0).name,
+          country: pr?.country,
+          lastSeenAt: seen || null,
+          quietDays: seen ? Math.floor((now - seen) / DAY) : null,
+          lost7Usd: c2(w ? w.stake7 - w.win7 : 0),
+          deposits7: deps7.get(pl.id) ?? 0,
+          trend: (w?.days ?? Array(14).fill(0)).map(c2),
+        },
+      };
+    });
+    type R = (typeof rows)[number];
+    const VIEWS: Record<string, { keep: (r: R) => boolean; sort: (a: R, b: R) => number }> = {
+      recent: { keep: () => true, sort: (a, b) => (b.stats.lastSeenAt ?? 0) - (a.stats.lastSeenAt ?? 0) },
+      newest: { keep: () => true, sort: (a, b) => b.player.createdAt - a.player.createdAt },
+      oldest: { keep: () => true, sort: (a, b) => a.player.createdAt - b.player.createdAt },
+      valuable: { keep: (r) => r.stats.wageredUsd > 0 || r.stats.depositsUsd > 0, sort: (a, b) => b.stats.ngrUsd - a.stats.ngrUsd || b.stats.depositsUsd - a.stats.depositsUsd },
+      winning: { keep: (r) => r.stats.playerNetUsd > 0, sort: (a, b) => b.stats.playerNetUsd - a.stats.playerNetUsd },
+      // lost money this week, most first: a heavy loss, or several deposits in a few days, is when to check in
+      struggling: { keep: (r) => r.stats.lost7Usd > 0, sort: (a, b) => b.stats.lost7Usd - a.stats.lost7Usd || b.stats.deposits7 - a.stats.deposits7 },
+      // deposited before, quiet for a week or more (but not gone for good: within 90 days)
+      churning: { keep: (r) => r.stats.deposits > 0 && r.stats.quietDays != null && r.stats.quietDays >= 7 && r.stats.quietDays <= 90, sort: (a, b) => b.stats.depositsUsd - a.stats.depositsUsd },
+    };
+    const counts = Object.fromEntries(Object.entries(VIEWS).map(([k, v]) => [k, rows.filter(v.keep).length]));
+    const v = VIEWS[q.view ?? 'recent'] ?? VIEWS.recent!;
+    const list = rows.filter(v.keep).sort(v.sort);
+    const off = Math.max(0, q.offset ?? 0);
+    const kpis = {
+      accounts: rows.length,
+      active7: rows.filter((r) => (r.stats.lastSeenAt ?? 0) >= now - 7 * DAY).length,
+      depositors: rows.filter((r) => r.stats.deposits > 0).length,
+      ngrUsd: c2(rows.reduce((t, r) => t + r.stats.ngrUsd, 0)),
+    };
+    return { total: list.length, counts, kpis, rows: list.slice(off, off + Math.min(200, q.limit ?? 50)), days: Array.from({ length: 14 }, (_, i) => day0 + i * DAY) };
+  }
+  /** every tournament a player entered: what they paid, where they finished and what they won */
+  private async playerTours(id: string) {
+    const now = this.now();
+    const rows = ((await this.store.list('tourEntries', { where: { playerId: id } as Partial<TourEntry>, limit: 500 })) as TourEntry[]).sort((a, b) => b.joinedAt - a.joinedAt);
+    return rows.map((e) => {
+      const t = tourById(e.tourId, now);
+      return { id: e.tourId, name: t?.name ?? e.tourId, kind: t?.kind ?? 'cash', state: t?.state ?? 'finished', startsAt: t?.startsAt ?? null, endsAt: t?.endsAt ?? null, joinedAt: e.joinedAt, paidUsd: e.paidUsd, rebuys: e.rebuys ?? 0, rank: e.rank ?? null, prizeUsd: e.prizeUsd ?? null, settledAt: e.settledAt ?? null };
+    });
+  }
+
+  /**
+   * Everything a player did and everything that happened to them, newest first, in one list: the event stream,
+   * money that moved outside a bet, tournaments, bell notes and messages, chat lines and what staff did to the account.
+   * Rounds are left out unless asked for (the Bets tab has them, with filters). `before` pages back.
+   */
+  async playerTimeline(id: string, q: { group?: string; q?: string; before?: number; from?: number; rounds?: boolean; limit?: number } = {}) {
+    const p = await this.player(id);
+    const limit = Math.min(300, Math.max(20, q.limit ?? 150));
+    const before = q.before && q.before > 0 ? q.before : this.now() + 1;
+    const from = q.from && q.from > 0 ? q.from : 0;
+    type Row = { id: string; at: number; group: string; label: string; detail: string; amount?: number; currency?: string; roundId?: string; by?: string; e?: PlayerEvent };
+    const rows: Row[] = [];
+    // each source is read down to a point; the page only goes as far back as every source has been read
+    let floor = from;
+    const read = async <T>(coll: Coll, where: Record<string, unknown>, at: (x: T) => number, keep: (x: T) => boolean, size = limit * 2, pages = 1) => {
+      const out: T[] = [];
+      let to = before - 1;
+      for (let i = 0; i < pages; i++) {
+        const batch = (await this.store.list(coll, { where: where as never, to, desc: true, limit: size })) as unknown as T[];
+        for (const x of batch) if (keep(x)) out.push(x);
+        if (batch.length < size) return out;
+        to = at(batch[batch.length - 1]!) - 1;
+        if (out.length >= limit) break;
+      }
+      floor = Math.max(floor, to + 1);
+      return out;
+    };
+    const roundsToo = !!q.rounds;
+    // the event stream: a busy player has thousands of rounds, so read past them in pages
+    const evs = await read<PlayerEvent>('events', { playerId: id }, (e) => e.at, (e) => roundsToo || e.type !== 'round.settled', 600, 8);
+    for (const e of evs) {
+      const t = EVENT_TYPES[e.type as EventType];
+      rows.push({ id: e.id, at: e.at, group: t?.group ?? 'Other', label: t?.label ?? e.type, detail: '', e, roundId: typeof e.data?.roundId === 'string' ? (e.data.roundId as string) : undefined });
+    }
+    // money the event stream doesn't already describe: tournament fees and prizes, race and level prizes, packs sold, refunds, staff changes
+    const covered = /^(reward|mission|rain|raffle|tip|entry):/;
+    const txs = await read<Tx>('txs', { playerId: id }, (t) => t.createdAt, (t) => t.type !== 'bet' && t.type !== 'win' && t.type !== 'deposit' && t.type !== 'withdraw' && t.type !== 'pack' && !covered.test(t.note ?? ''), 800, 6);
+    for (const t of txs) rows.push({ id: t.id, at: t.createdAt, group: 'Money', label: moneyLabel(t), detail: moneyDetail(t, this.now()), amount: t.amount, currency: t.currency, roundId: t.roundId });
+    // bell notes and staff messages they were sent
+    const msgs = await read<StaffMessage>('messages', { playerId: id }, (m) => m.at, () => true);
+    for (const m of msgs) rows.push({ id: m.id, at: m.at, group: 'Messages', label: m.by.startsWith('system:') ? 'Notification' : 'Message from the team', detail: `${m.title}${m.body ? `: ${m.body}` : ''}`, by: m.by.startsWith('system:') ? undefined : m.by });
+    // what they wrote in chat
+    const lines = await read<ChatLine>('chatLines', { playerId: id }, (c) => c.at, () => true);
+    for (const c of lines) rows.push({ id: c.id, at: c.at, group: 'Chat', label: c.deleted ? 'Chat message (removed by staff)' : 'Chat message', detail: c.text });
+    // what staff (and the player, on their own settings) did to the account
+    const audit = await read<AuditEntry>('audit', { target: id }, (a) => a.at, () => true);
+    for (const a of audit) rows.push({ id: a.id, at: a.at, group: a.actor.startsWith('player:') ? 'Account' : 'Staff', label: a.action, detail: auditDetail(a.detail), by: a.actor.startsWith('player:') ? 'the player' : a.actor });
+    // tournaments entered before the event stream recorded them
+    const tourEv = new Set(evs.filter((e) => e.type.startsWith('tour.')).map((e) => `${e.type}|${String(e.data?.tourId ?? '')}`));
+    const hadEvents = new Set((await this.store.list('events', { where: { playerId: id, type: 'tour.joined' } as Partial<PlayerEvent>, limit: 2000 })).map((e) => String(e.data?.tourId ?? '')));
+    for (const t of await this.playerTours(id)) {
+      if (hadEvents.has(t.id)) continue;
+      if (!tourEv.has(`tour.joined|${t.id}`) && t.joinedAt < before) rows.push({ id: `tj-${t.id}`, at: t.joinedAt, group: 'Play', label: 'Joined a tournament', detail: `${t.name}${t.paidUsd ? ` · paid $${t.paidUsd.toFixed(2)}` : ' · free'}` });
+      if (t.settledAt && t.settledAt < before) rows.push({ id: `tf-${t.id}`, at: t.settledAt, group: 'Play', label: 'Tournament finished', detail: `${t.name} · ${ordinal(t.rank ?? 0)}${t.prizeUsd ? ` · won $${t.prizeUsd.toFixed(2)}` : ''}` });
+    }
+    const needle = (q.q ?? '').trim().toLowerCase();
+    const shown = rows
+      .filter((r) => r.at >= floor && r.at < before)
+      .filter((r) => !q.group || r.group === q.group)
+      .filter((r) => !needle || `${r.label} ${r.detail} ${r.roundId ?? ''} ${r.e ? JSON.stringify(r.e.data ?? {}) : ''} ${r.by ?? ''}`.toLowerCase().includes(needle))
+      .sort((a, b) => b.at - a.at);
+    const page = shown.slice(0, limit);
+    // more to read: this page was cut short, or a source stopped before the start of the account
+    const more = shown.length > limit || floor > Math.max(from, p.createdAt ?? 0);
+    const next = shown.length > limit ? page[page.length - 1]!.at : floor > from ? floor : null;
+    return { rows: page, next: more ? next : null, currency: p.currency };
   }
   async addPlayerNote(id: string, text: string, actor: string) {
     const t = text.trim();
@@ -3563,7 +3780,7 @@ export class Platform {
     });
   }
   /** a note in a player's bell (and the toast when they're on the site), from the system rather than staff */
-  private async notePlayer(p: Player, kind: 'tip' | 'mention' | 'raffle', title: string, body: string, link?: string) {
+  private async notePlayer(p: Player, kind: 'tip' | 'mention' | 'raffle' | 'tour', title: string, body: string, link?: string) {
     await this.store.put('messages', { id: randomId('msg_'), operatorId: p.operatorId, playerId: p.id, at: this.now(), title, body, link, channels: ['site'], by: `system:${kind}`, kind } as StaffMessage);
   }
   /**
@@ -4098,6 +4315,11 @@ export class Platform {
     const told = (await this.launchesSince(from)).filter((l) => liveGames.some((g) => g.id === l.gameId));
     const unlogged = liveGames.filter((g) => !log.some((l) => l.gameId === g.id) && Date.parse(g.releasedAt) > from).map((g) => ({ gameId: g.id, at: Date.parse(g.releasedAt) }));
     const games = [...told, ...unlogged].sort((a, b) => b.at - a.at).map((l) => l.gameId);
+    // tournaments they played that finished since then: where they came and what they won
+    const tours = ((await this.store.list('tourEntries', { where: { playerId: p.id } as Partial<TourEntry>, limit: 200 })) as TourEntry[])
+      .filter((e) => (e.settledAt ?? 0) > from)
+      .map((e) => ({ name: tourById(e.tourId, now)?.name ?? 'A tournament', rank: e.rank ?? 0, prizeUsd: e.prizeUsd ?? 0, at: e.settledAt! }))
+      .sort((a, b) => b.at - a.at);
     return {
       name: p.name ?? p.externalId,
       since: from,
@@ -4111,6 +4333,7 @@ export class Platform {
         draws: drawn.map((d) => ({ no: d.no, winners: d.winners, prizeUsd: d.prizeUsd, won: raffle!.won.filter((w) => w.no === d.no).reduce((a, w) => a + w.amountUsd, 0) })),
         tips,
         games,
+        tours,
       },
     };
   }
@@ -4575,11 +4798,35 @@ export class Platform {
     const rebuys = entries.reduce((n, e) => n + (e.rebuys ?? 0), 0);
     return { rows, pool: poolUsd(t, rows.length, rebuys) };
   }
+  /**
+   * Every minute: any tournament that has finished is settled straight away, so prizes are paid (and players told)
+   * whether or not anyone opens the tournament page. Settling twice does nothing.
+   */
+  async settleTournaments() {
+    const now = this.now();
+    const due = new Map<string, TourInstance>();
+    for (const t of schedule(now)) if (t.state === 'finished') due.set(t.id, t);
+    // once an hour: anything older still waiting (a tournament that ended while the server was down, or before this job existed)
+    if (now - this.tourSweepAt >= 3_600_000) {
+      this.tourSweepAt = now;
+      const open = ((await this.store.list('tourEntries', { desc: true, limit: 5000 })) as TourEntry[]).filter((e) => !e.settledAt);
+      for (const e of open) {
+        if (due.has(e.tourId)) continue;
+        const t = tourById(e.tourId, now);
+        if (t?.state === 'finished') due.set(t.id, t);
+      }
+    }
+    let n = 0;
+    for (const t of due.values()) n += await this.withLock(`tour-settle:${t.id}`, () => this.settleTour(t));
+    return n;
+  }
+  private tourSweepAt = 0;
   /** once a tournament is over: freeze every stack, rank it, and pay the top 10 their share of the pool */
-  private async settleTour(t: TourInstance) {
-    if (t.state !== 'finished') return;
+  private async settleTour(t: TourInstance): Promise<number> {
+    if (t.state !== 'finished') return 0;
     const open = (await this.store.list('tourEntries', { where: { tourId: t.id } as Partial<TourEntry>, limit: 5000 })).filter((e) => !e.settledAt);
-    if (!open.length) return;
+    if (!open.length) return 0;
+    let n = 0;
     const { rows, pool } = await this.tourBoard(t);
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]!;
@@ -4588,18 +4835,24 @@ export class Platform {
       const prizeUsd = prizeFor(i + 1, pool);
       const done: TourEntry = { ...e, rank: i + 1, prizeUsd, settledAt: this.now() };
       await this.store.put('tourEntries', done);
+      n++;
+      await this.note(e.playerId, 'tour.finished', { tourId: t.id, tour: t.name, rank: i + 1, of: rows.length, profit: Math.round(row.profit * 100) / 100, prizeUsd });
+      const p = await this.store.get('players', e.playerId);
       if (prizeUsd > 0) {
         await this.adjustBalance(e.playerId, e.currency, await this.fromUsd(Math.round(prizeUsd * MICRO), e.currency), `tournament-prize:${t.id}`, 'tournament');
-        const p = await this.store.get('players', e.playerId);
-        if (p?.email) void this.sendTemplate(p.email, 'tour-won', { tour: t.name, rank: String(i + 1), prize: prizeUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }, { player: p }).catch(() => false);
-      }
+        const prize = prizeUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        // the bell (and a pop-up if they're on the site), the email, and the check-in's "Since you left"
+        if (p) await this.notePlayer(p, 'tour', `You won $${prize} in ${t.name}`, `You finished ${ordinal(i + 1)} of ${rows.length}. Your prize is in your balance now.`, 'view:tournaments').catch(() => undefined);
+        if (p?.email) void this.sendTemplate(p.email, 'tour-won', { tour: t.name, rank: String(i + 1), prize }, { player: p }).catch(() => false);
+      } else if (p) await this.notePlayer(p, 'tour', `${t.name} has finished`, `You finished ${ordinal(i + 1)} of ${rows.length}. The top 10 win a share of the pool: see the next one in Tournaments.`, 'view:tournaments').catch(() => undefined);
     }
+    return n;
   }
   private tourRow(r: { name: string; profit: number; playerId?: string }, rank: number, pool: number, me: string) {
     return { rank, name: r.playerId === me ? 'You' : r.name, mine: r.playerId === me, profit: r.profit, prizeUsd: prizeFor(rank, pool) };
   }
   private async tourView(t: TourInstance, me: string, rowsWanted: number) {
-    await this.settleTour(t);
+    if (t.state === 'finished') await this.withLock(`tour-settle:${t.id}`, () => this.settleTour(t));
     const now = this.now();
     const { rows, pool } = await this.tourBoard(t);
     const i = rows.findIndex((r) => r.playerId === me);
@@ -4675,6 +4928,7 @@ export class Platform {
     }
     const e: TourEntry = { id: key, tourId: t.id, playerId: p.id, name: await this.shownName(p.id, p), currency, paidUsd: t.entryUsd, start: t.credits * MICRO, credits: t.credits * MICRO, joinedAt: now };
     await this.store.put('tourEntries', e);
+    await this.note(p.id, 'tour.joined', { tourId: t.id, tour: t.name, entryUsd: t.entryUsd, credits: t.credits });
     return { ok: true, credits: t.credits, balance };
   }
 
@@ -4708,6 +4962,7 @@ export class Platform {
       if (old) await this.store.put('sessions', { ...old, expiresAt: Math.min(old.expiresAt, now - 1) });
     }
     await this.store.put('tourEntries', { ...e, credits: credits + stack, start: e.start + stack, paidUsd: e.paidUsd + t.entryUsd, rebuys: used + 1, sessionId: undefined });
+    await this.note(p.id, 'tour.rebuy', { tourId: t.id, tour: t.name, entryUsd: t.entryUsd, rebuy: used + 1 });
     return { ok: true, credits: (credits + stack) / MICRO, rebuysLeft: t.rebuys - used - 1, balance };
   }
 
@@ -4767,11 +5022,12 @@ export class Platform {
   /** Transactions: money in and out that isn't a bet or a win (deposits, rewards and bonuses, packs, refunds) */
   async myTransactions(operatorId: string, externalId: string, limit = 200) {
     const id = `${operatorId}:${externalId}`;
-    const txs = (await this.store.list('txs', { where: { playerId: id } as Partial<Tx>, limit: 2000 })) as Tx[];
+    const txs = (await this.store.list('txs', { where: { playerId: id } as Partial<Tx>, limit: 5000 })) as Tx[];
+    const now = this.now();
     return txs
       .filter((t) => t.type !== 'bet' && t.type !== 'win' && t.status !== 'failed')
       .slice(0, Math.min(500, limit))
-      .map((t) => ({ id: t.id, type: t.type, note: t.note ?? '', amount: t.amount, currency: t.currency, balanceAfter: t.balanceAfter, status: t.status, at: t.createdAt }));
+      .map((t) => ({ id: t.id, type: t.type, note: t.note ?? '', label: moneyLabel(t), detail: /^tournament/.test(t.note ?? '') ? moneyDetail(t, now) : '', amount: t.amount, currency: t.currency, balanceAfter: t.balanceAfter, status: t.status, at: t.createdAt }));
   }
 
   /** Refer-A-Friend page: the player's code, friends, and commission */
@@ -11499,7 +11755,7 @@ export class Platform {
       else if (name === 'alerts') result = await this.alertSweep(true);
       else if (name === 'summary') result = await this.summaryDue();
       else if (name === 'rain') result = await this.drawRains();
-      else if (name === 'reminders') result = { ...(await this.tourReminders()), boosts: await this.boostAnnouncements(), launches: await this.gameLaunches(), lifecycle: await this.lifecycleMail() };
+      else if (name === 'reminders') result = { ...(await this.tourReminders()), settled: await this.settleTournaments(), boosts: await this.boostAnnouncements(), launches: await this.gameLaunches(), lifecycle: await this.lifecycleMail() };
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

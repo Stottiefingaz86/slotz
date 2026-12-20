@@ -1919,7 +1919,7 @@ function promosPage(id: string) {
 
 /** My Bets and Transactions: the account's history pages */
 type MyBet = { id: string; sessionId?: string; gameId: string; game: string; at: number; currency: string; stake: number; win: number; payoutX: number; mode: string; demo: boolean; status: string; free?: { bet: number; campaign: string } };
-type MyTx = { id: string; type: string; note: string; amount: number; currency: string; balanceAfter?: number; status: string; at: number };
+type MyTx = { id: string; type: string; note: string; label?: string; detail?: string; amount: number; currency: string; balanceAfter?: number; status: string; at: number };
 /** sessions the player has opened in My Bets */
 const acctOpen = new Set<string>();
 /** a run of rounds on one game in one sitting is one session: the same game session, or the same game with no
@@ -1952,6 +1952,10 @@ function txLabel(t: MyTx): [string, string] {
   if (t.type === 'rollback') return ['Refund', 'reload'];
   if (t.note.startsWith('reward:')) return [REWARD_NAMES[t.note.slice(7)] ?? 'Reward', 'gift'];
   if (t.note.startsWith('mission:')) return ['Daily mission', 'calendar'];
+  // tournaments: the entry, any rebuys and the prize, each with the tournament's name
+  if (t.note.startsWith('tournament')) return [`${t.label ?? 'Tournament'}${t.detail ? `: ${t.detail}` : ''}`, 'trophy'];
+  if (/^(raffle|rain|race|chest|level|commission|gift|campaign|survey)/.test(t.note) && t.amount > 0 && t.label) return [t.label, 'gift'];
+  if (t.label && !/^(Given by staff|Taken back by staff)$/.test(t.label)) return [t.label, t.note.startsWith('tip') || t.note.startsWith('rain') || t.note.startsWith('entry') ? 'chat' : 'wallet'];
   return [t.amount >= 0 ? 'Balance credit' : 'Balance debit', 'wallet'];
 }
 const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -2006,7 +2010,7 @@ function accountPage(view: 'bets' | 'txs') {
     const pend: MyTx[] = payments.filter((d) => d.status === 'pending').map((d) => ({ id: d.id, type: 'deposit', note: d.method === 'card' ? 'Waiting for your bank' : `${d.confirmations}/${d.needed} confirmations`, amount: d.amount, currency: d.currency, status: 'pending', at: d.createdAt }));
     const txs = [...pend, ...(list as MyTx[])].filter((t) => {
       const [, ic] = txLabel(t);
-      return f === 'rewards' ? ic === 'gift' || ic === 'calendar' : f === 'packs' ? ic === 'buy' : f === 'wallet' ? t.type === 'deposit' : f === 'withdraw' ? t.type === 'withdraw' : true;
+      return f === 'rewards' ? ic === 'gift' || ic === 'calendar' || (ic === 'trophy' && t.amount > 0) : f === 'packs' ? ic === 'buy' : f === 'wallet' ? t.type === 'deposit' : f === 'withdraw' ? t.type === 'withdraw' : true;
     });
     body = txs.length
       ? `<div class="rt ac-t ac-tx"><div class="rt-row rt-h"><span>Type</span><span>Date</span><span>Status</span><span class="rt-n">Amount</span><span class="rt-n">Balance after</span></div>${txs
@@ -3658,11 +3662,11 @@ async function checkInbox() {
   inboxBusy = true;
   try {
     const since = Number(store.get(nk('inboxAt'), '0'));
-    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' | 'raffle' | 'release' }[] }>('lobby', 'inbox', { playerId: state.player, since });
+    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' | 'raffle' | 'release' | 'tour' }[] }>('lobby', 'inbox', { playerId: state.player, since });
     if (!r.rows.length) return;
     const goOf = (l?: string) => (!l ? undefined : l === 'view:chat' ? 'data-xp-open="chat"' : l === 'view:raffle-draw' ? 'data-rf-watch' : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
     for (const m of [...r.rows].reverse()) {
-      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : m.kind === 'raffle' ? 'promo' : m.kind === 'release' ? 'release' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
+      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : m.kind === 'raffle' ? 'promo' : m.kind === 'release' ? 'release' : m.kind === 'tour' ? 'tour' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
       if (m.kind === 'tip') void refreshBalance();
       if (m.kind === 'raffle') {
         void loadRaffle();
@@ -5026,8 +5030,8 @@ function openGetApp() {
 
 /** Notifications: Daily Missions pinned first, then news (promotions, level-ups, deposits, rain, referrals, races).
  *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
-type Note = { id: string; kind: 'raffle' | 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins' | 'team' | 'release'; title: string; body: string; at: number; go?: string };
-const NOTE_IC: Record<Note['kind'], string> = { raffle: 'ticket', spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield', team: 'support', release: 'new' };
+type Note = { id: string; kind: 'raffle' | 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins' | 'team' | 'release' | 'tour'; title: string; body: string; at: number; go?: string };
+const NOTE_IC: Record<Note['kind'], string> = { tour: 'trophy', raffle: 'ticket', spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield', team: 'support', release: 'new' };
 /** a new game's note shows the game itself, not an icon */
 const noteIcon = (n: Note) => {
   const g = n.kind === 'release' ? byId(/data-play="([^"]+)"/.exec(n.go ?? '')?.[1] ?? '') : undefined;

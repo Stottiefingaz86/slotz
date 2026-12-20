@@ -282,6 +282,11 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     }
     return { total: rows.length, rows: rows.slice(a.offset ?? 0, (a.offset ?? 0) + (a.limit ?? 50)).map(safePlayer) };
   }),
+  /** the Players page: views (recent, newest, oldest, valuable, winning, struggling, churning) with each account's totals */
+  playersBoard: A('read', async (p, a) => {
+    const r = await p.playersBoard({ operatorId: a.operatorId ? String(a.operatorId) : undefined, accountsOnly: !!a.accountsOnly, q: a.q ? String(a.q) : undefined, view: a.view ? String(a.view) : undefined, offset: Number(a.offset) || 0, limit: Number(a.limit) || 50 });
+    return { ...r, rows: r.rows.map((x) => ({ ...safePlayer(x.player), stats: x.stats })) };
+  }),
   player: A('read', async (p, a) => {
     const player = await p.player(a.id);
     const rounds = await p.rounds({ where: { playerId: a.id } as Partial<Round>, limit: 500 });
@@ -357,6 +362,10 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   addPlayerNote: A('players:write', (p, a, c) => p.addPlayerNote(String(a.id), String(a.text ?? ''), c.user!.email)),
   sendMessage: A('players:write', (p, a, c) => p.sendMessage(String(a.id), { title: a.title, body: a.body, link: a.link, channels: a.channels }, c.user!.email)),
   playerMessages: A('read', (p, a) => p.playerMessages(String(a.id))),
+  /** everything a player did, newest first, with filters (Player 360 → Timeline) */
+  playerTimeline: A('read', (p, a) =>
+    p.playerTimeline(String(a.id), { group: a.group ? String(a.group) : undefined, q: a.q ? String(a.q).slice(0, 80) : undefined, before: Number(a.before) || undefined, from: Number(a.from) || undefined, rounds: a.rounds === true, limit: Number(a.limit) || undefined }),
+  ),
   chatMute: A('players:write', (p, a, c) => p.chatMutePlayer(String(a.id), Number(a.minutes ?? 0), String(a.reason ?? ''), c.user!.email)),
   endBreak: A('players:write', (p, a, c) => p.endBreak(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
   setVipLevel: A('players:write', (p, a, c) => p.setVipLevel(String(a.id ?? ''), Number(a.level ?? 0), String(a.reason ?? ''), c.user!.email, a.keep as { wagerUsd?: number; days?: number; fallback?: number } | undefined)),

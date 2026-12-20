@@ -82,6 +82,43 @@ describe('tournaments', () => {
     const txs = await p.myTransactions(HOUSE, 'ann');
     expect(txs.filter((x) => x.note === `tournament-prize:${t.id}`)).toHaveLength(1);
   });
+  it('pays the prize by itself once it ends, tells the winner, and shows on their timeline', async () => {
+    let now = Date.UTC(2026, 11, 17, 0, 40);
+    const p = await setup(() => now);
+    const t = (await p.tournaments(HOUSE, 'ann', 'USDT')).find((x) => x.key === 'power-sprint' && x.state === 'live')!;
+    await p.tournamentJoin(HOUSE, 'ann', 'USDT', t.id);
+    await p.tournamentJoin(HOUSE, 'bob', 'USDT', t.id);
+    const s = await p.tournamentLaunch(HOUSE, 'ann', 'USDT', t.id, 'thunder-wheel');
+    for (let i = 0; i < 3; i++) await p.play(s.sessionId, { mode: 'base', bet: 10 * MICRO });
+    // it ends while everyone is away: nobody opens the page, the reminders job settles it
+    now = Date.UTC(2026, 11, 17, 2, 5);
+    const job = (await p.runJob('reminders')) as { result?: { settled?: number } };
+    expect(job.result?.settled ?? 0).toBeGreaterThanOrEqual(1);
+    const txs = await p.myTransactions(HOUSE, 'ann');
+    const prize = txs.find((x) => x.note === `tournament-prize:${t.id}`)!;
+    expect(prize.label).toBe('Tournament prize');
+    expect(prize.detail).toBe(t.name);
+    // running again pays nothing more
+    await p.runJob('reminders');
+    expect((await p.myTransactions(HOUSE, 'ann')).filter((x) => x.note === `tournament-prize:${t.id}`)).toHaveLength(1);
+    // the bell: a win for ann, a finish for bob
+    const inbox = (await p.inbox(HOUSE, 'ann', 0)).rows;
+    expect(inbox.some((m) => m.kind === 'tour' && /You won \$45\.00/.test(m.title))).toBe(true);
+    expect((await p.inbox(HOUSE, 'bob', 0)).rows.some((m) => m.kind === 'tour')).toBe(true);
+    // Player 360: the entry, the finish and the prize money are all on the timeline, findable by name
+    const tl = await p.playerTimeline(`${HOUSE}:ann`, { q: t.name });
+    const labels = tl.rows.map((r) => r.e?.type ?? r.label);
+    expect(labels).toContain('tour.joined');
+    expect(labels).toContain('tour.finished');
+    expect(labels).toContain('Tournament prize');
+    expect(labels).toContain('Tournament entry');
+    expect(labels).toContain('Notification');
+    // rounds stay out unless asked for
+    expect(tl.rows.some((r) => r.e?.type === 'round.settled')).toBe(false);
+    const p360 = await p.player360(`${HOUSE}:ann`);
+    expect(p360.tours[0]).toMatchObject({ id: t.id, rank: 1, prizeUsd: 45 });
+    expect(p360.moneyTxs.some((x) => x.label === 'Tournament entry')).toBe(true);
+  });
   it('rebuys: only when out of credits, limited, paid, and fair on the board', async () => {
     const now = Date.UTC(2026, 11, 17, 0, 40);
     const p = await setup(() => now);
@@ -170,5 +207,28 @@ describe('activity feed', () => {
     const mine = await p.feed(HOUSE, 'ann', 'mine', 10);
     expect(mine).toHaveLength(3);
     expect(mine[0]!.user).toBe('You');
+  });
+});
+
+describe('players list views', () => {
+  it('sorts winners, players having a hard time, and the most valuable', async () => {
+    const now = Date.UTC(2026, 11, 17, 0, 40);
+    const p = await setup(() => now);
+    // ann wins on every spin; bob loses on every spin
+    const a = await p.createSession({ operatorId: HOUSE, playerId: 'ann', gameId: 'thunder-wheel', currency: 'USDT', playMode: 'real' } as never);
+    const b = await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'lantern-lode', currency: 'USDT', playMode: 'real' } as never);
+    for (let i = 0; i < 3; i++) {
+      await p.play((a as { sessionId: string }).sessionId, { mode: 'base', bet: 5 * MICRO });
+      await p.play((b as { sessionId: string }).sessionId, { mode: 'base', bet: 5 * MICRO });
+    }
+    const win = await p.playersBoard({ view: 'winning' });
+    expect(win.rows.map((r) => r.player.externalId)).toEqual(['ann']);
+    const hard = await p.playersBoard({ view: 'struggling' });
+    expect(hard.rows[0]!.player.externalId).toBe('bob');
+    expect(hard.rows[0]!.stats.lost7Usd).toBe(15);
+    expect(hard.rows[0]!.stats.trend.reduce((x, y) => x + y, 0)).toBe(15);
+    const val = await p.playersBoard({ view: 'valuable' });
+    expect(val.rows[0]!.player.externalId).toBe('bob');
+    expect(val.counts.recent).toBe(2);
   });
 });
