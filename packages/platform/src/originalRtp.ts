@@ -4,7 +4,7 @@
  * standard rules, and slots and scratch cards have their own maths, so only these follow the setting.
  */
 export const ORIGINAL_RTPS = [0.99, 0.98, 0.97, 0.96, 0.95, 0.94] as const;
-export const RTP_MECHANICS = ['dice', 'plinko', 'wheel', 'crash', 'chicken'] as const;
+export const RTP_MECHANICS = ['dice', 'plinko', 'wheel', 'crash', 'chicken', 'coinflip'] as const;
 export const DEFAULT_ORIGINAL_RTP = 0.99;
 
 export const rtpAdjustable = (mechanic: string | undefined) => (RTP_MECHANICS as readonly string[]).includes(mechanic ?? '');

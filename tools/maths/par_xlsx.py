@@ -429,6 +429,8 @@ def main():
             boards(wb, g, when, 'Layout')
         elif g['id'] == 'dice':
             boards(wb, g, when, 'Chance')
+        elif g['id'] == 'coinflip':
+            boards(wb, g, when, 'Choice')
         elif g['id'] in ('roulette', 'craps'):
             boards(wb, g, when, 'Bet')
         elif g['id'] == 'chicken':

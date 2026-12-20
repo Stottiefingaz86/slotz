@@ -1,0 +1,542 @@
+/*
+ * Coin Flip wears the studio GUI the other Originals use (tokens, font, glass, micro labels, step buttons, sheets:
+ * the shared part below is Dice's), on its own palette: a warm graphite table lit from above, gold for the action,
+ * gold for heads and silver for tails. The coins themselves are at the end.
+ */
+:root {
+  --sm-accent: #20d48a; --sm-accent-2: #7ff0c4; --sm-accent-ink: #04210f;
+  --sm-surface-solid: #0e1622; --sm-raise: rgba(255,255,255,.055);
+  --sm-stroke: rgba(255,255,255,.1); --sm-stroke-2: rgba(255,255,255,.18); --sm-text: #fff; --sm-muted: rgba(235,228,255,.58);
+  --sm-good: #4ade80; --sm-bad: #ff5a5a;
+  --sm-font: 'Outfit Variable', Outfit, Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --glass: rgba(10,16,26,.66); --glass-in: rgba(255,255,255,.07); --glass-line: rgba(255,255,255,.12);
+  --gold: #ffd23a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; color: var(--sm-text); font: 500 14px/1.4 var(--sm-font); -webkit-font-smoothing: antialiased;
+  background: radial-gradient(120% 80% at 70% 0%, #12233a 0%, #0b1420 55%, #070c14 100%); }
+body { overflow: hidden; }
+#app { height: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--sm-accent-2); outline-offset: 2px; }
+button:disabled { cursor: default; opacity: .4; }
+input { font: inherit; color: var(--sm-text); }
+.ic { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
+.ic svg { width: 100%; height: 100%; display: block; }
+.muted { color: var(--sm-muted); }
+.grow { flex: 1; }
+.glass { background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%); }
+
+/* loading screen: the slots' boot screen */
+#boot { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; justify-items: center; gap: 10px; background: radial-gradient(80% 60% at 50% 42%, #10314a, #070c14 72%); transition: opacity .4s; }
+#boot b { font-size: 52px; font-weight: 800; letter-spacing: .04em; color: #fff; }
+#boot span { color: #7ff0c4; font-weight: 600; letter-spacing: .14em; font-size: 12px; text-transform: uppercase; }
+#boot .bar { width: 200px; height: 4px; margin-top: 18px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+#boot .bar i { display: block; height: 100%; width: 40%; border-radius: inherit; background: var(--sm-accent); box-shadow: 0 0 12px var(--sm-accent); animation: boot 1s ease-in-out infinite; }
+#boot.done { opacity: 0; pointer-events: none; }
+@keyframes boot { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+/* ---------------------------------------------------------------- layout */
+.cr { height: 100%; display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "panel stage" "panel bets"; gap: 12px; padding: 12px; }
+.panel { grid-area: panel; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 22px; overflow-y: auto;
+  background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%); }
+.stage { grid-area: stage; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 22px; overflow: hidden; background: #0a121e; border: 1px solid var(--glass-line); padding: 0; }
+.mybets { grid-area: bets; max-height: 172px; overflow: auto; border-radius: 22px; padding: 12px 16px;
+  background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+
+/* ---------------------------------------------------------------- panel (slot controls) */
+/* Manual | Auto: the slots' single-row segmented picker, white when on */
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.05); margin-bottom: 8px; }
+.seg button { flex: 1; height: 38px; border-radius: 9px; font-weight: 500; font-size: 14px; color: rgba(255,255,255,.78); transition: background .15s, color .15s; }
+.seg button:hover:not(.on) { color: #fff; background: rgba(255,255,255,.06); }
+.seg button.on { background: #fff; color: #111; font-weight: 600; }
+/* micro labels */
+.fl { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 2px 2px; font-size: 10px; line-height: 1; letter-spacing: .16em; text-transform: uppercase; font-weight: 500; color: rgba(240,234,255,.55); }
+.fl .muted { letter-spacing: .02em; text-transform: none; font-size: 11.5px; }
+/* fields: the slots' bet pill surface */
+.field { display: flex; align-items: center; gap: 6px; height: 50px; padding: 0 6px 0 14px; border-radius: 14px; background: var(--glass-in); border: 1px solid var(--sm-stroke); transition: border-color .15s, background .15s; }
+.field:focus-within { border-color: var(--sm-stroke-2); background: rgba(255,255,255,.09); }
+.field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font-weight: 600; font-size: 18px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.field input:disabled { opacity: .5; }
+.field .cur, .field .suffix { color: var(--sm-muted); font-weight: 600; }
+/* step buttons: the slots' − / + */
+.field > button { height: 38px; min-width: 38px; padding: 0 10px; border-radius: 11px; background: rgba(255,255,255,.08); color: rgba(255,255,255,.85); font-weight: 600; display: grid; place-items: center; transition: background .15s, transform .1s; }
+.field > button:hover:not(:disabled) { background: rgba(255,255,255,.14); color: #fff; }
+.field > button:active:not(:disabled) { transform: scale(.92); }
+.field > button .ic { width: 18px; height: 18px; }
+.field.ro { background: rgba(0,0,0,.28); }
+.field.ro output { flex: 1; font-weight: 600; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.field.mono output { font: 500 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: rgba(255,255,255,.85); }
+.field.adj { padding-left: 3px; gap: 2px; }
+.field.adj > button { min-width: 0; padding: 0 12px; background: transparent; color: rgba(255,255,255,.78); font-weight: 500; font-size: 13.5px; height: 40px; border-radius: 10px; }
+.field.adj > button.on { background: #fff; color: #111; font-weight: 600; }
+.field.adj input { text-align: right; font-size: 16px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.two > div { min-width: 0; }
+.panel .auto-only { display: none; }
+.panel.is-auto .auto-only { display: block; }
+.panel.is-auto .manual-only { display: none; }
+
+/* the action button: the slots' CTA, with the spin button's violet / pink ring chasing round it */
+.act { position: relative; isolation: isolate; margin-top: 14px; min-height: 62px; border-radius: 16px; background: var(--sm-accent); color: #fff; display: grid; place-content: center; text-align: center; gap: 2px;
+  box-shadow: 0 8px 26px rgba(32,212,138,.3); transition: transform .1s, filter .15s, background .2s; }
+.act::before { content: ''; position: absolute; inset: -3px; border-radius: 19px; z-index: -1; padding: 2px;
+  background: conic-gradient(from var(--a, 0deg), #20d48a 0 30%, transparent 30% 50%, #38bdf8 50% 80%, transparent 80% 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: ring 2.6s linear infinite; }
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes ring { to { --a: 360deg; } }
+.act b { font-size: 16px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.act small { font-size: 12.5px; font-weight: 500; opacity: .85; font-variant-numeric: tabular-nums; }
+.act small:empty { display: none; }
+.act:hover:not(:disabled) { filter: brightness(1.08); }
+.act:active:not(:disabled) { transform: scale(.98); }
+.act.cash { background: var(--sm-good); color: #062514; box-shadow: 0 8px 30px rgba(74,222,128,.45); animation: cashpulse 1s ease-in-out infinite; }
+.act.cash::before { background: conic-gradient(from var(--a, 0deg), #4ade80 0 30%, transparent 30% 50%, #bbf7d0 50% 80%, transparent 80% 100%); animation-duration: .9s; }
+.act.cash small { opacity: 1; font-weight: 700; font-size: 14px; }
+.act.ghost { background: rgba(255,255,255,.08); box-shadow: none; border: 1px solid var(--sm-stroke); }
+.act.ghost::before, .act.stop::before { display: none; }
+.act.stop { background: var(--sm-bad); box-shadow: 0 8px 26px rgba(255,90,90,.35); }
+.act.wide { width: 100%; }
+@keyframes cashpulse { 50% { box-shadow: 0 8px 40px rgba(74,222,128,.7); } }
+@media (prefers-reduced-motion: reduce) { .act::before, .act.cash { animation: none; } }
+.hint { margin: 8px 0 0; min-height: 18px; text-align: center; color: var(--sm-muted); font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- stage */
+/* top of the game: the slots' frosted top bar */
+.gbar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 12px; pointer-events: none; }
+.gbar > * { pointer-events: auto; }
+.gb { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-weight: 600; font-size: 13.5px;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); color: rgba(255,255,255,.88); transition: background .15s, transform .1s; }
+.gb:hover { background: rgba(255,255,255,.12); color: #fff; }
+.gb:active { transform: scale(.94); }
+.gb .ic { width: 20px; height: 20px; }
+.gb.fair .ic { color: var(--sm-good); }
+.gb.home { display: none; }
+.hist { display: flex; gap: 6px; overflow: hidden; min-width: 0; -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent); mask-image: linear-gradient(90deg, #000 80%, transparent); pointer-events: none; }
+.pill { flex: none; height: 30px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #fff; }
+.pill.green { color: var(--sm-good); border-color: rgba(74,222,128,.35); }
+.pill.gold { color: var(--gold); border-color: rgba(255,210,58,.45); box-shadow: 0 0 14px rgba(255,210,58,.25); }
+.pill.new { animation: pill-in .45s cubic-bezier(.2,1.4,.4,1); }
+@keyframes pill-in { from { transform: scale(.4); opacity: 0; } }
+/* balance: the slots' balance pill */
+.bal { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 12px; border-radius: 16px; font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); transition: border-color .3s, box-shadow .3s; }
+.bal .coin { width: 24px; height: 24px; display: grid; }
+.bal .coin svg { width: 24px; height: 24px; }
+.bal em { padding: 2px 7px; border-radius: 6px; background: var(--sm-accent); font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.bal em[hidden] { display: none; }
+.graph { position: relative; flex: 1; min-height: 0; }
+.graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* toast: the slots' toast */
+.toast { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); padding: 11px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; white-space: nowrap; z-index: 3;
+  background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); animation: toast-in .25s ease-out; }
+.toast[hidden] { display: none; }
+.toast.err { color: #ffc2c2; }
+.toast.win { color: var(--sm-good); }
+@keyframes toast-in { from { transform: translate(-50%, -12px); opacity: 0; } }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px; font-size: 11.5px; color: rgba(240,234,255,.6); pointer-events: none; }
+.foot .net { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
+.foot .net:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.foot .net i { width: 7px; height: 7px; border-radius: 50%; background: var(--sm-good); box-shadow: 0 0 8px var(--sm-good); }
+/* cash-out card: slot glass with the win colour */
+.cashcard { position: absolute; left: 50%; bottom: 56px; z-index: 3; display: grid; justify-items: center; gap: 6px; min-width: 230px; padding: 16px 28px 18px; border-radius: 22px; transform: translateX(-50%);
+  background: rgba(10,16,26,.66); border: 1px solid rgba(74,222,128,.5); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 20px 60px rgba(0,0,0,.45), 0 0 50px rgba(74,222,128,.3); pointer-events: none; }
+.cashcard[hidden] { display: none; }
+.cashcard small { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; font-weight: 500; color: rgba(220,255,236,.75); }
+.cashcard b { font-size: 32px; font-weight: 700; color: var(--sm-good); text-shadow: 0 0 24px rgba(74,222,128,.5); font-variant-numeric: tabular-nums; line-height: 1; }
+.cashcard span { color: rgba(255,255,255,.82); font-size: 13px; font-weight: 500; }
+.cashcard.in { animation: card-in .55s cubic-bezier(.2,1.5,.35,1) both; }
+.cashcard.out { animation: card-out .35s ease-in both; }
+@keyframes card-in { from { opacity: 0; transform: translate(-50%, 24px) scale(.7); } }
+@keyframes card-out { to { opacity: 0; transform: translate(-50%, -18px) scale(.94); } }
+
+/* ---------------------------------------------------------------- your bets: the slots' history rows */
+.mybets h3 { margin: 0 0 8px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; font-weight: 500; color: rgba(240,234,255,.55); }
+table { width: 100%; border-collapse: separate; border-spacing: 0 4px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 11.5px; font-weight: 500; color: var(--sm-muted); padding: 2px 12px; }
+td { padding: 9px 12px; font-weight: 600; background: var(--sm-raise); }
+td:first-child { border-radius: 12px 0 0 12px; } td:last-child { border-radius: 0 12px 12px 0; }
+td.g { color: var(--sm-good); }
+td.r { color: var(--sm-muted); }
+tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; background: none; padding: 18px; }
+
+/* ---------------------------------------------------------------- sheets (fairness, rules): the slots' sheet */
+.modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(3,1,10,.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade .2s; }
+.modal[hidden] { display: none; }
+@keyframes fade { from { opacity: 0; } }
+.sheet { position: relative; width: min(480px, 100%); max-height: 90%; overflow: auto; padding: 20px 22px 24px; border-radius: 20px; background: var(--sm-surface-solid); border: 1px solid rgba(255,255,255,.09); box-shadow: 0 30px 80px rgba(0,0,0,.6); animation: pop .3s cubic-bezier(.2,.9,.25,1); }
+@keyframes pop { from { transform: translateY(14px); opacity: 0; } }
+.sheet h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.sheet h2 .ic { color: var(--sm-accent-2); }
+.sheet h3 { margin: 20px 0 8px; font-size: 12.5px; font-weight: 500; color: var(--sm-muted); }
+.sheet .x { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,.06); }
+.sheet .x .ic { width: 16px; height: 16px; }
+.sheet .lead { color: rgba(255,255,255,.75); font-size: 13.5px; line-height: 1.55; margin: 0 0 8px; }
+.sheet code { font: 500 12px ui-monospace, Menlo, monospace; color: #7ff0c4; }
+.sheet .two input { height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--sm-stroke); outline: 0; background: rgba(0,0,0,.32); min-width: 0; font-size: 15px; }
+.sheet .two { margin-top: 8px; align-items: stretch; }
+.sheet .two .act { margin: 0; min-height: 46px; border-radius: 12px; }
+.sheet .act { border-radius: 12px; min-height: 50px; }
+.sheet .act::before { display: none; }
+.sheet .act b { font-size: 14.5px; letter-spacing: .02em; text-transform: none; }
+.sheet .field .txt { padding: 0 12px; }
+.calc { margin: 10px 0 0; font-weight: 700; color: var(--sm-good); }
+.verified { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--sm-raise); border: 1px solid rgba(74,222,128,.4); }
+.verified.bad { border-color: rgba(255,90,90,.45); }
+.verified b { display: block; margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--sm-good); }
+.verified.bad b { color: var(--sm-bad); }
+.verified .field { margin-bottom: 6px; }
+.steps { padding-left: 18px; color: rgba(255,255,255,.82); font-size: 14.5px; line-height: 1.55; }
+.steps li { margin-bottom: 6px; }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+.facts span { display: grid; gap: 6px; padding: 12px; border-radius: 16px; background: var(--sm-raise); border: 1px solid var(--sm-stroke); color: var(--sm-muted); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; text-align: left; }
+.facts b { color: #fff; font-size: 18px; letter-spacing: 0; text-transform: none; font-weight: 700; }
+.small { font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- phones */
+@media (max-width: 767px) {
+  body { overflow: auto; }
+  .cr { height: auto; min-height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "stage" "panel" "bets"; padding: 0 0 12px; gap: 10px; }
+  .stage { height: min(62vh, 125vw); border-radius: 0 0 22px 22px; border-width: 0 0 1px; }
+  .panel { margin: 0 10px; padding: 12px; }
+  .mybets { margin: 0 10px; max-height: none; }
+  .gb.home { display: inline-flex; }
+  .gb.fair > span:not(.ic) { display: none; }
+  .bal { padding: 0 12px 0 10px; font-size: 16px; }
+  .act { order: -1; margin: 0 0 8px; }
+  .facts { grid-template-columns: repeat(2, 1fr); }
+}
+/* betting closed while the rocket is up */
+.act.locked { background: rgba(255,255,255,.07); border: 1px solid var(--sm-stroke); box-shadow: none; opacity: 1; color: rgba(255,255,255,.55); }
+.act.locked::before { display: none; }
+.act:disabled:not(.locked) { opacity: .55; }
+
+/* the wide button keeps a soft glow instead of the round spin button's chasing ring */
+.act::before { display: none; }
+.act:not(.locked):not(.ghost):not(.stop):not(.cash) { box-shadow: 0 8px 28px rgba(32,212,138,.35), inset 0 1px 0 rgba(255,255,255,.3); }
+.cashcard b { white-space: nowrap; }
+@media (max-width: 767px) {
+  .cashcard { bottom: 44px; min-width: 0; padding: 12px 20px 14px; gap: 4px; }
+  .cashcard b { font-size: 24px; }
+  .cashcard span { font-size: 12px; }
+}
+
+/* ---------------------------------------------------------------- plinko controls */
+.seg.risk { margin-bottom: 0; }
+.seg.risk button { height: 40px; }
+.panel.board-locked .seg.risk, .panel.board-locked .field.rows { opacity: .55; }
+.field.rows { gap: 10px; }
+.field.rows output { width: 26px; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; text-align: center; }
+.field.rows input[type=range] { flex: 1; min-width: 0; height: 24px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.field.rows input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, #38bdf8, var(--sm-accent)); }
+.field.rows input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, #38bdf8, var(--sm-accent)); }
+.field.rows input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(32,212,138,.35); }
+.field.rows input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(32,212,138,.35); }
+.field.rows input[type=range]:disabled { cursor: default; }
+/* last results: a short column beside the board, each chip in its bucket's colour */
+.recent { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.recent .chip { width: 64px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: rgba(40,8,20,.92); font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #fff), var(--c)); box-shadow: 0 3px 0 var(--d); }
+.recent .chip.new { animation: chip-in .35s cubic-bezier(.2,1.4,.4,1); }
+@keyframes chip-in { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
+@media (max-width: 767px) {
+  .recent { top: 66px; right: 12px; left: auto; transform: none; flex-direction: row; gap: 5px; }
+  .recent .chip { width: 46px; height: 30px; font-size: 12px; border-radius: 8px; }
+  .recent .chip:nth-child(n+6) { display: none; }
+}
+.cashcard { border-color: rgba(255,210,58,.55); box-shadow: 0 20px 60px rgba(0,0,0,.45), 0 0 50px rgba(255,210,58,.3); }
+.cashcard b { color: var(--gold); text-shadow: 0 0 24px rgba(255,210,58,.5); }
+.cashcard small { color: rgba(255,240,200,.8); }
+.sheet .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0; }
+.sheet .three input, .sheet .three select { height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--sm-stroke); outline: 0; background: rgba(0,0,0,.32); min-width: 0; font: inherit; font-size: 15px; color: #fff; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 0; }
+.mybets td:nth-child(3) { font-weight: 500; }
+
+/* the bets table keeps its height, so the first result never squeezes and resizes the game */
+@media (min-width: 768px) { .mybets { height: 172px; } }
+
+/* ---------------------------------------------------------------- wheel */
+/* legend under the wheel: one chip per multiplier, its colour as a bar; hover for chance and profit */
+.legend { position: absolute; left: 0; right: 0; bottom: 36px; z-index: 2; display: flex; justify-content: center; gap: 8px; padding: 0 16px; flex-wrap: wrap; }
+.lg { position: relative; min-width: 76px; height: 38px; padding: 0 12px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); box-shadow: inset 0 -3px 0 var(--c); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: transform .15s, background .15s; }
+.lg:hover { background: rgba(255,255,255,.1); }
+.lg .tip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; padding: 8px 12px; border-radius: 10px; background: var(--sm-surface-solid); border: 1px solid rgba(255,255,255,.12);
+  font-size: 12px; font-weight: 500; line-height: 1.45; color: rgba(255,255,255,.85); text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.lg:hover .tip, .lg:focus-visible .tip { opacity: 1; }
+.lg.hit { animation: lg-hit .9s ease-out; }
+@keyframes lg-hit { 0% { transform: translateY(0); } 20% { transform: translateY(-6px); background: color-mix(in srgb, var(--c) 35%, transparent); } 100% { transform: translateY(0); } }
+/* a zero result reads as a dark chip */
+.recent .chip.zero { background: linear-gradient(180deg, #2e3f57, #243246); color: rgba(255,255,255,.75); box-shadow: 0 3px 0 #151f2d; }
+@media (max-width: 767px) {
+  .legend { bottom: 34px; gap: 5px; padding: 0 8px; }
+  .lg { min-width: 0; height: 32px; padding: 0 9px; font-size: 12.5px; border-radius: 9px; }
+}
+
+/* Wheel's own palette: ink navy with a green accent (Stake-style bet button) instead of the studio violet */
+.act { color: var(--sm-accent-ink); }
+.act b { font-weight: 800; }
+.act.locked { color: rgba(255,255,255,.55); }
+.bal em { background: var(--sm-accent); color: var(--sm-accent-ink); }
+.seg button.on { color: #0b1420; }
+#boot .bar i { background: var(--sm-accent); box-shadow: 0 0 12px var(--sm-accent); }
+.lg { background: rgba(255,255,255,.05); }
+
+/* Slotzi branding: quiet, never in the way */
+.brandmark { margin-top: auto; padding: 18px 0 4px; display: flex; justify-content: center; opacity: .28; transition: opacity .2s; pointer-events: none; }
+.brandmark img { height: 26px; width: auto; display: block; }
+#boot .boot-logo { height: 34px; width: auto; margin-top: 6px; opacity: .9; }
+#boot span { margin-top: -4px; }
+@media (max-width: 767px) { .brandmark { display: none; } }
+
+/* inside the casino the lobby bar has the way out: no second exit button */
+.embedded .gb.home, .embedded [data-home], .embedded [data-c="home"] { display: none !important; }
+/* inside the casino on a phone: the casino bar has the balance, so the game's top controls are compact and it isn't repeated */
+@media (max-width: 767px) {
+  .embedded .gbar { padding: 8px 10px; gap: 6px; }
+  .embedded .gbar .bal { display: none; }
+  .embedded .gb { height: 36px; min-width: 36px; padding: 0 8px; border-radius: 10px; }
+  .embedded .gb .ic { width: 18px; height: 18px; }
+}
+
+/* ================================================================ shared with Dice: payout, autobet switches */
+:root { --win: #2fd27a; --win-2: #8ff5b9; --lose: #ff5a5f; --lose-2: #ffb0b2; --sm-surface-solid: #181b20; --glass: rgba(24,27,32,.78); }
+html, body { background: radial-gradient(120% 80% at 70% 0%, #2a2e35 0%, #1a1d22 55%, #111316 100%); }
+#boot { background: radial-gradient(80% 60% at 50% 42%, #2b3038, #111316 72%); }
+.stage { background: radial-gradient(90% 70% at 50% 40%, #262a31 0%, #1b1e23 60%, #15171b 100%); }
+.stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .35; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* the whole stage breathes in the result colour for a moment */
+.stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(60% 50% at var(--hx, 50%) 46%, var(--hc, var(--win)), transparent 70%); }
+.stage.flash::after { animation: stageflash .9s ease-out; }
+@keyframes stageflash { 0% { opacity: 0; } 15% { opacity: .16; } 100% { opacity: 0; } }
+
+/* payout on win, under the bet */
+.payout { display: grid; justify-items: center; gap: 2px; margin-top: 10px; padding: 12px; border-radius: 14px; background: rgba(0,0,0,.22); border: 1px solid var(--sm-stroke); }
+.payout b { font-size: 22px; font-weight: 800; color: var(--win); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.payout span { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--sm-muted); }
+
+/* range type: five pictured choices */
+.ranges { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,.22); border: 1px solid var(--sm-stroke); }
+.ranges button { height: 44px; border-radius: 10px; display: grid; place-items: center; color: rgba(255,255,255,.45); border: 1px solid transparent; transition: background .15s, color .15s, border-color .15s, transform .1s; }
+.ranges button:hover:not(:disabled):not(.on) { color: rgba(255,255,255,.8); background: rgba(255,255,255,.05); }
+.ranges button.on { color: var(--win); background: rgba(47,210,122,.1); border-color: rgba(47,210,122,.55); box-shadow: 0 0 18px rgba(47,210,122,.15) inset; }
+.ranges button:active:not(:disabled) { transform: scale(.94); }
+.ranges svg { width: 34px; height: 14px; overflow: visible; }
+.ranges svg .t { stroke: currentColor; stroke-width: 3; stroke-linecap: round; opacity: .35; }
+.ranges svg .w { stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.ranges svg .h { fill: currentColor; }
+
+/* Advanced switch and the profit read-outs */
+.adv-row { display: flex; align-items: center; justify-content: space-between; margin: 14px 2px 4px; font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,.85); cursor: pointer; }
+.sw { -webkit-appearance: none; appearance: none; width: 44px; height: 26px; border-radius: 99px; background: rgba(255,255,255,.14); position: relative; cursor: pointer; transition: background .2s; flex: none; }
+.sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
+.sw:checked { background: var(--win); }
+.sw:checked::after { transform: translateX(18px); }
+.adv[hidden] { display: none; }
+.adv:not([hidden]) { animation: advin .25s ease-out; }
+@keyframes advin { from { opacity: 0; transform: translateY(-6px); } }
+.field .suffix.inf { font-size: 18px; }
+.field input::placeholder { color: rgba(255,255,255,.4); font-weight: 500; }
+.profits { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(0,0,0,.22); border: 1px solid var(--sm-stroke); }
+.profits small { display: block; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--sm-muted); margin-bottom: 4px; }
+.profits b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.profits b.g { color: var(--win); } .profits b.r { color: var(--lose); }
+
+
+/* ================================================================ coin flip */
+/* palette: warm graphite, gold action, gold heads, silver tails */
+:root { --gold: #ffc23d; --gold-2: #ffe08a; --gold-deep: #b9720b; --silver: #dfe4ea; --win: #ffc94d; --win-2: #ffe7a3; --lose: #ff6b6b; --lose-2: #ffb3b3;
+  --sm-accent: #ffc23d; --sm-accent-2: #ffe08a; --sm-accent-ink: #2b1a00; --sm-surface-solid: #1b1916; --glass: rgba(30,28,25,.8); --glass-in: rgba(255,250,240,.06); }
+html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18 55%, #121110 100%); }
+#boot { background: radial-gradient(80% 60% at 50% 42%, #3a3225, #121110 72%); }
+#boot b { background: linear-gradient(180deg, #fff3c4, #ffc23d 55%, #c98512); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#boot span { color: var(--gold-2); }
+#boot .bar i { background: var(--gold); box-shadow: 0 0 12px var(--gold); }
+.stage { background: radial-gradient(70% 62% at 50% 40%, #35302a 0%, #24211d 55%, #191715 100%); }
+.payout b { color: var(--win); }
+.sw:checked { background: var(--gold); }
+.profits b.g { color: var(--win); }
+
+/* the action: a struck-gold bar */
+.act { background: linear-gradient(180deg, #ffd96b 0%, #ffc23d 55%, #f0a51a 100%); color: var(--sm-accent-ink); }
+.act:not(.locked):not(.ghost):not(.stop):not(.cash) { box-shadow: 0 8px 28px rgba(255,194,61,.32), inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(150,90,0,.35); }
+.act.locked { background: rgba(255,255,255,.07); }
+.bal em { background: var(--gold); color: var(--sm-accent-ink); }
+.sheet h2 .ic, .sheet code { color: var(--gold-2); }
+
+/* the table: a spotlight from above and the faint grain of the felt */
+.stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .3; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* the whole stage breathes in the result's colour for a moment */
+.stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(55% 50% at 50% 44%, var(--hc, var(--gold)), transparent 70%); }
+.stage.flash::after { animation: stageflash 1s ease-out; }
+@keyframes stageflash { 0% { opacity: 0; } 18% { opacity: .16; } 100% { opacity: 0; } }
+.fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+
+/* ---------------------------------------------------------------- panel: game, side, coins, at least */
+.panel .target-only { display: none; }
+.panel.is-target .target-only { display: block; }
+.seg.mode { margin-bottom: 0; }
+.seg.mode button { height: 40px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.side { position: relative; height: 62px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 14px; background: var(--glass-in); border: 1px solid var(--sm-stroke);
+  font-weight: 600; font-size: 15px; color: rgba(255,255,255,.72); transition: border-color .2s, background .2s, color .2s, box-shadow .2s, transform .1s; }
+.side:hover:not(:disabled):not(.on) { background: rgba(255,255,255,.09); color: #fff; }
+.side:active:not(:disabled) { transform: scale(.97); }
+.side .mini { width: 40px; height: 40px; flex: none; perspective: 160px; }
+.side .mini img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 5px rgba(0,0,0,.5)); }
+.side .mini.spin img { animation: mini-spin .6s cubic-bezier(.3,1.3,.5,1); }
+@keyframes mini-spin { from { transform: rotateX(-360deg) scale(.8); } }
+.side.on { color: #fff; }
+.side.on.h { border-color: rgba(255,200,70,.75); background: linear-gradient(180deg, rgba(255,194,61,.16), rgba(255,194,61,.06)); box-shadow: 0 0 22px rgba(255,194,61,.16), inset 0 1px 0 rgba(255,240,200,.12); }
+.side.on.t { border-color: rgba(222,230,240,.7); background: linear-gradient(180deg, rgba(210,220,232,.14), rgba(210,220,232,.04)); box-shadow: 0 0 22px rgba(210,220,232,.12), inset 0 1px 0 rgba(255,255,255,.12); }
+.side:disabled { opacity: .6; }
+/* coins: a gold slider */
+.field.rows { gap: 12px; }
+.field.rows output { width: 28px; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; text-align: center; }
+.field.rows input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--gold) var(--p, 0%), rgba(255,255,255,.14) var(--p, 0%)); }
+.field.rows input[type=range]::-moz-range-track { background: linear-gradient(90deg, var(--gold) var(--p, 0%), rgba(255,255,255,.14) var(--p, 0%)); }
+.field.rows input[type=range]::-webkit-slider-thumb { box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(255,194,61,.35); }
+.field.rows input[type=range]::-moz-range-thumb { box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(255,194,61,.35); }
+/* at least: − 7 of 10 heads + */
+.field.step { padding: 0 6px; justify-content: space-between; }
+.field.step .kread { display: flex; align-items: baseline; gap: 7px; font-variant-numeric: tabular-nums; }
+.field.step output { font-weight: 800; font-size: 20px; }
+.field.step small { color: var(--sm-muted); font-size: 13.5px; font-weight: 500; }
+
+/* ---------------------------------------------------------------- the board */
+.board { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 72px clamp(16px, 4vw, 48px) 44px; }
+.arena { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+/* the light on the table, under the coins */
+.arena::before { content: ''; position: absolute; left: 50%; top: 50%; width: min(90%, 760px); aspect-ratio: 1.9; transform: translate(-50%, -46%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255,236,200,.085), rgba(255,236,200,.03) 60%, transparent); }
+.coins { position: relative; display: grid; grid-template-columns: repeat(var(--cols, 1), var(--cs, 100px)); gap: calc(var(--cs, 100px) * .3) calc(var(--cs, 100px) * .32); justify-content: center; align-content: center; }
+
+/* ---------------------------------------------------------------- a coin */
+@property --dim { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --fd { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.cf { position: relative; width: var(--s); height: var(--s); perspective: calc(var(--s) * 5); transition: --dim .35s; }
+.cf-hover, .cf-body, .cf-spin { position: absolute; inset: 0; transform-style: preserve-3d; }
+.cf-hover { transition: scale .14s ease-out; }
+.cf.crouch .cf-hover { scale: .93; transition-duration: .1s; }
+/* faces: the art, then the foil (only on the relief), then the light */
+.cf-face { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: center / 100% 100% no-repeat; }
+.cf-face.h { background-image: url(../art/heads.webp); transform: translateZ(calc(var(--t) / 2)); --g: var(--gf, 0); }
+.cf-face.t { background-image: url(../art/tails.webp); transform: rotateX(180deg) translateZ(calc(var(--t) / 2)); --g: var(--gb, 0); }
+.cf-face::before { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  -webkit-mask: var(--foil) center / 100% 100% no-repeat; mask: var(--foil) center / 100% 100% no-repeat;
+  background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.95) 50%, transparent 62%) no-repeat,
+    repeating-linear-gradient(115deg, hsl(0 95% 72%) 0%, hsl(42 98% 66%) 4%, hsl(105 85% 64%) 8%, hsl(180 90% 64%) 12%, hsl(222 92% 72%) 16%, hsl(280 88% 74%) 20%, hsl(330 88% 72%) 24%, hsl(360 95% 72%) 28%);
+  background-size: 320% 100%, 420% 420%;
+  background-position: calc(var(--fs, 130%) + var(--fd)) 0, calc(var(--fp, 40%) + var(--fd)) calc(var(--fp, 40%) - var(--fd));
+  mix-blend-mode: overlay; opacity: .62; animation: foil-drift 7s ease-in-out infinite alternate; }
+.cf-face.h::before { --foil: url(../art/heads-foil.webp); }
+.cf-face.t::before { --foil: url(../art/tails-foil.webp); opacity: .5; }
+@keyframes foil-drift { from { --fd: -22%; } to { --fd: 22%; } }
+.cf-face::after { content: ''; position: absolute; inset: 2.5%; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(115deg, transparent 36%, rgba(255,255,255,calc(.13 + var(--g) * .5)) 48%, transparent 60%) calc(50% + var(--sw, 0) * 46%) 0 / 260% 100% no-repeat,
+    linear-gradient(160deg, rgba(255,255,255,calc(var(--g) * .45)) 18%, transparent 52%), rgba(8,7,6,calc(var(--sh, 0) + var(--dim) * .55)); }
+/* the edge: thin discs from gold (heads side) to silver (tails side), lit from above */
+.cf-edge { position: absolute; inset: 2.5%; border-radius: 50%; transform: translateZ(calc(var(--z) * var(--t)));
+  background: linear-gradient(180deg, rgba(255,255,255,.32), rgba(0,0,0,.38)), color-mix(in srgb, #c98512 calc((var(--z) + .5) * 100%), #8d97a3); }
+/* its shadow on the table, and the dust ring when it lands */
+.cf-shadow { position: absolute; inset: 4%; border-radius: 50%; pointer-events: none; transform-origin: 50% 50%;
+  background: radial-gradient(closest-side, rgba(0,0,0,.62), rgba(0,0,0,.38) 62%, rgba(0,0,0,.12) 84%, transparent); }
+.cf::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; border: 2px solid rgba(255,240,210,.25); }
+.cf.land::after { animation: dust .55s ease-out; }
+@keyframes dust { 0% { opacity: .9; transform: scale(.92, .82) translateY(4%); } 100% { opacity: 0; transform: scale(1.5, 1.25) translateY(4%); } }
+/* on your side: a gold ring pulses out and a soft halo stays; not: the coin dims */
+.cf-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; border: 3px solid var(--gold-2); box-shadow: 0 0 24px rgba(255,194,61,.7), inset 0 0 18px rgba(255,194,61,.45); }
+.cf-ring.go { animation: ring .8s cubic-bezier(.2,.8,.3,1); }
+@keyframes ring { 0% { opacity: 1; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.55); } }
+.cf.hit::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(255,194,61,.3), transparent); animation: halo .5s ease-out both; }
+@keyframes halo { from { opacity: 0; transform: scale(.7); } }
+.cf.miss { --dim: 1; }
+/* arriving: dropped onto the table from above */
+.cf.pop .cf-hover { animation: cf-drop .62s var(--d, 0ms) cubic-bezier(.3,1.4,.5,1) both; }
+.cf.pop .cf-shadow { animation: cf-shade .62s var(--d, 0ms) ease-out both; }
+@keyframes cf-drop { 0% { transform: translateZ(calc(var(--s) * 1.6)) rotateX(-70deg); opacity: 0; } 55% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes cf-shade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cf-face::before, .cf.pop .cf-hover { animation: none !important; } }
+
+/* ---------------------------------------------------------------- the tally (Target) */
+.tally { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tally[hidden] { display: none; }
+.tl-bar { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 5px; width: min(560px, 100%); }
+.tl-bar i { position: relative; height: 10px; border-radius: 6px; background: rgba(255,255,255,.07); transition: background .2s, box-shadow .2s; }
+.tl-bar i.need { background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1px rgba(255,214,120,.22); }
+.is-t .tl-bar i.need { box-shadow: inset 0 0 0 1px rgba(225,232,240,.22); }
+/* the target: a notch after the k-th pip */
+.tl-bar i.goal::after { content: ''; position: absolute; right: -4px; top: -6px; bottom: -6px; width: 3px; border-radius: 2px; background: var(--gold-2); box-shadow: 0 0 10px rgba(255,194,61,.6); }
+.tl-bar i.goal:last-child::after { right: -5px; }
+.tl-bar i.on { background: linear-gradient(180deg, #ffe892, #ffbe2e); box-shadow: 0 0 12px rgba(255,194,61,.55); }
+.is-t .tl-bar i.on { background: linear-gradient(180deg, #ffffff, #b9c3ce); box-shadow: 0 0 12px rgba(220,230,240,.5); }
+.tl-bar i.pop { animation: pip .45s cubic-bezier(.2,1.7,.4,1); }
+@keyframes pip { from { transform: scaleY(2.2) scaleX(.6); } }
+.tl-read { display: flex; align-items: baseline; gap: 8px; color: var(--sm-muted); font-size: 14px; font-weight: 500; min-height: 34px; }
+.tl-read b { font-size: 28px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
+.tl-read b.bump { animation: bump .35s cubic-bezier(.2,1.8,.4,1); }
+@keyframes bump { from { transform: scale(1.45); } }
+.tally.won .tl-read b { color: var(--gold-2); text-shadow: 0 0 18px rgba(255,194,61,.55); }
+.tally.won .tl-read span { color: var(--gold-2); }
+.tally.won .tl-bar i.goal::after { background: #fff; box-shadow: 0 0 16px rgba(255,220,130,.9); }
+.tally.lost .tl-read b, .tally.lost .tl-read span { color: var(--lose-2); }
+.tally.lost .tl-bar i.need:not(.on) { box-shadow: inset 0 0 0 1px rgba(255,107,107,.35); }
+
+/* ---------------------------------------------------------------- multiplier and chance */
+.nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: min(560px, 100%); margin: 0 auto; }
+.num small { display: block; margin: 0 2px 6px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,255,255,.55); }
+.num .field { background: rgba(0,0,0,.28); height: 48px; }
+.num .field.ro output { font-size: 17px; }
+
+/* last flips: chips across the top right (a little coin for Classic, hits of coins for Target) */
+.recent { position: absolute; top: 74px; right: 16px; z-index: 2; display: flex; flex-direction: row; gap: 6px; pointer-events: none; }
+.recent .chip { min-width: 46px; height: 34px; padding: 0 10px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.75);
+  background: linear-gradient(180deg, #3a3631, #2d2a26); box-shadow: 0 3px 0 #1c1a17; }
+.recent .chip.w { color: #2b1a00; background: linear-gradient(180deg, #ffe08a, #ffc23d); box-shadow: 0 3px 0 #b9720b; }
+.recent .chip.c1 { min-width: 34px; padding: 0; }
+.recent .chip.c1 img { width: 24px; height: 24px; }
+.recent .chip.new { animation: chip-in .35s cubic-bezier(.2,1.4,.4,1); }
+@keyframes chip-in { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
+
+/* the profit, rising off the table */
+.float { position: absolute; left: 50%; top: 42%; z-index: 5; font-size: 30px; font-weight: 800; color: var(--gold-2); text-shadow: 0 0 22px rgba(255,194,61,.6), 0 2px 0 rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; transform: translate(-50%, -50%); }
+.float[hidden] { display: none; }
+.float.go { animation: rise 1.4s cubic-bezier(.2,.9,.3,1) both; }
+@keyframes rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.06); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
+
+/* the big-win card: gold glass in the middle */
+.cashcard { top: 46%; bottom: auto; transform: translate(-50%, -50%); border-color: rgba(255,210,58,.6); box-shadow: 0 20px 60px rgba(0,0,0,.45), 0 0 60px rgba(255,194,61,.35); z-index: 5; }
+.cashcard b { color: var(--gold-2); text-shadow: 0 0 24px rgba(255,194,61,.55); }
+.cashcard small { color: rgba(255,240,200,.8); }
+.cashcard.in { animation: card-in2 .5s cubic-bezier(.2,1.5,.35,1) both; }
+.cashcard.out { animation: card-out2 .3s ease-in both; }
+@keyframes card-in2 { from { opacity: 0; transform: translate(-50%, -40%) scale(.7); } }
+@keyframes card-out2 { to { opacity: 0; transform: translate(-50%, -60%) scale(.94); } }
+
+/* fairness: coins as little H / T discs */
+.fr { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
+.fr i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; }
+.fr i.h { background: radial-gradient(circle at 35% 30%, #fff1b8, #ffc23d 55%, #c98512); color: #5a3a00; }
+.fr i.t { background: radial-gradient(circle at 35% 30%, #fff, #c9d0d8 55%, #7d8794); color: #2b3138; }
+.sheet .act.wide[data-v-go] { margin-top: 8px; }
+
+@media (max-width: 767px) {
+  .stage { height: min(64vh, 132vw); }
+  .board { padding: 64px 12px 40px; gap: 10px; }
+  .nums { gap: 8px; }
+  .num .field { height: 42px; padding: 0 4px 0 10px; }
+  .num .field.ro output { font-size: 15px; }
+  .tl-read b { font-size: 22px; }
+  .tl-read { font-size: 12.5px; min-height: 26px; }
+  .tl-bar i { height: 8px; }
+  .recent { top: 60px; right: 10px; }
+  .recent .chip { height: 28px; min-width: 38px; font-size: 12px; }
+  .recent .chip:nth-child(n+5) { display: none; }
+  .side { height: 56px; }
+  .float { font-size: 24px; }
+}

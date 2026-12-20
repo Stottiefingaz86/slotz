@@ -1,0 +1,198 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: M; src: url(../../../node_modules/@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2); font-weight: 100 900; }
+html, body { margin: 0; background: transparent; }
+canvas { display: block; margin: 10px; }
+</style></head><body>
+<!--
+  Coin Flip's two faces (640 × 640, flat-on: the game builds the coin's thickness in 3D).
+  Heads: the house gold coin, the RC monogram struck in relief. Tails: the same coin in silver, a crowned
+  skull over crossed bones struck tone-on-tone. Each face also gets a foil
+  mask (#heads-foil, #tails-foil): its relief alone, where the game runs the holo foil.
+  python3 tools/art/coinflip/render.py
+-->
+<canvas id="heads" width="640" height="640"></canvas>
+<canvas id="tails" width="640" height="640"></canvas>
+<!-- where the foil goes: the struck relief only (the game lays a moving holo foil through these) -->
+<canvas id="heads-foil" width="640" height="640"></canvas>
+<canvas id="tails-foil" width="640" height="640"></canvas>
+<script>
+const S = 640, C = S / 2, R = 304;
+const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+const mk = (w = S, h = S) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const GOLD = { hi: '#fff3c4', lo: '#ffd25a', mid: '#f5b22a', dk: '#b9720b', deep: '#7c4504' };
+const GUN = { hi: '#6d7682', lo: '#3c434d', mid: '#2b3139', dk: '#171b20', deep: '#0c0e11' };
+const RELIEF = { hi: '#fffbe8', lo: '#ffe592', mid: '#ffc845', dk: '#c98512', deep: '#6b3b02' };
+const SILVER = { hi: '#ffffff', lo: '#e9edf2', mid: '#bcc5cf', dk: '#6f7986', deep: '#3a414b' };
+const SILVER_RIM = { hi: '#ffffff', lo: '#e3e8ee', mid: '#b4bdc8', dk: '#77818e', deep: '#3d444e' };
+/** tails is the heads coin in silver: a silver field, the skull struck tone-on-tone, a little brighter than the field */
+const SILVER_FIELD = { hi: '#ffffff', lo: '#eef1f5', mid: '#c5ccd5', dk: '#8d97a3', deep: '#4a525d' };
+const SILVER_RELIEF = { hi: '#ffffff', lo: '#fbfcfd', mid: '#dde2e8', dk: '#a3acb7', deep: '#454c56' };
+/** the relief of each face, for its foil mask */
+const relief = { heads: [], tails: [] };
+function foil(id, masks) { const x = document.getElementById(id).getContext('2d'); for (const m of masks) x.drawImage(m, 0, 0); }
+
+/** a shape's mask, moved */
+function shifted(mask, dx, dy) { const c = mk(); c.getContext('2d').drawImage(mask, dx, dy); return c; }
+/** colour where the mask is (a solid or a gradient) */
+function tint(mask, fill) {
+  const c = mk(), x = c.getContext('2d');
+  x.drawImage(mask, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = fill; x.fillRect(0, 0, S, S);
+  return c;
+}
+/** the part of a mask its own shifted copy doesn't cover: the edges facing that way */
+function edge(mask, dx, dy) {
+  const c = mk(), x = c.getContext('2d');
+  x.drawImage(mask, 0, 0); x.globalCompositeOperation = 'destination-out'; x.drawImage(mask, dx, dy);
+  return c;
+}
+/** strike a shape into the coin: a drop shadow, a lit body, a bright top-left bevel and a dark bottom-right one */
+function strike(ctx, mask, m, { depth = 3, light = .9, dark = .75, r = 200 } = {}) {
+  const sh = tint(mask, 'rgba(0,0,0,.55)');
+  ctx.save(); ctx.filter = 'blur(3px)'; ctx.globalAlpha = .55; ctx.drawImage(sh, depth * .9, depth * 1.4); ctx.restore();
+  const g = ctx.createLinearGradient(C - r, C - r, C + r, C + r);
+  g.addColorStop(0, m.lo); g.addColorStop(.55, m.mid); g.addColorStop(1, m.dk);
+  ctx.drawImage(tint(mask, g), 0, 0);
+  ctx.save(); ctx.globalAlpha = light; ctx.drawImage(tint(edge(mask, depth, depth), m.hi), 0, 0); ctx.restore();
+  ctx.save(); ctx.globalAlpha = dark; ctx.drawImage(tint(edge(mask, -depth, -depth), m.deep), 0, 0); ctx.restore();
+  // a soft inner shine across the top of the relief
+  const s = mk(), sx = s.getContext('2d');
+  sx.drawImage(mask, 0, 0); sx.globalCompositeOperation = 'source-in';
+  const sg = sx.createLinearGradient(0, C - r, 0, C + r * .2); sg.addColorStop(0, 'rgba(255,255,255,.28)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+  sx.fillStyle = sg; sx.fillRect(0, 0, S, S);
+  ctx.drawImage(s, 0, 0);
+}
+/** the rim, the field and a ring of beads */
+function blank(ctx, rim, field) {
+  // outer rim: a raised band, lit from the top left
+  let g = ctx.createLinearGradient(C - R, C - R, C + R, C + R);
+  g.addColorStop(0, rim.hi); g.addColorStop(.35, rim.lo); g.addColorStop(.7, rim.mid); g.addColorStop(1, rim.dk);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(C, C, R, 0, 7); ctx.fill();
+  // the rim's outer lip
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.arc(C, C, R - 1.5, 0, 7); ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(C, C, R - 6, Math.PI * .9, Math.PI * 1.6); ctx.stroke();
+  // the field sits lower: a shadow line on its top-left edge, light on its bottom-right
+  const F = R * .87;
+  g = ctx.createRadialGradient(C - F * .35, C - F * .4, F * .1, C, C, F * 1.05);
+  g.addColorStop(0, field.lo); g.addColorStop(.6, field.mid); g.addColorStop(1, field.dk);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(C, C, F, 0, 7); ctx.fill();
+  const bev = ctx.createLinearGradient(C - F, C - F, C + F, C + F);
+  bev.addColorStop(0, 'rgba(0,0,0,.45)'); bev.addColorStop(.5, 'rgba(0,0,0,0)'); bev.addColorStop(1, 'rgba(255,255,255,.4)');
+  ctx.lineWidth = 6; ctx.strokeStyle = bev; ctx.beginPath(); ctx.arc(C, C, F - 2, 0, 7); ctx.stroke();
+  return F;
+}
+function beads(F, n, rr) {
+  const c = mk(), x = c.getContext('2d'); x.fillStyle = '#fff';
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; x.beginPath(); x.arc(C + Math.cos(a) * F, C + Math.sin(a) * F, rr, 0, 7); x.fill(); }
+  return c;
+}
+/** a word along the bottom of the field, reading left to right */
+function arcText(text, radius, size) {
+  const c = mk(), x = c.getContext('2d');
+  x.font = `800 ${size}px M`; x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const track = size * .22;
+  const widths = [...text].map((ch) => x.measureText(ch).width + track);
+  const total = widths.reduce((a, b) => a + b, 0) - track;
+  let a = Math.PI / 2 + total / 2 / radius;
+  [...text].forEach((ch, i) => {
+    const w = widths[i] - (i === text.length - 1 ? track : 0);
+    const mid = a - (widths[i] - track) / 2 / radius;
+    x.save(); x.translate(C + Math.cos(mid) * radius, C + Math.sin(mid) * radius); x.rotate(mid - Math.PI / 2); x.fillText(ch, 0, 0); x.restore();
+    a -= widths[i] / radius;
+  });
+  return c;
+}
+function star(cx, cy, r) {
+  const c = mk(), x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * .45 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  x.fill(); return c;
+}
+function merge(...ms) { const c = mk(), x = c.getContext('2d'); for (const m of ms) x.drawImage(m, 0, 0); return c; }
+/** a final sheen and the faint wear of a struck coin */
+function finish(ctx) {
+  ctx.save(); ctx.beginPath(); ctx.arc(C, C, R, 0, 7); ctx.clip();
+  const g = ctx.createLinearGradient(0, 0, S, S);
+  g.addColorStop(.2, 'rgba(255,255,255,0)'); g.addColorStop(.36, 'rgba(255,255,255,.14)'); g.addColorStop(.42, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+  ctx.restore();
+}
+
+/** the crowned skull over crossed bones, as one mask with its cuts */
+function skull(crown) {
+  const c = mk(), x = c.getContext('2d');
+  x.save(); x.translate(C, C - 6); x.scale(1.4, 1.4); x.translate(-100, -100);
+  // crossed bones, behind
+  const bone = (ang) => {
+    x.save(); x.translate(100, 176); x.rotate(ang);
+    x.beginPath(); x.roundRect(-84, -8, 168, 16, 8); x.fill();
+    for (const s of [-1, 1]) for (const t of [-1, 1]) { x.beginPath(); x.arc(s * 86, t * 9, 11.5, 0, 7); x.fill(); }
+    x.restore();
+  };
+  x.fillStyle = '#fff'; bone(Math.PI / 7); bone(-Math.PI / 7);
+  // a gap around the skull so it reads as its own piece
+  const head = new Path2D('M100 28 C146 28 170 58 168 98 C167 116 160 127 150 133 L148 150 C148 159 142 164 133 164 L67 164 C58 164 52 159 52 150 L50 133 C40 127 33 116 32 98 C30 58 54 28 100 28 Z');
+  x.globalCompositeOperation = 'destination-out'; x.lineWidth = 9; x.stroke(head);
+  x.globalCompositeOperation = 'source-over'; x.fill(head);
+  // eyes, nose, the mouth line and the teeth
+  x.globalCompositeOperation = 'destination-out';
+  for (const s of [-1, 1]) {
+    x.save(); x.translate(100 + s * 27, 99); x.rotate(s * -.18);
+    x.beginPath(); x.moveTo(-17, -6); x.bezierCurveTo(-16, -18, 16, -19, 18, -6); x.bezierCurveTo(19, 8, 8, 16, 0, 16); x.bezierCurveTo(-9, 16, -18, 7, -17, -6); x.fill();
+    x.restore();
+  }
+  x.beginPath(); x.moveTo(100, 117); x.bezierCurveTo(104, 124, 110, 132, 106, 136); x.lineTo(94, 136); x.bezierCurveTo(90, 132, 96, 124, 100, 117); x.fill();
+  x.lineWidth = 3.4; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(66, 149); x.quadraticCurveTo(100, 155, 134, 149); x.stroke();
+  for (let i = 0; i < 5; i++) { const tx = 76 + i * 12; x.beginPath(); x.moveTo(tx, 142); x.lineTo(tx, 161); x.stroke(); }
+  // temples: two short engraved lines
+  x.lineWidth = 2.6;
+  for (const s of [-1, 1]) { x.beginPath(); x.moveTo(100 + s * 52, 78); x.quadraticCurveTo(100 + s * 58, 96, 100 + s * 52, 114); x.stroke(); }
+  x.restore();
+  // the house crown, sitting a touch to the side
+  x.globalCompositeOperation = 'source-over';
+  const cw = 136, ch = cw * crown.height / crown.width;
+  x.save(); x.translate(C + 8, C - 128); x.rotate(.12);
+  x.globalCompositeOperation = 'destination-out'; x.filter = 'blur(0px)';
+  for (const [dx, dy] of [[-5, 0], [5, 0], [0, -5], [0, 5], [-4, -4], [4, 4], [-4, 4], [4, -4]]) x.drawImage(crown, -cw / 2 + dx, -ch / 2 + dy, cw, ch);
+  x.globalCompositeOperation = 'source-over';
+  x.drawImage(crown, -cw / 2, -ch / 2, cw, ch);
+  x.restore();
+  return c;
+}
+
+(async () => {
+  await document.fonts.load('800 40px M');
+  const [rc, crown] = await Promise.all([load('rc-mask.png'), load('crown-mask.png')]);
+
+  // ---------------- heads
+  {
+    const ctx = document.getElementById('heads').getContext('2d');
+    const F = blank(ctx, GOLD, GOLD);
+    const bd = beads(F * .9, 64, 4.2);
+    strike(ctx, bd, GOLD, { depth: 1.6, light: .8, dark: .6 });
+    const em = mk(), ex = em.getContext('2d');
+    const w = 330, h = w * rc.height / rc.width;
+    ex.drawImage(rc, C - w / 2, C - h / 2 - 22, w, h);
+    strike(ctx, em, RELIEF, { depth: 4, r: 180 });
+    const tx = merge(arcText('HEADS', F * .75, 34), star(C - 118, C + 188, 11), star(C + 118, C + 188, 11));
+    strike(ctx, tx, GOLD, { depth: 2.2 });
+    finish(ctx);
+    foil('heads-foil', [bd, em, tx]);
+  }
+  // ---------------- tails
+  {
+    const ctx = document.getElementById('tails').getContext('2d');
+    const F = blank(ctx, SILVER_RIM, SILVER_FIELD);
+    const bd = beads(F * .9, 64, 4.2), sk = skull(crown);
+    strike(ctx, bd, SILVER_FIELD, { depth: 1.6, light: .8, dark: .6 });
+    strike(ctx, sk, SILVER_RELIEF, { depth: 4, r: 190 });
+    const tx = merge(arcText('TAILS', F * .75, 34), star(C - 112, C + 192, 11), star(C + 112, C + 192, 11));
+    strike(ctx, tx, SILVER_FIELD, { depth: 2.2 });
+    finish(ctx);
+    foil('tails-foil', [bd, sk, tx]);
+  }
+  window.done = true;
+})();
+</script>
+</body></html>

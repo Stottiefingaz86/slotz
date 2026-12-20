@@ -122,6 +122,7 @@ const ICON: Record<string, string> = {
   rain: '<path d="M4 12a8 8 0 0116 0z"/><path d="M12 12v6a2 2 0 01-4 0M7 21l-1 1M17 17l-1 2M20 13l-1 2"/>',
   pulse: '<circle cx="12" cy="12" r="2.2"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9M4.6 4.6a10.5 10.5 0 000 14.8M19.4 4.6a10.5 10.5 0 010 14.8"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
+  trash: '<path d="M4 7h16M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5"/>',
 };
 // Content: a pen nib (design and copy); Marketing: a megaphone
 ICON.pen = '<path d="M12 21 6.6 12.3 9.2 5.6h5.6l2.6 6.7Z"/><path d="M12 21v-6.5"/><circle cx="12" cy="12.6" r="1.9"/><path d="M8.8 2.9h6.4"/>';
@@ -2792,7 +2793,7 @@ function parHead(g: ParGame) {
     const all = g.difficulties.flatMap((d: any) => d.ladder);
     return { rtp: range(all.map((l: any) => l.rtp), (x) => pct(x)), hit: 'By lane', vol: 'By difficulty', max: mult(Math.max(...all.map((l: any) => l.x))), ok: g.difficulties.every((d: any) => d.mc.every((m: any) => m.pass)) };
   }
-  return { rtp: range(g.configs.map((c: any) => c.exact.rtp), (x) => pct(x)), hit: range(g.configs.map((c: any) => c.exact.hitRate), (x) => pct(x, 0)), vol: g.id === 'dice' ? 'By chance' : g.id === 'roulette' || g.id === 'craps' ? 'By bet' : 'By layout', max: mult(Math.max(...g.configs.map((c: any) => c.exact.maxX))), ok: g.configs.every((c: any) => c.mc.pass) };
+  return { rtp: range(g.configs.map((c: any) => c.exact.rtp), (x) => pct(x)), hit: range(g.configs.map((c: any) => c.exact.hitRate), (x) => pct(x, 0)), vol: g.id === 'dice' || g.id === 'coinflip' ? 'By chance' : g.id === 'roulette' || g.id === 'craps' ? 'By bet' : 'By layout', max: mult(Math.max(...g.configs.map((c: any) => c.exact.maxX))), ok: g.configs.every((c: any) => c.mc.pass) };
 }
 
 async function parPage(open?: string) {
@@ -2874,7 +2875,7 @@ function parModal(id: string, art: string) {
     for (const d of g.difficulties)
       tabs.push([d.difficulty[0].toUpperCase() + d.difficulty.slice(1), `<table class="tbl"><thead><tr><th>Cash out after</th><th class="r">Multiplier</th><th class="r">Chance</th><th class="r">RTP</th><th class="r">MC</th><th class="r">z</th><th class="r"></th></tr></thead><tbody>${d.ladder.map((l: any, i: number) => `<tr><td class="num">Lane ${l.lane}</td><td class="r num">${mult(l.x)}</td><td class="r num">${pct(l.survive, 3)}</td><td class="r num">${pct(l.rtp, 3)}</td><td class="r num">${pct(d.mc[i].rtp, 3)}</td><td class="r num">${d.mc[i].z.toFixed(2)}</td><td class="r">${d.mc[i].pass ? '<span class="pass">PASS</span>' : '<span class="fail">CHECK</span>'}</td></tr>`).join('')}</tbody></table>`]);
   } else {
-    const unit = g.id === 'plinko' ? 'Board' : g.id === 'dice' ? 'Chance' : g.id === 'roulette' || g.id === 'craps' ? 'Bet' : 'Layout';
+    const unit = g.id === 'plinko' ? 'Board' : g.id === 'dice' ? 'Chance' : g.id === 'coinflip' ? 'Choice' : g.id === 'roulette' || g.id === 'craps' ? 'Bet' : 'Layout';
     tabs.push(['Overview', kpis([['RTP', h.rtp], ['Hit rate', h.hit], [`${unit}s`, String(g.configs.length)], ['Max win', h.max]])]);
     tabs.push([`${unit}s`, `<table class="tbl"><thead><tr><th>${unit}</th><th class="r">RTP</th><th class="r">Hit rate</th><th class="r">σ</th><th class="r">Max ×</th><th class="r">MC rounds</th><th class="r">MC</th><th class="r">z</th><th class="r"></th></tr></thead><tbody>${g.configs.map((c: any) => `<tr><td>${esc(c.config)}</td><td class="r num">${pct(c.exact.rtp, 3)}</td><td class="r num">${pct(c.exact.hitRate)}</td><td class="r num">${c.exact.sd.toFixed(2)}</td><td class="r num">${mult(c.exact.maxX)}</td>${mcRow(c.mc)}</tr>`).join('')}</tbody></table>`]);
     tabs.push(['Paytables', `<table class="tbl"><tbody>${g.configs.map((c: any) => `<tr><td>${esc(c.config)}</td><td class="num">${c.table.map((x: number) => x.toLocaleString('en', { maximumFractionDigits: 2 })).join(' · ')}</td></tr>`).join('')}</tbody></table>`]);
@@ -3365,6 +3366,7 @@ async function playerPage(id: string, tab = 'overview') {
         ${secRow('Identity (KYC)', p.kyc === 'verified' ? 'Verified.' : p.kyc === 'required' ? 'Required: withdrawals wait for documents.' : 'Not asked for.', canW && p.email ? '<button class="btn ghost sm" data-kyc>Change</button>' : '')}
         ${secRow('Terms of Service', p.terms ? `Accepted version ${p.terms.version} on ${dateTime(p.terms.at)}.` : 'No record (signed up before terms were tracked).', '')}
         ${secRow('Their data (GDPR)', p.erasedAt ? `Personal data erased on ${dateTime(p.erasedAt)}.` : 'Download everything we hold about them, or erase their personal details if they ask. Money and play records are kept, without their name.', canW && !p.erasedAt ? `<span class="row-btns"><button class="btn ghost sm" data-gdpr-x>Download</button>${can('admins:write') ? '<button class="btn ghost sm" data-gdpr-del>Erase</button>' : ''}</span>` : '')}
+        ${can('admins:write') && !p.deletedAt ? secRow('Delete player', 'Remove them from the back office, e.g. a test account. Their details are erased; money and play records stay, without a name. Their balance must be $0.', '<button class="btn ghost sm danger-t" data-pdel>Delete</button>') : ''}
         ${secRow('Email', p.email ? `${esc(p.email)} · ${d.security.verified ? 'confirmed' : 'not confirmed'}` : 'Visitor without an account.', '')}
         ${secRow('Mobile number', (p as Player & { phone?: string; phoneAt?: number }).phone ? `${esc((p as Player & { phone?: string }).phone!)}${(p as Player & { phoneAt?: number }).phoneAt ? ` · added ${ago((p as Player & { phoneAt?: number }).phoneAt!)}` : ''}` : 'Not added yet. Players are asked for it in their account (with a gift, if one is set in Promotions).', '')}
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
@@ -3640,6 +3642,27 @@ async function playerPage(id: string, tab = 'overview') {
         close();
         toast('Personal details erased', 'ok');
         route();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+  $('[data-pdel]')?.addEventListener('click', () => {
+    const who = p.externalId ?? p.name ?? id;
+    const { panel, close } = modal(`<form class="sx" data-pd autocomplete="off">
+        <div class="lo"><span class="lo-ic danger">${ic('trash')}</span><h2>Delete ${esc(who)}?</h2><p>They disappear from Players and search, can't sign in again, and their email, name, devices and notes are erased. Bets, payments and the audit log stay, as the money records must, without their name. This can't be undone.</p></div>
+        <section class="sx-group sx-stack"><h4>Why</h4><label>Reason<input name="reason" required maxlength="200" placeholder="e.g. Test account"></label></section>
+        <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go danger">Delete player</button></div>
+      </form>`);
+    panel.classList.add('sx-panel');
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-pd]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await call('deletePlayer', { id, reason: new FormData(e.target as HTMLFormElement).get('reason') });
+        close();
+        toast(`${who} deleted`, 'ok');
+        location.hash = '#/players';
       } catch (er) {
         toast(errMsg(er), 'err');
       }
@@ -4342,7 +4365,7 @@ async function reconPage(q: URLSearchParams) {
 // ------------------------------------------------------------------ free spins
 
 function grantDialog(done: () => void, pre?: { operatorId: string; playerId: string }) {
-  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
+  const slots = games.filter((g) => !['crash', 'plinko', 'wheel', 'dice', 'coinflip', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status !== 'disabled');
   const in7 = new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10);
   const { panel, close } = modal(`<span class="kicker">Free spins</span><h2>Give free spins</h2>
     <p class="muted small">The player sees them the next time they open one of the games. Spins cost them nothing; wins go to their balance tagged with the campaign, so the casino can apply its own bonus rules.</p>
@@ -4855,8 +4878,8 @@ async function promosPage() {
   const pctIn = (name: string, v: number) => `<input name="${name}" type="number" step="0.01" min="0" max="5" value="${+(v * 100).toFixed(3)}" ${dis}>`;
   const save = (k: string) => (w ? `<button class="btn gold sm" type="submit" data-save="${k}">Save</button>` : '');
   // a welcome offer works on slots (free spins) and on Originals that settle in one bet (free bets)
-  const FREE_BET = ['plinko', 'wheel', 'dice', 'roulette', 'scratch'];
-  const ORIGINAL = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'];
+  const FREE_BET = ['plinko', 'wheel', 'dice', 'coinflip', 'roulette', 'scratch'];
+  const ORIGINAL = ['crash', 'plinko', 'wheel', 'dice', 'coinflip', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'];
   const offerOk = (g: GameEntry) => !ORIGINAL.includes(g.mechanic) || FREE_BET.includes(g.mechanic);
   const isBets = (id: string) => ORIGINAL.includes(games.find((g) => g.id === id)?.mechanic ?? '');
   const live = games.filter((g) => (g.status === 'live' || g.id === pr.welcome.gameId) && offerOk(g));
@@ -5681,7 +5704,7 @@ async function gameAccessHtml() {
     return bits.join(', ') || 'Everyone';
   };
   // the Originals' RTP: the casino picks how much of every bet it keeps (table games keep their standard rules)
-  const ADJ = ['dice', 'plinko', 'wheel', 'crash', 'chicken'];
+  const ADJ = ['dice', 'plinko', 'wheel', 'crash', 'chicken', 'coinflip'];
   const RTPS = [0.99, 0.98, 0.97, 0.96, 0.95, 0.94];
   const origs = all.filter((g) => ADJ.includes(g.mechanic) && g.status !== 'development').sort((a, b) => a.name.localeCompare(b.name));
   const rtpOf = (id: string) => ((op.games as Record<string, { originalRtp?: number }>)[id]?.originalRtp ?? 0.99);
@@ -7859,7 +7882,7 @@ async function teamPage() {
             (u) => `<tr><td><b>${esc(u.name)}</b><div class="muted small">${esc(u.email)}</div></td>
             <td>${can('admins:write') && u.id !== me.id ? `<select data-role="${esc(u.id)}">${roles.map((r) => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('')}</select>` : `<span class="pill">${esc(u.role)}</span>`}</td>
             <td class="muted">${u.lastLoginAt ? ago(u.lastLoginAt) : 'never'}</td>
-            <td>${u.id === me.id ? '<button class="btn ghost sm" data-my-login>Change email or password</button>' : can('admins:write') ? `<button class="btn ghost sm" data-dis="${esc(u.id)}" data-v="${u.disabled ? '0' : '1'}">${u.disabled ? 'Enable' : 'Disable'}</button>` : ''}</td></tr>`,
+            <td>${u.id === me.id ? '<button class="btn ghost sm" data-my-login>Change email or password</button>' : can('admins:write') ? `<span class="row-btns"><button class="btn ghost sm" data-dis="${esc(u.id)}" data-v="${u.disabled ? '0' : '1'}">${u.disabled ? 'Enable' : 'Disable'}</button>${u.role !== 'owner' ? `<button class="btn ghost sm icon-only" data-rm="${esc(u.id)}" aria-label="Remove ${esc(u.name)}" title="Remove">${ic('trash')}</button>` : ''}</span>` : ''}</td></tr>`,
           )
           .join('')}</tbody></table>
         <div class="roles muted small"><b>owner</b> everything · <b>admin</b> everything except team · <b>finance</b> reports and balance adjustments · <b>marketing</b> promotions, affiliates and content · <b>risk</b> players and safety · <b>support</b> players and rounds · <b>viewer</b> read only</div>
@@ -8000,6 +8023,27 @@ async function teamPage() {
   $$('[data-dis]').forEach((b) => b.addEventListener('click', async () => {
     await call('updateAdmin', { id: b.dataset.dis, patch: { disabled: b.dataset.v === '1' } });
     void teamPage();
+  }));
+  // remove a member for good, in the Log out pop-up's style
+  $$('[data-rm]').forEach((b) => b.addEventListener('click', () => {
+    const u = admins.find((x) => x.id === b.dataset.rm);
+    if (!u) return;
+    const { panel, close } = modal(`<div class="sx">
+        <div class="lo"><span class="lo-ic danger">${ic('trash')}</span><h2>Remove ${esc(u.name)}?</h2><p>${esc(u.email)} loses access to the back office straight away: their account, sign-ins and passkeys are deleted. The audit log keeps what they did. To let them back in, add them again.</p></div>
+        <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button type="button" class="lo-go danger" data-go>Remove</button></div>
+      </div>`);
+    panel.classList.add('sx-panel');
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector('[data-go]')!.addEventListener('click', async () => {
+      try {
+        await call('removeAdmin', { id: u.id });
+        close();
+        toast(`${u.name} removed`, 'ok');
+        void teamPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
   }));
   $('[data-set]').addEventListener('submit', async (e) => {
     e.preventDefault();

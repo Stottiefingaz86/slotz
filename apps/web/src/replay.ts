@@ -72,6 +72,13 @@ export function recordStage(rec: RoundRec) {
     </svg>
       <p class="rp-cap">${esc(label[mode] ?? mode)} ${p.map((v) => v.toFixed(2)).join(' · ')} · rolled ${roll.toFixed(2)} · ${xs(Number(rec.multiplier))} on a win</p>${res}</div>`;
   }
+  if (rec.kind === 'coinflip') {
+    // every coin as it landed: gold for heads, silver for tails, ringed when it landed on the player's side
+    const faces = String(rec.faces ?? ''), side = rec.side === 'tails' ? 'T' : 'H', k = Number(rec.atLeast ?? 1), hits = Number(rec.hits ?? 0);
+    const coin = (f: string, i: number) => `<span style="--i:${i};width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:15px;color:${f === 'H' ? '#5a3a00' : '#2b3138'};background:${f === 'H' ? 'radial-gradient(circle at 35% 30%,#fff1b8,#ffc23d 55%,#d4870f)' : 'radial-gradient(circle at 35% 30%,#ffffff,#c9d0d8 55%,#8c96a3)'};box-shadow:${f === side ? '0 0 0 3px #2fd27a' : '0 0 0 2px rgba(255,255,255,.12)'}">${f}</span>`;
+    return `<div class="rp-rec"><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">${[...faces].map(coin).join('')}</div>
+      <p class="rp-cap">Picked ${side === 'H' ? 'heads' : 'tails'} · ${faces.length} coin${faces.length === 1 ? '' : 's'}, at least ${k} · ${hits} landed on ${side === 'H' ? 'heads' : 'tails'} · ${xs(Number(rec.multiplier))} on a win</p>${res}</div>`;
+  }
   if (rec.kind === 'crash') {
     const cx = rec.crashX as number, at = rec.cashedAt as number | null;
     const W = 520, H = 220, top = Math.max(2, cx * 1.08);

@@ -14,6 +14,7 @@ export const SCRATCH_TYPES: Record<string, 'numbers' | 'sets' | 'match3'> = { 'e
 import type { WheelRisk } from './wheel.js';
 import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
+import { coinFaces, coinFacesText, coinflipInt, coinHits, coinMultiplier, coinValid, coinWays as coinWaysOf, type CoinSide } from './coinflip.js';
 import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
 import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings, type ChatLine, type RaffleDraw, type RaffleEntry } from './types.js';
@@ -209,8 +210,14 @@ const STATEFUL = ['blackjack', 'chicken'];
 /** a book's tags that mark a feature round (free spins, holds, bonus) the client should be able to replay */
 const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
 
+/** a Coin Flip round's choice, from its tags */
+const coinTags = (tags: readonly string[]) => {
+  const t = (k: string) => tags.find((x) => x.startsWith(k + ':'))?.slice(k.length + 1);
+  return { side: (t('side') === 't' ? 'tails' : 'heads') as CoinSide, coins: Number(t('n') ?? 1), atLeast: Number(t('k') ?? 1) };
+};
+
 /** Originals where a free bet works: one bet settles the round */
-export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch', 'crash', 'chicken'];
+export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch', 'crash', 'chicken', 'coinflip'];
 export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary', 'reminders'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
@@ -6257,6 +6264,26 @@ export class Platform {
     return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, roll: r.bookId / 100, x: r.x, win: r.win, balance: r.balance };
   }
 
+  /**
+   * One Coin Flip: up to 20 coins from the first 32 bits of the round's hash (coin i is heads when bit 31 − i is
+   * set). The player picks a side, the coins and the least that must land on that side; a win pays RTP ÷ chance.
+   */
+  async coinflipBet(token: string, req: { bet: Micros; side: CoinSide; coins: number; atLeast: number; freeRoundId?: string }) {
+    const side = req.side, n = Math.round(Number(req.coins)), k = Math.round(Number(req.atLeast));
+    // the casino's RTP sets the smallest choice offered (a win always pays at least 1.0102×)
+    const s0 = await this.session(token), g0 = await this.store.get('games', s0.gameId);
+    const rtp0 = g0 ? this.origRtp(await this.operator(s0.operatorId), g0) : DEFAULT_ORIGINAL_RTP;
+    if (!coinValid(side, n, k, rtp0)) throw new PlatformError('BAD_REQUEST', 'pick heads or tails, 1–20 coins and how many must land');
+    const r = await this.instantRound(token, 'coinflip', req, async (ss, cs, nonce, rtp) => {
+      const mult = coinMultiplier(n, k, rtp);
+      const int = await coinflipInt(ss, cs, nonce);
+      const hits = coinHits(int, n, side);
+      const tags = ['coinflip', `side:${side === 'heads' ? 'h' : 't'}`, `n:${n}`, `k:${k}`];
+      return { x: hits >= k ? mult : 0, ticket: int, bookId: hits, tags, rtp: (coinWaysOf(n, k) / 2 ** n) * mult };
+    });
+    return { roundId: r.roundId, nonce: r.nonce, serverSeedHash: r.serverSeedHash, faces: coinFacesText(coinFaces(r.ticket, n)), hits: r.bookId, x: r.x, win: r.win, balance: r.balance };
+  }
+
   /** Roulette: one spin settles every chip on the table; x is what they return ÷ what they cost */
   async rouletteBet(token: string, req: { bets: RouletteBet[]; freeRoundId?: string }) {
     const bets = (req.bets ?? []).map((b) => ({ key: String(b.key), amount: Math.round(Number(b.amount)) }));
@@ -6772,7 +6799,7 @@ export class Platform {
    */
   async roundRecord(roundId: string): Promise<{ kind: 'game'; launchUrl: string } | { kind: string; ok: boolean; [k: string]: unknown }> {
     const r = await this.round(roundId);
-    const orig = ['plinko', 'wheel', 'dice', 'roulette', 'craps', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
+    const orig = ['plinko', 'wheel', 'dice', 'coinflip', 'roulette', 'craps', 'crash', 'chicken', 'blackjack', 'scratch'].find((t) => r.tags.includes(t));
     if (!orig) return { kind: 'game', ...(await this.replaySession(roundId)) };
     const v = (await this.verify(roundId)) as Record<string, unknown> & { ok: boolean; reason?: string };
     const tag = (k: string) => r.tags.find((t) => t.startsWith(k + ':'))?.slice(k.length + 1);
@@ -6787,6 +6814,7 @@ export class Platform {
       const segments = Number(tag('segments')), risk = tag('risk') as WheelRisk;
       return { ...base, segments, risk, segment: v.bookId, table: wheelValid(risk, segments) ? wheelTable(risk, segments, rtpFromTags(r.tags)) : [] };
     }
+    if (orig === 'coinflip') return { ...base, ...coinTags(r.tags), faces: v.faces, hits: v.bookId, multiplier: v.coinX };
     if (orig === 'dice') return { ...base, roll: Number(v.bookId) / 100, mode: tag('mode'), points: dicePointsFromTag(tag('pts') ?? ''), multiplier: v.diceX };
     if (orig === 'roulette') return { ...base, pocket: Number(v.bookId), bets: rouletteBetsFromTag(tag('bets') ?? '') };
     if (orig === 'craps') return { ...base, dice: v.dice, point: Number(tag('pt') ?? 0), table: crapsTableFromTag(tag('t') ?? ''), settled: v.events };
@@ -6951,6 +6979,13 @@ export class Platform {
       const n = await rouletteInt(serverSeed, r.clientSeed, r.nonce);
       const pocket = roulettePocket(n);
       return { ok: n === r.ticket && pocket === r.bookId, ticket: n, bookId: pocket, pocket, rouletteX: bets.length ? rouletteReturn(bets, pocket) / rouletteTotal(bets) : 0, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
+    }
+    if (r.tags.includes('coinflip')) {
+      const cf = coinTags(r.tags);
+      const n = await coinflipInt(serverSeed, r.clientSeed, r.nonce);
+      const faces = coinFaces(n, cf.coins);
+      const hits = coinHits(n, cf.coins, cf.side);
+      return { ok: n === r.ticket && hits === r.bookId, ticket: n, bookId: hits, faces: coinFacesText(faces), hits, coinX: coinMultiplier(cf.coins, cf.atLeast, rtpFromTags(r.tags)), won: hits >= cf.atLeast, revealed: !!rev, serverSeed: rev ? serverSeed : undefined };
     }
     if (r.tags.includes('dice')) {
       const mode = r.tags.find((t) => t.startsWith('mode:'))?.slice(5) as DiceMode;
@@ -7703,6 +7738,22 @@ export class Platform {
   }
 
   /**
+   * Remove a team member for good: their account, sign-ins and passkeys go; the audit log keeps what they did.
+   * Never the owner, and never yourself (change your own sign-in instead).
+   */
+  async removeAdmin(id: string, actor: { id: string; email: string }) {
+    const u = await this.store.get('admins', id);
+    if (!u) throw new PlatformError('NOT_FOUND', 'team member');
+    if (u.id === actor.id) throw new PlatformError('BAD_REQUEST', "You can't remove yourself");
+    if (u.role === 'owner') throw new PlatformError('BAD_REQUEST', "The owner can't be removed");
+    for (const x of (await this.store.list('adminSessions', {})) as AdminSession[]) if (x.userId === u.id) await this.store.del('adminSessions', x.id);
+    for (const c of await this.credsOf('admin', u.id)) await this.store.del('creds', c.id);
+    await this.store.del('admins', u.id);
+    await this.audit(actor.email, 'admin.remove', u.email, { name: u.name, role: u.role });
+    return { ok: true };
+  }
+
+  /**
    * Staff change their own sign-in email or password. Their current password (and 2FA code, when it's on) proves
    * it's them; a new password follows the same rules as everyone's; every other session of theirs is signed out.
    */
@@ -8211,7 +8262,7 @@ export class Platform {
     if (this.segPool && this.now() - this.segPool.at < 120_000) return this.segPool.list;
     const all = (await this.store.list('players', { where: { operatorId: 'house' } as Partial<Player>, limit: 2_000_000 })) as Player[];
     // visitors who only played for fun (a guest id, no account) aren't players for marketing
-    const out = (p: Player) => !!(p.test || p.erasedAt || (p.externalId.startsWith('guest-') && !p.email));
+    const out = (p: Player) => !!(p.test || p.erasedAt || p.deletedAt || (p.externalId.startsWith('guest-') && !p.email));
     this.segSkip = new Set(all.filter(out).map((p) => p.id));
     const players = all.filter((p) => !out(p));
     const profs = new Map(((await this.store.list('profiles', { where: { operatorId: 'house' } as Partial<PlayerProfile>, limit: 2_000_000 })) as PlayerProfile[]).map((x) => [x.playerId, x]));
@@ -10423,6 +10474,30 @@ export class Platform {
     await this.store.put('players', erased as Player);
     for (const d of (await this.store.list('devices', { where: { playerId: id } as never, limit: 1000 })) as { id: string }[]) await this.store.del('devices', d.id);
     await this.audit(actor, 'player.erase', id, { reason: why });
+    return { ok: true };
+  }
+
+  /**
+   * Delete a player from the back office: their personal details are erased (as for GDPR) and the account is
+   * hidden from every list and search. Bets, payments and the audit log stay, as the money records must, but
+   * no longer say who it was. Refused while they still have money, a game in play or a payment waiting.
+   */
+  async deletePlayer(id: string, reason: string, actor: string) {
+    const why = String(reason ?? '').trim();
+    if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: e.g. a test account, or the player asked');
+    const p = await this.player(id);
+    if (p.deletedAt) return { ok: true };
+    const bal = await this.playerBalance(id).catch(() => 0);
+    if (typeof bal === 'number' && bal > 0) throw new PlatformError('BAD_REQUEST', 'They still have money in their balance: pay it out or adjust it to $0 first');
+    const open = (await this.store.list('rounds', { where: { playerId: id, status: 'open' } as Partial<Round>, limit: 5 })) as Round[];
+    if (open.some((r) => r.playMode === 'real')) throw new PlatformError('BAD_REQUEST', 'They have a game in play: let it settle first (RGS → Interrupted rounds)');
+    const pays = (await this.store.list('payments', { where: { playerId: id } as Partial<Payment>, desc: true, limit: 200 })) as Payment[];
+    if (pays.some((x) => x.status === 'pending')) throw new PlatformError('BAD_REQUEST', 'They have a deposit or withdrawal waiting: settle it first');
+    if (!p.erasedAt) await this.erasePlayer(id, why, actor);
+    const erased = await this.player(id);
+    await this.store.put('players', { ...erased, deletedAt: this.now(), blockedReason: 'Deleted from the back office' } as Player);
+    this.segPool = null;
+    await this.audit(actor, 'player.delete', id, { reason: why, username: p.externalId, email: p.email ? p.email.replace(/^(.).*(@.*)$/, '$1•••$2') : undefined });
     return { ok: true };
   }
 

@@ -31,6 +31,7 @@ import { MATCH_MAX_X, MATCH_SERIES, MATCH_SERIES_SIZE, matchWinAt } from '../../
 import { SET_RENT, SETS_MAX_X, SETS_SERIES, SETS_SERIES_SIZE, setsWinAt } from '../../packages/platform/src/scratchSets.js';
 import { BJ_DECKS, PP_PAYS, T21_PAYS, PP_LABEL, T21_LABEL, pairKind, t21Kind, bjDeal, bjAct, basicStrategy } from '../../packages/platform/src/blackjack.js';
 import { DICE_MAX_X, diceInt, diceMultiplier, diceRollK, diceWinsRange } from '../../packages/platform/src/dice.js';
+import { COIN_MAX_X, coinChance, coinflipInt, coinHits, coinMultiplier } from '../../packages/platform/src/coinflip.js';
 import { ROULETTE_RTP, rouletteInt, rouletteCovers, roulettePays, roulettePocket } from '../../packages/platform/src/roulette.js';
 import { HARD_PAYS, PLACE_PAYS, PROPS, crapsDice, crapsRoll, type CrapsState } from '../../packages/platform/src/craps.js';
 import { WHEEL_RISKS, WHEEL_SEGMENTS, WHEEL_TABLES, wheelInt, wheelSegment, type WheelRisk } from '../../packages/platform/src/wheel.js';
@@ -223,6 +224,7 @@ async function rngEquivalence() {
     if ((await crashInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
     if ((await wheelInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
     if ((await diceInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
+    if ((await coinflipInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
     if ((await rouletteInt(seed, cli, i)) !== u32Fast(seed, cli, i)) bad++;
     {
       const [a, b] = await crapsDice(seed, cli, i);
@@ -235,7 +237,7 @@ async function rngEquivalence() {
     if (k !== plinkoFast(seed, cli, i, 16)) bad++;
     if (i < n / 4 && (await chickenCars(seed, cli, i, 'hard')) !== carsFast(seed, cli, i, 'hard')) bad++;
   }
-  return { samples: n, functions: ['fairInt (slots)', 'crashInt', 'wheelInt', 'diceInt', 'rouletteInt', 'crapsDice', 'plinkoPath', 'chickenCars'], mismatches: bad };
+  return { samples: n, functions: ['fairInt (slots)', 'crashInt', 'wheelInt', 'diceInt', 'coinflipInt', 'rouletteInt', 'crapsDice', 'plinkoPath', 'chickenCars'], mismatches: bad };
 }
 
 // ------------------------------------------------------------------ slots
@@ -473,6 +475,24 @@ function dice() {
   return { id: 'dice', name: 'Dice', kind: 'original', maxX: DICE_MAX_X, configs };
 }
 
+function coinflip() {
+  // exact: every coin is one bit of the round's first 32, so the chance of at least k of n on a side is Σ C(n, i) ÷ 2ⁿ
+  const configs = [];
+  for (const [n, k] of [[1, 1], [2, 2], [3, 2], [5, 4], [8, 8], [10, 8], [12, 10], [14, 14], [20, 15]] as const) {
+    const x = coinMultiplier(n, k), pWin = coinChance(n, k);
+    const ex = stats([{ p: pWin, x }, { p: 1 - pWin, x: 0 }]);
+    const draw = (count: number) => {
+      const mc = new MC(ex);
+      const seed = randomBytes(32).toString('hex');
+      for (let i = 0; i < count; i++) mc.add(coinHits(u32Fast(seed, 'par-mc', i), n, 'heads') >= k ? x : 0);
+      return mc.result();
+    };
+    configs.push({ config: `${n} coin${n > 1 ? 's' : ''}, at least ${k} · pays ${x}×`, coins: n, atLeast: k, table: [0, x], exact: ex, mc: confirm(draw, N(pWin < 0.001 ? 4_000_000 : 400_000)) });
+  }
+  log(`Coin Flip: ${configs.length} choices, RTP ${configs.map((c) => (c.exact.rtp * 100).toFixed(3)).join(' / ')}, MC fails ${configs.filter((c) => !c.mc.pass).length}`);
+  return { id: 'coinflip', name: 'Coin Flip', kind: 'original', maxX: COIN_MAX_X, configs };
+}
+
 function roulette() {
   const SPACE = 2 ** 32;
   const per = Array.from({ length: 37 }, (_, k) => (Math.ceil(((k + 1) * SPACE) / 37) - Math.ceil((k * SPACE) / 37)) / SPACE);
@@ -686,11 +706,11 @@ if (rng.mismatches) throw new Error('fast RNG replicas disagree with the RGS: Mo
 const cat = JSON.parse(readFileSync(join(ROOT, 'apps/web/public/catalogue.json'), 'utf8')) as { id: string; name: string; maxWinX: number }[];
 // --only=dice,roulette: recompute just those games and merge them into the existing build/par/par.json
 const ONLY = (process.argv.find((a) => a.startsWith('--only='))?.slice(7) ?? '').split(',').filter(Boolean);
-const ORIGINALS: Record<string, () => unknown> = { crash, plinko, wheel, dice, roulette, craps, chicken, blackjack };
+const ORIGINALS: Record<string, () => unknown> = { crash, plinko, wheel, dice, coinflip, roulette, craps, chicken, blackjack };
 if (ONLY.length) {
   const prev = JSON.parse(readFileSync(join(OUT, 'par.json'), 'utf8')) as { games: { id: string }[]; rng: unknown };
   const fresh = ONLY.map((id) => ORIGINALS[id]!()) as { id: string }[];
-  const order = ['thunder-wheel', 'thunder-herd', 'lantern-lode', 'crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken'];
+  const order = ['thunder-wheel', 'thunder-herd', 'lantern-lode', 'crash', 'plinko', 'wheel', 'dice', 'coinflip', 'roulette', 'craps', 'chicken'];
   const merged = [...prev.games.filter((g) => !ONLY.includes(g.id)), ...fresh].sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
   writeFileSync(join(OUT, 'par.json'), JSON.stringify({ ...prev, rng, games: merged, updatedAt: new Date().toISOString(), updated: ONLY }, (_, v) => (v === Infinity ? 'Infinity' : v), 1));
   log(`merged ${ONLY.join(', ')} → build/par/par.json`);
@@ -705,7 +725,7 @@ for (const id of ['thunder-wheel', 'thunder-herd']) {
   const ll = cat.find((c) => c.id === 'lantern-lode');
   if (ll) games.push(await lanternLode(ll.name, ll.maxWinX));
 }
-games.push(crash(), plinko(), wheel(), dice(), roulette(), craps(), chicken(), ...scratchCards(), blackjack());
+games.push(crash(), plinko(), wheel(), dice(), coinflip(), roulette(), craps(), chicken(), ...scratchCards(), blackjack());
 let e2e: unknown[] = [];
 try {
   e2e = await endToEnd();

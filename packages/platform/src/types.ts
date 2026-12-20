@@ -29,7 +29,7 @@ export interface Limits {
 }
 
 /** games settled from the player's seeds alone, with no pre-simulated books */
-export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'];
+export const BOOKLESS_MECHANICS = ['crash', 'plinko', 'wheel', 'dice', 'coinflip', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'];
 
 /**
  * Game of the Week: a different game every 7 days (weeks start Monday, UTC), round-robin through this list.
@@ -188,6 +188,8 @@ export interface Player {
   terms?: { version: number; at: number };
   /** personal data removed at their request (GDPR): the account stays for the money records only */
   erasedAt?: number;
+  /** deleted by staff in the back office: erased and left out of every list; the money records stay */
+  deletedAt?: number;
   /** the affiliate who sent them (their code), set once at sign-up */
   affiliate?: string;
   /** VIP level staff placed them at (VIP Match); their real level is never lower than this */

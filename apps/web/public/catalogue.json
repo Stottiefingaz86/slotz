@@ -58,6 +58,31 @@
     "spotlight": "hot"
   },
   {
+    "id": "coinflip",
+    "name": "Coin Flip",
+    "studio": "Raw Originals",
+    "mechanic": "coinflip",
+    "tags": [
+      "new",
+      "originals"
+    ],
+    "grid": "—",
+    "volatility": "you choose",
+    "maxWinX": 1038090,
+    "rtpVariants": {
+      "96": 0.99
+    },
+    "modes": [],
+    "url": "games/coinflip/",
+    "thumb": "art/coinflip/thumb.jpg?v=a0827cdc",
+    "tile": "art/coinflip/tile.png?v=f27c7af1",
+    "promo": "art/coinflip/promo.jpg?v=26929eee",
+    "releasedAt": "2026-12-20",
+    "status": "live",
+    "description": "Heads or tails. Flip one coin for 1.98×, or go for a target: up to 20 coins, and pick how many must land on your side. The more you ask for, the bigger the multiplier, up to 1,038,090×. Provably fair: every coin comes from your own seeds.",
+    "spotlight": "hot"
+  },
+  {
     "id": "craps",
     "name": "Craps",
     "studio": "Raw Originals",

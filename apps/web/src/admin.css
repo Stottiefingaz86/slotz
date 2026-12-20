@@ -2115,3 +2115,14 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 .lv-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ln-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; min-height: 0; }
 .ln-pager:empty { display: none; }
+
+/* destructive confirmations (remove a team member, delete a player): the Log out pop-up with a red action */
+body.bo .lo-ic.danger { background: rgba(229, 72, 77, 0.14); }
+body.bo .lo-ic.danger .ic { color: #ff6b70; }
+body.bo .lo-go.danger { background: #e5484d; color: #fff; }
+body.bo .lo-go.danger:hover { background: #f05a5f; }
+body.bo .btn.danger-t { color: #ff8a8e; }
+body.bo .btn.danger-t:hover { color: #ffb0b2; }
+body.bo .btn.icon-only { width: 36px; padding: 0; display: inline-grid; place-items: center; }
+body.bo .btn.icon-only .ic { width: 17px; height: 17px; margin: 0; }
+body.bo .btn.icon-only:hover { color: #ff8a8e; }

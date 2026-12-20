@@ -456,7 +456,7 @@ const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ?
 /** games whose tile art carries the Raw Studio logo, in the order of art/tile-logos.png (a mask of each logo's letters,
  *  so the logo can be lit as foil exactly where it's printed) */
 /** tiles whose Raw Studio lockup sits exactly where another tile's does share its holo mask */
-const LOGO_SAME: Record<string, string> = { craps: 'roulette' };
+const LOGO_SAME: Record<string, string> = { craps: 'roulette', coinflip: 'chicken' };
 const TILE_LOGOS = ['blackjack', 'chicken', 'crash', 'plinko', 'wheel', 'thunder-wheel', 'lantern-lode', 'emerald-fortune', 'gold-bullion', 'tycoon-street', 'dice', 'roulette'];
 function tile(g: LobbyGame) {
   const src = g.tile ?? g.thumb;

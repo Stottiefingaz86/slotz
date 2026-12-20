@@ -192,7 +192,7 @@ for (const r of rounds.filter((x) => x.operatorId === 'lunar' && x.win > 0).slic
 }
 
 // ------------------------------------------------------------------ free-spin campaigns
-const slotIds = catalogue.filter((g) => tables.has(g.id) && !['crash', 'plinko', 'wheel', 'dice', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status === 'live').map((g) => g.id);
+const slotIds = catalogue.filter((g) => tables.has(g.id) && !['crash', 'plinko', 'wheel', 'dice', 'coinflip', 'roulette', 'craps', 'chicken', 'scratch', 'blackjack'].includes(g.mechanic) && g.status === 'live').map((g) => g.id);
 const freeRounds: FreeRoundGrant[] = [];
 for (const [opId, campaignId, n, spins, betUsd, daysAgoGiven] of [
   ['northstar', 'welcome-dec', 46, 20, 0.2, 9],

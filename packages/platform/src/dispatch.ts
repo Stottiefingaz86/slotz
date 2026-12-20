@@ -47,6 +47,7 @@ const game: Record<string, Handler> = {
   crapsRoll: (p, a) => p.crapsRollDice(a.session, { table: a.table && typeof a.table === 'object' ? Object.fromEntries(Object.entries(a.table as Record<string, unknown>).map(([k, v]) => [String(k), Number(v)])) : {} }),
   rouletteBet: (p, a) => p.rouletteBet(a.session, { bets: Array.isArray(a.bets) ? (a.bets as { key: unknown; amount: unknown }[]).map((b) => ({ key: String(b.key), amount: Number(b.amount) })) : [], freeRoundId: a.freeRoundId ? String(a.freeRoundId) : undefined }),
   diceBet: (p, a) => p.diceBet(a.session, { bet: Number(a.bet), mode: a.mode as never, points: Array.isArray(a.points) ? (a.points as unknown[]).map(Number) : undefined, target: a.target === undefined ? undefined : Number(a.target), over: a.over === true, freeRoundId: a.freeRoundId ? String(a.freeRoundId) : undefined }),
+  coinflipBet: (p, a) => p.coinflipBet(a.session, { bet: Number(a.bet), side: a.side as never, coins: Number(a.coins), atLeast: Number(a.atLeast), freeRoundId: a.freeRoundId ? String(a.freeRoundId) : undefined }),
   wheelBet: (p, a) => p.wheelBet(a.session, { bet: Number(a.bet), risk: a.risk as never, segments: Number(a.segments), freeRoundId: a.freeRoundId ? String(a.freeRoundId) : undefined }),
   plinkoBet: (p, a) => p.plinkoBet(a.session, { bet: Number(a.bet), risk: a.risk as never, rows: Number(a.rows), freeRoundId: a.freeRoundId ? String(a.freeRoundId) : undefined }),
 };
@@ -269,7 +270,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   players: A('read', async (p, a) => {
     const where: Partial<Player> = {};
     if (a.operatorId) where.operatorId = a.operatorId;
-    let rows = await p.store.list('players', { where, desc: true });
+    // deleted players are gone from the back office (their money records stay, without a name)
+    let rows = (await p.store.list('players', { where, desc: true })).filter((x) => !x.deletedAt);
     // accounts only: people who registered (or test accounts), not signed-out visitors trying games
     if (a.accountsOnly) rows = rows.filter((x) => !!x.email);
     if (a.q) {
@@ -325,6 +327,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   testAlertChannel: A('settings:write', (p, a, c) => p.testAlertChannel(String(a.id ?? ''), c.user!.email)),
   exportPlayer: A('players:write', (p, a, c) => p.exportPlayer(String(a.id ?? ''), c.user!.email)),
   erasePlayer: A('admins:write', (p, a, c) => p.erasePlayer(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
+  deletePlayer: A('admins:write', (p, a, c) => p.deletePlayer(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
   alertDone: A('players:write', (p, a, c) => p.alertDone(String(a.key ?? ''), c.user!.email, String(a.note ?? ''))),
   alertRules: A('settings:write', (p, a, c) => p.updateAlertRules((a.patch ?? {}) as never, c.user!.email)),
   dailySummary: A('read', (p, a) => p.dailySummary(a.day ? String(a.day) : undefined)),
@@ -464,6 +467,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   admins: A('read', (p) => p.admins()),
   createAdmin: A('admins:write', (p, a, c) => p.createAdmin(a.input as { email: string; name: string; role: Role; password: string }, c.user!.email)),
   updateAdmin: A('admins:write', (p, a, c) => p.updateAdmin(a.id, a.patch, c.user!.email)),
+  removeAdmin: A('admins:write', (p, a, c) => p.removeAdmin(String(a.id ?? ''), { id: c.user!.id, email: c.user!.email })),
 
   // RGS operations: health, interrupted rounds, payments, reconciliation, chains, free spins
   rgsHealth: A('read', (p) => p.rgsHealth()),

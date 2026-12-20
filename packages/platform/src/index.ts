@@ -9,6 +9,7 @@ export * from './scratch.js';
 export * from './scratchSets.js';
 export * from './scratchMatch.js';
 export * from './chicken.js';
+export * from './coinflip.js';
 export * from './blackjack.js';
 export * from './wallet.js';
 export * from './platform.js';
