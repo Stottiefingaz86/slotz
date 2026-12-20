@@ -57,7 +57,7 @@ export class Coin {
   constructor(face: Face, size: number) {
     this.el = document.createElement('div');
     this.el.className = 'cf';
-    this.el.innerHTML = `<i class="cf-shadow"></i><div class="cf-hover"><div class="cf-body"><div class="cf-spin"><i class="cf-face h"></i><i class="cf-face t"></i></div></div></div><i class="cf-ring"></i>`;
+    this.el.innerHTML = `<i class="cf-shadow"></i><div class="cf-hover"><div class="cf-body"><div class="cf-spin"><i class="cf-face h"><b class="cf-glint"></b></i><i class="cf-face t"><b class="cf-glint"></b></i></div></div></div><i class="cf-ring"></i>`;
     this.shadow = this.el.querySelector('.cf-shadow')!;
     this.body = this.el.querySelector('.cf-body')!;
     this.spin = this.el.querySelector('.cf-spin')!;
@@ -130,7 +130,7 @@ export class Coin {
    */
   flip(face: Face, o: { delay?: number; air?: number; settle?: number; lift?: number; turns?: number; onLand?: () => void } = {}) {
     return new Promise<void>((done) => {
-      this.el.classList.remove('hit', 'miss', 'crouch');
+      this.el.classList.remove('hit', 'miss', 'crouch', 'shine', 'land');
       const from = this.angle;
       const base = from - (((from % 360) + 360) % 360);
       const turns = o.turns ?? 4;
@@ -166,14 +166,16 @@ export class Coin {
   mark(hit: boolean) {
     this.el.classList.toggle('hit', hit);
     this.el.classList.toggle('miss', !hit);
+    this.el.classList.remove('shine');
+    this.ring.classList.remove('go');
     if (hit) {
-      this.ring.classList.remove('go');
       void this.ring.offsetWidth;
       this.ring.classList.add('go');
+      this.el.classList.add('shine');
     }
   }
   clearMark() {
-    this.el.classList.remove('hit', 'miss');
+    this.el.classList.remove('hit', 'miss', 'shine');
   }
 
   /** how much of the resting drift shows: all of it at rest, easing back in after a toss */

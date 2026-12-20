@@ -236,17 +236,6 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .field.rows input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(32,212,138,.35); }
 .field.rows input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 4px rgba(32,212,138,.35); }
 .field.rows input[type=range]:disabled { cursor: default; }
-/* last results: a short column beside the board, each chip in its bucket's colour */
-.recent { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.recent .chip { width: 64px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: rgba(40,8,20,.92); font-variant-numeric: tabular-nums;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #fff), var(--c)); box-shadow: 0 3px 0 var(--d); }
-.recent .chip.new { animation: chip-in .35s cubic-bezier(.2,1.4,.4,1); }
-@keyframes chip-in { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
-@media (max-width: 767px) {
-  .recent { top: 66px; right: 12px; left: auto; transform: none; flex-direction: row; gap: 5px; }
-  .recent .chip { width: 46px; height: 30px; font-size: 12px; border-radius: 8px; }
-  .recent .chip:nth-child(n+6) { display: none; }
-}
 .cashcard { border-color: rgba(255,210,58,.55); box-shadow: 0 20px 60px rgba(0,0,0,.45), 0 0 50px rgba(255,210,58,.3); }
 .cashcard b { color: var(--gold); text-shadow: 0 0 24px rgba(255,210,58,.5); }
 .cashcard small { color: rgba(255,240,200,.8); }
@@ -270,7 +259,6 @@ tr.empty td { color: var(--sm-muted); text-align: center; font-weight: 400; back
 .lg.hit { animation: lg-hit .9s ease-out; }
 @keyframes lg-hit { 0% { transform: translateY(0); } 20% { transform: translateY(-6px); background: color-mix(in srgb, var(--c) 35%, transparent); } 100% { transform: translateY(0); } }
 /* a zero result reads as a dark chip */
-.recent .chip.zero { background: linear-gradient(180deg, #2e3f57, #243246); color: rgba(255,255,255,.75); box-shadow: 0 3px 0 #151f2d; }
 @media (max-width: 767px) {
   .legend { bottom: 34px; gap: 5px; padding: 0 8px; }
   .lg { min-width: 0; height: 32px; padding: 0 9px; font-size: 12.5px; border-radius: 9px; }
@@ -376,7 +364,8 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 .stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(55% 50% at 50% 44%, var(--hc, var(--gold)), transparent 70%); }
 .stage.flash::after { animation: stageflash 1s ease-out; }
 @keyframes stageflash { 0% { opacity: 0; } 18% { opacity: .16; } 100% { opacity: 0; } }
-.fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+/* coin bursts and showers fly behind the coins on the table, so a face is never cluttered */
+.fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 
 /* ---------------------------------------------------------------- panel: game, side, coins, at least */
 .panel .target-only { display: none; }
@@ -444,18 +433,40 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 /* the edge: thin discs from gold (heads side) to silver (tails side), lit from above */
 .cf-edge { position: absolute; inset: 2.5%; border-radius: 50%; transform: translateZ(calc(var(--z) * var(--t)));
   background: linear-gradient(180deg, rgba(255,255,255,.32), rgba(0,0,0,.38)), color-mix(in srgb, #c98512 calc((var(--z) + .5) * 100%), #8d97a3); }
-/* its shadow on the table, and the dust ring when it lands */
+/* its shadow on the table */
 .cf-shadow { position: absolute; inset: 4%; border-radius: 50%; pointer-events: none; transform-origin: 50% 50%;
   background: radial-gradient(closest-side, rgba(0,0,0,.62), rgba(0,0,0,.38) 62%, rgba(0,0,0,.12) 84%, transparent); }
-.cf::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; border: 2px solid rgba(255,240,210,.25); }
-.cf.land::after { animation: dust .55s ease-out; }
-@keyframes dust { 0% { opacity: .9; transform: scale(.92, .82) translateY(4%); } 100% { opacity: 0; transform: scale(1.5, 1.25) translateY(4%); } }
-/* on your side: a gold ring pulses out and a soft halo stays; not: the coin dims */
-.cf-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; border: 3px solid var(--gold-2); box-shadow: 0 0 10px rgba(255,194,61,.3); }
-.cf-ring.go { animation: ring .8s cubic-bezier(.2,.8,.3,1); }
-@keyframes ring { 0% { opacity: 1; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.55); } }
-.cf.hit::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(255,194,61,.16), transparent); animation: halo .5s ease-out both; }
-@keyframes halo { from { opacity: 0; transform: scale(.7); } }
+/* the landing: a soft ripple across the table, under the coin (feathered, never a hard outline), and a small thump */
+.cf::after { content: ''; position: absolute; inset: -6%; z-index: -1; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(closest-side, transparent 72%, rgba(255,238,205,.16) 86%, transparent 100%); }
+.cf.land::after { animation: cf-ripple .62s cubic-bezier(.2,.7,.3,1); }
+@keyframes cf-ripple { 0% { opacity: 1; transform: scale(.86); } 100% { opacity: 0; transform: scale(1.42); } }
+.cf.land .cf-hover { animation: cf-thump .34s cubic-bezier(.3,1.6,.5,1); }
+@keyframes cf-thump { 0% { scale: .965; } 100% { scale: 1; } }
+/* on your side: a shockwave punches out from the rim (a bright band that thins as it races outwards, bending the
+   light it passes through, a soft glow trailing it), a light passes across the face and a warm pool stays under it.
+   Not on your side: it dims. */
+@property --w { syntax: '<percentage>'; inherits: false; initial-value: 22%; }
+.cf-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; --reach: 1.75;
+  background: radial-gradient(closest-side, transparent calc(100% - var(--w)), rgba(255,240,205,.42) calc(100% - var(--w) * .45), rgba(255,206,110,.14) calc(100% - var(--w) * .2), transparent 100%); }
+.coins:not(.one) .cf-ring { --reach: 1.45; }
+/* the air it passes through: a ring of bent, brightened background */
+.cf-ring::before { content: ''; position: absolute; inset: -4%; border-radius: 50%; backdrop-filter: blur(1.2px) brightness(1.1); -webkit-backdrop-filter: blur(1.2px) brightness(1.1);
+  -webkit-mask: radial-gradient(closest-side, transparent 72%, #000 88%, transparent 100%); mask: radial-gradient(closest-side, transparent 72%, #000 88%, transparent 100%); }
+/* a softer, wider wave a beat behind */
+.cf-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, transparent 60%, rgba(255,200,90,.08) 84%, transparent 100%); }
+.cf-ring.go { animation: cf-shock .6s cubic-bezier(.1,.7,.25,1); }
+.cf-ring.go::after { animation: cf-wake .95s .06s cubic-bezier(.12,.7,.3,1); }
+@keyframes cf-shock { 0% { opacity: 1; transform: scale(.97); --w: 14%; } 45% { opacity: .6; } 100% { opacity: 0; transform: scale(var(--reach)); --w: 2%; } }
+@keyframes cf-wake { 0% { opacity: .8; transform: scale(.98); } 100% { opacity: 0; transform: scale(1.3); } }
+.cf-glint { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none; }
+.cf-glint::before { content: ''; position: absolute; top: -30%; bottom: -30%; left: -70%; width: 46%; transform: rotate(22deg); opacity: 0; mix-blend-mode: screen;
+  background: linear-gradient(90deg, transparent, rgba(255,246,215,.18) 30%, rgba(255,255,255,.62) 50%, rgba(255,246,215,.18) 70%, transparent); }
+.cf.shine .cf-glint::before { animation: cf-glint .75s .05s cubic-bezier(.4,0,.2,1); }
+@keyframes cf-glint { 0% { opacity: 1; left: -70%; } 100% { opacity: 1; left: 125%; } }
+.cf.hit::before { content: ''; position: absolute; inset: -16%; z-index: -1; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(255,200,90,.13), rgba(255,200,90,.05) 55%, transparent); animation: halo .9s ease-out both; }
+@keyframes halo { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cf.land::after, .cf.land .cf-hover, .cf-ring.go, .cf-ring.go::after, .cf.shine .cf-glint::before { animation: none !important; } .cf-ring::before { display: none; } }
 .cf.miss { --dim: 1; }
 /* arriving: dropped onto the table from above */
 .cf.pop .cf-hover { animation: cf-drop .62s var(--d, 0ms) cubic-bezier(.3,1.4,.5,1) both; }
@@ -494,21 +505,26 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
 .num .field { background: rgba(0,0,0,.28); height: 48px; }
 .num .field.ro output { font-size: 17px; }
 
-/* last flips: chips across the top right (a little coin for Classic, hits of coins for Target) */
-.recent { position: absolute; top: 74px; right: 16px; z-index: 2; display: flex; flex-direction: row; gap: 6px; pointer-events: none; }
-.recent .chip { min-width: 46px; height: 34px; padding: 0 10px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.75);
-  background: linear-gradient(180deg, #3a3631, #2d2a26); box-shadow: 0 3px 0 #1c1a17; }
-.recent .chip.w { color: #2b1a00; background: linear-gradient(180deg, #ffe08a, #ffc23d); box-shadow: 0 3px 0 #b9720b; }
-.recent .chip.c1 { min-width: 34px; padding: 0; }
-.recent .chip.c1 img { width: 24px; height: 24px; }
-.recent .chip.new { animation: chip-in .35s cubic-bezier(.2,1.4,.4,1); }
-@keyframes chip-in { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
+/* last flips: a quiet strip at the top left of the table, newest first, older ones fading.
+   One coin shows the face it landed on (a fine gold ring when it won); many coins show hits of coins. */
+.recent { position: absolute; top: 12px; left: 16px; height: 44px; z-index: 2; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.recent .chip { flex: none; display: grid; place-items: center; height: 26px; min-width: 26px; border-radius: 13px; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums;
+  color: rgba(255,255,255,.5); background: rgba(255,255,255,.055); padding: 0 10px; transition: opacity .3s; }
+.recent .chip.w { color: var(--gold-2); background: rgba(255,194,61,.12); }
+.recent .chip.c1 { padding: 0; background: none; border-radius: 50%; }
+.recent .chip.c1 img { width: 26px; height: 26px; display: block; border-radius: 50%; }
+.recent .chip.c1.l img { opacity: .4; }
+.recent .chip.c1.w { box-shadow: 0 0 0 1.5px rgba(255,214,120,.85); }
+.recent .chip:nth-child(4) { opacity: .75; } .recent .chip:nth-child(5) { opacity: .5; } .recent .chip:nth-child(6) { opacity: .28; }
+.recent .chip.new { animation: chip-in .45s cubic-bezier(.16,1,.3,1); }
+@keyframes chip-in { from { transform: translateX(-10px) scale(.6); opacity: 0; } }
+.embedded .recent { left: 16px; }
 
 /* the profit, rising off the table */
 .float { position: absolute; left: 50%; top: 42%; z-index: 5; font-size: 30px; font-weight: 800; color: var(--gold-2); text-shadow: 0 2px 0 rgba(0,0,0,.3); pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; transform: translate(-50%, -50%); }
 .float[hidden] { display: none; }
 .float.go { animation: rise 1.4s cubic-bezier(.2,.9,.3,1) both; }
-@keyframes rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.06); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
+@keyframes rise { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.8); } 18% { opacity: 1; transform: translate(-50%, -100%) scale(1); } 72% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%); } }
 
 /* the big-win card: gold glass in the middle */
 .cashcard { top: 46%; bottom: auto; transform: translate(-50%, -50%); border-color: rgba(255,210,58,.45); box-shadow: 0 16px 40px rgba(0,0,0,.35); z-index: 5; }
@@ -535,9 +551,26 @@ html, body { background: radial-gradient(120% 80% at 70% 0%, #302b24 0%, #1d1b18
   .tl-read b { font-size: 22px; }
   .tl-read { font-size: 12.5px; min-height: 26px; }
   .tl-bar i { height: 8px; }
-  .recent { top: 60px; right: 10px; }
-  .recent .chip { height: 28px; min-width: 38px; font-size: 12px; }
-  .recent .chip:nth-child(n+5) { display: none; }
+  /* phones: under the top bar, at the left */
+  .recent { top: 56px; left: 12px; height: 30px; gap: 6px; }
+  .recent .chip { height: 22px; min-width: 22px; font-size: 11.5px; padding: 0 8px; }
+  .recent .chip.c1 img { width: 22px; height: 22px; }
+  .recent .chip:nth-child(n+6) { display: none; }
   .side { height: 56px; }
   .float { font-size: 24px; }
+  /* phones: what you change every bet sits right under Bet: the side, then the stake, then the game; Manual / Auto
+     and the autobet settings below. The table is a little shorter so it all fits without scrolling. */
+  .stage { height: min(54vh, 120vw); }
+  .panel .act { order: -6; margin-bottom: 4px; }
+  .panel .g-side { order: -5; }
+  .panel .g-bet { order: -4; }
+  .panel .g-mode { order: -3; }
+  .panel .target-only { order: -2; }
+  .panel .hint, .panel .kbd { display: none; }
+  .panel .g-side .fl { display: none; }
+  .panel .sides { margin-top: 2px; }
+  .panel .side { height: 52px; }
+  .panel .payout { margin-top: 8px; padding: 8px; }
+  .panel .payout b { font-size: 18px; }
+  .num small { margin-bottom: 4px; }
 }

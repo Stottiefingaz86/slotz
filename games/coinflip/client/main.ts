@@ -84,26 +84,34 @@ function render() {
   $('#app').innerHTML = `
   <div class="cr">
     <aside class="panel">
-      <div class="seg" role="tablist">
-        <button class="on" data-tab="manual" role="tab">Manual</button>
-        <button data-tab="auto" role="tab">Auto</button>
+      <div class="grp g-tab">
+        <div class="seg" role="tablist">
+          <button class="on" data-tab="manual" role="tab">Manual</button>
+          <button data-tab="auto" role="tab">Auto</button>
+        </div>
       </div>
-      <label class="fl"><span>Bet Amount</span></label>
-      <div class="field bet">
-        <span class="cur" data-cur></span>
-        <input data-bet inputmode="decimal" value="${store.get('bet', '1.00')}" aria-label="Bet amount">
-        <button data-half aria-label="Halve bet">½</button><button data-double aria-label="Double bet">2×</button>
+      <div class="grp g-bet">
+        <label class="fl"><span>Bet Amount</span></label>
+        <div class="field bet">
+          <span class="cur" data-cur></span>
+          <input data-bet inputmode="decimal" value="${store.get('bet', '1.00')}" aria-label="Bet amount">
+          <button data-half aria-label="Halve bet">½</button><button data-double aria-label="Double bet">2×</button>
+        </div>
+        <div class="payout"><b data-payout>$0.00</b><span>Payout on win</span></div>
       </div>
-      <div class="payout"><b data-payout>$0.00</b><span>Payout on win</span></div>
-      <label class="fl"><span>Game</span></label>
-      <div class="seg mode" role="radiogroup" aria-label="Game">
-        <button type="button" role="radio" data-mode="classic">Classic</button>
-        <button type="button" role="radio" data-mode="target">Target</button>
+      <div class="grp g-mode">
+        <label class="fl"><span>Game</span></label>
+        <div class="seg mode" role="radiogroup" aria-label="Game">
+          <button type="button" role="radio" data-mode="classic">Classic</button>
+          <button type="button" role="radio" data-mode="target">Target</button>
+        </div>
       </div>
-      <label class="fl"><span>Pick a side</span><span class="muted">Q switches</span></label>
-      <div class="sides" role="radiogroup" aria-label="Side">
-        <button type="button" role="radio" class="side h" data-side="heads"><span class="mini"><img src="./art/heads.webp" alt=""></span><b>Heads</b></button>
-        <button type="button" role="radio" class="side t" data-side="tails"><span class="mini"><img src="./art/tails.webp" alt=""></span><b>Tails</b></button>
+      <div class="grp g-side">
+        <label class="fl"><span>Pick a side</span><span class="muted kbd">Q switches</span></label>
+        <div class="sides" role="radiogroup" aria-label="Side">
+          <button type="button" role="radio" class="side h" data-side="heads"><span class="mini"><img src="./art/heads.webp" alt=""></span><b>Heads</b></button>
+          <button type="button" role="radio" class="side t" data-side="tails"><span class="mini"><img src="./art/tails.webp" alt=""></span><b>Tails</b></button>
+        </div>
       </div>
       <div class="target-only">
         <label class="fl"><span>Coins</span><span class="muted">1 to ${COIN_MAX}</span></label>
@@ -419,11 +427,6 @@ function toss(faces: string, side: CoinSide, k: number, quick: boolean) {
         audio.play(n > 1 ? 'clink' : 'land', { gain: quick ? 0.2 : n > 1 ? Math.max(0.22, 0.5 - n * 0.012) : 0.7, rate: 0.93 + Math.random() * 0.14 });
         c.mark(hit);
         if (n > 1) tallyLand(hit, n, k);
-        // one coin: a spray of little coins off it when it lands on your side (many coins have the tally instead)
-        if (hit && !quick && n === 1) {
-          const r = c.el.getBoundingClientRect(), s = $('.stage').getBoundingClientRect();
-          fx.burst(r.left - s.left + r.width / 2, r.top - s.top + r.height / 2, 12, 1, Math.max(12, c.size * 0.12));
-        }
       },
     });
   })).then(() => undefined);
@@ -450,6 +453,9 @@ function result(win: number, bet: number, x: number, quick: boolean) {
 let floatT = 0;
 function floatProfit(profit: number) {
   const f = $('[data-float]');
+  // it rises from just above the coins, never across a face
+  const box = $('[data-coinbox]').getBoundingClientRect(), stage = $('.stage').getBoundingClientRect();
+  f.style.top = `${Math.max(70, box.top - stage.top - 6)}px`;
   f.textContent = signed(profit);
   f.hidden = false;
   f.classList.remove('go');
@@ -749,7 +755,7 @@ function rules() {
   const ex: [number, number][] = [[1, 1], [2, 2], [5, 3], [5, 5], [10, 8], [10, 10], [15, 12], [20, 20]];
   const rows = ex.filter(([n, k]) => k >= coinMinK(n, RTP)).map(([n, k]) => `<tr><td>${n === 1 ? 'Classic: 1 coin' : `${k} of ${n}`}</td><td>${fmtPct(coinChance(n, k))}</td><td>${fmtX(coinMultiplier(n, k, RTP))}</td></tr>`).join('');
   openModal(`<h2>${ic('info')} How to play</h2>
-    <ol class="steps"><li>Pick <b>heads</b> (the RC) or <b>tails</b> (the skull).</li><li><b>Classic</b> flips one coin. <b>Target</b> flips up to ${COIN_MAX}: choose how many, and the least that must land on your side.</li><li>Hit <b>Bet</b>. Land enough on your side and you win your bet × the multiplier.</li></ol>
+    <ol class="steps"><li>Pick <b>heads</b> (the gold coin) or <b>tails</b> (the silver one).</li><li><b>Classic</b> flips one coin. <b>Target</b> flips up to ${COIN_MAX}: choose how many, and the least that must land on your side.</li><li>Hit <b>Bet</b>. Land enough on your side and you win your bet × the multiplier.</li></ol>
     <div class="facts"><span><b>${pc}%</b>RTP</span><span><b>${fmtX(coinMultiplier(COIN_MAX, COIN_MAX, RTP))}</b>Max</span><span><b>${COIN_MAX}</b>Coins</span><span><b>${fmtX(coinMultiplier(1, 1, RTP))}</b>Classic</span></div>
     <table><thead><tr><th>Choice</th><th>Win chance</th><th>Pays</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="muted small">Multiplier = ${pc}% ÷ win chance, so every choice returns ${pc}%. A choice that would pay under 1.01× isn't offered, so with more coins the least you can ask for goes up. Shortcuts: Space bets, A halves and S doubles the bet, Q switches sides.${maxWinAmount ? ` Max win per round: ${(maxWinAmount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${st.currency}.` : ''}</p>`);
