@@ -520,6 +520,11 @@ export function rtpVerdict(stake: number, win: number, expected: number, rounds:
   return { actual, expected: exp, low: exp - 2 * se, high: exp + 2 * se, z, odds, status: (z >= 3.3 ? 'check' : z >= 2.5 ? 'watch' : 'normal') as 'normal' | 'watch' | 'check' };
 }
 
+/** "1 ticket", "89 tickets" */
+const heldText = (n: number) => `${n.toLocaleString('en-US')} ticket${n === 1 ? '' : 's'}`;
+/** dollars without a pointless .00: 100, 12.50 */
+const moneyText = (n: number) => (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(2));
+
 export class Platform {
   readonly store: Store;
   readonly books: BookSource;
@@ -3922,7 +3927,7 @@ export class Platform {
             holders++;
             const word = mins >= 55 ? 'in 1 hour' : `in ${mins} minutes`;
             await this.notePlayer(p, 'raffle', `Raffle #${r0.no} draws ${word}`, `You have ${e.tickets.length} ticket${e.tickets.length === 1 ? '' : 's'} in. ${r0.winners} winning tickets win $${each.toFixed(2)} each, drawn live.`, 'view:raffle').catch(() => undefined);
-            if (p.email && (await this.sendTemplate(p.email, 'raffle-soon', { no: String(r0.no), tickets: String(e.tickets.length), winners: String(r0.winners), each: each.toFixed(2), prize: String(r0.prizeUsd), when: word }, { player: p }).catch(() => false))) sent++;
+            if (p.email && (await this.sendTemplate(p.email, 'raffle-soon', { no: String(r0.no), tickets: String(e.tickets.length), held: heldText(e.tickets.length), winners: String(r0.winners), each: moneyText(each), prize: String(r0.prizeUsd), when: word }, { player: p }).catch(() => false))) sent++;
           }
           // what went out, for the back office (an email is skipped for an unconfirmed address, a test account or emails turned off)
           await this.withLock('raffle:' + r0.id, async () => {
@@ -4007,10 +4012,10 @@ export class Platform {
             const nums = mine.map((x) => `#${String(x.ticket).padStart(6, '0')}`).join(', ');
             await this.note(p.id, 'raffle.won', { drawId: r.id, amountUsd: usd, tickets: mine.map((x) => x.ticket) });
             await this.notePlayer(p, 'raffle', `Your raffle ticket won $${usd.toFixed(2)}`, `Ticket ${nums} came out in Raffle #${r.no}. It’s in your balance now.`, 'view:raffle-draw');
-            await this.sendTemplate(p.email, 'raffle-won', { amount: usd.toFixed(2), tickets: nums, no: String(r.no) }, { player: p }).catch(() => false);
+            await this.sendTemplate(p.email, 'raffle-won', { amount: moneyText(usd), tickets: nums, drawn: mine.length === 1 ? `Ticket ${nums} was` : `Tickets ${nums} were`, no: String(r.no) }, { player: p }).catch(() => false);
           } else {
             await this.notePlayer(p, 'raffle', `Raffle #${r.no} is drawn`, `${out.length} ticket${out.length === 1 ? '' : 's'} won $${(out[0]?.amountUsd ?? 0).toFixed(2)} each. Not yours this time: next week’s draw is open now.`, 'view:raffle-draw');
-            await this.sendTemplate(p.email, 'raffle-drawn', { no: String(r.no), winners: String(out.length), each: (out[0]?.amountUsd ?? 0).toFixed(2), tickets: String(e.tickets.length) }, { player: p }).catch(() => false);
+            await this.sendTemplate(p.email, 'raffle-drawn', { no: String(r.no), winners: String(out.length), each: moneyText(out[0]?.amountUsd ?? 0), tickets: String(e.tickets.length), held: heldText(e.tickets.length) }, { player: p }).catch(() => false);
           }
         } catch {
           /* one player's note failing doesn't stop the rest */

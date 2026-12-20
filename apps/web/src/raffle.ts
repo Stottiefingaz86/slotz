@@ -328,14 +328,19 @@ export async function openDraw() {
   drawOpen = true;
   const show = Math.min(d.winners, 10);
   const el = stage(
-    `<div class="pk-reel-wrap rz rz-draw">
+    `<div class="pk-reel-wrap rz rz-draw${isLive ? ' waiting' : ''}">
       <div class="rz-head">${isLive ? '<span class="rz-live"><i></i>Live draw</span>' : '<span class="rz-live rz-replay">Replay</span>'}<h2>Weekly Raffle</h2><p data-rz-sub>${usdK(d.prizeUsd)} prize pot, ${d.winners} winning tickets of ${usd(d.eachUsd)}</p></div>
       <div class="rz-stage" data-rz-stage>
-        <div class="rz-idle">${ticket(null, { size: 'lg', no: d.no, cls: 'rz-face' }).replace('#000000', '#??????')}</div>
+        <div class="rz-wait${isLive ? ' live' : ''}">
+          <div class="rz-idle">${ticket(null, { size: 'lg', no: d.no, cls: 'rz-face' }).replace('#000000', '#??????')}</div>
+          ${isLive ? `<div class="rz-clock" data-rz-clock aria-live="off"><span><b data-rz-m>00</b><small>minutes</small></span><i aria-hidden="true">:</i><span><b data-rz-s>00</b><small>seconds</small></span></div>
+          <p class="rz-wait-t">until the winning tickets are drawn</p>
+          <div class="rz-facts"><span><b>${d.sold.toLocaleString('en-US')}</b>${d.sold === 1 ? 'ticket' : 'tickets'} in so far</span>${info.me ? `<span><b>${info.me.tickets.length.toLocaleString('en-US')}</b>yours</span>` : ''}<span><b>${usd(d.eachUsd)}</b>for each of ${d.winners} winners</span></div>` : ''}
+        </div>
         <div class="rz-count" data-rz-count hidden></div>
       </div>
       <div class="rz-win" data-rz-win aria-live="polite"></div>
-      <p class="rz-status" data-rz-status>${isLive ? `Drawing in <b data-rz-cd>${clock(d.drawAt - Date.now())}</b>` : 'Replaying the draw'}</p>
+      <p class="rz-status" data-rz-status>${isLive ? '' : 'Replaying the draw'}</p>
       <div class="rz-wins" data-rz-wins>${Array.from({ length: show }, () => '<span class="rz-slot"></span>').join('')}${d.winners > show ? `<span class="rz-slot rz-plus">+${d.winners - show}</span>` : ''}</div>
       <button class="rz-skip" data-rz-skip hidden>Skip to the winners</button>
       <div class="pk-result" hidden></div>
@@ -360,22 +365,36 @@ export async function openDraw() {
   if (d.status !== 'drawn') {
     while (!gone()) {
       const left = d.drawAt - Date.now();
-      const cd = el.querySelector<HTMLElement>('[data-rz-cd]');
       if (left > 0) {
-        if (cd) cd.textContent = clock(left);
-        else status.innerHTML = `Drawing in <b data-rz-cd>${clock(left)}</b>`;
-        // the last ten seconds, big in the middle, a tick on each
+        // the big clock: minutes and seconds, each digit pair ticking over as it changes
         const sec = Math.ceil(left / 1000);
-        if (sec <= 10 && sec !== lastSec) {
+        if (sec !== lastSec) {
+          const set = (sel: string, v: number) => {
+            const b = el.querySelector<HTMLElement>(sel);
+            const txt = String(v).padStart(2, '0');
+            if (!b || b.textContent === txt) return;
+            b.textContent = txt;
+            b.classList.remove('tick');
+            void b.offsetWidth;
+            b.classList.add('tick');
+          };
+          set('[data-rz-m]', Math.floor(sec / 60));
+          set('[data-rz-s]', sec % 60);
+          // the last ten seconds: the clock steps aside for one big number, a tick on each
+          stageEl.classList.toggle('final', sec <= 10);
+          if (sec <= 10) {
+            count.innerHTML = `<b style="--k:${sec}">${sec}</b>`;
+            count.hidden = false;
+            play('pack_reel_tick', { rate: 0.8 + (10 - sec) * 0.05, gain: 0.5 + (10 - sec) * 0.06 });
+          }
           lastSec = sec;
-          count.innerHTML = `<b style="--k:${sec}">${sec}</b>`;
-          count.hidden = false;
-          play('pack_reel_tick', { rate: 0.8 + (10 - sec) * 0.05, gain: 0.5 + (10 - sec) * 0.06 });
         }
         await wait(100);
         continue;
       }
       count.hidden = true;
+      stageEl.classList.add('final');
+      el.querySelector('.rz-draw')?.classList.remove('waiting');
       status.innerHTML = '<b>Drawing the winners</b>';
       el.querySelector('.rz-face')?.classList.add('rz-pulse');
       await load();

@@ -191,19 +191,19 @@ export const EMAILS: EmailDef[] = [
     body: 'It’s already in your balance. {{noteLine}}', cta: 'Play now', link: 'casino', sample: { from: 'luckyfox', amount: '10.00', noteLine: '' },
   },
   {
-    id: 'raffle-soon', group: 'Rewards and VIP', name: 'Raffle draw soon', when: 'One hour before the Weekly Raffle draw (to players holding a ticket)', cat: 'rewards', hero: 'art/banners/rewards.jpg', sticker: 'Live draw',
-    subject: 'Raffle #{{no}} draws {{when}}', preheader: 'You have {{tickets}} ticket(s) in. {{winners}} tickets win ${{each}} each.', heading: 'The Weekly Raffle draws {{when}}',
-    body: 'You have {{tickets}} ticket(s) in Raffle #{{no}}. {{winners}} winning tickets come out live and win ${{each}} each, paid straight to the balance. Watch it happen, or play before the draw to earn more tickets.', cta: 'Watch the draw', link: 'promotions/raffle', sample: { no: '3', tickets: '4', winners: '10', each: '100.00', prize: '1000', when: 'in 1 hour' },
+    id: 'raffle-soon', group: 'Rewards and VIP', name: 'Raffle draw soon', when: 'One hour before the Weekly Raffle draw (to players holding a ticket)', cat: 'rewards', hero: 'art/banners/raffle.jpg?v=4', sticker: 'Live draw',
+    subject: 'Raffle #{{no}} draws {{when}}', preheader: 'You have {{held}} in. {{winners}} tickets win ${{each}} each.', heading: 'The Weekly Raffle draws {{when}}',
+    body: 'You have {{held}} in Raffle #{{no}}. {{winners}} winning tickets come out live and win ${{each}} each, paid straight to the balance. Watch it happen, or play before the draw to earn more tickets.', cta: 'Watch the draw', link: 'promotions/raffle', sample: { no: '3', tickets: '4', held: '4 tickets', winners: '10', each: '100', prize: '1000', when: 'in 1 hour' },
   },
   {
-    id: 'raffle-won', group: 'Rewards and VIP', name: 'Raffle win', when: 'A player’s ticket is drawn in the Weekly Raffle', cat: 'rewards', hero: 'art/banners/rewards.jpg', sticker: 'Winning ticket',
-    subject: 'Your raffle ticket won ${{amount}}', preheader: 'Ticket {{tickets}} came out in Raffle #{{no}}.', heading: 'You won ${{amount}} in the Weekly Raffle',
-    body: 'Ticket {{tickets}} was drawn in Raffle #{{no}}. The money is already in your balance. Next week’s draw is open now: your free ticket is waiting.', cta: 'See the draw', link: 'promotions/raffle', sample: { amount: '100.00', tickets: '#000042', no: '3' },
+    id: 'raffle-won', group: 'Rewards and VIP', name: 'Raffle win', when: 'A player’s ticket is drawn in the Weekly Raffle', cat: 'rewards', hero: 'art/banners/raffle.jpg?v=4', sticker: 'Winning ticket',
+    subject: 'Your raffle ticket won ${{amount}}', preheader: '{{drawn}} drawn in Raffle #{{no}}.', heading: 'You won ${{amount}} in the Weekly Raffle',
+    body: '{{drawn}} drawn in Raffle #{{no}}. The money is already in your balance. Next week’s draw is open now: your free ticket is waiting.', cta: 'See the draw', link: 'promotions/raffle', sample: { amount: '100', tickets: '#000042', drawn: 'Ticket #000042 was', no: '3' },
   },
   {
-    id: 'raffle-drawn', group: 'Rewards and VIP', name: 'Raffle results', when: 'The Weekly Raffle is drawn (to players who had a ticket and didn’t win)', cat: 'rewards', hero: 'art/banners/rewards.jpg', sticker: 'Raffle',
+    id: 'raffle-drawn', group: 'Rewards and VIP', name: 'Raffle results', when: 'The Weekly Raffle is drawn (to players who had a ticket and didn’t win)', cat: 'rewards', hero: 'art/banners/raffle.jpg?v=4', sticker: 'Raffle',
     subject: 'Raffle #{{no}} is drawn', preheader: '{{winners}} tickets won ${{each}} each.', heading: 'Raffle #{{no}}: the winning tickets are out',
-    body: 'You had {{tickets}} ticket(s) in. {{winners}} tickets won ${{each}} each: not yours this time. Next week’s draw is open, and your free ticket is waiting.', cta: 'Get this week’s ticket', link: 'promotions/raffle', sample: { no: '3', winners: '10', each: '100.00', tickets: '4' },
+    body: 'You had {{held}} in. {{winners}} tickets won ${{each}} each: not yours this time. Next week’s draw is open, and your free ticket is waiting.', cta: 'Get this week’s ticket', link: 'promotions/raffle', sample: { no: '3', winners: '10', each: '100', tickets: '4', held: '4 tickets' },
   },
   {
     id: 'chat-mention', group: 'Rewards and VIP', name: 'Mentioned in chat', when: 'Someone @mentions the player in the chat (at most one email every 30 minutes)', cat: 'social', hero: 'art/banners/rewards.jpg', sticker: 'Chat',
