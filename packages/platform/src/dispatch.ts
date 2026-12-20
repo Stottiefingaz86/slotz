@@ -365,6 +365,10 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   missionMonth: A('read', (p, a) => p.missionMonth(a.month ? String(a.month) : undefined)),
   saveMissionDate: A('marketing:write', (p, a, c) => p.saveMissionDate(a as never, c.user!.email)),
   saveMissionScale: A('marketing:write', (p, a, c) => p.saveMissionScale((a.scale ?? {}) as never, c.user!.email)),
+  // Games → Launches: new games and how players were told
+  launches: A('read', (p) => p.launchesView()),
+  announceLaunch: A('marketing:write', (p, a, c) => p.announceLaunch(String(a.gameId ?? ''), c.user!.email, { email: a.email === true })),
+  saveLaunchPrefs: A('marketing:write', (p, a, c) => p.saveLaunchPrefs({ notify: typeof a.notify === 'boolean' ? a.notify : undefined, email: typeof a.email === 'boolean' ? a.email : undefined }, c.user!.email)),
   levelBoosts: A('read', (p) => p.levelBoosts()),
   gameSds: A('read', async (p) => Object.fromEntries(((await p.store.list('games', { limit: 1000 })) as { id: string }[]).map((g) => [g.id, p.gameSd(g.id)]))),
   boostReport: A('read', (p, a) => p.boostReport(String(a.id ?? ''), a.startsAt === undefined ? undefined : Number(a.startsAt))),

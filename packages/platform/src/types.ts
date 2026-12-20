@@ -1131,7 +1131,26 @@ export interface LevelBoost {
   createdAt: number;
 }
 
+/** a game's launch on the site: when it went live and how players were told (Games → Launches) */
+export interface GameLaunch {
+  gameId: string;
+  /** when it went live on the site (for games already out when launches were first tracked: their release date) */
+  at: number;
+  /** recorded without an announcement (it was out before launches were tracked) */
+  quiet?: boolean;
+  /** when players were told in the bell and the check-in */
+  toldAt?: number;
+  /** when the launch email went out, and to how many */
+  emailedAt?: number;
+  emailed?: number;
+  emailSkipped?: number;
+  /** email isn't connected: nothing could be sent */
+  emailNoMailer?: boolean;
+}
+
 export interface Settings {
+  /** new games: tell players in the bell and check-in, and email them (both on unless turned off) */
+  launches?: { notify: boolean; email: boolean };
   /** saved player segments (Marketing → Segments) and campaigns aimed at them */
   segments?: import('./segments.js').Segment[];
   /** when the standard segments were first added (so a deleted one isn't added back by itself) */

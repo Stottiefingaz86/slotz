@@ -198,9 +198,10 @@ function render(d: Res, since: number) {
   for (const t of d.happened.tips) items.push({ at: t.at, html: `<span class="ci-dot win">${svg('gift')}</span><span><b>${esc(t.from)} tipped you ${usd(t.amountUsd, true)}</b><small>${ago(t.at)}</small></span>` });
   for (const id of d.happened.games.slice(0, 4)) {
     const g = byId(id);
-    if (g) items.push({ at: Date.now() - 3, act: 'data-play', val: id, html: `<span class="ci-dot img">${art(g)}</span><span><b>New: ${esc(g.name)}</b><small>Released while you were away</small></span>` });
+    if (g) items.push({ at: Date.now() - 3, act: 'data-play', val: id, html: `<span class="ci-dot img">${art(g)}</span><span><b>New game: ${esc(g.name)}</b><small>Out while you were away. Tap to play</small></span>` });
   }
-  for (const n of notes.slice(0, 6)) {
+  // a new game's bell note is the same news as the "New" line above: show it once
+  for (const n of notes.filter((x) => !x.id.startsWith('launch-')).slice(0, 6)) {
     const m = /^(data-[\w-]+)(?:="([^"]*)")?$/.exec(n.go ?? '');
     items.push({ at: n.at, act: m ? m[1] : 'data-notes', val: m ? m[2] : undefined, html: `${m?.[1] === 'data-play' && byId(m[2] ?? '') ? `<span class="ci-dot img">${art(byId(m[2] ?? '')!)}</span>` : `<span class="ci-dot k-${esc(n.kind ?? 'note')}">${svg(NOTE_ICON[n.id.startsWith('raffle-') ? 'raffle' : n.kind ?? ''] ?? 'bell')}</span>`}<span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>` });
   }

@@ -148,7 +148,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
-  { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
+  { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['launches', 'Launches', 'bolt'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
   { id: 'setup', label: 'Setup', icon: 'palette', blurb: 'Casino setup', hidden: true, pages: [['games', 'Games', 'games']] },
@@ -811,6 +811,72 @@ async function emailsPage(sel?: string) {
   });
 }
 
+/** Games → Launches: every new game, when it went live and how players were told (bell, check-in, email) */
+type LaunchRow = { gameId: string; name: string; thumb: string | null; status: string; at: number; quiet?: boolean; toldAt?: number; emailedAt?: number; emailed?: number; emailSkipped?: number; emailNoMailer?: boolean };
+async function launchesPage() {
+  title('Launches');
+  const v = await call<{ prefs: { notify: boolean; email: boolean }; mailer: boolean; rows: LaunchRow[]; unseen: { gameId: string; name: string }[] }>('launches');
+  const w = can('marketing:write');
+  const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const told = (r: LaunchRow) => (r.toldAt ? `<span class="pill ok">Told ${esc(ago(r.toldAt))}</span>` : r.quiet ? '<span class="muted small">Out before launches were tracked</span>' : '<span class="pill">Not yet</span>');
+  const mail = (r: LaunchRow) =>
+    r.emailedAt ? (r.emailNoMailer ? '<span class="muted small">Email wasn’t connected</span>' : `<b>${num(r.emailed ?? 0)}</b> <span class="muted small">sent${r.emailSkipped ? ` · ${num(r.emailSkipped)} skipped (no confirmed email or news emails off)` : ''}</span>`) : '<span class="muted small">Not sent</span>';
+  const acts = (r: LaunchRow) => {
+    if (!w || r.status !== 'live') return '';
+    const b: string[] = [];
+    if (!r.toldAt) b.push(`<button class="btn ghost sm" data-ltell="${esc(r.gameId)}">Tell players</button>`);
+    if (!r.emailedAt && v.mailer) b.push(`<button class="btn ghost sm" data-lmail="${esc(r.gameId)}" data-n="${esc(r.name)}">Email players</button>`);
+    return `<span class="row-btns">${b.join('')}</span>`;
+  };
+  const recent = v.rows.filter((r) => !r.quiet), older = v.rows.filter((r) => r.quiet);
+  const table = (list: LaunchRow[]) => `<table class="tbl"><thead><tr><th>Game</th><th>Live since</th><th>Bell and check-in</th><th>Email</th><th></th></tr></thead><tbody>${list
+    .map((r) => `<tr><td><span class="ln-g">${r.thumb ? `<img src="../${esc(r.thumb)}" alt="">` : ''}<b>${esc(r.name)}</b></span></td><td class="muted">${esc(when(r.at))}</td><td>${told(r)}</td><td>${mail(r)}</td><td class="r">${acts(r)}</td></tr>`)
+    .join('')}</tbody></table>`;
+  page(`
+    <div class="page-h"><p class="muted">When a new game goes live on the site, players hear about it once: a note in their bell (with a pop-up for anyone on the site), “New game” in their welcome-back check-in, and an email to everyone who takes Tips and news emails. It happens by itself within a minute of the game going live.</p></div>
+    <section class="cols2">
+      <div class="card" data-lprefs>
+        <div class="card-h"><h2>When a game launches</h2></div>
+        <label class="ln-pref"><span><b>Tell players on the site</b><small>A bell note, a pop-up for anyone online, and “New game” in the check-in</small></span><span class="sw"><input type="checkbox" data-lp="notify" ${v.prefs.notify ? 'checked' : ''} ${w ? '' : 'disabled'}><i></i></span></label>
+        <label class="ln-pref"><span><b>Email players</b><small>${v.mailer ? 'The “New game is live” email (Marketing → Emails), to players with a confirmed email who take Tips and news emails' : 'This server has no email key (a test or local preview never sends real emails). On rawcasino.io it sends'}</small></span><span class="sw"><input type="checkbox" data-lp="email" ${v.prefs.email ? 'checked' : ''} ${w ? '' : 'disabled'}><i></i></span></label>
+      </div>
+      <div class="card"><div class="card-h"><h2>New games</h2></div>${recent.length ? table(recent) : '<p class="muted">No launches yet. The next game that goes live shows here.</p>'}
+        ${v.unseen.length ? `<p class="muted small">Just went live, picked up within a minute: ${v.unseen.map((u) => esc(u.name)).join(', ')}</p>` : ''}</div>
+    </section>
+    ${older.length ? `<div class="card"><div class="card-h"><h2>Earlier games</h2><span class="muted small">Out before launches were tracked. Tell players about one to announce it now</span></div>${table(older)}</div>` : ''}`);
+  $$<HTMLInputElement>('[data-lp]').forEach((i) => i.addEventListener('change', async () => {
+    try {
+      await call('saveLaunchPrefs', { [i.dataset.lp!]: i.checked });
+      toast('Saved', 'ok');
+    } catch (er) {
+      i.checked = !i.checked;
+      toast(errMsg(er), 'err');
+    }
+  }));
+  $$('[data-ltell]').forEach((b) => b.addEventListener('click', async () => {
+    const r = v.rows.find((x) => x.gameId === b.dataset.ltell)!;
+    if (!(await confirmDialog(`Tell players about ${r.name}?`, 'Tell players'))) return;
+    try {
+      await call('announceLaunch', { gameId: r.gameId });
+      toast(`Players are being told about ${r.name}`, 'ok');
+      void launchesPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+  $$('[data-lmail]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmDialog(`Email every player who takes news emails about ${b.dataset.n}?`, 'Send email'))) return;
+    b.setAttribute('disabled', '');
+    try {
+      const r = await call<{ emailed: number }>('announceLaunch', { gameId: b.dataset.lmail, email: true });
+      toast(`${num(r.emailed)} emails sent`, 'ok');
+      void launchesPage();
+    } catch (er) {
+      b.removeAttribute('disabled');
+      toast(errMsg(er), 'err');
+    }
+  }));
+}
 async function boostsPage() {
   title('Boosts');
   boostSegList = (await call<{ total: number; segments: SegRow[] }>('segments').catch(() => ({ total: 0, segments: [] as SegRow[] }))).segments;
@@ -2110,6 +2176,7 @@ async function route() {
     else if (page === 'live') await livePage();
     else if (page === 'games') await gamesPage();
     else if (page === 'par') await parPage(id);
+    else if (page === 'launches') await launchesPage();
     else if (page === 'operators') await (id ? operatorPage(id) : operatorsPage());
     else if (page === 'players') await (id ? playerPage(decodeURIComponent(id)) : playersPage(q));
     else if (page === 'rounds') await roundsPage(q);

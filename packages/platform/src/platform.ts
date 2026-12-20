@@ -93,6 +93,7 @@ import {
   type Session,
   type LaunchClient,
   type Settings,
+  type GameLaunch,
   type TourEntry,
   type Tx,
 } from './types.js';
@@ -457,6 +458,11 @@ const pct = (r: number) => `${Math.round(r * 1000) / 10}%`;
 const TIP_MIN_USD = 1, TIP_MAX_USD = 1_000, TIP_DAY_USD = 500, TIP_ALERT_USD = 100;
 /** the Beta feedback survey's id (Marketing → Surveys): opened from the Beta tag */
 const BETA_SURVEY = 'sv-beta-feedback';
+/** a game's one-line pitch from its description: the first sentence, and the next one too when the first is short */
+const launchLine = (d?: string) => {
+  const s = (d ?? '').split(/(?<=[.!?])\s+/).filter(Boolean);
+  return s[0] && s[0].length < 40 && s[1] ? `${s[0]} ${s[1]}` : s[0] ?? '';
+};
 const gamePath = (name: string, id: string) => `casino/games/${slugifyName(name) || id}`;
 const slugifyName = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
@@ -3782,7 +3788,19 @@ export class Platform {
   async inbox(operatorId: string, externalId: string, since: number) {
     const id = `${operatorId}:${externalId}`;
     const rows = (await this.store.list('messages', { where: { playerId: id } as Partial<StaffMessage>, from: since + 1, desc: true, limit: 20 })) as StaffMessage[];
-    return { rows: rows.filter((m) => m.channels.includes('site')).map((m) => ({ id: m.id, at: m.at, title: m.title, body: m.body, link: m.link, kind: m.kind ?? 'team' })) };
+    const out = rows.filter((m) => m.channels.includes('site')).map((m) => ({ id: m.id, at: m.at, title: m.title, body: m.body, link: m.link, kind: m.kind ?? 'team' }));
+    // new games: one note for everyone (kept on the launch, not copied to each player), for accounts that existed when it launched
+    const p = await this.store.get('players', id);
+    if (p && !p.blocked) {
+      const games = new Map(((await this.store.list('games', { limit: 1000 })) as GameEntry[]).map((g) => [g.id, g]));
+      for (const l of await this.launchesSince(since)) {
+        const g = games.get(l.gameId);
+        if (!g || g.status !== 'live' || (p.createdAt && p.createdAt > l.at)) continue;
+        const line = launchLine(g.description) || 'Out now. Try it in demo or for real.';
+        out.push({ id: `launch-${g.id}`, at: l.at, title: `New game: ${g.name}`, body: line, link: `game:${g.id}`, kind: 'release' as never });
+      }
+    }
+    return { rows: out.sort((a, b) => b.at - a.at) };
   }
 
   /** staff mute a player in chat for a while (0 minutes lifts it) */
@@ -4073,7 +4091,13 @@ export class Platform {
     const drawn = raffle?.last.filter((d) => (d.drawnAt ?? d.drawAt) > from) ?? [];
     const tips = ((await this.store.list('events', { where: { playerId: p.id, type: 'tip.received' } as Partial<PlayerEvent>, from, desc: true, limit: 20 })) as PlayerEvent[])
       .map((e) => ({ from: String((e.data as { fromName?: string }).fromName ?? 'Someone'), amountUsd: Number((e.data as { amountUsd?: number }).amountUsd ?? 0), at: e.at }));
-    const games = (await this.games()).filter((g) => g.status === 'live' && Date.parse(g.releasedAt) > from).map((g) => g.id);
+    // new games since the last visit: launches (the moment a game went live on the site), newest first; a game the
+    // launch job hasn't picked up yet (it runs every minute) goes by its release date
+    const liveGames = (await this.games()).filter((g) => g.status === 'live');
+    const log = await this.launchLog();
+    const told = (await this.launchesSince(from)).filter((l) => liveGames.some((g) => g.id === l.gameId));
+    const unlogged = liveGames.filter((g) => !log.some((l) => l.gameId === g.id) && Date.parse(g.releasedAt) > from).map((g) => ({ gameId: g.id, at: Date.parse(g.releasedAt) }));
+    const games = [...told, ...unlogged].sort((a, b) => b.at - a.at).map((l) => l.gameId);
     return {
       name: p.name ?? p.externalId,
       since: from,
@@ -9443,6 +9467,143 @@ export class Platform {
     }
     return { checked, sent };
   }
+  // ------------------------------------------------------------------ game launches
+  /** every game's launch: when it went live on the site, and how players were told (one record, `heads/launches`) */
+  private async launchLog(): Promise<GameLaunch[]> {
+    return (((await this.store.get('heads', 'launches')) as unknown as { list?: GameLaunch[] } | undefined)?.list ?? []);
+  }
+  private async saveLaunch(gameId: string, patch: Partial<GameLaunch>) {
+    await this.withLock('launches', async () => {
+      const list = await this.launchLog();
+      const i = list.findIndex((l) => l.gameId === gameId);
+      if (i < 0) return;
+      list[i] = { ...list[i]!, ...patch };
+      await this.store.put('heads', { id: 'launches', at: this.now(), list } as never);
+    });
+  }
+  /** what the back office's Game launches page shows and lets staff change */
+  launchPrefs(set: Settings) {
+    return { notify: set.launches?.notify !== false, email: set.launches?.email !== false };
+  }
+  /**
+   * Every minute: a game that's live on the site for the first time is a launch. Players hear about it once: a note in
+   * the bell (with a pop-up for anyone on the site), "New" in the welcome-back check-in, and an email to everyone who
+   * takes Tips and news emails. Games that were already out before launches were tracked are recorded quietly (no
+   * announcement), so turning this on never re-announces old games.
+   */
+  async gameLaunches() {
+    const now = this.now();
+    const live = ((await this.store.list('games', { limit: 1000 })) as GameEntry[]).filter((g) => g.status === 'live');
+    const fresh = await this.withLock('launches', async () => {
+      const list = await this.launchLog();
+      const added: GameLaunch[] = [];
+      for (const g of live) {
+        if (list.some((l) => l.gameId === g.id)) continue;
+        const rel = Date.parse(g.releasedAt) || 0;
+        // released in the last two days: a launch to announce; older: just recorded
+        const recent = now - rel < 2 * DAY;
+        const l: GameLaunch = { gameId: g.id, at: recent ? now : rel, quiet: !recent };
+        list.push(l);
+        if (recent) added.push(l);
+      }
+      if (added.length || list.length !== (await this.launchLog()).length) await this.store.put('heads', { id: 'launches', at: now, list } as never);
+      return added;
+    });
+    let told = 0, emailed = 0;
+    for (const l of fresh) {
+      const r = await this.announceLaunch(l.gameId, 'system:launch').catch(() => null);
+      if (r) {
+        told++;
+        emailed += r.emailed;
+      }
+    }
+    return { launched: fresh.length, told, emailed };
+  }
+  /**
+   * Tell players a game is out: the bell, the check-in and (when Email is on, or staff send it) an email to everyone
+   * who takes Tips and news emails, once per game. Returns how many were emailed.
+   */
+  async announceLaunch(gameId: string, actor: string, o: { email?: boolean } = {}) {
+    const g = await this.store.get('games', gameId);
+    if (!g || g.status !== 'live') throw new PlatformError('BAD_REQUEST', 'Only a game that is live on the site can be announced');
+    const set = await this.settings();
+    const prefs = this.launchPrefs(set);
+    // claim it: the first call for a game announces it (a second server or a double click does nothing)
+    const claim = await this.withLock('launches', async () => {
+      const list = await this.launchLog();
+      let l = list.find((x) => x.gameId === gameId);
+      if (!l) {
+        l = { gameId, at: this.now() };
+        list.push(l);
+      }
+      const notify = !l.toldAt && (prefs.notify || actor !== 'system:launch');
+      const email = !l.emailedAt && (o.email ?? (prefs.email && actor === 'system:launch'));
+      if (notify) l.toldAt = this.now();
+      if (notify && l.quiet) l.at = this.now();
+      if (email) l.emailedAt = this.now();
+      l.quiet = false;
+      await this.store.put('heads', { id: 'launches', at: this.now(), list } as never);
+      return { notify, email };
+    });
+    if (!claim.notify && !claim.email) return { emailed: 0, told: false };
+    if (claim.notify) {
+      await this.raiseAlert({ id: `launch:${gameId}`, rule: 'game.launched', level: 'info', area: 'Games', title: `${g.name} is live`, detail: claim.email ? 'Players are being told in the bell and the check-in, and emailed.' : 'Players are being told in the bell and the check-in.', link: '#/launches' }).catch(() => undefined);
+      await this.audit(actor, 'game.launched', gameId, { email: claim.email });
+    }
+    let emailed = 0, skipped = 0;
+    if (claim.email && this.mailer) {
+      const vars = await this.launchVars(g);
+      for (const { p } of await this.segPlayers()) {
+        if (!p.email || !p.verified || p.blocked || p.test || p.mailPrefs?.news === false) {
+          skipped++;
+          continue;
+        }
+        if (await this.sendTemplate(p.email, 'game-launch', vars, { player: p }).catch(() => false)) emailed++;
+      }
+      await this.audit(actor, 'game.launchEmailed', gameId, { emailed, skipped });
+    }
+    if (claim.email) await this.saveLaunch(gameId, { emailed, emailSkipped: skipped, emailNoMailer: !this.mailer || undefined });
+    return { emailed, told: claim.notify };
+  }
+  /** what the launch email fills in */
+  private async launchVars(g: GameEntry) {
+    const orig = g.tags.includes('originals'), scratch = g.tags.includes('scratch');
+    const rtp = Object.values(g.rtpVariants)[0] ?? 0.96;
+    const kind = orig ? 'a new Raw Original' : scratch ? 'a new scratch card' : 'a new slot';
+    const about = (g.description ?? '').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+    return {
+      game: g.name, kind, about: about || `${g.name} is ${kind}, made by our own studio.`, line: launchLine(g.description) || `${g.name} is live now.`,
+      maxWin: `${Math.round(g.maxWinX).toLocaleString('en-US')}×`, rtp: `${(rtp * 100).toFixed(2).replace(/\.?0+$/, '')}%`,
+      art: g.promo ?? g.thumb ?? 'art/banners/welcome.jpg', gameLink: gamePath(g.name, g.id),
+    };
+  }
+  /** launches players should hear about since `from` (announced ones, last two weeks) */
+  private async launchesSince(from: number) {
+    const cut = Math.max(from, this.now() - 14 * DAY);
+    return (await this.launchLog()).filter((l) => !l.quiet && l.toldAt && l.at > cut);
+  }
+  /** back office: Games → Launches */
+  async launchesView() {
+    const [list, games, set] = await Promise.all([this.launchLog(), this.store.list('games', { limit: 1000 }) as Promise<GameEntry[]>, this.settings()]);
+    const byId = new Map(games.map((g) => [g.id, g]));
+    const rows = list
+      .filter((l) => byId.has(l.gameId))
+      .sort((a, b) => b.at - a.at)
+      .map((l) => {
+        const g = byId.get(l.gameId)!;
+        return { ...l, name: g.name, thumb: g.thumb ?? null, status: g.status, tags: g.tags };
+      });
+    // live games with no launch yet (the job records them within a minute)
+    const unseen = games.filter((g) => g.status === 'live' && !list.some((l) => l.gameId === g.id)).map((g) => ({ gameId: g.id, name: g.name, thumb: g.thumb ?? null }));
+    return { prefs: this.launchPrefs(set), mailer: !!this.mailer, rows, unseen };
+  }
+  async saveLaunchPrefs(patch: { notify?: boolean; email?: boolean }, actor: string) {
+    const cur = this.launchPrefs(await this.settings());
+    const next = { notify: patch.notify ?? cur.notify, email: patch.email ?? cur.email };
+    await this.updateSettings({ launches: next }, actor);
+    return next;
+  }
+
   /**
    * A supercharge (boost) just started: a back-office alert, and an email to every player it's for who has a confirmed
    * email and hasn't turned boost emails off. Once per window (the window's start is kept on the boost), so a restart
@@ -11338,7 +11499,7 @@ export class Platform {
       else if (name === 'alerts') result = await this.alertSweep(true);
       else if (name === 'summary') result = await this.summaryDue();
       else if (name === 'rain') result = await this.drawRains();
-      else if (name === 'reminders') result = { ...(await this.tourReminders()), boosts: await this.boostAnnouncements(), lifecycle: await this.lifecycleMail() };
+      else if (name === 'reminders') result = { ...(await this.tourReminders()), boosts: await this.boostAnnouncements(), launches: await this.gameLaunches(), lifecycle: await this.lifecycleMail() };
       else {
         const audit = await this.verifyChain('audit');
         const ledger = await this.verifyChain('ledger');

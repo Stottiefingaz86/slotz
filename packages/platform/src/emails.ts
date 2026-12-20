@@ -240,6 +240,14 @@ export const EMAILS: EmailDef[] = [
     body: '{{whatCap}}, right now. It ends at **{{ends}}**, so don’t miss it.', rows: [['Boost', 'X{{x}}'], ['Ends', '{{ends}}']], cta: 'Play now', link: 'casino',
     sample: { boost: 'Saturday Rakeback Hour', what: 'every bet earns X3 rakeback', whatCap: 'Every bet earns X3 rakeback', ends: '21:00 UTC', x: '3', art: 'art/banners/rewards-hot.jpg' },
   },
+  // ------------------------------------------------------------------ new games
+  {
+    id: 'game-launch', group: 'New games', name: 'New game is live', when: 'A new game goes live on the site (Games → Launches), to everyone who takes Tips and news emails', cat: 'news', hero: '{{art}}', sticker: 'New game',
+    subject: 'New on Raw Casino: {{game}}', preheader: '{{line}}', heading: '{{game}} is here',
+    body: '{{about}}\n\nIt’s live now. Try it in demo first, or play for real: every round is provably fair.', rows: [['Max win', '{{maxWin}}'], ['RTP', '{{rtp}}']],
+    cta: 'Play {{game}}', link: '{{gameLink}}',
+    sample: { game: 'Coin Flip', kind: 'a new Raw Original', about: 'Heads or tails. Flip one coin for 1.98×, or go for a target: up to 20 coins, and pick how many must land on your side.', line: 'Heads or tails, up to 1,038,090×.', maxWin: '1,038,090×', rtp: '99%', art: 'art/coinflip/promo.jpg', gameLink: 'casino/games/coin-flip' },
+  },
   // ------------------------------------------------------------------ the first week
   {
     id: 'welcome', group: 'First week', name: 'Day 0: Welcome', when: 'Straight after a player confirms their email', cat: 'news', hero: 'art/banners/welcome.jpg', sticker: 'Welcome',

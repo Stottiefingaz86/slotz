@@ -2126,3 +2126,11 @@ body.bo .btn.danger-t:hover { color: #ffb0b2; }
 body.bo .btn.icon-only { width: 36px; padding: 0; display: inline-grid; place-items: center; }
 body.bo .btn.icon-only .ic { width: 17px; height: 17px; margin: 0; }
 body.bo .btn.icon-only:hover { color: #ff8a8e; }
+
+/* Games → Launches: a game's tile next to its name */
+body.bo .ln-g { display: inline-flex; align-items: center; gap: 10px; }
+body.bo .ln-g img { width: 30px; height: 40px; border-radius: 6px; object-fit: cover; }
+body.bo .ln-pref { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line, rgba(255,255,255,.06)); cursor: pointer; }
+body.bo .ln-pref:first-of-type { border-top: 0; }
+body.bo .ln-pref > span:first-child { display: grid; gap: 2px; }
+body.bo .ln-pref small { color: var(--muted); font-size: 12.5px; }

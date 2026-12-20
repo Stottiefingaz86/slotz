@@ -3658,11 +3658,11 @@ async function checkInbox() {
   inboxBusy = true;
   try {
     const since = Number(store.get(nk('inboxAt'), '0'));
-    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' | 'raffle' }[] }>('lobby', 'inbox', { playerId: state.player, since });
+    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' | 'raffle' | 'release' }[] }>('lobby', 'inbox', { playerId: state.player, since });
     if (!r.rows.length) return;
     const goOf = (l?: string) => (!l ? undefined : l === 'view:chat' ? 'data-xp-open="chat"' : l === 'view:raffle-draw' ? 'data-rf-watch' : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
     for (const m of [...r.rows].reverse()) {
-      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : m.kind === 'raffle' ? 'promo' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
+      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : m.kind === 'raffle' ? 'promo' : m.kind === 'release' ? 'release' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
       if (m.kind === 'tip') void refreshBalance();
       if (m.kind === 'raffle') {
         void loadRaffle();
@@ -3674,7 +3674,7 @@ async function checkInbox() {
       toast(m.body, 'info', {
         title: m.title,
         ms: 9000,
-        action: m.link === 'view:chat' ? { label: 'Open chat', run: () => document.querySelector<HTMLElement>('[data-xp-open="chat"]')?.click() } : m.link === 'view:raffle-draw' ? { label: 'See the draw', run: () => void openRaffleDraw() } : m.link ? { label: 'Open', run: () => openLink(m.link!) } : undefined,
+        action: m.link === 'view:chat' ? { label: 'Open chat', run: () => document.querySelector<HTMLElement>('[data-xp-open="chat"]')?.click() } : m.link === 'view:raffle-draw' ? { label: 'See the draw', run: () => void openRaffleDraw() } : m.link ? { label: m.link.startsWith('game:') ? 'Play' : 'Open', run: () => openLink(m.link!) } : undefined,
       });
     }
     store.set(nk('inboxAt'), String(Math.max(...r.rows.map((m) => m.at))));
@@ -5026,8 +5026,13 @@ function openGetApp() {
 
 /** Notifications: Daily Missions pinned first, then news (promotions, level-ups, deposits, rain, referrals, races).
  *  Rewards to claim live in the Rewards drawer, not here. Kept on this device; the bell counts what you haven't seen. */
-type Note = { id: string; kind: 'raffle' | 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins' | 'team'; title: string; body: string; at: number; go?: string };
-const NOTE_IC: Record<Note['kind'], string> = { raffle: 'ticket', spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield', team: 'support' };
+type Note = { id: string; kind: 'raffle' | 'promo' | 'level' | 'deposit' | 'rain' | 'friend' | 'race' | 'account' | 'spins' | 'team' | 'release'; title: string; body: string; at: number; go?: string };
+const NOTE_IC: Record<Note['kind'], string> = { raffle: 'ticket', spins: 'slots', promo: 'promos', level: 'trophy', deposit: 'wallet', rain: 'chat', friend: 'refer', race: 'races', account: 'shield', team: 'support', release: 'new' };
+/** a new game's note shows the game itself, not an icon */
+const noteIcon = (n: Note) => {
+  const g = n.kind === 'release' ? byId(/data-play="([^"]+)"/.exec(n.go ?? '')?.[1] ?? '') : undefined;
+  return g?.thumb ? `<span class="nt-ic nt-art"><img src="${esc(g.thumb)}" alt="" loading="lazy"></span>` : `<span class="nt-ic">${svg(NOTE_IC[n.id.startsWith('raffle-') ? 'raffle' : n.kind])}</span>`;
+};
 /** each account keeps its own notifications: a new account on this device starts empty */
 const nk = (k: string) => `${k}:${state.player}`;
 function notes(): Note[] {
@@ -5434,7 +5439,7 @@ function notesHtml() {
   const list = notes();
   if (list.length) items.push(`<div class="nt-sec"><span>Latest</span><button class="nt-clear" data-nt-clear>Clear all</button></div>`);
   for (const n of [...list].sort((a, b) => b.at - a.at).slice(0, 12)) {
-    items.push(`<div class="nt-wrap" data-nt="${esc(n.id)}"><button class="nt nt-row${n.at > seen ? ' new' : ''}" ${n.go ?? ''}><span class="nt-ic">${svg(NOTE_IC[n.id.startsWith('raffle-') ? 'raffle' : n.kind])}</span><span class="nt-t"><b>${esc(n.title)}</b><em>${esc(n.body)}</em><small class="nt-when">${ago(n.at)}</small></span></button><button class="nt-x" data-nt-x aria-label="Remove notification">${svg('close')}</button></div>`);
+    items.push(`<div class="nt-wrap" data-nt="${esc(n.id)}"><button class="nt nt-row${n.at > seen ? ' new' : ''}" ${n.go ?? ''}>${noteIcon(n)}<span class="nt-t"><b>${esc(n.title)}</b><em>${esc(n.body)}</em><small class="nt-when">${ago(n.at)}</small></span></button><button class="nt-x" data-nt-x aria-label="Remove notification">${svg('close')}</button></div>`);
   }
   return `<div class="hp-head"><b>Notifications</b></div>${
     items.length ? `<div class="nt-list">${items.join('')}</div>` : `<div class="hp-empty">${svg('bell')}<b>You're all caught up</b><small>Promotions, level-ups and deposits show up here.</small></div>`
