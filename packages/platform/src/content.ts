@@ -15,7 +15,7 @@ export type Banner =
   | { id: string; on: boolean; kind: 'custom'; title: string; sub: string; image: string; cta: string; link: string; badge?: Badge };
 
 /** where a carousel's games come from: a list the lobby keeps up to date, or games picked by hand */
-export const ROW_SOURCES = ['originals', 'slots', 'scratch', 'trending', 'new', 'bonus-buy', 'top10', 'packs', 'manual'] as const;
+export const ROW_SOURCES = ['originals', 'slots', 'scratch', 'trending', 'new', 'bonus-buy', 'top10', 'wagered', 'ggr', 'packs', 'manual'] as const;
 export type RowSource = (typeof ROW_SOURCES)[number];
 /** how a carousel looks: standard tiles, Top 10 (big foil rank numbers beside the first ten), or big tiles. More can join this list */
 export const ROW_STYLES = ['standard', 'top10', 'big'] as const;

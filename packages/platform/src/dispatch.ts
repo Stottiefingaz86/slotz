@@ -172,6 +172,7 @@ const lobby: Record<string, Handler> = {
   useReferral: (p, a) => p.applyReferral(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.code ?? '')),
   claimMission: (p, a) => p.claimMission(HOUSE, String(a.playerId), a.currency ?? 'USDT', Number(a.day)),
   playing: (p) => p.playing(),
+  gameRanks: (p) => p.gameRanks(),
   feed: (p, a) => p.feed(HOUSE, String(a.playerId), a.kind === 'high' ? 'high' : a.kind === 'mine' ? 'mine' : 'all', a.limit ? Number(a.limit) : 10),
   race: (p, a) => p.race(HOUSE, String(a.playerId), a.currency ?? 'USDT', a.rows ? Number(a.rows) : 10),
   gameStats: (p, a) => p.gameStats(HOUSE, String(a.playerId), String(a.gameId)),
@@ -234,6 +235,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     const issues = recent.filter((r) => r.error === 'WIN_PENDING' || (r.status === 'debited' && r.createdAt < stuckAt)).slice(0, 12);
     return { summary, previous: prev.totals, games, operators: operators.map(maskOp), recent: recent.slice(0, 25), bigWins, issues, settings };
   }),
+  gameRanks: A('read', (p) => p.gameRanks()),
   liveNow: A('read', (p, a) => p.liveNow({ filter: a.filter ? String(a.filter) : undefined, q: a.q ? String(a.q) : undefined, sort: a.sort ? String(a.sort) : undefined, offset: Number(a.offset ?? 0), limit: Number(a.limit ?? 50) })),
   liveMoney: A('read', (p) => p.liveMoney()),
   summary: A('read', (p, a) => p.summary(a as never)),
@@ -559,7 +561,7 @@ const SCOPES: Record<Scope, Record<string, Handler & { perm?: Permission }>> = {
 
 /** Run one RPC. Admin calls need a token (except login); permissions by role. */
 /** what the lobby may still ask while the casino is closed for maintenance */
-const LOBBY_READ_IN_MAINTENANCE = new Set(['land', 'affClick', 'siteStatus', 'content', 'boosts', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
+const LOBBY_READ_IN_MAINTENANCE = new Set(['gameRanks', 'land', 'affClick', 'siteStatus', 'content', 'boosts', 'seo', 'games', 'config', 'brand', 'welcomeOffer', 'feed', 'logout']);
 /** staff whose session still needs a second factor can only reach these */
 const MFA_SETUP = new Set(['me', 'tfa', 'passkeys', 'passkeyOptions', 'passkeyAdd', 'logout']);
 

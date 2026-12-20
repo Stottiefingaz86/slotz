@@ -4495,7 +4495,7 @@ type CFooter = { blurb: string; cols: { title: string; links: { label: string; t
 type CHero = { kicker: string; title: string; text: string; cta: string; image: string };
 type HomeSec = { kind: 'block'; id: string; on: boolean } | { kind: 'row'; row: CRow };
 type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | null; casinoRows: CRow[]; footer?: CFooter | null; hero?: CHero | null; feed?: { on: boolean }; homeSections?: HomeSec[] | null };
-const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Most played now'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
+const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Most played now'], ['wagered', 'Most wagered (last 7 days)'], ['ggr', 'Biggest earners: GGR (last 7 days)'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
 /** how a carousel looks in the lobby. New looks get added here and in the lobby's casinoRow */
 const ROW_STYLES: [string, string, string][] = [['standard', 'Standard', 'Eight tiles across'], ['top10', 'Top 10', 'Big foil rank numbers beside the first ten'], ['big', 'Big tiles', 'Five larger tiles across']];
 const ROW_ICONS = ['originals', 'slots', 'scratch', 'spark', 'trending', 'fire', 'trophy', 'new', 'buy', 'gift', 'heart', 'races', 'target', 'coin'];
@@ -4613,6 +4613,8 @@ async function contentPage() {
   const NEW_MS = 30 * 86_400_000;
   const isScratch = (g: GameEntry) => g.tags.includes('scratch');
   const onSite = live.filter((g) => g.status === 'live');
+  // Most wagered / Biggest earners: the same 7-day order the lobby gets
+  const rowRanks = await call<{ wagered: string[]; ggr: string[] }>('gameRanks').catch(() => ({ wagered: [] as string[], ggr: [] as string[] }));
   const rowGames = (r: CRow): GameEntry[] => {
     const byNew = (a: GameEntry, b: GameEntry) => Number(isScratch(a)) - Number(isScratch(b)) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt);
     switch (r.source) {
@@ -4623,11 +4625,16 @@ async function contentPage() {
       case 'new': return onSite.filter((g) => Date.now() - Date.parse(g.releasedAt) < NEW_MS).sort(byNew);
       case 'bonus-buy': return onSite.filter((g) => !!(g as GameEntry & { bonusBuyCost?: number }).bonusBuyCost);
       case 'trending': case 'top10': return [...onSite].sort(byNew).slice(0, r.source === 'top10' ? 10 : 20);
+      case 'wagered': case 'ggr': {
+        const ids = rowRanks[r.source];
+        const ranked = ids.map((id) => onSite.find((g) => g.id === id)).filter((g): g is GameEntry => !!g);
+        return [...ranked, ...[...onSite].sort(byNew).filter((g) => !ranked.includes(g))].slice(0, 20);
+      }
       default: return [];
     }
   };
   const styleOf = (r: CRow) => r.style ?? (r.source === 'top10' ? 'top10' : 'standard');
-  const LIVE_SRC: Record<string, string> = { trending: 'Order changes with what players are playing right now.', top10: 'Ranked by what players are playing right now.', new: 'Games released in the last 30 days.' };
+  const LIVE_SRC: Record<string, string> = { wagered: 'Ranked by real money wagered over the last 7 days. Players see the order, never the amounts.', ggr: 'Ranked by what each game made the casino (GGR) over the last 7 days. Players see the order, never the amounts.', trending: 'Order changes with what players are playing right now.', top10: 'Ranked by what players are playing right now.', new: 'Games released in the last 30 days.' };
   const preview = (r: CRow, i: number) => {
     const st = styleOf(r);
     if (r.source === 'packs') return `<div class="cv-strip cv-${st}">${packList.filter((p) => p.status === 'live').map((p) => `<div class="cv-t"><span class="cv-art cv-pack" title="${esc(p.name)}"><img src="../${esc(p.art)}" alt="${esc(p.name)}"><em>${esc(p.name)}</em></span></div>`).join('') || '<span class="muted small">No packs on sale.</span>'}</div><p class="muted small cv-note">Automatic: every pack on sale in the Booster Packs shop, in its shop order (Marketing → Booster packs).</p>`;

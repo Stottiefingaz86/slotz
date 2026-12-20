@@ -4246,6 +4246,29 @@ export class Platform {
   }
 
   /** how many are playing each game: real players in the last 15 minutes, plus (in the demo) the feed's simulated room */
+  /**
+   * Games ranked by real money over the last 7 days: most wagered (turnover) and biggest earners (GGR). Only the order
+   * leaves the server, never the amounts, so a lobby row can use it without showing what any game makes.
+   */
+  private ranksCache?: { at: number; r: { wagered: string[]; ggr: string[] } };
+  async gameRanks() {
+    const now = this.now();
+    if (this.ranksCache && now - this.ranksCache.at < 300_000) return this.ranksCache.r;
+    const fx = (await this.settings()).fxToUsd;
+    const rows = (await this.store.list('stats', { from: dayOf(now - 6 * 86_400_000), to: dayOf(now), desc: false })) as DailyStat[];
+    const by = new Map<string, { stake: number; ggr: number }>();
+    for (const x of rows) {
+      const f = fx[x.currency] ?? 1;
+      const a = by.get(x.gameId) ?? { stake: 0, ggr: 0 };
+      a.stake += x.stake * f;
+      a.ggr += (x.stake - x.win) * f;
+      by.set(x.gameId, a);
+    }
+    const list = [...by].filter(([, a]) => a.stake > 0);
+    const r = { wagered: [...list].sort((a, b) => b[1].stake - a[1].stake).map(([id]) => id), ggr: [...list].sort((a, b) => b[1].ggr - a[1].ggr).map(([id]) => id) };
+    this.ranksCache = { at: now, r };
+    return r;
+  }
   async playing() {
     const now = this.now();
     const set = await this.settings();

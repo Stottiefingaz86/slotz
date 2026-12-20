@@ -543,6 +543,14 @@ function casinoRow(r: ContentRow, live: LobbyGame[]) {
     case 'trending':
       games = trendingOrder(live).slice(0, 20);
       break;
+    // ranked by real money over the last 7 days (the order only); games with no play yet follow, trending first
+    case 'wagered':
+    case 'ggr': {
+      const order = ranks[r.source];
+      const ranked = order.map((id) => live.find((g) => g.id === id)).filter((g): g is LobbyGame => !!g);
+      games = [...ranked, ...trendingOrder(live).filter((g) => !ranked.includes(g))].slice(0, 20);
+      break;
+    }
     case 'new':
       games = by(isNew);
       break;
@@ -2821,6 +2829,16 @@ const themeGames = (key: string) => {
 /** how many are playing each game (real players, and the demo's simulated room) */
 let playing: Record<string, number> = {};
 let playingTotal = 0;
+/** games ranked by the last 7 days' real money (ids only): rows set to Most wagered or Biggest earners use it */
+let ranks: { wagered: string[]; ggr: string[] } = { wagered: [], ggr: [] };
+async function loadRanks() {
+  const rows = [...(content.homeSections ?? []), ...(content.casinoRows ?? [])] as { kind?: string; row?: { source?: string }; source?: string }[];
+  if (!rows.some((x) => ['wagered', 'ggr'].includes(x.row?.source ?? x.source ?? ''))) return false;
+  const r = await state.api.call<{ wagered: string[]; ggr: string[] }>('lobby', 'gameRanks', {}).catch(() => null);
+  if (!r || JSON.stringify(r) === JSON.stringify(ranks)) return false;
+  ranks = r;
+  return true;
+}
 async function loadPlaying() {
   try {
     const r = await state.api.call<{ games: Record<string, number>; total: number }>('lobby', 'playing', {});
@@ -6197,6 +6215,9 @@ async function boot() {
   }
   void loadPlaying().then(() => state.view === 'start' && !state.q && renderContent());
   setInterval(() => void loadPlaying(), 60_000);
+  const ranksNow = () => void loadRanks().then((changed) => changed && (state.view === 'start' || state.view === 'casino') && !state.q && renderContent());
+  ranksNow();
+  setInterval(ranksNow, 300_000);
   renderTop();
   renderNav();
   renderLast();

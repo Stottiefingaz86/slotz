@@ -96,6 +96,19 @@ describe('live: who is on the site, and the money today', () => {
   });
 });
 
+describe('game ranks for lobby rows', () => {
+  it('orders games by 7-day turnover and by GGR, and gives out ids only', async () => {
+    const clock = { t: Date.parse('2026-12-18T10:00:00Z') };
+    const p = await setup(clock);
+    await p.upsertGame(SLOT('other'));
+    const now = '2026-12-18';
+    await p.store.put('stats', { id: `${now}|house|thunder-wheel|USDT`, day: now, operatorId: 'house', gameId: 'thunder-wheel', currency: 'USDT', rounds: 10, stake: 1000 * MICRO, win: 990 * MICRO, expected: 0, features: 0, bonusBuys: 0, players: [], bigWins: 0 });
+    await p.store.put('stats', { id: `${now}|house|other|USDT`, day: now, operatorId: 'house', gameId: 'other', currency: 'USDT', rounds: 10, stake: 200 * MICRO, win: 100 * MICRO, expected: 0, features: 0, bonusBuys: 0, players: [], bigWins: 0 });
+    const r = await dispatch(p, 'lobby', 'gameRanks', {});
+    expect(r).toEqual({ wagered: ['thunder-wheel', 'other'], ggr: ['other', 'thunder-wheel'] });
+  });
+});
+
 describe('PAR sheets on the operator API', () => {
   it('serves a game’s sheet and the summary, only for games the operator has', async () => {
     const { operatorApi } = await import('../src/operatorApi.js');
