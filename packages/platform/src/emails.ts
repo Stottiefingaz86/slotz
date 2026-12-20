@@ -79,7 +79,7 @@ export const EMAILS: EmailDef[] = [
     hero: 'art/banners/welcome.jpg', sticker: 'One step left',
     subject: 'You’re one step away, {{name}}', preheader: 'Here’s a fresh code to finish signing up.',
     heading: 'Finish signing up', body: 'You signed up but haven’t confirmed your email yet. Enter this code on the site and your account is ready to play.\n\n{{offerLine}}',
-    code: true, codeNote: 'Works for 24 hours', cta: 'Finish signing up', link: '', sample: { ...ME, code: '207 664', offerLine: 'Your welcome offer is waiting: **50 free spins on Thunder Herd** with your first deposit.' },
+    code: true, codeNote: 'Works for 24 hours', cta: 'Finish signing up', link: '', sample: { ...ME, code: '207 664', offerLine: 'Your welcome offer is waiting: **50 free spins on Power Monger** with your first deposit.' },
   },
   {
     id: 'break-unlock', group: 'Sign-up and sign-in', name: 'End a break early: code', when: 'A player on a break asks to end it early', cat: 'account', locked: true,
@@ -129,7 +129,7 @@ export const EMAILS: EmailDef[] = [
     subject: 'Your ${{amount}} deposit has arrived', preheader: 'It’s in your balance and ready to play.',
     heading: '${{amount}} is in your balance', body: 'Your deposit has arrived and it’s ready to play.\n\n{{welcomeLine}}',
     rows: [['Amount', '${{amount}}'], ['Paid with', '{{method}}'], ['When', '{{when}}']], cta: 'Play now', link: 'casino',
-    sample: { amount: '100.00', method: 'USDT on Tron', when: '19 Dec, 19:42 UTC', welcomeLine: 'It’s your first deposit, so your welcome gift is ready too: **50 free spins on Thunder Herd**.' },
+    sample: { amount: '100.00', method: 'USDT on Tron', when: '19 Dec, 19:42 UTC', welcomeLine: 'It’s your first deposit, so your welcome gift is ready too: **50 free spins on Power Monger**.' },
   },
   {
     id: 'withdrawal-requested', group: 'Money', name: 'Withdrawal requested', when: 'A player asks to withdraw', cat: 'money',
@@ -154,7 +154,7 @@ export const EMAILS: EmailDef[] = [
     id: 'cash-given', group: 'Money', name: 'Cash added', when: 'Staff give a player the cash they asked for (Money → Cash requests)', cat: 'money', hero: 'art/banners/rewards.jpg', sticker: 'Cash added',
     subject: '${{amount}} is in your balance', preheader: 'Ready to play now.', heading: '${{amount}} is in your balance',
     body: 'We’ve added **${{amount}}** to your account, so you’re ready to play.\n\n{{welcomeLine}}', cta: 'Play now', link: 'casino',
-    sample: { amount: '100.00', welcomeLine: 'Your welcome gift is ready too: **50 free spins on Thunder Herd**.' },
+    sample: { amount: '100.00', welcomeLine: 'Your welcome gift is ready too: **50 free spins on Power Monger**.' },
   },
   {
     id: 'cash-declined', group: 'Money', name: 'Cash request not given', when: 'Staff turn down a cash request', cat: 'money',
@@ -166,13 +166,13 @@ export const EMAILS: EmailDef[] = [
     id: 'level-up', group: 'Rewards and VIP', name: 'VIP level up', when: 'A player reaches a new VIP level', cat: 'rewards', hero: 'art/banners/vip-match.jpg?v=2', sticker: 'Level up',
     subject: 'You reached {{level}}', preheader: '{{bonusLine}}', heading: 'You reached {{level}}',
     body: 'Nice play, {{name}}. Every level makes your rewards better.\n\n{{bonusLine}}\n\n- 💸 **{{rakeback}} rakeback** on every bet you place', cta: 'See my rewards', link: 'vip-club',
-    sample: { ...ME, level: 'Silver 2', bonusLine: 'Your **$50 level-up bonus** is waiting in Rewards.', rakeback: '0.7%' },
+    sample: { ...ME, level: 'Silver', bonusLine: 'Your **$50 level-up bonus** is waiting in Rewards.', rakeback: '0.7%' },
   },
   {
     id: 'free-spins', group: 'Rewards and VIP', name: 'Free spins added', when: 'The team gives a player free spins or free bets', cat: 'rewards', hero: '{{art}}', sticker: 'Free {{spinWord}}',
     subject: '{{count}} free {{spinWord}} on {{game}}', preheader: 'Ready to play now. They last {{days}} days.',
     heading: '{{count}} free {{spinWord}} on {{game}}', body: 'They’re in your account and ready to play, worth **${{bet}} each**. Use them within {{days}} days.',
-    cta: 'Play them now', link: '{{gameLink}}', sample: { count: '25', spinWord: 'spins', game: 'Thunder Wheel', bet: '0.20', days: '7', art: 'art/thunder-wheel/promo.jpg', gameLink: 'casino/games/thunder-wheel' },
+    cta: 'Play them now', link: '{{gameLink}}', sample: { count: '25', spinWord: 'spins', game: 'Power Monger', bet: '0.20', days: '7', art: 'art/thunder-wheel/promo.jpg', gameLink: 'casino/games/thunder-wheel' },
   },
   {
     id: 'campaign', group: 'Rewards and VIP', name: 'Campaign gift', when: 'A player gets a campaign reward (Marketing → Campaigns)', cat: 'rewards', hero: '{{art}}', sticker: 'A gift for you',
@@ -245,13 +245,13 @@ export const EMAILS: EmailDef[] = [
     id: 'welcome', group: 'First week', name: 'Day 0: Welcome', when: 'Straight after a player confirms their email', cat: 'news', hero: 'art/banners/welcome.jpg', sticker: 'Welcome',
     subject: 'Welcome to Raw Casino, {{name}}', preheader: 'Here’s what makes us different.', heading: 'Welcome, {{name}}',
     body: 'You’re in. Here’s what you get at Raw Casino:\n\n- 🎰 **Originals** you won’t find anywhere else, made by our own studio\n- 💸 **Rakeback on every bet**, win or lose, paid any time\n- ⚡ **Fast crypto withdrawals**, no waiting around\n- 🔒 **Provably fair** results you can check yourself\n\n{{offerLine}}',
-    cta: '{{ctaLabel}}', link: 'casino', sample: { ...ME, offerLine: 'Make your first deposit and get **50 free spins on Thunder Herd**.', ctaLabel: 'Make my first deposit' },
+    cta: '{{ctaLabel}}', link: 'casino', sample: { ...ME, offerLine: 'Make your first deposit and get **50 free spins on Power Monger**.', ctaLabel: 'Make my first deposit' },
   },
   {
     id: 'series-originals', group: 'First week', name: 'Day 1: Our Originals', when: 'One day after sign-up', cat: 'news', hero: '{{art}}', sticker: 'Raw Originals',
     subject: 'Games you won’t find anywhere else', preheader: 'Made in-house: {{games}}.', heading: 'Meet the Originals',
     body: 'Our studio makes its own games, and they only live here. Start with **{{gotw}}**, this week’s Game of the Week.\n\n- ⚡ **Slots** with big features and max wins up to {{maxWin}}\n- 📈 **Crash, Plinko, Dice and Wheel** for fast rounds\n- ✅ Every result is **provably fair**\n\nOriginals also count **double** towards your VIP level.',
-    cta: 'Play {{gotw}}', link: '{{gameLink}}', sample: { games: 'Power Monger, Thunder Herd, Crash and more', gotw: 'Power Monger', maxWin: '5,000×', art: 'art/banners/welcome.jpg', gameLink: 'casino/originals' },
+    cta: 'Play {{gotw}}', link: '{{gameLink}}', sample: { games: 'Power Monger, Lantern Lode, Crash and more', gotw: 'Power Monger', maxWin: '5,000×', art: 'art/banners/welcome.jpg', gameLink: 'casino/originals' },
   },
   {
     id: 'series-rewards', group: 'First week', name: 'Day 2: Rewards', when: 'Two days after sign-up', cat: 'news', hero: 'art/banners/rewards.jpg', sticker: 'Rewards',
@@ -275,7 +275,7 @@ export const EMAILS: EmailDef[] = [
     id: 'series-nudge', group: 'First week', name: 'Day 7: Welcome offer (no deposit yet)', when: 'A week after sign-up, if they haven’t deposited', cat: 'news', hero: 'art/banners/welcome.jpg', sticker: 'Still waiting',
     subject: 'Your welcome offer is still here, {{name}}', preheader: '{{offerShort}}', heading: 'Your welcome offer is still here',
     body: 'You haven’t made your first deposit yet, so your welcome offer is still waiting.\n\n{{offerLine}}\n\nDeposit in crypto in a minute, and your rakeback starts with your very first bet.',
-    cta: 'Claim my offer', link: 'casino', sample: { ...ME, offerShort: '50 free spins with your first deposit.', offerLine: 'Make your first deposit and get **50 free spins on Thunder Herd**.' },
+    cta: 'Claim my offer', link: 'casino', sample: { ...ME, offerShort: '50 free spins with your first deposit.', offerLine: 'Make your first deposit and get **50 free spins on Power Monger**.' },
   },
   {
     id: 'series-week', group: 'First week', name: 'Day 7: Your first week', when: 'A week after sign-up, if they have deposited', cat: 'news', hero: 'art/banners/vip-match.jpg?v=2', sticker: 'Week one',
@@ -404,7 +404,7 @@ export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: 
     ? // the lobby banner: art behind, words on its dark left side (inboxes without background images get the plain card colour)
       `<tr><td class="hero" background="${escHtml(abs(ctx, heroPath))}" bgcolor="${C.card}" valign="bottom" style="height:240px;padding:0;background-color:${C.card};background-image:url('${escHtml(abs(ctx, heroPath))}');background-size:cover;background-position:right center;border-radius:16px 16px 0 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="hero-in" style="padding:28px 32px">${stickerHtml}
-          <h1 class="hero-h" style="margin:${sticker ? 14 : 0}px 0 0;max-width:330px;font:800 30px/1.15 ${FONT};color:#ffffff;letter-spacing:-.3px;text-shadow:0 2px 14px rgba(0,0,0,.55)">${escHtml(heading)}</h1>
+          <h1 class="hero-h" style="margin:${sticker ? 14 : 0}px 0 0;max-width:280px;font:800 30px/1.15 ${FONT};color:#ffffff;letter-spacing:-.3px;text-shadow:0 2px 14px rgba(0,0,0,.55)">${escHtml(heading)}</h1>
         </td></tr></table></td></tr>`
     : `<tr><td style="padding:32px 32px 0">${stickerHtml}<h1 style="margin:${sticker ? 14 : 0}px 0 0;font:800 26px/1.2 ${FONT};color:${C.text};letter-spacing:-.2px">${escHtml(heading)}</h1></td></tr>`;
   const optOut = ALWAYS_SENT.includes(d.cat)
