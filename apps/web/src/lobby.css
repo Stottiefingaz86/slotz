@@ -1323,12 +1323,19 @@ body.lobby { touch-action: manipulation; -webkit-tap-highlight-color: transparen
 /* ---- the player's loading screen, until the game has painted */
 .player-body { position: relative; }
 .pl-load { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0e1114; transition: opacity 300ms, visibility 300ms; }
-.pl-load img { width: 84px; height: 84px; border-radius: 22px; object-fit: cover; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: pl-breathe 1.6s ease-in-out infinite; }
+.pl-load img { width: 104px; height: 104px; border-radius: 26px; object-fit: cover; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 28px rgba(0, 0, 0, 0.45); animation: pl-breathe 1.8s ease-in-out infinite; }
+/* the game's own art, softly behind, so the wait looks like the game */
+.pl-load::before { content: ''; position: absolute; inset: -40px; z-index: -1; background: var(--pl-bg) center / cover no-repeat; filter: blur(36px) saturate(1.1); opacity: 0.22; }
+.pl-load { isolation: isolate; overflow: hidden; gap: 12px !important; }
+.pl-load b { margin-top: 6px; font-size: 17px; font-weight: 800; color: #e8ecf0; letter-spacing: -0.01em; }
+.pl-bar { position: relative; display: block; width: 132px; height: 4px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, 0.1); }
+.pl-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 4px; background: #e8ecf0; animation: pl-bar 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes pl-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .pl-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: #e8ecf0; animation: spin 700ms linear infinite; }
 .pl-load span { font-size: 13px; font-weight: 600; color: #8f99a6; }
 .pl-load.done { opacity: 0; visibility: hidden; }
 @keyframes pl-breathe { 50% { transform: scale(1.05); } }
-@media (prefers-reduced-motion: reduce) { .pl-load img { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pl-load img, .pl-bar i { animation: none; } .pl-bar i { width: 100%; opacity: 0.5; } }
 
 /* ---- skeletons: soft blocks with a slow light passing over */
 .sk { position: relative; display: block; overflow: hidden; border-radius: 12px; background: #1b2026; font-style: normal; }

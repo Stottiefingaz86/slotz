@@ -4476,7 +4476,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
     <div class="pl-page">
       ${tour ? '<div class="pl-top"><div class="pl-tourbar" data-pl-tour hidden></div></div>' : ''}
       <div class="pl-frame">
-        <div class="player-body" style="--pl-bg:url('${esc(g.tile ?? g.thumb ?? '')}')"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<i class="pl-spin"></i><span>Loading ${esc(g.name)}</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe><div class="pl-live" data-pl-live hidden></div></div>
+        <div class="player-body" style="--pl-bg:url('${esc(g.tile ?? g.thumb ?? '')}')"><div class="pl-load" aria-hidden="true">${g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : ''}<b>${esc(g.name)}</b><i class="pl-bar"><i></i></i><span>Loading</span></div><iframe src="${esc(url)}" title="${esc(g.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe><div class="pl-live" data-pl-live hidden></div></div>
         <div class="pl-ctrl">
           <button class="pc" data-fs title="Full screen" aria-label="Full screen">${svg('expand')}</button>
           <button class="pc" data-theatre title="Theatre mode" aria-label="Theatre mode">${svg('theatre')}</button>
