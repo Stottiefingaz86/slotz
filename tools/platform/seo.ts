@@ -50,10 +50,11 @@ function page(path: string, m: SeoPage, opts: { image?: string; noindex?: boolea
     .join('\n    ');
   const links = (opts.links ?? []).map(([p, l]) => `<li><a href="/${esc(p)}">${esc(l)}</a></li>`).join('');
   const body = `<noscript data-pre><main class="seo-pre"><h1>${esc(m.heading || m.title)}</h1>${renderText(m.body)}${links ? `<ul>${links}</ul>` : ''}</main></noscript>`;
+  // the shell's own description goes first, then this page's head (the other order removed the new one too)
   return shell
-    .replace(/<title>[\s\S]*?<\/title>/, head)
     .replace(/<meta name="description"[^>]*>\s*/g, '')
-    .replace(/<div id="app"><\/div>/, `<div id="app"></div>\n    ${body}`);
+    .replace(/<title>[\s\S]*?<\/title>/, () => head)
+    .replace(/<div id="app"><\/div>/, () => `<div id="app"></div>\n    ${body}`);
 }
 const write = (path: string, html: string) => {
   const file = path ? join(dist, path, 'index.html') : join(dist, 'index.html');
