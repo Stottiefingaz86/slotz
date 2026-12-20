@@ -133,3 +133,35 @@ describe('emoji and staff-allowed messages', () => {
     expect(screenChat('dm me', { ...DEFAULT_CHAT_RULES, extraAllowed: ['dm me'] }).verdict).toBe('ok');
   });
 });
+
+describe('who is online in chat', () => {
+  it('lists signed-in players with a username, highest level first, and counts the rest as visitors', async () => {
+    const clock = { t: Date.now() };
+    const p = new Platform({ store: new MemoryStore(), books: new DemoBookSource(), sessionSecret: 'x'.repeat(24), now: () => clock.t });
+    await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 5000 * MICRO, openingBalance: 0, limits: { minBet: 0.1 * MICRO, maxBet: 5000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'test');
+    for (const id of ['ana', 'bo', 'cy']) await p.chatPost(HOUSE, id, 'USDT', 'hi').catch(() => undefined);
+    const put = async (id: string, name: string | undefined, vipLevel: number) => {
+      const pl = (await p.store.get('players', `${HOUSE}:${id}`)) as Record<string, unknown>;
+      await p.store.put('players', { ...pl, id: `${HOUSE}:${id}`, operatorId: HOUSE, externalId: id, ...(name ? { name } : {}) });
+      await p.store.put('profiles', { ...((await p.store.get('profiles', `${HOUSE}:${id}`)) ?? {}), id: `${HOUSE}:${id}`, vipLevel });
+    };
+    await put('ana', 'ana_spins', 1);
+    await put('bo', 'BoHigh', 9);
+    await put('cy', undefined, 4);
+    await p.chatFeed(HOUSE, 'en', 0, 'v-ana', 'ana');
+    await p.chatFeed(HOUSE, 'en', 0, 'v-bo', 'bo');
+    await p.chatFeed(HOUSE, 'en', 0, 'v-cy', 'cy');
+    await p.chatFeed(HOUSE, 'en', 0, 'v-guest');
+    const r = await p.chatOnline(HOUSE);
+    expect(r.online).toBe(4);
+    expect(r.players.map((x) => x.name)).toEqual(['BoHigh', 'ana_spins']);
+    expect(r.players[0]!.levelName).toBeTruthy();
+    expect(r.more).toBe(2);
+    // a minute later, nobody's looking
+    clock.t += 61_000;
+    await p.chatFeed(HOUSE, 'en', 0, 'v-ana', 'ana');
+    const later = await p.chatOnline(HOUSE);
+    expect(later.players.map((x) => x.name)).toEqual(['ana_spins']);
+    expect(later.more).toBe(0);
+  });
+});

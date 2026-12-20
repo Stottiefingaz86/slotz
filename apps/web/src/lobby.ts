@@ -6121,6 +6121,7 @@ async function boot() {
       else if (state.view === 'promos' && !state.q) renderContent();
     },
     playing: () => document.body.classList.contains('playing'),
+    note: (id, title, body) => addNote({ id, kind: 'promo', title, body, go: 'data-view="raffle"' }),
   });
   initRace({
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),

@@ -98,6 +98,8 @@ function pickBet(i: number) {
 function setBalance(b: number) {
   st.balance = b;
   chrome?.balance(b / MICRO, st.fun);
+  // the lobby keeps its balance, VIP bars and raffle tickets in step with each card
+  if (embedded && !st.fun) window.parent.postMessage({ type: 'slotmaker:balance', balance: b / MICRO }, '*');
 }
 
 // ------------------------------------------------------------------ a card

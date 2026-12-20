@@ -35,6 +35,8 @@ export interface RaffleCtx {
   changed: () => void;
   /** a game is open (a pop-up would get in the way: a toast instead) */
   playing: () => boolean;
+  /** a line in the bell, so an unlock missed as a toast is still there later */
+  note: (id: string, title: string, body: string) => void;
 }
 
 let c: RaffleCtx;
@@ -141,6 +143,8 @@ function revealSoon(fresh: number[]) {
     ms: 7000,
     action: c.playing() ? undefined : { label: 'My tickets', run: () => c.go() },
   });
+  c.note(`raffle-tk-${info?.draw?.no ?? ''}-${fresh[n - 1]}`, n === 1 ? 'Raffle ticket unlocked' : `${n} raffle tickets unlocked`,
+    n === 1 ? `Ticket #${pad(fresh[0]!)} is in this week’s draw.` : `Tickets #${pad(fresh[0]!)} to #${pad(fresh[n - 1]!)} are in this week’s draw.`);
   // seen: it won't be announced again
   const upTo = info?.me?.tickets.length ?? 0;
   void c.call('raffleSeen', { upTo }).then(() => {

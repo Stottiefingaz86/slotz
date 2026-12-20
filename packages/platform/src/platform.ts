@@ -3524,20 +3524,55 @@ export class Platform {
       return { ok: true, to: toShown, amountUsd: usd, balance };
     });
   }
-  /** who's been looking at the chat lately (one server: kept in memory), for the Online count */
-  private chatSeen = new Map<string, number>();
+  /** who's been looking at the chat lately (one server: kept in memory), for the Online count; signed-in viewers keep their account */
+  private chatSeen = new Map<string, { at: number; pid?: string }>();
   /**
    * The room's messages: the latest 60, or the ones after `since`. Anyone can read the chat; reading counts you as
    * online for a minute (signed in or not, by the viewer id the page keeps).
    */
-  async chatFeed(operatorId: string, roomIn: string, since = 0, viewer = '') {
+  async chatFeed(operatorId: string, roomIn: string, since = 0, viewer = '', externalId = '') {
     const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
     const now = this.now();
-    if (viewer) this.chatSeen.set(String(viewer).slice(0, 64), now);
-    for (const [k, t] of this.chatSeen) if (now - t > 60_000) this.chatSeen.delete(k);
+    if (viewer) this.chatSeen.set(String(viewer).slice(0, 64), { at: now, ...(externalId ? { pid: `${operatorId}:${externalId}` } : {}) });
+    for (const [k, v] of this.chatSeen) if (now - v.at > 60_000) this.chatSeen.delete(k);
     const rows = (await this.store.list('chatLines', { where: { operatorId, room } as Partial<ChatLine>, ...(since ? { from: since + 1, desc: false } : { desc: true }), limit: 60 })) as ChatLine[];
     const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text, ...(l.rain ? { rain: l.rain } : {}) }));
     return { lines, online: Math.max(1, this.chatSeen.size) };
+  }
+  /**
+   * Who's in the chat now: players with a username, highest VIP level first, and how many more are just looking
+   * (visitors, or accounts without a username). The same minute as the Online count.
+   */
+  private onlineCache?: { at: number; op: string; r: { players: { name: string; tier: string; level: number; levelName: string }[]; more: number; online: number } };
+  async chatOnline(operatorId: string) {
+    const now = this.now();
+    // a busy room asks often: the same answer for 10 seconds
+    if (this.onlineCache && this.onlineCache.op === operatorId && now - this.onlineCache.at < 10_000) return this.onlineCache.r;
+    const ids = new Set<string>();
+    let lookers = 0;
+    for (const [k, v] of this.chatSeen) {
+      if (now - v.at > 60_000) {
+        this.chatSeen.delete(k);
+        continue;
+      }
+      if (v.pid?.startsWith(`${operatorId}:`)) ids.add(v.pid);
+      else lookers++;
+    }
+    const players: { name: string; tier: string; level: number; levelName: string }[] = [];
+    for (const id of [...ids].slice(0, 300)) {
+      const p = (await this.store.get('players', id)) as Player | undefined;
+      if (!p?.name?.trim() || p.blocked) {
+        lookers++;
+        continue;
+      }
+      const lvl = Math.min(((await this.store.get('profiles', id)) as { vipLevel?: number } | undefined)?.vipLevel ?? 0, LEVELS.length - 1);
+      players.push({ name: await this.shownName(id, p), tier: LEVELS[lvl]!.tier, level: lvl, levelName: LEVELS[lvl]!.name });
+    }
+    players.sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+    // past 300 accounts, the rest are counted, not looked up
+    const r = { players: players.slice(0, 100), more: Math.max(0, players.length - 100) + Math.max(0, ids.size - 300) + lookers, online: Math.max(1, this.chatSeen.size) };
+    this.onlineCache = { at: now, op: operatorId, r };
+    return r;
   }
   /** staff take a message down (Chat safety); it disappears for everyone */
   async chatDelete(id: string, actor: string) {

@@ -240,10 +240,11 @@ function chatHtml() {
     <div class="xc-list" data-xc-list aria-live="polite"></div>
     <button class="xc-paused" data-xc-paused hidden>${c.svg('pip')}Chat paused due to scroll<b data-xc-new></b></button>
     <form class="xc-form" data-xc-form>
+      <div class="xc-who" data-xc-whobox role="dialog" aria-label="Who’s online" hidden></div>
       <div class="xc-in"><input data-xc-in maxlength="160" placeholder="${c.signedIn() ? 'Type your message' : 'Sign in to chat'}" autocomplete="off" ${c.signedIn() ? '' : 'disabled'}><button type="button" class="xc-emo" data-xc-emo aria-label="Emoji">😀</button></div>
       <div class="xc-emoji" data-xc-emoji hidden>${EMOJI.map((e) => `<button type="button" data-xc-e="${e}">${e}</button>`).join('')}</div>
       <div class="xc-foot">
-        <span class="xc-on"><i></i>Online: <b data-xc-online>${online().toLocaleString('en-US')}</b></span>
+        <button type="button" class="xc-on" data-xc-who aria-haspopup="dialog" aria-expanded="false" title="See who’s online"><i></i>Online: <b data-xc-online>${online().toLocaleString('en-US')}</b></button>
         <span class="xc-left" data-xc-left>160</span>
         <button type="button" class="xc-ic" data-xc-make title="Make it rain" aria-label="Make it rain">${RAIN_IC}</button>
         <button type="button" class="xc-ic" data-xc-rules title="Chat rules" aria-label="Chat rules">${c.svg('bets')}</button>
@@ -299,7 +300,7 @@ function msgEl(o: { name: string; tier?: string; text?: string; reply?: { to: st
     ? `<div class="xw"><span class="xw-th">${o.win.game?.thumb ? `<img src="${c.esc(o.win.game.thumb)}" alt="">` : ''}</span><span class="xw-t"><small>Big win</small><b>${c.esc(o.win.game?.name ?? '')}</b><em>${o.win.x.toFixed(2)}× · ${c.esc(o.win.win)}</em></span>${o.win.game ? `<button class="xw-go" data-xc-play="${c.esc(o.win.game.id)}">Play</button>` : ''}</div>`
     : '';
   d.innerHTML = `${o.reply ? `<div class="xm-re">Replying to <span class="xm-at">@${c.esc(o.reply.to)}</span><span>${c.esc(o.reply.text)}</span></div>` : ''}
-    <div class="xm-l"><span class="xm-b">${c.badge(tier)}</span><button class="xm-u" data-xc-user="${c.esc(o.name)}">${c.esc(o.name)}</button>:${text ? ` <span class="xm-t">${text}</span>` : ''}</div>${winCard}
+    <div class="xm-l"><span class="xm-b">${c.badge(tier)}</span><button class="xm-u" data-xc-user="${c.esc(o.name)}" data-xc-tier="${c.esc(tier)}">${c.esc(o.name)}</button>:${text ? ` <span class="xm-t">${text}</span>` : ''}</div>${winCard}
     ${o.me ? '' : `<button class="xm-more" data-xc-reply="${c.esc(o.name)}" aria-label="Reply">${c.svg('chev')}</button>`}`;
   return d;
 }
@@ -666,8 +667,14 @@ async function onClick(e: Event) {
     i.value = `@${re.dataset.xcReply} `;
     return i.focus();
   }
+  const whoBox = el.querySelector<HTMLElement>('[data-xc-whobox]');
+  if (t.closest('[data-xc-who]')) return void toggleWho();
+  if (whoBox && !whoBox.hidden && !t.closest('[data-xc-whobox]')) closeWho();
   const u = t.closest<HTMLElement>('[data-xc-user]');
-  if (u) return profile(u.dataset.xcUser!);
+  if (u) {
+    closeWho();
+    return profile(u.dataset.xcUser!, u.dataset.xcTier);
+  }
   if (t.closest('[data-xc-rules]')) return rules();
   if (t.closest('[data-xc-make]')) return makeItRain();
   const jb = t.closest<HTMLButtonElement>('[data-xc-join]');
@@ -775,10 +782,64 @@ function rules() {
   panel.classList.add('xc-modal');
 }
 
-function profile(name: string) {
+// ------------------------------------------------------------------ who's online
+type Online = { players: { name: string; tier: string; level: number; levelName: string }[]; more: number; online: number };
+let whoReq = 0;
+function closeWho() {
+  const box = el?.querySelector<HTMLElement>('[data-xc-whobox]');
+  if (!box || box.hidden) return;
+  box.classList.add('out');
+  el.querySelector('[data-xc-who]')?.setAttribute('aria-expanded', 'false');
+  setTimeout(() => {
+    box.hidden = true;
+    box.classList.remove('out');
+  }, 140);
+}
+async function toggleWho() {
+  const box = el.querySelector<HTMLElement>('[data-xc-whobox]');
+  if (!box) return;
+  if (!box.hidden) return closeWho();
+  const btn = el.querySelector('[data-xc-who]');
+  btn?.setAttribute('aria-expanded', 'true');
+  const n = online();
+  box.innerHTML = whoHead(n) + `<div class="xw-list">${'<div class="xw-row sk"><i></i><b></b></div>'.repeat(Math.min(4, Math.max(2, n)))}</div>`;
+  box.hidden = false;
+  const req = ++whoReq;
+  if (!REAL) return void paintWho(box, demoOnline(n));
+  try {
+    const r = await c.call<Online>('chatOnline', {});
+    if (req !== whoReq || box.hidden) return;
+    onlineN = r.online;
+    showOnline();
+    paintWho(box, r);
+  } catch {
+    if (req === whoReq) box.querySelector('.xw-list')!.innerHTML = '<p class="xw-empty">Couldn’t load the list. Try again in a moment.</p>';
+  }
+}
+const whoHead = (n: number) => `<div class="xw-head"><span class="xw-dot"></span><b>Online now</b><em>${n.toLocaleString('en-US')}</em><button type="button" class="xw-x" data-xc-who aria-label="Close">${c.svg('close')}</button></div>`;
+function paintWho(box: HTMLElement, r: Online) {
+  const me = c.signedIn() ? c.me().name : '';
+  const rows = r.players
+    .map((p) => `<button type="button" class="xw-row${p.name === me ? ' me' : ''}" data-xc-user="${c.esc(p.name)}" data-xc-tier="${c.esc(p.tier)}">
+        <span class="xw-b">${c.badge(p.tier)}</span><span class="xw-n"><b>${c.esc(p.name)}</b>${p.name === me ? '<em>You</em>' : ''}</span><small>${c.esc(p.levelName)}</small></button>`)
+    .join('');
+  const more = r.more > 0 ? `<p class="xw-more">${r.players.length ? '+ ' : ''}${r.more.toLocaleString('en-US')} ${r.more === 1 ? 'visitor' : 'visitors'} watching</p>` : '';
+  box.innerHTML = whoHead(r.online) + `<div class="xw-list">${rows || (more ? '' : '<p class="xw-empty">Just you for now.</p>')}${more}</div>`;
+}
+/** the demo's chat is made up: so is its list (names from the room, levels from the name) */
+function demoOnline(n: number): Online {
+  const players = NAMES.slice(0, 14).map((name) => {
+    const [tier, levelName] = tierOf(name);
+    return { name, tier, level: TIER_ORDER.indexOf(tier), levelName };
+  }).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  return { players, more: Math.max(0, n - players.length), online: n };
+}
+
+function profile(name: string, knownTier?: string) {
   const me = c.me();
   const isMe = name === me.name;
-  const [tier, tname] = isMe ? [me.tier, me.tierName] : tierOf(name);
+  const known = knownTier ? TIERS.find(([k]) => k === knownTier) : undefined;
+  const [tier, tname] = isMe ? [me.tier, me.tierName] : known ?? tierOf(name);
   const { panel, close } = modal(
     `<div class="xpf"><span class="xpf-b">${c.badge(tier)}</span><h2>${c.esc(name)}</h2><em>${c.esc(tname)}</em>
       ${isMe ? '<p>This is you.</p>' : `<div class="xpf-a"><button data-p="tip">${c.svg('gift')}Send tip</button><button data-p="at">@ Mention</button><button data-p="block">${blocked.has(name) ? 'Unblock' : 'Block'}</button><button data-p="report">Report</button></div>`}</div>`,

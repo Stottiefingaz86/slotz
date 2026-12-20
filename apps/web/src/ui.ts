@@ -47,6 +47,12 @@ const T_ICON: Record<ToastKind, string> = {
   pending: '',
   user: '<circle fill="currentColor" cx="12" cy="7.8" r="4"/><path fill="currentColor" d="M4.5 19.2c0-3.6 3.4-6.4 7.5-6.4s7.5 2.8 7.5 6.4c0 .7-.5 1.3-1.2 1.3H5.7c-.7 0-1.2-.6-1.2-1.3Z"/>',
 };
+if (typeof document !== 'undefined')
+  document.addEventListener('fullscreenchange', () => {
+    const stack = document.querySelector<HTMLElement>('.toasts');
+    const host = document.fullscreenElement ?? document.body;
+    if (stack && stack.parentElement !== host) host.appendChild(stack);
+  });
 /** Toasts: a card per message (icon panel, title, line, close, a bar that runs down). Several can stack. */
 export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {}) {
   let stack = document.querySelector<HTMLElement>('.toasts');
@@ -57,6 +63,9 @@ export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {
     stack.setAttribute('aria-live', 'polite');
     document.body.appendChild(stack);
   }
+  // a game in full screen hides everything outside it: the stack goes inside, and back after
+  const host = document.fullscreenElement ?? document.body;
+  if (stack.parentElement !== host) host.appendChild(stack);
   // the same message again just restarts its card
   for (const old of stack.querySelectorAll<HTMLElement>('.tst')) if (old.dataset.msg === msg) old.remove();
   const el = document.createElement('div');
