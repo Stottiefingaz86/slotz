@@ -7,6 +7,7 @@ import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
 import { card as tourCard, gameBlock as tourBlock, homeCard as tourHome, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
+import { drawTag as raffleTag, initRaffle, load as loadRaffle, openDraw as openRaffleDraw, page as rafflePage } from './raffle.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -133,6 +134,8 @@ const CUSTOM: Record<string, string> = {
   // a card standing in front of another, a heart cut through it
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
+  // a raffle ticket: notched either side, a star cut through it, a perforated stub
+  ticket: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v2.2a2.3 2.3 0 0 0 0 4.6v2.2a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-2.2a2.3 2.3 0 0 0 0-4.6V7.5A2.5 2.5 0 0 1 4.5 5Zm4.8 4 .82 2.17 2.32.11-1.81 1.45.61 2.24-1.94-1.27-1.94 1.27.61-2.24-1.81-1.45 2.32-.11L9.3 9Zm6.2-1.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Z"/>',
   // a megaphone with sound waves (Refer-A-Friend art)
   megaphone: '<path fill="currentColor" d="M15.6 4.1c.86-.5 1.9.12 1.9 1.1v13.6c0 .98-1.04 1.6-1.9 1.1L9.9 16.6H8.8l.9 3.3c.2.76-.37 1.5-1.15 1.5H7.3c-.55 0-1.03-.37-1.16-.9L5.2 16.5a3.2 3.2 0 0 1-2.7-3.16v-2.7A3.2 3.2 0 0 1 5.7 7.45h4.2Z"/><path fill="currentColor" d="M19.5 9.1a1 1 0 0 1 1.4.2 4.5 4.5 0 0 1 0 5.4 1 1 0 1 1-1.6-1.2 2.5 2.5 0 0 0 0-3 1 1 0 0 1 .2-1.4Z"/><path fill="currentColor" d="M21.3 6.3a1 1 0 0 1 1.4.1 8.6 8.6 0 0 1 0 11.2 1 1 0 0 1-1.5-1.3 6.6 6.6 0 0 0 0-8.6 1 1 0 0 1 .1-1.4Z"/>',
   // Slots: a lucky 777 (our own drawing; Casino wears the cherries)
@@ -449,7 +452,7 @@ function inView(g: LobbyGame, v: string) {
       return g.tags.includes(v);
   }
 }
-const PAGE_LABEL: Record<string, string> = { trending: 'Trending Games', tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
+const PAGE_LABEL: Record<string, string> = { trending: 'Trending Games', tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', raffle: 'Weekly Raffle', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
 const viewLabel = (v: string): string => PAGE_LABEL[v] ?? (v.startsWith('theme-') ? (THEMES.find((t) => `theme-${t.key}` === v)?.name ?? 'Games') : v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : v === 'trending' ? 'spark' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
@@ -638,6 +641,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
+      { label: 'Weekly Raffle', icon: 'ticket', view: 'raffle' },
       { section: `Inside ${state.studio}` },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
       { label: 'Chat', icon: 'chat', act: 'xp-open="chat"' },
@@ -653,6 +657,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'All Promotions', icon: 'promos', view: 'promos' },
       { label: 'Races', icon: 'races', view: 'races' },
       { label: 'Tournaments', icon: 'trophy', view: 'tournaments' },
+      { label: 'Weekly Raffle', icon: 'ticket', view: 'raffle' },
       { label: 'Challenges', icon: 'target', view: 'challenges' },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
     ],
@@ -1714,7 +1719,7 @@ const nextMonday = () => {
   const day = (d.getUTCDay() + 6) % 7;
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 7);
 };
-type Promo = { id: string; title: string; sub: string; art: string; pos?: string; /** a glyph in holo foil on the purple topo art, in place of a picture */ glyph?: string; ends: 'week' | 'always' | 'soon' | 'day'; go: string };
+type Promo = { id: string; title: string; sub: string; art: string; pos?: string; /** a glyph in holo foil on the purple topo art, in place of a picture */ glyph?: string; ends: 'week' | 'always' | 'soon' | 'day' | 'draw'; go: string };
 const PROMOS: Promo[] = [
   {
     id: 'gotw',
@@ -1730,6 +1735,7 @@ const PROMOS: Promo[] = [
   { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'art/banners/race.jpg', glyph: 'megaphone', ends: 'always', go: 'data-refer' },
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'art/banners/rewards.jpg?v=3', ends: 'always', go: 'data-rewards' },
   { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'art/banners/race.jpg', glyph: 'races', ends: 'day', go: 'data-view="races"' },
+  { id: 'raffle', title: 'Weekly Raffle', sub: 'A free ticket every week, more as you play. Golden tickets win cash', art: 'art/banners/race.jpg', glyph: 'ticket', ends: 'draw', go: 'data-view="raffle"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'art/banners/tournaments.jpg?v=1', ends: 'always', go: 'data-view="tournaments"' },
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
@@ -1760,6 +1766,7 @@ const PROMO_META: Record<string, { ic: string; kick: string; cta: string }> = {
   races: { ic: 'races', kick: 'Daily race', cta: 'Leaderboard' },
   tournaments: { ic: 'trophy', kick: 'Compete', cta: 'See tournaments' },
   challenges: { ic: 'target', kick: 'Hit the target', cta: 'Coming soon' },
+  raffle: { ic: 'ticket', kick: 'Every week', cta: 'Get your ticket' },
 };
 function promosPage(id: string) {
   const end = new Date(nextMonday()).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -1773,11 +1780,13 @@ function promosPage(id: string) {
     p.ends === 'day' ? `<span class="xr-pill"><small>Ends in</small><b data-rc-left>${dayLeft()}</b></span>`
     : p.ends === 'week' ? `<span class="xr-pill"><small>Ends</small><b>${esc(end.replace(/,.*$/, ''))}</b></span>`
     : p.ends === 'always' ? '<span class="xr-pill"><small>Runs</small><b>Always</b></span>'
+    : p.ends === 'draw' ? `<span class="xr-pill"><small>Draw</small><b>${esc(raffleTag() || 'Weekly')}</b></span>`
     : '<span class="xr-pill"><small>Starts</small><b>Soon</b></span>';
   const pillText = (p: Promo) =>
     p.ends === 'day' ? `${svg('recent')}<b data-rc-left>${dayLeft()}</b>`
     : p.ends === 'week' ? `${svg('recent')}Ends <b>${esc(end.replace(/,.*$/, ''))}</b>`
     : p.ends === 'always' ? 'Always on'
+    : p.ends === 'draw' ? `${svg('recent')}Draw <b>${esc(raffleTag() || 'weekly')}</b>`
     : 'Soon';
   const [lead, ...rest] = order;
   const card = (p: Promo) => {
@@ -2408,7 +2417,7 @@ const until = (t: number) => {
 };
 /** rakeback earned in a game: a pill counts the amount up (money counter), then flies into the Rewards button,
  *  which shakes as it lands */
-sfx.preload(['count_loop', 'count_end', 'coin_land', 'nugget_fly', 'nugget_land']);
+sfx.preload(['count_loop', 'count_end', 'coin_land', 'nugget_fly', 'nugget_land', 'bet_down']);
 function flyCoins(earned: number) {
   // Rewards in the header on wide screens, in the dock on phones: whichever is on screen
   const target = [...document.querySelectorAll<HTMLElement>('.hg-btn.gift[data-rewards], .mnav [data-rewards]')].find((el) => {
@@ -3453,17 +3462,23 @@ async function checkInbox() {
   inboxBusy = true;
   try {
     const since = Number(store.get(nk('inboxAt'), '0'));
-    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' }[] }>('lobby', 'inbox', { playerId: state.player, since });
+    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' | 'raffle' }[] }>('lobby', 'inbox', { playerId: state.player, since });
     if (!r.rows.length) return;
-    const goOf = (l?: string) => (!l ? undefined : l === 'view:chat' ? 'data-xp-open="chat"' : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
+    const goOf = (l?: string) => (!l ? undefined : l === 'view:chat' ? 'data-xp-open="chat"' : l === 'view:raffle-draw' ? 'data-rf-watch' : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
     for (const m of [...r.rows].reverse()) {
-      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
+      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : m.kind === 'raffle' ? 'promo' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
       if (m.kind === 'tip') void refreshBalance();
+      if (m.kind === 'raffle') {
+        void loadRaffle();
+        // the 5-minute call has its own toast; a win rolls the balance up
+        if (/draws in/.test(m.title)) continue;
+        if (/won/.test(m.title)) void refreshBalance();
+      }
       // the first time it's seen here, it pops up (an https link opens in a new tab)
       toast(m.body, 'info', {
         title: m.title,
         ms: 9000,
-        action: m.link === 'view:chat' ? { label: 'Open chat', run: () => document.querySelector<HTMLElement>('[data-xp-open="chat"]')?.click() } : m.link ? { label: 'Open', run: () => openLink(m.link!) } : undefined,
+        action: m.link === 'view:chat' ? { label: 'Open chat', run: () => document.querySelector<HTMLElement>('[data-xp-open="chat"]')?.click() } : m.link === 'view:raffle-draw' ? { label: 'See the draw', run: () => void openRaffleDraw() } : m.link ? { label: 'Open', run: () => openLink(m.link!) } : undefined,
       });
     }
     store.set(nk('inboxAt'), String(Math.max(...r.rows.map((m) => m.at))));
@@ -3533,7 +3548,7 @@ function renderContent() {
   const live = state.games.filter((g) => g.status === 'live');
   // the VIP Club is a page of its own: no promo banners, search or category tabs above it
   const promo = PROMO_VIEWS.has(state.view);
-  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
+  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
   if (!q && state.view === 'settings') {
     document.body.classList.add('page-vip');
     $('[data-content]').innerHTML = settingsPage();
@@ -3559,6 +3574,10 @@ function renderContent() {
   }
   if (!q && state.view === 'tournaments') {
     $('[data-content]').innerHTML = tourPage();
+    return;
+  }
+  if (!q && state.view === 'raffle') {
+    $('[data-content]').innerHTML = rafflePage();
     return;
   }
   if (!q && promo) {
@@ -3698,9 +3717,11 @@ function balText() {
 /** money coming in (a claim, a reward, rain): the header balance counts up to the new total with the
  *  money counter sound, then the wallet pulses */
 let rolling = 0;
-function rollBalance(to: number) {
+function rollBalance(to: number, o: { down?: boolean } = {}) {
   const from = state.balance;
   state.balance = to;
+  // money the player sent (a tip, a rain, a pot entry): the balance rolls down so they see it leave
+  if (o.down && to < from && !prefs.hideBal && state.mode !== 'fun' && !matchMedia('(prefers-reduced-motion: reduce)').matches) return rollDown(from, to);
   if (to <= from || prefs.hideBal || state.mode === 'fun' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     if (to > from) sfx.play('balance_win');
     return renderTop();
@@ -3739,6 +3760,36 @@ function rollBalance(to: number) {
     void pill?.offsetWidth;
     pill?.classList.add('bal-bump');
   };
+}
+/** the balance counting down to what's left, on a lower-pitched counter, ending on a soft drop */
+function rollDown(from: number, to: number) {
+  const el = $('[data-balance]');
+  const usd = ['USDT', 'USDC', 'USD'].includes(state.currency);
+  const fmt = (m: number) => (usd ? `$${(m / 1_000_000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : amt8(m));
+  const id = ++rolling;
+  renderTop();
+  el.textContent = fmt(from);
+  const pill = el.closest<HTMLElement>('[data-wbar]') ?? el.parentElement;
+  const dur = Math.min(1400, 600 + Math.log10(Math.max(10, (from - to) / 10_000)) * 220);
+  const stop = sfx.play('count_loop', { gain: 0.45, rate: 0.72 });
+  pill?.classList.remove('bal-bump', 'bal-drop');
+  pill?.classList.add('bal-rolling', 'bal-down');
+  const t0 = performance.now();
+  const tick = (t: number) => {
+    if (id !== rolling) return void stop?.(0.05);
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(from - (from - to) * e));
+    if (k < 1) return void requestAnimationFrame(tick);
+    rolling = 0;
+    stop?.(0.08);
+    sfx.play('bet_down', { gain: 0.7 });
+    el.textContent = fmt(state.balance);
+    pill?.classList.remove('bal-rolling', 'bal-down');
+    void pill?.offsetWidth;
+    pill?.classList.add('bal-drop');
+  };
+  requestAnimationFrame(tick);
 }
 /** how long the claim chime plays before the balance starts counting up */
 const CLAIM_CHIME_MS = 650;
@@ -5240,7 +5291,8 @@ async function currencyPicker() {
     sendTip: REAL && signedIn()
       ? async (to, usd) => {
           const r = await state.api.call<{ to: string; amountUsd: number; balance: number }>('lobby', 'sendTip', { playerId: state.player, to, amountUsd: usd });
-          void refreshBalance();
+          if (typeof r.balance === 'number') rollBalance(r.balance, { down: true });
+          else void refreshBalance();
           toast(`$${r.amountUsd.toFixed(2)} sent to ${r.to}.`, 'ok', { title: 'Tip sent' });
           return r;
         }
@@ -5842,10 +5894,8 @@ async function boot() {
     signedIn,
     signIn: () => signIn('in'),
     signUp: () => onboard(),
-    setBalance: (m) => {
-      state.balance = m;
-      renderTop();
-    },
+    // the chat: a tip, a rain or a pot entry rolls the balance down; a rain win rolls it up
+    setBalance: (m) => rollBalance(m, { down: true }),
     missionNote: noteHtml,
     rewardsReady: () => rewardsCache.filter((r) => r.amount > 0 && r.readyAt <= Date.now()),
     openRewards: () => void openRewards(true),
@@ -5883,6 +5933,31 @@ async function boot() {
       if (state.view === 'tournaments' && !state.q) renderContent();
       refreshLpPromo();
     },
+  });
+  initRaffle({
+    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    esc,
+    svg,
+    modal,
+    toast: (m, k, o) => toast(m, k, o),
+    errMsg,
+    sfx: sfx as never,
+    confetti: (el) => confetti(el ?? document.body),
+    real: () => REAL && signedIn() && state.mode !== 'fun',
+    signUp: () => onboard(),
+    go: () => {
+      const b = document.querySelector<HTMLElement>('[data-view="raffle"]');
+      if (b) b.click();
+      else {
+        state.view = 'raffle';
+        renderContent();
+      }
+    },
+    changed: () => {
+      if (state.view === 'raffle' && !state.q) renderContent();
+      else if (state.view === 'promos' && !state.q) renderContent();
+    },
+    playing: () => document.body.classList.contains('playing'),
   });
   initRace({
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),

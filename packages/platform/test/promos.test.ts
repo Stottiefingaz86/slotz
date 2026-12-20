@@ -33,7 +33,7 @@ describe('promotions & VIP settings', () => {
 
   it('rewards, rakeback, race and rain follow the settings', async () => {
     const p = await setup();
-    await p.updatePromos({ rewards: { ...DEFAULT_PROMOS.rewards, dailyBonus: 7 }, tiers: { ...DEFAULT_PROMOS.tiers, bronze: { rakeback: 0.01, levelUp: 0 } }, race: { poolUsd: 50_000, paid: 50 }, rain: { ...DEFAULT_PROMOS.rain, everyMin: 30, poolUsd: 80, seats: 20 } }, 'owner@raw.test');
+    await p.updatePromos({ rewards: { ...DEFAULT_PROMOS.rewards, dailyBonus: 7 }, tiers: { ...DEFAULT_PROMOS.tiers, bronze: { rakeback: 0.01, levelUp: 0 } }, race: { poolUsd: 50_000, paid: 50 }, rain: { ...DEFAULT_PROMOS.rain, everyMin: 30, poolUsd: 80, seats: 20 }, rainPot: { ...DEFAULT_PROMOS.rainPot, enabled: false } }, 'owner@raw.test');
     const rw = await p.rewards('house', 'p1', 'USDT');
     // no daily cash rewards any more, whatever the old settings say
     expect(rw.find((r) => r.id === 'daily-bonus')).toBeUndefined();

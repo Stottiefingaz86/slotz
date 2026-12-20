@@ -29,6 +29,26 @@ async function setup() {
 }
 
 describe('rain', () => {
+  it('spreads the rains: the pot at half past, and no free rain while it runs or 5 minutes either side', async () => {
+    const { p, clock } = await setup();
+    const at = (iso: string) => {
+      clock.t = Date.parse(iso);
+      return p.rainInfo(HOUSE) as Promise<{ house: { open: boolean; opensAt: number; next: number }; pot: { open: boolean; opensAt: number; closesAt: number; next: number } }>;
+    };
+    const t = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+    const a = await at('2026-12-16T10:15:20Z');
+    expect(a.house.open).toBe(true);
+    expect(a.pot.open).toBe(false);
+    expect(t(a.pot.next)).toBe('10:30');
+    // 10:30 would clash with the pot: the free rain after 10:15 is 10:45
+    expect(t(a.house.next)).toBe('10:45');
+    const b = await at('2026-12-16T10:31:00Z');
+    expect(b.pot.open).toBe(true);
+    expect(t(b.pot.closesAt)).toBe('10:40');
+    expect(b.house.open).toBe(false);
+    expect(t(b.house.next)).toBe('10:45');
+  });
+
   it('joining pays nothing; when the timer ends random winners share the pool equally', async () => {
     const { p, clock, active, bal } = await setup();
     const players = ['a', 'b', 'c', 'd', 'e'];
@@ -64,6 +84,8 @@ describe('rain', () => {
 
   it('the Rain Pot takes an entry, grows with every one, and pays a share of entrants', async () => {
     const { p, clock, active, bal } = await setup();
+    // the pot opens at half past the hour
+    clock.t = Date.parse('2026-12-16T10:30:05Z');
     const ids = Array.from({ length: 10 }, (_, i) => `p${i}`);
     for (const id of ids) await active(id);
     const info = (await p.rainInfo(HOUSE)) as { pot: { id: string; potUsd: number; entryUsd: number } };
@@ -74,7 +96,7 @@ describe('rain', () => {
     expect(((await p.rainInfo(HOUSE)) as { pot: { potUsd: number; entrants: number } }).pot).toMatchObject({ potUsd: 110, entrants: 10 });
     // open for 10 minutes
     clock.t += 9 * 60_000;
-    expect((await p.drawRains()).drawn).toBe(1); // only the house rain, closed at 10:01
+    expect((await p.drawRains()).drawn).toBe(0); // still open; and no free rain at 10:30, it would crowd the pot
     clock.t += 60_000;
     await p.drawRains();
     const r = (await p.store.get('rains', info.pot.id))!;
@@ -82,7 +104,7 @@ describe('rain', () => {
     expect(r).toMatchObject({ status: 'drawn', potUsd: 110, eachUsd: 55 });
     expect(r.winners).toHaveLength(2);
     // not enough balance to enter: refused, nothing taken
-    clock.t = Date.parse('2026-12-16T11:00:05Z');
+    clock.t = Date.parse('2026-12-16T11:30:05Z');
     await active('broke');
     const pot2 = ((await p.rainInfo(HOUSE)) as { pot: { id: string } }).pot.id;
     await p.adjustBalance(`${HOUSE}:broke`, 'USDT', -(await bal('broke')), 'test', 'test');

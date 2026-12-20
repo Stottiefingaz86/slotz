@@ -15,7 +15,7 @@ import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes,
 import type { ChickenDifficulty } from './chicken.js';
 import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
-import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings, type ChatLine } from './types.js';
+import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings, type ChatLine, type RaffleDraw, type RaffleEntry } from './types.js';
 import { AFTER_MS, BETTING_MS, HOUSE_EDGE, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
@@ -361,7 +361,7 @@ export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   const n = t.note ?? '';
   // the player's own spend in chat (rain entries, Make it rain, tips) isn't a bonus
   if (t.amount < 0 && /^(entry|rain|tip):/.test(n)) return 'other';
-  return /^(reward|rain|mission|race|commission|level|chest|tip|gift|campaign|survey):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
+  return /^(reward|rain|raffle|mission|race|commission|level|chest|tip|gift|campaign|survey):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
 }
 
 /** the request details worth keeping on a game session (trimmed; nothing the browser could use to inject) */
@@ -3211,17 +3211,45 @@ export class Platform {
    * open and revealed with the draw; winners are the entrants with the lowest HMAC(seed, rainId:playerId).
    */
   static RAIN = { every: 15 * 60_000, window: 60_000, poolUsd: 50, seats: 40 };
+  /**
+   * The two rains on a timer, spread apart: the Rain Pot opens `atMin` past its interval (half past the hour by
+   * default), and a free Chat Rain never falls while the pot is open or within 5 minutes either side of it.
+   */
+  rainPotWindow(pr: Promos, at: number) {
+    const rp = pr.rainPot;
+    const pe = rp.everyMin * 60_000, off = (rp.atMin ?? 0) * 60_000;
+    const ps = Math.floor((at - off) / pe);
+    return { slot: ps, opensAt: ps * pe + off, closesAt: ps * pe + off + rp.windowMin * 60_000, next: (ps + 1) * pe + off };
+  }
+  /** a free rain opening then would crowd the Rain Pot */
+  private rainClash(pr: Promos, opensAt: number) {
+    if (!pr.rainPot.enabled) return false;
+    const gap = 5 * 60_000;
+    for (const t of [opensAt - pr.rainPot.everyMin * 60_000, opensAt, opensAt + pr.rainPot.everyMin * 60_000]) {
+      const w = this.rainPotWindow(pr, t);
+      if (opensAt >= w.opensAt - gap && opensAt < w.closesAt + gap) return true;
+    }
+    return false;
+  }
   private rainSlots(pr: Promos, at: number) {
     const h = pr.rain;
     const every = h.everyMin * 60_000;
-    const slot = Math.floor(at / every);
+    let slot = Math.floor(at / every);
     const out: { id: string; kind: 'house' | 'pot'; opensAt: number; closesAt: number; next: number; seedUsd: number; entryUsd: number; seats: number; winShare?: number }[] = [];
-    if (h.enabled !== false) out.push({ id: `rain-${slot}`, kind: 'house', opensAt: slot * every, closesAt: slot * every + h.windowSec * 1000, next: (slot + 1) * every, seedUsd: h.poolUsd, entryUsd: 0, seats: h.seats });
+    if (h.enabled !== false) {
+      // a slot that would crowd the pot is skipped: the timer counts down to the next free one
+      let next = slot + 1;
+      for (let i = 0; i < 200 && this.rainClash(pr, next * every); i++) next++;
+      if (this.rainClash(pr, slot * every)) {
+        // not open now: the next one is the first free slot (players see its countdown)
+        slot = next;
+        out.push({ id: `rain-${slot}`, kind: 'house', opensAt: slot * every, closesAt: slot * every + h.windowSec * 1000, next: slot * every, seedUsd: h.poolUsd, entryUsd: 0, seats: h.seats });
+      } else out.push({ id: `rain-${slot}`, kind: 'house', opensAt: slot * every, closesAt: slot * every + h.windowSec * 1000, next: next * every, seedUsd: h.poolUsd, entryUsd: 0, seats: h.seats });
+    }
     const rp = pr.rainPot;
     if (rp.enabled) {
-      const pe = rp.everyMin * 60_000;
-      const ps = Math.floor(at / pe);
-      out.push({ id: `pot-${ps}`, kind: 'pot', opensAt: ps * pe, closesAt: ps * pe + rp.windowMin * 60_000, next: (ps + 1) * pe, seedUsd: rp.seedUsd, entryUsd: rp.entryUsd, seats: rp.maxWinners, winShare: rp.winPct });
+      const w = this.rainPotWindow(pr, at);
+      out.push({ id: `pot-${w.slot}`, kind: 'pot', opensAt: w.opensAt, closesAt: w.closesAt, next: w.next, seedUsd: rp.seedUsd, entryUsd: rp.entryUsd, seats: rp.maxWinners, winShare: rp.winPct });
     }
     return out;
   }
@@ -3277,7 +3305,7 @@ export class Platform {
     const me = externalId ? `${operatorId}:${externalId}` : undefined;
     const out: Record<string, unknown> = {};
     for (const slot of this.rainSlots(pr, at)) {
-      const open = at < slot.closesAt;
+      const open = at >= slot.opensAt && at < slot.closesAt;
       // a rain is only made once someone sees it open; after it closes the next one counts down
       const r = open ? await this.rainRecord(operatorId, slot) : await this.store.get('rains', `${operatorId}:${slot.id}`);
       out[slot.kind] = r
@@ -3347,7 +3375,7 @@ export class Platform {
     });
   }
   /** a note in a player's bell (and the toast when they're on the site), from the system rather than staff */
-  private async notePlayer(p: Player, kind: 'tip' | 'mention', title: string, body: string, link?: string) {
+  private async notePlayer(p: Player, kind: 'tip' | 'mention' | 'raffle', title: string, body: string, link?: string) {
     await this.store.put('messages', { id: randomId('msg_'), operatorId: p.operatorId, playerId: p.id, at: this.now(), title, body, link, channels: ['site'], by: `system:${kind}`, kind } as StaffMessage);
   }
   /**
@@ -3602,7 +3630,7 @@ export class Platform {
     let r = await this.store.get('rains', rid);
     if (!r) {
       const slot = this.rainSlots(pr, this.now()).find((x) => `${operatorId}:${x.id}` === rid);
-      if (slot && this.now() < slot.closesAt) r = await this.rainRecord(operatorId, slot);
+      if (slot && this.now() >= slot.opensAt && this.now() < slot.closesAt) r = await this.rainRecord(operatorId, slot);
     }
     if (!r || r.operatorId !== operatorId) throw new PlatformError('NOT_FOUND', 'rain');
     return this.withLock('rain:' + rid, async () => {
@@ -3654,7 +3682,273 @@ export class Platform {
         await this.store.put('rains', { ...r, status: 'drawn', winners, eachUsd, potUsd, drawnAt: this.now() });
         done.push(r.id);
       });
-    return { drawn: done.length };
+    // the Weekly Raffle rides the same job: looked at every few seconds, so it draws on time
+    const raffle = await this.drawRaffles().catch(() => ({ drawn: 0, called: 0 }));
+    return { drawn: done.length, raffle };
+  }
+
+  // ------------------------------------------------------------------ the Weekly Raffle
+  /** draws are numbered from the first one after this (#1) */
+  static RAFFLE_EPOCH = Date.UTC(2026, 11, 14);
+  /** the draw a moment belongs to: the next draw time after it, and the week before that */
+  raffleSlot(pr: Promos, at: number) {
+    const rf = pr.raffle;
+    const D = 86_400_000, W = 7 * D;
+    const next = (t: number) => {
+      const d = new Date(t);
+      let drawAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), rf.drawHour) + ((rf.drawDow - d.getUTCDay() + 7) % 7) * D;
+      if (drawAt <= t) drawAt += W;
+      return drawAt;
+    };
+    const drawAt = next(at);
+    const no = Math.round((drawAt - next(Platform.RAFFLE_EPOCH)) / W) + 1;
+    return { drawAt, opensAt: drawAt - W, no, day: new Date(drawAt).toISOString().slice(0, 10) };
+  }
+  /** this week's draw, made the first time it's looked at (its seed fixed then); an open draw follows the settings */
+  private async raffleRecord(operatorId: string, pr: Promos, at = this.now()): Promise<RaffleDraw> {
+    const slot = this.raffleSlot(pr, at);
+    const id = `${operatorId}:raffle-${slot.day}`;
+    const rf = pr.raffle;
+    const have = await this.store.get('raffles', id);
+    if (have && (have.status === 'drawn' || (have.prizeUsd === rf.prizeUsd && have.winners === rf.winners && have.perTicketUsd === rf.perTicketUsd))) return have;
+    return this.withLock('raffle:' + id, async () => {
+      const again = await this.store.get('raffles', id);
+      if (again) {
+        if (again.status === 'drawn') return again;
+        const synced = { ...again, prizeUsd: rf.prizeUsd, winners: rf.winners, perTicketUsd: rf.perTicketUsd };
+        await this.store.put('raffles', synced);
+        return synced;
+      }
+      const serverSeed = randomHex(32);
+      const r: RaffleDraw = {
+        id, operatorId, no: slot.no, day: slot.day, opensAt: slot.opensAt, drawAt: slot.drawAt, status: 'open',
+        prizeUsd: rf.prizeUsd, winners: rf.winners, perTicketUsd: rf.perTicketUsd, sold: 0, serverSeed, serverSeedHash: await sha256Hex(serverSeed),
+      };
+      await this.store.put('raffles', r);
+      return r;
+    });
+  }
+  /** what a player wagered with real money between two moments, in USD */
+  private async wagerUsdBetween(playerId: string, from: number, to: number) {
+    const fx = (await this.settings()).fxToUsd;
+    const bets = (await this.store.list('txs', { where: { playerId, type: 'bet' } as Partial<Tx>, from, to: to - 1, desc: false })) as Tx[];
+    return bets.reduce((a, t) => a + (t.status === 'ok' ? (t.amount * (fx[t.currency] ?? 1)) / MICRO : 0), 0);
+  }
+  /**
+   * Give a player the tickets they've earned in a draw and haven't got yet (one free when claimed, one for every
+   * `perTicketUsd` wagered that week). Run inside the draw's lock: tickets are numbered in the order they go out.
+   */
+  private async raffleIssue(draw: RaffleDraw, p: Player, wagerUsd: number, pr: Promos, claimFree = false) {
+    const id = `${draw.id}:${p.id}`;
+    const now = this.now();
+    const e: RaffleEntry = (await this.store.get('raffleEntries', id)) ?? { id, operatorId: draw.operatorId, playerId: p.id, day: draw.day, drawId: draw.id, free: false, tickets: [], seen: 0, at: now, updatedAt: now };
+    if (claimFree) e.free = true;
+    let earned = Math.floor(wagerUsd / draw.perTicketUsd + 1e-9);
+    if (pr.raffle.maxTickets > 0) earned = Math.min(earned, pr.raffle.maxTickets);
+    const add = (e.free ? 1 : 0) + earned - e.tickets.length;
+    if (add <= 0 && !claimFree) return { draw, entry: e, added: [] as number[] };
+    const added: number[] = [];
+    for (let i = 0; i < Math.max(0, add); i++) added.push(draw.sold + i + 1);
+    const d2 = { ...draw, sold: draw.sold + added.length };
+    e.tickets = [...e.tickets, ...added];
+    e.updatedAt = now;
+    if (added.length) await this.store.put('raffles', d2);
+    await this.store.put('raffleEntries', e);
+    return { draw: d2, entry: e, added };
+  }
+  /** a draw as players see it: the seed only after the draw, winners by username */
+  private raffleView(r: RaffleDraw) {
+    const each = r.winners ? Math.floor((r.prizeUsd / r.winners) * 100) / 100 : 0;
+    return {
+      id: r.id, no: r.no, opensAt: r.opensAt, drawAt: r.drawAt, status: r.status, prizeUsd: r.prizeUsd, winners: r.winners, eachUsd: each,
+      perTicketUsd: r.perTicketUsd, sold: r.sold, players: r.players, serverSeedHash: r.serverSeedHash,
+      serverSeed: r.status === 'drawn' ? r.serverSeed : undefined, drawnAt: r.drawnAt,
+      results: r.results?.map((x) => ({ ticket: x.ticket, name: x.name, amountUsd: x.amountUsd })),
+    };
+  }
+  /**
+   * The raffle for the lobby: this week's draw, the player's tickets (new ones handed out here, so the lobby can
+   * reveal them), what's left to wager for the next ticket, and the last draws' winning tickets.
+   */
+  async raffleInfo(operatorId = 'house', externalId?: string) {
+    const pr = await this.promos();
+    await this.drawRaffles();
+    const rf = pr.raffle;
+    const draw0 = await this.raffleRecord(operatorId, pr);
+    let draw = draw0;
+    let me: Record<string, unknown> | undefined;
+    const pid = externalId ? `${operatorId}:${externalId}` : undefined;
+    const p = pid ? await this.store.get('players', pid) : undefined;
+    if (p && rf.enabled) {
+      const wagerUsd = await this.wagerUsdBetween(p.id, draw.opensAt, Math.min(this.now() + 1, draw.drawAt));
+      const out = await this.withLock('raffle:' + draw.id, async () => this.raffleIssue((await this.store.get('raffles', draw.id)) ?? draw, p, wagerUsd, pr));
+      draw = out.draw;
+      const e = out.entry;
+      const earned = Math.floor(wagerUsd / draw.perTicketUsd + 1e-9);
+      const capped = rf.maxTickets > 0 && earned >= rf.maxTickets;
+      me = {
+        tickets: e.tickets, free: e.free, canClaimFree: rf.freeTicket && !e.free && !!p.email,
+        needsVerify: !!p.email && !p.verified,
+        fresh: e.tickets.slice(e.seen), wagerUsd: Math.round(wagerUsd * 100) / 100,
+        toNextUsd: capped ? 0 : Math.round((draw.perTicketUsd - (wagerUsd % draw.perTicketUsd)) * 100) / 100, capped,
+      };
+    }
+    // the last draws (the newest first), and anything this player won in them
+    const past = ((await this.store.list('raffles', { where: { operatorId, status: 'drawn' } as Partial<RaffleDraw>, desc: true, limit: 4 })) as RaffleDraw[]);
+    const won = p ? past.flatMap((r) => (r.results ?? []).filter((x) => x.playerId === p.id).map((x) => ({ drawId: r.id, no: r.no, ticket: x.ticket, amountUsd: x.amountUsd }))) : [];
+    let lastMine: number[] | undefined;
+    if (p && past[0]) lastMine = (await this.store.get('raffleEntries', `${past[0].id}:${p.id}`))?.tickets;
+    return { enabled: rf.enabled, freeTicket: rf.freeTicket, draw: this.raffleView(draw), me, last: past.map((r) => this.raffleView(r)), won, lastMine: lastMine ?? [] };
+  }
+  /** claim this week's free ticket (signed-in, email confirmed, not on a break) */
+  async raffleClaimFree(operatorId: string, externalId: string) {
+    const pr = await this.promos();
+    if (!pr.raffle.enabled) throw new PlatformError('BAD_REQUEST', 'The raffle is off right now');
+    if (!pr.raffle.freeTicket) throw new PlatformError('BAD_REQUEST', 'There’s no free ticket this week');
+    const p = await this.player(`${operatorId}:${externalId}`);
+    this.assertNoBreak(p);
+    if (p.blocked) throw new PlatformError('FORBIDDEN', 'This account is closed');
+    if (!p.email) throw new PlatformError('BAD_REQUEST', 'Create an account to get your free ticket');
+    if (!p.verified) throw new PlatformError('BAD_REQUEST', 'Confirm your email to get your free ticket');
+    const draw0 = await this.raffleRecord(operatorId, pr);
+    if (draw0.status !== 'open' || this.now() >= draw0.drawAt) throw new PlatformError('BAD_REQUEST', 'This week’s draw is closed');
+    const wagerUsd = await this.wagerUsdBetween(p.id, draw0.opensAt, Math.min(this.now() + 1, draw0.drawAt));
+    const out = await this.withLock('raffle:' + draw0.id, async () => {
+      const d = (await this.store.get('raffles', draw0.id)) ?? draw0;
+      const had = await this.store.get('raffleEntries', `${d.id}:${p.id}`);
+      if (had?.free) throw new PlatformError('BAD_REQUEST', 'You’ve got this week’s free ticket already');
+      return this.raffleIssue(d, p, wagerUsd, pr, true);
+    });
+    await this.audit(`player:${p.id}`, 'raffle.free', out.draw.id, { tickets: out.added });
+    return { tickets: out.entry.tickets, fresh: out.entry.tickets.slice(out.entry.seen) };
+  }
+  /** the player has watched their new tickets revealed */
+  async raffleSeen(operatorId: string, externalId: string, upTo: number) {
+    const pr = await this.promos();
+    const draw = await this.raffleRecord(operatorId, pr);
+    const id = `${draw.id}:${operatorId}:${externalId}`;
+    const e = await this.store.get('raffleEntries', id);
+    if (!e) return { seen: 0 };
+    const seen = Math.max(e.seen, Math.min(e.tickets.length, Math.round(Number(upTo) || 0)));
+    if (seen !== e.seen) await this.store.put('raffleEntries', { ...e, seen });
+    return { seen };
+  }
+  private raffleLook = 0;
+  /**
+   * Draw any raffle whose time has come, and tell ticket holders five minutes before. Every ticket earned that
+   * week is handed out first (players who never opened the raffle still get theirs), then the winning tickets are
+   * the ones with the lowest HMAC(seed, drawId:ticket). Each wins prize ÷ winners, paid to the balance.
+   */
+  async drawRaffles(force = false) {
+    const now = this.now();
+    if (!force && now - this.raffleLook < 10_000) return { drawn: 0, called: 0 };
+    this.raffleLook = now;
+    const open = (await this.store.list('raffles', { where: { status: 'open' } as Partial<RaffleDraw>, limit: 20 })) as RaffleDraw[];
+    let drawn = 0, called = 0;
+    const pr = await this.promos();
+    for (const r0 of open) {
+      // five minutes to go: a bell note to everyone holding a ticket (the lobby shows its own toast)
+      if (!r0.calledAt && r0.drawAt - now <= 5 * 60_000 && r0.drawAt > now) {
+        const done = await this.withLock('raffle:' + r0.id, async () => {
+          const r = (await this.store.get('raffles', r0.id))!;
+          if (r.calledAt || r.status !== 'open') return false;
+          await this.store.put('raffles', { ...r, calledAt: now });
+          return true;
+        });
+        if (done) {
+          called++;
+          const entries = (await this.store.list('raffleEntries', { where: { operatorId: r0.operatorId, day: r0.day } as Partial<RaffleEntry>, limit: 100_000 })) as RaffleEntry[];
+          for (const e of entries) {
+            const p = await this.store.get('players', e.playerId);
+            if (p && !p.blocked) await this.notePlayer(p, 'raffle', `Raffle #${r0.no} draws in 5 minutes`, `You have ${e.tickets.length} ticket${e.tickets.length === 1 ? '' : 's'} in. Watch the winning tickets come out live.`, 'view:raffle-draw').catch(() => undefined);
+          }
+        }
+      }
+      if (r0.drawAt > now) continue;
+      const results = await this.withLock('raffle:' + r0.id, async () => {
+        let r = (await this.store.get('raffles', r0.id))!;
+        if (r.status !== 'open') return null;
+        // hand out every ticket earned that week
+        const bets = (await this.store.list('txs', { where: { type: 'bet' } as Partial<Tx>, from: r.opensAt, to: r.drawAt - 1, desc: false })) as Tx[];
+        const fx = (await this.settings()).fxToUsd;
+        const by = new Map<string, number>();
+        for (const t of bets) if (t.status === 'ok') by.set(t.playerId, (by.get(t.playerId) ?? 0) + (t.amount * (fx[t.currency] ?? 1)) / MICRO);
+        const entries0 = (await this.store.list('raffleEntries', { where: { operatorId: r.operatorId, day: r.day } as Partial<RaffleEntry>, limit: 100_000 })) as RaffleEntry[];
+        const ids = new Set([...by.keys(), ...entries0.map((e) => e.playerId)]);
+        for (const pid of ids) {
+          const p = await this.store.get('players', pid);
+          if (!p || p.operatorId !== r.operatorId) continue;
+          r = (await this.raffleIssue(r, p, by.get(pid) ?? 0, pr)).draw;
+        }
+        const entries = (await this.store.list('raffleEntries', { where: { operatorId: r.operatorId, day: r.day } as Partial<RaffleEntry>, limit: 100_000 })) as RaffleEntry[];
+        const owner = new Map<number, string>();
+        for (const e of entries) for (const t of e.tickets) owner.set(t, e.playerId);
+        const keyed = await Promise.all([...owner.keys()].map(async (t) => ({ t, k: await hmacHex(r.serverSeed, `${r.id}:${t}`) })));
+        keyed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+        const each = r.winners ? Math.floor((r.prizeUsd / r.winners) * 100) / 100 : 0;
+        const out: NonNullable<RaffleDraw['results']> = [];
+        for (const { t } of keyed.slice(0, r.winners)) {
+          const pid = owner.get(t)!;
+          const p = await this.store.get('players', pid);
+          let paid = false;
+          if (p && !p.blocked && each > 0) {
+            try {
+              await this.adjustBalance(pid, p.currency, await this.fromUsd(Math.round(each * MICRO), p.currency), `raffle:${r.id}:${t}`, 'raffle');
+              paid = true;
+            } catch {
+              /* a balance the operator holds can't be paid here: kept in the results as unpaid */
+            }
+          }
+          out.push({ ticket: t, playerId: pid, name: await this.shownName(pid, p), amountUsd: each, paid });
+        }
+        await this.store.put('raffles', { ...r, status: 'drawn', results: out, players: entries.filter((e) => e.tickets.length).length, drawnAt: this.now() });
+        await this.audit('system:raffle', 'raffle.drawn', r.id, { tickets: r.sold, winners: out.map((x) => ({ ticket: x.ticket, playerId: x.playerId, amountUsd: x.amountUsd, paid: x.paid })) });
+        return { r, out, entries };
+      });
+      if (!results) continue;
+      drawn++;
+      // tell everyone who had a ticket: winners what they won, the rest how it went
+      const { r, out, entries } = results;
+      const wins = new Map<string, typeof out>();
+      for (const x of out) wins.set(x.playerId, [...(wins.get(x.playerId) ?? []), x]);
+      for (const e of entries) {
+        if (!e.tickets.length) continue;
+        const p = await this.store.get('players', e.playerId);
+        if (!p || p.blocked) continue;
+        const mine = wins.get(e.playerId);
+        try {
+          if (mine?.length) {
+            const usd = mine.reduce((a, x) => a + x.amountUsd, 0);
+            const nums = mine.map((x) => `#${String(x.ticket).padStart(6, '0')}`).join(', ');
+            await this.note(p.id, 'raffle.won', { drawId: r.id, amountUsd: usd, tickets: mine.map((x) => x.ticket) });
+            await this.notePlayer(p, 'raffle', `Your golden ticket won $${usd.toFixed(2)}`, `Ticket ${nums} came out in Raffle #${r.no}. It’s in your balance now.`, 'view:raffle-draw');
+            await this.sendTemplate(p.email, 'raffle-won', { amount: usd.toFixed(2), tickets: nums, no: String(r.no) }, { player: p }).catch(() => false);
+          } else {
+            await this.notePlayer(p, 'raffle', `Raffle #${r.no} is drawn`, `${out.length} golden ticket${out.length === 1 ? '' : 's'} won $${(out[0]?.amountUsd ?? 0).toFixed(2)} each. Not yours this time: next week’s draw is open now.`, 'view:raffle-draw');
+            await this.sendTemplate(p.email, 'raffle-drawn', { no: String(r.no), winners: String(out.length), each: (out[0]?.amountUsd ?? 0).toFixed(2), tickets: String(e.tickets.length) }, { player: p }).catch(() => false);
+          }
+        } catch {
+          /* one player's note failing doesn't stop the rest */
+        }
+      }
+    }
+    return { drawn, called };
+  }
+  /** back office: draws, newest first, with how many played; the seed only once drawn */
+  async raffleList(limit = 30) {
+    const rows = (await this.store.list('raffles', { desc: true, limit: Math.min(200, limit) })) as RaffleDraw[];
+    return rows.map((r) => ({ ...r, serverSeed: r.status === 'drawn' ? r.serverSeed : undefined }));
+  }
+  /** back office: this week's draw with its entries (busiest first) */
+  async raffleNow(operatorId = 'house') {
+    const pr = await this.promos();
+    const r = await this.raffleRecord(operatorId, pr);
+    const entries = (await this.store.list('raffleEntries', { where: { operatorId, day: r.day } as Partial<RaffleEntry>, limit: 100_000 })) as RaffleEntry[];
+    const top = entries.sort((a, b) => b.tickets.length - a.tickets.length).slice(0, 50);
+    return {
+      draw: { ...r, serverSeed: undefined }, players: entries.length, free: entries.filter((e) => e.free).length,
+      top: await Promise.all(top.map(async (e) => ({ playerId: e.playerId, name: await this.shownName(e.playerId), tickets: e.tickets.length, free: e.free }))),
+    };
   }
   /** back office: rains, newest first */
   async rainList(limit = 100) {

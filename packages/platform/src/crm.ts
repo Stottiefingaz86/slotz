@@ -29,6 +29,7 @@ export const EVENT_TYPES = {
   'mission.claimed': { group: 'Loyalty', label: 'Mission claimed' },
   'rain.joined': { group: 'Loyalty', label: 'Joined a rain' },
   'rain.won': { group: 'Loyalty', label: 'Won in a rain' },
+  'raffle.won': { group: 'Loyalty', label: 'Won in the raffle' },
   'referral.joined': { group: 'Social', label: 'Joined through a referral' },
   'chat.spend': { group: 'Social', label: 'Sent a rain or tip' },
   'page.viewed': { group: 'Lobby', label: 'Page viewed' },
@@ -136,10 +137,11 @@ export function applyEvent(p: PlayerProfile, e: PlayerEvent, vipX = 1) {
       break;
     case 'reward.claimed':
     case 'mission.claimed':
-    case 'rain.won': {
+    case 'rain.won':
+    case 'raffle.won': {
       const usd = num(d.amountUsd);
       if (usd <= 0) break;
-      const k = e.type === 'reward.claimed' ? String(d.rewardId ?? 'reward') : e.type === 'mission.claimed' ? 'mission' : 'rain';
+      const k = e.type === 'reward.claimed' ? String(d.rewardId ?? 'reward') : e.type === 'mission.claimed' ? 'mission' : e.type === 'raffle.won' ? 'raffle' : 'rain';
       p.bonusUsd = cents(p.bonusUsd + usd);
       p.bonusBy[k] = cents((p.bonusBy[k] ?? 0) + usd);
       break;

@@ -3552,6 +3552,9 @@ body:has(> .modal) .player, body:has(> .modal) [data-content] { overflow: hidden
 /* balance roll-up */
 [data-balance] { font-variant-numeric: tabular-nums; }
 .bal-rolling [data-balance] { color: #fff; text-shadow: 0 0 14px rgba(255, 255, 255, 0.35); }
+.bal-down [data-balance] { color: #ffb3a8; text-shadow: none; }
+.bal-drop { animation: bal-drop 420ms cubic-bezier(0.3, 1.2, 0.5, 1); }
+@keyframes bal-drop { 0% { transform: translateY(0); } 35% { transform: translateY(2px) scale(0.98); } 100% { transform: none; } }
 .bal-bump { animation: bal-bump 520ms cubic-bezier(0.2, 1.4, 0.4, 1); }
 @keyframes bal-bump { 0% { transform: scale(1); } 35% { transform: scale(1.06); box-shadow: 0 0 0 4px rgba(232, 236, 240, 0.12); } 100% { transform: scale(1); } }
 

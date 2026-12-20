@@ -22,7 +22,14 @@ export interface Promos {
   /** the free Chat Rain on a timer (`enabled` false turns it off; unset means on) */
   rain: { enabled?: boolean; everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
   /** Rain Pot, paid entry: the casino seeds the pot, every entry adds `entryUsd` to it, and `winPct` of entrants win an equal share */
-  rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
+  /**
+   * The Weekly Raffle: one free ticket a week, one more for every `perTicketUsd` wagered. Drawn weekly on `drawDow`
+   * (0 Sunday … 6 Saturday) at `drawHour` (UTC); `winners` tickets share `prizeUsd` equally. `maxTickets` caps
+   * wagered tickets a player can hold in one draw (0: no cap).
+   */
+  raffle: { enabled: boolean; prizeUsd: number; winners: number; perTicketUsd: number; freeTicket: boolean; drawDow: number; drawHour: number; maxTickets: number };
+  /** `atMin`: minutes past its interval that the pot opens (30 = half past the hour), so it sits between the free rains */
+  rainPot: { enabled: boolean; everyMin: number; atMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   /** chat safety: spam limits, who may chat, and staff's own blocked (never shown) and bleeped (f***) words */
   chat: { enabled: boolean; minGapSec: number; burst: number; burstSec: number; maxLen: number; needVerified: boolean; needWager: boolean; blocked: string[]; masked: string[]; allowed: string[] };
   /** Refer-A-Friend: share of a referred friend's wager paid as commission */
@@ -39,7 +46,8 @@ export const DEFAULT_PROMOS: Promos = {
   tiers: Object.fromEntries(TIERS.map((t) => [t.id, { rakeback: t.rakeback, levelUp: t.levelUp, min: t.mins[0] }])) as Promos['tiers'],
   race: { poolUsd: 25_000, paid: 250 },
   rain: { enabled: true, everyMin: 15, poolUsd: 50, seats: 40, windowSec: 60, activeOnly: true, verifiedOnly: true, oneAccountPerDevice: true },
-  rainPot: { enabled: true, everyMin: 60, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
+  raffle: { enabled: true, prizeUsd: 1000, winners: 10, perTicketUsd: 100, freeTicket: true, drawDow: 0, drawHour: 20, maxTickets: 0 },
+  rainPot: { enabled: true, everyMin: 60, atMin: 30, windowMin: 10, entryUsd: 1, seedUsd: 100, winPct: 0.2, maxWinners: 200 },
   chat: { enabled: true, minGapSec: 2, burst: 6, burstSec: 20, maxLen: 160, needVerified: true, needWager: false, blocked: [], masked: [], allowed: [] },
   refRate: 0.003,
   originalsX: 2,
@@ -58,6 +66,7 @@ export function mergePromos(stored?: Partial<Promos>): Promos {
     race: { ...DEFAULT_PROMOS.race, ...s.race },
     rain: { ...DEFAULT_PROMOS.rain, ...s.rain },
     rainPot: { ...DEFAULT_PROMOS.rainPot, ...s.rainPot },
+    raffle: { ...DEFAULT_PROMOS.raffle, ...s.raffle },
     chat: { ...DEFAULT_PROMOS.chat, ...s.chat },
     refRate: s.refRate ?? DEFAULT_PROMOS.refRate,
     originalsX: s.originalsX ?? DEFAULT_PROMOS.originalsX,
@@ -116,6 +125,15 @@ export function validatePromos(p: Promos): Promos {
   num(p.rain.seats, 1, 500, 'Rain winners');
   num(p.rain.windowSec, 15, 600, 'Rain join time (seconds)');
   if (typeof p.rain.activeOnly !== 'boolean' || typeof p.rain.verifiedOnly !== 'boolean' || typeof p.rain.oneAccountPerDevice !== 'boolean') bad('Rain eligibility');
+  const rf = p.raffle;
+  if (typeof rf.enabled !== 'boolean' || typeof rf.freeTicket !== 'boolean') bad('Raffle on/off');
+  num(rf.prizeUsd, 0, 10_000_000, 'Raffle prize pool');
+  num(rf.winners, 1, 1000, 'Raffle winners');
+  num(rf.perTicketUsd, 1, 1_000_000, 'Raffle wager per ticket');
+  num(rf.drawDow, 0, 6, 'Raffle draw day');
+  num(rf.drawHour, 0, 23, 'Raffle draw hour');
+  num(rf.maxTickets, 0, 100_000, 'Raffle ticket cap');
+  if (![rf.winners, rf.drawDow, rf.drawHour, rf.maxTickets].every(Number.isInteger)) bad('Raffle winners, draw day, hour and cap must be whole numbers');
   const rp = p.rainPot;
   if (typeof rp.enabled !== 'boolean') bad('Rain Pot on/off');
   num(rp.everyMin, 15, 1440, 'Rain Pot interval');
@@ -125,6 +143,8 @@ export function validatePromos(p: Promos): Promos {
   num(rp.seedUsd, 0, 1_000_000, 'Rain Pot seed');
   num(rp.winPct, 0.01, 1, 'Rain Pot share of entrants who win');
   num(rp.maxWinners, 1, 5000, 'Rain Pot most winners');
+  num(rp.atMin, 0, rp.everyMin - 1, 'Rain Pot opening minute');
+  if (!Number.isInteger(rp.atMin)) bad('Rain Pot opening minute must be a whole number');
   num(p.refRate, 0, 0.05, 'Referral rate');
   num(p.originalsX, 1, 10, 'Originals VIP multiplier');
   const ch = p.chat;

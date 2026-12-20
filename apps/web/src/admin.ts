@@ -116,6 +116,7 @@ const ICON: Record<string, string> = {
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
   bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  ticket: '<path d="M4.5 5.5h15a2 2 0 0 1 2 2v2.2a2.3 2.3 0 0 0 0 4.6v2.2a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-2.2a2.3 2.3 0 0 0 0-4.6V7.5a2 2 0 0 1 2-2z"/><path d="M15.5 6v2M15.5 11v2M15.5 16v2"/>',
   rain: '<path d="M4 12a8 8 0 0116 0z"/><path d="M12 12v6a2 2 0 01-4 0M7 21l-1 1M17 17l-1 2M20 13l-1 2"/>',
   pulse: '<circle cx="12" cy="12" r="2.2"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9M4.6 4.6a10.5 10.5 0 000 14.8M19.4 4.6a10.5 10.5 0 010 14.8"/>',
   gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M3.5 13h17M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
@@ -138,7 +139,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'lobby', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain']] },
+  { id: 'marketing', label: 'Marketing', icon: 'gift', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -2120,6 +2121,7 @@ async function route() {
     else if (page === 'emails') await emailsPage(id);
     else if (page === 'promocodes') await promoCodesPage();
     else if (page === 'rain') await rainPage();
+    else if (page === 'raffle') await rafflePage();
     else if (page === 'chatsafety') await chatSafetyPage();
     else if (page === 'content') await contentPage();
     else if (page === 'seo') await seoPage();
@@ -3146,7 +3148,7 @@ const P_ACTIONS: Record<string, string> = {
   'player.signOut': 'Signed out everywhere by staff', 'freeRounds.grant': 'Free spins given', 'wallet.refund': 'Refunded by staff', 'player.deviceOk': 'Shared device checked: looks fine',
   'chat.mute': 'Muted in chat', 'chat.unmute': 'Unmuted in chat', 'chat.autoMute': 'Muted in chat automatically (spam)', 'chat.blocked': 'Chat message stopped',
 };
-const BONUS_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'daily-bonus': 'Daily Bonus', 'daily-reload': 'Daily Reload', 'weekly-bonus': 'Weekly Cash Drop', 'monthly-bonus': 'Monthly Cash Drop', 'level-up': 'Level-up', commission: 'Referral commission', race: 'Daily Race', rain: 'Chat rain', mission: 'Missions', chest: 'Mission chest' };
+const BONUS_NAMES: Record<string, string> = { rakeback: 'Rakeback', 'daily-bonus': 'Daily Bonus', 'daily-reload': 'Daily Reload', 'weekly-bonus': 'Weekly Cash Drop', 'monthly-bonus': 'Monthly Cash Drop', 'level-up': 'Level-up', commission: 'Referral commission', race: 'Daily Race', rain: 'Chat rain', raffle: 'Weekly Raffle', mission: 'Missions', chest: 'Mission chest' };
 const TX_NAMES: Record<string, string> = { bet: 'Bet', win: 'Win', rollback: 'Refund', deposit: 'Deposit', adjust: 'Credit / adjustment', pack: 'Booster pack', packSell: 'Pack sold back' };
 
 /** a yes/no question in the back office's own dialog (never the browser's) */
@@ -4016,7 +4018,7 @@ const JOB_INFO: Record<string, [string, string, string]> = {
   verify: ['Chain check', 'Every 6 h', 'Recomputes every hash in the audit trail and money ledger to prove no entry was edited or removed.'],
   webhooks: ['Webhooks', 'Every 5 s', 'Sends queued events to each operator’s webhook (and the CRM), retrying with back-off.'],
   payments: ['Deposits', 'Every 3 s', 'Counts confirmations on deposits on their way and credits the ones the network or bank has confirmed.'],
-  rain: ['Chat rain', 'Every 2 s', 'Draws each rain when its timer ends: random winners share the pot, paid to their balances.'],
+  rain: ['Chat rain and raffle', 'Every 2 s', 'Draws each rain when its timer ends (random winners share the pot), and the Weekly Raffle on time, with a note to ticket holders 5 minutes before. Paid to balances.'],
   events: ['Event tidy-up', 'Every 6 h', 'Keeps the player event stream to 90 days. Player profiles keep their totals for good.'],
 };
 
@@ -4776,8 +4778,9 @@ type Promos = {
   rewards: { dailyBonus: number; dailyReload: number; weeklyPct: number; weeklyCap: number; monthlyPct: number; monthlyCap: number };
   tiers: Record<string, { rakeback: number; levelUp: number; min?: number }>;
   race: { poolUsd: number; paid: number };
+  raffle: { enabled: boolean; prizeUsd: number; winners: number; perTicketUsd: number; freeTicket: boolean; drawDow: number; drawHour: number; maxTickets: number };
   rain: { enabled?: boolean; everyMin: number; poolUsd: number; seats: number; windowSec: number; activeOnly: boolean; verifiedOnly: boolean; oneAccountPerDevice: boolean };
-  rainPot: { enabled: boolean; everyMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
+  rainPot: { enabled: boolean; everyMin: number; atMin: number; windowMin: number; entryUsd: number; seedUsd: number; winPct: number; maxWinners: number };
   refRate: number;
   originalsX: number;
   phone: { enabled: boolean; amountUsd: number };
@@ -4887,6 +4890,7 @@ async function promosPage() {
         <p class="muted small">The bigger rain, paid to enter. The casino seeds the pot, every entry adds to it, and a share of entrants win it in equal parts when the timer ends. Same eligibility as the free rain.</p>
         <div class="pgrid">
           <label>Every (minutes)${n('everyMin', pr.rainPot.everyMin, '1')}</label>
+          <label>Opens at (minutes past)${n('atMin', pr.rainPot.atMin ?? 30, '1')}</label>
           <label>Open to enter (minutes)${n('windowMin', pr.rainPot.windowMin, '1')}</label>
           <label>Entry (USD)${n('entryUsd', pr.rainPot.entryUsd)}</label>
           <label>Casino seed (USD)${n('seedUsd', pr.rainPot.seedUsd, '1')}</label>
@@ -5002,7 +5006,7 @@ async function promosPage() {
       else if (k === 'tiers') patch = { tiers: Object.fromEntries(TIER_NAMES.map(([id]) => [id, { rakeback: num(`${id}.rakeback`) / 100, levelUp: id === 'none' ? 0 : num(`${id}.levelUp`), min: num(`${id}.min`) }])) };
       else if (k === 'race') patch = { race: { poolUsd: num('poolUsd'), paid: num('paid') } };
       else if (k === 'rain') patch = { rain: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowSec: num('windowSec'), poolUsd: num('poolUsd'), seats: num('seats'), activeOnly: fd.get('activeOnly') === 'on', verifiedOnly: fd.get('verifiedOnly') === 'on', oneAccountPerDevice: fd.get('oneAccountPerDevice') === 'on' } };
-      else if (k === 'rainPot') patch = { rainPot: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), windowMin: num('windowMin'), entryUsd: num('entryUsd'), seedUsd: num('seedUsd'), winPct: num('winPct') / 100, maxWinners: num('maxWinners') } };
+      else if (k === 'rainPot') patch = { rainPot: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, everyMin: num('everyMin'), atMin: num('atMin'), windowMin: num('windowMin'), entryUsd: num('entryUsd'), seedUsd: num('seedUsd'), winPct: num('winPct') / 100, maxWinners: num('maxWinners') } };
       else if (k === 'refRate') patch = { refRate: num('refRate') / 100 };
       else if (k === 'phone') patch = { phone: { enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked, amountUsd: num('amountUsd') } };
       else patch = { originalsX: num('originalsX') };
@@ -5278,17 +5282,18 @@ async function chatSafetyPage() {
 /** Chat rain: every draw (who joined, who won, the fair seed) and a button to start one now */
 async function rainPage() {
   title('Chat rain');
-  const [rows, pr] = await Promise.all([call<RainRow[]>('rains', { limit: 100 }), call<Promos>('promos')]);
+  type Slot = { open: boolean; opensAt: number; closesAt: number; next: number; entrants: number };
+  const [rows, pr, now] = await Promise.all([call<RainRow[]>('rains', { limit: 100 }), call<Promos>('promos'), call<{ house?: Slot; pot?: Slot }>('rainNow').catch(() => ({}) as { house?: Slot; pot?: Slot })]);
   const w = can('marketing:write');
   const houseOn = pr.rain.enabled !== false, potOn = pr.rainPot.enabled;
   // what players see in the chat right now: the two rains on a timer, each with its schedule and a switch
-  const nextAt = (everyMin: number) => Math.ceil(Date.now() / (everyMin * 60_000)) * everyMin * 60_000;
-  const openOf = (kind: string) => rows.find((r) => r.kind === kind && r.status === 'open' && r.closesAt > Date.now());
+  const hm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const running = (kind: 'house' | 'pot', on: boolean, title: string, what: string) => {
-    const o = openOf(kind);
+    const o = now[kind];
+    const isOpen = !!o?.open && o.closesAt > Date.now();
     return `<div class="card rn-card"><div class="card-h"><h2>${title}</h2>${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-rain-on="${kind}" ${on ? 'checked' : ''}><i></i></span><span>${on ? 'On' : 'Off'}</span></label>` : `<span class="pill ${on ? 's-open' : ''}">${on ? 'On' : 'Off'}</span>`}</div>
       <p class="muted small">${what}</p>
-      <p class="rn-now">${!on ? 'Off: players don’t see it.' : o ? `<span class="pill s-open">open now</span> ${o.entrants.length} joined, closes ${new Date(o.closesAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : `Next one opens at <b>${new Date(nextAt(kind === 'pot' ? pr.rainPot.everyMin : pr.rain.everyMin)).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</b>`}</p></div>`;
+      <p class="rn-now">${!on ? 'Off: players don’t see it.' : !o ? '' : isOpen ? `<span class="pill s-open">open now</span> ${o.entrants} joined, closes ${hm(o.closesAt)}` : `Next one opens at <b>${hm(o.next)}</b>`}</p></div>`;
   };
   const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   const drawn = rows.filter((r) => r.status === 'drawn');
@@ -5297,8 +5302,8 @@ async function rainPage() {
   page(`
     <div class="page-h"><p class="muted">Two rains run in the chat on their own timers: the free <b>Chat Rain</b> and the paid <b>Rain Pot</b>. Players join while one is open; when the timer ends, winners are picked at random and share the pot. Each draw is provably fair. Change amounts and timing on <a class="lnk" href="#/promos">Promotions &amp; VIP</a>.</p></div>
     <div class="rn-grid">
-      ${running('house', houseOn, 'Chat Rain', `Free to join. <b>$${pr.rain.poolUsd}</b> every <b>${pr.rain.everyMin} minutes</b>, open for ${pr.rain.windowSec} seconds, up to <b>${pr.rain.seats}</b> winners share it.`)}
-      ${running('pot', potOn, 'Rain Pot', `<b>$${pr.rainPot.entryUsd}</b> to enter. We seed <b>$${pr.rainPot.seedUsd}</b> every <b>${pr.rainPot.everyMin} minutes</b> and every entry adds to it; open for ${pr.rainPot.windowMin} minutes, 1 in ${Math.round(1 / pr.rainPot.winPct)} entrants win.`)}
+      ${running('house', houseOn, 'Chat Rain', `Free to join. <b>$${pr.rain.poolUsd}</b> every <b>${pr.rain.everyMin} minutes</b>, open for ${pr.rain.windowSec} seconds, up to <b>${pr.rain.seats}</b> winners share it.${potOn ? ' Skipped while the Rain Pot is on, and 5 minutes either side, so they never bunch up.' : ''}`)}
+      ${running('pot', potOn, 'Rain Pot', `<b>$${pr.rainPot.entryUsd}</b> to enter. We seed <b>$${pr.rainPot.seedUsd}</b> every <b>${pr.rainPot.everyMin} minutes</b>, opening at <b>:${String(pr.rainPot.atMin ?? 0).padStart(2, '0')}</b>, and every entry adds to it; open for ${pr.rainPot.windowMin} minutes, 1 in ${Math.round(1 / pr.rainPot.winPct)} entrants win.`)}
     </div>
     <section class="kpis kpis4">
       <div class="kpi"><span>Draws</span><b>${drawn.length}</b></div>
@@ -5351,6 +5356,90 @@ async function rainPage() {
     } catch (er) {
       toast(errMsg(er), 'err');
     }
+  });
+}
+
+type RaffleRow = { id: string; no: number; day: string; opensAt: number; drawAt: number; status: 'open' | 'drawn'; prizeUsd: number; winners: number; perTicketUsd: number; sold: number; players?: number; serverSeedHash: string; serverSeed?: string; results?: { ticket: number; playerId: string; name: string; amountUsd: number; paid: boolean }[]; drawnAt?: number };
+const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Marketing → Weekly Raffle: on or off, the settings, this week's draw and who holds the most tickets, and past draws */
+async function rafflePage() {
+  title('Weekly Raffle');
+  const [rows, pr, now] = await Promise.all([
+    call<RaffleRow[]>('raffles', { limit: 30 }),
+    call<Promos>('promos'),
+    call<{ draw: RaffleRow; players: number; free: number; top: { playerId: string; name: string; tickets: number; free: boolean }[] }>('raffleNow'),
+  ]);
+  const w = can('marketing:write');
+  const rf = pr.raffle;
+  const d = now.draw;
+  const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  const at = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const drawn = rows.filter((r) => r.status === 'drawn');
+  const paid = drawn.reduce((a, r) => a + (r.results ?? []).filter((x) => x.paid).reduce((b, x) => b + x.amountUsd, 0), 0);
+  const each = rf.winners ? Math.floor((rf.prizeUsd / rf.winners) * 100) / 100 : 0;
+  page(`
+    <div class="page-h"><p class="muted">Every player gets a free ticket a week${rf.freeTicket ? '' : ' (off)'} and one more for every <b>${usd(rf.perTicketUsd)}</b> they wager. <b>${rf.winners}</b> tickets are drawn every <b>${DOW[rf.drawDow]}</b> at <b>${String(rf.drawHour).padStart(2, '0')}:00 UTC</b> and win <b>${usd(each)}</b> each, paid to their balance. Five minutes before, players get a note and a toast to watch it live; winners and ticket holders get a notification and an email after. Provably fair.</p>
+      <div class="row-btns">${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-rf-on ${rf.enabled ? 'checked' : ''}><i></i></span><span>${rf.enabled ? 'On' : 'Off'}</span></label><button class="btn sm" data-rf-set>Settings</button>` : `<span class="pill ${rf.enabled ? 's-open' : ''}">${rf.enabled ? 'On' : 'Off'}</span>`}</div></div>
+    <section class="kpis kpis4">
+      <div class="kpi"><span>Draw #${d.no}</span><b>${at(d.drawAt)}</b></div>
+      <div class="kpi"><span>Tickets this week</span><b>${d.sold.toLocaleString('en-US')}</b></div>
+      <div class="kpi"><span>Players in</span><b>${now.players.toLocaleString('en-US')}</b><small class="muted">${now.free} claimed the free ticket</small></div>
+      <div class="kpi"><span>Paid to winners</span><b>${usd(Math.round(paid * 100) / 100)}</b><small class="muted">${drawn.length} draw${drawn.length === 1 ? '' : 's'}</small></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Most tickets this week</h2><span class="muted small">Draw #${d.no}, ${usd(d.prizeUsd)} across ${d.winners} tickets</span></div>
+      ${now.top.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Player</th><th class="r">Tickets</th><th>Free ticket</th></tr></thead><tbody>
+        ${now.top.map((x) => `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.playerId)}">${esc(x.name)}</a></td><td class="r">${x.tickets}</td><td>${x.free ? 'Claimed' : '<span class="muted">No</span>'}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty small">No tickets yet this week.</div>'}
+    </div>
+    <div class="card"><div class="card-h"><h2>Draws</h2><span class="muted small">Newest first</span></div>
+      ${rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Draw</th><th>When</th><th class="r">Tickets</th><th class="r">Players</th><th class="r">Prize</th><th>Winning tickets</th><th>Status</th><th>Fair seed</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr><td>#${r.no}</td><td class="nowrap">${at(r.drawAt)}</td><td class="r">${r.sold.toLocaleString('en-US')}</td><td class="r">${r.players ?? '—'}</td><td class="r">${usd(r.prizeUsd)}</td>
+          <td class="small">${r.results?.length ? r.results.map((x) => `<span title="Ticket Nº ${String(x.ticket).padStart(6, '0')}${x.paid ? '' : ' (not paid)'}">${esc(x.name)}</span>`).join(', ') : '—'}</td>
+          <td>${r.status === 'open' ? (r.drawAt > Date.now() ? '<span class="pill s-open">open</span>' : '<span class="pill">drawing</span>') : '<span class="pill s-closed">drawn</span>'}</td>
+          <td class="mono small" title="Hash ${esc(r.serverSeedHash)}">${r.serverSeed ? esc(r.serverSeed.slice(0, 12)) + '…' : esc(r.serverSeedHash.slice(0, 12)) + '… (hash)'}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty small">No draws yet. This week’s is made the first time a player opens the raffle.</div>'}
+    </div>`);
+  $('[data-rf-on]')?.addEventListener('change', async (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    try {
+      await call('updatePromos', { patch: { raffle: { ...rf, enabled: on } } });
+      toast(`Weekly Raffle is ${on ? 'on' : 'off'}`, 'ok');
+      void rafflePage();
+    } catch (er) {
+      (e.target as HTMLInputElement).checked = !on;
+      toast(errMsg(er), 'err');
+    }
+  });
+  $('[data-rf-set]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<form class="sx" data-rfs>
+      <div class="lo sx-head"><span class="lo-ic">${ic('ticket')}</span><h2>Weekly Raffle</h2><p>Changes apply to this week’s draw straight away.</p></div>
+      <section class="sx-group">
+        <label class="sx-row"><span class="sx-t"><b>Prize pool</b><small>Shared equally by the winning tickets</small></span><span class="sx-in pre"><input name="prizeUsd" type="number" min="0" step="1" value="${rf.prizeUsd}"><i>$</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Winning tickets</b><small>How many tickets are drawn</small></span><span class="sx-in"><input name="winners" type="number" min="1" max="1000" step="1" value="${rf.winners}"></span></label>
+        <label class="sx-row"><span class="sx-t"><b>A ticket for every</b><small>Real-money wager in the week</small></span><span class="sx-in pre"><input name="perTicketUsd" type="number" min="1" step="1" value="${rf.perTicketUsd}"><i>$</i></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Most tickets a player</b><small>From wagering, per week (0: no limit)</small></span><span class="sx-in"><input name="maxTickets" type="number" min="0" step="1" value="${rf.maxTickets}"></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Free ticket every week</b><small>Players with a confirmed email claim it</small></span><span class="sw"><input type="checkbox" name="freeTicket" ${rf.freeTicket ? 'checked' : ''}><i></i></span></label>
+      </section>
+      <section class="sx-group">
+        <label class="sx-row"><span class="sx-t"><b>Draw day</b></span><span class="sx-sel"><select name="drawDow">${DOW.map((n, i) => `<option value="${i}" ${rf.drawDow === i ? 'selected' : ''}>${n}</option>`).join('')}</select></span></label>
+        <label class="sx-row"><span class="sx-t"><b>Draw time</b><small>UTC (${String((rf.drawHour + 1) % 24).padStart(2, '0')}:00 in Madrid in winter)</small></span><span class="sx-sel"><select name="drawHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${rf.drawHour === h ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></span></label>
+      </section>
+      <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">Save</button></div></form>`);
+    panel.classList.add('sx-panel');
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-rfs]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget as HTMLFormElement;
+      const n = (k: string) => Number((f.elements.namedItem(k) as HTMLInputElement).value);
+      try {
+        await call('updatePromos', { patch: { raffle: { ...rf, prizeUsd: n('prizeUsd'), winners: n('winners'), perTicketUsd: n('perTicketUsd'), maxTickets: n('maxTickets'), freeTicket: (f.elements.namedItem('freeTicket') as HTMLInputElement).checked, drawDow: n('drawDow'), drawHour: n('drawHour') } } });
+        close();
+        toast('Saved', 'ok');
+        void rafflePage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
   });
 }
 

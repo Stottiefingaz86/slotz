@@ -739,6 +739,53 @@ export interface RainDrop {
   createdBy?: string;
 }
 
+/**
+ * A week of the Weekly Raffle. Tickets are numbered 1, 2, 3… in the order they're given out; at `drawAt` the
+ * `winners` tickets with the lowest HMAC(serverSeed, drawId:ticket) win an equal share of the prize (provably
+ * fair: the seed's hash is shown all week and the seed after the draw).
+ */
+export interface RaffleDraw {
+  id: string;
+  operatorId: string;
+  /** the draw's number (#1, #2…) */
+  no: number;
+  /** the draw's date, yyyy-mm-dd (UTC) */
+  day: string;
+  opensAt: number;
+  drawAt: number;
+  status: 'open' | 'drawn';
+  prizeUsd: number;
+  winners: number;
+  perTicketUsd: number;
+  /** tickets given out so far: the last ticket's number */
+  sold: number;
+  serverSeed: string;
+  serverSeedHash: string;
+  /** five minutes before the draw: players were told it's about to happen */
+  calledAt?: number;
+  results?: { ticket: number; playerId: string; name: string; amountUsd: number; paid: boolean }[];
+  players?: number;
+  drawnAt?: number;
+}
+
+/** One player's tickets in one draw */
+export interface RaffleEntry {
+  /** `<drawId>:<playerId>` */
+  id: string;
+  operatorId: string;
+  playerId: string;
+  /** the draw's date (its id's day), to list a draw's entries */
+  day: string;
+  drawId: string;
+  /** the free ticket was claimed */
+  free: boolean;
+  tickets: number[];
+  /** how many tickets the player has seen revealed (the pop-up shows the rest) */
+  seen: number;
+  at: number;
+  updatedAt: number;
+}
+
 /** Money moving through a payment method: a deposit is pending until the network (confirmations) or the bank approves it */
 export interface Payment {
   id: string;
@@ -1151,7 +1198,7 @@ export interface StaffMessage {
   /** the staff member who sent it (system:tip, system:mention for player-to-player notes) */
   by: string;
   /** what kind of note it is in the player's bell: a team message, a tip, a chat mention */
-  kind?: 'team' | 'tip' | 'mention';
+  kind?: 'team' | 'tip' | 'mention' | 'raffle';
   /** email: waiting for the email provider, or no address on the account */
   email?: { to?: string; status: 'queued' | 'sent' | 'failed' | 'no-email' };
 }
@@ -1250,6 +1297,8 @@ export interface Collections {
   profiles: PlayerProfile;
   payments: Payment;
   rains: RainDrop;
+  raffles: RaffleDraw;
+  raffleEntries: RaffleEntry;
   creds: Credential;
   devices: DeviceSeen;
   messages: StaffMessage;
