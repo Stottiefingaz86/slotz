@@ -7,6 +7,14 @@ export class Sound {
   private t = 0;
   on = false;
 
+  constructor() {
+    // phones only let audio start when a touch ends, so (re)start it there: scratching alone never counts
+    const wake = () => {
+      if (this.on) void this.ensure()?.resume();
+    };
+    for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, wake, { capture: true, passive: true });
+  }
+
   private ensure() {
     if (this.ctx || !this.on) return this.ctx;
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

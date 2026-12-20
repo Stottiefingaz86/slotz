@@ -47,8 +47,8 @@ export class GameAudio {
         for (const [k, url] of Object.entries(files)) if (!index?.[k]) this.raw.set(k, get(url));
       });
     const unlock = () => this.start();
-    window.addEventListener('pointerdown', unlock, { capture: true });
-    window.addEventListener('keydown', unlock, { capture: true });
+    // phones only let audio start when a touch ends (pointerup, touchend, click); a touch starting doesn't count
+    for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden) void this.ctx.suspend();

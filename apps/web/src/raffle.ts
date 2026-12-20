@@ -124,21 +124,31 @@ const slot = (next?: string) => `<div class="rtk-slot${next ? ' next' : ''}"><sp
 
 let revealing = false;
 let toastedFresh = '';
+/** tickets earned from play: a toast, never a pop-up (the full reveal is kept for claiming the free ticket) */
 function revealSoon(fresh: number[]) {
   if (revealing) return;
-  // one pop-up at a time, and never over a game: a toast that opens it instead
-  if (c.playing() || document.querySelector('.modal')) {
-    const key = fresh.join(',');
-    if (toastedFresh === key) return;
-    toastedFresh = key;
-    c.toast(fresh.length === 1 ? `Ticket Nº ${pad(fresh[0]!)} is in this week’s draw.` : `${fresh.length} new tickets are in this week’s draw.`, 'ok', {
-      title: fresh.length === 1 ? 'Raffle ticket unlocked' : `${fresh.length} raffle tickets unlocked`,
-      ms: 9000,
-      action: { label: 'Reveal', run: () => void openUnlock(fresh) },
-    });
-    return;
-  }
-  void openUnlock(fresh);
+  const key = fresh.join(',');
+  if (toastedFresh === key) return;
+  toastedFresh = key;
+  const n = fresh.length;
+  play('coin_land', { gain: 0.6 });
+  c.toast(n === 1 ? `Ticket #${pad(fresh[0]!)} is in this week’s draw.` : `Tickets #${pad(fresh[0]!)} to #${pad(fresh[n - 1]!)} are in this week’s draw.`, 'ok', {
+    title: n === 1 ? 'Raffle ticket unlocked' : `${n} raffle tickets unlocked`,
+    ms: 7000,
+    action: c.playing() ? undefined : { label: 'My tickets', run: () => c.go() },
+  });
+  // seen: it won't be announced again
+  const upTo = info?.me?.tickets.length ?? 0;
+  void c.call('raffleSeen', { upTo }).then(() => {
+    if (info?.me) info.me.fresh = [];
+  }).catch(() => undefined);
+}
+/** a bet was just placed: look again shortly, so a ticket earned by it shows up within seconds, not at the next poll */
+let nudgeT: ReturnType<typeof setTimeout> | undefined;
+export function nudge() {
+  if (!info?.enabled || !c.real()) return;
+  clearTimeout(nudgeT);
+  nudgeT = setTimeout(() => void load(), 2500);
 }
 // ------------------------------------------------------------------ the reveals, on the booster packs' stage
 /** the drum's length and where the real ticket sits (as the packs' reel) */
@@ -560,7 +570,7 @@ function clock(ms: number) {
 
 // ------------------------------------------------------------------ the page
 /** the banner's painted art (art/banners, 960 × 400, art on the right) */
-const RAFFLE_ART = 'art/banners/missions.jpg';
+const RAFFLE_ART = 'art/banners/raffle.jpg';
 let resAt = 0;
 let resAll = false;
 const usdK = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : usd(n));

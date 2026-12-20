@@ -7,7 +7,7 @@ import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
 import { card as tourCard, gameBlock as tourBlock, homeCard as tourHome, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
-import { drawTag as raffleTag, initRaffle, load as loadRaffle, openDraw as openRaffleDraw, page as rafflePage } from './raffle.js';
+import { drawTag as raffleTag, initRaffle, load as loadRaffle, openDraw as openRaffleDraw, page as rafflePage, nudge as raffleNudge } from './raffle.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -1732,7 +1732,7 @@ const PROMOS: Promo[] = [
   { id: 'refer', title: 'Refer-A-Friend', sub: 'Earn on every bet your friends place', art: 'art/banners/race.jpg', glyph: 'megaphone', ends: 'always', go: 'data-refer' },
   { id: 'rakeback', title: 'Rakeback', sub: 'A share of every bet back, ready when you are', art: 'art/banners/rewards.jpg?v=3', ends: 'always', go: 'data-rewards' },
   { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'art/banners/race.jpg', glyph: 'races', ends: 'day', go: 'data-view="races"' },
-  { id: 'raffle', title: 'Weekly Raffle', sub: 'A free ticket every week, more as you play. Golden tickets win cash', art: 'art/banners/race.jpg', glyph: 'ticket', ends: 'draw', go: 'data-view="raffle"' },
+  { id: 'raffle', title: 'Weekly Raffle', sub: 'A free ticket every week, more as you play. Winning tickets are drawn live', art: 'art/banners/raffle.jpg', ends: 'draw', go: 'data-view="raffle"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'art/banners/tournaments.jpg?v=1', ends: 'always', go: 'data-view="tournaments"' },
   { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
@@ -2298,6 +2298,7 @@ function vipMatch() {
  *  game of the week (art in art/banners/) */
 const HOME_BANNERS: Banner[] = [
   { id: 'welcome', on: true, kind: 'custom', title: '50 free spins', sub: 'On your first $20 deposit', image: 'art/banners/welcome.jpg', cta: 'Get the bonus', link: 'view:welcome' },
+  { id: 'raffle', on: true, kind: 'custom', title: 'Weekly Raffle', sub: 'A free ticket every week, drawn live', image: 'art/banners/raffle.jpg', cta: 'Get my ticket', link: 'view:raffle' },
   { id: 'vip-match', on: true, kind: 'custom', title: 'VIP Match', sub: 'VIP elsewhere? We match it', image: 'art/banners/vip-match.jpg?v=2', cta: 'Match my level', link: 'view:vip-match' },
   { id: 'rewards', on: true, kind: 'custom', title: 'Rakeback on every bet', sub: 'Claim it any time', image: 'art/banners/rewards.jpg?v=3', cta: 'Open Rewards', link: 'view:rewards' },
   { id: 'missions', on: true, kind: 'custom', title: 'Daily Missions', sub: 'A new one every day', image: 'art/banners/missions.jpg?v=2', cta: 'Today\u2019s mission', link: 'view:missions' },
@@ -4440,6 +4441,8 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       // every wager moves the VIP bars (card, menu, side nav) while you play
       clearTimeout(vipSoon);
       vipSoon = window.setTimeout(() => void loadLoyalty(), 400);
+      // and may have earned a raffle ticket
+      raffleNudge();
     }
   };
   window.addEventListener('message', onMsg);
@@ -4588,7 +4591,11 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
         ov.querySelector('.pb[data-pl-info]')?.classList.add('on');
         const sheet = ov.querySelector<HTMLElement>('.pl-info')!;
         const tabs = ov.querySelector<HTMLElement>('.pl-tabs');
-        requestAnimationFrame(() => (sheet.scrollTop = tabs ? tabs.offsetTop - 8 : 0));
+        // the tabs come to rest just under the sheet's handle (it stays pinned at the top and would cover them)
+        requestAnimationFrame(() => {
+          const head = ov.querySelector<HTMLElement>('.pl-info-h')?.offsetHeight ?? 44;
+          sheet.scrollTop = tabs ? Math.max(0, sheet.scrollTop + tabs.getBoundingClientRect().top - sheet.getBoundingClientRect().top - head - 4) : 0;
+        });
         return;
       }
       ov.querySelector('.pl-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

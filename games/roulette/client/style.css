@@ -670,9 +670,18 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
   .board.tall [data-k="low"] { border-radius: 12px 0 0 0 !important; }
   .board.tall [data-k="high"] { border-radius: 0 0 0 12px !important; }
   .board.tall [data-k="col:3"] { border-radius: 0 0 12px 0 !important; }
-  .board.tall .bchip { width: 26px; }
-  .board.tall .bchip span { font-size: 9px; }
-  .board.tall .ghost { width: 24px; }
+  /* chips fit inside a row (27px) and never cover what they're on: a number's chip sits to its right with the number
+     moved left; an outside bet's chip sits under its label; splits and corners sit on the lines as on a real table */
+  .board.tall .bchip { width: 21px; box-shadow: 0 2px 0 var(--d), 0 3px 6px rgba(0,0,0,.45); }
+  .board.tall .bchip span { font-size: 8px; }
+  .board.tall .bchip::before { inset: 16%; }
+  .board.tall .bchip.k-n { margin-left: 18px; }
+  .board.tall .bchip.k-out { margin-top: 13px; }
+  .board.tall .bchip.k-sv { margin-left: -24px; }
+  .board.tall .cell > span { transition: translate .16s ease; }
+  .board.tall .cell.num.has > span, .board.tall .cell.col.has > span { translate: -15px 0; }
+  .board.tall .cell.out:not(.col).has > span { translate: 0 -11px; }
+  .board.tall .ghost { width: 21px; }
   .tablewrap .tip { display: none; }
   /* the wheel: out of the way while betting, over the table while it spins */
   .wheelwrap { position: absolute !important; left: 50%; top: 48%; z-index: 7; width: min(74vw, 300px) !important; translate: -50% -50%; pointer-events: none;
@@ -692,8 +701,15 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
   .rl .field.tot b { font-size: 15px; }
   .rl .field.tot button { width: 34px; height: 34px; }
   .foot { margin-top: 4px !important; padding: 4px 2px 8px !important; gap: 12px !important; }
-  .rl .recent { top: 58px !important; right: 12px; }
-  .rl .recent .chip:nth-child(n+5) { display: none; }
+  /* the Spin button already shows the total, so this box is just halve and double; Clear is beside Spin */
+  .rl .field.tot b { display: none; }
+  .rl .field.tot { padding: 4px !important; gap: 4px; }
+  .rl .rack { justify-content: space-between !important; padding-right: 4px; }
+  .foot [data-clear] { display: none; }
+  /* last numbers: in the empty corner beside zero, not on top of it */
+  .rl .recent { top: 58px !important; left: 10px !important; right: auto !important; gap: 4px; }
+  .rl .recent .chip { width: 40px; height: 26px; font-size: 12px; }
+  .rl .recent .chip:nth-child(n+4) { display: none; }
 }
 /* touch aiming: the bet under the finger, named above it */
 .aim { position: absolute; z-index: 30; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 16px); padding: 7px 12px 7px 7px; border-radius: 999px;

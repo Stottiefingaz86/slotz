@@ -6216,3 +6216,5 @@ body.rail .sn-row.is-soon .soon-tag { display: none; }
 .wn-body .lo-btns { margin-top: 8px; }
 @media (max-width: 767px) { .modal-panel.wn-panel:has(> .sheet-grip) { padding-top: 0 !important; } .wn-panel > .sheet-grip { position: absolute; top: 0; left: 0; right: 0; z-index: 3; background: transparent !important; } }
 @media (prefers-reduced-motion: reduce) { .modal.open .modal-panel.wn-panel, .wn-art img, .wn-art::after { animation: none; } }
+/* phones: the live stats card is solid (no blur behind it on phones, so a see-through card showed the game through its chart) */
+@media (max-width: 767px) { .player:not(.mini) .pl-live:not([hidden]) { background: #14181c !important; } }

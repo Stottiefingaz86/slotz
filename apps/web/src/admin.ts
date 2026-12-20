@@ -5472,7 +5472,7 @@ async function newsPage() {
   const news = [...(ct.news ?? [])].sort((a, b) => b.at - a.at);
   const AUD: Record<NewsItem['audience'], string> = { all: 'Everyone', players: 'Signed-in players', visitors: 'Visitors (not signed in)' };
   const ARTS: [string, string][] = [
-    ['art/banners/missions.jpg', 'Banner: Missions'], ['art/banners/rewards.jpg', 'Banner: Rewards'], ['art/banners/rewards-hot.jpg', 'Banner: Rewards (hot)'], ['art/banners/race.jpg', 'Banner: Race'],
+    ['art/banners/raffle.jpg', 'Banner: Weekly Raffle'], ['art/banners/missions.jpg', 'Banner: Missions'], ['art/banners/rewards.jpg', 'Banner: Rewards'], ['art/banners/rewards-hot.jpg', 'Banner: Rewards (hot)'], ['art/banners/race.jpg', 'Banner: Race'],
     ['art/banners/tournaments.jpg', 'Banner: Tournaments'], ['art/banners/packs.jpg', 'Banner: Booster Packs'], ['art/banners/vip-match.jpg', 'Banner: VIP'], ['art/banners/welcome.jpg', 'Banner: Welcome'],
     ...Object.entries(media.games ?? {}).flatMap(([gid, l]) => l.filter((m) => m.w / m.h >= 1.6).map((m): [string, string] => [m.path, `${gameName(gid)}: ${m.label}`])),
   ];
@@ -5508,7 +5508,7 @@ async function newsPage() {
     if (confirm('Delete this announcement? Players who haven’t seen it won’t get it.')) void save(news.filter((n) => n.id !== id), 'Deleted');
   }));
   const edit = (n?: NewsItem) => {
-    const v: NewsItem = n ?? { id: uid('news'), on: true, title: '', body: '', image: 'art/banners/missions.jpg', cta: 'Take a look', link: 'view:promos', audience: 'all', at: Date.now() };
+    const v: NewsItem = n ?? { id: uid('news'), on: true, title: '', body: '', image: 'art/banners/raffle.jpg', cta: 'Take a look', link: 'view:promos', audience: 'all', at: Date.now() };
     const opt = (val: string, l: string, sel: string) => `<option value="${esc(val)}" ${val === sel ? 'selected' : ''}>${esc(l)}</option>`;
     const { panel, close } = modal(`<form class="sx" data-wns>
       <div class="lo sx-head"><span class="lo-ic">${ic('bolt')}</span><h2>${n ? 'Edit announcement' : 'New announcement'}</h2><p>Shown once to each player as a pop-up with this art, headline and button.</p></div>

@@ -310,12 +310,25 @@ const short = (micros: number) => {
   const v = micros / MICRO;
   return v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v >= 100 ? String(Math.round(v)) : String(+v.toFixed(2));
 };
+/** how a bet's chip sits on its cell: on a number or column (beside the label), on an outside bet (under it), or on a line */
+const chipKind = (key: string) => {
+  if (/^(n|col):/.test(key)) return 'k-n';
+  if (!key.includes(':') || key.startsWith('dozen:')) return 'k-out';
+  // a split between a number and the next one down the table (5 and 8) sits on the line between two rows: to the side, clear of both numbers
+  const [a, b] = key.startsWith('split:') ? key.slice(6).split('-').map(Number) : [0, 0];
+  return a && b! - a === 3 ? 'k-line k-sv' : 'k-line';
+};
+/** the cell a bet's chip sits on, when it sits on one */
+const cellOf = (key: string) => (key.startsWith('n:') ? $(`.cell[data-n="${key.slice(2)}"]`) : $(`.cell[data-k="${key}"]`));
 function drawChips() {
+  // a cell with a chip on it moves its label aside, so the number is never hidden under the chip
+  $$('.cell.has').forEach((c) => c.classList.remove('has'));
+  for (const key of bets.keys()) if (!chipKind(key).startsWith('k-line')) cellOf(key)?.classList.add('has');
   $('[data-chips]').innerHTML = [...bets]
     .map(([key, v]) => {
       const [l, t] = pct(...anchor(key));
       const c = chipFor(v);
-      return `<i class="bchip" data-key="${key}" style="left:${l}%;top:${t}%;--c:${c.c};--d:${c.d};--k:${c.ink}${'e' in c ? ';--e:' + c.e : ''}" title="${NAME(key)} · ${fmt(v)}"><span>${short(v)}</span></i>`;
+      return `<i class="bchip ${chipKind(key)}" data-key="${key}" style="left:${l}%;top:${t}%;--c:${c.c};--d:${c.d};--k:${c.ink}${'e' in c ? ';--e:' + c.e : ''}" title="${NAME(key)} · ${fmt(v)}"><span>${short(v)}</span></i>`;
     })
     .join('');
 }
