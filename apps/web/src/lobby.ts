@@ -2216,9 +2216,9 @@ function renderHero() {
   const img = h.image ? (/^https:\/\//.test(h.image) ? h.image : h.image.replace(/^\//, '')) : '';
   const art = img || (byId('thunder-wheel')?.promo ?? state.games.find((g) => g.status === 'live' && g.promo)?.promo ?? '');
   box.innerHTML = `<div class="hj">
-      ${art ? `<img class="hj-art" src="${esc(art)}" alt="" fetchpriority="high">` : ''}<i class="hj-fade" aria-hidden="true"></i>
+      ${art ? `<img class="hj-art" src="${esc(art)}" alt="" fetchpriority="high">` : ''}<i class="hj-fade" aria-hidden="true"></i>${art ? '<div class="hj-sky" data-hero-storm aria-hidden="true"></div>' : ''}
       <div class="hj-c">
-        <span class="hj-k">${svg('spark')}${esc(h.kicker || state.studio)}</span>
+        <span class="hj-k"><img class="hj-logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">${h.kicker && h.kicker.trim().toLowerCase() !== state.studio.toLowerCase() ? `<em>${esc(h.kicker)}</em>` : ''}</span>
         <h1>${h.title.split('\n').map(esc).join('<br>')}</h1>
         ${h.text ? `<p>${esc(h.text).replace('{race}', raceShort())}</p>` : ''}
         <div class="hj-acts"><button class="lp-btn go big" data-signin="up">${esc(h.cta || 'Register')}</button>
@@ -2227,6 +2227,9 @@ function renderHero() {
       </div>
     </div>`;
   syncHero();
+  // a storm over the art now and then, in Power Monger's colours
+  const hj = box.querySelector<HTMLElement>('[data-hero-storm]');
+  if (hj) stormOn(hj, HERO_STORM);
 }
 function syncHero() {
   const box = $('[data-hero]');
@@ -3124,7 +3127,12 @@ function zagged(a: ZP, b: ZP, jag: number, depth: number): ZP[] {
   return pts;
 }
 const ZAP_COLORS = ['#ffb067', '#ff5a3d', '#ffd29a', '#ff3d6e'];
-function stormOn(card: HTMLElement) {
+/** how a storm looks: bolt colours, the cloud's light, where bolts fall (share of the width) and the gap between them (s) */
+type StormLook = { colors: string[]; cloud: [number, number, number]; core: string; zone: [number, number]; gap: [number, number]; sheet: number };
+const BOOST_STORM: StormLook = { colors: ZAP_COLORS, cloud: [255, 196, 120], core: '#fff2e0', zone: [0.08, 0.92], gap: [0.9, 3.1], sheet: 0.25 };
+/** the home hero: Power Monger's electric blue and violet, in the sky beside the art's character (never across it), now and then */
+const HERO_STORM: StormLook = { colors: ['#8fe3ff', '#b49bff', '#6fd0ff', '#d7c9ff'], cloud: [170, 200, 255], core: '#eef8ff', zone: [0.06, 0.42], gap: [2.4, 6.5], sheet: 0.3 };
+function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
   if (card.dataset.stormOn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   card.dataset.stormOn = '1';
   const cv = document.createElement('canvas');
@@ -3174,9 +3182,9 @@ function stormOn(card: HTMLElement) {
         bolt(p, angle + side * (0.3 + Math.random() * 0.55), length * (0.2 + Math.random() * 0.3) * (1 - at * 0.5), width * 0.5, alpha * 0.65, depth - 1);
       }
     };
-    const x = W * (0.08 + Math.random() * 0.84);
+    const x = W * (look.zone[0] + Math.random() * (look.zone[1] - look.zone[0]));
     bolt({ x, y: -H * 0.02 }, Math.PI / 2 + (Math.random() - 0.5) * 0.45, H * (0.85 + Math.random() * 0.3), base, 1, 3);
-    strikes.push({ segs, x, t: 0, color: ZAP_COLORS[Math.floor(Math.random() * ZAP_COLORS.length)]! });
+    strikes.push({ segs, x, t: 0, color: look.colors[Math.floor(Math.random() * look.colors.length)]! });
     flash.classList.remove('on', 'sheet');
     void flash.offsetWidth;
     flash.classList.add('on');
@@ -3200,7 +3208,7 @@ function stormOn(card: HTMLElement) {
     if (!W || Math.abs(card.getBoundingClientRect().width - W) > 1) size();
     next -= dt;
     if (next <= 0) {
-      if (Math.random() < 0.25) {
+      if (Math.random() < look.sheet) {
         // sheet lightning: the cloud lights up with no bolt to be seen
         flash.classList.remove('on', 'sheet');
         void flash.offsetWidth;
@@ -3211,7 +3219,7 @@ function stormOn(card: HTMLElement) {
         if (Math.random() < 0.45) setTimeout(() => strike(0.7), 140 + Math.random() * 220);
         if (Math.random() < 0.15) setTimeout(() => strike(0.55), 420 + Math.random() * 300);
       }
-      next = 0.9 + Math.random() * 2.2;
+      next = look.gap[0] + Math.random() * (look.gap[1] - look.gap[0]);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -3228,12 +3236,12 @@ function stormOn(card: HTMLElement) {
       // the cloud lights up where the bolt leaves it
       const ca = cloud(s.t);
       if (ca > 0) {
-        const g = ctx.createRadialGradient(s.x, 0, 0, s.x, 0, W * 0.4);
-        g.addColorStop(0, `rgba(255, 196, 120, ${0.5 * ca})`);
-        g.addColorStop(1, 'rgba(255, 140, 60, 0)');
+        const g = ctx.createRadialGradient(s.x, 0, 0, s.x, 0, Math.min(W * 0.4, H * 0.95));
+        g.addColorStop(0, `rgba(${look.cloud.join(', ')}, ${0.5 * ca})`);
+        g.addColorStop(1, `rgba(${look.cloud.join(', ')}, 0)`);
         ctx.globalAlpha = 1;
         ctx.fillStyle = g;
-        ctx.fillRect(0, 0, W, H * 0.6);
+        ctx.fillRect(0, 0, W, H);
       }
       const k = flicker(s.t);
       if (k <= 0) continue;
@@ -3250,7 +3258,7 @@ function stormOn(card: HTMLElement) {
       for (const sg of s.segs) {
         path(sg.pts);
         ctx.globalAlpha = 0.7 * sg.a * k;
-        ctx.strokeStyle = '#fff2e0';
+        ctx.strokeStyle = look.core;
         ctx.lineWidth = sg.w * 4;
         ctx.stroke();
       }
@@ -3273,7 +3281,7 @@ function stormOn(card: HTMLElement) {
   requestAnimationFrame(frame);
 }
 /** start the storm on every boosted card on the page that hasn't got one yet */
-const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElement>('[data-storm="1"]').forEach(stormOn);
+const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElement>('[data-storm="1"]').forEach((el) => stormOn(el));
 /** a banner for Home and Casino: the art (the rakeback coins), the multiplier stamped over it, the name, the countdown */
 function boostCard(b: LobbyBoost) {
   const live = boostLive(b);

@@ -1968,7 +1968,7 @@ function loginView(err = '', keep?: { email: string; password: string; tfa?: boo
     <form class="login-card" data-login>
       <div class="brand"><img class="logo" src="../brand/raw-studio-logo3.png" alt="Raw Studio"><span class="tag">Back office</span></div>
       <h1>Sign in</h1>
-      <p class="lede">Games, operators, players and maths in one place.</p>
+      <p class="lede">Every wager matters.</p>
       <label>Email<input name="email" type="email" autocomplete="username" required value="${esc(keep?.email ?? (demo ? 'owner@slotzi.dev' : ''))}"></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required value="${esc(keep?.password ?? (demo ? 'demo' : ''))}"></label>
       ${keep?.tfa ? '<label>Code from your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></label>' : ''}
