@@ -21,7 +21,7 @@ import { connect, isLiveSite, playerToken, setPlayerToken, setSiteMode, siteMode
 import { gotwOf, type GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
 import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, DEFAULT_HOME, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
-import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, mergeSeo, pageSeo, pathOf, plain, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
+import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, gameSeo, mergeSeo, pageSeo, pathOf, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 /** the lobby content the back office set (banners, Casino carousels); the launch layout until it loads */
 let content: Content = DEFAULT_CONTENT;
 /** the Daily Race's pool and paid places as the back office set them (launch figures until the race has loaded) */
@@ -254,15 +254,7 @@ function currentSeo(): SeoPage | null {
   const g = r && 'game' in r ? gameBySlug(r.game) : undefined;
   if (g) {
     const over = pageSeo(seo, `game-${g.id}`, brandName());
-    const k = kindOf(g);
-    const kind = k === 'scratch' ? 'Scratch card' : k === 'originals' ? 'Original' : 'Slot';
-    const rtp = rtpText(g);
-    const auto: SeoPage = {
-      title: `${g.name} by ${g.studio} | Play ${kind} online at ${brandName()}`,
-      description: `Play ${g.name}, a ${kind.toLowerCase()} by ${g.studio} with ${rtp} RTP. ${plain(g.description ?? '')}`.slice(0, 158),
-      heading: `${g.name}`,
-      body: `${g.description ?? ''}\n\n**${g.name}** is a ${kind.toLowerCase()} by ${g.studio} with an RTP of ${rtp}. You can play it in demo first, then for real money.\n\nMore like this in [${kind === 'Original' ? 'Originals' : kind === 'Scratch card' ? 'Scratch Cards' : 'Slots'}](/${kind === 'Original' ? 'casino/originals' : kind === 'Scratch card' ? 'casino/scratch-cards' : 'casino/slots'}). Read [what RTP means](/guides/what-is-rtp).`,
-    };
+    const auto: SeoPage = gameSeo(g, rtpText(g).replace(/(\.\d*?)0+%$/, '$1%').replace(/\.%$/, '%'), brandName());
     return over ? { ...auto, ...Object.fromEntries(Object.entries(over).filter(([, v]) => v)) } : auto;
   }
   const gd = guideOf(state.view);

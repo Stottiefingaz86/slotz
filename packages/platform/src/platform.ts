@@ -1205,7 +1205,27 @@ export class Platform {
     const changed: Record<string, { from: unknown; to: unknown }> = {};
     for (const k of Object.keys(next) as (keyof Promos)[]) if (JSON.stringify(before[k]) !== JSON.stringify(next[k])) changed[k] = { from: before[k], to: next[k] };
     await this.audit(actor, 'promos.update', 'promos', changed);
+    // a new raffle draw day or time moves the open draw too: to the next time that day and hour comes round
+    // (checked on every save of the raffle's settings, so pressing Save also brings a draw into line with them)
+    if (patch.raffle) await this.raffleReschedule(next, actor);
     return next;
+  }
+  /** move every open draw that hasn't reached its time to the settings' next draw time; its reminders start again */
+  private async raffleReschedule(pr: Promos, actor: string) {
+    const now = this.now();
+    const open = (await this.store.list('raffles', { where: { status: 'open' } as Partial<RaffleDraw>, limit: 20 })) as RaffleDraw[];
+    for (const r0 of open) {
+      await this.withLock('raffle:' + r0.id, async () => {
+        const r = (await this.store.get('raffles', r0.id))!;
+        if (r.status !== 'open' || r.drawAt <= now) return;
+        const drawAt = this.raffleSlot(pr, now).drawAt;
+        if (drawAt === r.drawAt) return;
+        const { calledAt: _c, soonAt: _s, ...rest } = r;
+        await this.store.put('raffles', { ...rest, drawAt });
+        await this.audit(actor, 'raffle.rescheduled', r.id, { from: r.drawAt, to: drawAt });
+      });
+    }
+    this.raffleLook = 0;
   }
 
   /** lobby content: banners on Home and Casino, and the Casino carousels */
@@ -3707,8 +3727,8 @@ export class Platform {
     return { drawAt, opensAt: drawAt - W, no, day: new Date(drawAt).toISOString().slice(0, 10) };
   }
   /**
-   * The current draw: the open one if there is one (it keeps its time: a new draw day or time applies from the
-   * next draw), else the next draw after the last one, made the first time it's looked at (its seed fixed then).
+   * The current draw: the open one if there is one (saving a new draw day or time moves it, see raffleReschedule),
+   * else the next draw after the last one, made the first time it's looked at (its seed fixed then).
    * An open draw follows the prize, winners and wager-per-ticket settings.
    */
   private async raffleRecord(operatorId: string, pr: Promos, at = this.now()): Promise<RaffleDraw> {

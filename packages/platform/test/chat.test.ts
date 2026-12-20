@@ -115,7 +115,7 @@ describe('seo', () => {
     expect(h).toContain('<a href="/casino/slots" data-href="casino/slots">slots</a>');
     expect(h).not.toContain('javascript:');
     expect(h).toContain('rel="noopener nofollow"');
-    expect(pageSeo(mergeSeo(), 'slots', 'Raw Casino')!.title).toBe('Online Slots | Raw Casino');
+    expect(pageSeo(mergeSeo(), 'slots', 'Raw Casino')!.title).toBe('Online Slots: Play Raw Studio Slots | Raw Casino');
   });
   it('checks what staff save', () => {
     expect(() => validateSeo({ ...mergeSeo(), siteUrl: 'http://x.com/path' })).toThrow(/Site address/);

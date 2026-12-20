@@ -12,12 +12,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PRIVATE_VIEWS, ROUTES, mergeSeo, pageSeo, plain, renderText, slugify, type SeoPage } from '../../packages/platform/src/seo.js';
+import { PRIVATE_VIEWS, ROUTES, gameSeo, mergeSeo, pageSeo, renderText, slugify, type SeoGame, type SeoPage } from '../../packages/platform/src/seo.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const dist = resolve(process.argv[2] ?? join(root, 'apps/web/dist'));
 const seo = mergeSeo(process.env.SEO_JSON && existsSync(process.env.SEO_JSON) ? JSON.parse(readFileSync(process.env.SEO_JSON, 'utf8')) : undefined);
-const site = (process.env.SITE_URL || seo.siteUrl || 'https://slotzi.vercel.app').replace(/\/+$/, '');
+const site = (process.env.SITE_URL || seo.siteUrl || 'https://rawcasino.io').replace(/\/+$/, '');
 const BRAND = process.env.BRAND_NAME || 'Raw Casino';
 const fill = (s: string) => s.replace(/\{brand\}/g, BRAND);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -27,7 +27,7 @@ const shell = readFileSync(join(dist, 'index.html'), 'utf8')
   .replace(/<(meta|link)[^>]* data-pre[^>]*>\s*/g, '')
   .replace(/\s*<noscript data-pre>[\s\S]*?<\/noscript>/g, '')
   .replace(/<title[^>]*>/, '<title>');
-type Game = { id: string; name: string; studio: string; tags: string[]; description?: string; status: string; rtpRange?: [number, number]; tile?: string; promo?: string };
+type Game = SeoGame & { status: string; rtpRange?: [number, number]; rtpVariants?: Record<string, number>; tile?: string; promo?: string };
 const games = (JSON.parse(readFileSync(join(dist, 'catalogue.json'), 'utf8')) as Game[]).filter((g) => g.status === 'live');
 
 /** the shell with this page's head and its copy (for crawlers without scripts) */
@@ -71,18 +71,14 @@ for (const r of ROUTES) {
   if (!priv) urls.push({ loc: r.path, pri: r.view === 'start' ? '1.0' : r.path.split('/').length === 1 ? '0.8' : '0.7' });
 }
 // the games
-const kindOf = (g: Game) => (g.tags.includes('originals') ? 'Original' : g.tags.includes('scratch') ? 'Scratch card' : 'Slot');
+// the game's return as players see it: a range where the settings change it, else its one figure
+const pc = (v: number) => `${(Math.round(v * 10000) / 100).toString()}%`;
+const one = (v: number) => (Math.round(v * 1000) / 10).toFixed(1).replace(/\.0$/, '');
+const rtpOf = (g: Game) => (g.rtpRange ? `${one(g.rtpRange[0])}–${one(g.rtpRange[1])}%` : pc(Object.values(g.rtpVariants ?? {})[0] ?? 0.96));
 for (const g of games) {
   const path = `casino/games/${slugify(g.name) || g.id}`;
-  const kind = kindOf(g);
-  const rtp = g.rtpRange ? `${(g.rtpRange[1] * 100).toFixed(2).replace(/\.?0+$/, '')}%` : '96%';
   const over = pageSeo(seo, `game-${g.id}`, BRAND);
-  const auto: SeoPage = {
-    title: `${g.name} by ${g.studio} | Play ${kind} online at ${BRAND}`,
-    description: `Play ${g.name}, a ${kind.toLowerCase()} by ${g.studio} with ${rtp} RTP. ${plain(g.description ?? '')}`.slice(0, 158),
-    heading: g.name,
-    body: `${g.description ?? ''}\n\n**${g.name}** is a ${kind.toLowerCase()} by ${g.studio} with an RTP of ${rtp}. Play it in demo first, then for real money.`,
-  };
+  const auto: SeoPage = gameSeo(g, rtpOf(g), BRAND);
   const m = over ? { ...auto, ...Object.fromEntries(Object.entries(over).filter(([, v]) => v)) } : auto;
   write(path, page(path, m, { image: g.promo ?? g.tile }));
   urls.push({ loc: path, pri: '0.6' });

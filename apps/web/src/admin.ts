@@ -5428,7 +5428,7 @@ async function rafflePage() {
   });
   $('[data-rf-set]')?.addEventListener('click', () => {
     const { panel, close } = modal(`<form class="sx" data-rfs>
-      <div class="lo sx-head"><span class="lo-ic">${ic('ticket')}</span><h2>Weekly Raffle</h2><p>Prize, winners and tickets change this week’s draw straight away. A new draw day or time starts from the next draw.</p></div>
+      <div class="lo sx-head"><span class="lo-ic">${ic('ticket')}</span><h2>Weekly Raffle</h2><p>Everything here changes this week’s draw straight away, including the draw day and time.</p></div>
       <section class="sx-group">
         <label class="sx-row"><span class="sx-t"><b>Prize pool</b><small>Shared equally by the winning tickets</small></span><span class="sx-in pre"><input name="prizeUsd" type="number" min="0" step="1" value="${rf.prizeUsd}"><i>$</i></span></label>
         <label class="sx-row"><span class="sx-t"><b>Winning tickets</b><small>How many tickets are drawn</small></span><span class="sx-in"><input name="winners" type="number" min="1" max="1000" step="1" value="${rf.winners}"></span></label>

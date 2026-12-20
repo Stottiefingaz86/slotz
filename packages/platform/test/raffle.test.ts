@@ -122,11 +122,22 @@ describe('weekly raffle', () => {
     const next = (await p.raffleInfo(HOUSE, 'a')) as { draw: { id: string; no: number; sold: number } };
     expect(next.draw.id).toBe(`${HOUSE}:raffle-2026-12-20-2`);
     expect(next.draw.no).toBe(2);
-    // a new draw time waits for the next draw: the open one keeps its time
+  });
+  it('a new draw time moves the open draw, keeping its tickets and its number', async () => {
+    const { p, clock, bet } = await setup();
+    await bet('a', 2);
+    type Info = { draw: { id: string; no: number; drawAt: number; sold: number } };
+    const before = ((await p.raffleInfo(HOUSE, 'a')) as Info).draw;
+    expect(new Date(before.drawAt).toISOString()).toBe('2026-12-20T20:00:00.000Z');
     const pr = await p.promos();
-    const before = next.draw;
-    await p.updatePromos({ raffle: { ...pr.raffle, drawHour: 9 } }, 'boss');
-    expect(((await p.raffleInfo(HOUSE, 'a')) as typeof next).draw.id).toBe(before.id);
+    await p.updatePromos({ raffle: { ...pr.raffle, drawHour: 19 } }, 'boss');
+    const after = ((await p.raffleInfo(HOUSE, 'a')) as Info).draw;
+    expect(new Date(after.drawAt).toISOString()).toBe('2026-12-20T19:00:00.000Z');
+    expect([after.id, after.no, after.sold]).toEqual([before.id, before.no, before.sold]);
+    // it then draws at the new time, not the old one
+    clock.t = Date.parse('2026-12-20T19:00:05Z');
+    await p.drawRaffles(true);
+    expect((await p.store.get('raffles', before.id))!.status).toBe('drawn');
   });
   it('marks the hour-before email once, and still draws on time', async () => {
     const { p, clock, bet } = await setup();
