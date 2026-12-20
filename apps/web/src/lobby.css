@@ -6178,12 +6178,20 @@ body.playing .xp { z-index: 120; }
 .ptabs .pt-soon .ic { width: 18px; height: 18px; }
 body.rail .sn-row.is-soon .soon-tag { display: none; }
 
-/* phones: the dock slides off the bottom while scrolling down (body.dock-away), back on scrolling up or pausing */
+/* phones: the dock folds while scrolling down (body.dock-min): the left pill closes round the page you're on, which
+   glides into the first slot under the white bubble, and the others fade. Back open on scrolling up or pausing.
+   Sizes are fixed (44px buttons, 4px gaps, 5px padding) so the width animates between two known values. */
 @media (max-width: 767px) {
-  .mnav > .mpill { translate: 0 0; transition: translate 300ms cubic-bezier(0.2, 0.8, 0.2, 1); will-change: translate; }
-  .mnav::before { transition: opacity 300ms ease; }
-  body.dock-away .mnav > .mpill { translate: 0 calc(100% + 26px + env(safe-area-inset-bottom)); pointer-events: none !important; }
-  body.dock-away .mnav::before { opacity: 0; }
-  body.playing .mnav > .mpill, body.on-game .mnav > .mpill { translate: 0 0; }
+  .mnav .mp-seg, body.dock-min .mnav .mp-seg { width: 150px !important; overflow: hidden !important; justify-content: flex-start;
+    transition: width 460ms cubic-bezier(0.32, 0.72, 0, 1) !important; }
+  body.dock-min .mnav .mp-seg { width: 54px !important; }
+  .mnav .mp-seg[data-mseg] button:is([data-nav-root], [data-nav-casino], [data-nav-promos]) { flex: none; transition: transform 460ms cubic-bezier(0.32, 0.72, 0, 1), opacity 240ms ease, color 200ms ease !important; }
+  body.dock-min .mnav .mp-seg[data-mseg] button:is([data-nav-root], [data-nav-casino], [data-nav-promos]) { transform: translateX(calc(var(--at, 0) * -48px)) !important; }
+  body.dock-min .mnav .mp-seg[data-mseg] button:is([data-nav-root], [data-nav-casino], [data-nav-promos]):not(.on) { opacity: 0 !important; pointer-events: none !important; }
+  body.dock-min .mnav .mp-seg.none[data-mseg] button[data-nav-root][data-nav-root]:not(.x) { opacity: 1 !important; pointer-events: auto !important; }
+  .mnav .mp-seg .mp-ind { transition: transform 460ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease !important; }
+  body.dock-min .mnav .mp-seg .mp-ind, body.dock-min .mnav .mp-seg:is([data-at="1"], [data-at="2"]) .mp-ind { transform: translateX(0) !important; opacity: 1 !important; }
+  body.dock-min .mnav .mp-seg.none .mp-ind { opacity: 0 !important; }
+  body.dock-min .mnav .mp-seg button.on { color: var(--bg) !important; }
 }
-@media (prefers-reduced-motion: reduce) { .mnav > .mpill, .mnav::before { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .mnav .mp-seg, .mnav .mp-seg button, .mnav .mp-seg .mp-ind { transition: none !important; } }

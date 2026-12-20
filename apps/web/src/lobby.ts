@@ -2744,24 +2744,27 @@ let dockMin = false;
 let dockWait: ReturnType<typeof setTimeout> | undefined;
 let dockWant = false;
 let dockAt = -1e9;
-// The dock slides away while you scroll down and comes back as soon as you scroll up, reach the top or stop for a
-// moment. Only the pills slide (one GPU translate); nothing inside them changes size, which is what made the old
-// folding dock jitter. A short hold stops the end of a flick or iOS's bounce from flipping it straight back.
-const AWAY_HOLD = 350;
-const setDock = (away: boolean, now = false) => {
-  if (away === dockWant) return;
-  dockWant = away;
+// it opens slowly and stays open a while: it never folds while still opening, and folding waits for a real run down
+const OPEN_HOLD = 1400;
+const FOLD_HOLD = 500;
+const DOCK_FOLDS = true;
+const setDock = (on: boolean, now = false) => {
+  if (!DOCK_FOLDS) return;
+  if (on === dockWant) return;
+  dockWant = on;
   clearTimeout(dockWait);
   const go = () => {
     if (dockWant === dockMin) return;
     const held = performance.now() - dockAt;
-    if (!now && !dockWant && held < AWAY_HOLD) return void (dockWait = setTimeout(go, AWAY_HOLD - held));
+    const hold = dockMin ? FOLD_HOLD : OPEN_HOLD;
+    if (!now && held < hold) return void (dockWait = setTimeout(go, hold - held));
+    // folding: only if they're still scrolling down when the wait is over
+    if (dockWant && dockRun <= 0) return void (dockWant = false);
     dockMin = dockWant;
     dockAt = performance.now();
-    document.body.classList.toggle('dock-away', dockMin);
+    document.body.classList.toggle('dock-min', dockMin);
   };
-  if (now || !away) go();
-  else dockWait = setTimeout(go, 60);
+  dockWait = setTimeout(go, now ? 0 : on ? 320 : 40);
 };
 addEventListener(
   'scroll',
@@ -2778,13 +2781,13 @@ addEventListener(
     // down folds it, up opens it straight away, the top always opens it; stopping opens it too, but only after a
     // proper pause, so reading in short bursts doesn't make it open and close over and over
     if (y <= 4) setDock(false, true);
-    else if (dockRun < -16) setDock(false);
-    else if (dockRun > 48 && !document.body.classList.contains('side-open')) setDock(true);
+    else if (dockRun < -24) setDock(false);
+    else if (dockRun > 64) setDock(true);
     clearTimeout(dockIdle);
     dockIdle = setTimeout(() => {
       dockRun = 0;
       setDock(false);
-    }, 1400);
+    }, 1800);
   },
   { passive: true },
 );
