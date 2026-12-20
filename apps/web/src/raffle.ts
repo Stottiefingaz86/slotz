@@ -89,7 +89,8 @@ export function load(): Promise<void> {
       if (fresh.length && c.real()) revealSoon(fresh);
       if (!was || JSON.stringify(was) !== JSON.stringify(info)) c.changed();
     } catch {
-      /* next time */
+      // try again shortly rather than leaving the page on its placeholder
+      loadedAt = Date.now() - 35_000;
     } finally {
       loading = null;
     }
@@ -110,8 +111,8 @@ export function ticket(n: number | null, o: { gold?: boolean; win?: boolean; siz
     ? `<span class="sr">${n == null ? '' : digits}</span><span class="rtk-reels" aria-hidden="true">${[...digits].map((d) => `<span class="rd"><i class="rd-s" style="--to:${Number(d)}">${'0123456789'.repeat(4).split('').map((x) => `<b>${x}</b>`).join('')}</i></span>`).join('')}</span>`
     : digits;
   // the mission ticket itself (loyalty.css .mc, the active silver foil): the draw on the stub, the number as the prize
-  return `<div class="mc s-active rmc ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" data-mc aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
-    <i class="pk-foil"></i><i class="pk-holo"></i><i class="pk-gloss"></i><i class="mc-sweep"></i>
+  return `<div class="mc s-active rmc foil t-none ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" data-mc aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
+    <i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="mc-sweep"></i>
     <div class="mc-stub"><span class="mc-dow">Draw</span><span class="mc-date">${o.no ?? '–'}</span></div>
     <div class="mc-main"><span class="mc-kick">${win ? 'Winner' : 'Ticket'}</span><div class="mc-rw"><b class="rtk-no">#${num}</b></div>${o.prize != null ? `<p class="mc-task">${usd(o.prize)} prize</p>` : ''}</div>
   </div>`;
@@ -374,7 +375,14 @@ function cdCells(ms: number) {
  * Promotions → Weekly Raffle: a gold hero (the draw, the prize, the claim, the countdown), three lines on how it
  * works, the player's tickets with what's left to the next one, and past results, a draw at a time.
  */
+let seenReal: boolean | null = null;
 export function page() {
+  // signed in or out since the last look: this player's tickets (or none) come fresh
+  if (seenReal !== null && seenReal !== c.real()) {
+    if (info && !c.real()) info.me = undefined;
+    void load();
+  }
+  seenReal = c.real();
   if (!info) {
     void load();
     return `<section class="vp rf"><div class="rf-hero skel-block"></div></section>`;

@@ -6142,9 +6142,10 @@ body.playing .xp { z-index: 120; }
    page fading out behind it so content slips under rather than ending at a hard edge. The white bubble slides
    between Home, Casino and Promotions. Search moved into the menu. */
 @media (max-width: 767px) {
-  .mnav { left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); }
-  .mnav::before { display: block !important; content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(108px + env(safe-area-inset-bottom)); z-index: -1; pointer-events: none;
-    background: linear-gradient(to top, rgb(14, 17, 20) 0%, rgba(14, 17, 20, 0.94) 38%, rgba(14, 17, 20, 0.6) 66%, rgba(14, 17, 20, 0) 100%) !important;
+  /* no transform or containment on the dock: either would pin the fade to the dock's own box instead of the screen */
+  .mnav { left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); transform: none !important; contain: none !important; }
+  .mnav::before { display: block !important; content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: calc(150px + env(safe-area-inset-bottom)); z-index: -1; pointer-events: none;
+    background: linear-gradient(to top, rgb(14, 17, 20) 0%, rgb(14, 17, 20) 34%, rgba(14, 17, 20, 0.85) 55%, rgba(14, 17, 20, 0.45) 78%, rgba(14, 17, 20, 0) 100%) !important;
     -webkit-mask: none !important; mask: none !important; }
   .mnav .mpill { gap: 4px !important; padding: 5px !important; border-radius: 999px; background: rgb(28, 33, 39) !important;
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important; }

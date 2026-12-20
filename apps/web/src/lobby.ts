@@ -6020,7 +6020,8 @@ async function boot() {
     },
   });
   initRaffle({
-    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    // signed out, the raffle is public: no player id (an account's id without its session key would be refused)
+    call: (method, args) => state.api.call('lobby', method, { ...(signedIn() ? { playerId: state.player } : {}), currency: state.currency, ...args }),
     esc,
     svg,
     modal,

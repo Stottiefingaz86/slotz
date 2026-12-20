@@ -250,3 +250,8 @@
   .rfd-list .rmc.sm { height: 80px !important; }
   .rf-banner > .pl3-art { height: 160px; }
 }
+/* the VIP card's polished silver (.foil.t-none): holo lit round the pointer, glare, dark ink */
+.rmc.foil { box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); filter: none; }
+.rmc.foil > .fl-holo, .rmc.foil > .fl-glare { z-index: 1 !important; position: absolute !important; }
+.rmc.foil .mc-stub, .rmc.foil .mc-main { z-index: 2; }
+.rmc.foil .mc-stub { background: rgba(18, 22, 26, 0.06); }
