@@ -66,7 +66,7 @@ Create an account, confirm your email and claim your free ticket on the Weekly R
 
 ## Find a game
 - [Slots](/casino/slots): video slots with bonus rounds, wilds and free spins.
-- [Originals](/casino/originals): Crash, Plinko, Dice, Wheel, Chicken, Roulette, Blackjack and Craps.
+- [Originals](/casino/originals): Coin Flip, Crash, Plinko, Dice, Wheel, Chicken, Roulette, Blackjack and Craps.
 - [Scratch Cards](/casino/scratch-cards): scratch and win in seconds.
 - [New Releases](/casino/new-releases): our latest games, newest first.
 - [Trending Games](/casino/trending): what players are on right now.

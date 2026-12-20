@@ -4645,7 +4645,8 @@ async function contentPage() {
     const byNew = (a: GameEntry, b: GameEntry) => Number(isScratch(a)) - Number(isScratch(b)) || Date.parse(b.releasedAt) - Date.parse(a.releasedAt);
     switch (r.source) {
       case 'manual': return (r.games ?? []).map((id) => games.find((g) => g.id === id)).filter((g): g is GameEntry => !!g);
-      case 'originals': return onSite.filter((g) => g.tags.includes('originals'));
+      // everything on the site is ours: Raw Originals shows every game, house games first and scratch cards last
+      case 'originals': return [...onSite.filter((g) => g.tags.includes('originals')), ...onSite.filter((g) => !g.tags.includes('originals') && !isScratch(g)), ...onSite.filter(isScratch)];
       case 'scratch': return onSite.filter(isScratch);
       case 'slots': return onSite.filter((g) => !g.tags.includes('originals') && !isScratch(g));
       case 'new': return onSite.filter((g) => Date.now() - Date.parse(g.releasedAt) < NEW_MS).sort(byNew);
@@ -6003,7 +6004,7 @@ async function heroPage() {
   const SRC = ROW_SRC.filter(([v]) => v !== 'packs');
   /** the games a Home carousel shows, in order (as the lobby picks them) */
   const shownOf = (r: CRow) => {
-    const list = r.source === 'manual' ? (r.games ?? []).map((id) => games.find((g) => g.id === id)).filter((g): g is GameEntry => !!g) : r.source === 'originals' ? liveG.filter((g) => g.tags.includes('originals')) : r.source === 'scratch' ? liveG.filter((g) => g.tags.includes('scratch')) : r.source === 'slots' ? liveG.filter((g) => !g.tags.includes('originals') && !g.tags.includes('scratch')) : liveG;
+    const list = r.source === 'manual' ? (r.games ?? []).map((id) => games.find((g) => g.id === id)).filter((g): g is GameEntry => !!g) : r.source === 'originals' ? [...liveG.filter((g) => g.tags.includes('originals')), ...liveG.filter((g) => !g.tags.includes('originals') && !g.tags.includes('scratch')), ...liveG.filter((g) => g.tags.includes('scratch'))] : r.source === 'scratch' ? liveG.filter((g) => g.tags.includes('scratch')) : r.source === 'slots' ? liveG.filter((g) => !g.tags.includes('originals') && !g.tags.includes('scratch')) : liveG;
     return list.slice(0, (r.style ?? (r.source === 'top10' ? 'top10' : 'standard')) === 'top10' ? 10 : 20);
   };
   /** its games as tiles: drag to reorder (an automatic one then becomes hand-picked), × to take one out */
