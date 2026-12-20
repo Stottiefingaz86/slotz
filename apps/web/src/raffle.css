@@ -223,3 +223,30 @@
 .rfd-w.me { background: #241f33; box-shadow: inset 0 0 0 1px rgba(236, 228, 255, 0.35); }
 .rfd-w > span small, .rfd-k, .rfd-who .rfd-me, .rfd-sub b { color: #e9e2ff !important; }
 @media (prefers-reduced-motion: reduce) { .rtk { animation: none !important; } }
+
+/* ==== tickets are mission tickets (.mc.s-active from loyalty.css): only their size is set here */
+.rmc.mc { --stub: 64px; flex: none !important; width: 300px; height: 108px !important; transform: none !important; animation: none; background-blend-mode: normal; }
+.rmc.mc:hover { transform: translateY(-2px) !important; }
+.rmc.sm { width: auto; height: 100px !important; }
+.rmc.lg { width: 400px; height: 140px !important; --stub: 76px; }
+.rmc .mc-main { justify-content: center; gap: 2px; }
+.rmc .mc-main .mc-rw b.rtk-no { font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.rmc.sm .mc-main .mc-rw b.rtk-no { font-size: 22px; }
+.rmc.lg .mc-main .mc-rw b.rtk-no { font-size: 36px; }
+.rmc .mc-stub .mc-date { font-size: 24px; }
+.rmc .mc-main .mc-task { margin: 0; }
+.rmc .rd { width: 0.62em; }
+.rmc.landed { animation: rtk-land 380ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+.rf-grid .rmc { width: auto; }
+.rf-banner .rf-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 767px) {
+  .rmc.lg { width: min(340px, 86vw); height: 124px !important; }
+  .rmc.lg .mc-main .mc-rw b.rtk-no { font-size: 30px; }
+  .rmc.md { width: min(300px, 80vw); }
+  .rf-grid .rmc.sm { height: 88px !important; --stub: 52px; }
+  .rf-grid .rmc.sm .mc-main { padding: 8px 10px; }
+  .rf-grid .rmc.sm .mc-main .mc-rw b.rtk-no { font-size: 17px; }
+  .rf-grid .rmc.sm .mc-stub .mc-date { font-size: 18px; }
+  .rfd-list .rmc.sm { height: 80px !important; }
+  .rf-banner > .pl3-art { height: 160px; }
+}

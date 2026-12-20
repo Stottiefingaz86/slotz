@@ -104,15 +104,16 @@ export function load(): Promise<void> {
  * (the shared .foil handler). The number can be reels, to roll into place.
  */
 export function ticket(n: number | null, o: { gold?: boolean; win?: boolean; size?: 'sm' | 'md' | 'lg'; no?: number; prize?: number; reels?: boolean; cls?: string } = {}) {
-  o = { ...o, win: o.win ?? o.gold, gold: true };
+  const win = o.win ?? o.gold;
   const digits = n == null ? '000000' : pad(n);
   const num = o.reels
     ? `<span class="sr">${n == null ? '' : digits}</span><span class="rtk-reels" aria-hidden="true">${[...digits].map((d) => `<span class="rd"><i class="rd-s" style="--to:${Number(d)}">${'0123456789'.repeat(4).split('').map((x) => `<b>${x}</b>`).join('')}</i></span>`).join('')}</span>`
     : digits;
-  return `<div class="rtk foil ${o.gold ? 'gold' : 'plat'} ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
-    <i class="fl-holo" aria-hidden="true"></i><i class="fl-topo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="rtk-sweep" aria-hidden="true"></i>
-    <span class="rtk-stub">${c.svg('ticket')}</span>
-    <span class="rtk-main"><small>${o.win ? 'Winning ticket' : 'Draw'}${o.no != null ? ` ${o.win ? '· ' : ''}#${o.no}` : ''}</small><b class="rtk-no">#${num}</b>${o.prize != null ? `<em>${usd(o.prize)}</em>` : ''}</span>
+  // the mission ticket itself (loyalty.css .mc, the active silver foil): the draw on the stub, the number as the prize
+  return `<div class="mc s-active rmc ${o.size ?? 'md'}${o.cls ? ` ${o.cls}` : ''}" data-mc aria-label="${n == null ? 'Raffle ticket' : `Ticket number ${digits}`}">
+    <i class="pk-foil"></i><i class="pk-holo"></i><i class="pk-gloss"></i><i class="mc-sweep"></i>
+    <div class="mc-stub"><span class="mc-dow">Draw</span><span class="mc-date">${o.no ?? '–'}</span></div>
+    <div class="mc-main"><span class="mc-kick">${win ? 'Winner' : 'Ticket'}</span><div class="mc-rw"><b class="rtk-no">#${num}</b></div>${o.prize != null ? `<p class="mc-task">${usd(o.prize)} prize</p>` : ''}</div>
   </div>`;
 }
 /** an empty place in the ticket grid (the next one shows what it takes) */
@@ -351,6 +352,8 @@ export async function openDraw() {
 }
 
 // ------------------------------------------------------------------ the page
+/** the banner's painted art (art/banners, 960 × 400, art on the right) */
+const RAFFLE_ART = 'art/banners/missions.jpg';
 let resAt = 0;
 let resAll = false;
 const usdK = (n: number) => (n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : usd(n));
@@ -421,9 +424,7 @@ export function page() {
         <h2>${usdK(d.prizeUsd)} Weekly Raffle</h2><p>${d.winners} winning tickets win ${usd(d.eachUsd)} each</p>
         <div class="pl3-acts">${cta}<span class="pl3-tag foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span><small>${left > 0 ? 'Draw in' : 'Drawing'}</small> <b data-rf-cdt>${shortLeft(left)}</b></span></span>${watch}</div>
       </div>
-      <div class="pl3-art rf-art" aria-hidden="true"><img src="art/banners/race.jpg" alt="" decoding="async" style="object-position:100% 50%">
-        <span class="rf-a3">${ticket(null, { size: 'lg', no: d.no })}</span><span class="rf-a2">${ticket(null, { size: 'lg', no: d.no })}</span><span class="rf-a1">${ticket(info.last[0]?.results?.[0]?.ticket ?? 7, { win: true, size: 'lg', no: d.no, prize: d.eachUsd })}</span>
-      </div>
+      <div class="pl3-art rf-art" aria-hidden="true"><img src="${RAFFLE_ART}" alt="" decoding="async" style="object-position:100% 50%"></div>
     </div>
 
     <div class="rf-info">${info3.map(([ic, t, s]) => `<div><span class="rf-ic">${c.svg(ic)}</span><span><b>${t}</b><small>${s}</small></span></div>`).join('')}</div>
