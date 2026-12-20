@@ -1,5 +1,7 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
+// the lobby's own typeface, for previews of what players see
+import '@fontsource-variable/montserrat';
 import './admin.css';
 import { connect, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { mountHumanCheck, passkeysSupported } from './acctsec.js';
@@ -5541,10 +5543,17 @@ async function newsPage() {
     const opt = (val: string, l: string, sel: string) => `<option value="${esc(val)}" ${val === sel ? 'selected' : ''}>${esc(l)}</option>`;
     const { panel, close } = modal(`<form class="sx" data-wns>
       <div class="lo sx-head"><span class="lo-ic">${ic('bolt')}</span><h2>${n ? 'Edit announcement' : 'New announcement'}</h2><p>Shown once to each player as a pop-up with this art, headline and button.</p></div>
-      <div class="wn-ed-art"><img data-wn-img src="${esc(src(v.image))}" alt=""></div>
+      <div class="wnp"><span class="wnp-cap">What players will see</span>
+        <div class="wnp-card" aria-hidden="true">
+          <div class="wnp-art"><img data-wn-img src="${esc(src(v.image))}" alt=""><span class="wnp-tag" style="background-image:linear-gradient(115deg,rgba(240,255,250,.9),rgba(232,244,255,.9)),url('../packs/holo.jpg')">${ic('bolt')}New</span><i class="wnp-x">✕</i></div>
+          <div class="wnp-body"><h3 data-wnp="title"></h3><p data-wnp="body"></p>
+            <div class="wnp-btns"><span class="wnp-later">Later</span><span class="wnp-go" data-wnp="cta"></span></div>
+          </div>
+        </div>
+      </div>
       <section class="sx-group">
         <label class="sx-row sx-col"><span class="sx-t"><b>Headline</b></span><input name="title" maxlength="60" required value="${esc(v.title)}" placeholder="Weekly Raffle is here"></label>
-        <label class="sx-row sx-col"><span class="sx-t"><b>Text</b><small>A sentence or two, up to 240 characters</small></span><textarea name="body" maxlength="240" rows="3" required placeholder="A free ticket every week, and one more for every $100 you play. Ten winning tickets every Sunday.">${esc(v.body)}</textarea></label>
+        <label class="sx-row sx-col"><span class="sx-t"><b>Text</b><small>A sentence or two, up to 240 characters</small></span><textarea name="body" maxlength="240" rows="3" required placeholder="A free ticket every week, and more as you play. Winning tickets are drawn live every Sunday.">${esc(v.body)}</textarea></label>
         <label class="sx-row"><span class="sx-t"><b>Button</b></span><span class="sx-in"><input name="cta" maxlength="24" required value="${esc(v.cta)}"></span></label>
         <label class="sx-row"><span class="sx-t"><b>Leads to</b></span><span class="sx-sel"><select name="link"><optgroup label="A page">${LINK_VIEWS.map(([k, l]) => opt(`view:${k}`, l, v.link)).join('')}</optgroup><optgroup label="A game">${live.map((g) => opt(`game:${g.id}`, g.name, v.link)).join('')}</optgroup></select></span></label>
         <label class="sx-row"><span class="sx-t"><b>Art</b></span><span class="sx-sel"><select name="image" data-wn-pick>${ARTS.map(([pth, l]) => opt(pth, l, v.image)).join('')}${ARTS.some(([pth]) => pth === v.image) ? '' : opt(v.image, v.image, v.image)}</select></span></label>
@@ -5555,6 +5564,19 @@ async function newsPage() {
       <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go">${n ? 'Save' : 'Publish'}</button></div></form>`);
     panel.classList.add('sx-panel');
     panel.querySelector('[data-x]')!.addEventListener('click', close);
+    // the preview follows the form as you type; an empty field shows what goes there
+    const HOLD: Record<string, string> = { title: 'Your headline', body: 'A sentence or two about what’s new.', cta: 'Button' };
+    const form = panel.querySelector<HTMLFormElement>('[data-wns]')!;
+    const paint = () => {
+      for (const k of ['title', 'body', 'cta']) {
+        const val = (form.elements.namedItem(k) as HTMLInputElement).value.trim();
+        const el = panel.querySelector<HTMLElement>(`[data-wnp="${k}"]`)!;
+        el.textContent = val || HOLD[k]!;
+        el.classList.toggle('empty', !val);
+      }
+    };
+    form.addEventListener('input', paint);
+    paint();
     panel.querySelector<HTMLSelectElement>('[data-wn-pick]')!.addEventListener('change', (e) => {
       panel.querySelector<HTMLImageElement>('[data-wn-img]')!.src = src((e.target as HTMLSelectElement).value);
     });
