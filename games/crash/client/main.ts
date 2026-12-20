@@ -1,3 +1,4 @@
+import { freeBets, type FreeBets, type FreeRound } from '../../../packages/shell/src/freeBets.js';
 import '@fontsource-variable/outfit';
 import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
@@ -33,7 +34,7 @@ type Player = { name: string; tier?: string; level?: string; me?: boolean; curre
 type Shared = { no: number; crashX: number; hash: string; seed: string; rtp?: number };
 type RoundInfo = { nonce: number; serverSeedHash: string; clientSeed: string; startAt: number; now: number; crashX?: number; bet?: { bet: number; auto: number; cashedX?: number; win?: number }; balance?: number; lost?: boolean;
   round?: number; roundHash?: string; roundSeed?: string; rtp?: number; players?: Player[]; history?: Shared[]; last?: { no: number; crashX: number; players: Player[] } };
-type MyBet = { bet: number; auto: number; placed: boolean; cashedX?: number; win?: number; lost?: boolean };
+type MyBet = { bet: number; auto: number; placed: boolean; cashedX?: number; win?: number; lost?: boolean; /** played as a free bet */ free?: boolean };
 type Past = { nonce: number; crashX: number; serverSeedHash: string; clientSeed: string; seed?: string; rtp?: number };
 /** the RTP the casino set for Crash (99% unless lower); each round keeps the one it was drawn at */
 let RTP = 0.99;
@@ -164,6 +165,24 @@ function adjustField(k: 'win' | 'loss', label: string) {
 
 // ------------------------------------------------------------------ inputs
 const betMicros = () => Math.round(Math.max(0, parseFloat($<HTMLInputElement>('[data-bet]').value) || 0) * MICRO);
+
+// ------------------------------------------------------------------ free bets (booster packs, offers)
+let fb: FreeBets | null = null;
+let betBeforeFree = 0;
+const freeNow = () => fb?.active() ?? null;
+/** a free bet fixes the bet at its value; when they're paused or finished the player's own bet comes back */
+function freeChanged(fr: FreeRound | null) {
+  const input = $<HTMLInputElement>('[data-bet]');
+  if (fr) {
+    if (!betBeforeFree) betBeforeFree = betMicros();
+    input.value = (fr.bet / MICRO).toFixed(2);
+  } else if (betBeforeFree) {
+    input.value = (betBeforeFree / MICRO).toFixed(2);
+    betBeforeFree = 0;
+    if (st.auto.running) stopAuto('Free bets finished');
+  }
+  sync();
+}
 const cashTarget = () => {
   const v = parseFloat($<HTMLInputElement>('[data-cash]').value);
   return Number.isFinite(v) ? Math.max(MIN_CASHOUT, Math.round(v * 100) / 100) : 2;
@@ -210,16 +229,19 @@ async function nextRound() {
 }
 
 async function place(bet: number, auto: number) {
+  const free = freeNow();
+  if (free) bet = free.bet;
   if (!(bet > 0)) return toast('Enter a bet amount', 'err');
-  if (bet > st.balance) {
+  if (!free && bet > st.balance) {
     stopAuto('Not enough balance');
     return toast('Not enough balance', 'err');
   }
   st.busy = true;
   sync();
   try {
-    const r = await call<RoundInfo>('crashBet', { bet, auto });
-    st.my = { bet, auto: r.bet?.auto ?? auto, placed: true };
+    const r = await call<RoundInfo>('crashBet', { bet, auto, ...(free ? { freeRoundId: free.id } : {}) });
+    st.my = { bet, auto: r.bet?.auto ?? auto, placed: true, ...(free ? { free: true } : {}) };
+    if (free) fb!.played();
     audio.play('bet_placed');
     setBalance(r.balance!);
   } catch (e) {
@@ -239,6 +261,10 @@ async function cashOut() {
     if (r.lost) return;
     st.my.cashedX = r.bet!.cashedX;
     st.my.win = r.bet!.win;
+    if (st.my.free) {
+      fb?.won(st.my.win ?? 0);
+      fb?.settle();
+    }
     setBalance(r.balance!);
     cashMoment(st.my.cashedX!, st.my.win!, st.my.bet);
   } catch (e) {
@@ -258,6 +284,7 @@ async function cancel() {
   st.busy = true;
   try {
     const r = await call<RoundInfo>('crashCancel');
+    if (st.my?.free) fb?.back();
     st.my = null;
     setBalance(r.balance!);
   } catch (e) {
@@ -363,8 +390,10 @@ function onCrash(r: RoundInfo) {
       // auto cash-out paid by the platform at its target
       my.cashedX = r.bet.cashedX;
       my.win = r.bet.win;
+      if (my.free) fb?.won(my.win ?? 0);
     }
     if (!my.cashedX) my.lost = true;
+    if (my.free) fb?.settle();
     const win = my.win ?? 0;
     st.bets.unshift({ nonce: r.nonce, bet: my.bet, x: my.cashedX ?? 0, win });
     st.bets.length = Math.min(st.bets.length, 50);
@@ -458,7 +487,7 @@ function sync() {
   const locked = st.auto.running;
   document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('.panel input, .panel .field button, .seg button').forEach((el) => {
     if (el.closest('.adj') && el.matches('[data-pct]')) el.disabled = locked || $('button.on', el.closest('.adj')!).dataset.mode === 'reset';
-    else el.disabled = locked;
+    else el.disabled = locked || (!!freeNow() && !!el.closest('.field.bet'));
   });
   const x = cashTarget();
   $('[data-chance]').textContent = `Win chance ${((99 / x)).toFixed(2)}%`;
@@ -724,7 +753,7 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
+  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
   RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
@@ -752,6 +781,11 @@ async function start() {
   });
   chrome.mount();
   setBalance(a.balance);
+  if (!st.fun) {
+    const field = $('[data-bet]').closest('.field')!;
+    fb = freeBets({ host: field.parentElement!, before: field.previousElementSibling, money: (m) => `$${money(m)}`, onChange: freeChanged, later: true });
+    fb.set(a.freeRounds ?? []);
+  }
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   const graph = new Graph($<HTMLCanvasElement>('[data-canvas]'));
   graphRef = graph;

@@ -1,3 +1,7 @@
+import { ROULETTE_RTP } from '../src/roulette.js';
+import { SCRATCH_RTP } from '../src/scratch.js';
+import { MATCH_RTP } from '../src/scratchMatch.js';
+import { SETS_RTP } from '../src/scratchSets.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -36,6 +40,8 @@ async function setup() {
   const p = new Platform({ store: new MemoryStore(), books: b });
   await p.upsertGame(SLOT('thunder-wheel'));
   await p.upsertGame(SLOT('lantern-lode'));
+  for (const [id, mechanic] of [['dice', 'dice'], ['plinko', 'plinko'], ['wheel', 'wheel'], ['crash', 'crash'], ['chicken', 'chicken'], ['roulette', 'roulette'], ['gold-bullion', 'scratch'], ['emerald-fortune', 'scratch'], ['tycoon-street', 'scratch']])
+    await p.upsertGame({ ...SLOT('thunder-wheel'), id, name: id, mechanic, url: `games/${id}/`, bonusBuyCost: undefined } as GameEntry);
   await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], funBalance: 1000 * MICRO, limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } }, 'test');
   await p.createOperator({ id: 'ext', name: 'Ext', currencies: ['USDT'], walletMode: 'seamless', walletUrl: 'https://wallet.example', limits: { minBet: 0.1 * MICRO, maxBet: 1000 * MICRO, maxWinX: 0, maxWin: 250_000 * MICRO } } as never, 'test');
   return p;
@@ -43,7 +49,10 @@ async function setup() {
 
 describe('booster packs', () => {
   it('values prizes with the real average payout of each game mode', () => {
-    for (const [game, modes] of Object.entries(MODE_EV)) for (const [mode, ev] of Object.entries(modes)) expect(lookupEv(game, mode), `${game} ${mode}`).toBeCloseTo(ev, 2);
+    // slots: their books; Originals: their standard RTP; scratch cards: their card series
+    const fixed: Record<string, number> = { dice: 0.99, plinko: 0.99, wheel: 0.99, crash: 0.99, chicken: 0.99, roulette: ROULETTE_RTP, 'gold-bullion': MATCH_RTP, 'emerald-fortune': SCRATCH_RTP, 'tycoon-street': SETS_RTP };
+    for (const [game, modes] of Object.entries(MODE_EV))
+      for (const [mode, ev] of Object.entries(modes)) expect(game in fixed ? fixed[game]! : lookupEv(game, mode), `${game} ${mode}`).toBeCloseTo(ev, 2);
   });
 
   it('ships packs that return about 95% of their price', () => {
@@ -101,7 +110,7 @@ describe('booster packs', () => {
     const ses = await p.createSession({ operatorId: HOUSE, playerId: 'kit', gameId: 'thunder-wheel', currency: 'USDT' });
     const dep = await p.grantFreeRounds(HOUSE, { playerId: 'kit', campaignId: 'welcome', gameIds: ['thunder-wheel', 'lantern-lode'], currency: 'USDT', bet: 0.2 * MICRO, count: 50, externalRef: 'w' }, 'test');
     await p.play(ses.sessionId, { mode: 'base', bet: MICRO, freeRoundId: dep.id });
-    const r = await p.openPacks(HOUSE, 'kit', 'USDT', 'starter', 2, { charge: true });
+    const r = await p.openPacks(HOUSE, 'kit', 'USDT', 'power-monger', 2, { charge: true });
     const [o, o2] = r.opens as [typeof r.opens[0], typeof r.opens[0]];
     const red = await p.redeemPack(HOUSE, 'kit', o.id);
     expect((await p.packInventory(HOUSE, 'kit')).find((x) => x.id === o.id)).toMatchObject({ status: 'redeemed', waiting: true, queued: true, started: false });

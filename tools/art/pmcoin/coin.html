@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}</style></head><body>
+<!-- Power Monger's Gold Rush coin (C.png, 768 × 768): the house RC coin, as on the lobby art, with the RC
+     pressed lighter so the coin's value reads on top of it.  python3 tools/art/pmcoin/render.py -->
+<canvas id="c" width="768" height="768"></canvas>
+<script>
+const rc = new Image(); rc.src = '../../../apps/web/public/brand/raw-casino-rc.png';
+rc.onload = () => {
+  const cv = document.getElementById('c'), c = cv.getContext('2d');
+  const r = 330; c.translate(384, 376);
+  const k = document.createElement('canvas'); k.width = rc.naturalWidth; k.height = rc.naturalHeight;
+  const kx = k.getContext('2d'); kx.drawImage(rc, 0, 0); kx.globalCompositeOperation = 'source-in'; kx.fillStyle = 'rgba(150,88,6,.42)'; kx.fillRect(0, 0, k.width, k.height);
+  // the edge, a touch lower, for thickness
+  c.fillStyle = '#b8740f'; c.beginPath(); c.arc(0, r * .06, r, 0, 7); c.fill();
+  const g = c.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#ffe08a'); g.addColorStop(.55, '#ffc23d'); g.addColorStop(1, '#f0a019');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+  // a soft raised rim
+  const rim = c.createRadialGradient(0, 0, r * .82, 0, 0, r);
+  rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(.6, 'rgba(255,248,210,.28)'); rim.addColorStop(1, 'rgba(160,92,8,.35)');
+  c.fillStyle = rim; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+  c.strokeStyle = 'rgba(160,92,8,0.55)'; c.lineWidth = r * .05; c.beginPath(); c.arc(0, 0, r * .8, 0, 7); c.stroke();
+  c.save(); c.setLineDash([r * .12, r * .1]); c.lineWidth = r * .035; c.beginPath(); c.arc(0, 0, r * .68, 0, 7); c.stroke(); c.restore();
+  const h = r * 1.05, w = h * k.width / k.height; c.drawImage(k, -w / 2, -h / 2, w, h);
+  c.fillStyle = 'rgba(255,255,255,.38)'; c.beginPath(); c.ellipse(-r * .38, -r * .42, r * .22, r * .1, -.7, 0, 7); c.fill();
+  window.done = true;
+};
+</script></body></html>

@@ -210,7 +210,7 @@ const STATEFUL = ['blackjack', 'chicken'];
 const isFeature = (mode: string, tags: string[]) => mode !== 'base' || tags.some((t) => !t.includes(':') && t !== 'blackjack' && t !== 'chicken' && t !== 'crash');
 
 /** Originals where a free bet works: one bet settles the round */
-export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch'];
+export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch', 'crash', 'chicken'];
 export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary', 'reminders'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
@@ -5772,7 +5772,7 @@ export class Platform {
   }
 
   /** Bet on the announced round; only before take-off. `auto` 0 = manual cash-out only. */
-  async crashBet(token: string, req: { bet: Micros; auto?: number }) {
+  async crashBet(token: string, req: { bet: Micros; auto?: number; freeRoundId?: string }) {
     const { s, game } = await this.crashSession(token);
     const c = s.crash;
     if (!c || this.now() >= c.startAt) throw new PlatformError('BAD_REQUEST', 'betting is closed for this round');
@@ -5783,9 +5783,11 @@ export class Platform {
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
-    const bet = Math.round(req.bet);
+    if (req.freeRoundId && s.mode !== 'real') throw new PlatformError('BAD_REQUEST', 'free bets are for real-money play');
+    const named = req.freeRoundId ? await this.store.get('freeRounds', req.freeRoundId) : undefined;
+    const bet = named ? named.bet : Math.round(req.bet);
     const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
-    if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    if (!named && (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02)) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
     let auto = req.auto && req.auto > 0 ? Math.max(MIN_CASHOUT, Math.round(req.auto * 100) / 100) : 0;
     // the round can never pay past the cap, so cash out there automatically
     const capX = await this.winCap(op, game, bet, s.currency);
@@ -5797,6 +5799,7 @@ export class Platform {
     };
     await this.store.put('rounds', round);
     let balance: Micros;
+    let fb: FreeRoundGrant | undefined;
     if (s.mode === 'fun') {
       if (s.funBalance! < bet) {
         await this.store.put('rounds', { ...round, status: 'failed', error: 'INSUFFICIENT_FUNDS' });
@@ -5805,6 +5808,11 @@ export class Platform {
       s.funBalance = s.funBalance! - bet;
       balance = s.funBalance;
     } else {
+      fb = await this.takeFreeBet(p, s, game.id, bet, req.freeRoundId);
+      if (fb) {
+        round.freeRound = { grantId: fb.id, campaignId: fb.campaignId };
+        balance = await this.wallet(op).balance(op, p, s.currency);
+      } else {
       const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
       try {
         balance = await this.betDebit(op, p, call);
@@ -5815,10 +5823,11 @@ export class Platform {
         await this.store.put('rounds', { ...round, status: 'failed', error: code });
         throw e;
       }
+      }
     }
     round.status = 'debited';
     await this.store.put('rounds', round);
-    c.bet = { roundId: round.id, bet, auto };
+    c.bet = { roundId: round.id, bet, auto, ...(fb ? { free: fb.id } : {}) };
     await this.store.put('sessions', s);
     return this.crashPublic(c, { balance });
   }
@@ -5833,6 +5842,10 @@ export class Platform {
     if (s.mode === 'fun') {
       s.funBalance = s.funBalance! + c.bet.bet;
       balance = s.funBalance;
+    } else if (c.bet.free) {
+      await this.freeBetBack(c.bet.free);
+      const op = await this.operator(s.operatorId);
+      balance = await this.wallet(op).balance(op, await this.player(s.playerId), s.currency);
     } else {
       const op = await this.operator(s.operatorId);
       const p = await this.player(s.playerId);
@@ -5914,6 +5927,7 @@ export class Platform {
     const round = await this.round(b.roundId);
     round.win = win;
     round.payoutX = payX;
+    if (b.free) await this.freeBetWon(b.free, win);
     let balance: Micros;
     if (s.mode === 'fun') {
       s.funBalance = s.funBalance! + win;
@@ -6036,10 +6050,48 @@ export class Platform {
    * One instant round for an original: validate → outcome from the player's seeds → debit → credit
    * → close, all in one call. The client animates the settled result afterwards.
    */
+  /**
+   * A free bet on an Original or a scratch card (from a booster pack, the welcome offer, a campaign): the grant named
+   * by the game, or else one whose value is exactly this bet. One is used per bet; the bet is on the casino.
+   */
+  private async takeFreeBet(p: Player, s: Session, gameId: string, bet: Micros, freeRoundId?: string) {
+    if (s.mode !== 'real' || s.tournamentId) {
+      if (freeRoundId) throw new PlatformError('BAD_REQUEST', 'free bets are for real-money play');
+      return undefined;
+    }
+    const now = this.now();
+    const ok = (g: FreeRoundGrant | undefined) => !!g && g.playerId === p.id && g.status === 'active' && g.expiresAt > now && g.used < g.total && g.currency === s.currency && g.gameIds.includes(gameId) && (g.mode ?? 'base') === 'base';
+    let fb: FreeRoundGrant | undefined;
+    if (freeRoundId) {
+      fb = await this.store.get('freeRounds', freeRoundId);
+      if (!ok(fb)) throw new PlatformError('BAD_REQUEST', 'That free bet has been used or has expired');
+    } else {
+      fb = (((await this.store.list('freeRounds', { where: { playerId: p.id, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[])
+        .filter((g) => ok(g) && Math.abs(g.bet - bet) <= 1)
+        .sort((a, b) => a.expiresAt - b.expiresAt)[0]);
+    }
+    if (!fb) return undefined;
+    fb.used += 1;
+    if (fb.used >= fb.total) fb.status = 'used';
+    await this.store.put('freeRounds', fb);
+    return fb;
+  }
+  /** a free bet's win, added to its grant once the round settles */
+  private async freeBetWon(grantId: string, win: Micros) {
+    if (!(win > 0)) return;
+    const g = await this.store.get('freeRounds', grantId);
+    if (g) await this.store.put('freeRounds', { ...g, won: g.won + win });
+  }
+  /** a free bet taken back (Crash cancelled before take-off): the grant gets it back */
+  private async freeBetBack(grantId: string) {
+    const g = await this.store.get('freeRounds', grantId);
+    if (g) await this.store.put('freeRounds', { ...g, used: Math.max(0, g.used - 1), status: g.expiresAt > this.now() ? 'active' : g.status });
+  }
+
   private async instantRound(
     token: string,
     mechanic: string,
-    req: { bet: Micros },
+    req: { bet: Micros; freeRoundId?: string },
     outcome: (serverSeed: string, clientSeed: string, nonce: number, rtp: number) => Promise<{ x: number; ticket: number; bookId: number; tags: string[]; rtp: number }>,
   ) {
     const s = await this.session(token);
@@ -6052,10 +6104,15 @@ export class Platform {
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
+    if (req.freeRoundId && s.mode !== 'real') throw new PlatformError('BAD_REQUEST', 'free bets are for real-money play');
+    const named = req.freeRoundId ? await this.store.get('freeRounds', req.freeRoundId) : undefined;
+    if (req.freeRoundId && named && Math.abs(named.bet - Math.round(req.bet)) > 1) throw new PlatformError('BAD_REQUEST', 'a free bet plays at its own value');
     const bet = Math.round(req.bet);
     const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
-    if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
-    if (cfg.maxBetUsd && bet * fx > cfg.maxBetUsd * MICRO * 1.02) throw new PlatformError('LIMIT_EXCEEDED', `The most you can bet on ${game.name} is $${cfg.maxBetUsd}`);
+    if (!req.freeRoundId) {
+      if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+      if (cfg.maxBetUsd && bet * fx > cfg.maxBetUsd * MICRO * 1.02) throw new PlatformError('LIMIT_EXCEEDED', `The most you can bet on ${game.name} is $${cfg.maxBetUsd}`);
+    } else if (!(bet > 0)) throw new PlatformError('BAD_REQUEST', 'bet');
 
     const seeds = await this.seeds(s);
     seeds.nonce += 1;
@@ -6084,16 +6141,10 @@ export class Platform {
       balance = s.funBalance;
       await this.store.put('sessions', s);
     } else {
-      // a free bet (welcome offer, a campaign): a bet of exactly its value is on the casino, one used per bet
-      const now = this.now();
-      const fb = s.tournamentId ? undefined : (((await this.store.list('freeRounds', { where: { playerId: p.id, status: 'active' } as Partial<FreeRoundGrant>, limit: 50 })) as FreeRoundGrant[])
-        .filter((g) => g.expiresAt > now && g.used < g.total && g.currency === s.currency && g.gameIds.includes(game.id) && Math.abs(g.bet - bet) <= 1)
-        .sort((a, b) => a.expiresAt - b.expiresAt)[0]);
+      // a free bet (booster pack, welcome offer, a campaign): the one the game named, or one of exactly this value
+      const fb = await this.takeFreeBet(p, s, game.id, bet, req.freeRoundId);
       if (fb) {
-        fb.used += 1;
-        if (fb.used >= fb.total) fb.status = 'used';
-        fb.won += win;
-        await this.store.put('freeRounds', fb);
+        await this.freeBetWon(fb.id, win);
         round.freeRound = { grantId: fb.id, campaignId: fb.campaignId };
         balance = await this.wallet(op).balance(op, p, s.currency);
       } else {
@@ -6136,7 +6187,7 @@ export class Platform {
   }
 
   /** One Plinko ball: path from the seeds, one byte per row. */
-  async plinkoBet(token: string, req: { bet: Micros; risk: PlinkoRisk; rows: number }) {
+  async plinkoBet(token: string, req: { bet: Micros; risk: PlinkoRisk; rows: number; freeRoundId?: string }) {
     if (!plinkoValid(req.risk, req.rows)) throw new PlatformError('BAD_REQUEST', 'risk or rows not offered');
     const r = await this.instantRound(token, 'plinko', req, async (ss, cs, nonce, rtp) => {
       const bits = await plinkoPath(ss, cs, nonce, req.rows);
@@ -6150,7 +6201,7 @@ export class Platform {
    * One scratch card: the win is drawn from the card series, then the card is printed to pay it.
    * Pays scratchPay(card) — what the printed card shows — which always equals the drawn win.
    */
-  async scratchBet(token: string, req: { bet: Micros }) {
+  async scratchBet(token: string, req: { bet: Micros; freeRoundId?: string }) {
     const type = SCRATCH_TYPES[(await this.session(token)).gameId] ?? 'numbers';
     if (type === 'match3') {
       let card!: Awaited<ReturnType<typeof matchCard>>;
@@ -6177,7 +6228,7 @@ export class Platform {
   }
 
   /** One Wheel spin: segment = ⌊first 32 bits × N / 2³²⌋. */
-  async wheelBet(token: string, req: { bet: Micros; risk: WheelRisk; segments: number }) {
+  async wheelBet(token: string, req: { bet: Micros; risk: WheelRisk; segments: number; freeRoundId?: string }) {
     if (!wheelValid(req.risk, req.segments)) throw new PlatformError('BAD_REQUEST', 'risk or segments not offered');
     const r = await this.instantRound(token, 'wheel', req, async (ss, cs, nonce, rtp) => {
       const n = await wheelInt(ss, cs, nonce);
@@ -6191,7 +6242,7 @@ export class Platform {
    * One Dice roll: roll = ⌊first 32 bits × 10000 / 2³²⌋ ÷ 100. The player picks a range type (under, over,
    * between, outside, double) and its points; the multiplier is 99 ÷ the win chance. Plain over/under still works.
    */
-  async diceBet(token: string, req: { bet: Micros; mode?: DiceMode; points?: number[]; target?: number; over?: boolean }) {
+  async diceBet(token: string, req: { bet: Micros; mode?: DiceMode; points?: number[]; target?: number; over?: boolean; freeRoundId?: string }) {
     const mode: DiceMode = req.mode ?? (req.over ? 'over' : 'under');
     const points = (req.points ?? [req.target]).map(Number);
     if (!diceValidRange(mode, points)) throw new PlatformError('BAD_REQUEST', 'range outside 0.01%–98% win chance');
@@ -6207,11 +6258,11 @@ export class Platform {
   }
 
   /** Roulette: one spin settles every chip on the table; x is what they return ÷ what they cost */
-  async rouletteBet(token: string, req: { bets: RouletteBet[] }) {
+  async rouletteBet(token: string, req: { bets: RouletteBet[]; freeRoundId?: string }) {
     const bets = (req.bets ?? []).map((b) => ({ key: String(b.key), amount: Math.round(Number(b.amount)) }));
     if (!rouletteValid(bets)) throw new PlatformError('BAD_REQUEST', 'those bets are not on the table');
     const total = rouletteTotal(bets);
-    const r = await this.instantRound(token, 'roulette', { bet: total }, async (ss, cs, nonce) => {
+    const r = await this.instantRound(token, 'roulette', { bet: total, freeRoundId: req.freeRoundId }, async (ss, cs, nonce) => {
       const n = await rouletteInt(ss, cs, nonce);
       const pocket = roulettePocket(n);
       return { x: rouletteReturn(bets, pocket) / total, ticket: n, bookId: pocket, tags: ['roulette', `bets:${rouletteBetsTag(bets)}`], rtp: ROULETTE_RTP };
@@ -6349,7 +6400,7 @@ export class Platform {
     return s.chicken ? this.chickenPublic(s.chicken, { balance: await this.crashBalance(s) }) : { status: 'none', balance: await this.crashBalance(s) };
   }
 
-  async chickenStart(token: string, req: { bet: Micros; difficulty: ChickenDifficulty }) {
+  async chickenStart(token: string, req: { bet: Micros; difficulty: ChickenDifficulty; freeRoundId?: string }) {
     const { s, game } = await this.chickenSession(token);
     if (!chickenValid(req.difficulty)) throw new PlatformError('BAD_REQUEST', 'difficulty not offered');
     if (s.chicken?.status === 'open') throw new PlatformError('BAD_REQUEST', 'a crossing is already in progress');
@@ -6359,9 +6410,11 @@ export class Platform {
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
-    const bet = Math.round(req.bet);
+    if (req.freeRoundId && s.mode !== 'real') throw new PlatformError('BAD_REQUEST', 'free bets are for real-money play');
+    const named = req.freeRoundId ? await this.store.get('freeRounds', req.freeRoundId) : undefined;
+    const bet = named ? named.bet : Math.round(req.bet);
     const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
-    if (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    if (!named && (!(bet > 0) || bet * fx < op.limits.minBet * 0.98 || bet * fx > op.limits.maxBet * 1.02)) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
 
     const seeds = await this.seeds(s);
     seeds.nonce += 1;
@@ -6374,6 +6427,7 @@ export class Platform {
     };
     await this.store.put('rounds', round);
     let balance: Micros;
+    let fb: FreeRoundGrant | undefined;
     if (s.mode === 'fun') {
       if (s.funBalance! < bet) {
         await this.store.put('rounds', { ...round, status: 'failed', error: 'INSUFFICIENT_FUNDS' });
@@ -6382,6 +6436,11 @@ export class Platform {
       s.funBalance = s.funBalance! - bet;
       balance = s.funBalance;
     } else {
+      fb = await this.takeFreeBet(p, s, game.id, bet, req.freeRoundId);
+      if (fb) {
+        round.freeRound = { grantId: fb.id, campaignId: fb.campaignId };
+        balance = await this.wallet(op).balance(op, p, s.currency);
+      } else {
       const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: bet, type: 'bet' };
       try {
         balance = await this.betDebit(op, p, call);
@@ -6392,11 +6451,12 @@ export class Platform {
         await this.store.put('rounds', { ...round, status: 'failed', error: code });
         throw e;
       }
+      }
     }
     round.status = 'debited';
     await this.store.put('rounds', round);
     const rtp = this.origRtp(op, game);
-    s.chicken = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, difficulty: req.difficulty, bet, cars, lane: 0, status: 'open', ...(rtp < DEFAULT_ORIGINAL_RTP ? { rtp } : {}) };
+    s.chicken = { roundId: round.id, ...(fb ? { free: fb.id } : {}), nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, difficulty: req.difficulty, bet, cars, lane: 0, status: 'open', ...(rtp < DEFAULT_ORIGINAL_RTP ? { rtp } : {}) };
     await this.store.put('sessions', s);
     return this.chickenPublic(s.chicken, { balance });
   }
@@ -6460,6 +6520,7 @@ export class Platform {
     round.win = win;
     round.payoutX = x;
     round.bookId = c.lane;
+    if (c.free) await this.freeBetWon(c.free, win);
     let balance: Micros;
     if (s.mode === 'fun') {
       s.funBalance = s.funBalance! + win;
@@ -10767,7 +10828,7 @@ export class Platform {
     for (const id of gameIds) {
       const g = await this.store.get('games', id);
       if (!g) throw new PlatformError('NOT_FOUND', `game ${id}`);
-      // Originals that settle in one go (Plinko, Wheel, Dice, Roulette, scratch cards) take free bets; the multi-step ones don't yet
+      // Originals and scratch cards take free bets (Blackjack and Craps, with their multi-step bets, don't yet)
       if (BOOKLESS_MECHANICS.includes(g.mechanic) && !FREE_BET_MECHANICS.includes(g.mechanic)) throw new PlatformError('BAD_REQUEST', `${g.name}: free bets aren’t available on this game yet`);
       if (g.status === 'disabled' || !this.gameCfg(op, g).enabled) throw new PlatformError('GAME_DISABLED', g.name);
     }

@@ -1,3 +1,4 @@
+import { freeBets, type FreeBets, type FreeRound } from '../../../packages/shell/src/freeBets.js';
 import '@fontsource-variable/outfit';
 import './style.css';
 import { CHICKEN_CARS, CHICKEN_DIFFICULTIES, carLanes, chickenCars, chickenLadder, chickenLanes, chickenSurvival, type ChickenDifficulty } from '../../../packages/platform/src/chicken.js';
@@ -159,6 +160,24 @@ function render() {
 
 // ------------------------------------------------------------------ inputs
 const betMicros = () => Math.round(Math.max(0, parseFloat($<HTMLInputElement>('[data-bet]').value) || 0) * MICRO);
+
+// ------------------------------------------------------------------ free bets (booster packs, offers)
+let fb: FreeBets | null = null;
+let betBeforeFree = 0;
+const freeNow = () => fb?.active() ?? null;
+/** a free bet fixes the bet at its value; when they're paused or finished the player's own bet comes back */
+function freeChanged(fr: FreeRound | null) {
+  const input = $<HTMLInputElement>('[data-bet]');
+  if (fr) {
+    if (!betBeforeFree) betBeforeFree = betMicros();
+    input.value = (fr.bet / MICRO).toFixed(2);
+  } else if (betBeforeFree) {
+    input.value = (betBeforeFree / MICRO).toFixed(2);
+    betBeforeFree = 0;
+    if (st.auto.running) stopAuto('Free bets finished');
+  }
+  sync();
+}
 function setBet(micros: number) {
   $<HTMLInputElement>('[data-bet]').value = (micros / MICRO).toFixed(2);
   store.set('bet', (micros / MICRO).toFixed(2));
@@ -176,11 +195,13 @@ function setDifficulty(d: ChickenDifficulty) {
 // ------------------------------------------------------------------ round
 async function start(bet: number) {
   if (st.busy || open()) return false;
+  const free = freeNow();
+  if (free) bet = free.bet;
   if (!(bet > 0)) {
     toast('Enter a bet amount', 'err');
     return false;
   }
-  if (bet > st.balance) {
+  if (!free && bet > st.balance) {
     stopAuto('Not enough balance');
     toast('Not enough balance', 'err');
     return false;
@@ -188,7 +209,9 @@ async function start(bet: number) {
   st.busy = true;
   sync();
   try {
-    const r = await call<Pub>('chickenStart', { bet, difficulty: st.difficulty });
+    const r = await call<Pub>('chickenStart', { bet, difficulty: st.difficulty, ...(free ? { freeRoundId: free.id } : {}) });
+    freeRound = !!free;
+    if (free) fb!.played();
     st.round = r;
     st.nonce = r.nonce;
     st.serverSeedHash = r.serverSeedHash;
@@ -242,7 +265,14 @@ async function cashOut() {
   }
 }
 
+/** the crossing on screen was a free bet */
+let freeRound = false;
 function end(r: Pub) {
+  if (freeRound) {
+    fb?.won(r.win ?? 0);
+    fb?.settle();
+  }
+  freeRound = false;
   if (r.balance !== undefined) setBalance(r.balance);
   road.reveal(r.cars ?? []);
   st.done.unshift({ nonce: r.nonce, bet: r.bet, difficulty: r.difficulty, lane: r.lane, x: r.x, win: r.win ?? 0, status: r.status, serverSeedHash: r.serverSeedHash, clientSeed: r.clientSeed, cars: r.cars ?? [] });
@@ -329,7 +359,7 @@ function sync() {
   $('[data-cash-s]').textContent = canCash ? `${money(Math.round(r!.bet * lad[lane - 1]!))} ${st.currency} · ${fmtX(lad[lane - 1]!)}` : live ? 'Cross a lane first' : 'Start a crossing';
   const locked = st.auto.running || live || st.busy;
   $<HTMLSelectElement>('[data-diff]').disabled = locked;
-  document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('.ctl input, .ctl .field button, [data-tab]').forEach((el) => (el.disabled = st.auto.running || live));
+  document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('.ctl input, .ctl .field button, [data-tab]').forEach((el) => (el.disabled = st.auto.running || live || (!!freeNow() && !!el.closest('.field.bet'))));
   $('.ctl').classList.toggle('board-locked', locked);
   // next lane preview: what the next hop pays and how likely it is
   const bet = live ? r!.bet : betMicros();
@@ -553,7 +583,7 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
   RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
@@ -582,6 +612,11 @@ async function boot() {
   });
   chrome.mount();
   setBalance(a.balance);
+  if (!st.fun) {
+    const field = $('[data-bet]').closest('.field')!;
+    fb = freeBets({ host: field.parentElement!, before: field.previousElementSibling, money: (m) => `$${money(m)}`, onChange: freeChanged, later: true });
+    fb.set(a.freeRounds ?? []);
+  }
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   road = new Road($<HTMLCanvasElement>('[data-canvas]'));
   road.sfx = roadSfx;

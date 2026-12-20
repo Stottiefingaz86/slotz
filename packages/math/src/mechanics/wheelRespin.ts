@@ -65,11 +65,11 @@ export class WheelRespin {
         grid[p.col]![p.row] = B;
       }
     } else if (buy?.kind === 'coins') {
-      // every cell an animal: Gold Rush is certain
+      // every cell a hero: Gold Rush is certain
       const highs = spec.coins.symbols;
       grid = Array.from({ length: cols }, () => Array.from({ length: rows }, () => highs[Math.floor(rng.next() * highs.length)]!));
     } else if (buy?.kind === 'surge') {
-      // no bolts and not a full house of animals: the surge wheel is the whole round
+      // no bolts and not a full house of heroes: the surge wheel is the whole round
       do grid = noBolts();
       while (grid.every((col) => col.every((c) => spec.coins.symbols.includes(c))));
     } else grid = Array.from({ length: cols }, (_, c) => Array.from({ length: rows }, () => this.reelPickers[c]!.pick(rng)));

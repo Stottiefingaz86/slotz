@@ -1,3 +1,4 @@
+import { freeBets, type FreeBets, type FreeRound } from '../../../packages/shell/src/freeBets.js';
 import '@fontsource-variable/outfit';
 import '@fontsource/titan-one';
 import '@fontsource/barlow-condensed/600.css';
@@ -49,7 +50,7 @@ const st = {
   tab: 'manual' as 'manual' | 'auto',
   busy: false,
   /** the card on the table */
-  cur: null as (Bought & { bet: number; clientSeed: string; finished: boolean }) | null,
+  cur: null as (Bought & { bet: number; clientSeed: string; finished: boolean; free?: boolean }) | null,
   revealing: false,
   done: [] as Done[],
   serverSeedHash: '',
@@ -87,8 +88,11 @@ const BETS = [0.1, 0.2, 0.4, 0.5, 1, 2, 4, 5, 10, 20, 50, 100];
 let betIndex = Math.max(0, BETS.indexOf(Number(store.get('bet', '1'))));
 if (BETS[betIndex] === undefined) betIndex = 4;
 const betMicros = () => Math.round(BETS[betIndex]! * MICRO);
+// ------------------------------------------------------------------ free cards (booster packs, offers)
+let fb: FreeBets | null = null;
+const freeNow = () => fb?.active() ?? null;
 function pickBet(i: number) {
-  if (live() || st.auto.running || st.busy) return;
+  if (live() || st.auto.running || st.busy || freeNow()) return;
   betIndex = Math.max(0, Math.min(BETS.length - 1, i));
   store.set('bet', String(BETS[betIndex]));
   chrome.setBet(betIndex);
@@ -104,12 +108,13 @@ function setBalance(b: number) {
 // ------------------------------------------------------------------ a card
 async function buy() {
   if (st.busy || live()) return false;
-  const bet = betMicros();
+  const free = freeNow();
+  const bet = free ? free.bet : betMicros();
   if (!(bet > 0)) {
     toast('Enter a stake', 'err');
     return false;
   }
-  if (bet > st.balance) {
+  if (!free && bet > st.balance) {
     stopAuto();
     toast('Not enough balance', 'err');
     return false;
@@ -117,9 +122,10 @@ async function buy() {
   st.busy = true;
   sync();
   try {
-    const r = await call<Bought>('scratchBet', { bet });
+    const r = await call<Bought>('scratchBet', { bet, ...(free ? { freeRoundId: free.id } : {}) });
     st.nonce = r.nonce;
-    st.cur = { ...r, bet, clientSeed: st.clientSeed, finished: false };
+    st.cur = { ...r, bet, clientSeed: st.clientSeed, finished: false, ...(free ? { free: true } : {}) };
+    if (free) fb!.played();
     setBalance(r.balance - r.win); // the win is added once the card is scratched
     $('[data-wincard]').hidden = true;
     if (!st.done.length && !st.auto.running) toast('Scratch the silver with your finger or mouse', 'info');
@@ -199,6 +205,11 @@ async function finish() {
   const c = st.cur;
   if (!c || c.finished) return;
   c.finished = true;
+  // a free card's win counts once it's scratched, never before
+  if (c.free) {
+    fb?.won(c.win);
+    fb?.settle();
+  }
   card.setActive(false);
   setBalance(c.balance);
   clearCurrent();
@@ -437,7 +448,7 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
@@ -476,6 +487,30 @@ async function boot() {
   });
   chrome.mount();
   setBalance(a.balance);
+  if (!st.fun) {
+    // free cards: a card above the bottom bar; while they're on, the bar's stake is fixed at the card's
+    const dock = document.createElement('div');
+    dock.className = 'fbx-dock';
+    document.body.appendChild(dock);
+    // beside the card on wide screens; on phones a compact strip under the top bar, clear of the card's play area
+    const seat = () => {
+      const wide = innerWidth >= 900;
+      dock.classList.toggle('side', wide);
+      dock.classList.toggle('compact', !wide);
+      dock.style.top = `${chrome.topInset() + (wide ? 16 : 8)}px`;
+    };
+    seat();
+    addEventListener('resize', seat);
+    fb = freeBets({
+      host: dock, noun: 'card', later: true, money: (m) => `${curSym()}${money(m)}`,
+      onChange: (fr) => {
+        chrome.setFreeBet(fr ? fr.bet / MICRO : undefined);
+        if (!fr && st.auto.running) stopAuto();
+        sync();
+      },
+    });
+    fb.set(a.freeRounds ?? []);
+  }
   const load = async (src: string) => {
     const im = new Image();
     im.src = src;

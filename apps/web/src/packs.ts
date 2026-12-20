@@ -7,7 +7,9 @@ import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import './packs.css';
 import type { PlatformClient } from '../../../packages/platform/src/client.js';
-import { modeName } from '../../../packages/platform/src/packs.js';
+import { freeWord, modeName } from '../../../packages/platform/src/packs.js';
+/** Free spins / Free bets / Free cards, as the game calls them */
+const freeName = (gameId: string, cap = true) => `${cap ? 'Free' : 'free'} ${freeWord(gameId)}`;
 import { errMsg, esc, toast } from './ui.js';
 
 export interface ShopPrize {
@@ -195,7 +197,7 @@ function prizeCard(x: { gameId: string; kind: string; mode: string; count: numbe
   const cut = prizeCut(x.gameId, x.mode);
   const [what, game] = x.title.split(': ');
   const head = x.kind === 'spins' ? `${x.count} × ${cash(x.bet, cur)}` : what!.replace(/ at .*/, '');
-  const sub = x.kind === 'spins' ? 'Free spins' : `Bonus · ${cash(x.bet, cur)} bet`;
+  const sub = x.kind === 'spins' ? freeName(x.gameId) : `Bonus · ${cash(x.bet, cur)} bet`;
   return `<div class="pz t${x.tier}">
     ${art ? `<img class="pz-bg" src="${esc(art)}" alt="" draggable="false">` : ''}
     <div class="pz-shade"></div>
@@ -248,11 +250,11 @@ const ARROWS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6-6 
 function insideTile(x: ShopPrize, cur: string) {
   const art = ctx.promo(x.gameId);
   const [what, game] = x.title.split(': ');
-  const head = x.kind === 'spins' ? `${x.count} free spins` : what!.replace(/ at .*/, '');
+  const head = x.kind === 'spins' ? `${x.count} ${freeName(x.gameId, false)}` : what!.replace(/ at .*/, '');
   const sub = x.kind === 'spins' ? `${cash(x.bet, cur)} each` : `${cash(x.bet, cur)} bet`;
   return `<div class="pk-in t${x.tier}">
     <div class="pk-in-art">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<span class="pk-in-odds">${pctText(x.chance)}</span></div>
-    <span class="pk-in-k">${x.kind === 'spins' ? 'Free spins' : 'Bonus round'} · ${esc(game ?? '')}</span>
+    <span class="pk-in-k">${x.kind === 'spins' ? freeName(x.gameId) : 'Bonus round'} · ${esc(game ?? '')}</span>
     <b>${esc(head)} <em>${esc(sub)}</em></b>
     <span class="pk-in-v">Worth ${cash(x.worth, cur)}<small>avg win ${cash(x.value, cur)}</small></span>
   </div>`;
@@ -822,7 +824,7 @@ function showResult(p: ShopPack, opens: Opened[], i: number) {
   const art = ctx.promo(o.gameId);
   const [what, game] = o.title.split(': ');
   const head = o.prize.kind === 'spins' ? `${o.prize.count} × ${cash(o.prize.bet, o.currency)}` : what!.replace(/ at .*/, '');
-  const sub = o.prize.kind === 'spins' ? `Free spins on ${game}` : `Bonus round on ${game} · ${cash(o.prize.bet, o.currency)} bet`;
+  const sub = o.prize.kind === 'spins' ? `${freeName(o.prize.gameId)} on ${game}` : `Bonus round on ${game} · ${cash(o.prize.bet, o.currency)} bet`;
   const acts = o.demo
     ? `<div class="pk-acts"><button class="pk-buy" data-again>Buy this pack · ${cash(p.price, p.currency)}</button><button class="pk-try" data-retry>Try again</button></div>
        <p class="pk-note">Demo: no real prize. Nothing was charged or credited.</p>`
@@ -865,7 +867,7 @@ function showResult(p: ShopPack, opens: Opened[], i: number) {
 export async function redeem(o: Opened, btn?: HTMLButtonElement) {
   if (btn) btn.disabled = true;
   // free spins already under way on this game finish first: say so, and let the player keep the prize for later instead
-  const next = o.prize.kind === 'bonus' ? { title: modeName(o.prize.gameId, o.prize.mode), sub: `Free bonus round · ${cash(o.prize.bet, o.currency)} bet` } : { title: `${o.prize.count} free spins`, sub: `${cash(o.prize.bet, o.currency)} each` };
+  const next = o.prize.kind === 'bonus' ? { title: modeName(o.prize.gameId, o.prize.mode), sub: `Free bonus round · ${cash(o.prize.bet, o.currency)} bet` } : { title: `${o.prize.count} ${freeName(o.prize.gameId, false)}`, sub: `${cash(o.prize.bet, o.currency)} each` };
   // its own spins never block it; another set under way on the game does
   const when = await ctx.finishFirst(o.prize.gameId, next, o.grantId ?? '', 'Keep for later');
   if (!when) {
@@ -910,7 +912,7 @@ export async function sell(o: Opened, btn?: HTMLButtonElement, after?: () => voi
 /** the shop grid; prizes you keep wait in Rewards (header gift), with Play and Sell */
 export function packsPage() {
   return `<section class="pk-shop">
-    <div class="pk-hero"><div><h2>Booster Packs</h2><p>Free spins and bonus rounds inside. Play your prize straight away, sell it back, or keep it in Rewards for later.</p></div></div>
+    <div class="pk-hero"><div><h2>Booster Packs</h2><p>Free spins, free bets, scratch cards and bonus rounds inside. Play your prize straight away, sell it back, or keep it in Rewards for later.</p></div></div>
     <div class="pk-grid">${shop.map(packCard).join('')}</div>
   </section>`;
 }
@@ -918,7 +920,7 @@ export function packsPage() {
 /** a kept prize as a Rewards row: what it is, where it plays, Play and Sell */
 export function prizeRow(o: Opened) {
   const [what, game] = o.title.split(': ');
-  const head = o.prize.kind === 'spins' ? `${o.prize.count} free spins` : what!.replace(/ at .*/, '');
+  const head = o.prize.kind === 'spins' ? `${o.prize.count} ${freeName(o.prize.gameId, false)}` : what!.replace(/ at .*/, '');
   const state = o.started ? `${o.left} of ${o.prize.count} left · ` : o.queued ? 'Up next · ' : '';
   const sub = `${state}${game ?? ''} · ${o.prize.kind === 'spins' ? `${cash(o.prize.bet, o.currency)} each` : `${cash(o.prize.bet, o.currency)} bet`}`;
   const art = ctx.promo(o.gameId);

@@ -1,3 +1,4 @@
+import { freeBets, type FreeBets, type FreeRound } from '../../../packages/shell/src/freeBets.js';
 import '@fontsource-variable/outfit';
 import './style.css';
 import { gsap } from 'gsap';
@@ -260,6 +261,9 @@ const undo: Map<string, number>[] = [];
 let last: Map<string, number> | null = null;
 let chip = Math.min(CHIPS.length - 1, Math.max(0, parseInt(store.get('chip', '0'), 10) || 0));
 const total = () => [...bets.values()].reduce((a, b) => a + b, 0);
+// ------------------------------------------------------------------ free bets (booster packs, offers)
+let fb: FreeBets | null = null;
+const freeNow = () => fb?.active() ?? null;
 function setBets(next: Map<string, number>, remember = true) {
   if (remember) undo.push(new Map(bets));
   if (undo.length > 80) undo.shift();
@@ -430,8 +434,11 @@ async function spin() {
   if (st.busy) return;
   if (!bets.size) return toast('Pick a chip and tap the table', 'info');
   const t = total();
-  if (t > st.balance) return toast('Not enough balance', 'err');
-  if (t < st.minBet) return toast(`Table min is ${fmt(st.minBet)}`, 'info');
+  // a free bet: chips worth exactly its value, spread however you like
+  const free = freeNow();
+  if (free && Math.abs(t - free.bet) > 1) return toast(`Your free bet is ${fmt(free.bet)}: place exactly that in chips, or tap Use balance`, 'info');
+  if (!free && t > st.balance) return toast('Not enough balance', 'err');
+  if (!free && t < st.minBet) return toast(`Table min is ${fmt(st.minBet)}`, 'info');
   st.busy = true;
   idleSince = 0;
   sync();
@@ -443,9 +450,13 @@ async function spin() {
   audio.play('chips_stack', { gain: 0.6 });
   try {
     const list = [...placed].map(([key, amount]) => ({ key, amount }));
-    const r = await call<BetRes>('rouletteBet', { bets: list });
+    const r = await call<BetRes>('rouletteBet', { bets: list, ...(free ? { freeRoundId: free.id } : {}) });
     st.nonce = r.nonce;
     st.serverSeedHash = r.serverSeedHash;
+    if (free) {
+      fb!.won(r.win);
+      fb!.played();
+    }
     setBalance(r.balance - r.win);
     await spinTo(r.pocket, false);
     showResult(r.pocket);
@@ -892,7 +903,7 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; limits?: { minBet: number; maxBet: number }; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; limits?: { minBet: number; maxBet: number }; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
   void maxWinAmount;
   st.minBet = a.limits?.minBet ?? 0;
@@ -925,6 +936,10 @@ async function boot() {
   });
   chrome.mount();
   setBalance(a.balance);
+  if (a.session.mode !== 'fun') {
+    fb = freeBets({ host: $('[data-ctl] .mid'), money: (m) => fmt(m), hint: (f) => `Place ${fmt(f.bet)} in chips, then spin. It's on us`, onChange: () => sync() });
+    fb.set(a.freeRounds ?? []);
+  }
   w3d = mountWheel($('[data-wheel]'));
   // flying chips and win tags live above everything (the stage clips, and they fly up to the balance)
   const flyLayer = document.createElement('div');

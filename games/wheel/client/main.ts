@@ -1,3 +1,4 @@
+import { freeBets, type FreeBets, type FreeRound } from '../../../packages/shell/src/freeBets.js';
 import '@fontsource-variable/outfit';
 import './style.css';
 import { connect, type PlatformClient } from '../../../packages/platform/src/client.js';
@@ -152,6 +153,24 @@ function adjustField(k: 'win' | 'loss', label: string) {
 
 // ------------------------------------------------------------------ inputs
 const betMicros = () => Math.round(Math.max(0, parseFloat($<HTMLInputElement>('[data-bet]').value) || 0) * MICRO);
+
+// ------------------------------------------------------------------ free bets (booster packs, offers)
+let fb: FreeBets | null = null;
+let betBeforeFree = 0;
+const freeNow = () => fb?.active() ?? null;
+/** a free bet fixes the bet at its value; when they're paused or finished the player's own bet comes back */
+function freeChanged(fr: FreeRound | null) {
+  const input = $<HTMLInputElement>('[data-bet]');
+  if (fr) {
+    if (!betBeforeFree) betBeforeFree = betMicros();
+    input.value = (fr.bet / MICRO).toFixed(2);
+  } else if (betBeforeFree) {
+    input.value = (betBeforeFree / MICRO).toFixed(2);
+    betBeforeFree = 0;
+    if (st.auto.running) stopAuto('Free bets finished');
+  }
+  sync();
+}
 function setBet(micros: number) {
   $<HTMLInputElement>('[data-bet]').value = (micros / MICRO).toFixed(2);
   store.set('bet', (micros / MICRO).toFixed(2));
@@ -178,7 +197,9 @@ async function spin(bet: number) {
     toast('Enter a bet amount', 'err');
     return false;
   }
-  if (bet > st.serverBalance - st.pending) {
+  const free = freeNow();
+  if (free) bet = free.bet;
+  if (!free && bet > st.serverBalance - st.pending) {
     stopAuto('Not enough balance');
     toast('Not enough balance', 'err');
     return false;
@@ -187,10 +208,14 @@ async function spin(bet: number) {
   sync();
   const risk = st.risk, segments = st.segments, clientSeed = st.clientSeed;
   try {
-    const r = await call<BetRes>('wheelBet', { bet, risk, segments });
+    const r = await call<BetRes>('wheelBet', { bet, risk, segments , ...(free ? { freeRoundId: free.id } : {}) });
     st.nonce = r.nonce;
     st.serverSeedHash = r.serverSeedHash;
     st.serverBalance = r.balance;
+    if (free) {
+      fb!.won(r.win);
+      fb!.played();
+    }
     st.pending = r.win;
     showBalance();
     const label = r.win > 0 ? `${r.win >= bet ? '+' : ''}${money(r.win)} ${st.currency}` : '';
@@ -288,7 +313,7 @@ function sync() {
   document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('.panel input, .panel .field button, .seg button').forEach((el) => {
     if (el.closest('.adj') && el.matches('[data-pct]')) el.disabled = locked || $('button.on', el.closest('.adj')!).dataset.mode === 'reset';
     else if (el.matches('[data-risk], [data-segs-range], [data-segs-up], [data-segs-dn]')) el.disabled = wheelLocked;
-    else el.disabled = locked;
+    else el.disabled = locked || (!!freeNow() && !!el.closest('.field.bet'));
   });
   $('.panel').classList.toggle('board-locked', wheelLocked);
   $('[data-rtp]').textContent = `RTP ${(wheelRtp(st.risk, st.segments, RTP) * 100).toFixed(2)}%`;
@@ -498,7 +523,7 @@ async function start() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
   RTP = a.originalRtp ?? 0.99;
   st.currency = a.session.currency;
@@ -510,6 +535,11 @@ async function start() {
   $('[data-fun-tag]').hidden = !st.fun;
   $('[data-coin]').style.display = 'none';
   st.serverBalance = a.balance;
+  if (!st.fun) {
+    const field = $('[data-bet]').closest('.field')!;
+    fb = freeBets({ host: field.parentElement!, before: field.previousElementSibling, money: (m) => `$${money(m)}`, onChange: freeChanged });
+    fb.set(a.freeRounds ?? []);
+  }
   showBalance();
   await document.fonts.load('800 40px "Outfit Variable"').catch(() => undefined);
   view = new WheelView($<HTMLCanvasElement>('[data-canvas]'));

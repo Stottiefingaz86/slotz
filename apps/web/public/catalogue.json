@@ -341,7 +341,7 @@
       "wheel",
       "bonus-buy",
       "respin",
-      "buffalo"
+      "heroes"
     ],
     "grid": "3×3",
     "volatility": "very high",
@@ -369,7 +369,7 @@
     "releasedAt": "2026-12-06",
     "spotlight": "game-of-the-week",
     "status": "live",
-    "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000×. Fill the grid with animals for a Gold Rush, or catch a Storm Surge."
+    "description": "A 3×3 storm game with a prize wheel at its side. Lock bolts on respins to charge the Storm, Lightning or Tempest wheel for up to 5,000×. Fill the grid with heroes for a Gold Rush, or catch a Storm Surge."
   },
   {
     "id": "tycoon-street",

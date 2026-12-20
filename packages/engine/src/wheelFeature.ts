@@ -469,8 +469,8 @@ export function createWheelFeature(d: {
     async coins(coins, total, before) {
       d.strike();
       camera.shake(0.4);
-      await banner.show('GOLD RUSH', 'EVERY ANIMAL TURNS TO GOLD', 0.9);
-      // flip every animal into a coin, in a wave
+      await banner.show('GOLD RUSH', 'EVERY HERO TURNS TO GOLD', 0.9);
+      // flip every hero into a coin, in a wave
       const order = [...coins].sort((a, b) => a.pos.col + a.pos.row - (b.pos.col + b.pos.row));
       for (const c of order) {
         const v = board.viewAt(c.pos);

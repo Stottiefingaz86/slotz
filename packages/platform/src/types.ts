@@ -382,6 +382,8 @@ export interface ChickenState {
   clientSeed: string;
   difficulty: 'easy' | 'medium' | 'hard' | 'daredevil';
   bet: Micros;
+  /** a free bet's grant: no stake was taken */
+  free?: string;
   /** the RTP the crossing pays at, fixed when it starts (unset: 99%) */
   rtp?: number;
   /** 25-bit mask of the car slots */
@@ -421,7 +423,7 @@ export interface CrashState {
   crashAt: number;
   ticket: number;
   settled: boolean;
-  bet?: { roundId: string; bet: Micros; auto: number; cashedX?: number; win?: Micros };
+  bet?: { roundId: string; bet: Micros; auto: number; cashedX?: number; win?: Micros; /** a free bet's grant: no stake was taken */ free?: string };
 }
 
 /** Provably fair seed pair per player and game */

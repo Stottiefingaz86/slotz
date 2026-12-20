@@ -1,0 +1,85 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Booster pack fronts (600 × 940) in the lobby tiles' style, from each game's own art.
+     The shop adds the seal band with the logo, the price, the pack's name and the label strip,
+     so the picture keeps to the upper 60% and the bottom darkens for the name.
+     python3 tools/art/packfronts/render.py -->
+<style>
+html, body { margin: 0; background: #000; }
+.f { position: relative; overflow: hidden; width: 600px; height: 940px; margin-bottom: 20px; }
+.ring { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.14); }
+.spark { position: absolute; border-radius: 50%; background: rgba(255,255,255,.9); box-shadow: 0 0 10px rgba(255,255,255,.7); }
+canvas.coin { position: absolute; }
+.fade { position: absolute; left: 0; right: 0; bottom: 0; height: 470px; }
+img { position: absolute; display: block; }
+
+/* Starter: the house coin, a bit of everything */
+#starter { background: radial-gradient(60% 40% at 50% 34%, rgba(150,255,230,.38), transparent 70%), linear-gradient(170deg, #2fd3b6 0%, #109e8c 46%, #0a6a62 100%); }
+#starter .fade { background: linear-gradient(180deg, transparent, rgba(4,36,34,.82) 62%, rgba(3,24,23,.96)); }
+
+/* Originals: Chicken crossing in front of the roulette wheel */
+#originals { background: radial-gradient(62% 40% at 50% 34%, rgba(170,230,255,.42), transparent 70%), linear-gradient(170deg, #3cc2ff 0%, #1e8ff0 48%, #1257bd 100%); }
+#originals .fade { background: linear-gradient(180deg, transparent, rgba(6,30,86,.8) 62%, rgba(5,20,60,.96)); }
+#originals .whl { filter: drop-shadow(0 24px 30px rgba(6,30,90,.5)) brightness(.92); }
+#originals .hero { filter: drop-shadow(0 26px 26px rgba(10,40,110,.5)); }
+
+/* Scratch cards: the three cards, fanned */
+#scratch { background: radial-gradient(58% 40% at 50% 34%, rgba(255,214,120,.32), transparent 70%), linear-gradient(170deg, #2b2a24 0%, #1b1d1a 50%, #101211 100%); }
+#scratch .fade { background: linear-gradient(180deg, transparent, rgba(12,12,10,.78) 60%, rgba(8,8,7,.96)); }
+#scratch .card { filter: drop-shadow(0 22px 26px rgba(0,0,0,.6)); transform-origin: 50% 100%; }
+</style></head><body>
+
+<div class="f" id="starter">
+  <div class="ring" style="left:-160px;top:-90px;width:560px;height:560px"></div><div class="ring" style="left:280px;top:330px;width:460px;height:460px;opacity:.7"></div>
+  <canvas class="coin" data-r="34" style="left:72px;top:148px;transform:rotate(-18deg);filter:blur(1.6px) drop-shadow(0 10px 12px rgba(0,40,36,.35))"></canvas>
+  <canvas class="coin" data-r="44" style="left:452px;top:122px;transform:rotate(16deg);filter:drop-shadow(0 12px 14px rgba(0,40,36,.4))"></canvas>
+  <canvas class="coin" data-r="150" style="left:120px;top:190px;transform:rotate(-8deg);filter:drop-shadow(0 30px 30px rgba(0,40,36,.5))"></canvas>
+  <canvas class="coin" data-r="40" style="left:448px;top:500px;transform:rotate(-10deg);filter:drop-shadow(0 12px 14px rgba(0,40,36,.4))"></canvas>
+  <canvas class="coin" data-r="28" style="left:70px;top:530px;transform:rotate(22deg);filter:blur(1.2px) drop-shadow(0 10px 12px rgba(0,40,36,.35))"></canvas>
+  <div class="spark" style="left:470px;top:96px;width:10px;height:10px"></div><div class="spark" style="left:96px;top:122px;width:8px;height:8px"></div>
+  <div class="spark" style="left:520px;top:410px;width:7px;height:7px"></div><div class="spark" style="left:60px;top:460px;width:9px;height:9px"></div>
+  <div class="fade"></div>
+</div>
+
+<div class="f" id="originals">
+  <div class="ring" style="left:-160px;top:-86px;width:560px;height:560px"></div><div class="ring" style="left:300px;top:374px;width:440px;height:440px;opacity:.7"></div>
+  <img class="whl" src="../../../art-src/roulette/wheel.png" style="left:84px;top:140px;width:432px;transform:rotate(-12deg)" alt="">
+  <canvas class="coin" data-r="40" style="left:466px;top:130px;transform:rotate(14deg);filter:drop-shadow(0 12px 14px rgba(10,40,110,.4))"></canvas>
+  <canvas class="coin" data-r="28" style="left:52px;top:184px;transform:rotate(-18deg);filter:blur(1.2px) drop-shadow(0 10px 12px rgba(10,40,110,.35))"></canvas>
+  <img class="hero" src="../../../games/chicken/client/public/art/chicken_hop.png" style="left:96px;top:214px;width:420px" alt="">
+  <canvas class="coin" data-r="34" style="left:470px;top:514px;transform:rotate(-8deg);filter:drop-shadow(0 12px 14px rgba(10,40,110,.4))"></canvas>
+  <div class="spark" style="left:500px;top:104px;width:10px;height:10px"></div><div class="spark" style="left:110px;top:144px;width:8px;height:8px"></div><div class="spark" style="left:540px;top:394px;width:7px;height:7px"></div>
+  <div class="fade"></div>
+</div>
+
+<div class="f" id="scratch">
+  <div class="ring" style="left:-160px;top:-78px;width:560px;height:560px;border-color:rgba(255,220,140,.12)"></div><div class="ring" style="left:300px;top:382px;width:440px;height:440px;border-color:rgba(255,220,140,.1)"></div>
+  <img class="card" src="emerald-fortune.png" style="left:84px;top:202px;width:224px;transform:rotate(-12deg)" alt="">
+  <img class="card" src="tycoon-street.png" style="left:292px;top:202px;width:224px;transform:rotate(12deg)" alt="">
+  <img class="card" src="gold-bullion.png" style="left:168px;top:140px;width:264px" alt="">
+  <div class="spark" style="left:480px;top:122px;width:9px;height:9px;background:rgba(255,236,190,.95)"></div><div class="spark" style="left:104px;top:148px;width:7px;height:7px;background:rgba(255,236,190,.95)"></div>
+  <div class="fade"></div>
+</div>
+
+<script>
+// the house coin (as on the Chicken and Roulette art): gold, the RC pressed in, a dashed inner ring
+const rc = new Image(); rc.src = '../../../apps/web/public/brand/raw-casino-rc.png';
+const imgs = [...document.images];
+Promise.all([new Promise((r) => (rc.onload = r)), ...imgs.map((i) => (i.complete ? 0 : new Promise((r) => (i.onload = i.onerror = r))))]).then(() => {
+  const k = document.createElement('canvas'); k.width = rc.naturalWidth; k.height = rc.naturalHeight;
+  const kx = k.getContext('2d'); kx.drawImage(rc, 0, 0); kx.globalCompositeOperation = 'source-in'; kx.fillStyle = 'rgba(150,88,6,.62)'; kx.fillRect(0, 0, k.width, k.height);
+  for (const cv of document.querySelectorAll('canvas.coin')) {
+    const r = +cv.dataset.r, S = 2, pad = r * .2; cv.width = (2 * r + 2 * pad) * S; cv.height = (2 * r + 2 * pad) * S; cv.style.width = (2 * r + 2 * pad) + 'px';
+    const c = cv.getContext('2d'); c.scale(S, S); c.translate(r + pad, r + pad);
+    c.fillStyle = '#c98516'; c.beginPath(); c.arc(0, r * .07, r, 0, 7); c.fill();
+    const g = c.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#ffe08a'); g.addColorStop(.55, '#ffc23d'); g.addColorStop(1, '#f0a019');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(160,92,8,0.55)'; c.lineWidth = Math.max(1.5, r * .06); c.beginPath(); c.arc(0, 0, r * .8, 0, 7); c.stroke();
+    c.save(); c.setLineDash([r * .12, r * .1]); c.lineWidth = Math.max(1, r * .04); c.beginPath(); c.arc(0, 0, r * .68, 0, 7); c.stroke(); c.restore();
+    const h = r, w = h * k.width / k.height; c.drawImage(k, -w / 2, -h / 2, w, h);
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(-r * .38, -r * .42, r * .22, r * .1, -.7, 0, 7); c.fill();
+  }
+  window.done = true;
+});
+</script>
+</body></html>

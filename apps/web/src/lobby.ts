@@ -2403,7 +2403,7 @@ const HOME_BANNERS: Banner[] = [
   { id: 'vip-match', on: true, kind: 'custom', title: 'VIP Match', sub: 'VIP elsewhere? We match it', image: 'art/banners/vip-match.jpg?v=2', cta: 'Match my level', link: 'view:vip-match' },
   { id: 'rewards', on: true, kind: 'custom', title: 'Rakeback on every bet', sub: 'Claim it any time', image: 'art/banners/rewards.jpg?v=3', cta: 'Open Rewards', link: 'view:rewards' },
   { id: 'missions', on: true, kind: 'custom', title: 'Daily Missions', sub: 'A new one every day', image: 'art/banners/missions.jpg?v=2', cta: 'Today\u2019s mission', link: 'view:missions' },
-  { id: 'packs', on: true, kind: 'custom', title: 'Booster Packs', sub: 'Free spins and bonus rounds inside, from $5', image: 'art/banners/packs.jpg', cta: 'Open a pack', link: 'view:packs' },
+  { id: 'packs', on: true, kind: 'custom', title: 'Booster Packs', sub: 'Free spins, free bets and scratch cards inside, from $5', image: 'art/banners/packs.jpg', cta: 'Open a pack', link: 'view:packs' },
   { id: 'gotw', on: true, kind: 'game', gameId: 'thunder-wheel', badge: 'game-of-the-week' },
 ];
 /** the welcome banner says what the offer is today (count, free spins or free bets, the deposit) and shows its game */
