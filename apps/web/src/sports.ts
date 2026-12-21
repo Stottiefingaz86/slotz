@@ -8,8 +8,19 @@ import { LEAGUES, SPORTS, SimFeed, type FeedBoost, type FeedDetail, type FeedFix
 
 /** a server without the sportsbook (an older local preview): the same simulation runs here in the page */
 let local: SimFeed | null = null;
+/** preview only: ?sbshift=10 runs the simulated games 10 hours ahead (to see tonight's games live) */
+const SHIFT = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('sbshift');
+    if (q !== null) sessionStorage.setItem('sb.shift', q);
+    return (Number(sessionStorage.getItem('sb.shift')) || 0) * 3_600_000;
+  } catch {
+    return 0;
+  }
+})();
+const simNow = () => Date.now() + SHIFT;
 function localBoard(): Board {
-  local ??= new SimFeed();
+  local ??= new SimFeed(simNow);
   const fixtures = local.fixtures();
   const count = (pred: (f: FeedFixture) => boolean) => ({ games: fixtures.filter((f) => pred(f) && f.status !== 'final').length, live: fixtures.filter((f) => pred(f) && f.status === 'live').length });
   return {
@@ -86,7 +97,7 @@ const SPORT_ICON: Record<string, string> = { football: 'football', basketball: '
 const SPORT_NAME: Record<string, string> = { football: 'Football', basketball: 'Basketball', hockey: 'Ice Hockey', soccer: 'Soccer', baseball: 'Baseball', mma: 'MMA', cricket: 'Cricket', esports: 'Esports' };
 const usStyle = (f: FeedFixture) => f.sport !== 'soccer';
 const odds = (p: number) => (p > 0 ? `+${p}` : String(p));
-const pctOf = (x: number) => `${Math.round(x * 100)}%`;
+const pctOf = (x: number) => (x > 0 && x < 0.005 ? '<1%' : x < 1 && x > 0.995 ? '>99%' : `${Math.round(x * 100)}%`);
 const lineText = (mid: string, o: FeedOutcome) => {
   if (o.line === undefined) return '';
   if (mid === 'total') return `${o.id.endsWith(':o') ? 'O' : 'U'} ${o.line}`;
@@ -516,7 +527,7 @@ function trendingRow(sport?: string, league?: string) {
   if (!list.length) return '';
   return `<section class="sb-shelf"><header class="sb-bh"><span class="sb-bt"><b>Trending</b></span></header><div class="sb-trow">${list.map(trendCard).join('')}</div></section>`;
 }
-const boostsOf = (sport?: string, league?: string) => (board?.boosts ?? []).filter((b) => (!sport || b.sport === sport) && (!league || b.league === league) && b.start > Date.now());
+const boostsOf = (sport?: string, league?: string) => (board?.boosts ?? []).filter((b) => (!sport || b.sport === sport) && (!league || b.league === league) && b.start > simNow());
 const ROCKET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 3.2c2.7-.7 5.2-.5 6.2-.4.1 1 .3 3.5-.4 6.2-.6 2.2-2 4.3-4.1 6.2l.3 3.2c0 .4-.1.8-.4 1l-2.3 1.8c-.5.4-1.2.1-1.3-.5l-.5-2.6-3.3-3.3-2.6-.5c-.6-.1-.9-.8-.5-1.3l1.8-2.3c.2-.3.6-.5 1-.4l3.2.3c1.9-2.1 4-3.5 6.2-4.1ZM16 9.6a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2ZM5.3 15.6c.6-.2 1.3 0 1.8.5l.8.8c.5.5.7 1.2.5 1.8-.4 1.3-1.9 2.3-4.6 2.6.3-2.7 1.3-4.2 2.6-4.6Z" fill="currentColor"/></svg>';
 /** an odds boost: the pick, the old price struck through and the boosted one */
 function boostCard(b: FeedBoost) {
@@ -529,7 +540,7 @@ function boostCard(b: FeedBoost) {
 /** ready-made parlays from the board: today's favourites, the closest calls, an underdog trio */
 type Parlay = { id: string; name: string; legs: { f: FeedFixture; o: FeedOutcome; mid: string }[] };
 function parlaysOf(sport?: string, league?: string): Parlay[] {
-  const fs = fixtures().filter((f) => f.status === 'upcoming' && (!sport || f.sport === sport) && (!league || f.league === league) && f.start - Date.now() < 48 * 3_600_000);
+  const fs = fixtures().filter((f) => f.status === 'upcoming' && (!sport || f.sport === sport) && (!league || f.league === league) && f.start - simNow() < 48 * 3_600_000);
   const winOf = (f: FeedFixture) => f.markets.find((m) => m.id === 'ml' || m.id === '1x2');
   const legs = (pick: (f: FeedFixture) => FeedOutcome | undefined, list: FeedFixture[]) => list.map((f) => ({ f, o: pick(f)!, mid: winOf(f)?.id ?? 'ml' })).filter((l) => l.o);
   const sides = (f: FeedFixture) => [...(winOf(f)?.outcomes ?? [])].filter((o) => !o.id.endsWith(':d'));
@@ -674,8 +685,8 @@ function empty(title: string, text: string, cta = '') {
 const LEAGUE_PRI: Record<string, number> = { nfl: 0.3, nba: 0.2, epl: 0.18, nhl: 0.1, laliga: 0.12, seriea: 0.08, bundesliga: 0.08 };
 function featuredList(sport?: string, league?: string) {
   const fs = fixtures().filter((f) => open(f) && (!sport || f.sport === sport) && (!league || f.league === league));
-  const score = (f: FeedFixture) => (f.status === 'live' ? 1 : 0) + (LEAGUE_PRI[f.league] ?? 0) + (0.5 - Math.abs((f.chance[0] ?? 0.5) - (f.sport === 'soccer' ? (f.chance[2] ?? 0.5) : 1 - (f.chance[0] ?? 0.5))) / 2) - (f.status === 'upcoming' ? Math.max(0, f.start - Date.now()) / (48 * 3_600_000) : 0);
-  return fs.filter((f) => f.status === 'live' || f.start - Date.now() < 48 * 3_600_000).sort((a, b) => score(b) - score(a)).slice(0, 5);
+  const score = (f: FeedFixture) => (f.status === 'live' ? 1 : 0) + (LEAGUE_PRI[f.league] ?? 0) + (0.5 - Math.abs((f.chance[0] ?? 0.5) - (f.sport === 'soccer' ? (f.chance[2] ?? 0.5) : 1 - (f.chance[0] ?? 0.5))) / 2) - (f.status === 'upcoming' ? Math.max(0, f.start - simNow()) / (48 * 3_600_000) : 0);
+  return fs.filter((f) => f.status === 'live' || f.start - simNow() < 48 * 3_600_000).sort((a, b) => score(b) - score(a)).slice(0, 5);
 }
 let heroAt = 0;
 let heroScope: [string | undefined, string | undefined] = [undefined, undefined];
@@ -857,7 +868,7 @@ function spark(ps: number[] | undefined) {
   return `<svg class="sb-spk" viewBox="0 -2 56 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 function until(t: number) {
-  const m = Math.max(0, Math.round((t - Date.now()) / 60_000));
+  const m = Math.max(0, Math.round((t - simNow()) / 60_000));
   return m < 60 ? `in ${m}m` : m < 24 * 60 ? `in ${Math.floor(m / 60)}h ${m % 60}m` : when(t);
 }
 function rail(sport?: string, league?: string) {
@@ -973,7 +984,7 @@ function listPage(kind: 'live' | 'soon' | 'mine' | 'trending') {
     return `<header class="sb-ph"><h1>Live Betting</h1></header>${live.length ? groupByLeague(live) : empty('Nothing live right now', 'Games appear here the moment they kick off.', '<button type="button" class="sb-btn" data-view="sports/soon">See what’s starting soon</button>')}`;
   }
   if (kind === 'soon') {
-    const soon = fs.filter((f) => f.status === 'upcoming' && f.start - Date.now() < 6 * 3_600_000);
+    const soon = fs.filter((f) => f.status === 'upcoming' && f.start - simNow() < 6 * 3_600_000);
     return `<header class="sb-ph">${c.svg('clock')}<h1>Starting Soon</h1></header>${soon.length ? byDay(soon) : empty('Nothing in the next few hours', 'Check back later or browse a sport.', '<button type="button" class="sb-btn" data-view="sports">Sports Home</button>')}`;
   }
   if (kind === 'trending') {
@@ -1062,7 +1073,7 @@ function eventPage(id: string) {
 // ------------------------------------------------------------------ loading and refreshing
 async function loadBoard() {
   if (loading) return loading;
-  loading = (local ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch(() => localBoard()))
+  loading = (local || SHIFT ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch(() => localBoard()))
     .then((b) => {
       board = b;
       for (const f of b.fixtures) {
@@ -1078,6 +1089,7 @@ async function loadBoard() {
 async function loadEvent(id: string) {
   const had = events.has(id);
   try {
+    if (SHIFT) local ??= new SimFeed(simNow);
     const r = local
       ? (() => {
           const fx = local.fixture(id);
@@ -1086,7 +1098,7 @@ async function loadEvent(id: string) {
         })()
       : await c.call<{ fixture: FeedFixture; history: FeedHistory[]; detail?: FeedDetail | null }>('sportsEvent', { id });
     if (r.detail === undefined) {
-      local ??= new SimFeed();
+      local ??= new SimFeed(simNow);
       r.detail = local.detail(id);
     }
     events.set(id, { ...r, at: Date.now() });

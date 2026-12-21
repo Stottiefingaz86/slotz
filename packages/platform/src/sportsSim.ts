@@ -110,7 +110,7 @@ const MARGIN_2 = 0.045, MARGIN_3 = 0.06;
 function priced(chances: number[]) {
   const m = chances.length > 2 ? MARGIN_3 : MARGIN_2;
   return chances.map((c) => {
-    const q = Math.min(0.96, Math.max(0.012, c * (1 + m)));
+    const q = Math.min(0.96, Math.max(0.0196, c * (1 + m)));
     const dec = 1 / q;
     return { dec: Math.round(dec * 1000) / 1000, price: american(dec), chance: c };
   });
@@ -265,7 +265,7 @@ function gamesBetween(from: number, to: number): Game[] {
     else if (l.id === 'ncaaf') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, [{ day: 5, hour: 12, min: 0 }, { day: 5, hour: 15, min: 30 }, { day: 5, hour: 19, min: 0 }, { day: 5, hour: 20, min: 0 }, { day: 4, hour: 19, min: 30 }, { day: 1, hour: 20, min: 0 }, { day: 2, hour: 19, min: 0 }, { day: 3, hour: 20, min: 0 }]));
     else if (l.id === 'lmp') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 4, 5, [[19, 0], [19, 30], [20, 0]]));
     else if (l.id === 'bbl') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 1, 1, [[19, 15]]));
-    else if (l.id === 'cs2') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 3, 4, [[13, 0], [15, 30], [18, 0], [20, 30]]));
+    else if (l.id === 'cs2') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 6, 7, [[10, 0], [11, 30], [13, 0], [14, 30], [16, 0], [17, 30], [19, 0], [20, 30]]));
     else if (l.id === 'fn') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, Array.from({ length: 10 }, (_, i) => ({ day: 5, hour: 18 + Math.floor((i * 25) / 60), min: (i * 25) % 60 }))));
   }
   return out.filter((g) => g.start >= from && g.start < to).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
@@ -458,7 +458,8 @@ function fixtureOf(g: Game, now: number): FeedFixture {
   // the book pulls its prices for a minute after every score
   const wallOf = (f: number) => g.start + f * sum(m.wall) * 60_000 + m.breaks.slice(0, Math.min(m.breaks.length, Math.floor(f * m.wall.length))).reduce((a, b) => a + b, 0) * 60_000;
   const lastScore = scoreEvents(g).filter((e) => e.f < c.f).at(-1);
-  const suspended = !!lastScore && now - wallOf(lastScore.f) < 60_000;
+  // basketball and cricket score all the time, so only the other sports pause after a score
+  const suspended = g.league.sport !== 'basketball' && g.league.sport !== 'cricket' && !!lastScore && now - wallOf(lastScore.f) < 60_000;
   const l = linesAt(g, now, c.f, s);
   const pre = linesAt(g, g.start - 1, 0, { home: 0, away: 0 });
   return { ...base, status: 'live', clock: c.clock, ...(m.duel === 'mma' ? {} : { score: s }), chance: l.win, move: l.win[0]! - pre.win[0]!, markets: marketsOf(g, l, suspended) };
