@@ -659,3 +659,8 @@ body.page-sports.page-vip .filter { display: none !important; }
 /* contours as faint as the scratch cards': barely there at rest, a small patch under the pointer */
 .sb-hero::before, .sb-feat::before { opacity: 0.022; }
 .sb-lit:hover::after { opacity: 0.03; }
+
+/* the right rail stays in view and scrolls on its own when it's taller than the window */
+.sb-rail { max-height: calc(100vh - var(--hdr-h, 64px) - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sb-rail::-webkit-scrollbar { display: none; }
+.sb-rail > * { flex: none; }
