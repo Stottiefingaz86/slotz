@@ -561,6 +561,11 @@ function bump() {
 }
 // ------------------------------------------------------------------ the side menu
 export function navRows(current: string) {
+  // inside a sport (its page, a league, one of its games): the menu becomes that sport's, like Stake's
+  const parts = current.split('/');
+  const evSport = parts[1] === 'event' ? (events.get(parts.slice(2).join('/'))?.fixture ?? fixtures().find((f) => f.id === parts.slice(2).join('/')))?.sport : undefined;
+  const inSport = parts[0] === 'sports' && (SPORT_NAME[parts[1] ?? ''] ? parts[1] : evSport);
+  if (inSport && board) return sportMenu(inSport, current);
   const s = board?.sports ?? [];
   const live = fixtures().filter((f) => f.status === 'live').length;
   const row = (v: string, ic: string, label: string, extra = '') => `<button class="sn-row${current === v ? ' on' : ''}" data-tip="${c.esc(label)}" data-view="${v}">${icon(ic)}<span class="sn-t">${c.esc(label)}</span>${extra}</button>`;
@@ -583,6 +588,22 @@ export function navRows(current: string) {
     <button class="sn-row" data-sb-settings data-tip="Settings">${GEAR_SVG}<span class="sn-t">Settings</span><span class="sn-n sb-setv">${oddsFmt === 'american' ? 'American' : oddsFmt === 'decimal' ? 'Decimal' : 'Percent'}</span></button>
     <div class="sn-label"><span>Top Sports</span></div>${sports}
     <div class="sn-label"><span>A–Z</span></div>${az}`;
+}
+
+/** one sport's menu: back to all sports, its live and upcoming games, outrights, then every league with its flag */
+function sportMenu(sport: string, current: string) {
+  const sp = board?.sports.find((x) => x.id === sport);
+  const lgs = (board?.leagues ?? []).filter((l) => l.sport === sport).sort((a, b) => b.live - a.live || b.games - a.games);
+  const futs = futuresOf(sport).length;
+  const n = (g: number, l: number) => (l ? `<span class="sn-live">${l}</span>` : g ? `<span class="sn-n">${g}</span>` : '');
+  const onSport = current === `sports/${sport}`;
+  const PLAY_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><path d="M10 8.5v7l5.5-3.5Z" fill="var(--side-bg, #1a1f24)"/></svg>';
+  const TROPHY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v2.5A4.5 4.5 0 0 1 16.2 12 5 5 0 0 1 13 14.8V18h3v3H8v-3h3v-3.2A5 5 0 0 1 7.8 12 4.5 4.5 0 0 1 4 7.5V5h3Zm0 4H6v.5a2.5 2.5 0 0 0 1 2Zm10 0v2.5a2.5 2.5 0 0 0 1-2V7Z" fill="currentColor"/></svg>';
+  return `<div class="sn-label sb-navh"><span>${icon(SPORT_ICON[sport]!)}${c.esc(sp?.name ?? SPORT_NAME[sport] ?? sport)}</span></div>
+    <button class="sn-row${onSport && sportView !== 'futures' ? ' on' : ''}" data-sb-v="games" data-sb-go="sports/${sport}" data-tip="Games">${PLAY_IC}<span class="sn-t">Games</span>${n(sp?.games ?? 0, sp?.live ?? 0)}</button>
+    ${futs ? `<button class="sn-row${onSport && sportView === 'futures' ? ' on' : ''}" data-sb-v="futures" data-sb-go="sports/${sport}" data-tip="Outrights">${TROPHY}<span class="sn-t">Outrights</span><span class="sn-n">${futs}</span></button>` : ''}
+    ${lgs.map((l) => `<button class="sn-row sb-navlg${current === `sports/${sport}/${l.id}` ? ' on' : ''}" data-view="sports/${sport}/${l.id}" data-tip="${c.esc(l.name)}">${leagueMark(l)}<span class="sn-t">${c.esc(l.name)}</span>${n(l.games, l.live)}</button>`).join('')}
+    <button class="sn-row" data-view="sports" data-tip="All sports">${DASH_SVG}<span class="sn-t">All sports</span></button>`;
 }
 
 // ------------------------------------------------------------------ a game on the board
@@ -1798,8 +1819,8 @@ function betRow(b: Bet) {
   const ask = cashAsk === b.id;
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const cash = b.status === 'open' ? (cv !== null ? `<button type="button" class="sb-cash${ask ? ' ask' : ''}" data-sb-cash="${c.esc(b.id)}">${ask ? `Confirm cash out ${usd(cv)}` : `Cash out <b>${usd(cv)}</b>`}</button>` : '<span class="sb-cash off">Cash out paused</span>') : '';
-  const info = `<dl class="sb-bti"><div><dt>Bet ID</dt><dd>${betNo(b)}</dd></div><div><dt>Placed</dt><dd>${at(b.at)}</dd></div><div><dt>Settled</dt><dd>${b.status === 'open' ? 'Pending' : b.settledAt ? at(b.settledAt) : '—'}</dd></div><div><dt>Stake</dt><dd>${usd(b.stake)}</dd></div><div><dt>${b.status === 'open' ? 'To win' : 'Returned'}</dt><dd class="win">${usd(b.status === 'open' ? win : b.paid)}</dd></div>${b.boost && b.boost > 1 ? `<div><dt>Parlay Boost</dt><dd>×${b.boost.toFixed(2)}</dd></div>` : ''}<div><dt>Status</dt><dd>${statusPill(b)}</dd></div></dl>${cash}`;
-  return `<div class="sb-btw open">${head}<div class="sb-btx"><ol class="sb-btl">${legs}</ol><div class="sb-btd">${info}</div></div></div>`;
+  const meta = `<div class="sb-btf"><span>Bet ID <b>${betNo(b)}</b></span><span>Placed <b>${at(b.at)}</b></span>${b.status !== 'open' && b.settledAt ? `<span>Settled <b>${at(b.settledAt)}</b></span>` : ''}${b.boost && b.boost > 1 ? `<span>Parlay Boost <b>×${b.boost.toFixed(2)}</b></span>` : ''}${cash}</div>`;
+  return `<div class="sb-btw open">${head}<div class="sb-btx"><ol class="sb-btl">${legs}</ol>${meta}</div></div>`;
 }
 const lnOf = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
 function betCard3(b: Bet) {
@@ -2250,10 +2271,12 @@ export function initSports(ctx: SportsCtx) {
         const [, sp2, lg2] = go.split('/');
         sportViewFor = `${sp2}/${lg2 ?? ''}`;
         sportView = sv.dataset.sbV!;
-        return c.go(go);
+        c.go(go);
+        return c.renderNav();
       }
       sportView = sv.dataset.sbV!;
       if (root?.isConnected) paint(false);
+      c.renderNav();
       return;
     }
     const pa = t.closest<HTMLElement>('[data-sb-parlay]');
