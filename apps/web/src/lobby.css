@@ -6690,3 +6690,25 @@ body.page-sports .m-backrow { display: none; }
 .bs-bar { left: 0; right: 0; width: max-content; margin: 0 auto; transform: none !important; transition: background-color 150ms, opacity 200ms, scale 120ms; }
 .bs-bar:active { scale: 0.97; }
 .bs-bar:focus:not(:focus-visible) { outline: none; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+
+/* the field, take 2: drawn in perspective in the SVG itself (no CSS 3D), filling the banner from the bottom */
+.sp-lead > .sp-turf { perspective: none !important; left: 26% !important; right: 0 !important; top: 0 !important; bottom: 0 !important;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 32%), linear-gradient(180deg, transparent 8%, rgba(0, 0, 0, 0.6) 40%, #000 75%) !important;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 32%), linear-gradient(180deg, transparent 8%, rgba(0, 0, 0, 0.6) 40%, #000 75%) !important; }
+.sp-turf .sp-fld { position: absolute; inset: 0; width: 100%; height: 100%; transform: none !important; bottom: auto; }
+.sp-fld .e { stroke-width: 2.5; } .sp-fld .y { stroke-width: 1.6; } .sp-fld .y5 { stroke-width: 1; } .sp-fld .h { stroke-width: 1; }
+.sp-fld text { font-size: 40px; fill: rgba(235, 255, 242, 0.22); }
+@media (max-width: 900px) { .sp-lead > .sp-turf { left: 0 !important; top: 30% !important; } }
+
+/* the field, take 3: right across the banner, faded well back (the words stay clean), upright numbers either side of the line */
+.sp-lead > .sp-turf { left: 0 !important; opacity: 0.75;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.35) 40%, #000 80%), linear-gradient(180deg, transparent 10%, rgba(0, 0, 0, 0.5) 45%, #000 85%) !important;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.35) 40%, #000 80%), linear-gradient(180deg, transparent 10%, rgba(0, 0, 0, 0.5) 45%, #000 85%) !important; }
+.sp-fld text { font: 700 44px/1 'Montserrat Variable', 'Montserrat', sans-serif !important; font-style: normal; dominant-baseline: middle; fill: rgba(235, 255, 242, 0.2); }
+.sp-fld text.end { text-anchor: end; } .sp-fld text.start { text-anchor: start; }
+@media (max-width: 900px) { .sp-lead > .sp-turf { top: 30% !important; } }
+/* the field, final: lines and hash marks only (no numbers), clearer on the right where the sports sit */
+.sp-lead > .sp-turf { opacity: 1;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.3) 38%, #000 78%), linear-gradient(180deg, transparent 6%, rgba(0, 0, 0, 0.55) 42%, #000 82%) !important;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.3) 38%, #000 78%), linear-gradient(180deg, transparent 6%, rgba(0, 0, 0, 0.55) 42%, #000 82%) !important; }
+.sp-fld .y { stroke: rgba(235, 255, 242, 0.34); } .sp-fld .e { stroke: rgba(235, 255, 242, 0.4); } .sp-fld .h { stroke: rgba(235, 255, 242, 0.2); }

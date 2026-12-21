@@ -1930,15 +1930,25 @@ const SP_SPORTS: [icon: string, name: string, hue: string][] = [
   ['mma', 'MMA', '#f87171'], ['tennis', 'Tennis', '#d9f99d'], ['motorsport', 'Racing', '#facc15'], ['esports', 'Esports', '#c4b5fd'], ['cricket', 'Cricket', '#86efac'],
 ];
 let sportsState: { waiting: number; me: boolean } | null = null;
-/** an American football field from above (120 × 53⅓ yards); CSS lays it back in perspective under the sports */
+/** an American football field seen from the sideline, drawn already in perspective (no CSS 3D, so every browser shows the
+ *  same thing): the near sideline at the bottom, the far one up towards the horizon, yard lines converging */
 function spField() {
+  const W = 1000, NY = 430, FY = 150; // near and far sidelines
+  const nx = (u: number) => -260 + 1520 * u; // a point along the near sideline (u: 0 = one goal line… 1 = the other)
+  const fx = (u: number) => 230 + 540 * u; // and along the far one
+  const at = (u: number, d: number) => { const k = (d * 1.7) / (1 + 0.7 * d); return [nx(u) + (fx(u) - nx(u)) * k, NY - (NY - FY) * k] as const; };
+  const pt = (q: readonly [number, number]) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`;
   const l: string[] = [];
-  for (let k = 0; k < 24; k++) if (k % 2) l.push(`<rect x="${k * 50}" y="0" width="50" height="533" class="mw"/>`);
-  l.push('<rect x="0" y="0" width="100" height="533" class="ez"/><rect x="1100" y="0" width="100" height="533" class="ez"/><rect x="2" y="2" width="1196" height="529" class="e"/>');
-  for (let k = 0; k <= 20; k++) l.push(`<path d="M${100 + k * 50} 0V533" class="${k % 2 ? 'y5' : 'y'}"/>`);
-  for (let k = 1; k < 100; k++) if (k % 5) l.push(`<path d="M${100 + k * 10} 4v12M${100 + k * 10} 517v12M${100 + k * 10} 206v10M${100 + k * 10} 317v10" class="h"/>`);
-  [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach((n, i) => l.push(`<text x="${200 + i * 100}" y="92" transform="rotate(180 ${200 + i * 100} 92)">${n}</text><text x="${200 + i * 100}" y="455">${n}</text>`));
-  return `<svg class="sp-fld" viewBox="0 0 1200 533" preserveAspectRatio="none">${l.join('')}</svg>`;
+  const U = (yd: number) => yd / 120; // yards from the back of one end zone
+  // turf stripes every 5 yards, the end zones a shade lighter
+  for (let k = 0; k < 24; k++) if (k % 2) l.push(`<path class="mw" d="M${pt(at(U(k * 5), 0))} L${pt(at(U(k * 5 + 5), 0))} L${pt(at(U(k * 5 + 5), 1))} L${pt(at(U(k * 5), 1))}Z"/>`);
+  for (const [a0, a1] of [[0, 10], [110, 120]] as const) l.push(`<path class="ez" d="M${pt(at(U(a0), 0))} L${pt(at(U(a1), 0))} L${pt(at(U(a1), 1))} L${pt(at(U(a0), 1))}Z"/>`);
+  // sidelines and yard lines
+  l.push(`<path class="e" d="M${pt(at(0, 0))} L${pt(at(1, 0))} M${pt(at(0, 1))} L${pt(at(1, 1))} M${pt(at(0, 0))} L${pt(at(0, 1))} M${pt(at(1, 0))} L${pt(at(1, 1))}"/>`);
+  for (let yd = 10; yd <= 110; yd += 5) l.push(`<path class="${yd % 10 ? 'y5' : 'y'}" d="M${pt(at(U(yd), 0))} L${pt(at(U(yd), 1))}"/>`);
+  // hash marks, two rows across the middle
+  for (let yd = 11; yd < 110; yd++) if (yd % 5) for (const d of [0.42, 0.58]) { const q0 = at(U(yd), d - 0.015), q1 = at(U(yd), d + 0.015); l.push(`<path class="h" d="M${pt(q0)} L${pt(q1)}"/>`); }
+  return `<svg class="sp-fld" viewBox="0 0 ${W} ${NY}" preserveAspectRatio="xMidYMax slice">${l.join('')}</svg>`;
 }
 function spCta() {
   const s = sportsState;
