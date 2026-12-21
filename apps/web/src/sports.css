@@ -2041,3 +2041,6 @@ body.rail .sb-nsub { display: none; }
 }
 
 @container (max-width: 1039px) { .sb-ev .sb-rail { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; } }
+/* the game marks sit on the left, after the time or live clock */
+.sb-fis { margin-left: 4px !important; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.sb-g2h .sb-sgp, .sb-fis + .sb-sgp { margin-left: auto !important; }
