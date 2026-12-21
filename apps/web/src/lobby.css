@@ -6771,3 +6771,17 @@ body.page-sports .m-backrow { display: none; }
 .sp-chart2::before { opacity: 0.022 !important; -webkit-mask-image: radial-gradient(circle 170px at var(--mx, 20%) var(--my, 0%), #000 0%, rgba(0, 0, 0, 0.35) 50%, transparent 100%); mask-image: radial-gradient(circle 170px at var(--mx, 20%) var(--my, 0%), #000 0%, rgba(0, 0, 0, 0.35) 50%, transparent 100%); }
 .sp-chart2:hover::before { opacity: 0.04 !important; }
 .sp-chart2::after { background: radial-gradient(circle 160px at var(--mx, 20%) var(--my, 0%), rgba(255, 255, 255, 0.035), transparent 70%); }
+/* Sports, coming soon: the Demo button beside Notify me, and its PIN pop-up */
+.sp-demo { display: inline-flex; align-items: center; height: 42px; padding: 0 18px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, 0.07); color: #e8ecf0; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 150ms; }
+.sp-demo:hover { background: rgba(255, 255, 255, 0.12); }
+.sp-pin { text-align: center; padding: 8px 4px 4px; }
+.sp-pin h3 { margin: 0 0 6px; font-size: 20px; font-weight: 800; }
+.sp-pin p { margin: 0 auto 20px; max-width: 300px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.sp-pinb { display: flex; justify-content: center; gap: 10px; }
+.sp-pinb input { width: 54px; height: 62px; border-radius: 14px; border: 0; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.08); color: var(--text); font: inherit; font-size: 26px; font-weight: 800; text-align: center; caret-color: var(--acc); -webkit-text-security: disc; transition: box-shadow 150ms; }
+.sp-pinb input:focus { outline: 0; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
+.sp-pinb.bad { animation: sp-shake 380ms cubic-bezier(.36, .07, .19, .97); }
+.sp-pinb.bad input { box-shadow: inset 0 0 0 1.5px rgba(255, 110, 110, 0.55); }
+.sp-pin .sp-pine { margin: 14px 0 0; color: #ff8b8b; font-weight: 600; font-size: 13px; }
+@keyframes sp-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .sp-pinb.bad { animation: none; } }

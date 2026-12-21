@@ -50,6 +50,10 @@ export interface SportsCtx {
   toast: (msg: string, kind?: 'ok' | 'info' | 'warn', opts?: { title?: string; ms?: number; action?: { label: string; run: () => void } }) => void;
   /** the site's pop-up (the Log out one): a panel and a way to close it */
   modal?: (html: string, opts?: { sheet?: boolean; onClose?: () => void }) => { panel: HTMLElement; close: () => void };
+  /** the live site's PIN-gated demo: run on the simulated feed with a play balance, never the server */
+  demo?: () => boolean;
+  /** leave the demo: back to the Coming soon page */
+  exitDemo?: () => void;
   /** open the account's My Bets on its Sports filter */
   openBets?: () => void;
   /** the site's confetti, bursting from an element */
@@ -1637,7 +1641,7 @@ function paintBal() {
     pill.className = 'sb-pbal';
     pill.dataset.sbMybets = '';
     pill.title = 'Preview balance: bets here stay on this device';
-    pill.innerHTML = `<small>Preview</small><b data-sb-pbal>${usd(pbal)}</b>`;
+    pill.innerHTML = `<small>${c.demo?.() ? 'Demo' : 'Preview'}</small><b data-sb-pbal>${usd(pbal)}</b>`;
     signin.parentElement?.insertBefore(pill, signin);
   }
 }
@@ -1769,6 +1773,7 @@ function settingsPanel() {
     <div class="sb-sg"><small>Odds format</small>${oddsSwitch()}</div>
     <div class="sb-sg"><small>When odds change in your slip</small><div class="sb-ro2s">${opt('never', 'Always ask me')}${opt('higher', 'Accept higher odds')}${opt('any', 'Accept any change')}</div></div>
     <div class="sb-sg"><small>Quick stakes</small><div class="sb-qs">${sbSet.quick.map((v, i) => `<label><span>$</span><input inputmode="decimal" value="${v}" data-sb-quick="${i}" aria-label="Quick stake ${i + 1}"></label>`).join('')}</div></div>
+    ${c.demo?.() ? '<div class="sb-sg"><small>Demo</small><button type="button" class="sb-exitd" data-sb-exitdemo>Leave the demo sportsbook</button></div>' : ''}
     <div class="lo-btns one"><button class="lo-go" data-sb-setx>Done</button></div></div>`;
 }
 let setClose: (() => void) | null = null;
@@ -2155,7 +2160,7 @@ function eventPage(id: string) {
 // ------------------------------------------------------------------ loading and refreshing
 async function loadBoard() {
   if (loading) return loading;
-  loading = (local || SHIFT ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch(() => localBoard()))
+  loading = (local || SHIFT || c.demo?.() ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch(() => localBoard()))
     .then((b) => {
       board = b;
       for (const f of b.fixtures) {
@@ -2543,6 +2548,10 @@ export function initSports(ctx: SportsCtx) {
       return openSettings();
     }
     if (t.closest('[data-sb-setx]')) return closeSettings();
+    if (t.closest('[data-sb-exitdemo]')) {
+      closeSettings();
+      return c.exitDemo?.();
+    }
     const om = t.closest<HTMLElement>('[data-sb-oddsmode]');
     if (om) {
       sbSet.odds = om.dataset.sbOddsmode as OddsMode;

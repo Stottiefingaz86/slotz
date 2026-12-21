@@ -5,8 +5,38 @@ import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBe
 import { SPORTS_BET_TABS, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
-/** the sportsbook is open on this build; off, Sports is the Coming soon page */
-const SPORTSBOOK = true;
+/**
+ * Sports stays closed (the Coming soon page) on the live site. It opens on a local preview (localhost), or in demo
+ * mode: the banner's Demo button asks for a 4-digit PIN and then opens the full sportsbook on the simulated feed,
+ * with a play balance on that device. Nothing in demo touches a real balance. The PIN only hides the demo: it is
+ * checked in the browser (as a hash), so it is not security.
+ */
+// ?asLive=1 on a local preview shows Sports as the live site has it (closed, with Demo), to try the PIN; ?asLive=0 undoes it
+const SB_AS_LIVE = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('asLive');
+    if (q !== null) sessionStorage.setItem('sb.asLive', q);
+    return sessionStorage.getItem('sb.asLive') === '1';
+  } catch {
+    return false;
+  }
+})();
+const SB_LOCAL = typeof location !== 'undefined' && !SB_AS_LIVE && (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('.example'));
+const SB_PIN_HASH = 'cc35467b';
+/** FNV-1a: keeps the PIN out of the page as plain text (any page, https or not) */
+const pinHash = (v: string) => {
+  let h = 0x811c9dc5;
+  for (const ch of 'raw-sports-demo:' + v) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return h.toString(16);
+};
+const sbDemo = () => {
+  try {
+    return localStorage.getItem('smr.sb.demo') === '1';
+  } catch {
+    return false;
+  }
+};
+const sbOpen = () => SB_LOCAL || sbDemo();
 import { initSecurity, loadSecurity, mountHumanCheck, passkeyError, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
@@ -653,7 +683,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
     title: 'Home',
     rows: [
       { label: 'Casino', icon: 'slots', act: 'nav-casino', chev: true },
-      { label: 'Sports', icon: 'sports', view: 'sports', chev: true },
+      sbOpen() ? { label: 'Sports', icon: 'sports', view: 'sports', chev: true } : { label: 'Sports', icon: 'sports', view: 'sports', tag: 'Soon' },
       { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
@@ -757,7 +787,7 @@ document.addEventListener('scroll', (e) => {
 window.addEventListener('resize', navFade);
 /** which menu a page belongs to: Casino pages → Casino, promotions → Promotions, anything else → Home */
 function navFor(view: string): 'root' | 'casino' | 'promos' | 'sports' {
-  if (isSports(view)) return 'sports';
+  if (isSports(view)) return sbOpen() ? 'sports' : 'root';
   return view === 'home' || VIEWS.some((v) => v.id === view) ? 'casino' : PROMO_VIEWS.has(view) ? 'promos' : 'root';
 }
 /** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
@@ -1980,8 +2010,61 @@ const scPath = (flip = false) => `M${scHist.map((p, i) => `${((i * SC_W) / (scHi
 let scTimer = 0;
 function spCta() {
   const s = sportsState;
-  if (s?.me) return `<span class="sp-listed">${svg('check')}You’re on the list</span>`;
-  return `<button class="lp-btn go" data-sp-notify>Notify me</button>${s && s.waiting >= 25 ? `<span class="sp-wait">${s.waiting.toLocaleString('en-US')} players waiting</span>` : ''}`;
+  const demo = '<button type="button" class="sp-demo" data-sp-demo>Demo</button>';
+  if (s?.me) return `<span class="sp-listed">${svg('check')}You’re on the list</span>${demo}`;
+  return `<button class="lp-btn go" data-sp-notify>Notify me</button>${demo}${s && s.waiting >= 25 ? `<span class="sp-wait">${s.waiting.toLocaleString('en-US')} players waiting</span>` : ''}`;
+}
+/** the Demo button's PIN pop-up: four boxes, a wrong PIN shakes and clears, the right one opens the demo sportsbook */
+function sportsDemoPin() {
+  const m = modal(`<div class="sp-pin"><h3>Sports demo</h3><p>Enter the 4-digit PIN to open the demo sportsbook. It runs on test games with a play balance.</p>
+    <div class="sp-pinb" data-pin>${'<input inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="PIN digit">'.repeat(4)}</div>
+    <p class="sp-pine" data-pin-err hidden>That PIN isn’t right</p></div>`);
+  const boxes = [...m.panel.querySelectorAll<HTMLInputElement>('[data-pin] input')];
+  const err = m.panel.querySelector<HTMLElement>('[data-pin-err]')!;
+  const check = () => {
+    const pin = boxes.map((b) => b.value).join('');
+    if (pin.length < 4) return;
+    if (pinHash(pin) !== SB_PIN_HASH) {
+      err.hidden = false;
+      const row = m.panel.querySelector<HTMLElement>('[data-pin]')!;
+      row.classList.remove('bad');
+      void row.offsetWidth;
+      row.classList.add('bad');
+      boxes.forEach((b) => (b.value = ''));
+      boxes[0]!.focus();
+      return;
+    }
+    try {
+      localStorage.setItem('smr.sb.demo', '1');
+    } catch {}
+    m.close();
+    toast('You’re in the demo sportsbook. Test games and a play balance, nothing real', 'ok', { title: 'Sports demo' });
+    state.nav = 'sports';
+    state.view = 'sports';
+    renderContent();
+    renderNav();
+    window.scrollTo({ top: 0 });
+  };
+  boxes.forEach((b, i) => {
+    b.addEventListener('input', () => {
+      b.value = b.value.replace(/\D/g, '').slice(-1);
+      err.hidden = true;
+      if (b.value && i < 3) boxes[i + 1]!.focus();
+      check();
+    });
+    b.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !b.value && i > 0) boxes[i - 1]!.focus();
+    });
+    b.addEventListener('paste', (e) => {
+      const d = (e.clipboardData?.getData('text') ?? '').replace(/\D/g, '').slice(0, 4);
+      if (!d) return;
+      e.preventDefault();
+      d.split('').forEach((ch, k) => (boxes[k]!.value = ch));
+      boxes[Math.min(d.length, 3)]!.focus();
+      check();
+    });
+  });
+  setTimeout(() => boxes[0]!.focus(), 60);
 }
 /** Sports, coming soon: our page layout (title, one banner, then the detail). The banner is the Promotions hero (the
  *  banners' foil: a sheen and glare round the pointer, a slow light sweep; the holo badge). No demo markets or numbers:
@@ -3986,7 +4069,7 @@ function renderContent() {
     return;
   }
   if (!q && isSports(state.view)) {
-    if (SPORTSBOOK) renderSportsbook(state.view, $('[data-content]'));
+    if (sbOpen()) renderSportsbook(state.view, $('[data-content]'));
     else {
       $('[data-content]').innerHTML = sportsPage();
       bindSports();
@@ -6449,7 +6532,7 @@ async function boot() {
       if (v === 'refer') document.querySelector<HTMLElement>('[data-refer]')?.click();
       else {
         state.view = v;
-        if (isSports(v)) state.nav = SPORTSBOOK ? 'sports' : 'root';
+        if (isSports(v)) state.nav = sbOpen() ? 'sports' : 'root';
         renderContent();
         if (isSports(v)) renderNav();
       }
@@ -6538,6 +6621,16 @@ async function boot() {
   // back after a while: the check-in (it waits for anything else on screen)
   checkInOnLoad();
   initSports({
+    demo: () => !SB_LOCAL && sbDemo(),
+    exitDemo: () => {
+      try {
+        localStorage.removeItem('smr.sb.demo');
+      } catch {}
+      state.nav = 'root';
+      state.view = 'sports';
+      renderContent();
+      renderNav();
+    },
     shareBet,
     modal: (html, opts) => modal(html, opts),
     confetti: (from) => confetti(from),
@@ -6775,6 +6868,7 @@ async function boot() {
     }
     if (t.closest('[data-logout]')) return logout();
     // Sports: Notify me (signed out: sign up first)
+    if (t.closest('[data-sp-demo]')) return sportsDemoPin();
     const spn = t.closest<HTMLButtonElement>('[data-sp-notify]');
     if (spn) {
       if (!signedIn()) return signIn('up');
@@ -6930,7 +7024,7 @@ async function boot() {
     }
     if (t.closest('[data-nav-sports]')) {
       // the dock's Sports: the Sports page, the menu stays closed
-      state.nav = SPORTSBOOK ? 'sports' : 'root';
+      state.nav = sbOpen() ? 'sports' : 'root';
       state.view = 'sports';
       state.q = '';
       $<HTMLInputElement>('[data-q]').value = '';
@@ -7047,8 +7141,8 @@ async function boot() {
     if (view && isSports(view.dataset.view!)) {
       // Sports is its own section with its own menu; the page at the top
       e.preventDefault();
-      state.nav = SPORTSBOOK ? 'sports' : 'root';
-      state.view = SPORTSBOOK ? view.dataset.view! : 'sports';
+      state.nav = sbOpen() ? 'sports' : 'root';
+      state.view = sbOpen() ? view.dataset.view! : 'sports';
       state.q = '';
       $<HTMLInputElement>('[data-q]').value = '';
       setSide(false);
