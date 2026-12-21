@@ -1422,14 +1422,15 @@ function sportRail(current: string) {
 }
 /** the sports rail sticks under the site header once the page scrolls to it, and tightens to a single slim row */
 function railStuck() {
-  const w = document.querySelector<HTMLElement>('.sb-srw');
-  if (!w) return;
-  const top = parseFloat(getComputedStyle(w).top) || 0;
-  const stuck = w.getBoundingClientRect().top <= top + 0.5 && window.scrollY > 0;
-  if (stuck !== w.classList.contains('stuck')) {
-    w.classList.toggle('stuck', stuck);
-    requestAnimationFrame(() => (railEnds(), railStuck()));
-  }
+  // the sports rail, and a game page's market tabs: both stick under the header, and let go back at the top
+  document.querySelectorAll<HTMLElement>('.sb-srw, .sb-evw').forEach((w) => {
+    const top = parseFloat(getComputedStyle(w).top) || 0;
+    const stuck = w.getBoundingClientRect().top <= top + 0.5 && window.scrollY > 0;
+    if (stuck !== w.classList.contains('stuck')) {
+      w.classList.toggle('stuck', stuck);
+      requestAnimationFrame(railEnds);
+    }
+  });
 }
 /** which ends of the sports rail have more to show */
 function railEnds() {
@@ -2806,7 +2807,7 @@ function paint(refresh: boolean) {
   }
   if (!refresh) {
     root.innerHTML = pageHtml(view);
-    requestAnimationFrame(railEnds);
+    requestAnimationFrame(() => (railEnds(), railStuck()));
     requestAnimationFrame(wireTabs);
     requestAnimationFrame(markMoves);
     return;
@@ -3324,8 +3325,19 @@ export function initSports(ctx: SportsCtx) {
     const eg = t.closest<HTMLElement>('[data-sb-evg]');
     if (eg) {
       e.preventDefault();
+      // a tab picked while the tabs are stuck: the new markets start right under them, not wherever the page was
+      const wasStuck = eg.closest<HTMLElement>('.sb-evw')?.classList.contains('stuck');
       evGroup = eg.dataset.sbEvg!;
       if (root?.isConnected) paint(false);
+      const w = wasStuck ? document.querySelector<HTMLElement>('.sb-evw') : null;
+      if (w) {
+        const top = parseFloat(getComputedStyle(w).top) || 0;
+        w.style.position = 'static';
+        const y = w.getBoundingClientRect().top + window.scrollY - top;
+        w.style.position = '';
+        window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+        railStuck();
+      }
       return;
     }
     const hb = t.closest<HTMLElement>('[data-sb-hero]');

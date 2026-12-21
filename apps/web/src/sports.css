@@ -2459,15 +2459,9 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sb-foiltext 7s ease-in-out var(--ad, 0s) infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .sb-bd.sb-bdfoil b { animation: none; } }
 
-/* the sports rail stays put under the site header while the page scrolls; once stuck it's one slim row */
+/* the sports rail stays put under the site header while the page scrolls, at its full size */
 .sb-srw { position: sticky; top: var(--hdr-h, 64px); z-index: 12; background: var(--bg, #0e1318); }
-.sb-srw.stuck { margin-inline: -4px; padding-inline: 4px; border-bottom: 1px solid var(--line); }
-.sb-srw.stuck .sb-srail { margin-top: 0; padding: 8px 0; border-bottom: 0; gap: 4px; }
-.sb-srw.stuck .sb-si { flex-direction: row; width: auto; gap: 8px; padding: 8px 14px; border-radius: 12px; font-size: 13px; }
-.sb-srw.stuck .sb-sic { width: 20px; height: 20px; }
-.sb-srw.stuck .sb-sic svg { width: 20px; height: 20px; }
-.sb-srw.stuck .sb-sic em { transform: scale(.8); transform-origin: top right; }
-.sb-srw.stuck .sb-sra { top: 50%; }
-.sb-srw.stuck .sb-sra { margin-top: -18px; }
-.sb-srw.stuck .sb-sic em { top: -7px; right: -11px; }
-.sb-srw.stuck .sb-si:has(.sb-sic em) { gap: 16px; }
+
+/* a game page's market tabs stick under the header too, and let go back at the top */
+.sb-evw { position: sticky; top: var(--hdr-h, 64px); z-index: 11; background: var(--bg, #0e1318); }
+.sb-evw.stuck { margin-inline: -4px; padding-inline: 4px; }
