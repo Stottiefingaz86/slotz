@@ -1720,18 +1720,16 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
     const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
     const leg = (l: Pick) => {
       const t = teamOf(l);
-      return `<li>${t ? badge(t, 'sm') : `<span class="bs-tlg">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</span>`}<span><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></span><em>${odds(l.price)}</em></li>`;
+      return `<li>${t ? badge(t, 'sm') : `<i class="tk4-ic">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</i>`}<div><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div><em>${odds(l.price)}</em></li>`;
     };
     const win = b.stake * b.dec - b.stake;
-    return `<div class="bs-tk"><i class="bs-tksh" aria-hidden="true"></i><div class="bs-tk1"><div class="bs-tkb"><span class="bs-tkk">${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</span><span class="bs-tkn">#${betNo(b)}</span></div>
-        <div class="bs-tkh"><b>${asOdds(b.dec)}</b><span>${b.dec.toFixed(2)}x${b.boost && b.boost > 1 ? ` · Boost ×${b.boost.toFixed(2)}` : ''}</span></div></div>
-      <div class="bs-tk2"><ol class="bs-tl">${b.legs.map(leg).join('')}</ol>
-        <div class="bs-tkm"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span><small>Payout</small><b>${usd(b.stake + win)}</b></span></div>
-        <div class="bs-tkw"><small>To win</small><b>${usd(win)}</b></div>
-        <div class="bs-tkf"><span class="bs-bc" aria-hidden="true">${bars(b.id)}</span><span>${at(b.at)}</span></div></div></div>`;
+    return `<div class="tk4"><div class="tk4-stub"><i class="tk4-sh" aria-hidden="true"></i><span><small>${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</small><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<em>${PARLAY_SVG}Boost ×${b.boost.toFixed(2)}</em>` : ''}</div>
+      <div class="tk4-body"><ol class="tk4-legs">${b.legs.map(leg).join('')}</ol>
+        <div class="tk4-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w"><small>To win</small><b>${usd(win)}</b></span></div>
+        <div class="tk4-meta"><span>Bet ID ${betNo(b)}</span><span>${at(b.at)}</span></div></div></div>`;
   };
   const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
-  body.innerHTML = `<div class="bs-scroll"><div class="bs-tks2">${r.bets.map(ticket).join('')}</div></div>
+  body.innerHTML = `<div class="bs-scroll"><div class="tk4s">${r.bets.map(ticket).join('')}</div></div>
     <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'More picks', PARLAY_SVG)}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
 }
 /** Settings: odds format, price changes, quick stakes */
@@ -1822,21 +1820,22 @@ function betRow(b: Bet) {
   const meta = `${date} · ${type} · ${asOdds(b.dec)} · ${usd(b.stake)} to win ${usd(b.status === 'open' ? win : b.status === 'lost' ? 0 : b.paid)}`;
   const head = `<div class="sb-btr${open ? ' open' : ''}" data-sb-brow="${c.esc(b.id)}" data-meta="${c.esc(meta)}" role="button" aria-expanded="${open}"><span class="dt">${date}</span><span class="ds"><b>${c.esc(title)}</b><small>${c.esc(sub)}</small></span><span class="ty">${type}</span><span class="n">${asOdds(b.dec)}</span><span class="n">${usd(b.stake)}</span><span class="n">${usd(b.status === 'open' ? win : b.status === 'lost' ? 0 : b.paid)}</span><span>${statusPill(b)}</span><span class="ch">${c.svg('down', 'ic')}</span></div>`;
   if (!open) return `<div class="sb-btw">${head}</div>`;
+  // one line per pick: result, pick and market, where the game is (live clock and score, final, or start), price, a link
   const legHtml = (l: Pick) => {
     const r = b.results[l.key];
     const f = fixtureNow(l.fid);
-    const tag = (t: FeedFixture['home']) => t.abbr;
     const score = f?.score && f.status !== 'upcoming'
-      ? f.sport === 'soccer' ? `${tag(f.home)} ${f.score.home}-${f.score.away} ${tag(f.away)}` : `${tag(f.away)} ${f.score.away}-${f.score.home} ${tag(f.home)}`
+      ? f.sport === 'soccer' ? `${f.home.abbr} ${f.score.home}-${f.score.away} ${f.away.abbr}` : `${f.away.abbr} ${f.score.away}-${f.score.home} ${f.home.abbr}`
       : '';
     const state = f?.status === 'live'
-      ? `<div class="lg-lv">${PLAY}<em>${c.esc(f.clock ?? 'Live')}</em><b>${c.esc(score)}</b></div>`
-      : f?.status === 'final' ? `<div class="lg-lv fin"><em>${c.esc(f.clock ?? 'Final')}</em><b>${c.esc(score)}</b></div>`
-      : l.start ? `<div class="lg-lv up"><em>${c.esc(when(l.start))}</em></div>` : '';
+      ? `<span class="lg2-st live"><i></i>${c.esc(f.clock ?? 'Live')}${score ? `<b>${c.esc(score)}</b>` : ''}</span>`
+      : f?.status === 'final' ? `<span class="lg2-st">Final${score ? `<b>${c.esc(score)}</b>` : ''}</span>`
+      : `<span class="lg2-st">${l.start ? c.esc(when(l.start)) : ''}</span>`;
     const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : '';
-    return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><div class="lg-t"><b>${c.esc(l.label + lnOf(l))}</b><em>${odds(l.price)}</em></div><small>${c.esc(l.market)} · ${c.esc(l.match)}</small>${state}${f && !futureById(l.fid) ? `<button type="button" class="lg-go" data-view="sports/event/${c.esc(l.fid)}">${f.status === 'live' ? 'Watch live' : 'View event'}${c.svg('chev', 'ic')}</button>` : ''}</div></li>`;
+    const go = f && !futureById(l.fid) ? `<button type="button" class="lg2-go" data-view="sports/event/${c.esc(l.fid)}" aria-label="${f.status === 'live' ? 'Watch live' : 'View event'}" data-tip="${f.status === 'live' ? 'Watch live' : 'View event'}">${c.svg('chev', 'ic')}</button>` : '<span></span>';
+    return `<li class="lg2 ${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg2-b"><b>${c.esc(l.label + lnOf(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div>${state}<em class="lg2-o">${odds(l.price)}</em>${go}</li>`;
   };
-  const legs = groups.map((g) => (g.length > 1 && groups.length > 1 ? `<li class="lg-sg"><span>Same Game Parlay</span><em>${asOdds(groupDec(g))}</em></li>${g.map(legHtml).join('')}` : g.map(legHtml).join(''))).join('');
+  const legs = groups.map((g) => (g.length > 1 && groups.length > 1 ? `<li class="lg2-sgp"><div class="lg2-sgh"><span>Same Game Parlay</span><small>${c.esc(g[0]!.match)}</small><em>${asOdds(groupDec(g))}</em></div><ol>${g.map(legHtml).join('')}</ol></li>` : g.map(legHtml).join(''))).join('');
   const cv = cashValue(b);
   const ask = cashAsk === b.id;
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;

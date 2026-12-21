@@ -653,7 +653,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
     title: 'Home',
     rows: [
       { label: 'Casino', icon: 'slots', act: 'nav-casino', chev: true },
-      { label: 'Sports', icon: 'sports', view: 'sports' },
+      { label: 'Sports', icon: 'sports', view: 'sports', chev: true },
       { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
