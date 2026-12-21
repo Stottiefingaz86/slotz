@@ -2389,10 +2389,12 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-trk-end.r { right: 3.5%; }
 .sb-trk-end b { color: var(--text-2); font-size: 10px; font-weight: 800; letter-spacing: .06em; }
 /* a pick the book won't take any more: outlined, its reason in red, until it's removed */
-.bs-l.gone { box-shadow: inset 0 0 0 1.5px rgba(239, 93, 94, 0.6); border-radius: 12px; }
-.bs-l.gone .bs-lo b { text-decoration: line-through; color: var(--muted); }
+.bs-l.gone .bs-lb > b, .bs-l.gone .bs-lb > span:not(.bs-warn) { opacity: .5; }
+.bs-l.gone .bs-lo { opacity: .45; }
+.bs-l.gone .bs-lo b { text-decoration: line-through; }
+.bs-l.gone .bs-dot { background: rgba(239, 93, 94, 0.18) !important; color: #ef7d7e !important; }
 .bs-warn.bad { color: #ef7d7e !important; }
-.bs-l.gone .bs-x { background: rgba(239, 93, 94, 0.16); color: #ef7d7e; }
+.bs-l.gone .bs-x { color: #ef7d7e; }
 /* the SGP tag: the site's foil tag (silver plate, a holographic light running through it) */
 .bs-sgpt { position: relative; overflow: hidden; isolation: isolate; background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 30%, #a9b3bd 58%, #dfe4e9 100%); color: #12161a; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 .bs-sgpt::after { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.35; mix-blend-mode: color-dodge;
@@ -2432,3 +2434,6 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-trk-lv .sb-trk-ball::after { animation-delay: calc(var(--ad, 0s) - 1.2s); }
 @keyframes trk-ping { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sb-trk-lv .sb-trk-ball::before, .sb-trk-lv .sb-trk-ball::after { animation: none; } }
+/* the league menu: a league with nothing scheduled sits quieter */
+.sb-lr.none > span, .sb-lr.none > .sb-flag { opacity: .55; }
+.sb-lr.none > small { font-weight: 600; }

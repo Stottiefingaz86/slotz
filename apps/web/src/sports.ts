@@ -511,9 +511,9 @@ function paintSlip(focus?: string) {
       const live = f?.status === 'live' ? `<em class="bs-lv">${c.esc(f.clock ?? 'Live')} ${f.score ? `${f.score.home}-${f.score.away}` : ''}</em> · ` : '';
       const ln = p.line === undefined ? '' : p.mid === 'total' ? ` ${p.line}` : ` ${p.line > 0 ? '+' : ''}${p.line}`;
       const drift = p.was !== undefined && p.was !== p.price;
-      const GONE: Record<string, string> = { gone: 'This game is no longer on the board', final: 'This game has finished', offer: 'This price is no longer offered', paused: 'Paused for a moment: try again shortly' };
+      const GONE: Record<string, string> = { gone: p.start ? 'Game no longer available' : 'Market closed', final: 'Game finished', offer: 'Price no longer offered', paused: 'Paused: try again shortly' };
       return `<li class="bs-l${p.key === freshKey ? ' new' : ''}${p.suspended ? ' off' : ''}${p.gone && p.gone !== 'paused' ? ' gone' : ''}"><span class="bs-dot" aria-hidden="true">${c.svg('check')}</span>
-        <button type="button" class="bs-lb" data-bs-ev="${c.esc(p.fid)}"><b>${c.esc(p.label)}${c.esc(ln)}</b><span>${live}${c.esc(p.market)} · ${c.esc(p.match)}</span>${p.gone ? `<span class="bs-warn${p.gone !== 'paused' ? ' bad' : ''}">${c.esc(GONE[p.gone]!)}${p.gone !== 'paused' ? ': remove it to place your bet' : ''}</span>` : p.suspended ? '<span class="bs-warn">Paused while the price updates</span>' : ''}</button>
+        <button type="button" class="bs-lb" data-bs-ev="${c.esc(p.fid)}"><b>${c.esc(p.label)}${c.esc(ln)}</b><span>${live}${c.esc(p.market)} · ${c.esc(p.match)}</span>${p.gone ? `<span class="bs-warn${p.gone !== 'paused' ? ' bad' : ''}">${c.esc(GONE[p.gone]!)}</span>` : p.suspended ? '<span class="bs-warn">Paused while the price updates</span>' : ''}</button>
         <span class="bs-lo${drift ? ' drift' : ''}"><b>${odds(p.price)}</b><small>${drift ? `<s>${odds(p.was!)}</s>` : `${dec(p.price).toFixed(2)}x`}</small></span>
         <button type="button" class="bs-x" data-bs-x="${c.esc(p.key)}" aria-label="Remove ${c.esc(p.label)}">${c.svg('close')}</button></li>`;
   };
@@ -1259,7 +1259,7 @@ function leagueTiles(sport?: string, current?: string) {
   const byCountry = new Map<string, League[]>();
   for (const l of [...ls].sort((x, y) => x.country.localeCompare(y.country) || y.games - x.games)) byCountry.set(l.country, [...(byCountry.get(l.country) ?? []), l]);
   const menu = `<div class="sb-lpop" data-sb-lpop hidden><div class="sb-lsr"><label>${c.svg('search')}<input data-sb-lq placeholder="Search leagues or countries" autocomplete="off"></label><button type="button" class="sb-ib" data-sb-lclose aria-label="Close">${c.svg('close')}</button></div><div class="sb-lls">${[...byCountry.entries()]
-    .map(([country, list]) => `<section data-country="${c.esc(country.toLowerCase())}"><h4>${c.esc(country)}</h4>${list.map((l) => `<button type="button" class="sb-lr${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}" data-name="${c.esc(l.name.toLowerCase())}">${leagueMark(l)}<span>${c.esc(l.name)}</span>${l.live ? `<em>${l.live} live</em>` : ''}<small>${l.games}</small></button>`).join('')}</section>`)
+    .map(([country, list]) => `<section data-country="${c.esc(country.toLowerCase())}"><h4>${c.esc(country)}</h4>${list.map((l) => `<button type="button" class="sb-lr${current === l.id ? ' on' : ''}${!l.games && !boardWaiting() ? ' none' : ''}" data-view="sports/${l.sport}/${l.id}" data-name="${c.esc(l.name.toLowerCase())}">${leagueMark(l)}<span>${c.esc(l.name)}</span>${l.live ? `<em>${l.live} live</em>` : ''}<small>${boardWaiting() ? '…' : l.games || 'No games'}</small></button>`).join('')}</section>`)
     .join('')}<p class="sb-lnone" hidden>No leagues match.</p></div></div>`;
   return `<div class="sb-tiles">${sport ? `<button type="button" class="sb-tile${!current ? ' on' : ''}" data-view="sports/${sport}">All</button>` : ''}${top.map(chip).join('')}
     ${ls.length <= top.length ? '' : `<span class="sb-lwrap"><button type="button" class="sb-tile sb-lall" data-sb-lmenu aria-haspopup="dialog">All leagues<small>${ls.length}</small>${c.svg('down', 'ic')}</button>${menu}</span>`}</div>`;

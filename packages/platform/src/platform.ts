@@ -3015,7 +3015,8 @@ export class Platform {
       // an outright (champion, MVP): one list of prices, standing in for a game until the season ends
       const fu = feed.futures().find((x) => x.id === fid);
       if (!fu) return null;
-      const o = fu.outcomes.find((x) => x.id === oid) ?? null;
+      // the slip names an outright pick's market "future"; the outcome ids carry their own prefix ("fut:", "win:")
+      const o = fu.outcomes.find((x) => x.id === oid || x.id.slice(x.id.indexOf(':') + 1) === side) ?? null;
       const team = o?.team ?? fu.outcomes[0]!.team;
       const pseudo: FeedFixture = { id: fu.id, sport: fu.sport, league: fu.league, leagueName: fu.leagueName, start: this.now(), status: 'upcoming', home: team, away: team, chance: [], markets: [] };
       return { f: pseudo, m: { id: 'fut', name: fu.name, suspended: fu.suspended, outcomes: fu.outcomes } as FeedMarket, o, fu };
