@@ -14,6 +14,7 @@
 import type { FeedBoost, FeedDetail, FeedFixture, FeedFuture, FeedHistory, FeedMarket, FeedOutcome, FeedPlayer, FeedTeam, FixtureStatus } from './sportsSim.js';
 import { LEAGUES as SIM_LEAGUES, type SportId } from './sportsTeams.js';
 import { decOf } from './sportsPricing.js';
+import { logoColor } from './logoColor.js';
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type OpticGet = (path: string, params: [string, string][]) => Promise<Raw[]>;
@@ -21,6 +22,8 @@ export type OpticGet = (path: string, params: [string, string][]) => Promise<Raw
 export interface OpticIO {
   post?: (path: string, body: unknown) => Promise<unknown>;
   stream?: (path: string, params: [string, string][], on: (event: string, data: string, id: string) => void, signal?: AbortSignal) => Promise<void>;
+  /** a file's bytes (team logos, to read their colour) */
+  bytes?: (url: string) => Promise<Uint8Array>;
 }
 type StreamState = { kind: 'odds' | 'results'; sport: SportId; at: number; last?: string; running: boolean; err?: string; failedAt?: number; events: number; ctl?: AbortController };
 
@@ -80,6 +83,8 @@ function reprice(prices: number[], margin: number) {
 /** a price we take as is (the depth book's props): its chance is just 1 / decimal */
 const asIs = (price: number) => ({ chance: Math.min(0.995, 1 / decOf(price)), price, dec: decOf(price) });
 
+/** team colours read from their logos, by logo address (null: the logo had no strong colour) */
+const LOGO_HEX = new Map<string, string | null>();
 const PALETTE = ['#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#a855f7', '#14b8a6', '#e11d48', '#0ea5e9', '#84cc16', '#f97316'];
 function colorOf(sport: SportId, name: string, abbr: string) {
   for (const l of SIM_LEAGUES) {
@@ -97,7 +102,9 @@ function teamOf(c: Raw | undefined, sport: SportId, fallback: string): FeedTeam 
   const known = colorOf(sport, name, abbr);
   // a team we don't know (college mostly: "New Orleans", "Incarnate Word") keeps its whole name, never its last word
   const short = known.short || name;
-  return { id: String(c?.id ?? slug(name)), name, short, abbr, color: known.color, ...(c?.logo ? { logo: String(c.logo) } : {}) };
+  // a team we have no colours for takes its colour from its logo (worked out once the logo has been read)
+  const fromLogo = !known.short && c?.logo ? LOGO_HEX.get(String(c.logo)) : undefined;
+  return { id: String(c?.id ?? slug(name)), name, short, abbr, color: fromLogo ?? known.color, ...(c?.logo ? { logo: String(c.logo) } : {}) };
 }
 
 /** the clock in our words: Q3 8:42, P2, 62', Top 7, Round 2 */
@@ -334,6 +341,7 @@ export class OpticFeed {
       void live;
       await this.syncFutures().catch(() => undefined);
       await this.syncInjuries().catch(() => undefined);
+      await this.syncLogoColors().catch(() => undefined);
       this.lastSync = t;
       this.lastError = '';
     } catch (e) {
@@ -536,6 +544,28 @@ export class OpticFeed {
         const stats: Record<string, number[]> = {};
         for (const [k, v] of Object.entries(x.stats ?? {})) if (Array.isArray(v)) stats[k] = (v as unknown[]).map(Number).filter(Number.isFinite);
         this.people.set(p, { at: t, team: x.team?.id ? String(x.team.id) : undefined, teamName: x.team?.name ? String(x.team.name) : undefined, pos: x.player?.position ? String(x.player.position) : undefined, stats });
+      }
+    }
+  }
+  /** teams we have no colours for: read their logo's colour, 20 a pass */
+  private async syncLogoColors() {
+    if (!this.io.bytes) return;
+    const todo = new Set<string>();
+    for (const r of this.fx.values()) {
+      const l = this.leagueOf(r);
+      if (!l) continue;
+      for (const c of [r.home_competitors?.[0], r.away_competitors?.[0]]) {
+        if (!c?.logo || LOGO_HEX.has(String(c.logo))) continue;
+        if (colorOf(l.sport, String(c.name ?? ''), String(c.abbreviation ?? '').toUpperCase()).short) continue;
+        todo.add(String(c.logo));
+      }
+    }
+    for (const url of [...todo].slice(0, 20)) {
+      LOGO_HEX.set(url, null);
+      try {
+        LOGO_HEX.set(url, await logoColor(await this.io.bytes(url)));
+      } catch {
+        /* unreadable: the palette colour stays */
       }
     }
   }

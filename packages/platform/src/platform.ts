@@ -2994,7 +2994,15 @@ export class Platform {
   private liveFeed?: OpticFeed;
   /** the feed the board reads: OpticOdds once its key is set on the server, the simulation until then */
   private sportsFeedNow(): SimFeed | OpticFeed {
-    if (this.opticCfg.key) return (this.liveFeed ??= new OpticFeed((path, params) => this.optic().raw(path, params), () => this.now(), this.opticCfg.source === 'copilot' ? OPTIC_COPILOT : OPTIC_DEFAULTS, { post: (path, body) => this.optic().post(path, body), stream: this.opticCfg.noStream ? undefined : (path, params, on, signal) => this.optic().stream(path, params, on, signal) }));
+    if (this.opticCfg.key) return (this.liveFeed ??= new OpticFeed((path, params) => this.optic().raw(path, params), () => this.now(), this.opticCfg.source === 'copilot' ? OPTIC_COPILOT : OPTIC_DEFAULTS, { post: (path, body) => this.optic().post(path, body), stream: this.opticCfg.noStream ? undefined : (path, params, on, signal) => this.optic().stream(path, params, on, signal), bytes: async (url) => {
+      // team logos only, from OpticOdds' own image host
+      if (!/^https:\/\/cdn\.opticodds\.com\//.test(url)) throw new Error('not a logo');
+      const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(8_000) });
+      if (!res.ok) throw new Error(`logo ${res.status}`);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.length > 2_000_000) throw new Error('logo too big');
+      return buf;
+    } }));
     // showcase: one game in each main league is always in play, so the demo always has live betting to try
     return (this.simFeed ??= new SimFeed(() => this.now(), { showcase: true }));
   }
