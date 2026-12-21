@@ -2426,3 +2426,9 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-lsr .sb-tile { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .sb-lsr .sb-tile small { color: var(--muted); font-size: 12px; font-weight: 700; }
 .sb-lsr .sb-tile.on small { color: inherit; opacity: .7; }
+/* the live tracker's ball: a small bright core in the team's colour ring, with soft rings pulsing out from it */
+.sb-trk-lv .sb-trk-ball { width: 12px; height: 12px; margin: -6px 0 0 -6px; background: #fff; box-shadow: 0 0 0 3px var(--tc), 0 0 14px color-mix(in srgb, var(--tc) 70%, transparent); }
+.sb-trk-lv .sb-trk-ball::before, .sb-trk-lv .sb-trk-ball::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--tc) 60%, #fff); opacity: 0; animation: trk-ping 2.4s cubic-bezier(.2, .7, .3, 1) var(--ad, 0s) infinite; }
+.sb-trk-lv .sb-trk-ball::after { animation-delay: calc(var(--ad, 0s) - 1.2s); }
+@keyframes trk-ping { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sb-trk-lv .sb-trk-ball::before, .sb-trk-lv .sb-trk-ball::after { animation: none; } }
