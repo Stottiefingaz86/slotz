@@ -3869,7 +3869,7 @@ async function playerPage(id: string, tab = 'overview') {
     p.email ? dot(d.security.tfa ? '2FA on' : '2FA off', d.security.tfa ? 'ok' : '') : '',
     d.security.lockedUntil ? dot('Sign-in locked', 'warn') : '',
     p.kyc === 'required' ? dot('ID check needed', 'warn') : p.kyc === 'verified' ? dot('ID checked', 'ok') : '',
-    p.test ? dot('Test account') : '',
+    p.test ? dot('Test account') : (p as Player & { sportsTest?: boolean }).sportsTest ? dot('Sports test account') : '',
   ].filter(Boolean).join('');
   const canW = can('players:write');
   // the header keeps two buttons; everything else sits in the tab it belongs to (Wallet, Bonuses, Security, Support)
@@ -4028,8 +4028,8 @@ async function playerPage(id: string, tab = 'overview') {
         ${can('admins:write') && !p.deletedAt ? secRow('Delete player', 'Remove them from the back office, e.g. a test account. Their details are erased; money and play records stay, without a name. Their balance must be $0.', '<button class="btn ghost sm danger-t" data-pdel>Delete</button>') : ''}
         ${secRow('Email', p.email ? `${esc(p.email)} · ${d.security.verified ? 'confirmed' : 'not confirmed'}` : 'Visitor without an account.', '')}
         ${secRow('Mobile number', (p as Player & { phone?: string; phoneAt?: number }).phone ? `${esc((p as Player & { phone?: string }).phone!)}${(p as Player & { phoneAt?: number }).phoneAt ? ` · added ${ago((p as Player & { phoneAt?: number }).phoneAt!)}` : ''}` : 'Not added yet. Players are asked for it in their account (with a gift, if one is set in Promotions).', '')}
-        ${p.email ? secRow('Test account', p.test ? 'On: a staff test account. Left out of reports, leaderboards and marketing emails; can bet real balance in the Sports demo.' : 'Off: a real player.', canW ? `<button class="btn ${p.test ? 'ghost' : 'gold'} sm" data-playertest>${p.test ? 'Turn off' : 'Turn on'}</button>` : '') : ''}
-        ${p.email ? secRow('Sports test account', p.test ? 'On: a staff test account, so it can bet its real balance in the Sports demo.' : (p as Player & { sportsTest?: boolean }).sportsTest ? 'On: can bet their real balance in the Sports demo (the PIN-gated sportsbook on the live site). Sports bets count toward races, raffle, VIP and missions like casino bets.' : 'Off: can open the Sports demo with the PIN but can’t place bets. Turn on to let them bet their real balance on the test games.', canW && !p.test ? `<button class="btn ${(p as Player & { sportsTest?: boolean }).sportsTest ? 'ghost' : 'gold'} sm" data-sportstest>${(p as Player & { sportsTest?: boolean }).sportsTest ? 'Turn off' : 'Turn on'}</button>` : '') : ''}
+        ${p.email ? secRow('Test account', p.test ? 'On: a staff test account. Left out of reports, leaderboards and marketing emails; can bet its real balance on Sports.' : 'Off: a real player.', canW ? `<button class="btn ${p.test ? 'ghost' : 'gold'} sm" data-playertest>${p.test ? 'Turn off' : 'Turn on'}</button>` : '') : ''}
+        ${p.email ? secRow('Sports test account', p.test ? 'On: a staff test account, so it can bet its real balance on Sports.' : (p as Player & { sportsTest?: boolean }).sportsTest ? 'On: can bet their real balance on Sports before betting opens to everyone. Sports bets count toward races, raffle, VIP and missions like casino bets.' : 'Off: can browse Sports but can’t place bets yet. Turn on to let them bet their real balance.', canW && !p.test ? `<button class="btn ${(p as Player & { sportsTest?: boolean }).sportsTest ? 'ghost' : 'gold'} sm" data-sportstest>${(p as Player & { sportsTest?: boolean }).sportsTest ? 'Turn off' : 'Turn on'}</button>` : '') : ''}
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
       </div>
     </section>`;

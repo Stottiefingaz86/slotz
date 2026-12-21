@@ -894,8 +894,14 @@ function trackStep(fid: string, sport: string) {
   trackState.set(fid, st);
   return st;
 }
+/** the tracker's place before live plays come in: the pitch, faded, and Coming soon */
+function trackerSoon(f: FeedFixture) {
+  const duel = f.sport === 'esports' || f.sport === 'mma';
+  return `<section class="sb-rc sb-trk sb-trk-soon"><h3><span>Match tracker</span></h3><div class="sb-trk-f"${duel ? '' : ` style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"`}>${duel ? '' : `<svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>`}<span class="sb-trk-cs">Coming soon</span></div><p class="sb-trk-sn">Live plays, stats and a stream for every game.</p></section>`;
+}
 function trackerCard(f: FeedFixture, d: FeedDetail | null | undefined) {
-  if (f.status !== 'live') return '';
+  // the live feed has no play-by-play yet: a placeholder, never a made-up tracker
+  if (f.status !== 'live' || board?.source === 'optic') return trackerSoon(f);
   const duel = f.sport === 'esports' || f.sport === 'mma';
   const st = duel ? null : trackStep(f.id, f.sport);
   const team = st ? (st.side === 'home' ? f.home : f.away) : null;
@@ -2238,10 +2244,12 @@ const pctBig = (x: number) => `<span class="mk-c">${x < 0.01 ? '<1%' : pctOf(x)}
 function teamIn(f: FeedFixture, label: string) {
   return label === f.home.short || label === f.home.name ? f.home : label === f.away.short || label === f.away.name ? f.away : null;
 }
-const mkShut = new Set<string>();
-/** every card on the game page folds: tap its title; the body slides shut */
-function foldable(html: string, key: string) {
-  const shut = mkShut.has(key);
+/** a card someone opened or shut by hand (true: open); the rest follow their default */
+const mkOpen = new Map<string, boolean>();
+/** every card on the game page folds: tap its title; the body slides shut. With hundreds of markets, a tab opens its
+ *  first two cards and keeps the rest shut until tapped */
+function foldable(html: string, key: string, open0 = true) {
+  const shut = !(mkOpen.get(key) ?? open0);
   return html
     .replace(/^<section class="([^"]*)"/, `<section data-fold="${c.esc(key)}" class="$1${shut ? ' shut' : ''}"`)
     .replace('</header>', '</header><div class="fold"><div class="fold-in">')
@@ -2249,7 +2257,8 @@ function foldable(html: string, key: string) {
 }
 /** how many market cards a tab shows (a ladder of lines is one card) */
 const blocksIn = (ms: FeedMarket[]) => new Set(ms.map((m) => (m.ladder ? `L|${m.ladder}|${m.name}` : `M|${m.id}`))).size;
-function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
+const OPEN_FIRST = 2;
+function marketsHtml(f: FeedFixture, ms: FeedMarket[], ctr = { n: 0 }) {
   const done = new Set<string>();
   const out: string[] = [];
   for (const m of ms) {
@@ -2257,15 +2266,15 @@ function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
       const key = `${m.ladder}|${m.name}`;
       if (done.has(key)) continue;
       done.add(key);
-      out.push(foldable(ladderBlock(f, ms.filter((x) => x.ladder === m.ladder && x.name === m.name), key), `mk:${key}`));
-    } else out.push(foldable(marketBlock2(f, m), `mk:${m.name}`));
+      out.push(foldable(ladderBlock(f, ms.filter((x) => x.ladder === m.ladder && x.name === m.name), key), `mk:${f.id}:${key}`, ctr.n++ < OPEN_FIRST));
+    } else out.push(foldable(marketBlock2(f, m), `mk:${f.id}:${m.name}`, ctr.n++ < OPEN_FIRST));
   }
   return out.join('');
 }
 // ------------------------------------------------------------------ Player props: search, team, player, one row per stat
 /** which players are open, and the search (kept across refreshes) */
-const ppOpen = new Set<string>();
-const ppSeeded = new Set<string>();
+/** players opened or shut by hand (true: open); otherwise only the first is open */
+const ppOpen = new Map<string, boolean>();
 let ppQ = '';
 const ppHit = (name: string) => !ppQ.trim() || name.toLowerCase().includes(ppQ.trim().toLowerCase());
 /** a prop's player; an older server only names them in the market ("Name · ABB points") */
@@ -2312,9 +2321,9 @@ function propRow(f: FeedFixture, p: FeedPlayer, key: string, list: FeedMarket[])
   const under = L.b ? priceBtn(f, L.m, L.b, 'Under') : '<span class="mk-p pp-na"><span>Under</span><b>Not offered</b></span>';
   return `<div class="pp-r${L.m.suspended ? ' susp' : ''}"><div class="pp-s"><b>${c.esc(stat)}</b>${lastFive(L.m.player?.last ?? list.find((m) => m.player?.last)?.player?.last)}</div>${pick}<div class="mk-ps">${priceBtn(f, L.m, L.a, 'Over')}${under}</div></div>`;
 }
-function playerBlock(f: FeedFixture, k: string, p: FeedPlayer, ms: FeedMarket[]) {
+function playerBlock(f: FeedFixture, k: string, p: FeedPlayer, ms: FeedMarket[], open0 = false) {
   const key = `${f.id}|${k}`;
-  const open = ppOpen.has(key);
+  const open = ppOpen.get(key) ?? open0;
   const byStat = new Map<string, FeedMarket[]>();
   for (const m of ms) {
     const sk = statName(m);
@@ -2324,7 +2333,7 @@ function playerBlock(f: FeedFixture, k: string, p: FeedPlayer, ms: FeedMarket[])
   return `<section class="mk pp-pl${open ? '' : ' shut'}" data-fold="${c.esc(`ppl:${key}`)}" data-pp-name="${c.esc(p.name.toLowerCase())}"${ppHit(p.name) ? '' : ' hidden'}><header role="button" tabindex="0" aria-expanded="${open}"><b>${c.esc(p.name)}</b>${p.pos ? `<em class="pp-pos">${c.esc(p.pos)}</em>` : ''}<small>${byStat.size} ${byStat.size === 1 ? 'market' : 'markets'}</small></header><div class="fold"><div class="fold-in">${rows}</div></div></section>`;
 }
 /** hundreds of props, managed: find a player, players under their team, each one shut until opened */
-function propsHtml(f: FeedFixture, ms: FeedMarket[]) {
+function propsHtml(f: FeedFixture, ms: FeedMarket[], ctr = { n: 0 }) {
   const players = new Map<string, { p: FeedPlayer; ms: FeedMarket[] }>();
   const rest: FeedMarket[] = [];
   for (const m of ms) {
@@ -2339,28 +2348,25 @@ function propsHtml(f: FeedFixture, ms: FeedMarket[]) {
     e.ms.push(m);
     players.set(k, e);
   }
-  if (players.size < 2) return marketsHtml(f, ms);
+  if (players.size < 2) return marketsHtml(f, ms, ctr);
   const all = [...players.entries()].sort((a, b) => surname(a[1].p.name).localeCompare(surname(b[1].p.name)));
   const sides = usStyle(f) ? (['away', 'home'] as const) : (['home', 'away'] as const);
   const teams = [
     ...sides.map((sd) => ({ key: sd, team: sd === 'home' ? f.home : f.away, list: all.filter(([, e]) => e.p.side === sd) })),
     { key: 'other', team: null, list: all.filter(([, e]) => !e.p.side) },
   ].filter((t) => t.list.length);
-  // every player starts shut but the first, the first time the game's props are shown
-  if (!ppSeeded.has(f.id)) {
-    ppSeeded.add(f.id);
-    const first = teams[0]?.list[0];
-    if (first) ppOpen.add(`${f.id}|${first[0]}`);
-  }
+  // every player starts shut but the first (when the tab hasn't opened its two cards already)
+  const firstKey = ctr.n < OPEN_FIRST && teams[0]?.list[0] ? teams[0].list[0][0] : null;
+  ctr.n = Math.max(ctr.n, OPEN_FIRST);
   const body = teams
     .map((t) => {
       const n = t.list.filter(([, e]) => ppHit(e.p.name)).length;
       const head = t.team ? `${badge(t.team, 'sm')}<b>${c.esc(t.team.name)}</b>` : `<b>${teams.length > 1 ? 'More players' : 'Players'}</b>`;
-      return foldable(`<section class="pp-tm" data-pp-team${n ? '' : ' hidden'}><header>${head}<small data-pp-n>${n} ${n === 1 ? 'player' : 'players'}</small></header><div class="pp-pls">${t.list.map(([k, e]) => playerBlock(f, k, e.p, e.ms)).join('')}</div></section>`, `pp:${f.id}:${t.key}`);
+      return foldable(`<section class="pp-tm" data-pp-team${n ? '' : ' hidden'}><header>${head}<small data-pp-n>${n} ${n === 1 ? 'player' : 'players'}</small></header><div class="pp-pls">${t.list.map(([k, e]) => playerBlock(f, k, e.p, e.ms, k === firstKey)).join('')}</div></section>`, `pp:${f.id}:${t.key}`);
     })
     .join('');
   const none = !all.some(([, e]) => ppHit(e.p.name));
-  return `<div class="pp"><label class="pp-q">${c.svg('search')}<input data-sb-pq type="search" placeholder="Search for a player" value="${c.esc(ppQ)}" autocomplete="off" spellcheck="false" aria-label="Search for a player"></label><p class="pp-none" data-pp-none${none ? '' : ' hidden'}>No player matches “<span data-pp-qt>${c.esc(ppQ)}</span>”. Check the spelling, or clear the search.</p>${body}${rest.length ? `<h3 class="mk-gh">Scorers and more</h3>${marketsHtml(f, rest)}` : ''}</div>`;
+  return `<div class="pp"><label class="pp-q">${c.svg('search')}<input data-sb-pq type="search" placeholder="Search for a player" value="${c.esc(ppQ)}" autocomplete="off" spellcheck="false" aria-label="Search for a player"></label><p class="pp-none" data-pp-none${none ? '' : ' hidden'}>No player matches “<span data-pp-qt>${c.esc(ppQ)}</span>”. Check the spelling, or clear the search.</p>${body}${rest.length ? `<h3 class="mk-gh">Scorers and more</h3>${marketsHtml(f, rest, ctr)}` : ''}</div>`;
 }
 /** the search filters in place: typing never redraws the page */
 function filterProps(root0: ParentNode) {
@@ -2382,7 +2388,7 @@ function filterProps(root0: ParentNode) {
     if (qt) qt.textContent = ppQ;
   }
 }
-const groupHtml = (f: FeedFixture, x: { id: string; markets: FeedMarket[] }) => (x.id === 'props' ? propsHtml(f, x.markets) : marketsHtml(f, x.markets));
+const groupHtml = (f: FeedFixture, x: { id: string; markets: FeedMarket[] }, ctr = { n: 0 }) => (x.id === 'props' ? propsHtml(f, x.markets, ctr) : marketsHtml(f, x.markets, ctr));
 /** one market with a line stepper: "Over 9.5 corners", its chance, Over and Under; the stepper moves the line */
 function ladderBlock(f: FeedFixture, ms0: FeedMarket[], key: string) {
   // only full pairs can sit on a ladder; a lone price shows as its own market
@@ -2461,7 +2467,10 @@ function eventPage(id: string) {
   const g = groups.find((x) => x.id === evGroup) ?? groups[0]!;
   const markets = f.status === 'final'
     ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
-    : (g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${groupHtml(f, x)}`).join('') : groupHtml(f, g)) +
+    : (() => {
+        const ctr = { n: 0 }; // the first two cards of the tab open, across its groups
+        return g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${groupHtml(f, x, ctr)}`).join('') : groupHtml(f, g, ctr);
+      })() +
       (!ev || d?.loading ? `<p class="sk-note"><i class="sk-spin"></i>Loading more markets</p>${marketsSkel(2)}` : '');
   const pills = groups.length > 1 && f.status !== 'final' ? `<div class="sb-evw"><button type="button" class="sb-sra l" data-sb-ts="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${blocksIn(x.markets)}</small></button>`).join('')}</nav><button type="button" class="sb-sra r" data-sb-ts="1" aria-label="Scroll right">${c.svg('chev')}</button></div>` : '';
   const us = usStyle(f);
@@ -2969,14 +2978,15 @@ export function initSports(ctx: SportsCtx) {
       const sec = fh.parentElement!;
       const k = sec.dataset.fold!;
       if (k.startsWith('ppl:')) {
-        const pk = k.slice(4);
-        ppOpen.has(pk) ? ppOpen.delete(pk) : ppOpen.add(pk);
-        sec.classList.toggle('shut', !ppOpen.has(pk));
-        fh.setAttribute('aria-expanded', String(ppOpen.has(pk)));
+        const open = sec.classList.contains('shut');
+        ppOpen.set(k.slice(4), open);
+        sec.classList.toggle('shut', !open);
+        fh.setAttribute('aria-expanded', String(open));
         return;
       }
-      mkShut.has(k) ? mkShut.delete(k) : mkShut.add(k);
-      sec.classList.toggle('shut', mkShut.has(k));
+      const open = sec.classList.contains('shut');
+      mkOpen.set(k, open);
+      sec.classList.toggle('shut', !open);
       return;
     }
     const ah = t.closest<HTMLElement>('[data-acc] > h3');
