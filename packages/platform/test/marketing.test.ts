@@ -158,5 +158,10 @@ describe('sports waitlist', () => {
     await expect(p.sportsNotify('house', 'guest-x')).rejects.toThrow(/Sign up/);
     const tl = await p.playerTimeline(`house:${ann}`, {});
     expect(tl.rows.some((r) => r.e?.type === 'sports.notify')).toBe(true);
+    const wl = await p.sportsWaitlist();
+    expect(wl.total).toBe(1);
+    expect(wl.today).toBe(1);
+    expect(wl.players[0]).toMatchObject({ id: `house:${ann}`, email: 'ann@raw.test' });
+    expect(wl.byDay).toHaveLength(30);
   });
 });

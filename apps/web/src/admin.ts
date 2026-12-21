@@ -128,6 +128,8 @@ const ICON: Record<string, string> = {
 };
 // Content: a pen nib (design and copy); Marketing: a megaphone
 ICON.pen = '<path d="M12 21 6.6 12.3 9.2 5.6h5.6l2.6 6.7Z"/><path d="M12 21v-6.5"/><circle cx="12" cy="12.6" r="1.9"/><path d="M8.8 2.9h6.4"/>';
+// Sports: a ball with its seams
+ICON.sports = '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17"/><path d="M6 6a8.5 8.5 0 0 1 0 12M18 6a8.5 8.5 0 0 0 0 12"/>';
 ICON.megaphone = '<path d="M4 10.2v3.6c0 .6.5 1.1 1.1 1.1H8l7 4V5.1l-7 4H5.1c-.6 0-1.1.5-1.1 1.1Z"/><path d="m8.3 15 1.2 4.9h2.1l-1-4.2"/><path d="M18.4 9.3a3.8 3.8 0 0 1 0 5.4"/>';
 ICON.phone = '<rect x="7" y="2.5" width="10" height="19" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
 ICON.monitor = '<rect x="2.5" y="4" width="19" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 20h7M12 16.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
@@ -150,6 +152,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['traffic', 'Traffic & links', 'globe'], ['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['emailresults', 'Email results', 'reports'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['raf', 'Refer-A-Friend', 'players'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
+  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports, coming soon: who’s waiting for it', pages: [['sportswait', 'Waitlist', 'players']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['launches', 'Launches', 'bolt'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -869,6 +872,32 @@ async function rafPage() {
     <div class="card"><div class="card-h"><h2>Latest friends</h2></div>
       ${r.friends.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Friend</th><th>Referred by</th><th>Joined</th><th class="r">Deposits</th><th class="r">Casino profit</th><th>Last seen</th></tr></thead><tbody>${r.friends.map((f) => `<tr><td>${who(f.id, f.name)}</td><td>${who(f.referrer, f.referrerName)}</td><td class="nowrap muted">${dateTime(f.joinedAt)}</td><td class="r num">${f.deposited ? usd(f.depositsUsd * M, true) : '<span class="muted">Not yet</span>'}</td><td class="r num">${signedUsd(f.ngrUsd)}</td><td class="nowrap muted">${f.lastSeenAt ? ago(f.lastSeenAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No referred friends yet.</div>'}
     </div>`);
+}
+
+// ---------------------------------------------------------------- Sports → Waitlist
+/** Raw Sports is coming soon: the players who tapped Notify me, sign-ups per day, and a CSV to email them at launch */
+async function sportsWaitPage() {
+  title('Sports waitlist');
+  type W = { total: number; today: number; week: number; byDay: { day: string; n: number }[]; players: { id: string; name: string; email: string; at: number; test: boolean }[] };
+  const r = await call<W>('sportsWaitlist');
+  const max = Math.max(1, ...r.byDay.map((d) => d.n));
+  const bars = r.byDay.map((d) => `<i title="${esc(d.day)}: ${d.n}" style="height:${Math.max(3, (d.n / max) * 100)}%"${d.n ? '' : ' class="z"'}></i>`).join('');
+  page(`
+    <div class="page-h"><p class="muted">Raw Sports is coming soon. These players tapped <b>Notify me</b> on the Sports page; email them the day it opens. Signed-in players only, so every one has an email.</p>${r.players.length ? '<button class="btn ghost sm" data-sw-csv>Export CSV</button>' : ''}</div>
+    <section class="kpis four">
+      <div class="kpi"><span>Waiting</span><b>${num(r.total)}</b><span class="delta muted">players</span></div>
+      <div class="kpi"><span>Joined today</span><b>${num(r.today)}</b><span class="delta muted">&nbsp;</span></div>
+      <div class="kpi"><span>Last 7 days</span><b>${num(r.week)}</b><span class="delta muted">&nbsp;</span></div>
+      <div class="kpi"><span>Shown on the page</span><b>${r.total >= 25 ? 'Yes' : 'Not yet'}</b><span class="delta muted">the count shows from 25 waiting</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Sign-ups per day</h2><span class="muted small">Last 30 days</span></div><div class="sw-bars">${bars}</div></div>
+    <div class="card"><div class="card-h"><h2>Players waiting</h2><span class="muted small">Newest first</span></div>
+      ${r.players.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Player</th><th>Email</th><th>Joined the waitlist</th></tr></thead><tbody>${r.players.map((x) => `<tr><td><a href="#/players/${encodeURIComponent(x.id)}"><b>${esc(x.name)}</b></a>${x.test ? ' <span class="tag">Test</span>' : ''}</td><td>${esc(x.email)}</td><td class="nowrap muted">${dateTime(x.at)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nobody has asked to hear about Sports yet.</div>'}
+    </div>`);
+  document.querySelector('[data-sw-csv]')?.addEventListener('click', () => {
+    const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+    download('sports-waitlist.csv', ['username,email,joined', ...r.players.map((x) => [q(x.name), q(x.email), new Date(x.at).toISOString()].join(','))].join('\n'), 'text/csv');
+  });
 }
 
 // ---------------------------------------------------------------- Marketing → Email results
@@ -2390,6 +2419,7 @@ async function route() {
     else if (page === 'emailresults') await emailResultsPage();
     else if (page === 'traffic') await trafficPage();
     else if (page === 'raf') await rafPage();
+    else if (page === 'sportswait') await sportsWaitPage();
     else if (page === 'promocodes') await promoCodesPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'raffle') await rafflePage();

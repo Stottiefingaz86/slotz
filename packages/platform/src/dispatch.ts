@@ -391,6 +391,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   addSpend: A('marketing:write', (p, a, c) => p.addSpend((a.spend ?? {}) as never, c.user!.email)),
   deleteSpend: A('marketing:write', (p, a, c) => p.deleteSpend(String(a.id ?? ''), c.user!.email)),
   referralReport: A('read', (p) => p.referralReport()),
+  sportsWaitlist: A('read', (p) => p.sportsWaitlist()),
   emailResults: A('read', (p, a) => p.emailResults({ days: Number(a.days) || 30, template: a.template ? String(a.template) : undefined })),
   saveLevelBoost: A('marketing:write', (p, a, c) => p.saveLevelBoost((a.boost ?? {}) as never, c.user!.email)),
   deleteLevelBoost: A('marketing:write', (p, a, c) => p.deleteLevelBoost(String(a.id ?? ''), c.user!.email)),

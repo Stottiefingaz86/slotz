@@ -2883,6 +2883,23 @@ export class Platform {
     const me = externalId ? players.find((x) => x.externalId === externalId) : undefined;
     return { waiting, me: !!me?.sportsNotifyAt };
   }
+  /** back office, Sports → Waitlist: who asked to hear when Sports opens, newest first, and sign-ups per day (30 days) */
+  async sportsWaitlist() {
+    const now = this.now();
+    const all = ((await this.store.list('players', { limit: 1_000_000 })) as Player[]).filter((p) => p.sportsNotifyAt && !p.deletedAt);
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const byDay: { day: string; n: number }[] = [];
+    for (let i = 29; i >= 0; i--) byDay.push({ day: day(now - i * 86_400_000), n: 0 });
+    const idx = new Map(byDay.map((d, i) => [d.day, i]));
+    for (const p of all) {
+      const i = idx.get(day(p.sportsNotifyAt!));
+      if (i != null) byDay[i]!.n++;
+    }
+    const players = all
+      .sort((a, b) => b.sportsNotifyAt! - a.sportsNotifyAt!)
+      .map((p) => ({ id: p.id, name: p.name ?? p.externalId, email: p.email ?? '', at: p.sportsNotifyAt!, test: !!p.test }));
+    return { total: players.length, today: byDay[29]!.n, week: byDay.slice(23).reduce((n, d) => n + d.n, 0), byDay, players };
+  }
   /** Notify me: this player hears when Sports opens (a note in their timeline, and they're findable for that email) */
   async sportsNotify(operatorId: string, externalId: string) {
     const p = await this.player(`${operatorId}:${externalId}`);
