@@ -2016,13 +2016,20 @@ function spCta() {
 }
 /** the Demo button's PIN pop-up: four boxes, a wrong PIN shakes and clears, the right one opens the demo sportsbook */
 function sportsDemoPin() {
-  const m = modal(`<div class="sp-pin"><h3>Sports demo</h3><p>Enter the 4-digit PIN to open the demo sportsbook. It runs on test games with a play balance.</p>
+  // the site's pop-up, as Log out has it: icon, title, line, then the two buttons
+  const m = modal(`<div class="lo sp-pin"><span class="lo-ic">${svg('lock')}</span><h2>Sports demo</h2><p>Enter the 4-digit PIN to open the demo sportsbook.</p>
     <div class="sp-pinb" data-pin>${'<input inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="PIN digit">'.repeat(4)}</div>
-    <p class="sp-pine" data-pin-err hidden>That PIN isn’t right</p></div>`);
+    <p class="sp-pine" data-pin-err hidden>That PIN isn’t right</p>
+    <div class="lo-btns"><button class="lo-cancel" data-lo-no>Cancel</button><button class="lo-go" data-pin-go disabled>Open demo</button></div></div>`, { sheet: true });
+  m.panel.classList.add('lo-panel');
+  m.panel.querySelector('[data-lo-no]')!.addEventListener('click', m.close);
   const boxes = [...m.panel.querySelectorAll<HTMLInputElement>('[data-pin] input')];
   const err = m.panel.querySelector<HTMLElement>('[data-pin-err]')!;
+  const go = m.panel.querySelector<HTMLButtonElement>('[data-pin-go]')!;
+  go.addEventListener('click', () => check());
   const check = () => {
     const pin = boxes.map((b) => b.value).join('');
+    go.disabled = pin.length < 4;
     if (pin.length < 4) return;
     if (pinHash(pin) !== SB_PIN_HASH) {
       err.hidden = false;
