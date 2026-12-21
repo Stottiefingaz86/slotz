@@ -2,7 +2,7 @@ import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /** the sportsbook is open on this build; off, Sports is the Coming soon page */
@@ -2079,7 +2079,7 @@ function betGroups(bets: MyBet[]): MyBet[][] {
   }
   return out;
 }
-const acct: { bets: MyBet[] | null; txs: MyTx[] | null; filter: Record<string, string>; page: Record<string, number> } = { bets: null, txs: null, filter: { bets: 'all', txs: 'all' }, page: { bets: 0, txs: 0 } };
+const acct: { bets: MyBet[] | null; txs: MyTx[] | null; filter: Record<string, string>; page: Record<string, number> } = { bets: null, txs: null, filter: { bets: 'all', txs: 'all', kind: 'casino', sports: 'all' }, page: { bets: 0, txs: 0 } };
 /** My Bets and Transactions: rows a page (a session of rounds counts as one row) */
 const AC_PER = 20;
 const AC_MAX_BETS = 1000;
@@ -2120,7 +2120,19 @@ const amt = (m: number, cur: string) => {
   // dollars only: demo and stablecoin amounts still read as $
   return /^[\d.,]/.test(t) && !/^(BTC|ETH|SOL|LTC|DOGE|TRX|XRP)$/.test(cur) ? `$${t}` : t;
 };
+/** My Bets' product switch: Casino, Sports, Other */
+function betKinds() {
+  const k = acct.filter.kind ?? 'casino';
+  return `<div class="ac-kind" role="tablist" aria-label="Bet type">${[['casino', 'Casino'], ['sports', 'Sports'], ['other', 'Other']].map(([id, l]) => `<button role="tab" class="${k === id ? 'on' : ''}" aria-selected="${k === id}" data-ac-kind="${id}">${l}</button>`).join('')}</div>`;
+}
 function accountPage(view: 'bets' | 'txs') {
+  if (view === 'bets' && acct.filter.kind === 'sports') {
+    const f = acct.filter.sports ?? 'all';
+    return acctShell('My Bets', 'bets', SPORTS_BET_TABS.map(([id, l]) => [`sports:${id}`, l, id === f]), betKinds() + sportsBetsBody(f), 'data-ac-sf');
+  }
+  if (view === 'bets' && acct.filter.kind === 'other') {
+    return acctShell('My Bets', 'bets', [['other:all', 'All', true]], `${betKinds()}<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>Nothing here yet</b><p>Raffle tickets, Booster Packs and scratch cards will show here.</p></div>`, 'data-ac-sf');
+  }
   const list = view === 'bets' ? acct.bets : acct.txs;
   const f = acct.filter[view]!;
   const tabs: [string, string][] = view === 'bets' ? [['all', 'All bets'], ['wins', 'Wins'], ['big', 'Big wins'], ['buys', 'Bonus buys'], ['free', 'Free spins']] : [['all', 'All'], ['wallet', 'Deposits'], ['withdraw', 'Withdrawals'], ['rewards', 'Rewards'], ['packs', 'Booster Packs']];
@@ -2137,7 +2149,7 @@ function accountPage(view: 'bets' | 'txs') {
     const groups = betGroups(bets);
     const pg = Math.min(acct.page.bets ?? 0, Math.max(0, Math.ceil(groups.length / AC_PER) - 1));
     acct.page.bets = pg;
-    body = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
+    body = `${betKinds()}<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
     ${
       bets.length
         ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Round</span></div>${groups
@@ -6525,6 +6537,16 @@ async function boot() {
   checkInOnLoad();
   initSports({
     shareBet,
+    openBets: () => {
+      acct.filter.kind = 'sports';
+      state.view = 'bets';
+      renderContent();
+      window.scrollTo({ top: 0 });
+      renderNav();
+    },
+    rerender: () => {
+      if (state.view === 'bets' && acct.filter.kind === 'sports') renderContent();
+    },
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     svg,
     esc,
@@ -6676,6 +6698,16 @@ async function boot() {
       state.view = lastBrowse;
       renderContent();
       return window.scrollTo({ top: 0 });
+    }
+    const ack = t.closest<HTMLElement>('[data-ac-kind]');
+    if (ack) {
+      acct.filter.kind = ack.dataset.acKind!;
+      return renderContent();
+    }
+    const acsf = t.closest<HTMLElement>('[data-ac-sf]');
+    if (acsf) {
+      acct.filter.sports = acsf.dataset.acSf!.split(':')[1]!;
+      return renderContent();
     }
     const acf = t.closest<HTMLElement>('[data-ac-f]');
     if (acf) {

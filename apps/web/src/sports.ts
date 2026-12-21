@@ -48,6 +48,10 @@ export interface SportsCtx {
   signedIn: () => boolean;
   signIn: () => void;
   toast: (msg: string, kind?: 'ok' | 'info') => void;
+  /** open the account's My Bets on its Sports filter */
+  openBets?: () => void;
+  /** redraw the page that's showing (after a cash out on My Bets) */
+  rerender?: () => void;
   /** post a placed bet to the site chat */
   shareBet?: (b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string }) => void;
 }
@@ -264,7 +268,7 @@ function slipRoot() {
       if (a === 'bets') {
         receipt = null;
         closeSlip();
-        return c.go('sports/my-bets');
+        return c.openBets ? c.openBets() : c.go('sports/my-bets');
       }
       if (a === 'reuse') {
         slip = receipt.reuse;
@@ -569,7 +573,7 @@ export function navRows(current: string) {
   }`;
   return `<div class="sn-label"><span>My Sports</span></div>
     ${row('sports', 'dash', 'Sports Home')}
-    ${row('sports/mine', 'heart', 'My Sports', starred.size ? `<span class="sn-n">${starred.size}</span>` : '')}
+    ${row('sports/mine', 'heart', 'My Sports')}
     ${row('sports/live', 'live', 'Live Events', live ? `<span class="sn-live">${live}</span>` : '')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
@@ -891,7 +895,7 @@ function scoreboard(f: FeedFixture) {
   const [l, r] = usStyle(f) ? [f.away, f.home] : [f.home, f.away];
   const [ls, rs] = f.score ? (usStyle(f) ? [f.score.away, f.score.home] : [f.score.home, f.score.away]) : [null, null];
   const mid = f.status === 'upcoming' || !f.score
-    ? `<b class="sb-sbv">${usStyle(f) ? '@' : 'vs'}</b><span class="sb-sbt2">${c.esc(when(f.start))}</span>`
+    ? `<b class="sb-sbv">${usStyle(f) && f.sport !== 'mma' && f.sport !== 'esports' ? '@' : 'vs'}</b><span class="sb-sbt2">${c.esc(when(f.start))}</span>`
     : `<b class="sb-sbs">${ls ?? ''}<i>-</i>${rs ?? ''}</b><span class="sb-sbt2${f.status === 'live' ? ' live' : ''}">${f.status === 'live' ? `${PLAY}${c.esc(f.clock ?? '')}${phaseOf(f) ? ` · ${c.esc(phaseOf(f))}` : ''}` : c.esc(f.clock ?? 'Final')}</span>`;
   const side = (t: FeedFixture['home']) => `<div class="sb-sbside">${badge(t, 'xl')}<b>${c.esc(t.name)}</b></div>`;
   return `<section class="sb-sbd${f.status === 'live' ? ' is-live' : ''}" data-sb-sbd style="--lc:${c.esc(l.color)};--rc:${c.esc(r.color)}"><header><span class="sb-tcl">${c.svg(SPORT_ICON[f.sport]!)}${c.esc(lg?.name ?? '')}</span>${f.status === 'live' ? '<span class="sb-livepill"><i></i>Live</span>' : f.status === 'final' ? '<span class="sb-finpill">Final</span>' : ''}</header>
@@ -1080,7 +1084,7 @@ function duelTracker(f: FeedFixture, d: FeedDetail | null | undefined) {
 // ------------------------------------------------------------------ pages
 const PILLS: [string, string, string][] = [
   ['sports', 'Sports Home', 'dash'],
-  ['sports/mine', 'My Sports', 'user'],
+  ['sports/mine', 'My Sports', 'heart'],
   ['sports/live', 'Live Betting', 'live'],
   ['sports/trending', 'Trending', 'fire'],
   ['sports/my-bets', 'My Bets', 'bets'],
@@ -1149,7 +1153,7 @@ function featuredList(sport?: string, league?: string) {
 }
 let heroAt = 0;
 let heroScope: [string | undefined, string | undefined] = [undefined, undefined];
-const title = (f: FeedFixture, long = true) => (f.sport === 'soccer' ? `${long ? f.home.name : f.home.short} v ${long ? f.away.name : f.away.short}` : `${long ? f.away.name : f.away.short} @ ${long ? f.home.name : f.home.short}`);
+const title = (f: FeedFixture, long = true) => (f.sport === 'soccer' || f.sport === 'mma' || f.sport === 'esports' ? `${long ? f.home.name : f.home.short} v ${long ? f.away.name : f.away.short}` : `${long ? f.away.name : f.away.short} @ ${long ? f.home.name : f.home.short}`);
 /** Sports Home's headline: the game, each side's chance and price, the chance chart, and arrows to the next game */
 function heroCard(sport?: string, league?: string) {
   heroScope = [sport, league];
@@ -1344,6 +1348,11 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   // labels that would sit on top of each other are nudged apart
   const ys = [...Array(n).keys()].map((i) => ({ i, top: yr(last[i] ?? 0) * 100 })).sort((a, b) => a.top - b.top);
   for (let k = 1; k < ys.length; k++) if (ys[k]!.top - ys[k - 1]!.top < 9) ys[k]!.top = ys[k - 1]!.top + 9;
+  // kept inside the chart: if the stack runs off the bottom, it moves back up
+  if (ys.length && ys.at(-1)!.top > 98) {
+    ys.at(-1)!.top = 98;
+    for (let k = ys.length - 2; k >= 0; k--) if (ys[k + 1]!.top - ys[k]!.top < 9) ys[k]!.top = ys[k + 1]!.top - 9;
+  }
   const marks = ys
     .map(({ i, top }) => `<i class="sb-cd${order[0] === i ? ' lead' : ''}" style="top:${(yr(last[i] ?? 0) * 100).toFixed(2)}%;background:${cols[i]}"></i><span class="sb-cv" style="top:${top.toFixed(2)}%">${pctOf(last[i] ?? 0)}</span>`)
     .join('');
@@ -1528,7 +1537,7 @@ function listPage(kind: 'live' | 'soon' | 'mine' | 'trending') {
     return `<header class="sb-ph">${c.svg('fire')}<h1>Trending</h1><p>The games whose prices moved most.</p></header>${t.length ? `<div class="sb-list">${t.map((f) => gameCard(f)).join('')}</div>` : empty('Nothing moving yet', 'Prices are steady right now.')}`;
   }
   const mine = (board?.leagues ?? []).filter((l) => starred.has(l.id));
-  return `<header class="sb-ph">${c.svg('user')}<h1>My Sports</h1></header>${
+  return `<header class="sb-ph">${c.svg('heart')}<h1>My Sports</h1></header>${
     mine.length
       ? mine.map((l) => leagueBoard(l, fs.filter((f) => f.league === l.id), 6)).join('') || empty('No games in your leagues', 'Your leagues have nothing scheduled right now.')
       : `${empty('Pick your leagues', 'Tap the heart on any league and its games collect here.')}${leagueTiles()}`
@@ -1546,6 +1555,10 @@ function allPage() {
     .join('')}</div>`;
 }
 function myBets() {
+  if (c.openBets) {
+    queueMicrotask(() => c.openBets!());
+    return '';
+  }
   const pv = myBetsPage();
   if (pv) return pv;
   return `<header class="sb-ph">${c.svg('bets')}<h1>My Bets</h1></header>${empty('No sports bets yet', 'Bets you place on games show here, open and settled.', '<button type="button" class="sb-btn" data-view="sports">Find a game</button>')}`;
@@ -1553,7 +1566,7 @@ function myBets() {
 
 // ------------------------------------------------------------------ preview wallet: bets placed and settled here, on this device
 /** the local preview can't reach the back office, so bets there run against a play balance kept on this device */
-type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; status: 'open' | 'won' | 'lost' | 'push'; paid: number; results: Record<string, string> };
+type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; status: 'open' | 'won' | 'lost' | 'push' | 'cashout'; paid: number; results: Record<string, string> };
 const preview = () => !!local;
 const signedInSb = () => preview() || c.signedIn();
 let pbal = keep.get<number>('pbal', 1000);
@@ -1571,7 +1584,7 @@ function paintBal() {
     const pill = document.createElement('button');
     pill.type = 'button';
     pill.className = 'sb-pbal';
-    pill.dataset.view = 'sports/my-bets';
+    pill.dataset.sbMybets = '';
     pill.title = 'Preview balance: bets here stay on this device';
     pill.innerHTML = `<small>Preview</small><b data-sb-pbal>${usd(pbal)}</b>`;
     signin.parentElement?.insertBefore(pill, signin);
@@ -1635,6 +1648,7 @@ function settleBets() {
   if (changed) {
     saveWallet();
     if (view === 'sports/my-bets' && root?.isConnected) paint(false);
+    if (document.querySelector('.sb-bl')) c.rerender?.();
   }
 }
 /** the receipt: a tick, what was placed, each bet as a ticket, then Share, My Bets, More picks, Reuse */
@@ -1691,6 +1705,91 @@ function closeSettings() {
   if (!w) return;
   w.classList.add('out');
   setTimeout(() => w.remove(), 180);
+}
+// ------------------------------------------------------------------ My Bets (the account page's Sports filter)
+const fixtureNow = (fid: string) => {
+  try {
+    if (!board && !local) local = new SimFeed(simNow, { showcase: true });
+  } catch {
+    /* no feed */
+  }
+  return events.get(fid)?.fixture ?? fixtures().find((x) => x.id === fid) ?? local?.fixture(fid) ?? null;
+};
+/** what the book pays to settle an open bet now: each leg still to play at its price's chance, a little held back */
+function cashValue(b: Bet): number | null {
+  if (b.status !== 'open') return null;
+  let p = 1;
+  for (const l of b.legs) {
+    const r = b.results[l.key];
+    if (r === 'lost') return null;
+    if (r === 'won' || r === 'push') continue;
+    const f = fixtureNow(l.fid);
+    const m = f?.markets.find((x) => x.id === l.mid);
+    const o = m?.outcomes.find((x) => x.id === `${l.mid}:${l.side}`);
+    if (!f || !m || !o || m.suspended || f.status === 'final') return null;
+    p *= 1 / dec(o.price);
+  }
+  return Math.max(0.01, Math.round(b.stake * b.dec * p * 0.95 * 100) / 100);
+}
+export const SPORTS_BET_TABS: [string, string][] = [['all', 'All bets'], ['open', 'Open'], ['won', 'Won'], ['lost', 'Lost'], ['cashout', 'Cashed out']];
+let cashAsk = '';
+/** stats and the list of sports bets, in the account page's style */
+export function sportsBetsBody(filter: string) {
+  settleBets();
+  const list = bets.filter((b) => (filter === 'open' ? b.status === 'open' : filter === 'won' ? b.status === 'won' : filter === 'lost' ? b.status === 'lost' : filter === 'cashout' ? b.status === 'cashout' : true));
+  const staked = list.reduce((a, b) => a + b.stake, 0);
+  const back = list.reduce((a, b) => a + (b.status === 'open' ? 0 : b.paid), 0);
+  const settledStake = list.filter((b) => b.status !== 'open').reduce((a, b) => a + b.stake, 0);
+  const net = back - settledStake;
+  const stats = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${list.length}</b></div><div><small>Wagered</small><b>${usd(staked)}</b></div><div><small>Won</small><b>${usd(back)}</b></div><div><small>Net</small><b class="${net >= 0 ? 'up' : 'down'}">${net >= 0 ? '+' : '−'}${usd(Math.abs(net))}</b></div></div>`;
+  if (!list.length) return `${stats}<div class="rt-empty"><span class="rp-k big">${c.svg('bets')}</span><b>${filter === 'open' ? 'No open bets' : 'No sports bets here yet'}</b><p>Pick a price on any game, enter a stake and place it. Your bets show here with live scores.</p><button type="button" class="sb-btn" data-view="sports">Find a game</button></div>`;
+  return `${stats}<div class="sb-bl">${list.map(betCard3).join('')}</div>${preview() ? '<p class="sb-pnote">Local preview: sports bets use a play balance on this device. <button type="button" class="sb-lnk" data-sb-reset>Reset to $1,000</button></p>' : ''}`;
+}
+function betCard3(b: Bet) {
+  const parlay = b.legs.length > 1;
+  const sgp = parlay && new Set(b.legs.map((l) => l.fid)).size === 1;
+  const anyLive = b.legs.some((l) => fixtureNow(l.fid)?.status === 'live');
+  const st = b.status === 'open' ? (anyLive ? '<span class="sb-bs live"><i></i>Live</span>' : '<span class="sb-bs open">Open</span>') : `<span class="sb-bs ${b.status}">${b.status === 'won' ? 'Won' : b.status === 'lost' ? 'Lost' : b.status === 'cashout' ? 'Cashed out' : 'Push'}</span>`;
+  const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
+  const legs = b.legs
+    .map((l) => {
+      const r = b.results[l.key];
+      const f = fixtureNow(l.fid);
+      const [x, y] = f?.score ? (f.sport === 'soccer' ? [f.score.home, f.score.away] : [f.score.away, f.score.home]) : [null, null];
+      const where = f?.status === 'live'
+        ? `<span class="lg-st live"><i></i>${c.esc(f.clock ?? 'Live')}${x !== null ? `<b>${x}-${y}</b>` : ''}</span>`
+        : f?.status === 'final'
+          ? `<span class="lg-st">${c.esc(f.clock ?? 'Final')}${x !== null ? `<b>${x}-${y}</b>` : ''}</span>`
+          : l.start ? `<span class="lg-st">${c.esc(when(l.start))}</span>` : '';
+      const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : r === 'push' ? '–' : '';
+      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
+    })
+    .join('');
+  const win = b.stake * b.dec - b.stake;
+  const cv = cashValue(b);
+  const ask = cashAsk === b.id;
+  const cash = b.status === 'open'
+    ? cv !== null
+      ? `<button type="button" class="sb-cash${ask ? ' ask' : ''}" data-sb-cash="${c.esc(b.id)}">${ask ? `Confirm cash out ${usd(cv)}` : `Cash out <b>${usd(cv)}</b>`}</button>`
+      : '<span class="sb-cash off">Cash out paused</span>'
+    : '';
+  const right = b.status === 'open' ? `<span><small>To win</small><b class="win">${usd(win)}</b></span>` : b.status === 'lost' ? '<span><small>Returned</small><b>$0.00</b></span>' : `<span><small>${b.status === 'cashout' ? 'Cashed out' : 'Paid'}</small><b class="win">${usd(b.paid)}</b></span>`;
+  const at = `${new Date(b.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(b.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `<article class="sb-b3 ${b.status}"><header>${parlay ? PARLAY_SVG : ''}<b>${parlay ? (sgp ? `${b.legs.length}-leg same game parlay` : `${b.legs.length}-leg parlay`) : 'Single'}</b><span class="od">${asOdds(b.dec)}</span>${b.boost && b.boost > 1 ? `<span class="sb-bboost">Boost ×${b.boost.toFixed(2)}</span>` : ''}${st}</header>
+    <ul class="sb-b3l">${legs}</ul>
+    <footer><span><small>Stake</small><b>${usd(b.stake)}</b></span>${right}${cash}</footer>
+    <div class="sb-b3m"><span>Ticket #${c.esc(b.id.slice(1, 9).toUpperCase())}</span><span>${at}</span></div></article>`;
+}
+function cashOut(id: string) {
+  const b = bets.find((x) => x.id === id);
+  if (!b) return;
+  const v = cashValue(b);
+  if (v === null) return c.toast('Cash out is paused while a price updates', 'info');
+  b.status = 'cashout';
+  b.paid = v;
+  pbal += v;
+  saveWallet();
+  c.toast(`Cashed out ${usd(v)}`, 'ok');
 }
 let betsTab: 'open' | 'settled' = 'open';
 function betCard(b: Bet) {
@@ -2188,6 +2287,29 @@ export function initSports(ctx: SportsCtx) {
       if (document.querySelector('.bs-open, [data-bs-open-state]')) paintSlip();
       return;
     }
+    if (t.closest('[data-sb-mybets]')) {
+      e.preventDefault();
+      return c.openBets ? c.openBets() : c.go('sports/my-bets');
+    }
+    const ch = t.closest<HTMLElement>('[data-sb-cash]');
+    if (ch) {
+      e.preventDefault();
+      const id = ch.dataset.sbCash!;
+      if (cashAsk !== id) {
+        cashAsk = id;
+        setTimeout(() => {
+          if (cashAsk === id) {
+            cashAsk = '';
+            c.rerender?.();
+          }
+        }, 4000);
+      } else {
+        cashAsk = '';
+        cashOut(id);
+      }
+      c.rerender?.();
+      return;
+    }
     const bt = t.closest<HTMLElement>('[data-sb-btab]');
     if (bt) {
       betsTab = bt.dataset.sbBtab as typeof betsTab;
@@ -2199,6 +2321,7 @@ export function initSports(ctx: SportsCtx) {
       bets = [];
       saveWallet();
       if (root?.isConnected) paint(false);
+      c.rerender?.();
       return;
     }
     const rg = t.closest<HTMLElement>('[data-sb-rng]');
