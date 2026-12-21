@@ -2007,7 +2007,7 @@ body.page-sports .xp { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24
 .mk-p:disabled { cursor: default; opacity: .6; }
 .mk-p .ic, .mk-p svg { width: 14px; height: 14px; }
 .mk-step { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: #14181c; align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.mk-step button { height: 30px; min-width: 46px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; }
+.mk-step button { flex: none; white-space: nowrap; height: 30px; min-width: 46px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; }
 .mk-step button:hover { color: var(--text); }
 .mk-step button.on { background: #e8ecf0; color: #12161a; }
 .mk-more { width: 100%; height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.05); background: none; color: var(--text-2); font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
@@ -2032,12 +2032,13 @@ body.page-sports .xp { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24
 body.rail .sb-nsub { display: none; }
 /* a laddered market: title and chance on one line, the stepper under the title, prices on the right (desktop) or below (phones) */
 .mk-r.lad { grid-template-columns: minmax(0, 1fr) 84px minmax(210px, 300px) !important; grid-template-areas: 'l c p' 's c p'; row-gap: 8px; }
-.mk-r.lad .mk-l { grid-area: l; } .mk-r.lad .mk-step { grid-area: s; justify-self: start; } .mk-r.lad .mk-c { grid-area: c; } .mk-r.lad .mk-ps { grid-area: p; }
+.mk-r.lad .mk-l { grid-area: l; } .mk-r.lad .mk-stepw { grid-area: s; justify-self: start; } .mk-r.lad .mk-c { grid-area: c; } .mk-r.lad .mk-ps { grid-area: p; }
 @container (max-width: 640px) {
   .mk-r.lad { grid-template-columns: minmax(0, 1fr) auto !important; grid-template-areas: 'l c' 's s' 'p p'; row-gap: 10px; }
   .mk-r.lad .mk-c { font-size: 22px; align-self: center; }
-  .mk-r.lad .mk-step { display: flex; width: 100%; justify-self: stretch; }
-  .mk-r.lad .mk-step button { flex: 1; min-width: 0; }
+  .mk-r.lad .mk-stepw { width: 100%; justify-self: stretch; }
+  .mk-r.lad .mk-step { display: flex; width: 100%; }
+  .mk-r.lad .mk-step button { flex: 1 0 auto; min-width: 52px; }
 }
 
 @container (max-width: 1039px) { .sb-ev .sb-rail { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; } }
@@ -2402,3 +2403,18 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 /* the live tracker: the team's colour only a hint over the attacking half; the foil carries the colour */
 .sb-trk-lv .sb-trk-zone.home { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--hc) 11%, transparent)); }
 .sb-trk-lv .sb-trk-zone.away { background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--ac) 11%, transparent)); }
+
+/* the line strip's arrows: desktop only, shown on the side with more lines */
+.mk-stepw { position: relative; display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.mk-stepw > .mk-step { max-width: 100%; }
+.mk-sa { display: none; position: absolute; top: 50%; z-index: 2; width: 30px; height: 30px; margin-top: -15px; place-items: center; border: 0; border-radius: 999px; background: #2b333b; color: var(--text); cursor: pointer; box-shadow: 0 0 0 4px #14181c; transition: background .15s; }
+.mk-sa:hover { background: #36404a; }
+.mk-sa svg { width: 15px; height: 15px; }
+.mk-sa.l { left: 2px; }
+.mk-sa.r { right: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .mk-stepw.can-l > .mk-sa.l, .mk-stepw.can-r > .mk-sa.r { display: grid; }
+  .mk-stepw.can-l > .mk-step { -webkit-mask: linear-gradient(90deg, transparent 0, #000 40px); mask: linear-gradient(90deg, transparent 0, #000 40px); }
+  .mk-stepw.can-r > .mk-step { -webkit-mask: linear-gradient(270deg, transparent 0, #000 40px); mask: linear-gradient(270deg, transparent 0, #000 40px); }
+  .mk-stepw.can-l.can-r > .mk-step { -webkit-mask: linear-gradient(90deg, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%); mask: linear-gradient(90deg, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%); }
+}

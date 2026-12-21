@@ -2288,7 +2288,26 @@ function tabEdges(n: HTMLElement) {
   n.parentElement?.classList.toggle('can-r', n.scrollLeft + n.clientWidth < n.scrollWidth - 2);
 }
 let tabsWired = false;
+/** a line strip: which arrows it needs (more lines to either side), and the chosen line centred the first time */
+function stepEdges(n: HTMLElement) {
+  const w = n.parentElement;
+  if (!w) return;
+  w.classList.toggle('can-l', n.scrollLeft > 2);
+  w.classList.toggle('can-r', n.scrollLeft < n.scrollWidth - n.clientWidth - 2);
+}
+function wireSteps() {
+  document.querySelectorAll<HTMLElement>('.mk-stepw > .mk-step').forEach((n) => {
+    if (!n.dataset.seen) {
+      n.dataset.seen = '1';
+      const on = n.querySelector<HTMLElement>('button.on');
+      // only when it's out of view (a refresh redraws the strip; a strip the player scrolled stays put otherwise)
+      if (on && (on.offsetLeft < n.scrollLeft || on.offsetLeft + on.offsetWidth > n.scrollLeft + n.clientWidth)) n.scrollLeft = Math.max(0, on.offsetLeft - (n.clientWidth - on.offsetWidth) / 2);
+    }
+    stepEdges(n);
+  });
+}
 function wireTabs() {
+  wireSteps();
   document.querySelectorAll<HTMLElement>('.sb-evv').forEach((n) => {
     tabEdges(n);
     const on = n.querySelector<HTMLElement>('button.on');
@@ -2296,7 +2315,12 @@ function wireTabs() {
   });
   if (tabsWired) return;
   tabsWired = true;
-  document.addEventListener('scroll', (e) => { const n = e.target as HTMLElement; if (n.classList?.contains('sb-evv')) tabEdges(n); }, true);
+  document.addEventListener('scroll', (e) => { const n = e.target as HTMLElement; if (n.classList?.contains('sb-evv')) tabEdges(n); else if (n.classList?.contains('mk-step')) stepEdges(n); }, true);
+  document.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest?.<HTMLElement>('[data-mk-sa]');
+    const n = a?.parentElement?.querySelector<HTMLElement>('.mk-step');
+    if (a && n) n.scrollBy({ left: Number(a.dataset.mkSa) * Math.max(120, n.clientWidth * 0.7), behavior: 'smooth' });
+  });
   document.addEventListener('wheel', (e) => {
     const n = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-evv');
     if (!n || n.scrollWidth <= n.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -2504,7 +2528,8 @@ function ladderBlock(f: FeedFixture, ms0: FeedMarket[], key: string) {
   const unit = (m as FeedMarket & { unit?: string }).unit ?? '';
   const spread = m.kind === 'alt_spread';
   const title = spread ? `${a.label} ${cur! > 0 ? '+' : ''}${cur}` : `Over ${cur}${unit && unit.split(' ').length === 1 && !m.name.toLowerCase().includes(unit) ? ` ${unit}` : ''}`; // the card's title already names the market
-  const steps = lines.length > 1 ? `<div class="mk-step" role="group" aria-label="Line">${lines.map((ln) => `<button type="button" class="${ln === cur ? 'on' : ''}" data-sb-lad="${c.esc(fk)}" data-ln="${ln}">${spread && ln > 0 ? '+' : ''}${ln}</button>`).join('')}</div>` : '';
+  // the lines in a strip; arrows either side on desktop when there are more than fit, the chosen one kept in view
+  const steps = lines.length > 1 ? `<div class="mk-stepw"><button type="button" class="mk-sa l" data-mk-sa="-1" aria-label="Lower lines" tabindex="-1">${c.svg('chevl')}</button><div class="mk-step" role="group" aria-label="Line">${lines.map((ln) => `<button type="button" class="${ln === cur ? 'on' : ''}" data-sb-lad="${c.esc(fk)}" data-ln="${ln}">${spread && ln > 0 ? '+' : ''}${ln}</button>`).join('')}</div><button type="button" class="mk-sa r" data-mk-sa="1" aria-label="Higher lines" tabindex="-1">${c.svg('chev')}</button></div>` : '';
   return `<section class="mk${m.suspended ? ' susp' : ''}"><header><b>${c.esc(spread ? 'Spread' : m.name)}</b><small>Chance</small></header>
     <div class="mk-r lad"><div class="mk-l"><b>${c.esc(title)}</b></div>${steps}${pctBig(a.chance)}<div class="mk-ps">${priceBtn(f, m, a, spread ? a.label : 'Over')}${priceBtn(f, m, b, spread ? `${b.label} ${-cur! > 0 ? '+' : ''}${-cur!}` : 'Under')}</div></div></section>`;
 }
