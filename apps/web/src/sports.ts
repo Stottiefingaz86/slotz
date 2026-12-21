@@ -449,7 +449,6 @@ export function navRows(current: string) {
   return `<div class="sn-label"><span>My Sports</span></div>
     ${row('sports', 'dash', 'Sports Home')}
     ${row('sports/mine', 'heart', 'My Sports', starred.size ? `<span class="sn-n">${starred.size}</span>` : '')}
-    ${[...starred].map((id) => board?.leagues.find((l) => l.id === id)).filter((l): l is League => !!l).map((l) => `<button class="sn-row sn-lg${current === `sports/${l.sport}/${l.id}` ? ' on' : ''}" data-tip="${c.esc(l.name)}" data-view="sports/${l.sport}/${l.id}"><span class="sn-t">${c.esc(l.name)}</span>${l.live ? `<span class="sn-live">${l.live}</span>` : l.games ? `<span class="sn-n">${l.games}</span>` : ''}</button>`).join('')}
     ${row('sports/live', 'live', 'Live Events', live ? `<span class="sn-live">${live}</span>` : '')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
@@ -618,9 +617,10 @@ function altPanel(fid: string, kind: 'spread' | 'total') {
   if (!f) return '';
   const main = f.markets.find((m) => m.id === kind);
   const alts = (d?.groups ?? []).flatMap((g) => g.markets).filter((m) => m.kind === (kind === 'spread' ? 'alt_spread' : 'alt_total'));
-  const all = [...(main ? [main] : []), ...alts].sort((a, b) => (a.outcomes[0]!.line ?? 0) - (b.outcomes[0]!.line ?? 0));
   const us = usStyle(f);
   const cols = kind === 'spread' ? (us ? [1, 0] : [0, 1]) : [0, 1];
+  // a ladder: the first column's line from smallest to largest
+  const all = [...(main ? [main] : []), ...alts].sort((a, b) => (a.outcomes[cols[0]!]!.line ?? 0) - (b.outcomes[cols[0]!]!.line ?? 0));
   const heads = kind === 'spread' ? cols.map((i) => (i === 0 ? f.home : f.away)) : null;
   const cell = (m: FeedMarket, o: FeedOutcome | undefined) => {
     if (!o) return '<span></span>';
@@ -644,7 +644,9 @@ function openAlt(btn: HTMLElement) {
     const r = btn.getBoundingClientRect();
     const w = pop.offsetWidth, h = pop.offsetHeight;
     pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
-    pop.style.top = `${r.bottom + 8 + h > window.innerHeight - 12 ? Math.max(12, r.top - h - 8) : r.bottom + 8}px`;
+    // over the prices it came from, centred on the button, kept on screen
+    pop.style.top = `${Math.max(12, Math.min(window.innerHeight - h - 12, r.top + r.height / 2 - h / 2))}px`;
+    pop.querySelector('.sb-ac.main')?.scrollIntoView({ block: 'nearest' });
   };
   show();
   if (!events.get(fid)?.detail) void loadEvent(fid).then(() => altFor === btn.dataset.sbAlt && show());
@@ -697,18 +699,24 @@ function trackerCard(f: FeedFixture, d: FeedDetail | null | undefined) {
   const duel = f.sport === 'esports' || f.sport === 'mma';
   const st = duel ? null : trackStep(f.id, f.sport);
   const team = st ? (st.side === 'home' ? f.home : f.away) : null;
-  const last = d?.timeline[0];
-  const what = !st ? '' : f.sport === 'soccer' || f.sport === 'hockey' ? (Math.abs(st.x - 150) > 70 ? 'Attacking' : 'In possession') : f.sport === 'football' ? 'On offense' : f.sport === 'basketball' ? 'On the attack' : f.sport === 'baseball' ? 'At bat' : 'Batting';
-  const field = duel
-    ? `<div class="sb-trk-duel"><div>${badge(f.home, 'lg')}<b>${f.score ? f.score.home : ''}</b></div><span>${c.esc(f.clock ?? 'Live')}</span><div>${badge(f.away, 'lg')}<b>${f.score ? f.score.away : ''}</b></div></div>`
-    : `<div class="sb-trk-f" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>
-        <i class="sb-trk-zone ${st!.side}"></i><i class="sb-trk-ball" style="left:${(st!.x / 300) * 100}%;top:${(st!.y / 180) * 100}%;--tc:${c.esc(team!.color)}"></i>
-        <span class="sb-trk-cap ${st!.side}">${badge(team!, 'xs')}<b>${c.esc(team!.short)}</b><small>${what}</small></span></div>`;
-  const tl = d?.timeline.length
-    ? `<ul class="sb-trk-tl">${d.timeline.slice(0, 5).map((e) => { const t = e.side === 'home' ? f.home : f.away; return `<li><small>${c.esc(e.at)}</small>${badge(t, 'xs')}<span>${c.esc(t.short)}${f.sport === 'soccer' || f.sport === 'hockey' ? ' goal' : f.sport === 'football' ? (e.pts === 7 ? ' touchdown' : ' field goal') : f.sport === 'esports' ? ' wins the map' : f.sport === 'baseball' ? ' score' : ` +${e.pts}`}</span><b>${c.esc(e.score)}</b></li>`; }).join('')}</ul>`
+  const plays = PLAYS[f.sport] ?? ['In play'];
+  const what = plays[Math.floor(Math.random() * plays.length)]!;
+  const field = trkMode === 'stream'
+    ? `<div class="sb-stream"><span>${PLAY}</span><b>Live stream</b><small>Streams start with the live data feed</small></div>`
+    : duel
+      ? `<div class="sb-trk-duel"><div>${badge(f.home, 'lg')}<b>${f.score ? f.score.home : ''}</b></div><span>${c.esc(f.clock ?? 'Live')}</span><div>${badge(f.away, 'lg')}<b>${f.score ? f.score.away : ''}</b></div></div>`
+      : `<div class="sb-trk-f" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg><i class="sb-trk-zone ${st!.side}"></i><i class="sb-trk-ball" style="left:${(st!.x / 300) * 100}%;top:${(st!.y / 180) * 100}%;--tc:${c.esc(team!.color)}"></i></div>`;
+  const cap = !duel && trkMode === 'tracker' ? `<div class="sb-trk-cap2" data-trk-cap><i style="--tc:${c.esc(team!.color)}"></i><b>${c.esc(team!.abbr)}</b><span>${c.esc(what)}</span></div>` : '';
+  const stats = liveStats(f);
+  const statsHtml = stats.length
+    ? `<div class="sb-trk-st"><div class="sb-trk-sth"><span><i style="--tc:${c.esc(f.home.color)}"></i>${c.esc(f.home.abbr)}</span><span>${c.esc(f.away.abbr)}<i style="--tc:${c.esc(f.away.color)}"></i></span></div>${stats.map(([k, a, b]) => { const t = a + b || 1; return `<div class="sb-trk-row"><div><b>${a}</b><small>${c.esc(k)}</small><b>${b}</b></div><div class="sb-trk-bars"><i style="width:${(a / t) * 100}%"></i><i style="width:${(b / t) * 100}%"></i></div></div>`; }).join('')}</div>`
     : '';
-  return `<section class="sb-rc sb-trk" data-sb-trk="${c.esc(f.id)}"><h3><span class="sb-live"><i></i>Match tracker</span><small>${c.esc(f.clock ?? '')}</small></h3>${field}${last && simNow() - 0 >= 0 ? '' : ''}${tl}</section>`;
+  const tl = d?.timeline.length
+    ? `<ul class="sb-trk-tl">${d.timeline.slice(0, 4).map((e) => { const t = e.side === 'home' ? f.home : f.away; return `<li><small>${c.esc(e.at)}</small>${badge(t, 'xs')}<span>${c.esc(t.short)}${f.sport === 'soccer' || f.sport === 'hockey' ? ' goal' : f.sport === 'football' ? (e.pts === 7 ? ' touchdown' : ' field goal') : f.sport === 'esports' ? ' wins the map' : f.sport === 'baseball' ? ' score' : ` +${e.pts}`}</span><b>${c.esc(e.score)}</b></li>`; }).join('')}</ul>`
+    : '';
+  return `<section class="sb-rc sb-trk" data-sb-trk="${c.esc(f.id)}"><h3><span>Match tracker</span><span class="sb-live"><i></i>${c.esc(f.clock ?? '')}</span><span class="sb-trkb"><button type="button" class="${trkMode === 'stream' ? 'on' : ''}" data-sb-trkm="stream" aria-label="Live stream">${PLAY}</button><button type="button" class="${trkMode === 'tracker' ? 'on' : ''}" data-sb-trkm="tracker" aria-label="Match tracker">${TRACK_SVG}</button></span></h3>${field}${cap}${statsHtml}${tl}</section>`;
 }
+const TRACK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.3 15.6 15.7 8.4M6 14.5V8a2 2 0 0 1 2-2h4M18 9.5V16a2 2 0 0 1-2 2h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 /** move every tracker on screen a step */
 function trackTick() {
   document.querySelectorAll<HTMLElement>('[data-sb-trk]').forEach((el) => {
@@ -724,13 +732,123 @@ function trackTick() {
     ball.style.setProperty('--tc', team.color);
     const zone = el.querySelector<HTMLElement>('.sb-trk-zone')!;
     zone.className = `sb-trk-zone ${st.side}`;
-    const cap = el.querySelector<HTMLElement>('.sb-trk-cap')!;
-    if (!cap.classList.contains(st.side)) {
-      cap.className = `sb-trk-cap ${st.side}`;
-      cap.innerHTML = `${badge(team, 'xs')}<b>${c.esc(team.short)}</b><small>${f.sport === 'football' ? 'On offense' : f.sport === 'baseball' ? 'At bat' : f.sport === 'cricket' ? 'Batting' : 'In possession'}</small>`;
+    const cap = el.querySelector<HTMLElement>('[data-trk-cap]');
+    if (cap && (Math.random() < 0.3 || cap.dataset.side !== st.side)) {
+      const plays = PLAYS[f.sport] ?? ['In play'];
+      cap.dataset.side = st.side;
+      cap.innerHTML = `<i style="--tc:${c.esc(team.color)}"></i><b>${c.esc(team.abbr)}</b><span>${c.esc(plays[Math.floor(Math.random() * plays.length)]!)}</span>`;
     }
   });
 }
+
+
+// ------------------------------------------------------------------ the game page's top: scoreboard, chance chart with live bets, tracker and stream
+/** the scoreboard: both sides big, the score (or start time) in the middle, the clock under it */
+function scoreboard(f: FeedFixture) {
+  const lg = leagueOf(f.league);
+  const [l, r] = usStyle(f) ? [f.away, f.home] : [f.home, f.away];
+  const [ls, rs] = f.score ? (usStyle(f) ? [f.score.away, f.score.home] : [f.score.home, f.score.away]) : [null, null];
+  const mid = f.status === 'upcoming'
+    ? `<b class="sb-sbv">${usStyle(f) ? '@' : 'vs'}</b><span class="sb-sbt2">${c.esc(when(f.start))}</span>`
+    : `<b class="sb-sbs">${ls ?? ''}<i>-</i>${rs ?? ''}</b><span class="sb-sbt2${f.status === 'live' ? ' live' : ''}">${f.status === 'live' ? `${PLAY}${c.esc(f.clock ?? '')}${phaseOf(f) ? ` · ${c.esc(phaseOf(f))}` : ''}` : c.esc(f.clock ?? 'Final')}</span>`;
+  const side = (t: FeedFixture['home']) => `<div class="sb-sbside">${badge(t, 'xl')}<b>${c.esc(t.name)}</b></div>`;
+  return `<section class="sb-sbd${f.status === 'live' ? ' is-live' : ''}" data-sb-sbd style="--lc:${c.esc(l.color)};--rc:${c.esc(r.color)}"><header><span class="sb-tcl">${c.svg(SPORT_ICON[f.sport]!)}${c.esc(lg?.name ?? '')}</span>${f.status === 'live' ? '<span class="sb-livepill"><i></i>Live</span>' : f.status === 'final' ? '<span class="sb-finpill">Final</span>' : ''}</header>
+    <div class="sb-sbg">${side(l)}<div class="sb-sbm">${mid}</div>${side(r)}</div></section>`;
+}
+const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/></svg>';
+/** chart ranges */
+let evRange: '1H' | '6H' | '1D' | 'ALL' = 'ALL';
+const RANGE_MS: Record<string, number> = { '1H': 3_600_000, '6H': 6 * 3_600_000, '1D': 86_400_000, ALL: Infinity };
+function rangeOf(h: FeedHistory[]) {
+  const span = RANGE_MS[evRange]!;
+  if (!Number.isFinite(span) || !h.length) return h;
+  const end = h.at(-1)!.t;
+  const cut = h.filter((p) => p.t >= end - span);
+  return cut.length >= 2 ? cut : h.slice(-2);
+}
+/** the chance chart card: each side's chance big with how far it moved, the chart, bets rising up it, ranges */
+function chanceCard(f: FeedFixture, history: FeedHistory[] | undefined) {
+  if (f.status === 'final') return '';
+  const h = history ? rangeOf(history) : [];
+  const first = h[0]?.p ?? f.chance;
+  const sides = f.sport === 'soccer' ? [[f.home.abbr, 0], ['Draw', 1], [f.away.abbr, 2]] as const : usStyle(f) ? [[f.away.abbr, 1], [f.home.abbr, 0]] as const : [[f.home.abbr, 0], [f.away.abbr, 1]] as const;
+  const leg = sides
+    .map(([n, i]) => {
+      const now = f.chance[i] ?? 0, mv = Math.round((now - (first[i] ?? now)) * 1000) / 10;
+      return `<div class="sb-l2">${swatch(f, i, f.chance)}<small>${c.esc(n)}</small><b>${pctOf(now)}</b>${Math.abs(mv) >= 0.1 ? `<em class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '↗' : '↘'} ${Math.abs(mv).toFixed(1)}</em>` : ''}</div>`;
+    })
+    .join('');
+  return `<section class="sb-cc2" data-sb-cc="${c.esc(f.id)}"><div class="sb-leg2">${leg}</div>
+    <div class="sb-chart sb-bigch" data-sb-chart="${c.esc(f.id)}">${history ? chartSvg(f, h) : ''}</div><div class="sb-bets" data-sb-bets aria-hidden="true"></div>
+    <footer><span class="sb-ccn">${f.status === 'live' ? 'Prices move with every play' : 'Prices before the start'}</span><nav class="sb-rng">${(['1H', '6H', '1D', 'ALL'] as const).map((r) => `<button type="button" class="${r === evRange ? 'on' : ''}" data-sb-rng="${r}">${r}</button>`).join('')}</nav></footer></section>`;
+}
+/** bets rising up the chart: each a "+ $25" in its side's line, drifting up and fading (the board's sim until our own bets flow) */
+const BET_SIZES = [5, 10, 10, 20, 25, 25, 50, 50, 100, 150, 250, 500];
+function betTick() {
+  const box = document.querySelector<HTMLElement>('[data-sb-bets]');
+  if (!box || document.hidden) return;
+  const cc = box.closest<HTMLElement>('[data-sb-cc]')!;
+  const ev = events.get(cc.dataset.sbCc!);
+  const cw = cc.querySelector<HTMLElement>('.sb-cw');
+  if (!ev || !cw || ev.fixture.status === 'final') return;
+  if (Math.random() < 0.35) return;
+  const p = ev.fixture.chance;
+  // bettors follow the price: the favourite draws more of them
+  let i = 0, x = Math.random(), acc = 0;
+  for (let k = 0; k < p.length; k++) {
+    acc += p[k]!;
+    if (x <= acc) {
+      i = k;
+      break;
+    }
+  }
+  const lo = Number(cw.dataset.lo), hi = Number(cw.dataset.hi);
+  const y = ((hi - (p[i] ?? 0.5)) / (hi - lo)) * cw.offsetHeight + cw.offsetTop;
+  const b = document.createElement('span');
+  b.className = 'sb-bet';
+  b.textContent = `+ $${BET_SIZES[Math.floor(Math.random() * BET_SIZES.length)]}`;
+  b.style.top = `${y}px`;
+  b.style.left = `${8 + Math.random() * 30}%`;
+  box.appendChild(b);
+  setTimeout(() => b.remove(), 2600);
+}
+/** live stats for the tracker: possession and the rest, growing with the game and leaning to the side on top */
+function liveStats(f: FeedFixture): [string, number, number][] {
+  const r = (k: string) => (hashStr(`${f.id}:${k}`) % 1000) / 1000;
+  const part = f.clock && /(\d+)'/.test(f.clock) ? Math.min(1, parseInt(f.clock, 10) / 90) : f.status === 'live' ? 0.5 : 1;
+  const edge = (f.chance[0] ?? 0.5) - (f.sport === 'soccer' ? (f.chance[2] ?? 0.5) : (f.chance[1] ?? 0.5));
+  const n = (base: number, k: string, lean = 1) => [Math.round(base * part * (1 + edge * lean) * (0.7 + r(k) * 0.6)), Math.round(base * part * (1 - edge * lean) * (0.7 + r(`${k}b`) * 0.6))] as [number, number];
+  const pos = Math.round(50 + edge * 18 + (r('pos') - 0.5) * 8);
+  switch (f.sport) {
+    case 'soccer':
+      return [['Possession %', pos, 100 - pos], ['Shots', ...n(13, 'sh')], ['Corners', ...n(5, 'co')], ['Fouls', ...n(11, 'fo', -0.5)]];
+    case 'basketball':
+      return [['Field goal %', 40 + Math.round(r('fg') * 14 + edge * 6), 40 + Math.round(r('fg2') * 14 - edge * 6)], ['Rebounds', ...n(44, 'rb')], ['Assists', ...n(25, 'as')], ['Turnovers', ...n(13, 'to', -0.5)]];
+    case 'football':
+      return [['Total yards', ...n(340, 'yd')], ['First downs', ...n(20, 'fd')], ['Turnovers', ...n(1.5, 'to', -1)], ['Possession %', pos, 100 - pos]];
+    case 'hockey':
+      return [['Shots on goal', ...n(31, 'sog')], ['Faceoffs won', ...n(30, 'fo')], ['Hits', ...n(22, 'hi')], ['Power plays', ...n(3, 'pp')]];
+    case 'baseball':
+      return [['Hits', ...n(9, 'h')], ['Strikeouts', ...n(8, 'k', -0.5)], ['Walks', ...n(3, 'bb')], ['Errors', ...n(1, 'e', -1)]];
+    default:
+      return [];
+  }
+}
+function hashStr(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+/** what's happening, in a word, for the caption under the tracker */
+const PLAYS: Record<string, string[]> = {
+  soccer: ['Attack', 'Dangerous attack', 'Corner', 'Free kick', 'Shot saved', 'Throw-in', 'Goal kick', 'In possession'],
+  basketball: ['On the attack', 'Fast break', 'Free throws', 'Timeout', 'Rebound', 'In possession'],
+  football: ['1st & 10', '2nd & 6', '3rd & 3', 'Run play', 'Pass complete', 'Punt'],
+  hockey: ['Attacking zone', 'Faceoff', 'Power play', 'Shot on goal', 'In possession'],
+  baseball: ['At bat', 'Ball 2', 'Strike 1', 'Runner on 1st', 'Pitching change'],
+  cricket: ['Batting', 'Four!', 'Dot ball', 'Single', 'Over complete'],
+};
+let trkMode: 'tracker' | 'stream' = 'tracker';
 
 // ------------------------------------------------------------------ pages
 const PILLS: [string, string, string][] = [
@@ -1194,7 +1312,8 @@ function eventPage(id: string) {
   return `<nav class="sb-crumbs" aria-label="Breadcrumb"><button type="button" data-view="sports">Sports</button>${c.svg('chev', 'ic')}<button type="button" data-view="sports/${f.sport}">${c.esc(SPORT_NAME[f.sport] ?? f.sport)}</button>${c.svg('chev', 'ic')}${lg ? `<button type="button" data-view="sports/${f.sport}/${lg.id}">${c.esc(lg.name)}</button>` : ''}</nav>
     <div class="sb-ev">
       <div class="sb-evm">
-        ${matchCard(f, ev?.history, '', false)}
+        ${scoreboard(f)}
+        ${chanceCard(f, ev?.history)}
         ${pills}
         <div class="sb-ms" data-sb-markets>${markets}</div>
       </div>
@@ -1251,7 +1370,7 @@ const loadingEv = new Set<string>();
 function patchCharts() {
   root?.querySelectorAll<HTMLElement>('[data-sb-chart]').forEach((el) => {
     const ev = events.get(el.dataset.sbChart!);
-    if (ev) el.innerHTML = chartSvg(ev.fixture, ev.history);
+    if (ev) el.innerHTML = chartSvg(ev.fixture, el.classList.contains('sb-bigch') ? rangeOf(ev.history) : ev.history);
   });
 }
 
@@ -1324,7 +1443,8 @@ function paint(refresh: boolean) {
         const a = root!.querySelector(sel), b = tmp.querySelector(sel);
         if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
       };
-      swap('[data-sb-ev-card] .sb-hl');
+      swap('[data-sb-sbd]');
+      swap('[data-sb-cc] .sb-leg2');
       swap('[data-sb-markets]');
       // the rail rebuilds, but a running tracker keeps its place (it moves on its own)
       const trk = root!.querySelector('[data-sb-trk]');
@@ -1335,6 +1455,8 @@ function paint(refresh: boolean) {
         const tl = fresh.querySelector('.sb-trk-tl');
         trk.querySelector('.sb-trk-tl')?.remove();
         if (tl) trk.appendChild(tl);
+        const st2 = fresh.querySelector('.sb-trk-st');
+        if (st2) trk.querySelector('.sb-trk-st')?.replaceWith(st2.cloneNode(true));
         const duel = fresh.querySelector('.sb-trk-duel');
         if (duel) trk.querySelector('.sb-trk-duel')!.innerHTML = duel.innerHTML;
         fresh.replaceWith(trk);
@@ -1545,6 +1667,20 @@ export function initSports(ctx: SportsCtx) {
       document.querySelector('[data-sb-lmenu]')?.classList.remove('open');
       if (t.closest('[data-sb-lclose]')) return;
     }
+    const rg = t.closest<HTMLElement>('[data-sb-rng]');
+    if (rg) {
+      e.preventDefault();
+      evRange = rg.dataset.sbRng as typeof evRange;
+      if (root?.isConnected) paint(false);
+      return;
+    }
+    const tm = t.closest<HTMLElement>('[data-sb-trkm]');
+    if (tm) {
+      e.preventDefault();
+      trkMode = tm.dataset.sbTrkm as typeof trkMode;
+      if (root?.isConnected) paint(false);
+      return;
+    }
     const eg = t.closest<HTMLElement>('[data-sb-evg]');
     if (eg) {
       e.preventDefault();
@@ -1628,6 +1764,7 @@ export function initSports(ctx: SportsCtx) {
   }, { capture: true, passive: true });
   window.addEventListener('resize', railEnds);
   setInterval(trackTick, 1600);
+  setInterval(betTick, 700);
   // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
     const el = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-lit');
