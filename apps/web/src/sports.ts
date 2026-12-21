@@ -534,7 +534,9 @@ const SAMPLE_PRIZES: MyPrize[] = [
   { id: 'p3', kind: 'freebet', amount: 5, scope: 'Soccer', sport: 'soccer', tier: 3, art: 'soccer', days: 2, sell: 2 },
   { id: 'p4', kind: 'freebet', amount: 10, scope: 'NFL', sport: 'football', league: 'nfl', tier: 3, art: 'nfl', days: 7, sell: 4 },
 ];
-const myPrizes = () => SAMPLE_PRIZES;
+/** the sample prizes and the slip's Free bets & boosts row show on a local preview only, until Sports Packs go on sale */
+const packsPreview = () => c.demo?.() === false;
+const myPrizes = () => (packsPreview() ? SAMPLE_PRIZES : []);
 let fbPick: string | null = null;
 const TIER_NAME = ['', 'Legendary', 'Epic', 'Rare', 'Common'];
 /** why a prize can't go on this slip ('' when it can) */
@@ -582,6 +584,7 @@ function openPrizes() {
 }
 /** the slip's Free bets & boosts: one row that opens Your prizes; with one on, it says which (and takes it off) */
 function prizeBar() {
+  if (!packsPreview()) return '';
   const list = myPrizes();
   const pick = list.find((x) => x.id === fbPick);
   const ready = list.filter((x) => !prizeMisfit(x)).length;
