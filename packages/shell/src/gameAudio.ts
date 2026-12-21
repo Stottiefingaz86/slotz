@@ -39,11 +39,13 @@ export class GameAudio {
 
   constructor(files: Record<string, string>, private levels: { sfx: number; music: number; amb?: number } = { sfx: 0.9, music: 0.45 }, packUrl = './sfx/pack') {
     const get = (url: string) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
-    this.ready = fetch(`${packUrl}.json`)
+    this.ready = fetch(`${packUrl}.json`, { cache: 'no-cache' })
       .then((r) => (r.ok ? (r.json() as Promise<Record<string, [number, number]>>) : null))
       .catch(() => null)
       .then((index) => {
-        if (index) this.pack = { raw: get(`${packUrl}.mp3`), index };
+        // the pack file is asked for by its index's fingerprint: a browser's old copy, cut by a new index, plays the
+        // wrong slices (half a sound, or another sound entirely)
+        if (index) this.pack = { raw: get(`${packUrl}.mp3?v=${fingerprint(JSON.stringify(index))}`), index };
         for (const [k, url] of Object.entries(files)) if (!index?.[k]) this.raw.set(k, get(url));
       });
     const unlock = () => this.start();
@@ -230,4 +232,11 @@ export function speaker(btn: HTMLElement, audio: GameAudio) {
     paint();
   });
   paint();
+}
+
+/** a short, stable fingerprint of a text (FNV-1a) */
+function fingerprint(t: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
 }

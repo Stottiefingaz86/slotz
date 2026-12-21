@@ -11,8 +11,8 @@ import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
 import { Coin, fit, type Face } from './coins.js';
 
-// the toss is Chris's ElevenLabs coin flip; Blackjack's card for each coin's landing thud; Blackjack's win on a win, its push
-// and the shared cancel-bet sound on a loss; its chips and stings, Dice's tink for the tally and Lantern Lode's gold for the target
+// the toss is Chris's ElevenLabs coin flip; Blackjack's card flip as each coin lands; the win every game plays; the
+// shared bet-down sound on a loss; its chips and stings, Dice's tink for the tally and Lantern Lode's gold for the target
 const audio = new GameAudio({}, { sfx: 0.9, music: 0.4 });
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -424,8 +424,8 @@ function toss(faces: string, side: CoinSide, k: number, quick: boolean) {
       delay: i * gap, air, settle, turns: quick ? 2 : n === 1 ? 5 : 4, lift: c.size * (n === 1 ? 1.2 : 1.1),
       onLand: () => {
         const hit = face === side;
-        // a soft thud as each coin lands: Blackjack's card on the felt, pitched down (quieter when many drop)
-        audio.play('card', { gain: quick ? 0.25 : n > 1 ? Math.max(0.3, 0.75 - n * 0.02) : 0.9, rate: 0.72 + Math.random() * 0.08 });
+        // each coin lands with Blackjack's card flip (quieter when many drop)
+        audio.play('flip', { gain: quick ? 0.25 : n > 1 ? Math.max(0.3, 0.7 - n * 0.02) : 0.8, rate: 0.92 + Math.random() * 0.08 });
         c.mark(hit);
         if (n > 1) tallyLand(hit, n, k);
       },
@@ -441,8 +441,8 @@ function result(win: number, bet: number, x: number, quick: boolean) {
   void stage.offsetWidth;
   stage.classList.add('flash');
   if (win > 0) {
-    // Blackjack's win (the big-win sting for 10× and up)
-    audio.play(x >= 10 ? 'win_big' : 'bj_win', { gain: quick ? 0.3 : x >= 10 ? 0.8 : 0.6 });
+    // the win every game plays
+    audio.play('win', { gain: quick ? 0.3 : 0.6 });
     if (!quick) floatProfit(win - bet);
     if (x >= 10 && !quick) winCard(win - bet, x);
     if (!quick && !reduceMotion()) {
@@ -450,11 +450,7 @@ function result(win: number, bet: number, x: number, quick: boolean) {
       if (x >= 50) fx.shower(Math.min(110, 40 + Math.round(Math.log10(x) * 22)));
       else if (x >= 5) fx.burst(a.left - s.left + a.width / 2, a.top - s.top + a.height / 2, 22, 1.25, 20);
     }
-  } else {
-    // a loss: Blackjack's soft push with the cancel-bet sound, not a buzzer
-    audio.play('push', { gain: quick ? 0.12 : 0.4 });
-    audio.play('cancel', { gain: quick ? 0.15 : 0.45 });
-  }
+  } else audio.play('bet_down', { gain: quick ? 0.15 : 0.5 }); // a loss: the coin-down sound
 }
 let floatT = 0;
 function floatProfit(profit: number) {
