@@ -981,3 +981,12 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .bs-trash.ask { padding: 0 14px 0 12px; }
 .bs-ib:focus { outline: none; }
 .bs-ib:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 2px; }
+/* league chips: light, secondary to the tabs above them */
+.sb-tiles { gap: 6px; margin-top: -6px; }
+.sb-tile { height: 32px; padding: 0 12px; border-radius: 999px; background: var(--s1); box-shadow: none; color: var(--text-2); font-size: 13px; font-weight: 600; }
+.sb-tile:hover { background: var(--s2); color: var(--text); }
+.sb-tile.on { background: #f0f2f4; color: #13171b; }
+.sb-tile.on small { color: #5b6672; }
+.sb-ph { gap: 12px; }
+.sb-ph h1 { font-size: 26px; }
+.sb-views { margin-top: -4px; }

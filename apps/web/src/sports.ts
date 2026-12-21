@@ -634,14 +634,16 @@ function leagueTiles(sport?: string, current?: string) {
   const top = [...ls].sort((x, y) => y.games - x.games).slice(0, 4);
   const cur = ls.find((l) => l.id === current);
   if (cur && !top.includes(cur)) top.splice(3, 1, cur);
-  const chip = (l: League) => `<button type="button" class="sb-tile${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}">${leagueMark(l)}${c.esc(l.short.length <= 4 ? l.short : l.name)}${l.live ? '<i class="sb-dot" aria-label="Live now"></i>' : ''}</button>`;
+  // flags only help when the leagues come from different countries
+  const flags = new Set(ls.map((l) => l.country)).size > 1;
+  const chip = (l: League) => `<button type="button" class="sb-tile${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}">${flags ? leagueMark(l) : ''}${c.esc(l.short.length <= 12 ? l.short : l.name)}${l.live ? '<i class="sb-dot" aria-label="Live now"></i>' : ''}</button>`;
   const byCountry = new Map<string, League[]>();
   for (const l of [...ls].sort((x, y) => x.country.localeCompare(y.country) || y.games - x.games)) byCountry.set(l.country, [...(byCountry.get(l.country) ?? []), l]);
   const menu = `<div class="sb-lpop" data-sb-lpop hidden><div class="sb-lsr"><label>${c.svg('search')}<input data-sb-lq placeholder="Search leagues or countries" autocomplete="off"></label><button type="button" class="sb-ib" data-sb-lclose aria-label="Close">${c.svg('close')}</button></div><div class="sb-lls">${[...byCountry.entries()]
     .map(([country, list]) => `<section data-country="${c.esc(country.toLowerCase())}"><h4>${c.esc(country)}</h4>${list.map((l) => `<button type="button" class="sb-lr${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}" data-name="${c.esc(l.name.toLowerCase())}">${leagueMark(l)}<span>${c.esc(l.name)}</span>${l.live ? `<em>${l.live} live</em>` : ''}<small>${l.games}</small></button>`).join('')}</section>`)
     .join('')}<p class="sb-lnone" hidden>No leagues match.</p></div></div>`;
   return `<div class="sb-tiles">${sport ? `<button type="button" class="sb-tile${!current ? ' on' : ''}" data-view="sports/${sport}">All</button>` : ''}${top.map(chip).join('')}
-    <span class="sb-lwrap"><button type="button" class="sb-tile sb-lall" data-sb-lmenu aria-haspopup="dialog">All leagues<small>${ls.length}</small>${c.svg('down', 'ic')}</button>${menu}</span></div>`;
+    ${ls.length <= top.length ? '' : `<span class="sb-lwrap"><button type="button" class="sb-tile sb-lall" data-sb-lmenu aria-haspopup="dialog">All leagues<small>${ls.length}</small>${c.svg('down', 'ic')}</button>${menu}</span>`}</div>`;
 }
 function leagueBoard(l: League, list: FeedFixture[], limit = 4) {
   if (!list.length) return '';
