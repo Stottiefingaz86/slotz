@@ -552,11 +552,10 @@ const prizeKindName = (x: MyPrize) => (x.kind === 'freebet' ? 'Free bet' : x.kin
 function prizeRowHtml(x: MyPrize) {
   const why = prizeMisfit(x);
   const on = fbPick === x.id;
-  const art = new URL(`packs/sport-prize-${x.art}.jpg`, document.baseURI).href;
   const what = x.kind === 'freebet' ? `$${x.amount} free bet` : `+${x.amount}% ${x.kind === 'parlay' ? 'parlay' : 'odds'} boost`;
   const sub = `${x.scope} · ${x.kind === 'freebet' ? 'pays the profit' : `up to $${x.cap} extra`} · ${x.days} day${x.days === 1 ? '' : 's'} left`;
   return `<div class="rw-row rw-prize t${x.tier}${why ? ' fb-off' : ''}">
-    <span class="rw-pz fb-pz"><img src="${c.esc(art)}" alt="" loading="lazy"></span>
+    <span class="fb-ic">${foilIcon(x.kind)}</span>
     <div class="rw-t"><b>${c.esc(what)}</b><small><i class="rw-tier">${TIER_NAME[x.tier]}</i> ${c.esc(sub)}</small>${why ? `<small class="fb-why">${c.esc(why)}</small>` : ''}</div>
     <div class="rw-pz-acts"><button class="btn-claim" data-fb-use="${c.esc(x.id)}"${why ? ' disabled' : ''}>${on ? 'Using' : 'Use'}</button><button class="rw-sell" data-fb-sell="${c.esc(x.id)}">Sell ${usd(x.sell)}</button></div>
   </div>`;
@@ -564,7 +563,7 @@ function prizeRowHtml(x: MyPrize) {
 /** Your prizes from Sports Packs, in the site's pop-up: use one on this slip, or sell it back */
 function openPrizes() {
   const list = myPrizes();
-  const m = c.modal?.(`<div class="lo fbm"><span class="lo-ic">${TICKET_SVG}</span><h2>Your prizes</h2><p>Free bets and boosts from Sports Packs. Use one on this bet, or sell it back for cash.</p>
+  const m = c.modal?.(`<div class="lo fbm"><span class="lo-ic fb-lo">${foilIcon('freebet')}</span><h2>Your prizes</h2><p>Free bets and boosts from Sports Packs. Use one on this bet, or sell it back for cash.</p>
     <div class="rw-list rw-prizes fb-list">${list.length ? list.map(prizeRowHtml).join('') : '<p class="fb-none">No prizes yet. Open a Sports Pack to win free bets and boosts.</p>'}</div>
     <div class="lo-btns"><button class="lo-cancel" data-fb-close>Close</button><button class="lo-go" data-view="packs" data-pk-sports data-fb-close>Sports Packs</button></div></div>`, { sheet: true });
   if (!m) return;
@@ -587,9 +586,20 @@ function prizeBar() {
   const pick = list.find((x) => x.id === fbPick);
   const ready = list.filter((x) => !prizeMisfit(x)).length;
   return `<div class="bs-fb${pick ? ' using' : ''}">
-    <button type="button" class="bs-fbh" data-bs-fb><span class="bs-fbi">${TICKET_SVG}</span><b>${pick ? `${prizeBig(pick)} ${prizeKindName(pick).toLowerCase()}` : 'Free bets & boosts'}</b><span class="bs-fbn">${pick ? 'Change' : list.length ? `${ready} ready` : 'None yet'}</span>${c.svg('chev')}</button>
+    <button type="button" class="bs-fbh" data-bs-fb><span class="fb-ic sm">${foilIcon(pick?.kind ?? 'freebet')}</span><b>${pick ? `${prizeBig(pick)} ${prizeKindName(pick).toLowerCase()}` : 'Free bets & boosts'}</b><span class="bs-fbn">${pick ? 'Change' : list.length ? `${ready} ready` : 'None yet'}</span>${c.svg('chev')}</button>
     ${pick ? `<button type="button" class="bs-fbx" data-bs-fboff aria-label="Take it off">${c.svg('close')}</button>` : ''}
   </div>`;
+}
+/** foil icons for the prizes, in the Rewards boosts' holographic foil: a ticket (free bet), the parlay mark, a bolt */
+let foilN = 0;
+function foilIcon(kind: MyPrize['kind']) {
+  const k = `fbf${++foilN}`;
+  const grad = `<defs><linearGradient id="${k}" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#ffb8e6"/><stop offset=".5" stop-color="#b9a4ff"/><stop offset=".75" stop-color="#9fe2ff"/><stop offset="1" stop-color="#ffffff"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.6 .6;0 0" dur="3s" repeatCount="indefinite"/></linearGradient></defs>`;
+  if (kind === 'parlay') return PARLAY_SVG.replace('class="pk-ic"', 'class="ic fb-foil"');
+  const path = kind === 'freebet'
+    ? 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V6Zm6 1v2h2V7h-2Zm0 4v2h2v-2h-2Zm0 4v2h2v-2h-2Z'
+    : 'M13 2L4 14h7l-1 8 9-12h-7z';
+  return `<svg class="ic fb-foil" viewBox="0 0 24 24" aria-hidden="true">${grad}<path d="${path}" fill="url(#${k})" fill-rule="evenodd" stroke="rgba(60,10,40,.45)" stroke-width=".6" stroke-linejoin="round"/></svg>`;
 }
 const TICKET_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V6Zm6 1v2h2V7h-2Zm0 4v2h2v-2h-2Zm0 4v2h2v-2h-2Z"/></svg>';
 /** the pick just added: it slides into the list */
@@ -648,8 +658,8 @@ function paintSlip(focus?: string) {
     dock = `<div class="bs-dk"><div class="bs-dl"><b>Single</b><span>· ${dec(p.price).toFixed(2)}x · ${Math.max(1, Math.round(100 / dec(p.price)))}% chance</span><em>${odds(p.price)}</em></div>${stakeBox(p.key, dec(p.price), 'If it wins')}</div>`;
   }
   if (fbPick && prizeMisfit(myPrizes().find((x) => x.id === fbPick) ?? ({} as MyPrize))) fbPick = null;
-  body.innerHTML = `<div class="bs-scroll"><ol class="bs-legs2">${legs}</ol>${boostMeter()}${hint}${singles}${prizeBar()}</div>
-    <div class="bs-dock">${dock}<div class="bs-fbs" data-bs-fbs hidden></div>
+  body.innerHTML = `<div class="bs-scroll"><ol class="bs-legs2">${legs}</ol>${boostMeter()}${hint}${singles}</div>
+    <div class="bs-dock">${prizeBar()}${dock}<div class="bs-fbs" data-bs-fbs hidden></div>
       ${moved ? `<div class="bs-alert">${c.svg('info')}<span>Odds changed on ${moved} pick${moved > 1 ? 's' : ''}</span></div>` : ''}
       <button type="button" class="bs-place" data-bs-${moved ? 'accept' : 'place'}><span data-bs-plabel>${moved ? 'Accept new odds' : signedInSb() ? 'Place bet' : 'Sign in to bet'}</span><small data-bs-psub></small></button>
     </div>`;
