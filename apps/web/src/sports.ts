@@ -659,8 +659,8 @@ function until(t: number) {
   const m = Math.max(0, Math.round((t - Date.now()) / 60_000));
   return m < 60 ? `in ${m}m` : m < 24 * 60 ? `in ${Math.floor(m / 60)}h ${m % 60}m` : when(t);
 }
-function rail() {
-  const fs = fixtures().filter((f) => f.status === 'upcoming');
+function rail(sport?: string, league?: string) {
+  const fs = fixtures().filter((f) => f.status === 'upcoming' && (!sport || f.sport === sport) && (!league || f.league === league));
   const movers = fs
     .filter((f) => f.move !== undefined && f.spark)
     .sort((a, b) => Math.abs(b.move!) - Math.abs(a.move!))
@@ -738,7 +738,7 @@ function sportPage(sport: string, league?: string) {
   ];
   const title2 = lg ? lg.name : sp.name;
   const star = lg ? `<button type="button" class="sb-star${starred.has(lg.id) ? ' on' : ''}" data-sb-star="${lg.id}" aria-label="Add to My Sports">${c.svg('heart')}</button>` : '';
-  const sortMenu = `<label class="sb-sort">${c.svg('trending')}<select data-sb-sort aria-label="Sort games">${SORTS.map(([k, l]) => `<option value="${k}"${k === sportSort ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const sortMenu = `<label class="sb-sort">${c.svg('trending')}<select data-sb-sort aria-label="Sort games">${SORTS.map(([k, l]) => `<option value="${k}"${k === sportSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${c.svg('down', 'ic sb-sortc')}</label>`;
   const head = `<header class="sb-ph"><h1>${c.esc(title2)}${sportView !== 'games' ? `<span> · ${c.esc(views.find((v) => v[0] === sportView)?.[1] ?? '')}</span>` : ''}</h1>${star}${sportView === 'futures' ? '' : sortMenu}</header>
     <nav class="sb-views" aria-label="Markets">${views.map(([k, l, n]) => `<button type="button" class="${k === sportView ? 'on' : ''}" data-sb-v="${k}">${k === 'live' && n ? '<i class="sb-ldot"></i>' : ''}${l}${k === 'futures' && n ? `<small>${n}</small>` : ''}</button>`).join('')}</nav>
     ${leagueTiles(sport, league)}`;
@@ -895,7 +895,9 @@ function pageHtml(v: string) {
     withRail = true;
   }
   const showRail = !sub || sub === 'live' || !!sportOf(sub);
-  return `<section class="sb">${top(pill)}${showRail ? sportRail(v) : ''}${withRail ? `<div class="sb-grid"><div class="sb-main">${main}</div>${rail()}</div>` : main}</section>`;
+  // the right rail runs from the top of the page; the sports rail sits at the top of the main column
+  const lead = showRail ? sportRail(v) : '';
+  return `<section class="sb">${top(pill)}${withRail ? `<div class="sb-grid"><div class="sb-main">${lead}${main}</div>${sportOf(sub) ? rail(sub, parts[2]) : rail()}</div>` : lead + main}</section>`;
 }
 /** draw the page; a refresh redraws only the games whose prices or scores changed */
 function paint(refresh: boolean) {

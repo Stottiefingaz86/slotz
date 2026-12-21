@@ -645,3 +645,6 @@ body.page-sports.page-vip .filter { display: block; margin: 0 0 16px; }
 body.page-sports.page-vip .filter { display: none !important; }
 @media (min-width: 1024px) { .sb-top { display: none; } }
 @media (prefers-reduced-motion: reduce) { .bs-l.new, .sb-c.on, .bs-bar.bump, .bs-sin.idle::before, .bs-sin.idle .bs-sl, .bs-place::before, .bs-mark::after { animation: none; } }
+.sb-sort select { background-image: none !important; padding: 0 22px 0 0 !important; height: 40px; }
+.sb-sort .sb-sortc { position: absolute; right: 12px; transform: none; pointer-events: none; width: 14px; height: 14px; color: var(--muted); }
+.sb-main > .sb-srail { margin-top: 0; }
