@@ -720,7 +720,7 @@ function gameCard(f: FeedFixture, showLeague = true) {
   const mk = (id: string) => f.markets.find((m) => m.id === id);
   const lg = leagueOf(f.league);
   const us = usStyle(f);
-  const head = `<header class="sb-g2h">${showLeague && lg ? `<button type="button" class="sb-lg sb-lglink" data-view="sports/${f.sport}/${lg.id}">${c.svg(SPORT_ICON[f.sport]!)}${c.esc(lg.short)}</button>` : ''}<span class="sb-g2s">${statusLine(f)}</span>${featIcons(f)}<button type="button" class="sb-sgp" data-view="sports/event/${c.esc(f.id)}">More markets${c.svg('chev', 'ic')}</button></header>`;
+  const head = `<header class="sb-g2h">${showLeague && lg ? `<button type="button" class="sb-lg sb-lglink" data-view="sports/${f.sport}/${lg.id}">${lgMark(lg, f.sport)}${c.esc(lg.short)}</button>` : ''}<span class="sb-g2s">${statusLine(f)}</span>${featIcons(f)}<button type="button" class="sb-sgp" data-view="sports/event/${c.esc(f.id)}">More markets${c.svg('chev', 'ic')}</button></header>`;
   const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Handicap', 'Total runs': 'Total', 'Total maps': 'Maps', 'Fight winner': 'Winner', 'Match winner': 'Winner', Moneyline: 'Moneyline', Spread: 'Spread', Total: 'Total' };
   const canBuy = (m: FeedMarket) => (m.id === 'spread' || m.id === 'total') && f.status !== 'final' && f.sport !== 'esports' && f.sport !== 'mma' && !(f.sport === 'cricket' && m.id === 'spread');
   const ch = (m: FeedMarket | undefined, label?: string) => (m ? `<span class="sb-g2c">${c.esc(label ?? SHORT[m.name] ?? m.name)}${canBuy(m) ? `<button type="button" class="sb-buy2" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines" data-tip="Buy points">${UPDOWN}</button>` : ''}</span>` : '<span></span>');
@@ -774,7 +774,7 @@ function trendCard(f: FeedFixture) {
         .join('')
     : '';
   return `<article class="sb-tc sb-lit${x.status === 'live' ? ' is-live' : ''}" data-sb-feat="${c.esc(x.id)}" data-sb-tc>
-    <header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${x.sport}/${lg.id}">${c.svg(SPORT_ICON[x.sport]!)}${c.esc(lg.short)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[x.sport]!)}</span>`}<span class="sb-tst">${statusLine(x)}</span></header>${x.status === 'live' ? `<div class="sb-tlive">${scoreLine(x)}</div>` : ''}
+    <header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${x.sport}/${lg.id}">${lgMark(lg, x.sport)}${c.esc(lg.short)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[x.sport]!)}</span>`}<span class="sb-tst">${statusLine(x)}</span></header>${x.status === 'live' ? `<div class="sb-tlive">${scoreLine(x)}</div>` : ''}
     <h3><button type="button" data-view="sports/event/${c.esc(x.id)}">${c.esc(x.sport === 'soccer' ? `${x.home.name} vs ${x.away.name}` : `${x.away.name} @ ${x.home.name}`)}</button></h3>
     <ul class="sb-tl">${legend}</ul>
     <div class="sb-chart sb-tch" data-sb-chart="${c.esc(x.id)}">${ev ? chartSvg(x, ev.history) : ''}</div>
@@ -1025,7 +1025,7 @@ function scoreboard(f: FeedFixture) {
     ? `<b class="sb-sbv">${usStyle(f) && f.sport !== 'mma' && f.sport !== 'esports' ? '@' : 'vs'}</b><span class="sb-sbt2">${c.esc(when(f.start))}</span>`
     : `<b class="sb-sbs">${ls ?? ''}<i>-</i>${rs ?? ''}</b><span class="sb-sbt2${f.status === 'live' ? ' live' : ''}">${f.status === 'live' ? `${PLAY}${c.esc(f.clock ?? '')}${phaseOf(f) ? ` · ${c.esc(phaseOf(f))}` : ''}` : c.esc(f.clock ?? 'Final')}</span>`;
   const side = (t: FeedFixture['home']) => `<div class="sb-sbside">${badge(t, 'xl')}<b>${c.esc(t.name)}</b></div>`;
-  return `<section class="sb-sbd${f.status === 'live' ? ' is-live' : ''}" data-sb-sbd style="--lc:${c.esc(l.color)};--rc:${c.esc(r.color)}"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${f.sport}/${lg.id}">${c.svg(SPORT_ICON[f.sport]!)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[f.sport]!)}</span>`}${f.status === 'live' ? '<span class="sb-livepill"><i></i>Live</span>' : f.status === 'final' ? '<span class="sb-finpill">Final</span>' : ''}${heart('ev:' + f.id, title(f, false))}</header>
+  return `<section class="sb-sbd${f.status === 'live' ? ' is-live' : ''}" data-sb-sbd style="--lc:${c.esc(l.color)};--rc:${c.esc(r.color)}"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${f.sport}/${lg.id}">${lgMark(lg, f.sport)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[f.sport]!)}</span>`}${f.status === 'live' ? '<span class="sb-livepill"><i></i>Live</span>' : f.status === 'final' ? '<span class="sb-finpill">Final</span>' : ''}${heart('ev:' + f.id, title(f, false))}</header>
     <div class="sb-sbg">${side(l)}<div class="sb-sbm">${mid}</div>${side(r)}</div></section>`;
 }
 const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/></svg>';
@@ -1231,7 +1231,12 @@ function top(current: string) {
     <nav class="sb-pills" aria-label="Sports">${PILLS.map(([v, label, ic]) => `<button type="button" class="${v === current ? 'on' : ''}" data-view="${v}">${icon(ic)}<span>${label}</span>${v === 'sports/live' && live ? `<em>${live}</em>` : ''}</button>`).join('')}</nav>
   </div>`;
 }
-const COUNTRY_FLAG: Record<string, string> = { England: 'gb', Spain: 'es', Italy: 'it', Germany: 'de', France: 'fr', USA: 'us', Mexico: 'mx', Australia: 'au', Brazil: 'br', Argentina: 'ar', Japan: 'jp', Turkey: 'tr' };
+const COUNTRY_FLAG: Record<string, string> = { Portugal: 'pt', Netherlands: 'nl', Europe: 'eu', England: 'gb', Spain: 'es', Italy: 'it', Germany: 'de', France: 'fr', USA: 'us', Mexico: 'mx', Australia: 'au', Brazil: 'br', Argentina: 'ar', Japan: 'jp', Turkey: 'tr' };
+/** a league's mark on game cards: its country's flag (Europe's for UEFA), the sport for US leagues and anything without one */
+const lgMark = (l: League, sport: string) => {
+  const f = l.country !== 'USA' ? flagSvg(COUNTRY_FLAG[l.country] ?? '') : '';
+  return f ? `<span class="sb-flag">${f}</span>` : c.svg(SPORT_ICON[sport]!);
+};
 const leagueMark = (l: League) => {
   const f = flagSvg(COUNTRY_FLAG[l.country] ?? '');
   return f ? `<span class="sb-flag">${f}</span>` : `<span class="sb-flag sp">${c.svg(SPORT_ICON[l.sport]!)}</span>`;
@@ -1344,7 +1349,7 @@ function futureCard(fu: FeedFuture, limit = 4) {
       return `<div class="sb-fr">${badge(o.team, 'sm')}<span class="sb-fn">${c.esc(o.team.short)}</span>${Math.abs(mv) >= 0.1 ? `<span class="sb-fm ${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} ${Math.abs(mv).toFixed(1)}</span>` : ''}${oddsFmt === 'percent' ? '' : `<span class="sb-fp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span>`}<button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
     })
     .join('');
-  return `<article class="sb-fut sb-lit" data-sb-fut="${c.esc(fu.id)}"><header>${lg ? `<button type="button" class="sb-fh sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${c.svg(SPORT_ICON[fu.sport]!)}${c.esc(lg.short)}</button>` : `<span class="sb-fh">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<b>${c.esc(fu.name)}</b></header><div class="sb-frs">${rows}</div>${fu.outcomes.length > limit ? `<button type="button" class="sb-fall" data-sb-fut-all="${c.esc(fu.id)}">All ${fu.outcomes.length} teams${c.svg('chev', 'ic')}</button>` : ''}</article>`;
+  return `<article class="sb-fut sb-lit" data-sb-fut="${c.esc(fu.id)}"><header>${lg ? `<button type="button" class="sb-fh sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.short)}</button>` : `<span class="sb-fh">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<b>${c.esc(fu.name)}</b></header><div class="sb-frs">${rows}</div>${fu.outcomes.length > limit ? `<button type="button" class="sb-fall" data-sb-fut-all="${c.esc(fu.id)}">All ${fu.outcomes.length} teams${c.svg('chev', 'ic')}</button>` : ''}</article>`;
 }
 /** a whole outright on the Futures tab: every team in a wide grid, the favourites first, the rest behind Show all */
 const futOpen = new Set<string>();
@@ -1360,7 +1365,7 @@ function futureFull(fu: FeedFuture) {
       return `<div class="sb-ffr"><span class="sb-ffn">${i + 1}</span>${badge(o.team, 'sm')}<span class="sb-fft"><b>${c.esc(o.team.name)}</b><span class="sb-ffb"><i style="width:${Math.max(2, (o.chance / max) * 100)}%"></i></span></span><span class="sb-ffp">${oddsFmt === 'percent' ? '' : o.chance < 0.01 ? '<1%' : pctOf(o.chance)}${Math.abs(mv) >= 0.1 ? `<small class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv).toFixed(1)}</small>` : ''}</span><button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
     })
     .join('');
-  return `<article class="sb-ffull"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${c.svg(SPORT_ICON[fu.sport]!)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<h3>${c.esc(fu.name)}</h3><small>${fu.outcomes.length} teams</small></header><div class="sb-ffg">${rows}</div>${fu.outcomes.length > 12 ? `<button type="button" class="sb-fall" data-sb-fut-more="${c.esc(fu.id)}">${all ? 'Show fewer' : `Show all ${fu.outcomes.length}`}${c.svg(all ? 'chevl' : 'chev', 'ic')}</button>` : ''}</article>`;
+  return `<article class="sb-ffull"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<h3>${c.esc(fu.name)}</h3><small>${fu.outcomes.length} teams</small></header><div class="sb-ffg">${rows}</div>${fu.outcomes.length > 12 ? `<button type="button" class="sb-fall" data-sb-fut-more="${c.esc(fu.id)}">${all ? 'Show fewer' : `Show all ${fu.outcomes.length}`}${c.svg(all ? 'chevl' : 'chev', 'ic')}</button>` : ''}</article>`;
 }
 /** a small game card for the shelves: who's playing, the score or start, each side's chance and price */
 function miniCard(f: FeedFixture) {
