@@ -1055,3 +1055,19 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-col .sb-buy svg { width: 14px; height: 14px; }
 @container (max-width: 640px) { .sb-cs { width: 62px; } .sb-col .sb-buy { width: 22px; } }
 @container (max-width: 400px) { .sb-cs { width: 54px; } }
+
+/* team rows: name over a thin chance bar in the team colour; a live score sits in its own box by the prices */
+.sb-tw { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sb-tw .sb-tn { flex: none; }
+.sb-cbr { display: flex; align-items: center; gap: 8px; max-width: 220px; }
+.sb-cb { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.sb-cb i { display: block; height: 100%; border-radius: 3px; background: var(--tc); transition: width .6s cubic-bezier(.2,.8,.2,1); }
+.sb-cp { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 30px; }
+.sb-tm .sb-pc { display: none; }
+.sb-sc { min-width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; background: #262d34; font-size: 16px; font-weight: 800; }
+.sb-sc-x { background: none; }
+.sb-tm.lost .sb-sc { color: var(--muted); }
+.sb-livetag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; background: #ef5d5e; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.sb-livetag + .sb-live { font-variant-numeric: tabular-nums; }
+.sb-g.is-live { background: linear-gradient(90deg, rgba(239, 93, 94, 0.05), transparent 24%), var(--card); }
+@container (max-width: 640px) { .sb-cbr { max-width: 140px; } .sb-cp { display: inline; } .sb-sc { min-width: 30px; height: 30px; font-size: 14px; } }

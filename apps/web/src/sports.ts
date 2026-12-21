@@ -465,16 +465,17 @@ function chip(f: FeedFixture, m: FeedMarket | undefined, o: FeedOutcome | undefi
   return `<button type="button" class="sb-c${inSlip(k) ? ' on' : ''}${m.suspended ? ' susp' : ''}" data-pick="${c.esc(k)}" aria-label="${c.esc(`${o.label} ${t} ${odds(o.price)}`)}">${t ? `<small>${c.esc(t)}</small>` : ''}<b>${m.suspended ? c.svg('lock') : odds(o.price)}</b></button>`;
 }
 function statusLine(f: FeedFixture) {
-  if (f.status === 'live') return `<span class="sb-live"><i></i>${c.esc(f.clock ?? 'Live')}</span>`;
+  if (f.status === 'live') return `<span class="sb-livetag">Live</span><span class="sb-live">${c.esc(f.clock ?? '')}</span>`;
   if (f.status === 'final') return `<span class="sb-fin">${c.esc(f.clock ?? 'Final')}</span>`;
   return `<span>${c.esc(when(f.start))}</span>`;
 }
 function teamRow(f: FeedFixture, side: 'home' | 'away') {
   const t = f[side];
   const ch = f.sport === 'soccer' ? (side === 'home' ? f.chance[0] : f.chance[2]) : side === 'home' ? f.chance[0] : f.chance[1];
-  const score = f.score ? `<b class="sb-sc">${f.score[side]}</b>` : '';
   const lost = f.status === 'final' && f.score && f.score[side] < f.score[side === 'home' ? 'away' : 'home'];
-  return `<div class="sb-tm${lost ? ' lost' : ''}">${badge(t)}<span class="sb-tn"><span class="nm-l">${c.esc(t.name)}</span><span class="nm-s">${c.esc(t.short)}</span></span>${f.status === 'final' ? '' : `<span class="sb-pc" style="--p:${Math.round((ch ?? 0) * 100)}%">${pctOf(ch ?? 0)}</span>`}${score}</div>`;
+  // name with a thin chance bar under it in the team's colour; the score (live) in its own box at the end
+  const bar = f.status === 'final' ? '' : `<span class="sb-cb"><i style="width:${Math.max(2, Math.round((ch ?? 0) * 100))}%;--tc:${c.esc(t.color)}"></i></span><em class="sb-cp">${pctOf(ch ?? 0)}</em>`;
+  return `<div class="sb-tm${lost ? ' lost' : ''}">${badge(t)}<span class="sb-tw"><span class="sb-tn"><span class="nm-l">${c.esc(t.name)}</span><span class="nm-s">${c.esc(t.short)}</span></span><span class="sb-cbr">${bar}</span></span>${f.score ? `<b class="sb-sc">${f.score[side]}</b>` : ''}</div>`;
 }
 function gameCard(f: FeedFixture, showLeague = true) {
   const mk = (id: string) => f.markets.find((m) => m.id === id);
@@ -497,7 +498,7 @@ function gameCard(f: FeedFixture, showLeague = true) {
     const r = mk('1x2');
     cols = `<div class="sb-mk"><div class="sb-col"><span class="sb-ch">Result</span>${chip(f, r, r?.outcomes[0])}${chip(f, r, r?.outcomes[1])}${chip(f, r, r?.outcomes[2])}</div></div>`;
   }
-  const draw = f.status === 'final' ? '' : `<div class="sb-tm sb-tdraw"><span class="sb-bd sb-dbd" aria-hidden="true"></span><span class="sb-tn">Draw</span><span class="sb-pc">${pctOf(f.chance[1] ?? 0)}</span>${f.score ? '<b class="sb-sc"></b>' : ''}</div>`;
+  const draw = f.status === 'final' ? '' : `<div class="sb-tm sb-tdraw"><span class="sb-bd sb-dbd" aria-hidden="true"></span><span class="sb-tw"><span class="sb-tn">Draw</span><span class="sb-cbr"><span class="sb-cb"><i style="width:${Math.max(2, Math.round((f.chance[1] ?? 0) * 100))}%;--tc:#6b7682"></i></span><em class="sb-cp">${pctOf(f.chance[1] ?? 0)}</em></span></span>${f.score ? '<b class="sb-sc sb-sc-x"></b>' : ''}</div>`;
   const teams = usStyle(f) ? teamRow(f, 'away') + teamRow(f, 'home') : teamRow(f, 'home') + draw + teamRow(f, 'away');
   return `<article class="sb-g sb-lit${f.status === 'live' ? ' is-live' : ''}${usStyle(f) ? '' : ' is-3'}" data-sb-fx="${c.esc(f.id)}">${meta}<div class="sb-body"><button type="button" class="sb-teams" data-view="sports/event/${c.esc(f.id)}" aria-label="${c.esc(`${f.away.name} at ${f.home.name}`)}">${teams}</button>${cols}</div></article>`;
 }
