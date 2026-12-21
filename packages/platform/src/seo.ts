@@ -99,7 +99,7 @@ export function routeOf(path: string): { view: string } | { game: string } | nul
   if (m) return { game: m[1]! };
   m = /^casino\/themes\/([a-z0-9-]+)$/.exec(p);
   if (m) return { view: `theme-${m[1]}` };
-  if (/^sports\/[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(p) || /^sports\/event\/[a-z0-9-]+$/.test(p)) return { view: p };
+  if (/^sports\/[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(p) || /^sports\/event\/[A-Za-z0-9-]+$/.test(p)) return { view: p };
   m = /^guides\/([a-z0-9-]+)$/.exec(p);
   if (m) return { view: `guide-${m[1]}` };
   return null;
