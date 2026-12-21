@@ -1022,3 +1022,5 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-sortm button:hover { background: #2a3138; }
 .sb-sortm .ic { width: 15px; height: 15px; }
 .sb-views { overflow: visible; }
+.sb-ag { flex: 1 1 auto; min-height: 0; grid-auto-rows: 54px; }
+.sb-ac { height: 54px; }

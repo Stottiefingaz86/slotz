@@ -482,9 +482,9 @@ function gameCard(f: FeedFixture, showLeague = true) {
   if (!f.markets.length) cols = '';
   else if (usStyle(f)) {
     // away on top, home below; each market the game has is a column with its name over two chips
-    const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Maps ±', 'Total runs': 'Total', 'Total maps': 'Maps', 'Fight winner': 'To win', 'Match winner': 'To win' };
+    const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Handicap', 'Total runs': 'Total', 'Total maps': 'Total maps', 'Fight winner': 'Winner', 'Match winner': 'Winner' };
     // spreads and totals get a ⇅: buy points (every alternate line, both sides)
-    const col = (m: FeedMarket | undefined, a: number, h: number) => (m ? `<div class="sb-col"><span class="sb-ch">${c.esc(SHORT[m.name] ?? m.name)}${(m.id === 'spread' || m.id === 'total') && f.status !== 'final' ? `<button type="button" class="sb-buy" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines">${UPDOWN}</button>` : ''}</span>${chip(f, m, m.outcomes[a])}${chip(f, m, m.outcomes[h])}</div>` : '');
+    const col = (m: FeedMarket | undefined, a: number, h: number) => (m ? `<div class="sb-col"><span class="sb-ch">${c.esc(SHORT[m.name] ?? m.name)}${(m.id === 'spread' || m.id === 'total') && f.status !== 'final' && f.sport !== 'esports' && f.sport !== 'mma' && !(f.sport === 'cricket' && m.id === 'spread') ? `<button type="button" class="sb-buy" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines">${UPDOWN}</button>` : ''}</span>${chip(f, m, m.outcomes[a])}${chip(f, m, m.outcomes[h])}</div>` : '');
     cols = `<div class="sb-mk">${col(mk('spread'), 1, 0)}${col(mk('total'), 0, 1)}${col(mk('ml'), 1, 0)}</div>`;
   } else {
     // soccer reads as three rows (home, draw, away), each with its price; goals and the rest are a tap away
