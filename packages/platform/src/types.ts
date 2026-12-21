@@ -1441,6 +1441,8 @@ export interface SportsLeg {
   match: string;
   sport: string;
   start: number;
+  /** the live feed's name for the pick, for its grader (OpticOdds: market label and selection) */
+  ref?: string;
 }
 /** a sports bet on the real wallet: its money moves through a round (game id `sports`), like any casino bet */
 export interface SportsBet {

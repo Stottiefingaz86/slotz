@@ -1,4 +1,5 @@
 import { OpticOdds } from './optic.js';
+import { OpticFeed } from './opticFeed.js';
 import { moneyLabel } from './moneyNames.js';
 import { CHANNELS, channelName, channelOf } from './channels.js';
 import { rowAt, type BookSource } from './books.js';
@@ -2973,7 +2974,8 @@ export class Platform {
     return (this.opticClient ??= new OpticOdds(this.opticCfg.key, this.fetchImpl, this.opticCfg.base));
   }
   async sportsFeed() {
-    return { configured: this.optic().configured };
+    const f = this.liveFeed;
+    return { configured: this.optic().configured, live: !!f, lastSync: f?.lastSync ?? 0, lastError: f?.lastError || undefined, games: f ? f.fixtures().length : 0, calls: f?.calls ?? 0, leagues: f?.leagueList().map((l) => ({ id: l.id, optic: l.optic, name: l.name })) ?? [] };
   }
   /** back office, Sports → Feed → Test: a real call to OpticOdds (its leagues for a sport, and the fixtures with odds) */
   async sportsFeedTest(opts: { sport?: string; league?: string } = {}) {
@@ -2989,21 +2991,43 @@ export class Platform {
   }
   // ------------------------------------------------------------------ sportsbook (the board players see)
   private simFeed?: SimFeed;
-  /** the feed the board reads: the simulation until OpticOdds is connected */
-  private sportsFeedNow() {
+  private liveFeed?: OpticFeed;
+  /** the feed the board reads: OpticOdds once its key is set on the server, the simulation until then */
+  private sportsFeedNow(): SimFeed | OpticFeed {
+    if (this.opticCfg.key) return (this.liveFeed ??= new OpticFeed((path, params) => this.optic().raw(path, params), () => this.now()));
     // showcase: one game in each main league is always in play, so the demo always has live betting to try
     return (this.simFeed ??= new SimFeed(() => this.now(), { showcase: true }));
+  }
+  /** a pick by its ids: the board's markets first, then the game page's (props, alternates, quarters…) */
+  private sportsOutcome(fid: string, mid: string, side: string) {
+    const feed = this.sportsFeedNow();
+    const f = feed.fixture(fid);
+    if (!f) return null;
+    const oid = `${mid}:${side}`;
+    for (const m of f.markets) {
+      const o = m.outcomes.find((x) => x.id === oid);
+      if (o) return { f, m, o };
+    }
+    for (const g of feed.detail(fid)?.groups ?? []) {
+      for (const m of g.markets) {
+        if (m.id !== mid) continue;
+        const o = m.outcomes.find((x) => x.id === oid);
+        if (o) return { f, m, o };
+      }
+    }
+    return { f, m: null, o: null };
   }
   /** the whole board: sports and leagues with how many games each has, and every game in the next week */
   async sportsBoard(opts: { hours?: number } = {}) {
     const hours = Math.min(24 * 8, Math.max(1, Number(opts.hours) || 24 * 7));
-    const fixtures = this.sportsFeedNow().fixtures({ hours });
+    const feed = this.sportsFeedNow();
+    const fixtures = feed.fixtures({ hours });
     const count = (pred: (f: FeedFixture) => boolean) => ({ games: fixtures.filter((f) => pred(f) && f.status !== 'final').length, live: fixtures.filter((f) => pred(f) && f.status === 'live').length });
     return {
       now: this.now(),
-      source: 'sim' as const,
+      source: feed instanceof OpticFeed ? ('optic' as const) : ('sim' as const),
       sports: SPORT_LIST.map((s) => ({ ...s, ...count((f) => f.sport === s.id) })),
-      leagues: SPORT_LEAGUES.map((l) => ({ id: l.id, sport: l.sport, name: l.name, short: l.short, country: l.country, ...count((f) => f.league === l.id) })),
+      leagues: (feed instanceof OpticFeed ? feed.leagueList() : SPORT_LEAGUES).map((l) => ({ id: l.id, sport: l.sport, name: l.name, short: l.short, country: l.country, ...count((f) => f.league === l.id) })),
       fixtures,
       futures: this.sportsFeedNow().futures(),
       boosts: this.sportsFeedNow().boosts(),
@@ -3060,17 +3084,16 @@ export class Platform {
     const stakeUsd = stake * fx;
     if (stakeUsd < op.limits.minBet * 0.98 || stakeUsd > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'stake outside limits');
     const accept = a.accept === 'any' || a.accept === 'never' ? a.accept : 'higher';
-    const feed = this.sportsFeedNow();
     const legs: SportsLeg[] = [];
     const changed: { fid: string; mid: string; side: string; price: number }[] = [];
     const seen = new Set<string>();
     for (const r of raw) {
       const fid = String(r.fid ?? ''), mid = String(r.mid ?? ''), side = String(r.side ?? '');
-      const f = feed.fixture(fid);
+      const hit = this.sportsOutcome(fid, mid, side);
+      const f = hit?.f;
       if (!f) throw new PlatformError('BAD_REQUEST', 'That game is no longer on the board');
       if (f.status === 'final') throw new PlatformError('BAD_REQUEST', `${f.away.name} v ${f.home.name} has finished`);
-      const m = f.markets.find((x) => x.id === mid);
-      const o = m?.outcomes.find((x) => x.id === `${mid}:${side}`);
+      const m = hit.m, o = hit.o;
       if (!m || !o) throw new PlatformError('BAD_REQUEST', 'That price is no longer offered');
       if (m.suspended) throw new PlatformError('BAD_REQUEST', 'A price is paused for a moment. Try again in a few seconds');
       if (seen.has(`${fid}|${mid}`)) throw new PlatformError('BAD_REQUEST', 'Two picks from one market can’t go in the same bet');
@@ -3078,7 +3101,7 @@ export class Platform {
       const asked = Number(r.price);
       if (o.price !== asked && !(accept === 'any' || (accept === 'higher' && o.price > asked))) changed.push({ fid, mid, side, price: o.price });
       const lg = SPORT_LEAGUES.find((l) => l.id === f.league);
-      legs.push({ fid, mid, side, line: o.line, price: o.price, label: o.label, market: m.name, match: `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start });
+      legs.push({ fid, mid, side, line: o.line, price: o.price, label: o.label, market: m.name, match: `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start, ...(o.ref ? { ref: o.ref } : {}) });
     }
     if (changed.length) return { placed: false as const, changed };
     const { dec, boost } = parlayDecOf(legs);
@@ -3156,6 +3179,14 @@ export class Platform {
         const k = this.sportsLegKey(l);
         if (results[k]) continue;
         const f = feed.fixture(l.fid);
+        if (feed instanceof OpticFeed) {
+          // OpticOdds grades the pick once the game is over (or gone from the board well after it started)
+          const over = f ? f.status === 'final' : this.now() > l.start + 4 * 3_600_000;
+          if (!over || !l.ref) continue;
+          const r = await feed.grade(l.fid, l.ref).catch(() => null);
+          if (r) results[k] = r;
+          continue;
+        }
         if (!f || f.status !== 'final') continue;
         const r = settlePick(f, l.mid, l.side, l.line);
         if (r) results[k] = r;
@@ -3194,15 +3225,13 @@ export class Platform {
   }
   /** what cash out pays for an open bet now, or null when it can't be cashed out (a price paused, a game over) */
   private sportsCashNow(b: SportsBet) {
-    const feed = this.sportsFeedNow();
     const now: number[] = [];
     for (const l of b.legs) {
       const r = b.results[this.sportsLegKey(l)];
       if (r === 'lost') return null;
       if (r) continue;
-      const f = feed.fixture(l.fid);
-      const m = f?.markets.find((x) => x.id === l.mid);
-      const o = m?.outcomes.find((x) => x.id === `${l.mid}:${l.side}`);
+      const hit = this.sportsOutcome(l.fid, l.mid, l.side);
+      const f = hit?.f, m = hit?.m, o = hit?.o;
       if (!f || !m || !o || m.suspended || f.status === 'final') return null;
       now.push(o.price);
     }
@@ -12466,7 +12495,11 @@ export class Platform {
     try {
       if (name === 'retry') result = await this.retryPending({ force: actor !== 'system' });
       else if (name === 'recovery') result = await this.recoverRounds();
-      else if (name === 'sports') result = await this.sportsSettle();
+      else if (name === 'sports') {
+        const feed = this.sportsFeedNow();
+        const synced = feed instanceof OpticFeed ? await feed.sync() : undefined;
+        result = { ...(synced ? { feed: synced } : {}), ...(await this.sportsSettle()) };
+      }
       else if (name === 'reconcile') result = await this.reconcileDaily(actor === 'system' ? 'system:reconcile' : actor);
       else if (name === 'webhooks') result = await this.deliverHooks({ force: actor !== 'system' });
       else if (name === 'events') result = await this.purgeEvents();

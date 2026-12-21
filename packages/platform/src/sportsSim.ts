@@ -9,7 +9,7 @@ import { LEAGUES, type SimLeague, type SimTeam, type SportId } from './sportsTea
 // ------------------------------------------------------------------ shapes the board uses
 export type FixtureStatus = 'upcoming' | 'live' | 'final';
 export interface FeedTeam { id: string; name: string; short: string; abbr: string; color: string; logo?: string }
-export interface FeedOutcome { id: string; label: string; line?: number; price: number; dec: number; chance: number }
+export interface FeedOutcome { id: string; label: string; line?: number; price: number; dec: number; chance: number; /** the live feed's own name for the pick (market and selection), for its grader */ ref?: string }
 export interface FeedMarket { id: MarketId; name: string; suspended: boolean; outcomes: FeedOutcome[]; /** how it settles when it isn't one of the main five: alt_spread, alt_total, tt_h, tt_a, dc, dnb, cs, h1, h1_total, prop */ kind?: string; /** markets sharing a ladder show as one block with a line stepper */ ladder?: string; /** the ladder's unit word (corners, points…) */ unit?: string; /** what the market is about, for its rows: "over" (one row, over and under), "list" (a long list), "sides" (one row per side) */ shape?: 'ou' | 'list' | 'sides' }
 export type MarketId = 'ml' | 'spread' | 'total' | '1x2' | 'btts' | string;
 /** a game's page: every market in groups, each side's recent form, their last meetings and a few numbers */

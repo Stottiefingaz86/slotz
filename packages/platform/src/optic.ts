@@ -48,6 +48,26 @@ export class OpticOdds {
       clearTimeout(t);
     }
   }
+  /** any endpoint, with repeated params (fixture_id, sportsbook, market…); an object answer comes back as one row */
+  async raw(path: string, params: [string, string][]): Promise<Raw[]> {
+    if (!this.key) throw new Error('OpticOdds isn’t connected: add OPTICODDS_API_KEY on the server');
+    const qs = new URLSearchParams(params);
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 12_000);
+    try {
+      const res = await this.fetcher(`${this.base}${path}${params.length ? `?${qs}` : ''}`, { headers: { 'X-Api-Key': this.key, accept: 'application/json' }, signal: ctl.signal });
+      if (res.status === 401 || res.status === 403) throw new Error('OpticOdds refused the key (check OPTICODDS_API_KEY and what your plan includes)');
+      if (res.status === 429) throw new Error('OpticOdds rate limit reached: try again in a few seconds');
+      if (!res.ok) throw new Error(`OpticOdds answered ${res.status} for ${path}`);
+      const body = (await res.json()) as { data?: unknown };
+      return Array.isArray(body.data) ? (body.data as Raw[]) : body.data && typeof body.data === 'object' ? [body.data as Raw] : [];
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw new Error('OpticOdds didn’t answer in 12 seconds');
+      throw e;
+    } finally {
+      clearTimeout(t);
+    }
+  }
   /** the leagues OpticOdds covers for a sport (e.g. football → NFL, NCAAF) */
   async leagues(sport: string) {
     return (await this.get('/leagues', { sport })).map((l) => ({ id: String(l.id ?? ''), name: String(l.name ?? l.id ?? '') }));
