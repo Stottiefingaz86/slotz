@@ -4045,7 +4045,8 @@ function renderContent() {
       box.classList.add('page-in');
     }
   }
-  if (!['bets', 'txs', 'settings'].includes(state.view)) lastBrowse = state.view;
+  // sports/my-bets only forwards to the account's My Bets, so Close goes back to the page before it
+  if (!['bets', 'txs', 'settings', 'sports/my-bets'].includes(state.view)) lastBrowse = state.view;
   syncUrl();
   applyMeta();
   renderSeo();
@@ -6802,7 +6803,9 @@ async function boot() {
     }
     if (t.closest('[data-acs-close]')) {
       state.view = lastBrowse;
+      state.nav = navFor(state.view);
       renderContent();
+      renderNav();
       return window.scrollTo({ top: 0 });
     }
     const ack = t.closest<HTMLElement>('[data-ac-kind]');
