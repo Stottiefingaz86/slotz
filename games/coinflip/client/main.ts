@@ -433,7 +433,7 @@ function toss(faces: string, side: CoinSide, k: number, quick: boolean) {
   })).then(() => undefined);
 }
 
-/** what the landing means: the stage breathes gold or red, wins float their profit, big wins get the card and coins */
+/** what the landing means: the stage breathes gold or red, wins float their payout, big wins get the card and coins */
 function result(win: number, bet: number, x: number, quick: boolean) {
   const stage = $('.stage');
   stage.style.setProperty('--hc', win > 0 ? 'rgba(255,196,61,1)' : 'rgba(255,90,95,1)');
@@ -443,8 +443,9 @@ function result(win: number, bet: number, x: number, quick: boolean) {
   if (win > 0) {
     // the win every game plays
     audio.play('win', { gain: quick ? 0.3 : 0.6 });
-    if (!quick) floatProfit(win - bet);
-    if (x >= 10 && !quick) winCard(win - bet, x);
+    // the payout, as Payout on win shows it (and as Plinko and Wheel show a win), not just the profit
+    if (!quick) floatProfit(win);
+    if (x >= 10 && !quick) winCard(win, x);
     if (!quick && !reduceMotion()) {
       const s = stage.getBoundingClientRect(), a = $('[data-arena]').getBoundingClientRect();
       if (x >= 50) fx.shower(Math.min(110, 40 + Math.round(Math.log10(x) * 22)));
