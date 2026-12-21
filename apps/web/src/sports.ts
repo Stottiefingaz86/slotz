@@ -985,6 +985,18 @@ function chanceCard(f: FeedFixture, history: FeedHistory[] | undefined) {
 /** bets rising up the chart: each a "+ $25" in its side's line, drifting up and fading (the board's sim until our own bets flow) */
 const f2 = (f: FeedFixture, i: number) => (i === 0 ? f.home.color : f.sport === 'soccer' && i === 1 ? '#8b949e' : f.away.color);
 const BET_SIZES = [5, 10, 10, 20, 25, 25, 50, 50, 100, 150, 250, 500];
+/** bets placed on this device in the preview, so the chart shows them like the server's */
+const localBets: { id: string; fid: string; at: number; i: number; usd: number }[] = [];
+const shownBets = new Set<string>();
+function noteLocalBets(list: Bet[]) {
+  for (const b of list)
+    for (const l of b.legs) {
+      if (!/^[had]$/.test(l.side)) continue;
+      const f = fixtureNow(l.fid);
+      const i = l.side === 'h' ? 0 : l.side === 'd' ? 1 : (f?.chance.length ?? 2) === 3 ? 2 : 1;
+      localBets.push({ id: `${b.id}:${l.fid}`, fid: l.fid, at: Date.now(), i, usd: Math.max(1, Math.round(b.stake)) });
+    }
+}
 function betTick() {
   const box = document.querySelector<HTMLElement>('[data-sb-bets]');
   if (!box || document.hidden) return;
@@ -992,24 +1004,21 @@ function betTick() {
   const ev = events.get(cc.dataset.sbCc!);
   const cw = cc.querySelector<HTMLElement>('.sb-cw');
   if (!ev || !cw || ev.fixture.status === 'final') return;
-  if (Math.random() < 0.35) return;
+  // only real bets float up: each one once, the moment it's seen (the server's list, or a bet placed here in the preview)
   const p = ev.fixture.chance;
-  // bettors follow the price: the favourite draws more of them
-  let i = 0, roll = Math.random(), acc = 0;
-  for (let k = 0; k < p.length; k++) {
-    acc += p[k]!;
-    if (roll <= acc) {
-      i = k;
-      break;
-    }
-  }
+  const real = [...((ev as { bets?: { id: string; at: number; i: number; usd: number }[] }).bets ?? []), ...localBets.filter((x) => x.fid === ev.fixture.id)];
+  const next = real.find((x) => !shownBets.has(x.id) && Date.now() - x.at < 5 * 60_000);
+  for (const x of real) if (Date.now() - x.at >= 5 * 60_000) shownBets.add(x.id);
+  if (!next) return;
+  shownBets.add(next.id);
+  const i = next.i;
   const lo = Number(cw.dataset.lo), hi = Number(cw.dataset.hi);
   const cr = cw.getBoundingClientRect(), br = box.getBoundingClientRect();
   const y = cr.top - br.top + ((hi - (p[i] ?? 0.5)) / (hi - lo)) * cr.height;
   const x = cr.right - br.left - 40 - Math.random() * cr.width * 0.18;
   const b = document.createElement('span');
   b.className = 'sb-bet';
-  b.innerHTML = `<i style="--tc:${c.esc((f2(ev.fixture, i)))}"></i>+$${BET_SIZES[Math.floor(Math.random() * BET_SIZES.length)]}`;
+  b.innerHTML = `<i style="--tc:${c.esc((f2(ev.fixture, i)))}"></i>+$${next.usd.toLocaleString('en-US')}`;
   b.style.top = `${y}px`;
   b.style.left = `${x}px`;
   box.appendChild(b);
@@ -1729,6 +1738,7 @@ async function placeReal(btn: HTMLElement) {
     btn.removeAttribute('disabled');
   }
   if (placed.length) {
+    noteLocalBets(placed);
     bets = [...placed, ...bets];
     receipt = { bets: placed, reuse: slip.map((p) => ({ ...p })) };
     const done = new Set(placed.flatMap((b) => b.legs.map((l) => l.key)));
@@ -1785,6 +1795,7 @@ function placeSlip(): Bet[] | null {
   pbal -= total;
   bets = [...out, ...bets];
   saveWallet();
+  noteLocalBets(out);
   return out;
 }
 /** settle open bets whose games have finished */

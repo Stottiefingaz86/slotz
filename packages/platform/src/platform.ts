@@ -3037,7 +3037,7 @@ export class Platform {
   async sportsEvent(id: string) {
     const f = this.sportsFeedNow().fixture(String(id ?? '').slice(0, 80));
     if (!f) throw new PlatformError('NOT_FOUND', 'that game is not on the board');
-    return { now: this.now(), fixture: f, history: this.sportsFeedNow().history(f.id), detail: this.sportsFeedNow().detail(f.id) };
+    return { now: this.now(), fixture: f, history: this.sportsFeedNow().history(f.id), detail: this.sportsFeedNow().detail(f.id), bets: await this.sportsRecentBets(f) };
   }
   // ---------------------------------------------------------------- sportsbook: bets on the real wallet
   // Sports is closed on the live site. The demo (behind a PIN on the Coming soon page) lets sports test accounts bet
@@ -3055,6 +3055,20 @@ export class Platform {
       legs: b.legs.map((l) => ({ ...l, key: this.sportsLegKey(l) })),
       results: b.results,
     };
+  }
+  /** the last 15 minutes of real bets on a game, for the chart's "+$25" bubbles: which side and how much (no names) */
+  private async sportsRecentBets(f: FeedFixture) {
+    const since = this.now() - 15 * 60_000;
+    const fx = (await this.settings()).fxToUsd;
+    const recent = ((await this.store.list('sportsBets', { limit: 300, desc: true })) as SportsBet[]).filter((b) => b.createdAt >= since);
+    const out: { id: string; at: number; i: number; usd: number }[] = [];
+    for (const b of recent) {
+      const l = b.legs.find((x) => x.fid === f.id && /^[had]$/.test(x.side));
+      if (!l) continue;
+      const i = l.side === 'h' ? 0 : l.side === 'd' ? 1 : f.chance.length === 3 ? 2 : 1;
+      out.push({ id: b.id, at: b.createdAt, i, usd: Math.max(1, Math.round(((b.stake * (fx[b.currency] ?? 1)) / MICRO))) });
+    }
+    return out;
   }
   /** can this player bet real balance on sports (the demo asks before it shows a real balance) */
   async sportsAccess(operatorId: string, externalId: string) {

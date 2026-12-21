@@ -6782,3 +6782,17 @@ body.page-sports .m-backrow { display: none; }
 .lo-go:disabled { opacity: .45; cursor: default; }
 @keyframes sp-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
 @media (prefers-reduced-motion: reduce) { .sp-pinb.bad { animation: none; } }
+/* My Bets (casino): when the panel is narrow (chat open, small laptop), the table tightens instead of crushing the game name
+   and wrapping the time letter by letter: one-line time, rounds shown as a number, slimmer columns */
+.acs-main { container: acmain / inline-size; }
+@media (min-width: 900px) { @container acmain (max-width: 860px) {
+  .ac-t .rt-row { grid-template-columns: minmax(130px, 2fr) minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 0.95fr) minmax(44px, auto); gap: 8px; padding: 0 12px; }
+  .ac-t .rt-row > span { min-width: 0; }
+  .ac-t .rt-row > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .ac-t .rt-n { white-space: nowrap; font-size: 13.5px; }
+  .ac-t .ac-n-w { display: none; }
+  .ac-t .rt-who { gap: 8px; }
+  .ac-t .rt-who .ac-th { width: 36px; height: 36px; }
+  .ac-t .rt-h span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+}
