@@ -48,12 +48,14 @@ export interface SportsCtx {
   signedIn: () => boolean;
   signIn: () => void;
   toast: (msg: string, kind?: 'ok' | 'info') => void;
+  /** the site's pop-up (the Log out one): a panel and a way to close it */
+  modal?: (html: string, opts?: { sheet?: boolean; onClose?: () => void }) => { panel: HTMLElement; close: () => void };
   /** open the account's My Bets on its Sports filter */
   openBets?: () => void;
   /** redraw the page that's showing (after a cash out on My Bets) */
   rerender?: () => void;
   /** post a placed bet to the site chat */
-  shareBet?: (b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string }) => void;
+  shareBet?: (b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string; tail?: string }) => void;
 }
 let c: SportsCtx;
 let board: Board | null = null;
@@ -285,7 +287,7 @@ function slipRoot() {
         const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
         if (c.shareBet) {
           closeSlip();
-          c.shareBet({ title: b.legs.length > 1 ? `${b.legs.length}-leg parlay` : b.legs[0]!.label + ln(b.legs[0]!), odds: asOdds(b.dec), legs: b.legs.map((l) => `${l.label}${ln(l)} · ${l.match}`), stake: usd(b.stake), win: usd(b.stake * b.dec - b.stake), mark: PARLAY_SVG });
+          c.shareBet({ title: b.legs.length > 1 ? `${b.legs.length}-leg parlay` : b.legs[0]!.label + ln(b.legs[0]!), odds: asOdds(b.dec), legs: b.legs.map((l) => `${l.label}${ln(l)} · ${l.match}`), stake: usd(b.stake), win: usd(b.stake * b.dec - b.stake), mark: PARLAY_SVG, tail: JSON.stringify(b.legs.map((l) => ({ ...l, was: undefined, suspended: undefined }))) });
         }
         return;
       }
@@ -372,7 +374,6 @@ function slipRoot() {
     if (dy > 90) closeSlip();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && document.querySelector('[data-sb-setwrap]')) return closeSettings();
     if (e.key === 'Escape' && bs && !bs.hidden) closeSlip();
   });
   return bs;
@@ -1674,11 +1675,12 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
       return `<li>${t ? badge(t, 'sm') : `<span class="bs-tlg">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</span>`}<span><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></span><em>${odds(l.price)}</em></li>`;
     };
     const win = b.stake * b.dec - b.stake;
-    return `<div class="bs-tk"><div class="bs-tk1"><div class="bs-tkb"><span class="bs-tkk">${single ? 'Single' : 'Parlay'}</span><span class="bs-tkn">#${c.esc(b.id.slice(1, 9).toUpperCase())}</span></div>
-        <div class="bs-tkh">${single ? '' : PARLAY_SVG}<b>${single ? c.esc(single.label + ln(single)) : `${b.legs.length}-leg parlay`}</b><span>${asOdds(b.dec)}</span></div>
-        <div class="bs-tkc"><span>${b.dec.toFixed(2)}x</span>${b.boost && b.boost > 1 ? `<span class="foil">${PARLAY_SVG}Boost ×${b.boost.toFixed(2)}</span>` : ''}<span>${Math.max(1, Math.round(100 / b.dec))}% chance</span></div>
-        <ol class="bs-tl">${b.legs.map(leg).join('')}</ol></div>
-      <div class="bs-tk2"><div class="bs-tkm"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span><small>Payout</small><b>${usd(b.stake + win)}</b></span><span><small>To win</small><b class="win">${usd(win)}</b></span></div><div class="bs-tkf"><span class="bs-bc" aria-hidden="true">${bars(b.id)}</span><span>${at(b.at)}</span></div></div></div>`;
+    return `<div class="bs-tk"><i class="bs-tksh" aria-hidden="true"></i><div class="bs-tk1"><div class="bs-tkb"><span class="bs-tkk">${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</span><span class="bs-tkn">#${c.esc(b.id.slice(1, 9).toUpperCase())}</span></div>
+        <div class="bs-tkh"><b>${asOdds(b.dec)}</b><span>${b.dec.toFixed(2)}x${b.boost && b.boost > 1 ? ` · Boost ×${b.boost.toFixed(2)}` : ''}</span></div></div>
+      <div class="bs-tk2"><ol class="bs-tl">${b.legs.map(leg).join('')}</ol>
+        <div class="bs-tkm"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span><small>Payout</small><b>${usd(b.stake + win)}</b></span></div>
+        <div class="bs-tkw"><small>To win</small><b>${usd(win)}</b></div>
+        <div class="bs-tkf"><span class="bs-bc" aria-hidden="true">${bars(b.id)}</span><span>${at(b.at)}</span></div></div></div>`;
   };
   const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
   body.innerHTML = `<div class="bs-scroll"><div class="bs-tks2">${r.bets.map(ticket).join('')}</div></div>
@@ -1686,25 +1688,25 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
 }
 /** Settings: odds format, price changes, quick stakes */
 function settingsPanel() {
-  const opt = (k: OddsMode, t: string, d: string) => `<label class="sb-ro${sbSet.odds === k ? ' on' : ''}"><input type="radio" name="sb-odds" value="${k}" data-sb-oddsmode${sbSet.odds === k ? ' checked' : ''}><span><b>${t}</b><small>${d}</small></span><i></i></label>`;
-  return `<div class="sb-set" data-sb-setpop role="dialog" aria-label="Sports settings"><header><b>Settings</b><button type="button" class="bs-ib" data-sb-setx aria-label="Close">${c.svg('close')}</button></header>
-    <section><h4>Odds format</h4>${oddsSwitch()}<p class="sb-seth">${oddsFmt === 'american' ? 'Prices like +150 and -120' : oddsFmt === 'decimal' ? 'Prices like 2.50: your stake times this is the payout' : 'Each price as its chance to win'}</p></section>
-    <section><h4>When odds change in your slip</h4>${opt('never', 'Always ask me', 'Any change waits for you to accept it')}${opt('higher', 'Accept higher odds', 'Better prices go straight in, worse ones ask')}${opt('any', 'Accept any change', 'Every price change goes straight in')}<p class="sb-seth">A changed line (like a spread moving from -3.5 to -4.5) always asks.</p></section>
-    <section><h4>Quick stakes</h4><div class="sb-qs">${sbSet.quick.map((v, i) => `<label><span>$</span><input inputmode="decimal" value="${v}" data-sb-quick="${i}" aria-label="Quick stake ${i + 1}"></label>`).join('')}</div></section></div>`;
+  const opt = (k: OddsMode, t: string) => `<button type="button" class="sb-ro2${sbSet.odds === k ? ' on' : ''}" data-sb-oddsmode="${k}"><span>${t}</span><i></i></button>`;
+  return `<div class="lo sb-setlo" data-sb-setpop><span class="lo-ic">${GEAR_SVG}</span><h2>Bet settings</h2><p>How prices show, and what happens when they move.</p>
+    <div class="sb-sg"><small>Odds format</small>${oddsSwitch()}</div>
+    <div class="sb-sg"><small>When odds change in your slip</small><div class="sb-ro2s">${opt('never', 'Always ask me')}${opt('higher', 'Accept higher odds')}${opt('any', 'Accept any change')}</div></div>
+    <div class="sb-sg"><small>Quick stakes</small><div class="sb-qs">${sbSet.quick.map((v, i) => `<label><span>$</span><input inputmode="decimal" value="${v}" data-sb-quick="${i}" aria-label="Quick stake ${i + 1}"></label>`).join('')}</div></div>
+    <div class="lo-btns one"><button class="lo-go" data-sb-setx>Done</button></div></div>`;
 }
+let setClose: (() => void) | null = null;
 function openSettings() {
-  document.querySelector('[data-sb-setwrap]')?.remove();
-  const w = document.createElement('div');
-  w.className = 'sb-setwrap';
-  w.dataset.sbSetwrap = '';
-  w.innerHTML = settingsPanel();
-  document.body.appendChild(w);
+  if (c.modal) {
+    const { panel, close } = c.modal(settingsPanel(), { sheet: true, onClose: () => (setClose = null) });
+    panel.classList.add('lo-panel');
+    setClose = close;
+    return;
+  }
 }
 function closeSettings() {
-  const w = document.querySelector<HTMLElement>('[data-sb-setwrap]');
-  if (!w) return;
-  w.classList.add('out');
-  setTimeout(() => w.remove(), 180);
+  setClose?.();
+  setClose = null;
 }
 // ------------------------------------------------------------------ My Bets (the account page's Sports filter)
 const fixtureNow = (fid: string) => {
@@ -2264,12 +2266,12 @@ export function initSports(ctx: SportsCtx) {
       e.stopPropagation();
       return openSettings();
     }
-    if (t.closest('[data-sb-setx]') || (t.matches('[data-sb-setwrap]'))) return closeSettings();
-    const om = t.closest<HTMLInputElement>('[data-sb-oddsmode]');
+    if (t.closest('[data-sb-setx]')) return closeSettings();
+    const om = t.closest<HTMLElement>('[data-sb-oddsmode]');
     if (om) {
-      sbSet.odds = om.value as OddsMode;
+      sbSet.odds = om.dataset.sbOddsmode as OddsMode;
       saveSet();
-      document.querySelectorAll('.sb-ro').forEach((l) => l.classList.toggle('on', l.contains(om)));
+      document.querySelectorAll('[data-sb-oddsmode]').forEach((l) => l.classList.toggle('on', l === om));
       return;
     }
     const fmt2 = t.closest<HTMLElement>("[data-sb-fmt]");
@@ -2277,14 +2279,38 @@ export function initSports(ctx: SportsCtx) {
       oddsFmt = fmt2.dataset.sbFmt as OddsFmt;
       keep.set('fmt', oddsFmt);
       c.renderNav();
-      const sp = document.querySelector('[data-sb-setpop]');
-      if (sp) {
-        const w = document.createElement('div');
-        w.innerHTML = settingsPanel();
-        sp.replaceWith(w.firstElementChild!);
-      }
+      document.querySelectorAll('[data-sb-fmt]').forEach((b) => b.classList.toggle('on', b === fmt2));
       if (root?.isConnected) paint(false);
       if (document.querySelector('.bs-open, [data-bs-open-state]')) paintSlip();
+      return;
+    }
+    const tl = t.closest<HTMLElement>('[data-sb-tail]');
+    if (tl) {
+      e.preventDefault();
+      try {
+        const legs = JSON.parse(tl.dataset.sbTail!) as Pick[];
+        // today's prices: each leg takes its market's current price and line where the game is still on
+        const live = legs.filter((l) => {
+          const f = fixtureNow(l.fid);
+          if (f && f.status === 'final') return false;
+          const m = f?.markets.find((x) => x.id === l.mid);
+          const o = m?.outcomes.find((x) => x.id === `${l.mid}:${l.side}`);
+          if (o) {
+            l.price = o.price;
+            l.line = o.line;
+          }
+          return true;
+        });
+        if (!live.length) return c.toast('Those games have finished', 'info');
+        receipt = null;
+        slip = [...slip.filter((p) => !live.some((l) => l.key === p.key || (l.fid === p.fid && l.mid === p.mid))), ...live];
+        saveSlip();
+        openSlip();
+        bump();
+        c.toast(live.length === legs.length ? 'Bet added to your slip' : `${live.length} of ${legs.length} picks added: the rest have finished`, 'ok');
+      } catch {
+        /* a broken card */
+      }
       return;
     }
     if (t.closest('[data-sb-mybets]')) {

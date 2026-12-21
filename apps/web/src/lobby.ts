@@ -6537,6 +6537,7 @@ async function boot() {
   checkInOnLoad();
   initSports({
     shareBet,
+    modal: (html, opts) => modal(html, opts),
     openBets: () => {
       acct.filter.kind = 'sports';
       state.view = 'bets';

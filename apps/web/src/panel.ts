@@ -571,13 +571,18 @@ export function shareLevel(name: string, tier: string) {
 }
 
 /** a sports bet shared to chat: the slip as a card under the player's line */
-export function shareBet(b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string }) {
+export function shareBet(b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string; tail?: string }) {
   const me = c.me();
   const d = msgEl({ name: me.name, tier: me.tier, me: true, text: '' });
   if (!d) return;
   const card = document.createElement('div');
   card.className = 'xbt';
-  card.innerHTML = `<div class="xbt-h"><span class="xbt-ic">${b.mark}</span><b>${c.esc(b.title)}</b><em>${c.esc(b.odds)}</em></div><ul>${b.legs.map((l) => `<li>${c.esc(l)}</li>`).join('')}</ul><div class="xbt-f"><span>${c.esc(b.stake)} stake</span><b>To win ${c.esc(b.win)}</b></div>`;
+  if (b.tail) {
+    card.dataset.sbTail = b.tail;
+    card.setAttribute('role', 'button');
+    card.title = 'Add this bet to your slip';
+  }
+  card.innerHTML = `<div class="xbt-h"><span class="xbt-ic">${b.mark}</span><b>${c.esc(b.title)}</b><em>${c.esc(b.odds)}</em></div><ul>${b.legs.map((l) => `<li>${c.esc(l)}</li>`).join('')}</ul><div class="xbt-f"><span>${c.esc(b.stake)} stake</span><b>To win ${c.esc(b.win)}</b></div>${b.tail ? '<span class="xbt-tail">Tap to bet the same</span>' : ''}`;
   d.querySelector('.xm-l')?.after(card);
   post(d);
   openPanel('chat');
