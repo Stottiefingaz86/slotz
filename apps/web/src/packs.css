@@ -448,3 +448,10 @@ body.pk-lock { overflow: hidden; }
    transformed, rounded boxes) */
 .pk-res { clip-path: inset(0 round 26px); isolation: isolate; }
 .pk-res-art { border-radius: 26px 26px 0 0; }
+
+/* the shop: All / Casino / Sports, and a heading over each kind under All */
+.pk-shop .pk-kind { margin: 0 0 22px; }
+.pk-sec { margin: 6px 0 16px; font-size: 18px; font-weight: 800; }
+.pk-grid + .pk-sec { margin-top: 34px; }
+.pk-buy:disabled { opacity: .55; cursor: default; box-shadow: none; }
+.pk-qty button:disabled { cursor: default; }

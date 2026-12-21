@@ -909,11 +909,146 @@ export async function sell(o: Opened, btn?: HTMLButtonElement, after?: () => voi
 
 // ------------------------------------------------------------------ the packs page
 
+// ------------------------------------------------------------------ sports packs
+/** a sports pack's prize: a free bet (pays the profit only), a parlay boost or an odds boost */
+export interface SportPrize {
+  kind: 'freebet' | 'parlay' | 'odds';
+  /** dollars for a free bet, percent for a boost */
+  amount: number;
+  /** what it can go on */
+  scope: string;
+  /** the painted tile */
+  art: 'freebet' | 'parlay' | 'oddsboost' | 'nfl' | 'nba' | 'soccer';
+  /** a boost's limit, in words ("up to $50 extra") */
+  cap?: string;
+  tier: number;
+  chance: number;
+}
+export interface SportPack { id: string; name: string; label: string; blurb: string; color: string; price: number; prizes: SportPrize[] }
+/** the sports packs: shown in the shop now; buying opens when the server sells them */
+export const SPORT_PACKS: SportPack[] = [
+  { id: 'kickoff', name: 'Kick-Off', label: 'FREE BETS PACK', color: '#1fb57f', price: 5, blurb: 'A free bet for any sport, from $2 up to $50.', prizes: [
+    { kind: 'freebet', amount: 50, scope: 'Any sport', art: 'freebet', tier: 1, chance: 0.02 },
+    { kind: 'freebet', amount: 15, scope: 'Any sport', art: 'freebet', tier: 2, chance: 0.1 },
+    { kind: 'freebet', amount: 5, scope: 'Soccer', art: 'soccer', tier: 3, chance: 0.3 },
+    { kind: 'freebet', amount: 2, scope: 'Any sport', art: 'freebet', tier: 4, chance: 0.58 },
+  ] },
+  { id: 'parlay', name: 'Parlay Power', label: 'PARLAY BOOSTS PACK', color: '#2f8cff', price: 10, blurb: 'Boosts for parlays of 3 or more legs, +25% up to +200% on the profit.', prizes: [
+    { kind: 'parlay', amount: 200, scope: '3+ legs', cap: 'up to $100 extra', art: 'parlay', tier: 1, chance: 0.02 },
+    { kind: 'parlay', amount: 100, scope: '3+ legs', cap: 'up to $75 extra', art: 'parlay', tier: 2, chance: 0.1 },
+    { kind: 'parlay', amount: 50, scope: '3+ legs', cap: 'up to $50 extra', art: 'parlay', tier: 3, chance: 0.3 },
+    { kind: 'parlay', amount: 25, scope: '3+ legs', cap: 'up to $25 extra', art: 'parlay', tier: 4, chance: 0.58 },
+  ] },
+  { id: 'primetime', name: 'Primetime', label: 'NFL & NBA PACK', color: '#f97316', price: 20, blurb: 'NFL and NBA free bets, and an odds boost for one pick.', prizes: [
+    { kind: 'freebet', amount: 100, scope: 'NFL', art: 'nfl', tier: 1, chance: 0.02 },
+    { kind: 'odds', amount: 50, scope: 'NBA · one pick', cap: 'up to a $50 stake', art: 'oddsboost', tier: 2, chance: 0.1 },
+    { kind: 'freebet', amount: 10, scope: 'NFL', art: 'nfl', tier: 3, chance: 0.3 },
+    { kind: 'freebet', amount: 5, scope: 'NBA', art: 'nba', tier: 4, chance: 0.58 },
+  ] },
+  { id: 'biggame', name: 'Big Game', label: 'FREE BETS PACK', color: '#e8b13a', price: 50, blurb: 'Bigger free bets for any sport, up to $500.', prizes: [
+    { kind: 'freebet', amount: 500, scope: 'Any sport', art: 'freebet', tier: 1, chance: 0.02 },
+    { kind: 'freebet', amount: 150, scope: 'Any sport', art: 'freebet', tier: 2, chance: 0.08 },
+    { kind: 'freebet', amount: 50, scope: 'Any sport', art: 'freebet', tier: 3, chance: 0.3 },
+    { kind: 'freebet', amount: 20, scope: 'Any sport', art: 'freebet', tier: 4, chance: 0.6 },
+  ] },
+];
+/** the painted art: the pack, and each prize's tile (in packs/, as the casino packs' art) */
+const sportArt = (id: string) => new URL(`packs/sport-${id}.jpg`, document.baseURI).href;
+const prizeArt = (k: SportPrize['art']) => new URL(`packs/sport-prize-${k}.jpg`, document.baseURI).href;
+// until the painted art is in: a pack falls back to its drawn placeholder, a prize tile to plain
+if (typeof document !== 'undefined')
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !/\/packs\/sport-/.test(img.src) || !img.src.endsWith('.jpg')) return;
+    if (/sport-prize-/.test(img.src)) img.style.visibility = 'hidden';
+    else img.src = img.src.replace(/\.jpg$/, '.svg');
+  }, true);
+/** a sports pack as a shop pack, so it wears the same pouch, foil and price sticker */
+const asShop = (p: SportPack): ShopPack => ({ id: `sport-${p.id}`, name: p.name, label: p.label, blurb: p.blurb, art: sportArt(p.id), color: p.color, sellBack: 0, price: p.price, currency: 'USDT', rtp: 0, top: 0, prizes: [] });
+/** a prize in words: "$15 free bet", "+50% parlay boost", "+50% odds boost" */
+export const sportPrizeName = (x: SportPrize) => (x.kind === 'freebet' ? `$${x.amount} free bet` : `+${x.amount}% ${x.kind === 'parlay' ? 'parlay' : 'odds'} boost`);
+const sportPrizeKind = (x: SportPrize) => (x.kind === 'freebet' ? 'Free bet' : x.kind === 'parlay' ? 'Parlay boost' : 'Odds boost');
+function sportInside(x: SportPrize) {
+  const pct = `${Math.round(x.chance * 1000) / 10}%`;
+  const big = x.kind === 'freebet' ? `$${x.amount}` : `+${x.amount}%`;
+  return `<div class="pk-in t${x.tier}">
+    <div class="pk-in-art"><img src="${esc(prizeArt(x.art))}" alt="" loading="lazy"><span class="pk-in-odds">${pct}</span></div>
+    <span class="pk-in-k">${sportPrizeKind(x)} · ${esc(x.scope)}</span>
+    <b>${big} <em>${x.kind === 'freebet' ? 'free bet' : x.kind === 'parlay' ? 'on the profit' : 'on the price'}</em></b>
+    <span class="pk-in-v">${x.kind === 'freebet' ? `Profit only<small>lasts 7 days</small>` : `${esc(x.cap ?? '')}<small>lasts 7 days</small>`}</span>
+  </div>`;
+}
+function sportCard(p: SportPack) {
+  const s = asShop(p);
+  return `<button class="pk-card" data-open-spack="${esc(p.id)}" aria-label="${esc(p.name)} sports pack, $${p.price.toFixed(2)}">
+    ${packHtml(s, 'pk-sm')}
+    <span class="pk-kicker">Sports pack</span>
+    <b class="pk-name">${esc(p.name)}</b>
+    <span class="pk-price">${cash(p.price)}</span>
+  </button>`;
+}
+/** a sports pack's page: the same page as a casino pack's; buying opens once the server sells them */
+export function openSportPackPage(id: string) {
+  const p = SPORT_PACKS.find((x) => x.id === id);
+  if (!p) return;
+  const s = asShop(p);
+  const tiers = [1, 2, 3, 4]
+    .map((t) => {
+      const list = p.prizes.filter((x) => x.tier === t);
+      if (!list.length) return '';
+      const chance = list.reduce((a, x) => a + x.chance, 0);
+      return `<div class="pk-tier-h t${t}"><b>${TIER[t]}</b><span>${pctText(chance)}</span></div><div class="pk-ins">${list.map(sportInside).join('')}</div>`;
+    })
+    .join('');
+  const top = p.prizes.find((x) => x.tier === 1)!;
+  const others = SPORT_PACKS.map((x) => `<button class="pk-sw${x.id === p.id ? ' on' : ''}" data-sswitch="${esc(x.id)}" aria-label="${esc(x.name)}">${packHtml(asShop(x), 'pk-xs')}</button>`).join('');
+  const el = overlay(
+    `<div class="pk-page">
+      <section class="pk-hero">
+        <div class="pk-left">
+          <span class="pk-kicker">Sports pack</span>
+          <h2 class="pk-big">${esc(p.name)}</h2>
+          <div class="pk-per"><b>${cash(p.price)}</b><span>per pack</span></div>
+          <p class="pk-blurb">${esc(p.blurb)} Prizes wait in your betslip under Free bets &amp; boosts, ready to use on your next bet.</p>
+          <div class="pk-buyrow">
+            <div class="pk-qty" role="group" aria-label="How many packs">${[1, 2, 3, 4, 5].map((n) => `<button data-qty="${n}" class="${n === 1 ? 'on' : ''}" disabled>${n}</button>`).join('')}</div>
+            <button class="pk-buy" disabled>Coming soon</button>
+          </div>
+          <div class="pk-facts"><span>Top prize <b>${esc(sportPrizeName(top))}</b></span><span>Free bets pay <b>the profit</b></span><span>Provably fair</span></div>
+        </div>
+        <div class="pk-fan" data-fan>${fan(s, 1)}</div>
+      </section>
+      <section class="pk-switch"><h3>Switch packs</h3><div class="pk-sw-row">${others}</div></section>
+      <section class="pk-inside">
+        <h3>What's inside?</h3>
+        <p>Every pack holds one prize, picked provably fair. A <b>free bet</b> pays the profit if it wins, not the stake. A <b>boost</b> adds to a winning bet's profit, up to its limit. Prizes last 7 days.</p>
+        ${tiers}
+      </section>
+    </div>`,
+    p.color,
+  );
+  const top3 = el.querySelector<HTMLElement>('[data-fan] .pk');
+  if (top3) tilt(top3, 14);
+  el.querySelectorAll<HTMLButtonElement>('[data-sswitch]').forEach((b) => b.addEventListener('click', () => {
+    openSportPackPage(b.dataset.sswitch!);
+    ov?.scrollTo({ top: 0 });
+  }));
+}
+/** which packs the shop shows */
+let packKind: 'all' | 'casino' | 'sports' = 'all';
+export const setPackKind = (k: 'all' | 'casino' | 'sports') => (packKind = k);
+
 /** the shop grid; prizes you keep wait in Rewards (header gift), with Play and Sell */
 export function packsPage() {
+  const tabs = `<div class="ac-kind pk-kind" role="tablist" aria-label="Pack type">${([['all', 'All'], ['casino', 'Casino'], ['sports', 'Sports']] as const).map(([id, l]) => `<button role="tab" class="${packKind === id ? 'on' : ''}" aria-selected="${packKind === id}" data-pk-kind="${id}">${l}</button>`).join('')}</div>`;
+  const casino = packKind !== 'sports' ? shop.map(packCard).join('') : '';
+  const sports = packKind !== 'casino' ? SPORT_PACKS.map(sportCard).join('') : '';
+  const both = packKind === 'all';
   return `<section class="pk-shop">
-    <div class="pk-hero"><div><h2>Booster Packs</h2><p>Free spins, free bets, scratch cards and bonus rounds inside. Play your prize straight away, sell it back, or keep it in Rewards for later.</p></div></div>
-    <div class="pk-grid">${shop.map(packCard).join('')}</div>
+    <div class="pk-hero"><div><h2>Booster Packs</h2><p>${packKind === 'sports' ? 'Free bets and betslip boosts inside. Use your prize on your next bet, or keep it in the betslip for later.' : 'Free spins, free bets, scratch cards and bonus rounds inside. Play your prize straight away, sell it back, or keep it in Rewards for later.'}</p></div></div>
+    ${tabs}
+    ${both ? `<h3 class="pk-sec">Casino</h3>` : ''}${casino ? `<div class="pk-grid">${casino}</div>` : ''}
+    ${both ? `<h3 class="pk-sec">Sports</h3>` : ''}${sports ? `<div class="pk-grid">${sports}</div>` : ''}
   </section>`;
 }
 
@@ -933,6 +1068,22 @@ export function prizeRow(o: Opened) {
 
 /** clicks inside the lobby content that belong to packs; true if handled */
 export function packClick(t: HTMLElement) {
+  const sp = t.closest<HTMLElement>('[data-open-spack]');
+  if (sp) {
+    openSportPackPage(sp.dataset.openSpack!);
+    return true;
+  }
+  const kind = t.closest<HTMLElement>('[data-pk-kind]');
+  if (kind) {
+    packKind = kind.dataset.pkKind as typeof packKind;
+    const sec = kind.closest<HTMLElement>('.pk-shop');
+    if (sec) {
+      const host = sec.parentElement!;
+      sec.outerHTML = packsPage();
+      bindShop(host);
+    }
+    return true;
+  }
   const open = t.closest<HTMLElement>('[data-open-pack]');
   if (open) {
     openPackPage(open.dataset.openPack!);

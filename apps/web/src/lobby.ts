@@ -71,7 +71,7 @@ import { SOLAR } from './icons.solar';
 import { checkInAfterSignIn, checkInOnLoad, initCheckIn, openCheckIn } from './checkin.js';
 import { openWallet, setCashInfo, setWalletPayments, type CashInfo as WalletCashInfo, type WalletCtx } from './wallet.js';
 import type { Payment } from '../../../packages/platform/src/types.js';
-import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
+import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed, setPackKind } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
 import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, onThisSite, pct, setToastOverflow, toast, withBusy } from './ui.js';
 // more than two notifications at once fold into one card; its View opens Notifications
@@ -4119,7 +4119,7 @@ function renderContent() {
   // the pill for this page in view (the bar scrolls sideways)
   requestAnimationFrame(() => document.querySelector('.ptabs .on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' as ScrollBehavior }));
   document.body.classList.toggle('page-sports', !q && isSports(state.view));
-  document.body.classList.toggle('page-vip', !q && (isSports(state.view) || state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
+  document.body.classList.toggle('page-vip', !q && (isSports(state.view) || state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'packs' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
   if (!q && state.view === 'settings') {
     document.body.classList.add('page-vip');
     $('[data-content]').innerHTML = settingsPage();
@@ -6859,6 +6859,9 @@ async function boot() {
       current.close();
       navAway = false;
     }
+    // Booster Packs from the sports menu opens on the sports packs; from anywhere else, on all of them
+    const toPacks = t.closest<HTMLElement>('[data-view="packs"]');
+    if (toPacks) setPackKind(toPacks.hasAttribute('data-pk-sports') ? 'sports' : 'all');
     if (!t.closest('.pk-ov') && packClick(t)) return;
     if (t.closest('[data-site-pick]')) {
       e.preventDefault();
