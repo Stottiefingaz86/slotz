@@ -3331,7 +3331,7 @@ function landingPage() {
 /** Home's sports: a carousel of the trending games, or of popular parlays (empty, and filled in, while the board loads) */
 function sportsRow(kind: 'events' | 'parlays') {
   const inner = homeMix(kind);
-  const [title, icon, view] = kind === 'events' ? ['Trending events', 'fire', 'sports/trending'] : ['Popular parlays', 'parlay', 'sports/parlays'];
+  const [title, icon, view] = kind === 'events' ? ['Trending Events', 'fire', 'sports/trending'] : ['Popular Parlays', 'parlay', 'sports/parlays'];
   return `<section class="row sb sb-mix" data-row="sports-${kind}" data-sb-mix="${kind}"${inner ? '' : ' hidden'}>
     <div class="row-h"><h2><a class="row-link" href="${esc(urlOf(pathOf(view)))}" data-href="${esc(pathOf(view))}" data-view="${view}">${icon === 'parlay' ? parlayIcon() : svg(icon, 'ic row-ic')}${title}${svg('chev', 'ic row-chev')}</a></h2>
       <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div></div>

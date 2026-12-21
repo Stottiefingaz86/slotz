@@ -6744,8 +6744,8 @@ async function heroPage() {
     themes: ['Themes', 'Games grouped by theme, each opening its own page'],
     vip: ['VIP Club', 'The VIP tiers and the player’s progress'],
     rewards: ['Rewards we give you', 'Rakeback, Daily Race, tournaments and more, each opening its page'],
-    sportsEvents: ['Trending events', 'The sports games people are watching: each side’s chance, the chart and the prices'],
-    sportsParlays: ['Popular parlays', 'Ready-made sports parlays, added to the betslip in one tap'],
+    sportsEvents: ['Trending Events', 'The sports games people are watching: each side’s chance, the chart and the prices'],
+    sportsParlays: ['Popular Parlays', 'Ready-made sports parlays, added to the betslip in one tap'],
   };
   const DEF_SECS: HomeSec[] = [
     { kind: 'block', id: 'categories', on: true }, { kind: 'block', id: 'continue', on: true },
