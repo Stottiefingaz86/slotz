@@ -2061,3 +2061,25 @@ body.rail .sb-nsub { display: none; }
   .sb-rail .sb-trk > h3::after { margin-left: 10px; }
 }
 @container (max-width: 1039px) { .sb-rail [data-acc] > h3 small { margin-left: auto; } .sb-rail [data-acc] > h3:has(small)::after, .sb-rail [data-acc] > h3:has(.sb-trkb)::after { margin-left: 10px; } }
+.mk-gh { margin: 22px 0 10px; font-size: 18px; font-weight: 800; } .mk-gh:first-child { margin-top: 4px; }
+/* folding cards: the title opens and closes the body, smoothly */
+[data-fold] > header { cursor: pointer; user-select: none; }
+[data-fold] > header::after { content: ''; flex: none; width: 8px; height: 8px; margin-left: 14px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-135deg) translateY(-2px); transition: transform .25s; }
+[data-fold].shut > header::after { transform: rotate(45deg) translateY(-3px); }
+.mk > header > small { margin-left: auto; }
+.fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 300ms cubic-bezier(.2, .8, .2, 1), opacity 220ms; }
+.fold > .fold-in { min-height: 0; overflow: hidden; }
+[data-fold].shut > .fold { grid-template-rows: 0fr; opacity: 0; }
+.mk.shut > header { border-bottom-color: transparent; }
+.sb-sgps > header.fold-h { display: flex; align-items: center; }
+.sb-sgps > header.fold-h h3 { margin-bottom: 0; flex: 1; }
+.sb-sgps .fold-in > .sb-sgpg { margin-top: 10px; padding-bottom: 6px; }
+@media (prefers-reduced-motion: reduce) { .fold { transition: none; } }
+/* the market tabs scroll sideways: wheel, drag or swipe; the edges fade where there is more */
+.sb-views.sb-evv { overflow-x: auto; overscroll-behavior-x: contain; scroll-behavior: smooth; cursor: grab; }
+.sb-views.sb-evv.drag { cursor: grabbing; scroll-behavior: auto; }
+.sb-views.sb-evv.drag button { pointer-events: none; }
+.sb-views.sb-evv button.on::after { bottom: 0; }
+.sb-views.sb-evv.more-r { mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.sb-views.sb-evv.more-l { mask-image: linear-gradient(90deg, transparent, #000 56px); }
+.sb-views.sb-evv.more-l.more-r { mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent); }

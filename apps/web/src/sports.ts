@@ -1083,7 +1083,7 @@ function sgpIdeas(f: FeedFixture) {
       return `<article class="sb-sgpc"><header><span class="bs-sgpt">SGP</span><b>${c.esc(i.name)}</b><em>${asOdds(d)}</em></header><ul>${i.legs.map((l) => `<li><i></i>${c.esc(l.t)}</li>`).join('')}</ul><button type="button" class="sb-padd${on ? ' on' : ''}" data-sb-parlay="${c.esc(keys.join(','))}">${on ? `${c.svg('check')}Added` : `Add ${i.legs.length} legs`}</button></article>`;
     })
     .join('');
-  return cards ? `<section class="sb-sgps"><h3>Same game parlays <small>Pick two or more from this game and they price together</small></h3><div class="sb-sgpg">${cards}</div></section>` : '';
+  return cards ? foldable(`<section class="sb-sgps"><header class="fold-h"><h3>Same game parlays <small>Pick two or more from this game and they price together</small></h3></header><div class="sb-sgpg">${cards}</div></section>`, 'sgps') : '';
 }
 let trkMode: 'tracker' | 'stream' = 'tracker';
 /** esports: the map being played round by round; MMA: the round and its clock */
@@ -1947,7 +1947,49 @@ function myBetsPage() {
 /** the game page's side cards fold up when they stack under the page (narrow windows); the tracker starts open */
 const accOpen = new Set<string>(['trk']);
 const accify = (html: string, key: string) => html.replace('<section class="sb-rc', `<section data-acc="${key}" class="${accOpen.has(key) ? 'acc-open ' : ''}sb-rc`);
-let evGroup = 'popular';
+let evGroup = 'all';
+/** market tabs: show fades where there's more, turn the mouse wheel sideways, let a mouse drag them */
+function tabEdges(n: HTMLElement) {
+  n.classList.toggle('more-l', n.scrollLeft > 2);
+  n.classList.toggle('more-r', n.scrollLeft + n.clientWidth < n.scrollWidth - 2);
+}
+let tabsWired = false;
+function wireTabs() {
+  document.querySelectorAll<HTMLElement>('.sb-evv').forEach((n) => {
+    tabEdges(n);
+    const on = n.querySelector<HTMLElement>('button.on');
+    if (on && !n.dataset.seen) { n.dataset.seen = '1'; n.style.scrollBehavior = 'auto'; n.scrollLeft = Math.max(0, on.offsetLeft - 40); n.style.scrollBehavior = ''; tabEdges(n); }
+  });
+  if (tabsWired) return;
+  tabsWired = true;
+  document.addEventListener('scroll', (e) => { const n = e.target as HTMLElement; if (n.classList?.contains('sb-evv')) tabEdges(n); }, true);
+  document.addEventListener('wheel', (e) => {
+    const n = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-evv');
+    if (!n || n.scrollWidth <= n.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    n.scrollLeft += e.deltaY;
+  }, { passive: false });
+  let drag: { n: HTMLElement; x: number; l: number; moved: boolean } | null = null;
+  document.addEventListener('pointerdown', (e) => {
+    const n = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-evv');
+    if (!n || e.pointerType !== 'mouse' || n.scrollWidth <= n.clientWidth) return;
+    drag = { n, x: e.clientX, l: n.scrollLeft, moved: false };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    drag.moved = true;
+    drag.n.classList.add('drag');
+    drag.n.scrollLeft = drag.l - dx;
+  });
+  document.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    setTimeout(() => d.n.classList.remove('drag'), 0);
+  });
+}
 let evGroupFor = '';
 // ------------------------------------------------------------------ the game page's markets, like the demo: a row per choice with its chance and price
 const ladSel = new Map<string, number>();
@@ -1960,6 +2002,15 @@ const pctBig = (x: number) => `<span class="mk-c">${x < 0.01 ? '<1%' : pctOf(x)}
 function teamIn(f: FeedFixture, label: string) {
   return label === f.home.short || label === f.home.name ? f.home : label === f.away.short || label === f.away.name ? f.away : null;
 }
+const mkShut = new Set<string>();
+/** every card on the game page folds: tap its title; the body slides shut */
+function foldable(html: string, key: string) {
+  const shut = mkShut.has(key);
+  return html
+    .replace(/^<section class="([^"]*)"/, `<section data-fold="${c.esc(key)}" class="$1${shut ? ' shut' : ''}"`)
+    .replace('</header>', '</header><div class="fold"><div class="fold-in">')
+    .replace(/<\/section>$/, '</div></div></section>');
+}
 function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
   const done = new Set<string>();
   const out: string[] = [];
@@ -1968,8 +2019,8 @@ function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
       const key = `${m.ladder}|${m.name}`;
       if (done.has(key)) continue;
       done.add(key);
-      out.push(ladderBlock(f, ms.filter((x) => x.ladder === m.ladder && x.name === m.name), key));
-    } else out.push(marketBlock2(f, m));
+      out.push(foldable(ladderBlock(f, ms.filter((x) => x.ladder === m.ladder && x.name === m.name), key), `mk:${key}`));
+    } else out.push(foldable(marketBlock2(f, m), `mk:${m.name}`));
   }
   return out.join('');
 }
@@ -2032,15 +2083,17 @@ function eventPage(id: string) {
   const f = base;
   if (evGroupFor !== id) {
     evGroupFor = id;
-    evGroup = 'popular';
+    evGroup = 'all';
   }
   const lg = leagueOf(f.league);
   const d = ev?.detail;
-  const groups = d?.groups ?? [{ id: 'popular', name: 'Popular', markets: f.markets }];
+  const groups0 = d?.groups ?? [{ id: 'popular', name: 'Popular', markets: f.markets }];
+  // All first: every market on one page, under each group's name
+  const groups = groups0.length > 1 ? [{ id: 'all', name: 'All', markets: groups0.flatMap((x) => x.markets) }, ...groups0] : groups0;
   const g = groups.find((x) => x.id === evGroup) ?? groups[0]!;
   const markets = f.status === 'final'
     ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
-    : marketsHtml(f, g.markets);
+    : g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${marketsHtml(f, x.markets)}`).join('') : marketsHtml(f, g.markets);
   const pills = groups.length > 1 && f.status !== 'final' ? `<nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${x.markets.length}</small></button>`).join('')}</nav>` : '';
   const us = usStyle(f);
   const [l, r] = us ? [f.away, f.home] : [f.home, f.away];
@@ -2173,9 +2226,11 @@ function paint(refresh: boolean) {
   if (!refresh) {
     root.innerHTML = pageHtml(view);
     requestAnimationFrame(railEnds);
+    requestAnimationFrame(wireTabs);
     return;
   }
   // in place: each game card, the live count, the charts, the event page's markets
+  requestAnimationFrame(wireTabs);
   const byId = new Map(fixtures().map((f) => [f.id, f]));
   root.querySelectorAll<HTMLElement>('[data-sb-fx]').forEach((el) => {
     const f = events.get(el.dataset.sbFx!)?.fixture ?? byId.get(el.dataset.sbFx!);
@@ -2466,6 +2521,14 @@ export function initSports(ctx: SportsCtx) {
       sbSet.odds = om.dataset.sbOddsmode as OddsMode;
       saveSet();
       document.querySelectorAll('[data-sb-oddsmode]').forEach((l) => l.classList.toggle('on', l === om));
+      return;
+    }
+    const fh = t.closest<HTMLElement>('[data-fold] > header');
+    if (fh && !t.closest('button')) {
+      const sec = fh.parentElement!;
+      const k = sec.dataset.fold!;
+      mkShut.has(k) ? mkShut.delete(k) : mkShut.add(k);
+      sec.classList.toggle('shut', mkShut.has(k));
       return;
     }
     const ah = t.closest<HTMLElement>('[data-acc] > h3');
