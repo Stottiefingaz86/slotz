@@ -3742,7 +3742,7 @@ let walletAll = false;
 type ProfileView = Awaited<ReturnType<import('../../../packages/platform/src/platform.js').Platform['profile']>>;
 /** what an audit entry on a player means, in plain words */
 const P_ACTIONS: Record<string, string> = {
-  'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit', 'wallet.deposit': 'Deposit',
+  'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.sportsTestOn': 'Sports test account on', 'player.sportsTestOff': 'Sports test account off', 'sports.bet': 'Sports bet', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit', 'wallet.deposit': 'Deposit',
   'wallet.adjust': 'Balance adjusted', 'player.break': 'Took a break', 'player.breakEnded': 'Break ended early', 'player.gift': 'Gift given', 'player.message': 'Message sent', 'player.block': 'Blocked', 'player.unblock': 'Unblocked', 'player.note': 'Note added', 'player.tags': 'Tags changed',
   'player.kyc': 'KYC changed', 'profile.rebuild': 'Profile rebuilt from history',
   'player.tfaOn': 'Turned on two-factor', 'player.tfaOff': 'Turned off two-factor', 'player.unlock': 'Sign-in lock lifted', 'player.resetTfa': 'Two-factor removed by staff',
@@ -3977,6 +3977,7 @@ async function playerPage(id: string, tab = 'overview') {
         ${can('admins:write') && !p.deletedAt ? secRow('Delete player', 'Remove them from the back office, e.g. a test account. Their details are erased; money and play records stay, without a name. Their balance must be $0.', '<button class="btn ghost sm danger-t" data-pdel>Delete</button>') : ''}
         ${secRow('Email', p.email ? `${esc(p.email)} · ${d.security.verified ? 'confirmed' : 'not confirmed'}` : 'Visitor without an account.', '')}
         ${secRow('Mobile number', (p as Player & { phone?: string; phoneAt?: number }).phone ? `${esc((p as Player & { phone?: string }).phone!)}${(p as Player & { phoneAt?: number }).phoneAt ? ` · added ${ago((p as Player & { phoneAt?: number }).phoneAt!)}` : ''}` : 'Not added yet. Players are asked for it in their account (with a gift, if one is set in Promotions).', '')}
+        ${p.email ? secRow('Sports test account', p.test ? 'On: a staff test account, so it can bet its real balance in the Sports demo.' : (p as Player & { sportsTest?: boolean }).sportsTest ? 'On: can bet their real balance in the Sports demo (the PIN-gated sportsbook on the live site). Sports bets count toward races, raffle, VIP and missions like casino bets.' : 'Off: can open the Sports demo with the PIN but can’t place bets. Turn on to let them bet their real balance on the test games.', canW && !p.test ? `<button class="btn ${(p as Player & { sportsTest?: boolean }).sportsTest ? 'ghost' : 'gold'} sm" data-sportstest>${(p as Player & { sportsTest?: boolean }).sportsTest ? 'Turn off' : 'Turn on'}</button>` : '') : ''}
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
       </div>
     </section>`;
@@ -4094,6 +4095,16 @@ async function playerPage(id: string, tab = 'overview') {
   if (msgBox) void call<{ at: number; title: string; body: string; channels: string[]; by: string; email?: { status: string } }[]>('playerMessages', { id }).then((rows) => {
     msgBox.innerHTML = rows.length ? `<ul class="p3-notes">${rows.map((r) => `<li><small class="muted">${esc(r.by)} · ${dateTime(r.at)} · ${r.channels.map((c) => (c === 'site' ? 'On the site' : `Email${r.email?.status === 'queued' ? ' (queued)' : r.email?.status === 'failed' ? ' (didn’t send)' : r.email?.status === 'no-email' ? ' (no address)' : ''}`)).join(' + ')}</small><p><b>${esc(r.title)}</b><br>${esc(r.body)}</p></li>`).join('')}</ul>` : '<div class="empty small">No messages sent yet.</div>';
   }).catch(() => (msgBox.innerHTML = '<div class="empty small">Couldn’t load messages.</div>'));
+  $('[data-sportstest]')?.addEventListener('click', async () => {
+    const on = !(p as Player & { sportsTest?: boolean }).sportsTest;
+    try {
+      await call('setSportsTest', { id, on });
+      toast(on ? 'Can now bet real balance in the Sports demo' : 'Sports demo betting turned off', 'ok');
+      void playerPage(id, tab);
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
   $$('[data-chatmute]').forEach((cb) => cb.addEventListener('click', async () => {
     if ((p.chatMute?.until ?? 0) > Date.now()) {
       try {

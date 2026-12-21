@@ -231,7 +231,7 @@ const coinTags = (tags: readonly string[]) => {
 
 /** Originals where a free bet works: one bet settles the round */
 export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch', 'crash', 'chicken', 'coinflip'];
-export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary', 'reminders'] as const;
+export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary', 'reminders', 'sports'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
 /** Events an operator can subscribe a webhook to: the round server's, then the CRM's player events */
@@ -5708,7 +5708,7 @@ export class Platform {
   async myBets(operatorId: string, externalId: string, limit = 100) {
     const id = `${operatorId}:${externalId}`;
     const names = new Map((await this.games()).map((g) => [g.id, g.name]));
-    const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(1000, limit) })) as Round[];
+    const rounds = ((await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(1000, limit) })) as Round[]).filter((r) => r.gameId !== SPORTS_GAME_ID);
     // a free spin costs nothing: its multiplier is on the spin's value, and it says where the spin came from
     return rounds.map((r) => ({ id: r.id, sessionId: r.sessionId, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win,
       payoutX: r.freeRound && r.bet ? r.win / r.bet : r.payoutX, mode: r.mode, demo: r.playMode === 'fun' && !r.tournamentId, tournament: r.tournamentId, status: r.status,
@@ -11704,7 +11704,8 @@ export class Platform {
       this.store.list('rounds', { where: { status: 'open' } as Partial<Round>, limit, desc: false }),
       this.store.list('rounds', { where: { status: 'debited' } as Partial<Round>, limit, desc: false }),
     ]);
-    return [...open, ...debited].sort((a, b) => a.createdAt - b.createdAt).slice(0, limit);
+    // an open sports bet waits for its games, sometimes days: not an unfinished round (the sports job settles it)
+    return [...open, ...debited].filter((r) => r.gameId !== SPORTS_GAME_ID).sort((a, b) => a.createdAt - b.createdAt).slice(0, limit);
   }
 
   /** the session holding a multi-call round's state (its own, or the one a relaunch moved it to) */
@@ -12465,6 +12466,7 @@ export class Platform {
     try {
       if (name === 'retry') result = await this.retryPending({ force: actor !== 'system' });
       else if (name === 'recovery') result = await this.recoverRounds();
+      else if (name === 'sports') result = await this.sportsSettle();
       else if (name === 'reconcile') result = await this.reconcileDaily(actor === 'system' ? 'system:reconcile' : actor);
       else if (name === 'webhooks') result = await this.deliverHooks({ force: actor !== 'system' });
       else if (name === 'events') result = await this.purgeEvents();

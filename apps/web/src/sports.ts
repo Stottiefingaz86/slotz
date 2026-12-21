@@ -55,6 +55,9 @@ export interface SportsCtx {
   demo?: () => boolean;
   /** leave the demo: back to the Coming soon page */
   exitDemo?: () => void;
+  /** the player's wallet currency, and a nudge to re-read the balance after a bet moves money */
+  currency?: () => string;
+  balanceChanged?: () => void;
   /** open the account's My Bets on its Sports filter */
   openBets?: () => void;
   /** the site's confetti, bursting from an element */
@@ -343,6 +346,15 @@ function slipRoot() {
     }
     if (t.closest('[data-bs-place]')) {
       if (!signedInSb()) return c.signIn();
+      if (c.demo?.()) {
+        const btn = t.closest<HTMLElement>('[data-bs-place]')!;
+        void (async () => {
+          if (realOk === null) await checkReal();
+          if (!realMode()) return c.toast('Sports betting opens soon. Your picks are saved', 'info', { title: 'Sports demo' });
+          await placeReal(btn);
+        })();
+        return;
+      }
       if (!preview()) return c.toast('Placing bets arrives in the next sports update. Your picks are saved', 'info');
       const placed = placeSlip();
       if (placed) {
@@ -890,7 +902,7 @@ function trackerCard(f: FeedFixture, d: FeedDetail | null | undefined) {
   const plays = PLAYS[f.sport] ?? ['In play'];
   const what = plays[Math.floor(Math.random() * plays.length)]!;
   const field = trkMode === 'stream'
-    ? `<div class="sb-stream"><span>${PLAY}</span><b>Live stream</b><small>Streams start with the live data feed</small></div>`
+    ? `<div class="sb-stream"><button type="button" class="sb-fs" data-sb-fs aria-label="Full screen">${FS_SVG}</button><span>${PLAY}</span><b>Live stream</b><small>Streams start with the live data feed</small></div>`
     : duel
       ? duelTracker(f, d).field
       : `<div class="sb-trk-f" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg><i class="sb-trk-zone ${st!.side}"></i><i class="sb-trk-ball" style="left:${(st!.x / 300) * 100}%;top:${(st!.y / 180) * 100}%;--tc:${c.esc(team!.color)}"></i></div>`;
@@ -1611,6 +1623,93 @@ function myBets() {
 /** the local preview can't reach the back office, so bets there run against a play balance kept on this device */
 type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; status: 'open' | 'won' | 'lost' | 'push' | 'cashout'; settledAt?: number; paid: number; results: Record<string, string> };
 const preview = () => !!local;
+/**
+ * Real mode: the live site's demo, signed in to a sports test account. Bets go to the server and move the real
+ * balance; My Bets comes from the server. Anyone else in the demo can browse, and is told betting opens soon.
+ */
+let realOk: boolean | null = null;
+let realFor = '';
+async function checkReal() {
+  if (!c.demo?.() || !c.signedIn()) return (realOk = false);
+  try {
+    realOk = (await c.call<{ real: boolean }>('sportsAccess', {})).real;
+  } catch {
+    realOk = false;
+  }
+  return realOk;
+}
+const realMode = () => !!c.demo?.() && c.signedIn() && realOk === true;
+let realLoadedAt = 0;
+/** fetch the player's server bets; say so when one has settled since the last look, and move the balance */
+async function loadRealBets(quiet = false) {
+  if (!realMode()) return;
+  try {
+    const list = await c.call<Bet[]>('sportsMyBets', {});
+    const before = new Map(bets.map((b) => [b.id, b.status]));
+    let moved = false;
+    for (const b of list) {
+      const was = before.get(b.id);
+      if (!quiet && was === 'open' && b.status !== 'open') {
+        moved = true;
+        if (b.status === 'lost') c.toast(`${betName(b)} lost. Stake ${usd(b.stake)}`, 'info', { title: 'Bet settled', action: viewBet });
+        else if (b.status === 'won') c.toast(`${betName(b)} won ${usd(b.paid - b.stake)}. ${usd(b.paid)} paid to your balance`, 'ok', { title: 'Bet won', action: viewBet });
+        else if (b.status === 'push') c.toast(`${betName(b)} pushed: ${usd(b.stake)} back to your balance`, 'ok', { title: 'Bet settled', action: viewBet });
+      }
+    }
+    bets = list;
+    realLoadedAt = Date.now();
+    if (moved) c.balanceChanged?.();
+    if (document.querySelector('.sb-btab')) c.rerender?.();
+  } catch {
+    /* try again on the next tick */
+  }
+}
+/** place the slip on the server: the parlay (if staked) and each staked single; prices re-checked there */
+async function placeReal(btn: HTMLElement) {
+  type Req = { legs: Pick[]; stake: number };
+  const reqs: Req[] = [];
+  if (parlayOk() && stakeOf('parlay') > 0) reqs.push({ legs: slip, stake: stakeOf('parlay') });
+  for (const p of slip) if ((slip.length === 1 || !parlayOk() || stakeOf(p.key) > 0) && stakeOf(p.key) > 0) reqs.push({ legs: [p], stake: stakeOf(p.key) });
+  if (!reqs.length) return;
+  if (slip.some((p) => p.suspended)) return c.toast('A price is paused for a moment. Try again in a few seconds', 'info');
+  btn.setAttribute('disabled', '');
+  const placed: Bet[] = [];
+  try {
+    for (const r of reqs) {
+      const out = await c.call<{ placed: true; bet: Bet } | { placed: false; changed: { fid: string; mid: string; side: string; price: number }[] }>('sportsPlace', {
+        currency: c.currency?.() ?? 'USDT', stake: r.stake, accept: sbSet.odds, legs: r.legs.map((l) => ({ fid: l.fid, mid: l.mid, side: l.side, price: l.price })),
+      });
+      if (!out.placed) {
+        // prices moved and the player's setting doesn't take them: show the new ones in the slip to accept
+        for (const ch of out.changed) {
+          const p = slip.find((x) => x.fid === ch.fid && x.mid === ch.mid && x.side === ch.side);
+          if (p) {
+            p.was ??= p.price;
+            p.price = ch.price;
+          }
+        }
+        keep.set('slip', slip);
+        c.toast(placed.length ? 'Some bets were placed. Prices moved on the rest: check them and place again' : 'Prices moved: check them and place again', 'info');
+        break;
+      }
+      placed.push(out.bet);
+    }
+  } catch (e) {
+    c.toast(e instanceof Error ? e.message : 'That bet wasn’t placed', 'info');
+  } finally {
+    btn.removeAttribute('disabled');
+  }
+  if (placed.length) {
+    bets = [...placed, ...bets];
+    receipt = { bets: placed, reuse: slip.map((p) => ({ ...p })) };
+    const done = new Set(placed.flatMap((b) => b.legs.map((l) => l.key)));
+    slip = slip.filter((p) => !done.has(p.key));
+    stakes = {};
+    saveSlip();
+    c.balanceChanged?.();
+  }
+  paintSlip();
+}
 const signedInSb = () => preview() || c.signedIn();
 let pbal = keep.get<number>('pbal', 1000);
 let bets: Bet[] = keep.get<Bet[]>('bets', []);
@@ -1667,13 +1766,13 @@ const viewBet = { label: 'View bet', run: () => (c.openBets ? c.openBets() : c.g
 const SOON_MS = 15 * 60_000;
 const soonSaid = new Set<string>(keep.get<string[]>('soon', []));
 function startingSoon() {
-  if (!local) return;
-  const now = simNow();
+  if (!local && !realMode()) return;
+  const now = local ? simNow() : Date.now();
   for (const b of bets) {
     if (b.status !== 'open') continue;
     for (const l of b.legs) {
       if (soonSaid.has(l.fid)) continue;
-      const f = local.fixture(l.fid);
+      const f = local ? local.fixture(l.fid) : fixtureNow(l.fid);
       if (!f || f.status !== 'upcoming' || f.start - now > SOON_MS || f.start < now) continue;
       soonSaid.add(l.fid);
       keep.set('soon', [...soonSaid].slice(-200));
@@ -1683,7 +1782,23 @@ function startingSoon() {
   }
 }
 function settleBets() {
+  // the demo: (re)check who's signed in, and load their real bets when they may bet
+  if (c.demo?.()) {
+    const who = c.signedIn() ? 'in' : 'out';
+    if (who !== realFor) {
+      realFor = who;
+      realOk = null;
+      bets = [];
+      void checkReal().then((ok) => {
+        if (ok) void loadRealBets(true);
+      });
+    }
+  }
   startingSoon();
+  if (realMode()) {
+    if (Date.now() - realLoadedAt > 4500) void loadRealBets();
+    return;
+  }
   if (!local || !bets.some((b) => b.status === 'open')) return;
   let changed = false;
   for (const b of bets) {
@@ -1908,11 +2023,25 @@ function betCard3(b: Bet) {
     <footer><span><small>Stake</small><b>${usd(b.stake)}</b></span>${right}${cash}</footer>
     <div class="sb-b3m"><span>Bet ID ${betNo(b)}</span><span>${at}</span></div></article>`;
 }
+async function cashOutReal(b: Bet, v: number, from?: HTMLElement) {
+  try {
+    const r = await c.call<{ cashed: true; bet: Bet } | { cashed: false; value: number }>('sportsCashout', { betId: b.id, value: v });
+    if (!r.cashed) return c.toast(`The cash out value moved to ${usd(r.value)}. Tap again to take it`, 'info');
+    bets = bets.map((x) => (x.id === b.id ? r.bet : x));
+    if (from) c.confetti?.(from);
+    c.toast(`Cashed out ${usd(r.bet.paid)}`, 'ok');
+    c.balanceChanged?.();
+    c.rerender?.();
+  } catch (e) {
+    c.toast(e instanceof Error ? e.message : 'Cash out didn’t go through', 'info');
+  }
+}
 function cashOut(id: string, from?: HTMLElement) {
   const b = bets.find((x) => x.id === id);
   if (!b) return;
   const v = cashValue(b);
   if (v === null) return c.toast('Cash out is paused while a price updates', 'info');
+  if (realMode()) return void cashOutReal(b, v, from);
   b.status = 'cashout';
   b.paid = v;
   b.settledAt = Date.now();
@@ -1968,6 +2097,8 @@ function myBetsPage() {
 const accOpen = new Set<string>(['trk']);
 const accify = (html: string, key: string) => html.replace('<section class="sb-rc', `<section data-acc="${key}" class="${accOpen.has(key) ? 'acc-open ' : ''}sb-rc`);
 let evGroup = 'all';
+const FS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const FS_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 /** the game page's chance chart can be folded away; it stays folded on this device until opened again */
 let chartShut = keep.get<boolean>('chartShut', false);
 /** market tabs: show fades where there's more, turn the mouse wheel sideways, let a mouse drag them */
@@ -2152,7 +2283,7 @@ function eventPage(id: string) {
 // ------------------------------------------------------------------ loading and refreshing
 async function loadBoard() {
   if (loading) return loading;
-  loading = (local || SHIFT || c.demo?.() ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch(() => localBoard()))
+  loading = (local || SHIFT ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch(() => localBoard()))
     .then((b) => {
       board = b;
       for (const f of b.fixtures) {
@@ -2354,6 +2485,7 @@ export function render(v: string, el: HTMLElement) {
 
 export function initSports(ctx: SportsCtx) {
   c = ctx;
+  settleBets();
   // the menu's sport counts and live badge come from the board
   void loadBoard().then(() => c.renderNav());
   // fade the right column's edges only where there's more to scroll to
@@ -2549,6 +2681,18 @@ export function initSports(ctx: SportsCtx) {
       sbSet.odds = om.dataset.sbOddsmode as OddsMode;
       saveSet();
       document.querySelectorAll('[data-sb-oddsmode]').forEach((l) => l.classList.toggle('on', l === om));
+      return;
+    }
+    const fs = t.closest<HTMLElement>('[data-sb-fs]');
+    if (fs) {
+      // the stream full screen (the browser's own; Esc or the button again leaves it). iPhone Safari has no element full screen: fill the window instead
+      const box = fs.closest<HTMLElement>('.sb-stream')!;
+      const on = document.fullscreenElement === box || box.classList.contains('fs');
+      if (on) {
+        if (document.fullscreenElement) void document.exitFullscreen();
+        box.classList.remove('fs');
+      } else if (box.requestFullscreen) void box.requestFullscreen().catch(() => box.classList.add('fs'));
+      else box.classList.add('fs');
       return;
     }
     const cct = t.closest<HTMLElement>('[data-sb-cct]');

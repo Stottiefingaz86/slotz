@@ -2193,5 +2193,27 @@ body.rail .sb-nsub { display: none; }
 .sb-btx4 .sb-b3 > footer::before { content: ''; position: absolute; left: 18px; right: 18px; top: 0; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 7px, transparent 7px 13px); border-radius: 2px; }
 .sb-btx4 .sb-b3 { position: relative; }
 .sb-btx4 .sb-b3 > footer::after { content: ''; position: absolute; left: -9px; right: -9px; top: -8px; height: 18px; pointer-events: none;
-  background: radial-gradient(circle at 9px 9px, #0f1215 8.5px, transparent 9px) left / 18px 18px no-repeat, radial-gradient(circle at 9px 9px, #0f1215 8.5px, transparent 9px) right / 18px 18px no-repeat; }
+  background: radial-gradient(circle at 9px 9px, var(--bg) 8.5px, transparent 9px) left / 18px 18px no-repeat, radial-gradient(circle at 9px 9px, var(--bg) 8.5px, transparent 9px) right / 18px 18px no-repeat; }
 .sb-btx4 { overflow: hidden; }
+/* one fold control everywhere: a round chip with a chevron (down = folded, up = open), as on the chance chart */
+[data-fold] > header::after, .sb-rail [data-acc] > h3::after {
+  content: ''; flex: none; width: 34px; height: 34px; margin-left: 12px; border: 0 !important; border-radius: 999px;
+  background: rgba(255, 255, 255, .06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa4ae' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / 16px no-repeat;
+  transform: rotate(180deg); transition: transform .25s, background-color .15s;
+}
+[data-fold].shut > header::after, .sb-rail [data-acc]:not(.acc-open) > h3::after { transform: rotate(0deg); }
+[data-fold] > header:hover::after, .sb-rail [data-acc] > h3:hover::after { background-color: rgba(255, 255, 255, .1); }
+.sb-rail [data-acc].acc-open > h3::after { transform: rotate(180deg); }
+.sb-cct:focus { outline: 0; }
+.sb-cct:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, .45); }
+.sb-cc2:not(.shut) .sb-cct .ic { transform: rotate(-90deg); }
+.sb-cc2.shut .sb-cct .ic { transform: rotate(90deg); }
+@container (min-width: 1040px) { .sb-rail [data-acc] > h3::after { display: none !important; } }
+/* live stream: a full screen button in its corner */
+.sb-stream { position: relative; }
+.sb-fs { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); color: var(--text); cursor: pointer; transition: background-color .15s; }
+.sb-fs:hover { background: rgba(255, 255, 255, .14); }
+.sb-fs:focus { outline: 0; }
+.sb-fs svg { width: 16px; height: 16px; }
+.sb-stream:fullscreen, .sb-stream.fs { border-radius: 0; width: 100vw; height: 100vh; aspect-ratio: auto; background: #0d1013; }
+.sb-stream.fs { position: fixed; inset: 0; z-index: 9999; }

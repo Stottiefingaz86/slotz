@@ -6629,6 +6629,8 @@ async function boot() {
   checkInOnLoad();
   initSports({
     demo: () => !SB_LOCAL && sbDemo(),
+    currency: () => state.currency,
+    balanceChanged: () => void refreshBalance(),
     exitDemo: () => {
       try {
         localStorage.removeItem('smr.sb.demo');
