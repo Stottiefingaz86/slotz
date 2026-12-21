@@ -6761,3 +6761,9 @@ body.page-sports .m-backrow { display: none; }
 .sp-chart2 { isolation: isolate; overflow: hidden; }
 .sp-chart2::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: var(--bp-topo) center / cover no-repeat; opacity: 0.09;
   -webkit-mask-image: radial-gradient(ellipse 80% 90% at 20% 0%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); mask-image: radial-gradient(ellipse 80% 90% at 20% 0%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); }
+/* the contours, quieter, and lit where the pointer is (top left at rest); a soft glare follows it */
+.sp-chart2::before { opacity: 0.05; -webkit-mask-image: radial-gradient(circle 260px at var(--mx, 20%) var(--my, 0%), #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 100%); mask-image: radial-gradient(circle 260px at var(--mx, 20%) var(--my, 0%), #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 100%); transition: opacity 300ms; }
+.sp-chart2:hover::before { opacity: 0.08; }
+.sp-chart2::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity 300ms;
+  background: radial-gradient(circle 220px at var(--mx, 20%) var(--my, 0%), rgba(255, 255, 255, 0.06), transparent 70%); }
+.sp-chart2:hover::after { opacity: 1; }

@@ -2006,6 +2006,13 @@ function sportsPage() {
   </section>`;
 }
 function bindSports() {
+  // the chart card catches the light under the pointer (its contours and a soft glare), like the foil cards
+  const card = document.querySelector<HTMLElement>('.sp-chart2');
+  card?.addEventListener('pointermove', (e) => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+    card.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+  });
   // the preview chart moves on, and a bet streams up it every so often
   clearInterval(scTimer);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
