@@ -1568,3 +1568,6 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
 .sn-row[data-sb-settings] .ic { width: 20px; height: 20px; }
 .sb-sgp { font-size: 12px; letter-spacing: 0; font-weight: 700; padding: 0 6px 0 12px; height: 28px; }
 @container g2 (max-width: 420px) { .sb-g2h .sb-sgp { display: inline-flex; } }
+/* narrow cards use the team's short name (Spurs, Pelicans): whole words, never cut */
+@container g2 (max-width: 560px) { .sb-g2t .nm-l { display: none !important; } .sb-g2t .nm-s { display: inline !important; } }
+@container (max-width: 640px) { .sb-g2t .nm-l { display: none !important; } .sb-g2t .nm-s { display: inline !important; } }
