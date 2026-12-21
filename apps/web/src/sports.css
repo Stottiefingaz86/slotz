@@ -1916,3 +1916,26 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
   .sb-btl li.lg2 > .lg-r { grid-area: r; } .lg2-b { grid-area: b; } .lg2-st { grid-area: s; justify-self: start; } .lg2-o { grid-area: o; } .lg2-go, .sb-btl li.lg2 > span:last-child { grid-area: g; }
   .lg2-sgh em { margin-right: 32px; }
 }
+/* All Sports: one tidy card per sport, its leagues as even rows */
+.sb-allg2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.sb-as2 { border-radius: 18px; background: var(--card); box-shadow: var(--edge); overflow: hidden; }
+.sb-as2h { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 0; background: none; color: var(--text); font-family: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+.sb-as2h:hover { background: rgba(255, 255, 255, 0.03); }
+.sb-as2i { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: #262d34; }
+.sb-as2i .ic, .sb-as2i svg { width: 20px; height: 20px; }
+.sb-as2t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sb-as2t b { font-size: 16px; font-weight: 800; }
+.sb-as2t small { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.sb-as2t em { font-style: normal; color: #ff7a7b; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+.sb-as2t em i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.sb-as2h > .ic { width: 16px; height: 16px; color: var(--muted); }
+.sb-as2l { display: flex; flex-direction: column; padding: 0 8px 8px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.sb-as2r { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--text-2); font-family: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; transition: background .15s, color .15s; }
+.sb-as2r:first-child { margin-top: 6px; }
+.sb-as2r:hover { background: #20262c; color: var(--text); }
+.sb-as2r > span:not(.sb-flag) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-as2r .sb-flag { width: 20px; height: 15px; flex: none; }
+.sb-as2r .sb-flag svg { width: 20px; height: 15px; }
+.sb-as2r .sb-flag.sp svg { width: 15px; height: 15px; }
+.sb-as2r .lv { width: 6px; height: 6px; border-radius: 50%; background: #ff7a7b; flex: none; }
+.sb-as2r em { font-style: normal; font-size: 12.5px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }

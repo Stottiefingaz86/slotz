@@ -1592,10 +1592,11 @@ function groupByLeague(list: FeedFixture[]) {
   return (board?.leagues ?? []).map((l) => leagueBoard(l, list.filter((f) => f.league === l.id), 20)).join('');
 }
 function allPage() {
-  return `<header class="sb-ph">${c.svg('stack')}<h1>All Sports</h1></header><div class="sb-allg">${(board?.sports ?? [])
+  const lgOf = (sid: string) => (board?.leagues ?? []).filter((l) => l.sport === sid).sort((x, y) => y.live - x.live || y.games - x.games);
+  return `<header class="sb-ph">${c.svg('stack')}<h1>All Sports</h1></header><div class="sb-allg2">${(board?.sports ?? [])
     .map(
-      (s) => `<section class="sb-as"><button type="button" class="sb-ash" data-view="sports/${s.id}">${c.svg(SPORT_ICON[s.id]!)}<b>${c.esc(s.name)}</b><span>${s.games} games</span>${s.live ? `<span class="sb-live"><i></i>${s.live} live</span>` : ''}</button>
-      ${(board?.leagues ?? []).filter((l) => l.sport === s.id).map((l) => `<button type="button" class="sb-asl" data-view="sports/${s.id}/${l.id}"><span>${c.esc(l.name)}</span><small>${c.esc(l.country)}</small><em>${l.games}</em></button>`).join('')}</section>`,
+      (s) => `<section class="sb-as2"><button type="button" class="sb-as2h" data-view="sports/${s.id}"><span class="sb-as2i">${icon(SPORT_ICON[s.id]!)}</span><span class="sb-as2t"><b>${c.esc(s.name)}</b><small>${s.live ? `<em><i></i>${s.live} live</em> · ` : ''}${s.games} games</small></span>${c.svg('chev', 'ic')}</button>
+      <div class="sb-as2l">${lgOf(s.id).map((l) => `<button type="button" class="sb-as2r" data-view="sports/${s.id}/${l.id}">${leagueMark(l)}<span>${c.esc(l.name)}</span>${l.live ? '<i class="lv" aria-label="Live now"></i>' : ''}<em>${l.games}</em></button>`).join('')}</div></section>`,
     )
     .join('')}</div>`;
 }
