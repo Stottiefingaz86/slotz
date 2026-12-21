@@ -3404,10 +3404,12 @@ let shownView = '';
 let viewTrail: string[] = [];
 let goingBack = false;
 const NO_BACK = new Set(['start', 'home', 'bets', 'txs', 'settings']);
+const PHONE_MQ = matchMedia('(max-width: 767px)');
 function ensureBack() {
   const host = document.querySelector<HTMLElement>('[data-content]');
   if (!host) return;
-  const want = innerWidth < 768 && !NO_BACK.has(state.view) && !VIEWS.some((v) => v.id === state.view) && !state.q;
+  // matchMedia, not innerWidth: reading innerWidth makes the browser lay the page out again, and this runs on every change
+  const want = PHONE_MQ.matches && !NO_BACK.has(state.view) && !VIEWS.some((v) => v.id === state.view) && !state.q;
   const have = host.querySelector('.m-back');
   if (!want) return void have?.remove();
   if (have) return;
@@ -3423,7 +3425,12 @@ document.addEventListener('click', (e) => {
   state.view = prev;
   renderContent();
 });
-new MutationObserver(() => ensureBack()).observe(document.documentElement, { childList: true, subtree: true });
+let backQueued = false;
+new MutationObserver(() => {
+  if (backQueued) return;
+  backQueued = true;
+  requestAnimationFrame(() => ((backQueued = false), ensureBack()));
+}).observe(document.documentElement, { childList: true, subtree: true });
 /** tell the CRM what the player did on the page (page views, clicks): never waits, never fails loudly */
 function crm(type: 'page.viewed' | 'game.clicked' | 'promo.clicked', data: Record<string, string | number> = {}) {
   if (!state.player) return;
@@ -3608,7 +3615,23 @@ function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
   type Seg = { pts: ZP[]; w: number; a: number };
   type Strike = { segs: Seg[]; x: number; t: number; color: string };
   const strikes: Strike[] = [];
-  let W = 0, H = 0, dpr = 1, visible = true, last = performance.now(), next = 0.6;
+  let W = 0, H = 0, dpr = 1, visible = true, last = performance.now(), next = 0.6, raf = 0, wake = 0;
+  // the loop only runs while a bolt is on screen: between strikes it sleeps on a timer, so an idle card costs nothing
+  // (it used to redraw and measure the card 60 times a second, which kept phones busy and warm)
+  const run = () => {
+    if (raf || !card.isConnected) return;
+    clearTimeout(wake);
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  };
+  const sleep = (s: number) => {
+    clearTimeout(wake);
+    wake = window.setTimeout(() => ((next = 0), run()), Math.max(0, s) * 1000);
+  };
+  const ro = new ResizeObserver(() => (W = 0));
+  ro.observe(card);
+  const onVis = () => (card.isConnected ? !document.hidden && run() : document.removeEventListener('visibilitychange', onVis));
+  document.addEventListener('visibilitychange', onVis);
   const size = () => {
     const rc = card.getBoundingClientRect();
     dpr = Math.min(2, devicePixelRatio || 1);
@@ -3640,6 +3663,7 @@ function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
     const x = W * (look.zone[0] + Math.random() * (look.zone[1] - look.zone[0]));
     bolt({ x, y: -H * 0.02 }, Math.PI / 2 + (Math.random() - 0.5) * 0.45, H * (0.85 + Math.random() * 0.3), base, 1, 3);
     strikes.push({ segs, x, t: 0, color: look.colors[Math.floor(Math.random() * look.colors.length)]! });
+    run();
     flash.classList.remove('on', 'sheet');
     void flash.offsetWidth;
     flash.classList.add('on');
@@ -3647,7 +3671,10 @@ function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
   // the flicker: on, dip, on, dip, on, then a 0.55s fade (the same beats as the game)
   const flicker = (t: number) => (t < 0.05 ? 1 - (0.85 * t) / 0.05 : t < 0.09 ? 0.15 + (0.85 * (t - 0.05)) / 0.04 : t < 0.16 ? 1 - (0.7 * (t - 0.09)) / 0.07 : t < 0.2 ? 0.3 + (0.6 * (t - 0.16)) / 0.04 : t < 0.75 ? 0.9 * (1 - (t - 0.2) / 0.55) : 0);
   const cloud = (t: number) => (t < 0.06 ? 0.9 - (0.6 * t) / 0.06 : t < 0.11 ? 0.3 + (0.5 * (t - 0.06)) / 0.05 : t < 0.91 ? 0.8 * (1 - (t - 0.11) / 0.8) ** 2 : 0);
-  const io = new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting));
+  const io = new IntersectionObserver(([e]) => {
+    visible = !!e?.isIntersecting;
+    if (visible) run();
+  });
   io.observe(card);
   const path = (pts: ZP[]) => {
     ctx.beginPath();
@@ -3655,12 +3682,18 @@ function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
     for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j]!.x, pts[j]!.y);
   };
   const frame = (now: number) => {
-    if (!card.isConnected) return void io.disconnect();
-    requestAnimationFrame(frame);
+    raf = 0;
+    if (!card.isConnected) {
+      io.disconnect();
+      ro.disconnect();
+      clearTimeout(wake);
+      return;
+    }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    // off screen or in a background tab: stop; coming back on screen starts it again
     if (!visible || document.hidden) return;
-    if (!W || Math.abs(card.getBoundingClientRect().width - W) > 1) size();
+    if (!W) size();
     next -= dt;
     if (next <= 0) {
       if (Math.random() < look.sheet) {
@@ -3732,8 +3765,11 @@ function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
       }
     }
     ctx.globalAlpha = 1;
+    // keep going while a bolt is still fading; otherwise the canvas is clear, so sleep until the next strike
+    if (strikes.length) raf = requestAnimationFrame(frame);
+    else sleep(next);
   };
-  requestAnimationFrame(frame);
+  run();
 }
 /** start the storm on every boosted card on the page that hasn't got one yet */
 const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElement>('[data-storm="1"]').forEach((el) => stormOn(el));
@@ -4306,7 +4342,7 @@ const offscreen = 'IntersectionObserver' in window
   : null;
 function watchAnims() {
   if (!offscreen || !matchMedia('(max-width: 767px)').matches) return;
-  document.querySelectorAll('.tile, .gbn-card, .lp-cat, .ld-me, .vbn, .xr-card, .rtk, .sn-mission').forEach((el) => {
+  document.querySelectorAll('.tile, .gbn-card, .lp-cat, .ld-me, .vbn, .xr-card, .rtk, .sn-mission, .lp-sc, .sb-g, .sb-sbd, .sb-trk-f, .sb-bdfoil, .bs-tk, .pk').forEach((el) => {
     if ((el as HTMLElement).dataset.aw) return;
     (el as HTMLElement).dataset.aw = '1';
     offscreen.observe(el);

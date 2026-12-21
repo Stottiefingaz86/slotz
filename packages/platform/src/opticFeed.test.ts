@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { OpticFeed } from './opticFeed.js';
+import { OpticFeed, thinHist } from './opticFeed.js';
 import { Platform } from './platform.js';
 import { MemoryStore } from './store.js';
 import { decOf } from './sportsPricing.js';
@@ -55,6 +55,16 @@ describe('the OpticOdds feed', () => {
     expect(feed.fixtures().length).toBeGreaterThan(5);
   });
 
+  it('saves a light copy of a long history: first and newest points kept, the rest sampled', () => {
+    const h = Array.from({ length: 1500 }, (_, i) => ({ t: i * 1000, p: [0.123456 + i / 1e5, 0.876544 - i / 1e5] }));
+    const out = thinHist(h);
+    expect(out.length).toBeLessThanOrEqual(300);
+    expect(out[0]!.t).toBe(0);
+    expect(out[out.length - 1]!.t).toBe(1499 * 1000);
+    expect(out.every((x, i) => i === 0 || x.t > out[i - 1]!.t)).toBe(true);
+    expect(out[0]!.p[0]).toBe(0.1235);
+    expect(thinHist(h.slice(0, 10)).length).toBe(10);
+  });
   it('keeps each game\'s price history across a restart (Top movers and the charts)', async () => {
     let now = Date.parse('2026-12-21T15:00:00Z');
     const o = fakeOptic();

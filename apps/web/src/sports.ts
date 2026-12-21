@@ -1559,6 +1559,7 @@ function sportRail(current: string) {
     .join('')}</nav><button type="button" class="sb-sra r" data-sb-rs="1" aria-label="Scroll right">${c.svg('chev')}</button></div>`;
 }
 /** the sports rail sticks under the site header once the page scrolls to it, and tightens to a single slim row */
+let stuckQueued = false;
 function railStuck() {
   // the sports rail, and a game page's market tabs: both stick under the header, and let go back at the top
   document.querySelectorAll<HTMLElement>('.sb-srw, .sb-evw').forEach((w) => {
@@ -3104,7 +3105,13 @@ export function initSports(ctx: SportsCtx) {
     const r = e.target instanceof HTMLElement && e.target.classList.contains('sb-rail') ? e.target : null;
     if (r) railFade(r);
   }, true);
-  new MutationObserver(() => document.querySelectorAll<HTMLElement>('.sb-rail').forEach(railFade)).observe(document.body, { childList: true, subtree: true });
+  // live pages change the page several times a second (clocks, prices): measure once a frame at most, not on every change
+  let fadeQueued = false;
+  new MutationObserver(() => {
+    if (fadeQueued) return;
+    fadeQueued = true;
+    requestAnimationFrame(() => ((fadeQueued = false), document.querySelectorAll<HTMLElement>('.sb-rail').forEach(railFade)));
+  }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
     if (!t.matches?.('[data-sb-pq]')) return;
@@ -3577,8 +3584,12 @@ export function initSports(ctx: SportsCtx) {
     if (cw) chartHover(cw, e.clientX);
   }, { passive: true });
   document.addEventListener('scroll', (e) => {
+    // at most once a frame: scroll fires far more often than the screen draws, and each check measures the page
     if ((e.target as HTMLElement).classList?.contains('sb-srail')) railEnds();
-    else railStuck();
+    else if (!stuckQueued) {
+      stuckQueued = true;
+      requestAnimationFrame(() => ((stuckQueued = false), railStuck()));
+    }
   }, { capture: true, passive: true });
   window.addEventListener('resize', railEnds);
   setInterval(trackTick, 1600);

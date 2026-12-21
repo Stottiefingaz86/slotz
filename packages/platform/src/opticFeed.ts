@@ -225,6 +225,18 @@ function liveOf(res: Raw | undefined, sport: SportId, fx: Raw): FeedDetail['live
 const HEADLINE_FUTURE = /champion|winner|super bowl|stanley cup|world series|mvp|most valuable|rookie of the year|top (goal)?scorer|golden boot|conference|division|relegat|top 4|playoffs/i;
 const PERIODS: Partial<Record<SportId, number>> = { basketball: 4, football: 4, hockey: 3, baseball: 9, soccer: 2, mma: 3 };
 
+/** a game's history kept small for saving: the newest 150 points as they are, the rest sampled evenly down to 150
+ *  (the first is always kept, so the chart still starts where it did), chances rounded to 4 places */
+export function thinHist(h: FeedHistory[], max = 300): FeedHistory[] {
+  let out = h;
+  if (h.length > max) {
+    const recent = h.slice(-max / 2), old = h.slice(0, h.length - max / 2), n = max / 2;
+    const picked: FeedHistory[] = [];
+    for (let i = 0; i < n; i++) picked.push(old[Math.floor((i * (old.length - 1)) / Math.max(1, n - 1))]!);
+    out = [...new Set(picked), ...recent];
+  }
+  return out.map((x) => ({ t: x.t, p: x.p.map((v) => Math.round(v * 1e4) / 1e4) }));
+}
 export class OpticFeed {
   private leagues = new Map<string, OpticLeague>(); // OpticOdds league id → ours
   private fx = new Map<string, Raw>(); // OpticOdds fixtures by id
@@ -794,12 +806,14 @@ export class OpticFeed {
     if (!keep || this.histSaving || !this.histDirty.size || this.now() - this.histSavedAt < 120_000) return;
     this.histSaving = true;
     this.histSavedAt = this.now();
-    const ids = [...this.histDirty];
-    this.histDirty.clear();
+    // a light copy, a few games at a time: whole 1,500-point histories for every live game every two minutes made
+    // big writes (and big bursts of memory) on a small server; the chart and Top movers only need the shape
+    const ids = [...this.histDirty].slice(0, 60);
+    for (const id of ids) this.histDirty.delete(id);
     try {
       for (const id of ids) {
         const h = this.hist.get(id);
-        if (h?.length) await keep.save(id, h).catch(() => this.histDirty.add(id));
+        if (h?.length) await keep.save(id, thinHist(h)).catch(() => this.histDirty.add(id));
       }
     } finally {
       this.histSaving = false;

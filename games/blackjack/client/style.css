@@ -473,3 +473,11 @@ tr.empty td { text-align: center; color: var(--sm-muted); padding: 24px; border:
   .embedded .gb { height: 36px; min-width: 36px; padding: 0 8px; border-radius: 10px; }
   .embedded .gb .ic { width: 18px; height: 18px; }
 }
+
+/* phones: the last results stand in a short column down the left edge, clear of the dealer's cards (they used to run
+   across the top and sit under them); the dealer's hand is kept inside the gap (table.ts avail) */
+@media (max-width: 619px) {
+  .recent { flex-direction: column; left: 10px; gap: 5px; }
+  .recent .chip { width: 42px; height: 24px; font-size: 10.5px; border-radius: 8px; }
+  .recent .chip:nth-child(n+6) { display: none; }
+}

@@ -89,7 +89,9 @@ export class Table {
   }
   /** room a hand may take across the felt */
   private avail(seat: Seat) {
-    if (seat === 'd' || this.hands.length < 2) return this.w * (this.narrow ? 0.86 : 0.7);
+    // on a phone the last results run down the left edge (style.css), so the dealer's hand keeps clear of them
+    if (seat === 'd') return this.narrow ? this.w - 2 * 60 : this.w * 0.7;
+    if (this.hands.length < 2) return this.w * (this.narrow ? 0.86 : 0.7);
     return this.w * (this.narrow ? 0.47 : 0.36);
   }
   /** cards sit side by side (a small gap) and the hand shrinks to fit; past 72% they start to overlap */
