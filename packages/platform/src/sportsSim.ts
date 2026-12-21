@@ -715,7 +715,7 @@ export class SimFeed {
     const t = this.now(), m = MODELS[g.league.sport];
     const out: FeedHistory[] = [];
     const end = Math.min(t, g.start + lengthOf(m));
-    for (let s = Math.max(g.start - DAY, t - DAY); s < Math.min(end, g.start); s += 15 * 60_000) out.push({ t: s, p: linesAt(g, s, 0, { home: 0, away: 0 }).win });
+    for (let s = Math.min(g.start, t) - DAY; s < Math.min(end, g.start, t); s += 15 * 60_000) out.push({ t: s, p: linesAt(g, s, 0, { home: 0, away: 0 }).win });
     for (let s = g.start; s <= end; s += 2 * 60_000) {
       const c = gameClock(m, g.league.sport, g.start, s);
       out.push({ t: s, p: c.f >= 1 ? fixtureOf(g, s + 60_000).chance : linesAt(g, s, c.f, scoreAt(g, c.f)).win });
