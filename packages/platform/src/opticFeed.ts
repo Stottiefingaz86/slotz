@@ -35,8 +35,9 @@ export const OPTIC_LEAGUES: OpticLeague[] = [
 ];
 
 /** the price book (sharp, margin swapped for ours) and the depth book (props, as offered) */
-export interface OpticFeedOpts { book: string; depth: string; margin: number }
+export interface OpticFeedOpts { book: string; depth: string; margin: number; /** prices from OpticOdds Copilot (our own configs: sources, margin), taken as they come */ copilot?: boolean }
 export const OPTIC_DEFAULTS: OpticFeedOpts = { book: 'Pinnacle', depth: 'DraftKings', margin: 0.045 };
+export const OPTIC_COPILOT: OpticFeedOpts = { book: 'Copilot', depth: 'Copilot', margin: 0, copilot: true };
 
 const MAIN_MARKETS = ['moneyline', 'point_spread', 'total_points', 'total_goals', 'total_runs', 'run_line', 'puck_line', 'asian_handicap', 'both_teams_to_score'];
 const isSpread = (m: string) => /^(point_spread|run_line|puck_line|asian_handicap)$/.test(m);
@@ -143,6 +144,13 @@ export class OpticFeed {
   private async oddsFor(ids: string[], markets?: string[]) {
     const rows: Raw[] = [];
     for (const b of this.batches(ids, 5)) {
+      if (this.opts.copilot) {
+        // Copilot: our own prices (set up in OpticOdds → Copilot → Configurations); the rows carry no sportsbook, so we name it
+        const params: [string, string][] = [...b.map((id) => ['fixture_id', id] as [string, string]), ...(markets ?? []).map((m) => ['market', m] as [string, string])];
+        const got = await this.call('/copilot/fixtures/odds', params);
+        rows.push(...got.map((fx) => ({ ...fx, odds: (Array.isArray(fx.odds) ? fx.odds : []).map((o: Raw) => ({ ...o, sportsbook: 'Copilot' })) })));
+        continue;
+      }
       const params: [string, string][] = [...b.map((id) => ['fixture_id', id] as [string, string]), ['sportsbook', this.opts.book], ['sportsbook', this.opts.depth], ...(markets ?? []).map((m) => ['market', m] as [string, string])];
       rows.push(...(await this.call('/fixtures/odds', params)));
     }
@@ -245,7 +253,7 @@ export class OpticFeed {
       const b = book.filter((x) => x.market_id === mid);
       return b.length ? { rows: b, sharp: true } : { rows: rows.filter((x) => x.sportsbook === this.opts.depth && x.market_id === mid), sharp: false };
     };
-    const priced = (xs: Raw[], sharp: boolean) => (sharp ? reprice(xs.map((x) => Number(x.price)), this.opts.margin) : xs.map((x) => asIs(Number(x.price))));
+    const priced = (xs: Raw[], sharp: boolean) => (sharp && !this.opts.copilot ? reprice(xs.map((x) => Number(x.price)), this.opts.margin) : xs.map((x) => asIs(Number(x.price))));
     const board: FeedMarket[] = [];
     const alts: FeedMarket[] = [];
     let chance: number[] = [];
@@ -393,7 +401,7 @@ export class OpticFeed {
       const ou = xs.every((x) => x.selection_line === 'over' || x.selection_line === 'under');
       const mk = (key: string, name: string, list: Raw[], shape: FeedMarket['shape'], kind: string): FeedMarket | null => {
         if (!list.length) return null;
-        const pr = sharp && list.length >= 2 && list.length <= 3 ? reprice(list.map((x) => Number(x.price)), this.opts.margin) : list.map((x) => asIs(Number(x.price)));
+        const pr = sharp && !this.opts.copilot && list.length >= 2 && list.length <= 3 ? reprice(list.map((x) => Number(x.price)), this.opts.margin) : list.map((x) => asIs(Number(x.price)));
         const id = `o_${slug(key)}`;
         return { id, kind, name, shape, suspended: f.status === 'final', outcomes: list.map((x, i) => ({ id: `${id}:${slug(x.selection_line ? `${x.selection_line}` : x.normalized_selection ?? x.name)}${list.filter((y) => slug(y.selection_line ?? y.normalized_selection ?? y.name) === slug(x.selection_line ?? x.normalized_selection ?? x.name)).length > 1 ? `_${i}` : ''}`, label: ou ? (x.selection_line === 'over' ? 'Over' : 'Under') : String(x.selection || x.name), ...(x.points != null ? { line: Number(x.points) } : {}), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) };
       };

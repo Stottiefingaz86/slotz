@@ -1,5 +1,5 @@
 import { OpticOdds } from './optic.js';
-import { OpticFeed } from './opticFeed.js';
+import { OPTIC_COPILOT, OPTIC_DEFAULTS, OpticFeed } from './opticFeed.js';
 import { moneyLabel } from './moneyNames.js';
 import { CHANNELS, channelName, channelOf } from './channels.js';
 import { rowAt, type BookSource } from './books.js';
@@ -134,7 +134,7 @@ export interface PlatformDeps {
   /** staff must use a second factor (2-step code or passkey) to use the back office */
   requireStaffMfa?: boolean;
   /** OpticOdds (sports data): the host's OPTICODDS_API_KEY. Unset: Sports stays coming soon */
-  opticOdds?: { key?: string; base?: string };
+  opticOdds?: { key?: string; base?: string; /** "copilot": prices from OpticOdds Copilot; otherwise Pinnacle with our margin */ source?: string };
   /** a local test server (TEST_TOOLS=on): back office tools that bend time, like drawing the raffle now. Never on a public server. */
   testTools?: boolean;
 }
@@ -606,7 +606,7 @@ export class Platform {
   }
 
   private fetchImpl: typeof fetch;
-  private opticCfg: { key?: string; base?: string };
+  private opticCfg: { key?: string; base?: string; source?: string };
 
   // ------------------------------------------------------------------ webhooks
 
@@ -2994,7 +2994,7 @@ export class Platform {
   private liveFeed?: OpticFeed;
   /** the feed the board reads: OpticOdds once its key is set on the server, the simulation until then */
   private sportsFeedNow(): SimFeed | OpticFeed {
-    if (this.opticCfg.key) return (this.liveFeed ??= new OpticFeed((path, params) => this.optic().raw(path, params), () => this.now()));
+    if (this.opticCfg.key) return (this.liveFeed ??= new OpticFeed((path, params) => this.optic().raw(path, params), () => this.now(), this.opticCfg.source === 'copilot' ? OPTIC_COPILOT : OPTIC_DEFAULTS));
     // showcase: one game in each main league is always in play, so the demo always has live betting to try
     return (this.simFeed ??= new SimFeed(() => this.now(), { showcase: true }));
   }
