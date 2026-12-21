@@ -2127,3 +2127,19 @@ body.rail .sb-nsub { display: none; }
 .lg-sb2 .lg-sbc { margin: 0; font-size: 12px; }
 .lg-sbt span { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; overflow-wrap: anywhere; line-height: 1.2; } @container (max-width: 520px) { .lg-sb2 { gap: 8px; padding: 12px 10px; } .lg-sbm > b { font-size: 28px; gap: 8px; } }
 .lg-sbt .sb-bd { white-space: nowrap !important; overflow-wrap: normal !important; font-size: 10px !important; max-width: none; line-height: 1; font-weight: 800; }
+/* bet legs, take 4: one compact line under the pick: CAR 0 – 14 CHI · clock */
+.lg-s3 { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.lg-s3t { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.lg-s3t.me { color: var(--text); }
+.lg-s3t .sb-bd { width: 18px; height: 18px; font-size: 6px; box-shadow: none; }
+.lg-s3 > b { display: inline-flex; align-items: center; gap: 6px; font-size: 17px; line-height: 1; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.lg-s3 > b em { font-style: normal; }
+.lg-s3 > b em.lo { color: var(--text-2); }
+.lg-s3 > b i { font-style: normal; color: var(--muted); font-weight: 600; font-size: 13px; }
+.lg-s3 .lg-sbc { margin: 0 0 0 4px; font-size: 12px; }
+.lg-s3.live .lg-sbc { color: #ff7a7b; }
+.lg-s3.live .lg-sbc > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: sb-beat 1.6s ease-in-out infinite; }
+.sb-b3l li:has(.lg-s3) { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; }
+.lg-b small .lg-sbc { display: inline-flex; margin-left: 10px; font-size: 12px; vertical-align: 1px; }
+.lg-b small .lg-sbc.live { color: #ff7a7b; }
+.lg-b small .lg-sbc.live > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: sb-beat 1.6s ease-in-out infinite; }

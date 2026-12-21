@@ -1890,13 +1890,14 @@ function betCard3(b: Bet) {
       const [ta, tb] = f ? (f.sport === 'soccer' ? [f.home, f.away] : [f.away, f.home]) : [null, null];
       // live or finished: a scoreboard under the pick, both teams with their badge, the score big on the right
       const pickedSide = (t: FeedFixture['home']) => l.label.startsWith(t.short) || l.label.startsWith(t.name);
-      const sbTeam = (t: FeedFixture['home']) => `<div class="lg-sbt${pickedSide(t) ? ' me' : ''}">${badge(t)}<span>${c.esc(t.short)}</span></div>`;
+      const sbTeam = (t: FeedFixture['home']) => `<span class="lg-s3t${pickedSide(t) ? ' me' : ''}">${badge(t)}${c.esc(t.abbr)}</span>`;
       const board = f && x !== null && (f.status === 'live' || f.status === 'final')
-        ? `<div class="lg-sb2${f.status === 'live' ? ' live' : ''}">${sbTeam(ta!)}<div class="lg-sbm"><b><em${x < y! ? ' class="lo"' : ''}>${x}</em><i>-</i><em${y! < x ? ' class="lo"' : ''}>${y}</em></b><span class="lg-sbc">${f.status === 'live' ? '<i></i>' : ''}${c.esc(f.clock ?? (f.status === 'live' ? 'Live' : 'Final'))}</span></div>${sbTeam(tb!)}</div>`
+        ? `<div class="lg-s3${f.status === 'live' ? ' live' : ''}">${sbTeam(ta!)}<b><em${x < y! ? ' class="lo"' : ''}>${x}</em><i>–</i><em${y! < x ? ' class="lo"' : ''}>${y}</em></b>${sbTeam(tb!)}</div>`
         : '';
+      const clockTag = board ? `<span class="lg-sbc${f!.status === 'live' ? ' live' : ''}">${f!.status === 'live' ? '<i></i>' : ''}${c.esc(f!.clock ?? (f!.status === 'live' ? 'Live' : 'Final'))}</span>` : '';
       const where = board ? '' : l.start ? `<span class="lg-st">${c.esc(when(l.start))}</span>` : '';
       const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : r === 'push' ? '–' : '';
-      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)}${board ? '' : ` · ${c.esc(l.match)}`}</small>${board}</div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
+      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)}${board ? clockTag : ` · ${c.esc(l.match)}`}</small>${board}</div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
     })
     .join('');
   const win = b.stake * b.dec - b.stake;
