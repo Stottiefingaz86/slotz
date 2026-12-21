@@ -187,6 +187,7 @@ describe('futures', () => {
           { id: 'a', sportsbook: 'DraftKings', market: 'Championship Winner', name: 'Cleveland Cavaliers', selection: 'Cleveland Cavaliers', normalized_selection: 'cleveland_cavaliers', price: 450 },
           { id: 'b', sportsbook: 'DraftKings', market: 'Championship Winner', name: 'Oklahoma City Thunder', selection: 'Oklahoma City Thunder', normalized_selection: 'oklahoma_city_thunder', price: 250 },
           { id: 'c', sportsbook: 'DraftKings', market: 'Championship Winner', name: 'New York Knicks', selection: 'New York Knicks', normalized_selection: 'new_york_knicks', price: 900 },
+          { id: 'd', sportsbook: 'DraftKings', market: 'Championship Winner', name: 'New York Knicks /// Cleveland Cavaliers', selection: 'New York Knicks /// Cleveland Cavaliers', normalized_selection: 'nyk_cle', price: 2500 },
         ] }];
       if (path === '/grader/futures') return [{ result: params.some(([k, v]) => k === 'name' && v === 'Oklahoma City Thunder') ? 'Won' : 'Pending' }];
       return base(path, params);
@@ -196,7 +197,11 @@ describe('futures', () => {
     await feed.extrasDone();
     const fu = feed.futures();
     expect(fu).toHaveLength(1);
-    expect(fu[0]!.outcomes.map((o) => o.label)).toEqual(['Oklahoma City Thunder', 'Cleveland Cavaliers', 'New York Knicks']);
+    expect(fu[0]!.outcomes.map((o) => o.label)).toEqual(['Oklahoma City Thunder', 'Cleveland Cavaliers', 'New York Knicks', 'New York Knicks /// Cleveland Cavaliers']);
+    // an exacta: both teams, each with its own logo
+    const ex = fu[0]!.outcomes[3]!;
+    expect([ex.team.name, ex.pair?.name]).toEqual(['New York Knicks', 'Cleveland Cavaliers']);
+    expect(ex.team.logo && ex.pair?.logo).toBeTruthy();
     expect(fu[0]!.outcomes[1]!.team.logo).toBeTruthy(); // the logo from the games on the board
     expect(await feed.grade(fu[0]!.id, fu[0]!.outcomes[0]!.ref!)).toBe('won');
     expect(await feed.grade(fu[0]!.id, fu[0]!.outcomes[1]!.ref!)).toBe(null);

@@ -2445,3 +2445,29 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-shirt .b { fill: var(--tc); stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; stroke-linejoin: round; }
 .sb-shirt .n { fill: none; stroke: rgba(0, 0, 0, 0.28); stroke-width: 1.4; stroke-linecap: round; }
 .sb-shirt text { font-family: inherit; font-weight: 800; text-anchor: middle; letter-spacing: -.04em; }
+
+/* an exacta: both teams' badges, overlapped */
+.sb-fpair { display: inline-flex; flex: none; }
+.sb-fpair .sb-bd + .sb-bd { margin-left: -8px; box-shadow: 0 0 0 2px var(--s1); }
+
+/* a pick that isn't a team: grey, a fine foil rim, foil initials */
+.sb-bd.sb-bdfoil { position: relative; background: #2a2f36; box-shadow: none; font-size: 9px; letter-spacing: .02em; }
+.sb-bd.sb-bdfoil::before { content: ''; position: absolute; inset: 0; border-radius: 50%; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(246, 248, 250, .55), rgba(169, 179, 189, .15) 40%, hsl(195 70% 82% / .35) 60%, hsl(275 60% 84% / .3) 75%, rgba(223, 228, 233, .5));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.sb-bd.sb-bdfoil b { font-weight: 800; background: linear-gradient(110deg, #c3ccd5 0%, #f6f8fa 16%, #a9b3bd 30%, #eef1f4 42%, hsl(195 70% 82%) 52%, hsl(275 60% 84%) 60%, hsl(40 80% 84%) 67%, #f3f5f7 76%, #b3bcc5 90%, #dfe4e9 100%); background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sb-foiltext 7s ease-in-out var(--ad, 0s) infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .sb-bd.sb-bdfoil b { animation: none; } }
+
+/* the sports rail stays put under the site header while the page scrolls; once stuck it's one slim row */
+.sb-srw { position: sticky; top: var(--hdr-h, 64px); z-index: 12; background: var(--bg, #0e1318); }
+.sb-srw.stuck { margin-inline: -4px; padding-inline: 4px; border-bottom: 1px solid var(--line); }
+.sb-srw.stuck .sb-srail { margin-top: 0; padding: 8px 0; border-bottom: 0; gap: 4px; }
+.sb-srw.stuck .sb-si { flex-direction: row; width: auto; gap: 8px; padding: 8px 14px; border-radius: 12px; font-size: 13px; }
+.sb-srw.stuck .sb-sic { width: 20px; height: 20px; }
+.sb-srw.stuck .sb-sic svg { width: 20px; height: 20px; }
+.sb-srw.stuck .sb-sic em { transform: scale(.8); transform-origin: top right; }
+.sb-srw.stuck .sb-sra { top: 50%; }
+.sb-srw.stuck .sb-sra { margin-top: -18px; }
+.sb-srw.stuck .sb-sic em { top: -7px; right: -11px; }
+.sb-srw.stuck .sb-si:has(.sb-sic em) { gap: 16px; }

@@ -912,8 +912,9 @@ export class OpticFeed {
   futures(): FeedFuture[] {
     const out: FeedFuture[] = [];
     // team logos and colours from the games on the board, by name
-    const known = new Map<string, Raw>();
+    const known = new Map<string, Raw>(this.teamsSeen);
     for (const r of this.fx.values()) for (const c of [r.home_competitors?.[0], r.away_competitors?.[0]]) if (c?.name) known.set(String(c.name).toLowerCase(), c);
+    for (const [k, c] of known) this.teamsSeen.set(k, c);
     for (const [fid, x] of this.futs) {
       const l = this.leagues.get(String(x.f.league?.id ?? x.f.league ?? ''));
       if (!l || !x.odds.length) continue;
@@ -939,9 +940,12 @@ export class OpticFeed {
             ? tn
               ? teamOf(known.get(tn.toLowerCase()) ?? who?.teamRaw ?? { name: tn }, l.sport, tn)
               : { ...teamOf({ name }, l.sport, name), color: '#3a3f4a' }
-            : teamOf(known.get(name.toLowerCase()) ?? { name }, l.sport, name);
+            : teamOf(known.get(name.split(/\s*\/{2,}\s*/)[0]!.toLowerCase()) ?? { name: name.split(/\s*\/{2,}\s*/)[0] }, l.sport, name.split(/\s*\/{2,}\s*/)[0]!);
+          // an exacta ("San Francisco 49ers /// Buffalo Bills"): the winner, then the team it beats
+          const two = name.split(/\s*\/{2,}\s*/);
+          const pair = !o.player_id && two.length === 2 ? teamOf(known.get(two[1]!.toLowerCase()) ?? { name: two[1] }, l.sport, two[1]!) : undefined;
           const player = o.player_id ? { ...(who?.num ? { num: who.num } : {}), ...(who?.pos ? { pos: who.pos } : {}) } : undefined;
-          return { id: `fut:${slug(String(o.normalized_selection ?? name))}`, label: name, ...pr[i]!, team, ...(player ? { player } : {}), move: 0, ref: JSON.stringify({ fut: 1, s: l.sport, l: l.optic, t: String(tid), m: o.market ?? x.f.name, n: o.name, ...(o.player_id ? { p: o.player_id } : {}) }) } as FeedFuture['outcomes'][number];
+          return { id: `fut:${slug(String(o.normalized_selection ?? name))}`, label: name, ...pr[i]!, team, ...(player ? { player } : {}), ...(pair ? { pair } : {}), ...(!o.player_id && !pair && !team.logo && !colorOf(l.sport, team.name, team.abbr).short ? { plain: true } : {}), move: 0, ref: JSON.stringify({ fut: 1, s: l.sport, l: l.optic, t: String(tid), m: o.market ?? x.f.name, n: o.name, ...(o.player_id ? { p: o.player_id } : {}) }) } as FeedFuture['outcomes'][number];
         })
         .sort((a, b) => a.dec - b.dec)
         .slice(0, 60);
@@ -952,6 +956,8 @@ export class OpticFeed {
   /** each league's futures list (every 6 hours) and the headline ones' odds (every 30 minutes) */
   private futs = new Map<string, { at: number; f: Raw; odds: Raw[] }>();
   private futListAt = new Map<string, number>();
+  /** every team seen on the board since the server started (logos for futures' teams not playing this week) */
+  private teamsSeen = new Map<string, Raw>();
   private async syncFutures() {
     const t = this.now();
     for (const l of this.leagues.values()) {

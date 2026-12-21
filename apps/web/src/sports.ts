@@ -180,10 +180,16 @@ function shirt(o: FeedFuture['outcomes'][number], size = '') {
   return `<span class="sb-shirt ${size}" style="--tc:${c.esc(col)}" aria-hidden="true"><svg viewBox="0 0 32 32"><path class="b" d="M11 3.5 6.2 5.6 2 11.2l4.6 3.6 1.9-1.9V28.5h15V12.9l1.9 1.9 4.6-3.6-4.2-5.6L21 3.5c-.6 2.2-2.6 3.6-5 3.6s-4.4-1.4-5-3.6Z"/><path class="n" d="M11 3.5c.6 2.2 2.6 3.6 5 3.6s4.4-1.4 5-3.6"/>${num ? `<text x="16" y="21.6" fill="${ink}" font-size="${num.length > 1 ? 9.5 : 11}">${c.esc(num)}</text>` : ''}</svg></span>`;
 }
 /** an outright row's mark: a player's shirt, or a team's badge */
-const futMark = (o: FeedFuture['outcomes'][number], size = '') => (o.player ? shirt(o, size) : badge(o.team, size));
+const futMark = (o: FeedFuture['outcomes'][number], size = '') => (o.player ? shirt(o, size) : o.pair ? `<span class="sb-rb sb-fpair">${badge(o.team, size)}${badge(o.pair, size)}</span>` : o.plain ? foilMark(o.label, size) : badge(o.team, size));
+/** a pick that isn't a team (a division, a conference…): grey with foil initials ("NFC West" → NW) */
+function foilMark(name: string, size = '') {
+  const w = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
+  const ini = (w.length > 1 ? w.slice(0, 3).map((x) => x[0]).join('') : (w[0] ?? '?').slice(0, 3)).toUpperCase();
+  return `<span class="sb-bd sb-bdfoil ${size}" aria-hidden="true"><b style="${foilAt(7)}">${c.esc(ini)}</b></span>`;
+}
 /** the name an outright row shows: the player (his team underneath on the full list), or the team */
-const futName = (o: FeedFuture['outcomes'][number]) => (o.player ? o.label : o.team.name);
-const futNoun = (fu: FeedFuture) => (fu.outcomes.some((o) => o.player) ? 'players' : 'teams');
+const futName = (o: FeedFuture['outcomes'][number]) => (o.player ? o.label : o.pair ? `${o.team.short} over ${o.pair.short}` : o.team.name);
+const futNoun = (fu: FeedFuture) => (fu.outcomes.some((o) => o.player) ? 'players' : fu.outcomes.some((o) => o.pair || o.plain) ? 'picks' : 'teams');
 const leagueOf = (id: string) => board?.leagues.find((l) => l.id === id);
 const sportOf = (id: string) => board?.sports.find((s) => s.id === id);
 const fixtures = () => board?.fixtures ?? [];
@@ -813,8 +819,9 @@ function boostCard(b: FeedBoost) {
 /** ready-made parlays from the board: today's favourites, the closest calls, an underdog trio */
 type Parlay = { id: string; name: string; legs: { f: FeedFixture; o: FeedOutcome; mid: string }[] };
 function parlaysOf(sport?: string, league?: string): Parlay[] {
-  const fs = fixtures().filter((f) => f.status === 'upcoming' && (!sport || f.sport === sport) && (!league || f.league === league) && f.start - simNow() < 48 * 3_600_000);
   const winOf = (f: FeedFixture) => f.markets.find((m) => m.id === 'ml' || m.id === '1x2');
+  // only games with a winner price to pick (a game with just a spread can't be a leg here)
+  const fs = fixtures().filter((f) => f.status === 'upcoming' && (!sport || f.sport === sport) && (!league || f.league === league) && f.start - simNow() < 48 * 3_600_000 && (winOf(f)?.outcomes.filter((o) => !o.id.endsWith(':d')).length ?? 0) >= 2);
   const legs = (pick: (f: FeedFixture) => FeedOutcome | undefined, list: FeedFixture[]) => list.map((f) => ({ f, o: pick(f)!, mid: winOf(f)?.id ?? 'ml' })).filter((l) => l.o);
   const sides = (f: FeedFixture) => [...(winOf(f)?.outcomes ?? [])].filter((o) => !o.id.endsWith(':d'));
   const fav = (f: FeedFixture) => sides(f).sort((a, b) => b.chance - a.chance)[0];
@@ -826,7 +833,7 @@ function parlaysOf(sport?: string, league?: string): Parlay[] {
   if (close.length >= 3) out.push({ id: 'close', name: 'Coin-flip trio', legs: legs(fav, close.slice(0, 3)) });
   const dogs = fs.filter((f) => { const o = dog(f); return !!o && o.price >= 120 && o.price <= 260; });
   if (dogs.length >= 3) out.push({ id: 'dogs', name: 'Underdogs bite', legs: legs(dog, dogs.slice(0, 3)) });
-  return out;
+  return out.filter((p) => p.legs.length >= 2);
 }
 function parlayCard(p: Parlay) {
   const d = p.legs.reduce((a, l) => a * l.o.dec, 1);
@@ -1362,7 +1369,7 @@ function futureCard(fu: FeedFuture, limit = 4) {
     .map((o) => {
       const k = pickKey(fu.id, o.id);
       const mv = Math.round(o.move * 1000) / 10;
-      return `<div class="sb-fr">${futMark(o, 'sm')}<span class="sb-fn">${c.esc(o.player ? o.label : o.team.short)}</span>${Math.abs(mv) >= 0.1 ? `<span class="sb-fm ${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} ${Math.abs(mv).toFixed(1)}</span>` : ''}${oddsFmt === 'percent' ? '' : `<span class="sb-fp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span>`}<button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
+      return `<div class="sb-fr">${futMark(o, 'sm')}<span class="sb-fn">${c.esc(o.player || o.pair ? futName(o) : o.team.short)}</span>${Math.abs(mv) >= 0.1 ? `<span class="sb-fm ${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} ${Math.abs(mv).toFixed(1)}</span>` : ''}${oddsFmt === 'percent' ? '' : `<span class="sb-fp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span>`}<button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
     })
     .join('');
   return `<article class="sb-fut sb-lit" data-sb-fut="${c.esc(fu.id)}"><header>${lg ? `<button type="button" class="sb-fh sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.short)}</button>` : `<span class="sb-fh">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<b>${c.esc(fu.name)}</b></header><div class="sb-frs">${rows}</div>${fu.outcomes.length > limit ? `<button type="button" class="sb-fall" data-sb-fut-all="${c.esc(fu.id)}">All ${fu.outcomes.length} ${futNoun(fu)}${c.svg('chev', 'ic')}</button>` : ''}</article>`;
@@ -1412,6 +1419,17 @@ function sportRail(current: string) {
   return `<div class="sb-srw"><button type="button" class="sb-sra l" data-sb-rs="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-srail" aria-label="Sports">${items
     .map((it) => `<button type="button" class="sb-si${current === it.v || current.startsWith(`${it.v}/`) ? ' on' : ''}" data-view="${it.v}"><span class="sb-sic">${icon(it.icon)}${it.n ? `<em>${it.n}</em>` : ''}</span><span>${c.esc(it.label)}</span></button>`)
     .join('')}</nav><button type="button" class="sb-sra r" data-sb-rs="1" aria-label="Scroll right">${c.svg('chev')}</button></div>`;
+}
+/** the sports rail sticks under the site header once the page scrolls to it, and tightens to a single slim row */
+function railStuck() {
+  const w = document.querySelector<HTMLElement>('.sb-srw');
+  if (!w) return;
+  const top = parseFloat(getComputedStyle(w).top) || 0;
+  const stuck = w.getBoundingClientRect().top <= top + 0.5 && window.scrollY > 0;
+  if (stuck !== w.classList.contains('stuck')) {
+    w.classList.toggle('stuck', stuck);
+    requestAnimationFrame(() => (railEnds(), railStuck()));
+  }
 }
 /** which ends of the sports rail have more to show */
 function railEnds() {
@@ -3396,6 +3414,7 @@ export function initSports(ctx: SportsCtx) {
   }, { passive: true });
   document.addEventListener('scroll', (e) => {
     if ((e.target as HTMLElement).classList?.contains('sb-srail')) railEnds();
+    else railStuck();
   }, { capture: true, passive: true });
   window.addEventListener('resize', railEnds);
   setInterval(trackTick, 1600);
