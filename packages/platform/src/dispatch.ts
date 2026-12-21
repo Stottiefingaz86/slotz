@@ -110,6 +110,9 @@ const lobby: Record<string, Handler> = {
   passkeyLoginOptions: (p, _a, c) => p.passkeyLoginOptions(c.meta),
   passkeyLogin: (p, a, c) => p.passkeyLogin(HOUSE, a.response, c.meta),
   setName: (p, a) => p.setPlayerName(HOUSE, String(a.playerId), String(a.name ?? '')),
+  // Sports (coming soon): the waitlist
+  sportsInfo: (p, a) => p.sportsInfo(HOUSE, a.playerId ? String(a.playerId) : undefined),
+  sportsNotify: (p, a) => p.sportsNotify(HOUSE, String(a.playerId)),
   nameFree: async (p, a) => ({ free: await p.nameFree(HOUSE, String(a.name ?? ''), `${HOUSE}:${a.playerId}`) }),
   security: (p, a, c) => p.securityInfo(`${HOUSE}:${a.playerId}`, c.token),
   securityAlertsSeen: (p, a) => p.securityAlertsSeen(`${HOUSE}:${a.playerId}`),

@@ -14,6 +14,8 @@ import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../pack
 import '@fontsource-variable/montserrat';
 // the display face for boost multipliers (×2, ×10): only loaded where it's used
 import '@fontsource-variable/unbounded/wght.css';
+// the Sports page's headline: a condensed, slanted sports face
+import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './lobby.css';
 import './replay.css';
 import { recordStage, type RoundRec } from './replay.js';
@@ -449,7 +451,7 @@ function inView(g: LobbyGame, v: string) {
       return g.tags.includes(v);
   }
 }
-const PAGE_LABEL: Record<string, string> = { trending: 'Trending Games', tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', raffle: 'Weekly Raffle', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
+const PAGE_LABEL: Record<string, string> = { sports: 'Sports', trending: 'Trending Games', tournaments: 'Tournaments', promos: 'Promotions', races: 'Races', challenges: 'Challenges', raffle: 'Weekly Raffle', vip: 'VIP Club', refer: 'Refer-A-Friend', settings: 'Settings', packs: 'Booster Packs' };
 const viewLabel = (v: string): string => PAGE_LABEL[v] ?? (v.startsWith('theme-') ? (THEMES.find((t) => `theme-${t.key}` === v)?.name ?? 'Games') : v === 'start' ? 'Home' : v === 'packs' ? 'Booster Packs' : v === 'favourites' ? 'Favourites' : v === 'recent' ? 'Continue Playing' : v === 'bets' ? 'My Bets' : v === 'txs' ? 'Transactions' : VIEWS.find((x) => x.id === v)?.label ?? 'Games');
 const viewIcon = (v: string) => (v === 'favourites' ? 'heart' : v === 'recent' ? 'resume' : v === 'trending' ? 'spark' : VIEWS.find((x) => x.id === v)?.icon ?? 'seven');
 
@@ -612,7 +614,7 @@ function shell() {
       <div class="sn-cluster">
         <button class="sn-btn" data-nav-root aria-label="Home" data-tip="Home">${svg('home')}<span class="sn-bl">Home</span></button>
         <button class="sn-btn" data-nav-casino aria-label="Casino" data-tip="Casino">${svg('slots')}<span class="sn-bl">Casino</span></button>
-        <button class="sn-btn" data-nav-promos aria-label="Promotions" data-tip="Promotions">${svg('promos')}<span class="sn-bl">Promotions</span></button>
+        <button class="sn-btn" data-view="sports" aria-label="Sports" data-tip="Go to Sports">${svg('sports')}<span class="sn-bl">Sports</span></button>
       </div>
     </div>
     <button class="sn-search" data-search aria-label="Search ${esc(state.studio)}">${svg('search')}<span>Search ${esc(state.studio)}</span></button>
@@ -638,12 +640,13 @@ function shell() {
   </nav>`;
 }
 
-type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean; /** not open yet: a Soon tag, can't be tapped */ soon?: boolean } | { section: string } | { last: true };
+type NavRow = { label: string; icon: string; view?: string; act?: string; href?: string; chev?: boolean; ext?: boolean; /** not open yet: a Soon tag, can't be tapped */ soon?: boolean; /** a small tag after the name (Sports: Soon), still tappable */ tag?: string } | { section: string } | { last: true };
 const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] }> = {
   root: {
     title: 'Home',
     rows: [
       { label: 'Casino', icon: 'slots', act: 'nav-casino', chev: true },
+      { label: 'Sports', icon: 'sports', view: 'sports', tag: 'Soon' },
       { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
@@ -693,7 +696,7 @@ function renderNav() {
       if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
       // the VIP Club waits for its art (?missions previews it)
       if ('last' in r) return lastRow();
-      const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.act === 'xp-open="chat"' ? onlineBadge() : ''}${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
+      const inner = `${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span>${r.tag ? `<span class="soon-tag">${esc(r.tag)}</span>` : ''}${r.act === 'xp-open="chat"' ? onlineBadge() : ''}${r.chev ? svg('chev', 'ic sn-chev') : r.ext ? svg('ext', 'ic sn-chev') : ''}`;
       if (r.soon) return `<span class="sn-row is-soon" aria-disabled="true">${svg(r.icon)}<span class="sn-t">${esc(r.label)}</span><span class="soon-tag">Soon</span></span>`;
       const attrs = `class="sn-row" data-tip="${esc(r.label)}"`;
       if (r.href) return `<a ${attrs} href="${esc(r.href)}">${inner}</a>`;
@@ -750,9 +753,10 @@ function navFor(view: string): 'root' | 'casino' | 'promos' {
 /** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
 function navChrome() {
   navFade();
-  $('[data-nav-root]').classList.toggle('on', state.nav === 'root');
+  $('[data-nav-root]').classList.toggle('on', state.nav === 'root' && state.view !== 'sports');
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
-  $('.sn-cluster [data-nav-promos]').classList.toggle('on', state.nav === 'promos');
+  // Promotions left the top row (it's in the menu below): Home, Casino and Sports up there
+  document.querySelector('.sn-cluster [data-nav-promos]')?.classList.toggle('on', state.nav === 'promos');
   document.body.classList.toggle('rail', state.rail);
   const t = $('[data-nav-toggle]');
   t.dataset.tip = state.rail ? 'Expand' : 'Collapse';
@@ -1915,6 +1919,145 @@ function promosPage(id: string) {
     </div>
     <div class="pc2-grid">${rest.map(card).join('')}</div>
   </section>`;
+}
+
+// ------------------------------------------------------------------ Sports: coming soon
+/** how markets will look (a preview, clearly marked): Polymarket-style, the chance drifting as if live */
+const SP_MARKETS = [
+  { sport: 'football', tag: 'Football · Sunday night', q: 'Over 47.5 total points?', p: 58, live: 'Q4 2:14' },
+  { sport: 'sports', tag: 'Basketball · Game 7', q: 'Home team wins by 5+?', p: 46 },
+  { sport: 'hockey', tag: 'Hockey · Rivalry night', q: 'Goes to overtime?', p: 24 },
+];
+// the US audience first: football, basketball, baseball, hockey
+const SP_SPORTS: [icon: string, name: string, hue: string][] = [
+  ['football', 'Football', '#f59e0b'], ['sports', 'Basketball', '#fb923c'], ['baseball', 'Baseball', '#fca5a5'], ['hockey', 'Hockey', '#7dd3fc'], ['soccer', 'Soccer', '#34d399'],
+  ['mma', 'MMA', '#f87171'], ['tennis', 'Tennis', '#d9f99d'], ['motorsport', 'Racing', '#facc15'], ['esports', 'Esports', '#c4b5fd'], ['cricket', 'Cricket', '#86efac'],
+];
+/** an American football field from above (120 × 53⅓ yards), tilted back in CSS so it sits in perspective under the lights */
+function spField() {
+  const lines: string[] = [];
+  // mowing stripes every 5 yards, the end zones hatched
+  for (let k = 0; k < 20; k++) if (k % 2) lines.push(`<rect x="${100 + k * 50}" y="0" width="50" height="533" class="mow"/>`);
+  lines.push('<rect x="0" y="0" width="100" height="533" class="ez"/><rect x="1100" y="0" width="100" height="533" class="ez"/>');
+  for (let k = 0; k <= 20; k++) lines.push(`<path d="M${100 + k * 50} 0 V533" class="${k % 2 ? 'yd5' : 'yd'}"/>`);
+  const nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
+  const txt = nums.map((n, i) => `<text x="${200 + i * 100}" y="104" class="num">${n}</text><text x="${200 + i * 100}" y="429" class="num" transform="rotate(180 ${200 + i * 100} 429)">${n}</text>`).join('');
+  return `<svg class="sp-field" viewBox="0 0 1200 533" preserveAspectRatio="xMidYMid slice"><rect x="0" y="0" width="1200" height="533" class="edge"/>${lines.join('')}${txt}</svg>`;
+}
+let sportsState: { waiting: number; me: boolean } | null = null;
+/** the live card's chance over time (the chart): starts with a believable history ending at its chance */
+const spHist: number[] = (() => {
+  const out: number[] = [];
+  let v = 44;
+  for (let i = 0; i < 36; i++) {
+    v = Math.max(20, Math.min(80, v + Math.round((Math.sin(i * 0.7) + (Math.random() - 0.45)) * 3)));
+    out.push(v);
+  }
+  out[out.length - 1] = SP_MARKETS[0]!.p;
+  return out;
+})();
+const spY = (p: number) => (64 - (p / 100) * 64 * 1.6 + 18).toFixed(1);
+function spPath(h: number[], area = false) {
+  const step = 300 / (h.length - 1);
+  const pts = h.map((p, i) => `${(i * step).toFixed(1)},${spY(p)}`);
+  return area ? `M0,64 L${pts.join(' L')} L300,64 Z` : `M${pts.join(' L')}`;
+}
+let spTimer = 0;
+/** Kalshi-style prices: what a Yes (or No) costs in cents, a cent of spread on each side */
+const spOdds = (p: number) => `${Math.min(99, Math.max(1, Math.round(p) + 1))}¢`;
+function spCta() {
+  const s = sportsState;
+  if (s?.me) return `<span class="sp-listed">${svg('check')}You’re on the list</span>`;
+  return `<button class="btn-claim sp-notify" data-sp-notify>Notify me</button>${s && s.waiting >= 25 ? `<span class="sp-wait">${s.waiting.toLocaleString('en-US')} players waiting</span>` : ''}`;
+}
+function sportsPage() {
+  const specks = Array.from({ length: 22 }, (_, i) => `<i style="--x:${(i * 47) % 100}%;--d:${-((i * 1.7) % 12)}s;--t:${10 + (i % 6) * 2}s;--s:${1.5 + (i % 4) * 0.8}px;--o:${0.25 + (i % 5) * 0.12}"></i>`).join('');
+  const card = (m: (typeof SP_MARKETS)[number], i: number) => `<article class="sp-mk" style="--i:${i}" data-sp-mk="${i}">
+      <div class="sp-mk-h"><span class="sp-mk-ic">${svg(m.sport)}</span><span class="sp-mk-tag">${esc(m.tag)}</span>${m.live ? `<em class="sp-live"><i></i>${esc(m.live)}</em>` : ''}</div>
+      <b class="sp-mk-q">${esc(m.q)}</b>
+      <div class="sp-mk-p"><b data-sp-p>${m.p}%</b><span>chance</span></div>
+      ${i === 0 ? `<svg class="sp-chart" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="spg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fd38a" stop-opacity=".28"/><stop offset="1" stop-color="#2fd38a" stop-opacity="0"/></linearGradient></defs><path data-sp-area fill="url(#spg)" d="${spPath(spHist, true)}"/><path data-sp-line class="ln" d="${spPath(spHist)}"/><circle data-sp-dot r="3.5" cx="300" cy="${spY(spHist[spHist.length - 1]!)}"/></svg>` : ''}
+      <div class="sp-mk-bar"><i data-sp-bar style="width:${m.p}%"></i></div>
+      <div class="sp-mk-b"><span class="y">Yes <b data-sp-y>${spOdds(m.p)}</b></span><span class="n">No <b data-sp-n>${spOdds(100 - m.p)}</b></span></div>
+    </article>`;
+  return `<div class="sp-page">
+    <section class="sp-hero">
+      <div class="sp-bg" aria-hidden="true">
+        <i class="sp-smoke a"></i><i class="sp-smoke b"></i><i class="sp-smoke c"></i>
+        <i class="sp-beam a"></i><i class="sp-beam b"></i>
+        <div class="sp-turf">${spField()}</div>
+        <span class="sp-ghost">Sports</span>
+        <span class="sp-specks">${specks}</span>
+        <i class="sp-grain"></i>
+      </div>
+      <div class="sp-copy">
+        <span class="ob-sticker">Coming soon</span>
+        <h1 class="sp-h"><small>Every game is a market</small><span>Sports</span></h1>
+        <p class="sp-sub">Live prices on every play. Cash out any time. Rakeback on every bet.</p>
+        <div class="sp-cta" data-sp-cta>${spCta()}</div>
+      </div>
+      <div class="sp-board" aria-label="A preview of how sports markets will look">
+        <span class="sp-prev">Preview</span>
+        ${SP_MARKETS.map(card).join('')}
+      </div>
+    </section>
+    <section class="sp-sec">
+      <div class="row-h"><h2>${svg('sports', 'ic row-ic')}What you’ll bet on</h2></div>
+      <div class="sp-grid">${SP_SPORTS.map(([ic, n, hue]) => `<div class="sp-tile" style="--h:${hue}"><span class="sp-ti">${svg(ic)}</span><b>${esc(n)}</b></div>`).join('')}</div>
+    </section>
+    <section class="sp-feats">
+      <div class="sp-ft"><span class="sp-fi">${svg('trending')}</span><b>Cash out any time</b><span>Up at halftime? Take your winnings at the live price, no waiting for the final whistle.</span></div>
+      <div class="sp-ft"><span class="sp-fi">${svg('gift')}</span><b>Free plays &amp; parlay boosts</b><span>Free plays every week and boosted parlays on the big games.</span></div>
+      <div class="sp-ft"><span class="sp-fi">${svg('holdwin')}</span><b>Rakeback on every bet</b><span>Win or lose, part of every bet comes back to you, like the casino.</span></div>
+    </section>
+  </div>`;
+}
+function bindSports() {
+  // hero art, once there is some (art/sports/hero.webp): added only if it loads, so a missing file shows nothing
+  const art = new Image();
+  art.className = 'sp-art';
+  art.alt = '';
+  art.onload = () => document.querySelector('.sp-bg .sp-specks')?.before(art);
+  art.src = 'art/sports/hero.webp';
+  // who's waiting, and whether this player asked already
+  void state.api
+    .call<{ waiting: number; me: boolean }>('lobby', 'sportsInfo', { playerId: state.player })
+    .then((r) => {
+      sportsState = r;
+      const box = document.querySelector<HTMLElement>('[data-sp-cta]');
+      if (box) box.innerHTML = spCta();
+    })
+    .catch(() => undefined);
+  // the preview markets drift as if live: the chance moves a point or two, the prices follow
+  clearInterval(spTimer);
+  const ps = SP_MARKETS.map((m) => m.p);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  spTimer = window.setInterval(() => {
+    const cards = document.querySelectorAll<HTMLElement>('[data-sp-mk]');
+    if (!cards.length) return clearInterval(spTimer);
+    cards.forEach((c, i) => {
+      if (Math.random() < 0.35) return;
+      const was = ps[i]!;
+      const p = Math.max(6, Math.min(94, was + Math.round((Math.random() - 0.5) * 6)));
+      if (p === was) return;
+      ps[i] = p;
+      const num = c.querySelector<HTMLElement>('[data-sp-p]')!;
+      num.textContent = `${p}%`;
+      c.classList.remove('up', 'down');
+      void c.offsetWidth;
+      c.classList.add(p > was ? 'up' : 'down');
+      c.querySelector<HTMLElement>('[data-sp-bar]')!.style.width = `${p}%`;
+      c.querySelector<HTMLElement>('[data-sp-y]')!.textContent = spOdds(p);
+      if (i === 0) {
+        spHist.push(p);
+        spHist.shift();
+        c.querySelector('[data-sp-line]')?.setAttribute('d', spPath(spHist));
+        c.querySelector('[data-sp-area]')?.setAttribute('d', spPath(spHist, true));
+        c.querySelector('[data-sp-dot]')?.setAttribute('cy', spY(p));
+      }
+      c.querySelector<HTMLElement>('[data-sp-n]')!.textContent = spOdds(100 - p);
+    });
+  }, 2600);
 }
 
 /** My Bets and Transactions: the account's history pages */
@@ -3788,7 +3931,7 @@ function renderContent() {
   $$('.ptabs [data-view-tab]').forEach((b) => b.classList.toggle('on', !q && b.dataset.viewTab === state.view));
   // the pill for this page in view (the bar scrolls sideways)
   requestAnimationFrame(() => document.querySelector('.ptabs .on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' as ScrollBehavior }));
-  document.body.classList.toggle('page-vip', !q && (state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
+  document.body.classList.toggle('page-vip', !q && (state.view === 'sports' || state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
   if (!q && state.view === 'settings') {
     document.body.classList.add('page-vip');
     $('[data-content]').innerHTML = settingsPage();
@@ -3797,6 +3940,11 @@ function renderContent() {
   }
   if (!q && (state.view === 'bets' || state.view === 'txs')) {
     $('[data-content]').innerHTML = accountPage(state.view);
+    return;
+  }
+  if (!q && state.view === 'sports') {
+    $('[data-content]').innerHTML = sportsPage();
+    bindSports();
     return;
   }
   if (!q && state.view === 'refer') {
@@ -6526,6 +6674,25 @@ async function boot() {
       return;
     }
     if (t.closest('[data-logout]')) return logout();
+    // Sports: Notify me (signed out: sign up first)
+    const spn = t.closest<HTMLButtonElement>('[data-sp-notify]');
+    if (spn) {
+      if (!signedIn()) return signIn('up');
+      spn.disabled = true;
+      void state.api
+        .call<{ waiting: number; me: boolean }>('lobby', 'sportsNotify', { playerId: state.player })
+        .then((r) => {
+          sportsState = r;
+          const box = document.querySelector<HTMLElement>('[data-sp-cta]');
+          if (box) box.innerHTML = spCta();
+          toast('We’ll tell you the day Sports opens.', 'ok', { title: 'You’re on the list' });
+        })
+        .catch((er) => {
+          spn.disabled = false;
+          toast(er instanceof Error ? er.message : 'Please try again', 'err');
+        });
+      return;
+    }
     const acMore = t.closest<HTMLElement>('[data-ac-more]');
     if (acMore) {
       const k = acMore.dataset.acMore!;

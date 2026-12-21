@@ -76,6 +76,14 @@
       "destination": "/index.html"
     },
     {
+      "source": "/sports",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sports/:path*",
+      "destination": "/index.html"
+    },
+    {
       "source": "/promotions",
       "destination": "/index.html"
     },

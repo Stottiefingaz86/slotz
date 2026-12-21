@@ -503,6 +503,19 @@ Kept prizes wait in Rewards. Open the prize there to see how long it’s good fo
 
 Read the full guide: [how booster packs work](/guides/booster-packs).`,
   },
+  sports: {
+    title: 'Sports Betting: Coming Soon | {brand}',
+    description: 'Sports betting is coming to {brand}: football, basketball, tennis, esports and more, with the same wallet and rewards as the casino. Get told the day it opens.',
+    heading: 'Sports is coming',
+    body: `Sports betting is coming to {brand}. Football, basketball, tennis, American football, ice hockey, MMA, motorsport, cricket, baseball and esports, with live prices that move with the game.
+
+## What to expect
+- **One wallet**: bet with the same balance you play the casino with.
+- **Rewards count**: sports bets earn towards your VIP level, like casino play.
+- **Live markets**: prices that update as the game goes on, and cash out any time.
+
+Tap **Notify me** on this page and we’ll tell you the day Sports opens.`,
+  },
   refer: {
     title: 'Refer a Friend: Earn Commission | {brand}',
     description: 'Invite friends to {brand} and earn commission on every bet they place, paid in cash. Share your link, track your friends and claim any time.',

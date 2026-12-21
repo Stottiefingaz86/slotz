@@ -144,3 +144,19 @@ describe('refer-a-friend results', () => {
     expect(r.friends).toHaveLength(2);
   });
 });
+
+describe('sports waitlist', () => {
+  it('counts players who asked to hear when Sports opens; a visitor without an account is asked to sign up', async () => {
+    const now = Date.UTC(2026, 11, 21, 9);
+    const { p, mk } = await setup(() => now);
+    const ann = await mk('ann@raw.test');
+    expect(await p.sportsInfo('house', ann)).toEqual({ waiting: 0, me: false });
+    expect(await p.sportsNotify('house', ann)).toEqual({ waiting: 1, me: true });
+    expect(await p.sportsNotify('house', ann)).toEqual({ waiting: 1, me: true });
+    await p.land({ device: 'g1' }, { source: 'direct' });
+    await p.store.put('players', { id: 'house:guest-x', operatorId: 'house', externalId: 'guest-x', currency: 'USDT', createdAt: now } as never);
+    await expect(p.sportsNotify('house', 'guest-x')).rejects.toThrow(/Sign up/);
+    const tl = await p.playerTimeline(`house:${ann}`, {});
+    expect(tl.rows.some((r) => r.e?.type === 'sports.notify')).toBe(true);
+  });
+});

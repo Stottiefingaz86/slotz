@@ -2875,6 +2875,25 @@ export class Platform {
     }
     return {};
   }
+  // ---------------------------------------------------------------- Sports (coming soon)
+  /** the Sports page: how many players asked to hear when it opens, and whether this one did */
+  async sportsInfo(operatorId: string, externalId?: string) {
+    const players = (await this.store.list('players', { where: { operatorId } as Partial<Player>, limit: 1_000_000 })) as Player[];
+    const waiting = players.filter((x) => x.sportsNotifyAt && !x.deletedAt).length;
+    const me = externalId ? players.find((x) => x.externalId === externalId) : undefined;
+    return { waiting, me: !!me?.sportsNotifyAt };
+  }
+  /** Notify me: this player hears when Sports opens (a note in their timeline, and they're findable for that email) */
+  async sportsNotify(operatorId: string, externalId: string) {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    if (!p.email) throw new PlatformError('UNAUTHORIZED', 'Sign up to hear when Sports opens');
+    if (!p.sportsNotifyAt) {
+      await this.store.put('players', { ...p, sportsNotifyAt: this.now() });
+      await this.note(p.id, 'sports.notify', {});
+    }
+    return this.sportsInfo(operatorId, externalId);
+  }
+
   // ---------------------------------------------------------------- Marketing → Traffic: tracked links, spend, results
   /** every tracked link, newest first */
   async links() {

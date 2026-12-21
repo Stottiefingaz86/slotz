@@ -10,6 +10,8 @@ USE = {
     'wallet': 'account_balance_wallet', 'info': 'info', 'chev': 'chevron_right', 'chevl': 'chevron_left',
     'bolt': 'bolt', 'gift': 'featured_seasonal_and_gifts', 'user': 'person', 'fire': 'local_fire_department', 'close': 'close',
     'trophy': 'trophy', 'ext': 'open_in_new', 'bell': 'notifications', 'pip': 'pip_exit', 'full': 'open_in_full', 'reload': 'autorenew', 'calendar': 'calendar_month', 'expand': 'fullscreen', 'play': 'play_arrow', 'scratch': 'local_activity',
+    # Sports (coming soon): the sidebar button and the page's sports
+    'sports': 'sports_basketball', 'soccer': 'sports_soccer', 'football': 'sports_football', 'tennis': 'sports_tennis', 'esports': 'sports_esports', 'mma': 'sports_mma', 'motorsport': 'sports_motorsports', 'cricket': 'sports_cricket', 'hockey': 'sports_hockey', 'baseball': 'sports_baseball', 'check': 'check_circle',
 }
 out = {}
 for k, n in USE.items():

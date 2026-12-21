@@ -6524,3 +6524,125 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 .mnav .mp-chat.live::after { content: ''; position: absolute; top: 10px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #43e07f; box-shadow: 0 0 0 2px var(--s1); }
 /* phones: a session's tag is just its number of rounds, so the game's name has room */
 @media (max-width: 767px) { .ac-n-w { display: none; } .ac-tag.ac-n { min-width: 22px; text-align: center; } }
+
+/* ================================================================ Sports: coming soon */
+.sp-page { display: grid; gap: 28px; padding-bottom: 48px; }
+/* the hero: a pitch-green wash under floodlights, the words on the left, preview markets on the right */
+.sp-hero { position: relative; overflow: hidden; isolation: isolate; display: grid; gap: 22px; padding: 26px 20px 22px; border-radius: 18px;
+  background: radial-gradient(110% 80% at 85% -10%, rgba(24, 150, 120, 0.55), rgba(24, 150, 120, 0) 60%), radial-gradient(70% 60% at 0% 100%, rgba(10, 60, 52, 0.7), rgba(10, 60, 52, 0) 70%), linear-gradient(165deg, #0d2f2b 0%, #0b1d20 55%, #0e1418 100%); }
+.sp-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+/* smoke: big soft clouds drifting slowly in the wash */
+.sp-smoke { position: absolute; border-radius: 50%; filter: blur(46px); opacity: 0.55; }
+.sp-smoke.a { width: 60%; height: 90%; right: -10%; top: -30%; background: radial-gradient(closest-side, rgba(52, 211, 153, 0.55), rgba(52, 211, 153, 0)); animation: sp-drift 18s ease-in-out infinite alternate; }
+.sp-smoke.b { width: 55%; height: 80%; left: 25%; bottom: -45%; background: radial-gradient(closest-side, rgba(20, 120, 110, 0.6), rgba(20, 120, 110, 0)); animation: sp-drift 22s ease-in-out -6s infinite alternate-reverse; }
+.sp-smoke.c { width: 40%; height: 60%; left: -12%; top: -20%; background: radial-gradient(closest-side, rgba(30, 64, 90, 0.7), rgba(30, 64, 90, 0)); animation: sp-drift 26s ease-in-out -10s infinite alternate; }
+@keyframes sp-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(-6%, 5%) scale(1.12); } }
+/* floodlights: two soft cones from the top */
+.sp-beam { position: absolute; top: -40%; width: 34%; height: 160%; background: linear-gradient(180deg, rgba(220, 255, 244, 0.13), rgba(220, 255, 244, 0) 65%); filter: blur(22px); transform-origin: top center; }
+.sp-beam.a { left: 36%; transform: rotate(18deg); animation: sp-sway 12s ease-in-out infinite alternate; }
+.sp-beam.b { right: 2%; transform: rotate(-22deg); animation: sp-sway 15s ease-in-out -5s infinite alternate-reverse; }
+@keyframes sp-sway { from { rotate: -3deg; } to { rotate: 3deg; } }
+/* the word again, huge and faint behind everything (like a stadium banner) */
+/* the field: drawn flat, tilted back under the lights, fading into the dark at the far side */
+.sp-turf { position: absolute; left: -12%; right: -12%; bottom: -6%; height: 74%; perspective: 640px; perspective-origin: 60% 0%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 18%, #000 62%), linear-gradient(180deg, transparent 0%, #000 50%); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 18%, #000 62%), linear-gradient(180deg, transparent 0%, #000 50%); mask-composite: intersect; }
+.sp-field { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotateX(58deg) scale(1.15); transform-origin: 50% 100%; }
+.sp-field .edge { fill: none; stroke: rgba(225, 255, 240, 0.22); stroke-width: 3; }
+.sp-field .mow { fill: rgba(200, 255, 225, 0.035); }
+.sp-field .ez { fill: rgba(200, 255, 225, 0.04); }
+.sp-field .yd { stroke: rgba(225, 255, 240, 0.22); stroke-width: 2.5; }
+.sp-field .yd5 { stroke: rgba(225, 255, 240, 0.13); stroke-width: 1.6; }
+.sp-field .hash { stroke: rgba(225, 255, 240, 0.09); stroke-width: 1.4; }
+.sp-field .num { fill: rgba(225, 255, 240, 0.16); font: 800 40px/1 'Barlow Condensed', sans-serif; text-anchor: middle; dominant-baseline: middle; }
+.sp-ghost { position: absolute; right: -2%; top: -8%; font-family: 'Barlow Condensed', 'Montserrat Variable', sans-serif; font-weight: 800; font-style: italic; text-transform: uppercase; font-size: 260px; line-height: 0.8; color: transparent; -webkit-text-stroke: 1px rgba(214, 255, 238, 0.07); white-space: nowrap; }
+/* hero art, when there is some (art/sports/hero.webp): on the right, fading into the wash */
+.sp-art { position: absolute; right: 0; top: 0; height: 100%; width: 62%; object-fit: cover; object-position: right center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 38%); mask-image: linear-gradient(90deg, transparent, #000 38%); }
+.sp-specks i { position: absolute; bottom: -10px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: rgba(215, 255, 238, 0.9); opacity: 0; animation: sp-rise var(--t) linear var(--d) infinite; }
+@keyframes sp-rise { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: var(--o); } 85% { opacity: var(--o); } 100% { transform: translateY(-420px) translateX(30px); opacity: 0; } }
+/* a fine grain over the lot, so it reads like a photo, not a flat gradient */
+.sp-grain { position: absolute; inset: 0; opacity: 0.14; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.sp-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.sp-h { margin: 2px 0 0; display: flex; flex-direction: column; font-family: 'Barlow Condensed', 'Montserrat Variable', sans-serif; font-weight: 800; font-style: italic; text-transform: uppercase; line-height: 0.82; letter-spacing: -0.01em; }
+.sp-h small { font-size: 22px; letter-spacing: 0.01em; color: #dffcf1; }
+/* SPORTS in chrome foil (the boost banners' finish), with a holographic sheen that crosses it every few seconds */
+.sp-h span { font-size: 92px; padding-right: 0.06em; color: transparent;
+  background: linear-gradient(112deg, rgba(255, 255, 255, 0) 38%, rgba(255, 214, 244, 0.95) 46%, #ffffff 50%, rgba(190, 228, 255, 0.95) 54%, rgba(255, 255, 255, 0) 62%) no-repeat, linear-gradient(165deg, #ffffff 0%, #e2f4ec 30%, #93ab9f 58%, #f4fbf7 82%);
+  background-size: 260% 100%, 100% 100%; background-position: 180% 0, 0 0; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45)); animation: sp-sheen 6.5s cubic-bezier(0.45, 0, 0.2, 1) 1.2s infinite; }
+@keyframes sp-sheen { 0% { background-position: 180% 0, 0 0; } 32%, 100% { background-position: -80% 0, 0 0; } }
+.sp-sub { margin: 0; max-width: 30ch; color: #c5d9d1; font-size: 15px; line-height: 1.45; }
+.sp-cta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.sp-notify { height: 46px; min-width: 150px; padding: 0 22px; border-radius: 10px; font-size: 15px; }
+.sp-wait { color: #a9c3b9; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sp-listed { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; height: 46px; padding: 0 16px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #e9fbf3; font-size: 14px; font-weight: 700; }
+.sp-listed .ic { width: 20px; height: 20px; color: #43e07f; }
+
+/* the preview markets: Polymarket-style cards, chance big, Yes and No with their prices */
+.sp-board { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(236px, 78%); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -20px; padding: 18px 20px 4px; }
+.sp-board::-webkit-scrollbar { display: none; }
+.sp-prev { position: absolute; top: 0; left: 22px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(214, 255, 238, 0.55); }
+.sp-mk { scroll-snap-align: start; display: grid; gap: 9px; padding: 14px; border-radius: 14px; background: rgba(13, 22, 26, 0.78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sp-mk-h { display: flex; align-items: center; gap: 8px; min-width: 0; color: #a9bdb6; font-size: 12px; font-weight: 600; }
+.sp-mk-ic { width: 24px; height: 24px; flex: none; border-radius: 7px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); color: #e9fbf3; }
+.sp-mk-ic .ic { width: 15px; height: 15px; }
+.sp-mk-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-live { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; flex: none; font-style: normal; font-size: 11px; font-weight: 800; color: #ff8a8a; font-variant-numeric: tabular-nums; }
+.sp-live i { width: 6px; height: 6px; border-radius: 50%; background: #ff5d5d; animation: sp-pulse 1.6s ease-in-out infinite; }
+@keyframes sp-pulse { 50% { opacity: 0.35; } }
+.sp-mk-q { color: #fff; font-size: 15px; font-weight: 700; line-height: 1.25; }
+.sp-mk-p { display: flex; align-items: baseline; gap: 6px; }
+.sp-mk-p b { font-size: 28px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; transition: color 0.4s; }
+.sp-mk-p span { color: #8fa59d; font-size: 12.5px; font-weight: 600; }
+.sp-mk.up .sp-mk-p b { animation: sp-up 1.2s ease-out; }
+.sp-mk.down .sp-mk-p b { animation: sp-down 1.2s ease-out; }
+@keyframes sp-up { 0% { color: #43e07f; } 100% { color: #fff; } }
+@keyframes sp-down { 0% { color: #ff7a7a; } 100% { color: #fff; } }
+.sp-mk-bar { height: 5px; border-radius: 99px; background: rgba(255, 92, 92, 0.32); overflow: hidden; }
+.sp-mk-bar i { display: block; height: 100%; border-radius: 99px; background: #2fd38a; transition: width 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.sp-mk-b { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sp-mk-b span { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 700; }
+.sp-mk-b b { font-variant-numeric: tabular-nums; }
+.sp-mk-b .y { background: rgba(47, 211, 138, 0.14); color: #7ff0bd; }
+.sp-mk-b .n { background: rgba(255, 92, 92, 0.13); color: #ff9c9c; }
+
+/* what you'll bet on */
+.sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sp-tile { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border-radius: 14px; background: var(--s1); transition: background 0.15s; }
+.sp-tile:hover { background: var(--s2); }
+.sp-ti { width: 40px; height: 40px; flex: none; border-radius: 11px; display: grid; place-items: center; color: var(--h); background: color-mix(in srgb, var(--h) 14%, transparent); }
+.sp-ti .ic { width: 22px; height: 22px; }
+.sp-tile b { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.2; }
+.sp-feats { display: grid; gap: 10px; }
+.sp-ft { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; padding: 16px; border-radius: 14px; background: var(--s1); }
+.sp-fi { grid-row: span 2; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); color: var(--text); }
+.sp-fi .ic { width: 21px; height: 21px; }
+.sp-ft b { font-size: 15px; color: var(--text); }
+.sp-ft span:last-child { color: var(--text-2); font-size: 13.5px; }
+
+@media (min-width: 768px) {
+  .sp-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: 28px; padding: 44px 40px; min-height: 400px; }
+  .sp-h small { font-size: 30px; }
+  .sp-h span { font-size: 138px; }
+  .sp-sub { font-size: 16px; }
+  /* the live market large, two more as small tiles under it: side by side, nothing overlapping */
+  .sp-board { grid-auto-flow: row; grid-template-columns: 1fr 1fr; grid-auto-columns: auto; overflow: visible; margin: 0; padding: 24px 0 0; gap: 10px; width: min(100%, 390px); justify-self: end; }
+  .sp-prev { top: 2px; left: 2px; right: auto; }
+  .sp-mk { background: rgba(12, 22, 26, 0.82); }
+  .sp-mk:nth-of-type(1) { grid-column: 1 / -1; padding: 16px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 22px 44px rgba(0, 0, 0, 0.4); animation: sp-float 7s ease-in-out infinite; }
+  .sp-mk:not(:nth-of-type(1)) { gap: 7px; padding: 12px; }
+  .sp-mk:not(:nth-of-type(1)) .sp-mk-b { display: none; }
+  .sp-mk:not(:nth-of-type(1)) .sp-mk-q { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-mk:not(:nth-of-type(1)) .sp-mk-p b { font-size: 22px; }
+  .sp-mk:not(:nth-of-type(1)) .sp-mk-tag { font-size: 11px; }
+  .sp-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sp-feats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@keyframes sp-float { 50% { translate: 0 -5px; } }
+@media (min-width: 1200px) { .sp-hero { padding: 52px 56px; } .sp-h span { font-size: 160px; } }
+@media (prefers-reduced-motion: reduce) { .sp-beam, .sp-smoke, .sp-specks i, .sp-mk, .sp-live i, .sp-h span { animation: none !important; } }
+.sp-chart { display: block; width: 100%; height: 64px; margin: -2px 0 2px; overflow: visible; }
+.sp-chart .ln { fill: none; stroke: #2fd38a; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: d 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.sp-chart path[data-sp-area] { transition: d 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.sp-chart circle { fill: #2fd38a; stroke: #0e181c; stroke-width: 2; vector-effect: non-scaling-stroke; transition: cy 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.sp-ft b { line-height: 1.3; }
+.sp-ft span:last-child { line-height: 1.45; }
+@media (min-width: 768px) { .sp-ft { align-items: start; padding: 18px; } .sp-fi { grid-row: span 2; } }

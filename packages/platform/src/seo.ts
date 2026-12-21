@@ -52,6 +52,7 @@ export const ROUTES: { view: string; path: string; label: string }[] = [
   { view: 'wheel', path: 'casino/wheel-games', label: 'Wheel Games' },
   { view: 'tumble', path: 'casino/tumbles', label: 'Tumbles' },
   { view: 'tourneys', path: 'casino/tournaments', label: 'Tournaments' },
+  { view: 'sports', path: 'sports', label: 'Sports' },
   { view: 'promos', path: 'promotions', label: 'Promotions' },
   { view: 'tournaments', path: 'promotions/tournaments', label: 'Tournaments' },
   { view: 'challenges', path: 'promotions/challenges', label: 'Challenges' },

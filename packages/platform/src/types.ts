@@ -237,6 +237,8 @@ export interface Player {
   firstDepositAt?: number;
   /** Refer-A-Friend: the player who referred this one, and when */
   referredBy?: string;
+  /** asked to hear when Sports opens (the Sports page's Notify me) */
+  sportsNotifyAt?: number;
   referredAt?: number;
   /** Refer-A-Friend: commission already paid out, in USD */
   refPaidUsd?: number;
