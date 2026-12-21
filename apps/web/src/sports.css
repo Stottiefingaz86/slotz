@@ -1093,3 +1093,6 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-teams:hover .sb-tn, .sb-ht button:hover, .bs-lb:hover b, .sb-tc h3 button:hover { text-decoration: none !important; }
 .sb-teams:hover .sb-tn { color: #fff; }
 .sb .sb-tn, .sb h2, .sb h3, .sb button { text-decoration: none; }
+/* narrow cards keep the league name; the phase shows on the wider cards and the game page */
+.sb-tc .sb-phase, .sb-mini .sb-phase { display: none; }
+.sb-tcl { flex: none; }
