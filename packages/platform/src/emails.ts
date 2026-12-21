@@ -313,6 +313,18 @@ void site;
 const C = { bg: '#0e1318', card: '#191f24', s2: '#222a31', line: '#2a333b', text: '#f0f2f4', text2: '#abbdcb', muted: '#7a8f9e', cta: '#7b5cff' };
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
+/**
+ * The Gmail app on iPhone turns a dark email light in dark mode (it inverts every colour). Two fixes keep ours dark:
+ * a background painted as a one-colour gradient is left alone, and text wrapped in two blend layers (screen over
+ * difference) has Gmail's inversion cancelled out. Both only switch on in the Gmail app (the `u + .body` selector);
+ * every other inbox shows the plain colours.
+ */
+const keep = (c: string) => `background-color:${c};background-image:linear-gradient(${c},${c})`;
+const tx = (html: string) => `<span class="gs"><span class="gd">${html}</span></span>`;
+/** a box with a 1px outline: Gmail would flip a border to white, so the outline is a painted frame around the box */
+const framed = (inner: string, bg: string, radius: number, pad: string, extra = '') =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-radius:${radius}px;${keep(C.line)};${extra}"><tr><td style="padding:1px;border-radius:${radius}px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-radius:${radius - 1}px;${keep(bg)}"><tr><td align="center" style="padding:${pad};border-radius:${radius - 1}px">${inner}</td></tr></table></td></tr></table>`;
+const rule = (mt = 0) => `<div style="height:1px;line-height:1px;font-size:0;margin-top:${mt}px;${keep(C.line)}">&nbsp;</div>`;
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const VAR = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 /** true when every variable the text uses has a value (a line with an empty one is left out) */
@@ -373,7 +385,7 @@ export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: 
   const rows = (d.rows ?? []).filter(([, val]) => filled(val, v));
 
   // ---- HTML
-  const p = (s: string, mt = 0) => `<p style="margin:${mt}px 0 0;font:16px/1.6 ${FONT};color:${C.text2}">${s}</p>`;
+  const p = (s: string, mt = 0) => `<p style="margin:${mt}px 0 0;font:16px/1.6 ${FONT};color:${C.text2}">${tx(s)}</p>`;
   const bodyHtml = blocks
     .map((b, i) => {
       if ('p' in b) return p(inline(b.p, v), i ? 16 : 0);
@@ -382,54 +394,57 @@ export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: 
           const m = EMOJI.exec(l);
           const icon = m ? m[1]! : '•';
           const rest = m ? l.slice(m[0].length) : l;
-          return `<tr><td width="44" valign="top" style="padding:0 14px 12px 0"><div style="width:40px;height:40px;line-height:40px;text-align:center;border-radius:10px;background:${C.s2};font-size:${m ? 20 : 18}px;color:${C.text2}">${escHtml(icon)}</div></td><td valign="middle" style="padding:0 0 12px;font:15px/1.5 ${FONT};color:${C.text2}">${inline(rest, v)}</td></tr>`;
+          return `<tr><td width="44" valign="top" style="padding:0 14px 12px 0"><div style="width:40px;height:40px;line-height:40px;text-align:center;border-radius:10px;${keep(C.s2)};font-size:${m ? 20 : 18}px;color:${C.text2}">${m ? escHtml(icon) : tx(escHtml(icon))}</div></td><td valign="middle" style="padding:0 0 12px;font:15px/1.5 ${FONT};color:${C.text2}">${tx(inline(rest, v))}</td></tr>`;
         })
         .join('');
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${i ? 20 : 0}px">${items}</table>`;
     })
     .join('');
   const codeHtml = d.code
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td align="center" style="padding:24px 16px;background:${C.bg};border:1px solid ${C.line};border-radius:14px">
-        <div style="font:600 12px/1 ${FONT};color:${C.muted};letter-spacing:.4px">Your code</div>
-        <div style="margin-top:12px;font:800 40px/1 'SF Mono',Menlo,Consolas,'Roboto Mono',monospace;letter-spacing:10px;color:${C.text}">${escHtml(String(v.code ?? '').replace(/\s+/g, ''))}</div>
-        ${d.codeNote ? `<div style="margin-top:12px;font:13px/1 ${FONT};color:${C.muted}">${escHtml(d.codeNote)}</div>` : ''}
-      </td></tr></table>`
+    ? framed(
+        `<div style="font:600 12px/1 ${FONT};color:${C.muted};letter-spacing:.4px">${tx('Your code')}</div>
+        <div style="margin-top:12px;font:800 40px/1 'SF Mono',Menlo,Consolas,'Roboto Mono',monospace;letter-spacing:10px;color:${C.text}">${tx(escHtml(String(v.code ?? '').replace(/\s+/g, '')))}</div>
+        ${d.codeNote ? `<div style="margin-top:12px;font:13px/1 ${FONT};color:${C.muted}">${tx(escHtml(d.codeNote))}</div>` : ''}`,
+        C.bg, 14, '24px 16px', 'margin-top:24px',
+      )
     : '';
   const rowsHtml = rows.length
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;background:${C.bg};border:1px solid ${C.line};border-radius:14px">${rows
-        .map(([k, val], i) => `<tr><td style="padding:14px 18px;${i ? `border-top:1px solid ${C.line};` : ''}font:14px/1.4 ${FONT};color:${C.muted}">${escHtml(k)}</td><td align="right" style="padding:14px 18px;${i ? `border-top:1px solid ${C.line};` : ''}font:600 14px/1.4 ${FONT};color:${C.text}">${inline(val, v)}</td></tr>`)
-        .join('')}</table>`
+    ? framed(
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows
+          .map(([k, val], i) => `${i ? `<tr><td colspan="2">${rule()}</td></tr>` : ''}<tr><td align="left" style="padding:14px 18px;font:14px/1.4 ${FONT};color:${C.muted}">${tx(escHtml(k))}</td><td align="right" style="padding:14px 18px;font:600 14px/1.4 ${FONT};color:${C.text}">${tx(inline(val, v))}</td></tr>`)
+          .join('')}</table>`,
+        C.bg, 14, '0', 'margin-top:24px',
+      )
     : '';
   const ctaHtml =
     cta && linkRaw !== undefined
-      ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px"><tr><td align="center" bgcolor="${C.cta}" style="border-radius:10px;background:${C.cta}"><a href="${escHtml(href)}" target="_blank" style="display:inline-block;padding:15px 30px;font:700 15px/1 ${FONT};color:#ffffff;text-decoration:none;border-radius:10px">${escHtml(cta)}</a></td></tr></table>`
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px"><tr><td align="center" bgcolor="${C.cta}" style="border-radius:10px;${keep(C.cta)}"><a href="${escHtml(href)}" target="_blank" style="display:inline-block;padding:15px 30px;font:700 15px/1 ${FONT};color:#ffffff;text-decoration:none;border-radius:10px">${tx(escHtml(cta))}</a></td></tr></table>`
       : '';
-  const noteHtml = d.note && filled(d.note, v) ? `<p style="margin:24px 0 0;padding-top:20px;border-top:1px solid ${C.line};font:13px/1.55 ${FONT};color:${C.muted}">${inline(d.note, v)}</p>` : '';
+  const noteHtml = d.note && filled(d.note, v) ? `${rule(24)}<p style="margin:0;padding-top:20px;font:13px/1.55 ${FONT};color:${C.muted}">${tx(inline(d.note, v))}</p>` : '';
   const stickerHtml = sticker
-    ? `<span style="display:inline-block;padding:6px 11px;border-radius:999px;background:rgba(14,19,24,.72);border:1px solid rgba(240,242,244,.18);font:700 12px/1 ${FONT};color:${C.text}">${escHtml(sticker)}</span>`
+    ? `<span style="display:inline-block;padding:6px 11px;border-radius:999px;${keep('rgba(14,19,24,.72)')};border:1px solid rgba(240,242,244,.18);font:700 12px/1 ${FONT};color:${C.text}">${tx(escHtml(sticker))}</span>`
     : '';
   const head = heroPath
     ? // the lobby banner: art behind, words on its dark left side (inboxes without background images get the plain card colour)
-      `<tr><td class="hero" background="${escHtml(abs(ctx, heroPath))}" bgcolor="${C.card}" valign="bottom" style="height:240px;padding:0;background-color:${C.card};background-image:url('${escHtml(abs(ctx, heroPath))}');background-size:cover;background-position:right center;border-radius:16px 16px 0 0">
+      `<tr><td class="hero" background="${escHtml(abs(ctx, heroPath))}" bgcolor="${C.card}" valign="bottom" style="height:240px;padding:0;background-color:${C.card};background-image:url('${escHtml(abs(ctx, heroPath))}');background-size:cover;background-position:right center;border-radius:15px 15px 0 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="hero-in" style="padding:28px 32px">${stickerHtml}
-          <h1 class="hero-h" style="margin:${sticker ? 14 : 0}px 0 0;max-width:280px;font:800 30px/1.15 ${FONT};color:#ffffff;letter-spacing:-.3px;text-shadow:0 2px 14px rgba(0,0,0,.55)">${escHtml(heading)}</h1>
+          <h1 class="hero-h" style="margin:${sticker ? 14 : 0}px 0 0;max-width:280px;font:800 30px/1.15 ${FONT};color:#ffffff;letter-spacing:-.3px">${tx(escHtml(heading))}</h1>
         </td></tr></table></td></tr>`
-    : `<tr><td style="padding:32px 32px 0">${stickerHtml}<h1 style="margin:${sticker ? 14 : 0}px 0 0;font:800 26px/1.2 ${FONT};color:${C.text};letter-spacing:-.2px">${escHtml(heading)}</h1></td></tr>`;
+    : `<tr><td style="padding:32px 32px 0">${stickerHtml}<h1 style="margin:${sticker ? 14 : 0}px 0 0;font:800 26px/1.2 ${FONT};color:${C.text};letter-spacing:-.2px">${tx(escHtml(heading))}</h1></td></tr>`;
   const optOut = ALWAYS_SENT.includes(d.cat)
     ? `You’re getting this because it’s about your Raw Casino ${catWord[d.cat]}.`
     : `You’re getting ${catWord[d.cat]} emails from Raw Casino. <a href="${escHtml(ctx.unsubUrl ?? settings)}" style="color:${C.text2};text-decoration:underline">Turn these off</a> or <a href="${escHtml(settings)}" style="color:${C.text2};text-decoration:underline">choose your emails</a>.`;
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escHtml(subject)}</title>
-<style>body{margin:0;padding:0;background:${C.bg}}a{color:${C.text2}}@media (max-width:520px){.wrap{padding:16px 8px!important}.pad{padding:24px 20px!important}.hero{height:200px!important;background-position:72% center!important${heroPath ? `;background-image:linear-gradient(90deg,rgba(14,19,24,.92),rgba(14,19,24,.6) 55%,rgba(14,19,24,.05)),url('${escHtml(abs(ctx, heroPath))}')!important` : ''}}.hero-in{padding:22px 20px!important}.hero-h{font-size:25px!important;max-width:230px!important}}</style></head>
-<body style="margin:0;padding:0;background:${C.bg}">
+<style>body{margin:0;padding:0;background:${C.bg}}a{color:${C.text2}}u + .body .gs{background:#000;mix-blend-mode:screen}u + .body .gd{background:#000;mix-blend-mode:difference}@media (max-width:520px){.wrap{padding:16px 8px!important}.pad{padding:24px 20px!important}.hero{height:200px!important;background-position:72% center!important${heroPath ? `;background-image:linear-gradient(90deg,rgba(14,19,24,.92),rgba(14,19,24,.6) 55%,rgba(14,19,24,.05)),url('${escHtml(abs(ctx, heroPath))}')!important` : ''}}.hero-in{padding:22px 20px!important}.hero-h{font-size:25px!important;max-width:230px!important}}</style></head>
+<body class="body" style="margin:0;padding:0;${keep(C.bg)}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.bg}">${escHtml(pre)}${'&#8204;&nbsp;'.repeat(40)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.bg}" style="background:${C.bg}"><tr><td class="wrap" align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.bg}" style="${keep(C.bg)}"><tr><td class="wrap" align="center" style="padding:32px 12px;${keep(C.bg)}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
 <tr><td style="padding:0 4px 20px"><a href="${escHtml(abs(ctx, ''))}" target="_blank"><img src="${escHtml(abs(ctx, 'brand/raw-casino-logo.png'))}" width="78" height="48" alt="Raw Casino" style="display:block;border:0;width:78px;height:48px"></a></td></tr>
-<tr><td bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${head}
+<tr><td bgcolor="${C.line}" style="padding:1px;${keep(C.line)};border-radius:16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.card}" style="${keep(C.card)};border-radius:15px">${head}
 <tr><td class="pad" style="padding:${heroPath ? 28 : 16}px 32px 32px">${bodyHtml}${codeHtml}${rowsHtml}${ctaHtml}${noteHtml}</td></tr>
 </table></td></tr>
-<tr><td style="padding:24px 8px 0;font:12px/1.6 ${FONT};color:${C.muted}">${optOut}<br><br>18+ only. Please play responsibly. <a href="${escHtml(abs(ctx, 'guides'))}" style="color:${C.text2};text-decoration:underline">Help and guides</a></td></tr>
+<tr><td style="padding:24px 8px 0;font:12px/1.6 ${FONT};color:${C.muted}">${tx(`${optOut}<br><br>18+ only. Please play responsibly. <a href="${escHtml(abs(ctx, 'guides'))}" style="color:${C.text2};text-decoration:underline">Help and guides</a>`)}</td></tr>
 </table></td></tr></table></body></html>`;
 
   // ---- text

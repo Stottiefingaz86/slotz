@@ -18,3 +18,4 @@ export * from './crm.js';
 export * from './payments.js';
 export * from './walletCheck.js';
 export * from './sandboxWallet.js';
+export * from './moneyNames.js';

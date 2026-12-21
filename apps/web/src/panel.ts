@@ -270,6 +270,11 @@ function showOnline() {
     b.innerHTML = `<i></i>${shortCount(onlineN)}`;
     b.setAttribute('aria-label', `${onlineN.toLocaleString('en-US')} online`);
   });
+  // the phone's chat button: a green dot while people are in the chat (the sidebar's live count, as a dot)
+  document.querySelectorAll<HTMLElement>('.mnav .mp-chat').forEach((b) => {
+    b.classList.toggle('live', onlineN > 0);
+    b.setAttribute('aria-label', onlineN > 0 ? `Chat, ${onlineN.toLocaleString('en-US')} online` : 'Chat');
+  });
 }
 
 /** a rain message: a foil card like the VIP plates (blue for rain), the names as chips */

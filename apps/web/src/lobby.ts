@@ -1920,8 +1920,9 @@ function promosPage(id: string) {
 /** My Bets and Transactions: the account's history pages */
 type MyBet = { id: string; sessionId?: string; gameId: string; game: string; at: number; currency: string; stake: number; win: number; payoutX: number; mode: string; demo: boolean; status: string; free?: { bet: number; campaign: string } };
 type MyTx = { id: string; type: string; note: string; label?: string; detail?: string; amount: number; currency: string; balanceAfter?: number; status: string; at: number };
-/** sessions the player has opened in My Bets */
+/** sessions the player has opened in My Bets, and how many of their rounds are showing */
 const acctOpen = new Set<string>();
+const acctShown = new Map<string, number>();
 /** a run of rounds on one game in one sitting is one session: the same game session, or the same game with no
  *  more than 15 minutes between rounds (newest first, as the list is) */
 function betGroups(bets: MyBet[]): MyBet[][] {
@@ -1934,11 +1935,22 @@ function betGroups(bets: MyBet[]): MyBet[][] {
   }
   return out;
 }
-const acct: { bets: MyBet[] | null; txs: MyTx[] | null; filter: Record<string, string> } = { bets: null, txs: null, filter: { bets: 'all', txs: 'all' } };
+const acct: { bets: MyBet[] | null; txs: MyTx[] | null; filter: Record<string, string>; page: Record<string, number> } = { bets: null, txs: null, filter: { bets: 'all', txs: 'all' }, page: { bets: 0, txs: 0 } };
+/** My Bets and Transactions: rows a page (a session of rounds counts as one row) */
+const AC_PER = 20;
+const AC_MAX_BETS = 1000;
+/** Previous / Next under a long list, with where you are in it */
+function acPager(view: 'bets' | 'txs', total: number, page: number, what: string) {
+  const pages = Math.ceil(total / AC_PER);
+  if (pages <= 1) return '';
+  const from = page * AC_PER + 1;
+  const to = Math.min(total, from + AC_PER - 1);
+  return `<nav class="ac-pager" aria-label="Pages"><span class="ac-pg-of">${from}–${to} of ${total.toLocaleString('en-US')} ${what}</span><div class="ac-pg-b"><button class="ac-pg prev" data-ac-pg="${view}:${page - 1}" ${page <= 0 ? 'disabled' : ''} aria-label="Previous page">${svg('chev')}<span>Previous</span></button><span class="ac-pg-n">${page + 1} / ${pages}</span><button class="ac-pg" data-ac-pg="${view}:${page + 1}" ${page >= pages - 1 ? 'disabled' : ''} aria-label="Next page"><span>Next</span>${svg('chev')}</button></div></nav>`;
+}
 async function loadAccount(view: 'bets' | 'txs') {
   try {
-    if (view === 'bets') acct.bets = await state.api.call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: 200 });
-    else acct.txs = await state.api.call<MyTx[]>('lobby', 'myTransactions', { playerId: state.player, limit: 300 });
+    if (view === 'bets') acct.bets = await state.api.call<MyBet[]>('lobby', 'myBets', { playerId: state.player, limit: AC_MAX_BETS });
+    else acct.txs = await state.api.call<MyTx[]>('lobby', 'myTransactions', { playerId: state.player, limit: 500 });
   } catch {
     /* keep the last */
   }
@@ -1978,10 +1990,14 @@ function accountPage(view: 'bets' | 'txs') {
     const staked = bets.reduce((a, b) => a + b.stake, 0);
     const won = bets.reduce((a, b) => a + b.win, 0);
     const cur = bets[0]?.currency ?? state.currency;
+    const groups = betGroups(bets);
+    const pg = Math.min(acct.page.bets ?? 0, Math.max(0, Math.ceil(groups.length / AC_PER) - 1));
+    acct.page.bets = pg;
     body = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
     ${
       bets.length
-        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Round</span></div>${betGroups(bets)
+        ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Round</span></div>${groups
+            .slice(pg * AC_PER, pg * AC_PER + AC_PER)
             .map((grp) => {
               const row = (b: MyBet, cls = '') => {
               const g = byId(b.gameId);
@@ -2000,9 +2016,9 @@ function accountPage(view: 'bets' | 'txs') {
               const first = grp[grp.length - 1]!.at;
               const open = acctOpen.has(key);
               const t = (x: number) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-              return `<div class="ac-sess${open ? ' open' : ''}"><div class="rt-row ac-srow" data-ac-sess="${esc(key)}" role="button" aria-expanded="${open}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(g0.game)}</b><em class="ac-tag ac-n">${grp.length} rounds</em>${g0.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(first)}${t(first) !== t(g0.at) ? `–${t(g0.at)}` : ''}</span><span class="rt-n">${amt(st, g0.currency)}</span><span class="rt-n ${best >= 1 ? 'hi' : 'lo'}">best ${best.toFixed(2)}×</span><span class="rt-n ${wn > 0 ? 'rt-c' : 'lo'}">${wn > 0 ? '+' : ''}${amt(wn, g0.currency)}</span><span class="rt-n ac-id"><i class="ac-chev">${svg('chev')}</i></span></div>${open ? `<div class="ac-rounds">${grp.map((b) => row(b, ' ac-sub')).join('')}</div>` : ''}</div>`;
+              return `<div class="ac-sess${open ? ' open' : ''}"><div class="rt-row ac-srow" data-ac-sess="${esc(key)}" role="button" aria-expanded="${open}"><span class="rt-who"><i class="ac-th">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</i><b>${esc(g0.game)}</b><em class="ac-tag ac-n" title="${grp.length} rounds">${grp.length}<span class="ac-n-w"> rounds</span></em>${g0.demo ? '<em class="ac-tag">Demo</em>' : ''}</span><span>${when(first)}${t(first) !== t(g0.at) ? `–${t(g0.at)}` : ''}</span><span class="rt-n">${amt(st, g0.currency)}</span><span class="rt-n ${best >= 1 ? 'hi' : 'lo'}">best ${best.toFixed(2)}×</span><span class="rt-n ${wn > 0 ? 'rt-c' : 'lo'}">${wn > 0 ? '+' : ''}${amt(wn, g0.currency)}</span><span class="rt-n ac-id"><i class="ac-chev">${svg('chev')}</i></span></div>${open ? `<div class="ac-rounds">${grp.slice(0, acctShown.get(key) ?? AC_PER).map((b) => row(b, ' ac-sub')).join('')}${grp.length > (acctShown.get(key) ?? AC_PER) ? `<button class="ac-more" data-ac-more="${esc(key)}">Show ${Math.min(AC_PER, grp.length - (acctShown.get(key) ?? AC_PER))} more <small>${grp.length - (acctShown.get(key) ?? AC_PER)} left</small></button>` : ''}</div>` : ''}</div>`;
             })
-            .join('')}</div>`
+            .join('')}</div>${acPager('bets', groups.length, pg, groups.length === 1 ? 'entry' : 'entries')}${(list as MyBet[]).length >= AC_MAX_BETS ? `<p class="ac-cap">Showing your latest ${AC_MAX_BETS.toLocaleString('en-US')} bets.</p>` : ''}`
         : `<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>No bets here yet</b><p>Your rounds show up here as soon as you play.</p></div>`
     }`;
   } else {
@@ -2012,13 +2028,16 @@ function accountPage(view: 'bets' | 'txs') {
       const [, ic] = txLabel(t);
       return f === 'rewards' ? ic === 'gift' || ic === 'calendar' || (ic === 'trophy' && t.amount > 0) : f === 'packs' ? ic === 'buy' : f === 'wallet' ? t.type === 'deposit' : f === 'withdraw' ? t.type === 'withdraw' : true;
     });
+    const tpg = Math.min(acct.page.txs ?? 0, Math.max(0, Math.ceil(txs.length / AC_PER) - 1));
+    acct.page.txs = tpg;
     body = txs.length
       ? `<div class="rt ac-t ac-tx"><div class="rt-row rt-h"><span>Type</span><span>Date</span><span>Status</span><span class="rt-n">Amount</span><span class="rt-n">Balance after</span></div>${txs
+          .slice(tpg * AC_PER, tpg * AC_PER + AC_PER)
           .map((t) => {
             const [label, ic] = txLabel(t);
             return `<div class="rt-row"><span class="rt-who"><i class="rt-av ac-ic">${svg(ic)}</i><b>${esc(label)}</b></span><span>${when(t.at)}</span><span><em class="ac-st ${t.status}">${t.status === 'ok' ? 'Complete' : t.type === 'deposit' && t.status === 'pending' ? `Pending · ${esc(t.note)}` : 'Pending'}</em></span><span class="rt-n ${t.amount >= 0 ? 'rt-c' : ''}">${t.amount >= 0 ? '+' : '−'}${amt(t.amount, t.currency)}</span><span class="rt-n lo">${t.balanceAfter != null ? amt(t.balanceAfter, t.currency) : '—'}</span></div>`;
           })
-          .join('')}</div>`
+          .join('')}</div>${acPager('txs', txs.length, tpg, txs.length === 1 ? 'transaction' : 'transactions')}`
       : `<div class="rt-empty"><span class="rp-k big">${svg('txs')}</span><b>Nothing here yet</b><p>Deposits, rewards and Booster Pack purchases appear here.</p></div>`;
   }
   return acctShell(view === 'bets' ? 'My Bets' : 'Transactions', view === 'bets' ? 'bets' : 'txs', tabs.map(([id, l]) => [`${view}:${id}`, l, id === f]), body, 'data-ac-f');
@@ -3519,6 +3538,23 @@ function boostTick(force = false) {
       g.classList.add('boosted');
     }
     tag.querySelector('b')!.textContent = boostLeft(on.endsAt - now);
+    g.setAttribute('aria-label', `Rewards. ${on.name}: ${boostLine(on)}, ${boostWhen(on, now)}`);
+  });
+  // the phone's Rewards button (bottom bar): no room for the clock, so a small holographic bolt on the gift
+  document.querySelectorAll<HTMLElement>('.mnav [data-rewards]').forEach((g) => {
+    const tag = g.querySelector('.mn-bst');
+    if (!on) {
+      if (tag) {
+        tag.remove();
+        g.classList.remove('boosted');
+        g.setAttribute('aria-label', 'Rewards');
+      }
+      return;
+    }
+    if (!tag) {
+      g.insertAdjacentHTML('beforeend', `<span class="mn-bst" aria-hidden="true">${foilBolt()}</span>`);
+      g.classList.add('boosted');
+    }
     g.setAttribute('aria-label', `Rewards. ${on.name}: ${boostLine(on)}, ${boostWhen(on, now)}`);
   });
   document.querySelectorAll<HTMLElement>('[data-boost-chip]').forEach((c) => (c.hidden = true));
@@ -6437,7 +6473,18 @@ async function boot() {
     if (acf) {
       const [v, id] = acf.dataset.acF!.split(':') as ['bets' | 'txs', string];
       acct.filter[v] = id;
+      acct.page[v] = 0;
       return renderContent();
+    }
+    const acp = t.closest<HTMLButtonElement>('[data-ac-pg]');
+    if (acp && !acp.disabled) {
+      const [v, n] = acp.dataset.acPg!.split(':') as ['bets' | 'txs', string];
+      acct.page[v] = Math.max(0, Number(n));
+      renderContent();
+      // back to the top of the list, not the page
+      const top = document.querySelector<HTMLElement>('.ac-stats, .ac-t');
+      if (top) window.scrollTo({ top: Math.max(0, top.getBoundingClientRect().top + scrollY - 90), behavior: 'smooth' });
+      return;
     }
     const av = t.closest<HTMLElement>('[data-view="bets"], [data-view="txs"]');
     if (av) void loadAccount(av.dataset.view as 'bets' | 'txs');
@@ -6478,6 +6525,14 @@ async function boot() {
       return;
     }
     if (t.closest('[data-logout]')) return logout();
+    const acMore = t.closest<HTMLElement>('[data-ac-more]');
+    if (acMore) {
+      const k = acMore.dataset.acMore!;
+      acctShown.set(k, (acctShown.get(k) ?? AC_PER) + AC_PER);
+      const y = scrollY;
+      renderContent();
+      return window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+    }
     const sess = t.closest<HTMLElement>('[data-ac-sess]');
     if (sess) {
       const k = sess.dataset.acSess!;

@@ -9,6 +9,7 @@ import { DEFAULT_PAGES, PRIVATE_VIEWS, ROUTES, pathOf, renderText, slugify, type
 import type { Agg, BiReport, SafeUser, Summary } from '../../../packages/platform/src/platform.js';
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, PromoCode, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { BOOKLESS_MECHANICS } from '../../../packages/platform/src/types.js';
+import { moneyLabel } from '../../../packages/platform/src/moneyNames.js';
 import { GLOSSARY, HELP, runTour } from './help.js';
 import { recordStage, type RoundRec } from './replay.js';
 import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
@@ -2614,6 +2615,34 @@ function bindBetFilters(playerId: string) {
   );
   void loadBets();
 }
+/** long tables a page at a time: any <table data-paged="25"> on screen gets Previous / Next under it */
+function pageTable(t: HTMLTableElement) {
+  if (t.dataset.pagedOn) return;
+  t.dataset.pagedOn = '1';
+  const per = Number(t.dataset.paged) || 25;
+  const rows = [...(t.tBodies[0]?.rows ?? [])];
+  if (rows.length <= per) return;
+  const nav = document.createElement('div');
+  nav.className = 'pager tpg';
+  t.after(nav);
+  let pg = 0;
+  const pages = Math.ceil(rows.length / per);
+  const show = () => {
+    rows.forEach((r, i) => (r.hidden = i < pg * per || i >= (pg + 1) * per));
+    nav.innerHTML = `<span class="muted small">${num(pg * per + 1)}–${num(Math.min(rows.length, (pg + 1) * per))} of ${num(rows.length)}</span><span class="tpg-b"><button type="button" class="btn ghost sm" data-tpg="-1" ${pg === 0 ? 'disabled' : ''}>Previous</button><span class="muted small">${pg + 1} / ${pages}</span><button type="button" class="btn ghost sm" data-tpg="1" ${pg >= pages - 1 ? 'disabled' : ''}>Next</button></span>`;
+  };
+  nav.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tpg]');
+    if (!b || b.disabled) return;
+    pg = Math.min(pages - 1, Math.max(0, pg + Number(b.dataset.tpg)));
+    show();
+    const top = t.getBoundingClientRect().top;
+    if (top < 0) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  show();
+}
+new MutationObserver(() => document.querySelectorAll<HTMLTableElement>('table[data-paged]:not([data-paged-on])').forEach(pageTable)).observe(document.documentElement, { childList: true, subtree: true });
+
 /** 1st, 2nd, 3rd, 11th, 21st */
 const ordinalOf = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
@@ -3552,12 +3581,12 @@ async function playerPage(id: string, tab = 'overview') {
     </section>
     ${canMoney ? '<div class="p3-wacts"><button class="btn gold sm" data-adjust="give">Give cash</button><button class="btn ghost sm" data-adjust="take">Take cash back</button><span class="muted small">Refund a single bet or pack buy from its row below. Everything is logged with your name and the reason.</span></div>' : d.walletMode === 'seamless' ? '<p class="muted small">This player’s money is held by their casino’s wallet, so changes are made there.</p>' : ''}
     <div class="card"><div class="card-h"><h2>${walletAll ? 'Everything, bets and wins included' : 'Money in and out'}</h2><span class="muted small">${walletAll ? 'Latest 200 rows' : 'Deposits, withdrawals, prizes, entry fees, packs and staff changes. Bets and wins are in the Bets tab'}</span><button type="button" class="btn ghost xs" data-wall>${walletAll ? 'Money only' : 'Show bets and wins too'}</button></div>
-    ${wRows.length ? `<table class="tbl"><thead><tr><th>When</th><th>Type</th><th class="r">Amount</th><th class="r">Balance after</th><th>Note</th><th></th></tr></thead><tbody>${wRows.map((t) => {
+    ${wRows.length ? `<table class="tbl" data-paged="25"><thead><tr><th>When</th><th>Type</th><th class="r">Amount</th><th class="r">Balance after</th><th>Note</th><th></th></tr></thead><tbody>${wRows.map((t) => {
     const out = t.type === 'bet' || t.type === 'pack' || (t.type === 'adjust' && t.amount < 0);
     const canRefund = canMoney && t.status === 'ok' && (t.type === 'bet' || t.type === 'pack');
     const act = refunded.has(t.id) ? '<span class="pill ok">Refunded</span>' : canRefund ? `<button class="btn ghost xs" data-refund="${esc(t.id)}" data-amt="${Math.abs(t.amount)}">Refund</button>` : t.status === 'ok' ? '' : pill(t.status, 'warn');
     return `<tr><td class="nowrap muted">${dateTime(t.createdAt)}</td><td>${esc(txName(t))}</td><td class="r num ${out ? 'neg' : 'pos'}">${out ? '−' : '+'}${m(Math.abs(t.amount))}</td><td class="r num muted">${t.balanceAfter != null ? m(t.balanceAfter) : '—'}</td><td class="small">${esc(txNote(t))}</td><td class="r">${act}</td></tr>`;
-  }).join('')}</tbody></table><p class="muted small">Latest ${num(wRows.length)}. Older rows are in the Timeline.</p>` : '<div class="empty small">No money has moved yet.</div>'}</div>`;
+  }).join('')}</tbody></table><p class="muted small">Latest ${num(wRows.length)}. Older ones are in the Timeline.</p>` : '<div class="empty small">No money has moved yet.</div>'}</div>`;
   const chatLog = d.audit.filter((a) => a.action.startsWith('chat.'));
   const support = `<section class="cols2">
       <div class="card"><div class="card-h"><h2>Messages from the team</h2>${canW ? '<button class="btn ghost xs" data-msgp>New message</button>' : ''}</div><div data-p3-msgs><div class="empty small">Loading…</div></div></div>
@@ -3588,9 +3617,18 @@ async function playerPage(id: string, tab = 'overview') {
       ${canW ? '<form class="form p3-note" data-note><textarea name="text" rows="3" maxlength="2000" placeholder="Add a note for the team: what happened, what you did, what to watch for" required></textarea><button class="btn gold sm">Add note</button></form>' : ''}
       ${(p.notes ?? []).length ? `<ul class="p3-notes">${[...(p.notes ?? [])].reverse().map((n) => `<li><small class="muted">${esc(n.by)} · ${dateTime(n.at)}</small><p>${esc(n.text)}</p></li>`).join('')}</ul>` : '<div class="empty small">No notes yet.</div>'}
     </div>`;
-  const history = `<div class="card">${d.audit.length ? `<table class="tbl"><thead><tr><th>When</th><th>What</th><th>By</th><th>Detail</th></tr></thead><tbody>${d.audit.map((a) => {
-    const det = a.detail ? Object.entries(a.detail).filter(([, v]) => v !== undefined && typeof v !== 'object').map(([k, v]) => `${k}: ${k === 'amount' ? m(Number(v)) : v}`).join(' · ') : '';
-    return `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(P_ACTIONS[a.action] ?? a.action)}</td><td class="small">${esc(a.actor.startsWith('player:') ? 'the player' : a.actor)}</td><td class="small muted">${esc(det)}</td></tr>`;
+  // a money change the site made by itself (rakeback, rain, a prize) reads as what it was, by "Automatic"
+  const AUTO = /^(rewards|rain|chat|tournament|raffle|race|missions?|system(:.*)?|vip|packs|commission|auto)$/;
+  const history = `<div class="card">${d.audit.length ? `<table class="tbl" data-paged="25"><thead><tr><th>When</th><th>What</th><th>By</th><th class="r">Amount</th><th>Detail</th></tr></thead><tbody>${d.audit.map((a) => {
+    const det = (a.detail ?? {}) as Record<string, unknown>;
+    const money = a.action === 'wallet.adjust' && typeof det.amount === 'number';
+    const what = money ? moneyLabel({ type: 'adjust', note: String(det.reason ?? ''), amount: Number(det.amount) }) : actionName(a.action);
+    const by = a.actor.startsWith('player:') ? 'The player' : AUTO.test(a.actor) ? 'Automatic' : a.actor;
+    const rest = Object.entries(det)
+      .filter(([k, v]) => v !== undefined && typeof v !== 'object' && !(money && (k === 'amount' || k === 'currency' || (k === 'reason' && !/^(refund|delete)|^[A-Z]/.test(String(v))))))
+      .map(([k, v]) => `${k}: ${k === 'amount' || k === 'amountUsd' ? (k === 'amountUsd' ? usd(Number(v) * M) : m(Number(v))) : v}`)
+      .join(' · ');
+    return `<tr><td class="nowrap muted">${dateTime(a.at)}</td><td>${esc(what)}</td><td class="small ${by === 'Automatic' ? 'muted' : ''}">${esc(by)}</td><td class="r num">${money ? `<span class="${Number(det.amount) < 0 ? 'neg' : 'pos'}">${Number(det.amount) < 0 ? '−' : '+'}${m(Math.abs(Number(det.amount)))}</span>` : ''}</td><td class="small muted">${esc(rest)}</td></tr>`;
   }).join('')}</tbody></table>` : '<div class="empty small">Nothing recorded yet.</div>'}</div>`;
   const secRow = (t: string, sub: string, btn: string) => `<div class="p3-srow"><div><b>${t}</b><span class="muted small">${sub}</span></div>${btn}</div>`;
   const security = `<section class="cols2">

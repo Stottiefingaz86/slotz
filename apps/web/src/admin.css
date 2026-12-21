@@ -2178,3 +2178,7 @@ body.bo .seg a.on { background: var(--lo-btn-h); }
 .pd-take input { accent-color: #f47478; }
 .pd-warn { margin: 4px 0 2px; padding: 10px 12px; border-radius: 10px; background: rgba(242, 85, 90, 0.08); color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .pd-warn b { color: #fff; }
+
+/* any long table a page at a time */
+.pager.tpg { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px 2px; }
+.tpg-b { display: inline-flex; align-items: center; gap: 10px; }

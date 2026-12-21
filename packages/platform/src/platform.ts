@@ -1,3 +1,4 @@
+import { moneyLabel } from './moneyNames.js';
 import { rowAt, type BookSource } from './books.js';
 import { pathBucket, plinkoPath, plinkoRtp, plinkoTable, plinkoValid } from './plinko.js';
 import { DEFAULT_ORIGINAL_RTP, rtpAdjustable, rtpFromTags, rtpTag, validOriginalRtp } from './originalRtp.js';
@@ -378,36 +379,6 @@ export function txKind(t: Tx): 'bonus' | 'staff' | 'other' {
   return /^(reward|rain|raffle|mission|race|commission|level|chest|tip|gift|campaign|survey|tournament-prize):?/.test(n) ? 'bonus' : /test account opening balance/.test(n) ? 'other' : 'staff';
 }
 
-/** what a money row was, in plain words (Player 360 and the player's own Transactions) */
-export function moneyLabel(t: Tx): string {
-  const n = t.note ?? '';
-  if (t.type === 'deposit') return 'Deposit';
-  if (t.type === 'withdraw') return 'Withdrawal';
-  if (t.type === 'pack') return 'Booster pack bought';
-  if (t.type === 'packSell') return 'Booster pack sold back';
-  if (t.type === 'rollback') return 'Bet refunded';
-  if (t.type === 'bet') return 'Bet';
-  if (t.type === 'win') return 'Win';
-  if (/^tournament-prize:/.test(n)) return 'Tournament prize';
-  if (/^tournament-rebuy:/.test(n)) return 'Tournament rebuy';
-  if (/^tournament:/.test(n)) return 'Tournament entry';
-  if (/^refund:/.test(n)) return 'Refund by staff';
-  if (/^raffle:/.test(n)) return 'Raffle prize';
-  if (/^rain:/.test(n)) return t.amount < 0 ? 'Made it rain' : 'Rain';
-  if (/^entry:/.test(n)) return 'Rain entry';
-  if (/^tip/i.test(n)) return t.amount < 0 ? 'Tip sent' : 'Tip received';
-  if (/^mission:/.test(n)) return 'Mission reward';
-  if (/^chest:/.test(n)) return 'Mission chest';
-  if (/^race:/.test(n)) return 'Race prize';
-  if (/^level/.test(n)) return 'Level-up reward';
-  if (/^commission/.test(n)) return 'Referral commission';
-  if (/^reward:/.test(n)) return 'Reward claimed';
-  if (/^gift/.test(n)) return 'Gift from the team';
-  if (/^campaign/.test(n)) return 'Campaign bonus';
-  if (/^survey/.test(n)) return 'Survey reward';
-  if (/test account opening balance/.test(n)) return 'Test account opening balance';
-  return t.amount < 0 ? 'Taken back by staff' : 'Given by staff';
-}
 /** the useful part of a money row's note: the tournament's name rather than its id, a staff member's reason */
 export function moneyDetail(t: Tx, now: number): string {
   const n = t.note ?? '';
@@ -1750,6 +1721,8 @@ export class Platform {
     const n = String(name ?? '').trim();
     if (!/^[A-Za-z0-9_.-]{3,20}$/.test(n)) throw new PlatformError('BAD_REQUEST', 'Use 3 to 20 letters, numbers, dots, dashes or underscores');
     if (/^(admin|support|staff|moderator|mod|raw|rawcasino|raw-casino|official|system|house)$/i.test(n.replace(/[_.-]/g, ''))) throw new PlatformError('BAD_REQUEST', 'That name is reserved');
+    // the same name again (the site re-saves it on load): nothing to change, nothing to record
+    if (p.name === n) return { name: n };
     if (!(await this.nameFree(operatorId, n, p.id))) throw new PlatformError('BAD_REQUEST', 'That username is taken');
     const was = p.name;
     p.name = n;
@@ -5018,7 +4991,7 @@ export class Platform {
   async myBets(operatorId: string, externalId: string, limit = 100) {
     const id = `${operatorId}:${externalId}`;
     const names = new Map((await this.games()).map((g) => [g.id, g.name]));
-    const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(500, limit) })) as Round[];
+    const rounds = (await this.store.list('rounds', { where: { playerId: id } as Partial<Round>, limit: Math.min(1000, limit) })) as Round[];
     // a free spin costs nothing: its multiplier is on the spin's value, and it says where the spin came from
     return rounds.map((r) => ({ id: r.id, sessionId: r.sessionId, gameId: r.gameId, game: names.get(r.gameId) ?? r.gameId, at: r.createdAt, currency: r.currency, stake: r.stake, win: r.win,
       payoutX: r.freeRound && r.bet ? r.win / r.bet : r.payoutX, mode: r.mode, demo: r.playMode === 'fun' && !r.tournamentId, tournament: r.tournamentId, status: r.status,

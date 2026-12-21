@@ -72,3 +72,15 @@ describe('deleting a test account with money left', () => {
     await expect(p.deletePlayer(`${HOUSE}:${r.playerId}`, 'asked to close', 'boss', { takeBackTest: true })).rejects.toThrow(/pay it out/);
   });
 });
+
+describe('saving the same username again', () => {
+  it('records nothing (the site re-saves the name on load)', async () => {
+    const p = await setup();
+    const r = await p.registerPlayer(HOUSE, { email: 'namer@raw.test', password: 'longenough1' });
+    await p.setPlayerName(HOUSE, r.playerId, 'ace_one');
+    await p.setPlayerName(HOUSE, r.playerId, 'ace_one');
+    await p.setPlayerName(HOUSE, r.playerId, 'ace_one');
+    const log = (await p.store.list('audit', { limit: 50 })) as { action: string }[];
+    expect(log.filter((a) => a.action === 'player.rename')).toHaveLength(1);
+  });
+});
