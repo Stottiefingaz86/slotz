@@ -803,7 +803,6 @@ function rail(sport?: string, league?: string) {
     return `<span class="sb-mv">${spark(ps)}<span><small>${c.esc(t.abbr)}</small> +${Math.abs(Math.round(m * 100))}%</span></span>`;
   };
   return `<aside class="sb-rail">
-    ${railTiles(sport, league)}
     ${movers.length ? `<section class="sb-rc"><h3>${c.svg('trending')}Top movers</h3>${movers.map((f) => item(f, mv(f), `${c.esc(leagueOf(f.league)?.short ?? '')} · ${c.esc(when(f.start))}`)).join('')}</section>` : ''}
     ${soon.length ? `<section class="sb-rc"><h3>${c.svg('clock')}Starting soon</h3>${soon.map((f) => item(f, `<span class="sb-rp">${c.esc(until(f.start))}</span>`, `${c.esc(leagueOf(f.league)?.short ?? '')}`)).join('')}</section>` : ''}
   </aside>`;
