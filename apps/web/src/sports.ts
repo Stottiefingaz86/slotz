@@ -464,8 +464,34 @@ function chip(f: FeedFixture, m: FeedMarket | undefined, o: FeedOutcome | undefi
   const t = top || lineText(m.id, o);
   return `<button type="button" class="sb-c${inSlip(k) ? ' on' : ''}${m.suspended ? ' susp' : ''}" data-pick="${c.esc(k)}" aria-label="${c.esc(`${o.label} ${t} ${odds(o.price)}`)}">${t ? `<small>${c.esc(t)}</small>` : ''}<b>${m.suspended ? c.svg('lock') : odds(o.price)}</b></button>`;
 }
+/** the part of the game it's in, in words: 2nd quarter, 1st half, Halftime… */
+function phaseOf(f: FeedFixture) {
+  const ck = f.clock ?? '';
+  const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+  let m = /^Q(\d)/.exec(ck);
+  if (m) return `${ord(+m[1]!)} quarter`;
+  m = /^P(\d)/.exec(ck);
+  if (m) return `${ord(+m[1]!)} period`;
+  if (f.sport === 'soccer') {
+    if (ck === 'HT') return 'Half-time';
+    const min = parseInt(ck, 10);
+    return min <= 45 && !ck.startsWith('45+') ? '1st half' : '2nd half';
+  }
+  if (/Halftime|Int|End|break/i.test(ck)) return 'Break';
+  return '';
+}
+/** the score in one line, away first for US sports: 0 – 3 */
+function scoreLine(f: FeedFixture) {
+  if (!f.score) return '';
+  const [a, b] = usStyle(f) ? [f.away, f.home] : [f.home, f.away];
+  const [x, y] = usStyle(f) ? [f.score.away, f.score.home] : [f.score.home, f.score.away];
+  return `<span class="sb-scl"><em>${c.esc(a.abbr)}</em><b>${x}</b><i>–</i><b>${y}</b><em>${c.esc(b.abbr)}</em></span>`;
+}
 function statusLine(f: FeedFixture) {
-  if (f.status === 'live') return `<span class="sb-livetag">Live</span><span class="sb-live">${c.esc(f.clock ?? '')}</span>`;
+  if (f.status === 'live') {
+    const ph = phaseOf(f);
+    return `<span class="sb-livetag"><i></i>Live</span><span class="sb-live">${c.esc(f.clock ?? '')}</span>${ph ? `<span class="sb-phase">${c.esc(ph)}</span>` : ''}`;
+  }
   if (f.status === 'final') return `<span class="sb-fin">${c.esc(f.clock ?? 'Final')}</span>`;
   return `<span>${c.esc(when(f.start))}</span>`;
 }
@@ -525,7 +551,7 @@ function trendCard(f: FeedFixture) {
         .join('')
     : '';
   return `<article class="sb-tc sb-lit${x.status === 'live' ? ' is-live' : ''}" data-sb-feat="${c.esc(x.id)}" data-sb-tc>
-    <header><span class="sb-tcl">${c.svg(SPORT_ICON[x.sport]!)}${c.esc(lg?.short ?? '')}</span>${statusLine(x)}</header>
+    <header><span class="sb-tcl">${c.svg(SPORT_ICON[x.sport]!)}${c.esc(lg?.short ?? '')}</span><span class="sb-tst">${statusLine(x)}</span></header>${x.status === 'live' ? `<div class="sb-tlive">${scoreLine(x)}</div>` : ''}
     <h3><button type="button" data-view="sports/event/${c.esc(x.id)}">${c.esc(x.sport === 'soccer' ? `${x.home.name} vs ${x.away.name}` : `${x.away.name} @ ${x.home.name}`)}</button></h3>
     <ul class="sb-tl">${legend}</ul>
     <div class="sb-chart sb-tch" data-sb-chart="${c.esc(x.id)}">${ev ? chartSvg(x, ev.history) : ''}</div>

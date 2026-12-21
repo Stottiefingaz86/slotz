@@ -1074,3 +1074,22 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-trk-tl li > .sb-bd { flex: none; }
 .sb-trk-tl li > span:not(.sb-bd) { flex: 1; }
 .sb-trk-tl span.sb-bd { flex: none !important; }
+
+/* live is unmistakable: a red LIVE tag with a beating dot, the clock, the phase in words, and the score */
+.sb-livetag { gap: 5px; }
+.sb-livetag i { width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: sb-beat 1.6s ease-in-out infinite; }
+@keyframes sb-beat { 50% { opacity: 0.35; } }
+.sb-phase { color: var(--text-2); font-weight: 600; }
+.sb-phase::before { content: ''; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; margin: 0 8px 2px 0; vertical-align: middle; opacity: .6; }
+.sb-tst { display: flex; align-items: center; gap: 6px; }
+.sb-tlive { margin-top: -2px; }
+.sb-scl { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: #262d34; font-variant-numeric: tabular-nums; }
+.sb-scl em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--text-2); }
+.sb-scl b { font-size: 18px; font-weight: 800; }
+.sb-scl i { color: var(--muted); font-style: normal; }
+@media (prefers-reduced-motion: reduce) { .sb-livetag i { animation: none; } }
+
+/* no link underlines anywhere in sports: hover just brightens */
+.sb-teams:hover .sb-tn, .sb-ht button:hover, .bs-lb:hover b, .sb-tc h3 button:hover { text-decoration: none !important; }
+.sb-teams:hover .sb-tn { color: #fff; }
+.sb .sb-tn, .sb h2, .sb h3, .sb button { text-decoration: none; }
