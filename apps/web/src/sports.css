@@ -1571,3 +1571,24 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
 /* narrow cards use the team's short name (Spurs, Pelicans): whole words, never cut */
 @container g2 (max-width: 560px) { .sb-g2t .nm-l { display: none !important; } .sb-g2t .nm-s { display: inline !important; } }
 @container (max-width: 640px) { .sb-g2t .nm-l { display: none !important; } .sb-g2t .nm-s { display: inline !important; } }
+/* a same game parlay inside the slip: its legs boxed together with one price */
+.bs-sgp { list-style: none; margin: 0 0 14px; padding: 10px 12px 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.bs-sgp:last-child { margin-bottom: 4px; }
+.bs-sgph { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.bs-sgpt { height: 20px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 6px; background: #f0f2f4; color: #15191d; font-size: 10.5px; font-weight: 900; letter-spacing: .04em; }
+.bs-sgph b { flex: 1; min-width: 0; font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-sgph em { font-style: normal; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bs-sgp ol { list-style: none; margin: 0; padding: 0; }
+/* same game parlays on the game page */
+.sb-sgps h3 { margin: 4px 0 10px; font-size: 17px; font-weight: 800; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sb-sgps h3 small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.sb-sgpg { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.sb-sgpc { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--card); box-shadow: var(--edge); transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sb-sgpc:hover { transform: translateY(-4px); }
+.sb-sgpc header { display: flex; align-items: center; gap: 8px; }
+.sb-sgpc header b { flex: 1; min-width: 0; font-size: 14px; }
+.sb-sgpc header em { font-style: normal; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+.sb-sgpc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.sb-sgpc li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); font-weight: 600; }
+.sb-sgpc li i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); flex: none; }
+.sb-sgpc .sb-padd { align-self: stretch; justify-content: center; }

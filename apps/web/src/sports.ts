@@ -397,14 +397,24 @@ function clashNote() {
   const names = g.map((p) => p.label);
   const list = names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   if (futureById(g[0]!.fid)) return `${list} are both in ${g[0]!.market}. Only one of them can win, so they can't go in the same parlay. Each goes as a single bet.`;
-  return `${list} are from the same game. Same game parlays are coming soon. Until then, each goes as a single bet.`;
+  return `${list} can't go in one parlay. Each goes as a single bet.`;
 }
 /** Parlay Boost: three or more legs at -200 or longer lift the winnings, up to half as much again at twelve */
 const BOOST_AT: [number, number][] = [[3, 1.05], [4, 1.1], [5, 1.15], [6, 1.2], [7, 1.25], [8, 1.3], [9, 1.35], [10, 1.4], [11, 1.45], [12, 1.5]];
 const BOOST_MIN = -200;
 const boostLegs = () => slip.filter((p) => p.price >= BOOST_MIN).length;
 const boostFor = (n: number) => [...BOOST_AT].reverse().find(([k]) => n >= k)?.[1] ?? 1;
-const rawParlay = () => slip.reduce((a, p) => a * dec(p.price), 1);
+/** picks from one game, priced together: they're linked (a favourite winning and covering go hand in hand), so the
+ * book takes a little off each extra leg instead of multiplying them straight */
+const SGP_CUT = 0.93;
+function groupsOf(ps: Pick[]) {
+  const by = new Map<string, Pick[]>();
+  for (const p of ps) by.set(p.fid, [...(by.get(p.fid) ?? []), p]);
+  return [...by.values()];
+}
+const groupDec = (g: Pick[]) => (g.length === 1 ? dec(g[0]!.price) : Math.max(1.01, g.reduce((a, p) => a * dec(p.price), 1) * SGP_CUT ** (g.length - 1)));
+const legsDec = (ps: Pick[]) => groupsOf(ps).reduce((a, g) => a * groupDec(g), 1);
+const rawParlay = () => legsDec(slip);
 function parlayDec() {
   const d = rawParlay();
   return parlayOk() ? 1 + (d - 1) * boostFor(boostLegs()) : d;
@@ -420,7 +430,9 @@ function boostMeter() {
   const marks = [[3, 1.05], [5, 1.15], [7, 1.25], [12, 1.5]].map(([k, v]) => `<em style="--at:${k}"${n >= k! ? ' class="hit"' : ''}>×${v!.toFixed(2)}</em>`).join('');
   return `<div class="bs-boost${b > 1 ? ' live' : ''}"><div class="bs-bh"><span class="bs-bt">${PARLAY_SVG}Parlay Boost</span><span class="bs-bv">${head}</span></div><div class="bs-bm">${segs}</div><div class="bs-bk">${marks}</div>${slip.length - n > 0 ? `<p class="bs-bnote">Legs shorter than ${BOOST_MIN} don't count toward the boost</p>` : ''}</div>`;
 }
-const parlayOk = () => slip.length >= 2 && new Set(slip.map((p) => p.fid)).size === slip.length;
+/** a parlay needs two or more picks; picks from one game make a same game parlay inside it. Only futures can't share:
+ * two teams to win the same league can't both win */
+const parlayOk = () => slip.length >= 2 && !groupsOf(slip).some((g) => g.length > 1 && (!!futureById(g[0]!.fid) || g[0]!.mid === 'boost'));
 const stakeOf = (k: string) => Math.max(0, Number(stakes[k] ?? '') || 0);
 const asOdds = (d: number) => fmtDec(d, () => american(d >= 2 ? Math.round(((d - 1) * 100) / 5) * 5 : -Math.round(100 / (d - 1) / 5) * 5));
 let singlesOpen = false;
@@ -437,15 +449,15 @@ function paintSlip(focus?: string) {
   if (receipt) return paintReceipt(head, body);
   const parlay = parlayOk();
   const pd = parlayDec();
-  head.innerHTML = `<small>${parlay ? 'Your parlay' : slip.length > 1 ? 'Your picks' : 'Your bet'}</small><b>${slip.length === 0 ? 'Pick a price' : parlay ? `${slip.length} legs · ${asOdds(pd)}` : slip.length === 1 ? '1 pick' : `${slip.length} picks`}</b>`;
+  const sgpOnly = parlay && groupsOf(slip).length === 1;
+  head.innerHTML = `<small>${sgpOnly ? 'Same game parlay' : parlay ? 'Your parlay' : slip.length > 1 ? 'Your picks' : 'Your bet'}</small><b>${slip.length === 0 ? 'Pick a price' : parlay ? `${slip.length} legs · ${asOdds(pd)}` : slip.length === 1 ? '1 pick' : `${slip.length} picks`}</b>`;
   bs.querySelector<HTMLElement>('[data-bs-clear]')!.hidden = !slip.length;
   if (!slip.length) {
     body.innerHTML = `<div class="bs-empty2"><span class="bs-mark">${PARLAY_SVG}</span><b>No picks yet</b><span>Tap any price to add it. Two or more games make a parlay, and every leg multiplies the payout.</span></div>`;
     return;
   }
   const moved = slip.filter((p) => p.was !== undefined && p.was !== p.price).length;
-  const legs = slip
-    .map((p) => {
+  const legOf = (p: Pick) => {
       const f = fixtures().find((x) => x.id === p.fid) ?? events.get(p.fid)?.fixture;
       const live = f?.status === 'live' ? `<em class="bs-lv">${c.esc(f.clock ?? 'Live')} ${f.score ? `${f.score.home}-${f.score.away}` : ''}</em> · ` : '';
       const ln = p.line === undefined ? '' : p.mid === 'total' ? ` ${p.line}` : ` ${p.line > 0 ? '+' : ''}${p.line}`;
@@ -454,7 +466,12 @@ function paintSlip(focus?: string) {
         <button type="button" class="bs-lb" data-bs-ev="${c.esc(p.fid)}"><b>${c.esc(p.label)}${c.esc(ln)}</b><span>${live}${c.esc(p.market)} · ${c.esc(p.match)}</span>${p.suspended ? '<span class="bs-warn">Paused while the price updates</span>' : ''}</button>
         <span class="bs-lo${drift ? ' drift' : ''}"><b>${odds(p.price)}</b><small>${drift ? `<s>${odds(p.was!)}</s>` : `${dec(p.price).toFixed(2)}x`}</small></span>
         <button type="button" class="bs-x" data-bs-x="${c.esc(p.key)}" aria-label="Remove ${c.esc(p.label)}">${c.svg('close')}</button></li>`;
-    })
+  };
+  const sgpOn = !groupsOf(slip).some((g) => g.length > 1 && (!!futureById(g[0]!.fid) || g[0]!.mid === 'boost'));
+  const legs = groupsOf(slip)
+    .map((g) => (g.length > 1 && sgpOn
+      ? `<li class="bs-sgp"><div class="bs-sgph"><span class="bs-sgpt">SGP</span><b>${c.esc(g[0]!.match)}</b><em>${asOdds(groupDec(g))}</em></div><ol>${g.map(legOf).join('')}</ol></li>`
+      : g.map(legOf).join('')))
     .join('');
   freshKey = '';
   const hint = slip.length === 1 ? `<div class="bs-hint2"><span class="bs-mark sm">${PARLAY_SVG}</span><span>Add a pick from another game to make a parlay</span></div>` : !parlay ? `<div class="bs-hint2"><span>${c.esc(clashNote())}</span></div>` : '';
@@ -467,7 +484,7 @@ function paintSlip(focus?: string) {
       <label class="bs-sin${stakeOf(key) ? '' : ' idle'}"><span class="bs-cur">$</span><input inputmode="decimal" placeholder="0.00" aria-label="Stake" data-bs-stake="${c.esc(key)}" value="${c.esc(stakes[key] ?? '')}"><span class="bs-sl">${stakeOf(key) ? 'Stake' : 'Enter stake'}</span></label>
       <div class="bs-qr">${sbSet.quick.map((v) => `<button type="button" class="${stakeOf(key) === v ? 'on' : ''}" data-bs-quick="${v}" data-for="${c.esc(key)}">$${v}</button>`).join('')}<span class="bs-tw" title="${c.esc(note)}"><small>To win</small><b data-bs-win="${c.esc(key)}">${usd(stakeOf(key) * (d - 1))}</b></span></div></div>`;
   let dock = '';
-  if (parlay) dock = `<div class="bs-dk"><div class="bs-dl"><span class="bs-mark sm">${PARLAY_SVG}</span><b>${slip.length}-leg parlay</b><span>· ${pd.toFixed(2)}x · ${Math.max(1, Math.round(100 / pd))}% chance</span><em>${asOdds(pd)}</em></div>${stakeBox('parlay', pd, `If all ${slip.length} legs win`)}</div>`;
+  if (parlay) dock = `<div class="bs-dk"><div class="bs-dl"><span class="bs-mark sm">${PARLAY_SVG}</span><b>${groupsOf(slip).length === 1 ? `${slip.length}-leg same game parlay` : `${slip.length}-leg parlay`}</b><span>· ${pd.toFixed(2)}x · ${Math.max(1, Math.round(100 / pd))}% chance</span><em>${asOdds(pd)}</em></div>${stakeBox('parlay', pd, `If all ${slip.length} legs win`)}</div>`;
   else if (slip.length === 1) {
     const p = slip[0]!;
     dock = `<div class="bs-dk"><div class="bs-dl"><b>Single</b><span>· ${dec(p.price).toFixed(2)}x · ${Math.max(1, Math.round(100 / dec(p.price)))}% chance</span><em>${odds(p.price)}</em></div>${stakeBox(p.key, dec(p.price), 'If it wins')}</div>`;
@@ -976,6 +993,42 @@ const PLAYS: Record<string, string[]> = {
   baseball: ['At bat', 'Ball 2', 'Strike 1', 'Runner on 1st', 'Pitching change'],
   cricket: ['Batting', 'Four!', 'Dot ball', 'Single', 'Over complete'],
 };
+/** ready-made same game parlays for one game: the favourite with goals or points, the upset, the close game */
+function sgpIdeas(f: FeedFixture) {
+  if (f.status === 'final' || f.sport === 'mma' || f.sport === 'esports') return '';
+  const m = (id: string) => f.markets.find((x) => x.id === id && !x.suspended);
+  const soc = f.sport === 'soccer';
+  const win = soc ? m('1x2') : m('ml'), sp = m('spread'), to = m('total'), bt = m('btts');
+  if (!win || !to) return '';
+  const fav = soc ? ((f.chance[0] ?? 0) >= (f.chance[2] ?? 0) ? 0 : 2) : (f.chance[0] ?? 0) >= (f.chance[1] ?? 0) ? 0 : 1;
+  const dog = soc ? (fav === 0 ? 2 : 0) : 1 - fav;
+  const favT = fav === 0 ? f.home : f.away, dogT = dog === 0 ? f.home : f.away;
+  const favSp = sp?.outcomes.find((o) => o.id.endsWith(fav === 0 ? ':h' : ':a'));
+  type Leg = { m: FeedMarket; o: FeedOutcome; t: string };
+  const L = (mk: FeedMarket | undefined, o: FeedOutcome | undefined, t: string): Leg | null => (mk && o ? { m: mk, o, t } : null);
+  const ideas: { name: string; legs: (Leg | null)[] }[] = soc
+    ? [
+        { name: `${favT.short} win, goals`, legs: [L(win, win.outcomes[fav], `${favT.short} to win`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
+        { name: 'Goals at both ends', legs: [L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`), L(bt, bt?.outcomes[0], 'Both teams score')] },
+        { name: `${dogT.short} upset`, legs: [L(win, win.outcomes[dog], `${dogT.short} to win`), L(bt, bt?.outcomes[0], 'Both teams score')] },
+      ]
+    : [
+        { name: `${favT.short} roll`, legs: [L(win, win.outcomes[fav], `${favT.short} win`), L(sp, favSp, `${favT.short} ${favSp && favSp.line! > 0 ? '+' : ''}${favSp?.line}`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
+        { name: 'Grind it out', legs: [L(win, win.outcomes[fav], `${favT.short} win`), L(to, to.outcomes[1], `Under ${to.outcomes[1]!.line}`)] },
+        { name: `${dogT.short} shock`, legs: [L(win, win.outcomes[dog], `${dogT.short} win`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
+      ];
+  const cards = ideas
+    .map((i) => ({ ...i, legs: i.legs.filter((x): x is Leg => !!x) }))
+    .filter((i) => i.legs.length >= 2)
+    .map((i) => {
+      const keys = i.legs.map((l) => pickKey(f.id, l.o.id));
+      const d = i.legs.reduce((a, l) => a * dec(l.o.price), 1) * SGP_CUT ** (i.legs.length - 1);
+      const on = keys.every(inSlip);
+      return `<article class="sb-sgpc"><header><span class="bs-sgpt">SGP</span><b>${c.esc(i.name)}</b><em>${asOdds(d)}</em></header><ul>${i.legs.map((l) => `<li><i></i>${c.esc(l.t)}</li>`).join('')}</ul><button type="button" class="sb-padd${on ? ' on' : ''}" data-sb-parlay="${c.esc(keys.join(','))}">${on ? `${c.svg('check')}Added` : `Add ${i.legs.length} legs`}</button></article>`;
+    })
+    .join('');
+  return cards ? `<section class="sb-sgps"><h3>Same game parlays <small>Pick two or more from this game and they price together</small></h3><div class="sb-sgpg">${cards}</div></section>` : '';
+}
 let trkMode: 'tracker' | 'stream' = 'tracker';
 /** esports: the map being played round by round; MMA: the round and its clock */
 const CS_MAPS = ['Mirage', 'Inferno', 'Nuke', 'Ancient', 'Anubis', 'Dust2', 'Train'];
@@ -1527,7 +1580,7 @@ function paintBal() {
 /** place what's in the slip: a parlay (one bet) or singles (one per staked pick) */
 function placeSlip(): Bet[] | null {
   const out: Bet[] = [];
-  const mk = (legs: Pick[], stake: number): Bet => ({ id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: legs.map((l) => ({ ...l })), stake, dec: legs.reduce((a, p) => a * dec(p.price), 1), status: 'open', paid: 0, results: {} });
+  const mk = (legs: Pick[], stake: number): Bet => ({ id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: legs.map((l) => ({ ...l })), stake, dec: legsDec(legs), status: 'open', paid: 0, results: {} });
   if (parlayOk() && stakeOf('parlay') > 0) {
     const pb = mk(slip, stakeOf('parlay'));
     pb.boost = boostFor(boostLegs());
@@ -1569,7 +1622,7 @@ function settleBets() {
     const rs = b.legs.map((l) => b.results[l.key]);
     if (rs.includes('lost')) b.status = 'lost';
     else if (rs.every(Boolean)) {
-      const d0 = b.legs.reduce((a, l) => a * (b.results[l.key] === 'push' ? 1 : dec(l.price)), 1);
+      const d0 = legsDec(b.legs.filter((l) => b.results[l.key] !== 'push'));
       const d = 1 + (d0 - 1) * (b.boost ?? 1);
       b.status = rs.every((r) => r === 'push') ? 'push' : 'won';
       b.paid = Math.round(b.stake * d * 100) / 100;
@@ -1718,6 +1771,7 @@ function eventPage(id: string) {
       <div class="sb-evm">
         ${scoreboard(f)}
         ${chanceCard(f, ev?.history)}
+        ${sgpIdeas(f)}
         ${pills}
         <div class="sb-ms" data-sb-markets>${markets}</div>
       </div>
