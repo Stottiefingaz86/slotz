@@ -228,6 +228,12 @@ export class OpticFeed {
   private res = new Map<string, { at: number; r: Raw }>(); // results: scores, clock, status
   private hist = new Map<string, FeedHistory[]>();
   private fullAsked = new Set<string>();
+  private extrasRunning = false;
+  private extrasP: Promise<void> = Promise.resolve();
+  /** for tests: wait for the futures, injuries and colours pass that sync() started */
+  extrasDone() {
+    return this.extrasP;
+  }
   private streams = new Map<string, StreamState>(); // live odds and results, one connection each per sport
   private extras = new Map<string, { at: number; form: FeedDetail['form']; h2h: FeedDetail['h2h'] }>(); // each game's form and head to head
   private people = new Map<string, { at: number; team?: string; teamName?: string; pos?: string; stats?: Record<string, number[]> }>(); // players: team, position, last games
@@ -273,20 +279,23 @@ export class OpticFeed {
     return out;
   }
   private async oddsFor(ids: string[], markets?: string[]) {
-    const rows: Raw[] = [];
-    for (const b of this.batches(ids, 5)) {
+    const one = async (b: string[]): Promise<Raw[]> => {
       if (this.opts.copilot) {
         // Copilot: our own prices (set up in OpticOdds → Copilot → Configurations); the rows carry no sportsbook, so we name it
         const params: [string, string][] = [...b.map((id) => ['fixture_id', id] as [string, string]), ...(markets ?? []).map((m) => ['market', m] as [string, string])];
         const got = await this.call('/copilot/fixtures/odds', params);
-        rows.push(...got.map((fx) => ({ ...fx, odds: (Array.isArray(fx.odds) ? fx.odds : []).map((o: Raw) => ({ ...o, sportsbook: 'Copilot' })) })));
-        continue;
+        return got.map((fx) => ({ ...fx, odds: (Array.isArray(fx.odds) ? fx.odds : []).map((o: Raw) => ({ ...o, sportsbook: 'Copilot' })) }));
       }
       const params: [string, string][] = [...b.map((id) => ['fixture_id', id] as [string, string]), ['sportsbook', this.opts.book], ['sportsbook', this.opts.depth], ...(markets ?? []).map((m) => ['market', m] as [string, string])];
-      rows.push(...(await this.call('/fixtures/odds', params)));
-    }
+      return this.call('/fixtures/odds', params);
+    };
+    // four calls at a time: a full board after a restart in a few seconds, without flooding OpticOdds
+    const rows: Raw[] = [];
+    const all = this.batches(ids, 5);
+    for (const group of this.batches(all, 4)) for (const got of await Promise.all(group.map(one))) rows.push(...got);
     return rows;
   }
+
   /**
    * One pass: the games every minute; the main lines every minute (live games every pass); results for games in play
    * or just finished every pass; the full markets of a game someone is looking at.
@@ -298,8 +307,9 @@ export class OpticFeed {
       if (t - this.fxAt > 60_000 || !this.fx.size) {
         this.fxAt = t;
         const seen = new Set<string>();
-        for (const l of this.leagues.values()) {
-          const rows = await this.call('/fixtures/active', [['league', l.optic]]).catch(() => [] as Raw[]);
+        // every league at once (a restart fills the board in seconds, not one league after another)
+        const answers = await Promise.all([...this.leagues.values()].map((l) => this.call('/fixtures/active', [['league', l.optic]]).catch(() => [] as Raw[])));
+        for (const rows of answers) {
           for (const r of rows) {
             if (!r?.id) continue;
             seen.add(String(r.id));
@@ -350,10 +360,16 @@ export class OpticFeed {
         await this.extrasFor(id).catch(() => undefined);
       }
       void live;
-      await this.syncFutures().catch(() => undefined);
-      await this.syncInjuries().catch(() => undefined);
-      await this.syncLogoColors().catch(() => undefined);
       this.lastSync = t;
+      // futures, injuries and team colours on their own, so they never hold up the prices
+      if (!this.extrasRunning) {
+        this.extrasRunning = true;
+        this.extrasP = (async () => {
+          await this.syncFutures().catch(() => undefined);
+          await this.syncInjuries().catch(() => undefined);
+          await this.syncLogoColors().catch(() => undefined);
+        })().finally(() => (this.extrasRunning = false));
+      }
       this.lastError = '';
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);

@@ -3042,6 +3042,8 @@ export class Platform {
     return {
       now: this.now(),
       source: feed instanceof OpticFeed ? ('optic' as const) : ('sim' as const),
+      // the live feed's first pass (after a restart) is still filling the board: the page waits rather than say "no games"
+      ...(feed instanceof OpticFeed && !feed.lastSync ? { warming: true } : {}),
       sports: SPORT_LIST.map((s) => ({ ...s, ...count((f) => f.sport === s.id) })),
       leagues: (feed instanceof OpticFeed ? feed.leagueList() : SPORT_LEAGUES).map((l) => ({ id: l.id, sport: l.sport, name: l.name, short: l.short, country: l.country, ...count((f) => f.league === l.id) })),
       fixtures,

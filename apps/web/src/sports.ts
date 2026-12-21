@@ -37,7 +37,7 @@ function localBoard(): Board {
 
 type Sport = { id: string; name: string; icon: string; games: number; live: number };
 type League = { id: string; sport: string; name: string; short: string; country: string; games: number; live: number };
-type Board = { now: number; source: 'sim' | 'optic'; sports: Sport[]; leagues: League[]; fixtures: FeedFixture[]; futures?: FeedFuture[]; boosts?: FeedBoost[] };
+type Board = { now: number; source: 'sim' | 'optic'; warming?: boolean; sports: Sport[]; leagues: League[]; fixtures: FeedFixture[]; futures?: FeedFuture[]; boosts?: FeedBoost[] };
 
 export interface SportsCtx {
   call: <T>(method: string, args?: Record<string, unknown>) => Promise<T>;
@@ -931,34 +931,24 @@ function trackStep(fid: string, sport: string) {
   trackState.set(fid, st);
   return st;
 }
-/** an American football field: striped turf, yard lines and numbers, each end zone in the colour of the team defending it */
-function gridiron(f: FeedFixture) {
-  const ez = (x: number, t: FeedFixture['home'], rot: number) =>
-    `<rect x="${x}" y="4" width="24" height="172" fill="${c.esc(t.color)}" fill-opacity="0.32"/><text x="${x + 12}" y="90" transform="rotate(${rot} ${x + 12} 90)" text-anchor="middle" dominant-baseline="central" fill="rgba(255,255,255,0.55)" font-size="12" font-weight="800" letter-spacing="3">${c.esc(t.abbr)}</text>`;
-  const stripes = Array.from({ length: 20 }, (_, i) => (i % 2 ? `<rect x="${28 + i * 12.2}" y="4" width="12.2" height="172" fill="rgba(255,255,255,0.025)"/>` : '')).join('');
-  const lines = Array.from({ length: 11 }, (_, i) => `<line x1="${28 + i * 24.4}" y1="4" x2="${28 + i * 24.4}" y2="176" stroke="rgba(255,255,255,${i === 5 ? 0.3 : i === 0 || i === 10 ? 0.35 : 0.14})" stroke-width="${i === 0 || i === 10 ? 1.6 : 1.1}"/>`).join('');
-  const hashes = Array.from({ length: 49 }, (_, i) => { const x = 28 + (i + 1) * 4.88; return `<line x1="${x}" y1="64" x2="${x}" y2="68" stroke="rgba(255,255,255,0.12)"/><line x1="${x}" y1="112" x2="${x}" y2="116" stroke="rgba(255,255,255,0.12)"/>`; }).join('');
-  const nums = [10, 20, 30, 40, 50, 40, 30, 20, 10].map((n, i) => { const x = 28 + (i + 1) * 24.4; return `<text x="${x}" y="36" text-anchor="middle" fill="rgba(255,255,255,0.2)" font-size="9" font-weight="700">${n}</text><text x="${x}" y="152" text-anchor="middle" fill="rgba(255,255,255,0.2)" font-size="9" font-weight="700">${n}</text>`; }).join('');
-  return `${stripes}${ez(4, f.home, -90)}${ez(272, f.away, 90)}${lines}${hashes}${nums}<rect x="4" y="4" width="292" height="172" rx="4" stroke="rgba(255,255,255,0.22)" stroke-width="1.4" fill="none"/>`;
-}
 /** the live feed's tracker: who has the ball and the last play, the score by period, the team stats side by side */
 function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
   const [l, r] = usStyle(f) ? [f.away, f.home] : [f.home, f.away];
   const lk = l === f.home ? 'home' : 'away';
   const has = lv.possession ? (lv.possession === 'home' ? f.home : f.away) : null;
-  // the last play: one quiet line under the court, the team with the ball as its badge
-  const play = lv.lastPlay || has ? `<div class="sb-trk-lp">${has ? badge(has, 'xs') : ''}<span>${lv.lastPlay ? c.esc(lv.lastPlay) : `<b>${c.esc(has!.short)}</b> ball`}</span></div>` : '';
   const per = lv.periods.length
     ? `<table class="sb-trk-pt"><thead><tr><th></th>${lv.periods.map((p) => `<th>${c.esc(p.label)}</th>`).join('')}<th>T</th></tr></thead><tbody>${[l, r].map((t) => { const k = t === f.home ? 'home' : 'away'; return `<tr><td>${badge(t, 'xs')}${c.esc(t.abbr)}</td>${lv.periods.map((p) => `<td>${p[k]}</td>`).join('')}<td><b>${f.score ? f.score[k] : lv.periods.reduce((a, p) => a + p[k], 0)}</b></td></tr>`; }).join('')}</tbody></table>`
     : '';
   const stats = lv.stats.length
     ? `<div class="sb-trk-st"><div class="sb-trk-sth"><span><i style="--tc:${c.esc(l.color)}"></i>${c.esc(l.abbr)}</span><span>${c.esc(r.abbr)}<i style="--tc:${c.esc(r.color)}"></i></span></div>${lv.stats.map(([k, h, a]) => { const [x, y] = lk === 'home' ? [h, a] : [a, h]; const t = x + y || 1; return `<div class="sb-trk-row"><div><b>${x}</b><small>${c.esc(k)}</small><b>${y}</b></div><div class="sb-trk-bars"><i style="width:${(x / t) * 100}%"></i><i style="width:${(y / t) * 100}%"></i></div></div>`; }).join('')}</div>`
     : '';
-  // the court or pitch, the side in possession lit (OpticOdds says who has the ball, not where it is)
+  // the clean grey tracker (as the demo one): the attacking half washed in the team's colour, a ball in it with the
+  // team's ring, and one line under it: the team, the situation, the last play
   const duel = f.sport === 'esports' || f.sport === 'mma';
-  // the attacking team's colour sweeps toward the end it's attacking, its badge glowing in that half
-  const pc = has ? has.color : '#8a96a3';
-  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" data-sport="${c.esc(f.sport)}" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)};--pc:${c.esc(pc)}"><svg viewBox="0 0 300 180" aria-hidden="true">${f.sport === 'football' ? gridiron(f) : surface(f.sport)}</svg>${lv.possession ? `<i class="sb-trk-zone ${lv.possession}"></i><i class="sb-trk-wave ${lv.possession}"></i><span class="sb-trk-pos ${lv.possession}">${badge(lv.possession === 'home' ? f.home : f.away)}</span>` : ''}${lv.situation ? `<span class="sb-trk-sit">${c.esc(lv.situation)}</span>` : ''}</div>`;
+  const x = lv.possession === 'home' ? 70 : 30;
+  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>${has ? `<i class="sb-trk-zone ${lv.possession}"></i><i class="sb-trk-ball" style="left:${x}%;top:50%;--tc:${c.esc(has.color)}"></i>` : ''}</div>`;
+  const words = [lv.situation, lv.lastPlay].filter(Boolean).join(' · ') || (has ? 'In possession' : '');
+  const play = has || words ? `<div class="sb-trk-cap2 lv">${has ? `<i style="--tc:${c.esc(has.color)}"></i><b>${c.esc(has.abbr)}</b>` : ''}<span>${c.esc(words)}</span></div>` : '';
   return `<section class="sb-rc sb-trk" data-sb-trkl="${c.esc(f.id)}"><h3><span>Match tracker</span><span class="sb-live"><i></i>${c.esc(f.clock ?? 'Live')}</span></h3>${field}${play}${per}${stats}</section>`;
 }
 /** the tracker's place before live plays come in: the pitch, faded, and Coming soon */
@@ -1278,8 +1268,8 @@ function byDayGroups(list: FeedFixture[]) {
   return [...groups.entries()]
     .map(([k, fs]) => `<section class="sb-day"><h3>${k === 'live' ? '<span class="sb-live"><i></i>Live now</span>' : c.esc(dayTitle(fs[0]!.start))}</h3><div class="sb-list">${fs.map((f) => gameCard(f)).join('')}</div></section>`);
 }
-function empty(title: string, text: string, cta = '') {
-  return `<div class="sb-empty">${c.svg('sports')}<b>${c.esc(title)}</b><span>${c.esc(text)}</span>${cta}</div>`;
+function empty(title: string, text: string, cta = '', icon = 'sports') {
+  return `<div class="sb-empty">${c.svg(icon)}<b>${c.esc(title)}</b><span>${c.esc(text)}</span>${cta}</div>`;
 }
 /** the games worth a headline: live first, then the closest calls in the biggest leagues starting soon */
 const LEAGUE_PRI: Record<string, number> = { nfl: 0.3, nba: 0.2, epl: 0.18, nhl: 0.1, laliga: 0.12, seriea: 0.08, bundesliga: 0.08 };
@@ -1655,7 +1645,7 @@ function sportPage(sport: string, league?: string) {
     const hero = trendingRow(sport, league);
     body = list.length
       ? `${hero}${groups[0] ?? ''}${futs.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-sb-v="futures"><b>Futures</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid2">${futs.slice(0, 4).map((fu) => futureCard(fu)).join('')}</div></section>` : ''}${groups.slice(1).join('')}`
-      : empty('No games right now', 'New games are added as soon as they’re scheduled.');
+      : boardWaiting() ? `<div class="sk-list">${sk('sk-game', 4)}</div>` : empty('No games right now', 'New games are added as soon as they’re scheduled.', '', SPORT_ICON[sport]);
   }
   return head + body;
 }
@@ -2593,21 +2583,42 @@ function eventPage(id: string) {
 }
 
 // ------------------------------------------------------------------ loading and refreshing
+let boardRetry = 0;
+let emptyTries = 0;
 async function loadBoard() {
   if (loading) return loading;
-  loading = (local || SHIFT ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch(() => localBoard()))
+  // the live site never falls back to the made-up games: a failed or still-filling board is asked again in 3 seconds
+  const live = !!c.demo?.();
+  loading = (local || SHIFT ? Promise.resolve(localBoard()) : c.call<Board>('sportsBoard', {}).catch((e) => (live ? Promise.reject(e) : localBoard())))
     .then((b) => {
+      const had = board?.fixtures.length ?? 0;
       board = b;
+      // an empty board is asked again a few times (the server may be restarting), then believed
+      if (b.fixtures.length) emptyTries = 0;
+      if (b.warming || (live && !b.fixtures.length && emptyTries++ < 5)) retryBoard();
+      // games arrived (after a restart, or a slow first answer): draw the page again, not just its prices
+      else if (!had && b.fixtures.length && root?.isConnected) queueMicrotask(() => paint(false));
       for (const f of b.fixtures) {
         const e = events.get(f.id);
         if (e) e.fixture = f;
       }
       repriceSlip();
     })
-    .catch(() => undefined)
+    .catch(() => {
+      if (live) retryBoard();
+    })
     .finally(() => (loading = null));
   return loading;
 }
+function retryBoard() {
+  if (boardRetry) return;
+  boardRetry = window.setTimeout(() => {
+    boardRetry = 0;
+    void loadBoard().then(() => root?.isConnected && paint(false));
+  }, 3_000);
+}
+/** the board is still coming (a slow answer, or the server filling up after a restart): show its shape, not "no games" */
+const boardWaiting = () => !board || !!board.warming || (!!c.demo?.() && !board.fixtures.length && !!boardRetry);
 async function loadEvent(id: string) {
   // never finish inside the render that asked (the page's own simulation answers at once)
   await Promise.resolve();

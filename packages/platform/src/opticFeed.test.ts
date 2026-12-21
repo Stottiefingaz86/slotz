@@ -176,6 +176,7 @@ describe('futures', () => {
     };
     const feed = new OpticFeed(get, () => t);
     await feed.sync();
+    await feed.extrasDone();
     const fu = feed.futures();
     expect(fu).toHaveLength(1);
     expect(fu[0]!.outcomes.map((o) => o.label)).toEqual(['Oklahoma City Thunder', 'Cleveland Cavaliers', 'New York Knicks']);
