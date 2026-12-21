@@ -714,7 +714,8 @@ function renderNav() {
   const sh = state.nav === 'sports' ? sportsNavHead(state.view) : null;
   const head = state.nav === 'root' ? '' : sh ? `<button class="sn-head" data-view="${esc(sh.view)}" data-tip="All sports">${svg('chevl')}<span class="sn-t">${esc(sh.title)}</span></button>` : `<button class="sn-head" data-nav-back data-tip="Back">${svg('chevl')}<span class="sn-t">${n.title}</span></button>`;
   // Missions and VIP sit together at the foot of the panel; Provably Fair and the back office live in the footer
-  const vipRow = LOYALTY_UI ? levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>` : '';
+  // the sports menu keeps its foot to missions and the race: no VIP level card there
+  const vipRow = state.nav === 'sports' ? '' : LOYALTY_UI ? levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>` : '';
   const panel = $('[data-nav-panel]');
   // moving between Home and Casino: the old menu slides out as the new one slides in
   const dir = navShown && navShown !== state.nav ? (state.nav === 'root' ? -1 : 1) : 0;

@@ -1965,3 +1965,4 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
 .sb-btx4 .sb-b3 { border-radius: 0; box-shadow: none; background: none; }
 .sb-btx4 .sb-b3 > header { display: none; }
 .sb-btx4 .sb-b3 > footer, .sb-btx4 .sb-b3m { background: none; }
+body.page-sports .xp { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.25); }
