@@ -2188,3 +2188,10 @@ body.rail .sb-nsub { display: none; }
 :is(.sb-bbtn, .sb-ac, .sb-tp).on:is(:hover, :focus):not(:disabled) { background: linear-gradient(180deg, #8467ff 0%, #6c4af2 100%); color: #fff; }
 :is(.sb-c, .sb-hb, .sb-o, .sb-draw2, .sb-bbtn, .sb-ac, .sb-tp, .mk-p):focus { outline: 0; }
 :is(.sb-c, .sb-hb, .sb-o, .sb-draw2, .sb-bbtn, .sb-ac, .sb-tp, .mk-p):focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, .45); }
+/* My Bets, open row: a ticket's perforation between the picks and the money, with a notch cut at each end */
+.sb-btx4 .sb-b3 > footer { position: relative; border-top: 0; margin-top: 6px; padding-top: 20px; }
+.sb-btx4 .sb-b3 > footer::before { content: ''; position: absolute; left: 18px; right: 18px; top: 0; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 7px, transparent 7px 13px); border-radius: 2px; }
+.sb-btx4 .sb-b3 { position: relative; }
+.sb-btx4 .sb-b3 > footer::after { content: ''; position: absolute; left: -9px; right: -9px; top: -8px; height: 18px; pointer-events: none;
+  background: radial-gradient(circle at 9px 9px, #0f1215 8.5px, transparent 9px) left / 18px 18px no-repeat, radial-gradient(circle at 9px 9px, #0f1215 8.5px, transparent 9px) right / 18px 18px no-repeat; }
+.sb-btx4 { overflow: hidden; }
