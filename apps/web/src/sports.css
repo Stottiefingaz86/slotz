@@ -2030,3 +2030,12 @@ body.page-sports .xp { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24
 .sb-nsi { width: 18px; display: grid; place-items: center; }
 .sb-nsi .ic, .sb-nsi svg { width: 16px; height: 16px; }
 body.rail .sb-nsub { display: none; }
+/* a laddered market: title and chance on one line, the stepper under the title, prices on the right (desktop) or below (phones) */
+.mk-r.lad { grid-template-columns: minmax(0, 1fr) 84px minmax(210px, 300px) !important; grid-template-areas: 'l c p' 's c p'; row-gap: 8px; }
+.mk-r.lad .mk-l { grid-area: l; } .mk-r.lad .mk-step { grid-area: s; justify-self: start; } .mk-r.lad .mk-c { grid-area: c; } .mk-r.lad .mk-ps { grid-area: p; }
+@container (max-width: 640px) {
+  .mk-r.lad { grid-template-columns: minmax(0, 1fr) auto !important; grid-template-areas: 'l c' 's s' 'p p'; row-gap: 10px; }
+  .mk-r.lad .mk-c { font-size: 22px; align-self: center; }
+  .mk-r.lad .mk-step { display: flex; width: 100%; justify-self: stretch; }
+  .mk-r.lad .mk-step button { flex: 1; min-width: 0; }
+}

@@ -1987,7 +1987,7 @@ function ladderBlock(f: FeedFixture, ms: FeedMarket[], key: string) {
   const title = spread ? `${a.label} ${cur! > 0 ? '+' : ''}${cur}` : `Over ${cur}${unit ? ` ${unit}` : ''}`;
   const steps = lines.length > 1 ? `<div class="mk-step" role="group" aria-label="Line">${lines.map((ln) => `<button type="button" class="${ln === cur ? 'on' : ''}" data-sb-lad="${c.esc(fk)}" data-ln="${ln}">${spread && ln > 0 ? '+' : ''}${ln}</button>`).join('')}</div>` : '';
   return `<section class="mk${m.suspended ? ' susp' : ''}"><header><b>${c.esc(spread ? 'Spread' : m.name)}</b><small>Chance</small></header>
-    <div class="mk-r"><div class="mk-l"><b>${c.esc(title)}</b>${steps}</div>${pctBig(a.chance)}<div class="mk-ps">${priceBtn(f, m, a, spread ? a.label : 'Over')}${priceBtn(f, m, b, spread ? `${b.label} ${-cur! > 0 ? '+' : ''}${-cur!}` : 'Under')}</div></div></section>`;
+    <div class="mk-r lad"><div class="mk-l"><b>${c.esc(title)}</b></div>${steps}${pctBig(a.chance)}<div class="mk-ps">${priceBtn(f, m, a, spread ? a.label : 'Over')}${priceBtn(f, m, b, spread ? `${b.label} ${-cur! > 0 ? '+' : ''}${-cur!}` : 'Under')}</div></div></section>`;
 }
 function marketBlock2(f: FeedFixture, m: FeedMarket) {
   const n = m.outcomes.length;
