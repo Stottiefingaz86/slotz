@@ -248,9 +248,14 @@ function togglePick(f: FeedFixture, m: FeedMarket, o: FeedOutcome) {
     slip = [...slip.filter((p) => !(p.fid === f.id && p.mid === m.id)), { key, fid: f.id, mid: m.id, side: o.id.split(':')[1]!, line: o.line, price: o.price, label: o.label, market: m.name, match: `${f.away.short} @ ${f.home.short}`.replace(/^(.*) @ (.*)$/, f.sport === 'soccer' ? `${f.home.short} v ${f.away.short}` : '$1 @ $2'), sport: f.sport, start: f.start }];
     freshKey = key;
     bump();
+    offSportsOpen();
   }
   saveSlip();
   paintSlip();
+}
+/** a pick made outside Sports (the casino Home): the slip opens, since there's no Sports page around it to show it */
+function offSportsOpen() {
+  if (c.showing && !c.showing()) queueMicrotask(openSlip);
 }
 function toggleFuture(fu: FeedFuture, o: FeedFuture['outcomes'][number]) {
   const key = pickKey(fu.id, o.id);
@@ -615,6 +620,10 @@ function paintTotals() {
 /** the Selections bar (desktop) and the dock's slip button: how many picks and, for a parlay, its price */
 function syncBar() {
   const bar = document.querySelector<HTMLElement>('.bs-bar');
+  if (c.showing && !c.showing()) {
+    const show = !!slip.length && !!document.querySelector('[data-sb-mix]');
+    document.querySelectorAll<HTMLElement>('.bs-bar, .mnav .mp-slip').forEach((x) => (x.hidden = !show));
+  }
   if (bar) {
     const parlay = parlayOk();
     const d = parlayDec();
@@ -3097,6 +3106,7 @@ export function initSports(ctx: SportsCtx) {
       saveSlip();
       paintSlip();
       bump();
+      if (keys.every(inSlip)) offSportsOpen();
       if (root?.isConnected) paint(false);
       return;
     }

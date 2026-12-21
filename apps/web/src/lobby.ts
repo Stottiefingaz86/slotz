@@ -2,7 +2,7 @@ import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, boardCounts, homeCharts, homeFan, homeMix, parlayIcon, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, boardCounts, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -3192,8 +3192,8 @@ function syncDock() {
   seg.classList.toggle('none', at < 0);
   seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === at));
   // on Sports, the Betslip sits in the dock, left of Rewards; on desktop, a Betslip bar at the bottom centre
-  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', !isSports(state.view));
-  document.querySelector('.bs-bar')?.toggleAttribute('hidden', !isSports(state.view));
+  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', !isSports(state.view) && !(state.view === 'start' && slipSize() > 0));
+  document.querySelector('.bs-bar')?.toggleAttribute('hidden', !isSports(state.view) && !(state.view === 'start' && slipSize() > 0));
 }
 // ------------------------------------------------------------------ Home: the landing page
 /** game themes for the home page's theme picker; a theme is a rule, so new games join by themselves */
@@ -4059,9 +4059,9 @@ function casinoTours() {
 function renderContent() {
   // the activity feed sits under every page but Sports (no bets to show there yet)
   document.querySelector<HTMLElement>('[data-feed]')?.toggleAttribute('hidden', content.feed?.on === false || isSports(state.view));
-  // the Betslip's way in (the dock icon, the desktop bar) shows on Sports
-  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', !isSports(state.view));
-  document.querySelector('.bs-bar')?.toggleAttribute('hidden', !isSports(state.view));
+  // the Betslip's way in (the dock icon, the desktop bar) shows on Sports, and on Home once it holds picks
+  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', !isSports(state.view) && !(state.view === 'start' && slipSize() > 0));
+  document.querySelector('.bs-bar')?.toggleAttribute('hidden', !isSports(state.view) && !(state.view === 'start' && slipSize() > 0));
   // a new page always opens at the top
   if (state.view !== shownView) {
     if (goingBack) goingBack = false;
