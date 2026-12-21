@@ -1093,6 +1093,16 @@ function railEnds() {
  *  each line ends and its % beside it on a faint guide. Lines in SVG (stretched to the box); dots and labels in HTML so
  *  they stay round and sharp at any width */
 const DASH = ['', '6 5', '1.5 4.5'];
+/** a smooth path through points (monotone in x, so no overshoot loops) */
+function curve(pts: number[][]) {
+  let d = `M${pts[0]![0]!.toFixed(1)} ${pts[0]![1]!.toFixed(1)}`;
+  for (let j = 1; j < pts.length; j++) {
+    const [x0, y0] = pts[j - 1]!, [x1, y1] = pts[j]!;
+    const mx = (x0! + x1!) / 2;
+    d += `C${mx.toFixed(1)} ${y0!.toFixed(1)} ${mx.toFixed(1)} ${y1!.toFixed(1)} ${x1!.toFixed(1)} ${y1!.toFixed(1)}`;
+  }
+  return d;
+}
 function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   // once a game is on, the day before it is noise: show the run-in and the game
   if (f.status !== 'upcoming') {
@@ -1100,6 +1110,16 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
     if (cut.length >= 2) h = cut;
   }
   if (h.length < 2) return '';
+  // a calm line: each point eased toward its neighbours (the last stays exact), so play-by-play jitter doesn't read as noise
+  if (h.length > 6) {
+    const k = Math.max(2, Math.round(h.length / 40));
+    h = h.map((pt, j) => {
+      if (j === h.length - 1) return pt;
+      const lo2 = Math.max(0, j - k), hi2 = Math.min(h.length - 2, j + k);
+      const win = h.slice(lo2, hi2 + 1);
+      return { t: pt.t, p: pt.p.map((_, i) => win.reduce((a, q) => a + (q.p[i] ?? 0), 0) / win.length) };
+    });
+  }
   const W = 1000, H = 300;
   const t0 = h[0]!.t, t1 = Math.max(h.at(-1)!.t, t0 + 1);
   const x = (t: number) => ((t - t0) / (t1 - t0)) * W;
@@ -1120,7 +1140,7 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   const style = (i: number) => DASH[Math.min(DASH.length - 1, order.indexOf(i))]!;
   const lines = [...Array(n).keys()]
     .map((i) => {
-      const d = h.map((pt, j) => `${j ? 'L' : 'M'}${x(pt.t).toFixed(1)} ${y(pt.p[i] ?? 0).toFixed(1)}`).join('');
+      const d = curve(h.map((pt) => [x(pt.t), y(pt.p[i] ?? 0)]));
       const lead = order[0] === i;
       return `<path d="${d}" fill="none" stroke="${lead ? '#f0f2f4' : '#aab4bd'}" stroke-width="${lead ? 2.25 : 1.75}"${style(i) ? ` stroke-dasharray="${style(i)}"` : ''} stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
     })
@@ -1135,7 +1155,7 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
     .join('');
   const fillD = (() => {
     const i = order[0]!;
-    return `${h.map((pt, j) => `${j ? 'L' : 'M'}${x(pt.t).toFixed(1)} ${y(pt.p[i] ?? 0).toFixed(1)}`).join('')}L${W} ${H}L0 ${H}Z`;
+    return `${curve(h.map((pt) => [x(pt.t), y(pt.p[i] ?? 0)]))}L${x(h.at(-1)!.t)} ${H}L0 ${H}Z`;
   })();
   const ticks = [0.1, 0.25, 0.5, 0.75, 0.9].filter((v) => v > lo + 0.02 && v < hi - 0.02);
   const grid = ticks.map((v) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="sb-gr"/>`).join('');
