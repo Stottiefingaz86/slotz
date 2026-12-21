@@ -2224,7 +2224,13 @@ let evGroupFor = '';
 // ------------------------------------------------------------------ the game page's markets, like the demo: a row per choice with its chance and price
 const ladSel = new Map<string, number>();
 const listOpen = new Set<string>();
-function priceBtn(f: FeedFixture, m: FeedMarket, o: FeedOutcome, label: string) {
+/** on a price button a team is its abbreviation: "GB +3.5", never "Green Bay Packers +3.5" */
+function abbrLabel(f: FeedFixture, label: string) {
+  for (const t of [f.home, f.away]) for (const n of [t.name, t.short]) if (n && (label === n || label.startsWith(`${n} `))) return `${t.abbr}${label.slice(n.length)}`;
+  return label;
+}
+function priceBtn(f: FeedFixture, m: FeedMarket, o: FeedOutcome, label0: string) {
+  const label = label0 ? abbrLabel(f, label0) : label0;
   const k = pickKey(f.id, o.id);
   return `<button type="button" class="mk-p${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"${m.suspended ? ' disabled' : ''}>${label ? `<span>${c.esc(label)}</span>` : ''}<b>${m.suspended ? c.svg('lock') : odds(o.price)}</b></button>`;
 }
