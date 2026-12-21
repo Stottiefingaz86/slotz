@@ -1950,6 +1950,25 @@ function spField() {
   for (let yd = 11; yd < 110; yd++) if (yd % 5) for (const d of [0.42, 0.58]) { const q0 = at(U(yd), d - 0.015), q1 = at(U(yd), d + 0.015); l.push(`<path class="h" d="M${pt(q0)} L${pt(q1)}"/>`); }
   return `<svg class="sp-fld" viewBox="0 0 ${W} ${NY}" preserveAspectRatio="xMidYMax slice">${l.join('')}</svg>`;
 }
+/** the banner's preview: one live market's chance chart, two sides drifting and bets streaming up it as "+$X" (an
+ *  illustration of what's coming, marked Preview: no volumes, odds to take or anything else that pretends to be live) */
+const SC = { a: { name: 'Kansas City', c: '#43e07f', p: 58 }, b: { name: 'Buffalo', c: '#8ab4ff', p: 42 } };
+const SC_W = 400;
+const SC_H = 150;
+const scHist: number[] = (() => {
+  const out: number[] = [];
+  let v = 50;
+  for (let i = 0; i < 48; i++) {
+    v = Math.max(30, Math.min(70, v + Math.round((Math.sin(i * 0.55) * 0.8 + (Math.random() - 0.42)) * 3)));
+    out.push(v);
+  }
+  out[out.length - 1] = SC.a.p;
+  return out;
+})();
+const scY = (p: number) => (SC_H - 8 - (p / 100) * (SC_H - 16)).toFixed(1);
+const scTop = (p: number) => ((Number(scY(p)) / SC_H) * 100).toFixed(2);
+const scPath = (flip = false) => `M${scHist.map((p, i) => `${((i * SC_W) / (scHist.length - 1)).toFixed(1)},${scY(flip ? 100 - p : p)}`).join(' L')}`;
+let scTimer = 0;
 function spCta() {
   const s = sportsState;
   if (s?.me) return `<span class="sp-listed">${svg('check')}You’re on the list</span>`;
@@ -1967,7 +1986,17 @@ function sportsPage() {
         <p>Every game is a market. Live prices on every play, cash out any time, rakeback on every bet.</p>
         <div class="pl3-acts" data-sp-cta>${spCta()}</div>
       </div>
-      <div class="sp-grid" aria-label="The sports">${SP_SPORTS.map(([ic, n, hue]) => `<div class="sp-tile" style="--h:${hue}"><i class="sp-ti">${svg(ic)}</i><b>${esc(n)}</b></div>`).join('')}</div>
+      <div class="sp-chart2" aria-label="A preview of how a live market moves">
+        <div class="sc-top"><span class="sc-prev">Preview</span><span class="sc-live"><i></i>Live</span></div>
+        <div class="sc-lead"><b data-sc-lead>${SC.a.p}%</b><span>chance</span><em data-sc-who style="--c:${SC.a.c}">${SC.a.name}</em></div>
+        <div class="sc-plot">
+          <svg viewBox="0 0 ${SC_W} ${SC_H}" preserveAspectRatio="none" aria-hidden="true">${[25, 50, 75].map((g) => `<path class="g" d="M0,${scY(g)} H${SC_W}"/>`).join('')}<path class="ln" data-sc-lb style="--c:${SC.b.c}" d="${scPath(true)}"/><path class="ln" data-sc-la style="--c:${SC.a.c}" d="${scPath()}"/></svg>
+          <i class="sc-dot" data-sc-da style="--c:${SC.a.c};top:${scTop(SC.a.p)}%"></i><i class="sc-dot" data-sc-db style="--c:${SC.b.c};top:${scTop(SC.b.p)}%"></i>
+          <span class="sc-ax">${[75, 50, 25].map((g) => `<i style="top:${scTop(g)}%">${g}%</i>`).join('')}</span>
+          <div class="sc-stream" data-sc-stream aria-hidden="true"></div>
+        </div>
+        <div class="sc-key"><span style="--c:${SC.a.c}"><i></i>${SC.a.name}</span><span style="--c:${SC.b.c}"><i></i>${SC.b.name}</span></div>
+      </div>
     </div>
     <section class="sp-feats">
       <div class="sp-ft"><span class="sp-fi">${svg('trending')}</span><b>Cash out any time</b><span>Up at halftime? Take your winnings at the live price, no waiting for the final whistle.</span></div>
@@ -1977,6 +2006,36 @@ function sportsPage() {
   </section>`;
 }
 function bindSports() {
+  // the preview chart moves on, and a bet streams up it every so often
+  clearInterval(scTimer);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    scTimer = window.setInterval(() => {
+      if (!document.querySelector('[data-sc-la]')) return clearInterval(scTimer);
+      const p = Math.max(30, Math.min(70, SC.a.p + Math.round((Math.random() - 0.5) * 4)));
+      SC.a.p = p;
+      SC.b.p = 100 - p;
+      scHist.push(p);
+      scHist.shift();
+      document.querySelector('[data-sc-la]')!.setAttribute('d', scPath());
+      document.querySelector('[data-sc-lb]')!.setAttribute('d', scPath(true));
+      document.querySelector<HTMLElement>('[data-sc-da]')!.style.top = `${scTop(SC.a.p)}%`;
+      document.querySelector<HTMLElement>('[data-sc-db]')!.style.top = `${scTop(SC.b.p)}%`;
+      const lead = SC.a.p >= SC.b.p ? SC.a : SC.b;
+      document.querySelector('[data-sc-lead]')!.textContent = `${lead.p}%`;
+      const who = document.querySelector<HTMLElement>('[data-sc-who]')!;
+      who.textContent = lead.name;
+      who.style.setProperty('--c', lead.c);
+      if (Math.random() < 0.7) {
+        const side = Math.random() < SC.a.p / 100 ? SC.a : SC.b;
+        const bub = document.createElement('i');
+        bub.className = 'sc-bub';
+        bub.textContent = `+$${[25, 40, 50, 75, 100, 150, 250][Math.floor(Math.random() * 7)]}`;
+        bub.style.setProperty('--c', side.c);
+        bub.style.top = `${scTop(side.p)}%`;
+        document.querySelector('[data-sc-stream]')?.append(bub);
+        setTimeout(() => bub.remove(), 2400);
+      }
+    }, 1800);
   // who's waiting, and whether this player asked already
   void state.api
     .call<{ waiting: number; me: boolean }>('lobby', 'sportsInfo', { playerId: state.player })

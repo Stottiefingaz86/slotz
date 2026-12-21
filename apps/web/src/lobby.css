@@ -6717,3 +6717,43 @@ body.page-sports .m-backrow { display: none; }
 /* the field's lines, softer: a hint of a pitch, not a drawing */
 .sp-fld .y { stroke: rgba(235, 255, 242, 0.16) !important; } .sp-fld .y5 { stroke: rgba(235, 255, 242, 0.07) !important; }
 .sp-fld .e { stroke: rgba(235, 255, 242, 0.2) !important; } .sp-fld .h { stroke: rgba(235, 255, 242, 0.1) !important; }
+
+/* the banner's preview chart (instead of the sport tiles): a glass card, two lines, bets streaming up */
+.sp-lead > .sp-chart2 { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; margin: 30px 36px 30px 0; padding: 18px 18px 16px; border-radius: 18px;
+  background: rgba(20, 25, 29, 0.78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 18px 40px rgba(0, 0, 0, 0.4); }
+.sc-top { display: flex; align-items: center; justify-content: space-between; }
+.sp-lead .sc-prev { height: 22px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center; background: rgba(255, 255, 255, 0.07); color: #aab3bc !important; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.sp-lead .sc-live { display: inline-flex; align-items: center; gap: 6px; color: #ff7a7a !important; font-size: 12px; font-weight: 700; }
+.sc-live i { width: 6px; height: 6px; border-radius: 50%; background: #ff5d5d; animation: sp-pulse 1.6s ease-in-out infinite; }
+@keyframes sp-pulse { 50% { opacity: 0.35; } }
+.sc-lead { display: flex; align-items: baseline; gap: 6px; }
+.sp-lead .sc-lead b { color: #fff !important; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sp-lead .sc-lead span { color: #8b949e !important; font-size: 13px; font-weight: 600; }
+.sc-lead em { margin-left: 4px; font-style: normal; font-size: 13.5px; font-weight: 700; color: var(--c); }
+.sc-plot { position: relative; height: 150px; margin-right: 34px; }
+.sc-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sc-plot .g { stroke: rgba(255, 255, 255, 0.07); stroke-dasharray: 3 5; vector-effect: non-scaling-stroke; fill: none; }
+.sc-plot .ln { fill: none; stroke: var(--c); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: d 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.sc-dot { position: absolute; right: -4px; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px #161b1f; transition: top 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.sc-ax { position: absolute; top: 0; bottom: 0; right: -34px; width: 30px; pointer-events: none; }
+.sp-lead .sc-ax i { position: absolute; right: 0; transform: translateY(-50%); font-style: normal; font-size: 10.5px; font-weight: 600; color: #6b7682 !important; }
+.sc-stream { position: absolute; inset: 0; pointer-events: none; }
+.sc-bub { position: absolute; right: 12px; transform: translateY(-50%); font-style: normal; font-size: 12px; font-weight: 800; color: var(--c); white-space: nowrap; animation: sc-bub 2.2s ease-out forwards; }
+@keyframes sc-bub { 0% { opacity: 0; translate: 0 6px; } 15% { opacity: 1; } 100% { opacity: 0; translate: -6px -40px; } }
+.sc-key { display: flex; gap: 16px; }
+.sp-lead .sc-key span { display: inline-flex; align-items: center; gap: 6px; color: #9aa3ad !important; font-size: 12.5px; font-weight: 600; }
+.sc-key i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+@media (max-width: 900px) { .sp-lead > .sp-chart2 { margin: 0 18px 18px; } .sc-plot { height: 120px; } }
+@media (prefers-reduced-motion: reduce) { .sc-live i, .sc-bub { animation: none; } }
+/* header buttons never wrap (narrow windows, the chat panel open) */
+.hg-auth .ha-in, .hg-auth .ha-reg { white-space: nowrap; flex: none; }
+/* the Sports banner follows its own width, not the window's: side by side when there's room, stacked when there isn't
+   (the chat panel open, a narrow window) */
+.sp-page { container-type: inline-size; }
+@container (max-width: 860px) {
+  .sp-lead { grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
+  .sp-lead > .pl3-t { max-width: none; padding: 28px 26px 22px !important; }
+  .sp-lead > .sp-chart2 { margin: 0 22px 22px !important; }
+  .sp-lead > .sp-turf { left: 0 !important; top: 35% !important; }
+  .sp-lead .pl3-t h2 { font-size: 40px; }
+}
