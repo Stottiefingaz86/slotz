@@ -205,8 +205,11 @@ async function bootstrap() {
   const stage = process.env.SITE_STAGE ?? 'beta';
   const st = await platform.settings();
   // no test deposits on either: until a cashier is connected, players ask for cash (Money → Cash requests)
-  const want = stage === 'live' ? { showOtp: false, testDeposits: false, demoTournaments: false } : { showOtp: true, testDeposits: false, demoTournaments: false };
-  if (st.showOtp !== want.showOtp || st.testDeposits !== want.testDeposits || st.demoTournaments !== want.demoTournaments) await platform.updateSettings(want, 'system');
+  // and no made-up Refer-A-Friend friends: commission comes from real referrals only
+  const want = stage === 'live' ? { showOtp: false, testDeposits: false, demoTournaments: false, demoReferrals: false } : { showOtp: true, testDeposits: false, demoTournaments: false, demoReferrals: false };
+  if (st.showOtp !== want.showOtp || st.testDeposits !== want.testDeposits || st.demoTournaments !== want.demoTournaments || st.demoReferrals !== false) await platform.updateSettings(want, 'system');
+  const unlinked = await platform.unlinkDemoFriends();
+  if (unlinked) console.log(`[referrals] took ${unlinked} made-up demo friends off Refer-A-Friend`);
   if (MOCK && !(await store.get('operators', 'mock')))
     await platform.createOperator({ id: 'mock', name: 'Mock Operator (wallet test)', walletMode: 'seamless', walletUrl: `${PUBLIC_URL}mock-operator/wallet`, currencies: ['USDT'] }, 'system');
   if ((await store.count('admins')) === 0) {
@@ -486,6 +489,9 @@ async function mockWallet(req: IncomingMessage, res: ServerResponse, action: str
 const MAIL_KIND = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS ? 'smtp' : process.env.RESEND_API_KEY ? 'resend' : null;
 
 /** the unsubscribe page: plain, in the house colours, no scripts */
+/** a 1×1 transparent GIF: the open pixel in a tracked email */
+const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
 async function unsubRoute(req: IncomingMessage, res: ServerResponse, url: URL) {
   const t = url.searchParams.get('t') ?? '';
   const page = (title: string, text: string, form = '') => {
@@ -533,6 +539,26 @@ const server = createServer(async (req, res) => {
     // the "turn these emails off" link in a player email: a page that asks first (link checkers open links), and
     // the inbox's own one-click Unsubscribe (a POST)
     if (url.pathname === '/api/email/unsub') return await unsubRoute(req, res, url);
+    // a tracked email: the open pixel, and the button on its way to the site (Marketing → Emails → Results)
+    const eo = /^\/api\/email\/o\/([\w-]{4,40})(?:\.gif)?$/.exec(url.pathname);
+    if (eo && req.method === 'GET') {
+      await platform.mailOpened(eo[1]!).catch(() => undefined);
+      res.writeHead(200, { 'content-type': 'image/gif', 'cache-control': 'no-store, no-cache, must-revalidate, private', 'content-length': PIXEL.length });
+      return res.end(PIXEL);
+    }
+    const ec = /^\/api\/email\/c\/([\w-]{4,40})$/.exec(url.pathname);
+    if (ec && req.method === 'GET') {
+      const r = await platform.mailClicked(ec[1]!, url.searchParams.get('u') ?? '/').catch(() => ({ to: '/' }));
+      res.writeHead(302, { location: `${SITE_URL}${r.to}`, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+      return res.end();
+    }
+    // a tracked link from a post or bio (rawcasino.io/go/<code>, which the site passes here): count it, send them on
+    const go = /^\/(?:api\/)?go\/([\w-]{1,40})\/?$/.exec(url.pathname);
+    if (go && req.method === 'GET') {
+      const r = await platform.linkClick(go[1]!, metaOf(req)).catch(() => ({ to: '/' }));
+      res.writeHead(302, { location: `${SITE_URL}${r.to}`, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+      return res.end();
+    }
     // where the server thinks you are, and why (no addresses): for checking country detection
     if (url.pathname === '/api/whereami') {
       const m = metaOf(req);

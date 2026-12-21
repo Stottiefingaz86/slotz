@@ -313,7 +313,7 @@ async function browserPlatform(base: string, opts: { maths?: { gameId: string; v
     // (no email service or cashier in a browser: sign-up codes show on screen, and players ask for cash, like the Beta server)
     if (real) {
       const st = await platform.settings();
-      if (st.demoTournaments !== false || !st.showOtp || st.testDeposits) await platform.updateSettings({ demoTournaments: false, showOtp: true, testDeposits: false }, 'system');
+      if (st.demoTournaments !== false || !st.showOtp || st.testDeposits || st.demoReferrals !== false) await platform.updateSettings({ demoTournaments: false, showOtp: true, testDeposits: false, demoReferrals: false }, 'system');
     }
     if (idb && !real) void idb.prune();
     return new LocalClient(platform, base);

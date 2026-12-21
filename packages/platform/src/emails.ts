@@ -341,6 +341,11 @@ export interface RenderCtx {
   site: string;
   /** a one-click link that turns this kind of email off (marketing emails) */
   unsubUrl?: string;
+  /**
+   * this send's id (Marketing → Emails results): the button goes through /api/email/c/<id> so the click is counted
+   * before the player lands, and a 1-pixel image from /api/email/o/<id> counts the open
+   */
+  mailId?: string;
 }
 export interface Rendered {
   subject: string;
@@ -368,7 +373,10 @@ export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: 
   const heroPath = d.hero ? fill(d.hero, v) : '';
   const sticker = d.sticker ? plain(d.sticker, v) : '';
   const linkRaw = d.link === undefined ? undefined : fill(d.link, v);
-  const href = linkRaw === undefined ? '' : abs(ctx, linkRaw);
+  const dest = linkRaw === undefined ? '' : abs(ctx, linkRaw);
+  // a tracked send: the button counts the click on the way through (only ever to our own site)
+  const href = dest && ctx.mailId && ctx.site ? `${ctx.site}/api/email/c/${encodeURIComponent(ctx.mailId)}?u=${encodeURIComponent(dest)}` : dest;
+  const pixel = ctx.mailId && ctx.site ? `<img src="${escHtml(`${ctx.site}/api/email/o/${encodeURIComponent(ctx.mailId)}.gif`)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;opacity:0;overflow:hidden">` : '';
   const cta = d.cta && filled(d.cta, v) ? plain(d.cta, v) : '';
   const settings = abs(ctx, 'settings');
 
@@ -445,7 +453,7 @@ export function renderEmail(defIn: EmailDef, vars: Record<string, string>, ctx: 
 <tr><td class="pad" style="padding:${heroPath ? 28 : 16}px 32px 32px">${bodyHtml}${codeHtml}${rowsHtml}${ctaHtml}${noteHtml}</td></tr>
 </table></td></tr>
 <tr><td style="padding:24px 8px 0;font:12px/1.6 ${FONT};color:${C.muted}">${tx(`${optOut}<br><br>18+ only. Please play responsibly. <a href="${escHtml(abs(ctx, 'guides'))}" style="color:${C.text2};text-decoration:underline">Help and guides</a>`)}</td></tr>
-</table></td></tr></table></body></html>`;
+</table></td></tr></table>${pixel}</body></html>`;
 
   // ---- text
   const t: string[] = [heading, ''];

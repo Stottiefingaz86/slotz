@@ -904,6 +904,10 @@ export interface Visitor {
   source: string;
   referrer?: string;
   landing?: string;
+  /** utm_campaign: one of our tracked links (its code), an email (its template) or the campaign's own name */
+  campaign?: string;
+  /** came from an email: the send it was (Marketing → Emails results) */
+  mail?: string;
   country?: string;
   device?: 'phone' | 'tablet' | 'desktop';
   /** milestones: played a demo round, opened sign-up, signed up, first deposit, first real-money round */
@@ -913,6 +917,55 @@ export interface Visitor {
   ftdAt?: number;
   realPlayAt?: number;
   playerId?: string;
+}
+
+/**
+ * A tracked link (Marketing → Traffic): a short address for one post, bio or ad (rawcasino.io/go/<id>) that counts
+ * its clicks and sends the visitor on with the channel and the link's code, so their visit, sign-up and deposits are
+ * credited to it.
+ */
+export interface TrackLink {
+  /** the short code in the address */
+  id: string;
+  name: string;
+  channel: string;
+  /** a page of the site: "/", "/casino/originals", "/promotions" */
+  dest: string;
+  createdAt: number;
+  by: string;
+  clicks: number;
+  /** clicks by day (YYYY-MM-DD), the last 120 days */
+  clickDays?: Record<string, number>;
+  lastClickAt?: number;
+  archived?: boolean;
+}
+
+/** Money spent on marketing: an ad, an influencer, a boosted post. Against a channel, and a link if it had one */
+export interface SpendEntry {
+  id: string;
+  /** the day the money went on */
+  at: number;
+  channel: string;
+  linkId?: string;
+  amountUsd: number;
+  note: string;
+  by: string;
+  createdAt: number;
+}
+
+/** One email sent to one player, and what came of it: opened (the image loaded), clicked (a link in it) */
+export interface MailSend {
+  id: string;
+  at: number;
+  playerId: string;
+  operatorId: string;
+  template: string;
+  step?: string;
+  opens: number;
+  openAt?: number;
+  clicks: number;
+  clickAt?: number;
+  lastAt?: number;
 }
 
 export interface AlertDoc {
@@ -1219,7 +1272,7 @@ export interface Settings {
   rgs?: RgsPolicy;
   /** white-label branding of the lobby, back office and games */
   brand?: Partial<import('./brand.js').Brand>;
-  /** house demo (on unless set to false): give a new player a few of the seeded players as referred friends, so Refer-A-Friend has something to show */
+  /** house demo only (on unless set to false; the server and the Real Site always set it false): give a new player a few of the seeded players as referred friends, so Refer-A-Friend has something to show */
   demoReferrals?: boolean;
   /** studios whose games are ours (Originals): they count double towards VIP progress */
   originalStudios?: string[];
@@ -1353,6 +1406,9 @@ export interface Collections {
   alerts: AlertDoc;
   visitors: Visitor;
   affLogins: AffLogin;
+  links: TrackLink;
+  spend: SpendEntry;
+  mails: MailSend;
   cxSignals: CxSignal;
   surveyAnswers: SurveyAnswer;
   cashRequests: CashRequest;

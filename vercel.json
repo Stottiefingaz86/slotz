@@ -64,6 +64,10 @@
       "destination": "https://raw-casino-server.onrender.com/api/:path*"
     },
     {
+      "source": "/go/:code",
+      "destination": "https://raw-casino-server.onrender.com/api/go/:code"
+    },
+    {
       "source": "/casino",
       "destination": "/index.html"
     },

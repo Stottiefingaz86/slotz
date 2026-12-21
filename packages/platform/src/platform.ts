@@ -1,4 +1,5 @@
 import { moneyLabel } from './moneyNames.js';
+import { CHANNELS, channelName, channelOf } from './channels.js';
 import { rowAt, type BookSource } from './books.js';
 import { pathBucket, plinkoPath, plinkoRtp, plinkoTable, plinkoValid } from './plinko.js';
 import { DEFAULT_ORIGINAL_RTP, rtpAdjustable, rtpFromTags, rtpTag, validOriginalRtp } from './originalRtp.js';
@@ -56,6 +57,9 @@ import {
   type AlertRules,
   type AlertDoc,
   type Visitor,
+  type TrackLink,
+  type SpendEntry,
+  type MailSend,
   type AffLogin,
   type Campaign,
   type PromoCode,
@@ -813,7 +817,9 @@ export class Platform {
     const clean = (v: unknown, n: number) => String(v ?? '').replace(/[^\w .:/@?=&%+-]/g, '').slice(0, n) || undefined;
     const now = this.now();
     await this.withLock('visit:' + id, async () => {
-      const v = (await this.store.get('visitors', id)) ?? { id, firstAt: now, lastAt: 0, visits: 0, source: clean(d.source, 60) ?? 'direct', referrer: clean(d.referrer, 120), landing: clean(d.landing, 120) };
+      const v = (await this.store.get('visitors', id)) ?? { id, firstAt: now, lastAt: 0, visits: 0, source: clean(d.source, 60) ?? 'direct', referrer: clean(d.referrer, 120), landing: clean(d.landing, 120), campaign: clean(d.campaign, 60)?.toLowerCase(), mail: clean(d.mail, 40) };
+      // a returning visitor who comes back through a tracked link or an email: that send gets the visit too
+      if (!v.mail && d.mail) v.mail = clean(d.mail, 40);
       if (now - v.lastAt > 30 * 60_000) v.visits++;
       v.lastAt = now;
       const cc = countryOf(meta);
@@ -2717,9 +2723,15 @@ export class Platform {
     if (p && optional && (p.blocked || p.test || !p.verified || (p.mailPrefs as Record<string, boolean | undefined> | undefined)?.[def.cat] === false)) return false;
     const site = (this.opts.publicUrl ?? '').replace(/\/$/, '');
     const unsubUrl = p && optional && site ? `${site}/api/email/unsub?t=${await this.unsubToken(p.id, def.cat)}` : undefined;
-    const r = renderEmail(def, { name: p?.name ?? 'there', ...vars }, { site, unsubUrl }, ov);
+    // a player's email is tracked: its id goes on the button's link and the open pixel (Marketing → Emails → Results)
+    const mailId = p && site ? randomId('m_') : undefined;
+    const r = renderEmail(def, { name: p?.name ?? 'there', ...vars }, { site, unsubUrl, mailId }, ov);
     const ok = await this.sendMail(to, r.subject, r.text, { html: r.html, tag: id, headers: unsubUrl ? { 'List-Unsubscribe': `<${unsubUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined });
-    if (ok && p) await this.record({ id: this.eventId(this.now()), operatorId: p.operatorId, playerId: p.id, type: 'email.sent', at: this.now(), data: { template: id, ...(o.step ? { step: o.step } : {}) } }).catch(() => undefined);
+    if (ok && p) {
+      const at = this.now();
+      if (mailId) await this.store.put('mails', { id: mailId, at, playerId: p.id, operatorId: p.operatorId, template: id, ...(o.step ? { step: o.step } : {}), opens: 0, clicks: 0 }).catch(() => undefined);
+      await this.record({ id: this.eventId(at), operatorId: p.operatorId, playerId: p.id, type: 'email.sent', at, data: { template: id, ...(mailId ? { mailId } : {}), ...(o.step ? { step: o.step } : {}) } }).catch(() => undefined);
+    }
     return ok;
   }
   /** an email for something that just happened to a player (every bell notification has its email) */
@@ -2863,6 +2875,326 @@ export class Platform {
     }
     return {};
   }
+  // ---------------------------------------------------------------- Marketing → Traffic: tracked links, spend, results
+  /** every tracked link, newest first */
+  async links() {
+    return ((await this.store.list('links', { limit: 5000 })) as TrackLink[]).sort((a, b) => b.createdAt - a.createdAt);
+  }
+  /** a new tracked link, or a change to one (its code never changes once made: it's in posts already) */
+  async saveLink(input: Partial<TrackLink> & { code?: string }, actor: string) {
+    const name = String(input.name ?? '').trim().slice(0, 60);
+    if (!name) throw new PlatformError('BAD_REQUEST', 'Name the link, e.g. “Xmas giveaway tweet”');
+    const channel = String(input.channel ?? '');
+    if (!CHANNELS.some(([id]) => id === channel)) throw new PlatformError('BAD_REQUEST', 'Pick where it will be posted');
+    let dest = String(input.dest ?? '/').trim() || '/';
+    try {
+      // a full address of our own site is fine: keep its path
+      if (/^https?:\/\//i.test(dest)) dest = new URL(dest).pathname + new URL(dest).search;
+    } catch {
+      throw new PlatformError('BAD_REQUEST', 'Use a page of the site, e.g. / or /casino/originals');
+    }
+    if (!/^\/[\w\-/.?=&%]*$/.test(dest) || dest.startsWith('//') || dest.length > 160) throw new PlatformError('BAD_REQUEST', 'Use a page of the site, e.g. / or /casino/originals');
+    if (input.id) {
+      const cur = await this.store.get('links', String(input.id));
+      if (!cur) throw new PlatformError('NOT_FOUND', 'link');
+      const next = { ...cur, name, channel, dest };
+      await this.store.put('links', next);
+      await this.audit(actor, 'link.update', cur.id, { name, channel, dest });
+      return next;
+    }
+    let id = String(input.code ?? '').trim().toLowerCase();
+    if (id) {
+      if (!/^[a-z0-9-]{3,24}$/.test(id)) throw new PlatformError('BAD_REQUEST', 'A custom code is 3 to 24 letters, numbers or dashes');
+      if (await this.store.get('links', id)) throw new PlatformError('BAD_REQUEST', 'That code is taken');
+    } else {
+      // six characters with nothing that reads two ways (no 0/o, 1/l/i)
+      const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+      do id = Array.from({ length: 6 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+      while (await this.store.get('links', id));
+    }
+    const link: TrackLink = { id, name, channel, dest, createdAt: this.now(), by: actor, clicks: 0 };
+    await this.store.put('links', link);
+    await this.audit(actor, 'link.create', id, { name, channel, dest });
+    return link;
+  }
+  async archiveLink(id: string, archived: boolean, actor: string) {
+    const cur = await this.store.get('links', id);
+    if (!cur) throw new PlatformError('NOT_FOUND', 'link');
+    await this.store.put('links', { ...cur, archived });
+    await this.audit(actor, archived ? 'link.archive' : 'link.restore', id, {});
+    return { ok: true };
+  }
+  /**
+   * Someone opened a tracked link: count the click (not link-preview robots), and say where to send them, with the
+   * channel and the link's code on the address so their visit is credited to it. An unknown code goes to the home page.
+   */
+  async linkClick(code: string, meta: ReqMeta = {}) {
+    const id = String(code ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+    const link = id ? await this.store.get('links', id) : undefined;
+    if (!link) return { to: '/' };
+    const bot = /bot|crawl|spider|preview|facebookexternalhit|embedly|slack|whatsapp|telegram|discord|skype|vkshare|pinterest|curl|wget|python|headless/i.test(meta.ua ?? '');
+    if (!bot) {
+      await this.withLock(`link:${id}`, async () => {
+        const cur = (await this.store.get('links', id)) ?? link;
+        const day = new Date(this.now()).toISOString().slice(0, 10);
+        const days = { ...(cur.clickDays ?? {}) };
+        days[day] = (days[day] ?? 0) + 1;
+        const keep = new Date(this.now() - 120 * 86_400_000).toISOString().slice(0, 10);
+        for (const k of Object.keys(days)) if (k < keep) delete days[k];
+        await this.store.put('links', { ...cur, clicks: cur.clicks + 1, clickDays: days, lastClickAt: this.now() });
+      });
+    }
+    const sep = link.dest.includes('?') ? '&' : '?';
+    return { to: `${link.dest}${sep}utm_source=${encodeURIComponent(link.channel)}&utm_medium=link&utm_campaign=${encodeURIComponent(link.id)}` };
+  }
+  /** spend in the last `days` days, newest first */
+  async spendList(days = 90) {
+    return ((await this.store.list('spend', { from: this.now() - days * 86_400_000, limit: 5000 })) as SpendEntry[]).sort((a, b) => b.at - a.at);
+  }
+  async addSpend(input: Partial<SpendEntry>, actor: string) {
+    const amountUsd = Math.round(Number(input.amountUsd) * 100) / 100;
+    if (!(amountUsd > 0 && amountUsd <= 10_000_000)) throw new PlatformError('BAD_REQUEST', 'Enter what was spent, in dollars');
+    const channel = String(input.channel ?? '');
+    if (!CHANNELS.some(([id]) => id === channel)) throw new PlatformError('BAD_REQUEST', 'Pick the channel the money went on');
+    const linkId = input.linkId ? String(input.linkId) : undefined;
+    if (linkId && !(await this.store.get('links', linkId))) throw new PlatformError('BAD_REQUEST', 'That link doesn’t exist');
+    const at = Number(input.at) || this.now();
+    const e: SpendEntry = { id: randomId('sp_'), at, channel, ...(linkId ? { linkId } : {}), amountUsd, note: String(input.note ?? '').trim().slice(0, 140), by: actor, createdAt: this.now() };
+    await this.store.put('spend', e);
+    await this.audit(actor, 'spend.add', e.id, { channel, amountUsd, linkId, note: e.note });
+    return e;
+  }
+  async deleteSpend(id: string, actor: string) {
+    const e = await this.store.get('spend', id);
+    if (!e) throw new PlatformError('NOT_FOUND', 'spend');
+    await this.store.del('spend', id);
+    await this.audit(actor, 'spend.delete', id, { channel: e.channel, amountUsd: e.amountUsd, note: e.note });
+    return { ok: true };
+  }
+  /**
+   * Where players came from, and what they were worth: every channel (tracked links, referring sites, Refer-A-Friend,
+   * affiliates, direct) and every tracked link, over the last `days` days. Visitors are browsers that first landed in
+   * the period; sign-ups and first deposits are theirs; deposits and casino profit are those players' totals so far.
+   */
+  async trafficReport(q: { days?: number } = {}) {
+    const days = Math.min(365, Math.max(1, Math.round(q.days ?? 30)));
+    const now = this.now();
+    const from = now - days * 86_400_000;
+    const fromDay = new Date(from).toISOString().slice(0, 10);
+    const links = await this.links();
+    const byLink = new Map(links.map((l) => [l.id, l]));
+    const visitors = ((await this.store.list('visitors', { from, limit: 2_000_000 })) as Visitor[]).filter((v) => v.firstAt >= from);
+    const profs = new Map(((await this.store.list('profiles', { limit: 200_000 })) as PlayerProfile[]).map((x) => [x.id, x]));
+    const spend = await this.spendList(days);
+    type Row = { key: string; label: string; clicks: number; visitors: number; signups: number; ftds: number; depositsUsd: number; ngrUsd: number; spendUsd: number; players: Set<string>; ftdSet: Set<string> };
+    const mk = (key: string, label: string): Row => ({ key, label, clicks: 0, visitors: 0, signups: 0, ftds: 0, depositsUsd: 0, ngrUsd: 0, spendUsd: 0, players: new Set(), ftdSet: new Set() });
+    const chans = new Map<string, Row>();
+    const lrows = new Map<string, Row>(links.map((l) => [l.id, mk(l.id, l.name)]));
+    const credit = (r: Row, v: Visitor) => {
+      r.visitors++;
+      if (!v.signupAt || !v.playerId || r.players.has(v.playerId)) return;
+      r.players.add(v.playerId);
+      r.signups++;
+      const pr = profs.get(v.playerId);
+      if (pr?.deposits.firstAt) {
+        r.ftdSet.add(v.playerId);
+        r.ftds++;
+      }
+      r.depositsUsd += pr?.deposits.usd ?? 0;
+      r.ngrUsd += pr ? pr.play.stakeUsd - pr.play.wonUsd - (pr.bonusUsd ?? 0) : 0;
+    };
+    for (const v of visitors) {
+      const link = v.campaign ? byLink.get(v.campaign) : undefined;
+      const ch = link ? { key: link.channel, label: channelName(link.channel) } : v.mail ? { key: 'email', label: 'Email' } : channelOf(v.source, v.referrer);
+      const row = chans.get(ch.key) ?? mk(ch.key, ch.label);
+      chans.set(ch.key, row);
+      credit(row, v);
+      if (link) credit(lrows.get(link.id)!, v);
+    }
+    for (const l of links) {
+      const c = Object.entries(l.clickDays ?? {}).reduce((t: number, [d, n]) => t + (d >= fromDay ? Number(n) : 0), 0);
+      lrows.get(l.id)!.clicks = c;
+      const row = chans.get(l.channel) ?? mk(l.channel, channelName(l.channel));
+      row.clicks += c;
+      if (c) chans.set(l.channel, row);
+    }
+    for (const e of spend) {
+      const row = chans.get(e.channel) ?? mk(e.channel, channelName(e.channel));
+      row.spendUsd += e.amountUsd;
+      chans.set(e.channel, row);
+      if (e.linkId && lrows.has(e.linkId)) lrows.get(e.linkId)!.spendUsd += e.amountUsd;
+    }
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const out = (r: Row) => ({
+      key: r.key, label: r.label, clicks: r.clicks, visitors: r.visitors, signups: r.signups, ftds: r.ftds,
+      depositsUsd: r2(r.depositsUsd), ngrUsd: r2(r.ngrUsd), spendUsd: r2(r.spendUsd),
+      /** what each first deposit cost */
+      cpaUsd: r.spendUsd && r.ftds ? r2(r.spendUsd / r.ftds) : null,
+      /** casino profit back for every dollar spent (1 = broke even) */
+      returnX: r.spendUsd ? Math.round((r.ngrUsd / r.spendUsd) * 100) / 100 : null,
+    });
+    const channels = [...chans.values()].map(out).sort((a, b) => b.ftds - a.ftds || b.signups - a.signups || b.visitors - a.visitors || b.clicks - a.clicks);
+    const linkRows = links.map((l) => ({ ...out(lrows.get(l.id)!), id: l.id, name: l.name, channel: l.channel, channelLabel: channelName(l.channel), dest: l.dest, createdAt: l.createdAt, archived: !!l.archived, totalClicks: l.clicks, lastClickAt: l.lastClickAt ?? null }));
+    const sum = (k: 'visitors' | 'signups' | 'ftds' | 'depositsUsd' | 'ngrUsd' | 'spendUsd' | 'clicks') => r2(channels.reduce((t, c) => t + c[k], 0));
+    const totals = { clicks: sum('clicks'), visitors: sum('visitors'), signups: sum('signups'), ftds: sum('ftds'), depositsUsd: sum('depositsUsd'), ngrUsd: sum('ngrUsd'), spendUsd: sum('spendUsd') };
+    return { days, from, channels, links: linkRows, spend, totals };
+  }
+
+  // ---------------------------------------------------------------- Marketing → Refer-A-Friend (back office)
+  /**
+   * How Refer-A-Friend is doing: who refers, how many friends joined and deposited, what those friends are worth to
+   * the casino, and the commission earned and paid. Commission is the same as the player sees: their friends'
+   * real-money wagers times the rate.
+   */
+  async referralReport() {
+    const now = this.now();
+    const players = ((await this.store.list('players', { limit: 1_000_000 })) as Player[]).filter((p) => !p.deletedAt);
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const profs = new Map(((await this.store.list('profiles', { limit: 200_000 })) as PlayerProfile[]).map((x) => [x.id, x]));
+    const rate = (await this.promos()).refRate;
+    type Ref = { id: string; name: string; friends: number; deposited: number; depositsUsd: number; ngrUsd: number; wageredUsd: number; commissionUsd: number; paidUsd: number; invites: number; lastJoinAt: number };
+    const refs = new Map<string, Ref>();
+    const friends: { id: string; name: string; referrer: string; referrerName: string; joinedAt: number; depositsUsd: number; deposited: boolean; ngrUsd: number; lastSeenAt: number | null }[] = [];
+    for (const f of players) {
+      if (!f.referredBy) continue;
+      const by = byId.get(f.referredBy);
+      if (!by) continue;
+      const pr = profs.get(f.id);
+      const wageredUsd = await this.wageredUsd(f.id);
+      const r = refs.get(by.id) ?? { id: by.id, name: by.name ?? by.externalId, friends: 0, deposited: 0, depositsUsd: 0, ngrUsd: 0, wageredUsd: 0, commissionUsd: 0, paidUsd: by.refPaidUsd ?? 0, invites: (by.invites ?? []).length, lastJoinAt: 0 };
+      r.friends++;
+      if (pr?.deposits.firstAt) r.deposited++;
+      r.depositsUsd += pr?.deposits.usd ?? 0;
+      const ngr = pr ? pr.play.stakeUsd - pr.play.wonUsd - (pr.bonusUsd ?? 0) : 0;
+      r.ngrUsd += ngr;
+      r.wageredUsd += wageredUsd;
+      r.commissionUsd += wageredUsd * rate;
+      r.lastJoinAt = Math.max(r.lastJoinAt, f.referredAt ?? f.createdAt);
+      refs.set(by.id, r);
+      friends.push({ id: f.id, name: f.name ?? f.externalId, referrer: by.id, referrerName: by.name ?? by.externalId, joinedAt: f.referredAt ?? f.createdAt, depositsUsd: Math.round((pr?.deposits.usd ?? 0) * 100) / 100, deposited: !!pr?.deposits.firstAt, ngrUsd: Math.round(ngr * 100) / 100, lastSeenAt: f.lastSeenAt ?? null });
+    }
+    // invites sent from the Refer page, and visits that came through a friend's link
+    const invites = players.reduce((t, p) => t + (p.invites ?? []).length, 0);
+    const invitesOpened = players.reduce((t, p) => t + (p.invites ?? []).filter((i) => i.openedAt).length, 0);
+    const since = now - 30 * 86_400_000;
+    const visits30 = ((await this.store.list('visitors', { from: since, limit: 2_000_000 })) as Visitor[]).filter((v) => v.firstAt >= since && v.source === 'refer-a-friend').length;
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const referrers = [...refs.values()].map((r) => ({ ...r, depositsUsd: r2(r.depositsUsd), ngrUsd: r2(r.ngrUsd), wageredUsd: r2(r.wageredUsd), commissionUsd: r2(r.commissionUsd), paidUsd: r2(r.paidUsd) })).sort((a, b) => b.ngrUsd - a.ngrUsd || b.friends - a.friends);
+    const t = (k: 'friends' | 'deposited' | 'depositsUsd' | 'ngrUsd' | 'commissionUsd' | 'paidUsd') => r2(referrers.reduce((a, r) => a + r[k], 0));
+    return {
+      rate,
+      totals: { referrers: referrers.length, friends: t('friends'), deposited: t('deposited'), depositsUsd: t('depositsUsd'), ngrUsd: t('ngrUsd'), commissionUsd: t('commissionUsd'), paidUsd: t('paidUsd'), invites, invitesOpened, visits30 },
+      referrers,
+      friends: friends.sort((a, b) => b.joinedAt - a.joinedAt).slice(0, 500),
+    };
+  }
+
+  // ---------------------------------------------------------------- Marketing → Emails → Results
+  /** the open pixel loaded: count the open (the first one is the open time; a click without one counts as opened too) */
+  async mailOpened(id: string) {
+    const key = String(id ?? '').replace(/[^\w-]/g, '').slice(0, 40);
+    const m = key ? await this.store.get('mails', key) : undefined;
+    if (!m) return { ok: false };
+    const now = this.now();
+    await this.withLock(`mail:${key}`, async () => {
+      const cur = (await this.store.get('mails', key)) ?? m;
+      const first = !cur.openAt;
+      await this.store.put('mails', { ...cur, opens: cur.opens + 1, openAt: cur.openAt ?? now, lastAt: now });
+      if (first) await this.note(cur.playerId, 'email.opened', { template: cur.template, mailId: cur.id }).catch(() => undefined);
+    });
+    return { ok: true };
+  }
+  /**
+   * The button in an email was clicked: count it, and say where to go: only ever a page of our own site, with the
+   * email on the address (utm) so the visit is credited to it.
+   */
+  async mailClicked(id: string, u: string) {
+    const key = String(id ?? '').replace(/[^\w-]/g, '').slice(0, 40);
+    const site = (this.opts.publicUrl ?? '').replace(/\/$/, '');
+    let path = '/';
+    try {
+      const url = new URL(String(u ?? '/'), site || 'https://x.invalid');
+      // our own site only (no sending people elsewhere through our address)
+      if (!site || url.origin === new URL(site).origin) path = url.pathname + url.search;
+    } catch {
+      path = '/';
+    }
+    const m = key ? await this.store.get('mails', key) : undefined;
+    if (!m) return { to: path };
+    const now = this.now();
+    await this.withLock(`mail:${key}`, async () => {
+      const cur = (await this.store.get('mails', key)) ?? m;
+      const first = !cur.clickAt;
+      await this.store.put('mails', { ...cur, clicks: cur.clicks + 1, clickAt: cur.clickAt ?? now, openAt: cur.openAt ?? now, opens: cur.opens || 1, lastAt: now });
+      if (first) await this.note(cur.playerId, 'email.clicked', { template: cur.template, mailId: cur.id }).catch(() => undefined);
+    });
+    const sep = path.includes('?') ? '&' : '?';
+    return { to: `${path}${sep}utm_source=email&utm_medium=email&utm_campaign=${encodeURIComponent(m.template)}&em=${encodeURIComponent(m.id)}` };
+  }
+  /**
+   * Every email over the last `days` days: how many went out, were opened and clicked, and what the players did in the
+   * 7 days after opening (deposited, played): the money each email brought in. Plus the latest sends, one by one.
+   */
+  async emailResults(q: { days?: number; template?: string } = {}) {
+    const days = Math.min(90, Math.max(1, Math.round(q.days ?? 30)));
+    const now = this.now();
+    const from = now - days * 86_400_000;
+    const AFTER = 7 * 86_400_000;
+    let mails = ((await this.store.list('mails', { from, limit: 50_000 })) as MailSend[]).filter((m) => m.at >= from);
+    if (q.template) mails = mails.filter((m) => m.template === q.template);
+    // what each player did after an email: their deposits and real-money rounds from the first open on
+    const byPlayer = new Map<string, MailSend[]>();
+    for (const m of mails) if (m.openAt) byPlayer.set(m.playerId, [...(byPlayer.get(m.playerId) ?? []), m]);
+    type After = { deposits: number; depositsUsd: number; rounds: number; stakeUsd: number; ngrUsd: number; games: Map<string, number>; rewards: number };
+    const after = new Map<string, After>();
+    const games = new Map((await this.games()).map((g) => [g.id, g.name]));
+    for (const [pid, ms] of byPlayer) {
+      const start = Math.min(...ms.map((m) => m.openAt!));
+      const evs = (await this.store.list('events', { where: { playerId: pid } as Partial<PlayerEvent>, from: start, limit: 20_000 })) as PlayerEvent[];
+      for (const m of ms) {
+        const a: After = { deposits: 0, depositsUsd: 0, rounds: 0, stakeUsd: 0, ngrUsd: 0, games: new Map(), rewards: 0 };
+        for (const e of evs) {
+          if (e.at < m.openAt! || e.at > m.openAt! + AFTER) continue;
+          if (e.type === 'deposit.made') (a.deposits++, (a.depositsUsd += Number(e.data?.amountUsd ?? 0)));
+          else if (e.type === 'round.settled') {
+            a.rounds++;
+            a.stakeUsd += Number(e.data?.stakeUsd ?? 0);
+            a.ngrUsd += Number(e.data?.stakeUsd ?? 0) - Number(e.data?.winUsd ?? 0);
+            const g = String(e.data?.gameId ?? '');
+            a.games.set(g, (a.games.get(g) ?? 0) + 1);
+          } else if (e.type === 'reward.claimed') a.rewards++;
+        }
+        after.set(m.id, a);
+      }
+    }
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const tpl = new Map<string, { template: string; name: string; sent: number; opened: number; clicked: number; deposited: number; played: number; depositsUsd: number; ngrUsd: number }>();
+    for (const m of mails) {
+      const t = tpl.get(m.template) ?? { template: m.template, name: emailDef(m.template)?.name ?? m.template, sent: 0, opened: 0, clicked: 0, deposited: 0, played: 0, depositsUsd: 0, ngrUsd: 0 };
+      t.sent++;
+      if (m.openAt) t.opened++;
+      if (m.clickAt) t.clicked++;
+      const a = after.get(m.id);
+      if (a?.deposits) t.deposited++;
+      if (a?.rounds) t.played++;
+      t.depositsUsd += a?.depositsUsd ?? 0;
+      t.ngrUsd += a?.ngrUsd ?? 0;
+      tpl.set(m.template, t);
+    }
+    const templates = [...tpl.values()].map((t) => ({ ...t, depositsUsd: r2(t.depositsUsd), ngrUsd: r2(t.ngrUsd), openRate: t.sent ? t.opened / t.sent : 0, clickRate: t.sent ? t.clicked / t.sent : 0 })).sort((a, b) => b.depositsUsd - a.depositsUsd || b.sent - a.sent);
+    const names = new Map<string, string>();
+    const recent = mails.sort((a, b) => b.at - a.at).slice(0, 300);
+    for (const m of recent) if (!names.has(m.playerId)) names.set(m.playerId, await this.shownName(m.playerId).catch(() => m.playerId));
+    const sends = recent.map((m) => {
+      const a = after.get(m.id);
+      const top = a ? [...a.games.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([g]) => games.get(g) ?? g) : [];
+      return { id: m.id, at: m.at, playerId: m.playerId, player: names.get(m.playerId) ?? m.playerId, template: m.template, name: emailDef(m.template)?.name ?? m.template, openAt: m.openAt ?? null, opens: m.opens, clickAt: m.clickAt ?? null, clicks: m.clicks, after: a ? { deposits: a.deposits, depositsUsd: r2(a.depositsUsd), rounds: a.rounds, stakeUsd: r2(a.stakeUsd), ngrUsd: r2(a.ngrUsd), games: top, rewards: a.rewards } : null };
+    });
+    const sum = (k: 'sent' | 'opened' | 'clicked' | 'deposited' | 'played' | 'depositsUsd' | 'ngrUsd') => r2(templates.reduce((t, x) => t + x[k], 0));
+    const unsubs = ((await this.store.list('audit', { from, limit: 50_000 })) as AuditEntry[]).filter((e) => e.action === 'player.unsubscribe').length;
+    return { days, totals: { sent: sum('sent'), opened: sum('opened'), clicked: sum('clicked'), deposited: sum('deposited'), played: sum('played'), depositsUsd: sum('depositsUsd'), ngrUsd: sum('ngrUsd'), unsubs }, templates, sends };
+  }
+
   // ---------------------------------------------------------------- Marketing → Emails (back office)
   /** every email, what it says now, whether it's on, and how many went out in the last 7 days */
   async emailTemplates() {
@@ -5055,9 +5387,25 @@ export class Platform {
   // ------------------------------------------------------------------ VIP and missions
   /** lifetime wager across every currency, in USD */
   async wageredUsd(playerId: string) {
+    // real money only: demo play and tournament credits are recorded in the same currency, so go by the round
     const fx = (await this.settings()).fxToUsd;
-    const bets = await this.store.list('txs', { where: { playerId, type: 'bet' } as Partial<Tx>, desc: false });
-    return bets.reduce((a, t) => a + (t.status === 'ok' ? (t.amount * (fx[t.currency] ?? 1)) / MICRO : 0), 0);
+    const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, desc: false })) as Round[];
+    return rounds.reduce((a, r) => a + (r.status === 'closed' && !r.freeRound && !r.tournamentId ? (r.stake * (fx[r.currency] ?? 1)) / MICRO : 0), 0);
+  }
+  /**
+   * The Real Site never shows made-up friends: take back any seeded or guest players the demo attached to a player's
+   * Refer-A-Friend (a guest with no account, linked at the moment it was created). Real referrals are left alone.
+   */
+  async unlinkDemoFriends() {
+    const linked = ((await this.store.list('players', { limit: 1_000_000 })) as Player[]).filter((f) => f.referredBy && !f.email && f.externalId.startsWith('guest-') && f.referredAt === f.createdAt);
+    for (const f of linked) {
+      const was = f.referredBy!;
+      delete f.referredBy;
+      delete f.referredAt;
+      await this.store.put('players', f);
+      await this.audit('system', 'referral.unlinkDemo', f.id, { referrer: was });
+    }
+    return linked.length;
   }
 
   /** wagers on our own games (Originals) count this many times towards VIP progress */

@@ -31,7 +31,9 @@ const CASH: Coll[] = ['cashRequests'];
 const CHAT: Coll[] = ['chatLines'];
 /** the Weekly Raffle: its own database too */
 const RAF: Coll[] = ['raffles', 'raffleEntries'];
-const MAIN = COLLS.filter((c) => !SIDE.includes(c) && !CRM.includes(c) && !PAY.includes(c) && !RAIN.includes(c) && !SEC.includes(c) && !MSG.includes(c) && !ALR.includes(c) && !VIS.includes(c) && !CX.includes(c) && !CASH.includes(c) && !CHAT.includes(c) && !RAF.includes(c));
+/** marketing: tracked links, spend and email sends: their own database too */
+const MKT: Coll[] = ['links', 'spend', 'mails'];
+const MAIN = COLLS.filter((c) => !SIDE.includes(c) && !CRM.includes(c) && !PAY.includes(c) && !RAIN.includes(c) && !SEC.includes(c) && !MSG.includes(c) && !ALR.includes(c) && !VIS.includes(c) && !CX.includes(c) && !CASH.includes(c) && !CHAT.includes(c) && !RAF.includes(c) && !MKT.includes(c));
 
 /**
  * IndexedDB store for the in-browser platform demo. Every page of the demo
@@ -53,8 +55,9 @@ export class IdbStore implements Store {
   private cash!: IDBDatabase;
   private chat!: IDBDatabase;
   private raf!: IDBDatabase;
+  private mkt!: IDBDatabase;
   private dbFor(c: Coll) {
-    return SIDE.includes(c) ? this.side : CRM.includes(c) ? this.crm : PAY.includes(c) ? this.pay : RAIN.includes(c) ? this.rain : SEC.includes(c) ? this.sec : MSG.includes(c) ? this.msg : ALR.includes(c) ? this.alr : VIS.includes(c) ? this.vis : CX.includes(c) ? this.cx : CASH.includes(c) ? this.cash : CHAT.includes(c) ? this.chat : RAF.includes(c) ? this.raf : this.db;
+    return SIDE.includes(c) ? this.side : CRM.includes(c) ? this.crm : PAY.includes(c) ? this.pay : RAIN.includes(c) ? this.rain : SEC.includes(c) ? this.sec : MSG.includes(c) ? this.msg : ALR.includes(c) ? this.alr : VIS.includes(c) ? this.vis : CX.includes(c) ? this.cx : CASH.includes(c) ? this.cash : CHAT.includes(c) ? this.chat : RAF.includes(c) ? this.raf : MKT.includes(c) ? this.mkt : this.db;
   }
   constructor(private name = 'slotmaker-platform') {}
 
@@ -136,6 +139,15 @@ export class IdbStore implements Store {
       const r = indexedDB.open(`${s.name}-cx`, 1);
       r.onupgradeneeded = () => {
         for (const c of CX) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('IndexedDB blocked'));
+    });
+    s.mkt = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(`${s.name}-marketing`, 1);
+      r.onupgradeneeded = () => {
+        for (const c of MKT) if (!r.result.objectStoreNames.contains(c)) r.result.createObjectStore(c, { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);

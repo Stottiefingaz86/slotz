@@ -6081,7 +6081,8 @@ async function boot() {
       const source = q.get('utm_source') ? `campaign:${q.get('utm_source')}` : affIn ? `affiliate:${affIn}` : q.get('r') ? 'refer-a-friend' : refHost || 'direct';
       const w = innerWidth;
       const device = /iPad|Tablet/.test(navigator.userAgent) || (w >= 768 && w < 1024 && 'ontouchstart' in window) ? 'tablet' : w < 768 ? 'phone' : 'desktop';
-      void state.api.call('lobby', 'land', { data: { source, referrer: refHost, landing: location.pathname, device } }).catch(() => undefined);
+      // a tracked link or email: its code (utm_campaign) and the email send (em), so the visit is credited to it
+      void state.api.call('lobby', 'land', { data: { source, referrer: refHost, landing: location.pathname, device, campaign: q.get('utm_campaign') ?? undefined, mail: q.get('em') ?? undefined } }).catch(() => undefined);
     }
   } catch {
     /* storage off: skip */

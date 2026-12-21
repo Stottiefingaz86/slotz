@@ -10,6 +10,7 @@ import type { Agg, BiReport, SafeUser, Summary } from '../../../packages/platfor
 import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Operator, Player, PromoCode, Recon, ReconTotals, Role, Round, Settings, Tx } from '../../../packages/platform/src/types.js';
 import { BOOKLESS_MECHANICS } from '../../../packages/platform/src/types.js';
 import { moneyLabel } from '../../../packages/platform/src/moneyNames.js';
+import { CHANNELS, channelName } from '../../../packages/platform/src/channels.js';
 import { GLOSSARY, HELP, runTour } from './help.js';
 import { recordStage, type RoundRec } from './replay.js';
 import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
@@ -148,7 +149,7 @@ const AREAS: Area[] = [
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
-  { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
+  { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['traffic', 'Traffic & links', 'globe'], ['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['emailresults', 'Email results', 'reports'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['raf', 'Refer-A-Friend', 'players'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['launches', 'Launches', 'bolt'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -719,6 +720,197 @@ const EM_FIELDS: ['subject' | 'preheader' | 'heading' | 'body' | 'cta', string, 
   ['cta', 'Button', 'The purple button'],
 ];
 let emDevice: 'desktop' | 'phone' = 'desktop';
+// ---------------------------------------------------------------- Marketing → Traffic & links
+type TrafRow = { key: string; label: string; clicks: number; visitors: number; signups: number; ftds: number; depositsUsd: number; ngrUsd: number; spendUsd: number; cpaUsd: number | null; returnX: number | null };
+type LinkRow = TrafRow & { id: string; name: string; channel: string; channelLabel: string; dest: string; createdAt: number; archived: boolean; totalClicks: number; lastClickAt: number | null };
+type SpendRow = { id: string; at: number; channel: string; linkId?: string; amountUsd: number; note: string; by: string };
+let trafDays = 30;
+let trafArchived = false;
+const shortLink = (id: string) => `${location.origin}/go/${id}`;
+const rate = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(a / b < 0.1 ? 1 : 0)}%` : '—');
+const money0 = (v: number) => (v ? usd(v * M, true) : '<span class="muted">—</span>');
+const signedUsd = (v: number) => (v ? `<span class="${v < 0 ? 'neg' : 'pos'}">${v < 0 ? '−' : ''}${usd(Math.abs(v) * M, true)}</span>` : '<span class="muted">—</span>');
+const daysSeg = (cur: number, attr: string) => `<div class="seg">${[7, 30, 90].map((d) => `<button type="button" ${attr}="${d}" class="${d === cur ? 'on' : ''}">${d} days</button>`).join('')}</div>`;
+
+async function trafficPage() {
+  title('Traffic & links');
+  const r = await call<{ days: number; channels: TrafRow[]; links: LinkRow[]; spend: SpendRow[]; totals: { clicks: number; visitors: number; signups: number; ftds: number; depositsUsd: number; ngrUsd: number; spendUsd: number } }>('trafficReport', { days: trafDays });
+  const w = can('marketing:write');
+  const t = r.totals;
+  const links = r.links.filter((l) => trafArchived || !l.archived);
+  const nArch = r.links.filter((l) => l.archived).length;
+  const cells = (x: TrafRow) => `<td class="r num">${x.visitors ? num(x.visitors) : '<span class="muted">—</span>'}</td><td class="r num">${x.signups ? `${num(x.signups)} <small class="muted">${rate(x.signups, x.visitors)}</small>` : '<span class="muted">—</span>'}</td><td class="r num">${x.ftds ? num(x.ftds) : '<span class="muted">—</span>'}</td><td class="r num">${money0(x.depositsUsd)}</td><td class="r num">${signedUsd(x.ngrUsd)}</td><td class="r num">${money0(x.spendUsd)}</td><td class="r num">${x.cpaUsd != null ? usd(x.cpaUsd * M, true) : '<span class="muted">—</span>'}</td><td class="r num">${x.returnX != null ? `<span class="${x.returnX >= 1 ? 'pos' : 'neg'}">${x.returnX.toFixed(2)}×</span>` : '<span class="muted">—</span>'}</td>`;
+  const head = `<th class="r">Visitors</th><th class="r">Sign-ups</th><th class="r">First deposits</th><th class="r">Deposits</th><th class="r">Casino profit</th><th class="r">Spend</th><th class="r" title="Spend ÷ first deposits">Cost per depositor</th><th class="r" title="Casino profit ÷ spend: 1× is break-even">Return</th>`;
+  page(`
+    <div class="page-h"><p class="muted">Where players come from and what they’re worth. Make a tracked link for each post, bio or ad: its clicks, sign-ups, first deposits and money show here. Visits without a link are placed by the site that sent them.</p></div>
+    <div class="toolbar">${daysSeg(trafDays, 'data-tdays')}${w ? '<button class="btn ghost sm" data-spend-add style="margin-left:auto">Add spend</button><button class="btn gold sm" data-link-new>New link</button>' : ''}</div>
+    <section class="kpis four">
+      <div class="kpi"><span>Visitors</span><b>${num(t.visitors)}</b><span class="delta muted">${num(t.clicks)} link clicks</span></div>
+      <div class="kpi"><span>Sign-ups</span><b>${num(t.signups)}</b><span class="delta muted">${rate(t.signups, t.visitors)} of visitors</span></div>
+      <div class="kpi"><span>First deposits</span><b>${num(t.ftds)}</b><span class="delta muted">${t.spendUsd && t.ftds ? `${usd((t.spendUsd / t.ftds) * M, true)} each in spend` : `${rate(t.ftds, t.signups)} of sign-ups`}</span></div>
+      <div class="kpi"><span>Casino profit</span><b class="${t.ngrUsd < 0 ? 'neg' : ''}">${usd(t.ngrUsd * M, true)}</b><span class="delta muted">${t.spendUsd ? `on ${usd(t.spendUsd * M, true)} spend` : `from ${usd(t.depositsUsd * M, true)} deposited`}</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Channels</h2><span class="muted small">Last ${r.days} days</span></div>
+      ${r.channels.length ? `<table class="tbl tr-tbl"><thead><tr><th>Channel</th><th class="r">Link clicks</th>${head}</tr></thead><tbody>${r.channels.map((c) => `<tr><td><b>${esc(c.label)}</b></td><td class="r num">${c.clicks ? num(c.clicks) : '<span class="muted">—</span>'}</td>${cells(c)}</tr>`).join('')}</tbody></table>` : '<div class="empty small">No visitors in this period yet.</div>'}
+    </div>
+    <div class="card"><div class="card-h"><h2>Tracked links</h2><span class="muted small">${links.length ? 'Copy a link into your post: every click is counted' : ''}</span>${nArch ? `<button type="button" class="btn ghost xs" data-arch-tog>${trafArchived ? 'Hide archived' : `Show archived (${nArch})`}</button>` : ''}</div>
+      ${links.length ? `<table class="tbl tr-tbl" data-paged="25"><thead><tr><th>Link</th><th class="r">Clicks</th>${head}<th></th></tr></thead><tbody>${links.map((l) => `<tr class="${l.archived ? 'muted' : ''}"><td><div class="tl-link"><b>${esc(l.name)}</b><span class="muted small">${esc(l.channelLabel)} · <span class="mono">${esc(shortLink(l.id).replace(/^https?:\/\//, ''))}</span> → ${esc(l.dest)}</span></div></td><td class="r num" title="${num(l.totalClicks)} since it was made">${l.clicks ? num(l.clicks) : '<span class="muted">0</span>'}</td>${cells(l)}<td class="r nowrap"><button type="button" class="btn ghost xs" data-link-copy="${esc(l.id)}">Copy</button>${w ? `<button type="button" class="btn ghost xs" data-link-arch="${esc(l.id)}" data-v="${l.archived ? '0' : '1'}">${l.archived ? 'Restore' : 'Archive'}</button>` : ''}</td></tr>`).join('')}</tbody></table>` : `<div class="empty small">No tracked links yet. ${w ? 'Make one for your next post with <b>New link</b>.' : ''}</div>`}
+    </div>
+    <div class="card"><div class="card-h"><h2>Spend</h2><span class="muted small">${r.spend.length ? `${usd(r.spend.reduce((a, e) => a + e.amountUsd, 0) * M)} in the last ${r.days} days` : ''}</span></div>
+      ${r.spend.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Day</th><th>Channel</th><th>Link</th><th>Note</th><th class="r">Amount</th><th>By</th><th></th></tr></thead><tbody>${r.spend.map((e) => `<tr><td class="nowrap muted">${new Date(e.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td><td>${esc(channelName(e.channel))}</td><td>${e.linkId ? esc(r.links.find((l) => l.id === e.linkId)?.name ?? e.linkId) : '<span class="muted">—</span>'}</td><td class="small">${esc(e.note)}</td><td class="r num">${usd(e.amountUsd * M)}</td><td class="small muted">${esc(e.by)}</td><td class="r">${w ? `<button type="button" class="btn ghost xs danger-t" data-spend-del="${esc(e.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table>` : `<div class="empty small">No spend logged. Add what you pay for ads, promoted posts or influencers to see the cost per depositor and the return.</div>`}
+    </div>
+    <p class="muted small">Deposits and casino profit are the totals so far of players who first arrived in this period. Link previews (X, Telegram, Discord) aren’t counted as clicks.</p>`);
+  $('[data-page]').querySelectorAll<HTMLElement>('[data-tdays]').forEach((b) => b.addEventListener('click', () => {
+    trafDays = Number(b.dataset.tdays);
+    void trafficPage();
+  }));
+  $('[data-arch-tog]')?.addEventListener('click', () => {
+    trafArchived = !trafArchived;
+    void trafficPage();
+  });
+  $('[data-page]').querySelectorAll<HTMLElement>('[data-link-copy]').forEach((b) => b.addEventListener('click', () => void navigator.clipboard?.writeText(shortLink(b.dataset.linkCopy!)).then(() => toast('Link copied', 'ok'))));
+  $('[data-page]').querySelectorAll<HTMLElement>('[data-link-arch]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await call('archiveLink', { id: b.dataset.linkArch, archived: b.dataset.v === '1' });
+      void trafficPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+  $('[data-page]').querySelectorAll<HTMLElement>('[data-spend-del]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await call('deleteSpend', { id: b.dataset.spendDel });
+      toast('Spend deleted', 'ok');
+      void trafficPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  }));
+  const chanOpts = (sel = '') => CHANNELS.map(([id, n]) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('[data-link-new]')?.addEventListener('click', () => {
+    const { panel, close } = modal(`<span class="kicker">Tracked link</span><h2>New link</h2>
+      <form class="form" data-ln autocomplete="off">
+        <label>Name <small>only you see it</small><input name="name" required maxlength="60" placeholder="e.g. Xmas giveaway tweet"></label>
+        <label>Where it’s posted<select name="channel">${chanOpts('x')}</select></label>
+        <label>Page it opens <small>a page of the site, or paste its address</small><input name="dest" value="/" list="ln-pages" maxlength="160"><datalist id="ln-pages">${ROUTES.map((x) => `<option value="/${esc(x.path)}">${esc(x.label)}</option>`).join('')}</datalist></label>
+        <label>Custom code <small>optional: rawcasino.io/go/your-code</small><input name="code" maxlength="24" placeholder="made for you if left empty" pattern="[A-Za-z0-9-]{3,24}"></label>
+        <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Make link</button></div>
+      </form>`);
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector<HTMLFormElement>('[data-ln]')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target as HTMLFormElement);
+      try {
+        const l = await call<{ id: string; name: string }>('saveLink', { link: { name: f.get('name'), channel: f.get('channel'), dest: f.get('dest'), code: f.get('code') || undefined } });
+        close();
+        const url = shortLink(l.id);
+        const done = modal(`<span class="kicker">Link ready</span><h2>${esc(l.name)}</h2><p class="muted small">Put this in your post. Clicks, sign-ups and deposits from it show on this page.</p>
+          <div class="ln-done"><span class="mono">${esc(url)}</span><button type="button" class="btn gold sm" data-copy>Copy</button></div>`);
+        done.panel.querySelector('[data-copy]')!.addEventListener('click', () => void navigator.clipboard?.writeText(url).then(() => toast('Link copied', 'ok')));
+        void trafficPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+  $('[data-spend-add]')?.addEventListener('click', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const { panel, close } = modal(`<span class="kicker">Marketing spend</span><h2>Add spend</h2>
+      <form class="form" data-sp autocomplete="off">
+        <label>Amount (USD)<input name="amount" type="number" min="0.01" step="0.01" required placeholder="e.g. 250"></label>
+        <label>Channel<select name="channel">${chanOpts('x')}</select></label>
+        <label>Link <small>optional: the post it paid for</small><select name="link"><option value="">None</option>${r.links.filter((l) => !l.archived).map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select></label>
+        <label>Day<input name="day" type="date" value="${today}" max="${today}"></label>
+        <label>Note <small>optional</small><input name="note" maxlength="140" placeholder="e.g. Promoted tweet, 3 days"></label>
+        <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Add spend</button></div>
+      </form>`);
+    const form = panel.querySelector<HTMLFormElement>('[data-sp]')!;
+    // picking a link sets its channel
+    form.querySelector<HTMLSelectElement>('[name="link"]')!.addEventListener('change', (e) => {
+      const l = r.links.find((x) => x.id === (e.target as HTMLSelectElement).value);
+      if (l) form.querySelector<HTMLSelectElement>('[name="channel"]')!.value = l.channel;
+    });
+    panel.querySelector('[data-x]')!.addEventListener('click', close);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      try {
+        await call('addSpend', { spend: { amountUsd: Number(f.get('amount')), channel: f.get('channel'), linkId: f.get('link') || undefined, at: new Date(`${f.get('day')}T12:00:00`).getTime(), note: f.get('note') } });
+        close();
+        toast('Spend added', 'ok');
+        void trafficPage();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
+}
+
+// ---------------------------------------------------------------- Marketing → Refer-A-Friend
+async function rafPage() {
+  title('Refer-A-Friend');
+  type Ref = { id: string; name: string; friends: number; deposited: number; depositsUsd: number; ngrUsd: number; wageredUsd: number; commissionUsd: number; paidUsd: number; invites: number; lastJoinAt: number };
+  type Friend = { id: string; name: string; referrer: string; referrerName: string; joinedAt: number; depositsUsd: number; deposited: boolean; ngrUsd: number; lastSeenAt: number | null };
+  const r = await call<{ rate: number; totals: { referrers: number; friends: number; deposited: number; depositsUsd: number; ngrUsd: number; commissionUsd: number; paidUsd: number; invites: number; invitesOpened: number; visits30: number }; referrers: Ref[]; friends: Friend[] }>('referralReport');
+  const t = r.totals;
+  const who = (id: string, name: string) => `<a href="#/players/${encodeURIComponent(id)}"><b>${esc(name)}</b></a>`;
+  page(`
+    <div class="page-h"><p class="muted">Players bringing friends: who refers, how many friends join and deposit, what those friends are worth, and the commission paid for them (${(r.rate * 100).toFixed(2)}% of the friends’ real-money bets).</p></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Friends joined</span><b>${num(t.friends)}</b><span class="delta muted">from ${num(t.referrers)} referrer${t.referrers === 1 ? '' : 's'}</span></div>
+      <div class="kpi"><span>Friends who deposited</span><b>${num(t.deposited)}</b><span class="delta muted">${rate(t.deposited, t.friends)} of friends · ${usd(t.depositsUsd * M, true)}</span></div>
+      <div class="kpi"><span>Casino profit from friends</span><b class="${t.ngrUsd < 0 ? 'neg' : ''}">${usd(t.ngrUsd * M, true)}</b><span class="delta muted">after their bonuses</span></div>
+      <div class="kpi"><span>Commission</span><b>${usd(t.commissionUsd * M, true)}</b><span class="delta muted">${usd(t.paidUsd * M, true)} claimed so far</span></div>
+    </section>
+    <p class="muted small raf-sub">${num(t.invites)} invite emails sent from the Refer page (${num(t.invitesOpened)} opened) · ${num(t.visits30)} visits through friends’ links in the last 30 days</p>
+    <div class="card"><div class="card-h"><h2>Referrers</h2><span class="muted small">Most valuable first</span></div>
+      ${r.referrers.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Player</th><th class="r">Friends</th><th class="r">Deposited</th><th class="r">Friends’ deposits</th><th class="r">Casino profit</th><th class="r">Commission</th><th class="r">Claimed</th><th class="r">Invites</th><th>Last friend</th></tr></thead><tbody>${r.referrers.map((x) => `<tr><td>${who(x.id, x.name)}</td><td class="r num">${num(x.friends)}</td><td class="r num">${x.deposited ? num(x.deposited) : '<span class="muted">0</span>'}</td><td class="r num">${money0(x.depositsUsd)}</td><td class="r num">${signedUsd(x.ngrUsd)}</td><td class="r num">${money0(x.commissionUsd)}</td><td class="r num">${money0(x.paidUsd)}</td><td class="r num">${x.invites ? num(x.invites) : '<span class="muted">—</span>'}</td><td class="nowrap muted">${x.lastJoinAt ? ago(x.lastJoinAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nobody has referred a friend yet.</div>'}
+    </div>
+    <div class="card"><div class="card-h"><h2>Latest friends</h2></div>
+      ${r.friends.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Friend</th><th>Referred by</th><th>Joined</th><th class="r">Deposits</th><th class="r">Casino profit</th><th>Last seen</th></tr></thead><tbody>${r.friends.map((f) => `<tr><td>${who(f.id, f.name)}</td><td>${who(f.referrer, f.referrerName)}</td><td class="nowrap muted">${dateTime(f.joinedAt)}</td><td class="r num">${f.deposited ? usd(f.depositsUsd * M, true) : '<span class="muted">Not yet</span>'}</td><td class="r num">${signedUsd(f.ngrUsd)}</td><td class="nowrap muted">${f.lastSeenAt ? ago(f.lastSeenAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No referred friends yet.</div>'}
+    </div>`);
+}
+
+// ---------------------------------------------------------------- Marketing → Email results
+let emDays = 30;
+async function emailResultsPage() {
+  title('Email results');
+  type Tpl = { template: string; name: string; sent: number; opened: number; clicked: number; deposited: number; played: number; depositsUsd: number; ngrUsd: number; openRate: number; clickRate: number };
+  type Send = { id: string; at: number; playerId: string; player: string; template: string; name: string; openAt: number | null; opens: number; clickAt: number | null; clicks: number; after: { deposits: number; depositsUsd: number; rounds: number; stakeUsd: number; ngrUsd: number; games: string[]; rewards: number } | null };
+  const r = await call<{ days: number; totals: { sent: number; opened: number; clicked: number; deposited: number; played: number; depositsUsd: number; ngrUsd: number; unsubs: number }; templates: Tpl[]; sends: Send[] }>('emailResults', { days: emDays });
+  const t = r.totals;
+  const afterText = (s: Send) => {
+    if (!s.openAt) return '<span class="muted">Not opened</span>';
+    const a = s.after;
+    if (!a || (!a.deposits && !a.rounds && !a.rewards)) return '<span class="muted">Nothing yet</span>';
+    const bits = [];
+    if (a.deposits) bits.push(`<b class="pos">Deposited ${usd(a.depositsUsd * M)}</b>${a.deposits > 1 ? ` (${a.deposits}×)` : ''}`);
+    if (a.rounds) bits.push(`${num(a.rounds)} round${a.rounds === 1 ? '' : 's'}${a.games.length ? ` on ${esc(a.games.join(', '))}` : ''}`);
+    if (a.rewards) bits.push(`claimed ${a.rewards} reward${a.rewards === 1 ? '' : 's'}`);
+    return bits.join(' · ');
+  };
+  page(`
+    <div class="page-h"><p class="muted">What every email did: who got it, who opened and clicked, and what they did in the 7 days after opening. The button in each email is counted on its way to the site; opens come from an invisible image.</p><a class="btn ghost sm" href="#/emails">Edit emails</a></div>
+    <div class="toolbar">${daysSeg(emDays, 'data-edays')}</div>
+    <section class="kpis four">
+      <div class="kpi"><span>Sent</span><b>${num(t.sent)}</b><span class="delta muted">${t.unsubs ? `${num(t.unsubs)} unsubscribed` : 'no unsubscribes'}</span></div>
+      <div class="kpi"><span>Opened</span><b>${rate(t.opened, t.sent)}</b><span class="delta muted">${num(t.opened)} players</span></div>
+      <div class="kpi"><span>Clicked</span><b>${rate(t.clicked, t.sent)}</b><span class="delta muted">${num(t.clicked)} players</span></div>
+      <div class="kpi"><span>Deposited after opening</span><b>${usd(t.depositsUsd * M, true)}</b><span class="delta muted">${num(t.deposited)} player${t.deposited === 1 ? '' : 's'} · casino profit ${usd(t.ngrUsd * M, true)}</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>By email</h2><span class="muted small">Last ${r.days} days, most money first</span></div>
+      ${r.templates.length ? `<table class="tbl"><thead><tr><th>Email</th><th class="r">Sent</th><th class="r">Opened</th><th class="r">Clicked</th><th class="r">Deposited after</th><th class="r">Played after</th><th class="r">Deposits</th><th class="r">Casino profit</th></tr></thead><tbody>${r.templates.map((x) => `<tr><td><a href="#/emails/${esc(x.template)}"><b>${esc(x.name)}</b></a></td><td class="r num">${num(x.sent)}</td><td class="r num">${num(x.opened)} <small class="muted">${rate(x.opened, x.sent)}</small></td><td class="r num">${num(x.clicked)} <small class="muted">${rate(x.clicked, x.sent)}</small></td><td class="r num">${x.deposited ? num(x.deposited) : '<span class="muted">0</span>'}</td><td class="r num">${x.played ? num(x.played) : '<span class="muted">0</span>'}</td><td class="r num">${money0(x.depositsUsd)}</td><td class="r num">${signedUsd(x.ngrUsd)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No emails sent in this period. Results start from this update: earlier emails weren’t tracked.</div>'}
+    </div>
+    <div class="card"><div class="card-h"><h2>Every send</h2><span class="muted small">Latest first</span></div>
+      ${r.sends.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Sent</th><th>Player</th><th>Email</th><th>Opened</th><th>Clicked</th><th>After opening</th></tr></thead><tbody>${r.sends.map((s) => `<tr><td class="nowrap muted">${dateTime(s.at)}</td><td><a href="#/players/${encodeURIComponent(s.playerId)}"><b>${esc(s.player)}</b></a></td><td>${esc(s.name)}</td><td class="nowrap ${s.openAt ? '' : 'muted'}">${s.openAt ? `${ago(s.openAt)}${s.opens > 1 ? ` <small class="muted">${s.opens}×</small>` : ''}` : 'No'}</td><td class="nowrap ${s.clickAt ? '' : 'muted'}">${s.clickAt ? ago(s.clickAt) : 'No'}</td><td class="small">${afterText(s)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">Nothing sent yet.</div>'}
+    </div>
+    <p class="muted small">Opens are a guide, not exact: Apple Mail loads images for privacy (which counts as an open) and some inboxes block them. Clicks are exact.</p>`);
+  $('[data-page]').querySelectorAll<HTMLElement>('[data-edays]').forEach((b) => b.addEventListener('click', () => {
+    emDays = Number(b.dataset.edays);
+    void emailResultsPage();
+  }));
+}
+
 async function emailsPage(sel?: string) {
   title('Emails');
   const r = await call<{ connected: boolean; from: string; emails: EmailRow[] }>('emailTemplates');
@@ -730,7 +922,7 @@ async function emailsPage(sel?: string) {
     : `<div class="em-status warn">${ic('mail')}<span><b>Email isn’t connected yet</b>, so nothing goes out. In Render → Environment add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> (a Gmail app password works), or <code>RESEND_API_KEY</code> with a verified domain.</span></div>`;
   const rowHtml = (e: EmailRow) => `<a class="em-row ${e.id === cur.id ? 'on' : ''} ${e.on ? '' : 'off'}" href="#/emails/${esc(e.id)}"><span class="em-row-t"><b>${esc(e.name)}</b>${e.edited ? '<span class="pill">Edited</span>' : ''}<small>${esc(e.when)}</small></span><span class="em-row-r">${e.sent7d ? `<span class="muted small num">${e.sent7d.toLocaleString('en-US')} this week</span>` : ''}${e.on ? '' : '<span class="pill">Off</span>'}</span></a>`;
   page(`
-    <div class="page-h"><p class="muted">Every email players get, in the Raw Casino look. Pick one to see it, change the words, or send yourself a test. Codes always go; players choose rewards, supercharge, tournament and tips emails in their Settings.</p></div>
+    <div class="page-h"><p class="muted">Every email players get, in the Raw Casino look. Pick one to see it, change the words, or send yourself a test. Codes always go; players choose rewards, supercharge, tournament and tips emails in their Settings.</p><a class="btn ghost sm" href="#/emailresults">See results</a></div>
     ${status}
     <div class="em-grid">
       <nav class="em-list card">${groups.map((g) => `<h4>${esc(g)}</h4>${r.emails.filter((e) => e.group === g).map(rowHtml).join('')}`).join('')}</nav>
@@ -2195,6 +2387,9 @@ async function route() {
     else if (page === 'boosts' && id) await boostReportPage(id);
     else if (page === 'boosts') await boostsPage();
     else if (page === 'emails') await emailsPage(id);
+    else if (page === 'emailresults') await emailResultsPage();
+    else if (page === 'traffic') await trafficPage();
+    else if (page === 'raf') await rafPage();
     else if (page === 'promocodes') await promoCodesPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'raffle') await rafflePage();
