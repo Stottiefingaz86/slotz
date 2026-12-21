@@ -5,7 +5,7 @@
  */
 import { flagSvg } from './flags';
 import { BOOST_AT, BOOST_MIN, SGP_CUT, boostFor, cashValueOf, decOf, groupDec, groupsOf, legsDec } from '../../../packages/platform/src/sportsPricing.js';
-import { LEAGUES, SPORTS, SimFeed, settlePick, type FeedBoost, type FeedDetail, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
+import { LEAGUES, SPORTS, SimFeed, settlePick, type FeedBoost, type FeedDetail, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome, type FeedPlayer } from '../../../packages/platform/src/sportsSim.js';
 
 /** a server without the sportsbook (an older local preview): the same simulation runs here in the page */
 let local: SimFeed | null = null;
@@ -349,8 +349,8 @@ function slipRoot() {
       if (c.demo?.()) {
         const btn = t.closest<HTMLElement>('[data-bs-place]')!;
         void (async () => {
-          if (realOk === null) await checkReal();
-          if (!realMode()) return c.toast('Sports betting opens soon. Your picks are saved', 'info', { title: 'Sports demo' });
+          if (realOk !== true) await checkReal(); // ask again: the account may have been marked as a test account since
+          if (!realMode()) return c.toast('Real-money sports bets open soon. Your picks stay in your slip', 'info', { title: 'Betting opens soon' });
           await placeReal(btn);
         })();
         return;
@@ -1173,7 +1173,7 @@ function leagueTiles(sport?: string, current?: string) {
   if (cur && !top.includes(cur)) top.splice(3, 1, cur);
   // flags only help when the leagues come from different countries
   const flags = new Set(ls.map((l) => l.country)).size > 1;
-  const chip = (l: League) => `<button type="button" class="sb-tile${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}">${flags ? leagueMark(l) : ''}${c.esc(l.short.length <= 12 ? l.short : l.name)}${l.live ? '<i class="sb-dot" aria-label="Live now"></i>' : ''}</button>`;
+  const chip = (l: League) => `<button type="button" class="sb-tile${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}">${flags ? leagueMark(l) : `<span class="sb-flag sp">${c.svg(SPORT_ICON[l.sport]!)}</span>`}${c.esc(l.short.length <= 12 ? l.short : l.name)}${l.live ? '<i class="sb-dot" aria-label="Live now"></i>' : ''}</button>`;
   const byCountry = new Map<string, League[]>();
   for (const l of [...ls].sort((x, y) => x.country.localeCompare(y.country) || y.games - x.games)) byCountry.set(l.country, [...(byCountry.get(l.country) ?? []), l]);
   const menu = `<div class="sb-lpop" data-sb-lpop hidden><div class="sb-lsr"><label>${c.svg('search')}<input data-sb-lq placeholder="Search leagues or countries" autocomplete="off"></label><button type="button" class="sb-ib" data-sb-lclose aria-label="Close">${c.svg('close')}</button></div><div class="sb-lls">${[...byCountry.entries()]
@@ -1916,7 +1916,7 @@ function settingsPanel() {
     <div class="sb-sg"><small>Odds format</small>${oddsSwitch()}</div>
     <div class="sb-sg"><small>When odds change in your slip</small><div class="sb-ro2s">${opt('never', 'Always ask me')}${opt('higher', 'Accept higher odds')}${opt('any', 'Accept any change')}</div></div>
     <div class="sb-sg"><small>Quick stakes</small><div class="sb-qs">${sbSet.quick.map((v, i) => `<label><span>$</span><input inputmode="decimal" value="${v}" data-sb-quick="${i}" aria-label="Quick stake ${i + 1}"></label>`).join('')}</div></div>
-    ${c.demo?.() ? '<div class="sb-sg"><small>Demo</small><button type="button" class="sb-exitd" data-sb-exitdemo>Leave the demo sportsbook</button></div>' : ''}
+
     <div class="lo-btns one"><button class="lo-go" data-sb-setx>Done</button></div></div>`;
 }
 let setClose: (() => void) | null = null;
@@ -2262,6 +2262,127 @@ function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
   }
   return out.join('');
 }
+// ------------------------------------------------------------------ Player props: search, team, player, one row per stat
+/** which players are open, and the search (kept across refreshes) */
+const ppOpen = new Set<string>();
+const ppSeeded = new Set<string>();
+let ppQ = '';
+const ppHit = (name: string) => !ppQ.trim() || name.toLowerCase().includes(ppQ.trim().toLowerCase());
+/** a prop's player; an older server only names them in the market ("Name · ABB points") */
+function playerIn(f: FeedFixture, m: FeedMarket): FeedPlayer | null {
+  if (m.player?.name) return m.player;
+  const x = /^(.+?) · ([A-Z0-9]{2,4}) (.+)$/.exec(m.name);
+  if (!x || !m.ladder) return null;
+  return { name: x[1]!, ...(x[2] === f.home.abbr ? { side: 'home' as const } : x[2] === f.away.abbr ? { side: 'away' as const } : {}) };
+}
+const statName = (m: FeedMarket) => m.stat ?? (m.unit ? m.unit[0]!.toUpperCase() + m.unit.slice(1) : m.name);
+const surname = (n: string) => n.split(' ').slice(1).join(' ') || n;
+/** the stat in their last five games, oldest first; the latest in a box */
+function lastFive(vals: number[] | undefined) {
+  if (!vals?.length) return '';
+  return `<small class="pp-l5"><span>Last ${vals.length}:</span>${vals.map((v, i) => (i === vals.length - 1 ? `<i class="now">${v}</i>` : `<i>${v}</i><u aria-hidden="true"></u>`)).join('')}</small>`;
+}
+/**
+ * One stat, one row: its name and last five, the line (a picker when there are more), Over and Under. Every line the
+ * books offer sits in the one picker: Over/Under pairs, and lines with only an Over (the 10+, 15+ kind), where Under
+ * shows as not offered.
+ */
+function propRow(f: FeedFixture, p: FeedPlayer, key: string, list: FeedMarket[]) {
+  type Line = { line: number; m: FeedMarket; a: FeedOutcome; b: FeedOutcome | null };
+  const byLine = new Map<number, Line>();
+  for (const m of list)
+    if (m.outcomes.length === 2 && m.outcomes[0]!.line !== undefined) byLine.set(m.outcomes[0]!.line!, { line: m.outcomes[0]!.line!, m, a: m.outcomes[0]!, b: m.outcomes[1]! });
+  for (const m of list)
+    if (!(m.outcomes.length === 2 && m.outcomes[0]!.line !== undefined))
+      for (const o of m.outcomes) if (o.line !== undefined && !byLine.has(o.line)) byLine.set(o.line, { line: o.line, m, a: o, b: null });
+  const lines = [...byLine.values()].sort((x, y) => x.line - y.line);
+  if (!lines.length) return marketsHtml(f, list);
+  const fk = `${f.id}|pp|${key}`;
+  let cur = ladSel.get(fk);
+  if (cur === undefined || !byLine.has(cur)) {
+    // start on the main line: a full pair nearest even money
+    const pairs = lines.filter((x) => x.b);
+    cur = (pairs.length ? pairs : lines).reduce((best, x) => (Math.abs(x.a.chance - 0.5) < Math.abs(best.a.chance - 0.5) ? x : best)).line;
+  }
+  const L = byLine.get(cur)!;
+  const stat = statName(L.m);
+  const pick = lines.length > 1
+    ? `<label class="pp-ln" title="Pick a line"><b>${cur}</b>${c.svg('down', 'ic')}<select data-sb-ppl="${c.esc(fk)}" aria-label="${c.esc(`${p.name} ${stat} line`)}">${lines.map((x) => `<option value="${x.line}"${x.line === cur ? ' selected' : ''}>${x.line}${x.b ? '' : ' (Over only)'}</option>`).join('')}</select></label>`
+    : `<span class="pp-ln one"><b>${cur}</b></span>`;
+  const under = L.b ? priceBtn(f, L.m, L.b, 'Under') : '<span class="mk-p pp-na"><span>Under</span><b>Not offered</b></span>';
+  return `<div class="pp-r${L.m.suspended ? ' susp' : ''}"><div class="pp-s"><b>${c.esc(stat)}</b>${lastFive(L.m.player?.last ?? list.find((m) => m.player?.last)?.player?.last)}</div>${pick}<div class="mk-ps">${priceBtn(f, L.m, L.a, 'Over')}${under}</div></div>`;
+}
+function playerBlock(f: FeedFixture, k: string, p: FeedPlayer, ms: FeedMarket[]) {
+  const key = `${f.id}|${k}`;
+  const open = ppOpen.has(key);
+  const byStat = new Map<string, FeedMarket[]>();
+  for (const m of ms) {
+    const sk = statName(m);
+    byStat.set(sk, [...(byStat.get(sk) ?? []), m]);
+  }
+  const rows = [...byStat.entries()].map(([sk, list]) => propRow(f, p, sk, list)).join('');
+  return `<section class="mk pp-pl${open ? '' : ' shut'}" data-fold="${c.esc(`ppl:${key}`)}" data-pp-name="${c.esc(p.name.toLowerCase())}"${ppHit(p.name) ? '' : ' hidden'}><header role="button" tabindex="0" aria-expanded="${open}"><b>${c.esc(p.name)}</b>${p.pos ? `<em class="pp-pos">${c.esc(p.pos)}</em>` : ''}<small>${byStat.size} ${byStat.size === 1 ? 'market' : 'markets'}</small></header><div class="fold"><div class="fold-in">${rows}</div></div></section>`;
+}
+/** hundreds of props, managed: find a player, players under their team, each one shut until opened */
+function propsHtml(f: FeedFixture, ms: FeedMarket[]) {
+  const players = new Map<string, { p: FeedPlayer; ms: FeedMarket[] }>();
+  const rest: FeedMarket[] = [];
+  for (const m of ms) {
+    const p = playerIn(f, m);
+    if (!p) {
+      rest.push(m);
+      continue;
+    }
+    const k = p.id ?? p.name;
+    const e = players.get(k) ?? { p, ms: [] };
+    if (!e.p.side && p.side) e.p = p;
+    e.ms.push(m);
+    players.set(k, e);
+  }
+  if (players.size < 2) return marketsHtml(f, ms);
+  const all = [...players.entries()].sort((a, b) => surname(a[1].p.name).localeCompare(surname(b[1].p.name)));
+  const sides = usStyle(f) ? (['away', 'home'] as const) : (['home', 'away'] as const);
+  const teams = [
+    ...sides.map((sd) => ({ key: sd, team: sd === 'home' ? f.home : f.away, list: all.filter(([, e]) => e.p.side === sd) })),
+    { key: 'other', team: null, list: all.filter(([, e]) => !e.p.side) },
+  ].filter((t) => t.list.length);
+  // every player starts shut but the first, the first time the game's props are shown
+  if (!ppSeeded.has(f.id)) {
+    ppSeeded.add(f.id);
+    const first = teams[0]?.list[0];
+    if (first) ppOpen.add(`${f.id}|${first[0]}`);
+  }
+  const body = teams
+    .map((t) => {
+      const n = t.list.filter(([, e]) => ppHit(e.p.name)).length;
+      const head = t.team ? `${badge(t.team, 'sm')}<b>${c.esc(t.team.name)}</b>` : `<b>${teams.length > 1 ? 'More players' : 'Players'}</b>`;
+      return foldable(`<section class="pp-tm" data-pp-team${n ? '' : ' hidden'}><header>${head}<small data-pp-n>${n} ${n === 1 ? 'player' : 'players'}</small></header><div class="pp-pls">${t.list.map(([k, e]) => playerBlock(f, k, e.p, e.ms)).join('')}</div></section>`, `pp:${f.id}:${t.key}`);
+    })
+    .join('');
+  const none = !all.some(([, e]) => ppHit(e.p.name));
+  return `<div class="pp"><label class="pp-q">${c.svg('search')}<input data-sb-pq type="search" placeholder="Search for a player" value="${c.esc(ppQ)}" autocomplete="off" spellcheck="false" aria-label="Search for a player"></label><p class="pp-none" data-pp-none${none ? '' : ' hidden'}>No player matches “<span data-pp-qt>${c.esc(ppQ)}</span>”. Check the spelling, or clear the search.</p>${body}${rest.length ? `<h3 class="mk-gh">Scorers and more</h3>${marketsHtml(f, rest)}` : ''}</div>`;
+}
+/** the search filters in place: typing never redraws the page */
+function filterProps(root0: ParentNode) {
+  root0.querySelectorAll<HTMLElement>('[data-pp-team]').forEach((sec) => {
+    let n = 0;
+    sec.querySelectorAll<HTMLElement>('[data-pp-name]').forEach((pl) => {
+      const on = ppHit(pl.dataset.ppName!);
+      pl.hidden = !on;
+      if (on) n++;
+    });
+    sec.hidden = !n;
+    const sm = sec.querySelector('[data-pp-n]');
+    if (sm) sm.textContent = `${n} ${n === 1 ? 'player' : 'players'}`;
+  });
+  const none = root0.querySelector<HTMLElement>('[data-pp-none]');
+  if (none) {
+    none.hidden = !!root0.querySelector('[data-pp-name]:not([hidden])');
+    const qt = none.querySelector('[data-pp-qt]');
+    if (qt) qt.textContent = ppQ;
+  }
+}
+const groupHtml = (f: FeedFixture, x: { id: string; markets: FeedMarket[] }) => (x.id === 'props' ? propsHtml(f, x.markets) : marketsHtml(f, x.markets));
 /** one market with a line stepper: "Over 9.5 corners", its chance, Over and Under; the stepper moves the line */
 function ladderBlock(f: FeedFixture, ms0: FeedMarket[], key: string) {
   // only full pairs can sit on a ladder; a lone price shows as its own market
@@ -2278,7 +2399,7 @@ function ladderBlock(f: FeedFixture, ms0: FeedMarket[], key: string) {
   const [a, b] = m.outcomes as [FeedOutcome, FeedOutcome];
   const unit = (m as FeedMarket & { unit?: string }).unit ?? '';
   const spread = m.kind === 'alt_spread';
-  const title = spread ? `${a.label} ${cur! > 0 ? '+' : ''}${cur}` : `Over ${cur}${unit ? ` ${unit}` : ''}`;
+  const title = spread ? `${a.label} ${cur! > 0 ? '+' : ''}${cur}` : `Over ${cur}${unit && unit.split(' ').length === 1 && !m.name.toLowerCase().includes(unit) ? ` ${unit}` : ''}`; // the card's title already names the market
   const steps = lines.length > 1 ? `<div class="mk-step" role="group" aria-label="Line">${lines.map((ln) => `<button type="button" class="${ln === cur ? 'on' : ''}" data-sb-lad="${c.esc(fk)}" data-ln="${ln}">${spread && ln > 0 ? '+' : ''}${ln}</button>`).join('')}</div>` : '';
   return `<section class="mk${m.suspended ? ' susp' : ''}"><header><b>${c.esc(spread ? 'Spread' : m.name)}</b><small>Chance</small></header>
     <div class="mk-r lad"><div class="mk-l"><b>${c.esc(title)}</b></div>${steps}${pctBig(a.chance)}<div class="mk-ps">${priceBtn(f, m, a, spread ? a.label : 'Over')}${priceBtn(f, m, b, spread ? `${b.label} ${-cur! > 0 ? '+' : ''}${-cur!}` : 'Under')}</div></div></section>`;
@@ -2330,6 +2451,7 @@ function eventPage(id: string) {
   if (evGroupFor !== id) {
     evGroupFor = id;
     evGroup = 'all';
+    ppQ = '';
   }
   const lg = leagueOf(f.league);
   const d = ev?.detail;
@@ -2339,7 +2461,7 @@ function eventPage(id: string) {
   const g = groups.find((x) => x.id === evGroup) ?? groups[0]!;
   const markets = f.status === 'final'
     ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
-    : (g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${marketsHtml(f, x.markets)}`).join('') : marketsHtml(f, g.markets)) +
+    : (g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${groupHtml(f, x)}`).join('') : groupHtml(f, g)) +
       (!ev || d?.loading ? `<p class="sk-note"><i class="sk-spin"></i>Loading more markets</p>${marketsSkel(2)}` : '');
   const pills = groups.length > 1 && f.status !== 'final' ? `<div class="sb-evw"><button type="button" class="sb-sra l" data-sb-ts="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${blocksIn(x.markets)}</small></button>`).join('')}</nav><button type="button" class="sb-sra r" data-sb-ts="1" aria-label="Scroll right">${c.svg('chev')}</button></div>` : '';
   const us = usStyle(f);
@@ -2348,7 +2470,7 @@ function eventPage(id: string) {
   const segs = f.sport === 'soccer' ? [[f.home, f.chance[0]!], [null, f.chance[1]!], [f.away, f.chance[2]!]] as const : us ? [[f.away, f.chance[1]!], [f.home, f.chance[0]!]] as const : [[f.home, f.chance[0]!], [f.away, f.chance[1]!]] as const;
   const who = f.status === 'final' ? '' : `<section class="sb-rc"><h3>${f.status === 'live' ? 'Win probability' : 'Who wins?'}</h3><div class="sb-wbar">${segs.map(([t, p]) => `<i style="width:${Math.round(p * 100)}%;--tc:${t ? c.esc(t.color) : '#59636d'}"></i>`).join('')}</div><div class="sb-wlab n${segs.length}">${segs.map(([t, p]) => `<span>${t ? badge(t, 'xs') : ''}<em>${t ? c.esc(t.abbr) : 'Draw'}</em><b>${pctOf(p)}</b></span>`).join('')}</div></section>`;
   const FORM: Record<string, string> = { W: 'w', D: 'd', L: 'l' };
-  const form = d ? `<section class="sb-rc"><h3>Form<small>Last 5</small></h3>${[[l, l === f.home ? d.form.home : d.form.away], [r, r === f.home ? d.form.home : d.form.away]].map(([t, fm]) => `<div class="sb-form">${badge(t as FeedFixture['home'], 'sm')}<span>${c.esc((t as FeedFixture['home']).name)}</span><span class="sb-fch">${(fm as string[]).map((x) => `<i class="${FORM[x]}">${x}</i>`).join('')}</span></div>`).join('')}</section>` : '';
+  const form = d && (d.form.home.length || d.form.away.length) ? `<section class="sb-rc"><h3>Form<small>Last 5</small></h3>${[[l, l === f.home ? d.form.home : d.form.away], [r, r === f.home ? d.form.home : d.form.away]].map(([t, fm]) => `<div class="sb-form">${badge(t as FeedFixture['home'], 'sm')}<span>${c.esc((t as FeedFixture['home']).name)}</span><span class="sb-fch">${(fm as string[]).map((x) => `<i class="${FORM[x]}">${x}</i>`).join('')}</span></div>`).join('')}</section>` : '';
   let h2h = '';
   if (d?.h2h.length) {
     const won = (name: string) => d.h2h.filter((m) => (m.home === name ? m.hs > m.as : m.away === name ? m.as > m.hs : false)).length;
@@ -2511,7 +2633,16 @@ function paint(refresh: boolean) {
         paint(false);
         return;
       }
+      // the player search keeps its focus and caret through a refresh
+      const pq = document.activeElement instanceof HTMLInputElement && document.activeElement.matches('[data-sb-pq]') ? document.activeElement.selectionStart : null;
       swap('[data-sb-markets]');
+      if (pq !== null) {
+        const inp = root!.querySelector<HTMLInputElement>('[data-sb-pq]');
+        if (inp && document.activeElement !== inp) {
+          inp.focus({ preventScroll: true });
+          inp.setSelectionRange(pq, pq);
+        }
+      }
       // the rail rebuilds, but a running tracker keeps its place (it moves on its own)
       const trk = root!.querySelector('[data-sb-trk]');
       swap('[data-sb-evrail]');
@@ -2613,6 +2744,20 @@ export function initSports(ctx: SportsCtx) {
     if (r) railFade(r);
   }, true);
   new MutationObserver(() => document.querySelectorAll<HTMLElement>('.sb-rail').forEach(railFade)).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!t.matches?.('[data-sb-pq]')) return;
+    ppQ = t.value;
+    filterProps(t.closest('[data-sb-markets]') ?? document);
+  });
+  document.addEventListener('change', (e) => {
+    const sel = e.target as HTMLSelectElement;
+    if (sel.matches?.('[data-sb-ppl]')) {
+      ladSel.set(sel.dataset.sbPpl!, Number(sel.value));
+      if (root?.isConnected) paint(false);
+      return;
+    }
+  });
   document.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (!t.matches('[data-sb-quick]')) return;
@@ -2823,6 +2968,13 @@ export function initSports(ctx: SportsCtx) {
     if (fh && !t.closest('button')) {
       const sec = fh.parentElement!;
       const k = sec.dataset.fold!;
+      if (k.startsWith('ppl:')) {
+        const pk = k.slice(4);
+        ppOpen.has(pk) ? ppOpen.delete(pk) : ppOpen.add(pk);
+        sec.classList.toggle('shut', !ppOpen.has(pk));
+        fh.setAttribute('aria-expanded', String(ppOpen.has(pk)));
+        return;
+      }
       mkShut.has(k) ? mkShut.delete(k) : mkShut.add(k);
       sec.classList.toggle('shut', mkShut.has(k));
       return;

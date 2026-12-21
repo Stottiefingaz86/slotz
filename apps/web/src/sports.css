@@ -1992,7 +1992,7 @@ body.page-sports .xp { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24
 .mk-m .sb-bd { width: 32px; height: 32px; font-size: 9px; }
 .mk-x { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #262d34; color: var(--muted); font-style: normal; font-weight: 800; font-size: 12px; }
 .mk-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.mk-l > b { font-size: 15px; font-weight: 800; }
+.mk-l > b { font-size: 14.5px; font-weight: 600; color: var(--text-2); line-height: 1.35; }
 .mk-l > b small { font-size: 12.5px; color: var(--muted); font-weight: 700; }
 .mk-l > small { margin-top: -6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .mk-c { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -2282,3 +2282,52 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sk-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .15); border-top-color: var(--text); animation: sk-rot .8s linear infinite; }
 @keyframes sk-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .skb, .sk-spin { animation: none; } }
+
+/* ------------------------------------------------------------------ Player props: search, teams, players, one row per stat */
+.pp { display: flex; flex-direction: column; }
+.pp-q { display: flex; align-items: center; gap: 10px; height: 48px; margin-bottom: 6px; padding: 0 16px; border-radius: 14px; background: var(--card); box-shadow: var(--edge); color: var(--muted); transition: box-shadow .15s; }
+.pp-q:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.pp-q svg { flex: none; width: 18px; height: 18px; }
+.pp-q input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 600; }
+.pp-q input::placeholder { color: var(--muted); font-weight: 500; }
+.pp-q input::-webkit-search-cancel-button { filter: invert(.6); cursor: pointer; }
+.pp-none { margin: 10px 0 0; padding: 22px 18px; border-radius: 18px; background: var(--card); color: var(--text-2); font-size: 14px; text-align: center; }
+.pp-tm[hidden], .pp-pl[hidden] { display: none; }
+/* the team: a heading over its players */
+.pp-tm > header { display: flex; align-items: center; gap: 10px; padding: 20px 4px 10px; }
+.pp-tm > header b { font-size: 17px; font-weight: 800; }
+.pp-tm > header small { margin-left: auto; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.pp-pls { display: flex; flex-direction: column; gap: 8px; }
+.pp-pls > .mk + .mk { margin-top: 0; }
+/* the player: one of our market cards, shut until opened */
+.pp-pl > header { justify-content: flex-start; gap: 8px; min-height: 56px; padding: 0 18px; transition: background .15s; }
+.pp-pl > header:hover { background: var(--card-h); }
+.pp-pl > header:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: -2px; border-radius: 18px; }
+.pp-pl > header b { font-size: 15.5px; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-pos { flex: none; padding: 2px 7px; border-radius: 6px; background: var(--chip); color: var(--text-2); font-size: 11.5px; font-style: normal; font-weight: 700; }
+.pp-pl.shut > header { border-bottom-color: transparent; }
+/* a stat: name and last five | line | Over | Under, the same columns down every card */
+.pp-r { display: grid; grid-template-columns: minmax(0, 1fr) 92px minmax(0, 340px); grid-template-areas: 's l p'; align-items: center; column-gap: 12px; padding: 14px 18px; }
+.pp-r + .pp-r { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.pp-r.susp { opacity: .6; }
+.pp-s { grid-area: s; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.pp-s > b { font-size: 15px; font-weight: 700; color: var(--text); }
+.pp-l5 { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pp-l5 i { color: var(--text-2); font-style: normal; font-weight: 700; }
+.pp-l5 i.now { min-width: 22px; padding: 1px 5px; border-radius: 6px; background: var(--chip); color: var(--text); text-align: center; }
+.pp-l5 u { width: 0; height: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent; border-left: 4px solid var(--muted); }
+.pp-ln { grid-area: l; position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 6px; height: 44px; padding-right: 4px; border-radius: 10px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.pp-ln b { font-size: 17px; font-weight: 800; }
+.pp-ln .ic { width: 16px; height: 16px; color: var(--text-2); transition: color .15s; }
+.pp-ln:hover .ic { color: var(--text); }
+.pp-ln:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+.pp-ln select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.pp-ln.one { cursor: default; padding-right: 26px; }
+.pp-r .mk-ps { grid-area: p; grid-template-columns: 1fr 1fr; }
+.pp-r .mk-p { height: 46px; justify-content: space-between; padding: 0 16px; }
+.pp-na { cursor: default; background: rgba(255, 255, 255, 0.025) !important; }
+.pp-na span, .pp-na b { color: var(--muted) !important; font-size: 12.5px !important; font-weight: 600 !important; }
+@media (max-width: 640px) {
+  .pp-r { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 's l' 'p p'; row-gap: 10px; padding: 14px; }
+  .pp-pl > header { padding: 0 14px; }
+}

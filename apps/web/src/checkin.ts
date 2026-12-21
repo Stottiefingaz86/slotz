@@ -190,6 +190,9 @@ function render(d: Res, since: number) {
 
   // ---------------------------------------------------------------- Since you left
   const items: { at: number; html: string; act?: string; val?: string }[] = [];
+  // site news: anyone last here before the sportsbook opened hears about it first
+  if (since < SPORTS_OPENED)
+    items.push({ at: Date.now(), act: 'data-view', val: 'sports', html: `<span class="ci-dot win">${svg('sports')}</span><span><b>We launched a sportsbook</b><small>NFL, NBA, NHL, soccer and more, with live prices and same game parlays. Your sports bets count toward rakeback, races and raffles</small></span>` });
   for (const dr of d.happened.draws)
     items.push({ at: Date.now() - 1, act: 'data-view', val: 'raffle', html: `<span class="ci-dot ${dr.won ? 'win' : ''}">${svg('ticket')}</span><span><b>Raffle #${dr.no} was drawn</b><small>${dr.won ? `You won ${usd(dr.won, true)}. It’s in your balance.` : `${dr.winners} tickets shared ${short(dr.prizeUsd)}. Watch the replay.`}</small></span>` });
   const y = d.race?.yesterday;
@@ -262,3 +265,5 @@ function render(d: Res, since: number) {
     }
   });
 }
+/** when Sports opened to everyone: shown in Since you left to anyone last here before it */
+const SPORTS_OPENED = Date.parse('2026-12-21T15:00:00Z');

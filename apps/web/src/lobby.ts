@@ -6,10 +6,9 @@ import { SPORTS_BET_TABS, navHead as sportsNavHead, sportsBetsBody, initSports, 
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
- * Sports stays closed (the Coming soon page) on the live site. It opens on a local preview (localhost), or in demo
- * mode: the banner's Demo button asks for a 4-digit PIN and then opens the full sportsbook on the simulated feed,
- * with a play balance on that device. Nothing in demo touches a real balance. The PIN only hides the demo: it is
- * checked in the browser (as a hash), so it is not security.
+ * Sports is open to everyone. On the live site the board comes from the server (the OpticOdds feed) and real-balance
+ * bets are for test accounts only (the server decides); anyone else is told betting opens soon. A local preview
+ * (localhost) runs on the page's own simulated feed with a play balance.
  */
 // ?asLive=1 on a local preview shows Sports as the live site has it (closed, with Demo), to try the PIN; ?asLive=0 undoes it
 const SB_AS_LIVE = (() => {
@@ -36,7 +35,7 @@ const sbDemo = () => {
     return false;
   }
 };
-const sbOpen = () => SB_LOCAL || sbDemo();
+const sbOpen = () => true;
 import { initSecurity, loadSecurity, mountHumanCheck, passkeyError, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
@@ -6629,7 +6628,7 @@ async function boot() {
   // back after a while: the check-in (it waits for anything else on screen)
   checkInOnLoad();
   initSports({
-    demo: () => !SB_LOCAL && sbDemo(),
+    demo: () => !SB_LOCAL,
     currency: () => state.currency,
     balanceChanged: () => void refreshBalance(),
     exitDemo: () => {

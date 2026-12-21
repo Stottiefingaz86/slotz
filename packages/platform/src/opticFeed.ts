@@ -11,7 +11,7 @@
  * Everything here reads from a cache the server fills on a timer (sync), so the board never waits on OpticOdds.
  * Team logos come with the feed; league logos don't (OpticOdds has none).
  */
-import type { FeedBoost, FeedDetail, FeedFixture, FeedFuture, FeedHistory, FeedMarket, FeedOutcome, FeedTeam, FixtureStatus } from './sportsSim.js';
+import type { FeedBoost, FeedDetail, FeedFixture, FeedFuture, FeedHistory, FeedMarket, FeedOutcome, FeedPlayer, FeedTeam, FixtureStatus } from './sportsSim.js';
 import { LEAGUES as SIM_LEAGUES, type SportId } from './sportsTeams.js';
 import { decOf } from './sportsPricing.js';
 
@@ -93,6 +93,45 @@ function clockOf(sport: SportId, ip: Raw | undefined) {
   if (sport === 'mma') return per ? `Round ${per}` : 'Live';
   return [per, clk].filter(Boolean).join(' ') || 'Live';
 }
+/** a results row for a game that's over */
+const finished = (x: Raw) => {
+  const st = String(x?.fixture?.status ?? '').toLowerCase();
+  return /complet|final|finish|ended/.test(st) && x?.scores?.home?.total != null && x?.scores?.away?.total != null;
+};
+/** a player's stat over their last games, from a prop's market name: "Player Points + Rebounds" adds two stats */
+const STAT_KEYS: Record<string, string[]> = {
+  points: ['points', 'pts'],
+  rebounds: ['total_rebounds', 'rebounds', 'reb', 'totalrebounds'],
+  assists: ['assists', 'ast'],
+  steals: ['steals', 'stl'],
+  blocks: ['blocks', 'blocked_shots', 'blk'],
+  turnovers: ['turnovers', 'tov'],
+  threes: ['three_point_field_goals_made', 'three_pointers_made', 'threes_made', 'three_point_made', 'fg3m', 'three_points_made'],
+  'made threes': ['three_point_field_goals_made', 'three_pointers_made', 'threes_made', 'fg3m'],
+  'double double': ['double_double', 'double_doubles'],
+  'triple double': ['triple_double', 'triple_doubles'],
+  goals: ['goals'],
+  shots: ['shots', 'shots_on_goal'],
+  'shots on goal': ['shots_on_goal', 'shots_on_target'],
+  saves: ['saves'],
+  strikeouts: ['strikeouts', 'pitching_strikeouts'],
+  hits: ['hits'],
+  'total bases': ['total_bases'],
+  'home runs': ['home_runs'],
+};
+export function statLine(stats: Record<string, number[]>, market: string): number[] | undefined {
+  const parts = market.replace(/^Player /i, '').toLowerCase().split('+').map((x) => x.trim()).filter(Boolean);
+  const cols: number[][] = [];
+  for (const part of parts) {
+    const keys = [...(STAT_KEYS[part] ?? []), part.replace(/[^a-z0-9]+/g, '_')];
+    const hit = keys.map((k) => stats[k]).find((v) => Array.isArray(v) && v.length);
+    if (!hit) return undefined;
+    cols.push(hit);
+  }
+  if (!cols.length) return undefined;
+  const n = Math.min(...cols.map((x) => x.length));
+  return Array.from({ length: n }, (_, i) => cols.reduce((a, col) => a + (col[i] ?? 0), 0)).slice(-5);
+}
 const PERIODS: Partial<Record<SportId, number>> = { basketball: 4, football: 4, hockey: 3, baseball: 9, soccer: 2, mma: 3 };
 
 export class OpticFeed {
@@ -103,6 +142,8 @@ export class OpticFeed {
   private res = new Map<string, { at: number; r: Raw }>(); // results: scores, clock, status
   private hist = new Map<string, FeedHistory[]>();
   private fullAsked = new Set<string>();
+  private extras = new Map<string, { at: number; form: FeedDetail['form']; h2h: FeedDetail['h2h'] }>(); // each game's form and head to head
+  private people = new Map<string, { at: number; team?: string; teamName?: string; pos?: string; stats?: Record<string, number[]> }>(); // players: team, position, last games
   private gradedAt = new Map<string, number>();
   private resolvedAt = 0;
   private fxAt = 0;
@@ -206,6 +247,7 @@ export class OpticFeed {
         this.fullAsked.delete(id);
         const rows = await this.oddsFor([id]);
         this.full.set(id, { at: t, rows: rows[0]?.odds ?? [] });
+        await this.extrasFor(id).catch(() => undefined);
       }
       void live;
       this.lastSync = t;
@@ -214,6 +256,68 @@ export class OpticFeed {
       this.lastError = e instanceof Error ? e.message : String(e);
     }
     return { games: this.fx.size, calls: this.calls, error: this.lastError || undefined };
+  }
+  /**
+   * The side panel and the Player props tab: each team's last five results, their last meetings, and every player's team,
+   * position and last five games. Fetched when someone opens the game, kept six hours.
+   */
+  private async extrasFor(id: string) {
+    const r = this.fx.get(id);
+    if (!r) return;
+    const t = this.now();
+    const hid = String(r.home_competitors?.[0]?.id ?? ''), aid = String(r.away_competitors?.[0]?.id ?? '');
+    const ex = this.extras.get(id);
+    if (hid && aid && (!ex || t - ex.at > 6 * 3_600_000)) {
+      this.extras.set(id, { at: t, form: ex?.form ?? { home: [], away: [] }, h2h: ex?.h2h ?? [] }); // a failed fetch waits too
+      const formOf = async (team: string) => {
+        const rows = await this.call('/fixtures/results', [['team_id', team], ['lookback_num', '6']]).catch(() => [] as Raw[]);
+        return rows
+          .filter((x) => String(x?.fixture?.id ?? '') !== id && finished(x))
+          .sort((a, b) => Date.parse(a.fixture?.start_date ?? 0) - Date.parse(b.fixture?.start_date ?? 0))
+          .slice(-5)
+          .map((x) => {
+            const home = String(x.fixture?.home_competitors?.[0]?.id ?? '') === team;
+            const us = Number(x.scores?.[home ? 'home' : 'away']?.total), them = Number(x.scores?.[home ? 'away' : 'home']?.total);
+            return (us > them ? 'W' : us < them ? 'L' : 'D') as 'W' | 'D' | 'L';
+          });
+      };
+      const [fh, fa, hh] = await Promise.all([
+        formOf(hid),
+        formOf(aid),
+        this.call('/fixtures/results/head-to-head', [['team1_id', hid], ['team2_id', aid], ['lookback_num', '5']]).catch(() => [] as Raw[]),
+      ]);
+      const h2h = hh
+        .filter((x) => String(x?.fixture?.id ?? '') !== id && finished(x))
+        .map((x) => ({ at: Date.parse(x.fixture?.start_date ?? 0), home: String(x.fixture?.home_competitors?.[0]?.name ?? x.fixture?.home_team_display ?? ''), away: String(x.fixture?.away_competitors?.[0]?.name ?? x.fixture?.away_team_display ?? ''), hs: Number(x.scores?.home?.total ?? 0), as: Number(x.scores?.away?.total ?? 0) }))
+        .filter((x) => x.home && x.away && Number.isFinite(x.at))
+        .sort((a, b) => b.at - a.at);
+      // nothing came back: try again in half an hour, not six
+      this.extras.set(id, { at: fh.length || fa.length || h2h.length ? t : t - 5.5 * 3_600_000, form: { home: fh, away: fa }, h2h });
+    }
+    // players with a prop on this game: their team, position and last five games (10 to a call)
+    const ids = [...new Set((this.full.get(id)?.rows ?? []).map((x) => x.player_id).filter(Boolean).map(String))];
+    const due = ids.filter((p) => t - (this.people.get(p)?.at ?? 0) > 6 * 3_600_000).slice(0, 40);
+    for (const b of this.batches(due, 10)) {
+      for (const p of b) this.people.set(p, { ...this.people.get(p), at: t });
+      const rows = await this.call('/fixtures/player-results/last-x', [...b.map((p) => ['player_id', p] as [string, string]), ['lookback_num', '5']]).catch(() => [] as Raw[]);
+      for (const x of rows) {
+        const p = String(x?.player?.id ?? '');
+        if (!p) continue;
+        const stats: Record<string, number[]> = {};
+        for (const [k, v] of Object.entries(x.stats ?? {})) if (Array.isArray(v)) stats[k] = (v as unknown[]).map(Number).filter(Number.isFinite);
+        this.people.set(p, { at: t, team: x.team?.id ? String(x.team.id) : undefined, teamName: x.team?.name ? String(x.team.name) : undefined, pos: x.player?.position ? String(x.player.position) : undefined, stats });
+      }
+    }
+  }
+  /** a prop's player: name, team side, position and the stat over their last games */
+  private playerOf(r: Raw, row: Raw, label: string): FeedPlayer {
+    const pid = row.player_id ? String(row.player_id) : undefined;
+    const p = pid ? this.people.get(pid) : undefined;
+    const home = r.home_competitors?.[0], away = r.away_competitors?.[0];
+    const side = p?.team ? (p.team === String(home?.id) ? 'home' : p.team === String(away?.id) ? 'away' : undefined) : undefined;
+    const side2 = side ?? (p?.teamName ? (p.teamName === home?.name ? 'home' : p.teamName === away?.name ? 'away' : undefined) : undefined);
+    const last = p?.stats ? statLine(p.stats, label) : undefined;
+    return { ...(pid ? { id: pid } : {}), name: String(row.selection || '').trim(), ...(side2 ? { side: side2 } : {}), ...(p?.pos ? { pos: p.pos } : {}), ...(last?.length ? { last } : {}) };
   }
   /** for tests and the first load: put rows in as if they came from OpticOdds */
   load(fixtures: Raw[], odds: Raw[] = [], full = false) {
@@ -418,9 +522,10 @@ export class OpticFeed {
         for (const [k, p] of pairs) {
           const o = p.find((x) => x.selection_line === 'over'), u = p.find((x) => x.selection_line === 'under');
           const who = String(p[0]!.selection || '').trim();
+          const pl = o?.player_id || u?.player_id ? { player: this.playerOf(r, (o ?? u)!, label), stat: label.replace(/^Player /, '') } : {};
           if (o && u) {
             const m = mk(`${mid}_${k}`, who ? `${who} ${label.replace(/^Player /, '').toLowerCase()}` : label, [o, u], 'ou', 'prop');
-            if (m) out[bucket(mid)]!.push({ ...m, ladder: `${mid}:${who}`, unit: label.replace(/^Player /, '').toLowerCase() });
+            if (m) out[bucket(mid)]!.push({ ...m, ladder: `${mid}:${who}`, unit: label.replace(/^Player /, '').toLowerCase(), ...pl });
           } else if (o) lone.set(who, [...(lone.get(who) ?? []), o]);
         }
         for (const [who, xs1] of lone) {
@@ -428,7 +533,10 @@ export class OpticFeed {
           const pr = list.map((x) => asIs(Number(x.price)));
           const id = `o_${slug(`${mid}_${who}_plus`)}`;
           const what = label.replace(/^Player /, '').toLowerCase();
-          out[bucket(mid)]!.push({ id, kind: 'prop', name: who ? `${who} ${what}` : label, shape: 'list', suspended: f.status === 'final', outcomes: list.map((x, i) => ({ id: `${id}:${slug(String(x.points))}`, label: `${Math.ceil(Number(x.points))}+ ${what}`, line: Number(x.points), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
+          // a single line at 0.5 (double double, to score) is a yes: "Yes", not "1+ double double"
+          const yes = list.length === 1 && Number(list[0]!.points) <= 0.5;
+          const pl = list[0]!.player_id ? { player: this.playerOf(r, list[0]!, label), stat: label.replace(/^Player /, '') } : {};
+          out[bucket(mid)]!.push({ id, kind: 'prop', name: who ? `${who} ${what}` : label, shape: 'list', suspended: f.status === 'final', outcomes: list.map((x, i) => ({ id: `${id}:${slug(String(x.points))}`, label: yes ? 'Yes' : `${Math.ceil(Number(x.points))}+ ${what}`, line: Number(x.points), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome), ...pl });
         }
       } else {
         const m = mk(mid, label, xs, xs.length > 3 ? 'list' : 'sides', 'prop');
@@ -436,7 +544,8 @@ export class OpticFeed {
       }
     }
     for (const k of ['parts', 'team', 'props', 'more'] as const) if (out[k]!.length) groups.push({ id: k, name: NAMES[k]!, markets: out[k]! });
-    return { groups, form: { home: [], away: [] }, h2h: [], stats: [], timeline: [], ...(full || f.status === 'final' ? {} : { loading: true }) };
+    const ex = this.extras.get(id);
+    return { groups, form: ex?.form ?? { home: [], away: [] }, h2h: ex?.h2h ?? [], stats: [], timeline: [], ...(full || f.status === 'final' ? {} : { loading: true }) };
   }
   futures(): FeedFuture[] {
     return [];
