@@ -58,6 +58,8 @@ export interface SportsCtx {
   /** the player's wallet currency, and a nudge to re-read the balance after a bet moves money */
   currency?: () => string;
   balanceChanged?: (o?: { hold?: boolean }) => void;
+  /** is a Sports page the one on screen (the page area is shared with the casino) */
+  showing?: () => boolean;
   /** the betslip's receipt is gone (closed, cleared or a new pick): rakeback held back for it can fly now */
   releaseRakeback?: () => void;
   /** open the account's My Bets on its Sports filter */
@@ -2766,7 +2768,8 @@ function pageHtml(v: string) {
 /** draw the page; a refresh redraws only the games whose prices or scores changed */
 function paint(refresh: boolean) {
   queueMicrotask(paintBal);
-  if (!root || !root.isConnected) return stop();
+  // the page area is shared: once the player has left Sports, a late answer or timer never draws Sports into it
+  if (!root || !root.isConnected || (c.showing && !c.showing())) return stop();
   if (!board) {
     root.innerHTML = `<section class="sb">${top(view === 'sports' ? 'sports' : '')}${view.startsWith('sports/event/') ? eventSkel() : boardSkel()}</section>`;
     return;
@@ -2894,7 +2897,7 @@ export function render(v: string, el: HTMLElement) {
   // a live game's page follows the live stream: its prices and score every 3 seconds
   if (!liveTimer)
     liveTimer = window.setInterval(() => {
-      if (!root || !root.isConnected || document.hidden || !view.startsWith('sports/event/')) return;
+      if (!root || !root.isConnected || document.hidden || !view.startsWith('sports/event/') || (c.showing && !c.showing())) return;
       const id = view.slice('sports/event/'.length);
       if (events.get(id)?.fixture.status !== 'live') return;
       void loadEvent(id).then(() => root?.isConnected && paint(true));

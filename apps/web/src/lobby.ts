@@ -6642,6 +6642,7 @@ async function boot() {
   // back after a while: the check-in (it waits for anything else on screen)
   checkInOnLoad();
   initSports({
+    showing: () => isSports(state.view),
     demo: () => !SB_LOCAL,
     currency: () => state.currency,
     // a sports bet placed or settled: the balance, and (like closing a casino game) the rakeback it earned flies into
