@@ -11,7 +11,7 @@ import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
 import { Coin, fit, type Face } from './coins.js';
 
-// the toss is Chris's ElevenLabs coin flip; a light clink when many coins drop (tools/art/coinflip/sfx.py); Blackjack's
+// the toss is Chris's ElevenLabs coin flip; our own landing sounds (tools/art/coinflip/sfx.py); Blackjack's
 // win and push for the result, its chips and stings, Dice's tink for the tally and Lantern Lode's gold for the target
 const audio = new GameAudio({}, { sfx: 0.9, music: 0.4 });
 
@@ -424,8 +424,7 @@ function toss(faces: string, side: CoinSide, k: number, quick: boolean) {
       delay: i * gap, air, settle, turns: quick ? 2 : n === 1 ? 5 : 4, lift: c.size * (n === 1 ? 1.2 : 1.1),
       onLand: () => {
         const hit = face === side;
-        // one coin lands quietly (the result sound says how it went); many coins keep a light clink as they drop
-        if (n > 1) audio.play('clink', { gain: quick ? 0.2 : Math.max(0.22, 0.5 - n * 0.012), rate: 0.93 + Math.random() * 0.14 });
+        audio.play(n > 1 ? 'clink' : 'land', { gain: quick ? 0.2 : n > 1 ? Math.max(0.22, 0.5 - n * 0.012) : 0.7, rate: 0.93 + Math.random() * 0.14 });
         c.mark(hit);
         if (n > 1) tallyLand(hit, n, k);
       },
