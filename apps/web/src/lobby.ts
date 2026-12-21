@@ -1930,13 +1930,15 @@ const SP_SPORTS: [icon: string, name: string, hue: string][] = [
   ['mma', 'MMA', '#f87171'], ['tennis', 'Tennis', '#d9f99d'], ['motorsport', 'Racing', '#facc15'], ['esports', 'Esports', '#c4b5fd'], ['cricket', 'Cricket', '#86efac'],
 ];
 let sportsState: { waiting: number; me: boolean } | null = null;
-/** an American football field from above (120 × 53⅓ yards), drawn faint behind the banner */
+/** an American football field from above (120 × 53⅓ yards); CSS lays it back in perspective under the sports */
 function spField() {
-  const l: string[] = ['<rect x="2" y="2" width="1196" height="529" class="e"/>', '<rect x="0" y="0" width="100" height="533" class="ez"/><rect x="1100" y="0" width="100" height="533" class="ez"/>'];
+  const l: string[] = [];
+  for (let k = 0; k < 24; k++) if (k % 2) l.push(`<rect x="${k * 50}" y="0" width="50" height="533" class="mw"/>`);
+  l.push('<rect x="0" y="0" width="100" height="533" class="ez"/><rect x="1100" y="0" width="100" height="533" class="ez"/><rect x="2" y="2" width="1196" height="529" class="e"/>');
   for (let k = 0; k <= 20; k++) l.push(`<path d="M${100 + k * 50} 0V533" class="${k % 2 ? 'y5' : 'y'}"/>`);
-  for (let k = 1; k < 100; k++) l.push(`<path d="M${100 + k * 10} 196v8M${100 + k * 10} 329v8" class="h"/>`);
-  [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach((n, i) => l.push(`<text x="${200 + i * 100}" y="70">${n}</text><text x="${200 + i * 100}" y="480">${n}</text>`));
-  return `<svg class="sp-fld" viewBox="0 0 1200 533" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${l.join('')}</svg>`;
+  for (let k = 1; k < 100; k++) if (k % 5) l.push(`<path d="M${100 + k * 10} 4v12M${100 + k * 10} 517v12M${100 + k * 10} 206v10M${100 + k * 10} 317v10" class="h"/>`);
+  [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach((n, i) => l.push(`<text x="${200 + i * 100}" y="92" transform="rotate(180 ${200 + i * 100} 92)">${n}</text><text x="${200 + i * 100}" y="455">${n}</text>`));
+  return `<svg class="sp-fld" viewBox="0 0 1200 533" preserveAspectRatio="none">${l.join('')}</svg>`;
 }
 function spCta() {
   const s = sportsState;
@@ -1948,7 +1950,7 @@ function spCta() {
  *  nothing here pretends to be live. The banner's right side is the sports themselves */
 function sportsPage() {
   return `<section class="pr sp-page">
-    <div class="pr-lead3 sp-lead foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>${spField()}
+    <div class="pr-lead3 sp-lead foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><div class="sp-turf" aria-hidden="true">${spField()}</div>
       <div class="pl3-t">
         <span class="gbn-badge k-popular pl3-badge">${svg('sports')}Coming soon</span>
         <h2>Raw Sports</h2>

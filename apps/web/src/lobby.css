@@ -6619,17 +6619,7 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
   .sp-lead .sp-tile { flex-direction: row; justify-content: flex-start; padding: 10px 12px; text-align: left; }
 }
 
-/* the faded field behind the Sports banner: flat, from above, strongest behind the sports and gone behind the words */
-.sp-fld { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent 25%, #000 70%); mask-image: linear-gradient(90deg, transparent 25%, #000 70%); }
-.sp-fld .e { fill: none; stroke: rgba(255, 255, 255, 0.09); stroke-width: 3; }
-.sp-fld .ez { fill: rgba(67, 224, 127, 0.035); }
-.sp-fld .y { stroke: rgba(255, 255, 255, 0.08); stroke-width: 2.5; }
-.sp-fld .y5 { stroke: rgba(255, 255, 255, 0.045); stroke-width: 1.5; }
-.sp-fld .h { stroke: rgba(255, 255, 255, 0.05); stroke-width: 1.5; }
-.sp-fld text { fill: rgba(255, 255, 255, 0.07); font: 800 44px/1 'Barlow Condensed', 'Montserrat Variable', sans-serif; text-anchor: middle; dominant-baseline: middle; }
 .sp-lead > .pl3-t, .sp-lead > .sp-grid { z-index: 2; }
-@media (max-width: 900px) { .sp-fld { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 80%); mask-image: linear-gradient(180deg, transparent 30%, #000 80%); } }
 /* tile names fit ("Basketball") */
 .sp-lead .sp-tile { padding: 14px 4px; }
 .sp-lead .sp-tile b { font-size: 12.5px; text-overflow: clip; }
@@ -6638,7 +6628,6 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 .mnav .mp-slip[hidden] { display: none !important; }
 .mnav .mp-slip .bs-n { position: absolute; top: 1px; right: -1px; margin: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
 @media (max-width: 380px) { .mnav:has(.mp-slip:not([hidden])) .mpill:not(.mp-seg) button { width: 38px !important; } }
-.sp-lead > .sp-fld { position: absolute !important; z-index: 0 !important; }
 .xp-title { font-size: 17px; font-weight: 800; color: var(--text); padding-left: 6px; }
 .xp-title[hidden], .xp-seg[hidden] { display: none !important; }
 
@@ -6680,3 +6669,20 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 /* Sports: the Home banner carousel above the page (the rest of the casino chrome stays hidden) */
 body.page-vip.page-sports .gbn:not([hidden]) { display: block; }
 .sp-page { padding-top: 0; }
+
+/* the field behind the Sports banner: laid back in perspective under the sports, lit from above, fading into the dark */
+.sp-lead > .sp-turf { position: absolute !important; z-index: 0 !important; left: 30%; right: -18%; top: 0; bottom: 0; perspective: 900px; perspective-origin: 50% 0%; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%), linear-gradient(180deg, transparent 22%, rgba(0, 0, 0, 0.45) 48%, #000 80%); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 30%), linear-gradient(180deg, transparent 22%, rgba(0, 0, 0, 0.45) 48%, #000 80%); mask-composite: intersect; }
+.sp-turf::before { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 60% at 55% 75%, rgba(40, 170, 105, 0.22), transparent 70%); }
+.sp-fld { position: absolute; left: 0; right: 0; bottom: -12%; height: 150%; width: 100%; transform: rotateX(64deg); transform-origin: 50% 100%; }
+.sp-fld .mw { fill: rgba(120, 230, 160, 0.035); }
+.sp-fld .ez { fill: rgba(120, 230, 160, 0.06); }
+.sp-fld .e { fill: none; stroke: rgba(235, 255, 242, 0.34); stroke-width: 4; vector-effect: non-scaling-stroke; }
+.sp-fld .y { stroke: rgba(235, 255, 242, 0.3); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.sp-fld .y5 { stroke: rgba(235, 255, 242, 0.13); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.sp-fld .h { stroke: rgba(235, 255, 242, 0.14); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sp-fld text { fill: rgba(235, 255, 242, 0.2); font: 800 48px/1 'Barlow Condensed', 'Montserrat Variable', sans-serif; text-anchor: middle; dominant-baseline: middle; }
+@media (max-width: 900px) { .sp-lead > .sp-turf { left: -20%; right: -20%; top: 35%; } }
+.sp-lead .sp-tile { background: rgba(24, 29, 34, 0.82) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+body.page-sports .m-backrow { display: none; }
