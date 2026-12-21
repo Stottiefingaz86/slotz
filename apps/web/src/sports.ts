@@ -282,6 +282,8 @@ function slipRoot() {
   document.body.appendChild(bs);
   bs.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    // a pick on a bet opens its game: the slip steps aside (the page's own handler goes there)
+    if (t.closest('li.lk[data-view]') && matchMedia('(max-width: 1100px)').matches) closeSlip();
     if (t.closest('[data-bs-close]')) return closeSlip();
     const ra = t.closest<HTMLElement>('[data-bs-ra]');
     if (ra && receipt) {
@@ -1982,12 +1984,16 @@ export const SPORTS_BET_TABS: [string, string][] = [['all', 'All bets'], ['open'
 let cashAsk = '';
 /** stats and the list of sports bets, in the account page's style */
 /** a pick's mark: the team's badge (or the sport) while it's open, a tick or a cross once it's settled */
-function legMark(l: { fid: string; label: string }, r?: string) {
+function legMark(l: { fid: string; label: string; side?: string }, r?: string) {
   if (r === 'won') return { html: c.svg('check'), cls: '' };
   if (r === 'lost') return { html: c.svg('close'), cls: '' };
   if (r === 'push') return { html: '', cls: '' };
   const f = fixtureNow(l.fid);
-  const t = f ? [f.home, f.away].find((x) => [x.name, x.short, x.abbr].some((n) => n && (l.label === n || l.label.startsWith(`${n} `)))) : undefined;
+  // the side it backs (moneyline, spread), else the team its name starts with or sits inside ("Orleans" in "New Orleans")
+  const t = !f ? undefined
+    : l.side === 'h' ? f.home : l.side === 'a' ? f.away
+    : [f.home, f.away].find((x) => [x.name, x.short, x.abbr].some((n) => n && (l.label === n || l.label.startsWith(`${n} `)))) ??
+      [f.home, f.away].find((x) => { const w = l.label.split(/ [+-]?\d/)[0]!.trim(); return w.length >= 4 && x.name.includes(w); });
   return t ? { html: badge(t, 'sm'), cls: ' tm' } : f ? { html: c.svg(SPORT_ICON[f.sport] ?? 'sports'), cls: ' sp' } : { html: '', cls: '' };
 }
 export function sportsBetsBody(filter: string) {
@@ -2071,7 +2077,9 @@ function betCard3(b: Bet) {
       const clockTag = board ? `<span class="lg-sbc${f!.status === 'live' ? ' live' : ''}">${f!.status === 'live' ? '<i></i>' : ''}${c.esc(f!.clock ?? (f!.status === 'live' ? 'Live' : 'Final'))}</span>` : '';
       const where = board ? '' : l.start ? `<span class="lg-st">${c.esc(when(l.start))}</span>` : '';
       const mk = r === 'push' ? { html: '–', cls: '' } : legMark(l, r);
-      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r${mk.cls}">${mk.html}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)}${board ? clockTag : ` · ${c.esc(l.match)}`}</small>${board}</div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
+      // the pick opens its game (not a future: those have no game page)
+      const link = f && !futureById(l.fid) ? ` data-view="sports/event/${c.esc(l.fid)}" title="Open the game"` : '';
+      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}${link ? ' lk' : ''}"${link}><i class="lg-r${mk.cls}">${mk.html}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)}${board ? clockTag : ` · ${c.esc(l.match)}`}</small>${board}</div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
     })
     .join('');
   const win = b.stake * b.dec - b.stake;
