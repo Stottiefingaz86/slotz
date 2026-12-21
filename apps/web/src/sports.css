@@ -1071,3 +1071,6 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-livetag + .sb-live { font-variant-numeric: tabular-nums; }
 .sb-g.is-live { background: linear-gradient(90deg, rgba(239, 93, 94, 0.05), transparent 24%), var(--card); }
 @container (max-width: 640px) { .sb-cbr { max-width: 140px; } .sb-cp { display: inline; } .sb-sc { min-width: 30px; height: 30px; font-size: 14px; } }
+.sb-trk-tl li > .sb-bd { flex: none; }
+.sb-trk-tl li > span:not(.sb-bd) { flex: 1; }
+.sb-trk-tl span.sb-bd { flex: none !important; }
