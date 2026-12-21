@@ -271,7 +271,7 @@ body.rail .sn-sub { display: none; }
 
 /* ---------------- the site's card language (home tiles, promos): #1b2025 cards, a hairline edge, 18px corners ---------------- */
 .sb { --card: #1b2025; --card-h: #20262c; --chip: #262d34; --chip-h: #2f373f; --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.05); gap: 22px; }
-body.page-sports.page-vip .filter { display: block; margin-bottom: 0; }
+body.page-sports.page-vip .filter { display: block; margin: -26px 0 16px; }
 .sb-search { display: none; }
 .sb-pills { padding: 6px; background: var(--s1); }
 .sb-pills button { height: 42px; padding: 0 18px; font-size: 15px; }
@@ -358,3 +358,95 @@ body.page-sports.page-vip .filter { display: block; margin-bottom: 0; }
 .sb-ft-l { gap: 10px; }
 .sb-ft-b { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .sb-ft-l { flex-direction: column !important; gap: 8px; max-width: 420px; }
+
+/* ---------------- design pass 2 ---------------- */
+/* the sports rail: big icons over their names, like the casino's category tiles */
+.sb-srail { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: -4px; padding-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); padding-bottom: 12px; }
+.sb-srail::-webkit-scrollbar { display: none; }
+.sb-si { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 104px; padding: 12px 6px 10px; border: 0; border-radius: 16px; background: none; color: var(--text-2); font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+.sb-sic { position: relative; display: grid; place-items: center; width: 30px; height: 30px; }
+.sb-sic .ic { width: 28px; height: 28px; color: var(--text-2); transition: color .15s, transform .2s cubic-bezier(.2,.8,.2,1); }
+.sb-sic em { position: absolute; top: -6px; right: -14px; min-width: 18px; padding: 2px 5px; border-radius: 999px; background: #ef5d5e; color: #fff; font-size: 10.5px; font-weight: 800; font-style: normal; line-height: 14px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.sb-si:hover { background: var(--s1); color: var(--text); }
+.sb-si:hover .ic { color: var(--text); transform: translateY(-1px); }
+.sb-si.on { background: var(--s2); color: var(--text); }
+.sb-si.on .ic { color: var(--text); }
+
+/* league tabs on a sport's page: plain words, the count beside them */
+.sb-tiles { gap: 6px; }
+.sb-tile { gap: 8px; }
+.sb-tile small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sb-tile.on small { color: var(--text-2); }
+
+/* the headline game */
+.sb-hero { position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; padding: 22px 24px; border-radius: 20px; background: var(--card); box-shadow: var(--edge); min-height: 280px; }
+.sb-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--bp-topo) center / cover no-repeat; opacity: 0.05; -webkit-mask: radial-gradient(ellipse 70% 100% at 90% 0%, #000, transparent 75%); mask: radial-gradient(ellipse 70% 100% at 90% 0%, #000, transparent 75%); }
+.sb-hero.is-live { background: linear-gradient(90deg, rgba(239, 93, 94, 0.06), transparent 30%), var(--card); }
+.sb-hl { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sb-hm { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.sb-ht { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+.sb-ht button { border: 0; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; text-align: left; }
+.sb-ht button:hover { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.25); text-underline-offset: 4px; }
+.sb-hrs { display: flex; flex-direction: column; gap: 8px; }
+.sb-hr { display: flex; align-items: center; gap: 10px; height: 48px; }
+.sb-hr .sb-sw { margin-right: -2px; }
+.sb-hn { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-hs { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sb-hp { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+.sb-hb { height: 40px; min-width: 76px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--chip); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s; font-variant-numeric: tabular-nums; }
+.sb-hb:hover { background: var(--chip-h); }
+.sb-hb.on { background: var(--acc); color: #fff; }
+.sb-hb .ic { width: 14px; height: 14px; color: var(--muted); }
+.sb-draw { background: var(--s3) !important; color: var(--text-2) !important; }
+.sb-hf { margin-top: auto; display: flex; align-items: center; gap: 12px; }
+.sb-hf .sb-more { margin-left: 0; padding-left: 0; }
+.sb-hnav { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.sb-hnav button { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--s2); color: var(--text-2); cursor: pointer; transition: background .15s, color .15s; }
+.sb-hnav button:hover { background: var(--s3); color: var(--text); }
+.sb-hnav button .ic { width: 16px; height: 16px; }
+.sb-hnav span { display: flex; gap: 5px; }
+.sb-hnav i { width: 6px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); transition: width .25s, background .25s; }
+.sb-hnav i.on { width: 16px; background: var(--text); }
+.sb-hch { height: auto; min-height: 220px; align-self: stretch; padding: 8px 52px 8px 0; }
+@container (max-width: 760px) {
+  .sb-hero { grid-template-columns: 1fr; gap: 16px; padding: 18px; }
+  .sb-hch { min-height: 150px; height: 150px; order: 2; }
+  .sb-hl { display: contents; }
+  .sb-hm { order: 0; } .sb-ht { order: 0; font-size: 19px; } .sb-hrs { order: 1; } .sb-hf { order: 3; }
+  .sb-hp { font-size: 17px; }
+}
+
+/* shelves of small game cards */
+.sb-shelf { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sb-bchev { width: 16px !important; height: 16px !important; color: var(--text) !important; margin-left: -4px; }
+.sb-arrows { margin-left: auto; display: flex; gap: 6px; }
+.sb-arrows button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--s1); color: var(--text-2); cursor: pointer; transition: background .15s, color .15s; }
+.sb-arrows button:hover { background: var(--s2); color: var(--text); }
+.sb-arrows .ic { width: 16px; height: 16px; }
+.sb-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, calc((100% - 24px) / 3)); gap: 12px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-behavior: smooth; }
+.sb-track::-webkit-scrollbar { display: none; }
+@container (max-width: 760px) { .sb-track { grid-auto-columns: 82%; } .sb-arrows { display: none; } }
+.sb-mini { scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 14px; border-radius: 18px; background: var(--card); box-shadow: var(--edge); }
+.sb-mini.is-live { background: linear-gradient(90deg, rgba(239, 93, 94, 0.07), transparent 35%), var(--card); }
+.sb-mm { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0 0 2px; color: var(--muted); font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left; }
+.sb-mm .ic { width: 14px; height: 14px; margin-left: auto; }
+.sb-mm:hover { color: var(--text); }
+.sb-mr { display: flex; align-items: center; gap: 10px; height: 40px; }
+.sb-mn { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-mp { font-size: 13px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.sb-ms2 { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sb-mc { width: 72px; height: 38px; flex: none; }
+.sb-draw2 { height: 34px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 10px; background: var(--chip); color: var(--text-2); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s; }
+.sb-draw2 b { color: var(--text); }
+.sb-draw2:hover { background: var(--chip-h); }
+.sb-draw2.on { background: var(--acc); color: #fff; }
+.sb-draw2.on b { color: #fff; }
+
+/* the right rail: movers with their sparkline, what's starting soon */
+.sb-rc h3 { display: flex; align-items: center; gap: 8px; }
+.sb-rc h3 .ic { width: 16px; height: 16px; color: var(--text-2); }
+.sb-mv { display: flex; align-items: center; gap: 8px; color: var(--win); font-size: 12.5px; font-weight: 700; }
+.sb-mv > span { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.sb-mv small { color: var(--muted); font-size: 10.5px; font-weight: 700; }
+.sb-spk { width: 52px; height: 22px; color: var(--win); flex: none; }
+.sb-rp { color: var(--text-2); font-size: 12.5px; font-weight: 700; white-space: nowrap; }

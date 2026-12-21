@@ -28,6 +28,8 @@ export interface FeedFixture {
   chance: number[];
   /** how far the first side's chance has moved: over the last 6 hours before the start, since the start once live */
   move?: number;
+  /** the first side's chance at 12 points over the last 6 hours (or since the start once live): a sparkline */
+  spark?: number[];
   markets: FeedMarket[];
 }
 export interface FeedHistory { t: number; p: number[] }
@@ -302,7 +304,7 @@ function linesAt(g: Game, now: number, f: number, score: { home: number; away: n
   const sport = g.league.sport, m = MODELS[sport], e = expected(m, g);
   const left = Math.max(0.0001, 1 - f);
   // before the start the market drifts a little; once live, the score does the moving
-  const drift = f > 0 ? 0 : wobble(`px:${g.id}`, now) * (m.goals ? 0.08 : 1.2);
+  const drift = f > 0 ? 0 : (wobble(`px:${g.id}`, now) + 0.35 * wobble(`px2:${g.id}`, now, 40 * 60_000) + 0.12 * wobble(`px3:${g.id}`, now, 10 * 60_000)) * (m.goals ? 0.08 : 1.2);
   if (!m.goals) {
     const mean = (e.h - e.a + drift) * left + (score.home - score.away);
     const sd = m.sd * Math.sqrt(left);
@@ -410,7 +412,19 @@ export class SimFeed {
     const ahead = (opts.hours ?? 24 * 7) * 3_600_000;
     return gamesBetween(t - 8 * 3_600_000, t + ahead)
       .filter((g) => (!opts.sport || g.league.sport === opts.sport) && (!opts.league || g.league.id === opts.league))
-      .map((g) => fixtureOf(g, t))
+      .map((g) => {
+        const f = fixtureOf(g, t);
+        if (f.status === 'upcoming' && g.start - t < 3 * DAY) f.spark = Array.from({ length: 12 }, (_, i) => linesAt(g, t - (11 - i) * 30 * 60_000, 0, { home: 0, away: 0 }).win[0]!);
+        else if (f.status === 'live') {
+          const m = MODELS[g.league.sport];
+          f.spark = Array.from({ length: 12 }, (_, i) => {
+            const at = g.start + ((t - g.start) * i) / 11;
+            const ck = gameClock(m, g.league.sport, g.start, at);
+            return i === 11 ? f.chance[0]! : linesAt(g, at, ck.f, scoreAt(g, ck.f)).win[0]!;
+          });
+        }
+        return f;
+      })
       .filter((f) => f.status !== 'final' || t - f.start < 8 * 3_600_000);
   }
 
@@ -426,7 +440,7 @@ export class SimFeed {
     const t = this.now(), m = MODELS[g.league.sport];
     const out: FeedHistory[] = [];
     const end = Math.min(t, g.start + lengthOf(m));
-    for (let s = Math.max(g.start - DAY, t - DAY); s < Math.min(end, g.start); s += 30 * 60_000) out.push({ t: s, p: linesAt(g, s, 0, { home: 0, away: 0 }).win });
+    for (let s = Math.max(g.start - DAY, t - DAY); s < Math.min(end, g.start); s += 15 * 60_000) out.push({ t: s, p: linesAt(g, s, 0, { home: 0, away: 0 }).win });
     for (let s = g.start; s <= end; s += 2 * 60_000) {
       const c = gameClock(m, g.league.sport, g.start, s);
       out.push({ t: s, p: c.f >= 1 ? fixtureOf(g, s + 60_000).chance : linesAt(g, s, c.f, scoreAt(g, c.f)).win });
