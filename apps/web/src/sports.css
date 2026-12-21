@@ -655,3 +655,7 @@ body.page-sports.page-vip .filter { display: none !important; }
 .sb-o.on .sb-oc, .sb-o.on small, .sb-c.on small { color: rgba(255, 255, 255, 0.78); }
 .sb-c:focus, .sb-o:focus, .sb-hb:focus, .sb-draw2:focus { outline: none; }
 .sb-c:focus-visible, .sb-o:focus-visible, .sb-hb:focus-visible, .sb-draw2:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.55); outline-offset: 2px; }
+
+/* contours as faint as the scratch cards': barely there at rest, a small patch under the pointer */
+.sb-hero::before, .sb-feat::before { opacity: 0.022; }
+.sb-lit:hover::after { opacity: 0.03; }
