@@ -8,6 +8,8 @@ export const FLAG_SVG: Record<string, string> = {
   mx: '<path fill="#006847" d="M0 0h20v40H0z"/><path fill="#fff" d="M20 0h20v40H20z"/><path fill="#CE1126" d="M40 0h20v40H40z"/><circle cx="30" cy="20" r="4.6" fill="#8C5A2B" opacity=".85"/>',
   ar: '<path fill="#74ACDF" d="M0 0h60v40H0z"/><path fill="#fff" d="M0 13.3h60v13.4H0z"/><circle cx="30" cy="20" r="4" fill="#F6B40E"/>',
   au: '<path fill="#00008B" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="4" d="M0 0l30 20M30 0L0 20"/><path stroke="#E4002B" stroke-width="1.4" d="M0 0l30 20M30 0L0 20"/><path stroke="#fff" stroke-width="6" d="M15 0v20M0 10h30"/><path stroke="#E4002B" stroke-width="3.4" d="M15 0v20M0 10h30"/><g fill="#fff"><circle cx="15" cy="31" r="3"/><circle cx="45" cy="8" r="1.8"/><circle cx="38" cy="17" r="1.8"/><circle cx="52" cy="16" r="1.8"/><circle cx="45" cy="33" r="2"/></g>',
+  it: '<path fill="#009246" d="M0 0h20v40H0z"/><path fill="#fff" d="M20 0h20v40H20z"/><path fill="#CE2B37" d="M40 0h20v40H40z"/>',
+  fr: '<path fill="#002395" d="M0 0h20v40H0z"/><path fill="#fff" d="M20 0h20v40H20z"/><path fill="#ED2939" d="M40 0h20v40H40z"/>',
   jp: '<path fill="#fff" d="M0 0h60v40H0z"/><circle cx="30" cy="20" r="11" fill="#BC002D"/>',
   tr: '<path fill="#E30A17" d="M0 0h60v40H0z"/><circle cx="24" cy="20" r="10" fill="#fff"/><circle cx="26.6" cy="20" r="8" fill="#E30A17"/><path fill="#fff" d="M35.5 20l7.6-2.5-4.7 6.5V16l4.7 6.5z"/>',
 };

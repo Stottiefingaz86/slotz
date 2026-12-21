@@ -3,6 +3,7 @@
  * its chance chart, the side menu and the betslip. Prices come from the server's feed (a simulation until OpticOdds
  * is connected) and refresh in place while a sports page is open.
  */
+import { flagSvg } from './flags';
 import { LEAGUES, SPORTS, SimFeed, type FeedBoost, type FeedDetail, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
 
 /** a server without the sportsbook (an older local preview): the same simulation runs here in the page */
@@ -75,6 +76,7 @@ const openSports = new Set<string>(keep.get<string[]>('open', []));
 /** Live: a dot broadcasting (our own drawing; the play triangle read as a video) */
 const LIVE_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const BACK = () => `<button type="button" class="sb-back" data-sb-back aria-label="Back">${c.svg('chevl')}</button>`;
+const UPDOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** a bin: clears the slip (asks first) */
 const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** the parlay mark: two linked tickets */
@@ -467,7 +469,8 @@ function gameCard(f: FeedFixture, showLeague = true) {
   else if (usStyle(f)) {
     // away on top, home below; each market the game has is a column with its name over two chips
     const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Maps ±', 'Total runs': 'Total', 'Total maps': 'Maps', 'Fight winner': 'To win', 'Match winner': 'To win' };
-    const col = (m: FeedMarket | undefined, a: number, h: number) => (m ? `<div class="sb-col"><span class="sb-ch">${c.esc(SHORT[m.name] ?? m.name)}</span>${chip(f, m, m.outcomes[a])}${chip(f, m, m.outcomes[h])}</div>` : '');
+    // spreads and totals get a ⇅: buy points (every alternate line, both sides)
+    const col = (m: FeedMarket | undefined, a: number, h: number) => (m ? `<div class="sb-col"><span class="sb-ch">${c.esc(SHORT[m.name] ?? m.name)}${(m.id === 'spread' || m.id === 'total') && f.status !== 'final' ? `<button type="button" class="sb-buy" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines">${UPDOWN}</button>` : ''}</span>${chip(f, m, m.outcomes[a])}${chip(f, m, m.outcomes[h])}</div>` : '');
     cols = `<div class="sb-mk">${col(mk('spread'), 1, 0)}${col(mk('total'), 0, 1)}${col(mk('ml'), 1, 0)}</div>`;
   } else {
     // soccer reads as three rows (home, draw, away), each with its price; goals and the rest are a tap away
@@ -559,6 +562,51 @@ function railTiles(sport?: string, league?: string) {
     ${tile(live ? '<i class="sb-ldot"></i>Live hub' : 'Live hub', live ? `${live} game${live > 1 ? 's' : ''} live now` : 'Nothing live right now', live ? 'Prices move with every play' : 'See what starts next', `<span class="sb-lv2">${LIVE_SVG}</span>`, `data-view="${live ? 'sports/live' : 'sports/soon'}"`)}`;
 }
 
+
+// ------------------------------------------------------------------ buy points: every alternate line in a small panel
+let altFor = '';
+function altPanel(fid: string, kind: 'spread' | 'total') {
+  const f = events.get(fid)?.fixture ?? fixtures().find((x) => x.id === fid);
+  const d = events.get(fid)?.detail;
+  if (!f) return '';
+  const main = f.markets.find((m) => m.id === kind);
+  const alts = (d?.groups ?? []).flatMap((g) => g.markets).filter((m) => m.kind === (kind === 'spread' ? 'alt_spread' : 'alt_total'));
+  const all = [...(main ? [main] : []), ...alts].sort((a, b) => (a.outcomes[0]!.line ?? 0) - (b.outcomes[0]!.line ?? 0));
+  const us = usStyle(f);
+  const cols = kind === 'spread' ? (us ? [1, 0] : [0, 1]) : [0, 1];
+  const heads = kind === 'spread' ? cols.map((i) => (i === 0 ? f.home : f.away)) : null;
+  const cell = (m: FeedMarket, o: FeedOutcome | undefined) => {
+    if (!o) return '<span></span>';
+    const k = pickKey(f.id, o.id);
+    return `<button type="button" class="sb-ac${inSlip(k) ? ' on' : ''}${m === main ? ' main' : ''}" data-pick="${c.esc(k)}"${m.suspended ? ' disabled' : ''}><small>${kind === 'spread' ? `${c.esc((o.id.endsWith(':h') ? f.home : f.away).abbr)} ${o.line! > 0 ? '+' : ''}${o.line}` : `${o.id.endsWith(':o') ? 'O' : 'U'} ${o.line}`}</small><b>${odds(o.price)}</b></button>`;
+  };
+  return `<div class="sb-alt" data-sb-altpop role="dialog" aria-label="${kind === 'spread' ? 'Spreads' : 'Totals'}"><header><b>${kind === 'spread' ? (f.sport === 'hockey' ? 'Puck lines' : f.sport === 'baseball' ? 'Run lines' : 'Spreads') : 'Totals'}</b><button type="button" class="bs-ib" data-sb-altx aria-label="Close">${c.svg('close')}</button></header>
+    ${heads ? `<div class="sb-ah">${heads.map((t) => `<span>${badge(t, 'xs')}${c.esc(t.abbr)}</span>`).join('')}</div>` : '<div class="sb-ah"><span>Over</span><span>Under</span></div>'}
+    <div class="sb-ag">${all.length ? all.map((m) => cols.map((i) => cell(m, m.outcomes[i])).join('')).join('') : '<p>Loading lines…</p>'}</div></div>`;
+}
+function openAlt(btn: HTMLElement) {
+  closeAlt();
+  const [fid, kind] = btn.dataset.sbAlt!.split('|') as [string, 'spread' | 'total'];
+  altFor = btn.dataset.sbAlt!;
+  const show = () => {
+    document.querySelector('[data-sb-altpop]')?.remove();
+    const wrap = document.createElement('div');
+    wrap.innerHTML = altPanel(fid, kind);
+    const pop = wrap.firstElementChild as HTMLElement;
+    document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
+    pop.style.top = `${r.bottom + 8 + h > window.innerHeight - 12 ? Math.max(12, r.top - h - 8) : r.bottom + 8}px`;
+  };
+  show();
+  if (!events.get(fid)?.detail) void loadEvent(fid).then(() => altFor === btn.dataset.sbAlt && show());
+}
+function closeAlt() {
+  altFor = '';
+  document.querySelector('[data-sb-altpop]')?.remove();
+}
+
 // ------------------------------------------------------------------ pages
 const PILLS: [string, string, string][] = [
   ['sports', 'Sports Home', 'home'],
@@ -573,12 +621,27 @@ function top(current: string) {
     <nav class="sb-pills" aria-label="Sports">${PILLS.map(([v, label, ic]) => `<button type="button" class="${v === current ? 'on' : ''}" data-view="${v}">${icon(ic)}<span>${label}</span>${v === 'sports/live' && live ? `<em>${live}</em>` : ''}</button>`).join('')}</nav>
   </div>`;
 }
+const COUNTRY_FLAG: Record<string, string> = { England: 'gb', Spain: 'es', Italy: 'it', Germany: 'de', France: 'fr', USA: 'us', Mexico: 'mx', Australia: 'au', Brazil: 'br', Argentina: 'ar', Japan: 'jp', Turkey: 'tr' };
+const leagueMark = (l: League) => {
+  const f = flagSvg(COUNTRY_FLAG[l.country] ?? '');
+  return f ? `<span class="sb-flag">${f}</span>` : `<span class="sb-flag sp">${c.svg(SPORT_ICON[l.sport]!)}</span>`;
+};
+/** a sport's leagues: All, the biggest few as chips, and every league in a searchable menu grouped by country
+ *  (soccer will have hundreds once the live feed is in) */
 function leagueTiles(sport?: string, current?: string) {
   const ls = (board?.leagues ?? []).filter((l) => !sport || l.sport === sport);
   if (ls.length < 2) return '';
-  return `<div class="sb-tiles">${sport ? `<button type="button" class="sb-tile${!current ? ' on' : ''}" data-view="sports/${sport}">All</button>` : ''}${ls
-    .map((l) => `<button type="button" class="sb-tile${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}">${c.esc(l.name)}${l.live ? '<i class="sb-dot" aria-label="Live now"></i>' : ''}<small>${l.games}</small></button>`)
-    .join('')}</div>`;
+  const top = [...ls].sort((x, y) => y.games - x.games).slice(0, 4);
+  const cur = ls.find((l) => l.id === current);
+  if (cur && !top.includes(cur)) top.splice(3, 1, cur);
+  const chip = (l: League) => `<button type="button" class="sb-tile${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}">${leagueMark(l)}${c.esc(l.short.length <= 4 ? l.short : l.name)}${l.live ? '<i class="sb-dot" aria-label="Live now"></i>' : ''}</button>`;
+  const byCountry = new Map<string, League[]>();
+  for (const l of [...ls].sort((x, y) => x.country.localeCompare(y.country) || y.games - x.games)) byCountry.set(l.country, [...(byCountry.get(l.country) ?? []), l]);
+  const menu = `<div class="sb-lpop" data-sb-lpop hidden><div class="sb-lsr"><label>${c.svg('search')}<input data-sb-lq placeholder="Search leagues or countries" autocomplete="off"></label><button type="button" class="sb-ib" data-sb-lclose aria-label="Close">${c.svg('close')}</button></div><div class="sb-lls">${[...byCountry.entries()]
+    .map(([country, list]) => `<section data-country="${c.esc(country.toLowerCase())}"><h4>${c.esc(country)}</h4>${list.map((l) => `<button type="button" class="sb-lr${current === l.id ? ' on' : ''}" data-view="sports/${l.sport}/${l.id}" data-name="${c.esc(l.name.toLowerCase())}">${leagueMark(l)}<span>${c.esc(l.name)}</span>${l.live ? `<em>${l.live} live</em>` : ''}<small>${l.games}</small></button>`).join('')}</section>`)
+    .join('')}<p class="sb-lnone" hidden>No leagues match.</p></div></div>`;
+  return `<div class="sb-tiles">${sport ? `<button type="button" class="sb-tile${!current ? ' on' : ''}" data-view="sports/${sport}">All</button>` : ''}${top.map(chip).join('')}
+    <span class="sb-lwrap"><button type="button" class="sb-tile sb-lall" data-sb-lmenu aria-haspopup="dialog">All leagues<small>${ls.length}</small>${c.svg('down', 'ic')}</button>${menu}</span></div>`;
 }
 function leagueBoard(l: League, list: FeedFixture[], limit = 4) {
   if (!list.length) return '';
@@ -696,9 +759,17 @@ function sportRail(current: string) {
     { v: 'sports/live', icon: 'live', label: 'Live', n: live },
     ...(board?.sports ?? []).map((s) => ({ v: `sports/${s.id}`, icon: SPORT_ICON[s.id]!, label: s.name, n: 0 })),
   ];
-  return `<nav class="sb-srail" aria-label="Sports">${items
+  return `<div class="sb-srw"><button type="button" class="sb-sra l" data-sb-rs="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-srail" aria-label="Sports">${items
     .map((it) => `<button type="button" class="sb-si${current === it.v || current.startsWith(`${it.v}/`) ? ' on' : ''}" data-view="${it.v}"><span class="sb-sic">${icon(it.icon)}${it.n ? `<em>${it.n}</em>` : ''}</span><span>${c.esc(it.label)}</span></button>`)
-    .join('')}</nav>`;
+    .join('')}</nav><button type="button" class="sb-sra r" data-sb-rs="1" aria-label="Scroll right">${c.svg('chev')}</button></div>`;
+}
+/** which ends of the sports rail have more to show */
+function railEnds() {
+  document.querySelectorAll<HTMLElement>('.sb-srw').forEach((w) => {
+    const r = w.querySelector<HTMLElement>('.sb-srail')!;
+    w.classList.toggle('can-l', r.scrollLeft > 4);
+    w.classList.toggle('can-r', r.scrollLeft < r.scrollWidth - r.clientWidth - 4);
+  });
 }
 /** the chance chart, drawn the prediction-market way: the leader a solid line, the rest dashed and dotted, a dot where
  *  each line ends and its % beside it on a faint guide. Lines in SVG (stretched to the box); dots and labels in HTML so
@@ -1077,6 +1148,7 @@ function paint(refresh: boolean) {
   }
   if (!refresh) {
     root.innerHTML = pageHtml(view);
+    requestAnimationFrame(railEnds);
     return;
   }
   // in place: each game card, the live count, the charts, the event page's markets
@@ -1166,6 +1238,15 @@ export function initSports(ctx: SportsCtx) {
   void loadBoard().then(() => c.renderNav());
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    const ab = t.closest<HTMLElement>('[data-sb-alt]');
+    if (ab) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (altFor === ab.dataset.sbAlt) closeAlt();
+      else openAlt(ab);
+      return;
+    }
+    if (t.closest('[data-sb-altx]') || (altFor && !t.closest('[data-sb-altpop]'))) closeAlt();
     const pk = t.closest<HTMLElement>('[data-pick]');
     if (pk) {
       e.preventDefault();
@@ -1193,6 +1274,7 @@ export function initSports(ctx: SportsCtx) {
       const m = marketOf(fid, oid.split(':')[0]!);
       const o = m?.outcomes.find((x) => x.id === oid);
       if (f && m && o) togglePick(f, m, o);
+      if (pk.closest('[data-sb-altpop]')) pk.classList.toggle('on', inSlip(pk.dataset.pick!));
       return;
     }
     const ex = t.closest<HTMLElement>('[data-sb-exp]');
@@ -1261,6 +1343,20 @@ export function initSports(ctx: SportsCtx) {
       c.go(prev);
       return;
     }
+    const lm = t.closest<HTMLElement>('[data-sb-lmenu]');
+    const pop = document.querySelector<HTMLElement>('[data-sb-lpop]');
+    if (lm && pop) {
+      e.preventDefault();
+      pop.hidden = !pop.hidden;
+      lm.classList.toggle('open', !pop.hidden);
+      if (!pop.hidden) pop.querySelector<HTMLInputElement>('[data-sb-lq]')?.focus();
+      return;
+    }
+    if (pop && !pop.hidden && (t.closest('[data-sb-lclose]') || !t.closest('[data-sb-lpop]'))) {
+      pop.hidden = true;
+      document.querySelector('[data-sb-lmenu]')?.classList.remove('open');
+      if (t.closest('[data-sb-lclose]')) return;
+    }
     const eg = t.closest<HTMLElement>('[data-sb-evg]');
     if (eg) {
       e.preventDefault();
@@ -1274,6 +1370,13 @@ export function initSports(ctx: SportsCtx) {
       heroAt += Number(hb.dataset.sbHero);
       const card = root?.querySelector('[data-sb-hero-card]');
       if (card) card.outerHTML = heroCard(...heroScope);
+      return;
+    }
+    const rs = t.closest<HTMLElement>('[data-sb-rs]');
+    if (rs) {
+      e.preventDefault();
+      const r = rs.parentElement!.querySelector<HTMLElement>('.sb-srail')!;
+      r.scrollBy({ left: Number(rs.dataset.sbRs) * r.clientWidth * 0.7, behavior: 'smooth' });
       return;
     }
     const sh = t.closest<HTMLElement>('[data-sb-shelf]');
@@ -1294,6 +1397,30 @@ export function initSports(ctx: SportsCtx) {
       if (root?.isConnected) paint(false);
     }
   }, true);
+  document.addEventListener('input', (e) => {
+    const q = e.target as HTMLInputElement;
+    if (!q.matches('[data-sb-lq]')) return;
+    const v = q.value.trim().toLowerCase();
+    const pop = q.closest('[data-sb-lpop]')!;
+    let any = false;
+    pop.querySelectorAll<HTMLElement>('section').forEach((sec) => {
+      const countryHit = sec.dataset.country!.includes(v);
+      let shown = 0;
+      sec.querySelectorAll<HTMLElement>('.sb-lr').forEach((r) => {
+        const hit = !v || countryHit || r.dataset.name!.includes(v);
+        r.hidden = !hit;
+        if (hit) shown++;
+      });
+      sec.hidden = !shown;
+      if (shown) any = true;
+    });
+    pop.querySelector<HTMLElement>('.sb-lnone')!.hidden = any;
+  });
+  document.addEventListener('keydown', (e) => {
+    const pop = document.querySelector<HTMLElement>('[data-sb-lpop]');
+    if (e.key === 'Escape' && pop && !pop.hidden) pop.hidden = true;
+    if (e.key === 'Escape') closeAlt();
+  });
   document.addEventListener('change', (e) => {
     const t = e.target as HTMLSelectElement;
     if (!t.matches('[data-sb-sort]')) return;
@@ -1307,6 +1434,10 @@ export function initSports(ctx: SportsCtx) {
     });
     if (cw) chartHover(cw, e.clientX);
   }, { passive: true });
+  document.addEventListener('scroll', (e) => {
+    if ((e.target as HTMLElement).classList?.contains('sb-srail')) railEnds();
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', railEnds);
   // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
     const el = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-lit');
