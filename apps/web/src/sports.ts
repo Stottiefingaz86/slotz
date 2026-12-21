@@ -871,9 +871,9 @@ function sportPage(sport: string, league?: string) {
   ];
   const title2 = lg ? lg.name : sp.name;
   const star = lg ? `<button type="button" class="sb-star${starred.has(lg.id) ? ' on' : ''}" data-sb-star="${lg.id}" aria-label="Add to My Sports">${c.svg('heart')}</button>` : '';
-  const sortMenu = `<label class="sb-sort">${c.svg('trending')}<select data-sb-sort aria-label="Sort games">${SORTS.map(([k, l]) => `<option value="${k}"${k === sportSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${c.svg('down', 'ic sb-sortc')}</label>`;
-  const head = `<header class="sb-ph"><h1>${c.esc(title2)}${sportView !== 'games' ? `<span> · ${c.esc(views.find((v) => v[0] === sportView)?.[1] ?? '')}</span>` : ''}</h1>${star}${sportView === 'futures' ? '' : sortMenu}</header>
-    <nav class="sb-views" aria-label="Markets">${views.map(([k, l, n]) => `<button type="button" class="${k === sportView ? 'on' : ''}" data-sb-v="${k}">${k === 'live' && n ? '<i class="sb-ldot"></i>' : ''}${l}${(k === 'futures' || k === 'boosts') && n ? `<small>${n}</small>` : ''}</button>`).join('')}</nav>
+  const sortMenu = `<label class="sb-sort"><span>Sort</span><select data-sb-sort aria-label="Sort games">${SORTS.map(([k, l]) => `<option value="${k}"${k === sportSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${c.svg('down', 'ic sb-sortc')}</label>`;
+  const head = `<header class="sb-ph"><h1>${c.esc(title2)}${sportView !== 'games' ? `<span> · ${c.esc(views.find((v) => v[0] === sportView)?.[1] ?? '')}</span>` : ''}</h1>${star}</header>
+    <nav class="sb-views" aria-label="Markets">${views.map(([k, l, n]) => `<button type="button" class="${k === sportView ? 'on' : ''}" data-sb-v="${k}">${k === 'live' && n ? '<i class="sb-ldot"></i>' : ''}${l}${(k === 'futures' || k === 'boosts') && n ? `<small>${n}</small>` : ''}</button>`).join('')}${sportView === 'games' || sportView === 'spreads' || sportView === 'totals' || sportView === 'goals' || sportView === 'btts' ? sortMenu : ''}</nav>
     ${leagueTiles(sport, league)}`;
   const grid = (cards: string[]) => (cards.filter(Boolean).length ? `<div class="sb-grid2">${cards.join('')}</div>` : empty('Nothing here right now', 'Check back once more games are scheduled.'));
   let body = '';
