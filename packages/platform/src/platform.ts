@@ -3268,6 +3268,93 @@ export class Platform {
       return { cashed: true as const, bet: this.sportsPublic(after), balance };
     });
   }
+  /** back office: mark a player as a staff test account (left out of reports and marketing; can bet in the Sports demo) */
+  async setPlayerTest(id: string, on: boolean, actor: string) {
+    const p = await this.player(id);
+    await this.store.put('players', { ...p, test: on || undefined });
+    this.nameIndex = undefined as never;
+    await this.audit(actor, on ? 'player.testOn' : 'player.testOff', id, {});
+    return { test: on };
+  }
+  /**
+   * Back office → Sports → Performance: handle, payouts, GGR and hold over a period; open bets and what they could
+   * cost (liability); by sport, league and market; the biggest games, wins and open bets. Money in USD.
+   */
+  async sportsStats(q: { days?: number; tests?: boolean } = {}) {
+    const days = Math.min(3650, Math.max(1, Number(q.days) || 30));
+    const from = this.now() - days * DAY;
+    const fx = (await this.settings()).fxToUsd;
+    const all = (await this.store.list('sportsBets', { limit: 100_000, desc: true })) as SportsBet[];
+    const tests = new Set<string>();
+    if (!q.tests) for (const p of (await this.store.list('players', { limit: 1_000_000 })) as Player[]) if (p.test || p.sportsTest) tests.add(p.id);
+    const usd = (b: SportsBet, m: number) => (m * (fx[b.currency] ?? 1)) / MICRO;
+    const inRange = all.filter((b) => b.createdAt >= from && !tests.has(b.playerId) && b.status !== 'void');
+    const open = all.filter((b) => b.status === 'open' && !tests.has(b.playerId));
+    const settled = inRange.filter((b) => b.status !== 'open');
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const sum = (xs: SportsBet[], f: (b: SportsBet) => number) => xs.reduce((a, b) => a + f(b), 0);
+    const stake = (b: SportsBet) => usd(b, b.stake);
+    const paid = (b: SportsBet) => usd(b, b.paid);
+    const liab = (b: SportsBet) => usd(b, b.stake) * b.dec;
+    const live = (b: SportsBet) => b.legs.some((l) => l.start <= b.createdAt);
+    type Row = { key: string; name: string; bets: number; handle: number; paid: number; ggr: number; open: number; liability: number };
+    const roll = (keyOf: (b: SportsBet) => { key: string; name: string }[]) => {
+      const m = new Map<string, Row>();
+      const add = (b: SportsBet, isOpen: boolean) => {
+        for (const k of keyOf(b)) {
+          const r = m.get(k.key) ?? { key: k.key, name: k.name, bets: 0, handle: 0, paid: 0, ggr: 0, open: 0, liability: 0 };
+          if (isOpen) {
+            r.open += 1;
+            r.liability += liab(b);
+          } else {
+            r.bets += 1;
+            r.handle += stake(b);
+            if (b.status !== 'open') {
+              r.paid += paid(b);
+              r.ggr += stake(b) - paid(b);
+            }
+          }
+          m.set(k.key, r);
+        }
+      };
+      for (const b of inRange) add(b, false);
+      for (const b of open) add(b, true);
+      return [...m.values()].map((r) => ({ ...r, handle: r2(r.handle), paid: r2(r.paid), ggr: r2(r.ggr), liability: r2(r.liability), hold: r.handle ? Math.round((r.ggr / r.handle) * 1000) / 10 : 0 })).sort((a, b) => b.handle + b.liability - (a.handle + a.liability));
+    };
+    const uniq = <T,>(xs: T[], k: (x: T) => string) => [...new Map(xs.map((x) => [k(x), x])).values()];
+    const leagueName = (fid: string, sport: string) => {
+      const lid = fid.split('-')[0] ?? '';
+      return SPORT_LEAGUES.find((l) => l.id === lid)?.name ?? sport;
+    };
+    const handle = sum(inRange, stake), settledHandle = sum(settled, stake), payouts = sum(settled, paid);
+    const players = new Set(inRange.map((b) => b.playerId));
+    const names = new Map<string, string>();
+    for (const id of new Set([...inRange, ...open].map((b) => b.playerId))) {
+      const p = await this.store.get('players', id);
+      names.set(id, p?.name ?? p?.externalId ?? id);
+    }
+    const betRow = (b: SportsBet) => ({ id: b.id, player: names.get(b.playerId) ?? '', playerId: b.playerId, at: b.createdAt, status: b.status, legs: b.legs.length, title: b.legs.length === 1 ? `${b.legs[0]!.label} · ${b.legs[0]!.market}` : `${b.legs.length}-leg parlay`, match: b.legs.length === 1 ? b.legs[0]!.match : b.legs.map((l) => l.match).slice(0, 3).join(', '), stake: r2(stake(b)), paid: r2(paid(b)), toWin: r2(liab(b)), dec: b.dec });
+    return {
+      days, tests: !!q.tests,
+      totals: {
+        bets: inRange.length, players: players.size, handle: r2(handle), settledHandle: r2(settledHandle), payouts: r2(payouts), ggr: r2(settledHandle - payouts),
+        hold: settledHandle ? Math.round(((settledHandle - payouts) / settledHandle) * 1000) / 10 : 0,
+        avgStake: inRange.length ? r2(handle / inRange.length) : 0,
+        open: open.length, openStake: r2(sum(open, stake)), liability: r2(sum(open, liab)),
+        cashouts: settled.filter((b) => b.status === 'cashout').length, cashoutPaid: r2(sum(settled.filter((b) => b.status === 'cashout'), paid)),
+        parlayShare: inRange.length ? Math.round((inRange.filter((b) => b.legs.length > 1).length / inRange.length) * 100) : 0,
+        liveShare: inRange.length ? Math.round((inRange.filter(live).length / inRange.length) * 100) : 0,
+        won: settled.filter((b) => b.status === 'won').length, lost: settled.filter((b) => b.status === 'lost').length,
+      },
+      bySport: roll((b) => uniq(b.legs, (l) => l.sport).map((l) => ({ key: l.sport, name: SPORT_LIST.find((x) => x.id === l.sport)?.name ?? l.sport }))),
+      byLeague: roll((b) => uniq(b.legs, (l) => l.fid.split('-')[0] ?? '').map((l) => ({ key: l.fid.split('-')[0] ?? l.sport, name: leagueName(l.fid, l.sport) }))).slice(0, 20),
+      byMarket: roll((b) => (b.legs.length > 1 ? [{ key: 'parlay', name: new Set(b.legs.map((l) => l.fid)).size === 1 ? 'Same game parlays' : 'Parlays' }] : [{ key: b.legs[0]!.market, name: b.legs[0]!.market }])).slice(0, 15),
+      games: roll((b) => uniq(b.legs, (l) => l.fid).map((l) => ({ key: l.fid, name: l.match }))).slice(0, 15),
+      biggestWins: settled.filter((b) => b.status === 'won' || b.status === 'cashout').sort((a, b) => paid(b) - stake(b) - (paid(a) - stake(a))).slice(0, 10).map(betRow),
+      openBets: [...open].sort((a, b) => liab(b) - liab(a)).slice(0, 25).map(betRow),
+      latest: inRange.slice(0, 25).map(betRow),
+    };
+  }
   /** back office: let a player bet real balance in the sports demo, or stop them (players:write, audited) */
   async setSportsTest(id: string, on: boolean, actor: string) {
     const p = await this.player(id);
@@ -5923,7 +6010,8 @@ export class Platform {
     });
     const fx = (await this.settings()).fxToUsd;
     const rounds = await this.store.list('rounds', { where: { playerId: p.id, playMode: 'real', status: 'closed' } as Partial<Round>, from: start, to: start + 7 * DAY - 1, desc: false });
-    const facts: RoundFact[] = rounds.map((r) => ({ gameId: r.gameId, kind: names.get(r.gameId)?.kind ?? 'slots', stakeUsd: (r.stake * (fx[r.currency] ?? 1)) / MICRO, payoutX: r.payoutX, at: r.createdAt }));
+    // sports bets count toward any-game missions (wager, bets); a slots or originals mission stays with those games
+    const facts: RoundFact[] = rounds.map((r) => ({ gameId: r.gameId, kind: r.gameId === SPORTS_GAME_ID ? ('sports' as const) : names.get(r.gameId)?.kind ?? 'slots', stakeUsd: (r.stake * (fx[r.currency] ?? 1)) / MICRO, payoutX: r.payoutX, at: r.createdAt }));
     const packs = await this.store.list('txs', { where: { playerId: p.id, type: 'pack' } as Partial<Tx>, from: start, to: start + 7 * DAY - 1, desc: false });
     const onDay = <T extends { at?: number; createdAt?: number }>(xs: T[], d: number) => xs.filter((x) => {
       const t = x.at ?? x.createdAt ?? 0;

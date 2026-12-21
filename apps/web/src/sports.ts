@@ -165,7 +165,7 @@ const lightInk = (hex: string) => {
 };
 /** a team badge: the live feed's logo when there is one, otherwise the team's colour and its letters */
 function badge(t: FeedFixture['home'], size = '') {
-  if (t.logo) return `<img class="sb-bd ${size}" src="${c.esc(t.logo)}" alt="" loading="lazy">`;
+  if (t.logo) return `<img class="sb-bd sb-bdi ${size}" src="${c.esc(t.logo)}" alt="" loading="lazy" data-abbr="${c.esc(t.abbr)}" data-tc="${c.esc(t.color)}">`;
   return `<span class="sb-bd ${size}" style="--tc:${c.esc(t.color)}" data-ink="${lightInk(t.color) ? 'd' : 'l'}" aria-hidden="true">${c.esc(t.abbr)}</span>`;
 }
 const leagueOf = (id: string) => board?.leagues.find((l) => l.id === id);
@@ -2562,6 +2562,17 @@ export function render(v: string, el: HTMLElement) {
 
 export function initSports(ctx: SportsCtx) {
   c = ctx;
+  // a team logo that won't load falls back to the drawn badge (abbreviation on the team colour)
+  document.addEventListener('error', (e) => {
+    const img = e.target as HTMLElement;
+    if (!(img instanceof HTMLImageElement) || !img.classList.contains('sb-bdi')) return;
+    const sp = document.createElement('span');
+    sp.className = img.className.replace('sb-bdi', '').trim();
+    sp.style.setProperty('--tc', img.dataset.tc ?? '#3a434c');
+    sp.setAttribute('aria-hidden', 'true');
+    sp.textContent = img.dataset.abbr ?? '';
+    img.replaceWith(sp);
+  }, true);
   settleBets();
   // the menu's sport counts and live badge come from the board
   void loadBoard().then(() => c.renderNav());

@@ -179,9 +179,11 @@ export class OpticFeed {
         for (const [id, r] of this.fx) if (!seen.has(id) && Date.parse(r.start_date) < t - 36 * 3_600_000) this.fx.delete(id);
       }
       const all = [...this.fx.values()];
-      const soon = all.filter((r) => r.has_odds !== false && Date.parse(r.start_date) < t + 48 * 3_600_000);
+      // prices for the next 7 days: live games every pass, the next two days every minute, further out every 3 minutes
+      const soon = all.filter((r) => r.has_odds !== false && Date.parse(r.start_date) < t + 7 * 24 * 3_600_000);
       const live = soon.filter((r) => this.statusOf(r) === 'live');
-      const stale = soon.filter((r) => (this.main.get(String(r.id))?.at ?? 0) < t - (this.statusOf(r) === 'live' ? 10_000 : 60_000));
+      const every = (r: Raw) => (this.statusOf(r) === 'live' ? 10_000 : Date.parse(r.start_date) < t + 48 * 3_600_000 ? 60_000 : 180_000);
+      const stale = soon.filter((r) => (this.main.get(String(r.id))?.at ?? 0) < t - every(r)).slice(0, 150);
       if (stale.length) {
         const rows = await this.oddsFor(stale.map((r) => String(r.id)), MAIN_MARKETS);
         const by = new Map<string, Raw[]>();

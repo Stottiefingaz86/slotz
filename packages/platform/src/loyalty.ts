@@ -111,7 +111,7 @@ export type MissionKind =
   /** add a mobile number to the account (done once, counts whichever day it's claimed) */
   | { type: 'mobile' };
 
-export type GameKind = 'slots' | 'originals' | 'scratch';
+export type GameKind = 'slots' | 'originals' | 'scratch' | 'sports';
 
 /** a spins reward that plays on any slot that takes free spins */
 export const ANY_SLOT = 'any';

@@ -152,7 +152,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['traffic', 'Traffic & links', 'globe'], ['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['emailresults', 'Email results', 'reports'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['raf', 'Refer-A-Friend', 'players'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
-  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports, coming soon: who’s waiting, and the OpticOdds feed', pages: [['sportswait', 'Waitlist', 'players'], ['sportsfeed', 'Odds feed', 'pulse']] },
+  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports: how the book is doing, who’s waiting, and the OpticOdds feed', pages: [['sportsperf', 'Performance', 'chart'], ['sportswait', 'Waitlist', 'players'], ['sportsfeed', 'Odds feed', 'pulse']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['launches', 'Launches', 'bolt'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -928,6 +928,56 @@ async function visitorsPage() {
     clearTimeout(qt);
     qt = window.setTimeout(() => ((vsQ = (e.target as HTMLInputElement).value), void visitorsPage().then(() => { const i = document.querySelector<HTMLInputElement>('[data-vsq]'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); })), 400);
   });
+}
+
+// ---------------------------------------------------------------- Sports → Performance
+/** the sportsbook's numbers: handle, payouts, GGR and hold; open bets and liability; by sport, league and market;
+ *  the biggest games, wins and open bets. Test accounts are left out unless asked for (in the demo, they're all there is) */
+let spDays = 30;
+let spTests = true;
+async function sportsPerfPage() {
+  title('Sports performance');
+  type Row = { key: string; name: string; bets: number; handle: number; paid: number; ggr: number; hold: number; open: number; liability: number };
+  type Bet = { id: string; player: string; playerId: string; at: number; status: string; legs: number; title: string; match: string; stake: number; paid: number; toWin: number; dec: number };
+  type S = { totals: Record<string, number>; bySport: Row[]; byLeague: Row[]; byMarket: Row[]; games: Row[]; biggestWins: Bet[]; openBets: Bet[]; latest: Bet[] };
+  const r = await call<S>('sportsStats', { days: spDays, tests: spTests });
+  const t = r.totals;
+  const d = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const sg = (n: number) => `<b class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : ''}${d(Math.abs(n))}</b>`;
+  const rows = (xs: Row[], what: string) => xs.length
+    ? `<table class="tbl"><thead><tr><th>${what}</th><th class="num">Bets</th><th class="num">Handle</th><th class="num">Paid</th><th class="num">GGR</th><th class="num">Hold</th><th class="num">Open</th><th class="num">Liability</th></tr></thead><tbody>${xs.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td class="num">${num(x.bets)}</td><td class="num">${d(x.handle)}</td><td class="num">${d(x.paid)}</td><td class="num">${sg(x.ggr)}</td><td class="num">${x.handle ? `${x.hold}%` : '<span class="muted">—</span>'}</td><td class="num">${num(x.open)}</td><td class="num">${x.liability ? d(x.liability) : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty small">No sports bets in this period.</div>';
+  const STATUS: Record<string, string> = { open: 'Open', won: 'Won', lost: 'Lost', push: 'Push', cashout: 'Cashed out', void: 'Void' };
+  const bets = (xs: Bet[], open = false) => xs.length
+    ? `<table class="tbl" data-paged="10"><thead><tr><th>Player</th><th>Bet</th><th>Placed</th><th class="num">Stake</th><th class="num">${open ? 'Could pay' : 'Paid'}</th><th>Status</th></tr></thead><tbody>${xs.map((b) => `<tr><td><a href="#/players/${encodeURIComponent(b.playerId)}"><b>${esc(b.player)}</b></a></td><td><b>${esc(b.title)}</b><div class="muted small">${esc(b.match)}</div></td><td class="nowrap muted">${dateTime(b.at)}</td><td class="num">${d(b.stake)}</td><td class="num">${d(open ? b.toWin : b.paid)}</td><td><span class="tag">${STATUS[b.status] ?? esc(b.status)}</span></td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty small">Nothing here yet.</div>';
+  page(`
+    <div class="page-h"><p class="muted">How the sportsbook is doing. <b>Handle</b> is what was staked; <b>GGR</b> is settled stakes less what was paid back; <b>hold</b> is GGR as a share of settled stakes. <b>Liability</b> is what open bets would pay if they all won. Sports bets also count toward rakeback, the Daily Race, raffle tickets, VIP progress and missions, like casino bets.</p></div>
+    <div class="toolbar"><div class="seg">${[[1, 'Today'], [7, '7 days'], [30, '30 days'], [365, '12 months']].map(([k, l]) => `<button type="button" data-spd="${k}" class="${k === spDays ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label class="chk"><input type="checkbox" data-spt ${spTests ? 'checked' : ''}> Include test accounts</label></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Handle</span><b>${d(t.handle!)}</b><span class="delta muted">${num(t.bets!)} bets · ${num(t.players!)} players</span></div>
+      <div class="kpi"><span>GGR</span>${sg(t.ggr!)}<span class="delta muted">paid back ${d(t.payouts!)}</span></div>
+      <div class="kpi"><span>Hold</span><b>${t.settledHandle ? `${t.hold}%` : '—'}</b><span class="delta muted">on ${d(t.settledHandle!)} settled</span></div>
+      <div class="kpi"><span>Liability</span><b>${d(t.liability!)}</b><span class="delta muted">${num(t.open!)} open bets · ${d(t.openStake!)} staked</span></div>
+    </section>
+    <section class="kpis four">
+      <div class="kpi"><span>Average stake</span><b>${d(t.avgStake!)}</b><span class="delta muted">&nbsp;</span></div>
+      <div class="kpi"><span>Won / lost</span><b>${num(t.won!)} / ${num(t.lost!)}</b><span class="delta muted">settled bets</span></div>
+      <div class="kpi"><span>Cash outs</span><b>${num(t.cashouts!)}</b><span class="delta muted">${d(t.cashoutPaid!)} paid</span></div>
+      <div class="kpi"><span>Parlays · live</span><b>${t.parlayShare}% · ${t.liveShare}%</b><span class="delta muted">share of bets</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Biggest games</h2><span class="muted small">By handle and open liability</span></div>${rows(r.games, 'Game')}</div>
+    <section class="cols2">
+      <div class="card"><div class="card-h"><h2>By sport</h2></div>${rows(r.bySport, 'Sport')}</div>
+      <div class="card"><div class="card-h"><h2>By market</h2></div>${rows(r.byMarket, 'Market')}</div>
+    </section>
+    <div class="card"><div class="card-h"><h2>By league</h2></div>${rows(r.byLeague, 'League')}</div>
+    <div class="card"><div class="card-h"><h2>Open bets</h2><span class="muted small">Biggest liability first</span></div>${bets(r.openBets, true)}</div>
+    <div class="card"><div class="card-h"><h2>Biggest wins</h2><span class="muted small">Winnings, cash outs included</span></div>${bets(r.biggestWins)}</div>
+    <div class="card"><div class="card-h"><h2>Latest bets</h2></div>${bets(r.latest)}</div>`);
+  $$('[data-spd]').forEach((b) => b.addEventListener('click', () => ((spDays = Number(b.dataset.spd)), void sportsPerfPage())));
+  document.querySelector<HTMLInputElement>('[data-spt]')?.addEventListener('change', (e) => ((spTests = (e.target as HTMLInputElement).checked), void sportsPerfPage()));
 }
 
 // ---------------------------------------------------------------- Sports → Odds feed
@@ -2523,6 +2573,7 @@ async function route() {
     else if (page === 'emailresults') await emailResultsPage();
     else if (page === 'traffic') await trafficPage();
     else if (page === 'raf') await rafPage();
+    else if (page === 'sportsperf') await sportsPerfPage();
     else if (page === 'sportswait') await sportsWaitPage();
     else if (page === 'sportsfeed') await sportsFeedPage();
     else if (page === 'visitors') await visitorsPage();
@@ -3742,7 +3793,7 @@ let walletAll = false;
 type ProfileView = Awaited<ReturnType<import('../../../packages/platform/src/platform.js').Platform['profile']>>;
 /** what an audit entry on a player means, in plain words */
 const P_ACTIONS: Record<string, string> = {
-  'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.sportsTestOn': 'Sports test account on', 'player.sportsTestOff': 'Sports test account off', 'sports.bet': 'Sports bet', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit', 'wallet.deposit': 'Deposit',
+  'player.register': 'Signed up', 'player.createTest': 'Test account created', 'player.testOn': 'Marked as a test account', 'player.testOff': 'No longer a test account', 'player.sportsTestOn': 'Sports test account on', 'player.sportsTestOff': 'Sports test account off', 'sports.bet': 'Sports bet', 'player.verify': 'Confirmed their email', 'wallet.testDeposit': 'Test deposit', 'wallet.deposit': 'Deposit',
   'wallet.adjust': 'Balance adjusted', 'player.break': 'Took a break', 'player.breakEnded': 'Break ended early', 'player.gift': 'Gift given', 'player.message': 'Message sent', 'player.block': 'Blocked', 'player.unblock': 'Unblocked', 'player.note': 'Note added', 'player.tags': 'Tags changed',
   'player.kyc': 'KYC changed', 'profile.rebuild': 'Profile rebuilt from history',
   'player.tfaOn': 'Turned on two-factor', 'player.tfaOff': 'Turned off two-factor', 'player.unlock': 'Sign-in lock lifted', 'player.resetTfa': 'Two-factor removed by staff',
@@ -3977,6 +4028,7 @@ async function playerPage(id: string, tab = 'overview') {
         ${can('admins:write') && !p.deletedAt ? secRow('Delete player', 'Remove them from the back office, e.g. a test account. Their details are erased; money and play records stay, without a name. Their balance must be $0.', '<button class="btn ghost sm danger-t" data-pdel>Delete</button>') : ''}
         ${secRow('Email', p.email ? `${esc(p.email)} · ${d.security.verified ? 'confirmed' : 'not confirmed'}` : 'Visitor without an account.', '')}
         ${secRow('Mobile number', (p as Player & { phone?: string; phoneAt?: number }).phone ? `${esc((p as Player & { phone?: string }).phone!)}${(p as Player & { phoneAt?: number }).phoneAt ? ` · added ${ago((p as Player & { phoneAt?: number }).phoneAt!)}` : ''}` : 'Not added yet. Players are asked for it in their account (with a gift, if one is set in Promotions).', '')}
+        ${p.email ? secRow('Test account', p.test ? 'On: a staff test account. Left out of reports, leaderboards and marketing emails; can bet real balance in the Sports demo.' : 'Off: a real player.', canW ? `<button class="btn ${p.test ? 'ghost' : 'gold'} sm" data-playertest>${p.test ? 'Turn off' : 'Turn on'}</button>` : '') : ''}
         ${p.email ? secRow('Sports test account', p.test ? 'On: a staff test account, so it can bet its real balance in the Sports demo.' : (p as Player & { sportsTest?: boolean }).sportsTest ? 'On: can bet their real balance in the Sports demo (the PIN-gated sportsbook on the live site). Sports bets count toward races, raffle, VIP and missions like casino bets.' : 'Off: can open the Sports demo with the PIN but can’t place bets. Turn on to let them bet their real balance on the test games.', canW && !p.test ? `<button class="btn ${(p as Player & { sportsTest?: boolean }).sportsTest ? 'ghost' : 'gold'} sm" data-sportstest>${(p as Player & { sportsTest?: boolean }).sportsTest ? 'Turn off' : 'Turn on'}</button>` : '') : ''}
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
       </div>
@@ -4095,6 +4147,15 @@ async function playerPage(id: string, tab = 'overview') {
   if (msgBox) void call<{ at: number; title: string; body: string; channels: string[]; by: string; email?: { status: string } }[]>('playerMessages', { id }).then((rows) => {
     msgBox.innerHTML = rows.length ? `<ul class="p3-notes">${rows.map((r) => `<li><small class="muted">${esc(r.by)} · ${dateTime(r.at)} · ${r.channels.map((c) => (c === 'site' ? 'On the site' : `Email${r.email?.status === 'queued' ? ' (queued)' : r.email?.status === 'failed' ? ' (didn’t send)' : r.email?.status === 'no-email' ? ' (no address)' : ''}`)).join(' + ')}</small><p><b>${esc(r.title)}</b><br>${esc(r.body)}</p></li>`).join('')}</ul>` : '<div class="empty small">No messages sent yet.</div>';
   }).catch(() => (msgBox.innerHTML = '<div class="empty small">Couldn’t load messages.</div>'));
+  $('[data-playertest]')?.addEventListener('click', async () => {
+    try {
+      await call('setPlayerTest', { id, on: !p.test });
+      toast(!p.test ? 'Marked as a test account' : 'Back to a real player', 'ok');
+      void playerPage(id, tab);
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
   $('[data-sportstest]')?.addEventListener('click', async () => {
     const on = !(p as Player & { sportsTest?: boolean }).sportsTest;
     try {

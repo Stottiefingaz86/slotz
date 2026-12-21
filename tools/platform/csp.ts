@@ -28,7 +28,7 @@ for (const file of htmlFiles(dist)) {
     `script-src 'self' ${hashes.join(' ')} ${TURNSTILE}`.replace(/\s+/g, ' ').trim(),
     // styles: our own files, plus the inline styles the pages set as they render
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://cdn.opticodds.com",
     "font-src 'self' data:",
     "media-src 'self' data: blob:",
     `connect-src 'self' ${TURNSTILE} https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://*.ingest.us.sentry.io`,

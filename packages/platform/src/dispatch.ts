@@ -325,6 +325,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
     const op = await p.operator(player.operatorId);
     return { player: safePlayer(player), walletMode: op.walletMode, balance, stats: { rounds: real.length, stake, win, net: win - stake, best: real.reduce((m, r) => Math.max(m, r.payoutX), 0) }, rounds: rounds.slice(0, 100) };
   }),
+  setPlayerTest: A('players:write', (p, a, c) => p.setPlayerTest(String(a.id ?? ''), !!a.on, c.user!.email)),
+  sportsStats: A('read', (p, a) => p.sportsStats({ days: Number(a.days) || undefined, tests: !!a.tests })),
   setSportsTest: A('players:write', (p, a, c) => p.setSportsTest(String(a.id ?? ''), !!a.on, c.user!.email)),
   createTestPlayer: A('players:write', async (p, a, c) => {
     const r = await p.registerPlayer(String(a.operatorId ?? HOUSE), { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined, test: true }, c.user!.email);
