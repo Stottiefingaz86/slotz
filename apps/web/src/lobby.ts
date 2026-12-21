@@ -1,7 +1,7 @@
 import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
-import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareLevel, shareWin, slipCountBadge, slipHas } from './panel.js';
+import { closePanel, flag, initPanel, onlineBadge, openPanel, openSlip, panelOpen, shareLevel, shareWin, slipCountBadge, slipHas } from './panel.js';
 import { initSecurity, loadSecurity, mountHumanCheck, passkeyError, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
@@ -604,7 +604,7 @@ function shell() {
     </div>
     <div class="rw-pop" data-rw-pop hidden></div>
     <div class="hpop" data-hpop hidden></div>
-    <div class="xpm" data-xpm hidden role="menu"><button data-xp-open="chat" role="menuitem">${svg('chat')}<span>Chat</span>${onlineBadge()}</button><button data-xp-open="foryou" role="menuitem">${svg('fire')}<span>For You</span></button><button data-xp-open="slip" role="menuitem">${svg('bets')}<span>Betslip</span>${slipCountBadge()}</button></div>
+    <div class="xpm" data-xpm hidden role="menu"><button data-xp-open="chat" role="menuitem">${svg('chat')}<span>Chat</span>${onlineBadge()}</button><button data-xp-open="foryou" role="menuitem">${svg('fire')}<span>For You</span></button><button data-bs-open role="menuitem">${svg('bets')}<span>Betslip</span>${slipCountBadge()}</button></div>
   </header>
   <aside class="side" data-sidebar>
     <div class="sn-top">
@@ -634,9 +634,10 @@ function shell() {
     <section class="seo" data-seo hidden></section>
     <footer class="foot" data-foot></footer>
   </main>
+  <button class="bs-bar" data-bs-open hidden>${svg('bets')}<span>Betslip</span>${slipCountBadge()}</button>
   <nav class="mnav" aria-label="Quick menu">
     <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('slots')}</button><button data-nav-sports aria-label="Sports">${svg('sports')}</button></div>
-    <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-chat" data-xp-open="chat" aria-label="Chat">${svg('chat')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
+    <div class="mpill"><button class="mp-slip" data-bs-open aria-label="Betslip" hidden>${svg('bets')}${slipCountBadge()}</button><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-chat" data-xp-open="chat" aria-label="Chat">${svg('chat')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
 
@@ -1929,6 +1930,14 @@ const SP_SPORTS: [icon: string, name: string, hue: string][] = [
   ['mma', 'MMA', '#f87171'], ['tennis', 'Tennis', '#d9f99d'], ['motorsport', 'Racing', '#facc15'], ['esports', 'Esports', '#c4b5fd'], ['cricket', 'Cricket', '#86efac'],
 ];
 let sportsState: { waiting: number; me: boolean } | null = null;
+/** an American football field from above (120 × 53⅓ yards), drawn faint behind the banner */
+function spField() {
+  const l: string[] = ['<rect x="2" y="2" width="1196" height="529" class="e"/>', '<rect x="0" y="0" width="100" height="533" class="ez"/><rect x="1100" y="0" width="100" height="533" class="ez"/>'];
+  for (let k = 0; k <= 20; k++) l.push(`<path d="M${100 + k * 50} 0V533" class="${k % 2 ? 'y5' : 'y'}"/>`);
+  for (let k = 1; k < 100; k++) l.push(`<path d="M${100 + k * 10} 196v8M${100 + k * 10} 329v8" class="h"/>`);
+  [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach((n, i) => l.push(`<text x="${200 + i * 100}" y="70">${n}</text><text x="${200 + i * 100}" y="480">${n}</text>`));
+  return `<svg class="sp-fld" viewBox="0 0 1200 533" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${l.join('')}</svg>`;
+}
 function spCta() {
   const s = sportsState;
   if (s?.me) return `<span class="sp-listed">${svg('check')}You’re on the list</span>`;
@@ -1939,12 +1948,11 @@ function spCta() {
  *  nothing here pretends to be live. The banner's right side is the sports themselves */
 function sportsPage() {
   return `<section class="pr sp-page">
-    <h1 class="pr-h">Sports</h1>
-    <div class="pr-lead3 sp-lead foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>
+    <div class="pr-lead3 sp-lead foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i>${spField()}
       <div class="pl3-t">
         <span class="gbn-badge k-popular pl3-badge">${svg('sports')}Coming soon</span>
-        <h2>Every game is a market</h2>
-        <p>Live prices on every play. Cash out any time. Rakeback on every bet.</p>
+        <h2>Raw Sports</h2>
+        <p>Every game is a market. Live prices on every play, cash out any time, rakeback on every bet.</p>
         <div class="pl3-acts" data-sp-cta>${spCta()}</div>
       </div>
       <div class="sp-grid" aria-label="The sports">${SP_SPORTS.map(([ic, n, hue]) => `<div class="sp-tile" style="--h:${hue}"><i class="sp-ti">${svg(ic)}</i><b>${esc(n)}</b></div>`).join('')}</div>
@@ -2413,7 +2421,8 @@ function syncHero() {
 /** banners follow the page: Home has its own list, Casino (and every other page) the Casino list; null lists are automatic */
 let bannerKey = '';
 function syncBanners() {
-  const k = state.view === 'start' ? 'home' : 'casino';
+  // Sports shows the Home banners above its own Coming soon banner
+  const k = state.view === 'start' || state.view === 'sports' ? 'home' : 'casino';
   if (k !== bannerKey) renderPromos();
 }
 /** a banner from the back office: a game (its promo art) or one of our own (art, words and where it leads) */
@@ -2497,7 +2506,7 @@ function welcomeBanner(b: Banner): Banner {
   return { ...b, title: `${welcome.count} ${wWord(welcome)}`, sub: `On ${g?.name ?? welcome.gameName} with your first $${welcome.minUsd} deposit`, image: g?.promo ?? b.image };
 }
 function renderPromos() {
-  bannerKey = state.view === 'start' ? 'home' : 'casino';
+  bannerKey = state.view === 'start' || state.view === 'sports' ? 'home' : 'casino';
   const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => welcomeBanner(b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
     $('[data-promos]').hidden = !set.some((b) => b.on) && !boostsNow().length;
@@ -2756,7 +2765,7 @@ function renderRewards() {
   const tabs = `<div class="rw-tabs" role="tablist">
       <button role="tab" data-rw-tab="rewards" aria-selected="${rwTab === 'rewards'}">Rewards${ready ? `<small>${ready}</small>` : ''}</button>
       <button role="tab" data-rw-tab="prizes" aria-selected="${rwTab === 'prizes'}" ${nPrizes ? '' : 'disabled'}>Your prizes${nPrizes ? `<small>${nPrizes}</small>` : ''}</button>
-      <button class="rw-promo" data-rw-promos aria-label="Promotions" title="Promotions">${svg('promos')}</button>
+      <button class="rw-promo" data-rw-promos>Promotions</button>
     </div>`;
   const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
   // free spins waiting to be played: one tap launches the game and they're used automatically
@@ -2980,6 +2989,9 @@ function syncDock() {
   seg.dataset.at = String(at);
   seg.classList.toggle('none', at < 0);
   seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === at));
+  // on Sports, the Betslip sits in the dock, left of Rewards; on desktop, a Betslip bar at the bottom centre
+  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', state.view !== 'sports');
+  document.querySelector('.bs-bar')?.toggleAttribute('hidden', state.view !== 'sports');
 }
 // ------------------------------------------------------------------ Home: the landing page
 /** game themes for the home page's theme picker; a theme is a rule, so new games join by themselves */
@@ -3808,6 +3820,9 @@ function casinoTours() {
 function renderContent() {
   // the activity feed sits under every page but Sports (no bets to show there yet)
   document.querySelector<HTMLElement>('[data-feed]')?.toggleAttribute('hidden', content.feed?.on === false || state.view === 'sports');
+  // the Betslip's way in (the dock icon, the desktop bar) shows on Sports
+  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', state.view !== 'sports');
+  document.querySelector('.bs-bar')?.toggleAttribute('hidden', state.view !== 'sports');
   // a new page always opens at the top
   if (state.view !== shownView) {
     if (goingBack) goingBack = false;
@@ -3843,6 +3858,7 @@ function renderContent() {
   $$('.ptabs [data-view-tab]').forEach((b) => b.classList.toggle('on', !q && b.dataset.viewTab === state.view));
   // the pill for this page in view (the bar scrolls sideways)
   requestAnimationFrame(() => document.querySelector('.ptabs .on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' as ScrollBehavior }));
+  document.body.classList.toggle('page-sports', !q && state.view === 'sports');
   document.body.classList.toggle('page-vip', !q && (state.view === 'sports' || state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
   if (!q && state.view === 'settings') {
     document.body.classList.add('page-vip');
@@ -6565,6 +6581,11 @@ async function boot() {
       $('[data-hpop]').hidden = true;
       syncHeaderPop();
     }
+    if (t.closest('[data-bs-open]')) {
+      xm.hidden = true;
+      setSide(false);
+      return openSlip();
+    }
     if (t.closest('[data-xp-menu]')) {
       // phones: straight into the drawer (its tabs switch between Chat and For You)
       if (innerWidth < 768) {
@@ -6584,7 +6605,7 @@ async function boot() {
     const xo = t.closest<HTMLElement>('[data-xp-open]');
     if (xo) {
       xm.hidden = true;
-      return openPanel(xo.dataset.xpOpen as 'chat' | 'foryou' | 'slip');
+      return openPanel(xo.dataset.xpOpen as 'chat' | 'foryou');
     }
     const rp = t.closest<HTMLElement>('[data-ac-replay]');
     if (rp) return void myRoundModal(rp.dataset.acReplay!);

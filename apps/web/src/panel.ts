@@ -53,7 +53,7 @@ export interface PanelCtx {
 }
 let c: PanelCtx;
 let el: HTMLElement;
-let tab: 'chat' | 'foryou' | 'slip' = 'chat';
+let tab: 'chat' | 'foryou' = 'chat';
 
 // ------------------------------------------------------------------ the betslip
 /** a pick on a market. Sports is coming soon: picks can be made and the slip shows what they'd pay, but no bet can be
@@ -75,12 +75,88 @@ export function togglePick(p: SlipPick) {
   if (slipHas(p.id)) slip = slip.filter((x) => x.id !== p.id);
   else slip = [...slip.filter((x) => x.group !== p.group), p];
   syncSlip();
-  if (slip.length && (el.hidden || tab !== 'slip')) return openPanel('slip');
-  if (!el.hidden && tab === 'slip') render();
+  if (slip.length) openSlip();
+  else paintSlip();
+}
+/* The betslip is its own drawer (the Design Agent V5 slip): on phones a bottom sheet over a dimmed page, with a grip to
+   drag it down; on desktop a 375px card docked at the bottom centre, opened from the Betslip bar on Sports */
+let bs: HTMLElement | null = null;
+function slipRoot() {
+  if (bs) return bs;
+  bs = document.createElement('div');
+  bs.className = 'bs-root';
+  bs.hidden = true;
+  bs.innerHTML = `<button type="button" class="bs-back" data-bs-close aria-label="Close betslip"></button>
+    <aside class="bs-sheet" role="dialog" aria-modal="true" aria-label="Betslip">
+      <div class="bs-grip" data-bs-grip aria-hidden="true"><span></span></div>
+      <header class="bs-h"><b>Betslip</b>${slipCountBadge()}<button type="button" class="bs-close" data-bs-close aria-label="Close">${c.svg('close')}</button></header>
+      <div class="bs-body" data-bs-body></div>
+    </aside>`;
+  document.body.appendChild(bs);
+  bs.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-bs-close]')) return closeSlip();
+    const bx = t.closest<HTMLElement>('[data-bs-x]');
+    if (bx) {
+      slip = slip.filter((x) => x.id !== bx.dataset.bsX);
+      syncSlip();
+      return paintSlip();
+    }
+    if (t.closest('[data-bs-clear]')) {
+      slip = [];
+      syncSlip();
+      return paintSlip();
+    }
+    const go = t.closest<HTMLElement>('[data-xc-go]');
+    if (go) {
+      closeSlip();
+      c.go(go.dataset.xcGo!);
+    }
+  });
+  // phones: drag the grip down to close
+  const sheet = bs.querySelector<HTMLElement>('.bs-sheet')!;
+  let y0 = 0;
+  let dy = 0;
+  bs.querySelector('[data-bs-grip]')!.addEventListener('touchstart', (e) => {
+    y0 = (e as TouchEvent).touches[0]!.clientY;
+    dy = 0;
+    sheet.style.transition = 'none';
+  }, { passive: true });
+  bs.querySelector('[data-bs-grip]')!.addEventListener('touchmove', (e) => {
+    dy = Math.max(0, (e as TouchEvent).touches[0]!.clientY - y0);
+    sheet.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  bs.querySelector('[data-bs-grip]')!.addEventListener('touchend', () => {
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    if (dy > 90) closeSlip();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && bs && !bs.hidden) closeSlip();
+  });
+  return bs;
+}
+function paintSlip() {
+  if (!bs || bs.hidden) return;
+  bs.querySelector<HTMLElement>('[data-bs-body]')!.innerHTML = slipHtml();
+}
+export function openSlip() {
+  const r = slipRoot();
+  if (!el.hidden) closePanel();
+  r.hidden = false;
+  paintSlip();
+  document.body.classList.add('bs-open');
+  requestAnimationFrame(() => r.classList.add('in'));
+}
+export function closeSlip() {
+  if (!bs) return;
+  bs.classList.remove('in');
+  document.body.classList.remove('bs-open');
+  setTimeout(() => bs && !bs.classList.contains('in') && (bs.hidden = true), 260);
 }
 function slipHtml() {
   if (!slip.length)
-    return `<div class="bs-empty">${c.svg('bets')}<b>Your betslip is empty</b><span>Tap a price on any market and it lands here.</span><button type="button" class="bs-go" data-xc-go="sports">Go to Sports</button></div>`;
+    return `<div class="bs-empty">${c.svg('bets')}<b>Your betslip is empty</b><span>Sports betting opens soon. Your picks will land here.</span></div>`;
   // what $10 would pay: a winning contract pays $1, so $10 at 59¢ buys 16.9 of them; a combo multiplies through
   const pays = 10 / slip.reduce((m, p) => m * (p.cents / 100), 1);
   return `<div class="bs">
@@ -180,10 +256,10 @@ export function initPanel(ctx: PanelCtx) {
   el = document.createElement('aside');
   el.className = 'xp';
   el.hidden = true;
-  el.setAttribute('aria-label', 'Chat, For You and Betslip');
+  el.setAttribute('aria-label', 'Chat and For You');
   document.body.appendChild(el);
   el.innerHTML = `<header class="xp-h">
-      <div class="xp-seg" role="tablist"><button data-xp-tab="chat">Chat</button><button data-xp-tab="foryou">For You</button><button data-xp-tab="slip">Betslip${slipCountBadge()}</button></div>
+      <div class="xp-seg" role="tablist"><button data-xp-tab="chat">Chat</button><button data-xp-tab="foryou">For You</button></div>
       <div class="xc-room" data-xc-roombox></div>
       <button class="xp-x" data-xp-close aria-label="Close">${c.svg('close')}</button>
     </header>
@@ -208,7 +284,7 @@ export function initPanel(ctx: PanelCtx) {
     }, 4000);
 }
 
-export function openPanel(which: 'chat' | 'foryou' | 'slip') {
+export function openPanel(which: 'chat' | 'foryou') {
   if (which === 'foryou' && !c.signedIn()) return c.signUp();
   tab = which;
   if (which === 'chat') {
@@ -234,7 +310,7 @@ function render() {
   el.querySelectorAll<HTMLElement>('[data-xp-tab]').forEach((b) => b.classList.toggle('on', b.dataset.xpTab === tab));
   el.querySelector<HTMLElement>('[data-xc-roombox]')!.innerHTML = tab === 'chat' ? roomPicker() : '';
   const body = el.querySelector<HTMLElement>('[data-xp-body]')!;
-  body.innerHTML = tab === 'chat' ? chatHtml() : tab === 'slip' ? slipHtml() : forYouHtml();
+  body.innerHTML = tab === 'chat' ? chatHtml() : forYouHtml();
   if (tab === 'chat') {
     const list = body.querySelector<HTMLElement>('[data-xc-list]')!;
     for (const m of history) list.appendChild(m.cloneNode(true));
@@ -704,17 +780,6 @@ async function onClick(e: Event) {
     return render();
   }
   if (t.closest('[data-xc-paused]')) return resume();
-  const bx = t.closest<HTMLElement>('[data-bs-x]');
-  if (bx) {
-    slip = slip.filter((x) => x.id !== bx.dataset.bsX);
-    syncSlip();
-    return render();
-  }
-  if (t.closest('[data-bs-clear]')) {
-    slip = [];
-    syncSlip();
-    return render();
-  }
   const play = t.closest<HTMLElement>('[data-xc-play]');
   const go = t.closest<HTMLElement>('[data-xc-go]');
   // on phones the panel covers the page: get out of the way when you pick something

@@ -6618,3 +6618,65 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
   .sp-lead > .sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; padding: 0 22px 22px; }
   .sp-lead .sp-tile { flex-direction: row; justify-content: flex-start; padding: 10px 12px; text-align: left; }
 }
+
+/* the faded field behind the Sports banner: flat, from above, strongest behind the sports and gone behind the words */
+.sp-fld { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 25%, #000 70%); mask-image: linear-gradient(90deg, transparent 25%, #000 70%); }
+.sp-fld .e { fill: none; stroke: rgba(255, 255, 255, 0.09); stroke-width: 3; }
+.sp-fld .ez { fill: rgba(67, 224, 127, 0.035); }
+.sp-fld .y { stroke: rgba(255, 255, 255, 0.08); stroke-width: 2.5; }
+.sp-fld .y5 { stroke: rgba(255, 255, 255, 0.045); stroke-width: 1.5; }
+.sp-fld .h { stroke: rgba(255, 255, 255, 0.05); stroke-width: 1.5; }
+.sp-fld text { fill: rgba(255, 255, 255, 0.07); font: 800 44px/1 'Barlow Condensed', 'Montserrat Variable', sans-serif; text-anchor: middle; dominant-baseline: middle; }
+.sp-lead > .pl3-t, .sp-lead > .sp-grid { z-index: 2; }
+@media (max-width: 900px) { .sp-fld { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 80%); mask-image: linear-gradient(180deg, transparent 30%, #000 80%); } }
+/* tile names fit ("Basketball") */
+.sp-lead .sp-tile { padding: 14px 4px; }
+.sp-lead .sp-tile b { font-size: 12.5px; text-overflow: clip; }
+/* the dock's Betslip (on Sports), with its count */
+.mnav .mp-slip { position: relative; }
+.mnav .mp-slip[hidden] { display: none !important; }
+.mnav .mp-slip .bs-n { position: absolute; top: 1px; right: -1px; margin: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+@media (max-width: 380px) { .mnav:has(.mp-slip:not([hidden])) .mpill:not(.mp-seg) button { width: 38px !important; } }
+.sp-lead > .sp-fld { position: absolute !important; z-index: 0 !important; }
+.xp-title { font-size: 17px; font-weight: 800; color: var(--text); padding-left: 6px; }
+.xp-title[hidden], .xp-seg[hidden] { display: none !important; }
+
+/* ---------------- the Betslip drawer (the Design Agent V5 slip): phones, a bottom sheet over a dimmed page with a grip;
+   desktop, a 375px card docked at the bottom centre, opened from the Betslip bar on Sports */
+.bs-root { position: fixed; inset: 0; z-index: 130; pointer-events: none; }
+.bs-root[hidden] { display: none; }
+.bs-back { position: absolute; inset: 0; border: 0; background: rgba(0, 0, 0, 0.6); opacity: 0; transition: opacity 240ms; pointer-events: auto; }
+.bs-root.in .bs-back { opacity: 1; }
+.bs-sheet { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-height: min(85dvh, 680px); min-height: 320px; border-radius: 16px 16px 0 0; background: #1a1f24;
+  box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06); transform: translateY(100%); transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1); pointer-events: auto; }
+.bs-root.in .bs-sheet { transform: none; }
+.bs-grip { display: flex; justify-content: center; padding: 10px 0 4px; cursor: grab; touch-action: none; }
+.bs-grip span { width: 40px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+.bs-h { display: flex; align-items: center; gap: 8px; padding: 6px 12px 10px 18px; }
+.bs-h > b { font-size: 17px; font-weight: 800; color: var(--text); }
+.bs-h .bs-n { margin-left: 0; }
+.bs-close { margin-left: auto; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #242b32; color: #c5ccd3; }
+.bs-close:hover { background: #2e363e; color: #fff; }
+.bs-close .ic { width: 16px; height: 16px; }
+.bs-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+@media (min-width: 768px) {
+  .bs-back { display: none; }
+  .bs-sheet { left: 50%; right: auto; width: 375px; margin-left: -187.5px; bottom: 0; max-height: min(70vh, 620px); }
+  .bs-grip { display: none; }
+  .bs-h { padding-top: 14px; }
+}
+/* desktop: the Betslip bar at the bottom centre on Sports (the V5 Selections bar) */
+.bs-bar { position: fixed; left: 50%; bottom: 24px; z-index: 110; transform: translateX(-50%); display: none; align-items: center; gap: 10px; height: 48px; padding: 0 18px; border-radius: 12px;
+  background: #20262c; color: var(--text); font-size: 14.5px; font-weight: 800; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.bs-bar .ic { width: 18px; height: 18px; }
+.bs-bar .bs-n { margin-left: 2px; }
+.bs-bar:hover { background: #283038; }
+@media (min-width: 768px) { .bs-bar:not([hidden]) { display: inline-flex; } body.bs-open .bs-bar { opacity: 0; pointer-events: none; } }
+@media (prefers-reduced-motion: reduce) { .bs-sheet, .bs-back { transition: none; } }
+/* Rewards pop-up: Promotions is a plain text tab like the others (it opens the page) */
+.rw-tabs .rw-promo, .rw-tabs .rw-promo:hover { flex: 1; width: auto; padding: 0; background: none; color: var(--muted); border-radius: 7px; }
+.rw-tabs .rw-promo:hover { color: var(--text-2); }
+/* Sports: the Home banner carousel above the page (the rest of the casino chrome stays hidden) */
+body.page-vip.page-sports .gbn:not([hidden]) { display: block; }
+.sp-page { padding-top: 0; }
