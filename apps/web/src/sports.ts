@@ -524,7 +524,7 @@ function syncBar() {
     const parlay = parlayOk();
     const d = parlayDec();
     bar.classList.toggle('empty', !slip.length);
-    bar.innerHTML = `<em class="bs-bnote">${slip.length}</em><span>${slip.length === 1 ? 'Selection' : 'Selections'}</span>${slip.length ? `<b>${parlay ? asOdds(d) : slip.length === 1 ? odds(slip[0]!.price) : ''}</b>` : ''}`;
+    bar.innerHTML = `<em class="bs-bn">${slip.length}</em><span>${slip.length === 1 ? 'Selection' : 'Selections'}</span>${slip.length ? `<b>${parlay ? asOdds(d) : slip.length === 1 ? odds(slip[0]!.price) : ''}</b>` : ''}`;
   }
 }
 /** a new pick: the bar takes it with a small pop (the slip stays shut until it's opened) */
@@ -611,8 +611,7 @@ function gameCard(f: FeedFixture, showLeague = true) {
   const mk = (id: string) => f.markets.find((m) => m.id === id);
   const lg = leagueOf(f.league);
   const us = usStyle(f);
-  const sgp = f.status !== 'final' && f.sport !== 'mma' && f.sport !== 'esports';
-  const head = `<header class="sb-g2h">${showLeague && lg ? `<span class="sb-lg">${c.svg(SPORT_ICON[f.sport]!)}${c.esc(lg.short)}</span>` : ''}<span class="sb-g2s">${statusLine(f)}</span>${sgp ? `<button type="button" class="sb-sgp" data-view="sports/event/${c.esc(f.id)}">SGP${c.svg('chev', 'ic')}</button>` : ''}<button type="button" class="sb-more" data-view="sports/event/${c.esc(f.id)}" aria-label="All markets">${f.markets.length > 3 ? `+${f.markets.length}` : 'More'}${c.svg('chev', 'ic')}</button></header>`;
+  const head = `<header class="sb-g2h">${showLeague && lg ? `<span class="sb-lg">${c.svg(SPORT_ICON[f.sport]!)}${c.esc(lg.short)}</span>` : ''}<span class="sb-g2s">${statusLine(f)}</span><button type="button" class="sb-sgp" data-view="sports/event/${c.esc(f.id)}">More markets${c.svg('chev', 'ic')}</button></header>`;
   const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Handicap', 'Total runs': 'Total', 'Total maps': 'Maps', 'Fight winner': 'Winner', 'Match winner': 'Winner', Moneyline: 'Moneyline', Spread: 'Spread', Total: 'Total' };
   const canBuy = (m: FeedMarket) => (m.id === 'spread' || m.id === 'total') && f.status !== 'final' && f.sport !== 'esports' && f.sport !== 'mma' && !(f.sport === 'cricket' && m.id === 'spread');
   const ch = (m: FeedMarket | undefined, label?: string) => (m ? `<span class="sb-g2c">${c.esc(label ?? SHORT[m.name] ?? m.name)}${canBuy(m) ? `<button type="button" class="sb-buy2" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines" data-tip="Buy points">${UPDOWN}</button>` : ''}</span>` : '<span></span>');
