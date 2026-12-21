@@ -2489,50 +2489,36 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 }
 @keyframes sb-sheet { from { transform: translateY(100%); } }
 
-/* ==== the betslip's Free bets & boosts (Sports Packs): a row that opens to your prize tickets */
-.bs-fb { margin: 10px 0 2px; border-radius: 14px; background: #20262c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); overflow: hidden; }
-.bs-fb.using { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
-.bs-fbh { width: 100%; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 14px; border: 0; background: none; color: var(--text); font-family: inherit; cursor: pointer; }
-.bs-fbh b { font-size: 14px; font-weight: 800; }
-.bs-fbn { margin-left: auto; color: var(--muted); font-size: 12.5px; font-weight: 700; }
-.bs-fbh > .ic { width: 16px; height: 16px; color: var(--muted); transition: transform .2s; }
-.bs-fb.open .bs-fbh > .ic { transform: rotate(180deg); }
-.bs-fbi { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: linear-gradient(115deg, #eef1f5, #c9d0d8); color: #14181c; }
-.bs-fbi svg { width: 15px; height: 15px; }
-.bs-fbb { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s cubic-bezier(.2, .8, .2, 1); }
-.bs-fb.open .bs-fbb { grid-template-rows: 1fr; }
-.bs-fbl { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 0 10px; }
-.bs-fb.open .bs-fbl { padding-bottom: 10px; }
-.bs-fbe { margin: 4px 4px 0; color: var(--muted); font-size: 13px; }
-.bs-fbmore { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border: 0; border-radius: 10px; background: #2a3138; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.bs-fbmore .ic { width: 15px; height: 15px; }
-/* a prize ticket: the bet receipt's foil stub, then what it's for */
-.fbt { --tc: #c9d3de; border-radius: 14px; overflow: hidden; background: #171b20; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); transition: opacity .2s, box-shadow .2s; }
-.fbt.t1 { --tc: #ff5fd8; } .fbt.t2 { --tc: #b79bff; } .fbt.t3 { --tc: #4cc4ff; }
-.fbt.on { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
-.fbt.off { opacity: .5; }
-.fbt-stub { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 12px; color: #12161a; background: linear-gradient(115deg, #eef1f5, #d7dce3); }
-.fbt-stub > span { position: relative; display: flex; flex-direction: column; gap: 1px; }
-.fbt-stub small { font-size: 10.5px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: rgba(18, 22, 26, .55); }
-.fbt-stub b { font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.fbt-stub em { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 999px; background: #15191d; color: #f3f5f7; font-style: normal; font-size: 11.5px; font-weight: 800; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
-.fbt-stub em i { width: 8px; height: 8px; border-radius: 50%; background: var(--tc); }
-.fbt-body { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-top: 2px dashed rgba(255, 255, 255, 0.14); }
-.fbt-body::before, .fbt-body::after { content: ''; position: absolute; top: -9px; width: 16px; height: 16px; border-radius: 50%; background: #20262c; }
-.fbt-body::before { left: -8px; } .fbt-body::after { right: -8px; }
-.fbt-art { width: 56px; height: 36px; flex: none; border-radius: 8px; overflow: hidden; background: #2a3138; }
-.fbt-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fbt-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fbt-t b { font-size: 14px; font-weight: 800; }
-.fbt-t small { color: var(--muted); font-size: 12px; font-weight: 600; }
-.fbt-use { flex: none; height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: #f0f2f4; color: #14181c; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
-.fbt.on .fbt-use { background: #2a3138; color: var(--text); }
-.fbt-use:disabled { background: #2a3138; color: var(--muted); cursor: default; }
-/* what the free bet or boost does to the slip */
-.bs-fbs { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: #20262c; font-size: 13px; }
+/* ==== the betslip's Free bets & boosts (Sports Packs): one row; it opens Your prizes */
+.bs-fb { position: relative; display: flex; align-items: center; margin: 10px 0 2px; border-radius: 14px; background: #20262c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+.bs-fb.using { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.bs-fbh { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px; border: 0; background: none; color: var(--text); font-family: inherit; cursor: pointer; }
+.bs-fbh b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-fbn { margin-left: auto; flex: none; color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.bs-fbh > .ic { width: 15px; height: 15px; color: var(--muted); flex: none; }
+.bs-fbi { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 8px; background: linear-gradient(115deg, #eef1f5, #c9d0d8); color: #14181c; }
+.bs-fbi svg { width: 16px; height: 16px; }
+.bs-fbx { width: 34px; height: 34px; margin-right: 9px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: #2a3138; color: var(--text-2); cursor: pointer; }
+.bs-fbx .ic { width: 13px; height: 13px; }
+/* Your prizes (sports): the Log out pop-up, with Rewards' prize rows */
+.fbm-panel { max-width: 460px; }
+.lo.fbm { text-align: left; align-items: stretch; }
+.lo.fbm .lo-ic svg { width: 26px; height: 26px; }
+.fb-list { display: flex; flex-direction: column; gap: 8px; max-height: min(52dvh, 420px); overflow-y: auto; margin: 4px 0 18px; text-align: left; }
+.fb-list .rw-row { margin: 0; }
+.fb-pz { width: 56px; height: 56px; }
+.fb-pz img { object-position: 60% 50%; }
+.fb-why { display: block; margin-top: 2px; color: #ef7d7e !important; }
+.rw-prize.fb-off .rw-pz, .rw-prize.fb-off .rw-t b { opacity: .55; }
+.fb-none { margin: 8px 0; color: var(--muted); font-size: 14px; text-align: center; }
+/* a free bet on: the stake box, locked to it; a boost on: one line under the stake */
 .bs-fbs[hidden] { display: none; }
-.bs-fbs > span { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-.bs-fbs > span svg { width: 16px; height: 16px; color: var(--muted); }
-.bs-fbs > b { font-weight: 800; color: #2fd27f; }
-.bs-fbs > small { grid-column: 1 / -1; color: var(--muted); font-weight: 600; }
+.bs-fbs.fb { margin: 0 0 12px; }
+.bs-fbs.fb .bs-sin { cursor: default; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.fb-amt { flex: 1; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.fb-po { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.bs-fbs.fb .bs-tw { margin-left: auto; }
+.bs-fbs.bst { display: flex; align-items: center; justify-content: space-between; margin: -2px 2px 12px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+.bs-fbs.bst b { color: #2fd27f; font-weight: 800; }
+.bs-fbs.bst small { color: var(--muted); font-weight: 600; font-size: 12.5px; }
 .bs-sbx[hidden] { display: none !important; }

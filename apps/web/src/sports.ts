@@ -370,16 +370,9 @@ function slipRoot() {
       saveSlip();
       return closeSlip();
     }
-    if (t.closest('[data-bs-fb]')) {
-      fbOpen = !fbOpen;
-      t.closest('.bs-fb')?.classList.toggle('open', fbOpen);
-      t.closest('[data-bs-fb]')!.setAttribute('aria-expanded', String(fbOpen));
-      return;
-    }
-    const fbu = t.closest<HTMLElement>('[data-bs-fbuse]');
-    if (fbu) {
-      fbPick = fbPick === fbu.dataset.bsFbuse ? null : fbu.dataset.bsFbuse!;
-      fbOpen = !fbPick;
+    if (t.closest('[data-bs-fb]')) return openPrizes();
+    if (t.closest('[data-bs-fboff]')) {
+      fbPick = null;
       return paintSlip();
     }
     if (t.closest('[data-bs-singles]')) {
@@ -533,16 +526,15 @@ const asOdds = (d: number) => fmtDec(d, () => american(d >= 2 ? Math.round(((d -
 let singlesOpen = false;
 // ------------------------------------------------------------------ free bets and boosts (from Sports Packs)
 /** a prize won from a sports pack, waiting to be used */
-interface MyPrize { id: string; kind: 'freebet' | 'parlay' | 'odds'; amount: number; scope: string; sport?: string; league?: string; cap?: number; tier: number; art: string; days: number }
+interface MyPrize { id: string; kind: 'freebet' | 'parlay' | 'odds'; amount: number; scope: string; sport?: string; league?: string; cap?: number; tier: number; art: string; days: number; sell: number }
 /** until the server sells Sports Packs, the preview shows a sample of what a player would hold */
 const SAMPLE_PRIZES: MyPrize[] = [
-  { id: 'p1', kind: 'freebet', amount: 15, scope: 'Any sport', tier: 2, art: 'freebet', days: 6 },
-  { id: 'p2', kind: 'parlay', amount: 50, scope: '3+ legs', cap: 50, tier: 3, art: 'parlay', days: 5 },
-  { id: 'p3', kind: 'freebet', amount: 5, scope: 'Soccer', sport: 'soccer', tier: 3, art: 'soccer', days: 2 },
-  { id: 'p4', kind: 'freebet', amount: 10, scope: 'NFL', sport: 'football', league: 'nfl', tier: 3, art: 'nfl', days: 7 },
+  { id: 'p1', kind: 'freebet', amount: 15, scope: 'Any sport', tier: 2, art: 'freebet', days: 6, sell: 6 },
+  { id: 'p2', kind: 'parlay', amount: 50, scope: '3+ legs', cap: 50, tier: 3, art: 'parlay', days: 5, sell: 3.2 },
+  { id: 'p3', kind: 'freebet', amount: 5, scope: 'Soccer', sport: 'soccer', tier: 3, art: 'soccer', days: 2, sell: 2 },
+  { id: 'p4', kind: 'freebet', amount: 10, scope: 'NFL', sport: 'football', league: 'nfl', tier: 3, art: 'nfl', days: 7, sell: 4 },
 ];
 const myPrizes = () => SAMPLE_PRIZES;
-let fbOpen = false;
 let fbPick: string | null = null;
 const TIER_NAME = ['', 'Legendary', 'Epic', 'Rare', 'Common'];
 /** why a prize can't go on this slip ('' when it can) */
@@ -556,27 +548,47 @@ function prizeMisfit(x: MyPrize): string {
 }
 const prizeBig = (x: MyPrize) => (x.kind === 'freebet' ? `$${x.amount}` : `+${x.amount}%`);
 const prizeKindName = (x: MyPrize) => (x.kind === 'freebet' ? 'Free bet' : x.kind === 'parlay' ? 'Parlay boost' : 'Odds boost');
-/** a prize as a ticket, like the bet receipt: a foil stub with the amount, then what it's for, its art and Use */
-function prizeTicket(x: MyPrize) {
+/** a prize as a Your prizes row (as in Rewards): its art, what it is, and Use / Sell */
+function prizeRowHtml(x: MyPrize) {
   const why = prizeMisfit(x);
   const on = fbPick === x.id;
   const art = new URL(`packs/sport-prize-${x.art}.jpg`, document.baseURI).href;
-  return `<div class="fbt t${x.tier}${on ? ' on' : ''}${why ? ' off' : ''}">
-    <div class="fbt-stub"><i class="tk4-sh"></i><span><small>${prizeKindName(x)}</small><b>${prizeBig(x)}</b></span><em><i></i>${TIER_NAME[x.tier]}</em></div>
-    <div class="fbt-body"><span class="fbt-art"><img src="${c.esc(art)}" alt="" loading="lazy"></span>
-      <span class="fbt-t"><b>${c.esc(x.scope)}</b><small>${why ? c.esc(why) : x.kind === 'freebet' ? 'Pays the profit' : `Up to $${x.cap} extra`} · ${x.days} day${x.days === 1 ? '' : 's'} left</small></span>
-      <button type="button" class="fbt-use" data-bs-fbuse="${c.esc(x.id)}"${why ? ' disabled' : ''}>${on ? 'Using' : 'Use'}</button></div>
+  const what = x.kind === 'freebet' ? `$${x.amount} free bet` : `+${x.amount}% ${x.kind === 'parlay' ? 'parlay' : 'odds'} boost`;
+  const sub = `${x.scope} · ${x.kind === 'freebet' ? 'pays the profit' : `up to $${x.cap} extra`} · ${x.days} day${x.days === 1 ? '' : 's'} left`;
+  return `<div class="rw-row rw-prize t${x.tier}${why ? ' fb-off' : ''}">
+    <span class="rw-pz fb-pz"><img src="${c.esc(art)}" alt="" loading="lazy"></span>
+    <div class="rw-t"><b>${c.esc(what)}</b><small><i class="rw-tier">${TIER_NAME[x.tier]}</i> ${c.esc(sub)}</small>${why ? `<small class="fb-why">${c.esc(why)}</small>` : ''}</div>
+    <div class="rw-pz-acts"><button class="btn-claim" data-fb-use="${c.esc(x.id)}"${why ? ' disabled' : ''}>${on ? 'Using' : 'Use'}</button><button class="rw-sell" data-fb-sell="${c.esc(x.id)}">Sell ${usd(x.sell)}</button></div>
   </div>`;
 }
-/** the slip's Free bets & boosts: shut, it says how many are ready (or which one is on); open, it lists the tickets */
+/** Your prizes from Sports Packs, in the site's pop-up: use one on this slip, or sell it back */
+function openPrizes() {
+  const list = myPrizes();
+  const m = c.modal?.(`<div class="lo fbm"><span class="lo-ic">${TICKET_SVG}</span><h2>Your prizes</h2><p>Free bets and boosts from Sports Packs. Use one on this bet, or sell it back for cash.</p>
+    <div class="rw-list rw-prizes fb-list">${list.length ? list.map(prizeRowHtml).join('') : '<p class="fb-none">No prizes yet. Open a Sports Pack to win free bets and boosts.</p>'}</div>
+    <div class="lo-btns"><button class="lo-cancel" data-fb-close>Close</button><button class="lo-go" data-view="packs" data-pk-sports data-fb-close>Sports Packs</button></div></div>`, { sheet: true });
+  if (!m) return;
+  m.panel.classList.add('lo-panel', 'fbm-panel');
+  m.panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const use = t.closest<HTMLElement>('[data-fb-use]');
+    if (use) {
+      fbPick = fbPick === use.dataset.fbUse ? null : use.dataset.fbUse!;
+      m.close();
+      return paintSlip();
+    }
+    if (t.closest('[data-fb-sell]')) return c.toast('Selling prizes back opens with Sports Packs', 'info', { title: 'Coming soon' });
+    if (t.closest('[data-fb-close]')) m.close();
+  });
+}
+/** the slip's Free bets & boosts: one row that opens Your prizes; with one on, it says which (and takes it off) */
 function prizeBar() {
   const list = myPrizes();
   const pick = list.find((x) => x.id === fbPick);
   const ready = list.filter((x) => !prizeMisfit(x)).length;
-  return `<div class="bs-fb${fbOpen ? ' open' : ''}${pick ? ' using' : ''}">
-    <button type="button" class="bs-fbh" data-bs-fb aria-expanded="${fbOpen}"><span class="bs-fbi">${TICKET_SVG}</span><b>${pick ? `${prizeBig(pick)} ${prizeKindName(pick).toLowerCase()} on` : 'Free bets & boosts'}</b><span class="bs-fbn">${pick ? 'Change' : list.length ? `${ready} of ${list.length} fit` : 'None yet'}</span>${c.svg('down')}</button>
-    <div class="bs-fbb"><div class="bs-fbl">${list.length ? list.map(prizeTicket).join('') : '<p class="bs-fbe">Win free bets and boosts in Sports Packs.</p>'}
-      <button type="button" class="bs-fbmore" data-view="packs" data-pk-sports>${c.svg('buy')}Get more in Sports Packs</button></div></div>
+  return `<div class="bs-fb${pick ? ' using' : ''}">
+    <button type="button" class="bs-fbh" data-bs-fb><span class="bs-fbi">${TICKET_SVG}</span><b>${pick ? `${prizeBig(pick)} ${prizeKindName(pick).toLowerCase()}` : 'Free bets & boosts'}</b><span class="bs-fbn">${pick ? 'Change' : list.length ? `${ready} ready` : 'None yet'}</span>${c.svg('chev')}</button>
+    ${pick ? `<button type="button" class="bs-fbx" data-bs-fboff aria-label="Take it off">${c.svg('close')}</button>` : ''}
   </div>`;
 }
 const TICKET_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V6Zm6 1v2h2V7h-2Zm0 4v2h2v-2h-2Zm0 4v2h2v-2h-2Z"/></svg>';
@@ -690,18 +702,21 @@ function paintTotals() {
     if (pick) {
       const d = parlay ? parlayDec() : slip.length === 1 ? dec(slip[0]!.price) : parlayDec();
       if (pick.kind === 'freebet') {
-        fbs.innerHTML = `<span>${TICKET_SVG}${prizeBig(pick)} free bet stakes this bet</span><b>Wins you ${usd(pick.amount * (d - 1))}</b><small>Profit only: the free bet isn’t paid back</small>`;
+        // the stake box, locked to the free bet: same box, same To win
+        fbs.className = 'bs-fbs fb';
+        fbs.innerHTML = `<div class="bs-sin"><span class="bs-cur">$</span><b class="fb-amt">${pick.amount.toFixed(2)}</b><span class="bs-sl">Free bet</span></div>
+          <div class="bs-qr"><span class="fb-po">Pays the profit only</span><span class="bs-tw"><small>To win</small><b>${usd(pick.amount * (d - 1))}</b></span></div>`;
         if (place) place.disabled = false;
         const pl = bs.querySelector('[data-bs-plabel]');
         if (pl && signedInSb()) pl.textContent = 'Place free bet';
         if (sub) sub.textContent = '';
       } else {
+        // a boost: one quiet line under the stake
         const s2 = parlay ? stakeOf('parlay') : stake;
         const profit = s2 * (d - 1);
         const extra = Math.min(profit * (pick.amount / 100), pick.cap ?? Infinity);
-        fbs.innerHTML = s2
-          ? `<span>${TICKET_SVG}+${pick.amount}% ${pick.kind === 'parlay' ? 'parlay' : 'odds'} boost</span><b>Pays ${usd(s2 + profit + extra)}</b><small>Was ${usd(s2 + profit)}: the boost adds ${usd(extra)}${pick.cap ? `, up to $${pick.cap}` : ''}</small>`
-          : `<span>${TICKET_SVG}+${pick.amount}% ${pick.kind === 'parlay' ? 'parlay' : 'odds'} boost</span><small>Enter a stake to see the boosted payout</small>`;
+        fbs.className = 'bs-fbs bst';
+        fbs.innerHTML = `<span>+${pick.amount}% boost</span>${s2 ? `<b>+${usd(extra)}</b>` : '<small>on your winnings</small>'}`;
       }
     }
   }
