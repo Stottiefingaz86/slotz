@@ -576,15 +576,14 @@ export function navHead(_current: string): { title: string; view: string } | nul
 }
 export function navRows(current: string) {
   // inside a sport (its page, a league, one of its games): the menu becomes that sport's, like Stake's
-  // a sport's leagues open under its row, in the same menu (no second level)
-  const inSport = menuSport(current);
+
   const s = board?.sports ?? [];
   const row = (v: string, ic: string, label: string, extra = '') => `<button class="sn-row${current === v ? ' on' : ''}" data-tip="${c.esc(label)}" data-view="${v}">${icon(ic)}<span class="sn-t">${c.esc(label)}</span>${extra}</button>`;
   const list = s.length ? s : Object.keys(SPORT_NAME).map((id) => ({ id, name: SPORT_NAME[id]!, games: 0, live: 0 }));
   // Top Sports: straight to each sport's page; A–Z: every sport, folded away until it's opened
   const TOP = ['football', 'basketball', 'soccer', 'hockey', 'baseball', 'mma'];
   const sportRow = (sp: { id: string; name: string; games: number; live: number }) =>
-    `<button class="sn-row${current === `sports/${sp.id}` || current.startsWith(`sports/${sp.id}/`) ? ' on' : ''}" data-tip="${c.esc(sp.name)}" data-view="sports/${sp.id}">${icon(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span></button>${sp.id === inSport ? sportSub(sp.id, current) : ''}`;
+    `<button class="sn-row${current === `sports/${sp.id}` || current.startsWith(`sports/${sp.id}/`) ? ' on' : ''}" data-tip="${c.esc(sp.name)}" data-view="sports/${sp.id}">${icon(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span></button>`;
   const sports = TOP.map((id) => list.find((x) => x.id === id)).filter((x): x is (typeof list)[number] => !!x).map(sportRow).join('');
   const azOpen = openSports.has('az');
   const az = `<button class="sn-row sb-exp${azOpen ? ' open' : ''}" data-sb-exp="az" aria-expanded="${azOpen}" data-tip="A–Z">${icon('stack')}<span class="sn-t">All sports A–Z</span>${c.svg('chev', 'ic sn-chev')}</button>${
