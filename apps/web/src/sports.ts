@@ -3417,7 +3417,11 @@ export function initSports(ctx: SportsCtx) {
     if (br && !t.closest('button')) {
       const id = br.dataset.sbBrow!;
       openRows.has(id) ? openRows.delete(id) : openRows.add(id);
-      c.rerender?.();
+      // just this bet opens or shuts, where it is: rebuilding the page sent phones back to the top
+      const b = bets.find((x) => x.id === id);
+      const wrap = br.closest<HTMLElement>('.sb-btw');
+      if (b && wrap) wrap.outerHTML = betRow(b);
+      else c.rerender?.();
       return;
     }
     const ch = t.closest<HTMLElement>('[data-sb-cash]');
@@ -3578,8 +3582,19 @@ export function initSports(ctx: SportsCtx) {
   setInterval(betTick, 700);
   setInterval(() => {
     settleBets();
-    // My Bets open: live scores and cash out values move with the games
-    if (document.querySelector('.sb-btab') && !document.activeElement?.closest('.sb-btab')) c.rerender?.();
+    // My Bets open: live scores and cash out values move with the games. Only the bets that changed are redrawn, in
+    // place (rebuilding the page moved phones back to the top); a bet that settled into another tab redraws the page
+    if (document.querySelector('.sb-btab') && !document.activeElement?.closest('.sb-btab')) {
+      let gone = false;
+      document.querySelectorAll<HTMLElement>('.sb-btab [data-sb-brow]').forEach((row) => {
+        const b = bets.find((x) => x.id === row.dataset.sbBrow);
+        const wrap = row.closest<HTMLElement>('.sb-btw');
+        if (!b || !wrap) return void (gone = true);
+        const html = betRow(b);
+        if (wrap.outerHTML !== html) wrap.outerHTML = html;
+      });
+      if (gone) c.rerender?.();
+    }
   }, 5000);
   // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
