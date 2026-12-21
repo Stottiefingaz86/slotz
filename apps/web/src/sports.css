@@ -2465,3 +2465,7 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 /* a game page's market tabs stick under the header too, and let go back at the top */
 .sb-evw { position: sticky; top: var(--hdr-h, 64px); z-index: 11; background: var(--bg, #0e1318); }
 .sb-evw.stuck { margin-inline: -4px; padding-inline: 4px; }
+/* the rail is pulled up 4px; done on the sticky wrapper (with the same room inside) so, once stuck, the tiles' tops
+   aren't tucked under the header */
+.sb-srw { margin-top: -8px; padding-top: 4px; }
+.sb-srw .sb-srail { margin-top: 0; }
