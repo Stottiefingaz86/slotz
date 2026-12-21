@@ -608,8 +608,10 @@ function dropAlert() {
 function rainAlert(mm: string) {
   const rain = freeRain();
   if (!rain) return;
-  // one popup at a time: no rain alert over an open popup or sheet
+  // one popup at a time: no rain alert over an open popup or sheet, nor over the panel on phones (it covers the drawer:
+  // the Betslip, For You); the chat tab shows the rain itself
   if (document.querySelector('.modal')) return;
+  if (!el.hidden && innerWidth < 768) return;
   alertEl?.remove();
   const a = document.createElement('div');
   a.className = 'xc-rain foil t-pack open xr-alert';

@@ -6527,112 +6527,37 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 @media (max-width: 767px) { .ac-n-w { display: none; } .ac-tag.ac-n { min-width: 22px; text-align: center; } }
 
 /* ================================================================ Sports: coming soon
-   Kalshi-style (the Design Agent V5 grammar) in our finish: the page is the product, not a banner. A page header with
-   the holo sticker, Notify me and the silver foil pill; the featured market finished in the banners' foil; trending
-   market cards; the sports; why it's worth the wait. Purple only on Notify me. */
-.sp-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; padding-bottom: 48px; }
+   Our page layout: the title, one banner (the Promotions hero, in the banners' foil, with the holo badge and Notify me),
+   then the sports and why it's worth the wait. No demo markets. Purple only on Notify me. */
+.sp-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; padding-bottom: 48px; }
 .sp-page > * { min-width: 0; }
-.sp2-top { display: flex; flex-direction: column; gap: 14px; }
-.sp2-h { display: flex; align-items: center; gap: 12px; margin: 6px 0 6px !important; }
-.sp2-h .ob-sticker { flex: none; }
-.sp2-tt p { margin: 0; max-width: 62ch; color: #9aa3ad; font-size: 15px; line-height: 1.45; }
-.sp-cta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.sp-notify { height: 44px; min-width: 140px; padding: 0 20px; border-radius: 10px; font-size: 15px; }
-.sp-wait { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
-.sp-listed { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); color: #e8ecf0; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.sp-page > .pr-h { margin: 8px 0 -8px; }
+.sp-page > .pr-lead3 { margin: 0; }
+.sp-lead { min-height: 280px; }
+.sp-lead .pl3-acts { flex-wrap: wrap; }
+/* until there's hero art: a soft emerald light where it will go; on phones, nothing (no empty block above the words) */
+.sp-art-slot:not(.has-art) { background: radial-gradient(60% 70% at 72% 55%, rgba(34, 178, 118, 0.26), rgba(34, 178, 118, 0) 72%), radial-gradient(45% 55% at 100% 0%, rgba(140, 230, 205, 0.1), rgba(140, 230, 205, 0) 70%) !important; }
+.sp-art-slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 40%; }
+@media (max-width: 900px) { .sp-art-slot:not(.has-art) { display: none; } .sp-lead > .pl3-t { margin-top: 0 !important; padding: 26px 22px 24px !important; } .sp-lead { min-height: 0; } }
+.sp-listed { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); color: #e8ecf0; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .sp-listed .ic { width: 18px; height: 18px; color: #43e07f; }
-@media (min-width: 900px) { .sp2-top { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 24px; } .sp-cta { flex: none; } }
-
-/* market cards (V5: card surface, header, outcome rows, a volume footer) */
-.sp2-feat { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; min-width: 0; border-radius: 16px; background: #1b2025; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
-.sp2-fh { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px 16px 0; }
-.sp2-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #242b32; color: #e8ecf0; }
-.sp2-ic .ic { width: 20px; height: 20px; }
-.sp2-ft { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sp2-ft b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; color: #fff; }
-.sp2-ft small { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; font-size: 12.5px; color: #8b949e; }
-.sp2-ft small .lv { display: inline-flex; align-items: center; gap: 6px; color: #ff7a7a; font-weight: 600; font-variant-numeric: tabular-nums; }
-.sp2-ft small .lv::after { content: '·'; margin-left: 2px; color: #8b949e; font-weight: 400; }
-.sp2-ft small .lv i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #ff5d5d; }
-.sp2-rows { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
-.sp2-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.sp2-crest { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em; color: #fff;
-  background: color-mix(in srgb, var(--c) 22%, #20262c); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 65%, transparent); }
-.sp2-rn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; color: #fff; }
-.sp2-rq { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.25; color: #fff; }
-.sp2-score { flex: none; min-width: 24px; text-align: right; color: #9aa3ad; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.sp2-pct { flex: none; min-width: 46px; text-align: right; color: #fff; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.sp2-pct.up { animation: sp2-up 1.2s ease-out; }
-.sp2-pct.down { animation: sp2-down 1.2s ease-out; }
-@keyframes sp2-up { 0% { color: #43e07f; } 100% { color: #fff; } }
-@keyframes sp2-down { 0% { color: #ff7a7a; } 100% { color: #fff; } }
-.sp2-chip { flex: none; cursor: pointer; transition: background-color 0.15s, color 0.15s; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 66px; height: 44px; padding: 0 10px; border-radius: 10px; background: #242b32; }
-.sp2-chip small { font-size: 10.5px; font-weight: 600; line-height: 14px; color: #8b949e; }
-.sp2-chip b { font-size: 14px; font-weight: 700; line-height: 18px; color: #fff; font-variant-numeric: tabular-nums; }
-.sp2-chip.y { background: rgba(47, 211, 138, 0.1); } .sp2-chip.y b { color: #74e8b2; }
-.sp2-chip.n { background: rgba(255, 107, 107, 0.08); } .sp2-chip.n b { color: #ff9c9c; }
-.sp2-chip.y:hover { background: rgba(47, 211, 138, 0.17); } .sp2-chip.n:hover { background: rgba(255, 107, 107, 0.14); }
-/* picked: in the betslip (white, like the dock's bubble; purple stays for real actions) */
-.sp2-chip.on, .sp2-chip.on:hover { background: #e8ecf0; } .sp2-chip.on small { color: rgba(18, 22, 26, 0.6); } .sp2-chip.on b { color: #12161a; }
-.sp2-ff { display: flex; align-items: center; gap: 14px; height: 44px; margin-top: auto; padding: 0 16px; border-top: 1px solid rgba(255, 255, 255, 0.05); color: #8b949e; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.sp2-ff b { color: #c5ccd3; font-weight: 700; }
-.sp2-vm { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: #c5ccd3; font-weight: 700; }
-.sp2-vm .ic { width: 13px; height: 13px; }
-
-/* the featured market: rows beside a chance chart; bets stream up the chart as "+$X" in the colour of their side */
-.sp2-prev { flex: none; height: 24px; padding: 0 9px; border-radius: 7px; display: inline-flex; align-items: center; background: rgba(255, 255, 255, 0.07); color: #aab3bc; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.sp2-fb { display: grid; }
-.sp2-sep { height: 1px; margin: 2px 0; background: rgba(255, 255, 255, 0.05); }
-.sp2-chart { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 4px 16px 16px; }
-.sp2-lead { display: flex; align-items: baseline; gap: 6px; }
-.sp2-lead b { color: #fff; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.sp2-lead span { color: #8b949e; font-size: 13px; font-weight: 600; }
-.sp2-lead em { margin-left: 4px; font-style: normal; font-size: 13px; font-weight: 700; color: var(--c); }
-.sp2-plot { position: relative; height: 150px; margin-right: 34px; }
-.sp2-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.sp2-plot .grid { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; stroke-dasharray: 3 5; vector-effect: non-scaling-stroke; fill: none; }
-.sp2-plot .ln { fill: none; stroke: var(--c); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: d 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
-.sp2-plot .ln.b { opacity: 0.85; }
-.sp2-dot { position: absolute; right: -4px; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px #1b2025; transition: top 0.9s cubic-bezier(0.3, 0.8, 0.3, 1); }
-.sp2-ax { position: absolute; top: 0; bottom: 0; right: -34px; width: 30px; pointer-events: none; }
-.sp2-ax i { position: absolute; right: 0; transform: translateY(-50%); font-style: normal; font-size: 10.5px; font-weight: 600; color: #6b7682; font-variant-numeric: tabular-nums; }
-.sp2-stream { position: absolute; inset: 0; pointer-events: none; }
-.sp2-bub { position: absolute; right: 10px; transform: translateY(-50%); font-style: normal; font-size: 12px; font-weight: 800; color: var(--c); font-variant-numeric: tabular-nums; white-space: nowrap; animation: sp2-bub 2.2s ease-out forwards; }
-@keyframes sp2-bub { 0% { opacity: 0; translate: 0 6px; } 15% { opacity: 1; } 100% { opacity: 0; translate: -6px -40px; } }
-/* the banners' foil on the featured market: a rainbow sheen and glare round the pointer, a slow light sweep at rest */
-.sp2-feat > .sp2-holo, .sp2-feat > .sp2-glare { position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit; }
-.sp2-feat > .sp2-holo { background-image: repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(32 95% 58%) 3.5%, hsl(55 95% 58%) 7%, hsl(110 85% 55%) 10.5%, hsl(175 90% 55%) 14%, hsl(210 92% 62%) 17.5%, hsl(260 85% 66%) 21%, hsl(310 85% 64%) 24.5%, hsl(360 90% 62%) 28%);
-  background-size: 260% 260%; background-position: var(--mx, 70%) var(--my, 30%); mix-blend-mode: color-dodge; opacity: 0; transition: opacity 400ms;
-  -webkit-mask: radial-gradient(ellipse 26% 46% at var(--mx, 70%) var(--my, 30%), #000, transparent 70%); mask: radial-gradient(ellipse 26% 46% at var(--mx, 70%) var(--my, 30%), #000, transparent 70%); }
-.sp2-feat:hover > .sp2-holo { opacity: 0.09; }
-.sp2-feat > .sp2-glare { background: radial-gradient(circle at var(--mx, 70%) var(--my, 20%), rgba(255, 255, 255, 0.07), transparent 42%); mix-blend-mode: screen; }
-.sp2-feat::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.05) 48%, rgba(190, 170, 255, 0.05) 52%, transparent 60%) 0 0 / 250% 100% no-repeat; animation: pl3-sweep 8s ease-in-out infinite; }
-.sp2-feat > :not(.sp2-holo):not(.sp2-glare) { position: relative; z-index: 1; }
-@media (min-width: 900px) {
-  .sp2-fb { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); align-items: stretch; }
-  .sp2-fb > .sp2-rows { padding-right: 8px; justify-content: center; }
-  .sp2-chart { padding: 16px 16px 16px 20px; border-left: 1px solid rgba(255, 255, 255, 0.05); margin: 16px 0; }
-  .sp2-plot { height: 170px; }
-  .sp2-ft b { font-size: 18px; }
-}
-
-
+.sp-wait { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
 /* what you'll bet on */
-.sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.sp-tile { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border-radius: 14px; background: var(--s1); transition: background 0.15s; }
-.sp-tile:hover { background: var(--s2); }
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.sp-tile { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 64px; padding: 12px 14px; border-radius: 14px; background: var(--s1); }
 .sp-ti { width: 40px; height: 40px; flex: none; border-radius: 11px; display: grid; place-items: center; color: var(--h); background: color-mix(in srgb, var(--h) 14%, transparent); }
 .sp-ti .ic { width: 22px; height: 22px; }
-.sp-tile b { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.2; }
-.sp-feats { display: grid; gap: 10px; }
-.sp-ft { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; padding: 16px; border-radius: 14px; background: var(--s1); }
+.sp-tile b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--text); }
+@media (max-width: 400px) { .sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .sp-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* why it's worth the wait */
+.sp-feats { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.sp-ft { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; align-content: start; column-gap: 12px; row-gap: 3px; padding: 16px; border-radius: 14px; background: var(--s1); }
 .sp-fi { grid-row: span 2; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); color: var(--text); }
 .sp-fi .ic { width: 21px; height: 21px; }
 .sp-ft b { font-size: 15px; line-height: 1.3; color: var(--text); }
 .sp-ft span:last-child { color: var(--text-2); font-size: 13.5px; line-height: 1.45; }
-@media (min-width: 768px) { .sp-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } .sp-feats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sp-ft { align-items: start; padding: 18px; } }
-@media (prefers-reduced-motion: reduce) { .sp2-feat::before, .sp2-bub, .sp2-pct { animation: none !important; } }
+@media (min-width: 768px) { .sp-ft { padding: 18px; } }
 
 /* Rewards pop-up: the Promotions page, as an icon in its own box at the end of the tabs */
 .rw-tabs .rw-promo { flex: none; width: 42px; padding: 0; border-radius: 7px; background: #2e363d; color: #e8ecf0; }
@@ -6674,3 +6599,6 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 .bs-clear { align-self: center; color: #8b949e; font-size: 12.5px; font-weight: 700; }
 .bs-clear:hover { color: #fff; }
 @media (prefers-reduced-motion: reduce) { .bs-pick { animation: none; } }
+/* inside the foil banner, the foil card's dark ink doesn't apply to its chips */
+.sp-lead .sp-listed, .sp-lead .sp-wait { color: #e8ecf0 !important; }
+.sp-lead .sp-wait { color: #9aa3ad !important; }
