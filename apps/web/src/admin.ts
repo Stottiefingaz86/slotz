@@ -1009,7 +1009,12 @@ const SF_SPORTS: [string, string, string][] = [['football', 'Football', 'NFL'], 
 let sfSport = 'football';
 async function sportsFeedPage() {
   title('Odds feed');
-  const [f, rules] = await Promise.all([call<{ configured: boolean }>('sportsFeed'), call<{ open: boolean }>('sportsRules')]);
+  type Stream = { kind: string; sport: string; flowing: boolean; events: number; lastAt?: number; error?: string };
+  const [f, rules] = await Promise.all([call<{ configured: boolean; streams?: Stream[] }>('sportsFeed'), call<{ open: boolean }>('sportsRules')]);
+  const streams = f.streams ?? [];
+  const streamsCard = `<div class="card"><div class="card-h"><h2>Live streams</h2><span class="muted small">Prices and scores pushed by OpticOdds for games in play. Opened when a sport has a game live or about to start; without them, live games are checked every 10 seconds</span></div>${streams.length
+    ? `<table class="tbl"><thead><tr><th>Sport</th><th>Stream</th><th>State</th><th class="num">Updates</th><th>Last heard</th></tr></thead><tbody>${streams.map((x) => `<tr><td>${esc(x.sport[0]!.toUpperCase() + x.sport.slice(1))}</td><td>${x.kind === 'odds' ? 'Live odds' : 'Live scores'}</td><td>${x.flowing ? '<b class="pos">Flowing</b>' : x.error ? `<b class="neg">Down</b> <span class="muted small">${esc(x.error)}</span>` : '<span class="muted">Closed</span>'}</td><td class="num">${num(x.events)}</td><td>${x.lastAt ? ago(x.lastAt) : '—'}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty small">No stream open: nothing is live or about to start.</div>'}</div>`;
   page(`
     <div class="page-h"><p class="muted">Raw Sports runs on OpticOdds: fixtures, live odds, results and bet grading. The key lives on the server only (Render → Environment → <code>OPTICODDS_API_KEY</code>); it’s never shown here or kept in the code. Nothing reaches players until Sports is switched on.</p></div>
     <section class="kpis four">
@@ -1018,6 +1023,7 @@ async function sportsFeedPage() {
       <div class="kpi"><span>Betting</span><b>${rules.open ? 'Open' : 'Test accounts'}</b><span class="delta muted">set in Sports → Performance</span></div>
       <div class="kpi"><span>Feed</span><b data-sf-state>${f.configured ? 'Not tested' : '—'}</b><span class="delta muted" data-sf-ms>&nbsp;</span></div>
     </section>
+    ${streamsCard}
     <div class="card"><div class="card-h"><h2>Test the connection</h2><span class="muted small">A real call to OpticOdds: its leagues for the sport, and fixtures with odds</span></div>
       <div class="toolbar"><div class="seg">${SF_SPORTS.map(([k, l]) => `<button type="button" data-sfs="${k}" class="${k === sfSport ? 'on' : ''}">${l}</button>`).join('')}</div>
         <button class="btn sm" data-sf-test ${f.configured ? '' : 'disabled title="Add the key on the server first"'}>Test now</button></div>

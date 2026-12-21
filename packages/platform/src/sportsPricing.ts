@@ -25,12 +25,23 @@ export function groupsOf<T extends PricedPick>(ps: T[]): T[][] {
   for (const p of ps) by.set(p.fid, [...(by.get(p.fid) ?? []), p]);
   return [...by.values()];
 }
-export const groupDec = (g: PricedPick[]) => (g.length === 1 ? decOf(g[0]!.price) : Math.max(1.01, g.reduce((a, p) => a * decOf(p.price), 1) * SGP_CUT ** (g.length - 1)));
+/**
+ * Same game parlay pricing from OpticOdds' parlay pricer, per game: how a sportsbook's same game parlay compares with
+ * its legs multiplied (`f`, 1 or less: legs that go together pay less), for the `n` legs it priced. A game without
+ * one (or with a different number of legs now, after a push) takes the flat SGP_CUT per extra leg.
+ */
+export type SgpFactors = Record<string, { n: number; f: number }>;
+export const groupDec = (g: PricedPick[], sgp?: SgpFactors) => {
+  if (g.length === 1) return decOf(g[0]!.price);
+  const prod = g.reduce((a, p) => a * decOf(p.price), 1);
+  const x = sgp?.[g[0]!.fid];
+  return Math.max(1.01, prod * (x && x.n === g.length ? x.f : SGP_CUT ** (g.length - 1)));
+};
 /** the picks' combined decimal price, before any boost */
-export const legsDec = (ps: PricedPick[]) => groupsOf(ps).reduce((a, g) => a * groupDec(g), 1);
+export const legsDec = (ps: PricedPick[], sgp?: SgpFactors) => groupsOf(ps).reduce((a, g) => a * groupDec(g, sgp), 1);
 /** a parlay's decimal price with Parlay Boost on the winnings (a single is just its price) */
-export function parlayDecOf(ps: PricedPick[]) {
-  const d = legsDec(ps);
+export function parlayDecOf(ps: PricedPick[], sgp?: SgpFactors) {
+  const d = legsDec(ps, sgp);
   if (ps.length < 2) return { dec: d, boost: 1 };
   const boost = boostFor(boostLegsOf(ps));
   return { dec: 1 + (d - 1) * boost, boost };

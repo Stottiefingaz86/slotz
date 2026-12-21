@@ -437,7 +437,30 @@ function clashNote() {
 }
 /** Parlay Boost: three or more legs at -200 or longer lift the winnings, up to half as much again at twelve */
 const boostLegs = () => slip.filter((p) => p.price >= BOOST_MIN).length;
-const rawParlay = () => legsDec(slip);
+/** the slip's same game parlays as OpticOdds prices them (asked of the server, which prices the bet the same way) */
+let sgpF: Record<string, { n: number; f: number }> = {};
+let sgpFor = '';
+let sgpTimer = 0;
+function askSgp() {
+  if (!c.demo?.()) return;
+  const groups = groupsOf(slip).filter((g) => g.length > 1);
+  const key = groups.map((g) => g.map((p) => p.key).sort().join(',')).join('|');
+  if (key === sgpFor) return;
+  sgpFor = key;
+  clearTimeout(sgpTimer);
+  if (!groups.length) return void (sgpF = {});
+  sgpTimer = window.setTimeout(() => {
+    void c
+      .call<{ sgp: Record<string, { n: number; f: number }> }>('sportsSgp', { legs: groups.flat().map((p) => ({ fid: p.fid, mid: p.mid, side: p.side })) })
+      .then((r) => {
+        if (sgpFor !== key) return;
+        sgpF = r.sgp ?? {};
+        paintSlip();
+      })
+      .catch(() => undefined);
+  }, 350);
+}
+const rawParlay = () => legsDec(slip, sgpF);
 function parlayDec() {
   const d = rawParlay();
   return parlayOk() ? 1 + (d - 1) * boostFor(boostLegs()) : d;
@@ -464,6 +487,7 @@ let freshKey = '';
 /* The V5 slip in our style: what you've picked as a timeline, the stake and what it pays pinned at the bottom, one
    big Place bet. Two or more picks from different games make a parlay; singles sit behind a disclosure. */
 function paintSlip(focus?: string) {
+  askSgp();
   syncBar();
   if (!bs || bs.hidden) return;
   const body = bs.querySelector<HTMLElement>('[data-bs-body]')!;
@@ -493,7 +517,7 @@ function paintSlip(focus?: string) {
   const sgpOn = !groupsOf(slip).some((g) => g.length > 1 && (!!futureById(g[0]!.fid) || g[0]!.mid === 'boost'));
   const legs = groupsOf(slip)
     .map((g) => (g.length > 1 && sgpOn
-      ? `<li class="bs-sgp"><div class="bs-sgph"><span class="bs-sgpt">SGP</span><b>${c.esc(g[0]!.match)}</b><em>${asOdds(groupDec(g))}</em></div><ol>${g.map(legOf).join('')}</ol></li>`
+      ? `<li class="bs-sgp"><div class="bs-sgph"><span class="bs-sgpt">SGP</span><b>${c.esc(g[0]!.match)}</b><em>${asOdds(groupDec(g, sgpF))}</em></div><ol>${g.map(legOf).join('')}</ol></li>`
       : g.map(legOf).join('')))
     .join('');
   freshKey = '';
@@ -604,7 +628,7 @@ export function navRows(current: string) {
   }`;
   return `<div class="sn-label"><span>My Sports</span></div>
     ${row('sports', 'dash', 'Sports Home')}
-    ${row('sports/mine', 'heart', 'My Sports')}
+    ${row('sports/mine', 'heart', 'Favourites')}
     ${row('sports/live', 'live', 'Live Events')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
@@ -903,14 +927,32 @@ function trackStep(fid: string, sport: string) {
   trackState.set(fid, st);
   return st;
 }
+/** the live feed's tracker: who has the ball and the last play, the score by period, the team stats side by side */
+function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
+  const [l, r] = usStyle(f) ? [f.away, f.home] : [f.home, f.away];
+  const lk = l === f.home ? 'home' : 'away';
+  const has = lv.possession ? (lv.possession === 'home' ? f.home : f.away) : null;
+  const play = has || lv.lastPlay ? `<div class="sb-trk-cap2">${has ? `<i style="--tc:${c.esc(has.color)}"></i><b>${c.esc(has.abbr)}</b>` : ''}<span>${c.esc(lv.lastPlay ?? (has ? 'In possession' : ''))}</span></div>` : '';
+  const per = lv.periods.length
+    ? `<table class="sb-trk-pt"><thead><tr><th></th>${lv.periods.map((p) => `<th>${c.esc(p.label)}</th>`).join('')}<th>T</th></tr></thead><tbody>${[l, r].map((t) => { const k = t === f.home ? 'home' : 'away'; return `<tr><td>${badge(t, 'xs')}${c.esc(t.abbr)}</td>${lv.periods.map((p) => `<td>${p[k]}</td>`).join('')}<td><b>${f.score ? f.score[k] : lv.periods.reduce((a, p) => a + p[k], 0)}</b></td></tr>`; }).join('')}</tbody></table>`
+    : '';
+  const stats = lv.stats.length
+    ? `<div class="sb-trk-st"><div class="sb-trk-sth"><span><i style="--tc:${c.esc(l.color)}"></i>${c.esc(l.abbr)}</span><span>${c.esc(r.abbr)}<i style="--tc:${c.esc(r.color)}"></i></span></div>${lv.stats.map(([k, h, a]) => { const [x, y] = lk === 'home' ? [h, a] : [a, h]; const t = x + y || 1; return `<div class="sb-trk-row"><div><b>${x}</b><small>${c.esc(k)}</small><b>${y}</b></div><div class="sb-trk-bars"><i style="width:${(x / t) * 100}%"></i><i style="width:${(y / t) * 100}%"></i></div></div>`; }).join('')}</div>`
+    : '';
+  // the court or pitch, the side in possession lit (OpticOdds says who has the ball, not where it is)
+  const duel = f.sport === 'esports' || f.sport === 'mma';
+  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>${lv.possession ? `<i class="sb-trk-zone ${lv.possession}"></i><span class="sb-trk-pos ${lv.possession}">${badge(lv.possession === 'home' ? f.home : f.away, 'sm')}</span>` : ''}</div>`;
+  return `<section class="sb-rc sb-trk" data-sb-trkl="${c.esc(f.id)}"><h3><span>Match tracker</span><span class="sb-live"><i></i>${c.esc(f.clock ?? 'Live')}</span></h3>${field}${play}${per}${stats}</section>`;
+}
 /** the tracker's place before live plays come in: the pitch, faded, and Coming soon */
 function trackerSoon(f: FeedFixture) {
   const duel = f.sport === 'esports' || f.sport === 'mma';
   return `<section class="sb-rc sb-trk sb-trk-soon"><h3><span>Match tracker</span></h3><div class="sb-trk-f"${duel ? '' : ` style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"`}>${duel ? '' : `<svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>`}<span class="sb-trk-cs">Coming soon</span></div><p class="sb-trk-sn">Live plays, stats and a stream for every game.</p></section>`;
 }
 function trackerCard(f: FeedFixture, d: FeedDetail | null | undefined) {
-  // the live feed has no play-by-play yet: a placeholder, never a made-up tracker
-  if (f.status !== 'live' || board?.source === 'optic') return trackerSoon(f);
+  // the live feed: its real in-play data (no made-up ball); nothing yet, the placeholder
+  if (board?.source === 'optic') return f.status === 'live' && d?.live ? liveTracker(f, d.live) : trackerSoon(f);
+  if (f.status !== 'live') return trackerSoon(f);
   const duel = f.sport === 'esports' || f.sport === 'mma';
   const st = duel ? null : trackStep(f.id, f.sport);
   const team = st ? (st.side === 'home' ? f.home : f.away) : null;
@@ -1162,7 +1204,7 @@ function duelTracker(f: FeedFixture, d: FeedDetail | null | undefined) {
 // ------------------------------------------------------------------ pages
 const PILLS: [string, string, string][] = [
   ['sports', 'Sports Home', 'dash'],
-  ['sports/mine', 'My Sports', 'heart'],
+  ['sports/mine', 'Favourites', 'heart'],
   ['sports/live', 'Live Betting', 'live'],
   ['sports/trending', 'Trending', 'fire'],
   ['sports/my-bets', 'My Bets', 'bets'],
@@ -1202,7 +1244,7 @@ function leagueBoard(l: League, list: FeedFixture[], limit = 4) {
   const star = starred.has(l.id);
   return `<section class="sb-board">
     <header class="sb-bh"><button type="button" class="sb-bt" data-view="sports/${l.sport}/${l.id}">${c.svg(SPORT_ICON[l.sport]!)}<b>${c.esc(l.name)}</b><span>${c.esc(l.country)}</span></button>
-      <button type="button" class="sb-star${star ? ' on' : ''}" data-sb-star="${l.id}" aria-label="${star ? 'Remove from My Sports' : 'Add to My Sports'}" aria-pressed="${star}">${c.svg('heart')}</button>
+      <button type="button" class="sb-star${star ? ' on' : ''}" data-sb-star="${l.id}" aria-label="${star ? 'Remove from Favourites' : 'Add to Favourites'}" aria-pressed="${star}">${c.svg('heart')}</button>
       ${list.length > limit ? `<button type="button" class="sb-all" data-view="sports/${l.sport}/${l.id}">See all ${list.length}</button>` : ''}</header>
     <div class="sb-list">${list.slice(0, limit).map((f) => gameCard(f, false)).join('')}</div>
   </section>`;
@@ -1624,7 +1666,7 @@ function starName(id: string) {
   }
   return leagueOf(id)?.name ?? 'League';
 }
-const heart = (id: string, label: string) => `<button type="button" class="sb-star${starred.has(id) ? ' on' : ''}" data-sb-star="${c.esc(id)}" aria-label="${starred.has(id) ? `Remove ${c.esc(label)} from My Sports` : `Add ${c.esc(label)} to My Sports`}" aria-pressed="${starred.has(id)}">${c.svg('heart')}</button>`;
+const heart = (id: string, label: string) => `<button type="button" class="sb-star${starred.has(id) ? ' on' : ''}" data-sb-star="${c.esc(id)}" aria-label="${starred.has(id) ? `Remove ${c.esc(label)} from Favourites` : `Add ${c.esc(label)} to Favourites`}" aria-pressed="${starred.has(id)}">${c.svg('heart')}</button>`;
 let myFilter: 'all' | 'games' | 'leagues' | 'sports' = 'all';
 /** My Sports: what's hearted, filtered by kind: games, leagues, sports */
 function mySportsPage(fs: FeedFixture[]) {
@@ -1632,7 +1674,7 @@ function mySportsPage(fs: FeedFixture[]) {
   const leagues = (board?.leagues ?? []).filter((l) => starred.has(l.id));
   const sports = (board?.sports ?? []).filter((x) => starred.has('sp:' + x.id));
   const tabs: [typeof myFilter, string, number][] = [['all', 'All', games.length + leagues.length + sports.length], ['games', 'Games', games.length], ['leagues', 'Leagues', leagues.length], ['sports', 'Sports', sports.length]];
-  const nav = `<nav class="sb-views sb-myv" aria-label="My Sports">${tabs.map(([k, l, n]) => `<button type="button" class="${k === myFilter ? 'on' : ''}" data-sb-my="${k}">${l}${n ? `<small>${n}</small>` : ''}</button>`).join('')}</nav>`;
+  const nav = `<nav class="sb-views sb-myv" aria-label="Favourites">${tabs.map(([k, l, n]) => `<button type="button" class="${k === myFilter ? 'on' : ''}" data-sb-my="${k}">${l}${n ? `<small>${n}</small>` : ''}</button>`).join('')}</nav>`;
   const gamesHtml = games.length ? `<section class="sb-mys"><h2 class="sb-myh">${c.svg('heart')}Games</h2><div class="sb-list">${games.sort((a, b) => a.start - b.start).map((f) => gameCard(f)).join('')}</div></section>` : '';
   const leaguesHtml = leagues.map((l) => leagueBoard(l, fs.filter((f) => f.league === l.id), 6)).join('');
   const sportsHtml = sports
@@ -1648,7 +1690,7 @@ function mySportsPage(fs: FeedFixture[]) {
   else if (myFilter === 'leagues') body = leaguesHtml || `${none('No leagues hearted', 'Tap the heart on any league and its games collect here.')}${leagueTiles()}`;
   else if (myFilter === 'sports') body = sportsHtml || none('No sports hearted', 'Tap the heart on a sport’s page to follow all of it here.');
   else body = gamesHtml + leaguesHtml + sportsHtml || `${none('Pick your favourites', 'Heart a game, a league or a whole sport and it collects here.')}${leagueTiles()}`;
-  return `<header class="sb-ph">${c.svg('heart')}<h1>My Sports</h1></header>${nav}${body}`;
+  return `<header class="sb-ph">${c.svg('heart')}<h1>Favourites</h1></header>${nav}${body}`;
 }
 function groupByLeague(list: FeedFixture[]) {
   return (board?.leagues ?? []).map((l) => leagueBoard(l, list.filter((f) => f.league === l.id), 20)).join('');
@@ -1674,7 +1716,7 @@ function myBets() {
 
 // ------------------------------------------------------------------ preview wallet: bets placed and settled here, on this device
 /** the local preview can't reach the back office, so bets there run against a play balance kept on this device */
-type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; status: 'open' | 'won' | 'lost' | 'push' | 'cashout'; settledAt?: number; paid: number; results: Record<string, string> };
+type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; sgp?: Record<string, { n: number; f: number }>; status: 'open' | 'won' | 'lost' | 'push' | 'cashout'; settledAt?: number; paid: number; results: Record<string, string> };
 const preview = () => !!local;
 /**
  * Real mode: the live site's demo, signed in to a sports test account. Bets go to the server and move the real
@@ -1876,7 +1918,7 @@ function settleBets() {
       c.toast(`${betName(b)} lost. Stake ${usd(b.stake)}`, 'info', { title: 'Bet settled', action: viewBet });
     }
     else if (rs.every(Boolean)) {
-      const d0 = legsDec(b.legs.filter((l) => b.results[l.key] !== 'push'));
+      const d0 = legsDec(b.legs.filter((l) => b.results[l.key] !== 'push'), b.sgp);
       const d = 1 + (d0 - 1) * (b.boost ?? 1);
       b.status = rs.every((r) => r === 'push') ? 'push' : 'won';
       b.paid = Math.round(b.stake * d * 100) / 100;
@@ -2045,7 +2087,7 @@ function betRow(b: Bet) {
     const go = f && !futureById(l.fid) ? `<button type="button" class="lg2-go" data-view="sports/event/${c.esc(l.fid)}" aria-label="${f.status === 'live' ? 'Watch live' : 'View event'}" data-tip="${f.status === 'live' ? 'Watch live' : 'View event'}">${c.svg('chev', 'ic')}</button>` : '<span></span>';
     return `<li class="lg2 ${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r${mk.cls}">${mk.html}</i><div class="lg2-b"><b>${c.esc(l.label + lnOf(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div>${state}<em class="lg2-o">${odds(l.price)}</em>${go}</li>`;
   };
-  const legs = groups.map((g) => (g.length > 1 && groups.length > 1 ? `<li class="lg2-sgp"><div class="lg2-sgh"><span>Same Game Parlay</span><small>${c.esc(g[0]!.match)}</small><em>${asOdds(groupDec(g))}</em></div><ol>${g.map(legHtml).join('')}</ol></li>` : g.map(legHtml).join(''))).join('');
+  const legs = groups.map((g) => (g.length > 1 && groups.length > 1 ? `<li class="lg2-sgp"><div class="lg2-sgh"><span>Same Game Parlay</span><small>${c.esc(g[0]!.match)}</small><em>${asOdds(groupDec(g, b.sgp))}</em></div><ol>${g.map(legHtml).join('')}</ol></li>` : g.map(legHtml).join(''))).join('');
   const cv = cashValue(b);
   const ask = cashAsk === b.id;
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
@@ -2358,7 +2400,7 @@ function playerBlock(f: FeedFixture, k: string, p: FeedPlayer, ms: FeedMarket[],
     byStat.set(sk, [...(byStat.get(sk) ?? []), m]);
   }
   const rows = [...byStat.entries()].map(([sk, list]) => propRow(f, p, sk, list)).join('');
-  return `<section class="mk pp-pl${open ? '' : ' shut'}" data-fold="${c.esc(`ppl:${key}`)}" data-pp-name="${c.esc(p.name.toLowerCase())}"${ppHit(p.name) ? '' : ' hidden'}><header role="button" tabindex="0" aria-expanded="${open}"><b>${c.esc(p.name)}</b>${p.pos ? `<em class="pp-pos">${c.esc(p.pos)}</em>` : ''}<small>${byStat.size} ${byStat.size === 1 ? 'market' : 'markets'}</small></header><div class="fold"><div class="fold-in">${rows}</div></div></section>`;
+  return `<section class="mk pp-pl${open ? '' : ' shut'}" data-fold="${c.esc(`ppl:${key}`)}" data-pp-name="${c.esc(p.name.toLowerCase())}"${ppHit(p.name) ? '' : ' hidden'}><header role="button" tabindex="0" aria-expanded="${open}"><b>${c.esc(p.name)}</b>${p.pos ? `<em class="pp-pos">${c.esc(p.pos)}</em>` : ''}${p.injury ? `<em class="pp-inj${/^out\b|\bil$|suspen/i.test(p.injury.status) ? ' out' : ''}" title="${c.esc(`On the injury report${p.injury.type ? `: ${p.injury.type}` : ''}`)}">${c.esc(p.injury.status)}${p.injury.type ? ` · ${c.esc(p.injury.type)}` : ''}</em>` : ''}<small>${byStat.size} ${byStat.size === 1 ? 'market' : 'markets'}</small></header><div class="fold"><div class="fold-in">${rows}</div></div></section>`;
 }
 /** hundreds of props, managed: find a player, players under their team, each one shut until opened */
 function propsHtml(f: FeedFixture, ms: FeedMarket[], ctr = { n: 0 }) {
@@ -2753,7 +2795,16 @@ export function render(v: string, el: HTMLElement) {
     c.renderNav();
   });
   if (!timer) timer = window.setInterval(tick, 10_000);
+  // a live game's page follows the live stream: its prices and score every 3 seconds
+  if (!liveTimer)
+    liveTimer = window.setInterval(() => {
+      if (!root || !root.isConnected || document.hidden || !view.startsWith('sports/event/')) return;
+      const id = view.slice('sports/event/'.length);
+      if (events.get(id)?.fixture.status !== 'live') return;
+      void loadEvent(id).then(() => root?.isConnected && paint(true));
+    }, 3_000);
 }
+let liveTimer = 0;
 
 export function initSports(ctx: SportsCtx) {
   c = ctx;
@@ -3184,7 +3235,7 @@ export function initSports(ctx: SportsCtx) {
       starred.has(id) ? starred.delete(id) : starred.add(id);
       keep.set('stars', [...starred]);
       starred = new Set(starred);
-      c.toast(starred.has(id) ? `${starName(id)} added to My Sports` : 'Removed from My Sports', 'ok');
+      c.toast(starred.has(id) ? `${starName(id)} added to Favourites` : 'Removed from Favourites', 'ok');
       c.renderNav();
       if (root?.isConnected) paint(false);
     }

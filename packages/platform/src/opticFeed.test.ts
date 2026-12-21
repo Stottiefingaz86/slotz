@@ -123,3 +123,87 @@ describe('the OpticOdds feed', () => {
     expect((await p.playerBalance(`house:${r.playerId}`, 'USDT')) as unknown as number).toBe(start - 15e6 + Math.round(10e6 * decOf(placed.placed ? placed.bet.legs[0]!.price : 0)));
   });
 });
+
+describe('live streams', () => {
+  it('a price from the odds stream moves the board at once; a locked one comes off', async () => {
+    const t = Date.parse(FX[0].start_date) - 3_600_000;
+    const { get } = fakeOptic();
+    const feed = new OpticFeed(get, () => t);
+    await feed.sync();
+    const f0 = feed.fixture(GAME)!;
+    const ml0 = f0.markets.find((m) => m.id === 'ml')!;
+    const home = ODDS.odds.find((o: any) => o.sportsbook === 'Pinnacle' && o.market_id === 'moneyline' && o.name === ODDS.home_team_display)!;
+    // the stream: home moneyline jumps (field names as the stream docs show, market_id only inside the offer id)
+    const { market_id: _m, ...rest } = home;
+    void _m;
+    feed.onStream('odds', { data: [{ ...rest, fixture_id: GAME, price: -400 }], entry_id: '1', type: 'odds' });
+    const ml1 = feed.fixture(GAME)!.markets.find((m) => m.id === 'ml')!;
+    expect(ml1.outcomes[0]!.chance).toBeGreaterThan(ml0.outcomes[0]!.chance);
+    feed.onStream('locked-odds', { data: [{ ...rest, fixture_id: GAME }], entry_id: '2', type: 'locked-odds' });
+    expect(feed.fixture(GAME)!.markets.find((m) => m.id === 'ml')!.suspended).toBe(true);
+    feed.onStream('odds', { data: [{ ...rest, fixture_id: GAME, price: -300 }], entry_id: '3', type: 'odds' });
+    expect(feed.fixture(GAME)!.markets.find((m) => m.id === 'ml')!.suspended).toBe(false);
+  });
+
+  it('the results stream sets the live score', async () => {
+    const t = Date.parse(FX[0].start_date) + 3_600_000;
+    const { get } = fakeOptic();
+    const feed = new OpticFeed(get, () => t);
+    await feed.sync();
+    feed.onStream('fixture-results', { data: { fixture_id: GAME, is_live: true, score: { fixture: { id: GAME, status: 'live', is_live: true }, scores: { home: { total: 61 }, away: { total: 58 } }, in_play: { period: '3', clock: '7:41' } } }, entry_id: '9' });
+    const f = feed.fixture(GAME)!;
+    expect(f.status).toBe('live');
+    expect(f.score).toEqual({ home: 61, away: 58 });
+  });
+});
+
+describe('futures', () => {
+  it('shows a league’s headline futures, favourites first, and grades them with the futures grader', async () => {
+    const t = Date.parse(FX[0].start_date) - 3_600_000;
+    const { get: base } = fakeOptic();
+    const asked: string[] = [];
+    const get = async (path: string, params: [string, string][]) => {
+      asked.push(path);
+      if (path === '/futures') return params.some(([k, v]) => k === 'league' && v === 'nba') ? [{ id: 'type_championship_winner-sport_basketball-league_nba', name: 'Championship Winner', league: { id: 'nba', name: 'NBA' }, tournament: { id: 'nba_2026' }, future_type: 'TEAM' }, { id: 'x-coach', name: 'Coach of the Year odd one', league: { id: 'nba' } }] : [];
+      if (path === '/futures/odds')
+        return [{ id: 'type_championship_winner-sport_basketball-league_nba', name: 'Championship Winner', league: { id: 'nba' }, odds: [
+          { id: 'a', sportsbook: 'DraftKings', market: 'Championship Winner', name: 'Cleveland Cavaliers', selection: 'Cleveland Cavaliers', normalized_selection: 'cleveland_cavaliers', price: 450 },
+          { id: 'b', sportsbook: 'DraftKings', market: 'Championship Winner', name: 'Oklahoma City Thunder', selection: 'Oklahoma City Thunder', normalized_selection: 'oklahoma_city_thunder', price: 250 },
+          { id: 'c', sportsbook: 'DraftKings', market: 'Championship Winner', name: 'New York Knicks', selection: 'New York Knicks', normalized_selection: 'new_york_knicks', price: 900 },
+        ] }];
+      if (path === '/grader/futures') return [{ result: params.some(([k, v]) => k === 'name' && v === 'Oklahoma City Thunder') ? 'Won' : 'Pending' }];
+      return base(path, params);
+    };
+    const feed = new OpticFeed(get, () => t);
+    await feed.sync();
+    const fu = feed.futures();
+    expect(fu).toHaveLength(1);
+    expect(fu[0]!.outcomes.map((o) => o.label)).toEqual(['Oklahoma City Thunder', 'Cleveland Cavaliers', 'New York Knicks']);
+    expect(fu[0]!.outcomes[1]!.team.logo).toBeTruthy(); // the logo from the games on the board
+    expect(await feed.grade(fu[0]!.id, fu[0]!.outcomes[0]!.ref!)).toBe('won');
+    expect(await feed.grade(fu[0]!.id, fu[0]!.outcomes[1]!.ref!)).toBe(null);
+  });
+});
+
+describe('same game parlays', () => {
+  it('prices a same game parlay from the parlay pricer: its price against its legs multiplied', async () => {
+    const { get } = fakeOptic();
+    const sent: unknown[] = [];
+    const post = async (_path: string, body: unknown) => {
+      sent.push(body);
+      return { data: { DraftKings: { error: null, missing_entries: null, legs: [{ price: -110 }, { price: -110 }], price: 220 } } };
+    };
+    const feed = new OpticFeed(get, () => Date.parse(FX[0].start_date) - 3_600_000, undefined, { post });
+    const refs = [JSON.stringify({ m: 'Moneyline', n: 'Cleveland Cavaliers' }), JSON.stringify({ m: 'Total Points', n: 'Over 221.5' })];
+    const f = await feed.sgpFactor(GAME, refs);
+    // -110 × -110 = 3.645; +220 = 3.2 → 0.878
+    expect(f).toBeCloseTo(3.2 / (decOf(-110) * decOf(-110)), 3);
+    expect((sent[0] as { entries: unknown[] }).entries).toHaveLength(2);
+    // asked again within 30 seconds: the same answer, no second call
+    await feed.sgpFactor(GAME, [...refs].reverse());
+    expect(sent).toHaveLength(1);
+    // a pricer that can't price them: null (the flat cut is used)
+    const feed2 = new OpticFeed(get, () => 0, undefined, { post: async () => ({ data: { DraftKings: { error: 'Cannot be combined into a parlay on the sportsbook.', price: null } } }) });
+    expect(await feed2.sgpFactor(GAME, refs)).toBe(null);
+  });
+});

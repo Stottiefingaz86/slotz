@@ -17,6 +17,12 @@ import { decOf } from './sportsPricing.js';
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type OpticGet = (path: string, params: [string, string][]) => Promise<Raw[]>;
+/** the rest of OpticOdds: POST (the parlay pricer) and server-sent-event streams (live odds and results) */
+export interface OpticIO {
+  post?: (path: string, body: unknown) => Promise<unknown>;
+  stream?: (path: string, params: [string, string][], on: (event: string, data: string, id: string) => void, signal?: AbortSignal) => Promise<void>;
+}
+type StreamState = { kind: 'odds' | 'results'; sport: SportId; at: number; last?: string; running: boolean; err?: string; failedAt?: number; events: number; ctl?: AbortController };
 
 /** the leagues we carry, by OpticOdds' league id (soccer ids are looked up by name at start, see resolve) */
 export interface OpticLeague { optic: string; id: string; sport: SportId; name: string; short: string; country: string; find?: RegExp }
@@ -32,6 +38,19 @@ export const OPTIC_LEAGUES: OpticLeague[] = [
   { optic: 'italy_-_serie_a', id: 'seriea', sport: 'soccer', name: 'Serie A', short: 'Serie A', country: 'Italy', find: /^italy.*serie a$/i },
   { optic: 'germany_-_bundesliga', id: 'bundesliga', sport: 'soccer', name: 'Bundesliga', short: 'Bundesliga', country: 'Germany', find: /^germany.*bundesliga$/i },
   { optic: 'ufc', id: 'ufc', sport: 'mma', name: 'UFC', short: 'UFC', country: 'International' },
+  // more soccer and basketball: OpticOdds' ids are looked up by name (they change between seasons)
+  { optic: 'uefa_-_champions_league', id: 'ucl', sport: 'soccer', name: 'Champions League', short: 'UCL', country: 'Europe', find: /^uefa.*champions league$/i },
+  { optic: 'uefa_-_europa_league', id: 'uel', sport: 'soccer', name: 'Europa League', short: 'UEL', country: 'Europe', find: /^uefa.*europa league$/i },
+  { optic: 'uefa_-_europa_conference_league', id: 'uecl', sport: 'soccer', name: 'Conference League', short: 'UECL', country: 'Europe', find: /^uefa.*conference league$/i },
+  { optic: 'france_-_ligue_1', id: 'ligue1', sport: 'soccer', name: 'Ligue 1', short: 'Ligue 1', country: 'France', find: /^france.*ligue 1$/i },
+  { optic: 'england_-_championship', id: 'efl', sport: 'soccer', name: 'Championship', short: 'EFL', country: 'England', find: /^england.*championship$/i },
+  { optic: 'england_-_fa_cup', id: 'facup', sport: 'soccer', name: 'FA Cup', short: 'FA Cup', country: 'England', find: /^england.*fa cup$/i },
+  { optic: 'netherlands_-_eredivisie', id: 'eredivisie', sport: 'soccer', name: 'Eredivisie', short: 'Eredivisie', country: 'Netherlands', find: /^netherlands.*eredivisie$/i },
+  { optic: 'portugal_-_primeira_liga', id: 'primeira', sport: 'soccer', name: 'Primeira Liga', short: 'Primeira', country: 'Portugal', find: /^portugal.*(primeira liga|liga portugal)$/i },
+  { optic: 'usa_-_major_league_soccer', id: 'mls', sport: 'soccer', name: 'MLS', short: 'MLS', country: 'USA', find: /^usa.*(mls|major league soccer)$/i },
+  { optic: 'mexico_-_liga_mx', id: 'ligamx', sport: 'soccer', name: 'Liga MX', short: 'Liga MX', country: 'Mexico', find: /^mexico.*liga mx$/i },
+  { optic: 'euroleague', id: 'euroleague', sport: 'basketball', name: 'EuroLeague', short: 'EuroLeague', country: 'Europe', find: /^euroleague$/i },
+  { optic: 'wnba', id: 'wnba', sport: 'basketball', name: 'WNBA', short: 'WNBA', country: 'USA' },
 ];
 
 /** the price book (sharp, margin swapped for ours) and the depth book (props, as offered) */
@@ -133,6 +152,59 @@ export function statLine(stats: Record<string, number[]>, market: string): numbe
   const n = Math.min(...cols.map((x) => x.length));
   return Array.from({ length: n }, (_, i) => cols.reduce((a, col) => a + (col[i] ?? 0), 0)).slice(-5);
 }
+/** how far a final margin strays from the spread (points), to turn a spread into a chance of winning */
+const SPREAD_SD: Partial<Record<SportId, number>> = { basketball: 11.5, football: 13.5 };
+/** the standard normal's cumulative chance */
+function phi(z: number) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp((-z * z) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+/** the team stats worth showing first, per sport; anything else numeric fills up to six */
+const LIVE_STATS: Partial<Record<SportId, string[]>> = {
+  basketball: ['field_goal_percentage', 'three_point_field_goals_made', 'total_rebounds', 'rebounds', 'assists', 'turnovers', 'steals', 'blocks', 'fouls', 'personal_fouls'],
+  football: ['total_yards', 'passing_yards', 'rushing_yards', 'first_downs', 'turnovers', 'penalties', 'sacks'],
+  soccer: ['possession', 'shots', 'shots_on_target', 'shots_on_goal', 'corners', 'corner_kicks', 'fouls', 'yellow_cards', 'saves'],
+  hockey: ['shots_on_goal', 'shots', 'hits', 'faceoffs_won', 'power_play_goals', 'penalty_minutes', 'blocked_shots'],
+  baseball: ['hits', 'errors', 'strikeouts', 'walks', 'home_runs', 'left_on_base'],
+};
+const human = (k: string) => k.replace(/_/g, ' ').replace(/\bpercentage\b/, '%').replace(/^./, (c) => c.toUpperCase());
+/** a results row's team stats: the whole-game entry, or every period added up */
+function statsOf(xs: unknown): Record<string, number> {
+  const list = Array.isArray(xs) ? (xs as Raw[]) : [];
+  const all = list.find((x) => String(x?.period ?? '').toLowerCase() === 'all');
+  const out: Record<string, number> = {};
+  for (const x of all ? [all] : list)
+    for (const [k, v] of Object.entries(x?.stats ?? {})) if (typeof v === 'number' && Number.isFinite(v)) out[k] = (out[k] ?? 0) + v;
+  return out;
+}
+/** what the match tracker shows for a live game, from OpticOdds' results (REST or stream) */
+function liveOf(res: Raw | undefined, sport: SportId, fx: Raw): FeedDetail['live'] | undefined {
+  if (!res) return undefined;
+  const ip = res.in_play ?? {};
+  const hs = statsOf(res.stats?.home), as = statsOf(res.stats?.away);
+  const keys = Object.keys(hs).filter((k) => k in as && !/^(points|score|goals|runs)$/.test(k));
+  const pick = [...(LIVE_STATS[sport] ?? []).filter((k) => keys.includes(k)), ...keys.filter((k) => !(LIVE_STATS[sport] ?? []).includes(k))].slice(0, 6);
+  const stats = pick.map((k) => [human(k), Math.round(hs[k]! * 10) / 10, Math.round(as[k]! * 10) / 10] as [string, number, number]);
+  const hp = res.scores?.home?.periods ?? {}, ap = res.scores?.away?.periods ?? {};
+  const periods = Object.keys(hp)
+    .filter((k) => hp[k] != null && ap[k] != null)
+    .sort((a, b) => (Number(a.replace(/\D/g, '')) || 0) - (Number(b.replace(/\D/g, '')) || 0))
+    .map((k) => {
+      const n = Number(k.replace(/\D/g, '')) || 0;
+      const lab = sport === 'basketball' || sport === 'football' ? (n > 4 ? `OT${n > 5 ? n - 4 : ''}` : `Q${n}`) : sport === 'hockey' ? (n > 3 ? 'OT' : `P${n}`) : sport === 'soccer' ? (n === 1 ? '1st' : n === 2 ? '2nd' : `P${n}`) : String(n);
+      return { label: lab, home: Number(hp[k]), away: Number(ap[k]) };
+    });
+  const poss = String(ip.possession ?? '').toLowerCase();
+  const homeId = String(fx.home_competitors?.[0]?.id ?? ''), awayId = String(fx.away_competitors?.[0]?.id ?? '');
+  const possession = poss === 'home' || poss === homeId.toLowerCase() ? 'home' : poss === 'away' || poss === awayId.toLowerCase() ? 'away' : undefined;
+  const lastPlay = typeof ip.last_play === 'string' ? ip.last_play.slice(0, 140) : ip.last_play?.description ? String(ip.last_play.description).slice(0, 140) : undefined;
+  if (!stats.length && !periods.length && !lastPlay && !possession) return undefined;
+  return { ...(possession ? { possession } : {}), ...(lastPlay ? { lastPlay } : {}), periods, stats };
+}
+/** the futures worth a place on the board */
+const HEADLINE_FUTURE = /champion|winner|super bowl|stanley cup|world series|mvp|most valuable|rookie of the year|top (goal)?scorer|golden boot|conference|division|relegat|top 4|playoffs/i;
 const PERIODS: Partial<Record<SportId, number>> = { basketball: 4, football: 4, hockey: 3, baseball: 9, soccer: 2, mma: 3 };
 
 export class OpticFeed {
@@ -143,6 +215,7 @@ export class OpticFeed {
   private res = new Map<string, { at: number; r: Raw }>(); // results: scores, clock, status
   private hist = new Map<string, FeedHistory[]>();
   private fullAsked = new Set<string>();
+  private streams = new Map<string, StreamState>(); // live odds and results, one connection each per sport
   private extras = new Map<string, { at: number; form: FeedDetail['form']; h2h: FeedDetail['h2h'] }>(); // each game's form and head to head
   private people = new Map<string, { at: number; team?: string; teamName?: string; pos?: string; stats?: Record<string, number[]> }>(); // players: team, position, last games
   private gradedAt = new Map<string, number>();
@@ -155,6 +228,7 @@ export class OpticFeed {
     private readonly get: OpticGet,
     private readonly now: () => number = Date.now,
     private readonly opts: OpticFeedOpts = OPTIC_DEFAULTS,
+    private readonly io: OpticIO = {},
   ) {
     for (const l of OPTIC_LEAGUES) this.leagues.set(l.optic, l);
   }
@@ -168,9 +242,11 @@ export class OpticFeed {
   private async resolve() {
     if (this.now() - this.resolvedAt < 3_600_000) return;
     this.resolvedAt = this.now();
-    const soccer = await this.call('/leagues', [['sport', 'soccer']]).catch(() => [] as Raw[]);
+    const by = new Map<string, Raw[]>();
+    for (const sp of new Set(OPTIC_LEAGUES.filter((l) => l.find).map((l) => l.sport))) by.set(sp, await this.call('/leagues', [['sport', sp]]).catch(() => [] as Raw[]));
     for (const l of OPTIC_LEAGUES) {
       if (!l.find) continue;
+      const soccer = by.get(l.sport) ?? [];
       const hit = soccer.find((x) => l.find!.test(String(x.name ?? '')) || l.find!.test(`${x.region ?? ''} ${x.name ?? ''}`) || l.find!.test(String(x.id ?? '').replace(/_/g, ' ')));
       if (hit?.id && hit.id !== l.optic) {
         this.leagues.delete(l.optic);
@@ -224,7 +300,9 @@ export class OpticFeed {
       // prices for the next 7 days: live games every pass, the next two days every minute, further out every 3 minutes
       const soon = all.filter((r) => r.has_odds !== false && Date.parse(r.start_date) < t + 7 * 24 * 3_600_000);
       const live = soon.filter((r) => this.statusOf(r) === 'live');
-      const every = (r: Raw) => (this.statusOf(r) === 'live' ? 10_000 : Date.parse(r.start_date) < t + 48 * 3_600_000 ? 60_000 : 180_000);
+      this.ensureStreams();
+      // a live game whose odds stream is flowing needs only a slow check; without the stream, every pass
+      const every = (r: Raw) => (this.statusOf(r) === 'live' ? (this.streamOk('odds', this.leagueOf(r)?.sport) ? 60_000 : 10_000) : Date.parse(r.start_date) < t + 48 * 3_600_000 ? 60_000 : 180_000);
       const stale = soon.filter((r) => (this.main.get(String(r.id))?.at ?? 0) < t - every(r)).slice(0, 150);
       if (stale.length) {
         const rows = await this.oddsFor(stale.map((r) => String(r.id)), MAIN_MARKETS);
@@ -236,7 +314,10 @@ export class OpticFeed {
           if (f) this.note(f);
         }
       }
-      const watch = all.filter((r) => this.statusOf(r) === 'live' || (Date.parse(r.start_date) < t && Date.parse(r.start_date) > t - 8 * 3_600_000 && this.statusOf(r) !== 'final'));
+      const watch = all
+        .filter((r) => this.statusOf(r) === 'live' || (Date.parse(r.start_date) < t && Date.parse(r.start_date) > t - 8 * 3_600_000 && this.statusOf(r) !== 'final'))
+        // the results stream keeps live scores current; polled once a minute as a check
+        .filter((r) => !this.streamOk('results', this.leagueOf(r)?.sport) || t - (this.res.get(String(r.id))?.at ?? 0) > 60_000);
       for (const b of this.batches(watch.map((r) => String(r.id)), 5)) {
         const rows = await this.call('/fixtures/results', b.map((id) => ['fixture_id', id] as [string, string])).catch(() => [] as Raw[]);
         for (const r of rows) {
@@ -251,12 +332,160 @@ export class OpticFeed {
         await this.extrasFor(id).catch(() => undefined);
       }
       void live;
+      await this.syncFutures().catch(() => undefined);
+      await this.syncInjuries().catch(() => undefined);
       this.lastSync = t;
       this.lastError = '';
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
     }
     return { games: this.fx.size, calls: this.calls, error: this.lastError || undefined };
+  }
+  // ------------------------------------------------------------------ same game parlays (OpticOdds parlay pricer)
+  private sgpCache = new Map<string, { at: number; f: number | null }>();
+  /**
+   * How a same game parlay of these picks should pay against their prices multiplied: the depth book's own same game
+   * parlay price over its legs multiplied (0.2 to 1), or null when it can't price them (the flat cut is used then).
+   * Kept 30 seconds per set of picks.
+   */
+  async sgpFactor(fid: string, refs: string[]): Promise<number | null> {
+    if (!this.io.post || refs.length < 2) return null;
+    const legs = refs.map((r) => {
+      try {
+        return JSON.parse(r) as { m?: string; n?: string };
+      } catch {
+        return {};
+      }
+    });
+    if (legs.some((l) => !l.m || !l.n)) return null;
+    const key = `${fid}|${legs.map((l) => `${l.m}~${l.n}`).sort().join('|')}`;
+    const hit = this.sgpCache.get(key);
+    if (hit && this.now() - hit.at < 30_000) return hit.f;
+    let f: number | null = null;
+    try {
+      const book = this.opts.copilot ? 'OpticOdds' : this.opts.depth;
+      const out = (await this.io.post('/parlay/odds', { sportsbooks: [book], entries: legs.map((l) => ({ fixture_id: fid, market: l.m, name: l.n })), allow_sgp_points_mismatch: true })) as Raw;
+      const all = out?.data && typeof out.data === 'object' && !Array.isArray(out.data) ? out.data : out;
+      const d = all?.[book] ?? Object.values(all ?? {}).find((v) => v && typeof v === 'object' && 'price' in (v as object));
+      if (d && !d.error && d.price != null && Array.isArray(d.legs) && d.legs.length === legs.length) {
+        const prod = d.legs.reduce((a: number, l: Raw) => a * decOf(Number(l.price)), 1);
+        const x = decOf(Number(d.price)) / prod;
+        if (Number.isFinite(x) && x > 0) f = Math.min(1, Math.max(0.2, x));
+      }
+    } catch {
+      f = null;
+    }
+    this.sgpCache.set(key, { at: this.now(), f });
+    if (this.sgpCache.size > 2000) this.sgpCache.delete(this.sgpCache.keys().next().value!);
+    return f;
+  }
+
+  // ------------------------------------------------------------------ live streams (OpticOdds SSE)
+  /** a stream is flowing when it has sent anything (a ping included) in the last 30 seconds */
+  private streamOk(kind: 'odds' | 'results', sport?: SportId) {
+    const st = sport && this.streams.get(`${kind}:${sport}`);
+    return !!st && st.running && this.now() - st.at < 30_000;
+  }
+  /** for the back office: each stream, whether it's flowing, and its last error */
+  streamStatus() {
+    return [...this.streams.values()].map((x) => ({ kind: x.kind, sport: x.sport, flowing: this.streamOk(x.kind, x.sport), events: x.events, lastAt: x.at || undefined, error: x.err }));
+  }
+  /**
+   * One odds stream (live games only, our two books) and one results stream per sport while it has a game in play or
+   * about to start. A stream that drops is opened again on the next pass, from where it left off (last_entry_id).
+   */
+  private ensureStreams() {
+    if (!this.io.stream) return;
+    const t = this.now();
+    const bySport = new Map<SportId, string[]>();
+    for (const l of this.leagues.values()) bySport.set(l.sport, [...(bySport.get(l.sport) ?? []), l.optic]);
+    for (const [sport, lgs] of bySport) {
+      const hot = [...this.fx.values()].some((r) => this.leagueOf(r)?.sport === sport && (this.statusOf(r) === 'live' || Math.abs(Date.parse(r.start_date) - t) < 30 * 60_000));
+      for (const kind of ['odds', 'results'] as const) {
+        if (kind === 'odds' && this.opts.copilot) continue;
+        const key = `${kind}:${sport}`;
+        const st = this.streams.get(key);
+        if (!hot) {
+          if (st?.running) st.ctl?.abort();
+          continue;
+        }
+        if (st?.running) {
+          // a connection that has gone quiet (no ping for a minute) is dropped and opened again
+          if (t - st.at > 60_000 && st.at) st.ctl?.abort();
+          continue;
+        }
+        if (st?.failedAt && t - st.failedAt < 30_000) continue;
+        this.openStream(kind, sport, lgs.slice(0, 10), st);
+      }
+    }
+  }
+  private openStream(kind: 'odds' | 'results', sport: SportId, lgs: string[], prev?: StreamState) {
+    const st: StreamState = { kind, sport, at: this.now(), last: prev?.last, running: true, events: prev?.events ?? 0, ctl: new AbortController() };
+    this.streams.set(`${kind}:${sport}`, st);
+    const params: [string, string][] = [
+      ...(kind === 'odds' ? [['sportsbook', this.opts.book], ['sportsbook', this.opts.depth], ['is_live', 'true']] as [string, string][] : []),
+      ...lgs.map((l) => ['league', l] as [string, string]),
+      ...(st.last ? [['last_entry_id', st.last] as [string, string]] : []),
+    ];
+    void this.io.stream!(`/stream/${kind}/${sport}`, params, (ev, data, id) => {
+      st.at = this.now();
+      if (id) st.last = id;
+      if (ev === 'ping' || ev === 'connected') return;
+      st.events++;
+      try {
+        this.onStream(ev, JSON.parse(data));
+      } catch {
+        /* a malformed event is skipped */
+      }
+    }, st.ctl!.signal)
+      .then(() => {
+        st.running = false;
+      })
+      .catch((e) => {
+        st.running = false;
+        if ((e as Error)?.name !== 'AbortError') {
+          st.err = e instanceof Error ? e.message : String(e);
+          st.failedAt = this.now();
+        }
+      });
+  }
+  /** an event from a stream: prices change (or lock) in the caches the board reads; live scores replace the results */
+  onStream(ev: string, j: Raw) {
+    const t = this.now();
+    if (ev === 'odds' || ev === 'locked-odds') {
+      const touched = new Set<string>();
+      for (const o0 of Array.isArray(j?.data) ? j.data : []) {
+        const o: Raw = { ...o0, market_id: o0.market_id ?? String(o0.id ?? '').split(':')[2], price: o0.price ?? o0.bet_price, name: o0.name ?? o0.bet_name };
+        const fid = String(o.fixture_id ?? '');
+        if (!fid || !o.id || !o.market_id) continue;
+        for (const cache of [this.main, this.full]) {
+          const c = cache.get(fid);
+          if (!c || (cache === this.main && !MAIN_MARKETS.includes(o.market_id))) continue;
+          const i = c.rows.findIndex((x) => x.id === o.id);
+          // a locked line stays on the board, paused (lock icon), until the stream posts it again
+          if (ev === 'locked-odds') {
+            if (i >= 0) c.rows[i] = { ...c.rows[i], locked: true };
+          } else if (i >= 0) c.rows[i] = { ...c.rows[i], ...o, locked: false };
+          else c.rows.push({ ...o, locked: false });
+        }
+        touched.add(fid);
+      }
+      for (const fid of touched) {
+        const r = this.fx.get(fid);
+        const f = r && this.toFixture(r);
+        if (f) this.note(f);
+      }
+      return;
+    }
+    if (ev === 'fixture-results') {
+      const d = j?.data ?? j;
+      const fid = String(d?.fixture_id ?? d?.score?.fixture?.id ?? '');
+      if (fid && d?.score) this.res.set(fid, { at: t, r: { ...d.score, fixture: d.score.fixture ?? { id: fid } } });
+    }
+  }
+  /** stop every stream (the server is shutting down) */
+  close() {
+    for (const st of this.streams.values()) st.ctl?.abort();
   }
   /**
    * The side panel and the Player props tab: each team's last five results, their last meetings, and every player's team,
@@ -310,15 +539,36 @@ export class OpticFeed {
       }
     }
   }
+  /** the injury report, per league every 30 minutes: by player id, their status and what's wrong */
+  private hurt = new Map<string, { status: string; type?: string; team?: string; pos?: string }>();
+  private hurtAt = new Map<string, number>();
+  private async syncInjuries() {
+    const t = this.now();
+    for (const l of this.leagues.values()) {
+      if (l.sport === 'mma' || t - (this.hurtAt.get(l.optic) ?? 0) < 30 * 60_000) continue;
+      // only leagues with a game in the next two days
+      if (![...this.fx.values()].some((r) => this.leagueOf(r)?.optic === l.optic && Date.parse(r.start_date) < t + 48 * 3_600_000)) continue;
+      this.hurtAt.set(l.optic, t);
+      const rows = await this.call('/injuries', [['league', l.optic]]).catch(() => null);
+      if (!rows) continue;
+      for (const x of rows) {
+        const id = String(x?.player?.id ?? '');
+        if (id && x.status) this.hurt.set(id, { status: String(x.status), ...(x.type ? { type: String(x.type) } : {}), ...(x.team?.id ? { team: String(x.team.id) } : {}), ...(x.player?.position ? { pos: String(x.player.position) } : {}) });
+      }
+    }
+  }
   /** a prop's player: name, team side, position and the stat over their last games */
   private playerOf(r: Raw, row: Raw, label: string): FeedPlayer {
     const pid = row.player_id ? String(row.player_id) : undefined;
-    const p = pid ? this.people.get(pid) : undefined;
+    const hurt = pid ? this.hurt.get(pid) : undefined;
+    const p0 = pid ? this.people.get(pid) : undefined;
+    // the injury report knows their team and position too, when their last games haven't come in
+    const p = p0?.team || !hurt ? p0 : { ...(p0 ?? { at: 0 }), team: hurt.team, pos: p0?.pos ?? hurt.pos };
     const home = r.home_competitors?.[0], away = r.away_competitors?.[0];
     const side = p?.team ? (p.team === String(home?.id) ? 'home' : p.team === String(away?.id) ? 'away' : undefined) : undefined;
     const side2 = side ?? (p?.teamName ? (p.teamName === home?.name ? 'home' : p.teamName === away?.name ? 'away' : undefined) : undefined);
     const last = p?.stats ? statLine(p.stats, label) : undefined;
-    return { ...(pid ? { id: pid } : {}), name: String(row.selection || '').trim(), ...(side2 ? { side: side2 } : {}), ...(p?.pos ? { pos: p.pos } : {}), ...(last?.length ? { last } : {}) };
+    return { ...(pid ? { id: pid } : {}), name: String(row.selection || '').trim(), ...(side2 ? { side: side2 } : {}), ...(p?.pos ? { pos: p.pos } : {}), ...(last?.length ? { last } : {}), ...(hurt ? { injury: { status: hurt.status, ...(hurt.type ? { type: hurt.type } : {}) } } : {}) };
   }
   /** for tests and the first load: put rows in as if they came from OpticOdds */
   load(fixtures: Raw[], odds: Raw[] = [], full = false) {
@@ -365,9 +615,12 @@ export class OpticFeed {
     const alts: FeedMarket[] = [];
     let chance: number[] = [];
     // moneyline: two-way, or three-way with the draw (soccer)
-    const ml = src('moneyline');
-    const mlRows = ml.rows.filter((x) => this.side(r, x));
-    if (mlRows.length >= 2) {
+    // the sharp book's moneyline when it has both sides, else the depth book's (big mismatches: Pinnacle often has none)
+    const mlSets = [{ rows: book.filter((x) => x.market_id === 'moneyline'), sharp: true }, { rows: rows.filter((x) => x.sportsbook === this.opts.depth && x.market_id === 'moneyline'), sharp: false }];
+    for (const ml of mlSets) {
+      if (board.length) break;
+      const mlRows = ml.rows.filter((x) => this.side(r, x));
+      if (mlRows.length < 2) continue;
       const three = mlRows.some((x) => this.side(r, x) === 'd');
       const order: ('h' | 'd' | 'a')[] = three ? ['h', 'd', 'a'] : ['h', 'a'];
       const xs = order.map((s) => mlRows.find((x) => this.side(r, x) === s)).filter(Boolean) as Raw[];
@@ -376,7 +629,7 @@ export class OpticFeed {
         const id = three ? '1x2' : 'ml';
         chance = pr.map((p) => p.chance);
         const tm = (i: number) => (order[i] === 'h' ? teamOf(r.home_competitors?.[0], sport, r.home_team_display) : teamOf(r.away_competitors?.[0], sport, r.away_team_display)).short;
-        board.push({ id, name: three ? 'Match result' : sport === 'mma' ? 'Fight winner' : 'Moneyline', suspended: susp, outcomes: xs.map((x, i) => ({ id: `${id}:${order[i]}`, label: order[i] === 'd' ? 'Draw' : tm(i), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
+        board.push({ id, name: three ? 'Match result' : sport === 'mma' ? 'Fight winner' : 'Moneyline', suspended: susp || xs.some((x) => x.locked), outcomes: xs.map((x, i) => ({ id: `${id}:${order[i]}`, label: order[i] === 'd' ? 'Draw' : tm(i), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
       }
     }
     // spread and total: every line the book has; the main one on the board, the rest in a ladder on the game page
@@ -397,7 +650,7 @@ export class OpticFeed {
         out.push({
           main: !!(a.is_main || b.is_main),
           even: Math.abs(pr[0]!.chance - 0.5),
-          m: { id, kind: kind === 'spread' ? 'alt_spread' : 'alt_total', name: kind === 'spread' ? 'Spread' : sport === 'soccer' ? 'Total goals' : sport === 'baseball' ? 'Total runs' : 'Total points', ladder: kind, suspended: susp, outcomes: [a, b].map((x, i) => ({ id: `${id}:${sides[i]}`, label: label(x, i), line: Number(x.points), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) },
+          m: { id, kind: kind === 'spread' ? 'alt_spread' : 'alt_total', name: kind === 'spread' ? 'Spread' : sport === 'soccer' ? 'Total goals' : sport === 'baseball' ? 'Total runs' : 'Total points', ladder: kind, suspended: susp || !!(a.locked || b.locked), outcomes: [a, b].map((x, i) => ({ id: `${id}:${sides[i]}`, label: label(x, i), line: Number(x.points), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) },
         });
       }
       out.sort((x, y) => Number(x.m.outcomes[0]!.line) - Number(y.m.outcomes[0]!.line));
@@ -409,11 +662,21 @@ export class OpticFeed {
     if (spreadId) pairs(spreadId, 'spread');
     const totalId = MAIN_MARKETS.find((m) => isTotal(m) && src(m).rows.length);
     if (totalId) pairs(totalId, 'total');
+    // no moneyline anywhere (a 40-point spread): who wins comes from the spread, so the chance isn't a flat 50-50
+    if (!chance.length) {
+      const sp = board.find((m) => m.id === 'spread');
+      const sd = SPREAD_SD[sport];
+      const ln = sp?.outcomes[0]?.line;
+      if (sd && ln !== undefined) {
+        const h = Math.min(0.995, Math.max(0.005, phi(-ln / sd)));
+        chance = [h, 1 - h];
+      }
+    }
     const btts = src('both_teams_to_score');
     const y = btts.rows.find((x) => /yes/i.test(x.name)), n = btts.rows.find((x) => /no/i.test(x.name));
     if (y && n) {
       const pr = priced([y, n], btts.sharp);
-      board.push({ id: 'btts', name: 'Both teams to score', suspended: susp, outcomes: [y, n].map((x, i) => ({ id: `btts:${i ? 'n' : 'y'}`, label: i ? 'No' : 'Yes', ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
+      board.push({ id: 'btts', name: 'Both teams to score', suspended: susp || !!(y.locked || n.locked), outcomes: [y, n].map((x, i) => ({ id: `btts:${i ? 'n' : 'y'}`, label: i ? 'No' : 'Yes', ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
     }
     return { board, alts, chance };
   }
@@ -512,7 +775,7 @@ export class OpticFeed {
         if (!list.length) return null;
         const pr = sharp && !this.opts.copilot && list.length >= 2 && list.length <= 3 ? reprice(list.map((x) => Number(x.price)), this.opts.margin) : list.map((x) => asIs(Number(x.price)));
         const id = `o_${slug(key)}`;
-        return { id, kind, name, shape, suspended: f.status === 'final', outcomes: list.map((x, i) => ({ id: `${id}:${slug(x.selection_line ? `${x.selection_line}` : x.normalized_selection ?? x.name)}${list.filter((y) => slug(y.selection_line ?? y.normalized_selection ?? y.name) === slug(x.selection_line ?? x.normalized_selection ?? x.name)).length > 1 ? `_${i}` : ''}`, label: ou ? (x.selection_line === 'over' ? 'Over' : 'Under') : String(x.selection || x.name), ...(x.points != null ? { line: Number(x.points) } : {}), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) };
+        return { id, kind, name, shape, suspended: f.status === 'final' || list.some((x) => x.locked), outcomes: list.map((x, i) => ({ id: `${id}:${slug(x.selection_line ? `${x.selection_line}` : x.normalized_selection ?? x.name)}${list.filter((y) => slug(y.selection_line ?? y.normalized_selection ?? y.name) === slug(x.selection_line ?? x.normalized_selection ?? x.name)).length > 1 ? `_${i}` : ''}`, label: ou ? (x.selection_line === 'over' ? 'Over' : 'Under') : String(x.selection || x.name), ...(x.points != null ? { line: Number(x.points) } : {}), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) };
       };
       if (ou) {
         const pairs = new Map<string, Raw[]>();
@@ -546,10 +809,63 @@ export class OpticFeed {
     }
     for (const k of ['parts', 'team', 'props', 'more'] as const) if (out[k]!.length) groups.push({ id: k, name: NAMES[k]!, markets: out[k]! });
     const ex = this.extras.get(id);
-    return { groups, form: ex?.form ?? { home: [], away: [] }, h2h: ex?.h2h ?? [], stats: [], timeline: [], ...(full || f.status === 'final' ? {} : { loading: true }) };
+    const live = f.status === 'live' ? liveOf(this.res.get(id)?.r, f.sport, r) : undefined;
+    return { ...(live ? { live } : {}), groups, form: ex?.form ?? { home: [], away: [] }, h2h: ex?.h2h ?? [], stats: [], timeline: [], ...(full || f.status === 'final' ? {} : { loading: true }) };
   }
+  /** outrights: each league's headline futures (champion, MVP, division…), favourites first */
   futures(): FeedFuture[] {
-    return [];
+    const out: FeedFuture[] = [];
+    // team logos and colours from the games on the board, by name
+    const known = new Map<string, Raw>();
+    for (const r of this.fx.values()) for (const c of [r.home_competitors?.[0], r.away_competitors?.[0]]) if (c?.name) known.set(String(c.name).toLowerCase(), c);
+    for (const [fid, x] of this.futs) {
+      const l = this.leagues.get(String(x.f.league?.id ?? x.f.league ?? ''));
+      if (!l || !x.odds.length) continue;
+      const sharp = x.odds.some((o) => o.sportsbook === this.opts.book);
+      const rows = x.odds.filter((o) => o.sportsbook === (sharp ? this.opts.book : this.opts.depth));
+      const seen = new Set<string>();
+      const list = rows.filter((o) => {
+        const k = String(o.normalized_selection ?? o.selection ?? o.name);
+        if (seen.has(k) || o.price == null) return false;
+        seen.add(k);
+        return true;
+      });
+      if (list.length < 2) continue;
+      const pr = sharp && !this.opts.copilot && list.length <= 60 ? reprice(list.map((o) => Number(o.price)), this.opts.margin) : list.map((o) => asIs(Number(o.price)));
+      const tid = x.f.tournament?.id ?? x.f.tournament ?? '';
+      const outcomes = list
+        .map((o, i) => {
+          const name = String(o.selection || o.name);
+          const team = teamOf(known.get(name.toLowerCase()) ?? { name }, l.sport, name);
+          return { id: `fut:${slug(String(o.normalized_selection ?? name))}`, label: name, ...pr[i]!, team, move: 0, ref: JSON.stringify({ fut: 1, s: l.sport, l: l.optic, t: String(tid), m: o.market ?? x.f.name, n: o.name, ...(o.player_id ? { p: o.player_id } : {}) }) } as FeedFuture['outcomes'][number];
+        })
+        .sort((a, b) => a.dec - b.dec)
+        .slice(0, 60);
+      out.push({ id: fid, sport: l.sport, league: l.id, leagueName: l.name, name: String(x.f.name ?? 'Outright'), suspended: false, outcomes });
+    }
+    return out;
+  }
+  /** each league's futures list (every 6 hours) and the headline ones' odds (every 30 minutes) */
+  private futs = new Map<string, { at: number; f: Raw; odds: Raw[] }>();
+  private futListAt = new Map<string, number>();
+  private async syncFutures() {
+    const t = this.now();
+    for (const l of this.leagues.values()) {
+      if (t - (this.futListAt.get(l.optic) ?? 0) < 6 * 3_600_000) continue;
+      this.futListAt.set(l.optic, t);
+      const list = await this.call('/futures', [['league', l.optic]]).catch(() => [] as Raw[]);
+      const head = list.filter((x) => HEADLINE_FUTURE.test(String(x.name ?? ''))).slice(0, 6);
+      for (const x of head) if (!this.futs.has(String(x.id))) this.futs.set(String(x.id), { at: 0, f: x, odds: [] });
+    }
+    const due = [...this.futs.entries()].filter(([, x]) => t - x.at > 30 * 60_000).slice(0, 25);
+    for (const b of this.batches(due, 5)) {
+      for (const [, x] of b) x.at = t;
+      const rows = await this.call('/futures/odds', [...b.map(([id]) => ['future_id', id] as [string, string]), ['sportsbook', this.opts.book], ['sportsbook', this.opts.depth]]).catch(() => [] as Raw[]);
+      for (const r of rows) {
+        const x = this.futs.get(String(r.id));
+        if (x) x.odds = Array.isArray(r.odds) ? r.odds : [];
+      }
+    }
   }
   boosts(): FeedBoost[] {
     return [];
@@ -560,6 +876,19 @@ export class OpticFeed {
   }
 
   // ------------------------------------------------------------------ settlement
+  /** a future: asked at most every 30 minutes (it settles at the end of a season) */
+  private async gradeFuture(fid: string, q: { s?: string; l?: string; t?: string; m: string; n: string; p?: string }) {
+    const k = `fut|${fid}|${q.m}|${q.n}`;
+    if (this.now() - (this.gradedAt.get(k) ?? 0) < 30 * 60_000) return null;
+    this.gradedAt.set(k, this.now());
+    const rows = await this.call('/grader/futures', [['sport', q.s ?? ''], ['league', q.l ?? ''], ['tournament_id', q.t ?? ''], ['market', q.m], ['name', q.n], ...(q.p ? [['player_id', q.p] as [string, string]] : [])]);
+    const d = (Array.isArray(rows) ? rows[0] : rows) as Raw | undefined;
+    const res = String(d?.result ?? '').toLowerCase();
+    if (res === 'won') return 'won';
+    if (res === 'lost') return 'lost';
+    if (res === 'refunded') return 'push';
+    return null;
+  }
   /** OpticOdds' grader: won, lost, push (Refunded), or null while it's pending */
   async grade(fid: string, ref: string): Promise<'won' | 'lost' | 'push' | null> {
     let q: { m?: string; n?: string; p?: string };
@@ -569,6 +898,7 @@ export class OpticFeed {
       return null;
     }
     if (!q.m || !q.n) return null;
+    if ((q as { fut?: number }).fut) return this.gradeFuture(fid, q as { s?: string; l?: string; t?: string; m: string; n: string; p?: string });
     const r = this.fx.get(fid);
     if (r && this.statusOf(r) === 'void') return 'push';
     // a pick still pending is asked again at most once a minute

@@ -131,6 +131,7 @@ const lobby: Record<string, Handler> = {
   sportsAccess: (p, a) => (a.playerId ? p.sportsAccess(HOUSE, String(a.playerId)) : Promise.resolve({ real: false })),
   sportsPlace: (p, a) => p.sportsPlace(HOUSE, String(a.playerId), { currency: a.currency ? String(a.currency) : undefined, stake: Number(a.stake), accept: String(a.accept ?? ''), legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string; price?: number }[]) : [] }),
   sportsMyBets: (p, a) => p.sportsMyBets(HOUSE, String(a.playerId)),
+  sportsSgp: (p, a) => p.sportsSgp({ legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string }[]) : [] }),
   sportsCashout: (p, a) => p.sportsCashout(HOUSE, String(a.playerId), String(a.betId ?? ''), Number(a.value)),
   nameFree: async (p, a) => ({ free: await p.nameFree(HOUSE, String(a.name ?? ''), `${HOUSE}:${a.playerId}`) }),
   security: (p, a, c) => p.securityInfo(`${HOUSE}:${a.playerId}`, c.token),

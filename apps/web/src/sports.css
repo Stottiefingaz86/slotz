@@ -2347,3 +2347,17 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-b3l li.lk .lg-b > b { transition: color .15s; }
 .sb-b3l li.lk:hover .lg-b > b { color: #fff; }
 .sb-b3l li.lk:hover .lg-b > small { color: var(--text-2); }
+/* the live feed's tracker: the score by period */
+.sb-trk-pt { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sb-trk-pt th { padding: 4px 6px; color: var(--muted); font-weight: 700; text-align: center; }
+.sb-trk-pt td { padding: 6px; color: var(--text-2); font-weight: 600; text-align: center; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.sb-trk-pt td:first-child { display: flex; align-items: center; gap: 6px; text-align: left; color: var(--text); font-weight: 700; }
+.sb-trk-pt td b { color: var(--text); font-weight: 800; }
+/* the injury report on a player */
+.pp-inj { flex: none; padding: 2px 7px; border-radius: 6px; background: rgba(245, 180, 60, 0.12); color: #f0b95a; font-size: 11.5px; font-style: normal; font-weight: 700; white-space: nowrap; }
+.pp-inj.out { background: rgba(239, 93, 94, 0.12); color: #ef7d7e; }
+@media (max-width: 640px) { .pp-inj { max-width: 110px; overflow: hidden; text-overflow: ellipsis; } }
+/* the live tracker's possession: the team's badge in the half it's attacking */
+.sb-trk-pos { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
+.sb-trk-pos.home { right: 20%; }
+.sb-trk-pos.away { left: 20%; }

@@ -1459,6 +1459,8 @@ export interface SportsBet {
   /** the bet's decimal price, Parlay Boost included */
   dec: number;
   boost?: number;
+  /** same game parlays priced by OpticOdds: each game's factor (see sportsPricing SgpFactors) */
+  sgp?: Record<string, { n: number; f: number }>;
   status: 'open' | 'won' | 'lost' | 'push' | 'cashout' | 'void';
   /** per leg (fid:mid:side): won, lost or push */
   results: Record<string, 'won' | 'lost' | 'push'>;

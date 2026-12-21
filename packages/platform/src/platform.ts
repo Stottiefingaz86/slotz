@@ -108,8 +108,8 @@ import {
 } from './types.js';
 import { InternalWallet, type Wallet, type WalletCall } from './wallet.js';
 import type { CrashState } from './types.js';
-import { SimFeed, LEAGUES as SPORT_LEAGUES, SPORTS as SPORT_LIST, settlePick, type FeedFixture } from './sportsSim.js';
-import { cashValueOf, legsDec, parlayDecOf } from './sportsPricing.js';
+import { SimFeed, LEAGUES as SPORT_LEAGUES, SPORTS as SPORT_LIST, settlePick, type FeedFixture, type FeedMarket } from './sportsSim.js';
+import { cashValueOf, legsDec, parlayDecOf, type SgpFactors } from './sportsPricing.js';
 
 export interface PlatformDeps {
   store: Store;
@@ -134,7 +134,7 @@ export interface PlatformDeps {
   /** staff must use a second factor (2-step code or passkey) to use the back office */
   requireStaffMfa?: boolean;
   /** OpticOdds (sports data): the host's OPTICODDS_API_KEY. Unset: Sports stays coming soon */
-  opticOdds?: { key?: string; base?: string; /** "copilot": prices from OpticOdds Copilot; otherwise Pinnacle with our margin */ source?: string };
+  opticOdds?: { key?: string; base?: string; /** "copilot": prices from OpticOdds Copilot; otherwise Pinnacle with our margin */ source?: string; /** OPTICODDS_STREAM=off: poll only, no live streams */ noStream?: boolean };
   /** a local test server (TEST_TOOLS=on): back office tools that bend time, like drawing the raffle now. Never on a public server. */
   testTools?: boolean;
 }
@@ -606,7 +606,7 @@ export class Platform {
   }
 
   private fetchImpl: typeof fetch;
-  private opticCfg: { key?: string; base?: string; source?: string };
+  private opticCfg: { key?: string; base?: string; source?: string; noStream?: boolean };
 
   // ------------------------------------------------------------------ webhooks
 
@@ -2975,7 +2975,7 @@ export class Platform {
   }
   async sportsFeed() {
     const f = this.liveFeed;
-    return { configured: this.optic().configured, live: !!f, lastSync: f?.lastSync ?? 0, lastError: f?.lastError || undefined, games: f ? f.fixtures().length : 0, calls: f?.calls ?? 0, leagues: f?.leagueList().map((l) => ({ id: l.id, optic: l.optic, name: l.name })) ?? [] };
+    return { configured: this.optic().configured, live: !!f, lastSync: f?.lastSync ?? 0, lastError: f?.lastError || undefined, games: f ? f.fixtures().length : 0, calls: f?.calls ?? 0, streams: f?.streamStatus() ?? [], leagues: f?.leagueList().map((l) => ({ id: l.id, optic: l.optic, name: l.name })) ?? [] };
   }
   /** back office, Sports → Feed → Test: a real call to OpticOdds (its leagues for a sport, and the fixtures with odds) */
   async sportsFeedTest(opts: { sport?: string; league?: string } = {}) {
@@ -2994,7 +2994,7 @@ export class Platform {
   private liveFeed?: OpticFeed;
   /** the feed the board reads: OpticOdds once its key is set on the server, the simulation until then */
   private sportsFeedNow(): SimFeed | OpticFeed {
-    if (this.opticCfg.key) return (this.liveFeed ??= new OpticFeed((path, params) => this.optic().raw(path, params), () => this.now(), this.opticCfg.source === 'copilot' ? OPTIC_COPILOT : OPTIC_DEFAULTS));
+    if (this.opticCfg.key) return (this.liveFeed ??= new OpticFeed((path, params) => this.optic().raw(path, params), () => this.now(), this.opticCfg.source === 'copilot' ? OPTIC_COPILOT : OPTIC_DEFAULTS, { post: (path, body) => this.optic().post(path, body), stream: this.opticCfg.noStream ? undefined : (path, params, on, signal) => this.optic().stream(path, params, on, signal) }));
     // showcase: one game in each main league is always in play, so the demo always has live betting to try
     return (this.simFeed ??= new SimFeed(() => this.now(), { showcase: true }));
   }
@@ -3002,20 +3002,28 @@ export class Platform {
   private sportsOutcome(fid: string, mid: string, side: string) {
     const feed = this.sportsFeedNow();
     const f = feed.fixture(fid);
-    if (!f) return null;
     const oid = `${mid}:${side}`;
+    if (!f) {
+      // an outright (champion, MVP): one list of prices, standing in for a game until the season ends
+      const fu = feed.futures().find((x) => x.id === fid);
+      if (!fu) return null;
+      const o = fu.outcomes.find((x) => x.id === oid) ?? null;
+      const team = o?.team ?? fu.outcomes[0]!.team;
+      const pseudo: FeedFixture = { id: fu.id, sport: fu.sport, league: fu.league, leagueName: fu.leagueName, start: this.now(), status: 'upcoming', home: team, away: team, chance: [], markets: [] };
+      return { f: pseudo, m: { id: 'fut', name: fu.name, suspended: fu.suspended, outcomes: fu.outcomes } as FeedMarket, o, fu };
+    }
     for (const m of f.markets) {
       const o = m.outcomes.find((x) => x.id === oid);
-      if (o) return { f, m, o };
+      if (o) return { f, m, o, fu: undefined };
     }
     for (const g of feed.detail(fid)?.groups ?? []) {
       for (const m of g.markets) {
         if (m.id !== mid) continue;
         const o = m.outcomes.find((x) => x.id === oid);
-        if (o) return { f, m, o };
+        if (o) return { f, m, o, fu: undefined };
       }
     }
-    return { f, m: null, o: null };
+    return { f, m: null, o: null, fu: undefined };
   }
   /** the whole board: sports and leagues with how many games each has, and every game in the next week */
   async sportsBoard(opts: { hours?: number } = {}) {
@@ -3044,6 +3052,29 @@ export class Platform {
   // their real balance on the simulated feed. A bet's money moves through a round (game id `sports`) and the ledger,
   // like any casino bet, so it counts toward the Daily Race, raffle, VIP progress, missions and rakeback.
   /** the one player who may bet real balance on sports: a test account (made in the back office or switched on) */
+  /** each game with two or more of these picks: OpticOdds' same game parlay factor, when it can price them */
+  private async sportsSgpOf(legs: { fid: string; ref?: string }[]): Promise<SgpFactors> {
+    const feed = this.sportsFeedNow();
+    if (!(feed instanceof OpticFeed)) return {};
+    const out: SgpFactors = {};
+    const by = new Map<string, string[]>();
+    for (const l of legs) by.set(l.fid, [...(by.get(l.fid) ?? []), l.ref ?? '']);
+    for (const [fid, refs] of by) {
+      if (refs.length < 2 || refs.some((r) => !r)) continue;
+      const f = await feed.sgpFactor(fid, refs);
+      if (f !== null) out[fid] = { n: refs.length, f };
+    }
+    return out;
+  }
+  /** the betslip asks: how its same game parlays will be priced (the same answer the bet gets when placed) */
+  async sportsSgp(a: { legs?: { fid?: string; mid?: string; side?: string }[] }) {
+    const legs: { fid: string; ref?: string }[] = [];
+    for (const r of (Array.isArray(a.legs) ? a.legs : []).slice(0, 12)) {
+      const fid = String(r.fid ?? ''), hit = this.sportsOutcome(fid, String(r.mid ?? ''), String(r.side ?? ''));
+      if (hit?.o) legs.push({ fid, ref: hit.o.ref });
+    }
+    return { sgp: await this.sportsSgpOf(legs) };
+  }
   /** may this player bet real balance on Sports: everyone once it's open, test accounts before */
   private async sportsMayBet(p: Player) {
     return (await this.sportsRules()).open || !!(p.test || p.sportsTest);
@@ -3070,7 +3101,7 @@ export class Platform {
   /** what the betslip shows for a bet: money in the bet's currency units */
   private sportsPublic(b: SportsBet) {
     return {
-      id: b.id, at: b.createdAt, currency: b.currency, stake: b.stake / MICRO, dec: b.dec, boost: b.boost, status: b.status, settledAt: b.settledAt, paid: b.paid / MICRO,
+      id: b.id, at: b.createdAt, currency: b.currency, stake: b.stake / MICRO, dec: b.dec, boost: b.boost, sgp: b.sgp, status: b.status, settledAt: b.settledAt, paid: b.paid / MICRO,
       legs: b.legs.map((l) => ({ ...l, key: this.sportsLegKey(l) })),
       results: b.results,
     };
@@ -3134,10 +3165,12 @@ export class Platform {
       const asked = Number(r.price);
       if (o.price !== asked && !(accept === 'any' || (accept === 'higher' && o.price > asked))) changed.push({ fid, mid, side, price: o.price });
       const lg = SPORT_LEAGUES.find((l) => l.id === f.league);
-      legs.push({ fid, mid, side, line: o.line, price: o.price, label: o.label, market: m.name, match: `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start, ...(o.ref ? { ref: o.ref } : {}) });
+      legs.push({ fid, mid, side, line: o.line, price: o.price, label: o.label, market: m.name, match: hit.fu ? `${hit.fu.leagueName} ${hit.fu.name}` : `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start, ...(o.ref ? { ref: o.ref } : {}) });
     }
     if (changed.length) return { placed: false as const, changed };
-    const { dec, boost } = parlayDecOf(legs);
+    // same game parlays priced by OpticOdds' parlay pricer where it can (else the flat cut per extra leg)
+    const sgp = await this.sportsSgpOf(legs);
+    const { dec, boost } = parlayDecOf(legs, sgp);
     // the most one bet can pay (set in Sports → Performance)
     const { maxPayoutUsd } = await this.sportsRules();
     if ((stakeUsd / MICRO) * dec > maxPayoutUsd) {
@@ -3175,7 +3208,7 @@ export class Platform {
       }
       round.status = 'debited';
       await this.store.put('rounds', round);
-      const bet: SportsBet = { id: 'sb_' + randomHex(10), operatorId: op.id, playerId: p.id, roundId: round.id, currency, stake, legs, dec: Math.round(dec * 10_000) / 10_000, boost: boost > 1 ? boost : undefined, status: 'open', results: {}, paid: 0, createdAt: this.now() };
+      const bet: SportsBet = { id: 'sb_' + randomHex(10), operatorId: op.id, playerId: p.id, roundId: round.id, currency, stake, legs, dec: Math.round(dec * 10_000) / 10_000, boost: boost > 1 ? boost : undefined, ...(Object.keys(sgp).length ? { sgp } : {}), status: 'open', results: {}, paid: 0, createdAt: this.now() };
       await this.store.put('sportsBets', bet);
       await this.audit(`player:${p.id}`, 'sports.bet', bet.id, { stake: stake / MICRO, currency, legs: legs.length, dec: bet.dec });
       return { placed: true as const, bet: this.sportsPublic(bet), balance };
@@ -3237,7 +3270,7 @@ export class Platform {
         const live = b.legs.filter((l) => results[this.sportsLegKey(l)] !== 'push');
         if (!live.length) await this.sportsClose(next, 'push', b.stake);
         else {
-          const d = 1 + (legsDec(live) - 1) * (b.boost ?? 1);
+          const d = 1 + (legsDec(live, b.sgp) - 1) * (b.boost ?? 1);
           await this.sportsClose(next, 'won', Math.round(b.stake * d));
         }
       } else {

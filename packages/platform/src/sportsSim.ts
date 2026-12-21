@@ -11,7 +11,7 @@ export type FixtureStatus = 'upcoming' | 'live' | 'final';
 export interface FeedTeam { id: string; name: string; short: string; abbr: string; color: string; logo?: string }
 export interface FeedOutcome { id: string; label: string; line?: number; price: number; dec: number; chance: number; /** the live feed's own name for the pick (market and selection), for its grader */ ref?: string }
 export interface FeedMarket { id: MarketId; name: string; suspended: boolean; outcomes: FeedOutcome[]; /** how it settles when it isn't one of the main five: alt_spread, alt_total, tt_h, tt_a, dc, dnb, cs, h1, h1_total, prop */ kind?: string; /** markets sharing a ladder show as one block with a line stepper */ ladder?: string; /** the ladder's unit word (corners, points…) */ unit?: string; /** what the market is about, for its rows: "over" (one row, over and under), "list" (a long list), "sides" (one row per side) */ shape?: 'ou' | 'list' | 'sides'; /** a player prop: whose it is (side: which team), for the Player props tab */ player?: FeedPlayer; /** the stat, for a player's row: "Points", "Points + Rebounds" */ stat?: string }
-export interface FeedPlayer { id?: string; name: string; side?: 'home' | 'away'; pos?: string; /** the stat in their last games, oldest first */ last?: number[] }
+export interface FeedPlayer { id?: string; name: string; side?: 'home' | 'away'; pos?: string; /** the stat in their last games, oldest first */ last?: number[]; /** on the injury report: "Out", "Questionable", "Day-To-Day"…, and what ("Knee") */ injury?: { status: string; type?: string } }
 export type MarketId = 'ml' | 'spread' | 'total' | '1x2' | 'btts' | string;
 /** a game's page: every market in groups, each side's recent form, their last meetings and a few numbers */
 export interface FeedDetail {
@@ -23,6 +23,8 @@ export interface FeedDetail {
   timeline: { at: string; side: 'home' | 'away'; pts: number; score: string }[];
   /** more markets are on their way (the live feed fetches a game's full list when someone opens it) */
   loading?: boolean;
+  /** the live feed's in-play data for the match tracker: who has the ball, the last play, the score by period, team stats */
+  live?: { possession?: 'home' | 'away'; lastPlay?: string; periods: { label: string; home: number; away: number }[]; stats: [string, number, number][] };
 }
 export interface FeedFixture {
   id: string;
