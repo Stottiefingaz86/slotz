@@ -1164,3 +1164,57 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-stream small { color: var(--muted); font-size: 12px; }
 .sb-ac { padding: 0; line-height: 1.15; gap: 4px; overflow: hidden; }
 .sb-ac.main { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); }
+
+/* ---------------- live cards: the boost card's foil, in red ---------------- */
+.sb-g.is-live { position: relative; overflow: hidden; isolation: isolate;
+  background: radial-gradient(90% 80% at 0% 0%, rgba(239, 93, 94, 0.15), transparent 70%), var(--card);
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 120, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+.sb-g.is-live::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--pk-holo) center / 260% 260%; mix-blend-mode: soft-light; opacity: 0.14; animation: xr-sheen 12s ease-in-out infinite alternate;
+  -webkit-mask-image: radial-gradient(70% 70% at 0% 0%, #000, transparent 75%); mask-image: radial-gradient(70% 70% at 0% 0%, #000, transparent 75%); }
+.sb-g.is-live .sb-c:not(.on) { background: rgba(255, 255, 255, 0.07); }
+.sb-g.is-live .sb-c:not(.on):hover { background: rgba(255, 255, 255, 0.12); }
+@media (prefers-reduced-motion: reduce) { .sb-g.is-live::before { animation: none; } }
+
+/* tracker toggles: quiet chips, the chosen one light */
+.sb-trkb button.on { background: #f0f2f4; color: #15191d; }
+.sb-trkb button:not(.on):hover { background: #2f373f; color: var(--text); }
+
+/* esports and MMA tracker */
+.sb-dt { display: flex; flex-direction: column; gap: 14px; padding: 16px 14px 14px; border-radius: 12px; background: #161b1f; }
+.sb-dt-top { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
+.sb-dt-mid { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.sb-dt-mid small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sb-dt-mid b { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.sb-dt-mid b i { font-style: normal; color: var(--muted); margin: 0 6px; font-weight: 600; font-size: 0.7em; }
+.sb-dt-mid span { color: var(--text-2); font-size: 12.5px; font-weight: 700; }
+.sb-dt-strip { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; }
+.sb-dt-strip i { height: 14px; border-radius: 3px; background: rgba(255, 255, 255, 0.06); }
+.sb-dt-strip i[style] { background: var(--tc); }
+.sb-dt-strip i.half { margin-left: 5px; }
+.sb-dt-maps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sb-dt-maps li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); font-size: 12px; }
+.sb-dt-maps li span { color: var(--muted); font-weight: 600; }
+.sb-dt-maps li small { color: var(--text-2); font-size: 12.5px; font-weight: 700; }
+.sb-dt-maps li b { font-size: 12.5px; }
+.sb-dt-maps li em { font-style: normal; color: #ff7a7b; font-weight: 800; }
+.sb-dt-maps li.on { box-shadow: inset 0 0 0 1px rgba(255, 122, 123, 0.35); }
+.sb-dt-rds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sb-dt-rds i { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.sb-dt-rds em { display: block; height: 100%; background: #f0f2f4; }
+.sb-dt-rds i.on em { background: #ff7a7b; }
+.sb-dt .sb-bd.lg { width: 56px; height: 56px; font-size: 13px; }
+
+/* bets rising from the end of each line */
+.sb-bet { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; background: rgba(21, 25, 29, 0.85); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 12px; font-weight: 800; color: #f0f2f4; text-shadow: none; white-space: nowrap; animation: sb-rise2 2.6s cubic-bezier(.2, .7, .3, 1) forwards; }
+.sb-bet i { width: 6px; height: 6px; border-radius: 50%; background: var(--tc); }
+@keyframes sb-rise2 { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.85); } 14% { opacity: 1; transform: translate(-50%, -90%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -330%); } }
+
+/* chart axis on the big chart */
+.sb-gr { stroke: rgba(255, 255, 255, 0.05); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sb-ax { position: absolute; left: 0; transform: translateY(-120%); font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.28); pointer-events: none; }
+.sb-chart:not(.sb-bigch) .sb-ax, .sb-chart:not(.sb-bigch) .sb-fill, .sb-chart:not(.sb-bigch) .sb-gr { display: none; }
+/* the boost and parlay cards' texture: barely there */
+.sb-bst.sb-lit::after, .sb-par2.sb-lit::after { opacity: 0.02; }
+.sb-bst:hover::after, .sb-par2:hover::after { opacity: 0.035; }
+.sb-trk h3 { white-space: nowrap; }
+.sb-trk h3 .sb-live { overflow: hidden; text-overflow: ellipsis; }

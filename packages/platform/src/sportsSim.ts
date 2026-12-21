@@ -30,6 +30,8 @@ export interface FeedFixture {
   status: FixtureStatus;
   /** what the board shows for a live or finished game: "Q3 8:42", "HT", "62'", "Final", "Final/OT" */
   clock?: string;
+  /** how far through the game, 0..1 (live only) */
+  progress?: number;
   home: FeedTeam;
   away: FeedTeam;
   score?: { home: number; away: number };
@@ -253,6 +255,27 @@ function daily(l: SimLeague, day: number, min: number, max: number, times: [numb
 const NFL_SLOTS: Slot[] = [{ day: 3, hour: 20, min: 15 }, { day: 6, hour: 20, min: 20 }, { day: 7, hour: 20, min: 15 }, ...Array.from({ length: 8 }, () => ({ day: 6, hour: 13, min: 0 })), ...Array.from({ length: 5 }, () => ({ day: 6, hour: 16, min: 25 }))];
 const SOCCER_SLOTS: Slot[] = [{ day: 4, hour: 20, min: 0 }, { day: 5, hour: 12, min: 30 }, { day: 5, hour: 15, min: 0 }, { day: 5, hour: 15, min: 0 }, { day: 5, hour: 15, min: 0 }, { day: 5, hour: 17, min: 30 }, { day: 6, hour: 14, min: 0 }, { day: 6, hour: 14, min: 0 }, { day: 6, hour: 16, min: 30 }, { day: 7, hour: 20, min: 0 }];
 
+/** preview only: one game always on the go in each of these leagues, so the live pages show every sport at any hour */
+let SHOWCASE = false;
+const SHOWCASE_LEAGUES = ['nfl', 'nba', 'nhl', 'epl', 'laliga', 'lmp', 'bbl', 'fn', 'ncaab'];
+function showcase(from: number, to: number): Game[] {
+  const out: Game[] = [];
+  for (const id of SHOWCASE_LEAGUES) {
+    const l = LEAGUES.find((x) => x.id === id);
+    if (!l) continue;
+    const m = MODELS[l.sport];
+    // back to back: the next starts as the last one ends, staggered by league
+    const len = lengthOf(m) + 10 * 60_000;
+    const off = (rng(`sc:${id}`)() * len) | 0;
+    for (let b = Math.floor((from - off) / len) - 1; b * len + off < to; b++) {
+      const r = rng(`sc:${id}:${b}`);
+      const ts = shuffle(l.teams, r);
+      const start = b * len + off;
+      out.push({ id: `${gameId(l.id, start, ts[0]!, ts[1]!)}-x${b}`, league: l, away: ts[0]!, home: ts[1]!, start });
+    }
+  }
+  return out;
+}
 /** every game whose start falls between two moments */
 function gamesBetween(from: number, to: number): Game[] {
   const out: Game[] = [];
@@ -270,6 +293,7 @@ function gamesBetween(from: number, to: number): Game[] {
     else if (l.id === 'cs2') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 6, 7, [[10, 0], [11, 30], [13, 0], [14, 30], [16, 0], [17, 30], [19, 0], [20, 30]]));
     else if (l.id === 'fn') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, Array.from({ length: 10 }, (_, i) => ({ day: 5, hour: 18 + Math.floor((i * 25) / 60), min: (i * 25) % 60 }))));
   }
+  if (SHOWCASE) out.push(...showcase(from, to));
   return out.filter((g) => g.start >= from && g.start < to).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
 }
 
@@ -464,7 +488,7 @@ function fixtureOf(g: Game, now: number): FeedFixture {
   const suspended = g.league.sport !== 'basketball' && g.league.sport !== 'cricket' && !!lastScore && now - wallOf(lastScore.f) < 60_000;
   const l = linesAt(g, now, c.f, s);
   const pre = linesAt(g, g.start - 1, 0, { home: 0, away: 0 });
-  return { ...base, status: 'live', clock: c.clock, ...(m.duel === 'mma' ? {} : { score: s }), chance: l.win, move: l.win[0]! - pre.win[0]!, markets: marketsOf(g, l, suspended) };
+  return { ...base, status: 'live', clock: c.clock, progress: c.f, ...(m.duel === 'mma' ? {} : { score: s }), chance: l.win, move: l.win[0]! - pre.win[0]!, markets: marketsOf(g, l, suspended) };
 }
 
 
@@ -605,7 +629,9 @@ function gameOf(id: string): Game | null {
 }
 
 export class SimFeed {
-  constructor(private now: () => number = Date.now) {}
+  constructor(private now: () => number = Date.now, opts: { showcase?: boolean } = {}) {
+    if (opts.showcase) SHOWCASE = true;
+  }
 
   /** today's odds boosts: in each league, the next two games' favourite paying about a quarter more */
   boosts(): FeedBoost[] {
