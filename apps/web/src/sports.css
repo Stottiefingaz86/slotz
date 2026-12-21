@@ -1371,3 +1371,21 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 }
 @media (max-width: 560px) { .sb-pbal { height: 38px; padding: 0 10px; margin-right: 4px; } .sb-pbal small { display: none; } .sb-pbal b { font-size: 13px; } }
 .sb-g2h .sb-lg::before { display: none; }
+/* team names are never cut: on narrow cards they wrap onto a second line */
+.sb-g2t .sb-tn { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; overflow-wrap: anywhere; }
+@container (max-width: 640px) {
+  .sb-g2t { height: auto; min-height: 48px; align-self: stretch; }
+  .sb-g2t .nm-l { display: inline; }
+  .sb-g2t .nm-s { display: none; }
+  .sb-g2t .sb-tn { font-size: 13.5px; }
+  .sb-g2g { grid-template-columns: minmax(0, 1fr) repeat(3, 58px); }
+}
+/* futures: full team names, wrapping if they must */
+.sb-fn, .sb-fft b { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.2; }
+@container (max-width: 640px) {
+  .sb-g2c { white-space: nowrap; font-size: 10.5px; gap: 1px; }
+  .sb-buy2 { width: 16px; height: 16px; }
+  .sb-buy2 svg { width: 11px; height: 11px; }
+  .sb-fr { gap: 8px; }
+  .sb-fm { display: none; }
+}
