@@ -6755,3 +6755,14 @@ body.page-sports .m-backrow { display: none; }
 .sp-fld .e { stroke: rgba(235, 255, 242, 0.2) !important; } .sp-fld .h { stroke: rgba(235, 255, 242, 0.1) !important; }
 @media (max-width: 900px) { .sp-fc { width: 86px; height: 118px; margin-left: -43px; } .sp-fc b { font-size: 11px; }
   .sp-fc, .sp-fc.l, .sp-fc.r, .sp-fc.c { transform: translateX(calc(var(--i) * 56px)) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 3px)); } }
+/* the fan sizes to its own half of the banner (container units), so at any width it never runs into the words or off the edge */
+.sp-lead > .sp-fan { container-type: inline-size; min-width: 0; overflow: visible; }
+.sp-fan .sp-fc, .sp-fan .sp-fc.l, .sp-fan .sp-fc.r, .sp-fan .sp-fc.c { width: min(23cqw, 132px); height: min(30.5cqw, 176px); margin-left: max(-11.5cqw, -66px); top: 50%; margin-top: max(-15.25cqw, -88px);
+  padding: min(3cqw, 18px) min(2.6cqw, 14px); gap: min(2.4cqw, 14px);
+  transform: translateX(calc(var(--i) * min(17.5cqw, 96px))) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 4px)); }
+.sp-lead:hover .sp-fan .sp-fc { transform: translateX(calc(var(--i) * min(18.5cqw, 104px))) rotate(calc(var(--i) * 8deg)) translateY(calc(var(--i) * var(--i) * 5px - 6px)); }
+.sp-fan .sp-fi2 { width: min(10cqw, 56px); height: min(10cqw, 56px); border-radius: min(3cqw, 16px); }
+.sp-fan .sp-fi2 .ic { width: min(5.4cqw, 30px); height: min(5.4cqw, 30px); }
+.sp-fan .sp-fc b { font-size: clamp(10px, 2.7cqw, 15px); }
+.sp-lead > .sp-fan { height: auto; aspect-ratio: 2.1 / 1; max-height: 250px; margin: 20px 36px 20px 0; }
+@media (max-width: 900px) { .sp-lead > .sp-fan { margin: 0 18px 18px; aspect-ratio: 1.9 / 1; } }
