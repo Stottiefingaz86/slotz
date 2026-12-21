@@ -674,10 +674,10 @@ const IC_CASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9A8.5
 function featIcons(f: FeedFixture) {
   if (f.status === 'final') return '';
   const marks: string[] = [];
-  if (STREAM_LEAGUES.has(f.league)) marks.push(`<i class="fi st" data-tip="${f.status === 'live' ? 'Live stream on now' : 'Live stream when it starts'}">${IC_STREAM}</i>`);
-  if (f.sport !== 'mma' && f.sport !== 'esports' && f.markets.length > 1) marks.push(`<i class="fi" data-tip="Same game parlays">${IC_SGP}</i>`);
-  if (f.markets.some((m) => m.outcomes.some((o) => o.price >= BOOST_MIN))) marks.push(`<i class="fi" data-tip="Counts toward Parlay Boost">${IC_BOOST}</i>`);
-  if (f.markets.some((m) => !m.suspended)) marks.push(`<i class="fi cash" data-tip="Cash out available">${IC_CASH}</i>`);
+  if (STREAM_LEAGUES.has(f.league)) marks.push(`<i class="fi st" data-tt="${f.status === 'live' ? 'Live stream on now' : 'Live stream when it starts'}">${IC_STREAM}</i>`);
+  if (f.sport !== 'mma' && f.sport !== 'esports' && f.markets.length > 1) marks.push(`<i class="fi" data-tt="Same game parlays">${IC_SGP}</i>`);
+  if (f.markets.some((m) => m.outcomes.some((o) => o.price >= BOOST_MIN))) marks.push(`<i class="fi" data-tt="Counts toward Parlay Boost">${IC_BOOST}</i>`);
+  if (f.markets.some((m) => !m.suspended)) marks.push(`<i class="fi cash" data-tt="Cash out available">${IC_CASH}</i>`);
   return `<span class="sb-fis">${marks.join('')}</span>`;
 }
 function gameCard(f: FeedFixture, showLeague = true) {

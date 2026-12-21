@@ -2044,3 +2044,8 @@ body.rail .sb-nsub { display: none; }
 /* the game marks sit on the left, after the time or live clock */
 .sb-fis { margin-left: 4px !important; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
 .sb-g2h .sb-sgp, .sb-fis + .sb-sgp { margin-left: auto !important; }
+/* the marks explain themselves on hover */
+.sb-fis .fi { position: relative; cursor: default; }
+.sb-fis .fi[data-tt]::after { content: attr(data-tt); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translate(-50%, 4px); padding: 6px 10px; border-radius: 8px; background: #e8ecf0; color: #12161a; font-size: 12px; font-weight: 700; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s, transform .15s; z-index: 20; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.sb-fis .fi[data-tt]:hover::after { opacity: 1; transform: translate(-50%, 0); }
+.sb-g2, .sb-g2h { overflow: visible; }
