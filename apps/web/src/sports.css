@@ -1968,7 +1968,7 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
 body.page-sports .xp { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.25); }
 
 /* the game page on narrow screens: the match tracker sits right under the score, like the demo; nothing scrolls inside the page */
-@container (max-width: 1039px) {
+@media (max-width: 767px) {
   .sb-ev { display: flex !important; flex-direction: column; gap: 14px; }
   .sb-ev > .sb-evm, .sb-ev > .sb-rail { display: contents !important; }
   .sb-ev > .sb-evm > * { order: 3; }
@@ -1977,7 +1977,7 @@ body.page-sports .xp { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24
   .sb-ev .sb-trk { order: 2 !important; }
   .sb-ev .sb-rail { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
 }
-@container (max-width: 1039px) { .sb-ev > .sb-rail > * { width: 100%; max-width: none; } }
+@media (max-width: 767px) { .sb-ev > .sb-rail > * { width: 100%; max-width: none; } }
 
 /* markets, demo style: a card per market, a row per choice with its chance and price */
 .mk { border-radius: 18px; background: var(--card); box-shadow: var(--edge); overflow: hidden; }
@@ -2039,3 +2039,5 @@ body.rail .sb-nsub { display: none; }
   .mk-r.lad .mk-step { display: flex; width: 100%; justify-self: stretch; }
   .mk-r.lad .mk-step button { flex: 1; min-width: 0; }
 }
+
+@container (max-width: 1039px) { .sb-ev .sb-rail { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; } }
