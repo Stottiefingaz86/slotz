@@ -897,8 +897,12 @@ function surface(sport: string) {
   switch (sport) {
     case 'soccer':
       return `<rect x="4" y="4" width="292" height="172" rx="6" ${L}/><line x1="150" y1="4" x2="150" y2="176" ${L}/><circle cx="150" cy="90" r="24" ${L}/><rect x="4" y="46" width="42" height="88" ${L}/><rect x="254" y="46" width="42" height="88" ${L}/><rect x="4" y="70" width="14" height="40" ${L}/><rect x="282" y="70" width="14" height="40" ${L}/>`;
-    case 'basketball':
-      return `<rect x="4" y="4" width="292" height="172" rx="6" ${L}/><line x1="150" y1="4" x2="150" y2="176" ${L}/><circle cx="150" cy="90" r="20" ${L}/><rect x="4" y="62" width="56" height="56" ${L}/><rect x="240" y="62" width="56" height="56" ${L}/><path d="M4 22 h20 a70 70 0 0 1 0 136 h-20" ${L}/><path d="M296 22 h-20 a70 70 0 0 0 0 136 h20" ${L}/>`;
+    case 'basketball': {
+      // to scale (94 × 50 ft): the paint, free-throw circles, three-point lines with their corners, the rims
+      const side = (m: (x: number) => number) =>
+        `<rect x="${Math.min(m(4), m(63))}" y="62.5" width="59" height="55" ${L}/><circle cx="${m(63)}" cy="90" r="19" ${L}/><path d="M${m(4)} 14.3 H${m(47.5)} A73.8 81.7 0 0 ${m(0) === 0 ? 1 : 0} ${m(47.5)} 165.7 H${m(4)}" ${L}/><line x1="${m(16.4)}" y1="81" x2="${m(16.4)}" y2="99" ${L}/><circle cx="${m(20.3)}" cy="90" r="4.6" ${L}/>`;
+      return `<rect x="4" y="4" width="292" height="172" rx="4" ${L}/><line x1="150" y1="4" x2="150" y2="176" ${L}/><circle cx="150" cy="90" r="19" ${L}/>${side((x) => x)}${side((x) => 300 - x)}`;
+    }
     case 'hockey':
       return `<rect x="4" y="4" width="292" height="172" rx="40" ${L}/><line x1="150" y1="4" x2="150" y2="176" stroke="rgba(239,93,94,0.35)" stroke-width="1.6"/><line x1="105" y1="4" x2="105" y2="176" stroke="rgba(110,170,255,0.3)" stroke-width="1.6"/><line x1="195" y1="4" x2="195" y2="176" stroke="rgba(110,170,255,0.3)" stroke-width="1.6"/><circle cx="150" cy="90" r="18" ${L}/><path d="M26 74 a16 16 0 0 1 0 32" ${L}/><path d="M274 74 a16 16 0 0 0 0 32" ${L}/>`;
     case 'football':
@@ -932,7 +936,8 @@ function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
   const [l, r] = usStyle(f) ? [f.away, f.home] : [f.home, f.away];
   const lk = l === f.home ? 'home' : 'away';
   const has = lv.possession ? (lv.possession === 'home' ? f.home : f.away) : null;
-  const play = has || lv.lastPlay ? `<div class="sb-trk-cap2">${has ? `<i style="--tc:${c.esc(has.color)}"></i><b>${c.esc(has.abbr)}</b>` : ''}<span>${c.esc(lv.lastPlay ?? (has ? 'In possession' : ''))}</span></div>` : '';
+  // the last play: one quiet line under the court, the team with the ball as its badge
+  const play = lv.lastPlay || has ? `<div class="sb-trk-lp">${has ? badge(has, 'xs') : ''}<span>${lv.lastPlay ? c.esc(lv.lastPlay) : `<b>${c.esc(has!.short)}</b> ball`}</span></div>` : '';
   const per = lv.periods.length
     ? `<table class="sb-trk-pt"><thead><tr><th></th>${lv.periods.map((p) => `<th>${c.esc(p.label)}</th>`).join('')}<th>T</th></tr></thead><tbody>${[l, r].map((t) => { const k = t === f.home ? 'home' : 'away'; return `<tr><td>${badge(t, 'xs')}${c.esc(t.abbr)}</td>${lv.periods.map((p) => `<td>${p[k]}</td>`).join('')}<td><b>${f.score ? f.score[k] : lv.periods.reduce((a, p) => a + p[k], 0)}</b></td></tr>`; }).join('')}</tbody></table>`
     : '';
@@ -941,13 +946,13 @@ function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
     : '';
   // the court or pitch, the side in possession lit (OpticOdds says who has the ball, not where it is)
   const duel = f.sport === 'esports' || f.sport === 'mma';
-  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>${lv.possession ? `<i class="sb-trk-zone ${lv.possession}"></i><span class="sb-trk-pos ${lv.possession}">${badge(lv.possession === 'home' ? f.home : f.away, 'sm')}</span>` : ''}</div>`;
+  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" data-sport="${c.esc(f.sport)}" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>${lv.possession ? `<i class="sb-trk-zone ${lv.possession}"></i><span class="sb-trk-pos ${lv.possession}">${badge(lv.possession === 'home' ? f.home : f.away, 'sm')}</span>` : ''}</div>`;
   return `<section class="sb-rc sb-trk" data-sb-trkl="${c.esc(f.id)}"><h3><span>Match tracker</span><span class="sb-live"><i></i>${c.esc(f.clock ?? 'Live')}</span></h3>${field}${play}${per}${stats}</section>`;
 }
 /** the tracker's place before live plays come in: the pitch, faded, and Coming soon */
 function trackerSoon(f: FeedFixture) {
   const duel = f.sport === 'esports' || f.sport === 'mma';
-  return `<section class="sb-rc sb-trk sb-trk-soon"><h3><span>Match tracker</span></h3><div class="sb-trk-f"${duel ? '' : ` style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"`}>${duel ? '' : `<svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>`}<span class="sb-trk-cs">Coming soon</span></div><p class="sb-trk-sn">Live plays, stats and a stream for every game.</p></section>`;
+  return `<section class="sb-rc sb-trk sb-trk-soon"><h3><span>Match tracker</span></h3><div class="sb-trk-f" data-sport="${c.esc(f.sport)}"${duel ? '' : ` style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"`}>${duel ? '' : `<svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>`}<span class="sb-trk-cs">Coming soon</span></div><p class="sb-trk-sn">Live plays, stats and a stream for every game.</p></section>`;
 }
 function trackerCard(f: FeedFixture, d: FeedDetail | null | undefined) {
   // the live feed: its real in-play data (no made-up ball); nothing yet, the placeholder
@@ -962,7 +967,7 @@ function trackerCard(f: FeedFixture, d: FeedDetail | null | undefined) {
     ? `<div class="sb-stream"><button type="button" class="sb-fs" data-sb-fs aria-label="Full screen">${FS_SVG}</button><span>${PLAY}</span><b>Live stream</b><small>Streams start with the live data feed</small></div>`
     : duel
       ? duelTracker(f, d).field
-      : `<div class="sb-trk-f" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg><i class="sb-trk-zone ${st!.side}"></i><i class="sb-trk-ball" style="left:${(st!.x / 300) * 100}%;top:${(st!.y / 180) * 100}%;--tc:${c.esc(team!.color)}"></i></div>`;
+      : `<div class="sb-trk-f" data-sport="${c.esc(f.sport)}" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg><i class="sb-trk-zone ${st!.side}"></i><i class="sb-trk-ball" style="left:${(st!.x / 300) * 100}%;top:${(st!.y / 180) * 100}%;--tc:${c.esc(team!.color)}"></i></div>`;
   const cap = !duel && trkMode === 'tracker' ? `<div class="sb-trk-cap2" data-trk-cap><i style="--tc:${c.esc(team!.color)}"></i><b>${c.esc(team!.abbr)}</b><span>${c.esc(what)}</span></div>` : '';
   const stats = duel ? duelTracker(f, d).stats : liveStats(f);
   const statsHtml = stats.length

@@ -2361,3 +2361,12 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-trk-pos { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
 .sb-trk-pos.home { right: 20%; }
 .sb-trk-pos.away { left: 20%; }
+/* the live tracker's last play */
+.sb-trk-lp { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--chip); }
+.sb-trk-lp .sb-bd { flex: none; }
+.sb-trk-lp span { min-width: 0; color: var(--text-2); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.sb-trk-lp b { color: var(--text); font-weight: 700; }
+/* each sport on its own surface: hardwood, ice, grass */
+.sb-trk-f[data-sport="basketball"] { background: radial-gradient(120% 90% at 50% 50%, #2b241d 0%, #1d1915 100%); }
+.sb-trk-f[data-sport="hockey"] { background: radial-gradient(120% 90% at 50% 50%, #232c33 0%, #1a2025 100%); }
+.sb-trk-f[data-sport="soccer"], .sb-trk-f[data-sport="football"], .sb-trk-f[data-sport="baseball"] { background: radial-gradient(120% 90% at 50% 50%, #1f2a22 0%, #171d19 100%); }
