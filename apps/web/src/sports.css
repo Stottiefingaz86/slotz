@@ -1024,3 +1024,34 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-views { overflow: visible; }
 .sb-ag { flex: 1 1 auto; min-height: 0; grid-auto-rows: 54px; }
 .sb-ac { height: 54px; }
+
+/* ---------------- match tracker ---------------- */
+.sb-trk h3 .sb-live { font-size: 15px; }
+.sb-trk-f { position: relative; margin-top: 4px; border-radius: 12px; overflow: hidden; background: radial-gradient(120% 90% at 50% 50%, #1f2a26 0%, #171d1b 100%); aspect-ratio: 300 / 180; }
+.sb-trk-f svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sb-trk-zone { position: absolute; top: 0; bottom: 0; width: 50%; transition: background .8s, left .8s; }
+.sb-trk-zone.home { left: 50%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--hc) 22%, transparent)); }
+.sb-trk-zone.away { left: 0; background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--ac) 22%, transparent)); }
+.sb-trk-ball { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--tc) 55%, transparent), 0 0 18px color-mix(in srgb, var(--tc) 60%, transparent); transition: left 1.5s cubic-bezier(.45,.05,.35,1), top 1.5s cubic-bezier(.45,.05,.35,1); }
+.sb-trk-cap { position: absolute; bottom: 8px; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 999px; background: rgba(15, 18, 21, 0.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: 12px; transition: left .4s, right .4s; }
+.sb-trk-cap.home { right: 8px; }
+.sb-trk-cap.away { left: 8px; }
+.sb-trk-cap small { color: var(--muted); font-weight: 600; }
+.sb-trk-duel { display: flex; align-items: center; justify-content: space-around; padding: 18px 8px; border-radius: 12px; background: #161b1f; }
+.sb-trk-duel > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.sb-trk-duel b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.sb-trk-duel span { color: #ef5d5e; font-weight: 700; font-size: 13px; }
+.sb-trk-tl { list-style: none; margin: 10px 0 0; padding: 0; }
+.sb-trk-tl li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, 0.05); font-size: 12.5px; animation: bs-in 300ms ease; }
+.sb-trk-tl small { width: 54px; flex: none; color: var(--muted); font-weight: 600; }
+.sb-trk-tl span { flex: 1; color: var(--text-2); }
+.sb-trk-tl b { padding: 2px 7px; border-radius: 6px; background: #262d34; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .sb-trk-ball { transition: none; } }
+/* buy points: a slim chip beside the market's two prices */
+.sb-col.has-buy { width: auto; }
+.sb-cg { display: flex; gap: 4px; }
+.sb-cs { display: flex; flex-direction: column; gap: 6px; width: 80px; }
+.sb-col .sb-buy { width: 26px; height: auto; align-self: stretch; border-radius: 8px; background: var(--chip); }
+.sb-col .sb-buy svg { width: 14px; height: 14px; }
+@container (max-width: 640px) { .sb-cs { width: 62px; } .sb-col .sb-buy { width: 22px; } }
+@container (max-width: 400px) { .sb-cs { width: 54px; } }

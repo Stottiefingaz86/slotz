@@ -448,6 +448,8 @@ export function navRows(current: string) {
   }`;
   return `<div class="sn-label"><span>My Sports</span></div>
     ${row('sports', 'dash', 'Sports Home')}
+    ${row('sports/mine', 'heart', 'My Sports', starred.size ? `<span class="sn-n">${starred.size}</span>` : '')}
+    ${[...starred].map((id) => board?.leagues.find((l) => l.id === id)).filter((l): l is League => !!l).map((l) => `<button class="sn-row sn-lg${current === `sports/${l.sport}/${l.id}` ? ' on' : ''}" data-tip="${c.esc(l.name)}" data-view="sports/${l.sport}/${l.id}"><span class="sn-t">${c.esc(l.name)}</span>${l.live ? `<span class="sn-live">${l.live}</span>` : l.games ? `<span class="sn-n">${l.games}</span>` : ''}</button>`).join('')}
     ${row('sports/live', 'live', 'Live Events', live ? `<span class="sn-live">${live}</span>` : '')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
@@ -484,7 +486,11 @@ function gameCard(f: FeedFixture, showLeague = true) {
     // away on top, home below; each market the game has is a column with its name over two chips
     const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Handicap', 'Total runs': 'Total', 'Total maps': 'Total maps', 'Fight winner': 'Winner', 'Match winner': 'Winner' };
     // spreads and totals get a ⇅: buy points (every alternate line, both sides)
-    const col = (m: FeedMarket | undefined, a: number, h: number) => (m ? `<div class="sb-col"><span class="sb-ch">${c.esc(SHORT[m.name] ?? m.name)}${(m.id === 'spread' || m.id === 'total') && f.status !== 'final' && f.sport !== 'esports' && f.sport !== 'mma' && !(f.sport === 'cricket' && m.id === 'spread') ? `<button type="button" class="sb-buy" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines">${UPDOWN}</button>` : ''}</span>${chip(f, m, m.outcomes[a])}${chip(f, m, m.outcomes[h])}</div>` : '');
+    const col = (m: FeedMarket | undefined, a: number, h: number) => {
+      if (!m) return '';
+      const buy = (m.id === 'spread' || m.id === 'total') && f.status !== 'final' && f.sport !== 'esports' && f.sport !== 'mma' && !(f.sport === 'cricket' && m.id === 'spread');
+      return `<div class="sb-col${buy ? ' has-buy' : ''}"><span class="sb-ch">${c.esc(SHORT[m.name] ?? m.name)}</span><div class="sb-cg"><div class="sb-cs">${chip(f, m, m.outcomes[a])}${chip(f, m, m.outcomes[h])}</div>${buy ? `<button type="button" class="sb-buy" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines" data-tip="Buy points">${UPDOWN}</button>` : ''}</div></div>`;
+    };
     cols = `<div class="sb-mk">${col(mk('spread'), 1, 0)}${col(mk('total'), 0, 1)}${col(mk('ml'), 1, 0)}</div>`;
   } else {
     // soccer reads as three rows (home, draw, away), each with its price; goals and the rest are a tap away
@@ -619,6 +625,84 @@ function openAlt(btn: HTMLElement) {
 function closeAlt() {
   altFor = '';
   document.querySelector('[data-sb-altpop]')?.remove();
+}
+
+
+// ------------------------------------------------------------------ the match tracker (live games)
+/** each sport's playing surface, drawn quietly in the card's own greys */
+function surface(sport: string) {
+  const L = 'stroke="rgba(255,255,255,0.16)" stroke-width="1.4" fill="none"';
+  switch (sport) {
+    case 'soccer':
+      return `<rect x="4" y="4" width="292" height="172" rx="6" ${L}/><line x1="150" y1="4" x2="150" y2="176" ${L}/><circle cx="150" cy="90" r="24" ${L}/><rect x="4" y="46" width="42" height="88" ${L}/><rect x="254" y="46" width="42" height="88" ${L}/><rect x="4" y="70" width="14" height="40" ${L}/><rect x="282" y="70" width="14" height="40" ${L}/>`;
+    case 'basketball':
+      return `<rect x="4" y="4" width="292" height="172" rx="6" ${L}/><line x1="150" y1="4" x2="150" y2="176" ${L}/><circle cx="150" cy="90" r="20" ${L}/><rect x="4" y="62" width="56" height="56" ${L}/><rect x="240" y="62" width="56" height="56" ${L}/><path d="M4 22 h20 a70 70 0 0 1 0 136 h-20" ${L}/><path d="M296 22 h-20 a70 70 0 0 0 0 136 h20" ${L}/>`;
+    case 'hockey':
+      return `<rect x="4" y="4" width="292" height="172" rx="40" ${L}/><line x1="150" y1="4" x2="150" y2="176" stroke="rgba(239,93,94,0.35)" stroke-width="1.6"/><line x1="105" y1="4" x2="105" y2="176" stroke="rgba(110,170,255,0.3)" stroke-width="1.6"/><line x1="195" y1="4" x2="195" y2="176" stroke="rgba(110,170,255,0.3)" stroke-width="1.6"/><circle cx="150" cy="90" r="18" ${L}/><path d="M26 74 a16 16 0 0 1 0 32" ${L}/><path d="M274 74 a16 16 0 0 0 0 32" ${L}/>`;
+    case 'football':
+      return `<rect x="4" y="4" width="292" height="172" rx="4" ${L}/>${Array.from({ length: 11 }, (_, i) => `<line x1="${30 + i * 24}" y1="4" x2="${30 + i * 24}" y2="176" stroke="rgba(255,255,255,${i === 5 ? 0.22 : 0.09})" stroke-width="1.2"/>`).join('')}<rect x="4" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/><rect x="270" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/>`;
+    case 'baseball':
+      return `<path d="M150 170 L60 80 A127 127 0 0 1 240 80 Z" ${L}/><path d="M150 150 L115 115 L150 80 L185 115 Z" ${L}/><circle cx="150" cy="115" r="6" ${L}/>`;
+    case 'cricket':
+      return `<ellipse cx="150" cy="90" rx="142" ry="84" ${L}/><ellipse cx="150" cy="90" rx="70" ry="44" stroke="rgba(255,255,255,0.08)" stroke-width="1.2" fill="none"/><rect x="143" y="62" width="14" height="56" rx="2" ${L}/>`;
+    default:
+      return '';
+  }
+}
+/** where play is: a point that drifts toward the end the team in possession attacks */
+const trackState = new Map<string, { x: number; y: number; side: 'home' | 'away'; until: number }>();
+function trackStep(fid: string, sport: string) {
+  const now = simNow();
+  let st = trackState.get(fid);
+  if (!st || now > st.until) {
+    const side: 'home' | 'away' = st ? (st.side === 'home' ? 'away' : 'home') : Math.random() < 0.5 ? 'home' : 'away';
+    st = { x: st?.x ?? 150, y: st?.y ?? 90, side, until: now + (sport === 'basketball' ? 9_000 : 14_000) + Math.random() * 8_000 };
+  }
+  // home attacks to the right, away to the left
+  const goal = st.side === 'home' ? 250 : 50;
+  st.x = Math.max(16, Math.min(284, st.x + (goal - st.x) * 0.25 + (Math.random() - 0.5) * 40));
+  st.y = Math.max(16, Math.min(164, st.y + (Math.random() - 0.5) * 50));
+  trackState.set(fid, st);
+  return st;
+}
+function trackerCard(f: FeedFixture, d: FeedDetail | null | undefined) {
+  if (f.status !== 'live') return '';
+  const duel = f.sport === 'esports' || f.sport === 'mma';
+  const st = duel ? null : trackStep(f.id, f.sport);
+  const team = st ? (st.side === 'home' ? f.home : f.away) : null;
+  const last = d?.timeline[0];
+  const what = !st ? '' : f.sport === 'soccer' || f.sport === 'hockey' ? (Math.abs(st.x - 150) > 70 ? 'Attacking' : 'In possession') : f.sport === 'football' ? 'On offense' : f.sport === 'basketball' ? 'On the attack' : f.sport === 'baseball' ? 'At bat' : 'Batting';
+  const field = duel
+    ? `<div class="sb-trk-duel"><div>${badge(f.home, 'lg')}<b>${f.score ? f.score.home : ''}</b></div><span>${c.esc(f.clock ?? 'Live')}</span><div>${badge(f.away, 'lg')}<b>${f.score ? f.score.away : ''}</b></div></div>`
+    : `<div class="sb-trk-f" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>
+        <i class="sb-trk-zone ${st!.side}"></i><i class="sb-trk-ball" style="left:${(st!.x / 300) * 100}%;top:${(st!.y / 180) * 100}%;--tc:${c.esc(team!.color)}"></i>
+        <span class="sb-trk-cap ${st!.side}">${badge(team!, 'xs')}<b>${c.esc(team!.short)}</b><small>${what}</small></span></div>`;
+  const tl = d?.timeline.length
+    ? `<ul class="sb-trk-tl">${d.timeline.slice(0, 5).map((e) => { const t = e.side === 'home' ? f.home : f.away; return `<li><small>${c.esc(e.at)}</small>${badge(t, 'xs')}<span>${c.esc(t.short)}${f.sport === 'soccer' || f.sport === 'hockey' ? ' goal' : f.sport === 'football' ? (e.pts === 7 ? ' touchdown' : ' field goal') : f.sport === 'esports' ? ' wins the map' : f.sport === 'baseball' ? ' score' : ` +${e.pts}`}</span><b>${c.esc(e.score)}</b></li>`; }).join('')}</ul>`
+    : '';
+  return `<section class="sb-rc sb-trk" data-sb-trk="${c.esc(f.id)}"><h3><span class="sb-live"><i></i>Match tracker</span><small>${c.esc(f.clock ?? '')}</small></h3>${field}${last && simNow() - 0 >= 0 ? '' : ''}${tl}</section>`;
+}
+/** move every tracker on screen a step */
+function trackTick() {
+  document.querySelectorAll<HTMLElement>('[data-sb-trk]').forEach((el) => {
+    const id = el.dataset.sbTrk!;
+    const f = events.get(id)?.fixture;
+    if (!f || f.status !== 'live') return;
+    const st = trackStep(id, f.sport);
+    const ball = el.querySelector<HTMLElement>('.sb-trk-ball');
+    if (!ball) return;
+    const team = st.side === 'home' ? f.home : f.away;
+    ball.style.left = `${(st.x / 300) * 100}%`;
+    ball.style.top = `${(st.y / 180) * 100}%`;
+    ball.style.setProperty('--tc', team.color);
+    const zone = el.querySelector<HTMLElement>('.sb-trk-zone')!;
+    zone.className = `sb-trk-zone ${st.side}`;
+    const cap = el.querySelector<HTMLElement>('.sb-trk-cap')!;
+    if (!cap.classList.contains(st.side)) {
+      cap.className = `sb-trk-cap ${st.side}`;
+      cap.innerHTML = `${badge(team, 'xs')}<b>${c.esc(team.short)}</b><small>${f.sport === 'football' ? 'On offense' : f.sport === 'baseball' ? 'At bat' : f.sport === 'cricket' ? 'Batting' : 'In possession'}</small>`;
+    }
+  });
 }
 
 // ------------------------------------------------------------------ pages
@@ -914,7 +998,9 @@ function home() {
   const fs = fixtures().filter(open);
   const live = fs.filter((f) => f.status === 'live');
   const soon = fs.filter((f) => f.status === 'upcoming').slice(0, 12);
-  const boards = (board?.leagues ?? [])
+  // your leagues come first, then the rest
+  const boards = [...(board?.leagues ?? [])]
+    .sort((a, b) => Number(starred.has(b.id)) - Number(starred.has(a.id)))
     .map((l) => leagueBoard(l, fs.filter((x) => x.league === l.id && x.status === 'upcoming'), 3))
     .join('');
   const bst = boostsOf().slice(0, 6), pls = parlaysOf().slice(0, 3);
@@ -1085,7 +1171,7 @@ function eventPage(id: string) {
         ${pills}
         <div class="sb-ms" data-sb-markets>${markets}</div>
       </div>
-      <aside class="sb-rail" data-sb-evrail>${who}${form}${h2h}${stats}${moreHtml}</aside>
+      <aside class="sb-rail" data-sb-evrail>${trackerCard(f, d)}${who}${form}${h2h}${stats}${moreHtml}</aside>
     </div>`;
 }
 
@@ -1106,6 +1192,10 @@ async function loadBoard() {
   return loading;
 }
 async function loadEvent(id: string) {
+  // never finish inside the render that asked (the page's own simulation answers at once)
+  await Promise.resolve();
+  if (loadingEv.has(id)) return;
+  loadingEv.add(id);
   const had = events.has(id);
   try {
     if (SHIFT) local ??= new SimFeed(simNow);
@@ -1122,12 +1212,15 @@ async function loadEvent(id: string) {
     }
     events.set(id, { ...r, at: Date.now() });
     repriceSlip();
-  } catch {
+  } catch (err) {
+    console.error("sb event", err);
     missing.add(id);
   }
+  loadingEv.delete(id);
   if (!had && root && root.isConnected) paint(false);
   else patchCharts();
 }
+const loadingEv = new Set<string>();
 function patchCharts() {
   root?.querySelectorAll<HTMLElement>('[data-sb-chart]').forEach((el) => {
     const ev = events.get(el.dataset.sbChart!);
@@ -1206,7 +1299,19 @@ function paint(refresh: boolean) {
       };
       swap('[data-sb-ev-card] .sb-hl');
       swap('[data-sb-markets]');
+      // the rail rebuilds, but a running tracker keeps its place (it moves on its own)
+      const trk = root!.querySelector('[data-sb-trk]');
       swap('[data-sb-evrail]');
+      const fresh = root!.querySelector('[data-sb-trk]');
+      if (trk && fresh) {
+        trk.querySelector('h3')!.innerHTML = fresh.querySelector('h3')!.innerHTML;
+        const tl = fresh.querySelector('.sb-trk-tl');
+        trk.querySelector('.sb-trk-tl')?.remove();
+        if (tl) trk.appendChild(tl);
+        const duel = fresh.querySelector('.sb-trk-duel');
+        if (duel) trk.querySelector('.sb-trk-duel')!.innerHTML = duel.innerHTML;
+        fresh.replaceWith(trk);
+      }
     }
   }
   root.querySelectorAll<HTMLElement>('[data-sb-tc]').forEach((el) => {
@@ -1450,6 +1555,7 @@ export function initSports(ctx: SportsCtx) {
       keep.set('stars', [...starred]);
       starred = new Set(starred);
       c.toast(starred.has(id) ? `${leagueOf(id)?.name ?? 'League'} added to My Sports` : 'Removed from My Sports', 'ok');
+      c.renderNav();
       if (root?.isConnected) paint(false);
     }
   }, true);
@@ -1494,6 +1600,7 @@ export function initSports(ctx: SportsCtx) {
     if ((e.target as HTMLElement).classList?.contains('sb-srail')) railEnds();
   }, { capture: true, passive: true });
   window.addEventListener('resize', railEnds);
+  setInterval(trackTick, 1600);
   // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
     const el = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-lit');

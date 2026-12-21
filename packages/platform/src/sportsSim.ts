@@ -18,6 +18,8 @@ export interface FeedDetail {
   form: { home: ('W' | 'D' | 'L')[]; away: ('W' | 'D' | 'L')[] };
   h2h: { at: number; home: string; away: string; hs: number; as: number }[];
   stats: { label: string; home: string; away: string; hv: number; av: number }[];
+  /** live and finished games: every score so far, with when it happened */
+  timeline: { at: string; side: 'home' | 'away'; pts: number; score: string }[];
 }
 export interface FeedFixture {
   id: string;
@@ -573,7 +575,23 @@ function detailOf(g: Game, now: number): FeedDetail {
         { label: sport === 'soccer' ? 'Goals conceded' : 'Allowed per game', home: String(per({ ...H, rating: -H.rating }, 1)), away: String(per({ ...A, rating: -A.rating }, 1)), hv: per({ ...H, rating: -H.rating }, 1), av: per({ ...A, rating: -A.rating }, 1) },
         { label: 'Wins in last 5', home: String(form.home.filter((x) => x === 'W').length), away: String(form.away.filter((x) => x === 'W').length), hv: form.home.filter((x) => x === 'W').length, av: form.away.filter((x) => x === 'W').length },
       ];
-  return { groups, form, h2h, stats };
+  // the scores so far, each with the clock it came on
+  const timeline: FeedDetail['timeline'] = [];
+  if (live || fin) {
+    const playTotal = sum(m.wall), done = fin ? 1 : f;
+    let hs = 0, as = 0;
+    for (const ev of scoreEvents(g)) {
+      if (ev.f > done || (!fin && ev.f >= done)) break;
+      ev.side === 0 ? (hs += ev.pts) : (as += ev.pts);
+      // the wall time this happened, back to a clock reading
+      let wall = ev.f * playTotal, acc = 0;
+      for (let i = 0; i < m.wall.length && i < Math.floor(ev.f * m.wall.length); i++) acc += m.breaks[i] ?? 0;
+      wall += acc;
+      const at = ev.f >= 1 ? (sport === 'baseball' ? 'Extra' : 'OT') : gameClock(m, sport, 0, wall * 60_000 + 1).clock;
+      timeline.push({ at, side: ev.side === 0 ? 'home' : 'away', pts: ev.pts, score: `${hs}-${as}` });
+    }
+  }
+  return { groups, form, h2h, stats, timeline: timeline.reverse().slice(0, sport === 'basketball' || sport === 'cricket' ? 8 : 20) };
 }
 
 const leagueById = new Map(LEAGUES.map((l) => [l.id, l]));
