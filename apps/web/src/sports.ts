@@ -212,7 +212,10 @@ function toggleFuture(fu: FeedFuture, o: FeedFuture['outcomes'][number]) {
   const key = pickKey(fu.id, o.id);
   if (inSlip(key)) slip = slip.filter((p) => p.key !== key);
   else {
-    slip = [...slip, { key, fid: fu.id, mid: 'future', side: o.id.split(':')[1]!, price: o.price, label: o.team.name, market: fu.name, match: fu.leagueName, sport: fu.sport, start: 0 }];
+    // one pick per futures market: a new team replaces the old one (only one of them can win)
+    const was = slip.find((p) => p.fid === fu.id);
+    if (was) c.toast(`Replaced ${was.label} with ${o.team.name}`, 'info');
+    slip = [...slip.filter((p) => p.fid !== fu.id), { key, fid: fu.id, mid: 'future', side: o.id.split(':')[1]!, price: o.price, label: o.team.name, market: fu.name, match: fu.leagueName, sport: fu.sport, start: 0 }];
     freshKey = key;
     bump();
   }
