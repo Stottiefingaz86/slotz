@@ -2368,18 +2368,18 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-trk-cap2.lv span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mk-few { margin: 12px 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; }
 /* the tracker's surface: a holographic sheen drifting across it, like the casino tiles' foil (lines catch the colour) */
-.sb-trk-f::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: .26; mix-blend-mode: screen;
-  background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--pc, #9aa4ae) 55%, #fff) 0%, var(--pc, #9aa4ae) 5%, color-mix(in srgb, var(--pc, #9aa4ae) 40%, #000) 11%, color-mix(in srgb, var(--pc, #9aa4ae) 70%, #fff) 16%, var(--pc, #9aa4ae) 21%, color-mix(in srgb, var(--pc, #9aa4ae) 55%, #fff) 28%);
+.sb-trk-f::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: .13; mix-blend-mode: color-dodge;
+  background: repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(32 95% 58%) 3.5%, hsl(55 95% 58%) 7%, hsl(110 85% 55%) 10.5%, hsl(175 90% 55%) 14%, hsl(210 92% 62%) 17.5%, hsl(260 85% 66%) 21%, hsl(310 85% 64%) 24.5%, hsl(360 90% 62%) 28%);
   background-size: 300% 300%;
   -webkit-mask: linear-gradient(105deg, transparent 34%, #000 46%, #000 54%, transparent 66%) 100% 0 / 220% 100% no-repeat;
   mask: linear-gradient(105deg, transparent 34%, #000 46%, #000 54%, transparent 66%) 100% 0 / 220% 100% no-repeat;
-  animation: trk-holo 7s ease-in-out infinite alternate; }
+  animation: trk-holo 7s ease-in-out var(--ad, 0s) infinite alternate; }
 @keyframes trk-holo { from { background-position: 0% 0%; -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { background-position: 100% 100%; -webkit-mask-position: 0% 0; mask-position: 0% 0; } }
 .sb-trk-f > .sb-trk-ball, .sb-trk-f > .sb-trk-cs { z-index: 3; }
 @media (prefers-reduced-motion: reduce) { .sb-trk-f::before { animation: none; } }
 /* the big score: a metal foil, a soft holographic light moving through the numbers */
 .sb-sbd .sb-sbs { background: linear-gradient(110deg, #c3ccd5 0%, #f6f8fa 16%, #a9b3bd 30%, #eef1f4 42%, hsl(195 70% 82%) 52%, hsl(275 60% 84%) 60%, hsl(40 80% 84%) 67%, #f3f5f7 76%, #b3bcc5 90%, #dfe4e9 100%); background-size: 260% 100%;
-  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sb-foiltext 7s ease-in-out infinite alternate; }
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sb-foiltext 7s ease-in-out var(--ad, 0s) infinite alternate; }
 .sb-sbd .sb-sbs i { -webkit-text-fill-color: var(--muted); }
 @keyframes sb-foiltext { from { background-position: 0% 0; } to { background-position: 100% 0; } }
 @media (prefers-reduced-motion: reduce) { .sb-sbd .sb-sbs { animation: none; } }
@@ -2397,7 +2397,7 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .bs-sgpt { position: relative; overflow: hidden; isolation: isolate; background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 30%, #a9b3bd 58%, #dfe4e9 100%); color: #12161a; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 .bs-sgpt::after { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.35; mix-blend-mode: color-dodge;
   background: repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(55 95% 58%) 7%, hsl(175 90% 55%) 14%, hsl(260 85% 66%) 21%, hsl(360 90% 62%) 28%); background-size: 300% 300%;
-  animation: sgp-holo 6s ease-in-out infinite alternate; }
+  animation: sgp-holo 6s ease-in-out var(--ad, 0s) infinite alternate; }
 @keyframes sgp-holo { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
 @media (prefers-reduced-motion: reduce) { .bs-sgpt::after { animation: none; } }
 /* the live tracker: the team's colour only a hint over the attacking half; the foil carries the colour */
@@ -2421,3 +2421,8 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 /* a league's flag on game cards and headers keeps the flag's own shape */
 .sb-g2h .sb-lg .sb-flag svg, .sb-tcl .sb-flag svg, .sb-fh .sb-flag svg { width: 100%; height: 100%; color: inherit; }
 .sb-lglink .sb-flag { flex: none; }
+/* Live and Starting Soon: sport filter chips */
+.sb-lsr { margin: -6px 0 18px; }
+.sb-lsr .sb-tile { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.sb-lsr .sb-tile small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.sb-lsr .sb-tile.on small { color: inherit; opacity: .7; }

@@ -518,7 +518,7 @@ function paintSlip(focus?: string) {
   const sgpOn = !groupsOf(slip).some((g) => g.length > 1 && (!!futureById(g[0]!.fid) || g[0]!.mid === 'boost'));
   const legs = groupsOf(slip)
     .map((g) => (g.length > 1 && sgpOn
-      ? `<li class="bs-sgp"><div class="bs-sgph"><span class="bs-sgpt">SGP</span><b>${c.esc(g[0]!.match)}</b><em>${asOdds(groupDec(g, sgpF))}</em></div><ol>${g.map(legOf).join('')}</ol></li>`
+      ? `<li class="bs-sgp"><div class="bs-sgph"><span class="bs-sgpt" style="${foilAt(12)}">SGP</span><b>${c.esc(g[0]!.match)}</b><em>${asOdds(groupDec(g, sgpF))}</em></div><ol>${g.map(legOf).join('')}</ol></li>`
       : g.map(legOf).join('')))
     .join('');
   freshKey = '';
@@ -893,6 +893,8 @@ function closeAlt() {
 
 // ------------------------------------------------------------------ the match tracker (live games)
 /** each sport's playing surface, drawn quietly in the card's own greys */
+/** where a looping foil is in its cycle now (seconds), so redraws carry on from the same spot instead of restarting */
+const foilAt = (cycle: number) => `--ad:-${((Date.now() / 1000) % cycle).toFixed(2)}s`;
 /** the court and field lines: fine, quiet, with a slow holographic foil running through them */
 const FOIL_DEFS = '<defs><linearGradient id="sbFoil" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="180" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff" stop-opacity=".07"/><stop offset=".3" stop-color="#c7b8ff" stop-opacity=".16"/><stop offset=".5" stop-color="#a6e8ff" stop-opacity=".14"/><stop offset=".7" stop-color="#ffe4a8" stop-opacity=".12"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/><animateTransform attributeName="gradientTransform" type="translate" values="-300 -180;300 180;-300 -180" dur="14s" repeatCount="indefinite"/></linearGradient></defs>';
 function surface(sport: string) {
@@ -955,7 +957,7 @@ function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
   // team's ring, and one line under it: the team, the situation, the last play
   const duel = f.sport === 'esports' || f.sport === 'mma';
   const x = lv.possession === 'home' ? 70 : 30;
-  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}${has ? `;--pc:${c.esc(has.color)}` : ""}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg><span class="sb-trk-end l">${badge(f.home, 'xs')}<b>${c.esc(f.home.abbr)}</b></span><span class="sb-trk-end r">${badge(f.away, 'xs')}<b>${c.esc(f.away.abbr)}</b></span>${has ? `<i class="sb-trk-zone ${lv.possession}"></i><i class="sb-trk-ball" style="left:${x}%;top:50%;--tc:${c.esc(has.color)}"></i>` : ''}</div>`;
+  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" style="${foilAt(14)};--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}${has ? `;--pc:${c.esc(has.color)}` : ""}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg><span class="sb-trk-end l">${badge(f.home, 'xs')}<b>${c.esc(f.home.abbr)}</b></span><span class="sb-trk-end r">${badge(f.away, 'xs')}<b>${c.esc(f.away.abbr)}</b></span>${has ? `<i class="sb-trk-zone ${lv.possession}"></i><i class="sb-trk-ball" style="left:${x}%;top:50%;--tc:${c.esc(has.color)}"></i>` : ''}</div>`;
   const words = [lv.situation, lv.lastPlay].filter(Boolean).join(' · ') || (has ? 'In possession' : '');
   const play = has || words ? `<div class="sb-trk-cap2 lv">${has ? `<i style="--tc:${c.esc(has.color)}"></i><b>${c.esc(has.abbr)}</b>` : ''}<span>${c.esc(words)}</span></div>` : '';
   return `<section class="sb-rc sb-trk" data-sb-trkl="${c.esc(f.id)}"><h3><span>Match tracker</span><span class="sb-live"><i></i>${c.esc(f.clock ?? 'Live')}</span></h3>${field}${play}${per}${stats}</section>`;
@@ -1023,7 +1025,7 @@ function scoreboard(f: FeedFixture) {
   const [ls, rs] = f.score ? (usStyle(f) ? [f.score.away, f.score.home] : [f.score.home, f.score.away]) : [null, null];
   const mid = f.status === 'upcoming' || !f.score
     ? `<b class="sb-sbv">${usStyle(f) && f.sport !== 'mma' && f.sport !== 'esports' ? '@' : 'vs'}</b><span class="sb-sbt2">${c.esc(when(f.start))}</span>`
-    : `<b class="sb-sbs">${ls ?? ''}<i>-</i>${rs ?? ''}</b><span class="sb-sbt2${f.status === 'live' ? ' live' : ''}">${f.status === 'live' ? `${PLAY}${c.esc(f.clock ?? '')}${phaseOf(f) ? ` · ${c.esc(phaseOf(f))}` : ''}` : c.esc(f.clock ?? 'Final')}</span>`;
+    : `<b class="sb-sbs" style="${foilAt(14)}">${ls ?? ''}<i>-</i>${rs ?? ''}</b><span class="sb-sbt2${f.status === 'live' ? ' live' : ''}">${f.status === 'live' ? `${PLAY}${c.esc(f.clock ?? '')}${phaseOf(f) ? ` · ${c.esc(phaseOf(f))}` : ''}` : c.esc(f.clock ?? 'Final')}</span>`;
   const side = (t: FeedFixture['home']) => `<div class="sb-sbside">${badge(t, 'xl')}<b>${c.esc(t.name)}</b></div>`;
   return `<section class="sb-sbd${f.status === 'live' ? ' is-live' : ''}" data-sb-sbd style="--lc:${c.esc(l.color)};--rc:${c.esc(r.color)}"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${f.sport}/${lg.id}">${lgMark(lg, f.sport)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[f.sport]!)}</span>`}${f.status === 'live' ? '<span class="sb-livepill"><i></i>Live</span>' : f.status === 'final' ? '<span class="sb-finpill">Final</span>' : ''}${heart('ev:' + f.id, title(f, false))}</header>
     <div class="sb-sbg">${side(l)}<div class="sb-sbm">${mid}</div>${side(r)}</div></section>`;
@@ -1164,7 +1166,7 @@ function sgpIdeas(f: FeedFixture) {
       const keys = i.legs.map((l) => pickKey(f.id, l.o.id));
       const d = i.legs.reduce((a, l) => a * dec(l.o.price), 1) * SGP_CUT ** (i.legs.length - 1);
       const on = keys.every(inSlip);
-      return `<article class="sb-sgpc"><header><span class="bs-sgpt">SGP</span><b>${c.esc(i.name)}</b><em>${asOdds(d)}</em></header><ul>${i.legs.map((l) => `<li><i></i>${c.esc(l.t)}</li>`).join('')}</ul><button type="button" class="sb-padd${on ? ' on' : ''}" data-sb-parlay="${c.esc(keys.join(','))}">${on ? `${c.svg('check')}Added` : `Add ${i.legs.length} legs`}</button></article>`;
+      return `<article class="sb-sgpc"><header><span class="bs-sgpt" style="${foilAt(12)}">SGP</span><b>${c.esc(i.name)}</b><em>${asOdds(d)}</em></header><ul>${i.legs.map((l) => `<li><i></i>${c.esc(l.t)}</li>`).join('')}</ul><button type="button" class="sb-padd${on ? ' on' : ''}" data-sb-parlay="${c.esc(keys.join(','))}">${on ? `${c.svg('check')}Added` : `Add ${i.legs.length} legs`}</button></article>`;
     })
     .join('');
   return cards ? `<section class="sb-sgps"><h3>Same game parlays <small>Pick two or more from this game and they price together</small></h3><div class="sb-sgpg">${cards}</div></section>` : '';
@@ -1663,15 +1665,28 @@ function sportPage(sport: string, league?: string) {
   }
   return head + body;
 }
+/** Live and Starting Soon: one chip per sport that has games here, with how many, to narrow the list */
+let listSport = 'all';
+function sportChips(list: FeedFixture[]) {
+  const by = new Map<string, number>();
+  for (const f of list) by.set(f.sport, (by.get(f.sport) ?? 0) + 1);
+  if (by.size < 2) return '';
+  const order = (board?.sports ?? []).map((x) => x.id).filter((id) => by.has(id));
+  const chip = (id: string, label: string, n: number, ic?: string) => `<button type="button" class="sb-tile${listSport === id ? ' on' : ''}" data-sb-ls="${id}">${ic ? `<span class="sb-flag sp">${c.svg(ic)}</span>` : ''}${c.esc(label)}<small>${n}</small></button>`;
+  return `<div class="sb-tiles sb-lsr">${chip('all', 'All', list.length)}${order.map((id) => chip(id, SPORT_NAME[id] ?? id, by.get(id)!, SPORT_ICON[id])).join('')}</div>`;
+}
+const bySport = (list: FeedFixture[]) => (listSport === 'all' || !list.some((f) => f.sport === listSport) ? list : list.filter((f) => f.sport === listSport));
 function listPage(kind: 'live' | 'soon' | 'mine' | 'trending') {
   const fs = fixtures().filter(open);
   if (kind === 'live') {
-    const live = fs.filter((f) => f.status === 'live');
-    return `<header class="sb-ph"><h1>Live Betting</h1></header>${live.length ? groupByLeague(live) : empty('Nothing live right now', 'Games appear here the moment they kick off.', '<button type="button" class="sb-btn" data-view="sports/soon">See what’s starting soon</button>')}`;
+    const all = fs.filter((f) => f.status === 'live');
+    const live = bySport(all);
+    return `<header class="sb-ph"><h1>Live Betting</h1></header>${sportChips(all)}${live.length ? groupByLeague(live) : empty('Nothing live right now', 'Games appear here the moment they kick off.', '<button type="button" class="sb-btn" data-view="sports/soon">See what’s starting soon</button>')}`;
   }
   if (kind === 'soon') {
-    const soon = fs.filter((f) => f.status === 'upcoming' && f.start - simNow() < 6 * 3_600_000);
-    return `<header class="sb-ph">${c.svg('clock')}<h1>Starting Soon</h1></header>${soon.length ? byDay(soon) : empty('Nothing in the next few hours', 'Check back later or browse a sport.', '<button type="button" class="sb-btn" data-view="sports">Sports Home</button>')}`;
+    const all = fs.filter((f) => f.status === 'upcoming' && f.start - simNow() < 6 * 3_600_000);
+    const soon = bySport(all);
+    return `<header class="sb-ph">${c.svg('clock')}<h1>Starting Soon</h1></header>${sportChips(all)}${soon.length ? byDay(soon) : empty('Nothing in the next few hours', 'Check back later or browse a sport.', '<button type="button" class="sb-btn" data-view="sports">Sports Home</button>')}`;
   }
   if (kind === 'trending') {
     const t = fs.filter((f) => f.move !== undefined).sort((a, b) => Math.abs(b.move!) - Math.abs(a.move!)).slice(0, 12);
@@ -3155,6 +3170,12 @@ export function initSports(ctx: SportsCtx) {
       const k = sec.dataset.acc!;
       accOpen.has(k) ? accOpen.delete(k) : accOpen.add(k);
       sec.classList.toggle('acc-open', accOpen.has(k));
+      return;
+    }
+    const ls = t.closest<HTMLElement>('[data-sb-ls]');
+    if (ls) {
+      listSport = ls.dataset.sbLs!;
+      if (root?.isConnected) paint(false);
       return;
     }
     const ld = t.closest<HTMLElement>('[data-sb-lad]');
