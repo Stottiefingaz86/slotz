@@ -73,7 +73,9 @@ import { openWallet, setCashInfo, setWalletPayments, type CashInfo as WalletCash
 import type { Payment } from '../../../packages/platform/src/types.js';
 import { bindShop, initPacks, loadPacks, loadPrizes, packCard, packClick, packsPage, prizeRow, shop, unclaimed } from './packs.js';
 import { coin as coinSvg } from '../../../packages/shell/src/icons.js';
-import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, onThisSite, pct, toast, withBusy } from './ui.js';
+import { $, $$, GRIP, closePopups, dragToClose, errMsg, esc, modal, money, mult, onThisSite, pct, setToastOverflow, toast, withBusy } from './ui.js';
+// more than two notifications at once fold into one card; its View opens Notifications
+setToastOverflow(() => void headerPop('notes'));
 import { LOYALTY_UI, cardHtml, initLoyalty, levelLine, loadLoyalty, openMissions, vip, vipPage, missionsReady, noteHtml, badge, todayMission, vipBanner, vipKey } from './loyalty.js';
 import { startMonitoring } from '../../../packages/shell/src/monitor.js';
 startMonitoring('lobby');
@@ -3363,6 +3365,22 @@ function fillHomeSports() {
   homeCharts();
   updateArrows();
 }
+/** My Bets (Sports) redraws as games move, but never under a finger or a moving scroll: rebuilding the page mid-scroll
+ *  stopped the scroll and made it jump on iPhones. It waits until the page has been still for a moment. */
+let scrollBusyUntil = 0;
+let touching = false;
+let betsRedrawWait: ReturnType<typeof setTimeout> | undefined;
+addEventListener('scroll', () => (scrollBusyUntil = performance.now() + 900), { passive: true, capture: true });
+addEventListener('touchstart', () => (touching = true), { passive: true, capture: true });
+addEventListener('touchend', () => (touching = false), { passive: true, capture: true });
+addEventListener('touchcancel', () => (touching = false), { passive: true, capture: true });
+function betsRedraw() {
+  if (state.view !== 'bets' || acct.filter.kind !== 'sports') return;
+  clearTimeout(betsRedrawWait);
+  const wait = touching ? 400 : scrollBusyUntil - performance.now();
+  if (wait > 0) return void (betsRedrawWait = setTimeout(betsRedraw, wait));
+  renderContent();
+}
 /** Continue Playing: signed in, the games you played, the last one first; nothing until you've played */
 function continueRow() {
   if (!signedIn()) return '';
@@ -4853,7 +4871,6 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       <span class="grow"></span>
       <span class="pb-cur m-only">${tour ? `${svg('credits')}Credits` : mode === 'fun' ? (signedIn() ? `${svg('play')}Demo` : '<button class="pb-real foil" data-signin="up"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>Play for real</span></button>') : `<b data-pl-bal>${balText()}</b><button class="pb-dep" data-wallet aria-label="Deposit">${svg('wallet')}</button>`}</span>
       <button class="pb m-only" data-pl-info aria-label="Game info, bets and tournaments" title="Game info">${svg('info')}</button>
-      <button class="pb m-only" data-pl-stats aria-label="Live stats" title="Live stats">${svg('bars')}</button>
       <button class="pb m-only pb-fav${state.favs.has(g.id) ? ' on' : ''}" data-pl-save aria-label="Save game" title="Save game">${svg('heart')}</button>
       <button class="pb full-only" data-to-mini aria-label="Mini player" title="Mini player">${svg('pip')}</button>
       <button class="pb full-only" data-fs aria-label="Full screen">${svg('expand')}</button>
@@ -4875,7 +4892,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
           ${tour ? `<button class="pc-leave" data-pl-leave title="Play this game with your balance; your tournament seat and credits are kept">Exit to real play</button>` : ''}<button class="pc-close" data-x aria-label="Close game">${svg('close')}<span>Close game</span></button>
         </div>
       </div>
-      <div class="pl-info"><button class="pl-info-h m-only" data-pl-more aria-label="More about ${esc(g.name)}"><i class="pl-grip" aria-hidden="true"></i><span>Stats, tournaments and game info</span>${svg('down', 'ic pl-more-ic')}</button>${gameInfo(g)}</div>
+      <div class="pl-info"><button class="pl-info-h m-only" data-pl-more aria-label="More about ${esc(g.name)}"><i class="pl-grip" aria-hidden="true"></i><span>Stats, tournaments and game info</span>${svg('down', 'ic pl-more-ic')}</button><div class="pl-info-b">${gameInfo(g)}</div></div>
     </div>`;
   // the loader stays until the game's page has loaded (and a moment for its first paint)
   ov.querySelector('iframe')!.addEventListener('load', () => setTimeout(() => ov.querySelector('.pl-load')?.classList.add('done'), 350), { once: true });
@@ -4992,9 +5009,12 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   ov.insertAdjacentHTML('beforeend', '<i class="pl-scrim" data-pl-scrim aria-hidden="true"></i>');
   {
     const sheet = ov.querySelector<HTMLElement>('.pl-info')!;
+    const body = sheet.querySelector<HTMLElement>('.pl-info-b')!;
     let y0 = 0, dy = 0, drag = false;
     sheet.addEventListener('touchstart', (e) => {
-      drag = ov.classList.contains('info-up') && (!!(e.target as Element).closest('.pl-info-h') || sheet.scrollTop <= 0);
+      // only the handle drags the sheet: a swipe in its content always scrolls it (no fight between the two)
+      drag = ov.classList.contains('info-up') && !!(e.target as Element).closest('.pl-info-h');
+      void body;
       y0 = e.touches[0]!.clientY;
       dy = 0;
     }, { passive: true });
@@ -5061,7 +5081,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       const up = !ov.classList.contains('info-up') && !t.closest('[data-pl-scrim]');
       ov.classList.toggle('info-up', up);
       ov.querySelector('.pb[data-pl-info]')?.classList.toggle('on', up);
-      if (up) ov.querySelector<HTMLElement>('.pl-info')!.scrollTop = 0;
+      if (up) ov.querySelector<HTMLElement>('.pl-info-b')!.scrollTop = 0;
       return;
     }
     if (t.closest('[data-pl-info], [data-pl-more]')) {
@@ -5088,12 +5108,11 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
         ov.querySelectorAll('.pc[data-pl-stats], .pb[data-pl-stats]').forEach((b) => b.classList.remove('on'));
         ov.classList.add('info-up');
         ov.querySelector('.pb[data-pl-info]')?.classList.add('on');
-        const sheet = ov.querySelector<HTMLElement>('.pl-info')!;
+        const sheet = ov.querySelector<HTMLElement>('.pl-info-b')!;
         const tabs = ov.querySelector<HTMLElement>('.pl-tabs');
-        // the tabs come to rest just under the sheet's handle (it stays pinned at the top and would cover them)
+        // the tabs come to rest at the top of the sheet's content, under its handle
         requestAnimationFrame(() => {
-          const head = ov.querySelector<HTMLElement>('.pl-info-h')?.offsetHeight ?? 44;
-          sheet.scrollTop = tabs ? Math.max(0, sheet.scrollTop + tabs.getBoundingClientRect().top - sheet.getBoundingClientRect().top - head - 4) : 0;
+          sheet.scrollTop = tabs ? Math.max(0, sheet.scrollTop + tabs.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 4) : 0;
         });
         return;
       }
@@ -6735,9 +6754,7 @@ async function boot() {
       window.scrollTo({ top: 0 });
       renderNav();
     },
-    rerender: () => {
-      if (state.view === 'bets' && acct.filter.kind === 'sports') renderContent();
-    },
+    rerender: () => betsRedraw(),
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     svg,
     esc,

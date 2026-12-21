@@ -2310,7 +2310,8 @@ function myBetsPage() {
 }
 
 /** the game page's side cards fold up when they stack under the page (narrow windows); the tracker starts open */
-const accOpen = new Set<string>(['trk']);
+// the match tracker starts open beside the markets on a wide screen; on a phone it starts shut (tap to open)
+const accOpen = new Set<string>(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 767px)').matches ? [] : ['trk']);
 const accify = (html: string, key: string) => html.replace('<section class="sb-rc', `<section data-acc="${key}" class="${accOpen.has(key) ? 'acc-open ' : ''}sb-rc`);
 let evGroup = 'all';
 /** live prices that just moved: the button flashes and an arrow bobs (green up when the price lengthens, red down) */
@@ -2351,7 +2352,10 @@ function markMoves() {
 const FS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const FS_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 /** the game page's chance chart can be folded away; it stays folded on this device until opened again */
-let chartShut = keep.get<boolean>('chartShut', false);
+// phones keep their own setting, shut to start: the chart and the tracker are a lot of scrolling before the first bet
+const PHONE = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 767px)').matches;
+const CHART_KEY = PHONE ? 'chartShutPhone' : 'chartShut';
+let chartShut = keep.get<boolean>(CHART_KEY, PHONE);
 /** market tabs: show fades where there's more, turn the mouse wheel sideways, let a mouse drag them */
 function tabEdges(n: HTMLElement) {
   n.classList.toggle('more-l', n.scrollLeft > 2);
@@ -3157,11 +3161,15 @@ export function initSports(ctx: SportsCtx) {
       e.preventDefault();
       pop.hidden = !pop.hidden;
       lm.classList.toggle('open', !pop.hidden);
-      if (!pop.hidden) pop.querySelector<HTMLInputElement>('[data-sb-lq]')?.focus();
+      // the search box is ready to type in with a keyboard and mouse; on a phone the keyboard waits for a tap in it
+      // (popping it up at once pushed the page around)
+      if (!pop.hidden && matchMedia('(hover: hover) and (pointer: fine)').matches) pop.querySelector<HTMLInputElement>('[data-sb-lq]')?.focus();
+      document.body.classList.toggle('sb-lsheet', !pop.hidden && matchMedia('(max-width: 767px)').matches);
       return;
     }
     if (pop && !pop.hidden && (t.closest('[data-sb-lclose]') || !t.closest('[data-sb-lpop]'))) {
       pop.hidden = true;
+      document.body.classList.remove('sb-lsheet');
       document.querySelector('[data-sb-lmenu]')?.classList.remove('open');
       if (t.closest('[data-sb-lclose]')) return;
     }
@@ -3197,7 +3205,7 @@ export function initSports(ctx: SportsCtx) {
     const cct = t.closest<HTMLElement>('[data-sb-cct]');
     if (cct) {
       chartShut = !chartShut;
-      keep.set('chartShut', chartShut);
+      keep.set(CHART_KEY, chartShut);
       const sec = cct.closest<HTMLElement>('.sb-cc2')!;
       sec.classList.toggle('shut', chartShut);
       cct.setAttribute('aria-label', chartShut ? 'Show the chart' : 'Hide the chart');
@@ -3483,7 +3491,8 @@ export function homeFan(): string {
   // the games in play; with none, the biggest movers (whose prices moved most); then whatever's next
   const live = featuredList().filter((f) => f.status === 'live');
   const movers = fixtures().filter((f) => f.status === 'upcoming' && f.move !== undefined && Math.abs(f.move) >= 0.005).sort((a, b) => Math.abs(b.move!) - Math.abs(a.move!));
-  const list = (live.length ? live : movers.length ? movers : featuredList()).slice(0, 3);
+  // fewer than three live: the biggest movers fill the rest, then whatever's next
+  const list = [...new Map([...live, ...movers, ...featuredList()].map((f) => [f.id, f])).values()].slice(0, 3);
   const mid = (f: FeedFixture) => {
     if (f.status === 'live') return '<em>LIVE</em>';
     if (f.move === undefined || Math.abs(f.move) < 0.005) return 'v';
@@ -3491,7 +3500,9 @@ export function homeFan(): string {
     const t = f.move >= 0 ? f.home : f.away;
     return `<b class="up">${c.esc(t.abbr)} ▲${Math.abs(Math.round(f.move * 100))}%</b>`;
   };
-  return list.map((f, i) => `<span class="lp-sc" style="--i:${i - Math.min(2, list.length - 1) / 2}">${badge(f.away)}<i>${mid(f)}</i>${badge(f.home)}</span>`).join('');
+  // logos load at once (a lazy image in a card turned on its side, in a row that scrolls sideways, may never load)
+  const mark = (t: FeedFixture['home']) => badge(t).replace(' loading="lazy"', '');
+  return list.map((f, i) => `<span class="lp-sc" style="--i:${i - Math.min(2, list.length - 1) / 2}">${mark(f.away)}<i>${mid(f)}</i>${mark(f.home)}</span>`).join('');
 }
 /** games on the board: in play now, and all of them */
 /** the parlay mark (foil), for a heading outside Sports */

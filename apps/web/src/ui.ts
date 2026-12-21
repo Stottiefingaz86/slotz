@@ -53,8 +53,40 @@ if (typeof document !== 'undefined')
     const host = document.fullscreenElement ?? document.body;
     if (stack && stack.parentElement !== host) host.appendChild(stack);
   });
-/** Toasts: a card per message (icon panel, title, line, close, a bar that runs down). Several can stack. */
-export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {}) {
+/** where "You have N notifications" takes you (the lobby sets it: its Notifications panel) */
+let openNotes: (() => void) | undefined;
+export function setToastOverflow(open: () => void) {
+  openNotes = open;
+}
+/** cards on screen at once: past this, they fold into one "You have N notifications" card */
+const TOAST_MAX = 2;
+/** the fold-up card, while it's showing, and how many it holds */
+let pile: { el: HTMLElement; n: number; close: () => void } | null = null;
+/** Toasts: a card per message (icon panel, title, line, close, a bar that runs down). Up to two at once; more than that
+ *  and they fold into one card that counts them and opens Notifications. A spinner (pending) always shows on its own. */
+export type ToastHandle = { close: () => void; update: (m: string, k: ToastKind, o?: ToastOpts) => ToastHandle };
+export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {}): ToastHandle {
+  const live = () => [...document.querySelectorAll<HTMLElement>('.toasts .tst:not(.out):not([data-kind="pending"]):not(.pile)')];
+  if (kind !== 'pending' && (pile?.el.isConnected || live().filter((x) => x.dataset.msg !== msg).length >= TOAST_MAX)) {
+    // too many at once: these, and the ones still to come, become one card
+    const folded = pile?.el.isConnected ? 0 : live().filter((x) => x.dataset.msg !== msg).length;
+    for (const x of live()) x.remove();
+    const n = (pile?.el.isConnected ? pile.n : folded) + 1;
+    pile?.el.remove();
+    pile = null;
+    const t = toastCard('See them all in Notifications.', 'info', {
+      title: `You have ${n} notifications`,
+      ms: 7000,
+      ...(openNotes ? { action: { label: 'View', run: openNotes } } : {}),
+    });
+    t.el.classList.add('pile');
+    pile = { el: t.el, n, close: t.close };
+    return { close: t.close, update: (m: string, k: ToastKind, o: ToastOpts = {}): ToastHandle => toast(m, k, o) };
+  }
+  const t = toastCard(msg, kind, opts);
+  return { close: t.close, update: t.update };
+}
+function toastCard(msg: string, kind: ToastKind, opts: ToastOpts): ToastHandle & { el: HTMLElement } {
   let stack = document.querySelector<HTMLElement>('.toasts');
   if (!stack) {
     stack = document.createElement('div');
@@ -67,7 +99,7 @@ export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {
   const host = document.fullscreenElement ?? document.body;
   if (stack.parentElement !== host) host.appendChild(stack);
   // the same message again just restarts its card
-  for (const old of stack.querySelectorAll<HTMLElement>('.tst')) if (old.dataset.msg === msg) old.remove();
+  for (const old of stack.querySelectorAll<HTMLElement>('.tst')) if (old.dataset.msg === msg && !old.classList.contains('pile')) old.remove();
   const el = document.createElement('div');
   el.className = 'tst';
   el.dataset.kind = kind;
@@ -98,9 +130,10 @@ export function toast(msg: string, kind: ToastKind = 'info', opts: ToastOpts = {
   while (stack.children.length > 4) stack.lastElementChild!.remove();
   requestAnimationFrame(() => el.classList.add('in'));
   return {
+    el,
     close,
     /** turn a pending card into its result */
-    update(m: string, k: ToastKind, o: ToastOpts = {}) {
+    update(m: string, k: ToastKind, o: ToastOpts = {}): ToastHandle {
       close();
       return toast(m, k, o);
     },
