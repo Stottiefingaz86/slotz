@@ -976,3 +976,8 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .gbn-pop .ic { width: 20px; height: 20px; }
 .gbn-sb:hover .gbn-pop { background: rgba(20, 24, 28, 0.75); transform: scale(1.06); }
 @media (max-width: 767px) { .gbn-pop { display: none; } }
+.bs-trash { display: inline-flex; align-items: center; justify-content: center; flex-direction: row; height: 36px; border-radius: 999px; }
+.bs-trash .ic { width: 16px; height: 16px; flex: none; }
+.bs-trash.ask { padding: 0 14px 0 12px; }
+.bs-ib:focus { outline: none; }
+.bs-ib:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 2px; }
