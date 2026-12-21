@@ -892,8 +892,13 @@ function closeAlt() {
 
 // ------------------------------------------------------------------ the match tracker (live games)
 /** each sport's playing surface, drawn quietly in the card's own greys */
+/** the court and field lines: fine, quiet, with a slow holographic foil running through them */
+const FOIL_DEFS = '<defs><linearGradient id="sbFoil" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="180" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff" stop-opacity=".07"/><stop offset=".3" stop-color="#c7b8ff" stop-opacity=".16"/><stop offset=".5" stop-color="#a6e8ff" stop-opacity=".14"/><stop offset=".7" stop-color="#ffe4a8" stop-opacity=".12"/><stop offset="1" stop-color="#ffffff" stop-opacity=".07"/><animateTransform attributeName="gradientTransform" type="translate" values="-300 -180;300 180;-300 -180" dur="14s" repeatCount="indefinite"/></linearGradient></defs>';
 function surface(sport: string) {
-  const L = 'stroke="rgba(255,255,255,0.16)" stroke-width="1.4" fill="none"';
+  return FOIL_DEFS + surfaceLines(sport);
+}
+function surfaceLines(sport: string) {
+  const L = 'stroke="url(#sbFoil)" stroke-width="1.1" fill="none"';
   switch (sport) {
     case 'soccer':
       return `<rect x="4" y="4" width="292" height="172" rx="6" ${L}/><line x1="150" y1="4" x2="150" y2="176" ${L}/><circle cx="150" cy="90" r="24" ${L}/><rect x="4" y="46" width="42" height="88" ${L}/><rect x="254" y="46" width="42" height="88" ${L}/><rect x="4" y="70" width="14" height="40" ${L}/><rect x="282" y="70" width="14" height="40" ${L}/>`;
@@ -904,13 +909,13 @@ function surface(sport: string) {
       return `<rect x="4" y="4" width="292" height="172" rx="4" ${L}/><line x1="150" y1="4" x2="150" y2="176" ${L}/><circle cx="150" cy="90" r="19" ${L}/>${side((x) => x)}${side((x) => 300 - x)}`;
     }
     case 'hockey':
-      return `<rect x="4" y="4" width="292" height="172" rx="40" ${L}/><line x1="150" y1="4" x2="150" y2="176" stroke="rgba(239,93,94,0.35)" stroke-width="1.6"/><line x1="105" y1="4" x2="105" y2="176" stroke="rgba(110,170,255,0.3)" stroke-width="1.6"/><line x1="195" y1="4" x2="195" y2="176" stroke="rgba(110,170,255,0.3)" stroke-width="1.6"/><circle cx="150" cy="90" r="18" ${L}/><path d="M26 74 a16 16 0 0 1 0 32" ${L}/><path d="M274 74 a16 16 0 0 0 0 32" ${L}/>`;
+      return `<rect x="4" y="4" width="292" height="172" rx="40" ${L}/><line x1="150" y1="4" x2="150" y2="176" stroke="rgba(239,93,94,0.2)" stroke-width="1.6"/><line x1="105" y1="4" x2="105" y2="176" stroke="rgba(110,170,255,0.16)" stroke-width="1.6"/><line x1="195" y1="4" x2="195" y2="176" stroke="rgba(110,170,255,0.16)" stroke-width="1.6"/><circle cx="150" cy="90" r="18" ${L}/><path d="M26 74 a16 16 0 0 1 0 32" ${L}/><path d="M274 74 a16 16 0 0 0 0 32" ${L}/>`;
     case 'football':
-      return `<rect x="4" y="4" width="292" height="172" rx="4" ${L}/>${Array.from({ length: 11 }, (_, i) => `<line x1="${30 + i * 24}" y1="4" x2="${30 + i * 24}" y2="176" stroke="rgba(255,255,255,${i === 5 ? 0.22 : 0.09})" stroke-width="1.2"/>`).join('')}<rect x="4" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/><rect x="270" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/>`;
+      return `<rect x="4" y="4" width="292" height="172" rx="4" ${L}/>${Array.from({ length: 11 }, (_, i) => `<line x1="${30 + i * 24}" y1="4" x2="${30 + i * 24}" y2="176" stroke="url(#sbFoil)" stroke-width="1.2"/>`).join('')}<rect x="4" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/><rect x="270" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/>`;
     case 'baseball':
       return `<path d="M150 170 L60 80 A127 127 0 0 1 240 80 Z" ${L}/><path d="M150 150 L115 115 L150 80 L185 115 Z" ${L}/><circle cx="150" cy="115" r="6" ${L}/>`;
     case 'cricket':
-      return `<ellipse cx="150" cy="90" rx="142" ry="84" ${L}/><ellipse cx="150" cy="90" rx="70" ry="44" stroke="rgba(255,255,255,0.08)" stroke-width="1.2" fill="none"/><rect x="143" y="62" width="14" height="56" rx="2" ${L}/>`;
+      return `<ellipse cx="150" cy="90" rx="142" ry="84" ${L}/><ellipse cx="150" cy="90" rx="70" ry="44" stroke="url(#sbFoil)" stroke-width="1.2" fill="none"/><rect x="143" y="62" width="14" height="56" rx="2" ${L}/>`;
     default:
       return '';
   }
