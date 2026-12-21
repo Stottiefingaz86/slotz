@@ -1941,7 +1941,10 @@ function closeSettings() {
 // ------------------------------------------------------------------ My Bets (the account page's Sports filter)
 const fixtureNow = (fid: string) => {
   try {
-    if (!board && !local) local = new SimFeed(simNow, { showcase: true });
+    // the live site never falls back to the simulated games: it loads the real board and redraws My Bets
+    if (!board && c.demo?.()) {
+      if (!loading) void loadBoard().then(() => board && c.rerender?.());
+    } else if (!board && !local) local = new SimFeed(simNow, { showcase: true });
   } catch {
     /* no feed */
   }
@@ -1970,6 +1973,15 @@ let firstOpened = false;
 export const SPORTS_BET_TABS: [string, string][] = [['all', 'All bets'], ['open', 'Open'], ['won', 'Won'], ['lost', 'Lost'], ['cashout', 'Cashed out']];
 let cashAsk = '';
 /** stats and the list of sports bets, in the account page's style */
+/** a pick's mark: the team's badge (or the sport) while it's open, a tick or a cross once it's settled */
+function legMark(l: { fid: string; label: string }, r?: string) {
+  if (r === 'won') return { html: c.svg('check'), cls: '' };
+  if (r === 'lost') return { html: c.svg('close'), cls: '' };
+  if (r === 'push') return { html: '', cls: '' };
+  const f = fixtureNow(l.fid);
+  const t = f ? [f.home, f.away].find((x) => [x.name, x.short, x.abbr].some((n) => n && (l.label === n || l.label.startsWith(`${n} `)))) : undefined;
+  return t ? { html: badge(t, 'sm'), cls: ' tm' } : f ? { html: c.svg(SPORT_ICON[f.sport] ?? 'sports'), cls: ' sp' } : { html: '', cls: '' };
+}
 export function sportsBetsBody(filter: string) {
   settleBets();
   const list = bets.filter((b) => (filter === 'open' ? b.status === 'open' : filter === 'won' ? b.status === 'won' : filter === 'lost' ? b.status === 'lost' : filter === 'cashout' ? b.status === 'cashout' : true));
@@ -2015,9 +2027,9 @@ function betRow(b: Bet) {
       ? `<span class="lg2-st live"><i></i>${c.esc(f.clock ?? 'Live')}${score ? `<b>${c.esc(score)}</b>` : ''}</span>`
       : f?.status === 'final' ? `<span class="lg2-st">Final${score ? `<b>${c.esc(score)}</b>` : ''}</span>`
       : `<span class="lg2-st">${l.start ? c.esc(when(l.start)) : ''}</span>`;
-    const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : '';
+    const mk = legMark(l, r);
     const go = f && !futureById(l.fid) ? `<button type="button" class="lg2-go" data-view="sports/event/${c.esc(l.fid)}" aria-label="${f.status === 'live' ? 'Watch live' : 'View event'}" data-tip="${f.status === 'live' ? 'Watch live' : 'View event'}">${c.svg('chev', 'ic')}</button>` : '<span></span>';
-    return `<li class="lg2 ${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg2-b"><b>${c.esc(l.label + lnOf(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div>${state}<em class="lg2-o">${odds(l.price)}</em>${go}</li>`;
+    return `<li class="lg2 ${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r${mk.cls}">${mk.html}</i><div class="lg2-b"><b>${c.esc(l.label + lnOf(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div>${state}<em class="lg2-o">${odds(l.price)}</em>${go}</li>`;
   };
   const legs = groups.map((g) => (g.length > 1 && groups.length > 1 ? `<li class="lg2-sgp"><div class="lg2-sgh"><span>Same Game Parlay</span><small>${c.esc(g[0]!.match)}</small><em>${asOdds(groupDec(g))}</em></div><ol>${g.map(legHtml).join('')}</ol></li>` : g.map(legHtml).join(''))).join('');
   const cv = cashValue(b);
@@ -2050,8 +2062,8 @@ function betCard3(b: Bet) {
         : '';
       const clockTag = board ? `<span class="lg-sbc${f!.status === 'live' ? ' live' : ''}">${f!.status === 'live' ? '<i></i>' : ''}${c.esc(f!.clock ?? (f!.status === 'live' ? 'Live' : 'Final'))}</span>` : '';
       const where = board ? '' : l.start ? `<span class="lg-st">${c.esc(when(l.start))}</span>` : '';
-      const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : r === 'push' ? '–' : '';
-      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)}${board ? clockTag : ` · ${c.esc(l.match)}`}</small>${board}</div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
+      const mk = r === 'push' ? { html: '–', cls: '' } : legMark(l, r);
+      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r${mk.cls}">${mk.html}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)}${board ? clockTag : ` · ${c.esc(l.match)}`}</small>${board}</div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
     })
     .join('');
   const win = b.stake * b.dec - b.stake;

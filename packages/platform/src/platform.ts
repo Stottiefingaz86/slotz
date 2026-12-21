@@ -3044,8 +3044,27 @@ export class Platform {
   // their real balance on the simulated feed. A bet's money moves through a round (game id `sports`) and the ledger,
   // like any casino bet, so it counts toward the Daily Race, raffle, VIP progress, missions and rakeback.
   /** the one player who may bet real balance on sports: a test account (made in the back office or switched on) */
-  private sportsMayBet(p: Player) {
-    return !!(p.test || p.sportsTest);
+  /** may this player bet real balance on Sports: everyone once it's open, test accounts before */
+  private async sportsMayBet(p: Player) {
+    return (await this.sportsRules()).open || !!(p.test || p.sportsTest);
+  }
+  /** Sports → Performance: open to everyone (default) or test accounts only, and the most one bet can pay (USD) */
+  async sportsRules() {
+    const s = (await this.settings()).sports ?? {};
+    return { open: s.open ?? true, maxPayoutUsd: s.maxPayoutUsd ?? 25_000 };
+  }
+  async setSportsRules(patch: { open?: unknown; maxPayoutUsd?: unknown }, actor: string) {
+    const cur = await this.settings();
+    const next = { ...(cur.sports ?? {}) };
+    if (patch.open !== undefined) next.open = !!patch.open;
+    if (patch.maxPayoutUsd !== undefined) {
+      const v = Number(patch.maxPayoutUsd);
+      if (!Number.isFinite(v) || v < 100 || v > 10_000_000) throw new PlatformError('BAD_REQUEST', 'Most one bet can pay: $100 to $10,000,000');
+      next.maxPayoutUsd = Math.round(v);
+    }
+    await this.store.put('settings', { ...cur, sports: next, id: 'global' });
+    await this.audit(actor, 'sports.rules', 'settings', next);
+    return this.sportsRules();
   }
   private sportsLegKey = (l: { fid: string; mid: string; side: string }) => `${l.fid}|${l.mid}:${l.side}`;
   /** what the betslip shows for a bet: money in the bet's currency units */
@@ -3073,7 +3092,7 @@ export class Platform {
   /** can this player bet real balance on sports (the demo asks before it shows a real balance) */
   async sportsAccess(operatorId: string, externalId: string) {
     const p = await this.store.get('players', `${operatorId}:${externalId}`);
-    return { real: !!p?.email && this.sportsMayBet(p) };
+    return { real: !!p?.email && (await this.sportsMayBet(p)) };
   }
   /**
    * Place a sports bet: every leg is priced again from the feed now. A price that moved is taken or refused by the
@@ -3085,7 +3104,7 @@ export class Platform {
     const pid = `${operatorId}:${externalId}`;
     const p0 = await this.player(pid);
     if (!p0.email) throw new PlatformError('UNAUTHORIZED', 'Sign in to bet');
-    if (!this.sportsMayBet(p0)) throw new PlatformError('FORBIDDEN', 'Sports betting opens soon');
+    if (!(await this.sportsMayBet(p0))) throw new PlatformError('FORBIDDEN', 'Sports betting opens soon');
     if (p0.blocked) throw new PlatformError('PLAYER_BLOCKED');
     const currency = String(a.currency ?? 'USDT');
     if (!op.currencies.includes(currency)) throw new PlatformError('BAD_REQUEST', 'currency not available');
@@ -3119,6 +3138,12 @@ export class Platform {
     }
     if (changed.length) return { placed: false as const, changed };
     const { dec, boost } = parlayDecOf(legs);
+    // the most one bet can pay (set in Sports → Performance)
+    const { maxPayoutUsd } = await this.sportsRules();
+    if ((stakeUsd / MICRO) * dec > maxPayoutUsd) {
+      const most = Math.floor((maxPayoutUsd / dec / fx) * 100) / 100;
+      throw new PlatformError('LIMIT_EXCEEDED', `The most one bet can pay is $${maxPayoutUsd.toLocaleString('en-US')}. Lower the stake to ${most.toLocaleString('en-US')} ${currency} or less`);
+    }
     return this.withLock('sports:' + pid, async () => {
       const p = await this.player(pid);
       const round: Round = {
@@ -3255,7 +3280,7 @@ export class Platform {
   async sportsCashout(operatorId: string, externalId: string, betId: string, seen: number) {
     const pid = `${operatorId}:${externalId}`;
     const p = await this.player(pid);
-    if (!this.sportsMayBet(p)) throw new PlatformError('FORBIDDEN', 'Sports betting opens soon');
+    if (!(await this.sportsMayBet(p))) throw new PlatformError('FORBIDDEN', 'Sports betting opens soon');
     return this.withLock('sports:' + pid, async () => {
       const b = await this.store.get('sportsBets', String(betId));
       if (!b || b.playerId !== pid) throw new PlatformError('NOT_FOUND', 'bet');

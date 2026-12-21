@@ -935,13 +935,18 @@ async function visitorsPage() {
  *  the biggest games, wins and open bets. Test accounts are left out unless asked for (in the demo, they're all there is) */
 let spDays = 30;
 let spTests = true;
+const secRowSp = (k: string, v: string, act: string) => `<div class="p3-srow"><div><b>${esc(k)}</b><span class="muted small">${esc(v)}</span></div>${act}</div>`;
 async function sportsPerfPage() {
   title('Sports performance');
   type Row = { key: string; name: string; bets: number; handle: number; paid: number; ggr: number; hold: number; open: number; liability: number };
   type Bet = { id: string; player: string; playerId: string; at: number; status: string; legs: number; title: string; match: string; stake: number; paid: number; toWin: number; dec: number };
   type S = { totals: Record<string, number>; bySport: Row[]; byLeague: Row[]; byMarket: Row[]; games: Row[]; biggestWins: Bet[]; openBets: Bet[]; latest: Bet[] };
-  const r = await call<S>('sportsStats', { days: spDays, tests: spTests });
+  const [r, rules] = await Promise.all([call<S>('sportsStats', { days: spDays, tests: spTests }), call<{ open: boolean; maxPayoutUsd: number }>('sportsRules')]);
   const t = r.totals;
+  const canSet = can('settings:write');
+  const betting = `<div class="card"><div class="card-h"><h2>Betting</h2><span class="muted small">Takes effect at once, no deploy</span></div>
+      ${secRowSp('Who can bet', rules.open ? 'Everyone signed in, with their real balance.' : 'Test accounts only. Everyone else can browse and is told betting opens soon.', canSet ? `<button class="btn ${rules.open ? 'ghost' : 'gold'} sm" data-sp-open>${rules.open ? 'Close to test accounts only' : 'Open to everyone'}</button>` : '')}
+      ${secRowSp('Most one bet can pay', `$${rules.maxPayoutUsd.toLocaleString('en-US')} in winnings and stake together. A bet that could pay more is refused with the stake that fits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="100" step="100" value="${rules.maxPayoutUsd}" data-sp-max aria-label="Most one bet can pay, USD" style="width:130px"><button class="btn ghost sm" data-sp-maxsave>Save</button></span>` : '')}</div>`;
   const d = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const sg = (n: number) => `<b class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : ''}${d(Math.abs(n))}</b>`;
   const rows = (xs: Row[], what: string) => xs.length
@@ -967,6 +972,7 @@ async function sportsPerfPage() {
       <div class="kpi"><span>Cash outs</span><b>${num(t.cashouts!)}</b><span class="delta muted">${d(t.cashoutPaid!)} paid</span></div>
       <div class="kpi"><span>Parlays · live</span><b>${t.parlayShare}% · ${t.liveShare}%</b><span class="delta muted">share of bets</span></div>
     </section>
+    ${betting}
     <div class="card"><div class="card-h"><h2>Biggest games</h2><span class="muted small">By handle and open liability</span></div>${rows(r.games, 'Game')}</div>
     <section class="cols2">
       <div class="card"><div class="card-h"><h2>By sport</h2></div>${rows(r.bySport, 'Sport')}</div>
@@ -977,6 +983,23 @@ async function sportsPerfPage() {
     <div class="card"><div class="card-h"><h2>Biggest wins</h2><span class="muted small">Winnings, cash outs included</span></div>${bets(r.biggestWins)}</div>
     <div class="card"><div class="card-h"><h2>Latest bets</h2></div>${bets(r.latest)}</div>`);
   $$('[data-spd]').forEach((b) => b.addEventListener('click', () => ((spDays = Number(b.dataset.spd)), void sportsPerfPage())));
+  document.querySelector('[data-sp-open]')?.addEventListener('click', async () => {
+    if (rules.open && !confirm('Close Sports betting to test accounts only? Open bets stay and settle as normal.')) return;
+    if (!rules.open && !confirm('Open Sports betting to every player, with their real balance?')) return;
+    await call('setSportsRules', { patch: { open: !rules.open } });
+    toast(rules.open ? 'Sports betting is now for test accounts only' : 'Sports betting is open to everyone', 'ok');
+    void sportsPerfPage();
+  });
+  document.querySelector('[data-sp-maxsave]')?.addEventListener('click', async () => {
+    const v = Number(document.querySelector<HTMLInputElement>('[data-sp-max]')!.value);
+    try {
+      await call('setSportsRules', { patch: { maxPayoutUsd: v } });
+      toast('Saved', 'ok');
+      void sportsPerfPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
   document.querySelector<HTMLInputElement>('[data-spt]')?.addEventListener('change', (e) => ((spTests = (e.target as HTMLInputElement).checked), void sportsPerfPage()));
 }
 
@@ -986,13 +1009,13 @@ const SF_SPORTS: [string, string, string][] = [['football', 'Football', 'NFL'], 
 let sfSport = 'football';
 async function sportsFeedPage() {
   title('Odds feed');
-  const f = await call<{ configured: boolean }>('sportsFeed');
+  const [f, rules] = await Promise.all([call<{ configured: boolean }>('sportsFeed'), call<{ open: boolean }>('sportsRules')]);
   page(`
     <div class="page-h"><p class="muted">Raw Sports runs on OpticOdds: fixtures, live odds, results and bet grading. The key lives on the server only (Render → Environment → <code>OPTICODDS_API_KEY</code>); it’s never shown here or kept in the code. Nothing reaches players until Sports is switched on.</p></div>
     <section class="kpis four">
       <div class="kpi"><span>OpticOdds key</span><b class="${f.configured ? 'pos' : 'neg'}">${f.configured ? 'Set' : 'Not set'}</b><span class="delta muted">${f.configured ? 'on the server' : 'add OPTICODDS_API_KEY on Render'}</span></div>
-      <div class="kpi"><span>Sports page</span><b>Coming soon</b><span class="delta muted">no markets shown yet</span></div>
-      <div class="kpi"><span>Betting</span><b>Off</b><span class="delta muted">the betslip says “opens soon”</span></div>
+      <div class="kpi"><span>Sports page</span><b class="pos">Live</b><span class="delta muted">everyone can see it</span></div>
+      <div class="kpi"><span>Betting</span><b>${rules.open ? 'Open' : 'Test accounts'}</b><span class="delta muted">set in Sports → Performance</span></div>
       <div class="kpi"><span>Feed</span><b data-sf-state>${f.configured ? 'Not tested' : '—'}</b><span class="delta muted" data-sf-ms>&nbsp;</span></div>
     </section>
     <div class="card"><div class="card-h"><h2>Test the connection</h2><span class="muted small">A real call to OpticOdds: its leagues for the sport, and fixtures with odds</span></div>

@@ -76,7 +76,8 @@ function teamOf(c: Raw | undefined, sport: SportId, fallback: string): FeedTeam 
   const name = String(c?.name ?? fallback ?? 'TBD');
   const abbr = String(c?.abbreviation ?? name.slice(0, 3)).toUpperCase().slice(0, 4);
   const known = colorOf(sport, name, abbr);
-  const short = known.short || (sport === 'soccer' || sport === 'mma' ? name : name.split(' ').slice(-1)[0]!);
+  // a team we don't know (college mostly: "New Orleans", "Incarnate Word") keeps its whole name, never its last word
+  const short = known.short || name;
   return { id: String(c?.id ?? slug(name)), name, short, abbr, color: known.color, ...(c?.logo ? { logo: String(c.logo) } : {}) };
 }
 

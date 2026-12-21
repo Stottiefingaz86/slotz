@@ -6630,7 +6630,27 @@ async function boot() {
   initSports({
     demo: () => !SB_LOCAL,
     currency: () => state.currency,
-    balanceChanged: () => void refreshBalance(),
+    // a sports bet placed or settled: the balance, and (like closing a casino game) the rakeback it earned flies into
+    // Rewards and the Daily Race moves
+    balanceChanged: () => {
+      // the balance rolls with its sound like a casino bet: down for a stake, up for a win
+      void state.api
+        .call<{ balance: number }>('lobby', 'balance', { playerId: state.player, currency: state.currency })
+        .then((r) => {
+          balances[state.currency] = r.balance;
+          rollBalance(r.balance, { down: true });
+          void loadLoyalty();
+        })
+        .catch(() => void refreshBalance());
+      if (!signedIn()) return;
+      const rb = () => rewardsCache.find((r) => r.id === 'rakeback')?.amount ?? 0;
+      const before = rb();
+      void loadRewards().then(() => {
+        const earned = rb() - before;
+        if (earned > 0) flyCoins(earned);
+      });
+      void loadRace();
+    },
     exitDemo: () => {
       try {
         localStorage.removeItem('smr.sb.demo');

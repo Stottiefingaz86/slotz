@@ -20,13 +20,24 @@ async function setup() {
 const bal = async (p: Platform, ext: string) => (await p.playerBalance(`house:${ext}`, 'USDT')) as unknown as number;
 
 describe('sports bets on the real wallet', () => {
-  it('a player who isn’t a sports tester can’t bet', async () => {
+  it('open to everyone by default; closed in the back office, only test accounts can bet', async () => {
     let now = Date.UTC(2026, 11, 21, 15);
     const p = new Platform({ store: new MemoryStore(), now: () => now } as never);
     await p.createOperator({ id: 'house', name: 'House', walletMode: 'internal', currencies: ['USDT'] } as never, 'test');
     const r = await p.registerPlayer('house', { email: 'plain@raw.test', password: 'Testpass!2345xy', name: 'plain', currency: 'USDT', test: false }, 'owner@raw.test');
+    expect((await p.sportsAccess('house', r.playerId)).real).toBe(true);
+    await p.setSportsRules({ open: false }, 'owner@raw.test');
+    expect((await p.sportsAccess('house', r.playerId)).real).toBe(false);
     await expect(p.sportsPlace('house', r.playerId, { stake: 5, legs: [{ fid: 'x', mid: 'ml', side: 'h', price: 100 }] })).rejects.toThrow(/opens soon/);
     void now;
+  });
+
+  it('refuses a bet that could pay more than the most one bet can pay', async () => {
+    const { p, ext } = await setup();
+    await p.setSportsRules({ maxPayoutUsd: 100 }, 'owner@raw.test');
+    const f = (await p.sportsBoard()).fixtures.find((x) => x.status === 'upcoming' && x.markets.some((m) => m.id === 'ml'))!;
+    const o = f.markets.find((m) => m.id === 'ml')!.outcomes[0]!;
+    await expect(p.sportsPlace('house', ext, { currency: 'USDT', stake: 99, accept: 'any', legs: [{ fid: f.id, mid: 'ml', side: o.id.split(':')[1], price: o.price }] })).rejects.toThrow(/most one bet can pay is \$100/);
   });
 
   it('places, then settles every bet as its game finishes: winners paid stake × price, losers nothing', async () => {

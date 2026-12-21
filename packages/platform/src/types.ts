@@ -1263,6 +1263,8 @@ export interface Settings {
   /** money rules: withdrawals at or above twoApprovalUsd need two different staff; payment fees for profit and loss */
   /** staff requests waiting for a second person (balance changes from the set amount) */
   approvals?: { id: string; kind: 'adjust'; playerId: string; currency: string; amount: number; usd: number; reason: string; by: string; at: number }[];
+  /** Sports: open to every player (else test accounts only), and the most one bet can pay */
+  sports?: { open?: boolean; maxPayoutUsd?: number };
   money?: { adjustApprovalUsd?: number; twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;

@@ -2337,3 +2337,8 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-trk-soon .sb-trk-f::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(27, 32, 37, 0.15), rgba(27, 32, 37, 0.55)); }
 .sb-trk-cs { position: relative; z-index: 1; padding: 7px 14px; border-radius: 999px; background: rgba(20, 24, 28, 0.85); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); color: var(--text-2); font-size: 13px; font-weight: 700; }
 .sb-trk-sn { margin: 10px 2px 0; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+/* an open pick shows its team's badge (or the sport) in place of the empty ring */
+.lg-r.tm { box-shadow: none; background: none; }
+.lg-r.tm .sb-bd, .lg-r.tm img { width: 20px; height: 20px; }
+.lg-r.sp { box-shadow: none; color: var(--text-2); }
+.lg-r.sp svg, .lg-r.sp .ic { width: 16px; height: 16px; }
