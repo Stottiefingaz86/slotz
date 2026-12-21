@@ -1640,6 +1640,16 @@ export function initSports(ctx: SportsCtx) {
   c = ctx;
   // the menu's sport counts and live badge come from the board
   void loadBoard().then(() => c.renderNav());
+  // fade the right column's edges only where there's more to scroll to
+  const railFade = (r: HTMLElement) => {
+    r.classList.toggle('can-up', r.scrollTop > 2);
+    r.classList.toggle('can-down', r.scrollTop < r.scrollHeight - r.clientHeight - 2);
+  };
+  document.addEventListener('scroll', (e) => {
+    const r = e.target instanceof HTMLElement && e.target.classList.contains('sb-rail') ? e.target : null;
+    if (r) railFade(r);
+  }, true);
+  new MutationObserver(() => document.querySelectorAll<HTMLElement>('.sb-rail').forEach(railFade)).observe(document.body, { childList: true, subtree: true });
   // the whole game card opens the game (its prices and buttons still do their own thing)
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
