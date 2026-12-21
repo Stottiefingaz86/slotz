@@ -47,7 +47,7 @@ export interface SportsCtx {
   renderNav: () => void;
   signedIn: () => boolean;
   signIn: () => void;
-  toast: (msg: string, kind?: 'ok' | 'info') => void;
+  toast: (msg: string, kind?: 'ok' | 'info' | 'warn', opts?: { title?: string; ms?: number; action?: { label: string; run: () => void } }) => void;
   /** the site's pop-up (the Log out one): a panel and a way to close it */
   modal?: (html: string, opts?: { sheet?: boolean; onClose?: () => void }) => { panel: HTMLElement; close: () => void };
   /** open the account's My Bets on its Sports filter */
@@ -1668,7 +1668,30 @@ function placeSlip(): Bet[] | null {
   return out;
 }
 /** settle open bets whose games have finished */
+/** a bet in a line: the pick for a single, "3-leg parlay" otherwise */
+const betName = (b: Bet) => (b.legs.length === 1 ? `${b.legs[0]!.label}${b.legs[0]!.market ? ` (${b.legs[0]!.market})` : ''}` : `${b.legs.length}-leg parlay`);
+const viewBet = { label: 'View bet', run: () => (c.openBets ? c.openBets() : c.go('sports/my-bets')) };
+/** a game you have a bet on starts within 15 minutes: say so once, with a way into the game */
+const SOON_MS = 15 * 60_000;
+const soonSaid = new Set<string>(keep.get<string[]>('soon', []));
+function startingSoon() {
+  if (!local) return;
+  const now = simNow();
+  for (const b of bets) {
+    if (b.status !== 'open') continue;
+    for (const l of b.legs) {
+      if (soonSaid.has(l.fid)) continue;
+      const f = local.fixture(l.fid);
+      if (!f || f.status !== 'upcoming' || f.start - now > SOON_MS || f.start < now) continue;
+      soonSaid.add(l.fid);
+      keep.set('soon', [...soonSaid].slice(-200));
+      const mins = Math.max(1, Math.round((f.start - now) / 60_000));
+      c.toast(`${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name} starts in ${mins} min. You have a bet on it`, 'info', { title: 'Your game is about to start', action: { label: 'Watch', run: () => c.go(`sports/event/${f.id}`) } });
+    }
+  }
+}
 function settleBets() {
+  startingSoon();
   if (!local || !bets.some((b) => b.status === 'open')) return;
   let changed = false;
   for (const b of bets) {
@@ -1687,6 +1710,7 @@ function settleBets() {
     if (rs.includes('lost')) {
       b.status = 'lost';
       b.settledAt = Date.now();
+      c.toast(`${betName(b)} lost. Stake ${usd(b.stake)}`, 'info', { title: 'Bet settled', action: viewBet });
     }
     else if (rs.every(Boolean)) {
       const d0 = legsDec(b.legs.filter((l) => b.results[l.key] !== 'push'));
@@ -1696,7 +1720,7 @@ function settleBets() {
       b.settledAt = Date.now();
       pbal += b.paid;
       const win = b.paid - b.stake;
-      c.toast(b.status === 'push' ? `Bet pushed: ${usd(b.stake)} back` : `You won ${usd(win)}: ${usd(b.paid)} paid`, 'ok');
+      c.toast(b.status === 'push' ? `${betName(b)} pushed: ${usd(b.stake)} back to your balance` : `${betName(b)} won ${usd(win)}. ${usd(b.paid)} paid to your balance`, 'ok', { title: b.status === 'push' ? 'Bet settled' : 'Bet won', action: viewBet });
     } else continue;
     changed = true;
   }
@@ -1864,12 +1888,15 @@ function betCard3(b: Bet) {
       const [x, y] = f?.score ? (f.sport === 'soccer' ? [f.score.home, f.score.away] : [f.score.away, f.score.home]) : [null, null];
       // live or finished: a proper little scoreboard, the score is the headline
       const [ta, tb] = f ? (f.sport === 'soccer' ? [f.home, f.away] : [f.away, f.home]) : [null, null];
+      // live or finished: a scoreboard under the pick, both teams with their badge, the score big on the right
+      const pickedSide = (t: FeedFixture['home']) => l.label.startsWith(t.short) || l.label.startsWith(t.name);
+      const sbTeam = (t: FeedFixture['home']) => `<div class="lg-sbt${pickedSide(t) ? ' me' : ''}">${badge(t)}<span>${c.esc(t.short)}</span></div>`;
       const board = f && x !== null && (f.status === 'live' || f.status === 'final')
-        ? `<div class="lg-sb${f.status === 'live' ? ' live' : ''}"><span class="lg-sbc">${f.status === 'live' ? '<i></i>' : ''}${c.esc(f.clock ?? (f.status === 'live' ? 'Live' : 'Final'))}</span><span class="lg-sbr"><small${x < y! ? ' class="lo"' : ''}>${c.esc(ta!.abbr)}</small><b${x < y! ? ' class="lo"' : ''}>${x}</b><i>–</i><b${y! < x ? ' class="lo"' : ''}>${y}</b><small${y! < x ? ' class="lo"' : ''}>${c.esc(tb!.abbr)}</small></span></div>`
+        ? `<div class="lg-sb2${f.status === 'live' ? ' live' : ''}">${sbTeam(ta!)}<div class="lg-sbm"><b><em${x < y! ? ' class="lo"' : ''}>${x}</em><i>-</i><em${y! < x ? ' class="lo"' : ''}>${y}</em></b><span class="lg-sbc">${f.status === 'live' ? '<i></i>' : ''}${c.esc(f.clock ?? (f.status === 'live' ? 'Live' : 'Final'))}</span></div>${sbTeam(tb!)}</div>`
         : '';
       const where = board ? '' : l.start ? `<span class="lg-st">${c.esc(when(l.start))}</span>` : '';
       const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : r === 'push' ? '–' : '';
-      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div>${board}<div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
+      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)}${board ? '' : ` · ${c.esc(l.match)}`}</small>${board}</div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
     })
     .join('');
   const win = b.stake * b.dec - b.stake;

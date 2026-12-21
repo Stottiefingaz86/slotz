@@ -2101,3 +2101,29 @@ body.rail .sb-nsub { display: none; }
 .lg-sbr .lo { color: var(--muted); }
 .lg-sbc { margin-bottom: 4px; }
 @container (max-width: 520px) { .sb-b3l li:has(.lg-sb) { grid-template-columns: 22px minmax(0, 1fr) auto; } .sb-b3l li .lg-sb { grid-column: 2 / -1; grid-row: 2; justify-self: start; } }
+/* bet legs, take 2: a scoreboard under the pick: clock, then each team with badge and a big score */
+.sb-b3l li:has(.lg-sb2) { grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; }
+.sb-b3l li:has(.lg-sb2) .lg-r { margin-top: 1px; }
+.lg-sb2 { display: grid; gap: 6px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.035); max-width: 460px; }
+.lg-sb2 .lg-sbc { margin: 0 0 2px; }
+.lg-sb2.live .lg-sbc { color: #ff7a7b; }
+.lg-sb2.live .lg-sbc > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: sb-beat 1.6s ease-in-out infinite; }
+.lg-sbt { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.lg-sbt .sb-bd { width: 22px; height: 22px; font-size: 7px; }
+.lg-sbt span { font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-sbt.me span { color: var(--text); font-weight: 700; }
+.lg-sbt b { font-size: 22px; line-height: 1; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+.lg-sbt.lo b { color: var(--muted); }
+/* bet legs, take 3: the game page scoreboard in small, under the pick: team · big score + clock · team */
+.lg-sb2 { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; max-width: 520px; padding: 14px 16px; background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); }
+.lg-sbt { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.lg-sbt .sb-bd { width: 34px; height: 34px; font-size: 10px; }
+.lg-sbt span { max-width: 100%; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.lg-sbm { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.lg-sbm > b { display: flex; align-items: center; gap: 10px; font-size: 32px; line-height: 1; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.lg-sbm > b em { font-style: normal; }
+.lg-sbm > b em.lo { color: var(--text-2); }
+.lg-sbm > b i { font-style: normal; color: var(--muted); font-size: 22px; }
+.lg-sb2 .lg-sbc { margin: 0; font-size: 12px; }
+.lg-sbt span { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; overflow-wrap: anywhere; line-height: 1.2; } @container (max-width: 520px) { .lg-sb2 { gap: 8px; padding: 12px 10px; } .lg-sbm > b { font-size: 28px; gap: 8px; } }
+.lg-sbt .sb-bd { white-space: nowrap !important; overflow-wrap: normal !important; font-size: 10px !important; max-width: none; line-height: 1; font-weight: 800; }
