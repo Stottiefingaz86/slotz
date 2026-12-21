@@ -560,20 +560,29 @@ function bump() {
   }
 }
 // ------------------------------------------------------------------ the side menu
+function menuSport(current: string) {
+  const parts = current.split('/');
+  if (parts[0] !== 'sports' || !board) return undefined;
+  if (SPORT_NAME[parts[1] ?? '']) return parts[1];
+  if (parts[1] === 'event') return (events.get(parts.slice(2).join('/'))?.fixture ?? fixtures().find((f) => f.id === parts.slice(2).join('/')))?.sport;
+  return undefined;
+}
+/** the side menu's heading: inside a sport it's the sport's name, and its back arrow goes to all sports */
+export function navHead(current: string): { title: string; view: string } | null {
+  const sp = menuSport(current);
+  return sp ? { title: board?.sports.find((x) => x.id === sp)?.name ?? SPORT_NAME[sp] ?? sp, view: 'sports' } : null;
+}
 export function navRows(current: string) {
   // inside a sport (its page, a league, one of its games): the menu becomes that sport's, like Stake's
-  const parts = current.split('/');
-  const evSport = parts[1] === 'event' ? (events.get(parts.slice(2).join('/'))?.fixture ?? fixtures().find((f) => f.id === parts.slice(2).join('/')))?.sport : undefined;
-  const inSport = parts[0] === 'sports' && (SPORT_NAME[parts[1] ?? ''] ? parts[1] : evSport);
-  if (inSport && board) return sportMenu(inSport, current);
+  const inSport = menuSport(current);
+  if (inSport) return sportMenu(inSport, current);
   const s = board?.sports ?? [];
-  const live = fixtures().filter((f) => f.status === 'live').length;
   const row = (v: string, ic: string, label: string, extra = '') => `<button class="sn-row${current === v ? ' on' : ''}" data-tip="${c.esc(label)}" data-view="${v}">${icon(ic)}<span class="sn-t">${c.esc(label)}</span>${extra}</button>`;
   const list = s.length ? s : Object.keys(SPORT_NAME).map((id) => ({ id, name: SPORT_NAME[id]!, games: 0, live: 0 }));
   // Top Sports: straight to each sport's page; A–Z: every sport, folded away until it's opened
   const TOP = ['football', 'basketball', 'soccer', 'hockey', 'baseball', 'mma'];
   const sportRow = (sp: { id: string; name: string; games: number; live: number }) =>
-    `<button class="sn-row${current === `sports/${sp.id}` || current.startsWith(`sports/${sp.id}/`) ? ' on' : ''}" data-tip="${c.esc(sp.name)}" data-view="sports/${sp.id}">${icon(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span>${sp.live ? `<span class="sn-live">${sp.live}</span>` : sp.games ? `<span class="sn-n">${sp.games}</span>` : ''}</button>`;
+    `<button class="sn-row${current === `sports/${sp.id}` || current.startsWith(`sports/${sp.id}/`) ? ' on' : ''}" data-tip="${c.esc(sp.name)}" data-view="sports/${sp.id}">${icon(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span></button>`;
   const sports = TOP.map((id) => list.find((x) => x.id === id)).filter((x): x is (typeof list)[number] => !!x).map(sportRow).join('');
   const azOpen = openSports.has('az');
   const az = `<button class="sn-row sb-exp${azOpen ? ' open' : ''}" data-sb-exp="az" aria-expanded="${azOpen}" data-tip="A–Z">${icon('stack')}<span class="sn-t">All sports A–Z</span>${c.svg('chev', 'ic sn-chev')}</button>${
@@ -582,28 +591,25 @@ export function navRows(current: string) {
   return `<div class="sn-label"><span>My Sports</span></div>
     ${row('sports', 'dash', 'Sports Home')}
     ${row('sports/mine', 'heart', 'My Sports')}
-    ${row('sports/live', 'live', 'Live Events', live ? `<span class="sn-live">${live}</span>` : '')}
+    ${row('sports/live', 'live', 'Live Events')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
-    <button class="sn-row" data-sb-settings data-tip="Settings">${GEAR_SVG}<span class="sn-t">Settings</span><span class="sn-n sb-setv">${oddsFmt === 'american' ? 'American' : oddsFmt === 'decimal' ? 'Decimal' : 'Percent'}</span></button>
+    <button class="sn-row" data-sb-settings data-tip="Settings">${GEAR_SVG}<span class="sn-t">Settings</span></button>
     <div class="sn-label"><span>Top Sports</span></div>${sports}
     <div class="sn-label"><span>A–Z</span></div>${az}`;
 }
 
 /** one sport's menu: back to all sports, its live and upcoming games, outrights, then every league with its flag */
 function sportMenu(sport: string, current: string) {
-  const sp = board?.sports.find((x) => x.id === sport);
   const lgs = (board?.leagues ?? []).filter((l) => l.sport === sport).sort((a, b) => b.live - a.live || b.games - a.games);
   const futs = futuresOf(sport).length;
-  const n = (g: number, l: number) => (l ? `<span class="sn-live">${l}</span>` : g ? `<span class="sn-n">${g}</span>` : '');
   const onSport = current === `sports/${sport}`;
-  const PLAY_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><path d="M10 8.5v7l5.5-3.5Z" fill="var(--side-bg, #1a1f24)"/></svg>';
+  const PLAY_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19ZM10 8.3v7.4l6-3.7Z"/></svg>';
   const TROPHY = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v2.5A4.5 4.5 0 0 1 16.2 12 5 5 0 0 1 13 14.8V18h3v3H8v-3h3v-3.2A5 5 0 0 1 7.8 12 4.5 4.5 0 0 1 4 7.5V5h3Zm0 4H6v.5a2.5 2.5 0 0 0 1 2Zm10 0v2.5a2.5 2.5 0 0 0 1-2V7Z" fill="currentColor"/></svg>';
-  return `<div class="sn-label sb-navh"><span>${icon(SPORT_ICON[sport]!)}${c.esc(sp?.name ?? SPORT_NAME[sport] ?? sport)}</span></div>
-    <button class="sn-row${onSport && sportView !== 'futures' ? ' on' : ''}" data-sb-v="games" data-sb-go="sports/${sport}" data-tip="Games">${PLAY_IC}<span class="sn-t">Games</span>${n(sp?.games ?? 0, sp?.live ?? 0)}</button>
-    ${futs ? `<button class="sn-row${onSport && sportView === 'futures' ? ' on' : ''}" data-sb-v="futures" data-sb-go="sports/${sport}" data-tip="Outrights">${TROPHY}<span class="sn-t">Outrights</span><span class="sn-n">${futs}</span></button>` : ''}
-    ${lgs.map((l) => `<button class="sn-row sb-navlg${current === `sports/${sport}/${l.id}` ? ' on' : ''}" data-view="sports/${sport}/${l.id}" data-tip="${c.esc(l.name)}">${leagueMark(l)}<span class="sn-t">${c.esc(l.name)}</span>${n(l.games, l.live)}</button>`).join('')}
-    <button class="sn-row" data-view="sports" data-tip="All sports">${DASH_SVG}<span class="sn-t">All sports</span></button>`;
+  return `<button class="sn-row${onSport && sportView !== 'futures' ? ' on' : ''}" data-sb-v="games" data-sb-go="sports/${sport}" data-tip="Live & Upcoming">${PLAY_IC}<span class="sn-t">Live &amp; Upcoming</span></button>
+    ${futs ? `<button class="sn-row${onSport && sportView === 'futures' ? ' on' : ''}" data-sb-v="futures" data-sb-go="sports/${sport}" data-tip="Outrights">${TROPHY}<span class="sn-t">Outrights</span></button>` : ''}
+    ${lgs.map((l) => `<button class="sn-row sb-navlg${current === `sports/${sport}/${l.id}` ? ' on' : ''}" data-view="sports/${sport}/${l.id}" data-tip="${c.esc(l.name)}">${leagueMark(l)}<span class="sn-t">${c.esc(l.name)}</span></button>`).join('')}
+    <button class="sn-row" data-view="sports/all" data-tip="View all">${DASH_SVG}<span class="sn-t">View all</span></button>`;
 }
 
 // ------------------------------------------------------------------ a game on the board

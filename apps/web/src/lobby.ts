@@ -2,7 +2,7 @@ import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /** the sportsbook is open on this build; off, Sports is the Coming soon page */
@@ -711,7 +711,8 @@ function renderNav() {
       return `<button ${attrs} ${act}>${inner}</button>`;
     })
     .join('');
-  const head = state.nav === 'root' ? '' : `<button class="sn-head" data-nav-back data-tip="Back">${svg('chevl')}<span class="sn-t">${n.title}</span></button>`;
+  const sh = state.nav === 'sports' ? sportsNavHead(state.view) : null;
+  const head = state.nav === 'root' ? '' : sh ? `<button class="sn-head" data-view="${esc(sh.view)}" data-tip="All sports">${svg('chevl')}<span class="sn-t">${esc(sh.title)}</span></button>` : `<button class="sn-head" data-nav-back data-tip="Back">${svg('chevl')}<span class="sn-t">${n.title}</span></button>`;
   // Missions and VIP sit together at the foot of the panel; Provably Fair and the back office live in the footer
   const vipRow = LOYALTY_UI ? levelLine('nav') || `<button class="sn-row" data-view="vip" data-tip="VIP Club">${svg('trophy')}<span class="sn-t">VIP Club</span></button>` : '';
   const panel = $('[data-nav-panel]');

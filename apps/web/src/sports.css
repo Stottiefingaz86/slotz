@@ -1844,3 +1844,10 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
 }
 
 .sb-btr > span:nth-child(7) { padding-left: 18px !important; } @container btab (max-width: 760px) { .sb-btr > span:nth-child(7) { padding-left: 0 !important; } }
+/* a sport's menu, clean: icon and name, no counts */
+.sb-navlg .sb-flag { width: 24px; height: 17px; }
+.sb-navlg .sb-flag svg { width: 24px; height: 17px; }
+.sn-list .sb-navlg .sn-t { font-weight: 700; }
+.sb-navlg .sb-flag { width: 20px !important; height: 15px !important; margin: 0 2px; }
+.sb-navlg .sb-flag svg { width: 20px !important; height: 15px !important; }
+.sn-list .sb-navlg .sn-t { font-weight: inherit; }
