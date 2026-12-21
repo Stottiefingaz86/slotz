@@ -10,7 +10,7 @@ import { LEAGUES, type SimLeague, type SimTeam, type SportId } from './sportsTea
 export type FixtureStatus = 'upcoming' | 'live' | 'final';
 export interface FeedTeam { id: string; name: string; short: string; abbr: string; color: string; logo?: string }
 export interface FeedOutcome { id: string; label: string; line?: number; price: number; dec: number; chance: number }
-export interface FeedMarket { id: MarketId; name: string; suspended: boolean; outcomes: FeedOutcome[]; /** how it settles when it isn't one of the main five: alt_spread, alt_total, tt_h, tt_a, dc, dnb, cs, h1, h1_total */ kind?: string }
+export interface FeedMarket { id: MarketId; name: string; suspended: boolean; outcomes: FeedOutcome[]; /** how it settles when it isn't one of the main five: alt_spread, alt_total, tt_h, tt_a, dc, dnb, cs, h1, h1_total, prop */ kind?: string; /** markets sharing a ladder show as one block with a line stepper */ ladder?: string; /** the ladder's unit word (corners, points…) */ unit?: string; /** what the market is about, for its rows: "over" (one row, over and under), "list" (a long list), "sides" (one row per side) */ shape?: 'ou' | 'list' | 'sides' }
 export type MarketId = 'ml' | 'spread' | 'total' | '1x2' | 'btts' | string;
 /** a game's page: every market in groups, each side's recent form, their last meetings and a few numbers */
 export interface FeedDetail {
@@ -496,6 +496,69 @@ function fixtureOf(g: Game, now: number): FeedFixture {
 
 
 /** every market a game's page shows, built from the same model as the main prices */
+// ------------------------------------------------------------------ more markets: corners, cards, periods, players
+// invented players (the live feed brings the real squads): a name and a position, the same every time for a team
+const FIRST = ['Nico', 'Viktor', 'Cormac', 'Andre', 'Owen', 'Luca', 'Mateo', 'Jonas', 'Theo', 'Rafael', 'Elias', 'Kai', 'Marcus', 'Dante', 'Isaac', 'Felix', 'Hugo', 'Tobias', 'Jalen', 'Darius', 'Malik', 'Tyrese', 'Brandon', 'Caleb'];
+const LAST = ['Kowal', 'Pryce', 'Drago', 'Jarvik', 'Oakes', 'Imre', 'Varga', 'Lindgren', 'Moreau', 'Castell', 'Brandt', 'Okafor', 'Reyes', 'Hale', 'Novak', 'Sterling', 'Ward', 'Quinn', 'Mercer', 'Barlow', 'Hayes', 'Foster', 'Graves', 'Coleman'];
+const POS: Record<string, string[]> = { soccer: ['FW', 'FW', 'MF', 'MF', 'FW', 'MF'], basketball: ['G', 'F', 'C', 'G', 'F', 'G'], football: ['QB', 'RB', 'WR', 'WR', 'TE', 'RB'], hockey: ['C', 'LW', 'RW', 'D', 'C', 'RW'], baseball: ['SP', 'SP', '1B', 'SS', 'CF', 'RF'] };
+function playersOf(t: SimTeam, sport: string) {
+  const r = rng(`squad:${t.abbr}:${sport}`);
+  const used = new Set<string>();
+  return (POS[sport] ?? POS.soccer!).map((pos) => {
+    let n = '';
+    do n = `${FIRST[Math.floor(r() * FIRST.length)]} ${LAST[Math.floor(r() * LAST.length)]}`;
+    while (used.has(n));
+    used.add(n);
+    return { name: n, pos };
+  });
+}
+type Mk = (id: string, kind: string, name: string, outs: { side: string; label: string; p: number; line?: number }[]) => FeedMarket;
+function extraGroups(g: Game, sport: string, f: number, left: number, live: boolean, mk: Mk): FeedDetail['groups'] {
+  const H = g.home, A = g.away;
+  const r = rng(`props:${g.id}`);
+  const edge = Math.max(0.15, Math.min(0.85, 0.5 + (H.rating - A.rating) * 0.08));
+  const out: FeedDetail['groups'] = [];
+  const ou = (id: string, name: string, lines: number[], mean: number, sd: number, unit: string) =>
+    lines.map((ln) => {
+      const po = 1 - phi((ln - mean) / sd);
+      return { ...mk(`${id}${ln}`.replace('.', '_'), 'prop', name, [{ side: 'o', label: 'Over', p: po, line: ln }, { side: 'u', label: 'Under', p: 1 - po, line: ln }]), ladder: id, shape: 'ou' as const, unit } as FeedMarket;
+    });
+  const yn = (id: string, name: string, p: number) => ({ ...mk(id, 'prop', name, [{ side: 'y', label: 'Yes', p }, { side: 'n', label: 'No', p: 1 - p }]), shape: 'ou' as const });
+  const sides = (id: string, name: string, ps: [string, string, number][]) => ({ ...mk(id, 'prop', name, ps.map(([side, label, p]) => ({ side, label, p }))), shape: 'sides' as const });
+  const scorers = (id: string, name: string, base: number, withNone: boolean) => {
+    const ps = [...playersOf(H, sport).map((x, i) => ({ ...x, t: H, w: (x.pos === 'FW' || x.pos === 'C' || x.pos === 'RB' || x.pos === 'WR' || x.pos === 'LW' ? 1.6 : 0.8) * (1 - i * 0.08) * (0.5 + edge) })), ...playersOf(A, sport).map((x, i) => ({ ...x, t: A, w: (x.pos === 'FW' || x.pos === 'C' || x.pos === 'RB' || x.pos === 'WR' || x.pos === 'LW' ? 1.6 : 0.8) * (1 - i * 0.08) * (1.5 - edge) }))];
+    const tot = ps.reduce((a, x) => a + x.w, 0);
+    const outs = ps.map((x, i) => ({ side: `p${i}`, label: `${x.name} · ${x.t.abbr} ${x.pos}`, p: Math.min(0.7, (x.w / tot) * base) })).sort((a, b) => b.p - a.p);
+    if (withNone) outs.push({ side: 'none', label: 'No scorer', p: Math.max(0.04, 1 - base) * 0.4 });
+    return { ...mk(id, 'prop', name, outs), shape: 'list' as const };
+  };
+  const wobble = () => 0.9 + r() * 0.2;
+  if (sport === 'soccer') {
+    out.push({ id: 'corners', name: 'Corners', markets: [...ou('cor', 'Total corners', [7.5, 8.5, 9.5, 10.5, 11.5], 9.6 * left + (live ? 9.6 * (1 - left) * wobble() : 0), 2.8 * Math.sqrt(left + 0.05), 'corners'), sides('cmost', 'Most corners', [['h', H.short, edge * 0.9], ['d', 'Tie', 0.12], ['a', A.short, (1 - edge) * 0.9]]), ...ou('cor1h', '1st half corners', [3.5, 4.5, 5.5], 4.6 * Math.max(0.05, 1 - f * 2), 1.9, 'corners')] });
+    out.push({ id: 'cards', name: 'Cards', markets: [...ou('crd', 'Total cards', [2.5, 3.5, 4.5, 5.5], 4.1 * left + (live ? 4.1 * (1 - left) * wobble() : 0), 1.7 * Math.sqrt(left + 0.05), 'cards'), yn('red', 'A red card shown', 0.13 * left + 0.01), sides('cmore', 'Most cards', [['h', H.short, 1 - edge], ['d', 'Tie', 0.22], ['a', A.short, edge]])] });
+    out.push({ id: 'props', name: 'Player props', markets: [scorers('ags', 'Anytime goalscorer', 2.6 * left, false), scorers('fgs', 'First goalscorer', 0.92, true)] });
+  } else if (sport === 'basketball') {
+    const qd = (H.rating - A.rating) * 0.25;
+    out.push({ id: 'quarters', name: 'Quarters', markets: [sides('q1', '1st quarter winner', [['h', H.short, phi(qd / 6)], ['a', A.short, 1 - phi(qd / 6)]]), ...ou('q1t', '1st quarter total', [52.5, 55.5, 58.5], 56 * wobble(), 6, 'points'), sides('r20', 'Race to 20 points', [['h', H.short, edge], ['a', A.short, 1 - edge]])] });
+    const pp = [...playersOf(H, sport).slice(0, 3).map((x) => ({ ...x, t: H })), ...playersOf(A, sport).slice(0, 3).map((x) => ({ ...x, t: A }))];
+    out.push({ id: 'props', name: 'Player props', markets: pp.flatMap((x, i) => {
+      const avg = [27, 21, 16][i % 3]! * wobble();
+      return ou(`pts${i}_`, `${x.name} points`, [Math.floor(avg) - 2.5, Math.floor(avg) + 0.5, Math.floor(avg) + 3.5], avg, 6, 'points').map((mm) => ({ ...mm, name: `${x.name} · ${x.t.abbr} points` }));
+    }) });
+  } else if (sport === 'football') {
+    out.push({ id: 'quarters', name: 'Quarters', markets: [sides('q1', '1st quarter winner', [['h', H.short, edge * 0.8], ['d', 'Tie', 0.22], ['a', A.short, (1 - edge) * 0.8]]), ...ou('q1t', '1st quarter total', [7.5, 9.5, 10.5], 9.5 * wobble(), 5, 'points'), sides('fts', 'First to score', [['h', H.short, edge], ['a', A.short, 1 - edge]])] });
+    const qb = (t: SimTeam) => playersOf(t, sport).find((x) => x.pos === 'QB')!;
+    out.push({ id: 'props', name: 'Player props', markets: [scorers('atd', 'Anytime touchdown scorer', 4.8 * left, false), ...ou('py_h', `${qb(H).name} · ${H.abbr} passing yards`, [224.5, 244.5, 264.5], 246 * wobble(), 45, 'yards'), ...ou('py_a', `${qb(A).name} · ${A.abbr} passing yards`, [214.5, 234.5, 254.5], 232 * wobble(), 45, 'yards')] });
+  } else if (sport === 'hockey') {
+    out.push({ id: 'periods', name: 'Periods', markets: [sides('p1', '1st period result', [['h', H.short, edge * 0.62], ['d', 'Draw', 0.38], ['a', A.short, (1 - edge) * 0.62]]), ...ou('p1t', '1st period goals', [0.5, 1.5, 2.5], 1.8 * wobble(), 1.2, 'goals'), yn('btts', 'Both teams score', 0.64)] });
+    out.push({ id: 'props', name: 'Player props', markets: [scorers('ags', 'Anytime goalscorer', 5.6 * left, false)] });
+  } else if (sport === 'baseball') {
+    out.push({ id: 'innings', name: 'Innings', markets: [sides('f5', 'First 5 innings', [['h', H.short, edge * 0.85], ['d', 'Tie', 0.15], ['a', A.short, (1 - edge) * 0.85]]), yn('r1', 'A run in the 1st inning', 0.48), ...ou('f5t', 'First 5 innings runs', [3.5, 4.5, 5.5], 4.6 * wobble(), 2, 'runs')] });
+    const sp = (t: SimTeam) => playersOf(t, sport)[0]!;
+    out.push({ id: 'props', name: 'Player props', markets: [...ou('k_h', `${sp(H).name} · ${H.abbr} strikeouts`, [4.5, 5.5, 6.5], 5.8 * wobble(), 1.8, 'strikeouts'), ...ou('k_a', `${sp(A).name} · ${A.abbr} strikeouts`, [4.5, 5.5, 6.5], 5.4 * wobble(), 1.8, 'strikeouts')] });
+  }
+  return out;
+}
 function detailOf(g: Game, now: number): FeedDetail {
   const sport = g.league.sport, m = MODELS[sport], e = expected(m, g);
   const fx = fixtureOf(g, now);
@@ -518,12 +581,12 @@ function detailOf(g: Game, now: number): FeedDetail {
       const main = -(Math.floor(mean) + 0.5), step = sport === 'basketball' ? 3 : sport === 'cricket' ? 10 : 3;
       for (const d of [-2, -1, 1, 2]) {
         const ln = main + d * step;
-        lines.push(mk(`as${ln}`.replace('.', '_'), 'alt_spread', `Alternate spread ${ln > 0 ? '+' : ''}${ln}`, [{ side: 'h', label: H.short, p: phi((mean + ln) / sd), line: ln }, { side: 'a', label: A.short, p: 1 - phi((mean + ln) / sd), line: -ln }]));
+        lines.push({ ...mk(`as${ln}`.replace('.', '_'), 'alt_spread', `Alternate spread ${ln > 0 ? '+' : ''}${ln}`, [{ side: 'h', label: H.short, p: phi((mean + ln) / sd), line: ln }, { side: 'a', label: A.short, p: 1 - phi((mean + ln) / sd), line: -ln }]), ladder: 'spread' });
       }
       const tmain = Math.floor(expTot) + 0.5, tstep = sport === 'basketball' ? 5 : sport === 'cricket' ? 15 : 3;
       for (const d of [-2, -1, 1, 2]) {
         const ln = tmain + d * tstep, po = 1 - phi((ln - expTot) / sdT);
-        lines.push(mk(`at${ln}`.replace('.', '_'), 'alt_total', `Alternate total ${ln}`, [{ side: 'o', label: 'Over', p: po, line: ln }, { side: 'u', label: 'Under', p: 1 - po, line: ln }]));
+        lines.push({ ...mk(`at${ln}`.replace('.', '_'), 'alt_total', `Total points`, [{ side: 'o', label: 'Over', p: po, line: ln }, { side: 'u', label: 'Under', p: 1 - po, line: ln }]), ladder: 'total' });
       }
       for (const [side, t, ex, sc] of [['h', H, e.h, score.home], ['a', A, e.a, score.away]] as const) {
         const exp2 = ex * left + sc, ln = Math.floor(exp2) + 0.5, po = 1 - phi((ln - exp2) / (m.sd * 0.75 * Math.sqrt(left)));
@@ -542,7 +605,7 @@ function detailOf(g: Game, now: number): FeedDetail {
       for (let ln = Math.max(0.5, goals + 0.5); ln <= goals + (sport === 'baseball' ? 6.5 : 4.5); ln += 1) {
         const po = P((c) => c.h + c.a > ln);
         if (po < 0.04 || po > 0.96) continue;
-        lines.push(mk(`at${ln}`.replace('.', '_'), 'alt_total', `Total ${unit} ${ln}`, [{ side: 'o', label: 'Over', p: po, line: ln }, { side: 'u', label: 'Under', p: 1 - po, line: ln }]));
+        lines.push({ ...mk(`at${ln}`.replace('.', '_'), 'alt_total', `Total ${unit}`, [{ side: 'o', label: 'Over', p: po, line: ln }, { side: 'u', label: 'Under', p: 1 - po, line: ln }]), ladder: 'total' });
       }
       if (sport !== 'soccer')
         for (const ln of [-2.5, 2.5]) {
@@ -571,7 +634,8 @@ function detailOf(g: Game, now: number): FeedDetail {
         }
       }
     }
-    if (lines.length) groups.push({ id: 'lines', name: sport === 'soccer' ? 'Goals' : 'Lines', markets: lines });
+    extraGroups(g, sport, f, left, live, mk).forEach((x) => groups.push(x));
+    if (lines.length) groups.splice(1, 0, { id: 'lines', name: sport === 'soccer' ? 'Goals' : 'Lines', markets: lines });
     if (team.length) groups.push({ id: 'team', name: 'Team totals', markets: team });
     if (match.length) groups.push({ id: 'match', name: 'Match', markets: match });
     if (half.length) groups.push({ id: 'half', name: 'Halves', markets: half });
@@ -766,6 +830,8 @@ export function settlePick(f: FeedFixture, market: MarketId, side: string, line?
       return h === a ? 'push' : res(side === 'h' ? h - a : a - h);
     case 'cs':
       return side === `${h}-${a}` ? 'won' : 'lost';
+    case 'prop':
+      break;
     case 'h1':
     case 'h1t': {
       if (!f.half) return null;
@@ -773,6 +839,16 @@ export function settlePick(f: FeedFixture, market: MarketId, side: string, line?
       if (kind === 'h1t') return res(side === 'o' ? x + y - (line ?? 0) : (line ?? 0) - (x + y));
       return side === 'd' ? (x === y ? 'won' : 'lost') : x === y && f.sport !== 'soccer' ? 'push' : res(side === 'h' ? x - y : y - x);
     }
+  }
+  // the extra markets (corners, cards, periods, players): the sim draws each one's result once the game is final
+  const roll = (k: string) => (rng(`settle:${f.id}:${k}`)() * 1000) | 0;
+  if (/^(cor|crd|q1t|p1t|f5t|pts|py_|k_)/.test(market) && (side === 'o' || side === 'u')) return (roll(market.replace(/[\d_]+$/, '')) % 2 === 0) === (side === 'o') ? 'won' : 'lost';
+  if (/^(red|r1|btts)$/.test(market)) return (roll(market) % 100 < (market === 'red' ? 13 : 50)) === (side === 'y') ? 'won' : 'lost';
+  if (/^(ags|atd)$/.test(market)) return roll(`${market}:${side}`) % 100 < 22 ? 'won' : 'lost';
+  if (market === 'fgs') return roll('fgs') % 13 === Number(side.slice(1)) ? 'won' : 'lost';
+  if (/^(cmost|cmore|q1|r20|fts|p1|f5)$/.test(market)) {
+    const sides = ['h', 'a', 'd'];
+    return sides[roll(market) % 3] === side ? 'won' : 'lost';
   }
   return null;
 }

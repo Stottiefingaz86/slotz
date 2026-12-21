@@ -567,22 +567,21 @@ function menuSport(current: string) {
   if (parts[1] === 'event') return (events.get(parts.slice(2).join('/'))?.fixture ?? fixtures().find((f) => f.id === parts.slice(2).join('/')))?.sport;
   return undefined;
 }
-/** the side menu's heading: inside a sport it's the sport's name, and its back arrow goes to all sports */
-export function navHead(current: string): { title: string; view: string } | null {
-  const sp = menuSport(current);
-  return sp ? { title: board?.sports.find((x) => x.id === sp)?.name ?? SPORT_NAME[sp] ?? sp, view: 'sports' } : null;
+/** the side menu's heading: always the site's own "Sports" (a sport opens in place, not as another level) */
+export function navHead(_current: string): { title: string; view: string } | null {
+  return null;
 }
 export function navRows(current: string) {
   // inside a sport (its page, a league, one of its games): the menu becomes that sport's, like Stake's
+  // a sport's leagues open under its row, in the same menu (no second level)
   const inSport = menuSport(current);
-  if (inSport) return sportMenu(inSport, current);
   const s = board?.sports ?? [];
   const row = (v: string, ic: string, label: string, extra = '') => `<button class="sn-row${current === v ? ' on' : ''}" data-tip="${c.esc(label)}" data-view="${v}">${icon(ic)}<span class="sn-t">${c.esc(label)}</span>${extra}</button>`;
   const list = s.length ? s : Object.keys(SPORT_NAME).map((id) => ({ id, name: SPORT_NAME[id]!, games: 0, live: 0 }));
   // Top Sports: straight to each sport's page; A–Z: every sport, folded away until it's opened
   const TOP = ['football', 'basketball', 'soccer', 'hockey', 'baseball', 'mma'];
   const sportRow = (sp: { id: string; name: string; games: number; live: number }) =>
-    `<button class="sn-row${current === `sports/${sp.id}` || current.startsWith(`sports/${sp.id}/`) ? ' on' : ''}" data-tip="${c.esc(sp.name)}" data-view="sports/${sp.id}">${icon(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span></button>`;
+    `<button class="sn-row${current === `sports/${sp.id}` || current.startsWith(`sports/${sp.id}/`) ? ' on' : ''}" data-tip="${c.esc(sp.name)}" data-view="sports/${sp.id}">${icon(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span></button>${sp.id === inSport ? sportSub(sp.id, current) : ''}`;
   const sports = TOP.map((id) => list.find((x) => x.id === id)).filter((x): x is (typeof list)[number] => !!x).map(sportRow).join('');
   const azOpen = openSports.has('az');
   const az = `<button class="sn-row sb-exp${azOpen ? ' open' : ''}" data-sb-exp="az" aria-expanded="${azOpen}" data-tip="A–Z">${icon('stack')}<span class="sn-t">All sports A–Z</span>${c.svg('chev', 'ic sn-chev')}</button>${
@@ -599,6 +598,12 @@ export function navRows(current: string) {
     <div class="sn-label"><span>A–Z</span></div>${az}`;
 }
 
+/** under the open sport's row: Outrights and its leagues, indented */
+function sportSub(sport: string, current: string) {
+  const lgs = (board?.leagues ?? []).filter((l) => l.sport === sport).sort((a, b) => b.live - a.live || b.games - a.games);
+  const futs = futuresOf(sport).length;
+  return `<div class="sb-nsub">${futs ? `<button class="sn-row${current === `sports/${sport}` && sportView === 'futures' ? ' on' : ''}" data-sb-v="futures" data-sb-go="sports/${sport}" data-tip="Outrights"><span class="sb-nsi">${c.svg('trophy')}</span><span class="sn-t">Outrights</span></button>` : ''}${lgs.map((l) => `<button class="sn-row${current === `sports/${sport}/${l.id}` ? ' on' : ''}" data-view="sports/${sport}/${l.id}" data-tip="${c.esc(l.name)}">${leagueMark(l)}<span class="sn-t">${c.esc(l.name)}</span></button>`).join('')}</div>`;
+}
 /** one sport's menu: back to all sports, its live and upcoming games, outrights, then every league with its flag */
 function sportMenu(sport: string, current: string) {
   const lgs = (board?.leagues ?? []).filter((l) => l.sport === sport).sort((a, b) => b.live - a.live || b.games - a.games);
@@ -1939,6 +1944,71 @@ function myBetsPage() {
 
 let evGroup = 'popular';
 let evGroupFor = '';
+// ------------------------------------------------------------------ the game page's markets, like the demo: a row per choice with its chance and price
+const ladSel = new Map<string, number>();
+const listOpen = new Set<string>();
+function priceBtn(f: FeedFixture, m: FeedMarket, o: FeedOutcome, label: string) {
+  const k = pickKey(f.id, o.id);
+  return `<button type="button" class="mk-p${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"${m.suspended ? ' disabled' : ''}>${label ? `<span>${c.esc(label)}</span>` : ''}<b>${m.suspended ? c.svg('lock') : odds(o.price)}</b></button>`;
+}
+const pctBig = (x: number) => `<span class="mk-c">${x < 0.01 ? '<1%' : pctOf(x)}</span>`;
+function teamIn(f: FeedFixture, label: string) {
+  return label === f.home.short || label === f.home.name ? f.home : label === f.away.short || label === f.away.name ? f.away : null;
+}
+function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
+  const done = new Set<string>();
+  const out: string[] = [];
+  for (const m of ms) {
+    if (m.ladder) {
+      const key = `${m.ladder}|${m.name}`;
+      if (done.has(key)) continue;
+      done.add(key);
+      out.push(ladderBlock(f, ms.filter((x) => x.ladder === m.ladder && x.name === m.name), key));
+    } else out.push(marketBlock2(f, m));
+  }
+  return out.join('');
+}
+/** one market with a line stepper: "Over 9.5 corners", its chance, Over and Under; the stepper moves the line */
+function ladderBlock(f: FeedFixture, ms: FeedMarket[], key: string) {
+  const lines = ms.map((m) => m.outcomes[0]!.line ?? 0);
+  const fk = `${f.id}|${key}`;
+  let cur = ladSel.get(fk);
+  if (cur === undefined || !lines.includes(cur)) {
+    // start on the line nearest an even money
+    cur = ms.reduce((best, m) => (Math.abs(m.outcomes[0]!.chance - 0.5) < Math.abs(ms.find((x) => x.outcomes[0]!.line === best)!.outcomes[0]!.chance - 0.5) ? m.outcomes[0]!.line ?? 0 : best), lines[0]!);
+  }
+  const m = ms.find((x) => x.outcomes[0]!.line === cur)!;
+  const [a, b] = m.outcomes as [FeedOutcome, FeedOutcome];
+  const unit = (m as FeedMarket & { unit?: string }).unit ?? '';
+  const spread = m.kind === 'alt_spread';
+  const title = spread ? `${a.label} ${cur! > 0 ? '+' : ''}${cur}` : `Over ${cur}${unit ? ` ${unit}` : ''}`;
+  const steps = lines.length > 1 ? `<div class="mk-step" role="group" aria-label="Line">${lines.map((ln) => `<button type="button" class="${ln === cur ? 'on' : ''}" data-sb-lad="${c.esc(fk)}" data-ln="${ln}">${spread && ln > 0 ? '+' : ''}${ln}</button>`).join('')}</div>` : '';
+  return `<section class="mk${m.suspended ? ' susp' : ''}"><header><b>${c.esc(spread ? 'Spread' : m.name)}</b><small>Chance</small></header>
+    <div class="mk-r"><div class="mk-l"><b>${c.esc(title)}</b>${steps}</div>${pctBig(a.chance)}<div class="mk-ps">${priceBtn(f, m, a, spread ? a.label : 'Over')}${priceBtn(f, m, b, spread ? `${b.label} ${-cur! > 0 ? '+' : ''}${-cur!}` : 'Under')}</div></div></section>`;
+}
+function marketBlock2(f: FeedFixture, m: FeedMarket) {
+  const n = m.outcomes.length;
+  const head = `<header><b>${c.esc(m.name)}</b>${m.suspended ? '<span class="sb-paused">Paused</span>' : '<small>Chance</small>'}</header>`;
+  const ouLike = n === 2 && (/^(Over|Yes)$/.test(m.outcomes[0]!.label) && /^(Under|No)$/.test(m.outcomes[1]!.label));
+  if (ouLike) {
+    const [a, b] = m.outcomes as [FeedOutcome, FeedOutcome];
+    const ln = a.line !== undefined && a.label === 'Over' ? ` ${a.line}` : '';
+    return `<section class="mk${m.suspended ? ' susp' : ''}">${head}<div class="mk-r"><div class="mk-l"><b>${c.esc(a.label === 'Over' ? `Over${ln}` : m.name)}</b></div>${pctBig(a.chance)}<div class="mk-ps">${priceBtn(f, m, a, a.label === 'Over' ? 'Over' : 'Yes')}${priceBtn(f, m, b, b.label === 'Under' ? 'Under' : 'No')}</div></div></section>`;
+  }
+  const list = m.shape === 'list' || n > 4;
+  const shown = list && !listOpen.has(`${f.id}|${m.id}`) ? m.outcomes.slice(0, 6) : m.outcomes;
+  const rows = shown
+    .map((o) => {
+      const t = teamIn(f, o.label);
+      const [nm, sub] = o.label.includes(' · ') ? o.label.split(' · ') as [string, string] : [o.label, ''];
+      const ln = lineText(m.id, o);
+      const mark = t ? badge(t, 'sm') : o.label === 'Draw' || o.label === 'Tie' ? '<i class="mk-x">X</i>' : '';
+      return `<div class="mk-r">${mark ? `<span class="mk-m">${mark}</span>` : ''}<div class="mk-l"><b>${c.esc(nm)}${ln && !t ? '' : ln ? ` <small>${c.esc(ln)}</small>` : ''}</b>${sub ? `<small>${c.esc(sub)}</small>` : ''}</div>${pctBig(o.chance)}<div class="mk-ps one">${priceBtn(f, m, o, '')}</div></div>`;
+    })
+    .join('');
+  const more = list && m.outcomes.length > 6 ? `<button type="button" class="mk-more" data-sb-mlist="${c.esc(`${f.id}|${m.id}`)}">${listOpen.has(`${f.id}|${m.id}`) ? 'Show fewer' : `Show ${m.outcomes.length - 6} more`}${c.svg(listOpen.has(`${f.id}|${m.id}`) ? 'up' : 'down', 'ic')}</button>` : '';
+  return `<section class="mk${m.suspended ? ' susp' : ''}">${head}${rows}${more}</section>`;
+}
 function marketBlock(f: FeedFixture, m: FeedMarket) {
   const n = m.outcomes.length;
   return `<section class="sb-m${m.suspended ? ' susp' : ''}"><header><b>${c.esc(m.name)}</b>${m.suspended ? '<span class="sb-paused">Paused</span>' : ''}</header><div class="sb-mo n${n > 3 ? 'x' : n}">${m.outcomes
@@ -1965,7 +2035,7 @@ function eventPage(id: string) {
   const g = groups.find((x) => x.id === evGroup) ?? groups[0]!;
   const markets = f.status === 'final'
     ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
-    : g.markets.map((m) => marketBlock(f, m)).join('');
+    : marketsHtml(f, g.markets);
   const pills = groups.length > 1 && f.status !== 'final' ? `<nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${x.markets.length}</small></button>`).join('')}</nav>` : '';
   const us = usStyle(f);
   const [l, r] = us ? [f.away, f.home] : [f.home, f.away];
@@ -2391,6 +2461,19 @@ export function initSports(ctx: SportsCtx) {
       sbSet.odds = om.dataset.sbOddsmode as OddsMode;
       saveSet();
       document.querySelectorAll('[data-sb-oddsmode]').forEach((l) => l.classList.toggle('on', l === om));
+      return;
+    }
+    const ld = t.closest<HTMLElement>('[data-sb-lad]');
+    if (ld) {
+      ladSel.set(ld.dataset.sbLad!, Number(ld.dataset.ln));
+      if (root?.isConnected) paint(false);
+      return;
+    }
+    const ml = t.closest<HTMLElement>('[data-sb-mlist]');
+    if (ml) {
+      const k = ml.dataset.sbMlist!;
+      listOpen.has(k) ? listOpen.delete(k) : listOpen.add(k);
+      if (root?.isConnected) paint(false);
       return;
     }
     const fmt2 = t.closest<HTMLElement>("[data-sb-fmt]");
