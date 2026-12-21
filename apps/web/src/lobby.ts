@@ -2,7 +2,7 @@ import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, boardCounts, homeCharts, homeFan, homeMix, parlayIcon, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -57,7 +57,7 @@ import { recordStage, type RoundRec } from './replay.js';
 import { connect, isLiveSite, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';
 import { gotwOf, type GameEntry } from '../../../packages/platform/src/types.js';
 import { raceName } from '../../../packages/platform/src/promos.js';
-import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, DEFAULT_HOME, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
+import { DEFAULT_CONTENT, DEFAULT_FOOTER, DEFAULT_HERO, DEFAULT_HOME, withSportsBlocks, type Banner, type Content, type Row as ContentRow } from '../../../packages/platform/src/content.js';
 import { DEFAULT_SEO, PRIVATE_VIEWS, ROUTES, gameSeo, mergeSeo, pageSeo, pathOf, renderText, routeOf, slugify, type Guide, type Seo, type SeoPage } from '../../../packages/platform/src/seo.js';
 /** the lobby content the back office set (banners, Casino carousels); the launch layout until it loads */
 let content: Content = DEFAULT_CONTENT;
@@ -3295,13 +3295,15 @@ function landingPage() {
   const originals = allOriginals(live);
   const v = vip;
   const welcome = signedIn() ? `<div class="lp-dash" data-lp-hi>${dashHtml()}</div>` : '';
-  const bars = `<div class="lp-bars">
+  const sc = boardCounts();
+  const bars = `<div class="lp-bars lp-bars3">
       <button class="lp-cat" data-view="home">${svg('slots')}<b>Casino</b><span${playingTotal ? '' : ' hidden'}><i></i><em data-playing-total>${playingTotal ? playingTotal.toLocaleString('en-US') : ''}</em> playing</span></button>
+      <button class="lp-cat" data-view="sports">${svg('sports')}<b>Sports</b><span data-lp-sbn${sc.all ? '' : ' hidden'}>${sportsCountLine(sc)}</span></button>
       <button class="lp-cat" data-view="promos">${svg('promos')}<b>Promotions</b><span>Race, tournaments &amp; more</span></button>
     </div>`;
   const themes = THEMES.map((t) => ({ t, games: themeGames(t.key) })).filter((x) => x.games.length >= 2);
   const themeRow = `<section class="row" data-row="themes"><div class="row-h"><h2>${svg('stack', 'ic row-ic')}Themes</h2></div>
-    <div class="lp-themes">${themes
+    <div class="lp-themes">${sportsTheme()}${themes
       .map(({ t, games }) => `<button class="lp-th" data-view="theme-${t.key}"><span class="lp-th-h">${svg(t.icon)}<b>${esc(t.name)}</b><em>${games.length} games</em></span>
         <span class="lp-th-fan">${games.slice(0, 3).map((g, i) => `<img style="--i:${i - Math.min(2, games.length - 1) / 2}" src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">`).join('')}</span>
         <span class="lp-th-go">Show all games${svg('chev')}</span></button>`)
@@ -3322,9 +3324,44 @@ function landingPage() {
   void trending;
   void originals;
   // the order and carousels are set in the back office (Content → Home page)
-  const BLOCK: Record<string, () => string> = { categories: () => bars, continue: continueRow, themes: () => themeRow, vip: () => vipBlock, rewards: () => rewardBlock };
-  const secs = content.homeSections ?? DEFAULT_HOME;
+  const BLOCK: Record<string, () => string> = { categories: () => bars, continue: continueRow, themes: () => themeRow, vip: () => vipBlock, rewards: () => rewardBlock, sportsEvents: () => sportsRow('events'), sportsParlays: () => sportsRow('parlays') };
+  const secs = withSportsBlocks(content.homeSections ?? DEFAULT_HOME);
   return [welcome, ...secs.map((sct) => (sct.kind === 'block' ? (sct.on ? BLOCK[sct.id]?.() ?? '' : '') : sct.row.on ? casinoRow(sct.row, live) : ''))].join('');
+}
+/** Home's sports: a carousel of the trending games, or of popular parlays (empty, and filled in, while the board loads) */
+function sportsRow(kind: 'events' | 'parlays') {
+  const inner = homeMix(kind);
+  const [title, icon, view] = kind === 'events' ? ['Trending events', 'fire', 'sports/trending'] : ['Popular parlays', 'parlay', 'sports/parlays'];
+  return `<section class="row sb sb-mix" data-row="sports-${kind}" data-sb-mix="${kind}"${inner ? '' : ' hidden'}>
+    <div class="row-h"><h2><a class="row-link" href="${esc(urlOf(pathOf(view)))}" data-href="${esc(pathOf(view))}" data-view="${view}">${icon === 'parlay' ? parlayIcon() : svg(icon, 'ic row-ic')}${title}${svg('chev', 'ic row-chev')}</a></h2>
+      <div class="row-nav"><button data-scroll="-1" aria-label="Scroll left">${svg('chevl')}</button><button data-scroll="1" aria-label="Scroll right">${svg('chev')}</button></div></div>
+    <div class="track sb-mixt ${kind}">${inner}</div>
+  </section>`;
+}
+/** the Sports card at the front of Themes: three of the games on now */
+function sportsTheme() {
+  const fan = homeFan();
+  const sc = boardCounts();
+  return `<button class="lp-th lp-th-sb" data-view="sports" data-sb-theme${fan ? '' : ' hidden'}><span class="lp-th-h">${svg('football')}<b>Sports</b><em>${sc.live ? `${sc.live} live` : sc.movers ? 'Biggest movers' : `${sc.all} games`}</em></span>
+    <span class="lp-th-fan lp-sfan">${fan}</span><span class="lp-th-go">Open Sports${svg('chev')}</span></button>`;
+}
+const sportsCountLine = (sc: { live: number; all: number; movers?: boolean }) => (sc.live ? `<i></i><em>${sc.live}</em> live now` : `${sc.all} games`);
+/** the board came in after Home was drawn: fill the sports rows, the theme card and the Sports button */
+function fillHomeSports() {
+  document.querySelectorAll<HTMLElement>('[data-sb-mix]').forEach((s) => {
+    const inner = homeMix(s.dataset.sbMix as 'events' | 'parlays');
+    s.querySelector<HTMLElement>('.track')!.innerHTML = inner;
+    s.hidden = !inner;
+  });
+  const th = document.querySelector<HTMLElement>('[data-sb-theme]');
+  if (th) th.outerHTML = sportsTheme();
+  const sc = boardCounts();
+  document.querySelectorAll<HTMLElement>('[data-lp-sbn]').forEach((n) => {
+    n.innerHTML = sportsCountLine(sc);
+    n.hidden = !sc.all;
+  });
+  homeCharts();
+  updateArrows();
 }
 /** Continue Playing: signed in, the games you played, the last one first; nothing until you've played */
 function continueRow() {
@@ -4132,6 +4169,7 @@ function renderContent() {
   if (!q && state.view === 'start') {
     $('[data-content]').innerHTML = landingPage();
     bindShop($('[data-content]'));
+    homeCharts();
     return;
   }
   if (!q && (state.view === 'home' || state.view === 'start')) {
@@ -6643,6 +6681,8 @@ async function boot() {
   checkInOnLoad();
   initSports({
     showing: () => isSports(state.view),
+    // the casino Home's sports rows fill in once the board arrives
+    boardChanged: () => fillHomeSports(),
     demo: () => !SB_LOCAL,
     currency: () => state.currency,
     // a sports bet placed or settled: the balance, and (like closing a casino game) the rakeback it earned flies into

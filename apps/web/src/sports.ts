@@ -68,6 +68,8 @@ export interface SportsCtx {
   confetti?: (from: HTMLElement) => void;
   /** redraw the page that's showing (after a cash out on My Bets) */
   rerender?: () => void;
+  /** the board arrived or changed (the casino Home's sports rows fill in) */
+  boardChanged?: () => void;
   /** post a placed bet to the site chat */
   shareBet?: (b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string; tail?: string }) => void;
 }
@@ -221,6 +223,14 @@ function saveSlip() {
     n.hidden = !slip.length;
   });
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => b.classList.toggle('on', inSlip(b.dataset.pick!)));
+  // a parlay's Add button (Sports, or the casino Home) shows whether its legs are in the slip
+  document.querySelectorAll<HTMLElement>('[data-sb-parlay]').forEach((b) => {
+    const keys = b.dataset.sbParlay!.split(',');
+    const all = keys.every(inSlip);
+    if (all === b.classList.contains('on')) return;
+    b.classList.toggle('on', all);
+    b.innerHTML = all ? `${c.svg('check')}Added` : `Add ${keys.length} legs`;
+  });
   syncBar();
 }
 /** a market by id: the board's main ones or the game page's extras */
@@ -2702,6 +2712,7 @@ async function loadBoard() {
         if (e) e.fixture = f;
       }
       repriceSlip();
+      if (!had && b.fixtures.length) queueMicrotask(() => c.boardChanged?.());
     })
     .catch(() => {
       if (live) retryBoard();
@@ -2753,7 +2764,7 @@ async function loadEvent(id: string) {
 }
 const loadingEv = new Set<string>();
 function patchCharts() {
-  root?.querySelectorAll<HTMLElement>('[data-sb-chart]').forEach((el) => {
+  document.querySelectorAll<HTMLElement>('[data-sb-chart]').forEach((el) => {
     const ev = events.get(el.dataset.sbChart!);
     if (ev) el.innerHTML = chartSvg(ev.fixture, el.classList.contains('sb-bigch') ? rangeOf(ev.history) : ev.history);
   });
@@ -3447,3 +3458,37 @@ export function initSports(ctx: SportsCtx) {
   saveSlip();
 }
 export const slipSize = () => slip.length;
+
+// ------------------------------------------------------------------ the casino Home's sports
+/** what the casino Home shows of Sports: the trending games (with their charts), popular parlays, and three games for
+ *  the Sports theme card. Empty until the board is in (ctx.boardChanged fires when it arrives) */
+export function homeMix(kind: 'events' | 'parlays'): string {
+  if (!board) return '';
+  if (kind === 'events') return featuredList().slice(0, 5).map(trendCard).join('');
+  return parlaysOf().map(parlayCard).join('');
+}
+/** the Sports theme card's picture: three games as little cards, each side's badge */
+export function homeFan(): string {
+  if (!board) return '';
+  // the games in play; with none, the biggest movers (whose prices moved most); then whatever's next
+  const live = featuredList().filter((f) => f.status === 'live');
+  const movers = fixtures().filter((f) => f.status === 'upcoming' && f.move !== undefined && Math.abs(f.move) >= 0.005).sort((a, b) => Math.abs(b.move!) - Math.abs(a.move!));
+  const list = (live.length ? live : movers.length ? movers : featuredList()).slice(0, 3);
+  const mid = (f: FeedFixture) => {
+    if (f.status === 'live') return '<em>LIVE</em>';
+    if (f.move === undefined || Math.abs(f.move) < 0.005) return 'v';
+    // who the move favours, and by how much
+    const t = f.move >= 0 ? f.home : f.away;
+    return `<b class="up">${c.esc(t.abbr)} ▲${Math.abs(Math.round(f.move * 100))}%</b>`;
+  };
+  return list.map((f, i) => `<span class="lp-sc" style="--i:${i - Math.min(2, list.length - 1) / 2}">${badge(f.away)}<i>${mid(f)}</i>${badge(f.home)}</span>`).join('');
+}
+/** games on the board: in play now, and all of them */
+/** the parlay mark (foil), for a heading outside Sports */
+export const parlayIcon = () => PARLAY_SVG.replace('class="pk-ic"', 'class="ic row-ic pk-ic"');
+export const boardCounts = () => ({ live: fixtures().filter((f) => f.status === 'live').length, all: fixtures().filter(open).length, movers: fixtures().some((f) => f.status === 'upcoming' && f.move !== undefined && Math.abs(f.move) >= 0.005) });
+/** the charts of the games the casino Home shows */
+export function homeCharts() {
+  document.querySelectorAll<HTMLElement>('[data-sb-mix] [data-sb-chart]').forEach((el) => void loadEvent(el.dataset.sbChart!).then(patchCharts));
+  patchCharts();
+}

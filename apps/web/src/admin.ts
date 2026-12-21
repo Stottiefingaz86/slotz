@@ -11,6 +11,7 @@ import type { PlayerEvent, AuditEntry, DailyStat, FreeRoundGrant, GameEntry, Ope
 import { BOOKLESS_MECHANICS } from '../../../packages/platform/src/types.js';
 import { moneyLabel } from '../../../packages/platform/src/moneyNames.js';
 import { CHANNELS, channelName } from '../../../packages/platform/src/channels.js';
+import { withSportsBlocks } from '../../../packages/platform/src/content.js';
 import { GLOSSARY, HELP, runTour } from './help.js';
 import { recordStage, type RoundRec } from './replay.js';
 import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, type SegRule } from '../../../packages/platform/src/segments.js';
@@ -6743,14 +6744,18 @@ async function heroPage() {
     themes: ['Themes', 'Games grouped by theme, each opening its own page'],
     vip: ['VIP Club', 'The VIP tiers and the player’s progress'],
     rewards: ['Rewards we give you', 'Rakeback, Daily Race, tournaments and more, each opening its page'],
+    sportsEvents: ['Trending events', 'The sports games people are watching: each side’s chance, the chart and the prices'],
+    sportsParlays: ['Popular parlays', 'Ready-made sports parlays, added to the betslip in one tap'],
   };
   const DEF_SECS: HomeSec[] = [
     { kind: 'block', id: 'categories', on: true }, { kind: 'block', id: 'continue', on: true },
     { kind: 'row', row: { id: 'home-trending', on: true, title: 'Trending Games', icon: 'spark', source: 'trending' } },
+    { kind: 'block', id: 'sportsEvents', on: true },
     { kind: 'row', row: { id: 'home-originals', on: true, title: 'Raw Originals', icon: 'originals', source: 'originals' } },
+    { kind: 'block', id: 'sportsParlays', on: true },
     { kind: 'block', id: 'themes', on: true }, { kind: 'block', id: 'vip', on: true }, { kind: 'block', id: 'rewards', on: true },
   ];
-  const secs: HomeSec[] = JSON.parse(JSON.stringify(ct.homeSections ?? DEF_SECS));
+  const secs: HomeSec[] = JSON.parse(JSON.stringify(withSportsBlocks((ct.homeSections ?? DEF_SECS) as never)));
   if (!games.length) games = await call<GameEntry[]>('games');
   const liveG = games.filter((g) => g.status === 'live');
   const SRC = ROW_SRC.filter(([v]) => v !== 'packs');

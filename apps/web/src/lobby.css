@@ -6796,3 +6796,28 @@ body.page-sports .m-backrow { display: none; }
   .ac-t .rt-h span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 }
+
+/* ---------------------------------------------------------------- Home: the sports mixed in */
+.lp-bars.lp-bars3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lp-bars3 .lp-cat { min-width: 0; }
+.lp-bars3 .lp-cat span { flex: none; white-space: nowrap; }
+/* three across gets tight: the long Promotions line goes before anything is cut */
+@media (max-width: 1279px) { .lp-bars3 .lp-cat[data-view="promos"] span { display: none; } }
+@media (max-width: 640px) { .lp-bars.lp-bars3 { grid-template-columns: 1fr; } .lp-bars3 .lp-cat[data-view="promos"] span { display: flex; } }
+/* a sports carousel on Home: the Sports cards at their own width, three across on a wide screen */
+.row.sb.sb-mix { display: block; gap: 0; padding-bottom: 0; }
+.sb-mix .track.sb-mixt { grid-auto-columns: calc((100% - 2 * 14px) / 3); gap: 14px; padding-bottom: 14px; }
+@media (max-width: 1099px) { .sb-mix .track.sb-mixt { grid-auto-columns: calc((100% - 14px) / 2); } }
+@media (max-width: 767px) { .sb-mix .track.sb-mixt { grid-auto-columns: 86%; } }
+.sb-mix .row-h h2 .pk-ic { width: 22px; height: 22px; }
+/* the Sports theme card: three games fanned like the game tiles, each its two badges */
+.lp-sfan { align-items: flex-start; }
+.lp-sc { position: absolute; top: 8px; width: 96px; aspect-ratio: 288 / 387; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 10px;
+  background: linear-gradient(160deg, #262d34, #1b2025); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transform: translateX(calc(var(--i) * 76px)) rotate(calc(var(--i) * 7deg)); transform-origin: 50% 120%; transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lp-sc:nth-child(2) { z-index: 1; }
+.lp-th:hover .lp-sc { transform: translateX(calc(var(--i) * 88px)) rotate(calc(var(--i) * 10deg)) translateY(-4px); }
+.lp-sc .sb-bd { width: 38px; height: 38px; font-size: 11px; }
+.lp-sc i { font-style: normal; font-size: 11px; font-weight: 700; color: #8f99a6; }
+.lp-sc i em { font-style: normal; color: #ef5d5e; font-weight: 800; letter-spacing: .04em; }
+.lp-sc i b.up { font-weight: 800; color: #2fd27f; white-space: nowrap; }

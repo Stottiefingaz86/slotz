@@ -80,18 +80,35 @@ export interface News {
 /** Home's hero: a small line above, the headline (a new line where you press Enter), the text, the button and the art.
  *  {race} in the text becomes the Daily Race pool, so it stays right when the pool changes */
 /** the fixed blocks Home can show (a carousel is a Row of its own) */
-export const HOME_BLOCKS = ['categories', 'continue', 'themes', 'vip', 'rewards'] as const;
+export const HOME_BLOCKS = ['categories', 'continue', 'themes', 'vip', 'rewards', 'sportsEvents', 'sportsParlays'] as const;
 export type HomeBlock = (typeof HOME_BLOCKS)[number];
 export type HomeSection = { kind: 'block'; id: HomeBlock; on: boolean } | { kind: 'row'; row: Row };
 export const DEFAULT_HOME: HomeSection[] = [
   { kind: 'block', id: 'categories', on: true },
   { kind: 'block', id: 'continue', on: true },
   { kind: 'row', row: { id: 'home-trending', on: true, title: 'Trending Games', icon: 'spark', source: 'trending' } },
+  { kind: 'block', id: 'sportsEvents', on: true },
   { kind: 'row', row: { id: 'home-originals', on: true, title: 'Raw Originals', icon: 'originals', source: 'originals' } },
+  { kind: 'block', id: 'sportsParlays', on: true },
   { kind: 'block', id: 'themes', on: true },
   { kind: 'block', id: 'vip', on: true },
   { kind: 'block', id: 'rewards', on: true },
 ];
+/** a Home order saved before the sports blocks existed gets them in their places: trending games under Trending Games,
+ *  parlays above Themes (turn one off in the back office to hide it; it stays in the list) */
+export function withSportsBlocks(secs: HomeSection[]): HomeSection[] {
+  const out = [...secs];
+  const has = (id: HomeBlock) => out.some((x) => x.kind === 'block' && x.id === id);
+  if (!has('sportsEvents')) {
+    const i = out.findIndex((x) => x.kind === 'row' && x.row.source === 'trending');
+    out.splice(i >= 0 ? i + 1 : Math.min(out.length, 2), 0, { kind: 'block', id: 'sportsEvents', on: true });
+  }
+  if (!has('sportsParlays')) {
+    const i = out.findIndex((x) => x.kind === 'block' && x.id === 'themes');
+    out.splice(i >= 0 ? i : out.length, 0, { kind: 'block', id: 'sportsParlays', on: true });
+  }
+  return out;
+}
 
 export interface Hero {
   kicker: string;
