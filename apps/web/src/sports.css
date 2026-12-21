@@ -1218,3 +1218,9 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-bst:hover::after, .sb-par2:hover::after { opacity: 0.035; }
 .sb-trk h3 { white-space: nowrap; }
 .sb-trk h3 .sb-live { overflow: hidden; text-overflow: ellipsis; }
+/* the A–Z list folds open smoothly */
+.sb-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 260ms cubic-bezier(.2, .8, .2, 1), opacity 200ms; }
+.sb-fold.open { grid-template-rows: 1fr; opacity: 1; }
+.sb-fold > .sn-sub { min-height: 0; overflow: hidden; }
+.sb-fold:not(.open) > .sn-sub { visibility: hidden; transition: visibility 0s 260ms; }
+@media (prefers-reduced-motion: reduce) { .sb-fold { transition: none; } }

@@ -257,6 +257,7 @@ const SOCCER_SLOTS: Slot[] = [{ day: 4, hour: 20, min: 0 }, { day: 5, hour: 12, 
 
 /** preview only: one game always on the go in each of these leagues, so the live pages show every sport at any hour */
 let SHOWCASE = false;
+let showNow: () => number = Date.now;
 const SHOWCASE_LEAGUES = ['nfl', 'nba', 'nhl', 'epl', 'laliga', 'lmp', 'bbl', 'fn', 'ncaab'];
 function showcase(from: number, to: number): Game[] {
   const out: Game[] = [];
@@ -267,7 +268,9 @@ function showcase(from: number, to: number): Game[] {
     // back to back: the next starts as the last one ends, staggered by league
     const len = lengthOf(m) + 10 * 60_000;
     const off = (rng(`sc:${id}`)() * len) | 0;
-    for (let b = Math.floor((from - off) / len) - 1; b * len + off < to; b++) {
+    // just the game on now and the one after it
+    const last = Math.min(to, showNow() + len);
+    for (let b = Math.floor((from - off) / len) - 1; b * len + off < last; b++) {
       const r = rng(`sc:${id}:${b}`);
       const ts = shuffle(l.teams, r);
       const start = b * len + off;
@@ -630,7 +633,10 @@ function gameOf(id: string): Game | null {
 
 export class SimFeed {
   constructor(private now: () => number = Date.now, opts: { showcase?: boolean } = {}) {
-    if (opts.showcase) SHOWCASE = true;
+    if (opts.showcase) {
+      SHOWCASE = true;
+      showNow = now;
+    }
   }
 
   /** today's odds boosts: in each league, the next two games' favourite paying about a quarter more */

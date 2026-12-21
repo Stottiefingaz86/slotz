@@ -444,7 +444,7 @@ export function navRows(current: string) {
   const sports = TOP.map((id) => list.find((x) => x.id === id)).filter((x): x is (typeof list)[number] => !!x).map(sportRow).join('');
   const azOpen = openSports.has('az');
   const az = `<button class="sn-row sb-exp${azOpen ? ' open' : ''}" data-sb-exp="az" aria-expanded="${azOpen}" data-tip="A–Z">${icon('stack')}<span class="sn-t">All sports A–Z</span>${c.svg('chev', 'ic sn-chev')}</button>${
-    azOpen ? `<div class="sn-sub">${[...list].sort((x, y) => x.name.localeCompare(y.name)).map(sportRow).join('')}</div>` : ''
+    `<div class="sb-fold${azOpen ? ' open' : ''}" data-sb-fold="az"><div class="sn-sub">${[...list].sort((x, y) => x.name.localeCompare(y.name)).map(sportRow).join('')}</div></div>`
   }`;
   return `<div class="sn-label"><span>My Sports</span></div>
     ${row('sports', 'dash', 'Sports Home')}
@@ -1094,6 +1094,11 @@ function railEnds() {
  *  they stay round and sharp at any width */
 const DASH = ['', '6 5', '1.5 4.5'];
 function chartSvg(f: FeedFixture, h: FeedHistory[]) {
+  // once a game is on, the day before it is noise: show the run-in and the game
+  if (f.status !== 'upcoming') {
+    const cut = h.filter((p) => p.t >= f.start - 2 * 3_600_000);
+    if (cut.length >= 2) h = cut;
+  }
   if (h.length < 2) return '';
   const W = 1000, H = 300;
   const t0 = h[0]!.t, t1 = Math.max(h.at(-1)!.t, t0 + 1);
@@ -1638,7 +1643,13 @@ export function initSports(ctx: SportsCtx) {
       const id = ex.dataset.sbExp!;
       openSports.has(id) ? openSports.delete(id) : openSports.add(id);
       keep.set('open', [...openSports]);
-      c.renderNav();
+      // fold in place: no redraw, so the menu doesn't jump
+      const on = openSports.has(id);
+      ex.classList.toggle('open', on);
+      ex.setAttribute('aria-expanded', String(on));
+      const fold = ex.parentElement?.querySelector<HTMLElement>(`[data-sb-fold="${CSS.escape(id)}"]`);
+      if (fold) fold.classList.toggle('open', on);
+      else c.renderNav();
       return;
     }
     const sv = t.closest<HTMLElement>('[data-sb-v]');
