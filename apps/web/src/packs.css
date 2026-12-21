@@ -455,3 +455,6 @@ body.pk-lock { overflow: hidden; }
 .pk-grid + .pk-sec { margin-top: 34px; }
 .pk-buy:disabled { opacity: .55; cursor: default; box-shadow: none; }
 .pk-qty button:disabled { cursor: default; }
+
+/* a sports pack before its painted art: the pouch in its own colour, lit from above (the art covers this) */
+.pk[data-pk^="sport-"] .pk-main { background: radial-gradient(120% 70% at 50% 28%, color-mix(in srgb, var(--pk) 85%, #fff) 0%, var(--pk) 38%, color-mix(in srgb, var(--pk) 45%, #000) 100%); }

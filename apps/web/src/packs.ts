@@ -955,16 +955,15 @@ export const SPORT_PACKS: SportPack[] = [
 /** the painted art: the pack, and each prize's tile (in packs/, as the casino packs' art) */
 const sportArt = (id: string) => new URL(`packs/sport-${id}.jpg`, document.baseURI).href;
 const prizeArt = (k: SportPrize['art']) => new URL(`packs/sport-prize-${k}.jpg`, document.baseURI).href;
-// until the painted art is in: a pack falls back to its drawn placeholder, a prize tile to plain
+// until the painted art is in: a sports pack is a plain foil pouch in its colour, a prize tile plain
 if (typeof document !== 'undefined')
   document.addEventListener('error', (e) => {
     const img = e.target;
-    if (!(img instanceof HTMLImageElement) || !/\/packs\/sport-/.test(img.src) || !img.src.endsWith('.jpg')) return;
-    if (/sport-prize-/.test(img.src)) img.style.visibility = 'hidden';
-    else img.src = img.src.replace(/\.jpg$/, '.svg');
+    if (!(img instanceof HTMLImageElement) || !/\/packs\/sport-/.test(img.src)) return;
+    img.style.visibility = 'hidden';
   }, true);
 /** a sports pack as a shop pack, so it wears the same pouch, foil and price sticker */
-const asShop = (p: SportPack): ShopPack => ({ id: `sport-${p.id}`, name: p.name, label: p.label, blurb: p.blurb, art: sportArt(p.id), color: p.color, sellBack: 0, price: p.price, currency: 'USDT', rtp: 0, top: 0, prizes: [] });
+const asShop = (p: SportPack): ShopPack => ({ id: `sport-${p.id}`, name: p.name, label: p.label, blurb: p.blurb, art: sportArt(p.id), color: p.color, sellBack: 0, price: p.price * M, currency: 'USDT', rtp: 0, top: 0, prizes: [] });
 /** a prize in words: "$15 free bet", "+50% parlay boost", "+50% odds boost" */
 export const sportPrizeName = (x: SportPrize) => (x.kind === 'freebet' ? `$${x.amount} free bet` : `+${x.amount}% ${x.kind === 'parlay' ? 'parlay' : 'odds'} boost`);
 const sportPrizeKind = (x: SportPrize) => (x.kind === 'freebet' ? 'Free bet' : x.kind === 'parlay' ? 'Parlay boost' : 'Odds boost');
@@ -984,7 +983,7 @@ function sportCard(p: SportPack) {
     ${packHtml(s, 'pk-sm')}
     <span class="pk-kicker">Sports pack</span>
     <b class="pk-name">${esc(p.name)}</b>
-    <span class="pk-price">${cash(p.price)}</span>
+    <span class="pk-price">${cash(p.price * M)}</span>
   </button>`;
 }
 /** a sports pack's page: the same page as a casino pack's; buying opens once the server sells them */
@@ -1008,7 +1007,7 @@ export function openSportPackPage(id: string) {
         <div class="pk-left">
           <span class="pk-kicker">Sports pack</span>
           <h2 class="pk-big">${esc(p.name)}</h2>
-          <div class="pk-per"><b>${cash(p.price)}</b><span>per pack</span></div>
+          <div class="pk-per"><b>${cash(p.price * M)}</b><span>per pack</span></div>
           <p class="pk-blurb">${esc(p.blurb)} Prizes wait in your betslip under Free bets &amp; boosts, ready to use on your next bet.</p>
           <div class="pk-buyrow">
             <div class="pk-qty" role="group" aria-label="How many packs">${[1, 2, 3, 4, 5].map((n) => `<button data-qty="${n}" class="${n === 1 ? 'on' : ''}" disabled>${n}</button>`).join('')}</div>
