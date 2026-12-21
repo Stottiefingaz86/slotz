@@ -1841,8 +1841,9 @@ function betRow(b: Bet) {
   const ask = cashAsk === b.id;
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const cash = b.status === 'open' ? (cv !== null ? `<button type="button" class="sb-cash${ask ? ' ask' : ''}" data-sb-cash="${c.esc(b.id)}">${ask ? `Confirm cash out ${usd(cv)}` : `Cash out <b>${usd(cv)}</b>`}</button>` : '<span class="sb-cash off">Cash out paused</span>') : '';
-  const details = `<div class="sb-btd2"><dl><div><dt>Bet ID:</dt><dd>${betNo(b)}</dd></div><div><dt>Accepted:</dt><dd>${at(b.at)}</dd></div><div><dt>Graded:</dt><dd>${b.status === 'open' ? 'Pending' : b.settledAt ? at(b.settledAt) : '—'}</dd></div>${b.boost && b.boost > 1 ? `<div><dt>Parlay Boost:</dt><dd>×${b.boost.toFixed(2)}</dd></div>` : ''}</dl><dl><div><dt>Risk:</dt><dd>${usd(b.stake)}</dd></div><div><dt>${b.status === 'open' ? 'To Win:' : 'Returned:'}</dt><dd>${usd(b.status === 'open' ? win : b.paid)}</dd></div><div><dt>Status:</dt><dd>${statusPill(b)}</dd></div></dl>${cash ? `<div class="sb-btc">${cash}</div>` : ''}</div>`;
-  return `<div class="sb-btw open">${head}<div class="sb-btx2"><ol class="sb-btl">${legs}</ol>${details}</div></div>`;
+  const cell = (k: string, v: string, cls = '') => `<div class="${cls}"><small>${k}</small><b>${v}</b></div>`;
+  const details = `<div class="sb-btd3">${cell('Bet ID', betNo(b))}${cell('Accepted', at(b.at))}${cell('Graded', b.status === 'open' ? 'Pending' : b.settledAt ? at(b.settledAt) : '—')}${cell('Risk', usd(b.stake))}${cell(b.status === 'open' ? 'To win' : 'Returned', usd(b.status === 'open' ? win : b.paid), 'w')}${b.boost && b.boost > 1 ? cell('Parlay Boost', `×${b.boost.toFixed(2)}`) : ''}${cash ? `<div class="cs">${cash}</div>` : ''}</div>`;
+  return `<div class="sb-btw open">${head}<div class="sb-btx3"><div class="sb-btlh"><span>Pick</span><span>Game</span><span>Price</span></div><ol class="sb-btl">${legs}</ol>${details}</div></div>`;
 }
 const lnOf = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
 function betCard3(b: Bet) {
