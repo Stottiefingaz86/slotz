@@ -3160,16 +3160,30 @@ export class Platform {
     const accept = a.accept === 'any' || a.accept === 'never' ? a.accept : 'higher';
     const legs: SportsLeg[] = [];
     const changed: { fid: string; mid: string; side: string; price: number }[] = [];
+    const gone: { fid: string; mid: string; side: string; why: 'gone' | 'final' | 'offer' | 'paused' }[] = [];
     const seen = new Set<string>();
     for (const r of raw) {
       const fid = String(r.fid ?? ''), mid = String(r.mid ?? ''), side = String(r.side ?? '');
       const hit = this.sportsOutcome(fid, mid, side);
       const f = hit?.f;
-      if (!f) throw new PlatformError('BAD_REQUEST', 'That game is no longer on the board');
-      if (f.status === 'final') throw new PlatformError('BAD_REQUEST', `${f.away.name} v ${f.home.name} has finished`);
+      // a pick that can't be taken is named back to the slip (which marks it), not one message for the whole bet
+      if (!f) {
+        gone.push({ fid, mid, side, why: 'gone' });
+        continue;
+      }
+      if (f.status === 'final') {
+        gone.push({ fid, mid, side, why: 'final' });
+        continue;
+      }
       const m = hit.m, o = hit.o;
-      if (!m || !o) throw new PlatformError('BAD_REQUEST', 'That price is no longer offered');
-      if (m.suspended) throw new PlatformError('BAD_REQUEST', 'A price is paused for a moment. Try again in a few seconds');
+      if (!m || !o) {
+        gone.push({ fid, mid, side, why: 'offer' });
+        continue;
+      }
+      if (m.suspended) {
+        gone.push({ fid, mid, side, why: 'paused' });
+        continue;
+      }
       if (seen.has(`${fid}|${mid}`)) throw new PlatformError('BAD_REQUEST', 'Two picks from one market can’t go in the same bet');
       seen.add(`${fid}|${mid}`);
       const asked = Number(r.price);
@@ -3177,6 +3191,7 @@ export class Platform {
       const lg = SPORT_LEAGUES.find((l) => l.id === f.league);
       legs.push({ fid, mid, side, line: o.line, price: o.price, label: o.label, market: m.name, match: hit.fu ? `${hit.fu.leagueName} ${hit.fu.name}` : `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start, ...(o.ref ? { ref: o.ref } : {}) });
     }
+    if (gone.length) return { placed: false as const, changed, gone };
     if (changed.length) return { placed: false as const, changed };
     // same game parlays priced by OpticOdds' parlay pricer where it can (else the flat cut per extra leg)
     const sgp = await this.sportsSgpOf(legs);

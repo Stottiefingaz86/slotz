@@ -91,4 +91,13 @@ describe('sports bets on the real wallet', () => {
     expect(await bal(p, ext)).toBe(start - 20 * M + Math.round(fair * M));
     await expect(p.sportsCashout('house', ext, r.bet.id, fair)).rejects.toThrow(/settled/);
   });
+
+  it('names the picks it can’t take, so the slip can mark them', async () => {
+    const { p, ext } = await setup();
+    const f = (await p.sportsBoard()).fixtures.find((x) => x.status === 'upcoming' && x.markets.some((m) => m.id === 'ml'))!;
+    const o = f.markets.find((m) => m.id === 'ml')!.outcomes[0]!;
+    const r = await p.sportsPlace('house', ext, { currency: 'USDT', stake: 5, accept: 'any', legs: [{ fid: f.id, mid: 'ml', side: o.id.split(':')[1], price: o.price }, { fid: f.id, mid: 'nope', side: 'x', price: 100 }, { fid: 'gone-game', mid: 'ml', side: 'h', price: 100 }] });
+    expect(r.placed).toBe(false);
+    if (!r.placed) expect((r as { gone?: { mid: string; why: string }[] }).gone?.map((g) => g.why)).toEqual(['offer', 'gone']);
+  });
 });

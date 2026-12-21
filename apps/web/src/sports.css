@@ -2366,3 +2366,29 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-rail .sb-trk > h3 .sb-live { margin-right: auto; }
 .sb-trk-cap2.lv span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mk-few { margin: 12px 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+/* the tracker's surface: a holographic sheen drifting across it, like the casino tiles' foil (lines catch the colour) */
+.sb-trk-f::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; opacity: .26; mix-blend-mode: screen;
+  background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--pc, #9aa4ae) 55%, #fff) 0%, var(--pc, #9aa4ae) 5%, color-mix(in srgb, var(--pc, #9aa4ae) 40%, #000) 11%, color-mix(in srgb, var(--pc, #9aa4ae) 70%, #fff) 16%, var(--pc, #9aa4ae) 21%, color-mix(in srgb, var(--pc, #9aa4ae) 55%, #fff) 28%);
+  background-size: 300% 300%;
+  -webkit-mask: linear-gradient(105deg, transparent 34%, #000 46%, #000 54%, transparent 66%) 100% 0 / 220% 100% no-repeat;
+  mask: linear-gradient(105deg, transparent 34%, #000 46%, #000 54%, transparent 66%) 100% 0 / 220% 100% no-repeat;
+  animation: trk-holo 7s ease-in-out infinite alternate; }
+@keyframes trk-holo { from { background-position: 0% 0%; -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { background-position: 100% 100%; -webkit-mask-position: 0% 0; mask-position: 0% 0; } }
+.sb-trk-f > .sb-trk-ball, .sb-trk-f > .sb-trk-cs { z-index: 3; }
+@media (prefers-reduced-motion: reduce) { .sb-trk-f::before { animation: none; } }
+/* the big score: a metal foil, a soft holographic light moving through the numbers */
+.sb-sbd .sb-sbs { background: linear-gradient(110deg, #c3ccd5 0%, #f6f8fa 16%, #a9b3bd 30%, #eef1f4 42%, hsl(195 70% 82%) 52%, hsl(275 60% 84%) 60%, hsl(40 80% 84%) 67%, #f3f5f7 76%, #b3bcc5 90%, #dfe4e9 100%); background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sb-foiltext 7s ease-in-out infinite alternate; }
+.sb-sbd .sb-sbs i { -webkit-text-fill-color: var(--muted); }
+@keyframes sb-foiltext { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .sb-sbd .sb-sbs { animation: none; } }
+/* each end of the tracker: the team that defends it, its badge and name, quiet */
+.sb-trk-end { position: absolute; top: 50%; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translateY(-50%); opacity: .7; pointer-events: none; }
+.sb-trk-end.l { left: 3.5%; }
+.sb-trk-end.r { right: 3.5%; }
+.sb-trk-end b { color: var(--text-2); font-size: 10px; font-weight: 800; letter-spacing: .06em; }
+/* a pick the book won't take any more: outlined, its reason in red, until it's removed */
+.bs-l.gone { box-shadow: inset 0 0 0 1.5px rgba(239, 93, 94, 0.6); border-radius: 12px; }
+.bs-l.gone .bs-lo b { text-decoration: line-through; color: var(--muted); }
+.bs-warn.bad { color: #ef7d7e !important; }
+.bs-l.gone .bs-x { background: rgba(239, 93, 94, 0.16); color: #ef7d7e; }

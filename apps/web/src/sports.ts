@@ -178,7 +178,7 @@ const futureById = (id: string) => (board?.futures ?? []).find((f) => f.id === i
 const open = (f: FeedFixture) => f.status !== 'final';
 
 // ------------------------------------------------------------------ the betslip
-export type Pick = { key: string; fid: string; mid: string; side: string; line?: number; price: number; was?: number; label: string; market: string; match: string; sport: string; start: number; suspended?: boolean };
+export type Pick = { key: string; fid: string; mid: string; side: string; line?: number; price: number; was?: number; label: string; market: string; match: string; sport: string; start: number; suspended?: boolean; /** the book won't take it any more: why (the slip marks it to remove) */ gone?: 'gone' | 'final' | 'offer' | 'paused' };
 /** betslip settings, kept on this device: how price changes are taken, and the quick stake amounts */
 type OddsMode = 'never' | 'higher' | 'any';
 let sbSet = keep.get<{ odds: OddsMode; quick: number[] }>('set', { odds: 'higher', quick: [5, 10, 25, 50] });
@@ -509,8 +509,9 @@ function paintSlip(focus?: string) {
       const live = f?.status === 'live' ? `<em class="bs-lv">${c.esc(f.clock ?? 'Live')} ${f.score ? `${f.score.home}-${f.score.away}` : ''}</em> · ` : '';
       const ln = p.line === undefined ? '' : p.mid === 'total' ? ` ${p.line}` : ` ${p.line > 0 ? '+' : ''}${p.line}`;
       const drift = p.was !== undefined && p.was !== p.price;
-      return `<li class="bs-l${p.key === freshKey ? ' new' : ''}${p.suspended ? ' off' : ''}"><span class="bs-dot" aria-hidden="true">${c.svg('check')}</span>
-        <button type="button" class="bs-lb" data-bs-ev="${c.esc(p.fid)}"><b>${c.esc(p.label)}${c.esc(ln)}</b><span>${live}${c.esc(p.market)} · ${c.esc(p.match)}</span>${p.suspended ? '<span class="bs-warn">Paused while the price updates</span>' : ''}</button>
+      const GONE: Record<string, string> = { gone: 'This game is no longer on the board', final: 'This game has finished', offer: 'This price is no longer offered', paused: 'Paused for a moment: try again shortly' };
+      return `<li class="bs-l${p.key === freshKey ? ' new' : ''}${p.suspended ? ' off' : ''}${p.gone && p.gone !== 'paused' ? ' gone' : ''}"><span class="bs-dot" aria-hidden="true">${c.svg('check')}</span>
+        <button type="button" class="bs-lb" data-bs-ev="${c.esc(p.fid)}"><b>${c.esc(p.label)}${c.esc(ln)}</b><span>${live}${c.esc(p.market)} · ${c.esc(p.match)}</span>${p.gone ? `<span class="bs-warn${p.gone !== 'paused' ? ' bad' : ''}">${c.esc(GONE[p.gone]!)}${p.gone !== 'paused' ? ': remove it to place your bet' : ''}</span>` : p.suspended ? '<span class="bs-warn">Paused while the price updates</span>' : ''}</button>
         <span class="bs-lo${drift ? ' drift' : ''}"><b>${odds(p.price)}</b><small>${drift ? `<s>${odds(p.was!)}</s>` : `${dec(p.price).toFixed(2)}x`}</small></span>
         <button type="button" class="bs-x" data-bs-x="${c.esc(p.key)}" aria-label="Remove ${c.esc(p.label)}">${c.svg('close')}</button></li>`;
   };
@@ -911,7 +912,10 @@ function surfaceLines(sport: string) {
     case 'hockey':
       return `<rect x="4" y="4" width="292" height="172" rx="40" ${L}/><line x1="150" y1="4" x2="150" y2="176" stroke="rgba(239,93,94,0.2)" stroke-width="1.6"/><line x1="105" y1="4" x2="105" y2="176" stroke="rgba(110,170,255,0.16)" stroke-width="1.6"/><line x1="195" y1="4" x2="195" y2="176" stroke="rgba(110,170,255,0.16)" stroke-width="1.6"/><circle cx="150" cy="90" r="18" ${L}/><path d="M26 74 a16 16 0 0 1 0 32" ${L}/><path d="M274 74 a16 16 0 0 0 0 32" ${L}/>`;
     case 'football':
-      return `<rect x="4" y="4" width="292" height="172" rx="4" ${L}/>${Array.from({ length: 11 }, (_, i) => `<line x1="${30 + i * 24}" y1="4" x2="${30 + i * 24}" y2="176" stroke="url(#sbFoil)" stroke-width="1.2"/>`).join('')}<rect x="4" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/><rect x="270" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/>`;
+      return `<rect x="4" y="4" width="292" height="172" rx="4" ${L}/>${Array.from({ length: 11 }, (_, i) => `<line x1="${30 + i * 24}" y1="4" x2="${30 + i * 24}" y2="176" stroke="url(#sbFoil)" stroke-width="1.2"/>`).join('')}<rect x="4" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/><rect x="270" y="4" width="26" height="172" fill="rgba(255,255,255,0.03)"/>${
+        // yard numbers top and bottom, and the hash marks down the middle, all as quiet as the lines
+        [10, 20, 30, 40, 50, 40, 30, 20, 10].map((n, i) => `<text x="${54 + i * 24}" y="30" text-anchor="middle" fill="rgba(255,255,255,0.16)" font-size="9" font-weight="700">${n}</text><text x="${54 + i * 24}" y="158" text-anchor="middle" fill="rgba(255,255,255,0.16)" font-size="9" font-weight="700" transform="rotate(180 ${54 + i * 24} 155)">${n}</text>`).join('')
+      }${Array.from({ length: 49 }, (_, i) => { const x = 30 + (i + 1) * 4.8; return i % 5 === 4 ? '' : `<line x1="${x}" y1="66" x2="${x}" y2="69" stroke="rgba(255,255,255,0.08)"/><line x1="${x}" y1="111" x2="${x}" y2="114" stroke="rgba(255,255,255,0.08)"/>`; }).join('')}`;
     case 'baseball':
       return `<path d="M150 170 L60 80 A127 127 0 0 1 240 80 Z" ${L}/><path d="M150 150 L115 115 L150 80 L185 115 Z" ${L}/><circle cx="150" cy="115" r="6" ${L}/>`;
     case 'cricket':
@@ -951,7 +955,7 @@ function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
   // team's ring, and one line under it: the team, the situation, the last play
   const duel = f.sport === 'esports' || f.sport === 'mma';
   const x = lv.possession === 'home' ? 70 : 30;
-  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>${has ? `<i class="sb-trk-zone ${lv.possession}"></i><i class="sb-trk-ball" style="left:${x}%;top:50%;--tc:${c.esc(has.color)}"></i>` : ''}</div>`;
+  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}${has ? `;--pc:${c.esc(has.color)}` : ""}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg><span class="sb-trk-end l">${badge(f.home, 'xs')}<b>${c.esc(f.home.abbr)}</b></span><span class="sb-trk-end r">${badge(f.away, 'xs')}<b>${c.esc(f.away.abbr)}</b></span>${has ? `<i class="sb-trk-zone ${lv.possession}"></i><i class="sb-trk-ball" style="left:${x}%;top:50%;--tc:${c.esc(has.color)}"></i>` : ''}</div>`;
   const words = [lv.situation, lv.lastPlay].filter(Boolean).join(' · ') || (has ? 'In possession' : '');
   const play = has || words ? `<div class="sb-trk-cap2 lv">${has ? `<i style="--tc:${c.esc(has.color)}"></i><b>${c.esc(has.abbr)}</b>` : ''}<span>${c.esc(words)}</span></div>` : '';
   return `<section class="sb-rc sb-trk" data-sb-trkl="${c.esc(f.id)}"><h3><span>Match tracker</span><span class="sb-live"><i></i>${c.esc(f.clock ?? 'Live')}</span></h3>${field}${play}${per}${stats}</section>`;
@@ -1779,13 +1783,25 @@ async function placeReal(btn: HTMLElement) {
   for (const p of slip) if ((slip.length === 1 || !parlayOk() || stakeOf(p.key) > 0) && stakeOf(p.key) > 0) reqs.push({ legs: [p], stake: stakeOf(p.key) });
   if (!reqs.length) return;
   if (slip.some((p) => p.suspended)) return c.toast('A price is paused for a moment. Try again in a few seconds', 'info');
+  for (const p of slip) delete p.gone;
   btn.setAttribute('disabled', '');
   const placed: Bet[] = [];
   try {
     for (const r of reqs) {
-      const out = await c.call<{ placed: true; bet: Bet } | { placed: false; changed: { fid: string; mid: string; side: string; price: number }[] }>('sportsPlace', {
+      const out = await c.call<{ placed: true; bet: Bet } | { placed: false; changed: { fid: string; mid: string; side: string; price: number }[]; gone?: { fid: string; mid: string; side: string; why: NonNullable<Pick['gone']> }[] }>('sportsPlace', {
         currency: c.currency?.() ?? 'USDT', stake: r.stake, accept: sbSet.odds, legs: r.legs.map((l) => ({ fid: l.fid, mid: l.mid, side: l.side, price: l.price })),
       });
+      if (!out.placed && out.gone?.length) {
+        // picks the book won't take: marked in the slip, so the player sees which to remove
+        for (const g of out.gone) {
+          const p = slip.find((x) => x.fid === g.fid && x.mid === g.mid && x.side === g.side);
+          if (p) p.gone = g.why;
+        }
+        keep.set('slip', slip);
+        const n = out.gone.length, paused = out.gone.every((g) => g.why === 'paused');
+        c.toast(paused ? `${n === 1 ? 'A price is' : `${n} prices are`} paused for a moment. Try again in a few seconds` : `${n === 1 ? 'One pick' : `${n} picks`} can’t be placed. ${n === 1 ? 'It’s' : 'They’re'} marked in your slip: remove ${n === 1 ? 'it' : 'them'} to place the rest`, 'info', { title: placed.length ? 'Some bets were placed' : 'Check your slip' });
+        break;
+      }
       if (!out.placed) {
         // prices moved and the player's setting doesn't take them: show the new ones in the slip to accept
         for (const ch of out.changed) {
