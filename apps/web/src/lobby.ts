@@ -3,7 +3,6 @@ import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
 import { initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
-import './sports.css';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /** the sportsbook is open on this build; off, Sports is the Coming soon page */
@@ -23,6 +22,7 @@ import '@fontsource-variable/unbounded/wght.css';
 // the Sports page's headline: a condensed, slanted sports face
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './lobby.css';
+import './sports.css';
 import './replay.css';
 import { recordStage, type RoundRec } from './replay.js';
 import { connect, isLiveSite, playerToken, setPlayerToken, setSiteMode, siteMode, type PlatformClient } from '../../../packages/platform/src/client.js';

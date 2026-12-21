@@ -33,6 +33,9 @@ export interface FeedFixture {
   markets: FeedMarket[];
 }
 export interface FeedHistory { t: number; p: number[] }
+/** an outright: who wins the league, every team with its chance and price */
+export interface FeedFuture { id: string; sport: SportId; league: string; leagueName: string; name: string; suspended: boolean; outcomes: (FeedOutcome & { team: FeedTeam; move: number })[] }
+const FUTURE_NAME: Record<string, string> = { nfl: 'Super Bowl winner', nba: 'NBA Champion', nhl: 'Stanley Cup winner', epl: 'Premier League winner', laliga: 'La Liga winner', seriea: 'Serie A winner', bundesliga: 'Bundesliga winner' };
 
 // ------------------------------------------------------------------ randomness that repeats
 function hash(s: string) {
@@ -405,6 +408,29 @@ function gameOf(id: string): Game | null {
 
 export class SimFeed {
   constructor(private now: () => number = Date.now) {}
+
+  /** who wins each league: a team's strength sets its chance (the strong get most of it), drifting day to day */
+  futures(opts: { sport?: string; league?: string } = {}): FeedFuture[] {
+    const t = this.now();
+    const chances = (l: SimLeague, at: number) => {
+      const scale = l.sport === 'football' ? 2.2 : l.sport === 'basketball' ? 2 : l.sport === 'hockey' ? 0.16 : 0.17;
+      const w = l.teams.map((tm) => Math.exp((tm.rating + wobble(`fut:${tm.id}`, at, 2 * DAY) * scale * 0.35) / scale));
+      const sumW = sum(w);
+      return w.map((x) => x / sumW);
+    };
+    return LEAGUES.filter((l) => (!opts.sport || l.sport === opts.sport) && (!opts.league || l.id === opts.league)).map((l) => {
+      const now = chances(l, t), was = chances(l, t - DAY);
+      const outcomes = l.teams
+        .map((tm, i) => {
+          // outrights carry a bigger margin than a single game, and long shots pay a little less than fair
+          const q = Math.min(0.95, now[i]! * 1.18 + 0.004);
+          const dec = Math.max(1.01, Math.round((1 / q) * 100) / 100);
+          return { id: `win:${tm.abbr.toLowerCase()}`, label: tm.short, price: american(dec), dec, chance: now[i]!, team: teamOut(tm), move: now[i]! - was[i]! };
+        })
+        .sort((a, b) => b.chance - a.chance);
+      return { id: `fut-${l.id}`, sport: l.sport, league: l.id, leagueName: l.name, name: FUTURE_NAME[l.id] ?? `${l.name} winner`, suspended: false, outcomes };
+    });
+  }
 
   /** live games, then everything starting in the next week, plus games that finished in the last few hours */
   fixtures(opts: { sport?: string; league?: string; hours?: number } = {}): FeedFixture[] {
