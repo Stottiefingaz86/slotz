@@ -916,7 +916,7 @@ function paint(refresh: boolean) {
     const f = events.get(el.dataset.sbFx!)?.fixture ?? byId.get(el.dataset.sbFx!);
     if (!f) return;
     const tmp = document.createElement('div');
-    tmp.innerHTML = el.hasAttribute('data-mini') ? miniCard(f) : gameCard(f, !!el.querySelector('.sb-lg'));
+    tmp.innerHTML = el.hasAttribute('data-mini') ? miniCard(f) : el.dataset.line ? lineCard(f, el.dataset.line as 'spread' | 'total' | 'btts') : gameCard(f, !!el.querySelector('.sb-lg'));
     const next = tmp.firstElementChild!;
     if (next.innerHTML !== el.innerHTML) el.replaceWith(next);
   });

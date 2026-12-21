@@ -648,3 +648,10 @@ body.page-sports.page-vip .filter { display: none !important; }
 .sb-sort select { background-image: none !important; padding: 0 22px 0 0 !important; height: 40px; }
 .sb-sort .sb-sortc { position: absolute; right: 12px; transform: none; pointer-events: none; width: 14px; height: 14px; color: var(--muted); }
 .sb-main > .sb-srail { margin-top: 0; }
+
+/* picked prices: clean brand purple (the holo texture read as cheap on a button); hover never greys it out */
+.sb-c.on, .sb-hb.on, .sb-o.on, .sb-draw2.on, .sb-c.on:hover, .sb-hb.on:hover, .sb-o.on:hover:not(:disabled), .sb-draw2.on:hover { background: linear-gradient(180deg, #8467ff 0%, #6c4af2 100%); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.sb-c.on::before, .sb-hb.on::before, .sb-o.on::before, .sb-draw2.on::before { content: none; }
+.sb-o.on .sb-oc, .sb-o.on small, .sb-c.on small { color: rgba(255, 255, 255, 0.78); }
+.sb-c:focus, .sb-o:focus, .sb-hb:focus, .sb-draw2:focus { outline: none; }
+.sb-c:focus-visible, .sb-o:focus-visible, .sb-hb:focus-visible, .sb-draw2:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.55); outline-offset: 2px; }
