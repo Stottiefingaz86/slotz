@@ -1224,3 +1224,14 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-fold > .sn-sub { min-height: 0; overflow: hidden; }
 .sb-fold:not(.open) > .sn-sub { visibility: hidden; transition: visibility 0s 260ms; }
 @media (prefers-reduced-motion: reduce) { .sb-fold { transition: none; } }
+/* game cards lift like casino tiles, and the whole card opens the game */
+.sb-tc, .sb-mini, .sb-g { cursor: pointer; transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 300ms, background-color 150ms; }
+.sb-tc:hover, .sb-mini:hover { transform: translateY(-6px); box-shadow: var(--edge), 0 16px 28px rgba(0, 0, 0, 0.4); }
+.sb-g:hover { transform: translateY(-3px); box-shadow: var(--edge), 0 12px 24px rgba(0, 0, 0, 0.35); }
+.sb-g.is-live:hover { box-shadow: inset 0 0 0 1px rgba(255, 120, 120, 0.16), 0 12px 24px rgba(0, 0, 0, 0.35); }
+.sb-tc:active, .sb-mini:active { transform: translateY(-2px) scale(0.99); }
+.sb-cw { cursor: crosshair; }
+@media (hover: none), (prefers-reduced-motion: reduce) { .sb-tc:hover, .sb-mini:hover, .sb-g:hover { transform: none; } }
+.sb-sw2 { width: 10px; height: 10px; flex: none; border-radius: 50%; display: inline-block; }
+/* room for the lift inside scrolling shelves */
+.sb-track, .sb-trow { padding-top: 8px; margin-top: -8px; padding-bottom: 28px; margin-bottom: -28px; }

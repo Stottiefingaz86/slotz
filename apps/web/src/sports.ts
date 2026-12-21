@@ -1092,7 +1092,29 @@ function railEnds() {
 /** the chance chart, drawn the prediction-market way: the leader a solid line, the rest dashed and dotted, a dot where
  *  each line ends and its % beside it on a faint guide. Lines in SVG (stretched to the box); dots and labels in HTML so
  *  they stay round and sharp at any width */
-const DASH = ['', '6 5', '1.5 4.5'];
+const DASH = ['', '', ''];
+/** each side's line in its team colour, lifted so dark colours read on our dark cards, and kept apart from the other side's */
+function hexRgb(h: string) {
+  const m = h.replace('#', '');
+  const v = m.length === 3 ? m.split('').map((x) => x + x).join('') : m;
+  return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16) || 0);
+}
+const mixW = (rgb: number[], k: number) => rgb.map((x) => Math.round(x + (255 - x) * k));
+const lum = (rgb: number[]) => (0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!) / 255;
+function lineColors(f: FeedFixture): string[] {
+  const base = f.sport === 'soccer' ? [f.home.color, '#8b949e', f.away.color] : [f.home.color, f.away.color];
+  const out = base.map((h) => {
+    let rgb = hexRgb(h);
+    let k = 0;
+    while (lum(rgb) < 0.42 && k < 0.7) rgb = mixW(hexRgb(h), (k += 0.1));
+    return rgb;
+  });
+  // two sides too alike: the away side goes much lighter
+  const a = out[0]!, b = out.at(-1)!;
+  if (Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) < 90) out[out.length - 1] = mixW(b, 0.6);
+  return out.map((c2) => `rgb(${c2.join(',')})`);
+}
+
 /** a smooth path through points (monotone in x, so no overshoot loops) */
 function curve(pts: number[][]) {
   let d = `M${pts[0]![0]!.toFixed(1)} ${pts[0]![1]!.toFixed(1)}`;
@@ -1138,11 +1160,12 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   // the leader is solid; the others follow by how likely they are now
   const order = [...Array(n).keys()].sort((a, b) => (last[b] ?? 0) - (last[a] ?? 0));
   const style = (i: number) => DASH[Math.min(DASH.length - 1, order.indexOf(i))]!;
+  const cols = lineColors(f);
   const lines = [...Array(n).keys()]
     .map((i) => {
       const d = curve(h.map((pt) => [x(pt.t), y(pt.p[i] ?? 0)]));
       const lead = order[0] === i;
-      return `<path d="${d}" fill="none" stroke="${lead ? '#f0f2f4' : '#aab4bd'}" stroke-width="${lead ? 2.25 : 1.75}"${style(i) ? ` stroke-dasharray="${style(i)}"` : ''} stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+      return `<path d="${d}" fill="none" stroke="${cols[i]}" stroke-width="${lead ? 2.5 : 2}"${style(i) ? ` stroke-dasharray="${style(i)}"` : ''} stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
     })
     .join('');
   const guides = [...Array(n).keys()].map((i) => `<line x1="0" x2="${W}" y1="${y(last[i] ?? 0)}" y2="${y(last[i] ?? 0)}" class="sb-gl"/>`).join('');
@@ -1151,7 +1174,7 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   const ys = [...Array(n).keys()].map((i) => ({ i, top: yr(last[i] ?? 0) * 100 })).sort((a, b) => a.top - b.top);
   for (let k = 1; k < ys.length; k++) if (ys[k]!.top - ys[k - 1]!.top < 9) ys[k]!.top = ys[k - 1]!.top + 9;
   const marks = ys
-    .map(({ i, top }) => `<i class="sb-cd${order[0] === i ? ' lead' : ''}" style="top:${(yr(last[i] ?? 0) * 100).toFixed(2)}%"></i><span class="sb-cv" style="top:${top.toFixed(2)}%">${pctOf(last[i] ?? 0)}</span>`)
+    .map(({ i, top }) => `<i class="sb-cd${order[0] === i ? ' lead' : ''}" style="top:${(yr(last[i] ?? 0) * 100).toFixed(2)}%;background:${cols[i]}"></i><span class="sb-cv" style="top:${top.toFixed(2)}%">${pctOf(last[i] ?? 0)}</span>`)
     .join('');
   const fillD = (() => {
     const i = order[0]!;
@@ -1160,7 +1183,7 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   const ticks = [0.1, 0.25, 0.5, 0.75, 0.9].filter((v) => v > lo + 0.02 && v < hi - 0.02);
   const grid = ticks.map((v) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="sb-gr"/>`).join('');
   const axis = ticks.map((v) => `<span class="sb-ax" style="top:${(yr(v) * 100).toFixed(2)}%">${Math.round(v * 100)}%</span>`).join('');
-  const fill = `<defs><linearGradient id="sbf-${c.esc(f.id)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0f2f4" stop-opacity=".09"/><stop offset="1" stop-color="#f0f2f4" stop-opacity="0"/></linearGradient></defs><path d="${fillD}" fill="url(#sbf-${c.esc(f.id)})" class="sb-fill"/>`;
+  const fill = `<defs><linearGradient id="sbf-${c.esc(f.id)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cols[order[0]!]}" stop-opacity=".12"/><stop offset="1" stop-color="${cols[order[0]!]}" stop-opacity="0"/></linearGradient></defs><path d="${fillD}" fill="url(#sbf-${c.esc(f.id)})" class="sb-fill"/>`;
   return `<div class="sb-cw" data-chart-of="${c.esc(f.id)}" data-lo="${lo}" data-hi="${hi}" data-t0="${t0}" data-t1="${t1}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Chance to win over time">${fill}${grid}${guides}${kick}${lines}</svg>${axis}${marks}<div class="sb-hov" hidden><i class="sb-hline"></i><span class="sb-ht2"></span></div></div>`;
 }
 /** hover the chart: a line follows the pointer, each side's dot and chance at that moment, and the time */
@@ -1185,6 +1208,7 @@ function chartHover(cw: HTMLElement, clientX: number) {
   pt.p.forEach((p, k) => {
     const d = document.createElement('i');
     d.className = 'sb-hd';
+    d.style.background = lineColors(f)[k] ?? '';
     d.style.top = `${((hi - p) / (hi - lo)) * 100}%`;
     hov.appendChild(d);
     void k;
@@ -1197,7 +1221,8 @@ function chartHover(cw: HTMLElement, clientX: number) {
 function swatch(f: FeedFixture, i: number, chance: number[]) {
   const order = [...chance.keys()].sort((a, b) => (chance[b] ?? 0) - (chance[a] ?? 0));
   const k = order.indexOf(i);
-  return `<svg class="sb-sw" viewBox="0 0 18 4" aria-hidden="true"><line x1="1" x2="17" y1="2" y2="2" stroke="${k ? '#aab4bd' : '#f0f2f4'}" stroke-width="2" stroke-linecap="round"${k ? ` stroke-dasharray="${k === 1 ? '4 3' : '1 3'}"` : ''}/></svg>`;
+  void k;
+  return `<i class="sb-sw2" style="background:${lineColors(f)[i]}" aria-hidden="true"></i>`;
 }
 function spark(ps: number[] | undefined) {
   if (!ps || ps.length < 2) return '';
@@ -1615,6 +1640,14 @@ export function initSports(ctx: SportsCtx) {
   c = ctx;
   // the menu's sport counts and live badge come from the board
   void loadBoard().then(() => c.renderNav());
+  // the whole game card opens the game (its prices and buttons still do their own thing)
+  document.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (e.defaultPrevented || t.closest('button, a, input, [data-pick], [data-view]')) return;
+    const card = t.closest<HTMLElement>('.sb-tc[data-sb-feat], .sb-mini[data-sb-fx], .sb-g[data-sb-fx]');
+    if (!card) return;
+    c.go(`sports/event/${card.dataset.sbFeat ?? card.dataset.sbFx}`);
+  });
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const ab = t.closest<HTMLElement>('[data-sb-alt]');
