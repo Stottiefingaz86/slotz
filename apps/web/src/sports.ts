@@ -93,7 +93,9 @@ const SORT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7
 const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** the parlay mark: two linked tickets */
 const PARLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 15.5 10 9 16.5 2.5 10Z" fill="currentColor" opacity=".45"/><path d="M15 7.5 21.5 14 15 20.5 8.5 14Z" fill="currentColor"/><path d="M15 11.6v4.8M12.6 14h4.8" stroke="#1a1f24" stroke-width="1.8" stroke-linecap="round"/></svg>';
-const icon = (k: string, cls?: string) => (k === 'live' ? LIVE_SVG : c.svg(k, cls));
+/** Sports Home: a dashboard (the site's Home keeps the house) */
+const DASH_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2.2" fill="currentColor"/><rect x="13" y="3" width="8" height="6" rx="2.2" fill="currentColor"/><rect x="13" y="11" width="8" height="10" rx="2.2" fill="currentColor"/><rect x="3" y="15" width="8" height="6" rx="2.2" fill="currentColor"/></svg>';
+const icon = (k: string, cls?: string) => (k === 'live' ? LIVE_SVG : k === 'dash' ? DASH_SVG : c.svg(k, cls));
 const SPORT_ICON: Record<string, string> = { football: 'football', basketball: 'sports', hockey: 'hockey', soccer: 'soccer', baseball: 'baseball', mma: 'mma', cricket: 'cricket', esports: 'esports' };
 const SPORT_NAME: Record<string, string> = { football: 'Football', basketball: 'Basketball', hockey: 'Ice Hockey', soccer: 'Soccer', baseball: 'Baseball', mma: 'MMA', cricket: 'Cricket', esports: 'Esports' };
 const usStyle = (f: FeedFixture) => f.sport !== 'soccer';
@@ -445,7 +447,7 @@ export function navRows(current: string) {
     azOpen ? `<div class="sn-sub">${[...list].sort((x, y) => x.name.localeCompare(y.name)).map(sportRow).join('')}</div>` : ''
   }`;
   return `<div class="sn-label"><span>My Sports</span></div>
-    ${row('sports', 'home', 'Sports Home')}
+    ${row('sports', 'dash', 'Sports Home')}
     ${row('sports/live', 'live', 'Live Events', live ? `<span class="sn-live">${live}</span>` : '')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
@@ -621,7 +623,7 @@ function closeAlt() {
 
 // ------------------------------------------------------------------ pages
 const PILLS: [string, string, string][] = [
-  ['sports', 'Sports Home', 'home'],
+  ['sports', 'Sports Home', 'dash'],
   ['sports/mine', 'My Sports', 'user'],
   ['sports/live', 'Live Betting', 'live'],
   ['sports/trending', 'Trending', 'fire'],
