@@ -105,7 +105,18 @@ const lobby: Record<string, Handler> = {
   myBets: (p, a) => p.myBets(HOUSE, String(a.playerId), Number(a.limit ?? 100)),
   myRound: (p, a) => p.myRound(HOUSE, String(a.playerId), String(a.roundId ?? '')),
   myTransactions: (p, a) => p.myTransactions(HOUSE, String(a.playerId), Number(a.limit ?? 200)),
-  register: (p, a, c) => p.registerPlayer(HOUSE, { email: String(a.email ?? ''), password: String(a.password ?? ''), affiliate: a.affiliate ? String(a.affiliate) : undefined, name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }, undefined, c.meta),
+  // sign-up: each attempt is kept on the visitor (Insights → Visitors), failures with the reason
+  register: async (p, a, c) => {
+    const email = String(a.email ?? '');
+    try {
+      const r = await p.registerPlayer(HOUSE, { email, password: String(a.password ?? ''), affiliate: a.affiliate ? String(a.affiliate) : undefined, name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined }, undefined, c.meta);
+      await p.visitSignupTry(c.meta, true, email).catch(() => undefined);
+      return r;
+    } catch (e) {
+      await p.visitSignupTry(c.meta, false, email, e instanceof Error ? e.message : 'failed').catch(() => undefined);
+      throw e;
+    }
+  },
   login: (p, a, c) => p.loginPlayer(HOUSE, String(a.email ?? ''), String(a.password ?? ''), a.code ? String(a.code) : undefined, c.meta),
   passkeyLoginOptions: (p, _a, c) => p.passkeyLoginOptions(c.meta),
   passkeyLogin: (p, a, c) => p.passkeyLogin(HOUSE, a.response, c.meta),
@@ -165,6 +176,7 @@ const lobby: Record<string, Handler> = {
   affPortal: (p, a) => p.affPortal(a.affToken, Number(a.days ?? 30)),
   affUpdate: (p, a) => p.affUpdate(a.affToken, (a.patch ?? {}) as never),
   visitStep: (p, a, c) => p.visitStep(c.meta, a.step),
+  visitPage: (p, a, c) => p.visitPage(c.meta, a.data),
   inbox: (p, a) => (a.playerId ? p.inbox(HOUSE, String(a.playerId), Number(a.since) || 0) : Promise.resolve({ rows: [] })),
   chatRain: (p, a) => p.chatRain(HOUSE, String(a.playerId), String(a.room ?? 'en'), Number(a.amountUsd ?? 0), Number(a.seats ?? 10)),
   sendTip: (p, a) => p.sendTip(HOUSE, String(a.playerId), String(a.to ?? ''), Number(a.amountUsd ?? 0)),
@@ -392,6 +404,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   deleteSpend: A('marketing:write', (p, a, c) => p.deleteSpend(String(a.id ?? ''), c.user!.email)),
   referralReport: A('read', (p) => p.referralReport()),
   sportsWaitlist: A('read', (p) => p.sportsWaitlist()),
+  visitorsList: A('read', (p, a) => p.visitorsList({ days: Number(a.days) || 7, show: a.show ? String(a.show) : undefined, q: a.q ? String(a.q) : undefined })),
   emailResults: A('read', (p, a) => p.emailResults({ days: Number(a.days) || 30, template: a.template ? String(a.template) : undefined })),
   saveLevelBoost: A('marketing:write', (p, a, c) => p.saveLevelBoost((a.boost ?? {}) as never, c.user!.email)),
   deleteLevelBoost: A('marketing:write', (p, a, c) => p.deleteLevelBoost(String(a.id ?? ''), c.user!.email)),

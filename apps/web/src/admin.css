@@ -2196,3 +2196,13 @@ body.bo .seg a.on { background: var(--lo-btn-h); }
 .sw-bars { display: flex; align-items: flex-end; gap: 4px; height: 120px; padding: 6px 2px 0; }
 .sw-bars i { flex: 1; min-width: 0; border-radius: 4px 4px 0 0; background: var(--acc, #7c3aed); opacity: 0.85; }
 .sw-bars i.z { background: rgba(255, 255, 255, 0.08); opacity: 1; }
+
+/* Insights → Visitors */
+.vs-q { min-width: 240px; margin-left: auto; }
+.vs-p { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px 4px 0; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); font-size: 12px; white-space: nowrap; }
+.vs-p b { color: var(--muted, #8b949e); font-weight: 600; }
+.vs-c { display: inline-block; margin: 0 4px 4px 0; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); font-size: 12px; }
+.vs-c.ok { background: rgba(67, 224, 127, 0.12); color: #6fe3a0; }
+.vs-c.warn { background: rgba(245, 180, 82, 0.12); color: #f5c06b; }
+.vs-c.bad { background: rgba(255, 107, 107, 0.12); color: #ff9a9a; }
+.vs-ref { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

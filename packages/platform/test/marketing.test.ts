@@ -163,5 +163,15 @@ describe('sports waitlist', () => {
     expect(wl.today).toBe(1);
     expect(wl.players[0]).toMatchObject({ id: `house:${ann}`, email: 'ann@raw.test' });
     expect(wl.byDay).toHaveLength(30);
+    // visitors: pages looked at, demo games, sign-up attempts (failures with the reason) — Insights → Visitors
+    await p.land({ device: 'v1', country: 'US' }, { source: 'x' });
+    await p.visitPage({ device: 'v1' }, { view: 'sports' });
+    await p.visitPage({ device: 'v1' }, { view: 'sports' });
+    await p.visitPage({ device: 'v1' }, { game: 'coinflip' });
+    await p.visitSignupTry({ device: 'v1' }, false, 'Ann@Raw.test', 'an account with that email already exists');
+    const vl = await p.visitorsList({ days: 7, show: 'failed' });
+    expect(vl.rows).toHaveLength(1);
+    expect(vl.rows[0]).toMatchObject({ country: 'US', failed: 1, triedEmails: ['ann@raw.test'], demoGames: ['coinflip'], pages: [{ page: 'sports', n: 2 }] });
+    expect(vl.totals.failed).toBe(1);
   });
 });

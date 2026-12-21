@@ -3906,6 +3906,8 @@ function renderContent() {
     else if (shownView) viewTrail = [...viewTrail.filter((v) => v !== state.view), shownView].slice(-12);
     shownView = state.view;
     crm('page.viewed', { view: state.view });
+    // signed out: what visitors look at (Insights → Visitors)
+    if (!signedIn()) void state.api?.call('lobby', 'visitPage', { data: { view: state.view } }).catch(() => undefined);
     queueMicrotask(() => ping());
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     document.querySelectorAll<HTMLElement>('[data-content], main').forEach((el) => (el.scrollTop = 0));
@@ -4616,7 +4618,10 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
   const g = byId(gameId);
   if (!g) return;
   crm('game.clicked', { gameId, mode, from: state.view });
-  if (mode === 'fun' && !signedIn()) visitStep('demo');
+  if (mode === 'fun' && !signedIn()) {
+    visitStep('demo');
+    void state.api?.call('lobby', 'visitPage', { data: { game: gameId } }).catch(() => undefined);
+  }
   const brk = breakEnds();
   if (brk > Date.now()) return void (REAL ? breakLock() : toast(`Games open again ${new Date(brk).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`, 'info', { title: 'You’re on a break' }));
   if (mini && innerWidth < 768) mini = false; // phones always get the full player

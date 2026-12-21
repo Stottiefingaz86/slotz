@@ -919,6 +919,12 @@ export interface Visitor {
   ftdAt?: number;
   realPlayAt?: number;
   playerId?: string;
+  /** what they looked at while signed out: page views by page, the last page, and the games they tried in demo */
+  pages?: Record<string, number>;
+  lastPage?: string;
+  demoGames?: string[];
+  /** every sign-up attempt, newest last (the last 10): the email tried, and why it failed */
+  signupTries?: { at: number; ok: boolean; email?: string; why?: string }[];
 }
 
 /**

@@ -829,6 +829,79 @@ export class Platform {
     });
     return { ok: true };
   }
+  /** a signed-out visitor looked at a page (or tried a game in demo): what they're doing, for Insights → Visitors */
+  async visitPage(meta: ReqMeta, data: unknown) {
+    const id = String(meta.device ?? '').replace(/[^\w-]/g, '').slice(0, 64);
+    if (!id) return { ok: false };
+    const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const view = String(d.view ?? '').replace(/[^\w:-]/g, '').slice(0, 40);
+    const game = String(d.game ?? '').replace(/[^\w-]/g, '').slice(0, 40);
+    if (!view && !game) return { ok: false };
+    await this.withLock('visit:' + id, async () => {
+      const v = await this.store.get('visitors', id);
+      if (!v) return;
+      if (view) {
+        v.pages = v.pages ?? {};
+        if (v.pages[view] != null || Object.keys(v.pages).length < 40) v.pages[view] = (v.pages[view] ?? 0) + 1;
+        v.lastPage = view;
+      }
+      if (game) v.demoGames = [...new Set([...(v.demoGames ?? []), game])].slice(-10);
+      v.lastAt = this.now();
+      await this.store.put('visitors', v);
+    });
+    return { ok: true };
+  }
+  /** a sign-up attempt from this browser: kept on the visitor (the last 10), failures with the reason */
+  async visitSignupTry(meta: ReqMeta, ok: boolean, email: string, why?: string) {
+    const id = String(meta.device ?? '').replace(/[^\w-]/g, '').slice(0, 64);
+    if (!id) return;
+    await this.withLock('visit:' + id, async () => {
+      const now = this.now();
+      const v = (await this.store.get('visitors', id)) ?? { id, firstAt: now, lastAt: now, visits: 1, source: 'direct' };
+      v.signupTries = [...(v.signupTries ?? []), { at: now, ok, email: email.trim().toLowerCase().slice(0, 120) || undefined, ...(why ? { why: why.slice(0, 120) } : {}) }].slice(-10);
+      v.registerOpenAt = v.registerOpenAt ?? now;
+      v.lastAt = now;
+      await this.store.put('visitors', v);
+    });
+  }
+  /** back office, Insights → Visitors: every browser seen in the period (signed out or not), newest first: where they
+   *  are, their device, where they came from, what they looked at, and how far they got (sign-up attempts included) */
+  async visitorsList(opts: { days?: number; show?: string; q?: string } = {}) {
+    const now = this.now();
+    const days = Math.max(1, Math.min(90, Number(opts.days) || 7));
+    const since = now - days * 86_400_000;
+    const all = ((await this.store.list('visitors', { limit: 2_000_000 })) as Visitor[]).filter((v) => v.lastAt >= since);
+    const players = new Map(((await this.store.list('players', { limit: 1_000_000 })) as Player[]).map((p) => [p.id, p]));
+    const profs = new Map(((await this.store.list('profiles', { limit: 200_000 })) as PlayerProfile[]).map((x) => [x.id, x]));
+    const rows = all.map((v) => {
+      const p = v.playerId ? players.get(v.playerId) : undefined;
+      const tries = v.signupTries ?? [];
+      const failed = tries.filter((t) => !t.ok);
+      const pages = Object.entries(v.pages ?? {}).sort((a, b) => b[1] - a[1]);
+      return {
+        id: v.id, firstAt: v.firstAt, lastAt: v.lastAt, visits: v.visits, country: v.country ?? null, device: v.device ?? null,
+        source: v.source, campaign: v.campaign ?? null, referrer: v.referrer ?? null, landing: v.landing ?? null,
+        pages: pages.slice(0, 6).map(([k, n]) => ({ page: k, n })), pageViews: pages.reduce((n, [, c]) => n + c, 0), lastPage: v.lastPage ?? null,
+        demoGames: v.demoGames ?? [], demo: !!v.demoAt, registerOpen: !!v.registerOpenAt,
+        tries: tries.length, failed: failed.length, lastFail: failed.length ? failed[failed.length - 1]! : null, triedEmails: [...new Set(tries.map((t) => t.email).filter(Boolean))] as string[],
+        signedUp: !!v.signupAt, player: p ? { id: p.id, name: p.name ?? p.externalId, verified: !!p.verified } : null,
+        deposited: !!(p && profs.get(p.id)?.deposits.firstAt),
+      };
+    });
+    const totals = {
+      visitors: rows.length, newVisitors: rows.filter((r) => r.firstAt >= since).length, countries: new Set(rows.map((r) => r.country).filter(Boolean)).size,
+      tried: rows.filter((r) => r.tries || r.registerOpen).length, failed: rows.filter((r) => r.failed && !r.signedUp).length,
+      signedUp: rows.filter((r) => r.signedUp).length, unconfirmed: rows.filter((r) => r.player && !r.player.verified).length,
+    };
+    const q = String(opts.q ?? '').trim().toLowerCase();
+    const show = String(opts.show ?? 'all');
+    const list = rows
+      .filter((r) => show === 'tried' ? r.tries > 0 || r.registerOpen : show === 'failed' ? r.failed > 0 && !r.signedUp : show === 'signed' ? r.signedUp : show === 'browsing' ? !r.signedUp && !r.tries : true)
+      .filter((r) => !q || [r.country, r.source, r.campaign, r.player?.name, ...r.triedEmails].some((x) => x && String(x).toLowerCase().includes(q)))
+      .sort((a, b) => b.lastAt - a.lastAt)
+      .slice(0, 500);
+    return { days, totals, rows: list };
+  }
   /** a visitor's step on the way in (played a demo round, opened sign-up); only the first time counts */
   async visitStep(meta: ReqMeta, step: unknown) {
     const key = step === 'demo' ? 'demoAt' : step === 'register' ? 'registerOpenAt' : null;

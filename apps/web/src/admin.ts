@@ -147,7 +147,7 @@ type Area = { id: string; label: string; icon: string; blurb: string; pages: [st
  */
 const AREAS: Area[] = [
   { id: 'home', label: 'Overview', icon: 'dashboard', blurb: 'Revenue, players and games', pages: [['dashboard', 'Snapshot', 'dashboard'], ['alerts', 'Alerts', 'bell'], ['live', 'Live now', 'pulse'], ['reports', 'Daily reports', 'reports']] },
-  { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['breakdown', 'Breakdown', 'par'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['audience', 'Audience', 'device'], ['bigeo', 'Countries', 'globe']] },
+  { id: 'bi', label: 'Insights', icon: 'reports', blurb: 'The whole business in depth: revenue, hold, player experience, devices and countries', pages: [['performance', 'Performance', 'reports'], ['breakdown', 'Breakdown', 'par'], ['cx', 'Player experience', 'smile'], ['retention', 'Retention', 'players'], ['audience', 'Audience', 'device'], ['visitors', 'Visitors', 'players'], ['bigeo', 'Countries', 'globe']] },
   { id: 'players', label: 'Player 360', icon: 'players', blurb: 'Find a player and everything about them: account, money, bets, security', pages: [['players', 'Players', 'players'], ['risk', 'Risk & safety', 'shield'], ['rounds', 'Bets', 'rounds'], ['events', 'Activity', 'pulse'], ['chatsafety', 'Chat safety', 'shield']] },
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
@@ -872,6 +872,62 @@ async function rafPage() {
     <div class="card"><div class="card-h"><h2>Latest friends</h2></div>
       ${r.friends.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Friend</th><th>Referred by</th><th>Joined</th><th class="r">Deposits</th><th class="r">Casino profit</th><th>Last seen</th></tr></thead><tbody>${r.friends.map((f) => `<tr><td>${who(f.id, f.name)}</td><td>${who(f.referrer, f.referrerName)}</td><td class="nowrap muted">${dateTime(f.joinedAt)}</td><td class="r num">${f.deposited ? usd(f.depositsUsd * M, true) : '<span class="muted">Not yet</span>'}</td><td class="r num">${signedUsd(f.ngrUsd)}</td><td class="nowrap muted">${f.lastSeenAt ? ago(f.lastSeenAt) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No referred friends yet.</div>'}
     </div>`);
+}
+
+// ---------------------------------------------------------------- Insights → Visitors
+/** every browser seen: where they are, what they did, how far they got; sign-up attempts and why they failed */
+let vsDays = 7;
+let vsShow = 'all';
+let vsQ = '';
+async function visitorsPage() {
+  title('Visitors');
+  type Row = { id: string; firstAt: number; lastAt: number; visits: number; country: string | null; device: string | null; source: string; campaign: string | null; referrer: string | null; landing: string | null;
+    pages: { page: string; n: number }[]; pageViews: number; lastPage: string | null; demoGames: string[]; demo: boolean; registerOpen: boolean;
+    tries: number; failed: number; lastFail: { at: number; email?: string; why?: string } | null; triedEmails: string[]; signedUp: boolean; player: { id: string; name: string; verified: boolean } | null; deposited: boolean };
+  const r = await call<{ days: number; totals: { visitors: number; newVisitors: number; countries: number; tried: number; failed: number; signedUp: number; unconfirmed: number }; rows: Row[] }>('visitorsList', { days: vsDays, show: vsShow, q: vsQ });
+  const t = r.totals;
+  const PAGE: Record<string, string> = { start: 'Home', home: 'Casino', promos: 'Promotions', sports: 'Sports', vip: 'VIP', raffle: 'Raffle', refer: 'Refer', tournaments: 'Tournaments', packs: 'Packs', originals: 'Originals', slots: 'Slots', scratch: 'Scratch' };
+  const pg = (k: string) => PAGE[k] ?? k.replace(/^guide-/, 'Guide: ').replace(/-/g, ' ');
+  const gname = (id: string) => games.find((g) => g.id === id)?.name ?? id;
+  const src = (x: Row) => esc(x.source === 'direct' ? 'Direct' : x.source.replace(/^affiliate:/, 'Affiliate: ').replace(/^campaign:/, 'Campaign: ').replace(/^refer-a-friend$/, 'Refer-A-Friend')) + (x.campaign ? ` <span class="muted">· ${esc(x.campaign)}</span>` : '');
+  const journey = (x: Row) => {
+    const c: string[] = [];
+    if (x.demo) c.push(`<span class="vs-c">Demo${x.demoGames.length ? `: ${esc(x.demoGames.slice(-2).map(gname).join(', '))}` : ''}</span>`);
+    if (x.registerOpen && !x.tries) c.push('<span class="vs-c">Opened sign-up</span>');
+    if (x.failed) c.push(`<span class="vs-c bad" title="${esc(x.lastFail?.why ?? '')}">${x.failed} failed sign-up${x.failed === 1 ? '' : 's'}${x.lastFail?.why ? `: ${esc(x.lastFail.why)}` : ''}</span>`);
+    if (x.player) c.push(x.player.verified ? '<span class="vs-c ok">Signed up</span>' : '<span class="vs-c warn">Didn’t confirm their email</span>');
+    if (x.deposited) c.push('<span class="vs-c ok">Deposited</span>');
+    return c.join('') || '<span class="muted">Browsing</span>';
+  };
+  const SHOW: [string, string][] = [['all', 'Everyone'], ['browsing', 'Just browsing'], ['tried', 'Tried to sign up'], ['failed', 'Sign-up failed'], ['signed', 'Signed up']];
+  page(`
+    <div class="page-h"><p class="muted">Every browser that visited, signed out or in: where they are, how they found us, what they looked at, and how far they got. Sign-up attempts are kept with the email tried and why it failed, so support can help.</p></div>
+    <div class="toolbar"><div class="seg">${[1, 7, 30].map((d) => `<button type="button" data-vsd="${d}" class="${d === vsDays ? 'on' : ''}">${d === 1 ? 'Today' : `${d} days`}</button>`).join('')}</div>
+      <div class="seg">${SHOW.map(([k, l]) => `<button type="button" data-vss="${k}" class="${k === vsShow ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <input class="in vs-q" data-vsq placeholder="Country, source, player or email" value="${esc(vsQ)}"></div>
+    <section class="kpis four">
+      <div class="kpi"><span>Visitors</span><b>${num(t.visitors)}</b><span class="delta muted">${num(t.newVisitors)} new · ${num(t.countries)} countr${t.countries === 1 ? 'y' : 'ies'}</span></div>
+      <div class="kpi"><span>Tried to sign up</span><b>${num(t.tried)}</b><span class="delta muted">${rate(t.tried, t.visitors)} of visitors</span></div>
+      <div class="kpi"><span>Sign-up failed</span><b class="${t.failed ? 'neg' : ''}">${num(t.failed)}</b><span class="delta muted">and never got in</span></div>
+      <div class="kpi"><span>Signed up</span><b>${num(t.signedUp)}</b><span class="delta muted">${t.unconfirmed ? `${num(t.unconfirmed)} didn’t confirm their email` : 'all confirmed'}</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Visitors</h2><span class="muted small">Latest first${r.rows.length >= 500 ? ' · the latest 500' : ''}</span></div>
+      ${r.rows.length ? `<table class="tbl" data-paged="25"><thead><tr><th>Last seen</th><th>Where</th><th>Came from</th><th class="r">Visits</th><th>Looked at</th><th>How far they got</th><th>Player</th></tr></thead><tbody>${r.rows.map((x) => `<tr>
+        <td class="nowrap muted" title="First seen ${esc(dateTime(x.firstAt))}">${ago(x.lastAt)}</td>
+        <td class="nowrap">${x.country ? `${flagOf(x.country)} ${esc(countryName(x.country))}` : '<span class="muted">Unknown</span>'}${x.device ? ` <span class="muted">· ${esc(x.device)}</span>` : ''}</td>
+        <td>${src(x)}${x.referrer ? `<div class="muted small vs-ref">${esc(x.referrer)}</div>` : ''}</td>
+        <td class="r num">${num(x.visits)}</td>
+        <td>${x.pages.length ? x.pages.slice(0, 4).map((p) => `<span class="vs-p">${esc(pg(p.page))}${p.n > 1 ? ` <b>${p.n}</b>` : ''}</span>`).join('') : '<span class="muted">—</span>'}</td>
+        <td>${journey(x)}${x.triedEmails.length && !x.player ? `<div class="muted small">Tried: ${esc(x.triedEmails.join(', '))}</div>` : ''}</td>
+        <td>${x.player ? `<a href="#/players/${encodeURIComponent(x.player.id)}"><b>${esc(x.player.name)}</b></a>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No visitors match.</div>'}
+    </div>`);
+  $$('[data-vsd]').forEach((b) => b.addEventListener('click', () => ((vsDays = Number(b.dataset.vsd)), void visitorsPage())));
+  $$('[data-vss]').forEach((b) => b.addEventListener('click', () => ((vsShow = b.dataset.vss!), void visitorsPage())));
+  let qt = 0;
+  document.querySelector<HTMLInputElement>('[data-vsq]')?.addEventListener('input', (e) => {
+    clearTimeout(qt);
+    qt = window.setTimeout(() => ((vsQ = (e.target as HTMLInputElement).value), void visitorsPage().then(() => { const i = document.querySelector<HTMLInputElement>('[data-vsq]'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); })), 400);
+  });
 }
 
 // ---------------------------------------------------------------- Sports → Waitlist
@@ -2420,6 +2476,7 @@ async function route() {
     else if (page === 'traffic') await trafficPage();
     else if (page === 'raf') await rafPage();
     else if (page === 'sportswait') await sportsWaitPage();
+    else if (page === 'visitors') await visitorsPage();
     else if (page === 'promocodes') await promoCodesPage();
     else if (page === 'rain') await rainPage();
     else if (page === 'raffle') await rafflePage();
