@@ -966,9 +966,9 @@ function chanceCard(f: FeedFixture, history: FeedHistory[] | undefined) {
       return `<div class="sb-l2">${swatch(f, i, f.chance)}<small>${c.esc(n)}</small><b>${pctOf(now)}</b>${Math.abs(mv) >= 0.1 ? `<em class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '↗' : '↘'} ${Math.abs(mv).toFixed(1)}</em>` : ''}</div>`;
     })
     .join('');
-  return `<section class="sb-cc2" data-sb-cc="${c.esc(f.id)}"><div class="sb-leg2">${leg}</div>
-    <div class="sb-chart sb-bigch" data-sb-chart="${c.esc(f.id)}">${history ? chartSvg(f, h) : ''}</div><div class="sb-bets" data-sb-bets aria-hidden="true"></div>
-    <footer><span class="sb-ccn">${f.status === 'live' ? 'Prices move with every wager' : 'Prices before the start'}</span><nav class="sb-rng">${(['1H', '6H', '1D', 'ALL'] as const).map((r) => `<button type="button" class="${r === evRange ? 'on' : ''}" data-sb-rng="${r}">${r}</button>`).join('')}</nav></footer></section>`;
+  return `<section class="sb-cc2${chartShut ? ' shut' : ''}" data-sb-cc="${c.esc(f.id)}"><div class="sb-leg2">${leg}<button type="button" class="sb-cct" data-sb-cct aria-label="${chartShut ? 'Show the chart' : 'Hide the chart'}">${c.svg('chev', 'ic')}</button></div>
+    <div class="fold"><div class="fold-in"><div class="sb-chart sb-bigch" data-sb-chart="${c.esc(f.id)}">${history ? chartSvg(f, h) : ''}</div><div class="sb-bets" data-sb-bets aria-hidden="true"></div>
+    <footer><span class="sb-ccn">${f.status === 'live' ? 'Prices move with every wager' : 'Prices before the start'}</span><nav class="sb-rng">${(['1H', '6H', '1D', 'ALL'] as const).map((r) => `<button type="button" class="${r === evRange ? 'on' : ''}" data-sb-rng="${r}">${r}</button>`).join('')}</nav></footer></div></div></section>`;
 }
 /** bets rising up the chart: each a "+ $25" in its side's line, drifting up and fading (the board's sim until our own bets flow) */
 const f2 = (f: FeedFixture, i: number) => (i === 0 ? f.home.color : f.sport === 'soccer' && i === 1 ? '#8b949e' : f.away.color);
@@ -1968,6 +1968,8 @@ function myBetsPage() {
 const accOpen = new Set<string>(['trk']);
 const accify = (html: string, key: string) => html.replace('<section class="sb-rc', `<section data-acc="${key}" class="${accOpen.has(key) ? 'acc-open ' : ''}sb-rc`);
 let evGroup = 'all';
+/** the game page's chance chart can be folded away; it stays folded on this device until opened again */
+let chartShut = keep.get<boolean>('chartShut', false);
 /** market tabs: show fades where there's more, turn the mouse wheel sideways, let a mouse drag them */
 function tabEdges(n: HTMLElement) {
   n.classList.toggle('more-l', n.scrollLeft > 2);
@@ -2547,6 +2549,15 @@ export function initSports(ctx: SportsCtx) {
       sbSet.odds = om.dataset.sbOddsmode as OddsMode;
       saveSet();
       document.querySelectorAll('[data-sb-oddsmode]').forEach((l) => l.classList.toggle('on', l === om));
+      return;
+    }
+    const cct = t.closest<HTMLElement>('[data-sb-cct]');
+    if (cct) {
+      chartShut = !chartShut;
+      keep.set('chartShut', chartShut);
+      const sec = cct.closest<HTMLElement>('.sb-cc2')!;
+      sec.classList.toggle('shut', chartShut);
+      cct.setAttribute('aria-label', chartShut ? 'Show the chart' : 'Hide the chart');
       return;
     }
     const fh = t.closest<HTMLElement>('[data-fold] > header');

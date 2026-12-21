@@ -2160,3 +2160,22 @@ body.rail .sb-nsub { display: none; }
 .sb-mm .ic { flex: none; width: 24px; height: 24px; padding: 5px; border-radius: 999px; transition: background-color .15s, transform .2s, color .15s; }
 .sb-mm:hover .ic, .sb-mini:hover .sb-mm .ic { background: rgba(255, 255, 255, .1); color: var(--text); transform: translateX(2px); }
 @media (prefers-reduced-motion: reduce) { .sb-mini:hover { transform: none; } }
+.sb-rail .sb-trk .sb-trk-f, .sb-rail .sb-trk .sb-stream { width: 100%; }
+/* phones: every section on the game page is the full width (the desktop grid's align-items: start made each one only as wide as its content) */
+@media (max-width: 767px) {
+  .sb-ev { align-items: stretch !important; }
+  .sb-ev > .sb-evm > *, .sb-ev > .sb-rail > * { width: auto; max-width: none; min-width: 0; align-self: stretch; }
+  .sb-evw { min-width: 0; }
+  .sb-evw > .sb-evv { width: 100%; max-width: 100%; }
+}
+.sb-rail .sb-trk .sb-trk-f { max-width: none !important; }
+/* the chance chart folds away: a chevron by the percentages; folded, only the percentages stay */
+.sb-leg2 { align-items: flex-start; }
+.sb-cct { margin-left: auto; align-self: flex-start; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .06); color: var(--muted); cursor: pointer; transition: background-color .15s, color .15s; }
+.sb-cct:hover { background: rgba(255, 255, 255, .1); color: var(--text); }
+.sb-cct .ic { width: 16px; height: 16px; transform: rotate(-90deg); transition: transform .25s; }
+.sb-cc2.shut .sb-cct .ic { transform: rotate(90deg); }
+.sb-cc2 > .fold > .fold-in { display: flex; flex-direction: column; gap: 14px; }
+.sb-cc2.shut > .fold { grid-template-rows: 0fr; opacity: 0; }
+.sb-cc2.shut { gap: 0; }
+.sb-cc2 .sb-cct { position: absolute; top: 16px; right: 16px; margin: 0; z-index: 2; } .sb-cc2 .sb-leg2 { padding-right: 44px; }

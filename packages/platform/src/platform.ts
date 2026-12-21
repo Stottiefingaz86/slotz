@@ -95,6 +95,8 @@ import {
   type Player,
   type Role,
   type Round,
+  type SportsBet,
+  type SportsLeg,
   type SeedPair,
   type Session,
   type LaunchClient,
@@ -105,7 +107,8 @@ import {
 } from './types.js';
 import { InternalWallet, type Wallet, type WalletCall } from './wallet.js';
 import type { CrashState } from './types.js';
-import { SimFeed, LEAGUES as SPORT_LEAGUES, SPORTS as SPORT_LIST, type FeedFixture } from './sportsSim.js';
+import { SimFeed, LEAGUES as SPORT_LEAGUES, SPORTS as SPORT_LIST, settlePick, type FeedFixture } from './sportsSim.js';
+import { cashValueOf, legsDec, parlayDecOf } from './sportsPricing.js';
 
 export interface PlatformDeps {
   store: Store;
@@ -234,6 +237,8 @@ const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.gr
 /** Events an operator can subscribe a webhook to: the round server's, then the CRM's player events */
 export const WEBHOOK_EVENTS: string[] = [...RGS_EVENTS, ...Object.keys(EVENT_TYPES).filter((e) => !RGS_EVENTS.includes(e))];
 const extId = (playerId: string) => playerId.split(':').slice(1).join(':');
+/** a sports bet's round: not a game in the catalogue, its money moves like one */
+export const SPORTS_GAME_ID = 'sports';
 export type JobName = (typeof JOBS)[number];
 /** what the server's email service is given, and what it reports back (nothing, from older mailers, counts as sent) */
 export interface MailExtra {
@@ -2986,7 +2991,8 @@ export class Platform {
   private simFeed?: SimFeed;
   /** the feed the board reads: the simulation until OpticOdds is connected */
   private sportsFeedNow() {
-    return (this.simFeed ??= new SimFeed(() => this.now()));
+    // showcase: one game in each main league is always in play, so the demo always has live betting to try
+    return (this.simFeed ??= new SimFeed(() => this.now(), { showcase: true }));
   }
   /** the whole board: sports and leagues with how many games each has, and every game in the next week */
   async sportsBoard(opts: { hours?: number } = {}) {
@@ -3008,6 +3014,223 @@ export class Platform {
     const f = this.sportsFeedNow().fixture(String(id ?? '').slice(0, 80));
     if (!f) throw new PlatformError('NOT_FOUND', 'that game is not on the board');
     return { now: this.now(), fixture: f, history: this.sportsFeedNow().history(f.id), detail: this.sportsFeedNow().detail(f.id) };
+  }
+  // ---------------------------------------------------------------- sportsbook: bets on the real wallet
+  // Sports is closed on the live site. The demo (behind a PIN on the Coming soon page) lets sports test accounts bet
+  // their real balance on the simulated feed. A bet's money moves through a round (game id `sports`) and the ledger,
+  // like any casino bet, so it counts toward the Daily Race, raffle, VIP progress, missions and rakeback.
+  /** the one player who may bet real balance on sports: a test account (made in the back office or switched on) */
+  private sportsMayBet(p: Player) {
+    return !!(p.test || p.sportsTest);
+  }
+  private sportsLegKey = (l: { fid: string; mid: string; side: string }) => `${l.fid}|${l.mid}:${l.side}`;
+  /** what the betslip shows for a bet: money in the bet's currency units */
+  private sportsPublic(b: SportsBet) {
+    return {
+      id: b.id, at: b.createdAt, currency: b.currency, stake: b.stake / MICRO, dec: b.dec, boost: b.boost, status: b.status, settledAt: b.settledAt, paid: b.paid / MICRO,
+      legs: b.legs.map((l) => ({ ...l, key: this.sportsLegKey(l) })),
+      results: b.results,
+    };
+  }
+  /** can this player bet real balance on sports (the demo asks before it shows a real balance) */
+  async sportsAccess(operatorId: string, externalId: string) {
+    const p = await this.store.get('players', `${operatorId}:${externalId}`);
+    return { real: !!p?.email && this.sportsMayBet(p) };
+  }
+  /**
+   * Place a sports bet: every leg is priced again from the feed now. A price that moved is taken or refused by the
+   * player's setting (accept: never, higher, any); refused, nothing is placed and the new prices come back.
+   */
+  async sportsPlace(operatorId: string, externalId: string, a: { currency?: string; stake?: number; accept?: string; legs?: { fid?: string; mid?: string; side?: string; price?: number }[] }) {
+    const op = await this.operator(operatorId);
+    if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
+    const pid = `${operatorId}:${externalId}`;
+    const p0 = await this.player(pid);
+    if (!p0.email) throw new PlatformError('UNAUTHORIZED', 'Sign in to bet');
+    if (!this.sportsMayBet(p0)) throw new PlatformError('FORBIDDEN', 'Sports betting opens soon');
+    if (p0.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    const currency = String(a.currency ?? 'USDT');
+    if (!op.currencies.includes(currency)) throw new PlatformError('BAD_REQUEST', 'currency not available');
+    const raw = Array.isArray(a.legs) ? a.legs.slice(0, 13) : [];
+    if (!raw.length) throw new PlatformError('BAD_REQUEST', 'Add a pick first');
+    if (raw.length > 12) throw new PlatformError('BAD_REQUEST', 'A parlay can have up to 12 legs');
+    const stake = Math.round(Number(a.stake) * MICRO);
+    if (!(stake > 0)) throw new PlatformError('BAD_REQUEST', 'Enter a stake');
+    const fx = (await this.settings()).fxToUsd[currency] ?? 1;
+    const stakeUsd = stake * fx;
+    if (stakeUsd < op.limits.minBet * 0.98 || stakeUsd > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'stake outside limits');
+    const accept = a.accept === 'any' || a.accept === 'never' ? a.accept : 'higher';
+    const feed = this.sportsFeedNow();
+    const legs: SportsLeg[] = [];
+    const changed: { fid: string; mid: string; side: string; price: number }[] = [];
+    const seen = new Set<string>();
+    for (const r of raw) {
+      const fid = String(r.fid ?? ''), mid = String(r.mid ?? ''), side = String(r.side ?? '');
+      const f = feed.fixture(fid);
+      if (!f) throw new PlatformError('BAD_REQUEST', 'That game is no longer on the board');
+      if (f.status === 'final') throw new PlatformError('BAD_REQUEST', `${f.away.name} v ${f.home.name} has finished`);
+      const m = f.markets.find((x) => x.id === mid);
+      const o = m?.outcomes.find((x) => x.id === `${mid}:${side}`);
+      if (!m || !o) throw new PlatformError('BAD_REQUEST', 'That price is no longer offered');
+      if (m.suspended) throw new PlatformError('BAD_REQUEST', 'A price is paused for a moment. Try again in a few seconds');
+      if (seen.has(`${fid}|${mid}`)) throw new PlatformError('BAD_REQUEST', 'Two picks from one market can’t go in the same bet');
+      seen.add(`${fid}|${mid}`);
+      const asked = Number(r.price);
+      if (o.price !== asked && !(accept === 'any' || (accept === 'higher' && o.price > asked))) changed.push({ fid, mid, side, price: o.price });
+      const lg = SPORT_LEAGUES.find((l) => l.id === f.league);
+      legs.push({ fid, mid, side, line: o.line, price: o.price, label: o.label, market: m.name, match: `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start });
+    }
+    if (changed.length) return { placed: false as const, changed };
+    const { dec, boost } = parlayDecOf(legs);
+    return this.withLock('sports:' + pid, async () => {
+      const p = await this.player(pid);
+      const round: Round = {
+        id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: 'sports', gameId: SPORTS_GAME_ID, mode: 'base', playMode: 'real', currency,
+        bet: stake, stake, win: 0, payoutX: 0, bookId: 0, rtpVariant: '', serverSeedHash: '', clientSeed: '', nonce: 0, ticket: 0, status: 'open', tags: ['sports', legs.length > 1 ? 'parlay' : 'single'], createdAt: this.now(),
+      };
+      await this.store.put('rounds', round);
+      const w = this.wallet(op);
+      const betCall: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: SPORTS_GAME_ID, sessionId: 'sports', currency, amount: stake, type: 'bet' };
+      let balance: Micros;
+      try {
+        balance = await w.debit(op, p, betCall);
+        await this.tx(betCall, op, p, 'ok', balance);
+      } catch (e) {
+        const code = e instanceof PlatformError ? e.code : 'WALLET_ERROR';
+        await this.tx(betCall, op, p, 'failed', undefined, code);
+        if (code === 'WALLET_ERROR') {
+          const rb: WalletCall = { ...betCall, txId: `${round.id}:rb`, type: 'rollback', refTxId: betCall.txId };
+          try {
+            await this.tx(rb, op, p, 'ok', await w.rollback(op, p, rb));
+          } catch {
+            await this.tx(rb, op, p, 'pending');
+          }
+          round.status = 'rolledBack';
+        } else round.status = 'failed';
+        round.error = code;
+        await this.store.put('rounds', round);
+        throw e;
+      }
+      round.status = 'debited';
+      await this.store.put('rounds', round);
+      const bet: SportsBet = { id: 'sb_' + randomHex(10), operatorId: op.id, playerId: p.id, roundId: round.id, currency, stake, legs, dec: Math.round(dec * 10_000) / 10_000, boost: boost > 1 ? boost : undefined, status: 'open', results: {}, paid: 0, createdAt: this.now() };
+      await this.store.put('sportsBets', bet);
+      await this.audit(`player:${p.id}`, 'sports.bet', bet.id, { stake: stake / MICRO, currency, legs: legs.length, dec: bet.dec });
+      return { placed: true as const, bet: this.sportsPublic(bet), balance };
+    });
+  }
+  /** close a sports bet's round: pay what's due (nothing on a loss) and let races, VIP and missions count it */
+  private async sportsClose(b: SportsBet, status: SportsBet['status'], pay: Micros) {
+    const op = await this.operator(b.operatorId);
+    const p = await this.player(b.playerId);
+    const round = await this.store.get('rounds', b.roundId);
+    if (!round || round.status !== 'debited') return null;
+    let balance: Micros | undefined;
+    if (pay > 0) {
+      const winCall: WalletCall = { txId: `${round.id}:win`, roundId: round.id, gameId: SPORTS_GAME_ID, sessionId: 'sports', currency: b.currency, amount: pay, type: 'win' };
+      try {
+        balance = await this.wallet(op).credit(op, p, winCall);
+        await this.tx(winCall, op, p, 'ok', balance);
+      } catch (e) {
+        // the retry job pays it when the wallet answers, and closes the round then
+        await this.tx(winCall, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
+        await this.store.put('rounds', { ...round, win: pay, payoutX: pay / round.stake, error: 'WIN_PENDING' });
+        await this.store.put('sportsBets', { ...b, status, paid: pay, settledAt: this.now() });
+        return null;
+      }
+    }
+    const closed: Round = { ...round, win: pay, payoutX: Math.round((pay / round.stake) * 10_000) / 10_000, status: 'closed', closedAt: this.now() };
+    await this.store.put('rounds', closed);
+    await this.store.put('sportsBets', { ...b, status, paid: pay, settledAt: this.now() });
+    for (const l of this.listeners) l({ type: 'round', round: closed });
+    return balance ?? null;
+  }
+  /** settle what has finished: a lost leg loses the bet; every leg in, it pays (pushed legs drop out of the price) */
+  private async sportsSettleOne(b0: SportsBet) {
+    return this.withLock('sports:' + b0.playerId, async () => {
+      const b = await this.store.get('sportsBets', b0.id);
+      if (!b || b.status !== 'open') return false;
+      const feed = this.sportsFeedNow();
+      const results = { ...b.results };
+      for (const l of b.legs) {
+        const k = this.sportsLegKey(l);
+        if (results[k]) continue;
+        const f = feed.fixture(l.fid);
+        if (!f || f.status !== 'final') continue;
+        const r = settlePick(f, l.mid, l.side, l.line);
+        if (r) results[k] = r;
+      }
+      const rs = b.legs.map((l) => results[this.sportsLegKey(l)]);
+      const next = { ...b, results };
+      if (rs.includes('lost')) await this.sportsClose(next, 'lost', 0);
+      else if (rs.every(Boolean)) {
+        const live = b.legs.filter((l) => results[this.sportsLegKey(l)] !== 'push');
+        if (!live.length) await this.sportsClose(next, 'push', b.stake);
+        else {
+          const d = 1 + (legsDec(live) - 1) * (b.boost ?? 1);
+          await this.sportsClose(next, 'won', Math.round(b.stake * d));
+        }
+      } else {
+        if (Object.keys(results).length !== Object.keys(b.results).length) await this.store.put('sportsBets', next);
+        return false;
+      }
+      return true;
+    });
+  }
+  /** the server's sweep: settle every open sports bet whose games are over (run on a timer, and when a player looks) */
+  async sportsSettle() {
+    const open = (await this.store.list('sportsBets', { where: { status: 'open' } as Partial<SportsBet>, limit: 1000, desc: false })) as SportsBet[];
+    let settled = 0;
+    for (const b of open) if (await this.sportsSettleOne(b).catch(() => false)) settled++;
+    return { open: open.length - settled, settled };
+  }
+  /** a player's sports bets, newest first, after settling any that are due */
+  async sportsMyBets(operatorId: string, externalId: string) {
+    const pid = `${operatorId}:${externalId}`;
+    const mine = (await this.store.list('sportsBets', { where: { playerId: pid } as Partial<SportsBet>, limit: 500 })) as SportsBet[];
+    for (const b of mine) if (b.status === 'open') await this.sportsSettleOne(b).catch(() => false);
+    const now = (await this.store.list('sportsBets', { where: { playerId: pid } as Partial<SportsBet>, limit: 500 })) as SportsBet[];
+    return now.sort((x, y) => y.createdAt - x.createdAt).map((b) => this.sportsPublic(b));
+  }
+  /** what cash out pays for an open bet now, or null when it can't be cashed out (a price paused, a game over) */
+  private sportsCashNow(b: SportsBet) {
+    const feed = this.sportsFeedNow();
+    const now: number[] = [];
+    for (const l of b.legs) {
+      const r = b.results[this.sportsLegKey(l)];
+      if (r === 'lost') return null;
+      if (r) continue;
+      const f = feed.fixture(l.fid);
+      const m = f?.markets.find((x) => x.id === l.mid);
+      const o = m?.outcomes.find((x) => x.id === `${l.mid}:${l.side}`);
+      if (!f || !m || !o || m.suspended || f.status === 'final') return null;
+      now.push(o.price);
+    }
+    return cashValueOf(b.stake / MICRO, b.dec, now);
+  }
+  /** cash out at today's value; if it moved more than a cent from what the player saw, the new value comes back instead */
+  async sportsCashout(operatorId: string, externalId: string, betId: string, seen: number) {
+    const pid = `${operatorId}:${externalId}`;
+    const p = await this.player(pid);
+    if (!this.sportsMayBet(p)) throw new PlatformError('FORBIDDEN', 'Sports betting opens soon');
+    return this.withLock('sports:' + pid, async () => {
+      const b = await this.store.get('sportsBets', String(betId));
+      if (!b || b.playerId !== pid) throw new PlatformError('NOT_FOUND', 'bet');
+      if (b.status !== 'open') throw new PlatformError('BAD_REQUEST', 'That bet has already settled');
+      const value = this.sportsCashNow(b);
+      if (value === null) throw new PlatformError('BAD_REQUEST', 'Cash out is paused for a moment');
+      if (Math.abs(value - Number(seen)) > 0.01) return { cashed: false as const, value };
+      const balance = await this.sportsClose(b, 'cashout', Math.round(value * MICRO));
+      const after = (await this.store.get('sportsBets', b.id))!;
+      return { cashed: true as const, bet: this.sportsPublic(after), balance };
+    });
+  }
+  /** back office: let a player bet real balance in the sports demo, or stop them (players:write, audited) */
+  async setSportsTest(id: string, on: boolean, actor: string) {
+    const p = await this.player(id);
+    await this.store.put('players', { ...p, sportsTest: on || undefined });
+    await this.audit(actor, on ? 'player.sportsTestOn' : 'player.sportsTestOff', id, {});
+    return { sportsTest: on };
   }
   /** back office, Sports → Waitlist: who asked to hear when Sports opens, newest first, and sign-ups per day (30 days) */
   async sportsWaitlist() {
