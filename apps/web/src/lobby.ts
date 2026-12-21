@@ -1929,6 +1929,8 @@ const SP_SPORTS: [icon: string, name: string, hue: string][] = [
   ['football', 'Football', '#f59e0b'], ['sports', 'Basketball', '#fb923c'], ['baseball', 'Baseball', '#fca5a5'], ['hockey', 'Hockey', '#7dd3fc'], ['soccer', 'Soccer', '#34d399'],
   ['mma', 'MMA', '#f87171'], ['tennis', 'Tennis', '#d9f99d'], ['motorsport', 'Racing', '#facc15'], ['esports', 'Esports', '#c4b5fd'], ['cricket', 'Cricket', '#86efac'],
 ];
+/** the banner's fan (like the Home theme cards): Football in front, the US sports beside it */
+const SP_FAN = ['baseball', 'sports', 'football', 'hockey', 'soccer'];
 let sportsState: { waiting: number; me: boolean } | null = null;
 /** an American football field seen from the sideline, drawn already in perspective (no CSS 3D, so every browser shows the
  *  same thing): the near sideline at the bottom, the far one up towards the horizon, yard lines converging */
@@ -1962,12 +1964,16 @@ function sportsPage() {
   return `<section class="pr sp-page">
     <div class="pr-lead3 sp-lead foil t-none foil-keep"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><div class="sp-turf" aria-hidden="true">${spField()}</div>
       <div class="pl3-t">
-        <span class="gbn-badge k-popular pl3-badge">${svg('sports')}Coming soon</span>
+        <span class="site-tag sp-soon">Coming soon</span>
         <h2>Raw Sports</h2>
         <p>Every game is a market. Live prices on every play, cash out any time, rakeback on every bet.</p>
         <div class="pl3-acts" data-sp-cta>${spCta()}</div>
       </div>
-      <div class="sp-grid" aria-label="The sports">${SP_SPORTS.map(([ic, n, hue]) => `<div class="sp-tile" style="--h:${hue}"><i class="sp-ti">${svg(ic)}</i><b>${esc(n)}</b></div>`).join('')}</div>
+      <div class="sp-fan" aria-label="The sports">${SP_FAN.map((id, k) => {
+        const [ic, n, hue] = SP_SPORTS.find((x) => x[0] === id)!;
+        const i = k - (SP_FAN.length - 1) / 2;
+        return `<div class="sp-fc ${i < 0 ? 'l' : i > 0 ? 'r' : 'c'}" style="--h:${hue};--i:${i};--z:${10 - Math.abs(i)}"><i class="sp-fi2">${svg(ic)}</i><b>${esc(n)}</b></div>`;
+      }).join('')}</div>
     </div>
     <section class="sp-feats">
       <div class="sp-ft"><span class="sp-fi">${svg('trending')}</span><b>Cash out any time</b><span>Up at halftime? Take your winnings at the live price, no waiting for the final whistle.</span></div>
