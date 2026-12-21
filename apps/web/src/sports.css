@@ -2262,3 +2262,23 @@ body.rail .sb-nsub { display: none; }
 @media (prefers-reduced-motion: reduce) { .px-ar, .px-up, .px-dn { animation: none !important; } }
 .sb-sbd > header { justify-content: flex-start; gap: 8px; } .sb-sbd > header > .sb-tcl { margin-right: auto; }
 img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
+.mk-p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* loading: shimmer blocks in the page's own shapes */
+.skb { border-radius: 12px; background: linear-gradient(90deg, rgba(255, 255, 255, .035) 0, rgba(255, 255, 255, .075) 50%, rgba(255, 255, 255, .035) 100%) 0 0 / 200% 100%; animation: sb-sk 1.4s linear infinite; }
+.sk-t { height: 16px; width: 38%; border-radius: 6px; }
+.sk-row { height: 56px; margin: 10px 16px; }
+.sk-mk > header { padding: 16px 18px; }
+.sk-mk .sk-row:last-child { margin-bottom: 16px; }
+.sk-crumb { margin: 4px 0 16px; } .sk-crumb .sk-t { width: 200px; }
+.sk-sbd { height: 200px; border-radius: 22px; }
+.sk-chart { height: 300px; border-radius: 20px; margin-top: 14px; }
+.sk-tabs { display: flex; gap: 18px; margin: 18px 0; } .sk-tab { height: 22px; width: 80px; border-radius: 6px; }
+.sk-side { height: 260px; border-radius: 20px; margin-bottom: 14px; }
+.sk-board .sk-rail { display: flex; gap: 12px; margin-bottom: 22px; overflow: hidden; } .sk-chip { flex: none; width: 92px; height: 74px; border-radius: 16px; }
+.sk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; } .sk-card { height: 300px; border-radius: 20px; }
+.sk-h { height: 22px; width: 160px; margin: 28px 0 14px; border-radius: 6px; }
+.sk-list { display: grid; gap: 12px; } .sk-game { height: 150px; border-radius: 20px; }
+.sk-note { display: flex; align-items: center; gap: 10px; margin: 18px 2px 10px; color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.sk-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .15); border-top-color: var(--text); animation: sk-rot .8s linear infinite; }
+@keyframes sk-rot { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .skb, .sk-spin { animation: none; } }

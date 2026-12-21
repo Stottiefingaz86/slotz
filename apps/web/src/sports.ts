@@ -2241,6 +2241,8 @@ function foldable(html: string, key: string) {
     .replace('</header>', '</header><div class="fold"><div class="fold-in">')
     .replace(/<\/section>$/, '</div></div></section>');
 }
+/** how many market cards a tab shows (a ladder of lines is one card) */
+const blocksIn = (ms: FeedMarket[]) => new Set(ms.map((m) => (m.ladder ? `L|${m.ladder}|${m.name}` : `M|${m.id}`))).size;
 function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
   const done = new Set<string>();
   const out: string[] = [];
@@ -2255,7 +2257,10 @@ function marketsHtml(f: FeedFixture, ms: FeedMarket[]) {
   return out.join('');
 }
 /** one market with a line stepper: "Over 9.5 corners", its chance, Over and Under; the stepper moves the line */
-function ladderBlock(f: FeedFixture, ms: FeedMarket[], key: string) {
+function ladderBlock(f: FeedFixture, ms0: FeedMarket[], key: string) {
+  // only full pairs can sit on a ladder; a lone price shows as its own market
+  const ms = ms0.filter((m) => m.outcomes.length >= 2);
+  if (!ms.length) return ms0.map((m) => marketBlock2(f, m)).join('');
   const lines = ms.map((m) => m.outcomes[0]!.line ?? 0);
   const fk = `${f.id}|${key}`;
   let cur = ladSel.get(fk);
@@ -2305,11 +2310,16 @@ function marketBlock(f: FeedFixture, m: FeedMarket) {
     })
     .join('')}</div></section>`;
 }
+/** placeholders in the page's own shapes while it loads: a shimmer, never a blank */
+const sk = (cls: string, n = 1) => Array.from({ length: n }, () => `<div class="skb ${cls}"></div>`).join('');
+const marketsSkel = (n = 3) => Array.from({ length: n }, () => `<section class="mk sk-mk"><header>${sk('sk-t')}</header>${sk('sk-row', 2)}</section>`).join('');
+const eventSkel = () => `<div class="sk-ev"><div class="sk-crumb">${sk('sk-t')}</div><div class="sb-ev"><div class="sb-evm">${sk('sk-sbd')}${sk('sk-chart')}<div class="sk-tabs">${sk('sk-tab', 5)}</div>${marketsSkel(3)}</div><aside class="sb-rail">${sk('sk-side', 2)}</aside></div></div>`;
+const boardSkel = () => `<div class="sk-board"><div class="sk-rail">${sk('sk-chip', 7)}</div><div class="sk-cards">${sk('sk-card', 3)}</div>${sk('sk-h')}<div class="sk-list">${sk('sk-game', 3)}</div></div>`;
 function eventPage(id: string) {
   const ev = events.get(id);
   const base = ev?.fixture ?? fixtures().find((f) => f.id === id);
   if (!ev && !missing.has(id)) void loadEvent(id);
-  if (!base) return !missing.has(id) ? '<div class="sb-skel"></div>' : empty('Game not found', 'It may have finished a while ago.', '<button type="button" class="sb-btn" data-view="sports">Sports Home</button>');
+  if (!base) return !missing.has(id) ? eventSkel() : empty('Game not found', 'It may have finished a while ago.', '<button type="button" class="sb-btn" data-view="sports">Sports Home</button>');
   const f = base;
   if (evGroupFor !== id) {
     evGroupFor = id;
@@ -2323,8 +2333,9 @@ function eventPage(id: string) {
   const g = groups.find((x) => x.id === evGroup) ?? groups[0]!;
   const markets = f.status === 'final'
     ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
-    : g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${marketsHtml(f, x.markets)}`).join('') : marketsHtml(f, g.markets);
-  const pills = groups.length > 1 && f.status !== 'final' ? `<div class="sb-evw"><button type="button" class="sb-sra l" data-sb-ts="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${x.markets.length}</small></button>`).join('')}</nav><button type="button" class="sb-sra r" data-sb-ts="1" aria-label="Scroll right">${c.svg('chev')}</button></div>` : '';
+    : (g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${marketsHtml(f, x.markets)}`).join('') : marketsHtml(f, g.markets)) +
+      (!ev || d?.loading ? `<p class="sk-note"><i class="sk-spin"></i>Loading more markets</p>${marketsSkel(2)}` : '');
+  const pills = groups.length > 1 && f.status !== 'final' ? `<div class="sb-evw"><button type="button" class="sb-sra l" data-sb-ts="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${blocksIn(x.markets)}</small></button>`).join('')}</nav><button type="button" class="sb-sra r" data-sb-ts="1" aria-label="Scroll right">${c.svg('chev')}</button></div>` : '';
   const us = usStyle(f);
   const [l, r] = us ? [f.away, f.home] : [f.home, f.away];
   // who wins: one bar split by each side's chance (and the draw)
@@ -2399,6 +2410,10 @@ async function loadEvent(id: string) {
   loadingEv.delete(id);
   if (!had && root && root.isConnected) paint(false);
   else patchCharts();
+  // more markets on the way: ask again shortly (the page's own timer is slower)
+  if (events.get(id)?.detail?.loading && view === `sports/event/${id}`) setTimeout(() => {
+    if (view === `sports/event/${id}`) void loadEvent(id).then(() => root?.isConnected && paint(true));
+  }, 3000);
 }
 const loadingEv = new Set<string>();
 function patchCharts() {
@@ -2450,7 +2465,7 @@ function paint(refresh: boolean) {
   queueMicrotask(paintBal);
   if (!root || !root.isConnected) return stop();
   if (!board) {
-    root.innerHTML = `<section class="sb">${top(view === 'sports' ? 'sports' : '')}<div class="sb-skel"></div></section>`;
+    root.innerHTML = `<section class="sb">${top(view === 'sports' ? 'sports' : '')}${view.startsWith('sports/event/') ? eventSkel() : boardSkel()}</section>`;
     return;
   }
   if (!refresh) {
@@ -2484,6 +2499,12 @@ function paint(refresh: boolean) {
       };
       swap('[data-sb-sbd]');
       swap('[data-sb-cc] .sb-leg2');
+      // the market tabs changed (the full list arrived): redraw the page so the new tabs show
+      const ta = root!.querySelector('.sb-evv')?.textContent ?? '', tb = tmp.querySelector('.sb-evv')?.textContent ?? '';
+      if (ta !== tb) {
+        paint(false);
+        return;
+      }
       swap('[data-sb-markets]');
       // the rail rebuilds, but a running tracker keeps its place (it moves on its own)
       const trk = root!.querySelector('[data-sb-trk]');

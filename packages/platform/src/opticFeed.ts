@@ -270,7 +270,8 @@ export class OpticFeed {
         const pr = priced(xs, ml.sharp);
         const id = three ? '1x2' : 'ml';
         chance = pr.map((p) => p.chance);
-        board.push({ id, name: three ? 'Match result' : sport === 'mma' ? 'Fight winner' : 'Moneyline', suspended: susp, outcomes: xs.map((x, i) => ({ id: `${id}:${order[i]}`, label: order[i] === 'd' ? 'Draw' : String(x.selection || x.name), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
+        const tm = (i: number) => (order[i] === 'h' ? teamOf(r.home_competitors?.[0], sport, r.home_team_display) : teamOf(r.away_competitors?.[0], sport, r.away_team_display)).short;
+        board.push({ id, name: three ? 'Match result' : sport === 'mma' ? 'Fight winner' : 'Moneyline', suspended: susp, outcomes: xs.map((x, i) => ({ id: `${id}:${order[i]}`, label: order[i] === 'd' ? 'Draw' : tm(i), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
       }
     }
     // spread and total: every line the book has; the main one on the board, the rest in a ladder on the game page
@@ -286,7 +287,8 @@ export class OpticFeed {
         const pr = priced([a, b], s.sharp);
         const sides = kind === 'spread' ? ['h', 'a'] : ['o', 'u'];
         const id = kind === 'spread' ? `as_${slug(k)}` : `at_${slug(k)}`;
-        const label = (x: Raw, i: number) => (kind === 'spread' ? String(i ? r.away_competitors?.[0]?.name : r.home_competitors?.[0]?.name) : i ? 'Under' : 'Over');
+        // the short name on the price buttons ("Betis", "Bulls"); the full one is in the game's title
+        const label = (x: Raw, i: number) => (kind === 'spread' ? (i ? teamOf(r.away_competitors?.[0], sport, r.away_team_display) : teamOf(r.home_competitors?.[0], sport, r.home_team_display)).short : i ? 'Under' : 'Over');
         out.push({
           main: !!(a.is_main || b.is_main),
           even: Math.abs(pr[0]!.chance - 0.5),
@@ -410,12 +412,23 @@ export class OpticFeed {
       if (ou) {
         const pairs = new Map<string, Raw[]>();
         for (const x of xs) pairs.set(String(x.grouping_key ?? `${x.selection}:${x.points}`), [...(pairs.get(String(x.grouping_key ?? `${x.selection}:${x.points}`)) ?? []), x]);
+        // pairs (Over and Under at one line) join the player's line ladder; lone Overs ("17.5 or more") gather into one
+        // milestones market per player: 10+, 15+, 20+
+        const lone = new Map<string, Raw[]>();
         for (const [k, p] of pairs) {
           const o = p.find((x) => x.selection_line === 'over'), u = p.find((x) => x.selection_line === 'under');
-          const list = [o, u].filter(Boolean) as Raw[];
           const who = String(p[0]!.selection || '').trim();
-          const m = mk(`${mid}_${k}`, who ? `${who} ${label.replace(/^Player /, '').toLowerCase()}` : label, list, 'ou', 'prop');
-          if (m) out[bucket(mid)]!.push({ ...m, ladder: `${mid}:${who}`, unit: label.replace(/^Player /, '').toLowerCase() });
+          if (o && u) {
+            const m = mk(`${mid}_${k}`, who ? `${who} ${label.replace(/^Player /, '').toLowerCase()}` : label, [o, u], 'ou', 'prop');
+            if (m) out[bucket(mid)]!.push({ ...m, ladder: `${mid}:${who}`, unit: label.replace(/^Player /, '').toLowerCase() });
+          } else if (o) lone.set(who, [...(lone.get(who) ?? []), o]);
+        }
+        for (const [who, xs1] of lone) {
+          const list = [...xs1].sort((a, b) => Number(a.points) - Number(b.points));
+          const pr = list.map((x) => asIs(Number(x.price)));
+          const id = `o_${slug(`${mid}_${who}_plus`)}`;
+          const what = label.replace(/^Player /, '').toLowerCase();
+          out[bucket(mid)]!.push({ id, kind: 'prop', name: who ? `${who} ${what}` : label, shape: 'list', suspended: f.status === 'final', outcomes: list.map((x, i) => ({ id: `${id}:${slug(String(x.points))}`, label: `${Math.ceil(Number(x.points))}+ ${what}`, line: Number(x.points), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome) });
         }
       } else {
         const m = mk(mid, label, xs, xs.length > 3 ? 'list' : 'sides', 'prop');
@@ -423,7 +436,7 @@ export class OpticFeed {
       }
     }
     for (const k of ['parts', 'team', 'props', 'more'] as const) if (out[k]!.length) groups.push({ id: k, name: NAMES[k]!, markets: out[k]! });
-    return { groups, form: { home: [], away: [] }, h2h: [], stats: [], timeline: [] };
+    return { groups, form: { home: [], away: [] }, h2h: [], stats: [], timeline: [], ...(full || f.status === 'final' ? {} : { loading: true }) };
   }
   futures(): FeedFuture[] {
     return [];

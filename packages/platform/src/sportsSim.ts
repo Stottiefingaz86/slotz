@@ -20,6 +20,8 @@ export interface FeedDetail {
   stats: { label: string; home: string; away: string; hv: number; av: number }[];
   /** live and finished games: every score so far, with when it happened */
   timeline: { at: string; side: 'home' | 'away'; pts: number; score: string }[];
+  /** more markets are on their way (the live feed fetches a game's full list when someone opens it) */
+  loading?: boolean;
 }
 export interface FeedFixture {
   id: string;
