@@ -52,6 +52,8 @@ export interface SportsCtx {
   modal?: (html: string, opts?: { sheet?: boolean; onClose?: () => void }) => { panel: HTMLElement; close: () => void };
   /** open the account's My Bets on its Sports filter */
   openBets?: () => void;
+  /** the site's confetti, bursting from an element */
+  confetti?: (from: HTMLElement) => void;
   /** redraw the page that's showing (after a cash out on My Bets) */
   rerender?: () => void;
   /** post a placed bet to the site chat */
@@ -1567,7 +1569,7 @@ function myBets() {
 
 // ------------------------------------------------------------------ preview wallet: bets placed and settled here, on this device
 /** the local preview can't reach the back office, so bets there run against a play balance kept on this device */
-type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; status: 'open' | 'won' | 'lost' | 'push' | 'cashout'; paid: number; results: Record<string, string> };
+type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; status: 'open' | 'won' | 'lost' | 'push' | 'cashout'; settledAt?: number; paid: number; results: Record<string, string> };
 const preview = () => !!local;
 const signedInSb = () => preview() || c.signedIn();
 let pbal = keep.get<number>('pbal', 1000);
@@ -1634,12 +1636,16 @@ function settleBets() {
       }
     }
     const rs = b.legs.map((l) => b.results[l.key]);
-    if (rs.includes('lost')) b.status = 'lost';
+    if (rs.includes('lost')) {
+      b.status = 'lost';
+      b.settledAt = Date.now();
+    }
     else if (rs.every(Boolean)) {
       const d0 = legsDec(b.legs.filter((l) => b.results[l.key] !== 'push'));
       const d = 1 + (d0 - 1) * (b.boost ?? 1);
       b.status = rs.every((r) => r === 'push') ? 'push' : 'won';
       b.paid = Math.round(b.stake * d * 100) / 100;
+      b.settledAt = Date.now();
       pbal += b.paid;
       const win = b.paid - b.stake;
       c.toast(b.status === 'push' ? `Bet pushed: ${usd(b.stake)} back` : `You won ${usd(win)}: ${usd(b.paid)} paid`, 'ok');
@@ -1649,7 +1655,7 @@ function settleBets() {
   if (changed) {
     saveWallet();
     if (view === 'sports/my-bets' && root?.isConnected) paint(false);
-    if (document.querySelector('.sb-bl')) c.rerender?.();
+    if (document.querySelector('.sb-btab')) c.rerender?.();
   }
 }
 /** the receipt: a tick, what was placed, each bet as a ticket, then Share, My Bets, More picks, Reuse */
@@ -1675,7 +1681,7 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
       return `<li>${t ? badge(t, 'sm') : `<span class="bs-tlg">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</span>`}<span><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></span><em>${odds(l.price)}</em></li>`;
     };
     const win = b.stake * b.dec - b.stake;
-    return `<div class="bs-tk"><i class="bs-tksh" aria-hidden="true"></i><div class="bs-tk1"><div class="bs-tkb"><span class="bs-tkk">${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</span><span class="bs-tkn">#${c.esc(b.id.slice(1, 9).toUpperCase())}</span></div>
+    return `<div class="bs-tk"><i class="bs-tksh" aria-hidden="true"></i><div class="bs-tk1"><div class="bs-tkb"><span class="bs-tkk">${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</span><span class="bs-tkn">#${betNo(b)}</span></div>
         <div class="bs-tkh"><b>${asOdds(b.dec)}</b><span>${b.dec.toFixed(2)}x${b.boost && b.boost > 1 ? ` · Boost ×${b.boost.toFixed(2)}` : ''}</span></div></div>
       <div class="bs-tk2"><ol class="bs-tl">${b.legs.map(leg).join('')}</ol>
         <div class="bs-tkm"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span><small>Payout</small><b>${usd(b.stake + win)}</b></span></div>
@@ -1733,6 +1739,10 @@ function cashValue(b: Bet): number | null {
   }
   return Math.max(0.01, Math.round(b.stake * b.dec * p * 0.95 * 100) / 100);
 }
+/** a bet's number: eight digits, the same everywhere it shows */
+const betNo = (b: { id: string }) => String(10_000_000 + (hashStr(b.id) % 90_000_000));
+const openRows = new Set<string>();
+let firstOpened = false;
 export const SPORTS_BET_TABS: [string, string][] = [['all', 'All bets'], ['open', 'Open'], ['won', 'Won'], ['lost', 'Lost'], ['cashout', 'Cashed out']];
 let cashAsk = '';
 /** stats and the list of sports bets, in the account page's style */
@@ -1745,8 +1755,53 @@ export function sportsBetsBody(filter: string) {
   const net = back - settledStake;
   const stats = `<div class="rp-stats ac-stats"><div><small>Bets</small><b>${list.length}</b></div><div><small>Wagered</small><b>${usd(staked)}</b></div><div><small>Won</small><b>${usd(back)}</b></div><div><small>Net</small><b class="${net >= 0 ? 'up' : 'down'}">${net >= 0 ? '+' : '−'}${usd(Math.abs(net))}</b></div></div>`;
   if (!list.length) return `${stats}<div class="rt-empty"><span class="rp-k big">${c.svg('bets')}</span><b>${filter === 'open' ? 'No open bets' : 'No sports bets here yet'}</b><p>Pick a price on any game, enter a stake and place it. Your bets show here with live scores.</p><button type="button" class="sb-btn" data-view="sports">Find a game</button></div>`;
-  return `${stats}<div class="sb-bl">${list.map(betCard3).join('')}</div>${preview() ? '<p class="sb-pnote">Local preview: sports bets use a play balance on this device. <button type="button" class="sb-lnk" data-sb-reset>Reset to $1,000</button></p>' : ''}`;
+  if (!openRows.size && !firstOpened && list[0]) {
+    firstOpened = true;
+    openRows.add(list[0].id);
+  }
+  return `${stats}<div class="sb-btab"><div class="sb-btr sb-bth"><span>Date</span><span>Description</span><span>Type</span><span class="n">Odds</span><span class="n">Stake</span><span class="n">To win</span><span>Status</span><span></span></div>${list.map(betRow).join('')}</div>${preview() ? '<p class="sb-pnote">Local preview: sports bets use a play balance on this device. <button type="button" class="sb-lnk" data-sb-reset>Reset to $1,000</button></p>' : ''}`;
 }
+function statusPill(b: Bet) {
+  const live = b.status === 'open' && b.legs.some((l) => fixtureNow(l.fid)?.status === 'live');
+  return b.status === 'open' ? (live ? '<span class="sb-pill live"><i></i>Live</span>' : '<span class="sb-pill open">Pending</span>') : `<span class="sb-pill ${b.status}">${b.status === 'won' ? 'Won' : b.status === 'lost' ? 'Lost' : b.status === 'cashout' ? 'Cashed out' : 'Push'}</span>`;
+}
+/** one bet as a table row; open it for the picks (same game ones grouped), live scores, the bet's details and cash out */
+function betRow(b: Bet) {
+  const groups = groupsOf(b.legs);
+  const parlay = b.legs.length > 1;
+  const sgps = groups.filter((g) => g.length > 1).length;
+  const title = !parlay ? b.legs[0]!.label + lnOf(b.legs[0]!) : groups.length === 1 ? `${b.legs.length}-Leg Same Game Parlay` : `${b.legs.length}-Leg Parlay`;
+  const sub = !parlay ? `${b.legs[0]!.market} · ${b.legs[0]!.match}` : `${groups.length} game${groups.length === 1 ? '' : 's'}${sgps && groups.length > 1 ? ` · includes ${sgps} SGP` : ''}`;
+  const type = !parlay ? 'Single' : groups.length === 1 ? 'SGP' : 'Parlay';
+  const win = b.stake * b.dec - b.stake;
+  const open = openRows.has(b.id);
+  const d = new Date(b.at);
+  const date = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
+  const head = `<div class="sb-btr${open ? ' open' : ''}" data-sb-brow="${c.esc(b.id)}" role="button" aria-expanded="${open}"><span class="dt">${date}</span><span class="ds"><b>${c.esc(title)}</b><small>${c.esc(sub)}</small></span><span class="ty">${type}</span><span class="n">${asOdds(b.dec)}</span><span class="n">${usd(b.stake)}</span><span class="n">${usd(b.status === 'open' ? win : b.status === 'lost' ? 0 : b.paid)}</span><span>${statusPill(b)}</span><span class="ch">${c.svg('down', 'ic')}</span></div>`;
+  if (!open) return `<div class="sb-btw">${head}</div>`;
+  const legHtml = (l: Pick) => {
+    const r = b.results[l.key];
+    const f = fixtureNow(l.fid);
+    const tag = (t: FeedFixture['home']) => t.abbr;
+    const score = f?.score && f.status !== 'upcoming'
+      ? f.sport === 'soccer' ? `${tag(f.home)} ${f.score.home}-${f.score.away} ${tag(f.away)}` : `${tag(f.away)} ${f.score.away}-${f.score.home} ${tag(f.home)}`
+      : '';
+    const state = f?.status === 'live'
+      ? `<div class="lg-lv">${PLAY}<em>${c.esc(f.clock ?? 'Live')}</em><b>${c.esc(score)}</b></div>`
+      : f?.status === 'final' ? `<div class="lg-lv fin"><em>${c.esc(f.clock ?? 'Final')}</em><b>${c.esc(score)}</b></div>`
+      : l.start ? `<div class="lg-lv up"><em>${c.esc(when(l.start))}</em></div>` : '';
+    const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : '';
+    return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><div class="lg-t"><b>${c.esc(l.label + lnOf(l))}</b><em>${odds(l.price)}</em></div><small>${c.esc(l.market)} · ${c.esc(l.match)}</small>${state}${f && !futureById(l.fid) ? `<button type="button" class="lg-go" data-view="sports/event/${c.esc(l.fid)}">${f.status === 'live' ? 'Watch live' : 'View event'}${c.svg('chev', 'ic')}</button>` : ''}</div></li>`;
+  };
+  const legs = groups.map((g) => (g.length > 1 && groups.length > 1 ? `<li class="lg-sg"><span>Same Game Parlay</span><em>${asOdds(groupDec(g))}</em></li>${g.map(legHtml).join('')}` : g.map(legHtml).join(''))).join('');
+  const cv = cashValue(b);
+  const ask = cashAsk === b.id;
+  const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  const cash = b.status === 'open' ? (cv !== null ? `<button type="button" class="sb-cash${ask ? ' ask' : ''}" data-sb-cash="${c.esc(b.id)}">${ask ? `Confirm cash out ${usd(cv)}` : `Cash out <b>${usd(cv)}</b>`}</button>` : '<span class="sb-cash off">Cash out paused</span>') : '';
+  const info = `<dl class="sb-bti"><div><dt>Bet ID</dt><dd>${betNo(b)}</dd></div><div><dt>Placed</dt><dd>${at(b.at)}</dd></div><div><dt>Settled</dt><dd>${b.status === 'open' ? 'Pending' : b.settledAt ? at(b.settledAt) : '—'}</dd></div><div><dt>Stake</dt><dd>${usd(b.stake)}</dd></div><div><dt>${b.status === 'open' ? 'To win' : 'Returned'}</dt><dd class="win">${usd(b.status === 'open' ? win : b.paid)}</dd></div>${b.boost && b.boost > 1 ? `<div><dt>Parlay Boost</dt><dd>×${b.boost.toFixed(2)}</dd></div>` : ''}<div><dt>Status</dt><dd>${statusPill(b)}</dd></div></dl>${cash}`;
+  return `<div class="sb-btw open">${head}<div class="sb-btx"><ol class="sb-btl">${legs}</ol><div class="sb-btd">${info}</div></div></div>`;
+}
+const lnOf = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
 function betCard3(b: Bet) {
   const parlay = b.legs.length > 1;
   const sgp = parlay && new Set(b.legs.map((l) => l.fid)).size === 1;
@@ -1780,18 +1835,36 @@ function betCard3(b: Bet) {
   return `<article class="sb-b3 ${b.status}"><header>${parlay ? PARLAY_SVG : ''}<b>${parlay ? (sgp ? `${b.legs.length}-leg same game parlay` : `${b.legs.length}-leg parlay`) : 'Single'}</b><span class="od">${asOdds(b.dec)}</span>${b.boost && b.boost > 1 ? `<span class="sb-bboost">Boost ×${b.boost.toFixed(2)}</span>` : ''}${st}</header>
     <ul class="sb-b3l">${legs}</ul>
     <footer><span><small>Stake</small><b>${usd(b.stake)}</b></span>${right}${cash}</footer>
-    <div class="sb-b3m"><span>Ticket #${c.esc(b.id.slice(1, 9).toUpperCase())}</span><span>${at}</span></div></article>`;
+    <div class="sb-b3m"><span>Bet ID ${betNo(b)}</span><span>${at}</span></div></article>`;
 }
-function cashOut(id: string) {
+function cashOut(id: string, from?: HTMLElement) {
   const b = bets.find((x) => x.id === id);
   if (!b) return;
   const v = cashValue(b);
   if (v === null) return c.toast('Cash out is paused while a price updates', 'info');
   b.status = 'cashout';
   b.paid = v;
+  b.settledAt = Date.now();
+  const was = pbal;
   pbal += v;
   saveWallet();
+  if (from) c.confetti?.(from);
+  rollBal(was, pbal);
   c.toast(`Cashed out ${usd(v)}`, 'ok');
+}
+/** the balance counts up to its new figure, and glows while it does */
+function rollBal(from: number, to: number) {
+  const els = [...document.querySelectorAll<HTMLElement>('[data-sb-pbal]')];
+  if (!els.length) return;
+  document.querySelector('.sb-pbal')?.classList.add('up');
+  const t0 = performance.now(), dur = 1100;
+  const step = (t: number) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - (1 - k) ** 3;
+    els.forEach((el) => (el.textContent = usd(from + (to - from) * e)));
+    if (k < 1) requestAnimationFrame(step);
+    else setTimeout(() => document.querySelector('.sb-pbal')?.classList.remove('up'), 600);
+  };
+  requestAnimationFrame(step);
 }
 let betsTab: 'open' | 'settled' = 'open';
 function betCard(b: Bet) {
@@ -2317,6 +2390,13 @@ export function initSports(ctx: SportsCtx) {
       e.preventDefault();
       return c.openBets ? c.openBets() : c.go('sports/my-bets');
     }
+    const br = t.closest<HTMLElement>('[data-sb-brow]');
+    if (br && !t.closest('button')) {
+      const id = br.dataset.sbBrow!;
+      openRows.has(id) ? openRows.delete(id) : openRows.add(id);
+      c.rerender?.();
+      return;
+    }
     const ch = t.closest<HTMLElement>('[data-sb-cash]');
     if (ch) {
       e.preventDefault();
@@ -2331,7 +2411,7 @@ export function initSports(ctx: SportsCtx) {
         }, 4000);
       } else {
         cashAsk = '';
-        cashOut(id);
+        cashOut(id, ch);
       }
       c.rerender?.();
       return;
@@ -2448,7 +2528,11 @@ export function initSports(ctx: SportsCtx) {
   window.addEventListener('resize', railEnds);
   setInterval(trackTick, 1600);
   setInterval(betTick, 700);
-  setInterval(settleBets, 5000);
+  setInterval(() => {
+    settleBets();
+    // My Bets open: live scores and cash out values move with the games
+    if (document.querySelector('.sb-btab') && !document.activeElement?.closest('.sb-btab')) c.rerender?.();
+  }, 5000);
   // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
     const el = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-lit');

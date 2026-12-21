@@ -653,7 +653,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
     title: 'Home',
     rows: [
       { label: 'Casino', icon: 'slots', act: 'nav-casino', chev: true },
-      { label: 'Sports', icon: 'sports', view: 'sports', tag: 'Soon' },
+      { label: 'Sports', icon: 'sports', view: 'sports' },
       { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
@@ -6538,6 +6538,7 @@ async function boot() {
   initSports({
     shareBet,
     modal: (html, opts) => modal(html, opts),
+    confetti: (from) => confetti(from),
     openBets: () => {
       acct.filter.kind = 'sports';
       state.view = 'bets';
