@@ -4260,6 +4260,20 @@ new MutationObserver(() => {
   clearTimeout((watchAnims as unknown as { t?: number }).t);
   (watchAnims as unknown as { t?: number }).t = window.setTimeout(watchAnims, 120);
 }).observe(document.documentElement, { childList: true, subtree: true });
+/** Sports: rakeback earned by bets, waiting for the balance to finish rolling and the slip's receipt to close */
+let sbRbPending = 0;
+let sbRbHeld = false;
+let sbRollUntil = 0;
+function sbFlyRakeback() {
+  if (sbRbHeld || sbRbPending <= 0) return;
+  const wait = Math.max(0, sbRollUntil - Date.now());
+  setTimeout(() => {
+    if (sbRbHeld || sbRbPending <= 0) return;
+    const amt = sbRbPending;
+    sbRbPending = 0;
+    flyCoins(amt);
+  }, wait + 150);
+}
 function rollBalance(to: number, o: { down?: boolean } = {}) {
   const from = state.balance;
   state.balance = to;
@@ -6632,12 +6646,14 @@ async function boot() {
     currency: () => state.currency,
     // a sports bet placed or settled: the balance, and (like closing a casino game) the rakeback it earned flies into
     // Rewards and the Daily Race moves
-    balanceChanged: () => {
-      // the balance rolls with its sound like a casino bet: down for a stake, up for a win
+    // a sports bet placed or settled: the balance rolls with its sound (down for a stake, up for a win), the Daily Race
+    // moves, and the rakeback it earned flies into Rewards: after the roll, and for a new bet once its receipt is closed
+    balanceChanged: (o) => {
       void state.api
         .call<{ balance: number }>('lobby', 'balance', { playerId: state.player, currency: state.currency })
         .then((r) => {
           balances[state.currency] = r.balance;
+          sbRollUntil = Date.now() + 1600;
           rollBalance(r.balance, { down: true });
           void loadLoyalty();
         })
@@ -6645,11 +6661,19 @@ async function boot() {
       if (!signedIn()) return;
       const rb = () => rewardsCache.find((r) => r.id === 'rakeback')?.amount ?? 0;
       const before = rb();
+      if (o?.hold) sbRbHeld = true;
       void loadRewards().then(() => {
         const earned = rb() - before;
-        if (earned > 0) flyCoins(earned);
+        if (earned <= 0) return;
+        sbRbPending += earned;
+        if (!sbRbHeld) sbFlyRakeback();
       });
       void loadRace();
+    },
+    releaseRakeback: () => {
+      if (!sbRbHeld) return;
+      sbRbHeld = false;
+      sbFlyRakeback();
     },
     exitDemo: () => {
       try {

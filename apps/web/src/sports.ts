@@ -57,7 +57,9 @@ export interface SportsCtx {
   exitDemo?: () => void;
   /** the player's wallet currency, and a nudge to re-read the balance after a bet moves money */
   currency?: () => string;
-  balanceChanged?: () => void;
+  balanceChanged?: (o?: { hold?: boolean }) => void;
+  /** the betslip's receipt is gone (closed, cleared or a new pick): rakeback held back for it can fly now */
+  releaseRakeback?: () => void;
   /** open the account's My Bets on its Sports filter */
   openBets?: () => void;
   /** the site's confetti, bursting from an element */
@@ -184,6 +186,10 @@ const saveSet = () => keep.set('set', sbSet);
 let slip: Pick[] = keep.get<Pick[]>('slip', []);
 /** the bets just placed: the slip shows their ticket until it's closed or a new pick goes in */
 let receipt: { bets: Bet[]; reuse: Pick[] } | null = null;
+function clearReceipt() {
+  receipt = null;
+  c.releaseRakeback?.();
+}
 let stakes: Record<string, string> = {};
 const pickKey = (fid: string, oid: string) => `${fid}|${oid}`;
 export const slipCountBadge = () => `<em class="bs-n" data-bs-n${slip.length ? '' : ' hidden'}>${slip.length}</em>`;
@@ -208,7 +214,7 @@ function togglePick(f: FeedFixture, m: FeedMarket, o: FeedOutcome) {
   else {
     if (m.suspended) return c.toast('That market is paused for a moment. Try again in a few seconds', 'info');
     // one pick per market per game: a new side replaces the old one
-    receipt = null;
+    clearReceipt();
     slip = [...slip.filter((p) => !(p.fid === f.id && p.mid === m.id)), { key, fid: f.id, mid: m.id, side: o.id.split(':')[1]!, line: o.line, price: o.price, label: o.label, market: m.name, match: `${f.away.short} @ ${f.home.short}`.replace(/^(.*) @ (.*)$/, f.sport === 'soccer' ? `${f.home.short} v ${f.away.short}` : '$1 @ $2'), sport: f.sport, start: f.start }];
     freshKey = key;
     bump();
@@ -281,18 +287,18 @@ function slipRoot() {
     if (ra && receipt) {
       const a = ra.dataset.bsRa;
       if (a === 'bets') {
-        receipt = null;
+        clearReceipt();
         closeSlip();
         return c.openBets ? c.openBets() : c.go('sports/my-bets');
       }
       if (a === 'reuse') {
         slip = receipt.reuse;
-        receipt = null;
+        clearReceipt();
         saveSlip();
         return paintSlip();
       }
       if (a === 'more') {
-        receipt = null;
+        clearReceipt();
         return closeSlip();
       }
       if (a === 'share') {
@@ -409,7 +415,8 @@ export function openSlip() {
 }
 export function closeSlip() {
   if (!bs) return;
-  if (receipt) setTimeout(() => (receipt = null), 300);
+  if (receipt) setTimeout(clearReceipt, 300);
+  else c.releaseRakeback?.();
   bs.classList.remove('in');
   document.body.classList.remove('bs-open');
   setTimeout(() => bs && !bs.classList.contains('in') && (bs.hidden = true), 260);
@@ -1751,7 +1758,8 @@ async function placeReal(btn: HTMLElement) {
     slip = slip.filter((p) => !done.has(p.key));
     stakes = {};
     saveSlip();
-    c.balanceChanged?.();
+    // the stake comes off first; the rakeback it earned flies once the slip's receipt is closed
+    c.balanceChanged?.({ hold: true });
   }
   paintSlip();
 }
@@ -3050,7 +3058,7 @@ export function initSports(ctx: SportsCtx) {
           return true;
         });
         if (!live.length) return c.toast('Those games have finished', 'info');
-        receipt = null;
+        clearReceipt();
         slip = [...slip.filter((p) => !live.some((l) => l.key === p.key || (l.fid === p.fid && l.mid === p.mid))), ...live];
         saveSlip();
         openSlip();
