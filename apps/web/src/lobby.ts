@@ -2506,7 +2506,7 @@ function syncHero() {
 /** banners follow the page: Home has its own list, Casino (and every other page) the Casino list; null lists are automatic */
 let bannerKey = '';
 function syncBanners() {
-  const k = state.view === 'start' ? 'home' : 'casino';
+  const k = state.view === 'start' ? 'home' : isSports(state.view) ? 'sports' : 'casino';
   if (k !== bannerKey) renderPromos();
 }
 /** a banner from the back office: a game (its promo art) or one of our own (art, words and where it leads) */
@@ -2589,8 +2589,23 @@ function welcomeBanner(b: Banner): Banner {
   const g = byId(welcome.gameId);
   return { ...b, title: `${welcome.count} ${wWord(welcome)}`, sub: `On ${g?.name ?? welcome.gameName} with your first $${welcome.minUsd} deposit`, image: g?.promo ?? b.image };
 }
+/** Sports Home's banners: our Originals only (no slots, no tournaments). Each opens in the mini player on desktop, so a
+ *  player can keep betting on sports while they play */
+function sportsBanners() {
+  const list = state.games.filter((g) => g.status === 'live' && g.promo && kindOf(g) === 'originals' && !g.tags.includes('slots') && !g.tags.includes('slot')).sort((a, b) => Date.parse(b.releasedAt) - Date.parse(a.releasedAt));
+  return list
+    .map((g) => `<article class="gbn-card gbn-sb" data-mini="${esc(g.id)}" tabindex="0" aria-label="Play ${esc(g.name)} in the mini player">
+      <img class="gbn-art" src="${esc(g.promo!)}" alt="" decoding="async">
+      <div class="gbn-copy">${isNew(g) ? `<span class="gbn-badge k-new">${svg('new')}New Release</span>` : ''}<h3>${esc(g.name)}</h3><p>${esc(g.studio)}</p><p class="gbn-win">Win up to <b>${mult(g.maxWinX)}</b></p><span class="gbn-cta">Play now</span></div>
+      <span class="gbn-pop" aria-hidden="true">${svg('popout')}</span></article>`)
+    .join('');
+}
 function renderPromos() {
-  bannerKey = state.view === 'start' ? 'home' : 'casino';
+  bannerKey = state.view === 'start' ? 'home' : isSports(state.view) ? 'sports' : 'casino';
+  if (bannerKey === 'sports') {
+    $('[data-promos]').hidden = false;
+    return paintBanners(sportsBanners());
+  }
   const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => welcomeBanner(b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
     $('[data-promos]').hidden = !set.some((b) => b.on) && !boostsNow().length;

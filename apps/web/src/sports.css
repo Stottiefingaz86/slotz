@@ -968,3 +968,11 @@ body.rail .sn-row .sn-n, body.rail .sn-row .sn-live { display: none; }
 .sb-ac.main { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
 .sb-ac.on { background: linear-gradient(180deg, #8467ff 0%, #6c4af2 100%); color: #fff; }
 .sb-ac.on small { color: rgba(255, 255, 255, 0.78); }
+
+/* Sports Home's game banners open in the mini player: the pop-out mark in the corner says so */
+.gbn-sb { cursor: pointer; }
+.gbn-pop { position: absolute; right: 14px; bottom: 14px; z-index: 3; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: #fff;
+  background: rgba(20, 24, 28, 0.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); transition: background .15s, transform .2s cubic-bezier(.2,.8,.2,1); }
+.gbn-pop .ic { width: 20px; height: 20px; }
+.gbn-sb:hover .gbn-pop { background: rgba(20, 24, 28, 0.75); transform: scale(1.06); }
+@media (max-width: 767px) { .gbn-pop { display: none; } }
