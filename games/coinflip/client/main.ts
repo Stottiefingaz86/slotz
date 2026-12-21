@@ -11,8 +11,8 @@ import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameAudio, speaker } from '../../../packages/shell/src/gameAudio.js';
 import { Coin, fit, type Face } from './coins.js';
 
-// the toss is Chris's ElevenLabs coin flip; our own landing sounds (tools/art/coinflip/sfx.py); Blackjack's
-// win and push for the result, its chips and stings, Dice's tink for the tally and Lantern Lode's gold for the target
+// the toss is Chris's ElevenLabs coin flip; Blackjack's card for each coin's landing thud; Blackjack's win on a win, its push
+// and the shared cancel-bet sound on a loss; its chips and stings, Dice's tink for the tally and Lantern Lode's gold for the target
 const audio = new GameAudio({}, { sfx: 0.9, music: 0.4 });
 
 /** the white-label logo the page head applied (cached brand, or the build default) */
@@ -424,7 +424,8 @@ function toss(faces: string, side: CoinSide, k: number, quick: boolean) {
       delay: i * gap, air, settle, turns: quick ? 2 : n === 1 ? 5 : 4, lift: c.size * (n === 1 ? 1.2 : 1.1),
       onLand: () => {
         const hit = face === side;
-        audio.play(n > 1 ? 'clink' : 'land', { gain: quick ? 0.2 : n > 1 ? Math.max(0.22, 0.5 - n * 0.012) : 0.7, rate: 0.93 + Math.random() * 0.14 });
+        // a soft thud as each coin lands: Blackjack's card on the felt, pitched down (quieter when many drop)
+        audio.play('card', { gain: quick ? 0.25 : n > 1 ? Math.max(0.3, 0.75 - n * 0.02) : 0.9, rate: 0.72 + Math.random() * 0.08 });
         c.mark(hit);
         if (n > 1) tallyLand(hit, n, k);
       },
@@ -449,7 +450,11 @@ function result(win: number, bet: number, x: number, quick: boolean) {
       if (x >= 50) fx.shower(Math.min(110, 40 + Math.round(Math.log10(x) * 22)));
       else if (x >= 5) fx.burst(a.left - s.left + a.width / 2, a.top - s.top + a.height / 2, 22, 1.25, 20);
     }
-  } else audio.play('push', { gain: quick ? 0.12 : 0.4 }); // a loss: Blackjack's soft push, not a buzzer
+  } else {
+    // a loss: Blackjack's soft push with the cancel-bet sound, not a buzzer
+    audio.play('push', { gain: quick ? 0.12 : 0.4 });
+    audio.play('cancel', { gain: quick ? 0.15 : 0.45 });
+  }
 }
 let floatT = 0;
 function floatProfit(profit: number) {
