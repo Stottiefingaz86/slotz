@@ -504,15 +504,16 @@ Kept prizes wait in Rewards. Open the prize there to see how long it’s good fo
 Read the full guide: [how booster packs work](/guides/booster-packs).`,
   },
   sports: {
-    title: 'Sports Betting: Coming Soon | {brand}',
-    description: 'Sports betting is coming to {brand}: football, basketball, tennis, esports and more, with the same wallet and rewards as the casino. Get told the day it opens.',
-    heading: 'Sports is coming',
-    body: `Sports betting is coming to {brand}. Football, basketball, tennis, American football, ice hockey, MMA, motorsport, cricket, baseball and esports, with live prices that move with the game.
+    title: 'Raw Sports: Sports Betting Coming Soon | {brand}',
+    description: 'Sports betting is coming to {brand}: football, basketball, baseball, hockey, soccer and more, with live prices, cash out any time and rakeback on every bet. Get told the day it opens.',
+    heading: 'Raw Sports is coming',
+    body: `Sports betting is coming to {brand}: football, basketball, baseball, hockey, soccer, MMA, tennis, racing, esports and cricket, with live prices that move with the game.
 
 ## What to expect
+- **Live prices**: odds that update on every play.
+- **Cash out any time**: take your winnings at the live price, no waiting for the final whistle.
+- **Rakeback on every bet**: win or lose, part of every bet comes back to you, like the casino.
 - **One wallet**: bet with the same balance you play the casino with.
-- **Rewards count**: sports bets earn towards your VIP level, like casino play.
-- **Live markets**: prices that update as the game goes on, and cash out any time.
 
 Tap **Notify me** on this page and we’ll tell you the day Sports opens.`,
   },
