@@ -332,7 +332,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   testAlertChannel: A('settings:write', (p, a, c) => p.testAlertChannel(String(a.id ?? ''), c.user!.email)),
   exportPlayer: A('players:write', (p, a, c) => p.exportPlayer(String(a.id ?? ''), c.user!.email)),
   erasePlayer: A('admins:write', (p, a, c) => p.erasePlayer(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
-  deletePlayer: A('admins:write', (p, a, c) => p.deletePlayer(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email)),
+  deletePlayer: A('admins:write', (p, a, c) => p.deletePlayer(String(a.id ?? ''), String(a.reason ?? ''), c.user!.email, { takeBackTest: a.takeBackTest === true })),
   alertDone: A('players:write', (p, a, c) => p.alertDone(String(a.key ?? ''), c.user!.email, String(a.note ?? ''))),
   alertRules: A('settings:write', (p, a, c) => p.updateAlertRules((a.patch ?? {}) as never, c.user!.email)),
   dailySummary: A('read', (p, a) => p.dailySummary(a.day ? String(a.day) : undefined)),

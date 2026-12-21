@@ -3242,15 +3242,15 @@ X-Signature: hex(HMAC_SHA256(secret, ts + "." + body))
 
 /** Players: the views staff ask for, each with what the account is worth and how it's going */
 const PLAYER_VIEWS: [string, string, string][] = [
-  ['recent', 'Recently seen', 'Everyone, the most recently active first.'],
-  ['newest', 'Newest', 'Latest sign-ups first.'],
-  ['oldest', 'Oldest', 'The longest-standing accounts first.'],
-  ['valuable', 'Most valuable', 'What the casino has made from them after bonuses (NGR), highest first.'],
-  ['winning', 'Doing well', 'Up overall, bonuses counted: biggest winners first. Worth a look for bonus abuse or advantage play.'],
-  ['struggling', 'Having a hard time', 'Lost the most over the last 7 days. Check in on them: suggest play limits or a break. Never send them bonuses to keep them playing.'],
-  ['churning', 'Churning', 'Deposited before, quiet for 7 to 90 days. The most they deposited first.'],
+  ['recent', 'Recently active', 'Everyone, the most recently active first.'],
+  ['newest', 'New sign-ups', 'The latest accounts first.'],
+  ['oldest', 'Longest-standing', 'The oldest accounts first.'],
+  ['valuable', 'Most valuable', 'What the casino has made from them after bonuses, highest first.'],
+  ['winning', 'Winning players', 'Ahead of the casino overall, bonuses counted, biggest first. Worth a look for bonus abuse or advantage play.'],
+  ['struggling', 'Heavy losses', 'Lost $50 or more over the last 7 days, or deposited 3+ times while losing. Biggest losses first. Check in on them: suggest play limits or a break. Never send them bonuses to keep them playing.'],
+  ['churning', 'Churning', 'Deposited before, then quiet for 7 to 90 days. The biggest depositors first.'],
 ];
-type BoardRow = Player & { tags?: string[]; stats: { depositsUsd: number; deposits: number; lastDepositAt: number | null; wageredUsd: number; rounds: number; playerNetUsd: number; ngrUsd: number; vip: string; lastSeenAt: number | null; quietDays: number | null; lost7Usd: number; deposits7: number; trend: number[]; country?: string } };
+type BoardRow = Player & { tags?: string[]; stats: { depositsUsd: number; deposits: number; lastDepositAt: number | null; wageredUsd: number; rounds: number; playerNetUsd: number; ngrUsd: number; vip: string; lastSeenAt: number | null; quietDays: number | null; lost7Usd: number; deposits7: number; trend: number[]; trendFrom: number; country?: string } };
 async function playersPage(q: URLSearchParams) {
   title('Players');
   const search = q.get('q') ?? '';
@@ -3259,27 +3259,38 @@ async function playersPage(q: URLSearchParams) {
   const view = PLAYER_VIEWS.some(([k]) => k === q.get('v')) ? q.get('v')! : 'recent';
   // the Real Site lists accounts (registered and test); visitors who only tried games are behind a toggle
   const guests = q.get('g') === '1' || siteMode() !== 'real';
-  const r = await call<{ total: number; counts: Record<string, number>; kpis: { accounts: number; active7: number; depositors: number; ngrUsd: number }; rows: BoardRow[]; days: number[] }>('playersBoard', { q: search || undefined, operatorId: op || (ONE_OP ? 'house' : undefined), accountsOnly: !guests || undefined, view, limit: 50, offset: off });
+  const r = await call<{ total: number; counts: Record<string, number>; kpis: { accounts: number; active7: number; depositors: number; ngrUsd: number }; rows: BoardRow[]; now: number }>('playersBoard', { q: search || undefined, operatorId: op || (ONE_OP ? 'house' : undefined), accountsOnly: !guests || undefined, view, limit: 50, offset: off });
   const href = (o: { v?: string; o?: number; g?: boolean } = {}) => `#/players?v=${o.v ?? view}&q=${encodeURIComponent(search)}&op=${op}&g=${(o.g ?? guests) ? '1' : '0'}${o.o ? `&o=${o.o}` : ''}`;
   const signed = (v: number) => `<span class="${v < 0 ? 'neg' : v > 0 ? 'pos' : 'muted'}">${v < 0 ? '−' : v > 0 ? '+' : ''}${usd(Math.abs(v) * M, true)}</span>`;
-  const spark = (v: number[]) => {
-    if (!v.some((x) => x > 0)) return '<span class="plr-flat"></span>';
+  // what they bet, from when they joined (14 days at most) to now, in 14 slices: hover a bar for its amount and time
+  const when = (t: number, span: number) => new Date(t).toLocaleString('en-GB', span > 2 * 86_400_000 ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const spark = (x: BoardRow) => {
+    const v = x.stats.trend;
+    if (!v.some((n) => n > 0)) return '<span class="plr-flat" title="No real-money play yet"></span>';
     const mx = Math.max(...v);
-    const pts = v.map((x, i) => `${((i / Math.max(1, v.length - 1)) * 100).toFixed(1)},${(22 - (x / mx) * 20).toFixed(1)}`).join(' ');
-    return `<svg class="gp-spark plr-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-label="Turnover, last 14 days"><polyline points="${pts}"/></svg>`;
+    const span = r.now - x.stats.trendFrom;
+    const step = span / v.length;
+    const bars = v
+      .map((n, i) => {
+        const h = n > 0 ? Math.max(2, (n / mx) * 22) : 1;
+        return `<rect x="${i * 7}" y="${24 - h}" width="5" height="${h}" rx="1" class="${n > 0 ? '' : 'z'}"><title>${esc(when(x.stats.trendFrom + i * step, span))}: ${n > 0 ? `${usd(n * M)} bet` : 'no play'}</title></rect>`;
+      })
+      .join('');
+    return `<svg class="plr-bars" viewBox="0 0 96 24" aria-label="Betting since ${esc(when(x.stats.trendFrom, span))}">${bars}</svg>`;
   };
   // the one figure a view is about, shown beside the rest
-  const extra = view === 'struggling' ? ['Lost, 7 days', (x: BoardRow) => `<b class="neg">${usd(x.stats.lost7Usd * M, true)}</b>${x.stats.deposits7 ? `<small class="muted">${x.stats.deposits7} deposit${x.stats.deposits7 === 1 ? '' : 's'}</small>` : ''}`] as const
-    : view === 'churning' ? ['Quiet for', (x: BoardRow) => `<b>${x.stats.quietDays} days</b><small class="muted">last deposit ${x.stats.lastDepositAt ? ago(x.stats.lastDepositAt) : '—'}</small>`] as const
-    : null;
+  const extra: [string, (x: BoardRow) => string][] =
+    view === 'struggling' ? [['Lost, 7 days', (x) => `<b class="neg">${usd(x.stats.lost7Usd * M, true)}</b>`], ['Deposits, 7 days', (x) => (x.stats.deposits7 ? num(x.stats.deposits7) : '<span class="muted">—</span>')]]
+    : view === 'churning' ? [['Quiet for', (x) => `<b>${x.stats.quietDays} days</b>`], ['Last deposit', (x) => (x.stats.lastDepositAt ? `<span class="muted">${ago(x.stats.lastDepositAt)}</span>` : '—')]]
+    : [];
   const cur = PLAYER_VIEWS.find(([k]) => k === view)!;
   const tag = (t: string) => (t === 'shared-device' ? ' <span class="pill warn" title="Shares a browser with another account: sits out rain until checked in Player 360">Shared device</span>' : t === 'device-ok' ? '' : ` <span class="tag">#${esc(t)}</span>`);
   page(`
     <section class="kpis four">
       <div class="kpi"><span>${guests ? 'Players' : 'Accounts'}</span><b>${num(r.kpis.accounts)}</b><span class="delta muted">${num(r.kpis.depositors)} have deposited</span></div>
       <div class="kpi"><span>Active this week</span><b>${num(r.kpis.active7)}</b><span class="delta muted">seen in the last 7 days</span></div>
-      <div class="kpi"><span>Having a hard time</span><b class="${r.counts.struggling ? 'warn' : ''}">${num(r.counts.struggling ?? 0)}</b><span class="delta muted">lost money in the last 7 days</span></div>
-      <div class="kpi"><span>Casino net (NGR)</span><b class="${r.kpis.ngrUsd < 0 ? 'neg' : 'pos'}">${usd(r.kpis.ngrUsd * M, true)}</b><span class="delta muted">all accounts, after bonuses</span></div>
+      <div class="kpi"><span>Heavy losses</span><b class="${r.counts.struggling ? 'warn' : ''}">${num(r.counts.struggling ?? 0)}</b><span class="delta muted">lost $50+ in the last 7 days</span></div>
+      <div class="kpi"><span>Casino profit</span><b class="${r.kpis.ngrUsd < 0 ? 'neg' : 'pos'}">${usd(r.kpis.ngrUsd * M, true)}</b><span class="delta muted">all accounts, after bonuses</span></div>
     </section>
     <form class="toolbar" data-ps>
       <input name="q" type="search" placeholder="Search by username, email, player id or #tag" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" value="${esc(search)}" style="min-width:300px">
@@ -3290,20 +3301,20 @@ async function playersPage(q: URLSearchParams) {
     </form>
     <div class="plr-head"><div class="seg plr-views">${PLAYER_VIEWS.map(([k, l]) => `<a href="${href({ v: k, o: 0 })}" class="${k === view ? 'on' : ''}">${l} <small>${num(r.counts[k] ?? 0)}</small></a>`).join('')}</div>
     <p class="muted small plr-why">${esc(cur[2])}</p></div>
-    <div class="card"><table class="tbl click plr-tbl"><thead><tr><th>Player</th><th>Joined</th><th>Last seen</th>${extra ? `<th class="r">${extra[0]}</th>` : ''}<th class="r">Deposited</th><th class="r">Wagered</th><th class="r">Player is</th><th class="r">Casino net</th><th>VIP</th><th>Last 14 days</th></tr></thead><tbody>
-    ${r.rows.length ? '' : `<tr><td colspan="${extra ? 9 : 8}" class="muted">${search ? 'No players match that search.' : view === 'recent' ? 'No players yet. Players appear here when they register on the site, or make a test account.' : 'Nobody in this view right now.'}</td></tr>`}
+    <div class="card"><table class="tbl click plr-tbl"><thead><tr><th>Player</th><th>Joined</th><th>Last seen</th>${extra.map(([h]) => `<th class="r">${h}</th>`).join('')}<th class="r">Deposits</th><th class="r">Deposited</th><th class="r">Wagered</th><th class="r" title="What the casino has made from them after bonuses. Red: the player is ahead">Casino profit</th><th>VIP</th><th title="What they bet, from when they joined (14 days at most). Hover a bar for its amount">Betting since joining</th></tr></thead><tbody>
+    ${r.rows.length ? '' : `<tr><td colspan="${8 + extra.length}" class="muted">${search ? 'No players match that search.' : view === 'recent' ? 'No players yet. Players appear here when they register on the site, or make a test account.' : 'Nobody in this view right now.'}</td></tr>`}
     ${r.rows
       .map((p) => `<tr data-href="#/players/${encodeURIComponent(p.id)}">
         <td><div class="plr-who"><b>${esc(p.name ?? p.externalId ?? p.id.split(':').slice(1).join(':'))}</b>${p.blocked ? ' <span class="pill bad">Blocked</span>' : ''}${p.test ? ' <span class="pill">test</span>' : ''}${(p.tags ?? []).map(tag).join('')}<small class="muted">${esc([p.email ?? 'Visitor, no account', p.country ?? p.stats.country].filter(Boolean).join(' · '))}</small></div></td>
         <td class="nowrap muted">${new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
         <td class="nowrap muted">${p.stats.lastSeenAt ? ago(p.stats.lastSeenAt) : '—'}</td>
-        ${extra ? `<td class="r num plr-x">${extra[1](p)}</td>` : ''}
-        <td class="r num">${p.stats.depositsUsd ? `${usd(p.stats.depositsUsd * M, true)}<small class="muted">${p.stats.deposits}×</small>` : '<span class="muted">—</span>'}</td>
+        ${extra.map(([, f]) => `<td class="r num plr-x">${f(p)}</td>`).join('')}
+        <td class="r num">${p.stats.deposits ? num(p.stats.deposits) : '<span class="muted">—</span>'}</td>
+        <td class="r num">${p.stats.depositsUsd ? usd(p.stats.depositsUsd * M, true) : '<span class="muted">—</span>'}</td>
         <td class="r num">${p.stats.wageredUsd ? usd(p.stats.wageredUsd * M, true) : '<span class="muted">—</span>'}</td>
-        <td class="r num" title="What they're up or down, bonuses counted">${p.stats.wageredUsd || p.stats.playerNetUsd ? signed(p.stats.playerNetUsd) : '<span class="muted">—</span>'}</td>
-        <td class="r num" title="What the casino has made from them, after bonuses">${p.stats.wageredUsd || p.stats.ngrUsd ? signed(p.stats.ngrUsd) : '<span class="muted">—</span>'}</td>
+        <td class="r num">${p.stats.wageredUsd || p.stats.ngrUsd ? signed(p.stats.ngrUsd) : '<span class="muted">—</span>'}</td>
         <td class="nowrap ${p.stats.wageredUsd ? '' : 'muted'}">${esc(p.stats.vip)}</td>
-        <td>${spark(p.stats.trend)}</td></tr>`)
+        <td>${spark(p)}</td></tr>`)
       .join('')}
     </tbody></table>
     ${pager(r.total, off, (o) => href({ o }))}</div>`);
@@ -3831,9 +3842,13 @@ async function playerPage(id: string, tab = 'overview') {
         <div class="st-opts">${(['suspended', 'excluded', 'closed'] as const).map((k, i) => `<label class="st-opt"><input type="radio" name="kind" value="${k}" ${i === 0 ? 'checked' : ''}><b>${STATUS_NAMES[k]}</b><span class="muted small">${{ suspended: 'Staff pause, e.g. while checking something. Signed out everywhere; balance kept.', excluded: 'The player asked to stop gambling. No sign-in or play until the end date.', closed: 'Closed for good. Only staff can reopen it.' }[k]}</span></label>`).join('')}</div>
         <label data-for>For <select name="for"><option value="1">24 hours</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="182">6 months</option><option value="365">1 year</option><option value="0">Until staff reopen it</option></select></label>
         <label>Reason <small>kept in the audit log</small><input name="reason" required maxlength="200" placeholder="e.g. self-exclusion request in ticket #123"></label>
-        <div class="st-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn danger sm">Set status</button></div>
+        <div class="st-btns">${can('admins:write') && !p.deletedAt ? '<button type="button" class="btn ghost sm danger-t st-del" data-st-del>Delete player</button>' : ''}<button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn danger sm">Set status</button></div>
       </form>`);
     const form = panel.querySelector<HTMLFormElement>('[data-bl]')!;
+    panel.querySelector('[data-st-del]')?.addEventListener('click', () => {
+      close();
+      openDelete();
+    });
     const sync = () => (form.querySelector<HTMLElement>('[data-for]')!.style.display = (new FormData(form).get('kind') === 'closed' ? 'none' : ''));
     form.addEventListener('change', sync);
     sync();
@@ -3880,19 +3895,32 @@ async function playerPage(id: string, tab = 'overview') {
       }
     });
   });
-  $('[data-pdel]')?.addEventListener('click', () => {
+  function openDelete() {
     const who = p.name ?? p.externalId ?? id;
+    const bal = d.balance ?? 0;
+    const owes = bal > 0;
+    const balNote = !owes
+      ? ''
+      : p.test
+        ? `<label class="pd-take"><input type="checkbox" name="take" checked><span>Take back the ${esc(money(bal, p.currency))} test balance first</span></label>`
+        : `<p class="pd-warn">They have <b>${esc(money(bal, p.currency))}</b> in their balance. Pay it out, or take it back in Wallet with a reason, before deleting.</p>`;
     const { panel, close } = modal(`<form class="sx" data-pd autocomplete="off">
         <div class="lo"><span class="lo-ic danger">${ic('trash')}</span><h2>Delete ${esc(who)}?</h2><p>They disappear from Players and search, can't sign in again, and their email, name, devices and notes are erased. Bets, payments and the audit log stay, as the money records must, without their name. This can't be undone.</p></div>
-        <section class="sx-group sx-stack"><h4>Why</h4><label>Reason<input name="reason" required maxlength="200" placeholder="e.g. Test account"></label></section>
-        <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button><button class="lo-go danger">Delete player</button></div>
+        ${balNote}
+        ${owes && !p.test ? '' : '<section class="sx-group sx-stack"><h4>Why</h4><label>Reason<input name="reason" required maxlength="200" placeholder="e.g. Test account"></label></section>'}
+        <div class="lo-btns"><button type="button" class="lo-cancel" data-x>Cancel</button>${owes && !p.test ? '<button type="button" class="lo-go" data-pd-wallet>Open Wallet</button>' : '<button class="lo-go danger">Delete player</button>'}</div>
       </form>`);
     panel.classList.add('sx-panel');
     panel.querySelector('[data-x]')!.addEventListener('click', close);
+    panel.querySelector('[data-pd-wallet]')?.addEventListener('click', () => {
+      close();
+      void playerPage(id, 'txs');
+    });
     panel.querySelector<HTMLFormElement>('[data-pd]')!.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const f = new FormData(e.target as HTMLFormElement);
       try {
-        await call('deletePlayer', { id, reason: new FormData(e.target as HTMLFormElement).get('reason') });
+        await call('deletePlayer', { id, reason: f.get('reason'), takeBackTest: f.get('take') === 'on' });
         close();
         toast(`${who} deleted`, 'ok');
         location.hash = '#/players';
@@ -3900,7 +3928,8 @@ async function playerPage(id: string, tab = 'overview') {
         toast(errMsg(er), 'err');
       }
     });
-  });
+  }
+  $('[data-pdel]')?.addEventListener('click', openDelete);
   // a one-time reset link for a player who can't sign in: support sends it themselves (no email service yet)
   $('[data-reset]')?.addEventListener('click', async () => {
     try {

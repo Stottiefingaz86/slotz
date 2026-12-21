@@ -219,14 +219,16 @@ describe('players list views', () => {
     const b = await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'lantern-lode', currency: 'USDT', playMode: 'real' } as never);
     for (let i = 0; i < 3; i++) {
       await p.play((a as { sessionId: string }).sessionId, { mode: 'base', bet: 5 * MICRO });
-      await p.play((b as { sessionId: string }).sessionId, { mode: 'base', bet: 5 * MICRO });
+      await p.play((b as { sessionId: string }).sessionId, { mode: 'base', bet: 20 * MICRO });
     }
     const win = await p.playersBoard({ view: 'winning' });
     expect(win.rows.map((r) => r.player.externalId)).toEqual(['ann']);
     const hard = await p.playersBoard({ view: 'struggling' });
     expect(hard.rows[0]!.player.externalId).toBe('bob');
-    expect(hard.rows[0]!.stats.lost7Usd).toBe(15);
-    expect(hard.rows[0]!.stats.trend.reduce((x, y) => x + y, 0)).toBe(15);
+    expect(hard.rows[0]!.stats.lost7Usd).toBe(60);
+    expect(hard.rows[0]!.stats.trend.reduce((x, y) => x + y, 0)).toBe(60);
+    // a small loss isn't a heavy one
+    expect(hard.rows.map((r) => r.player.externalId)).not.toContain('ann');
     const val = await p.playersBoard({ view: 'valuable' });
     expect(val.rows[0]!.player.externalId).toBe('bob');
     expect(val.counts.recent).toBe(2);

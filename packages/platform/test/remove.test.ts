@@ -53,3 +53,22 @@ describe('deleting a player', () => {
     expect(list.rows.map((x) => x.id)).not.toContain(id);
   });
 });
+
+describe('deleting a test account with money left', () => {
+  it('takes the test balance back in the same step when asked; a real player must be paid out first', async () => {
+    const p = await setup();
+    const t = await p.registerPlayer(HOUSE, { email: 'tester@raw.test', password: 'longenough1' });
+    const tid = `${HOUSE}:${t.playerId}`;
+    await p.store.put('players', { ...(await p.player(tid)), test: true });
+    await p.testDeposit(HOUSE, t.playerId, 'USDT', 25);
+    await expect(p.deletePlayer(tid, 'test account', 'boss')).rejects.toThrow(/test balance/);
+    await p.deletePlayer(tid, 'test account', 'boss', { takeBackTest: true });
+    expect((await p.player(tid)).deletedAt).toBeTruthy();
+    const txs = (await p.store.list('txs', { where: { playerId: tid } as never, limit: 10 })) as { amount: number; note?: string }[];
+    expect(txs.some((x) => x.amount === -25 * MICRO && /taken back before deleting/.test(x.note ?? ''))).toBe(true);
+    // a real player's money is never taken by the delete button
+    const r = await p.registerPlayer(HOUSE, { email: 'real@raw.test', password: 'longenough1' });
+    await p.testDeposit(HOUSE, r.playerId, 'USDT', 25);
+    await expect(p.deletePlayer(`${HOUSE}:${r.playerId}`, 'asked to close', 'boss', { takeBackTest: true })).rejects.toThrow(/pay it out/);
+  });
+});

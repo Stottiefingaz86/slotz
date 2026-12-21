@@ -511,6 +511,8 @@ const launchLine = (d?: string) => {
   const s = (d ?? '').split(/(?<=[.!?])\s+/).filter(Boolean);
   return s[0] && s[0].length < 40 && s[1] ? `${s[0]} ${s[1]}` : s[0] ?? '';
 };
+/** Players → Heavy losses: lost at least this much (USD) over the last 7 days, or deposited 3+ times in them while losing */
+const HEAVY_LOSS_USD = 50;
 /** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st */
 export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 const gamePath = (name: string, id: string) => `casino/games/${slugifyName(name) || id}`;
@@ -3176,16 +3178,19 @@ export class Platform {
       players = players.filter((x) => x.id.toLowerCase().includes(n) || (x.externalId ?? '').toLowerCase().includes(n) || (x.email ?? '').toLowerCase().includes(n) || (x.name ?? '').toLowerCase().includes(n) || (x.tags ?? []).includes(n.replace(/^#/, '')));
     }
     const profs = new Map(((await this.store.list('profiles', { limit: 200_000 })) as PlayerProfile[]).map((x) => [x.id, x]));
-    // the last 14 days of real-money play, by player and day (the trend line, and this week's losses)
-    const day0 = Math.floor(now / DAY) * DAY - 13 * DAY;
+    // real-money play over each player's own stretch: from when they joined (14 days at most) to now, in 14 slices,
+    // so a new account's line shows its own shape rather than 13 empty days and a spike
+    const day0 = now - 14 * DAY;
     const fx = (await this.settings()).fxToUsd;
+    const since = new Map(players.map((pl) => [pl.id, Math.min(now - 3_600_000, Math.max(day0, pl.createdAt))]));
     const by = new Map<string, { days: number[]; stake7: number; win7: number }>();
     for (const r of (await this.store.list('rounds', { from: day0, limit: 500_000 })) as Round[]) {
       if (r.playMode !== 'real' || r.status !== 'closed') continue;
       const f = fx[r.currency] ?? 1;
       const row = by.get(r.playerId) ?? { days: Array(14).fill(0), stake7: 0, win7: 0 };
-      const d = Math.floor((r.createdAt - day0) / DAY);
-      if (d >= 0 && d < 14) row.days[d] += (r.stake * f) / MICRO;
+      const from = since.get(r.playerId) ?? day0;
+      const d = Math.min(13, Math.floor(((r.createdAt - from) / (now - from)) * 14));
+      if (d >= 0) row.days[d] += (r.stake * f) / MICRO;
       if (r.createdAt >= now - 7 * DAY) {
         row.stake7 += (r.stake * f) / MICRO;
         row.win7 += (r.win * f) / MICRO;
@@ -3221,6 +3226,7 @@ export class Platform {
           lost7Usd: c2(w ? w.stake7 - w.win7 : 0),
           deposits7: deps7.get(pl.id) ?? 0,
           trend: (w?.days ?? Array(14).fill(0)).map(c2),
+          trendFrom: since.get(pl.id) ?? day0,
         },
       };
     });
@@ -3232,7 +3238,7 @@ export class Platform {
       valuable: { keep: (r) => r.stats.wageredUsd > 0 || r.stats.depositsUsd > 0, sort: (a, b) => b.stats.ngrUsd - a.stats.ngrUsd || b.stats.depositsUsd - a.stats.depositsUsd },
       winning: { keep: (r) => r.stats.playerNetUsd > 0, sort: (a, b) => b.stats.playerNetUsd - a.stats.playerNetUsd },
       // lost money this week, most first: a heavy loss, or several deposits in a few days, is when to check in
-      struggling: { keep: (r) => r.stats.lost7Usd > 0, sort: (a, b) => b.stats.lost7Usd - a.stats.lost7Usd || b.stats.deposits7 - a.stats.deposits7 },
+      struggling: { keep: (r) => r.stats.lost7Usd >= HEAVY_LOSS_USD || (r.stats.lost7Usd > 0 && r.stats.deposits7 >= 3), sort: (a, b) => b.stats.lost7Usd - a.stats.lost7Usd || b.stats.deposits7 - a.stats.deposits7 },
       // deposited before, quiet for a week or more (but not gone for good: within 90 days)
       churning: { keep: (r) => r.stats.deposits > 0 && r.stats.quietDays != null && r.stats.quietDays >= 7 && r.stats.quietDays <= 90, sort: (a, b) => b.stats.depositsUsd - a.stats.depositsUsd },
     };
@@ -3246,7 +3252,7 @@ export class Platform {
       depositors: rows.filter((r) => r.stats.deposits > 0).length,
       ngrUsd: c2(rows.reduce((t, r) => t + r.stats.ngrUsd, 0)),
     };
-    return { total: list.length, counts, kpis, rows: list.slice(off, off + Math.min(200, q.limit ?? 50)), days: Array.from({ length: 14 }, (_, i) => day0 + i * DAY) };
+    return { total: list.length, counts, kpis, rows: list.slice(off, off + Math.min(200, q.limit ?? 50)), now };
   }
   /** every tournament a player entered: what they paid, where they finished and what they won */
   private async playerTours(id: string) {
@@ -10899,13 +10905,18 @@ export class Platform {
    * hidden from every list and search. Bets, payments and the audit log stay, as the money records must, but
    * no longer say who it was. Refused while they still have money, a game in play or a payment waiting.
    */
-  async deletePlayer(id: string, reason: string, actor: string) {
+  async deletePlayer(id: string, reason: string, actor: string, opts: { takeBackTest?: boolean } = {}) {
     const why = String(reason ?? '').trim();
     if (!why) throw new PlatformError('BAD_REQUEST', 'Say why: e.g. a test account, or the player asked');
     const p = await this.player(id);
     if (p.deletedAt) return { ok: true };
-    const bal = await this.playerBalance(id).catch(() => 0);
-    if (typeof bal === 'number' && bal > 0) throw new PlatformError('BAD_REQUEST', 'They still have money in their balance: pay it out or adjust it to $0 first');
+    let bal = await this.playerBalance(id).catch(() => 0);
+    // a test account's play money can go with it; a real player's money is paid out or taken back in Wallet, with a reason
+    if (typeof bal === 'number' && bal > 0 && p.test && opts.takeBackTest) {
+      await this.adjustBalance(id, p.currency, -bal, `Test balance taken back before deleting: ${why}`.slice(0, 200), actor);
+      bal = 0;
+    }
+    if (typeof bal === 'number' && bal > 0) throw new PlatformError('BAD_REQUEST', p.test ? 'They still have a test balance: tick “Take back the test balance”' : 'They still have money in their balance: pay it out, or take it back in Wallet with a reason, first');
     const open = (await this.store.list('rounds', { where: { playerId: id, status: 'open' } as Partial<Round>, limit: 5 })) as Round[];
     if (open.some((r) => r.playMode === 'real')) throw new PlatformError('BAD_REQUEST', 'They have a game in play: let it settle first (RGS → Interrupted rounds)');
     const pays = (await this.store.list('payments', { where: { playerId: id } as Partial<Payment>, desc: true, limit: 200 })) as Payment[];

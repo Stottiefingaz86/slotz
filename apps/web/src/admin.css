@@ -2151,7 +2151,10 @@ body.bo .seg a.on { background: var(--lo-btn-h); }
 .plr-who b { font-weight: 600; color: var(--text); }
 .plr-who small { flex-basis: 100%; font-size: 12px; }
 .plr-x b { font-weight: 600; }
-.plr-spark { width: 96px; }
+.plr-bars { display: block; width: 96px; height: 24px; overflow: visible; }
+.plr-bars rect { fill: #8b6cf0; }
+.plr-bars rect.z { fill: rgba(255, 255, 255, 0.1); }
+.plr-bars rect:hover { fill: #b6a1ff; }
 .plr-flat { display: block; width: 96px; height: 1px; background: var(--line); }
 
 /* ---------------------------------------------------------------- Player 360 → Timeline */
@@ -2170,3 +2173,8 @@ body.bo .seg a.on { background: var(--lo-btn-h); }
 .ev-k.g-chat::before { background: #5fd6d0; }
 .ev-k.g-staff::before { background: #f47478; }
 .p3-tours .card-h span { margin-left: auto; }
+.st-btns .st-del { margin-right: auto; }
+.pd-take { display: flex; align-items: center; gap: 9px; margin: 4px 0 2px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.pd-take input { accent-color: #f47478; }
+.pd-warn { margin: 4px 0 2px; padding: 10px 12px; border-radius: 10px; background: rgba(242, 85, 90, 0.08); color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.pd-warn b { color: #fff; }
