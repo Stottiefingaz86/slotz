@@ -2370,3 +2370,4 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-trk-f[data-sport="basketball"] { background: radial-gradient(120% 90% at 50% 50%, #2b241d 0%, #1d1915 100%); }
 .sb-trk-f[data-sport="hockey"] { background: radial-gradient(120% 90% at 50% 50%, #232c33 0%, #1a2025 100%); }
 .sb-trk-f[data-sport="soccer"], .sb-trk-f[data-sport="football"], .sb-trk-f[data-sport="baseball"] { background: radial-gradient(120% 90% at 50% 50%, #1f2a22 0%, #171d19 100%); }
+.mk-few { margin: 12px 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; }

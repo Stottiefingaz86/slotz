@@ -334,8 +334,13 @@ export class OpticFeed {
       }
       for (const id of this.fullAsked) {
         this.fullAsked.delete(id);
-        const rows = await this.oddsFor([id]);
-        this.full.set(id, { at: t, rows: rows[0]?.odds ?? [] });
+        const got = await this.oddsFor([id]);
+        const fresh: Raw[] = got[0]?.odds ?? [];
+        // a line missing from this answer (the books pulling it for a moment, often in play) stays up, paused, for two
+        // minutes rather than vanishing from the page; back in a later answer, it's live again
+        const ids = new Set(fresh.map((x) => x.id));
+        const gone = (this.full.get(id)?.rows ?? []).filter((x) => !ids.has(x.id) && t - (x.goneAt ?? t) < 120_000).map((x) => ({ ...x, locked: true, goneAt: x.goneAt ?? t }));
+        this.full.set(id, { at: t, rows: [...fresh, ...gone] });
         await this.extrasFor(id).catch(() => undefined);
       }
       void live;
@@ -743,7 +748,8 @@ export class OpticFeed {
   }
   /** keep each game's chance over time, for the chart and Top movers (OpticOdds' history isn't needed for this) */
   private note(f: FeedFixture) {
-    if (f.status === 'final' || !f.markets.length) return;
+    // only a chance the books gave (a moneyline, or a spread): never the 50-50 stand-in while lines are changing over
+    if (f.status === 'final' || !f.markets.some((m) => m.id === 'ml' || m.id === '1x2' || m.id === 'spread')) return;
     const h = this.hist.get(f.id) ?? [];
     const last = h[h.length - 1];
     if (!last || this.now() - last.t > 60_000 || Math.abs((last.p[0] ?? 0) - (f.chance[0] ?? 0)) > 0.002) h.push({ t: this.now(), p: f.chance });
@@ -830,7 +836,7 @@ export class OpticFeed {
           // a single line at 0.5 (double double, to score) is a yes: "Yes", not "1+ double double"
           const yes = list.length === 1 && Number(list[0]!.points) <= 0.5;
           const pl = list[0]!.player_id ? { player: this.playerOf(r, list[0]!, label), stat: label.replace(/^Player /, '') } : {};
-          out[bucket(mid)]!.push({ id, kind: 'prop', name: who ? `${who} ${what}` : label, shape: 'list', suspended: f.status === 'final', outcomes: list.map((x, i) => ({ id: `${id}:${slug(String(x.points))}`, label: yes ? 'Yes' : `${Math.ceil(Number(x.points))}+ ${what}`, line: Number(x.points), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome), ...pl });
+          out[bucket(mid)]!.push({ id, kind: 'prop', name: who ? `${who} ${what}` : label, shape: 'list', suspended: f.status === 'final' || list.some((x) => x.locked), outcomes: list.map((x, i) => ({ id: `${id}:${slug(String(x.points))}`, label: yes ? 'Yes' : `${Math.ceil(Number(x.points))}+ ${what}`, line: Number(x.points), ...pr[i]!, ref: this.ref(x) }) as FeedOutcome), ...pl });
         }
       } else {
         const m = mk(mid, label, xs, xs.length > 3 ? 'list' : 'sides', 'prop');

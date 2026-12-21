@@ -207,3 +207,29 @@ describe('same game parlays', () => {
     expect(await feed2.sgpFactor(GAME, refs)).toBe(null);
   });
 });
+
+describe('lines that drop out for a moment', () => {
+  it('a market missing from one answer stays on the page, paused, instead of vanishing', async () => {
+    let t = Date.parse(FX[0].start_date) - 3_600_000;
+    let thin = false;
+    const { get: base } = fakeOptic();
+    const get = async (path: string, params: [string, string][]) => {
+      const rows = await base(path, params);
+      // the second full answer has only the moneyline
+      if (thin && path === '/fixtures/odds' && !params.some(([k]) => k === 'market')) return rows.map((r: any) => ({ ...r, odds: r.odds.filter((o: any) => o.market_id === 'moneyline') }));
+      return rows;
+    };
+    const feed = new OpticFeed(get, () => t);
+    await feed.sync();
+    feed.detail(GAME);
+    await feed.sync();
+    const n0 = feed.detail(GAME)!.groups.reduce((a, g) => a + g.markets.length, 0);
+    thin = true;
+    t += 120_000;
+    feed.detail(GAME);
+    await feed.sync();
+    const d = feed.detail(GAME)!;
+    expect(d.groups.reduce((a, g) => a + g.markets.length, 0)).toBe(n0);
+    expect(d.groups.find((g) => g.id === 'props')!.markets.every((m) => m.suspended)).toBe(true);
+  });
+});

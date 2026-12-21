@@ -2546,7 +2546,9 @@ function eventPage(id: string) {
         const ctr = { n: 0 }; // the first two cards of the tab open, across its groups
         return g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${groupHtml(f, x, ctr)}`).join('') : groupHtml(f, g, ctr);
       })() +
-      (!ev || d?.loading ? `<p class="sk-note"><i class="sk-spin"></i>Loading more markets</p>${marketsSkel(2)}` : '');
+      (!ev || d?.loading ? `<p class="sk-note"><i class="sk-spin"></i>Loading more markets</p>${marketsSkel(2)}` : '') +
+      // in play, the books often offer only the main lines; say so, so a short list doesn't look broken
+      (ev && !d?.loading && groups0.length === 1 ? `<p class="mk-few">${f.status === 'live' ? 'In play, only the main lines are offered for this game right now. More open as the books post them.' : 'Only the main lines are offered for this game so far. Props and more open as the books post them.'}</p>` : '');
   const pills = groups.length > 1 && f.status !== 'final' ? `<div class="sb-evw"><button type="button" class="sb-sra l" data-sb-ts="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${blocksIn(x.markets)}</small></button>`).join('')}</nav><button type="button" class="sb-sra r" data-sb-ts="1" aria-label="Scroll right">${c.svg('chev')}</button></div>` : '';
   const us = usStyle(f);
   const [l, r] = us ? [f.away, f.home] : [f.home, f.away];
