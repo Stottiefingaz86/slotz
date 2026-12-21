@@ -2530,3 +2530,21 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .fb-ic.sm .fb-foil { width: 19px; height: 19px; }
 .fb-lo .fb-foil { width: 30px; height: 30px; }
 .rw-prize.fb-off .fb-ic { opacity: .5; }
+/* phones: the tabs above a sport's games (Games, Live, Goals…) scroll sideways and settle on a tab; the Sort menu,
+   which used to drop down below them, opens as a sheet from the bottom */
+@media (max-width: 767px) {
+  .sb-views:not(.sb-evv) { overflow-x: auto !important; overflow-y: hidden; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .sb-views:not(.sb-evv) > button { scroll-snap-align: start; }
+  .sb-sortm { position: fixed !important; inset: auto 0 0 0 !important; top: auto !important; min-width: 0; z-index: 200; padding: 12px 12px calc(14px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0;
+    box-shadow: 0 0 0 100vmax rgba(4, 6, 10, 0.55), 0 -10px 40px rgba(0, 0, 0, 0.4); animation: sb-sheet 260ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+  .sb-sortm button { height: 48px; font-size: 15px; }
+}
+/* phones: the sticky sports menu and a game's market tabs run edge to edge, so nothing shows past their sides */
+@media (max-width: 767px) {
+  .sb-srw, .sb-evw { margin-inline: -14px !important; padding-inline: 14px !important; }
+}
+/* iPhone: a row that scrolls sideways (the league chips) gets its own layer and could draw over the sticky menu while
+   the page scrolls; the sticky menus get their own layer too, above those rows (the rows' sheets, All leagues and
+   Sort, still open over everything) */
+.sb-srw, .sb-evw { transform: translateZ(0); will-change: transform; }
+.sb-srw { z-index: 22; } .sb-evw { z-index: 21; }
