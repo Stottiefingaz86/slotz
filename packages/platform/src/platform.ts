@@ -5473,12 +5473,22 @@ export class Platform {
     }
     return t;
   }
-  /** the week's real rounds, for High Rollers: read at most every 20 seconds (every open feed asks) */
-  private highCache?: { at: number; rows: Round[] };
+  /**
+   * High Rollers, all time: every real round staked at $100 or more, newest first (the latest 300 kept). Read in full
+   * once, then only what's new every 20 seconds (with the last five minutes again, so rounds that closed since count).
+   */
+  private highCache?: { at: number; last: number; rows: Round[] };
   private async highRounds(now: number) {
     if (this.highCache && now - this.highCache.at < 20_000) return this.highCache.rows;
-    const rows = (await this.store.list('rounds', { where: { playMode: 'real' } as Partial<Round>, limit: 3000, from: now - 7 * DAY })) as Round[];
-    this.highCache = { at: now, rows };
+    const fx = (await this.settings()).fxToUsd;
+    const big = (r: Round) => (r.stake * (fx[r.currency] ?? 1)) / MICRO >= 100;
+    const prev = this.highCache;
+    const since = prev ? prev.last - 5 * 60_000 : undefined;
+    const fresh = ((await this.store.list('rounds', { where: { playMode: 'real' } as Partial<Round>, limit: 1_000_000, ...(since !== undefined ? { from: since } : {}) })) as Round[]).filter(big);
+    const byId = new Map((prev?.rows ?? []).map((r) => [r.id, r]));
+    for (const r of fresh) byId.set(r.id, r);
+    const rows = [...byId.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 300);
+    this.highCache = { at: now, last: now, rows };
     return rows;
   }
   async feed(operatorId: string, externalId: string, kind: 'all' | 'high' | 'mine', limit = 10) {
