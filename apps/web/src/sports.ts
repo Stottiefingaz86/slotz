@@ -4,7 +4,7 @@
  * is connected) and refresh in place while a sports page is open.
  */
 import { flagSvg } from './flags';
-import { LEAGUES, SPORTS, SimFeed, type FeedBoost, type FeedDetail, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
+import { LEAGUES, SPORTS, SimFeed, settlePick, type FeedBoost, type FeedDetail, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
 
 /** a server without the sportsbook (an older local preview): the same simulation runs here in the page */
 let local: SimFeed | null = null;
@@ -267,8 +267,16 @@ function slipRoot() {
       return paintTotals();
     }
     if (t.closest('[data-bs-place]')) {
-      if (!c.signedIn()) return c.signIn();
-      c.toast('Placing bets arrives in the next sports update. Your picks are saved', 'info');
+      if (!signedInSb()) return c.signIn();
+      if (!preview()) return c.toast('Placing bets arrives in the next sports update. Your picks are saved', 'info');
+      if (placeSlip()) {
+        slip = [];
+        stakes = {};
+        saveSlip();
+        paintSlip();
+        closeSlip();
+      }
+      return;
     }
     const ev = t.closest<HTMLElement>('[data-bs-ev]');
     if (ev) {
@@ -371,7 +379,7 @@ function paintSlip(focus?: string) {
   body.innerHTML = `<div class="bs-scroll"><ol class="bs-legs2">${legs}</ol>${hint}${singles}</div>
     <div class="bs-dock">${dock}
       ${moved ? `<div class="bs-alert">${c.svg('info')}<span>Odds changed on ${moved} pick${moved > 1 ? 's' : ''}</span></div>` : ''}
-      <button type="button" class="bs-place" data-bs-${moved ? 'accept' : 'place'}><span data-bs-plabel>${moved ? 'Accept new odds' : c.signedIn() ? 'Place bet' : 'Sign in to bet'}</span><small data-bs-psub></small></button>
+      <button type="button" class="bs-place" data-bs-${moved ? 'accept' : 'place'}><span data-bs-plabel>${moved ? 'Accept new odds' : signedInSb() ? 'Place bet' : 'Sign in to bet'}</span><small data-bs-psub></small></button>
     </div>`;
   paintTotals();
   if (focus) body.querySelector<HTMLInputElement>(`[data-bs-stake="${CSS.escape(focus)}"]`)?.focus();
@@ -411,7 +419,7 @@ function paintTotals() {
   const sub = bs.querySelector('[data-bs-psub]');
   if (sub) sub.textContent = stake ? `${usd(stake)} · to win ${usd(pay - stake)}` : '';
   const place = bs.querySelector<HTMLButtonElement>('[data-bs-place]');
-  if (place) place.disabled = c.signedIn() && stake <= 0;
+  if (place) place.disabled = signedInSb() && stake <= 0;
 }
 /** the Selections bar (desktop) and the dock's slip button: how many picks and, for a parlay, its price */
 function syncBar() {
@@ -605,7 +613,7 @@ function railTiles(sport?: string, league?: string) {
   const tile = (k: string, title2: string, sub: string, art: string, go: string) => `<button type="button" class="sb-rtile sb-lit" ${go}><span class="sb-rtt"><small>${k}</small><b>${title2}</b>${sub ? `<em>${sub}</em>` : ''}</span><span class="sb-rta">${art}</span>${c.svg('chev', 'ic sb-rtc')}</button>`;
   return `${nb ? tile('Odds boosts', 'Boosted prices on today’s big games', `${nb} boost${nb > 1 ? 's' : ''} today`, `<span class="sb-rocket">${ROCKET}</span>`, `data-sb-v="boosts" data-sb-go="${here || 'sports/boosts'}"`) : ''}
     ${tile('Parlays', 'Build a parlay in two taps', '', `<span class="bs-mark">${PARLAY_SVG}</span>`, `data-sb-v="parlays" data-sb-go="${here || 'sports/parlays'}"`)}
-    ${tile(live ? '<i class="sb-ldot"></i>Live hub' : 'Live hub', live ? `${live} game${live > 1 ? 's' : ''} live now` : 'Nothing live right now', live ? 'Prices move with every play' : 'See what starts next', `<span class="sb-lv2">${LIVE_SVG}</span>`, `data-view="${live ? 'sports/live' : 'sports/soon'}"`)}`;
+    ${tile(live ? '<i class="sb-ldot"></i>Live hub' : 'Live hub', live ? `${live} game${live > 1 ? 's' : ''} live now` : 'Nothing live right now', live ? 'Prices move with every wager' : 'See what starts next', `<span class="sb-lv2">${LIVE_SVG}</span>`, `data-view="${live ? 'sports/live' : 'sports/soon'}"`)}`;
 }
 
 
@@ -787,7 +795,7 @@ function chanceCard(f: FeedFixture, history: FeedHistory[] | undefined) {
     .join('');
   return `<section class="sb-cc2" data-sb-cc="${c.esc(f.id)}"><div class="sb-leg2">${leg}</div>
     <div class="sb-chart sb-bigch" data-sb-chart="${c.esc(f.id)}">${history ? chartSvg(f, h) : ''}</div><div class="sb-bets" data-sb-bets aria-hidden="true"></div>
-    <footer><span class="sb-ccn">${f.status === 'live' ? 'Prices move with every play' : 'Prices before the start'}</span><nav class="sb-rng">${(['1H', '6H', '1D', 'ALL'] as const).map((r) => `<button type="button" class="${r === evRange ? 'on' : ''}" data-sb-rng="${r}">${r}</button>`).join('')}</nav></footer></section>`;
+    <footer><span class="sb-ccn">${f.status === 'live' ? 'Prices move with every wager' : 'Prices before the start'}</span><nav class="sb-rng">${(['1H', '6H', '1D', 'ALL'] as const).map((r) => `<button type="button" class="${r === evRange ? 'on' : ''}" data-sb-rng="${r}">${r}</button>`).join('')}</nav></footer></section>`;
 }
 /** bets rising up the chart: each a "+ $25" in its side's line, drifting up and fading (the board's sim until our own bets flow) */
 const f2 = (f: FeedFixture, i: number) => (i === 0 ? f.home.color : f.sport === 'soccer' && i === 1 ? '#8b949e' : f.away.color);
@@ -1375,8 +1383,119 @@ function allPage() {
     .join('')}</div>`;
 }
 function myBets() {
+  const pv = myBetsPage();
+  if (pv) return pv;
   return `<header class="sb-ph">${c.svg('bets')}<h1>My Bets</h1></header>${empty('No sports bets yet', 'Bets you place on games show here, open and settled.', '<button type="button" class="sb-btn" data-view="sports">Find a game</button>')}`;
 }
+
+// ------------------------------------------------------------------ preview wallet: bets placed and settled here, on this device
+/** the local preview can't reach the back office, so bets there run against a play balance kept on this device */
+type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; status: 'open' | 'won' | 'lost' | 'push'; paid: number; results: Record<string, string> };
+const preview = () => !!local;
+const signedInSb = () => preview() || c.signedIn();
+let pbal = keep.get<number>('pbal', 1000);
+let bets: Bet[] = keep.get<Bet[]>('bets', []);
+const saveWallet = () => {
+  keep.set('pbal', Math.round(pbal * 100) / 100);
+  keep.set('bets', bets.slice(0, 200));
+  paintBal();
+};
+function paintBal() {
+  if (!preview()) return;
+  document.querySelectorAll<HTMLElement>('[data-sb-pbal]').forEach((el) => (el.textContent = usd(pbal)));
+  const signin = document.querySelector<HTMLElement>('.hdr [data-signin]');
+  if (signin && !document.querySelector('.sb-pbal')) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'sb-pbal';
+    pill.dataset.view = 'sports/my-bets';
+    pill.title = 'Preview balance: bets here stay on this device';
+    pill.innerHTML = `<small>Preview</small><b data-sb-pbal>${usd(pbal)}</b>`;
+    signin.parentElement?.insertBefore(pill, signin);
+  }
+}
+/** place what's in the slip: a parlay (one bet) or singles (one per staked pick) */
+function placeSlip(): boolean {
+  const out: Bet[] = [];
+  const mk = (legs: Pick[], stake: number): Bet => ({ id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: legs.map((l) => ({ ...l })), stake, dec: legs.reduce((a, p) => a * dec(p.price), 1), status: 'open', paid: 0, results: {} });
+  if (parlayOk() && stakeOf('parlay') > 0) out.push(mk(slip, stakeOf('parlay')));
+  for (const p of slip) if ((slip.length === 1 || !parlayOk() || stakeOf(p.key) > 0) && stakeOf(p.key) > 0) out.push(mk([p], stakeOf(p.key)));
+  const total = out.reduce((a, b) => a + b.stake, 0);
+  if (!total) return false;
+  if (slip.some((p) => p.suspended)) {
+    c.toast('A price is paused for a moment. Try again in a few seconds', 'info');
+    return false;
+  }
+  if (total > pbal + 1e-9) {
+    c.toast(`Not enough balance: that's ${usd(total)} and you have ${usd(pbal)}`, 'info');
+    return false;
+  }
+  pbal -= total;
+  bets = [...out, ...bets];
+  saveWallet();
+  c.toast(out.length === 1 ? `Bet placed: ${usd(total)} to win ${usd(out[0]!.stake * out[0]!.dec - out[0]!.stake)}` : `${out.length} bets placed: ${usd(total)}`, 'ok');
+  return true;
+}
+/** settle open bets whose games have finished */
+function settleBets() {
+  if (!local || !bets.some((b) => b.status === 'open')) return;
+  let changed = false;
+  for (const b of bets) {
+    if (b.status !== 'open') continue;
+    for (const l of b.legs) {
+      if (b.results[l.key]) continue;
+      const f = local.fixture(l.fid);
+      if (!f || f.status !== 'final') continue;
+      const r = settlePick(f, l.mid, l.side, l.line);
+      if (r) {
+        b.results[l.key] = r;
+        changed = true;
+      }
+    }
+    const rs = b.legs.map((l) => b.results[l.key]);
+    if (rs.includes('lost')) b.status = 'lost';
+    else if (rs.every(Boolean)) {
+      const d = b.legs.reduce((a, l) => a * (b.results[l.key] === 'push' ? 1 : dec(l.price)), 1);
+      b.status = rs.every((r) => r === 'push') ? 'push' : 'won';
+      b.paid = Math.round(b.stake * d * 100) / 100;
+      pbal += b.paid;
+      const win = b.paid - b.stake;
+      c.toast(b.status === 'push' ? `Bet pushed: ${usd(b.stake)} back` : `You won ${usd(win)}: ${usd(b.paid)} paid`, 'ok');
+    } else continue;
+    changed = true;
+  }
+  if (changed) {
+    saveWallet();
+    if (view === 'sports/my-bets' && root?.isConnected) paint(false);
+  }
+}
+let betsTab: 'open' | 'settled' = 'open';
+function betCard(b: Bet) {
+  const parlay = b.legs.length > 1;
+  const pill = b.status === 'open' ? '<span class="sb-bs open">Open</span>' : `<span class="sb-bs ${b.status}">${b.status === 'won' ? 'Won' : b.status === 'lost' ? 'Lost' : 'Push'}</span>`;
+  const legs = b.legs
+    .map((l) => {
+      const r = b.results[l.key];
+      const f = local?.fixture(l.fid);
+      const st = f?.status === 'live' ? `<em class="lv">${c.esc(f.clock ?? 'Live')}${f.score ? ` · ${f.score.away}-${f.score.home}` : ''}</em>` : f?.status === 'final' && f.score ? `<em>Final · ${f.score.away}-${f.score.home}</em>` : `<em>${c.esc(when(l.start))}</em>`;
+      return `<li class="${r ?? ''}"><i class="sb-lgd">${r === 'won' ? '✓' : r === 'lost' ? '✕' : ''}</i><div><b>${c.esc(l.label)}${l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small>${st}</div><span>${odds(l.price)}</span></li>`;
+    })
+    .join('');
+  const right = b.status === 'open' ? `<span><small>To win</small><b>${usd(b.stake * b.dec - b.stake)}</b></span>` : b.status === 'lost' ? `<span><small>Returned</small><b>$0.00</b></span>` : `<span class="won"><small>Paid</small><b>${usd(b.paid)}</b></span>`;
+  return `<article class="sb-bet2 ${b.status}"><header><b>${parlay ? `${b.legs.length}-leg parlay` : 'Single'}</b><span>${asOdds(b.dec)}</span>${pill}</header><ul>${legs}</ul><footer><span><small>Stake</small><b>${usd(b.stake)}</b></span>${right}</footer></article>`;
+}
+function myBetsPage() {
+  if (!preview()) return null;
+  const open = bets.filter((b) => b.status === 'open'), done = bets.filter((b) => b.status !== 'open');
+  const list = betsTab === 'open' ? open : done;
+  const won = done.reduce((a, b) => a + b.paid - b.stake, 0);
+  return `<header class="sb-ph">${c.svg('bets')}<h1>My Bets</h1></header>
+    <section class="sb-wal"><div><small>Preview balance</small><b data-sb-pbal>${usd(pbal)}</b></div><div><small>Open bets</small><b>${open.length}</b></div><div><small>Settled</small><b>${done.length}</b></div><div><small>Net</small><b class="${won >= 0 ? 'up' : 'down'}">${won >= 0 ? '+' : '−'}${usd(Math.abs(won))}</b></div><button type="button" class="sb-btn ghost" data-sb-reset>Reset to $1,000</button></section>
+    <nav class="sb-views2"><button type="button" class="${betsTab === 'open' ? 'on' : ''}" data-sb-btab="open">Open <small>${open.length}</small></button><button type="button" class="${betsTab === 'settled' ? 'on' : ''}" data-sb-btab="settled">Settled <small>${done.length}</small></button></nav>
+    ${list.length ? `<div class="sb-bets2">${list.map(betCard).join('')}</div>` : empty(betsTab === 'open' ? 'No open bets' : 'Nothing settled yet', betsTab === 'open' ? 'Pick a price, enter a stake and place it. Open bets settle here when the game ends.' : 'Bets move here when their games finish.', '<button type="button" class="sb-btn" data-view="sports/live">See live games</button>')}
+    <p class="sb-pnote">Local preview: these bets use a play balance on this device and never reach the back office.</p>`;
+}
+
 let evGroup = 'popular';
 let evGroupFor = '';
 function marketBlock(f: FeedFixture, m: FeedMarket) {
@@ -1528,6 +1647,7 @@ function pageHtml(v: string) {
 }
 /** draw the page; a refresh redraws only the games whose prices or scores changed */
 function paint(refresh: boolean) {
+  queueMicrotask(paintBal);
   if (!root || !root.isConnected) return stop();
   if (!board) {
     root.innerHTML = `<section class="sb">${top(view === 'sports' ? 'sports' : '')}<div class="sb-skel"></div></section>`;
@@ -1808,6 +1928,19 @@ export function initSports(ctx: SportsCtx) {
       document.querySelector('[data-sb-lmenu]')?.classList.remove('open');
       if (t.closest('[data-sb-lclose]')) return;
     }
+    const bt = t.closest<HTMLElement>('[data-sb-btab]');
+    if (bt) {
+      betsTab = bt.dataset.sbBtab as typeof betsTab;
+      if (root?.isConnected) paint(false);
+      return;
+    }
+    if (t.closest('[data-sb-reset]')) {
+      pbal = 1000;
+      bets = [];
+      saveWallet();
+      if (root?.isConnected) paint(false);
+      return;
+    }
     const rg = t.closest<HTMLElement>('[data-sb-rng]');
     if (rg) {
       e.preventDefault();
@@ -1906,6 +2039,7 @@ export function initSports(ctx: SportsCtx) {
   window.addEventListener('resize', railEnds);
   setInterval(trackTick, 1600);
   setInterval(betTick, 700);
+  setInterval(settleBets, 5000);
   // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
     const el = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-lit');
