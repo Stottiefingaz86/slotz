@@ -88,6 +88,7 @@ const openSports = new Set<string>(keep.get<string[]>('open', []));
 const LIVE_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const BACK = () => `<button type="button" class="sb-back" data-sb-back aria-label="Back">${c.svg('chevl')}</button>`;
 const UPDOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SORT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 /** a bin: clears the slip (asks first) */
 const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** the parlay mark: two linked tickets */
@@ -747,6 +748,22 @@ function futureCard(fu: FeedFuture, limit = 4) {
     .join('');
   return `<article class="sb-fut sb-lit" data-sb-fut="${c.esc(fu.id)}"><header><span class="sb-fh">${c.svg(SPORT_ICON[fu.sport]!)}${c.esc(lg?.short ?? '')}</span><b>${c.esc(fu.name)}</b></header><div class="sb-frs">${rows}</div>${fu.outcomes.length > limit ? `<button type="button" class="sb-fall" data-sb-fut-all="${c.esc(fu.id)}">All ${fu.outcomes.length} teams${c.svg('chev', 'ic')}</button>` : ''}</article>`;
 }
+/** a whole outright on the Futures tab: every team in a wide grid, the favourites first, the rest behind Show all */
+const futOpen = new Set<string>();
+function futureFull(fu: FeedFuture) {
+  const all = futOpen.has(fu.id);
+  const list = all ? fu.outcomes : fu.outcomes.slice(0, 12);
+  const lg = leagueOf(fu.league);
+  const max = fu.outcomes[0]?.chance || 1;
+  const rows = list
+    .map((o, i) => {
+      const k = pickKey(fu.id, o.id);
+      const mv = Math.round(o.move * 1000) / 10;
+      return `<div class="sb-ffr"><span class="sb-ffn">${i + 1}</span>${badge(o.team, 'sm')}<span class="sb-fft"><b>${c.esc(o.team.name)}</b><span class="sb-ffb"><i style="width:${Math.max(2, (o.chance / max) * 100)}%"></i></span></span><span class="sb-ffp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}${Math.abs(mv) >= 0.1 ? `<small class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv).toFixed(1)}</small>` : ''}</span><button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
+    })
+    .join('');
+  return `<article class="sb-ffull"><header><span class="sb-tcl">${c.svg(SPORT_ICON[fu.sport]!)}${c.esc(lg?.name ?? '')}</span><h3>${c.esc(fu.name)}</h3><small>${fu.outcomes.length} teams</small></header><div class="sb-ffg">${rows}</div>${fu.outcomes.length > 12 ? `<button type="button" class="sb-fall" data-sb-fut-more="${c.esc(fu.id)}">${all ? 'Show fewer' : `Show all ${fu.outcomes.length}`}${c.svg(all ? 'chevl' : 'chev', 'ic')}</button>` : ''}</article>`;
+}
 /** a small game card for the shelves: who's playing, the score or start, each side's chance and price */
 function miniCard(f: FeedFixture) {
   const win = f.markets.find((m) => m.id === 'ml' || m.id === '1x2');
@@ -955,7 +972,7 @@ function sportPage(sport: string, league?: string) {
   ];
   const title2 = lg ? lg.name : sp.name;
   const star = lg ? `<button type="button" class="sb-star${starred.has(lg.id) ? ' on' : ''}" data-sb-star="${lg.id}" aria-label="Add to My Sports">${c.svg('heart')}</button>` : '';
-  const sortMenu = `<label class="sb-sort"><span>Sort</span><select data-sb-sort aria-label="Sort games">${SORTS.map(([k, l]) => `<option value="${k}"${k === sportSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${c.svg('down', 'ic sb-sortc')}</label>`;
+  const sortMenu = `<span class="sb-sortw"><button type="button" class="sb-sorti${sportSort !== 'time' ? ' set' : ''}" data-sb-sortb aria-haspopup="menu" aria-label="Sort games: ${c.esc(SORTS.find((x) => x[0] === sportSort)![1])}" data-tip="Sort">${SORT_SVG}</button><span class="sb-sortm" data-sb-sortm hidden role="menu">${SORTS.map(([k, l]) => `<button type="button" role="menuitemradio" aria-checked="${k === sportSort}" data-sb-sort="${k}">${c.esc(l)}${k === sportSort ? c.svg('check') : ''}</button>`).join('')}</span></span>`;
   const head = `<header class="sb-ph"><h1>${c.esc(title2)}${sportView !== 'games' ? `<span> · ${c.esc(views.find((v) => v[0] === sportView)?.[1] ?? '')}</span>` : ''}</h1>${star}</header>
     <nav class="sb-views" aria-label="Markets">${views.map(([k, l, n]) => `<button type="button" class="${k === sportView ? 'on' : ''}" data-sb-v="${k}">${k === 'live' && n ? '<i class="sb-ldot"></i>' : ''}${l}${(k === 'futures' || k === 'boosts') && n ? `<small>${n}</small>` : ''}</button>`).join('')}${sportView === 'games' || sportView === 'spreads' || sportView === 'totals' || sportView === 'goals' || sportView === 'btts' ? sortMenu : ''}</nav>
     ${leagueTiles(sport, league)}`;
@@ -966,7 +983,7 @@ function sportPage(sport: string, league?: string) {
   else if (sportView === 'totals' || sportView === 'btts') body = grid(list.map((f) => lineCard(f, soccer ? 'btts' : 'total')));
   else if (sportView === 'parlays') body = parlaysOf(sport, league).length ? `<div class="sb-grid3">${parlaysOf(sport, league).map(parlayCard).join('')}</div>` : empty('No parlays right now', 'Parlays appear once a few games are scheduled.');
   else if (sportView === 'boosts') body = boostsOf(sport, league).length ? `<div class="sb-grid3">${boostsOf(sport, league).map(boostCard).join('')}</div>` : empty('No boosts right now', 'New boosts land every day.');
-  else if (sportView === 'futures') body = futs.length ? `<div class="sb-grid2">${futs.map((fu) => futureCard(fu, 12)).join('')}</div>` : empty('No futures yet', 'Season winners appear here.');
+  else if (sportView === 'futures') body = futs.length ? `<div class="sb-fulls">${futs.map(futureFull).join('')}</div>` : empty('No futures yet', 'Season winners appear here.');
   else {
     // games: the headline game, the first day, the futures, then the rest of the week
     const groups = byDayGroups(list);
@@ -1336,6 +1353,29 @@ export function initSports(ctx: SportsCtx) {
       saveSlip();
       paintSlip();
       bump();
+      if (root?.isConnected) paint(false);
+      return;
+    }
+    const sb2 = t.closest<HTMLElement>('[data-sb-sortb]');
+    const sm = document.querySelector<HTMLElement>('[data-sb-sortm]');
+    if (sb2 && sm) {
+      e.preventDefault();
+      sm.hidden = !sm.hidden;
+      return;
+    }
+    const so = t.closest<HTMLElement>('[data-sb-sort]');
+    if (so) {
+      e.preventDefault();
+      sportSort = so.dataset.sbSort as SortKey;
+      if (root?.isConnected) paint(false);
+      return;
+    }
+    if (sm && !sm.hidden) sm.hidden = true;
+    const fm = t.closest<HTMLElement>('[data-sb-fut-more]');
+    if (fm) {
+      e.preventDefault();
+      const id = fm.dataset.sbFutMore!;
+      futOpen.has(id) ? futOpen.delete(id) : futOpen.add(id);
       if (root?.isConnected) paint(false);
       return;
     }
