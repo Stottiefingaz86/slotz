@@ -1,7 +1,7 @@
 import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
-import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
+import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
 import { initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
@@ -6524,6 +6524,7 @@ async function boot() {
   // back after a while: the check-in (it waits for anything else on screen)
   checkInOnLoad();
   initSports({
+    shareBet,
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     svg,
     esc,

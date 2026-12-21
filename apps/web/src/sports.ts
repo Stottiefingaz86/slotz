@@ -48,6 +48,8 @@ export interface SportsCtx {
   signedIn: () => boolean;
   signIn: () => void;
   toast: (msg: string, kind?: 'ok' | 'info') => void;
+  /** post a placed bet to the site chat */
+  shareBet?: (b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string }) => void;
 }
 let c: SportsCtx;
 let board: Board | null = null;
@@ -91,6 +93,7 @@ const UPDOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5 12 5
 const SORT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 /** a bin: clears the slip (asks first) */
 const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const GEAR_SVG = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.9a1.8 1.8 0 0 1 3.4 0l.3 1a1.8 1.8 0 0 0 2.6 1l.9-.5a1.8 1.8 0 0 1 2.4 2.4l-.5.9a1.8 1.8 0 0 0 1 2.6l1 .3a1.8 1.8 0 0 1 0 3.4l-1 .3a1.8 1.8 0 0 0-1 2.6l.5.9a1.8 1.8 0 0 1-2.4 2.4l-.9-.5a1.8 1.8 0 0 0-2.6 1l-.3 1a1.8 1.8 0 0 1-3.4 0l-.3-1a1.8 1.8 0 0 0-2.6-1l-.9.5a1.8 1.8 0 0 1-2.4-2.4l.5-.9a1.8 1.8 0 0 0-1-2.6l-1-.3a1.8 1.8 0 0 1 0-3.4l1-.3a1.8 1.8 0 0 0 1-2.6l-.5-.9a1.8 1.8 0 0 1 2.4-2.4l.9.5a1.8 1.8 0 0 0 2.6-1ZM15.2 12a3.2 3.2 0 1 0-6.4 0 3.2 3.2 0 0 0 6.4 0Z" fill="currentColor" fill-rule="evenodd"/></svg>';
 /** the parlay mark: two linked tickets */
 /** the parlay mark: two linked diamonds, the front one adds a leg, in the rakeback-boost foil */
 const PARLAY_SVG = '<svg class="pk-ic" viewBox="1.5 1.5 29 29" fill="none" aria-hidden="true"><defs><linearGradient id="sbpk" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#ffb8e6"/><stop offset=".5" stop-color="#b9a4ff"/><stop offset=".75" stop-color="#9fe2ff"/><stop offset="1" stop-color="#ffffff"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.6 .6;0 0" dur="3s" repeatCount="indefinite"/></linearGradient></defs><g stroke="url(#sbpk)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 9.5 12.7 9.2A2.4 2.4 0 0 0 9.3 9.2L4.2 14.3A2.4 2.4 0 0 0 4.2 17.7L9.3 22.8A2.4 2.4 0 0 0 12.7 22.8L13 22.5"/><path d="M19.3 9.2A2.4 2.4 0 0 1 22.7 9.2L27.8 14.3A2.4 2.4 0 0 1 27.8 17.7L22.7 22.8A2.4 2.4 0 0 1 19.3 22.8L14.2 17.7A2.4 2.4 0 0 1 14.2 14.3Z"/><path d="M21 12.75v6.5M17.75 16h6.5"/></g></svg>';
@@ -274,10 +277,12 @@ function slipRoot() {
         return closeSlip();
       }
       if (a === 'share') {
-        const b = receipt.bets[0]!;
-        const text = `${b.legs.length > 1 ? `${b.legs.length}-leg parlay` : b.legs[0]!.label} ${asOdds(b.dec)} · ${b.legs.map((l) => l.label).join(', ')} · ${usd(b.stake)} to win ${usd(b.stake * b.dec - b.stake)} on Raw Sports`;
-        if (navigator.share) void navigator.share({ text }).catch(() => undefined);
-        else void navigator.clipboard?.writeText(text).then(() => c.toast('Bet copied. Paste it anywhere', 'ok'));
+        const b = receipt.bets.reduce((x, y) => (y.legs.length > x.legs.length ? y : x));
+        const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
+        if (c.shareBet) {
+          closeSlip();
+          c.shareBet({ title: b.legs.length > 1 ? `${b.legs.length}-leg parlay` : b.legs[0]!.label + ln(b.legs[0]!), odds: asOdds(b.dec), legs: b.legs.map((l) => `${l.label}${ln(l)} · ${l.match}`), stake: usd(b.stake), win: usd(b.stake * b.dec - b.stake), mark: PARLAY_SVG });
+        }
         return;
       }
     }
@@ -363,6 +368,7 @@ function slipRoot() {
     if (dy > 90) closeSlip();
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.querySelector('[data-sb-setwrap]')) return closeSettings();
     if (e.key === 'Escape' && bs && !bs.hidden) closeSlip();
   });
   return bs;
@@ -550,9 +556,9 @@ export function navRows(current: string) {
     ${row('sports/live', 'live', 'Live Events', live ? `<span class="sn-live">${live}</span>` : '')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
+    <button class="sn-row" data-sb-settings data-tip="Settings">${GEAR_SVG}<span class="sn-t">Settings</span><span class="sn-n sb-setv">${oddsFmt === 'american' ? 'American' : oddsFmt === 'decimal' ? 'Decimal' : 'Percent'}</span></button>
     <div class="sn-label"><span>Top Sports</span></div>${sports}
-    <div class="sn-label"><span>A–Z</span></div>${az}
-    <button class="sn-row" data-sb-settings data-tip="Settings">${c.svg('settings')}<span class="sn-t">Settings</span><span class="sn-n sb-setv">${oddsFmt === 'american' ? 'American' : oddsFmt === 'decimal' ? 'Decimal' : 'Percent'}</span></button>`;
+    <div class="sn-label"><span>A–Z</span></div>${az}`;
 }
 
 // ------------------------------------------------------------------ a game on the board
@@ -1586,16 +1592,31 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
   head.innerHTML = `<span class="bs-ok">${c.svg('check')}</span><span class="bs-okt"><b>${r.bets.length === 1 ? 'Bet placed' : 'Bets placed'}</b><small>${r.bets.length} bet${r.bets.length === 1 ? '' : 's'} · ${usd(stake)} to win ${usd(win)}</small></span>`;
   bs!.querySelector<HTMLElement>('[data-bs-clear]')!.hidden = true;
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  const teamOf = (l: Pick) => {
+    const f = fixtures().find((x) => x.id === l.fid) ?? events.get(l.fid)?.fixture;
+    if (!f) return null;
+    if (l.side === 'h' || l.side === 'home' || l.side === '1') return f.home;
+    if (l.side === 'a' || l.side === 'away' || l.side === '2') return f.away;
+    return null;
+  };
+  const bars = (id: string) => Array.from({ length: 34 }, (_, i) => { const w = (hashStr(`${id}${i}`) % 3) + 1; return `<i style="width:${w}px"></i>`; }).join('');
   const ticket = (b: Bet) => {
     const single = b.legs.length === 1 ? b.legs[0]! : null;
     const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
-    const legs = single ? '' : `<ol class="bs-tl">${b.legs.map((l) => `<li><i>${c.svg('check')}</i><span><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></span><em>${odds(l.price)}</em></li>`).join('')}</ol>`;
-    return `<div class="bs-tk"><div class="bs-tk1"><div class="bs-tkh">${single ? '' : PARLAY_SVG}<b>${single ? c.esc(single.label + ln(single)) : `${b.legs.length}-leg parlay`}</b><span>${asOdds(b.dec)}</span></div><small class="bs-tks">${single ? `${c.esc(single.market)} · ${c.esc(single.match)}` : `${b.dec.toFixed(2)}x${b.boost && b.boost > 1 ? ` · Parlay Boost ×${b.boost.toFixed(2)}` : ''}`}</small>${legs}</div>
-      <div class="bs-tk2"><div class="bs-tkm"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span><small>To win</small><b class="win">${usd(b.stake * b.dec - b.stake)}</b></span></div><div class="bs-tkf"><span>Ticket #${c.esc(b.id.slice(1, 9).toUpperCase())}</span><span>${at(b.at)}</span></div></div></div>`;
+    const leg = (l: Pick) => {
+      const t = teamOf(l);
+      return `<li>${t ? badge(t, 'sm') : `<span class="bs-tlg">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</span>`}<span><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></span><em>${odds(l.price)}</em></li>`;
+    };
+    const win = b.stake * b.dec - b.stake;
+    return `<div class="bs-tk"><div class="bs-tk1"><div class="bs-tkb"><span class="bs-tkk">${single ? 'Single' : 'Parlay'}</span><span class="bs-tkn">#${c.esc(b.id.slice(1, 9).toUpperCase())}</span></div>
+        <div class="bs-tkh">${single ? '' : PARLAY_SVG}<b>${single ? c.esc(single.label + ln(single)) : `${b.legs.length}-leg parlay`}</b><span>${asOdds(b.dec)}</span></div>
+        <div class="bs-tkc"><span>${b.dec.toFixed(2)}x</span>${b.boost && b.boost > 1 ? `<span class="foil">${PARLAY_SVG}Boost ×${b.boost.toFixed(2)}</span>` : ''}<span>${Math.max(1, Math.round(100 / b.dec))}% chance</span></div>
+        <ol class="bs-tl">${b.legs.map(leg).join('')}</ol></div>
+      <div class="bs-tk2"><div class="bs-tkm"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span><small>Payout</small><b>${usd(b.stake + win)}</b></span><span><small>To win</small><b class="win">${usd(win)}</b></span></div><div class="bs-tkf"><span class="bs-bc" aria-hidden="true">${bars(b.id)}</span><span>${at(b.at)}</span></div></div></div>`;
   };
   const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
   body.innerHTML = `<div class="bs-scroll"><div class="bs-tks2">${r.bets.map(ticket).join('')}</div></div>
-    <div class="bs-racts">${act('share', 'Share', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'More picks', PARLAY_SVG)}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
+    <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'More picks', PARLAY_SVG)}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
 }
 /** Settings: odds format, price changes, quick stakes */
 function settingsPanel() {
@@ -1606,17 +1627,18 @@ function settingsPanel() {
     <section><h4>Quick stakes</h4><div class="sb-qs">${sbSet.quick.map((v, i) => `<label><span>$</span><input inputmode="decimal" value="${v}" data-sb-quick="${i}" aria-label="Quick stake ${i + 1}"></label>`).join('')}</div></section></div>`;
 }
 function openSettings() {
-  document.querySelector('[data-sb-setpop]')?.remove();
+  document.querySelector('[data-sb-setwrap]')?.remove();
   const w = document.createElement('div');
+  w.className = 'sb-setwrap';
+  w.dataset.sbSetwrap = '';
   w.innerHTML = settingsPanel();
-  const pop = w.firstElementChild as HTMLElement;
-  document.body.appendChild(pop);
-  const row = document.querySelector<HTMLElement>('[data-sb-settings]');
-  if (row && window.innerWidth >= 768) {
-    const r = row.getBoundingClientRect();
-    pop.style.left = `${r.right + 12}px`;
-    pop.style.top = `${Math.max(12, Math.min(window.innerHeight - pop.offsetHeight - 12, r.bottom - pop.offsetHeight))}px`;
-  } else pop.classList.add('sheet');
+  document.body.appendChild(w);
+}
+function closeSettings() {
+  const w = document.querySelector<HTMLElement>('[data-sb-setwrap]');
+  if (!w) return;
+  w.classList.add('out');
+  setTimeout(() => w.remove(), 180);
 }
 let betsTab: 'open' | 'settled' = 'open';
 function betCard(b: Bet) {
@@ -2088,9 +2110,9 @@ export function initSports(ctx: SportsCtx) {
     if (t.closest('[data-sb-settings]')) {
       e.preventDefault();
       e.stopPropagation();
-      return document.querySelector('[data-sb-setpop]') ? document.querySelector('[data-sb-setpop]')!.remove() : openSettings();
+      return openSettings();
     }
-    if (t.closest('[data-sb-setx]')) return document.querySelector('[data-sb-setpop]')?.remove();
+    if (t.closest('[data-sb-setx]') || (t.matches('[data-sb-setwrap]'))) return closeSettings();
     const om = t.closest<HTMLInputElement>('[data-sb-oddsmode]');
     if (om) {
       sbSet.odds = om.value as OddsMode;
@@ -2098,13 +2120,17 @@ export function initSports(ctx: SportsCtx) {
       document.querySelectorAll('.sb-ro').forEach((l) => l.classList.toggle('on', l.contains(om)));
       return;
     }
-    if (!t.closest('[data-sb-setpop]')) document.querySelector('[data-sb-setpop]')?.remove();
     const fmt2 = t.closest<HTMLElement>("[data-sb-fmt]");
     if (fmt2) {
       oddsFmt = fmt2.dataset.sbFmt as OddsFmt;
       keep.set('fmt', oddsFmt);
       c.renderNav();
-      if (document.querySelector('[data-sb-setpop]')) openSettings();
+      const sp = document.querySelector('[data-sb-setpop]');
+      if (sp) {
+        const w = document.createElement('div');
+        w.innerHTML = settingsPanel();
+        sp.replaceWith(w.firstElementChild!);
+      }
       if (root?.isConnected) paint(false);
       if (document.querySelector('.bs-open, [data-bs-open-state]')) paintSlip();
       return;
