@@ -92,7 +92,8 @@ const SORT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7
 /** a bin: clears the slip (asks first) */
 const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** the parlay mark: two linked tickets */
-const PARLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 15.5 10 9 16.5 2.5 10Z" fill="currentColor" opacity=".45"/><path d="M15 7.5 21.5 14 15 20.5 8.5 14Z" fill="currentColor"/><path d="M15 11.6v4.8M12.6 14h4.8" stroke="#1a1f24" stroke-width="1.8" stroke-linecap="round"/></svg>';
+/** the parlay mark: two linked diamonds, the front one adds a leg, in the rakeback-boost foil */
+const PARLAY_SVG = '<svg class="pk-ic" viewBox="1.5 1.5 29 29" fill="none" aria-hidden="true"><defs><linearGradient id="sbpk" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#ffb8e6"/><stop offset=".5" stop-color="#b9a4ff"/><stop offset=".75" stop-color="#9fe2ff"/><stop offset="1" stop-color="#ffffff"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.6 .6;0 0" dur="3s" repeatCount="indefinite"/></linearGradient></defs><g stroke="url(#sbpk)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 9.5 12.7 9.2A2.4 2.4 0 0 0 9.3 9.2L4.2 14.3A2.4 2.4 0 0 0 4.2 17.7L9.3 22.8A2.4 2.4 0 0 0 12.7 22.8L13 22.5"/><path d="M19.3 9.2A2.4 2.4 0 0 1 22.7 9.2L27.8 14.3A2.4 2.4 0 0 1 27.8 17.7L22.7 22.8A2.4 2.4 0 0 1 19.3 22.8L14.2 17.7A2.4 2.4 0 0 1 14.2 14.3Z"/><path d="M21 12.75v6.5M17.75 16h6.5"/></g></svg>';
 /** Sports Home: a dashboard (the site's Home keeps the house) */
 const DASH_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2.2" fill="currentColor"/><rect x="13" y="3" width="8" height="6" rx="2.2" fill="currentColor"/><rect x="13" y="11" width="8" height="10" rx="2.2" fill="currentColor"/><rect x="3" y="15" width="8" height="6" rx="2.2" fill="currentColor"/></svg>';
 const icon = (k: string, cls?: string) => (k === 'live' ? LIVE_SVG : k === 'dash' ? DASH_SVG : c.svg(k, cls));
@@ -115,7 +116,7 @@ const odds = (p: number) => fmtDec(p > 0 ? 1 + p / 100 : 1 + 100 / -p, () => ame
 /** the switch: three small options */
 function oddsSwitch() {
   const o = (k: OddsFmt, label: string, hint: string) => `<button type="button" class="${oddsFmt === k ? 'on' : ''}" data-sb-fmt="${k}" title="${hint}">${label}</button>`;
-  return `<div class="sb-fmt" role="group" aria-label="Odds format">${o('american', '+150', 'American odds')}${o('decimal', '2.50', 'Decimal odds')}${o('percent', '40%', 'Chance to win')}</div>`;
+  return `<div class="sb-fmt" role="group" aria-label="Odds format">${o('american', 'American', 'American odds, like +150')}${o('decimal', 'Decimal', 'Decimal odds, like 2.50')}${o('percent', '%', 'Chance to win, like 40%')}</div>`;
 }
 const pctOf = (x: number) => (x > 0 && x < 0.005 ? '<1%' : x < 1 && x > 0.995 ? '>99%' : `${Math.round(x * 100)}%`);
 const lineText = (mid: string, o: FeedOutcome) => {
@@ -157,7 +158,13 @@ const open = (f: FeedFixture) => f.status !== 'final';
 
 // ------------------------------------------------------------------ the betslip
 export type Pick = { key: string; fid: string; mid: string; side: string; line?: number; price: number; was?: number; label: string; market: string; match: string; sport: string; start: number; suspended?: boolean };
+/** betslip settings, kept on this device: how price changes are taken, and the quick stake amounts */
+type OddsMode = 'never' | 'higher' | 'any';
+let sbSet = keep.get<{ odds: OddsMode; quick: number[] }>('set', { odds: 'higher', quick: [5, 10, 25, 50] });
+const saveSet = () => keep.set('set', sbSet);
 let slip: Pick[] = keep.get<Pick[]>('slip', []);
+/** the bets just placed: the slip shows their ticket until it's closed or a new pick goes in */
+let receipt: { bets: Bet[]; reuse: Pick[] } | null = null;
 let stakes: Record<string, string> = {};
 const pickKey = (fid: string, oid: string) => `${fid}|${oid}`;
 export const slipCountBadge = () => `<em class="bs-n" data-bs-n${slip.length ? '' : ' hidden'}>${slip.length}</em>`;
@@ -182,6 +189,7 @@ function togglePick(f: FeedFixture, m: FeedMarket, o: FeedOutcome) {
   else {
     if (m.suspended) return c.toast('That market is paused for a moment. Try again in a few seconds', 'info');
     // one pick per market per game: a new side replaces the old one
+    receipt = null;
     slip = [...slip.filter((p) => !(p.fid === f.id && p.mid === m.id)), { key, fid: f.id, mid: m.id, side: o.id.split(':')[1]!, line: o.line, price: o.price, label: o.label, market: m.name, match: `${f.away.short} @ ${f.home.short}`.replace(/^(.*) @ (.*)$/, f.sport === 'soccer' ? `${f.home.short} v ${f.away.short}` : '$1 @ $2'), sport: f.sport, start: f.start }];
     freshKey = key;
     bump();
@@ -214,9 +222,12 @@ function repriceSlip() {
       changed = true;
     }
     if (o && (o.price !== p.price || o.line !== p.line)) {
+      const lineMoved = o.line !== p.line;
       p.was = p.was ?? p.price;
       p.price = o.price;
       p.line = o.line;
+      // the player's setting: take any change, or only better prices, without asking
+      if (!lineMoved && (sbSet.odds === 'any' || (sbSet.odds === 'higher' && dec(p.price) >= dec(p.was)))) delete p.was;
       changed = true;
     }
   }
@@ -244,6 +255,32 @@ function slipRoot() {
   bs.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-bs-close]')) return closeSlip();
+    const ra = t.closest<HTMLElement>('[data-bs-ra]');
+    if (ra && receipt) {
+      const a = ra.dataset.bsRa;
+      if (a === 'bets') {
+        receipt = null;
+        closeSlip();
+        return c.go('sports/my-bets');
+      }
+      if (a === 'reuse') {
+        slip = receipt.reuse;
+        receipt = null;
+        saveSlip();
+        return paintSlip();
+      }
+      if (a === 'more') {
+        receipt = null;
+        return closeSlip();
+      }
+      if (a === 'share') {
+        const b = receipt.bets[0]!;
+        const text = `${b.legs.length > 1 ? `${b.legs.length}-leg parlay` : b.legs[0]!.label} ${asOdds(b.dec)} · ${b.legs.map((l) => l.label).join(', ')} · ${usd(b.stake)} to win ${usd(b.stake * b.dec - b.stake)} on Raw Sports`;
+        if (navigator.share) void navigator.share({ text }).catch(() => undefined);
+        else void navigator.clipboard?.writeText(text).then(() => c.toast('Bet copied. Paste it anywhere', 'ok'));
+        return;
+      }
+    }
     const x = t.closest<HTMLElement>('[data-bs-x]');
     if (x) {
       slip = slip.filter((p) => p.key !== x.dataset.bsX);
@@ -286,12 +323,13 @@ function slipRoot() {
     if (t.closest('[data-bs-place]')) {
       if (!signedInSb()) return c.signIn();
       if (!preview()) return c.toast('Placing bets arrives in the next sports update. Your picks are saved', 'info');
-      if (placeSlip()) {
+      const placed = placeSlip();
+      if (placed) {
+        receipt = { bets: placed, reuse: slip.map((p) => ({ ...p })) };
         slip = [];
         stakes = {};
         saveSlip();
         paintSlip();
-        closeSlip();
       }
       return;
     }
@@ -338,6 +376,7 @@ export function openSlip() {
 }
 export function closeSlip() {
   if (!bs) return;
+  if (receipt) setTimeout(() => (receipt = null), 300);
   bs.classList.remove('in');
   document.body.classList.remove('bs-open');
   setTimeout(() => bs && !bs.classList.contains('in') && (bs.hidden = true), 260);
@@ -354,6 +393,27 @@ function clashNote() {
   if (futureById(g[0]!.fid)) return `${list} are both in ${g[0]!.market}. Only one of them can win, so they can't go in the same parlay. Each goes as a single bet.`;
   return `${list} are from the same game. Same game parlays are coming soon. Until then, each goes as a single bet.`;
 }
+/** Parlay Boost: three or more legs at -200 or longer lift the winnings, up to half as much again at twelve */
+const BOOST_AT: [number, number][] = [[3, 1.05], [4, 1.1], [5, 1.15], [6, 1.2], [7, 1.25], [8, 1.3], [9, 1.35], [10, 1.4], [11, 1.45], [12, 1.5]];
+const BOOST_MIN = -200;
+const boostLegs = () => slip.filter((p) => p.price >= BOOST_MIN).length;
+const boostFor = (n: number) => [...BOOST_AT].reverse().find(([k]) => n >= k)?.[1] ?? 1;
+const rawParlay = () => slip.reduce((a, p) => a * dec(p.price), 1);
+function parlayDec() {
+  const d = rawParlay();
+  return parlayOk() ? 1 + (d - 1) * boostFor(boostLegs()) : d;
+}
+function boostMeter() {
+  if (!slip.length || (slip.length > 1 && !parlayOk())) return '';
+  const n = boostLegs(), b = boostFor(n);
+  const next = BOOST_AT.find(([k]) => k > n);
+  const head = b > 1
+    ? `<b>×${b.toFixed(2)}</b> on your winnings${next ? `<small>${next[0] - n} more for ×${next[1].toFixed(2)}</small>` : '<small>Top boost</small>'}`
+    : `<span><b>${3 - n}</b> more leg${3 - n === 1 ? '' : 's'} to <b>×1.05</b></span>`;
+  const segs = Array.from({ length: 12 }, (_, i) => `<i class="${i < n ? 'on' : ''}${i + 1 === n ? ' last' : ''}"></i>`).join('');
+  const marks = [[3, 1.05], [5, 1.15], [7, 1.25], [12, 1.5]].map(([k, v]) => `<em style="--at:${k}"${n >= k! ? ' class="hit"' : ''}>×${v!.toFixed(2)}</em>`).join('');
+  return `<div class="bs-boost${b > 1 ? ' live' : ''}"><div class="bs-bh"><span class="bs-bt">${PARLAY_SVG}Parlay Boost</span><span class="bs-bv">${head}</span></div><div class="bs-bm">${segs}</div><div class="bs-bk">${marks}</div>${slip.length - n > 0 ? `<p class="bs-bnote">Legs shorter than ${BOOST_MIN} don't count toward the boost</p>` : ''}</div>`;
+}
 const parlayOk = () => slip.length >= 2 && new Set(slip.map((p) => p.fid)).size === slip.length;
 const stakeOf = (k: string) => Math.max(0, Number(stakes[k] ?? '') || 0);
 const asOdds = (d: number) => fmtDec(d, () => american(d >= 2 ? Math.round(((d - 1) * 100) / 5) * 5 : -Math.round(100 / (d - 1) / 5) * 5));
@@ -367,8 +427,10 @@ function paintSlip(focus?: string) {
   if (!bs || bs.hidden) return;
   const body = bs.querySelector<HTMLElement>('[data-bs-body]')!;
   const head = bs.querySelector<HTMLElement>('[data-bs-title]')!;
+  bs.classList.toggle('is-receipt', !!receipt);
+  if (receipt) return paintReceipt(head, body);
   const parlay = parlayOk();
-  const pd = slip.reduce((a, p) => a * dec(p.price), 1);
+  const pd = parlayDec();
   head.innerHTML = `<small>${parlay ? 'Your parlay' : slip.length > 1 ? 'Your picks' : 'Your bet'}</small><b>${slip.length === 0 ? 'Pick a price' : parlay ? `${slip.length} legs · ${asOdds(pd)}` : slip.length === 1 ? '1 pick' : `${slip.length} picks`}</b>`;
   bs.querySelector<HTMLElement>('[data-bs-clear]')!.hidden = !slip.length;
   if (!slip.length) {
@@ -397,14 +459,14 @@ function paintSlip(focus?: string) {
     : '';
   const stakeBox = (key: string, d: number, note: string) => `<div class="bs-sbx" data-bs-box="${c.esc(key)}">
       <label class="bs-sin${stakeOf(key) ? '' : ' idle'}"><span class="bs-cur">$</span><input inputmode="decimal" placeholder="0.00" aria-label="Stake" data-bs-stake="${c.esc(key)}" value="${c.esc(stakes[key] ?? '')}"><span class="bs-sl">${stakeOf(key) ? 'Stake' : 'Enter stake'}</span></label>
-      <div class="bs-qr">${[5, 10, 25, 50].map((v) => `<button type="button" class="${stakeOf(key) === v ? 'on' : ''}" data-bs-quick="${v}" data-for="${c.esc(key)}">$${v}</button>`).join('')}<span class="bs-tw" title="${c.esc(note)}"><small>To win</small><b data-bs-win="${c.esc(key)}">${usd(stakeOf(key) * (d - 1))}</b></span></div></div>`;
+      <div class="bs-qr">${sbSet.quick.map((v) => `<button type="button" class="${stakeOf(key) === v ? 'on' : ''}" data-bs-quick="${v}" data-for="${c.esc(key)}">$${v}</button>`).join('')}<span class="bs-tw" title="${c.esc(note)}"><small>To win</small><b data-bs-win="${c.esc(key)}">${usd(stakeOf(key) * (d - 1))}</b></span></div></div>`;
   let dock = '';
   if (parlay) dock = `<div class="bs-dk"><div class="bs-dl"><span class="bs-mark sm">${PARLAY_SVG}</span><b>${slip.length}-leg parlay</b><span>· ${pd.toFixed(2)}x · ${Math.max(1, Math.round(100 / pd))}% chance</span><em>${asOdds(pd)}</em></div>${stakeBox('parlay', pd, `If all ${slip.length} legs win`)}</div>`;
   else if (slip.length === 1) {
     const p = slip[0]!;
     dock = `<div class="bs-dk"><div class="bs-dl"><b>Single</b><span>· ${dec(p.price).toFixed(2)}x · ${Math.max(1, Math.round(100 / dec(p.price)))}% chance</span><em>${odds(p.price)}</em></div>${stakeBox(p.key, dec(p.price), 'If it wins')}</div>`;
   }
-  body.innerHTML = `<div class="bs-scroll"><ol class="bs-legs2">${legs}</ol>${hint}${singles}</div>
+  body.innerHTML = `<div class="bs-scroll"><ol class="bs-legs2">${legs}</ol>${boostMeter()}${hint}${singles}</div>
     <div class="bs-dock">${dock}
       ${moved ? `<div class="bs-alert">${c.svg('info')}<span>Odds changed on ${moved} pick${moved > 1 ? 's' : ''}</span></div>` : ''}
       <button type="button" class="bs-place" data-bs-${moved ? 'accept' : 'place'}><span data-bs-plabel>${moved ? 'Accept new odds' : signedInSb() ? 'Place bet' : 'Sign in to bet'}</span><small data-bs-psub></small></button>
@@ -417,7 +479,7 @@ function paintTotals() {
   let stake = 0, pay = 0;
   const parlay = parlayOk();
   if (parlay) {
-    const d = slip.reduce((a, p) => a * dec(p.price), 1);
+    const d = parlayDec();
     stake += stakeOf('parlay');
     pay += stakeOf('parlay') * d;
   }
@@ -435,7 +497,7 @@ function paintTotals() {
     bs.querySelector(`[data-bs-box="${CSS.escape(p.key)}"] .bs-sin`)?.classList.toggle('idle', !s2);
   }
   const pw = bs.querySelector<HTMLElement>('[data-bs-win="parlay"]');
-  if (pw) pw.textContent = usd(stakeOf('parlay') * (slip.reduce((a, p) => a * dec(p.price), 1) - 1));
+  if (pw) pw.textContent = usd(stakeOf('parlay') * (parlayDec() - 1));
   bs.querySelector('[data-bs-box="parlay"] .bs-sin')?.classList.toggle('idle', !stakeOf('parlay'));
   bs.querySelectorAll<HTMLElement>('.bs-sin').forEach((l) => {
     const sl = l.querySelector('.bs-sl');
@@ -454,9 +516,9 @@ function syncBar() {
   const bar = document.querySelector<HTMLElement>('.bs-bar');
   if (bar) {
     const parlay = parlayOk();
-    const d = slip.reduce((a, p) => a * dec(p.price), 1);
+    const d = parlayDec();
     bar.classList.toggle('empty', !slip.length);
-    bar.innerHTML = `<em class="bs-bn">${slip.length}</em><span>${slip.length === 1 ? 'Selection' : 'Selections'}</span>${slip.length ? `<b>${parlay ? asOdds(d) : slip.length === 1 ? odds(slip[0]!.price) : ''}</b>` : ''}`;
+    bar.innerHTML = `<em class="bs-bnote">${slip.length}</em><span>${slip.length === 1 ? 'Selection' : 'Selections'}</span>${slip.length ? `<b>${parlay ? asOdds(d) : slip.length === 1 ? odds(slip[0]!.price) : ''}</b>` : ''}`;
   }
 }
 /** a new pick: the bar takes it with a small pop (the slip stays shut until it's opened) */
@@ -489,7 +551,8 @@ export function navRows(current: string) {
     ${row('sports/soon', 'clock', 'Starting Soon')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
     <div class="sn-label"><span>Top Sports</span></div>${sports}
-    <div class="sn-label"><span>A–Z</span></div>${az}`;
+    <div class="sn-label"><span>A–Z</span></div>${az}
+    <button class="sn-row" data-sb-settings data-tip="Settings">${c.svg('settings')}<span class="sn-t">Settings</span><span class="sn-n sb-setv">${oddsFmt === 'american' ? 'American' : oddsFmt === 'decimal' ? 'Decimal' : 'Percent'}</span></button>`;
 }
 
 // ------------------------------------------------------------------ a game on the board
@@ -1080,7 +1143,7 @@ function futureCard(fu: FeedFuture, limit = 4) {
     .map((o) => {
       const k = pickKey(fu.id, o.id);
       const mv = Math.round(o.move * 1000) / 10;
-      return `<div class="sb-fr">${badge(o.team, 'sm')}<span class="sb-fn">${c.esc(o.team.name)}</span>${Math.abs(mv) >= 0.1 ? `<span class="sb-fm ${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} ${Math.abs(mv).toFixed(1)}</span>` : ''}${oddsFmt === 'percent' ? '' : `<span class="sb-fp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span>`}<button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
+      return `<div class="sb-fr">${badge(o.team, 'sm')}<span class="sb-fn">${c.esc(o.team.short)}</span>${Math.abs(mv) >= 0.1 ? `<span class="sb-fm ${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} ${Math.abs(mv).toFixed(1)}</span>` : ''}${oddsFmt === 'percent' ? '' : `<span class="sb-fp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span>`}<button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
     })
     .join('');
   return `<article class="sb-fut sb-lit" data-sb-fut="${c.esc(fu.id)}"><header><span class="sb-fh">${c.svg(SPORT_ICON[fu.sport]!)}${c.esc(lg?.short ?? '')}</span><b>${c.esc(fu.name)}</b></header><div class="sb-frs">${rows}</div>${fu.outcomes.length > limit ? `<button type="button" class="sb-fall" data-sb-fut-all="${c.esc(fu.id)}">All ${fu.outcomes.length} teams${c.svg('chev', 'ic')}</button>` : ''}</article>`;
@@ -1129,7 +1192,7 @@ function sportRail(current: string) {
   ];
   return `<div class="sb-srw"><button type="button" class="sb-sra l" data-sb-rs="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-srail" aria-label="Sports">${items
     .map((it) => `<button type="button" class="sb-si${current === it.v || current.startsWith(`${it.v}/`) ? ' on' : ''}" data-view="${it.v}"><span class="sb-sic">${icon(it.icon)}${it.n ? `<em>${it.n}</em>` : ''}</span><span>${c.esc(it.label)}</span></button>`)
-    .join('')}</nav><button type="button" class="sb-sra r" data-sb-rs="1" aria-label="Scroll right">${c.svg('chev')}</button></div>`.replace('<div class="sb-srw">', '<div class="sb-srx"><div class="sb-srw">') + `${oddsSwitch()}</div>`;
+    .join('')}</nav><button type="button" class="sb-sra r" data-sb-rs="1" aria-label="Scroll right">${c.svg('chev')}</button></div>`;
 }
 /** which ends of the sports rail have more to show */
 function railEnds() {
@@ -1432,7 +1495,7 @@ function myBets() {
 
 // ------------------------------------------------------------------ preview wallet: bets placed and settled here, on this device
 /** the local preview can't reach the back office, so bets there run against a play balance kept on this device */
-type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; status: 'open' | 'won' | 'lost' | 'push'; paid: number; results: Record<string, string> };
+type Bet = { id: string; at: number; legs: Pick[]; stake: number; dec: number; boost?: number; status: 'open' | 'won' | 'lost' | 'push'; paid: number; results: Record<string, string> };
 const preview = () => !!local;
 const signedInSb = () => preview() || c.signedIn();
 let pbal = keep.get<number>('pbal', 1000);
@@ -1457,26 +1520,30 @@ function paintBal() {
   }
 }
 /** place what's in the slip: a parlay (one bet) or singles (one per staked pick) */
-function placeSlip(): boolean {
+function placeSlip(): Bet[] | null {
   const out: Bet[] = [];
   const mk = (legs: Pick[], stake: number): Bet => ({ id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: legs.map((l) => ({ ...l })), stake, dec: legs.reduce((a, p) => a * dec(p.price), 1), status: 'open', paid: 0, results: {} });
-  if (parlayOk() && stakeOf('parlay') > 0) out.push(mk(slip, stakeOf('parlay')));
+  if (parlayOk() && stakeOf('parlay') > 0) {
+    const pb = mk(slip, stakeOf('parlay'));
+    pb.boost = boostFor(boostLegs());
+    pb.dec = 1 + (pb.dec - 1) * pb.boost;
+    out.push(pb);
+  }
   for (const p of slip) if ((slip.length === 1 || !parlayOk() || stakeOf(p.key) > 0) && stakeOf(p.key) > 0) out.push(mk([p], stakeOf(p.key)));
   const total = out.reduce((a, b) => a + b.stake, 0);
-  if (!total) return false;
+  if (!total) return null;
   if (slip.some((p) => p.suspended)) {
     c.toast('A price is paused for a moment. Try again in a few seconds', 'info');
-    return false;
+    return null;
   }
   if (total > pbal + 1e-9) {
     c.toast(`Not enough balance: that's ${usd(total)} and you have ${usd(pbal)}`, 'info');
-    return false;
+    return null;
   }
   pbal -= total;
   bets = [...out, ...bets];
   saveWallet();
-  c.toast(out.length === 1 ? `Bet placed: ${usd(total)} to win ${usd(out[0]!.stake * out[0]!.dec - out[0]!.stake)}` : `${out.length} bets placed: ${usd(total)}`, 'ok');
-  return true;
+  return out;
 }
 /** settle open bets whose games have finished */
 function settleBets() {
@@ -1497,7 +1564,8 @@ function settleBets() {
     const rs = b.legs.map((l) => b.results[l.key]);
     if (rs.includes('lost')) b.status = 'lost';
     else if (rs.every(Boolean)) {
-      const d = b.legs.reduce((a, l) => a * (b.results[l.key] === 'push' ? 1 : dec(l.price)), 1);
+      const d0 = b.legs.reduce((a, l) => a * (b.results[l.key] === 'push' ? 1 : dec(l.price)), 1);
+      const d = 1 + (d0 - 1) * (b.boost ?? 1);
       b.status = rs.every((r) => r === 'push') ? 'push' : 'won';
       b.paid = Math.round(b.stake * d * 100) / 100;
       pbal += b.paid;
@@ -1510,6 +1578,45 @@ function settleBets() {
     saveWallet();
     if (view === 'sports/my-bets' && root?.isConnected) paint(false);
   }
+}
+/** the receipt: a tick, what was placed, each bet as a ticket, then Share, My Bets, More picks, Reuse */
+function paintReceipt(head: HTMLElement, body: HTMLElement) {
+  const r = receipt!;
+  const stake = r.bets.reduce((a, b) => a + b.stake, 0), win = r.bets.reduce((a, b) => a + b.stake * b.dec - b.stake, 0);
+  head.innerHTML = `<span class="bs-ok">${c.svg('check')}</span><span class="bs-okt"><b>${r.bets.length === 1 ? 'Bet placed' : 'Bets placed'}</b><small>${r.bets.length} bet${r.bets.length === 1 ? '' : 's'} · ${usd(stake)} to win ${usd(win)}</small></span>`;
+  bs!.querySelector<HTMLElement>('[data-bs-clear]')!.hidden = true;
+  const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  const ticket = (b: Bet) => {
+    const single = b.legs.length === 1 ? b.legs[0]! : null;
+    const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
+    const legs = single ? '' : `<ol class="bs-tl">${b.legs.map((l) => `<li><i>${c.svg('check')}</i><span><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></span><em>${odds(l.price)}</em></li>`).join('')}</ol>`;
+    return `<div class="bs-tk"><div class="bs-tk1"><div class="bs-tkh">${single ? '' : PARLAY_SVG}<b>${single ? c.esc(single.label + ln(single)) : `${b.legs.length}-leg parlay`}</b><span>${asOdds(b.dec)}</span></div><small class="bs-tks">${single ? `${c.esc(single.market)} · ${c.esc(single.match)}` : `${b.dec.toFixed(2)}x${b.boost && b.boost > 1 ? ` · Parlay Boost ×${b.boost.toFixed(2)}` : ''}`}</small>${legs}</div>
+      <div class="bs-tk2"><div class="bs-tkm"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span><small>To win</small><b class="win">${usd(b.stake * b.dec - b.stake)}</b></span></div><div class="bs-tkf"><span>Ticket #${c.esc(b.id.slice(1, 9).toUpperCase())}</span><span>${at(b.at)}</span></div></div></div>`;
+  };
+  const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
+  body.innerHTML = `<div class="bs-scroll"><div class="bs-tks2">${r.bets.map(ticket).join('')}</div></div>
+    <div class="bs-racts">${act('share', 'Share', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'More picks', PARLAY_SVG)}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
+}
+/** Settings: odds format, price changes, quick stakes */
+function settingsPanel() {
+  const opt = (k: OddsMode, t: string, d: string) => `<label class="sb-ro${sbSet.odds === k ? ' on' : ''}"><input type="radio" name="sb-odds" value="${k}" data-sb-oddsmode${sbSet.odds === k ? ' checked' : ''}><span><b>${t}</b><small>${d}</small></span><i></i></label>`;
+  return `<div class="sb-set" data-sb-setpop role="dialog" aria-label="Sports settings"><header><b>Settings</b><button type="button" class="bs-ib" data-sb-setx aria-label="Close">${c.svg('close')}</button></header>
+    <section><h4>Odds format</h4>${oddsSwitch()}<p class="sb-seth">${oddsFmt === 'american' ? 'Prices like +150 and -120' : oddsFmt === 'decimal' ? 'Prices like 2.50: your stake times this is the payout' : 'Each price as its chance to win'}</p></section>
+    <section><h4>When odds change in your slip</h4>${opt('never', 'Always ask me', 'Any change waits for you to accept it')}${opt('higher', 'Accept higher odds', 'Better prices go straight in, worse ones ask')}${opt('any', 'Accept any change', 'Every price change goes straight in')}<p class="sb-seth">A changed line (like a spread moving from -3.5 to -4.5) always asks.</p></section>
+    <section><h4>Quick stakes</h4><div class="sb-qs">${sbSet.quick.map((v, i) => `<label><span>$</span><input inputmode="decimal" value="${v}" data-sb-quick="${i}" aria-label="Quick stake ${i + 1}"></label>`).join('')}</div></section></div>`;
+}
+function openSettings() {
+  document.querySelector('[data-sb-setpop]')?.remove();
+  const w = document.createElement('div');
+  w.innerHTML = settingsPanel();
+  const pop = w.firstElementChild as HTMLElement;
+  document.body.appendChild(pop);
+  const row = document.querySelector<HTMLElement>('[data-sb-settings]');
+  if (row && window.innerWidth >= 768) {
+    const r = row.getBoundingClientRect();
+    pop.style.left = `${r.right + 12}px`;
+    pop.style.top = `${Math.max(12, Math.min(window.innerHeight - pop.offsetHeight - 12, r.bottom - pop.offsetHeight))}px`;
+  } else pop.classList.add('sheet');
 }
 let betsTab: 'open' | 'settled' = 'open';
 function betCard(b: Bet) {
@@ -1524,7 +1631,7 @@ function betCard(b: Bet) {
     })
     .join('');
   const right = b.status === 'open' ? `<span><small>To win</small><b>${usd(b.stake * b.dec - b.stake)}</b></span>` : b.status === 'lost' ? `<span><small>Returned</small><b>$0.00</b></span>` : `<span class="won"><small>Paid</small><b>${usd(b.paid)}</b></span>`;
-  return `<article class="sb-bet2 ${b.status}"><header><b>${parlay ? `${b.legs.length}-leg parlay` : 'Single'}</b><span>${asOdds(b.dec)}</span>${pill}</header><ul>${legs}</ul><footer><span><small>Stake</small><b>${usd(b.stake)}</b></span>${right}</footer></article>`;
+  return `<article class="sb-bet2 ${b.status}"><header><b>${parlay ? `${b.legs.length}-leg parlay` : 'Single'}</b><span>${asOdds(b.dec)}</span>${b.boost && b.boost > 1 ? `<span class="sb-bboost">${PARLAY_SVG}×${b.boost.toFixed(2)}</span>` : ''}${pill}</header><ul>${legs}</ul><footer><span><small>Stake</small><b>${usd(b.stake)}</b></span>${right}</footer></article>`;
 }
 function myBetsPage() {
   if (!preview()) return null;
@@ -1812,6 +1919,14 @@ export function initSports(ctx: SportsCtx) {
     if (r) railFade(r);
   }, true);
   new MutationObserver(() => document.querySelectorAll<HTMLElement>('.sb-rail').forEach(railFade)).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!t.matches('[data-sb-quick]')) return;
+    const v = Math.round(Number(t.value.replace(/[^\d.]/g, '')) || 0);
+    if (v > 0) sbSet.quick[Number(t.dataset.sbQuick)] = v;
+    t.value = String(sbSet.quick[Number(t.dataset.sbQuick)]);
+    saveSet();
+  });
   // the whole game card opens the game (its prices and buttons still do their own thing)
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -1970,10 +2085,26 @@ export function initSports(ctx: SportsCtx) {
       document.querySelector('[data-sb-lmenu]')?.classList.remove('open');
       if (t.closest('[data-sb-lclose]')) return;
     }
+    if (t.closest('[data-sb-settings]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      return document.querySelector('[data-sb-setpop]') ? document.querySelector('[data-sb-setpop]')!.remove() : openSettings();
+    }
+    if (t.closest('[data-sb-setx]')) return document.querySelector('[data-sb-setpop]')?.remove();
+    const om = t.closest<HTMLInputElement>('[data-sb-oddsmode]');
+    if (om) {
+      sbSet.odds = om.value as OddsMode;
+      saveSet();
+      document.querySelectorAll('.sb-ro').forEach((l) => l.classList.toggle('on', l.contains(om)));
+      return;
+    }
+    if (!t.closest('[data-sb-setpop]')) document.querySelector('[data-sb-setpop]')?.remove();
     const fmt2 = t.closest<HTMLElement>("[data-sb-fmt]");
     if (fmt2) {
       oddsFmt = fmt2.dataset.sbFmt as OddsFmt;
       keep.set('fmt', oddsFmt);
+      c.renderNav();
+      if (document.querySelector('[data-sb-setpop]')) openSettings();
       if (root?.isConnected) paint(false);
       if (document.querySelector('.bs-open, [data-bs-open-state]')) paintSlip();
       return;
