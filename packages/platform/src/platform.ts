@@ -3007,7 +3007,7 @@ export class Platform {
   async sportsEvent(id: string) {
     const f = this.sportsFeedNow().fixture(String(id ?? '').slice(0, 80));
     if (!f) throw new PlatformError('NOT_FOUND', 'that game is not on the board');
-    return { now: this.now(), fixture: f, history: this.sportsFeedNow().history(f.id) };
+    return { now: this.now(), fixture: f, history: this.sportsFeedNow().history(f.id), detail: this.sportsFeedNow().detail(f.id) };
   }
   /** back office, Sports → Waitlist: who asked to hear when Sports opens, newest first, and sign-ups per day (30 days) */
   async sportsWaitlist() {

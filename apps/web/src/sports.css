@@ -701,7 +701,7 @@ body.page-sports.page-vip .filter { display: none !important; }
 .sb-cw { cursor: crosshair; }
 .sb-hov { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; z-index: 2; }
 .sb-hov[hidden] { display: none; }
-.sb-hl { position: absolute; top: -4px; bottom: -4px; left: 0; width: 1px; background: rgba(255, 255, 255, 0.25); }
+.sb-hline { position: absolute; top: -4px; bottom: -4px; left: 0; width: 1px; background: rgba(255, 255, 255, 0.25); }
 .sb-hd { position: absolute; left: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #f0f2f4; box-shadow: 0 0 0 3px var(--card, #1b2025); }
 .sb-ht2 { position: absolute; top: -6px; left: 10px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: #262d34; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: 12px; white-space: nowrap; color: var(--text-2); }
 .sb-ht2 small { color: var(--muted); font-size: 11px; font-weight: 600; }
@@ -766,3 +766,97 @@ body.page-sports.page-vip .filter { display: none !important; }
 .bs-bar b { color: #fff; }
 .bs-bar:hover { background: rgba(38, 45, 52, 0.9); }
 @media (prefers-reduced-motion: reduce) { .bs-bar::before, .bs-bar::after { animation: none; } }
+.bs-trash { width: auto; min-width: 36px; padding: 0 10px; gap: 6px; transition: background .15s, color .15s, padding .2s; }
+.bs-trash span { display: none; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.bs-trash.ask { background: rgba(239, 93, 94, 0.14); color: #ff8a8a; box-shadow: inset 0 0 0 1px rgba(239, 93, 94, 0.35); padding: 0 14px 0 12px; }
+.bs-trash.ask span { display: inline; }
+
+/* ---------------- the game page ---------------- */
+.sb-evv { margin-top: 2px; }
+.sb-mo.nx { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (max-width: 520px) { .sb-mo.nx { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sb-bd.xs { width: 18px; height: 18px; font-size: 6px; }
+.sb-rc h3 small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 600; }
+.sb-wbar { display: flex; gap: 4px; height: 8px; margin: 4px 0 12px; }
+.sb-wbar i { height: 100%; border-radius: 999px; background: var(--tc); transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.sb-wlab { display: grid; grid-template-columns: repeat(2, 1fr); font-size: 12.5px; }
+.sb-wlab.n3 { grid-template-columns: repeat(3, 1fr); }
+.sb-wlab span { display: flex; align-items: center; gap: 6px; }
+.sb-wlab.n3 span:nth-child(2) { justify-content: center; }
+.sb-wlab span:last-child { justify-content: flex-end; }
+.sb-wlab em { font-style: normal; color: var(--muted); font-weight: 600; }
+.sb-wlab b { font-variant-numeric: tabular-nums; }
+.sb-form { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13.5px; font-weight: 600; }
+.sb-form > span:nth-child(2) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-fch { display: flex; gap: 4px; }
+.sb-fch i { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; font-style: normal; font-size: 11px; font-weight: 800; }
+.sb-fch i.w { background: rgba(67, 224, 127, 0.16); color: #43e07f; }
+.sb-fch i.d { background: #2a3138; color: var(--text-2); }
+.sb-fch i.l { background: rgba(239, 93, 94, 0.16); color: #ff7a7b; }
+.sb-h2t { display: grid; grid-template-columns: repeat(2, 1fr); padding: 10px 0; margin-bottom: 6px; border-radius: 12px; background: #232a31; text-align: center; }
+.sb-h2t.n3 { grid-template-columns: repeat(3, 1fr); }
+.sb-h2t span { display: flex; flex-direction: column; gap: 2px; }
+.sb-h2t b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.sb-h2t small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.sb-h2l { list-style: none; margin: 0; padding: 0; }
+.sb-h2l li { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.05); font-size: 12px; }
+.sb-h2l li:first-child { border-top: 0; }
+.sb-h2l small { color: var(--muted); }
+.sb-h2l span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.sb-h2l span.r { text-align: right; }
+.sb-h2l b { padding: 2px 8px; border-radius: 6px; background: #262d34; font-variant-numeric: tabular-nums; }
+.sb-st { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+.sb-st > div:first-child { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.sb-st small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sb-stb { display: flex; gap: 4px; height: 6px; }
+.sb-stb i { height: 100%; border-radius: 999px; background: var(--tc); opacity: 0.9; }
+.sb-ev .sb-rail { display: flex; }
+@container (max-width: 1039px) { .sb-ev .sb-rail { position: static; max-height: none; } }
+
+/* ---------------- odds boosts and parlays wear the banners' purple foil ---------------- */
+.sb-bst, .sb-par2 { position: relative; overflow: hidden; isolation: isolate; background: radial-gradient(130% 150% at 0% 0%, #4b2aa8 0%, #2c1a6b 38%, #1d1638 70%, #1b2025 100%); box-shadow: inset 0 0 0 1px rgba(170, 140, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.sb-bst::before, .sb-par2::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--pk-holo) center / 260% 260%; mix-blend-mode: soft-light; opacity: 0.32; animation: xr-sheen 12s ease-in-out infinite alternate; }
+.sb-bst.sb-lit::after, .sb-par2.sb-lit::after { opacity: 0.06; -webkit-mask-image: radial-gradient(ellipse 80% 90% at 0% 0%, #000, transparent 75%); mask-image: radial-gradient(ellipse 80% 90% at 0% 0%, #000, transparent 75%); }
+.sb-bst:hover::after, .sb-par2:hover::after { opacity: 0.1; -webkit-mask-image: radial-gradient(circle 200px at var(--mx, 20%) var(--my, 0%), #000, transparent 100%); mask-image: radial-gradient(circle 200px at var(--mx, 20%) var(--my, 0%), #000, transparent 100%); }
+.sb-bst .sb-bh2 small, .sb-par2 li small, .sb-pays, .sb-par2 header > span:last-child { color: rgba(225, 215, 255, 0.7); }
+.sb-bst .sb-c:not(.on), .sb-par2 .sb-c:not(.on) { background: rgba(255, 255, 255, 0.1); }
+.sb-bst .sb-c:not(.on):hover { background: rgba(255, 255, 255, 0.16); }
+.sb-par2 li em { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .sb-bst::before, .sb-par2::before { animation: none; } }
+
+/* Sports Home opens with the casino's banner carousel */
+body.page-sports.sb-home .gbn { display: block !important; }
+.sb-back { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--s1); color: var(--text); cursor: pointer; transition: background .15s; }
+.sb-back:hover { background: var(--s2); }
+.sb-back .ic { width: 18px; height: 18px; }
+.sb-crumbs .sb-back { margin-right: 6px; width: 36px; height: 36px; padding: 0; }
+.sb-crumbs .sb-back .ic { width: 16px; height: 16px; color: var(--text); }
+
+/* trending cards: one quiet meta line, the matchup, then the numbers; nothing louder than the title */
+.sb-tc { gap: 10px; padding: 16px 16px 14px; }
+.sb-tc header { white-space: nowrap; font-size: 12px; }
+.sb-tc header > span:last-child { flex: none; }
+.sb-tc h3 { font-size: 16px; font-weight: 700; line-height: 1.3; min-height: 2.6em; }
+.sb-tl { gap: 4px; }
+.sb-tl li { font-size: 13px; }
+.sb-tl li b { font-size: 13.5px; font-weight: 700; }
+.sb-tch { height: 92px; }
+.sb-tch .sb-cv { font-size: 11px; }
+.sb-tp { height: 38px; }
+.sb-tp span { font-size: 12px; }
+.sb-tp b { font-size: 13.5px; }
+
+/* a sport's header, in order of weight: title (with sort quietly on the right), market tabs underlined, league chips small */
+.sb-ph h1 { font-size: 28px; }
+.sb-sort { height: 36px; padding: 0 10px 0 12px; background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 13px; }
+.sb-sort select { height: 36px; }
+.sb-sort:hover { background: var(--s1); }
+.sb-views { gap: 22px; padding: 0; border-radius: 0; background: none; width: 100%; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.sb-views button { position: relative; height: 44px; padding: 0 2px; border-radius: 0; background: none !important; color: var(--muted); font-size: 14.5px; }
+.sb-views button:hover { color: var(--text); }
+.sb-views button.on { color: var(--text); }
+.sb-views button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--text); }
+.sb-views small { font-size: 11.5px; }
+.sb-tiles { margin-top: -4px; }
+.sb-tile { height: 34px; padding: 0 12px; font-size: 13px; }
+.sb-tile small { font-size: 11.5px; }

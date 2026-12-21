@@ -3,7 +3,7 @@
  * its chance chart, the side menu and the betslip. Prices come from the server's feed (a simulation until OpticOdds
  * is connected) and refresh in place while a sports page is open.
  */
-import { LEAGUES, SPORTS, SimFeed, type FeedBoost, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
+import { LEAGUES, SPORTS, SimFeed, type FeedBoost, type FeedDetail, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
 
 /** a server without the sportsbook (an older local preview): the same simulation runs here in the page */
 let local: SimFeed | null = null;
@@ -43,7 +43,7 @@ let loading: Promise<void> | null = null;
 let view = 'sports';
 let root: HTMLElement | null = null;
 let timer = 0;
-const events = new Map<string, { fixture: FeedFixture; history: FeedHistory[]; at: number }>();
+const events = new Map<string, { fixture: FeedFixture; history: FeedHistory[]; detail?: FeedDetail | null; at: number }>();
 /** games the server doesn't know */
 const missing = new Set<string>();
 
@@ -74,6 +74,9 @@ const openSports = new Set<string>(keep.get<string[]>('open', []));
 // ------------------------------------------------------------------ little helpers
 /** Live: a dot broadcasting (our own drawing; the play triangle read as a video) */
 const LIVE_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const BACK = () => `<button type="button" class="sb-back" data-sb-back aria-label="Back">${c.svg('chevl')}</button>`;
+/** a bin: clears the slip (asks first) */
+const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** the parlay mark: two linked tickets */
 const PARLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 15.5 10 9 16.5 2.5 10Z" fill="currentColor" opacity=".45"/><path d="M15 7.5 21.5 14 15 20.5 8.5 14Z" fill="currentColor"/><path d="M15 11.6v4.8M12.6 14h4.8" stroke="#1a1f24" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const icon = (k: string, cls?: string) => (k === 'live' ? LIVE_SVG : c.svg(k, cls));
@@ -135,6 +138,11 @@ function saveSlip() {
   document.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) => b.classList.toggle('on', inSlip(b.dataset.pick!)));
   syncBar();
 }
+/** a market by id: the board's main ones or the game page's extras */
+function marketOf(fid: string, mid: string): FeedMarket | undefined {
+  const f = events.get(fid)?.fixture ?? fixtures().find((x) => x.id === fid);
+  return f?.markets.find((x) => x.id === mid) ?? events.get(fid)?.detail?.groups.flatMap((g) => g.markets).find((x) => x.id === mid);
+}
 function togglePick(f: FeedFixture, m: FeedMarket, o: FeedOutcome) {
   const key = pickKey(f.id, o.id);
   if (inSlip(key)) slip = slip.filter((p) => p.key !== key);
@@ -165,7 +173,7 @@ function repriceSlip() {
   for (const p of slip) {
     const f = fixtures().find((x) => x.id === p.fid) ?? events.get(p.fid)?.fixture;
     if (!f) continue;
-    const m = f.markets.find((x) => x.id === p.mid);
+    const m = marketOf(p.fid, p.mid);
     const o = m?.outcomes.find((x) => x.id === `${p.mid}:${p.side}`);
     const susp = !m || m.suspended || f.status === 'final';
     if (susp !== !!p.suspended) {
@@ -196,7 +204,7 @@ function slipRoot() {
   bs.innerHTML = `<button type="button" class="bs-back" data-bs-close aria-label="Close betslip"></button>
     <aside class="bs-sheet" role="dialog" aria-modal="true" aria-label="Betslip">
       <div class="bs-grip" data-bs-grip aria-hidden="true"><span></span></div>
-      <header class="bs-h2"><span class="bs-tt" data-bs-title></span><button type="button" class="bs-ib" data-bs-clear aria-label="Remove all picks">${c.svg('close')}</button><button type="button" class="bs-ib" data-bs-close aria-label="Minimise betslip">${c.svg('down')}</button></header>
+      <header class="bs-h2"><span class="bs-tt" data-bs-title></span><button type="button" class="bs-ib bs-trash" data-bs-clear aria-label="Remove all picks">${TRASH}<span>Remove all?</span></button><button type="button" class="bs-ib" data-bs-close aria-label="Minimise betslip">${c.svg('down')}</button></header>
       <div class="bs-body" data-bs-body></div>
     </aside>`;
   document.body.appendChild(bs);
@@ -210,7 +218,16 @@ function slipRoot() {
       if (!slip.length) return closeSlip();
       return paintSlip();
     }
-    if (t.closest('[data-bs-clear]')) {
+    const clr = t.closest<HTMLElement>('[data-bs-clear]');
+    if (clr && !clr.classList.contains('ask')) {
+      // the first tap asks; a second within a few seconds clears
+      clr.classList.add('ask');
+      clr.setAttribute('aria-label', 'Tap again to remove all picks');
+      setTimeout(() => clr.classList.remove('ask'), 3000);
+      return;
+    }
+    if (clr) {
+      clr.classList.remove('ask');
       slip = [];
       stakes = {};
       saveSlip();
@@ -484,7 +501,7 @@ function trendCard(f: FeedFixture) {
         .join('')
     : '';
   return `<article class="sb-tc sb-lit${x.status === 'live' ? ' is-live' : ''}" data-sb-feat="${c.esc(x.id)}" data-sb-tc>
-    <header><span class="sb-tcl">${c.svg(SPORT_ICON[x.sport]!)}${c.esc(lg?.name ?? '')}</span>${statusLine(x)}</header>
+    <header><span class="sb-tcl">${c.svg(SPORT_ICON[x.sport]!)}${c.esc(lg?.short ?? '')}</span>${statusLine(x)}</header>
     <h3><button type="button" data-view="sports/event/${c.esc(x.id)}">${c.esc(x.sport === 'soccer' ? `${x.home.name} vs ${x.away.name}` : `${x.away.name} @ ${x.home.name}`)}</button></h3>
     <ul class="sb-tl">${legend}</ul>
     <div class="sb-chart sb-tch" data-sb-chart="${c.esc(x.id)}">${ev ? chartSvg(x, ev.history) : ''}</div>
@@ -721,7 +738,7 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   const marks = ys
     .map(({ i, top }) => `<i class="sb-cd${order[0] === i ? ' lead' : ''}" style="top:${(yr(last[i] ?? 0) * 100).toFixed(2)}%"></i><span class="sb-cv" style="top:${top.toFixed(2)}%">${pctOf(last[i] ?? 0)}</span>`)
     .join('');
-  return `<div class="sb-cw" data-chart-of="${c.esc(f.id)}" data-lo="${lo}" data-hi="${hi}" data-t0="${t0}" data-t1="${t1}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Chance to win over time">${guides}${kick}${lines}</svg>${marks}<div class="sb-hov" hidden><i class="sb-hl"></i><span class="sb-ht2"></span></div></div>`;
+  return `<div class="sb-cw" data-chart-of="${c.esc(f.id)}" data-lo="${lo}" data-hi="${hi}" data-t0="${t0}" data-t1="${t1}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Chance to win over time">${guides}${kick}${lines}</svg>${marks}<div class="sb-hov" hidden><i class="sb-hline"></i><span class="sb-ht2"></span></div></div>`;
 }
 /** hover the chart: a line follows the pointer, each side's dot and chance at that moment, and the time */
 function chartHover(cw: HTMLElement, clientX: number) {
@@ -911,40 +928,61 @@ function allPage() {
 function myBets() {
   return `<header class="sb-ph">${c.svg('bets')}<h1>My Bets</h1></header>${empty('No sports bets yet', 'Bets you place on games show here, open and settled.', '<button type="button" class="sb-btn" data-view="sports">Find a game</button>')}`;
 }
+let evGroup = 'popular';
+let evGroupFor = '';
+function marketBlock(f: FeedFixture, m: FeedMarket) {
+  const n = m.outcomes.length;
+  return `<section class="sb-m${m.suspended ? ' susp' : ''}"><header><b>${c.esc(m.name)}</b>${m.suspended ? '<span class="sb-paused">Paused</span>' : ''}</header><div class="sb-mo n${n > 3 ? 'x' : n}">${m.outcomes
+    .map((o) => {
+      const k = pickKey(f.id, o.id);
+      const ln = m.id === 'total' || m.kind === 'alt_total' || m.kind?.startsWith('tt_') || m.kind === 'h1_total' ? (o.line !== undefined && !/^(Yes|No)$/.test(o.label) ? String(o.line) : '') : lineText(m.id, o);
+      return `<button type="button" class="sb-o${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"${m.suspended ? ' disabled' : ''}><span class="sb-ol">${c.esc(o.label)}${ln ? ` <small>${c.esc(ln)}</small>` : ''}</span><span class="sb-oc">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span><b>${m.suspended ? c.svg('lock') : odds(o.price)}</b></button>`;
+    })
+    .join('')}</div></section>`;
+}
 function eventPage(id: string) {
   const ev = events.get(id);
   const base = ev?.fixture ?? fixtures().find((f) => f.id === id);
   if (!ev && !missing.has(id)) void loadEvent(id);
   if (!base) return !missing.has(id) ? '<div class="sb-skel"></div>' : empty('Game not found', 'It may have finished a while ago.', '<button type="button" class="sb-btn" data-view="sports">Sports Home</button>');
   const f = base;
+  if (evGroupFor !== id) {
+    evGroupFor = id;
+    evGroup = 'popular';
+  }
   const lg = leagueOf(f.league);
+  const d = ev?.detail;
+  const groups = d?.groups ?? [{ id: 'popular', name: 'Popular', markets: f.markets }];
+  const g = groups.find((x) => x.id === evGroup) ?? groups[0]!;
+  const markets = f.status === 'final'
+    ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
+    : g.markets.map((m) => marketBlock(f, m)).join('');
+  const pills = groups.length > 1 && f.status !== 'final' ? `<nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${x.markets.length}</small></button>`).join('')}</nav>` : '';
   const us = usStyle(f);
-  const first = us ? f.away : f.home, second = us ? f.home : f.away;
-  const chanceOf = (t: FeedFixture['home']) => (t === f.home ? f.chance[0] : f.sport === 'soccer' ? f.chance[2] : f.chance[1]) ?? 0;
-  const side = (t: FeedFixture['home'], s: 'home' | 'away') => `<div class="sb-es"><span class="sb-esb">${badge(t, 'lg')}</span><b>${c.esc(t.name)}</b>${f.status === 'final' ? '' : `<span class="sb-esp">${pctOf(chanceOf(t))} chance</span>`}${f.score ? `<strong class="sb-ess">${f.score[s]}</strong>` : ''}</div>`;
-  const markets = f.markets.length
-    ? f.markets
-        .map(
-          (m) => `<section class="sb-m${m.suspended ? ' susp' : ''}"><header><b>${c.esc(m.name)}</b>${m.suspended ? '<span class="sb-paused">Paused</span>' : ''}</header><div class="sb-mo n${m.outcomes.length}">${m.outcomes
-            .map((o) => {
-              const k = pickKey(f.id, o.id);
-              const ln = m.id === 'total' ? String(o.line ?? '') : lineText(m.id, o);
-              return `<button type="button" class="sb-o${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"${m.suspended ? ' disabled' : ''}><span class="sb-ol">${c.esc(o.label)}${ln ? ` <small>${c.esc(ln)}</small>` : ''}</span><span class="sb-oc">${pctOf(o.chance)}</span><b>${m.suspended ? c.svg('lock') : odds(o.price)}</b></button>`;
-            })
-            .join('')}</div></section>`,
-        )
-        .join('')
-    : f.status === 'final'
-      ? empty('This game is over', `Final score: ${f.home.short} ${f.score?.home ?? 0}, ${f.away.short} ${f.score?.away ?? 0}.`)
-      : '';
+  const [l, r] = us ? [f.away, f.home] : [f.home, f.away];
+  // who wins: one bar split by each side's chance (and the draw)
+  const segs = f.sport === 'soccer' ? [[f.home, f.chance[0]!], [null, f.chance[1]!], [f.away, f.chance[2]!]] as const : us ? [[f.away, f.chance[1]!], [f.home, f.chance[0]!]] as const : [[f.home, f.chance[0]!], [f.away, f.chance[1]!]] as const;
+  const who = f.status === 'final' ? '' : `<section class="sb-rc"><h3>${f.status === 'live' ? 'Win probability' : 'Who wins?'}</h3><div class="sb-wbar">${segs.map(([t, p]) => `<i style="width:${Math.round(p * 100)}%;--tc:${t ? c.esc(t.color) : '#59636d'}"></i>`).join('')}</div><div class="sb-wlab n${segs.length}">${segs.map(([t, p]) => `<span>${t ? badge(t, 'xs') : ''}<em>${t ? c.esc(t.abbr) : 'Draw'}</em><b>${pctOf(p)}</b></span>`).join('')}</div></section>`;
+  const FORM: Record<string, string> = { W: 'w', D: 'd', L: 'l' };
+  const form = d ? `<section class="sb-rc"><h3>Form<small>Last 5</small></h3>${[[l, l === f.home ? d.form.home : d.form.away], [r, r === f.home ? d.form.home : d.form.away]].map(([t, fm]) => `<div class="sb-form">${badge(t as FeedFixture['home'], 'sm')}<span>${c.esc((t as FeedFixture['home']).name)}</span><span class="sb-fch">${(fm as string[]).map((x) => `<i class="${FORM[x]}">${x}</i>`).join('')}</span></div>`).join('')}</section>` : '';
+  let h2h = '';
+  if (d?.h2h.length) {
+    const won = (name: string) => d.h2h.filter((m) => (m.home === name ? m.hs > m.as : m.away === name ? m.as > m.hs : false)).length;
+    const ties = d.h2h.filter((m) => m.hs === m.as).length;
+    const tiles = [[`${l.abbr} wins`, won(l.name)], ...(f.sport === 'soccer' ? [['Draws', ties]] : []), [`${r.abbr} wins`, won(r.name)]] as [string, number][];
+    h2h = `<section class="sb-rc"><h3>Head to head</h3><div class="sb-h2t n${tiles.length}">${tiles.map(([k, n]) => `<span><b>${n}</b><small>${c.esc(k)}</small></span>`).join('')}</div><ul class="sb-h2l">${d.h2h.map((m) => `<li><small>${new Date(m.at).toLocaleDateString([], { month: 'short', year: 'numeric' })}</small><span class="r">${c.esc(m.home)}</span><b>${m.hs}-${m.as}</b><span>${c.esc(m.away)}</span></li>`).join('')}</ul></section>`;
+  }
+  const stats = d?.stats.length ? `<section class="sb-rc"><h3>Season stats</h3>${d.stats.map((x) => { const tot = x.hv + x.av || 1; const lv = l === f.home ? x.hv : x.av, rv = l === f.home ? x.av : x.hv; return `<div class="sb-st"><div><b>${l === f.home ? c.esc(x.home) : c.esc(x.away)}</b><small>${c.esc(x.label)}</small><b>${l === f.home ? c.esc(x.away) : c.esc(x.home)}</b></div><div class="sb-stb"><i style="width:${(lv / tot) * 100}%;--tc:${c.esc(l.color)}"></i><i style="width:${(rv / tot) * 100}%;--tc:${c.esc(r.color)}"></i></div></div>`; }).join('')}</section>` : '';
   const more = fixtures().filter((x) => x.league === f.league && x.id !== f.id && open(x)).slice(0, 4);
+  const moreHtml = more.length ? `<section class="sb-rc"><h3>More ${c.esc(lg?.short ?? '')} games</h3>${more.map((x) => `<button type="button" class="sb-ri" data-view="sports/event/${c.esc(x.id)}"><span class="sb-rb">${badge(x.away, 'sm')}${badge(x.home, 'sm')}</span><span class="sb-rt"><b>${c.esc(title(x, false))}</b><small>${c.esc(x.status === 'live' ? (x.clock ?? 'Live') : when(x.start))}</small></span></button>`).join('')}</section>` : '';
   return `<nav class="sb-crumbs" aria-label="Breadcrumb"><button type="button" data-view="sports">Sports</button>${c.svg('chev', 'ic')}<button type="button" data-view="sports/${f.sport}">${c.esc(SPORT_NAME[f.sport] ?? f.sport)}</button>${c.svg('chev', 'ic')}${lg ? `<button type="button" data-view="sports/${f.sport}/${lg.id}">${c.esc(lg.name)}</button>` : ''}</nav>
     <div class="sb-ev">
       <div class="sb-evm">
         ${matchCard(f, ev?.history, '', false)}
+        ${pills}
         <div class="sb-ms" data-sb-markets>${markets}</div>
       </div>
-      <aside class="sb-rail">${more.length ? `<section class="sb-rc"><h3>More ${c.esc(lg?.short ?? '')} games</h3>${more.map((x) => `<button type="button" class="sb-ri" data-view="sports/event/${c.esc(x.id)}"><span class="sb-rb">${badge(x.away, 'sm')}${badge(x.home, 'sm')}</span><span class="sb-rt"><b>${c.esc(x.sport === 'soccer' ? `${x.home.short} v ${x.away.short}` : `${x.away.short} @ ${x.home.short}`)}</b><small>${c.esc(x.status === 'live' ? (x.clock ?? 'Live') : when(x.start))}</small></span></button>`).join('')}</section>` : ''}</aside>
+      <aside class="sb-rail" data-sb-evrail>${who}${form}${h2h}${stats}${moreHtml}</aside>
     </div>`;
 }
 
@@ -971,9 +1009,13 @@ async function loadEvent(id: string) {
       ? (() => {
           const fx = local.fixture(id);
           if (!fx) throw new Error('not found');
-          return { fixture: fx, history: local.history(id) };
+          return { fixture: fx, history: local.history(id), detail: local.detail(id) };
         })()
-      : await c.call<{ fixture: FeedFixture; history: FeedHistory[] }>('sportsEvent', { id });
+      : await c.call<{ fixture: FeedFixture; history: FeedHistory[]; detail?: FeedDetail | null }>('sportsEvent', { id });
+    if (r.detail === undefined) {
+      local ??= new SimFeed();
+      r.detail = local.detail(id);
+    }
     events.set(id, { ...r, at: Date.now() });
     repriceSlip();
   } catch {
@@ -1014,12 +1056,14 @@ function pageHtml(v: string) {
   else if (sub === 'my-bets') {
     pill = 'sports/my-bets';
     main = myBets();
-  } else if (sub === 'event') return `<section class="sb">${top('')}${eventPage(parts.slice(2).join('/'))}</section>`;
+  } else if (sub === 'event') return `<section class="sb">${top('')}${eventPage(parts.slice(2).join('/')).replace('<nav class="sb-crumbs" aria-label="Breadcrumb">', `<nav class="sb-crumbs" aria-label="Breadcrumb">${BACK()}`)}</section>`;
   else {
     main = sportPage(sub, parts[2]);
     withRail = true;
   }
   const showRail = !sub || sub === 'live' || !!sportOf(sub);
+  // every page but Sports Home gets a back button by its title
+  if (sub) main = main.replace('<header class="sb-ph">', `<header class="sb-ph">${BACK()}`);
   // the right rail runs from the top of the page; the sports rail sits at the top of the main column
   const lead = showRail ? sportRail(v) : '';
   return `<section class="sb">${top(pill)}${withRail ? `<div class="sb-grid"><div class="sb-main">${lead}${main}</div>${sportOf(sub) ? rail(sub, parts[2]) : rail()}</div>` : lead + main}</section>`;
@@ -1057,6 +1101,7 @@ function paint(refresh: boolean) {
       };
       swap('[data-sb-ev-card] .sb-hl');
       swap('[data-sb-markets]');
+      swap('[data-sb-evrail]');
     }
   }
   root.querySelectorAll<HTMLElement>('[data-sb-tc]').forEach((el) => {
@@ -1099,8 +1144,13 @@ function stop() {
 }
 
 /** show a sports page in `el`; it keeps itself up to date while it's on screen */
+const trail: string[] = [];
 export function render(v: string, el: HTMLElement) {
+  if (trail.at(-1) !== v) trail.push(v);
+  if (trail.length > 30) trail.shift();
   view = v;
+  // Sports Home opens with the casino's banner carousel (the page above keeps it hidden elsewhere)
+  document.body.classList.toggle('sb-home', v === 'sports');
   root = el;
   paint(false);
   if (!board) void loadBoard().then(() => {
@@ -1140,7 +1190,7 @@ export function initSports(ctx: SportsCtx) {
         return;
       }
       const f = events.get(fid)?.fixture ?? fixtures().find((x) => x.id === fid);
-      const m = f?.markets.find((x) => x.id === oid.split(':')[0]);
+      const m = marketOf(fid, oid.split(':')[0]!);
       const o = m?.outcomes.find((x) => x.id === oid);
       if (f && m && o) togglePick(f, m, o);
       return;
@@ -1202,6 +1252,20 @@ export function initSports(ctx: SportsCtx) {
         sportView = 'futures';
         c.go(`sports/${fu.sport}/${fu.league}`);
       }
+      return;
+    }
+    if (t.closest('[data-sb-back]')) {
+      e.preventDefault();
+      trail.pop();
+      const prev = trail.pop() ?? 'sports';
+      c.go(prev);
+      return;
+    }
+    const eg = t.closest<HTMLElement>('[data-sb-evg]');
+    if (eg) {
+      e.preventDefault();
+      evGroup = eg.dataset.sbEvg!;
+      if (root?.isConnected) paint(false);
       return;
     }
     const hb = t.closest<HTMLElement>('[data-sb-hero]');
