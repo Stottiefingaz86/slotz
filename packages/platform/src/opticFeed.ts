@@ -203,9 +203,12 @@ function liveOf(res: Raw | undefined, sport: SportId, fx: Raw): FeedDetail['live
       const lab = sport === 'basketball' || sport === 'football' ? (n > 4 ? `OT${n > 5 ? n - 4 : ''}` : `Q${n}`) : sport === 'hockey' ? (n > 3 ? 'OT' : `P${n}`) : sport === 'soccer' ? (n === 1 ? '1st' : n === 2 ? '2nd' : `P${n}`) : String(n);
       return { label: lab, home: Number(hp[k]), away: Number(ap[k]) };
     });
-  const poss = String(ip.possession ?? '').toLowerCase();
-  const homeId = String(fx.home_competitors?.[0]?.id ?? ''), awayId = String(fx.away_competitors?.[0]?.id ?? '');
-  const possession = poss === 'home' || poss === homeId.toLowerCase() ? 'home' : poss === 'away' || poss === awayId.toLowerCase() ? 'away' : undefined;
+  // who has the ball, however the feed names it: home/away, the team's id, name, display name or abbreviation
+  const pv = ip.possession;
+  const poss = String((pv && typeof pv === 'object' ? pv.id ?? pv.name ?? pv.abbreviation : pv) ?? '').toLowerCase().trim();
+  const names = (c: Raw | undefined, disp: unknown) => [c?.id, c?.name, c?.abbreviation, disp].filter(Boolean).map((x) => String(x).toLowerCase());
+  const hn = ['home', 'h', ...names(fx.home_competitors?.[0], fx.home_team_display)], an = ['away', 'a', ...names(fx.away_competitors?.[0], fx.away_team_display)];
+  const possession = !poss ? undefined : hn.includes(poss) ? 'home' : an.includes(poss) ? 'away' : undefined;
   const lastPlay = typeof ip.last_play === 'string' ? ip.last_play.slice(0, 140) : ip.last_play?.description ? String(ip.last_play.description).slice(0, 140) : undefined;
   // the situation the sport has: down and distance, or the count and outs
   const ordn = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
