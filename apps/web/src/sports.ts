@@ -1944,6 +1944,9 @@ function myBetsPage() {
     <p class="sb-pnote">Local preview: these bets use a play balance on this device and never reach the back office.</p>`;
 }
 
+/** the game page's side cards fold up when they stack under the page (narrow windows); the tracker starts open */
+const accOpen = new Set<string>(['trk']);
+const accify = (html: string, key: string) => html.replace('<section class="sb-rc', `<section data-acc="${key}" class="${accOpen.has(key) ? 'acc-open ' : ''}sb-rc`);
 let evGroup = 'popular';
 let evGroupFor = '';
 // ------------------------------------------------------------------ the game page's markets, like the demo: a row per choice with its chance and price
@@ -2065,7 +2068,7 @@ function eventPage(id: string) {
         ${pills}
         <div class="sb-ms" data-sb-markets>${markets}</div>
       </div>
-      <aside class="sb-rail" data-sb-evrail>${trackerCard(f, d)}${who}${form}${h2h}${stats}${moreHtml}</aside>
+      <aside class="sb-rail" data-sb-evrail>${accify(trackerCard(f, d), 'trk')}${accify(who, 'who')}${accify(form, 'form')}${accify(h2h, 'h2h')}${accify(stats, 'stats')}${accify(moreHtml, 'more')}</aside>
     </div>`;
 }
 
@@ -2463,6 +2466,14 @@ export function initSports(ctx: SportsCtx) {
       sbSet.odds = om.dataset.sbOddsmode as OddsMode;
       saveSet();
       document.querySelectorAll('[data-sb-oddsmode]').forEach((l) => l.classList.toggle('on', l === om));
+      return;
+    }
+    const ah = t.closest<HTMLElement>('[data-acc] > h3');
+    if (ah && !t.closest('button') && getComputedStyle(ah).cursor === 'pointer') {
+      const sec = ah.parentElement!;
+      const k = sec.dataset.acc!;
+      accOpen.has(k) ? accOpen.delete(k) : accOpen.add(k);
+      sec.classList.toggle('acc-open', accOpen.has(k));
       return;
     }
     const ld = t.closest<HTMLElement>('[data-sb-lad]');
