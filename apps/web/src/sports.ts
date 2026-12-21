@@ -1813,7 +1813,8 @@ function betRow(b: Bet) {
   const open = openRows.has(b.id);
   const d = new Date(b.at);
   const date = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
-  const head = `<div class="sb-btr${open ? ' open' : ''}" data-sb-brow="${c.esc(b.id)}" role="button" aria-expanded="${open}"><span class="dt">${date}</span><span class="ds"><b>${c.esc(title)}</b><small>${c.esc(sub)}</small></span><span class="ty">${type}</span><span class="n">${asOdds(b.dec)}</span><span class="n">${usd(b.stake)}</span><span class="n">${usd(b.status === 'open' ? win : b.status === 'lost' ? 0 : b.paid)}</span><span>${statusPill(b)}</span><span class="ch">${c.svg('down', 'ic')}</span></div>`;
+  const meta = `${date} · ${type} · ${asOdds(b.dec)} · ${usd(b.stake)} to win ${usd(b.status === 'open' ? win : b.status === 'lost' ? 0 : b.paid)}`;
+  const head = `<div class="sb-btr${open ? ' open' : ''}" data-sb-brow="${c.esc(b.id)}" data-meta="${c.esc(meta)}" role="button" aria-expanded="${open}"><span class="dt">${date}</span><span class="ds"><b>${c.esc(title)}</b><small>${c.esc(sub)}</small></span><span class="ty">${type}</span><span class="n">${asOdds(b.dec)}</span><span class="n">${usd(b.stake)}</span><span class="n">${usd(b.status === 'open' ? win : b.status === 'lost' ? 0 : b.paid)}</span><span>${statusPill(b)}</span><span class="ch">${c.svg('down', 'ic')}</span></div>`;
   if (!open) return `<div class="sb-btw">${head}</div>`;
   const legHtml = (l: Pick) => {
     const r = b.results[l.key];
@@ -1834,8 +1835,8 @@ function betRow(b: Bet) {
   const ask = cashAsk === b.id;
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const cash = b.status === 'open' ? (cv !== null ? `<button type="button" class="sb-cash${ask ? ' ask' : ''}" data-sb-cash="${c.esc(b.id)}">${ask ? `Confirm cash out ${usd(cv)}` : `Cash out <b>${usd(cv)}</b>`}</button>` : '<span class="sb-cash off">Cash out paused</span>') : '';
-  const meta = `<div class="sb-btf"><span>Bet ID <b>${betNo(b)}</b></span><span>Placed <b>${at(b.at)}</b></span>${b.status !== 'open' && b.settledAt ? `<span>Settled <b>${at(b.settledAt)}</b></span>` : ''}${b.boost && b.boost > 1 ? `<span>Parlay Boost <b>×${b.boost.toFixed(2)}</b></span>` : ''}${cash}</div>`;
-  return `<div class="sb-btw open">${head}<div class="sb-btx"><ol class="sb-btl">${legs}</ol>${meta}</div></div>`;
+  const details = `<div class="sb-btd2"><dl><div><dt>Bet ID:</dt><dd>${betNo(b)}</dd></div><div><dt>Accepted:</dt><dd>${at(b.at)}</dd></div><div><dt>Graded:</dt><dd>${b.status === 'open' ? 'Pending' : b.settledAt ? at(b.settledAt) : '—'}</dd></div>${b.boost && b.boost > 1 ? `<div><dt>Parlay Boost:</dt><dd>×${b.boost.toFixed(2)}</dd></div>` : ''}</dl><dl><div><dt>Risk:</dt><dd>${usd(b.stake)}</dd></div><div><dt>${b.status === 'open' ? 'To Win:' : 'Returned:'}</dt><dd>${usd(b.status === 'open' ? win : b.paid)}</dd></div><div><dt>Status:</dt><dd>${statusPill(b)}</dd></div></dl>${cash ? `<div class="sb-btc">${cash}</div>` : ''}</div>`;
+  return `<div class="sb-btw open">${head}<div class="sb-btx2"><ol class="sb-btl">${legs}</ol>${details}</div></div>`;
 }
 const lnOf = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
 function betCard3(b: Bet) {
