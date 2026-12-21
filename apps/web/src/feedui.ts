@@ -152,7 +152,7 @@ const time = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-d
 function draw(host: HTMLElement, fresh: Set<string>) {
   const body = host.querySelector<HTMLElement>('[data-af-body]')!;
   if (!shown.length) {
-    body.innerHTML = `<p class="af-empty">${tab === 'mine' ? 'Your bets show up here as you play.' : 'No bets yet.'}</p>`;
+    body.innerHTML = `<p class="af-empty">${tab === 'mine' ? 'Your bets show up here as you play.' : tab === 'high' ? 'No bets of $100 or more this week yet. The biggest show up here.' : 'No bets yet.'}</p>`;
     return;
   }
   const ghost = c.ghost();

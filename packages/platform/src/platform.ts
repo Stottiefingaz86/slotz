@@ -5473,6 +5473,14 @@ export class Platform {
     }
     return t;
   }
+  /** the week's real rounds, for High Rollers: read at most every 20 seconds (every open feed asks) */
+  private highCache?: { at: number; rows: Round[] };
+  private async highRounds(now: number) {
+    if (this.highCache && now - this.highCache.at < 20_000) return this.highCache.rows;
+    const rows = (await this.store.list('rounds', { where: { playMode: 'real' } as Partial<Round>, limit: 3000, from: now - 7 * DAY })) as Round[];
+    this.highCache = { at: now, rows };
+    return rows;
+  }
   async feed(operatorId: string, externalId: string, kind: 'all' | 'high' | 'mine', limit = 10) {
     const now = this.now();
     const me = `${operatorId}:${externalId}`;
@@ -5480,7 +5488,10 @@ export class Platform {
     const fx = set.fxToUsd;
     const games = (await this.games()).filter((g) => g.status === 'live');
     const n = Math.max(1, Math.min(50, limit));
-    const rounds = (await this.store.list('rounds', { where: (kind === 'mine' ? { playerId: me } : { playMode: 'real' }) as Partial<Round>, limit: kind === 'mine' ? n : 80 })) as Round[];
+    // High Rollers looks back over the week (big bets are rare; the last 80 rounds may hold none)
+    const rounds = kind === 'high'
+      ? await this.highRounds(now)
+      : ((await this.store.list('rounds', { where: (kind === 'mine' ? { playerId: me } : { playMode: 'real' }) as Partial<Round>, limit: kind === 'mine' ? n : 80 })) as Round[]);
     const live = new Set(games.map((g) => g.id));
     // players show by their display name (accounts), else their id
     const names = new Map<string, string>();
