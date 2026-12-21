@@ -686,7 +686,22 @@ function detailOf(g: Game, now: number): FeedDetail {
 }
 
 const leagueById = new Map(LEAGUES.map((l) => [l.id, l]));
+/** one showcase game by its block number: any block, past or future, so a bet on one always finds its game to settle */
+function showcaseGame(id: string, b: number): Game | null {
+  const l = LEAGUES.find((x) => x.id === id);
+  if (!l || !SHOWCASE_LEAGUES.includes(id)) return null;
+  const len = lengthOf(MODELS[l.sport]) + 10 * 60_000;
+  const off = (rng(`sc:${id}`)() * len) | 0;
+  const ts = shuffle(l.teams, rng(`sc:${id}:${b}`));
+  const start = b * len + off;
+  return { id: `${gameId(l.id, start, ts[0]!, ts[1]!)}-x${b}`, league: l, away: ts[0]!, home: ts[1]!, start };
+}
 function gameOf(id: string): Game | null {
+  const sc = /-x(-?\d+)$/.exec(id);
+  if (sc) {
+    const g = showcaseGame(id.split('-')[0]!, Number(sc[1]));
+    return g && g.id === id ? g : null;
+  }
   const [lid, day, aa, ha] = id.split('-');
   const l = leagueById.get(lid ?? '');
   if (!l || !day || !/^\d{8}$/.test(day)) return null;
@@ -797,7 +812,14 @@ export class SimFeed {
 
 /** how a pick finished, from the final score: won, lost or push (stake back) */
 export function settlePick(f: FeedFixture, market: MarketId, side: string, line?: number): 'won' | 'lost' | 'push' | null {
-  if (f.status !== 'final' || !f.score) return null;
+  if (f.status !== 'final') return null;
+  if (!f.score) {
+    // a fight has no score: the winner is the side whose chance ended at 100%. Its other markets (method, rounds)
+    // have no result in the feed, so they're voided (stake back) rather than left open for ever
+    const homeWon = (f.chance[0] ?? 0) > (f.chance[1] ?? 0);
+    if (market === 'ml') return (side === 'h') === homeWon ? 'won' : 'lost';
+    return 'push';
+  }
   const { home: h, away: a } = f.score;
   const res = (x: number) => (x > 0 ? 'won' : x < 0 ? 'lost' : 'push');
   switch (market) {
