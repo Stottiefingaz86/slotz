@@ -635,7 +635,7 @@ function shell() {
     <footer class="foot" data-foot></footer>
   </main>
   <nav class="mnav" aria-label="Quick menu">
-    <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('slots')}</button><button data-nav-promos aria-label="Promotions">${svg('promos')}</button></div>
+    <div class="mpill mp-seg" data-mseg><i class="mp-ind" aria-hidden="true"></i><button data-nav-root aria-label="Home">${svg('home')}</button><button data-nav-casino aria-label="Casino">${svg('slots')}</button><button data-nav-sports aria-label="Sports">${svg('sports')}</button></div>
     <div class="mpill"><button data-rewards aria-label="Rewards">${svg('gift')}</button><button class="mp-chat" data-xp-open="chat" aria-label="Chat">${svg('chat')}</button><button data-side aria-label="Menu">${svg('burger')}</button></div>
   </nav>`;
 }
@@ -1923,83 +1923,129 @@ function promosPage(id: string) {
 
 // ------------------------------------------------------------------ Sports: coming soon
 /** how markets will look (a preview, clearly marked): Polymarket-style, the chance drifting as if live */
-const SP_MARKETS = [
-  { sport: 'football', tag: 'Football · Sunday night', q: 'Over 47.5 total points?', p: 58, live: 'Q4 2:14' },
-  { sport: 'sports', tag: 'Basketball · Game 7', q: 'Home team wins by 5+?', p: 46 },
-  { sport: 'hockey', tag: 'Hockey · Rivalry night', q: 'Goes to overtime?', p: 24 },
+/** the preview markets, Kalshi-style (the Design Agent V5 grammar): who wins with a chance bar and a price in cents,
+ *  yes/no questions, a futures field. Cities only: no club names, logos or players. Clearly marked as a preview */
+type SpRow = { id: string; name: string; sub?: string; ab?: string; c?: string; p: number; score?: number; pair?: string };
+type SpCard = { id: string; sport: string; title: string; sub: string; live?: string; vol: number; kind: 'teams' | 'yesno' | 'field'; rows: SpRow[] };
+const SP_FEAT: SpCard & { betting: number; q: SpRow } = {
+  id: 'feat', sport: 'football', title: 'Kansas City at Buffalo', sub: 'Football · Sunday night', live: 'Q4 2:14', vol: 2_418_000, betting: 1204, kind: 'teams',
+  rows: [
+    { id: 'kc', name: 'Kansas City', ab: 'KC', sub: '11–3', c: '#43e07f', p: 61, score: 24, pair: 'buf' },
+    { id: 'buf', name: 'Buffalo', ab: 'BUF', sub: '10–4', c: '#8ab4ff', p: 39, score: 21, pair: 'kc' },
+  ],
+  q: { id: 'tot', name: 'Over 47.5 total points?', p: 58 },
+};
+const SP_TRENDING: SpCard[] = [
+  { id: 'nba', sport: 'sports', title: 'Boston vs Denver', sub: 'Basketball · Game 7', live: 'Q3 4:51', vol: 884_000, kind: 'teams', rows: [
+    { id: 'bos', name: 'Boston', ab: 'BOS', sub: '58–24', c: '#43e07f', p: 54, score: 78, pair: 'den' },
+    { id: 'den', name: 'Denver', ab: 'DEN', sub: '57–25', c: '#f5b452', p: 46, score: 74, pair: 'bos' },
+  ] },
+  { id: 'nhl', sport: 'hockey', title: 'Chicago at Detroit', sub: 'Hockey · Tonight 7:00 PM', vol: 214_000, kind: 'yesno', rows: [
+    { id: 'ot', name: 'Goes to overtime?', p: 24 },
+    { id: 'g55', name: 'Over 5.5 goals?', p: 47 },
+  ] },
+  { id: 'mlb', sport: 'baseball', title: 'World Series winner', sub: 'Baseball · Futures', vol: 1_120_000, kind: 'field', rows: [
+    { id: 'ny', name: 'New York', ab: 'NY', c: '#8ab4ff', p: 18 },
+    { id: 'la', name: 'Los Angeles', ab: 'LA', c: '#f5b452', p: 16 },
+    { id: 'atl', name: 'Atlanta', ab: 'ATL', c: '#ff8a8a', p: 11 },
+  ] },
 ];
 // the US audience first: football, basketball, baseball, hockey
 const SP_SPORTS: [icon: string, name: string, hue: string][] = [
   ['football', 'Football', '#f59e0b'], ['sports', 'Basketball', '#fb923c'], ['baseball', 'Baseball', '#fca5a5'], ['hockey', 'Hockey', '#7dd3fc'], ['soccer', 'Soccer', '#34d399'],
   ['mma', 'MMA', '#f87171'], ['tennis', 'Tennis', '#d9f99d'], ['motorsport', 'Racing', '#facc15'], ['esports', 'Esports', '#c4b5fd'], ['cricket', 'Cricket', '#86efac'],
 ];
-/** an American football field from above (120 × 53⅓ yards), tilted back in CSS so it sits in perspective under the lights */
-function spField() {
-  const lines: string[] = [];
-  // mowing stripes every 5 yards, the end zones hatched
-  for (let k = 0; k < 20; k++) if (k % 2) lines.push(`<rect x="${100 + k * 50}" y="0" width="50" height="533" class="mow"/>`);
-  lines.push('<rect x="0" y="0" width="100" height="533" class="ez"/><rect x="1100" y="0" width="100" height="533" class="ez"/>');
-  for (let k = 0; k <= 20; k++) lines.push(`<path d="M${100 + k * 50} 0 V533" class="${k % 2 ? 'yd5' : 'yd'}"/>`);
-  const nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
-  const txt = nums.map((n, i) => `<text x="${200 + i * 100}" y="104" class="num">${n}</text><text x="${200 + i * 100}" y="429" class="num" transform="rotate(180 ${200 + i * 100} 429)">${n}</text>`).join('');
-  return `<svg class="sp-field" viewBox="0 0 1200 533" preserveAspectRatio="xMidYMid slice"><rect x="0" y="0" width="1200" height="533" class="edge"/>${lines.join('')}${txt}</svg>`;
-}
 let sportsState: { waiting: number; me: boolean } | null = null;
-/** the live card's chance over time (the chart): starts with a believable history ending at its chance */
+/** the featured game's chance over time: a believable history ending at the leader's chance */
 const spHist: number[] = (() => {
   const out: number[] = [];
-  let v = 44;
-  for (let i = 0; i < 36; i++) {
-    v = Math.max(20, Math.min(80, v + Math.round((Math.sin(i * 0.7) + (Math.random() - 0.45)) * 3)));
+  let v = 50;
+  for (let i = 0; i < 48; i++) {
+    v = Math.max(28, Math.min(72, v + Math.round((Math.sin(i * 0.55) * 0.8 + (Math.random() - 0.42)) * 3)));
     out.push(v);
   }
-  out[out.length - 1] = SP_MARKETS[0]!.p;
+  out[out.length - 1] = SP_FEAT.rows[0]!.p;
   return out;
 })();
-const spY = (p: number) => (64 - (p / 100) * 64 * 1.6 + 18).toFixed(1);
-function spPath(h: number[], area = false) {
-  const step = 300 / (h.length - 1);
-  const pts = h.map((p, i) => `${(i * step).toFixed(1)},${spY(p)}`);
-  return area ? `M0,64 L${pts.join(' L')} L300,64 Z` : `M${pts.join(' L')}`;
+const SP_W = 400;
+const SP_H = 150;
+const spY = (p: number) => (SP_H - 8 - (p / 100) * (SP_H - 16)).toFixed(1);
+function spPath(h: number[], flip = false) {
+  const step = SP_W / (h.length - 1);
+  return `M${h.map((p, i) => `${(i * step).toFixed(1)},${spY(flip ? 100 - p : p)}`).join(' L')}`;
 }
 let spTimer = 0;
 /** Kalshi-style prices: what a Yes (or No) costs in cents, a cent of spread on each side */
-const spOdds = (p: number) => `${Math.min(99, Math.max(1, Math.round(p) + 1))}¢`;
+const spCents = (p: number) => `${Math.min(99, Math.max(1, Math.round(p) + 1))}¢`;
+const spVol = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}K`) + ' vol';
 function spCta() {
   const s = sportsState;
-  if (s?.me) return `<span class="sp-listed">${svg('check')}You’re on the list</span>`;
-  return `<button class="btn-claim sp-notify" data-sp-notify>Notify me</button>${s && s.waiting >= 25 ? `<span class="sp-wait">${s.waiting.toLocaleString('en-US')} players waiting</span>` : ''}`;
+  // the silver foil pill (the promo heroes' tag): what's coming, or that you're on the list
+  const tag = (ic: string, html: string) => `<span class="pl3-tag foil t-none foil-keep sp-tag"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><span>${svg(ic)}${html}</span></span>`;
+  if (s?.me) return tag('check', '<b>You’re on the list</b>');
+  return `<button class="btn-claim sp-notify" data-sp-notify>Notify me</button>${tag('gift', '<b>Free plays</b> at launch')}${s && s.waiting >= 25 ? `<span class="sp-wait">${s.waiting.toLocaleString('en-US')} players waiting</span>` : ''}`;
 }
+/** one outcome: a team (crest, record, chance bar, score, Yes price), a yes/no question, or a name in a futures field */
+function spRow(r: SpRow, kind: SpCard['kind']) {
+  const bar = `<i class="sp2-bar"><i data-bar style="width:${r.p}%"></i></i>`;
+  if (kind === 'yesno')
+    return `<div class="sp2-row q" data-sp2-row="${r.id}"><span class="sp2-rn"><b>${esc(r.name)}</b>${bar}</span><b class="sp2-pct" data-pct>${r.p}%</b>
+      <span class="sp2-chip y"><small>Yes</small><b data-y>${spCents(r.p)}</b></span><span class="sp2-chip n"><small>No</small><b data-n>${spCents(100 - r.p)}</b></span></div>`;
+  return `<div class="sp2-row" data-sp2-row="${r.id}" style="--c:${r.c}"><span class="sp2-crest">${esc(r.ab ?? '')}</span>
+    <span class="sp2-rn"><b>${esc(r.name)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}${bar}</span>
+    ${r.score != null ? `<span class="sp2-score">${r.score}</span>` : ''}<b class="sp2-pct" data-pct>${r.p}%</b>
+    <span class="sp2-chip"><small>Yes</small><b data-y>${spCents(r.p)}</b></span></div>`;
+}
+const spHead = (c: SpCard) => `<span class="sp2-ic">${svg(c.sport)}</span><span class="sp2-ft"><b>${esc(c.title)}</b><small>${c.live ? `<span class="lv"><i></i>${esc(c.live)}</span>` : ''}${esc(c.sub)}</small></span>`;
 function sportsPage() {
-  const specks = Array.from({ length: 22 }, (_, i) => `<i style="--x:${(i * 47) % 100}%;--d:${-((i * 1.7) % 12)}s;--t:${10 + (i % 6) * 2}s;--s:${1.5 + (i % 4) * 0.8}px;--o:${0.25 + (i % 5) * 0.12}"></i>`).join('');
-  const card = (m: (typeof SP_MARKETS)[number], i: number) => `<article class="sp-mk" style="--i:${i}" data-sp-mk="${i}">
-      <div class="sp-mk-h"><span class="sp-mk-ic">${svg(m.sport)}</span><span class="sp-mk-tag">${esc(m.tag)}</span>${m.live ? `<em class="sp-live"><i></i>${esc(m.live)}</em>` : ''}</div>
-      <b class="sp-mk-q">${esc(m.q)}</b>
-      <div class="sp-mk-p"><b data-sp-p>${m.p}%</b><span>chance</span></div>
-      ${i === 0 ? `<svg class="sp-chart" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="spg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fd38a" stop-opacity=".28"/><stop offset="1" stop-color="#2fd38a" stop-opacity="0"/></linearGradient></defs><path data-sp-area fill="url(#spg)" d="${spPath(spHist, true)}"/><path data-sp-line class="ln" d="${spPath(spHist)}"/><circle data-sp-dot r="3.5" cx="300" cy="${spY(spHist[spHist.length - 1]!)}"/></svg>` : ''}
-      <div class="sp-mk-bar"><i data-sp-bar style="width:${m.p}%"></i></div>
-      <div class="sp-mk-b"><span class="y">Yes <b data-sp-y>${spOdds(m.p)}</b></span><span class="n">No <b data-sp-n>${spOdds(100 - m.p)}</b></span></div>
+  const f = SP_FEAT;
+  const [a, b] = f.rows as [SpRow, SpRow];
+  const lead = a.p >= b.p ? a : b;
+  const card = (c: SpCard) => `<article class="sp2-card">
+      <header>${spHead(c)}</header>
+      <div class="sp2-rows">${c.rows.map((r) => spRow(r, c.kind)).join('')}</div>
+      <footer><span data-sp2-vol="${c.id}">${spVol(c.vol)}</span><span class="sp2-vm">View market${svg('chev')}</span></footer>
     </article>`;
+  // the page is the product, not a banner: a page header, the featured market (finished in the banners' foil, its chance
+  // chart with bets streaming up it), then trending markets, the sports, and why it's worth waiting for
   return `<div class="sp-page">
-    <section class="sp-hero">
-      <div class="sp-bg" aria-hidden="true">
-        <i class="sp-smoke a"></i><i class="sp-smoke b"></i><i class="sp-smoke c"></i>
-        <i class="sp-beam a"></i><i class="sp-beam b"></i>
-        <div class="sp-turf">${spField()}</div>
-        <span class="sp-ghost">Sports</span>
-        <span class="sp-specks">${specks}</span>
-        <i class="sp-grain"></i>
+    <header class="sp2-top">
+      <div class="sp2-tt">
+        <h1 class="pr-h sp2-h">Sports <span class="ob-sticker">Coming soon</span></h1>
+        <p>Every game is a market. Live prices on every play, cash out any time, rakeback on every bet.</p>
       </div>
-      <div class="sp-copy">
-        <span class="ob-sticker">Coming soon</span>
-        <h1 class="sp-h"><small>Every game is a market</small><span>Sports</span></h1>
-        <p class="sp-sub">Live prices on every play. Cash out any time. Rakeback on every bet.</p>
-        <div class="sp-cta" data-sp-cta>${spCta()}</div>
+      <div class="sp-cta" data-sp-cta>${spCta()}</div>
+    </header>
+    <article class="sp2-feat" data-sp-hero aria-label="A preview of how sports markets will look">
+      <i class="sp2-holo" aria-hidden="true"></i><i class="sp2-glare" aria-hidden="true"></i>
+      <header class="sp2-fh">${spHead(f)}<span class="sp2-prev">Preview</span></header>
+      <div class="sp2-fb">
+        <div class="sp2-rows">
+          ${f.rows.map((r) => spRow(r, 'teams')).join('')}
+          <div class="sp2-sep"></div>
+          ${spRow(f.q, 'yesno')}
+        </div>
+        <div class="sp2-chart">
+          <div class="sp2-lead"><b data-sp2-lead>${lead.p}%</b><span>chance</span><em data-sp2-who style="--c:${lead.c}">${esc(lead.name)}</em></div>
+          <div class="sp2-plot">
+            <svg viewBox="0 0 ${SP_W} ${SP_H}" preserveAspectRatio="none" aria-hidden="true">
+              ${[25, 50, 75].map((g) => `<path class="grid" d="M0,${spY(g)} H${SP_W}"/>`).join('')}
+              <path class="ln b" data-sp2-lb style="--c:${b.c}" d="${spPath(spHist, true)}"/>
+              <path class="ln a" data-sp2-la style="--c:${a.c}" d="${spPath(spHist)}"/>
+            </svg>
+            <i class="sp2-dot" data-sp2-da style="--c:${a.c};top:${(Number(spY(a.p)) / SP_H) * 100}%"></i>
+            <i class="sp2-dot" data-sp2-db style="--c:${b.c};top:${(Number(spY(b.p)) / SP_H) * 100}%"></i>
+            <span class="sp2-ax">${[75, 50, 25].map((g) => `<i style="top:${(Number(spY(g)) / SP_H) * 100}%">${g}%</i>`).join('')}</span>
+            <div class="sp2-stream" data-sp2-stream aria-hidden="true"></div>
+          </div>
+          <div class="sp2-key">${f.rows.map((r) => `<span style="--c:${r.c}"><i></i>${esc(r.name)} <b data-sp2-k="${r.id}">${r.p}%</b></span>`).join('')}</div>
+        </div>
       </div>
-      <div class="sp-board" aria-label="A preview of how sports markets will look">
-        <span class="sp-prev">Preview</span>
-        ${SP_MARKETS.map(card).join('')}
-      </div>
+      <footer class="sp2-ff"><span data-sp2-vol="feat">${spVol(f.vol)}</span><span><b data-sp2-bet>${f.betting.toLocaleString('en-US')}</b> betting</span><span class="sp2-vm">Opens soon</span></footer>
+    </article>
+    <section class="sp-sec">
+      <div class="row-h"><h2>${svg('trending', 'ic row-ic')}Trending</h2></div>
+      <div class="sp2-grid">${SP_TRENDING.map(card).join('')}</div>
     </section>
     <section class="sp-sec">
       <div class="row-h"><h2>${svg('sports', 'ic row-ic')}What you’ll bet on</h2></div>
@@ -2013,12 +2059,13 @@ function sportsPage() {
   </div>`;
 }
 function bindSports() {
-  // hero art, once there is some (art/sports/hero.webp): added only if it loads, so a missing file shows nothing
-  const art = new Image();
-  art.className = 'sp-art';
-  art.alt = '';
-  art.onload = () => document.querySelector('.sp-bg .sp-specks')?.before(art);
-  art.src = 'art/sports/hero.webp';
+  // the banners' foil on the featured market: the sheen and glare follow the pointer (at rest the slow sweep carries it)
+  const hero = document.querySelector<HTMLElement>('[data-sp-hero]');
+  hero?.addEventListener('pointermove', (e) => {
+    const r = hero.getBoundingClientRect();
+    hero.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+    hero.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+  });
   // who's waiting, and whether this player asked already
   void state.api
     .call<{ waiting: number; me: boolean }>('lobby', 'sportsInfo', { playerId: state.player })
@@ -2028,36 +2075,90 @@ function bindSports() {
       if (box) box.innerHTML = spCta();
     })
     .catch(() => undefined);
-  // the preview markets drift as if live: the chance moves a point or two, the prices follow
+  // the preview drifts as if live: chances move a point or two (a pair always adds to 100), prices follow, the
+  // featured chart moves on and bets stream up it as "+$X" in the colour of the side they back
   clearInterval(spTimer);
-  const ps = SP_MARKETS.map((m) => m.p);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const all = [SP_FEAT, ...SP_TRENDING];
+  const rows = new Map<string, SpRow>();
+  for (const c of all) for (const r of c.rows) rows.set(r.id, r);
+  rows.set(SP_FEAT.q.id, SP_FEAT.q);
+  const paint = (r: SpRow, was: number) => {
+    const el = document.querySelector<HTMLElement>(`[data-sp2-row="${r.id}"]`);
+    if (!el) return;
+    const pct = el.querySelector<HTMLElement>('[data-pct]')!;
+    pct.textContent = `${r.p}%`;
+    pct.classList.remove('up', 'down');
+    void pct.offsetWidth;
+    if (r.p !== was) pct.classList.add(r.p > was ? 'up' : 'down');
+    el.querySelector<HTMLElement>('[data-bar]')!.style.width = `${r.p}%`;
+    el.querySelector<HTMLElement>('[data-y]')!.textContent = spCents(r.p);
+    const n = el.querySelector<HTMLElement>('[data-n]');
+    if (n) n.textContent = spCents(100 - r.p);
+  };
+  const amounts = [25, 40, 50, 75, 100, 120, 150, 250, 500];
   spTimer = window.setInterval(() => {
-    const cards = document.querySelectorAll<HTMLElement>('[data-sp-mk]');
-    if (!cards.length) return clearInterval(spTimer);
-    cards.forEach((c, i) => {
-      if (Math.random() < 0.35) return;
-      const was = ps[i]!;
-      const p = Math.max(6, Math.min(94, was + Math.round((Math.random() - 0.5) * 6)));
-      if (p === was) return;
-      ps[i] = p;
-      const num = c.querySelector<HTMLElement>('[data-sp-p]')!;
-      num.textContent = `${p}%`;
-      c.classList.remove('up', 'down');
-      void c.offsetWidth;
-      c.classList.add(p > was ? 'up' : 'down');
-      c.querySelector<HTMLElement>('[data-sp-bar]')!.style.width = `${p}%`;
-      c.querySelector<HTMLElement>('[data-sp-y]')!.textContent = spOdds(p);
-      if (i === 0) {
-        spHist.push(p);
-        spHist.shift();
-        c.querySelector('[data-sp-line]')?.setAttribute('d', spPath(spHist));
-        c.querySelector('[data-sp-area]')?.setAttribute('d', spPath(spHist, true));
-        c.querySelector('[data-sp-dot]')?.setAttribute('cy', spY(p));
+    if (!document.querySelector('[data-sp-hero]')) return clearInterval(spTimer);
+    for (const c of all) {
+      for (const r of c.rows) {
+        if (r.pair && r.id > r.pair) continue; // each pair moves once, from its first side
+        if (Math.random() < (c === SP_FEAT ? 0.15 : 0.55)) continue;
+        const was = r.p;
+        const span = c.kind === 'field' ? 2 : 5;
+        r.p = Math.max(c.kind === 'field' ? 3 : 8, Math.min(c.kind === 'field' ? 40 : 92, was + Math.round((Math.random() - 0.5) * span)));
+        paint(r, was);
+        if (r.pair) {
+          const o = rows.get(r.pair)!;
+          const ow = o.p;
+          o.p = 100 - r.p;
+          paint(o, ow);
+        }
+        c.vol += Math.round(200 + Math.random() * 4000);
+        const v = document.querySelector(`[data-sp2-vol="${c.id}"]`);
+        if (v) v.textContent = spVol(c.vol);
       }
-      c.querySelector<HTMLElement>('[data-sp-n]')!.textContent = spOdds(100 - p);
-    });
-  }, 2600);
+    }
+    const q = SP_FEAT.q;
+    if (Math.random() < 0.5) {
+      const was = q.p;
+      q.p = Math.max(20, Math.min(85, was + Math.round((Math.random() - 0.5) * 4)));
+      paint(q, was);
+    }
+    // the featured chart moves on, and a bet streams up it
+    const [a, b] = SP_FEAT.rows as [SpRow, SpRow];
+    spHist.push(a.p);
+    spHist.shift();
+    document.querySelector('[data-sp2-la]')?.setAttribute('d', spPath(spHist));
+    document.querySelector('[data-sp2-lb]')?.setAttribute('d', spPath(spHist, true));
+    document.querySelector<HTMLElement>('[data-sp2-da]')?.style.setProperty('top', `${(Number(spY(a.p)) / SP_H) * 100}%`);
+    document.querySelector<HTMLElement>('[data-sp2-db]')?.style.setProperty('top', `${(Number(spY(b.p)) / SP_H) * 100}%`);
+    const lead = a.p >= b.p ? a : b;
+    const ld = document.querySelector<HTMLElement>('[data-sp2-lead]');
+    if (ld) ld.textContent = `${lead.p}%`;
+    const who = document.querySelector<HTMLElement>('[data-sp2-who]');
+    if (who) {
+      who.textContent = lead.name;
+      who.style.setProperty('--c', lead.c!);
+    }
+    for (const r of SP_FEAT.rows) {
+      const k = document.querySelector(`[data-sp2-k="${r.id}"]`);
+      if (k) k.textContent = `${r.p}%`;
+    }
+    SP_FEAT.betting += Math.random() < 0.6 ? 1 : 0;
+    const bt = document.querySelector('[data-sp2-bet]');
+    if (bt) bt.textContent = SP_FEAT.betting.toLocaleString('en-US');
+    const stream = document.querySelector<HTMLElement>('[data-sp2-stream]');
+    if (stream) {
+      const side = Math.random() < a.p / 100 ? a : b;
+      const bub = document.createElement('i');
+      bub.className = 'sp2-bub';
+      bub.textContent = `+$${amounts[Math.floor(Math.random() * amounts.length)]}`;
+      bub.style.setProperty('--c', side.c!);
+      bub.style.top = `${(Number(spY(side.p)) / SP_H) * 100}%`;
+      stream.append(bub);
+      setTimeout(() => bub.remove(), 2400);
+    }
+  }, 1700);
 }
 
 /** My Bets and Transactions: the account's history pages */
@@ -2848,6 +2949,7 @@ function renderRewards() {
   const tabs = `<div class="rw-tabs" role="tablist">
       <button role="tab" data-rw-tab="rewards" aria-selected="${rwTab === 'rewards'}">Rewards${ready ? `<small>${ready}</small>` : ''}</button>
       <button role="tab" data-rw-tab="prizes" aria-selected="${rwTab === 'prizes'}" ${nPrizes ? '' : 'disabled'}>Your prizes${nPrizes ? `<small>${nPrizes}</small>` : ''}</button>
+      <button class="rw-promo" data-rw-promos aria-label="Promotions" title="Promotions">${svg('promos')}</button>
     </div>`;
   const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
   // free spins waiting to be played: one tap launches the game and they're used automatically
@@ -3061,11 +3163,12 @@ function dockGo(t: HTMLElement, build: () => void) {
   syncDock();
   requestAnimationFrame(() => setTimeout(build, 0));
 }
-/** the phone dock: the white pill slides to Home or Casino, whichever you're in (and hides on other pages) */
+/** the phone dock (the desktop's top row: Home, Casino, Sports): the white pill slides to whichever you're in, and hides
+ *  on other pages. Promotions is in the menu and in the Rewards pop-up */
 function syncDock() {
   const seg = document.querySelector<HTMLElement>('[data-mseg]');
   if (!seg) return;
-  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : PROMO_VIEWS.has(state.view) || state.view === 'raffle' || state.view === 'refer' ? 2 : -1;
+  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : state.view === 'sports' ? 2 : -1;
   seg.style.setProperty('--at', String(Math.max(0, at)));
   seg.dataset.at = String(at);
   seg.classList.toggle('none', at < 0);
@@ -3783,7 +3886,7 @@ async function refreshSite() {
       state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
     }
     state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
-    $('[data-feed]').hidden = content.feed?.on === false;
+    $('[data-feed]').hidden = content.feed?.on === false || state.view === 'sports';
     renderFooter();
     renderTop();
     if (!document.querySelector('body > .modal')) renderContent();
@@ -3896,6 +3999,8 @@ function casinoTours() {
   }</section>`;
 }
 function renderContent() {
+  // the activity feed sits under every page but Sports (no bets to show there yet)
+  document.querySelector<HTMLElement>('[data-feed]')?.toggleAttribute('hidden', content.feed?.on === false || state.view === 'sports');
   // a new page always opens at the top
   if (state.view !== shownView) {
     if (goingBack) goingBack = false;
@@ -6783,6 +6888,19 @@ async function boot() {
       });
       return;
     }
+    // Rewards → the Promotions icon: close the pop-up, open the Promotions page (like the menu's Promotions)
+    if (t.closest('[data-rw-promos]')) {
+      $('[data-rw-pop]').hidden = true;
+      state.nav = 'promos';
+      state.view = 'promos';
+      state.q = '';
+      $<HTMLInputElement>('[data-q]').value = '';
+      setSide(false);
+      renderContent();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderNav();
+      return;
+    }
     const rt = t.closest<HTMLElement>('[data-rw-tab]');
     if (rt) {
       rwTab = rt.dataset.rwTab as 'rewards' | 'prizes';
@@ -6809,6 +6927,19 @@ async function boot() {
       // the bottom bar's Casino goes straight to the Casino page; the menu stays closed
       if (t.closest('.mnav')) setSide(false);
       if (state.rail && !t.closest('.sn-top')) setRail(false);
+      return dockGo(t, () => {
+        renderContent();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderNav();
+      });
+    }
+    if (t.closest('[data-nav-sports]')) {
+      // the dock's Sports: the Sports page, the menu stays closed
+      state.nav = 'root';
+      state.view = 'sports';
+      state.q = '';
+      $<HTMLInputElement>('[data-q]').value = '';
+      setSide(false);
       return dockGo(t, () => {
         renderContent();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -6918,6 +7049,18 @@ async function boot() {
       return;
     }
     const view = t.closest<HTMLElement>('[data-view]');
+    if (view && view.dataset.view === 'sports') {
+      // Sports is its own section: the Home menu (Casino isn't lit), the page at the top
+      state.nav = 'root';
+      state.view = 'sports';
+      state.q = '';
+      $<HTMLInputElement>('[data-q]').value = '';
+      setSide(false);
+      renderContent();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderNav();
+      return;
+    }
     if (view && view.dataset.view === 'races') {
       // races never open a page: the race popup (with its sliding leaderboard) is the whole thing
       setSide(false);
