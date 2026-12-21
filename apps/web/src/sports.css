@@ -1812,3 +1812,17 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
 .sb-flag { position: relative; border-radius: 4px !important; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 255, 255, .12); }
 .sb-flag:not(.sp)::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(180deg, rgba(255, 255, 255, .28) 0%, rgba(255, 255, 255, .06) 45%, rgba(0, 0, 0, .14) 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
 .sb-flag.sp { box-shadow: none; }
+/* what a game offers: small marks in the card header */
+.sb-fis { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.sb-fis + .sb-sgp { margin-left: 6px !important; }
+.sb-fis .fi { display: grid; place-items: center; width: 20px; height: 20px; color: #8b97a4; font-style: normal; }
+.sb-fis .fi svg { width: 17px; height: 17px; }
+.sb-fis .fi.cash { color: #f0b44c; }
+.sb-fis .fi.st { color: #9fb3c8; }
+@container g2 (max-width: 420px) { .sb-fis { gap: 3px; } .sb-fis .fi svg { width: 15px; height: 15px; } }
+.sb-g2s { white-space: nowrap; }
+.sb-g2h .sb-sgp { white-space: nowrap; }
+@container g2 (max-width: 480px) {
+  .sb-g2h .sb-sgp { font-size: 0; gap: 0; padding: 0 4px; width: 26px; justify-content: center; }
+  .sb-g2h .sb-sgp .ic { width: 16px; height: 16px; }
+}
