@@ -1,5 +1,5 @@
 /**
- * The right-hand panel (Stake's "extensions"): community Chat and For You.
+ * The right-hand panel (Stake's "extensions"): community Chat, For You and the Betslip.
  * Chat follows the Onsite Chat PRD: rooms by language, @mentions, replies, emoji, rules, online count,
  * paused-on-scroll, rain drops with a countdown, Make it rain, tips, profiles, big-win sharing.
  * On the real site messages are kept on the server: everyone in a room sees them, and they're still there after a
@@ -48,10 +48,51 @@ export interface PanelCtx {
   sfx: (name: 'rain_make' | 'rain_join' | 'rain_start' | 'rain_alert' | 'rain_win') => void;
   /** the balance changed on the platform (a rain paid out): fetch it */
   refreshBalance: () => void;
+  /** the betslip changed (a pick added or removed) */
+  slipChanged: () => void;
 }
 let c: PanelCtx;
 let el: HTMLElement;
-let tab: 'chat' | 'foryou' = 'chat';
+let tab: 'chat' | 'foryou' | 'slip' = 'chat';
+
+// ------------------------------------------------------------------ the betslip
+/** a pick on a market. Sports is coming soon: picks can be made and the slip shows what they'd pay, but no bet can be
+ *  placed until live odds are in */
+export type SlipPick = { id: string; group: string; market: string; pick: string; side: 'Yes' | 'No'; cents: number; sport: string };
+let slip: SlipPick[] = [];
+export const slipHas = (id: string) => slip.some((p) => p.id === id);
+/** the count on the Betslip item in the panel menu and on the panel's tab */
+export const slipCountBadge = () => `<em class="bs-n" data-bs-n${slip.length ? '' : ' hidden'}>${slip.length}</em>`;
+function syncSlip() {
+  document.querySelectorAll<HTMLElement>('[data-bs-n]').forEach((n) => {
+    n.textContent = String(slip.length);
+    n.hidden = !slip.length;
+  });
+  c.slipChanged();
+}
+/** add a pick (the slip opens), or take it off if it's already there. One pick per market: a new one replaces it */
+export function togglePick(p: SlipPick) {
+  if (slipHas(p.id)) slip = slip.filter((x) => x.id !== p.id);
+  else slip = [...slip.filter((x) => x.group !== p.group), p];
+  syncSlip();
+  if (slip.length && (el.hidden || tab !== 'slip')) return openPanel('slip');
+  if (!el.hidden && tab === 'slip') render();
+}
+function slipHtml() {
+  if (!slip.length)
+    return `<div class="bs-empty">${c.svg('bets')}<b>Your betslip is empty</b><span>Tap a price on any market and it lands here.</span><button type="button" class="bs-go" data-xc-go="sports">Go to Sports</button></div>`;
+  // what $10 would pay: a winning contract pays $1, so $10 at 59¢ buys 16.9 of them; a combo multiplies through
+  const pays = 10 / slip.reduce((m, p) => m * (p.cents / 100), 1);
+  return `<div class="bs">
+    <div class="bs-list">${slip.map((p) => `<div class="bs-pick"><span class="bs-ic">${c.svg(p.sport)}</span><span class="bs-t"><b>${c.esc(p.pick)}</b><small>${c.esc(p.market)}</small></span><span class="bs-side ${p.side === 'Yes' ? 'y' : 'n'}">${p.side} ${p.cents}¢</span><button type="button" class="bs-x" data-bs-x="${c.esc(p.id)}" aria-label="Remove">${c.svg('close')}</button></div>`).join('')}</div>
+    <div class="bs-foot">
+      <div class="bs-sum"><span>${slip.length > 1 ? `Combo · ${slip.length} picks` : 'Single'}</span><span>$10 pays <b>$${pays.toFixed(2)}</b></span></div>
+      <button type="button" class="bs-place" disabled>Betting opens soon</button>
+      <p class="bs-note">A preview: bets open once live odds are in.</p>
+      <button type="button" class="bs-clear" data-bs-clear>Clear betslip</button>
+    </div>
+  </div>`;
+}
 let room = (() => {
   try {
     const k = localStorage.getItem('chatRoom') ?? 'en';
@@ -139,10 +180,10 @@ export function initPanel(ctx: PanelCtx) {
   el = document.createElement('aside');
   el.className = 'xp';
   el.hidden = true;
-  el.setAttribute('aria-label', 'Chat and For You');
+  el.setAttribute('aria-label', 'Chat, For You and Betslip');
   document.body.appendChild(el);
   el.innerHTML = `<header class="xp-h">
-      <div class="xp-seg" role="tablist"><button data-xp-tab="chat">Chat</button><button data-xp-tab="foryou">For You</button></div>
+      <div class="xp-seg" role="tablist"><button data-xp-tab="chat">Chat</button><button data-xp-tab="foryou">For You</button><button data-xp-tab="slip">Betslip${slipCountBadge()}</button></div>
       <div class="xc-room" data-xc-roombox></div>
       <button class="xp-x" data-xp-close aria-label="Close">${c.svg('close')}</button>
     </header>
@@ -167,7 +208,7 @@ export function initPanel(ctx: PanelCtx) {
     }, 4000);
 }
 
-export function openPanel(which: 'chat' | 'foryou') {
+export function openPanel(which: 'chat' | 'foryou' | 'slip') {
   if (which === 'foryou' && !c.signedIn()) return c.signUp();
   tab = which;
   if (which === 'chat') {
@@ -193,7 +234,7 @@ function render() {
   el.querySelectorAll<HTMLElement>('[data-xp-tab]').forEach((b) => b.classList.toggle('on', b.dataset.xpTab === tab));
   el.querySelector<HTMLElement>('[data-xc-roombox]')!.innerHTML = tab === 'chat' ? roomPicker() : '';
   const body = el.querySelector<HTMLElement>('[data-xp-body]')!;
-  body.innerHTML = tab === 'chat' ? chatHtml() : forYouHtml();
+  body.innerHTML = tab === 'chat' ? chatHtml() : tab === 'slip' ? slipHtml() : forYouHtml();
   if (tab === 'chat') {
     const list = body.querySelector<HTMLElement>('[data-xc-list]')!;
     for (const m of history) list.appendChild(m.cloneNode(true));
@@ -661,6 +702,17 @@ async function onClick(e: Event) {
     return render();
   }
   if (t.closest('[data-xc-paused]')) return resume();
+  const bx = t.closest<HTMLElement>('[data-bs-x]');
+  if (bx) {
+    slip = slip.filter((x) => x.id !== bx.dataset.bsX);
+    syncSlip();
+    return render();
+  }
+  if (t.closest('[data-bs-clear]')) {
+    slip = [];
+    syncSlip();
+    return render();
+  }
   const play = t.closest<HTMLElement>('[data-xc-play]');
   const go = t.closest<HTMLElement>('[data-xc-go]');
   // on phones the panel covers the page: get out of the way when you pick something
