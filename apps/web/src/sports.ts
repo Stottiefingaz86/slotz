@@ -1074,6 +1074,7 @@ function sportRail(current: string) {
   const live = fixtures().filter((f) => f.status === 'live').length;
   const items = [
     { v: 'sports/live', icon: 'live', label: 'Live', n: live },
+    { v: 'sports/my-bets', icon: 'bets', label: 'My Bets', n: 0 },
     ...(board?.sports ?? []).map((s) => ({ v: `sports/${s.id}`, icon: SPORT_ICON[s.id]!, label: s.name, n: 0 })),
   ];
   return `<div class="sb-srw"><button type="button" class="sb-sra l" data-sb-rs="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-srail" aria-label="Sports">${items
