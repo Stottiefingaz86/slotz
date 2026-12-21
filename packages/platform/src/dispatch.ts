@@ -124,6 +124,9 @@ const lobby: Record<string, Handler> = {
   // Sports (coming soon): the waitlist
   sportsInfo: (p, a) => p.sportsInfo(HOUSE, a.playerId ? String(a.playerId) : undefined),
   sportsNotify: (p, a) => p.sportsNotify(HOUSE, String(a.playerId)),
+  // the sportsbook board and one game
+  sportsBoard: (p, a) => p.sportsBoard({ hours: Number(a.hours) || undefined }),
+  sportsEvent: (p, a) => p.sportsEvent(String(a.id ?? '')),
   nameFree: async (p, a) => ({ free: await p.nameFree(HOUSE, String(a.name ?? ''), `${HOUSE}:${a.playerId}`) }),
   security: (p, a, c) => p.securityInfo(`${HOUSE}:${a.playerId}`, c.token),
   securityAlertsSeen: (p, a) => p.securityAlertsSeen(`${HOUSE}:${a.playerId}`),

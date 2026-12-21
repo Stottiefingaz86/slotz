@@ -1,0 +1,459 @@
+/**
+ * The simulated sports feed: real teams, a real-looking schedule, prices that move, games that play out
+ * live and finish with a result. Everything is a pure function of the clock and a seed, so every server
+ * and every player sees the same board, and a bet can always be settled by asking for the final score.
+ * It returns the same shapes the OpticOdds feed will (see sportsFeed.ts), so swapping is one switch.
+ */
+import { LEAGUES, type SimLeague, type SimTeam, type SportId } from './sportsTeams.js';
+
+// ------------------------------------------------------------------ shapes the board uses
+export type FixtureStatus = 'upcoming' | 'live' | 'final';
+export interface FeedTeam { id: string; name: string; short: string; abbr: string; color: string; logo?: string }
+export interface FeedOutcome { id: string; label: string; line?: number; price: number; dec: number; chance: number }
+export interface FeedMarket { id: MarketId; name: string; suspended: boolean; outcomes: FeedOutcome[] }
+export type MarketId = 'ml' | 'spread' | 'total' | '1x2' | 'btts';
+export interface FeedFixture {
+  id: string;
+  sport: SportId;
+  league: string;
+  leagueName: string;
+  start: number;
+  status: FixtureStatus;
+  /** what the board shows for a live or finished game: "Q3 8:42", "HT", "62'", "Final", "Final/OT" */
+  clock?: string;
+  home: FeedTeam;
+  away: FeedTeam;
+  score?: { home: number; away: number };
+  /** the chance of each side winning, no margin: [home, away] or [home, draw, away] */
+  chance: number[];
+  /** how far the first side's chance has moved: over the last 6 hours before the start, since the start once live */
+  move?: number;
+  markets: FeedMarket[];
+}
+export interface FeedHistory { t: number; p: number[] }
+
+// ------------------------------------------------------------------ randomness that repeats
+function hash(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+function rng(seed: string) {
+  let a = hash(seed);
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle<T>(xs: T[], r: () => number) {
+  const a = xs.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+/** a smooth wobble in [-1, 1] that drifts over a few hours: how prices move before kick-off */
+function wobble(seed: string, t: number, every = 3 * 3_600_000) {
+  const k = Math.floor(t / every), f = t / every - k;
+  const a = rng(`${seed}:${k}`)() * 2 - 1, b = rng(`${seed}:${k + 1}`)() * 2 - 1;
+  const s = (1 - Math.cos(f * Math.PI)) / 2;
+  return a + (b - a) * s;
+}
+
+// ------------------------------------------------------------------ maths
+function phi(x: number) {
+  // the normal curve's area to the left of x
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+}
+function poisson(l: number, max = 12) {
+  const out: number[] = [];
+  let p = Math.exp(-l);
+  for (let k = 0; k <= max; k++) {
+    out.push(p);
+    p = (p * l) / (k + 1);
+  }
+  return out;
+}
+/** chance of each final score given what's already in and what's still expected from each side */
+function goalGrid(lh: number, la: number, h0: number, a0: number) {
+  const ph = poisson(lh), pa = poisson(la);
+  const cells: { h: number; a: number; p: number }[] = [];
+  for (let i = 0; i < ph.length; i++) for (let j = 0; j < pa.length; j++) cells.push({ h: h0 + i, a: a0 + j, p: ph[i]! * pa[j]! });
+  return cells;
+}
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** fair chances → book prices: the margin spread over the outcomes, shown as American odds */
+const MARGIN_2 = 0.045, MARGIN_3 = 0.06;
+function priced(chances: number[]) {
+  const m = chances.length > 2 ? MARGIN_3 : MARGIN_2;
+  return chances.map((c) => {
+    const q = Math.min(0.96, Math.max(0.012, c * (1 + m)));
+    const dec = 1 / q;
+    return { dec: Math.round(dec * 1000) / 1000, price: american(dec), chance: c };
+  });
+}
+export function american(dec: number) {
+  if (dec >= 2) return Math.round(((dec - 1) * 100) / 5) * 5;
+  return -Math.round(100 / (dec - 1) / 5) * 5;
+}
+export function decimalOf(price: number) {
+  return price > 0 ? 1 + price / 100 : 1 + 100 / -price;
+}
+const half = (x: number) => Math.round(x * 2) / 2;
+
+// ------------------------------------------------------------------ how each sport plays
+interface SportModel {
+  /** wall-clock length of a game, start to final whistle */
+  periods: { label: string; minutes: number }[];
+  /** wall minutes of play per period and the break after each (the last break is unused) */
+  wall: number[];
+  breaks: number[];
+  breakLabels: string[];
+  /** points (football, basketball) or goals (hockey, soccer) */
+  goals: boolean;
+  homeEdge: number;
+  /** expected score for one side in an average game */
+  base: number;
+  /** spread of the final margin (points sports) */
+  sd: number;
+  draws: boolean;
+}
+const MODELS: Record<SportId, SportModel> = {
+  football: { periods: [1, 2, 3, 4].map((q) => ({ label: `Q${q}`, minutes: 15 })), wall: [38, 38, 38, 40], breaks: [3, 20, 3], breakLabels: ['End Q1', 'Halftime', 'End Q3'], goals: false, homeEdge: 1.5, base: 22.5, sd: 13, draws: false },
+  basketball: { periods: [1, 2, 3, 4].map((q) => ({ label: `Q${q}`, minutes: 12 })), wall: [28, 28, 28, 32], breaks: [2, 15, 2], breakLabels: ['End Q1', 'Halftime', 'End Q3'], goals: false, homeEdge: 2.5, base: 114, sd: 12, draws: false },
+  hockey: { periods: [1, 2, 3].map((p) => ({ label: `P${p}`, minutes: 20 })), wall: [36, 36, 38], breaks: [18, 18], breakLabels: ['1st Int', '2nd Int'], goals: true, homeEdge: 0.15, base: 3.05, sd: 0, draws: false },
+  soccer: { periods: [{ label: '1H', minutes: 45 }, { label: '2H', minutes: 45 }], wall: [47, 50], breaks: [15], breakLabels: ['HT'], goals: true, homeEdge: 0.15, base: 1.4, sd: 0, draws: true },
+};
+const lengthOf = (m: SportModel) => (sum(m.wall) + sum(m.breaks)) * 60_000;
+
+/** where a game is at a moment: how much of the play is done (0–1) and what the clock reads */
+function gameClock(m: SportModel, sport: SportId, start: number, now: number): { f: number; clock: string; inBreak: boolean } {
+  let t = (now - start) / 60_000;
+  const playTotal = sum(m.wall);
+  let played = 0;
+  for (let i = 0; i < m.wall.length; i++) {
+    const w = m.wall[i]!;
+    if (t < w) {
+      const inP = t / w;
+      played += t;
+      const per = m.periods[i]!;
+      let clock: string;
+      if (sport === 'soccer') {
+        const min = Math.floor(i * 45 + inP * 47);
+        clock = min >= (i + 1) * 45 ? `${(i + 1) * 45}+${min - (i + 1) * 45 + 1}'` : `${min + 1}'`;
+      } else {
+        const left = per.minutes * (1 - inP);
+        const mm = Math.floor(left), ss = Math.floor((left - mm) * 60);
+        clock = `${per.label} ${mm}:${String(ss).padStart(2, '0')}`;
+      }
+      return { f: played / playTotal, clock, inBreak: false };
+    }
+    t -= w;
+    played += w;
+    if (i < m.breaks.length) {
+      const b = m.breaks[i]!;
+      if (t < b) return { f: played / playTotal, clock: m.breakLabels[i]!, inBreak: true };
+      t -= b;
+    }
+  }
+  return { f: 1, clock: 'Final', inBreak: false };
+}
+
+// ------------------------------------------------------------------ the schedule
+interface Slot { day: number; hour: number; min: number }
+interface Game { id: string; league: SimLeague; home: SimTeam; away: SimTeam; start: number }
+
+const DAY = 86_400_000;
+const WEEK0 = Date.UTC(1970, 0, 5); // a Monday
+/** US Eastern and Central European offsets, daylight saving included */
+function nthSunday(y: number, mo: number, n: number) {
+  const d = new Date(Date.UTC(y, mo, 1));
+  const first = (7 - d.getUTCDay()) % 7;
+  return Date.UTC(y, mo, 1 + first + (n - 1) * 7);
+}
+function lastSunday(y: number, mo: number) {
+  const end = new Date(Date.UTC(y, mo + 1, 0));
+  return Date.UTC(y, mo, end.getUTCDate() - end.getUTCDay());
+}
+function tzOffset(zone: 'et' | 'cet' | 'uk', dayUtc: number) {
+  const y = new Date(dayUtc).getUTCFullYear();
+  if (zone === 'et') return dayUtc >= nthSunday(y, 2, 2) && dayUtc < nthSunday(y, 10, 1) ? -4 : -5;
+  const summer = dayUtc >= lastSunday(y, 2) && dayUtc < lastSunday(y, 9);
+  return (zone === 'cet' ? 1 : 0) + (summer ? 1 : 0);
+}
+const ZONE: Record<string, 'et' | 'cet' | 'uk'> = { nfl: 'et', nba: 'et', nhl: 'et', epl: 'uk', laliga: 'cet', seriea: 'cet', bundesliga: 'cet' };
+function at(league: string, dayUtc: number, hour: number, min: number) {
+  return dayUtc + (hour - tzOffset(ZONE[league] ?? 'et', dayUtc)) * 3_600_000 + min * 60_000;
+}
+const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
+const gameId = (l: string, start: number, a: SimTeam, h: SimTeam) => `${l}-${ymd(start)}-${a.abbr}-${h.abbr}`.toLowerCase();
+
+function weekly(l: SimLeague, week: number, slots: Slot[]): Game[] {
+  const r = rng(`${l.id}:w${week}`);
+  const ts = shuffle(l.teams, r);
+  const out: Game[] = [];
+  for (let i = 0; i + 1 < ts.length && i / 2 < slots.length; i += 2) {
+    const s = slots[i / 2]!;
+    const day = WEEK0 + week * 7 * DAY + s.day * DAY;
+    const start = at(l.id, day, s.hour, s.min);
+    out.push({ id: gameId(l.id, start, ts[i]!, ts[i + 1]!), league: l, away: ts[i]!, home: ts[i + 1]!, start });
+  }
+  return out;
+}
+function daily(l: SimLeague, day: number, min: number, max: number, times: [number, number][]): Game[] {
+  const r = rng(`${l.id}:d${day}`);
+  const n = min + Math.floor(r() * (max - min + 1));
+  const ts = shuffle(l.teams, r);
+  const out: Game[] = [];
+  for (let g = 0; g < n; g++) {
+    const [hh, mm] = times[Math.min(times.length - 1, Math.floor((g / n) * times.length))]!;
+    const start = at(l.id, WEEK0 + day * DAY, hh, mm);
+    out.push({ id: gameId(l.id, start, ts[2 * g]!, ts[2 * g + 1]!), league: l, away: ts[2 * g]!, home: ts[2 * g + 1]!, start });
+  }
+  return out;
+}
+const NFL_SLOTS: Slot[] = [{ day: 3, hour: 20, min: 15 }, { day: 6, hour: 20, min: 20 }, { day: 7, hour: 20, min: 15 }, ...Array.from({ length: 8 }, () => ({ day: 6, hour: 13, min: 0 })), ...Array.from({ length: 5 }, () => ({ day: 6, hour: 16, min: 25 }))];
+const SOCCER_SLOTS: Slot[] = [{ day: 4, hour: 20, min: 0 }, { day: 5, hour: 12, min: 30 }, { day: 5, hour: 15, min: 0 }, { day: 5, hour: 15, min: 0 }, { day: 5, hour: 15, min: 0 }, { day: 5, hour: 17, min: 30 }, { day: 6, hour: 14, min: 0 }, { day: 6, hour: 14, min: 0 }, { day: 6, hour: 16, min: 30 }, { day: 7, hour: 20, min: 0 }];
+
+/** every game whose start falls between two moments */
+function gamesBetween(from: number, to: number): Game[] {
+  const out: Game[] = [];
+  const w0 = Math.floor((from - WEEK0) / (7 * DAY)) - 1, w1 = Math.floor((to - WEEK0) / (7 * DAY));
+  const d0 = Math.floor((from - WEEK0) / DAY) - 1, d1 = Math.floor((to - WEEK0) / DAY) + 1;
+  for (const l of LEAGUES) {
+    if (l.id === 'nfl') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, NFL_SLOTS));
+    else if (l.sport === 'soccer') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, SOCCER_SLOTS));
+    else if (l.id === 'nba') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 6, 11, [[19, 0], [19, 30], [20, 0], [21, 0], [22, 0], [22, 30]]));
+    else if (l.id === 'nhl') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 5, 9, [[19, 0], [19, 0], [19, 30], [20, 0], [21, 0], [22, 0]]));
+  }
+  return out.filter((g) => g.start >= from && g.start < to).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+}
+
+// ------------------------------------------------------------------ how a game plays out (fixed by its id)
+interface ScoreEvent { f: number; side: 0 | 1; pts: number }
+function expected(m: SportModel, g: Game) {
+  const d = g.home.rating - g.away.rating;
+  if (m.goals) return { h: Math.max(0.3, m.base + d / 2 + m.homeEdge / 2), a: Math.max(0.3, m.base - d / 2 - m.homeEdge / 2) };
+  return { h: m.base + (d + m.homeEdge) / 2, a: m.base - (d + m.homeEdge) / 2 };
+}
+const eventsCache = new Map<string, ScoreEvent[]>();
+function scoreEvents(g: Game): ScoreEvent[] {
+  const hit = eventsCache.get(g.id);
+  if (hit) return hit;
+  const sport = g.league.sport, m = MODELS[sport], e = expected(m, g), r = rng(`play:${g.id}`);
+  const ev: ScoreEvent[] = [];
+  if (sport === 'football') {
+    for (let i = 0; i < 24; i++) {
+      const side = (i % 2) as 0 | 1;
+      const per = (side === 0 ? e.h : e.a) / 12;
+      const fg = 0.17, td = Math.max(0.04, (per - 3 * fg) / 7);
+      const x = r();
+      if (x < td) ev.push({ f: (i + 0.5) / 24, side, pts: 7 });
+      else if (x < td + fg) ev.push({ f: (i + 0.5) / 24, side, pts: 3 });
+    }
+  } else if (sport === 'basketball') {
+    const slices = 96, sd = 8.5 / Math.sqrt(slices);
+    for (let i = 0; i < slices; i++)
+      for (const side of [0, 1] as const) {
+        const mean = (side === 0 ? e.h : e.a) / slices;
+        const pts = Math.max(0, Math.round(mean + (r() + r() + r() - 1.5) * 2 * sd * 1.15));
+        if (pts) ev.push({ f: (i + 0.5) / slices, side, pts });
+      }
+  } else {
+    for (const side of [0, 1] as const) {
+      const l = side === 0 ? e.h : e.a;
+      // Poisson by inversion
+      let k = 0, p = Math.exp(-l), s = p;
+      const u = r();
+      while (u > s && k < 12) {
+        k++;
+        p = (p * l) / k;
+        s += p;
+      }
+      for (let i = 0; i < k; i++) ev.push({ f: 0.01 + r() * 0.98, side, pts: 1 });
+    }
+  }
+  ev.sort((a, b) => a.f - b.f);
+  // no ties except in soccer: one more score in overtime decides it
+  if (!m.draws) {
+    const h = sum(ev.filter((x) => x.side === 0).map((x) => x.pts)), a = sum(ev.filter((x) => x.side === 1).map((x) => x.pts));
+    if (h === a) ev.push({ f: 1, side: r() < e.h / (e.h + e.a) ? 0 : 1, pts: sport === 'football' ? 3 : sport === 'basketball' ? 2 + Math.round(r() * 6) : 1 });
+  }
+  eventsCache.set(g.id, ev);
+  if (eventsCache.size > 5000) eventsCache.delete(eventsCache.keys().next().value!);
+  return ev;
+}
+function scoreAt(g: Game, f: number, final = false) {
+  let h = 0, a = 0;
+  for (const e of scoreEvents(g)) if (final || e.f < f) (e.side === 0 ? (h += e.pts) : (a += e.pts));
+  return { home: h, away: a };
+}
+
+// ------------------------------------------------------------------ prices
+interface Lines { win: number[]; spread?: { line: number; p: number }; total: { line: number; pOver: number }; btts?: number }
+function linesAt(g: Game, now: number, f: number, score: { home: number; away: number }): Lines {
+  const sport = g.league.sport, m = MODELS[sport], e = expected(m, g);
+  const left = Math.max(0.0001, 1 - f);
+  // before the start the market drifts a little; once live, the score does the moving
+  const drift = f > 0 ? 0 : wobble(`px:${g.id}`, now) * (m.goals ? 0.08 : 1.2);
+  if (!m.goals) {
+    const mean = (e.h - e.a + drift) * left + (score.home - score.away);
+    const sd = m.sd * Math.sqrt(left);
+    const pHome = phi(mean / sd);
+    const sLine = -(Math.floor(mean) + 0.5);
+    const pCover = phi((mean + sLine) / sd);
+    const expTot = (e.h + e.a) * left + score.home + score.away;
+    const tLine = Math.floor(expTot + (f > 0 ? 0 : drift * 0.6)) + 0.5;
+    const pOver = 1 - phi((tLine - expTot) / (m.sd * 1.05 * Math.sqrt(left)));
+    return { win: [pHome, 1 - pHome], spread: { line: sLine, p: pCover }, total: { line: tLine, pOver } };
+  }
+  const k = Math.exp(drift);
+  const grid = goalGrid(e.h * k * left, (e.a / k) * left, score.home, score.away);
+  const pH = sum(grid.filter((c) => c.h > c.a).map((c) => c.p)), pA = sum(grid.filter((c) => c.h < c.a).map((c) => c.p)), pD = 1 - pH - pA;
+  const goals = score.home + score.away;
+  // the total line sits where the goals still to come are expected to land it
+  const overAt = (ln: number) => sum(grid.filter((c) => c.h + c.a > ln).map((c) => c.p));
+  let tLine = sport === 'soccer' ? 2.5 : e.h + e.a > 6.2 ? 6.5 : 5.5;
+  if (f > 0) {
+    const mid = Math.floor(goals + (e.h + e.a) * left) + 0.5;
+    tLine = [mid - 1, mid, mid + 1].filter((x) => x > goals).sort((x, y) => Math.abs(overAt(x) - 0.5) - Math.abs(overAt(y) - 0.5))[0] ?? goals + 0.5;
+  }
+  const pOver = overAt(tLine);
+  if (sport === 'soccer') {
+    const btts = sum(grid.filter((c) => c.h > 0 && c.a > 0).map((c) => c.p));
+    return { win: [pH, pD, pA], total: { line: tLine, pOver }, btts };
+  }
+  // hockey: a tie goes to overtime, split by strength; the puck line is ±1.5 with the favourite giving it
+  const ot = e.h / (e.h + e.a);
+  const fav = pH + pD * ot >= 0.5;
+  const pCover = fav ? sum(grid.filter((c) => c.h - c.a >= 2).map((c) => c.p)) : sum(grid.filter((c) => c.h - c.a >= -1).map((c) => c.p));
+  return { win: [pH + pD * ot, pA + pD * (1 - ot)], spread: { line: fav ? -1.5 : 1.5, p: pCover }, total: { line: tLine, pOver } };
+}
+
+function marketsOf(g: Game, l: Lines, suspended: boolean): FeedMarket[] {
+  const sport = g.league.sport;
+  const H = g.home, A = g.away;
+  const out: FeedMarket[] = [];
+  const two = (id: MarketId, name: string, labels: [string, string], pFirst: number, lines?: [number, number]): FeedMarket => {
+    const [a, b] = priced([pFirst, 1 - pFirst]);
+    const sides = id === 'total' ? ['o', 'u'] : id === 'btts' ? ['y', 'n'] : ['h', 'a'];
+    return {
+      id, name, suspended,
+      outcomes: [
+        { id: `${id}:${sides[0]}`, label: labels[0], ...(lines ? { line: lines[0] } : {}), ...a! },
+        { id: `${id}:${sides[1]}`, label: labels[1], ...(lines ? { line: lines[1] } : {}), ...b! },
+      ],
+    };
+  };
+  if (sport === 'soccer') {
+    const [h, d, a] = priced(l.win);
+    out.push({ id: '1x2', name: 'Match result', suspended, outcomes: [{ id: '1x2:h', label: H.short, ...h! }, { id: '1x2:d', label: 'Draw', ...d! }, { id: '1x2:a', label: A.short, ...a! }] });
+  } else out.push(two('ml', 'Moneyline', [H.short, A.short], l.win[0]!));
+  if (l.spread) out.push(two('spread', sport === 'hockey' ? 'Puck line' : 'Spread', [H.short, A.short], l.spread.p, [l.spread.line, -l.spread.line]));
+  out.push(two('total', sport === 'soccer' ? 'Total goals' : 'Total', ['Over', 'Under'], l.total.pOver, [l.total.line, l.total.line]));
+  if (l.btts !== undefined) out.push(two('btts', 'Both teams to score', ['Yes', 'No'], l.btts));
+  return out;
+}
+
+// ------------------------------------------------------------------ the feed
+const teamOut = (t: SimTeam): FeedTeam => ({ id: t.id, name: t.name, short: t.short, abbr: t.abbr, color: t.color });
+
+function fixtureOf(g: Game, now: number): FeedFixture {
+  const m = MODELS[g.league.sport];
+  const end = g.start + lengthOf(m);
+  const base = { id: g.id, sport: g.league.sport, league: g.league.id, leagueName: g.league.name, start: g.start, home: teamOut(g.home), away: teamOut(g.away) };
+  if (now < g.start) {
+    const l = linesAt(g, now, 0, { home: 0, away: 0 });
+    const was = linesAt(g, now - 6 * 3_600_000, 0, { home: 0, away: 0 });
+    return { ...base, status: 'upcoming', chance: l.win, move: l.win[0]! - was.win[0]!, markets: marketsOf(g, l, false) };
+  }
+  if (now >= end) {
+    const s = scoreAt(g, 1, true);
+    const ot = scoreEvents(g).some((e) => e.f === 1);
+    const win = m.draws && s.home === s.away ? [0, 1, 0] : s.home > s.away ? (m.draws ? [1, 0, 0] : [1, 0]) : m.draws ? [0, 0, 1] : [0, 1];
+    return { ...base, status: 'final', clock: ot ? (g.league.sport === 'hockey' ? 'Final/OT' : 'Final/OT') : 'Final', score: s, chance: win, markets: [] };
+  }
+  const c = gameClock(m, g.league.sport, g.start, now);
+  const s = scoreAt(g, c.f);
+  // the book pulls its prices for a minute after every score
+  const wallOf = (f: number) => g.start + f * sum(m.wall) * 60_000 + m.breaks.slice(0, Math.min(m.breaks.length, Math.floor(f * m.wall.length))).reduce((a, b) => a + b, 0) * 60_000;
+  const lastScore = scoreEvents(g).filter((e) => e.f < c.f).at(-1);
+  const suspended = !!lastScore && now - wallOf(lastScore.f) < 60_000;
+  const l = linesAt(g, now, c.f, s);
+  const pre = linesAt(g, g.start - 1, 0, { home: 0, away: 0 });
+  return { ...base, status: 'live', clock: c.clock, score: s, chance: l.win, move: l.win[0]! - pre.win[0]!, markets: marketsOf(g, l, suspended) };
+}
+
+const leagueById = new Map(LEAGUES.map((l) => [l.id, l]));
+function gameOf(id: string): Game | null {
+  const [lid, day, aa, ha] = id.split('-');
+  const l = leagueById.get(lid ?? '');
+  if (!l || !day || !/^\d{8}$/.test(day)) return null;
+  const t = Date.UTC(Number(day.slice(0, 4)), Number(day.slice(4, 6)) - 1, Number(day.slice(6, 8)));
+  if (!aa || !ha) return null;
+  return gamesBetween(t - DAY, t + 2 * DAY).find((g) => g.id === id) ?? null;
+}
+
+export class SimFeed {
+  constructor(private now: () => number = Date.now) {}
+
+  /** live games, then everything starting in the next week, plus games that finished in the last few hours */
+  fixtures(opts: { sport?: string; league?: string; hours?: number } = {}): FeedFixture[] {
+    const t = this.now();
+    const ahead = (opts.hours ?? 24 * 7) * 3_600_000;
+    return gamesBetween(t - 8 * 3_600_000, t + ahead)
+      .filter((g) => (!opts.sport || g.league.sport === opts.sport) && (!opts.league || g.league.id === opts.league))
+      .map((g) => fixtureOf(g, t))
+      .filter((f) => f.status !== 'final' || t - f.start < 8 * 3_600_000);
+  }
+
+  fixture(id: string): FeedFixture | null {
+    const g = gameOf(id);
+    return g ? fixtureOf(g, this.now()) : null;
+  }
+
+  /** the chance chart: each side's chance over the last day before kick-off, then through the game */
+  history(id: string): FeedHistory[] {
+    const g = gameOf(id);
+    if (!g) return [];
+    const t = this.now(), m = MODELS[g.league.sport];
+    const out: FeedHistory[] = [];
+    const end = Math.min(t, g.start + lengthOf(m));
+    for (let s = Math.max(g.start - DAY, t - DAY); s < Math.min(end, g.start); s += 30 * 60_000) out.push({ t: s, p: linesAt(g, s, 0, { home: 0, away: 0 }).win });
+    for (let s = g.start; s <= end; s += 2 * 60_000) {
+      const c = gameClock(m, g.league.sport, g.start, s);
+      out.push({ t: s, p: c.f >= 1 ? fixtureOf(g, s + 60_000).chance : linesAt(g, s, c.f, scoreAt(g, c.f)).win });
+    }
+    out.push({ t, p: fixtureOf(g, t).chance });
+    return out;
+  }
+}
+
+/** how a pick finished, from the final score: won, lost or push (stake back) */
+export function settlePick(f: FeedFixture, market: MarketId, side: string, line?: number): 'won' | 'lost' | 'push' | null {
+  if (f.status !== 'final' || !f.score) return null;
+  const { home: h, away: a } = f.score;
+  const res = (x: number) => (x > 0 ? 'won' : x < 0 ? 'lost' : 'push');
+  switch (market) {
+    case 'ml':
+      return res(side === 'h' ? h - a : a - h);
+    case '1x2':
+      return (side === 'h' && h > a) || (side === 'a' && a > h) || (side === 'd' && h === a) ? 'won' : 'lost';
+    case 'spread':
+      return res((side === 'h' ? h - a : a - h) + (line ?? 0));
+    case 'total':
+      return res(side === 'o' ? h + a - (line ?? 0) : (line ?? 0) - (h + a));
+    case 'btts':
+      return (h > 0 && a > 0) === (side === 'y') ? 'won' : 'lost';
+  }
+  return null;
+}
+
+export { LEAGUES, SPORTS } from './sportsTeams.js';

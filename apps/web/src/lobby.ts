@@ -1,7 +1,13 @@
 import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
-import { closePanel, flag, initPanel, onlineBadge, openPanel, openSlip, panelOpen, shareLevel, shareWin, slipCountBadge, slipHas } from './panel.js';
+import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareLevel, shareWin } from './panel.js';
+import { initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import './sports.css';
+/** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
+const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
+/** the sportsbook is open on this build; off, Sports is the Coming soon page */
+const SPORTSBOOK = true;
 import { initSecurity, loadSecurity, mountHumanCheck, passkeyError, passkeySignIn, passkeysSupported, secInfo, securityCards, securityClick } from './acctsec.js';
 import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
@@ -200,7 +206,7 @@ const state = {
   currency: store.get('currency', 'USDT'),
   mode: 'real' as 'real' | 'fun', // Casino/Fun toggle removed from the header; demo play still available per game
   balance: 0,
-  nav: 'root' as 'root' | 'casino' | 'promos',
+  nav: 'root' as 'root' | 'casino' | 'promos' | 'sports',
   rail: store.get('rail', '0') === '1',
   favs: new Set<string>(JSON.parse(store.get('favs', '[]')) as string[]),
   recent: JSON.parse(store.get('recent', '[]')) as string[],
@@ -691,8 +697,8 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
 let navShown = '';
 let navHtml = '';
 function renderNav() {
-  const n = NAV[state.nav];
-  const rows = n.rows
+  const n = state.nav === 'sports' ? { title: 'Sports', rows: [] as NavRow[] } : NAV[state.nav];
+  const rows = state.nav === 'sports' ? sportsNavRows(state.view) : n.rows
     .map((r) => {
       if ('section' in r) return `<div class="sn-label"><span>${esc(r.section)}</span></div>`;
       // the VIP Club waits for its art (?missions previews it)
@@ -748,13 +754,14 @@ document.addEventListener('scroll', (e) => {
 }, { passive: true, capture: true });
 window.addEventListener('resize', navFade);
 /** which menu a page belongs to: Casino pages → Casino, promotions → Promotions, anything else → Home */
-function navFor(view: string): 'root' | 'casino' | 'promos' {
+function navFor(view: string): 'root' | 'casino' | 'promos' | 'sports' {
+  if (isSports(view)) return 'sports';
   return view === 'home' || VIEWS.some((v) => v.id === view) ? 'casino' : PROMO_VIEWS.has(view) ? 'promos' : 'root';
 }
 /** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
 function navChrome() {
   navFade();
-  $('[data-nav-root]').classList.toggle('on', state.nav === 'root' && state.view !== 'sports');
+  $('[data-nav-root]').classList.toggle('on', state.nav === 'root' && !isSports(state.view));
   $('[data-nav-casino]').classList.toggle('on', state.nav === 'casino');
   // Promotions left the top row (it's in the menu below): Home, Casino and Sports up there
   document.querySelector('.sn-cluster [data-nav-promos]')?.classList.toggle('on', state.nav === 'promos');
@@ -3061,14 +3068,14 @@ function dockGo(t: HTMLElement, build: () => void) {
 function syncDock() {
   const seg = document.querySelector<HTMLElement>('[data-mseg]');
   if (!seg) return;
-  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : state.view === 'sports' ? 2 : -1;
+  const at = state.view === 'start' && !state.q ? 0 : VIEWS.some((v) => v.id === state.view) || state.view === 'favourites' || state.view === 'recent' || state.q ? 1 : isSports(state.view) ? 2 : -1;
   seg.style.setProperty('--at', String(Math.max(0, at)));
   seg.dataset.at = String(at);
   seg.classList.toggle('none', at < 0);
   seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === at));
   // on Sports, the Betslip sits in the dock, left of Rewards; on desktop, a Betslip bar at the bottom centre
-  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', state.view !== 'sports');
-  document.querySelector('.bs-bar')?.toggleAttribute('hidden', state.view !== 'sports');
+  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', !isSports(state.view));
+  document.querySelector('.bs-bar')?.toggleAttribute('hidden', !isSports(state.view));
 }
 // ------------------------------------------------------------------ Home: the landing page
 /** game themes for the home page's theme picker; a theme is a rule, so new games join by themselves */
@@ -3782,7 +3789,7 @@ async function refreshSite() {
       state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
     }
     state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
-    $('[data-feed]').hidden = content.feed?.on === false || state.view === 'sports';
+    $('[data-feed]').hidden = content.feed?.on === false || isSports(state.view);
     renderFooter();
     renderTop();
     if (!document.querySelector('body > .modal')) renderContent();
@@ -3896,10 +3903,10 @@ function casinoTours() {
 }
 function renderContent() {
   // the activity feed sits under every page but Sports (no bets to show there yet)
-  document.querySelector<HTMLElement>('[data-feed]')?.toggleAttribute('hidden', content.feed?.on === false || state.view === 'sports');
+  document.querySelector<HTMLElement>('[data-feed]')?.toggleAttribute('hidden', content.feed?.on === false || isSports(state.view));
   // the Betslip's way in (the dock icon, the desktop bar) shows on Sports
-  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', state.view !== 'sports');
-  document.querySelector('.bs-bar')?.toggleAttribute('hidden', state.view !== 'sports');
+  document.querySelector('.mnav .mp-slip')?.toggleAttribute('hidden', !isSports(state.view));
+  document.querySelector('.bs-bar')?.toggleAttribute('hidden', !isSports(state.view));
   // a new page always opens at the top
   if (state.view !== shownView) {
     if (goingBack) goingBack = false;
@@ -3937,8 +3944,8 @@ function renderContent() {
   $$('.ptabs [data-view-tab]').forEach((b) => b.classList.toggle('on', !q && b.dataset.viewTab === state.view));
   // the pill for this page in view (the bar scrolls sideways)
   requestAnimationFrame(() => document.querySelector('.ptabs .on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' as ScrollBehavior }));
-  document.body.classList.toggle('page-sports', !q && state.view === 'sports');
-  document.body.classList.toggle('page-vip', !q && (state.view === 'sports' || state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
+  document.body.classList.toggle('page-sports', !q && isSports(state.view));
+  document.body.classList.toggle('page-vip', !q && (isSports(state.view) || state.view === 'vip' || state.view === 'raffle' || state.view === 'refer' || state.view === 'bets' || state.view === 'txs' || state.view === 'guides' || state.view.startsWith('guide-') || !!promo));
   if (!q && state.view === 'settings') {
     document.body.classList.add('page-vip');
     $('[data-content]').innerHTML = settingsPage();
@@ -3949,9 +3956,12 @@ function renderContent() {
     $('[data-content]').innerHTML = accountPage(state.view);
     return;
   }
-  if (!q && state.view === 'sports') {
-    $('[data-content]').innerHTML = sportsPage();
-    bindSports();
+  if (!q && isSports(state.view)) {
+    if (SPORTSBOOK) renderSportsbook(state.view, $('[data-content]'));
+    else {
+      $('[data-content]').innerHTML = sportsPage();
+      bindSports();
+    }
     return;
   }
   if (!q && state.view === 'refer') {
@@ -6410,21 +6420,16 @@ async function boot() {
       if (v === 'refer') document.querySelector<HTMLElement>('[data-refer]')?.click();
       else {
         state.view = v;
-        if (v === 'sports') state.nav = 'root';
+        if (isSports(v)) state.nav = SPORTSBOOK ? 'sports' : 'root';
         renderContent();
-        if (v === 'sports') renderNav();
+        if (isSports(v)) renderNav();
       }
       window.scrollTo({ top: 0 });
     },
     errMsg,
     refreshBalance: () => void refreshBalance(),
     // the betslip changed: the prices on the Sports page show what's in it
-    slipChanged: () =>
-      document.querySelectorAll<HTMLElement>('[data-sp-pick]').forEach((b) => {
-        const on = slipHas(b.dataset.spPick!);
-        b.classList.toggle('on', on);
-        b.setAttribute('aria-pressed', String(on));
-      }),
+    slipChanged: () => undefined,
     sfx: (n) => {
       sfx.preload([n]);
       sfx.play(n);
@@ -6503,6 +6508,25 @@ async function boot() {
   });
   // back after a while: the check-in (it waits for anything else on screen)
   checkInOnLoad();
+  initSports({
+    call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
+    svg,
+    esc,
+    go: (v) => {
+      state.view = v;
+      state.nav = 'sports';
+      state.q = '';
+      renderContent();
+      window.scrollTo({ top: 0 });
+      renderNav();
+    },
+    renderNav: () => {
+      if (state.nav === 'sports') renderNav();
+    },
+    signedIn,
+    signIn: () => signIn('in'),
+    toast,
+  });
   initRace({
     call: (method, args) => state.api.call('lobby', method, { playerId: state.player, currency: state.currency, ...args }),
     esc,
@@ -6854,7 +6878,7 @@ async function boot() {
     }
     if (t.closest('[data-nav-sports]')) {
       // the dock's Sports: the Sports page, the menu stays closed
-      state.nav = 'root';
+      state.nav = SPORTSBOOK ? 'sports' : 'root';
       state.view = 'sports';
       state.q = '';
       $<HTMLInputElement>('[data-q]').value = '';
@@ -6968,10 +6992,11 @@ async function boot() {
       return;
     }
     const view = t.closest<HTMLElement>('[data-view]');
-    if (view && view.dataset.view === 'sports') {
-      // Sports is its own section: the Home menu (Casino isn't lit), the page at the top
-      state.nav = 'root';
-      state.view = 'sports';
+    if (view && isSports(view.dataset.view!)) {
+      // Sports is its own section with its own menu; the page at the top
+      e.preventDefault();
+      state.nav = SPORTSBOOK ? 'sports' : 'root';
+      state.view = SPORTSBOOK ? view.dataset.view! : 'sports';
       state.q = '';
       $<HTMLInputElement>('[data-q]').value = '';
       setSide(false);

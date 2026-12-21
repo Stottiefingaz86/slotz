@@ -105,6 +105,7 @@ import {
 } from './types.js';
 import { InternalWallet, type Wallet, type WalletCall } from './wallet.js';
 import type { CrashState } from './types.js';
+import { SimFeed, LEAGUES as SPORT_LEAGUES, SPORTS as SPORT_LIST, type FeedFixture } from './sportsSim.js';
 
 export interface PlatformDeps {
   store: Store;
@@ -2980,6 +2981,31 @@ export class Platform {
     } catch (e) {
       return { ok: false as const, sport, league: league ?? null, error: e instanceof Error ? e.message : String(e) };
     }
+  }
+  // ------------------------------------------------------------------ sportsbook (the board players see)
+  private simFeed?: SimFeed;
+  /** the feed the board reads: the simulation until OpticOdds is connected */
+  private sportsFeedNow() {
+    return (this.simFeed ??= new SimFeed(() => this.now()));
+  }
+  /** the whole board: sports and leagues with how many games each has, and every game in the next week */
+  async sportsBoard(opts: { hours?: number } = {}) {
+    const hours = Math.min(24 * 8, Math.max(1, Number(opts.hours) || 24 * 7));
+    const fixtures = this.sportsFeedNow().fixtures({ hours });
+    const count = (pred: (f: FeedFixture) => boolean) => ({ games: fixtures.filter((f) => pred(f) && f.status !== 'final').length, live: fixtures.filter((f) => pred(f) && f.status === 'live').length });
+    return {
+      now: this.now(),
+      source: 'sim' as const,
+      sports: SPORT_LIST.map((s) => ({ ...s, ...count((f) => f.sport === s.id) })),
+      leagues: SPORT_LEAGUES.map((l) => ({ id: l.id, sport: l.sport, name: l.name, short: l.short, country: l.country, ...count((f) => f.league === l.id) })),
+      fixtures,
+    };
+  }
+  /** one game: its prices and the chance chart */
+  async sportsEvent(id: string) {
+    const f = this.sportsFeedNow().fixture(String(id ?? '').slice(0, 80));
+    if (!f) throw new PlatformError('NOT_FOUND', 'that game is not on the board');
+    return { now: this.now(), fixture: f, history: this.sportsFeedNow().history(f.id) };
   }
   /** back office, Sports → Waitlist: who asked to hear when Sports opens, newest first, and sign-ups per day (30 days) */
   async sportsWaitlist() {

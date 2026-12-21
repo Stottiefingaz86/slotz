@@ -86,6 +86,8 @@ export const slugify = (s: string) =>
 export function pathOf(view: string) {
   if (view.startsWith('theme-')) return `casino/themes/${view.slice(6)}`;
   if (view.startsWith('guide-')) return `guides/${view.slice(6)}`;
+  // the sportsbook's own pages: the view is the address (sports/live, sports/football/nfl, sports/event/<id>)
+  if (view.startsWith('sports/')) return view;
   return ROUTES.find((r) => r.view === view)?.path ?? '';
 }
 /** the view at an address, or a game's slug; null when it's not a lobby address */
@@ -97,6 +99,7 @@ export function routeOf(path: string): { view: string } | { game: string } | nul
   if (m) return { game: m[1]! };
   m = /^casino\/themes\/([a-z0-9-]+)$/.exec(p);
   if (m) return { view: `theme-${m[1]}` };
+  if (/^sports\/[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(p) || /^sports\/event\/[a-z0-9-]+$/.test(p)) return { view: p };
   m = /^guides\/([a-z0-9-]+)$/.exec(p);
   if (m) return { view: `guide-${m[1]}` };
   return null;
