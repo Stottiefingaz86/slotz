@@ -6757,3 +6757,7 @@ body.page-sports .m-backrow { display: none; }
   .sp-lead > .sp-turf { left: 0 !important; top: 35% !important; }
   .sp-lead .pl3-t h2 { font-size: 40px; }
 }
+/* the chart card wears the cards' faint topographic contours, caught where the light falls (top left) */
+.sp-chart2 { isolation: isolate; overflow: hidden; }
+.sp-chart2::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: var(--bp-topo) center / cover no-repeat; opacity: 0.09;
+  -webkit-mask-image: radial-gradient(ellipse 80% 90% at 20% 0%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); mask-image: radial-gradient(ellipse 80% 90% at 20% 0%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); }
