@@ -271,7 +271,7 @@ body.rail .sn-sub { display: none; }
 
 /* ---------------- the site's card language (home tiles, promos): #1b2025 cards, a hairline edge, 18px corners ---------------- */
 .sb { --card: #1b2025; --card-h: #20262c; --chip: #262d34; --chip-h: #2f373f; --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.05); gap: 22px; }
-body.page-sports.page-vip .filter { display: block; margin: -26px 0 16px; }
+body.page-sports.page-vip .filter { display: block; margin: 0 0 16px; }
 .sb-search { display: none; }
 .sb-pills { padding: 6px; background: var(--s1); }
 .sb-pills button { height: 42px; padding: 0 18px; font-size: 15px; }
@@ -450,3 +450,27 @@ body.page-sports.page-vip .filter { display: block; margin: -26px 0 16px; }
 .sb-mv small { color: var(--muted); font-size: 10.5px; font-weight: 700; }
 .sb-spk { width: 52px; height: 22px; color: var(--win); flex: none; }
 .sb-rp { color: var(--text-2); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+
+/* soccer's draw row and phone fixes */
+.sb-tdraw .sb-tn { color: var(--text-2); font-weight: 600; }
+.sb-dbd { background: transparent !important; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16) !important; }
+.sb-hn .nm-s { display: none; }
+.sb-bh { flex-wrap: nowrap; min-width: 0; }
+.sb-bt { min-width: 0; white-space: nowrap; }
+.sb-all { white-space: nowrap; flex: none; }
+@container (max-width: 640px) {
+  .sb-bt span { display: none; }
+  .sb-bt b { font-size: 18px; }
+  .sb-hn .nm-l { display: none; }
+  .sb-hn .nm-s { display: inline; }
+  .sb-hr .sb-sw { display: none; }
+  .sb-hb { min-width: 64px; }
+  .sb-hch { padding-right: 40px; }
+  .sb-cv { left: calc(100% + 10px); font-size: 11.5px; }
+  .sb-hnav { gap: 6px; }
+  .sb-si { width: 84px; font-size: 12.5px; }
+}
+.sb-won { font-size: 12px; font-weight: 800; color: var(--win); background: rgba(67, 224, 127, 0.12); padding: 4px 8px; border-radius: 999px; }
+.sb-hero-ev { min-height: 0; }
+.sb-hero-ev .sb-ht { font-size: 26px; }
+@container (max-width: 640px) { .sb-g.is-3 .sb-pc { display: inline; } }
