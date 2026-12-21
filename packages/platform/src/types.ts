@@ -1426,8 +1426,11 @@ export interface Collections {
   cashRequests: CashRequest;
   chatLines: ChatLine;
   sportsBets: SportsBet;
+  sportsHist: SportsHist;
 }
 export type Coll = keyof Collections;
+/** a game's chance over time (the chart and Top movers), kept so a restart doesn't wipe it */
+export interface SportsHist { id: string; at: number; h: { t: number; p: number[] }[] }
 
 /** one leg of a sports bet: the pick as it was priced when the bet was taken */
 export interface SportsLeg {

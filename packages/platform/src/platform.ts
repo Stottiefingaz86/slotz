@@ -19,7 +19,7 @@ import type { WheelRisk } from './wheel.js';
 import { CHICKEN_RTP, carIn, carLanes, chickenCars, chickenLadder, chickenLanes, chickenMultiplier, chickenValid } from './chicken.js';
 import type { ChickenDifficulty } from './chicken.js';
 import { coinFaces, coinFacesText, coinflipInt, coinHits, coinMultiplier, coinValid, coinWays as coinWaysOf, type CoinSide } from './coinflip.js';
-import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage } from './types.js';
+import type { BlackjackState, ChickenState, CrashGlobal, StaffMessage, SportsHist } from './types.js';
 import { BJ_MAX_X, BJ_RTP, PP_RTP, T21_RTP, actionCost, bjAct, bjDeal, bjPublic, bjReplay, bjShoe, legalActions, shoeTicket, type BjAction } from './blackjack.js';
 import { BOOKLESS_MECHANICS, CASH_REQUEST_DEFAULTS, gotwOf, type CashRequest, type CashRequestSettings, type ChatLine, type RaffleDraw, type RaffleEntry } from './types.js';
 import { AFTER_MS, BETTING_MS, MIN_CASHOUT, crashFromInt, crashInt, multAt, timeTo, crashSharedInt } from './crash.js';
@@ -3002,6 +3002,15 @@ export class Platform {
       const buf = new Uint8Array(await res.arrayBuffer());
       if (buf.length > 2_000_000) throw new Error('logo too big');
       return buf;
+    }, keep: {
+      // a game's price history, so Top movers and the charts don't start again from nothing after a deploy
+      load: async () => {
+        const old = this.now() - 3 * 24 * 3_600_000;
+        const all = (await this.store.list('sportsHist', { limit: 5000 })) as SportsHist[];
+        for (const r of all) if (r.at < old) await this.store.del('sportsHist', r.id).catch(() => undefined);
+        return all.filter((r) => r.at >= old);
+      },
+      save: (id, h) => this.store.put('sportsHist', { id, at: this.now(), h }),
     } }));
     // showcase: one game in each main league is always in play, so the demo always has live betting to try
     return (this.simFeed ??= new SimFeed(() => this.now(), { showcase: true }));

@@ -24,6 +24,8 @@ export interface OpticIO {
   stream?: (path: string, params: [string, string][], on: (event: string, data: string, id: string) => void, signal?: AbortSignal) => Promise<void>;
   /** a file's bytes (team logos, to read their colour) */
   bytes?: (url: string) => Promise<Uint8Array>;
+  /** where each game's price history is kept, so Top movers and the charts survive a restart or deploy */
+  keep?: { load: () => Promise<{ id: string; h: FeedHistory[] }[]>; save: (id: string, h: FeedHistory[]) => Promise<void> };
 }
 type StreamState = { kind: 'odds' | 'results'; sport: SportId; at: number; last?: string; running: boolean; err?: string; failedAt?: number; events: number; ctl?: AbortController };
 
@@ -230,6 +232,10 @@ export class OpticFeed {
   private full = new Map<string, { at: number; rows: Raw[] }>(); // every market, for the game page
   private res = new Map<string, { at: number; r: Raw }>(); // results: scores, clock, status
   private hist = new Map<string, FeedHistory[]>();
+  private histLoad?: Promise<void>;
+  private histDirty = new Set<string>();
+  private histSavedAt = 0;
+  private histSaving = false;
   private fullAsked = new Set<string>();
   private extrasRunning = false;
   private extrasP: Promise<void> = Promise.resolve();
@@ -239,7 +245,7 @@ export class OpticFeed {
   }
   private streams = new Map<string, StreamState>(); // live odds and results, one connection each per sport
   private extras = new Map<string, { at: number; form: FeedDetail['form']; h2h: FeedDetail['h2h'] }>(); // each game's form and head to head
-  private people = new Map<string, { at: number; team?: string; teamName?: string; pos?: string; stats?: Record<string, number[]> }>(); // players: team, position, last games
+  private people = new Map<string, { at: number; team?: string; teamName?: string; pos?: string; stats?: Record<string, number[]>; num?: string; numAt?: number; teamRaw?: Raw }>(); // players: team, position, last games
   private gradedAt = new Map<string, number>();
   private resolvedAt = 0;
   private fxAt = 0;
@@ -305,6 +311,7 @@ export class OpticFeed {
    */
   async sync() {
     try {
+      await (this.histLoad ??= this.loadHist());
       await this.resolve();
       const t = this.now();
       if (t - this.fxAt > 60_000 || !this.fx.size) {
@@ -364,6 +371,7 @@ export class OpticFeed {
       }
       void live;
       this.lastSync = t;
+      void this.saveHist();
       // futures, injuries and team colours on their own, so they never hold up the prices
       if (!this.extrasRunning) {
         this.extrasRunning = true;
@@ -771,6 +779,32 @@ export class OpticFeed {
     }
     return f;
   }
+  /** the price history kept from before a restart (merged under anything noted since) */
+  private async loadHist() {
+    const rows = await this.io.keep?.load().catch(() => []) ?? [];
+    for (const r of rows) {
+      const now = this.hist.get(r.id) ?? [];
+      const first = now[0]?.t ?? Infinity;
+      this.hist.set(r.id, [...r.h.filter((x) => x.t < first), ...now].slice(-1500));
+    }
+  }
+  /** games whose history changed, saved at most every two minutes */
+  private async saveHist() {
+    const keep = this.io.keep;
+    if (!keep || this.histSaving || !this.histDirty.size || this.now() - this.histSavedAt < 120_000) return;
+    this.histSaving = true;
+    this.histSavedAt = this.now();
+    const ids = [...this.histDirty];
+    this.histDirty.clear();
+    try {
+      for (const id of ids) {
+        const h = this.hist.get(id);
+        if (h?.length) await keep.save(id, h).catch(() => this.histDirty.add(id));
+      }
+    } finally {
+      this.histSaving = false;
+    }
+  }
   /** keep each game's chance over time, for the chart and Top movers (OpticOdds' history isn't needed for this) */
   private note(f: FeedFixture) {
     // only a chance the books gave (a moneyline, or a spread): never the 50-50 stand-in while lines are changing over
@@ -780,6 +814,7 @@ export class OpticFeed {
     if (!last || this.now() - last.t > 60_000 || Math.abs((last.p[0] ?? 0) - (f.chance[0] ?? 0)) > 0.002) h.push({ t: this.now(), p: f.chance });
     if (h.length > 1500) h.splice(0, h.length - 1500);
     this.hist.set(f.id, h);
+    if (h[h.length - 1] !== last) this.histDirty.add(f.id);
   }
 
   fixtures(o: { hours?: number } = {}): FeedFixture[] {
@@ -897,8 +932,16 @@ export class OpticFeed {
       const outcomes = list
         .map((o, i) => {
           const name = String(o.selection || o.name);
-          const team = teamOf(known.get(name.toLowerCase()) ?? { name }, l.sport, name);
-          return { id: `fut:${slug(String(o.normalized_selection ?? name))}`, label: name, ...pr[i]!, team, move: 0, ref: JSON.stringify({ fut: 1, s: l.sport, l: l.optic, t: String(tid), m: o.market ?? x.f.name, n: o.name, ...(o.player_id ? { p: o.player_id } : {}) }) } as FeedFuture['outcomes'][number];
+          // a player: shown with his team's colours and his shirt number
+          const who = o.player_id ? this.people.get(String(o.player_id)) : undefined;
+          const tn = who?.teamName;
+          const team = o.player_id
+            ? tn
+              ? teamOf(known.get(tn.toLowerCase()) ?? who?.teamRaw ?? { name: tn }, l.sport, tn)
+              : { ...teamOf({ name }, l.sport, name), color: '#3a3f4a' }
+            : teamOf(known.get(name.toLowerCase()) ?? { name }, l.sport, name);
+          const player = o.player_id ? { ...(who?.num ? { num: who.num } : {}), ...(who?.pos ? { pos: who.pos } : {}) } : undefined;
+          return { id: `fut:${slug(String(o.normalized_selection ?? name))}`, label: name, ...pr[i]!, team, ...(player ? { player } : {}), move: 0, ref: JSON.stringify({ fut: 1, s: l.sport, l: l.optic, t: String(tid), m: o.market ?? x.f.name, n: o.name, ...(o.player_id ? { p: o.player_id } : {}) }) } as FeedFuture['outcomes'][number];
         })
         .sort((a, b) => a.dec - b.dec)
         .slice(0, 60);
@@ -926,6 +969,26 @@ export class OpticFeed {
         const x = this.futs.get(String(r.id));
         if (x) x.odds = Array.isArray(r.odds) ? r.odds : [];
       }
+    }
+    // the players in player outrights (MVP, rookie of the year…): their team and shirt number, the favourites first
+    const want: [string, string][] = [];
+    for (const x of this.futs.values()) {
+      const l = this.leagues.get(String(x.f.league?.id ?? x.f.league ?? ''));
+      if (!l) continue;
+      const top = x.odds.filter((o) => o.player_id).sort((a, b) => decOf(Number(a.price)) - decOf(Number(b.price))).slice(0, 16);
+      for (const o of top) {
+        const p = String(o.player_id);
+        if (t - (this.people.get(p)?.numAt ?? 0) > 24 * 3_600_000 && !want.some(([q]) => q === p)) want.push([p, l.optic]);
+      }
+    }
+    for (const [p, league] of want.slice(0, 40)) {
+      const was = this.people.get(p);
+      this.people.set(p, { ...(was ?? { at: 0 }), numAt: t });
+      const rows = await this.call('/players', [['id', p], ['league', league]]).catch(() => [] as Raw[]);
+      const x = (Array.isArray(rows) ? rows : [rows]).find((y) => String(y?.id ?? '') === p) as Raw | undefined;
+      if (!x) continue;
+      const num = x.number ?? x.jersey_number;
+      this.people.set(p, { ...this.people.get(p)!, numAt: t, ...(num != null && String(num).trim() ? { num: String(num).trim() } : {}), ...(x.position ? { pos: String(x.position) } : {}), ...(x.team?.name ? { teamName: String(x.team.name), team: String(x.team.id ?? ''), teamRaw: x.team } : {}) });
     }
   }
   boosts(): FeedBoost[] {

@@ -172,6 +172,18 @@ function badge(t: FeedFixture['home'], size = '') {
   if (t.logo) return `<img class="sb-bd sb-bdi ${size}" src="${c.esc(t.logo)}" alt="" loading="lazy" data-abbr="${c.esc(t.abbr)}" data-tc="${c.esc(t.color)}">`;
   return `<span class="sb-bd ${size}" style="--tc:${c.esc(t.color)}" data-ink="${lightInk(t.color) ? 'd' : 'l'}" aria-hidden="true">${c.esc(t.abbr)}</span>`;
 }
+/** a player in an outright: a plain shirt in his team's colour with his number (our own shape, never a team's kit) */
+function shirt(o: FeedFuture['outcomes'][number], size = '') {
+  const col = o.team.color || '#3a3f4a';
+  const num = o.player?.num ?? '';
+  const ink = lightInk(col) ? '#14161a' : '#fff';
+  return `<span class="sb-shirt ${size}" style="--tc:${c.esc(col)}" aria-hidden="true"><svg viewBox="0 0 32 32"><path class="b" d="M11 3.5 6.2 5.6 2 11.2l4.6 3.6 1.9-1.9V28.5h15V12.9l1.9 1.9 4.6-3.6-4.2-5.6L21 3.5c-.6 2.2-2.6 3.6-5 3.6s-4.4-1.4-5-3.6Z"/><path class="n" d="M11 3.5c.6 2.2 2.6 3.6 5 3.6s4.4-1.4 5-3.6"/>${num ? `<text x="16" y="21.6" fill="${ink}" font-size="${num.length > 1 ? 9.5 : 11}">${c.esc(num)}</text>` : ''}</svg></span>`;
+}
+/** an outright row's mark: a player's shirt, or a team's badge */
+const futMark = (o: FeedFuture['outcomes'][number], size = '') => (o.player ? shirt(o, size) : badge(o.team, size));
+/** the name an outright row shows: the player (his team underneath on the full list), or the team */
+const futName = (o: FeedFuture['outcomes'][number]) => (o.player ? o.label : o.team.name);
+const futNoun = (fu: FeedFuture) => (fu.outcomes.some((o) => o.player) ? 'players' : 'teams');
 const leagueOf = (id: string) => board?.leagues.find((l) => l.id === id);
 const sportOf = (id: string) => board?.sports.find((s) => s.id === id);
 const fixtures = () => board?.fixtures ?? [];
@@ -230,8 +242,8 @@ function toggleFuture(fu: FeedFuture, o: FeedFuture['outcomes'][number]) {
   else {
     // one pick per futures market: a new team replaces the old one (only one of them can win)
     const was = slip.find((p) => p.fid === fu.id);
-    if (was) c.toast(`Replaced ${was.label} with ${o.team.name}`, 'info');
-    slip = [...slip.filter((p) => p.fid !== fu.id), { key, fid: fu.id, mid: 'future', side: o.id.split(':')[1]!, price: o.price, label: o.team.name, market: fu.name, match: fu.leagueName, sport: fu.sport, start: 0 }];
+    if (was) c.toast(`Replaced ${was.label} with ${futName(o)}`, 'info');
+    slip = [...slip.filter((p) => p.fid !== fu.id), { key, fid: fu.id, mid: 'future', side: o.id.split(':')[1]!, price: o.price, label: futName(o), market: fu.name, match: fu.leagueName, sport: fu.sport, start: 0 }];
     freshKey = key;
     bump();
   }
@@ -1350,10 +1362,10 @@ function futureCard(fu: FeedFuture, limit = 4) {
     .map((o) => {
       const k = pickKey(fu.id, o.id);
       const mv = Math.round(o.move * 1000) / 10;
-      return `<div class="sb-fr">${badge(o.team, 'sm')}<span class="sb-fn">${c.esc(o.team.short)}</span>${Math.abs(mv) >= 0.1 ? `<span class="sb-fm ${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} ${Math.abs(mv).toFixed(1)}</span>` : ''}${oddsFmt === 'percent' ? '' : `<span class="sb-fp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span>`}<button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
+      return `<div class="sb-fr">${futMark(o, 'sm')}<span class="sb-fn">${c.esc(o.player ? o.label : o.team.short)}</span>${Math.abs(mv) >= 0.1 ? `<span class="sb-fm ${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} ${Math.abs(mv).toFixed(1)}</span>` : ''}${oddsFmt === 'percent' ? '' : `<span class="sb-fp">${o.chance < 0.01 ? '<1%' : pctOf(o.chance)}</span>`}<button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
     })
     .join('');
-  return `<article class="sb-fut sb-lit" data-sb-fut="${c.esc(fu.id)}"><header>${lg ? `<button type="button" class="sb-fh sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.short)}</button>` : `<span class="sb-fh">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<b>${c.esc(fu.name)}</b></header><div class="sb-frs">${rows}</div>${fu.outcomes.length > limit ? `<button type="button" class="sb-fall" data-sb-fut-all="${c.esc(fu.id)}">All ${fu.outcomes.length} teams${c.svg('chev', 'ic')}</button>` : ''}</article>`;
+  return `<article class="sb-fut sb-lit" data-sb-fut="${c.esc(fu.id)}"><header>${lg ? `<button type="button" class="sb-fh sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.short)}</button>` : `<span class="sb-fh">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<b>${c.esc(fu.name)}</b></header><div class="sb-frs">${rows}</div>${fu.outcomes.length > limit ? `<button type="button" class="sb-fall" data-sb-fut-all="${c.esc(fu.id)}">All ${fu.outcomes.length} ${futNoun(fu)}${c.svg('chev', 'ic')}</button>` : ''}</article>`;
 }
 /** a whole outright on the Futures tab: every team in a wide grid, the favourites first, the rest behind Show all */
 const futOpen = new Set<string>();
@@ -1366,10 +1378,10 @@ function futureFull(fu: FeedFuture) {
     .map((o, i) => {
       const k = pickKey(fu.id, o.id);
       const mv = Math.round(o.move * 1000) / 10;
-      return `<div class="sb-ffr"><span class="sb-ffn">${i + 1}</span>${badge(o.team, 'sm')}<span class="sb-fft"><b>${c.esc(o.team.name)}</b><span class="sb-ffb"><i style="width:${Math.max(2, (o.chance / max) * 100)}%"></i></span></span><span class="sb-ffp">${oddsFmt === 'percent' ? '' : o.chance < 0.01 ? '<1%' : pctOf(o.chance)}${Math.abs(mv) >= 0.1 ? `<small class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv).toFixed(1)}</small>` : ''}</span><button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
+      return `<div class="sb-ffr"><span class="sb-ffn">${i + 1}</span>${futMark(o, 'sm')}<span class="sb-fft"><b${o.player && !/^#3a3f4a$/i.test(o.team.color) ? ` title="${c.esc(o.team.name)}"` : ''}>${c.esc(futName(o))}</b><span class="sb-ffb"><i style="width:${Math.max(2, (o.chance / max) * 100)}%"></i></span></span><span class="sb-ffp">${oddsFmt === 'percent' ? '' : o.chance < 0.01 ? '<1%' : pctOf(o.chance)}${Math.abs(mv) >= 0.1 ? `<small class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv).toFixed(1)}</small>` : ''}</span><button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
     })
     .join('');
-  return `<article class="sb-ffull"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<h3>${c.esc(fu.name)}</h3><small>${fu.outcomes.length} teams</small></header><div class="sb-ffg">${rows}</div>${fu.outcomes.length > 12 ? `<button type="button" class="sb-fall" data-sb-fut-more="${c.esc(fu.id)}">${all ? 'Show fewer' : `Show all ${fu.outcomes.length}`}${c.svg(all ? 'chevl' : 'chev', 'ic')}</button>` : ''}</article>`;
+  return `<article class="sb-ffull"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<h3>${c.esc(fu.name)}</h3><small>${fu.outcomes.length} ${futNoun(fu)}</small></header><div class="sb-ffg">${rows}</div>${fu.outcomes.length > 12 ? `<button type="button" class="sb-fall" data-sb-fut-more="${c.esc(fu.id)}">${all ? 'Show fewer' : `Show all ${fu.outcomes.length}`}${c.svg(all ? 'chevl' : 'chev', 'ic')}</button>` : ''}</article>`;
 }
 /** a small game card for the shelves: who's playing, the score or start, each side's chance and price */
 function miniCard(f: FeedFixture) {

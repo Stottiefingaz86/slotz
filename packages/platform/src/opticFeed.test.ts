@@ -55,6 +55,23 @@ describe('the OpticOdds feed', () => {
     expect(feed.fixtures().length).toBeGreaterThan(5);
   });
 
+  it('keeps each game\'s price history across a restart (Top movers and the charts)', async () => {
+    let now = Date.parse('2026-12-21T15:00:00Z');
+    const o = fakeOptic();
+    const saved = new Map<string, any[]>();
+    const keep = { load: async () => [...saved].map(([id, h]) => ({ id, h })), save: async (id: string, h: any[]) => void saved.set(id, h.slice()) };
+    const a = new OpticFeed(o.get, () => now, undefined, { keep });
+    await a.sync();
+    expect(saved.get(GAME)?.length).toBe(1);
+    // a deploy: a new server reads it back, and the game's move is measured from before the restart
+    now += 5 * 60_000;
+    const b = new OpticFeed(o.get, () => now, undefined, { keep });
+    await b.sync();
+    expect(b.history(GAME).length).toBeGreaterThanOrEqual(2);
+    expect(b.fixture(GAME)!.move).toBeDefined();
+    expect(b.history(GAME)[0]!.t).toBe(Date.parse('2026-12-21T15:00:00Z'));
+  });
+
   it('a game page has every market: alternate lines, quarters and halves, team totals, player props', async () => {
     const now = Date.parse('2026-12-21T15:00:00Z');
     const o = fakeOptic();

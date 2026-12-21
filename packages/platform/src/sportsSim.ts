@@ -52,7 +52,7 @@ export interface FeedFixture {
 }
 export interface FeedHistory { t: number; p: number[] }
 /** an outright: who wins the league, every team with its chance and price */
-export interface FeedFuture { id: string; sport: SportId; league: string; leagueName: string; name: string; suspended: boolean; outcomes: (FeedOutcome & { team: FeedTeam; move: number })[] }
+export interface FeedFuture { id: string; sport: SportId; league: string; leagueName: string; name: string; suspended: boolean; outcomes: (FeedOutcome & { team: FeedTeam; move: number; /** a player outright (MVP, rookie of the year…): the shirt number and position; team is the player's team */ player?: { num?: string; pos?: string } })[] }
 /** a boosted price: one side of a big game paying more than the book would, for a day */
 export interface FeedBoost { id: string; fid: string; oid: string; sport: SportId; league: string; title: string; pick: string; was: number; price: number; dec: number; start: number }
 const FUTURE_NAME: Record<string, string> = { ncaaf: 'National Champion', ncaab: 'National Champion', lmp: 'LMP Champion', bbl: 'BBL Champion', cs2: 'Major winner', nfl: 'Super Bowl winner', nba: 'NBA Champion', nhl: 'Stanley Cup winner', epl: 'Premier League winner', laliga: 'La Liga winner', seriea: 'Serie A winner', bundesliga: 'Bundesliga winner' };
