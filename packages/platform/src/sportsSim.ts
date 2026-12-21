@@ -502,6 +502,8 @@ function fixtureOf(g: Game, now: number): FeedFixture {
 
 /** every market a game's page shows, built from the same model as the main prices */
 // ------------------------------------------------------------------ more markets: corners, cards, periods, players
+const PLAYER_FUTURE: Record<string, string> = { basketball: 'MVP', football: 'MVP', hockey: 'Top goalscorer', baseball: 'MVP', soccer: 'Top goalscorer' };
+const slugOf = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '_');
 // invented players (the live feed brings the real squads): a name and a position, the same every time for a team
 const FIRST = ['Nico', 'Viktor', 'Cormac', 'Andre', 'Owen', 'Luca', 'Mateo', 'Jonas', 'Theo', 'Rafael', 'Elias', 'Kai', 'Marcus', 'Dante', 'Isaac', 'Felix', 'Hugo', 'Tobias', 'Jalen', 'Darius', 'Malik', 'Tyrese', 'Brandon', 'Caleb'];
 const LAST = ['Kowal', 'Pryce', 'Drago', 'Jarvik', 'Oakes', 'Imre', 'Varga', 'Lindgren', 'Moreau', 'Castell', 'Brandt', 'Okafor', 'Reyes', 'Hale', 'Novak', 'Sterling', 'Ward', 'Quinn', 'Mercer', 'Barlow', 'Hayes', 'Foster', 'Graves', 'Coleman'];
@@ -770,6 +772,28 @@ export class SimFeed {
         })
         .sort((a, b) => b.chance - a.chance);
       return { id: `fut-${l.id}`, sport: l.sport, league: l.id, leagueName: l.name, name: FUTURE_NAME[l.id] ?? `${l.name} winner`, suspended: false, outcomes };
+    }).flatMap((fu) => {
+      // a player outright beside the winner (invented players, as on the game pages): each team's two leading players
+      const l = LEAGUES.find((x) => x.id === fu.league)!;
+      const title = PLAYER_FUTURE[l.sport];
+      if (!title) return [fu];
+      const seenName = new Set<string>();
+      const pool = l.teams
+        .flatMap((tm) => playersOf(tm, l.sport).slice(0, 2).map((pl, k) => ({ tm, pl, w: Math.exp(tm.rating * 0.3 + wobble(`pfut:${tm.abbr}:${pl.name}`, t, 2 * DAY) * 0.35) * (k ? 0.6 : 1) })))
+        .filter((x) => !seenName.has(x.pl.name) && !!seenName.add(x.pl.name));
+      const was = pool.map((x) => Math.exp(x.tm.rating * 0.3 + wobble(`pfut:${x.tm.abbr}:${x.pl.name}`, t - DAY, 2 * DAY) * 0.35) * (x.w / Math.exp(x.tm.rating * 0.3 + wobble(`pfut:${x.tm.abbr}:${x.pl.name}`, t, 2 * DAY) * 0.35)));
+      const sw = sum(pool.map((x) => x.w)), sv = sum(was);
+      const outcomes = pool
+        .map((x, i) => {
+          const ch = x.w / sw;
+          const q = Math.min(0.95, ch * 1.2 + 0.003);
+          const dec = Math.max(1.01, Math.round((1 / q) * 100) / 100);
+          const num = String(1 + Math.floor(rng(`num:${x.tm.abbr}:${x.pl.name}`)() * 98));
+          return { id: `ply:${slugOf(x.pl.name)}`, label: x.pl.name, price: american(dec), dec, chance: ch, team: teamOut(x.tm), player: { num, pos: x.pl.pos }, move: ch - was[i]! / sv };
+        })
+        .sort((a, b) => b.chance - a.chance)
+        .slice(0, 40);
+      return [fu, { id: `pfut-${l.id}`, sport: l.sport, league: l.id, leagueName: l.name, name: title, suspended: false, outcomes }];
     });
   }
 
