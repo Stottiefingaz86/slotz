@@ -519,8 +519,9 @@ const ROCKET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 3.2c2
 function boostCard(b: FeedBoost) {
   const k = `${b.id}|${b.oid}`;
   const lg = leagueOf(b.league);
-  return `<article class="sb-bst sb-lit"><header><span class="sb-rocket">${ROCKET}</span><span class="sb-bh2"><small>${c.esc(lg?.short ?? '')} · ${c.esc(when(b.start))}</small><b>${c.esc(b.title)}</b></span></header>
-    <div class="sb-bp"><span>${c.esc(b.pick)}</span><button type="button" class="sb-c sb-bc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><s>${odds(b.was)}</s><b>${odds(b.price)}</b></button></div></article>`;
+  return `<article class="sb-bst sb-lit"><div class="sb-bmeta"><span class="sb-tag">${ROCKET}Boost</span><small>${c.esc(lg?.short ?? '')} · ${c.esc(when(b.start))}</small></div>
+    <b class="sb-btitle">${c.esc(b.pick)}</b><small class="sb-bsub">${c.esc(b.title)}</small>
+    <button type="button" class="sb-bbtn${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><s>${odds(b.was)}</s>${c.svg('chev', 'ic')}<b>${odds(b.price)}</b></button></article>`;
 }
 /** ready-made parlays from the board: today's favourites, the closest calls, an underdog trio */
 type Parlay = { id: string; name: string; legs: { f: FeedFixture; o: FeedOutcome; mid: string }[] };
@@ -544,7 +545,7 @@ function parlayCard(p: Parlay) {
   const d = p.legs.reduce((a, l) => a * l.o.dec, 1);
   const allIn = p.legs.every((l) => inSlip(pickKey(l.f.id, l.o.id)));
   const rows = p.legs.map((l) => `<li>${badge(l.o.id.endsWith(':h') ? l.f.home : l.f.away, 'sm')}<span><b>${c.esc(l.o.label)}</b><small>${c.esc(title(l.f, false))}</small></span><em>${odds(l.o.price)}</em></li>`).join('');
-  return `<article class="sb-par2 sb-lit"><header><span class="bs-mark sm">${PARLAY_SVG}</span><b>${c.esc(p.name)}</b><span>${p.legs.length} legs · ${asOdds(d)}</span></header><ol>${rows}</ol>
+  return `<article class="sb-par2 sb-lit"><div class="sb-bmeta"><span class="sb-tag">${PARLAY_SVG}${p.legs.length}-leg parlay</span><small>${asOdds(d)}</small></div><b class="sb-btitle">${c.esc(p.name)}</b><ol>${rows}</ol>
     <footer><span class="sb-pays">$10 pays <b>${usd(10 * d)}</b></span><button type="button" class="sb-padd${allIn ? ' on' : ''}" data-sb-parlay="${c.esc(p.legs.map((l) => pickKey(l.f.id, l.o.id)).join(','))}">${allIn ? `${c.svg('check')}Added` : `Add ${p.legs.length} legs`}</button></footer></article>`;
 }
 /** the rail's tiles: odds boosts, parlays, what's live */
@@ -817,8 +818,8 @@ function home() {
   const bst = boostsOf().slice(0, 6), pls = parlaysOf().slice(0, 3);
   return `${trendingRow()}
     ${live.length ? shelf('<span class="sb-live"><i></i></span>', 'Live now', live, 'sports/live') : shelf(c.svg('clock'), 'Starting soon', soon, 'sports/soon')}
-    ${bst.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-view="sports/boosts"><span class="sb-rocket sm">${ROCKET}</span><b>Odds boosts</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid3">${bst.slice(0, 3).map(boostCard).join('')}</div></section>` : ''}
-    ${pls.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-view="sports/parlays"><span class="bs-mark sm">${PARLAY_SVG}</span><b>Popular parlays</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid3">${pls.map(parlayCard).join('')}</div></section>` : ''}
+    ${bst.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-view="sports/boosts"><b>Odds boosts</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid3">${bst.slice(0, 3).map(boostCard).join('')}</div></section>` : ''}
+    ${pls.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-view="sports/parlays"><b>Popular parlays</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid3">${pls.map(parlayCard).join('')}</div></section>` : ''}
     ${futuresOf().length ? `<section class="sb-shelf"><header class="sb-bh"><span class="sb-bt"><b>Futures</b></span></header><div class="sb-grid2">${futuresOf().filter((f) => ['nfl', 'nba', 'epl', 'nhl'].includes(f.league)).map((fu) => futureCard(fu)).join('')}</div></section>` : ''}
     ${boards}`;
 }
