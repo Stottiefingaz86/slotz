@@ -6767,3 +6767,7 @@ body.page-sports .m-backrow { display: none; }
 .sp-chart2::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity 300ms;
   background: radial-gradient(circle 220px at var(--mx, 20%) var(--my, 0%), rgba(255, 255, 255, 0.06), transparent 70%); }
 .sp-chart2:hover::after { opacity: 1; }
+/* the chart card's contours as faint as the scratch cards': barely there at rest, a small patch under the pointer */
+.sp-chart2::before { opacity: 0.022 !important; -webkit-mask-image: radial-gradient(circle 170px at var(--mx, 20%) var(--my, 0%), #000 0%, rgba(0, 0, 0, 0.35) 50%, transparent 100%); mask-image: radial-gradient(circle 170px at var(--mx, 20%) var(--my, 0%), #000 0%, rgba(0, 0, 0, 0.35) 50%, transparent 100%); }
+.sp-chart2:hover::before { opacity: 0.04 !important; }
+.sp-chart2::after { background: radial-gradient(circle 160px at var(--mx, 20%) var(--my, 0%), rgba(255, 255, 255, 0.035), transparent 70%); }
