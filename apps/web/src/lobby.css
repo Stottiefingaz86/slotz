@@ -6712,57 +6712,8 @@ body.page-sports .m-backrow { display: none; }
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.3) 38%, #000 78%), linear-gradient(180deg, transparent 6%, rgba(0, 0, 0, 0.55) 42%, #000 82%) !important;
   mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.3) 38%, #000 78%), linear-gradient(180deg, transparent 6%, rgba(0, 0, 0, 0.55) 42%, #000 82%) !important; }
 .sp-fld .y { stroke: rgba(235, 255, 242, 0.34); } .sp-fld .e { stroke: rgba(235, 255, 242, 0.4); } .sp-fld .h { stroke: rgba(235, 255, 242, 0.2); }
-
-/* the sports as a fan of cards (the Home theme cards' fan): Football in front, the rest tipped out either side, spreading
-   apart when the pointer is on the banner */
-.sp-lead > .sp-fan { position: relative; z-index: 2; height: 250px; margin: 24px 40px 24px 0; }
-.sp-fc { position: absolute; left: 50%; top: 34px; z-index: var(--z); width: 120px; height: 160px; margin-left: -60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  border-radius: 16px; background: linear-gradient(165deg, color-mix(in srgb, var(--h) 26%, #1d2328) 0%, #161a1e 78%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h) 30%, rgba(255, 255, 255, 0.06)), 0 14px 30px rgba(0, 0, 0, 0.5);
-  transform: translateX(calc(var(--i) * 78px)) rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * 3px)); transform-origin: 50% 130%;
-  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.sp-lead:hover .sp-fc { transform: translateX(calc(var(--i) * 92px)) rotate(calc(var(--i) * 8deg)) translateY(calc(var(--i) * var(--i) * 4px - 6px)); }
-.sp-fi2 { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; color: var(--h); background: color-mix(in srgb, var(--h) 16%, transparent); }
-.sp-fi2 .ic { width: 30px; height: 30px; }
-.sp-fc b { color: #fff !important; font-size: 14px; font-weight: 800; }
-@media (max-width: 1250px) { .sp-fc { width: 104px; height: 140px; margin-left: -52px; transform: translateX(calc(var(--i) * 62px)) rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * 3px)); }
-  .sp-lead:hover .sp-fc { transform: translateX(calc(var(--i) * 72px)) rotate(calc(var(--i) * 8deg)) translateY(calc(var(--i) * var(--i) * 4px - 6px)); } }
-@media (max-width: 900px) {
-  .sp-lead > .sp-fan { height: 190px; margin: 0 0 18px; overflow: hidden; }
-  .sp-fc { top: 18px; width: 84px; height: 116px; margin-left: -42px; gap: 8px; transform: translateX(calc(var(--i) * 46px)) rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * 2px)); }
-  .sp-fi2 { width: 42px; height: 42px; border-radius: 12px; } .sp-fi2 .ic { width: 23px; height: 23px; } .sp-fc b { font-size: 12px; }
-}
-@media (prefers-reduced-motion: reduce) { .sp-fc { transition: none; } }
 /* Coming soon wears the Beta tag's holo, a size up */
 .sp-lead .site-tag.sp-soon { position: static; transform: none; margin: 0; align-self: flex-start; display: inline-flex; align-items: center; height: 30px; padding: 0 13px; border-radius: 10px; font-size: 12px; color: #1b0f3d !important; cursor: default; }
-/* the fan: names readable on the foil card, fuller colour, a tighter arc so it stays inside the banner */
-.sp-lead .sp-fc b { color: #fff !important; }
-.sp-fc { background: linear-gradient(165deg, color-mix(in srgb, var(--h) 38%, #22292f) 0%, #171b20 80%); }
-.sp-fc { transform: translateX(calc(var(--i) * 66px)) rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * 3px)); }
-.sp-lead:hover .sp-fc { transform: translateX(calc(var(--i) * 76px)) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 4px - 6px)); }
-@media (max-width: 1250px) { .sp-fc { transform: translateX(calc(var(--i) * 54px)) rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * 3px)); } .sp-lead:hover .sp-fc { transform: translateX(calc(var(--i) * 62px)) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 4px - 6px)); } }
-@media (max-width: 900px) { .sp-fc { transform: translateX(calc(var(--i) * 44px)) rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * 2px)); } }
-/* the fan, take 2: five cards with room between them; on the side cards the icon and name sit on the edge that shows */
-.sp-fc { width: 132px; height: 176px; margin-left: -66px; top: 30px; justify-content: flex-start; padding: 18px 14px; gap: 14px; }
-.sp-fc.l { align-items: flex-start; } .sp-fc.r { align-items: flex-end; } .sp-fc.c { align-items: center; justify-content: center; }
-.sp-fc b { font-size: 15px; }
-.sp-fc, .sp-fc.l, .sp-fc.r, .sp-fc.c { transform: translateX(calc(var(--i) * 96px)) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 5px)); }
-.sp-lead:hover .sp-fc { transform: translateX(calc(var(--i) * 108px)) rotate(calc(var(--i) * 9deg)) translateY(calc(var(--i) * var(--i) * 6px - 6px)); }
-@media (max-width: 1250px) { .sp-fc, .sp-fc.l, .sp-fc.r, .sp-fc.c { transform: translateX(calc(var(--i) * 84px)) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 5px)); } .sp-lead:hover .sp-fc { transform: translateX(calc(var(--i) * 94px)) rotate(calc(var(--i) * 8deg)) translateY(calc(var(--i) * var(--i) * 6px - 6px)); } }
-@media (max-width: 900px) { .sp-fc { width: 96px; height: 128px; margin-left: -48px; padding: 12px 10px; gap: 8px; top: 16px; } .sp-fc b { font-size: 12px; }
-  .sp-fc, .sp-fc.l, .sp-fc.r, .sp-fc.c { transform: translateX(calc(var(--i) * 62px)) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 3px)); } }
 /* the field's lines, softer: a hint of a pitch, not a drawing */
 .sp-fld .y { stroke: rgba(235, 255, 242, 0.16) !important; } .sp-fld .y5 { stroke: rgba(235, 255, 242, 0.07) !important; }
 .sp-fld .e { stroke: rgba(235, 255, 242, 0.2) !important; } .sp-fld .h { stroke: rgba(235, 255, 242, 0.1) !important; }
-@media (max-width: 900px) { .sp-fc { width: 86px; height: 118px; margin-left: -43px; } .sp-fc b { font-size: 11px; }
-  .sp-fc, .sp-fc.l, .sp-fc.r, .sp-fc.c { transform: translateX(calc(var(--i) * 56px)) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 3px)); } }
-/* the fan sizes to its own half of the banner (container units), so at any width it never runs into the words or off the edge */
-.sp-lead > .sp-fan { container-type: inline-size; min-width: 0; overflow: visible; }
-.sp-fan .sp-fc, .sp-fan .sp-fc.l, .sp-fan .sp-fc.r, .sp-fan .sp-fc.c { width: min(23cqw, 132px); height: min(30.5cqw, 176px); margin-left: max(-11.5cqw, -66px); top: 50%; margin-top: max(-15.25cqw, -88px);
-  padding: min(3cqw, 18px) min(2.6cqw, 14px); gap: min(2.4cqw, 14px);
-  transform: translateX(calc(var(--i) * min(17.5cqw, 96px))) rotate(calc(var(--i) * 7deg)) translateY(calc(var(--i) * var(--i) * 4px)); }
-.sp-lead:hover .sp-fan .sp-fc { transform: translateX(calc(var(--i) * min(18.5cqw, 104px))) rotate(calc(var(--i) * 8deg)) translateY(calc(var(--i) * var(--i) * 5px - 6px)); }
-.sp-fan .sp-fi2 { width: min(10cqw, 56px); height: min(10cqw, 56px); border-radius: min(3cqw, 16px); }
-.sp-fan .sp-fi2 .ic { width: min(5.4cqw, 30px); height: min(5.4cqw, 30px); }
-.sp-fan .sp-fc b { font-size: clamp(10px, 2.7cqw, 15px); }
-.sp-lead > .sp-fan { height: auto; aspect-ratio: 2.1 / 1; max-height: 250px; margin: 20px 36px 20px 0; }
-@media (max-width: 900px) { .sp-lead > .sp-fan { margin: 0 18px 18px; aspect-ratio: 1.9 / 1; } }
