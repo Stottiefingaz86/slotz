@@ -6748,7 +6748,7 @@ async function boot() {
         return g ? { id: g.id, name: g.name, thumb: g.thumb, tile: g.tile, rtp: rtpText(g), playing: playing[g.id], original: isOriginal(g) } : undefined;
       },
       coin: (cur) => `<span class="af-coin">${coinSvg(cur)}</span>`,
-      medal: (t) => badge(TIER_IDS[Math.max(0, Math.min(6, t))]!, 'sm'),
+      medal: (t) => badge(TIER_IDS[Math.max(0, Math.min(7, t))]!, 'sm'),
       race: () => raceNow(),
       ghost: () => !!stFlags().ghost,
       signedIn,

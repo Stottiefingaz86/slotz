@@ -198,7 +198,7 @@ function drawRace(host: HTMLElement) {
   const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   body.innerHTML = `<table class="af-tb race"><thead><tr><th>Rank</th><th>User</th><th>Wagered</th><th>Prize</th></tr></thead><tbody>${r.board
     .slice(0, rows)
-    .map((x) => `<tr class="${x.mine ? 'mine' : ''}"><td><span class="tb-rank r${Math.min(x.rank, 4)}">${x.rank}</span></td><td><span class="af-u">${c.medal(Math.max(0, 6 - Math.ceil(x.rank / 3)))}${c.esc(x.name)}</span></td><td class="af-m">${usd(x.wageredUsd)}</td><td class="af-m up">${usd(x.prizeUsd)}</td></tr>`)
+    .map((x) => `<tr class="${x.mine ? 'mine' : ''}"><td><span class="tb-rank r${Math.min(x.rank, 4)}">${x.rank}</span></td><td><span class="af-u">${c.medal((x as { tier?: number }).tier ?? Math.max(0, 6 - Math.ceil(x.rank / 3)))}${c.esc(x.name)}</span></td><td class="af-m">${usd(x.wageredUsd)}</td><td class="af-m up">${usd(x.prizeUsd)}</td></tr>`)
     .join('')}</tbody></table>`;
 }
 export function stopFeed() {

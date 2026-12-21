@@ -5406,6 +5406,15 @@ export class Platform {
    * the big ones ('high', $100 and up), or the player's own ('mine', any mode). In the demo a simulated
    * stream fills the room. Amounts are in each bet's own currency; payout is the net result.
    */
+  /** a player's VIP badge for public lists (bets feed, race board): 1 bronze … 7 obsidian, the site's medal scale */
+  private async medalOf(playerId: string, cache: Map<string, number>) {
+    let t = cache.get(playerId);
+    if (t === undefined) {
+      t = tierIndex((await this.vipLevelFor(playerId)).tier) + 1;
+      cache.set(playerId, t);
+    }
+    return t;
+  }
   async feed(operatorId: string, externalId: string, kind: 'all' | 'high' | 'mine', limit = 10) {
     const now = this.now();
     const me = `${operatorId}:${externalId}`;
@@ -5417,15 +5426,17 @@ export class Platform {
     const live = new Set(games.map((g) => g.id));
     // players show by their display name (accounts), else their id
     const names = new Map<string, string>();
+    const medals = new Map<string, number>();
     for (const id of new Set(rounds.map((r) => r.playerId))) {
       const pl = await this.store.get('players', id);
       names.set(id, await this.shownName(id, pl));
+      await this.medalOf(id, medals);
     }
     const real = rounds
       .filter((r) => (r.status === 'closed' || r.status === 'debited') && live.has(r.gameId))
       .map((r) => {
         const usd = (r.stake * (fx[r.currency] ?? 1)) / MICRO;
-        return { id: r.id, gameId: r.gameId, user: r.playerId === me ? 'You' : names.get(r.playerId) ?? 'player', hidden: false, mine: r.playerId === me, tier: 0, at: r.createdAt, currency: r.currency, bet: r.stake, x: r.payoutX, payout: r.win - r.stake, betUsd: usd, demo: r.playMode === 'fun' };
+        return { id: r.id, gameId: r.gameId, user: r.playerId === me ? 'You' : names.get(r.playerId) ?? 'player', hidden: false, mine: r.playerId === me, tier: medals.get(r.playerId) ?? 1, at: r.createdAt, currency: r.currency, bet: r.stake, x: r.payoutX, payout: r.win - r.stake, betUsd: usd, demo: r.playMode === 'fun' };
       })
       .filter((r) => kind !== 'high' || r.betUsd >= 100);
     let rows = real;
@@ -5534,7 +5545,11 @@ export class Platform {
     const rows = await this.raceBoard(day);
     const i = rows.findIndex((r) => r.playerId === p.id);
     const rc = (await this.promos()).race;
-    const row = (r: (typeof rows)[number], k: number) => ({ rank: k + 1, name: r.playerId === p.id ? 'You' : r.name, mine: r.playerId === p.id, wageredUsd: r.wageredUsd, prizeUsd: racePrize(k + 1, rc.poolUsd, rc.paid) });
+    // real players wear their own VIP badge; the made-up field leaves it to the board
+    const medals = new Map<string, number>();
+    for (const r of rows.slice(0, Math.min(100, rowsWanted))) if (r.playerId) await this.medalOf(r.playerId, medals);
+    if (i >= 0) await this.medalOf(p.id, medals);
+    const row = (r: (typeof rows)[number], k: number) => ({ rank: k + 1, name: r.playerId === p.id ? 'You' : r.name, mine: r.playerId === p.id, wageredUsd: r.wageredUsd, prizeUsd: racePrize(k + 1, rc.poolUsd, rc.paid), ...(r.playerId ? { tier: medals.get(r.playerId) } : {}) });
     return {
       name: raceName(rc.poolUsd),
       poolUsd: rc.poolUsd,
