@@ -2433,8 +2433,7 @@ function syncHero() {
 /** banners follow the page: Home has its own list, Casino (and every other page) the Casino list; null lists are automatic */
 let bannerKey = '';
 function syncBanners() {
-  // Sports shows the Home banners above its own Coming soon banner
-  const k = state.view === 'start' || state.view === 'sports' ? 'home' : 'casino';
+  const k = state.view === 'start' ? 'home' : 'casino';
   if (k !== bannerKey) renderPromos();
 }
 /** a banner from the back office: a game (its promo art) or one of our own (art, words and where it leads) */
@@ -2518,7 +2517,7 @@ function welcomeBanner(b: Banner): Banner {
   return { ...b, title: `${welcome.count} ${wWord(welcome)}`, sub: `On ${g?.name ?? welcome.gameName} with your first $${welcome.minUsd} deposit`, image: g?.promo ?? b.image };
 }
 function renderPromos() {
-  bannerKey = state.view === 'start' || state.view === 'sports' ? 'home' : 'casino';
+  bannerKey = state.view === 'start' ? 'home' : 'casino';
   const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => welcomeBanner(b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
     $('[data-promos]').hidden = !set.some((b) => b.on) && !boostsNow().length;

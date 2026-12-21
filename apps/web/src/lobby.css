@@ -6667,7 +6667,7 @@ input.f-bad, textarea.f-bad, select.f-bad { box-shadow: 0 0 0 1.5px rgba(255, 10
 .rw-tabs .rw-promo, .rw-tabs .rw-promo:hover { flex: 1; width: auto; padding: 0; background: none; color: var(--muted); border-radius: 7px; }
 .rw-tabs .rw-promo:hover { color: var(--text-2); }
 /* Sports: the Home banner carousel above the page (the rest of the casino chrome stays hidden) */
-body.page-vip.page-sports .gbn:not([hidden]) { display: block; }
+
 .sp-page { padding-top: 0; }
 
 /* the field behind the Sports banner: laid back in perspective under the sports, lit from above, fading into the dark */
