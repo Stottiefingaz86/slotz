@@ -931,6 +931,16 @@ function trackStep(fid: string, sport: string) {
   trackState.set(fid, st);
   return st;
 }
+/** an American football field: striped turf, yard lines and numbers, each end zone in the colour of the team defending it */
+function gridiron(f: FeedFixture) {
+  const ez = (x: number, t: FeedFixture['home'], rot: number) =>
+    `<rect x="${x}" y="4" width="24" height="172" fill="${c.esc(t.color)}" fill-opacity="0.32"/><text x="${x + 12}" y="90" transform="rotate(${rot} ${x + 12} 90)" text-anchor="middle" dominant-baseline="central" fill="rgba(255,255,255,0.55)" font-size="12" font-weight="800" letter-spacing="3">${c.esc(t.abbr)}</text>`;
+  const stripes = Array.from({ length: 20 }, (_, i) => (i % 2 ? `<rect x="${28 + i * 12.2}" y="4" width="12.2" height="172" fill="rgba(255,255,255,0.025)"/>` : '')).join('');
+  const lines = Array.from({ length: 11 }, (_, i) => `<line x1="${28 + i * 24.4}" y1="4" x2="${28 + i * 24.4}" y2="176" stroke="rgba(255,255,255,${i === 5 ? 0.3 : i === 0 || i === 10 ? 0.35 : 0.14})" stroke-width="${i === 0 || i === 10 ? 1.6 : 1.1}"/>`).join('');
+  const hashes = Array.from({ length: 49 }, (_, i) => { const x = 28 + (i + 1) * 4.88; return `<line x1="${x}" y1="64" x2="${x}" y2="68" stroke="rgba(255,255,255,0.12)"/><line x1="${x}" y1="112" x2="${x}" y2="116" stroke="rgba(255,255,255,0.12)"/>`; }).join('');
+  const nums = [10, 20, 30, 40, 50, 40, 30, 20, 10].map((n, i) => { const x = 28 + (i + 1) * 24.4; return `<text x="${x}" y="36" text-anchor="middle" fill="rgba(255,255,255,0.2)" font-size="9" font-weight="700">${n}</text><text x="${x}" y="152" text-anchor="middle" fill="rgba(255,255,255,0.2)" font-size="9" font-weight="700">${n}</text>`; }).join('');
+  return `${stripes}${ez(4, f.home, -90)}${ez(272, f.away, 90)}${lines}${hashes}${nums}<rect x="4" y="4" width="292" height="172" rx="4" stroke="rgba(255,255,255,0.22)" stroke-width="1.4" fill="none"/>`;
+}
 /** the live feed's tracker: who has the ball and the last play, the score by period, the team stats side by side */
 function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
   const [l, r] = usStyle(f) ? [f.away, f.home] : [f.home, f.away];
@@ -946,7 +956,9 @@ function liveTracker(f: FeedFixture, lv: NonNullable<FeedDetail['live']>) {
     : '';
   // the court or pitch, the side in possession lit (OpticOdds says who has the ball, not where it is)
   const duel = f.sport === 'esports' || f.sport === 'mma';
-  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" data-sport="${c.esc(f.sport)}" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)}"><svg viewBox="0 0 300 180" aria-hidden="true">${surface(f.sport)}</svg>${lv.possession ? `<i class="sb-trk-zone ${lv.possession}"></i><span class="sb-trk-pos ${lv.possession}">${badge(lv.possession === 'home' ? f.home : f.away, 'sm')}</span>` : ''}</div>`;
+  // the attacking team's colour sweeps toward the end it's attacking, its badge glowing in that half
+  const pc = has ? has.color : '#8a96a3';
+  const field = duel ? '' : `<div class="sb-trk-f sb-trk-lv" data-sport="${c.esc(f.sport)}" style="--hc:${c.esc(f.home.color)};--ac:${c.esc(f.away.color)};--pc:${c.esc(pc)}"><svg viewBox="0 0 300 180" aria-hidden="true">${f.sport === 'football' ? gridiron(f) : surface(f.sport)}</svg>${lv.possession ? `<i class="sb-trk-zone ${lv.possession}"></i><i class="sb-trk-wave ${lv.possession}"></i><span class="sb-trk-pos ${lv.possession}">${badge(lv.possession === 'home' ? f.home : f.away)}</span>` : ''}${lv.situation ? `<span class="sb-trk-sit">${c.esc(lv.situation)}</span>` : ''}</div>`;
   return `<section class="sb-rc sb-trk" data-sb-trkl="${c.esc(f.id)}"><h3><span>Match tracker</span><span class="sb-live"><i></i>${c.esc(f.clock ?? 'Live')}</span></h3>${field}${play}${per}${stats}</section>`;
 }
 /** the tracker's place before live plays come in: the pitch, faded, and Coming soon */

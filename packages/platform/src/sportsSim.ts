@@ -24,7 +24,7 @@ export interface FeedDetail {
   /** more markets are on their way (the live feed fetches a game's full list when someone opens it) */
   loading?: boolean;
   /** the live feed's in-play data for the match tracker: who has the ball, the last play, the score by period, team stats */
-  live?: { possession?: 'home' | 'away'; lastPlay?: string; periods: { label: string; home: number; away: number }[]; stats: [string, number, number][] };
+  live?: { possession?: 'home' | 'away'; /** the situation: "3rd & 4", "2-1 · 1 out" */ situation?: string; lastPlay?: string; periods: { label: string; home: number; away: number }[]; stats: [string, number, number][] };
 }
 export interface FeedFixture {
   id: string;

@@ -2371,3 +2371,20 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-trk-f[data-sport="hockey"] { background: radial-gradient(120% 90% at 50% 50%, #232c33 0%, #1a2025 100%); }
 .sb-trk-f[data-sport="soccer"], .sb-trk-f[data-sport="football"], .sb-trk-f[data-sport="baseball"] { background: radial-gradient(120% 90% at 50% 50%, #1f2a22 0%, #171d19 100%); }
 .mk-few { margin: 12px 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+/* the live tracker: the attacking team's colour washes toward the end it attacks, its badge glowing */
+.sb-trk-lv .sb-trk-zone.home { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pc) 40%, transparent)); }
+.sb-trk-lv .sb-trk-zone.away { background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--pc) 40%, transparent)); }
+.sb-trk-wave { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; pointer-events: none; }
+.sb-trk-wave.home { left: 50%; }
+.sb-trk-wave.away { left: 0; }
+.sb-trk-wave::before { content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 60%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pc) 48%, transparent) 70%, transparent); animation: trk-sweep 2.6s cubic-bezier(.45, .05, .35, 1) infinite; }
+.sb-trk-wave.away::before { left: auto; right: -60%; background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--pc) 48%, transparent) 70%, transparent); animation-name: trk-sweep-l; }
+@keyframes trk-sweep { from { transform: translateX(0); } to { transform: translateX(270%); } }
+@keyframes trk-sweep-l { from { transform: translateX(0); } to { transform: translateX(-270%); } }
+.sb-trk-lv .sb-trk-pos { display: grid; place-items: center; }
+.sb-trk-lv .sb-trk-pos::before { content: ''; position: absolute; width: 84px; height: 84px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pc) 65%, transparent), transparent 68%); animation: trk-pulse 2s ease-in-out infinite; }
+.sb-trk-lv .sb-trk-pos > * { position: relative; }
+@keyframes trk-pulse { 0%, 100% { transform: scale(.85); opacity: .7; } 50% { transform: scale(1.1); opacity: 1; } }
+.sb-trk-sit { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 3px 8px; border-radius: 6px; background: rgba(14, 17, 20, 0.75); color: var(--text); font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sb-trk-f[data-sport="football"] { background: radial-gradient(120% 90% at 50% 50%, #20301f 0%, #162115 100%); }
+@media (prefers-reduced-motion: reduce) { .sb-trk-wave::before, .sb-trk-lv .sb-trk-pos::before { animation: none; } }

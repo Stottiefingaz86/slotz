@@ -207,8 +207,14 @@ function liveOf(res: Raw | undefined, sport: SportId, fx: Raw): FeedDetail['live
   const homeId = String(fx.home_competitors?.[0]?.id ?? ''), awayId = String(fx.away_competitors?.[0]?.id ?? '');
   const possession = poss === 'home' || poss === homeId.toLowerCase() ? 'home' : poss === 'away' || poss === awayId.toLowerCase() ? 'away' : undefined;
   const lastPlay = typeof ip.last_play === 'string' ? ip.last_play.slice(0, 140) : ip.last_play?.description ? String(ip.last_play.description).slice(0, 140) : undefined;
-  if (!stats.length && !periods.length && !lastPlay && !possession) return undefined;
-  return { ...(possession ? { possession } : {}), ...(lastPlay ? { lastPlay } : {}), periods, stats };
+  // the situation the sport has: down and distance, or the count and outs
+  const ordn = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+  const down = Number(ip.down), dist = ip.distance_to_go;
+  const situation = sport === 'football' && down >= 1 && down <= 4 && dist != null ? `${ordn(down)} & ${String(dist)}`
+    : sport === 'baseball' && ip.balls != null && ip.strikes != null ? `${Number(ip.balls)}-${Number(ip.strikes)}${ip.outs != null ? ` · ${Number(ip.outs)} out${Number(ip.outs) === 1 ? '' : 's'}` : ''}`
+    : undefined;
+  if (!stats.length && !periods.length && !lastPlay && !possession && !situation) return undefined;
+  return { ...(possession ? { possession } : {}), ...(situation ? { situation } : {}), ...(lastPlay ? { lastPlay } : {}), periods, stats };
 }
 /** the futures worth a place on the board */
 const HEADLINE_FUTURE = /champion|winner|super bowl|stanley cup|world series|mvp|most valuable|rookie of the year|top (goal)?scorer|golden boot|conference|division|relegat|top 4|playoffs/i;
