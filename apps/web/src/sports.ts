@@ -675,9 +675,7 @@ function featIcons(f: FeedFixture) {
   if (f.status === 'final') return '';
   const marks: string[] = [];
   if (STREAM_LEAGUES.has(f.league)) marks.push(`<i class="fi st" data-tt="${f.status === 'live' ? 'Live stream on now' : 'Live stream when it starts'}">${IC_STREAM}</i>`);
-  if (f.sport !== 'mma' && f.sport !== 'esports' && f.markets.length > 1) marks.push(`<i class="fi" data-tt="Same game parlays">${IC_SGP}</i>`);
-  if (f.markets.some((m) => m.outcomes.some((o) => o.price >= BOOST_MIN))) marks.push(`<i class="fi" data-tt="Counts toward Parlay Boost">${IC_BOOST}</i>`);
-  if (f.markets.some((m) => !m.suspended)) marks.push(`<i class="fi cash" data-tt="Cash out available">${IC_CASH}</i>`);
+  if (!marks.length) return '';
   return `<span class="sb-fis">${marks.join('')}</span>`;
 }
 function gameCard(f: FeedFixture, showLeague = true) {
@@ -1864,13 +1862,14 @@ function betCard3(b: Bet) {
       const r = b.results[l.key];
       const f = fixtureNow(l.fid);
       const [x, y] = f?.score ? (f.sport === 'soccer' ? [f.score.home, f.score.away] : [f.score.away, f.score.home]) : [null, null];
-      const where = f?.status === 'live'
-        ? `<span class="lg-st live"><i></i>${c.esc(f.clock ?? 'Live')}${x !== null ? `<b>${x}-${y}</b>` : ''}</span>`
-        : f?.status === 'final'
-          ? `<span class="lg-st">${c.esc(f.clock ?? 'Final')}${x !== null ? `<b>${x}-${y}</b>` : ''}</span>`
-          : l.start ? `<span class="lg-st">${c.esc(when(l.start))}</span>` : '';
+      // live or finished: a proper little scoreboard, the score is the headline
+      const [ta, tb] = f ? (f.sport === 'soccer' ? [f.home, f.away] : [f.away, f.home]) : [null, null];
+      const board = f && x !== null && (f.status === 'live' || f.status === 'final')
+        ? `<div class="lg-sb${f.status === 'live' ? ' live' : ''}"><span class="lg-sbc">${f.status === 'live' ? '<i></i>' : ''}${c.esc(f.clock ?? (f.status === 'live' ? 'Live' : 'Final'))}</span><span class="lg-sbr"><small${x < y! ? ' class="lo"' : ''}>${c.esc(ta!.abbr)}</small><b${x < y! ? ' class="lo"' : ''}>${x}</b><i>–</i><b${y! < x ? ' class="lo"' : ''}>${y}</b><small${y! < x ? ' class="lo"' : ''}>${c.esc(tb!.abbr)}</small></span></div>`
+        : '';
+      const where = board ? '' : l.start ? `<span class="lg-st">${c.esc(when(l.start))}</span>` : '';
       const mark = r === 'won' ? c.svg('check') : r === 'lost' ? c.svg('close') : r === 'push' ? '–' : '';
-      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div><div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
+      return `<li class="${r ?? (f?.status === 'live' ? 'live' : '')}"><i class="lg-r">${mark}</i><div class="lg-b"><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div>${board}<div class="lg-e"><em>${odds(l.price)}</em>${where}</div></li>`;
     })
     .join('');
   const win = b.stake * b.dec - b.stake;

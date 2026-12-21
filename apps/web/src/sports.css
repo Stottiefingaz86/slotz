@@ -2083,3 +2083,21 @@ body.rail .sb-nsub { display: none; }
 .sb-views.sb-evv.more-r { mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
 .sb-views.sb-evv.more-l { mask-image: linear-gradient(90deg, transparent, #000 56px); }
 .sb-views.sb-evv.more-l.more-r { mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
+/* bet legs: the live score is the headline, a small scoreboard beside the pick */
+.lg-sb { display: grid; grid-template-columns: auto; gap: 2px; min-width: 84px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); align-self: center; }
+.lg-sbc { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+.lg-sb.live .lg-sbc { color: #ff7a7b; }
+.lg-sb.live .lg-sbc > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: sb-beat 1.6s ease-in-out infinite; }
+.lg-sbr { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.lg-sbr small { font-size: 12px; font-weight: 700; color: var(--text-2); letter-spacing: .02em; }
+.lg-sbr b { font-size: 22px; line-height: 1.1; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.lg-sbr.lo b, .lg-sbr.lo small { color: var(--muted); }
+.sb-b3l li:has(.lg-sb) { grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 16px; }
+.lg-sb { justify-items: center; min-width: 0; padding: 8px 14px 9px; }
+.lg-sbr { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.lg-sbr b { font-size: 26px; line-height: 1; }
+.lg-sbr i { font-style: normal; color: var(--muted); font-weight: 700; font-size: 16px; }
+.lg-sbr small { font-size: 12.5px; color: var(--text-2); }
+.lg-sbr .lo { color: var(--muted); }
+.lg-sbc { margin-bottom: 4px; }
+@container (max-width: 520px) { .sb-b3l li:has(.lg-sb) { grid-template-columns: 22px minmax(0, 1fr) auto; } .sb-b3l li .lg-sb { grid-column: 2 / -1; grid-row: 2; justify-self: start; } }
