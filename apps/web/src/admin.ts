@@ -152,7 +152,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['traffic', 'Traffic & links', 'globe'], ['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['emailresults', 'Email results', 'reports'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['raf', 'Refer-A-Friend', 'players'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
-  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports, coming soon: who’s waiting for it', pages: [['sportswait', 'Waitlist', 'players']] },
+  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports, coming soon: who’s waiting, and the OpticOdds feed', pages: [['sportswait', 'Waitlist', 'players'], ['sportsfeed', 'Odds feed', 'pulse']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['launches', 'Launches', 'bolt'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -927,6 +927,54 @@ async function visitorsPage() {
   document.querySelector<HTMLInputElement>('[data-vsq]')?.addEventListener('input', (e) => {
     clearTimeout(qt);
     qt = window.setTimeout(() => ((vsQ = (e.target as HTMLInputElement).value), void visitorsPage().then(() => { const i = document.querySelector<HTMLInputElement>('[data-vsq]'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); })), 400);
+  });
+}
+
+// ---------------------------------------------------------------- Sports → Odds feed
+/** OpticOdds: is the key set on the server (never shown), and a real test call: its leagues and the fixtures with odds */
+const SF_SPORTS: [string, string, string][] = [['football', 'Football', 'NFL'], ['basketball', 'Basketball', 'NBA'], ['baseball', 'Baseball', 'MLB'], ['hockey', 'Hockey', 'NHL'], ['soccer', 'Soccer', 'England - Premier League']];
+let sfSport = 'football';
+async function sportsFeedPage() {
+  title('Odds feed');
+  const f = await call<{ configured: boolean }>('sportsFeed');
+  page(`
+    <div class="page-h"><p class="muted">Raw Sports runs on OpticOdds: fixtures, live odds, results and bet grading. The key lives on the server only (Render → Environment → <code>OPTICODDS_API_KEY</code>); it’s never shown here or kept in the code. Nothing reaches players until Sports is switched on.</p></div>
+    <section class="kpis four">
+      <div class="kpi"><span>OpticOdds key</span><b class="${f.configured ? 'pos' : 'neg'}">${f.configured ? 'Set' : 'Not set'}</b><span class="delta muted">${f.configured ? 'on the server' : 'add OPTICODDS_API_KEY on Render'}</span></div>
+      <div class="kpi"><span>Sports page</span><b>Coming soon</b><span class="delta muted">no markets shown yet</span></div>
+      <div class="kpi"><span>Betting</span><b>Off</b><span class="delta muted">the betslip says “opens soon”</span></div>
+      <div class="kpi"><span>Feed</span><b data-sf-state>${f.configured ? 'Not tested' : '—'}</b><span class="delta muted" data-sf-ms>&nbsp;</span></div>
+    </section>
+    <div class="card"><div class="card-h"><h2>Test the connection</h2><span class="muted small">A real call to OpticOdds: its leagues for the sport, and fixtures with odds</span></div>
+      <div class="toolbar"><div class="seg">${SF_SPORTS.map(([k, l]) => `<button type="button" data-sfs="${k}" class="${k === sfSport ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <button class="btn sm" data-sf-test ${f.configured ? '' : 'disabled title="Add the key on the server first"'}>Test now</button></div>
+      <div data-sf-out>${f.configured ? '<div class="empty small">Pick a sport and press Test now.</div>' : '<div class="empty small">Add <code>OPTICODDS_API_KEY</code> in Render → raw-casino-server → Environment, then redeploy. This page will say “Set”.</div>'}</div>
+    </div>`);
+  $$('[data-sfs]').forEach((b) => b.addEventListener('click', () => {
+    sfSport = b.dataset.sfs!;
+    $$('[data-sfs]').forEach((x) => x.classList.toggle('on', x === b));
+  }));
+  document.querySelector<HTMLButtonElement>('[data-sf-test]')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const out = document.querySelector<HTMLElement>('[data-sf-out]')!;
+    btn.disabled = true;
+    out.innerHTML = '<div class="empty small">Asking OpticOdds…</div>';
+    const league = SF_SPORTS.find((s) => s[0] === sfSport)?.[2];
+    type Fx = { id: string; start: string; home: string; away: string; league: string; status: string; live: boolean; hasOdds: boolean };
+    const r = await call<{ ok: true; ms: number; leagues: number; fixtures: Fx[]; more: number } | { ok: false; error: string }>('sportsFeedTest', { sport: sfSport, league }).catch((err) => ({ ok: false as const, error: String((err as Error).message ?? err) }));
+    btn.disabled = false;
+    const st = document.querySelector<HTMLElement>('[data-sf-state]')!;
+    if (!r.ok) {
+      st.textContent = 'Failed';
+      st.className = 'neg';
+      out.innerHTML = `<div class="empty small neg">${esc(r.error)}</div>`;
+      return;
+    }
+    st.textContent = 'Working';
+    st.className = 'pos';
+    document.querySelector<HTMLElement>('[data-sf-ms]')!.textContent = `answered in ${r.ms} ms`;
+    out.innerHTML = `<p class="muted small">${num(r.leagues)} leagues for this sport · ${num(r.fixtures.length + r.more)} upcoming fixtures with odds in ${esc(league ?? '')}</p>
+      ${r.fixtures.length ? `<table class="tbl"><thead><tr><th>Starts</th><th>Game</th><th>League</th><th>Status</th><th>Odds</th><th>OpticOdds id</th></tr></thead><tbody>${r.fixtures.map((x) => `<tr><td class="nowrap">${x.start ? esc(dateTime(Date.parse(x.start))) : '—'}</td><td><b>${esc(x.away)}</b> at <b>${esc(x.home)}</b></td><td>${esc(x.league)}</td><td>${x.live ? '<span class="tag">Live</span>' : esc(x.status)}</td><td>${x.hasOdds ? 'Yes' : '<span class="muted">Not yet</span>'}</td><td class="muted small"><code>${esc(x.id)}</code></td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No upcoming fixtures with odds right now.</div>'}`;
   });
 }
 
@@ -2476,6 +2524,7 @@ async function route() {
     else if (page === 'traffic') await trafficPage();
     else if (page === 'raf') await rafPage();
     else if (page === 'sportswait') await sportsWaitPage();
+    else if (page === 'sportsfeed') await sportsFeedPage();
     else if (page === 'visitors') await visitorsPage();
     else if (page === 'promocodes') await promoCodesPage();
     else if (page === 'rain') await rainPage();

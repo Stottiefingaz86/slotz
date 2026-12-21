@@ -70,6 +70,8 @@ const platform = new Platform({
   requireStaffMfa: process.env.STAFF_MFA !== 'off',
   // TEST_TOOLS=on: a local preview server only (e.g. the back office can draw the raffle now)
   testTools: process.env.TEST_TOOLS === 'on' && process.env.NODE_ENV !== 'production',
+  // Raw Sports data: OPTICODDS_API_KEY on Render (Environment). Unset, Sports stays a coming-soon page
+  opticOdds: { key: process.env.OPTICODDS_API_KEY || undefined, base: process.env.OPTICODDS_BASE || undefined },
 });
 platform.setServerStats(serverStats);
 platform.setBotCheck(!!process.env.TURNSTILE_SECRET);

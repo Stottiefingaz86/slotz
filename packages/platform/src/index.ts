@@ -19,3 +19,5 @@ export * from './payments.js';
 export * from './walletCheck.js';
 export * from './sandboxWallet.js';
 export * from './moneyNames.js';
+export { OpticOdds, OPTIC_BASE } from './optic.js';
+export type { OpticFixture } from './optic.js';

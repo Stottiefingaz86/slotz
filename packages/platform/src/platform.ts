@@ -1,3 +1,4 @@
+import { OpticOdds } from './optic.js';
 import { moneyLabel } from './moneyNames.js';
 import { CHANNELS, channelName, channelOf } from './channels.js';
 import { rowAt, type BookSource } from './books.js';
@@ -127,6 +128,8 @@ export interface PlatformDeps {
   webauthn?: { rpId?: string; origins?: string[] };
   /** staff must use a second factor (2-step code or passkey) to use the back office */
   requireStaffMfa?: boolean;
+  /** OpticOdds (sports data): the host's OPTICODDS_API_KEY. Unset: Sports stays coming soon */
+  opticOdds?: { key?: string; base?: string };
   /** a local test server (TEST_TOOLS=on): back office tools that bend time, like drawing the raffle now. Never on a public server. */
   testTools?: boolean;
 }
@@ -589,12 +592,14 @@ export class Platform {
     this.now = deps.now ?? Date.now;
     this.launchBase = deps.launchBase ?? '';
     this.fetchImpl = deps.fetch ?? ((...a: Parameters<typeof fetch>) => globalThis.fetch(...a));
+    this.opticCfg = deps.opticOdds ?? {};
     this.opts = { publicUrl: deps.publicUrl, playerAuth: deps.playerAuth, sessionSecret: deps.sessionSecret, breachCheck: deps.breachCheck, webauthn: deps.webauthn, requireStaffMfa: deps.requireStaffMfa, testTools: deps.testTools };
     // every settled real-money round becomes a webhook event (and a big-win event when it is one)
     this.onEvent((e) => void this.onRound(e.round).catch(() => undefined));
   }
 
   private fetchImpl: typeof fetch;
+  private opticCfg: { key?: string; base?: string };
 
   // ------------------------------------------------------------------ webhooks
 
@@ -2955,6 +2960,26 @@ export class Platform {
     const waiting = players.filter((x) => x.sportsNotifyAt && !x.deletedAt).length;
     const me = externalId ? players.find((x) => x.externalId === externalId) : undefined;
     return { waiting, me: !!me?.sportsNotifyAt };
+  }
+  /** back office, Sports → Feed: is OpticOdds connected (the key is set on the server; never shown) */
+  private opticClient?: OpticOdds;
+  private optic() {
+    return (this.opticClient ??= new OpticOdds(this.opticCfg.key, this.fetchImpl, this.opticCfg.base));
+  }
+  async sportsFeed() {
+    return { configured: this.optic().configured };
+  }
+  /** back office, Sports → Feed → Test: a real call to OpticOdds (its leagues for a sport, and the fixtures with odds) */
+  async sportsFeedTest(opts: { sport?: string; league?: string } = {}) {
+    const sport = String(opts.sport ?? 'football').replace(/[^\w-]/g, '').slice(0, 30) || 'football';
+    const league = opts.league ? String(opts.league).replace(/[^\w .-]/g, '').slice(0, 60) : undefined;
+    const started = this.now();
+    try {
+      const [leagues, fixtures] = await Promise.all([this.optic().leagues(sport), this.optic().activeFixtures(sport, league)]);
+      return { ok: true as const, ms: this.now() - started, sport, league: league ?? null, leagues: leagues.length, fixtures: fixtures.sort((a, b) => a.start.localeCompare(b.start)).slice(0, 25), more: Math.max(0, fixtures.length - 25) };
+    } catch (e) {
+      return { ok: false as const, sport, league: league ?? null, error: e instanceof Error ? e.message : String(e) };
+    }
   }
   /** back office, Sports → Waitlist: who asked to hear when Sports opens, newest first, and sign-ups per day (30 days) */
   async sportsWaitlist() {
