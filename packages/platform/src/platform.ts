@@ -3000,6 +3000,7 @@ export class Platform {
       leagues: SPORT_LEAGUES.map((l) => ({ id: l.id, sport: l.sport, name: l.name, short: l.short, country: l.country, ...count((f) => f.league === l.id) })),
       fixtures,
       futures: this.sportsFeedNow().futures(),
+      boosts: this.sportsFeedNow().boosts(),
     };
   }
   /** one game: its prices and the chance chart */

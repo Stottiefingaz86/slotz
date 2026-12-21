@@ -35,7 +35,9 @@ export interface FeedFixture {
 export interface FeedHistory { t: number; p: number[] }
 /** an outright: who wins the league, every team with its chance and price */
 export interface FeedFuture { id: string; sport: SportId; league: string; leagueName: string; name: string; suspended: boolean; outcomes: (FeedOutcome & { team: FeedTeam; move: number })[] }
-const FUTURE_NAME: Record<string, string> = { nfl: 'Super Bowl winner', nba: 'NBA Champion', nhl: 'Stanley Cup winner', epl: 'Premier League winner', laliga: 'La Liga winner', seriea: 'Serie A winner', bundesliga: 'Bundesliga winner' };
+/** a boosted price: one side of a big game paying more than the book would, for a day */
+export interface FeedBoost { id: string; fid: string; oid: string; sport: SportId; league: string; title: string; pick: string; was: number; price: number; dec: number; start: number }
+const FUTURE_NAME: Record<string, string> = { ncaaf: 'National Champion', ncaab: 'National Champion', lmp: 'LMP Champion', bbl: 'BBL Champion', cs2: 'Major winner', nfl: 'Super Bowl winner', nba: 'NBA Champion', nhl: 'Stanley Cup winner', epl: 'Premier League winner', laliga: 'La Liga winner', seriea: 'Serie A winner', bundesliga: 'Bundesliga winner' };
 
 // ------------------------------------------------------------------ randomness that repeats
 function hash(s: string) {
@@ -129,13 +131,23 @@ interface SportModel {
   /** spread of the final margin (points sports) */
   sd: number;
   draws: boolean;
+  /** no running clock: the board shows the period's name (innings, maps, rounds) */
+  clockless?: boolean;
+  /** one-on-one or best-of: decided by who wins, not by a score that adds up */
+  duel?: 'mma' | 'maps';
 }
 const MODELS: Record<SportId, SportModel> = {
   football: { periods: [1, 2, 3, 4].map((q) => ({ label: `Q${q}`, minutes: 15 })), wall: [38, 38, 38, 40], breaks: [3, 20, 3], breakLabels: ['End Q1', 'Halftime', 'End Q3'], goals: false, homeEdge: 1.5, base: 22.5, sd: 13, draws: false },
   basketball: { periods: [1, 2, 3, 4].map((q) => ({ label: `Q${q}`, minutes: 12 })), wall: [28, 28, 28, 32], breaks: [2, 15, 2], breakLabels: ['End Q1', 'Halftime', 'End Q3'], goals: false, homeEdge: 2.5, base: 114, sd: 12, draws: false },
   hockey: { periods: [1, 2, 3].map((p) => ({ label: `P${p}`, minutes: 20 })), wall: [36, 36, 38], breaks: [18, 18], breakLabels: ['1st Int', '2nd Int'], goals: true, homeEdge: 0.15, base: 3.05, sd: 0, draws: false },
   soccer: { periods: [{ label: '1H', minutes: 45 }, { label: '2H', minutes: 45 }], wall: [47, 50], breaks: [15], breakLabels: ['HT'], goals: true, homeEdge: 0.15, base: 1.4, sd: 0, draws: true },
+  baseball: { periods: Array.from({ length: 9 }, (_, i) => ({ label: `Inning ${i + 1}`, minutes: 1 })), wall: Array(9).fill(19), breaks: Array(8).fill(2), breakLabels: Array.from({ length: 8 }, (_, i) => `End ${i + 1}`), goals: true, homeEdge: 0.15, base: 4.4, sd: 0, draws: false, clockless: true },
+  cricket: { periods: [{ label: '1st innings', minutes: 1 }, { label: '2nd innings', minutes: 1 }], wall: [80, 80], breaks: [15], breakLabels: ['Innings break'], goals: false, homeEdge: 4, base: 168, sd: 30, draws: false, clockless: true },
+  mma: { periods: [1, 2, 3].map((r) => ({ label: `Round ${r}`, minutes: 5 })), wall: [5, 5, 5], breaks: [1, 1], breakLabels: ['Between rounds', 'Between rounds'], goals: true, homeEdge: 0, base: 1, sd: 0, draws: false, clockless: true, duel: 'mma' },
+  esports: { periods: [1, 2, 3].map((m) => ({ label: `Map ${m}`, minutes: 1 })), wall: [45, 45, 45], breaks: [6, 6], breakLabels: ['Map break', 'Map break'], goals: true, homeEdge: 0, base: 1, sd: 0, draws: false, clockless: true, duel: 'maps' },
 };
+/** a duel's win chance per map (or the fight) from the two strengths */
+const duelP = (m: SportModel, dr: number) => 1 / (1 + Math.exp(-dr * (m.duel === 'mma' ? 1.6 : 1.4)));
 const lengthOf = (m: SportModel) => (sum(m.wall) + sum(m.breaks)) * 60_000;
 
 /** where a game is at a moment: how much of the play is done (0–1) and what the clock reads */
@@ -150,7 +162,8 @@ function gameClock(m: SportModel, sport: SportId, start: number, now: number): {
       played += t;
       const per = m.periods[i]!;
       let clock: string;
-      if (sport === 'soccer') {
+      if (m.clockless) clock = per.label;
+      else if (sport === 'soccer') {
         const min = Math.floor(i * 45 + inP * 47);
         clock = min >= (i + 1) * 45 ? `${(i + 1) * 45}+${min - (i + 1) * 45 + 1}'` : `${min + 1}'`;
       } else {
@@ -187,13 +200,15 @@ function lastSunday(y: number, mo: number) {
   const end = new Date(Date.UTC(y, mo + 1, 0));
   return Date.UTC(y, mo, end.getUTCDate() - end.getUTCDay());
 }
-function tzOffset(zone: 'et' | 'cet' | 'uk', dayUtc: number) {
+function tzOffset(zone: 'et' | 'cet' | 'uk' | 'mx' | 'au', dayUtc: number) {
   const y = new Date(dayUtc).getUTCFullYear();
+  if (zone === 'mx') return -7;
+  if (zone === 'au') return dayUtc >= nthSunday(y, 3, 1) && dayUtc < nthSunday(y, 9, 1) ? 10 : 11;
   if (zone === 'et') return dayUtc >= nthSunday(y, 2, 2) && dayUtc < nthSunday(y, 10, 1) ? -4 : -5;
   const summer = dayUtc >= lastSunday(y, 2) && dayUtc < lastSunday(y, 9);
   return (zone === 'cet' ? 1 : 0) + (summer ? 1 : 0);
 }
-const ZONE: Record<string, 'et' | 'cet' | 'uk'> = { nfl: 'et', nba: 'et', nhl: 'et', epl: 'uk', laliga: 'cet', seriea: 'cet', bundesliga: 'cet' };
+const ZONE: Record<string, 'et' | 'cet' | 'uk' | 'mx' | 'au'> = { nfl: 'et', nba: 'et', nhl: 'et', ncaaf: 'et', ncaab: 'et', fn: 'et', epl: 'uk', laliga: 'cet', seriea: 'cet', bundesliga: 'cet', cs2: 'cet', lmp: 'mx', bbl: 'au' };
 function at(league: string, dayUtc: number, hour: number, min: number) {
   return dayUtc + (hour - tzOffset(ZONE[league] ?? 'et', dayUtc)) * 3_600_000 + min * 60_000;
 }
@@ -237,6 +252,12 @@ function gamesBetween(from: number, to: number): Game[] {
     else if (l.sport === 'soccer') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, SOCCER_SLOTS));
     else if (l.id === 'nba') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 6, 11, [[19, 0], [19, 30], [20, 0], [21, 0], [22, 0], [22, 30]]));
     else if (l.id === 'nhl') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 5, 9, [[19, 0], [19, 0], [19, 30], [20, 0], [21, 0], [22, 0]]));
+    else if (l.id === 'ncaab') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 4, 8, [[18, 0], [19, 0], [20, 0], [21, 0], [21, 30]]));
+    else if (l.id === 'ncaaf') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, [{ day: 5, hour: 12, min: 0 }, { day: 5, hour: 15, min: 30 }, { day: 5, hour: 19, min: 0 }, { day: 5, hour: 20, min: 0 }, { day: 4, hour: 19, min: 30 }, { day: 1, hour: 20, min: 0 }, { day: 2, hour: 19, min: 0 }, { day: 3, hour: 20, min: 0 }]));
+    else if (l.id === 'lmp') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 4, 5, [[19, 0], [19, 30], [20, 0]]));
+    else if (l.id === 'bbl') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 1, 1, [[19, 15]]));
+    else if (l.id === 'cs2') for (let d = d0; d <= d1; d++) out.push(...daily(l, d, 3, 4, [[13, 0], [15, 30], [18, 0], [20, 30]]));
+    else if (l.id === 'fn') for (let w = w0; w <= w1; w++) out.push(...weekly(l, w, Array.from({ length: 10 }, (_, i) => ({ day: 5, hour: 18 + Math.floor((i * 25) / 60), min: (i * 25) % 60 }))));
   }
   return out.filter((g) => g.start >= from && g.start < to).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
 }
@@ -254,7 +275,30 @@ function scoreEvents(g: Game): ScoreEvent[] {
   if (hit) return hit;
   const sport = g.league.sport, m = MODELS[sport], e = expected(m, g), r = rng(`play:${g.id}`);
   const ev: ScoreEvent[] = [];
-  if (sport === 'football') {
+  if (m.duel === 'maps') {
+    const p = duelP(m, g.home.rating - g.away.rating);
+    let h = 0, a = 0;
+    for (let k = 0; k < 3 && h < 2 && a < 2; k++) {
+      const side = (r() < p ? 0 : 1) as 0 | 1;
+      side === 0 ? h++ : a++;
+      ev.push({ f: (k + 1) / 3 - (k === 2 ? 0 : 0.0001), side, pts: 1 });
+    }
+    // a 2-0 finishes after the second map
+    if (ev.length === 2) ev[1]!.f = 1;
+  } else if (m.duel === 'mma') {
+    const p = duelP(m, g.home.rating - g.away.rating);
+    const side = (r() < p ? 0 : 1) as 0 | 1;
+    ev.push({ f: r() < 0.5 ? 0.15 + r() * 0.8 : 1, side, pts: 1 });
+  } else if (sport === 'cricket') {
+    // the away side bats first, then the home side chases
+    for (const side of [1, 0] as const) {
+      const mean = (side === 0 ? e.h : e.a) / 20, sd = 22 / Math.sqrt(20);
+      for (let i = 0; i < 20; i++) {
+        const pts = Math.max(0, Math.round(mean + (r() + r() + r() - 1.5) * 2 * sd * 1.15));
+        if (pts) ev.push({ f: (side === 1 ? 0 : 0.5) + (i + 0.5) / 40, side, pts });
+      }
+    }
+  } else if (sport === 'football') {
     for (let i = 0; i < 24; i++) {
       const side = (i % 2) as 0 | 1;
       const per = (side === 0 ? e.h : e.a) / 12;
@@ -287,9 +331,9 @@ function scoreEvents(g: Game): ScoreEvent[] {
   }
   ev.sort((a, b) => a.f - b.f);
   // no ties except in soccer: one more score in overtime decides it
-  if (!m.draws) {
+  if (!m.draws && !m.duel) {
     const h = sum(ev.filter((x) => x.side === 0).map((x) => x.pts)), a = sum(ev.filter((x) => x.side === 1).map((x) => x.pts));
-    if (h === a) ev.push({ f: 1, side: r() < e.h / (e.h + e.a) ? 0 : 1, pts: sport === 'football' ? 3 : sport === 'basketball' ? 2 + Math.round(r() * 6) : 1 });
+    if (h === a) ev.push({ f: 1, side: r() < e.h / (e.h + e.a) ? 0 : 1, pts: sport === 'football' ? 3 : sport === 'basketball' ? 2 + Math.round(r() * 6) : sport === 'cricket' ? 1 + Math.round(r() * 4) : 1 });
   }
   eventsCache.set(g.id, ev);
   if (eventsCache.size > 5000) eventsCache.delete(eventsCache.keys().next().value!);
@@ -302,12 +346,23 @@ function scoreAt(g: Game, f: number, final = false) {
 }
 
 // ------------------------------------------------------------------ prices
-interface Lines { win: number[]; spread?: { line: number; p: number }; total: { line: number; pOver: number }; btts?: number }
+interface Lines { win: number[]; spread?: { line: number; p: number }; total?: { line: number; pOver: number }; btts?: number }
 function linesAt(g: Game, now: number, f: number, score: { home: number; away: number }): Lines {
   const sport = g.league.sport, m = MODELS[sport], e = expected(m, g);
   const left = Math.max(0.0001, 1 - f);
   // before the start the market drifts a little; once live, the score does the moving
   const drift = f > 0 ? 0 : (wobble(`px:${g.id}`, now) + 0.35 * wobble(`px2:${g.id}`, now, 40 * 60_000) + 0.12 * wobble(`px3:${g.id}`, now, 10 * 60_000)) * (m.goals ? 0.08 : 1.2);
+  if (m.duel) {
+    const p0 = duelP(m, g.home.rating - g.away.rating + (f > 0 ? 0 : wobble(`px:${g.id}`, now) * 0.15));
+    if (m.duel === 'mma') return { win: [p0, 1 - p0] };
+    // best of three: what's left of the series from here
+    const h = score.home, a = score.away;
+    const pSeries = h >= 2 ? 1 : a >= 2 ? 0 : h === 1 && a === 1 ? p0 : h === 1 ? 1 - (1 - p0) ** 2 : a === 1 ? p0 ** 2 : p0 * p0 + 2 * p0 * p0 * (1 - p0);
+    const p20 = h + a === 0 ? p0 * p0 : h === 1 && a === 0 ? p0 : 0;
+    const p02 = h + a === 0 ? (1 - p0) ** 2 : a === 1 && h === 0 ? 1 - p0 : 0;
+    const fav = pSeries >= 0.5;
+    return { win: [pSeries, 1 - pSeries], spread: { line: fav ? -1.5 : 1.5, p: fav ? p20 : 1 - p02 }, total: { line: 2.5, pOver: 1 - p20 - p02 } };
+  }
   if (!m.goals) {
     const mean = (e.h - e.a + drift) * left + (score.home - score.away);
     const sd = m.sd * Math.sqrt(left);
@@ -325,8 +380,8 @@ function linesAt(g: Game, now: number, f: number, score: { home: number; away: n
   const goals = score.home + score.away;
   // the total line sits where the goals still to come are expected to land it
   const overAt = (ln: number) => sum(grid.filter((c) => c.h + c.a > ln).map((c) => c.p));
-  let tLine = sport === 'soccer' ? 2.5 : e.h + e.a > 6.2 ? 6.5 : 5.5;
-  if (f > 0) {
+  let tLine = 2.5;
+  if (f > 0 || sport !== 'soccer') {
     const mid = Math.floor(goals + (e.h + e.a) * left) + 0.5;
     tLine = [mid - 1, mid, mid + 1].filter((x) => x > goals).sort((x, y) => Math.abs(overAt(x) - 0.5) - Math.abs(overAt(y) - 0.5))[0] ?? goals + 0.5;
   }
@@ -360,9 +415,11 @@ function marketsOf(g: Game, l: Lines, suspended: boolean): FeedMarket[] {
   if (sport === 'soccer') {
     const [h, d, a] = priced(l.win);
     out.push({ id: '1x2', name: 'Match result', suspended, outcomes: [{ id: '1x2:h', label: H.short, ...h! }, { id: '1x2:d', label: 'Draw', ...d! }, { id: '1x2:a', label: A.short, ...a! }] });
-  } else out.push(two('ml', 'Moneyline', [H.short, A.short], l.win[0]!));
-  if (l.spread) out.push(two('spread', sport === 'hockey' ? 'Puck line' : 'Spread', [H.short, A.short], l.spread.p, [l.spread.line, -l.spread.line]));
-  out.push(two('total', sport === 'soccer' ? 'Total goals' : 'Total', ['Over', 'Under'], l.total.pOver, [l.total.line, l.total.line]));
+  } else out.push(two('ml', sport === 'mma' ? 'Fight winner' : sport === 'esports' ? 'Match winner' : 'Moneyline', [H.short, A.short], l.win[0]!));
+  const SPREAD_NAME: Partial<Record<SportId, string>> = { hockey: 'Puck line', baseball: 'Run line', esports: 'Map handicap' };
+  const TOTAL_NAME: Partial<Record<SportId, string>> = { soccer: 'Total goals', baseball: 'Total runs', cricket: 'Total runs', esports: 'Total maps' };
+  if (l.spread && sport !== 'cricket') out.push(two('spread', SPREAD_NAME[sport] ?? 'Spread', [H.short, A.short], l.spread.p, [l.spread.line, -l.spread.line]));
+  if (l.total) out.push(two('total', TOTAL_NAME[sport] ?? 'Total', ['Over', 'Under'], l.total.pOver, [l.total.line, l.total.line]));
   if (l.btts !== undefined) out.push(two('btts', 'Both teams to score', ['Yes', 'No'], l.btts));
   return out;
 }
@@ -381,9 +438,10 @@ function fixtureOf(g: Game, now: number): FeedFixture {
   }
   if (now >= end) {
     const s = scoreAt(g, 1, true);
-    const ot = scoreEvents(g).some((e) => e.f === 1);
+    const ot = !m.duel && scoreEvents(g).some((e) => e.f === 1);
     const win = m.draws && s.home === s.away ? [0, 1, 0] : s.home > s.away ? (m.draws ? [1, 0, 0] : [1, 0]) : m.draws ? [0, 0, 1] : [0, 1];
-    return { ...base, status: 'final', clock: ot ? (g.league.sport === 'hockey' ? 'Final/OT' : 'Final/OT') : 'Final', score: s, chance: win, markets: [] };
+    const fin = m.duel === 'mma' ? (scoreEvents(g)[0]!.f < 1 ? `Final · R${Math.min(3, Math.floor(scoreEvents(g)[0]!.f * 3) + 1)} finish` : 'Final · Decision') : ot ? (g.league.sport === 'baseball' ? 'Final/10' : 'Final/OT') : 'Final';
+    return { ...base, status: 'final', clock: fin, ...(m.duel === 'mma' ? {} : { score: s }), chance: win, markets: [] };
   }
   const c = gameClock(m, g.league.sport, g.start, now);
   const s = scoreAt(g, c.f);
@@ -393,7 +451,7 @@ function fixtureOf(g: Game, now: number): FeedFixture {
   const suspended = !!lastScore && now - wallOf(lastScore.f) < 60_000;
   const l = linesAt(g, now, c.f, s);
   const pre = linesAt(g, g.start - 1, 0, { home: 0, away: 0 });
-  return { ...base, status: 'live', clock: c.clock, score: s, chance: l.win, move: l.win[0]! - pre.win[0]!, markets: marketsOf(g, l, suspended) };
+  return { ...base, status: 'live', clock: c.clock, ...(m.duel === 'mma' ? {} : { score: s }), chance: l.win, move: l.win[0]! - pre.win[0]!, markets: marketsOf(g, l, suspended) };
 }
 
 const leagueById = new Map(LEAGUES.map((l) => [l.id, l]));
@@ -409,16 +467,35 @@ function gameOf(id: string): Game | null {
 export class SimFeed {
   constructor(private now: () => number = Date.now) {}
 
+  /** today's odds boosts: in each league, the next two games' favourite paying about a quarter more */
+  boosts(): FeedBoost[] {
+    const out: FeedBoost[] = [];
+    const t = this.now();
+    const up = this.fixtures({ hours: 36 }).filter((f) => f.status === 'upcoming');
+    for (const l of LEAGUES) {
+      for (const f of up.filter((x) => x.league === l.id).slice(0, 2)) {
+        const m = f.markets.find((x) => x.id === 'ml' || x.id === '1x2');
+        if (!m) continue;
+        const o = [...m.outcomes].filter((x) => !x.id.endsWith(':d')).sort((a, b) => b.chance - a.chance)[0]!;
+        const dec = Math.round((1 + (o.dec - 1) * 1.25 + 0.04) * 100) / 100;
+        const side = o.id.endsWith(':h') ? f.home : f.away;
+        out.push({ id: `boost-${f.id}`, fid: f.id, oid: o.id, sport: f.sport, league: f.league, title: f.sport === 'soccer' ? `${f.home.short} v ${f.away.short}` : `${f.away.short} @ ${f.home.short}`, pick: `${side.name} to win`, was: o.price, price: american(dec), dec, start: f.start });
+      }
+    }
+    void t;
+    return out.sort((a, b) => a.start - b.start);
+  }
+
   /** who wins each league: a team's strength sets its chance (the strong get most of it), drifting day to day */
   futures(opts: { sport?: string; league?: string } = {}): FeedFuture[] {
     const t = this.now();
     const chances = (l: SimLeague, at: number) => {
-      const scale = l.sport === 'football' ? 2.2 : l.sport === 'basketball' ? 2 : l.sport === 'hockey' ? 0.16 : 0.17;
+      const scale = l.sport === 'football' ? 2.4 : l.sport === 'basketball' ? 2.8 : l.sport === 'cricket' ? 3 : l.sport === 'esports' ? 0.25 : l.sport === 'baseball' ? 0.18 : l.sport === 'hockey' ? 0.16 : 0.24;
       const w = l.teams.map((tm) => Math.exp((tm.rating + wobble(`fut:${tm.id}`, at, 2 * DAY) * scale * 0.35) / scale));
       const sumW = sum(w);
       return w.map((x) => x / sumW);
     };
-    return LEAGUES.filter((l) => (!opts.sport || l.sport === opts.sport) && (!opts.league || l.id === opts.league)).map((l) => {
+    return LEAGUES.filter((l) => l.sport !== 'mma' && (!opts.sport || l.sport === opts.sport) && (!opts.league || l.id === opts.league)).map((l) => {
       const now = chances(l, t), was = chances(l, t - DAY);
       const outcomes = l.teams
         .map((tm, i) => {

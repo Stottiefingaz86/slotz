@@ -3,7 +3,7 @@
  * its chance chart, the side menu and the betslip. Prices come from the server's feed (a simulation until OpticOdds
  * is connected) and refresh in place while a sports page is open.
  */
-import { LEAGUES, SPORTS, SimFeed, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
+import { LEAGUES, SPORTS, SimFeed, type FeedBoost, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
 
 /** a server without the sportsbook (an older local preview): the same simulation runs here in the page */
 let local: SimFeed | null = null;
@@ -18,12 +18,13 @@ function localBoard(): Board {
     leagues: LEAGUES.map((l) => ({ id: l.id, sport: l.sport, name: l.name, short: l.short, country: l.country, ...count((f) => f.league === l.id) })),
     fixtures,
     futures: local.futures(),
+    boosts: local.boosts(),
   };
 }
 
 type Sport = { id: string; name: string; icon: string; games: number; live: number };
 type League = { id: string; sport: string; name: string; short: string; country: string; games: number; live: number };
-type Board = { now: number; source: 'sim' | 'optic'; sports: Sport[]; leagues: League[]; fixtures: FeedFixture[]; futures?: FeedFuture[] };
+type Board = { now: number; source: 'sim' | 'optic'; sports: Sport[]; leagues: League[]; fixtures: FeedFixture[]; futures?: FeedFuture[]; boosts?: FeedBoost[] };
 
 export interface SportsCtx {
   call: <T>(method: string, args?: Record<string, unknown>) => Promise<T>;
@@ -68,7 +69,7 @@ const keep = {
 /** the leagues a player starred: My Sports */
 let starred = new Set<string>(keep.get<string[]>('stars', []));
 /** sports opened in the side menu */
-const openSports = new Set<string>(keep.get<string[]>('open', ['football']));
+const openSports = new Set<string>(keep.get<string[]>('open', []));
 
 // ------------------------------------------------------------------ little helpers
 /** Live: a dot broadcasting (our own drawing; the play triangle read as a video) */
@@ -76,8 +77,8 @@ const LIVE_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><ci
 /** the parlay mark: two linked tickets */
 const PARLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 15.5 10 9 16.5 2.5 10Z" fill="currentColor" opacity=".45"/><path d="M15 7.5 21.5 14 15 20.5 8.5 14Z" fill="currentColor"/><path d="M15 11.6v4.8M12.6 14h4.8" stroke="#1a1f24" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const icon = (k: string, cls?: string) => (k === 'live' ? LIVE_SVG : c.svg(k, cls));
-const SPORT_ICON: Record<string, string> = { football: 'football', basketball: 'sports', hockey: 'hockey', soccer: 'soccer' };
-const SPORT_NAME: Record<string, string> = { football: 'Football', basketball: 'Basketball', hockey: 'Ice Hockey', soccer: 'Soccer' };
+const SPORT_ICON: Record<string, string> = { football: 'football', basketball: 'sports', hockey: 'hockey', soccer: 'soccer', baseball: 'baseball', mma: 'mma', cricket: 'cricket', esports: 'esports' };
+const SPORT_NAME: Record<string, string> = { football: 'Football', basketball: 'Basketball', hockey: 'Ice Hockey', soccer: 'Soccer', baseball: 'Baseball', mma: 'MMA', cricket: 'Cricket', esports: 'Esports' };
 const usStyle = (f: FeedFixture) => f.sport !== 'soccer';
 const odds = (p: number) => (p > 0 ? `+${p}` : String(p));
 const pctOf = (x: number) => `${Math.round(x * 100)}%`;
@@ -402,23 +403,23 @@ export function navRows(current: string) {
   const s = board?.sports ?? [];
   const live = fixtures().filter((f) => f.status === 'live').length;
   const row = (v: string, ic: string, label: string, extra = '') => `<button class="sn-row${current === v ? ' on' : ''}" data-tip="${c.esc(label)}" data-view="${v}">${icon(ic)}<span class="sn-t">${c.esc(label)}</span>${extra}</button>`;
-  const sports = (s.length ? s : Object.keys(SPORT_NAME).map((id) => ({ id, name: SPORT_NAME[id]!, games: 0, live: 0 })))
-    .map((sp) => {
-      const isOpen = openSports.has(sp.id);
-      const leagues = (board?.leagues ?? []).filter((l) => l.sport === sp.id);
-      const sub = isOpen
-        ? `<div class="sn-sub">${`<button class="sn-row sn-lg${current === `sports/${sp.id}` ? ' on' : ''}" data-view="sports/${sp.id}"><span class="sn-t">All ${c.esc(sp.name)}</span></button>`}${leagues.map((l) => `<button class="sn-row sn-lg${current === `sports/${sp.id}/${l.id}` ? ' on' : ''}" data-view="sports/${sp.id}/${l.id}"><span class="sn-t">${c.esc(l.name)}</span>${l.games ? `<span class="sn-n">${l.games}</span>` : ''}</button>`).join('')}</div>`
-        : '';
-      return `<button class="sn-row sb-exp${isOpen ? ' open' : ''}" data-sb-exp="${sp.id}" aria-expanded="${isOpen}" data-tip="${c.esc(sp.name)}">${c.svg(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span>${c.svg('chev', 'ic sn-chev')}</button>${sub}`;
-    })
-    .join('');
+  const list = s.length ? s : Object.keys(SPORT_NAME).map((id) => ({ id, name: SPORT_NAME[id]!, games: 0, live: 0 }));
+  // Top Sports: straight to each sport's page; A–Z: every sport, folded away until it's opened
+  const TOP = ['football', 'basketball', 'soccer', 'hockey', 'baseball', 'mma'];
+  const sportRow = (sp: { id: string; name: string; games: number; live: number }) =>
+    `<button class="sn-row${current === `sports/${sp.id}` || current.startsWith(`sports/${sp.id}/`) ? ' on' : ''}" data-tip="${c.esc(sp.name)}" data-view="sports/${sp.id}">${icon(SPORT_ICON[sp.id]!)}<span class="sn-t">${c.esc(sp.name)}</span>${sp.live ? `<span class="sn-live">${sp.live}</span>` : sp.games ? `<span class="sn-n">${sp.games}</span>` : ''}</button>`;
+  const sports = TOP.map((id) => list.find((x) => x.id === id)).filter((x): x is (typeof list)[number] => !!x).map(sportRow).join('');
+  const azOpen = openSports.has('az');
+  const az = `<button class="sn-row sb-exp${azOpen ? ' open' : ''}" data-sb-exp="az" aria-expanded="${azOpen}" data-tip="A–Z">${icon('stack')}<span class="sn-t">All sports A–Z</span>${c.svg('chev', 'ic sn-chev')}</button>${
+    azOpen ? `<div class="sn-sub">${[...list].sort((x, y) => x.name.localeCompare(y.name)).map(sportRow).join('')}</div>` : ''
+  }`;
   return `<div class="sn-label"><span>My Sports</span></div>
     ${row('sports', 'home', 'Sports Home')}
     ${row('sports/live', 'live', 'Live Events', live ? `<span class="sn-live">${live}</span>` : '')}
     ${row('sports/soon', 'clock', 'Starting Soon')}
-    ${row('sports/all', 'stack', 'All Sports')}
     ${row('sports/my-bets', 'bets', 'My Bets')}
-    <div class="sn-label"><span>Top Sports</span></div>${sports}`;
+    <div class="sn-label"><span>Top Sports</span></div>${sports}
+    <div class="sn-label"><span>A–Z</span></div>${az}`;
 }
 
 // ------------------------------------------------------------------ a game on the board
@@ -447,10 +448,10 @@ function gameCard(f: FeedFixture, showLeague = true) {
   let cols = '';
   if (!f.markets.length) cols = '';
   else if (usStyle(f)) {
-    const sp = mk('spread'), tot = mk('total'), ml = mk('ml');
-    // away on top, home below; each market a column with its name over two chips
-    const col = (name: string, m: FeedMarket | undefined, a: number, h: number) => `<div class="sb-col"><span class="sb-ch">${name}</span>${chip(f, m, m?.outcomes[a])}${chip(f, m, m?.outcomes[h])}</div>`;
-    cols = `<div class="sb-mk">${col(f.sport === 'hockey' ? 'Puck line' : 'Spread', sp, 1, 0)}${col('Total', tot, 0, 1)}${col('Moneyline', ml, 1, 0)}</div>`;
+    // away on top, home below; each market the game has is a column with its name over two chips
+    const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Maps ±', 'Total runs': 'Total', 'Total maps': 'Maps', 'Fight winner': 'To win', 'Match winner': 'To win' };
+    const col = (m: FeedMarket | undefined, a: number, h: number) => (m ? `<div class="sb-col"><span class="sb-ch">${c.esc(SHORT[m.name] ?? m.name)}</span>${chip(f, m, m.outcomes[a])}${chip(f, m, m.outcomes[h])}</div>` : '');
+    cols = `<div class="sb-mk">${col(mk('spread'), 1, 0)}${col(mk('total'), 0, 1)}${col(mk('ml'), 1, 0)}</div>`;
   } else {
     // soccer reads as three rows (home, draw, away), each with its price; goals and the rest are a tap away
     const r = mk('1x2');
@@ -459,6 +460,85 @@ function gameCard(f: FeedFixture, showLeague = true) {
   const draw = f.status === 'final' ? '' : `<div class="sb-tm sb-tdraw"><span class="sb-bd sb-dbd" aria-hidden="true"></span><span class="sb-tn">Draw</span><span class="sb-pc">${pctOf(f.chance[1] ?? 0)}</span>${f.score ? '<b class="sb-sc"></b>' : ''}</div>`;
   const teams = usStyle(f) ? teamRow(f, 'away') + teamRow(f, 'home') : teamRow(f, 'home') + draw + teamRow(f, 'away');
   return `<article class="sb-g sb-lit${f.status === 'live' ? ' is-live' : ''}${usStyle(f) ? '' : ' is-3'}" data-sb-fx="${c.esc(f.id)}">${meta}<div class="sb-body"><button type="button" class="sb-teams" data-view="sports/event/${c.esc(f.id)}" aria-label="${c.esc(`${f.away.name} at ${f.home.name}`)}">${teams}</button>${cols}</div></article>`;
+}
+
+
+// ------------------------------------------------------------------ trending, boosts, parlays, the rail's tiles
+/** a trending game: league and status, the matchup, each side's chance on the chart, its prices underneath */
+function trendCard(f: FeedFixture) {
+  const ev = events.get(f.id);
+  if (!ev) void loadEvent(f.id);
+  const x = ev?.fixture ?? f;
+  const lg = leagueOf(x.league);
+  const win = x.markets.find((m) => m.id === 'ml' || m.id === '1x2');
+  const sides: [FeedFixture['home'] | null, number][] = x.sport === 'soccer' ? [[x.home, 0], [null, 1], [x.away, 2]] : [[x.away, 1], [x.home, 0]];
+  const legend = sides.map(([t, i]) => `<li>${swatch(x, i, x.chance)}<span>${t ? c.esc(t.name) : 'Draw'}</span><b>${pctOf(x.chance[i] ?? 0)}</b></li>`).join('');
+  const prices = win
+    ? sides
+        .map(([t, i]) => {
+          const o = win.outcomes[i];
+          if (!o) return '';
+          const k = pickKey(x.id, o.id);
+          return `<button type="button" class="sb-tp${inSlip(k) ? ' on' : ''}${win.suspended ? ' susp' : ''}" data-pick="${c.esc(k)}"><span>${t ? c.esc(t.abbr) : 'Draw'}</span><b>${win.suspended ? c.svg('lock') : odds(o.price)}</b></button>`;
+        })
+        .join('')
+    : '';
+  return `<article class="sb-tc sb-lit${x.status === 'live' ? ' is-live' : ''}" data-sb-feat="${c.esc(x.id)}" data-sb-tc>
+    <header><span class="sb-tcl">${c.svg(SPORT_ICON[x.sport]!)}${c.esc(lg?.name ?? '')}</span>${statusLine(x)}</header>
+    <h3><button type="button" data-view="sports/event/${c.esc(x.id)}">${c.esc(x.sport === 'soccer' ? `${x.home.name} vs ${x.away.name}` : `${x.away.name} @ ${x.home.name}`)}</button></h3>
+    <ul class="sb-tl">${legend}</ul>
+    <div class="sb-chart sb-tch" data-sb-chart="${c.esc(x.id)}">${ev ? chartSvg(x, ev.history) : ''}</div>
+    <div class="sb-tps n${sides.length}">${prices}</div>
+  </article>`;
+}
+function trendingRow(sport?: string, league?: string) {
+  const list = featuredList(sport, league).slice(0, 3);
+  if (!list.length) return '';
+  return `<section class="sb-shelf"><header class="sb-bh"><span class="sb-bt"><b>Trending</b></span></header><div class="sb-trow">${list.map(trendCard).join('')}</div></section>`;
+}
+const boostsOf = (sport?: string, league?: string) => (board?.boosts ?? []).filter((b) => (!sport || b.sport === sport) && (!league || b.league === league) && b.start > Date.now());
+const ROCKET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 3.2c2.7-.7 5.2-.5 6.2-.4.1 1 .3 3.5-.4 6.2-.6 2.2-2 4.3-4.1 6.2l.3 3.2c0 .4-.1.8-.4 1l-2.3 1.8c-.5.4-1.2.1-1.3-.5l-.5-2.6-3.3-3.3-2.6-.5c-.6-.1-.9-.8-.5-1.3l1.8-2.3c.2-.3.6-.5 1-.4l3.2.3c1.9-2.1 4-3.5 6.2-4.1ZM16 9.6a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2ZM5.3 15.6c.6-.2 1.3 0 1.8.5l.8.8c.5.5.7 1.2.5 1.8-.4 1.3-1.9 2.3-4.6 2.6.3-2.7 1.3-4.2 2.6-4.6Z" fill="currentColor"/></svg>';
+/** an odds boost: the pick, the old price struck through and the boosted one */
+function boostCard(b: FeedBoost) {
+  const k = `${b.id}|${b.oid}`;
+  const lg = leagueOf(b.league);
+  return `<article class="sb-bst sb-lit"><header><span class="sb-rocket">${ROCKET}</span><span class="sb-bh2"><small>${c.esc(lg?.short ?? '')} · ${c.esc(when(b.start))}</small><b>${c.esc(b.title)}</b></span></header>
+    <div class="sb-bp"><span>${c.esc(b.pick)}</span><button type="button" class="sb-c sb-bc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><s>${odds(b.was)}</s><b>${odds(b.price)}</b></button></div></article>`;
+}
+/** ready-made parlays from the board: today's favourites, the closest calls, an underdog trio */
+type Parlay = { id: string; name: string; legs: { f: FeedFixture; o: FeedOutcome; mid: string }[] };
+function parlaysOf(sport?: string, league?: string): Parlay[] {
+  const fs = fixtures().filter((f) => f.status === 'upcoming' && (!sport || f.sport === sport) && (!league || f.league === league) && f.start - Date.now() < 48 * 3_600_000);
+  const winOf = (f: FeedFixture) => f.markets.find((m) => m.id === 'ml' || m.id === '1x2');
+  const legs = (pick: (f: FeedFixture) => FeedOutcome | undefined, list: FeedFixture[]) => list.map((f) => ({ f, o: pick(f)!, mid: winOf(f)?.id ?? 'ml' })).filter((l) => l.o);
+  const sides = (f: FeedFixture) => [...(winOf(f)?.outcomes ?? [])].filter((o) => !o.id.endsWith(':d'));
+  const fav = (f: FeedFixture) => sides(f).sort((a, b) => b.chance - a.chance)[0];
+  const dog = (f: FeedFixture) => sides(f).sort((a, b) => a.chance - b.chance)[0];
+  const byFav = [...fs].sort((a, b) => (fav(b)?.chance ?? 0) - (fav(a)?.chance ?? 0));
+  const close = [...fs].sort((a, b) => Math.abs((fav(a)?.chance ?? 1) - 0.5) - Math.abs((fav(b)?.chance ?? 1) - 0.5));
+  const out: Parlay[] = [];
+  if (byFav.length >= 3) out.push({ id: 'favs', name: 'Favourites to win', legs: legs(fav, byFav.slice(0, 3)) });
+  if (close.length >= 3) out.push({ id: 'close', name: 'Coin-flip trio', legs: legs(fav, close.slice(0, 3)) });
+  const dogs = fs.filter((f) => { const o = dog(f); return !!o && o.price >= 120 && o.price <= 260; });
+  if (dogs.length >= 3) out.push({ id: 'dogs', name: 'Underdogs bite', legs: legs(dog, dogs.slice(0, 3)) });
+  return out;
+}
+function parlayCard(p: Parlay) {
+  const d = p.legs.reduce((a, l) => a * l.o.dec, 1);
+  const allIn = p.legs.every((l) => inSlip(pickKey(l.f.id, l.o.id)));
+  const rows = p.legs.map((l) => `<li>${badge(l.o.id.endsWith(':h') ? l.f.home : l.f.away, 'sm')}<span><b>${c.esc(l.o.label)}</b><small>${c.esc(title(l.f, false))}</small></span><em>${odds(l.o.price)}</em></li>`).join('');
+  return `<article class="sb-par2 sb-lit"><header><span class="bs-mark sm">${PARLAY_SVG}</span><b>${c.esc(p.name)}</b><span>${p.legs.length} legs · ${asOdds(d)}</span></header><ol>${rows}</ol>
+    <footer><span class="sb-pays">$10 pays <b>${usd(10 * d)}</b></span><button type="button" class="sb-padd${allIn ? ' on' : ''}" data-sb-parlay="${c.esc(p.legs.map((l) => pickKey(l.f.id, l.o.id)).join(','))}">${allIn ? `${c.svg('check')}Added` : `Add ${p.legs.length} legs`}</button></footer></article>`;
+}
+/** the rail's tiles: odds boosts, parlays, what's live */
+function railTiles(sport?: string, league?: string) {
+  const live = fixtures().filter((f) => f.status === 'live' && (!sport || f.sport === sport)).length;
+  const nb = boostsOf(sport, league).length;
+  const here = sport ? `sports/${sport}${league ? `/${league}` : ''}` : '';
+  const tile = (k: string, title2: string, sub: string, art: string, go: string) => `<button type="button" class="sb-rtile sb-lit" ${go}><span class="sb-rtt"><small>${k}</small><b>${title2}</b>${sub ? `<em>${sub}</em>` : ''}</span><span class="sb-rta">${art}</span>${c.svg('chev', 'ic sb-rtc')}</button>`;
+  return `${nb ? tile('Odds boosts', 'Boosted prices on today’s big games', `${nb} boost${nb > 1 ? 's' : ''} today`, `<span class="sb-rocket">${ROCKET}</span>`, `data-sb-v="boosts" data-sb-go="${here || 'sports/boosts'}"`) : ''}
+    ${tile('Parlays', 'Build a parlay in two taps', '', `<span class="bs-mark">${PARLAY_SVG}</span>`, `data-sb-v="parlays" data-sb-go="${here || 'sports/parlays'}"`)}
+    ${tile(live ? '<i class="sb-ldot"></i>Live hub' : 'Live hub', live ? `${live} game${live > 1 ? 's' : ''} live now` : 'Nothing live right now', live ? 'Prices move with every play' : 'See what starts next', `<span class="sb-lv2">${LIVE_SVG}</span>`, `data-view="${live ? 'sports/live' : 'sports/soon'}"`)}`;
 }
 
 // ------------------------------------------------------------------ pages
@@ -614,10 +694,10 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   // zoomed to where the lines are (a 20-point window at least), so a move reads as a move
   const all = h.flatMap((pt) => pt.p);
   let lo = Math.max(0, Math.min(...all) - 0.06), hi = Math.min(1, Math.max(...all) + 0.06);
-  if (hi - lo < 0.2) {
+  if (hi - lo < 0.3) {
     const mid = (hi + lo) / 2;
-    lo = Math.max(0, mid - 0.1);
-    hi = Math.min(1, lo + 0.2);
+    lo = Math.max(0, mid - 0.15);
+    hi = Math.min(1, lo + 0.3);
   }
   const yr = (p: number) => (hi - p) / (hi - lo);
   const y = (p: number) => yr(p) * H;
@@ -641,7 +721,37 @@ function chartSvg(f: FeedFixture, h: FeedHistory[]) {
   const marks = ys
     .map(({ i, top }) => `<i class="sb-cd${order[0] === i ? ' lead' : ''}" style="top:${(yr(last[i] ?? 0) * 100).toFixed(2)}%"></i><span class="sb-cv" style="top:${top.toFixed(2)}%">${pctOf(last[i] ?? 0)}</span>`)
     .join('');
-  return `<div class="sb-cw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Chance to win over time">${guides}${kick}${lines}</svg>${marks}</div>`;
+  return `<div class="sb-cw" data-chart-of="${c.esc(f.id)}" data-lo="${lo}" data-hi="${hi}" data-t0="${t0}" data-t1="${t1}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Chance to win over time">${guides}${kick}${lines}</svg>${marks}<div class="sb-hov" hidden><i class="sb-hl"></i><span class="sb-ht2"></span></div></div>`;
+}
+/** hover the chart: a line follows the pointer, each side's dot and chance at that moment, and the time */
+function chartHover(cw: HTMLElement, clientX: number) {
+  const ev = events.get(cw.dataset.chartOf!);
+  if (!ev || ev.history.length < 2) return;
+  const r = cw.getBoundingClientRect();
+  const fx = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+  const t0 = Number(cw.dataset.t0), t1 = Number(cw.dataset.t1), lo = Number(cw.dataset.lo), hi = Number(cw.dataset.hi);
+  const t = t0 + fx * (t1 - t0);
+  const h = ev.history;
+  let i = h.findIndex((p) => p.t >= t);
+  if (i < 0) i = h.length - 1;
+  const pt = h[i]!;
+  const f = ev.fixture;
+  const names = f.sport === 'soccer' ? [f.home.short, 'Draw', f.away.short] : [f.home.short, f.away.short];
+  const hov = cw.querySelector<HTMLElement>('.sb-hov')!;
+  hov.hidden = false;
+  const x = ((pt.t - t0) / (t1 - t0)) * 100;
+  hov.style.left = `${x}%`;
+  hov.querySelectorAll('.sb-hd').forEach((d) => d.remove());
+  pt.p.forEach((p, k) => {
+    const d = document.createElement('i');
+    d.className = 'sb-hd';
+    d.style.top = `${((hi - p) / (hi - lo)) * 100}%`;
+    hov.appendChild(d);
+    void k;
+  });
+  const when2 = new Date(pt.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  hov.querySelector('.sb-ht2')!.innerHTML = `<small>${c.esc(when2)}</small>${pt.p.map((p, k) => `<span>${c.esc(names[k] ?? '')} <b>${pctOf(p)}</b></span>`).join('')}`;
+  hov.classList.toggle('flip', x > 60);
 }
 /** the legend's swatch: the same line style the chart draws for that side */
 function swatch(f: FeedFixture, i: number, chance: number[]) {
@@ -675,6 +785,7 @@ function rail(sport?: string, league?: string) {
     return `<span class="sb-mv">${spark(ps)}<span><small>${c.esc(t.abbr)}</small> +${Math.abs(Math.round(m * 100))}%</span></span>`;
   };
   return `<aside class="sb-rail">
+    ${railTiles(sport, league)}
     ${movers.length ? `<section class="sb-rc"><h3>${c.svg('trending')}Top movers</h3>${movers.map((f) => item(f, mv(f), `${c.esc(leagueOf(f.league)?.short ?? '')} · ${c.esc(when(f.start))}`)).join('')}</section>` : ''}
     ${soon.length ? `<section class="sb-rc"><h3>${c.svg('clock')}Starting soon</h3>${soon.map((f) => item(f, `<span class="sb-rp">${c.esc(until(f.start))}</span>`, `${c.esc(leagueOf(f.league)?.short ?? '')}`)).join('')}</section>` : ''}
   </aside>`;
@@ -686,8 +797,11 @@ function home() {
   const boards = (board?.leagues ?? [])
     .map((l) => leagueBoard(l, fs.filter((x) => x.league === l.id && x.status === 'upcoming'), 3))
     .join('');
-  return `${heroCard()}
+  const bst = boostsOf().slice(0, 6), pls = parlaysOf().slice(0, 3);
+  return `${trendingRow()}
     ${live.length ? shelf('<span class="sb-live"><i></i></span>', 'Live now', live, 'sports/live') : shelf(c.svg('clock'), 'Starting soon', soon, 'sports/soon')}
+    ${bst.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-view="sports/boosts"><span class="sb-rocket sm">${ROCKET}</span><b>Odds boosts</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid3">${bst.slice(0, 3).map(boostCard).join('')}</div></section>` : ''}
+    ${pls.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-view="sports/parlays"><span class="bs-mark sm">${PARLAY_SVG}</span><b>Popular parlays</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid3">${pls.map(parlayCard).join('')}</div></section>` : ''}
     ${futuresOf().length ? `<section class="sb-shelf"><header class="sb-bh"><span class="sb-bt"><b>Futures</b></span></header><div class="sb-grid2">${futuresOf().filter((f) => ['nfl', 'nba', 'epl', 'nhl'].includes(f.league)).map((fu) => futureCard(fu)).join('')}</div></section>` : ''}
     ${boards}`;
 }
@@ -735,23 +849,27 @@ function sportPage(sport: string, league?: string) {
     [soccer ? 'goals' : 'spreads', soccer ? 'Goals' : sport === 'hockey' ? 'Puck line' : 'Spreads', 0],
     [soccer ? 'btts' : 'totals', soccer ? 'Both teams score' : 'Totals', 0],
     ['futures', 'Futures', futs.length],
+    ['parlays', 'Parlays', 0],
+    ['boosts', 'Odds boosts', boostsOf(sport, league).length],
   ];
   const title2 = lg ? lg.name : sp.name;
   const star = lg ? `<button type="button" class="sb-star${starred.has(lg.id) ? ' on' : ''}" data-sb-star="${lg.id}" aria-label="Add to My Sports">${c.svg('heart')}</button>` : '';
   const sortMenu = `<label class="sb-sort">${c.svg('trending')}<select data-sb-sort aria-label="Sort games">${SORTS.map(([k, l]) => `<option value="${k}"${k === sportSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${c.svg('down', 'ic sb-sortc')}</label>`;
   const head = `<header class="sb-ph"><h1>${c.esc(title2)}${sportView !== 'games' ? `<span> · ${c.esc(views.find((v) => v[0] === sportView)?.[1] ?? '')}</span>` : ''}</h1>${star}${sportView === 'futures' ? '' : sortMenu}</header>
-    <nav class="sb-views" aria-label="Markets">${views.map(([k, l, n]) => `<button type="button" class="${k === sportView ? 'on' : ''}" data-sb-v="${k}">${k === 'live' && n ? '<i class="sb-ldot"></i>' : ''}${l}${k === 'futures' && n ? `<small>${n}</small>` : ''}</button>`).join('')}</nav>
+    <nav class="sb-views" aria-label="Markets">${views.map(([k, l, n]) => `<button type="button" class="${k === sportView ? 'on' : ''}" data-sb-v="${k}">${k === 'live' && n ? '<i class="sb-ldot"></i>' : ''}${l}${(k === 'futures' || k === 'boosts') && n ? `<small>${n}</small>` : ''}</button>`).join('')}</nav>
     ${leagueTiles(sport, league)}`;
   const grid = (cards: string[]) => (cards.filter(Boolean).length ? `<div class="sb-grid2">${cards.join('')}</div>` : empty('Nothing here right now', 'Check back once more games are scheduled.'));
   let body = '';
   if (sportView === 'live') body = live.length ? byDay(live) : empty('Nothing live right now', 'Games appear here the moment they start.');
   else if (sportView === 'spreads' || sportView === 'goals') body = grid(list.map((f) => lineCard(f, soccer ? 'total' : 'spread')));
   else if (sportView === 'totals' || sportView === 'btts') body = grid(list.map((f) => lineCard(f, soccer ? 'btts' : 'total')));
+  else if (sportView === 'parlays') body = parlaysOf(sport, league).length ? `<div class="sb-grid3">${parlaysOf(sport, league).map(parlayCard).join('')}</div>` : empty('No parlays right now', 'Parlays appear once a few games are scheduled.');
+  else if (sportView === 'boosts') body = boostsOf(sport, league).length ? `<div class="sb-grid3">${boostsOf(sport, league).map(boostCard).join('')}</div>` : empty('No boosts right now', 'New boosts land every day.');
   else if (sportView === 'futures') body = futs.length ? `<div class="sb-grid2">${futs.map((fu) => futureCard(fu, 12)).join('')}</div>` : empty('No futures yet', 'Season winners appear here.');
   else {
     // games: the headline game, the first day, the futures, then the rest of the week
     const groups = byDayGroups(list);
-    const hero = heroCard(sport, league);
+    const hero = trendingRow(sport, league);
     body = list.length
       ? `${hero}${groups[0] ?? ''}${futs.length ? `<section class="sb-shelf"><header class="sb-bh"><button type="button" class="sb-bt" data-sb-v="futures"><b>Futures</b>${c.svg('chev', 'ic sb-bchev')}</button></header><div class="sb-grid2">${futs.slice(0, 4).map((fu) => futureCard(fu)).join('')}</div></section>` : ''}${groups.slice(1).join('')}`
       : empty('No games right now', 'New games are added as soon as they’re scheduled.');
@@ -886,6 +1004,13 @@ function pageHtml(v: string) {
     main = listPage(sub);
     withRail = true;
   } else if (sub === 'all') main = allPage();
+  else if (sub === 'boosts') {
+    main = `<header class="sb-ph"><h1>Odds boosts</h1></header>${boostsOf().length ? `<div class="sb-grid3">${boostsOf().map(boostCard).join('')}</div>` : empty('No boosts right now', 'New boosts land every day.')}`;
+    withRail = true;
+  } else if (sub === 'parlays') {
+    main = `<header class="sb-ph"><h1>Popular parlays</h1></header>${parlaysOf().length ? `<div class="sb-grid3">${parlaysOf().map(parlayCard).join('')}</div>` : empty('No parlays right now', 'Parlays appear once a few games are scheduled.')}`;
+    withRail = true;
+  }
   else if (sub === 'my-bets') {
     pill = 'sports/my-bets';
     main = myBets();
@@ -934,6 +1059,17 @@ function paint(refresh: boolean) {
       swap('[data-sb-markets]');
     }
   }
+  root.querySelectorAll<HTMLElement>('[data-sb-tc]').forEach((el) => {
+    const f = events.get(el.dataset.sbFeat!)?.fixture ?? byId.get(el.dataset.sbFeat!);
+    if (!f) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = trendCard(f);
+    const next = tmp.firstElementChild!;
+    for (const sel of ['header', '.sb-tl', '.sb-tps']) {
+      const a = el.querySelector(sel), b = next.querySelector(sel);
+      if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
+    }
+  });
   const hero = root.querySelector('[data-sb-hero-card]');
   if (hero) {
     const tmp = document.createElement('div');
@@ -984,6 +1120,19 @@ export function initSports(ctx: SportsCtx) {
     if (pk) {
       e.preventDefault();
       const [fid, oid] = pk.dataset.pick!.split('|') as [string, string];
+      const bo = (board?.boosts ?? []).find((b) => b.id === fid);
+      if (bo) {
+        const key = `${bo.id}|${bo.oid}`;
+        if (inSlip(key)) slip = slip.filter((p) => p.key !== key);
+        else {
+          slip = [...slip.filter((p) => p.fid !== bo.fid), { key, fid: bo.id, mid: 'boost', side: bo.oid.split(':')[1]!, price: bo.price, label: bo.pick, market: 'Odds boost', match: bo.title, sport: bo.sport, start: bo.start }];
+          freshKey = key;
+          bump();
+        }
+        saveSlip();
+        paintSlip();
+        return;
+      }
       const fu = futureById(fid);
       if (fu) {
         const o = fu.outcomes.find((x) => x.id === oid);
@@ -1009,7 +1158,38 @@ export function initSports(ctx: SportsCtx) {
     const sv = t.closest<HTMLElement>('[data-sb-v]');
     if (sv) {
       e.preventDefault();
+      const go = sv.dataset.sbGo;
+      if (go === 'sports/boosts' || go === 'sports/parlays') return c.go(go);
+      if (go && go !== view) {
+        const [, sp2, lg2] = go.split('/');
+        sportViewFor = `${sp2}/${lg2 ?? ''}`;
+        sportView = sv.dataset.sbV!;
+        return c.go(go);
+      }
       sportView = sv.dataset.sbV!;
+      if (root?.isConnected) paint(false);
+      return;
+    }
+    const pa = t.closest<HTMLElement>('[data-sb-parlay]');
+    if (pa) {
+      e.preventDefault();
+      const keys = pa.dataset.sbParlay!.split(',');
+      if (keys.every(inSlip)) slip = slip.filter((p) => !keys.includes(p.key));
+      else
+        for (const k of keys) {
+          if (inSlip(k)) continue;
+          const [fid, oid] = k.split('|') as [string, string];
+          const f = fixtures().find((x) => x.id === fid);
+          const m = f?.markets.find((x) => x.id === oid.split(':')[0]);
+          const o = m?.outcomes.find((x) => x.id === oid);
+          if (f && m && o) {
+            slip = [...slip.filter((p) => !(p.fid === f.id && p.mid === m.id)), { key: k, fid, mid: m.id, side: oid.split(':')[1]!, line: o.line, price: o.price, label: o.label, market: m.name, match: title(f, false), sport: f.sport, start: f.start }];
+            freshKey = k;
+          }
+        }
+      saveSlip();
+      paintSlip();
+      bump();
       if (root?.isConnected) paint(false);
       return;
     }
@@ -1056,6 +1236,13 @@ export function initSports(ctx: SportsCtx) {
     sportSort = t.value as SortKey;
     if (root?.isConnected) paint(false);
   });
+  document.addEventListener('pointermove', (e) => {
+    const cw = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-cw');
+    document.querySelectorAll<HTMLElement>('.sb-hov:not([hidden])').forEach((h) => {
+      if (!cw || !cw.contains(h)) h.hidden = true;
+    });
+    if (cw) chartHover(cw, e.clientX);
+  }, { passive: true });
   // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
     const el = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-lit');

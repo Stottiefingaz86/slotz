@@ -4,7 +4,7 @@
  * rating = how strong a side is, in the sport's own scoring units (points for football and basketball,
  * goals for hockey and soccer), relative to an average side. Rough, and only used by the simulation.
  */
-export type SportId = 'football' | 'basketball' | 'hockey' | 'soccer';
+export type SportId = 'football' | 'basketball' | 'hockey' | 'soccer' | 'baseball' | 'cricket' | 'mma' | 'esports';
 
 export interface SimTeam {
   id: string;
@@ -42,6 +42,10 @@ export const SPORTS: { id: SportId; name: string; icon: string }[] = [
   { id: 'basketball', name: 'Basketball', icon: 'basketball' },
   { id: 'hockey', name: 'Ice Hockey', icon: 'hockey' },
   { id: 'soccer', name: 'Soccer', icon: 'soccer' },
+  { id: 'baseball', name: 'Baseball', icon: 'baseball' },
+  { id: 'mma', name: 'MMA', icon: 'mma' },
+  { id: 'cricket', name: 'Cricket', icon: 'cricket' },
+  { id: 'esports', name: 'Esports', icon: 'esports' },
 ];
 
 export const LEAGUES: SimLeague[] = [
@@ -250,6 +254,128 @@ export const LEAGUES: SimLeague[] = [
       SVW|Werder Bremen|Bremen|#1D9053|-0.15
       WOB|Wolfsburg|Wolfsburg|#65B32E|-0.2
       VFB|Stuttgart|Stuttgart|#E32219|0.3
+    `),
+  },
+  {
+    id: 'ncaaf', sport: 'football', name: 'College Football', short: 'NCAAF', country: 'USA',
+    teams: teams('ncaaf', `
+      UGA|Georgia Bulldogs|Georgia|#BA0C2F|5
+      OSU|Ohio State Buckeyes|Ohio State|#BB0000|6
+      TEX|Texas Longhorns|Texas|#BF5700|4.5
+      ORE|Oregon Ducks|Oregon|#154733|4.5
+      BAMA|Alabama Crimson Tide|Alabama|#9E1B32|4
+      ND|Notre Dame Fighting Irish|Notre Dame|#0C2340|4
+      PSU|Penn State Nittany Lions|Penn State|#041E42|3.5
+      MICH|Michigan Wolverines|Michigan|#00274C|2.5
+      LSU|LSU Tigers|LSU|#461D7C|2.5
+      MIA|Miami Hurricanes|Miami|#F47321|2.5
+      CLEM|Clemson Tigers|Clemson|#F56600|2
+      OU|Oklahoma Sooners|Oklahoma|#841617|1.5
+      TENN|Tennessee Volunteers|Tennessee|#FF8200|1.5
+      USC|USC Trojans|USC|#990000|1
+      FSU|Florida State Seminoles|Florida State|#782F40|0
+      UTAH|Utah Utes|Utah|#CC0000|0.5
+    `),
+  },
+  {
+    id: 'ncaab', sport: 'basketball', name: 'College Basketball', short: 'NCAAB', country: 'USA',
+    teams: teams('ncaab', `
+      DUKE|Duke Blue Devils|Duke|#003087|7
+      UK|Kentucky Wildcats|Kentucky|#0033A0|4
+      UNC|North Carolina Tar Heels|North Carolina|#7BAFD4|3
+      KU|Kansas Jayhawks|Kansas|#0051BA|4.5
+      HOU|Houston Cougars|Houston|#C8102E|6
+      AUB|Auburn Tigers|Auburn|#0C2340|5
+      UF|Florida Gators|Florida|#0021A5|5.5
+      GONZ|Gonzaga Bulldogs|Gonzaga|#041E42|4
+      UCONN|UConn Huskies|UConn|#000E2F|4.5
+      PUR|Purdue Boilermakers|Purdue|#CEB888|4.5
+      ARIZ|Arizona Wildcats|Arizona|#CC0033|3.5
+      MSU|Michigan State Spartans|Michigan State|#18453B|3.5
+      TENN|Tennessee Volunteers|Tennessee|#FF8200|4
+      BAY|Baylor Bears|Baylor|#154734|1.5
+      UCLA|UCLA Bruins|UCLA|#2D68C4|2
+      IU|Indiana Hoosiers|Indiana|#990000|0.5
+      VILL|Villanova Wildcats|Villanova|#00205B|0
+      MARQ|Marquette Golden Eagles|Marquette|#003366|2
+      TTU|Texas Tech Red Raiders|Texas Tech|#CC0000|3
+      BYU|BYU Cougars|BYU|#002E5D|2.5
+      ILL|Illinois Fighting Illini|Illinois|#E84A27|2.5
+      ARK|Arkansas Razorbacks|Arkansas|#9D2235|1.5
+      SJU|St. John's Red Storm|St. John's|#BA0C2F|2
+      WIS|Wisconsin Badgers|Wisconsin|#C5050C|1.5
+    `),
+  },
+  {
+    id: 'lmp', sport: 'baseball', name: 'Mexican Pacific League', short: 'LMP', country: 'Mexico',
+    teams: teams('lmp', `
+      CUL|Tomateros de Culiacán|Tomateros|#C8102E|0.35
+      HER|Naranjeros de Hermosillo|Naranjeros|#F47A20|0.3
+      JAL|Charros de Jalisco|Charros|#B3995D|0.2
+      GSV|Algodoneros de Guasave|Algodoneros|#0067B1|-0.2
+      MXC|Águilas de Mexicali|Águilas|#7A1F2B|0.1
+      MZT|Venados de Mazatlán|Venados|#B5121B|0
+      OBR|Yaquis de Obregón|Yaquis|#0A2240|0.15
+      MOC|Cañeros de Los Mochis|Cañeros|#0B7A3E|-0.15
+      MTY|Sultanes de Monterrey|Sultanes|#0033A0|0.05
+      NAV|Mayos de Navojoa|Mayos|#E2231A|-0.3
+    `),
+  },
+  {
+    id: 'bbl', sport: 'cricket', name: 'Big Bash League', short: 'BBL', country: 'Australia',
+    teams: teams('bbl', `
+      ADS|Adelaide Strikers|Strikers|#0072CE|-4
+      BRH|Brisbane Heat|Heat|#00B5E2|2
+      HBH|Hobart Hurricanes|Hurricanes|#6E2C91|5
+      MLR|Melbourne Renegades|Renegades|#E4002B|-2
+      MLS|Melbourne Stars|Stars|#00A651|3
+      PRS|Perth Scorchers|Scorchers|#F58220|6
+      SYS|Sydney Sixers|Sixers|#E5007E|4
+      SYT|Sydney Thunder|Thunder|#B5D334|0
+    `),
+  },
+  {
+    id: 'fn', sport: 'mma', name: 'Fight Night', short: 'Fight Night', country: 'International',
+    teams: teams('fn', `
+      VOS|Andrei Voss|Voss|#5b6672|0.9
+      KAL|Marcus Kalani|Kalani|#5b6672|0.4
+      OKE|Tunde Okafor|Okafor|#5b6672|0.7
+      REY|Diego Reyes|Reyes|#5b6672|0.2
+      LIN|Kai Lindqvist|Lindqvist|#5b6672|0.5
+      BRA|Rafael Braga|Braga|#5b6672|0.6
+      MOR|Jordan Moretti|Moretti|#5b6672|-0.1
+      SAT|Ren Sato|Sato|#5b6672|0.3
+      HAL|Cole Halvorsen|Halvorsen|#5b6672|-0.3
+      KEM|Zaur Kemelov|Kemelov|#5b6672|0.8
+      DUP|Luc Dupont|Dupont|#5b6672|-0.2
+      ASA|Kwame Asante|Asante|#5b6672|0.1
+      NAV|Mateo Navarro|Navarro|#5b6672|0
+      VAL|Ivan Valchev|Valchev|#5b6672|0.35
+      WEB|Shane Webb|Webb|#5b6672|-0.4
+      KIM|Daniel Kim|Kim|#5b6672|0.15
+      FER|Bruno Ferreira|Ferreira|#5b6672|0.45
+      OCO|Liam O'Connor|O'Connor|#5b6672|-0.15
+      AZI|Omar Aziz|Aziz|#5b6672|0.25
+      TAN|Yuto Tanaka|Tanaka|#5b6672|-0.05
+    `),
+  },
+  {
+    id: 'cs2', sport: 'esports', name: 'Counter-Strike 2', short: 'CS2', country: 'International',
+    teams: teams('cs2', `
+      VIT|Team Vitality|Vitality|#F5E100|0.9
+      NAVI|Natus Vincere|NAVI|#FFE500|0.5
+      SPR|Team Spirit|Spirit|#9AA5B1|0.55
+      MOUZ|MOUZ|MOUZ|#E2001A|0.6
+      FAZE|FaZe Clan|FaZe|#E43D30|0.35
+      G2|G2 Esports|G2|#E2001A|0.4
+      FAL|Team Falcons|Falcons|#00A86B|0.45
+      MGZ|The MongolZ|MongolZ|#D7263D|0.5
+      AUR|Aurora|Aurora|#6E56CF|0.3
+      FUR|FURIA|FURIA|#8A8D91|0.2
+      LIQ|Team Liquid|Liquid|#0A2A4A|0.1
+      AST|Astralis|Astralis|#E30613|0
+      VP|Virtus.pro|Virtus.pro|#F47920|0.05
+      HER|Heroic|Heroic|#DDDDDD|0.1
     `),
   },
 ];
