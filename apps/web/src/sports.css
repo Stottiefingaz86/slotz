@@ -2392,3 +2392,13 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .bs-l.gone .bs-lo b { text-decoration: line-through; color: var(--muted); }
 .bs-warn.bad { color: #ef7d7e !important; }
 .bs-l.gone .bs-x { background: rgba(239, 93, 94, 0.16); color: #ef7d7e; }
+/* the SGP tag: the site's foil tag (silver plate, a holographic light running through it) */
+.bs-sgpt { position: relative; overflow: hidden; isolation: isolate; background: linear-gradient(125deg, #f1f4f7 0%, #d5dbe1 30%, #a9b3bd 58%, #dfe4e9 100%); color: #12161a; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.bs-sgpt::after { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.35; mix-blend-mode: color-dodge;
+  background: repeating-linear-gradient(115deg, hsl(0 90% 62%) 0%, hsl(55 95% 58%) 7%, hsl(175 90% 55%) 14%, hsl(260 85% 66%) 21%, hsl(360 90% 62%) 28%); background-size: 300% 300%;
+  animation: sgp-holo 6s ease-in-out infinite alternate; }
+@keyframes sgp-holo { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+@media (prefers-reduced-motion: reduce) { .bs-sgpt::after { animation: none; } }
+/* the live tracker: the team's colour only a hint over the attacking half; the foil carries the colour */
+.sb-trk-lv .sb-trk-zone.home { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--hc) 11%, transparent)); }
+.sb-trk-lv .sb-trk-zone.away { background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--ac) 11%, transparent)); }
