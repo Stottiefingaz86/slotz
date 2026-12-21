@@ -977,10 +977,12 @@ function sportInside(x: SportPrize) {
     <span class="pk-in-v">${x.kind === 'freebet' ? `Profit only<small>lasts 7 days</small>` : `${esc(x.cap ?? '')}<small>lasts 7 days</small>`}</span>
   </div>`;
 }
+/** a sports pack with a Coming soon sticker on the pouch (until the server sells them) */
+const soonPack = (s: ShopPack, cls: string) => packHtml(s, cls).replace('<div class="pk-seal-b"></div>', '<div class="pk-soon"><span><b>Coming soon</b></span></div><div class="pk-seal-b"></div>');
 function sportCard(p: SportPack) {
   const s = asShop(p);
-  return `<button class="pk-card" data-open-spack="${esc(p.id)}" aria-label="${esc(p.name)} sports pack, $${p.price.toFixed(2)}">
-    ${packHtml(s, 'pk-sm')}
+  return `<button class="pk-card" data-open-spack="${esc(p.id)}" aria-label="${esc(p.name)} sports pack, coming soon">
+    ${soonPack(s, 'pk-sm')}
     <span class="pk-kicker">Sports pack</span>
     <b class="pk-name">${esc(p.name)}</b>
     <span class="pk-price">${cash(p.price * M)}</span>
@@ -1000,7 +1002,7 @@ export function openSportPackPage(id: string) {
     })
     .join('');
   const top = p.prizes.find((x) => x.tier === 1)!;
-  const others = SPORT_PACKS.map((x) => `<button class="pk-sw${x.id === p.id ? ' on' : ''}" data-sswitch="${esc(x.id)}" aria-label="${esc(x.name)}">${packHtml(asShop(x), 'pk-xs')}</button>`).join('');
+  const others = SPORT_PACKS.map((x) => `<button class="pk-sw${x.id === p.id ? ' on' : ''}" data-sswitch="${esc(x.id)}" aria-label="${esc(x.name)}">${soonPack(asShop(x), 'pk-xs')}</button>`).join('');
   const el = overlay(
     `<div class="pk-page">
       <section class="pk-hero">
@@ -1015,7 +1017,7 @@ export function openSportPackPage(id: string) {
           </div>
           <div class="pk-facts"><span>Top prize <b>${esc(sportPrizeName(top))}</b></span><span>Free bets pay <b>the profit</b></span><span>Provably fair</span></div>
         </div>
-        <div class="pk-fan" data-fan>${fan(s, 1)}</div>
+        <div class="pk-fan" data-fan>${fan(s, 1).replace('<div class="pk-seal-b"></div>', '<div class="pk-soon"><span><b>Coming soon</b></span></div><div class="pk-seal-b"></div>')}</div>
       </section>
       <section class="pk-switch"><h3>Switch packs</h3><div class="pk-sw-row">${others}</div></section>
       <section class="pk-inside">
