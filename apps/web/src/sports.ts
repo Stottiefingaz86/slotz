@@ -1081,7 +1081,7 @@ function sgpIdeas(f: FeedFixture) {
       return `<article class="sb-sgpc"><header><span class="bs-sgpt">SGP</span><b>${c.esc(i.name)}</b><em>${asOdds(d)}</em></header><ul>${i.legs.map((l) => `<li><i></i>${c.esc(l.t)}</li>`).join('')}</ul><button type="button" class="sb-padd${on ? ' on' : ''}" data-sb-parlay="${c.esc(keys.join(','))}">${on ? `${c.svg('check')}Added` : `Add ${i.legs.length} legs`}</button></article>`;
     })
     .join('');
-  return cards ? foldable(`<section class="sb-sgps"><header class="fold-h"><h3>Same game parlays <small>Pick two or more from this game and they price together</small></h3></header><div class="sb-sgpg">${cards}</div></section>`, 'sgps') : '';
+  return cards ? `<section class="sb-sgps"><h3>Same game parlays <small>Pick two or more from this game and they price together</small></h3><div class="sb-sgpg">${cards}</div></section>` : '';
 }
 let trkMode: 'tracker' | 'stream' = 'tracker';
 /** esports: the map being played round by round; MMA: the round and its clock */
