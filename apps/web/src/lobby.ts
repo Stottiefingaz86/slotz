@@ -1936,7 +1936,7 @@ function spCta() {
 }
 /** Sports, coming soon: our page layout (title, one banner, then the detail). The banner is the Promotions hero (the
  *  banners' foil: a sheen and glare round the pointer, a slow light sweep; the holo badge). No demo markets or numbers:
- *  nothing here pretends to be live. Hero art, once there is some, goes at art/sports/hero.webp */
+ *  nothing here pretends to be live. The banner's right side is the sports themselves */
 function sportsPage() {
   return `<section class="pr sp-page">
     <h1 class="pr-h">Sports</h1>
@@ -1947,12 +1947,8 @@ function sportsPage() {
         <p>Live prices on every play. Cash out any time. Rakeback on every bet.</p>
         <div class="pl3-acts" data-sp-cta>${spCta()}</div>
       </div>
-      <div class="pl3-art sp-art-slot" aria-hidden="true"></div>
+      <div class="sp-grid" aria-label="The sports">${SP_SPORTS.map(([ic, n, hue]) => `<div class="sp-tile" style="--h:${hue}"><i class="sp-ti">${svg(ic)}</i><b>${esc(n)}</b></div>`).join('')}</div>
     </div>
-    <section class="sp-sec">
-      <div class="row-h"><h2>${svg('sports', 'ic row-ic')}What you’ll bet on</h2></div>
-      <div class="sp-grid">${SP_SPORTS.map(([ic, n, hue]) => `<div class="sp-tile" style="--h:${hue}"><span class="sp-ti">${svg(ic)}</span><b>${esc(n)}</b></div>`).join('')}</div>
-    </section>
     <section class="sp-feats">
       <div class="sp-ft"><span class="sp-fi">${svg('trending')}</span><b>Cash out any time</b><span>Up at halftime? Take your winnings at the live price, no waiting for the final whistle.</span></div>
       <div class="sp-ft"><span class="sp-fi">${svg('gift')}</span><b>Free plays &amp; parlay boosts</b><span>Free plays every week and boosted parlays on the big games.</span></div>
@@ -1961,15 +1957,6 @@ function sportsPage() {
   </section>`;
 }
 function bindSports() {
-  // hero art, once there is some: added only if it loads, so a missing file shows the plain banner
-  const art = new Image();
-  art.alt = '';
-  art.onload = () => {
-    const slot = document.querySelector<HTMLElement>('.sp-art-slot');
-    slot?.append(art);
-    slot?.classList.add('has-art');
-  };
-  art.src = 'art/sports/hero.webp';
   // who's waiting, and whether this player asked already
   void state.api
     .call<{ waiting: number; me: boolean }>('lobby', 'sportsInfo', { playerId: state.player })
