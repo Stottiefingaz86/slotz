@@ -1960,3 +1960,8 @@ body.rail .sb-fmtrow { display: none; } @media (min-width: 768px) and (max-width
 .lg2-sgh em { margin-right: 40px; }
 .lg2-sgp .sb-btl, .lg2-sgp ol li.lg2 { padding-left: 0; }
 .sb-btx3 .sb-btl { max-width: none !important; }
+/* an open bet: the earlier card's body, inside the table row */
+.sb-btx4 { background: #161a1e; border-top: 1px solid rgba(255, 255, 255, 0.04); }
+.sb-btx4 .sb-b3 { border-radius: 0; box-shadow: none; background: none; }
+.sb-btx4 .sb-b3 > header { display: none; }
+.sb-btx4 .sb-b3 > footer, .sb-btx4 .sb-b3m { background: none; }

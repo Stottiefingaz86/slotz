@@ -1843,7 +1843,7 @@ function betRow(b: Bet) {
   const cash = b.status === 'open' ? (cv !== null ? `<button type="button" class="sb-cash${ask ? ' ask' : ''}" data-sb-cash="${c.esc(b.id)}">${ask ? `Confirm cash out ${usd(cv)}` : `Cash out <b>${usd(cv)}</b>`}</button>` : '<span class="sb-cash off">Cash out paused</span>') : '';
   const cell = (k: string, v: string, cls = '') => `<div class="${cls}"><small>${k}</small><b>${v}</b></div>`;
   const details = `<div class="sb-btd3">${cell('Bet ID', betNo(b))}${cell('Accepted', at(b.at))}${cell('Graded', b.status === 'open' ? 'Pending' : b.settledAt ? at(b.settledAt) : '—')}${cell('Risk', usd(b.stake))}${cell(b.status === 'open' ? 'To win' : 'Returned', usd(b.status === 'open' ? win : b.paid), 'w')}${b.boost && b.boost > 1 ? cell('Parlay Boost', `×${b.boost.toFixed(2)}`) : ''}${cash ? `<div class="cs">${cash}</div>` : ''}</div>`;
-  return `<div class="sb-btw open">${head}<div class="sb-btx3"><div class="sb-btlh"><span>Pick</span><span>Game</span><span>Price</span></div><ol class="sb-btl">${legs}</ol>${details}</div></div>`;
+  return `<div class="sb-btw open">${head}<div class="sb-btx4">${betCard3(b)}</div></div>`;
 }
 const lnOf = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
 function betCard3(b: Bet) {
