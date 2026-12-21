@@ -239,6 +239,8 @@ export interface Player {
   referredBy?: string;
   /** asked to hear when Sports opens (the Sports page's Notify me) */
   sportsNotifyAt?: number;
+  /** staff let this player bet their real balance in the sports demo (Player 360 → Sports test account) */
+  sportsTest?: boolean;
   referredAt?: number;
   /** Refer-A-Friend: commission already paid out, in USD */
   refPaidUsd?: number;
@@ -1421,8 +1423,46 @@ export interface Collections {
   surveyAnswers: SurveyAnswer;
   cashRequests: CashRequest;
   chatLines: ChatLine;
+  sportsBets: SportsBet;
 }
 export type Coll = keyof Collections;
+
+/** one leg of a sports bet: the pick as it was priced when the bet was taken */
+export interface SportsLeg {
+  fid: string;
+  /** market id (ml, spread, total, …) and the side picked (home, away, over…) */
+  mid: string;
+  side: string;
+  line?: number;
+  /** American odds taken */
+  price: number;
+  label: string;
+  market: string;
+  match: string;
+  sport: string;
+  start: number;
+}
+/** a sports bet on the real wallet: its money moves through a round (game id `sports`), like any casino bet */
+export interface SportsBet {
+  id: string;
+  operatorId: string;
+  playerId: string;
+  roundId: string;
+  currency: string;
+  /** what was staked, in the currency's micros */
+  stake: Micros;
+  legs: SportsLeg[];
+  /** the bet's decimal price, Parlay Boost included */
+  dec: number;
+  boost?: number;
+  status: 'open' | 'won' | 'lost' | 'push' | 'cashout' | 'void';
+  /** per leg (fid:mid:side): won, lost or push */
+  results: Record<string, 'won' | 'lost' | 'push'>;
+  /** paid back to the player when it settled or was cashed out */
+  paid: Micros;
+  createdAt: number;
+  settledAt?: number;
+}
 
 export class PlatformError extends Error {
   constructor(

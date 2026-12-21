@@ -54,6 +54,7 @@ export const SORT_KEY: { [K in Coll]: keyof Collections[K] & string } = {
   chatLines: 'at',
   raffles: 'drawAt',
   raffleEntries: 'at',
+  sportsBets: 'createdAt',
 };
 
 /**

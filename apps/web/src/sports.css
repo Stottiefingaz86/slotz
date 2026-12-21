@@ -2144,3 +2144,19 @@ body.rail .sb-nsub { display: none; }
 .lg-b small .lg-sbc.live { color: #ff7a7b; }
 .lg-b small .lg-sbc.live > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: sb-beat 1.6s ease-in-out infinite; }
 .sb-exitd { height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.06); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; } .sb-exitd:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+/* the game page: Same game parlays now sit under the markets */
+.sb-evm > .sb-ms + .sb-sgps { margin-top: 28px; }
+/* market tabs: arrows on desktop, like the sports rail */
+.sb-evw { position: relative; }
+.sb-evw .sb-sra { margin-top: -18px; }
+.sb-evw .sb-sra.l { left: -4px; }
+.sb-evw .sb-sra.r { right: -4px; }
+@media (hover: hover) and (min-width: 768px) { .sb-evw.can-l .sb-sra.l, .sb-evw.can-r .sb-sra.r { display: grid; } }
+/* mini cards: the header reads as a link: the whole card lifts, the arrow gets a chip and nudges */
+.sb-mini { transition: transform .2s cubic-bezier(.2, .8, .2, 1), background-color .2s; }
+.sb-mini:hover { transform: translateY(-3px); }
+.sb-mm { border-radius: 8px; outline: 0; }
+.sb-mm:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+.sb-mm .ic { flex: none; width: 24px; height: 24px; padding: 5px; border-radius: 999px; transition: background-color .15s, transform .2s, color .15s; }
+.sb-mm:hover .ic, .sb-mini:hover .sb-mm .ic { background: rgba(255, 255, 255, .1); color: var(--text); transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) { .sb-mini:hover { transform: none; } }

@@ -4,6 +4,7 @@
  * is connected) and refresh in place while a sports page is open.
  */
 import { flagSvg } from './flags';
+import { BOOST_AT, BOOST_MIN, SGP_CUT, boostFor, cashValueOf, decOf, groupDec, groupsOf, legsDec } from '../../../packages/platform/src/sportsPricing.js';
 import { LEAGUES, SPORTS, SimFeed, settlePick, type FeedBoost, type FeedDetail, type FeedFixture, type FeedFuture, type FeedHistory, type FeedMarket, type FeedOutcome } from '../../../packages/platform/src/sportsSim.js';
 
 /** a server without the sportsbook (an older local preview): the same simulation runs here in the page */
@@ -254,7 +255,7 @@ function repriceSlip() {
     paintSlip();
   }
 }
-const dec = (p: number) => (p > 0 ? 1 + p / 100 : 1 + 100 / -p);
+const dec = decOf;
 const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 let bs: HTMLElement | null = null;
@@ -414,20 +415,7 @@ function clashNote() {
   return `${list} can't go in one parlay. Each goes as a single bet.`;
 }
 /** Parlay Boost: three or more legs at -200 or longer lift the winnings, up to half as much again at twelve */
-const BOOST_AT: [number, number][] = [[3, 1.05], [4, 1.1], [5, 1.15], [6, 1.2], [7, 1.25], [8, 1.3], [9, 1.35], [10, 1.4], [11, 1.45], [12, 1.5]];
-const BOOST_MIN = -200;
 const boostLegs = () => slip.filter((p) => p.price >= BOOST_MIN).length;
-const boostFor = (n: number) => [...BOOST_AT].reverse().find(([k]) => n >= k)?.[1] ?? 1;
-/** picks from one game, priced together: they're linked (a favourite winning and covering go hand in hand), so the
- * book takes a little off each extra leg instead of multiplying them straight */
-const SGP_CUT = 0.93;
-function groupsOf(ps: Pick[]) {
-  const by = new Map<string, Pick[]>();
-  for (const p of ps) by.set(p.fid, [...(by.get(p.fid) ?? []), p]);
-  return [...by.values()];
-}
-const groupDec = (g: Pick[]) => (g.length === 1 ? dec(g[0]!.price) : Math.max(1.01, g.reduce((a, p) => a * dec(p.price), 1) * SGP_CUT ** (g.length - 1)));
-const legsDec = (ps: Pick[]) => groupsOf(ps).reduce((a, g) => a * groupDec(g), 1);
 const rawParlay = () => legsDec(slip);
 function parlayDec() {
   const d = rawParlay();
@@ -1801,7 +1789,7 @@ const fixtureNow = (fid: string) => {
 /** what the book pays to settle an open bet now: each leg still to play at its price's chance, a little held back */
 function cashValue(b: Bet): number | null {
   if (b.status !== 'open') return null;
-  let p = 1;
+  const now: number[] = [];
   for (const l of b.legs) {
     const r = b.results[l.key];
     if (r === 'lost') return null;
@@ -1810,9 +1798,9 @@ function cashValue(b: Bet): number | null {
     const m = f?.markets.find((x) => x.id === l.mid);
     const o = m?.outcomes.find((x) => x.id === `${l.mid}:${l.side}`);
     if (!f || !m || !o || m.suspended || f.status === 'final') return null;
-    p *= 1 / dec(o.price);
+    now.push(o.price);
   }
-  return Math.max(0.01, Math.round(b.stake * b.dec * p * 0.95 * 100) / 100);
+  return cashValueOf(b.stake, b.dec, now);
 }
 /** a bet's number: eight digits, the same everywhere it shows */
 const betNo = (b: { id: string }) => String(10_000_000 + (hashStr(b.id) % 90_000_000));
@@ -1984,6 +1972,8 @@ let evGroup = 'all';
 function tabEdges(n: HTMLElement) {
   n.classList.toggle('more-l', n.scrollLeft > 2);
   n.classList.toggle('more-r', n.scrollLeft + n.clientWidth < n.scrollWidth - 2);
+  n.parentElement?.classList.toggle('can-l', n.scrollLeft > 2);
+  n.parentElement?.classList.toggle('can-r', n.scrollLeft + n.clientWidth < n.scrollWidth - 2);
 }
 let tabsWired = false;
 function wireTabs() {
@@ -2126,7 +2116,7 @@ function eventPage(id: string) {
   const markets = f.status === 'final'
     ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
     : g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${marketsHtml(f, x.markets)}`).join('') : marketsHtml(f, g.markets);
-  const pills = groups.length > 1 && f.status !== 'final' ? `<nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${x.markets.length}</small></button>`).join('')}</nav>` : '';
+  const pills = groups.length > 1 && f.status !== 'final' ? `<div class="sb-evw"><button type="button" class="sb-sra l" data-sb-ts="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${x.markets.length}</small></button>`).join('')}</nav><button type="button" class="sb-sra r" data-sb-ts="1" aria-label="Scroll right">${c.svg('chev')}</button></div>` : '';
   const us = usStyle(f);
   const [l, r] = us ? [f.away, f.home] : [f.home, f.away];
   // who wins: one bar split by each side's chance (and the draw)
@@ -2149,9 +2139,9 @@ function eventPage(id: string) {
       <div class="sb-evm">
         ${scoreboard(f)}
         ${chanceCard(f, ev?.history)}
-        ${sgpIdeas(f)}
         ${pills}
         <div class="sb-ms" data-sb-markets>${markets}</div>
+        ${sgpIdeas(f)}
       </div>
       <aside class="sb-rail" data-sb-evrail>${accify(trackerCard(f, d), 'trk')}${accify(who, 'who')}${accify(form, 'form')}${accify(h2h, 'h2h')}${accify(stats, 'stats')}${accify(moreHtml, 'more')}</aside>
     </div>`;
@@ -2698,6 +2688,13 @@ export function initSports(ctx: SportsCtx) {
       heroAt += Number(hb.dataset.sbHero);
       const card = root?.querySelector('[data-sb-hero-card]');
       if (card) card.outerHTML = heroCard(...heroScope);
+      return;
+    }
+    const ts = t.closest<HTMLElement>('[data-sb-ts]');
+    if (ts) {
+      e.preventDefault();
+      const n = ts.parentElement!.querySelector<HTMLElement>('.sb-evv')!;
+      n.scrollBy({ left: Number(ts.dataset.sbTs) * n.clientWidth * 0.6, behavior: 'smooth' });
       return;
     }
     const rs = t.closest<HTMLElement>('[data-sb-rs]');
