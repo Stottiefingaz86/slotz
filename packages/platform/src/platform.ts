@@ -11326,7 +11326,7 @@ export class Platform {
    * Sent from the back office (Marketing → What's new), never on its own.
    */
   static readonly FEATURES: Record<string, { title: string; body: string; link: string; template: string }> = {
-    'bet-stacks': { title: 'New: Bet Stacks', body: 'Picks made for you, boosted for 20 seconds, with free bets on our games in the stack. Open it from the menu.', link: 'view:betstacks', template: 'feature-bet-stacks' },
+    'bet-stacks': { title: 'New: Bet Stacks', body: 'Picks made for you, boosted for 12 seconds, with free bets on our games in the stack. Open it from the menu.', link: 'view:betstacks', template: 'feature-bet-stacks' },
   };
   private async featureLog(): Promise<{ id: string; toldAt?: number; emailedAt?: number; emailed?: number; skipped?: number }[]> {
     return ((await this.store.get('heads', 'features')) as { list?: never[] } | undefined)?.list ?? [];

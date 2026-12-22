@@ -251,9 +251,9 @@ export const EMAILS: EmailDef[] = [
   // ------------------------------------------------------------------ new features
   {
     id: 'feature-bet-stacks', group: 'New games', name: 'New feature: Bet Stacks', when: 'Sent from Marketing → What’s new, to everyone who takes Tips and news emails', cat: 'news', hero: 'art/banners/bet-stacks-news.jpg', sticker: 'New feature',
-    subject: 'New on Raw Casino: Bet Stacks', preheader: 'Picks made for you, boosted for 20 seconds.', heading: 'Meet Bet Stacks',
-    body: 'A stack of picks made for you, from the teams, leagues and sports you bet on.\n\n- ⚡ **Boosted for 20 seconds**: each pick pays 15% more on its winnings while its timer runs\n- 👉 **Swipe to skip**, tap Add to put it in your bet slip\n- 🎰 **Free bets on our games** turn up in the stack too: claim them and play them from Rewards\n\nYou’ll find Bet Stacks in the menu under Rewards.',
-    rows: [['Boost', '+15% on winnings'], ['Timer', '20 seconds a pick']], cta: 'Open Bet Stacks', link: 'sports', sample: {},
+    subject: 'New on Raw Casino: Bet Stacks', preheader: 'Picks made for you, boosted for 12 seconds.', heading: 'Meet Bet Stacks',
+    body: 'A stack of picks made for you, from the teams, leagues and sports you bet on.\n\n- ⚡ **Boosted for 12 seconds**: each pick pays 15% more on its winnings while its timer runs\n- 👉 **Swipe to skip**, tap Add to put it in your bet slip\n- 🎰 **Free bets on our games** turn up in the stack too: claim them and play them from Rewards\n\nYou’ll find Bet Stacks in the menu under Rewards.',
+    rows: [['Boost', '+15% on winnings'], ['Timer', '12 seconds a pick']], cta: 'Open Bet Stacks', link: 'sports', sample: {},
   },
   // ------------------------------------------------------------------ the first week
   {

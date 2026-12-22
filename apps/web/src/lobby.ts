@@ -1878,7 +1878,7 @@ const PROMOS: Promo[] = [
     ends: 'week',
     get go() { return `data-play="${gotwId()}"`; },
   },
-  { id: 'betstacks', title: 'Bet Stacks', sub: 'Picks made for you, boosted for 20 seconds, with free bets on our games', art: 'art/banners/bet-stacks-news.jpg', pos: '50% 50%', ends: 'always', go: 'data-sb-stack' },
+  { id: 'betstacks', title: 'Bet Stacks', sub: 'Picks made for you, boosted for 12 seconds, with free bets on our games', art: 'art/banners/bet-stacks-news.jpg', pos: '50% 50%', ends: 'always', go: 'data-sb-stack' },
   { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'art/banners/missions.jpg?v=2', ends: 'week', go: 'data-missions' },
   { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'art/banners/vip-match.jpg?v=2', ends: 'always', go: 'data-view="vip"' },
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'art/banners/packs.jpg', ends: 'always', go: 'data-view="packs"' },
@@ -2707,7 +2707,7 @@ function welcomeBanner(b: Banner): Banner {
 /** the Bet Stacks banner, first on Home and on Sports (whatever banners the back office has set): it opens the stack */
 const betStacksBanner = () => `<article class="gbn-card gbn-own gbn-bs" data-sb-stack tabindex="0" aria-label="Bet Stacks">
     <span class="gbn-bsw" data-bst>${bsWall()}</span><i class="gbn-bsv" aria-hidden="true"></i>
-    <div class="gbn-copy"><span class="gbn-badge k-new">${svg('new')}New</span><h3 class="gbn-bsh">${betStacksIcon('gbn-bsl', true)}Bet Stacks</h3><p>Picks made for you, boosted for 20 seconds</p><span class="gbn-cta">Open Bet Stacks</span></div></article>`;
+    <div class="gbn-copy"><span class="gbn-badge k-new">${svg('new')}New</span><h3 class="gbn-bsh">${betStacksIcon('gbn-bsl', true)}Bet Stacks</h3><p>Picks made for you, boosted for 12 seconds</p><span class="gbn-cta">Open Bet Stacks</span></div></article>`;
 /** the Bet Stacks banner's picture: the maintenance page's drifting wall, team badges (real logos once the board is in)
  *  in some columns and the casino games a stack offers free bets on in the others */
 function bsWall() {
@@ -4009,7 +4009,7 @@ let newsShown = '';
 /** announcements that ship with the site: shown once to everyone after the release that adds them (on top of the
  *  back office's own; one there with the same id replaces it) */
 const BUILT_IN_NEWS: NonNullable<Content['news']> = [
-  { id: 'bet-stacks-launch', on: true, title: 'New: Bet Stacks', body: 'A stack of picks made for you, from the teams and leagues you bet on. Each one is boosted for 20 seconds: add it or swipe it away. There are free bets on our games in there too.', image: 'art/banners/bet-stacks-news.jpg', cta: 'Open Bet Stacks', link: 'view:betstacks', audience: 'all', at: Date.UTC(2026, 11, 23, 9) },
+  { id: 'bet-stacks-launch', on: true, title: 'New: Bet Stacks', body: 'A stack of picks made for you, from the teams and leagues you bet on. Each one is boosted for 12 seconds: add it or swipe it away. There are free bets on our games in there too.', image: 'art/banners/bet-stacks-news.jpg', cta: 'Open Bet Stacks', link: 'view:betstacks', audience: 'all', at: Date.UTC(2026, 11, 23, 9) },
 ];
 function nextNews(force?: string) {
   const own = content.news ?? [];

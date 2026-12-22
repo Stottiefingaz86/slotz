@@ -2961,6 +2961,8 @@ function casinoCard(k: StackCasino, i: number, n: number) {
   </article>`;
 }
 /** Bet Stacks from the menu: picks from what they bet on, with casino cards (free bets on an original) mixed in */
+/** the server answered that it has no Bet Stacks: the stack runs as the preview (nothing real is placed or given) */
+let stackPreview = false;
 export async function openBetStack() {
   let picks: Swipe[] = [];
   let casino: StackCasino[] = [];
@@ -2971,10 +2973,15 @@ export async function openBetStack() {
       picks = r.picks;
       casino = r.casino;
       casinoFirst = !!r.casinoFirst;
+      stackPreview = false;
     } catch (e) {
-      return c.toast(e instanceof Error ? e.message : 'Bet Stacks didn’t load. Try again', 'warn');
+      // a server without Bet Stacks yet (an older build): the preview stack, so it can still be tried
+      if (!/betStack|unknown|not found|no such/i.test(e instanceof Error ? e.message : '')) return c.toast(e instanceof Error ? e.message : 'Bet Stacks didn’t load. Try again', 'warn');
+      stackPreview = true;
+      c.toast('This server doesn’t have Bet Stacks yet, so this is the preview: nothing you place or claim here is real.', 'info', { title: 'Preview' });
     }
-  } else {
+  }
+  if (!realMode() || stackPreview) {
     picks = localStack();
     // the preview: two of the originals, with an offer unless they've had one on that game here
     const had = new Set<string>(JSON.parse(localStorage.getItem('smr.sb.stackHad') ?? '[]') as string[]);
@@ -3031,7 +3038,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   type Off = { id: string; price: number; was: number; boost: number; expiresAt: number; secs: number; maxStake?: number };
   const offs = new Map<number, Off | null>();
   let raf = 0;
-  const local = !realMode();
+  const local = !realMode() || stackPreview;
   const { panel, close } = c.modal(`<div class="sw-deck" data-sw-deck>${deck.map((w, i) => swipeCard(w, i, deck.length)).join('')}
       <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
@@ -3274,7 +3281,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     if (btn) btn.disabled = true;
     try {
       let bet: Bet;
-      if (realMode()) {
+      if (!local) {
         const why = limitProblem([{ legs: [pick], stake }]);
         if (why) return void c.toast(why, 'info');
         if (boosted && boosted.id !== 'local') await c.call('sportsOfferAccept', { id: boosted.id });
@@ -3291,7 +3298,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
         pbal -= stake;
       }
       bets = [bet, ...bets];
-      if (!realMode()) saveWallet();
+      if (local) saveWallet();
       noteLocalBets([bet]);
       added++;
       // the ticket says it's placed; Next moves on
@@ -4973,22 +4980,28 @@ export function homeMix(kind: 'events' | 'parlays'): string {
   return [...firsts, ...all.filter((p) => !firsts.includes(p))].slice(0, 8).map(parlayCard).join('');
 }
 /** the Sports theme card's picture: three games as little cards, each side's badge */
-/** the Sports theme card's wall: NFL and Premier League badges, mixed. Real logos where the board has the team's
- *  games (the live feed brings them); our own drawn badges (colours and initials) for the rest */
+/** the Sports theme card's wall and the Bet Stacks banner: real team logos from the live feed, leagues mixed */
+const BIG_LEAGUES = new Set(['nfl', 'nba', 'epl', 'laliga', 'seriea', 'bundesliga', 'ucl', 'nhl', 'mlb', 'ligue1', 'euroleague']);
 export function themeBadges(): string[] {
-  const onBoard = new Map<string, FeedFixture['home']>();
-  for (const f of board?.fixtures ?? []) if (f.league === 'nfl' || f.league === 'epl') for (const t of [f.home, f.away]) onBoard.set(t.name, t);
-  const of = (id: string) => (LEAGUES.find((l) => l.id === id)?.teams ?? []).map((t) => onBoard.get(t.name) ?? ({ id: t.id, name: t.name, short: t.short, abbr: t.abbr, color: t.color } as FeedFixture['home']));
-  // the board's own (logos) first, then the rest of each league
-  const nfl = [...[...onBoard.values()].filter((t) => of('nfl').some((x) => x.name === t.name)), ...of('nfl')];
-  const epl = [...[...onBoard.values()].filter((t) => of('epl').some((x) => x.name === t.name)), ...of('epl')];
+  // only teams the live feed has a logo for (OpticOdds), taking turns across leagues so the wall is mixed
+  const by = new Map<string, FeedFixture['home'][]>();
   const seen = new Set<string>();
+  for (const f of board?.fixtures ?? []) for (const t of [f.home, f.away]) {
+    if (!t.logo || seen.has(t.logo)) continue;
+    seen.add(t.logo);
+    by.set(f.league, [...(by.get(f.league) ?? []), t]);
+  }
+  // the big leagues lead
+  const order = [...by.keys()].sort((a, b) => Number(BIG_LEAGUES.has(b)) - Number(BIG_LEAGUES.has(a)) || (by.get(b)!.length - by.get(a)!.length));
   const out: string[] = [];
-  for (let i = 0; out.length < 32 && (i < nfl.length || i < epl.length); i++)
-    for (const t of [nfl[i], epl[i]]) if (t && !seen.has(t.name)) {
-      seen.add(t.name);
-      out.push(badge(t, 'xl'));
+  for (let i = 0; out.length < 32; i++) {
+    let any = false;
+    for (const l of order) {
+      const t = by.get(l)![i];
+      if (t && out.length < 32) (out.push(badge(t, 'xl')), (any = true));
     }
+    if (!any) break;
+  }
   return out;
 }
 export function homeFan(): string {
