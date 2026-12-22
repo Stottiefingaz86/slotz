@@ -233,7 +233,7 @@ const coinTags = (tags: readonly string[]) => {
 };
 
 /** Originals where a free bet works: one bet settles the round */
-export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch', 'crash', 'chicken', 'coinflip'];
+export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch', 'crash', 'chicken', 'coinflip', 'blackjack'];
 export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary', 'reminders', 'sports'] as const;
 
 const RGS_EVENTS = ['round.settled', 'round.resolved', 'win.big', 'freerounds.granted', 'freerounds.used', 'freerounds.completed', 'freerounds.expired', 'freerounds.cancelled', 'payment.review'];
@@ -3180,6 +3180,94 @@ export class Platform {
     if (!o.acceptedAt && this.now() > o.expiresAt + 1500) throw new PlatformError('BAD_REQUEST', 'Too late: that boost has gone');
     if (!o.acceptedAt) this.offers.set(o.id, { ...o, acceptedAt: this.now(), until: this.now() + 15 * 60_000 });
     return { ok: true as const, price: o.price, until: this.offers.get(o.id)!.until };
+  }
+  /**
+   * Bet Stacks: a stack of picks made from what this player bets on (the teams they back first, then their leagues,
+   * then their sports; the big games for someone new), with casino cards mixed in: free bets on an original, to try
+   * the casino. A casino card is offered here and claimed once; a player can claim one a day.
+   */
+  private stackCards = new Map<string, { id: string; pid: string; gameId: string; count: number; bet: Micros; currency: string; until: number }>();
+  async betStack(operatorId: string, externalId: string) {
+    const pid = `${operatorId}:${externalId}`;
+    const p = await this.player(pid).catch(() => undefined);
+    const fixtures = (await this.sportsBoard()).fixtures.filter((f) => f.status !== 'final' && f.markets.some((m) => (m.id === 'ml' || m.id === '1x2') && !m.suspended));
+    // what they bet on: teams (from each leg's game), leagues and sports, the recent ones weighing more
+    const team = new Map<string, number>(), league = new Map<string, number>(), sport = new Map<string, number>();
+    const mine = p ? ((await this.store.list('sportsBets', { where: { playerId: pid } as Partial<SportsBet>, desc: true, limit: 200 })) as SportsBet[]) : [];
+    const byId = new Map(fixtures.map((f) => [f.id, f]));
+    mine.forEach((b, i) => {
+      const w = i < 20 ? 2 : 1;
+      for (const l of b.legs) {
+        sport.set(l.sport, (sport.get(l.sport) ?? 0) + w);
+        const f = byId.get(l.fid);
+        if (f) league.set(f.league, (league.get(f.league) ?? 0) + w);
+        // the team they backed: the side they picked on a moneyline or spread, else both teams of the game
+        const names = f ? (l.side === 'home' || l.side === 'h' ? [f.home.name] : l.side === 'away' || l.side === 'a' ? [f.away.name] : [f.home.name, f.away.name]) : l.match.split(/\s+(?:@|v|vs\.?)\s+/);
+        for (const n of names) team.set(n, (team.get(n) ?? 0) + w);
+      }
+    });
+    const picks: { fid: string; mid: string; oid: string; why: string }[] = [];
+    const scored = fixtures.map((f) => {
+      const t = Math.max(team.get(f.home.name) ?? 0, team.get(f.away.name) ?? 0);
+      return { f, t, score: t * 6 + (league.get(f.league) ?? 0) * 2 + (sport.get(f.sport) ?? 0) + (f.status === 'live' ? 1.5 : 0) + (mine.length ? 0 : f.markets.length / 10) };
+    }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.f.start - b.f.start);
+    for (const { f, t } of scored) {
+      if (picks.length >= 10) break;
+      const m = f.markets.find((x) => (x.id === 'ml' || x.id === '1x2') && !x.suspended)!;
+      // their team when they back one in this game, else the favourite
+      const backed = t ? ((team.get(f.home.name) ?? 0) >= (team.get(f.away.name) ?? 0) ? 'h' : 'a') : '';
+      const o = (backed && m.outcomes.find((x) => x.id.endsWith(':' + backed))) || [...m.outcomes].sort((a, b) => decOf(a.price) - decOf(b.price))[0]!;
+      picks.push({ fid: f.id, mid: m.id, oid: o.id, why: t ? 'Your team' : league.has(f.league) ? 'Your league' : sport.has(f.sport) ? 'Your sport' : 'Popular' });
+    }
+    // casino cards: free bets on an original, for signed-in players who haven't had today's
+    // a game they've had Bet Stacks free bets on comes back as just the game (Play), with no offer
+    const casino: { id?: string; gameId: string; name: string; count?: number; bet?: number; currency?: string; claimed?: boolean }[] = [];
+    if (p?.email) {
+      const cfg = (await this.settings()).betStacks ?? {};
+      const ids = cfg.games?.length ? cfg.games : ['coinflip', 'roulette', 'blackjack'];
+      const op = await this.operator(operatorId);
+      const games = (await Promise.all(ids.map((id) => this.store.get('games', id)))).filter((g): g is NonNullable<typeof g> => !!g && g.status !== 'disabled' && this.gameCfg(op, g).enabled && FREE_BET_MECHANICS.includes(g.mechanic));
+      const today = await this.stackClaimsToday(pid);
+      const had = new Set(((await this.store.list('freeRounds', { where: { playerId: pid, campaignId: 'bet-stacks' } as Partial<FreeRoundGrant>, limit: 200 })) as FreeRoundGrant[]).flatMap((g) => g.gameIds));
+      const fx = (await this.settings()).fxToUsd[p.currency] ?? 1;
+      // limits are kept in micro-dollars
+      const betUsd = Math.min(Math.max(cfg.freeBetUsd ?? 0.2, op.limits.minBet / MICRO), op.limits.maxBet / MICRO);
+      const bet = Math.round((betUsd / fx) * MICRO);
+      const now = this.now();
+      for (const [k, v] of this.stackCards) if (v.until < now) this.stackCards.delete(k);
+      // two of the games, picked at random
+      for (const g of [...games].sort(() => Math.random() - 0.5).slice(0, Math.min(2, games.length))) {
+        if (had.has(g.id)) {
+          casino.push({ gameId: g.id, name: g.name });
+          continue;
+        }
+        const id = 'sc_' + randomHex(8);
+        const count = cfg.count ?? 10;
+        this.stackCards.set(id, { id, pid, gameId: g.id, count, bet, currency: p.currency, until: now + 30 * 60_000 });
+        casino.push({ id, gameId: g.id, name: g.name, count, bet, currency: p.currency, ...(today >= (cfg.perDay ?? 1) ? { claimed: true } : {}) });
+      }
+    }
+    return { picks, casino };
+  }
+  private async stackClaimsToday(pid: string) {
+    const since = this.now() - DAY;
+    const rows = (await this.store.list('freeRounds', { where: { playerId: pid, campaignId: 'bet-stacks' } as Partial<FreeRoundGrant>, desc: true, limit: 20 })) as FreeRoundGrant[];
+    return rows.filter((g) => g.createdAt >= since).length;
+  }
+  async betStackClaim(operatorId: string, externalId: string, id: string) {
+    const pid = `${operatorId}:${externalId}`;
+    const c = this.stackCards.get(String(id));
+    if (!c || c.pid !== pid || c.until < this.now()) throw new PlatformError('NOT_FOUND', 'That offer has gone. Open Bet Stacks again for a new one');
+    const p = await this.player(pid);
+    if (!p.email) throw new PlatformError('UNAUTHORIZED', 'Sign in to claim');
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    const cfg = (await this.settings()).betStacks ?? {};
+    if (((await this.store.list('freeRounds', { where: { playerId: pid, campaignId: 'bet-stacks' } as Partial<FreeRoundGrant>, limit: 200 })) as FreeRoundGrant[]).some((g) => g.gameIds.includes(c.gameId)))
+      throw new PlatformError('BAD_REQUEST', 'You’ve had your free bets on this game');
+    if ((await this.stackClaimsToday(pid)) >= (cfg.perDay ?? 1)) throw new PlatformError('LIMIT_EXCEEDED', 'You’ve had today’s free bets from Bet Stacks. More tomorrow');
+    this.stackCards.delete(c.id);
+    const g = await this.grantFreeRounds(operatorId, { playerId: externalId, campaignId: 'bet-stacks', gameIds: [c.gameId], currency: c.currency, bet: c.bet, count: c.count, expiresInDays: 7 }, 'bet-stacks');
+    return { ok: true as const, grantId: g.id, gameId: c.gameId, count: g.total, bet: g.bet, expiresAt: g.expiresAt };
   }
   /** what one player may do on the sportsbook: the house rules narrowed by their own limits (amounts in USD) */
   async sportsLimitsOf(p: Player) {
@@ -8108,6 +8196,8 @@ export class Platform {
     return {
       roundId: b.roundId, nonce: b.nonce, serverSeedHash: b.serverSeedHash, clientSeed: b.clientSeed,
       ...bjPublic(g),
+      // a free bet hand: hit or stand only (doubling, splitting and insurance would need money of the player's own)
+      ...(b.free ? { free: true, actions: done ? [] : legalActions(g).filter((x) => actionCost(g, x) === 0) } : {}),
       status: done ? 'done' : 'open',
       log: done ? g.log : undefined,
       ...extra,
@@ -8150,7 +8240,7 @@ export class Platform {
     }
   }
 
-  async bjStart(token: string, req: { bet: Micros; pp?: Micros; t21?: Micros }) {
+  async bjStart(token: string, req: { bet: Micros; pp?: Micros; t21?: Micros; freeRoundId?: string }) {
     const { s, game } = await this.bjSession(token);
     if (s.blackjack && s.blackjack.game.phase !== 'done') throw new PlatformError('BAD_REQUEST', 'a hand is already in progress');
     const op = await this.operator(s.operatorId);
@@ -8159,12 +8249,15 @@ export class Platform {
     if (game.status === 'disabled' || !cfg.enabled) throw new PlatformError('GAME_DISABLED');
     const p = await this.player(s.playerId);
     if (p.blocked && s.mode === 'real') throw new PlatformError('PLAYER_BLOCKED');
-    const bet = Math.round(req.bet);
-    const pp = Math.max(0, Math.round(req.pp ?? 0));
-    const t21 = Math.max(0, Math.round(req.t21 ?? 0));
+    // a free bet: the hand is played at the free bet's value, with no side bets (and no doubling or splitting, see bjAct)
+    if (req.freeRoundId && s.mode !== 'real') throw new PlatformError('BAD_REQUEST', 'free bets are for real-money play');
+    const named = req.freeRoundId ? await this.store.get('freeRounds', req.freeRoundId) : undefined;
+    const bet = named ? named.bet : Math.round(req.bet);
+    const pp = named ? 0 : Math.max(0, Math.round(req.pp ?? 0));
+    const t21 = named ? 0 : Math.max(0, Math.round(req.t21 ?? 0));
     const fx = (await this.settings()).fxToUsd[s.currency] ?? 1;
     const inLimits = (v: number) => v * fx >= op.limits.minBet * 0.98 && v * fx <= op.limits.maxBet * 1.02;
-    if (!(bet > 0) || !inLimits(bet)) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
+    if (!(bet > 0) || (!named && !inLimits(bet))) throw new PlatformError('LIMIT_EXCEEDED', 'bet outside limits');
     if ((pp > 0 && (pp > bet || !inLimits(pp))) || (t21 > 0 && (t21 > bet || !inLimits(t21)))) throw new PlatformError('LIMIT_EXCEEDED', 'a side bet can be up to the main bet');
     // the most this hand could pay must fit under the operator's max win
     const cap = await this.winCap(op, game, bet, s.currency);
@@ -8183,6 +8276,7 @@ export class Platform {
     };
     await this.store.put('rounds', round);
     let balance: Micros;
+    let free: string | undefined;
     if (s.mode === 'fun') {
       if (s.funBalance! < stake) {
         await this.store.put('rounds', { ...round, status: 'failed', error: 'INSUFFICIENT_FUNDS' });
@@ -8191,6 +8285,12 @@ export class Platform {
       s.funBalance = s.funBalance! - stake;
       balance = s.funBalance;
     } else {
+      const fb = await this.takeFreeBet(p, s, game.id, bet, req.freeRoundId);
+      if (fb) {
+        round.freeRound = { grantId: fb.id, campaignId: fb.campaignId };
+        free = fb.id;
+        balance = await this.wallet(op).balance(op, p, s.currency);
+      } else {
       const call: WalletCall = { txId: `${round.id}:bet`, roundId: round.id, gameId: game.id, sessionId: s.id, currency: s.currency, amount: stake, type: 'bet' };
       try {
         balance = await this.betDebit(op, p, call);
@@ -8201,11 +8301,12 @@ export class Platform {
         await this.store.put('rounds', { ...round, status: 'failed', error: code });
         throw e;
       }
+      }
     }
     round.status = 'debited';
     await this.store.put('rounds', round);
     const g = bjDeal(shoe, bet, pp, t21);
-    s.blackjack = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, shoe, pp, t21, game: g, debits: 0 };
+    s.blackjack = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, shoe, pp, t21, game: g, debits: 0, ...(free ? { free } : {}) };
     await this.store.put('sessions', s);
     if (g.phase === 'done') balance = await this.bjSettle(s);
     return this.bjView(s.blackjack, { balance });
@@ -8217,6 +8318,7 @@ export class Platform {
     if (!b || b.game.phase === 'done') throw new PlatformError('BAD_REQUEST', 'no hand in progress');
     if (!legalActions(b.game).includes(action)) throw new PlatformError('BAD_REQUEST', `${action} is not allowed now`);
     const cost = actionCost(b.game, action);
+    if (b.free && cost > 0) throw new PlatformError('BAD_REQUEST', 'A free bet hand is hit or stand');
     let balance: Micros | undefined;
     if (cost > 0) {
       const n = b.game.actions.filter((a) => a === action).length;
@@ -8272,6 +8374,7 @@ export class Platform {
     } else {
       balance = await this.crashBalance(s);
     }
+    if (b.free) await this.freeBetWon(b.free, win);
     round.status = 'closed';
     round.closedAt = this.now();
     await this.store.put('rounds', round);

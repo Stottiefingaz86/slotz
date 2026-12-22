@@ -177,6 +177,8 @@ const CUSTOM: Record<string, string> = {
   // a card standing in front of another, a heart cut through it
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
+  // Bet Stacks: a ticket on top of two more, their edges showing below
+  stack: '<path fill="currentColor" d="M5 3.5h14A2 2 0 0 1 21 5.5v1.6a1.9 1.9 0 0 0 0 3.8v1.6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.6a1.9 1.9 0 0 0 0-3.8V5.5a2 2 0 0 1 2-2Z"/><path fill="currentColor" opacity=".6" d="M5.2 16.4h13.6a.9.9 0 0 1 0 1.8H5.2a.9.9 0 0 1 0-1.8Z"/><path fill="currentColor" opacity=".35" d="M6.6 19.8h10.8a.9.9 0 0 1 0 1.8H6.6a.9.9 0 0 1 0-1.8Z"/>',
   // a raffle ticket: notched either side, a star cut through it, a perforated stub
   ticket: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v2.2a2.3 2.3 0 0 0 0 4.6v2.2a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-2.2a2.3 2.3 0 0 0 0-4.6V7.5A2.5 2.5 0 0 1 4.5 5Zm4.8 4 .82 2.17 2.32.11-1.81 1.45.61 2.24-1.94-1.27-1.94 1.27.61-2.24-1.81-1.45 2.32-.11L9.3 9Zm6.2-1.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Z"/>',
   // the menu: a side panel (the drawer it opens)
@@ -690,6 +692,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       sbOpen() ? { label: 'Sports', icon: 'sports', view: 'sports', chev: true } : { label: 'Sports', icon: 'sports', view: 'sports', tag: 'Soon' },
       { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
+      { label: 'Bet Stacks', icon: 'stack', act: 'sb-stack' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
       { label: 'Weekly Raffle', icon: 'ticket', view: 'raffle' },
@@ -6807,6 +6810,10 @@ async function boot() {
   checkInOnLoad();
   initSports({
     storm: (el) => stormOn(el, HOLO_STORM),
+    gameArt: (id) => {
+      const g = byId(id);
+      return g ? { name: g.name, src: g.tile ?? g.thumb } : undefined;
+    },
     showing: () => isSports(state.view),
     // the casino Home's sports rows fill in once the board arrives
     boardChanged: () => fillHomeSports(),

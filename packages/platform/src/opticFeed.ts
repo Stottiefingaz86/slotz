@@ -110,12 +110,25 @@ function teamOf(c: Raw | undefined, sport: SportId, fallback: string): FeedTeam 
 }
 
 /** the clock in our words: Q3 8:42, P2, 62', Top 7, Round 2 */
-function clockOf(sport: SportId, ip: Raw | undefined) {
+/** college basketball is two halves, not four quarters */
+const HALVES = new Set(['ncaab', 'ncaaw']);
+function clockOf(sport: SportId, ip: Raw | undefined, league = '') {
   if (!ip) return 'Live';
   const per = String(ip.period ?? '').trim();
   const clk = String(ip.clock ?? '').trim();
   const n = Number(per);
-  if (sport === 'basketball' || sport === 'football') return /half/i.test(per + clk) ? 'Halftime' : `${n > 4 ? 'OT' : n ? `Q${n}` : per}${clk && /\d/.test(clk) ? ` ${clk}` : ''}`.trim() || 'Live';
+  // the clock at nothing: the period is over (between periods, the feed holds 0:00)
+  const zero = /^0?0:00(\.0+)?$/.test(clk);
+  if (sport === 'basketball' && HALVES.has(league)) {
+    if (/half/i.test(per + clk) || (n === 1 && zero)) return 'Halftime';
+    const p = n > 2 ? 'OT' : n ? `H${n}` : per;
+    return (zero ? `End ${p}` : `${p}${clk && /\d/.test(clk) ? ` ${clk}` : ''}`).trim() || 'Live';
+  }
+  if (sport === 'basketball' || sport === 'football') {
+    if (/half/i.test(per + clk) || (n === 2 && zero)) return 'Halftime';
+    const p = n > 4 ? 'OT' : n ? `Q${n}` : per;
+    return (zero ? `End ${p}` : `${p}${clk && /\d/.test(clk) ? ` ${clk}` : ''}`).trim() || 'Live';
+  }
   if (sport === 'hockey') return `${n > 3 ? 'OT' : n ? `P${n}` : per}${clk && /\d/.test(clk) ? ` ${clk}` : ''}`.trim() || 'Live';
   if (sport === 'baseball') return `${clk && !/\d/.test(clk) ? `${clk} ` : ''}${per || ''}`.trim() || 'Live';
   if (sport === 'soccer') return /half/i.test(per + clk) ? 'HT' : ip.time_min != null ? `${ip.time_min}'` : clk ? `${clk}'` : 'Live';
@@ -793,9 +806,10 @@ export class OpticFeed {
     const per = Number(ip?.period) || 0, n = PERIODS[sport] ?? 4;
     const f: FeedFixture = {
       id: String(r.id), sport, league: l.id, leagueName: l.name, start: Date.parse(r.start_date), status: st,
-      ...(st === 'live' ? { clock: clockOf(sport, ip), progress: Math.min(0.99, Math.max(0.02, per ? (per - 0.5) / n : 0.05)) } : st === 'final' ? { clock: 'Final' } : {}),
+      ...(st === 'live' ? { clock: clockOf(sport, ip, l.id), progress: Math.min(0.99, Math.max(0.02, per ? (per - 0.5) / (sport === 'basketball' && HALVES.has(l.id) ? 2 : n) : 0.05)) } : st === 'final' ? { clock: 'Final' } : {}),
       home, away, ...(score && st !== 'upcoming' ? { score } : {}),
-      chance: chance.length ? chance : st === 'final' && score ? (score.home > score.away ? [1, 0] : score.home < score.away ? [0, 1] : [0.5, 0.5]) : [0.5, 0.5],
+      // no prices right now (the books have pulled them): the last chance they gave, not a made-up 50-50
+      chance: chance.length ? chance : st === 'final' && score ? (score.home > score.away ? [1, 0] : score.home < score.away ? [0, 1] : [0.5, 0.5]) : (this.hist.get(String(r.id))?.at(-1)?.p ?? [0.5, 0.5]),
       markets: st === 'final' ? [] : board,
     };
     const h = this.hist.get(f.id);
@@ -865,7 +879,8 @@ export class OpticFeed {
   history(id: string): FeedHistory[] {
     const f = this.fixture(id);
     const h = [...(this.hist.get(id) ?? [])];
-    if (f) h.push({ t: this.now(), p: f.chance });
+    // now, but only from real prices: a game with none has no point to add (the chart would drop to a flat 50-50)
+    if (f && f.markets.some((m) => m.id === 'ml' || m.id === '1x2' || m.id === 'spread')) h.push({ t: this.now(), p: f.chance });
     if (h.length === 1) h.unshift({ t: this.now() - 6 * 3_600_000, p: h[0]!.p });
     return h;
   }

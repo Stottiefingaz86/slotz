@@ -2933,3 +2933,13 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 /* a swiped ticket travels across the whole screen: nothing round the deck clips it */
 .modal-panel.sw-panel { overflow: visible; }
 .sw-panel .sw-deck { overflow: visible; }
+/* Bet Stacks' casino card: the game's art across the header, like our banners, faded into the ticket */
+.sw-cas .sw-hero { min-height: 150px; background: #1c2126; }
+.sw-cas .sw-art { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 35%; pointer-events: none; }
+.sw-cas .sw-shade { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(28, 33, 38, .96) 0%, rgba(28, 33, 38, .82) 42%, rgba(28, 33, 38, .25) 100%), linear-gradient(0deg, #1c2126 0%, rgba(28, 33, 38, 0) 45%); }
+.sw-cas .sw-big b { font-size: 34px; }
+.sw-gt { display: block; width: 42px; height: 42px; border-radius: 11px; overflow: hidden; background: #262d34; }
+.sw-gt img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sw-cas.got .sw-yes { background: #2a3138; }
+.sw-cas.got .sw-yes:hover { background: #323a42; }
+.sw-cas .sw-yes[data-sw-play] { background: var(--acc); }

@@ -381,6 +381,8 @@ export interface BlackjackState {
   game: import('./blackjack.js').BjGame;
   /** wallet debits taken so far for this hand (doubles, split, insurance) */
   debits: number;
+  /** a free bet's grant, when the hand is one (hit or stand only) */
+  free?: string;
 }
 
 export interface ChickenState {
@@ -1266,6 +1268,8 @@ export interface Settings {
   /** staff requests waiting for a second person (balance changes from the set amount) */
   approvals?: { id: string; kind: 'adjust'; playerId: string; currency: string; amount: number; usd: number; reason: string; by: string; at: number }[];
   /** Sports: open to every player (else test accounts only), and the most one bet can pay */
+  /** Bet Stacks' casino cards: which originals, how many free bets, each worth (USD), and claims a day per player */
+  betStacks?: { games?: string[]; count?: number; freeBetUsd?: number; perDay?: number };
   sports?: { open?: boolean; maxPayoutUsd?: number; minStakeUsd?: number; maxStakeUsd?: number; limited?: string[]; offerBoost?: number; offerSecs?: number; offerMaxStakeUsd?: number };
   money?: { adjustApprovalUsd?: number; twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */

@@ -60,6 +60,8 @@ export interface SportsCtx {
   balanceChanged?: (o?: { hold?: boolean }) => void;
   /** the boost banners' storm (lightning over an element), from the lobby */
   storm?: (el: HTMLElement) => void;
+  /** a casino game's name and tile, for Bet Stacks' casino cards */
+  gameArt?: (id: string) => { name: string; src?: string } | undefined;
   /** is a Sports page the one on screen (the page area is shared with the casino) */
   showing?: () => boolean;
   /** the betslip's receipt is gone (closed, cleared or a new pick): rakeback held back for it can fly now */
@@ -952,6 +954,7 @@ export function navRows(current: string) {
     <button class="sn-row" data-sb-settings data-tip="Settings">${GEAR_SVG}<span class="sn-t">Settings</span></button>
     <div class="sn-label"><span>Top Sports</span></div>${sports}
     <div class="sn-label"><span>Rewards</span></div>
+    <button class="sn-row" data-sb-stack data-tip="Bet Stacks">${c.svg('stack')}<span class="sn-t">Bet Stacks</span></button>
     <button class="sn-row" data-view="packs" data-pk-sports data-tip="Booster Packs">${c.svg('buy')}<span class="sn-t">Booster Packs</span></button>
     <div class="sn-label"><span>A–Z</span></div>${az}`;
 }
@@ -990,6 +993,8 @@ function phaseOf(f: FeedFixture) {
   if (m) return `${ord(+m[1]!)} quarter`;
   m = /^P(\d)/.exec(ck);
   if (m) return `${ord(+m[1]!)} period`;
+  m = /^H(\d)/.exec(ck);
+  if (m) return `${ord(+m[1]!)} half`;
   if (f.sport === 'soccer') {
     if (ck === 'HT') return 'Half-time';
     const min = parseInt(ck, 10);
@@ -2804,7 +2809,9 @@ function paintPass() {
   }
 }
 // ------------------------------------------------------------------ Bet Stacks: a swipe deck of related bets
-type Swipe = { fid: string; mid: string; oid: string; why: string };
+/** a casino card in a stack: free bets on an original (id: the server's offer), or just the game when they've had them */
+type StackCasino = { id?: string; gameId: string; name: string; count?: number; bet?: number; currency?: string; claimed?: boolean; got?: boolean };
+type Swipe = { fid: string; mid: string; oid: string; why: string; casino?: StackCasino };
 /** bets related to the ones just placed: the same game's other markets, the same league's next games, the teams' next games */
 function relatedPicks(src: { fid: string; mid: string }[]): Swipe[] {
   const out: Swipe[] = [];
@@ -2854,6 +2861,7 @@ const SW_BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 
 /** one Bet Stacks card: the My Bets ticket (foil on hover, the perforation with its two bites), with a header in the
  *  style of the boost banners: the fire sticker, the storm, the price big and italic */
 function swipeCard(w: Swipe, i: number, n: number) {
+  if (w.casino) return casinoCard(w.casino, i, n);
   const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
   const m = f?.markets.find((x) => x.id === w.mid);
   const o = m?.outcomes.find((x) => x.id === w.oid);
@@ -2879,9 +2887,85 @@ function swipeCard(w: Swipe, i: number, n: number) {
     <i class="sw-stamp skip" aria-hidden="true">Skip</i>
   </article>`;
 }
+/** a casino card: the same ticket, its header the game's art like a banner; free bets to claim, or just the game */
+function casinoCard(k: StackCasino, i: number, n: number) {
+  const art = c.gameArt?.(k.gameId);
+  const name = art?.name ?? k.name;
+  const offer = !!(k.id && k.count && !k.claimed && !k.got);
+  const each = k.bet ? `$${(k.bet / 1e6).toFixed(2)}` : '';
+  const worth = k.bet && k.count ? `$${((k.bet * k.count) / 1e6).toFixed(2)}` : '';
+  const big = offer || k.got ? `${k.count} Free Bets` : name;
+  const leg = k.got ? `Yours for 7 days · ${each} each` : offer ? `${k.count} free bets · ${each} each · 7 days to play` : k.claimed ? 'Today’s free bets are claimed. More tomorrow' : 'From our Originals: provably fair';
+  const btn = offer
+    ? `<button type="button" class="sw-yes" data-sw-claim><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Claim free bets</button>`
+    : `<button type="button" class="sw-yes" data-play="${c.esc(k.gameId)}" data-sw-play>Play ${c.esc(name)}</button>`;
+  return `<article class="sw-card sw-cas wp sb-lit${k.got ? ' got' : ''}" data-sw="${i}" style="--i:${i}">
+    <div class="wp-top sw-hero" data-sw-hero>${art?.src ? `<img class="sw-art" src="${c.esc(art.src)}" alt="" draggable="false">` : ''}<i class="sw-shade" aria-hidden="true"></i><i class="tk4-sh" aria-hidden="true"></i>
+      <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
+        <span class="sw-big"><b class="${offer || k.got ? 'bs-foil' : ''}">${c.esc(big)}</b></span>
+        <span class="ob-sticker sw-stk">${SW_BOLT}<span>${k.got ? 'Claimed' : offer ? 'Casino · On us' : 'Casino'}</span></span></span>
+      <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
+    <ul class="wp-legs"><li class="wl"><span class="sw-gt">${art?.src ? `<img src="${c.esc(art.src)}" alt="" draggable="false">` : ''}</span><div><b>${c.esc(name)}</b><small><span>${c.esc(leg)}</span></small></div>${worth && (offer || k.got) ? `<em>${worth}</em>` : ''}</li></ul>
+    <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
+    <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button>${btn}</div>
+    <div class="wp-id"><span>Swipe to skip</span><span>${offer ? 'One claim a day' : ''}</span></div>
+    <i class="sw-stamp skip" aria-hidden="true">Skip</i>
+  </article>`;
+}
+/** Bet Stacks from the menu: picks from what they bet on, with casino cards (free bets on an original) mixed in */
+export async function openBetStack() {
+  let picks: Swipe[] = [];
+  let casino: StackCasino[] = [];
+  if (realMode()) {
+    try {
+      const r = await c.call<{ picks: Swipe[]; casino: StackCasino[] }>('betStack', {});
+      picks = r.picks;
+      casino = r.casino;
+    } catch (e) {
+      return c.toast(e instanceof Error ? e.message : 'Bet Stacks didn’t load. Try again', 'warn');
+    }
+  } else {
+    picks = localStack();
+    // the preview: two of the originals, with an offer unless they've had one on that game here
+    const had = new Set<string>(JSON.parse(localStorage.getItem('smr.sb.stackHad') ?? '[]') as string[]);
+    casino = ['coinflip', 'roulette', 'blackjack'].sort(() => Math.random() - 0.5).slice(0, 2).map((g) => ({ gameId: g, name: c.gameArt?.(g)?.name ?? g, ...(had.has(g) ? {} : { id: 'local', count: 10, bet: 200_000, currency: 'USD' }) }));
+  }
+  const deck: Swipe[] = picks.slice(0, 10).map((p) => ({ ...p }));
+  // casino cards: third and seventh (or last when the stack is short)
+  casino.forEach((k, j) => deck.splice(Math.min(deck.length, j ? 6 : 2), 0, { fid: '', mid: '', oid: '', why: 'Casino', casino: k }));
+  if (!deck.length) return c.toast('Nothing in your stack right now. Try again when more games are on', 'info');
+  openSwipe([], deck);
+}
+/** the preview's stack: the teams, leagues and sports of the bets on this device, else the big games */
+function localStack(): Swipe[] {
+  const team = new Map<string, number>(), league = new Map<string, number>(), sport = new Map<string, number>();
+  for (const b of bets.slice(0, 200)) for (const l of b.legs ?? []) {
+    const f = events.get(l.fid)?.fixture ?? fixtureNow(l.fid);
+    sport.set(l.sport, (sport.get(l.sport) ?? 0) + 1);
+    if (f) league.set(f.league, (league.get(f.league) ?? 0) + 1);
+    const names = f ? (l.side === 'home' || l.side === 'h' ? [f.home.name] : l.side === 'away' || l.side === 'a' ? [f.away.name] : [f.home.name, f.away.name]) : String(l.match ?? '').split(/\s+(?:@|v|vs\.?)\s+/);
+    for (const n of names) team.set(n, (team.get(n) ?? 0) + 1);
+  }
+  const taken = new Set(slip.map((p) => p.key));
+  const out: Swipe[] = [];
+  const all = fixtures().filter((f) => f.status !== 'final' && f.markets.some((m) => (m.id === 'ml' || m.id === '1x2') && !m.suspended));
+  const scored = all.map((f) => {
+    const t = Math.max(team.get(f.home.name) ?? 0, team.get(f.away.name) ?? 0);
+    return { f, t, s: t * 6 + (league.get(f.league) ?? 0) * 2 + (sport.get(f.sport) ?? 0) + (f.status === 'live' ? 1.5 : 0) + f.markets.length / 10 };
+  }).sort((a, b) => b.s - a.s || a.f.start - b.f.start);
+  for (const { f, t } of scored) {
+    if (out.length >= 10) break;
+    const m = f.markets.find((x) => (x.id === 'ml' || x.id === '1x2') && !x.suspended)!;
+    const backed = t ? ((team.get(f.home.name) ?? 0) >= (team.get(f.away.name) ?? 0) ? 'h' : 'a') : '';
+    const o = (backed && m.outcomes.find((x) => x.id.endsWith(':' + backed))) || [...m.outcomes].sort((a, b) => dec(a.price) - dec(b.price))[0]!;
+    if (taken.has(pickKey(f.id, o.id))) continue;
+    out.push({ fid: f.id, mid: m.id, oid: o.id, why: t ? 'Your team' : 'Popular' });
+  }
+  return out;
+}
 /** the deck: drag (or tap) right to add to the slip, left to skip; arrow keys too */
-function openSwipe(src: { fid: string; mid: string }[]) {
-  const deck = relatedPicks(src);
+function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
+  const deck = given ?? relatedPicks(src);
   if (!deck.length || !c.modal) return false;
   let at = 0, added = 0;
   // each card's boost: asked for when it comes to the top, 20 seconds to take it, one chance
@@ -2926,6 +3010,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     if (i >= deck.length || offs.has(i)) return;
     offs.set(i, null);
     const w = deck[i]!;
+    if (w.casino) return;
     const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
     const o = f?.markets.find((x) => x.id === w.mid)?.outcomes.find((x) => x.id === w.oid);
     if (!f || !o) return;
@@ -3020,6 +3105,29 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     setTimeout(() => el.remove(), 360);
     count();
   };
+  const claim = async () => {
+    const el = top();
+    const k = deck[at]?.casino;
+    if (!el || !k?.id) return;
+    const btn = el.querySelector<HTMLButtonElement>('[data-sw-claim]');
+    if (btn) btn.disabled = true;
+    try {
+      if (k.id === 'local') {
+        const had = new Set<string>(JSON.parse(localStorage.getItem('smr.sb.stackHad') ?? '[]') as string[]);
+        had.add(k.gameId);
+        localStorage.setItem('smr.sb.stackHad', JSON.stringify([...had]));
+      } else await c.call('betStackClaim', { id: k.id });
+      k.got = true;
+      const i = at;
+      el.insertAdjacentHTML('afterend', casinoCard(k, i, deck.length));
+      el.remove();
+      sizeDeck();
+      c.toast(`${k.count} free bets on ${c.gameArt?.(k.gameId)?.name ?? k.name} are yours`, 'ok');
+    } catch (e) {
+      if (btn) btn.disabled = false;
+      c.toast(e instanceof Error ? e.message : 'That offer has gone', 'warn');
+    }
+  };
   // the left arrow: back to the ticket before, at its normal price (its boost was a one-time chance)
   const back = () => {
     if (at === 0) return;
@@ -3072,6 +3180,9 @@ function openSwipe(src: { fid: string; mid: string }[]) {
   panel.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-sw-close]')) return close();
+    // a casino card: claim its free bets (the card stays, its button turns to Play); Play opens the game
+    if (t.closest('[data-sw-play]')) return close();
+    if (t.closest('[data-sw-claim]')) return void claim();
     if (t.closest('[data-sw-next]')) decide(false, -1);
     else if (t.closest('[data-sw-back]')) back();
     else if (t.closest('[data-sw-yes]')) decide(true);
@@ -3571,7 +3682,9 @@ function eventPage(id: string) {
       })() +
       (!ev || d?.loading ? `<p class="sk-note"><i class="sk-spin"></i>Loading more markets</p>${marketsSkel(2)}` : '') +
       // in play, the books often offer only the main lines; say so, so a short list doesn't look broken
-      (ev && !d?.loading && groups0.length === 1 ? `<p class="mk-few">${f.status === 'live' ? 'In play, only the main lines are offered for this game right now. More open as the books post them.' : 'Only the main lines are offered for this game so far. Props and more open as the books post them.'}</p>` : '');
+      // no prices at all: the books have pulled them for now (a stoppage, a review, a big moment); say that, not "main lines"
+      (ev && !d?.loading && !groups0.some((x) => x.markets.length) ? `<p class="mk-few">${f.status === 'live' ? 'Betting on this game is paused right now. Prices come back as soon as the books post them again.' : 'No prices for this game yet. They open as soon as the books post them.'}</p>` :
+      ev && !d?.loading && groups0.length === 1 ? `<p class="mk-few">${f.status === 'live' ? 'In play, only the main lines are offered for this game right now. More open as the books post them.' : 'Only the main lines are offered for this game so far. Props and more open as the books post them.'}</p>` : '');
   const pills = groups.length > 1 && f.status !== 'final' ? `<div class="sb-evw"><button type="button" class="sb-sra l" data-sb-ts="-1" aria-label="Scroll left">${c.svg('chevl')}</button><nav class="sb-views sb-evv" aria-label="Markets">${groups.map((x) => `<button type="button" class="${x.id === g.id ? 'on' : ''}" data-sb-evg="${x.id}">${c.esc(x.name)}<small>${blocksIn(x.markets)}</small></button>`).join('')}</nav><button type="button" class="sb-sra r" data-sb-ts="1" aria-label="Scroll right">${c.svg('chev')}</button></div>` : '';
   const us = usStyle(f);
   const [l, r] = us ? [f.away, f.home] : [f.home, f.away];
@@ -4546,7 +4659,11 @@ export function initSports(ctx: SportsCtx) {
     }
     paintPass();
   }, 5000);
-  // cards catch the light where the pointer is (the site's contour hover)
+  // Bet Stacks, from either menu (the sportsbook's or the casino's)
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest?.('[data-sb-stack]')) void openBetStack();
+  });
+    // cards catch the light where the pointer is (the site's contour hover)
   document.addEventListener('pointermove', (e) => {
     const el = (e.target as HTMLElement).closest?.<HTMLElement>('.sb-lit');
     if (!el) return;

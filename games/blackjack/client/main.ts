@@ -13,6 +13,7 @@ import { sfx } from '../../../packages/shell/src/sfx.js';
 import { GameChrome } from '../../../packages/shell/src/chrome.js';
 import { balanceTarget } from '../../../packages/shell/src/balanceTarget.js';
 import { GameAudio } from '../../../packages/shell/src/gameAudio.js';
+import { freeBets, type FreeBets, type FreeRound } from '../../../packages/shell/src/freeBets.js';
 import { CHIPS, cardEl, chipHtml, chipsFor, setFace, suitSvg } from './cards.js';
 import { Table } from './table.js';
 
@@ -163,6 +164,21 @@ let chip = Math.min(CHIPS.length - 1, Math.max(0, parseInt(store.get('chip2', '0
 const betMicros = () => bets.main;
 const sideMicros = () => ({ pp: bets.pp, t21: bets.t21 });
 const betTotal = () => bets.main + bets.pp + bets.t21;
+// free bets (Bet Stacks, booster packs): the hand is played at the free bet's value, no side bets, hit or stand
+let fb: FreeBets | null = null;
+let betsBeforeFree: Bets | null = null;
+let freeHand = false;
+const freeNow = () => fb?.active() ?? null;
+function freeChanged(fr: FreeRound | null) {
+  if (fr) {
+    if (!betsBeforeFree) betsBeforeFree = { ...bets };
+    setBets({ main: fr.bet, pp: 0, t21: 0 }, false);
+  } else if (betsBeforeFree) {
+    const b = betsBeforeFree;
+    betsBeforeFree = null;
+    setBets(b, false);
+  }
+}
 function setBets(b: Bets, remember = true) {
   if (remember) undo.push({ ...bets });
   if (undo.length > 50) undo.shift();
@@ -257,18 +273,25 @@ const pause = (s: number) => new Promise<void>((r) => gsap.delayedCall(s, r));
 
 async function deal() {
   if (st.busy || open()) return;
-  const bet = betMicros();
-  const side = sideMicros();
-  if (!(bet > 0)) return toast('Pick a chip and tap the Bet circle', 'info');
-  if (bet < st.minBet) return toast(`Minimum bet is ${fmt(st.minBet)}`, 'info');
-  if (bet > st.maxBet) return toast(`Table max is ${fmt(st.maxBet)}`, 'info');
-  if (bet + side.pp + side.t21 > st.balance) return toast('Not enough balance', 'err');
+  const free = freeNow();
+  const bet = free ? free.bet : betMicros();
+  const side = free ? { pp: 0, t21: 0 } : sideMicros();
+  if (!free) {
+    if (!(bet > 0)) return toast('Pick a chip and tap the Bet circle', 'info');
+    if (bet < st.minBet) return toast(`Minimum bet is ${fmt(st.minBet)}`, 'info');
+    if (bet > st.maxBet) return toast(`Table max is ${fmt(st.maxBet)}`, 'info');
+    if (bet + side.pp + side.t21 > st.balance) return toast('Not enough balance', 'err');
+  }
   st.busy = true;
   sync();
   try {
     hideBanner();
     await table.clear();
-    const v = await call<View>('bjStart', { bet, pp: side.pp, t21: side.t21 });
+    const v = await call<View>('bjStart', { bet, pp: side.pp, t21: side.t21, ...(free ? { freeRoundId: free.id } : {}) });
+    if (free) {
+      freeHand = true;
+      fb!.played();
+    }
     audio.play('chips_stack');
     st.nonce = v.nonce;
     st.serverSeedHash = v.serverSeedHash;
@@ -369,6 +392,11 @@ async function settleOrContinue(v: View) {
   }
   await pause(0.15);
   const best = await table.results(v, fmt, units);
+  if (freeHand) {
+    freeHand = false;
+    fb?.won(v.returned);
+    fb?.settle();
+  }
   finish(v, best ?? 'lose');
   await payIn();
 }
@@ -450,7 +478,8 @@ function sync() {
   if (insurance) $('[data-ins-cost]').textContent = fmt(Math.floor(v!.bet / 2));
   const lock = live || st.busy;
   if (lock && chipMode) setChipMode(false);
-  $$<HTMLButtonElement | HTMLInputElement>('.rack button, .field.bet button, .field.bet input, .sideb button, .sideb input').forEach((el) => (el.disabled = lock));
+  // a free bet fixes the bet: no chips, no side bets
+  $$<HTMLButtonElement | HTMLInputElement>('.rack button, .field.bet button, .field.bet input, .sideb button, .sideb input').forEach((el) => (el.disabled = lock || !!freeNow()));
   $('[data-deal]').classList.toggle('busy', live);
   ($('[data-undo]') as HTMLButtonElement).disabled = lock || !undo.length;
   $$<HTMLButtonElement>('[data-clear]').forEach((b) => (b.disabled = lock || !total));
@@ -744,7 +773,7 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ balance: number; maxWinAmount?: number; limits?: { minBet: number; maxBet: number }; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; limits?: { minBet: number; maxBet: number }; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
   st.minBet = a.limits?.minBet ?? 0;
   st.maxBet = a.limits?.maxBet ?? Infinity;
@@ -778,6 +807,13 @@ async function boot() {
   });
   chrome.mount();
   setBalance(a.balance);
+  // free bets: a card above the bet controls; they switch on by themselves (pause them to play your own bets)
+  if (!st.fun) {
+    const field = $('.field.bet');
+    const host = field.closest<HTMLElement>('[data-ctrl], .ctrl, .controls, .panel') ?? field.parentElement!;
+    fb = freeBets({ host, before: host.firstElementChild, money: (m) => fmt(m), hint: (fr) => `${fmt(fr.bet)} a hand · hit or stand`, later: true, onChange: freeChanged });
+    fb.set(a.freeRounds ?? []);
+  }
   await Promise.all(['800 40px "Outfit Variable"'].map((f) => document.fonts.load(f).catch(() => undefined)));
   table = new Table($('[data-stage]'));
   table.sfx = tableSfx;
