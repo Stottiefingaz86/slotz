@@ -1999,6 +1999,11 @@ export class Platform {
     if (!(everyHours >= 0 && everyHours <= 24 * 90)) throw new PlatformError('BAD_REQUEST', 'How often: 0 to 2,160 hours');
     const next: CashRequestSettings = { on: input.on === undefined ? cur.on : input.on !== false, mode: input.mode === 'auto' ? 'auto' : input.mode === 'manual' ? 'manual' : cur.mode, amountUsd: Math.round(amountUsd * 100) / 100, everyHours: Math.round(everyHours), withdrawalsOff: input.withdrawalsOff === undefined ? cur.withdrawalsOff : input.withdrawalsOff !== false };
     await this.updateSettings({ cashRequests: next }, actor);
+    // switched to automatic: anyone still waiting gets theirs now, at the amount they asked for
+    if (next.on && next.mode === 'auto') {
+      const waiting = (await this.store.list('cashRequests', { where: { status: 'pending' } as Partial<CashRequest>, limit: 1000 })) as CashRequest[];
+      for (const r of waiting) await this.giveCash(r.id, r.amountUsd, 'auto').catch(() => undefined);
+    }
     return next;
   }
   /** the player's side: whether they can ask, what they'd get, and their last request */

@@ -7025,3 +7025,18 @@ body.page-sports .m-backrow { display: none; }
 .lp-th:hover > .gbn-holo { opacity: .3; }
 .lp-th > .gbn-glare { mix-blend-mode: screen; }
 .lp-th > .gbn-glare::after { background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .13) 47%, rgba(200, 180, 255, .12) 53%, transparent 62%) 0 0 / 250% 100% no-repeat; }
+/* theme cards shine on hover like the banners: the art lifts through the veil, a rainbow foil and a white light follow
+   the pointer */
+.lp-th .lp-th-veil { transition: opacity .3s; }
+.lp-th:hover .lp-th-veil { opacity: .72; }
+.lp-th > .gbn-holo { mix-blend-mode: screen; opacity: .1; transition: opacity .3s;
+  -webkit-mask: radial-gradient(ellipse 55% 80% at var(--mx, 70%) var(--my, 30%), #000, transparent 72%); mask: radial-gradient(ellipse 55% 80% at var(--mx, 70%) var(--my, 30%), #000, transparent 72%); }
+.lp-th:hover > .gbn-holo { opacity: .5; }
+.lp-th > .gbn-glare { background: radial-gradient(circle at var(--mx, 70%) var(--my, 20%), rgba(255, 255, 255, .1), transparent 45%); transition: opacity .3s; }
+.lp-th:hover > .gbn-glare { background: radial-gradient(circle at var(--mx, 70%) var(--my, 20%), rgba(255, 255, 255, .24), transparent 48%); }
+.lp-th:hover > .gbn-glare::after { background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .22) 47%, rgba(200, 180, 255, .2) 53%, transparent 64%) 0 0 / 250% 100% no-repeat; }
+@media (hover: none) { .lp-th > .gbn-holo { opacity: .18; } }
+/* the foil layers cover the whole card (a rule for the card's text had made them zero height, so they never showed) */
+.lp-th > .gbn-holo:not(.lp-th-wall):not(.lp-th-veil), .lp-th > .gbn-glare:not(.lp-th-wall):not(.lp-th-veil) { position: absolute; inset: 0; }
+.lp-th:hover > .gbn-holo { opacity: .26; }
+.lp-th > .gbn-holo { opacity: .07; }

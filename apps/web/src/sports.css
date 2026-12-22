@@ -3062,7 +3062,7 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-card .sw-hero > .tk4-sh { mix-blend-mode: normal; opacity: .22; }
 /* the tickets behind show only their bottom edges, so the top ticket's bites are real holes onto the page and not
    onto the ticket underneath */
-.sw-card:not([data-pos="0"]) { -webkit-mask: linear-gradient(transparent calc(100% - 64px), #000 calc(100% - 63px)); mask: linear-gradient(transparent calc(100% - 64px), #000 calc(100% - 63px)); }
+.sw-deck:not(.moving) .sw-card:not([data-pos="0"]) { -webkit-mask: linear-gradient(transparent calc(100% - 64px), #000 calc(100% - 63px)); mask: linear-gradient(transparent calc(100% - 64px), #000 calc(100% - 63px)); }
 /* softer perforation: blended into the ticket, fading out towards the bites */
 .sw-card .wp-tear { border-top: 0; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .045) 0 7px, transparent 7px 13px);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
@@ -3075,3 +3075,25 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 /* on a white (picked) pill the icon goes the same near-black as the label */
 .sb-tile.on .ic, .bs-qr button.on .ic, .sb-trkb button.on .ic, .sb-setlo .sb-fmt button.on .ic, .sb-padd .ic, .sb-cash .ic { color: currentColor; }
 .sb-tile.on .sb-flag.sp .ic, .sb-tile.on .sb-flag.sp svg { color: #13171b; }
+/* the slip's receipt ticket matches the My Bets ticket: dark all through (no silver header), a faint perforation, and
+   its bites are real holes (a mask at the perforation, --ty set when it's drawn) */
+.tk4-stub { background: none; color: #f3f5f7; padding: 16px 18px 12px; }
+.tk4-stub small { color: var(--muted); letter-spacing: .02em; text-transform: none; font-size: 12.5px; font-weight: 700; }
+.tk4-stub b { font-size: 28px; color: #f3f5f7; }
+.tk4-stub em { background: #2a3138; color: #f3f5f7; }
+.tk4-stub .tk4-sh { mix-blend-mode: normal; opacity: .22; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
+.tk4-body { border-top: 0; }
+.tk4-body::before, .tk4-body::after { display: none; }
+.tk4-body > .tk4-legs { position: relative; }
+.tk4 { --ty: -40px; position: relative;
+  -webkit-mask: radial-gradient(circle 9px at 0 var(--ty), transparent 8.5px, #000 9px), radial-gradient(circle 9px at 100% var(--ty), transparent 8.5px, #000 9px); -webkit-mask-composite: source-in;
+  mask: radial-gradient(circle 9px at 0 var(--ty), transparent 8.5px, #000 9px), radial-gradient(circle 9px at 100% var(--ty), transparent 8.5px, #000 9px); mask-composite: intersect; }
+.tk4-stub::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .045) 0 7px, transparent 7px 13px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.tk4-legs li + li { border-top-color: rgba(255, 255, 255, .035); }
+/* the stack tickets: no edge ring (it doubled up on the round top corners); the ticket's own colour is its edge */
+.sw-card { box-shadow: none; }
+.sw-card .sw-hero { overflow: hidden; }
+.sw-card.sw-cas .sw-hero { overflow: visible; }
+/* the receipt ticket is the My Bets ticket's grey, with its faint edge */
+.tk4 { background: #1c2126; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }

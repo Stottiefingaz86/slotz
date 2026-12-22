@@ -2506,6 +2506,7 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
   const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
   body.innerHTML = `<div class="bs-scroll"><div class="tk4s">${r.bets.map(receiptTicket).join('')}</div></div>
     <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'Bet Stacks', betStacksIcon('ic', true))}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
+  requestAnimationFrame(() => holeTickets(body));
 }
 /** Settings: odds format, price changes, quick stakes */
 function settingsPanel() {
@@ -2882,6 +2883,13 @@ const shortNum = (n: number) => {
   const f = (v: number, u: string) => `${Number(v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0))}${u}`;
   return n >= 1e6 ? f(n / 1e6, 'M') : n >= 1e3 ? f(n / 1e3, 'k') : Number.isInteger(n) ? String(n) : n.toFixed(2);
 };
+/** receipt tickets: their bites sit on the perforation under the header, whatever its height */
+const holeTickets = (root: ParentNode) => {
+  for (const t of root.querySelectorAll<HTMLElement>('.tk4')) {
+    const s = t.querySelector<HTMLElement>('.tk4-stub');
+    if (s && s.offsetHeight) t.style.setProperty('--ty', `${s.offsetHeight}px`);
+  }
+};
 /** a stack's boost: +15% on the winnings (the server makes the same one; it decides) */
 const boostedPrice = (p: number) => {
   const d = 1 + (dec(p) - 1) * 1.15;
@@ -3159,6 +3167,15 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   };
   // decide the top card: fly it off that way, and add it if it went right
   // yes adds the pick (only the Add button does); dir is the way the ticket flies off (a swipe either way skips)
+  // while the top ticket is dragged or thrown, the ones behind show whole (at rest only their bottom edges show, so the
+  // top ticket's bites are real holes onto the page)
+  let movingT = 0;
+  const moving = (on: boolean, after = 0) => {
+    clearTimeout(movingT);
+    const d = panel.querySelector<HTMLElement>('[data-sw-deck]');
+    if (on || !after) d?.classList.toggle('moving', on);
+    else movingT = window.setTimeout(() => d?.classList.remove('moving'), after);
+  };
   const decide = (yes: boolean, dir = yes ? 1 : -1, placedIt = false) => {
     const el = top();
     if (!el) return;
@@ -3208,6 +3225,8 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       }
     }
     at++;
+    moving(true);
+    moving(false, 480);
     setTimeout(() => el.remove(), 480);
     count();
   };
@@ -3279,6 +3298,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       // the slip's own receipt: the tick, what was placed, the bet as its ticket
       el.querySelector<HTMLElement>('[data-sw-donel]')!.textContent = `1 bet · ${usd(bet.stake)} to win ${usd(bet.stake * bet.dec - bet.stake)}`;
       el.querySelector<HTMLElement>('[data-sw-rtk]')!.innerHTML = receiptTicket(bet);
+      requestAnimationFrame(() => holeTickets(el));
       el.querySelector<HTMLElement>('[data-sw-done]')!.hidden = false;
       sizeDeck();
     } catch (e) {
@@ -3318,6 +3338,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const el = (e.target as HTMLElement).closest<HTMLElement>('.sw-card');
     if (!el || el !== top() || (e.target as HTMLElement).closest('button')) return;
     drag = { id: e.pointerId, x: e.clientX, el };
+    moving(true);
     el.setPointerCapture(e.pointerId);
     el.style.transition = 'none';
   });
@@ -3335,6 +3356,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     el.style.transition = 'transform 220ms cubic-bezier(.2,.7,.3,1)';
     el.style.transform = '';
     el.style.setProperty('--skip', '0');
+    moving(false, 240);
   };
   panel.addEventListener('pointerup', up);
   panel.addEventListener('pointercancel', up);

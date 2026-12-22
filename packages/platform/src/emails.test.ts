@@ -99,6 +99,7 @@ describe('cash requests (no cashier yet)', () => {
   };
   it('manual: an alert for staff, then the cash goes in like a deposit (FTD) with an email', async () => {
     const { p, sent, ext } = await setup();
+    await p.saveCashRequestSettings({ mode: 'manual' }, 'owner@raw.test');
     const { request } = await p.requestCash('house', ext);
     expect(request.status).toBe('pending');
     await expect(p.requestCash('house', ext)).rejects.toThrow(/already asked/);
@@ -112,6 +113,16 @@ describe('cash requests (no cashier yet)', () => {
     expect(sent).not.toContain('deposit');
     expect(((await p.store.list('alerts', {})) as { rule: string; status: string }[]).find((a) => a.rule === 'cash.request')!.status).toBe('done');
     expect((await p.myCashRequest('house', ext)).nextAt).toBeGreaterThan(0);
+  });
+  it('automatic by default; switching to automatic pays anyone still waiting', async () => {
+    const { p, ext } = await setup();
+    expect((await p.cashRequestSettings()).mode).toBe('auto');
+    await p.saveCashRequestSettings({ mode: 'manual' }, 'owner@raw.test');
+    expect((await p.requestCash('house', ext)).request.status).toBe('pending');
+    await p.saveCashRequestSettings({ mode: 'auto' }, 'owner@raw.test');
+    expect((await p.cashRequestCount()).pending).toBe(0);
+    expect(await p.playerBalance(`house:${ext}`, 'USDT')).toBe(100_000_000);
+    expect(((await p.store.list('alerts', {})) as { rule: string; status: string }[]).find((a) => a.rule === 'cash.request')!.status).toBe('done');
   });
   it('auto: the set amount goes straight in; asking again waits for the gap', async () => {
     const { p, ext, tick } = await setup();

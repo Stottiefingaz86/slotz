@@ -1405,7 +1405,7 @@ export interface CashRequestSettings {
   /** withdrawals are closed (no cashier to pay them out yet): the Withdraw tab says so and the server refuses them */
   withdrawalsOff: boolean;
 }
-export const CASH_REQUEST_DEFAULTS: CashRequestSettings = { on: true, mode: 'manual', amountUsd: 100, everyHours: 24, withdrawalsOff: true };
+export const CASH_REQUEST_DEFAULTS: CashRequestSettings = { on: true, mode: 'auto', amountUsd: 100, everyHours: 24, withdrawalsOff: true };
 export interface Collections {
   operators: Operator;
   games: GameEntry;
