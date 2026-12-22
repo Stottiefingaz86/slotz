@@ -248,7 +248,7 @@ const futureById = (id: string) => (board?.futures ?? []).find((f) => f.id === i
 const open = (f: FeedFixture) => f.status !== 'final';
 
 // ------------------------------------------------------------------ the betslip
-export type Pick = { key: string; fid: string; mid: string; side: string; line?: number; price: number; was?: number; label: string; market: string; match: string; sport: string; start: number; suspended?: boolean; /** the book won't take it any more: why (the slip marks it to remove) */ gone?: 'gone' | 'final' | 'offer' | 'paused'; /** a More picks boost: the offer that holds the boosted price, and the price it boosted */ offer?: string; boostWas?: number };
+export type Pick = { key: string; fid: string; mid: string; side: string; line?: number; price: number; was?: number; label: string; market: string; match: string; sport: string; start: number; suspended?: boolean; /** the book won't take it any more: why (the slip marks it to remove) */ gone?: 'gone' | 'final' | 'offer' | 'paused'; /** a Bet Stacks boost: the offer that holds the boosted price, and the price it boosted */ offer?: string; boostWas?: number };
 /** betslip settings, kept on this device: how price changes are taken, and the quick stake amounts */
 type OddsMode = 'never' | 'higher' | 'any';
 let sbSet = keep.get<{ odds: OddsMode; quick: number[] }>('set', { odds: 'higher', quick: [5, 10, 25, 50] });
@@ -2467,7 +2467,7 @@ function settleBets() {
     if (document.querySelector('.sb-btab')) c.rerender?.();
   }
 }
-/** the receipt: a tick, what was placed, each bet as a ticket, then Share, My Bets, More picks, Reuse */
+/** the receipt: a tick, what was placed, each bet as a ticket, then Share, My Bets, Bet Stacks, Reuse */
 function paintReceipt(head: HTMLElement, body: HTMLElement) {
   const r = receipt!;
   const stake = r.bets.reduce((a, b) => a + b.stake, 0), win = r.bets.reduce((a, b) => a + b.stake * b.dec - b.stake, 0);
@@ -2497,7 +2497,7 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
   };
   const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
   body.innerHTML = `<div class="bs-scroll"><div class="tk4s">${r.bets.map(ticket).join('')}</div></div>
-    <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'More picks', pkSvg())}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
+    <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'Bet Stacks', pkSvg())}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
 }
 /** Settings: odds format, price changes, quick stakes */
 function settingsPanel() {
@@ -2803,7 +2803,7 @@ function paintPass() {
     placeNotch(body);
   }
 }
-// ------------------------------------------------------------------ More picks: a swipe deck of related bets
+// ------------------------------------------------------------------ Bet Stacks: a swipe deck of related bets
 type Swipe = { fid: string; mid: string; oid: string; why: string };
 /** bets related to the ones just placed: the same game's other markets, the same league's next games, the teams' next games */
 function relatedPicks(src: { fid: string; mid: string }[]): Swipe[] {
@@ -2851,7 +2851,7 @@ function relatedPicks(src: { fid: string; mid: string }[]): Swipe[] {
 }
 const SW_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const SW_BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.2h5.6L9.8 22l9.2-12.4h-5.8z" fill="currentColor"/></svg>';
-/** one More picks card: the My Bets ticket (foil on hover, the perforation with its two bites), with a header in the
+/** one Bet Stacks card: the My Bets ticket (foil on hover, the perforation with its two bites), with a header in the
  *  style of the boost banners: the fire sticker, the storm, the price big and italic */
 function swipeCard(w: Swipe, i: number, n: number) {
   const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
@@ -2860,14 +2860,17 @@ function swipeCard(w: Swipe, i: number, n: number) {
   if (!f || !m || !o) return '';
   const lg = leagueOf(f.league);
   const ln = o.line === undefined || /^(ml|1x2|btts)$/.test(m.id) || o.label.includes(String(o.line)) ? '' : ` ${/total/.test(m.id) ? '' : o.line > 0 ? '+' : ''}${o.line}`;
+  // the team picked, by its badge; a pick on both (a total, a draw, both to score) shows both
+  const side = o.id.split(':')[1];
+  const mark = side === 'home' || side === 'away' ? `<span class="sw-tb">${badge(f[side])}</span>` : `<span class="sw-tb two">${badge(f.away)}${badge(f.home)}</span>`;
   const state = f.status === 'live' ? `<span class="wl-live"><i></i>${c.esc(f.clock ?? 'Live')}</span>` : `<span>${c.esc(when(f.start))}</span>`;
   return `<article class="sw-card wp sb-lit" data-sw="${i}" style="--i:${i}">
     <div class="wp-top sw-hero" data-sw-hero><i class="tk4-sh" aria-hidden="true"></i><i class="sw-glow" aria-hidden="true"></i>
-      <span class="wp-h"><span class="wp-k"><small>More picks · ${i + 1} of ${n}</small><em class="wp-st">${c.esc(w.why)}</em></span>
+      <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big" data-sw-price><b>${odds(o.price)}</b></span>
         <span class="ob-sticker sw-stk" data-sw-boost hidden>${SW_BOLT}<span>Odds boost <em data-sw-pct></em></span></span></span>
       <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
-    <ul class="wp-legs"><li class="wl"><i class="lg-r tm">${lg ? lgMark(lg, f.sport) : ''}</i><div><b>${c.esc(o.label + ln)}</b><small><span>${c.esc(m.name)}</span>${state}</small><small><span>${c.esc(title(f))}</span></small></div><em data-sw-legp>${odds(o.price)}</em></li></ul>
+    <ul class="wp-legs"><li class="wl">${mark}<div><b>${c.esc(o.label + ln)}</b><small><span>${c.esc(m.name)}</span>${state}</small><small><span>${c.esc(title(f))}</span></small></div><em data-sw-legp>${odds(o.price)}</em></li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
     <div class="wp-sum"><span class="sw-tm" data-sw-tm hidden><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small>$10 pays</small><b data-sw-pays>${usd(10 * dec(o.price))}</b></span></div>
     <i class="sw-bar" data-sw-barw hidden><i data-sw-bar></i></i>
@@ -2887,7 +2890,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
   let raf = 0;
   const local = !realMode();
   const { panel, close } = c.modal(`<div class="sw-deck" data-sw-deck>${deck.map((w, i) => swipeCard(w, i, deck.length)).join('')}
-      <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>More picks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
+      <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
         <div class="wp-tear" aria-hidden="true"></div>
         <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-slip>Open bet slip</button></div><div class="wp-id"><span></span><span></span></div></article>
@@ -2981,8 +2984,9 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     if (!el) return;
     cancelAnimationFrame(raf);
     el.dataset.gone = '1';
-    el.style.transition = 'transform 280ms cubic-bezier(.2,.7,.3,1), opacity 280ms';
-    el.style.transform = `translateX(${dir * 130}%) rotate(${dir * 18}deg)`;
+    // off the side of the screen, not just the card's width
+    el.style.transition = 'transform 340ms cubic-bezier(.2,.7,.3,1), opacity 340ms ease-in';
+    el.style.transform = `translateX(${dir * (innerWidth / 2 + el.offsetWidth)}px) rotate(${dir * 22}deg)`;
     el.style.opacity = '0';
     if (yes) {
       const w = deck[at]!;
@@ -3013,7 +3017,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
       }
     }
     at++;
-    setTimeout(() => el.remove(), 300);
+    setTimeout(() => el.remove(), 360);
     count();
   };
   // the left arrow: back to the ticket before, at its normal price (its boost was a one-time chance)

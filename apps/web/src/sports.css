@@ -2924,3 +2924,12 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-big b, .sw-big s { padding-right: .14em; margin-right: -.14em; }
 .sw-big { padding-left: 2px; }
 .sw-stamp.skip { left: 50%; right: auto; transform: translateX(-50%) rotate(-8deg); }
+/* the leg's mark: the picked team's badge, or both overlapped for a pick on the game */
+.sw-card .wl { grid-template-columns: auto minmax(0, 1fr) auto; }
+.sw-tb { display: flex; align-items: center; }
+.sw-tb .sb-bd { width: 34px; height: 34px; font-size: 11px; }
+.sw-tb.two .sb-bd { width: 28px; height: 28px; font-size: 9.5px; }
+.sw-tb.two .sb-bd + .sb-bd { margin-left: -9px; box-shadow: 0 0 0 2px #1c2126; }
+/* a swiped ticket travels across the whole screen: nothing round the deck clips it */
+.modal-panel.sw-panel { overflow: visible; }
+.sw-panel .sw-deck { overflow: visible; }
