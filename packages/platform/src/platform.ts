@@ -9234,7 +9234,38 @@ export class Platform {
   }
   private async sendAlert(a: AlertDoc) {
     const chans = ((await this.settings()).alertChannels ?? []).filter((c) => c.on && c.levels.includes(a.level) && (!c.areas?.length || c.areas.includes(a.area)));
-    if (chans.length && this.notifier) this.notifier(a, chans);
+    // Slack and Mattermost through the server's webhook sender; email through the same mailer as player emails
+    // (SMTP or Resend, whichever the server has), so alert emails work however email is set up
+    const hooks = chans.filter((c) => c.kind !== 'email');
+    if (hooks.length && this.notifier) this.notifier(a, hooks);
+    await this.emailAlert(a, chans.filter((c) => c.kind === 'email').flatMap((c) => c.target.split(/[,;\s]+/)));
+  }
+  /** every new alert also emails the owner (and any email channel picked it): at most 20 an hour, then one summary
+   *  of the rest that hour, so a burst of big wins can't flood the inbox. The "emails aren't sending" alert isn't
+   *  emailed (it can't arrive) */
+  private alertMails = { hour: '', sent: 0, held: 0, summed: false };
+  private async emailAlert(a: AlertDoc, extra: string[]) {
+    if (!this.mailer || a.rule === 'mail.failed') return;
+    const owners = ((await this.store.list('admins', { desc: false })) as AdminUser[]).filter((u) => u.role === 'owner' && u.email && !u.disabled).map((u) => u.email);
+    const to = [...new Set([...owners, ...extra].map((x) => x.trim().toLowerCase()).filter((x) => x.includes('@')))];
+    if (!to.length) return;
+    const hour = new Date(this.now()).toISOString().slice(0, 13);
+    const m = this.alertMails;
+    if (m.hour !== hour) Object.assign(m, { hour, sent: 0, held: 0, summed: false });
+    const site = (this.opts.publicUrl ?? '').replace(/\/$/, '');
+    const link = site && a.link ? `${site}/admin/${a.link}` : site ? `${site}/admin/` : '';
+    const mark = a.level === 'critical' ? '🔴 Act now' : a.level === 'warning' ? '🟠 Check soon' : '⚪ For your information';
+    if (m.sent >= 20) {
+      m.held++;
+      // one note that more are waiting, the first time the cap is hit this hour
+      if (m.summed) return;
+      m.summed = true;
+      for (const t of to) await this.sendMail(t, 'More alerts in the back office', `More than 20 alerts came in this hour, so the rest won't be emailed one by one.\n\nSee them all in the back office: ${site ? `${site}/admin/#/alerts` : 'Alerts'}`, { tag: 'alert' }).catch(() => false);
+      return;
+    }
+    m.sent++;
+    const text = `${mark} · ${a.area}\n\n${a.title}\n\n${a.detail}${link ? `\n\nOpen in the back office: ${link}` : ''}`;
+    for (const t of to) await this.sendMail(t, `${a.level === 'critical' ? '🔴' : a.level === 'warning' ? '🟠' : '⚪'} ${a.title}`, text, { tag: 'alert' }).catch(() => false);
   }
   /** a player's running totals for today move on; the player rules are checked on just this player */
   private async playerRules(prof: PlayerProfile, e: PlayerEvent) {

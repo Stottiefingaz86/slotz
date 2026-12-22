@@ -83,7 +83,6 @@ platform.setBotCheck(!!process.env.TURNSTILE_SECRET);
  * slow channel never holds up the casino; failures are reported to Sentry and dropped.
  */
 const SITE_URL = (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
-const MAIL_FROM_ALERTS = process.env.MAIL_FROM ?? 'Raw Casino alerts <alerts@rawcasino.com>';
 platform.setNotifier((a, channels) => {
   const icon = a.level === 'critical' ? '🔴' : a.level === 'warning' ? '🟠' : '⚪';
   const link = SITE_URL ? `${SITE_URL}/admin/${a.link}` : '';
@@ -91,14 +90,9 @@ platform.setNotifier((a, channels) => {
   for (const c of channels) {
     const send = async () => {
       const ctl = AbortSignal.timeout(8_000);
-      if (c.kind === 'email') {
-        const key = process.env.RESEND_API_KEY;
-        if (!key) return;
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST', signal: ctl, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ from: process.env.ALERTS_FROM ?? MAIL_FROM_ALERTS, to: c.target.split(/,\s*/), subject: `${icon} ${a.title}`, text: `${a.title}\n\n${a.detail}${link ? `\n\n${link}` : ''}` }),
-        });
-      } else {
+      // email channels are sent by the platform with the same mailer as player emails (SMTP or Resend)
+      if (c.kind === 'email') return;
+      {
         // Slack and Mattermost take the same incoming-webhook message; redirects are refused so a webhook can't be bounced elsewhere
         const r = await fetch(c.target, { method: 'POST', signal: ctl, redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, username: 'Raw Casino', ...(c.kind === 'mattermost' ? { icon_emoji: ':rotating_light:' } : {}) }) });
         if (!r.ok) throw new Error(`${c.kind} webhook ${r.status}`);
