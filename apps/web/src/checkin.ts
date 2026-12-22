@@ -38,6 +38,8 @@ export interface CheckInCtx {
   picks: () => string[];
   notesSince: (t: number) => Note[];
   unread: () => number;
+  /** Bet Stacks: open on this site, and when the next stack is ready (0: now) */
+  stacks?: () => { on: boolean; readyAt: number };
   /** do what a lobby link with this attribute does (data-view="raffle", data-rewards, data-play="crash"…) */
   act: (attr: string, value?: string) => void;
 }
@@ -174,6 +176,14 @@ function render(d: Res, since: number, graded: SportsBet[] = []) {
       ${o.right ? `<span class="ci-r">${o.right}</span>` : ''}
       <span class="ci-chev" aria-hidden="true">${svg('chev')}</span></button>`;
   const rows: string[] = [];
+  // Bet Stacks first while it's new: their stack is ready, or when the next one is
+  const st = c.stacks?.();
+  if (st?.on) {
+    const isNew = Date.now() < BET_STACKS_OPENED + 14 * 86_400_000;
+    rows.push(st.readyAt
+      ? row({ icon: 'betstacks', foil: 'diamond', kicker: `Bet Stacks${isNew ? ' · New' : ''}`, title: `Your next stack is ready in ${left(st.readyAt)}`, sub: 'New picks every time, each boosted +15%', act: 'data-sb-stack' })
+      : row({ icon: 'betstacks', foil: 'diamond', kicker: `Bet Stacks${isNew ? ' · New' : ''}`, title: 'Your stack is ready', sub: 'Picks made for you, each boosted +15%', right: '<span class="ci-cta">Open</span>', act: 'data-sb-stack', tone: 'hot' }));
+  }
   rows.push(
     d.claimUsd > 0
       ? row({ icon: 'gift', foil: 'gold', kicker: 'Ready to claim', title: `${usd(d.claimUsd, true)} waiting for you`, sub: d.claim.map((x) => esc(x.name)).join(' · '), right: '<span class="ci-cta">Claim</span>', act: 'data-rewards', tone: 'hot' })
@@ -210,6 +220,9 @@ function render(d: Res, since: number, graded: SportsBet[] = []) {
   // ---------------------------------------------------------------- Since you left
   const items: { at: number; html: string; act?: string; val?: string }[] = [];
   // site news: anyone last here before the sportsbook opened hears about it first
+  // new features: anyone last here before one launched hears about it
+  if (since < BET_STACKS_OPENED && c.stacks?.().on)
+    items.push({ at: Date.now() + 1, act: 'data-sb-stack', html: `<span class="ci-dot win">${svg('betstacks')}</span><span><b>New: Bet Stacks</b><small>Picks made for you, each boosted +15%, plus free bets on our games</small></span>` });
   if (since < SPORTS_OPENED)
     items.push({ at: Date.now(), act: 'data-view', val: 'sports', html: `<span class="ci-dot win">${svg('sports')}</span><span><b>We launched a sportsbook</b><small>NFL, NBA, NHL, soccer and more, with live prices and same game parlays. Your sports bets count toward rakeback, races and raffles</small></span>` });
   for (const dr of d.happened.draws)
@@ -299,5 +312,7 @@ function render(d: Res, since: number, graded: SportsBet[] = []) {
     }
   });
 }
+/** when Bet Stacks went live: in Since you left for anyone last here before it, and marked New on Today for two weeks */
+const BET_STACKS_OPENED = Date.parse('2026-12-22T22:00:00Z');
 /** when Sports opened to everyone: shown in Since you left to anyone last here before it */
 const SPORTS_OPENED = Date.parse('2026-12-21T15:00:00Z');

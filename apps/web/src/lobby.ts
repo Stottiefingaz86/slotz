@@ -3,7 +3,7 @@ import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { LITE, startLite } from './lite.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareRealBet, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, themeBadges, betStacksIcon, openBetStack, oddsText, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, themeBadges, betStacksIcon, openBetStack, stackReadyAt, oddsText, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -6856,6 +6856,7 @@ async function boot() {
     picks: () => trendingOrder(state.games.filter((g) => g.status === 'live')).map((g) => g.id),
     notesSince: (t) => notes().filter((n) => n.at > t).map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, at: n.at, go: n.go })),
     unread: () => notes().filter((n) => n.at > seenAt()).length,
+    stacks: () => ({ on: sbOpen(), readyAt: stackReadyAt() }),
     // a lobby link, done the way the page does it: a stand-in element with the same attribute, clicked
     act: (attr, value) => {
       const b = document.createElement('button');
