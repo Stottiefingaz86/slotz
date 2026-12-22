@@ -1317,7 +1317,7 @@ export interface StaffMessage {
   /** the staff member who sent it (system:tip, system:mention for player-to-player notes) */
   by: string;
   /** what kind of note it is in the player's bell: a team message, a tip, a chat mention */
-  kind?: 'team' | 'tip' | 'mention' | 'raffle' | 'tour';
+  kind?: 'team' | 'tip' | 'mention' | 'raffle' | 'tour' | 'gift';
   /** email: waiting for the email provider, or no address on the account */
   email?: { to?: string; status: 'queued' | 'sent' | 'failed' | 'no-email' };
 }

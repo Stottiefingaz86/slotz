@@ -3,7 +3,7 @@ import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { LITE, startLite } from './lite.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareRealBet, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, oddsText, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, themeBadges, betStacksIcon, openBetStack, oddsText, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -177,8 +177,6 @@ const CUSTOM: Record<string, string> = {
   // a card standing in front of another, a heart cut through it
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
-  // Bet Stacks: a ticket on top of two more, their edges showing below
-  stack: '<path fill="currentColor" d="M5 3.5h14A2 2 0 0 1 21 5.5v1.6a1.9 1.9 0 0 0 0 3.8v1.6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.6a1.9 1.9 0 0 0 0-3.8V5.5a2 2 0 0 1 2-2Z"/><path fill="currentColor" opacity=".6" d="M5.2 16.4h13.6a.9.9 0 0 1 0 1.8H5.2a.9.9 0 0 1 0-1.8Z"/><path fill="currentColor" opacity=".35" d="M6.6 19.8h10.8a.9.9 0 0 1 0 1.8H6.6a.9.9 0 0 1 0-1.8Z"/>',
   // a raffle ticket: notched either side, a star cut through it, a perforated stub
   ticket: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v2.2a2.3 2.3 0 0 0 0 4.6v2.2a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-2.2a2.3 2.3 0 0 0 0-4.6V7.5A2.5 2.5 0 0 1 4.5 5Zm4.8 4 .82 2.17 2.32.11-1.81 1.45.61 2.24-1.94-1.27-1.94 1.27.61-2.24-1.81-1.45 2.32-.11L9.3 9Zm6.2-1.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Z"/>',
   // the menu: a side panel (the drawer it opens)
@@ -194,6 +192,8 @@ const svg = (k: string, cls = 'ic'): string => {
   if (k === 'lobby' || k === 'casino') return lib('slots', cls);
   // Originals wear the Raw Studio mark (the RS lock-up), not a generic icon
   if (k === 'originals') return `<img class="${cls} ic-raw" src="brand/raw-studio-rs2.png" alt="" aria-hidden="true" draggable="false">`;
+  // Bet Stacks wears its own foil logo (the one on the bet receipt)
+  if (k === 'betstacks') return betStacksIcon(cls);
   if (CUSTOM[k]) return `<svg class="${cls} sol" viewBox="0 0 24 24" aria-hidden="true">${CUSTOM[k]}</svg>`;
   return lib(k, cls);
 };
@@ -692,7 +692,7 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       sbOpen() ? { label: 'Sports', icon: 'sports', view: 'sports', chev: true } : { label: 'Sports', icon: 'sports', view: 'sports', tag: 'Soon' },
       { label: 'Promotions', icon: 'promos', act: 'nav-promos', chev: true },
       { section: 'Rewards' },
-      { label: 'Bet Stacks', icon: 'stack', act: 'sb-stack' },
+      { label: 'Bet Stacks', icon: 'betstacks', act: 'sb-stack' },
       { label: 'Rewards', icon: 'gift', act: 'rewards' },
       { label: 'Booster Packs', icon: 'buy', view: 'packs' },
       { label: 'Weekly Raffle', icon: 'ticket', view: 'raffle' },
@@ -2636,6 +2636,7 @@ function bannerCard(b: Banner) {
     'view:missions': () => 'data-missions',
     'view:vip-match': () => 'data-vip-match',
     'view:wallet': () => 'data-wallet',
+    'view:betstacks': () => 'data-sb-stack',
   };
   // signed out, banners that need an account (Rewards, Missions) ask you to register instead
   const needsAccount = !signedIn() && (b.link === 'view:rewards' || b.link === 'view:missions');
@@ -2699,6 +2700,10 @@ function welcomeBanner(b: Banner): Banner {
   const g = byId(welcome.gameId);
   return { ...b, title: `${welcome.count} ${wWord(welcome)}`, sub: `On ${g?.name ?? welcome.gameName} with your first $${welcome.minUsd} deposit`, image: g?.promo ?? b.image };
 }
+/** the Bet Stacks banner, first on Home and on Sports (whatever banners the back office has set): it opens the stack */
+const betStacksBanner = () => `<article class="gbn-card gbn-own gbn-bs" data-sb-stack tabindex="0" aria-label="Bet Stacks">
+    <img class="gbn-art" src="art/banners/bet-stacks.jpg" alt="" decoding="async">
+    <div class="gbn-copy"><span class="gbn-badge k-new">${svg('new')}New</span><h3>Bet Stacks</h3><p>Picks made for you, boosted for 20s</p><span class="gbn-cta">Open Bet Stacks</span></div></article>`;
 /** Sports Home's banners: our Originals only (no slots, no tournaments). Each opens in the mini player on desktop, so a
  *  player can keep betting on sports while they play */
 function sportsBanners() {
@@ -2714,12 +2719,12 @@ function renderPromos() {
   bannerKey = state.view === 'start' ? 'home' : isSports(state.view) ? 'sports' : 'casino';
   if (bannerKey === 'sports') {
     $('[data-promos]').hidden = false;
-    return paintBanners(sportsBanners());
+    return paintBanners(betStacksBanner() + sportsBanners());
   }
   const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => welcomeBanner(b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
     $('[data-promos]').hidden = !set.some((b) => b.on) && !boostsNow().length;
-    return paintBanners(boostBanners() + set.filter((b) => b.on).map(bannerCard).join(''));
+    return paintBanners(boostBanners() + (bannerKey === 'home' && sbOpen() ? betStacksBanner() : '') + set.filter((b) => b.on).map(bannerCard).join(''));
   }
   $('[data-promos]').hidden = false;
   // the automatic banners: games, never scratch cards (they have their own row)
@@ -3311,7 +3316,7 @@ function landingPage() {
   const themes = THEMES.map((t) => ({ t, games: themeGames(t.key) })).filter((x) => x.games.length >= 2);
   const themeRow = `<section class="row" data-row="themes"><div class="row-h"><h2>${svg('stack', 'ic row-ic')}Themes</h2></div>
     <div class="lp-themes">${sportsTheme()}${themes
-      .map(({ t, games }) => `<button class="lp-th" data-view="theme-${t.key}"><span class="lp-th-h">${svg(t.icon)}<b>${esc(t.name)}</b><em>${games.length} games</em></span>
+      .map(({ t, games }) => `<button class="lp-th" data-view="theme-${t.key}">${themeWall(games.map((g) => `<img src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy" draggable="false">`))}<span class="lp-th-h">${svg(t.icon)}<b>${esc(t.name)}</b><em>${games.length} games</em></span>
         <span class="lp-th-fan">${games.slice(0, 3).map((g, i) => `<img style="--i:${i - Math.min(2, games.length - 1) / 2}" src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">`).join('')}</span>
         <span class="lp-th-go">Show all games${svg('chev')}</span></button>`)
       .join('')}</div></section>`;
@@ -3346,11 +3351,24 @@ function sportsRow(kind: 'events' | 'parlays') {
     <div class="track sb-mixt ${kind}">${inner}</div>
   </section>`;
 }
+/** a theme card's background: the maintenance page's wall (columns of its games drifting up and down, tilted, under a
+ *  veil), from that theme's own games; the Sports card's is team badges */
+function themeWall(items: string[], kind = 'tiles') {
+  if (!items.length) return '';
+  const cols = kind === 'badges' ? 5 : 4;
+  const per = kind === 'badges' ? 7 : 5;
+  const col = (k: number) => {
+    const list = Array.from({ length: per }, (_, i) => items[(k * 3 + i) % items.length]!);
+    // each column twice over, so the drift loops without a seam
+    return `<span class="mt-col" style="--d:${38 + k * 6}s;--o:${k % 2 ? '-50%' : '0%'}">${list.join('')}${list.join('')}</span>`;
+  };
+  return `<span class="lp-th-wall ${kind}" aria-hidden="true">${Array.from({ length: cols }, (_, k) => col(k)).join('')}</span><i class="lp-th-veil" aria-hidden="true"></i>`;
+}
 /** the Sports card at the front of Themes: three of the games on now */
 function sportsTheme() {
   const fan = homeFan();
   const sc = boardCounts();
-  return `<button class="lp-th lp-th-sb" data-view="sports" data-sb-theme${fan ? '' : ' hidden'}><span class="lp-th-h">${svg('football')}<b>Sports</b><em>${sc.live ? `${sc.live} live` : sc.movers ? 'Biggest movers' : `${sc.all} games`}</em></span>
+  return `<button class="lp-th lp-th-sb" data-view="sports" data-sb-theme${fan ? '' : ' hidden'}>${themeWall(themeBadges(), 'badges')}<span class="lp-th-h">${svg('football')}<b>Sports</b><em>${sc.live ? `${sc.live} live` : sc.movers ? 'Biggest movers' : `${sc.all} games`}</em></span>
     <span class="lp-th-fan lp-sfan">${fan}</span><span class="lp-th-go">Open Sports${svg('chev')}</span></button>`;
 }
 const sportsCountLine = (sc: { live: number; all: number; movers?: boolean }) => (sc.live ? `<i></i><em>${sc.live}</em> live now` : `${sc.all} games`);
@@ -3960,8 +3978,14 @@ const newsSeen = (): string[] => {
 };
 let newsTimer: ReturnType<typeof setTimeout> | undefined;
 let newsShown = '';
+/** announcements that ship with the site: shown once to everyone after the release that adds them (on top of the
+ *  back office's own; one there with the same id replaces it) */
+const BUILT_IN_NEWS: NonNullable<Content['news']> = [
+  { id: 'bet-stacks-launch', on: true, title: 'New: Bet Stacks', body: 'A stack of picks made for you, from the teams and leagues you bet on. Each one is boosted for 20 seconds: add it or swipe it away. There are free bets on our games in there too.', image: 'art/banners/bet-stacks.jpg', cta: 'Open Bet Stacks', link: 'view:betstacks', audience: 'all', at: Date.UTC(2026, 11, 23, 9) },
+];
 function nextNews(force?: string) {
-  const all = content.news ?? [];
+  const own = content.news ?? [];
+  const all = [...BUILT_IN_NEWS.filter((b) => !own.some((n) => n.id === b.id)), ...own];
   if (force) return all.find((n) => n.id === force);
   const seen = new Set(newsSeen());
   const who = signedIn() ? 'players' : 'visitors';
@@ -4071,6 +4095,7 @@ setTimeout(() => {
 /** a link from the back office: a page, a game, or an outside address (new tab) */
 function openLink(l: string) {
   if (l.startsWith('https://')) return void window.open(l, '_blank', 'noopener');
+  if (l === 'view:betstacks') return void openBetStack();
   if (l.startsWith('game:')) return void launch(l.slice(5), state.mode);
   if (l.startsWith('view:')) {
     state.view = l.slice(5);
@@ -4084,11 +4109,11 @@ async function checkInbox() {
   inboxBusy = true;
   try {
     const since = Number(store.get(nk('inboxAt'), '0'));
-    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' | 'raffle' | 'release' | 'tour' }[] }>('lobby', 'inbox', { playerId: state.player, since });
+    const r = await state.api.call<{ rows: { id: string; at: number; title: string; body: string; link?: string; kind?: 'team' | 'tip' | 'mention' | 'raffle' | 'release' | 'tour' | 'gift' }[] }>('lobby', 'inbox', { playerId: state.player, since });
     if (!r.rows.length) return;
-    const goOf = (l?: string) => (!l ? undefined : l === 'view:chat' ? 'data-xp-open="chat"' : l === 'view:raffle-draw' ? 'data-rf-watch' : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
+    const goOf = (l?: string) => (!l ? undefined : l === 'view:chat' ? 'data-xp-open="chat"' : l === 'view:betstacks' ? 'data-sb-stack' : l === 'view:raffle-draw' ? 'data-rf-watch' : l.startsWith('game:') ? `data-play="${esc(l.slice(5))}"` : l.startsWith('view:') ? `data-view="${esc(l.slice(5))}"` : undefined);
     for (const m of [...r.rows].reverse()) {
-      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : m.kind === 'raffle' ? 'promo' : m.kind === 'release' ? 'release' : m.kind === 'tour' ? 'tour' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
+      addNote({ id: m.id, kind: m.kind === 'tip' ? 'deposit' : m.kind === 'mention' ? 'friend' : m.kind === 'raffle' ? 'promo' : m.kind === 'release' ? 'release' : m.kind === 'tour' ? 'tour' : m.kind === 'gift' ? 'spins' : 'team', title: m.title, body: m.body, at: m.at, go: goOf(m.link) });
       if (m.kind === 'tip') void refreshBalance();
       if (m.kind === 'raffle') {
         void loadRaffle();

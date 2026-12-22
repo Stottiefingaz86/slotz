@@ -1,0 +1,4 @@
+/* What's new: New features (bell note and email, sent once each) above the announcements */
+.sec-h { margin: 22px 0 10px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.wn-feat { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 10px; }
+.wn-feat .wn-meta p { margin: 4px 0 0; }

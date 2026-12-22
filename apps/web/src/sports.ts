@@ -954,7 +954,7 @@ export function navRows(current: string) {
     <button class="sn-row" data-sb-settings data-tip="Settings">${GEAR_SVG}<span class="sn-t">Settings</span></button>
     <div class="sn-label"><span>Top Sports</span></div>${sports}
     <div class="sn-label"><span>Rewards</span></div>
-    <button class="sn-row" data-sb-stack data-tip="Bet Stacks">${c.svg('stack')}<span class="sn-t">Bet Stacks</span></button>
+    <button class="sn-row" data-sb-stack data-tip="Bet Stacks">${betStacksIcon()}<span class="sn-t">Bet Stacks</span></button>
     <button class="sn-row" data-view="packs" data-pk-sports data-tip="Booster Packs">${c.svg('buy')}<span class="sn-t">Booster Packs</span></button>
     <div class="sn-label"><span>A–Z</span></div>${az}`;
 }
@@ -2873,7 +2873,7 @@ function swipeCard(w: Swipe, i: number, n: number) {
   const mark = side === 'home' || side === 'away' ? `<span class="sw-tb">${badge(f[side])}</span>` : `<span class="sw-tb two">${badge(f.away)}${badge(f.home)}</span>`;
   const state = f.status === 'live' ? `<span class="wl-live"><i></i>${c.esc(f.clock ?? 'Live')}</span>` : `<span>${c.esc(when(f.start))}</span>`;
   return `<article class="sw-card wp sb-lit" data-sw="${i}" style="--i:${i}">
-    <div class="wp-top sw-hero" data-sw-hero><i class="tk4-sh" aria-hidden="true"></i><i class="sw-glow" aria-hidden="true"></i>
+    <div class="wp-top sw-hero" data-sw-hero><i class="gbn-holo" aria-hidden="true"></i><i class="gbn-glare" aria-hidden="true"></i><i class="sw-glow" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big" data-sw-price><b>${odds(o.price)}</b></span>
         <span class="ob-sticker sw-stk" data-sw-boost hidden>${SW_BOLT}<span>Odds boost <em data-sw-pct></em></span></span></span>
@@ -2900,13 +2900,14 @@ function casinoCard(k: StackCasino, i: number, n: number) {
     ? `<button type="button" class="sw-yes" data-sw-claim><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Claim free bets</button>`
     : `<button type="button" class="sw-yes" data-play="${c.esc(k.gameId)}" data-sw-play>Play ${c.esc(name)}</button>`;
   return `<article class="sw-card sw-cas wp sb-lit${k.got ? ' got' : ''}" data-sw="${i}" style="--i:${i}">
-    <div class="wp-top sw-hero" data-sw-hero>${art?.src ? `<img class="sw-art" src="${c.esc(art.src)}" alt="" draggable="false">` : ''}<i class="sw-shade" aria-hidden="true"></i><i class="tk4-sh" aria-hidden="true"></i>
+    <div class="wp-top sw-hero" data-sw-hero>${art?.src ? `<img class="sw-art" src="${c.esc(art.src)}" alt="" draggable="false">` : ''}<i class="sw-shade" aria-hidden="true"></i><i class="gbn-holo" aria-hidden="true"></i><i class="gbn-glare" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big"><b class="${offer || k.got ? 'bs-foil' : ''}">${c.esc(big)}</b></span>
         <span class="ob-sticker sw-stk">${SW_BOLT}<span>${k.got ? 'Claimed' : offer ? 'Casino · On us' : 'Casino'}</span></span></span>
       <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
-    <ul class="wp-legs"><li class="wl"><span class="sw-gt">${art?.src ? `<img src="${c.esc(art.src)}" alt="" draggable="false">` : ''}</span><div><b>${c.esc(name)}</b><small><span>${c.esc(leg)}</span></small></div>${worth && (offer || k.got) ? `<em>${worth}</em>` : ''}</li></ul>
+    <ul class="wp-legs"><li class="wl"><span class="sw-gt">${art?.src ? `<img src="${c.esc(art.src)}" alt="" draggable="false">` : ''}</span><div><b>${c.esc(name)}</b><small><span>${c.esc(leg)}</span></small></div>${worth && k.got ? `<em>${worth}</em>` : ''}</li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
+    ${offer ? `<div class="wp-sum"><span class="sw-tm" data-sw-tm hidden><small>Offer ends in</small><b data-sw-left>20s</b></span><span class="w"><small>Worth</small><b>${worth}</b></span></div><i class="sw-bar" data-sw-barw hidden><i data-sw-bar></i></i>` : ''}
     <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button>${btn}</div>
     <div class="wp-id"><span>Swipe to skip</span><span>${offer ? 'One claim a day' : ''}</span></div>
     <i class="sw-stamp skip" aria-hidden="true">Skip</i>
@@ -2978,7 +2979,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
         <div class="wp-tear" aria-hidden="true"></div>
         <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-slip>Open bet slip</button></div><div class="wp-id"><span></span><span></span></div></article>
-      <button type="button" class="sw-arr l" data-sw-back aria-label="Previous pick">${c.svg('chev', 'ic')}</button><button type="button" class="sw-arr r" data-sw-next aria-label="Next pick">${c.svg('chev', 'ic')}</button></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
+      <button type="button" class="sw-arr r" data-sw-next aria-label="Next pick">${c.svg('chev', 'ic')}</button></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
   // the ticket pop-up's frame: no panel of its own, just the card
   panel.classList.add('wpm-panel', 'sw-panel');
   const cards = () => [...panel.querySelectorAll<HTMLElement>('.sw-card')];
@@ -2992,25 +2993,45 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     }
     const t = top() ?? panel.querySelector<HTMLElement>('[data-sw-end]');
     d?.classList.toggle('done', at >= deck.length);
-    d?.classList.toggle('first', at === 0);
     if (!d || !t) return;
-    // the ones behind take the top ticket's height, so their edges show under it
-    t.style.minHeight = '';
+    // places: 0 on top, then the two behind; the ones behind take exactly the top ticket's height, so only their
+    // edges show under it, whatever's on them
+    const live = cards().filter((k) => !k.dataset.gone);
+    live.forEach((k) => {
+      const i = k.dataset.sw === undefined ? deck.length : Number(k.dataset.sw);
+      const pos = i - at;
+      k.dataset.pos = pos < 0 || pos > 4 ? 'far' : String(pos);
+    });
+    t.style.height = '';
     const h = t.offsetHeight;
-    for (const k of cards()) if (k !== t) k.style.minHeight = `${h}px`;
+    for (const k of live) if (k !== t) k.style.height = `${h}px`;
     d.style.height = `${h + (deck.length - at > 1 ? 30 : deck.length - at > 0 ? 16 : 0)}px`;
   };
   const count = () => {
     sizeDeck();
     panel.querySelector<HTMLElement>('[data-sw-sum]')!.textContent = added ? `${added} added to your bet slip` : 'Nothing added this time';
-    void offerFor(at);
+    // the next ticket's boost (and its lightning) starts once the last one has landed, not during the throw
+    const i = at;
+    setTimeout(() => i === at && void offerFor(i), 380);
   };
   // the top card's boost: from the server (real money), or worked out here on the preview's play balance
   const offerFor = async (i: number) => {
     if (i >= deck.length || offs.has(i)) return;
     offs.set(i, null);
     const w = deck[i]!;
-    if (w.casino) return;
+    if (w.casino) {
+      // a casino offer: the same 20 seconds, one chance; once it's gone it's gone
+      const k = w.casino;
+      if (!k.id || k.claimed || k.got) return;
+      const off: Off = { id: k.id, price: 0, was: 0, boost: 0, expiresAt: Date.now() + 20_000, secs: 20 };
+      offs.set(i, off);
+      const el = top();
+      if (!el) return;
+      el.querySelector<HTMLElement>('[data-sw-tm]')!.hidden = false;
+      el.querySelector<HTMLElement>('[data-sw-barw]')!.hidden = false;
+      sizeDeck();
+      return countdown(i, el, off);
+    }
     const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
     const o = f?.markets.find((x) => x.id === w.mid)?.outcomes.find((x) => x.id === w.oid);
     if (!f || !o) return;
@@ -3044,14 +3065,28 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const hero = el.querySelector<HTMLElement>('[data-sw-hero]');
     if (hero) c.storm?.(hero);
     sizeDeck();
+    countdown(i, el, off);
+  };
+  // the timer on the top ticket: the bar runs down, the seconds shake through the last five, and at nothing the
+  // ticket goes (the offer with it)
+  const countdown = (i: number, el: HTMLElement, off: Off) => {
     cancelAnimationFrame(raf);
+    let lastS = -1;
     const frame = () => {
       const left = off!.expiresAt - Date.now();
       const bar = el.querySelector<HTMLElement>('[data-sw-bar]'), txt = el.querySelector<HTMLElement>('[data-sw-left]');
       if (!bar || !txt || !el.isConnected || i !== at) return;
       bar.style.transform = `scaleX(${Math.max(0, left / (off!.secs * 1000))})`;
-      txt.textContent = left > 0 ? `${Math.ceil(left / 1000)}s` : 'Gone';
+      const sec = Math.ceil(left / 1000);
+      txt.textContent = left > 0 ? `${sec}s` : 'Gone';
       el.classList.toggle('hurry', left < 5000);
+      // a shake on each of the last five seconds
+      if (left > 0 && left < 5000 && sec !== lastS) {
+        txt.classList.remove('shake');
+        void txt.offsetWidth;
+        txt.classList.add('shake');
+      }
+      lastS = sec;
       // one chance: when the time's up the boost goes with the card
       if (left <= 0) {
         el.classList.add('expired');
@@ -3069,9 +3104,18 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     if (!el) return;
     cancelAnimationFrame(raf);
     el.dataset.gone = '1';
-    // off the side of the screen, not just the card's width
-    el.style.transition = 'transform 340ms cubic-bezier(.2,.7,.3,1), opacity 340ms ease-in';
-    el.style.transform = `translateX(${dir * (innerWidth / 2 + el.offsetWidth)}px) rotate(${dir * 22}deg)`;
+    // its lightning stops as it's thrown (a canvas redrawn under a moving card costs every frame)
+    el.querySelectorAll('canvas').forEach((cv) => cv.remove());
+    const gone = deck[at]?.casino;
+    if (!yes && gone?.id && gone.id !== 'local' && !gone.got) void c.call('betStackPass', { id: gone.id }).catch(() => undefined);
+    // off the side of the screen, carrying on from where a drag left it; it fades only near the end, so it reads as
+    // thrown rather than vanishing
+    const cs = getComputedStyle(el).transform;
+    const from = cs && cs !== 'none' ? new DOMMatrixReadOnly(cs).m41 : 0;
+    const to = dir * (innerWidth / 2 + el.offsetWidth);
+    const ms = Math.round(Math.max(260, Math.min(460, 460 * (1 - Math.abs(from) / Math.abs(to)))));
+    el.style.transition = `transform ${ms}ms cubic-bezier(.3,.6,.4,1), opacity ${Math.round(ms * 0.5)}ms linear ${Math.round(ms * 0.5)}ms`;
+    el.style.transform = `translateX(${to}px) rotate(${dir * 16}deg)`;
     el.style.opacity = '0';
     if (yes) {
       const w = deck[at]!;
@@ -3102,13 +3146,15 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       }
     }
     at++;
-    setTimeout(() => el.remove(), 360);
+    setTimeout(() => el.remove(), 480);
     count();
   };
   const claim = async () => {
     const el = top();
     const k = deck[at]?.casino;
     if (!el || !k?.id) return;
+    if ((offs.get(at)?.expiresAt ?? 0) < Date.now()) return c.toast('That offer has gone', 'info');
+    cancelAnimationFrame(raf);
     const btn = el.querySelector<HTMLButtonElement>('[data-sw-claim]');
     if (btn) btn.disabled = true;
     try {
@@ -3127,29 +3173,6 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       if (btn) btn.disabled = false;
       c.toast(e instanceof Error ? e.message : 'That offer has gone', 'warn');
     }
-  };
-  // the left arrow: back to the ticket before, at its normal price (its boost was a one-time chance)
-  const back = () => {
-    if (at === 0) return;
-    cancelAnimationFrame(raf);
-    at--;
-    offs.set(at, null);
-    const d = panel.querySelector<HTMLElement>('[data-sw-deck]')!;
-    const first = d.querySelector('.sw-card');
-    const html = swipeCard(deck[at]!, at, deck.length);
-    if (first) first.insertAdjacentHTML('beforebegin', html);
-    else d.insertAdjacentHTML('afterbegin', html);
-    const el = top();
-    if (el) {
-      el.style.transition = 'none';
-      el.style.transform = 'translateX(-130%) rotate(-18deg)';
-      el.style.opacity = '0';
-      void el.offsetWidth;
-      el.style.transition = 'transform 280ms cubic-bezier(.2,.7,.3,1), opacity 280ms';
-      el.style.transform = '';
-      el.style.opacity = '';
-    }
-    count();
   };
   // dragging the top card: it follows the finger, tilts, and shows Skip (a swipe either way skips; only Add adds)
   let drag: { id: number; x: number; el: HTMLElement } | null = null;
@@ -3184,7 +3207,6 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     if (t.closest('[data-sw-play]')) return close();
     if (t.closest('[data-sw-claim]')) return void claim();
     if (t.closest('[data-sw-next]')) decide(false, -1);
-    else if (t.closest('[data-sw-back]')) back();
     else if (t.closest('[data-sw-yes]')) decide(true);
     else if (t.closest('[data-sw-no]')) decide(false);
     else if (t.closest('[data-sw-slip]')) {
@@ -3194,9 +3216,17 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   });
   const key = (e: KeyboardEvent) => {
     if (e.key === 'ArrowRight') decide(false, -1);
-    else if (e.key === 'ArrowLeft') back();
   };
   document.addEventListener('keydown', key);
+  // the casino cards' art, decoded now rather than mid-swipe
+  for (const w of deck) {
+    const src = w.casino && c.gameArt?.(w.casino.gameId)?.src;
+    if (src) {
+      const im = new Image();
+      im.src = src;
+      void im.decode?.().catch(() => undefined);
+    }
+  }
   count();
   requestAnimationFrame(sizeDeck);
   void document.fonts?.ready.then(sizeDeck);
@@ -4756,6 +4786,24 @@ export function homeMix(kind: 'events' | 'parlays'): string {
   return [...firsts, ...all.filter((p) => !firsts.includes(p))].slice(0, 8).map(parlayCard).join('');
 }
 /** the Sports theme card's picture: three games as little cards, each side's badge */
+/** the Sports theme card's wall: NFL and Premier League badges, mixed. Real logos where the board has the team's
+ *  games (the live feed brings them); our own drawn badges (colours and initials) for the rest */
+export function themeBadges(): string[] {
+  const onBoard = new Map<string, FeedFixture['home']>();
+  for (const f of board?.fixtures ?? []) if (f.league === 'nfl' || f.league === 'epl') for (const t of [f.home, f.away]) onBoard.set(t.name, t);
+  const of = (id: string) => (LEAGUES.find((l) => l.id === id)?.teams ?? []).map((t) => onBoard.get(t.name) ?? ({ id: t.id, name: t.name, short: t.short, abbr: t.abbr, color: t.color } as FeedFixture['home']));
+  // the board's own (logos) first, then the rest of each league
+  const nfl = [...[...onBoard.values()].filter((t) => of('nfl').some((x) => x.name === t.name)), ...of('nfl')];
+  const epl = [...[...onBoard.values()].filter((t) => of('epl').some((x) => x.name === t.name)), ...of('epl')];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let i = 0; out.length < 32 && (i < nfl.length || i < epl.length); i++)
+    for (const t of [nfl[i], epl[i]]) if (t && !seen.has(t.name)) {
+      seen.add(t.name);
+      out.push(badge(t, 'xl'));
+    }
+  return out;
+}
 export function homeFan(): string {
   if (!board) return '';
   // the games in play; with none, the biggest movers (whose prices moved most); then whatever's next
@@ -4779,6 +4827,8 @@ export function homeFan(): string {
 /** each copy gets its own gradient id: a shared one paints from the first copy, and when that copy is hidden
  *  (the slip, behind a pop-up) every other copy draws with no colour at all */
 export const parlayIcon = () => pkSvg().replace('class="pk-ic"', 'class="ic row-ic pk-ic"');
+/** the Bet Stacks logo: the foil mark on the bet receipt's Bet Stacks button, sized as a menu icon */
+export const betStacksIcon = (cls = 'ic') => pkSvg().replace('class="pk-ic"', `class="${cls} pk-ic"`);
 export const boardCounts = () => ({ live: fixtures().filter((f) => f.status === 'live').length, all: fixtures().filter(open).length, movers: fixtures().some((f) => f.status === 'upcoming' && f.move !== undefined && Math.abs(f.move) >= 0.005) });
 /** the charts of the games the casino Home shows */
 export function homeCharts() {

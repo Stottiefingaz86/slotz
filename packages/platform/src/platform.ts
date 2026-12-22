@@ -2858,7 +2858,7 @@ export class Platform {
       case 'freespins.granted': {
         // the welcome gift is in the deposit email, campaigns send their own, missions and packs are claimed on the site
         const cid = String(d.campaignId ?? '');
-        if (cid === 'welcome' || cid.startsWith('cmp-') || cid.startsWith('mission') || cid.startsWith('pack') || cid.startsWith('tour')) return;
+        if (cid === 'welcome' || cid === 'bet-stacks' || cid.startsWith('cmp-') || cid.startsWith('mission') || cid.startsWith('pack') || cid.startsWith('tour')) return;
         const gid = (d.gameIds as string[] | undefined)?.[0] ?? '';
         const g = gid ? await this.store.get('games', gid) : undefined;
         const grant = d.grantId ? await this.store.get('freeRounds', String(d.grantId)) : undefined;
@@ -3254,6 +3254,12 @@ export class Platform {
     const rows = (await this.store.list('freeRounds', { where: { playerId: pid, campaignId: 'bet-stacks' } as Partial<FreeRoundGrant>, desc: true, limit: 20 })) as FreeRoundGrant[];
     return rows.filter((g) => g.createdAt >= since).length;
   }
+  /** a casino offer skipped or let run out: gone for good */
+  async betStackPass(operatorId: string, externalId: string, id: string) {
+    const c = this.stackCards.get(String(id));
+    if (c && c.pid === `${operatorId}:${externalId}`) this.stackCards.delete(c.id);
+    return { ok: true as const };
+  }
   async betStackClaim(operatorId: string, externalId: string, id: string) {
     const pid = `${operatorId}:${externalId}`;
     const c = this.stackCards.get(String(id));
@@ -3267,6 +3273,9 @@ export class Platform {
     if ((await this.stackClaimsToday(pid)) >= (cfg.perDay ?? 1)) throw new PlatformError('LIMIT_EXCEEDED', 'You’ve had today’s free bets from Bet Stacks. More tomorrow');
     this.stackCards.delete(c.id);
     const g = await this.grantFreeRounds(operatorId, { playerId: externalId, campaignId: 'bet-stacks', gameIds: [c.gameId], currency: c.currency, bet: c.bet, count: c.count, expiresInDays: 7 }, 'bet-stacks');
+    // in the bell, and in Rewards with the other free bets (which lists every grant with Play)
+    const gm = await this.store.get('games', c.gameId);
+    await this.notePlayer(p, 'gift', `${c.count} free bets on ${gm?.name ?? c.gameId}`, 'From Bet Stacks. They’re in Rewards for 7 days: play them any time.', `game:${c.gameId}`);
     return { ok: true as const, grantId: g.id, gameId: c.gameId, count: g.total, bet: g.bet, expiresAt: g.expiresAt };
   }
   /** what one player may do on the sportsbook: the house rules narrowed by their own limits (amounts in USD) */
@@ -4960,7 +4969,7 @@ export class Platform {
     });
   }
   /** a note in a player's bell (and the toast when they're on the site), from the system rather than staff */
-  private async notePlayer(p: Player, kind: 'tip' | 'mention' | 'raffle' | 'tour', title: string, body: string, link?: string) {
+  private async notePlayer(p: Player, kind: 'tip' | 'mention' | 'raffle' | 'tour' | 'gift', title: string, body: string, link?: string) {
     await this.store.put('messages', { id: randomId('msg_'), operatorId: p.operatorId, playerId: p.id, at: this.now(), title, body, link, channels: ['site'], by: `system:${kind}`, kind } as StaffMessage);
   }
   /**
@@ -5230,6 +5239,12 @@ export class Platform {
         if (!g || g.status !== 'live' || (p.createdAt && p.createdAt > l.at)) continue;
         const line = launchLine(g.description) || 'Out now. Try it in demo or for real.';
         out.push({ id: `launch-${g.id}`, at: l.at, title: `New game: ${g.name}`, body: line, link: `game:${g.id}`, kind: 'release' as never });
+      }
+      // new features the team has told everyone about (last two weeks)
+      for (const l of await this.featureLog()) {
+        const f = Platform.FEATURES[l.id];
+        if (!f || !l.toldAt || l.toldAt <= since || l.toldAt < this.now() - 14 * DAY || (p.createdAt && p.createdAt > l.toldAt)) continue;
+        out.push({ id: `feature-${l.id}`, at: l.toldAt, title: f.title, body: f.body, link: f.link, kind: 'release' as never });
       }
     }
     return { rows: out.sort((a, b) => b.at - a.at) };
@@ -11265,6 +11280,55 @@ export class Platform {
     }
     if (claim.email) await this.saveLaunch(gameId, { emailed, emailSkipped: skipped, emailNoMailer: !this.mailer || undefined });
     return { emailed, told: claim.notify };
+  }
+  /**
+   * New features: told once to everyone, like a game launch. The bell gets one note (kept on the feature, not copied to
+   * each player, for accounts that existed when it was told); the email goes to verified players who take news emails.
+   * Sent from the back office (Marketing → What's new), never on its own.
+   */
+  static readonly FEATURES: Record<string, { title: string; body: string; link: string; template: string }> = {
+    'bet-stacks': { title: 'New: Bet Stacks', body: 'Picks made for you, boosted for 20 seconds, with free bets on our games in the stack. Open it from the menu.', link: 'view:betstacks', template: 'feature-bet-stacks' },
+  };
+  private async featureLog(): Promise<{ id: string; toldAt?: number; emailedAt?: number; emailed?: number; skipped?: number }[]> {
+    return ((await this.store.get('heads', 'features')) as { list?: never[] } | undefined)?.list ?? [];
+  }
+  async featuresView() {
+    const log = await this.featureLog();
+    return Object.entries(Platform.FEATURES).map(([id, f]) => ({ id, title: f.title, ...(log.find((x) => x.id === id) ?? {}) }));
+  }
+  async announceFeature(id: string, actor: string, o: { email?: boolean } = {}) {
+    const f = Platform.FEATURES[id];
+    if (!f) throw new PlatformError('NOT_FOUND', 'No such feature');
+    const claim = await this.withLock('features', async () => {
+      const list = await this.featureLog();
+      let l = list.find((x) => x.id === id);
+      if (!l) list.push((l = { id }));
+      const notify = !l.toldAt;
+      const email = !!o.email && !l.emailedAt;
+      if (notify) l.toldAt = this.now();
+      if (email) l.emailedAt = this.now();
+      await this.store.put('heads', { id: 'features', at: this.now(), list } as never);
+      return { notify, email };
+    });
+    if (claim.notify) await this.audit(actor, 'feature.announced', id, {});
+    let emailed = 0, skipped = 0;
+    if (claim.email && this.mailer) {
+      for (const { p } of await this.segPlayers()) {
+        if (!p.email || !p.verified || p.blocked || p.test || p.mailPrefs?.news === false) {
+          skipped++;
+          continue;
+        }
+        if (await this.sendTemplate(p.email, f.template, {}, { player: p }).catch(() => false)) emailed++;
+      }
+      await this.withLock('features', async () => {
+        const list = await this.featureLog();
+        const l = list.find((x) => x.id === id);
+        if (l) Object.assign(l, { emailed, skipped });
+        await this.store.put('heads', { id: 'features', at: this.now(), list } as never);
+      });
+      await this.audit(actor, 'feature.emailed', id, { emailed, skipped });
+    }
+    return { told: claim.notify, emailed, mailer: !!this.mailer };
   }
   /** what the launch email fills in */
   private async launchVars(g: GameEntry) {

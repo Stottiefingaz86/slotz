@@ -132,6 +132,7 @@ const lobby: Record<string, Handler> = {
   sportsAccess: (p, a) => (a.playerId ? p.sportsAccess(HOUSE, String(a.playerId)) : Promise.resolve({ real: false })),
   sportsPlace: (p, a) => p.sportsPlace(HOUSE, String(a.playerId), { currency: a.currency ? String(a.currency) : undefined, stake: Number(a.stake), accept: String(a.accept ?? ''), legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string; price?: number; offer?: string }[]) : [] }),
   betStack: (p, a) => p.betStack(HOUSE, String(a.playerId)),
+  betStackPass: (p, a) => p.betStackPass(HOUSE, String(a.playerId), String(a.id ?? '')),
   betStackClaim: (p, a) => p.betStackClaim(HOUSE, String(a.playerId), String(a.id ?? '')),
   sportsOffer: (p, a) => p.sportsOffer(HOUSE, String(a.playerId), { fid: String(a.fid ?? ''), mid: String(a.mid ?? ''), side: String(a.side ?? ''), currency: a.currency ? String(a.currency) : undefined }),
   sportsOfferAccept: (p, a) => p.sportsOfferAccept(HOUSE, String(a.playerId), String(a.id ?? '')),
@@ -412,6 +413,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   saveMissionScale: A('marketing:write', (p, a, c) => p.saveMissionScale((a.scale ?? {}) as never, c.user!.email)),
   // Games → Launches: new games and how players were told
   launches: A('read', (p) => p.launchesView()),
+  featuresView: A('read', (p) => p.featuresView()),
+  announceFeature: A('marketing:write', (p, a, c) => p.announceFeature(String(a.id ?? ''), c.user!.email, { email: a.email === true })),
   announceLaunch: A('marketing:write', (p, a, c) => p.announceLaunch(String(a.gameId ?? ''), c.user!.email, { email: a.email === true })),
   saveLaunchPrefs: A('marketing:write', (p, a, c) => p.saveLaunchPrefs({ notify: typeof a.notify === 'boolean' ? a.notify : undefined, email: typeof a.email === 'boolean' ? a.email : undefined }, c.user!.email)),
   levelBoosts: A('read', (p) => p.levelBoosts()),
@@ -613,7 +616,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsMyLimits', 'chatShareBet', 'sportsOffer', 'sportsOfferAccept', 'betStackClaim', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
+const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsMyLimits', 'chatShareBet', 'sportsOffer', 'sportsOfferAccept', 'betStackClaim', 'betStackPass', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

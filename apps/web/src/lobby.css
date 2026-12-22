@@ -6944,3 +6944,16 @@ body.page-sports .m-backrow { display: none; }
 .bst-copy .bsp-clock { white-space: nowrap; }
 /* phones: a little wider beside the coin, so a long name fits two lines and the clock stays in the card */
 @media (max-width: 767px) { .bst-card .bst-copy { max-width: 74%; gap: 8px; } .bst-card .bst-title { font-size: 22px; } }
+/* theme cards: the maintenance page's drifting wall of art behind each, from the theme's own games (Sports: team badges) */
+.lp-th { position: relative; isolation: isolate; overflow: hidden; --thbg: #181c21; }
+.lp-th:hover { --thbg: #1e2429; }
+.lp-th > :not(.lp-th-wall):not(.lp-th-veil) { position: relative; z-index: 2; }
+.lp-th-wall { position: absolute; z-index: 0; inset: -30% -12%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; transform: rotate(-8deg) scale(1.1); opacity: .6; pointer-events: none; }
+.lp-th-wall .mt-col { gap: 10px; }
+.lp-th-wall .mt-col img { width: 100%; aspect-ratio: 288 / 387; object-fit: cover; border-radius: 10px; box-shadow: none; }
+.lp-th-wall.badges { grid-template-columns: repeat(5, 1fr); gap: 14px; opacity: .7; }
+.lp-th-wall.badges .mt-col { gap: 14px; align-items: center; }
+.lp-th-wall.badges .sb-bd { width: 54px; height: 54px; flex: none; font-size: 15px; box-shadow: none; }
+.lp-th-wall.badges img.sb-bd { object-fit: contain; background: none; }
+.lp-th-veil { position: absolute; z-index: 1; inset: 0; pointer-events: none; background: radial-gradient(70% 55% at 50% 50%, color-mix(in srgb, var(--thbg) 35%, transparent), color-mix(in srgb, var(--thbg) 92%, transparent) 80%), linear-gradient(180deg, var(--thbg) 0%, color-mix(in srgb, var(--thbg) 40%, transparent) 30%, color-mix(in srgb, var(--thbg) 40%, transparent) 62%, var(--thbg) 88%); transition: background .2s; }
+@media (prefers-reduced-motion: reduce) { .lp-th-wall .mt-col { animation: none; } }

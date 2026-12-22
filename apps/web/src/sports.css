@@ -2827,14 +2827,8 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-deck { position: relative; height: 440px; transition: height .25s ease; }
 .sw-card { position: absolute; top: 0; left: 0; right: 0; z-index: calc(50 - var(--i, 0)); touch-action: pan-y; cursor: grab; user-select: none; transform-origin: 50% 100%; transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .3s, filter .3s; }
 .sw-card:active { cursor: grabbing; }
-.sw-card:not(:first-of-type) { pointer-events: none; }
 /* the tickets behind: their bottom edges show under the top one */
-.sw-card:nth-of-type(2) { transform: translateY(13px) scale(.94); filter: brightness(.72); }
-.sw-card:nth-of-type(3) { transform: translateY(26px) scale(.88); filter: brightness(.5); }
-.sw-card:nth-of-type(n + 4) { visibility: hidden; }
-.sw-card:not(:first-of-type) .sw-stamp, .sw-card:not(:first-of-type) .tk4-sh { display: none; }
 .sw-card.sw-end { z-index: 0; }
-.sw-card.sw-end:first-of-type { pointer-events: auto; cursor: default; }
 /* header: like a boost banner */
 .sw-hero { padding: 18px 16px 16px 20px; background: radial-gradient(120% 140% at 100% 0%, rgba(255, 122, 31, .16), transparent 55%), radial-gradient(90% 120% at 0% 0%, rgba(150, 120, 255, .12), transparent 60%); }
 .sw-card.boosted .sw-hero { background: radial-gradient(120% 140% at 100% 0%, rgba(255, 122, 31, .3), transparent 58%), radial-gradient(90% 120% at 0% 0%, rgba(255, 70, 40, .14), transparent 60%), #241a17; }
@@ -2888,8 +2882,6 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-card { display: flex; flex-direction: column; }
 .sw-card .wp-id { margin-top: auto; padding-top: 12px; }
 .sw-card .sw-btns + .wp-id { margin-top: 14px; }
-.sw-card:nth-of-type(2) { transform: translateY(14px) scale(.95); filter: brightness(.9); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
-.sw-card:nth-of-type(3) { transform: translateY(28px) scale(.9); filter: brightness(.75); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
 /* sports boosts are holographic, never orange: the sticker in the foil, a grey header with a faint holo light, the timer in foil */
 .sw-hero, .sw-card.boosted .sw-hero { background: radial-gradient(110% 130% at 100% 0%, rgba(166, 232, 255, .10), transparent 55%), radial-gradient(90% 120% at 0% 0%, rgba(201, 182, 255, .12), transparent 60%), #20262c; }
 .sw-stk { color: #1b0f3d; background: linear-gradient(115deg, rgba(255, 255, 255, .82), rgba(236, 228, 255, .82)), var(--pk-holo, linear-gradient(100deg, #ffd1ee, #c9b6ff 45%, #a6e8ff 80%, #e9fbff)) center / 300% 300%; background-blend-mode: multiply, normal; box-shadow: inset 0 1px 0 #fff; animation: tag-holo 7s ease-in-out infinite alternate; }
@@ -2943,3 +2935,30 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-cas.got .sw-yes { background: #2a3138; }
 .sw-cas.got .sw-yes:hover { background: #323a42; }
 .sw-cas .sw-yes[data-sw-play] { background: var(--acc); }
+
+/* the stack, by place (set on swipe, so the ones behind move up at once): the top ticket; the next two show their
+   edges, the same height as the top one, their contents faded out (cheap to animate, unlike a brightness filter) */
+.sw-card { will-change: transform; transition: transform .38s cubic-bezier(.22, .9, .3, 1), opacity .3s, height .3s cubic-bezier(.22, .9, .3, 1), background-color .3s; }
+.sw-card:not([data-pos="0"]) { pointer-events: none; }
+.sw-card[data-pos="1"] { transform: translateY(14px) scale(.95); background-color: #191d22; }
+.sw-card[data-pos="2"] { transform: translateY(28px) scale(.9); background-color: #15191d; }
+.sw-card[data-pos="3"], .sw-card[data-pos="4"] { transform: translateY(28px) scale(.9); opacity: 0; }
+.sw-card[data-pos="far"] { visibility: hidden; opacity: 0; }
+.sw-card:not([data-pos="0"]) > * { opacity: 0; transition: opacity .2s; }
+.sw-card[data-pos="0"] > * { transition: opacity .25s .08s; }
+.sw-card.sw-end[data-pos="0"] { pointer-events: auto; cursor: default; }
+/* a ticket on its way off: no hover light, nothing to catch the pointer */
+.sw-card[data-gone] { pointer-events: none; }
+.sw-card[data-gone]::after { display: none; }
+/* the banners' foil on every Bet Stacks header (rainbow sheen and glare round the pointer, a slow sweep at rest) */
+.sw-hero .gbn-holo, .sw-hero .gbn-glare { z-index: 1; border-radius: 0; }
+.sw-card:hover .sw-hero .gbn-holo { opacity: .22; }
+/* the last five seconds: the time shakes on each one */
+.sw-tm b.shake { display: inline-block; animation: sw-shake .5s cubic-bezier(.36, .07, .19, .97); }
+@keyframes sw-shake { 10%, 90% { transform: translateX(-1px) rotate(-2deg); } 20%, 80% { transform: translateX(2px) rotate(2deg); } 30%, 50%, 70% { transform: translateX(-3px) rotate(-3deg) scale(1.08); } 40%, 60% { transform: translateX(3px) rotate(3deg) scale(1.08); } }
+.sw-cas .wp-sum .w b { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .sw-tm b.shake { animation: none; } }
+/* Bet Stacks swipes smoothly: a plain dark veil behind it (a blur behind re-renders the page under it every frame),
+   and the stack doesn't animate height (that re-lays out every frame) */
+.modal:has(> .sw-panel) { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(6, 8, 12, .8); }
+.sw-card { transition: transform .38s cubic-bezier(.22, .9, .3, 1), opacity .3s, background-color .3s; }

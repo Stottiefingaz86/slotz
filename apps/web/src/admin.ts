@@ -6468,12 +6468,18 @@ type NewsItem = { id: string; on: boolean; title: string; body: string; image: s
 async function newsPage() {
   title('What’s new');
   if (!games.length) games = await call<GameEntry[]>('games');
-  const [ct, media] = await Promise.all([
+  const [ct, media, feats] = await Promise.all([
     call<{ news?: NewsItem[] }>('content'),
     fetch('../media/index.json').then((r) => r.json()).catch(() => ({ games: {} })) as Promise<{ games: Record<string, { path: string; label: string; w: number; h: number }[]> }>,
+    call<{ id: string; title: string; toldAt?: number; emailedAt?: number; emailed?: number; skipped?: number }[]>('featuresView').catch(() => []),
   ]);
   const w = can('marketing:write');
   const news = [...(ct.news ?? [])].sort((a, b) => b.at - a.at);
+  // new features: the pop-up ships with the site; the bell note and the email go out from here, once each
+  const featCards = feats.map((f) => `<div class="card wn-feat" data-feat="${esc(f.id)}"><div class="wn-meta"><b>${esc(f.title)}</b>
+      <p>${f.toldAt ? `In the bell since ${esc(new Date(f.toldAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}` : 'Not told in the bell yet'} · ${f.emailedAt ? `emailed to ${(f.emailed ?? 0).toLocaleString('en-US')} (${(f.skipped ?? 0).toLocaleString('en-US')} don’t take news emails)` : 'not emailed yet'}</p>
+      <p class="muted small">The What’s new pop-up for it ships with the site. The bell note goes to every player who had an account when you send it; the email to verified players who take Tips and news emails.</p></div>
+      ${w ? `<div class="row-btns">${f.toldAt ? '' : '<button class="btn sm ghost" data-feat-go="bell">Tell players in the bell</button>'}${f.emailedAt ? '' : '<button class="btn sm gold" data-feat-go="email">Bell and email</button>'}</div>` : ''}</div>`).join('');
   const AUD: Record<NewsItem['audience'], string> = { all: 'Everyone', players: 'Signed-in players', visitors: 'Visitors (not signed in)' };
   const ARTS: [string, string][] = [
     ['art/banners/raffle.jpg?v=4', 'Banner: Weekly Raffle'], ['art/banners/missions.jpg', 'Banner: Missions'], ['art/banners/rewards.jpg', 'Banner: Rewards'], ['art/banners/rewards-hot.jpg', 'Banner: Rewards (hot)'], ['art/banners/race.jpg', 'Banner: Race'],
@@ -6496,12 +6502,27 @@ async function newsPage() {
   page(`
     <div class="page-h"><p class="muted">A pop-up for new features and releases. Each player sees an announcement once: the newest one for them, from the last 30 days, never over a game or another pop-up.</p>
       <div class="row-btns">${w ? '<button class="btn gold sm" data-wn-new>New announcement</button>' : ''}</div></div>
+    ${featCards ? `<h3 class="sec-h">New features</h3>${featCards}<h3 class="sec-h">Announcements</h3>` : ''}
     ${news.length ? `<div class="wn-list">${news.map((n) => `<div class="card wn-item${n.on ? '' : ' off'}" data-id="${esc(n.id)}">
         <img class="wn-thumb" src="${esc(src(n.image))}" alt="" data-hide-broken>
         <div class="wn-meta"><b>${esc(n.title)}</b><p>${esc(n.body)}</p>
           <div class="wn-tags"><span class="pill ${n.on && fresh(n) ? 's-open' : ''}">${!n.on ? 'Off' : fresh(n) ? 'Showing' : 'Older than 30 days'}</span><span class="muted small">${esc(AUD[n.audience])}</span><span class="muted small">Published ${day(n.at)}</span><span class="muted small">Button: ${esc(n.cta)}</span></div></div>
         <div class="row-btns">${w ? `<label class="rn-sw"><span class="sw"><input type="checkbox" data-wn-on ${n.on ? 'checked' : ''}><i></i></span></label>` : ''}<a class="btn sm ghost" href="../?news=${encodeURIComponent(n.id)}" target="_blank" rel="noopener">Preview</a>${w ? '<button class="btn sm" data-wn-edit>Edit</button><button class="btn sm ghost" data-wn-del>Delete</button>' : ''}</div>
       </div>`).join('')}</div>` : `<div class="card"><div class="empty">No announcements yet. Add one for your next launch, like the Weekly Raffle.</div></div>`}`);
+  $$<HTMLButtonElement>('[data-feat-go]').forEach((b) => b.addEventListener('click', async () => {
+    const id = (b.closest('[data-feat]') as HTMLElement).dataset.feat!;
+    const email = b.dataset.featGo === 'email';
+    if (!confirm(email ? 'Send the bell note and the email to players now? Each goes out once and can’t be taken back.' : 'Put the note in every player’s bell now? It can’t be taken back.')) return;
+    b.disabled = true;
+    try {
+      const r = await call<{ told: boolean; emailed: number; mailer: boolean }>('announceFeature', { id, email });
+      toast(email ? (r.mailer ? `Emailed ${r.emailed.toLocaleString('en-US')} players` : 'In the bell. Email isn’t set up on this server, so none went') : 'In every player’s bell', 'ok');
+      void newsPage();
+    } catch (er) {
+      b.disabled = false;
+      toast(errMsg(er), 'err');
+    }
+  }));
   const idOf = (el: Element) => (el.closest('[data-id]') as HTMLElement).dataset.id!;
   $$('[data-wn-on]').forEach((el) => el.addEventListener('change', () => {
     const id = idOf(el);

@@ -43,7 +43,7 @@ describe('Bet Stacks', () => {
     expect(g).toMatchObject({ campaignId: 'bet-stacks', total: 10, gameIds: [s.casino[0]!.gameId] });
     // one a day: the second card can't be claimed, and the next stack says so
     await expect(p.betStackClaim(HOUSE, ext, s.casino[1]!.id)).rejects.toThrow(/today/);
-    expect((await p.betStack(HOUSE, ext)).casino.every((c) => c.claimed)).toBe(true);
+    expect((await p.betStack(HOUSE, ext)).casino.every((c) => c.claimed || !c.count)).toBe(true);
     clock.add(25 * 3_600_000);
     // the next day: the game they had free bets on comes back as just the game, the others with an offer
     let s3 = await p.betStack(HOUSE, ext);
@@ -77,5 +77,21 @@ describe('Bet Stacks', () => {
     const after = (await p.playerBalance(`${HOUSE}:${ext}`, 'USDT')) as unknown as number;
     expect(after).toBe(before + r.win);
     expect((await store.get('freeRounds', g.id))!).toMatchObject({ used: 1, won: r.win });
+  });
+});
+
+describe('new feature announcements', () => {
+  it('tells everyone once in the bell, and emails only when asked', async () => {
+    const { p, ext } = await setup();
+    const before = (await p.inbox(HOUSE, ext, 0)).rows;
+    expect(before.some((m) => m.id === 'feature-bet-stacks')).toBe(false);
+    const r = await p.announceFeature('bet-stacks', 'chris@test', {});
+    expect(r.told).toBe(true);
+    const after = (await p.inbox(HOUSE, ext, 0)).rows;
+    expect(after.find((m) => m.id === 'feature-bet-stacks')?.link).toBe('view:betstacks');
+    // a second press does nothing new
+    expect((await p.announceFeature('bet-stacks', 'chris@test', {})).told).toBe(false);
+    const v = await p.featuresView();
+    expect(v.find((f) => f.id === 'bet-stacks')?.toldAt).toBeTruthy();
   });
 });
