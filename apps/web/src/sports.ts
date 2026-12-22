@@ -732,7 +732,7 @@ function paintSlip(focus?: string) {
         .join('')}</div></div>`
     : '';
   const stakeBox = (key: string, d: number, note: string) => `<div class="bs-sbx" data-bs-box="${c.esc(key)}">
-      <label class="bs-sin${stakeOf(key) ? '' : ' idle'}"><span class="bs-cur">$</span><input inputmode="decimal" placeholder="0.00" aria-label="Stake" data-bs-stake="${c.esc(key)}" value="${c.esc(stakes[key] ?? '')}"><span class="bs-sl">${stakeOf(key) ? 'Stake' : 'Enter stake'}</span>${myLim && realMode() && !myLim.blocked && Number.isFinite(maxFor(d)) ? `<button type="button" class="bs-maxb" data-bs-max="${c.esc(key)}" data-max="${maxFor(d)}" title="The most you can stake on this bet">Max ${usd(maxFor(d))}</button>` : ''}</label>
+      <label class="bs-sin${stakeOf(key) ? '' : ' idle'}"><span class="bs-cur">$</span><input inputmode="decimal" placeholder="0.00" aria-label="Stake" data-bs-stake="${c.esc(key)}" value="${c.esc(stakes[key] ?? '')}"><span class="bs-sl">${stakeOf(key) ? 'Stake' : 'Enter stake'}</span>${myLim && realMode() && !myLim.blocked && Number.isFinite(maxFor(d)) ? `<button type="button" class="bs-maxb" data-bs-max="${c.esc(key)}" data-max="${maxFor(d)}" title="The most you can stake on this bet: ${usd(maxFor(d))}">Max $${shortNum(maxFor(d))}</button>` : ''}</label>
       <div class="bs-qr">${sbSet.quick.map((v) => `<button type="button" class="${stakeOf(key) === v ? 'on' : ''}" data-bs-quick="${v}" data-for="${c.esc(key)}">$${v}</button>`).join('')}<span class="bs-tw" title="${c.esc(note)}"><small>To win</small><b data-bs-win="${c.esc(key)}">${usd(stakeOf(key) * (d - 1))}</b></span></div></div>`;
   let dock = '';
   if (parlay) dock = `<div class="bs-dk"><div class="bs-dl"><span class="bs-mark sm">${pkSvg()}</span><b>${groupsOf(slip).length === 1 ? `${slip.length}-leg same game parlay` : `${slip.length}-leg parlay`}</b><span>· ${pd.toFixed(2)}x · ${Math.max(1, Math.round(100 / pd))}% chance</span><em>${asOdds(pd)}</em></div>${stakeBox('parlay', pd, `If all ${slip.length} legs win`)}</div>`;
@@ -2492,7 +2492,7 @@ export const receiptTicket = (b: Bet) => {
     return `<li>${t ? badge(t, 'sm') : `<i class="tk4-ic">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</i>`}<div><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div><em>${odds(l.price)}</em></li>`;
   };
   const win = b.stake * b.dec - b.stake;
-  return `<div class="tk4"><div class="tk4-stub"><i class="tk4-sh" aria-hidden="true"></i><span><small>${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</small><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<em>${pkSvg()}Boost ×${b.boost.toFixed(2)}</em>` : ''}</div>
+  return `<div class="tk4 sb-lit"><div class="tk4-stub"><i class="tk4-sh" aria-hidden="true"></i><span><small>${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</small><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<em>${pkSvg()}Boost ×${b.boost.toFixed(2)}</em>` : ''}</div>
     <div class="tk4-body"><ol class="tk4-legs">${b.legs.map(leg).join('')}</ol>
       <div class="tk4-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w"><small>To win</small><b>${usd(win)}</b></span></div>
       <div class="tk4-meta"><span>Bet ID ${betNo(b)}</span><span>${at(b.at)}</span></div></div></div>`;
@@ -2877,6 +2877,11 @@ const stakeFor = (cap: number) => {
   return ch.includes(swStake) ? swStake : [...ch].reverse().find((v) => v <= swStake) ?? ch[0]!;
 };
 const chipsHtml = (cap: number) => stakeChips(cap).map((v) => `<button type="button" class="${v === stakeFor(cap) ? 'on' : ''}" data-sw-st="${v}">$${v}</button>`).join('');
+/** big numbers short: 10k, 2.5k, 1M, 1.04M (whole under a thousand; two decimals only for odd hundredths) */
+const shortNum = (n: number) => {
+  const f = (v: number, u: string) => `${Number(v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0))}${u}`;
+  return n >= 1e6 ? f(n / 1e6, 'M') : n >= 1e3 ? f(n / 1e3, 'k') : Number.isInteger(n) ? String(n) : n.toFixed(2);
+};
 /** a stack's boost: +15% on the winnings (the server makes the same one; it decides) */
 const boostedPrice = (p: number) => {
   const d = 1 + (dec(p) - 1) * 1.15;
@@ -2896,7 +2901,7 @@ function swipeCard(w: Swipe, i: number, n: number) {
   const state = f.status === 'live' ? `<span class="wl-live"><i></i>${c.esc(f.clock ?? 'Live')}</span>` : `<span>${c.esc(when(f.start))}</span>`;
   const bp = boostedPrice(o.price);
   const st0 = stakeFor(BOOST_CAP);
-  return `<article class="sw-card wp boosted" data-sw="${i}" data-cap="${BOOST_CAP}" style="--i:${i}">
+  return `<article class="sw-card wp sb-lit boosted" data-sw="${i}" data-cap="${BOOST_CAP}" style="--i:${i}">
     <div class="wp-top sw-hero" data-sw-hero><i class="tk4-sh" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big" data-sw-price><s>${odds(o.price)}</s><b class="bs-foil">${odds(bp)}</b></span>
@@ -2929,7 +2934,7 @@ function casinoCard(k: StackCasino, i: number, n: number) {
   const btn = offer
     ? `<button type="button" class="sw-yes" data-sw-claim><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Claim free bets</button>`
     : `<button type="button" class="sw-yes" data-play="${c.esc(k.gameId)}" data-sw-play>Play ${c.esc(name)}</button>`;
-  return `<article class="sw-card sw-cas wp${k.got ? ' got' : ''}" data-sw="${i}" style="--i:${i}">
+  return `<article class="sw-card sw-cas wp sb-lit${k.got ? ' got' : ''}" data-sw="${i}" style="--i:${i}">
     <div class="wp-top sw-hero" data-sw-hero>${art?.src ? `<img class="sw-art" src="${c.esc(art.src)}" alt="" draggable="false">` : ''}<i class="sw-shade" aria-hidden="true"></i><i class="tk4-sh" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big"><b class="${offer || k.got ? 'bs-foil' : ''}">${c.esc(big)}</b></span>
@@ -2937,7 +2942,7 @@ function casinoCard(k: StackCasino, i: number, n: number) {
       </div>
     <ul class="wp-legs"><li class="wl"><span class="sw-gt">${art?.src ? `<img src="${c.esc(art.src)}" alt="" draggable="false">` : ''}</span><div><b>${c.esc(name)}</b><small><span>${c.esc(leg)}</span></small></div>${worth && k.got ? `<em>${worth}</em>` : ''}</li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
-    ${!offer && art ? `<div class="sw-facts">${art.maxWinX ? `<span><small>Max win</small><b>${Math.round(art.maxWinX).toLocaleString('en-US')}×</b></span>` : ''}${art.rtp ? `<span><small>RTP</small><b>${(art.rtp * 100).toFixed(2).replace(/\.?0+$/, '')}%</b></span>` : ''}${art.playing ? `<span><small>Playing now</small><b>${art.playing.toLocaleString('en-US')}</b></span>` : `<span><small>Fair</small><b>Provably</b></span>`}</div>` : ''}
+    ${!offer && art ? `<div class="sw-facts">${art.maxWinX ? `<span><small>Max win</small><b>${shortNum(Math.round(art.maxWinX))}×</b></span>` : ''}${art.playing ? `<span><small>Playing now</small><b>${shortNum(art.playing)}</b></span>` : ''}<span><small>Fair</small><b>Provably</b></span></div>` : ''}
     ${offer ? `<div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Offer ends in</small><b data-sw-left>20s</b></span><span class="w"><small>Worth</small><b>${worth}</b></span></div><i class="sw-bar" data-sw-barw><i data-sw-bar></i></i>` : ''}
     <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button>${btn}</div>
     <div class="wp-id"><span>Swipe to skip</span><span>${offer ? 'One claim a day' : ''}</span></div>
@@ -3016,7 +3021,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   let raf = 0;
   const local = !realMode();
   const { panel, close } = c.modal(`<div class="sw-deck" data-sw-deck>${deck.map((w, i) => swipeCard(w, i, deck.length)).join('')}
-      <article class="sw-card sw-end wp" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
+      <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
         <div class="wp-tear" aria-hidden="true"></div>
         <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-mybets>My Bets</button></div><div class="wp-id"><span></span><span></span></div></article>

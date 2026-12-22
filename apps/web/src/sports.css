@@ -2950,6 +2950,7 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 /* a ticket on its way off: no hover light, nothing to catch the pointer */
 .sw-card[data-gone] { pointer-events: none; }
 .sw-card[data-gone]::after { display: none; }
+.tk4.sb-lit { position: relative; }
 /* the banners' foil on every Bet Stacks header (rainbow sheen and glare round the pointer, a slow sweep at rest) */
 .sw-hero .gbn-holo, .sw-hero .gbn-glare { z-index: 1; border-radius: 0; }
 .sw-card:hover .sw-hero .gbn-holo { opacity: .22; }
@@ -3035,20 +3036,13 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-card { transform-style: flat; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 /* the tickets behind: a card back, the Raw logo faded in the middle (seen as the top one flies off, until the next
    one's contents come up) */
-.sw-card::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--brand-logo) center 46% / 38% auto no-repeat; opacity: 0; filter: grayscale(1) brightness(1.4); transition: opacity .18s; }
-.sw-card:not([data-pos="0"])::after { opacity: .13; }
-.sw-cas::after { z-index: 3; }
+.sw-card::before { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--brand-logo) center 46% / 38% auto no-repeat; opacity: 0; filter: grayscale(1) brightness(1.4); transition: opacity .18s; }
+.sw-card:not([data-pos="0"])::before { opacity: .13; }
 /* Bet Stacks header: a round back button on the left (closes the stack), like the sportsbook's page headers */
 .sw-card .sw-hero { display: flex; align-items: flex-start; gap: 14px; }
 .sw-back { position: relative; z-index: 2; flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 999px; background: #262d34; color: var(--text); cursor: pointer; transition: background .15s; }
 .sw-back:hover { background: #2f373f; }
 .sw-back .ic, .sw-back svg { width: 18px; height: 18px; }
-/* the My Bets ticket's topographic texture, always there and faint (strongest at the top), on Bet Stacks tickets,
-   the slip's confirmation ticket and the My Bets pop-up alike */
-.sw-card, .tk4, .wp { isolation: isolate; }
-.tk4 { position: relative; }
-.sw-card::before, .tk4::before, .wp::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: var(--bp-topo) center top / cover no-repeat; opacity: .07;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .3) 100%); mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .3) 100%); }
 .tk4-stub, .tk4-body { position: relative; }
 /* a casino card that's just the game: its facts, more of its art, the buttons at the foot */
 .sw-facts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin: 16px 20px 0; }
@@ -3061,3 +3055,23 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 /* the art and its shade fade out together, and are gone before the facts and buttons */
 .sw-cas .sw-art, .sw-cas .sw-shade { height: calc(100% + 70px); -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .8) 50%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .8) 50%, transparent 100%); }
 .sw-facts, .sw-cas .wp-legs { position: relative; z-index: 2; }
+/* the casino card's game row sits on the art's fade (no fill of its own, so no seam under the art) */
+.sw-cas .wp-legs, .sw-cas .wl { background: none; box-shadow: none; }
+/* the sweep on Bet Stacks tickets blends normally: an overlay blend lifted the whole header a shade, leaving a line
+   where the header ends */
+.sw-card .sw-hero > .tk4-sh { mix-blend-mode: normal; opacity: .22; }
+/* the tickets behind show only their bottom edges, so the top ticket's bites are real holes onto the page and not
+   onto the ticket underneath */
+.sw-card:not([data-pos="0"]) { -webkit-mask: linear-gradient(transparent calc(100% - 64px), #000 calc(100% - 63px)); mask: linear-gradient(transparent calc(100% - 64px), #000 calc(100% - 63px)); }
+/* softer perforation: blended into the ticket, fading out towards the bites */
+.sw-card .wp-tear { border-top: 0; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .045) 0 7px, transparent 7px 13px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+/* desktop: the slip sits on the bottom of the screen (no gap under it); rounded on top only */
+@media (min-width: 768px) {
+  .bs-sheet { bottom: 0; border-radius: 20px 20px 0 0; max-height: calc(100vh - var(--hdr-h, 64px) - 20px); }
+}
+/* the header's light sweep fades out before the header ends, so nothing marks where the header stops */
+.sw-card .sw-hero > .tk4-sh { -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
+/* on a white (picked) pill the icon goes the same near-black as the label */
+.sb-tile.on .ic, .bs-qr button.on .ic, .sb-trkb button.on .ic, .sb-setlo .sb-fmt button.on .ic, .sb-padd .ic, .sb-cash .ic { color: currentColor; }
+.sb-tile.on .sb-flag.sp .ic, .sb-tile.on .sb-flag.sp svg { color: #13171b; }
