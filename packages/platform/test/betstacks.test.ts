@@ -126,4 +126,11 @@ describe('Bet Stacks for someone new', () => {
     expect((c as { nextAt?: number }).nextAt).toBeUndefined();
     expect(c.picks.some((x) => seen.has(x.fid) || b.picks.some((y) => y.fid === x.fid))).toBe(false);
   });
+  it('is in every player’s bell from launch by itself (no button needed), for two weeks', async () => {
+    const { p, clock, ext } = await setup();
+    clock.add(Date.UTC(2026, 11, 23, 12) - Date.UTC(2026, 11, 21, 15));
+    expect((await p.inbox(HOUSE, ext, 0)).rows.some((m) => m.id === 'feature-bet-stacks')).toBe(true);
+    clock.add(15 * 86_400_000);
+    expect((await p.inbox(HOUSE, ext, 0)).rows.some((m) => m.id === 'feature-bet-stacks')).toBe(false);
+  });
 });

@@ -2999,7 +2999,10 @@ export function stackClock() {
 }
 /** the server answered that it has no Bet Stacks: the stack runs as the preview (nothing real is placed or given) */
 let stackPreview = false;
+/** they've opened Bet Stacks on this device (the launch news stops once they have) */
+export const stackOpened = () => !!localStorage.getItem('smr.sb.stackOpened');
 export async function openBetStack() {
+  localStorage.setItem('smr.sb.stackOpened', String(Date.now()));
   // finished one on this device within the hour: wait (whatever the server says)
   const ready = stackReadyAt();
   if (ready) return stackWait(ready);

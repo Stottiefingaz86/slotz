@@ -5334,11 +5334,12 @@ export class Platform {
         const line = launchLine(g.description) || 'Out now. Try it in demo or for real.';
         out.push({ id: `launch-${g.id}`, at: l.at, title: `New game: ${g.name}`, body: line, link: `game:${g.id}`, kind: 'release' as never });
       }
-      // new features the team has told everyone about (last two weeks)
-      for (const l of await this.featureLog()) {
-        const f = Platform.FEATURES[l.id];
-        if (!f || !l.toldAt || l.toldAt <= since || l.toldAt < this.now() - 14 * DAY || (p.createdAt && p.createdAt > l.toldAt)) continue;
-        out.push({ id: `feature-${l.id}`, at: l.toldAt, title: f.title, body: f.body, link: f.link, kind: 'release' as never });
+      // new features: from launch (or when the team told everyone, if sooner), for two weeks, to every player
+      const log = await this.featureLog();
+      for (const [id, f] of Object.entries(Platform.FEATURES)) {
+        const told = Math.min(log.find((x) => x.id === id)?.toldAt ?? Infinity, f.launchedAt);
+        if (told > this.now() || told <= since || told < this.now() - 14 * DAY) continue;
+        out.push({ id: `feature-${id}`, at: told, title: f.title, body: f.body, link: f.link, kind: 'release' as never });
       }
     }
     return { rows: out.sort((a, b) => b.at - a.at) };
@@ -11382,8 +11383,10 @@ export class Platform {
    * each player, for accounts that existed when it was told); the email goes to verified players who take news emails.
    * Sent from the back office (Marketing → What's new), never on its own.
    */
-  static readonly FEATURES: Record<string, { title: string; body: string; link: string; template: string }> = {
-    'bet-stacks': { title: 'New: Bet Stacks', body: 'Picks made for you, boosted for 12 seconds, with free bets on our games in the stack. Open it from the menu.', link: 'view:betstacks', template: 'feature-bet-stacks' },
+  /** new features: each is in every player's bell from its launch for two weeks (in-app, by itself); the email only
+   *  goes when the team presses it in the back office */
+  static readonly FEATURES: Record<string, { title: string; body: string; link: string; template: string; launchedAt: number }> = {
+    'bet-stacks': { title: 'New: Bet Stacks', body: 'Picks made for you, each boosted +15%, with free bets on our games in the stack. Open it from the menu.', link: 'view:betstacks', template: 'feature-bet-stacks', launchedAt: Date.UTC(2026, 11, 22, 22) },
   };
   private async featureLog(): Promise<{ id: string; toldAt?: number; emailedAt?: number; emailed?: number; skipped?: number }[]> {
     return ((await this.store.get('heads', 'features')) as { list?: never[] } | undefined)?.list ?? [];

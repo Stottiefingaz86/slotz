@@ -39,7 +39,7 @@ export interface CheckInCtx {
   notesSince: (t: number) => Note[];
   unread: () => number;
   /** Bet Stacks: open on this site, and when the next stack is ready (0: now) */
-  stacks?: () => { on: boolean; readyAt: number };
+  stacks?: () => { on: boolean; readyAt: number; opened: boolean };
   /** do what a lobby link with this attribute does (data-view="raffle", data-rewards, data-play="crash"…) */
   act: (attr: string, value?: string) => void;
 }
@@ -220,8 +220,9 @@ function render(d: Res, since: number, graded: SportsBet[] = []) {
   // ---------------------------------------------------------------- Since you left
   const items: { at: number; html: string; act?: string; val?: string }[] = [];
   // site news: anyone last here before the sportsbook opened hears about it first
-  // new features: anyone last here before one launched hears about it
-  if (since < BET_STACKS_OPENED && c.stacks?.().on)
+  // new features: in Since you left until they've tried it (for its first two weeks)
+  const stk = c.stacks?.();
+  if (stk?.on && !stk.opened && Date.now() < BET_STACKS_OPENED + 14 * 86_400_000)
     items.push({ at: Date.now() + 1, act: 'data-sb-stack', html: `<span class="ci-dot win">${svg('betstacks')}</span><span><b>New: Bet Stacks</b><small>Picks made for you, each boosted +15%, plus free bets on our games</small></span>` });
   if (since < SPORTS_OPENED)
     items.push({ at: Date.now(), act: 'data-view', val: 'sports', html: `<span class="ci-dot win">${svg('sports')}</span><span><b>We launched a sportsbook</b><small>NFL, NBA, NHL, soccer and more, with live prices and same game parlays. Your sports bets count toward rakeback, races and raffles</small></span>` });
@@ -255,7 +256,8 @@ function render(d: Res, since: number, graded: SportsBet[] = []) {
   }
   // a new game's bell note is the same news as the "New" line above: show it once
   // a tournament result's bell note is the same news as its line above: show it once
-  for (const n of notes.filter((x) => !x.id.startsWith('launch-') && x.kind !== 'tour').slice(0, 6)) {
+  // and a new feature's bell note is the same as its line here: show it once
+  for (const n of notes.filter((x) => !x.id.startsWith('launch-') && !x.id.startsWith('feature-') && x.kind !== 'tour').slice(0, 6)) {
     const m = /^(data-[\w-]+)(?:="([^"]*)")?$/.exec(n.go ?? '');
     items.push({ at: n.at, act: m ? m[1] : 'data-notes', val: m ? m[2] : undefined, html: `${m?.[1] === 'data-play' && byId(m[2] ?? '') ? `<span class="ci-dot img">${art(byId(m[2] ?? '')!)}</span>` : `<span class="ci-dot k-${esc(n.kind ?? 'note')}">${svg(NOTE_ICON[n.id.startsWith('raffle-') ? 'raffle' : n.kind ?? ''] ?? 'bell')}</span>`}<span><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>` });
   }

@@ -3,7 +3,7 @@ import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { LITE, startLite } from './lite.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareRealBet, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, themeBadges, betStacksIcon, openBetStack, stackReadyAt, oddsText, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, themeBadges, betStacksIcon, openBetStack, stackReadyAt, stackOpened, oddsText, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -4009,7 +4009,7 @@ let newsShown = '';
 /** announcements that ship with the site: shown once to everyone after the release that adds them (on top of the
  *  back office's own; one there with the same id replaces it) */
 const BUILT_IN_NEWS: NonNullable<Content['news']> = [
-  { id: 'bet-stacks-launch', on: true, title: 'New: Bet Stacks', body: 'A stack of picks made for you, from the teams and leagues you bet on. Each one is boosted for 12 seconds: add it or swipe it away. There are free bets on our games in there too.', image: 'art/banners/bet-stacks-news.jpg', cta: 'Open Bet Stacks', link: 'view:betstacks', audience: 'all', at: Date.UTC(2026, 11, 23, 9) },
+  { id: 'bet-stacks-launch', on: true, title: 'New: Bet Stacks', body: 'A stack of picks made for you, from the teams and leagues you bet on. Each one is boosted for 12 seconds: add it or swipe it away. There are free bets on our games in there too.', image: 'art/banners/bet-stacks-news.jpg', cta: 'Open Bet Stacks', link: 'view:betstacks', audience: 'all', at: Date.UTC(2026, 11, 22, 22) },
 ];
 function nextNews(force?: string) {
   const own = content.news ?? [];
@@ -6856,7 +6856,7 @@ async function boot() {
     picks: () => trendingOrder(state.games.filter((g) => g.status === 'live')).map((g) => g.id),
     notesSince: (t) => notes().filter((n) => n.at > t).map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, at: n.at, go: n.go })),
     unread: () => notes().filter((n) => n.at > seenAt()).length,
-    stacks: () => ({ on: sbOpen(), readyAt: stackReadyAt() }),
+    stacks: () => ({ on: sbOpen(), readyAt: stackReadyAt(), opened: stackOpened() }),
     // a lobby link, done the way the page does it: a stand-in element with the same attribute, clicked
     act: (attr, value) => {
       const b = document.createElement('button');
