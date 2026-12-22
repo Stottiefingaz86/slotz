@@ -3370,7 +3370,12 @@ function paint(refresh: boolean) {
     closeBc();
     // a long breadcrumb (phones) starts scrolled to its end, so the game itself is in view
     const bcb = root.querySelector<HTMLElement>('[data-bc-bar]');
-    if (bcb && bcb.scrollWidth > bcb.clientWidth) bcb.scrollLeft = bcb.scrollWidth;
+    if (bcb && bcb.scrollWidth > bcb.clientWidth) {
+      bcb.scrollLeft = bcb.scrollWidth;
+      const fade = () => bcb.classList.toggle('fade', bcb.scrollLeft > 2);
+      bcb.onscroll = fade;
+      fade();
+    }
     requestAnimationFrame(() => (railEnds(), railStuck()));
     requestAnimationFrame(wireTabs);
     requestAnimationFrame(markMoves);
