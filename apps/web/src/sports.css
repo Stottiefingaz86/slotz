@@ -2790,3 +2790,8 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
   .ac-stats .pnl .pnl-sp { display: block; width: 100%; max-width: none; height: 16px; margin-top: 4px; }
   .ac-stats .pnl b { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* the slip's Max: the most this player can stake on this bet; over it, the box goes red and says the max */
+.bs-maxb { flex: none; margin-left: 8px; height: 26px; padding: 0 9px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .07); color: var(--text-2); font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.bs-maxb:hover { background: rgba(255, 255, 255, .12); color: var(--text); }
+.bs-sin.over { box-shadow: inset 0 0 0 1.5px #ef5d5e; }
+.bs-sin.over .bs-sl { color: #ff8a8a; }

@@ -2228,3 +2228,13 @@ body.bo .wb-r.tot .wb-l { font-weight: 800; }
 body.bo .wb-v { text-align: right; font-variant-numeric: tabular-nums; font-size: 13.5px; }
 body.bo .wb-r.up .wb-v { color: #3ee08f; } body.bo .wb-r.down .wb-v { color: #ff5c7a; }
 body.bo .dd-big.neg { color: #ff5c7a; }
+/* sportsbook limits: the editor's grid, its tick boxes, the limited label and the find-a-player box */
+.form-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.form-grid2[hidden] { display: none; }
+.form label.chk { display: flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 500; color: var(--text); }
+.form label.chk input { width: auto; }
+.warn-t { color: #f5b54a; }
+.spl-find { display: flex; gap: 8px; }
+.spl-find input { min-width: 260px; }
+[data-splim-card] { margin-top: 16px; }
+@media (max-width: 640px) { .form-grid2 { grid-template-columns: 1fr; } }

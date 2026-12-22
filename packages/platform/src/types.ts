@@ -241,6 +241,8 @@ export interface Player {
   sportsNotifyAt?: number;
   /** staff let this player bet their real balance in the sports demo (Player 360 → Sports test account) */
   sportsTest?: boolean;
+  /** sportsbook limits set by staff (Player 360 → Sportsbook limits); absent = normal */
+  sportsLimits?: SportsLimits;
   referredAt?: number;
   /** Refer-A-Friend: commission already paid out, in USD */
   refPaidUsd?: number;
@@ -1264,7 +1266,7 @@ export interface Settings {
   /** staff requests waiting for a second person (balance changes from the set amount) */
   approvals?: { id: string; kind: 'adjust'; playerId: string; currency: string; amount: number; usd: number; reason: string; by: string; at: number }[];
   /** Sports: open to every player (else test accounts only), and the most one bet can pay */
-  sports?: { open?: boolean; maxPayoutUsd?: number };
+  sports?: { open?: boolean; maxPayoutUsd?: number; minStakeUsd?: number; maxStakeUsd?: number; limited?: string[] };
   money?: { adjustApprovalUsd?: number; twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;
@@ -1499,3 +1501,21 @@ export class PlatformError extends Error {
     super(message ?? code);
   }
 }
+
+/**
+ * A player's sportsbook limits, as a bookmaker's trading team sets them: "limited" scales and caps what they can stake
+ * (and can stop live betting or parlays); "blocked" stops sports betting for them altogether. Amounts in USD.
+ */
+export type SportsLimits = {
+  status: 'limited' | 'blocked';
+  /** share of the normal largest stake they may bet, 0.01 to 1 (e.g. 0.1 = a tenth) */
+  factor?: number;
+  minStakeUsd?: number;
+  maxStakeUsd?: number;
+  maxPayoutUsd?: number;
+  noLive?: boolean;
+  noParlays?: boolean;
+  reason: string;
+  by: string;
+  at: number;
+};

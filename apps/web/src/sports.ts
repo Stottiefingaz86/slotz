@@ -429,6 +429,15 @@ function slipRoot() {
       keep.set('slip', slip);
       return paintSlip();
     }
+    const mxb = t.closest<HTMLElement>('[data-bs-max]');
+    if (mxb) {
+      e.preventDefault();
+      const key = mxb.dataset.bsMax!, v = String(Math.max(0, Number(mxb.dataset.max)));
+      stakes[key] = v;
+      const inp = bs!.querySelector<HTMLInputElement>(`[data-bs-stake="${CSS.escape(key)}"]`);
+      if (inp) inp.value = v;
+      return paintTotals();
+    }
     const q = t.closest<HTMLElement>('[data-bs-quick]');
     if (q) {
       stakes[q.dataset.for!] = q.dataset.bsQuick!;
@@ -664,6 +673,7 @@ let freshKey = '';
 /* The V5 slip in our style: what you've picked as a timeline, the stake and what it pays pinned at the bottom, one
    big Place bet. Two or more picks from different games make a parlay; singles sit behind a disclosure. */
 function paintSlip(focus?: string) {
+  if (slip.length) loadMyLim();
   askSgp();
   syncBar();
   if (!bs || bs.hidden) return;
@@ -706,7 +716,7 @@ function paintSlip(focus?: string) {
         .join('')}</div></div>`
     : '';
   const stakeBox = (key: string, d: number, note: string) => `<div class="bs-sbx" data-bs-box="${c.esc(key)}">
-      <label class="bs-sin${stakeOf(key) ? '' : ' idle'}"><span class="bs-cur">$</span><input inputmode="decimal" placeholder="0.00" aria-label="Stake" data-bs-stake="${c.esc(key)}" value="${c.esc(stakes[key] ?? '')}"><span class="bs-sl">${stakeOf(key) ? 'Stake' : 'Enter stake'}</span></label>
+      <label class="bs-sin${stakeOf(key) ? '' : ' idle'}"><span class="bs-cur">$</span><input inputmode="decimal" placeholder="0.00" aria-label="Stake" data-bs-stake="${c.esc(key)}" value="${c.esc(stakes[key] ?? '')}"><span class="bs-sl">${stakeOf(key) ? 'Stake' : 'Enter stake'}</span>${myLim && realMode() && !myLim.blocked && Number.isFinite(maxFor(d)) ? `<button type="button" class="bs-maxb" data-bs-max="${c.esc(key)}" data-max="${maxFor(d)}" title="The most you can stake on this bet">Max ${usd(maxFor(d))}</button>` : ''}</label>
       <div class="bs-qr">${sbSet.quick.map((v) => `<button type="button" class="${stakeOf(key) === v ? 'on' : ''}" data-bs-quick="${v}" data-for="${c.esc(key)}">$${v}</button>`).join('')}<span class="bs-tw" title="${c.esc(note)}"><small>To win</small><b data-bs-win="${c.esc(key)}">${usd(stakeOf(key) * (d - 1))}</b></span></div></div>`;
   let dock = '';
   if (parlay) dock = `<div class="bs-dk"><div class="bs-dl"><span class="bs-mark sm">${pkSvg()}</span><b>${groupsOf(slip).length === 1 ? `${slip.length}-leg same game parlay` : `${slip.length}-leg parlay`}</b><span>· ${pd.toFixed(2)}x · ${Math.max(1, Math.round(100 / pd))}% chance</span><em>${asOdds(pd)}</em></div>${stakeBox('parlay', pd, `If all ${slip.length} legs win`)}</div>`;
@@ -750,7 +760,12 @@ function paintTotals() {
   bs.querySelector('[data-bs-box="parlay"] .bs-sin')?.classList.toggle('idle', !stakeOf('parlay'));
   bs.querySelectorAll<HTMLElement>('.bs-sin').forEach((l) => {
     const sl = l.querySelector('.bs-sl');
-    if (sl) sl.textContent = l.classList.contains('idle') ? 'Enter stake' : 'Stake';
+    // over this player's largest stake: the box says so before they try to place it
+    const mx = l.querySelector<HTMLElement>('[data-bs-max]');
+    const key = l.querySelector<HTMLInputElement>('[data-bs-stake]')?.dataset.bsStake;
+    const over = !!(mx && key && stakeOf(key) > Number(mx.dataset.max) + 1e-9);
+    l.classList.toggle('over', over);
+    if (sl) sl.textContent = over ? `Max ${usd(Number(mx!.dataset.max))}` : l.classList.contains('idle') ? 'Enter stake' : 'Stake';
   });
   bs.querySelectorAll<HTMLButtonElement>('[data-bs-quick]').forEach((b) => b.classList.toggle('on', stakeOf(b.dataset.for!) === Number(b.dataset.bsQuick)));
   const sg = bs.querySelector('[data-bs-sgsum]');
@@ -2203,6 +2218,42 @@ async function loadRealBets(quiet = false) {
     /* try again on the next tick */
   }
 }
+/**
+ * this player's sportsbook limits (the house's, narrowed by any set on their account in the back office): the slip
+ * shows their largest stake and checks a stake before sending it. Real-money betting only
+ */
+type MyLim = { minStake: number; maxStake: number; maxPayout: number; live: boolean; parlays: boolean; blocked: boolean };
+let myLim: MyLim | null = null;
+let myLimAt = 0;
+let myLimBusy = false;
+function loadMyLim() {
+  if (myLimBusy || !realMode() || Date.now() - myLimAt < 60_000) return;
+  myLimBusy = true;
+  void c.call<MyLim>('sportsMyLimits', { currency: c.currency?.() ?? 'USDT' })
+    .then((l) => {
+      const was = JSON.stringify(myLim);
+      myLim = l;
+      myLimAt = Date.now();
+      if (JSON.stringify(l) !== was) paintSlip();
+    })
+    .catch(() => (myLimAt = Date.now() - 45_000))
+    .finally(() => (myLimBusy = false));
+}
+/** the most this player can stake on a bet at this price: their largest stake, or less if the payout cap bites */
+const maxFor = (d: number) => (myLim ? Math.floor(Math.min(myLim.maxStake, myLim.maxPayout / Math.max(1.01, d)) * 100) / 100 : Infinity);
+/** what's wrong with this slip for this player, before anything is sent (null = fine) */
+function limitProblem(reqs: { legs: Pick[]; stake: number }[]) {
+  if (!myLim) return null;
+  if (myLim.blocked) return 'Sports betting isn’t available on your account. Contact support if you think this is wrong';
+  for (const r of reqs) {
+    if (r.legs.length > 1 && !myLim.parlays) return 'Parlays aren’t available on your account. Bet your picks as singles';
+    if (!myLim.live && r.legs.some((l) => fixtureNow(l.fid)?.status === 'live')) return 'Live betting isn’t available on your account. Bet before the game starts';
+    if (r.stake < myLim.minStake) return `The smallest stake is ${usd(myLim.minStake)}`;
+    const d = r.legs.length > 1 ? parlayDec() : dec(r.legs[0]!.price);
+    if (r.stake > maxFor(d) + 1e-9) return `The most you can stake on this bet is ${usd(maxFor(d))}`;
+  }
+  return null;
+}
 /** place the slip on the server: the parlay (if staked) and each staked single; prices re-checked there */
 async function placeReal(btn: HTMLElement) {
   type Req = { legs: Pick[]; stake: number };
@@ -2211,6 +2262,8 @@ async function placeReal(btn: HTMLElement) {
   for (const p of slip) if ((slip.length === 1 || !parlayOk() || stakeOf(p.key) > 0) && stakeOf(p.key) > 0) reqs.push({ legs: [p], stake: stakeOf(p.key) });
   if (!reqs.length) return;
   if (slip.some((p) => p.suspended)) return c.toast('A price is paused for a moment. Try again in a few seconds', 'info');
+  const why = limitProblem(reqs);
+  if (why) return c.toast(why, 'info');
   for (const p of slip) delete p.gone;
   btn.setAttribute('disabled', '');
   const placed: Bet[] = [];

@@ -153,7 +153,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['traffic', 'Traffic & links', 'globe'], ['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['emailresults', 'Email results', 'reports'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['raf', 'Refer-A-Friend', 'players'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
-  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports: how the book is doing, who’s waiting, and the OpticOdds feed', pages: [['sportsperf', 'Performance', 'chart'], ['sportswait', 'Waitlist', 'players'], ['sportsfeed', 'Odds feed', 'pulse']] },
+  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports: how the book is doing, who’s waiting, and the OpticOdds feed', pages: [['sportsperf', 'Performance', 'chart'], ['sportslimits', 'Player limits', 'shield'], ['sportswait', 'Waitlist', 'players'], ['sportsfeed', 'Odds feed', 'pulse']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['launches', 'Launches', 'bolt'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -937,17 +937,131 @@ async function visitorsPage() {
 let spDays = 30;
 let spTests = true;
 const secRowSp = (k: string, v: string, act: string) => `<div class="p3-srow"><div><b>${esc(k)}</b><span class="muted small">${esc(v)}</span></div>${act}</div>`;
+// ---------------------------------------------------------------- Sportsbook limits (Player 360 card, editor, Sports → Player limits)
+type SpLimits = { status: 'limited' | 'blocked'; factor?: number; minStakeUsd?: number; maxStakeUsd?: number; maxPayoutUsd?: number; noLive?: boolean; noParlays?: boolean; reason: string; by: string; at: number };
+type SpEffective = { blocked: boolean; limited: boolean; minStakeUsd: number; maxStakeUsd: number; maxPayoutUsd: number; live: boolean; parlays: boolean };
+type SpRules = { open: boolean; maxPayoutUsd: number; minStakeUsd: number; maxStakeUsd: number; stakesSet: boolean; casinoMin: number; casinoMax: number };
+const usd0 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+/** one line saying what a limit profile does, e.g. "10% of normal stakes · largest $100 · no live" */
+function spLimitLine(l: SpLimits | undefined) {
+  if (!l) return 'Normal';
+  if (l.status === 'blocked') return 'Blocked from sports betting';
+  return [l.factor && l.factor < 1 ? `${Math.round(l.factor * 1000) / 10}% of normal stakes` : '', l.maxStakeUsd ? `largest ${usd0(l.maxStakeUsd)}` : '', l.minStakeUsd ? `smallest ${usd0(l.minStakeUsd)}` : '', l.maxPayoutUsd ? `pays at most ${usd0(l.maxPayoutUsd)}` : '', l.noLive ? 'no live' : '', l.noParlays ? 'no parlays' : ''].filter(Boolean).join(' · ') || 'Limited (no rules set)';
+}
+function spLimitSummary(l: SpLimits | undefined, e: SpEffective, r: SpRules) {
+  const row = (t: string, v: string, sub = '') => `<div class="p3-srow"><div><b>${t}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}</div><span class="num">${v}</span></div>`;
+  return [
+    row('Profile', l ? (l.status === 'blocked' ? '<span class="neg">Blocked</span>' : '<span class="warn-t">Limited</span>') : 'Normal', l ? `${esc(l.reason)} · ${esc(l.by)}, ${dateTime(l.at)}` : 'House limits apply, like every player.'),
+    e.blocked ? '' : row('Stake per bet', `${usd0(e.minStakeUsd)} – ${usd0(e.maxStakeUsd)}`, l?.status === 'limited' ? `House: ${usd0(r.minStakeUsd)} – ${usd0(r.maxStakeUsd)}` : ''),
+    e.blocked ? '' : row('Most one bet can pay', usd0(e.maxPayoutUsd), l?.maxPayoutUsd ? `House: ${usd0(r.maxPayoutUsd)}` : ''),
+    e.blocked ? '' : row('Live betting · parlays', `${e.live ? 'Yes' : '<span class="neg">No</span>'} · ${e.parlays ? 'Yes' : '<span class="neg">No</span>'}`),
+  ].join('');
+}
+/** limit, block or clear one player on the sportsbook; shows what they'll be able to stake as you type */
+async function sportsLimitsDialog(id: string, name: string, cur: SpLimits | undefined, done: () => void) {
+  const rules = await call<SpRules>('sportsRules');
+  const v = (n?: number) => (n === undefined ? '' : String(n));
+  const { panel, close } = modal(`<span class="kicker">Sportsbook</span><h2>Limits for ${esc(name)}</h2>
+    <p class="muted small">House stakes are ${usd0(rules.minStakeUsd)} to ${usd0(rules.maxStakeUsd)} a bet, paying at most ${usd0(rules.maxPayoutUsd)}. Limits only ever make these tighter. The player isn’t told they’re limited: the bet slip shows their largest stake, and a bet over it is refused.</p>
+    <form class="form" data-spf>
+      <label>Profile<select name="status">
+        <option value="normal"${!cur ? ' selected' : ''}>Normal: house limits</option>
+        <option value="limited"${cur?.status === 'limited' ? ' selected' : ''}>Limited: smaller stakes or fewer bet types</option>
+        <option value="blocked"${cur?.status === 'blocked' ? ' selected' : ''}>Blocked: no sports betting</option></select></label>
+      <div data-spl-only class="form-grid2">
+        <label>Stake factor <small>% of the house largest stake</small><input name="factor" type="number" min="1" max="100" step="1" placeholder="100" value="${cur?.factor ? Math.round(cur.factor * 100) : ''}"></label>
+        <label>Largest stake <small>$, a bet</small><input name="maxStakeUsd" type="number" min="0.01" step="0.01" placeholder="${usd0(rules.maxStakeUsd)}" value="${v(cur?.maxStakeUsd)}"></label>
+        <label>Smallest stake <small>$, a bet</small><input name="minStakeUsd" type="number" min="0.01" step="0.01" placeholder="${usd0(rules.minStakeUsd)}" value="${v(cur?.minStakeUsd)}"></label>
+        <label>Most one bet can pay <small>$</small><input name="maxPayoutUsd" type="number" min="1" step="1" placeholder="${usd0(rules.maxPayoutUsd)}" value="${v(cur?.maxPayoutUsd)}"></label>
+        <label class="chk"><input type="checkbox" name="noLive"${cur?.noLive ? ' checked' : ''}> No live betting</label>
+        <label class="chk"><input type="checkbox" name="noParlays"${cur?.noParlays ? ' checked' : ''}> No parlays</label>
+      </div>
+      <label data-spr>Reason <small>for the team, not shown to the player</small><input name="reason" maxlength="300" placeholder="e.g. sharp: beats the closing line; arbing; bonus abuse" value="${esc(cur?.reason ?? '')}"></label>
+      <p class="muted small" data-spprev></p>
+      <div class="lo-btns" style="margin-top:6px"><button type="button" class="btn ghost sm" data-x>Cancel</button><button class="btn gold sm">Save</button></div>
+    </form>`);
+  const form = panel.querySelector<HTMLFormElement>('[data-spf]')!;
+  const sync = () => {
+    const f = new FormData(form);
+    const st = String(f.get('status'));
+    panel.querySelector<HTMLElement>('[data-spl-only]')!.hidden = st !== 'limited';
+    panel.querySelector<HTMLElement>('[data-spr]')!.hidden = st === 'normal';
+    const n = (k: string) => (String(f.get(k) ?? '') === '' ? undefined : Number(f.get(k)));
+    let max = rules.maxStakeUsd * Math.min(1, (n('factor') ?? 100) / 100);
+    if (n('maxStakeUsd')) max = Math.min(max, n('maxStakeUsd')!);
+    const min = Math.max(rules.minStakeUsd, n('minStakeUsd') ?? 0);
+    const pay = Math.min(rules.maxPayoutUsd, n('maxPayoutUsd') ?? Infinity);
+    panel.querySelector<HTMLElement>('[data-spprev]')!.innerHTML = st === 'blocked' ? 'They won’t be able to place any sports bet. Open bets stay and settle as normal.' : st === 'normal' ? 'House limits, like every player.' : `They’ll be able to stake <b>${usd0(Math.min(min, max))} to ${usd0(Math.floor(max * 100) / 100)}</b> a bet, paying at most <b>${usd0(pay)}</b>${f.get('noLive') ? ', not on live games' : ''}${f.get('noParlays') ? ', singles only' : ''}.`;
+  };
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+  sync();
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const st = String(f.get('status'));
+    const num = (k: string) => (String(f.get(k) ?? '') === '' ? undefined : Number(f.get(k)));
+    const limits = st === 'normal' ? null : { status: st, reason: String(f.get('reason') ?? ''), ...(st === 'limited' ? { factor: num('factor') !== undefined ? num('factor')! / 100 : undefined, maxStakeUsd: num('maxStakeUsd'), minStakeUsd: num('minStakeUsd'), maxPayoutUsd: num('maxPayoutUsd'), noLive: !!f.get('noLive'), noParlays: !!f.get('noParlays') } : {}) };
+    try {
+      await call('setSportsLimits', { id, limits });
+      close();
+      toast(st === 'normal' ? 'Back to house limits' : st === 'blocked' ? 'Blocked from sports betting' : 'Limits saved', 'ok');
+      done();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
+// ---------------------------------------------------------------- Sports → Player limits
+async function sportsLimitsPage() {
+  title('Player limits');
+  type Row = { id: string; externalId: string; name: string; email?: string; limits: SpLimits; effective: SpEffective; bets: number; handle: number; playerNet: number };
+  const [rows, rules] = await Promise.all([call<Row[]>('sportsLimitedPlayers'), call<SpRules>('sportsRules')]);
+  const canW = can('players:write');
+  const sg = (n: number) => `<span class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : n > 0 ? '+' : ''}${usd0(Math.abs(Math.round(n * 100) / 100))}</span>`;
+  page(`
+    <div class="page-h"><p class="muted">Players with tighter sportsbook limits than the house, or blocked from sports betting. Limit someone from their Player 360 (Security tab), or search for them below. House stakes are ${usd0(rules.minStakeUsd)} to ${usd0(rules.maxStakeUsd)} a bet, paying at most ${usd0(rules.maxPayoutUsd)} (set in Sports → Performance).</p></div>
+    ${canW ? `<div class="toolbar"><form class="spl-find" data-splf><input name="q" placeholder="Player email, name or ID" required><button class="btn gold sm">Limit a player</button></form></div>` : ''}
+    <div class="card"><div class="card-h"><h2>Limited and blocked</h2><span class="muted small">${rows.length} player${rows.length === 1 ? '' : 's'}</span></div>
+    ${rows.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Profile</th><th>Limits</th><th>Can stake</th><th>Why</th><th>Set</th><th class="num">Bets</th><th class="num">Handle</th><th class="num">Their net</th>${canW ? '<th></th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr>
+      <td><a href="#/players/${encodeURIComponent(r.id)}">${esc(r.name)}</a>${r.email ? `<div class="muted small">${esc(r.email)}</div>` : ''}</td>
+      <td>${r.limits.status === 'blocked' ? '<span class="pill bad">Blocked</span>' : '<span class="pill warn">Limited</span>'}</td>
+      <td class="small">${esc(spLimitLine(r.limits))}</td>
+      <td class="nowrap num">${r.effective.blocked ? '—' : `${usd0(r.effective.minStakeUsd)} – ${usd0(r.effective.maxStakeUsd)}`}</td>
+      <td class="small">${esc(r.limits.reason)}</td>
+      <td class="small nowrap">${esc(r.limits.by)}<div class="muted">${dateTime(r.limits.at)}</div></td>
+      <td class="num">${num(r.bets)}</td><td class="num">${usd0(Math.round(r.handle * 100) / 100)}</td><td class="num">${sg(r.playerNet)}</td>
+      ${canW ? `<td class="r"><button class="btn ghost xs" data-spl-edit="${esc(r.id)}">Change</button></td>` : ''}</tr>`).join('')}</tbody></table>` : '<div class="empty small">No one is limited. Everyone bets within the house limits.</div>'}</div>`);
+  $$('[data-spl-edit]').forEach((b) => b.addEventListener('click', () => {
+    const r = rows.find((x) => x.id === b.dataset.splEdit)!;
+    void sportsLimitsDialog(r.id, r.name, r.limits, () => void sportsLimitsPage());
+  }));
+  document.querySelector<HTMLFormElement>('[data-splf]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = String(new FormData(e.target as HTMLFormElement).get('q') ?? '').trim();
+    try {
+      const list = (await call<{ rows: { id: string; name?: string; externalId: string }[] }>('players', { q, accountsOnly: true, limit: 5 })).rows;
+      if (!list.length) return toast('No player found', 'err');
+      const pl = list[0]!;
+      void sportsLimitsDialog(pl.id, pl.name ?? pl.externalId, undefined, () => void sportsLimitsPage());
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
+  });
+}
 async function sportsPerfPage() {
   title('Sports performance');
   type Row = { key: string; name: string; bets: number; handle: number; paid: number; ggr: number; hold: number; open: number; liability: number };
   type Bet = { id: string; player: string; playerId: string; at: number; status: string; legs: number; title: string; match: string; stake: number; paid: number; toWin: number; dec: number };
   type S = { totals: Record<string, number>; bySport: Row[]; byLeague: Row[]; byMarket: Row[]; games: Row[]; biggestWins: Bet[]; openBets: Bet[]; latest: Bet[] };
-  const [r, rules] = await Promise.all([call<S>('sportsStats', { days: spDays, tests: spTests }), call<{ open: boolean; maxPayoutUsd: number }>('sportsRules')]);
+  const [r, rules] = await Promise.all([call<S>('sportsStats', { days: spDays, tests: spTests }), call<SpRules>('sportsRules')]);
   const t = r.totals;
   const canSet = can('settings:write');
   const betting = `<div class="card"><div class="card-h"><h2>Betting</h2><span class="muted small">Takes effect at once, no deploy</span></div>
       ${secRowSp('Who can bet', rules.open ? 'Everyone signed in, with their real balance.' : 'Test accounts only. Everyone else can browse and is told betting opens soon.', canSet ? `<button class="btn ${rules.open ? 'ghost' : 'gold'} sm" data-sp-open>${rules.open ? 'Close to test accounts only' : 'Open to everyone'}</button>` : '')}
-      ${secRowSp('Most one bet can pay', `$${rules.maxPayoutUsd.toLocaleString('en-US')} in winnings and stake together. A bet that could pay more is refused with the stake that fits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="100" step="100" value="${rules.maxPayoutUsd}" data-sp-max aria-label="Most one bet can pay, USD" style="width:130px"><button class="btn ghost sm" data-sp-maxsave>Save</button></span>` : '')}</div>`;
+      ${secRowSp('Most one bet can pay', `$${rules.maxPayoutUsd.toLocaleString('en-US')} in winnings and stake together. A bet that could pay more is refused with the stake that fits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="100" step="100" value="${rules.maxPayoutUsd}" data-sp-max aria-label="Most one bet can pay, USD" style="width:130px"><button class="btn ghost sm" data-sp-maxsave>Save</button></span>` : '')}
+      ${secRowSp('Stake per bet', `${usd0(rules.minStakeUsd)} to ${usd0(rules.maxStakeUsd)} for every player${rules.stakesSet ? '' : ', the same as the casino’s per-bet limits until you set it here'}. Limited players get less: see Player limits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="0.01" step="0.01" value="${rules.minStakeUsd}" data-sp-minst aria-label="Smallest stake, USD" style="width:90px"><span class="muted">to</span><input type="number" min="1" step="1" value="${rules.maxStakeUsd}" data-sp-maxst aria-label="Largest stake, USD" style="width:110px"><button class="btn ghost sm" data-sp-stsave>Save</button></span>` : '')}</div>`;
   const d = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const sg = (n: number) => `<b class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : ''}${d(Math.abs(n))}</b>`;
   const rows = (xs: Row[], what: string) => xs.length
@@ -990,6 +1104,16 @@ async function sportsPerfPage() {
     await call('setSportsRules', { patch: { open: !rules.open } });
     toast(rules.open ? 'Sports betting is now for test accounts only' : 'Sports betting is open to everyone', 'ok');
     void sportsPerfPage();
+  });
+  document.querySelector('[data-sp-stsave]')?.addEventListener('click', async () => {
+    const mn = Number(document.querySelector<HTMLInputElement>('[data-sp-minst]')!.value), mx = Number(document.querySelector<HTMLInputElement>('[data-sp-maxst]')!.value);
+    try {
+      await call('setSportsRules', { patch: { minStakeUsd: mn, maxStakeUsd: mx } });
+      toast('Saved', 'ok');
+      void sportsPerfPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
   document.querySelector('[data-sp-maxsave]')?.addEventListener('click', async () => {
     const v = Number(document.querySelector<HTMLInputElement>('[data-sp-max]')!.value);
@@ -2604,6 +2728,7 @@ async function route() {
     else if (page === 'traffic') await trafficPage();
     else if (page === 'raf') await rafPage();
     else if (page === 'sportsperf') await sportsPerfPage();
+    else if (page === 'sportslimits') await sportsLimitsPage();
     else if (page === 'sportswait') await sportsWaitPage();
     else if (page === 'sportsfeed') await sportsFeedPage();
     else if (page === 'visitors') await visitorsPage();
@@ -3891,6 +4016,7 @@ async function playerPage(id: string, tab = 'overview') {
   // one quiet line of status: a coloured dot for anything that needs a look, plain words for the rest
   const dot = (t: string, cls = '') => `<span class="ps ${cls}"><i></i>${esc(t)}</span>`;
   const brkOn = (p.rgBreak?.until ?? 0) > Date.now();
+  const spLim = (p as Player & { sportsLimits?: SpLimits }).sportsLimits;
   const statusLine = [
     brkOn ? dot(`On a break until ${new Date(p.rgBreak!.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, 'warn') : '',
     p.blocked ? dot(`${STATUS_NAMES[p.blockKind ?? 'suspended']}${p.blockedUntil ? ` until ${new Date(p.blockedUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`, 'bad') : dot('Active', 'ok'),
@@ -3900,6 +4026,7 @@ async function playerPage(id: string, tab = 'overview') {
     d.security.lockedUntil ? dot('Sign-in locked', 'warn') : '',
     p.kyc === 'required' ? dot('ID check needed', 'warn') : p.kyc === 'verified' ? dot('ID checked', 'ok') : '',
     p.test ? dot('Test account') : (p as Player & { sportsTest?: boolean }).sportsTest ? dot('Sports test account') : '',
+    spLim?.status === 'blocked' ? dot('Sports blocked', 'bad') : spLim?.status === 'limited' ? dot('Sports limited', 'warn') : '',
   ].filter(Boolean).join('');
   const canW = can('players:write');
   // the header keeps two buttons; everything else sits in the tab it belongs to (Wallet, Bonuses, Security, Support)
@@ -4063,7 +4190,8 @@ async function playerPage(id: string, tab = 'overview') {
         ${secRow('Community chat', (p.chatMute?.until ?? 0) > Date.now() ? `Muted until ${dateTime(p.chatMute!.until)}.` : 'Can post.', canW ? `<button class="btn ghost sm" data-chatmute>${(p.chatMute?.until ?? 0) > Date.now() ? 'Unmute' : 'Mute'}</button>` : '')}
       </div>
     </section>`;
-  const body: Record<string, string> = { overview, timeline, bets, txs, bonuses, security, notes, support, history };
+  const sportsCard = p.email ? `<div class="card" data-splim-card><div class="card-h"><h2>Sportsbook limits</h2>${canW ? `<button class="btn ${spLim ? 'ghost' : 'gold'} sm" data-splim>${spLim ? 'Change' : 'Limit this player'}</button>` : ''}</div><div data-splim-body><div class="muted small" style="padding:4px 0 8px">Loading…</div></div></div>` : '';
+  const body: Record<string, string> = { overview, timeline, bets, txs, bonuses, security: security + sportsCard, notes, support, history };
 
   page(`
     <a href="#/players" class="back muted">← Players</a>
@@ -4186,6 +4314,14 @@ async function playerPage(id: string, tab = 'overview') {
       toast(errMsg(er), 'err');
     }
   });
+  // sportsbook limits: what they may stake now, and the editor
+  const spBody = $('[data-splim-body]');
+  if (spBody) {
+    void Promise.all([call<SpEffective>('sportsPlayerLimits', { id }), call<SpRules>('sportsRules')]).then(([eff, rules]) => {
+      spBody.innerHTML = spLimitSummary(spLim, eff, rules);
+    }).catch(() => (spBody.innerHTML = '<div class="empty small">Couldn’t load the limits.</div>'));
+  }
+  $('[data-splim]')?.addEventListener('click', () => void sportsLimitsDialog(id, p.name ?? p.externalId, spLim, () => void playerPage(id, tab)));
   $('[data-sportstest]')?.addEventListener('click', async () => {
     const on = !(p as Player & { sportsTest?: boolean }).sportsTest;
     try {

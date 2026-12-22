@@ -98,6 +98,7 @@ import {
   type Round,
   type SportsBet,
   type SportsLeg,
+  type SportsLimits,
   type SeedPair,
   type Session,
   type LaunchClient,
@@ -3100,11 +3101,25 @@ export class Platform {
     return (await this.sportsRules()).open || !!(p.test || p.sportsTest);
   }
   /** Sports → Performance: open to everyone (default) or test accounts only, and the most one bet can pay (USD) */
+  /**
+   * the sportsbook's own rules (Sports → Performance): open to everyone or tests only, the most one bet can pay, and
+   * the smallest and largest stake for everyone (unset = the casino's per-bet limits)
+   */
   async sportsRules() {
     const s = (await this.settings()).sports ?? {};
-    return { open: s.open ?? true, maxPayoutUsd: s.maxPayoutUsd ?? 25_000 };
+    const op = await this.operator('house').catch(() => null);
+    const casinoMin = op ? op.limits.minBet / MICRO : 0.1, casinoMax = op ? op.limits.maxBet / MICRO : 100;
+    return {
+      open: s.open ?? true,
+      maxPayoutUsd: s.maxPayoutUsd ?? 25_000,
+      minStakeUsd: s.minStakeUsd ?? casinoMin,
+      maxStakeUsd: s.maxStakeUsd ?? casinoMax,
+      stakesSet: s.minStakeUsd !== undefined || s.maxStakeUsd !== undefined,
+      casinoMin,
+      casinoMax,
+    };
   }
-  async setSportsRules(patch: { open?: unknown; maxPayoutUsd?: unknown }, actor: string) {
+  async setSportsRules(patch: { open?: unknown; maxPayoutUsd?: unknown; minStakeUsd?: unknown; maxStakeUsd?: unknown }, actor: string) {
     const cur = await this.settings();
     const next = { ...(cur.sports ?? {}) };
     if (patch.open !== undefined) next.open = !!patch.open;
@@ -3113,9 +3128,110 @@ export class Platform {
       if (!Number.isFinite(v) || v < 100 || v > 10_000_000) throw new PlatformError('BAD_REQUEST', 'Most one bet can pay: $100 to $10,000,000');
       next.maxPayoutUsd = Math.round(v);
     }
+    if (patch.minStakeUsd !== undefined) {
+      const v = Number(patch.minStakeUsd);
+      if (!Number.isFinite(v) || v < 0.01 || v > 1_000) throw new PlatformError('BAD_REQUEST', 'Smallest stake: $0.01 to $1,000');
+      next.minStakeUsd = Math.round(v * 100) / 100;
+    }
+    if (patch.maxStakeUsd !== undefined) {
+      const v = Number(patch.maxStakeUsd);
+      if (!Number.isFinite(v) || v < 1 || v > 1_000_000) throw new PlatformError('BAD_REQUEST', 'Largest stake: $1 to $1,000,000');
+      next.maxStakeUsd = Math.round(v * 100) / 100;
+    }
+    if ((next.minStakeUsd ?? 0) > (next.maxStakeUsd ?? Infinity)) throw new PlatformError('BAD_REQUEST', 'The smallest stake must be below the largest');
     await this.store.put('settings', { ...cur, sports: next, id: 'global' });
     await this.audit(actor, 'sports.rules', 'settings', next);
     return this.sportsRules();
+  }
+  /** what one player may do on the sportsbook: the house rules narrowed by their own limits (amounts in USD) */
+  async sportsLimitsOf(p: Player) {
+    const r = await this.sportsRules();
+    const l = p.sportsLimits;
+    const factor = l?.status === 'limited' ? Math.min(1, Math.max(0.01, l.factor ?? 1)) : 1;
+    let max = r.maxStakeUsd * factor;
+    if (l?.status === 'limited' && l.maxStakeUsd) max = Math.min(max, l.maxStakeUsd);
+    let min = r.minStakeUsd;
+    if (l?.status === 'limited' && l.minStakeUsd) min = Math.max(min, l.minStakeUsd);
+    max = Math.floor(max * 100) / 100;
+    if (min > max) min = max;
+    const maxPayoutUsd = l?.status === 'limited' && l.maxPayoutUsd ? Math.min(r.maxPayoutUsd, l.maxPayoutUsd) : r.maxPayoutUsd;
+    return {
+      blocked: l?.status === 'blocked',
+      limited: l?.status === 'limited',
+      minStakeUsd: min,
+      maxStakeUsd: max,
+      maxPayoutUsd,
+      live: !(l?.status === 'limited' && l.noLive),
+      parlays: !(l?.status === 'limited' && l.noParlays),
+    };
+  }
+  /** the bet slip: this player's smallest and largest stake (in the currency they bet in) and what's open to them */
+  async sportsMyLimits(operatorId: string, externalId: string, currency = 'USDT') {
+    const p = await this.player(`${operatorId}:${externalId}`);
+    const e = await this.sportsLimitsOf(p);
+    const fx = (await this.settings()).fxToUsd[currency] ?? 1;
+    const inCur = (usd: number) => Math.floor((usd / fx) * 100) / 100;
+    return { currency, minStake: Math.ceil((e.minStakeUsd / fx) * 100) / 100, maxStake: inCur(e.maxStakeUsd), maxPayout: inCur(e.maxPayoutUsd), live: e.live, parlays: e.parlays, blocked: e.blocked };
+  }
+  /** back office (Player 360 → Sportsbook limits): limit or block a player on the sportsbook, or clear it (audited) */
+  async setSportsLimits(id: string, patch: Record<string, unknown> | null, actor: string) {
+    const p = await this.player(id);
+    const cur = await this.settings();
+    const listed = new Set(cur.sports?.limited ?? []);
+    let next: SportsLimits | undefined;
+    if (patch && patch.status !== 'normal') {
+      const status = patch.status === 'blocked' ? 'blocked' : patch.status === 'limited' ? 'limited' : null;
+      if (!status) throw new PlatformError('BAD_REQUEST', 'Pick Limited or Blocked');
+      const reason = String(patch.reason ?? '').trim().slice(0, 300);
+      if (!reason) throw new PlatformError('BAD_REQUEST', 'Say why, so the team knows later');
+      const amt = (k: string, lo: number, hi: number, what: string) => {
+        const v = patch[k];
+        if (v === undefined || v === null || v === '') return undefined;
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < lo || n > hi) throw new PlatformError('BAD_REQUEST', `${what}: $${lo.toLocaleString('en-US')} to $${hi.toLocaleString('en-US')}`);
+        return Math.round(n * 100) / 100;
+      };
+      next = { status, reason, by: actor, at: Date.now() };
+      if (status === 'limited') {
+        const f = patch.factor === undefined || patch.factor === '' ? undefined : Number(patch.factor);
+        if (f !== undefined && (!Number.isFinite(f) || f < 0.01 || f > 1)) throw new PlatformError('BAD_REQUEST', 'Stake factor: 1% to 100%');
+        if (f !== undefined && f < 1) next.factor = Math.round(f * 1000) / 1000;
+        const mn = amt('minStakeUsd', 0.01, 100_000, 'Smallest stake');
+        const mx = amt('maxStakeUsd', 0.01, 1_000_000, 'Largest stake');
+        const mp = amt('maxPayoutUsd', 1, 10_000_000, 'Most one bet can pay');
+        if (mn !== undefined && mx !== undefined && mn > mx) throw new PlatformError('BAD_REQUEST', 'The smallest stake must be below the largest');
+        if (mn !== undefined) next.minStakeUsd = mn;
+        if (mx !== undefined) next.maxStakeUsd = mx;
+        if (mp !== undefined) next.maxPayoutUsd = mp;
+        if (patch.noLive) next.noLive = true;
+        if (patch.noParlays) next.noParlays = true;
+      }
+      listed.add(p.id);
+    } else listed.delete(p.id);
+    await this.store.put('players', { ...p, sportsLimits: next });
+    await this.store.put('settings', { ...cur, sports: { ...(cur.sports ?? {}), limited: [...listed] }, id: 'global' });
+    const { by: _b, at: _a, ...det } = next ?? ({} as Partial<SportsLimits>);
+    await this.audit(actor, next ? (next.status === 'blocked' ? 'player.sportsBlocked' : 'player.sportsLimited') : 'player.sportsLimitsCleared', id, next ? det : {});
+    return { sportsLimits: next ?? null };
+  }
+  /** back office, Sports → Player limits: everyone limited or blocked, with what they've bet */
+  async sportsLimitedPlayers() {
+    const st = await this.settings();
+    const ids = st.sports?.limited ?? [];
+    const fx = st.fxToUsd;
+    const rows = [];
+    for (const id of ids) {
+      const p = await this.store.get('players', id);
+      if (!p?.sportsLimits) continue;
+      const bets = (await this.store.list('sportsBets', { where: { playerId: id } as Partial<SportsBet>, limit: 5_000 }).catch(() => [])) as SportsBet[];
+      const usd = (b: SportsBet, v: number) => (v * (fx[b.currency] ?? 1)) / MICRO;
+      const stake = bets.reduce((a, b) => a + usd(b, b.stake), 0);
+      const done = bets.filter((b) => b.status !== 'open');
+      const paid = done.reduce((a, b) => a + usd(b, b.paid), 0);
+      const settled = done.reduce((a, b) => a + usd(b, b.stake), 0);
+      rows.push({ id: p.id, externalId: p.externalId, name: p.name ?? p.externalId, email: p.email, limits: p.sportsLimits, effective: await this.sportsLimitsOf(p), bets: bets.length, handle: stake, playerNet: paid - settled });
+    }
+    return rows.sort((a, b) => b.limits.at - a.limits.at);
   }
   private sportsLegKey = (l: { fid: string; mid: string; side: string }) => `${l.fid}|${l.mid}:${l.side}`;
   /** what the betslip shows for a bet: money in the bet's currency units */
@@ -3166,7 +3282,13 @@ export class Platform {
     if (!(stake > 0)) throw new PlatformError('BAD_REQUEST', 'Enter a stake');
     const fx = (await this.settings()).fxToUsd[currency] ?? 1;
     const stakeUsd = stake * fx;
-    if (stakeUsd < op.limits.minBet * 0.98 || stakeUsd > op.limits.maxBet * 1.02) throw new PlatformError('LIMIT_EXCEEDED', 'stake outside limits');
+    // the house rules narrowed by this player's own limits (Player 360 → Sportsbook limits)
+    const lim = await this.sportsLimitsOf(p0);
+    if (lim.blocked) throw new PlatformError('FORBIDDEN', 'Sports betting isn’t available on your account. Contact support if you think this is wrong');
+    if (raw.length > 1 && !lim.parlays) throw new PlatformError('FORBIDDEN', 'Parlays aren’t available on your account. Bet your picks as singles');
+    const cur = (usd: number, up = false) => (up ? Math.ceil((usd / fx) * 100) : Math.floor((usd / fx) * 100)) / 100;
+    if (stakeUsd / MICRO < lim.minStakeUsd * 0.98) throw new PlatformError('LIMIT_EXCEEDED', `The smallest stake is ${cur(lim.minStakeUsd, true).toLocaleString('en-US')} ${currency}`);
+    if (stakeUsd / MICRO > lim.maxStakeUsd * 1.0001) throw new PlatformError('LIMIT_EXCEEDED', `The most you can stake on this bet is ${cur(lim.maxStakeUsd).toLocaleString('en-US')} ${currency}`);
     const accept = a.accept === 'any' || a.accept === 'never' ? a.accept : 'higher';
     const legs: SportsLeg[] = [];
     const changed: { fid: string; mid: string; side: string; price: number }[] = [];
@@ -3194,6 +3316,7 @@ export class Platform {
         gone.push({ fid, mid, side, why: 'paused' });
         continue;
       }
+      if (f.status === 'live' && !lim.live) throw new PlatformError('FORBIDDEN', 'Live betting isn’t available on your account. Bet before the game starts');
       if (seen.has(`${fid}|${mid}`)) throw new PlatformError('BAD_REQUEST', 'Two picks from one market can’t go in the same bet');
       seen.add(`${fid}|${mid}`);
       const asked = Number(r.price);
@@ -3207,7 +3330,7 @@ export class Platform {
     const sgp = await this.sportsSgpOf(legs);
     const { dec, boost } = parlayDecOf(legs, sgp);
     // the most one bet can pay (set in Sports → Performance)
-    const { maxPayoutUsd } = await this.sportsRules();
+    const { maxPayoutUsd } = lim;
     if ((stakeUsd / MICRO) * dec > maxPayoutUsd) {
       const most = Math.floor((maxPayoutUsd / dec / fx) * 100) / 100;
       throw new PlatformError('LIMIT_EXCEEDED', `The most one bet can pay is $${maxPayoutUsd.toLocaleString('en-US')}. Lower the stake to ${most.toLocaleString('en-US')} ${currency} or less`);

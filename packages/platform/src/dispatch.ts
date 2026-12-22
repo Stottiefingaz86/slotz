@@ -131,6 +131,7 @@ const lobby: Record<string, Handler> = {
   sportsAccess: (p, a) => (a.playerId ? p.sportsAccess(HOUSE, String(a.playerId)) : Promise.resolve({ real: false })),
   sportsPlace: (p, a) => p.sportsPlace(HOUSE, String(a.playerId), { currency: a.currency ? String(a.currency) : undefined, stake: Number(a.stake), accept: String(a.accept ?? ''), legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string; price?: number }[]) : [] }),
   sportsMyBets: (p, a) => p.sportsMyBets(HOUSE, String(a.playerId)),
+  sportsMyLimits: (p, a) => p.sportsMyLimits(HOUSE, String(a.playerId), a.currency ? String(a.currency) : 'USDT'),
   sportsSgp: (p, a) => p.sportsSgp({ legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string }[]) : [] }),
   sportsCashout: (p, a) => p.sportsCashout(HOUSE, String(a.playerId), String(a.betId ?? ''), Number(a.value)),
   nameFree: async (p, a) => ({ free: await p.nameFree(HOUSE, String(a.name ?? ''), `${HOUSE}:${a.playerId}`) }),
@@ -329,6 +330,9 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   setPlayerTest: A('players:write', (p, a, c) => p.setPlayerTest(String(a.id ?? ''), !!a.on, c.user!.email)),
   sportsStats: A('read', (p, a) => p.sportsStats({ days: Number(a.days) || undefined, tests: !!a.tests })),
   setSportsTest: A('players:write', (p, a, c) => p.setSportsTest(String(a.id ?? ''), !!a.on, c.user!.email)),
+  setSportsLimits: A('players:write', (p, a, c) => p.setSportsLimits(String(a.id ?? ''), (a.limits ?? null) as Record<string, unknown> | null, c.user!.email)),
+  sportsLimitedPlayers: A('read', (p) => p.sportsLimitedPlayers()),
+  sportsPlayerLimits: A('read', async (p, a) => p.sportsLimitsOf(await p.player(String(a.id ?? '')))),
   createTestPlayer: A('players:write', async (p, a, c) => {
     const r = await p.registerPlayer(String(a.operatorId ?? HOUSE), { email: String(a.email ?? ''), password: String(a.password ?? ''), name: a.name ? String(a.name) : undefined, currency: a.currency ? String(a.currency) : undefined, test: true }, c.user!.email);
     const id = `${String(a.operatorId ?? HOUSE)}:${r.playerId}`;
@@ -604,7 +608,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
+const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsMyLimits', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests
