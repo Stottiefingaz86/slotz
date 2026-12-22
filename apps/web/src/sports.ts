@@ -3043,7 +3043,8 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const d = panel.querySelector<HTMLElement>('[data-sw-deck]');
     for (const k of cards()) {
       const t = k.querySelector<HTMLElement>('.wp-tear');
-      if (t) k.style.setProperty('--ty', `${t.offsetTop}px`);
+      // no perforation showing (a placed ticket): no bites, rather than bites cut into the top corners
+      k.style.setProperty('--ty', t && t.offsetParent ? `${t.offsetTop}px` : '-40px');
     }
     const t = top() ?? panel.querySelector<HTMLElement>('[data-sw-end]');
     d?.classList.toggle('done', at >= deck.length);
@@ -3292,6 +3293,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       // the ticket says it's placed; Next moves on
       cancelAnimationFrame(raf);
       el.classList.add('placed');
+      el.style.setProperty('--ty', '-40px');
       el.querySelector<HTMLElement>('[data-sw-betrow]')!.hidden = true;
       el.querySelector<HTMLElement>('[data-sw-barw]')!.hidden = true;
       el.querySelector<HTMLElement>('[data-sw-tm]')!.hidden = true;
@@ -3326,7 +3328,10 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       el.insertAdjacentHTML('afterend', casinoCard(k, i, deck.length));
       el.remove();
       sizeDeck();
-      c.toast(`${k.count} free bets on ${c.gameArt?.(k.gameId)?.name ?? k.name} are yours`, 'ok');
+      const nm = c.gameArt?.(k.gameId)?.name ?? k.name;
+      // a preview (no live sportsbook on this server) can't give real free bets: say so rather than pretend
+      if (k.id === 'local') c.toast(`This is a preview, so nothing was added. On the live site, ${k.count} free bets on ${nm} go into Rewards.`, 'info', { title: 'Preview' });
+      else c.toast(`${k.count} free bets on ${nm} are in Rewards for 7 days`, 'ok', { title: 'Free bets added' });
     } catch (e) {
       if (btn) btn.disabled = false;
       c.toast(e instanceof Error ? e.message : 'That offer has gone', 'warn');
