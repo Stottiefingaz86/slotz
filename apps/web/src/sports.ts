@@ -3226,7 +3226,7 @@ function eventPage(id: string) {
   // the breadcrumb: Sport › League › this game, one bar; each part's chevron lists where else you could go at that level
   const seg = (label: string, view: string, dd: string, ddLabel: string, on = false) => `<span class="bc-seg${on ? ' on' : ''}">${on ? `<span class="bc-l">${c.esc(label)}</span>` : `<button type="button" class="bc-l" data-view="${view}">${c.esc(label)}</button>`}<button type="button" class="bc-dd" data-bc-dd="${dd}" aria-haspopup="menu" aria-expanded="false" aria-label="${c.esc(ddLabel)}">${c.svg('down', 'ic')}</button></span>`;
   const [ta, tb] = f.sport === 'soccer' || f.sport === 'mma' || f.sport === 'esports' ? [f.home, f.away] : [f.away, f.home];
-  return `<nav class="sb-crumbs" aria-label="Breadcrumb"><div class="bc-bar" data-bc-bar data-bc-fid="${c.esc(f.id)}"><!--bc-back--><div class="bc-scr" data-bc-scr>${seg(SPORT_NAME[f.sport] ?? f.sport, `sports/${f.sport}`, 'sport', 'Other sports')}<i class="bc-sep" aria-hidden="true"></i>${lg ? `${seg(lg.name, `sports/${f.sport}/${lg.id}`, 'league', `Other ${SPORT_NAME[f.sport] ?? ''} leagues`)}<i class="bc-sep" aria-hidden="true"></i>` : ''}${seg(`${ta.abbr} - ${tb.abbr}`, '', 'game', `Other ${lg?.short ?? ''} games`, true)}</div></div></nav>
+  return `<nav class="sb-crumbs" aria-label="Breadcrumb"><!--bc-back--><div class="bc-bar" data-bc-bar data-bc-fid="${c.esc(f.id)}"><div class="bc-scr" data-bc-scr>${seg(SPORT_NAME[f.sport] ?? f.sport, `sports/${f.sport}`, 'sport', 'Other sports')}<i class="bc-sep" aria-hidden="true"></i>${lg ? `${seg(lg.name, `sports/${f.sport}/${lg.id}`, 'league', `Other ${SPORT_NAME[f.sport] ?? ''} leagues`)}<i class="bc-sep" aria-hidden="true"></i>` : ''}${seg(`${ta.abbr} - ${tb.abbr}`, '', 'game', `Other ${lg?.short ?? ''} games`, true)}</div></div></nav>
     <div class="sb-ev">
       <div class="sb-evm">
         ${scoreboard(f)}
@@ -3343,7 +3343,7 @@ function pageHtml(v: string) {
   else if (sub === 'my-bets') {
     pill = 'sports/my-bets';
     main = myBets();
-  } else if (sub === 'event') return `<section class="sb">${top('')}${eventPage(parts.slice(2).join('/')).replace('<!--bc-back-->', `<span class="bc-back">${BACK()}</span><i class="bc-sep" aria-hidden="true"></i>`)}</section>`;
+  } else if (sub === 'event') return `<section class="sb">${top('')}${eventPage(parts.slice(2).join('/')).replace('<!--bc-back-->', BACK())}</section>`;
   else {
     main = sportPage(sub, parts[2]);
     withRail = true;
@@ -3370,11 +3370,19 @@ function paint(refresh: boolean) {
     closeBc();
     // a long breadcrumb (phones) starts scrolled to its end, so the game itself is in view
     const bcb = root.querySelector<HTMLElement>('[data-bc-scr]');
-    if (bcb && bcb.scrollWidth > bcb.clientWidth) {
-      bcb.scrollLeft = bcb.scrollWidth;
+    if (bcb) {
+      // start at the end (the game), and again once the font has loaded or the bar changes size: widths shift
       const fade = () => (bcb.classList.toggle('fade', bcb.scrollLeft > 2), bcb.classList.toggle('more', bcb.scrollLeft < bcb.scrollWidth - bcb.clientWidth - 2));
+      const toEnd = () => {
+        if (!bcb.isConnected) return;
+        bcb.scrollLeft = bcb.scrollWidth;
+        fade();
+      };
       bcb.onscroll = fade;
-      fade();
+      toEnd();
+      requestAnimationFrame(toEnd);
+      document.fonts?.ready.then(toEnd);
+      new ResizeObserver(() => requestAnimationFrame(fade)).observe(bcb);
     }
     requestAnimationFrame(() => (railEnds(), railStuck()));
     requestAnimationFrame(wireTabs);

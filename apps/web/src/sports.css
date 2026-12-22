@@ -2683,30 +2683,28 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-views .sb-bfb.ico:hover { background: #2a3138 !important; color: var(--text); }
 
 /* ---------------------------------------------------------------- the event page's breadcrumb
-   one flat bar: a round back button, then Sport / League / Game in a scrolling strip; each chevron sits in a small circle */
-.sb-crumbs { display: flex; min-width: 0; }
-.bc-bar { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 52px; padding: 0 8px; border-radius: 14px; background: #0e1114; overflow: hidden; }
+   the round back button, then one flat bar: Sport / League / Game. only the bar's crumbs scroll (fading at the edges);
+   chevrons are plain until hovered or open, then sit in a soft rounded square */
+.sb-crumbs { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sb-crumbs > .sb-back { flex: none; width: 48px; height: 48px; border-radius: 999px; background: var(--s1); color: var(--text-2); }
+.sb-crumbs > .sb-back:hover { background: var(--s2); color: var(--text); }
+.sb-crumbs > .sb-back svg { width: 16px; height: 16px; }
+.bc-bar { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 48px; padding: 0 6px; border-radius: 12px; background: #0e1114; overflow: hidden; }
 .bc-scr { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .bc-scr::-webkit-scrollbar { display: none; }
-.bc-scr.fade.more { -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 32px), transparent); }
-.bc-scr.fade:not(.more) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px); mask-image: linear-gradient(90deg, transparent, #000 24px); }
+.bc-scr.fade.more { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+.bc-scr.fade:not(.more) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px); mask-image: linear-gradient(90deg, transparent, #000 32px); }
 .bc-scr.more:not(.fade) { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
-.bc-seg { display: flex; align-items: center; gap: 2px; flex: none; }
-.bc-sep { flex: none; width: 1px; height: 22px; margin: 0 10px; background: rgba(255, 255, 255, .08); }
-.bc-l { display: flex; align-items: center; height: 36px; padding: 0 6px 0 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: color 150ms; }
+.bc-seg { display: flex; align-items: center; flex: none; }
+.bc-sep { flex: none; width: 1px; height: 20px; margin: 0 8px; background: rgba(255, 255, 255, .08); }
+.bc-l { display: flex; align-items: center; height: 36px; padding: 0 4px 0 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: color 150ms; }
 .bc-l:hover { color: var(--text); }
 .bc-seg.on .bc-l { color: var(--text); cursor: default; }
-.bc-dd, .bc-back .sb-back { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 999px; cursor: pointer; outline: none; transition: background-color 150ms, color 150ms; }
-.bc-dd { width: 32px; height: 32px; background: #191e22; color: var(--muted); }
+.bc-dd { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; outline: none; transition: background-color 150ms, color 150ms; }
 .bc-dd .ic { width: 15px; height: 15px; transition: transform 200ms; }
-.bc-dd:hover { background: #222830; color: var(--text); }
-.bc-dd[aria-expanded="true"], .bc-dd:focus-visible { background: #2a3138; color: var(--text); }
+.bc-dd:hover { background: #1c2126; color: var(--text); }
+.bc-dd[aria-expanded="true"], .bc-dd:focus-visible { background: #242a30; color: var(--text); }
 .bc-dd[aria-expanded="true"] .ic { transform: rotate(180deg); }
-.bc-back { display: flex; flex: none; }
-.bc-back .sb-back { width: 36px; height: 36px; background: #1c2126; color: var(--text-2); }
-.bc-back .sb-back:hover, .bc-back .sb-back:focus-visible { background: #262c33; color: var(--text); }
-.bc-back .sb-back svg { width: 16px; height: 16px; }
-.bc-back + .bc-sep { margin: 0 6px 0 8px; }
 /* the menu each chevron opens */
 .bc-menu { position: fixed; z-index: 80; min-width: 230px; max-width: min(360px, calc(100vw - 24px)); max-height: min(60vh, 420px); overflow-y: auto; padding: 6px; border-radius: 14px; background: #20262c; box-shadow: 0 8px 24px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .06); scrollbar-width: thin; }
 .bc-mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
@@ -2720,9 +2718,10 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .bc-mi .sb-flag.sp { height: 22px; background: none; }
 .bc-mi .sb-flag.sp svg { width: 17px; height: 17px; }
 @media (max-width: 767px) {
-  .bc-bar { height: 48px; padding: 0 6px; }
-  .bc-l { font-size: 14px; padding: 0 4px 0 8px; }
+  .sb-crumbs { gap: 8px; }
+  .sb-crumbs > .sb-back { width: 44px; height: 44px; }
+  .bc-bar { height: 44px; padding: 0 4px; }
+  .bc-l { font-size: 14px; padding: 0 2px 0 10px; }
   .bc-sep { margin: 0 6px; }
   .bc-dd { width: 30px; height: 30px; }
-  .bc-back .sb-back { width: 34px; height: 34px; }
 }
