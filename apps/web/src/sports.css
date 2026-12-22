@@ -3025,3 +3025,5 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-card .sw-hero > .gbn-glare { opacity: .45; }
 .sw-card .sw-hero > .gbn-holo { opacity: .035; }
 .sw-card:hover .sw-hero > .gbn-holo { opacity: .06; }
+/* the stack keeps its height; no deck height animation */
+.sw-deck { transition: none; }

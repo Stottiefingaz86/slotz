@@ -2863,6 +2863,25 @@ const SW_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18
 const SW_BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.2h5.6L9.8 22l9.2-12.4h-5.8z" fill="currentColor"/></svg>';
 /** one Bet Stacks card: the My Bets ticket (foil on hover, the perforation with its two bites), with a header in the
  *  style of the boost banners: the fire sticker, the storm, the price big and italic */
+/** a boosted pick's stake cap (the server's; it can lower it) */
+const BOOST_CAP = 50;
+/** the stakes a ticket offers: the player's quick stakes up to its cap, else round amounts under the cap */
+const stakeChips = (cap: number) => {
+  const q = sbSet.quick.filter((v) => v <= cap);
+  if (q.length >= 3) return q.slice(-4);
+  return [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].filter((v) => v <= cap).slice(-4);
+};
+/** the stake a ticket uses: the player's last one, or the biggest it allows */
+const stakeFor = (cap: number) => {
+  const ch = stakeChips(cap);
+  return ch.includes(swStake) ? swStake : [...ch].reverse().find((v) => v <= swStake) ?? ch[0]!;
+};
+const chipsHtml = (cap: number) => stakeChips(cap).map((v) => `<button type="button" class="${v === stakeFor(cap) ? 'on' : ''}" data-sw-st="${v}">$${v}</button>`).join('');
+/** a stack's boost: +15% on the winnings (the server makes the same one; it decides) */
+const boostedPrice = (p: number) => {
+  const d = 1 + (dec(p) - 1) * 1.15;
+  return d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1));
+};
 function swipeCard(w: Swipe, i: number, n: number) {
   if (w.casino) return casinoCard(w.casino, i, n);
   const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
@@ -2875,22 +2894,24 @@ function swipeCard(w: Swipe, i: number, n: number) {
   const side = o.id.split(':')[1];
   const mark = side === 'home' || side === 'away' ? `<span class="sw-tb">${badge(f[side])}</span>` : `<span class="sw-tb two">${badge(f.away)}${badge(f.home)}</span>`;
   const state = f.status === 'live' ? `<span class="wl-live"><i></i>${c.esc(f.clock ?? 'Live')}</span>` : `<span>${c.esc(when(f.start))}</span>`;
-  return `<article class="sw-card wp sb-lit" data-sw="${i}" style="--i:${i}">
-    <div class="wp-top sw-hero" data-sw-hero><i class="gbn-holo" aria-hidden="true"></i><i class="gbn-glare" aria-hidden="true"></i><i class="sw-glow" aria-hidden="true"></i>
+  const bp = boostedPrice(o.price);
+  const st0 = stakeFor(BOOST_CAP);
+  return `<article class="sw-card wp boosted" data-sw="${i}" data-cap="${BOOST_CAP}" style="--i:${i}">
+    <div class="wp-top sw-hero" data-sw-hero><i class="tk4-sh" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
-        <span class="sw-big" data-sw-price><b>${odds(o.price)}</b></span>
-        <span class="ob-sticker sw-stk" data-sw-boost hidden>${SW_BOLT}<span>Odds boost <em data-sw-pct></em></span></span></span>
+        <span class="sw-big" data-sw-price><s>${odds(o.price)}</s><b class="bs-foil">${odds(bp)}</b></span>
+        <span class="ob-sticker sw-stk" data-sw-boost>${SW_BOLT}<span>Odds boost <em data-sw-pct>+15%</em></span></span></span>
       <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
-    <ul class="wp-legs"><li class="wl">${mark}<div><b>${c.esc(o.label + ln)}</b><small><span>${c.esc(m.name)}</span>${state}</small><small><span>${c.esc(title(f))}</span></small></div><em data-sw-legp>${odds(o.price)}</em></li></ul>
+    <ul class="wp-legs"><li class="wl">${mark}<div><b>${c.esc(o.label + ln)}</b><small><span>${c.esc(m.name)}</span>${state}</small><small><span>${c.esc(title(f))}</span></small></div><em data-sw-legp><b class="bs-foil">${odds(bp)}</b></em></li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
-    <div class="wp-sum"><span class="sw-tm" data-sw-tm hidden><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small data-sw-paysl>$${swStake} pays</small><b data-sw-pays>${usd(swStake * dec(o.price))}</b></span></div>
-    <i class="sw-bar" data-sw-barw hidden><i data-sw-bar></i></i>
+    <div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small data-sw-paysl>$${st0} pays</small><b data-sw-pays>${usd(st0 * dec(bp))}</b></span></div>
+    <i class="sw-bar" data-sw-barw><i data-sw-bar></i></i>
     <div class="sw-bet" data-sw-betrow>
-      <div class="sw-stake">${sbSet.quick.map((v) => `<button type="button" class="${v === swStake ? 'on' : ''}" data-sw-st="${v}">$${v}</button>`).join('')}</div>
-      <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button><button type="button" class="sw-yes" data-sw-bet>Place $${swStake} bet</button></div>
+      <div class="sw-stake" data-sw-chips>${chipsHtml(BOOST_CAP)}</div>
+      <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button><button type="button" class="sw-yes" data-sw-bet>Place $${st0} bet</button></div>
     </div>
     <div class="sw-done" data-sw-done hidden><div class="sw-rh"><span class="bs-ok">${c.svg('check')}</span><span class="bs-okt"><b>Bet placed</b><small data-sw-donel></small></span></div><div class="tk4s" data-sw-rtk></div><button type="button" class="sw-yes" data-sw-nextpick>Next pick</button></div>
-    <div class="wp-id"><span>Swipe to skip</span><span data-sw-cap></span></div>
+    <div class="wp-id"><span>Swipe to skip</span><span data-sw-cap>Max stake $${BOOST_CAP}</span></div>
     <i class="sw-stamp skip" aria-hidden="true">Skip</i><i class="sw-stamp add" aria-hidden="true">Placed</i>
   </article>`;
 }
@@ -2908,15 +2929,15 @@ function casinoCard(k: StackCasino, i: number, n: number) {
   const btn = offer
     ? `<button type="button" class="sw-yes" data-sw-claim><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Claim free bets</button>`
     : `<button type="button" class="sw-yes" data-play="${c.esc(k.gameId)}" data-sw-play>Play ${c.esc(name)}</button>`;
-  return `<article class="sw-card sw-cas wp sb-lit${k.got ? ' got' : ''}" data-sw="${i}" style="--i:${i}">
-    <div class="wp-top sw-hero" data-sw-hero>${art?.src ? `<img class="sw-art" src="${c.esc(art.src)}" alt="" draggable="false">` : ''}<i class="sw-shade" aria-hidden="true"></i><i class="gbn-holo" aria-hidden="true"></i><i class="gbn-glare" aria-hidden="true"></i>
+  return `<article class="sw-card sw-cas wp${k.got ? ' got' : ''}" data-sw="${i}" style="--i:${i}">
+    <div class="wp-top sw-hero" data-sw-hero>${art?.src ? `<img class="sw-art" src="${c.esc(art.src)}" alt="" draggable="false">` : ''}<i class="sw-shade" aria-hidden="true"></i><i class="tk4-sh" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big"><b class="${offer || k.got ? 'bs-foil' : ''}">${c.esc(big)}</b></span>
         <span class="ob-sticker sw-stk">${SW_BOLT}<span>${k.got ? 'Claimed' : offer ? 'Casino · On us' : 'Casino'}</span></span></span>
       <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
     <ul class="wp-legs"><li class="wl"><span class="sw-gt">${art?.src ? `<img src="${c.esc(art.src)}" alt="" draggable="false">` : ''}</span><div><b>${c.esc(name)}</b><small><span>${c.esc(leg)}</span></small></div>${worth && k.got ? `<em>${worth}</em>` : ''}</li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
-    ${offer ? `<div class="wp-sum"><span class="sw-tm" data-sw-tm hidden><small>Offer ends in</small><b data-sw-left>20s</b></span><span class="w"><small>Worth</small><b>${worth}</b></span></div><i class="sw-bar" data-sw-barw hidden><i data-sw-bar></i></i>` : ''}
+    ${offer ? `<div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Offer ends in</small><b data-sw-left>20s</b></span><span class="w"><small>Worth</small><b>${worth}</b></span></div><i class="sw-bar" data-sw-barw><i data-sw-bar></i></i>` : ''}
     <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button>${btn}</div>
     <div class="wp-id"><span>Swipe to skip</span><span>${offer ? 'One claim a day' : ''}</span></div>
     <i class="sw-stamp skip" aria-hidden="true">Skip</i>
@@ -2994,7 +3015,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   let raf = 0;
   const local = !realMode();
   const { panel, close } = c.modal(`<div class="sw-deck" data-sw-deck>${deck.map((w, i) => swipeCard(w, i, deck.length)).join('')}
-      <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
+      <article class="sw-card sw-end wp" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
         <div class="wp-tear" aria-hidden="true"></div>
         <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-mybets>My Bets</button></div><div class="wp-id"><span></span><span></span></div></article>
@@ -3021,9 +3042,10 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       const pos = i - at;
       k.dataset.pos = pos < 0 || pos > 4 ? 'far' : String(pos);
     });
-    t.style.height = '';
-    const h = t.offsetHeight;
-    for (const k of live) if (k !== t) k.style.height = `${h}px`;
+    // every ticket the height of the tallest, so none resizes as it moves up (that was the jump on arrival)
+    for (const k of live) k.style.height = '';
+    const h = Math.max(...live.map((k) => k.offsetHeight));
+    for (const k of live) k.style.height = `${h}px`;
     d.style.height = `${h + (deck.length - at > 1 ? 30 : deck.length - at > 0 ? 16 : 0)}px`;
   };
   const count = () => {
@@ -3067,10 +3089,23 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
         off = null;
       }
     }
-    if (!off || i !== at) return;
-    offs.set(i, off);
+    if (i !== at) return;
     const el = top();
     if (!el) return;
+    if (!off) {
+      // no boost for this one (signed out, limited, a market paused): the plain price, no timer
+      el.classList.remove('boosted');
+      for (const sel of ['[data-sw-boost]', '[data-sw-tm]', '[data-sw-barw]']) el.querySelector<HTMLElement>(sel)!.hidden = true;
+      el.querySelector<HTMLElement>('[data-sw-price]')!.innerHTML = `<b>${odds(o.price)}</b>`;
+      el.querySelector<HTMLElement>('[data-sw-legp]')!.textContent = odds(o.price);
+      el.querySelector<HTMLElement>('[data-sw-cap]')!.textContent = '';
+      el.dataset.cap = '';
+      offs.set(i, null);
+      paintStake(el);
+      sizeDeck();
+      return;
+    }
+    offs.set(i, off);
     el.querySelector<HTMLElement>('[data-sw-boost]')!.hidden = false;
     el.querySelector<HTMLElement>('[data-sw-tm]')!.hidden = false;
     el.querySelector<HTMLElement>('[data-sw-barw]')!.hidden = false;
@@ -3078,11 +3113,11 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     el.querySelector<HTMLElement>('[data-sw-price]')!.innerHTML = `<s>${odds(off.was)}</s><b class="bs-foil">${odds(off.price)}</b>`;
     el.querySelector<HTMLElement>('[data-sw-legp]')!.innerHTML = `<b class="bs-foil">${odds(off.price)}</b>`;
     paintStake(el);
-    if (off.maxStake) el.querySelector<HTMLElement>('[data-sw-cap]')!.textContent = `Max stake ${usd(off.maxStake).replace(/\.00$/, '')}`;
+    if (off.maxStake) {
+      el.dataset.cap = String(off.maxStake);
+      el.querySelector<HTMLElement>('[data-sw-cap]')!.textContent = `Max stake ${usd(off.maxStake).replace(/\.00$/, '')}`;
+    }
     el.classList.add('boosted');
-    // the boost banners' storm over the ticket's header
-    const hero = el.querySelector<HTMLElement>('[data-sw-hero]');
-    if (hero) c.storm?.(hero);
     sizeDeck();
     countdown(i, el, off);
   };
@@ -3179,13 +3214,16 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const boosted = off && off.expiresAt > Date.now() && off.price ? off : null;
     return { f, m: f?.markets.find((x) => x.id === w!.mid), o, boosted, price: boosted?.price ?? o?.price ?? 0 };
   };
+  const capOf = (el: HTMLElement) => Number(el.dataset.cap) || Infinity;
   const paintStake = (el: HTMLElement) => {
     const { price } = priceNow();
-    el.querySelectorAll<HTMLElement>('[data-sw-st]').forEach((b) => b.classList.toggle('on', Number(b.dataset.swSt) === swStake));
+    const cap = capOf(el), st = stakeFor(cap);
+    const chips = el.querySelector<HTMLElement>('[data-sw-chips]');
+    if (chips) chips.innerHTML = chipsHtml(cap);
     const pays = el.querySelector<HTMLElement>('[data-sw-pays]'), lbl = el.querySelector<HTMLElement>('[data-sw-paysl]'), btn = el.querySelector<HTMLElement>('[data-sw-bet]');
-    if (pays && price) pays.textContent = usd(swStake * dec(price));
-    if (lbl) lbl.textContent = `$${swStake} pays`;
-    if (btn) btn.textContent = `Place $${swStake} bet`;
+    if (pays && price) pays.textContent = usd(st * dec(price));
+    if (lbl) lbl.textContent = `$${st} pays`;
+    if (btn) btn.textContent = `Place $${st} bet`;
   };
   const setStake = (v: number) => {
     if (!(v > 0)) return;
@@ -3200,28 +3238,27 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const { f, m, o, boosted, price } = priceNow();
     if (!el || !f || !m || !o) return;
     if (m.suspended) return c.toast('That market is paused for a moment. Try again in a few seconds', 'info');
-    const cap = boosted ? boosted.maxStake ?? 50 : Infinity;
-    if (swStake > cap) return c.toast(`The most you can stake on a boosted pick is $${cap}`, 'info');
+    const stake = stakeFor(capOf(el));
     const pick: Pick = { key: pickKey(f.id, o.id), fid: f.id, mid: m.id, side: o.id.split(':')[1]!, line: o.line, price, label: o.label, market: m.name, match: `${f.away.short} @ ${f.home.short}`.replace(/^(.*) @ (.*)$/, f.sport === 'soccer' ? `${f.home.short} v ${f.away.short}` : '$1 @ $2'), sport: f.sport, start: f.start, ...(boosted ? { boostWas: boosted.was } : {}) };
     const btn = el.querySelector<HTMLButtonElement>('[data-sw-bet]');
     if (btn) btn.disabled = true;
     try {
       let bet: Bet;
       if (realMode()) {
-        const why = limitProblem([{ legs: [pick], stake: swStake }]);
+        const why = limitProblem([{ legs: [pick], stake }]);
         if (why) return void c.toast(why, 'info');
         if (boosted && boosted.id !== 'local') await c.call('sportsOfferAccept', { id: boosted.id });
         const out = await c.call<{ placed: true; bet: Bet } | { placed: false; changed: { price: number }[] }>('sportsPlace', {
-          currency: c.currency?.() ?? 'USDT', stake: swStake, accept: sbSet.odds,
+          currency: c.currency?.() ?? 'USDT', stake, accept: sbSet.odds,
           legs: [{ fid: pick.fid, mid: pick.mid, side: pick.side, price: pick.price, ...(boosted && boosted.id !== 'local' ? { offer: boosted.id } : {}) }],
         });
         if (!out.placed) return void c.toast(`The price moved${out.changed[0] ? ` to ${odds(out.changed[0].price)}` : ''}. Check it and place again`, 'info');
         bet = out.bet;
         c.balanceChanged?.();
       } else {
-        if (swStake > pbal + 1e-9) return void c.toast(`Not enough balance: that's ${usd(swStake)} and you have ${usd(pbal)}`, 'info');
-        bet = { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: [{ ...pick }], stake: swStake, dec: dec(price), status: 'open', paid: 0, results: {} };
-        pbal -= swStake;
+        if (stake > pbal + 1e-9) return void c.toast(`Not enough balance: that's ${usd(stake)} and you have ${usd(pbal)}`, 'info');
+        bet = { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: [{ ...pick }], stake, dec: dec(price), status: 'open', paid: 0, results: {} };
+        pbal -= stake;
       }
       bets = [bet, ...bets];
       if (!realMode()) saveWallet();
