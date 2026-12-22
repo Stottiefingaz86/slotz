@@ -2872,8 +2872,8 @@ function swipeCard(w: Swipe, i: number, n: number) {
     <div class="wp-sum"><span class="sw-tm" data-sw-tm hidden><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small>$10 pays</small><b data-sw-pays>${usd(10 * dec(o.price))}</b></span></div>
     <i class="sw-bar" data-sw-barw hidden><i data-sw-bar></i></i>
     <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button><button type="button" class="sw-yes" data-sw-yes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Add to slip</button></div>
-    <div class="wp-id"><span>Swipe to add or skip</span><span data-sw-cap></span></div>
-    <i class="sw-stamp add" aria-hidden="true">Add</i><i class="sw-stamp skip" aria-hidden="true">Skip</i>
+    <div class="wp-id"><span>Swipe to skip</span><span data-sw-cap></span></div>
+    <i class="sw-stamp skip" aria-hidden="true">Skip</i>
   </article>`;
 }
 /** the deck: drag (or tap) right to add to the slip, left to skip; arrow keys too */
@@ -2891,7 +2891,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
         <div class="wp-tear" aria-hidden="true"></div>
         <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-slip>Open bet slip</button></div><div class="wp-id"><span></span><span></span></div></article>
-      <button type="button" class="sw-arr l" data-sw-no aria-label="Skip">${c.svg('chev', 'ic')}</button><button type="button" class="sw-arr r" data-sw-yes aria-label="Add to slip">${c.svg('chev', 'ic')}</button></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
+      <button type="button" class="sw-arr l" data-sw-back aria-label="Previous pick">${c.svg('chev', 'ic')}</button><button type="button" class="sw-arr r" data-sw-next aria-label="Next pick">${c.svg('chev', 'ic')}</button></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
   // the ticket pop-up's frame: no panel of its own, just the card
   panel.classList.add('wpm-panel', 'sw-panel');
   const cards = () => [...panel.querySelectorAll<HTMLElement>('.sw-card')];
@@ -2905,6 +2905,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     }
     const t = top() ?? panel.querySelector<HTMLElement>('[data-sw-end]');
     d?.classList.toggle('done', at >= deck.length);
+    d?.classList.toggle('first', at === 0);
     if (!d || !t) return;
     // the ones behind take the top ticket's height, so their edges show under it
     t.style.minHeight = '';
@@ -2974,13 +2975,14 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     raf = requestAnimationFrame(frame);
   };
   // decide the top card: fly it off that way, and add it if it went right
-  const decide = (yes: boolean) => {
+  // yes adds the pick (only the Add button does); dir is the way the ticket flies off (a swipe either way skips)
+  const decide = (yes: boolean, dir = yes ? 1 : -1) => {
     const el = top();
     if (!el) return;
     cancelAnimationFrame(raf);
     el.dataset.gone = '1';
     el.style.transition = 'transform 280ms cubic-bezier(.2,.7,.3,1), opacity 280ms';
-    el.style.transform = `translateX(${yes ? 130 : -130}%) rotate(${yes ? 18 : -18}deg)`;
+    el.style.transform = `translateX(${dir * 130}%) rotate(${dir * 18}deg)`;
     el.style.opacity = '0';
     if (yes) {
       const w = deck[at]!;
@@ -3014,7 +3016,30 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     setTimeout(() => el.remove(), 300);
     count();
   };
-  // dragging the top card: it follows the finger, tilts, and shows Add or Skip
+  // the left arrow: back to the ticket before, at its normal price (its boost was a one-time chance)
+  const back = () => {
+    if (at === 0) return;
+    cancelAnimationFrame(raf);
+    at--;
+    offs.set(at, null);
+    const d = panel.querySelector<HTMLElement>('[data-sw-deck]')!;
+    const first = d.querySelector('.sw-card');
+    const html = swipeCard(deck[at]!, at, deck.length);
+    if (first) first.insertAdjacentHTML('beforebegin', html);
+    else d.insertAdjacentHTML('afterbegin', html);
+    const el = top();
+    if (el) {
+      el.style.transition = 'none';
+      el.style.transform = 'translateX(-130%) rotate(-18deg)';
+      el.style.opacity = '0';
+      void el.offsetWidth;
+      el.style.transition = 'transform 280ms cubic-bezier(.2,.7,.3,1), opacity 280ms';
+      el.style.transform = '';
+      el.style.opacity = '';
+    }
+    count();
+  };
+  // dragging the top card: it follows the finger, tilts, and shows Skip (a swipe either way skips; only Add adds)
   let drag: { id: number; x: number; el: HTMLElement } | null = null;
   panel.addEventListener('pointerdown', (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('.sw-card');
@@ -3027,17 +3052,15 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x;
     drag.el.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
-    drag.el.style.setProperty('--add', String(Math.max(0, Math.min(1, dx / 110))));
-    drag.el.style.setProperty('--skip', String(Math.max(0, Math.min(1, -dx / 110))));
+    drag.el.style.setProperty('--skip', String(Math.max(0, Math.min(1, Math.abs(dx) / 110))));
   });
   const up = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, el = drag.el;
     drag = null;
-    if (Math.abs(dx) > 110) return decide(dx > 0);
+    if (Math.abs(dx) > 110) return decide(false, dx > 0 ? 1 : -1);
     el.style.transition = 'transform 220ms cubic-bezier(.2,.7,.3,1)';
     el.style.transform = '';
-    el.style.setProperty('--add', '0');
     el.style.setProperty('--skip', '0');
   };
   panel.addEventListener('pointerup', up);
@@ -3045,7 +3068,9 @@ function openSwipe(src: { fid: string; mid: string }[]) {
   panel.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-sw-close]')) return close();
-    if (t.closest('[data-sw-yes]')) decide(true);
+    if (t.closest('[data-sw-next]')) decide(false, -1);
+    else if (t.closest('[data-sw-back]')) back();
+    else if (t.closest('[data-sw-yes]')) decide(true);
     else if (t.closest('[data-sw-no]')) decide(false);
     else if (t.closest('[data-sw-slip]')) {
       close();
@@ -3053,8 +3078,8 @@ function openSwipe(src: { fid: string; mid: string }[]) {
     }
   });
   const key = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowRight') decide(true);
-    else if (e.key === 'ArrowLeft') decide(false);
+    if (e.key === 'ArrowRight') decide(false, -1);
+    else if (e.key === 'ArrowLeft') back();
   };
   document.addEventListener('keydown', key);
   count();
