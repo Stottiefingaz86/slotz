@@ -2746,3 +2746,9 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
   .bc-sep { margin: 0 8px; }
   .bc-seg:last-child .bc-dd { margin-right: 6px; }
 }
+/* bar in the casino tab bar's grey; what sits on it steps up a shade */
+.bc-bar { background: var(--s1); }
+.sb-crumbs > .sb-back { background: var(--s2); }
+.sb-crumbs > .sb-back:hover { background: var(--s3); }
+.bc-dd:hover { background: var(--s2); }
+.bc-dd[aria-expanded="true"], .bc-dd:focus-visible { background: var(--s3); }
