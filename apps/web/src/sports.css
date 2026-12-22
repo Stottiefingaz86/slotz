@@ -3097,3 +3097,5 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-card.sw-cas .sw-hero { overflow: visible; }
 /* the receipt ticket is the My Bets ticket's grey, with its faint edge */
 .tk4 { background: #1c2126; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+/* the casino card's title sits a little lower, clear of the "Bet Stacks · n of n" line */
+.sw-cas .sw-big { margin-top: 8px; }

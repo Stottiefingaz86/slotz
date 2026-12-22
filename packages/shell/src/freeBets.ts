@@ -55,7 +55,7 @@ const CSS = `
   background: linear-gradient(180deg, rgba(61, 220, 151, 0.12), rgba(61, 220, 151, 0.05)); box-shadow: inset 0 0 0 1px rgba(61, 220, 151, 0.32);
   color: #eef1f4; font: inherit; animation: fbx-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .fbx[hidden] { display: none; }
-.fbx.off { background: #1d2329; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.fbx.off { background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
 .fbx-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: rgba(61, 220, 151, 0.16); color: #3ddc97; }
 .fbx.off .fbx-ic { background: rgba(255, 255, 255, 0.06); color: #9aa6b2; }
 .fbx-ic svg { width: 20px; height: 20px; }
@@ -79,7 +79,7 @@ const CSS = `
 .fbx-dock.compact .fbx-t b { font-size: 13px; }
 .fbx-dock.compact .fbx-t small { font-size: 11.5px; white-space: nowrap; }
 .fbx-dock.compact .fbx-b { height: 28px; padding: 0 10px; font-size: 12px; }
-.fbx-dock .fbx { margin: 0; background-color: rgba(16, 20, 24, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.fbx-dock .fbx { margin: 0; background-color: rgba(20, 20, 20, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 @keyframes fbx-in { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes fbx-bump { 40% { transform: scale(1.14); } }
 @media (prefers-reduced-motion: reduce) { .fbx, .fbx.bump .fbx-ic { animation: none; } }
