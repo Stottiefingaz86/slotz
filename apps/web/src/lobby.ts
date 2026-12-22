@@ -618,7 +618,7 @@ function shell() {
   if (/^[abc]$/.test(navStyle)) document.body.classList.add(`nav-${navStyle}`);
   $('#app').innerHTML = `
   <header class="hdr">
-    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}">${REAL ? '<span class="site-tag" role="button" tabindex="0" data-site-pick title="We’re in Beta: tell us what you think">Beta</span>' : ''}</a>
+    <a class="brand" href="./" aria-label="${esc(state.studio)} lobby"><img class="logo" data-brand-logo src="${esc(state.logo)}" alt="${esc(state.studio)}"></a>
     <div class="hdr-c">
       <div class="wbar" data-wbar>
         <button class="wb-coin" data-wdrop aria-label="Choose currency" aria-haspopup="listbox" aria-expanded="false"><span data-coin></span></button>

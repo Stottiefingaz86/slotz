@@ -2725,3 +2725,24 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
   .bc-sep { margin: 0 6px; }
   .bc-dd { width: 30px; height: 30px; }
 }
+/* the back button sits on the bar's left end; the crumbs start beside it and scroll under it, fading out as they go */
+.sb-crumbs { position: relative; gap: 0; }
+.sb-crumbs > .sb-back { position: absolute; left: 0; top: 0; z-index: 2; }
+.bc-bar { padding-left: 0; }
+.bc-scr { padding-left: 58px; }
+.bc-scr.fade.more { -webkit-mask-image: linear-gradient(90deg, transparent 50px, #000 86px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent 50px, #000 86px, #000 calc(100% - 32px), transparent); }
+.bc-scr.fade:not(.more) { -webkit-mask-image: linear-gradient(90deg, transparent 50px, #000 86px); mask-image: linear-gradient(90deg, transparent 50px, #000 86px); }
+@media (max-width: 767px) {
+  .bc-scr { padding-left: 50px; }
+  .bc-scr.fade.more { -webkit-mask-image: linear-gradient(90deg, transparent 44px, #000 78px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent 44px, #000 78px, #000 calc(100% - 32px), transparent); }
+  .bc-scr.fade:not(.more) { -webkit-mask-image: linear-gradient(90deg, transparent 44px, #000 78px); mask-image: linear-gradient(90deg, transparent 44px, #000 78px); }
+}
+/* more room: label to chevron, chevron to divider */
+.bc-l { padding: 0 10px 0 16px; }
+.bc-sep { margin: 0 12px; }
+.bc-seg:last-child .bc-dd { margin-right: 8px; }
+@media (max-width: 767px) {
+  .bc-l { padding: 0 8px 0 12px; }
+  .bc-sep { margin: 0 8px; }
+  .bc-seg:last-child .bc-dd { margin-right: 6px; }
+}
