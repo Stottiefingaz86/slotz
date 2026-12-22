@@ -6957,3 +6957,49 @@ body.page-sports .m-backrow { display: none; }
 .lp-th-wall.badges img.sb-bd { object-fit: contain; background: none; }
 .lp-th-veil { position: absolute; z-index: 1; inset: 0; pointer-events: none; background: radial-gradient(70% 55% at 50% 50%, color-mix(in srgb, var(--thbg) 35%, transparent), color-mix(in srgb, var(--thbg) 92%, transparent) 80%), linear-gradient(180deg, var(--thbg) 0%, color-mix(in srgb, var(--thbg) 40%, transparent) 30%, color-mix(in srgb, var(--thbg) 40%, transparent) 62%, var(--thbg) 88%); transition: background .2s; }
 @media (prefers-reduced-motion: reduce) { .lp-th-wall .mt-col { animation: none; } }
+/* theme cards, take 2: the drifting wall is the picture (no fanned cards); the title and the button sit over it */
+.lp-th .lp-th-fan { display: none; }
+.lp-th { min-height: 300px; justify-content: space-between; }
+.lp-th-wall { opacity: .9; inset: -35% -14%; }
+.lp-th-wall.badges { opacity: .95; }
+.lp-th-veil { background: linear-gradient(180deg, var(--thbg) 0%, color-mix(in srgb, var(--thbg) 55%, transparent) 26%, color-mix(in srgb, var(--thbg) 10%, transparent) 50%, color-mix(in srgb, var(--thbg) 55%, transparent) 72%, var(--thbg) 96%); }
+.lp-th-h b, .lp-th-h em { text-shadow: 0 1px 12px rgba(0, 0, 0, .6); }
+.lp-th .lp-th-go { background: rgba(24, 28, 33, .82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* the Bet Stacks banner: the maintenance page's drifting wall (small team badges and our games), faded the same way,
+   the Bet Stacks foil logo and the copy over it */
+.gbn-bs { background: #0e1114; }
+.gbn-bsw { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; }
+.gbn-bsw .lp-th-wall { inset: -45% -10%; grid-template-columns: repeat(7, 1fr); gap: 12px; opacity: .55; transform: rotate(-8deg) scale(1.1); }
+.gbn-bsw .lp-th-wall .mt-col { gap: 12px; align-items: center; }
+.gbn-bsw .lp-th-wall .mt-col img:not(.sb-bd) { width: 100%; aspect-ratio: 288 / 387; object-fit: cover; border-radius: 9px; }
+.gbn-bsw .lp-th-wall .mt-col .sb-bd { width: 42px; height: 42px; flex: none; font-size: 12px; box-shadow: none; }
+.gbn-bsw .lp-th-wall .mt-col img.sb-bd { object-fit: contain; background: none; }
+.gbn-bsv { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(70% 90% at 78% 45%, rgba(14, 17, 20, .35), rgba(14, 17, 20, .9) 75%), linear-gradient(90deg, rgba(14, 17, 20, .96) 0%, rgba(14, 17, 20, .7) 40%, rgba(14, 17, 20, 0) 75%); }
+.gbn-bs .gbn-copy { z-index: 2; }
+.gbn-bsh { display: flex; align-items: center; gap: 10px; }
+.gbn-bsl { width: 26px; height: 26px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .gbn-bsw .mt-col { animation: none; } }
+/* theme cards, take 3: the wall faded like the maintenance page (dark round the edges, a little lighter in the middle),
+   the name big in the middle, the button at the foot */
+.lp-th { align-items: stretch; text-align: center; }
+.lp-th-wall { opacity: .55; inset: -35% -14%; }
+.lp-th-wall.badges { opacity: .6; }
+.lp-th-wall.badges .mt-col .sb-bd { width: 54px; height: 54px; }
+.lp-th-veil { background: radial-gradient(62% 58% at 50% 46%, color-mix(in srgb, var(--thbg) 45%, transparent), color-mix(in srgb, var(--thbg) 95%, transparent) 78%), linear-gradient(180deg, color-mix(in srgb, var(--thbg) 25%, transparent), var(--thbg) 100%); }
+.lp-th .lp-th-h { flex-direction: column; justify-content: center; gap: 6px; margin: auto 0; }
+.lp-th .lp-th-h .ic { width: 32px; height: 32px; color: #eef1f4; }
+.lp-th .lp-th-h b { flex: none; font-size: 26px; font-weight: 800; letter-spacing: -.01em; text-shadow: 0 2px 18px rgba(0, 0, 0, .7); }
+.lp-th .lp-th-h em { font-size: 14px; color: #c3cad2; text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
+.lp-themes .lp-th .lp-th-h { flex-wrap: nowrap; align-items: center; }
+.lp-themes .lp-th .lp-th-h b { flex: none; max-width: 100%; overflow: visible; white-space: normal; text-wrap: balance; line-height: 1.1; }
+.lp-themes .lp-th .lp-th-h em { flex: none; flex-basis: auto; padding-left: 0; order: 2; }
+.lp-themes .lp-th .lp-th-h .ic { order: 0; } .lp-themes .lp-th .lp-th-h b { order: 1; }
+.gbn-bsh { gap: 10px; }
+.lp-themes .lp-th .lp-th-go { background: #262d34; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.lp-themes .lp-th:hover .lp-th-go { background: #2f373f; }
+.lp-th-veil { background: radial-gradient(62% 58% at 50% 46%, color-mix(in srgb, var(--thbg) 32%, transparent), color-mix(in srgb, var(--thbg) 94%, transparent) 80%), linear-gradient(180deg, color-mix(in srgb, var(--thbg) 20%, transparent), var(--thbg) 100%); }
+/* theme cards: the banners' foil, shinier on hover */
+.lp-th > .gbn-holo, .lp-th > .gbn-glare { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; }
+.lp-th:hover > .gbn-holo { opacity: .22; }
+.lp-th > .lp-th-h, .lp-th > .lp-th-go { z-index: 2; }

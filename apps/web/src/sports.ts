@@ -2502,7 +2502,7 @@ function paintReceipt(head: HTMLElement, body: HTMLElement) {
   };
   const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
   body.innerHTML = `<div class="bs-scroll"><div class="tk4s">${r.bets.map(ticket).join('')}</div></div>
-    <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'Bet Stacks', pkSvg())}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
+    <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'Bet Stacks', betStacksIcon('ic', true))}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
 }
 /** Settings: odds format, price changes, quick stakes */
 function settingsPanel() {
@@ -4714,7 +4714,7 @@ const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 /** what the board holds for a search: live games, the week's matches, teams, leagues and futures (season winners
  *  and the players in them). Each row opens its page; a match's prices can be picked from the results. Empty
  *  sections are left out. Matches "lakers", "arsenal chelsea", "chiefs v bills", "nfl", "super bowl", "mahomes" */
-export function sportsSearch(q: string, home = false): { html: string; count: number; loading: boolean } {
+export function sportsSearch(q: string, home = false): { html: string; liveHtml?: string; trendHtml?: string; count: number; loading: boolean } {
   if (!board) {
     void loadBoard();
     return { html: '', count: 0, loading: true };
@@ -4773,7 +4773,9 @@ export function sportsSearch(q: string, home = false): { html: string; count: nu
     const feat = featuredList().filter((f) => !inPlay.includes(f) && f.status !== 'final');
     const next = all.filter((f) => f.status === 'upcoming' && !feat.includes(f)).sort((a, b) => a.start - b.start);
     const trend = [...feat, ...next].slice(0, 6);
-    return { html: sec('<span class="sx-ldot"></span>Live now', inPlay.map(match)) + sec('Trending events', trend.map(match)), count: inPlay.length + trend.length, loading: false };
+    // the two parts apart too, so the search can put the player's games between them
+    const liveHtml = sec('<span class="sx-ldot"></span>Live now', inPlay.map(match)), trendHtml = sec('Trending events', trend.map(match));
+    return { html: liveHtml + trendHtml, liveHtml, trendHtml, count: inPlay.length + trend.length, loading: false };
   }
   const html = sec('Sports', sportRows) + sec('Live now', live.map(match)) + sec('Teams', teamRows) + sec('Matches', later.map(match)) + sec('Leagues', lgRows) + sec('Futures', futRows);
   return { html, count: sportRows.length + live.length + later.length + teamRows.length + lgRows.length + futRows.length, loading: false };
@@ -4827,8 +4829,15 @@ export function homeFan(): string {
 /** each copy gets its own gradient id: a shared one paints from the first copy, and when that copy is hidden
  *  (the slip, behind a pop-up) every other copy draws with no colour at all */
 export const parlayIcon = () => pkSvg().replace('class="pk-ic"', 'class="ic row-ic pk-ic"');
-/** the Bet Stacks logo: the foil mark on the bet receipt's Bet Stacks button, sized as a menu icon */
-export const betStacksIcon = (cls = 'ic') => pkSvg().replace('class="pk-ic"', `class="${cls} pk-ic"`);
+/** the Bet Stacks logo: a ticket on top of two more, their edges showing below. Plain (the colour of the text) in the
+ *  menus; in the holographic foil (each its own gradient id) on the banner and the receipt */
+const STACK_D = ['M5 3.5h14A2 2 0 0 1 21 5.5v1.6a1.9 1.9 0 0 0 0 3.8v1.6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.6a1.9 1.9 0 0 0 0-3.8V5.5a2 2 0 0 1 2-2Z', 'M5.2 16.4h13.6a.9.9 0 0 1 0 1.8H5.2a.9.9 0 0 1 0-1.8Z', 'M6.6 19.8h10.8a.9.9 0 0 1 0 1.8H6.6a.9.9 0 0 1 0-1.8Z'];
+let bsN = 0;
+export const betStacksIcon = (cls = 'ic', foil = false) => {
+  const id = `bsg${++bsN}`;
+  const fill = foil ? `url(#${id})` : 'currentColor';
+  return `<svg class="${cls} bs-logo" viewBox="0 0 24 24" aria-hidden="true">${foil ? `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd1ee"/><stop offset=".45" stop-color="#c9b6ff"/><stop offset=".8" stop-color="#a6e8ff"/><stop offset="1" stop-color="#e9fbff"/></linearGradient></defs>` : ''}<path fill="${fill}" d="${STACK_D[0]}"/><path fill="${fill}" opacity=".6" d="${STACK_D[1]}"/><path fill="${fill}" opacity=".35" d="${STACK_D[2]}"/></svg>`;
+};
 export const boardCounts = () => ({ live: fixtures().filter((f) => f.status === 'live').length, all: fixtures().filter(open).length, movers: fixtures().some((f) => f.status === 'upcoming' && f.move !== undefined && Math.abs(f.move) >= 0.005) });
 /** the charts of the games the casino Home shows */
 export function homeCharts() {

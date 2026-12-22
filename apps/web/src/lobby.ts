@@ -2702,8 +2702,19 @@ function welcomeBanner(b: Banner): Banner {
 }
 /** the Bet Stacks banner, first on Home and on Sports (whatever banners the back office has set): it opens the stack */
 const betStacksBanner = () => `<article class="gbn-card gbn-own gbn-bs" data-sb-stack tabindex="0" aria-label="Bet Stacks">
-    <img class="gbn-art" src="art/banners/bet-stacks.jpg" alt="" decoding="async">
-    <div class="gbn-copy"><span class="gbn-badge k-new">${svg('new')}New</span><h3>Bet Stacks</h3><p>Picks made for you, boosted for 20s</p><span class="gbn-cta">Open Bet Stacks</span></div></article>`;
+    <span class="gbn-bsw" data-bst>${bsWall()}</span><i class="gbn-bsv" aria-hidden="true"></i>
+    <div class="gbn-copy"><span class="gbn-badge k-new">${svg('new')}New</span><h3 class="gbn-bsh">${betStacksIcon('gbn-bsl', true)}Bet Stacks</h3><p>Picks made for you, boosted for 20 seconds</p><span class="gbn-cta">Open Bet Stacks</span></div></article>`;
+/** the Bet Stacks banner's picture: the maintenance page's drifting wall, team badges (real logos once the board is in)
+ *  in some columns and the casino games a stack offers free bets on in the others */
+function bsWall() {
+  const badges = themeBadges();
+  const tiles = ['coinflip', 'roulette', 'blackjack', 'dice', 'plinko', 'crash'].map((id) => byId(id)).filter((g) => !!g).map((g) => `<img src="${esc(g!.tile ?? g!.thumb ?? '')}" alt="" draggable="false">`);
+  const col = (k: number) => {
+    const list = Array.from({ length: 6 }, (_, i) => ((i + k) % 3 === 2 ? tiles[(k + i) % Math.max(1, tiles.length)] : badges[(k * 4 + i) % Math.max(1, badges.length)]) ?? '');
+    return `<span class="mt-col ${k % 2 ? 'tl' : 'bd'}" style="--d:${36 + k * 5}s;--o:${k % 2 ? '-50%' : '0%'}">${list.join('')}${list.join('')}</span>`;
+  };
+  return `<span class="lp-th-wall bsw" aria-hidden="true">${Array.from({ length: 7 }, (_, k) => col(k)).join('')}</span>`;
+}
 /** Sports Home's banners: our Originals only (no slots, no tournaments). Each opens in the mini player on desktop, so a
  *  player can keep betting on sports while they play */
 function sportsBanners() {
@@ -2756,6 +2767,14 @@ function renderPromos() {
   if (!tours()?.length) void loadTours().then(() => tours()?.length && renderPromos()).catch(() => undefined);
   paintBanners(boostBanners() + tour + list.map(card).join(''));
 }
+// the theme cards' foil follows the pointer, like the banners'
+document.addEventListener('pointermove', (e) => {
+  const el = (e.target as HTMLElement).closest?.<HTMLElement>('.lp-th');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  el.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+  el.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+}, { passive: true });
 function paintBanners(cards: string) {
   $('[data-promos]').innerHTML = `<div class="gbn-track" data-gbn-track>${cards}</div>
     <button class="gbn-arrow prev" data-gbn="-1" aria-label="Previous">${svg('chevl')}</button>
@@ -3316,7 +3335,7 @@ function landingPage() {
   const themes = THEMES.map((t) => ({ t, games: themeGames(t.key) })).filter((x) => x.games.length >= 2);
   const themeRow = `<section class="row" data-row="themes"><div class="row-h"><h2>${svg('stack', 'ic row-ic')}Themes</h2></div>
     <div class="lp-themes">${sportsTheme()}${themes
-      .map(({ t, games }) => `<button class="lp-th" data-view="theme-${t.key}">${themeWall(games.map((g) => `<img src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy" draggable="false">`))}<span class="lp-th-h">${svg(t.icon)}<b>${esc(t.name)}</b><em>${games.length} games</em></span>
+      .map(({ t, games }) => `<button class="lp-th" data-view="theme-${t.key}">${themeWall(games.map((g) => `<img src="${esc(g.tile ?? g.thumb ?? '')}" alt="" draggable="false">`))}<span class="lp-th-h">${svg(t.icon)}<b>${esc(t.name)}</b><em>${games.length} games</em></span>
         <span class="lp-th-fan">${games.slice(0, 3).map((g, i) => `<img style="--i:${i - Math.min(2, games.length - 1) / 2}" src="${esc(g.tile ?? g.thumb ?? '')}" alt="" loading="lazy">`).join('')}</span>
         <span class="lp-th-go">Show all games${svg('chev')}</span></button>`)
       .join('')}</div></section>`;
@@ -3358,11 +3377,12 @@ function themeWall(items: string[], kind = 'tiles') {
   const cols = kind === 'badges' ? 5 : 4;
   const per = kind === 'badges' ? 7 : 5;
   const col = (k: number) => {
-    const list = Array.from({ length: per }, (_, i) => items[(k * 3 + i) % items.length]!);
+    const list = Array.from({ length: per }, (_, i) => items[(k * per + i) % items.length]!);
     // each column twice over, so the drift loops without a seam
     return `<span class="mt-col" style="--d:${38 + k * 6}s;--o:${k % 2 ? '-50%' : '0%'}">${list.join('')}${list.join('')}</span>`;
   };
-  return `<span class="lp-th-wall ${kind}" aria-hidden="true">${Array.from({ length: cols }, (_, k) => col(k)).join('')}</span><i class="lp-th-veil" aria-hidden="true"></i>`;
+  // the banners' foil over it: a rainbow sheen and glare round the pointer, and a slow light sweep at rest
+  return `<span class="lp-th-wall ${kind}" aria-hidden="true">${Array.from({ length: cols }, (_, k) => col(k)).join('')}</span><i class="lp-th-veil" aria-hidden="true"></i><i class="gbn-holo" aria-hidden="true"></i><i class="gbn-glare" aria-hidden="true"></i>`;
 }
 /** the Sports card at the front of Themes: three of the games on now */
 function sportsTheme() {
@@ -3374,6 +3394,10 @@ function sportsTheme() {
 const sportsCountLine = (sc: { live: number; all: number; movers?: boolean }) => (sc.live ? `<i></i><em>${sc.live}</em> live now` : `${sc.all} games`);
 /** the board came in after Home was drawn: fill the sports rows, the theme card and the Sports button */
 function fillHomeSports() {
+  // the Bet Stacks banner's ticket, once there's a game with real logos to put on it
+  document.querySelectorAll<HTMLElement>('[data-bst]').forEach((el) => {
+    if (!el.querySelector('img.sb-bd')) el.innerHTML = bsWall();
+  });
   document.querySelectorAll<HTMLElement>('[data-sb-mix]').forEach((s) => {
     const inner = homeMix(s.dataset.sbMix as 'events' | 'parlays');
     s.querySelector<HTMLElement>('.track')!.innerHTML = inner;
@@ -4383,11 +4407,14 @@ function openSearch() {
     const forYou = [...mine, ...live.filter((g) => !mine.includes(g))].slice(0, 12);
     const trending = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || hash(a.id) - hash(b.id)).slice(0, 12);
     // sports first when the box is empty: what's live and what's trending, prices tappable
-    const sh = sbOpen() ? sportsSearch('', true) : { html: '', count: 0, loading: false };
+    const sh: { html: string; liveHtml?: string; trendHtml?: string; count: number; loading: boolean } = sbOpen() ? sportsSearch('', true) : { html: '', count: 0, loading: false };
+    // what's live, then the player's own games, then the trending events and games
+    const split = sh.liveHtml !== undefined && sh.trendHtml !== undefined;
     body.innerHTML =
       (q.length === 1 ? `<div class="sx-hint">Search requires at least 2 characters</div>` : '') +
-      (sh.count ? `<div class="sx-sports sx-home">${sh.html}</div>` : '') +
+      (sh.count ? `<div class="sx-sports sx-home">${split ? sh.liveHtml : sh.html}</div>` : '') +
       row('sx-you', 'Games For You', 'fire', forYou.map(tile).join('')) +
+      (sh.count && split && sh.trendHtml ? `<div class="sx-sports sx-home">${sh.trendHtml}</div>` : '') +
       row('sx-trend', 'Trending Games', 'trending', trending.map(tile).join(''));
     updateArrows();
     if (sh.loading) setTimeout(() => input.isConnected && !input.value.trim() && draw(), 700);
